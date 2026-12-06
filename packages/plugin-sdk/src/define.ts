@@ -1,5 +1,5 @@
 import type { ContributionIssue, ExprFunctionDef, ExprType, FieldData, FieldValidationContext } from '@wrongform/engine'
-import type { BlockFragment, DisplayPrintBlock, FieldNode, FieldPrintTable, FormSchema, Issue, Node, Option, Text } from '@wrongform/schema'
+import type { BlockFragment, DisplayPrintBlock, FieldNode, FieldPrintValue, FormSchema, Issue, Node, Option, Text } from '@wrongform/schema'
 import type { VldSchema } from './types.js'
 
 export type { ExprFunctionDef } from '@wrongform/engine'
@@ -51,7 +51,7 @@ export interface FieldPrintContext {
 
 export type FieldTypeDef<Props, Value> = FieldDefinition<Props, Value> & (
   | { readonly kind: 'field'; readonly valueSchema: (props: Props) => VldSchema<Value>;
-      readonly fieldPrint?: (value: Value | undefined, props: Props, context: FieldPrintContext) => FieldPrintTable | null }
+      readonly fieldPrint?: (value: Value | undefined, props: Props, context: FieldPrintContext) => FieldPrintValue | null | undefined }
   | { readonly kind: 'section' | 'repeat'; readonly valueSchema?: (props: Props) => VldSchema<Value> }
   | { readonly kind: 'display'; readonly valueSchema?: (props: Props) => VldSchema<Value>;
       readonly displayPrint?: (props: Props, locale: string, defaultLocale: string) => DisplayPrintBlock | undefined }

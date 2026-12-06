@@ -69,7 +69,10 @@ describe.runIf(process.env.WRONGFORM_PDF_VISUAL === '1')('automatic PDF visual r
 
   test('prints original field labels, repeat rows and notices while omitting sensitive responses', () => {
     const example = fixtures['form-schema-example'].html
-    for (const text of ['Evli', 'Örnek Eş', 'Birinci satır', 'İkinci satır', 'aydınlatma metni']) expect(example).toContain(text)
+    for (const text of ['Evli', 'Örnek Eş', 'Birinci satır', '20 Şub 2012', 'İkinci satır', '11 Eyl 2016', 'aydınlatma metni']) {
+      expect(example).toContain(text)
+    }
+    expect(example).not.toMatch(/2012-02-20|2016-09-11/u)
     const company = fixtures['company-application'].html
     for (const text of ['İş deneyimi', 'Örnek Atölye', 'Deneme Stüdyosu', 'Açık rıza seçimi']) expect(company).toContain(text)
     for (const text of ['Ad ve soyad', 'T.C. kimlik numarası', 'Gizli Örnek Aday', 'sentetik@example.invalid',

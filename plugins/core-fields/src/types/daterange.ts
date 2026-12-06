@@ -1,6 +1,6 @@
 import kairos from '@oxog/kairos'
 import { v } from '@oxog/vld'
-import { defineFieldType } from '@wrongform/plugin-sdk/client'
+import type { FieldTypeDef } from '@wrongform/plugin-sdk/client'
 import { calendarDateSchema } from './date.js'
 
 const days = v.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
@@ -8,17 +8,17 @@ const propsSchema = v.strictObject({ minDays: days.exactOptional(), maxDays: day
   .refine(({ minDays, maxDays }) => minDays === undefined || maxDays === undefined || minDays <= maxDays,
     'Minimum days must be at most maximum days.')
 const rawRange = v.strictObject({ start: v.string(), end: v.string() })
-const calendarRange = rawRange.extend({ start: calendarDateSchema, end: calendarDateSchema })
+export const calendarRangeSchema = rawRange.extend({ start: calendarDateSchema, end: calendarDateSchema })
   .refine(({ start, end }) => start <= end, 'The end date must be on or after the start date.')
 
 export type DateRangeProps = v.infer<typeof propsSchema>
-export type DateRangeValue = v.infer<typeof calendarRange>
+export type DateRangeValue = v.infer<typeof calendarRangeSchema>
 
-export const dateRangeField = defineFieldType<DateRangeProps, DateRangeValue>({
+export const dateRangeField: Extract<FieldTypeDef<DateRangeProps, DateRangeValue>, { kind: 'field' }> = {
   name: 'daterange', version: 1, kind: 'field', category: 'date', icon: 'calendar',
   label: { en: 'Date range', tr: 'Tarih aralığı' }, propsSchema, defaultProps: {},
   exprType: { kind: 'record', fields: { start: 'date', end: 'date' } },
-  valueSchema: () => calendarRange,
+  valueSchema: () => calendarRangeSchema,
   isEmpty: value => !value?.start && !value?.end,
   normalize(raw) {
     const parsed = rawRange.safeParse(raw)
@@ -41,4 +41,4 @@ export const dateRangeField = defineFieldType<DateRangeProps, DateRangeValue>({
     cells: value => [value ? `${value.start} – ${value.end}` : null],
   },
   ai: { description: 'An ordered pair of calendar dates, measured in elapsed UTC calendar days.' },
-})
+}

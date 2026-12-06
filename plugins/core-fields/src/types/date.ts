@@ -1,6 +1,6 @@
 import kairos from '@oxog/kairos'
 import { v } from '@oxog/vld'
-import { defineFieldType } from '@wrongform/plugin-sdk/client'
+import type { FieldTypeDef } from '@wrongform/plugin-sdk/client'
 import { textValue } from './text-value.js'
 
 const dateExpression = v.string().min(1).max(2_000).meta({ 'x-wrongform-ui': 'expression' }).exactOptional()
@@ -16,7 +16,7 @@ export function dateBounds(expressionProps: Readonly<Record<string, unknown>> | 
   return { ...(min && { min }), ...(max && { max }) }
 }
 
-export const dateField = defineFieldType<DateProps, string>({
+export const dateField: Extract<FieldTypeDef<DateProps, string>, { kind: 'field' }> = {
   name: 'date', version: 1, kind: 'field', category: 'date', icon: 'calendar',
   label: { en: 'Date', tr: 'Tarih' }, propsSchema, defaultProps: { disableWeekends: false },
   exprType: 'date', expressions: { min: 'date', max: 'date' }, valueSchema: () => calendarDateSchema,
@@ -41,4 +41,4 @@ export const dateField = defineFieldType<DateProps, string>({
   },
   export: textValue.export,
   ai: { description: 'A calendar date stored as YYYY-MM-DD.', propsHint: 'Set min or max to WFX expressions returning dates. Use disableWeekends to accept weekdays only.' },
-})
+}

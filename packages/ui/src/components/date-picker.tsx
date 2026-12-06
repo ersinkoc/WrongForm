@@ -2,6 +2,7 @@ import { cx } from '@oxog/classix'
 import kairos from '@oxog/kairos'
 import type { KairosInstance } from '@oxog/kairos'
 import { useDirection } from '@radix-ui/react-direction'
+import { calendarDateFormatter } from '@wrongform/schema'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentPropsWithRef, KeyboardEvent, RefObject } from 'react'
 import { CalendarIcon, ChevronEndIcon, CloseIcon } from '../icons/index.js'
@@ -56,7 +57,7 @@ export function DatePicker({ value, locale, label, placeholder, disableWeekends 
   const { className, 'aria-describedby': description, ...control } = triggerProps
   const formatLocale = formattingLocale(locale)
   const date = value ? kairos.utc(value) : undefined
-  const formatted = date?.isValid() ? new Intl.DateTimeFormat(formatLocale, { ...localeOptions, dateStyle: 'medium' }).format(date.toDate()) : undefined
+  const formatted = date?.isValid() ? calendarDateFormatter(locale).format(date.toDate()) : undefined
   function changeOpen(next: boolean) {
     setOpen(next)
     if (!next) onClose?.()
@@ -97,7 +98,7 @@ export function DateRangePicker({ value, locale, label, placeholder, clearable, 
   const from = value ? kairos.utc(value.start) : undefined
   const until = value ? kairos.utc(value.end) : undefined
   const formatted = value && value.start <= value.end && from?.isValid() && until?.isValid()
-    ? new Intl.DateTimeFormat(formatLocale, { ...localeOptions, dateStyle: 'medium' }).formatRange(from.toDate(), until.toDate())
+    ? calendarDateFormatter(locale).formatRange(from.toDate(), until.toDate())
     : undefined
 
   function changeOpen(next: boolean) {

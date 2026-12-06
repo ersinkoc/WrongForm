@@ -1,6 +1,6 @@
 import type { PrintModel } from '@wrongform/plugin-sdk/client'
 import { fileRefSchema, localeDirection, resolveText } from '@wrongform/schema'
-import type { DisplayNode, DisplayPrintBlock, FieldNode, FieldPrintTable, FileRef, Node, NodeId, Text } from '@wrongform/schema'
+import type { DisplayNode, DisplayPrintBlock, FieldNode, FieldPrintValue, FileRef, Node, NodeId, Text } from '@wrongform/schema'
 import type { CSSProperties, ReactNode } from 'react'
 import { PrintDisplayBlock } from './display-block.js'
 import { selectPrintContent } from './print-selection.js'
@@ -61,7 +61,7 @@ interface AutomaticPrintProps {
   readonly assetPaths?: ReadonlyMap<string, string>
   readonly publishedPaths?: ReadonlyMap<string, string>
   readonly readFieldCells?: (node: FieldNode, value: unknown) => readonly (string | number | boolean | null)[] | undefined
-  readonly readFieldTable?: (node: FieldNode, value: unknown) => FieldPrintTable | null | undefined
+  readonly readFieldPrint?: (node: FieldNode, value: unknown) => FieldPrintValue | null | undefined
   readonly readDisplayBlock?: (node: DisplayNode) => DisplayPrintBlock | undefined
 }
 
@@ -164,16 +164,16 @@ function printItems(context: PrintContext, nodes: readonly PrintNode[]): PrintIt
     const field = { id, name: name || entry.node.key, style, kind: 'field' as const }
     if (files.length) return [{ ...field, content: <AttachmentList files={files} locale={model.form.locale}
       paths={entry.node.logic?.value === undefined ? context.assetPaths : undefined} /> }]
-    const table = context.readFieldTable?.(entry.node, value)
-    if (table === null) return []
-    if (table) return [{ ...field, content: <table className="print-answer-table" aria-label={field.name}>
+    const formatted = context.readFieldPrint?.(entry.node, value)
+    if (formatted === null) return []
+    if (typeof formatted === 'object') return [{ ...field, content: <table className="print-answer-table" aria-label={field.name}>
       <thead><tr><th scope="col">{label({ en: 'Row', tr: 'Satır' }) || 'Row'}</th>
         <th scope="col">{label({ en: 'Selection', tr: 'Seçim' }) || 'Selection'}</th></tr></thead>
-      <tbody>{table.rows.map((row, index) => <tr key={index}><th scope="row">{row.label}</th><td>{row.values.join('\n') || '—'}</td></tr>)}</tbody>
+      <tbody>{formatted.rows.map((row, index) => <tr key={index}><th scope="row">{row.label}</th><td>{row.values.join('\n') || '—'}</td></tr>)}</tbody>
     </table> }]
-    const cells = value == null || options?.length ? undefined : readFieldCells?.(entry.node, value)
+    const cells = formatted !== undefined || value == null || options?.length ? undefined : readFieldCells?.(entry.node, value)
     const choice = (item: unknown) => label(options?.find(option => option.value === item)?.label) || valueText(item, label)
-    const text = cells?.map(cell => valueText(cell, label)).filter(Boolean).join('\n')
+    const text = formatted ?? cells?.map(cell => valueText(cell, label)).filter(Boolean).join('\n')
       ?? (Array.isArray(value) ? value.map(choice).join('\n') : choice(value))
     return text || model.options.showEmpty ? [{ ...field, content: text }] : []
   })

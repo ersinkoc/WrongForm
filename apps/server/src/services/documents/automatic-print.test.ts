@@ -139,6 +139,28 @@ test('prints a registered field table and preserves the publication scope and em
   expect(buildAutomaticPrintInput(model).html).not.toContain('aria-label="Değerlendirme"')
 })
 
+test('escapes a field printer’s plain text and falls back only for an undefined result', () => {
+  const model = printFixture()
+  const registries = createRegistryCatalog(() => new Set(['sample']))
+  const definition = {
+    name: 'input', kind: 'field', version: 1, propsSchema: v.strictObject({}),
+    fieldPrint(value: unknown) {
+      expect(value).not.toBe('Hassas')
+      if (value === model.values.name) return '29 Şub 2024 <takvim>'
+      if (value === 'blank') return ''
+    },
+    export: { cells: () => ['ISO yedeği'] },
+  }
+  registries.fields.register('sample', definition)
+  const fields = enabledFields(registries, new Set(['sample']))
+  const { html } = buildAutomaticPrintInput(model, fields)
+  expect(html).toContain('<dt>Ad</dt><dd>29 Şub 2024 &lt;takvim&gt;</dd>')
+  expect(html).toContain('<dt>Şirket</dt><dd>ISO yedeği</dd>')
+  const blank = { ...model, values: { ...model.values, name: 'blank' } }
+  expect(buildAutomaticPrintInput(blank, fields).html).not.toContain('<dt>Ad</dt>')
+  expect(buildAutomaticPrintInput({ ...blank, options: { ...blank.options, showEmpty: true } }, fields).html).toContain('<dt>Ad</dt><dd></dd>')
+})
+
 test('prints only visible static blocks registered for the published type version', () => {
   const base = printFixture()
   const visible = base.state.nodes.get('nd_01') ?? expect.unreachable()

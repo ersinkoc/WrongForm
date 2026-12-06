@@ -84,6 +84,7 @@ interface PdfRendererDef {
 - Sunucuda kayıtlı `displayPrint` katkısı, etkin ve görünür içerik düğümünün doğrulanmış statik baskı bloğunu verir. Başlık, paragraf, vurgu kutusu ve ayırıcı yayın sırasına girer. Paragraf yazılmış vurguları ve bağlantı etiketini korur. WFX alanları belgeye değer eklemez. Bkz. [ADR 0490](../../adr/0490-static-display-print-blocks.md).
 - İçerik görseli yalnız yanıtın özgün `form_version_media` eşlemesinden ve aynı çalışma alanının özel deposundan okunur. Görsel yayın hizasını ve yerelleştirilmiş alternatif metnini korur. Kullanılamayan varlık için alternatif metin basılır. Bkz. [ADR 0491](../../adr/0491-published-media-in-pdf.md).
 - Seçim matrisi iki sütunlu baskı tablosunda satır etiketini ve seçilen sütunların etiketlerini gösterir. Sıra ve etiketler özgün yayından alınır. `showEmpty` açıkken cevapsız satırlar da gösterilir. Bkz. [ADR 0492](../../adr/0492-matrix-print-table.md).
+- Takvim tarihi ve tarih aralığı, doldurma denetimiyle aynı Gregoryen biçimlendiriciyi kullanır. Yanıt dili esas alınır ve desteklenmeyen dilde İngilizce biçim kullanılır. Günler UTC'de biçimlenir. Bkz. [ADR 0494](../../adr/0494-localized-calendar-dates-in-pdf.md).
 - Otomatik baskı regresyonu, `04 §14` ve P3-T20 formlarını sentetik yanıtlarla üretir. Linux amd64 renderer imajında 120 DPI sayfa görüntüleri alınır. Her sayfa numarası, boyutu ve görünümü sürümlenen referansla karşılaştırılır. Bkz. [ADR 0493](../../adr/0493-automatic-pdf-visual-references.md).
 - Otomatik PDF'de yanıt ekleri ad ve yerelleştirilmiş boyutla görünür. Durağan PNG, JPEG ve WebP küçük resimleri yalnız etkin, baskıya açık ve hassas olarak işaretlenmemiş alanlarda gösterilir. Dosya kaydı aynı yanıtın temiz özel ekiyle, saklanan ad, boyut ve türle eşleşmelidir. Varlıkların bayt sınırları ve biçim kontrolleri [ADR 0488](../../adr/0488-document-attachment-previews.md) ve [ADR 0489](../../adr/0489-jpeg-webp-document-previews.md) ile tanımlanır.
 - CSS: `break-inside: avoid` (`keepTogether`), `break-before: page` (`pageBreakBefore`), tablo başlıklarının sayfa başında tekrarı (`thead { display: table-header-group }`), RTL'de `dir="rtl"`.
@@ -314,7 +315,7 @@ type Binding =
 
 ### P4-T03 — Printer'lar ve otomatik yerleşim
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T03a, P4-T03b, P4-T03c, P4-T03d, P4-T03e, P4-T03f, P4-T03g, P4-T03h
+- Bağımlılık: P4-T02, P4-T03a, P4-T03b, P4-T03c, P4-T03d, P4-T03e, P4-T03f, P4-T03g, P4-T03h, P4-T03i
 - Referans: §2.3, `04 §14`, P3-T20, ADR 0493
 - Dosyalar: `packages/renderer/src/print/*`, `plugins/core-fields/src/print/*`, `plugins/core-display/src/print.tsx`, `plugins/locale-tr/src/print.tsx`
 - İş: yazdırma bileşenleri, grid, section, repeat tablo/blok, dosya ve imza gömme, boş alan politikası, sayfa kırılımları.
@@ -383,6 +384,14 @@ type Binding =
 - Dosyalar: `apps/server/test/visual/*`, `apps/renderer/test/render-references.ts`, `deploy/renderer.Dockerfile`, `.github/workflows/ci.yml`, kök komutları
 - Kabul kriterleri: İki sentetik form için gerçek Chromium A4 PDF üretir ve Poppler tüm sayfaları görüntüye çevirir. CI sayfa sayısını, boyutları ve piksel farkını denetler. Görünür cevaplar ve içerik basılır, hassas cevaplar çıkarılır. Fark varsa gerçek PNG ve PDF incelenebilir. Test referansa yazmaz.
 - Doğrulama: Her form bir A4 sayfası üretti. Yeniden üretilen 994 × 1405 piksel PNG'ler referanslarla bayt düzeyinde eşleşti. Bilerek yanlış referans verilen sayfa %3,80 farkla başarısız oldu. `pnpm test:visual` üç testi, `pnpm verify --maxWorkers=2` 2126 genel test ve 6 süre testini geçti.
+
+### P4-T03i — Takvim tarihlerini otomatik PDF'de yerelleştir
+- [x] Durum
+- Bağımlılık: P4-T03h, P2-T07a10, P2-T07a16
+- Referans: §2.3, `04 §7–§9`, `06 §3.1`, ADR 0193, ADR 0210, ADR 0494
+- Dosyalar: SDK ve şema baskı sözleşmesi, ortak takvim biçimlendirmesi, `plugins/core-fields/src/print/calendar.ts`, otomatik PDF ve görsel prova
+- Kabul kriterleri: Tek gün ve tarih aralığı form dilindeki doldurma denetimiyle aynı görünür. Sunucu saat dilimi günü değiştirmez. Boş, geçersiz eski ve hassas değerlerin mevcut baskı kuralları korunur. ISO dışa aktarım hücreleri korunur. Görsel referans değişikliği onaydan sonra kaydedilir.
+- Doğrulama: A4 metninde `20 Şub 2012` ve `11 Eyl 2016` çıktı. Tarih testleri Honolulu ve Kiritimati saat dilimlerinde geçti. Fark yalnız iki tarih satırında kaldı ve %0,086 ile görsel eşiğin altında ölçüldü. Üç PDF testi, tip ve lint kontrolleri, CodeGuardian ve altı süre testi geçti. `pnpm test --maxWorkers=1` ile 2134 genel test geçti.
 
 ### P4-T04 — Header/footer, sayfa numarası, QR, RTL
 - [ ] Durum

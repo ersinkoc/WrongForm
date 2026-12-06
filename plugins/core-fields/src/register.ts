@@ -1,4 +1,4 @@
-import type { FieldTypeDef, FormContributionRegistries } from '@wrongform/plugin-sdk/client'
+import type { FormContributionRegistries } from '@wrongform/plugin-sdk/client'
 import { addressField } from './types/address.js'
 import { checkboxField } from './types/checkbox.js'
 import { checkboxesField } from './types/checkboxes.js'
@@ -12,7 +12,6 @@ import { fileField } from './types/file.js'
 import { hiddenField } from './types/hidden.js'
 import { imageField } from './types/image.js'
 import { matrixField } from './types/matrix.js'
-import type { MatrixProps, MatrixValue } from './types/matrix.js'
 import { moneyField } from './types/money.js'
 import { multiselectField } from './types/multiselect.js'
 import { numberField } from './types/number.js'
@@ -32,7 +31,9 @@ import { toggleField } from './types/toggle.js'
 import { urlField } from './types/url.js'
 
 export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 'fields'>,
-  matrix: FieldTypeDef<MatrixProps, MatrixValue> = matrixField) {
+  { matrix = matrixField, date = dateField, dateRange = dateRangeField }: {
+    matrix?: typeof matrixField; date?: typeof dateField; dateRange?: typeof dateRangeField
+  } = {}) {
   fields.register(sectionField)
   fields.register(repeatField)
   fields.register(textField)
@@ -50,9 +51,9 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
   fields.register(matrix)
   fields.register(scaleField)
   fields.register(timeField)
-  fields.register(dateField)
+  fields.register(date)
   fields.register(dateTimeField)
-  fields.register(dateRangeField)
+  fields.register(dateRange)
   fields.register(emailField)
   fields.register(fileField)
   fields.register(imageField)

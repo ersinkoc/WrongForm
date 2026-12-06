@@ -5,3 +5,6 @@ export const fieldPrintTableSchema = v.strictObject({
 })
 
 export type FieldPrintTable = v.infer<typeof fieldPrintTableSchema>
+
+export const fieldPrintValueSchema: v.Schema<string | FieldPrintTable, unknown, unknown> = v.union([v.string(), fieldPrintTableSchema])
+export type FieldPrintValue = v.infer<typeof fieldPrintValueSchema>
