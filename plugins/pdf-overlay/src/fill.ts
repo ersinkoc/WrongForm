@@ -1,19 +1,16 @@
+import type { PdfOverlayRenderSource } from '@wrongform/plugin-sdk'
 import { fillOverlayForm } from './acroform-fill.js'
 import { overlayBindingResolver } from './bindings.js'
 import type { OverlayBindingInput } from './bindings.js'
 import { createOverlayCanvas } from './canvas.js'
 import { embedOverlayFont, measureOverlayGlyphs } from './fonts.js'
-import type { OverlayFontSources } from './fonts.js'
 import { overlayTemplateSchema } from './model.js'
 import type { OverlayTemplate } from './model.js'
 import { createOverlayPainter } from './paint.js'
-import type { OverlayPaintInput } from './paint.js'
 import { openOverlayPdf } from './source.js'
 
-export interface OverlayRenderInput extends OverlayBindingInput, Pick<OverlayPaintInput, 'encodeQr' | 'readImage' | 'signal'> {
+export interface OverlayRenderInput extends PdfOverlayRenderSource, Pick<OverlayBindingInput, 'budget'> {
   readonly definition: unknown
-  readonly source: Uint8Array
-  readonly fonts: OverlayFontSources
 }
 
 export class OverlayDefinitionError extends Error {

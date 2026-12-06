@@ -1,4 +1,4 @@
-import type { AiProviderDef, AuthProviderDef, ExportFormatDef, NotifyChannelDef, PdfElementDef, PdfLayoutDef, PdfRendererDef, ScannerDef, StorageAdapterDef } from '@wrongform/plugin-sdk'
+import type { AiProviderDef, AuthProviderDef, ExportFormatDef, NotifyChannelDef, PdfElementDef, PdfLayoutDef, PdfOverlayDef, PdfRendererDef, ScannerDef, StorageAdapterDef } from '@wrongform/plugin-sdk'
 import { Registry } from './registry.js'
 import type { Contribution, EnabledPluginIds } from './registry.js'
 import type { JobDefinition } from '../jobs/definition.js'
@@ -7,7 +7,7 @@ import type { PluginHttpRoute } from '../plugins/http-routes.js'
 
 export const registryNames = [
   'fields', 'validators', 'functions', 'dataSources', 'remoteValidators', 'blocks',
-  'templates', 'storage', 'antivirus', 'pdfRenderers', 'pdfLayouts', 'pdfElements', 'exports',
+  'templates', 'storage', 'antivirus', 'pdfRenderers', 'pdfLayouts', 'pdfOverlays', 'pdfElements', 'exports',
   'notifyChannels', 'aiProviders', 'aiTools', 'authProviders', 'kmsProviders',
   'workflowSteps', 'workflowTriggers', 'paymentProviders', 'signingProviders',
   'locales', 'adminPages', 'inboxActions', 'dashboardWidgets', 'builderPanels',
@@ -15,7 +15,7 @@ export const registryNames = [
 ] as const
 
 export type RegistryName = (typeof registryNames)[number]
-export type RegistryCatalog = Readonly<Record<Exclude<RegistryName, 'jobs' | 'httpRoutes' | 'authProviders' | 'notifyChannels' | 'aiProviders' | 'storage' | 'antivirus' | 'inboxActions' | 'exports' | 'pdfRenderers' | 'pdfLayouts' | 'pdfElements'>, Registry<Contribution>>> & {
+export type RegistryCatalog = Readonly<Record<Exclude<RegistryName, 'jobs' | 'httpRoutes' | 'authProviders' | 'notifyChannels' | 'aiProviders' | 'storage' | 'antivirus' | 'inboxActions' | 'exports' | 'pdfRenderers' | 'pdfLayouts' | 'pdfOverlays' | 'pdfElements'>, Registry<Contribution>>> & {
   readonly exports: Registry<ExportFormatDef>
   readonly inboxActions: Registry<InboxAction>
   readonly jobs: Registry<JobDefinition>
@@ -27,6 +27,7 @@ export type RegistryCatalog = Readonly<Record<Exclude<RegistryName, 'jobs' | 'ht
   readonly antivirus: Registry<ScannerDef>
   readonly pdfRenderers: Registry<PdfRendererDef>
   readonly pdfLayouts: Registry<PdfLayoutDef>
+  readonly pdfOverlays: Registry<PdfOverlayDef>
   readonly pdfElements: Registry<PdfElementDef>
 }
 

@@ -1,8 +1,9 @@
 import { v } from '@oxog/vld'
 import { dataKeySchema, exprSchema, parseExpression } from '@wrongform/plugin-sdk'
+import type { PdfOverlayFontFamily } from '@wrongform/plugin-sdk'
 
 export const overlayMaxPages = 50
-const overlayFontFamilies = ['sans', 'serif', 'mono'] as const
+const overlayFontFamilies = ['sans', 'serif', 'mono'] as const satisfies readonly PdfOverlayFontFamily[]
 export type OverlayFontFamily = (typeof overlayFontFamilies)[number]
 const pageIndex = v.number().int().min(0).max(overlayMaxPages - 1)
 const size = v.number().finite().positive()

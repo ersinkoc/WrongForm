@@ -31,7 +31,8 @@ export async function activateDefaultFormPlugins(sql: SqlExecutor, tenantId: str
       ('locale-en', '@wrongform/plugin-locale-en'),
       ('locale-tr', '@wrongform/plugin-locale-tr'),
       ('pdf-chromium', '@wrongform/plugin-pdf-chromium'),
-      ('pdf-designer', '@wrongform/plugin-pdf-designer')
+      ('pdf-designer', '@wrongform/plugin-pdf-designer'),
+      ('pdf-overlay', '@wrongform/plugin-pdf-overlay')
     ) AND i.trust = 'core' AND i.status = 'installed'
     ON CONFLICT (tenant_id, plugin_id) DO NOTHING
   `, [tenantId])

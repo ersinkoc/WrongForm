@@ -558,6 +558,9 @@ importers:
       '@wrongform/plugin-pdf-designer':
         specifier: workspace:*
         version: link:../plugins/pdf-designer
+      '@wrongform/plugin-pdf-overlay':
+        specifier: workspace:*
+        version: link:../plugins/pdf-overlay
       '@wrongform/plugin-storage-azure':
         specifier: workspace:*
         version: link:../plugins/storage-azure
@@ -1280,6 +1283,9 @@ importers:
         specifier: 1.17.1
         version: 1.17.1
     devDependencies:
+      '@wrongform/create-wrongform-plugin':
+        specifier: workspace:*
+        version: link:../../tooling/create-wrongform-plugin
       '@wrongform/testing':
         specifier: workspace:*
         version: link:../../packages/testing

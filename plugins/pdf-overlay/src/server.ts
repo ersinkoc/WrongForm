@@ -1,0 +1,34 @@
+import { defineServer } from '@wrongform/plugin-sdk'
+import { listOverlayFields, suggestOverlayField } from './acroform.js'
+import { renderOverlayPdf } from './fill.js'
+import { overlayTemplateSchema } from './model.js'
+import type { OverlayBinding, OverlayTemplate } from './model.js'
+import { openOverlayPdf } from './source.js'
+
+const verification = (binding: OverlayBinding) => binding.kind === 'qr' && binding.content === 'verify'
+
+export default defineServer(ctx => {
+  ctx.pdfOverlays.register<OverlayTemplate>({
+    name: 'overlay', definitionSchema: overlayTemplateSchema,
+    async inspect(bytes, candidates, signal) {
+      signal.throwIfAborted()
+      const { document, pages } = await openOverlayPdf(bytes)
+      signal.throwIfAborted()
+      return {
+        pages: pages.map(({ index, widthPt, heightPt }) => ({ index, widthPt, heightPt })),
+        fields: listOverlayFields(document).map(field => {
+          const suggestedKey = suggestOverlayField(field, candidates)
+          return suggestedKey ? { ...field, suggestedKey } : field
+        }),
+      }
+    },
+    plan(definition) {
+      return {
+        baseFileId: definition.baseFileId, fontFamily: definition.font.family,
+        verification: definition.placements.some(placement => verification(placement.binding))
+          || Object.values(definition.acroForm?.mapping ?? {}).some(verification),
+      }
+    },
+    render(definition, source) { return renderOverlayPdf({ ...source, definition }) },
+  })
+})

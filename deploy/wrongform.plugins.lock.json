@@ -121,6 +121,12 @@
       "trust": "core",
       "permissions": []
     },
+    "pdf-overlay": {
+      "package": "@wrongform/plugin-pdf-overlay",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": []
+    },
     "storage-azure": {
       "package": "@wrongform/plugin-storage-azure",
       "version": "0.1.0",

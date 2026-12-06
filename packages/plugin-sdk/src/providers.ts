@@ -188,6 +188,57 @@ export interface PdfLayoutDef<Definition = unknown> {
   render(definition: NoInfer<Definition>, source: PdfLayoutRenderSource): PdfRenderInput | Promise<PdfRenderInput>
 }
 
+export type PdfOverlayFontFamily = 'sans' | 'serif' | 'mono'
+
+export interface PdfOverlayField {
+  readonly name: string
+  readonly kind: 'text' | 'checkbox' | 'choice' | 'unsupported'
+  readonly readOnly: boolean
+  readonly options?: readonly string[]
+  readonly suggestedKey?: string
+}
+
+export interface PdfOverlayCandidate {
+  readonly key: string
+  readonly label?: string
+}
+
+export interface PdfOverlayInfo {
+  readonly pages: readonly { readonly index: number; readonly widthPt: number; readonly heightPt: number }[]
+  readonly fields: readonly PdfOverlayField[]
+}
+
+export interface PdfOverlayPlan {
+  readonly baseFileId: string
+  readonly fontFamily: PdfOverlayFontFamily
+  readonly verification: boolean
+}
+
+export interface PdfOverlayImage {
+  readonly bytes: Uint8Array
+  readonly mime: 'image/png' | 'image/jpeg'
+}
+
+export interface PdfOverlayRenderSource extends EvaluationScope {
+  readonly source: Uint8Array
+  readonly fonts: Partial<Readonly<Record<PdfOverlayFontFamily, Uint8Array>>>
+  readonly locale: string
+  readonly functions: ReadonlyMap<string, ExprFunctionDef>
+  readonly verificationUrl?: string
+  readonly signal: AbortSignal
+  readonly display: (key: string) => string | null | undefined
+  readonly readImage: (key: string) => PdfOverlayImage | undefined | Promise<PdfOverlayImage | undefined>
+  readonly encodeQr: PdfLayoutRenderSource['encodeQr']
+}
+
+export interface PdfOverlayDef<Definition = unknown> {
+  readonly name: string
+  readonly definitionSchema: VldSchema<Definition>
+  inspect(source: Uint8Array, candidates: readonly PdfOverlayCandidate[], signal: AbortSignal): Promise<PdfOverlayInfo>
+  plan(definition: NoInfer<Definition>): PdfOverlayPlan
+  render(definition: NoInfer<Definition>, source: PdfOverlayRenderSource): Promise<Uint8Array>
+}
+
 export interface KmsProviderDef<Config = unknown> {
   readonly name: string
   readonly configSchema: VldSchema<Config>

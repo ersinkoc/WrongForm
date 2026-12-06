@@ -1,6 +1,6 @@
 import { degrees, grayscale, rgb } from 'pdf-lib'
 import type { Color, PDFDocument, PDFFont } from 'pdf-lib'
-import type { PdfLayoutRenderSource } from '@wrongform/plugin-sdk'
+import type { PdfOverlayRenderSource } from '@wrongform/plugin-sdk'
 import type { ResolvedOverlayBinding } from './bindings.js'
 import { drawBoxedText } from './box-text.js'
 import type { MeasureOverlayGlyph } from './box-text.js'
@@ -10,20 +10,12 @@ import type { OverlayCanvasPage } from './canvas.js'
 import type { OverlayPlacement } from './model.js'
 import { drawOverlayText } from './text.js'
 
-interface OverlayImageBytes {
-  readonly bytes: Uint8Array
-  readonly mime: 'image/png' | 'image/jpeg'
-}
-
-export interface OverlayPaintInput {
+interface OverlayPaintInput extends Pick<PdfOverlayRenderSource, 'readImage' | 'encodeQr' | 'signal'> {
   readonly document: PDFDocument
   readonly font: PDFFont
   readonly color: string
   readonly baseSizePt: number
   readonly measureGlyph?: MeasureOverlayGlyph | undefined
-  readonly signal: AbortSignal
-  readonly readImage: (key: string) => OverlayImageBytes | undefined | Promise<OverlayImageBytes | undefined>
-  readonly encodeQr: PdfLayoutRenderSource['encodeQr']
 }
 
 type Rect = OverlayPlacement['rect']

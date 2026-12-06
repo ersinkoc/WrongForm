@@ -6,7 +6,7 @@ export type PluginEntry = 'server' | 'runtime' | 'builder' | 'print'
 export type PluginConfigScope = 'platform' | 'tenant' | 'both'
 export type PluginContribution =
   | 'fields' | 'validators' | 'functions' | 'dataSources' | 'remoteValidators' | 'blocks'
-  | 'templates' | 'storage' | 'antivirus' | 'pdfRenderers' | 'pdfLayouts' | 'pdfElements' | 'exports'
+  | 'templates' | 'storage' | 'antivirus' | 'pdfRenderers' | 'pdfLayouts' | 'pdfOverlays' | 'pdfElements' | 'exports'
   | 'notifyChannels' | 'aiProviders' | 'aiTools' | 'authProviders' | 'kmsProviders'
   | 'workflowSteps' | 'workflowTriggers' | 'paymentProviders' | 'signingProviders'
   | 'locales' | 'adminPages' | 'inboxActions' | 'dashboardWidgets' | 'builderPanels'
