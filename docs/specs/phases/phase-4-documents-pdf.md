@@ -605,11 +605,19 @@ type Binding =
 
 ### P4-T07 — Şablon tasarımcısı arayüzü
 - [ ] Durum
-- Bağımlılık: P4-T06
+- Bağımlılık: P4-T06, P4-T07a
 - Referans: §2.4
 - Dosyalar: `plugins/pdf-designer/src/builder/*`, `apps/admin/src/pages/forms/documents/*`
 - İş: blok editörü, inspector, yer tutucu seçici, header/footer, canlı önizleme, versiyon yayınlama.
 - Kabul kriterleri: E2E: antetli bir "Başvuru belgesi" şablonu sıfırdan 10 dk içinde kurulabilir (kullanılabilirlik betiği: adım sayısı ölçülür).
+
+### P4-T07a — Tasarım şablonlarını listele ve sürüm olarak yayımla
+- [x] Durum
+- Bağımlılık: P4-T06
+- Referans: §2.4, `07 §4.7`, ADR 0520
+- Dosyalar: `apps/server/src/services/documents/document-template-routes.ts`, API şemaları, SDK ve PostgreSQL testleri
+- Kabul kriterleri: Yönetici izinli tasarımları listeler, ilk sürümü oluşturur ve güncel ETag ile yeni sürüm yayımlar. Eşzamanlı eski düzenleme reddedilir. Eski sürümler mevcut belgeler için saklanır. Form ve kuruluş kapsamı denetlenir.
+- Doğrulama: İki eşzamanlı isteğin biri yeni sürümü oluşturdu, diğeri `409` aldı. İlk sürüm ve idempotent oluşturma korundu. Sekiz PostgreSQL ve şema testi, 2174 genel test ve altı süre testi geçti.
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum

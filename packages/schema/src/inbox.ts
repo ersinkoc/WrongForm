@@ -99,6 +99,22 @@ export type DraftPrintPreviewInput = v.infer<typeof draftPrintPreviewInput>
 export const documentTemplateIdSchema = v.string().regex(/^dt_[0-9A-HJKMNP-TV-Z]{26}$/u)
 export const draftPrintTemplate = v.strictObject({ id: documentTemplateIdSchema, name: v.string().min(1) })
 export const draftPrintTemplatesPage = v.strictObject({ items: v.array(draftPrintTemplate), nextCursor: v.string().nullable() })
+const documentTemplateName = v.string().trim().min(1).max(160)
+const documentTemplateDefinition = v.record(v.json<unknown>())
+const documentTemplateVersion = v.number().int().min(1).max(2_147_483_647)
+export const documentTemplateSummarySchema = v.strictObject({
+  id: documentTemplateIdSchema, name: documentTemplateName, kind: v.literal('designed'),
+  formId: formIdSchema.nullable(), version: documentTemplateVersion,
+})
+export const documentTemplateDetailSchema = documentTemplateSummarySchema.extend({ definition: documentTemplateDefinition })
+export const documentTemplatesPageSchema = v.strictObject({ items: v.array(documentTemplateSummarySchema), nextCursor: v.string().nullable() })
+export const updateDocumentTemplateSchema = v.strictObject({ name: documentTemplateName, definition: documentTemplateDefinition })
+export const createDocumentTemplateSchema = updateDocumentTemplateSchema.extend({ formId: formIdSchema.nullable().exactOptional() })
+export type DocumentTemplateSummary = v.infer<typeof documentTemplateSummarySchema>
+export type DocumentTemplateDetail = v.infer<typeof documentTemplateDetailSchema>
+export type CreateDocumentTemplate = v.infer<typeof createDocumentTemplateSchema>
+export type UpdateDocumentTemplate = v.infer<typeof updateDocumentTemplateSchema>
+
 export type DraftPrintTemplate = v.infer<typeof draftPrintTemplate>
 export type SubmissionQueryField = v.infer<typeof submissionQueryFieldSchema>
 export type SubmissionsPage = v.infer<typeof submissionsPageSchema>

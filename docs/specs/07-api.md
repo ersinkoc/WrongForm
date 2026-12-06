@@ -548,7 +548,11 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 
 | Metot ve yol | İzin |
 | --- | --- |
-| `GET/POST/PATCH/DELETE /api/v1/document-templates` | `documents:manage` |
+| `GET /api/v1/document-templates` | `documents:manage` — `formId?`, sayfalı tasarım listesi |
+| `POST /api/v1/document-templates` | `documents:manage` — `{ formId?, name, definition }`, ilk sürüm, `Idempotency-Key` |
+| `GET /api/v1/document-templates/:id` | `documents:manage` — güncel tanım ve `ETag` |
+| `PATCH /api/v1/document-templates/:id` | `documents:manage` — `{ name, definition }` ve `If-Match` ile yeni sürüm |
+| `DELETE /api/v1/document-templates/:id` | `documents:manage` |
 | `POST /api/v1/document-templates/:id/preview` | `documents:manage` — `{ submissionId? \| sampleValues }` → PDF |
 | `POST /api/v1/forms/:id/draft/print-preview` | `forms:read` — `{ rev, locale?, sampleValues? }` → `{ rev, pages }` |
 | `GET /api/v1/forms/:id/draft/print-templates` | `forms:read` — form için kullanılabilen otomatik şablonların sayfalı listesi |
@@ -562,6 +566,8 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 | `GET /api/public/v1/verify/:verifyCode` | — | `{ tenantName, formTitle, submissionNumber, createdAt, sha256, status, logoUrl? }` |
 | `POST /api/public/v1/verify/:verifyCode/check` | — | `{ sha256 }` → `{ matches, status }` |
 | `GET /api/public/v1/verify/:verifyCode/logo?exp=…&sig=…` | 5 dk imza | Aynı formun atanmış temasındaki temiz logo |
+
+Tasarım şablonu yayımlanırken etkin yerleşim eklentisinin tanım şeması uygulanır. Form bağlı kayıtta çalışma alanındaki belge yönetim izni, kuruluş geneli kayıtta kuruluş yetkisi gerekir. Geçersiz ETag güncel sürümü değiştirmez. Yayımlanmış önceki sürümler saklanır. Bkz. [ADR 0520](../adr/0520-designed-template-publication.md).
 
 Belge listesi `{ items, nextCursor, generationAvailable, revocationAvailable }` döndürür. Üretim imkânı için çalışma alanı yetkisi, özel depo ve etkin PDF sağlayıcısı gerekir. Her öğe `{ id, submissionId, templateName, templateVersion, createdAt, revokedAt, downloadable }` taşır. İndirme güncel yanıt kapsamını ve dosyanın bütünlük kaydını yeniden denetler. İmza belge indirme ucuna özeldir. Arındırılan ve silinen yanıtlardaki belge kayıtları yönetim uçlarından sunulmaz. Bkz. [ADR 0481](../adr/0481-private-document-download.md).
 

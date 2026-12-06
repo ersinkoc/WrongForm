@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { emptySchema } from './empty-schema.js'
 import { newId } from './ids.js'
-import { createSubmissionCorrectionSchema, patchSavedViewSchema, responseExportRequestSchema, responseExportsPageSchema, respondentEditContextSchema, savedViewsPageSchema, submissionDetailSchema, submissionsPageSchema } from './inbox.js'
+import { createDocumentTemplateSchema, createSubmissionCorrectionSchema, documentTemplateDetailSchema, updateDocumentTemplateSchema, patchSavedViewSchema, responseExportRequestSchema, responseExportsPageSchema, respondentEditContextSchema, savedViewsPageSchema, submissionDetailSchema, submissionsPageSchema } from './inbox.js'
 
 const formId = newId('frm')
 const versionId = newId('fv')
@@ -68,4 +68,16 @@ test('validates a correction note and accepts distinct published field keys or a
     { note: 'Revise', fieldKeys: null, recipient: 'different@example.test' }]) {
     expect(createSubmissionCorrectionSchema.safeParse(candidate).success).toBe(false)
   }
+})
+
+
+test('validates versioned PDF template payloads and preserves JSON definitions', () => {
+  const definition = { paper: 'A4', body: [{ type: 'text', content: { tr: 'Belge' } }] }
+  expect(createDocumentTemplateSchema.parse({ formId, name: '  Tasarım  ', definition })).toEqual({ formId, name: 'Tasarım', definition })
+  expect(createDocumentTemplateSchema.safeParse({ name: ' ', definition }).success).toBe(false)
+  expect(updateDocumentTemplateSchema.safeParse({ name: 'Tasarım', definition: [] }).success).toBe(false)
+  expect(updateDocumentTemplateSchema.safeParse({ name: 'Tasarım', definition, version: 3 }).success).toBe(false)
+  const detail = { id: newId('dt'), formId: null, name: 'Tasarım', kind: 'designed', version: 2, definition }
+  expect(documentTemplateDetailSchema.parse(detail)).toEqual(detail)
+  expect(documentTemplateDetailSchema.safeParse({ ...detail, version: 0 }).success).toBe(false)
 })

@@ -30,6 +30,7 @@ import { createDocumentDraftPreviewRoute } from './services/documents/draft-prev
 import { createDocumentDraftTemplateOptionsRoute } from './services/documents/draft-template-options.js'
 import { createDocumentReadRoutes } from './services/documents/read-routes.js'
 import { createDocumentRenderJob, registerDocumentRenderRequests, startDocumentRenderWorker } from './services/documents/render-jobs.js'
+import { createDocumentTemplateRoutes } from './services/documents/document-template-routes.js'
 import { createDocumentRenderRoutes } from './services/documents/render-routes.js'
 import { createDocumentVerifyRoutes } from './services/documents/verify.js'
 import { createExportScheduleRoutes } from './services/exports/schedule-routes.js'
@@ -424,6 +425,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createResponseExportRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
           createDocumentDraftPreviewRoute(kernel), createDocumentDraftTemplateOptionsRoute(kernel),
           ...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
+          ...createDocumentTemplateRoutes(kernel),
           ...createDocumentRenderRoutes({ kernel, storageAvailable: storage !== undefined }),
           ...createDocumentVerifyRoutes(database, storage && { storage, masterKey, requests: kernel.requests }),
           ...createExportScheduleRoutes({ kernel, clock: queue, storageAvailable: storage !== undefined }),

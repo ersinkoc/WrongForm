@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, emptySchema, EventProcessor, eventEnvelopeSchema, fileRefSchema, HookPipeline, newId, parsePluginManifest, runCoreMigrations, ServiceRegistry } from '@wrongform/kernel'
-import { createDocumentDraftPreviewRoute, createDocumentDraftTemplateOptionsRoute, createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes, createDocumentVerifyRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage,
+import { createDocumentDraftPreviewRoute, createDocumentDraftTemplateOptionsRoute, createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes, createDocumentTemplateRoutes, createDocumentVerifyRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage,
   createPluginAssets, createTenantAuthenticator, loadBrowserAssets, loadRuntimeSpa, registerDocumentRenderRequests, startDocumentRenderWorker, startServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -333,7 +333,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
           resolvePermissions: authorization.resolvePermissions }) },
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
         routes: [...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl }), ...createDocumentRenderRoutes({ kernel, storageAvailable: true }),
-          ...createDocumentVerifyRoutes(database), createDocumentDraftPreviewRoute(kernel), createDocumentDraftTemplateOptionsRoute(kernel)] })
+          ...createDocumentTemplateRoutes(kernel), ...createDocumentVerifyRoutes(database), createDocumentDraftPreviewRoute(kernel), createDocumentDraftTemplateOptionsRoute(kernel)] })
       const collection = `/api/v1/submissions/${submissionId}/documents`
       const get = (path: string) => app.fetch(new Request(new URL(path, publicUrl), { headers: { cookie } }))
       const readStatus = async (path: string) => v.object({ status: v.string() }).parse(await (await get(path)).json()).status
@@ -495,6 +495,34 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       const designedCode = v.string().parse(storedDesign?.verify_code)
       const designedVerify = await app.fetch(new Request('https://published.example.test/api/public/v1/verify/' + designedCode))
       expect(await designedVerify.json()).toMatchObject({ sha256: expectedHash, submissionNumber: 1, status: 'valid' })
+
+      const templates = '/api/v1/document-templates'
+      const initialDesign = { formId, name: 'Sürüm denemesi', definition }
+      expect((await post('design-no-access', templates, initialDesign)).status).toBe(403)
+      await grantRole(['documents:manage'])
+      const createdTemplate = await post('design-create', templates, initialDesign)
+      expect(createdTemplate.status).toBe(201)
+      const created = v.object({ id: v.string(), version: v.number() }).parse(await createdTemplate.json())
+      expect(created.version).toBe(1)
+      expect(await (await post('design-create', templates, initialDesign)).json()).toMatchObject(created)
+      const editorResource = templates + '/' + created.id
+      const loadedTemplate = await get(editorResource)
+      expect(loadedTemplate.status).toBe(200)
+      const tag = loadedTemplate.headers.get('etag') ?? expect.unreachable('Expected the published template revision')
+      expect(await loadedTemplate.json()).toMatchObject({ name: 'Sürüm denemesi', definition })
+      const patchTemplate = (name: string) => app.fetch(new Request(new URL(editorResource, publicUrl), {
+        method: 'PATCH', headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken, 'content-type': 'application/json', 'if-match': tag },
+        body: JSON.stringify({ name, definition }),
+      }))
+      const updates = await Promise.all([patchTemplate('Yeni sürüm A'), patchTemplate('Yeni sürüm B')])
+      expect(updates.map(response => response.status).sort()).toEqual([200, 409])
+      expect(await (await get(editorResource)).json()).toMatchObject({ id: created.id, version: 2 })
+      expect(await (await get(templates + '?formId=' + formId)).json()).toMatchObject({ items: expect.arrayContaining([{
+        id: created.id, formId, name: expect.stringMatching(/^Yeni sürüm [AB]$/u), kind: 'designed', version: 2,
+      }]) })
+      expect(await pool.query(`
+        SELECT version, definition FROM core.document_template_versions WHERE tenant_id = $1 AND template_id = $2 ORDER BY version
+      `, [tenantId, created.id])).toEqual([{ version: 1, definition }, { version: 2, definition }])
 
       const draft = { ...base, pages: [{ id: 'pg_01', children: ['nd_01', 'nd_02'] }], nodes: {
         nd_01: { id: 'nd_01', kind: 'field', type: 'fixture-print/details', typeVersion: 1, props: { prefix: 'Örnek' },

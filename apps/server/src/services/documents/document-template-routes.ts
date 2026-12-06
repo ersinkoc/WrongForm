@@ -1,0 +1,150 @@
+import { v } from '@oxog/vld'
+import {
+  createDocumentTemplateSchema, documentTemplateDetailSchema, documentTemplateIdSchema, documentTemplateSummarySchema,
+  documentTemplatesPageSchema, updateDocumentTemplateSchema,
+} from '@wrongform/builder-core/query'
+import type { DocumentTemplateSummary } from '@wrongform/builder-core/query'
+import { can, newId, WfError } from '@wrongform/kernel'
+import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import { formIdSchema } from '../../api/schemas/forms.js'
+import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
+import type { HttpParameter, HttpRoute } from '../../http/route.js'
+import { privateFileHeaders } from '../files/private-file-links.js'
+import { allowedFormWorkspaces, requireFormPermission, withFormScope } from '../forms/form-access.js'
+import type { FormScope } from '../forms/form-access.js'
+import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
+import { page, pagination, paging } from '../tenancy/pagination.js'
+import { checkRevision, etagHeader, ifMatch, recordTag } from '../tenancy/record-revision.js'
+import { resolveDocumentDesigner } from './document-template.js'
+
+const collection = 'document-templates'
+const collectionPath = '/api/v1/document-templates'
+const itemPath = '/api/v1/document-templates/{id}'
+const templateId: HttpParameter = { in: 'path', name: 'id', required: true, schema: documentTemplateIdSchema }
+const summaryColumns = 't.id, t.name, t.kind, t.form_id AS "formId", t.current_version AS version'
+const workspaceRow = v.strictObject({ workspaceId: v.string() })
+const visitedTemplate = documentTemplateDetailSchema.extend({ workspaceId: v.string().nullable() })
+type TemplateKernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
+
+function requireOrganizationPermission(scope: FormScope) {
+  if (!can(scope.permissions, 'documents:manage')) throw new WfError('auth.forbidden', 'Document management permission is required in this organization')
+}
+
+async function requireTemplateForm(tx: SqlExecutor, scope: FormScope, formId: string) {
+  const [record] = await tx.query(`
+    SELECT f.workspace_id AS "workspaceId" FROM core.forms f
+    JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
+    WHERE f.tenant_id = $1 AND f.id = $2 AND f.deleted_at IS NULL FOR SHARE OF f, w
+  `, [scope.tenantId, formId])
+  if (!record) throw new WfError('forms.not_found', 'The form was not found')
+  requireFormPermission(scope, 'documents:manage', workspaceRow.parse(record).workspaceId)
+}
+
+function tag(template: DocumentTemplateSummary) { return recordTag([collection, template.id, template.version]) }
+
+async function readDesignedTemplate(tx: SqlExecutor, scope: FormScope, id: string, write = false) {
+  if (write) {
+    await tx.query(`SELECT id FROM core.document_templates
+      WHERE tenant_id = $1 AND id = $2 AND kind = 'designed' FOR UPDATE`, [scope.tenantId, id])
+  }
+  const [stored] = await tx.query(`
+    SELECT ${summaryColumns}, v.definition, w.id AS "workspaceId"
+    FROM core.document_templates t
+    JOIN core.document_template_versions v ON v.tenant_id = t.tenant_id AND v.template_id = t.id AND v.version = t.current_version
+    LEFT JOIN core.forms f ON f.tenant_id = t.tenant_id AND f.id = t.form_id AND f.deleted_at IS NULL
+    LEFT JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
+    WHERE t.tenant_id = $1 AND t.id = $2 AND t.kind = 'designed' AND (t.form_id IS NULL OR w.id IS NOT NULL)
+  `, [scope.tenantId, id])
+  if (!stored) throw new WfError('documents.not_found', 'The document template was not found')
+  const { workspaceId, ...template } = visitedTemplate.parse(stored)
+  if (workspaceId) requireFormPermission(scope, 'documents:manage', workspaceId)
+  else requireOrganizationPermission(scope)
+  return template
+}
+
+async function validatedDefinition(tx: SqlExecutor, kernel: TemplateKernel, tenantId: string, value: unknown) {
+  const designer = await resolveDocumentDesigner(tx, kernel, tenantId)
+  if (!designer) throw new WfError('plugin.unavailable', 'The PDF designer is unavailable')
+  const result = designer.definitionSchema.safeParse(value)
+  if (!result.success) throw new WfError('validation.document_template', 'The PDF template definition is invalid')
+  designer.plan(result.data)
+  return documentTemplateDetailSchema.shape.definition.parse(result.data)
+}
+
+export function createDocumentTemplateRoutes(kernel: TemplateKernel): readonly HttpRoute[] {
+  const withScope = withFormScope(kernel)
+  return [{
+    path: collectionPath, method: 'get', operationId: 'listDocumentTemplates', summary: 'List designed PDF templates',
+    authentication: 'required', parameters: [...paging, { in: 'query', name: 'formId', required: false, schema: formIdSchema }],
+    responses: { 200: { description: 'Document template page', schema: documentTemplatesPageSchema } },
+    async handler({ request }) {
+      const { limit, after } = pagination(request, collection, documentTemplateIdSchema)
+      const formId = new URL(request.url).searchParams.get('formId')
+      const rows = await withScope((tx, scope) => tx.query(`
+        SELECT ${summaryColumns}
+        FROM core.document_templates t
+        LEFT JOIN core.forms f ON f.tenant_id = t.tenant_id AND f.id = t.form_id AND f.deleted_at IS NULL
+        LEFT JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
+        WHERE t.tenant_id = $1 AND t.kind = 'designed'
+          AND (w.id IS NOT NULL OR (t.form_id IS NULL AND $2::text[] IS NULL))
+          AND ($2::text[] IS NULL OR w.id = ANY($2))
+          AND ($3::text IS NULL OR t.form_id = $3) AND ($4::text IS NULL OR t.id > $4)
+        ORDER BY t.id LIMIT $5
+      `, [scope.tenantId, allowedFormWorkspaces(scope, 'documents:manage'), formId, after, limit + 1]))
+      return jsonResponse(page(collection, rows.map(row => documentTemplateSummarySchema.parse(row)), limit), 200, privateFileHeaders)
+    },
+  }, jsonBodyRoute({
+    path: collectionPath, method: 'post', operationId: 'createDocumentTemplate', summary: 'Publish an initial PDF template',
+    authentication: 'required', parameters: [idempotencyKey], body: createDocumentTemplateSchema, maxBodyBytes: 1_048_576,
+    responses: { 201: { description: 'Published document template', schema: documentTemplateDetailSchema, headers: etagHeader } },
+  }, async ({ request }, input) => {
+    const template = await withScope(async (tx, scope) => {
+      const { tenantId, actor } = scope
+      const formId = input.formId ?? null
+      if (formId) await requireTemplateForm(tx, scope, formId)
+      else requireOrganizationPermission(scope)
+      const definition = await validatedDefinition(tx, kernel, tenantId, input.definition)
+      const summary = await replayCreation(tx, { tenantId, actorId: actor.id, operation: 'document_template.create' },
+        request.headers.get('idempotency-key'), [formId, input.name, JSON.stringify(input.definition)], documentTemplateSummarySchema, async () => {
+          const id = newId('dt')
+          await tx.query(`INSERT INTO core.document_templates (id, tenant_id, form_id, name, kind, current_version)
+            VALUES ($1,$2,$3,$4,'designed',1)`, [id, tenantId, formId, input.name])
+          await tx.query(`INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition)
+            VALUES ($1,$2,1,$3)`, [tenantId, id, definition])
+          return documentTemplateSummarySchema.parse({ id, formId, kind: 'designed', name: input.name, version: 1 })
+        })
+      return { ...summary, definition }
+    })
+    return jsonResponse(template, 201, { ...privateFileHeaders, ETag: tag(template) })
+  }), {
+    path: itemPath, method: 'get', operationId: 'getDocumentTemplate', summary: 'Read the published PDF template',
+    authentication: 'required', parameters: [templateId],
+    responses: { 200: { description: 'Published document template', schema: documentTemplateDetailSchema, headers: etagHeader } },
+    async handler({ params }) {
+      const id = documentTemplateIdSchema.parse(params.id)
+      const template = await withScope((tx, scope) => readDesignedTemplate(tx, scope, id))
+      return jsonResponse(template, 200, { ...privateFileHeaders, ETag: tag(template) })
+    },
+  }, jsonBodyRoute({
+    path: itemPath, method: 'patch', operationId: 'publishDocumentTemplateVersion', summary: 'Publish a new PDF template version',
+    authentication: 'required', parameters: [templateId, ifMatch], body: updateDocumentTemplateSchema, maxBodyBytes: 1_048_576,
+    responses: {
+      200: { description: 'Published document template version', schema: documentTemplateDetailSchema, headers: etagHeader },
+      409: { description: 'The current template version changed' },
+    },
+  }, async ({ request, params }, input) => {
+    const id = documentTemplateIdSchema.parse(params.id)
+    const template = await withScope(async (tx, scope) => {
+      const current = await readDesignedTemplate(tx, scope, id, true)
+      checkRevision(request, tag(current))
+      const definition = await validatedDefinition(tx, kernel, scope.tenantId, input.definition)
+      const next = documentTemplateDetailSchema.parse({ ...current, name: input.name, version: current.version + 1, definition })
+      await tx.query(`INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition)
+        VALUES ($1,$2,$3,$4)`, [scope.tenantId, id, next.version, definition])
+      await tx.query('UPDATE core.document_templates SET name = $3, current_version = $4 WHERE tenant_id = $1 AND id = $2',
+        [scope.tenantId, id, next.name, next.version])
+      return next
+    })
+    return jsonResponse(template, 200, { ...privateFileHeaders, ETag: tag(template) })
+  })]
+}

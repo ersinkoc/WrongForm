@@ -514,6 +514,25 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       const { draftPrintTemplatesPage } = await import('@wrongform/schema/inbox')
       return json(send(withCursor(`${resource('/forms', formId)}/draft/print-templates`, cursor), 'GET', undefined, signal), draftPrintTemplatesPage)
     },
+    async documentTemplates(formId?: string, cursor?: string | null, signal?: AbortSignal) {
+      const { documentTemplatesPageSchema } = await import('@wrongform/schema/inbox')
+      const query = new URLSearchParams()
+      if (formId) query.set('formId', formId)
+      if (cursor) query.set('cursor', cursor)
+      return json(send('/document-templates' + (query.size ? '?' + query : ''), 'GET', undefined, signal), documentTemplatesPageSchema)
+    },
+    async documentTemplate(id: string, signal?: AbortSignal) {
+      const { documentTemplateDetailSchema } = await import('@wrongform/schema/inbox')
+      return revision(send(resource('/document-templates', id), 'GET', undefined, signal), documentTemplateDetailSchema)
+    },
+    async createDocumentTemplate(input: import('@wrongform/schema/inbox').CreateDocumentTemplate, key: string, signal?: AbortSignal) {
+      const { documentTemplateDetailSchema } = await import('@wrongform/schema/inbox')
+      return revision(send('/document-templates', 'POST', input, signal, { headers: { 'Idempotency-Key': key } }), documentTemplateDetailSchema)
+    },
+    async publishDocumentTemplate(id: string, input: import('@wrongform/schema/inbox').UpdateDocumentTemplate, etag: string, signal?: AbortSignal) {
+      const { documentTemplateDetailSchema } = await import('@wrongform/schema/inbox')
+      return update(resource('/document-templates', id), documentTemplateDetailSchema, input, etag, signal)
+    },
     async responseDocuments(submissionId: string, cursor?: string | null, signal?: AbortSignal) {
       const { responseDocumentsPageSchema } = await import('@wrongform/schema/inbox')
       return json(send(withCursor(`${resource('/submissions', submissionId)}/documents`, cursor), 'GET', undefined, signal), responseDocumentsPageSchema)
