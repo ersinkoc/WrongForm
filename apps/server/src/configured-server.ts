@@ -422,7 +422,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createResponseExportRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
           ...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
           ...createDocumentRenderRoutes({ kernel, storageAvailable: storage !== undefined }),
-          ...createDocumentVerifyRoutes(database),
+          ...createDocumentVerifyRoutes(database, storage && { storage, masterKey, requests: kernel.requests }),
           ...createExportScheduleRoutes({ kernel, clock: queue, storageAvailable: storage !== undefined }),
           ...createTenantSettingsRoutes({ kernel }), ...createTenantSmtpRoutes(kernel, requireSmtpRelay),
           ...createAiSettingsRoutes(kernel), ...createTenantMemberRoutes({ kernel }),

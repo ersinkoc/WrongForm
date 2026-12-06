@@ -18,7 +18,9 @@ export function VerificationPage({ code, language }: { readonly code: string; re
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' })
   const [comparison, setComparison] = useState<ComparisonState>('idle')
   const [retry, setRetry] = useState(0)
+  const [unavailableLogo, setUnavailableLogo] = useState<string>()
   const input = useRef<HTMLInputElement>(null)
+  const logo = load.kind === 'ready' && load.record.logoUrl !== unavailableLogo ? load.record.logoUrl : undefined
 
   useEffect(() => {
     const controller = new AbortController()
@@ -48,9 +50,11 @@ export function VerificationPage({ code, language }: { readonly code: string; re
 
   return <main className="wf-verification mx-auto box-border min-h-dvh max-w-[42rem] px-4 py-10 sm:px-8 sm:py-18">
     <header className="mb-6 flex items-center gap-3">
-      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[var(--wf-color-primary)] text-[var(--wf-color-primary-contrast)]">
+      {logo ? <img src={logo} alt="" width={44} height={44}
+        className="size-11 shrink-0 rounded-xl bg-[var(--wf-color-surface)] object-contain"
+        onError={() => setUnavailableLogo(logo)} /> : <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[var(--wf-color-primary)] text-[var(--wf-color-primary-contrast)]">
         <ShieldIcon width={22} height={22} />
-      </span>
+      </span>}
       <h1 className="m-0 text-xl font-semibold tracking-tight">{copy.title}</h1>
     </header>
     <Card className="wf-verification-card overflow-hidden">

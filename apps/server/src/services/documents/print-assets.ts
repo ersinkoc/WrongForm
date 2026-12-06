@@ -57,6 +57,18 @@ export async function readPublishedDocumentImages(tx: SqlExecutor, tenantId: str
   })
 }
 
+export async function readDocumentLogo(tx: SqlExecutor, tenantId: string, formId: string) {
+  const [logo] = await tx.query(`
+    SELECT f.id AS "fileId", f.name, f.mime, f.size::float8 AS size, f.adapter, f.storage_key AS "storageKey", f.sha256
+    FROM core.forms form JOIN core.themes t ON t.tenant_id = form.tenant_id AND t.id = form.theme_id
+    JOIN core.files f ON f.tenant_id = t.tenant_id AND f.id = t.logo_file_id AND f.owner_type = 'theme' AND f.owner_id = t.id
+    WHERE form.tenant_id = $1 AND form.id = $2 AND form.deleted_at IS NULL
+      AND f.status = 'clean' AND f.sha256 IS NOT NULL AND f.size BETWEEN 1 AND $3 AND f.mime = ANY($4::text[])
+      AND (f.expires_at IS NULL OR f.expires_at > transaction_timestamp())
+  `, [tenantId, formId, maxImageBytes, printImageMimes])
+  return logo ? imageRecord.parse(logo) : undefined
+}
+
 export async function loadDocumentAssets(images: readonly ImageRecord[], storage: UploadStorageSelection, signal: AbortSignal) {
   const paths = new Map<string, string>()
   const assets: Record<string, Uint8Array> = {}

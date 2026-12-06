@@ -557,8 +557,9 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 | `GET /api/v1/documents/:id` | `submissions:read` ve `documents:read` — belge üstverisi |
 | `GET /api/v1/documents/:id/url`, `GET /api/v1/documents/:id/download` | `submissions:read` ve `documents:read` — beş dakikalık imzalı bağlantı ve PDF indirme |
 | `POST /api/v1/documents/:id/revoke` | `submissions:read`, `documents:read`, `documents:manage` — `{ reason }` → `{ id, revokedAt }` |
-| `GET /api/public/v1/verify/:verifyCode` | — | `{ tenantName, formTitle, submissionNumber, createdAt, sha256, status }` |
+| `GET /api/public/v1/verify/:verifyCode` | — | `{ tenantName, formTitle, submissionNumber, createdAt, sha256, status, logoUrl? }` |
 | `POST /api/public/v1/verify/:verifyCode/check` | — | `{ sha256 }` → `{ matches, status }` |
+| `GET /api/public/v1/verify/:verifyCode/logo?exp=…&sig=…` | 5 dk imza | Aynı formun atanmış temasındaki temiz logo |
 
 Belge listesi `{ items, nextCursor, generationAvailable, revocationAvailable }` döndürür. Üretim imkânı için çalışma alanı yetkisi, özel depo ve etkin PDF sağlayıcısı gerekir. Her öğe `{ id, submissionId, templateName, templateVersion, createdAt, revokedAt, downloadable }` taşır. İndirme güncel yanıt kapsamını ve dosyanın bütünlük kaydını yeniden denetler. İmza belge indirme ucuna özeldir. Arındırılan ve silinen yanıtlardaki belge kayıtları yönetim uçlarından sunulmaz. Bkz. [ADR 0481](../adr/0481-private-document-download.md).
 
@@ -569,6 +570,8 @@ Otomatik PDF isteğinde iş kimliği hazır belgenin kimliğidir ve `Location` i
 Doğrulama uçları kurulum alanında oturumsuz çalışır ve aynı istemci IP kotasını paylaşır (10 dakikada 30 istek). Kod tam 10 büyük Crockford Base32 karakteri, SHA-256 ise 64 küçük onaltılık karakterdir. Durum `valid` veya `revoked` olur. İptal edilen belgenin özeti eşleşebilir ve durum iptal edilmiş olarak kalır. Bilinmeyen veya hatalı kodlar, etkin olmayan tenant'lar ve silinen ya da arındırılan yanıtlar `404` döndürür. Sonuçlar önbelleğe alınmaz. Bkz. [ADR 0500](../adr/0500-public-document-verification.md).
 
 `GET /v/:verifyCode` doğrulama uygulamasını sunar. Üstveri ve sonuç aynı kökenli doğrulama uçlarından okunur. Tarayıcı seçilen PDF üzerinde yerel SHA-256 hesaplar ve `/check` ucuna yalnız özetini gönderir. Arayüz geçerli, iptal edilmiş, bulunamayan, uyuşmayan ve kota bekleyen durumları ayırır. Bkz. [ADR 0501](../adr/0501-document-verification-page.md).
+
+Varsa `logoUrl`, aynı kökende beş dakikalık imzalı bir görsel yoludur. İmza doğrulama koduna ve atanmış logonun bütünlük kaydına bağlıdır. Arındırma, tenant askısı, tema veya logo değişikliği bağlantının kullanımını sona erdirir. Bkz. [ADR 0503](../adr/0503-document-verification-logo.md).
 
 ### 4.8 AI (Faz 2, Faz 5)
 

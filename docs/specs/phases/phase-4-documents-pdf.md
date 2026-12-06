@@ -496,8 +496,8 @@ type Binding =
 - Kabul kriterleri: Otomatik yerleşim çıktısı veraPDF PDF/A-2b profilinden geçer; geçmeyen tür varsa ADR.
 
 ### P4-T10 — Doğrulama sayfası
-- [ ] Durum
-- Bağımlılık: P4-T02, P4-T10a, P4-T10b, P4-T10c
+- [x] Durum
+- Bağımlılık: P4-T02, P4-T10a, P4-T10b, P4-T10c, P4-T10d
 - Referans: §2.7, `07 §3, §4.7`
 - Dosyalar: `apps/runtime/src/verify/*`, `apps/server/src/services/documents/verify.ts`
 - İş: `/v/:code`, hash kontrolü (istemci tarafı SHA-256), iptal durumu, hız limiti (kod tahminine karşı IP başına 30/10 dk).
@@ -526,6 +526,14 @@ type Binding =
 - Dosyalar: `apps/runtime/src/verify/*`, çalışma zamanı giriş ve HTML rotası
 - Kabul kriterleri: Oturumsuz ziyaretçi, üstveriyi ve güncel iptal durumunu Türkçe veya İngilizce görür. Yerel PDF seçimi yalnız SHA-256 gönderir. Eşleşme, farklı dosya ve iptal durumu görsel ve erişilebilir metinle bildirilir. Bilinmeyen kod, ağ ve kota durumları açıklanır.
 - Doğrulama: 390 px Chromium provasında oturumsuz sayfa gerçek API ile açıldı. Eşleşme, farklı dosya ve açık sayfada sonradan iptal edilen belge doğrulandı. İki tarayıcı ve iki PostgreSQL testi, `pnpm verify --maxWorkers=2` ile 2149 genel test ve altı süre testi geçti.
+
+### P4-T10d — Doğrulama ekranında atanmış marka logosunu göster
+- [x] Durum
+- Bağımlılık: P4-T10b, P4-T10c
+- Referans: §2.7, `07 §4.7`, ADR 0503
+- Dosyalar: belge doğrulama uçları, baskı görseli okuma sınırları, çalışma zamanı doğrulama ekranı ve PostgreSQL provası
+- Kabul kriterleri: Yalnız aynı kuruluşta forma atanmış temanın temiz logosu gösterilir. İmza belge koduna ve kayıtlı logo özetine bağlıdır. Eksik, değiştirilmiş, başka kapsamdaki ve süresi dolan imza görsel döndürmez. Marka logosu yoksa ekran kuruluş adını gösterir.
+- Doğrulama: Canlı Chromium ekranı PostgreSQL’deki atanmış temanın doğrulanmış PNG’sini gösterdi. İmzasız, değiştirilmiş, başka kapsamdaki ve süresi dolan istekler reddedildi. Tema logosu kaldırılınca eski yol 404 döndü. Üç hedefli test ve `pnpm verify --maxWorkers=2` ile 2151 genel test ve altı süre testi geçti.
 
 ### P4-T11 — Kullanım noktaları ve toplu üretim
 - [ ] Durum
@@ -564,5 +572,5 @@ type Binding =
 - [ ] Resmi PDF fixture'ı birebir dolduruluyor (P4-T08 kriteri).
 - [ ] Görsel regresyon seti yeşil (P4-T12).
 - [ ] PDF/A doğrulaması (P4-T09) yeşil veya ADR ile kapsam netleşmiş.
-- [ ] Doğrulama sayfası kişisel veri sızdırmıyor (P4-T10).
+- [x] Doğrulama sayfası kişisel veri sızdırmıyor (P4-T10).
 - [x] Renderer sidecar'ı dış ağa istek atmıyor (P4-T01).

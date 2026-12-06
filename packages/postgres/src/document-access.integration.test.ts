@@ -61,7 +61,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps PDF downloads pr
           resolvePermissions: authorization.resolvePermissions }) },
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
         routes: [shared.route, assets.route, runtime.route, runtime.verificationRoute,
-          ...createDocumentReadRoutes(options), ...createFileAccessRoutes(options), ...createDocumentVerifyRoutes(database)] })
+          ...createDocumentReadRoutes(options), ...createFileAccessRoutes(options),
+          ...createDocumentVerifyRoutes(database, { storage, masterKey, requests: kernel.requests })] })
       const server = await startServer({ kernel, mode: 'api', http: { app, hostname: '127.0.0.1', port: 0 }, async closeInfrastructure() {} })
       stop = () => server.stop()
       const origin = 'http://127.0.0.1:' + (server.address?.port ?? expect.unreachable('Missing verification server address'))
@@ -122,6 +123,30 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps PDF downloads pr
       await grantRole(['submissions:read', 'documents:read', 'documents:manage'])
       expect(await (await request(collection)).json()).toMatchObject({ revocationAvailable: true })
       expect((await revoke('')).status).toBe(422)
+      const themeId = newId('thm')
+      const logoId = newId('fil')
+      const logoKey = `t/${tenantId}/2026/03/${logoId}`
+      const logo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC', 'base64')
+      await storage.driver.put(logoKey, new Response(logo).body ?? expect.unreachable(), { size: logo.length, mime: 'image/png' })
+      await pool.query("INSERT INTO core.themes (id, tenant_id, name, tokens) VALUES ($1,$2,'Verification theme','{}')", [themeId, tenantId])
+      await pool.query(`INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, sha256, status, owner_type, owner_id)
+        VALUES ($1,$2,'local',$3,'internal fixture logo.png','image/png',$4,$5,'clean','theme',$6)`,
+      [logoId, tenantId, logoKey, logo.length, createHash('sha256').update(logo).digest('hex'), themeId])
+      await pool.query('UPDATE core.themes SET logo_file_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, themeId, logoId])
+      await pool.query('UPDATE core.forms SET theme_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, themeId])
+      const { logoUrl } = v.object({ logoUrl: v.string() }).parse(await (await publicRequest()).json())
+      const logoResponse = await publicRequest(logoUrl)
+      expect(logoResponse.status).toBe(200)
+      expect(logoResponse.headers.get('content-type')).toBe('image/png')
+      expect(logoResponse.headers.get('cache-control')).toBe('no-store')
+      expect(Buffer.from(await logoResponse.arrayBuffer())).toEqual(logo)
+      expect(logoUrl).not.toContain(logoId)
+      expect((await publicRequest(publicPath + '/logo')).status).toBe(404)
+      const tampered = new URL(logoUrl, publicUrl)
+      tampered.searchParams.set('sig', 'A'.repeat(43))
+      expect((await publicRequest(tampered.href)).status).toBe(404)
+      tampered.searchParams.set('exp', '1')
+      expect((await publicRequest(tampered.href)).status).toBe(404)
       const browser = await chromium.launch()
       let receipt: { id: string; revokedAt: string }
       try {
@@ -131,6 +156,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps PDF downloads pr
         expect(loaded?.headers()['x-robots-tag']).toBe('noindex, nofollow')
         await browserExpect(page.getByRole('heading', { name: 'Belge doğrulama' })).toBeVisible()
         await browserExpect(page.getByText('Geçerli belge', { exact: true })).toBeVisible()
+        const logoImage = page.locator('img[src*="/logo?"]')
+        await browserExpect(logoImage).toBeVisible()
+        await browserExpect.poll(() => logoImage.evaluate(image => 'naturalWidth' in image ? image.naturalWidth : null)).toBe(3)
         await browserExpect(page.getByText(sha256)).toBeVisible()
         await browserExpect(page.locator('body')).not.toContainText('private-answer@example.test')
         const input = page.locator('input[type="file"]')
@@ -152,6 +180,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps PDF downloads pr
         .toEqual([{ data: { reason: 'incorrect' } }])
       expect((await request(url)).status).toBe(404)
       expect(await (await request(resource)).json()).toMatchObject({ downloadable: false })
+      expect((await publicRequest(logoUrl)).status).toBe(200)
+      await pool.query('UPDATE core.themes SET logo_file_id = NULL WHERE tenant_id = $1 AND id = $2', [tenantId, themeId])
+      expect((await publicRequest(logoUrl)).status).toBe(404)
       expect(await (await publicRequest()).json()).toEqual({ ...expectedMetadata, status: 'revoked' })
       expect(await (await publicRequest(publicPath + '/check', checkInput({ sha256 }))).json()).toEqual({ matches: true, status: 'revoked' })
       expect(await storage.driver.head(storageKey)).toMatchObject({ size: bytes.length })

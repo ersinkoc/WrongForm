@@ -9,6 +9,7 @@ const metadata = v.strictObject({
   createdAt: v.iso.datetime(),
   sha256: v.string().regex(/^[0-9a-f]{64}$/u),
   status,
+  logoUrl: v.string().regex(/^\/api\/public\/v1\/verify\/[0-9A-HJKMNP-TV-Z]{10}\/logo\?exp=[1-9][0-9]{0,15}&sig=[A-Za-z0-9_-]{43}$/u).exactOptional(),
 })
 const comparison = v.strictObject({ matches: v.boolean(), status })
 const maxPdfBytes = 32 * 1024 * 1024
