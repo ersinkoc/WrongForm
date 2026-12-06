@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { boolean, check, foreignKey, index, integer, primaryKey, text, unique } from 'drizzle-orm/pg-core'
+import { boolean, check, foreignKey, index, integer, primaryKey, text, unique, uniqueIndex } from 'drizzle-orm/pg-core'
 import type { PgTableExtraConfigValue } from 'drizzle-orm/pg-core'
 import { forms } from './builder.js'
 import { core, jsonObject, tenantPolicy, timestamptz } from './common.js'
@@ -91,7 +91,7 @@ export const documentRenderJobs = core.table('document_render_jobs', {
   templateVersion: integer('template_version').notNull(),
   fileId: text('file_id').notNull().unique(),
   requestedBy: text('requested_by').notNull(),
-  requestedByKind: text('requested_by_kind', { enum: ['user', 'apiKey'] }).notNull(),
+  requestedByKind: text('requested_by_kind', { enum: ['user', 'apiKey', 'respondent'] }).notNull(),
   locale: text('locale').notNull(),
   status: text('status', { enum: ['queued', 'ready', 'failed'] }).notNull().default('queued'),
   requestedAt: timestamptz('requested_at').notNull(),
@@ -100,7 +100,8 @@ export const documentRenderJobs = core.table('document_render_jobs', {
   check('document_render_jobs_id_check', sql`${table.id} ~ '^doc_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('document_render_jobs_file_id_check', sql`${table.fileId} ~ '^fil_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('document_render_jobs_revision_check', sql`${table.revision} ~ '^[1-9][0-9]{0,18}$'`),
-  check('document_render_jobs_requested_by_kind_check', sql`${table.requestedByKind} IN ('user', 'apiKey')`),
+  check('document_render_jobs_requested_by_kind_check', sql`${table.requestedByKind} IN ('user', 'apiKey', 'respondent')`),
+  uniqueIndex('document_render_jobs_receipt_idx').on(table.tenantId, table.submissionId).where(sql`${table.requestedByKind} = 'respondent'`),
   check('document_render_jobs_status_check', sql`${table.status} IN ('queued', 'ready', 'failed')`),
   check('document_render_jobs_check', sql`(${table.status} = 'queued') = (${table.completedAt} IS NULL)`),
   foreignKey({ name: 'document_render_jobs_template_fkey', columns: [table.tenantId, table.templateId, table.templateVersion],

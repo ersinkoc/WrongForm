@@ -1,29 +1,17 @@
 import { v } from '@oxog/vld'
 import { documentRenderAcceptedSchema, documentRenderStatusSchema, documentTemplateIdSchema, responseDocumentIdSchema, submissionIdSchema } from '@wrongform/builder-core/query'
-import { newId, WfError } from '@wrongform/kernel'
-import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import { WfError } from '@wrongform/kernel'
+import type { WrongformKernel } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { privateFileHeaders } from '../files/private-file-links.js'
 import { withFormScope } from '../forms/form-access.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
-import { readDocumentTemplate } from './document-template.js'
+import { chooseDocumentTemplate, enqueueDocumentRender } from './render-request.js'
 import { requireDocumentSource, resolveDocumentProvider } from './render-jobs.js'
 
 const renderInput = v.strictObject({ templateId: documentTemplateIdSchema.exactOptional() })
 const renderStatus = documentRenderStatusSchema.extend({ submissionId: submissionIdSchema })
-
-async function chooseTemplate(tx: SqlExecutor, kernel: Parameters<typeof readDocumentTemplate>[1], tenantId: string, formId: string, preferred: string | null, formLocale: string | null) {
-  const id = preferred ?? `dt_${formId.slice(4)}`
-  if (!preferred) {
-    const name = formLocale?.split('-')[0] === 'tr' ? 'Otomatik PDF' : 'Automatic PDF'
-    const [inserted] = await tx.query(`INSERT INTO core.document_templates (id, tenant_id, form_id, name, kind, current_version)
-      VALUES ($1,$2,$3,$4,'auto',1) ON CONFLICT (id) DO NOTHING RETURNING id`, [id, tenantId, formId, name])
-    if (inserted) await tx.query(`INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition)
-      VALUES ($1,$2,1,'{}')`, [tenantId, id])
-  }
-  return readDocumentTemplate(tx, kernel, tenantId, formId, id)
-}
 
 export function createDocumentRenderRoutes({ kernel, storageAvailable }: {
   readonly kernel: Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
@@ -45,19 +33,11 @@ export function createDocumentRenderRoutes({ kernel, storageAvailable }: {
       return replayCreation(tx, { tenantId, actorId: actor.id, operation: 'document.create' }, request.headers.get('idempotency-key'),
         [id, input.templateId ?? null], documentRenderAcceptedSchema, async () => {
           if (!storageAvailable) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
-          const template = await chooseTemplate(tx, kernel, tenantId, source.formId, input.templateId ?? source.defaultTemplateId, source.formLocale)
+          const template = await chooseDocumentTemplate(tx, kernel, tenantId, source.formId, input.templateId ?? source.defaultTemplateId, source.formLocale)
           if (template.kind !== 'overlay' && !await resolveDocumentProvider(tx, kernel, tenantId)) {
             throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
           }
-          const pdfa = template.kind === 'auto' && (source.templatePdfa ?? source.tenantPdfa)
-          const documentId = newId('doc')
-          const fileId = newId('fil')
-          await tx.query(`INSERT INTO core.document_render_jobs (id, tenant_id, submission_id, workspace_id, revision, template_id,
-            template_version, file_id, requested_by, requested_by_kind, locale, requested_at, pdfa)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-          [documentId, tenantId, id, source.workspaceId, source.revision, template.id, template.version, fileId, actor.id, actor.kind, locale, now, pdfa])
-          await tx.emit('core.document_render_requested', {}, { subject: { type: 'document', id: documentId } })
-          return documentRenderAcceptedSchema.parse({ id: documentId, status: 'queued' })
+          return enqueueDocumentRender(tx, { ...source, submissionId: id }, { tenantId, actor, locale, now }, template)
         })
     })
     return jsonResponse(accepted, 202, { ...privateFileHeaders, Location: `/api/v1/document-jobs/${accepted.id}` })

@@ -4,6 +4,7 @@ import { maxRespondentSubmissionBytes, respondentSessionIdSchema, respondentSubm
   storedSubmissionReceiptSchema } from '../../api/schemas/respondent.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
+import { queueRespondentReceiptDocument } from '../documents/receipt-render.js'
 import { canonicalJsonHash } from '../canonical-json.js'
 import { locateRespondentSession, withLocatedRespondentSession } from '../respondent/session-access.js'
 import { idempotencyKey, readTenantCreationResult, replayCreation } from '../tenancy/creation-requests.js'
@@ -27,13 +28,14 @@ function closedLink(): never {
   throw new WfError('link.closed', 'The form is not accepting responses from this link')
 }
 
-export function createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl, guard, rejectedSpam }: {
+export function createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl, guard, rejectedSpam, documentsAvailable = false }: {
   readonly database: DatabasePools
   readonly kernel: SubmissionKernel
   readonly masterKey: Uint8Array
   readonly publicUrl: URL
   readonly guard?: FormSubmissionGuard
   readonly rejectedSpam?: () => void
+  readonly documentsAvailable?: boolean
 }): HttpRoute {
   const validate = createSubmissionValidation(kernel, guard, database)
   const write = createSubmissionWriter(kernel, masterKey)
@@ -88,6 +90,9 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
         const saved = await write(tx, respondent, { values: result.values, elapsedMs: result.elapsedMs, now: commitTime, ...(device && { device }) })
         const confirmation = resolveSubmissionConfirmation({ respondent, registries: kernel.registries,
           enabled: current.enabled, timezone: current.timezone, saved, publicUrl, values: result.values, restoreContributions: result.restoreContributions })
+        if (documentsAvailable && confirmation.kind === 'message' && confirmation.showPdfDownload) {
+          await queueRespondentReceiptDocument({ tx, kernel, respondent, submissionId: saved.id, now: commitTime })
+        }
         return { submissionId: saved.id, number: saved.number, confirmation, editable: saved.editable }
       })
     }, key !== null)

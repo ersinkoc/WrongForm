@@ -101,6 +101,8 @@ Alındı e-postası ayarı gönderinin bağlı olduğu yayından okunur. Belirti
 
 Form editöründeki bildirim ayarları taslağa kaydedilir ve sonraki yayında etkinleşir. Yeni formlarda alındı e-postası kapalı, ekip alıcıları boştur. Alıcı listesi açık adresleri ve editörün yönetim izinleriyle okuyabildiği üyeleri ve rolleri içerir. Alıcı listesi boş olduğunda ekip e-postası kuyruğa alınmaz. Eski taslaklardaki PDF eki tercihi bu ekrandan değişmez. Bkz. [ADR 0390](../adr/0390-builder-email-notifications.md).
 
+`showPdfDownload` açık onay mesajında, gerçek yanıt kabulüyle yanıtlayan oturuma bağlı bir PDF işi oluşturulur. İş kabul edilen yanıt revizyonunu ve o yayının varsayılan şablon sürümünü kullanır. Bkz. [ADR 0565](../adr/0565-respondent-receipt-pdf-job.md).
+
 ## 5. Sayfalar ve gezinme
 
 ```ts

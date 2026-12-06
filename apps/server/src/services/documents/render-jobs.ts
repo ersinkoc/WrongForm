@@ -21,6 +21,7 @@ import { archiveAutomaticPdf } from './pdfa.js'
 import { loadDocumentAssets, loadDocumentHeaderLogo, readDocumentImages, readDocumentLogo, readPublishedDocumentImages } from './print-assets.js'
 import { loadDocumentPrintSource } from './print-model.js'
 import { publishDocumentOutput } from './publish-output.js'
+import { requireReceiptDocumentSource } from './receipt-source.js'
 import { finalizeDocumentBytes, prepareDocumentModel } from './render-hooks.js'
 import { createDocumentVerificationCode } from './verification-code.js'
 
@@ -32,7 +33,7 @@ type Job = v.infer<typeof jobPayload>
 const requestRow = v.strictObject({
   submissionId: submissionIdSchema, workspaceId: v.string(), revision: submissionRevisionSchema, templateId: v.string(),
   templateVersion: v.number().int().positive(), fileId: v.string(), requestedAt: v.date(), locale: v.string(), pdfa: v.boolean(),
-  actor: v.strictObject({ id: v.string(), kind: v.enum(['user', 'apiKey']) }),
+  actor: v.strictObject({ id: v.string(), kind: v.enum(['user', 'apiKey', 'respondent']) }),
 })
 type RequestRow = v.infer<typeof requestRow>
 type JobKernel = Pick<WrongformKernel, 'events' | 'registries' | 'requests' | 'isCurrentPlugin'>
@@ -66,16 +67,27 @@ export async function resolveDocumentProvider(tx: SqlExecutor, kernel: Pick<JobK
   return installed && kernel.isCurrentPlugin?.(renderer.pluginId, installed.candidate) ? renderer : undefined
 }
 
-async function workerScope(database: DatabasePools, tx: SqlExecutor, { tenantId, documentId }: Job, record: RequestRow): Promise<FormScope> {
-  const scope = { tenantId, actor: record.actor, locale: record.locale, requestId: documentId, now: new Date() }
+function requireRequestedRevision(record: RequestRow, source: { readonly workspaceId: string; readonly revision: string }) {
+  if (source.workspaceId !== record.workspaceId || source.revision !== record.revision) throw new WfError('conflict.stale', 'The response has changed')
+}
+
+async function workerScope(database: DatabasePools, tx: SqlExecutor, { tenantId, documentId }: Job, record: RequestRow) {
+  const { kind, id } = record.actor
+  const origin = { tenantId, locale: record.locale, requestId: documentId, now: new Date() }
+  if (kind === 'respondent') {
+    const source = await requireReceiptDocumentSource(tx, tenantId, id, record.submissionId, origin.now)
+    requireRequestedRevision(record, source)
+    return { ...origin, actor: { kind, id }, permissions: { tenant: new Set<string>(), workspaces: new Map<string, ReadonlySet<string>>() } }
+  }
+  const scope = { ...origin, actor: { kind, id } }
   await requireTenantJobIdentity(database, tx, scope)
-  const permissions = record.actor.kind === 'user' ? await readTenantPermissions(tx, record.actor.id, tenantId) : {
+  const permissions = kind === 'user' ? await readTenantPermissions(tx, id, tenantId) : {
     tenant: await currentTenantPermissions(tx, { ...scope, permissions: { tenant: permissionNames, workspaces: new Map() } }), workspaces: new Map(),
   }
   if (!permissions) throw new WfError('auth.forbidden', 'An active tenant membership is required')
   const current = { ...scope, permissions }
   const source = await requireDocumentSource(tx, current, record.submissionId, true)
-  if (source.workspaceId !== record.workspaceId || source.revision !== record.revision) throw new WfError('conflict.stale', 'The response has changed')
+  requireRequestedRevision(record, source)
   return current
 }
 

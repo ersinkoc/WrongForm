@@ -1,6 +1,9 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { v } from '@oxog/vld'
 import { createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createRespondentDraftRoute, createRespondentSubmitRoute, identifyAccessLink, startRespondentSession } from '@wrongform/server'
+import { createDocumentRenderJob, createLocalStorage, createHttpApp, createRespondentDraftRoute, createRespondentSubmitRoute, identifyAccessLink, startRespondentSession } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -22,7 +25,7 @@ function requestBody(values: Readonly<Record<string, unknown>>, visitedPages: re
   return { values, visitedPages, clientDurationMs: 1, ...(honeypot !== undefined && { honeypot }) }
 }
 
-async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: number, maxSubmissions: number | null) {
+async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: number, maxSubmissions: number | null, printReceipt = false) {
   await runCoreMigrations(pool)
   const { database, tenantId, formId } = await seedRealtimeForm(pool, masterKey)
   const base = emptySchema('en')
@@ -37,7 +40,7 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
     }])),
     submit: { editWindowHours,
       confirmation: { kind: 'message', title: { en: 'Response {{ $submission.number }}' }, body: { en: 'Thanks {{ answer_0 }}' },
-        showEditLink: true, showPdfDownload: false } },
+        showEditLink: true, showPdfDownload: printReceipt } },
   }
   const versionId = newId('fv')
   await pool.query("INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status) VALUES ($1,'1.0.0','core','{}','installed')", [pluginId])
@@ -61,7 +64,17 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
   const field = { name: 'text', kind: 'field', version: 1, exprType: 'string', propsSchema: v.strictObject({}), valueSchema: () => v.string() }
   kernel.registries.fields.registerForReload(pluginId, field)
   const rejectedSpam = vi.fn()
-  const route = createRespondentSubmitRoute({ database, kernel: { ...kernel, isCurrentPlugin: id => id === pluginId }, publicUrl, masterKey,
+  const pdf = Buffer.from('%PDF-1.7\nPrivate respondent fixture\n%%EOF\n')
+  const render = vi.fn(async () => pdf)
+  if (printReceipt) {
+    await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
+      VALUES ('pdf-chromium','0.1.0','core','{}','installed','fixture-pdf')`)
+    await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-chromium',true)", [tenantId])
+    kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}), render })
+  }
+  const activeKernel = { ...kernel, isCurrentPlugin: (id: string, candidate: string | null) =>
+    id === pluginId || id === 'pdf-chromium' && candidate === 'fixture-pdf' }
+  const route = createRespondentSubmitRoute({ database, kernel: activeKernel, publicUrl, masterKey, documentsAvailable: printReceipt,
     guard: input => input.honeypotEnabled && input.honeypotValue ? 'reject' : 'allow', rejectedSpam })
   const app = createHttpApp({
     version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
@@ -80,7 +93,7 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
       method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + respondent.token },
       body: JSON.stringify({ values: { answer_0: answer }, pageId: null }),
     }))
-  return { send, saveDraft, begin, kernel, tenantId, formId, first, location, rejectedSpam }
+  return { send, saveDraft, begin, kernel: activeKernel, database, tenantId, formId, first, location, rejectedSpam, render }
 }
 
 runInPostgres('replays the accepted HTTP receipt after the link reaches its limit, without another event or edit secret in storage', async () => {
@@ -111,9 +124,62 @@ runInPostgres('replays the accepted HTTP receipt after the link reaches its limi
       expect(await pool.query('SELECT used_count FROM core.access_links WHERE id = $1', [location.linkId])).toEqual([{ used_count: 1 }])
       expect(await pool.query("SELECT id FROM core.outbox WHERE type = 'submission.created'")).toHaveLength(1)
       const stored = await pool.query("SELECT response FROM core.tenant_creation_requests WHERE tenant_id = $1 AND operation = 'submission.create'", [tenantId])
+      expect(await pool.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1', [tenantId])).toEqual([])
       expect(stored).toHaveLength(1)
       expect(JSON.stringify(stored)).not.toContain(accepted.editToken)
     } finally { await kernel.stop() }
+  })
+})
+
+runInPostgres('prints a receipt once for the accepted respondent session and rejects changed responses or sessions', { timeout: 20_000 }, async () => {
+  await withTestDatabase(async ({ pool }) => {
+    const { send, begin, kernel, database, tenantId, first, render } = await fixture(pool, 1, null, true)
+    const directory = await mkdtemp(join(tmpdir(), 'wrongform-respondent-pdf-'))
+    try {
+      const storage = { name: 'local', driver: createLocalStorage(directory) }
+      const worker = createDocumentRenderJob({ database, kernel, storage, publicUrl: publicUrl.href })
+      const body = requestBody({ answer_0: 'Original receipt' }, [])
+      expect((await send({ ...body, honeypot: 'filled' }, 'spam')).status).toBe(200)
+      expect(await pool.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1', [tenantId])).toEqual([])
+      const accepted = await send(body, 'with-pdf')
+      expect(accepted.status).toBe(200)
+      const { submissionId } = receipt.parse(await accepted.json())
+      expect((await send(body, 'with-pdf')).status).toBe(200)
+      const jobs = await pool.query(`SELECT id, submission_id, requested_by_kind, requested_by, revision, status
+        FROM core.document_render_jobs WHERE tenant_id = $1`, [tenantId])
+      expect(jobs).toHaveLength(1)
+      expect(jobs[0]).toMatchObject({ submission_id: submissionId, requested_by_kind: 'respondent', requested_by: first.session.id, revision: '1', status: 'queued' })
+      expect(await pool.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'core.document_render_requested'", [tenantId])).toHaveLength(1)
+      const documentId = v.string().parse(jobs[0]?.id)
+      await worker.handle({ tenantId, documentId }, new AbortController().signal)
+      expect(await pool.query('SELECT status FROM core.document_render_jobs WHERE tenant_id = $1 AND id = $2', [tenantId, documentId])).toEqual([{ status: 'ready' }])
+      expect(await pool.query('SELECT submission_id FROM core.documents WHERE tenant_id = $1', [tenantId])).toEqual([{ submission_id: submissionId }])
+      expect(render).toHaveBeenCalledOnce()
+
+      const changed = receipt.parse(await (await send(body, 'changed')).json())
+      const unrelated = receipt.parse(await (await send(body, 'unrelated')).json())
+      const expired = receipt.parse(await (await send(body, 'expired')).json())
+      const other = await begin()
+      await pool.query(`UPDATE core.document_render_jobs SET requested_by = $3 WHERE tenant_id = $1 AND submission_id = $2`,
+        [tenantId, unrelated.submissionId, other.session.id])
+      const [unrelatedJob] = await pool.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1 AND submission_id = $2', [tenantId, unrelated.submissionId])
+      await worker.handle({ tenantId, documentId: unrelatedJob?.id }, new AbortController().signal)
+      await pool.query("UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = 'pdf-chromium'", [tenantId])
+      const unrendered = await send(body, 'renderer-unavailable')
+      expect(unrendered.status).toBe(200)
+      const unrenderedReceipt = receipt.parse(await unrendered.json())
+      expect(await pool.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1 AND submission_id = $2',
+        [tenantId, unrenderedReceipt.submissionId])).toEqual([])
+      await pool.query('UPDATE core.submissions SET revision = revision + 1 WHERE tenant_id = $1 AND id = $2', [tenantId, changed.submissionId])
+      const [changedJob] = await pool.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1 AND submission_id = $2', [tenantId, changed.submissionId])
+      await worker.handle({ tenantId, documentId: changedJob?.id }, new AbortController().signal)
+      await pool.query('UPDATE core.respondent_sessions SET expires_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, first.session.id])
+      const [expiredJob] = await pool.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1 AND submission_id = $2', [tenantId, expired.submissionId])
+      await worker.handle({ tenantId, documentId: expiredJob?.id }, new AbortController().signal)
+      expect(await pool.query("SELECT id FROM core.document_render_jobs WHERE tenant_id = $1 AND status = 'failed' ORDER BY id", [tenantId]))
+        .toEqual([changedJob, unrelatedJob, expiredJob])
+      expect(render).toHaveBeenCalledOnce()
+    } finally { await kernel.stop(); await rm(directory, { recursive: true, force: true }) }
   })
 })
 

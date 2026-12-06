@@ -406,7 +406,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ] : []),
           createRespondentReadRoute({ database, kernel }), createRespondentLocaleRoute({ database, kernel }),
           createRespondentRemoteValidatorRoute({ database, kernel }), createRespondentDatasetRoute({ database, kernel }), createRespondentDataSourceRoute({ database, kernel }),
-          createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl: new URL(config.publicUrl),
+          createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl: new URL(config.publicUrl), documentsAvailable: storage !== undefined,
             ...(submissionGuard && { guard: submissionGuard }), ...(telemetry && { rejectedSpam: telemetry.rejectSubmissionSpam }) }),
           ...createRespondentEditRoutes(database, kernel, runtime || undefined),
           ...createRespondentResumeRoutes({ database, kernel, publicUrl: config.publicUrl,
