@@ -17,7 +17,7 @@ import { buildAutomaticPrintInput, selectDocumentPrintContent } from './automati
 import { buildDesignedPrintInput } from './designed-print.js'
 import { readDocumentTemplate, resolveDocumentDesigner } from './document-template.js'
 import { readDesignedTemplate } from './document-template-routes.js'
-import { loadDocumentAssets, readDocumentImages, readDocumentLogo, readDraftDocumentImages } from './print-assets.js'
+import { loadDocumentAssets, loadDocumentHeaderLogo, readDocumentImages, readDocumentLogo, readDraftDocumentImages } from './print-assets.js'
 import { isDocumentPdf } from './pdf-bytes.js'
 import { documentPrintState, loadDocumentPrintSource } from './print-model.js'
 import { requireDocumentSource, resolveDocumentProvider } from './render-jobs.js'
@@ -124,7 +124,8 @@ function documentPreview(kernel: PreviewKernel, storage?: UploadStorageSelection
         schema, values: sampleValues, state: documentPrintState(engine, mode), fieldData, options: schema.print,
       }
       if (template?.kind !== 'designed') {
-        return { kind: 'auto' as const, provider, input: buildAutomaticPrintInput(model, fields, undefined, exampleQrUrl) }
+        const logo = storage && schema.print.header === undefined ? await readDocumentLogo(tx, scope.tenantId, formId) : undefined
+        return { kind: 'auto' as const, provider, model, fields, logo }
       }
       const source = { fieldDefinitions: fields, functions: submissionFunctions(kernel.registries, enabled),
         context: { now: createdAt, submission, form: { id: formId, title, version: form.version, locale } } }
@@ -138,9 +139,16 @@ function documentPreview(kernel: PreviewKernel, storage?: UploadStorageSelection
         { loaded, published, submission, ...(logo && { logo }) }, signal, template.plan.verification ? exampleQrUrl : undefined)
     }
 
+    async function buildAutoPreview(automatic: Extract<typeof prepared, { kind: 'auto' }>) {
+      const { fields, model, logo } = automatic
+      const logoUrl = storage ? await loadDocumentHeaderLogo(logo, storage, signal) : undefined
+      const printable = logoUrl ? { ...model, tenant: { ...model.tenant, logoUrl } } : model
+      return buildAutomaticPrintInput(printable, fields, undefined, exampleQrUrl)
+    }
+
     signal.throwIfAborted()
     const { provider } = prepared
-    const input = prepared.kind === 'auto' ? prepared.input : await buildPreviewDesign(prepared)
+    const input = prepared.kind === 'auto' ? await buildAutoPreview(prepared) : await buildPreviewDesign(prepared)
     const config = provider.configSchema.parse({})
     const pdf = await provider.render(input, config, signal)
     if (!isDocumentPdf(pdf)) throw new WfError('plugin.unavailable', 'The PDF preview returned an invalid document')

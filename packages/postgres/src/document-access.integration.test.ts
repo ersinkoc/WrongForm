@@ -434,6 +434,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       const qrVersionId = newId('fv')
       const qrSubmissionId = newId('sub')
       const qrSchema = { ...base, print: { ...base.print, showQr: true } }
+      const brandThemeId = newId('thm')
+      const brandLogoId = newId('fil')
+      await storage.driver.put(storageKey(brandLogoId), new Response(png).body ?? expect.unreachable(), { size: png.length, mime: 'image/png' })
+      await pool.query("INSERT INTO core.themes (id, tenant_id, name, tokens) VALUES ($1,$2,'Print theme','{}')", [brandThemeId, tenantId])
+      await pool.query(`INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, sha256, status, owner_type, owner_id)
+        VALUES ($1,$2,'local',$3,'brand.png','image/png',$4,$5,'clean','theme',$6)`,
+      [brandLogoId, tenantId, storageKey(brandLogoId), png.length, createHash('sha256').update(png).digest('hex'), brandThemeId])
+      await pool.query('UPDATE core.themes SET logo_file_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, brandThemeId, brandLogoId])
+      await pool.query('UPDATE core.forms SET theme_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, brandThemeId])
       await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
         VALUES ($1,$2,$3,3,$4,'fixture-qr','{}',0,'fixture')`, [qrVersionId, tenantId, formId, qrSchema])
       await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, values, meta)
@@ -444,7 +453,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       await dispatch(qrJob.id)
       await expect.poll(() => readStatus(`/api/v1/document-jobs/${qrJob.id}`), { timeout: 6000 }).toBe('ready')
       expect(render.mock.lastCall?.[0]).toMatchObject({
-        footerHtml: expect.stringContaining('data:image/svg+xml;base64,'), marginsMm: { bottom: 32 },
+        footerHtml: expect.stringContaining('data:image/svg+xml;base64,'),
+        headerHtml: expect.stringContaining('data:image/png;base64,' + png.toString('base64')), marginsMm: { bottom: 32 },
       })
       const [registered] = await pool.query('SELECT verify_code, sha256 FROM core.documents WHERE tenant_id = $1 AND id = $2', [tenantId, qrJob.id])
       const code = v.string().parse(registered?.verify_code)

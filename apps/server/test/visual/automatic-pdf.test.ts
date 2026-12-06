@@ -139,6 +139,25 @@ describe.runIf(process.env.WRONGFORM_PDF_VISUAL === '1')('automatic PDF visual r
     }
   })
 
+  test('repeats the default brand title and logo on every physical page', async () => {
+    const index = printNames.indexOf('brand-header')
+    const document = output[index] ?? expect.unreachable('Missing branded PDF')
+    expect(document.pages.length).toBeGreaterThan(1)
+    expect(fixtures['brand-header'].headerHtml).toContain('src="data:image/png;base64,')
+    const extraction = run('docker', ['run', '--rm', '--pull', 'never', '--network', 'none', '--entrypoint',
+      'pdftotext', '-i', 'wrongform-renderer:visual', '-layout', '-', '-'], { timeout: 10_000 })
+    extraction.child.stdin?.on('error', () => {})
+    extraction.child.stdin?.end(Buffer.from(document.pdf, 'base64'))
+    const pages = (await extraction).stdout.split('\f').filter(page => page.trim())
+    expect(pages).toHaveLength(document.pages.length)
+    for (const page of pages) expect(page.trimStart().split('\n')[0]).toContain('Örnek başvuru belgesi')
+    const images = run('docker', ['run', '--rm', '--pull', 'never', '--network', 'none', '--entrypoint',
+      'pdfimages', '-i', 'wrongform-renderer:visual', '-list', '-'], { timeout: 10_000 })
+    images.child.stdin?.on('error', () => {})
+    images.child.stdin?.end(Buffer.from(document.pdf, 'base64'))
+    expect((await images).stdout.match(/^\s*\d+\s+\d+\s+image\s+/gmu)).toHaveLength(document.pages.length)
+  })
+
   test('decodes the verification URL printed in the right-hand QR footer', async () => {
     const document = output[printNames.indexOf('verification-qr')] ?? expect.unreachable('Missing QR PDF')
     const dpi = 300

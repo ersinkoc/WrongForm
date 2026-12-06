@@ -96,6 +96,8 @@ interface PdfRendererDef {
 - Header/footer: Chromium `headerTemplate`/`footerTemplate`; `{{ $page }}`/`{{ $pages }}` → `<span class="pageNumber">`/`<span class="totalPages">`; logo ve form başlığı varsayılan header; doğrulama QR'ı footer'da sağda (`print.showQr`).
 - Yapılandırılmış üstbilgi ve altbilgi, yanıt dilindeki tek satır olarak her PDF sayfasına basılır. Yanıt numarası, form başlığı ve sayfa sayaçları ayrıştırılır. Baskı satırı için ilgili kenar boşluğu en az 10 mm olur. Bkz. [ADR 0499](../../adr/0499-automatic-pdf-page-bands.md).
 
+- Varsayılan otomatik üstbilgi başlığı ve atanmış temanın baskıya uygun logosunu her sayfada yineler. Boş şablon üstbilgiyi kapatır. Bkz. [ADR 0504](../../adr/0504-automatic-pdf-brand-header.md).
+
 ### 2.4 Tasarlanmış şablonlar (`pdf-designer`)
 
 ```ts
@@ -468,8 +470,8 @@ type Binding =
 - Doğrulama: A4 metninde hesaplanan toplam `1.234,125` çıktı, gizli tür ve gizli hesap yer almadı. Seçim testi yalnız tasarımda görünen alanın ekini dışarıda bıraktı. Dokuz hedefli test, dört PDF testi, iki PostgreSQL belge testi ve `pnpm verify --maxWorkers=2` ile 2145 genel test ve altı süre testi geçti.
 
 ### P4-T04 — Header/footer, sayfa numarası, QR, RTL
-- [ ] Durum
-- Bağımlılık: P4-T03, P4-T04a, P4-T04b
+- [x] Durum
+- Bağımlılık: P4-T03, P4-T04a, P4-T04b, P4-T04c
 - Referans: §2.3, §2.7
 - Dosyalar: `packages/renderer/src/print/{header-footer,qr}.tsx`, `packages/ui/src/qr.ts` (P3-T01'den)
 - İş: şablonlar, numaralandırma, QR footer'ı, Arapça/İbranice test formu.
@@ -490,6 +492,14 @@ type Binding =
 - Dosyalar: PDF altbilgisi, belge işçisi ve çıktı yayımı, PDF ve PostgreSQL provaları
 - Kabul kriterleri: `print.showQr` açıkken her sayfanın sağ altındaki en az 18 mm kare QR, kurulumun `/v/:verifyCode` adresine açılır. PDF'deki kod ve kaydedilen kod aynıdır. Çakışan kod farklı baytların yayımına yol açmaz. QR kapalıyken aynı girdinin baytları korunur.
 - Doğrulama: A4 çıktısındaki sağ alt QR'ın koyu alanı 19,5 mm ölçüldü. QR, iki ayrı çözücüyle kurulumun doğrulama adresine çözüldü. Altı PostgreSQL testi kod çakışmasını, özel depoya tek yayımı ve hazır belgenin sorgulanmasını doğruladı. 18 hedefli test, `pnpm verify --maxWorkers=2` ile 2150 genel test ve altı süre testi geçti.
+
+### P4-T04c — Varsayılan PDF üstbilgisinde form başlığını ve logoyu yinele
+- [x] Durum
+- Bağımlılık: P4-T04a, P4-T10d
+- Referans: §2.3, `04 §10`, ADR 0504
+- Dosyalar: otomatik baskı üstbilgisi, belge işçisi ve A4 provaları
+- Kabul kriterleri: Yayımlanmış özel üstbilgi yoksa her fiziksel sayfada form başlığı ve mevcutsa atanmış temanın baskıya uygun logosu görünür. Açıkça boş üstbilgi kapatır. Üstbilgi kenarları yanıt yönünü izler. Görsel özel depodan doğrulanır ve oluşturucuya gömülü aktarılır.
+- Doğrulama: Kullanıcının onayladığı A4 referansı güncel üreticinin çıktısıyla birebir eşleşti. Her fiziksel sayfada başlık ve gömülü logo görüldü. 23 odaklı ve görsel test, bir PostgreSQL testi, 2217 genel test ve altı süre testi geçti.
 
 ### P4-T05 — Builder Baskı görünümü
 - [x] Durum

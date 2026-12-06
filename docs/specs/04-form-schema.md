@@ -391,7 +391,7 @@ interface PrintSettings {
 }
 ```
 
-Otomatik PDF'de yapılandırılmış `header` ve `footer` yanıt dilindeki tek satır olarak tekrarlanır. Desteklenen yer tutucular `$form.title`, `$submission.number`, `$page` ve `$pages` değerleridir. Diğer yer tutucular düz metin kalır. Bkz. [ADR 0499](../adr/0499-automatic-pdf-page-bands.md).
+Otomatik PDF'de yapılandırılmış `header` ve `footer` yanıt dilindeki tek satır olarak tekrarlanır. Desteklenen yer tutucular `$form.title`, `$submission.number`, `$page` ve `$pages` değerleridir. Diğer yer tutucular düz metin kalır. Bkz. [ADR 0499](../adr/0499-automatic-pdf-page-bands.md). Üstbilgi ayarı atlandığında form başlığı ve varsa atanmış temanın uygun logosu tekrarlanır. Boş şablon üstbilgiyi kapatır. Bkz. [ADR 0504](../adr/0504-automatic-pdf-brand-header.md).
 
 `showQr` etkinse otomatik PDF'nin sağ altına belgeye özgü doğrulama adresi gömülür. QR en az 18 mm karedir. Belge üretiminde alt kenar boşluğu QR'ı sığdıracak şekilde artırılır. Yeni belge kendi doğrulama kodunu alır. Bkz. [ADR 0502](../adr/0502-print-document-verification-qr.md).
 

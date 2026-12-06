@@ -12,7 +12,7 @@ const scope = { tenantId: `tnt_${'A'.repeat(26)}`, workspaceId: `ws_${'A'.repeat
 const createdAt = new Date('2026-03-16T08:30:12Z')
 
 export const referenceNames = ['form-schema-example', 'company-application', 'verification-qr'] as const
-export const printNames = [...referenceNames, 'localized-field-values', 'page-bands', 'rtl-page-bands'] as const
+export const printNames = [...referenceNames, 'localized-field-values', 'page-bands', 'rtl-page-bands', 'brand-header'] as const
 export const verificationUrl = 'https://forms.example.test/v/1ABCDEFGHJ'
 
 function pageBandFields(locale: 'tr' | 'ar') {
@@ -94,7 +94,7 @@ export async function buildPrintFixtures() {
       const registry = { registries: kernel.registries,
         isCurrentPlugin: (id: string, candidate: string | null) => installed.some(row => row.id === id && row.candidate === candidate),
       }
-      async function print(title: string, schema: unknown, values: object, locale = 'tr', qrUrl?: string) {
+      async function print(title: string, schema: unknown, values: object, locale = 'tr', qrUrl?: string, logoUrl?: string) {
         const row = { id: scope.submissionId, formId: `frm_${'A'.repeat(26)}`, versionId: `fv_${'A'.repeat(26)}`,
           version: 1, number: 42, status: 'new', tags: [], title, schema, values, pluginLock, createdAt,
           tenantName: 'Örnek kuruluş', tenantSettings: { timezone: 'Europe/Istanbul' }, sessionId: 'rs_A',
@@ -103,13 +103,16 @@ export async function buildPrintFixtures() {
         const { model, fieldDefinitions } = await loadDocumentPrintSource({
           query: async sql => sql.includes('effective_tenant_plugins') ? installed : [row],
         }, registry, scope)
-        const { assets, ...request } = buildAutomaticPrintInput(model, fieldDefinitions, undefined, qrUrl)
+        const printable = logoUrl ? { ...model, tenant: { ...model.tenant, logoUrl } } : model
+        const { assets, ...request } = buildAutomaticPrintInput(printable, fieldDefinitions, undefined, qrUrl)
         return { ...request, timeoutMs: 20_000,
           assets: Object.fromEntries(Object.entries(assets).map(([path, bytes]) => [path, Buffer.from(bytes).toString('base64')])) }
       }
 
       const bands = pageBandFields('tr')
       const rtlBands = pageBandFields('ar')
+      const brandPrint = { ...emptySchema('tr').print, marginsMm: bands.schema.print.marginsMm, footer: bands.schema.print.footer }
+      const logoUrl = 'data:image/png;base64,' + (await readFile(new URL('apps/admin/public/favicon.png', root))).toString('base64')
       return {
         'form-schema-example': await print('Aile bilgileri örneği', JSON.parse(example), {
           marital_status: 'married', spouse_name: 'Örnek Eş', child_count: 2,
@@ -130,6 +133,7 @@ export async function buildPrintFixtures() {
           checks: ['ready'],
         }),
         'page-bands': await print('Çok sayfalı belge', bands.schema, bands.values),
+        'brand-header': await print('Örnek başvuru belgesi', { ...bands.schema, print: brandPrint }, bands.values, 'tr', undefined, logoUrl),
         'rtl-page-bands': await print('تقرير الصفحات', rtlBands.schema, rtlBands.values, 'ar'),
         'verification-qr': await print('تقرير الصفحات', { ...rtlBands.schema, print: { ...rtlBands.schema.print, showQr: true } },
           rtlBands.values, 'ar', verificationUrl),

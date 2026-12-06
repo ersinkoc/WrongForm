@@ -50,7 +50,7 @@ test('prepares escaped, localized print HTML in publication order from the permi
   const model = printFixture()
   const input = buildAutomaticPrintInput(model)
   expect(input).toMatchObject({ paper: 'A5', orientation: 'landscape', metadataAt: model.submission.createdAt, assets: {} })
-  expect(input).not.toHaveProperty('headerHtml')
+  expect(input.headerHtml).toContain('Ekip &lt;başvurusu&gt;')
   expect(input).not.toHaveProperty('footerHtml')
   expect(input.html).toContain('<html lang="tr" dir="ltr">')
   expect(input.html).toContain('Ekip &lt;başvurusu&gt;')
@@ -89,6 +89,26 @@ test('ignores a blank band and retains an explicitly larger page margin', () => 
   expect(input.headerHtml).toBeUndefined()
   expect(input.footerHtml).toContain('Altbilgi')
   expect(input.marginsMm).toEqual({ top: 2, right: 12, bottom: 25, left: 18 })
+})
+
+test('repeats a default title and embedded logo with the print reading direction', () => {
+  const base = printFixture()
+  const brand = 'data:image/png;base64,ZW1wdHk='
+  const model = { ...base, form: { ...base.form, locale: 'ar', title: 'نموذج {{ $page }}' },
+    tenant: { ...base.tenant, logoUrl: brand } }
+  const { headerHtml, marginsMm } = buildAutomaticPrintInput(model)
+  expect(headerHtml).toContain('dir="rtl"')
+  expect(headerHtml).toContain('نموذج {{ $page }}')
+  expect(headerHtml).toContain(brand)
+  expect(headerHtml).not.toContain('class="pageNumber"')
+  expect(marginsMm.top).toBe(15)
+  const custom = buildAutomaticPrintInput({ ...model,
+    schema: { ...model.schema, print: { ...model.schema.print, header: { tr: 'Belge kaydı' } } },
+  }).headerHtml
+  expect(custom).toContain('Belge kaydı')
+  expect(custom).not.toContain(brand)
+  expect(buildAutomaticPrintInput({ ...model, tenant: { ...model.tenant, logoUrl: 'https://example.test/brand.png' } }).headerHtml)
+    .not.toContain('https://example.test')
 })
 
 test('embeds a physically sized verification QR only for enabled publications', () => {

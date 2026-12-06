@@ -10,6 +10,7 @@ import { printImageExtensions, printImageMimes, printImagePixels } from './print
 
 const maxImageBytes = 4 * 1024 ** 2
 const maxAssetBytes = 12 * 1024 ** 2
+const maxHeaderLogoBytes = 160 * 1024
 const maxImagePixels = 8_000_000
 const maxAssetPixels = 16_000_000
 const maxImages = 32
@@ -86,6 +87,14 @@ export async function readDocumentLogo(tx: SqlExecutor, tenantId: string, formId
       AND (f.expires_at IS NULL OR f.expires_at > transaction_timestamp())
   `, [tenantId, formId, maxImageBytes, printImageMimes])
   return logo ? imageRecord.parse(logo) : undefined
+}
+
+export async function loadDocumentHeaderLogo(logo: ImageRecord | undefined, storage: UploadStorageSelection, signal: AbortSignal) {
+  if (!logo || logo.size > maxHeaderLogoBytes) return
+  const { paths, assets } = await loadDocumentAssets([logo], storage, signal)
+  const path = paths.get(logo.fileId)
+  const image = path && assets[path]
+  if (image) return `data:${logo.mime};base64,${Buffer.from(image).toString('base64')}`
 }
 
 export async function loadDocumentAssets(images: readonly ImageRecord[], storage: UploadStorageSelection, signal: AbortSignal) {

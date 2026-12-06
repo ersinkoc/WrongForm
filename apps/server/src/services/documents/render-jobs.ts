@@ -16,7 +16,7 @@ import { buildAutomaticPrintInput, resolveDocumentDisplayBlocks, selectDocumentP
 import { buildDesignedPrintInput } from './designed-print.js'
 import { readDocumentTemplate } from './document-template.js'
 import { archiveAutomaticPdf } from './pdfa.js'
-import { loadDocumentAssets, readDocumentImages, readDocumentLogo, readPublishedDocumentImages } from './print-assets.js'
+import { loadDocumentAssets, loadDocumentHeaderLogo, readDocumentImages, readDocumentLogo, readPublishedDocumentImages } from './print-assets.js'
 import { loadDocumentPrintSource } from './print-model.js'
 import { publishDocumentOutput } from './publish-output.js'
 import { finalizeDocumentBytes, prepareDocumentModel } from './render-hooks.js'
@@ -113,8 +113,8 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
           const verificationOrigin = plannedVerification ? await resolveInstallationPublicUrl(tx, baseUrl) : undefined
           const enabled = template.kind === 'designed' ? [...(await effectivePluginInstallations(tx, tenantId))]
             .flatMap(([id, installed]) => kernel.isCurrentPlugin?.(id, installed.candidate) ? [id] : []) : []
-          const logo = template.kind === 'designed' && template.plan.tenantLogo
-            ? await readDocumentLogo(tx, tenantId, source.publication.formId) : undefined
+          const brandHeader = template.kind === 'designed' ? template.plan.tenantLogo : source.model.schema.print.header === undefined
+          const logo = brandHeader ? await readDocumentLogo(tx, tenantId, source.publication.formId) : undefined
           return { record, scope, provider, selection, images, verificationOrigin, template, enabled, logo, source }
         })
         if (!prepared || !storage) return
@@ -130,17 +130,19 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
           const mediaIds = template.kind === 'designed' ? template.plan.publishedFileIds
             : [...(displayBlocks?.values() ?? [])].flatMap(block => block.kind === 'image' ? [block.fileId] : [])
           const published = mediaIds.length ? await database.withTenant(tenantId, tx => readPublishedDocumentImages(tx, tenantId, publication, mediaIds)) : []
-          const loaded = await loadDocumentAssets([...(logo ? [logo] : []), ...published, ...images], storage, signal)
+          const loaded = await loadDocumentAssets([...(template.kind === 'designed' && logo ? [logo] : []), ...published, ...images], storage, signal)
           function pathsFor(records: readonly { readonly fileId: string }[]) {
             return new Map(records.flatMap(({ fileId }) => {
               const path = loaded.paths.get(fileId)
               return path ? [[fileId, path] as const] : []
             }))
           }
+          const logoUrl = template.kind === 'auto' ? await loadDocumentHeaderLogo(logo, storage, signal) : undefined
+          const printable = logoUrl ? { ...updated, tenant: { ...updated.tenant, logoUrl } } : updated
           const input = template.kind === 'designed'
             ? await buildDesignedPrintInput(template, updated, source, selection, kernel.registries, enabled,
               { loaded, published, submission: images, ...(logo && { logo }) }, signal, verificationUrl)
-            : buildAutomaticPrintInput(updated, fieldDefinitions, { selection, ...(displayBlocks && { displayBlocks }), assets: loaded.assets,
+            : buildAutomaticPrintInput(printable, fieldDefinitions, { selection, ...(displayBlocks && { displayBlocks }), assets: loaded.assets,
               paths: pathsFor(images), publishedPaths: pathsFor(published) }, verificationUrl)
           const rendered = await provider.render(input, provider.configSchema.parse({}), signal)
           signal.throwIfAborted()

@@ -86,6 +86,7 @@ export function buildAutomaticPrintInput(model: PrintModel, fieldDefinitions: Fi
   const selection = previews?.selection ?? selectDocumentPrintContent(model, fieldDefinitions)
   const blocks = previews?.displayBlocks ?? resolveDocumentDisplayBlocks(model, selection, fieldDefinitions)
   const headerHtml = renderToStaticMarkup(createElement(PrintPageBand, { model, kind: 'header' })) || undefined
+  const headerHeight = model.schema.print.header === undefined && model.tenant.logoUrl ? 15 : 10
   const showQr = model.schema.print.showQr && verificationUrl
   const footerHtml = renderToStaticMarkup(createElement(PrintPageBand, { model, kind: 'footer', ...(showQr && { verificationUrl: showQr }) })) || undefined
   return {
@@ -94,7 +95,7 @@ export function buildAutomaticPrintInput(model: PrintModel, fieldDefinitions: Fi
       ...(previews?.publishedPaths && { publishedPaths: previews.publishedPaths }) })),
     assets: previews?.assets ?? {}, paper, orientation,
     marginsMm: {
-      ...marginsMm, top: headerHtml ? Math.max(marginsMm.top, 10) : marginsMm.top,
+      ...marginsMm, top: headerHtml ? Math.max(marginsMm.top, headerHeight) : marginsMm.top,
       bottom: Math.max(marginsMm.bottom, showQr ? 32 : footerHtml ? 10 : 0),
     },
     ...(headerHtml && { headerHtml }), ...(footerHtml && { footerHtml }), metadataAt: model.submission.createdAt,
