@@ -140,6 +140,7 @@ const coreFiles = [
   '0071_document_storage.sql',
   '0072_document_render_jobs.sql',
   '0073_document_template_archive.sql',
+  '0074_document_archive_policy.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

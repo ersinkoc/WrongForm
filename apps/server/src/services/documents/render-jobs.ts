@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { v } from '@oxog/vld'
 import { responseDocumentIdSchema, submissionIdSchema } from '@wrongform/builder-core/query'
 import { readTenantPermissions, resolveInstallationPublicUrl, stableJobId, tenantIdSchema, WfError } from '@wrongform/kernel'
@@ -14,6 +15,7 @@ import { currentTenantPermissions } from '../tenancy/tenant-management.js'
 import { buildAutomaticPrintInput, resolveDocumentDisplayBlocks, selectDocumentPrintContent } from './automatic-print.js'
 import { buildDesignedPrintInput } from './designed-print.js'
 import { readDocumentTemplate } from './document-template.js'
+import { archiveAutomaticPdf } from './pdfa.js'
 import { loadDocumentAssets, readDocumentImages, readDocumentLogo, readPublishedDocumentImages } from './print-assets.js'
 import { loadDocumentPrintSource } from './print-model.js'
 import { publishDocumentOutput } from './publish-output.js'
@@ -27,7 +29,7 @@ const jobPayload = v.strictObject({ tenantId: tenantIdSchema, documentId: respon
 type Job = v.infer<typeof jobPayload>
 const requestRow = v.strictObject({
   submissionId: submissionIdSchema, workspaceId: v.string(), revision: submissionRevisionSchema, templateId: v.string(),
-  templateVersion: v.number().int().positive(), fileId: v.string(), requestedAt: v.date(), locale: v.string(),
+  templateVersion: v.number().int().positive(), fileId: v.string(), requestedAt: v.date(), locale: v.string(), pdfa: v.boolean(),
   actor: v.strictObject({ id: v.string(), kind: v.enum(['user', 'apiKey']) }),
 })
 type RequestRow = v.infer<typeof requestRow>
@@ -37,16 +39,19 @@ export async function requireDocumentSource(tx: SqlExecutor, scope: FormScope, i
   const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
   const [stored] = await tx.query(`
     SELECT f.id AS "formId", w.id AS "workspaceId", s.revision::text AS revision,
-      fv.schema #>> '{settings,defaultLocale}' AS "formLocale", fv.schema #>> '{print,defaultTemplateId}' AS "defaultTemplateId"
+      fv.schema #>> '{settings,defaultLocale}' AS "formLocale", fv.schema #>> '{print,defaultTemplateId}' AS "defaultTemplateId",
+      fv.schema #> '{print,pdfa}' AS "templatePdfa", t.settings->'pdfa' AS "tenantPdfa"
     FROM core.submissions s JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
     JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
     JOIN core.form_versions fv ON fv.tenant_id = s.tenant_id AND fv.form_id = s.form_id AND fv.id = s.form_version_id
+    JOIN core.tenants t ON t.id = s.tenant_id
     WHERE s.tenant_id = $1 AND s.id = $2 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
       AND ($3::text[] IS NULL OR w.id = ANY($3)) FOR SHARE OF f, w
   `, [scope.tenantId, id, workspaces])
   if (!stored) throw new WfError('submissions.not_found', 'The response was not found')
   const source = v.strictObject({ formId: formIdSchema, workspaceId: v.string(), revision: submissionRevisionSchema,
-    formLocale: v.string().nullable(), defaultTemplateId: v.string().nullable() }).parse(stored)
+    formLocale: v.string().nullable(), defaultTemplateId: v.string().nullable(),
+    templatePdfa: v.boolean().nullable().catch(null), tenantPdfa: v.boolean().catch(false) }).parse(stored)
   requireFormPermission(scope, 'documents:read', source.workspaceId)
   if (generate) requireFormPermission(scope, 'documents:generate', source.workspaceId)
   return source
@@ -92,7 +97,7 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
       try {
         const prepared = await database.withTenant(tenantId, async tx => {
           const [row] = await tx.query(`SELECT submission_id AS "submissionId", workspace_id AS "workspaceId", revision,
-            template_id AS "templateId", template_version AS "templateVersion", file_id AS "fileId", requested_at AS "requestedAt", locale,
+            template_id AS "templateId", template_version AS "templateVersion", file_id AS "fileId", requested_at AS "requestedAt", locale, pdfa,
             jsonb_build_object('id', requested_by, 'kind', requested_by_kind) AS actor
             FROM core.document_render_jobs WHERE tenant_id = $1 AND id = $2 AND status = 'queued'`, [tenantId, documentId])
           if (!row) return
@@ -139,7 +144,11 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
               paths: pathsFor(images), publishedPaths: pathsFor(published) }, verificationUrl)
           const rendered = await provider.render(input, provider.configSchema.parse({}), signal)
           signal.throwIfAborted()
-          return finalizeDocumentBytes(kernel.hooks, rendered, { id: documentId, submissionId, templateId, templateVersion, fileId }, scope)
+          const archival = template.kind === 'auto' && record.pdfa
+          const archive = archival ? await archiveAutomaticPdf(rendered, await readFile(new URL('./assets/sRGB.icc', import.meta.url)), {
+            createdAt: new Date(model.submission.createdAt), signal,
+          }) : rendered
+          return finalizeDocumentBytes(kernel.hooks, archive, { id: documentId, submissionId, templateId, templateVersion, fileId }, scope, archival)
         })
         signal.throwIfAborted()
         await outbox.transaction({ tenantId, requestId: documentId, actor: scope.actor, now: new Date() }, async tx => {

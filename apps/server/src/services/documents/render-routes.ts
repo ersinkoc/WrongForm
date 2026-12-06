@@ -46,12 +46,13 @@ export function createDocumentRenderRoutes({ kernel, storageAvailable }: {
         [id, input.templateId ?? null], documentRenderAcceptedSchema, async () => {
           if (!storageAvailable || !await resolveDocumentProvider(tx, kernel, tenantId)) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
           const template = await chooseTemplate(tx, kernel, tenantId, source.formId, input.templateId ?? source.defaultTemplateId, source.formLocale)
+          const pdfa = template.kind === 'auto' && (source.templatePdfa ?? source.tenantPdfa)
           const documentId = newId('doc')
           const fileId = newId('fil')
           await tx.query(`INSERT INTO core.document_render_jobs (id, tenant_id, submission_id, workspace_id, revision, template_id,
-            template_version, file_id, requested_by, requested_by_kind, locale, requested_at)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-          [documentId, tenantId, id, source.workspaceId, source.revision, template.id, template.version, fileId, actor.id, actor.kind, locale, now])
+            template_version, file_id, requested_by, requested_by_kind, locale, requested_at, pdfa)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+          [documentId, tenantId, id, source.workspaceId, source.revision, template.id, template.version, fileId, actor.id, actor.kind, locale, now, pdfa])
           await tx.emit('core.document_render_requested', {}, { subject: { type: 'document', id: documentId } })
           return documentRenderAcceptedSchema.parse({ id: documentId, status: 'queued' })
         })

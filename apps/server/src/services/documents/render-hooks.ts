@@ -29,9 +29,12 @@ export async function prepareDocumentModel(hooks: WrongformKernel['hooks'], mode
 
 export async function finalizeDocumentBytes(hooks: WrongformKernel['hooks'], bytes: Uint8Array,
   document: { readonly id: string; readonly submissionId: string; readonly templateId: string; readonly templateVersion: number; readonly fileId: string },
-  scope: DocumentHookScope) {
+  scope: DocumentHookScope, preserveArchive = false) {
   if (!isDocumentPdf(bytes)) throw new WfError('document.invalid_output', 'Document generation returned invalid PDF bytes')
   const result = await hooks.run('document.afterRender', { document, bytes }, scope)
   if (!isDocumentPdf(result.bytes)) throw new WfError('hook.invalid_result', 'The document hook returned invalid PDF bytes')
+  if (preserveArchive && !Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).equals(result.bytes)) {
+    throw new WfError('hook.invalid_result', 'The document hook modified archival PDF bytes')
+  }
   return result.bytes
 }

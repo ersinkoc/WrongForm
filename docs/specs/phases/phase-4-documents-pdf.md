@@ -846,7 +846,7 @@ type Binding =
 
 ### P4-T09 — PDF/A
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T09a
+- Bağımlılık: P4-T02, P4-T09a, P4-T09b
 - Referans: §2.6
 - Dosyalar: `apps/server/src/services/documents/pdfa.ts`, `assets/icc/sRGB.icc`, CI işi (veraPDF container)
 - İş: son işlem, ayar (tenant ve şablon seviyesinde), veraPDF doğrulaması.
@@ -859,6 +859,14 @@ type Binding =
 - Dosyalar: `apps/server/src/services/documents/pdfa.ts`, `assets/icc/sRGB.icc`, görsel doğrulama ve CI
 - Kabul kriterleri: Standart Chromium çıktısının renk profili ve XMP bilgileri eklenir. Türü bilinmeyen profil reddedilir. Otomatik PDF, veraPDF ile PDF/A-2b doğrulanır ve sayfaları korunur.
 - Doğrulama: Görsel CI testine eklenen veraPDF denetiminde altı Chromium örneği uyumlu çıktı. Dokuz görsel test, 2214 genel test ve altı süre testi geçti.
+
+### P4-T09b — PDF/A tercihini üretim isteğine bağla
+- [x] Durum
+- Bağımlılık: P4-T09a
+- Referans: §2.1, §2.6, `04 §10`, `07 §4.7`, ADR 0545
+- Dosyalar: sürümlü baskı ayarları, kuruluş ayar API'si, belge iş kaydı, dağıtılan ICC varlığı ve testler
+- Kabul kriterleri: Yalnız otomatik PDF kuruluş tercihini veya yayımlanmış formun açık tercihini kullanır. Kuyruğa alınan karar ayar değişince korunur ve yeniden denemede aynıdır. Opt-in arşiv işinde çıktı baytlarını değiştiren kanca belgeyi yayımlatmaz.
+- Doğrulama: İlk iş, kuruluş ayarı sonradan kapatıldığında da arşiv PDF üretti. Yayımlanmış formun açık kapatma ayarı üstün geldi. Bir PostgreSQL testi, üç kanca testi, 2216 genel test ve altı süre testi geçti.
 
 ### P4-T10 — Doğrulama sayfası
 - [x] Durum

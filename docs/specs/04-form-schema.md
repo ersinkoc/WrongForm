@@ -386,6 +386,7 @@ interface PrintSettings {
   showEmpty: boolean                     // boş alanlar basılsın mı
   showAllOptions?: boolean               // çoklu onay kutularının tüm seçenekleri basılsın mı, varsayılan kapalı
   showQr: boolean                        // belgeye özgü doğrulama QR'ı (Faz 4)
+  pdfa?: boolean                 // otomatik PDF için kuruluş tercihini geçersiz kıl
   defaultTemplateId?: string             // etkin üretim yolunun desteklediği varsayılan şablon
 }
 ```

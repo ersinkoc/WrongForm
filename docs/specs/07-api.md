@@ -578,6 +578,8 @@ Form baskı önizlemesi taslağın güncel sürümünü ve örnek yanıtın bas�
 
 PDF kaynak listesi ve yükleme `fileId`, ad, boyut, tür ve temiz / karantina / reddedilme durumuyla çalışır. Kaynağın ayrıntısında `inspection` yalnız temiz dosyada ve saklanan özet doğrulandığında döner. Alan önerileri form taslağındaki basılabilir kök alanlardan çıkarılır. Kaynağın ham PDF baytları bu uçlarla sunulmaz. Bkz. [ADR 0544](../adr/0544-private-pdf-overlay-source-files.md).
 
+Kuruluş ayarlarındaki `settings.pdfa` varsayılanı kapalıdır. Yayımlanmış formun `print.pdfa` değeri otomatik PDF için kuruluş seçimini geçersiz kılar. İstek kabul edilirken arşiv kararı iş kaydına yazılır. Bkz. [ADR 0545](../adr/0545-pdfa-job-policy.md).
+
 Belge listesi `{ items, nextCursor, generationAvailable, revocationAvailable }` döndürür. Üretim imkânı için çalışma alanı yetkisi, özel depo ve etkin PDF sağlayıcısı gerekir. Her öğe `{ id, submissionId, templateName, templateVersion, createdAt, revokedAt, downloadable }` taşır. İndirme güncel yanıt kapsamını ve dosyanın bütünlük kaydını yeniden denetler. İmza belge indirme ucuna özeldir. Arındırılan ve silinen yanıtlardaki belge kayıtları yönetim uçlarından sunulmaz. Bkz. [ADR 0481](../adr/0481-private-document-download.md).
 
 Belge listesi, çalışma alanındaki belge yönetim yetkisini `revocationAvailable` olarak bildirir. İptal nedeni `incorrect`, `superseded`, `duplicate` veya `other` olmalıdır. Tekrar aynı iptal zamanını döndürür. İptal ve denetim kaydı aynı işlemde yazılır. Bkz. [ADR 0485](../adr/0485-document-revocation.md).

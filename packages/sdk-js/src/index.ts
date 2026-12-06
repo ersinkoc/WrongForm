@@ -108,7 +108,7 @@ export type TenantSmtpPatch =
   | { readonly mode: 'tenant'; readonly relay: string; readonly from: string; readonly username?: string; readonly password?: string }
 export interface TenantSettingsPatch {
   readonly name?: string
-  readonly settings?: { readonly locale?: string; readonly timezone?: string; readonly branding?: { readonly primary?: string | null; readonly primaryContrast?: string | null } }
+  readonly settings?: { readonly locale?: string; readonly timezone?: string; readonly pdfa?: boolean; readonly branding?: { readonly primary?: string | null; readonly primaryContrast?: string | null } }
 }
 export interface FormLinkSettings {
   readonly prefill?: Readonly<Record<string, JsonValue>>

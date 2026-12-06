@@ -22,7 +22,7 @@ export const totpSchema = v.object({ secret: v.string(), uri: v.string().startsW
 export const totpStatusSchema = v.strictObject({ enrolled: v.boolean(), available: v.boolean(), removable: v.boolean().exactOptional() })
 export const recoverySchema = v.object({ recoveryCodes: strings })
 export const tenantSchema = v.object({ id: v.string(), slug: v.string(), name: v.string(), planId: v.string(),
-  settings: v.object({ locale: v.string(), timezone: v.string(), branding: v.object({ primary: v.string().nullable(), primaryContrast: v.string().nullable() }) }),
+  settings: v.object({ pdfa: v.boolean().exactOptional(), locale: v.string(), timezone: v.string(), branding: v.object({ primary: v.string().nullable(), primaryContrast: v.string().nullable() }) }),
 })
 export const usageSchema = v.object({ usage: v.object({ members: v.number() }), limits: v.object({ members: v.number().nullable() }) })
 export const tenantSmtpSchema = v.strictObject({

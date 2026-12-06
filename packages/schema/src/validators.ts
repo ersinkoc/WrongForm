@@ -270,6 +270,7 @@ export const printSettingsSchema = v.strictObject({
   showEmpty: v.boolean(),
   showAllOptions: v.boolean().exactOptional(),
   showQr: v.boolean(),
+  pdfa: v.boolean().exactOptional(),
   defaultTemplateId: v.string().optional(),
 })
 const nodeDictionary = v.record(nodeIdSchema, nodeSchema)
