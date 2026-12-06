@@ -15,12 +15,13 @@ interface PrintedField {
   readonly value: FieldPrintValue
 }
 
-interface DesignedBodyInput {
+interface DesignedHtmlInput {
   readonly evaluator: PrintEvaluator
   readonly locale: string
   readonly defaultLocale: string
   readonly direction: 'ltr' | 'rtl'
   readonly media?: DesignedPrintMedia
+  readonly renderElement?: (name: string, props: Record<string, unknown>, scope: EvaluationScope) => string | Promise<string>
   readonly readField: (key: string, scope: EvaluationScope) => PrintedField | undefined
 }
 
@@ -67,10 +68,10 @@ const layout = `
 const bandLimit = 250_000
 const bodyLimit = 2_000_000
 
-function collectHtml(fragments: Iterable<string>, start: string, end: string, maximum: number) {
+async function collectHtml(fragments: AsyncIterable<string>, start: string, end: string, maximum: number) {
   const parts: string[] = [start]
   let remaining = maximum - start.length - end.length
-  for (const fragment of fragments) {
+  for await (const fragment of fragments) {
     remaining -= fragment.length
     if (remaining < 0) throw new RangeError('Print HTML exceeds the renderer limit')
     parts.push(fragment)
@@ -132,13 +133,13 @@ function* tableMarkup(block: TableBlock, scope: EvaluationScope, evaluator: Prin
   }
 }
 
-export function renderDesignedBody(template: DesignedTemplate, input: DesignedBodyInput): PdfRenderInput {
+export async function renderDesignedBody(template: DesignedTemplate, input: DesignedHtmlInput): Promise<PdfRenderInput> {
   const { evaluator, locale, defaultLocale, direction, readField } = input
   const bodyMedia = createMediaMarkup(input.media, escape)
   const bandMedia = createMediaMarkup(input.media, escape, true)
   const label = (value: Text) => escape(resolveText(value, locale, defaultLocale))
 
-  function* markup(blocks: readonly ExpandedPrintBlock[], band = false): IterableIterator<string> {
+  async function* markup(blocks: readonly ExpandedPrintBlock[], band = false): AsyncIterableIterator<string> {
     const media = band ? bandMedia : bodyMedia
     for (const entry of blocks) {
       if (entry.kind === 'columns') {
@@ -209,8 +210,12 @@ export function renderDesignedBody(template: DesignedTemplate, input: DesignedBo
         case 'divider':
           yield '<hr>'
           break
-        default:
-          throw new TypeError('Print block requires an extension renderer')
+        default: {
+          if (!input.renderElement) throw new TypeError('The PDF element renderer is unavailable')
+          const fragment = await input.renderElement(block.type, block.props, scope)
+          if (fragment.length > bandLimit) throw new RangeError('The PDF element exceeds the renderer limit')
+          if (fragment) yield `<div class="print-element">${fragment}</div>`
+        }
       }
     }
   }
@@ -225,9 +230,9 @@ export function renderDesignedBody(template: DesignedTemplate, input: DesignedBo
   }
   const header = `lang="${escape(locale)}" dir="${direction}"`
   const start = `<!doctype html><html ${header}><head><meta charset="utf-8"><style>${layout}body { ${typeStyle} }</style></head><body><main>`
-  const html = collectHtml(markup(expanded.body), start, '</main></body></html>', bodyLimit)
+  const html = await collectHtml(markup(expanded.body), start, '</main></body></html>', bodyLimit)
 
-  function band(blocks: readonly ExpandedPrintBlock[], marginMm: number): string {
+  async function band(blocks: readonly ExpandedPrintBlock[], marginMm: number): Promise<string> {
     if (!blocks.length) return ''
     const inlineStart = direction === 'rtl' ? right : left
     const inlineEnd = direction === 'rtl' ? left : right
@@ -236,8 +241,8 @@ export function renderDesignedBody(template: DesignedTemplate, input: DesignedBo
   }
 
   return { html, assets: input.media?.assets ?? {}, paper, orientation, marginsMm: physical,
-    ...(expanded.header.length && { headerHtml: band(expanded.header, physical.top) }),
-    ...(expanded.footer.length && { footerHtml: band(expanded.footer, physical.bottom) }),
-    ...(expanded.firstPageHeader && { firstPageHeaderHtml: band(expanded.firstPageHeader, physical.top) }),
+    ...(expanded.header.length && { headerHtml: await band(expanded.header, physical.top) }),
+    ...(expanded.footer.length && { footerHtml: await band(expanded.footer, physical.bottom) }),
+    ...(expanded.firstPageHeader && { firstPageHeaderHtml: await band(expanded.firstPageHeader, physical.top) }),
   }
 }

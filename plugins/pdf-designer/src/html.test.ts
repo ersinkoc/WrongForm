@@ -11,7 +11,7 @@ const base = {
 }
 const functions = new Map(standardFunctions.map(definition => [definition.name, definition]))
 
-test('escapes localized content and field values and omits unavailable fields', () => {
+test('escapes localized content and field values and omits unavailable fields', async () => {
   const values = { name: '<img src=x>' }
   const input = {
     evaluator: createDesignedTemplateEvaluator({ values, context: {}, locale: 'tr', functions }),
@@ -27,7 +27,7 @@ test('escapes localized content and field values and omits unavailable fields', 
     ] },
     { type: 'spacer', heightMm: 4 }, { type: 'divider' }, { type: 'pageBreak' },
   ] })
-  const result = renderDesignedBody(template, input)
+  const result = await renderDesignedBody(template, input)
   expect(result).toMatchObject({ paper: 'A5', orientation: 'landscape', marginsMm: base.marginsMm, assets: {} })
   expect(result.html).toContain('<html lang="tr" dir="ltr">')
   expect(result.html).toContain('<h2>Başvuru</h2>')
@@ -41,7 +41,7 @@ test('escapes localized content and field values and omits unavailable fields', 
   expect(result.html).not.toContain('<img')
 })
 
-test('renders repeat tables with scoped values and root totals in row order', () => {
+test('renders repeat tables with scoped values and root totals in row order', async () => {
   const rows = [{ description: 'Kâğıt', quantity: 3 }, { description: 'Kalem', quantity: 5 }]
   const values = { rows, total: 8 }
   const input = {
@@ -54,7 +54,7 @@ test('renders repeat tables with scoped values and root totals in row order', ()
       { header: { en: 'Quantity' }, value: '$item.quantity', widthPct: 30, align: 'end' },
     ], totals: [{ label: { en: 'Total' }, value: 'total' }] },
   ] })
-  const { html } = renderDesignedBody(template, input)
+  const { html } = await renderDesignedBody(template, input)
   expect(html).toContain('<html lang="ar" dir="rtl">')
   expect(html).toContain('<col style="width:70%"><col style="width:30%">')
   expect(html).toContain('<thead><tr><th scope="col">Item</th><th scope="col" style="text-align:end">Quantity</th></tr></thead>')
@@ -62,7 +62,7 @@ test('renders repeat tables with scoped values and root totals in row order', ()
   expect(html).toContain('<dt>Total</dt><dd>8</dd>')
 })
 
-test('renders configured first, repeating and footer bands with physical counters', () => {
+test('renders configured first, repeating and footer bands with physical counters', async () => {
   const values = { label: 'الوثيقة <42>' }
   const input = {
     evaluator: createDesignedTemplateEvaluator({ values, context: {}, locale: 'ar', functions }),
@@ -80,7 +80,7 @@ test('renders configured first, repeating and footer bands with physical counter
     footer: [{ type: 'text', content: { ar: '{{ $page }} / {{ $pages }}' } }],
     body: [{ type: 'text', content: { ar: 'محتوى {{ $page }}' } }],
   })
-  const output = renderDesignedBody(template, input)
+  const output = await renderDesignedBody(template, input)
   expect(output.marginsMm).toEqual({ top: 18, right: 12, bottom: 18, left: 10 })
   expect(output.firstPageHeaderHtml).toContain('src="data:image/png;base64,AQ=="')
   expect(output.headerHtml).toContain('<section lang="ar" dir="rtl"')
@@ -89,5 +89,30 @@ test('renders configured first, repeating and footer bands with physical counter
   expect(output.footerHtml).toContain('<bdi dir="ltr"><span class="pageNumber"></span> / <span class="totalPages"></span></bdi>')
   expect(output.html).toContain('<p>محتوى </p>')
   expect(output.html).not.toContain('class="pageNumber"')
-  expect(renderDesignedBody({ ...template, firstPageHeader: [] }, input).firstPageHeaderHtml).toBe('')
+  expect((await renderDesignedBody({ ...template, firstPageHeader: [] }, input)).firstPageHeaderHtml).toBe('')
+})
+
+test('renders namespaced elements only in active branches and in printed row order', async () => {
+  const values = { rows: [{ position: 1 }, { position: 2 }] }
+  const input = {
+    evaluator: createDesignedTemplateEvaluator({ values, context: {}, locale: 'en', functions }),
+    locale: 'en', defaultLocale: 'en', direction: 'ltr' as const, readField: () => undefined,
+  }
+  const template = designedTemplateSchema.parse({ ...base, body: [
+    { type: 'conditional', when: 'false', children: [{ type: 'example/closed', props: {} }] },
+    { type: 'repeat', source: { repeatKey: 'rows' }, children: [{ type: 'example/position', props: { shade: 'ink' } }] },
+  ] })
+  const seen: unknown[] = []
+  const output = await renderDesignedBody(template, { ...input, async renderElement(name, props, { context }) {
+    seen.push([name, props, context.item])
+    return `<aside>${context.index === 0 ? 'First' : 'Second'}</aside>`
+  } })
+  expect(seen).toEqual([
+    ['example/position', { shade: 'ink' }, { position: 1 }],
+    ['example/position', { shade: 'ink' }, { position: 2 }],
+  ])
+  expect(output.html).toContain('<div class="print-element"><aside>First</aside></div><div class="print-element"><aside>Second</aside></div>')
+  await expect(renderDesignedBody(template, input)).rejects.toThrow('The PDF element renderer is unavailable')
+  await expect(renderDesignedBody(template, { ...input, renderElement: () => 'x'.repeat(250_001) }))
+    .rejects.toThrow('The PDF element exceeds the renderer limit')
 })

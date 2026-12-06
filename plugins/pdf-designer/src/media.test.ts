@@ -15,7 +15,7 @@ const createInput = (values: { verifyPayload: string | number }) => ({
   locale: 'en', defaultLocale: 'en', direction: 'ltr' as const, readField: () => undefined,
 })
 
-test('loads only approved local images and preserves a blank signature line', () => {
+test('loads only approved local images and preserves a blank signature line', async () => {
   const template = designedTemplateSchema.parse({ ...base, body: [
     { type: 'image', source: { tenantLogo: true }, widthMm: 30, align: 'center' },
     { type: 'image', source: { fieldKey: 'portrait' }, widthMm: 40 },
@@ -40,7 +40,7 @@ test('loads only approved local images and preserves a blank signature line', ()
       encodeQr: () => undefined,
     },
   }
-  const output = renderDesignedBody(template, input)
+  const output = await renderDesignedBody(template, input)
   expect(output.assets).toBe(assets)
   expect(output.html).toContain('<figure class="image" data-align="center"><img src="/images/logo.png" alt="&quot;Örnek&quot; &lt;logo&gt;"')
   expect(output.html).toContain('<img src="/forms/signature.png" alt="Signed"')
@@ -49,7 +49,7 @@ test('loads only approved local images and preserves a blank signature line', ()
   expect(output.html).not.toMatch(/https:\/\/host|missing\.png/u)
 })
 
-test('uses the reserved URL and WFX string values when producing QR codes', () => {
+test('uses the reserved URL and WFX string values when producing QR codes', async () => {
   const template = designedTemplateSchema.parse({ ...base, body: [
     { type: 'qr', content: 'verify', sizeMm: 25 }, { type: 'qr', content: 'verifyPayload', sizeMm: 30 },
   ] })
@@ -58,25 +58,25 @@ test('uses the reserved URL and WFX string values when producing QR codes', () =
   const encodeQr = vi.fn(() => ({ size: 21, modules }))
   const verificationUrl = 'https://forms.example.test/v/1ABCDEFGHJ'
   const media = { assets: {}, readImage: () => undefined, readSignature: () => undefined, encodeQr, verificationUrl }
-  const { html } = renderDesignedBody(template, { ...createInput({ verifyPayload: 'Örnek QR' }), media })
+  const { html } = await renderDesignedBody(template, { ...createInput({ verifyPayload: 'Örnek QR' }), media })
   expect(encodeQr.mock.calls).toEqual([[verificationUrl], ['Örnek QR']])
   expect(html).toContain('width="25mm" height="25mm" viewBox="0 0 29 29"')
   expect(html).toContain('width="30mm" height="30mm" viewBox="0 0 29 29"')
   expect(html).toContain('<path d="M4 4h1v1h-1z"/>')
   expect(html).not.toContain(verificationUrl)
-  expect(() => renderDesignedBody(template, { ...createInput({ verifyPayload: 82 }), media })).toThrow('Print QR requires a text value')
-  expect(() => renderDesignedBody(template, { ...createInput({ verifyPayload: 'Taşan değer' }), media: { ...media, encodeQr: () => undefined } }))
-    .toThrow('The print value does not fit in a QR code')
+  await expect(renderDesignedBody(template, { ...createInput({ verifyPayload: 82 }), media })).rejects.toThrow('Print QR requires a text value')
+  await expect(renderDesignedBody(template, { ...createInput({ verifyPayload: 'Taşan değer' }), media: { ...media, encodeQr: () => undefined } }))
+    .rejects.toThrow('The print value does not fit in a QR code')
 })
 
-test('bounds the combined output from many QR blocks before sending it to the renderer', () => {
+test('bounds the combined output from many QR blocks before sending it to the renderer', async () => {
   const template = designedTemplateSchema.parse({ ...base,
     body: Array.from({ length: 10 }, () => ({ type: 'qr', content: 'verify', sizeMm: 25 })),
   })
   const encodeQr = vi.fn(() => ({ size: 177, modules: new Uint8Array(177 ** 2).fill(1) }))
   const media = { assets: {}, readImage: () => undefined, readSignature: () => undefined, encodeQr,
     verificationUrl: 'https://forms.example.test/v/1ABCDEFGHJ' }
-  expect(() => renderDesignedBody(template, { ...createInput({ verifyPayload: '' }), media }))
-    .toThrow('Print HTML exceeds the renderer limit')
+  await expect(renderDesignedBody(template, { ...createInput({ verifyPayload: '' }), media }))
+    .rejects.toThrow('Print HTML exceeds the renderer limit')
   expect(encodeQr.mock.calls.length).toBeLessThan(10)
 })
