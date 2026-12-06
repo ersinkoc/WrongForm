@@ -189,7 +189,7 @@ type Binding =
 - Geometri: Sayfa indeksleri sıfır tabanlı ve sıralıdır. Dikdörtgen, kırpılmış ve döndürülmüş sayfanın sol alt köşesine göre puan cinsinden tanımlanır ve sayfanın içinde kalır. Her yerleşimin kimliği şablon içinde benzersizdir. İfade bağları geçerli WFX sözdizimi taşır. Bkz. [ADR 0528](../../adr/0528-pdf-overlay-source-geometry.md).
 - Yerleşim editörü: sayfa görüntüsü üzerinde dikdörtgen çizme/taşıma/boyutlandırma, ızgaraya yapışma (1 mm), bağlama seçici, kutucuklu alan modu (kutu sayısı ve aralığı verilince `charSpacingPt` hesaplanır), çoklu sayfa.
 - Basım: Kaynağın görünen kırpma alanı yeni PDF sayfasının çizimi olur. Yerleşim, sayfanın döndürülmüş görünümünden PDF çizim koordinatlarına çevrilir. Kutucuk modu karakterleri tek tek ortalar, yazıyı kutu içine küçültür ve kutu sayısında durur. Bkz. [ADR 0531](../../adr/0531-pdf-overlay-coordinates-and-boxes.md).
-- AcroForm: pdf-lib ile alanlar listelenir; ad benzerliğine göre (normalize edilmiş Levenshtein) data key önerisi; kullanıcı onaylar; doldurma sonrası `flatten`.
+- AcroForm: Alan adı, tür, salt okunur durum ve seçenekler `pdf-lib` ile okunur. Normalleştirilmiş ad ve Levenshtein uzaklığı tek bir eşleme önerisi üretebilir. Kullanıcı onaylar ve doldurma sonrası `flatten` uygulanır. Bkz. [ADR 0534](../../adr/0534-pdf-overlay-acroform-field-suggestions.md).
 - Yazı tipi gömme: Çağıranın sağladığı Noto verisi `pdf-lib` ve `@pdf-lib/fontkit` ile alt küme olarak gömülür. Yazı tipi karakteri kapsamıyorsa çıktı başarıyla tamamlanmış sayılmaz. Bkz. [ADR 0533](../../adr/0533-pdf-overlay-unicode-fonts.md).
 
 ### 2.6 PDF/A
@@ -724,7 +724,7 @@ type Binding =
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c
+- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d
 - Referans: §2.5
 - Dosyalar: `plugins/pdf-overlay/src/{model,fill,acroform,fonts}.ts`, `plugins/pdf-overlay/src/builder/*`
 - İş: yükleme ve doğrulama, rasterize, yerleşim editörü, kutucuklu alan modu, AcroForm keşfi ve eşleme önerisi, doldurma ve düzleştirme, font gömme.
@@ -753,6 +753,14 @@ type Binding =
 - Dosyalar: `plugins/pdf-overlay/src/fonts.ts`, PDF görsel testleri
 - Kabul kriterleri: Noto alt kümesi Türkçe ve kapsanan diğer Unicode metni taşır. PDF'ten metin aynen çıkarılır. Eksik yazı tipi ya da kapsanmayan karakterde belirgin hata alınır.
 - Doğrulama: Görsel provada Türkçe, ₺ ve Yunanca metin PDF içinden kayıpsız çıkarıldı. Font listesi gömme, alt küme ve Unicode eşlemesini doğruladı. 12 odaklı ve görsel test, 2192 genel test ve altı süre testi geçti.
+
+### P4-T08d — AcroForm alanlarını ve eşlemeleri keşfet
+- [x] Durum
+- Bağımlılık: P4-T08a
+- Referans: §2.5, `02 §8`, ADR 0534
+- Dosyalar: `plugins/pdf-overlay/src/acroform.ts`, odaklı testler
+- Kabul kriterleri: Kaynak PDF'in metin, işaret ve seçim alanları tam adlarıyla bulunur. Açık eşleşme önce gelir. Yakın, tek aday önerilir, eşit adaylar ve salt okunur alanlar otomatik öneri almaz.
+- Doğrulama: Üç odaklı test gerçek AcroForm alanlarını, kesin ve yakın önerileri ve eşit adayları doğruladı. Birleşik doğrulamada 23 odaklı ve görsel test, 2202 genel test ve altı süre testi geçti.
 
 ### P4-T09 — PDF/A
 - [ ] Durum
