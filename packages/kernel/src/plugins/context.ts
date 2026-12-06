@@ -1,6 +1,6 @@
 import type {
   AiProviderDef, AuthProviderDef, ClamAvScan, ExportDeflate, ExportFormatDef, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyChannelDef, NotifyFacade, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
-  PdfRendererDef, PdfRendererTransport, PluginAuditContext, PluginJobContext, PluginKvContext, PluginLogger, PluginNetContext, PluginSecretContext, PluginWebhookTransport, StorageDriver, TotpProvider,
+  PdfElementDef, PdfRendererDef, PdfRendererTransport, PluginAuditContext, PluginJobContext, PluginKvContext, PluginLogger, PluginNetContext, PluginSecretContext, PluginWebhookTransport, StorageDriver, TotpProvider,
 } from '@wrongform/plugin-sdk'
 import type { InboxActionDef, ServerContext as PluginServerContext } from '@wrongform/plugin-sdk'
 import type { RequestContextStore } from '../context/request-context.js'
@@ -25,7 +25,7 @@ import type { PluginKvStorage } from './kv.js'
 import type { PluginManifest, PluginSecretDeclaration } from './manifest.js'
 import { createPermissionCheck } from './permissions.js'
 
-const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints', 'authProviders', 'notifyChannels', 'aiProviders', 'inboxActions', 'exports', 'pdfRenderers'] as const
+const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints', 'authProviders', 'notifyChannels', 'aiProviders', 'inboxActions', 'exports', 'pdfRenderers', 'pdfElements'] as const
 type StandardRegistryName = Exclude<RegistryName, (typeof specializedOrClientOnly)[number]>
 const nonstandard: ReadonlySet<RegistryName> = new Set(specializedOrClientOnly)
 
@@ -41,6 +41,7 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
   readonly plugin: Readonly<Pick<PluginManifest, 'id' | 'version'>>
   readonly antivirus?: RegistryFacade & { readonly scanClamAv?: ClamAvScan }
   readonly exports?: { register(definition: ExportFormatDef): void; readonly deflateRaw: ExportDeflate }
+  readonly pdfElements?: { register<Props>(definition: PdfElementDef<Props>): void }
   readonly pdfRenderers?: { register<Config>(definition: PdfRendererDef<Config>): void; readonly transport?: PdfRendererTransport }
   readonly storage?: RegistryFacade & { readonly createLocal?: LocalStorageFactory }
   readonly log: PluginLogger
@@ -395,6 +396,33 @@ export function createServerContext(
       deflateRaw(source: AsyncIterable<Uint8Array>) {
         requireActive()
         return deflateExport(source)
+      },
+    }) } : {}),
+    ...(manifest.contributes.includes('pdfElements') ? { pdfElements: Object.freeze({
+      register<Props>(definition: PdfElementDef<Props>) {
+        requireSetup()
+        if (typeof definition?.name !== 'string' || !/^[a-z][a-z0-9-]{0,62}$/u.test(definition.name) || typeof definition.render !== 'function'
+          || typeof definition.propsSchema?.safeParse !== 'function') {
+          throw new WfError('plugin.invalid_contribution', 'Expected a named PDF element with render and a props schema')
+        }
+        const { propsSchema, render } = definition
+        const defaults = propsSchema.safeParse(definition.defaultProps)
+        if (!defaults.success) throw new WfError('plugin.invalid_contribution', 'The default PDF element props are invalid')
+        const contribution: PdfElementDef = {
+          ...definition, defaultProps: defaults.data,
+          async render(props, model) {
+            requireActive()
+            const parsed = propsSchema.safeParse(props)
+            if (!parsed.success) throw new WfError('validation.document_template', 'The PDF element props are invalid')
+            const fragment = await render(parsed.data, model)
+            requireActive()
+            if (typeof fragment !== 'string' || fragment.length > 250_000) {
+              throw new WfError('plugin.invalid_contribution', 'The PDF element returned an invalid HTML fragment')
+            }
+            return fragment
+          },
+        }
+        register('pdfElements', contribution)
       },
     }) } : {}),
     ...(manifest.contributes.includes('pdfRenderers') ? { pdfRenderers: Object.freeze({

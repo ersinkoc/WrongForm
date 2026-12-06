@@ -8,7 +8,7 @@ export * from './print.js'
 export * from './define.js'
 export type * from './types.js'
 export type { BuilderLintDef, BuilderPanelDef, NamedComponentRegistry } from './extensions.js'
-export type { PaymentIntent, PdfElementMetadata, PrintModel } from './providers.js'
+export type { PaymentIntent, PdfElementMetadata, PdfElementRenderModel, PrintModel } from './providers.js'
 
 export { addressMetadata, localeFieldData, phoneMetadata } from '@wrongform/schema'
 export type { LocaleFieldData, RegisteredAddressMetadata, RegisteredPhoneMetadata } from '@wrongform/schema'

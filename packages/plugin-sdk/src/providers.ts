@@ -1,4 +1,4 @@
-import type { FieldData, FormState } from '@wrongform/engine'
+import type { EvaluationScope, FieldData, FormState } from '@wrongform/engine'
 import type { FormSchema, FormValues, PrintSettings, Text } from '@wrongform/schema'
 import type { EventData } from './events.js'
 import type { NotifyMessage, NotifyResult } from './facades.js'
@@ -148,8 +148,10 @@ export interface PdfElementMetadata<Props = unknown> {
   readonly defaultProps: NoInfer<Props>
 }
 
+export interface PdfElementRenderModel extends EvaluationScope, Pick<PrintModel, 'tenant' | 'form' | 'submission' | 'options'> {}
+
 export interface PdfElementDef<Props = unknown> extends PdfElementMetadata<Props> {
-  render(props: NoInfer<Props>, model: PrintModel): string | Promise<string>
+  render(props: NoInfer<Props>, model: PdfElementRenderModel): string | Promise<string>
 }
 
 export interface KmsProviderDef<Config = unknown> {

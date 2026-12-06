@@ -1,4 +1,4 @@
-import type { PdfRenderInput, PdfRendererDef, ServerContext } from '@wrongform/plugin-sdk'
+import type { PdfElementRenderModel, PdfRenderInput, PdfRendererDef, ServerContext } from '@wrongform/plugin-sdk'
 import { expect, test, vi } from 'vitest'
 import { v } from '@oxog/vld'
 import { RequestContextStore } from '../context/request-context.js'
@@ -302,4 +302,49 @@ test('exposes webhook transport only to the approved core webhook plugin in a te
   await expect(requests.run(scope, () => transport.post('https://receiver.example.test', input))).rejects.toMatchObject({
     code: 'plugin.permission_denied',
   })
+})
+
+test('registers typed PDF elements and validates their printable input and output', async () => {
+  const registries = createRegistryCatalog(tenant => tenant === 'enabled' ? new Set([manifest.id]) : new Set())
+  const services = new ServiceRegistry()
+  const registration = createServerContext({ ...manifest, contributes: ['pdfElements'] }, registries, services)
+  const elements = registration.context.pdfElements ?? expect.unreachable('Expected the PDF element registry')
+  const schema = v.strictObject({ caption: v.string().trim().min(1) })
+  const render = vi.fn(async () => '<p>Printable extension</p>')
+  const definition = { name: 'notice', label: { en: 'Notice' }, icon: 'file-text', propsSchema: schema,
+    defaultProps: { caption: ' Default ' }, render }
+  expect(() => elements.register({ ...definition, name: 'broken', defaultProps: { caption: ' ' } })).toThrow(
+    expect.objectContaining({ code: 'plugin.invalid_contribution' }),
+  )
+  expect(() => elements.register({ ...definition, name: 'other/notice' })).toThrow(
+    expect.objectContaining({ code: 'plugin.invalid_contribution' }),
+  )
+  expect(() => createServerContext(manifest, registries, services).context.pdfElements).toThrow(denied)
+  elements.register(definition)
+  const wide = vi.fn(async () => 'x'.repeat(250_001))
+  elements.register({ ...definition, name: 'wide', render: wide })
+  registration.seal()
+  expect(() => elements.register({ ...definition, name: 'late' })).toThrow(
+    expect.objectContaining({ code: 'plugin.registration_closed' }),
+  )
+
+  const enabled = await registries.pdfElements.forTenant('enabled')
+  const notice = enabled.find(element => element.name === 'notice') ?? expect.unreachable('Missing element')
+  const wideElement = enabled.find(element => element.name === 'wide') ?? expect.unreachable('Missing large element')
+  expect(notice.fullName).toBe(manifest.id + '/notice')
+  expect(notice.defaultProps).toEqual({ caption: 'Default' })
+  expect(await registries.pdfElements.forTenant('disabled')).toEqual([])
+  const print: PdfElementRenderModel = {
+    values: { publicName: 'Örnek' }, context: { item: { material: 'Gears' } },
+    tenant: { name: 'Example' }, form: { title: 'Inventory', version: 1, locale: 'en' },
+    submission: { id: 'example', number: 42, createdAt: '2026-03-16T08:30:12Z', status: 'new', statusLabel: 'New' },
+    options: { showEmpty: false, paper: 'A4', orientation: 'portrait', marginsMm: { top: 15, right: 15, bottom: 15, left: 15 } },
+  }
+  await expect(notice.render({ caption: 42 }, print)).rejects.toMatchObject({ code: 'validation.document_template' })
+  expect(render).not.toHaveBeenCalled()
+  await expect(notice.render({ caption: ' Ready ' }, print)).resolves.toBe('<p>Printable extension</p>')
+  expect(render).toHaveBeenCalledWith({ caption: 'Ready' }, print)
+  await expect(wideElement.render({ caption: 'Large' }, print)).rejects.toMatchObject({ code: 'plugin.invalid_contribution' })
+  registration.revoke()
+  await expect(notice.render({ caption: 'Revoked' }, print)).rejects.toMatchObject({ code: 'plugin.permission_denied' })
 })

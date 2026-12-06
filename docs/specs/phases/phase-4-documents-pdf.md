@@ -127,6 +127,7 @@ type Block =
 - Görsel blokları yalnız belge işi için önceden doğrulanmış çevrimdışı varlıkları kullanır. Sağlanamayan görsel atlanır; imza kutusu etiketi ve çizgisi korunur. QR için `verify` ayrılmış belge adresini, diğer ifadeler dizge sonucunu kullanır. Boş değer QR üretmez. Bkz. [ADR 0512](../../adr/0512-designed-template-media.md).
 - İlk sayfaya özel üstbilgi belirtilirse renderer aynı kenar boşluklarıyla birinci sayfayı ayrı basar ve diğer sayfaları olağan çıktıdan aynı sırayla ekler. `$page` ve `$pages` fiziksel PDF sayfalarını sayar. Bkz. [ADR 0513](../../adr/0513-renderer-first-page-header.md).
 - Üstbilgi ve altbilgi blokları, baskı gövdesiyle aynı kapsam ve yerel biçimleri kullanır. `text` interpolasyonundaki doğrudan `{{ $page }}` ve `{{ $pages }}` yer tutucuları yalnız bu bantlarda fiziksel sayaçlarla değiştirilir. Bantlar kendilerine ayrılmış fiziksel kenarda kırpılır. Bkz. [ADR 0514](../../adr/0514-designed-template-page-bands.md).
+- Ad alanlı PDF öğesi tam kayıt adıyla tenantın etkin eklentilerinden çözülür. Prop şeması kayıt varsayılanlarını ve kaydedilmiş şablon props değerlerini doğrular. Öğenin okuyabildiği belge bağlamı basılabilir kapsam, etiketlenmiş metadata ve sayfa ayarlarıyla sınırlıdır. Bkz. [ADR 0515](../../adr/0515-pdf-element-registration.md).
 - Şablon versiyonlanır (`document_template_versions`); belge hangi versiyonla üretildiğini saklar.
 - `TextStyle` isteğe bağlı `bold`, `italic`, `sizePt` (6–72) ve `color` (`#RRGGBB`) değerleri taşır. Şablon stilleri RGB renk, 6–72 punto temel yazı boyutu ve 0,8–3 satır aralığı kullanır. İç içe bloklar sekiz katı ve toplam 400 bloğu aşamaz. Sütun ve tablo yüzdeliklerinin toplamı 100'dür. Bkz. [ADR 0509](../../adr/0509-designed-template-validation.md).
 
@@ -503,7 +504,7 @@ type Binding =
 
 ### P4-T06 — Tasarlanmış şablon modeli ve HTML üretimi
 - [ ] Durum
-- Bağımlılık: P4-T03, P4-T06f
+- Bağımlılık: P4-T03, P4-T06g
 - Referans: §2.4
 - Dosyalar: `plugins/pdf-designer/src/{model,evaluate,html}.ts`, `pdfElements` registry'si
 - İş: `DesignedTemplate` vld şeması, blok değerlendirme (engine), HTML üretimi, eklenti elemanları.
@@ -556,6 +557,14 @@ type Binding =
 - Dosyalar: `plugins/pdf-designer/src/{html,media}.ts`, baskı bandı provaları
 - Kabul kriterleri: Yayımlanan ilk üstbilgi, olağan üstbilgi ve altbilgi ayrı HTML olarak taşınır. Doğrudan sayfa yer tutucuları yerel Chromium sayaçlarıyla basılır. Sağdan sola kenarlar doğru yerleşir. Bantlarda yalnız doğrulanmış yerel görselin gömülü verisi kullanılır.
 - Doğrulama: İki A4 Arapça referansı ilk sayfa logosunu, sonraki üstbilgiyi ve doğru sayaçları doğruladı. 17 odaklı ve görsel test, 2166 genel test ve altı süre testi geçti.
+
+### P4-T06g — PDF öğelerini tipli ve doğrulanmış kayıt defterine al
+- [x] Durum
+- Bağımlılık: P4-T06f
+- Referans: §2.4, `06 §4`, ADR 0515
+- Dosyalar: `packages/plugin-sdk/src/{client,print,providers}.ts`, `packages/kernel/src/{plugins/context,registry/catalog}.ts`, eklenti kayıt testleri
+- Kabul kriterleri: PDF öğesinin varsayılan props değeri eklenti yüklenirken doğrulanır. Render geçersiz props ile çağrılmaz. Tam adlar tenantın etkin eklentilerinden çözülür. Renderer'a verilen model yalnız basılabilir kapsamı ve belge metadata'sını içerir.
+- Doğrulama: Kayıt iptali, geçersiz props, aşırı çıktı ve tenant kapsamı SDK ve kernel provalarında doğrulandı. 16 odaklı test, `pnpm sdk:api:check`, 2167 genel test ve altı süre testi geçti.
 
 ### P4-T07 — Şablon tasarımcısı arayüzü
 - [ ] Durum

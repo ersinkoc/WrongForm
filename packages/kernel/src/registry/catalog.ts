@@ -1,4 +1,4 @@
-import type { AiProviderDef, AuthProviderDef, ExportFormatDef, NotifyChannelDef, PdfRendererDef, ScannerDef, StorageAdapterDef } from '@wrongform/plugin-sdk'
+import type { AiProviderDef, AuthProviderDef, ExportFormatDef, NotifyChannelDef, PdfElementDef, PdfRendererDef, ScannerDef, StorageAdapterDef } from '@wrongform/plugin-sdk'
 import { Registry } from './registry.js'
 import type { Contribution, EnabledPluginIds } from './registry.js'
 import type { JobDefinition } from '../jobs/definition.js'
@@ -15,7 +15,7 @@ export const registryNames = [
 ] as const
 
 export type RegistryName = (typeof registryNames)[number]
-export type RegistryCatalog = Readonly<Record<Exclude<RegistryName, 'jobs' | 'httpRoutes' | 'authProviders' | 'notifyChannels' | 'aiProviders' | 'storage' | 'antivirus' | 'inboxActions' | 'exports' | 'pdfRenderers'>, Registry<Contribution>>> & {
+export type RegistryCatalog = Readonly<Record<Exclude<RegistryName, 'jobs' | 'httpRoutes' | 'authProviders' | 'notifyChannels' | 'aiProviders' | 'storage' | 'antivirus' | 'inboxActions' | 'exports' | 'pdfRenderers' | 'pdfElements'>, Registry<Contribution>>> & {
   readonly exports: Registry<ExportFormatDef>
   readonly inboxActions: Registry<InboxAction>
   readonly jobs: Registry<JobDefinition>
@@ -26,6 +26,7 @@ export type RegistryCatalog = Readonly<Record<Exclude<RegistryName, 'jobs' | 'ht
   readonly storage: Registry<StorageAdapterDef>
   readonly antivirus: Registry<ScannerDef>
   readonly pdfRenderers: Registry<PdfRendererDef>
+  readonly pdfElements: Registry<PdfElementDef>
 }
 
 export function createRegistryCatalog(enabledPluginIds: EnabledPluginIds): RegistryCatalog {

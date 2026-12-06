@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { expect, expectTypeOf, test } from 'vitest'
 import { defineServer } from './index.js'
 import { defineBuilder, definePrint, defineRuntime } from './client.js'
-import type { PaymentIntent, PrintModel } from './client.js'
+import type { PaymentIntent, PdfElementRenderModel } from './client.js'
 import type { ServerContext } from './index.js'
 
 test('covers the server registries in the SDK manifest catalog', () => {
@@ -62,7 +62,7 @@ test('binds browser contributions by local name', () => {
     ctx.dashboardWidgets.register({ name: 'widget', component: ({ data }: { config: object; data: number }) => String(data) })
   })
   const print = definePrint(ctx => {
-    ctx.pdfElements.registerRenderer('title', ({ model }: { props: object; model: PrintModel }) => model.form.title)
+    ctx.pdfElements.registerRenderer('title', ({ model }: { props: object; model: PdfElementRenderModel }) => model.form.title)
   })
   expect(runtime).toBeTypeOf('function')
   expect(builder).toBeTypeOf('function')
