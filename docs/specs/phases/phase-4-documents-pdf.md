@@ -124,6 +124,7 @@ type Block =
 
 - İfadeler engine ile `$submission`, `$form`, `$item`, `$page/$pages` (sadece header/footer) bağlamında değerlendirilir; HTML kaçışı zorunlu.
 - Şablon versiyonlanır (`document_template_versions`); belge hangi versiyonla üretildiğini saklar.
+- `TextStyle` isteğe bağlı `bold`, `italic`, `sizePt` (6–72) ve `color` (`#RRGGBB`) değerleri taşır. Şablon stilleri RGB renk, 6–72 punto temel yazı boyutu ve 0,8–3 satır aralığı kullanır. İç içe bloklar sekiz katı ve toplam 400 bloğu aşamaz. Sütun ve tablo yüzdeliklerinin toplamı 100'dür. Bkz. [ADR 0509](../../adr/0509-designed-template-validation.md).
 
 ```ts
 interface PdfElementDef {
@@ -456,12 +457,13 @@ type Binding =
 - Doğrulama: A4 çıktısındaki sağ alt QR'ın koyu alanı 19,5 mm ölçüldü. QR, iki ayrı çözücüyle kurulumun doğrulama adresine çözüldü. Altı PostgreSQL testi kod çakışmasını, özel depoya tek yayımı ve hazır belgenin sorgulanmasını doğruladı. 18 hedefli test, `pnpm verify --maxWorkers=2` ile 2150 genel test ve altı süre testi geçti.
 
 ### P4-T05 — Builder Baskı görünümü
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P4-T03, P4-T05a, P4-T05b, P4-T05c, P4-T05d
 - Referans: §2.3, `04 §10`
 - Dosyalar: `packages/builder-react/src/print-view/*`
 - İş: Baskı sekmesi (örnek değerlerle A4 önizleme, sayfa görüntüleri), baskı ayarları paneli (kâğıt, yön, kenar boşlukları, header/footer, QR, boş alanlar), node baskı bayraklarının görsel geri bildirimi, varsayılan şablon seçimi.
 - Kabul kriterleri: Ayar değişikliği 2 sn içinde önizlemeye yansır (debounce + render).
+- Doğrulama: Paketlenmiş editörde A5 değişikliği, hazır Chromium oluşturucusundan gelen gerçek iki sayfa görüntüsüne 587 ms'de yansıdı. Her istekte ayrı oluşturucu konteyneri başlatılan soğuk prova 2709 ms sürdü.
 
 ### P4-T05a — Baskı sekmesinde kâğıt ve şablon ayarlarını düzenle
 - [x] Durum
@@ -497,11 +499,19 @@ type Binding =
 
 ### P4-T06 — Tasarlanmış şablon modeli ve HTML üretimi
 - [ ] Durum
-- Bağımlılık: P4-T03
+- Bağımlılık: P4-T03, P4-T06a
 - Referans: §2.4
 - Dosyalar: `plugins/pdf-designer/src/{model,evaluate,html}.ts`, `pdfElements` registry'si
 - İş: `DesignedTemplate` vld şeması, blok değerlendirme (engine), HTML üretimi, eklenti elemanları.
 - Kabul kriterleri: Her blok tipi için referans PDF; `conditional` ve `repeat` engine sonuçlarıyla tutarlı.
+
+### P4-T06a — Tasarlanmış PDF şablon modelini doğrula
+- [x] Durum
+- Bağımlılık: P4-T03
+- Referans: §2.4, `06 §4`, ADR 0509
+- Dosyalar: `plugins/pdf-designer/src/model.ts`, vld model provaları ve SDK şema dışa aktarımları
+- Kabul kriterleri: Standart blokların tümü ve ad alanlı eklenti bloğu kaydetmeden önce doğrulanır. Geçersiz renk, kâğıt, genişlik ve iç içe blok sınırları reddedilir. Kâğıt, yön ve kenar değerleri ortak form baskı sözleşmesini kullanır.
+- Doğrulama: Standart bloklar ve ad alanlı eklenti bloğu üç testte ayrıştırıldı. Geçersiz yerleşim, renk, iç içe blok ve toplam sayı reddedildi. Paket derlemesi, `pnpm sdk:api:check` ve `pnpm verify --maxWorkers=2` ile 2158 genel test ve altı süre testi geçti.
 
 ### P4-T07 — Şablon tasarımcısı arayüzü
 - [ ] Durum

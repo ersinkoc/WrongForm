@@ -1,0 +1,23 @@
+{
+  "name": "@wrongform/plugin-pdf-designer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "files": ["dist"],
+  "exports": {
+    "./model": {
+      "types": "./dist/model.d.ts",
+      "import": "./dist/model.js"
+    }
+  },
+  "scripts": {
+    "build": "tsup src/model.ts --format esm --dts --clean",
+    "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "@oxog/vld": "3.3.3",
+    "@wrongform/plugin-sdk": "workspace:*"
+  }
+}

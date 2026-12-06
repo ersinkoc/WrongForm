@@ -6,6 +6,8 @@
 
 `@wrongform/plugin-sdk/client` para alanları için `Money`, `moneySchema` ve üç harfli kodun ECMA-402 hassasiyetini veren `currencyFractionDigits` işlevini sunar.
 
+Baskı şablonları `@wrongform/plugin-sdk/client` girişindeki `printSettingsSchema`, `dataKeySchema`, `exprSchema` ve `textSchema` ortak şemalarını kullanabilir.
+
 ## 1. Eklenti paketi yapısı
 
 ```
