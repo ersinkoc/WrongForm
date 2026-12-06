@@ -1,0 +1,78 @@
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { v } from '@oxog/vld'
+import { createWrongformKernel, formSchema, parsePluginManifest, readLockedPluginInstallations } from '@wrongform/kernel'
+import { buildAutomaticPrintInput } from '../../src/services/documents/automatic-print.js'
+import { loadDocumentPrintSource } from '../../src/services/documents/print-model.js'
+
+const root = new URL('../../../../', import.meta.url)
+const scope = { tenantId: `tnt_${'A'.repeat(26)}`, workspaceId: `ws_${'A'.repeat(26)}`, submissionId: 'sub_A' }
+const createdAt = new Date('2026-03-16T08:30:12Z')
+
+export const referenceNames = ['form-schema-example', 'company-application'] as const
+
+export async function buildPrintFixtures() {
+  const specification = await readFile(new URL('docs/specs/04-form-schema.md', root), 'utf8')
+  const example = /\n## 14\.[^\n]*\n\s*```json\n([\s\S]*?)\n```/u.exec(specification)?.[1]
+  if (!example) throw new Error('The form schema example in §14 is missing')
+  const companyFixture = fileURLToPath(new URL('apps/admin/test/e2e/company-form.fixture.ts', root))
+  const company = v.object({ companyApplication: formSchema, companyApplicationTitle: v.string() })
+    .parse(await import(companyFixture))
+
+  const directory = await mkdtemp(join(tmpdir(), 'wrongform-visual-fixtures-'))
+  try {
+    await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
+    const packages = await Promise.all(['core-fields', 'core-display', 'core-functions', 'locale-tr'].map(async id => {
+      const source = new URL(`plugins/${id}/`, root)
+      const { version, trust, permissions } = parsePluginManifest(JSON.parse(await readFile(new URL('dist/plugin.json', source), 'utf8')))
+      const name = `@wrongform/plugin-${id}`
+      await symlink(fileURLToPath(source), join(directory, 'node_modules', name), 'junction')
+      return { id, package: name, version, trust, permissions }
+    }))
+    await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({
+      version: 1, plugins: Object.fromEntries(packages.map(({ id, ...entry }) => [id, entry])),
+    }))
+    const kernel = await createWrongformKernel({ directory, plugins: await readLockedPluginInstallations(directory),
+      corePackages: new Map(packages.map(entry => [entry.id, entry.package])), hookLogger: { warn() {}, error() {} },
+    })
+    try {
+      for (const { id } of packages) {
+        if (kernel.plugins.status(id)?.state !== 'ready') throw new Error(`Fixture plugin ${id} is not ready`)
+      }
+      const installed = packages.map(({ id, version }) => ({ id, version, candidate: `visual-${id}`, dependsOn: [] }))
+      const pluginLock = Object.fromEntries(packages.map(({ id, version }) => [id, version]))
+      const registry = { registries: kernel.registries,
+        isCurrentPlugin: (id: string, candidate: string | null) => installed.some(row => row.id === id && row.candidate === candidate),
+      }
+      async function print(title: string, schema: unknown, values: object) {
+        const row = { id: scope.submissionId, formId: `frm_${'A'.repeat(26)}`, versionId: `fv_${'A'.repeat(26)}`,
+          version: 1, number: 42, status: 'new', tags: [], title, schema, values, pluginLock, createdAt,
+          tenantName: 'Örnek kuruluş', tenantSettings: { timezone: 'Europe/Istanbul' }, sessionId: 'rs_A',
+          locale: 'tr', nowAnchor: createdAt, linkContext: { prefill: {}, url: {} }, verified: {},
+        }
+        const { model, fieldDefinitions } = await loadDocumentPrintSource({
+          query: async sql => sql.includes('effective_tenant_plugins') ? installed : [row],
+        }, registry, scope)
+        const { assets, ...request } = buildAutomaticPrintInput(model, fieldDefinitions)
+        return { ...request, timeoutMs: 20_000,
+          assets: Object.fromEntries(Object.entries(assets).map(([path, bytes]) => [path, Buffer.from(bytes).toString('base64')])) }
+      }
+
+      return {
+        'form-schema-example': await print('Aile bilgileri örneği', JSON.parse(example), {
+          marital_status: 'married', spouse_name: 'Örnek Eş', child_count: 2,
+          children: [{ name: 'Birinci satır', birth_date: '2012-02-20' }, { name: 'İkinci satır', birth_date: '2016-09-11' }],
+        }),
+        'company-application': await print(company.companyApplicationTitle, company.companyApplication, {
+          name: 'Gizli Örnek Aday', email: 'sentetik@example.invalid', identity: '00000000000', experience: 'yes',
+          jobs: [{ company: 'Örnek Atölye', position: 'Tasarımcı' }, { company: 'Deneme Stüdyosu', position: 'Araştırmacı' }],
+          home_address: { country: 'TR', city: 'İstanbul', line1: 'Gizli Örnek Adres' },
+          cv: [{ fileId: 'fil_A', name: 'gizli-ornek-cv.pdf', mime: 'application/pdf', size: 1024 }],
+          kvkk_explicit_consent: false,
+        }),
+      }
+    } finally { await kernel.stop() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+}

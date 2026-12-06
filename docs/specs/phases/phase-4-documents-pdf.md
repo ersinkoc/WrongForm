@@ -84,6 +84,7 @@ interface PdfRendererDef {
 - Sunucuda kayıtlı `displayPrint` katkısı, etkin ve görünür içerik düğümünün doğrulanmış statik baskı bloğunu verir. Başlık, paragraf, vurgu kutusu ve ayırıcı yayın sırasına girer. Paragraf yazılmış vurguları ve bağlantı etiketini korur. WFX alanları belgeye değer eklemez. Bkz. [ADR 0490](../../adr/0490-static-display-print-blocks.md).
 - İçerik görseli yalnız yanıtın özgün `form_version_media` eşlemesinden ve aynı çalışma alanının özel deposundan okunur. Görsel yayın hizasını ve yerelleştirilmiş alternatif metnini korur. Kullanılamayan varlık için alternatif metin basılır. Bkz. [ADR 0491](../../adr/0491-published-media-in-pdf.md).
 - Seçim matrisi iki sütunlu baskı tablosunda satır etiketini ve seçilen sütunların etiketlerini gösterir. Sıra ve etiketler özgün yayından alınır. `showEmpty` açıkken cevapsız satırlar da gösterilir. Bkz. [ADR 0492](../../adr/0492-matrix-print-table.md).
+- Otomatik baskı regresyonu, `04 §14` ve P3-T20 formlarını sentetik yanıtlarla üretir. Linux amd64 renderer imajında 120 DPI sayfa görüntüleri alınır. Her sayfa numarası, boyutu ve görünümü sürümlenen referansla karşılaştırılır. Bkz. [ADR 0493](../../adr/0493-automatic-pdf-visual-references.md).
 - Otomatik PDF'de yanıt ekleri ad ve yerelleştirilmiş boyutla görünür. Durağan PNG, JPEG ve WebP küçük resimleri yalnız etkin, baskıya açık ve hassas olarak işaretlenmemiş alanlarda gösterilir. Dosya kaydı aynı yanıtın temiz özel ekiyle, saklanan ad, boyut ve türle eşleşmelidir. Varlıkların bayt sınırları ve biçim kontrolleri [ADR 0488](../../adr/0488-document-attachment-previews.md) ve [ADR 0489](../../adr/0489-jpeg-webp-document-previews.md) ile tanımlanır.
 - CSS: `break-inside: avoid` (`keepTogether`), `break-before: page` (`pageBreakBefore`), tablo başlıklarının sayfa başında tekrarı (`thead { display: table-header-group }`), RTL'de `dir="rtl"`.
 - Tekrar tablosunda doğrudan çocuklar şema sırasıyla sütun olur. Bir satırda gizli veya devre dışı olan hücre boş kalır. Hiçbir satırda basılabilir içeriği olmayan sütunlar ve tamamen boş satırlar atlanır. `showEmpty` açıkken etkin boş alanlar da hücre olarak yer alır. İç içe gruplar kendi düzenini hücre içinde korur. Bkz. [ADR 0486](../../adr/0486-print-repeat-tables.md).
@@ -313,8 +314,8 @@ type Binding =
 
 ### P4-T03 — Printer'lar ve otomatik yerleşim
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T03a, P4-T03b, P4-T03c, P4-T03d, P4-T03e, P4-T03f, P4-T03g
-- Referans: §2.3
+- Bağımlılık: P4-T02, P4-T03a, P4-T03b, P4-T03c, P4-T03d, P4-T03e, P4-T03f, P4-T03g, P4-T03h
+- Referans: §2.3, `04 §14`, P3-T20, ADR 0493
 - Dosyalar: `packages/renderer/src/print/*`, `plugins/core-fields/src/print/*`, `plugins/core-display/src/print.tsx`, `plugins/locale-tr/src/print.tsx`
 - İş: yazdırma bileşenleri, grid, section, repeat tablo/blok, dosya ve imza gömme, boş alan politikası, sayfa kırılımları.
 - Kabul kriterleri: `04 §14` örneği ve P3-T20 formu için referans PDF'ler üretilir ve görsel regresyon testi kurulur.
@@ -374,6 +375,14 @@ type Binding =
 - Dosyalar: SDK alan katkısı, matris baskı biçimi, otomatik PDF girişi ve renderer
 - Kabul kriterleri: Tekli ve çoklu matris yanıtları yerelleştirilmiş yayın etiketleriyle okunur. Boş, gizli ve hassas alanların mevcut baskı kuralları uygulanır. Tablo sayfa genişliğine sığar ve uzun tabloda başlıklar tekrarlanır.
 - Doğrulama: Sandbox açık Chromium, 76 matris satırını beş A4 sayfasında yayın sırasıyla bastı. Tablo başlıkları her sayfada tekrarlandı. PostgreSQL dahil 11 hedefli test, `pnpm verify --maxWorkers=2` ile 2126 genel test ve 6 süre testi geçti.
+
+### P4-T03h — Otomatik PDF referanslarını doğrula
+- [x] Durum
+- Bağımlılık: P4-T03g, P3-T20
+- Referans: §2.3, `04 §14`, ADR 0468, ADR 0474, ADR 0478, ADR 0482, ADR 0493
+- Dosyalar: `apps/server/test/visual/*`, `apps/renderer/test/render-references.ts`, `deploy/renderer.Dockerfile`, `.github/workflows/ci.yml`, kök komutları
+- Kabul kriterleri: İki sentetik form için gerçek Chromium A4 PDF üretir ve Poppler tüm sayfaları görüntüye çevirir. CI sayfa sayısını, boyutları ve piksel farkını denetler. Görünür cevaplar ve içerik basılır, hassas cevaplar çıkarılır. Fark varsa gerçek PNG ve PDF incelenebilir. Test referansa yazmaz.
+- Doğrulama: Her form bir A4 sayfası üretti. Yeniden üretilen 994 × 1405 piksel PNG'ler referanslarla bayt düzeyinde eşleşti. Bilerek yanlış referans verilen sayfa %3,80 farkla başarısız oldu. `pnpm test:visual` üç testi, `pnpm verify --maxWorkers=2` 2126 genel test ve 6 süre testini geçti.
 
 ### P4-T04 — Header/footer, sayfa numarası, QR, RTL
 - [ ] Durum

@@ -1,0 +1,78 @@
+import { execFile } from 'node:child_process'
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+import { v } from '@oxog/vld'
+import { beforeAll, describe, expect, test } from 'vitest'
+import { buildPrintFixtures, referenceNames } from './print-fixtures.js'
+
+const run = promisify(execFile)
+const baselines = fileURLToPath(new URL('./baselines/', import.meta.url))
+const artifacts = fileURLToPath(new URL('../../../../test-results/pdf-visual/', import.meta.url))
+const results = v.array(v.strictObject({ pdf: v.string(), pages: v.array(v.strictObject({
+  page: v.number(), widthPt: v.number(), heightPt: v.number(), png: v.string(),
+  width: v.number(), height: v.number(), difference: v.number().nullable(),
+})) }))
+
+async function loadReferences(name: string) {
+  const directory = join(baselines, name)
+  const files = await readdir(directory).catch((error: unknown) => {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return []
+    throw error
+  })
+  const count = files.filter(file => /^[1-9]\d*\.png$/u.test(file)).length
+  return Promise.all(Array.from({ length: count }, (_, index) => readFile(join(directory, `${index + 1}.png`), 'base64')))
+}
+
+describe.runIf(process.env.WRONGFORM_PDF_VISUAL === '1')('automatic PDF visual references', () => {
+  let output: v.infer<typeof results>
+  let fixtures: Awaited<ReturnType<typeof buildPrintFixtures>>
+  let references: string[][]
+  let artifactsDir: string
+
+  beforeAll(async () => {
+    fixtures = await buildPrintFixtures()
+    references = await Promise.all(referenceNames.map(loadReferences))
+    const renderer = run('docker', ['run', '--rm', '--init', '--pull', 'never', '--platform', 'linux/amd64', '--network', 'none',
+      '--read-only', '--tmpfs', '/tmp:rw,size=256m,mode=1777', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+      '--memory', '1g', '--pids-limit', '256',
+      '-i', 'wrongform-renderer:visual'], { maxBuffer: 16 * 1024 ** 2, timeout: 60_000 })
+    renderer.child.stdin?.on('error', () => {})
+    renderer.child.stdin?.end(JSON.stringify(referenceNames.map((name, index) => ({ request: fixtures[name], references: references[index] }))))
+    output = results.parse(JSON.parse((await renderer).stdout))
+    await mkdir(artifacts, { recursive: true })
+    artifactsDir = await mkdtemp(join(artifacts, 'run-'))
+    for (const [index, document] of output.entries()) {
+      const name = referenceNames[index] ?? expect.unreachable('Unexpected document returned by the renderer')
+      const directory = join(artifactsDir, name)
+      await mkdir(directory)
+      await writeFile(join(directory, `${name}.pdf`), Buffer.from(document.pdf, 'base64'))
+      await Promise.all(document.pages.map(page => writeFile(join(directory, `${page.page}.png`), Buffer.from(page.png, 'base64'))))
+    }
+  }, 90_000)
+
+  test.each(referenceNames)('%s matches every A4 page', name => {
+    const index = referenceNames.indexOf(name)
+    const document = output[index] ?? expect.unreachable('The renderer did not return this PDF')
+    const expected = references[index] ?? []
+    expect(expected.length, `Missing PNG baselines. Generated files are in ${artifactsDir}`).toBeGreaterThan(0)
+    expect(document.pages, `Page count changed. Generated files are in ${artifactsDir}`).toHaveLength(expected.length)
+    for (const [offset, page] of document.pages.entries()) {
+      expect(page.page).toBe(offset + 1)
+      expect(page.widthPt).toBeCloseTo(595.92, 0)
+      expect(page.heightPt).toBeCloseTo(842.88, 0)
+      expect([page.width, page.height]).toEqual([994, 1405])
+      expect(page.difference, `${name} page ${page.page} differs. Generated files are in ${artifactsDir}`).toBeLessThanOrEqual(0.001)
+    }
+  })
+
+  test('prints original field labels, repeat rows and notices while omitting sensitive responses', () => {
+    const example = fixtures['form-schema-example'].html
+    for (const text of ['Evli', 'Örnek Eş', 'Birinci satır', 'İkinci satır', 'aydınlatma metni']) expect(example).toContain(text)
+    const company = fixtures['company-application'].html
+    for (const text of ['İş deneyimi', 'Örnek Atölye', 'Deneme Stüdyosu', 'Açık rıza seçimi']) expect(company).toContain(text)
+    for (const text of ['Ad ve soyad', 'T.C. kimlik numarası', 'Gizli Örnek Aday', 'sentetik@example.invalid',
+      '00000000000', 'Gizli Örnek Adres', 'gizli-ornek-cv.pdf']) expect(company).not.toContain(text)
+  })
+})

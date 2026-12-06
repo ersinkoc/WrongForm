@@ -23,3 +23,13 @@ RUN ./node_modules/.bin/playwright-core install --with-deps --only-shell chromiu
 USER node
 EXPOSE 3000
 CMD ["node", "dist/main.js"]
+
+FROM build AS visual-build
+RUN pnpm --filter @wrongform/pdf-renderer exec tsup test/render-references.ts --format esm --out-dir /visual
+
+FROM runtime AS visual
+COPY --from=visual-build /visual/render-references.js ./dist/render-references.js
+ENTRYPOINT ["node", "dist/render-references.js"]
+CMD []
+
+FROM runtime AS production
