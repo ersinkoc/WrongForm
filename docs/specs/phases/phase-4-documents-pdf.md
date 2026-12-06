@@ -155,6 +155,8 @@ interface PdfElementDef {
 
 - Kâğıt ayarları ilk açılışta boyut ve yön özeti olarak gösterilir. Tasarımcı provası form ayrıntısından başlayıp antetli A4 şablonunun yayınına ve gerçek raster sayfasına kadar etkileşimleri sayar. Bkz. [ADR 0529](../../adr/0529-pdf-designer-usable-print-workspace.md).
 
+- Şablon arşivi geri alınabilir. Arşiv, aktif tasarım kataloğundan çıkarır ve atanmış şablonun sürümleriyle üretilen belgeleri korur. Durum değişiklikleri güncel ETag ister. Bkz. [ADR 0530](../../adr/0530-document-template-archive.md).
+
 ### 2.5 Mevcut PDF üzerine yerleştirme (`pdf-overlay`)
 
 ```ts
@@ -616,7 +618,7 @@ type Binding =
 
 ### P4-T07 — Şablon tasarımcısı arayüzü
 - [ ] Durum
-- Bağımlılık: P4-T06, P4-T07f, P4-T07g, P4-T07h, P4-T07i
+- Bağımlılık: P4-T06, P4-T07f, P4-T07g, P4-T07h, P4-T07i, P4-T07j
 - Referans: §2.4
 - Dosyalar: `plugins/pdf-designer/src/builder/*`, `apps/admin/src/pages/forms/documents/*`
 - İş: blok editörü, inspector, yer tutucu seçici, header/footer, canlı önizleme, versiyon yayınlama.
@@ -693,6 +695,14 @@ type Binding =
 - Dosyalar: `plugins/pdf-designer/src/builder/{layout-editor,block-row}.tsx`, tarayıcı kullanılabilirlik betiği
 - Kabul kriterleri: Bloklar ilk ekranda, kâğıt ayarı özet olarak görünür. Form ayrıntılarından başlanarak yayımlanan antetli A4 şablonu gerçek raster önizlemesiyle on dakikadan kısa sürede oluşturulur. Prova eylem sayısını ve süreyi kaydeder.
 - Doğrulama: `pnpm test:pdf-designer`, `WRONGFORM_DESIGNER_FORM_URL` ve `WRONGFORM_DESIGNER_AUTH_STATE` ile açılan deneme formunda 26 etkileşimde 2685 ms ölçtü ve bir A4 sayfası üretti. Mobilde 390 px genişlikte yatay taşma olmadı. 2182 genel test ve altı süre testi geçti.
+
+### P4-T07j — Belge şablonlarını arşivle ve geri al
+- [x] Durum
+- Bağımlılık: P4-T07a
+- Referans: §2.4, `07 §4.7`, ADR 0530
+- Dosyalar: belge şablonu uçları, `packages/kernel/migrations`, ortak API şemaları, tasarımcı arayüzü, PostgreSQL testleri
+- Kabul kriterleri: Tasarımcı şablonu arşive alır ve arşivden geri açar. Güncel ETag ile şablon arşivlenir, etkin listelerde ve yeni seçimlerde görünmez. Belge ve form referansları okunabilir. Geri alma mevcut sürümü tekrar etkinleştirir. Önceki ETag ile eşzamanlı düzenleme reddedilir.
+- Doğrulama: Canlı tasarımcıda aynı sürüm arşive alındı ve geri açıldı. İki PostgreSQL testi listeleri ve eski ETag engelini, 10 migration ve şema testi yeni sütunları doğruladı. 2187 genel test ve altı süre testi geçti.
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum

@@ -21,9 +21,12 @@ const collection = 'document-templates'
 const collectionPath = '/api/v1/document-templates'
 const itemPath = '/api/v1/document-templates/{id}'
 const templateId: HttpParameter = { in: 'path', name: 'id', required: true, schema: documentTemplateIdSchema }
+const templateStatus = v.enum(['active', 'archived'])
 const summaryColumns = 't.id, t.name, t.kind, t.form_id AS "formId", t.current_version AS version'
 const workspaceRow = v.strictObject({ workspaceId: v.string() })
-const visitedTemplate = documentTemplateDetailSchema.extend({ workspaceId: v.string().nullable() })
+const archiveDate = { archiveDate: v.date().nullable() }
+const listedTemplate = documentTemplateSummarySchema.extend(archiveDate)
+const visitedTemplate = documentTemplateDetailSchema.extend({ ...archiveDate, archiveRevision: v.number().int().min(0), workspaceId: v.string().nullable() })
 type TemplateKernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
 
 function requireOrganizationPermission(scope: FormScope) {
@@ -40,7 +43,10 @@ async function requireTemplateForm(tx: SqlExecutor, scope: FormScope, formId: st
   requireFormPermission(scope, 'documents:manage', workspaceRow.parse(record).workspaceId)
 }
 
-function tag(template: DocumentTemplateSummary) { return recordTag([collection, template.id, template.version]) }
+function tag(template: DocumentTemplateSummary, archiveRevision = 0) {
+  const fields = [collection, template.id, template.version]
+  return recordTag(archiveRevision === 0 ? fields : [...fields, archiveRevision])
+}
 
 async function readDesignedTemplate(tx: SqlExecutor, scope: FormScope, id: string, write = false) {
   if (write) {
@@ -48,7 +54,7 @@ async function readDesignedTemplate(tx: SqlExecutor, scope: FormScope, id: strin
       WHERE tenant_id = $1 AND id = $2 AND kind = 'designed' FOR UPDATE`, [scope.tenantId, id])
   }
   const [stored] = await tx.query(`
-    SELECT ${summaryColumns}, v.definition, w.id AS "workspaceId"
+    SELECT ${summaryColumns}, v.definition, t.archived_at AS "archiveDate", t.archive_revision AS "archiveRevision", w.id AS "workspaceId"
     FROM core.document_templates t
     JOIN core.document_template_versions v ON v.tenant_id = t.tenant_id AND v.template_id = t.id AND v.version = t.current_version
     LEFT JOIN core.forms f ON f.tenant_id = t.tenant_id AND f.id = t.form_id AND f.deleted_at IS NULL
@@ -56,10 +62,24 @@ async function readDesignedTemplate(tx: SqlExecutor, scope: FormScope, id: strin
     WHERE t.tenant_id = $1 AND t.id = $2 AND t.kind = 'designed' AND (t.form_id IS NULL OR w.id IS NOT NULL)
   `, [scope.tenantId, id])
   if (!stored) throw new WfError('documents.not_found', 'The document template was not found')
-  const { workspaceId, ...template } = visitedTemplate.parse(stored)
+  const { workspaceId, archiveDate, archiveRevision, ...template } = visitedTemplate.parse(stored)
   if (workspaceId) requireFormPermission(scope, 'documents:manage', workspaceId)
   else requireOrganizationPermission(scope)
-  return template
+  return { template: { ...template, ...(archiveDate && { archivedAt: archiveDate.toISOString() }) }, archiveRevision }
+}
+
+async function setArchived(tx: SqlExecutor, scope: FormScope, id: string, request: Request, archive: boolean) {
+  const current = await readDesignedTemplate(tx, scope, id, true)
+  const { template, archiveRevision } = current
+  checkRevision(request, tag(template, archiveRevision))
+  if (Boolean(template.archivedAt) === archive) return current
+  const archivedAt = archive ? scope.now : null
+  await tx.query(`UPDATE core.document_templates SET archived_at = $3, archive_revision = archive_revision + 1
+    WHERE tenant_id = $1 AND id = $2`, [scope.tenantId, id, archivedAt])
+  const updated = { ...template }
+  if (archivedAt) updated.archivedAt = archivedAt.toISOString()
+  else delete updated.archivedAt
+  return { template: updated, archiveRevision: archiveRevision + 1 }
 }
 
 async function validatedDefinition(tx: SqlExecutor, kernel: TemplateKernel, tenantId: string, value: unknown) {
@@ -75,23 +95,30 @@ export function createDocumentTemplateRoutes(kernel: TemplateKernel): readonly H
   const withScope = withFormScope(kernel)
   return [{
     path: collectionPath, method: 'get', operationId: 'listDocumentTemplates', summary: 'List designed PDF templates',
-    authentication: 'required', parameters: [...paging, { in: 'query', name: 'formId', required: false, schema: formIdSchema }],
+    authentication: 'required', parameters: [...paging, { in: 'query', name: 'formId', required: false, schema: formIdSchema },
+      { in: 'query', name: 'status', required: false, schema: templateStatus }],
     responses: { 200: { description: 'Document template page', schema: documentTemplatesPageSchema } },
     async handler({ request }) {
       const { limit, after } = pagination(request, collection, documentTemplateIdSchema)
-      const formId = new URL(request.url).searchParams.get('formId')
+      const query = new URL(request.url).searchParams
+      const formId = query.get('formId')
+      const archived = templateStatus.parse(query.get('status') ?? 'active') === 'archived'
       const rows = await withScope((tx, scope) => tx.query(`
-        SELECT ${summaryColumns}
+        SELECT ${summaryColumns}, t.archived_at AS "archiveDate"
         FROM core.document_templates t
         LEFT JOIN core.forms f ON f.tenant_id = t.tenant_id AND f.id = t.form_id AND f.deleted_at IS NULL
         LEFT JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
-        WHERE t.tenant_id = $1 AND t.kind = 'designed'
+        WHERE t.tenant_id = $1 AND t.kind = 'designed' AND (t.archived_at IS NOT NULL) = $6
           AND (w.id IS NOT NULL OR (t.form_id IS NULL AND $2::text[] IS NULL))
           AND ($2::text[] IS NULL OR w.id = ANY($2))
           AND ($3::text IS NULL OR t.form_id = $3) AND ($4::text IS NULL OR t.id > $4)
         ORDER BY t.id LIMIT $5
-      `, [scope.tenantId, allowedFormWorkspaces(scope, 'documents:manage'), formId, after, limit + 1]))
-      return jsonResponse(page(collection, rows.map(row => documentTemplateSummarySchema.parse(row)), limit), 200, privateFileHeaders)
+      `, [scope.tenantId, allowedFormWorkspaces(scope, 'documents:manage'), formId, after, limit + 1, archived]))
+      const items = rows.map(row => {
+        const { archiveDate, ...template } = listedTemplate.parse(row)
+        return { ...template, ...(archiveDate && { archivedAt: archiveDate.toISOString() }) }
+      })
+      return jsonResponse(page(collection, items, limit), 200, privateFileHeaders)
     },
   }, jsonBodyRoute({
     path: collectionPath, method: 'post', operationId: 'createDocumentTemplate', summary: 'Publish an initial PDF template',
@@ -122,8 +149,8 @@ export function createDocumentTemplateRoutes(kernel: TemplateKernel): readonly H
     responses: { 200: { description: 'Published document template', schema: documentTemplateDetailSchema, headers: etagHeader } },
     async handler({ params }) {
       const id = documentTemplateIdSchema.parse(params.id)
-      const template = await withScope((tx, scope) => readDesignedTemplate(tx, scope, id))
-      return jsonResponse(template, 200, { ...privateFileHeaders, ETag: tag(template) })
+      const { template, archiveRevision } = await withScope((tx, scope) => readDesignedTemplate(tx, scope, id))
+      return jsonResponse(template, 200, { ...privateFileHeaders, ETag: tag(template, archiveRevision) })
     },
   }, jsonBodyRoute({
     path: itemPath, method: 'patch', operationId: 'publishDocumentTemplateVersion', summary: 'Publish a new PDF template version',
@@ -134,17 +161,35 @@ export function createDocumentTemplateRoutes(kernel: TemplateKernel): readonly H
     },
   }, async ({ request, params }, input) => {
     const id = documentTemplateIdSchema.parse(params.id)
-    const template = await withScope(async (tx, scope) => {
-      const current = await readDesignedTemplate(tx, scope, id, true)
-      checkRevision(request, tag(current))
+    const { template, archiveRevision } = await withScope(async (tx, scope) => {
+      const { template: current, archiveRevision } = await readDesignedTemplate(tx, scope, id, true)
+      checkRevision(request, tag(current, archiveRevision))
+      if (current.archivedAt) throw new WfError('conflict.document_template_archived', 'Restore the template before publishing it')
       const definition = await validatedDefinition(tx, kernel, scope.tenantId, input.definition)
       const next = documentTemplateDetailSchema.parse({ ...current, name: input.name, version: current.version + 1, definition })
       await tx.query(`INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition)
         VALUES ($1,$2,$3,$4)`, [scope.tenantId, id, next.version, definition])
       await tx.query('UPDATE core.document_templates SET name = $3, current_version = $4 WHERE tenant_id = $1 AND id = $2',
         [scope.tenantId, id, next.name, next.version])
-      return next
+      return { template: next, archiveRevision }
     })
-    return jsonResponse(template, 200, { ...privateFileHeaders, ETag: tag(template) })
-  })]
+    return jsonResponse(template, 200, { ...privateFileHeaders, ETag: tag(template, archiveRevision) })
+  }), {
+    path: itemPath, method: 'delete', operationId: 'archiveDocumentTemplate', summary: 'Archive a PDF template',
+    authentication: 'required', parameters: [templateId, ifMatch], responses: { 204: { description: 'Template archived', headers: etagHeader } },
+    async handler({ request, params }) {
+      const id = documentTemplateIdSchema.parse(params.id)
+      const { template, archiveRevision } = await withScope((tx, scope) => setArchived(tx, scope, id, request, true))
+      return new Response(null, { status: 204, headers: { ...privateFileHeaders, ETag: tag(template, archiveRevision) } })
+    },
+  }, {
+    path: `${itemPath}/restore`, method: 'post', operationId: 'restoreDocumentTemplate', summary: 'Restore an archived PDF template',
+    authentication: 'required', parameters: [templateId, ifMatch],
+    responses: { 200: { description: 'Template restored', schema: documentTemplateDetailSchema, headers: etagHeader } },
+    async handler({ request, params }) {
+      const id = documentTemplateIdSchema.parse(params.id)
+      const { template, archiveRevision } = await withScope((tx, scope) => setArchived(tx, scope, id, request, false))
+      return jsonResponse(template, 200, { ...privateFileHeaders, ETag: tag(template, archiveRevision) })
+    },
+  }]
 }

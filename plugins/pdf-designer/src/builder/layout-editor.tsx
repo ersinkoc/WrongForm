@@ -151,7 +151,7 @@ function EditableLayout({ schema, locale, template, copy, onChange, listImages, 
       <summary className="cursor-pointer rounded-2xl px-5 py-3.5 text-sm font-semibold
         focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--wf-color-primary)">
         <span className="ms-1 inline-flex flex-wrap items-baseline gap-2">
-          {copy.paper}<span className="font-normal text-(--wf-color-muted)">{template.paper} · {copy[template.orientation]}</span>
+          {copy.paper}<span className="font-normal text-(--wf-color-muted)"> · {template.paper} · {copy[template.orientation]}</span>
         </span>
       </summary>
       <div className="grid gap-4 border-t border-(--wf-color-border)/50 px-5 py-4">

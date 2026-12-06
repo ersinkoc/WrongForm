@@ -15,10 +15,13 @@ export const documentTemplates = core.table('document_templates', {
   kind: text('kind', { enum: ['auto', 'designed', 'overlay'] }).notNull(),
   currentVersion: integer('current_version').notNull(),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
+  archivedAt: timestamptz('archived_at'),
+  archiveRevision: integer('archive_revision').notNull().default(0),
 }, (table): PgTableExtraConfigValue[] => [
   check('document_templates_id_check', sql`${table.id} ~ '^dt_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('document_templates_name_check', sql`btrim(${table.name}) <> ''`),
   check('document_templates_kind_check', sql`${table.kind} IN ('auto', 'designed', 'overlay')`),
+  check('document_templates_archive_revision_check', sql`${table.archiveRevision} >= 0`),
   check('document_templates_current_version_check', sql`${table.currentVersion} > 0`),
   unique('document_templates_tenant_id_id_key').on(table.tenantId, table.id),
   foreignKey({ name: 'document_templates_form_fkey', columns: [table.tenantId, table.formId], foreignColumns: [forms.tenantId, forms.id] }),

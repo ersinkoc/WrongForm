@@ -107,7 +107,7 @@ const documentTemplateName = v.string().trim().min(1).max(160)
 const documentTemplateVersion = v.number().int().min(1).max(2_147_483_647)
 export const documentTemplateSummarySchema = v.strictObject({
   id: documentTemplateIdSchema, name: documentTemplateName, kind: v.literal('designed'),
-  formId: formIdSchema.nullable(), version: documentTemplateVersion,
+  formId: formIdSchema.nullable(), version: documentTemplateVersion, archivedAt: v.iso.datetime().exactOptional(),
 })
 export const documentTemplateDetailSchema = documentTemplateSummarySchema.extend({ definition: documentTemplateDefinition })
 export const documentTemplatesPageSchema = v.strictObject({ items: v.array(documentTemplateSummarySchema), nextCursor: v.string().nullable() })

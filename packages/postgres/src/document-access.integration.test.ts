@@ -610,6 +610,41 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       expect(selectedInput.html).not.toContain('Çalışma kopyası')
       expect(await counts()).toEqual(before)
 
+      await grantRole(['forms:read', 'documents:manage'])
+      const templateChange = (path: string, method: 'DELETE' | 'POST', etag: string) => app.fetch(new Request(new URL(path, publicUrl), {
+        method, headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken, 'if-match': etag },
+      }))
+      const currentTag = (await get(editorResource)).headers.get('etag') ?? expect.unreachable('Expected the current template revision')
+      const removed = await templateChange(editorResource, 'DELETE', currentTag)
+      expect(removed.status).toBe(204)
+      const archiveTag = removed.headers.get('etag') ?? expect.unreachable('Expected the archived revision')
+      expect(archiveTag).not.toBe(currentTag)
+      expect((await templateChange(editorResource, 'DELETE', currentTag)).status).toBe(409)
+      const activeTemplates = await get(templates + '?formId=' + formId)
+      expect(activeTemplates.status).toBe(200)
+      expect(await activeTemplates.json()).not.toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ id: created.id })]) })
+      const printOptions = await get(`/api/v1/forms/${formId}/draft/print-templates`)
+      expect(printOptions.status).toBe(200)
+      expect(await printOptions.json()).not.toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ id: created.id })]) })
+      const editArchived = await app.fetch(new Request(new URL(editorResource, publicUrl), {
+        method: 'PATCH', headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken, 'content-type': 'application/json', 'if-match': archiveTag },
+        body: JSON.stringify({ name: 'Archived version', definition }),
+      }))
+      expect(editArchived.status).toBe(409)
+      expect(await (await get(templates + '?formId=' + formId + '&status=archived')).json()).toMatchObject({ items: [
+        { id: created.id, version: 2, archivedAt: expect.any(String) },
+      ] })
+      const archivedDetail = await get(editorResource)
+      expect(archivedDetail.headers.get('etag')).toBe(archiveTag)
+      expect(await archivedDetail.json()).toMatchObject({ id: created.id, version: 2, definition, archivedAt: expect.any(String) })
+      const restored = await templateChange(editorResource + '/restore', 'POST', archiveTag)
+      expect(restored.status).toBe(200)
+      expect(restored.headers.get('etag')).not.toBe(currentTag)
+      expect(await restored.json()).toMatchObject({ id: created.id, version: 2, definition })
+      expect(await (await get(templates + '?formId=' + formId + '&status=archived')).json()).toMatchObject({ items: [] })
+      expect(await counts()).toEqual(before)
+      await grantRole(['forms:read'])
+
       const sharedTemplate = newId('dt')
       await database.withTenant(tenantId, async tx => {
         await tx.query(`INSERT INTO core.document_templates (id, tenant_id, form_id, name, kind, current_version)

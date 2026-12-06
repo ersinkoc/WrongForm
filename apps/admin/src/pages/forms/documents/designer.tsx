@@ -10,6 +10,7 @@ import { useMessages } from '../../../i18n.js'
 import { formDetailsPath, formDocumentsPath, formDocumentsPattern, Link, matchPath, navigate, useRoute } from '../../../router.js'
 import { loadPdfDesigner } from '../builder-modules.js'
 import { ResponsePreviewPicker } from './response-preview.js'
+import { TemplateArchive } from './template-archive.js'
 import type { PreviewResponse } from './response-preview.js'
 
 type Client = ReturnType<typeof useApi>
@@ -35,6 +36,7 @@ const labels = {
   en: {
     title: 'PDF designer', back: 'Back to form', template: 'Template', name: 'Template name', new: 'New template',
     publish: 'Publish template', publishing: 'Publishing…', published: 'Version published', choose: 'Choose a template',
+    archive: 'Archive template', restore: 'Restore template', archived: 'Archived',
     language: 'Document language', sample: 'Sample response', defaults: 'Form defaults',
     preview: 'Print preview', working: 'Updating preview…', noPreview: 'Preview unavailable', page: 'Page', previous: 'Previous page', next: 'Next page',
     loadError: 'The PDF designer could not be opened.', retry: 'Try again', reload: 'Reload published version', discard: 'Discard changes', keep: 'Keep editing', unsaved: 'Unpublished changes will be lost when you switch templates.',
@@ -42,6 +44,7 @@ const labels = {
   tr: {
     title: 'PDF tasarımcısı', back: 'Forma dön', template: 'Şablon', name: 'Şablon adı', new: 'Yeni şablon',
     publish: 'Şablonu yayımla', publishing: 'Yayımlanıyor…', published: 'Sürüm yayımlandı', choose: 'Şablon seç',
+    archive: 'Şablonu arşivle', restore: 'Şablonu geri al', archived: 'Arşivde',
     language: 'Belge dili', sample: 'Örnek yanıt', defaults: 'Form varsayılanları',
     preview: 'Baskı önizlemesi', working: 'Önizleme hazırlanıyor…', noPreview: 'Önizleme kullanılamıyor', page: 'Sayfa', previous: 'Önceki sayfa', next: 'Sonraki sayfa',
     loadError: 'PDF tasarımcısı açılamadı.', retry: 'Tekrar dene', reload: 'Yayımlanmış sürümü yükle', discard: 'Değişiklikleri bırak', keep: 'Düzenlemeye devam et', unsaved: 'Şablon değiştirirseniz yayımlanmamış düzenlemeler kaybolur.',
@@ -147,7 +150,8 @@ function Designer({ formId, data, copy, locale, scope }: {
   const creationKey = useCreationKey()
   const [switchTo, setSwitchTo] = useState<{ readonly id: string | null } | null>(null)
   const changed = template.name !== template.original.name || template.definition !== template.original.definition
-  const canPublish = template.previous === undefined || changed
+  const archived = template.previous?.value.archivedAt !== undefined
+  const canPublish = !archived && (template.previous === undefined || changed)
   const stale = error instanceof WrongformApiError && error.code === 'conflict.stale'
   const Editor = data.editor.component as ComponentType<PdfLayoutEditorProps>
 
@@ -165,7 +169,7 @@ function Designer({ formId, data, copy, locale, scope }: {
 
   function publish() {
     const name = template.name.trim()
-    if (busy || !name) return
+    if (busy || !name || !canPublish) return
     const input = { name, definition: template.definition }
     setPublished(false)
     void run(async () => {
@@ -176,6 +180,25 @@ function Designer({ formId, data, copy, locale, scope }: {
       rememberTemplate(saved.value.id)
       setTemplates(previous => [saved.value, ...previous.filter(item => item.id !== saved.value.id)])
       setPublished(true)
+    })
+  }
+  function restored(record: TemplateRevision) {
+    setTemplates(previous => [record.value, ...previous.filter(item => item.id !== record.value.id)])
+    change(previous => previous.previous?.value.id === record.value.id ? { ...previous, previous: record } : previous)
+  }
+  function changeArchive() {
+    const current = template.previous
+    if (!current || busy) return
+    setPublished(false)
+    void run(async () => {
+      if (current.value.archivedAt) {
+        restored(await client.restoreDocumentTemplate(current.value.id, current.etag))
+      } else {
+        await client.archiveDocumentTemplate(current.value.id, current.etag)
+        const record = await client.documentTemplate(current.value.id)
+        setTemplates(previous => previous.filter(item => item.id !== record.value.id))
+        change(previous => ({ ...previous, previous: record }))
+      }
     })
   }
   function loadTemplate(id: string | null) {
@@ -197,8 +220,9 @@ function Designer({ formId, data, copy, locale, scope }: {
       <section className="grid gap-3 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-5">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
           <Field label={copy.template}>{props => <Select value={template.previous?.value.id ?? ''} triggerProps={props}
-            options={templates.map(item => ({ value: item.id, label: item.name }))}
-            placeholder={copy.choose} disabled={busy || !templates.length} onValueChange={open} />}</Field>
+            options={[...templates.map(item => ({ value: item.id, label: item.name })),
+              ...(archived && template.previous ? [{ value: template.previous.value.id, label: template.previous.value.name, disabled: true }] : [])]}
+            placeholder={copy.choose} disabled={busy || (!templates.length && !archived)} onValueChange={open} />}</Field>
           <Button variant="secondary" disabled={busy} onClick={() => open(null)}>{copy.new}</Button>
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
@@ -206,6 +230,11 @@ function Designer({ formId, data, copy, locale, scope }: {
             onChange={event => { change({ ...template, name: event.currentTarget.value }); setPublished(false) }} />}</Field>
           <Button disabled={busy || !canPublish || !template.name.trim()} onClick={publish}>{busy ? copy.publishing : copy.publish}</Button>
         </div>
+        <div className="flex flex-wrap items-center justify-between gap-1 border-t border-(--wf-color-border)/40 pt-1.5">
+          <TemplateArchive formId={formId} locale={locale} disabled={busy} restored={restored} />
+          {template.previous && <Button variant="ghost" disabled={busy} onClick={changeArchive}>{archived ? copy.restore : copy.archive}</Button>}
+        </div>
+        {archived && <p role="status" className="m-0 text-sm text-(--wf-color-muted)">{copy.archived}</p>}
         {published && template.previous && <p role="status" className="m-0 text-sm">{copy.published} · v{template.previous.value.version}</p>}
         {error != null && <RequestError error={error} />}
         {stale && template.previous && <Button variant="secondary" className="justify-self-start"

@@ -514,10 +514,11 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       const { draftPrintTemplatesPage } = await import('@wrongform/schema/inbox')
       return json(send(withCursor(`${resource('/forms', formId)}/draft/print-templates`, cursor), 'GET', undefined, signal), draftPrintTemplatesPage)
     },
-    async documentTemplates(formId?: string, cursor?: string | null, signal?: AbortSignal) {
+    async documentTemplates(formId?: string, cursor?: string | null, signal?: AbortSignal, status?: 'active' | 'archived') {
       const { documentTemplatesPageSchema } = await import('@wrongform/schema/inbox')
       const query = new URLSearchParams()
       if (formId) query.set('formId', formId)
+      if (status) query.set('status', status)
       if (cursor) query.set('cursor', cursor)
       return json(send('/document-templates' + (query.size ? '?' + query : ''), 'GET', undefined, signal), documentTemplatesPageSchema)
     },
@@ -532,6 +533,11 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     async publishDocumentTemplate(id: string, input: import('@wrongform/schema/inbox').UpdateDocumentTemplate, etag: string, signal?: AbortSignal) {
       const { documentTemplateDetailSchema } = await import('@wrongform/schema/inbox')
       return update(resource('/document-templates', id), documentTemplateDetailSchema, input, etag, signal)
+    },
+    archiveDocumentTemplate: (id: string, etag: string) => remove(resource('/document-templates', id), etag),
+    async restoreDocumentTemplate(id: string, etag: string, signal?: AbortSignal) {
+      const { documentTemplateDetailSchema } = await import('@wrongform/schema/inbox')
+      return revision(send(resource('/document-templates', id) + '/restore', 'POST', undefined, signal, { headers: { 'If-Match': etag } }), documentTemplateDetailSchema)
     },
     async responseDocuments(submissionId: string, cursor?: string | null, signal?: AbortSignal) {
       const { responseDocumentsPageSchema } = await import('@wrongform/schema/inbox')
