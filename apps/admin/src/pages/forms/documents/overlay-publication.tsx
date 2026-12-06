@@ -2,6 +2,8 @@ import type { PdfOverlayDraft, PdfOverlayTemplateSerializer } from '@wrongform/p
 import { Button, Field, Input, Select } from '@wrongform/ui'
 import { useMemo } from 'react'
 import { RequestError, useAction, useApi } from '../../../api.js'
+import { OverlayDraftProof } from './overlay-draft-proof.js'
+import type { ProofDraft } from './overlay-draft-proof.js'
 import { downloadPdfBlob } from './pdf-download.js'
 
 type Revision = Awaited<ReturnType<ReturnType<typeof useApi>['documentTemplate']>>
@@ -41,7 +43,7 @@ export function overlayHasUnsavedChanges(placements: Placements, mappings: Mappi
   return placements.length > 0 || mappings.size > 0 || draft?.name !== undefined || draft?.font !== undefined
 }
 
-export function OverlayPublication({ formId, fileId, sourceName, pages, placements, mappings, locale, serialize, draft, changeDraft, creationKey, onPublished }: {
+export function OverlayPublication({ formId, fileId, sourceName, pages, placements, mappings, locale, serialize, draft, changeDraft, creationKey, onPublished, proof }: {
   readonly formId: string
   readonly fileId: string
   readonly sourceName: string
@@ -52,6 +54,7 @@ export function OverlayPublication({ formId, fileId, sourceName, pages, placemen
   readonly serialize: PdfOverlayTemplateSerializer
   readonly draft: OverlayPublicationDraft | undefined
   readonly changeDraft: (update: (draft: OverlayPublicationDraft) => OverlayPublicationDraft) => void
+  readonly proof?: ProofDraft
   readonly onPublished?: (record: Revision) => void
   readonly creationKey: (input: unknown, scope: string) => string
 }) {
@@ -92,6 +95,7 @@ export function OverlayPublication({ formId, fileId, sourceName, pages, placemen
       <Button type="submit" disabled={!definition || !name.trim() || isPublished || publish.busy}>
         {publish.busy ? copy.busy : saved ? copy.update : copy.publish}
       </Button>
+      {proof && <OverlayDraftProof formId={formId} draft={proof} locale={locale} definition={definition} />}
       {saved && isPublished && <Button variant="secondary" disabled={preview.busy} onClick={() => {
         void preview.run(async () => {
           const blob = await client.previewDocumentTemplate(saved.record.value.id, { formId })

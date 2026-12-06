@@ -1,7 +1,7 @@
 import { createHttpBuilderTransport } from '@wrongform/builder-react'
 import { AlertDialog, Button, Field, FileIcon, LocalImagePreview, Select, Skeleton } from '@wrongform/ui'
 import type {
-  FormSchema, PdfOverlayAcroBinding, PdfOverlayAcroFormEditorProps, PdfOverlayBinding, PdfOverlayDraft,
+  PdfOverlayAcroBinding, PdfOverlayAcroFormEditorProps, PdfOverlayBinding, PdfOverlayDraft,
   PdfOverlayCanvasProps, PdfOverlayPlacementFrame, PdfOverlayPlacementInspectorProps, PdfOverlayTemplateDeserializer, PdfOverlayTemplateSerializer,
 } from '@wrongform/plugin-sdk/client'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -11,6 +11,7 @@ import type { Resource } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
 import { formDocumentsPath, Link, navigate } from '../../../router.js'
 import { loadPdfOverlayEditor } from '../builder-modules.js'
+import type { ProofDraft } from './overlay-draft-proof.js'
 import { overlayDraftSignature, overlayHasUnsavedChanges, OverlayPublication } from './overlay-publication.js'
 import type { OverlayPublicationDraft } from './overlay-publication.js'
 
@@ -105,7 +106,7 @@ export function OverlayWorkspace({ formId, back, requestedTemplate }: {
       initialTemplate ? Promise.all([client.documentTemplate(initialTemplate, signal), loadPdfOverlayEditor(signal, formDocumentsPath(formId))]) : undefined,
     ])
     const restored = opened ? readOverlay(opened[0], formId, opened[1].deserialize, copy.templateError) : undefined
-    return { title: form.value.title, sources, templates, restored, editor: opened?.[1] }
+    return { title: form.value.title, workspaceId: form.value.workspaceId, sources, templates, restored, editor: opened?.[1] }
   }, [client, copy.templateError, formId, initialTemplate])
   const [state, retry] = useResource(load)
   if (state.kind === 'ready') return <OverlaySession formId={formId} back={back} copy={copy} locale={locale} {...state.value} />
@@ -119,8 +120,8 @@ export function OverlayWorkspace({ formId, back, requestedTemplate }: {
   </main>
 }
 
-function OverlaySession({ formId, back, copy, locale, title, sources, templates: initialTemplates, restored, editor: initialEditor }: {
-  readonly formId: string; readonly back: string; readonly copy: Copy; readonly locale: string; readonly title: string
+function OverlaySession({ formId, back, copy, locale, title, workspaceId, sources, templates: initialTemplates, restored, editor: initialEditor }: {
+  readonly formId: string; readonly back: string; readonly copy: Copy; readonly locale: string; readonly title: string; readonly workspaceId: string
   readonly sources: readonly Source[]; readonly templates: readonly Summary[]
   readonly restored: Restored | undefined; readonly editor: Editor | undefined
 }) {
@@ -202,7 +203,7 @@ function OverlaySession({ formId, back, copy, locale, title, sources, templates:
       {opening.error ? <p role="alert" className="m-0 text-sm">{copy.templateError}</p> : null}
     </div>
     <div inert={opening.busy} aria-busy={opening.busy}>
-      <SourcePicker key={session} formId={formId} sources={sourceList} setSources={setSourceList} fileId={fileId} selectFile={chooseFile}
+      <SourcePicker key={session} formId={formId} workspaceId={workspaceId} sources={sourceList} setSources={setSourceList} fileId={fileId} selectFile={chooseFile}
         copy={copy} locale={locale} editor={editor} retryEditor={retryEditor} frames={{ items: frames, set: setFrames }}
         mappings={{ items: mappings, set: setMappings }} publications={{ items: publications,
           set: update => { if (session === generation.current) setPublications(update) },
@@ -241,8 +242,8 @@ function OverlayHeader({ back, copy, title, onBack }: {
   </header>
 }
 
-function SourcePicker({ formId, sources, setSources, fileId, selectFile, copy, frames, mappings, publications, locale, editor, retryEditor }: {
-  readonly formId: string; readonly sources: readonly Source[]; readonly setSources: Dispatch<SetStateAction<readonly Source[]>>
+function SourcePicker({ formId, workspaceId, sources, setSources, fileId, selectFile, copy, frames, mappings, publications, locale, editor, retryEditor }: {
+  readonly formId: string; readonly workspaceId: string; readonly sources: readonly Source[]; readonly setSources: Dispatch<SetStateAction<readonly Source[]>>
   readonly fileId: string; readonly selectFile: (id: string) => void; readonly copy: Copy; readonly frames: Frames
   readonly mappings: Mappings; readonly publications: Publications; readonly locale: string
   readonly editor: Resource<Editor>; readonly retryEditor: () => void
@@ -254,7 +255,7 @@ function SourcePicker({ formId, sources, setSources, fileId, selectFile, copy, f
     if (!tenantId) throw new Error(copy.fieldsError)
     const result = await createHttpBuilderTransport({ tenantId, formId }).getDraft(signal)
     if (!result.success) throw new Error(copy.fieldsError)
-    return result.data.schema
+    return result.data
   }, [copy.fieldsError, formId, tenantId])
   const [draft, retryDraft] = useResource(loadDraft)
   const uploadField = useRef<HTMLInputElement>(null)
@@ -300,7 +301,7 @@ function SourcePicker({ formId, sources, setSources, fileId, selectFile, copy, f
           serialize: editor.value.serialize,
         })}
         {...(editor.kind === 'error' && { retryCanvas: retryEditor })}
-        {...(draft.kind === 'ready' && { schema: draft.value })}
+        {...(draft.kind === 'ready' && { proof: { ...draft.value, workspaceId, reload: retryDraft } })}
         {...(draft.kind === 'error' && { retryDraft })} />
       : <section className="grid min-h-72 place-content-center rounded-2xl border border-dashed border-(--wf-color-border) p-6 text-center">
         <p className="m-0 text-sm text-(--wf-color-muted)">{copy.empty}</p>
@@ -329,10 +330,10 @@ function FieldsList({ fields, copy }: { readonly fields: NonNullable<SourceDetai
 }
 
 function SourceDetailsView({ formId, fileId, copy, locale, frames, mappings, publications,
-  Canvas, Inspector, AcroForm, serialize, schema, retryCanvas, retryDraft }: {
+  Canvas, Inspector, AcroForm, serialize, proof, retryCanvas, retryDraft }: {
   readonly formId: string; readonly fileId: string; readonly copy: Copy; readonly locale: string; readonly frames: Frames; readonly mappings: Mappings
   readonly publications: Publications; readonly Canvas?: Canvas; readonly Inspector?: Inspector; readonly AcroForm?: AcroForm
-  readonly serialize?: PdfOverlayTemplateSerializer; readonly schema?: FormSchema
+  readonly serialize?: PdfOverlayTemplateSerializer; readonly proof?: ProofDraft
   readonly retryCanvas?: () => void; readonly retryDraft?: () => void
 }) {
   const [state, retry] = useSourceDetails(formId, fileId)
@@ -395,7 +396,7 @@ function SourceDetailsView({ formId, fileId, copy, locale, frames, mappings, pub
         {source && serialize && <OverlayPublication formId={formId} fileId={fileId} sourceName={source.name}
           pages={inspection.pages} placements={sourceFrames} mappings={bindings} locale={locale} serialize={serialize}
           draft={publications.items.get(fileId)} changeDraft={changePublication} creationKey={publications.creationKey}
-          onPublished={publications.onPublished} />}
+          onPublished={publications.onPublished} {...(proof && { proof })} />}
         {retryCanvas && <div className="flex flex-wrap items-center justify-between gap-2">
           <p role="alert" className="m-0 text-sm text-(--wf-color-muted)">{copy.editorError}</p>
           <Button variant="secondary" onClick={retryCanvas}>{copy.retry}</Button>
@@ -412,13 +413,13 @@ function SourceDetailsView({ formId, fileId, copy, locale, frames, mappings, pub
       </div>}
       {selectedFrame && Inspector && <Inspector key={selectedFrame.id} locale={locale} rect={selectedFrame.rect} onChange={bind}
         onStyleChange={style => frames.set(items => items.map(frame => frame.id === selectedFrame.id ? { ...frame, style } : frame))}
-        {...(schema && { schema })} {...(selectedFrame.binding && { binding: selectedFrame.binding })}
+        {...(proof && { schema: proof.schema })} {...(selectedFrame.binding && { binding: selectedFrame.binding })}
         {...(selectedFrame.style && { style: selectedFrame.style })} />}
       {inspection.fields.length > 0 && (AcroForm
         ? <AcroForm locale={locale} bindings={bindings}
           fields={inspection.fields.map(({ options, suggestedKey, ...field }) => ({
             ...field, ...(options && { options }), ...(suggestedKey && { suggestedKey }),
-          }))} onChange={bindAcroField} {...(schema && { schema })} />
+          }))} onChange={bindAcroField} {...(proof && { schema: proof.schema })} />
         : <FieldsList fields={inspection.fields} copy={copy} />)}
     </div>}
   </>

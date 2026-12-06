@@ -203,7 +203,7 @@ type Binding =
 - Özel kaynak: PDF aynı formun özel deposuna kabul edilir. Yönetici kaynak durumunu görür. Sayfa ve AcroForm bilgisi yalnız temiz ve özeti eşleşen kaynaktan çıkarılır. Bkz. [ADR 0544](../../adr/0544-private-pdf-overlay-source-files.md). Yerleşim şablonu aynı formun doğrulanmış kaynağıyla sürümlenir. Bkz. [ADR 0553](../../adr/0553-versioned-overlay-templates.md).
 - Önizleme geometrisi: Yalnız seçilen kaynak sayfa, görünür alanı ve fiziksel birimiyle yeni PDF sayfasına aktarılır. Böylece raster ile yerleşim koordinatları aynı ölçüde kalır. Bkz. [ADR 0546](../../adr/0546-overlay-preview-normalization.md).
 - Önizleme ucu: İstenen sayfa özel PNG olarak 120 DPI ile verilir. Form ve kuruluş izni her erişimde doğrulanır. Görünüm akışı bulunmayan PDF alanı boş aktarılır. Geçici önbellek dosya özeti ve etkin sağlayıcılarla sınırlıdır. Bkz. [ADR 0547](../../adr/0547-private-overlay-page-previews.md).
-- Kaynak çalışma alanı: Belge tasarımcısından yükleme, kaynak ve sayfa seçimi, AcroForm bilgisi ve temiz kaynak için özel PNG açılır. Blok taslağında yayımlanmamış düzenleme varsa görünüm değiştirmeden önce onay istenir. Bkz. [ADR 0549](../../adr/0549-overlay-source-workspace.md). Etkin eklentinin builder girişi seçili sayfada fare, dokunma ve klavye ile yerleşim düzenler. Kaynak ve sayfa değişikliği açık düzenlemeleri korur. Bkz. [ADR 0551](../../adr/0551-overlay-placement-canvas.md). Çalışma alanı, geçerli tanımın ilk ve sonraki sürümlerini yayımlar ve yayımlanmış provayı indirir. Bkz. [ADR 0560](../../adr/0560-overlay-editor-publication.md). Aktif yerleşim şablonları çalışma alanından açılır. Doğrudan bağlantı seçili şablonu ve özel kaynağını yeniden açar. Bkz. [ADR 0562](../../adr/0562-reopen-overlay-templates.md).
+- Kaynak çalışma alanı: Belge tasarımcısından yükleme, kaynak ve sayfa seçimi, AcroForm bilgisi ve temiz kaynak için özel PNG açılır. Blok taslağında yayımlanmamış düzenleme varsa görünüm değiştirmeden önce onay istenir. Bkz. [ADR 0549](../../adr/0549-overlay-source-workspace.md). Etkin eklentinin builder girişi seçili sayfada fare, dokunma ve klavye ile yerleşim düzenler. Kaynak ve sayfa değişikliği açık düzenlemeleri korur. Bkz. [ADR 0551](../../adr/0551-overlay-placement-canvas.md). Çalışma alanı, geçerli tanımın ilk ve sonraki sürümlerini yayımlar ve yayımlanmış provayı indirir. Bkz. [ADR 0560](../../adr/0560-overlay-editor-publication.md). Aktif yerleşim şablonları çalışma alanından açılır. Doğrudan bağlantı seçili şablonu ve özel kaynağını yeniden açar. Bkz. [ADR 0562](../../adr/0562-reopen-overlay-templates.md). Çalışma alanında yayımlanmamış tanım, örnek veya yetkili kayıtlı yanıtla sayfalı baskı provasına açılır. Bkz. [ADR 0564](../../adr/0564-overlay-draft-proof-control.md).
 - Yazı tipi gömme: Çağıranın sağladığı Noto verisi `pdf-lib` ve `@pdf-lib/fontkit` ile alt küme olarak gömülür. Yazı tipi karakteri kapsamıyorsa çıktı başarıyla tamamlanmış sayılmaz. Bkz. [ADR 0533](../../adr/0533-pdf-overlay-unicode-fonts.md).
 
 ### 2.6 PDF/A
@@ -762,12 +762,13 @@ type Binding =
 - Doğrulama: İki birim testi eklenti adını, yetkili kataloğu ve props şemasını sınadı. Chromium testi çevirili paleti, saklanan özellikleri ve hata sonrası yerleşik editörü doğruladı. 2208 genel test ve altı süre testi geçti.
 
 ### P4-T08 — Overlay şablonları
-- [ ] Durum
-- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i, P4-T08j, P4-T08k, P4-T08l1, P4-T08l2, P4-T08m1, P4-T08m2, P4-T08m3, P4-T08m4a, P4-T08m4b, P4-T08m4c, P4-T08m5a, P4-T08m5b, P4-T08n1, P4-T08n2, P4-T08n3, P4-T08n4, P4-T08n5
+- [x] Durum
+- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i, P4-T08j, P4-T08k, P4-T08l1, P4-T08l2, P4-T08m1, P4-T08m2, P4-T08m3, P4-T08m4a, P4-T08m4b, P4-T08m4c, P4-T08m5a, P4-T08m5b, P4-T08m5c, P4-T08n1, P4-T08n2, P4-T08n3, P4-T08n4, P4-T08n5
 - Referans: §2.5
 - Dosyalar: `plugins/pdf-overlay/src/{model,fill,acroform,fonts}.ts`, `plugins/pdf-overlay/src/builder/*`
 - İş: yükleme ve doğrulama, rasterize, yerleşim editörü, kutucuklu alan modu, AcroForm keşfi ve eşleme önerisi, doldurma ve düzleştirme, font gömme.
 - Kabul kriterleri: Test fixture'ı (repoda üretilmiş, telifsiz örnek resmi form PDF'i, kutucuklu TCKN alanıyla) doldurulduğunda karakterler kutulara ±0,5 mm hassasiyetle oturur (rasterize + piksel analizi).
+- Doğrulama: Telifsiz iki sayfalı fixture 120 DPI Poppler provasında 11 karakteri ±0,5 mm içinde yerleştirdi. Aynı çıktı seçilebilir Türkçe metni, düzleştirilmiş AcroForm alanını ve QR konumunu doğruladı. Paketlenmiş tarayıcı akışında kaynak yükleme, düzenleme, prova, sürüm yayını ve tekrar açma geçti.
 
 ### P4-T08a — PDF yerleşim tanımını ve kaynak sayfa geometrisini doğrula
 - [x] Durum
@@ -937,6 +938,14 @@ type Binding =
 - Kabul kriterleri: Yalnız aynı formun aktif yerleşim şablonları listelenir. Doğrudan bağlantıda son sürüm kendi kaynağı, sayfaları, kutuları, yazı tipi ve AcroForm eşlemeleriyle açılır. Kullanıcı yeni taslağa veya başka şablona geçmeden önce kaydedilmemiş değişikliklerini koruyabilir. Yeni sürüm açılan ETag ile yayımlanır.
 - Doğrulama: Standart Compose uygulamasında kataloğa kaydedilen ikinci sürüm masaüstünde yenilemeden ve 390 piksel mobilde doğrudan bağlantıdan açıldı. Özgün PDF, fiziksel kutu ve Acrobat eşlemesi korundu. Chromium regresyonu ETag ile yeni yayını ve düzenleme uyarısını doğruladı. 2238 genel test ve altı süre testi geçti.
 
+### P4-T08m5c — Yayımlamadan önce PDF yerleşimini görsel olarak prova et
+- [x] Durum
+- Bağımlılık: P4-T08m5b, P4-T08n5
+- Referans: §2.5, `07 §4.7`, ADR 0564
+- Dosyalar: yerleşim çalışma alanı, baskı provası denetimi ve Chromium testi
+- Kabul kriterleri: Kullanıcı geçerli çalışma kopyasının son görünümünü yayımlamadan açar ve sayfaları gezer. Dil, örnek senaryo ve yetkili kayıtlı yanıt aynı form bağlamında seçilir. Yeni kaynak seçimi eski provayı kapatır. Taslak revizyonu değişirse güncel form taslağı yeniden yüklenebilir. Prova sürüm veya belge kaydı yazmaz.
+- Doğrulama: Standart Compose uygulaması yayımlanmamış WFX kutusundan iki PNG sayfası üretti. Klavye odağı ve 390 piksel mobil görünüm korundu. Chromium regresyonu kullanıcıya özel senaryoyu ve eski form revizyonu uyarısını doğruladı. 2239 genel test ve altı süre testi geçti.
+
 ### P4-T08n1 — Yerleşim tanımını doğrulanmış kaynakla eşleştir
 - [x] Durum
 - Bağımlılık: P4-T08j, P4-T08k
@@ -1091,7 +1100,7 @@ type Binding =
 
 ## 4. Çıkış kapısı
 
-- [ ] Resmi PDF fixture'ı birebir dolduruluyor (P4-T08 kriteri).
+- [x] Resmi PDF fixture'ı birebir dolduruluyor (P4-T08 kriteri).
 - [ ] Görsel regresyon seti yeşil (P4-T12).
 - [x] PDF/A doğrulaması (P4-T09) yeşil veya ADR ile kapsam netleşmiş.
 - [x] Doğrulama sayfası kişisel veri sızdırmıyor (P4-T10).
