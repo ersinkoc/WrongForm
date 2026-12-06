@@ -873,8 +873,8 @@ type Binding =
 - Doğrulama: PostgreSQL provasında tek raster çağrısı, geçersiz sayfa, sağlayıcı durumu, karantina ve özet değişikliği denetlendi. Altı odaklı ve görsel test, 2217 genel test ve altı süre testi geçti.
 
 ### P4-T09 — PDF/A
-- [ ] Durum
-- Bağımlılık: P4-T02, P4-T09a, P4-T09b
+- [x] Durum
+- Bağımlılık: P4-T02, P4-T09a, P4-T09b, P4-T09c
 - Referans: §2.6
 - Dosyalar: `apps/server/src/services/documents/pdfa.ts`, `assets/icc/sRGB.icc`, CI işi (veraPDF container)
 - İş: son işlem, ayar (tenant ve şablon seviyesinde), veraPDF doğrulaması.
@@ -895,6 +895,14 @@ type Binding =
 - Dosyalar: sürümlü baskı ayarları, kuruluş ayar API'si, belge iş kaydı, dağıtılan ICC varlığı ve testler
 - Kabul kriterleri: Yalnız otomatik PDF kuruluş tercihini veya yayımlanmış formun açık tercihini kullanır. Kuyruğa alınan karar ayar değişince korunur ve yeniden denemede aynıdır. Opt-in arşiv işinde çıktı baytlarını değiştiren kanca belgeyi yayımlatmaz.
 - Doğrulama: İlk iş, kuruluş ayarı sonradan kapatıldığında da arşiv PDF üretti. Yayımlanmış formun açık kapatma ayarı üstün geldi. Bir PostgreSQL testi, üç kanca testi, 2216 genel test ve altı süre testi geçti.
+
+### P4-T09c — PDF/A tercihini kuruluş ve baskı ayarlarında düzenle
+- [x] Durum
+- Bağımlılık: P4-T09b
+- Referans: §2.6, `04 §10`, ADR 0548
+- Dosyalar: kuruluş ayarı, builder baskı ayarı, Türkçe ve İngilizce metinler, Chromium testleri
+- Kabul kriterleri: Kuruluş yöneticisi otomatik arşiv varsayılanını değiştirir. Form editörü otomatik PDF için kuruluş varsayılanını, arşiv veya standart PDF'yi seçer. Kuruluş varsayılanına dönmek formun açık tercihini kaldırır. Tasarlanmış şablonda otomatik PDF denetimi gösterilmez.
+- Doğrulama: Beş Chromium testi kuruluş ayarını, revizyon başlığını ve otomatik PDF seçimini doğruladı. 2219 genel test ve altı süre testi geçti.
 
 ### P4-T10 — Doğrulama sayfası
 - [x] Durum
@@ -972,6 +980,6 @@ type Binding =
 
 - [ ] Resmi PDF fixture'ı birebir dolduruluyor (P4-T08 kriteri).
 - [ ] Görsel regresyon seti yeşil (P4-T12).
-- [ ] PDF/A doğrulaması (P4-T09) yeşil veya ADR ile kapsam netleşmiş.
+- [x] PDF/A doğrulaması (P4-T09) yeşil veya ADR ile kapsam netleşmiş.
 - [x] Doğrulama sayfası kişisel veri sızdırmıyor (P4-T10).
 - [x] Renderer sidecar'ı dış ağa istek atmıyor (P4-T01).

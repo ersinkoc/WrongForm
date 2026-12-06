@@ -101,6 +101,16 @@ export function PrintLayout({ title, schema, interfaceLocale, canEdit, save, pre
           if (id) commit(['print', 'defaultTemplateId'], id)
           else if (canEdit) save([{ kind: 'form.unset', path: ['print', 'defaultTemplateId'] }], t('builder.applyPrintSettings'))
         }} />}
+      {!print.defaultTemplateId && <Field label={t('builder.printAutomaticFormat')}>{control => <Select triggerProps={control} disabled={!canEdit}
+        value={print.pdfa === undefined ? 'organization' : print.pdfa ? 'archive' : 'standard'}
+        options={[
+          { value: 'organization', label: t('builder.printOrganizationFormat') },
+          { value: 'archive', label: 'PDF/A-2b' },
+          { value: 'standard', label: t('builder.printStandardPdf') },
+        ]} onValueChange={value => {
+          if (value === 'organization' && canEdit) save([{ kind: 'form.unset', path: ['print', 'pdfa'] }], t('builder.applyPrintSettings'))
+          else if (value === 'archive' || value === 'standard') commit(['print', 'pdfa'], value === 'archive')
+        }} />}</Field>}
       {scenarios.length > 0 && <Field label={t('builder.printSampleValues')}>{control => <Select triggerProps={control}
         value={scenarioName || 'defaults'} onValueChange={setScenario} options={[
           { value: 'defaults', label: t('builder.printFormDefaults') },

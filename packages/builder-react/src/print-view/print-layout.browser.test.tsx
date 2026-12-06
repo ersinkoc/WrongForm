@@ -118,6 +118,7 @@ test('selects and resets a document template and locates flagged fields in form 
     await picker.click()
     await page.getByRole('option', { name: 'Shared layout' }).click()
     await expect.element(picker).toHaveTextContent('Shared layout')
+    await expect.poll(() => page.getByRole('combobox', { name: 'builder.printAutomaticFormat' }).elements().length).toBe(0)
     await picker.click()
     await page.getByRole('option', { name: 'builder.printAutomaticTemplate' }).click()
     expect(view.operations).toEqual([
@@ -130,5 +131,27 @@ test('selects and resets a document template and locates flagged fields in form 
     await expect.element(flags.getByText('builder.printLabel')).toBeVisible()
     await flags.getByRole('button', { name: 'Name', exact: true }).click()
     expect(located).toEqual(['nd_01'])
+  } finally { view.close() }
+})
+
+test('sets and clears the automatic archival policy through the draft command bus', async () => {
+  const view = mount(true)
+  try {
+    const format = page.getByRole('combobox', { name: 'builder.printAutomaticFormat' })
+    await expect.element(format).toHaveTextContent('builder.printOrganizationFormat')
+    await format.click()
+    await page.getByRole('option', { name: 'PDF/A-2b', exact: true }).click()
+    await expect.element(format).toHaveTextContent('PDF/A-2b')
+    await format.click()
+    await page.getByRole('option', { name: 'builder.printStandardPdf' }).click()
+    await expect.element(format).toHaveTextContent('builder.printStandardPdf')
+    await format.click()
+    await page.getByRole('option', { name: 'builder.printOrganizationFormat' }).click()
+    await expect.element(format).toHaveTextContent('builder.printOrganizationFormat')
+    expect(view.operations).toEqual([
+      { kind: 'form.set', path: ['print', 'pdfa'], value: true },
+      { kind: 'form.set', path: ['print', 'pdfa'], value: false },
+      { kind: 'form.unset', path: ['print', 'pdfa'] },
+    ])
   } finally { view.close() }
 })

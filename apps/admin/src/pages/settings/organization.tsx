@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { Button, Card } from '@wrongform/ui'
+import { Button, Card, Field, Switch } from '@wrongform/ui'
 import type { Revision, TenantDetails } from '@wrongform/sdk'
 import { useCallback, useState } from 'react'
 import { RequestError, useApi, useResource, useTenantPermissions } from '../../api.js'
@@ -13,7 +13,7 @@ const color = v.string().trim().regex(/^(?:#[0-9a-f]{3}|#[0-9a-f]{6})?$/iu).tran
 const settings = v.strictObject({ name: v.string().trim().min(1).max(160), locale: v.string().trim().min(2).max(64),
   timezone: v.string().trim().min(1).max(128).refine(value => {
     try { new Intl.DateTimeFormat('en', { timeZone: value }); return true } catch { return false }
-  }, 'Invalid time zone.'), primary: color, primaryContrast: color })
+  }, 'Invalid time zone.'), primary: color, primaryContrast: color, pdfa: v.boolean() })
 
 function EditOrganization({ record, onSaved }: { readonly record: Revision<TenantDetails>; readonly onSaved: (updated: Revision<TenantDetails>) => void }) {
   const { t } = useMessages()
@@ -21,9 +21,9 @@ function EditOrganization({ record, onSaved }: { readonly record: Revision<Tenan
   const { value: tenant, etag } = record
   return <Card className={management.settingsCard}>
     <SettingsForm initial={{ name: tenant.name, locale: tenant.settings.locale, timezone: tenant.settings.timezone,
-      primary: tenant.settings.branding.primary ?? '', primaryContrast: tenant.settings.branding.primaryContrast ?? '' }}
-      schema={settings} save={async ({ name, locale, timezone, primary, primaryContrast }) => {
-        onSaved(await client.updateTenant({ name, settings: { locale, timezone, branding: { primary, primaryContrast } } }, etag))
+      primary: tenant.settings.branding.primary ?? '', primaryContrast: tenant.settings.branding.primaryContrast ?? '', pdfa: tenant.settings.pdfa ?? false }}
+      schema={settings} save={async ({ name, locale, timezone, primary, primaryContrast, pdfa }) => {
+        onSaved(await client.updateTenant({ name, settings: { locale, timezone, pdfa, branding: { primary, primaryContrast } } }, etag))
       }}>
       {form => <>
         <TextField form={form} name="name" label={t('settings.name')} maxLength={160} required />
@@ -31,6 +31,9 @@ function EditOrganization({ record, onSaved }: { readonly record: Revision<Tenan
         <TextField form={form} name="timezone" label={t('tenant.timezone')} placeholder="Europe/Istanbul" required />
         <TextField form={form} name="primary" label={t('tenant.primary')} placeholder="#1e40af" />
         <TextField form={form} name="primaryContrast" label={t('tenant.primaryContrast')} placeholder="#ffffff" />
+        <Field label={t('tenant.pdfa')} description={t('tenant.pdfaHelp')} className="!flex items-center justify-between gap-3">
+          {control => <Switch {...control} defaultChecked={tenant.settings.pdfa ?? false} onCheckedChange={pdfa => form.setValue('pdfa', pdfa)} />}
+        </Field>
       </>}
     </SettingsForm>
   </Card>
@@ -64,6 +67,7 @@ export default function Organization() {
       <dl className={styles.details}>
         <div><dt>{t('tenant.locale')}</dt><dd>{tenant.settings.locale}</dd></div>
         <div><dt>{t('tenant.timezone')}</dt><dd>{tenant.settings.timezone}</dd></div>
+        <div><dt>{t('tenant.pdfa')}</dt><dd>{t(tenant.settings.pdfa ? 'tenant.pdfaEnabled' : 'tenant.pdfaDisabled')}</dd></div>
       </dl>
     </Card>}
   </>
