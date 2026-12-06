@@ -119,6 +119,8 @@ export interface PdfOverlayDraft {
 
 export type PdfOverlayTemplateSerializer = (draft: PdfOverlayDraft) => Record<string, unknown> | undefined
 
+export type PdfOverlayTemplateDeserializer = (definition: unknown) => PdfOverlayDraft | undefined
+
 export interface PdfOverlayCanvasProps {
   readonly page: PdfOverlayInfo['pages'][number]
   readonly preview: Blob
@@ -143,7 +145,7 @@ export interface BuilderContext {
     registerCanvas(component: ClientComponent<PdfOverlayCanvasProps>): void
     registerPlacementInspector(component: ClientComponent<PdfOverlayPlacementInspectorProps>): void
     registerAcroFormEditor(component: ClientComponent<PdfOverlayAcroFormEditorProps>): void
-    registerTemplateSerializer(serializer: PdfOverlayTemplateSerializer): void
+    registerTemplateSerializer(serializer: PdfOverlayTemplateSerializer, deserializer?: PdfOverlayTemplateDeserializer): void
   }
   readonly pdfElements: {
     register<Props>(definition: PdfElementMetadata<Props>): void

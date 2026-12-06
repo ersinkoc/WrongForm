@@ -41,7 +41,7 @@ export function overlayHasUnsavedChanges(placements: Placements, mappings: Mappi
   return placements.length > 0 || mappings.size > 0 || draft?.name !== undefined || draft?.font !== undefined
 }
 
-export function OverlayPublication({ formId, fileId, sourceName, pages, placements, mappings, locale, serialize, draft, changeDraft, creationKey }: {
+export function OverlayPublication({ formId, fileId, sourceName, pages, placements, mappings, locale, serialize, draft, changeDraft, creationKey, onPublished }: {
   readonly formId: string
   readonly fileId: string
   readonly sourceName: string
@@ -52,6 +52,7 @@ export function OverlayPublication({ formId, fileId, sourceName, pages, placemen
   readonly serialize: PdfOverlayTemplateSerializer
   readonly draft: OverlayPublicationDraft | undefined
   readonly changeDraft: (update: (draft: OverlayPublicationDraft) => OverlayPublicationDraft) => void
+  readonly onPublished?: (record: Revision) => void
   readonly creationKey: (input: unknown, scope: string) => string
 }) {
   const copy = locale.startsWith('tr') ? text.tr : text.en
@@ -74,6 +75,7 @@ export function OverlayPublication({ formId, fileId, sourceName, pages, placemen
         ? await client.publishDocumentTemplate(saved.record.value.id, input, saved.record.etag)
         : await client.createDocumentTemplate({ ...input, formId, kind: 'overlay' }, creationKey(input, fileId))
       changeDraft(current => ({ ...current, saved: { record, signature } }))
+      onPublished?.(record)
     })
   }
 

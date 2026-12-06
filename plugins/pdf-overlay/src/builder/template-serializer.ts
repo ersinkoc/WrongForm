@@ -1,6 +1,7 @@
 import { overlayCharacterPitch } from '@wrongform/plugin-sdk/client'
-import type { PdfOverlayTemplateSerializer } from '@wrongform/plugin-sdk/client'
+import type { PdfOverlayAcroBinding, PdfOverlayBinding, PdfOverlayTemplateDeserializer, PdfOverlayTemplateSerializer } from '@wrongform/plugin-sdk/client'
 import { overlayTemplateSchema } from '../model.js'
+import type { OverlayBinding } from '../model.js'
 
 export const serializeOverlayTemplate: PdfOverlayTemplateSerializer = draft => {
   const placements = []
@@ -19,4 +20,29 @@ export const serializeOverlayTemplate: PdfOverlayTemplateSerializer = draft => {
     ...(draft.mappings.size && { acroForm: { mapping: Object.fromEntries(draft.mappings) } }),
   })
   return parsed.success ? parsed.data : undefined
+}
+
+
+function editorBinding(binding: OverlayBinding): PdfOverlayBinding {
+  if (binding.kind !== 'field') return binding
+  const { kind, key, format } = binding
+  return { kind, key, ...(format !== undefined && { format }) }
+}
+
+export const deserializeOverlayTemplate: PdfOverlayTemplateDeserializer = definition => {
+  const parsed = overlayTemplateSchema.safeParse(definition)
+  if (!parsed.success) return
+  const { baseFileId, pages, placements, font, acroForm } = parsed.data
+  const mappings = new Map<string, PdfOverlayAcroBinding>()
+  for (const [name, stored] of Object.entries(acroForm?.mapping ?? {})) {
+    const binding = editorBinding(stored)
+    if (binding.kind === 'image' || binding.kind === 'qr') return
+    mappings.set(name, binding)
+  }
+  return { baseFileId, pages, mappings, font, placements: placements.map(({ id, page, rect, binding, align, fit, fontSizePt, charSpacingPt }) => ({
+    id, page, rect, binding: editorBinding(binding), style: { align, fit,
+      ...(fontSizePt !== undefined && { fontSizePt }),
+      ...(charSpacingPt !== undefined && { boxes: { kind: 'pitch', pitchPt: charSpacingPt } }),
+    },
+  })) }
 }

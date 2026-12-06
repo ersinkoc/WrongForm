@@ -1,19 +1,26 @@
 import { createHttpBuilderTransport } from '@wrongform/builder-react'
 import { AlertDialog, Button, Field, FileIcon, LocalImagePreview, Select, Skeleton } from '@wrongform/ui'
 import type {
-  FormSchema, PdfOverlayAcroBinding, PdfOverlayAcroFormEditorProps, PdfOverlayBinding,
-  PdfOverlayCanvasProps, PdfOverlayPlacementFrame, PdfOverlayPlacementInspectorProps, PdfOverlayTemplateSerializer,
+  FormSchema, PdfOverlayAcroBinding, PdfOverlayAcroFormEditorProps, PdfOverlayBinding, PdfOverlayDraft,
+  PdfOverlayCanvasProps, PdfOverlayPlacementFrame, PdfOverlayPlacementInspectorProps, PdfOverlayTemplateDeserializer, PdfOverlayTemplateSerializer,
 } from '@wrongform/plugin-sdk/client'
-import { useCallback, useId, useMemo, useRef, useState } from 'react'
-import type { ComponentType, Dispatch, SetStateAction } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import type { ComponentType, Dispatch, MouseEventHandler, SetStateAction } from 'react'
 import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useCreationKey, useResource } from '../../../api.js'
+import type { Resource } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
 import { formDocumentsPath, Link, navigate } from '../../../router.js'
 import { loadPdfOverlayEditor } from '../builder-modules.js'
-import { overlayHasUnsavedChanges, OverlayPublication } from './overlay-publication.js'
+import { overlayDraftSignature, overlayHasUnsavedChanges, OverlayPublication } from './overlay-publication.js'
 import type { OverlayPublicationDraft } from './overlay-publication.js'
 
 type Client = ReturnType<typeof useApi>
+type Revision = Awaited<ReturnType<Client['documentTemplate']>>
+type Summary = Awaited<ReturnType<Client['documentTemplates']>>['items'][number]
+type Editor = Awaited<ReturnType<typeof loadPdfOverlayEditor>>
+type Restored = { readonly definition: PdfOverlayDraft; readonly record: Revision }
+type Destination = { readonly kind: 'back' } | { readonly kind: 'template'; readonly id: string }
+const newTemplate = 'new'
 type Source = Awaited<ReturnType<Client['pdfOverlaySources']>>['items'][number]
 type SourceDetails = Awaited<ReturnType<Client['pdfOverlaySource']>>
 type ChosenFile = { readonly file: File; readonly key: string }
@@ -39,6 +46,7 @@ interface Publications {
   readonly items: ReadonlyMap<string, OverlayPublicationDraft>
   readonly set: Dispatch<SetStateAction<ReadonlyMap<string, OverlayPublicationDraft>>>
   readonly creationKey: ReturnType<typeof useCreationKey>
+  readonly onPublished: (record: Revision) => void
 }
 
 const text = {
@@ -47,7 +55,8 @@ const text = {
     selectFile: 'Choose a PDF file', page: 'Page', pageOf: 'of', fields: 'Fillable fields', readOnly: 'Read only',
     empty: 'Upload a PDF to open its pages and fillable fields.', pages: 'pages', suggestion: 'Suggested form field',
     noFile: 'No file selected', editorError: 'The placement tools could not be opened.', fieldsError: 'Form fields could not be opened.',
-    discard: 'Discard changes', keep: 'Keep editing', unsaved: 'Returning to the PDF designer will discard the layout changes.',
+    discard: 'Discard changes', keep: 'Keep editing', unsaved: 'Your unpublished layout changes would be lost.',
+    template: 'PDF template', newTemplate: 'New template', templateError: 'The saved PDF template could not be opened.', reload: 'Reload published version',
     clean: 'Ready', quarantined: 'Awaiting inspection', rejected: 'Rejected', retry: 'Try again', refresh: 'Refresh status',
   },
   tr: {
@@ -55,94 +64,200 @@ const text = {
     selectFile: 'PDF dosyası seç', page: 'Sayfa', pageOf: '/', fields: 'Doldurulabilir alanlar', readOnly: 'Salt okunur',
     empty: 'Sayfalarını ve doldurulabilir alanlarını açmak için bir PDF yükle.', pages: 'sayfa', suggestion: 'Önerilen form alanı',
     noFile: 'Dosya seçilmedi', editorError: 'Yerleşim araçları açılamadı.', fieldsError: 'Form alanları açılamadı.',
-    discard: 'Değişiklikleri bırak', keep: 'Düzenlemeye devam et', unsaved: 'PDF tasarımcısına dönersen yerleşim değişiklikleri kaybolacak.',
+    discard: 'Değişiklikleri bırak', keep: 'Düzenlemeye devam et', unsaved: 'Yayımlanmamış yerleşim değişiklikleri kaybolacak.',
+    template: 'PDF şablonu', newTemplate: 'Yeni şablon', templateError: 'Kayıtlı PDF şablonu açılamadı.', reload: 'Yayımlanmış sürümü yükle',
     clean: 'Hazır', quarantined: 'Tarama bekleniyor', rejected: 'Reddedildi', retry: 'Tekrar dene', refresh: 'Durumu yenile',
   },
 } as const
 type Copy = (typeof text)[keyof typeof text]
 
-export function OverlayWorkspace({ formId, back }: { readonly formId: string; readonly back: string }) {
+function readOverlay(record: Revision, formId: string, deserialize: PdfOverlayTemplateDeserializer | undefined, message: string): Restored {
+  const value = record.value
+  const definition = value.kind === 'overlay' && value.formId === formId && !value.archivedAt
+    ? deserialize?.(value.definition) : undefined
+  if (!definition) throw new Error(message)
+  return { definition, record }
+}
+
+function restoreWorkspace(restored: Restored | undefined): {
+  readonly frames: readonly SourceFrame[]; readonly mappings: MappingsBySource
+  readonly publications: ReadonlyMap<string, OverlayPublicationDraft>; readonly fileId?: string
+} {
+  if (!restored) return { frames: [], mappings: new Map(), publications: new Map() }
+  const { baseFileId: fileId, placements, mappings, font } = restored.definition
+  const frames = placements.map(frame => ({ ...frame, fileId }))
+  const draft = { name: restored.record.value.name, font }
+  const saved = { record: restored.record, signature: overlayDraftSignature(frames, mappings, draft) }
+  return { frames, mappings: new Map([[fileId, mappings]]), publications: new Map([[fileId, { ...draft, saved }]]), fileId }
+}
+
+export function OverlayWorkspace({ formId, back, requestedTemplate }: {
+  readonly formId: string; readonly back: string; readonly requestedTemplate?: string | null
+}) {
   const client = useApi()
   const { locale } = useMessages()
   const copy = locale.startsWith('tr') ? text.tr : text.en
+  const [initialTemplate] = useState(requestedTemplate)
   const load = useCallback(async (signal: AbortSignal) => {
-    const [form, sources] = await Promise.all([
+    const [form, sources, templates, opened] = await Promise.all([
       client.form(formId, signal), collectPages((cursor, request) => client.pdfOverlaySources(formId, cursor, request), signal),
+      collectPages((cursor, request) => client.documentTemplates(formId, cursor, request, 'active', 'overlay'), signal),
+      initialTemplate ? Promise.all([client.documentTemplate(initialTemplate, signal), loadPdfOverlayEditor(signal, formDocumentsPath(formId))]) : undefined,
     ])
-    return { title: form.value.title, sources }
-  }, [client, formId])
+    const restored = opened ? readOverlay(opened[0], formId, opened[1].deserialize, copy.templateError) : undefined
+    return { title: form.value.title, sources, templates, restored, editor: opened?.[1] }
+  }, [client, copy.templateError, formId, initialTemplate])
   const [state, retry] = useResource(load)
-  const [frames, setFrames] = useState<readonly SourceFrame[]>([])
-  const [mappings, setMappings] = useState<MappingsBySource>(new Map())
-  const [publications, setPublications] = useState<ReadonlyMap<string, OverlayPublicationDraft>>(new Map())
-  const [leaving, setLeaving] = useState(false)
-  const creationKey = useCreationKey()
-  function isDirty() {
-    const sourceIds = new Set([...frames.map(frame => frame.fileId), ...mappings.keys(), ...publications.keys()])
-    for (const id of sourceIds) {
-      if (overlayHasUnsavedChanges(frames.filter(frame => frame.fileId === id), mappings.get(id) ?? noMappings, publications.get(id))) return true
-    }
-    return false
-  }
+  if (state.kind === 'ready') return <OverlaySession formId={formId} back={back} copy={copy} locale={locale} {...state.value} />
   return <main className="min-h-dvh bg-(--wf-color-background)">
-    <header className="border-b border-(--wf-color-border) bg-(--wf-color-surface)">
-      <div className="mx-auto flex max-w-[108rem] flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-7">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-            <FileIcon aria-hidden="true" className="size-5" />
-          </span>
-          <div className="min-w-0">
-            <Link href={back} onClick={event => {
-              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || !isDirty()) return
-              event.preventDefault()
-              setLeaving(true)
-            }} className="text-sm text-(--wf-color-muted)">← {copy.designer}</Link>
-            <h1 className="m-0 text-xl font-bold tracking-tight sm:text-2xl">{copy.title}</h1>
-          </div>
-        </div>
-        {state.kind === 'ready' && <p className="m-0 truncate text-sm font-medium">{state.value.title}</p>}
-      </div>
-    </header>
+    <OverlayHeader back={back} copy={copy} />
     {state.kind === 'loading' && <Skeleton className="mx-auto mt-6 h-64 max-w-5xl rounded-2xl" />}
     {state.kind === 'error' && <div className="mx-auto grid max-w-lg gap-4 p-7">
-      <RequestError error={state.error} />
+      <p role="alert" className="m-0">{copy.templateError}</p>
       <Button className="justify-self-start" variant="secondary" onClick={retry}>{copy.retry}</Button>
     </div>}
-    {state.kind === 'ready' && <SourcePicker formId={formId} initial={state.value.sources} copy={copy}
-      frames={{ items: frames, set: setFrames }} mappings={{ items: mappings, set: setMappings }}
-      publications={{ items: publications, set: setPublications, creationKey }} locale={locale} />}
-    <AlertDialog.Root open={leaving} onOpenChange={setLeaving}>
+  </main>
+}
+
+function OverlaySession({ formId, back, copy, locale, title, sources, templates: initialTemplates, restored, editor: initialEditor }: {
+  readonly formId: string; readonly back: string; readonly copy: Copy; readonly locale: string; readonly title: string
+  readonly sources: readonly Source[]; readonly templates: readonly Summary[]
+  readonly restored: Restored | undefined; readonly editor: Editor | undefined
+}) {
+  const client = useApi()
+  const loadEditor = useCallback(async (signal: AbortSignal) => initialEditor ?? loadPdfOverlayEditor(signal, formDocumentsPath(formId)), [formId, initialEditor])
+  const [editor, retryEditor] = useResource(loadEditor)
+  const [initial] = useState(() => restoreWorkspace(restored))
+  const [frames, setFrames] = useState<readonly SourceFrame[]>(initial.frames)
+  const [mappings, setMappings] = useState<MappingsBySource>(initial.mappings)
+  const [publications, setPublications] = useState<ReadonlyMap<string, OverlayPublicationDraft>>(initial.publications)
+  const [templates, setTemplates] = useState(() => initialTemplates.filter(item => item.kind === 'overlay' && item.formId === formId && !item.archivedAt))
+  const [sourceList, setSourceList] = useState(sources)
+  const [fileId, chooseFile] = useState(initial.fileId ?? sources[0]?.fileId ?? '')
+  const [destination, ask] = useState<Destination | null>(null)
+  const [session, setSession] = useState(0)
+  const generation = useRef(0)
+  const creationKey = useCreationKey()
+  const opening = useAction()
+  const active = publications.get(fileId)?.saved?.record
+  const dirty = useMemo(() => {
+    const sourceIds = new Set([...frames.map(frame => frame.fileId), ...mappings.keys(), ...publications.keys()])
+    return [...sourceIds].some(id => overlayHasUnsavedChanges(frames.filter(frame => frame.fileId === id), mappings.get(id) ?? noMappings, publications.get(id)))
+  }, [frames, mappings, publications])
+
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault() }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
+  const activeId = active?.value.id
+  useEffect(() => {
+    const query = new URLSearchParams(new URL(back, window.location.origin).search)
+    query.set('layout', 'overlay')
+    if (activeId) query.set('overlayTemplate', activeId)
+    navigate(formDocumentsPath(formId) + '?' + query, true)
+  }, [activeId, back, formId])
+
+  function go(target: Destination) {
+    if (target.kind === 'back') { navigate(back); return }
+    const id = target.id
+    void opening.run(async () => {
+      const restored = id === newTemplate ? undefined : readOverlay(await client.documentTemplate(id), formId,
+        editor.kind === 'ready' ? editor.value.deserialize : undefined, copy.templateError)
+      const next = restoreWorkspace(restored)
+      setSession(++generation.current)
+      setFrames(next.frames)
+      setMappings(next.mappings)
+      setPublications(next.publications)
+      if (next.fileId) chooseFile(next.fileId)
+    })
+  }
+
+  function requestSwitch(target: Destination) {
+    if (dirty) ask(target)
+    else go(target)
+  }
+
+  function published(record: Revision) {
+    if (session !== generation.current) return
+    setTemplates(items => [record.value, ...items.filter(item => item.id !== record.value.id)])
+  }
+
+  return <main className="min-h-dvh bg-(--wf-color-background)">
+    <OverlayHeader back={back} copy={copy} title={title} onBack={event => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || !dirty) return
+      event.preventDefault()
+      requestSwitch({ kind: 'back' })
+    }} />
+    <div className="mx-auto flex max-w-[108rem] flex-wrap items-end gap-3 px-4 pt-5 sm:px-7">
+      <Field label={copy.template} className="min-w-0 flex-1 basis-52 sm:max-w-96">{control => <Select value={active?.value.id ?? newTemplate}
+        triggerProps={control} disabled={opening.busy || editor.kind !== 'ready' || !editor.value.deserialize}
+        options={[{ value: newTemplate, label: copy.newTemplate }, ...templates.map(template => ({ value: template.id, label: template.name }))]}
+        onValueChange={id => requestSwitch({ kind: 'template', id })} />}</Field>
+      {active && <Button variant="secondary" disabled={opening.busy} onClick={() => requestSwitch({ kind: 'template', id: active.value.id })}>
+        {copy.reload}
+      </Button>}
+      {opening.error ? <p role="alert" className="m-0 text-sm">{copy.templateError}</p> : null}
+    </div>
+    <div inert={opening.busy} aria-busy={opening.busy}>
+      <SourcePicker key={session} formId={formId} sources={sourceList} setSources={setSourceList} fileId={fileId} selectFile={chooseFile}
+        copy={copy} locale={locale} editor={editor} retryEditor={retryEditor} frames={{ items: frames, set: setFrames }}
+        mappings={{ items: mappings, set: setMappings }} publications={{ items: publications,
+          set: update => { if (session === generation.current) setPublications(update) },
+          creationKey: (input, scope) => creationKey(input, `${session}:${scope}`), onPublished: published,
+        }} />
+    </div>
+    <AlertDialog.Root open={destination !== null} onOpenChange={open => { if (!open) ask(null) }}>
       <AlertDialog.Content>
         <AlertDialog.Title>{copy.discard}</AlertDialog.Title>
         <AlertDialog.Description>{copy.unsaved}</AlertDialog.Description>
         <div className="flex flex-wrap justify-end gap-2">
           <AlertDialog.Cancel asChild><Button variant="secondary">{copy.keep}</Button></AlertDialog.Cancel>
-          <AlertDialog.Action asChild><Button onClick={() => navigate(back)}>{copy.discard}</Button></AlertDialog.Action>
+          <AlertDialog.Action asChild><Button onClick={() => { if (destination) go(destination) }}>{copy.discard}</Button></AlertDialog.Action>
         </div>
       </AlertDialog.Content>
     </AlertDialog.Root>
   </main>
 }
 
-function SourcePicker({ formId, initial, copy, frames, mappings, publications, locale }: {
-  readonly formId: string; readonly initial: readonly Source[]; readonly copy: Copy; readonly frames: Frames
+function OverlayHeader({ back, copy, title, onBack }: {
+  readonly back: string; readonly copy: Copy; readonly title?: string; readonly onBack?: MouseEventHandler<HTMLAnchorElement>
+}) {
+  return <header className="border-b border-(--wf-color-border) bg-(--wf-color-surface)">
+    <div className="mx-auto flex max-w-[108rem] flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-7">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+          <FileIcon aria-hidden="true" className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <Link href={back} onClick={onBack} className="text-sm text-(--wf-color-muted)">← {copy.designer}</Link>
+          <h1 className="m-0 text-xl font-bold tracking-tight sm:text-2xl">{copy.title}</h1>
+        </div>
+      </div>
+      {title && <p className="m-0 truncate text-sm font-medium">{title}</p>}
+    </div>
+  </header>
+}
+
+function SourcePicker({ formId, sources, setSources, fileId, selectFile, copy, frames, mappings, publications, locale, editor, retryEditor }: {
+  readonly formId: string; readonly sources: readonly Source[]; readonly setSources: Dispatch<SetStateAction<readonly Source[]>>
+  readonly fileId: string; readonly selectFile: (id: string) => void; readonly copy: Copy; readonly frames: Frames
   readonly mappings: Mappings; readonly publications: Publications; readonly locale: string
+  readonly editor: Resource<Editor>; readonly retryEditor: () => void
 }) {
   const client = useApi()
   const fileInputId = useId()
   const tenantId = useActiveTenantId()
-  const loadEditor = useCallback((signal: AbortSignal) => loadPdfOverlayEditor(signal, formDocumentsPath(formId)), [formId])
   const loadDraft = useCallback(async (signal: AbortSignal) => {
     if (!tenantId) throw new Error(copy.fieldsError)
     const result = await createHttpBuilderTransport({ tenantId, formId }).getDraft(signal)
     if (!result.success) throw new Error(copy.fieldsError)
     return result.data.schema
   }, [copy.fieldsError, formId, tenantId])
-  const [editor, retryEditor] = useResource(loadEditor)
   const [draft, retryDraft] = useResource(loadDraft)
   const uploadField = useRef<HTMLInputElement>(null)
-  const [sources, setSources] = useState(initial)
-  const [selected, setSelected] = useState(initial[0]?.fileId ?? '')
   const [chosen, setChosen] = useState<ChosenFile>()
   const upload = useAction()
   function send() {
@@ -150,17 +265,17 @@ function SourcePicker({ formId, initial, copy, frames, mappings, publications, l
     void upload.run(async () => {
       const file = await client.uploadPdfOverlaySource(formId, chosen.file, chosen.key)
       setSources(previous => [file, ...previous.filter(item => item.fileId !== file.fileId)])
-      setSelected(file.fileId)
+      selectFile(file.fileId)
       setChosen(undefined)
       if (uploadField.current) uploadField.current.value = ''
     })
   }
   return <div className="mx-auto grid max-w-[108rem] gap-5 px-4 py-5 sm:px-7 lg:grid-cols-[minmax(18rem,0.65fr)_minmax(0,1.35fr)] lg:grid-rows-[auto_1fr] lg:items-start">
     <section className="grid gap-4 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-5">
-      {sources.length > 0 && <Field label={copy.source}>{control => <Select value={selected} triggerProps={control} disabled={upload.busy}
+      {sources.length > 0 && <Field label={copy.source}>{control => <Select value={fileId} triggerProps={control} disabled={upload.busy}
           options={sources.map(source => ({
             value: source.fileId, label: source.name,
-          }))} onValueChange={setSelected} />}</Field>}
+          }))} onValueChange={selectFile} />}</Field>}
       <form className="grid min-w-0 gap-3" onSubmit={event => { event.preventDefault(); send() }}>
         <div className="relative flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-dashed border-(--wf-color-border) px-3 py-2.5">
           <input id={fileInputId} ref={uploadField} type="file" accept=".pdf,application/pdf"
@@ -177,8 +292,8 @@ function SourcePicker({ formId, initial, copy, frames, mappings, publications, l
         <RequestError error={upload.error} />
       </form>
     </section>
-    {selected
-      ? <SourceDetailsView key={selected} formId={formId} fileId={selected} copy={copy} locale={locale}
+    {fileId
+      ? <SourceDetailsView key={fileId} formId={formId} fileId={fileId} copy={copy} locale={locale}
         frames={frames} mappings={mappings} publications={publications}
         {...(editor.kind === 'ready' && {
           Canvas: editor.value.canvas as Canvas, Inspector: editor.value.inspector as Inspector, AcroForm: editor.value.acroForm as AcroForm,
@@ -279,7 +394,8 @@ function SourceDetailsView({ formId, fileId, copy, locale, frames, mappings, pub
       {page && inspection && <>
         {source && serialize && <OverlayPublication formId={formId} fileId={fileId} sourceName={source.name}
           pages={inspection.pages} placements={sourceFrames} mappings={bindings} locale={locale} serialize={serialize}
-          draft={publications.items.get(fileId)} changeDraft={changePublication} creationKey={publications.creationKey} />}
+          draft={publications.items.get(fileId)} changeDraft={changePublication} creationKey={publications.creationKey}
+          onPublished={publications.onPublished} />}
         {retryCanvas && <div className="flex flex-wrap items-center justify-between gap-2">
           <p role="alert" className="m-0 text-sm text-(--wf-color-muted)">{copy.editorError}</p>
           <Button variant="secondary" onClick={retryCanvas}>{copy.retry}</Button>

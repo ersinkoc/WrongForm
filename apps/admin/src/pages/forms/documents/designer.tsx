@@ -66,7 +66,7 @@ export default function FormDocuments() {
   const template = searchParams.get('template')
   if (searchParams.get('layout') === 'overlay') {
     const path = formDocumentsPath(formId)
-    return <OverlayWorkspace key={scope} formId={formId} back={template ? path + '?' + new URLSearchParams({ template }) : path} />
+    return <OverlayWorkspace key={scope} formId={formId} requestedTemplate={searchParams.get('overlayTemplate')} back={template ? path + '?' + new URLSearchParams({ template }) : path} />
   }
   return <DesignerRoute key={scope} formId={formId} tenantId={tenantId} scope={scope} requestedTemplate={template} />
 }
