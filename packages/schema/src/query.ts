@@ -41,29 +41,11 @@ type Leaf = { readonly field: QueryField } & (
   | { readonly op: v.infer<typeof emptiness> }
 )
 
-const leaf: v.Schema<Leaf, unknown, unknown> = v.union([
-  v.strictObject({ field, op: equality, value: comparableJson }),
-  v.strictObject({ field, op: comparison, value: ordered }),
-  v.strictObject({ field, op: matching, value: text }),
-  v.strictObject({ field, op: v.literal('in'), value: v.array(scalar).min(1).max(maxOperands) }),
-  v.strictObject({ field, op: v.literal('between'), value: v.tuple([ordered, ordered]) }),
-  v.strictObject({ field, op: emptiness }),
-])
-
 type Condition =
   | Leaf
   | { readonly and: Condition[] }
   | { readonly or: Condition[] }
   | { readonly not: Condition }
-
-const child = v.lazy((): v.Schema<Condition, unknown, unknown> => nestedCondition)
-const children = v.array(child).min(1).max(maxConditions)
-const nestedCondition: v.Schema<Condition, unknown, unknown> = v.union([
-  leaf,
-  v.strictObject({ and: children }),
-  v.strictObject({ or: children }),
-  v.strictObject({ not: child }),
-])
 
 function withinConditionBudget(input: unknown): boolean {
   const remaining = [{ value: input, depth: 0 }]
@@ -86,9 +68,27 @@ function withinConditionBudget(input: unknown): boolean {
   }
 }
 
-export const conditionSchema: v.Schema<Condition, unknown, unknown> = v.unknown()
-  .refine(withinConditionBudget, 'Expected at most 128 conditions and eight levels of nesting.')
-  .pipe(child)
+export function createConditionSchema(field: v.Schema<QueryField, unknown, unknown>): v.Schema<Condition, unknown, unknown> {
+  const leaf: v.Schema<Leaf, unknown, unknown> = v.union([
+    v.strictObject({ field, op: equality, value: comparableJson }),
+    v.strictObject({ field, op: comparison, value: ordered }),
+    v.strictObject({ field, op: matching, value: text }),
+    v.strictObject({ field, op: v.literal('in'), value: v.array(scalar).min(1).max(maxOperands) }),
+    v.strictObject({ field, op: v.literal('between'), value: v.tuple([ordered, ordered]) }),
+    v.strictObject({ field, op: emptiness }),
+  ])
+  const child = v.lazy((): v.Schema<Condition, unknown, unknown> => nestedCondition)
+  const children = v.array(child).min(1).max(maxConditions)
+  const nestedCondition: v.Schema<Condition, unknown, unknown> = v.union([
+    leaf,
+    v.strictObject({ and: children }),
+    v.strictObject({ or: children }),
+    v.strictObject({ not: child }),
+  ])
+  return v.unknown().refine(withinConditionBudget, 'Expected at most 128 conditions and eight levels of nesting.').pipe(child)
+}
+
+export const conditionSchema = createConditionSchema(field)
 export type Cond = v.infer<typeof conditionSchema>
 
 const sort: v.Schema<{ field: QueryField; dir: 'asc' | 'desc' }[], unknown, unknown> = v.array(v.strictObject({ field, dir: v.enum(['asc', 'desc']) })).max(8)

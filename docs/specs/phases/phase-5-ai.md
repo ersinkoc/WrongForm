@@ -232,6 +232,7 @@ Toplama sözleşmesi Faz 3 alan ve filtre adlarını kullanır. En çok iki fark
 
 - Sorgu planına isteğin UTC takvim yılı ve günü eklenir. Yıl belirtilmeyen ay veya çeyrek bu yıl içinde değerlendirilir. Belirli bir dönem filtre, dönem başına istenen sonuç gruptur. Yanıt sayısı ölçüsü alan kullanmaz. İstem örnekleri bu ayrımı ve kategori iç değerlerini gösterir. Bkz. [ADR 0621](../../adr/0621-aggregate-calendar-planning.md). Üçüncü istemde güvenli alan kataloğu sayısal ölçü ve gruplama rollerini açıkça bildirir. Bkz. [ADR 0681](../../adr/0681-aggregate-operand-planning.md). Tamamlanmış ilk model yanıtı plan şemasına uymuyorsa güncel yetki ve yayın yeniden denetlenir. Bir sonraki istek yalnız şema düzeltme açıklaması ve önceki güvenli bağlamı alır. Bkz. [ADR 0656](../../adr/0656-aggregate-plan-schema-retry.md).
 - İlk plan yalnız güncel katalog alanlarını kullanıyor ve derleyici alan ile işlem veya değer uyumsuzluğu bildiriyorsa aynı tek düzeltme hakkı kullanılabilir. Katalog dışı alanlar hata olarak döner. Düzeltme istemine sabit tür yönergesi ve önceki güvenli bağlam girer. Bkz. [ADR 0687](../../adr/0687-aggregate-catalog-operand-retry.md).
+- Modelin plan çıktı şeması güncel katalogdaki alan adlarıyla sınırlanır. Sayısal ölçüler sayısal alan seçer. Kategori boyutunda zaman kovası bulunmaz ve tarih boyutunda kova gerekir. Ortak sorgu doğrulaması ve derleyici dönen planı bağımsız olarak denetler. Bkz. [ADR 0689](../../adr/0689-aggregate-catalog-decoding-schema.md).
 
 ### 2.5 Kota, maliyet, BYOK
 
@@ -1268,6 +1269,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: toplama değerlendirmesi ve gizlilik işareti testi
 - Kabul kriterleri: Ham veri işaretleri bütün sağlayıcı çağrılarında aranır. Bastırılan grup etiketi yalnız açıklamaya gönderilen sonuç tablosunda aranır. Katalog, düzeltme ve soru metnindeki grup etiketi tablo sızıntısı olarak sayılmaz. Üç çağrılı koşu da sınanır.
 - Doğrulama: Düzeltme ve açıklama çağrıları ayrı sınandı. 60 kayıtlı sorunun JSON raporu birebir eşleşti. `pnpm verify --maxWorkers=2` ile 2.478 genel test ve altı süre testi geçti.
+
+### P5-T11m — Toplama modeli için katalogla sınırlı çıktı şeması üret
+- [x] Durum
+- Bağımlılık: P5-T11i, P5-T11k
+- Referans: §2.4.g, §2.6, ADR 0689
+- Dosyalar: ortak sorgu şeması, model plan istemi ve PostgreSQL kabul testi
+- Kabul kriterleri: Model çıktı şeması izinli filtre alanlarını, sayısal ölçüleri, kategori boyutlarını ve tarih kovalarını VLD ile tanımlar. Katalog dışı alan adı şema tanımında görünmez. Ortak API sözleşmesi ve derleyicinin uygunluk kontrolleri korunur. Kayıtlı sorgular ve gizlilik testleri geçer.
+- Doğrulama: 33 hedef test ve 60 kayıtlı PostgreSQL sorusu geçti. Temiz Docker kurulumunda tarayıcıdan giriş ve yeniden başlatma doğrulandı. `pnpm verify --maxWorkers=2` ile 2.480 genel test ve altı süre testi geçti. SDK API raporu eşleşti.
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [x] Durum

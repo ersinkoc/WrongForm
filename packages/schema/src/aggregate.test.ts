@@ -1,6 +1,6 @@
 import { toJSONSchema } from '@oxog/vld'
 import { expect, test } from 'vitest'
-import { aggregateQuerySchema } from './aggregate.js'
+import { aggregateQuerySchema, createAggregateModelQuerySchema } from './aggregate.js'
 
 const count = { op: 'count', as: 'responses' }
 const groupBy = [{ field: 'createdAt', bucket: 'month' }, { field: 'status' }]
@@ -23,6 +23,30 @@ test('describes the model input with bounded arrays and resolved filter referenc
   const references = [...json.matchAll(/"\$ref":"#\/\$defs\/([^"]+)"/gu)]
   expect(references.length).toBeGreaterThan(0)
   expect(references.every(([, key]) => key !== undefined && Object.hasOwn(definition.$defs ?? {}, key))).toBe(true)
+})
+
+test('describes model filters, groups and measures using the permitted catalog and their field types', () => {
+  const dates = ['createdAt'] as const
+  const catalog = createAggregateModelQuerySchema({
+    fields: ['createdAt', 'status', 'values.hours'], numbers: ['values.hours'], categories: ['status'], dates,
+  })
+  const shape = JSON.stringify(catalog.toJSONSchema())
+  expect(shape).not.toMatch(/respondentEmail|meta\.source|values\\/)
+  expect(shape).toContain('"values.hours"')
+  const hours = { op: 'sum', field: 'values.hours', as: 'hours' }
+  expect(catalog.safeParse({
+    groupBy: [{ field: 'createdAt', bucket: 'month' }, { field: 'status' }],
+    filter: { not: { field: 'status', op: 'eq', value: 'closed' } }, metrics: [hours],
+  }).success).toBe(true)
+  for (const input of [
+    { groupBy: [{ field: 'createdAt' }], metrics: [hours] },
+    { groupBy: [{ field: 'status', bucket: 'month' }], metrics: [hours] },
+    { filter: { field: 'values.private', op: 'isNotEmpty' }, metrics: [hours] },
+    { metrics: [{ ...hours, field: 'createdAt' }] },
+  ]) expect(catalog.safeParse(input).success).toBe(false)
+  const dateOnly = createAggregateModelQuerySchema({ fields: dates, dates })
+  expect(dateOnly.safeParse({ metrics: [{ op: 'count', as: 'total' }] }).success).toBe(true)
+  expect(dateOnly.safeParse({ metrics: [hours] }).success).toBe(false)
 })
 
 test.each([

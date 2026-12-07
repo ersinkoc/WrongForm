@@ -1,6 +1,7 @@
 import { v } from '@oxog/vld'
 import {
   aggregateAnswer, aggregateChartSchema, aggregateQuerySchema, aggregateTitle, askAggregateInputSchema, askAggregateResponseSchema,
+  createAggregateModelQuerySchema,
 } from '@wrongform/builder-core/query'
 import type { AggregateQuery, AskAggregateResponse, QueryField } from '@wrongform/builder-core/query'
 import { can, resolveText, WfError } from '@wrongform/kernel'
@@ -45,17 +46,18 @@ const planCorrections = {
 type PlanCorrection = keyof typeof planCorrections
 
 async function requestStructured<T>(gateway: Gateway, scope: AiGatewayScope, stage: 'plan' | 'answer',
-  schema: v.Schema<T, unknown, unknown>, values: Values, signal: AbortSignal, correction?: PlanCorrection): Promise<T> {
+  schema: v.Schema<T, unknown, unknown>, values: Values, signal: AbortSignal, correction?: PlanCorrection,
+  outputSchema: v.Schema<unknown, unknown, unknown> = schema): Promise<T> {
   if (Buffer.byteLength(JSON.stringify(values)) > maxInputBytes) {
     throw new WfError('validation.ai_aggregate_context', stage === 'plan'
       ? 'The form has too much field metadata for the model' : 'The aggregate result is too large. Ask a narrower question.')
   }
-  const version = stage === 'plan' ? 3 : 1
+  const version = stage === 'plan' ? 4 : 1
   const prompt = await loadPrompt(new URL(`./prompts/data.ask/${stage}/${version}.md`, import.meta.url), 'data.ask', version)
   const stream = gateway.chat({ ...scope, prompt: { id: `${prompt.id}.${stage}`, version: prompt.version } }, {
     feature: 'data.ask', messages: [{ role: 'system', content: prompt.text },
       ...(correction ? [{ role: 'user' as const, content: planCorrections[correction] }] : [])], responseData: { values, sensitive: [] },
-    responseFormat: { type: 'json_schema', schema: jsonSchema.parse(schema.toJSONSchema()) },
+    responseFormat: { type: 'json_schema', schema: jsonSchema.parse(outputSchema.toJSONSchema()) },
     maxOutputTokens: stage === 'plan' ? 1_800 : 800, stream: false, signal,
   })
   const fragments: string[] = []
@@ -122,17 +124,28 @@ export function createAskAggregateRoute(kernel: AskKernel, gateway: Gateway): Ht
     })
     const { locale } = scope
     const calendar = { date: scope.now.toISOString().slice(0, 10), year: scope.now.getUTCFullYear(), timeZone: 'UTC' }
-    function planValues(source: SubmissionAggregateCatalog, languageFallback: string): Values {
+    function planContext(source: SubmissionAggregateCatalog, languageFallback: string) {
       const fields = [...source].map(([field, { column: { kind }, choices }]) => ({
         field, kind, label: label(source, field, locale, languageFallback), numericMeasures: kind === 'number',
         ...(kind === 'date' || kind === 'timestamp' ? { grouping: 'calendar' } :
           kind === 'boolean' || choices ? { grouping: 'category' } : {}),
         ...(choices && { options: [...choices].map(([value, label]) => ({ value, label })) }),
       }))
-      return { question, locale, fields, calendar }
+      function keys(include: (item: (typeof fields)[number]) => boolean): [QueryField, ...QueryField[]] | undefined {
+        const [first, ...rest] = fields.filter(include).map(({ field }) => field)
+        if (first) return [first, ...rest]
+      }
+      const allowed = keys(() => true)
+      const dates = keys(item => item.grouping === 'calendar')
+      if (!allowed || !dates) throw new WfError('internal.aggregate_catalog', 'The aggregate catalog is missing submission dates')
+      const numbers = keys(item => item.numericMeasures)
+      const categories = keys(item => item.grouping === 'category')
+      const query = createAggregateModelQuerySchema({ fields: allowed, dates, ...(numbers && { numbers }), ...(categories && { categories }) })
+      const schema = v.strictObject({ query, chart: aggregateChartSchema, title: aggregateTitle })
+      return { values: { question, locale, fields, calendar }, schema }
     }
-    async function readPlan(values: Values, correction?: PlanCorrection) {
-      const { query, chart, title } = await requestStructured(gateway, scope, 'plan', planSchema, values, request.signal, correction)
+    async function readPlan({ values, schema }: ReturnType<typeof planContext>, correction?: PlanCorrection) {
+      const { query, chart, title } = await requestStructured(gateway, scope, 'plan', planSchema, values, request.signal, correction, schema)
       const table = await withScope(async (tx, current) => {
         request.signal.throwIfAborted()
         const currentForm = await authorizedForm(tx, current, formId, form)
@@ -142,7 +155,7 @@ export function createAskAggregateRoute(kernel: AskKernel, gateway: Gateway): Ht
       })
       return { chart, title, table }
     }
-    const { chart, title, table } = await readPlan(planValues(catalog, fallback)).catch(async (error: unknown) => {
+    const { chart, title, table } = await readPlan(planContext(catalog, fallback)).catch(async (error: unknown) => {
       const correction = error instanceof InvalidAggregatePlan ? 'schema'
         : error instanceof CorrectableAggregateOperands ? 'operands' : undefined
       if (!correction) throw error
@@ -151,7 +164,7 @@ export function createAskAggregateRoute(kernel: AskKernel, gateway: Gateway): Ht
         const currentForm = await authorizedForm(tx, current, formId, form)
         return publishedCatalog(tx, kernel, currentForm, locale)
       })
-      return readPlan(planValues(publication.catalog, publication.fallback), correction)
+      return readPlan(planContext(publication.catalog, publication.fallback), correction)
     })
     const { answer } = await requestStructured(gateway, scope, 'answer', answerSchema,
       { question, locale, table }, request.signal)

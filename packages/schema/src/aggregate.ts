@@ -1,19 +1,24 @@
 import { v } from '@oxog/vld'
-import { conditionSchema, queryFieldSchema } from './query.js'
+import { conditionSchema, createConditionSchema, queryFieldSchema } from './query.js'
 import type { Cond, QueryField } from './query.js'
 
 const metricAlias = v.string().regex(/^[a-z][a-zA-Z0-9_]{0,47}$/u)
   .refine(alias => alias !== 'constructor' && alias !== 'prototype', 'Choose an available metric alias.')
+const bucket = v.enum(['day', 'week', 'month', 'year'])
+const numericOperations = ['sum', 'avg', 'min', 'max'] as const
+const maximumDimensions = 2
+const maximumMetrics = 8
 const dimensions = v.array(v.strictObject({
-  field: queryFieldSchema, bucket: v.enum(['day', 'week', 'month', 'year']).exactOptional(),
-})).max(2)
+  field: queryFieldSchema, bucket: bucket.exactOptional(),
+})).max(maximumDimensions)
 const metrics = v.array(v.union([
   v.strictObject({ op: v.literal('count'), field: queryFieldSchema.exactOptional(), as: metricAlias }),
-  v.strictObject({ op: v.enum(['sum', 'avg', 'min', 'max', 'countDistinct']), field: queryFieldSchema, as: metricAlias }),
-])).min(1).max(8)
+  v.strictObject({ op: v.enum([...numericOperations, 'countDistinct']), field: queryFieldSchema, as: metricAlias }),
+])).min(1).max(maximumMetrics)
 const sort = v.array(v.strictObject({
   by: v.string().min(1), dir: v.enum(['asc', 'desc']),
 })).max(10)
+const limit = v.number().int().min(1).max(100).default(100)
 
 type Measure =
   | { readonly op: 'count'; readonly field?: QueryField | undefined; readonly as: string }
@@ -28,8 +33,7 @@ interface AggregatePlan {
 }
 
 export const aggregateQuerySchema: v.Schema<AggregatePlan, unknown, unknown> = v.strictObject({
-  filter: conditionSchema.exactOptional(), groupBy: dimensions.exactOptional(), metrics, sort: sort.exactOptional(),
-  limit: v.number().int().min(1).max(100).default(100),
+  filter: conditionSchema.exactOptional(), groupBy: dimensions.exactOptional(), metrics, sort: sort.exactOptional(), limit,
 }).refine(query => {
   const outputs = [...(query.groupBy?.map(item => item.field) ?? []), ...query.metrics.map(item => item.as)]
   return new Set(outputs).size === outputs.length
@@ -41,3 +45,27 @@ export const aggregateQuerySchema: v.Schema<AggregatePlan, unknown, unknown> = v
 }, 'Sort by distinct dimensions or metrics selected in the result.')
 
 export type AggregateQuery = v.infer<typeof aggregateQuerySchema>
+
+type Fields = readonly [QueryField, ...QueryField[]]
+
+export function createAggregateModelQuerySchema({ fields, numbers, categories, dates }: {
+  readonly fields: Fields
+  readonly numbers?: Fields
+  readonly categories?: Fields
+  readonly dates: Fields
+}): v.Schema<AggregatePlan, unknown, unknown> {
+  const allowedFields = v.enum(fields)
+  const field = v.lazy(() => allowedFields)
+  const dateGroup = v.strictObject({ field: v.enum(dates), bucket })
+  const group = categories ? v.union([dateGroup, v.strictObject({ field: v.enum(categories) })]) : dateGroup
+  const count = v.strictObject({ op: v.literal('count'), field: field.exactOptional(), as: metricAlias })
+  const distinct = v.strictObject({ op: v.literal('countDistinct'), field, as: metricAlias })
+  const measure = numbers ? v.union([count, distinct,
+    v.strictObject({ op: v.enum(numericOperations), field: v.enum(numbers), as: metricAlias }),
+  ]) : v.union([count, distinct])
+
+  return v.strictObject({
+    filter: createConditionSchema(field).exactOptional(), groupBy: v.array(group).max(maximumDimensions).exactOptional(),
+    metrics: v.array(measure).min(1).max(maximumMetrics), sort: sort.exactOptional(), limit,
+  })
+}

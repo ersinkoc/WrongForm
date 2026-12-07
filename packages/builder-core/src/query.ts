@@ -2,7 +2,7 @@ export { conditionSchema, queryFieldSchema, querySchema } from '@wrongform/schem
 export type { Cond, Query, QueryField } from '@wrongform/schema/query'
 export * from '@wrongform/schema/inbox'
 export { latestSubmissionNumberSchema } from '@wrongform/schema'
-export { aggregateQuerySchema } from '@wrongform/schema'
+export { aggregateQuerySchema, createAggregateModelQuerySchema } from '@wrongform/schema'
 export type { AggregateQuery } from '@wrongform/schema'
 export { aggregateAnswer, aggregateChartSchema, aggregateTitle, askAggregateInputSchema, askAggregateResponseSchema } from '@wrongform/schema'
 export type { AskAggregateInput, AskAggregateResponse } from '@wrongform/schema'

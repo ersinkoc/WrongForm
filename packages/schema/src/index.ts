@@ -25,7 +25,7 @@ export type { AiUsageGroup, AiUsageReport, PlatformAiUsageReport } from './ai-us
 export { builderChatMessagesSchema, builderChatThreadIdSchema, builderChatThreadPageSchema, builderChatThreadSchema,
   builderChatTranscriptSchema, maxBuilderChatMessage } from './ai-thread.js'
 export type { BuilderChatMessage, BuilderChatThread, BuilderChatThreadPage, BuilderChatTranscript } from './ai-thread.js'
-export { aggregateQuerySchema } from './aggregate.js'
+export { aggregateQuerySchema, createAggregateModelQuerySchema } from './aggregate.js'
 export type { AggregateQuery } from './aggregate.js'
 export { aggregateAnswer, aggregateChartSchema, aggregateTitle, askAggregateInputSchema, askAggregateResponseSchema } from './aggregate-ask.js'
 export type { AskAggregateInput, AskAggregateResponse } from './aggregate-ask.js'
