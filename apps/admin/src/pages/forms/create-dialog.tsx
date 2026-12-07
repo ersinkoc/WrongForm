@@ -156,9 +156,9 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
           {t('forms.importReady', { name: schema.fileName })}
         </p>}
       </div></>}
-      <Field label={t('forms.title')} required>{control => (
+      {(source !== 'digitize' || digitizeApproval) && <Field label={t('forms.title')} required>{control => (
         <Input {...control} ref={nameInput} value={formName} onChange={event => setName(event.target.value)} maxLength={200} disabled={busy} />
-      )}</Field>
+      )}</Field>}
       {result.kind === 'loading' && <p role="status">{t('app.loading')}</p>}
       {result.kind === 'error' && <div>
         <RequestError error={result.error} /><Button type="button" variant="secondary" onClick={retry}>{t('app.retry')}</Button>

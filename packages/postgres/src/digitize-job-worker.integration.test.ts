@@ -12,6 +12,7 @@ import {
 } from '@wrongform/server'
 import { createWrongformClient } from '@wrongform/sdk'
 import { expect, test, vi } from 'vitest'
+import { digitizeDocxFixture, digitizeDocxMime } from './digitize-test-fixtures.js'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
@@ -20,8 +21,6 @@ const pdf = Buffer.from('%PDF-1.7\nSynthetic blank form\n%%EOF\n')
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR42mNgAAAAAgABSM8CqAAAAABJRU5ErkJggg==', 'base64')
 const webp = Buffer.from('UklGRiQAAABXRUJQVlA4TBcAAAAvAkAAAA9wDLLr/D+Vfv5jCS84iOh/BAA=', 'base64')
 const scannedPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC', 'base64')
-const docx = Buffer.from('UEsDBBQAAAAIANJMh13HHBc8CgAAAAgAAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbLMJqSxILda3AwBQSwMEFAAAAAgA0kyHXY6tJTB3AAAAngAAABEAAAB3b3JkL2RvY3VtZW50LnhtbEXOMQ7CMAwF0KtUPQCuGBiikIWThMS0lWo7coxSbk9TBpb3ZVtfsm8uS3oTsg07bVxdu4+LWXEANS1IsV6kIB+3lyhFO0adoYnmopKw1pVn2uA6TTeguPIYfHNPyZ+epaMdCw9hi8kGjoQe+qarp+X014L/R+ELUEsDBBQAAAAIANJMh11zbXljFwAAABUAAAAQAAAAd29yZC9oZWFkZXIxLnhtbAsoyixLLElVyEhNTEktUshNLMpOLQIAUEsBAhQDFAAAAAgA0kyHXcccFzwKAAAACAAAABMAAAAAAAAAAAAAAIABAAAAAFtDb250ZW50X1R5cGVzXS54bWxQSwECFAMUAAAACADSTIddjq0lMHcAAACeAAAAEQAAAAAAAAAAAAAAgAE7AAAAd29yZC9kb2N1bWVudC54bWxQSwECFAMUAAAACADSTIddc215YxcAAAAVAAAAEAAAAAAAAAAAAAAAgAHhAAAAd29yZC9oZWFkZXIxLnhtbFBLBQYAAAAAAwADAL4AAAAmAQAAAAA=', 'base64')
-const docxMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const box = { x: 0.1, y: 0.3, w: 0.4, h: 0.2 }
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('digitizes private PDF and ordered image jobs and rechecks access before each model call', async () => {
@@ -225,7 +224,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('digitizes private PDF 
       expect(rasterize).toHaveBeenCalledTimes(1)
       expect((await client.createFormFromDigitize({ ...create, jobId: scanned }, 'apply-scan')).id).toBeDefined()
 
-      const document = new File([docx], 'Contact form.docx', { type: docxMime })
+      const document = new File([digitizeDocxFixture], 'Contact form.docx', { type: digitizeDocxMime })
       const word = await client.uploadDigitizeDocxSource(workspaceId, document, 'word-source')
       expect(await client.digitizeDocxSource(workspaceId, word.fileId)).toEqual(word)
       await expect(client.digitizeDocxSource(foreignWorkspace, word.fileId)).rejects.toMatchObject({ status: 404 })

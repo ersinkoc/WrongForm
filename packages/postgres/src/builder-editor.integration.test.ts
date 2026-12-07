@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import type { Locator, Page, Response as BrowserResponse, Route } from '@playwright/test'
+import { digitizeDocxFixture, digitizeDocxMime } from './digitize-test-fixtures.js'
 import { builderClipboardType, createHttpBuilderTransport, parseBuilderField, parseRealtimeServerFrame, previewScenarioScope, textSchema } from '@wrongform/builder-core'
 import type { FieldNode } from '@wrongform/builder-core'
 import { emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
@@ -954,7 +955,11 @@ async function uploadEditorImage(page: Page, name: string) {
   return file
 }
 
-async function checkDigitization(page: Page, database: DatabasePool, tenantId: string, scan: boolean) {
+async function checkDigitization(page: Page, database: DatabasePool, tenantId: string, source: 'pdf' | 'images' | 'docx') {
+  const scan = source === 'images'
+  const word = source === 'docx'
+  const total = word ? 1 : 2
+  const seen = word ? 0 : 1
   const size = () => database.query('SELECT id FROM core.forms WHERE tenant_id = $1 ORDER BY id', [tenantId])
   const originals = await size()
   const id = newId('aij')
@@ -967,12 +972,12 @@ async function checkDigitization(page: Page, database: DatabasePool, tenantId: s
   const proposal = { type: 'proposal', base: { pageId, locale: 'en', mode: 'single' }, preview,
     transaction: { txId: newId('tx'), source: 'ai', baseRev: 0, label: 'Scanned application',
       ops: [{ opId: newId('op'), op: { kind: 'node.insert', node, index: 0, parent: { page: pageId }, descendants: [] } }] } }
-  const running = { id, status: 'running', revision: 3, processedPages: 1, totalPages: 2, failureCode: null }
-  const ready = { ...running, status: 'ready', revision: 5, processedPages: 2 }
+  const running = { id, status: 'running', revision: 3, processedPages: seen, totalPages: total, failureCode: null }
+  const ready = { ...running, status: 'ready', revision: 5, processedPages: total }
   let resumed = false
   let watchCalls = 0
   let jobCalls = 0
-  const jobBody = v.strictObject({ fileId: v.string().exactOptional(), imageIds: v.array(v.string()).exactOptional(), workspaceId: v.string(), locale: v.string() })
+  const jobBody = v.strictObject({ fileId: v.string().exactOptional(), imageIds: v.array(v.string()).exactOptional(), docxId: v.string().exactOptional(), workspaceId: v.string(), locale: v.string() })
   const createdJobs: v.infer<typeof jobBody>[] = []
   await page.route('**/api/v1/ai/digitize', async route => {
     expect(route.request().method()).toBe('POST')
@@ -996,13 +1001,14 @@ async function checkDigitization(page: Page, database: DatabasePool, tenantId: s
   const dialog = page.getByRole('dialog', { name: 'New form', exact: true })
   const openDigitization = async () => {
     await trigger.click()
-    await dialog.getByRole('radio', { name: 'From a scan or PDF', exact: true }).press('Space')
-    await browserExpect(dialog.getByText('One PDF up to 20 MB or 10 PNG, JPEG or WebP pages up to 8 MB each.')).toBeVisible()
+    await dialog.getByRole('radio', { name: 'From a document', exact: true }).press('Space')
+    await browserExpect(dialog.getByText('One PDF (20 MB), one Word document (8 MB), or up to 10 PNG, JPEG or WebP pages (8 MB each).')).toBeVisible()
   }
   await openDigitization()
   const create = dialog.getByRole('button', { name: 'Create draft', exact: true })
   const file = dialog.getByLabel('Choose or drop files', { exact: true })
   await browserExpect(create).toBeDisabled()
+  await browserExpect(dialog.getByRole('textbox', { name: /Form name/u })).not.toBeVisible()
   await file.setInputFiles({ name: 'not-a-pdf.txt', mimeType: 'text/plain', buffer: Buffer.from('not a PDF') })
   await browserExpect(dialog.getByRole('alert')).toContainText('Choose a PDF')
   const privateFile = v.object({ fileId: v.string(), name: v.string() })
@@ -1011,7 +1017,7 @@ async function checkDigitization(page: Page, database: DatabasePool, tenantId: s
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC', 'base64')
     const makeFile = (name: string) => ({ name, mimeType: 'image/png', buffer: png })
     await file.setInputFiles(Array.from({ length: 11 }, (_, i) => makeFile(`page-${i}.png`)))
-    await browserExpect(dialog.getByRole('alert')).toContainText('up to 10 PNG')
+    await browserExpect(dialog.getByRole('alert')).toContainText('up to 10 images')
     await file.setInputFiles([makeFile('Cover.png'), makeFile('Details.png'), makeFile('Unused.png')])
     const order = dialog.getByRole('list', { name: 'Page order' })
     await order.getByRole('button', { name: 'Remove Unused.png' }).tap()
@@ -1026,23 +1032,26 @@ async function checkDigitization(page: Page, database: DatabasePool, tenantId: s
     }
     const detail = page.waitForResponse(response => uploaded(response, 'Details.png'))
     const cover = page.waitForResponse(response => uploaded(response, 'Cover.png'))
-    await dialog.getByRole('button', { name: 'Read pages', exact: true }).press('Enter')
+    await dialog.getByRole('button', { name: 'Read document', exact: true }).press('Enter')
     for (const response of await Promise.all([detail, cover])) {
       expect(response.status()).toBe(201)
       files.push(privateFile.parse(await response.json()))
     }
   } else {
-    const uploaded = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/ai/digitize/sources'))
-    await file.setInputFiles({ name: 'Blank application.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\nBlank application\n%%EOF\n') })
-    await dialog.getByRole('button', { name: 'Read pages', exact: true }).press('Enter')
+    const endpoint = word ? '/ai/digitize/docx' : '/ai/digitize/sources'
+    const uploaded = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith(endpoint))
+    const document = word ? { name: 'Blank application.docx', mimeType: digitizeDocxMime, buffer: digitizeDocxFixture }
+      : { name: 'Blank application.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\nBlank application\n%%EOF\n') }
+    await file.setInputFiles(document)
+    await dialog.getByRole('button', { name: 'Read document', exact: true }).press('Enter')
     const response = await uploaded
     expect(response.status()).toBe(201)
     files.push(privateFile.parse(await response.json()))
   }
   const [firstFile] = files
   if (!firstFile) return expect.unreachable('Expected an uploaded digitization source')
-  await browserExpect(dialog.getByRole('progressbar', { name: 'Page progress' })).toHaveAttribute('value', '1')
-  expect(createdJobs).toMatchObject([scan ? { imageIds: files.map(({ fileId }) => fileId), locale: 'en' } : { fileId: firstFile.fileId, locale: 'en' }])
+  await browserExpect(dialog.getByRole('progressbar', { name: 'Analysis progress' })).toHaveAttribute('value', String(seen))
+  expect(createdJobs).toMatchObject([scan ? { imageIds: files.map(({ fileId }) => fileId), locale: 'en' } : { ...(word ? { docxId: firstFile.fileId } : { fileId: firstFile.fileId }), locale: 'en' }])
   await browserExpect(create).toBeDisabled()
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
   await browserExpect(dialog).not.toBeVisible()
@@ -1056,11 +1065,12 @@ async function checkDigitization(page: Page, database: DatabasePool, tenantId: s
     INSERT INTO core.ai_digitize_jobs
       (id, tenant_id, workspace_id, file_id, requested_by, requested_by_kind, locale, mode, status,
        processed_pages, total_pages, result, created_at, completed_at, source_kind)
-    SELECT $1,$2,$3,$4,m.user_id,'user','en','single','ready',2,2,$5::jsonb,clock_timestamp(),clock_timestamp(),$6
+    SELECT $1,$2,$3,$4,m.user_id,'user','en','single','ready',$7,$7,$5::jsonb,clock_timestamp(),clock_timestamp(),$6
     FROM core.memberships m WHERE m.tenant_id = $2 AND m.status = 'active'
-  `, [id, tenantId, workspaceId, firstFile.fileId, { extraction: {}, proposal }, scan ? 'images' : 'pdf'])
+  `, [id, tenantId, workspaceId, firstFile.fileId, { extraction: {}, proposal }, source, total])
   if (scan) await database.query(`INSERT INTO core.ai_digitize_image_pages (tenant_id, job_id, file_id, position)
     SELECT $1, $2, file_id, position FROM unnest($3::text[]) WITH ORDINALITY AS pages(file_id, position)`, [tenantId, id, files.map(({ fileId }) => fileId)])
+  await browserExpect(dialog.getByRole('textbox', { name: /Form name/u })).toHaveValue('Scanned application')
   await browserExpect(create).toBeEnabled()
   expect(await size()).toEqual(originals)
   expect(jobCalls).toBe(1)
@@ -3348,6 +3358,7 @@ const editorCases = [
   ['production', 'ai review'], ['vite', 'ai review'],
   ['production', 'pdf digitization'], ['vite', 'pdf digitization'],
   ['production', 'scan digitization'], ['vite', 'scan digitization'],
+  ['production', 'docx digitization'], ['vite', 'docx digitization'],
 ] as const
 
 const partition = process.env.WRONGFORM_DB_EDITOR_PARTITION
@@ -3361,7 +3372,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
 editorTest('opens, edits and reloads a real form in the %s builder (%s)', async (mode, scenario) => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-builder-editor-'))
   try {
-    const digitizes = scenario === 'pdf digitization' || scenario === 'scan digitization'
+    const digitizes = scenario === 'pdf digitization' || scenario === 'scan digitization' || scenario === 'docx digitization'
     const needsMedia = scenario === 'inspector coverage' || scenario === 'content blocks' || digitizes
     const plugins = [...(mode === 'production' ? [fields, functions, localeDefaults, display, validators] : [fields, localeDefaults, display, validators]),
       ...(needsMedia ? [storageLocal] : []), ...(scenario === 'suggestions' ? [coreLints] : [])]
@@ -3471,7 +3482,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
             return
           }
           if (digitizes) {
-            await checkDigitization(page, pool, tenantId, scenario === 'scan digitization')
+            await checkDigitization(page, pool, tenantId, scenario === 'scan digitization' ? 'images' : scenario === 'docx digitization' ? 'docx' : 'pdf')
             expect(errors).toEqual([])
             return
           }

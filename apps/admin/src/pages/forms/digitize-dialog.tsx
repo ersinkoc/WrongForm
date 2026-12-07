@@ -1,7 +1,7 @@
 import { approvedAiFormSchema } from '@wrongform/builder-react/ai'
 import type { ApprovedAiForm } from '@wrongform/builder-react/ai'
 import { readServerEvents } from '@wrongform/plugin-sdk'
-import { digitizeImageMaxPages, digitizeJobId, digitizeJobProgress, documentPdfSourceMaxBytes, privateImageMaxBytes, readFormJson, WrongformApiError } from '@wrongform/sdk'
+import { digitizeDocxMaxBytes, digitizeImageMaxPages, digitizeJobId, digitizeJobProgress, documentPdfSourceMaxBytes, privateImageMaxBytes, readFormJson, WrongformApiError } from '@wrongform/sdk'
 import type { DigitizeJobProgress, WrongformClient } from '@wrongform/sdk'
 import { Button, ChevronDownIcon, CloseIcon, Field, FileIcon, IconButton, Select } from '@wrongform/ui'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
@@ -18,7 +18,7 @@ type State = { kind: 'idle' } | { kind: 'uploading' } | { kind: 'scanning' }
   | { kind: 'preview'; proposal: Proposal } | { kind: 'error'; error: unknown }
 
 type LocalPage = { readonly file: File; readonly key: string }
-type Selection = { readonly kind: 'pdf'; readonly page: LocalPage } | { readonly kind: 'images'; readonly pages: readonly LocalPage[] }
+type Selection = { readonly kind: 'pdf' | 'docx'; readonly page: LocalPage } | { readonly kind: 'images'; readonly pages: readonly LocalPage[] }
 const imageTypes = new Map([['png', 'image/png'], ['jpeg', 'image/jpeg'], ['jpg', 'image/jpeg'], ['webp', 'image/webp']])
 
 function scannedPage(file: File): LocalPage | undefined {
@@ -103,9 +103,15 @@ export default function DigitizeDialog({ workspaceId, storageKey, disabled, onAp
   function selectFiles(files: FileList | readonly File[] | null) {
     if (!files?.length || locked) return
     const [first] = files
-    if (files.length === 1 && first && /\.pdf$/iu.test(first.name) && first.size > 0 && first.size <= documentPdfSourceMaxBytes) {
-      updateSelection({ kind: 'pdf', page: { file: first, key: crypto.randomUUID() } })
-      return
+    if (files.length === 1 && first && first.size > 0) {
+      if (/\.pdf$/iu.test(first.name) && first.size <= documentPdfSourceMaxBytes) {
+        updateSelection({ kind: 'pdf', page: { file: first, key: crypto.randomUUID() } })
+        return
+      }
+      if (/\.docx$/iu.test(first.name) && first.size <= digitizeDocxMaxBytes) {
+        updateSelection({ kind: 'docx', page: { file: first, key: crypto.randomUUID() } })
+        return
+      }
     }
     const added = Array.from(files, scannedPage)
     if (pages.length + added.length > digitizeImageMaxPages || !added.every(page => page !== undefined)) {
@@ -152,13 +158,15 @@ export default function DigitizeDialog({ workspaceId, storageKey, disabled, onAp
 
   async function uploadSelection(workspace: string, selection: Selection, signal: AbortSignal) {
     setState({ kind: 'uploading' })
-    const pdf = selection.kind === 'pdf'
-    const pages = pdf ? [selection.page] : selection.pages
+    const pages = selection.kind === 'images' ? selection.pages : [selection.page]
+    const upload = selection.kind === 'images' ? client.uploadDigitizeImageSource
+      : selection.kind === 'pdf' ? client.uploadDigitizePdfSource : client.uploadDigitizeDocxSource
+    const status = selection.kind === 'images' ? client.digitizeImageSource
+      : selection.kind === 'pdf' ? client.digitizePdfSource : client.digitizeDocxSource
     const uploaded = []
     for (const { file, key } of pages) {
       signal.throwIfAborted()
-      uploaded.push(await (pdf ? client.uploadDigitizePdfSource(workspace, file, key, signal)
-        : client.uploadDigitizeImageSource(workspace, file, key, signal)))
+      uploaded.push(await upload(workspace, file, key, signal))
     }
     let sources = uploaded
     while (true) {
@@ -168,8 +176,7 @@ export default function DigitizeDialog({ workspaceId, storageKey, disabled, onAp
       setState({ kind: 'scanning' })
       await delay(1_200)
       signal.throwIfAborted()
-      sources = await Promise.all(sources.map(source => source.status !== 'quarantined' ? source
-        : pdf ? client.digitizePdfSource(workspace, source.fileId, signal) : client.digitizeImageSource(workspace, source.fileId, signal)))
+      sources = await Promise.all(sources.map(source => source.status !== 'quarantined' ? source : status(workspace, source.fileId, signal)))
     }
   }
 
@@ -184,7 +191,8 @@ export default function DigitizeDialog({ workspaceId, storageKey, disabled, onAp
         const ids = await uploadSelection(workspaceId, selected, controller.signal)
         const [fileId] = ids
         if (!fileId) throw new Error('Digitization requires a private source')
-        const input = { workspaceId, locale: formLocale, ...(selected.kind === 'pdf' ? { fileId } : { imageIds: ids }) }
+        const source = selected.kind === 'images' ? { imageIds: ids } : selected.kind === 'pdf' ? { fileId } : { docxId: fileId }
+        const input = { workspaceId, locale: formLocale, ...source }
         const accepted = await client.startDigitizeJob(input, keyFor({ ...input, attempt: retryNumber.current }), controller.signal)
         controller.signal.throwIfAborted()
         id = accepted.id
@@ -224,7 +232,7 @@ export default function DigitizeDialog({ workspaceId, storageKey, disabled, onAp
           event.preventDefault()
           selectFiles(event.dataTransfer.files)
         }}>
-        <input id={fileInput} type="file" multiple accept=".pdf,.png,.jpeg,.jpg,.webp,application/pdf,image/png,image/jpeg,image/webp"
+        <input id={fileInput} type="file" multiple accept=".pdf,.docx,.png,.jpeg,.jpg,.webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg,image/webp"
           aria-label={t('forms.digitizePickFile')} aria-describedby={fileLimits} disabled={locked} className="sr-only"
           onChange={event => {
             selectFiles(event.currentTarget.files)
@@ -235,7 +243,7 @@ export default function DigitizeDialog({ workspaceId, storageKey, disabled, onAp
             <FileIcon width={20} height={20} />
           </span>
           <span className="min-w-0">
-            <span className="block min-w-0 break-words text-sm font-semibold">{selected?.kind === 'pdf' ? selected.page.file.name : t(pages.length ? 'forms.digitizeAddPages' : 'forms.digitizePickFile')}</span>
+            <span className="block min-w-0 break-words text-sm font-semibold">{selected && selected.kind !== 'images' ? selected.page.file.name : t(pages.length ? 'forms.digitizeAddPages' : 'forms.digitizePickFile')}</span>
             <span id={fileLimits} className="mt-1 block text-xs text-(--wf-color-muted)">{t('forms.digitizeFileLimits')}</span>
           </span>
         </span>
