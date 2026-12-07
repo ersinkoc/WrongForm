@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { builderChatThreadIdSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, nodeIdSchema } from '@wrongform/builder-core'
 import { catalogProperties, collectTranslationSources } from '@wrongform/builder-core/ai'
-import { aiRuleProposal, aiRuleRequest, aiTemplateProposal, aiTemplateRequest, aiTranslationGlossarySchema, aiTranslationProposal, aiTranslationRequest, can, localeSchema,
+import { aiFormReview, aiFormReviewRequest, aiRuleProposal, aiRuleRequest, aiTemplateProposal, aiTemplateRequest, aiTranslationGlossarySchema, aiTranslationProposal, aiTranslationRequest, can, localeSchema,
   maxAiTranslationRows, maxAiTranslationSources, nodeTypeSchema, WfError } from '@wrongform/kernel'
 import type { AiTranslationProposal, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
@@ -22,6 +22,7 @@ import { createBuilderAiLoop } from './builder-loop.js'
 import type { BuilderAiEvent, BuilderAiInput } from './builder-loop.js'
 import { appendBuilderThread, builderThreadContext, builderThreadOwner, builderThreadTag, listBuilderThreads, readBuilderThread, requireThreadRoom, startBuilderThread } from './builder-threads.js'
 import { withAiCancellation } from './cancellation.js'
+import { reviewFormDraft } from './lint.js'
 import { proposeBuilderRule } from './rule.js'
 import { proposePdfTemplate } from './template.js'
 import { translateBuilderTexts } from './translate.js'
@@ -173,6 +174,31 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
         return jsonResponse(proposal, 200, noStore)
       } catch (error) {
         if (timeout.aborted) throw new WfError('http.request_timeout', 'The AI provider took too long to propose a rule')
+        throw error
+      }
+    }),
+    jsonBodyRoute({
+      path: '/api/v1/forms/{id}/ai/lint', method: 'post', operationId: 'reviewAiForm', summary: 'Review a saved form draft',
+      authentication: 'required', parameters: [id], body: aiFormReviewRequest, maxBodyBytes: 16_384,
+      responses: { 200: { description: 'Unapplied form review suggestions', schema: aiFormReview } },
+    }, async ({ request, params }, input) => {
+      const formId = formIdSchema.parse(params.id)
+      const prepared = await withScope(async (tx, scope) => {
+        const draft = await readAiDraft(tx, scope, formId, input.rev)
+        if (!draft.schema.settings.locales.includes(input.locale)) throw new WfError('validation.failed', 'Choose an enabled form language')
+        return { draft, scope }
+      })
+      const timeout = AbortSignal.timeout(120_000)
+      const signal = AbortSignal.any([request.signal, timeout])
+      try {
+        const review = await withAiCancellation(signal, () => reviewFormDraft(gateway, prepared.scope, prepared.draft, input, signal))
+        await withScope(async (tx, scope) => {
+          const draft = await readAiDraft(tx, scope, formId, input.rev)
+          if (draft.workspaceId !== prepared.draft.workspaceId) throw new WfError('conflict.stale', 'The form workspace has changed')
+        })
+        return jsonResponse(review, 200, noStore)
+      } catch (error) {
+        if (timeout.aborted) throw new WfError('http.request_timeout', 'The AI provider took too long to review the form')
         throw error
       }
     }),

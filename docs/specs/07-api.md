@@ -613,6 +613,8 @@ Toplu belge isteği tek bir formda 1–1.000 güncel yanıtı numara sırasıyla
 
 ### 4.8 AI (Faz 2, Faz 5)
 
+`POST /api/v1/forms/{id}/ai/lint` kaydedilmiş `rev` ve etkin `locale` ile kategorili inceleme önerileri döndürür. Kuruluşta `ai:use` ve çalışma alanında `forms:edit` gerekir. Güncel olmayan revizyon `409 conflict.stale` döndürür. Geçerli düzeltme etkin dilde tek `node.set` etiket veya açıklama işlemidir. Öneriler bu uçta uygulanmaz. Bkz. [ADR 0633](../adr/0633-builder-ai-review-proposals.md).
+
 | Metot ve yol | İzin |
 | --- | --- |
 | `POST /api/v1/ai/builder/generate` | `ai:use` + çalışma alanında `forms:create`. `{ prompt, locale, workspaceId, mode? }` → SSE. `mode` varsayılanı `single`. |
@@ -623,7 +625,7 @@ Toplu belge isteği tek bir formda 1–1.000 güncel yanıtı numara sırasıyla
 | `POST /api/v1/ai/digitize` | `ai:use` — `{ fileId }` → iş (job) |
 | `POST /api/v1/forms/:id/ai/template` | Kuruluşta `ai:use` ve çalışma alanında `forms:read` ile `documents:manage`. `{ rev, locale, instruction }` → `{ rev, definition }`. |
 | `POST /api/v1/forms/:id/ai/translate` | Kuruluşta `ai:use` ve çalışma alanında `forms:edit`. `{ rev, targetLocales, sourceIds? }` → `{ rev, rows }`. |
-| `POST /api/v1/forms/:id/ai/lint` | `ai:use` |
+| `POST /api/v1/forms/:id/ai/lint` | `ai:use` + `forms:edit` |
 | `POST /api/v1/submissions/:id/ai/:feature` | `ai:use` — `extract` \| `summarize` \| `classify` |
 | `POST /api/v1/forms/:id/ai/rule` | Kuruluşta `ai:use` ve çalışma alanında `forms:edit`. `{ nodeId, setting, rev, instruction }` → `{ rev, expression, explanation }`. |
 | `POST /api/v1/forms/:id/ai/ask` | Kuruluşta `ai:use` ve formun çalışma alanında `submissions:read` — `{ question }` → `{ title, chart, answer, columns, rows, suppressed }` |

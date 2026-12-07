@@ -68,6 +68,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
         name: 'greet', description: 'Provide a greeting.', features: ['builder.chat'],
         inputSchema: v.strictObject({ name: v.string().min(1) }), run: greet,
       })
+      let changedReviewDraft: string | undefined
       let changedRuleDraft: string | undefined
       let changedTranslationDraft: string | undefined
       let competing = 0
@@ -108,6 +109,20 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
             [tenantId, changedRuleDraft])
           expect(request.responseFormat?.type).toBe('json_schema')
           yield { type: 'text', delta: '{"expression":"true","explanation":"Misleading model explanation"}' }
+        } else if (feature === 'builder.lint') {
+          if (changedReviewDraft) await pool.query('UPDATE core.forms SET draft_rev = draft_rev + 1 WHERE tenant_id = $1 AND id = $2',
+            [tenantId, changedReviewDraft])
+          const context = v.object({ locale: v.string(), form: v.string() }).parse(JSON.parse(String(instruction)))
+          expect(context.locale).toBe('en')
+          expect(request.responseFormat?.type).toBe('json_schema')
+          const nodeId = /nd_[0-9A-HJKMNP-TV-Z]{26}/u.exec(context.form)?.[0] ?? expect.unreachable('Expected the field in saved form context')
+          const clear = { nodeId, category: 'clarity', severity: 'info', message: 'Explain what contact means.',
+            replacement: { field: 'label', text: 'Contact name' } }
+          yield { type: 'text', delta: JSON.stringify({ suggestions: [
+            clear, clear, { ...clear, nodeId: newId('nd') },
+            { ...clear, category: 'privacy', message: 'Review privacy wording.', replacement: { field: 'label', text: 'Contact {{ key }}' } },
+            { ...clear, category: 'validation', message: 'Provide instructions if the field is required.', replacement: undefined },
+          ] }) }
         } else if (feature === 'builder.translate') {
           if (changedTranslationDraft) await pool.query('UPDATE core.forms SET draft_rev = draft_rev + 1 WHERE tenant_id = $1 AND id = $2',
             [tenantId, changedTranslationDraft])
@@ -415,6 +430,35 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
         expect(chat).toHaveBeenCalledTimes(callsBeforeTranslation + 3)
         expect(await pool.query("SELECT prompt_version FROM core.ai_jobs WHERE tenant_id = $1 AND feature = 'builder.translate' AND prompt_id = 'builder.translate'",
           [tenantId])).toEqual([{ prompt_version: 1 }, { prompt_version: 1 }, { prompt_version: 1 }])
+
+        const review = { rev: 3, locale: 'en' }
+        const reviewPath = '/forms/' + createdId + '/ai/lint'
+        const callsBeforeReview = chat.mock.calls.length
+        await permissions(['ai:use', 'forms:read'])
+        expect((await post(reviewPath, review)).status).toBe(403)
+        await permissions(['forms:edit', 'forms:read'])
+        expect((await post(reviewPath, review)).status).toBe(403)
+        await permissions(configured)
+        expect((await post('/forms/' + foreignForm + '/ai/lint', review)).status).toBe(404)
+        expect((await post(reviewPath, { ...review, rev: 2 })).status).toBe(409)
+        expect((await post(reviewPath, { ...review, locale: 'it' })).status).toBe(422)
+        expect(chat).toHaveBeenCalledTimes(callsBeforeReview)
+        const beforeReview = await readTranslatedDraft()
+        const reviewed = await post(reviewPath, review)
+        const reviewBody: unknown = await reviewed.json()
+        expect(reviewed.status, JSON.stringify(reviewBody)).toBe(200)
+        expect(reviewed.headers.get('Cache-Control')).toBe('no-store')
+        expect(reviewBody).toEqual({ rev: 3, suggestions: [
+          { id: 'review-1', nodeId: rule.nodeId, category: 'clarity', severity: 'info', message: 'Explain what contact means.',
+            ops: [{ kind: 'node.set', nodeId: rule.nodeId, path: ['label', 'en'], value: 'Contact name' }] },
+          { id: 'review-2', nodeId: rule.nodeId, category: 'privacy', severity: 'info', message: 'Review privacy wording.' },
+          { id: 'review-3', nodeId: rule.nodeId, category: 'validation', severity: 'info', message: 'Provide instructions if the field is required.' },
+        ] })
+        expect(await readTranslatedDraft()).toEqual(beforeReview)
+        changedReviewDraft = createdId
+        expect((await post(reviewPath, review)).status).toBe(409)
+        expect(await pool.query("SELECT prompt_version FROM core.ai_jobs WHERE tenant_id = $1 AND feature = 'builder.lint' AND prompt_id = 'builder.lint'",
+          [tenantId])).toEqual([{ prompt_version: 1 }, { prompt_version: 1 }])
       } finally { await server.stop() }
     } finally { await kernel.stop() }
   })
