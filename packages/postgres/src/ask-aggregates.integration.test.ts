@@ -131,6 +131,28 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and runs bo
       expect(expiredResult.status).toBe(409)
       expect(await expiredResult.json()).toMatchObject({ code: 'conflict.stale' })
       expect(chat).toHaveBeenCalledTimes(6)
+
+      await publish(versionId)
+      duringCall = undefined
+      const invalid = { ...plan, query: { invalid: 'do-not-echo-model-output' } }
+      produce = [invalid, plan, answer]
+      const recovered = await ask()
+      expect(recovered.status).toBe(200)
+      expect(chat).toHaveBeenCalledTimes(9)
+      const corrected = chat.mock.calls[7]?.[1]
+      expect(JSON.stringify(corrected?.messages)).toContain('Return a single JSON object')
+      expect(JSON.stringify(corrected?.messages)).not.toMatch(/do-not-echo-model-output|private-ask-canary/)
+
+      produce = [invalid, plan, answer]
+      duringCall = () => publish(newerVersion)
+      expect((await ask()).status).toBe(409)
+      expect(chat).toHaveBeenCalledTimes(10)
+
+      await publish(versionId)
+      duringCall = undefined
+      produce = [invalid, invalid, plan, answer]
+      expect((await ask()).status).toBe(500)
+      expect(chat).toHaveBeenCalledTimes(12)
     } finally { await kernel.stop() }
   })
 }, 20_000)

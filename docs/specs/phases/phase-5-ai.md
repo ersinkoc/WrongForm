@@ -220,7 +220,7 @@ Toplama sözleşmesi Faz 3 alan ve filtre adlarını kullanır. En çok iki fark
 4. Ham yanıt satırları modele **asla** gönderilmez. 1–2 kayıt içeren grupların etiketleri ve değerleri sonuçtan çıkarılır ve yalnız `suppressed` işareti gösterilir. Alan kullanan metrikte üçten az katkı varsa hücre `null` olur. Bu sürümde eşik her kuruluşta uygulanır. Bkz. [ADR 0602](../../adr/0602-aggregate-disclosure-rules.md).
 5. Yanıtlar ekranında yetkili kullanıcı soru iletişim kutusunu açar. Türkçe ve İngilizce örnek sorular düzenlenebilir. Model açıklamasıyla birlikte maskeli tablo ve uygun grafik görünür. Tablo her zaman klavyeyle erişilebilir. Sonucu panoya widget olarak ekleme Faz 8'de yapılır. Bkz. [ADR 0604](../../adr/0604-inbox-aggregate-results.md).
 
-- Sorgu planına isteğin UTC takvim yılı ve günü eklenir. Yıl belirtilmeyen ay veya çeyrek bu yıl içinde değerlendirilir. Belirli bir dönem filtre, dönem başına istenen sonuç gruptur. Yanıt sayısı ölçüsü alan kullanmaz. İstem örnekleri bu ayrımı ve kategori iç değerlerini gösterir. Bkz. [ADR 0621](../../adr/0621-aggregate-calendar-planning.md).
+- Sorgu planına isteğin UTC takvim yılı ve günü eklenir. Yıl belirtilmeyen ay veya çeyrek bu yıl içinde değerlendirilir. Belirli bir dönem filtre, dönem başına istenen sonuç gruptur. Yanıt sayısı ölçüsü alan kullanmaz. İstem örnekleri bu ayrımı ve kategori iç değerlerini gösterir. Bkz. [ADR 0621](../../adr/0621-aggregate-calendar-planning.md). Tamamlanmış ilk model yanıtı plan şemasına uymuyorsa güncel yetki ve yayın yeniden denetlenir. Bir sonraki istek yalnız şema düzeltme açıklaması ve önceki güvenli bağlamı alır. Bkz. [ADR 0656](../../adr/0656-aggregate-plan-schema-retry.md).
 
 ### 2.5 Kota, maliyet, BYOK
 
@@ -970,6 +970,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: `apps/server/src/services/ai/ask.ts`, `prompts/data.ask/plan/2.md`, gerçek model değerlendirmesi
 - Kabul kriterleri: Yıl belirsizliği UTC takvim bağlamıyla çözülür. Belirli tarih aralığı yeni bir boyut oluşturmaz. Yanıt sayısı dolu veya benzersiz alan değeri sayısı yerine alan belirtilmeyen count kullanır. Kayıtlı eşleşmeler ve koruma kontrolleri değişmez.
 - Doğrulama: İkinci istem sürümünün 60 vakalık yerel koşusu 10 doğru tablo ve sıfır gizlilik işareti verdi. Önceki sürüm 0 doğru tablo üretti. Yanlış ölçüler ve gruplama vakaları açık.
+
+### P5-T11h — Tamamlanmış bozuk planı modelde bir kez düzelt
+- [x] Durum
+- Bağımlılık: P5-T11e
+- Referans: §2.4.g, ADR 0656
+- Dosyalar: toplama planı akışı, HTTP ve PostgreSQL kabul testi
+- Kabul kriterleri: Yalnız tamamlanmış geçersiz plan bir kez düzeltilir. Ara yayın veya yetki değişirse düzeltme durur. İzin verilmeyen alanı isteyen geçerli plan ve sağlayıcı hatası mevcut durumu korur. SQL ve açıklama yalnız onaylanmış planla ilerler.
+- Doğrulama: Gerçek PostgreSQL ve HTTP akışında tek düzeltme, bozuk yanıtın dışarı gönderilmemesi, yayın değişiminde durma ve yetkisiz alanın yeniden denenmemesi geçti. 60 kayıtlı soru aynı tabloyu, sıfır veri işaretiyle üretti.
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [ ] Durum

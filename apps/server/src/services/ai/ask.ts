@@ -34,8 +34,14 @@ const builtInLabels = new Map<QueryField, { en: string; tr: string }>([
   ['updatedAt', { en: 'Updated', tr: 'Güncelleme tarihi' }],
 ])
 
+class InvalidAggregatePlan extends WfError {
+  constructor() { super('ai.provider_failed', 'The AI provider returned an invalid aggregate result') }
+}
+
+const planCorrection = 'Return a single JSON object matching the plan schema. Include one query, an allowed chart, and a title. Use only fields in the current catalog.'
+
 async function requestStructured<T>(gateway: Gateway, scope: AiGatewayScope, stage: 'plan' | 'answer',
-  schema: v.Schema<T, unknown, unknown>, values: Values, signal: AbortSignal): Promise<T> {
+  schema: v.Schema<T, unknown, unknown>, values: Values, signal: AbortSignal, correction = false): Promise<T> {
   if (Buffer.byteLength(JSON.stringify(values)) > maxInputBytes) {
     throw new WfError('validation.ai_aggregate_context', stage === 'plan'
       ? 'The form has too much field metadata for the model' : 'The aggregate result is too large. Ask a narrower question.')
@@ -43,7 +49,8 @@ async function requestStructured<T>(gateway: Gateway, scope: AiGatewayScope, sta
   const version = stage === 'plan' ? 2 : 1
   const prompt = await loadPrompt(new URL(`./prompts/data.ask/${stage}/${version}.md`, import.meta.url), 'data.ask', version)
   const stream = gateway.chat({ ...scope, prompt: { id: `${prompt.id}.${stage}`, version: prompt.version } }, {
-    feature: 'data.ask', messages: [{ role: 'system', content: prompt.text }], responseData: { values, sensitive: [] },
+    feature: 'data.ask', messages: [{ role: 'system', content: prompt.text },
+      ...(correction ? [{ role: 'user' as const, content: planCorrection }] : [])], responseData: { values, sensitive: [] },
     responseFormat: { type: 'json_schema', schema: jsonSchema.parse(schema.toJSONSchema()) },
     maxOutputTokens: stage === 'plan' ? 1_800 : 800, stream: false, signal,
   })
@@ -56,6 +63,7 @@ async function requestStructured<T>(gateway: Gateway, scope: AiGatewayScope, sta
       fragments.push(chunk.delta)
     } else if (chunk.type === 'done') {
       try { return schema.parse(JSON.parse(fragments.join(''))) } catch {
+        if (stage === 'plan') throw new InvalidAggregatePlan()
         throw new WfError('ai.provider_failed', 'The AI provider returned an invalid aggregate result')
       }
     } else if (chunk.type === 'toolCall') {
@@ -113,8 +121,15 @@ export function createAskAggregateRoute(kernel: AskKernel, gateway: Gateway): Ht
       field, kind: entry.column.kind, label: label(catalog, field, locale, fallback),
       ...(entry.choices && { options: [...entry.choices].map(([value, label]) => ({ value, label })) }),
     }))
-    const { query, chart, title } = await requestStructured(gateway, scope, 'plan', planSchema,
-      { question, locale, fields: available, calendar: { date: scope.now.toISOString().slice(0, 10), year: scope.now.getUTCFullYear(), timeZone: 'UTC' } }, request.signal)
+    const calendar = { date: scope.now.toISOString().slice(0, 10), year: scope.now.getUTCFullYear(), timeZone: 'UTC' }
+    const planValues = { question, locale, fields: available, calendar }
+    const firstPlan = requestStructured(gateway, scope, 'plan', planSchema, planValues, request.signal)
+    const { query, chart, title } = await firstPlan.catch(async (error: unknown) => {
+      if (!(error instanceof InvalidAggregatePlan)) throw error
+      request.signal.throwIfAborted()
+      await withScope((tx, current) => authorizedForm(tx, current, formId, form))
+      return requestStructured(gateway, scope, 'plan', planSchema, planValues, request.signal, true)
+    })
 
     const table = await withScope(async (tx, current) => {
       request.signal.throwIfAborted()
