@@ -561,6 +561,8 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 | `POST /api/v1/document-templates/:id/preview` | `documents:manage` ve `forms:read` — `{ formId?, locale?, submissionId? \| sampleValues? }` → özel `application/pdf`. Ortak şablonda form bağlamı gerekir. Yanıt seçeneği ayrıca `submissions:read` ve `documents:read` ister. |
 | `POST /api/v1/forms/:id/draft/print-preview` | `forms:read` — `{ rev, locale?, sampleValues?, definition?, layout?, submissionId? }` → `{ rev, pages }`. Çalışma kopyası için ayrıca `documents:manage`. `submissionId` yalnız `definition` ile ve `sampleValues` olmadan, aynı formda `submissions:read` ile `documents:read` izinleriyle kullanılır. |
 | `GET /api/v1/forms/:id/draft/pdf-elements` | `forms:read` ve `documents:manage` — etkin PDF öğeleri ve JSON varsayılanları |
+| `GET /api/v1/forms/:id/draft/digitized-overlay` | `forms:read` — aynı kaynağın güncel kimlik ve belge izinleriyle açılıp açılamadığı |
+| `POST /api/v1/forms/:id/draft/digitized-overlay` | İş sahibi, `ai:use`, `forms:create`, `forms:read` ve `documents:manage` — `{ rev }` ile özel kaynak ve yerleşim adayları |
 | `GET /api/v1/forms/:id/draft/pdf-sources` | `forms:read` ve `documents:manage` — formun özel PDF kaynakları, sayfalı |
 | `POST /api/v1/forms/:id/draft/pdf-sources` | `forms:read` ve `documents:manage` — `application/pdf`, `X-WF-Filename`, `Idempotency-Key`, en çok 20 MiB |
 | `GET /api/v1/forms/:id/draft/pdf-sources/:fileId` | `forms:read` ve `documents:manage` — kaynak durumu, temiz PDF için sayfalar ve AcroForm bilgisi |
@@ -590,6 +592,8 @@ Yerleşim provası aynı formda belge yönetim izni ister. Yayımlanmış şablo
 `kind` varsayılanı `designed` olan listeyi ve ilk yayını seçer. `overlay` liste ve yayın için `formId`, formda `forms:read` ve `documents:manage` erişimi ister. Yerleşim sürümü yalnız aynı formun temiz, özeti doğrulanmış PDF kaynağıyla yayımlanır. Kaynağın sayfa ölçüleri ve AcroForm bağları sağlayıcı tarafından denetlenir. Tür ilk yayından sonra sabittir. Arşiv ve sürüm geçişleri güncel ETag'i kullanır. Bkz. [ADR 0553](../adr/0553-versioned-overlay-templates.md).
 
 Tasarım şablonu yayımlanırken etkin yerleşim eklentisinin tanım şeması uygulanır. Form bağlı kayıtta çalışma alanındaki belge yönetim izni, kuruluş geneli kayıtta kuruluş yetkisi gerekir. Geçersiz ETag güncel sürümü değiştirmez. Yayımlanmış önceki sürümler saklanır. Bkz. [ADR 0520](../adr/0520-designed-template-publication.md).
+
+PDF dijitalleştirme kaynağı yalnız işin açtığı form ve güncel çalışma alanı için belge taslağına alınır. `GET` işlemin kullanılabilirliğini döndürür. `POST` güncel taslak revizyonunu doğrular, aynı özel PDF kopyasını tekrar kullanır ve kutuları fiziksel sayfa ölçüleriyle verir. Belge şablonu yayımlanmaz. Bkz. [ADR 0648](../adr/0648-private-digitized-overlay-draft.md).
 
 Form baskı önizlemesi taslağın güncel sürümünü ve örnek yanıtın basılabilir kapsamını kullanır. Formda seçilen şablon uygulanır. Gönderilen tasarım çalışma kopyası için belge yönetim yetkisi ayrıca doğrulanır. Örnek değerler en fazla 32.768 bayt, istek gövdesi en fazla 1 MiB olabilir. Önizleme belge ve yanıt kaydı yazmaz. Bkz. [ADR 0521](../adr/0521-designed-draft-preview.md).
 

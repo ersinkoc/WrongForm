@@ -584,11 +584,12 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: İki odaklı test görünür sayfa ölçüleri, onay alanı, değişen anahtar, tekrarlı etiket, hassas ve yeni alanların ayrımını doğruladı. Sunucu tip ve lint denetimi geçti.
 
 ### P5-T05l2 — Dijitalleştirilen PDF'yi belge taslağına özel kaynak olarak kopyala
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T05l1, P4-T08m5c
 - Referans: §2.4.a, `07 §4.7`, ADR 0648
 - Dosyalar: kapsamlı PDF kaynak bağlantısı, yönetim ucu, SDK ve gerçek PostgreSQL testi
 - Kabul kriterleri: Yalnız işi başlatan yetkili belge yöneticisi, aynı form revizyonu için kaynağı kopyalar. Tekrar aynı özel dosyayı döndürür. Kaynak baytları ya da depo anahtarı API yanıtına girmez.
+- Doğrulama: Gerçek PostgreSQL üzerinde belge yetkisi, revizyon çakışması, eşzamanlı tek kopya, kaynak bütünlüğü ve şablonun yayımlanmaması doğrulandı. 11 test ve tip/lint denetimi geçti.
 
 ### P5-T05l3 — Belge düzenleyicisinde taranmış yerleşimi aç
 - [ ] Durum

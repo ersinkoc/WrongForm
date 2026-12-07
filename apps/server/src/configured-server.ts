@@ -95,6 +95,7 @@ import { createAiPriceRoutes } from './services/ai/price-routes.js'
 import { createPlatformAiUsageRoute } from './services/ai/platform-usage.js'
 import { createAskAggregateRoute } from './services/ai/ask.js'
 import { createBuilderAiRoutes } from './services/ai/builder-routes.js'
+import { createDigitizedOverlayRoutes } from './services/ai/digitize/overlay-routes.js'
 import { createDigitizeJobRoutes } from './services/ai/digitize/routes.js'
 import { createDigitizeJobWorker, registerDigitizeRequests, startDigitizeWorker } from './services/ai/digitize/worker.js'
 import { createDigitizeSourceRoutes } from './services/ai/digitize/sources.js'
@@ -419,6 +420,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             ...createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl: config.publicUrl }),
             ...createFormMediaRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl, scanFiles: scan !== undefined }),
             ...createPdfOverlaySourceRoutes({ kernel, storage, scanFiles: scan !== undefined }),
+            ...createDigitizedOverlayRoutes({ kernel, storage, scanFiles: scan !== undefined }),
             ...createDigitizeSourceRoutes({ kernel, storage, scanFiles: scan !== undefined }),
             ...createThemeMediaRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl, scanFiles: scan !== undefined }),
             createRespondentMediaRoute({ database, kernel, storage, masterKey, publicUrl: config.publicUrl }),

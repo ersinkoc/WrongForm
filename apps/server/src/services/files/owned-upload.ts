@@ -6,7 +6,8 @@ import type { UploadStorage } from './upload-records.js'
 export async function storeOwnedUpload(tx: OutboxTransaction, scope: EventOrigin & { readonly tenantId: string },
   kernel: Pick<WrongformKernel, 'hooks'>, storage: UploadStorage, owner: { readonly type: 'form_media' | 'theme' | 'template' | 'ai'; readonly id: string },
   input: { readonly name: string; readonly mime: string; readonly size: number; stream(): ReadableStream<Uint8Array> },
-  scanFiles: boolean, rejectionMessage: string) {
+  scanFiles: boolean, rejectionMessage: string,
+  link?: (file: { readonly fileId: string }) => Promise<void>) {
   const { tenantId, now } = scope
   const { name, mime, size } = input
   const fileId = newId('fil')
@@ -31,6 +32,7 @@ export async function storeOwnedUpload(tx: OutboxTransaction, scope: EventOrigin
     await tx.emit('file.uploaded', data, eventScope)
     if (scan) await tx.emit('file.scan_requested', data, eventScope)
     if (status === 'clean') await tx.emit('file.accepted', data, eventScope)
+    await link?.(file)
   } catch (error) {
     await storage.driver.delete(storageKey).catch(() => {})
     throw error

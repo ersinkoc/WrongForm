@@ -24,6 +24,7 @@ export const aiDigitizeJobs = core.table('ai_digitize_jobs', {
   createdAt: timestamptz('created_at').notNull(),
   completedAt: timestamptz('completed_at'),
   appliedFormId: text('applied_form_id'),
+  overlayFileId: text('overlay_file_id'),
 }, table => [
   check('ai_digitize_jobs_id_check', sql`${table.id} ~ '^aij_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('ai_digitize_jobs_requested_by_kind_check', sql`${table.requestedByKind} IN ('user', 'apiKey')`),
@@ -51,6 +52,10 @@ export const aiDigitizeJobs = core.table('ai_digitize_jobs', {
     foreignColumns: [forms.tenantId, forms.id] }),
   check('ai_digitize_jobs_applied_form_check', sql`${table.appliedFormId} IS NULL OR ${table.status} = 'ready'`),
   uniqueIndex('ai_digitize_jobs_applied_form_idx').on(table.tenantId, table.appliedFormId).where(sql`${table.appliedFormId} IS NOT NULL`),
+  foreignKey({ name: 'ai_digitize_jobs_overlay_file_fkey', columns: [table.tenantId, table.overlayFileId],
+    foreignColumns: [files.tenantId, files.id] }),
+  check('ai_digitize_jobs_overlay_file_check', sql`${table.overlayFileId} IS NULL OR ${table.appliedFormId} IS NOT NULL`),
+  uniqueIndex('ai_digitize_jobs_overlay_file_idx').on(table.tenantId, table.overlayFileId).where(sql`${table.overlayFileId} IS NOT NULL`),
   index('ai_digitize_jobs_file_idx').on(table.tenantId, table.fileId),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

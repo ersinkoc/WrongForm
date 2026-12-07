@@ -159,6 +159,22 @@ export const documentPdfInspectionSchema = v.strictObject({
 type DocumentPdfInspection = v.infer<typeof documentPdfInspectionSchema>
 const nullablePdfInspection: v.Schema<DocumentPdfInspection | null, unknown, unknown> = documentPdfInspectionSchema.nullable()
 export const documentPdfSourceDetailsSchema = documentPdfSourceSchema.extend({ inspection: nullablePdfInspection })
+
+export const digitizedOverlayAvailability = v.strictObject({ available: v.boolean() })
+const physicalLength = v.number().finite().positive()
+export const digitizedOverlayDraft = v.strictObject({
+  source: documentPdfSourceSchema,
+  placements: v.array(v.strictObject({
+    id: v.string().min(1).max(128), page: v.number().int().min(0).max(19),
+    rect: v.strictObject({ xPt: v.number().finite().min(0), yPt: v.number().finite().min(0), widthPt: physicalLength, heightPt: physicalLength }),
+    binding: v.discriminatedUnion('kind', [
+      v.strictObject({ kind: v.literal('field'), key: dataKeySchema }),
+      v.strictObject({ kind: v.literal('check'), key: dataKeySchema, equals: v.literal(true), mark: v.literal('check') }),
+    ]),
+  })).max(1_000),
+  skipped: v.number().int().nonnegative(),
+})
+
 export type DocumentPdfSource = v.infer<typeof documentPdfSourceSchema>
 
 export const draftPrintTemplate = v.strictObject({ id: documentTemplateIdSchema, name: v.string().min(1) })

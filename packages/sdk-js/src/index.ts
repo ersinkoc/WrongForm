@@ -556,6 +556,14 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       const { documentPdfElementsSchema } = await import('@wrongform/schema/inbox')
       return json(send(`${resource('/forms', formId)}/draft/pdf-elements`, 'GET', undefined, signal), documentPdfElementsSchema)
     },
+    async digitizedOverlayAvailability(formId: string, signal?: AbortSignal) {
+      const { digitizedOverlayAvailability } = await import('@wrongform/schema/inbox')
+      return json(send(`${resource('/forms', formId)}/draft/digitized-overlay`, 'GET', undefined, signal), digitizedOverlayAvailability)
+    },
+    async prepareDigitizedOverlay(formId: string, rev: number, signal?: AbortSignal) {
+      const { digitizedOverlayDraft } = await import('@wrongform/schema/inbox')
+      return json(send(`${resource('/forms', formId)}/draft/digitized-overlay`, 'POST', { rev }, signal), digitizedOverlayDraft)
+    },
     async pdfOverlaySources(formId: string, cursor?: string | null, signal?: AbortSignal) {
       const { documentPdfSourcesSchema } = await import('@wrongform/schema/inbox')
       return json(send(withCursor(pdfSources(formId), cursor), 'GET', undefined, signal), documentPdfSourcesSchema)
