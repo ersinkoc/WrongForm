@@ -615,6 +615,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Kabul kriterleri: Kullanıcı önerilen alan kutularını mevcut PDF'de görür. Yerel düzenlemeler ve yayımlanmış şablon kullanıcı eylemi olmadan değiştirilmez.
 - Doğrulama: Üç Chromium akışı geçti. Tarama kutusu açıldı, yerel kutu hareketi tekrar açmada korundu ve belge şablonu yayımlanmadı. Yönetim tip ve lint denetimi geçti.
 
+### P5-T05m — Dijitalleştirme için 25 sentetik form üret ve ölç
+- [ ] Durum
+- Bağımlılık: P5-T05d3
+- Referans: §2.4.a, §2.6, ADR 0650
+- Dosyalar: PDF ve görüntü veri seti, alan eşleme puanı ve değerlendirme komutu
+- Kabul kriterleri: 25 form kendi sentetik kaynaklarından yeniden üretilebilir. Alan F1 ve tip doğruluğu gerçek seçili modelde ölçülür. Kayıtlı koşu ağ sağlayıcısına bağlanmadan puanlama ve yanıt doğrulamasını çalıştırır.
+- Ara doğrulama: Kayıtlı koşu 25 dosya ve 126 etiketle geçti. Kayıtlı rapor gerçek model performansını ölçmez. Referans koşusu yerel görsel sağlayıcıyla çalıştırılıyor.
+
 ### P5-T06 — Doğal dilde kural ve ifade açıklayıcı
 - [ ] Durum
 - Bağımlılık: P5-T03
