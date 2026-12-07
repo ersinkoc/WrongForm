@@ -554,6 +554,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Kabul kriterleri: 30 üretim ve 30 düzenlemede geçerli çıktı ile beklenen davranış ayrı ayrı ölçülür. Aynı seçili referans model ve özellik denetimleriyle eşikler raporlanır.
 - Araç uyarlamasından sonraki ölçümde 60 istek ayrıştırma aşamasını geçti. Ollama 4.096 token bağlam sınırı nedeniyle her isteği üretimden önce reddetti. [Bağlam raporu](../../ai-evals/builder-qwen3-4b-instruct-context-baseline.md)
 - Yapılandırılmış araç koşusunda 60 vaka tamamlandı. 52 geçerli öneri ve 41 tam eşleşme ölçüldü. Üretimde 27 geçerli ve 16 tam eşleşme vardı. Düzenlemede 25 geçerli önerinin tamamı eşleşti; çıktı QR ayarına ilişkin beş öneri reddedildi. 57 geçerli ve 51 tam eşleşme eşikleri açık kalır. [Yapılandırılmış öneri raporu](../../ai-evals/builder-qwen3-4b-instruct-structured.md)
+- Dil ve çıktı QR düzeltmeleriyle 60 vakada 57 geçerli öneri ve 49 tam eşleşme ölçüldü. 30 düzenlemenin tamamı ilk denemede eşleşti. Üretimde 27 geçerli ve 19 tam eşleşme vardı. Geçerlilik eşiği karşılandı; tam eşleşme hedefi 51 vaka. [Dil ve QR ölçümü](../../ai-evals/builder-qwen3-4b-instruct-languages-and-qr.md)
 
 ### P5-T04g — Kural ve sınıflandırma değerlendirmelerini kesintiden sonra sürdür
 - [x] Durum
