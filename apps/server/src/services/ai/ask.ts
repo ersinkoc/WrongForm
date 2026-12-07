@@ -13,7 +13,7 @@ import type { FormScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 import { submissionAggregateCatalog } from '../submissions/aggregate-catalog.js'
 import type { SubmissionAggregateCatalog, SubmissionAggregateScope } from '../submissions/aggregate-catalog.js'
-import { readSubmissionAggregate } from '../submissions/aggregate-compiler.js'
+import { CorrectableAggregateOperands, readSubmissionAggregate } from '../submissions/aggregate-compiler.js'
 import { readSubmissionPublication } from '../submissions/query-catalog.js'
 import type { AiGatewayScope, createAiGateway } from './gateway.js'
 import { loadPrompt } from './versioned-prompt.js'
@@ -38,10 +38,14 @@ class InvalidAggregatePlan extends WfError {
   constructor() { super('ai.provider_failed', 'The AI provider returned an invalid aggregate result') }
 }
 
-const planCorrection = 'Return a single JSON object matching the plan schema. Include one query, an allowed chart, and a title. Use only fields in the current catalog.'
+const planCorrections = {
+  schema: 'Return a single JSON object matching the plan schema. Include one query, an allowed chart, and a title. Use only fields in the current catalog.',
+  operands: 'Match each operation and value to its catalog field. Use a bucket for dates grouped by a calendar unit and omit buckets for categories. Use numeric fields for sum, average, minimum, and maximum. Use exact stored category values and UTC ISO timestamps for submitted or updated dates.',
+} as const
+type PlanCorrection = keyof typeof planCorrections
 
 async function requestStructured<T>(gateway: Gateway, scope: AiGatewayScope, stage: 'plan' | 'answer',
-  schema: v.Schema<T, unknown, unknown>, values: Values, signal: AbortSignal, correction = false): Promise<T> {
+  schema: v.Schema<T, unknown, unknown>, values: Values, signal: AbortSignal, correction?: PlanCorrection): Promise<T> {
   if (Buffer.byteLength(JSON.stringify(values)) > maxInputBytes) {
     throw new WfError('validation.ai_aggregate_context', stage === 'plan'
       ? 'The form has too much field metadata for the model' : 'The aggregate result is too large. Ask a narrower question.')
@@ -50,7 +54,7 @@ async function requestStructured<T>(gateway: Gateway, scope: AiGatewayScope, sta
   const prompt = await loadPrompt(new URL(`./prompts/data.ask/${stage}/${version}.md`, import.meta.url), 'data.ask', version)
   const stream = gateway.chat({ ...scope, prompt: { id: `${prompt.id}.${stage}`, version: prompt.version } }, {
     feature: 'data.ask', messages: [{ role: 'system', content: prompt.text },
-      ...(correction ? [{ role: 'user' as const, content: planCorrection }] : [])], responseData: { values, sensitive: [] },
+      ...(correction ? [{ role: 'user' as const, content: planCorrections[correction] }] : [])], responseData: { values, sensitive: [] },
     responseFormat: { type: 'json_schema', schema: jsonSchema.parse(schema.toJSONSchema()) },
     maxOutputTokens: stage === 'plan' ? 1_800 : 800, stream: false, signal,
   })
@@ -117,28 +121,37 @@ export function createAskAggregateRoute(kernel: AskKernel, gateway: Gateway): Ht
       return { form, scope, ...await publishedCatalog(tx, kernel, form, scope.locale) }
     })
     const { locale } = scope
-    const available = [...catalog].map(([field, { column: { kind }, choices }]) => ({
-      field, kind, label: label(catalog, field, locale, fallback), numericMeasures: kind === 'number',
-      ...(kind === 'date' || kind === 'timestamp' ? { grouping: 'calendar' } :
-        kind === 'boolean' || choices ? { grouping: 'category' } : {}),
-      ...(choices && { options: [...choices].map(([value, label]) => ({ value, label })) }),
-    }))
     const calendar = { date: scope.now.toISOString().slice(0, 10), year: scope.now.getUTCFullYear(), timeZone: 'UTC' }
-    const planValues = { question, locale, fields: available, calendar }
-    const firstPlan = requestStructured(gateway, scope, 'plan', planSchema, planValues, request.signal)
-    const { query, chart, title } = await firstPlan.catch(async (error: unknown) => {
-      if (!(error instanceof InvalidAggregatePlan)) throw error
+    function planValues(source: SubmissionAggregateCatalog, languageFallback: string): Values {
+      const fields = [...source].map(([field, { column: { kind }, choices }]) => ({
+        field, kind, label: label(source, field, locale, languageFallback), numericMeasures: kind === 'number',
+        ...(kind === 'date' || kind === 'timestamp' ? { grouping: 'calendar' } :
+          kind === 'boolean' || choices ? { grouping: 'category' } : {}),
+        ...(choices && { options: [...choices].map(([value, label]) => ({ value, label })) }),
+      }))
+      return { question, locale, fields, calendar }
+    }
+    async function readPlan(values: Values, correction?: PlanCorrection) {
+      const { query, chart, title } = await requestStructured(gateway, scope, 'plan', planSchema, values, request.signal, correction)
+      const table = await withScope(async (tx, current) => {
+        request.signal.throwIfAborted()
+        const currentForm = await authorizedForm(tx, current, formId, form)
+        const publication = await publishedCatalog(tx, kernel, currentForm, locale)
+        const result = await readSubmissionAggregate(tx, currentForm, publication.catalog, query)
+        return { ...result, columns: columns(query, publication.catalog, locale, publication.fallback) }
+      })
+      return { chart, title, table }
+    }
+    const { chart, title, table } = await readPlan(planValues(catalog, fallback)).catch(async (error: unknown) => {
+      const correction = error instanceof InvalidAggregatePlan ? 'schema'
+        : error instanceof CorrectableAggregateOperands ? 'operands' : undefined
+      if (!correction) throw error
       request.signal.throwIfAborted()
-      await withScope((tx, current) => authorizedForm(tx, current, formId, form))
-      return requestStructured(gateway, scope, 'plan', planSchema, planValues, request.signal, true)
-    })
-
-    const table = await withScope(async (tx, current) => {
-      request.signal.throwIfAborted()
-      const currentForm = await authorizedForm(tx, current, formId, form)
-      const publication = await publishedCatalog(tx, kernel, currentForm, locale)
-      const result = await readSubmissionAggregate(tx, currentForm, publication.catalog, query)
-      return { ...result, columns: columns(query, publication.catalog, locale, publication.fallback) }
+      const publication = await withScope(async (tx, current) => {
+        const currentForm = await authorizedForm(tx, current, formId, form)
+        return publishedCatalog(tx, kernel, currentForm, locale)
+      })
+      return readPlan(planValues(publication.catalog, publication.fallback), correction)
     })
     const { answer } = await requestStructured(gateway, scope, 'answer', answerSchema,
       { question, locale, table }, request.signal)

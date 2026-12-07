@@ -12,6 +12,16 @@ const cell = v.union([v.string(), v.custom<number>(value => typeof value === 'nu
 const aggregateRow = v.strictObject({ rows: v.array(v.array(cell)).max(100), suppressed: v.boolean() })
 type AggregateCell = v.infer<typeof cell>
 
+export class CorrectableAggregateOperands extends WfError {
+  constructor(error: WfError) { super(error.code, error.message, error.details, error) }
+}
+
+function filterUsesCatalog(node: Cond, catalog: SubmissionAggregateCatalog): boolean {
+  if ('field' in node) return catalog.has(node.field)
+  if ('not' in node) return filterUsesCatalog(node.not, catalog)
+  return ('and' in node ? node.and : node.or).every(child => filterUsesCatalog(child, catalog))
+}
+
 function invalidAggregate(field: QueryField, operation: string): never {
   throw new WfError('validation.submission_aggregate', 'This response field is unavailable for this aggregate operation', {
     issues: [{ code: 'validation.submission_aggregate', message: 'Choose an allowed field and aggregate operation.', path: [field, operation] }],
@@ -124,7 +134,16 @@ export function compileSubmissionAggregate(input: AggregateQuery, catalog: Submi
 
 export async function readSubmissionAggregate(tx: SqlExecutor, scope: SubmissionAggregateScope,
   catalog: SubmissionAggregateCatalog, input: AggregateQuery) {
-  const compiled = compileSubmissionAggregate(input, catalog, scope)
+  let compiled: ReturnType<typeof compileSubmissionAggregate>
+  try { compiled = compileSubmissionAggregate(input, catalog, scope) } catch (error) {
+    if (error instanceof WfError && (error.code === 'validation.submission_aggregate' || error.code === 'validation.submission_query')
+      && (input.groupBy ?? []).every(({ field }) => catalog.has(field))
+      && input.metrics.every(({ field }) => field === undefined || catalog.has(field))
+      && (!input.filter || filterUsesCatalog(input.filter, catalog))) {
+      throw new CorrectableAggregateOperands(error)
+    }
+    throw error
+  }
   await tx.query("SET LOCAL statement_timeout = '5s'")
   const [stored] = await tx.query(compiled.statement, compiled.parameters)
   if (!stored) return { rows: [], suppressed: false }

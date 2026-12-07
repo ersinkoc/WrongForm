@@ -231,6 +231,7 @@ Toplama sözleşmesi Faz 3 alan ve filtre adlarını kullanır. En çok iki fark
 5. Yanıtlar ekranında yetkili kullanıcı soru iletişim kutusunu açar. Türkçe ve İngilizce örnek sorular düzenlenebilir. Model açıklamasıyla birlikte maskeli tablo ve uygun grafik görünür. Tablo her zaman klavyeyle erişilebilir. Sonucu panoya widget olarak ekleme Faz 8'de yapılır. Bkz. [ADR 0604](../../adr/0604-inbox-aggregate-results.md).
 
 - Sorgu planına isteğin UTC takvim yılı ve günü eklenir. Yıl belirtilmeyen ay veya çeyrek bu yıl içinde değerlendirilir. Belirli bir dönem filtre, dönem başına istenen sonuç gruptur. Yanıt sayısı ölçüsü alan kullanmaz. İstem örnekleri bu ayrımı ve kategori iç değerlerini gösterir. Bkz. [ADR 0621](../../adr/0621-aggregate-calendar-planning.md). Üçüncü istemde güvenli alan kataloğu sayısal ölçü ve gruplama rollerini açıkça bildirir. Bkz. [ADR 0681](../../adr/0681-aggregate-operand-planning.md). Tamamlanmış ilk model yanıtı plan şemasına uymuyorsa güncel yetki ve yayın yeniden denetlenir. Bir sonraki istek yalnız şema düzeltme açıklaması ve önceki güvenli bağlamı alır. Bkz. [ADR 0656](../../adr/0656-aggregate-plan-schema-retry.md).
+- İlk plan yalnız güncel katalog alanlarını kullanıyor ve derleyici alan ile işlem veya değer uyumsuzluğu bildiriyorsa aynı tek düzeltme hakkı kullanılabilir. Katalog dışı alanlar hata olarak döner. Düzeltme istemine sabit tür yönergesi ve önceki güvenli bağlam girer. Bkz. [ADR 0687](../../adr/0687-aggregate-catalog-operand-retry.md).
 
 ### 2.5 Kota, maliyet, BYOK
 
@@ -1248,6 +1249,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: toplama karşılaştırıcısı, PostgreSQL değerlendirmesi ve rapor
 - Kabul kriterleri: Boyut, ölçü, satır, hücre ve bastırma farkları aynı eşleşme kararını koruyarak ayrı görünür. Rapor veya ara kayıtta ham değer bulunmaz. Önceki raporlar ve kayıtlı koşu desteklenir.
 - Doğrulama: Yedi rapor ve PostgreSQL testi geçti. 60 kayıtlı soru aynı tabloyu ve sıfır veri izini verdi. Önceki kayıtlı JSON birebir korundu.
+
+### P5-T11k — İzinli alan için uyumsuz toplama işlemini bir kez düzelt
+- [x] Durum
+- Bağımlılık: P5-T11h, P5-T11i
+- Referans: §2.4.g, ADR 0687
+- Dosyalar: toplama soru rotası ve PostgreSQL kabul testi
+- Kabul kriterleri: Yalnız izinli alanlardan oluşan plan derleyici tür denetiminde reddedildiğinde sabit yönergeyle tek model düzeltmesi yapılabilir. Şema ve derleyici hataları aynı düzeltme hakkını paylaşır. Her iki denemede güncel yetki ve yayın doğrulanır. Katalog dışı alan farklı bir uyumsuzlukla aynı planda olsa da ilk denemede reddedilir. Hatalı plan ve ham yanıt düzeltme isteğine girmez.
+- Doğrulama: PostgreSQL testinde izinli plan düzeltildi, karma plan ilk denemede reddedildi ve biçim hatasından sonra üçüncü çağrı yapılmadı. 60 kayıtlı soru aynı tabloyu, iki çağrıyı ve sıfır veri işaretini korudu. `pnpm verify --maxWorkers=2` ile 2.476 genel test ve altı süre testi geçti.
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [x] Durum

@@ -155,6 +155,32 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and runs bo
       produce = [invalid, invalid, plan, answer]
       expect((await ask()).status).toBe(500)
       expect(chat).toHaveBeenCalledTimes(12)
+
+      const incompatible = { ...plan, title: 'do-not-echo-incompatible-plan', query: { ...plan.query,
+        groupBy: [{ field: 'createdAt' }],
+      } }
+      chat.mockClear()
+      produce = [incompatible, plan, answer]
+      const correctedOperand = await ask()
+      expect(correctedOperand.status).toBe(200)
+      expect(await correctedOperand.json()).toMatchObject({ suppressed: true, rows: [{ status: 'New', total: 3 }] })
+      expect(chat).toHaveBeenCalledTimes(3)
+      const correction = JSON.stringify(chat.mock.calls[1]?.[1].messages)
+      expect(correction).toContain('Use a bucket for dates')
+      expect(correction).not.toMatch(/do-not-echo-incompatible-plan|private-ask-canary/)
+
+      chat.mockClear()
+      produce = [{ ...incompatible, query: { ...incompatible.query,
+        filter: { field: 'createdAt', op: 'eq', value: 'invalid-time' },
+        groupBy: [{ field: 'respondentEmail' }],
+      } }, plan, answer]
+      expect((await ask()).status).toBe(422)
+      expect(chat).toHaveBeenCalledTimes(1)
+
+      chat.mockClear()
+      produce = [invalid, incompatible, plan, answer]
+      expect((await ask()).status).toBe(422)
+      expect(chat).toHaveBeenCalledTimes(2)
     } finally { await kernel.stop() }
   })
 }, 20_000)
