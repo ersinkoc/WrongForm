@@ -31,3 +31,4 @@ export { aggregateAnswer, aggregateChartSchema, aggregateTitle, askAggregateInpu
 export type { AskAggregateInput, AskAggregateResponse } from './aggregate-ask.js'
 export * from './ai-rule.js'
 export * from './ai-translation.js'
+export * from './ai-template.js'

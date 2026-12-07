@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { builderChatThreadIdSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, nodeIdSchema } from '@wrongform/builder-core'
 import { catalogProperties, collectTranslationSources } from '@wrongform/builder-core/ai'
-import { aiRuleProposal, aiRuleRequest, aiTranslationGlossarySchema, aiTranslationProposal, aiTranslationRequest, can, localeSchema,
+import { aiRuleProposal, aiRuleRequest, aiTemplateProposal, aiTemplateRequest, aiTranslationGlossarySchema, aiTranslationProposal, aiTranslationRequest, can, localeSchema,
   maxAiTranslationRows, maxAiTranslationSources, nodeTypeSchema, WfError } from '@wrongform/kernel'
 import type { AiTranslationProposal, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
@@ -9,6 +9,7 @@ import { workspaceIdSchema } from '../../api/schemas/tenant-workspaces.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { enabledFields } from '../builder-catalog/contributions.js'
+import { resolveDocumentDesigner } from '../documents/document-template.js'
 import { loadDraft } from '../drafts/draft-history.js'
 import { requireFormPermission, requireFormWorkspace, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
@@ -22,6 +23,7 @@ import type { BuilderAiEvent, BuilderAiInput } from './builder-loop.js'
 import { appendBuilderThread, builderThreadContext, builderThreadOwner, builderThreadTag, listBuilderThreads, readBuilderThread, requireThreadRoom, startBuilderThread } from './builder-threads.js'
 import { withAiCancellation } from './cancellation.js'
 import { proposeBuilderRule } from './rule.js'
+import { proposePdfTemplate } from './template.js'
 import { translateBuilderTexts } from './translate.js'
 
 const text = v.string().trim().min(1).max(6_000)
@@ -43,7 +45,7 @@ const streamCodes = new Set([
   'ai.tool_failed', 'conflict.stale', 'auth.forbidden', 'forms.not_found', 'validation.ai_thread_limit', 'validation.ai_thread_reply',
 ])
 
-type BuilderAiKernel = Pick<WrongformKernel, 'requests' | 'events' | 'registries' | 'enabledTenantPlugins'>
+type BuilderAiKernel = Pick<WrongformKernel, 'requests' | 'events' | 'registries' | 'enabledTenantPlugins' | 'isCurrentPlugin'>
 type Gateway = Parameters<typeof createBuilderAiLoop>[0]['gateway']
 type Loop = ReturnType<typeof createBuilderAiLoop>
 
@@ -171,6 +173,40 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
         return jsonResponse(proposal, 200, noStore)
       } catch (error) {
         if (timeout.aborted) throw new WfError('http.request_timeout', 'The AI provider took too long to propose a rule')
+        throw error
+      }
+    }),
+    jsonBodyRoute({
+      path: '/api/v1/forms/{id}/ai/template', method: 'post', operationId: 'proposeFormPdfTemplate', summary: 'Propose a designed PDF template',
+      authentication: 'required', parameters: [id], body: aiTemplateRequest, maxBodyBytes: 16_384,
+      responses: { 200: { description: 'Unapplied PDF template definition', schema: aiTemplateProposal } },
+    }, async ({ request, params }, { rev, locale, instruction }) => {
+      const formId = formIdSchema.parse(params.id)
+      const current = () => withScope(async (tx, scope) => {
+        requireAi(scope)
+        const draft = await loadDraft(tx, scope, formId)
+        requireFormPermission(scope, 'documents:manage', draft.workspaceId)
+        if (draft.rev !== rev) throw new WfError('conflict.stale', 'The form draft has changed')
+        if (!draft.schema.settings.locales.includes(locale)) throw new WfError('validation.failed', 'Choose an enabled form language')
+        const layout = await resolveDocumentDesigner(tx, kernel, scope.tenantId)
+        if (!layout) throw new WfError('plugin.unavailable', 'The PDF designer is unavailable')
+        return { scope, draft, layout }
+      })
+      const prepared = await current()
+      const timeout = AbortSignal.timeout(120_000)
+      const signal = AbortSignal.any([request.signal, timeout])
+      try {
+        const definition = await withAiCancellation(signal, () => proposePdfTemplate(gateway, prepared.scope, {
+          schema: prepared.draft.schema, title: prepared.draft.title, locale, instruction, layout: prepared.layout, signal,
+        }))
+        const latest = await current()
+        if (latest.layout !== prepared.layout || latest.draft.workspaceId !== prepared.draft.workspaceId) {
+          throw new WfError('conflict.stale', 'The form workspace or PDF designer has changed')
+        }
+        signal.throwIfAborted()
+        return jsonResponse(aiTemplateProposal.parse({ rev, definition }), 200, noStore)
+      } catch (error) {
+        if (timeout.aborted) throw new WfError('http.request_timeout', 'The AI provider took too long to propose a template')
         throw error
       }
     }),

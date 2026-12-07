@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, emptySchema, EventProcessor, eventEnvelopeSchema, fileRefSchema, HookPipeline, newId, parsePluginManifest, runCoreMigrations, ServiceRegistry } from '@wrongform/kernel'
-import { createDocumentDraftPreviewRoute, createDocumentDraftTemplateOptionsRoute, createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes, createDocumentTemplateRoutes, createDocumentVerifyRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage, createPublishedTemplatePreviewRoute, createDocumentPdfElementsRoute,
+import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
+import { createBuilderAiRoutes, createDocumentDraftPreviewRoute, createDocumentDraftTemplateOptionsRoute, createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes, createDocumentTemplateRoutes, createDocumentVerifyRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage, createPublishedTemplatePreviewRoute, createDocumentPdfElementsRoute,
   createPluginAssets, createTenantAuthenticator, loadBrowserAssets, loadRuntimeSpa, registerDocumentRenderRequests, startDocumentRenderWorker, startServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -358,6 +359,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       const render = vi.fn<(input: unknown) => Promise<Uint8Array>>(async () => pdf)
       const rasterize = vi.fn(async () => [{ page: 1, widthPt: 595.92, heightPt: 842.88, png }])
       kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}), render, rasterize })
+      const suggestTemplate = vi.fn<(scope: { prompt?: unknown }, request: AiChatRequest) => AsyncIterable<AiChunk>>(
+        async function* (scope, request) {
+          expect(scope.prompt).toEqual({ id: 'template.generate', version: 1 })
+          expect(request.feature).toBe('template.generate')
+          expect(request.responseFormat?.schema.properties).toHaveProperty('body')
+          expect(aiTemplate).toBeDefined()
+          yield { type: 'text', delta: JSON.stringify(aiTemplate) }
+          yield { type: 'done' }
+        })
       const publicUrl = 'https://document-job.example.test'
       const storage = { name: 'local', driver: createLocalStorage(directory) }
       for (const file of [...files, ...media]) {
@@ -372,7 +382,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
         routes: [...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl }), ...createDocumentRenderRoutes({ kernel, storageAvailable: true }),
           ...createDocumentTemplateRoutes(kernel), ...createDocumentVerifyRoutes(database), createDocumentDraftPreviewRoute(kernel, storage), createDocumentDraftTemplateOptionsRoute(kernel),
-          createPublishedTemplatePreviewRoute(kernel, storage), createDocumentPdfElementsRoute(kernel)] })
+          createPublishedTemplatePreviewRoute(kernel, storage), createDocumentPdfElementsRoute(kernel),
+          ...createBuilderAiRoutes(kernel, { chat: suggestTemplate })] })
       const collection = `/api/v1/submissions/${submissionId}/documents`
       const get = (path: string) => app.fetch(new Request(new URL(path, publicUrl), { headers: { cookie } }))
       const readStatus = async (path: string) => v.object({ status: v.string() }).parse(await (await get(path)).json()).status
@@ -647,6 +658,27 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       expect(workingInput.html).not.toContain('Gizli taslak')
       expect(workingInput.html).not.toContain(otherWorkspace.fileId)
       expect(await counts()).toEqual(before)
+
+      const aiPath = `/api/v1/forms/${formId}/ai/template`
+      const instruction = { rev: 0, locale: 'tr', instruction: 'İki sütunlu teslim belgesi öner.' }
+      const aiTemplate = { ...definition, body: [{ type: 'heading', level: 1, content: { tr: 'Tasarıma hazır belge' } }] }
+      expect((await post('template-no-ai', aiPath, instruction)).status).toBe(403)
+      await grantRole(['forms:read', 'documents:manage', 'ai:use'])
+      expect((await post('template-bad-locale', aiPath, { ...instruction, locale: 'ja' })).status).toBe(422)
+      expect((await post('template-stale', aiPath, { ...instruction, rev: 1 })).status).toBe(409)
+      await pool.query("UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = 'pdf-designer'", [tenantId])
+      expect((await post('template-no-plugin', aiPath, instruction)).status).toBe(503)
+      await pool.query("UPDATE core.tenant_plugins SET enabled = true WHERE tenant_id = $1 AND plugin_id = 'pdf-designer'", [tenantId])
+      expect(suggestTemplate).not.toHaveBeenCalled()
+      const templateSuggestion = await post('template-suggestion', aiPath, instruction)
+      const suggestion = v.object({ rev: v.number(), definition: v.record(v.unknown()) }).parse(await templateSuggestion.json())
+      expect(templateSuggestion.status).toBe(200)
+      expect(templateSuggestion.headers.get('Cache-Control')).toBe('no-store')
+      expect(suggestion).toEqual({ rev: 0, definition: aiTemplate })
+      expect((await preview(suggestion.rev, suggestion.definition)).status).toBe(200)
+      expect(v.object({ html: v.string() }).parse(render.mock.lastCall?.[0]).html).toContain('Tasarıma hazır belge')
+      expect(await counts()).toEqual(before)
+      await grantRole(['forms:read', 'documents:manage'])
 
       const submittedDesign = { ...workingCopy, body: [...workingCopy.body, { type: 'image', source: { fieldKey: 'attachments' }, widthMm: 30 }] }
       const realPreview = (forForm = formId, extra = {}) => app.fetch(new Request(new URL(`/api/v1/forms/${forForm}/draft/print-preview`, publicUrl), {

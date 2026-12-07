@@ -176,6 +176,10 @@ Form + talimat ("antetli, resmi yazı biçiminde, sağ üstte tarih ve sayı") �
 
 Öneri sunucusu etkin PDF tasarımcısının gerçek VLD şemasını ve bundan üretilen JSON Schema’yı kullanır. Sağlayıcı çıktısı yeniden VLD ile ayrıştırılır ve şablonun varlık planı okunur. Model yalnız kayıtlı form şeması ve talimatı görür. Kullanılabilir bir gövde gerekir. Keyfi yükleme kimliği yerine vitrin logosu ve form alanı bağlamı kullanılır. Üç geçersiz yanıt öneriyi durdurur. Bkz. [ADR 0628](../../adr/0628-ai-pdf-layout-proposal.md).
 
+PDF tasarımcısı kayıtlı form revizyonu ve seçili belge diliyle öneri alabilir. Kullanıcı kuruluşta AI kullanabilmeli ve çalışma alanında formu okuyup belge yönetebilmelidir. Yanıt öncesinde revizyon, izin ve tasarımcı katkısının güncelliği yeniden denetlenir. Bkz. [ADR 0629](../../adr/0629-form-pdf-template-ai-route.md).
+
+Yetkili kullanıcı PDF tasarımcısında talimat girer ve öneriyi ayrı bir eylemle yeni yerel taslakta açar. Pencere kapanınca üretim iptal edilir. Başka yayımlanmamış düzenlemeler açıksa kullanıcı önce değişim uyarısını onaylar. Yeni taslak normal baskı önizlemesiyle açılır ve yalnız mevcut yayımlama eylemiyle kaydedilir. Bkz. [ADR 0630](../../adr/0630-pdf-designer-ai-review.md).
+
 #### f) Submission AI (`submission.extract|summarize|classify`)
 
 Form başına `settings.ai` yapılandırması (şemaya eklenir, `04 §4`):
@@ -633,11 +637,27 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Kabul kriterleri: 10 talimatlık sette üretilen şablonların tamamı şemadan geçer ve render olur.
 
 ### P5-T09a — Etkin PDF tasarım şemasından düzen öner
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T03c1, P5-T03e, P4-T06j
 - Referans: §2.4.e, `phase-4 §2.4`, ADR 0628
 - Dosyalar: `apps/server/src/services/ai/{template,template.test,prompts/template.generate/1.md}`
 - Kabul kriterleri: Model etkin eklentinin JSON Schema açıklamasını görür. Geçersiz yerleşim, boş gövde ve tanınmayan yükleme kimliği öneri olamaz. Yalnız tamamlanmış geçersiz çağrı yeniden denenir. Taslak ve şablon kaydı üretilmez.
+- Doğrulama: İki odaklı senaryo kayıtlı katkının şemasını, yeniden denemeyi, boş gövdeyi ve iptali doğruladı.
+
+### P5-T09b — Kaydedilmiş formdan PDF önerisini HTTP ve SDK'da aç
+- [x] Durum
+- Bağımlılık: P5-T09a, P4-T07a
+- Referans: §2.4.e, `07 §4.8`, ADR 0629
+- Dosyalar: PDF öneri HTTP rotası, SDK ve gerçek PostgreSQL testi
+- Kabul kriterleri: Kuruluş ve çalışma alanı izinleri olmadan model çağrılmaz. Yanlış revizyon, etkin olmayan PDF katkısı ve formda bulunmayan dil reddedilir. Geçerli öneri mevcut belge önizleme işleyicisinde render olur ve şablon sürümü oluşturmaz.
+- Doğrulama: İki gerçek PostgreSQL belge senaryosu geçti. Yetki, dil, revizyon ve etkin katkı denetimleri modelden önce çalıştı. Öneri gerçek belge önizleme işleyicisinden geçti ve kayıt oluşturmadı.
+
+### P5-T09c — PDF tasarımcısında AI önerisini yeni taslakta aç
+- [ ] Durum
+- Bağımlılık: P5-T09b
+- Referans: §2.4.e, ADR 0630
+- Dosyalar: PDF tasarımcısı, AI talimat iletişim kutusu, Chromium
+- Kabul kriterleri: Yalnız yetkili kullanıcı AI iletişim kutusunu açar. Üretim iptal edilebilir ve öneri açılana kadar tasarım değişmez. Öneri yeni önizlemede görünür ve yalnız yayımlama eylemi bir şablon kaydeder. Eski yayımlanan sürüm değişmez. Mobilde taşma ve klavye odağı kaybı olmaz.
 
 ### P5-T10 — Submission AI
 - [ ] Durum

@@ -5,10 +5,11 @@ import { WrongformApiError } from '@wrongform/sdk'
 import { AlertDialog, Button, Field, FileIcon, Input, LocalImagePreview, Select, Skeleton } from '@wrongform/ui'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ComponentType, ReactNode } from 'react'
-import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useCreationKey, useCurrentUserId, useResource, useWorkspacePermission } from '../../../api.js'
+import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useCreationKey, useCurrentUserId, useResource, useTenantPermissions, useWorkspacePermission } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
 import { formDetailsPath, formDocumentsPath, formDocumentsPattern, Link, matchPath, navigate, useRoute } from '../../../router.js'
 import { loadPdfDesigner } from '../builder-modules.js'
+import { AiTemplateDialog } from './ai-template.js'
 import { ResponsePreviewPicker } from './response-preview.js'
 import { OverlayWorkspace } from './overlay-workspace.js'
 import { downloadPdfBlob } from './pdf-download.js'
@@ -145,6 +146,8 @@ function Designer({ formId, data, copy, locale, scope }: {
   const canReadResponses = useWorkspacePermission('submissions:read', data.workspaceId)
   const canReadDocuments = useWorkspacePermission('documents:read', data.workspaceId)
   const canManageDocuments = useWorkspacePermission('documents:manage', data.workspaceId)
+  const aiPermissions = useTenantPermissions()
+  const canDesignWithAi = canManageDocuments && aiPermissions.includes('ai:use')
   const canPickResponse = canReadResponses && canReadDocuments
   const scenario = scenarios.find(entry => 'scenario:' + entry.name === sample)
   function starter(): Template {
@@ -161,7 +164,8 @@ function Designer({ formId, data, copy, locale, scope }: {
   const { busy, error, run } = useAction()
   const download = useAction()
   const creationKey = useCreationKey()
-  const [switchTo, setSwitchTo] = useState<{ readonly id: string | null } | { readonly layout: 'overlay' } | null>(null)
+  const [switchTo, setSwitchTo] = useState<{ readonly id: string | null } | { readonly layout: 'overlay' | 'ai' } | null>(null)
+  const [aiOpen, setAiOpen] = useState(false)
   const changed = template.name !== template.original.name || template.definition !== template.original.definition
   const archived = template.previous?.value.archivedAt !== undefined
   const canPublish = !archived && (template.previous === undefined || changed)
@@ -239,6 +243,13 @@ function Designer({ formId, data, copy, locale, scope }: {
     })
   }
 
+  function applyAiTemplate(definition: Record<string, unknown>) {
+    change({ ...starter(), definition })
+    rememberTemplate(null)
+    setPublished(false)
+    setAiOpen(false)
+  }
+
   function open(id: string | null) {
     if (id === template.previous?.value.id && !stale) return
     if (changed) setSwitchTo({ id })
@@ -266,6 +277,11 @@ function Designer({ formId, data, copy, locale, scope }: {
             if (changed) setSwitchTo({ layout: 'overlay' })
             else openOverlay()
           }}>{copy.existing}</Button>}
+          {canDesignWithAi && <AiTemplateDialog formId={formId} rev={data.draft.rev} documentLocale={language} locale={locale}
+            open={aiOpen} onOpenChange={setAiOpen} disabled={busy} beforeOpen={() => {
+              if (changed) setSwitchTo({ layout: 'ai' })
+              return !changed
+            }} apply={applyAiTemplate} />}
           {template.previous && <Button variant="ghost" disabled={busy} onClick={changeArchive}>{archived ? copy.restore : copy.archive}</Button>}
         </div>
         {archived && <p role="status" className="m-0 text-sm text-(--wf-color-muted)">{copy.archived}</p>}
@@ -289,8 +305,9 @@ function Designer({ formId, data, copy, locale, scope }: {
           <AlertDialog.Cancel asChild><Button variant="secondary">{copy.keep}</Button></AlertDialog.Cancel>
           <AlertDialog.Action asChild><Button onClick={() => {
             if (!switchTo) return
-            if ('layout' in switchTo) openOverlay()
-            else loadTemplate(switchTo.id)
+            if (!('layout' in switchTo)) loadTemplate(switchTo.id)
+            else if (switchTo.layout === 'ai') setAiOpen(true)
+            else openOverlay()
           }}>{copy.discard}</Button></AlertDialog.Action>
         </div>
       </AlertDialog.Content>
