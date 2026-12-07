@@ -38,6 +38,35 @@ function compatibleToolSchema(value: Json): Json {
   return Object.fromEntries(result)
 }
 
+const contextError = /request \(([0-9]{1,8}) tokens\) exceeds the available context size \(([0-9]{1,8}) tokens\)/u
+const maxContextErrorBytes = 2_048
+const maxBuilderContext = 16_384
+
+export async function expandedBuilderContext(response: Response, maxOutputTokens: number, modelLimit: number | undefined) {
+  const reader = response.body?.getReader()
+  if (!reader) return
+  const decoder = new TextDecoder()
+  let bytes = 0
+  let text = ''
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) { text += decoder.decode(); break }
+      bytes += value.byteLength
+      if (bytes > maxContextErrorBytes) return
+      text += decoder.decode(value, { stream: true })
+    }
+  } finally { void reader.cancel().catch(() => {}); reader.releaseLock() }
+  const match = contextError.exec(text)
+  if (!match) return
+  const input = Number(match[1])
+  const context = Number(match[2])
+  const required = input + maxOutputTokens
+  const limit = Math.min(modelLimit ?? maxBuilderContext, maxBuilderContext)
+  if (input <= context || required > limit) return
+  return Math.min(2 ** Math.ceil(Math.log2(required)), limit)
+}
+
 export function ollamaChatBody(request: AiChatRequest & { readonly model: string }) {
   const { model, stream, tools, toolChoice, responseFormat, maxOutputTokens } = request
   const names = new Map<string, string>()

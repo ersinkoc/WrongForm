@@ -42,7 +42,7 @@ type AiFeature =
 ```
 
 - İlk metin veya araç parçası gelmeden HTTP 408, 429, 5xx veya taşıma zaman aşımı oluşursa yedek model bir kez denenir. Bkz. [ADR 0579](../../adr/0579-transient-ai-failover.md).
-- `ai-ollama`: yerel model listesi (`/api/tags`), yetenek ve uzak model denetimi (`/api/show`), metin, görsel ve araç üretimi (`/api/chat`). Bağlantı yalnız kurulumun sabitlediği adres ve IP üzerinde ve bulut özelliği kapalıyken çalışır. Bkz. [ADR 0582](../../adr/0582-local-ollama-transport.md). Sabit araç dizileri Ollama’nın `prefixItems` gösterimine uyarlanır. Bkz. [ADR 0672](../../adr/0672-ollama-fixed-tool-tuples.md). Görsel üretim isteğinin üst sınırı 240 saniyedir. Metin isteğinin üst sınırı 120 saniyedir. Bkz. [ADR 0649](../../adr/0649-ollama-vision-deadline.md).
+- `ai-ollama`: yerel model listesi (`/api/tags`), yetenek ve uzak model denetimi (`/api/show`), metin, görsel ve araç üretimi (`/api/chat`). Bağlantı yalnız kurulumun sabitlediği adres ve IP üzerinde ve bulut özelliği kapalıyken çalışır. Bkz. [ADR 0582](../../adr/0582-local-ollama-transport.md). Sabit araç dizileri Ollama’nın `prefixItems` gösterimine uyarlanır. Bkz. [ADR 0672](../../adr/0672-ollama-fixed-tool-tuples.md). Bağlam sınırını aşan araçlı builder isteği model kapasitesi ve 16.384 token sınırı içinde bir kez yeniden gönderilir. Bkz. [ADR 0680](../../adr/0680-ollama-builder-context-retry.md). Görsel üretim isteğinin üst sınırı 240 saniyedir. Metin isteğinin üst sınırı 120 saniyedir. Bkz. [ADR 0649](../../adr/0649-ollama-vision-deadline.md).
 - Görsel içeren hazırlanmış isteklerde seçilen modelin güncel sağlayıcı kataloğunda `vision: true` olması gerekir. Kota ayrımı ve üretim çağrısından önce denetlenir. Katalog yalnız model yeteneği için okunur ve 15 saniyeyle sınırlıdır. Bkz. [ADR 0577](../../adr/0577-ai-image-capability-routing.md).
 - Kuruluş seçimi, önceki varsayılan `provider` ve `model` alanlarına ek olarak isteğe bağlı `perFeature` kayıtlarını taşır. Bir özellik kayıtlı hedefini kullanır, diğerleri varsayılanı kullanır. Bkz. [ADR 0578](../../adr/0578-feature-model-routing.md).
 - Kuruluşun AI ayarlarında varsayılan hedef ve özellik atamaları aynı revizyonla kaydedilir. Her atama etkin sağlayıcı ve model seçer, kaldırıldığında özellik varsayılana döner. Bağlantı denetimi kaydedilmiş ilgili hedef için model listesini ve bildirilen yetenekleri gösterir. Bkz. [ADR 0580](../../adr/0580-feature-model-settings-ui.md).
@@ -364,6 +364,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Kabul kriterleri: Bir alt şemadaki sabit dizi uyarlanır. Aynı yapıda bir sabit, örnek veya varsayılan değer korunur.
 - Doğrulama: Ollama taşıma ve VLD davranışı için dokuz test geçti. Dört örnek değer anahtarının içeriği korundu.
 
+### P5-T01i — Araçlı builder isteğinde yerel bağlamı yeniden seç
+- [x] Durum
+- Bağımlılık: P5-T01g
+- Referans: §2.1, ADR 0680
+- Dosyalar: Ollama sağlayıcısı, taşıma protokolü ve sağlayıcı testleri
+- Kabul kriterleri: Yalnız açık bağlam aşımı bir kez yeniden denenir. Girdi ve çıktı payı korunur. Kapasite ve 16.384 token sınırına uyulur. İptal ve ilgisiz HTTP hatası yeni isteğe yol açmaz.
+- Doğrulama: Sağlayıcı ve araç sözleşmesindeki 13 test geçti. Girdi sınırı nedeniyle reddedilen 60 isteğin gerçek model kalite koşusu yeniden açıldı.
+
 ### P5-T02 — `ai-pii-guard`
 - [x] Durum
 - Bağımlılık: P5-T01, P5-T02a, P5-T02b1, P5-T02b2
@@ -517,6 +525,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Referans: §2.6, ADR 0657
 - Dosyalar: PostgreSQL referans koşusu, AI değerlendirme komutu ve sonuç raporu
 - Kabul kriterleri: 30 üretim ve 30 düzenlemede geçerli çıktı ile beklenen davranış ayrı ayrı ölçülür. Aynı seçili referans model ve özellik denetimleriyle eşikler raporlanır.
+- Araç uyarlamasından sonraki ölçümde 60 istek ayrıştırma aşamasını geçti. Ollama 4.096 token bağlam sınırı nedeniyle her isteği üretimden önce reddetti. [Bağlam raporu](../../ai-evals/builder-qwen3-4b-instruct-context-baseline.md)
 
 ### P5-T04g — Kural ve sınıflandırma değerlendirmelerini kesintiden sonra sürdür
 - [x] Durum
@@ -1195,7 +1204,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Referans: §2.4.g, §2.6, ADR 0621
 - Dosyalar: `apps/server/src/services/ai/ask.ts`, `prompts/data.ask/plan/2.md`, gerçek model değerlendirmesi
 - Kabul kriterleri: Yıl belirsizliği UTC takvim bağlamıyla çözülür. Belirli tarih aralığı yeni bir boyut oluşturmaz. Yanıt sayısı dolu veya benzersiz alan değeri sayısı yerine alan belirtilmeyen count kullanır. Kayıtlı eşleşmeler ve koruma kontrolleri değişmez.
-- Doğrulama: İkinci istem sürümünün 60 vakalık yerel koşusu 10 doğru tablo ve sıfır gizlilik işareti verdi. Önceki sürüm 0 doğru tablo üretti. Yanlış ölçüler ve gruplama vakaları açık.
+- Doğrulama: İkinci istem sürümünün 60 vakalık yerel koşusu 10 doğru tablo ve sıfır gizlilik işareti verdi. Önceki sürüm 0 doğru tablo üretti. Yanlış ölçüler ve gruplama vakaları açık. Tek plan düzeltmeli sonraki koşuda 13/60 tablo eşleşti. 45 istek başarıyla döndü, 15 plan alan ve ölçü denetiminde reddedildi. Gizlilik işareti sıfır kaldı. [Gerçek model raporu](../../ai-evals/aggregate-qwen3-4b-instruct-plan-retry.md)
 
 ### P5-T11h — Tamamlanmış bozuk planı modelde bir kez düzelt
 - [x] Durum

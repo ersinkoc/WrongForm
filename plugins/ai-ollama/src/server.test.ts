@@ -101,6 +101,47 @@ test('keeps literal data even when it resembles a fixed tuple schema', async () 
   expect(sent).toHaveProperty('tools.0.function.parameters.$defs.field.anyOf.0', fixed)
 })
 
+const builderRequest = { ...request, feature: 'builder.generate' as const, maxOutputTokens: 4_096,
+  tools: [{ name: 'propose', description: 'Propose form changes', inputSchema: { type: 'object' } }] }
+const contextRejection = (input = 5_540) => Response.json({ error: `request (${input} tokens) exceeds the available context size (4096 tokens), try increasing it` }, { status: 400 })
+
+function contextProvider(limit: number, chat: OllamaTransport['chat']) {
+  const inspectModel = vi.fn<OllamaTransport['inspectModel']>(async () => Response.json({ capabilities: ['completion', 'tools'],
+    model_info: { 'general.architecture': 'fixture', 'fixture.context_length': limit } }))
+  return createOllamaProvider({ listModels: vi.fn(), inspectModel, chat })
+}
+
+test('enlarges the context once for a builder tool request while keeping its output budget', async () => {
+  const chat = vi.fn<OllamaTransport['chat']>().mockResolvedValueOnce(contextRejection())
+    .mockResolvedValueOnce(Response.json({ done: true, done_reason: 'stop' }))
+  const signal = new AbortController().signal
+  await expect(collect(contextProvider(12_288, chat).chat({}, { ...builderRequest, signal }))).resolves.toEqual([{ type: 'done' }])
+  expect(chat).toHaveBeenCalledTimes(2)
+  const [first, options] = chat.mock.calls[0] ?? []
+  expect(first).toHaveProperty('options', { num_predict: 4_096 })
+  expect(chat.mock.calls[1]).toEqual([{ ...first, options: { num_predict: 4_096, num_ctx: 12_288 } }, options])
+})
+
+test.each([
+  { limit: 8_192, input: 5_540 },
+  { limit: 65_536, input: 16_000 },
+])('rejects prompts that cannot fit the permitted context ($limit, $input)', async ({ limit, input }) => {
+  const chat = vi.fn<OllamaTransport['chat']>().mockResolvedValueOnce(contextRejection(input))
+  await expect(collect(contextProvider(limit, chat).chat({}, builderRequest))).rejects.toMatchObject({ status: 400 })
+  expect(chat).toHaveBeenCalledTimes(1)
+})
+
+test('keeps unrelated errors terminal and respects cancellation before a context retry', async () => {
+  const chat = vi.fn<OllamaTransport['chat']>().mockResolvedValueOnce(Response.json({ error: 'Invalid tool' }, { status: 400 }))
+  await expect(collect(contextProvider(32_768, chat).chat({}, builderRequest))).rejects.toMatchObject({ status: 400 })
+  expect(chat).toHaveBeenCalledTimes(1)
+  const controller = new AbortController()
+  chat.mockImplementationOnce(async () => { controller.abort(); return contextRejection() })
+  await expect(collect(contextProvider(32_768, chat).chat({}, { ...builderRequest, signal: controller.signal })))
+    .rejects.toMatchObject({ name: 'AbortError' })
+  expect(chat).toHaveBeenCalledTimes(2)
+})
+
 test('rejects cloud generation targets and unsupported images before sending the prompt', async () => {
   const inspectModel = vi.fn<OllamaTransport['inspectModel']>()
     .mockResolvedValueOnce(Response.json({ capabilities: ['completion'], remote_host: 'https://remote.test' }))

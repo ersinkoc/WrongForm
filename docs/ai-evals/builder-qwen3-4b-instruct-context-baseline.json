@@ -1,0 +1,372 @@
+{
+  "status": "measured",
+  "mode": "local",
+  "model": "ollama:qwen3:4b-instruct",
+  "digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+  "total": 60,
+  "valid": 0,
+  "matched": 0,
+  "thresholdsMet": false,
+  "cases": [
+    {
+      "id": "01-contact",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "02-visit-feedback",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "03-turkish-support",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "04-spouse-name",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "05-employer",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "06-manager-approval",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "07-incident-severity",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "08-remote-work",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "09-event-registration",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "10-equipment-check",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "11-training-request",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "12-inventory-slot",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "13-contact-group",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "14-expense-pages",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "15-bilingual-name",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "16-bilingual-notes",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "17-consent",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "18-meeting",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "19-support-channel",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "20-budget-notes",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "21-nonprofit",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "22-printed-receipt",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "23-damage-report",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "24-new-hire",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "25-delivery",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "26-application-layout",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "27-customer-sentiment",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "28-research-intake",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "29-space-booking",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "30-material-return",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.generate"
+    },
+    {
+      "id": "edit-delivery-label",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-delivery-required",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-delivery-column",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-delivery-visibility",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-delivery-page-title",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-delivery-print-qr",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-training-label",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-training-required",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-training-column",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-training-visibility",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-training-page-title",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-training-print-qr",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-maintenance-label",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-maintenance-required",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-maintenance-column",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-maintenance-visibility",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-maintenance-page-title",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-maintenance-print-qr",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-expense-label",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-expense-required",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-expense-column",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-expense-visibility",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-expense-page-title",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-expense-print-qr",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-support-label",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-support-required",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-support-column",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-support-visibility",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-support-page-title",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    },
+    {
+      "id": "edit-support-print-qr",
+      "attempts": 1,
+      "result": "unavailable",
+      "feature": "builder.edit"
+    }
+  ]
+}
