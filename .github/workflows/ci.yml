@@ -86,6 +86,26 @@ jobs:
             ${{ runner.temp }}/wrongform-aggregate-ai.json
             ${{ runner.temp }}/wrongform-aggregate-ai.md
           if-no-files-found: error
+      - if: matrix.shard == 2
+        id: document-and-rule-evals
+        name: Run recorded digitization, rule, and translation evaluations
+        timeout-minutes: 3
+        run: |
+          pnpm ai-eval --feature digitize --report "$RUNNER_TEMP/wrongform-digitize-ai.json"
+          pnpm ai-eval --feature builder.rule --report "$RUNNER_TEMP/wrongform-rule-ai.json"
+          pnpm ai-eval --feature builder.translate --report "$RUNNER_TEMP/wrongform-translation-ai.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.document-and-rule-evals.conclusion == 'success'
+        with:
+          name: wrongform-document-rule-and-translation-ai
+          path: |
+            ${{ runner.temp }}/wrongform-digitize-ai.json
+            ${{ runner.temp }}/wrongform-digitize-ai.md
+            ${{ runner.temp }}/wrongform-rule-ai.json
+            ${{ runner.temp }}/wrongform-rule-ai.md
+            ${{ runner.temp }}/wrongform-translation-ai.json
+            ${{ runner.temp }}/wrongform-translation-ai.md
+          if-no-files-found: error
       - if: matrix.editor
         env:
           WRONGFORM_DATABASE_TESTS: '1'

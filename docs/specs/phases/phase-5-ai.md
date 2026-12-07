@@ -236,6 +236,8 @@ Toplama sözleşmesi Faz 3 alan ve filtre adlarını kullanır. En çok iki fark
 
 ### 2.6 Prompt yönetimi ve eval
 
+Kaydedilmiş yanıtlarla dijitalleştirme, kural ve çeviri koşuları PostgreSQL CI işinde üç dakika içinde çalışır. JSON ve Markdown raporları ayrı CI çıktısı olarak saklanır.
+
 - Prompt'lar `apps/server/src/services/ai/prompts/<feature>/<version>.md` (ön madde: `id`, `version`, `model hints`); sunucu bunları sürüm ve kimlik denetimli yükleyiciden alır. Deneme kaydı `ai_jobs.prompt_id` ve `ai_jobs.prompt_version` alanlarını taşır.
 - Builder üretim, düzenleme ve sohbet istemlerinin ilk sürümü paket içinde taşınır. Sunucu özellik kimliğini ve sürümü yüklemeden önce doğrular. Bkz. [ADR 0587](../../adr/0587-versioned-builder-prompts.md).
 - `tooling/ai-evals/`: özellik başına veri seti (JSON), koşucu (`pnpm ai-eval --feature digitize --model openai:gpt-x`), metrikler, Markdown + JSON rapor. Kayıtlı yanıtlar (fixture) ile CI'da deterministik regresyon; gerçek model koşuları elle veya gece işi olarak.
