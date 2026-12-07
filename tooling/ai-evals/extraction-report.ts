@@ -1,7 +1,8 @@
 import { v } from '@oxog/vld'
 import { extractionCases } from './datasets/extraction/cases.ts'
+import type { ExtractionCase } from './datasets/extraction/cases.ts'
 
-const fixtures = new Map(extractionCases.map(item => [item.id, item]))
+const fixtures = new Map<string, ExtractionCase>(extractionCases.map(item => [item.id, item]))
 const result = v.strictObject({
   feature: v.literal('submission.extract'), mode: v.enum(['recorded', 'reference']),
   model: v.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,246}$/u), digest: v.string().regex(/^[a-f0-9]{64}$/u).exactOptional(),
