@@ -248,7 +248,7 @@ Kaydedilmiş yanıtlarla dijitalleştirme, kural ve çeviri koşuları PostgreSQ
 - `pnpm ai-eval --feature data.ask --model ollama:<model>` aynı 60 soruyu gerçek yerel modelle ölçer. Yalnız `127.0.0.1:11434` ve bulut özelliği kapalı Ollama ile çalışır (`OLLAMA_NO_CLOUD=1`, `WRONGFORM_OLLAMA_CLOUD_DISABLED=true`). Katalogdaki model özeti koşu başında ve sonunda eşleşir. Karşılaştırma boyutları, hücreleri ve gizlilik bayrağını ölçer. Başlık, metrik takma adı ve satır sırası eşleşmeyi değiştirmez. Rapor doğruluğu ve sağlayıcı sınırındaki sentetik işaret sayısını birlikte verir. Eşik sağlanmadığında iki rapor üretilir ve komut başarısız döner. CI kayıtlı değerlendirmeyi sürdürür. Bkz. [ADR 0610](../../adr/0610-local-aggregate-reference-evaluation.md).
 - CI, kayıtlı değerlendirmenin JSON ve Markdown çıktılarını birlikte yükler ve kayıtlı koşunun başarısını genel doğrulamaya dahil eder. Referans sağlayıcı değerlendirmesi elle çalıştırılır. Bkz. [ADR 0599](../../adr/0599-recorded-ai-eval-ci.md).
 
-Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçer. Başlangıç ve bitişte aynı etkin hedef gerekir. Etkin yedek hedefi olan kurulum bu koşuya alınmaz.
+Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçer. Başlangıç ve bitişte aynı etkin hedef gerekir. Etkin yedek hedefi olan kurulum bu koşuya alınmaz. `pnpm ai-eval --feature builder.generate --model ollama:<model>` 30 üretim ve 30 düzenlemeyi aynı bulutu kapalı yerel modelle ölçer. Üç denemede geçerli öneriler ve beklenen değişiklikler ayrı oranlardır.
 
 | Özellik | Veri seti | Metrik ve eşik (referans model) |
 | --- | --- | --- |
@@ -486,6 +486,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - [ ] Durum
 - Bağımlılık: P5-T04c1, P5-T01
 - Referans: §2.6, ADR 0657
+- Dosyalar: PostgreSQL referans koşusu, AI değerlendirme komutu ve sonuç raporu
 - Kabul kriterleri: 30 üretim ve 30 düzenlemede geçerli çıktı ile beklenen davranış ayrı ayrı ölçülür. Aynı seçili referans model ve özellik denetimleriyle eşikler raporlanır.
 
 ### P5-T05 — Kağıttan dijitale

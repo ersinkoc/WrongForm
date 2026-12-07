@@ -39,7 +39,7 @@ export interface CaseResult {
 }
 
 export async function loadCases(): Promise<readonly BuilderEvalCase[]> {
-  const directory = new URL('./builder/', import.meta.url)
+  const directory = new URL('../../../../apps/server/test/ai-evals/builder/', import.meta.url)
   const files = (await readdir(directory)).filter(name => name.endsWith('.json')).sort()
   const cases = await Promise.all(files.map(async name => {
     const raw: unknown = JSON.parse(await readFile(new URL(name, directory), 'utf8'))

@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { expect, test } from 'vitest'
+import { evaluateLocalBuilder } from './local-reference.js'
 import { evaluateRecordedEdits } from './edits.js'
 import { evaluateReference } from './reference.js'
 import { loadCases } from './report.js'
@@ -11,7 +12,8 @@ test.runIf(process.env.WRONGFORM_AI_EVAL_ARTIFACT === '1')('writes the builder A
   const scripted = await evaluateScripted(cases)
   const edits = await evaluateRecordedEdits()
   const recorded = process.env.WRONGFORM_AI_EVAL_RECORDED === '1'
-  const reference = recorded ? { status: 'not_configured' as const } : await evaluateReference(cases, process.env)
+  const model = process.env.WRONGFORM_AI_EVAL_REFERENCE_MODEL
+  const reference = recorded ? { status: 'not_configured' as const } : model ? await evaluateLocalBuilder(cases, model) : await evaluateReference(cases, process.env)
   const file = process.env.WRONGFORM_AI_EVAL_REPORT || 'test-results/builder-ai-eval.json'
   await mkdir(dirname(file), { recursive: true })
   await writeFile(file, JSON.stringify({ schemaVersion: 1, scripted, edits, reference }, null, 2) + '\n')
@@ -27,4 +29,4 @@ test.runIf(process.env.WRONGFORM_AI_EVAL_ARTIFACT === '1')('writes the builder A
     : reference.status === 'unavailable' ? `Reference builder AI evaluation is unavailable (${reference.reason}).`
       : reference.thresholdsMet ? undefined : 'Reference builder AI scores are below the expected thresholds.'
   if (warning) process.stdout.write(`::warning::${warning}\n`)
-}, 25 * 60_000)
+}, process.env.WRONGFORM_AI_EVAL_REFERENCE_MODEL ? 14_400_000 : 25 * 60_000)

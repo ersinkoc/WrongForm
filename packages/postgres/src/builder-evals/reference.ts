@@ -1,8 +1,7 @@
 import { v } from '@oxog/vld'
 import { builderAiEventSchema } from '@wrongform/builder-core'
 import type { BuilderAiEvent } from '@wrongform/builder-core'
-import { aiSettingsSchema } from '../../src/api/schemas/tenant-ai.js'
-import { aiFallbackTarget, aiTargetForFeature } from '../../src/services/ai/tenant-ai.js'
+import { aiFallbackTarget, aiSettingsSchema, aiTargetForFeature } from '@wrongform/server'
 import { evaluateCase, summarizeCases } from './report.js'
 import type { BuilderEvalCase, CaseResult } from './report.js'
 

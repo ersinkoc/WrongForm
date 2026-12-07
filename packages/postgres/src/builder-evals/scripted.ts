@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { createRegistryCatalog, emptySchema } from '@wrongform/kernel'
 import type { AiChunk } from '@wrongform/kernel'
-import { createBuilderAiLoop } from '../../src/services/ai/builder-loop.js'
+import { createBuilderAiLoop } from '@wrongform/server'
 import type { BuilderEvalCase, ExpectedField } from './report.js'
 import { evaluateCase, summarizeCases } from './report.js'
 

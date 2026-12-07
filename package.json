@@ -29,7 +29,7 @@
     "test:runtime-lighthouse": "pnpm --filter @wrongform/runtime build && WRONGFORM_DATABASE_TESTS=1 WRONGFORM_LIGHTHOUSE=1 vitest run --project node --maxWorkers=1 packages/postgres/src/runtime-quality.integration.test.ts -t Lighthouse",
     "test:renderer-timing": "vitest run --project chromium --tagsFilter renderer-timing --maxWorkers=1 packages/renderer/src/form-view.browser.test.tsx",
     "test:isomorphic": "turbo run build --filter=@wrongform/schema && playwright test --config playwright.isomorphic.config.ts",
-    "eval:builder": "turbo run build --filter=@wrongform/server && WRONGFORM_AI_EVAL_ARTIFACT=1 vitest run --project node apps/server/test/ai-evals/artifact.test.ts --maxWorkers=1",
+    "eval:builder": "turbo run build --filter=@wrongform/server && WRONGFORM_AI_EVAL_ARTIFACT=1 vitest run --project node packages/postgres/src/builder-evals/artifact.test.ts --maxWorkers=1",
     "ai-eval": "node tooling/ai-evals/cli.ts",
     "test:pdf-designer": "node tooling/pdf-designer/smoke.mjs",
     "test:exports": "turbo run build --filter=@wrongform/plugin-exports-core && WRONGFORM_LIBREOFFICE_TEST=1 vitest run --project node --maxWorkers=1 packages/testing/src/export-workbook.integration.test.ts",

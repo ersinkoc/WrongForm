@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { FieldNode, FormSchema, Op } from '@wrongform/builder-core'
 import { evaluateExpression, parseExpression } from '@wrongform/engine'
 import { emptySchema } from '@wrongform/kernel'
-import { createBuilderAiLoop } from '../../src/services/ai/builder-loop.js'
+import { createBuilderAiLoop } from '@wrongform/server'
 import { evaluateProposal, summarizeCases } from './report.js'
 import { createScriptedRegistry, recordedProposalStream } from './scripted.js'
 
@@ -70,8 +70,8 @@ function fixture(domain: Domain, change: Edit) {
   return { id, locale, schema, change, ...cases[change] }
 }
 
-const cases = domains.flatMap(domain => changes.map(change => fixture(domain, change)))
-type EditCase = typeof cases[number]
+export const editCases = domains.flatMap(domain => changes.map(change => fixture(domain, change)))
+type EditCase = typeof editCases[number]
 
 function matchesVisibility(actual: boolean | string | undefined, locale: string) {
   if (typeof actual !== 'string') return false
@@ -95,7 +95,7 @@ export function compareEdit(preview: FormSchema, item: EditCase): readonly strin
 
 export async function evaluateRecordedEdits() {
   const registries = createScriptedRegistry()
-  return summarizeCases(await Promise.all(cases.map(item => {
+  return summarizeCases(await Promise.all(editCases.map(item => {
     let attempts = 0
     const original = JSON.stringify(item.schema)
     const loop = createBuilderAiLoop({ registries, gateway: {

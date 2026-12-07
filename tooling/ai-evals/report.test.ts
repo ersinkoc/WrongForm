@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { recordedBuilderReport } from './report.ts'
+import { localBuilderReport, recordedBuilderReport } from './report.ts'
 import { aggregateEvaluationReport } from './aggregate-report.ts'
 
 test('writes the same recorded totals and case outcomes as the JSON artifact', () => {
@@ -54,4 +54,19 @@ test('reports actual local reference thresholds, including insufficient accuracy
   expect(aggregateEvaluationReport(reference(50, 0))).toMatchObject({ passed: false })
   expect(aggregateEvaluationReport(reference(60, 1))).toMatchObject({ passed: false })
   expect(() => aggregateEvaluationReport({ ...reference(60, 0), matched: 59 })).toThrow()
+})
+
+test('requires 95% valid builder proposals and 85% expected behavior across both features', () => {
+  function result(valid: number, matched: number) {
+    const cases = Array.from({ length: 60 }, (_, index) => ({ id: `case-${index}`, attempts: 2,
+      feature: index < 30 ? 'builder.generate' : 'builder.edit',
+      result: index < matched ? 'matched' : index < valid ? 'expectation_missed' : 'rejected',
+    }))
+    return { schemaVersion: 1, reference: { status: 'measured', mode: 'local', model: 'ollama:sample', digest: 'c'.repeat(64),
+      total: cases.length, valid, matched, thresholdsMet: valid >= 57 && matched >= 51, cases } }
+  }
+  expect(localBuilderReport(result(57, 51))).toMatchObject({ passed: true })
+  expect(localBuilderReport(result(56, 51))).toMatchObject({ passed: false })
+  expect(localBuilderReport(result(57, 50))).toMatchObject({ passed: false })
+  expect(localBuilderReport(result(57, 51)).markdown).toContain('| case-30 | builder.edit | 2 | Matched |')
 })
