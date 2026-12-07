@@ -21,5 +21,6 @@ export { maxEmailPdfBytes } from './notifications.js'
 export * from './ai-settings.js'
 export { aiUsageGroupSchema, aiUsageMonthSchema, aiUsageReportSchema, aiUsageTotalsSchema, platformAiUsageItemSchema, platformAiUsageReportSchema } from './ai-usage.js'
 export type { AiUsageGroup, AiUsageReport, PlatformAiUsageReport } from './ai-usage.js'
-export { builderChatMessagesSchema, builderChatTranscriptSchema, maxBuilderChatMessage } from './ai-thread.js'
-export type { BuilderChatMessage, BuilderChatTranscript } from './ai-thread.js'
+export { builderChatMessagesSchema, builderChatThreadIdSchema, builderChatThreadPageSchema, builderChatThreadSchema,
+  builderChatTranscriptSchema, maxBuilderChatMessage } from './ai-thread.js'
+export type { BuilderChatMessage, BuilderChatThread, BuilderChatThreadPage, BuilderChatTranscript } from './ai-thread.js'

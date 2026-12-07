@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { builderChatTranscriptSchema, nodeIdSchema } from '@wrongform/builder-core'
+import { builderChatThreadIdSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, nodeIdSchema } from '@wrongform/builder-core'
 import { can, localeSchema, WfError } from '@wrongform/kernel'
 import type { WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
@@ -10,12 +10,13 @@ import { loadDraft } from '../drafts/draft-history.js'
 import { requireFormPermission, requireFormWorkspace, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
+import { pagination, paging } from '../tenancy/pagination.js'
 import { noStore } from '../tenancy/platform-records.js'
 import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
 import { createAiGenerationDraft } from './builder-generation.js'
 import { createBuilderAiLoop } from './builder-loop.js'
 import type { BuilderAiEvent, BuilderAiInput } from './builder-loop.js'
-import { appendBuilderThread, builderThreadContext, builderThreadOwner, builderThreadTag, readBuilderThread, requireThreadRoom } from './builder-threads.js'
+import { appendBuilderThread, builderThreadContext, builderThreadOwner, builderThreadTag, listBuilderThreads, readBuilderThread, requireThreadRoom, startBuilderThread } from './builder-threads.js'
 import { withAiCancellation } from './cancellation.js'
 
 const text = v.string().trim().min(1).max(6_000)
@@ -26,6 +27,9 @@ const chatBody = v.strictObject({ message: text, history: v.array(v.strictObject
   role: v.enum(['user', 'assistant']), content: text,
 })).max(12).exactOptional() })
 const id: HttpParameter = { in: 'path', name: 'id', required: true, schema: formIdSchema }
+const thread: HttpParameter = { in: 'query', name: 'thread', required: false, schema: builderChatThreadIdSchema }
+const conversationPath = '/api/v1/forms/{id}/ai/chat' as const
+const threads = 'builder-ai-threads'
 const streamContract = { 200: { description: 'Builder AI events encoded as a server-sent event stream',
   contentType: 'text/event-stream', schema: v.string() } } as const
 const streamCodes = new Set([
@@ -132,26 +136,56 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
         draft: prepared.draft, enabled: prepared.enabled, ...(selection && { selection }) })
     }),
     {
-      path: '/api/v1/forms/{id}/ai/chat', method: 'get', operationId: 'getBuilderAiChat', summary: 'Read the form AI conversation',
-      authentication: 'required', parameters: [id], responses: { 200: {
+      path: conversationPath, method: 'get', operationId: 'getBuilderAiChat', summary: 'Read the form AI conversation',
+      authentication: 'required', parameters: [id, thread], responses: { 200: {
         description: 'Saved messages for the signed-in user', schema: builderChatTranscriptSchema, headers: etagHeader,
       } },
-      async handler({ params }) {
+      async handler({ request, params }) {
         const formId = formIdSchema.parse(params.id)
+        const selected = new URL(request.url).searchParams.get('thread') ?? undefined
         return withScope(async (tx, scope) => {
           requireAi(scope)
           const owner = builderThreadOwner(scope, formId)
           await loadForm(tx, scope, formId, 'forms:read')
-          const thread = await readBuilderThread(tx, owner)
+          const thread = await readBuilderThread(tx, owner, selected)
           return jsonResponse({ messages: thread?.messages ?? [] }, 200, { ...noStore, ETag: builderThreadTag(owner, thread) })
         })
       },
+    }, {
+      path: `${conversationPath}/threads`, method: 'get', operationId: 'listBuilderAiThreads', summary: 'List the form AI conversations',
+      authentication: 'required', parameters: [id, ...paging],
+      responses: { 200: { description: 'Saved conversations for the signed-in user', schema: builderChatThreadPageSchema } },
+      async handler({ request, params }) {
+        const formId = formIdSchema.parse(params.id)
+        const { after, limit } = pagination(request, threads, builderChatThreadIdSchema)
+        const result = await withScope(async (tx, scope) => {
+          requireAi(scope)
+          await loadForm(tx, scope, formId, 'forms:read')
+          return listBuilderThreads(tx, builderThreadOwner(scope, formId), threads, after, limit)
+        })
+        return jsonResponse(result, 200, noStore)
+      },
+    }, {
+      path: `${conversationPath}/threads`, method: 'post', operationId: 'startBuilderAiThread', summary: 'Start a form AI conversation',
+      authentication: 'required', parameters: [id],
+      responses: { 200: { description: 'The current empty conversation', schema: builderChatThreadSchema } },
+      async handler({ params }) {
+        const formId = formIdSchema.parse(params.id)
+        const result = await withScope(async (tx, scope) => {
+          requireAi(scope)
+          await loadForm(tx, scope, formId, 'forms:read')
+          return startBuilderThread(tx, builderThreadOwner(scope, formId))
+        })
+        return jsonResponse(result, 200, noStore)
+      },
     }, jsonBodyRoute({
-      path: '/api/v1/forms/{id}/ai/chat', method: 'post', operationId: 'chatAboutAiForm', summary: 'Chat about a saved form draft',
-      authentication: 'required', parameters: [id, { ...ifMatch, required: false }], body: chatBody, maxBodyBytes: 524_288, responses: streamContract,
+      path: conversationPath, method: 'post', operationId: 'chatAboutAiForm', summary: 'Chat about a saved form draft',
+      authentication: 'required', parameters: [id, thread, { ...ifMatch, required: false }], body: chatBody, maxBodyBytes: 524_288, responses: streamContract,
     }, async ({ request, params }, { message, history }) => {
       const persistent = request.headers.has('if-match')
+      const selected = new URL(request.url).searchParams.get('thread') ?? undefined
       if (persistent && history !== undefined) throw new WfError('validation.failed', 'Send the saved conversation revision without a history override')
+      if (selected && !persistent) throw new WfError('validation.failed', 'A saved conversation revision is required')
       const formId = formIdSchema.parse(params.id)
       const context = kernel.requests.require()
       const prepared = await withScope(async (tx, scope) => {
@@ -160,7 +194,7 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
         let contextHistory: BuilderAiInput['history'] = history
         if (persistent) {
           const owner = builderThreadOwner(scope, formId)
-          const thread = await readBuilderThread(tx, owner)
+          const thread = await readBuilderThread(tx, owner, selected)
           checkRevision(request, builderThreadTag(owner, thread))
           requireThreadRoom(thread)
           contextHistory = builderThreadContext(thread)
@@ -172,7 +206,7 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
         signal.throwIfAborted()
         requireAi(scope)
         await loadForm(tx, scope, formId, 'forms:read')
-        await appendBuilderThread(tx, builderThreadOwner(scope, formId), request, message, answer, signal)
+        await appendBuilderThread(tx, builderThreadOwner(scope, formId), request, message, answer, signal, selected)
       })) : undefined
       return aiResponse(request, loop, prepared.scope, { feature: 'builder.chat', instruction: message, locale: prepared.scope.locale,
         draft: prepared.draft, enabled: prepared.enabled, ...(prepared.contextHistory && { history: prepared.contextHistory }),

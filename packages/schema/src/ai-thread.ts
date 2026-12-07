@@ -10,5 +10,16 @@ export const builderChatMessagesSchema = v.array(chatMessage).max(200).refine(me
 'Expected complete pairs of chat messages')
 export const builderChatTranscriptSchema = v.strictObject({ messages: builderChatMessagesSchema })
 
+export const builderChatThreadIdSchema = v.string().regex(/^ath_[0-9A-HJKMNP-TV-Z]{26}$/u)
+export const builderChatThreadSchema = v.strictObject({
+  id: builderChatThreadIdSchema, title: v.string().min(1).max(160).nullable(), updatedAt: v.iso.datetime({ offset: true }),
+})
+export const builderChatThreadPageSchema = v.strictObject({
+  items: v.array(builderChatThreadSchema).max(200), nextCursor: v.string().nullable(),
+  current: builderChatThreadSchema.nullable(),
+})
+
 export type BuilderChatMessage = v.infer<typeof chatMessage>
 export type BuilderChatTranscript = v.infer<typeof builderChatTranscriptSchema>
+export type BuilderChatThread = v.infer<typeof builderChatThreadSchema>
+export type BuilderChatThreadPage = v.infer<typeof builderChatThreadPageSchema>

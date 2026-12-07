@@ -1,5 +1,6 @@
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, newId, parsePluginManifest, runCoreMigrations } from '@wrongform/kernel'
+import { builderChatThreadPageSchema, builderChatThreadSchema } from '@wrongform/builder-core'
 import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
 import { createBuilderAiRoutes, createFormRoutes, createHttpApp, createSessionAuthenticator, createTenantAi, sessionCookies, startServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
@@ -250,6 +251,33 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
         ] })
         expect(await pool.query("SELECT revision::text FROM core.ai_threads WHERE tenant_id = $1 AND subject_id = $2", [tenantId, formId]))
           .toEqual([{ revision: '2' }])
+
+        const collection = chats + '/threads'
+        const collectionResponse = await getChat(cookie, collection)
+        const existing = builderChatThreadPageSchema.parse(await collectionResponse.json()).current ?? expect.unreachable('Expected the saved conversation')
+        expect(existing.title).toBe('A saved first question')
+        const start = () => fetch(base + collection, { method: 'POST', headers: { Cookie: cookie, 'X-WF-CSRF': csrfToken } })
+        const both = await Promise.all([start(), start()])
+        expect(both.map(result => result.status)).toEqual([200, 200])
+        const [fresh, same] = await Promise.all(both.map(async result => builderChatThreadSchema.parse(await result.json())))
+        expect(fresh).toEqual(same)
+        if (!fresh) expect.unreachable('Expected the new conversation')
+        expect(fresh.title).toBeNull()
+        expect(fresh.id).not.toBe(existing.id)
+        expect(await (await getChat()).json()).toEqual({ messages: [] })
+        expect(await (await getChat(cookie, collection)).json()).toMatchObject({ current: fresh, items: [fresh, existing] })
+        expect(await (await getChat(teammateCookie, collection)).json()).toEqual({ current: null, items: [], nextCursor: null })
+        const thread = chats + '?thread=' + existing.id
+        expect((await getChat(teammateCookie, thread)).status).toBe(404)
+        expect((await getChat(cookie, chats + '?thread=' + newId('ath'))).status).toBe(404)
+        const previous = await getChat(cookie, thread)
+        expect(previous.status).toBe(200)
+        expect(await previous.json()).toMatchObject({ messages: expect.arrayContaining(messages) })
+        expect((await post(thread, { message: 'A conversation revision is required' })).status).toBe(422)
+        expect((await readEvents(await post(thread, { message: 'Continue the previous conversation' }, undefined, etagOf(previous)))).at(-1))
+          .toEqual({ type: 'done' })
+        expect(await (await getChat(cookie, chats + '?thread=' + fresh.id)).json()).toEqual({ messages: [] })
+        expect(await (await getChat(cookie, collection)).json()).toMatchObject({ current: { id: existing.id }, items: expect.arrayContaining([fresh]) })
 
         const providerCalls = chat.mock.calls.length
         await pool.query("UPDATE core.plans SET limits = '{\"aiTokensPerMonth\":0}' WHERE id = 'realtime-test'")

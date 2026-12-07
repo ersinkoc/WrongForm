@@ -617,6 +617,7 @@ Toplu belge isteği tek bir formda 1–1.000 güncel yanıtı numara sırasıyla
 | `POST /api/v1/forms/:id/ai/edit` | `ai:use` + formda `forms:read` ve `forms:edit`. `{ instruction, selection?: NodeId[] }` → SSE ile öneri. |
 | `GET /api/v1/forms/:id/ai/chat` | Kullanıcı oturumu, `ai:use` ve formda `forms:read`. Kullanıcının sohbet mesajları ve ETag. |
 | `POST /api/v1/forms/:id/ai/chat` | `ai:use` + formda `forms:read`. `{ message }` + `If-Match` kullanıcı sohbetini sürdürür. Eski çağrılar üstbilgiyi göndermeden isteğe bağlı `history` alanıyla tek seferlik sohbet açabilir. |
+| `GET/POST /api/v1/forms/:id/ai/chat/threads` | Kullanıcı oturumu, `ai:use` ve formda `forms:read`. Konuşmaları sayfala veya yeni boş konuşma aç. |
 | `POST /api/v1/ai/digitize` | `ai:use` — `{ fileId }` → iş (job) |
 | `POST /api/v1/forms/:id/ai/translate` | `ai:use` — `{ targetLocales }` → op önerisi |
 | `POST /api/v1/forms/:id/ai/lint` | `ai:use` |
@@ -647,6 +648,8 @@ AI seçimi, kuruluşta etkin bir sağlayıcıya ayrı `fallback: { provider, mod
 Form düzenleme izni olan builder sohbetinde sunucu, kuruluşta etkin ve `builder.chat` bildiren eklentilerin araçlarını modele sunabilir. Bir sohbet yanıtı en çok bir doğrulanmış eklenti aracı çalıştırır. Sonuç form düzenlemesini doğrudan kaydetmez. Bkz. [ADR 0588](../adr/0588-builder-ai-tool-invocation.md).
 
 Sohbeti okuma uç noktası `{ messages: [{ role, content }] }` döndürür ve konuşma boşken de ETag verir. Kalıcı sohbet çağrısı, güncel ETag'i `If-Match` ile gönderir. Sunucu en çok 12 önceki mesajı model bağlamına alır. Başarılı tur `done` olayından önce saklanır. Güncel olmayan ETag `conflict.stale` döndürür. Üretim sürerken başka bir tur tamamlandıysa aynı kod SSE `error` olayıyla gelir. İptal edilen ve tamamlanamayan turlar yazılmaz. Geçmiş metni ve öneri özeti saklanabilir. Öneri işlemleri mevcut inceleme akışından geçer. Bkz. [ADR 0593](../adr/0593-persistent-builder-chat.md).
+
+`GET/POST /chat?thread=ath_…` kullanıcıya ve forma ait seçili konuşmayı kullanır. `POST` seçilen konuşmanın ETag'ini gerektirir. `GET /chat/threads` ilk sorudan başlık, güncelleme zamanı ve konuşma kimliğini döndürür. Boş konuşmanın başlığı null olur. `POST /chat/threads` yeni boş konuşmanın kaydını döndürür ve mevcut en güncel konuşma zaten boşsa onu kullanır. Bkz. [ADR 0598](../adr/0598-builder-conversation-history.md).
 
 AI ayarları isteğe bağlı `privacy.requireLocalForSubmissionData` alanını saklar. Seçim kapalıyken de ayar korunur. İstek bu alanı göndermediğinde önceki yapılandırma geçerlidir. Yerel model gerekli olduğunda kuruluşun yanıt özellikleri katalogda yerel olarak bildirilen modelleri kullanır. Bkz. [ADR 0590](../adr/0590-submission-ai-local-model-policy.md).
 

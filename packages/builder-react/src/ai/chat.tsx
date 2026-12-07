@@ -1,7 +1,7 @@
 import { maxBuilderChatMessage } from '@wrongform/builder-core'
-import type { BuilderChatTranscript, NodeRegistry, PageId } from '@wrongform/builder-core'
+import type { BuilderChatThread, BuilderChatThreadPage, BuilderChatTranscript, NodeRegistry, PageId } from '@wrongform/builder-core'
 import type { FormViewProps, createDesignEngine } from '@wrongform/renderer'
-import { Button, CloseIcon, CommentIcon, Dialog, Field, IconButton, Textarea } from '@wrongform/ui'
+import { Button, CloseIcon, CommentIcon, Dialog, Field, IconButton, Select, Textarea } from '@wrongform/ui'
 import { useEffect, useRef, useState } from 'react'
 import { AiDraftReview } from './draft-review.js'
 import type { AiDraftBlock, SubmitAiReview } from './draft-review.js'
@@ -15,12 +15,17 @@ export interface AiChatInput {
   readonly history?: readonly { readonly role: 'user' | 'assistant'; readonly content: string }[]
 }
 
-export type RequestAiChat = (input: AiChatInput, signal: AbortSignal, etag?: string) => Promise<Response>
-export type LoadAiConversation = (signal: AbortSignal) => Promise<{ readonly etag: string; readonly value: BuilderChatTranscript }>
+export type RequestAiChat = (input: AiChatInput, signal: AbortSignal, etag?: string, thread?: string) => Promise<Response>
+export type LoadAiConversation = (signal: AbortSignal, thread?: string) => Promise<{ readonly etag: string; readonly value: BuilderChatTranscript }>
+export interface AiConversationActions {
+  readonly list: (signal: AbortSignal, cursor?: string) => Promise<BuilderChatThreadPage>
+  readonly start: (signal: AbortSignal) => Promise<BuilderChatThread>
+}
 
 interface AiChatProps {
   readonly request: RequestAiChat
   readonly load?: LoadAiConversation
+  readonly conversations?: AiConversationActions
   readonly submit?: SubmitAiReview
   readonly registry: NodeRegistry
   readonly engineRegistry: Parameters<typeof createDesignEngine>[1]
@@ -42,7 +47,7 @@ interface ActiveTurn extends Turn {
 
 const historyLimit = 6
 
-export function AiChat({ request, load, submit, registry, engineRegistry, fieldRegistry, t, pageId, settingsHref, draftBlocked }: AiChatProps) {
+export function AiChat({ request, load, conversations, submit, registry, engineRegistry, fieldRegistry, t, pageId, settingsHref, draftBlocked }: AiChatProps) {
   const [open, setOpen] = useState(false)
   const [message, setMessage] = useState('')
   const [turns, setTurns] = useState<readonly Turn[]>([])
@@ -54,16 +59,35 @@ export function AiChat({ request, load, submit, registry, engineRegistry, fieldR
   const [revision, setRevision] = useState<string>()
   const [historyFailed, setHistoryFailed] = useState(false)
   const [reloadCount, setReloadCount] = useState(0)
+  const [selected, setSelected] = useState<BuilderChatThread>()
+  const [threadPage, setThreadPage] = useState<BuilderChatThreadPage>()
+  const [navigationBusy, setNavigationBusy] = useState(false)
+  const [navigationError, setNavigationError] = useState(false)
+  const [listVersion, setListVersion] = useState(0)
   const pending = useRef<AbortController | null>(null)
+  const navigationPending = useRef<AbortController | null>(null)
   const dialog = useRef<HTMLDivElement>(null)
   const transcript = useRef<HTMLOListElement>(null)
   const historyReady = !load || revision !== undefined
   const historyLoading = !historyReady && !historyFailed
-  useEffect(() => () => pending.current?.abort(), [])
+  useEffect(() => () => {
+    pending.current?.abort()
+    navigationPending.current?.abort()
+  }, [])
+  useEffect(() => {
+    if (!conversations || !open) return
+    const controller = new AbortController()
+    void conversations.list(controller.signal).then(result => {
+      if (!controller.signal.aborted) setThreadPage(result)
+    }).catch(() => {
+      if (!controller.signal.aborted) setNavigationError(true)
+    })
+    return () => controller.abort()
+  }, [open, conversations, listVersion])
   useEffect(() => {
     if (!load || !open) return
     const controller = new AbortController()
-    void load(controller.signal).then(({ etag, value: { messages } }) => {
+    void load(controller.signal, selected?.id).then(({ etag, value: { messages } }) => {
       if (controller.signal.aborted) return
       setTurns(messages.flatMap((message, index) => {
         const reply = messages[index + 1]
@@ -74,7 +98,7 @@ export function AiChat({ request, load, submit, registry, engineRegistry, fieldR
       if (!controller.signal.aborted) setHistoryFailed(true)
     })
     return () => controller.abort()
-  }, [open, load, reloadCount])
+  }, [open, load, selected?.id, reloadCount])
   useEffect(() => {
     const list = transcript.current
     if (open && !reviewing && list) list.scrollTop = list.scrollHeight
@@ -101,9 +125,47 @@ export function AiChat({ request, load, submit, registry, engineRegistry, fieldR
     if (load && code === 'conflict.stale') reload()
   }
 
+  function chooseThread(thread: BuilderChatThread) {
+    setSelected(thread)
+    setTurns([])
+    setProposal(undefined)
+    setFailure(undefined)
+    setApplied(false)
+    reload()
+  }
+
+  async function changeThreadList(action: 'new' | 'earlier') {
+    if (!conversations || navigationPending.current || pending.current) return
+    const cursor = threadPage?.nextCursor
+    if (action === 'earlier' && !cursor) return
+    const controller = new AbortController()
+    navigationPending.current = controller
+    setNavigationBusy(true)
+    setNavigationError(false)
+    try {
+      if (action === 'new') {
+        const created = await conversations.start(controller.signal)
+        if (controller.signal.aborted) return
+        chooseThread(created)
+        setListVersion(version => version + 1)
+      } else {
+        const earlier = await conversations.list(controller.signal, cursor ?? undefined)
+        if (controller.signal.aborted) return
+        setThreadPage(previous => ({ ...earlier, items: [...previous?.items ?? [], ...earlier.items] }))
+      }
+    } catch {
+      if (!controller.signal.aborted) setNavigationError(true)
+    } finally {
+      if (navigationPending.current === controller) {
+        navigationPending.current = null
+        setNavigationBusy(false)
+      }
+    }
+  }
+
   async function ask() {
     const text = message.trim()
-    if (pending.current || draftBlocked || !text || !historyReady) return
+    if (pending.current || navigationPending.current || draftBlocked || !text || !historyReady) return
     const controller = new AbortController()
     pending.current = controller
     setFailure(undefined)
@@ -114,7 +176,7 @@ export function AiChat({ request, load, submit, registry, engineRegistry, fieldR
         { role: 'user' as const, content: turn.message },
         { role: 'assistant' as const, content: turn.reply.slice(0, maxBuilderChatMessage) },
       ])
-      const response = await request({ message: text, ...(history.length && { history }) }, controller.signal, revision)
+      const response = await request({ message: text, ...(history.length && { history }) }, controller.signal, revision, selected?.id)
       let reply = ''
       let nextProposal: AiReviewProposal | undefined
       let attempt = 1
@@ -143,6 +205,7 @@ export function AiChat({ request, load, submit, registry, engineRegistry, fieldR
         if (nextProposal) setProposal(nextProposal)
         setMessage('')
         if (load) reload()
+        if (conversations) setListVersion(version => version + 1)
       }
     } catch (error) {
       if (!controller.signal.aborted) reportFailure(aiRequestErrorCode(error))
@@ -155,10 +218,19 @@ export function AiChat({ request, load, submit, registry, engineRegistry, fieldR
   }
 
   function show(visible: boolean) {
-    if (!visible) cancel()
+    if (!visible) {
+      cancel()
+      navigationPending.current?.abort()
+      setNavigationError(false)
+    }
     if (visible && load) reload()
     setOpen(visible)
   }
+
+  const availableThreads = new Map((threadPage?.items ?? []).map(thread => [thread.id, thread]))
+  const currentThread = threadPage?.current
+  if (currentThread) availableThreads.set(currentThread.id, currentThread)
+  if (selected && !availableThreads.has(selected.id)) availableThreads.set(selected.id, selected)
 
   function renderTurn(turn: Turn, key: number | 'active') {
     return <li key={key} className={styles.turn}>
@@ -192,6 +264,26 @@ export function AiChat({ request, load, submit, registry, engineRegistry, fieldR
             setApplied(true)
           }} />
       </div> : <div className={styles.conversation}>
+        {conversations && <div className={styles.threadControls}>
+          {availableThreads.size > 0 && <Field label={t('builder.aiChat.conversation')}>{control => <Select
+            triggerProps={control} value={selected?.id ?? currentThread?.id ?? ''} disabled={Boolean(active) || navigationBusy}
+            options={[...availableThreads.values()].map(({ id, title }) => ({ value: id, label: title ?? t('builder.aiChat.newConversation') }))
+              .concat(threadPage?.nextCursor ? [{ value: 'earlier', label: t('builder.aiChat.olderConversations') }] : [])}
+            onValueChange={value => {
+              const thread = availableThreads.get(value)
+              if (thread) chooseThread(thread)
+              else if (value === 'earlier') void changeThreadList('earlier')
+            }} />}</Field>}
+          <Button variant="secondary" disabled={Boolean(active) || navigationBusy}
+            onClick={() => void changeThreadList('new')}>{t('builder.aiChat.newConversation')}</Button>
+        </div>}
+        {navigationError && <div className={styles.message}>
+          <p role="alert" className={styles.error}>{t('builder.aiChat.conversationsUnavailable')}</p>
+          <Button variant="secondary" onClick={() => {
+            setNavigationError(false)
+            setListVersion(version => version + 1)
+          }}>{t('app.retry')}</Button>
+        </div>}
         {turns.length > 0 || active ? <ol ref={transcript} className={styles.transcript} aria-label={t('builder.aiChat.transcript')}>
           {turns.map((turn, index) => renderTurn(turn, index))}
           {active && renderTurn(active, 'active')}
@@ -219,7 +311,7 @@ export function AiChat({ request, load, submit, registry, engineRegistry, fieldR
           <div className={styles.actions}>
             {active ? <><p className={styles.status} role="status">{t(active.attempt === 1 ? 'builder.aiChat.answering' : 'forms.aiRepairing')}</p>
               <Button variant="secondary" onClick={cancel}>{t('builder.aiChat.stop')}</Button></>
-              : <Button type="submit" disabled={Boolean(draftBlocked) || !message.trim() || !historyReady}>{t('builder.aiChat.send')}</Button>}
+              : <Button type="submit" disabled={Boolean(draftBlocked) || navigationBusy || !message.trim() || !historyReady}>{t('builder.aiChat.send')}</Button>}
           </div>
         </form>
       </div>}

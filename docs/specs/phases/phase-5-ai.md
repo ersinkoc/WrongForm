@@ -101,6 +101,8 @@ Sohbet kayıtları kuruluş, kullanıcı ve konuya göre sorgulanır. Revizyon, 
 
 Builder sohbeti kullanıcı ve form için güncel konuşmayı açar. Sunucu geçmişin son altı turunu model bağlamına verir. Bir tur, doğrulanmış terminal olayından önce iki mesajıyla birlikte kaydedilir. Tek seferlik API çağrıları sunucu geçmişi istemeden önceki sözleşmeyle çalışır. Bkz. [ADR 0593](../../adr/0593-persistent-builder-chat.md).
 
+Aynı kullanıcı, aynı formda yeni bir konuşma başlatabilir ve önceki konuşmasına dönebilir. Konuşma seçimi hem okuma hem yeni tur yazımında açıkça belirtilir. Bkz. [ADR 0598](../../adr/0598-builder-conversation-history.md).
+
 ### 2.4 Özellikler
 
 #### a) Kağıttan dijitale (`digitize`)
@@ -328,7 +330,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T03 — AI araçları, thread'ler, prompt yönetimi
 - [ ] Durum
-- Bağımlılık: P5-T01, P5-T03a, P5-T03b, P5-T03c1, P5-T03d1, P5-T03d2, P5-T03d3
+- Bağımlılık: P5-T01, P5-T03a, P5-T03b, P5-T03c1, P5-T03d1, P5-T03d2, P5-T03d3, P5-T03d4
 - Referans: §2.3, §2.6
 - Dosyalar: `apps/server/src/services/ai/{tools,threads,prompts}.ts`, migration (ai_threads, submission_insights)
 - İş: `aiTools` registry'si ve modele sunulması, thread saklama ve özetleme, prompt dosya formatı ve yükleyici, builder sohbetinin thread'e taşınması.
@@ -381,6 +383,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: istemci SDK, builder sohbeti, yönetim uygulaması, tarayıcı akış testi
 - Kabul kriterleri: Konuşma sayfa yenilenince geri gelir. Aynı formu başka kullanıcı açtığında kendi konuşması görünür. Eşzamanlı görüşme güncellemesi yeni geçmişi yüklemeyi sağlar. Form önerilerinin mevcut incelemesi korunur.
 - Doğrulama: Üretim ve Vite Chromium senaryolarında yenileme, taslak mesajı koruma, eski revizyon ve öneri inceleme akışı geçti. 36 SDK ve sözleşme testi geçti.
+
+### P5-T03d4 — Form editöründe yeni ve önceki AI konuşmaları arasında geçiş yap
+- [ ] Durum
+- Bağımlılık: P5-T03d3
+- Referans: §2.3, `07 §4.8`, ADR 0598
+- Dosyalar: sohbet uçları ve kaydı, istemci SDK, editör konuşma seçicisi, PostgreSQL ve Chromium testleri
+- Kabul kriterleri: Yeni konuşma önceki turu korur. Aynı kullanıcı eski konuşmayı açıp devam edebilir. Form, kullanıcı veya kuruluş dışındaki konuşma kimlikleri erişim sağlamaz. Birden çok yeni konuşma isteği boş konuşmayı çoğaltmaz.
 
 ### P5-T04 — Eval altyapısı
 - [ ] Durum

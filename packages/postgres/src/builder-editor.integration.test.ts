@@ -924,13 +924,35 @@ async function checkAiChat(page: Page, canvas: Locator, remote: ReturnType<typeo
   const requests: unknown[] = []
   const savedMessages: { role: 'user' | 'assistant'; content: string }[] = []
   const conversationTag = () => `"chat-revision-${savedMessages.length}"`
+  const pastThread = newId('ath')
+  const freshThread = newId('ath')
+  let createdConversation = false
+  const thread = (id: string, title: string | null) => ({ id, title, updatedAt: '2026-03-16T08:30:12Z' })
+  await page.route('**/api/v1/forms/*/ai/chat/threads', async route => {
+    expect(route.request().headers()['x-wf-tenant']).toBe(tenantId)
+    const empty = thread(freshThread, null)
+    if (route.request().method() === 'POST') {
+      createdConversation = true
+      await route.fulfill({ json: empty })
+      return
+    }
+    const prior = savedMessages[0] ? thread(pastThread, savedMessages[0].content) : null
+    const current = createdConversation ? empty : prior
+    const items = [...(createdConversation ? [empty] : []), ...(prior ? [prior] : [])]
+    await route.fulfill({ json: { current, items, nextCursor: null } })
+  })
   let releaseCanceled = () => {}
   const canceled = new Promise<void>(resolve => { releaseCanceled = resolve })
-  await page.route('**/api/v1/forms/*/ai/chat', async route => {
+  await page.route('**/api/v1/forms/*/ai/chat*', async route => {
     const request = route.request()
-    expect(new URL(request.url()).pathname).toBe(`/api/v1/forms/${formId}/ai/chat`)
+    const url = new URL(request.url())
+    expect(url.pathname).toBe(`/api/v1/forms/${formId}/ai/chat`)
     expect(request.headers()['x-wf-tenant']).toBe(tenantId)
     if (request.method() === 'GET') {
+      if (url.searchParams.get('thread') === freshThread) {
+        await route.fulfill({ json: { messages: [] }, headers: { etag: '"fresh-chat-0"' } })
+        return
+      }
       await route.fulfill({ json: { messages: savedMessages }, headers: { etag: conversationTag() } })
       return
     }
@@ -1036,6 +1058,15 @@ async function checkAiChat(page: Page, canvas: Locator, remote: ReturnType<typeo
   await browserExpect(transcript.getByText('Updated conversation.', { exact: true })).toBeVisible()
   await browserExpect(input).toHaveValue(conflicting)
   await browserExpect(send).toBeEnabled()
+  await dialog.getByRole('button', { name: 'New conversation', exact: true }).click()
+  const conversations = dialog.getByRole('combobox', { name: 'Saved conversation' })
+  await browserExpect(conversations).toHaveText('New conversation')
+  await browserExpect(transcript).toHaveCount(0)
+  await browserExpect(input).toHaveValue(conflicting)
+  await conversations.press('Enter')
+  await page.getByRole('option', { name: description, exact: true }).click()
+  await browserExpect(transcript.getByText(firstAnswer, { exact: true })).toBeVisible()
+  expect(await dialog.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
 }
 
 async function checkTemplateGallery(page: Page) {

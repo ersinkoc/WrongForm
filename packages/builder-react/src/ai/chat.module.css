@@ -45,6 +45,9 @@
 .suggestion button, .actions button { margin-inline-start: auto; }
 .composer textarea { resize: vertical; }
 .message { display: grid; gap: .35rem; }
+.threadControls { display: flex; align-items: end; flex-wrap: wrap; gap: .5rem .75rem; min-inline-size: 0; }
+.threadControls > div { flex: 1 1 14rem; min-inline-size: 0; }
+.threadControls > button { flex: none; }
 .message a { color: var(--wf-color-primary); }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem 1rem; }
 .status, .empty { color: var(--wf-color-muted); }

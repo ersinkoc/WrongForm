@@ -1,7 +1,8 @@
 import type { v } from '@oxog/vld'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
-import { aiUsageReportSchema, builderChatTranscriptSchema, checkStructural, formVersionDiffSchema, migrateSchema, platformAiUsageReportSchema, responseNoticeSchema } from '@wrongform/schema'
+import { aiUsageReportSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, checkStructural,
+  formVersionDiffSchema, migrateSchema, platformAiUsageReportSchema, responseNoticeSchema } from '@wrongform/schema'
 import { privacyErasureScopeSchema, privacyExportLinkSchema, privacyRequestPageSchema, privacyRequestSchema } from '@wrongform/schema'
 import type { AiUsageGroup, BlockFragment, CreatePrivacyRequest, FormSchema, NodeId, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
@@ -415,6 +416,10 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
   const formLinks = (formId: string) => `${resource('/forms', formId)}/links`
   const webhookDeliveries = (id: string) => `${resource('/webhooks', id)}/deliveries`
   const grants = (workspaceId: string) => `${resource('/workspaces', workspaceId)}/grants`
+  const formChat = (id: string, thread?: string) => {
+    const path = `${resource('/forms', id)}/ai/chat`
+    return thread ? `${path}?${new URLSearchParams({ thread })}` : path
+  }
   const platformTenants = '/api/platform/v1/tenants'
   const ownerInvitation = (id: string) => `${resource(platformTenants, id)}/owner-invitation`
   const platformPlans = '/api/platform/v1/plans'
@@ -854,13 +859,17 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       signal?: AbortSignal) => send('/ai/builder/generate', 'POST', input, signal, { headers: { Accept: 'text/event-stream' } }),
     proposeFormAiEdit: (id: string, input: { readonly instruction: string; readonly selection?: readonly NodeId[] }, signal?: AbortSignal) =>
       send(`${resource('/forms', id)}/ai/edit`, 'POST', input, signal, { headers: { Accept: 'text/event-stream' } }),
-    formAiConversation: (id: string, signal?: AbortSignal) =>
-      revision(send(`${resource('/forms', id)}/ai/chat`, 'GET', undefined, signal), builderChatTranscriptSchema),
+    formAiConversation: (id: string, signal?: AbortSignal, thread?: string) =>
+      revision(send(formChat(id, thread), 'GET', undefined, signal), builderChatTranscriptSchema),
+    formAiConversations: (id: string, signal?: AbortSignal, cursor?: string) =>
+      json(send(withCursor(`${formChat(id)}/threads`, cursor), 'GET', undefined, signal), builderChatThreadPageSchema),
+    startFormAiConversation: (id: string, signal?: AbortSignal) =>
+      json(send(`${formChat(id)}/threads`, 'POST', undefined, signal), builderChatThreadSchema),
     chatAboutForm: (id: string, input: { readonly message: string;
       readonly history?: readonly { readonly role: 'user' | 'assistant'; readonly content: string }[] }, signal?: AbortSignal) =>
-      send(`${resource('/forms', id)}/ai/chat`, 'POST', input, signal, { headers: { Accept: 'text/event-stream' } }),
-    continueFormAiConversation: (id: string, message: string, etag: string, signal?: AbortSignal) =>
-      send(`${resource('/forms', id)}/ai/chat`, 'POST', { message }, signal, { headers: { Accept: 'text/event-stream', 'If-Match': etag } }),
+      send(formChat(id), 'POST', input, signal, { headers: { Accept: 'text/event-stream' } }),
+    continueFormAiConversation: (id: string, message: string, etag: string, signal?: AbortSignal, thread?: string) =>
+      send(formChat(id, thread), 'POST', { message }, signal, { headers: { Accept: 'text/event-stream', 'If-Match': etag } }),
     createAiForm: (input: { readonly title: string; readonly workspaceId: string; readonly aiProposal: object }, key?: string) =>
       create('/forms', formMetadata, { title: input.title, workspaceId: input.workspaceId, from: { aiProposal: input.aiProposal } }, key),
     tenantAiSettings: (signal?: AbortSignal) => revision(send('/ai/settings', 'GET', undefined, signal), tenantAiSettingsSchema),
