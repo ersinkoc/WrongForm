@@ -38,13 +38,14 @@ interface QuotaOptions {
 export function createAiQuota(database: Pick<DatabasePools, 'withTenant'>, { now = () => new Date(), pricing }: QuotaOptions = {}): {
   readonly reserve: AiGatewayDependencies['reserve']
 } {
-  const reserve: AiGatewayDependencies['reserve'] = async ({ tenantId, requestId }, target, request) => {
+  const reserve: AiGatewayDependencies['reserve'] = async ({ tenantId, requestId, prompt }, target, request) => {
     const period = now().toISOString().slice(0, 7)
     const { inputTokens, outputTokens } = estimateAiTokens(request)
     const required = inputTokens + outputTokens
     const usesTenantKey = target.usesTenantKey === true
     const overrideRates = await pricing?.(target)
     const id = newId('aiu')
+    const jobId = newId('aij')
     const rates = await database.withTenant(tenantId, async sql => {
       const [row] = await sql.query(`SELECT p.limits FROM core.tenants t JOIN core.plans p ON p.id = t.plan_id
         WHERE t.id = $1 AND t.status = 'active'`, [tenantId])
@@ -61,10 +62,14 @@ export function createAiQuota(database: Pick<DatabasePools, 'withTenant'>, { now
         `, [tenantId, period, required, limit])
         if (!counter) throw new WfError('quota.ai_tokens', 'Monthly AI capacity exhausted')
       }
+      await sql.query(`INSERT INTO core.ai_jobs (
+        id, tenant_id, feature, request_id, provider, model, prompt_id, prompt_version
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [jobId, tenantId, request.feature, requestId, target.provider, target.model, prompt?.id ?? null, prompt?.version ?? null])
       await sql.query(`INSERT INTO core.ai_usage (
-        id, tenant_id, feature, provider, model, request_id, period, reserved_input_tokens, reserved_output_tokens, uses_tenant_key, quota_exempt
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-      [id, tenantId, request.feature, target.provider, target.model, requestId, period, inputTokens, outputTokens, usesTenantKey, quotaExempt])
+        id, tenant_id, job_id, feature, provider, model, request_id, period, reserved_input_tokens, reserved_output_tokens, uses_tenant_key, quota_exempt
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      [id, tenantId, jobId, request.feature, target.provider, target.model, requestId, period, inputTokens, outputTokens, usesTenantKey, quotaExempt])
       return pricing ? overrideRates : readAiRates(sql, target)
     })
     return {
@@ -86,6 +91,9 @@ export function createAiQuota(database: Pick<DatabasePools, 'withTenant'>, { now
         await sql.query(`UPDATE core.ai_usage SET status = $3, input_tokens = $4, output_tokens = $5, cost_micros = $6::bigint,
           usage_reported = $7, priced = $8, settled_at = statement_timestamp() WHERE tenant_id = $1 AND id = $2`,
         [tenantId, id, status, input, output, cost.toString(), usage !== undefined, usage !== undefined && rates !== undefined])
+        const [job] = await sql.query(`UPDATE core.ai_jobs SET status = $3, completed_at = statement_timestamp()
+          WHERE tenant_id = $1 AND id = $2 AND status = 'reserved' RETURNING id`, [tenantId, jobId, status])
+        if (!job) throw new WfError('db.invalid_ai_reservation', 'The AI provider attempt was not found or was already settled')
       }),
     }
   }

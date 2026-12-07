@@ -31,6 +31,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reserves and settles t
       WHERE tenant_id = $1 AND metric = 'ai_tokens' ORDER BY period`, [tenantId])
     expect(await usage(tenantId)).toEqual([{ period: '2026-12', value: String(reserved * 2) }])
     expect(await database.withTenant(other, sql => sql.query('SELECT id FROM core.ai_usage'))).toEqual([])
+    expect(await database.withTenant(other, sql => sql.query('SELECT id FROM core.ai_jobs'))).toEqual([])
+    expect(await pool.query(`
+      SELECT j.status, j.completed_at FROM core.ai_jobs j JOIN core.ai_usage u ON u.tenant_id = j.tenant_id AND u.job_id = j.id
+      WHERE j.tenant_id = $1
+    `, [tenantId])).toEqual([{ status: 'reserved', completed_at: null }, { status: 'reserved', completed_at: null }])
 
     now = new Date('2027-01-01T00:00:01.000Z')
     const completed = { status: 'completed', usage: { inputTokens: 4, outputTokens: 2 } } as const
@@ -111,9 +116,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('selects tenant AI and 
         return { request: { messages: [{ role: 'user', content: 'Sanitized text' }] } }
       })
       const gateway = createTenantAi({ database, kernel, pricing: () => ({ inputMicrosPerMillion: 1_000_000n, outputMicrosPerMillion: 2_000_000n }) })
-      async function call(id: string) {
+      async function call(id: string, requestId: string = newId('req')) {
         const chunks = []
-        for await (const chunk of gateway.chat({ tenantId: id, requestId: newId('req') }, {
+        for await (const chunk of gateway.chat({ tenantId: id, requestId, prompt: { id: 'builder.generate', version: 1 } }, {
           feature: 'builder.generate', messages: [{ role: 'user', content: 'Fixture prompt' }], stream: true, signal: new AbortController().signal,
         })) chunks.push(chunk)
         return chunks
@@ -159,8 +164,28 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('selects tenant AI and 
       expect(alternate).not.toHaveBeenCalled()
       await keys.put({ tenantId, owner: backupId, name: 'api-key' }, 'synthetic-backup-key')
       received.mockImplementationOnce(transient)
-      await expect(call(tenantId)).resolves.toContainEqual({ type: 'done' })
+      const fallbackRequest = newId('req')
+      await expect(call(tenantId, fallbackRequest)).resolves.toContainEqual({ type: 'done' })
       expect(alternate).toHaveBeenCalledExactlyOnceWith({ apiKey: 'synthetic-backup-key' })
+      const attempts = await pool.query(`
+        SELECT j.id, j.prompt_id, j.prompt_version, j.provider, j.model, j.status, j.completed_at, u.status AS usage_status
+        FROM core.ai_jobs j JOIN core.ai_usage u ON u.tenant_id = j.tenant_id AND u.job_id = j.id
+        WHERE j.tenant_id = $1 AND j.request_id = $2 ORDER BY j.status DESC
+      `, [tenantId, fallbackRequest])
+      expect(attempts).toEqual([
+        { id: expect.any(String), prompt_id: 'builder.generate', prompt_version: 1, ...target,
+          status: 'failed', usage_status: 'failed', completed_at: expect.any(Date) },
+        { id: expect.any(String), prompt_id: 'builder.generate', prompt_version: 1, ...backup,
+          status: 'completed', usage_status: 'completed', completed_at: expect.any(Date) },
+      ])
+      expect(attempts[0]?.id).not.toBe(attempts[1]?.id)
+      expect(JSON.stringify(await pool.query('SELECT j.* FROM core.ai_jobs j WHERE j.tenant_id = $1', [tenantId])))
+        .not.toMatch(/Fixture prompt|Sanitized text|synthetic-tenant-key|Ready/u)
+      await expect(pool.query(`
+        INSERT INTO core.ai_usage (id, tenant_id, job_id, feature, provider, model, request_id, period, reserved_input_tokens, reserved_output_tokens)
+        VALUES ($1,$2,$3,'builder.generate',$4,$5,'cross-tenant-job','2026-01',0,0)
+      `, [newId('aiu'), other, v.string().parse(attempts[0]?.id), target.provider, target.model]))
+        .rejects.toMatchObject({ code: '23503', constraint_name: 'ai_usage_job_fkey' })
       expect(await pool.query(`SELECT provider, quota_exempt, uses_tenant_key, cost_micros::text AS cost
         FROM core.ai_usage WHERE tenant_id = $1 AND status = 'completed' ORDER BY id`, [tenantId])).toEqual([
         { provider: target.provider, quota_exempt: false, uses_tenant_key: true, cost: '7' },

@@ -49,7 +49,7 @@ type AiFeature =
 - Kuruluş yedek hedefi için etkin sağlayıcı ve model seçebilir. Birincil hedef geçici hata verirse yedek hedef kendi yapılandırması, yetenek denetimi ve kota ayrımı ile denenir. Aynı hedef yeniden çağrılmaz. Bkz. [ADR 0581](../../adr/0581-cross-provider-ai-fallback.md).
 - OpenAI'ın kendi kataloğu yetenek alanlarını vermediğinde, resmî model belgelerindeki kesin kimlik eşleşmeleri kullanılır. OpenAI uyumlu diğer kataloglar yeteneklerini kendi yanıtlarında bildirir. Paketli OpenAI uyumlu sağlayıcının onaylı uçları uzak hizmettir. Bkz. [ADR 0583](../../adr/0583-native-openai-model-capabilities.md).
 - Kuruluş ayarları yedek sağlayıcı ve modeli bağımsız seçer ve kayıtlı yedeğin kataloğunu sınar. Eski hedef, varsayılan sağlayıcı değiştiğinde ayrı yedek olarak taşınır. Bkz. [ADR 0585](../../adr/0585-backup-model-settings-ui.md).
-- Tüm çağrılar `ai_jobs` kaydı taşır (`prompt_id@version`, model, süre, durum).
+- Her sağlayıcı denemesi `ai_jobs` kaydı taşır. Sunucu kuruluş, istek, özellik, sağlayıcı, model, varsa sürümlü istem kimliği ve başlangıç/bitiş üstverisini saklar. Kota makbuzu aynı kuruluşta işe bağlanır. Bkz. [ADR 0607](../../adr/0607-ai-provider-attempt-records.md).
 
 ### 2.2 PII koruması (`ai-pii-guard`)
 
@@ -207,7 +207,7 @@ Toplama sözleşmesi Faz 3 alan ve filtre adlarını kullanır. En çok iki fark
 
 ### 2.6 Prompt yönetimi ve eval
 
-- Prompt'lar `apps/server/src/services/ai/prompts/<feature>/<version>.md` (ön madde: `id`, `version`, `model hints`); kod sadece `getPrompt(feature)` ile erişir; `ai_jobs.input.promptVersion`.
+- Prompt'lar `apps/server/src/services/ai/prompts/<feature>/<version>.md` (ön madde: `id`, `version`, `model hints`); sunucu bunları sürüm ve kimlik denetimli yükleyiciden alır. Deneme kaydı `ai_jobs.prompt_id` ve `ai_jobs.prompt_version` alanlarını taşır.
 - Builder üretim, düzenleme ve sohbet istemlerinin ilk sürümü paket içinde taşınır. Sunucu özellik kimliğini ve sürümü yüklemeden önce doğrular. Bkz. [ADR 0587](../../adr/0587-versioned-builder-prompts.md).
 - `tooling/ai-evals/`: özellik başına veri seti (JSON), koşucu (`pnpm ai-eval --feature digitize --model openai:gpt-x`), metrikler, Markdown + JSON rapor. Kayıtlı yanıtlar (fixture) ile CI'da deterministik regresyon; gerçek model koşuları elle veya gece işi olarak.
 
@@ -336,7 +336,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T03 — AI araçları, thread'ler, prompt yönetimi
 - [ ] Durum
-- Bağımlılık: P5-T01, P5-T03a, P5-T03b, P5-T03c1, P5-T03d1, P5-T03d2, P5-T03d3, P5-T03d4, P5-T03d5
+- Bağımlılık: P5-T01, P5-T03a, P5-T03b, P5-T03c1, P5-T03d1, P5-T03d2, P5-T03d3, P5-T03d4, P5-T03d5, P5-T03e
 - Referans: §2.3, §2.6
 - Dosyalar: `apps/server/src/services/ai/{tools,threads,prompts}.ts`, migration (ai_threads, submission_insights)
 - İş: `aiTools` registry'si ve modele sunulması, thread saklama ve özetleme, prompt dosya formatı ve yükleyici, builder sohbetinin thread'e taşınması.
@@ -405,6 +405,15 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: builder sohbet bağlamı, sürümlü sohbet istemi ve testler
 - Kabul kriterleri: Uzun görüşme eski ve ilgili turlardan en çok altı kısa çifti bağlama katar. En son altı tur okunabilir sırayı korur. Kayıtlı mesajlar değişmez. Kısa görüşmeler önceki bağlamla çalışır.
 - Doğrulama: Altı odaklı bağlam ve istem testiyle gerçek PostgreSQL sohbet testi geçti. 2324 genel test ve altı süre testi geçti.
+
+### P5-T03e — Sağlayıcı denemelerini istem sürümüyle ilişkilendir
+- [x] Durum
+- Bağımlılık: P5-T01, P5-T03c1, P5-T11c
+- Referans: §2.1, §2.6, `03 §8`, ADR 0607
+- Dosyalar: çekirdek migration, Drizzle şeması, AI kota ve istem üstverisi, PostgreSQL testleri
+- İş: Kota ayrımıyla aynı işlemde sağlayıcı denemesini yaz. Builder ve toplama istemlerinin sürümünü kaydet. Tamamlanma, hata ve iptal durumunu hesaplaşmayla birlikte kapat.
+- Kabul kriterleri: Yedek model ayrı kayıt alır ve aynı istekle ilişkilidir. Kuruluş dışındaki işe başvuru kurulamaz. Eski kota makbuzları korunur. İstem metni, anahtarlar, form yanıtı veya model cevabı iş tablosunda tutulmaz.
+- Doğrulama: 2338 genel, altı süre, dört gerçek PostgreSQL testi ve çekirdek RLS denetimi geçti. 60 kayıtlı toplama sorusu yeni deneme tablosuyla aynı sonuçları verdi.
 
 ### P5-T04 — Eval altyapısı
 - [x] Durum

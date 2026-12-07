@@ -107,8 +107,9 @@ test('streams chat without edits and uses automatic tool selection', async () =>
   await expect(collect(run(scope, { ...input('builder.chat'), history: [{ role: 'user', content: 'What is WFX?' }] }))).resolves.toEqual([
     { type: 'attempt', number: 1 }, { type: 'text', delta: 'Try a condition' }, { type: 'text', delta: ' on the field.' }, { type: 'done' },
   ])
-  expect(chat).toHaveBeenCalledExactlyOnceWith(scope, expect.objectContaining({ feature: 'builder.chat', toolChoice: 'auto',
-    messages: expect.arrayContaining([{ role: 'user', content: 'What is WFX?' }]) }))
+  expect(chat).toHaveBeenCalledExactlyOnceWith({ ...scope, prompt: { id: 'builder.chat', version: 3 } },
+    expect.objectContaining({ feature: 'builder.chat', toolChoice: 'auto',
+      messages: expect.arrayContaining([{ role: 'user', content: 'What is WFX?' }]) }))
 })
 
 function pluginToolFixture(args: object = { name: 'Ada' }) {

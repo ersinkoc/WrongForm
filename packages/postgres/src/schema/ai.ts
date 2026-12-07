@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { bigint, boolean, check, index, integer, jsonb, primaryKey, text } from 'drizzle-orm/pg-core'
+import { bigint, boolean, check, foreignKey, index, integer, jsonb, primaryKey, text, unique } from 'drizzle-orm/pg-core'
 import { core, tenantPolicy, timestamptz } from './common.js'
 import { tenants } from './identity.js'
 
@@ -12,6 +12,30 @@ export const usageCounters = core.table('usage_counters', {
   primaryKey({ name: 'usage_counters_pkey', columns: [table.tenantId, table.period, table.metric] }),
   check('usage_counters_period_check', sql`${table.period} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
   check('usage_counters_value_check', sql`${table.value} >= 0`),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const aiJobs = core.table('ai_jobs', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+  feature: text('feature').notNull(),
+  requestId: text('request_id').notNull(),
+  provider: text('provider').notNull(),
+  model: text('model').notNull(),
+  promptId: text('prompt_id'),
+  promptVersion: integer('prompt_version'),
+  status: text('status', { enum: ['reserved', 'completed', 'failed', 'cancelled'] }).notNull().default('reserved'),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+  completedAt: timestamptz('completed_at'),
+}, table => [
+  check('ai_jobs_id_check', sql`${table.id} ~ '^aij_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('ai_jobs_status_check', sql`${table.status} IN ('reserved', 'completed', 'failed', 'cancelled')`),
+  check('ai_jobs_prompt_check', sql`(${table.promptId} IS NULL AND ${table.promptVersion} IS NULL) OR
+    (${table.promptId} IS NOT NULL AND ${table.promptId} ~ '^[a-z][a-z0-9._-]{0,127}$'
+      AND ${table.promptVersion} IS NOT NULL AND ${table.promptVersion} > 0)`),
+  check('ai_jobs_completion_check', sql`(${table.status} = 'reserved') = (${table.completedAt} IS NULL)`),
+  unique('ai_jobs_tenant_id_id_key').on(table.tenantId, table.id),
+  index('ai_jobs_request_idx').on(table.tenantId, table.requestId, table.id),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
 
@@ -45,6 +69,7 @@ export const aiUsage = core.table('ai_usage', {
   check('ai_usage_cost_micros_check', sql`${table.costMicros} >= 0`),
   check('ai_usage_status_check', sql`${table.status} IN ('reserved', 'completed', 'failed', 'cancelled')`),
   check('ai_usage_quota_key_check', sql`NOT ${table.quotaExempt} OR ${table.usesTenantKey}`),
+  foreignKey({ name: 'ai_usage_job_fkey', columns: [table.tenantId, table.jobId], foreignColumns: [aiJobs.tenantId, aiJobs.id] }),
   index('ai_usage_tenant_period_idx').on(table.tenantId, table.period, table.id),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

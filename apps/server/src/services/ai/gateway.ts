@@ -9,6 +9,7 @@ import type { ResponseRestorer } from './response-privacy.js'
 export interface AiGatewayScope {
   readonly tenantId: string
   readonly requestId: string
+  readonly prompt?: { readonly id: string; readonly version: number }
 }
 
 interface AiModelTarget {

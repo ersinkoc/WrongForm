@@ -66,6 +66,7 @@ export function createBuilderAiLoop({ gateway, registries }: BuilderAiDependenci
     const { feature, draft, enabled, locale, selection, signal } = input
     signal?.throwIfAborted()
     const prompt = await getPrompt(feature)
+    const attemptScope = { ...scope, prompt: { id: prompt.id, version: prompt.version } }
     const { text: catalog, registry } = prepareBuilderCatalog(registries, enabled)
     const overview = describeForm(draft.schema, locale, {
       ...(draft.title !== undefined && { title: draft.title }), ...(selection?.length && { focus: { selection, registry } }),
@@ -90,7 +91,7 @@ export function createBuilderAiLoop({ gateway, registries }: BuilderAiDependenci
       yield { type: 'attempt', number }
       signal?.throwIfAborted()
       const available = !usedTool && number < maxAttempts ? pluginTools : undefined
-      const stream = gateway.chat(scope, {
+      const stream = gateway.chat(attemptScope, {
         feature, messages: [...messages], tools: [aiProposalTool, ...Array.from(available?.values() ?? [], entry => entry.definition)],
         toolChoice: chat ? 'auto' : { name: aiProposalTool.name },
         maxOutputTokens, stream: true, ...(signal && { signal }),

@@ -546,9 +546,10 @@ Belge kaydı, aynı işlem içinde yanıtı ve dosyayı `FOR SHARE` ile kilitler
 
 ```sql
 core.ai_jobs (
-  id text PK, tenant_id text NOT NULL, feature text NOT NULL,   -- builder.generate|builder.edit|digitize|extract|classify|summarize|ask
-  status text NOT NULL, subject jsonb, input jsonb NOT NULL, output jsonb, error text,
-  created_by text, created_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz
+  id text PK, tenant_id text NOT NULL, feature text NOT NULL,
+  request_id text NOT NULL, provider text NOT NULL, model text NOT NULL,
+  prompt_id text, prompt_version int, status text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz
 )
 core.ai_usage (
   id text PK, tenant_id text NOT NULL, job_id text, feature text NOT NULL,
@@ -568,6 +569,8 @@ core.ai_pricing (
 core.ai_threads ( id, tenant_id, user_id, subject_type, subject_id, feature, messages, revision, created_at, updated_at )
 core.submission_insights ( ... )       -- Faz 5, tanım: phases/phase-5-ai.md §2.3
 ```
+
+Kota ayrımı sağlayıcı denemesini `core.ai_jobs` tablosuna ekler. `ai_usage.job_id` aynı kuruluşta denemeye başvurur. Önceki kullanım kayıtlarının boş başvurusu korunur. `reserved` başlayan deneme son kullanım durumuyla aynı işlemde `completed`, `failed` veya `cancelled` olur. Süre iki zaman damgasından hesaplanır. Yedek model yeni deneme satırı alır. Bkz. [ADR 0607](../adr/0607-ai-provider-attempt-records.md).
 
 `ai_tokens` sayacı kullanım ve açık tutulan token bütçesini birlikte taşır. Yeni çağrı UTC ayındaki plan sınırıyla atomik rezervasyon alır. Kullanım bildirildiğinde makbuz sayacı gerçek toplamla uzlaştırır. Kullanım bilinmiyorsa rezervasyon kotada kalır. Makbuza model, durum ve sayılar yazılır. `priced` işareti maliyetin ölçülen kullanım ve model fiyatıyla hesaplandığını gösterir. Bkz. [ADR 0273](../adr/0273-ai-token-reservations.md).
 

@@ -40,9 +40,9 @@ async function requestStructured<T>(gateway: Gateway, scope: AiGatewayScope, sta
     throw new WfError('validation.ai_aggregate_context', stage === 'plan'
       ? 'The form has too much field metadata for the model' : 'The aggregate result is too large. Ask a narrower question.')
   }
-  const { text } = await loadPrompt(new URL(`./prompts/data.ask/${stage}/1.md`, import.meta.url), 'data.ask', 1)
-  const stream = gateway.chat(scope, {
-    feature: 'data.ask', messages: [{ role: 'system', content: text }], responseData: { values, sensitive: [] },
+  const prompt = await loadPrompt(new URL(`./prompts/data.ask/${stage}/1.md`, import.meta.url), 'data.ask', 1)
+  const stream = gateway.chat({ ...scope, prompt: { id: `${prompt.id}.${stage}`, version: prompt.version } }, {
+    feature: 'data.ask', messages: [{ role: 'system', content: prompt.text }], responseData: { values, sensitive: [] },
     responseFormat: { type: 'json_schema', schema: jsonSchema.parse(schema.toJSONSchema()) },
     maxOutputTokens: stage === 'plan' ? 1_800 : 800, stream: false, signal,
   })
