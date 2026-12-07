@@ -1,13 +1,13 @@
-import type { Confirmation, FormSchema, Issue, Locale, Text } from '../types.js'
+import type { FormSchema, Issue, Locale, Text } from '../types.js'
 import { checkKey, inspectForest } from './forest.js'
+import { forEachFormText } from './form-text.js'
 
 function checkLocalizedText(schema: FormSchema, issues: Issue[]): void {
   const { defaultLocale } = schema.settings
   const translations = new Set<Locale>(schema.settings.locales)
   translations.delete(defaultLocale)
 
-  function text(value: Text | undefined, path: Issue['path']): void {
-    if (!value) return
+  function text(value: Text, path: Issue['path']): void {
     if (!Object.hasOwn(value, defaultLocale) || value[defaultLocale] === undefined) {
       issues.push({ code: 'text.missing_default', severity: 'error', path: [...path, defaultLocale] })
     }
@@ -18,34 +18,7 @@ function checkLocalizedText(schema: FormSchema, issues: Issue[]): void {
     }
   }
 
-  function confirmation(value: Confirmation, path: Issue['path']): void {
-    if (value.kind === 'message') {
-      text(value.title, [...path, 'title'])
-      text(value.body, [...path, 'body'])
-    }
-  }
-
-  for (const [index, page] of schema.pages.entries()) {
-    text(page.title, ['pages', index, 'title'])
-    text(page.description, ['pages', index, 'description'])
-  }
-  for (const [id, node] of Object.entries(schema.nodes)) {
-    text(node.label, ['nodes', id, 'label'])
-    text(node.description, ['nodes', id, 'description'])
-    text(node.help, ['nodes', id, 'help'])
-    text(node.print?.label, ['nodes', id, 'print', 'label'])
-    if (node.kind === 'field') {
-      text(node.placeholder, ['nodes', id, 'placeholder'])
-      node.validations?.forEach((validation, index) => text(validation.message, ['nodes', id, 'validations', index, 'message']))
-    }
-  }
-  schema.settings.statuses.forEach((status, index) => text(status.label, ['settings', 'statuses', index, 'label']))
-  text(schema.settings.limits.closedMessage, ['settings', 'limits', 'closedMessage'])
-  text(schema.print.header, ['print', 'header'])
-  text(schema.print.footer, ['print', 'footer'])
-  text(schema.submit.buttonLabel, ['submit', 'buttonLabel'])
-  confirmation(schema.submit.confirmation, ['submit', 'confirmation'])
-  schema.submit.rules?.forEach((rule, index) => confirmation(rule.confirmation, ['submit', 'rules', index, 'confirmation']))
+  forEachFormText(schema, text)
 }
 
 export function checkStructural(schema: FormSchema): Issue[] {

@@ -161,6 +161,7 @@ Düzenleyicide düzenlenebilen her kök alan koşulu için doğal dil iletişim 
 - Korunacaklar: `{{ ... }}` interpolasyonları, markdown link hedefleri, tenant sözlüğü (`tenants.settings.ai.glossary: Array<{ source, target, locale }>`).
 - Doğrulama: her çeviride interpolasyon sayısı ve içeriği kaynağınkiyle aynı olmalı; değilse o metin tekrar istenir.
 - AI çevirisi doğrulanırken `parseInterpolation` ile ayrılan ifade kaynaklarının ve doğrudan `[metin](hedef)` bağlantı hedeflerinin değerleri ve tekrar sayıları karşılaştırılır. Çeviri sözcük sırasını ve bağlantının görünen metnini değiştirebilir. Hedefin yolu, parametreleri ve parçası aynen kalır. İki hata türü ayrı yeniden deneme bilgisi verir. Bkz. [ADR 0613](../../adr/0613-preserve-translation-tokens.md).
+- Ortak metin taraması varsayılan dildeki dolu metinleri seçer. Şema metinleri yerelleştirme denetiminin ortak yollarından gelir. Eklenti özellikleri yalnız etkin tip ve sürüm kataloğunda yerelleştirilmiş metin veya statik seçenek olarak tanımlandığında eklenir. Seçenek etiketleri ve açıklamaları çevrilebilir; değer, medya, veri kaynağı ve WFX kuralı yerinde kalır. İstek kimlikleri yol dizisinden türetilir. Mevcut hedef çeviriler incelemede karşılaştırma için saklanır. Bkz. [ADR 0618](../../adr/0618-builder-translation-sources.md).
 - Çıktı: `node.set ['label', locale]` vb. op'lardan oluşan tek transaction, inceleme ekranıyla (yan yana tablo).
 
 #### e) PDF şablonu üretimi (`template.generate`)
@@ -553,6 +554,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - İş: Çeviri döngüsünün yeniden deneme bilgisi ve önizleme denetimi için deterministik karşılaştırmayı paylaş.
 - Kabul kriterleri: Birden çok ve yinelenen interpolasyonlar, tırnaklı WFX ve Markdown bağlantı hedefleri korunur. Dil gereği sıralama değişebilir. Yeni, kayıp veya değişen öğe kendi hatasını verir.
 - Doğrulama: Üçer odaklı test Node ve Chromium’da geçti. 2391 genel ve altı süre testi geçti.
+
+### P5-T08b — Formun çevrilebilir metinlerini ortak kaynaktan çıkar
+- [ ] Durum
+- Bağımlılık: P5-T08a
+- Referans: §2.4.d, `04 §2, §4–5`, ADR 0618
+- Dosyalar: `packages/schema/src/checks/*`, `packages/builder-core/src/ai/translation-sources*.ts`
+- Kabul kriterleri: Sayfa, alan, doğrulama, seçenek, onay, baskı ve durum metinleri deterministik yol ve kaynakla bulunur. Sadece etkin katalogdaki belirtilen tip/sürüm katkıları eklenir. Boş, veri veya ifade değerleri dışarıda kalır. Varsayılan dil ve hedef dil değerleri ayrı kalır. Mevcut yerelleştirme tanıları korunur.
 
 ### P5-T09 — PDF şablonu üretimi
 - [ ] Durum
