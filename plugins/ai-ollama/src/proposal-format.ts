@@ -13,20 +13,25 @@ const proposalSchema = v.object({
     ops: v.object({ items: v.object({ oneOf: v.array(action).min(1) }).passthrough() }).passthrough(),
   }).passthrough(),
 }).passthrough()
-const nodeDef = v.object({ properties: v.object({ type: v.json() }).passthrough(),
+const nodeDef = v.object({ properties: v.object({ type: v.json(), key: v.json().exactOptional() }).passthrough(),
   required: v.array(v.string()) }).passthrough()
 const definitions = v.object({
   node: v.object({ oneOf: v.array(nodeDef) }).passthrough(),
 }).passthrough()
-const proposedNode = v.object({ component: v.string() }).passthrough()
+const proposedNode = v.object({ component: v.string(), dataKey: v.string().exactOptional() }).passthrough()
+const firstPageDefinition = v.object({
+  pageReference: v.object({ anyOf: v.array(v.json()).min(1) }),
+})
+const literalPage = v.object({ const: v.string().min(1) })
+const pageHeading = v.string().max(512)
 
 function typeFirstDefinitions(value: unknown) {
   const schema = definitions.safeParse(value)
   if (!schema.success) return value
   const { node, ...remaining } = schema.data
-  const oneOf = node.oneOf.map(({ properties: { type, ...properties }, required, ...branch }) => ({
-    ...branch, properties: { ...properties, component: type },
-    required: required.map(key => key === 'type' ? 'component' : key),
+  const oneOf = node.oneOf.map(({ properties: { type, key, ...properties }, required, ...branch }) => ({
+    ...branch, properties: { component: type, ...(key !== undefined && { dataKey: key }), ...properties },
+    required: required.map(name => name === 'type' ? 'component' : name === 'key' ? 'dataKey' : name),
   }))
   return { ...remaining, node: { ...node, oneOf } }
 }
@@ -34,8 +39,8 @@ function typeFirstDefinitions(value: unknown) {
 function normalizeNode(value: unknown) {
   const model = proposedNode.safeParse(value)
   if (!model.success) return value
-  const { component, ...properties } = model.data
-  return { ...properties, type: component }
+  const { component, dataKey, ...properties } = model.data
+  return { ...properties, type: component, ...(dataKey !== undefined && { key: dataKey }) }
 }
 
 function normalizeArguments(action: string, args: Readonly<Record<string, unknown>>) {
@@ -47,15 +52,16 @@ function normalizeArguments(action: string, args: Readonly<Record<string, unknow
 
 const response = v.strictObject({
   summary: v.string(),
+  initialPageTitle: pageHeading.exactOptional(),
   ops: v.array(v.strictObject({
     action: v.string().min(1),
     arguments: v.record(v.string(), v.json()),
-  })).min(1),
+  })),
 })
 
 const insertion = { action: 'node.insert', arguments: {
   parent: { page: 'EXISTING_PAGE_ID' }, index: 0, descendants: [],
-  node: { component: 'example-plugin/field', id: '$new:example', key: 'example', kind: 'field', typeVersion: 1,
+  node: { component: 'example-plugin/field', dataKey: 'example', id: '$new:example', kind: 'field', typeVersion: 1,
     label: { en: 'Example' }, props: {}, layout: { span: 12 }, logic: { required: true } },
 } }
 const pageTitle = { action: 'page.set', arguments: {
@@ -75,6 +81,8 @@ export function builderProposalFormat({ feature, responseFormat, toolChoice, too
   const { items, ...list } = ops
   const { oneOf, ...item } = items
   const generating = feature === 'builder.generate'
+  const firstPageVariants = generating ? firstPageDefinition.safeParse(format.$defs).data?.pageReference.anyOf : undefined
+  const initialPageId = literalPage.safeParse(firstPageVariants?.[0]).data?.const
   const alternatives = oneOf.filter(entry => !generating || generationActions.has(entry.properties.kind.const))
   if (!alternatives.length) return
   const choices = alternatives.map(({ properties: { kind, ...properties }, required, ...argumentsSchema }) => ({
@@ -86,23 +94,47 @@ export function builderProposalFormat({ feature, responseFormat, toolChoice, too
   }))
   const instruction = [
     'Return one JSON object with summary and ordered ops. Each operation has an action and an arguments object.',
+    ...(initialPageId ? [
+      'Use initialPageTitle for the exact first page title. In a one-page form, use the requested form name when no separate page title is given.',
+      'Copy only the title itself, preserving every letter’s original case. For "Build Site intake." write "Site intake". For "Atölye kaydı başlıklı bir sayfa" write "Atölye kaydı".',
+      'Use an empty string when the request gives no title. Use page.set title for other pages.',
+    ] : []),
     generating
-      ? 'The form starts with one empty page. Insert every requested field with node.insert before setting the page title.'
+      ? 'The form starts with one empty page. Insert every requested field with node.insert.'
       : 'Use node.set for existing fields. Use node.insert for new fields and page.set for page titles.',
     'Use exact existing IDs, catalog types and versions from the context. Give each new item a distinct $new:label.',
-    ...(generating ? ['For a new node its component is the exact type in the catalog. Match the user’s wording against the localized catalog labels.'] : []),
+    ...(generating ? [
+      'For a new node its component is the exact type in the catalog. Match the user’s wording against the localized catalog labels.',
+      'Copy explicitly named data keys into dataKey verbatim, including parenthesized keys. For Telefon (phone_number), dataKey is phone_number and the label is Telefon.',
+      'Set parent.page to the requested page for each field. For a field on an inserted page, parent.page is exactly that page’s $new ID.',
+      'Put conditional visibility and requirements in logic.visible and logic.required as WFX expression strings. Use plain data keys at the root and == for equality. Examples: consented == true, subtotal > 250, or channel == "mail".',
+      'Set layout.span to the requested width on the 12-column grid. Half width or six columns means 6.',
+    ] : [
+      'A field width uses path ["layout","span"] and an integer on the 12-column grid. Half width or six columns means 6.',
+      "A visible condition uses path [\"logic\",\"visible\"] and a WFX expression string using existing data keys. Example: delivery_method == 'pickup'. Use a boolean for unconditional visibility.",
+      'Use root field keys directly in expressions. For a checked root checkbox, use the field key followed by == true.',
+    ]),
     'Preserve the exact requested title and field labels in the form language. Put field settings in props and required or visible rules in logic. Only use property names listed for the selected type.',
-    'Example: ' + JSON.stringify({ summary: 'Example change', ops: generating ? [insertion, pageTitle] : [fieldEdit] }),
+    'Example: ' + JSON.stringify({ summary: 'Example change', ...(initialPageId && { initialPageTitle: 'Page title' }),
+      ops: generating ? initialPageId ? [insertion] : [insertion, pageTitle] : [fieldEdit] }),
   ].join('\n')
   return {
-    toolName, instruction,
-    schema: { ...format, ...(generating && format.$defs !== undefined && { $defs: typeFirstDefinitions(format.$defs) }), properties: { ...fields, ops: { ...list, items: { ...item, oneOf: choices } } } },
+    toolName, instruction, initialPageId,
+    schema: { ...format, ...(generating && format.$defs !== undefined && { $defs: typeFirstDefinitions(format.$defs) }),
+      ...(initialPageId && { required: ['initialPageTitle', 'ops', 'summary'] }),
+      properties: { ...(initialPageId && { initialPageTitle: pageHeading.toJSONSchema() }), ...fields,
+        ops: { ...list, items: { ...item, oneOf: choices } } } },
   }
 }
 
-export function readBuilderProposal(input: string) {
+export function readBuilderProposal(input: string, initialPageId?: string) {
   try {
-    const { summary, ops } = response.parse(JSON.parse(input))
-    return JSON.stringify({ summary, ops: ops.map(({ action, arguments: args }) => ({ ...normalizeArguments(action, args), kind: action })) })
+    const { summary, ops, initialPageTitle } = response.parse(JSON.parse(input))
+    if ((initialPageId === undefined) !== (initialPageTitle === undefined)) return
+    const heading = initialPageTitle?.trim() && initialPageId
+      ? [{ kind: 'page.set', pageId: initialPageId, path: ['title'], value: initialPageTitle }]
+      : []
+    const normalized = [...heading, ...ops.map(({ action, arguments: args }) => ({ ...normalizeArguments(action, args), kind: action }))]
+    if (normalized.length) return JSON.stringify({ summary, ops: normalized })
   } catch { return undefined }
 }

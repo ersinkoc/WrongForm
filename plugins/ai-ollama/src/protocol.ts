@@ -147,7 +147,7 @@ async function* singleFrame(response: Response) {
   yield await response.json().catch(() => { throw failure() })
 }
 
-export async function* readOllamaChat(response: Response, stream: boolean, proposalName?: string): AsyncIterable<AiChunk> {
+export async function* readOllamaChat(response: Response, stream: boolean, proposal?: ReturnType<typeof builderProposalFormat>): AsyncIterable<AiChunk> {
   const calls = new Set<string>()
   const proposalParts: string[] = []
   let proposalBytes = 0
@@ -159,7 +159,7 @@ export async function* readOllamaChat(response: Response, stream: boolean, propo
       yield { type: 'usage', inputTokens: prompt_eval_count ?? 0, outputTokens: eval_count ?? 0 }
     }
     if (done && done_reason && !['stop', 'tool_calls'].includes(done_reason)) throw failure()
-    if (proposalName) {
+    if (proposal) {
       if (message?.tool_calls?.length) throw failure()
       if (message?.content) {
         proposalBytes += Buffer.byteLength(message.content)
@@ -174,8 +174,8 @@ export async function* readOllamaChat(response: Response, stream: boolean, propo
       yield { type: 'toolCall', id, name: call.function.name, inputDelta: JSON.stringify(call.function.arguments) }
     }
     if (done) {
-      const inputDelta = proposalName && readBuilderProposal(proposalParts.join(''))
-      if (proposalName && inputDelta) yield { type: 'toolCall', id: 'ollama-proposal', name: proposalName, inputDelta }
+      const inputDelta = proposal && readBuilderProposal(proposalParts.join(''), proposal.initialPageId)
+      if (proposal && inputDelta) yield { type: 'toolCall', id: 'ollama-proposal', name: proposal.toolName, inputDelta }
       yield { type: 'done' }
       return
     }

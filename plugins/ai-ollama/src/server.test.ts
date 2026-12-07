@@ -240,6 +240,9 @@ test.each(['builder.generate', 'builder.edit'] as const)('uses the action schema
   expect(first).not.toHaveProperty('format.properties.ops.items.oneOf.0.properties.arguments.properties.kind')
   const alternatives = feature === 'builder.generate' ? 1 : 2
   expect(first).toHaveProperty('format.properties.ops.items.oneOf.length', alternatives)
+  const guidance = feature === 'builder.generate' ? 'Use plain data keys at the root and == for equality'
+    : 'A visible condition uses path ["logic","visible"]'
+  expect(first).toHaveProperty('messages.0.content', expect.stringContaining(guidance))
   expect(first).toHaveProperty('options', { num_predict: 4_096, temperature: 0 })
   expect(chat.mock.calls[1]).toEqual([{ ...first, options: { num_predict: 4_096, temperature: 0, num_ctx: 16_384 } }, options])
 })
@@ -264,19 +267,37 @@ test('lets the builder retry a malformed proposal and rejects partial or overlon
 })
 
 
-test('puts the component first in the model node schema and preserves nested property data', () => {
+test('puts the component and data key first while preserving nested property data', () => {
   const descriptor = { ...forcedProposal.tools[0], inputSchema: { ...proposalSchema, $defs: {
-    node: { oneOf: [{ type: 'object', properties: { type: { const: 'sample/text' }, props: { type: 'object' } },
-      required: ['type', 'props'] }] },
+    node: { oneOf: [{ type: 'object', properties: { id: { type: 'string' }, type: { const: 'sample/text' },
+      key: { type: 'string' }, props: { type: 'object' } },
+      required: ['id', 'type', 'key', 'props'] }] },
   } } }
   const format = builderProposalFormat({ ...forcedProposal, tools: [descriptor] })
   expect(format?.schema.$defs).toMatchObject({
-    node: { oneOf: [{ properties: { component: { const: 'sample/text' } }, required: ['component', 'props'] }] },
+    node: { oneOf: [{ properties: { component: { const: 'sample/text' }, dataKey: { type: 'string' } },
+      required: ['id', 'component', 'dataKey', 'props'] }] },
   })
   const raw = { summary: 'Insert field', ops: [{ action: 'node.insert', arguments: {
-    node: { component: 'sample/text', props: { component: 'User data' } },
+    node: { component: 'sample/text', dataKey: 'phone_number', props: { component: 'User data', dataKey: 'Property' } },
   } }] }
   expect(JSON.parse(readBuilderProposal(JSON.stringify(raw)) ?? '{}')).toMatchObject({
-    ops: [{ kind: 'node.insert', node: { type: 'sample/text', props: { component: 'User data' } } }],
+    ops: [{ kind: 'node.insert', node: { type: 'sample/text', key: 'phone_number', props: { component: 'User data', dataKey: 'Property' } } }],
   })
+})
+
+test('turns the generated first page title into an ordered edit of the known page', () => {
+  const descriptor = { ...forcedProposal.tools[0], inputSchema: { ...proposalSchema, $defs: {
+    pageReference: { anyOf: [{ const: 'pg_01' }, { type: 'string' }] },
+  } } }
+  const format = builderProposalFormat({ ...forcedProposal, tools: [descriptor] })
+  expect(format?.initialPageId).toBe('pg_01')
+  expect(format?.instruction).toContain('Copy only the title itself, preserving every letter’s original case.')
+  expect(format?.schema).toMatchObject({ required: ['initialPageTitle', 'ops', 'summary'],
+    properties: { initialPageTitle: { type: 'string' } } })
+  const raw = { summary: 'Title the form', initialPageTitle: 'Destek talebi', ops: [] }
+  expect(JSON.parse(readBuilderProposal(JSON.stringify(raw), format?.initialPageId) ?? '{}')).toEqual({
+    summary: 'Title the form', ops: [{ kind: 'page.set', pageId: 'pg_01', path: ['title'], value: 'Destek talebi' }],
+  })
+  expect(readBuilderProposal(JSON.stringify(raw))).toBeUndefined()
 })

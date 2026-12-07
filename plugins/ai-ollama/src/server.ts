@@ -82,7 +82,7 @@ export function createOllamaProvider(transport: OllamaTransport): AiProviderDef<
         }
       }
       await requireSuccess(response)
-      yield* readOllamaChat(response, stream, proposal?.toolName)
+      yield* readOllamaChat(response, stream, proposal)
     },
   }
 }

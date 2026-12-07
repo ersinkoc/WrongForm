@@ -53,6 +53,8 @@ type AiFeature =
 
 Ollama, zorunlu form oluşturma ve düzenleme önerilerinde işlem adını argümanlardan önce alan yapılandırılmış yanıt kullanır. Tek boş başlangıç sayfası model için sabit bir başvuru taşır. Yeni alan önerileri etkin tür, sürüm ve ayar şemasıyla sınırlandırılır. Sağlayıcı biçimi, taslak doğrulaması ve kullanıcı incelemesi öncesinde kanonik işlemlere çevrilir. Bkz. [ADR 0692](../../adr/0692-ollama-required-builder-proposal.md), [ADR 0695](../../adr/0695-model-first-page-reference.md), [ADR 0698](../../adr/0698-builder-model-catalog-properties.md) ve [ADR 0700](../../adr/0700-builder-model-field-type-selection.md).
 
+İlk sayfa başlığı ayrı döner. Alanın teknik anahtarı düğüm kimliğinden önce bildirilir. Üretim ve düzenleme yönergeleri 12 sütunlu yerleşim ile WFX koşullarının kanonik biçimini gösterir. Bkz. [ADR 0701](../../adr/0701-builder-initial-page-title.md), [ADR 0702](../../adr/0702-ollama-builder-field-and-layout-instructions.md), [ADR 0703](../../adr/0703-ollama-builder-stable-data-key.md) ve [ADR 0705](../../adr/0705-ollama-builder-generation-rules.md).
+
 ### 2.2 PII koruması (`ai-pii-guard`)
 
 - `ai.beforeRequest` hook'u: istek içindeki submission değerlerinden `sensitive` alanların ve PII tipli alanların (`email`, `phone`, ülke kimlik numaraları — tip tanımında `pii: true`) değerleri `⟦PII_n⟧` yer tutucularıyla değiştirilir; eşleme istek boyunca bellekte tutulur.
@@ -629,6 +631,38 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: builder model kataloğu, Ollama öneri biçimi ve testler
 - Kabul kriterleri: Alan önerisi tip seçimini ayar nesnesinden ayırır. Model, kullanılabilir alanın yerelleştirilmiş adını görür. Kanonik node ve eklenti doğrulaması korunur.
 - Doğrulama: Türkçe kısa ve uzun metin alanları gerçek modelde doğru tipe döndü. Altı örneğin ikisi beklenen taslakla tam eşleşti. Başlık ve kural doğruluğu P5-T04c2 kapsamında ölçülmeye devam ediyor.
+
+### P5-T04p — Boş formun ilk sayfa başlığını açıkça iste
+- [x] Durum
+- Bağımlılık: P5-T04j1
+- Referans: §2.1, §2.6, ADR 0701
+- Dosyalar: Ollama öneri biçimi ve testleri
+- Kabul kriterleri: Tek sayfalı boş formda model başlığı ayrı döndürür. Başlık istenmediğinde boş kalabilir. Metin yalnız mevcut ilk sayfa için standart başlık işlemine çevrilir.
+- Doğrulama: Başlığın kanonik sayfaya dönüşümü sınandı. Yerel model dokuz üretim örneğinin tamamında ilk denemede geçerli öneri ve yedisinde tam eşleşme döndürdü.
+
+### P5-T04r — Yerel modelin veri anahtarı ve düzenleme yollarını açıklığa kavuştur
+- [x] Durum
+- Bağımlılık: P5-T04j1
+- Referans: §2.1, §2.6, ADR 0702
+- Dosyalar: Ollama öneri yönergesi ve odaklı sağlayıcı testi
+- Kabul kriterleri: Yönerge açık veri anahtarlarını aynen kullanmayı, yeni alanı istenen sayfaya bağlamayı, sütun genişliğini 12 sütun üzerinden ve koşullu görünürlüğü WFX olarak yazmayı belirtir.
+- Doğrulama: Yerel model sütun, görünürlük, etiket, zorunluluk ve sayfa başlığı düzenlemelerinin beşini ilk denemede doğru uyguladı.
+
+### P5-T04s — Veri anahtarını modelin düğüm kimliğinden önce al
+- [x] Durum
+- Bağımlılık: P5-T04j1
+- Referans: §2.1, §2.6, ADR 0703
+- Dosyalar: Ollama öneri şeması ve sağlayıcı testi
+- Kabul kriterleri: Etkin alan şeması veri anahtarını düğüm kimliğinden ayrı bildirir. Kanonik alan ayarı ve diğer işlemler kendi biçimlerini korur.
+- Doğrulama: Türkçe üretim örneğinde alan etiketleri ve açık teknik anahtarlar ilk denemede tam eşleşti. Eklenti ayar nesnesindeki aynı adlar sağlayıcı testinde korundu.
+
+### P5-T04u — Üretilen alanda WFX kuralını ve sütun genişliğini açıkla
+- [x] Durum
+- Bağımlılık: P5-T04j1
+- Referans: §2.1, §2.6, ADR 0705
+- Dosyalar: Ollama öneri yönergesi ve odaklı sağlayıcı testi
+- Kabul kriterleri: Yönerge yeni alanda WFX kök başvurusu, koşullu ayar ve 12 sütunlu yerleşim biçimini gösterir. Mevcut doğrulama ve kullanıcı onayı korunur.
+- Doğrulama: Dört koşullu üretim örneği gerçek modelde ilk denemede tam eşleşti. 39 odaklı ve PostgreSQL testi geçti, 60 kayıtlı vaka birebir aynı raporu verdi. Tam doğrulamada 2.511 genel ve altı süre testi geçti.
 
 ### P5-T05 — Kağıttan dijitale
 - [x] Durum
