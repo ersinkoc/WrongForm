@@ -8,12 +8,13 @@ import { evaluateScripted } from './scripted.js'
 test.runIf(process.env.WRONGFORM_AI_EVAL_ARTIFACT === '1')('writes the builder AI evaluation artifact', async () => {
   const cases = await loadCases()
   const scripted = await evaluateScripted(cases)
-  const reference = await evaluateReference(cases, process.env)
+  const recorded = process.env.WRONGFORM_AI_EVAL_RECORDED === '1'
+  const reference = recorded ? { status: 'not_configured' as const } : await evaluateReference(cases, process.env)
   const file = process.env.WRONGFORM_AI_EVAL_REPORT || 'test-results/builder-ai-eval.json'
   await mkdir(dirname(file), { recursive: true })
   await writeFile(file, JSON.stringify({ schemaVersion: 1, scripted, reference }, null, 2) + '\n')
   expect(scripted.total).toBe(30)
-  const warning = reference.status === 'not_configured' ? 'No reference builder AI organization is configured.'
+  const warning = recorded ? undefined : reference.status === 'not_configured' ? 'No reference builder AI organization is configured.'
     : reference.status === 'unavailable' ? `Reference builder AI evaluation is unavailable (${reference.reason}).`
       : reference.thresholdsMet ? undefined : 'Reference builder AI scores are below the expected thresholds.'
   if (warning) process.stdout.write(`::warning::${warning}\n`)

@@ -187,6 +187,8 @@ interface AggregateQuery {
 - Prompt'lar `apps/server/src/services/ai/prompts/<feature>/<version>.md` (ön madde: `id`, `version`, `model hints`); kod sadece `getPrompt(feature)` ile erişir; `ai_jobs.input.promptVersion`.
 - `tooling/ai-evals/`: özellik başına veri seti (JSON), koşucu (`pnpm ai-eval --feature digitize --model openai:gpt-x`), metrikler, Markdown + JSON rapor. Kayıtlı yanıtlar (fixture) ile CI'da deterministik regresyon; gerçek model koşuları elle veya gece işi olarak.
 
+- `pnpm ai-eval --feature builder.generate` Faz 2'nin 30 kayıtlı form oluşturma vakasını aynı değerlendirme akışında çalıştırır. JSON ve Markdown çıktıları aynı hedef dizine yazılır. Bkz. [ADR 0586](../../adr/0586-recorded-ai-eval-command.md).
+
 Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçer. Başlangıç ve bitişte aynı etkin hedef gerekir. Etkin yedek hedefi olan kurulum bu koşuya alınmaz.
 
 | Özellik | Veri seti | Metrik ve eşik (referans model) |
@@ -289,11 +291,19 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T04 — Eval altyapısı
 - [ ] Durum
-- Bağımlılık: P5-T01
+- Bağımlılık: P5-T01, P5-T04a
 - Referans: §2.6
 - Dosyalar: `tooling/ai-evals/*`
 - İş: koşucu, fixture kaydı/oynatma, metrik kütüphanesi, rapor üretimi, CI entegrasyonu (fixture modu), Faz 2 builder eval setinin taşınması.
 - Kabul kriterleri: Fixture modunda koşu deterministik ve < 2 dk.
+
+### P5-T04a — Kayıtlı form oluşturma değerlendirmesini komuttan çalıştır
+- [x] Durum
+- Bağımlılık: P2-T17g
+- Referans: §2.6, ADR 0586
+- Dosyalar: `tooling/ai-evals/`, kök komut kaydı, builder değerlendirme artefaktı
+- Kabul kriterleri: Komut mevcut 30 vakayı çalıştırır, JSON ve Markdown sonuçları yazar. Kayıtlı çalıştırma sağlayıcı ağına başvurmaz. Başarısız vaka sayıları iki çıktıda eşleşir.
+- Doğrulama: 30 senaryo hem JSON hem Markdown üretti. İlk denemede 23, üç denemede 28 eşleşme kaydedildi. Sahte referans ayarlarına rağmen kayıtlı koşu ağ ölçümü yapmadı. 2271 genel test ve altı süre testi geçti.
 
 ### P5-T05 — Kağıttan dijitale
 - [ ] Durum
