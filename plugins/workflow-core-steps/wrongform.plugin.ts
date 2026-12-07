@@ -10,5 +10,5 @@ export default definePlugin({
   license: 'MIT',
   trust: 'core',
   contributes: ['workflowSteps'],
-  entries: { server: './src/server.ts' },
+  entries: { server: './src/server.ts', builder: './src/builder/index.ts' },
 })

@@ -34,6 +34,7 @@
     "@wrongform/plugin-storage-azure": "workspace:*",
     "@wrongform/plugin-storage-local": "workspace:*",
     "@wrongform/plugin-storage-s3": "workspace:*",
-    "@wrongform/plugin-webhooks": "workspace:*"
+    "@wrongform/plugin-webhooks": "workspace:*",
+    "@wrongform/plugin-workflow-core-steps": "workspace:*"
   }
 }

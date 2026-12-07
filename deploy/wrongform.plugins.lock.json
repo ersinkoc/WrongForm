@@ -168,6 +168,12 @@
       "version": "0.1.0",
       "trust": "core",
       "permissions": ["webhooks:deliver"]
+    },
+    "workflow-core-steps": {
+      "package": "@wrongform/plugin-workflow-core-steps",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": []
     }
   }
 }

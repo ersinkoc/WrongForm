@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "wrongform-plugin build",
     "check": "wrongform-plugin check",
@@ -13,9 +15,14 @@
   },
   "dependencies": {
     "@oxog/vld": "3.3.3",
-    "@wrongform/plugin-sdk": "workspace:*"
+    "@wrongform/plugin-sdk": "workspace:*",
+    "@wrongform/ui": "workspace:*",
+    "react": "19.3.1"
   },
   "devDependencies": {
-    "@wrongform/create-wrongform-plugin": "workspace:*"
+    "@wrongform/create-wrongform-plugin": "workspace:*",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "react-dom": "19.3.1"
   }
 }

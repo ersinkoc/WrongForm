@@ -135,6 +135,19 @@ export interface PdfOverlayCanvasProps {
   readonly onRemove: (id: string) => void
 }
 
+export interface WorkflowInspectorOption {
+  readonly value: string
+  readonly label: string
+}
+
+export interface WorkflowInspectorProps {
+  readonly config: Readonly<Record<string, unknown>>
+  readonly locale: string
+  readonly steps: readonly WorkflowInspectorOption[]
+  readonly fields: readonly WorkflowInspectorOption[]
+  onChange(config: Readonly<Record<string, unknown>>): void
+}
+
 export interface BuilderContext {
   readonly fields: FormContributionRegistries['fields'] & { registerInspector<Props>(name: string, component: ClientComponent<Props>): void }
   readonly palette: { add(entry: { readonly type: string; readonly group: string; readonly keywords?: readonly string[] }): void }
@@ -152,7 +165,7 @@ export interface BuilderContext {
     registerInspector<Props>(name: string, component: ClientComponent<PdfElementInspectorProps<Props>>): void
   }
   readonly authProviders: NamedComponentRegistry
-  readonly workflowSteps: NamedComponentRegistry
+  readonly workflowSteps: { register(definition: { readonly name: string; readonly component: ClientComponent<WorkflowInspectorProps> }): void }
   readonly adminPages: { register<Props>(definition: { readonly id: string; readonly component: ClientComponent<Props> }): void }
   readonly inboxActions: NamedComponentRegistry
   readonly dashboardWidgets: {

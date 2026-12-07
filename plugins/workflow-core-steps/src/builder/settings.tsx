@@ -1,0 +1,146 @@
+import { Field, Input, Textarea } from '@wrongform/ui'
+import type { WorkflowInspectorProps } from '@wrongform/plugin-sdk/client'
+import type { ReactNode } from 'react'
+import { AssigneeField, AssigneesField, ChoiceField, ExpressionMap, ManyField, TextField, ToggleField, object, string, strings } from './fields.js'
+import type { Translate } from './fields.js'
+
+type Edit = (key: string, value: unknown) => void
+type Settings = (props: WorkflowInspectorProps, t: Translate, edit: Edit) => ReactNode
+
+const list = (value: string) => [...new Set(value.split(/[,\n]+/u).map(part => part.trim()).filter(Boolean))]
+const choice = (value: string, label: string) => ({ value, label })
+
+function inspector(render: Settings) {
+  return function Inspector(props: WorkflowInspectorProps) {
+    const t: Translate = (en, tr) => props.locale.startsWith('tr') ? tr : en
+    const edit: Edit = (key, value) => {
+      const next = { ...props.config }
+      if (value === undefined) delete next[key]
+      else next[key] = value
+      props.onChange(next)
+    }
+    return <div className="grid gap-4">{render(props, t, edit)}</div>
+  }
+}
+
+function branches({ config, steps, locale }: WorkflowInspectorProps, t: Translate, edit: Edit) {
+  return <ManyField label={t('Branches', 'Dallar')} value={config.branches} change={value => edit('branches', value)}
+    options={steps} locale={locale} placeholder={t('Select branches', 'Dalları seçin')} />
+}
+
+function editable({ config, fields, locale }: WorkflowInspectorProps, t: Translate, edit: Edit, key: string) {
+  return <ManyField label={t('Editable form fields', 'Düzenlenebilir form alanları')} value={config[key]} change={value => edit(key, value)}
+    options={fields} locale={locale} placeholder={t('Select fields', 'Alan seçin')} />
+}
+
+function sla(config: WorkflowInspectorProps['config'], t: Translate, edit: Edit) {
+  const value = object(config.sla)
+  const enabled = config.sla !== undefined
+  return <fieldset className="grid gap-3 rounded-xl border border-[var(--wf-border)] p-3">
+    <legend className="px-1 text-sm font-medium">{t('Deadline', 'Son tarih')}</legend>
+    <ToggleField label={t('Set a deadline', 'Son tarih belirle')} value={enabled}
+      change={checked => edit('sla', checked ? { dueIn: 'PT8H', onTimeout: 'none' } : undefined)} />
+    {enabled && <>
+      <TextField label={t('Allowed time (ISO 8601)', 'Verilen süre (ISO 8601)')} value={value.dueIn}
+        change={dueIn => edit('sla', { ...value, dueIn })} />
+      <ToggleField label={t('Continue as timed out', 'Süre doldu sonucuyla devam et')} value={value.onTimeout === 'outcome'}
+        change={checked => edit('sla', { ...value, onTimeout: checked ? 'outcome' : 'none' })} />
+    </>}
+  </fieldset>
+}
+
+export const settings = {
+  condition: inspector((_props, t) => <p className="text-sm text-[var(--wf-muted-foreground)]">
+    {t('Set the expressions on the outgoing connections.', 'İfadeleri çıkış bağlantılarında ayarlayın.')}</p>),
+  parallel: inspector(branches),
+  join: inspector((props, t, edit) => <>
+    <ChoiceField label={t('Continue after', 'Devam koşulu')} value={props.config.mode} change={value => edit('mode', value)}
+      options={[choice('all', t('All branches finish', 'Tüm dallar tamamlanır')), choice('any', t('The first branch finishes', 'İlk dal tamamlanır'))]} />
+    {branches(props, t, edit)}
+  </>),
+  wait: inspector(({ config, onChange }, t, edit) => {
+    const mode = Object.hasOwn(config, 'until') ? 'until' : 'duration'
+    return <>
+      <ChoiceField label={t('Wait until', 'Bekleme biçimi')} value={mode}
+        options={[choice('duration', t('A duration passes', 'Belirli bir süre geçince')), choice('until', t('An expression date', 'İfadedeki zamana kadar'))]}
+        change={next => onChange(next === 'until' ? { until: '' } : { duration: 'PT24H' })} />
+      <TextField label={mode === 'until' ? t('Date expression', 'Tarih ifadesi') : t('Duration (ISO 8601)', 'Süre (ISO 8601)')}
+        value={config[mode]} change={value => edit(mode, value)} />
+    </>
+  }),
+  approval: inspector((props, t, edit) => {
+    const { config } = props
+    const mode = typeof config.mode === 'string' ? config.mode : 'quorum'
+    return <>
+      <AssigneesField label={t('Approvers', 'Onaycılar')} value={config.assignees} change={value => edit('assignees', value)} t={t} />
+      <ChoiceField label={t('Approval policy', 'Onay kuralı')} value={mode}
+        options={[choice('any', t('First decision', 'İlk karar')), choice('all', t('Everyone must approve', 'Herkes onaylamalı')),
+          choice('quorum', t('Minimum approvals', 'En az onay sayısı'))]} change={value => edit('mode', value === 'quorum' ? { quorum: 2 } : value)} />
+      {mode === 'quorum' && <Field label={t('Required approvals', 'Gereken onay')}>{control =>
+        <Input {...control} type="number" min={1} value={Number(object(config.mode).quorum) || 1}
+          onChange={event => edit('mode', { quorum: event.currentTarget.valueAsNumber || 1 })} />
+      }</Field>}
+      {editable(props, t, edit, 'editableKeys')}
+      <ChoiceField label={t('Require a comment', 'Yorum zorunluluğu')} value={config.requireComment}
+        options={[choice('never', t('Never', 'Hiçbir zaman')), choice('onReject', t('On rejection', 'Ret durumunda')),
+          choice('always', t('Always', 'Her zaman'))]} change={value => edit('requireComment', value)} />
+      <ToggleField label={t('Allow delegation', 'Devretmeye izin ver')} value={config.allowDelegate} change={value => edit('allowDelegate', value)} />
+      {sla(config, t, edit)}
+    </>
+  }),
+  review: inspector((props, t, edit) => {
+    const language = props.locale.startsWith('tr') ? 'tr' : 'en'
+    const message = object(props.config.message)
+    return <>
+      <TextField label={t('Message to the respondent', 'Dolduran kişiye mesaj')} multiline value={message[language] ?? message.en}
+        change={value => edit('message', { ...message, [language]: value })} />
+      {editable(props, t, edit, 'keys')}
+      {sla(props.config, t, edit)}
+    </>
+  }),
+  task: inspector(({ config }, t, edit) => <>
+    <AssigneeField label={t('Assigned to', 'Atanacak kişi')} value={config.assignee} change={value => edit('assignee', value)} t={t} />
+    <Field label={t('Checklist', 'Kontrol listesi')} description={t('One item per line', 'Her satıra bir madde yazın')}>{control => {
+      const language = t('en', 'tr')
+      const items: readonly unknown[] = Array.isArray(config.checklist) ? config.checklist : []
+      const text = items.map(item => string(object(item)[language] ?? object(item).en)).join('\n')
+      return <Textarea {...control} key={text} defaultValue={text} onBlur={event => {
+        if (event.currentTarget.value === text) return
+        const lines = event.currentTarget.value.split('\n').map(line => line.trim()).filter(Boolean)
+        edit('checklist', lines.map((line, index) => ({ ...object(items[index]), [language]: line })))
+      }} />
+    }}</Field>
+    {sla(config, t, edit)}
+  </>),
+  assign: inspector(({ config }, t, edit) =>
+    <AssigneeField label={t('Assigned to', 'Atanacak kişi')} value={config.assignee} change={value => edit('assignee', value)} t={t} />),
+  'set-status': inspector(({ config }, t, edit) =>
+    <TextField label={t('New response status', 'Yeni yanıt durumu')} value={config.status} change={value => edit('status', value)} />),
+  'set-tags': inspector(({ config }, t, edit) => <>
+    {['add', 'remove'].map(key => <Field key={key} label={key === 'add' ? t('Add tags', 'Eklenecek etiketler') : t('Remove tags', 'Kaldırılacak etiketler')}
+      description={t('Separate tags with commas', 'Etiketleri virgülle ayırın')}>{control =>
+        <Input {...control} key={strings(config[key]).join(', ')} defaultValue={strings(config[key]).join(', ')}
+          onBlur={event => { if (event.currentTarget.value !== event.currentTarget.defaultValue) edit(key, list(event.currentTarget.value)) }} />
+      }</Field>)}
+  </>),
+  'set-values': inspector(({ config, fields }, t, edit) =>
+    <ExpressionMap label={t('Field values', 'Alan değerleri')} value={config.values} change={value => edit('values', value)} options={fields} t={t} />),
+  notify: inspector(({ config }, t, edit) => <>
+    <TextField label={t('Delivery channel', 'Gönderim kanalı')} value={config.channel} change={value => edit('channel', value)} />
+    <TextField label={t('Message template', 'Mesaj şablonu')} value={config.template} change={value => edit('template', value)} />
+    <AssigneesField label={t('Recipients', 'Alıcılar')} value={config.recipients} change={value => edit('recipients', value)} t={t} />
+    <ToggleField label={t('Attach PDF', 'PDF ekle')} value={config.includePdf} change={value => edit('includePdf', value)} />
+  </>),
+  'generate-document': inspector(({ config }, t, edit) =>
+    <TextField label={t('Document template ID (optional)', 'Belge şablonu kimliği (isteğe bağlı)')} value={config.templateId}
+      change={value => edit('templateId', value || undefined)} />),
+  webhook: inspector(({ config }, t, edit) => <>
+    <TextField label={t('Destination URL', 'Hedef adres')} value={config.url} change={value => edit('url', value)} />
+    <TextField label={t('Secret reference (optional)', 'Sır referansı (isteğe bağlı)')} value={config.secretRef}
+      change={value => edit('secretRef', value || undefined)} />
+    <ExpressionMap label={t('Data to send', 'Gönderilecek veri')} value={config.payload}
+      change={value => edit('payload', Object.keys(object(value)).length ? value : undefined)} t={t} />
+  </>),
+  'ai-classify': inspector((_props, t) => <p className="text-sm text-[var(--wf-muted-foreground)]">
+    {t('Uses the classification labels configured for this form.', 'Bu formun sınıflandırma etiketlerini kullanır.')}</p>),
+}

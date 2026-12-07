@@ -1266,6 +1266,8 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Radix paketleri çalışma alanı çözümlemesinin seçtiği kararlı sürümlere sabitlenir. Dondurulmuş kurulum geçer. Seçim, klavye odağı, erişilebilirlik ve CSP kapsamındaki açılır katmanlar doğrulanır.
 - Doğrulama: Dondurulmuş kurulum 18 doğrudan Radix bağımlılığını doğruladı. Erişilebilirlik, klavye, giriş ve paylaşım tarayıcı testleri ile üretim ve Vite editör senaryoları geçti. Temiz Docker kurulumunda parola, TOTP ve e-posta bağlantısıyla giriş çalıştı. `pnpm verify --maxWorkers=2` ile 2.476 genel test ve altı süre testi geçti.
 
+- Faz 6 adım ayarlarında kullanılan Radix bileşenleri, kurulumun yayın yaşı eşiğini geçen 6 Aralık 2026 bakım sürümlerine güncellendi.
+
 ### P1-T22a — Tarayıcı istemcisi, yönetim kabuğu ve kimlik sayfaları
 
 - [x] Durum

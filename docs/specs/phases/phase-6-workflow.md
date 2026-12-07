@@ -288,7 +288,7 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Doğrulama: Node ve Chromium’da Cuma-Pazartesi, yerel tatil, yaz saati ve girdi sınırları doğrulandı.
 
 ### P6-T02 — Adım/tetikleyici SDK'sı ve `workflow-core-steps`
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P6-T01
 - Referans: §2.2, §2.3, `06 §4`
 - Dosyalar: `packages/plugin-sdk/src/workflow.ts`, `plugins/workflow-core-steps/*`
@@ -323,6 +323,14 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Referans: §2.2, §2.5, ADR 0731
 - Dosyalar: `packages/plugin-sdk/src/workflow.ts` ve `plugins/workflow-core-steps/src/operations.ts`
 - Kabul kriterleri: Bildirim, belge, webhook ve sınıflandırma sahte konak üzerinden doğru girdiyi ve sonucu taşır. Konak geçici hatası yeniden deneme için çağırana iletilir. Webhook gövdesi açıkça seçilen değerlerle sınırlıdır.
+
+### P6-T02e — Yerleşik adım ayarlarını düzenle
+- [x] Durum
+- Bağımlılık: P6-T02b, P6-T02c, P6-T02d
+- Referans: §2.2, §2.11, `06 §4` ve ADR 0734
+- Dosyalar: `packages/plugin-sdk/src/builder.ts` ve `plugins/workflow-core-steps/src/builder/*`
+- Kabul kriterleri: Her yerleşik adım kendi yapılandırma bileşenini kaydeder. Dal ve alan seçimleri okunabilir adlar gösterir. Değişiklikler klavye ve işaretçiyle düzenlenebilir, mevcut seçimler kaybolmaz.
+- Doğrulama: 15 bileşen kaydı, klavye ile birleşme kipi ve adla paralel dal seçimi Chromium’da geçti.
 
 ### P6-T03 — Sunucu çalışma zamanı
 - [ ] Durum
