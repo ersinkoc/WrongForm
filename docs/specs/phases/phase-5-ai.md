@@ -80,6 +80,7 @@ core.ai_threads (
   id text PK, tenant_id text NOT NULL, user_id text NOT NULL,
   subject_type text NOT NULL,              -- form | submission | dataset
   subject_id text NOT NULL, feature text NOT NULL,
+  revision bigint NOT NULL DEFAULT 1,
   messages jsonb NOT NULL,                 -- [{ role, content, toolCalls?, at }]; en fazla 200 mesaj, eskiler özetlenir
   created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
 )
@@ -90,6 +91,8 @@ core.submission_insights (
   applied_at timestamptz, applied_by text, created_at timestamptz NOT NULL DEFAULT now()
 )
 ```
+
+Sohbet kayıtları kuruluş, kullanıcı ve konuya göre sorgulanır. Revizyon, eşzamanlı yazma denetiminin temelidir. RLS ve uygulama sorgusundaki kapsam birlikte uygulanır. Bkz. [ADR 0589](../../adr/0589-ai-thread-storage.md).
 
 ### 2.4 Özellikler
 
@@ -290,7 +293,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T03 — AI araçları, thread'ler, prompt yönetimi
 - [ ] Durum
-- Bağımlılık: P5-T01, P5-T03a, P5-T03b, P5-T03c1
+- Bağımlılık: P5-T01, P5-T03a, P5-T03b, P5-T03c1, P5-T03d1
 - Referans: §2.3, §2.6
 - Dosyalar: `apps/server/src/services/ai/{tools,threads,prompts}.ts`, migration (ai_threads, submission_insights)
 - İş: `aiTools` registry'si ve modele sunulması, thread saklama ve özetleme, prompt dosya formatı ve yükleyici, builder sohbetinin thread'e taşınması.
@@ -319,6 +322,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: builder AI döngüsü, istem dosyaları, yükleyici, sunucu paketleme ve testleri
 - Kabul kriterleri: Üretim, düzenleme ve sohbet mevcut istem metnini sürümlü dosyadan alır. Dosya başlığı özellik kimliği ve sürümüyle eşleşmelidir. Derlenen sunucu aynı dosyaları içerir ve mevcut 30 değerlendirme senaryosu geçerli kalır.
 - Doğrulama: Dört istem testi ve toplam 13 odaklı builder testi geçti. 30 kayıtlı vaka uygulandı. Gerçek PostgreSQL builder akışı ve demo konteynerindeki üç istem dosyası doğrulandı. 2275 genel test ve altı süre testi geçti.
+
+### P5-T03d1 — AI sohbet kayıtlarını kuruluş kapsamlı tabloda sakla
+- [x] Durum
+- Bağımlılık: P2-T17c
+- Referans: §2.3, `03 §8`, ADR 0589
+- Dosyalar: çekirdek migration, Drizzle şeması, PostgreSQL izolasyon ve sınır testleri
+- Kabul kriterleri: Kuruluş ve kullanıcı kapsamı ile sohbet kaydı saklanabilir. Başka kuruluşun erişimi engellenir. Geçersiz konu, revizyon veya 200 mesajı aşan kayıt reddedilir. Uygulama yalnız mesaj ve revizyon alanlarını günceller.
+- Doğrulama: PostgreSQL RLS, sütun izinleri, revision ve mesaj sınırı ile Drizzle ve migration eşleşmesi 11 odaklı testte doğrulandı. 2289 genel test ve altı süre testi geçti.
 
 ### P5-T04 — Eval altyapısı
 - [ ] Durum

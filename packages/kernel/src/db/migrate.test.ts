@@ -144,6 +144,7 @@ const coreFiles = [
   '0075_respondent_receipt_document_jobs.sql',
   '0076_receipt_document_delivery_scope.sql',
   '0077_document_bulk_jobs.sql',
+  '0078_ai_threads.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

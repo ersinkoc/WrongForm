@@ -1,5 +1,6 @@
 import * as accessLinks from './access-links.js'
 import * as ai from './ai.js'
+import * as aiThreads from './ai-threads.js'
 import * as builder from './builder.js'
 import * as domains from './domains.js'
 import * as datasets from './datasets.js'
@@ -16,6 +17,7 @@ import * as webhooks from './webhooks.js'
 
 export * from './access-links.js'
 export * from './ai.js'
+export * from './ai-threads.js'
 export * from './builder.js'
 export * from './domains.js'
 export * from './datasets.js'
@@ -34,3 +36,4 @@ export const phaseOneTables = { ...identity, ...plugins, ...operations }
 export const phaseTwoTables = { ...builder, ...ai }
 export const phaseThreeTables = { ...accessLinks, ...respondent, ...storage, ...submissions, ...webhooks, ...domains, ...datasets, ...responseExports, ...privacy }
 export const phaseFourTables = { ...documentStorage }
+export const phaseFiveTables = { ...aiThreads }

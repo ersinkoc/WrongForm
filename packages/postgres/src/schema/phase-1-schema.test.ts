@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { getTableConfig } from 'drizzle-orm/pg-core'
 import { expect, test } from 'vitest'
-import { accessLinks, auditLog, exportSchedules, forms, memberships, outbox, phaseOneTables, phaseTwoTables, phaseThreeTables, phaseFourTables, roles, secrets, workspaceGrants, workspaces } from '../index.js'
+import { accessLinks, auditLog, exportSchedules, forms, memberships, outbox, phaseOneTables, phaseTwoTables, phaseThreeTables, phaseFourTables, phaseFiveTables, roles, secrets, workspaceGrants, workspaces } from '../index.js'
 
 const directory = new URL('../../../kernel/migrations/', import.meta.url)
 const migrations = readdirSync(directory).filter(name => name.endsWith('.sql')).sort()
@@ -16,8 +16,8 @@ test('all Drizzle tables have the same column names, types and nullability as th
   for (const [, table, column] of migrations.matchAll(addedColumnPattern)) {
     definitions.set(table, `${definitions.get(table) ?? ''}\n  ${column}`)
   }
-  const runtimeTables = Object.values({ ...phaseOneTables, ...phaseTwoTables, ...phaseThreeTables, ...phaseFourTables }).map(table => getTableConfig(table))
-  expect(runtimeTables).toHaveLength(67)
+  const runtimeTables = Object.values({ ...phaseOneTables, ...phaseTwoTables, ...phaseThreeTables, ...phaseFourTables, ...phaseFiveTables }).map(table => getTableConfig(table))
+  expect(runtimeTables).toHaveLength(68)
   expect(runtimeTables.map(table => table.name).sort()).toEqual([...definitions.keys()].sort())
   for (const table of runtimeTables) {
     const sql = definitions.get(table.name) ?? ''

@@ -565,13 +565,15 @@ core.usage_counters (
 core.ai_pricing (
   singleton boolean PK, revision bigint NOT NULL, overrides jsonb NOT NULL
 )                                      -- kurulum geneli, uygulama rolü yalnız fiyat okur
-core.ai_threads ( ... )                -- Faz 5, tanım: phases/phase-5-ai.md §2.3
+core.ai_threads ( id, tenant_id, user_id, subject_type, subject_id, feature, messages, revision, created_at, updated_at )
 core.submission_insights ( ... )       -- Faz 5, tanım: phases/phase-5-ai.md §2.3
 ```
 
 `ai_tokens` sayacı kullanım ve açık tutulan token bütçesini birlikte taşır. Yeni çağrı UTC ayındaki plan sınırıyla atomik rezervasyon alır. Kullanım bildirildiğinde makbuz sayacı gerçek toplamla uzlaştırır. Kullanım bilinmiyorsa rezervasyon kotada kalır. Makbuza model, durum ve sayılar yazılır. `priced` işareti maliyetin ölçülen kullanım ve model fiyatıyla hesaplandığını gösterir. Bkz. [ADR 0273](../adr/0273-ai-token-reservations.md).
 
 Model başına standart USD fiyatı kaynak tablodan ve platform değişikliklerinden çözülür. Kota rezervasyonu o anda geçerli fiyatı tutar. Sonuçlandırılmış makbuz yeniden fiyatlanmaz. Bkz. [ADR 0281](../adr/0281-model-rate-catalog.md).
+
+Sohbetler kuruluş, kullanıcı ve konu indeksine göre erişilir. Mesaj dizisi en çok 200 öğe tutar. Uygulama rolü mesajları, revizyonu ve güncelleme zamanını değiştirebilir. Bkz. [ADR 0589](../adr/0589-ai-thread-storage.md).
 
 ## 9. Workflow (Faz 6)
 
