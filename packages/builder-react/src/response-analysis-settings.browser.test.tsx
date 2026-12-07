@@ -11,6 +11,7 @@ import type { ResponseAnalysisRegistry } from './response-analysis-settings.js'
 
 const nodes: Node[] = [
   { id: 'nd_01', kind: 'field', type: 'sample/text', typeVersion: 1, props: {}, key: 'story', label: { en: 'Customer message' }, layout: { span: 12 } },
+  { id: 'nd_03', kind: 'field', type: 'sample/file', typeVersion: 1, props: {}, key: 'file', label: { en: 'Invoice attachment' }, layout: { span: 12 } },
   { id: 'nd_02', kind: 'field', type: 'sample/number', typeVersion: 1, props: {}, key: 'quantity', label: { en: 'Quantity' }, layout: { span: 12 } },
 ]
 const baseline: FormSchema = {
@@ -27,6 +28,7 @@ const baseline: FormSchema = {
 }
 const registry: ResponseAnalysisRegistry = { fields: new Map([
   ['sample/text', { exprType: 'string', kind: 'field', version: 1 }],
+  ['sample/file', { exprType: { kind: 'list', item: 'file' }, kind: 'field', version: 1 }],
   ['sample/number', { exprType: 'number', kind: 'field', version: 1 }],
 ]) }
 
@@ -37,7 +39,7 @@ function mount(schema = baseline) {
   const save = vi.fn<(operations: readonly Op[], label: string) => void>()
   function render(draft: FormSchema) {
     flushSync(() => root.render(<FormSettings schema={draft} latestSchema={() => draft} scope={undefined} checkPrintLabel={() => true}
-      locale="en" label={node => node.label?.en ?? ''} t={(key, parameters) => parameters?.number ? `${key} ${parameters.number}` : key}
+      locale="en" label={node => node.label?.en ?? ''} t={(key, parameters) => parameters?.number ? `${key} ${parameters.number}` : parameters?.field ? `${key} ${parameters.field}` : key}
       responseAnalysisRegistry={registry} save={save} />))
   }
   render(schema)
@@ -100,5 +102,34 @@ test('reloads a concurrent setting before saving and disables one analysis witho
     await page.getByRole('switch', { name: 'builder.responseAnalysisSummaryOn' }).click()
     await page.getByRole('button', { name: 'builder.responseAnalysisSave' }).click()
     expect(view.save).toHaveBeenCalledExactlyOnceWith([{ kind: 'form.set', path: ['settings', 'ai'], value: baseline.settings.ai }], 'builder.responseAnalysis')
+  } finally { view.dispose() }
+})
+
+
+test('adds a document plan with a verified field source and review as the default', async () => {
+  const view = mount()
+  try {
+    await openAnalysis()
+    const save = page.getByRole('button', { name: 'builder.responseAnalysisSave' })
+    await page.getByRole('button', { name: 'builder.responseAnalysisAddExtraction' }).click()
+    const panel = page.getByRole('region', { name: 'builder.responseAnalysisExtractionNumber 2' })
+    await expect.element(save).toBeDisabled()
+    await panel.getByRole('textbox', { name: 'builder.responseAnalysisExtractionName' }).fill('shipment')
+    await panel.getByRole('combobox', { name: 'builder.responseAnalysisExtractionSource' }).click()
+    await page.getByRole('option', { name: 'Invoice attachment' }).click()
+    await panel.getByRole('checkbox', { name: 'Quantity' }).click()
+    await expect.element(panel.getByRole('checkbox', { name: 'Invoice attachment' })).not.toBeInTheDocument()
+    await panel.getByRole('textbox', { name: 'builder.responseAnalysisExtractionInstruction Quantity' }).fill('Read the declared total')
+    await expect.element(panel.getByRole('checkbox', { name: 'builder.responseAnalysisAutoApply' })).not.toBeChecked()
+    await expect.element(panel.getByRole('checkbox', { name: 'builder.responseAnalysisAutoExtract' })).not.toBeChecked()
+    await panel.getByRole('checkbox', { name: 'builder.responseAnalysisAutoExtract' }).click()
+    await save.click()
+    const [ops] = view.save.mock.calls[0] ?? expect.unreachable()
+    const applied = apply(baseline, ops[0])
+    if (!applied.success) return expect.unreachable()
+    expect(applied.data.schema.settings.ai?.extract).toEqual([
+      ...(baseline.settings.ai?.extract ?? []), { name: 'shipment', sourceFileKey: 'file', autoRun: true, autoApply: false,
+        targets: [{ key: 'quantity', instruction: 'Read the declared total' }] },
+    ])
   } finally { view.dispose() }
 })

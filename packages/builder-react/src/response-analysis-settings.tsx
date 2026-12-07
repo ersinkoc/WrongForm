@@ -3,9 +3,12 @@ import type { FormSchema, Node, Op } from '@wrongform/builder-core'
 import type { createDesignEngine, FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, Checkbox, CheckboxGroup, CloseIcon, Dialog, Field, IconButton, Input, Switch } from '@wrongform/ui'
 import { useId, useState } from 'react'
+import { DocumentAnalysisSettings, newDocumentAnalysisPlan } from './document-analysis-settings.js'
+import type { DocumentAnalysisPlan } from './document-analysis-settings.js'
 
 type AiSettings = NonNullable<FormSchema['settings']['ai']>
-type TextSettings = Pick<AiSettings, 'summarize' | 'classify'>
+type AnalysisSettings = AiSettings
+type ExtractPlans = NonNullable<AiSettings['extract']>
 type Classification = NonNullable<AiSettings['classify']>
 type CategoryDraft = Classification['labels'][number] & { readonly id: string }
 export type ResponseAnalysisRegistry = Pick<Parameters<typeof createDesignEngine>[1], 'fields'>
@@ -15,7 +18,7 @@ const classificationDefault = { sources: [], labels: [], autoRun: false, applyAs
 const panel = 'm-0 grid min-w-0 gap-4 rounded-xl border border-(--wf-color-border)/65 p-4'
 const labelStyle = 'flex min-h-8 items-center gap-2 text-sm'
 
-function eligibleFields(schema: FormSchema, registry: ResponseAnalysisRegistry) {
+function analysisFields(schema: FormSchema, registry: ResponseAnalysisRegistry) {
   return [...nodesInScope(schema.nodes, schema.pages.flatMap(page => page.children))].flatMap(node => {
     if (node.kind !== 'field') return []
     const definition = registry.fields.get(node.type)
@@ -23,22 +26,40 @@ function eligibleFields(schema: FormSchema, registry: ResponseAnalysisRegistry) 
     const properties = definition.propsSchema?.safeParse(node.props)
     if (properties && !properties.success) return []
     const type = typeof definition.exprType === 'function' ? definition.exprType(node.props) : definition.exprType
-    return type === 'string' ? [node] : []
+    return [{ node, type }]
   })
 }
 
-function configuration(schema: FormSchema): TextSettings {
-  const { summarize, classify } = schema.settings.ai ?? {}
-  return { ...(summarize && { summarize }), ...(classify && { classify }) }
+function configuration(schema: FormSchema): AnalysisSettings {
+  return schema.settings.ai ?? {}
 }
 
-function sameConfiguration(a: TextSettings, b: TextSettings) {
+function sameExtraction(first: ExtractPlans, second: ExtractPlans) {
+  return first.length === second.length && first.every((plan, index) => {
+    const other = second[index]
+    return other?.name === plan.name && other.sourceFileKey === plan.sourceFileKey && other.autoRun === plan.autoRun &&
+      other.autoApply === plan.autoApply && other.targets.length === plan.targets.length && plan.targets.every((target, offset) => {
+        const expected = other.targets[offset]
+        return expected?.key === target.key && expected.instruction === target.instruction
+      })
+  })
+}
+
+function documentFieldGroups(fields: ReturnType<typeof analysisFields>) {
+  const files = fields.filter(({ node, type }) => node.logic?.value === undefined &&
+    (type === 'file' || (typeof type === 'object' && type.kind === 'list' && type.item === 'file')))
+  const targets = fields.filter(({ node, type }) => node.logic?.value === undefined &&
+    (type === 'string' || type === 'number' || type === 'boolean' || type === 'date' || type === 'datetime'))
+  return { files, targets }
+}
+
+function sameConfiguration(a: AnalysisSettings, b: AnalysisSettings) {
   const sameSources = (first: readonly string[], second: readonly string[]) => first.length === second.length && first.every((key, index) => key === second[index])
   const firstSummary = a.summarize
   const secondSummary = b.summarize
   const firstClassification = a.classify
   const secondClassification = b.classify
-  return firstSummary?.maxWords === secondSummary?.maxWords && firstSummary?.autoRun === secondSummary?.autoRun &&
+  return sameExtraction(a.extract ?? [], b.extract ?? []) && firstSummary?.maxWords === secondSummary?.maxWords && firstSummary?.autoRun === secondSummary?.autoRun &&
     sameSources(firstSummary?.sources ?? [], secondSummary?.sources ?? []) &&
     firstClassification?.autoRun === secondClassification?.autoRun && firstClassification?.applyAsTag === secondClassification?.applyAsTag &&
     sameSources(firstClassification?.sources ?? [], secondClassification?.sources ?? []) &&
@@ -49,22 +70,31 @@ function sameConfiguration(a: TextSettings, b: TextSettings) {
     }) ?? true)
 }
 
-function validConfiguration(schema: FormSchema, registry: ResponseAnalysisRegistry, next: TextSettings) {
-  const eligible = new Set(eligibleFields(schema, registry).map(node => node.key))
+function validConfiguration(schema: FormSchema, registry: ResponseAnalysisRegistry, previous: AnalysisSettings, next: AnalysisSettings) {
+  const available = analysisFields(schema, registry)
+  const eligible = new Set(available.filter(({ type }) => type === 'string').map(({ node }) => node.key))
   const { summarize, classify } = next
   const validSources = (sources: readonly string[]) => sources.length > 0 && sources.every(key => eligible.has(key))
   if (summarize && (!validSources(summarize.sources) || !Number.isSafeInteger(summarize.maxWords) || summarize.maxWords < 1)) return false
   if (classify && (!validSources(classify.sources) || !classify.labels.length ||
     new Set(classify.labels.map(label => label.key)).size !== classify.labels.length ||
     classify.labels.some(label => !label.key || label.key.length > 64 || label.key.includes('\0') || !label.description))) return false
+  const plans = next.extract ?? []
+  if (!sameExtraction(previous.extract ?? [], plans)) {
+    const { files, targets } = documentFieldGroups(available)
+    const keys = new Set(targets.map(({ node }) => node.key))
+    const attachmentKeys = new Set(files.map(({ node }) => node.key))
+    if (new Set(plans.map(plan => plan.name)).size !== plans.length || plans.some(plan => !plan.name.trim() || plan.name.length > 128 ||
+      !attachmentKeys.has(plan.sourceFileKey) || !plan.targets.length || plan.targets.length > 64 ||
+      plan.targets.some(target => !keys.has(target.key)) || new Set(plan.targets.map(target => target.key)).size !== plan.targets.length)) return false
+  }
   return true
 }
 
-export function responseAnalysisOperations(schema: FormSchema, registry: ResponseAnalysisRegistry, previous: TextSettings, next: TextSettings): readonly Op[] | undefined {
-  if (!sameConfiguration(configuration(schema), previous) || !validConfiguration(schema, registry, next)) return undefined
+export function responseAnalysisOperations(schema: FormSchema, registry: ResponseAnalysisRegistry, previous: AnalysisSettings, next: AnalysisSettings): readonly Op[] | undefined {
+  if (!sameConfiguration(configuration(schema), previous) || !validConfiguration(schema, registry, previous, next)) return undefined
   if (sameConfiguration(previous, next)) return []
-  const { extract } = schema.settings.ai ?? {}
-  const ai = { ...(extract && { extract }), ...next }
+  const ai = next
   if (Object.keys(ai).length === 0) return [{ kind: 'form.unset', path: ['settings', 'ai'] }]
   return formSettingsSchema.safeParse({ ...schema.settings, ai }).success
     ? [{ kind: 'form.set', path: ['settings', 'ai'], value: ai }] : undefined
@@ -75,7 +105,7 @@ interface Props {
   readonly registry: ResponseAnalysisRegistry
   readonly label: (node: Node) => string
   readonly t: FormViewProps['t']
-  readonly save: (previous: TextSettings, next: TextSettings) => boolean
+  readonly save: (previous: AnalysisSettings, next: AnalysisSettings) => boolean
   readonly close: () => void
 }
 
@@ -87,6 +117,7 @@ export function ResponseAnalysisSettings({ schema, registry, label, t, save, clo
   const [original, setOriginal] = useState(() => configuration(schema))
   const [summary, setSummary] = useState(() => original.summarize ?? summaryDefault)
   const [classification, setClassification] = useState(() => original.classify ?? classificationDefault)
+  const [plans, setPlans] = useState<readonly DocumentAnalysisPlan[]>(() => (original.extract ?? []).map(newDocumentAnalysisPlan))
   const [labels, setLabels] = useState(() => categoryDraft(classification.labels))
   const [maxWords, setMaxWords] = useState(() => String(summary.maxWords))
   const [summaryEnabled, setSummaryEnabled] = useState(Boolean(original.summarize))
@@ -97,20 +128,26 @@ export function ResponseAnalysisSettings({ schema, registry, label, t, save, clo
   const autoSummaryId = useId()
   const autoClassificationId = useId()
   const tagsId = useId()
-  const choices = eligibleFields(schema, registry).map(node => ({ value: node.key, label: label(node) }))
+  const allFields = analysisFields(schema, registry)
+  const option = ({ node }: (typeof allFields)[number]) => ({ value: node.key, label: label(node) })
+  const choices = allFields.filter(({ type }) => type === 'string').map(option)
+  const document = documentFieldGroups(allFields)
   const availableKeys = new Set(choices.map(choice => choice.value))
   const sourceChoices = (keys: readonly string[]) => [...choices, ...keys.filter(key => !availableKeys.has(key))
     .map(key => ({ value: key, label: t('builder.responseAnalysisUnavailableSource', { key }) }))]
+  const extract = plans.map(({ name, sourceFileKey, targets, autoRun, autoApply }) => ({ name, sourceFileKey, targets, autoRun, autoApply }))
   const next = {
+    ...(extract.length && { extract }),
     ...(summaryEnabled && { summarize: { ...summary, maxWords: Number(maxWords) } }),
     ...(classificationEnabled && { classify: { ...classification, labels: labels.map(({ key, description }) => ({ key: key.trim(), description: description.trim() })) } }),
   }
   const conflict = stale || !sameConfiguration(original, configuration(schema))
-  const allowed = validConfiguration(schema, registry, next)
+  const allowed = validConfiguration(schema, registry, original, next)
 
   function reload() {
     const latest = configuration(schema)
     setOriginal(latest)
+    setPlans((latest.extract ?? []).map(newDocumentAnalysisPlan))
     setSummary(latest.summarize ?? summaryDefault)
     setSummaryEnabled(Boolean(latest.summarize))
     setMaxWords(String(latest.summarize?.maxWords ?? summaryDefault.maxWords))
@@ -181,6 +218,7 @@ export function ResponseAnalysisSettings({ schema, registry, label, t, save, clo
         </label>
       </>}
     </fieldset>
+    <DocumentAnalysisSettings plans={plans} update={setPlans} sources={document.files.map(option)} targets={document.targets.map(option)} t={t} />
     {!allowed && <p className="m-0 text-sm text-(--wf-color-muted)" role="status">{t('builder.responseAnalysisInvalid')}</p>}
     <div className="flex flex-wrap justify-end gap-2">
       <Dialog.Close asChild><Button variant="secondary">{t('settings.close')}</Button></Dialog.Close>

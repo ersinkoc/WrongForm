@@ -206,7 +206,7 @@ interface FormAiSettings {
 
 Belge çıkarımına yalnız hazırlanmış görseller verilir, her sayfa gizlilik denetiminden geçen ayrı model isteğidir. Ayardaki hedef anahtarları yayın ve katalog üstünden çözülür. İlk dilimde VLD şemasından geçen metin, sayı veya boolean önerilir. İki sayfa uyuşmazsa o hedef yeniden yazılmaz ve öneri dışında kalır. Bkz. [ADR 0660](../../adr/0660-submission-document-scalar-extraction.md). Kaynak olarak yalnız seçilen alanın aynı yanıt revizyonuna ait, taramayı geçmiş özel eki açılır. Depodaki dosya özeti raster veya görüntü hazırlığından önce doğrulanır. Bkz. [ADR 0665](../../adr/0665-private-submission-extraction-source.md).
 
-Özet ve sınıflandırma Form ayarları içinden seçilir. Ayar kaydedildiğinde taslağa yazılır ve yayınla yeni yanıtlara uygulanır. Bkz. [ADR 0663](../../adr/0663-form-response-analysis-settings.md).
+Özet ve sınıflandırma Form ayarları içinden seçilir. Ayar kaydedildiğinde taslağa yazılır ve yayınla yeni yanıtlara uygulanır. Bkz. [ADR 0663](../../adr/0663-form-response-analysis-settings.md). Aynı yüzeyde belge çıkarımı için kaynak, hedef ve kullanıcı onaylı otomasyon seçilir. Bkz. [ADR 0667](../../adr/0667-form-document-extraction-settings.md).
 
 #### g) Veriye soru sorma (`data.ask`)
 
@@ -1028,6 +1028,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Bağımlılık: P5-T10c
 - Referans: §2.3, §2.4.f, ADR 0614
 - Kabul kriterleri: Kalıcı silme ve anonimleştirmede aynı kuruluş ve yanıtın analiz kayıtları tek işlemde kaldırılır. Arşivleme, geri alınabilir silme ve içeriksiz model deneme kayıtları bu kapsamın dışındadır. İnsan onayı beklenir.
+
+### P5-T10i — Form ayarlarında belge çıkarım planı düzenle
+- [x] Durum
+- Bağımlılık: P5-T10b, P5-T10d
+- Referans: §2.4.f, ADR 0667
+- Dosyalar: builder yanıt analizi ayarları, Türkçe ve İngilizce dizgiler, tarayıcı testi
+- Kabul kriterleri: Yalnız etkin kök dosya alanı kaynak olabilir. Basit hedefler ve isteğe bağlı talimatlar kaydedilir. Yeni planda otomatik çalışma ve uygulama kapalıdır. Diğer analiz ayarları ve eşzamanlı düzenleme koruması çalışır.
+- Doğrulama: Kaynak, hedef, talimat, varsayılan inceleme ve mevcut ayarları koruma dahil sekiz Chromium testi geçti.
 
 ### P5-T11 — Veriye soru sorma
 - [ ] Durum
