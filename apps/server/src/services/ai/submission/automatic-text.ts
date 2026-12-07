@@ -2,11 +2,13 @@ import { v } from '@oxog/vld'
 import { migrateSchema, newId, stableJobId, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, EventConsumers, PluginJobQueue, SqlExecutor, WorkerJobQueue, WrongformKernel } from '@wrongform/kernel'
 import { submissionIdSchema, submissionTagsSchema } from '@wrongform/builder-core/query'
+import type { UploadStorageSelection } from '../../files/upload-records.js'
 import { submissionMetadataRow, submissionRevisionSchema, writeSubmissionChanges } from '../../submissions/metadata.js'
 import { pinnedSubmissionPlugins } from '../../submissions/submission-engine.js'
 import type { createTenantAi } from '../tenant-ai.js'
 import { completedAnalysisAttempt, startAutomaticAnalysisWorker } from './automatic-worker.js'
 import { analyzeSubmissionText } from './text.js'
+import { readSummaryDocumentText, sameSummaryDocumentSources, summaryDocumentSources } from './summary-documents.js'
 
 const queueName = 'core.ai.analyzeSubmissionText'
 const jobPayload = v.strictObject({
@@ -20,7 +22,8 @@ type Kernel = Pick<WrongformKernel, 'events' | 'registries' | 'requests' | 'isCu
 const revision = v.strictObject({ revision: submissionRevisionSchema, contentRevision: submissionRevisionSchema, schema: v.unknown() })
 const response = v.strictObject({
   schema: v.unknown(), values: v.record(v.unknown()), pluginLock: v.record(v.string()),
-  contentRevision: submissionRevisionSchema, formId: v.string(), metadata: submissionMetadataRow,
+  contentRevision: submissionRevisionSchema, revision: submissionRevisionSchema, formId: v.string(),
+  workspaceId: v.string(), versionId: v.string(), metadata: submissionMetadataRow,
 })
 
 const liveSubmission = `
@@ -63,6 +66,7 @@ async function currentResponse(tx: SqlExecutor, job: Job, insightId: string, loc
   const { tenantId, submissionId, eventId, revision, contentRevision, kind } = job
   const [raw] = await tx.query(`
     SELECT fv.schema, s."values", fv.plugin_lock AS "pluginLock", s.form_id AS "formId", s.content_revision::text AS "contentRevision",
+      f.workspace_id AS "workspaceId", s.form_version_id AS "versionId", s.revision::text AS revision,
       jsonb_build_object('id', s.id, 'status', s.status, 'assigneeId', s.assignee_id, 'tags', s.tags) AS metadata
     ${liveSubmission}
       AND (s.content_revision = $6::bigint OR ($6::bigint IS NULL AND s.revision = $4::bigint))
@@ -85,10 +89,11 @@ const skipped = new Set([
   'validation.ai_model_local_required', 'ai.provider_unavailable',
 ])
 
-export function createSubmissionTextAnalysisJob({ database, kernel, gateway }: {
+export function createSubmissionTextAnalysisJob({ database, kernel, gateway, storage }: {
   readonly database: Pick<DatabasePools, 'withTenant'>
   readonly kernel: Kernel
   readonly gateway: Gateway
+  readonly storage?: UploadStorageSelection
 }) {
   const outbox = kernel.events.outbox
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Automatic submission analysis requires a transactional outbox')
@@ -102,28 +107,40 @@ export function createSubmissionTextAnalysisJob({ database, kernel, gateway }: {
       const current = await currentResponse(tx, job, insightId)
       if (!current) return
       const enabled = await pinnedSubmissionPlugins(tx, { link: { tenantId }, form: { pluginLock: current.pluginLock } }, kernel)
-      return { ...current, enabled }
+      const documents = kind === 'summary'
+        ? await summaryDocumentSources(tx, { ...current, tenantId, submissionId }, current.schema, current.values, kernel.registries, enabled)
+        : []
+      return { ...current, enabled, documents }
     })
     try {
       const initial = await load()
       if (!initial) return
-      const { schema, values, enabled } = initial
+      const { schema, values, enabled, documents } = initial
+      const documentText = await readSummaryDocumentText(storage, documents, signal)
       const locale = schema.settings.defaultLocale
       const origin = { tenantId, requestId, locale, now: new Date(), actor: { kind: 'system' } as const,
         permissions: { tenant: new Set<string>(), workspaces: new Map<string, ReadonlySet<string>>() } }
       const guarded: Gateway = {
         async *chat(scope, request) {
-          if (!await load()) throw new WfError('conflict.stale', 'The response is no longer available for analysis')
+          const current = await load()
+          if (!current || !sameSummaryDocumentSources(documents, current.documents)) {
+            throw new WfError('conflict.stale', 'The response is no longer available for analysis')
+          }
           yield* gateway.chat(scope, request)
         },
       }
       const result = await kernel.requests.run(origin, () => analyzeSubmissionText(guarded, kernel.registries,
-        { tenantId, requestId }, { kind, schema, values, enabled, locale, signal }))
+        { tenantId, requestId }, { kind, schema, values, enabled, locale, documentText, signal }))
       signal.throwIfAborted()
       await database.withTenant(tenantId, async tx => {
         const current = await currentResponse(tx, job, insightId, true)
         if (!current) return
-        await pinnedSubmissionPlugins(tx, { link: { tenantId }, form: { pluginLock: current.pluginLock } }, kernel)
+        const stillEnabled = await pinnedSubmissionPlugins(tx, { link: { tenantId }, form: { pluginLock: current.pluginLock } }, kernel)
+        if (kind === 'summary') {
+          const attached = await summaryDocumentSources(tx, { ...current, tenantId, submissionId },
+            current.schema, current.values, kernel.registries, stillEnabled, true)
+          if (!sameSummaryDocumentSources(documents, attached)) return
+        }
         const feature = kind === 'summary' ? 'submission.summarize' : 'submission.classify'
         const receipt = await completedAnalysisAttempt(tx, tenantId, requestId, feature)
         signal.throwIfAborted()

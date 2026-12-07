@@ -7,7 +7,7 @@ import { withFormScope } from '../../forms/form-access.js'
 import { ifMatch } from '../../tenancy/record-revision.js'
 import { readSubmissionAnalysisInput } from './analysis.js'
 
-export function createSubmissionExtractionInsightRoute(kernel: Pick<WrongformKernel, 'events' | 'requests' | 'isCurrentPlugin'>): HttpRoute {
+export function createSubmissionExtractionInsightRoute(kernel: Pick<WrongformKernel, 'events' | 'requests' | 'isCurrentPlugin' | 'registries'>): HttpRoute {
   const withScope = withFormScope(kernel)
   return {
     path: '/api/v1/submissions/{id}/ai/extraction', method: 'get', operationId: 'getSubmissionDocumentInsight',

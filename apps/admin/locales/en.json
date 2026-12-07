@@ -1550,6 +1550,7 @@
   "builder.responseAnalysisSummary": "Summary",
   "builder.responseAnalysisSummaryOn": "Summarize responses",
   "builder.responseAnalysisSummarySources": "Fields to summarize",
+  "builder.responseAnalysisSummaryDocuments": "Text and DOCX attachments (local model)",
   "builder.responseAnalysisMaxWords": "Maximum words",
   "builder.responseAnalysisAutoSummary": "Summarize new responses automatically",
   "builder.responseAnalysisClassification": "Classification",

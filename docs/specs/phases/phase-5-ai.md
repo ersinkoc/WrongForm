@@ -202,14 +202,14 @@ Form başına `settings.ai` yapılandırması (şemaya eklenir, `04 §4`):
 ```ts
 interface FormAiSettings {
   extract?: Array<{ name: string; sourceFileKey: DataKey; targets: Array<{ key: DataKey; instruction?: string }>; autoRun: boolean; autoApply: boolean }>
-  summarize?: { sources: DataKey[]; autoRun: boolean; maxWords: number }
+  summarize?: { sources: DataKey[]; documentSources?: DataKey[]; autoRun: boolean; maxWords: number }
   classify?: { labels: Array<{ key: string; description: string }>; sources: DataKey[]; autoRun: boolean; applyAsTag: boolean }
 }
 ```
 
 - `autoRun`: `submission.created` olayında iş kuyruğa; değilse inbox'ta düğme. Özet ve sınıflandırma işlerinde yalnız kimlikler, tür ve yanıt revizyonu taşınır. Sonuç aynı revizyona bağlı, gerçek model makbuzuyla saklanır. Bkz. [ADR 0716](../../adr/0716-automatic-submission-text-analysis.md).
 - **Extract:** kaynak dosya (PDF/görüntü) vision ile işlenir, hedef alanların tip `valueSchema`'sına uyan değerler çıkarılır; sonuç `submission_insights`; `autoApply: false` ise inbox'ta "öneriyi uygula" (admin düzenlemesi olarak kaydedilir, P3-T09 akışı). Otomatik planda her temiz ek ayrı incelenir. Gönderimden sonra taraması tamamlanan dosyalar da özgün yayınla sıraya alınır. Bkz. [ADR 0718](../../adr/0718-automatic-private-document-extraction.md). Otomatik uygulama yalnız doğrulamadan geçen boş ve kilitsiz hedefleri doldurur. Bkz. [ADR 0722](../../adr/0722-apply-automatic-document-suggestions.md).
-- **Summarize:** uzun metin cevapları + (varsa) dosya metinleri → `maxWords` özet; inbox detayında gösterilir.
+- **Summarize:** uzun metin cevapları + (varsa) dosya metinleri → `maxWords` özet; inbox detayında gösterilir. Seçilen özel dosya alanlarında yalnız doğrulanmış UTF-8 metin ve DOCX, doğrulanmış yerel modele verilir. Bkz. [ADR 0724](../../adr/0724-local-summary-private-document-text.md).
 - **Classify:** tek etiket + güven puanı; `applyAsTag` ise etiket eklenir; Faz 6'da workflow koşullarında `$submission.ai.classification` olarak kullanılabilir. Otomatik etiket, özet ve belge analizinin aynı içerik revizyonunda kullanılmasını engellemez. Yanıt değerleri değişirse önceki içerik sonuçları kullanılmaz. Bkz. [ADR 0720](../../adr/0720-analysis-content-revision-and-tags.md).
 - PII koruması (§2.2) bu özelliklerde zorunlu olarak devrededir. Yanıt analizi sunucuda koruma gerektiren kapsamla çalışır. `block` aynen uygulanır. Eski ayar `off` veya eksikse maskeleme kullanılır. Görüntü içeren analiz bu kipte yerel model ister. Bkz. [ADR 0661](../../adr/0661-submission-analysis-required-privacy.md).
 
@@ -1166,7 +1166,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: `pnpm ai-eval --feature template.generate` 10 kayıtlı PDF üretti. Yerel Qwen3 4B ölçümünde 10 gerçek öneri okunabilir PDF verdi. Birleşik komutta kayıtlı toplama ve çeviri JSON raporları önceki çıktılarla aynı kaldı.
 
 ### P5-T10 — Submission AI
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T02, P5-T03
 - Referans: §2.4.f
 - Dosyalar: `packages/schema` (FormAiSettings), `apps/server/src/services/ai/submission/*`, `apps/admin/src/pages/inbox/ai-panel.tsx`, builder'da form AI ayarları
@@ -1362,6 +1362,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: otomatik belge analizi, ortak yanıt doğrulaması, event sözleşmesi ve PostgreSQL testi
 - Kabul kriterleri: Yalnız yayında otomatik uygulama seçiliyse, etkin ve boş hedefler mevcut motor denetimleriyle yazılır. Kilitli, dolu, gizli ve başka alanlara dokunulmaz. Ek veya içerik değişirse otomatik yazma durur. Öneri ve standart değişiklik olayı aynı işlemde saklanır.
 - Doğrulama: PostgreSQL’de uygulama açık ve kapalı olarak sınandı. Dolu ve gizli hedefler korunurken boş alan ve sistem olayı aynı işlemde yazıldı.
+
+### P5-T10w — Özet için seçili özel dosyaların metnini kullan
+- [x] Durum
+- Bağımlılık: P5-T10c, P5-T10p, P5-T10q, P5-T10f
+- Referans: §2.2, §2.4.f, ADR 0724
+- Dosyalar: özet ayarları, özel metin kaynağı, AI geçidi, manuel ve otomatik özet ile testler
+- Kabul kriterleri: Yalnız yayında seçilen, aynı yanıta ait ve dosya özeti doğrulanan temiz DOCX veya UTF-8 metin okunur. Ek metni yalnız doğrulanmış yerel modele gider. Engelleme kipi model çağrısından önce reddeder. Normal alan maskelemesi çalışır. Değişen dosya veya yanıt sonucu geçersiz kılar.
+- Doğrulama: PostgreSQL ve bulut erişimi kapalı Qwen3 4B ile aynı özel metin eki hem HTTP hem otomatik özette kullanıldı. Engelleme ve uzak ana veya yedek hedef denemelerinde çağrı yapılmadı. 390 pikselde belge alanı seçimi doğrulandı.
 
 ### P5-T11 — Veriye soru sorma
 - [x] Durum

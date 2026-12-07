@@ -52,7 +52,7 @@ export const formAiSettingsSchema = v.strictObject({
     autoRun: v.boolean(),
     autoApply: v.boolean(),
   })).optional(),
-  summarize: v.strictObject({ sources: v.array(dataKeySchema), autoRun: v.boolean(), maxWords: positiveInt }).optional(),
+  summarize: v.strictObject({ sources: v.array(dataKeySchema), documentSources: v.array(dataKeySchema).exactOptional(), autoRun: v.boolean(), maxWords: positiveInt }).optional(),
   classify: v.strictObject({
     labels: v.array(v.strictObject({ key: v.string(), description: v.string() })),
     sources: v.array(dataKeySchema),

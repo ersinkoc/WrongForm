@@ -62,6 +62,7 @@ function sameConfiguration(a: AnalysisSettings, b: AnalysisSettings) {
   const secondClassification = b.classify
   return sameExtraction(a.extract ?? [], b.extract ?? []) && firstSummary?.maxWords === secondSummary?.maxWords && firstSummary?.autoRun === secondSummary?.autoRun &&
     sameSources(firstSummary?.sources ?? [], secondSummary?.sources ?? []) &&
+    sameSources(firstSummary?.documentSources ?? [], secondSummary?.documentSources ?? []) &&
     firstClassification?.autoRun === secondClassification?.autoRun && firstClassification?.applyAsTag === secondClassification?.applyAsTag &&
     sameSources(firstClassification?.sources ?? [], secondClassification?.sources ?? []) &&
     (firstClassification?.labels.length ?? 0) === (secondClassification?.labels.length ?? 0) &&
@@ -76,7 +77,12 @@ function validConfiguration(schema: FormSchema, registry: ResponseAnalysisRegist
   const eligible = new Set(available.filter(({ type }) => type === 'string').map(({ node }) => node.key))
   const { summarize, classify } = next
   const validSources = (sources: readonly string[]) => sources.length > 0 && sources.every(key => eligible.has(key))
-  if (summarize && (!validSources(summarize.sources) || !Number.isSafeInteger(summarize.maxWords) || summarize.maxWords < 1)) return false
+  if (summarize) {
+    const documents = summarize.documentSources ?? []
+    const selectedFiles = new Set(documentFieldGroups(available).files.map(({ node }) => node.key))
+    if (!(summarize.sources.length || documents.length) || !summarize.sources.every(key => eligible.has(key)) ||
+        !documents.every(key => selectedFiles.has(key)) || !Number.isSafeInteger(summarize.maxWords) || summarize.maxWords < 1) return false
+  }
   if (classify && (!validSources(classify.sources) || !classify.labels.length ||
     new Set(classify.labels.map(label => label.key)).size !== classify.labels.length ||
     classify.labels.some(label => !label.key || label.key.length > 64 || label.key.includes('\0') || !label.description))) return false
@@ -116,7 +122,7 @@ function categoryDraft(labels: readonly Classification['labels'][number][]): Cat
 
 export function ResponseAnalysisSettings({ schema, registry, label, t, save, close }: Props) {
   const [original, setOriginal] = useState(() => configuration(schema))
-  const [summary, setSummary] = useState(() => original.summarize ?? summaryDefault)
+  const [summary, setSummary] = useState<NonNullable<AiSettings['summarize']>>(() => original.summarize ?? summaryDefault)
   const [classification, setClassification] = useState(() => original.classify ?? classificationDefault)
   const [plans, setPlans] = useState<readonly DocumentAnalysisPlan[]>(() => (original.extract ?? []).map(newDocumentAnalysisPlan))
   const [labels, setLabels] = useState(() => categoryDraft(classification.labels))
@@ -133,6 +139,11 @@ export function ResponseAnalysisSettings({ schema, registry, label, t, save, clo
   const option = ({ node }: (typeof allFields)[number]) => ({ value: node.key, label: label(node) })
   const choices = allFields.filter(({ type }) => type === 'string').map(option)
   const document = documentFieldGroups(allFields)
+  const documentChoices = document.files.map(option)
+  const selectedDocuments = summary.documentSources ?? []
+  const documentKeys = new Set(documentChoices.map(choice => choice.value))
+  const summaryDocuments = [...documentChoices, ...selectedDocuments.filter(key => !documentKeys.has(key))
+    .map(key => ({ value: key, label: t('builder.responseAnalysisUnavailableSource', { key }) }))]
   const availableKeys = new Set(choices.map(choice => choice.value))
   const sourceChoices = (keys: readonly string[]) => [...choices, ...keys.filter(key => !availableKeys.has(key))
     .map(key => ({ value: key, label: t('builder.responseAnalysisUnavailableSource', { key }) }))]
@@ -177,6 +188,9 @@ export function ResponseAnalysisSettings({ schema, registry, label, t, save, clo
         {summaryEnabled && <>
           <CheckboxGroup options={sourceChoices(summary.sources)} value={summary.sources} columns={2} aria-label={t('builder.responseAnalysisSummarySources')}
             onValueChange={sources => setSummary(current => ({ ...current, sources }))} />
+          {summaryDocuments.length > 0 && <CheckboxGroup options={summaryDocuments} value={selectedDocuments} columns={2}
+            aria-label={t('builder.responseAnalysisSummaryDocuments')}
+            onValueChange={documentSources => setSummary(current => ({ ...current, documentSources }))} />}
           <Field label={t('builder.responseAnalysisMaxWords')}>
             {control => <Input {...control} type="number" min="1" inputMode="numeric" value={maxWords} onChange={event => setMaxWords(event.currentTarget.value)} />}
           </Field>

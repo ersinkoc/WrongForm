@@ -370,7 +370,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         stage => hookLogger.error({ stage }, 'Document worker operation failed')),
       startDigitize: () => startDigitizeWorker(queue, createDigitizeJobWorker({ database, kernel, storage, gateway: tenantAi }),
         stage => hookLogger.error({ stage }, 'Digitization worker operation failed')),
-      startSubmissionTextAnalysis: () => startSubmissionTextAnalysisWorker(queue, createSubmissionTextAnalysisJob({ database, kernel, gateway: tenantAi }),
+      startSubmissionTextAnalysis: () => startSubmissionTextAnalysisWorker(queue, createSubmissionTextAnalysisJob({ database, kernel, gateway: tenantAi, ...(storage && { storage }) }),
         () => hookLogger.error({}, 'Submission text analysis worker operation failed')),
       startSubmissionDocumentAnalysis: () => startSubmissionDocumentAnalysisWorker(queue,
         createSubmissionDocumentAnalysisJob({ database, kernel, gateway: tenantAi, storage }),

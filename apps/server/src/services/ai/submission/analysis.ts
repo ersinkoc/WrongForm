@@ -11,6 +11,7 @@ import type { createAiGateway } from '../gateway.js'
 import { extractSubmissionDocument } from './extract.js'
 import { prepareSubmissionDocumentPages, readSubmissionDocumentSource } from './source.js'
 import { analyzeSubmissionText } from './text.js'
+import { readSummaryDocumentText, sameSummaryDocumentSources, summaryDocumentSources } from './summary-documents.js'
 
 type AnalysisKernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
 type Gateway = Pick<ReturnType<typeof createAiGateway>, 'chat'>
@@ -24,7 +25,7 @@ function stale() {
   return new WfError('conflict.stale', 'The response changed during analysis')
 }
 
-export async function readSubmissionAnalysisInput(tx: SqlExecutor, scope: FormScope, kernel: Pick<AnalysisKernel, 'isCurrentPlugin'>, request: AnalysisRequest) {
+export async function readSubmissionAnalysisInput(tx: SqlExecutor, scope: FormScope, kernel: Pick<AnalysisKernel, 'isCurrentPlugin' | 'registries'>, request: AnalysisRequest) {
   if (!can(scope.permissions, 'ai:use')) throw new WfError('auth.forbidden', 'AI permission is required in this organization')
   const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
   const { submissionId } = request
@@ -47,7 +48,11 @@ export async function readSubmissionAnalysisInput(tx: SqlExecutor, scope: FormSc
   const enabled = await pinnedSubmissionPlugins(tx, { link: { tenantId }, form: { pluginLock } }, kernel)
   const snapshot = { tenantId, workspaceId, formId, versionId, revision }
   const common = { snapshot, schema: schema.data, values, enabled, locale: scope.locale, requestId: scope.requestId }
-  if (request.kind !== 'extract') return { ...common, kind: request.kind }
+  if (request.kind !== 'extract') {
+    const documents = request.kind === 'summary'
+      ? await summaryDocumentSources(tx, { ...snapshot, submissionId }, schema.data, values, kernel.registries, enabled) : []
+    return { ...common, kind: request.kind, documents }
+  }
   const plans = schema.data.settings.ai?.extract?.filter(plan => plan.name === request.name)
   const plan = plans?.[0]
   if (plans?.length !== 1 || !plan) throw new WfError('validation.ai_request', 'Select a published extraction plan')
@@ -72,9 +77,12 @@ export function createSubmissionAnalysis(kernel: AnalysisKernel, gateway: Gatewa
     async function requireCurrent() {
       signal.throwIfAborted()
       const next = await withScope((tx, scope) => readSubmissionAnalysisInput(tx, scope, kernel, request))
-      if (next.snapshot.tenantId !== tenantId || next.snapshot.workspaceId !== workspaceId || next.snapshot.formId !== formId || next.snapshot.versionId !== versionId ||
-        (analysis.kind === 'extract' && (next.kind !== 'extract' || next.file.sha256 !== analysis.file.sha256 ||
-          next.file.mime !== analysis.file.mime || next.file.size !== analysis.file.size))) throw stale()
+      if (next.snapshot.tenantId !== tenantId || next.snapshot.workspaceId !== workspaceId || next.snapshot.formId !== formId ||
+          next.snapshot.versionId !== versionId) throw stale()
+      if (analysis.kind === 'extract') {
+        if (next.kind !== 'extract' || next.file.sha256 !== analysis.file.sha256 ||
+            next.file.mime !== analysis.file.mime || next.file.size !== analysis.file.size) throw stale()
+      } else if (next.kind === 'extract' || !sameSummaryDocumentSources(analysis.documents, next.documents)) throw stale()
       signal.throwIfAborted()
     }
     const guarded: Gateway = { async *chat(scope, input) {
@@ -83,8 +91,9 @@ export function createSubmissionAnalysis(kernel: AnalysisKernel, gateway: Gatewa
     } }
     const scope = { tenantId, requestId }
     if (analysis.kind !== 'extract') {
+      const documentText = await readSummaryDocumentText(storage, analysis.documents, signal)
       const result = await analyzeSubmissionText(guarded, kernel.registries, scope, {
-        schema, locale, enabled, kind: analysis.kind, values: analysis.values, signal,
+        schema, locale, enabled, kind: analysis.kind, values: analysis.values, documentText, signal,
       })
       await requireCurrent()
       return result

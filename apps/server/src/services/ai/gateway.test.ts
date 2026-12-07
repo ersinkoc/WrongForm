@@ -333,3 +333,32 @@ test('masks catalogue failures and preserves cancellation before reservation', a
   expect(interrupted.reserve).not.toHaveBeenCalled()
   expect(interrupted.chat).not.toHaveBeenCalled()
 })
+
+test('unclassified summary document text requires local primary and fallback and is blocked before preparation', async () => {
+  const attachmentScope = { ...scope, unclassifiedDocumentText: true as const }
+  const attachmentRequest = { ...request, feature: 'submission.summarize' as const }
+  async function* answer(): AsyncIterable<AiChunk> { yield { type: 'done' } }
+  const remote = fixture(answer, {}, [{ id: 'fixture-model', local: false }])
+  await expect(collect(remote.gateway.chat(attachmentScope, attachmentRequest)))
+    .rejects.toMatchObject({ code: 'validation.ai_model_local_required' })
+  expect(remote.chat).not.toHaveBeenCalled()
+  expect(remote.reserve).not.toHaveBeenCalled()
+  const blocked = fixture(answer, { resolveTarget: async () => ({
+    provider: `${manifest.id}/chat`, model: 'fixture-model', configuration: { key: 'synthetic' }, piiPolicy: 'block',
+  }) })
+  await expect(collect(blocked.gateway.chat(attachmentScope, attachmentRequest)))
+    .rejects.toMatchObject({ code: 'validation.ai_pii_blocked' })
+  expect(blocked.prepare).not.toHaveBeenCalled()
+  expect(blocked.chat).not.toHaveBeenCalled()
+  const local = fixture(answer, {}, [{ id: 'fixture-model', local: true }])
+  await expect(collect(local.gateway.chat(attachmentScope, attachmentRequest))).resolves.toEqual([{ type: 'done' }])
+  expect(local.prepare).toHaveBeenCalledExactlyOnceWith(attachmentScope, attachmentRequest, 'mask')
+  const fallback = fixture(async function* () {
+    yield { type: 'usage', inputTokens: 2, outputTokens: 0 }
+    throw providerHttpError(503)
+  }, fallbackOptions, [{ id: 'fixture-model', local: true }, { id: 'backup', local: false }])
+  await expect(collect(fallback.gateway.chat(attachmentScope, attachmentRequest)))
+    .rejects.toMatchObject({ code: 'validation.ai_model_local_required' })
+  expect(fallback.chat).toHaveBeenCalledOnce()
+  expect(fallback.reserve).toHaveBeenCalledOnce()
+})

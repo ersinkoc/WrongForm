@@ -1550,6 +1550,7 @@
   "builder.responseAnalysisSummary": "Özet",
   "builder.responseAnalysisSummaryOn": "Yanıtları özetle",
   "builder.responseAnalysisSummarySources": "Özetlenecek alanlar",
+  "builder.responseAnalysisSummaryDocuments": "Metin ve DOCX ekleri (yerel model)",
   "builder.responseAnalysisMaxWords": "En çok kelime",
   "builder.responseAnalysisAutoSummary": "Yeni yanıtları otomatik özetle",
   "builder.responseAnalysisClassification": "Sınıflandırma",

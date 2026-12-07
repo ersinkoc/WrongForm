@@ -61,6 +61,10 @@ test('configures response analysis on a small screen and writes a valid draft op
     await page.getByRole('switch', { name: 'builder.responseAnalysisSummaryOn' }).click()
     const summary = page.getByRole('group', { name: 'builder.responseAnalysisSummarySources' })
     await expect.element(summary.getByRole('checkbox', { name: 'Quantity' })).not.toBeInTheDocument()
+    const documents = page.getByRole('group', { name: 'builder.responseAnalysisSummaryDocuments' })
+    await expect.element(documents.getByRole('checkbox', { name: 'Customer message' })).not.toBeInTheDocument()
+    await documents.getByRole('checkbox', { name: 'Invoice attachment' }).click()
+    await expect.element(save).toBeEnabled()
     await summary.getByRole('checkbox', { name: 'Customer message' }).click()
     await page.getByRole('spinbutton', { name: 'builder.responseAnalysisMaxWords' }).fill('40')
     await page.getByRole('checkbox', { name: 'builder.responseAnalysisAutoSummary' }).click()
@@ -79,7 +83,7 @@ test('configures response analysis on a small screen and writes a valid draft op
     if (!operation.success) return expect.unreachable()
     expect(operation.data.schema.settings.ai).toEqual({
       extract: baseline.settings.ai?.extract,
-      summarize: { sources: ['story'], maxWords: 40, autoRun: true },
+      summarize: { sources: ['story'], documentSources: ['file'], maxWords: 40, autoRun: true },
       classify: { sources: ['story'], labels: [{ key: 'billing', description: 'Billing issue' }], autoRun: false, applyAsTag: true },
     })
   } finally { view.dispose() }

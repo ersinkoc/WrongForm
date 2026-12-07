@@ -1,8 +1,11 @@
 import { createHash } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, EventProcessor, newId, runCoreMigrations } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk, DatabasePool, WrongformKernel } from '@wrongform/kernel'
-import { createHttpApp, createSessionAuthenticator, createSubmissionAnalysis, createSubmissionAnalysisPreviewRoute, createSubmissionInsightsRoute, createSubmissionTextAnalysisJob, registerSubmissionTextAnalysisRequests } from '@wrongform/server'
+import { createHttpApp, createLocalStorage, createSessionAuthenticator, createSubmissionAnalysis, createSubmissionAnalysisPreviewRoute, createSubmissionInsightsRoute, createSubmissionTextAnalysisJob, registerSubmissionTextAnalysisRequests } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withLocalAiEval } from './local-ai-eval-fixture.js'
@@ -22,17 +25,21 @@ async function seedSummaryOrganization(pool: DatabasePool) {
   return { ...identity, masterKey, userId }
 }
 
-async function seedSummaryResponse(pool: DatabasePool, identity: Awaited<ReturnType<typeof seedSummaryOrganization>>, maxWords: number, automatic = false, applyAsTag = false) {
+async function seedSummaryResponse(pool: DatabasePool, identity: Awaited<ReturnType<typeof seedSummaryOrganization>>, maxWords: number,
+  automatic = false, applyAsTag = false, attachment?: { readonly fileId: string; readonly name: string; readonly size: number; readonly mime: string }) {
   const { tenantId, formId } = identity
   const versionId = newId('fv')
   const submissionId = newId('sub')
   const nodeId = newId('nd')
   const schema = emptySchema('en')
   const page = schema.pages[0] ?? expect.unreachable()
-  const publication = { ...schema, pages: [{ ...page, children: [nodeId] }], nodes: {
+  const documentNode = newId('nd')
+  const publication = { ...schema, pages: [{ ...page, children: [nodeId, ...(attachment ? [documentNode] : [])] }], nodes: {
     [nodeId]: { id: nodeId, kind: 'field', type: `${plugin}/text`, typeVersion: 1, props: {}, layout: { span: 12 }, key: 'story' },
+    ...(attachment && { [documentNode]: { id: documentNode, kind: 'field', type: `${plugin}/file`, typeVersion: 1,
+      props: {}, layout: { span: 12 }, key: 'attachment' } }),
   }, settings: { ...schema.settings, ai: {
-    summarize: { sources: ['story'], maxWords, autoRun: automatic },
+    summarize: { sources: ['story'], maxWords, autoRun: automatic, ...(attachment && { documentSources: ['attachment'] }) },
     ...(automatic && { classify: { sources: ['story'], autoRun: true, applyAsTag,
       labels: [{ key: 'billing', description: 'Invoice requests' }] } }),
   } } }
@@ -42,7 +49,7 @@ async function seedSummaryResponse(pool: DatabasePool, identity: Awaited<ReturnT
   await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
     VALUES ($1,$2,$3,1,$4::jsonb,'current',$5::jsonb,0,'fixture')`, [versionId, tenantId, formId, publication, { [plugin]: '0.1.0' }])
   await pool.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,"values",meta)
-    VALUES ($1,$2,$3,$4,1,$5::jsonb,'{}')`, [submissionId, tenantId, formId, versionId, values])
+    VALUES ($1,$2,$3,$4,1,$5::jsonb,'{}')`, [submissionId, tenantId, formId, versionId, { ...values, ...(attachment && { attachment }) }])
   return { ...identity, submissionId, versionId }
 }
 
@@ -56,6 +63,7 @@ async function emitAnalysisFixture(kernel: WrongformKernel, { tenantId, formId, 
 function summaryPreview(
   kernel: WrongformKernel, gateway: Parameters<typeof createSubmissionAnalysisPreviewRoute>[1],
   { database, masterKey, submissionId, cookie, csrfToken }: Awaited<ReturnType<typeof seedSummaryResponse>>,
+  storage?: Parameters<typeof createSubmissionAnalysisPreviewRoute>[2],
 ) {
   const field = { name: 'text', kind: 'field', version: 1, propsSchema: v.strictObject({}), exprType: 'string' }
   kernel.registries.fields.registerForReload(plugin, field)
@@ -69,7 +77,7 @@ function summaryPreview(
     version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
     security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
     rateLimiter: createRateLimiter(database, { secret: masterKey }),
-    routes: [createSubmissionAnalysisPreviewRoute(fixtureKernel, gateway), createSubmissionInsightsRoute(fixtureKernel)],
+    routes: [createSubmissionAnalysisPreviewRoute(fixtureKernel, gateway, storage), createSubmissionInsightsRoute(fixtureKernel)],
   })
   return {
     invoke: createSubmissionAnalysis(fixtureKernel, gateway),
@@ -297,3 +305,72 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([false, true])(
     }
   })
 }, 30_000)
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses verified selected file text for manual and automatic summaries', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    const identity = await seedSummaryOrganization(pool)
+    const { database, tenantId, roleId } = identity
+    const directory = await mkdtemp(join(tmpdir(), 'wrongform-summary-attachment-'))
+    const storage = { name: 'local', driver: createLocalStorage(directory) }
+    const text = 'Invoice is due on Monday.'
+    const bytes = Buffer.from(text)
+    const file = { fileId: newId('fil'), name: 'Private note.txt', size: bytes.length, mime: 'text/plain' }
+    try {
+      await withLocalAiEval({ pool, database, tenantId, model: referenceModel, withPiiGuard: Boolean(referenceModel) }, async ({ kernel, gateway }) => {
+        if (referenceModel && !gateway) throw new Error('Expected the local reference model')
+        const fixture = await seedSummaryResponse(pool, identity, 8, true, false, file)
+        const { submissionId } = fixture
+        const storageKey = `t/${tenantId}/2026/12/${file.fileId}`
+        const sha256 = createHash('sha256').update(bytes).digest('hex')
+        await storage.driver.put(storageKey, new Response(bytes).body ?? expect.unreachable(), { size: file.size, mime: file.mime })
+        await pool.query(`INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id)
+          VALUES ($1,$2,'local',$3,$4,$5,$6,$7,'clean','submission',$8)`, [file.fileId, tenantId, storageKey, file.name, file.mime, file.size, sha256, submissionId])
+        await pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2',
+          [tenantId, roleId, ['ai:use', 'submissions:read']])
+        const definition = { name: 'file', kind: 'field', version: 1, propsSchema: v.strictObject({}), exprType: 'file' }
+        kernel.registries.fields.registerForReload(plugin, definition)
+        const chat = vi.fn(async function* (scope: { tenantId: string; requestId: string; unclassifiedDocumentText?: true },
+          input: AiChatRequest): AsyncIterable<AiChunk> {
+          expect(scope.unclassifiedDocumentText).toBe(true)
+          const message = JSON.stringify(input.messages)
+          expect(message).toContain(text)
+          expect(message).not.toContain(file.name)
+          expect(message).not.toContain(storageKey)
+          expect(input.responseData?.values).toEqual({ story: values.story })
+          if (gateway) {
+            yield* gateway.chat(scope, input)
+            return
+          }
+          await pool.query(`INSERT INTO core.ai_jobs (id,tenant_id,feature,request_id,provider,model,status,completed_at)
+            VALUES ($1,$2,$3,$4,'fixture/chat','fixture-text','completed',now())`, [newId('aij'), tenantId, input.feature, scope.requestId])
+          yield { type: 'text', delta: '{"summary":"Invoice due Monday."}' }
+          yield { type: 'done' }
+        })
+        const { post } = summaryPreview(kernel, { chat }, fixture, storage)
+        const signed = responseEtag(submissionId, '1')
+        const manual = await post(signed)
+        expect(manual.status).toBe(200)
+        const summaryResult = v.object({ kind: v.literal('summary'), data: v.object({ summary: v.string() }) })
+        expect(summaryResult.parse(await manual.json()).data.summary).toMatch(/\bMonday\b/i)
+        const jobs: unknown[] = []
+        const registered = registerSubmissionTextAnalysisRequests(kernel.events.consumers, {
+          async send(_name, job, options) {
+            if (job.kind === 'summary') jobs.push(job)
+            return options.id ?? null
+          },
+        })
+        const { event, processor } = await emitAnalysisFixture(kernel, fixture)
+        expect(await processor.consume(registered.id, event)).toBe('consumed')
+        expect(jobs).toHaveLength(1)
+        const fixtureKernel = { ...kernel, isCurrentPlugin: (id: string, candidate: string | null) => id === plugin && candidate === null }
+        await createSubmissionTextAnalysisJob({ database, kernel: fixtureKernel, gateway: { chat }, storage })(jobs[0], AbortSignal.timeout(10_000))
+        const saved = await pool.query('SELECT kind, data FROM core.submission_insights WHERE tenant_id = $1 AND submission_id = $2', [tenantId, submissionId])
+        expect(saved).toHaveLength(1)
+        expect(summaryResult.parse(saved[0]).data.summary).toMatch(/\bMonday\b/i)
+        await pool.query('UPDATE core.files SET sha256 = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, file.fileId, 'a'.repeat(64)])
+        expect((await post(signed)).status).toBe(404)
+        expect(chat).toHaveBeenCalledTimes(2)
+      })
+    } finally { await rm(directory, { force: true, recursive: true }) }
+  })
+}, 90_000)

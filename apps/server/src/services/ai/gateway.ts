@@ -10,6 +10,7 @@ export interface AiGatewayScope {
   readonly tenantId: string
   readonly requestId: string
   readonly requireResponsePrivacy?: boolean
+  readonly unclassifiedDocumentText?: true
   readonly prompt?: { readonly id: string; readonly version: number }
 }
 
@@ -159,7 +160,7 @@ export function createAiGateway({ registries, resolveTarget, prepare, reserve }:
     if (vision && piiPolicy === 'block') {
       throw new WfError('validation.ai_pii_blocked', 'The organization blocks sensitive AI response inputs')
     }
-    const needs = { vision, local: requireLocal === true || (vision && piiPolicy === 'mask') }
+    const needs = { vision, local: requireLocal === true || scope.unclassifiedDocumentText === true || (vision && piiPolicy === 'mask') }
     const checkCatalog = needs.vision || needs.local
     const models = checkCatalog ? await providerModels(primary.listModels, signal) : undefined
     let emitted = false
@@ -190,8 +191,11 @@ export function createAiGateway({ registries, resolveTarget, prepare, reserve }:
       signal?.throwIfAborted()
       const configured = await resolveTarget(scope, request.feature)
       if (!configured?.model.trim()) throw new WfError('ai.provider_unavailable', 'Select an active AI provider and model')
-      const target = scope.requireResponsePrivacy && !configured.piiPolicy ? { ...configured, piiPolicy: 'mask' as const } : configured
+      const target = (scope.requireResponsePrivacy || scope.unclassifiedDocumentText) && !configured.piiPolicy ? { ...configured, piiPolicy: 'mask' as const } : configured
       const { provider, piiPolicy } = target
+      if (scope.unclassifiedDocumentText && piiPolicy === 'block') {
+        throw new WfError('validation.ai_pii_blocked', 'The organization blocks sensitive AI response inputs')
+      }
       const primary = await resolveProvider(scope.tenantId, provider, target)
       if (!primary) throw new WfError('ai.provider_unavailable', 'Select an active AI provider and model')
       if (!prepare && (piiPolicy || request.responseData)) {

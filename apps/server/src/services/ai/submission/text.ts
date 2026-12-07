@@ -17,6 +17,7 @@ interface TextAnalysisInput {
   readonly values: Readonly<Record<string, unknown>>
   readonly locale: string
   readonly kind: 'summary' | 'classification'
+  readonly documentText?: readonly string[]
   readonly signal?: AbortSignal
 }
 
@@ -36,6 +37,7 @@ function responseValues(registries: Registry, input: TextAnalysisInput, sources:
   const selected: [string, string][] = []
   const sensitive: string[][] = []
   let bytes = Buffer.byteLength(context) + 2
+  if (bytes > inputLimit) throw invalidInput()
   for (const key of new Set(sources)) {
     const field = fields.get(key)
     const definition = field && contributions.get(field.type)
@@ -49,7 +51,7 @@ function responseValues(registries: Registry, input: TextAnalysisInput, sources:
     const { entry } = definition
     if (field.sensitive || ('pii' in entry && entry.pii === true)) sensitive.push([key])
   }
-  if (!selected.length) throw invalidInput()
+  if (!selected.length && !(input.kind === 'summary' && input.documentText?.length)) throw invalidInput()
   return { values: Object.fromEntries(selected), sensitive }
 }
 
@@ -68,12 +70,13 @@ export async function analyzeSubmissionText(gateway: Gateway, registries: Regist
     new Set(classification.labels.map(label => label.key)).size !== classification.labels.length))) throw invalidInput()
 
   const feature = kind === 'summary' ? 'submission.summarize' : 'submission.classify'
+  const documentText = summary && input.documentText?.length ? input.documentText : undefined
   const context = JSON.stringify({ locale, ...(summary && { maxWords: summary.maxWords }),
-    ...(classification && { labels: classification.labels }) })
+    ...(classification && { labels: classification.labels }), ...(documentText && { documentText }) })
   const responseData = responseValues(registries, input, setting.sources, context)
   const prompt = await loadFeaturePrompt(feature, 1)
   const schemaHint = summary ? summaryResult : classificationResult
-  const raw = await readAnalysisResult(gateway.chat({ ...scope, requireResponsePrivacy: true, prompt: { id: prompt.id, version: prompt.version } }, {
+  const raw = await readAnalysisResult(gateway.chat({ ...scope, requireResponsePrivacy: true, ...(documentText && { unclassifiedDocumentText: true }), prompt: { id: prompt.id, version: prompt.version } }, {
     feature, stream: false, maxOutputTokens: summary ? 4_096 : 256,
     responseFormat: { type: 'json_schema', schema: analysisJsonSchema.parse(schemaHint.toJSONSchema()) },
     messages: [{ role: 'system', content: prompt.text }, { role: 'user', content: context }],

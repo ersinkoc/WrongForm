@@ -8,7 +8,7 @@ import { readVerifiedSourceBytes } from '../../files/verified-source.js'
 import type { DigitizePageImage } from '../digitize/extract-pages.js'
 import { digitizePdfImages } from '../digitize/generate.js'
 
-interface SubmissionDocumentScope {
+export interface SubmissionDocumentScope {
   readonly tenantId: string
   readonly workspaceId: string
   readonly formId: string
@@ -20,10 +20,11 @@ interface SubmissionDocumentScope {
 const sourceMime = v.enum(['application/pdf', ...printImageMimes])
 const source = fileRefSchema.extend({
   adapter: v.string().min(1), storageKey: v.string().min(1), sha256: v.string().regex(/^[0-9a-f]{64}$/u),
-  status: v.literal('clean'), mime: sourceMime,
+  status: v.literal('clean'),
 })
 const sourceRecord = source.extend({ fieldValue: v.unknown() })
-type Source = v.infer<typeof source>
+type PrivateSource = v.infer<typeof source>
+type Source = Omit<PrivateSource, 'mime'> & { readonly mime: v.infer<typeof sourceMime> }
 
 function unavailable() {
   return new WfError('documents.not_found', 'The response document source is unavailable')
@@ -33,7 +34,7 @@ function sizeLimit(mime: Source['mime']) {
   return mime === 'application/pdf' ? documentPdfSourceMaxBytes : privateImageMaxBytes
 }
 
-export async function readSubmissionDocumentSource(tx: SqlExecutor, scope: SubmissionDocumentScope, key: string, fileId: string, lock = false): Promise<Source> {
+export async function readSubmissionPrivateSource(tx: SqlExecutor, scope: SubmissionDocumentScope, key: string, fileId: string, lock = false): Promise<PrivateSource> {
   const { tenantId, workspaceId, formId, submissionId, versionId, revision } = scope
   const [record] = await tx.query(`
     SELECT owned.id AS "fileId", owned.adapter, owned.storage_key AS "storageKey", owned.name, owned.mime,
@@ -50,7 +51,7 @@ export async function readSubmissionDocumentSource(tx: SqlExecutor, scope: Submi
   const parsed = sourceRecord.safeParse(record)
   if (!parsed.success) throw unavailable()
   const { fieldValue, ...attachment } = parsed.data
-  if (attachment.size < 1 || attachment.size > sizeLimit(attachment.mime)) throw unavailable()
+  if (attachment.size < 1) throw unavailable()
   const entries: readonly unknown[] = Array.isArray(fieldValue) ? fieldValue : [fieldValue]
   const referenced = entries.some(entry => {
     const ref = fileRefSchema.safeParse(entry).data
@@ -58,6 +59,13 @@ export async function readSubmissionDocumentSource(tx: SqlExecutor, scope: Submi
   })
   if (!referenced) throw unavailable()
   return attachment
+}
+
+export async function readSubmissionDocumentSource(tx: SqlExecutor, scope: SubmissionDocumentScope, key: string, fileId: string, lock = false): Promise<Source> {
+  const attachment = await readSubmissionPrivateSource(tx, scope, key, fileId, lock)
+  const mime = sourceMime.safeParse(attachment.mime).data
+  if (!mime || attachment.size > sizeLimit(mime)) throw unavailable()
+  return { ...attachment, mime }
 }
 
 export async function prepareSubmissionDocumentPages(storage: UploadStorageSelection, file: Source,
