@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { RequestError, useAction, useApi } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import type { ExtractionReview } from './response-values.js'
+import { StoredAnalysis, TextAnalysisBody } from './stored-analysis.js'
 import { submissionValueLabels } from './value-labels.js'
 
 function eligibleDocuments(detail: SubmissionDetail) {
@@ -60,6 +61,7 @@ export function AiPanel({ detail, etag, onReload, onReview }: { readonly detail:
   }
 
   return <div className="grid min-w-0 gap-4 py-2">
+    {(settings?.summarize?.autoRun || settings?.classify?.autoRun) && <StoredAnalysis id={detail.id} etag={etag} onReload={onReload} />}
     <p className="m-0 text-sm text-(--wf-color-muted)">{t('inbox.analysisPreviewDescription')}</p>
     <div className="flex flex-wrap gap-2">
       {settings?.summarize && <Button variant="secondary" disabled={analyzingDisabled} onClick={() => start({ kind: 'summary' })}>{t('inbox.analysisRunSummary')}</Button>}
@@ -87,11 +89,7 @@ export function AiPanel({ detail, etag, onReload, onReview }: { readonly detail:
       className="grid min-w-0 gap-3 rounded-xl border border-(--wf-color-border)/65 bg-(--wf-color-surface) p-4">
       <h3 className="m-0 text-base font-semibold">{t(preview.kind === 'summary' ? 'inbox.analysisSummary' :
         preview.kind === 'classification' ? 'inbox.analysisClassification' : 'inbox.analysisExtraction')}</h3>
-      {preview.kind === 'summary' && <p className="m-0 whitespace-pre-wrap wrap-anywhere" dir="auto">{preview.data.summary}</p>}
-      {preview.kind === 'classification' && <p className="m-0 wrap-anywhere" dir="auto">
-        <span className="font-medium">{preview.data.key}</span> {' · '}
-        {t('inbox.analysisConfidence', { percent: new Intl.NumberFormat(locale, { style: 'percent' }).format(preview.data.confidence) })}
-      </p>}
+      {preview.kind !== 'extract' && <TextAnalysisBody result={preview} />}
       {preview.kind === 'extract' && (Object.keys(preview.data.values).length > 0 ?
         <>
           <dl className="m-0 grid min-w-0 gap-3">

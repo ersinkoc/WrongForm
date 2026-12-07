@@ -95,6 +95,7 @@ import { createAiPriceRoutes } from './services/ai/price-routes.js'
 import { createPlatformAiUsageRoute } from './services/ai/platform-usage.js'
 import { createAskAggregateRoute } from './services/ai/ask.js'
 import { createSubmissionAnalysisPreviewRoute } from './services/ai/submission/preview-route.js'
+import { createSubmissionInsightsRoute } from './services/ai/submission/insights-route.js'
 import { createBuilderAiRoutes } from './services/ai/builder-routes.js'
 import { createDigitizedOverlayRoutes } from './services/ai/digitize/overlay-routes.js'
 import { createDigitizeImageRoutes } from './services/ai/digitize/image-sources.js'
@@ -471,7 +472,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantWebhookRoutes(kernel), ...createWebhookDeliveryRoutes(kernel), ...createThemeRoutes(kernel),
           ...createTenantDomainRoutes(kernel, new URL(config.publicUrl)), ...createDatasetRoutes(kernel), ...createDatasetRowRoutes(kernel), createAuditRoute(kernel),
           ...createFormRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database),
-          createSubmissionAnalysisPreviewRoute(kernel, tenantAi, storage),
+          createSubmissionAnalysisPreviewRoute(kernel, tenantAi, storage), createSubmissionInsightsRoute(kernel),
           createSubmissionRemovalRoute(kernel), createSubmissionEditContextRoute(kernel), createSubmissionEditOptionsRoute(kernel), createSubmissionNoteRoute(kernel), createSubmissionNotificationsRoute(kernel),
           ...(runtime ? [createSubmissionCorrectionRoute(kernel, masterKey)] : []),
           ...(secrets ? [...createPrivacyRequestRoutes(kernel, masterKey, secrets), ...createPrivacyErasureRoutes(kernel, masterKey, secrets),

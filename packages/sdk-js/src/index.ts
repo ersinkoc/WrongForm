@@ -3,8 +3,8 @@ import { completedRespondentValidation, respondentBootstrap, respondentOptions, 
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
 import { aiFormReview, aiRuleProposal, aiTemplateProposal, aiTranslationProposal, aiUsageReportSchema, askAggregateResponseSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, checkStructural,
   digitizeJobAccepted, digitizeJobStatus, formVersionDiffSchema, migrateSchema, platformAiUsageReportSchema, responseNoticeSchema } from '@wrongform/schema'
-import { submissionAnalysisPreviewRequestSchema, submissionAnalysisPreviewSchema } from '@wrongform/schema'
-import type { SubmissionAnalysisPreview, SubmissionAnalysisPreviewRequest } from '@wrongform/schema'
+import { submissionAnalysisPreviewRequestSchema, submissionAnalysisPreviewSchema, submissionTextInsightsSchema } from '@wrongform/schema'
+import type { SubmissionAnalysisPreview, SubmissionAnalysisPreviewRequest, SubmissionTextInsights } from '@wrongform/schema'
 import { privacyErasureScopeSchema, privacyExportLinkSchema, privacyRequestPageSchema, privacyRequestSchema } from '@wrongform/schema'
 import type { AiFormReviewRequest, AiRuleRequest, AiTemplateRequest, AiTranslationGlossary, AiTranslationRequest, AiUsageGroup, BlockFragment, CreatePrivacyRequest, FormSchema, NodeId, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
@@ -70,7 +70,7 @@ export type { DatasetColumn, DatasetCreate, DatasetImportFormat, DatasetImportMo
 
 export type { CreatePrivacyRequest, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
 export type { Query, QueryField, Cond } from '@wrongform/schema/query'
-export type { AskAggregateInput, AskAggregateResponse, SubmissionAnalysisPreview, SubmissionAnalysisPreviewRequest } from '@wrongform/schema'
+export type { AskAggregateInput, AskAggregateResponse, SubmissionAnalysisPreview, SubmissionAnalysisPreviewRequest, SubmissionTextInsights } from '@wrongform/schema'
 export type {
   CreateSavedView, PatchSavedView, SavedView, SavedViewVisibility, QueryKind, SubmissionAttachment, SubmissionDetail, SubmissionEvent, SubmissionListItem, SubmissionQueryField, SubmissionSummary, SubmissionsPage,
   SubmissionAssignee, SubmissionBulkAction, SubmissionBulkResult, SubmissionBulkUpdate,
@@ -746,6 +746,10 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     previewSubmissionAnalysis(id: string, input: SubmissionAnalysisPreviewRequest, etag: string, signal?: AbortSignal): Promise<SubmissionAnalysisPreview> {
       return json(send(resource('/submissions', id) + '/ai/preview', 'POST', submissionAnalysisPreviewRequestSchema.parse(input), signal,
         { headers: { 'If-Match': etag } }), submissionAnalysisPreviewSchema)
+    },
+    listSubmissionTextInsights(id: string, etag: string, signal?: AbortSignal): Promise<SubmissionTextInsights> {
+      return json(send(resource('/submissions', id) + '/ai/insights', 'GET', undefined, signal,
+        { headers: { 'If-Match': etag } }), submissionTextInsightsSchema)
     },
     async submissionEditContext(id: string, signal?: AbortSignal): Promise<Revision<SubmissionEditContext>> {
       const { submissionEditContextSchema } = await import('@wrongform/schema/inbox')

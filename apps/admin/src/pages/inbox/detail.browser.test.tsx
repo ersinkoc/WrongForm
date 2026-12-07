@@ -687,3 +687,61 @@ test.each([false, true])('previews authorized analysis with the current revision
     vi.unstubAllGlobals()
   }
 })
+
+test('refreshes current automatic analysis and keeps manual preview separate on mobile', async () => {
+  await page.viewport(390, 844)
+  const address = '/api/v1/submissions/' + id
+  const etags = ['"' + 'a'.repeat(64) + '"', '"' + 'b'.repeat(64) + '"']
+  const summary = 'Invoice-' + 'reference'.repeat(15)
+  const inspected: (string | null)[] = []
+  let details = 0
+  const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
+    if (url === address + '/ai/insights') {
+      inspected.push(new Headers(init?.headers).get('if-match'))
+      if (inspected.length === 1 || inspected.length === 4) return Response.json([])
+      if (inspected.length === 3) return Response.json({ code: 'conflict.stale' }, { status: 409 })
+      return Response.json([{ kind: 'summary', data: { summary } }, { kind: 'classification', data: { key: 'billing', confidence: 0.94 } }])
+    }
+    if (url === address + '/ai/preview') return Response.json({ kind: 'summary', data: { summary: 'A new temporary preview' } })
+    const etag = etags[Math.min(details++, 1)] ?? expect.unreachable()
+    const schema = { ...snapshot, settings: { ...snapshot.settings, ai: {
+      summarize: { autoRun: true, maxWords: 120, sources: ['title'] },
+      classify: { autoRun: true, applyAsTag: false, sources: ['title'], labels: [{ key: 'billing', description: 'Payment requests' }] },
+    } } }
+    return Response.json({ ...record, meta, values: { title: 'Send an invoice' }, nextEventCursor: null,
+      publication: { id: versionId, version: 1, schema, pluginLock: {} }, files: [], events: [] }, { headers: { etag } })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    const reader = { ...profile, permissions: { tenant: ['submissions:read', 'ai:use'], workspaces: {} } }
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={reader}>
+      <TestInbox />
+    </TenantScope></I18nProvider>))
+    await page.getByRole('button', { name: 'Open response' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Response 2' })
+    await dialog.getByRole('tab', { name: 'Analysis' }).click()
+    const stored = dialog.getByRole('region', { name: 'Automatic analysis' })
+    await expect.element(stored.getByText('No automatic analysis for this revision yet.')).toBeVisible()
+    await stored.getByRole('button', { name: 'Refresh results' }).click()
+    await expect.element(stored.getByText(summary)).toBeVisible()
+    await expect.element(stored.getByText('94% confidence', { exact: false })).toBeVisible()
+    const section = document.querySelector<HTMLElement>('[aria-label="Automatic analysis"]') ?? expect.unreachable()
+    expect(section.scrollWidth).toBeLessThanOrEqual(section.clientWidth)
+    await dialog.getByRole('button', { name: 'Summarize' }).click()
+    const preview = dialog.getByRole('region', { name: 'Analysis preview' })
+    await expect.element(preview.getByText('A new temporary preview')).toBeVisible()
+    await expect.element(stored.getByText(summary)).toBeVisible()
+    await stored.getByRole('button', { name: 'Refresh results' }).click()
+    await stored.getByRole('button', { name: 'Reload response' }).click()
+    await expect.element(stored.getByText('No automatic analysis for this revision yet.')).toBeVisible()
+    await expect.element(preview).not.toBeInTheDocument()
+    expect(inspected).toEqual([etags[0], etags[0], etags[0], etags[1]])
+  } finally {
+    root.unmount()
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})

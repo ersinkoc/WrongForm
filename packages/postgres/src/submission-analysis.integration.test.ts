@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, EventProcessor, newId, runCoreMigrations } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk, DatabasePool, WrongformKernel } from '@wrongform/kernel'
-import { createHttpApp, createSessionAuthenticator, createSubmissionAnalysis, createSubmissionAnalysisPreviewRoute, createSubmissionTextAnalysisJob, registerSubmissionTextAnalysisRequests } from '@wrongform/server'
+import { createHttpApp, createSessionAuthenticator, createSubmissionAnalysis, createSubmissionAnalysisPreviewRoute, createSubmissionInsightsRoute, createSubmissionTextAnalysisJob, registerSubmissionTextAnalysisRequests } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withLocalAiEval } from './local-ai-eval-fixture.js'
@@ -69,10 +69,13 @@ function summaryPreview(
     version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
     security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
     rateLimiter: createRateLimiter(database, { secret: masterKey }),
-    routes: [createSubmissionAnalysisPreviewRoute(fixtureKernel, gateway)],
+    routes: [createSubmissionAnalysisPreviewRoute(fixtureKernel, gateway), createSubmissionInsightsRoute(fixtureKernel)],
   })
   return {
     invoke: createSubmissionAnalysis(fixtureKernel, gateway),
+    get: (tag: string, authenticated = true) => app.fetch(new Request(`http://localhost/api/v1/submissions/${submissionId}/ai/insights`, {
+      headers: { 'If-Match': tag, ...(authenticated && { Cookie: cookie }) },
+    })),
     post: (tag: string, authenticated = true) => app.fetch(new Request(`http://localhost/api/v1/submissions/${submissionId}/ai/preview`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'If-Match': tag,
         ...(authenticated && { Cookie: cookie, 'X-WF-CSRF': csrfToken }) }, body: JSON.stringify({ kind: 'summary' }),
@@ -97,7 +100,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes manual anal
         yield { type: 'done' } as const
       }
       const chat = vi.fn<(scope: { tenantId: string }, input: AiChatRequest) => AsyncIterable<AiChunk>>(finished)
-      const { invoke, post } = summaryPreview(kernel, { chat }, fixture)
+      const { invoke, post, get } = summaryPreview(kernel, { chat }, fixture)
       const etag = responseEtag(submissionId, '1')
       const request = { submissionId, etag, kind: 'summary' } as const
       const run = (input = request) => kernel.requests.run({ tenantId, actor: { kind: 'user', id: userId }, locale: 'en', requestId: 'analysis-fixture',
@@ -132,6 +135,24 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes manual anal
       expect(await preview.json()).toEqual({ kind: 'summary', data: { summary: 'An invoice is needed.' } })
       expect(await pool.query('SELECT "values" FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId]))
         .toEqual([{ values }])
+      const currentTag = responseEtag(submissionId, '2')
+      for (const [revision, summary, day] of [[null, 'Unknown revision', 1], ['1', 'Old revision', 2],
+        ['2', 'Earlier summary', 3], ['2', 'Latest invoice summary', 4]] as const) {
+        await pool.query(`
+          INSERT INTO core.submission_insights (id, tenant_id, submission_id, kind, data, model, job_id, response_revision, created_at)
+          VALUES ($1,$2,$3,'summary',$4,'fixture',$5,$6,$7)
+        `, [newId('job'), tenantId, submissionId, { summary }, newId('job'), revision, new Date(Date.UTC(2026, 9, day))])
+      }
+      expect((await get(currentTag, false)).status).toBe(401)
+      expect((await get(etag)).status).toBe(409)
+      const current = await get(currentTag)
+      expect(current.status).toBe(200)
+      expect(current.headers.get('cache-control')).toBe('no-store')
+      expect(await current.json()).toEqual([{ kind: 'summary', data: { summary: 'Latest invoice summary' } }])
+      await permissions(['submissions:read'])
+      expect((await get(currentTag)).status).toBe(403)
+      await permissions(['ai:use'])
+      expect((await get(currentTag)).status).toBe(403)
     } finally { await kernel.stop() }
   })
 }, 30_000)

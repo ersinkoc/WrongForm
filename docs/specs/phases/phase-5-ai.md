@@ -1323,6 +1323,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Kabul kriterleri: Yalnız özgün yayında otomatik çalışması seçilen metin analizleri yeni yanıt olayından çalışır. Kişisel yanıt verisi kuyruk yüküne girmez. Eski revizyon, arşiv, geri alınabilir silme ve anonimleştirme sağlayıcı çağrısını veya geç sonucu engeller. Tekrarlanan iş aynı içgörüyü tekrar yazmaz. Geçerli sonuç yanıt revizyonu ve gerçek model makbuzuyla saklanır.
 - Doğrulama: PostgreSQL ve pg-boss ile yinelenen olay, eski revizyon ve yalnız kimlik taşıyan iş yükü sınandı. Yerel Qwen3 4B gerçek özet ve sınıflandırma sonuçlarını ayrı tamamlanmış model makbuzlarına bağladı.
 
+### P5-T10r — Otomatik metin analizi sonuçlarını yanıt ayrıntısında göster
+- [x] Durum
+- Bağımlılık: P5-T10q, P5-T10l
+- Referans: §2.4.f, `07-api.md`, ADR 0717
+- Dosyalar: analiz okuma rotası, yönetim SDK’sı, inbox analiz paneli ve PostgreSQL ile Chromium testleri
+- Kabul kriterleri: Yalnız AI ve çalışma alanı okuma yetkileriyle, güncel yanıta ait en yeni özet ve sınıflandırma gösterilir. Eski revizyon ve yetkisiz yanıt reddedilir. Geçici önizleme ayrı kullanılabilir. Mobil ekranda uzun özet taşmaz ve sonuçlar Yenile ile güncellenir.
+- Doğrulama: PostgreSQL ile eski revizyon, yetki ve en yeni sonuç denetimleri geçti. Chromium’da 390 pikselde otomatik sonuçların yenilenmesi, uzun özet, eski revizyon ve geçici önizleme dahil 15 test geçti.
+
 ### P5-T11 — Veriye soru sorma
 - [x] Durum
 - Bağımlılık: P5-T02, P5-T11a, P5-T11b, P5-T11c, P5-T11d, P5-T11e
