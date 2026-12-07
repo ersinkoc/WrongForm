@@ -1,5 +1,6 @@
 import { v } from '@oxog/vld'
-import { workflowDefinitionSchema } from './definition.js'
+import { textSchema } from '@wrongform/schema'
+import { workflowDefinitionSchema, workflowStepSchema } from './definition.js'
 
 export const workflowIdSchema = v.string().regex(/^wfl_[0-9A-HJKMNP-TV-Z]{26}$/u)
 export const workflowNameSchema = v.string().trim().min(1).max(120).refine(value => !value.includes('\0'), 'Invalid workflow name.')
@@ -13,3 +14,16 @@ export const workflowListSchema = v.strictObject({ items: v.array(workflowSummar
 export type WorkflowSummary = v.infer<typeof workflowSummarySchema>
 export type WorkflowDraft = v.infer<typeof workflowDraftSchema>
 export type WorkflowList = v.infer<typeof workflowListSchema>
+
+export const workflowStepCatalogueEntrySchema = v.strictObject({
+  type: workflowStepSchema.shape.type,
+  label: textSchema,
+  icon: v.string().min(1).max(64),
+  category: v.enum(['human', 'automatic', 'control']),
+  defaultConfig: v.record(v.json()),
+})
+export const workflowStepCatalogueSchema = v.strictObject({
+  steps: v.array(workflowStepCatalogueEntrySchema),
+  fields: v.array(v.strictObject({ key: v.string().min(1), label: textSchema })),
+})
+export type WorkflowStepCatalogue = v.infer<typeof workflowStepCatalogueSchema>

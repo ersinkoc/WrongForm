@@ -1,5 +1,5 @@
-import { workflowDraftSchema, workflowListSchema } from '@wrongform/workflow-engine'
-import type { WorkflowDefinition, WorkflowDraft, WorkflowList } from '@wrongform/workflow-engine'
+import { workflowDraftSchema, workflowListSchema, workflowStepCatalogueSchema } from '@wrongform/workflow-engine'
+import type { WorkflowDefinition, WorkflowDraft, WorkflowList, WorkflowStepCatalogue } from '@wrongform/workflow-engine'
 import type { v } from '@oxog/vld'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
@@ -511,6 +511,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     duplicateForm: (id: string, input: { readonly title: string; readonly workspaceId: string }, key: string) =>
       create(`${resource('/forms', id)}/duplicate`, formMetadata, input, key),
     form: (id: string, signal?: AbortSignal) => revision(send(resource('/forms', id), 'GET', undefined, signal), formMetadata),
+    formWorkflowCatalogue: (formId: string, signal?: AbortSignal): Promise<WorkflowStepCatalogue> =>
+      json(send(resource('/forms', formId) + '/workflow-steps', 'GET', undefined, signal), workflowStepCatalogueSchema),
     formWorkflows: (formId: string, cursor?: string | null, signal?: AbortSignal): Promise<WorkflowList> =>
       json(send(withCursor(formWorkflows(formId), cursor), 'GET', undefined, signal), workflowListSchema),
     formWorkflow: (formId: string, workflowId: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>

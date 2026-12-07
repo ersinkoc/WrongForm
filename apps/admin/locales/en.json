@@ -2188,5 +2188,11 @@
   "workflows.allowCancel": "Allow the workflow to be cancelled",
   "workflows.tracking": "Show progress to the respondent",
   "workflows.create": "Create draft",
-  "workflows.steps": "Steps"
+  "workflows.steps": "Steps",
+  "workflows.addStep": "Add step",
+  "workflows.stepType": "Step type",
+  "workflows.chooseStepType": "Choose a step type",
+  "workflows.noSteps": "No steps yet",
+  "workflows.startStep": "Start",
+  "workflows.noStepTypes": "No workflow step types are enabled for this organization."
 }

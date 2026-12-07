@@ -2,13 +2,17 @@ import { WrongformApiError } from '@wrongform/sdk'
 import { AddIcon, Badge, Button, Card, Dialog, EmptyState, Field, Input, Skeleton, Switch } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
 import { collectPages, RequestError, useAction, useApi, useCreationKey, useResource } from '../../../api.js'
+import type { Resource } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
 import { PageHeading } from '../../../page-heading.js'
+import { WorkflowPalette } from './palette.js'
 import { formDetailsPath, formWorkflowsPath, formWorkflowsPattern, Link, matchPath, navigate, useRoute } from '../../../router.js'
 
 type Client = ReturnType<typeof useApi>
 type Entry = Awaited<ReturnType<Client['formWorkflow']>>
 type Item = Awaited<ReturnType<Client['formWorkflows']>>['items'][number]
+type Catalogue = Awaited<ReturnType<Client['formWorkflowCatalogue']>>
+type Draft = Entry['value']['draft']
 
 function selectedPath(formId: string, workflow: string) {
   return formWorkflowsPath(formId) + '?' + new URLSearchParams({ workflow })
@@ -96,33 +100,45 @@ function WorkflowEditor({ formId, workflowId, onSaved }: { readonly formId: stri
   const { t } = useMessages()
   const client = useApi()
   const load = useCallback((signal: AbortSignal) => client.formWorkflow(formId, workflowId, signal), [client, formId, workflowId])
+  const loadCatalogue = useCallback((signal: AbortSignal) => client.formWorkflowCatalogue(formId, signal), [client, formId])
   const [result, reload] = useResource(load)
+  const [catalogue, retryCatalogue] = useResource(loadCatalogue)
   if (result.kind === 'loading') return <Skeleton className="h-36" aria-label={t('app.loading')} />
   if (result.kind === 'error') return <div className="grid gap-3"><RequestError error={result.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button></div>
-  return <DraftSettings key={result.value.etag} initial={result.value} formId={formId} workflowId={workflowId} reload={reload} onSaved={onSaved} />
+  return <DraftSettings key={result.value.etag} initial={result.value} catalogue={catalogue} retryCatalogue={retryCatalogue}
+    formId={formId} workflowId={workflowId} reload={reload} onSaved={onSaved} />
 }
 
-function DraftSettings({ initial, formId, workflowId, reload, onSaved }: {
-  readonly initial: Entry; readonly formId: string; readonly workflowId: string; reload(): void; onSaved(item: Item): void
+function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId, reload, onSaved }: {
+  readonly initial: Entry; readonly catalogue: Resource<Catalogue>; retryCatalogue(): void; readonly formId: string; readonly workflowId: string; reload(): void; onSaved(item: Item): void
 }) {
   const { t } = useMessages()
   const client = useApi()
   const [record, setRecord] = useState(initial)
   const [name, setName] = useState(initial.value.name)
-  const [settings, setSettings] = useState(initial.value.draft.settings)
+  const [draft, setDraft] = useState(initial.value.draft)
+  const { settings } = draft
   const [saved, setSaved] = useState(false)
   const { busy, error, run } = useAction()
   const stale = error instanceof WrongformApiError && error.code === 'conflict.stale'
   const editable = record.value.status !== 'archived'
-  const changed = name.trim() !== record.value.name || JSON.stringify(settings) !== JSON.stringify(record.value.draft.settings)
-  const steps = Object.values(record.value.draft.steps)
+  const changed = name.trim() !== record.value.name || JSON.stringify(draft) !== JSON.stringify(record.value.draft)
+  const steps = Object.values(draft.steps)
+  function addStep(entry: Catalogue['steps'][number]) {
+    const id = 'st_' + crypto.randomUUID().replaceAll('-', '')
+    const step: Draft['steps'][string] = { id, name: entry.label, type: entry.type, config: entry.defaultConfig, transitions: [] }
+    setDraft(current => ({ ...current, start: Object.keys(current.steps).length ? current.start : id,
+      steps: { ...current.steps, [id]: step } }))
+    setSaved(false)
+  }
   return <Card className="grid gap-5">
     <form className="grid gap-4" onChange={() => setSaved(false)} onSubmit={event => {
       event.preventDefault()
       if (!editable || stale || !name.trim() || !changed) return
       void run(async () => {
-        const updated = await client.saveFormWorkflow(formId, workflowId, { name: name.trim(), draft: { ...record.value.draft, settings } }, record.etag)
+        const updated = await client.saveFormWorkflow(formId, workflowId, { name: name.trim(), draft }, record.etag)
         setRecord(updated)
+        setDraft(updated.value.draft)
         onSaved(updated.value)
         setSaved(true)
       })
@@ -132,13 +148,13 @@ function DraftSettings({ initial, formId, workflowId, reload, onSaved }: {
       <Field label={t('workflows.allowCancel')} className="flex items-center justify-between gap-3">{control =>
         <Switch {...control} checked={settings.allowCancel} disabled={!editable || busy} onCheckedChange={allowCancel => {
           setSaved(false)
-          setSettings(current => ({ ...current, allowCancel }))
+          setDraft(current => ({ ...current, settings: { ...current.settings, allowCancel } }))
         }} />
       }</Field>
       <Field label={t('workflows.tracking')} className="flex items-center justify-between gap-3">{control =>
         <Switch {...control} checked={settings.tracking.enabled} disabled={!editable || busy} onCheckedChange={enabled => {
           setSaved(false)
-          setSettings(current => ({ ...current, tracking: { ...current.tracking, enabled } }))
+          setDraft(current => ({ ...current, settings: { ...current.settings, tracking: { ...current.settings.tracking, enabled } } }))
         }} />
       }</Field>
       <RequestError error={error} />
@@ -148,9 +164,24 @@ function DraftSettings({ initial, formId, workflowId, reload, onSaved }: {
           : <Button type="submit" disabled={!editable || busy || !changed || !name.trim()}>{t('settings.save')}</Button>}
       </div>
     </form>
-    {steps.length > 0 && <section className="grid gap-2 border-t border-(--wf-color-border) pt-4">
-      <h2 className="font-semibold">{t('workflows.steps')}</h2>
-      <ul className="grid gap-1">{steps.map(step => <li key={step.id}>{Object.values(step.name)[0] ?? step.id}</li>)}</ul>
-    </section>}
+    <section className="grid gap-3 border-t border-(--wf-color-border) pt-4">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-semibold">{t('workflows.steps')}</h2>
+        {editable && catalogue.kind === 'ready' && catalogue.value.steps.length > 0 &&
+          <WorkflowPalette types={catalogue.value.steps} add={addStep} />}
+      </div>
+      {catalogue.kind === 'error' && <div className="grid justify-items-start gap-2">
+        <RequestError error={catalogue.error} />
+        <Button variant="secondary" onClick={retryCatalogue}>{t('app.retry')}</Button>
+      </div>}
+      {editable && catalogue.kind === 'ready' && catalogue.value.steps.length === 0 &&
+        <p className="text-sm text-(--wf-color-muted)">{t('workflows.noStepTypes')}</p>}
+      {steps.length ? <ul className="grid gap-2">
+        {steps.map(step => <li key={step.id} className="flex items-center gap-2 rounded-lg border border-(--wf-color-border) px-3 py-2">
+          <span>{Object.values(step.name)[0] ?? step.id}</span>
+          {step.id === draft.start && <Badge>{t('workflows.startStep')}</Badge>}
+        </li>)}
+      </ul> : <p className="text-sm text-(--wf-color-muted)">{t('workflows.noSteps')}</p>}
+    </section>
   </Card>
 }

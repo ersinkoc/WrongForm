@@ -55,6 +55,7 @@ import { createUploadStagingCleanup, startUploadStagingCleanupWorker } from './s
 import { createFormCommentRoutes } from './services/comments/comment-routes.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
 import { createWorkflowDefinitionRoutes } from './services/workflow/definitions.js'
+import { createWorkflowCatalogueRoute } from './services/workflow/catalog.js'
 import { createSubmissionBulkRoute } from './services/submissions/bulk.js'
 import { createSubmissionAssigneesRoute } from './services/submissions/assignees.js'
 import { createResponseNoticeReader } from './services/submissions/response-notices.js'
@@ -478,7 +479,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }),
           ...createTenantWebhookRoutes(kernel), ...createWebhookDeliveryRoutes(kernel), ...createThemeRoutes(kernel),
           ...createTenantDomainRoutes(kernel, new URL(config.publicUrl)), ...createDatasetRoutes(kernel), ...createDatasetRowRoutes(kernel), createAuditRoute(kernel),
-          ...createFormRoutes(kernel), ...createWorkflowDefinitionRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database),
+          ...createFormRoutes(kernel), ...createWorkflowDefinitionRoutes(kernel), createWorkflowCatalogueRoute(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database),
           createSubmissionAnalysisPreviewRoute(kernel, tenantAi, storage), createSubmissionInsightsRoute(kernel), createSubmissionExtractionInsightRoute(kernel),
           createSubmissionRemovalRoute(kernel), createSubmissionEditContextRoute(kernel), createSubmissionEditOptionsRoute(kernel), createSubmissionNoteRoute(kernel), createSubmissionNotificationsRoute(kernel),
           ...(runtime ? [createSubmissionCorrectionRoute(kernel, masterKey)] : []),

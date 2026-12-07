@@ -416,6 +416,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: `apps/server/src/services/workflow/definitions.ts`, HTTP uçları, SDK istemcisi, `apps/admin/src/pages/forms/workflows` ve PostgreSQL testi
 - Kabul kriterleri: Kuruluş ve form kapsamında taslak listelenir, oluşturulur ve kayıt sürümüyle güncellenir. Taslak kaydı yayımlanmış tanımı değiştirmez. Başka form ve yetkisiz üye erişimi reddedilir. Form ayrıntısından taslak listesi açılır, ad ve temel ayarlar kaydedilir.
 
+### P6-T09b — Etkin adım kataloğunu ve başlangıç paletini göster
+- [x] Durum
+- Bağımlılık: P6-T02, P6-T09a
+- Referans: §2.11 ve ADR 0737
+- Dosyalar: `apps/server/src/services/workflow/catalog.ts` ve akış tasarımcısı
+- Kabul kriterleri: Yalnız kuruluşta etkin adım türleri gösterilir. Taslağa seçilen adım varsayılanıyla eklenir ve kaydedilir. Alan seçenekleri ham yanıt taşımaz.
+
 ### P6-T10 — Simülasyon
 - [ ] Durum
 - Bağımlılık: P6-T09

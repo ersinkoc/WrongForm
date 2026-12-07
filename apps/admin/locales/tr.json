@@ -2188,5 +2188,11 @@
   "workflows.allowCancel": "Akışın iptal edilmesine izin ver",
   "workflows.tracking": "İlerlemeyi dolduran kişiye göster",
   "workflows.create": "Taslak oluştur",
-  "workflows.steps": "Adımlar"
+  "workflows.steps": "Adımlar",
+  "workflows.addStep": "Adım ekle",
+  "workflows.stepType": "Adım türü",
+  "workflows.chooseStepType": "Bir adım türü seçin",
+  "workflows.noSteps": "Henüz adım yok",
+  "workflows.startStep": "Başlangıç",
+  "workflows.noStepTypes": "Bu kuruluşta etkin akış adımı türü yok."
 }

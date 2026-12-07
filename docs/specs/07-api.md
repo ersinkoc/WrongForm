@@ -713,6 +713,7 @@ Platform kullanım raporu `{ period, total, items, nextCursor }` döndürür. Ay
 | Metot ve yol | İzin |
 | --- | --- |
 | `GET/POST /api/v1/forms/:id/workflows` | `workflows:manage` |
+| `GET /api/v1/forms/:id/workflow-steps` | `workflows:manage` |
 | `GET/PUT/DELETE /api/v1/forms/:id/workflows/:wid`, `POST /api/v1/forms/:id/workflows/:wid/publish` | `workflows:manage` |
 | `GET /api/v1/workflow-runs?submissionId=` , `GET /workflow-runs/:id` | `submissions:read` |
 | `POST /api/v1/workflow-runs/:id/cancel` | `workflows:manage` |

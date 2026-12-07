@@ -34,6 +34,10 @@ test('creates a workflow from the form page and saves its name and tracking sett
   vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
     const path = new URL(String(url), location.origin).pathname
     if (path === '/api/v1/forms/' + form.id) return Response.json(form, { headers })
+    if (path.endsWith('/workflow-steps')) return Response.json({ fields: [], steps: [
+      { type: 'workflow-core-steps/set-status', label: { en: 'Set status' }, icon: 'flag',
+        category: 'automatic', defaultConfig: { status: 'new' } },
+    ] })
     if (path.endsWith('/' + workflowId) && init?.method === 'PUT') {
       expect(new Headers(init.headers).get('if-match')).toBe(firstTag)
       const input = JSON.parse(String(init.body))
@@ -58,9 +62,21 @@ test('creates a workflow from the form page and saves its name and tracking sett
     await expect.element(page.getByRole('link', { name: 'Expense approval, Draft' })).toBeVisible()
     await page.getByRole('textbox', { name: 'Workflow name' }).fill('Expense requests')
     await page.getByRole('switch', { name: 'Show progress to the respondent' }).click()
+    await page.getByRole('button', { name: 'Add step', exact: true }).click()
+    const palette = page.getByRole('dialog', { name: 'Add step', exact: true })
+    await palette.getByRole('combobox', { name: 'Step type' }).click()
+    await page.getByRole('option', { name: 'Set status', exact: true }).click()
+    await palette.getByRole('button', { name: 'Add step', exact: true }).click()
+    await expect.element(page.getByText('Set status', { exact: true })).toBeVisible()
+    await expect.element(page.getByText('Start', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Save changes', exact: true }).click()
     await expect.element(page.getByRole('status')).toHaveTextContent('Draft saved')
-    expect(saved).toMatchObject({ name: 'Expense requests', draft: { settings: { tracking: { enabled: true } } } })
+    expect(saved).toMatchObject({ name: 'Expense requests', draft: {
+      start: expect.stringMatching(/^st_/u), settings: { tracking: { enabled: true } },
+      steps: { [String((saved as { draft: { start: string } }).draft.start)]: {
+        type: 'workflow-core-steps/set-status', config: { status: 'new' }, transitions: [],
+      } },
+    } })
   } finally {
     root.unmount()
     host.remove()
