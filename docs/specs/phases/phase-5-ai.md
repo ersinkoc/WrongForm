@@ -186,6 +186,7 @@ interface AggregateQuery {
 ### 2.6 Prompt yönetimi ve eval
 
 - Prompt'lar `apps/server/src/services/ai/prompts/<feature>/<version>.md` (ön madde: `id`, `version`, `model hints`); kod sadece `getPrompt(feature)` ile erişir; `ai_jobs.input.promptVersion`.
+- Builder üretim, düzenleme ve sohbet istemlerinin ilk sürümü paket içinde taşınır. Sunucu özellik kimliğini ve sürümü yüklemeden önce doğrular. Bkz. [ADR 0587](../../adr/0587-versioned-builder-prompts.md).
 - `tooling/ai-evals/`: özellik başına veri seti (JSON), koşucu (`pnpm ai-eval --feature digitize --model openai:gpt-x`), metrikler, Markdown + JSON rapor. Kayıtlı yanıtlar (fixture) ile CI'da deterministik regresyon; gerçek model koşuları elle veya gece işi olarak.
 
 - `pnpm ai-eval --feature builder.generate` Faz 2'nin 30 kayıtlı form oluşturma vakasını aynı değerlendirme akışında çalıştırır. JSON ve Markdown çıktıları aynı hedef dizine yazılır. Bkz. [ADR 0586](../../adr/0586-recorded-ai-eval-command.md).
@@ -284,7 +285,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T03 — AI araçları, thread'ler, prompt yönetimi
 - [ ] Durum
-- Bağımlılık: P5-T01, P5-T03a
+- Bağımlılık: P5-T01, P5-T03a, P5-T03c1
 - Referans: §2.3, §2.6
 - Dosyalar: `apps/server/src/services/ai/{tools,threads,prompts}.ts`, migration (ai_threads, submission_insights)
 - İş: `aiTools` registry'si ve modele sunulması, thread saklama ve özetleme, prompt dosya formatı ve yükleyici, builder sohbetinin thread'e taşınması.
@@ -297,6 +298,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: Kernel katkı kataloğu, eklenti sunucu bağlamı ve testleri
 - Kabul kriterleri: Manifestte bildirilen araç kurulumda geçerli isim, özellikler, vld şeması ve çalıştırıcıyla kabul edilir. Tenant kataloğunda yalnız etkin eklentinin nitelikli adı döner. Kurulum kapanınca yeni kayıt reddedilir. Geçersiz tanım kaydı oluşturmaz.
 - Doğrulama: 15 bağlam testi geçti. Geçersiz tanım, kuruluş izolasyonu, kurulum kısıtı ve yeniden yükleme sınandı. 2271 genel test ve altı süre testi geçti.
+
+### P5-T03c1 — Builder sistem istemlerini sürümlü dosyalardan yükle
+- [x] Durum
+- Bağımlılık: P2-T17d
+- Referans: §2.6, ADR 0587
+- Dosyalar: builder AI döngüsü, istem dosyaları, yükleyici, sunucu paketleme ve testleri
+- Kabul kriterleri: Üretim, düzenleme ve sohbet mevcut istem metnini sürümlü dosyadan alır. Dosya başlığı özellik kimliği ve sürümüyle eşleşmelidir. Derlenen sunucu aynı dosyaları içerir ve mevcut 30 değerlendirme senaryosu geçerli kalır.
+- Doğrulama: Dört istem testi ve toplam 13 odaklı builder testi geçti. 30 kayıtlı vaka uygulandı. Gerçek PostgreSQL builder akışı ve demo konteynerindeki üç istem dosyası doğrulandı. 2275 genel test ve altı süre testi geçti.
 
 ### P5-T04 — Eval altyapısı
 - [ ] Durum
