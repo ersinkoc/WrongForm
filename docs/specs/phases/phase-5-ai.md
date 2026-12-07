@@ -201,7 +201,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T01 — Sağlayıcı katmanı genişlemesi ve `ai-ollama`
 - [ ] Durum
-- Bağımlılık: Faz 4, P5-T01a, P5-T01b, P5-T01c, P5-T01d1, P5-T01d2, P5-T01f
+- Bağımlılık: Faz 4, P5-T01a, P5-T01b, P5-T01c, P5-T01d1, P5-T01d2, P5-T01e, P5-T01f
 - Referans: §2.1
 - Dosyalar: `apps/server/src/services/ai/{gateway,routing,fallback}.ts`, `plugins/ai-openai`, `plugins/ai-anthropic`, `plugins/ai-ollama`, `apps/admin/src/pages/settings/ai/*`
 - İş: görüntü girdisi, özellik bazında model yönlendirme, fallback, model yetenek bilgisi, tenant AI ayar ekranı (özellik başına model seçimi, test düğmesi).
@@ -246,6 +246,12 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: kuruluş ayarı sözleşmesi ve uçları, AI gateway, tenant sağlayıcı çözümü, istemci SDK, PostgreSQL ve birim testleri
 - Kabul kriterleri: Etkin yedek sağlayıcıyla bağlantı denetimi ve geçici hatadan sonraki üretim doğru yapılandırmayı yükler. Yedek devre dışıysa veya birincille aynı hedefse ikinci üretim olmaz. Yedek sağlayıcı görsel desteğini kendi kataloğunda açıkça bildirir. Eski kayıtlar mevcut yedek model davranışını korur.
 - Doğrulama: İki PostgreSQL senaryosu ile etkin ve kapalı ayrı sağlayıcı, görsel desteği, ayrı kota kayıtları ve eski istemci sınandı. 22 gateway testi, üç referans ölçüm testi, 2269 genel test ve altı süre testi geçti.
+
+### P5-T01e — Kurulumun yerel Ollama sağlayıcısını bağla
+- [?] Durum
+- Bağımlılık: P5-T01a
+- Referans: §2.1, ADR 0582
+- Kabul kriterleri: Yalnız kurulumun sabitlediği origin ve IP ile yerel model listesi, yetenek denetimi ve üretim çalışır. Bulut modelleri reddedilir. Tenant seçimi ağ hedefini değiştiremez.
 
 ### P5-T01f — OpenAI kataloğunda belgelenmiş model yeteneklerini bildir
 - [x] Durum
