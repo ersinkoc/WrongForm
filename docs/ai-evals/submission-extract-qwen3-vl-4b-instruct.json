@@ -1,0 +1,331 @@
+{
+  "feature": "submission.extract",
+  "mode": "reference",
+  "promptVersion": 1,
+  "model": "ollama:qwen3-vl:4b-instruct",
+  "digest": "84f7ed8042fa7cdbd902f7dcb7d0370e032095047cc3244179f263b77b5bc318",
+  "correct": 120,
+  "expected": 120,
+  "cases": [
+    {
+      "id": "invoice-01-en-pdf",
+      "locale": "en",
+      "source": "pdf",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 140719
+    },
+    {
+      "id": "invoice-02-tr-pdf",
+      "locale": "tr",
+      "source": "pdf",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 125052
+    },
+    {
+      "id": "invoice-03-en-scan",
+      "locale": "en",
+      "source": "scan",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 52644
+    },
+    {
+      "id": "invoice-04-tr-scan",
+      "locale": "tr",
+      "source": "scan",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 52626
+    },
+    {
+      "id": "invoice-05-en-pdf",
+      "locale": "en",
+      "source": "pdf",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 121092
+    },
+    {
+      "id": "invoice-06-tr-pdf",
+      "locale": "tr",
+      "source": "pdf",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 115597
+    },
+    {
+      "id": "invoice-07-en-scan",
+      "locale": "en",
+      "source": "scan",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 50970
+    },
+    {
+      "id": "invoice-08-tr-scan",
+      "locale": "tr",
+      "source": "scan",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 51876
+    },
+    {
+      "id": "order-01-en-pdf",
+      "locale": "en",
+      "source": "pdf",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 132520
+    },
+    {
+      "id": "order-02-tr-pdf",
+      "locale": "tr",
+      "source": "pdf",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 123737
+    },
+    {
+      "id": "order-03-en-scan",
+      "locale": "en",
+      "source": "scan",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 54069
+    },
+    {
+      "id": "order-04-tr-scan",
+      "locale": "tr",
+      "source": "scan",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 50820
+    },
+    {
+      "id": "order-05-en-pdf",
+      "locale": "en",
+      "source": "pdf",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 108771
+    },
+    {
+      "id": "order-06-tr-pdf",
+      "locale": "tr",
+      "source": "pdf",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 108452
+    },
+    {
+      "id": "order-07-en-scan",
+      "locale": "en",
+      "source": "scan",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 46242
+    },
+    {
+      "id": "order-08-tr-scan",
+      "locale": "tr",
+      "source": "scan",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 46122
+    },
+    {
+      "id": "service-01-en-pdf",
+      "locale": "en",
+      "source": "pdf",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 106738
+    },
+    {
+      "id": "service-02-tr-pdf",
+      "locale": "tr",
+      "source": "pdf",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 108074
+    },
+    {
+      "id": "service-03-en-scan",
+      "locale": "en",
+      "source": "scan",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 45738
+    },
+    {
+      "id": "service-04-tr-scan",
+      "locale": "tr",
+      "source": "scan",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 46025
+    },
+    {
+      "id": "service-05-en-pdf",
+      "locale": "en",
+      "source": "pdf",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 107465
+    },
+    {
+      "id": "service-06-tr-pdf",
+      "locale": "tr",
+      "source": "pdf",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 106562
+    },
+    {
+      "id": "service-07-en-scan",
+      "locale": "en",
+      "source": "scan",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 46192
+    },
+    {
+      "id": "service-08-tr-scan",
+      "locale": "tr",
+      "source": "scan",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 48119
+    },
+    {
+      "id": "stock-01-en-pdf",
+      "locale": "en",
+      "source": "pdf",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 114088
+    },
+    {
+      "id": "stock-02-tr-pdf",
+      "locale": "tr",
+      "source": "pdf",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 114832
+    },
+    {
+      "id": "stock-03-en-scan",
+      "locale": "en",
+      "source": "scan",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 52027
+    },
+    {
+      "id": "stock-04-tr-scan",
+      "locale": "tr",
+      "source": "scan",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 56264
+    },
+    {
+      "id": "stock-05-en-pdf",
+      "locale": "en",
+      "source": "pdf",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 114995
+    },
+    {
+      "id": "stock-06-tr-pdf",
+      "locale": "tr",
+      "source": "pdf",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 113581
+    },
+    {
+      "id": "stock-07-en-scan",
+      "locale": "en",
+      "source": "scan",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 49575
+    },
+    {
+      "id": "stock-08-tr-scan",
+      "locale": "tr",
+      "source": "scan",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 50252
+    },
+    {
+      "id": "rental-01-en-pdf",
+      "locale": "en",
+      "source": "pdf",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 119752
+    },
+    {
+      "id": "rental-02-tr-pdf",
+      "locale": "tr",
+      "source": "pdf",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 114546
+    },
+    {
+      "id": "rental-03-en-scan",
+      "locale": "en",
+      "source": "scan",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 49094
+    },
+    {
+      "id": "rental-04-tr-scan",
+      "locale": "tr",
+      "source": "scan",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 48495
+    },
+    {
+      "id": "rental-05-en-pdf",
+      "locale": "en",
+      "source": "pdf",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 107467
+    },
+    {
+      "id": "rental-06-tr-pdf",
+      "locale": "tr",
+      "source": "pdf",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 103506
+    },
+    {
+      "id": "rental-07-en-scan",
+      "locale": "en",
+      "source": "scan",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 47563
+    },
+    {
+      "id": "rental-08-tr-scan",
+      "locale": "tr",
+      "source": "scan",
+      "correct": 3,
+      "expected": 3,
+      "elapsedMs": 49324
+    }
+  ]
+}

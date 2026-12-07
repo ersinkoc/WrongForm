@@ -1080,10 +1080,11 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Dört dil ve kaynak grubunun her biri 30/30 doğrulandı. Kayıtlı koşu toplam 120/120 hedef verdi. Sunucu ve PostgreSQL paketlerinin typecheck ve lint kontrolleri geçti.
 
 ### P5-T10h2 — 40 belgede gerçek model alan doğruluğunu ölç
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T10h1
 - Referans: §2.6, ADR 0666
 - Kabul kriterleri: Yerel görsel model en az %85 alan doğruluğuna ulaşır. Başarısız belgeler ve kaçırılan alanlar toplamda yer alır.
+- Doğrulama: Gerçek PostgreSQL ve yerel Qwen3-VL 4B, 40 sentetik belgede 120/120 hedef alanı doğru çıkardı. Türkçe ve İngilizce PDF ile tarama gruplarının her biri 30/30 eşleşti. Yerel model sunucusu kesintisinden sonra ölçüm 27 doğrulanmış vakadan sürdü. [Yerel model raporu](../../ai-evals/submission-extract-qwen3-vl-4b-instruct.md)
 
 ### P5-T10f — Belge analizinde yanıtın özel ekini çöz
 - [x] Durum
