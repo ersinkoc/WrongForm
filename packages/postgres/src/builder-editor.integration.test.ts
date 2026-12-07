@@ -624,6 +624,84 @@ async function checkRuleAssistant(page: Page, canvas: Locator, saved: Locator, r
   return Number(applied.rev)
 }
 
+async function checkAiTranslation(page: Page, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  for (const [index, title] of ['Short text', 'Long text'].entries()) {
+    await page.getByRole('button', { name: `Add ${title}`, exact: true }).press('Enter')
+    await expect.poll(async () => Object.keys((await savedEditorDraft(remote)).schema.nodes).length).toBe(index + 1)
+  }
+  await page.getByRole('button', { name: 'Form settings', exact: true }).click()
+  const settings = page.getByRole('dialog', { name: 'Form settings', exact: true })
+  await settings.getByRole('tab', { name: 'Form languages', exact: true }).click()
+  await settings.getByRole('combobox', { name: 'Language to add' }).press('Enter')
+  await page.getByRole('option', { name: 'Türkçe', exact: true }).press('Enter')
+  await settings.getByRole('button', { name: 'Add language', exact: true }).click()
+  await settings.getByRole('tab', { name: 'Translations', exact: true }).click()
+  await settings.getByRole('button', { name: 'Translate with AI', exact: true }).click()
+  const original = await savedEditorDraft(remote)
+  const fields = Object.values(original.schema.nodes).sort((left, right) => left.id.localeCompare(right.id))
+  const first = fields[0] ?? expect.unreachable('Expected the first translation field')
+  const second = fields[1] ?? expect.unreachable('Expected the second translation field')
+  const ids = fields.map(field => JSON.stringify(['nodes', field.id, 'label']))
+  const requests: number[] = []
+  await page.route(/\/api\/v1\/forms\/[^/]+\/ai\/translate$/u, async route => {
+    const input = v.strictObject({ rev: v.number(), sourceIds: v.array(v.string()), targetLocales: v.array(v.string()) })
+      .parse(route.request().postDataJSON())
+    expect(input.sourceIds).toEqual(ids)
+    expect(input.targetLocales).toEqual(['tr'])
+    requests.push(input.rev)
+    await route.fulfill({ json: { rev: input.rev, rows: input.sourceIds.map((id, index) => ({
+      id, locale: 'tr', text: index === 0 ? 'İlk alan' : 'İkinci alan',
+    })) } })
+  })
+
+  const propose = settings.getByRole('button', { name: 'Translate 2 texts', exact: true })
+  await propose.click()
+  const review = settings.getByRole('region', { name: 'Review translations', exact: true })
+  const firstText = review.getByRole('textbox', { name: 'Translation 1 in Türkçe', exact: true })
+  const apply = settings.getByRole('button', { name: 'Apply selected translations', exact: true })
+  await browserExpect(firstText).toHaveValue('İlk alan')
+  expect((await savedEditorDraft(remote)).rev).toBe(original.rev)
+  await firstText.fill('İlk alan {{ unknown }}')
+  await browserExpect(apply).toBeDisabled()
+  await firstText.fill('İlk alan')
+  await browserExpect(apply).toBeEnabled()
+  const firstSource = review.getByText(first.label?.en ?? expect.unreachable('Expected a source label'), { exact: true })
+  const desktop = await firstText.boundingBox() ?? expect.unreachable('Expected a desktop translation control')
+  const sourceDesktop = await firstSource.boundingBox() ?? expect.unreachable('Expected a desktop source')
+  expect(desktop.x).toBeGreaterThan(sourceDesktop.x + sourceDesktop.width)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const mobile = await firstText.boundingBox() ?? expect.unreachable('Expected a phone translation control')
+  const sourceMobile = await firstSource.boundingBox() ?? expect.unreachable('Expected a phone source')
+  expect(mobile.width).toBeLessThan(390)
+  expect(mobile.y).toBeGreaterThan(sourceMobile.y + sourceMobile.height)
+  expect(await page.locator('html').evaluate(node => node.scrollWidth)).toBe(390)
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  const changed = await remote.submit({ txId: newId('tx'), baseRev: Number(original.rev), source: 'user', ops: [
+    { opId: newId('op'), op: { kind: 'node.set', nodeId: first.id, path: ['label', 'en'], value: 'New label' } },
+  ] }, AbortSignal.timeout(10_000))
+  expect(changed).toMatchObject({ success: true, data: { rejected: [] } })
+  await browserExpect(settings.getByRole('alert')).toHaveText('The draft changed. Request new translations.')
+  await browserExpect(apply).toBeDisabled()
+  await settings.getByRole('button', { name: 'Change translation options', exact: true }).click()
+  await propose.click()
+  await browserExpect(apply).toBeEnabled()
+  await review.getByRole('checkbox', { name: 'Keep translation 2 in Türkçe', exact: true }).uncheck()
+  await firstText.fill('Onaylanan çeviri')
+  await apply.click()
+  await browserExpect(review).toHaveCount(0)
+  expect(requests).toEqual([Number(original.rev), Number(original.rev + 1n)])
+  const applied = await savedEditorDraft(remote)
+  expect(applied.rev).toBe(original.rev + 2n)
+  expect(applied.schema.nodes[first.id]?.label).toEqual({ en: 'New label', tr: 'Onaylanan çeviri' })
+  expect(applied.schema.nodes[second.id]?.label?.tr).toBeUndefined()
+  await page.keyboard.press('Escape')
+  await browserExpect(saved).toBeVisible()
+  await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[first.id]?.label?.tr).toBeUndefined()
+  return Number(applied.rev)
+}
+
 async function checkLogicGraph(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
   page.setDefaultTimeout(7500)
   const fieldLabel = page.getByRole('textbox', { name: 'Field label', exact: true })
@@ -3060,6 +3138,7 @@ const editorCases = [
   ['production', 'ai generation'], ['vite', 'ai generation'],
   ['production', 'ai command'], ['vite', 'ai command'],
   ['production', 'ai rule'], ['vite', 'ai rule'],
+  ['production', 'ai translate'], ['vite', 'ai translate'],
   ['production', 'ai chat'], ['vite', 'ai chat'],
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
   ['production', 'layout history'], ['vite', 'layout history'],
@@ -3151,7 +3230,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
         `, [tenantId, plugins.map(plugin => plugin.id)])
         await pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2',
           [tenantId, roleId, scenario === 'reusable blocks' || scenario === 'block updates' ? ['blocks:manage'] :
-            scenario === 'ai generation' || scenario === 'ai command' || scenario === 'ai chat' || scenario === 'ai rule' ? ['ai:use'] : []])
+            scenario === 'ai generation' || scenario === 'ai command' || scenario === 'ai chat' || scenario === 'ai rule' || scenario === 'ai translate' ? ['ai:use'] : []])
         const grantId = newId('wsg')
         const permissions = ['forms:read', 'forms:edit', 'forms:publish', 'forms:comment']
         if (scenario === 'template gallery' || scenario === 'ai generation') permissions.push('forms:create')
@@ -3426,6 +3505,13 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
             const applied = await checkRuleAssistant(page, canvas, draft, remote)
             expect(await pool.query('SELECT source, payload FROM core.form_ops WHERE tenant_id = $1 AND form_id = $2 AND rev = $3',
               [tenantId, formId, applied])).toMatchObject([{ source: 'ai', payload: { kind: 'node.set', path: ['logic', 'visible'], value: 'false' } }])
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'ai translate') {
+            const applied = await checkAiTranslation(page, draft, remote)
+            expect(await pool.query('SELECT source, payload FROM core.form_ops WHERE tenant_id = $1 AND form_id = $2 AND rev = $3',
+              [tenantId, formId, applied])).toMatchObject([{ source: 'ai', payload: { kind: 'node.set', path: ['label'] } }])
             expect(errors).toEqual([])
             return
           }

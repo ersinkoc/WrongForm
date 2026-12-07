@@ -1,5 +1,5 @@
 import { createAiRuleTransaction, createBuilderStore, emptyOperators, explainRuleSource, invalidValidatorExpressions, managedValueExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planFieldKey, planFieldType, planNodeProperties, planPageFlow, readBuilderClipboard, repeatedFields, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, textSchema, validateFieldRule, validateValueExpression, validatorsForField, validPrintLabel, writeBuilderClipboard } from '@wrongform/builder-core'
-import type { AiRuleProposal, AiRuleRequest, BuilderDraft, BuilderField, BuilderValidator, FormSchema, LogicGraphNode, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, PreviewScenario, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
+import type { AiRuleProposal, AiRuleRequest, AiTranslationProposal, AiTranslationRequest, BuilderDraft, BuilderField, BuilderValidator, FormSchema, LogicGraphNode, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, PreviewScenario, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { packBlockSelection, planBlockDetach, planBlockInsertion, planBlockUpdate } from '@wrongform/builder-core'
 import type { BlockCatalogEntry, KeyRename } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
@@ -63,6 +63,7 @@ export interface BuilderProps {
   readonly loadSuggestions?: LoadBuilderSuggestions
   readonly scenarioScope?: string
   readonly canEdit: boolean
+  readonly requestAiTranslations?: (input: AiTranslationRequest, signal: AbortSignal) => Promise<AiTranslationProposal>
   readonly requestAiRule?: (input: AiRuleRequest, signal: AbortSignal) => Promise<AiRuleProposal>
   readonly requestAiEdit?: RequestAiEdit
   readonly requestAiChat?: RequestAiChat
@@ -124,7 +125,7 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
   })
 }
 
-export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, media, loadNotificationDirectory, loadDatasets, loadSuggestions, scenarioScope, canEdit, requestAiRule, requestAiEdit, requestAiChat, loadAiConversation, aiConversations, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview, loadPrintPreview, loadPrintTemplates, printDesignerHref }: BuilderProps) {
+export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, media, loadNotificationDirectory, loadDatasets, loadSuggestions, scenarioScope, canEdit, requestAiTranslations, requestAiRule, requestAiEdit, requestAiChat, loadAiConversation, aiConversations, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview, loadPrintPreview, loadPrintTemplates, printDesignerHref }: BuilderProps) {
   const [notice, setNotice] = useState<'rejected' | 'history' | null>(null)
   const [failure, setFailure] = useState<TransportFailure | null>(null)
   const [publishedDuringSession, setPublishedDuringSession] = useState(false)
@@ -713,6 +714,10 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                 {edit && <FormSettings schema={schema} latestSchema={() => store.getSnapshot().schema} label={label}
                   checkPrintLabel={checkPrintLabel} save={save} t={t} locale={locale}
                   {...(loadNotificationDirectory && { loadDirectory: loadNotificationDirectory })}
+                  {...(requestAiTranslations && { ai: {
+                    schema, fields, revision: snapshot.rev, blocked: draftBlocked, request: requestAiTranslations, submit: submitAiReview,
+                    ...(aiSettingsHref && { settingsHref: aiSettingsHref }),
+                  } })}
                   scope={page && { page, position: schema.pages.indexOf(page) + 1, nodes: pageNodes, fields, checkProperty: checkPropertyTranslation }} />}
                 <Button ref={commentButton} variant="secondary" aria-label={t('builder.comments')}
                   aria-description={comments.counts.total ? t('builder.commentOpenCount', { count: comments.counts.total }) : undefined}

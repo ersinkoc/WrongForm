@@ -1,8 +1,10 @@
 import { hasLocale, localeSchema } from '@wrongform/builder-core'
 import type { FormSchema, Op } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
-import { Badge, Button, Field, Input, Select, Tabs } from '@wrongform/ui'
+import { Badge, Button, Field, Input, Select, StarIcon, Tabs } from '@wrongform/ui'
 import { useState } from 'react'
+import { TranslateDraft } from './ai/translate-draft.js'
+import type { AiTranslationAction } from './ai/translate-draft.js'
 import { languageName } from './language-name.js'
 import { PageTranslations } from './page-translations.js'
 import type { CheckPrintLabel, TranslationPage } from './page-translations.js'
@@ -16,11 +18,13 @@ interface FormLanguagesProps {
   readonly t: FormViewProps['t']
 }
 
-export function FormLanguages({ scope, checkPrintLabel, t, ...props }: FormLanguagesProps & {
+export function FormLanguages({ scope, checkPrintLabel, ai, t, ...props }: FormLanguagesProps & {
   readonly scope: TranslationPage | undefined
   readonly checkPrintLabel: CheckPrintLabel
+  readonly ai?: AiTranslationAction
 }) {
   const [tab, setTab] = useState('languages')
+  const [showAi, setShowAi] = useState(false)
   const canTranslate = scope !== undefined && props.settings.locales.length > 1
   const active = canTranslate ? tab : 'languages'
   return <Tabs.Root value={active} onValueChange={setTab} className="grid min-w-0 gap-4">
@@ -30,8 +34,14 @@ export function FormLanguages({ scope, checkPrintLabel, t, ...props }: FormLangu
     </Tabs.List>
     <Tabs.Content value="languages" className="grid min-w-0 gap-4"><LanguageSettings {...props} t={t} /></Tabs.Content>
     {canTranslate && <Tabs.Content value="translations">
-      <PageTranslations scope={scope} settings={props.settings} checkPrintLabel={checkPrintLabel} t={t}
-        save={op => props.save([op], t('builder.saveTranslation'))} />
+      <div className="grid min-w-0 gap-4">
+        {ai && <Button variant="secondary" className="justify-self-start" onClick={() => setShowAi(value => !value)}>
+          {!showAi && <StarIcon width={16} height={16} />}{t(showAi ? 'builder.aiTranslate.manual' : 'builder.aiTranslate.open')}
+        </Button>}
+        {ai && showAi ? <TranslateDraft action={ai} page={scope} t={t} done={() => setShowAi(false)} /> :
+          <PageTranslations scope={scope} settings={props.settings} checkPrintLabel={checkPrintLabel} t={t}
+            save={op => props.save([op], t('builder.saveTranslation'))} />}
+      </div>
     </Tabs.Content>}
   </Tabs.Root>
 }

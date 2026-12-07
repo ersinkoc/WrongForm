@@ -1,8 +1,9 @@
 import { Err, Ok } from '@oxog/vld'
+import { newId } from '@wrongform/schema'
 import type { FormSchema } from '@wrongform/schema'
 import { MAX_DRAFT_OPS } from '../client/draft-protocol.js'
 import { opSchema } from '../ops/schemas.js'
-import type { Op } from '../ops/types.js'
+import type { Op, Transaction } from '../ops/types.js'
 import { isRecord } from '../ops/validate.js'
 import { collectTranslationSources } from './translation-sources.js'
 import type { TranslationSource } from './translation-sources.js'
@@ -82,4 +83,8 @@ export function planTranslationOperations(schema: FormSchema, catalog: Catalog, 
     operations.push(operation)
   }
   return Ok(operations)
+}
+
+export function createTranslationTransaction(revision: number, operations: readonly Op[], label: string): Transaction {
+  return { txId: newId('tx'), baseRev: revision, source: 'ai', label, ops: operations.map(op => ({ opId: newId('op'), op })) }
 }

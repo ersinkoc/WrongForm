@@ -2,6 +2,7 @@ import type { FormSchema, Node, Op } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Button, CloseIcon, Dialog, IconButton, Tabs, ToggleIcon } from '@wrongform/ui'
 import { useState } from 'react'
+import type { AiTranslationAction } from './ai/translate-draft.js'
 import { FormLanguages } from './form-languages.js'
 import { NotificationSettings, notificationSettingsOperations } from './notification-settings.js'
 import type { NotificationDirectoryLoader } from './notification-settings.js'
@@ -17,15 +18,17 @@ interface FormSettingsProps {
   readonly t: FormViewProps['t']
   readonly loadDirectory?: NotificationDirectoryLoader
   readonly checkPrintLabel: CheckPrintLabel
+  readonly ai?: AiTranslationAction
   readonly save: (ops: readonly Op[], label: string) => void
 }
 
-export function FormSettings({ schema, latestSchema, scope, label, locale, t, loadDirectory, checkPrintLabel, save }: FormSettingsProps) {
+export function FormSettings({ schema, latestSchema, scope, label, locale, t, loadDirectory, checkPrintLabel, ai, save }: FormSettingsProps) {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState('response')
   const description = tab === 'notification' ? 'builder.notificationPublish' :
     tab === 'language' ? 'builder.languageDescription' : 'builder.responseSettingsDescription'
   const close = () => setOpen(false)
+  const tabClass = 'min-w-0 rounded-lg border-0! px-2! text-center! text-sm leading-tight wrap-anywhere data-[state=active]:bg-(--wf-color-surface) data-[state=active]:shadow-sm'
   return <Dialog.Root open={open} onOpenChange={next => {
     if (next) setTab('response')
     setOpen(next)
@@ -45,10 +48,10 @@ export function FormSettings({ schema, latestSchema, scope, label, locale, t, lo
         <Dialog.Description>{t(description)}</Dialog.Description>
       </header>
       <Tabs.Root value={tab} onValueChange={setTab} className="min-w-0">
-        <Tabs.List aria-label={t('builder.formSettings')}>
-          <Tabs.Trigger value="response">{t('builder.responseSettings')}</Tabs.Trigger>
-          <Tabs.Trigger value="notification">{t('builder.notifications')}</Tabs.Trigger>
-          <Tabs.Trigger value="language">{t('builder.formLanguages')}</Tabs.Trigger>
+        <Tabs.List aria-label={t('builder.formSettings')} className="grid! grid-cols-3 gap-1! rounded-xl border-0! bg-(--wf-color-background) p-1">
+          <Tabs.Trigger value="response" className={tabClass}>{t('builder.responseSettings')}</Tabs.Trigger>
+          <Tabs.Trigger value="notification" className={tabClass}>{t('builder.notifications')}</Tabs.Trigger>
+          <Tabs.Trigger value="language" className={tabClass}>{t('builder.formLanguages')}</Tabs.Trigger>
         </Tabs.List>
         <Tabs.Content value="response" forceMount hidden={tab !== 'response'} className="px-0!">
           <RespondentSettings schema={schema} label={label} t={t} close={close} save={(previous, next) => {
@@ -68,7 +71,7 @@ export function FormSettings({ schema, latestSchema, scope, label, locale, t, lo
             }} />
         </Tabs.Content>
         <Tabs.Content value="language" forceMount hidden={tab !== 'language'} className="px-0!">
-          <FormLanguages settings={schema.settings} scope={scope} checkPrintLabel={checkPrintLabel} save={save} t={t} />
+          <FormLanguages settings={schema.settings} scope={scope} checkPrintLabel={checkPrintLabel} save={save} t={t} {...(ai && { ai })} />
         </Tabs.Content>
       </Tabs.Root>
     </Dialog.Content>

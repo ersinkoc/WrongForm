@@ -166,6 +166,7 @@ Düzenleyicide düzenlenebilen her kök alan koşulu için doğal dil iletişim 
 - Çıktı: `node.set ['label', locale]` vb. op'lardan oluşan tek transaction, inceleme ekranıyla (yan yana tablo).
 - İnceleme seçimi kayıtlı taslaktan türetilen metin kimliği ve etkin hedef dille bağlanır. Kaynak koruması uygulamadan önce yeniden çalışır. Bir metin grubundaki güncellemeler tek mevcut taslak işlemi altında birleşir. İfade, seçenek değeri, medya ve seçilmeyen diller saklanır. İşlem sayısı taslak protokolü sınırını aşarsa seçim küçültülür. Bkz. [ADR 0622](../../adr/0622-builder-translation-edit-operations.md).
 - Çeviri önerisi ucu kaydedilmiş revizyonu ve etkin hedef dilleri alır. İsteğe bağlı metin seçimi aynı taslaktan yeniden çözülür. Yetki ve revizyon her hedef dil başlamadan ve sonuç dönmeden önce denetlenir. Sunucu yalnız doğrulanmış metinleri döndürür ve taslağa yazmaz. Bkz. [ADR 0623](../../adr/0623-builder-translation-proposal-route.md).
+- Form ayarlarının Çeviriler sekmesinde yetkili kullanıcı AI çevirisini açabilir. Etkin sayfa veya tüm form, hedef diller ve yalnız eksik metinler seçilebilir. İnceleme her satırda kaynak ve düzenlenebilir öneriyi gösterir. Geçersiz koruma veya değişen revizyon uygulamayı kapatır. Seçilen satırlar tek AI düzenlemesiyle kaydedilir. Bkz. [ADR 0624](../../adr/0624-builder-translation-review.md).
 
 #### e) PDF şablonu üretimi (`template.generate`)
 
@@ -589,6 +590,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Referans: §2.4.d, `07 §4.8`, ADR 0623
 - Dosyalar: çeviri önerisi HTTP işleyicisi, paylaşılan VLD sözleşmesi, SDK, gerçek PostgreSQL testi
 - Kabul kriterleri: Yalnız aynı kuruluşta AI kullanabilen çalışma alanı editörü isteyebilir. Bilinmeyen kimlik ve hedef dil model çağırmaz. Eşzamanlı taslak değişikliğinde öneri reddedilir. Geçerli yanıt açık revizyona bağlı kalır ve taslak kaydı oluşturmaz.
+
+### P5-T08f — Editörde çevirileri karşılaştır ve seçerek uygula
+- [ ] Durum
+- Bağımlılık: P5-T08e, P2-T08bc
+- Referans: §2.4.d, ADR 0624
+- Dosyalar: builder dil ayarları ve AI çeviri paneli, yönetim istemcisi, iki dilde metinler, Chromium
+- Kabul kriterleri: Yalnız yetkili kullanıcı seçenekleri görür. Öneri almadan kayıt oluşmaz. Kaynak ve düzenlenebilir öneri yan yana görünür, 390 pikselde alt alta yerleşir. Geçersiz veya eski öneri uygulanamaz. Yalnız seçilen geçerli metinler tek AI işlemi olur ve normal geri alma ile döner.
 
 ### P5-T09 — PDF şablonu üretimi
 - [ ] Durum
