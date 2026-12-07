@@ -1,4 +1,4 @@
-import { aiFeatureTargetsSchema } from '@wrongform/schema'
+import { aiFeatureTargetsSchema, aiTargetSchema } from '@wrongform/schema'
 import { v } from '@oxog/vld'
 import { blockFragmentSchema, fileRefSchema, formSchema, pluginIdSchema, textSchema } from '@wrongform/schema'
 
@@ -155,8 +155,12 @@ export type ModelPriceInput = v.infer<typeof modelPriceInputSchema>
 export type ModelPrice = v.infer<typeof modelPriceSchema>
 export type ModelPrices = v.infer<typeof modelPricesSchema>
 
-export const tenantAiSelectionSchema = v.strictObject({
+const tenantAiSelectionShape = {
   provider: modelProvider, model: aiModelId, fallbackModel: aiModelId.exactOptional(), perFeature: aiFeatureTargetsSchema.exactOptional(),
+}
+export const tenantAiSelectionSchema = v.strictObject({ ...tenantAiSelectionShape, fallback: aiTargetSchema.exactOptional() })
+export const tenantAiSelectionInputSchema = v.strictObject({
+  ...tenantAiSelectionShape, fallback: aiTargetSchema.nullable().exactOptional(),
 })
 const tenantAiProvider = v.strictObject({
   id: modelProvider, pluginId: v.string(), name: v.record(v.string(), v.string()), active: v.boolean(),
@@ -173,6 +177,7 @@ const discoveredAiModel = v.strictObject({
 })
 export const aiConnectionSchema = v.strictObject({ models: v.array(discoveredAiModel).max(10_000), selectedModelAvailable: v.boolean() })
 export type TenantAiSelection = v.infer<typeof tenantAiSelectionSchema>
+export type TenantAiSelectionInput = v.infer<typeof tenantAiSelectionInputSchema>
 export type TenantAiSettings = v.infer<typeof tenantAiSettingsSchema>
 export type AiConnection = v.infer<typeof aiConnectionSchema>
 

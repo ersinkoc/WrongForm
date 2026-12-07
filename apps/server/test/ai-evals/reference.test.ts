@@ -11,9 +11,9 @@ const settings = {
 }
 const provider = { id: 'ai-openai/chat', pluginId: 'ai-openai', name: { en: 'OpenAI' }, active: true, key: 'set' }
 
-function configuredModel(model = 'eval-model', fallbackModel?: string) {
+function configuredModel(model = 'eval-model', overrides: object = {}) {
   return Response.json({
-    selection: { provider: provider.id, model, ...(fallbackModel && { fallbackModel }) },
+    selection: { provider: provider.id, model, ...overrides },
     providers: [provider], usage: { period: '2026-01', usedTokens: '0', limit: 50_000 },
   })
 }
@@ -64,6 +64,13 @@ test('scores the configured reference stream and checks that its selected model 
     authorization: 'Bearer evaluation-fixture', 'x-wf-tenant': settings.WRONGFORM_AI_EVAL_TENANT, accept: 'text/event-stream',
   })
 
+  const perFeature = { 'builder.generate': { provider: provider.id, model: 'feature-model' } }
+  request.mockResolvedValueOnce(configuredModel('eval-model', { perFeature })).mockResolvedValueOnce(modelResponse())
+    .mockResolvedValueOnce(configuredModel('other-default', { perFeature }))
+  await expect(evaluateReference([fixture], settings, request)).resolves.toMatchObject({
+    status: 'measured', provider: provider.id, model: 'feature-model', thresholdsMet: true,
+  })
+
   request.mockResolvedValueOnce(configuredModel()).mockResolvedValueOnce(modelResponse()).mockResolvedValueOnce(configuredModel('other-model'))
   await expect(evaluateReference([fixture], settings, request))
     .resolves.toEqual({ status: 'unavailable', reason: 'selection_changed' })
@@ -71,9 +78,12 @@ test('scores the configured reference stream and checks that its selected model 
 
 test('does not score a fallback model or responses that never produce a reference attempt', async () => {
   const cases = await loadCases()
-  const request = vi.fn<typeof fetch>().mockResolvedValueOnce(configuredModel('eval-model', 'fallback'))
+  const request = vi.fn<typeof fetch>().mockResolvedValueOnce(configuredModel('eval-model', { fallbackModel: 'fallback' }))
   await expect(evaluateReference(cases, settings, request)).resolves.toEqual({ status: 'unavailable', reason: 'provider_unavailable' })
   expect(request).toHaveBeenCalledTimes(1)
+  request.mockResolvedValueOnce(configuredModel('eval-model', { fallback: { provider: 'ai-anthropic/chat', model: 'backup' } }))
+  await expect(evaluateReference(cases, settings, request)).resolves.toEqual({ status: 'unavailable', reason: 'provider_unavailable' })
+  expect(request).toHaveBeenCalledTimes(2)
   request.mockResolvedValueOnce(configuredModel()).mockResolvedValueOnce(new Response(null, { status: 403 }))
     .mockResolvedValueOnce(configuredModel())
   await expect(evaluateReference(cases.slice(0, 1), settings, request)).resolves.toEqual({ status: 'unavailable', reason: 'requests_failed' })

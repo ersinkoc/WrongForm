@@ -1,18 +1,20 @@
 import { v } from '@oxog/vld'
 
-import { aiFeatureTargetsSchema, aiModelId, aiProviderName } from '@wrongform/kernel'
+import { aiFeatureTargetsSchema, aiModelId, aiProviderName, aiTargetSchema } from '@wrongform/kernel'
 
 export { aiModelId, aiProviderName }
 const pluginId = v.string().regex(/^[a-z][a-z0-9-]{1,39}$/u)
 const apiKey = v.string().trim().min(1).max(4_096).refine(value => !/[\r\n\0]/u.test(value), 'Invalid provider key.')
-export const aiSelectionSchema = v.strictObject({
+const aiSelectionShape = {
   provider: aiProviderName,
   model: aiModelId,
   fallbackModel: aiModelId.exactOptional(), perFeature: aiFeatureTargetsSchema.exactOptional(),
-})
+}
+export const aiSelectionSchema = v.strictObject({ ...aiSelectionShape, fallback: aiTargetSchema.exactOptional() })
 export const storedAiSettings = v.object({ ai: aiSelectionSchema.exactOptional() })
 export const aiSettingsPatch = v.strictObject({
-  selection: aiSelectionSchema.nullable(), apiKey: apiKey.exactOptional(),
+  selection: v.strictObject({ ...aiSelectionShape, fallback: aiTargetSchema.nullable().exactOptional() }).nullable(),
+  apiKey: apiKey.exactOptional(),
 }).refine(value => value.selection !== null || value.apiKey === undefined, 'Choose a provider for the key.')
 export const aiProviderSummary = v.strictObject({
   id: aiProviderName, pluginId, name: v.record(v.string(), v.string()), active: v.boolean(),

@@ -70,6 +70,11 @@ export function aiTargetForFeature(selection: v.infer<typeof aiSelectionSchema>,
   return { provider, model }
 }
 
+export function aiFallbackTarget(selection: v.infer<typeof aiSelectionSchema>, primaryProvider: string) {
+  const { provider, fallbackModel, fallback } = selection
+  return fallback ?? (provider === primaryProvider && fallbackModel ? { provider, model: fallbackModel } : undefined)
+}
+
 export function createTenantAi({ database, kernel, pricing }: TenantAiOptions): ReturnType<typeof createAiGateway> {
   const { reserve } = createAiQuota(database, pricing && { pricing })
   return createAiGateway({
@@ -85,10 +90,17 @@ export function createTenantAi({ database, kernel, pricing }: TenantAiOptions): 
       const target = parsed.success ? parsed.data.settings.ai : undefined
       if (!target) return
       const { provider, model } = aiTargetForFeature(target, feature)
-      const fallbackModel = provider === target.provider ? target.fallbackModel : undefined
+      const fallback = aiFallbackTarget(target, provider)
       const resolved = await resolveTenantProvider(kernel, tenantId, provider)
       if (!resolved) return
-      return { provider, model, ...(fallbackModel && { fallbackModel }), configuration: resolved.configuration }
+      return {
+        provider, model, configuration: resolved.configuration,
+        ...(fallback && { fallback: {
+          ...fallback, ...(fallback.provider !== provider && {
+            resolveConfiguration: () => resolveTenantProvider(kernel, tenantId, fallback.provider),
+          }),
+        } }),
+      }
     },
   })
 }

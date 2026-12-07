@@ -16,7 +16,7 @@ import { blockMetadata, blockSnapshot, builderCatalog, formMetadata, formRestore
 import { formMediaPageSchema, formMediaUploadSchema, privateFileLinkSchema } from './schemas.js'
 import { bulkFormLinksSchema, formLinkIssuedSchema, formLinkPageSchema, formLinkSchema } from './schemas.js'
 import { aiConnectionSchema, modelPricesSchema, tenantAiSettingsSchema } from './schemas.js'
-import type { FormLink, FormRestoreInput, ModelPriceInput, TenantAiSelection } from './schemas.js'
+import type { FormLink, FormRestoreInput, ModelPriceInput, TenantAiSelectionInput } from './schemas.js'
 import type { AuditEntry, FormStatus, JsonValue, PlatformPlan, PlatformTenant, WrongformFieldIssue } from './schemas.js'
 import { formThemeOptions, scopedThemeCss, themePage, themeRecord } from './themes.js'
 import type { ThemeInput, ThemeUpdate } from './themes.js'
@@ -42,11 +42,11 @@ export type { DocumentRevocationInput, RespondentReceiptDocument, ResponseDocume
 export type { WebhookAttempt, WebhookDelivery, WebhookDeliveryDetail, WebhookInput, WebhookSettings, WebhookUpdate } from './webhook-settings.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant, WrongformFieldIssue } from './schemas.js'
 export type { ReadableFormWorkspace } from './schemas.js'
-export { modelPriceInputSchema, tenantAiSelectionSchema } from './schemas.js'
+export { modelPriceInputSchema, tenantAiSelectionInputSchema, tenantAiSelectionSchema } from './schemas.js'
 export type { PlatformDelivery, PlatformPlugin, PlatformQueue } from './schemas.js'
 export { aiFeatures } from '@wrongform/schema'
 export type { AiFeature } from '@wrongform/schema'
-export type { AiConnection, ModelPrice, ModelPriceInput, ModelPrices, TenantAiSelection, TenantAiSettings } from './schemas.js'
+export type { AiConnection, ModelPrice, ModelPriceInput, ModelPrices, TenantAiSelection, TenantAiSelectionInput, TenantAiSettings } from './schemas.js'
 export { formRestoreResultSchema, formVersionDetailSchema, formVersionIdentity, formVersionSnapshot, formVersionSummary, formVersionsSchema, restoreFormSchema } from './schemas.js'
 export type { BuilderCatalogField, BuilderCatalogValidator, BulkFormLink, FormLink, FormListRecord, FormMetadata, FormRestoreInput, FormRestoreResult, FormStatus, FormTemplateSummary, FormVersionDetail, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
 export { bulkLinkRecipientsSchema } from './schemas.js'
@@ -859,11 +859,13 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     createAiForm: (input: { readonly title: string; readonly workspaceId: string; readonly aiProposal: object }, key?: string) =>
       create('/forms', formMetadata, { title: input.title, workspaceId: input.workspaceId, from: { aiProposal: input.aiProposal } }, key),
     tenantAiSettings: (signal?: AbortSignal) => revision(send('/ai/settings', 'GET', undefined, signal), tenantAiSettingsSchema),
-    updateTenantAiSettings: (input: { readonly selection: TenantAiSelection | null; readonly apiKey?: string }, etag: string) =>
+    updateTenantAiSettings: (input: { readonly selection: TenantAiSelectionInput | null; readonly apiKey?: string }, etag: string) =>
       update('/ai/settings', tenantAiSettingsSchema, input, etag),
     testTenantAiConnection: (signal?: AbortSignal) => json(send('/ai/connection', 'POST', undefined, signal), aiConnectionSchema),
     testAiFeatureConnection: (feature: import('@wrongform/schema').AiFeature, signal?: AbortSignal) =>
       json(send('/ai/connection?' + new URLSearchParams({ feature }), 'POST', undefined, signal), aiConnectionSchema),
+    testAiFallbackConnection: (signal?: AbortSignal) =>
+      json(send('/ai/connection?target=fallback', 'POST', undefined, signal), aiConnectionSchema),
     platformModelPrices: (signal?: AbortSignal) => revision(send(platformPricing, 'GET', undefined, signal), modelPricesSchema),
     updatePlatformModelPrice: (input: ModelPriceInput, etag: string) => update(platformPricing, modelPricesSchema, input, etag),
     platformPlans: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor(platformPlans, cursor), 'GET', undefined, signal), platformPlansSchema),

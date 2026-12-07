@@ -8,7 +8,7 @@ import { noStore, storedLimits } from '../tenancy/platform-records.js'
 import { checkRevision, etagHeader, ifMatch, recordTag, revisionColumn } from '../tenancy/record-revision.js'
 import { tenantManagement } from '../tenancy/tenant-management.js'
 import { withAiCancellation } from './cancellation.js'
-import { aiTargetForFeature, resolveTenantProvider } from './tenant-ai.js'
+import { aiFallbackTarget, aiTargetForFeature, resolveTenantProvider } from './tenant-ai.js'
 
 const settingsPath = '/api/v1/ai/settings'
 const settingsRow = v.strictObject({ settings: v.record(v.string(), v.unknown()), revision: v.string().regex(/^[1-9]\d{0,18}$/u) })
@@ -95,8 +95,16 @@ export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRou
       await lockTenantPluginCatalog(tx)
       const current = await readSelection(tx, tenantId)
       checkRevision(request, current.tag)
-      const perFeature = selection?.perFeature ?? current.selection?.perFeature
-      const next = selection && { ...selection, ...(perFeature !== undefined && { perFeature }) }
+      let next: v.infer<typeof aiSelectionSchema> | null = null
+      if (selection) {
+        const { fallback: requestedFallback, fallbackModel, perFeature: featureTargets, ...primary } = selection
+        const perFeature = featureTargets ?? current.selection?.perFeature
+        const fallback = requestedFallback === undefined ? current.selection?.fallback : requestedFallback
+        next = {
+          ...primary, ...(requestedFallback === undefined && !fallback && fallbackModel && { fallbackModel }),
+          ...(perFeature !== undefined && { perFeature }), ...(fallback && { fallback }),
+        }
+      }
       if (next !== null) {
         const available = (await providersForTenant(tx, tenantId, registry)).filter(item => item.summary.active)
         const provider = available.find(item => item.summary.id === next.provider)
@@ -105,7 +113,7 @@ export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRou
           const target = next.perFeature?.[feature]
           return target !== undefined && !activeNames.has(target.provider)
         })
-        if (!provider || needsActivation) {
+        if (!provider || needsActivation || next.fallback && !activeNames.has(next.fallback.provider)) {
           throw new WfError('conflict.ai_provider_unavailable', 'Activate every selected AI provider')
         }
         if (apiKey !== undefined) {
@@ -132,7 +140,10 @@ export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRou
     })
   }), {
     path: '/api/v1/ai/connection', method: 'post', operationId: 'testAiConnection', summary: 'Test the active model connection',
-    authentication: 'required', parameters: [{ in: 'query', name: 'feature', required: false, schema: aiFeatureSchema }], responses: {
+    authentication: 'required', parameters: [
+      { in: 'query', name: 'feature', required: false, schema: aiFeatureSchema },
+      { in: 'query', name: 'target', required: false, schema: v.literal('fallback') },
+    ], responses: {
       200: { description: 'Available provider models', schema: aiConnectionSchema },
       502: { description: 'Provider connection failed' },
     },
@@ -142,10 +153,16 @@ export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRou
       }))
       const { selection, tenantId } = current
       if (!selection) throw new WfError('conflict.ai_provider_unavailable', 'Choose an active provider before testing the connection')
-      const features = new URL(request.url).searchParams.getAll('feature')
+      const { searchParams } = new URL(request.url)
+      const features = searchParams.getAll('feature')
+      const targets = searchParams.getAll('target')
       const feature = features.length ? aiFeatureSchema.safeParse(features[0]) : undefined
       if (features.length > 1 || feature?.success === false) throw new WfError('validation.ai_feature', 'Choose one supported AI feature')
-      const target = aiTargetForFeature(selection, feature?.data)
+      if (targets.length && (targets.length !== 1 || targets[0] !== 'fallback' || features.length)) {
+        throw new WfError('validation.ai_target', 'Specify either the fallback target or an AI feature')
+      }
+      const target = targets.length ? aiFallbackTarget(selection, selection.provider) : aiTargetForFeature(selection, feature?.data)
+      if (!target) throw new WfError('conflict.ai_provider_unavailable', 'Choose a fallback model before testing the connection')
       const resolved = await resolveTenantProvider(kernel, tenantId, target.provider)
       if (!resolved) throw new WfError('conflict.ai_provider_unavailable', 'The selected provider is unavailable')
       const config = resolved.entry.configSchema.safeParse(resolved.configuration)

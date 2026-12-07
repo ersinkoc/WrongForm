@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import { createIdentitySessions, createWrongformKernel, parsePluginManifest, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
+import type { AiChunk } from '@wrongform/kernel'
 import {
   createAiSettingsRoutes, createHttpApp, createPluginAssets, createSessionAuthenticator, createSessionManagementRoutes, createTenantAi, loadAdminSpa, loadBrowserAssets, startServer,
 } from '@wrongform/server'
@@ -155,21 +156,26 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('routes a saved feature
           INSERT INTO core.plugin_installations (plugin_id, version, status, trust, manifest)
           VALUES ($1,'1.0.0','installed','core',$2::jsonb)
         `, [id, { displayName: name }])
+        const configSchema = v.strictObject({ profile: v.string() })
         kernel.configurations.register(parsePluginManifest({
           id, version: '1.0.0', engine: '*', trust: 'core', author: 'WrongForm', license: 'MIT',
           displayName: name, description: { en: 'Feature routing fixture' }, entries: {}, integrity: {}, configScope: 'tenant', config: { type: 'object' },
-        }), v.strictObject({}))
-        const listModels = vi.fn(async () => [{ id: model, local: true }])
-        const chat = vi.fn(async function* () {
+        }), configSchema)
+        const listModels = vi.fn<(configuration: { profile: string }) => Promise<{ id: string; local: boolean; vision?: boolean }[]>>()
+          .mockResolvedValue([{ id: model, local: true }])
+        const chat = vi.fn(async function* (): AsyncIterable<AiChunk> {
           yield { type: 'text', delta: model } as const
           yield { type: 'done' } as const
         })
-        kernel.registries.aiProviders.registerForReload(id, { name: 'chat', configSchema: v.strictObject({}), listModels, chat })
+        kernel.registries.aiProviders.registerForReload(id, { name: 'chat', configSchema, listModels, chat })
         return { listModels, chat }
       }
       const primary = await register(pluginId, selection.model)
       const specific = await register(alternate, target.model)
-      const enable = (id: string) => pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true)', [tenantId, id])
+      const enable = (id: string) => pool.query(`
+        INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled, config) VALUES ($1,$2,true,$3::jsonb)
+        ON CONFLICT (tenant_id, plugin_id) DO UPDATE SET enabled = true
+      `, [tenantId, id, { profile: id }])
       await enable(pluginId)
 
       const sessions = createIdentitySessions(database, { masterKey })
@@ -191,6 +197,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('routes a saved feature
       }))
       const initial = etagOf(await fetchSelection())
       expect((await update(initial, { ...selection, perFeature: assignments })).status).toBe(409)
+      expect((await update(initial, { ...selection, fallback: target })).status).toBe(409)
       await enable(alternate)
       const saved = await update(initial, { ...selection, perFeature: assignments })
       expect(saved.status).toBe(200)
@@ -206,17 +213,19 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('routes a saved feature
       expect((await connection('?feature=unknown')).status).toBe(422)
 
       const ai = createTenantAi({ database, kernel })
-      async function reply(feature: 'builder.chat' | 'builder.rule') {
+      async function reply(feature: 'builder.chat' | 'builder.rule', requestId = 'fixture-' + feature, image = false) {
         const output = []
-        for await (const chunk of ai.chat({ tenantId, requestId: 'fixture-' + feature }, {
-          feature, stream: false, messages: [{ role: 'user', content: 'Synthetic task' }],
+        for await (const chunk of ai.chat({ tenantId, requestId }, {
+          feature, stream: false, messages: [{ role: 'user', content: image
+            ? [{ type: 'image', mime: 'image/png', data: new Uint8Array([0]) }]
+            : 'Synthetic task' }],
         })) output.push(chunk)
         return output
       }
       expect(await reply('builder.rule')).toEqual([{ type: 'text', delta: target.model }, { type: 'done' }])
-      expect(specific.chat).toHaveBeenCalledExactlyOnceWith({}, expect.objectContaining({ feature: 'builder.rule', model: target.model }))
+      expect(specific.chat).toHaveBeenCalledExactlyOnceWith({ profile: alternate }, expect.objectContaining({ feature: 'builder.rule', model: target.model }))
       await reply('builder.chat')
-      expect(primary.chat).toHaveBeenCalledExactlyOnceWith({}, expect.objectContaining({ feature: 'builder.chat', model: 'revised-default' }))
+      expect(primary.chat).toHaveBeenCalledExactlyOnceWith({ profile: pluginId }, expect.objectContaining({ feature: 'builder.chat', model: 'revised-default' }))
 
       await pool.query('UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = $2', [tenantId, alternate])
       await expect(reply('builder.rule')).rejects.toMatchObject({ code: 'ai.provider_unavailable' })
@@ -224,7 +233,53 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('routes a saved feature
       const cleared = await update(etagOf(previousClient), { ...selection, perFeature: {} })
       expect(cleared.status).toBe(200)
       await reply('builder.rule')
-      expect(primary.chat).toHaveBeenLastCalledWith({}, expect.objectContaining({ feature: 'builder.rule', model: selection.model }))
+      expect(primary.chat).toHaveBeenLastCalledWith({ profile: pluginId }, expect.objectContaining({ feature: 'builder.rule', model: selection.model }))
+
+      await enable(alternate)
+      const explicitFallback = await update(etagOf(cleared), { ...selection, fallback: target })
+      expect(explicitFallback.status).toBe(200)
+      const legacyEdit = await update(etagOf(explicitFallback), selection)
+      expect(legacyEdit.status).toBe(200)
+      expect(await legacyEdit.json()).toMatchObject({ selection: { provider, model: selection.model, perFeature: {}, fallback: target } })
+      expect(await (await connection('?target=fallback')).json()).toEqual({
+        models: [{ id: target.model, local: true }], selectedModelAvailable: true,
+      })
+      expect(specific.listModels).toHaveBeenLastCalledWith({ profile: alternate }, expect.any(AbortSignal))
+      expect((await connection('?target=fallback&feature=builder.rule')).status).toBe(422)
+
+      async function* transient() {
+        yield { type: 'usage', inputTokens: 3, outputTokens: 0 } as const
+        throw Object.assign(new Error('Synthetic transport failure'), { code: 'ai.provider_http_error', status: 503 })
+      }
+      primary.chat.mockImplementationOnce(transient)
+      expect(await reply('builder.chat', 'fixture-fallback')).toEqual([{ type: 'text', delta: target.model }, { type: 'done' }])
+      expect(specific.chat).toHaveBeenLastCalledWith({ profile: alternate }, expect.objectContaining({ model: target.model }))
+      expect(await pool.query('SELECT provider, status FROM core.ai_usage WHERE tenant_id = $1 AND request_id = $2 ORDER BY provider',
+        [tenantId, 'fixture-fallback'])).toEqual([
+        { provider, status: 'failed' }, { provider: target.provider, status: 'completed' },
+      ])
+
+      primary.listModels.mockResolvedValueOnce([{ id: selection.model, local: true, vision: true }])
+      primary.chat.mockImplementationOnce(transient)
+      await expect(reply('builder.chat', 'fixture-fallback-image', true)).rejects.toMatchObject({ code: 'validation.ai_model_capability' })
+      expect(specific.chat).toHaveBeenCalledTimes(2)
+      expect(specific.listModels).toHaveBeenCalledTimes(3)
+
+      await pool.query('UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = $2', [tenantId, alternate])
+      primary.chat.mockImplementationOnce(transient)
+      await expect(reply('builder.chat')).rejects.toMatchObject({ code: 'ai.provider_failed' })
+      expect(specific.chat).toHaveBeenCalledTimes(2)
+      expect((await connection('?target=fallback')).status).toBe(409)
+      const sameTarget = await update(etagOf(legacyEdit), { provider, model: selection.model, fallback: { provider, model: selection.model } })
+      expect(sameTarget.status).toBe(200)
+      primary.chat.mockClear().mockImplementationOnce(transient)
+      await expect(reply('builder.chat')).rejects.toMatchObject({ code: 'ai.provider_failed' })
+      expect(primary.chat).toHaveBeenCalledOnce()
+
+      const withoutFallback = await update(etagOf(sameTarget), { provider, model: selection.model, fallback: null })
+      expect(withoutFallback.status).toBe(200)
+      const { selection: clearedSelection } = v.object({ selection: v.record(v.string(), v.unknown()) }).parse(await withoutFallback.json())
+      expect(clearedSelection).toEqual({ provider, model: selection.model, perFeature: {} })
     } finally { await kernel.stop() }
   })
 }, 35_000)

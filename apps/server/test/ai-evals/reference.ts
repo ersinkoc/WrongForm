@@ -2,6 +2,7 @@ import { v } from '@oxog/vld'
 import { builderAiEventSchema } from '@wrongform/builder-core'
 import type { BuilderAiEvent } from '@wrongform/builder-core'
 import { aiSettingsSchema } from '../../src/api/schemas/tenant-ai.js'
+import { aiFallbackTarget, aiTargetForFeature } from '../../src/services/ai/tenant-ai.js'
 import { evaluateCase, summarizeCases } from './report.js'
 import type { BuilderEvalCase, CaseResult } from './report.js'
 
@@ -74,8 +75,10 @@ export async function evaluateReference(cases: readonly BuilderEvalCase[], env: 
       const settings = aiSettingsSchema.safeParse(await response.json())
       if (!settings.success) return
       const selection = settings.data.selection
-      if (!selection || selection.fallbackModel) return
-      if (settings.data.providers.some(provider => provider.id === selection.provider && provider.active && provider.key !== 'missing')) return selection
+      if (!selection) return
+      const target = aiTargetForFeature(selection, 'builder.generate')
+      if (aiFallbackTarget(selection, target.provider)) return
+      if (settings.data.providers.some(provider => provider.id === target.provider && provider.active && provider.key !== 'missing')) return target
     } catch { return undefined }
   }
 

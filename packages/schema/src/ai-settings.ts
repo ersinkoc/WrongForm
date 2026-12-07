@@ -9,5 +9,5 @@ export type AiFeature = v.infer<typeof aiFeatureSchema>
 
 export const aiProviderName = v.string().regex(/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9_.-]*$/u).max(180)
 export const aiModelId = v.string().trim().min(1).max(240)
-const aiTargetSchema = v.strictObject({ provider: aiProviderName, model: aiModelId })
+export const aiTargetSchema = v.strictObject({ provider: aiProviderName, model: aiModelId })
 export const aiFeatureTargetsSchema = v.partialRecord(aiFeatureSchema, aiTargetSchema)

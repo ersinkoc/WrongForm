@@ -16,7 +16,7 @@ interface AiModelTarget {
 
 export interface AiProviderTarget extends AiModelTarget {
   readonly configuration: unknown
-  readonly fallbackModel?: string
+  readonly fallback?: AiModelTarget & { readonly resolveConfiguration?: () => Promise<{ configuration: unknown } | undefined> }
 }
 
 export interface AiUsage {
@@ -108,41 +108,62 @@ async function imageModels(list: (signal: AbortSignal) => Promise<unknown>, sign
 }
 
 export function createAiGateway({ registries, resolveTarget, prepare, reserve }: AiGatewayDependencies) {
+  async function resolveProvider(tenantId: string, provider: string, configuration: unknown) {
+    const entry = (await registries.aiProviders.forTenant(tenantId)).find(item => item.fullName === provider)
+    if (!entry) return
+    const config = entry.configSchema.safeParse(configuration)
+    if (!config.success) throw new WfError('validation.ai_configuration', 'The AI provider configuration is invalid')
+    return {
+      listModels: (signal: AbortSignal) => entry.listModels(config.data, signal),
+      chat: (request: AiChatRequest & { model: string }) => entry.chat(config.data, request),
+    }
+  }
+
+  async function* attempt(scope: AiGatewayScope, target: AiModelTarget, request: AiChatRequest,
+    provider: NonNullable<Awaited<ReturnType<typeof resolveProvider>>>, vision: ReadonlySet<string> | undefined,
+  ) {
+    const { provider: name, model } = target
+    const { signal } = request
+    signal?.throwIfAborted()
+    if (vision && !vision.has(model)) throw new WfError('validation.ai_model_capability', 'The selected model does not declare image support')
+    const input = { ...request, model }
+    const reservation = await reserve(scope, { provider: name, model }, input)
+    yield* providerAttempt(() => provider.chat(input), reservation, signal)
+  }
+
   return {
     async *chat(scope: AiGatewayScope, request: AiChatRequest): AsyncIterable<AiChunk> {
       const { signal } = request
       signal?.throwIfAborted()
       const target = await resolveTarget(scope, request.feature)
-      if (!target) throw new WfError('ai.provider_unavailable', 'Select an active AI provider and model')
-      const { provider, model, configuration } = target
-      const entry = (await registries.aiProviders.forTenant(scope.tenantId)).find(item => item.fullName === provider)
-      if (!entry || !model.trim()) throw new WfError('ai.provider_unavailable', 'Select an active AI provider and model')
-      const config = entry.configSchema.safeParse(configuration)
-      if (!config.success) throw new WfError('validation.ai_configuration', 'The AI provider configuration is invalid')
+      if (!target?.model.trim()) throw new WfError('ai.provider_unavailable', 'Select an active AI provider and model')
+      const { provider, model, configuration, fallback } = target
+      const primary = await resolveProvider(scope.tenantId, provider, configuration)
+      if (!primary) throw new WfError('ai.provider_unavailable', 'Select an active AI provider and model')
       const prepared = prepare ? await prepare(scope, request) : request
+      const input = { ...prepared, feature: request.feature, ...(signal && { signal }) }
       const includesImage = prepared.messages.some(({ content }) =>
         typeof content !== 'string' && content.some(part => part.type === 'image'))
-      const vision = includesImage ? await imageModels(lookup => entry.listModels(config.data, lookup), signal) : undefined
-      const fallback = target.fallbackModel?.trim()
-      const models = fallback && fallback !== model ? [model, fallback] : [model]
-      for (const [index, selected] of models.entries()) {
-        if (vision && !vision.has(selected)) {
-          throw new WfError('validation.ai_model_capability', 'The selected model does not declare image support')
+      const vision = includesImage ? await imageModels(primary.listModels, signal) : undefined
+      let emitted = false
+      try {
+        for await (const chunk of attempt(scope, target, input, primary, vision)) {
+          emitted = true
+          yield chunk
         }
-        const input = { ...prepared, feature: request.feature, model: selected, ...(signal && { signal }) }
-        signal?.throwIfAborted()
-        const reservation = await reserve(scope, { provider, model: selected }, input)
-        let emitted = false
-        try {
-          for await (const chunk of providerAttempt(() => entry.chat(config.data, input), reservation, signal)) {
-            emitted = true
-            yield chunk
-          }
+      } catch (error) {
+        if (!fallback?.model.trim() || emitted || signal?.aborted || !(error instanceof RetryableAiProviderFailure)) throw error
+        if (fallback.provider === provider) {
+          if (fallback.model === model) throw error
+          yield* attempt(scope, fallback, input, primary, vision)
           return
-        } catch (error) {
-          if (index === models.length - 1 || emitted || signal?.aborted ||
-              !(error instanceof RetryableAiProviderFailure)) throw error
         }
+        const resolved = await fallback.resolveConfiguration?.()
+        signal?.throwIfAborted()
+        const alternate = resolved && await resolveProvider(scope.tenantId, fallback.provider, resolved.configuration)
+        if (!alternate) throw error
+        const alternateVision = includesImage ? await imageModels(alternate.listModels, signal) : undefined
+        yield* attempt(scope, fallback, input, alternate, alternateVision)
       }
     },
   }

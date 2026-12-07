@@ -639,6 +639,8 @@ AI seçimi isteğe bağlı `perFeature` içinde tanımlı her özellik için `{ 
 
 AI üretiminde ilk metin veya araç parçasından önce HTTP 408, 429, 5xx ve taşıma zaman aşımı yedek denemeye uygundur. Sunucu aynı hazırlanan isteği en fazla bir kez yedek modele iletir ve her denemenin kullanımını ayrı kapatır. Ham sağlayıcı hatası istemciye taşınmaz. Bkz. [ADR 0579](../adr/0579-transient-ai-failover.md).
 
+AI seçimi, kuruluşta etkin bir sağlayıcıya ayrı `fallback: { provider, model }` hedefi atayabilir. Güncellemede bu alanı göndermemek açık hedefi korur, `null` değeri yedek hedefi kaldırır. Eski `fallbackModel` aynı sağlayıcıda kullanılır. Bağlantı denetimi `target=fallback` ile kaydedilmiş yedek hedefi kullanır. `target=fallback` ve `feature` birlikte verilmez. Bkz. [ADR 0581](../adr/0581-cross-provider-ai-fallback.md).
+
 ### 4.9 Workflow (Faz 6)
 
 | Metot ve yol | İzin |

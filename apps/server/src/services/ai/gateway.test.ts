@@ -132,7 +132,10 @@ function providerHttpError(status: number) {
 }
 
 const fallbackOptions: Partial<AiGatewayDependencies> = {
-  resolveTarget: async () => ({ provider: `${manifest.id}/chat`, model: 'fixture-model', fallbackModel: 'backup', configuration: { key: 'synthetic' } }),
+  resolveTarget: async () => ({
+    provider: `${manifest.id}/chat`, model: 'fixture-model', configuration: { key: 'synthetic' },
+    fallback: { provider: `${manifest.id}/chat`, model: 'backup' },
+  }),
 }
 
 test('retries the alternate model once before producing content and accounts for both attempts', async () => {

@@ -46,6 +46,7 @@ type AiFeature =
 - Görsel içeren hazırlanmış isteklerde seçilen modelin güncel sağlayıcı kataloğunda `vision: true` olması gerekir. Kota ayrımı ve üretim çağrısından önce denetlenir. Katalog yalnız model yeteneği için okunur ve 15 saniyeyle sınırlıdır. Bkz. [ADR 0577](../../adr/0577-ai-image-capability-routing.md).
 - Kuruluş seçimi, önceki varsayılan `provider` ve `model` alanlarına ek olarak isteğe bağlı `perFeature` kayıtlarını taşır. Bir özellik kayıtlı hedefini kullanır, diğerleri varsayılanı kullanır. Bkz. [ADR 0578](../../adr/0578-feature-model-routing.md).
 - Kuruluşun AI ayarlarında varsayılan hedef ve özellik atamaları aynı revizyonla kaydedilir. Her atama etkin sağlayıcı ve model seçer, kaldırıldığında özellik varsayılana döner. Bağlantı denetimi kaydedilmiş ilgili hedef için model listesini ve bildirilen yetenekleri gösterir. Bkz. [ADR 0580](../../adr/0580-feature-model-settings-ui.md).
+- Kuruluş yedek hedefi için etkin sağlayıcı ve model seçebilir. Birincil hedef geçici hata verirse yedek hedef kendi yapılandırması, yetenek denetimi ve kota ayrımı ile denenir. Aynı hedef yeniden çağrılmaz. Bkz. [ADR 0581](../../adr/0581-cross-provider-ai-fallback.md).
 - Tüm çağrılar `ai_jobs` kaydı taşır (`prompt_id@version`, model, süre, durum).
 
 ### 2.2 PII koruması (`ai-pii-guard`)
@@ -183,6 +184,8 @@ interface AggregateQuery {
 - Prompt'lar `apps/server/src/services/ai/prompts/<feature>/<version>.md` (ön madde: `id`, `version`, `model hints`); kod sadece `getPrompt(feature)` ile erişir; `ai_jobs.input.promptVersion`.
 - `tooling/ai-evals/`: özellik başına veri seti (JSON), koşucu (`pnpm ai-eval --feature digitize --model openai:gpt-x`), metrikler, Markdown + JSON rapor. Kayıtlı yanıtlar (fixture) ile CI'da deterministik regresyon; gerçek model koşuları elle veya gece işi olarak.
 
+Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçer. Başlangıç ve bitişte aynı etkin hedef gerekir. Etkin yedek hedefi olan kurulum bu koşuya alınmaz.
+
 | Özellik | Veri seti | Metrik ve eşik (referans model) |
 | --- | --- | --- |
 | `builder.generate/edit` | 60 istek | Geçerli çıktı (3 deneme içinde) ≥ %95; beklenen özellik denetimleri ≥ %85 |
@@ -197,7 +200,7 @@ interface AggregateQuery {
 
 ### P5-T01 — Sağlayıcı katmanı genişlemesi ve `ai-ollama`
 - [ ] Durum
-- Bağımlılık: Faz 4, P5-T01a, P5-T01b, P5-T01c, P5-T01d1
+- Bağımlılık: Faz 4, P5-T01a, P5-T01b, P5-T01c, P5-T01d1, P5-T01d2
 - Referans: §2.1
 - Dosyalar: `apps/server/src/services/ai/{gateway,routing,fallback}.ts`, `plugins/ai-openai`, `plugins/ai-anthropic`, `plugins/ai-ollama`, `apps/admin/src/pages/settings/ai/*`
 - İş: görüntü girdisi, özellik bazında model yönlendirme, fallback, model yetenek bilgisi, tenant AI ayar ekranı (özellik başına model seçimi, test düğmesi).
@@ -234,6 +237,14 @@ interface AggregateQuery {
 - Dosyalar: AI gateway, sağlayıcı hata türü, OpenAI ve Anthropic adaptörleri, akış ve sağlayıcı testleri
 - Kabul kriterleri: HTTP 408, 429, 5xx ve taşıma zaman aşımında ilk çıktıdan önce en fazla bir yedek deneme yapılır. Kimlik doğrulama, protokol, iptal ve sağlayıcıdan çıktı geldikten sonraki hata yeni üretim başlatmaz. Kullanım her denemede ayrı kapanır.
 - Doğrulama: Gateway, OpenAI ve Anthropic için 28 odaklı test geçti. Genel doğrulamada 2268 test ve altı süre testi geçti.
+
+### P5-T01d2 — Ayrı sağlayıcıda yedek hedefi kaydet ve yönlendir
+- [x] Durum
+- Bağımlılık: P5-T01b, P5-T01d1
+- Referans: §2.1, `07 §4.8`, ADR 0579, ADR 0581
+- Dosyalar: kuruluş ayarı sözleşmesi ve uçları, AI gateway, tenant sağlayıcı çözümü, istemci SDK, PostgreSQL ve birim testleri
+- Kabul kriterleri: Etkin yedek sağlayıcıyla bağlantı denetimi ve geçici hatadan sonraki üretim doğru yapılandırmayı yükler. Yedek devre dışıysa veya birincille aynı hedefse ikinci üretim olmaz. Yedek sağlayıcı görsel desteğini kendi kataloğunda açıkça bildirir. Eski kayıtlar mevcut yedek model davranışını korur.
+- Doğrulama: İki PostgreSQL senaryosu ile etkin ve kapalı ayrı sağlayıcı, görsel desteği, ayrı kota kayıtları ve eski istemci sınandı. 22 gateway testi, üç referans ölçüm testi, 2269 genel test ve altı süre testi geçti.
 
 ### P5-T02 — `ai-pii-guard`
 - [ ] Durum
