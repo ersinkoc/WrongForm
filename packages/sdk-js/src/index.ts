@@ -1,10 +1,10 @@
 import type { v } from '@oxog/vld'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
-import { aiUsageReportSchema, askAggregateResponseSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, checkStructural,
+import { aiRuleProposal, aiUsageReportSchema, askAggregateResponseSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, checkStructural,
   formVersionDiffSchema, migrateSchema, platformAiUsageReportSchema, responseNoticeSchema } from '@wrongform/schema'
 import { privacyErasureScopeSchema, privacyExportLinkSchema, privacyRequestPageSchema, privacyRequestSchema } from '@wrongform/schema'
-import type { AiUsageGroup, BlockFragment, CreatePrivacyRequest, FormSchema, NodeId, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
+import type { AiRuleRequest, AiUsageGroup, BlockFragment, CreatePrivacyRequest, FormSchema, NodeId, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
 import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, InboxActionDescriptor, InboxActionInput, PatchExportSchedule,
   PatchSavedView, PatchSubmission, PatchSubmissionMetadata, ResponseExportRequest, SubmissionBulkUpdate, SubmissionDetail, SubmissionEditContext, SubmissionMetadata,
@@ -862,6 +862,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       signal?: AbortSignal) => send('/ai/builder/generate', 'POST', input, signal, { headers: { Accept: 'text/event-stream' } }),
     proposeFormAiEdit: (id: string, input: { readonly instruction: string; readonly selection?: readonly NodeId[] }, signal?: AbortSignal) =>
       send(`${resource('/forms', id)}/ai/edit`, 'POST', input, signal, { headers: { Accept: 'text/event-stream' } }),
+    proposeFormAiRule: (id: string, input: AiRuleRequest, signal?: AbortSignal) =>
+      json(send(`${resource('/forms', id)}/ai/rule`, 'POST', input, signal), aiRuleProposal),
     formAiConversation: (id: string, signal?: AbortSignal, thread?: string) =>
       revision(send(formChat(id, thread), 'GET', undefined, signal), builderChatTranscriptSchema),
     formAiConversations: (id: string, signal?: AbortSignal, cursor?: string) =>

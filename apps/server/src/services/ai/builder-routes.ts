@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { builderChatThreadIdSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, nodeIdSchema } from '@wrongform/builder-core'
-import { can, localeSchema, WfError } from '@wrongform/kernel'
+import { aiRuleProposal, aiRuleRequest, can, localeSchema, WfError } from '@wrongform/kernel'
 import type { WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { workspaceIdSchema } from '../../api/schemas/tenant-workspaces.js'
@@ -18,6 +18,7 @@ import { createBuilderAiLoop } from './builder-loop.js'
 import type { BuilderAiEvent, BuilderAiInput } from './builder-loop.js'
 import { appendBuilderThread, builderThreadContext, builderThreadOwner, builderThreadTag, listBuilderThreads, readBuilderThread, requireThreadRoom, startBuilderThread } from './builder-threads.js'
 import { withAiCancellation } from './cancellation.js'
+import { proposeBuilderRule } from './rule.js'
 
 const text = v.string().trim().min(1).max(6_000)
 const generateBody = v.strictObject({ prompt: text, locale: localeSchema, workspaceId: workspaceIdSchema,
@@ -134,6 +135,40 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
       })
       return aiResponse(request, loop, prepared.scope, { feature: 'builder.edit', instruction, locale: prepared.scope.locale,
         draft: prepared.draft, enabled: prepared.enabled, ...(selection && { selection }) })
+    }),
+    jsonBodyRoute({
+      path: '/api/v1/forms/{id}/ai/rule', method: 'post', operationId: 'proposeAiFieldRule', summary: 'Propose one field condition',
+      authentication: 'required', parameters: [id], body: aiRuleRequest, maxBodyBytes: 16_384,
+      responses: { 200: { description: 'Validated rule proposal', schema: aiRuleProposal } },
+    }, async ({ request, params }, input) => {
+      const formId = formIdSchema.parse(params.id)
+      const readDraft = (tx: Parameters<typeof loadDraft>[0], scope: FormScope) => {
+        requireAi(scope)
+        return loadDraft(tx, scope, formId).then(draft => {
+          requireFormPermission(scope, 'forms:edit', draft.workspaceId)
+          if (draft.rev !== input.rev) throw new WfError('conflict.stale', 'The form draft has changed')
+          return draft
+        })
+      }
+      const prepared = await withScope(async (tx, scope) => {
+        const draft = await readDraft(tx, scope)
+        return { scope, draft, enabled: await kernel.enabledTenantPlugins(scope.tenantId, tx) }
+      })
+      const timeout = AbortSignal.timeout(120_000)
+      const signal = AbortSignal.any([request.signal, timeout])
+      try {
+        const proposal = await withAiCancellation(signal, () => proposeBuilderRule(gateway, kernel.registries, prepared.scope, {
+          draft: prepared.draft, enabled: prepared.enabled, locale: prepared.scope.locale, request: input, signal,
+        }))
+        await withScope(async (tx, scope) => {
+          const draft = await readDraft(tx, scope)
+          if (draft.workspaceId !== prepared.draft.workspaceId) throw new WfError('conflict.stale', 'The form workspace has changed')
+        })
+        return jsonResponse(proposal, 200, noStore)
+      } catch (error) {
+        if (timeout.aborted) throw new WfError('http.request_timeout', 'The AI provider took too long to propose a rule')
+        throw error
+      }
     }),
     {
       path: conversationPath, method: 'get', operationId: 'getBuilderAiChat', summary: 'Read the form AI conversation',

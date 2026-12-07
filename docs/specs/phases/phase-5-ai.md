@@ -141,6 +141,8 @@ Kural editöründe "Tarif et" alanı: metin + seçili node bağlamı + `describe
 
 Görsel düzenleyicinin desteklediği koşullar ve bunların mantıksal grupları Türkçe veya İngilizce açıklanır. Düz alan anahtarları kök kapsamdaki alan etiketine çözülür. Etiket seçili arayüz dilinde yoksa formun varsayılan diline, ardından veri anahtarına dönülür. Aynı etiketle gösterilen alanlarda veri anahtarı da yazılır. Karşılaştırılan metin aynen korunur, mantıksal grupların ve olumsuzlamaların sınırları görünür. Görsel düzenleyici tamamlanan taslağı, ifade sekmesi ise sözdizimi geçerli taslağı açıklar. Desteklenmeyen ifadelerde açıklama bulunmadığı belirtilir; mevcut doğrulama ve kayıt akışı geçerlidir. Açıklayıcı sunucu ve düzenleyici tarafından kullanılabilen ayrı bir engine girişidir. Bkz. [ADR 0608](../../adr/0608-deterministic-rule-explanations.md).
 
+İfade önerisi için istemci kaydedilen taslak revizyonunu, kök kapsamdaki alanı ve düzenlenen mantık ayarını gönderir. Sunucu aynı kuruluşta `ai:use` ile çalışma alanında `forms:edit` ister. İstek başında ve sonuç dönmeden önce taslak revizyonu doğrulanır. Modelin açıklaması istemciye aktarılmaz. Yalnız yeniden açıklanabilen, etkin alan kataloğuyla tip ve bağımlılık denetiminden geçen görünürlük, zorunluluk, etkinlik ve salt okunurluk koşulları yanıtlanır. Bu uç taslağa yazmaz. Bkz. [ADR 0611](../../adr/0611-ai-field-rule-proposals.md).
+
 #### c) Öneri linter'ı (`builder.lint`)
 
 - Kural tabanlı (AI'sız, her zaman açık) lint'ler `builderLints` registry'sinde: etiketsiz alan, 30+ alanlı tek sayfa, PII toplayan formda KVKK/GDPR onayı yok, `round`suz para hesabı, `required` ama `visible` koşulu her zaman false, seçeneği tek olan select, tekrar eden etiketler.
@@ -467,6 +469,15 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - İş: mevcut WFX AST'sini kural özeti olarak göster. Görsel koşul henüz tamamlanmadıysa özet gösterme; metin taslağı için desteklenmeyen geçerli ifadeyi işaretle.
 - Kabul kriterleri: karşılaştırmalar, üyelik, boşluk denetimi ve iç içe mantık iki dilde açıklanır; görünürlük kuralı kaydedilmeden önce ve ifade sekmesinde değişirken Chromium'da güncellenir; runtime engine gzip sınırı korunur.
 - Doğrulama: İki dilde 18 senaryo Node ve Chromium'da geçti. Gerçek PostgreSQL üzerinde üretim ve Vite editöründe iki tarayıcı akışı geçti. Engine 24927 bayt gzip.
+
+### P5-T06b — Kaydedilmiş form taslağı için AI kural önerisi döndür
+- [x] Durum
+- Bağımlılık: P5-T06a, P5-T03c1, P5-T03e
+- Referans: §2.4.b, `07 §4.8`, ADR 0611
+- Dosyalar: `packages/schema/src/{ai-rule,index}.ts`, `packages/{kernel,sdk-js}/src/index.ts`, `packages/builder-core/src/client/visual-rule.ts`, `apps/server/src/services/ai/{builder-routes,rule,rule.test,prompts/builder.rule/1.md}`, `packages/postgres/src/builder-ai.integration.test.ts`, `docs/specs/07-api.md`
+- İş: doğrulanmış tek WFX koşulu ve sunucudan üretilen açıklamayı yetkili uçtan dön. Geçersiz model önerisi için iki düzeltme hakkı ver.
+- Kabul kriterleri: Hatalı veya döngüsel koşul kaydedilmez. Üç geçersiz model çıktısı sonunda deneme durur. Yetkisiz ve eski revizyonlar modeli çağırmaz. Eşzamanlı taslak değişikliği eskimiş öneriyi döndürmez. Kabul edilen çıktı istemciye bir öneri olarak kalır.
+- Doğrulama: Üç odaklı model döngüsü ve gerçek PostgreSQL HTTP akışı geçti. 2382 genel test ve altı süre testi geçti.
 
 ### P5-T07 — Öneri linter'ı
 - [ ] Durum

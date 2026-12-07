@@ -68,6 +68,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
         name: 'greet', description: 'Provide a greeting.', features: ['builder.chat'],
         inputSchema: v.strictObject({ name: v.string().min(1) }), run: greet,
       })
+      let changedRuleDraft: string | undefined
       let competing = 0
       let continueRace: () => void = () => {}
       const race = new Promise<void>(resolve => { continueRace = resolve })
@@ -101,7 +102,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
           await new Promise<void>(resolve => stop.addEventListener('abort', () => resolve(), { once: true }))
           stop.throwIfAborted()
         }
-        if (feature === 'builder.chat') yield { type: 'text', delta: 'A form can include a contact field.' }
+        if (feature === 'builder.rule') {
+          if (changedRuleDraft) await pool.query('UPDATE core.forms SET draft_rev = draft_rev + 1 WHERE tenant_id = $1 AND id = $2',
+            [tenantId, changedRuleDraft])
+          expect(request.responseFormat?.type).toBe('json_schema')
+          yield { type: 'text', delta: '{"expression":"true","explanation":"Misleading model explanation"}' }
+        } else if (feature === 'builder.chat') yield { type: 'text', delta: 'A form can include a contact field.' }
         else {
           const context = request.messages[1]?.content
           const page = typeof context === 'string' ? /^page (pg_[0-9A-HJKMNP-TV-Z]{1,26})/mu.exec(context)?.[1] : undefined
@@ -340,6 +346,30 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
         expect(await pool.query(`SELECT type FROM core.outbox WHERE tenant_id = $1 AND payload #>> '{subject,id}' = $2`, [tenantId, createdId]))
           .toEqual([{ type: 'form.created' }])
         expect(chat).toHaveBeenCalledTimes(providerCalls)
+
+        await pool.query("UPDATE core.plans SET limits = '{\"aiTokensPerMonth\":200000}' WHERE id = 'realtime-test'")
+        const nodes = v.object({ nodes: v.record(v.unknown()) }).parse(preview).nodes
+        const rule = { nodeId: Object.keys(nodes)[0], rev: 1, setting: 'visible', instruction: 'Show the contact field.' }
+        const rulePath = '/forms/' + createdId + '/ai/rule'
+        await permissions(['forms:edit', 'forms:read'])
+        expect((await post(rulePath, rule)).status).toBe(403)
+        await permissions(['ai:use', 'forms:read'])
+        expect((await post(rulePath, rule)).status).toBe(403)
+        await permissions(configured)
+        expect((await post('/forms/' + foreignForm + '/ai/rule', rule)).status).toBe(404)
+        expect((await post(rulePath, { ...rule, rev: 0 })).status).toBe(409)
+        expect((await post(rulePath, { ...rule, nodeId: newId('nd') })).status).toBe(422)
+        expect(chat).toHaveBeenCalledTimes(providerCalls)
+        const ruleResponse = await post(rulePath, rule)
+        expect(ruleResponse.status).toBe(200)
+        expect(ruleResponse.headers.get('Cache-Control')).toBe('no-store')
+        expect(await ruleResponse.json()).toEqual({ rev: 1, expression: 'true', explanation: 'Always true.' })
+        expect(await pool.query('SELECT draft_rev::text AS rev, draft_schema FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, createdId]))
+          .toEqual([{ rev: '1', draft_schema: preview }])
+        changedRuleDraft = createdId
+        expect((await post(rulePath, rule)).status).toBe(409)
+        expect(await pool.query("SELECT prompt_version FROM core.ai_jobs WHERE tenant_id = $1 AND feature = 'builder.rule' AND prompt_id = 'builder.rule'",
+          [tenantId])).toEqual([{ prompt_version: 1 }, { prompt_version: 1 }])
       } finally { await server.stop() }
     } finally { await kernel.stop() }
   })
