@@ -208,6 +208,7 @@ interface AggregateQuery {
 - `tooling/ai-evals/`: özellik başına veri seti (JSON), koşucu (`pnpm ai-eval --feature digitize --model openai:gpt-x`), metrikler, Markdown + JSON rapor. Kayıtlı yanıtlar (fixture) ile CI'da deterministik regresyon; gerçek model koşuları elle veya gece işi olarak.
 
 - `pnpm ai-eval --feature builder.generate` Faz 2'nin 30 kayıtlı form oluşturma vakasını aynı değerlendirme akışında çalıştırır. JSON ve Markdown çıktıları aynı hedef dizine yazılır. Bkz. [ADR 0586](../../adr/0586-recorded-ai-eval-command.md).
+- CI, kayıtlı değerlendirmenin JSON ve Markdown çıktılarını birlikte yükler ve kayıtlı koşunun başarısını genel doğrulamaya dahil eder. Referans sağlayıcı değerlendirmesi elle çalıştırılır. Bkz. [ADR 0599](../../adr/0599-recorded-ai-eval-ci.md).
 
 Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçer. Başlangıç ve bitişte aynı etkin hedef gerekir. Etkin yedek hedefi olan kurulum bu koşuya alınmaz.
 
@@ -385,15 +386,16 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Üretim ve Vite Chromium senaryolarında yenileme, taslak mesajı koruma, eski revizyon ve öneri inceleme akışı geçti. 36 SDK ve sözleşme testi geçti.
 
 ### P5-T03d4 — Form editöründe yeni ve önceki AI konuşmaları arasında geçiş yap
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T03d3
 - Referans: §2.3, `07 §4.8`, ADR 0598
 - Dosyalar: sohbet uçları ve kaydı, istemci SDK, editör konuşma seçicisi, PostgreSQL ve Chromium testleri
 - Kabul kriterleri: Yeni konuşma önceki turu korur. Aynı kullanıcı eski konuşmayı açıp devam edebilir. Form, kullanıcı veya kuruluş dışındaki konuşma kimlikleri erişim sağlamaz. Birden çok yeni konuşma isteği boş konuşmayı çoğaltmaz.
+- Doğrulama: Canlı PostgreSQL üzerinde eşzamanlı boş konuşma açma, eski görüşmeyi sürdürme ve kullanıcı sınırı doğrulandı. Üretim ve Vite Chromium senaryolarında yeni görüşme ve geçmişe dönüş geçti. 2296 genel test ve altı süre testi geçti.
 
 ### P5-T04 — Eval altyapısı
 - [ ] Durum
-- Bağımlılık: P5-T01, P5-T04a
+- Bağımlılık: P5-T01, P5-T04a, P5-T04b
 - Referans: §2.6
 - Dosyalar: `tooling/ai-evals/*`
 - İş: koşucu, fixture kaydı/oynatma, metrik kütüphanesi, rapor üretimi, CI entegrasyonu (fixture modu), Faz 2 builder eval setinin taşınması.
@@ -406,6 +408,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: `tooling/ai-evals/`, kök komut kaydı, builder değerlendirme artefaktı
 - Kabul kriterleri: Komut mevcut 30 vakayı çalıştırır, JSON ve Markdown sonuçları yazar. Kayıtlı çalıştırma sağlayıcı ağına başvurmaz. Başarısız vaka sayıları iki çıktıda eşleşir.
 - Doğrulama: 30 senaryo hem JSON hem Markdown üretti. İlk denemede 23, üç denemede 28 eşleşme kaydedildi. Sahte referans ayarlarına rağmen kayıtlı koşu ağ ölçümü yapmadı. 2271 genel test ve altı süre testi geçti.
+
+### P5-T04b — Kayıtlı builder değerlendirmesini CI doğrulamasına bağla
+- [x] Durum
+- Bağımlılık: P5-T04a
+- Referans: §2.6, ADR 0599
+- Dosyalar: CI işi ve kayıtlı değerlendirme artefaktı testi
+- Kabul kriterleri: CI kayıtlı komutu çalıştırır, değerlendirme adımı iki dakika ile sınırlıdır ve iki rapor birlikte yüklenir. Kayıtlı iş başarısız olursa genel doğrulama da başarısız olur. Referans sağlayıcı bağlantısı kayıtlı koşuda kullanılmaz.
+- Doğrulama: Actionlint geçti. Art arda iki kayıtlı koşunun JSON ve Markdown çıktıları birebir eşleşti. 30 vaka içinde ilk denemede 23, üç deneme içinde 28 eşleşme ölçüldü.
 
 ### P5-T05 — Kağıttan dijitale
 - [ ] Durum

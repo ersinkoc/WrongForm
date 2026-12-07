@@ -94,29 +94,28 @@ jobs:
   builder-ai:
     name: Builder AI evaluation
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
-      - run: pnpm eval:builder
-        env:
-          WRONGFORM_AI_EVAL_REPORT: ${{ runner.temp }}/wrongform-builder-ai.json
-          WRONGFORM_AI_EVAL_ORIGIN: ${{ github.event_name == 'push' && vars.WRONGFORM_AI_EVAL_ORIGIN || '' }}
-          WRONGFORM_AI_EVAL_TENANT: ${{ github.event_name == 'push' && vars.WRONGFORM_AI_EVAL_TENANT || '' }}
-          WRONGFORM_AI_EVAL_WORKSPACE: ${{ github.event_name == 'push' && vars.WRONGFORM_AI_EVAL_WORKSPACE || '' }}
-          WRONGFORM_AI_EVAL_KEY: ${{ github.event_name == 'push' && secrets.WRONGFORM_AI_EVAL_KEY || '' }}
+      - run: pnpm exec turbo run build --filter=@wrongform/server
+      - name: Run recorded builder evaluation
+        timeout-minutes: 2
+        run: pnpm ai-eval --feature builder.generate --report "$RUNNER_TEMP/wrongform-builder-ai.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with:
           name: wrongform-builder-ai
-          path: ${{ runner.temp }}/wrongform-builder-ai.json
-          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/wrongform-builder-ai.json
+            ${{ runner.temp }}/wrongform-builder-ai.md
+          if-no-files-found: error
 
   verify:
     if: ${{ always() }}
-    needs: [source, isomorphic, postgres, deployment, pdf-visual]
+    needs: [source, isomorphic, postgres, deployment, pdf-visual, builder-ai]
     permissions: {}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -128,11 +127,13 @@ jobs:
           POSTGRES_RESULT: ${{ needs.postgres.result }}
           DEPLOYMENT_RESULT: ${{ needs.deployment.result }}
           PDF_VISUAL_RESULT: ${{ needs.pdf-visual.result }}
+          BUILDER_AI_RESULT: ${{ needs.builder-ai.result }}
         run: |
-          printf 'Source %s\nIsomorphic %s\nPostgreSQL %s\nDeployment %s\nPDF visual %s\n' \
-            "$SOURCE_RESULT" "$ISOMORPHIC_RESULT" "$POSTGRES_RESULT" "$DEPLOYMENT_RESULT" "$PDF_VISUAL_RESULT"
+          printf 'Source %s\nIsomorphic %s\nPostgreSQL %s\nDeployment %s\nPDF visual %s\nBuilder AI %s\n' \
+            "$SOURCE_RESULT" "$ISOMORPHIC_RESULT" "$POSTGRES_RESULT" "$DEPLOYMENT_RESULT" "$PDF_VISUAL_RESULT" "$BUILDER_AI_RESULT"
           test "$SOURCE_RESULT" = success
           test "$ISOMORPHIC_RESULT" = success
           test "$POSTGRES_RESULT" = success
           test "$DEPLOYMENT_RESULT" = success
           test "$PDF_VISUAL_RESULT" = success
+          test "$BUILDER_AI_RESULT" = success
