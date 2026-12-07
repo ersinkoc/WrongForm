@@ -1,11 +1,11 @@
 import { v } from '@oxog/vld'
 import { can, migrateSchema, WfError } from '@wrongform/kernel'
-import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { SqlExecutor, SubmissionAnalysisPreviewRequest, WrongformKernel } from '@wrongform/kernel'
 import { resolveDocumentProvider } from '../../documents/render-jobs.js'
 import type { UploadStorageSelection } from '../../files/upload-records.js'
 import { allowedFormWorkspaces, withFormScope } from '../../forms/form-access.js'
 import type { FormScope } from '../../forms/form-access.js'
-import { submissionRevisionSchema } from '../../submissions/metadata.js'
+import { submissionRevisionSchema, submissionTag } from '../../submissions/metadata.js'
 import { pinnedSubmissionPlugins } from '../../submissions/submission-engine.js'
 import type { createAiGateway } from '../gateway.js'
 import { extractSubmissionDocument } from './extract.js'
@@ -14,12 +14,7 @@ import { analyzeSubmissionText } from './text.js'
 
 type AnalysisKernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
 type Gateway = Pick<ReturnType<typeof createAiGateway>, 'chat'>
-interface AnalysisIdentity {
-  readonly submissionId: string
-  readonly revision: string
-}
-type AnalysisRequest = AnalysisIdentity & ({ readonly kind: 'summary' | 'classification' }
-  | { readonly kind: 'extract'; readonly name: string; readonly fileId: string })
+type AnalysisRequest = SubmissionAnalysisPreviewRequest & { readonly submissionId: string; readonly etag: string }
 const stored = v.strictObject({
   workspaceId: v.string(), formId: v.string(), versionId: v.string(), revision: submissionRevisionSchema,
   schema: v.unknown(), values: v.record(v.unknown()), pluginLock: v.record(v.string()),
@@ -46,7 +41,7 @@ async function readAnalysisInput(tx: SqlExecutor, scope: FormScope, kernel: Pick
   `, [tenantId, submissionId, workspaces])
   if (!record) throw new WfError('submissions.not_found', 'The response was not found')
   const { workspaceId, formId, versionId, revision, values, pluginLock, schema: raw } = stored.parse(record)
-  if (revision !== request.revision) throw stale()
+  if (submissionTag({ id: submissionId, revision }) !== request.etag) throw stale()
   const schema = migrateSchema(raw)
   if (!schema.success) throw new WfError('db.invalid_form_schema', 'The stored form schema is invalid')
   const enabled = await pinnedSubmissionPlugins(tx, { link: { tenantId }, form: { pluginLock } }, kernel)
@@ -77,7 +72,7 @@ export function createSubmissionAnalysis(kernel: AnalysisKernel, gateway: Gatewa
     async function requireCurrent() {
       signal.throwIfAborted()
       const next = await withScope((tx, scope) => readAnalysisInput(tx, scope, kernel, request))
-      if (next.snapshot.workspaceId !== workspaceId || next.snapshot.formId !== formId || next.snapshot.versionId !== versionId ||
+      if (next.snapshot.tenantId !== tenantId || next.snapshot.workspaceId !== workspaceId || next.snapshot.formId !== formId || next.snapshot.versionId !== versionId ||
         (analysis.kind === 'extract' && (next.kind !== 'extract' || next.file.sha256 !== analysis.file.sha256 ||
           next.file.mime !== analysis.file.mime || next.file.size !== analysis.file.size))) throw stale()
       signal.throwIfAborted()

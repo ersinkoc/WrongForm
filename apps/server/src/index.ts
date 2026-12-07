@@ -95,6 +95,7 @@ export { createDigitizeSourceRoutes, readDigitizeSource, readDigitizeSourceBytes
 export { proposeBuilderRule } from './services/ai/rule.js'
 export { extractSubmissionDocument } from './services/ai/submission/extract.js'
 export { analyzeSubmissionText } from './services/ai/submission/text.js'
+export { createSubmissionAnalysisPreviewRoute } from './services/ai/submission/preview-route.js'
 export { createSubmissionAnalysis } from './services/ai/submission/analysis.js'
 export { readSubmissionDocumentSource } from './services/ai/submission/source.js'
 export { maxTranslationModelRows, translateBuilderTexts } from './services/ai/translate.js'

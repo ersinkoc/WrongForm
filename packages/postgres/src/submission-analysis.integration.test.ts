@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
-import { createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
-import { createSubmissionAnalysis } from '@wrongform/server'
+import { createHttpApp, createSessionAuthenticator, createSubmissionAnalysis, createSubmissionAnalysisPreviewRoute } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -11,7 +12,8 @@ const plugin = 'submission-analysis-fixtures'
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes manual analysis on the original publication and discards results after revision or permission changes', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
-    const { database, tenantId, formId, roleId } = await seedRealtimeForm(pool, Buffer.alloc(32, 221))
+    const masterKey = Buffer.alloc(32, 221)
+    const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
     const permissions = (grants: readonly string[]) => pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, roleId, grants])
     const [membership] = await pool.query('SELECT user_id AS "userId" FROM core.memberships WHERE tenant_id = $1 AND role_id = $2', [tenantId, roleId])
     const { userId } = v.object({ userId: v.string() }).parse(membership)
@@ -39,8 +41,22 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes manual anal
         yield { type: 'done' } as const
       }
       const chat = vi.fn<(scope: { tenantId: string }, input: AiChatRequest) => AsyncIterable<AiChunk>>(finished)
-      const invoke = createSubmissionAnalysis({ ...kernel, isCurrentPlugin: id => id === plugin }, { chat })
-      const request = { submissionId, revision: '1', kind: 'summary' } as const
+      const fixtureKernel = { ...kernel, isCurrentPlugin: (id: string) => id === plugin }
+      const invoke = createSubmissionAnalysis(fixtureKernel, { chat })
+      const sessions = createIdentitySessions(database, { masterKey })
+      const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
+      const app = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+        rateLimiter: createRateLimiter(database, { secret: masterKey }),
+        routes: [createSubmissionAnalysisPreviewRoute(fixtureKernel, { chat })],
+      })
+      const etag = `"${createHash('sha256').update(JSON.stringify(['submission', submissionId, '1'])).digest('hex')}"`
+      const request = { submissionId, etag, kind: 'summary' } as const
+      const post = (tag: string, authenticated = true) => app.fetch(new Request(`http://localhost/api/v1/submissions/${submissionId}/ai/preview`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'If-Match': tag,
+          ...(authenticated && { Cookie: cookie, 'X-WF-CSRF': csrfToken }) }, body: JSON.stringify({ kind: 'summary' }),
+      }))
       const run = (input = request) => kernel.requests.run({ tenantId, actor: { kind: 'user', id: userId }, locale: 'en', requestId: 'analysis-fixture',
         now: new Date(), permissions: { tenant: new Set(), workspaces: new Map() } }, () => invoke(input, AbortSignal.timeout(10_000)))
       await permissions(['submissions:read'])
@@ -65,6 +81,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes manual anal
       await expect(run()).rejects.toMatchObject({ code: 'conflict.stale' })
       await expect(run()).rejects.toMatchObject({ code: 'conflict.stale' })
       expect(chat).toHaveBeenCalledTimes(3)
+      expect((await post(etag, false)).status).toBe(401)
+      expect((await post(etag)).status).toBe(409)
+      const currentTag = `"${createHash('sha256').update(JSON.stringify(['submission', submissionId, '2'])).digest('hex')}"`
+      const preview = await post(currentTag)
+      expect(preview.status).toBe(200)
+      expect(preview.headers.get('cache-control')).toBe('no-store')
+      expect(await preview.json()).toEqual({ kind: 'summary', data: { summary: 'An invoice is needed.' } })
       expect(await pool.query('SELECT "values" FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId]))
         .toEqual([{ values: { story: 'Need an invoice', ignored: 'unselected text' } }])
     } finally { await kernel.stop() }
