@@ -1,4 +1,4 @@
-import { aiFeatures, tenantAiSelectionSchema, WrongformApiError } from '@wrongform/sdk'
+import { aiFeatures, tenantAiSelectionInputSchema, WrongformApiError } from '@wrongform/sdk'
 import type { AiConnection, AiFeature, Revision, TenantAiSelection, TenantAiSettings } from '@wrongform/sdk'
 import { Button, Card, Field, Input, Select } from '@wrongform/ui'
 import { useId, useState } from 'react'
@@ -10,10 +10,15 @@ import { Link } from '../../router.js'
 
 const off = 'off'
 const pluginsPath = '/admin/settings/plugins'
+const modelGroupClass = 'm-0 grid min-w-0 gap-3 rounded-xl border border-solid border-(--wf-color-border) px-3 pb-3 sm:px-4'
 type Provider = TenantAiSettings['providers'][number]
 type FeatureTargets = Partial<NonNullable<TenantAiSelection['perFeature']>>
 type ModelTarget = NonNullable<FeatureTargets[AiFeature]>
-type ConnectionResult = { readonly target: 'default' | AiFeature; readonly result: AiConnection }
+type ConnectionResult = { readonly target: 'default' | 'fallback' | AiFeature; readonly result?: AiConnection }
+
+function savedFallback(selection: TenantAiSelection | null) {
+  return selection?.fallback ?? (selection?.fallbackModel ? { provider: selection.provider, model: selection.fallbackModel } : undefined)
+}
 
 function providerLabel(provider: Provider, locale: string) {
   return provider.name[locale] ?? provider.name[locale.split('-')[0] ?? locale] ?? provider.name.en ?? provider.id
@@ -57,11 +62,15 @@ function ConnectionStatus({ connection, model }: { readonly connection: AiConnec
   </div>
 }
 
-function FeatureModel({ feature, target, providers, connection, canEdit, canTest, busy, onChange, onRemove, onTest }: {
-  readonly feature: AiFeature
+function AssignedModel({ label, providerLabelText, removeLabel, target, providers, connection, error,
+  canEdit, canTest, busy, onChange, onRemove, onTest }: {
+  readonly label: string
+  readonly providerLabelText: string
+  readonly removeLabel: string
   readonly target: ModelTarget
   readonly providers: readonly Provider[]
   readonly connection: AiConnection | undefined
+  readonly error: unknown
   readonly canEdit: boolean
   readonly canTest: boolean
   readonly busy: boolean
@@ -75,10 +84,10 @@ function FeatureModel({ feature, target, providers, connection, canEdit, canTest
   const options = providers.map(option => ({ value: option.id, label: providerLabel(option, locale), disabled: !option.active }))
   if (!selected) options.push({ value: target.provider, label: target.provider, disabled: true })
 
-  return <fieldset className="m-0 grid min-w-0 gap-3 rounded-xl border border-solid border-(--wf-color-border) px-3 pb-3 sm:px-4">
-    <legend className="px-1 text-sm font-semibold">{t(`ai.feature.${feature}`)}</legend>
+  return <fieldset className={modelGroupClass}>
+    <legend className="px-1 text-sm font-semibold">{label}</legend>
     <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-      <Field label={t('ai.provider')} required>{control => <Select value={target.provider} options={options}
+      <Field label={providerLabelText} required>{control => <Select value={target.provider} options={options}
         disabled={!canEdit || busy} triggerProps={control} onValueChange={provider => onChange({ provider, model: '' })} />}</Field>
       <Field label={t('ai.model')} required>{control => <Input {...control} value={target.model}
         list={listId} maxLength={240} readOnly={!canEdit} disabled={busy || selected?.active !== true}
@@ -88,9 +97,10 @@ function FeatureModel({ feature, target, providers, connection, canEdit, canTest
     {!selected?.active && <p className="m-0 text-sm text-(--wf-color-muted)">{t('ai.inactive')}</p>}
     {canEdit && <div className="flex flex-wrap gap-2">
       <Button variant="secondary" disabled={!canTest || busy} onClick={onTest}>{t('ai.test')}</Button>
-      <Button variant="ghost" disabled={busy} onClick={onRemove}>{t('ai.useDefault')}</Button>
+      <Button variant="ghost" disabled={busy} onClick={onRemove}>{removeLabel}</Button>
     </div>}
     {connection && <ConnectionStatus connection={connection} model={target.model} />}
+    <RequestError error={error} />
   </fieldset>
 }
 
@@ -103,7 +113,7 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
   const [settings, setSettings] = useState(initial)
   const [provider, setProvider] = useState(initial.value.selection?.provider ?? off)
   const [model, setModel] = useState(initial.value.selection?.model ?? '')
-  const [fallback, setFallback] = useState(initial.value.selection?.fallbackModel ?? '')
+  const [fallback, setFallback] = useState(() => savedFallback(initial.value.selection))
   const [featureTargets, setFeatureTargets] = useState<FeatureTargets>(initial.value.selection?.perFeature ?? {})
   const [key, setKey] = useState('')
   const [connection, setConnection] = useState<ConnectionResult>()
@@ -112,6 +122,9 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
   const { run, busy, error } = useAction()
   const modelOptions = useId()
   const stored = settings.value.selection
+  const currentFallback = savedFallback(stored)
+  const fallbackDirty = fallback?.provider !== currentFallback?.provider || fallback?.model.trim() !== currentFallback?.model
+  const activeProviders = settings.value.providers.filter(option => option.active)
   const selected = settings.value.providers.find(option => option.id === provider)
   const defaultConnection = connection?.target === 'default' ? connection.result : undefined
   const featureTargetsDirty = aiFeatures.some(feature => {
@@ -119,18 +132,22 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
     const saved = stored?.perFeature?.[feature]
     return draft?.provider !== saved?.provider || draft?.model.trim() !== saved?.model
   })
-  const parsed = tenantAiSelectionSchema.safeParse({
-    provider, model, ...(fallback.trim() && { fallbackModel: fallback }),
+  const preserveLegacyFallback = !fallbackDirty && !stored?.fallback && stored?.fallbackModel && provider === stored.provider
+  const parsed = tenantAiSelectionInputSchema.safeParse({
+    provider, model,
+    ...(preserveLegacyFallback ? { fallbackModel: stored.fallbackModel } : (fallback || currentFallback) && { fallback: fallback ?? null }),
     ...(featureTargetsDirty && { perFeature: featureTargets }),
   })
   const dirty = provider !== (stored?.provider ?? off) || model.trim() !== (stored?.model ?? '') ||
-    fallback.trim() !== (stored?.fallbackModel ?? '') || key.trim() !== '' || featureTargetsDirty
+    fallbackDirty || key.trim() !== '' || featureTargetsDirty
+  const fallbackActive = activeProviders.some(option => option.id === fallback?.provider)
   const inactiveTarget = aiFeatures.some(feature => {
     const target = featureTargets[feature]
     return target && !settings.value.providers.some(option => option.id === target.provider && option.active)
   })
   const canTest = canEdit && !dirty && !!stored && selected?.active === true
-  const canSave = canEdit && !busy && !conflict && dirty && (provider === off || (selected?.active && !inactiveTarget && parsed.success))
+  const canSave = canEdit && !busy && !conflict && dirty &&
+    (provider === off || (selected?.active && !inactiveTarget && (!fallback || fallbackActive) && parsed.success))
   const options = [{ value: off, label: t('ai.off') }, ...settings.value.providers.map(value => ({
     value: value.id, label: providerLabel(value, locale),
   })), ...(provider !== off && !selected ? [{ value: provider, label: provider }] : [])]
@@ -138,7 +155,6 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
   function choose(value: string) {
     setProvider(value)
     setModel(value === stored?.provider ? stored.model : '')
-    setFallback(value === stored?.provider ? stored.fallbackModel ?? '' : '')
     setKey('')
     setConnection(undefined)
     setSaved(false)
@@ -149,11 +165,13 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
     if (!canSave || provider !== off && !parsed.success) return
     const selection = parsed.success && provider !== off ? parsed.data : null
     void run(async () => {
+      setConnection(undefined)
       try {
         const value = await client.updateTenantAiSettings({
           selection, ...(key.trim() && selection && canManagePlugins && { apiKey: key.trim() }),
         }, settings.etag)
         setSettings(value)
+        setFallback(savedFallback(value.value.selection))
         setFeatureTargets(value.value.selection?.perFeature ?? {})
         setKey('')
         setConnection(undefined)
@@ -163,6 +181,12 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
         throw failure
       }
     })
+  }
+
+  function changeFallback(target?: ModelTarget) {
+    setFallback(target)
+    setConnection(undefined)
+    setSaved(false)
   }
 
   function changeFeature(feature: AiFeature, target?: ModelTarget) {
@@ -178,8 +202,10 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
 
   function checkConnection(target: ConnectionResult['target']) {
     void run(async () => {
-      setConnection(undefined)
-      const result = target === 'default' ? await client.testTenantAiConnection() : await client.testAiFeatureConnection(target)
+      setConnection({ target })
+      const request = target === 'default' ? client.testTenantAiConnection()
+        : target === 'fallback' ? client.testAiFallbackConnection() : client.testAiFeatureConnection(target)
+      const result = await request
       setConnection({ target, result })
     })
   }
@@ -200,25 +226,33 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
             setSettings(await client.tenantAiSettings())
           })}>{t('ai.activate')}</Button>}
         </div>}
-        {provider !== off && <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+        {provider !== off && <>
           <Field label={t('ai.model')} required>{control => <Input {...control} value={model}
             list={modelOptions} maxLength={240} readOnly={!canEdit} disabled={busy || selected?.active !== true} onChange={event => {
               setModel(event.target.value)
-              setSaved(false)
-            }} />}</Field>
-          <Field label={t('ai.fallback')}>{control => <Input {...control} value={fallback}
-            list={modelOptions} maxLength={240} readOnly={!canEdit} disabled={busy || selected?.active !== true} onChange={event => {
-              setFallback(event.target.value)
+              setConnection(undefined)
               setSaved(false)
             }} />}</Field>
           <datalist id={modelOptions}>{defaultConnection?.models.map(option => <option key={option.id} value={option.id} />)}</datalist>
-        </div>}
+        </>}
         {selected?.active && selected.key !== 'unavailable' && (canEdit && canManagePlugins
           ? <Field label={t('ai.key')} description={t(selected.key === 'set' ? 'ai.keyStored' : 'ai.keyMissing')}>
             {control => <Input {...control} type="password" autoComplete="new-password" value={key} maxLength={4_096}
               disabled={busy} onChange={event => { setKey(event.target.value); setSaved(false) }} />}
           </Field>
           : <p className="m-0 text-sm text-(--wf-color-muted)">{t(selected.key === 'set' ? 'ai.keyStored' : 'ai.keyMissing')}</p>)}
+        {provider !== off && fallback && <AssignedModel label={t('ai.fallback')} providerLabelText={t('ai.fallbackProvider')}
+          target={fallback} providers={settings.value.providers} removeLabel={t('ai.removeFallback')}
+          canEdit={canEdit} canTest={canTest && fallbackActive} busy={busy}
+          connection={connection?.target === 'fallback' ? connection.result : undefined}
+          error={connection?.target === 'fallback' ? error : undefined}
+          onChange={changeFallback} onRemove={() => changeFallback()} onTest={() => checkConnection('fallback')} />}
+        {provider !== off && !fallback && canEdit && activeProviders.length > 0 && <fieldset className={modelGroupClass}>
+          <legend className="px-1 text-sm font-semibold">{t('ai.fallback')}</legend>
+          <Field label={t('ai.fallbackProvider')}>{control => <Select value="" placeholder={t('ai.chooseFallback')}
+            triggerProps={control} disabled={busy} onValueChange={provider => changeFallback({ provider, model: '' })}
+            options={activeProviders.map(option => ({ value: option.id, label: providerLabel(option, locale) }))} />}</Field>
+        </fieldset>}
         {provider !== off && <section className="grid min-w-0 gap-3 border-t border-(--wf-color-border) pt-4">
           <div className="grid gap-1">
             <h2 className="m-0 text-base font-semibold">{t('ai.featureModels')}</h2>
@@ -226,9 +260,11 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
           </div>
           {aiFeatures.map(feature => {
             const target = featureTargets[feature]
-            return target && <FeatureModel key={feature} feature={feature} target={target} providers={settings.value.providers}
+            return target && <AssignedModel key={feature} label={t(`ai.feature.${feature}`)} providerLabelText={t('ai.provider')}
+              removeLabel={t('ai.useDefault')} target={target} providers={settings.value.providers}
               canEdit={canEdit} canTest={canTest && settings.value.providers.some(option => option.active && option.id === target.provider)}
               busy={busy} connection={connection?.target === feature ? connection.result : undefined}
+              error={connection?.target === feature ? error : undefined}
               onChange={value => changeFeature(feature, value)} onRemove={() => changeFeature(feature)}
               onTest={() => checkConnection(feature)} />
           })}
@@ -246,12 +282,14 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
           <Button variant="secondary" disabled={busy} onClick={() => void run(async () => {
             const value = await client.tenantAiSettings()
             setSettings(value)
+            if (!fallbackDirty) setFallback(savedFallback(value.value.selection))
             if (!featureTargetsDirty) setFeatureTargets(value.value.selection?.perFeature ?? {})
             setConflict(false)
             setConnection(undefined)
           })}>{t('ai.reload')}</Button>
         </div>}
-        {!(error instanceof WrongformApiError && error.code === 'conflict.stale') && <RequestError error={error} />}
+        {(!connection || connection.target === 'default') && !(error instanceof WrongformApiError && error.code === 'conflict.stale') &&
+          <RequestError error={error} />}
         {saved && <p role="status" className="m-0 text-sm">{t('ai.saved')}</p>}
         {canEdit && <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" disabled={!canSave}>{t('settings.save')}</Button>

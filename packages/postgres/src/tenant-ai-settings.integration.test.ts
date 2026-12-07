@@ -15,6 +15,8 @@ const pluginId = 'fixture-ai'
 const provider = `${pluginId}/chat`
 const selection = { provider, model: 'project-model', fallbackModel: 'project-backup' }
 const key = 'fixture-settings-key'
+const backupId = 'fixture-ai-backup'
+const backup = { provider: backupId + '/chat', model: 'backup-model' }
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages organization AI settings and stores an authorized provider key atomically', async () => {
   await withTestDatabase(async ({ pool }) => {
@@ -120,6 +122,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages organization A
       expect(audit.map(row => row.type)).toEqual(['plugin.secret_updated', 'tenant.ai_settings_updated', 'tenant.ai_settings_updated'])
       expect(JSON.stringify(audit)).not.toContain(key)
 
+      const backupLabel = { en: 'Fixture Backup' }
+      await pool.query(`
+        INSERT INTO core.plugin_installations (plugin_id, version, status, trust, manifest)
+        VALUES ($1,'1.0.0','installed','core',$2::jsonb)
+      `, [backupId, { displayName: backupLabel }])
+      await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1, $2, true)', [tenantId, backupId])
+      kernel.configurations.register(parsePluginManifest({
+        id: backupId, version: '1.0.0', engine: '*', trust: 'core', author: 'WrongForm', license: 'MIT',
+        displayName: backupLabel, description: backupLabel, entries: {}, integrity: {}, configScope: 'tenant', config: { type: 'object' },
+      }), v.strictObject({}))
+      const backupChat = vi.fn(async function* () { yield { type: 'done' } as const })
+      kernel.registries.aiProviders.registerForReload(backupId, {
+        name: 'chat', configSchema: v.strictObject({}), async listModels() { return [{ id: backup.model, local: true }] },
+        chat: backupChat,
+      })
       const shared = await loadBrowserAssets(fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)))
       const assets = createPluginAssets({ kernel, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
       const adminSpa = await loadAdminSpa(fileURLToPath(new URL('../../../apps/admin/dist/', import.meta.url)), assets)
@@ -132,6 +149,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages organization A
         await exerciseAiSettingsInBrowser(base, cookie, csrfToken)
         expect(await kernel.secrets?.get({ tenantId, owner: pluginId, name: 'api-key' })).toBe('browser-fixture-key')
         expect(chat).not.toHaveBeenCalled()
+        expect(backupChat).not.toHaveBeenCalled()
       } finally { await server.stop() }
     } finally { await kernel.stop() }
   })
@@ -345,6 +363,25 @@ async function exerciseAiSettingsInBrowser(base: string, cookie: string, csrfTok
     await browserExpect(assignment).toHaveCount(0)
     expect((await (await page.request.get(path)).json()).selection.perFeature).toEqual({})
 
+    const backupGroup = page.getByRole('group', { name: 'Fallback model', exact: true })
+    await backupGroup.getByRole('combobox', { name: 'Fallback provider' }).press('Enter')
+    await page.getByRole('option', { name: 'Fixture Backup' }).click()
+    await backupGroup.getByRole('combobox', { name: /^Model\b/u }).fill(backup.model)
+    const testBackup = backupGroup.getByRole('button', { name: 'Test connection' })
+    await browserExpect(testBackup).toBeDisabled()
+    await save.click()
+    await browserExpect(testBackup).toBeEnabled()
+    const backupRequest = page.waitForRequest(request => request.url() === base + '/api/v1/ai/connection?target=fallback')
+    await testBackup.click()
+    expect((await backupRequest).method()).toBe('POST')
+    await browserExpect(backupGroup.getByRole('status')).toContainText('Local')
+    expect((await (await page.request.get(path)).json()).selection.fallback).toEqual(backup)
+    expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+    await backupGroup.getByRole('button', { name: 'Remove fallback' }).click()
+    await save.click()
+    await browserExpect(page.getByText('AI settings saved.')).toBeVisible()
+    expect((await (await page.request.get(path)).json()).selection.fallback).toBeUndefined()
+
     const tag = (await page.request.get(path)).headers().etag ?? expect.unreachable('Missing settings ETag')
     expect((await page.request.patch(path, {
       headers: { 'If-Match': tag, 'X-WF-CSRF': csrfToken }, data: { selection: { ...selection, model: 'newer-model' } },
@@ -354,9 +391,12 @@ async function exerciseAiSettingsInBrowser(base: string, cookie: string, csrfTok
     await browserExpect(page.getByRole('alert')).toContainText('Someone changed these AI settings.')
     await page.getByRole('button', { name: 'Load latest settings' }).click()
     await browserExpect(model).toHaveValue('browser-model')
+    await browserExpect(backupGroup.getByRole('combobox', { name: /^Model\b/u })).toHaveValue(selection.fallbackModel)
     await save.click()
     await browserExpect(page.getByText('AI settings saved.')).toBeVisible()
-    expect((await (await page.request.get(path)).json()).selection).toEqual({ provider, model: 'browser-model', perFeature: {} })
+    expect((await (await page.request.get(path)).json()).selection).toEqual({
+      provider, model: 'browser-model', fallbackModel: selection.fallbackModel, perFeature: {},
+    })
     expect(errors).toEqual([])
     expect(policyViolations).toEqual([])
   } finally { await browser.close() }
