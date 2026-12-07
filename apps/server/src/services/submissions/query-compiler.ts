@@ -129,8 +129,8 @@ function compileLeaf(condition: Leaf, column: Expression, bind: Bind): string {
   }
 }
 
-export function compileSubmissionQuery(input: Query, catalog: ReadonlyMap<QueryField, SubmissionQueryField>,
-  prefix: readonly SqlParameter[] = []) {
+export function createSubmissionQueryCompiler(catalog: ReadonlyMap<QueryField, SubmissionQueryField>,
+  prefix: readonly SqlParameter[], restrict?: (field: QueryField, column: Expression, bind: Bind) => Expression) {
   const parameters = [...prefix]
   function bind(value: SqlParameter) {
     parameters.push(value)
@@ -144,8 +144,9 @@ export function compileSubmissionQuery(input: Query, catalog: ReadonlyMap<QueryF
     const known = expressions.get(field)
     if (known) return known
     const compiled = expression(lookup(field, operation), bind)
-    expressions.set(field, compiled)
-    return compiled
+    const restricted = restrict?.(field, compiled, bind) ?? compiled
+    expressions.set(field, restricted)
+    return restricted
   }
   function condition(node: Cond): string {
     if ('and' in node) return `(${node.and.map(condition).join(' AND ')})`
@@ -153,6 +154,12 @@ export function compileSubmissionQuery(input: Query, catalog: ReadonlyMap<QueryF
     if ('not' in node) return `(${condition(node.not)}) IS NOT TRUE`
     return `(${compileLeaf(node, column(node.field, node.op), bind)})`
   }
+  return { bind, lookup, column, condition, parameters }
+}
+
+export function compileSubmissionQuery(input: Query, catalog: ReadonlyMap<QueryField, SubmissionQueryField>,
+  prefix: readonly SqlParameter[] = []) {
+  const { lookup, column, condition, parameters } = createSubmissionQueryCompiler(catalog, prefix)
   for (const field of input.columns ?? []) lookup(field, 'columns')
   const where = input.filter ? condition(input.filter) : 'TRUE'
   const orderKeys = (input.sort?.length ? input.sort : [{ field: 'createdAt', dir: 'desc' }] as const).map(({ field, dir }) => {

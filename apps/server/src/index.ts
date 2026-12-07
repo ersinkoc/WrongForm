@@ -74,6 +74,8 @@ export { createResponseRetentionJob, startResponseRetentionWorker } from './serv
 export { createPrivacyExportJob } from './services/gdpr/export-job.js'
 export { createInboxActionRoutes } from './services/submissions/inbox-actions.js'
 export { createSubmissionListRoute } from './services/submissions/list.js'
+export { submissionAggregateCatalog } from './services/submissions/aggregate-catalog.js'
+export { readSubmissionAggregate } from './services/submissions/aggregate-compiler.js'
 export { createSavedViewRoutes } from './services/submissions/saved-views.js'
 export { createFormLinkRoutes } from './services/links/link-routes.js'
 export { createRuntimeLinkRoutes } from './services/links/runtime-link-routes.js'

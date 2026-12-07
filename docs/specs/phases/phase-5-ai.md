@@ -190,7 +190,7 @@ Toplama sözleşmesi Faz 3 alan ve filtre adlarını kullanır. En çok iki fark
 1. Soru + form alan kataloğu (key, etiket, tip, seçenekler — **değer yok**) → model `{ query: AggregateQuery, chart: 'bar' | 'line' | 'pie' | 'table', title }`.
 2. vld doğrulaması + Faz 3 derleyicisinin toplama uzantısıyla SQL; `statement_timeout` 5 sn.
 3. Sonuç tablosu (sadece toplu sayılar ve grup etiketleri) modele ikinci çağrıda verilir → kısa yanıt metni.
-4. Ham submission satırları modele **asla** gönderilmez; grup boyutu 3'ten küçük gruplar "< 3" olarak maskelenir (yeniden kimliklendirme riskine karşı; tenant ayarıyla kapatılabilir).
+4. Ham yanıt satırları modele **asla** gönderilmez. 1–2 kayıt içeren grupların etiketleri ve değerleri sonuçtan çıkarılır ve yalnız `suppressed` işareti gösterilir. Alan kullanan metrikte üçten az katkı varsa hücre `null` olur. Bu sürümde eşik her kuruluşta uygulanır. Bkz. [ADR 0602](../../adr/0602-aggregate-disclosure-rules.md).
 5. Sonuç bir dashboard'a widget olarak eklenebilir (Faz 8).
 
 ### 2.5 Kota, maliyet, BYOK
@@ -479,7 +479,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T11 — Veriye soru sorma
 - [ ] Durum
-- Bağımlılık: P5-T02, P5-T11a
+- Bağımlılık: P5-T02, P5-T11a, P5-T11b
 - Referans: §2.4.g
 - Dosyalar: `packages/schema/src/aggregate.ts`, `apps/server/src/services/submissions/aggregate-compiler.ts`, `apps/server/src/services/ai/ask.ts`, `apps/admin/src/pages/inbox/ask-panel.tsx`
 - İş: toplama dili ve derleyicisi, iki aşamalı çağrı, küçük grup maskesi, grafik çizimi (kendi SVG grafik bileşenlerimiz `packages/ui/src/charts/*`: bar, line, pie, table).
@@ -492,6 +492,15 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: `packages/schema/src/aggregate.ts` ve sözleşme testleri
 - Kabul kriterleri: Faz 3 filtresi aynı denetimden geçer. Boyut, metrik ve sınır kısıtları uygulanır. Sonuçta bulunmayan veya belirsiz sıralama alanları reddedilir. Satır sayımı alan istemez. Diğer metrikler alan ister.
 - Doğrulama: 13 odaklı test filtre, uç değer, belirsiz adlar ve model girdisine çevrilen JSON Schema başvurularını sınadı. 2322 genel test ve altı süre testi geçti.
+
+### P5-T11b — Toplama planını yanıt kapsamıyla sınırla
+- [x] Durum
+- Bağımlılık: P5-T11a
+- Referans: §2.4.g, `07 §4.8`, ADR 0602
+- Dosyalar: `apps/server/src/services/submissions/{aggregate-catalog,aggregate-compiler,query-compiler}.ts` ve testleri
+- İş: Faz 3 filtre derleyicisini paylaş. Kuruluş, form, çalışma alanı ve güncel yayın kapsamını sunucu belirler. Form alanı kullanılan sorgular güncel yayındaki yanıtlarla sınırlıdır. Silinmiş ve anonimleştirilmiş yanıtları dışla.
+- Kabul kriterleri: Yalnız izinli tarih, sayı, boolean ve sonlu kategoriler kullanılabilir. Kişisel, analitikten hariç ve metin alanları reddedilir. Tarih boyutları UTC'de gruplanır. Bilinmeyen kategori değerleri açığa çıkmaz. Küçük grup ve metrik maskesi sıralama ve sınırdan önce işler. PostgreSQL testi kapsama ve ifşa sınırlarını doğrular.
+- Doğrulama: 35 odaklı sözleşme ve derleyici testi geçti. PostgreSQL üzerinde çalışma alanı, yayın, geçersiz değer, küçük grup ve boş metrik sınırları doğrulandı. 2334 genel test ve altı süre testi geçti.
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [ ] Durum

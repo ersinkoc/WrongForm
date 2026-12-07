@@ -1,5 +1,6 @@
 import { v } from '@oxog/vld'
 import { conditionSchema, queryFieldSchema } from './query.js'
+import type { Cond, QueryField } from './query.js'
 
 const metricAlias = v.string().regex(/^[a-z][a-zA-Z0-9_]{0,47}$/u)
   .refine(alias => alias !== 'constructor' && alias !== 'prototype', 'Choose an available metric alias.')
@@ -11,10 +12,22 @@ const metrics = v.array(v.union([
   v.strictObject({ op: v.enum(['sum', 'avg', 'min', 'max', 'countDistinct']), field: queryFieldSchema, as: metricAlias }),
 ])).min(1).max(8)
 const sort = v.array(v.strictObject({
-  by: v.union([metricAlias, queryFieldSchema]), dir: v.enum(['asc', 'desc']),
+  by: v.string().min(1), dir: v.enum(['asc', 'desc']),
 })).max(10)
 
-export const aggregateQuerySchema = v.strictObject({
+type Measure =
+  | { readonly op: 'count'; readonly field?: QueryField | undefined; readonly as: string }
+  | { readonly op: 'sum' | 'avg' | 'min' | 'max' | 'countDistinct'; readonly field: QueryField; readonly as: string }
+
+interface AggregatePlan {
+  readonly filter?: Cond | undefined
+  readonly groupBy?: readonly { readonly field: QueryField; readonly bucket?: 'day' | 'week' | 'month' | 'year' | undefined }[] | undefined
+  readonly metrics: readonly Measure[]
+  readonly sort?: readonly { readonly by: string; readonly dir: 'asc' | 'desc' }[] | undefined
+  readonly limit: number
+}
+
+export const aggregateQuerySchema: v.Schema<AggregatePlan, unknown, unknown> = v.strictObject({
   filter: conditionSchema.exactOptional(), groupBy: dimensions.exactOptional(), metrics, sort: sort.exactOptional(),
   limit: v.number().int().min(1).max(100).default(100),
 }).refine(query => {
