@@ -532,11 +532,12 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Gerçek PostgreSQL üzerinde üretim ve Vite kipinde iki Chromium akışı yeniden denemeyi, canlı taslağı, yetkiyi ve yayın denetiminden bağımsızlığı doğruladı. Yeni kuruluş varsayılanı gerçek PostgreSQL ile sınandı. 2391 genel ve altı süre testi geçti.
 
 ### P5-T07c — Gizlilik ve para hesabı için yerel önerileri tamamla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T07b
 - Referans: §2.4.c, `05 §5`, `06 §4`, ADR 0617
 - Dosyalar: `plugins/core-lints/src/builder*`, SDK builder lint sözleşmesi, editör katalog bağlantısı
 - Kabul kriterleri: Hassas alan işareti ile etkin tip ve sürümün PII işareti tanınır. Kullanılamayan onay kutusu öneriyi kaldırmaz. Geçerli onay metni yeterlidir. Yuvarlanmayan çarpma ve bölmeler para hesabında öneri verir. Korunan hesap, basit değer ve ayrıştırılamayan ara taslak öneri üretmez.
+- Doğrulama: Yedi eklenti testi ve paket uygunluk denetimi geçti. Gerçek PostgreSQL üzerinde üretim ve Vite kipinde iki Chromium akışı katalog PII işareti ile onay kutusunu doğruladı. 2397 genel ve altı süre testi geçti.
 
 ### P5-T08 — Çeviri
 - [ ] Durum
@@ -556,11 +557,12 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Üçer odaklı test Node ve Chromium’da geçti. 2391 genel ve altı süre testi geçti.
 
 ### P5-T08b — Formun çevrilebilir metinlerini ortak kaynaktan çıkar
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T08a
 - Referans: §2.4.d, `04 §2, §4–5`, ADR 0618
 - Dosyalar: `packages/schema/src/checks/*`, `packages/builder-core/src/ai/translation-sources*.ts`
 - Kabul kriterleri: Sayfa, alan, doğrulama, seçenek, onay, baskı ve durum metinleri deterministik yol ve kaynakla bulunur. Sadece etkin katalogdaki belirtilen tip/sürüm katkıları eklenir. Boş, veri veya ifade değerleri dışarıda kalır. Varsayılan dil ve hedef dil değerleri ayrı kalır. Mevcut yerelleştirme tanıları korunur.
+- Doğrulama: Yapısal doğrulama ve metin taraması Node ve Chromium’da toplam 18 odaklı testten geçti. 2397 genel ve altı süre testi geçti.
 
 ### P5-T09 — PDF şablonu üretimi
 - [ ] Durum
