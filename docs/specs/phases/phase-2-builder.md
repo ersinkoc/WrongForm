@@ -211,6 +211,7 @@ interface BuilderStore {
 - **Eklenti genişletmeleri:** `builderPanels` (sol/sağ panele sekme), `builderLints` (linter kuralları), `palette.add`.
 - **Giriş:** Form ayrıntısındaki düzenleyici bağlantısı `/admin/forms/:formId/builder` belgesini açar. Yetkili oturumun etkin eklentilerinden `builder` ve `runtime` modülleri aynı import map'e eklenir. Canvas, kayıtlı runtime denetimlerini kullanır. Standart Docker kurulumunda `core-fields` paketlenir. Bu sürüm kuruluysa yeni kuruluşun alan paleti oluşturma işlemi sırasında açılır. Bkz. [ADR 0156](../../adr/0156-builder-entry-and-plugin-modules.md) ve [ADR 0157](../../adr/0157-default-core-fields-on-provision.md).
 - **Çalışma alanı:** Tasarım ve önizleme Radix sekmeleriyle aynı üst çubukta geçilir. Kart, tasarımda işaretçi ve klavyeyle seçilebilir. Dar ekranda palet ve ayarlar tuvalin üstüne dialog olarak açılır. Etiket, yer tutucu, koşulsuz zorunluluk, alan genişliği ve sayfa ekleme mevcut taslak işlemleriyle kaydedilir. Önizleme 390, 768 ve doğal genişlikte yalnız tarayıcı belleğinde doldurulur. Bkz. [ADR 0161](../../adr/0161-designed-form-workspace.md).
+- **Form adı:** AI eylemleri açıkken orta ve geniş ekranlarda görünüm sekmeleri ayrı satıra geçerek form adına yer açar. Masaüstünde sekme grubu doğal genişliğinde kalır. Bkz. [ADR 0693](../../adr/0693-builder-toolbar-document-title.md).
 - **Alan metni:** Etiket ile yer tutucu arasında geçerken değişiklikler aynı yerel düzenlemede kalır. Odak metin grubundan çıkınca geçerli değişiklikler birlikte kaydolur. Bkz. [ADR 0185](../../adr/0185-save-field-text-on-blur.md).
 - **Açıklama ve yardım:** Alanın Genel ayarlarında isteğe bağlı metinler katlanabilir grupta düzenlenir. Etiket ve yer tutucuyla aynı taslak işleminde kaydolur. Önizleme açıklamaları alanla erişilebilir olarak ilişkilendirir. Bkz. [ADR 0194](../../adr/0194-field-guidance.md).
 - **Masaüstü yan panelleri:** Palet ve ayarlar kaydırılan tuvalin yanında, üst çubuğun altında görünür kalır. İçerikleri bağımsız kayar. Ana hat öğesi seçildiğinde kart görünür alana gelir. Bkz. [ADR 0190](../../adr/0190-stick-editor-panels.md).
@@ -1178,6 +1179,14 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - İş: Masaüstünde görünüm sekmeleri ve eylemlerin çakışmasını kaldır. 390 pikselde üç sekmeyi ve yayını tek satırlı gruplarında tut.
 - Kabul kriterleri: 1.440 ve 1.120 pikselde kayıt durumu görünüm sekmeleriyle örtüşmez. 390 pikselde üç sekme aynı satırdadır ve yayın eylemi araç çubuğuna sığar.
 - Doğrulama: Düzeltme öncesi üretim ve Vite kaydın sekmelerle 39 piksel örtüştüğünü gösterdi. Düzeltme sonrası iki geometri ve sohbet, iki komut ve bir kısa eşzamanlı düzenleme/yayın koşusu geçti. `pnpm verify --maxWorkers=2` ile 1.701 test ve SDK API denetimi geçti.
+
+### P2-T08az1 — AI araçlarıyla birlikte form adını görünür tut
+- [x] Durum
+- Bağımlılık: P2-T08az
+- Referans: §2.6, ADR 0693
+- Dosyalar: builder üst çubuk stilleri ve Chromium geometrisi
+- Kabul kriterleri: 1.440 ve 1.120 pikselde form adı görünür, sekmeler doğal genişliğinde kalır ve kayıt durumu sekmelerle örtüşmez. 390 pikselde form adı ile yayın düğmesi görünür ve sekmeler tek satırda kalır.
+- Doğrulama: Üretim ve Vite Chromium senaryoları geçti. 1.440 piksel Türkçe ekran görüntüsünde örnek form başlığı tam göründü. Temiz Docker kurulumunda tarayıcıdan giriş ve yeniden başlatma geçti. `pnpm verify --maxWorkers=2` ile 2.483 genel test ve altı süre testi geçti.
 
 ### P2-T08ba — Dar ekrana geçişte ilk alan seçimi
 - [x] Durum

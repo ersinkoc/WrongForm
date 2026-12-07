@@ -1291,13 +1291,17 @@ async function checkAiCommand(page: Page, canvas: Locator, remote: ReturnType<ty
 async function checkAiToolbarLayout(page: Page) {
   const tabs = page.getByRole('tablist', { name: 'Editor views', exact: true })
   const saved = page.getByText('Draft saved', { exact: true })
+  const title = page.getByRole('heading', { name: 'Realtime form', exact: true })
   for (const width of [1440, 1120]) {
     await page.setViewportSize({ width, height: 900 })
     const [views, status] = await Promise.all([tabs.boundingBox(), saved.boundingBox()])
     if (!views || !status) throw new Error('Expected the editor tabs and save state')
-    expect(Math.round(views.x + views.width)).toBeLessThanOrEqual(Math.round(status.x))
+    expect(await title.evaluate(element => element.scrollWidth - element.clientWidth), `form title at ${width}px`).toBeLessThanOrEqual(1)
+    expect(views.y).toBeGreaterThanOrEqual(status.y + status.height)
+    expect(views.width).toBeLessThan(width / 2)
   }
   await page.setViewportSize({ width: 390, height: 900 })
+  await browserExpect(title).toBeVisible()
   const rows = await tabs.getByRole('tab').evaluateAll(elements => elements.map(element => Math.round(element.getBoundingClientRect().top)))
   expect(new Set(rows).size).toBe(1)
   const [status, publish] = await Promise.all([saved.boundingBox(), page.getByRole('button', { name: 'Publish', exact: true }).boundingBox()])

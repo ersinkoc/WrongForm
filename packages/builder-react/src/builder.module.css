@@ -337,10 +337,13 @@
     border-radius: 1.35rem 1.35rem 0 0;
   }
 }
-@media (max-width: 62rem) {
+@media (max-width: 95rem) {
   .toolbar[data-ai-chat] { grid-template-columns: minmax(0, 1fr) auto; }
   .toolbar[data-ai-chat] .toolbarActions { grid-column: 2; grid-row: 1; }
-  .toolbar[data-ai-chat] .modeTabs { grid-column: 1 / -1; }
+  .toolbar[data-ai-chat] .modeTabs { grid-column: 1 / -1; justify-self: start; }
+}
+@media (max-width: 62rem) {
+  .toolbar[data-ai-chat] .modeTabs { justify-self: stretch; }
   .toolbar[data-ai-chat] .modeTabs button { flex: 1 1 0; }
 }
 @media (max-width: 46rem) {
