@@ -202,6 +202,8 @@ interface FormAiSettings {
 - **Classify:** tek etiket + güven puanı; `applyAsTag` ise etiket eklenir; Faz 6'da workflow koşullarında `$submission.ai.classification` olarak kullanılabilir.
 - PII koruması (§2.2) bu özelliklerde zorunlu olarak devrededir.
 
+Özet ve sınıflandırma için metin çözümleyici bağlı yayındaki yapılandırılmış kök alanları etkin alan tipleriyle eşleştirir. Dolu metin değerleri yalnız korumalı yanıt yükünde iletilir. Hassas veya alan tipi PII bildiren her değer bu yükte işaretlenir. Yanıt verisi 32 KiB ve yapılandırılmış model çıktısı 16 KiB ile sınırlıdır. Özet belirlenen azami kelime sayısını aşamaz. Sınıflandırma tek bir kayıtlı etiket anahtarı ve 0–1 güven puanı döndürür. Bkz. [ADR 0659](../../adr/0659-submission-text-analysis.md).
+
 #### g) Veriye soru sorma (`data.ask`)
 
 ```ts
@@ -936,6 +938,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: `packages/schema` (FormAiSettings), `apps/server/src/services/ai/submission/*`, `apps/admin/src/pages/inbox/ai-panel.tsx`, builder'da form AI ayarları
 - İş: üç özellik, otomatik çalıştırma, öneri uygulama, inbox paneli.
 - Kabul kriterleri: Eval eşikleri; `autoApply: false` iken değerler değişmez.
+
+### P5-T10a — Yanıt metninden özet ve sınıflandırma üret
+- [x] Durum
+- Bağımlılık: P5-T02, P5-T03
+- Referans: §2.2, §2.4.f, ADR 0659
+- Dosyalar: `apps/server/src/services/ai/submission/`, özet ve sınıflandırma istemleri
+- Kabul kriterleri: Yalnız yayında yapılandırılan, tipi etkin ve dolu olan metinler korumalı yüke girer. Hassas alan işaretleri korunur. Tamamlanmamış, taşan veya tür ve ayar sınırlarını aşan yanıt reddedilir. Geçerli sonuç tek etiket veya kelime sınırına uyan özet döndürür.
+- Doğrulama: Yapılandırılmış giriş ve sonuç denetimlerinin üç testi, sunucu typecheck ve lint geçti.
 
 ### P5-T11 — Veriye soru sorma
 - [ ] Durum
