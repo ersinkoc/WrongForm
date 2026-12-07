@@ -653,11 +653,12 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: İki gerçek PostgreSQL belge senaryosu geçti. Yetki, dil, revizyon ve etkin katkı denetimleri modelden önce çalıştı. Öneri gerçek belge önizleme işleyicisinden geçti ve kayıt oluşturmadı.
 
 ### P5-T09c — PDF tasarımcısında AI önerisini yeni taslakta aç
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T09b
 - Referans: §2.4.e, ADR 0630
 - Dosyalar: PDF tasarımcısı, AI talimat iletişim kutusu, Chromium
 - Kabul kriterleri: Yalnız yetkili kullanıcı AI iletişim kutusunu açar. Üretim iptal edilebilir ve öneri açılana kadar tasarım değişmez. Öneri yeni önizlemede görünür ve yalnız yayımlama eylemi bir şablon kaydeder. Eski yayımlanan sürüm değişmez. Mobilde taşma ve klavye odağı kaybı olmaz.
+- Doğrulama: 390 piksel Chromium testi iptal ve klavye odağını doğruladı. Paketli demo ayrı bir düzeni gerçek Chromium ile önizleyip yayımladı ve önceki sürümü korudu. Ortak doğrulamada 2414 genel ve altı süre testi geçti.
 
 ### P5-T10 — Submission AI
 - [ ] Durum

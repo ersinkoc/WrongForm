@@ -506,10 +506,11 @@ async function checkSuggestions(page: Page, canvas: Locator, saved: Locator, rem
   const editorLabel = page.getByRole('textbox', { name: 'Field label', exact: true })
   const assets = /\/_plugins\/core-lints\/[^/]+\/builder\.js(?:\?|$)/u
   let loads = 0
-  let modelRequests = 0
+  const modelRequests: string[] = []
   page.on('request', request => {
     if (assets.test(request.url())) loads++
-    if (new URL(request.url()).pathname.includes('/ai/')) modelRequests++
+    const path = new URL(request.url()).pathname
+    if (/^\/api\/v1\/(?:ai|forms\/[^/]+\/ai)\//u.test(path)) modelRequests.push(path)
   })
   const blocked = (route: Route) => route.fulfill({ status: 503 })
   await page.route(assets, blocked)
@@ -573,7 +574,7 @@ async function checkSuggestions(page: Page, canvas: Locator, saved: Locator, rem
   await browserExpect(canvas).toBeVisible()
   await browserExpect(suggestions).toHaveCount(0)
   expect(loads).toBeGreaterThan(0)
-  expect(modelRequests).toBe(0)
+  expect(modelRequests).toEqual([])
 }
 
 async function checkRuleAssistant(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
