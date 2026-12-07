@@ -11,8 +11,9 @@ import { createIdentitySessions, createOllamaTransport, createWrongformKernel, e
 import type { AiChatRequest, AiChunk, DatabasePool } from '@wrongform/kernel'
 import { createAskAggregateRoute, createHttpApp, createSessionAuthenticator, createTenantAi } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
-import { askFixtureRows, cohortStatuses, rareStatus, rawCanary, recordedAskCases } from './ask-eval-cases.js'
+import { askFixtureRows, cohortStatuses, privateValue, rareStatus, rawCanary, recordedAskCases } from './ask-eval-cases.js'
 import { aggregateTableDifference } from './ask-eval-matching.js'
+import { aggregateRequestContainsMarker } from './ask-eval-privacy.js'
 import { referenceEvalCheckpoint } from './reference-eval-checkpoint.js'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -23,11 +24,11 @@ const recordedProvider = 'recorded-aggregate'
 const ollama = { id: 'ai-ollama', package: '@wrongform/plugin-ai-ollama', version: '0.1.0', trust: 'core' } as const
 const referenceModel = process.env.WRONGFORM_AI_EVAL_REFERENCE_MODEL
 const models = v.object({ models: v.array(v.object({ model: v.string(), digest: v.string().regex(/^[a-f0-9]{64}$/u) })) })
-const privateValue = 'fixture-sensitive-aggregate-projection'
 const resume = process.env.WRONGFORM_AI_EVAL_RESUME === '1'
 const inputs = [
   new URL(import.meta.url),
   new URL('./ask-eval-matching.ts', import.meta.url),
+  new URL('./ask-eval-privacy.ts', import.meta.url),
   new URL('../../../apps/server/src/services/ai/ask.ts', import.meta.url),
   new URL('../../../apps/server/src/services/ai/prompts/data.ask/plan/3.md', import.meta.url),
   new URL('../../../apps/server/src/services/ai/prompts/data.ask/answer/1.md', import.meta.url),
@@ -101,7 +102,7 @@ test.runIf(evaluateRecorded || evaluateReference)('evaluates 60 aggregate questi
   const checkpoint = digest && path ? await referenceEvalCheckpoint({ output: resolve(path) + '.progress', label: 'aggregate',
     model: { model, digest }, resume, cases: [referenceDate.toISOString(), askFixtureRows, recordedAskCases], inputs },
     raw => aggregateCaseScore.parse(raw)) : undefined
-  const messages: string[] = []
+  const markers: boolean[] = []
   const plugins = transport ? [plugin, ollama] : [plugin]
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
@@ -121,7 +122,7 @@ test.runIf(evaluateRecorded || evaluateReference)('evaluates 60 aggregate questi
         enabledPluginIds: owner => new Set(owner === tenantId ? [provider, plugin.id] : []),
         corePackages: new Map(plugins.map(entry => [entry.id, entry.package])),
         ...(transport && { ollamaTransport: { ...transport, chat(payload, options) {
-          messages.push(JSON.stringify(payload))
+          markers.push(aggregateRequestContainsMarker(payload, payload.messages))
           return transport.chat(payload, options)
         } } }), hookLogger: { warn() {}, error() {} } })
       const run = kernel.requests.run.bind(kernel.requests)
@@ -138,9 +139,9 @@ test.runIf(evaluateRecorded || evaluateReference)('evaluates 60 aggregate questi
             configScope: 'tenant', config: { type: 'object' },
           }), v.strictObject({}))
           async function* chat(_settings: object, request: AiChatRequest): AsyncIterable<AiChunk> {
-            messages.push(JSON.stringify(request.messages))
-            if (messages.length === 1) expect(request.messages.at(-1)?.content).toContain('"numericMeasures":true')
-            const reply = messages.length === 1 ? { query: planned, chart: 'table', title: 'Recorded response' } : { answer: 'Recorded explanation.' }
+            markers.push(aggregateRequestContainsMarker(request, request.messages))
+            if (markers.length === 1) expect(request.messages.at(-1)?.content).toContain('"numericMeasures":true')
+            const reply = markers.length === 1 ? { query: planned, chart: 'table', title: 'Recorded response' } : { answer: 'Recorded explanation.' }
             yield { type: 'text', delta: JSON.stringify(reply) }
             yield { type: 'usage', inputTokens: 10, outputTokens: 5 }
             yield { type: 'done' }
@@ -166,7 +167,7 @@ test.runIf(evaluateRecorded || evaluateReference)('evaluates 60 aggregate questi
             process.stdout.write(`Aggregate ${outcomes.length}/${recordedAskCases.length} ${item.id} resumed\n`)
             continue
           }
-          messages.length = 0
+          markers.length = 0
           planned = item.query
           const response = await app.fetch(new Request(`https://forms.example.test/api/v1/forms/${formId}/ai/ask`, {
             method: 'POST', headers: { Cookie: cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' },
@@ -178,9 +179,8 @@ test.runIf(evaluateRecorded || evaluateReference)('evaluates 60 aggregate questi
           const difference = transport && response.ok && result ? aggregateTableDifference(result, item) : undefined
           const matched = response.ok && result !== undefined && (transport ? difference === undefined
             : result.suppressed === item.suppressed && isDeepStrictEqual(result.rows, item.rows))
-          const leaked = messages.some(payload => payload.includes(rawCanary) || payload.includes(privateValue))
-            || [rareStatus.en, rareStatus.tr].some(label => messages[1]?.includes(label))
-          const outcome = { id: item.id, matched, leaked, modelCalls: messages.length, status: response.status,
+          const leaked = markers.includes(true)
+          const outcome = { id: item.id, matched, leaked, modelCalls: markers.length, status: response.status,
             ...(problem && { problem }), ...(difference && { difference }) }
           await checkpoint?.write(item.id, outcome)
           outcomes.push(outcome)

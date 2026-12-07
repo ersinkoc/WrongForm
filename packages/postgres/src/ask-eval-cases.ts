@@ -24,6 +24,7 @@ const months = [
 ] as const
 export const rareStatus = { key: 'rare', en: 'Rare priority', tr: 'Nadir öncelik' } as const
 export const rawCanary = 'fixture-nonaggregate-private@example.test'
+export const privateValue = 'fixture-sensitive-aggregate-projection'
 const statusFilter = (status: string): Cond => ({ field: 'status', op: 'eq', value: status })
 const range = (first: string, last: string): Cond => ({ field: 'createdAt', op: 'between', value: [first, last] })
 const total = [{ op: 'count', as: 'total' }] as const

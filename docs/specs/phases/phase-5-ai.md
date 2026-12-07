@@ -1241,6 +1241,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: sürümlü toplama istemi, korumalı katalog ve PostgreSQL kabul testi
 - Kabul kriterleri: Sayısal ölçü, kategori ve takvim boyutu izinli alanlarla açıklanır. Kişisel alan veya ham değer gönderilmez. Üçüncü istem sürümü kaydedilir. 60 kayıtlı vaka ve önceki gizlilik denetimi geçer.
 - Doğrulama: 12 odaklı ve PostgreSQL testi geçti. 60 kayıtlı soru aynı tabloyu ve sıfır kişisel veri izini üretti. Gerçek model koşusu ayrıca ölçülür.
+- Yerel ölçüm: Üçüncü istem Qwen3 4B ile 60 soruda 10 doğru tablo ve 22 plan reddi verdi. Birleşik gizlilik işareti, üç çağrılı soruda kataloğu inceleyen eski ölçümden geldi. P5-T11l açıklama tablosuna göre ölçer. [Üçüncü istem raporu](../../ai-evals/aggregate-qwen3-4b-instruct-plan-v3.md)
 
 ### P5-T11j — Toplama ölçümünde tablo farkının türünü göster
 - [x] Durum
@@ -1257,6 +1258,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: toplama soru rotası ve PostgreSQL kabul testi
 - Kabul kriterleri: Yalnız izinli alanlardan oluşan plan derleyici tür denetiminde reddedildiğinde sabit yönergeyle tek model düzeltmesi yapılabilir. Şema ve derleyici hataları aynı düzeltme hakkını paylaşır. Her iki denemede güncel yetki ve yayın doğrulanır. Katalog dışı alan farklı bir uyumsuzlukla aynı planda olsa da ilk denemede reddedilir. Hatalı plan ve ham yanıt düzeltme isteğine girmez.
 - Doğrulama: PostgreSQL testinde izinli plan düzeltildi, karma plan ilk denemede reddedildi ve biçim hatasından sonra üçüncü çağrı yapılmadı. 60 kayıtlı soru aynı tabloyu, iki çağrıyı ve sıfır veri işaretini korudu. `pnpm verify --maxWorkers=2` ile 2.476 genel test ve altı süre testi geçti.
+
+### P5-T11l — Gizlilik ölçümünde sonuç tablosunu model isteğinden ayır
+- [x] Durum
+- Bağımlılık: P5-T11h, P5-T11j
+- Referans: §2.4.g, §2.6, ADR 0688
+- Dosyalar: toplama değerlendirmesi ve gizlilik işareti testi
+- Kabul kriterleri: Ham veri işaretleri bütün sağlayıcı çağrılarında aranır. Bastırılan grup etiketi yalnız açıklamaya gönderilen sonuç tablosunda aranır. Katalog, düzeltme ve soru metnindeki grup etiketi tablo sızıntısı olarak sayılmaz. Üç çağrılı koşu da sınanır.
+- Doğrulama: Düzeltme ve açıklama çağrıları ayrı sınandı. 60 kayıtlı sorunun JSON raporu birebir eşleşti. `pnpm verify --maxWorkers=2` ile 2.478 genel test ve altı süre testi geçti.
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [x] Durum
