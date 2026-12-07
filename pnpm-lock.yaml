@@ -727,6 +727,9 @@ importers:
       '@playwright/test':
         specifier: 1.65.1
         version: 1.65.1
+      '@wrongform/ai-evals':
+        specifier: workspace:*
+        version: link:../../tooling/ai-evals
       '@wrongform/builder-core':
         specifier: workspace:*
         version: link:../builder-core
@@ -1407,6 +1410,15 @@ importers:
       '@wrongform/create-wrongform-plugin':
         specifier: workspace:*
         version: link:../../tooling/create-wrongform-plugin
+
+  tooling/ai-evals:
+    devDependencies:
+      '@playwright/test':
+        specifier: 1.65.1
+        version: 1.65.1
+      '@wrongform/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
 
   tooling/browser-assets:
     dependencies:

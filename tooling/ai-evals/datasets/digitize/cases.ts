@@ -1,4 +1,4 @@
-import type { DigitizeFieldType } from '../../../../packages/schema/src/ai-digitize.ts'
+import type { DigitizeFieldType } from '@wrongform/schema'
 
 export type { DigitizeFieldType }
 

@@ -1,0 +1,15 @@
+{
+  "name": "@wrongform/ai-evals",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./digitize-cases": "./datasets/digitize/cases.ts",
+    "./digitize-source": "./datasets/digitize/source.ts",
+    "./digitize-metrics": "./digitize-metrics.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@wrongform/schema": "workspace:*"
+  }
+}
