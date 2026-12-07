@@ -84,6 +84,23 @@ test('sends fixed tuple items in the dialect used by the local tool parser', asy
   expect(tuple.safeParse(['logic', 'visible', 'extra']).success).toBe(false)
 })
 
+test('keeps literal data even when it resembles a fixed tuple schema', async () => {
+  const inspectModel = vi.fn<OllamaTransport['inspectModel']>(async () => Response.json({ capabilities: ['completion', 'tools'] }))
+  const chat = vi.fn<OllamaTransport['chat']>(async () => Response.json({ done: true, done_reason: 'stop' }))
+  const fixed = { type: 'array', minItems: 1, maxItems: 1, prefixItems: [{ type: 'string' }] }
+  const literal = { ...fixed, items: false }
+  const property = { const: literal, enum: [literal], default: literal, examples: [literal] }
+  const tools = [{ name: 'change', description: 'Change a field', inputSchema: {
+    type: 'object', properties: { const: literal, payload: property },
+    $defs: { field: { anyOf: [literal, { type: 'null' }] } },
+  } }]
+  await collect(createOllamaProvider({ listModels: vi.fn(), inspectModel, chat }).chat({}, { ...request, tools }))
+  const sent = chat.mock.calls[0]?.[0]
+  expect(sent).toHaveProperty('tools.0.function.parameters.properties.const', fixed)
+  expect(sent).toHaveProperty('tools.0.function.parameters.properties.payload', property)
+  expect(sent).toHaveProperty('tools.0.function.parameters.$defs.field.anyOf.0', fixed)
+})
+
 test('rejects cloud generation targets and unsupported images before sending the prompt', async () => {
   const inspectModel = vi.fn<OllamaTransport['inspectModel']>()
     .mockResolvedValueOnce(Response.json({ capabilities: ['completion'], remote_host: 'https://remote.test' }))

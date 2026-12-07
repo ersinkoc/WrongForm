@@ -8,7 +8,7 @@ Altmış yerel builder isteğinin tamamı üretimden önce reddedildi. Ollama sa
 
 ## Karar
 
-Ollama bağdaştırıcısı yalnız asgari ve azami uzunluğu önek öğe sayısına eşit olan dizilerde yanlış okunan `items: false` anahtarını taşıma şemasından çıkarır. Sıralı öğeler, uzunluk sınırları ve diğer araç şemaları korunur. Sunucunun doğrulaması aynı VLD şemasını kullanır.
+Ollama bağdaştırıcısı yalnız asgari ve azami uzunluğu önek öğe sayısına eşit olan dizilerde yanlış okunan `items: false` anahtarını taşıma şemasından çıkarır. Sıralı öğeler, uzunluk sınırları ve diğer araç şemaları korunur. Yürüyüş yalnız alt şema anahtarlarını izler. `const`, `enum`, `default` ve `examples` içindeki örnek değerler olduğu gibi taşınır. Sunucunun doğrulaması aynı VLD şemasını kullanır.
 
 ## Sonuçlar
 

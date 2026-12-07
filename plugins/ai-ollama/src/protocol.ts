@@ -13,6 +13,11 @@ const frame = v.object({
 })
 type Json = null | boolean | number | string | Json[] | { readonly [name: string]: Json }
 const toolParameters = v.record(v.string(), v.json<Json>())
+const schemaMaps = new Set(['$defs', 'definitions', 'dependentSchemas', 'dependencies', 'patternProperties', 'properties'])
+const nestedSchemas = new Set([
+  'additionalItems', 'additionalProperties', 'allOf', 'anyOf', 'contains', 'contentSchema', 'else', 'if', 'items', 'not',
+  'oneOf', 'prefixItems', 'propertyNames', 'then', 'unevaluatedItems', 'unevaluatedProperties',
+])
 const maximumLine = 1_048_576
 
 function failure() { return new Error('The local model could not complete the request') }
@@ -23,8 +28,14 @@ function compatibleToolSchema(value: Json): Json {
   const { type, prefixItems, items, minItems, maxItems } = value
   const closedTuple = type === 'array' && items === false && Array.isArray(prefixItems) &&
     minItems === prefixItems.length && maxItems === prefixItems.length
-  return Object.fromEntries(Object.entries(value)
-    .flatMap(([key, child]) => closedTuple && key === 'items' ? [] : [[key, compatibleToolSchema(child)] as const]))
+  const result: [string, Json][] = []
+  for (const [key, child] of Object.entries(value)) {
+    if (closedTuple && key === 'items') continue
+    if (schemaMaps.has(key) && typeof child === 'object' && child !== null && !Array.isArray(child)) {
+      result.push([key, Object.fromEntries(Object.entries(child).map(([name, schema]) => [name, compatibleToolSchema(schema)]))])
+    } else result.push([key, nestedSchemas.has(key) ? compatibleToolSchema(child) : child])
+  }
+  return Object.fromEntries(result)
 }
 
 export function ollamaChatBody(request: AiChatRequest & { readonly model: string }) {

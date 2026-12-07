@@ -353,8 +353,16 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Bağımlılık: P5-T01e
 - Referans: §2.1, ADR 0672
 - Dosyalar: Ollama taşıma protokolü ve sağlayıcı testi
-- Kabul kriterleri: Yalnız sabit aralığı öğe sayısına eşit kapalı diziler uyumlu taşınır. Aracın diğer alanları ve asıl doğrulama değişmez.
+- Kabul kriterleri: Yalnız sabit aralığı öğe sayısına eşit kapalı diziler uyumlu taşınır. Sıralı öğeler, uzunluk sınırları, asıl doğrulama ve şema içindeki örnek değerler korunur.
 - Doğrulama: Ollama taşıma ve VLD araç sözleşmesindeki sekiz test geçti. İlk gerçek builder koşusunda 60 aracın tümü HTTP 400 ile dönmüştü. Düzeltilen üretim ayrı ölçülür. [İlk yerel taşıma raporu](../../ai-evals/builder-qwen3-4b-instruct-tool-transport-baseline.md)
+
+### P5-T01h — Araç şemasındaki gerçek değerleri koru
+- [x] Durum
+- Bağımlılık: P5-T01g
+- Referans: §2.1, ADR 0672
+- Dosyalar: Ollama araç protokolü ve sağlayıcı testi
+- Kabul kriterleri: Bir alt şemadaki sabit dizi uyarlanır. Aynı yapıda bir sabit, örnek veya varsayılan değer korunur.
+- Doğrulama: Ollama taşıma ve VLD davranışı için dokuz test geçti. Dört örnek değer anahtarının içeriği korundu.
 
 ### P5-T02 — `ai-pii-guard`
 - [x] Durum
