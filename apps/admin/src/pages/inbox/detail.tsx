@@ -4,10 +4,11 @@ import type { FormSchema, InboxActionDescriptor, SubmissionAttachment, Submissio
 import { Badge, Button, Dialog, Tabs } from '@wrongform/ui'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import '@wrongform/renderer/styles.css'
-import { RequestError, useAction, useApi, useResource, useWorkspacePermission } from '../../api.js'
+import { RequestError, useAction, useApi, useResource, useTenantPermissions, useWorkspacePermission } from '../../api.js'
 import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { loadPublicationModules } from '../forms/builder-modules.js'
+import { AiPanel } from './ai-panel.js'
 import { DeliverySummary } from './delivery-summary.js'
 import { DocumentsTab } from './documents-tab.js'
 import styles from './detail.module.css'
@@ -17,6 +18,7 @@ import { ResponseCorrection } from './response-correction.js'
 import { ResponseMetadata } from './response-metadata.js'
 import { ResponseNote } from './response-note.js'
 import { ResponseValues } from './response-values.js'
+import { submissionValueLabels } from './value-labels.js'
 
 type MetadataStatuses = SubmissionsPage['form']['statuses']
 
@@ -108,8 +110,9 @@ function SubmissionContent({ id, editableStatuses, canComment, canReadDocuments,
   const { t } = useMessages()
   const client = useApi()
   const canHide = onHidden !== undefined
-  const load = useCallback(async (signal: AbortSignal) => canHide
-    ? client.submissionRevision(id, signal) : { value: await client.submission(id, null, signal), etag: null }, [client, id, canHide])
+  const canAnalyze = useTenantPermissions().includes('ai:use')
+  const load = useCallback(async (signal: AbortSignal) => canHide || canAnalyze
+    ? client.submissionRevision(id, signal) : { value: await client.submission(id, null, signal), etag: null }, [client, id, canHide, canAnalyze])
   const [resource, reload] = useResource(load)
   const [tab, setTab] = useState('answers')
   if (resource.kind === 'loading') return <p role="status" className="px-5">{t('app.loading')}</p>
@@ -117,13 +120,16 @@ function SubmissionContent({ id, editableStatuses, canComment, canReadDocuments,
     <RequestError error={resource.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button>
   </div>
   const { value: detail, etag } = resource.value
+  const ai = detail.publication.schema.settings.ai
+  const showAnalysis = canAnalyze && Boolean(ai?.summarize || ai?.classify || ai?.extract?.length)
   const notifications = detail.publication.schema.settings.notifications
   const showNotifications = notifications?.respondentReceipt?.enabled === true || (notifications?.team?.recipients.length ?? 0) > 0
-  return <Tabs.Root value={tab} onValueChange={setTab} className="min-w-0 px-5 pb-5 sm:px-7">
+  return <Tabs.Root value={tab === 'analysis' && !showAnalysis ? 'answers' : tab} onValueChange={setTab} className="min-w-0 px-5 pb-5 sm:px-7">
     <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
       <Tabs.List aria-label={t('inbox.detailTabs')}>
         <Tabs.Trigger value="answers">{t('inbox.answers')}</Tabs.Trigger>
         <Tabs.Trigger value="files">{t('inbox.files')}</Tabs.Trigger>
+        {showAnalysis && <Tabs.Trigger value="analysis">{t('inbox.analysis')}</Tabs.Trigger>}
         {canReadDocuments && <Tabs.Trigger value="documents">{t('inbox.documents')}</Tabs.Trigger>}
         <Tabs.Trigger value="events">{t('inbox.timeline')}</Tabs.Trigger>
         {editableStatuses && <Tabs.Trigger value="edit-values">{t('inbox.editResponseValues')}</Tabs.Trigger>}
@@ -136,6 +142,7 @@ function SubmissionContent({ id, editableStatuses, canComment, canReadDocuments,
     </div>
     <Tabs.Content value="answers"><SnapshotAnswers detail={detail} /></Tabs.Content>
     <Tabs.Content value="files"><Attachments files={detail.files} /></Tabs.Content>
+    {showAnalysis && etag && <Tabs.Content value="analysis"><AiPanel key={etag} detail={detail} etag={etag} onReload={reload} /></Tabs.Content>}
     {canReadDocuments && <Tabs.Content value="documents"><DocumentsTab submissionId={id} canRegenerate={canRegenerateDocuments} /></Tabs.Content>}
     <Tabs.Content value="events" className="grid gap-3">
       {canComment && <ResponseNote id={id} onAdded={() => { onNoteAdded(); reload() }} />}
@@ -190,20 +197,7 @@ function StoredValues({ values, schema, locale }: {
   readonly locale: string
 }) {
   const { t } = useMessages()
-  const labels = new Map<string, string>()
-  const pending = schema.pages.flatMap(page => page.children).toReversed()
-  const visited = new Set<string>()
-  for (;;) {
-    const id = pending.pop()
-    if (!id) break
-    if (visited.has(id)) continue
-    visited.add(id)
-    const node = schema.nodes[id]
-    if (!node) continue
-    if (node.kind === 'section') pending.push(...node.children.toReversed())
-    if ('key' in node && Object.hasOwn(values, node.key)) labels.set(node.key, node.label?.[locale] ?? node.label?.[schema.settings.defaultLocale] ?? node.key)
-  }
-  for (const key of Object.keys(values)) if (!labels.has(key)) labels.set(key, key)
+  const labels = submissionValueLabels(schema, values, locale)
   return <dl className="m-0 grid gap-2">
     {[...labels].map(([key, label]) => <div key={key} className="grid gap-1 rounded-xl border border-(--wf-color-border)/60 p-3">
       <dt className="text-sm font-semibold wrap-anywhere">{label}</dt>

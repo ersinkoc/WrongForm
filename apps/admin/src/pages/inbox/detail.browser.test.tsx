@@ -570,3 +570,88 @@ test('regenerates the selected PDF even when the form default is unavailable', a
     await expect.element(page.getByText('Revoked', { exact: true })).toBeVisible()
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })
+
+test('previews authorized analysis with the current response revision and clean linked attachments', async () => {
+  await page.viewport(390, 844)
+  const etags = ['"' + 'a'.repeat(64) + '"', '"' + 'b'.repeat(64) + '"']
+  const relatedFile = 'fil_' + '4'.repeat(26)
+  const quarantinedFile = 'fil_' + '5'.repeat(26)
+  const unrelatedFile = 'fil_' + '6'.repeat(26)
+  const address = '/api/v1/submissions/' + id
+  const requested: { readonly kind: string; readonly name?: string; readonly fileId?: string; readonly etag: string | null }[] = []
+  let stale = true
+  let snapshots = 0
+  let inFlight: AbortSignal | undefined
+  const baseFile = { mime: 'application/pdf', size: 800 }
+  const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
+    if (url === address + '/ai/preview') {
+      const input = JSON.parse(String(init?.body))
+      requested.push({ ...input, etag: new Headers(init?.headers).get('if-match') })
+      if (stale) {
+        stale = false
+        return Response.json({ code: 'conflict.stale' }, { status: 409 })
+      }
+      if (input.kind === 'classification') return Response.json({ kind: 'classification', data: { key: 'billing', confidence: 0.94 } })
+      if (input.kind === 'extract') return Response.json({ kind: 'extract', data: { name: 'Invoice', values: { title: 'Extracted reference' } } })
+      inFlight = init?.signal ?? undefined
+      return new Promise((_resolve, reject) => {
+        inFlight?.addEventListener('abort', () => reject(inFlight?.reason), { once: true })
+      })
+    }
+    const etag = etags[Math.min(snapshots++, 1)] ?? expect.unreachable()
+    return Response.json({ ...record, meta, values: { title: 'Replace team laptop', invoice: [
+      { ...baseFile, fileId: relatedFile, name: 'Attached invoice.pdf' },
+      { ...baseFile, fileId: quarantinedFile, name: 'Pending scan.pdf' },
+    ] }, nextEventCursor: null, publication: { id: versionId, version: 1, schema: { ...snapshot, settings: { ...snapshot.settings, ai: {
+      summarize: { autoRun: false, maxWords: 120, sources: ['title'] },
+      classify: { autoRun: false, applyAsTag: false, sources: ['title'], labels: [{ key: 'billing', description: 'Payment requests' }] },
+      extract: [{ autoRun: false, autoApply: false, name: 'Invoice', sourceFileKey: 'invoice', targets: [{ key: 'title' }] }],
+    } } }, pluginLock: {} }, files: [
+      { ...baseFile, fileId: relatedFile, name: 'Attached invoice.pdf', status: 'clean' },
+      { ...baseFile, fileId: quarantinedFile, name: 'Pending scan.pdf', status: 'quarantined' },
+      { ...baseFile, fileId: unrelatedFile, name: 'Unrelated.pdf', status: 'clean' },
+    ], events: [] }, { headers: { etag } })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    const reader = { ...profile, permissions: { tenant: ['submissions:read', 'ai:use'], workspaces: {} } }
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={reader}>
+      <TestInbox />
+    </TenantScope></I18nProvider>))
+    await page.getByRole('button', { name: 'Open response' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Response 2' })
+    await dialog.getByRole('tab', { name: 'Analysis' }).click()
+    await expect.element(dialog.getByText('Run a temporary preview for this response.')).toBeVisible()
+    expect(requested).toHaveLength(0)
+    await dialog.getByRole('button', { name: 'Summarize' }).click()
+    await expect.element(dialog.getByRole('alert')).toBeVisible()
+    await dialog.getByRole('button', { name: 'Reload response' }).click()
+    await dialog.getByRole('button', { name: 'Classify' }).click()
+    const preview = dialog.getByRole('region', { name: 'Analysis preview' })
+    await expect.element(preview.getByText('billing', { exact: true })).toBeVisible()
+    await expect.element(preview.getByText('94% confidence', { exact: false })).toBeVisible()
+    const source = dialog.getByRole('combobox', { name: 'Document to analyze' })
+    await expect.element(source.getByText('Invoice · Attached invoice.pdf')).toBeVisible()
+    await source.click()
+    await expect.element(page.getByRole('option', { name: /Pending scan|Unrelated/u })).not.toBeInTheDocument()
+    await page.getByRole('option', { name: 'Invoice · Attached invoice.pdf' }).click()
+    await dialog.getByRole('button', { name: 'Extract values' }).click()
+    await expect.element(preview.getByText('Original request', { exact: true })).toBeVisible()
+    await expect.element(preview.getByText('Extracted reference', { exact: true })).toBeVisible()
+    expect(requested).toEqual([
+      { kind: 'summary', etag: etags[0] }, { kind: 'classification', etag: etags[1] },
+      { kind: 'extract', name: 'Invoice', fileId: relatedFile, etag: etags[1] },
+    ])
+    await dialog.getByRole('button', { name: 'Summarize' }).click()
+    await expect.element(dialog.getByText('Analyzing the response…')).toBeVisible()
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect.poll(() => inFlight?.aborted).toBe(true)
+  } finally {
+    root.unmount()
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})
