@@ -1,5 +1,7 @@
 import { formValuesSchema, WfError } from '@wrongform/kernel'
-import type { WorkflowDefinition } from '@wrongform/workflow-engine'
+import type { WorkflowStepContext } from '@wrongform/kernel'
+import type { AssigneeSpec, WorkflowDefinition } from '@wrongform/workflow-engine'
+import { resolveWorkflowAssignees } from './assignees.js'
 import type { InvokeWorkflowStep } from './runtime.js'
 import { writeWorkflowResponseMetadata } from './response-metadata.js'
 
@@ -10,6 +12,7 @@ const internalStepTypes = new Set([
   'workflow-core-steps/join',
   'workflow-core-steps/set-status',
   'workflow-core-steps/set-tags',
+  'workflow-core-steps/assign',
 ])
 
 export function canRunWorkflow(definition: WorkflowDefinition): boolean {
@@ -20,7 +23,10 @@ export function unavailableWorkflowCapability(): never {
   throw new WfError('workflow.capability_unavailable', 'The workflow capability is unavailable')
 }
 
-export function internalWorkflowHost(input: InvokeWorkflowStep) {
+type Host = Pick<WorkflowStepContext<unknown>, 'actions' | 'services' | 'resolveAssignees'>
+type Recipient = Awaited<ReturnType<Host['resolveAssignees']>>[number]
+
+export function internalWorkflowHost(input: InvokeWorkflowStep, evaluate: (source: string) => unknown): Host {
   const { response } = input
   return {
     actions: {
@@ -44,6 +50,16 @@ export function internalWorkflowHost(input: InvokeWorkflowStep) {
         },
       },
     },
-    resolveAssignees: unavailableWorkflowCapability,
+    async resolveAssignees(assignee: AssigneeSpec) {
+      const explicit = assignee.kind === 'role' ? { ...assignee, mode: 'each' as const } : assignee
+      const recipients = await resolveWorkflowAssignees(input.tx, {
+        tenantId: input.work.tenantId, workspaceId: response.workspaceId, submissionId: response.id, evaluate,
+      }, explicit)
+      return recipients.flatMap<Recipient>(recipient => {
+        if (recipient.type === 'user') return [{ kind: 'user' as const, userId: recipient.id }]
+        if (recipient.type === 'email') return [{ kind: 'email' as const, email: recipient.id }]
+        return []
+      })
+    },
   }
 }

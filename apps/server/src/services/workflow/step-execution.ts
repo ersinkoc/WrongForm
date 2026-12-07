@@ -32,7 +32,7 @@ function timeFor(work: InvokeWorkflowStep['work'], token: InvokeWorkflowStep['to
   return work.kind === 'timer' ? work.at : token.enteredAt
 }
 
-export function createWorkflowStepInvocation(registries: WrongformKernel['registries'], host: (input: InvokeWorkflowStep) => Host | Promise<Host>) {
+export function createWorkflowStepInvocation(registries: WrongformKernel['registries'], host: (input: InvokeWorkflowStep, evaluate: Context['evaluate']) => Host | Promise<Host>) {
   return async (input: InvokeWorkflowStep): Promise<StepResult | undefined> => {
     const { tx, work, state, step, token, response, signal } = input
     const enabled = await registries.workflowSteps.forTenant(work.tenantId)
@@ -50,13 +50,14 @@ export function createWorkflowStepInvocation(registries: WrongformKernel['regist
       WHERE tenant_id = $1 AND id = $2
     `, [work.tenantId, work.runId])
     const identity = v.strictObject({ workflowId: v.string(), workflowVersion: v.number().int().positive() }).parse(run)
-    const bindings = await host(input)
+    const evaluate: Context['evaluate'] = source => environment.evaluate(source, state)
+    const bindings = await host(input, evaluate)
     const { id, formId, values, number, status, tags, assigneeId, versionId, createdAt, updatedAt } = response
     const context: Context = {
       ...bindings, tenantId: work.tenantId, step: pluginStep(step), config: config.data, now, signal,
       run: { id: work.runId, ...identity, vars: v.record(v.json<Context['run']['vars'][string]>()).parse(state.vars) },
       submission: { id, formId, values: formValuesSchema.parse(values), number, status, tags, assigneeId, formVersionId: versionId, createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString() },
-      evaluate(source) { return environment.evaluate(source, state) },
+      evaluate,
       afterDuration(duration) { return new Date(Date.parse(now) + durationMilliseconds(duration)).toISOString() },
     }
     signal.throwIfAborted()

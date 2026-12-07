@@ -17,6 +17,8 @@ export async function eligibleSubmissionMembers(tx: SqlExecutor, tenantId: strin
   readonly after?: string | null
   readonly search?: string
   readonly userIds?: readonly string[]
+  readonly roleId?: string
+  readonly email?: string
   readonly permissions: readonly Permission[]
 }) {
   const rows = await tx.query(`
@@ -34,6 +36,8 @@ export async function eligibleSubmissionMembers(tx: SqlExecutor, tenantId: strin
       AND ($3::text IS NULL OR m.user_id > $3)
       AND ($4::text IS NULL OR strpos(lower(m.name), lower($4)) > 0)
       AND ($5::text[] IS NULL OR m.user_id = ANY($5::text[]))
+      AND ($8::text IS NULL OR m.role_id = $8)
+      AND ($9::text IS NULL OR lower(m.email) = lower($9))
       AND NOT EXISTS (SELECT 1 FROM unnest($6::text[]) AS needed(permission) WHERE NOT (
         needed.permission = ANY(r.permissions) OR (
           EXISTS (SELECT 1 FROM ancestors WHERE parent_id IS NULL) AND EXISTS (
@@ -45,7 +49,7 @@ export async function eligibleSubmissionMembers(tx: SqlExecutor, tenantId: strin
         )
       ))
     ORDER BY m.user_id LIMIT $7
-  `, [tenantId, workspaceId, options.after ?? null, options.search ?? null, options.userIds ?? null, options.permissions, options.limit])
+  `, [tenantId, workspaceId, options.after ?? null, options.search ?? null, options.userIds ?? null, options.permissions, options.limit, options.roleId ?? null, options.email ?? null])
   return rows.map(row => submissionAssigneeSchema.parse(row))
 }
 

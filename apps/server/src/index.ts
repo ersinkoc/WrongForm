@@ -174,3 +174,4 @@ export { createWorkflowStepInvocation } from './services/workflow/step-execution
 export { writeWorkflowResponseMetadata } from './services/workflow/response-metadata.js'
 export { registerWorkflowWorkRequests, startWorkflowWorkQueue } from './services/workflow/dispatch.js'
 export { registerWorkflowCoreTriggers } from './services/workflow/triggers.js'
+export { resolveWorkflowAssignees } from './services/workflow/assignees.js'

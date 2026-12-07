@@ -203,7 +203,7 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 
 ### 2.6 Görevler ve atama
 
-- `AssigneeSpec` çözümü görev oluşturma anında yapılır; `role` + `each` her aktif üyeye ayrı görev üretir; `expr`/`dataset` sonucu bir kullanıcının e-postasıyla eşleşirse kullanıcı görevi, eşleşmezse `email` görevi (dış onaycı).
+- `AssigneeSpec` çözümü görev oluşturma anında yapılır; [ADR 0746](../../adr/0746-workflow-assignee-resolution.md) uygulanır ve `role` + `each` her aktif üyeye ayrı görev üretir; `expr`/`dataset` sonucu bir kullanıcının e-postasıyla eşleşirse kullanıcı görevi, eşleşmezse `email` görevi (dış onaycı).
 - `approval` için ilk karar kipi ilk kararı kullanır. Tüm kararlar kipinde her etkin görev onaylamalıdır; ilk red adımı bitirir. Nisap kipinde gereken sayıda onay beklenir ve bu sayı artık mümkün değilse adım reddedilir. Düzeltme isteği adımı kapatır. İptal edilmiş, süresi dolmuş veya eskale edilmiş görevler sayılmaz. Bkz. [ADR 0729](../../adr/0729-workflow-human-step-decisions.md).
 - Devretme: görev sahibi `allowDelegate` ise başka kullanıcıya devreder (olay kaydı); `workflows:manage` izni olan herkes yeniden atayabilir.
 - Görev kararında `editableKeys` doluysa onaycı bu alanları düzenleyebilir; değişiklik admin düzenlemesi olarak kaydedilir.
@@ -404,6 +404,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: `apps/server/src/services/workflow/{assignees,tasks,decisions,delegation}.ts`
 - İş: atama çözümü (6 tür), karar modları, düzenlenebilir alanlar, devretme ve yeniden atama.
 - Kabul kriterleri: `quorum: 2` / `all` / `any` senaryoları; dataset'ten yönetici bulma senaryosu.
+
+### P6-T04a — Atama hedefini kuruluş ve çalışma alanında çöz
+- [x] Durum
+- Bağımlılık: P6-T03h
+- Referans: §2.6 ve ADR 0746
+- Dosyalar: `apps/server/src/services/workflow/assignees.ts`
+- Kabul kriterleri: Etkin üyelik, ortak rol, kişi başına rol, ifade ve veri seti sonuçları doğru alıcıyı seçer. Arşivli veri seti ve doğrulanmamış dolduran adresi atama üretmez.
 
 ### P6-T05 — SLA, hatırlatma, eskalasyon
 - [ ] Durum
