@@ -93,6 +93,7 @@ export { createDigitizeJobWorker, registerDigitizeRequests, startDigitizeWorker 
 export { claimDigitizeJob, enqueueDigitizeJob, readDigitizeJob, writeDigitizeProgress } from './services/ai/digitize/jobs.js'
 export { createDigitizeSourceRoutes, readDigitizeSource, readDigitizeSourceBytes } from './services/ai/digitize/sources.js'
 export { proposeBuilderRule } from './services/ai/rule.js'
+export { extractSubmissionDocument } from './services/ai/submission/extract.js'
 export { analyzeSubmissionText } from './services/ai/submission/text.js'
 export { translateBuilderTexts } from './services/ai/translate.js'
 export { aiFallbackTarget, aiTargetForFeature, createTenantAi } from './services/ai/tenant-ai.js'
