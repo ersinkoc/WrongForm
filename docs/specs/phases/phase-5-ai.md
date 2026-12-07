@@ -109,7 +109,7 @@ Son altı turun öncesinde kalan görüşmeden, yeni soruyla ortak sözcükleri 
 
 #### a) Kağıttan dijitale (`digitize`)
 
-Girdi: PDF (≤ 20 sayfa), PNG/JPEG/WebP (≤ 10 görüntü) veya DOCX (sadece metin modu; OOXML'den kendi metin çıkarıcımız).
+Girdi: PDF (≤ 20 sayfa), PNG/JPEG/WebP (≤ 10 görüntü) veya DOCX (sadece metin modu; OOXML'den kendi metin çıkarıcımız). PDF ilk olarak yetkili çalışma alanındaki özel kaynak deposuna alınır. Tarama etkinse temiz durumu beklenir. Bkz. [ADR 0642](../../adr/0642-private-digitize-pdf-source.md).
 
 1. PDF → `rasterize` (150 dpi). Kaynak 20 sayfayı aşarsa raster oluşmaz. Yalnız uzun kenarı 2000 pikseli aşan sayfalar orantılı küçültülür. Bkz. [ADR 0637](../../adr/0637-digitize-pdf-rasterization-limits.md).
 2. Sayfa başına vision çağrısı; `responseFormat` JSON Schema (`toJSONSchema(PageExtraction)`):
@@ -519,6 +519,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: PDF hazırlama, alan planı ile form üretim döngüsünü bağlayan servis ve odaklı testler
 - Kabul kriterleri: Kaynak PDF 150 dpi, 20 sayfa ve 2.000 piksel sınırından geçer. Çıkarım tek form planında kaynak konumlarıyla kalır. Model mevcut form üretim döngüsünde denetlenen değişiklikler önerir. Üretim taslak kaydetmez ve boş çıkarım form modeline gönderilmez.
 - Doğrulama: On bir odaklı test PDF sınırları, köken eşlemesi, boş çıktı ve kontrollerden geçen kayıtsız form önerisini doğruladı.
+
+### P5-T05f — Kağıt PDF kaynağını özel çalışma alanına yükle
+- [x] Durum
+- Bağımlılık: P5-T05c, P3-T05, P3-T06b
+- Referans: §2.4.a, `07 §4.8`, ADR 0642
+- Dosyalar: özel dijitalleştirme PDF kaynak ucu ve gerçek PostgreSQL testi
+- Kabul kriterleri: Yalnız AI ve form oluşturma yetkisi olan kimlik kendi alanına PDF yükler. Aynı anahtar aynı dosyayı döndürür. Başka çalışma alanının veya kirli dosyanın baytları okunmaz. Yanıt özel depo anahtarını içermez.
+- Doğrulama: Gerçek PostgreSQL üzerinde izin, idempotency, çalışma alanı kapsamı, karantina ve temiz kaynak bütünlüğü doğrulandı. Sunucu ve Postgres paketlerinin tip ve lint denetimleri geçti.
 
 ### P5-T06 — Doğal dilde kural ve ifade açıklayıcı
 - [ ] Durum

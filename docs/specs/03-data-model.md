@@ -492,6 +492,8 @@ core.webhook_delivery_attempts (
 )
 ```
 
+Dijitalleştirme kaynağında `core.files.owner_type = 'ai'` ve `owner_id` kaynak çalışma alanının kimliğidir. Dosya özel depoda tutulur. İş kapsamı her okumada kuruluş, çalışma alanı ve etkin izinlerle doğrulanır. Bkz. [ADR 0642](../adr/0642-private-digitize-pdf-source.md).
+
 Dosya ve yükleme tabloları tenant RLS ile korunur. Yükleme sahipliği tek bir oturum veya yönetim kullanıcısıyla başlar. İlk oturum ve depolama anahtarı dosyanın değişmez kapsamını taşır. Bkz. [ADR 0331](../adr/0331-private-upload-records.md).
 
 Webhook endpoint sırrı tenant sır deposunda `webhooks` sahibi ve endpoint kimliğiyle şifreli tutulur. Endpoint durumu `active`, `paused`, `disabled` veya `archived` olabilir. Arşivden çıkarma endpoint'i `paused` durumuna döndürür. Webhook kayıtları tenant RLS korumasındadır. Bkz. [ADR 0396](../adr/0396-webhook-endpoint-settings.md).

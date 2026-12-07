@@ -4,7 +4,7 @@ import { storeCanonicalFile } from './canonical-file.js'
 import type { UploadStorage } from './upload-records.js'
 
 export async function storeOwnedUpload(tx: OutboxTransaction, scope: EventOrigin & { readonly tenantId: string },
-  kernel: Pick<WrongformKernel, 'hooks'>, storage: UploadStorage, owner: { readonly type: 'form_media' | 'theme' | 'template'; readonly id: string },
+  kernel: Pick<WrongformKernel, 'hooks'>, storage: UploadStorage, owner: { readonly type: 'form_media' | 'theme' | 'template' | 'ai'; readonly id: string },
   input: { readonly name: string; readonly mime: string; readonly size: number; stream(): ReadableStream<Uint8Array> },
   scanFiles: boolean, rejectionMessage: string) {
   const { tenantId, now } = scope

@@ -95,6 +95,7 @@ import { createAiPriceRoutes } from './services/ai/price-routes.js'
 import { createPlatformAiUsageRoute } from './services/ai/platform-usage.js'
 import { createAskAggregateRoute } from './services/ai/ask.js'
 import { createBuilderAiRoutes } from './services/ai/builder-routes.js'
+import { createDigitizeSourceRoutes } from './services/ai/digitize/sources.js'
 import { createTenantAi } from './services/ai/tenant-ai.js'
 import { createAiSettingsRoutes } from './services/ai/settings-routes.js'
 import { createFormPublicationRoutes } from './services/forms/publication-routes.js'
@@ -412,6 +413,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             ...createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl: config.publicUrl }),
             ...createFormMediaRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl, scanFiles: scan !== undefined }),
             ...createPdfOverlaySourceRoutes({ kernel, storage, scanFiles: scan !== undefined }),
+            ...createDigitizeSourceRoutes({ kernel, storage, scanFiles: scan !== undefined }),
             ...createThemeMediaRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl, scanFiles: scan !== undefined }),
             createRespondentMediaRoute({ database, kernel, storage, masterKey, publicUrl: config.publicUrl }),
             ...createRespondentReceiptDocumentRoutes({ database, requests: kernel.requests, storage, masterKey, publicUrl: config.publicUrl }),

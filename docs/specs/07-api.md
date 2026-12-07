@@ -622,6 +622,8 @@ Toplu belge isteği tek bir formda 1–1.000 güncel yanıtı numara sırasıyla
 | `GET /api/v1/forms/:id/ai/chat` | Kullanıcı oturumu, `ai:use` ve formda `forms:read`. Kullanıcının sohbet mesajları ve ETag. |
 | `POST /api/v1/forms/:id/ai/chat` | `ai:use` + formda `forms:read`. `{ message }` + `If-Match` kullanıcı sohbetini sürdürür. Eski çağrılar üstbilgiyi göndermeden isteğe bağlı `history` alanıyla tek seferlik sohbet açabilir. |
 | `GET/POST /api/v1/forms/:id/ai/chat/threads` | Kullanıcı oturumu, `ai:use` ve formda `forms:read`. Konuşmaları sayfala veya yeni boş konuşma aç. |
+| `POST /api/v1/workspaces/:id/ai/digitize/sources` | `ai:use` + `forms:create` — özel PDF kaynağı |
+| `GET /api/v1/workspaces/:id/ai/digitize/sources/:fileId` | `ai:use` + `forms:create` — kaynak tarama durumu |
 | `POST /api/v1/ai/digitize` | `ai:use` — `{ fileId }` → iş (job) |
 | `POST /api/v1/forms/:id/ai/template` | Kuruluşta `ai:use` ve çalışma alanında `forms:read` ile `documents:manage`. `{ rev, locale, instruction }` → `{ rev, definition }`. |
 | `POST /api/v1/forms/:id/ai/translate` | Kuruluşta `ai:use` ve çalışma alanında `forms:edit`. `{ rev, targetLocales, sourceIds? }` → `{ rev, rows }`. |
@@ -635,6 +637,8 @@ Toplu belge isteği tek bir formda 1–1.000 güncel yanıtı numara sırasıyla
 | `GET /api/v1/ai/usage` | `tenant:read` |
 | `GET /api/v1/ai/usage/report` | `tenant:read`. İsteğe bağlı `period=YYYY-MM` ve `group=feature\|model\|day`. Varsayılanlar geçerli UTC ayı ve `feature`. |
 | `GET /api/platform/v1/ai/usage` | Platform yöneticisi. İsteğe bağlı `period=YYYY-MM`, `limit` ve `cursor`. |
+
+Dijitalleştirme kaynağı `Content-Type: application/pdf`, kodlanmış `X-WF-Filename` ve `Idempotency-Key` ile 20 MiB'a kadar PDF alır. Başarılı yükleme `{ fileId, name, mime, size, status }` döndürür. Aynı çalışma alanına aynı anahtarla yapılan aynı istek önceki kaydı alır. Özel depo anahtarı yanıta eklenmez. Bkz. [ADR 0642](../adr/0642-private-digitize-pdf-source.md).
 
 PDF önerisi kayıtlı formun etkin belge dilini ve en çok 2.000 karakterlik talimatı alır. Model katkısı ve taslak revizyonu yanıt öncesinde yeniden denetlenir. Doğrulanan `definition` önizleme veya yayınlamadan önce düzenleme için istemciye döner. Bkz. [ADR 0629](../adr/0629-form-pdf-template-ai-route.md).
 
