@@ -119,5 +119,5 @@ export const addressField: Extract<FieldTypeDef<AddressProps, Address>, { kind: 
       return value && Object.keys(value).length > 0 ? JSON.stringify(value) : null
     }),
   },
-  ai: { description: 'Postal address with regional fields from enabled country formats. Can use a fixed country or a list of allowed countries.' },
+  ai: { digitize: { type: 'address' }, description: 'Postal address with regional fields from enabled country formats. Can use a fixed country or a list of allowed countries.' },
 }

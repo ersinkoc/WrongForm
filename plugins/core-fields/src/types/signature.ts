@@ -12,5 +12,5 @@ export const signatureField = defineFieldType<SignatureProps, FileRef>({
   name: 'signature', version: 1, kind: 'field', category: 'media', icon: 'text', pii: true,
   label: { en: 'Signature', tr: 'İmza' }, propsSchema, defaultProps: propsSchema.parse({}), exprType: 'file',
   valueSchema: () => capturedImageSchema,
-  ai: { description: 'A signature image created by drawing strokes or, if permitted, by entering a name.' },
+  ai: { digitize: { type: 'signature' }, description: 'A signature image created by drawing strokes or, if permitted, by entering a name.' },
 })

@@ -21,5 +21,5 @@ export const textareaField = defineFieldType<LongTextProps, string>({
   defaultProps: { rows: 4, autoGrow: false },
   exprType: 'string',
   normalize: raw => typeof raw === 'string' ? raw.replace(/\r\n?/gu, '\n') : null,
-  ai: { description: 'Multiline text for notes, explanations, or feedback.' },
+  ai: { digitize: { type: 'textarea' }, description: 'Multiline text for notes, explanations, or feedback.' },
 })

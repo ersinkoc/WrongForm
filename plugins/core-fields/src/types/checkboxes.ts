@@ -11,5 +11,5 @@ export const checkboxesField: Extract<FieldTypeDef<CheckboxesProps, string[]>, {
   label: { en: 'Multiple choice', tr: 'Çoklu seçim' },
   propsSchema: shape.refine(validChoiceCount, choiceCountError),
   defaultProps: { ...multipleChoiceValue.defaultProps, columns: 1 },
-  ai: { description: 'Choose multiple answers from a visible list.', propsHint: 'Give each option a unique value. Set minimum and maximum selections when needed.' },
+  ai: { digitize: { type: 'checkboxes' }, description: 'Choose multiple answers from a visible list.', propsHint: 'Give each option a unique value. Set minimum and maximum selections when needed.' },
 }

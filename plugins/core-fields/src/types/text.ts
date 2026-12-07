@@ -44,7 +44,7 @@ export const textField = defineFieldType<ShortTextProps, string>({
       message: { en: 'Use the requested format.', tr: 'İstenen biçimi kullan.' },
     }]
   },
-  ai: { description: 'Single-line text such as a name or reference number.', propsHint: 'Use # for each editable position in a mask.' },
+  ai: { digitize: { type: 'text' }, description: 'Single-line text such as a name or reference number.', propsHint: 'Use # for each editable position in a mask.' },
 })
 
 function maskCapacity(pattern: string): number {

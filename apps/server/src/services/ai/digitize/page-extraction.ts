@@ -1,4 +1,5 @@
 import { v } from '@oxog/vld'
+import { digitizeFieldType } from '@wrongform/kernel'
 
 const unit = v.number().min(0).max(1)
 const size = v.number().positive().max(1)
@@ -8,8 +9,7 @@ const bbox = v.strictObject({ x: unit, y: unit, w: size, h: size }).refine(
 )
 const extractionItem = v.strictObject({
   label: text, hint: text.exactOptional(), required: v.boolean().exactOptional(),
-  inferredType: v.enum(['text', 'textarea', 'number', 'date', 'email', 'phone', 'select', 'radio', 'checkboxes', 'checkbox', 'signature',
-    'file', 'address', 'id-number', 'money', 'table']),
+  inferredType: digitizeFieldType,
   options: v.array(text).exactOptional(), tableColumns: v.array(text).exactOptional(),
   bbox: bbox.exactOptional(), boxes: v.number().int().positive().exactOptional(),
 }).refine(({ inferredType, tableColumns }) => inferredType === 'table' || tableColumns === undefined, 'Set columns only for table items.')

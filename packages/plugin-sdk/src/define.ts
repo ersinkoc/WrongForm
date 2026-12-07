@@ -1,5 +1,5 @@
 import type { ContributionIssue, ExprFunctionDef, ExprType, FieldData, FieldValidationContext } from '@wrongform/engine'
-import type { BlockFragment, DisplayPrintBlock, FieldNode, FieldPrintValue, FormSchema, Issue, Node, Option, Text } from '@wrongform/schema'
+import type { BlockFragment, DigitizeFieldHint, DisplayPrintBlock, FieldNode, FieldPrintValue, FormSchema, Issue, Node, Option, Text } from '@wrongform/schema'
 import type { VldSchema } from './types.js'
 
 export type { ExprFunctionDef } from '@wrongform/engine'
@@ -39,6 +39,7 @@ interface FieldDefinition<Props, Value> {
   readonly ai: {
     readonly description: string
     readonly propsHint?: string
+    readonly digitize?: DigitizeFieldHint
     readonly examples?: readonly { readonly prompt: string; readonly props: Partial<Props> }[]
   }
 }

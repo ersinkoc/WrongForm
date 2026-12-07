@@ -15,5 +15,5 @@ export const selectField = defineFieldType<SelectProps, string>({
   name: 'select', version: 1, kind: 'field', category: 'choice', icon: 'text',
   label: { en: 'Dropdown', tr: 'Açılır liste' }, propsSchema, defaultProps: { options: defaultChoices, searchable: false },
   exprType: 'string',
-  ai: { description: 'One answer from a compact dropdown.', propsHint: 'Enable searchable for long lists of options.' },
+  ai: { digitize: { type: 'select' }, description: 'One answer from a compact dropdown.', propsHint: 'Enable searchable for long lists of options.' },
 })

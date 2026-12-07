@@ -71,5 +71,5 @@ export const phoneField = defineFieldType<PhoneProps, string>({
     }])
   },
   export: textValue.export,
-  ai: { description: 'An international phone string with a leading plus and the country code.' },
+  ai: { digitize: { type: 'phone' }, description: 'An international phone string with a leading plus and the country code.' },
 })

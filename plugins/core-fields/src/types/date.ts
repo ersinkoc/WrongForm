@@ -40,5 +40,5 @@ export const dateField: Extract<FieldTypeDef<DateProps, string>, { kind: 'field'
     }] : []
   },
   export: textValue.export,
-  ai: { description: 'A calendar date stored as YYYY-MM-DD.', propsHint: 'Set min or max to WFX expressions returning dates. Use disableWeekends to accept weekdays only.' },
+  ai: { digitize: { type: 'date' }, description: 'A calendar date stored as YYYY-MM-DD.', propsHint: 'Set min or max to WFX expressions returning dates. Use disableWeekends to accept weekdays only.' },
 }

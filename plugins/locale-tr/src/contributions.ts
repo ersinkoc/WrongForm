@@ -13,7 +13,7 @@ function identifierField(name: 'tckn' | 'vkn', label: Text, message: Text, check
     propsSchema, defaultProps: {}, exprType: 'string', valueSchema: () => identifierValue,
     normalize: normalizeIdentifier,
     validate: value => check(value) ? [] : [{ code: `locale-tr.${name}`, message }],
-    ai: { description },
+    ai: { description, ...(name === 'tckn' && { digitize: { type: 'id-number' as const, country: 'TR' } }) },
   })
 }
 

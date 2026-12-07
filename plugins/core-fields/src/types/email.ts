@@ -19,5 +19,5 @@ export const emailField = defineFieldType<EmailProps, string>({
     return domain ? text.slice(0, domain) + text.slice(domain).toLowerCase() : text
   },
   export: textValue.export,
-  ai: { description: 'An email address with a normalized domain and a preserved local part.' },
+  ai: { digitize: { type: 'email' }, description: 'An email address with a normalized domain and a preserved local part.' },
 })

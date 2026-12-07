@@ -111,7 +111,7 @@ Son altı turun öncesinde kalan görüşmeden, yeni soruyla ortak sözcükleri 
 
 Girdi: PDF (≤ 20 sayfa), PNG/JPEG/WebP (≤ 10 görüntü) veya DOCX (sadece metin modu; OOXML'den kendi metin çıkarıcımız).
 
-1. PDF → `rasterize` (150 dpi); görüntüler `maxDimension` 2000 px'e ölçeklenir.
+1. PDF → `rasterize` (150 dpi). Kaynak 20 sayfayı aşarsa raster oluşmaz. Yalnız uzun kenarı 2000 pikseli aşan sayfalar orantılı küçültülür. Bkz. [ADR 0637](../../adr/0637-digitize-pdf-rasterization-limits.md).
 2. Sayfa başına vision çağrısı; `responseFormat` JSON Schema (`toJSONSchema(PageExtraction)`):
    ```ts
    interface PageExtraction {
@@ -136,6 +136,8 @@ Girdi: PDF (≤ 20 sayfa), PNG/JPEG/WebP (≤ 10 görüntü) veya DOCX (sadece m
 İş asenkron; ilerleme sayfa sayfa SSE ile gösterilir.
 
 Sayfa çıkarımı yalnız tanımlı alan tiplerini kabul eder. Kutu genişliği ve yüksekliği pozitiftir; kutu normalleştirilmiş sayfanın içinde kalır. Bölünmüş bir tablo yalnız bitişik sayfaların sınırındaki iki parça aynı tablo etiketini ve aynı sırada boş olmayan sütun başlıklarını taşıyorsa birleştirilir. İki parça farklı açık bölüm başlıkları taşıyorsa ayrı kalır. Çıkarım, eşleşen her kaynak sayfayı ve varsa kutusunu yerleşim için saklar. Bkz. [ADR 0616](../../adr/0616-digitize-page-extractions.md).
+
+Etkin alan katkılarındaki dijitalleştirme üstverisi çıkarılan tipe uygun alan ve sürümü belirler. Birden çok bölgesel adayda kuruluş yerel ayarının açık bölgesi kullanılır. Alanın seçenekleri, sütunları ve kutu kökenleri korunur. Basit alan düz metne düşebilir ve kimlik alanı hassas kalır. Eksik tablo sütunları veya etkin tekrar katkısı açık inceleme bilgisi verir. Bkz. [ADR 0635](../../adr/0635-digitize-active-field-types.md).
 
 #### b) Doğal dilde kural (`builder.rule`)
 
@@ -485,6 +487,21 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - İş: model çıktı şemasını ve örtüşen tablo parçalarının birleştirme kurallarını tanımla. Sayfa ve kutu kökenini sakla.
 - Kabul kriterleri: Sayfa dışı ve sıfır ölçülü kutular reddedilir. Bitişik, aynı etiket ve sütunlara sahip tablo parçaları tek alan olur. Belirsiz eşleşmeler ayrı kalır. Alan ve sayfa sırası korunur.
 - Doğrulama: Üç odaklı çıkarım testi ve TypeScript denetimi geçti. 2391 genel ve altı süre testi geçti.
+
+### P5-T05b — Çıkarılan alanları etkin eklenti tiplerine eşle
+- [x] Durum
+- Bağımlılık: P5-T05a
+- Referans: §2.4.a, `06 §3.2`, ADR 0635
+- Dosyalar: eklenti alan üstverisi, standart ve bölgesel alan katkıları, sayfa çıkarımı eşleyicisi
+- Kabul kriterleri: Yalnız etkin tip ve sürüm önerilir. Varsayılan bölge birden çok kimlik tipini ayırır. Belirsiz kimlik metin alanında hassas kalır. Seçenek, tablo sütunu ve kutular kaybolmaz. Geçerli tablo tekrar tipinde tablo görünümünü alır. Eksik tip ve boş liste kullanıcı incelemesi gerektirir.
+- Doğrulama: Beş odaklı test etkin sürüm, bölgesel seçim, hassas metin, tablo sürdürme ve kaynak kutularını doğruladı. Sunucu, SDK ve eklenti tip denetimleri geçti.
+
+### P5-T05c — PDF rasterında sayfa ve görüntü boyutunu sınırla
+- [ ] Durum
+- Bağımlılık: P5-T05a, P4-T05b
+- Referans: §2.4.a, `phase-4 §2.2`, ADR 0637
+- Dosyalar: özel renderer raster sözleşmesi, SDK ve çekirdek renderer taşıması, Chromium ve Poppler testi
+- Kabul kriterleri: Kaynak PDF sınırı piksel üretiminden önce uygulanır. 150 dpi çıkış küçültülürken uzun kenar en çok 2.000 piksel olur. Küçük raster büyütülmez. Mevcut sıra, fiziksel ölçüler ve varsayılan çözünürlük korunur.
 
 ### P5-T06 — Doğal dilde kural ve ifade açıklayıcı
 - [ ] Durum

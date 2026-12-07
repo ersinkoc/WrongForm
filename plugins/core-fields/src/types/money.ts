@@ -115,5 +115,5 @@ export const moneyField: Extract<FieldTypeDef<MoneyProps, MoneyValue>, { kind: '
     cells: (value, { currency }) => value && typeof value !== 'string'
       ? [decimalAmount(value.amountMinor, currencyFractionDigits(value.currency)), value.currency] : [null, currency],
   },
-  ai: { description: 'A money amount stored exactly in minor units.', propsHint: 'Set currency to a three-letter code such as TRY, EUR or JPY.' },
+  ai: { digitize: { type: 'money' }, description: 'A money amount stored exactly in minor units.', propsHint: 'Set currency to a three-letter code such as TRY, EUR or JPY.' },
 }

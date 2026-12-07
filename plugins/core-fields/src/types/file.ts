@@ -37,5 +37,5 @@ export const fileField = defineFieldType<FileProps, FileRef[]>({
   valueSchema: props => v.array(fileRefSchema).max(props.maxFiles)
     .refine(files => files.every(file => !fileLimit(file, props)), 'Use files within the configured limits.'),
   isEmpty: value => value === null || value === undefined || Array.isArray(value) && value.length === 0,
-  ai: { description: 'A list of attached documents or other files. Configures accepted formats, count and size per file.' },
+  ai: { digitize: { type: 'file' }, description: 'A list of attached documents or other files. Configures accepted formats, count and size per file.' },
 })

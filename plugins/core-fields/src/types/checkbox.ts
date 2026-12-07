@@ -16,6 +16,6 @@ export const checkboxField = defineFieldType<CheckboxProps, boolean>({
   exprType: 'boolean', valueSchema: () => booleanValue,
   isEmpty: value => value !== true,
   export: { columns: textValue.export.columns, cells: value => [value ?? null] },
-  ai: { description: 'An explicit consent checkbox. A required answer must be checked.',
+  ai: { digitize: { type: 'checkbox' }, description: 'An explicit consent checkbox. A required answer must be checked.',
     propsHint: 'Write consent in text. Use [label](https://example.test) for links.' },
 })

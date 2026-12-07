@@ -43,5 +43,5 @@ export const numberField = defineFieldType<NumberProps, number>({
     })
     return issues
   },
-  ai: { description: 'A finite number such as a quantity, measurement, or score.', propsHint: 'min and max are inclusive. step starts at min or zero.' },
+  ai: { digitize: { type: 'number' }, description: 'A finite number such as a quantity, measurement, or score.', propsHint: 'min and max are inclusive. step starts at min or zero.' },
 })

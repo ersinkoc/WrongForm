@@ -15,5 +15,5 @@ export const radioField = defineFieldType<RadioProps, string>({
   name: 'radio', version: 1, kind: 'field', category: 'choice', icon: 'text',
   label: { en: 'Single choice', tr: 'Tek seçim' }, propsSchema, defaultProps: { options: defaultChoices, columns: 1 },
   exprType: 'string',
-  ai: { description: 'One answer from a visible list of static choices.', propsHint: 'Give each option a stable value and a label in the form language.' },
+  ai: { digitize: { type: 'radio' }, description: 'One answer from a visible list of static choices.', propsHint: 'Give each option a stable value and a label in the form language.' },
 })
