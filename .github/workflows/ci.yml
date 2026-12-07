@@ -64,7 +64,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fonts-noto-core fonts-noto-mono poppler-utils
       - if: matrix.shard
-        run: pnpm test:db --maxWorkers=2 --shard=${{ matrix.shard }}/2 --exclude '**/builder-editor.integration.test.ts'
+        env:
+          WRONGFORM_DB_SKIP_EDITOR: '1'
+        run: pnpm test:db --maxWorkers=2 --shard=${{ matrix.shard }}/2
       - if: matrix.shard == 1
         run: pnpm test:runtime-lighthouse
       - if: matrix.shard == 2

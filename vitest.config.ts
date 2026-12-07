@@ -24,7 +24,9 @@ export default defineConfig({
         test: {
           name: 'node',
           include: [...configDefaults.include, 'apps/server/test/plugin-environments.e2e.ts'],
-          exclude: ['**/node_modules/**', '**/dist/**', '**/*.browser.test.{ts,tsx}'],
+          exclude: ['**/node_modules/**', '**/dist/**', '**/*.browser.test.{ts,tsx}',
+            ...(process.env.WRONGFORM_DB_SKIP_EDITOR === '1' ? ['**/builder-editor.integration.test.ts'] : []),
+          ],
         },
       },
       {
