@@ -12,4 +12,4 @@ Bir örnek sayfa, farklı form düzenlerinde alan bulma ve tip eşiklerini ölç
 
 ## Sonuçlar
 
-Kayıtlı koşu üretim parser'ını ve ölçüm hesabını denetler. Referans koşusu seçili yerel modelin özetini ve her formun ölçümünü kaydeder. Rapor yalnız sentetik örneklere dayanır.
+Kayıtlı koşu üretim parser'ını ve ölçüm hesabını denetler. Referans koşusu seçili yerel modelin özetini ve her formun ölçümünü kaydeder. Referans çalışması başarılı örnekleri ayrı bir ilerleme dizinine atomik yazar. `--resume` aynı model özeti, veri kümesi, üretim istemi ve dosya hazırlama kodu doğrulanınca kalan veya başarısız örnekleri işler. Rapor yalnız sentetik örneklere dayanır.

@@ -622,7 +622,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Referans: §2.4.a, §2.6, ADR 0650
 - Dosyalar: PDF ve görüntü veri seti, alan eşleme puanı ve değerlendirme komutu
 - Kabul kriterleri: 25 form kendi sentetik kaynaklarından yeniden üretilebilir. Alan F1 ve tip doğruluğu gerçek seçili modelde ölçülür. Kayıtlı koşu ağ sağlayıcısına bağlanmadan puanlama ve yanıt doğrulamasını çalıştırır.
-- Ara doğrulama: Kayıtlı koşu 25 dosya ve 126 etiketle geçti. Kayıtlı rapor gerçek model performansını ölçmez. Referans koşusu yerel görsel sağlayıcıyla çalıştırılıyor.
+- Ara doğrulama: Kayıtlı koşu 25 dosya ve 126 etiketle geçti. Kayıtlı rapor gerçek model performansını ölçmez. Referans koşusu yerel görsel sağlayıcıyla çalıştırılıyor. `--resume` aynı model ve girdi sürümünde başarılı model çıktıları üzerinden devam eder.
 
 ### P5-T05n1 — Tarama görüntüsünü özel çalışma alanına al
 - [x] Durum

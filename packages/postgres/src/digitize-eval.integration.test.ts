@@ -9,6 +9,7 @@ import { runCoreMigrations, WfError } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
 import { extractDigitizePages } from '@wrongform/server'
 import { expect, test } from 'vitest'
+import { digitizeCheckpoint } from './digitize-eval-checkpoint.js'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withLocalAiEval } from './local-ai-eval-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -46,7 +47,16 @@ test.runIf(enabled)('scores real synthetic PDF and scan inputs through the digit
       const { database, tenantId } = await seedRealtimeForm(pool, Buffer.alloc(32, 132))
       await withLocalAiEval({ pool, database, tenantId, model }, async ({ kernel, gateway, digest: referenceDigest }) => {
         digest = referenceDigest
+        const resume = process.env.WRONGFORM_AI_EVAL_DIGITIZE_RESUME === '1'
+        const checkpoint = model && digest ? await digitizeCheckpoint(output, { model, digest }, resume) : undefined
         for (const item of digitizeCases) {
+          const cached = resume ? await checkpoint?.read(item.id) : undefined
+          if (cached) {
+            const detected = cached.pages.flatMap(({ sections }) => sections.flatMap(({ items }) => items))
+            outcomes.push({ id: item.id, source: item.source, ...scoreDigitizeFields(item.fields, detected, item.language), elapsedMs: cached.elapsedMs })
+            process.stdout.write(`Digitization ${outcomes.length}/25 ${item.id} resumed\n`)
+            continue
+          }
           const image = await renderDigitizeCase(page, output, item)
           const scope = { tenantId, requestId: 'digitize-eval-' + item.id, actor: { kind: 'system' as const }, now: new Date(), locale: item.language,
             permissions: { tenant: new Set(['ai:use']), workspaces: new Map() } }
@@ -57,7 +67,10 @@ test.runIf(enabled)('scores real synthetic PDF and scan inputs through the digit
             const pages = await kernel.requests.run(scope, () => extractDigitizePages(gateway ?? recordedGateway(item), scope,
               [{ type: 'image', mime: 'image/png', data: image }], { signal: AbortSignal.timeout(540_000) }))
             detected = pages.flatMap(({ sections }) => sections.flatMap(({ items }) => items))
-            if (model) await writeFile(join(output, item.id + '.json'), JSON.stringify(pages, null, 2) + '\n')
+            if (checkpoint) {
+              await checkpoint.write(item.id, { pages, elapsedMs: Math.round(performance.now() - started) })
+              await writeFile(join(output, item.id + '.json'), JSON.stringify(pages, null, 2) + '\n')
+            }
           } catch (failure) {
             if (!model) throw failure
             error = failure instanceof WfError ? failure.code : 'internal.unexpected'
