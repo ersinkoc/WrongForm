@@ -767,12 +767,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: PDF, sıralı tarama ve DOCX için altı Chromium akışı üretim ve Vite ortamlarında geçti. DOCX isteği özel yüklemeden önizlemeye, ardından düzenlenebilir taslağa geçti. Form adı öneri hazır olduğunda açıldı.
 
 ### P5-T06 — Doğal dilde kural ve ifade açıklayıcı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T03
 - Referans: §2.4.b
 - Dosyalar: `packages/engine/src/explain-text/*` (deterministik metinleştirici, `tr` ve `en`), `apps/server/src/services/ai/rule.ts`, `packages/builder-react/src/logic/describe-rule.tsx`
 - İş: kural üretimi, doğrulama döngüsü, ifadeden metne açıklayıcı.
 - Kabul kriterleri: Açıklayıcı görsel alt kümedeki tüm ifadeler için anlamlı cümle üretir (snapshot testleri); eval eşiği.
+- Doğrulama: Görsel kural açıklamaları iki dilde sınandı. Qwen3 4B ikinci istemle 77/80 (%96,25) davranış eşleşmesi verdi ve %90 referans eşiğini geçti.
 
 ### P5-T06a — Görsel kuralları düzenlerken Türkçe ve İngilizce açıkla
 - [x] Durum
@@ -802,12 +803,12 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Gerçek PostgreSQL üzerinde üretim ve Vite kipinde iki Chromium akışı önizleme, eski revizyon koruması ve geri almayı doğruladı. 2391 genel ve altı süre testi geçti.
 
 ### P5-T06d — 80 kural tarifini beklenen davranışla ölç
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T06b, P5-T06c, P5-T04a
 - Referans: §2.4.b, §2.6, ADR 0654
 - Dosyalar: Türkçe ve İngilizce kural vakaları, WFX doğruluk tablosu, değerlendirme komutu ve rapor
 - Kabul kriterleri: 80 tarif aynı üretim kural akışından geçer. Her koşul, eşik, karşı örnek ve varsa boş değer için beklenen davranışı taşımalıdır. Aynı davranışı veren farklı ifadeler kabul edilir. Kayıtlı koşu gerçek model puanı olarak raporlanmaz.
-- Ara doğrulama: Üretim kural akışından geçen 80 kayıtlı önerinin tamamı beklenen davranışı verdi. İlk Qwen3 4B yerel koşusu 58/80 (%72,5) davranış eşleşmesi verdi. Beklenen eşik %90. İkinci istem ayrı ölçülür. [İlk yerel model raporu](../../ai-evals/builder-rule-qwen3-4b-instruct-v1.md)
+- Doğrulama: Üretim kural akışından geçen 80 kayıtlı önerinin tamamı beklenen davranışı verdi. İlk Qwen3 4B yerel koşusu 58/80 (%72,5) davranış eşleşmesi verdi. Beklenen eşik %90. Gerçek PostgreSQL üzerindeki ikinci koşuda 77/80 (%96,25) eşleşerek eşiği geçti. [İlk model raporu](../../ai-evals/builder-rule-qwen3-4b-instruct-v1.md) ve [ikinci istem raporu](../../ai-evals/builder-rule-qwen3-4b-instruct-v2.md).
 
 ### P5-T06e — Sabit seçenek üyeliğini açıklayıp görsel kurala aç
 - [x] Durum

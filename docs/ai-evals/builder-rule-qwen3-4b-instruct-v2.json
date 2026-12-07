@@ -1,0 +1,572 @@
+{
+  "feature": "builder.rule",
+  "mode": "reference",
+  "promptVersion": 2,
+  "model": "ollama:qwen3:4b-instruct",
+  "digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+  "total": 80,
+  "matched": 77,
+  "cases": [
+    {
+      "id": "country-match-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 20067
+    },
+    {
+      "id": "country-match-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 14931
+    },
+    {
+      "id": "country-exclude-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 12800
+    },
+    {
+      "id": "country-exclude-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 16438
+    },
+    {
+      "id": "plan-match-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 14891
+    },
+    {
+      "id": "plan-match-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 15301
+    },
+    {
+      "id": "status-match-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 14542
+    },
+    {
+      "id": "status-match-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 15203
+    },
+    {
+      "id": "delivery-pickup-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 14783
+    },
+    {
+      "id": "delivery-pickup-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 4671
+    },
+    {
+      "id": "language-member-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 11712
+    },
+    {
+      "id": "language-member-tr",
+      "locale": "tr",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 19664
+    },
+    {
+      "id": "countries-member-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 13650
+    },
+    {
+      "id": "countries-member-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 7953
+    },
+    {
+      "id": "plan-outside-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 12677
+    },
+    {
+      "id": "plan-outside-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 6295
+    },
+    {
+      "id": "status-member-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 15587
+    },
+    {
+      "id": "status-member-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 6873
+    },
+    {
+      "id": "delivery-exclude-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 14590
+    },
+    {
+      "id": "delivery-exclude-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 5003
+    },
+    {
+      "id": "adult-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 14805
+    },
+    {
+      "id": "adult-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 5734
+    },
+    {
+      "id": "quantity-maximum-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 13420
+    },
+    {
+      "id": "quantity-maximum-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 5292
+    },
+    {
+      "id": "budget-over-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 14977
+    },
+    {
+      "id": "budget-over-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 5807
+    },
+    {
+      "id": "age-under-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 14968
+    },
+    {
+      "id": "age-under-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 6658
+    },
+    {
+      "id": "quantity-exactly-en",
+      "locale": "en",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 22268
+    },
+    {
+      "id": "quantity-exactly-tr",
+      "locale": "tr",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 15498
+    },
+    {
+      "id": "budget-range-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 14173
+    },
+    {
+      "id": "budget-range-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 8616
+    },
+    {
+      "id": "age-range-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 15497
+    },
+    {
+      "id": "age-range-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 7474
+    },
+    {
+      "id": "quantity-outside-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 18599
+    },
+    {
+      "id": "quantity-outside-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 8101
+    },
+    {
+      "id": "budget-zero-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 13129
+    },
+    {
+      "id": "budget-zero-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 4183
+    },
+    {
+      "id": "signed-quantity-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 13494
+    },
+    {
+      "id": "signed-quantity-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 5856
+    },
+    {
+      "id": "verified-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 13947
+    },
+    {
+      "id": "verified-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 6312
+    },
+    {
+      "id": "terms-false-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 14530
+    },
+    {
+      "id": "terms-false-tr",
+      "locale": "tr",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 17743
+    },
+    {
+      "id": "email-empty-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 13110
+    },
+    {
+      "id": "email-empty-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 5846
+    },
+    {
+      "id": "phone-filled-en",
+      "locale": "en",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 19463
+    },
+    {
+      "id": "phone-filled-tr",
+      "locale": "tr",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 13271
+    },
+    {
+      "id": "company-empty-en",
+      "locale": "en",
+      "attempts": 3,
+      "matched": false,
+      "elapsedMs": 28000,
+      "error": "ai.proposal_invalid"
+    },
+    {
+      "id": "company-empty-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 4356
+    },
+    {
+      "id": "notes-filled-en",
+      "locale": "en",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 21807
+    },
+    {
+      "id": "notes-filled-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 7645
+    },
+    {
+      "id": "email-phone-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 13090
+    },
+    {
+      "id": "email-phone-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 7163
+    },
+    {
+      "id": "contact-missing-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 15712
+    },
+    {
+      "id": "contact-missing-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 7071
+    },
+    {
+      "id": "notes-or-company-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 15945
+    },
+    {
+      "id": "notes-or-company-tr",
+      "locale": "tr",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 16480
+    },
+    {
+      "id": "both-checks-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 15425
+    },
+    {
+      "id": "both-checks-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 6642
+    },
+    {
+      "id": "country-and-plan-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 14559
+    },
+    {
+      "id": "country-and-plan-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 5433
+    },
+    {
+      "id": "verified-threshold-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 13394
+    },
+    {
+      "id": "verified-threshold-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 5269
+    },
+    {
+      "id": "high-budget-required-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 14409
+    },
+    {
+      "id": "high-budget-required-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 6896
+    },
+    {
+      "id": "approved-or-verified-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 16911
+    },
+    {
+      "id": "approved-or-verified-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 11120
+    },
+    {
+      "id": "delivery-contact-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 15813
+    },
+    {
+      "id": "delivery-contact-tr",
+      "locale": "tr",
+      "attempts": 2,
+      "matched": false,
+      "elapsedMs": 15827
+    },
+    {
+      "id": "premium-budget-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 15540
+    },
+    {
+      "id": "premium-budget-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 9480
+    },
+    {
+      "id": "notes-before-terms-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 13881
+    },
+    {
+      "id": "notes-before-terms-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 9485
+    },
+    {
+      "id": "terms-with-contact-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 15564
+    },
+    {
+      "id": "terms-with-contact-tr",
+      "locale": "tr",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 17501
+    },
+    {
+      "id": "mixed-groups-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 19723
+    },
+    {
+      "id": "mixed-groups-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 9876
+    },
+    {
+      "id": "exclude-combination-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 26621
+    },
+    {
+      "id": "exclude-combination-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": false,
+      "elapsedMs": 13696
+    }
+  ]
+}
