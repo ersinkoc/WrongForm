@@ -1,10 +1,12 @@
-import type { DataKey, Expr, FormValues, Issue, Text } from '@wrongform/schema'
+import type { DataKey, Expr, FormValues, Issue, SlaSpec, Text } from '@wrongform/schema'
 import type { EventData, EventEnvelope } from './events.js'
 import type { SubmissionSummary } from './facades.js'
 import type { ServerContext } from './server.js'
 import type { VldSchema } from './types.js'
 
-export { durationMilliseconds, workflowStepIdSchema } from '@wrongform/schema'
+export { dataKeySchema as workflowDataKeySchema, formValuesSchema as workflowFormValuesSchema, textSchema as workflowTextSchema,
+  durationMilliseconds, workflowAssigneeSchema, workflowDurationSchema, workflowSlaSchema, workflowStepIdSchema } from '@wrongform/schema'
+export type { SlaSpec } from '@wrongform/schema'
 
 export type StepId = string
 export type RunOutcome = 'approved' | 'rejected' | 'completed' | 'cancelled'
@@ -56,6 +58,8 @@ export interface TaskSpec {
   readonly kind: 'approval' | 'review' | 'task'
   readonly assignee: AssigneeSpec
   readonly dueAt?: string
+  readonly sla?: SlaSpec
+  readonly checklist?: readonly Text[]
   readonly title: Text
   readonly instructions?: Text
   readonly form?: { readonly editableKeys?: readonly DataKey[]; readonly requireComment?: 'never' | 'onReject' | 'always' }
@@ -84,6 +88,26 @@ export type StepResult =
   | { readonly fork: { readonly branches: readonly StepId[] } }
   | { readonly join: { readonly mode: 'all' | 'any'; readonly branches: readonly StepId[] } }
 
+export type WorkflowRecipient =
+  | { readonly kind: 'user'; readonly userId: string }
+  | { readonly kind: 'email'; readonly email: string }
+
+export interface WorkflowActions {
+  notify(input: {
+    readonly channel: string
+    readonly recipients: readonly AssigneeSpec[]
+    readonly template: string
+    readonly includePdf?: boolean
+  }): Promise<boolean>
+  generateDocument(input: { readonly templateId?: string; readonly attachToSubmission: true }): Promise<boolean>
+  postWebhook(input: { readonly url: string; readonly body: EventData; readonly secretRef?: string }): Promise<boolean>
+  classify(): Promise<string | null>
+}
+
+export interface WorkflowOutcomeContext {
+  readonly classificationLabels: readonly string[]
+}
+
 export interface StepContext<Config> {
   readonly tenantId: string
   readonly config: Config
@@ -99,6 +123,8 @@ export interface StepContext<Config> {
   readonly signal: AbortSignal
   evaluate(source: Expr): unknown
   afterDuration(duration: string): string
+  resolveAssignees(assignee: AssigneeSpec): Promise<readonly WorkflowRecipient[]>
+  readonly actions: WorkflowActions
   readonly services: Pick<ServerContext, 'submissions' | 'notify' | 'documents' | 'ai' | 'net' | 'secrets'>
 }
 
@@ -109,7 +135,7 @@ export interface WorkflowStepDef<Config = unknown> {
   readonly category: 'human' | 'automatic' | 'control'
   readonly configSchema: VldSchema<Config>
   readonly defaultConfig: NoInfer<Config>
-  readonly outcomes: readonly string[] | ((config: NoInfer<Config>) => readonly string[])
+  readonly outcomes: readonly string[] | ((config: NoInfer<Config>, context?: WorkflowOutcomeContext) => readonly string[])
   readonly canWait?: boolean
   branches?(config: NoInfer<Config>): { readonly parallel: readonly StepId[] } | { readonly join: readonly StepId[] }
   enter(context: StepContext<NoInfer<Config>>): Promise<StepResult>

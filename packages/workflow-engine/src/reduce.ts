@@ -1,4 +1,4 @@
-import type { Text } from '@wrongform/schema'
+import type { SlaSpec, Text } from '@wrongform/schema'
 import type { RunOutcome, StepId, WorkflowDefinition, WorkflowTransition } from './definition.js'
 import { branchReference, descendantForks, enterToken, maxWorkflowEntries } from './tokens.js'
 import type { BranchReference, RunFork, RunToken } from './tokens.js'
@@ -19,6 +19,8 @@ export interface TaskSpec {
   readonly assignee: AssigneeSpec
   readonly title: Text
   readonly dueAt?: string
+  readonly sla?: SlaSpec
+  readonly checklist?: readonly Text[]
   readonly instructions?: Text
   readonly form?: { readonly editableKeys?: readonly string[]; readonly requireComment?: 'never' | 'onReject' | 'always' }
   readonly allowedDecisions: readonly string[]

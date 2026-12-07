@@ -84,6 +84,7 @@ interface TaskSpec {
   kind: 'approval' | 'review' | 'task'
   assignee: AssigneeSpec
   dueAt?: string
+  sla?: SlaSpec; checklist?: Text[]
   title: Text; instructions?: Text
   form?: { editableKeys?: DataKey[]; requireComment?: 'never' | 'onReject' | 'always' }
   allowedDecisions: string[]                 // ['approved','rejected','changes_requested'] veya ['done']
@@ -98,6 +99,10 @@ type AssigneeSpec =
   | { kind: 'email'; email: string }                                 // hesabı olmayan dış onaycı
   | { kind: 'submitter' }                                            // formu dolduran (respondent_email)
 ```
+
+Yanıtı güncelleyen adımlar konağın yetkili yanıt işlevini kullanır. Sorumlu ataması tek etkin kuruluşa ait hesap gerektirir. Alan değerleri topluca doğrulanır. Etiket değişikliği mevcut sırayı korur ve kaldırmayı eklemeden önce uygular. Bkz. [ADR 0730](../../adr/0730-workflow-response-step-writes.md).
+
+Dış etkili adımlar token’a bağlı konak işlerini çağırır. Webhook gövdesi yapılandırılan ifadelerden oluşur; gövde seçilmemişse yalnız yanıt kimliği gönderilir. Sınıflandırma sonuçları bağlı form yayınından alınır. Bkz. [ADR 0731](../../adr/0731-workflow-external-step-interfaces.md).
 
 `StepContext` ifadesi aynı akış anlık görüntüsünde değerlendirilir. Koşul bir `true` geçişinin koşulu sağlandığında `true` sonucunu seçer. Bekleme gelecekteki zamanı `resume` zamanlayıcısına verir, geçmiş veya mevcut zamanda tamamlanır. Bkz. [ADR 0728](../../adr/0728-workflow-control-step-context.md).
 
@@ -198,7 +203,7 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 ### 2.6 Görevler ve atama
 
 - `AssigneeSpec` çözümü görev oluşturma anında yapılır; `role` + `each` her aktif üyeye ayrı görev üretir; `expr`/`dataset` sonucu bir kullanıcının e-postasıyla eşleşirse kullanıcı görevi, eşleşmezse `email` görevi (dış onaycı).
-- `mode` değerlendirmesi (`approval`): `any` → ilk karar adımı bitirir (diğer görevler iptal); `all` → herkes onaylamalı, bir red adımı `rejected` ile bitirir; `quorum: n` → n onay.
+- `approval` için ilk karar kipi ilk kararı kullanır. Tüm kararlar kipinde her etkin görev onaylamalıdır; ilk red adımı bitirir. Nisap kipinde gereken sayıda onay beklenir ve bu sayı artık mümkün değilse adım reddedilir. Düzeltme isteği adımı kapatır. İptal edilmiş, süresi dolmuş veya eskale edilmiş görevler sayılmaz. Bkz. [ADR 0729](../../adr/0729-workflow-human-step-decisions.md).
 - Devretme: görev sahibi `allowDelegate` ise başka kullanıcıya devreder (olay kaydı); `workflows:manage` izni olan herkes yeniden atayabilir.
 - Görev kararında `editableKeys` doluysa onaycı bu alanları düzenleyebilir; değişiklik admin düzenlemesi olarak kaydedilir.
 
@@ -297,6 +302,27 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: `packages/plugin-sdk/src/workflow.ts`, `packages/testing/src/check.ts`, `plugins/workflow-core-steps/*`
 - Kabul kriterleri: Koşul, zamanlayıcı, paralel ayrım ve birleşme sahte adım bağlamında doğru sonuç üretir. Conformance biçimsiz adım tanımlarını reddeder.
 - Doğrulama: Dört kontrol adımı, SDK conformance ve paketlenmiş eklenti denetiminden geçti.
+
+### P6-T02b — Onay, düzeltme ve insan görevini kaydet
+- [x] Durum
+- Bağımlılık: P6-T02a
+- Referans: §2.2, §2.6, §2.7 ve ADR 0729
+- Dosyalar: `packages/{schema,plugin-sdk,workflow-engine}` için ortak görev sözleşmesi ve `plugins/workflow-core-steps/src/human.ts`
+- Kabul kriterleri: İlk karar, tüm kararlar ve nisap sonuçları doğrulanır. Düzeltme ve kontrol listesi kendi görev etkilerini oluşturur. SLA sonucu yalnız açıkça etkinse ilan edilir ve üretilir.
+
+### P6-T02c — Yanıtı değiştiren otomatik adımları kaydet
+- [x] Durum
+- Bağımlılık: P6-T02a
+- Referans: §2.2, §2.6 ve ADR 0730
+- Dosyalar: `packages/plugin-sdk/src/workflow.ts` ve `plugins/workflow-core-steps/src/response.ts`
+- Kabul kriterleri: Durum, etiket, tek hesap ataması ve form değerleri yetkili güncelleme işlevine iletilir. Geçersiz sonuç yazma yapmaz.
+
+### P6-T02d — Dış etkili otomatik adımları kaydet
+- [x] Durum
+- Bağımlılık: P6-T02a
+- Referans: §2.2, §2.5, ADR 0731
+- Dosyalar: `packages/plugin-sdk/src/workflow.ts` ve `plugins/workflow-core-steps/src/operations.ts`
+- Kabul kriterleri: Bildirim, belge, webhook ve sınıflandırma sahte konak üzerinden doğru girdiyi ve sonucu taşır. Konak geçici hatası yeniden deneme için çağırana iletilir. Webhook gövdesi açıkça seçilen değerlerle sınırlıdır.
 
 ### P6-T03 — Sunucu çalışma zamanı
 - [ ] Durum

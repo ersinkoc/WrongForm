@@ -8,15 +8,15 @@ function scope<Config>(config: Config, transitions: StepContext<Config>['step'][
   evaluate: (source: string) => unknown = source => source === 'yes'): StepContext<Config> {
   const unrelated = () => expect.unreachable('Control step must use only the deterministic workflow context')
   const base = {
-    tenantId: 'tenant', config, now, evaluate, signal: new AbortController().signal,
+    tenantId: 'tenant', config, now, evaluate, resolveAssignees: unrelated, signal: new AbortController().signal,
     step: { id: 'st_current', type: 'workflow-core-steps/test', name: { en: 'Control' }, config: {}, transitions },
     run: { id: 'run', workflowId: 'workflow', workflowVersion: 1, vars: {} },
     afterDuration(duration: string) {
       if (duration !== 'PT2H') throw new RangeError('workflow.invalid_duration')
       return '2026-03-20T17:30:00.000Z'
     },
-  } satisfies Omit<StepContext<Config>, 'services' | 'submission'>
-  return { ...base, get services(): never { return unrelated() }, get submission(): never { return unrelated() } }
+  } satisfies Omit<StepContext<Config>, 'actions' | 'services' | 'submission'>
+  return { ...base, get actions(): never { return unrelated() }, get services(): never { return unrelated() }, get submission(): never { return unrelated() } }
 }
 
 test('condition selects true only when a configured true transition is eligible', async () => {

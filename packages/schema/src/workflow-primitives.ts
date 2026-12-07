@@ -13,3 +13,45 @@ export function durationMilliseconds(duration: string): number {
   if (!Number.isSafeInteger(milliseconds)) throw new RangeError('workflow.invalid_duration')
   return milliseconds
 }
+
+export const workflowDurationSchema = v.string().refine(value => {
+  try {
+    durationMilliseconds(value)
+    return true
+  } catch {
+    return false
+  }
+}, 'Enter an ISO duration.')
+
+export const workflowAssigneeSchema = v.union([
+  v.strictObject({ kind: v.literal('user'), userId: v.string().min(1) }),
+  v.strictObject({ kind: v.literal('role'), roleKey: v.string().min(1), mode: v.enum(['shared', 'each']) }),
+  v.strictObject({ kind: v.literal('expr'), expr: v.string().min(1) }),
+  v.strictObject({ kind: v.literal('dataset'), datasetKey: v.string().min(1), keyExpr: v.string().min(1), column: v.string().min(1) }),
+  v.strictObject({ kind: v.literal('email'), email: v.email() }),
+  v.strictObject({ kind: v.literal('submitter') }),
+])
+
+const wallTime = v.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u).length(5)
+const businessHours = v.strictObject({
+  timezone: v.string().min(1), days: v.array(v.number().int().min(1).max(7)).min(1),
+  from: wallTime, to: wallTime, holidaysDatasetKey: v.string().min(1).exactOptional(),
+}).refine(calendar => {
+  if (calendar.from >= calendar.to) return false
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: calendar.timezone })
+    return true
+  } catch {
+    return false
+  }
+}, 'Enter a valid time zone and working interval.')
+
+export const workflowSlaSchema = v.strictObject({
+  dueIn: workflowDurationSchema,
+  businessHours: businessHours.exactOptional(),
+  remind: v.array(v.strictObject({ before: workflowDurationSchema })).exactOptional(),
+  escalate: v.strictObject({ after: workflowDurationSchema, to: workflowAssigneeSchema, mode: v.enum(['add', 'reassign']) }).exactOptional(),
+  onTimeout: v.enum(['outcome', 'none']),
+})
+
+export type SlaSpec = v.infer<typeof workflowSlaSchema>

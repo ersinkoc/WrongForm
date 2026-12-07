@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { durationMilliseconds, workflowStepIdSchema } from '@wrongform/plugin-sdk'
+import { workflowDurationSchema, workflowStepIdSchema } from '@wrongform/plugin-sdk'
 import type { WorkflowStepDef } from '@wrongform/plugin-sdk'
 
 const emptyConfig = v.strictObject({})
@@ -7,16 +7,8 @@ const branchesSchema = v.array(workflowStepIdSchema).min(2)
   .refine(branches => new Set(branches).size === branches.length, 'Choose distinct branches.')
 const parallelConfig = v.strictObject({ branches: branchesSchema })
 const joinConfig = v.strictObject({ mode: v.enum(['all', 'any']), branches: branchesSchema })
-const durationSchema = v.string().refine(value => {
-  try {
-    durationMilliseconds(value)
-    return true
-  } catch {
-    return false
-  }
-}, 'Enter an ISO duration.')
 const clockTimeSchema = v.iso.datetime({ offset: true })
-const waitConfig = v.union([v.strictObject({ duration: durationSchema }), v.strictObject({ until: v.string().min(1) })])
+const waitConfig = v.union([v.strictObject({ duration: workflowDurationSchema }), v.strictObject({ until: v.string().min(1) })])
 const defaultBranches = ['st_branch_1', 'st_branch_2']
 
 export const conditionStep = {
