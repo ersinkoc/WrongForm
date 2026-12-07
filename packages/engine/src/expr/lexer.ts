@@ -12,12 +12,16 @@ type NameToken = Span & { kind: 'identifier' | 'context'; value: string }
 type LiteralToken = Span & { kind: 'literal'; value: Literal['value'] }
 export type Token = SymbolToken | NameToken | LiteralToken
 
-const SYMBOLS: ReadonlyMap<string, SymbolKind> = new Map([
-  ['(', '('], [')', ')'], ['[', '['], [']', ']'], [',', ','], ['.', '.'], ['?', '?'], [':', ':'],
-  ['+', '+'], ['-', '-'], ['*', '*'], ['/', '/'], ['%', '%'],
-  ['<', '<'], ['>', '>'], ['<=', '<='], ['>=', '>='], ['==', '=='], ['!=', '!='],
-  ['!', '!'], ['&&', 'and'], ['||', 'or'], ['and', 'and'], ['or', 'or'], ['not', 'not'], ['in', 'in'],
-])
+const symbols = new Set<string>([
+  '(', ')', '[', ']', ',', '.', '?', ':', '+', '-', '*', '/', '%',
+  '<', '>', '<=', '>=', '==', '!=', '!', 'and', 'or', 'not', 'in',
+] satisfies SymbolKind[])
+
+function symbolKind(value: string): SymbolKind | undefined {
+  if (value === '&&') return 'and'
+  if (value === '||') return 'or'
+  return symbols.has(value) ? value as SymbolKind : undefined
+}
 
 const ESCAPES: ReadonlyMap<string, string> = new Map([
   ['"', '"'], ["'", "'"], ['\\', '\\'],
@@ -102,7 +106,7 @@ export function lexExpression(source: string): Result<Token[], ExpressionIssue[]
       while (IDENTIFIER_PART.test(source.charAt(cursor))) cursor++
       const word = source.slice(start, cursor)
       const span = { start, end: cursor }
-      const keyword = SYMBOLS.get(word)
+      const keyword = symbolKind(word)
       if (char === '$') tokens.push({ ...span, kind: 'context', value: word.slice(1) })
       else if (word === 'true' || word === 'false') tokens.push({ ...span, kind: 'literal', value: word === 'true' })
       else if (word === 'null') tokens.push({ ...span, kind: 'literal', value: null })
@@ -110,8 +114,8 @@ export function lexExpression(source: string): Result<Token[], ExpressionIssue[]
       else tokens.push({ ...span, kind: 'identifier', value: word })
       continue
     }
-    const compound = SYMBOLS.get(char + source.charAt(cursor))
-    const symbol = SYMBOLS.get(char)
+    const compound = symbolKind(char + source.charAt(cursor))
+    const symbol = symbolKind(char)
     if (compound && cursor < source.length) tokens.push({ kind: compound, start, end: ++cursor })
     else if (symbol) tokens.push({ kind: symbol, start, end: cursor })
     else return Err([syntaxIssue('Unexpected character.', { start, end: cursor })])

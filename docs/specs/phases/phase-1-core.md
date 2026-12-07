@@ -384,7 +384,7 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
   - 500 node'luk formda tek değişiklik < 5 ms; tam değerlendirme < 50 ms.
   - Engine bundle'ı (stdlib dahil) < 25 KB gzip (CI'da `size-limit` benzeri kendi scriptimizle ölçülür).
   - Satır kapsamı ≥ %95.
-- Doğrulama: §14 senaryosu, kaynak değişimleri ve uzak doğrulama sonuçları Node ve Chromium'da geçer. CI'da ESM boyut kapısı etkin.
+- Doğrulama: §14 senaryosu, kaynak değişimleri ve uzak doğrulama sonuçları Node ve Chromium'da geçer. CI'da ESM boyut kapısı etkin. Derleyici, desen eşleyici ve çalışma zamanının iç üyeleri küçültülebilir JavaScript özel alanları kullanır. Ölçülen paket 24.927 bayttır.
 
 ### P1-T07a — Kernel: kayıtlar ve istek bağlamı
 - [x] Durum

@@ -190,7 +190,10 @@ export class FormCells {
   #budget = new EvaluationBudget()
   #changes: ChangeBuffer = { cells: new Set(), nodes: new Set(), values: new Map(), clearedOptions: new Map() }
 
-  constructor(private readonly input: FormEngineInput) {
+  readonly #input: FormEngineInput
+
+  constructor(input: FormEngineInput) {
+    this.#input = input
     const rootScope = newScope()
     const plans = makePlans(input.schema, rootScope, input.registry.fields)
     for (const id of input.analysis.order) {
@@ -226,7 +229,7 @@ export class FormCells {
 
   #normalize(plan: NodePlan, raw: unknown): ExprValue {
     try {
-      return jsonValue(plan.field?.normalize ? plan.field.normalize(raw, plan.props, this.input.registry.fieldData) : raw)
+      return jsonValue(plan.field?.normalize ? plan.field.normalize(raw, plan.props, this.#input.registry.fieldData) : raw)
     } catch {
       return null
     }
@@ -258,7 +261,7 @@ export class FormCells {
   }
 
   #markConsumers(id: string, producer: Row): void {
-    for (const next of this.input.analysis.dependents.get(id) ?? []) {
+    for (const next of this.#input.analysis.dependents.get(id) ?? []) {
       const target = this.#templates.get(next)
       if (!target) continue
       if (target.scope === producer.scope) {
@@ -379,11 +382,11 @@ export class FormCells {
       values: this.#root.effective,
       context: {
         ...this.#context, var: this.#vars,
-        ...(this.input.registry.remoteValidators?.size && { remote: this.#remoteContext(row, node) }),
+        ...(this.#input.registry.remoteValidators?.size && { remote: this.#remoteContext(row, node) }),
         ...(row.parent && { item: row.effective, index: row.index, parent: row.parent.parent ? row.parent.effective : null }),
         ...extra,
       },
-      locale: this.input.context.locale, budget, functions: this.#functions,
+      locale: this.#input.context.locale, budget, functions: this.#functions,
       typeOf: node => expression.datetimeExpressions?.has(node) ? 'datetime' : undefined,
       label: (reference, scope) => this.#label(reference, scope, budget),
       ...(onStep && { onStep }),
@@ -408,7 +411,7 @@ export class FormCells {
         const parent = this.#referencePath(reference.object, scope, budget)
         if (!parent) return
         const key = evaluateExpression(reference.index, {
-          ...scope, budget, locale: this.input.context.locale, functions: this.#functions,
+          ...scope, budget, locale: this.#input.context.locale, functions: this.#functions,
           label: (target, nested) => this.#label(target, nested, budget),
         }).value
         return typeof key === 'number' || typeof key === 'string' ? [...parent, key] : undefined
@@ -427,7 +430,7 @@ export class FormCells {
       ? optionListSchema.safeParse(this.#getCell(`${plan.node.id}.options.source`, row)).data
       : plan.choice?.options
     return choiceLabel(this.#getCell(`${plan.node.id}.value`, row), choices ?? [],
-      this.input.context.locale, this.input.schema.settings.defaultLocale)
+      this.#input.context.locale, this.#input.schema.settings.defaultLocale)
   }
 
   #optionRequest(plan: NodePlan, row: Row): OptionsRequest | undefined {
@@ -450,7 +453,7 @@ export class FormCells {
     budget: EvaluationBudget, diagnostics?: EvaluationDiagnostic[]) {
     const id = plan.node.id
     const filter = this.#templates.get(`${id}.options.source.filter`)?.cell
-    return datasetOptions(source, rows, this.input.schema.settings.defaultLocale, item => {
+    return datasetOptions(source, rows, this.#input.schema.settings.defaultLocale, item => {
       if (!filter) return true
       const result = this.evaluate(filter, row, { row: item }, budget, id)
       diagnostics?.push(...result.diagnostics)
@@ -541,14 +544,14 @@ export class FormCells {
       }
       if (config?.optionsFilter !== undefined) options = options.filter(option => this.#budget.spend() && test(
         `${id}.options.filter`,
-        { option: { value: option.value, label: resolveText(option.label, this.input.context.locale, this.input.schema.settings.defaultLocale) } },
+        { option: { value: option.value, label: resolveText(option.label, this.#input.context.locale, this.#input.schema.settings.defaultLocale) } },
       ))
     }
     return { value: this.#budget.exhausted ? null : jsonValue(options), diagnostics }
   }
 
   #remoteRequest(plan: NodePlan, row: Row, validatorId: string): RemoteRequest | undefined {
-    if (plan.node.kind !== 'field' || !this.input.registry.remoteValidators?.has(validatorId)) return
+    if (plan.node.kind !== 'field' || !this.#input.registry.remoteValidators?.has(validatorId)) return
     const index = plan.node.validations?.findIndex(rule => rule.id === validatorId) ?? -1
     const rule = plan.node.validations?.[index]
     const id = plan.node.id
@@ -678,10 +681,10 @@ export class FormCells {
           return entry && request && this.#sameRequest(entry.request, request) ? entry.result : undefined
         },
         context: {
-          locale: this.input.context.locale, now: this.input.context.now, path,
+          locale: this.#input.context.locale, now: this.#input.context.now, path,
           expressionProps: this.#expressionProps(node, field, row),
           ...(row.parent && { siblingValues: () => this.#siblingValues(node.id, row) }),
-          ...(this.input.registry.fieldData && { fieldData: this.input.registry.fieldData }),
+          ...(this.#input.registry.fieldData && { fieldData: this.#input.registry.fieldData }),
         },
       }
     }
@@ -982,7 +985,7 @@ export class FormCells {
       values: Object.fromEntries(Object.entries(this.#stored(this.#root)).map(([key, value]) => [key, copyValue(value)])),
       nodes,
       cells: new Map([...this.#values].map(([id, cell]) => [id, copyValue(cell.value)])),
-      pages: new Map(this.input.schema.pages.map(page => [
+      pages: new Map(this.#input.schema.pages.map(page => [
         page.id, { visible: this.#getCell(`${page.id}.visible`, this.#root) === true, visited: false },
       ])),
       vars: Object.fromEntries(Object.entries(this.#vars).map(([key, value]) => [key, copyValue(value)])),

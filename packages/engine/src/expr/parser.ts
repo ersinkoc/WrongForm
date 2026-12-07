@@ -16,85 +16,90 @@ class ParseFailure extends Error {
 }
 
 class Parser {
-  private cursor = 0
-  private readonly eof: Token
+  #cursor = 0
+  readonly #eof: Token
 
-  constructor(private readonly tokens: readonly Token[], length: number, private readonly groups?: Set<Expression>) {
-    this.eof = { kind: 'eof', start: length, end: length }
+  readonly #tokens: readonly Token[]
+  readonly #groups: Set<Expression> | undefined
+
+  constructor(tokens: readonly Token[], length: number, groups?: Set<Expression>) {
+    this.#tokens = tokens
+    this.#groups = groups
+    this.#eof = { kind: 'eof', start: length, end: length }
   }
 
   parse(): Expression {
-    const expression = this.expression(TERNARY_PRECEDENCE, 1)
-    if (this.peek().kind !== 'eof') this.fail('Unexpected token after expression.')
+    const expression = this.#expression(TERNARY_PRECEDENCE, 1)
+    if (this.#peek().kind !== 'eof') this.#fail('Unexpected token after expression.')
     return expression
   }
 
-  private peek(offset = 0): Token {
-    return this.tokens[this.cursor + offset] ?? this.eof
+  #peek(offset = 0): Token {
+    return this.#tokens[this.#cursor + offset] ?? this.#eof
   }
 
-  private fail(message: string, token = this.peek()): never {
+  #fail(message: string, token = this.#peek()): never {
     throw new ParseFailure(syntaxIssue(message, token))
   }
 
-  private take(kind: Token['kind']): boolean {
-    if (this.peek().kind !== kind) return false
-    this.cursor++
+  #take(kind: Token['kind']): boolean {
+    if (this.#peek().kind !== kind) return false
+    this.#cursor++
     return true
   }
 
-  private expect(kind: Token['kind']): void {
-    if (!this.take(kind)) this.fail(`Expected ${kind}.`)
+  #expect(kind: Token['kind']): void {
+    if (!this.#take(kind)) this.#fail(`Expected ${kind}.`)
   }
 
-  private infix(): InfixOperator | undefined {
-    const { kind } = this.peek()
-    if (kind === 'not' && this.peek(1).kind === 'in') return 'not in'
+  #infix(): InfixOperator | undefined {
+    const { kind } = this.#peek()
+    if (kind === 'not' && this.#peek(1).kind === 'in') return 'not in'
     if (isInfixOperator(kind)) return kind
   }
 
-  private expression(minPrecedence: number, depth: number): Expression {
-    if (depth > MAX_EXPRESSION_DEPTH) throw new ParseFailure(depthIssue(this.peek()))
-    let left = this.prefix(minPrecedence, depth)
+  #expression(minPrecedence: number, depth: number): Expression {
+    if (depth > MAX_EXPRESSION_DEPTH) throw new ParseFailure(depthIssue(this.#peek()))
+    let left = this.#prefix(minPrecedence, depth)
     let compared = false
-    for (let op = this.infix(); op !== undefined; op = this.infix()) {
+    for (let op = this.#infix(); op !== undefined; op = this.#infix()) {
       const precedence = INFIX_PRECEDENCE[op]
       if (precedence < minPrecedence) break
       if (precedence === COMPARISON_PRECEDENCE) {
-        if (compared) this.fail('Comparisons cannot be chained.')
+        if (compared) this.#fail('Comparisons cannot be chained.')
         compared = true
       }
-      this.cursor += op === 'not in' ? 2 : 1
-      const right = this.expression(precedence + 1, depth + 1)
+      this.#cursor += op === 'not in' ? 2 : 1
+      const right = this.#expression(precedence + 1, depth + 1)
       left = op === 'and' || op === 'or'
         ? { kind: 'logical', op, left, right }
         : { kind: 'binary', op, left, right }
     }
-    if (minPrecedence === TERNARY_PRECEDENCE && this.take('?')) {
-      const consequent = this.expression(TERNARY_PRECEDENCE, depth + 1)
-      this.expect(':')
-      const alternate = this.expression(TERNARY_PRECEDENCE, depth + 1)
+    if (minPrecedence === TERNARY_PRECEDENCE && this.#take('?')) {
+      const consequent = this.#expression(TERNARY_PRECEDENCE, depth + 1)
+      this.#expect(':')
+      const alternate = this.#expression(TERNARY_PRECEDENCE, depth + 1)
       return { kind: 'ternary', condition: left, consequent, alternate }
     }
     return left
   }
 
-  private prefix(minPrecedence: number, depth: number): Expression {
-    if (minPrecedence <= NOT_PRECEDENCE && (this.take('not') || this.take('!'))) {
-      return { kind: 'unary', op: 'not', operand: this.expression(NOT_PRECEDENCE, depth + 1) }
+  #prefix(minPrecedence: number, depth: number): Expression {
+    if (minPrecedence <= NOT_PRECEDENCE && (this.#take('not') || this.#take('!'))) {
+      return { kind: 'unary', op: 'not', operand: this.#expression(NOT_PRECEDENCE, depth + 1) }
     }
-    if (this.take('-')) return { kind: 'unary', op: '-', operand: this.postfix(depth) }
-    return this.postfix(depth)
+    if (this.#take('-')) return { kind: 'unary', op: '-', operand: this.#postfix(depth) }
+    return this.#postfix(depth)
   }
 
-  private postfix(depth: number): Expression {
-    let expression = this.primary(depth)
+  #postfix(depth: number): Expression {
+    let expression = this.#primary(depth)
     for (;;) {
-      if (this.take('.')) {
-        expression = { kind: 'member', object: expression, property: this.identifier() }
-      } else if (this.take('[')) {
-        const index = this.expression(TERNARY_PRECEDENCE, depth + 1)
-        this.expect(']')
+      if (this.#take('.')) {
+        expression = { kind: 'member', object: expression, property: this.#identifier() }
+      } else if (this.#take('[')) {
+        const index = this.#expression(TERNARY_PRECEDENCE, depth + 1)
+        this.#expect(']')
         expression = { kind: 'index', object: expression, index }
       } else {
         return expression
@@ -102,58 +107,58 @@ class Parser {
     }
   }
 
-  private primary(depth: number): Expression {
-    const token = this.peek()
+  #primary(depth: number): Expression {
+    const token = this.#peek()
     switch (token.kind) {
       case 'literal':
-        this.cursor++
+        this.#cursor++
         return { kind: 'literal', value: token.value }
       case 'identifier':
-        return this.identifierOrCall(depth)
+        return this.#identifierOrCall(depth)
       case 'context':
-        this.cursor++
+        this.#cursor++
         return { kind: 'contextRef', name: token.value }
       case '(': {
-        this.cursor++
-        const expression = this.expression(TERNARY_PRECEDENCE, depth + 1)
-        this.expect(')')
-        this.groups?.add(expression)
+        this.#cursor++
+        const expression = this.#expression(TERNARY_PRECEDENCE, depth + 1)
+        this.#expect(')')
+        this.#groups?.add(expression)
         return expression
       }
       case '[':
-        this.cursor++
-        return { kind: 'list', items: this.arguments(']', depth) }
+        this.#cursor++
+        return { kind: 'list', items: this.#arguments(']', depth) }
       default:
-        return this.fail('Expected an expression.')
+        return this.#fail('Expected an expression.')
     }
   }
 
-  private identifier(): string {
-    const token = this.peek()
-    if (token.kind !== 'identifier') return this.fail('Expected an identifier.')
-    this.cursor++
+  #identifier(): string {
+    const token = this.#peek()
+    if (token.kind !== 'identifier') return this.#fail('Expected an identifier.')
+    this.#cursor++
     return token.value
   }
 
-  private identifierOrCall(depth: number): Expression {
-    const name = this.identifier()
+  #identifierOrCall(depth: number): Expression {
+    const name = this.#identifier()
     const path = [name]
-    while (this.take('.')) path.push(this.identifier())
-    if (this.take('(')) {
-      return { kind: 'call', name: path.join('.'), args: this.arguments(')', depth) }
+    while (this.#take('.')) path.push(this.#identifier())
+    if (this.#take('(')) {
+      return { kind: 'call', name: path.join('.'), args: this.#arguments(')', depth) }
     }
     let expression: Expression = { kind: 'ref', name }
     for (const property of path.slice(1)) expression = { kind: 'member', object: expression, property }
     return expression
   }
 
-  private arguments(closer: ')' | ']', depth: number): Expression[] {
+  #arguments(closer: ')' | ']', depth: number): Expression[] {
     const args: Expression[] = []
-    if (this.take(closer)) return args
+    if (this.#take(closer)) return args
     do {
-      args.push(this.expression(TERNARY_PRECEDENCE, depth + 1))
-    } while (this.take(','))
-    this.expect(closer)
+      args.push(this.#expression(TERNARY_PRECEDENCE, depth + 1))
+    } while (this.#take(','))
+    this.#expect(closer)
     return args
   }
 }
