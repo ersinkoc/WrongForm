@@ -10,7 +10,7 @@ interface Assignment {
   readonly dueAt?: string
 }
 
-type Assign = (tx: OutboxTransaction, scope: EffectScope, tokenId: string, task: TaskSpec) => Promise<readonly Assignment[]>
+export type Assign = (tx: OutboxTransaction, scope: EffectScope, tokenId: string, task: TaskSpec) => Promise<readonly Assignment[]>
 
 async function createTasks(tx: OutboxTransaction, scope: EffectScope,
   effect: Extract<Effect, { kind: 'createTasks' }>, assign: Assign): Promise<void> {

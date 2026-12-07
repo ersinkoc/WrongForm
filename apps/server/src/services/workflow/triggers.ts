@@ -1,0 +1,80 @@
+import { v } from '@oxog/vld'
+import { newId } from '@wrongform/kernel'
+import type { EventConsumers, OutboxTransaction, WrongformKernel } from '@wrongform/kernel'
+import { initialRunState, workflowDefinitionSchema } from '@wrongform/workflow-engine'
+import type { WorkflowDefinition } from '@wrongform/workflow-engine'
+import { acceptWorkflowInput } from './dispatch.js'
+import { readWorkflowResponse, workflowEnvironment, workflowFunctions } from './environment.js'
+import type { WorkflowResponse } from './environment.js'
+
+const publicationRow = v.strictObject({ id: v.string(), version: v.number().int().positive(), definition: workflowDefinitionSchema })
+const changedStatus = v.object({ to: v.string() })
+
+export function matchesCoreWorkflowTrigger(trigger: WorkflowDefinition['trigger'], event: { readonly type: string; readonly data: unknown }) {
+  if (trigger.kind === 'submission.created') return event.type === trigger.kind
+  if (trigger.kind !== 'submission.status_changed' || event.type !== trigger.kind) return false
+  const { data } = changedStatus.safeParse(event.data)
+  return Boolean(data && (!trigger.to || trigger.to.includes(data.to)))
+}
+
+interface Publication {
+  readonly id: string
+  readonly version: number
+  readonly definition: WorkflowDefinition
+}
+
+export async function startWorkflowRun(tx: OutboxTransaction, tenantId: string, response: WorkflowResponse,
+  publication: Publication, triggerKey: string, occurredAt: string, registries: WrongformKernel['registries']): Promise<string | undefined> {
+  const priorRun = async () => {
+    const [existing] = await tx.query(`
+      SELECT id FROM core.workflow_runs WHERE tenant_id = $1 AND workflow_id = $2 AND trigger_key = $3 AND submission_id = $4
+    `, [tenantId, publication.id, triggerKey, response.id])
+    return typeof existing?.id === 'string' ? existing.id : undefined
+  }
+  const state = initialRunState()
+  const condition = publication.definition.condition
+  if (condition !== undefined) {
+    const functions = await workflowFunctions(tx, tenantId, registries)
+    if (workflowEnvironment(response, occurredAt, functions).evaluate(condition, state) !== true) return priorRun()
+  }
+  const id = newId('wfr')
+  const [created] = await tx.query(`
+    INSERT INTO core.workflow_runs (id, tenant_id, workflow_id, workflow_version, submission_id, trigger_key, status, state, started_at)
+    VALUES ($1,$2,$3,$4,$5,$6,'running',$7::jsonb,$8::timestamptz)
+    ON CONFLICT (tenant_id, workflow_id, trigger_key) DO NOTHING RETURNING id
+  `, [id, tenantId, publication.id, publication.version, response.id, triggerKey, { ...state }, occurredAt])
+  if (!created) return priorRun()
+  await acceptWorkflowInput(tx, { tenantId, runId: id }, 'start', { occurredAt, input: { kind: 'start' },
+    ...(condition !== undefined && { startConditionAccepted: true }) })
+  await tx.emit('workflow.run.started', { submissionId: response.id }, { subject: { type: 'workflow_run', id } })
+  return id
+}
+
+export function registerWorkflowCoreTriggers(consumers: EventConsumers, registries: WrongformKernel['registries']): void {
+  for (const [pattern, name] of [['submission.created', 'workflow-created'], ['submission.status_changed', 'workflow-status']] as const) {
+    consumers.registerCore(pattern, name, async (event, { transaction, signal }) => {
+      if (!event.tenantId || event.subject.type !== 'submission') return
+      const { tenantId, occurredAt } = event
+      const response = await readWorkflowResponse(transaction, tenantId, event.subject.id)
+      if (!response) return
+      const publications = await transaction.query(`
+        SELECT w.id, v.version, v.definition FROM core.workflows w
+        JOIN LATERAL (
+          SELECT version, definition FROM core.workflow_versions
+          WHERE tenant_id = w.tenant_id AND workflow_id = w.id AND version <= w.current_version
+            AND published_at <= $3::timestamptz
+          ORDER BY version DESC LIMIT 1
+        ) v ON true
+        WHERE w.tenant_id = $1 AND w.form_id = $2 AND w.status = 'published'
+        ORDER BY w.id
+      `, [tenantId, response.formId, occurredAt])
+      for (const raw of publications) {
+        signal.throwIfAborted()
+        const publication = publicationRow.parse(raw)
+        if (matchesCoreWorkflowTrigger(publication.definition.trigger, event)) {
+          await startWorkflowRun(transaction, tenantId, response, publication, event.id, occurredAt, registries)
+        }
+      }
+    })
+  }
+}

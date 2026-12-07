@@ -186,8 +186,9 @@ function reduce(def: WorkflowDefinition, state: RunState, input: RunInput, env: 
 
 ### 2.5 Sunucu çalışma zamanı
 
-- Tetikleme: `workflows` tüketicisi (`events:subscribe:submission.*`) eşleşen akış versiyonları için `workflow_runs` oluşturur ve `core.workflow.advance` işi koyar.
-- `core.workflow.advance` (singletonKey = runId): run satırını kilitler → bekleyen girdileri `reduce`'tan geçirir → efektleri aynı transaction'da uygular (görev satırları, zamanlayıcılar için pg-boss `startAfter` işleri, event abonelikleri `workflow_waits` kaydı) → `enterStep` efektleri için adım tipinin `enter()`'ını çağırır (otomatik adımlar burada çalışır; dış çağrı yapanlar — `webhook`, `notify`, `generate-document`, `ai-classify` — kendi işlerine bölünür ve sonuçları yeni girdi olarak gelir).
+- Oluşturma ve durum değişikliği olayları, olay zamanında yayımlanmış kuruluş ve form eşleşmelerinden çalıştırma başlatır. Olay anahtarı aynı çalışma sürümünü tekrar başlatmaz. Koşul kontrolünün sonucu, çalışma girdisi ve olay zamanı aynı işlemde kaydedilir. Bkz. [ADR 0742](../../adr/0742-workflow-trigger-run-snapshots.md).
+- Her yeni girdi ve motor efekti aynı işlemde outbox'a komut yazar. pg-boss olay kimliğinden deterministik iş kimliği kullanır ve zamanlayıcıyı hedef anda çalıştırır. İşçi kuruluş ve çalışma satırını kilitler, sıradaki girdiyi saf motora verir ve efektleri aynı işlemde yazar. Bkz. [ADR 0741](../../adr/0741-workflow-durable-job-dispatch.md).
+- İç adımlar yalnız etkin token ile, zamanlayıcılar yalnız bekleyen token ile eşleşince eklenti katkısı çağrılır. Sonuç kabul edildiyse iş tekrarı mevcut kaydı kullanır. Yanıt üstverisi değişikliği yalnız kaynak yanıta uygulanır, izin verilen hedefler doğrulanır ve yanıt denetim iziyle birlikte kaydedilir. Dış çağrı yapan adımlar kendi işlerine ayrılır ve sonuçları yeni girdi olarak gelir. Bkz. [ADR 0743](../../adr/0743-workflow-token-work-execution.md).
 - Hata: adım `enter` exception'ı → 3 retry (1 dk, 5 dk, 30 dk) → run `failed`, akış sahiplerine bildirim, inbox'ta "yeniden dene" (o adımdan).
 - Akış versiyonu: run başladığı versiyonla biter; yeni versiyon sadece yeni run'ları etkiler.
 
@@ -360,6 +361,27 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Referans: §2.5, §2.6 ve ADR 0735
 - Dosyalar: `apps/server/src/services/workflow/effects.ts` ve çekirdek olay kataloğu
 - Kabul kriterleri: Adım ve zamanlayıcı çağrıları işlemli outbox’a yazılır. Atanan görevler ve beklemeler aynı kapsamda kaydedilir. İptal yalnız ilgili token kayıtlarını kapatır.
+
+### P6-T03d — Kalıcı iş aktarımını bağla
+- [x] Durum
+- Bağımlılık: P6-T03c
+- Referans: §2.5 ve ADR 0741
+- Dosyalar: `apps/server/src/services/workflow/dispatch.ts` ve çekirdek olay kataloğu
+- Kabul kriterleri: Tekil olay aynı kuyruk kimliğini verir, zamanlayıcı gelecekteki ana planlanır, yinelenen girdi yeniden kuyruklanmaz ve durdurma sinyali işleyiciye gider.
+
+### P6-T03e — Yayın sürümünden akış çalıştırması başlat
+- [x] Durum
+- Bağımlılık: P6-T03d, P6-T09e
+- Referans: §2.3, §2.5 ve ADR 0742
+- Dosyalar: `apps/server/src/services/workflow/{environment,triggers}.ts`
+- Kabul kriterleri: Oluşturma veya durum olayı aynı kuruluş ve formun yayın sürümünü başlatır. Tekrar aynı çalıştırmayı verir. İfade ve zaman anlık görüntüsü korunur.
+
+### P6-T03f — İşçide aktif adımı ve zamanlayıcıyı çalıştır
+- [x] Durum
+- Bağımlılık: P6-T03e
+- Referans: §2.4, §2.5 ve ADR 0743
+- Dosyalar: `apps/server/src/services/workflow/{runtime,step-execution,response-metadata}.ts` ve PostgreSQL bütünleşme testi
+- Kabul kriterleri: Etkin adım, bekleyen zamanlayıcı ve geç kalan sonuç ayrılır. Gerçek veritabanı ve pg-boss işinde, eklenti yanıt durumunu denetim kaydıyla günceller. İş tekrarı yeniden yazmaz, ilerletme normal girdi kuyruğunu kullanır.
 
 ### P6-T04 — Görevler ve atama
 - [ ] Durum

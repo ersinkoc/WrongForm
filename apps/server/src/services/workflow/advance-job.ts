@@ -3,24 +3,27 @@ import type { SqlExecutor } from '@wrongform/kernel'
 import { reduce, workflowDefinitionSchema, workflowRunInputSchema, workflowRunStateSchema } from '@wrongform/workflow-engine'
 import type { Effect, RunInput, RunState, WorkflowEnvironment } from '@wrongform/workflow-engine'
 
-interface RunScope {
+export interface RunScope {
   readonly tenantId: string
   readonly runId: string
 }
 
 export type EffectScope = RunScope & { readonly workflowId: string; readonly submissionId: string }
 
-interface QueuedInput {
+export interface QueuedInput {
   readonly occurredAt: string
   readonly input: RunInput
+  readonly startConditionAccepted?: true
 }
 
 interface Operations {
-  evaluate(source: string, state: Parameters<WorkflowEnvironment['evaluate']>[1], scope: EffectScope): unknown
+  evaluate(source: string, state: Parameters<WorkflowEnvironment['evaluate']>[1], scope: EffectScope, occurredAt: string): unknown
   persist(tx: SqlExecutor, scope: EffectScope, effects: readonly Effect[], occurredAt: string): Promise<void>
 }
 
-const queuedInput = v.strictObject({ occurredAt: v.iso.datetime({ offset: true }), input: workflowRunInputSchema })
+const queuedInput = v.strictObject({
+  occurredAt: v.iso.datetime({ offset: true }), input: workflowRunInputSchema, startConditionAccepted: v.literal(true).exactOptional(),
+})
 const runRow = v.strictObject({ workflowId: v.string(), submissionId: v.string(), definition: workflowDefinitionSchema, state: workflowRunStateSchema })
 const inputRow = v.strictObject({ inputKey: v.string(), input: queuedInput })
 
@@ -63,10 +66,12 @@ export async function advanceWorkflowRun(tx: SqlExecutor, scope: RunScope, opera
   if (!row) return false
 
   const { workflowId, submissionId, definition, state } = runRow.parse(run)
-  const { inputKey, input: { occurredAt, input } } = inputRow.parse(row)
+  const { inputKey, input: { occurredAt, input, startConditionAccepted } } = inputRow.parse(row)
   const effectScope = { ...scope, workflowId, submissionId }
-  const next = reduce(definition, state, input, {
-    now: occurredAt, evaluate: (source, current) => operations.evaluate(source, current, effectScope),
+  const { condition, ...published } = definition
+  const resolvedCondition = input.kind === 'start' && startConditionAccepted ? undefined : condition
+  const next = reduce({ ...published, ...(resolvedCondition && { condition: resolvedCondition }) }, state, input, {
+    now: occurredAt, evaluate: (source, current) => operations.evaluate(source, current, effectScope, occurredAt),
   })
   const status = runStatus(next.state)
   const terminal = status === 'completed' || status === 'cancelled' || status === 'failed'

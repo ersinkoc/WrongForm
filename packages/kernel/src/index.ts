@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { StepContext as WorkflowStepContext } from '@wrongform/plugin-sdk'
 import type { AiChatRequest, AiChunk, AiFeature, AiToolCall, ClamAvScan, ExportColumn, ExportFile, ExportRow, ExportTable, FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, MagicLinkIdentity, NotifyFacade, OllamaTransport, PdfRendererTransport, PluginLogger, PrintModel, StorageDriver, TotpProvider } from '@wrongform/plugin-sdk'
 import metadata from '../package.json' with { type: 'json' }
 import { RequestContextStore } from './context/request-context.js'
@@ -33,6 +34,7 @@ import type { PrivateWebhookTarget } from './security/webhook-targets.js'
 import { ServiceRegistry } from './services/registry.js'
 
 export * from './ids.js'
+export type { WorkflowStepContext }
 export type { AiChatRequest, AiChunk, AiFeature, AiToolCall, ClamAvScan, ExportColumn, ExportFile, ExportRow, ExportTable, FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, PrintModel, StorageDriver }
 export { createJsonLogWriter } from './logging/json-log-writer.js'
 export * from './errors.js'

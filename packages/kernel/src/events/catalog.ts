@@ -136,10 +136,12 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'core.document_render_requested': v.strictObject({}),
   'core.notify_receipt_pdf_requested': v.strictObject({ documentId: nonEmpty }),
   'core.document_bulk_requested': v.strictObject({}),
+  'core.workflow.advance_requested': v.strictObject({ inputKey: nonEmpty }),
   'core.workflow.step_requested': v.strictObject({ tokenId: nonEmpty, stepId: nonEmpty }),
   'core.workflow.timer_requested': v.strictObject({ tokenId: nonEmpty, name: nonEmpty, at: v.iso.datetime({ offset: true }) }),
   'workflow.published': v.strictObject({ formId: nonEmpty, version: versionSchema }),
   'workflow.task.created': v.strictObject({ runId: nonEmpty, stepId: nonEmpty }),
+  'workflow.run.started': v.strictObject({ submissionId: nonEmpty }),
   'workflow.run.completed': v.strictObject({ submissionId: nonEmpty, outcome: v.enum(['completed', 'approved', 'rejected', 'cancelled']) }),
   'workflow.run.failed': v.strictObject({ submissionId: nonEmpty, outcome: nonEmpty }),
 }
