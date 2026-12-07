@@ -7,6 +7,7 @@ import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useCr
 import { useMessages } from '../../i18n.js'
 import { formBuilderPath } from '../../router.js'
 import { digitizeSessionKey, forgetDigitizeJob } from './digitize-session.js'
+import type { DigitizeApproval } from './digitize-session.js'
 
 const maxCreationBytes = 1_048_576
 const DigitizeDialog = lazy(() => import('./digitize-dialog.js'))
@@ -53,6 +54,7 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
   const [source, setSource] = useState<'blank' | 'json' | 'template' | 'ai' | 'pdf'>('blank')
   const [imported, setImported] = useState<ImportState>({ kind: 'empty' })
   const [generated, setGenerated] = useState<ApprovedAiForm>()
+  const [digitized, setDigitized] = useState<DigitizeApproval>()
   const [template, setTemplate] = useState<FormTemplateSummary>()
   const [selected, setSelected] = useState(duplicate?.workspaceId ?? suggestedWorkspace ?? '')
   const nameInput = useRef<HTMLInputElement>(null)
@@ -64,15 +66,16 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
   const workspaceId = locations.length === 1 ? locations[0]?.id : locations.find(location => location.id === selected)?.id
   const schema = source === 'json' && imported.kind === 'ready' ? imported : undefined
   const selectedTemplate = source === 'template' ? template : undefined
-  const aiProposal = source === 'ai' || source === 'pdf' ? generated : undefined
+  const aiProposal = source === 'ai' ? generated : undefined
+  const pdfProposal = source === 'pdf' ? digitized : undefined
   const digitizeKey = digitizeSessionKey(tenantId, userId, workspaceId)
   const formName = name ?? (duplicate ? fitTitle(t('forms.copyTitle', { title: duplicate.title }))
-    : schema?.suggestedTitle ?? fitTitle(selectedTemplate?.name ?? aiProposal?.transaction.label ?? ''))
+    : schema?.suggestedTitle ?? fitTitle(selectedTemplate?.name ?? aiProposal?.transaction.label ?? pdfProposal?.proposal.transaction.label ?? ''))
   const title = formName.trim()
   // The request limit covers the UTF-8 envelope as well as the schema. `null` takes four bytes.
   const tooLarge = schema !== undefined
     && schema.bytes + new TextEncoder().encode(JSON.stringify({ title, workspaceId, from: { importSchema: null } })).byteLength - 4 > maxCreationBytes
-  const canCreate = !busy && Boolean(title && workspaceId) && (source === 'blank' || schema !== undefined && !tooLarge || selectedTemplate !== undefined || aiProposal !== undefined)
+  const canCreate = !busy && Boolean(title && workspaceId) && (source === 'blank' || schema !== undefined && !tooLarge || selectedTemplate !== undefined || aiProposal !== undefined || pdfProposal !== undefined)
 
   async function importFile(file: File | undefined) {
     const attempt = ++importAttempt.current
@@ -105,16 +108,25 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
       } else if (selectedTemplate) {
         const request = { ...input, templateId: selectedTemplate.id }
         void run(async () => onCreated(await client.createTemplateForm(request, keyFor(request))))
-      } else if (aiProposal) {
-        const request = { ...input, aiProposal }
+      } else if (aiProposal || pdfProposal) {
         void run(async () => {
           try {
-            const form = await client.createAiForm(request, keyFor(request))
-            if (source === 'pdf') forgetDigitizeJob(digitizeKey)
+            let form: FormMetadata
+            if (pdfProposal) {
+              const request = { ...input, jobId: pdfProposal.jobId }
+              form = await client.createFormFromDigitize(request, keyFor(request))
+              forgetDigitizeJob(digitizeKey)
+            } else if (aiProposal) {
+              const request = { ...input, aiProposal }
+              form = await client.createAiForm(request, keyFor(request))
+            } else return
             onCreated(form)
             window.location.assign(formBuilderPath(form.id))
           } catch (failure) {
-            if (failure instanceof WrongformApiError && failure.code === 'conflict.ai_proposal_changed') setGenerated(undefined)
+            if (failure instanceof WrongformApiError && failure.code === 'conflict.ai_proposal_changed') {
+              setGenerated(undefined)
+              setDigitized(undefined)
+            }
             throw failure
           }
         })
@@ -126,6 +138,7 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
           ...(canUseAi ? [{ value: 'ai', label: t('forms.withAi') }, { value: 'pdf', label: t('forms.digitizeSource') }] : []), { value: 'json', label: t('forms.importJson') }]}
         onValueChange={value => {
           setGenerated(undefined)
+          setDigitized(undefined)
           setSource(value === 'json' || value === 'template' || value === 'ai' || value === 'pdf' ? value : 'blank')
         }} />}</Field>
       {source === 'template' && <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
@@ -152,7 +165,7 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
       </div>}
       {result.kind === 'ready' && !locations.length && <p role="status">{t('forms.noLocation')}</p>}
       {locations.length > 1 && <Field label={t('forms.location')} required>{control => (
-        <Select triggerProps={control} disabled={busy} value={selected} onValueChange={value => { setSelected(value); setGenerated(undefined) }} placeholder={t('forms.pickLocation')}
+        <Select triggerProps={control} disabled={busy} value={selected} onValueChange={value => { setSelected(value); setGenerated(undefined); setDigitized(undefined) }} placeholder={t('forms.pickLocation')}
           options={locations.toSorted((a, b) => a.name.localeCompare(b.name, locale)).map(({ id, name }) => ({ value: id, label: name }))} />
       )}</Field>}
       {source === 'ai' && <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
@@ -160,7 +173,7 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
       </Suspense>}
       {source === 'pdf' && <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
         <DigitizeDialog key={digitizeKey ?? workspaceId ?? 'no-workspace'} workspaceId={workspaceId} storageKey={digitizeKey}
-          disabled={busy} onApproval={setGenerated} />
+          disabled={busy} onApproval={setDigitized} />
       </Suspense>}
       <RequestError error={error} />
       <div className="flex flex-wrap justify-end gap-2">

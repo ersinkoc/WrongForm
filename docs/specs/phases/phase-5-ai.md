@@ -560,6 +560,21 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Kabul kriterleri: PDF klavye ile veya sürükleyerek seçilir. Tarama ve sayfa ilerlemesi görünür. Aynı kullanıcı ve çalışma alanı aynı sekmeden yarım kalan işe dönebilir. Önizleme hazır olduğunda kullanıcı mevcut onaylı form oluşturma yoluyla taslağı açabilir.
 - Doğrulama: Dört Chromium akışı üretim ve Vite modunda geçti. PDF yükleme ve form oluşturma gerçek PostgreSQL üzerinde çalıştı. Kayıtlı model yanıtıyla 390 piksel görünümde sayfa ilerlemesi, pencereden çıkma ve aynı işe dönme doğrulandı.
 
+### P5-T05k — İncelenen PDF işini oluşturulan taslağa bağla
+- [x] Durum
+- Bağımlılık: P5-T05j
+- Referans: §2.4.a, `03 §8`, `07 §4.4`, ADR 0645
+- Dosyalar: iş ve form bağlantısı, form oluşturma ucu, yönetim istemcisi ve PostgreSQL testleri
+- Kabul kriterleri: Yalnız işi başlatan yetkili kimlik aynı çalışma alanında hazır öneriyi açar. İstemci iş kimliğini iletir. Eşzamanlı tekrar aynı formu döndürür ve bağlantı ilk taslakla birlikte yazılır.
+- Doğrulama: Eşzamanlı iki kabul aynı formu döndürdü. Başka çalışma alanı kaynağı kullanamadı. Gerçek PostgreSQL üzerinde form işlemi, kaynak bağlantısı, migration ve dört Chromium akışı geçti.
+
+### P5-T05l — Kaynak kutularını özel PDF yerleşim taslağına dönüştür
+- [ ] Durum
+- Bağımlılık: P5-T05k, P4-T08m5c
+- Referans: §2.4.a, `phase-4 §2.4`
+- Dosyalar: PDF yerleşim taslağına geçiş ucu, belge tasarımcısı ve Chromium testi
+- Kabul kriterleri: İş sahibi aynı formda belge yönetim izniyle kaynağı kopyalar. Eşleşen, basılabilir alanların kutuları fiziksel sayfa ölçülerine çevrilir. Belirsiz veya hassas bağlantılar elle incelenir. Düzenleyici yayımlanmamış yerleşimi açar.
+
 ### P5-T06 — Doğal dilde kural ve ifade açıklayıcı
 - [ ] Durum
 - Bağımlılık: P5-T03

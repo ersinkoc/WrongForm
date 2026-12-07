@@ -4,13 +4,14 @@ import { readServerEvents } from '@wrongform/plugin-sdk'
 import { digitizeJobId, digitizeJobProgress, documentPdfSourceMaxBytes, readFormJson, WrongformApiError } from '@wrongform/sdk'
 import type { DigitizeJobProgress, WrongformClient } from '@wrongform/sdk'
 import { Button, Field, FileIcon, Select } from '@wrongform/ui'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { RequestError, useApi, useCreationKey } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { ProposalPreview } from './ai-proposal-preview.js'
 import type { Proposal } from './ai-proposal-preview.js'
 import { forgetDigitizeJob } from './digitize-session.js'
+import type { DigitizeApproval } from './digitize-session.js'
 
 type State = { kind: 'idle' } | { kind: 'uploading' } | { kind: 'scanning' }
   | { kind: 'working'; progress: DigitizeJobProgress | null }
@@ -57,7 +58,7 @@ export default function DigitizeDialog({ workspaceId, storageKey, disabled, onAp
   readonly workspaceId: string | undefined
   readonly storageKey: string | undefined
   readonly disabled: boolean
-  readonly onApproval: (approval: ApprovedAiForm | undefined) => void
+  readonly onApproval: (approval: DigitizeApproval | undefined) => void
 }) {
   const { t, locale } = useMessages()
   const fileInput = useId()
@@ -66,6 +67,9 @@ export default function DigitizeDialog({ workspaceId, storageKey, disabled, onAp
   const [formLocale, setFormLocale] = useState(locale)
   const [selected, setSelected] = useState<{ file: File; key: string }>()
   const [job, setJob] = useState(() => readSavedJob(storageKey))
+  const approvePreview = useCallback((proposal: ApprovedAiForm | undefined) => {
+    onApproval(proposal && job ? { jobId: job, proposal } : undefined)
+  }, [job, onApproval])
   const [state, setState] = useState<State>({ kind: 'idle' })
   const pending = useRef<AbortController | null>(null)
   const retryNumber = useRef(0)
@@ -204,7 +208,7 @@ export default function DigitizeDialog({ workspaceId, storageKey, disabled, onAp
             onClick={() => void start()}>{t(job ? 'forms.digitizeResume' : 'forms.digitizeStart')}</Button>}
       </div>
     </div>
-    {state.kind === 'preview' ? <ProposalPreview key={state.proposal.approval.transaction.txId} proposal={state.proposal} onApproval={onApproval} />
+    {state.kind === 'preview' ? <ProposalPreview key={state.proposal.approval.transaction.txId} proposal={state.proposal} onApproval={approvePreview} />
       : <div className="rounded-xl border border-(--wf-color-border) bg-(--wf-color-background) p-4">
         <h3 className="m-0 text-base font-semibold">{t('forms.aiPreview')}</h3>
         <p className="mb-0 mt-2 text-sm text-(--wf-color-muted)">{t('forms.digitizePreviewHint')}</p>

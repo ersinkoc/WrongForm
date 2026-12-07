@@ -1021,6 +1021,14 @@ async function checkDigitization(page: Page, database: DatabasePool, tenantId: s
   await dialog.getByRole('button', { name: 'Resume review', exact: true }).click()
   await browserExpect(dialog.getByRole('article', { name: 'Form preview', exact: true }).getByText('Applicant name', { exact: true })).toBeVisible()
   expect(await dialog.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+  const workspaceId = createdJobs[0]?.workspaceId ?? expect.unreachable()
+  await database.query(`
+    INSERT INTO core.ai_digitize_jobs
+      (id, tenant_id, workspace_id, file_id, requested_by, requested_by_kind, locale, mode, status,
+       processed_pages, total_pages, result, created_at, completed_at)
+    SELECT $1,$2,$3,$4,m.user_id,'user','en','single','ready',2,2,$5::jsonb,clock_timestamp(),clock_timestamp()
+    FROM core.memberships m WHERE m.tenant_id = $2 AND m.status = 'active'
+  `, [id, tenantId, workspaceId, fileId, { extraction: {}, proposal }])
   await browserExpect(create).toBeEnabled()
   expect(await size()).toEqual(originals)
   expect(jobCalls).toBe(1)

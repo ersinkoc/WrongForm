@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
-import { bigint, check, foreignKey, index, integer, jsonb, text, unique } from 'drizzle-orm/pg-core'
+import { bigint, check, foreignKey, index, integer, jsonb, text, unique, uniqueIndex } from 'drizzle-orm/pg-core'
+import { forms } from './builder.js'
 import { core, tenantPolicy, timestamptz } from './common.js'
 import { tenants, workspaces } from './identity.js'
 import { files } from './uploads.js'
@@ -22,6 +23,7 @@ export const aiDigitizeJobs = core.table('ai_digitize_jobs', {
   failureCode: text('failure_code'),
   createdAt: timestamptz('created_at').notNull(),
   completedAt: timestamptz('completed_at'),
+  appliedFormId: text('applied_form_id'),
 }, table => [
   check('ai_digitize_jobs_id_check', sql`${table.id} ~ '^aij_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('ai_digitize_jobs_requested_by_kind_check', sql`${table.requestedByKind} IN ('user', 'apiKey')`),
@@ -45,6 +47,10 @@ export const aiDigitizeJobs = core.table('ai_digitize_jobs', {
     foreignColumns: [workspaces.tenantId, workspaces.id] }),
   foreignKey({ name: 'ai_digitize_jobs_tenant_id_file_id_fkey', columns: [table.tenantId, table.fileId],
     foreignColumns: [files.tenantId, files.id] }),
+  foreignKey({ name: 'ai_digitize_jobs_applied_form_fkey', columns: [table.tenantId, table.appliedFormId],
+    foreignColumns: [forms.tenantId, forms.id] }),
+  check('ai_digitize_jobs_applied_form_check', sql`${table.appliedFormId} IS NULL OR ${table.status} = 'ready'`),
+  uniqueIndex('ai_digitize_jobs_applied_form_idx').on(table.tenantId, table.appliedFormId).where(sql`${table.appliedFormId} IS NOT NULL`),
   index('ai_digitize_jobs_file_idx').on(table.tenantId, table.fileId),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

@@ -903,6 +903,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       send(formChat(id), 'POST', input, signal, { headers: { Accept: 'text/event-stream' } }),
     continueFormAiConversation: (id: string, message: string, etag: string, signal?: AbortSignal, thread?: string) =>
       send(formChat(id, thread), 'POST', { message }, signal, { headers: { Accept: 'text/event-stream', 'If-Match': etag } }),
+    createFormFromDigitize: ({ jobId, ...input }: { readonly title: string; readonly workspaceId: string; readonly jobId: string }, key?: string) =>
+      create('/forms', formMetadata, { ...input, from: { digitizeJobId: jobId } }, key),
     createAiForm: (input: { readonly title: string; readonly workspaceId: string; readonly aiProposal: object }, key?: string) =>
       create('/forms', formMetadata, { title: input.title, workspaceId: input.workspaceId, from: { aiProposal: input.aiProposal } }, key),
     tenantAiSettings: (signal?: AbortSignal) => revision(send('/ai/settings', 'GET', undefined, signal), tenantAiSettingsSchema),

@@ -11,7 +11,7 @@ import { requireFormPermission, requireFormWorkspace } from './form-access.js'
 import type { FormScope } from './form-access.js'
 
 export type FormCreation = v.infer<typeof createFormSchema>
-type InitialFormSource = Exclude<FormCreation['from'], { aiProposal: object }>
+type InitialFormSource = Exclude<FormCreation['from'], { aiProposal: object } | { digitizeJobId: string }>
 type FormUpdate = v.infer<typeof updateFormSchema>
 type FormMetadata = v.infer<typeof formMetadataSchema>
 

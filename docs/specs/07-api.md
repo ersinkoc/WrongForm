@@ -252,7 +252,7 @@ Yönetim uygulaması planları `/admin/platform/plans`, tenant'ları `/admin/pla
 | Metot ve yol | İzin | Açıklama |
 | --- | --- | --- |
 | `GET /api/v1/forms` | `forms:read` | `?workspaceId&status&q` |
-| `POST /api/v1/forms` | `forms:create` | `{ title, workspaceId, from?: { templateId } \| { blank: true } \| { importSchema } \| { aiProposal } }` |
+| `POST /api/v1/forms` | `forms:create` | `{ title, workspaceId, from?: { templateId } \| { blank: true } \| { importSchema } \| { aiProposal } \| { digitizeJobId } }` |
 | `GET /api/v1/forms/workspace-options` | `forms:create` | Etkin hedef çalışma alanları `{ items: [{ id, name }], nextCursor }` |
 | `GET /api/v1/forms/readable-workspaces` | `forms:read` | Okunabilir etkin konumlar `{ items: [{ id, name, parentId }], nextCursor }` |
 | `GET /api/v1/forms/:id` | `forms:read` | Meta + `draftRev` |
@@ -330,6 +330,8 @@ Form kütüphanesi satırları detay bağlantısına ek olarak çalışma alanı
 Yeni form dialogu yerel WrongForm JSON şemasını içe aktarabilir. Dosya boyutu, şema ve yapı doğrulanır. Geçerli dosya mevcut `POST /api/v1/forms` isteğinin `from.importSchema` alanına yazılır. 1 MiB sınırı tam istek gövdesine uygulanır. Sonuç seçili çalışma alanında düzenlenebilir taslaktır. Bkz. [ADR 0196](../adr/0196-import-form-json.md).
 
 AI önerisinin kabulünde `from.aiProposal`, üretim olayındaki `base` ve `transaction` alanlarını taşır. `base` dil, mod ve başlangıç sayfası kimliğidir. `transaction` kaynağı `ai`, taban revizyonu 0 olur. Hedef çalışma alanında `forms:create` ve kuruluşta `ai:use` gerekir. Sunucu geçerli katalog, WFX ve hook sonucunu yeniden denetler. Form, işlem ve ters işlem satırları aynı transaction içinde yazılır. Onay değişirse veya doğrulama başarısız olursa form oluşmaz. Aynı yaratma isteği ve idempotency anahtarı tek form üretir. Yeni form dialogu, dil ve mod ile istem girilmesini, hazırlığın iptalini ve kayıttan önce gerçek alan önizlemesini sağlar. Onay başarılı olduğunda düzenleyici açılır. Bkz. [ADR 0291](../adr/0291-create-form-from-ai.md).
+
+PDF işinin kabulünde `from.digitizeJobId` kullanılır. Sunucu aynı kuruluş, çalışma alanı ve işi başlatan kimliğe ait hazır öneriyi güncel yetkilerle tekrar okur. Taslak ve kaynak bağlantısı aynı transaction'da saklanır. Önceden uygulanmış iş, aynı alanda okunabilir formu döndürür. Bkz. [ADR 0645](../adr/0645-digitize-form-source-link.md).
 
 Çoğaltma, kaynak formun kayıtlı taslak şemasını seçili hedefe kopyalar. Yanıt 201 ve yeni, sıfır revizyonlu taslağın ETag'idir. Başarılı istek aynı aktör ve `Idempotency-Key` ile tekrar okunabilir. Bkz. [ADR 0197](../adr/0197-duplicate-form-draft.md).
 

@@ -39,7 +39,7 @@ test('all Drizzle tables have the same column names, types and nullability as th
 
 test('tenant references and null-safe global identities remain in the Drizzle schema', () => {
   for (const [table, target, column] of [
-    [accessLinks, forms, 'form_id'], [aiDigitizeJobs, workspaces, 'workspace_id'], [aiDigitizeJobs, files, 'file_id'],
+    [accessLinks, forms, 'form_id'], [aiDigitizeJobs, forms, 'applied_form_id'], [aiDigitizeJobs, workspaces, 'workspace_id'], [aiDigitizeJobs, files, 'file_id'],
     [aiUsage, aiJobs, 'job_id'], [exportSchedules, forms, 'form_id'], [memberships, roles, 'role_id'], [workspaces, workspaces, 'parent_id'], [workspaceGrants, workspaces, 'workspace_id'],
   ] as const) {
     const reference = getTableConfig(table).foreignKeys.map(key => key.reference()).find(key => key.foreignTable === target)

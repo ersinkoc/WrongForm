@@ -7,7 +7,7 @@ import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createWrongformKernel, eventEnvelopeSchema, EventProcessor, newId, runCoreMigrations } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
 import {
-  createDigitizeJobRoutes, createDigitizeJobWorker, createDigitizeSourceRoutes, createHttpApp, createLocalStorage,
+  createDigitizeJobRoutes, createDigitizeJobWorker, createDigitizeSourceRoutes, createFormRoutes, createHttpApp, createLocalStorage,
   createTenantAuthenticator, registerDigitizeRequests, startDigitizeWorker,
 } from '@wrongform/server'
 import { createWrongformClient } from '@wrongform/sdk'
@@ -112,7 +112,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('digitizes a private PD
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, publicUrl: origin, authenticate },
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
-        routes: [...createDigitizeJobRoutes({ kernel, authenticate, storageAvailable: true }),
+        routes: [...createFormRoutes(kernel), ...createDigitizeJobRoutes({ kernel, authenticate, storageAvailable: true }),
           ...createDigitizeSourceRoutes({ kernel, storage, scanFiles: false })],
       })
       const fetch: typeof globalThis.fetch = async (input, init) => {
@@ -168,6 +168,20 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('digitizes a private PD
       expect(modelCalls).toEqual(['digitize', 'digitize', 'builder.generate'])
       expect(rasterize).toHaveBeenCalledExactlyOnceWith(new Uint8Array(pdf), { dpi: 150, maxSourcePages: 20, maxDimension: 2000 }, {}, expect.any(AbortSignal))
       expect(await pool.query('SELECT id FROM core.forms WHERE tenant_id = $1', [tenantId])).toEqual([{ id: formId }])
+
+      const foreignWorkspace = newId('ws')
+      await pool.query("INSERT INTO core.workspaces (id, tenant_id, name) VALUES ($1,$2,'Independent workspace')", [foreignWorkspace, tenantId])
+      const create = { title: 'Prepared contact form', workspaceId, jobId: id }
+      await expect(client.createFormFromDigitize({ ...create, workspaceId: foreignWorkspace }, 'wrong-workspace'))
+        .rejects.toMatchObject({ status: 404 })
+      const [created, repeated] = await Promise.all([
+        client.createFormFromDigitize(create, 'apply-first'), client.createFormFromDigitize(create, 'apply-concurrent'),
+      ])
+      expect(created.id).toBe(repeated.id)
+      expect(await pool.query('SELECT applied_form_id FROM core.ai_digitize_jobs WHERE tenant_id = $1 AND id = $2', [tenantId, id]))
+        .toEqual([{ applied_form_id: created.id }])
+      expect(await pool.query("SELECT source, kind FROM core.form_ops WHERE tenant_id = $1 AND form_id = $2", [tenantId, created.id]))
+        .toEqual([{ source: 'ai', kind: 'node.insert' }])
 
       revoke = true
       const { id: revoked } = await client.startDigitizeJob(input, 'revoked-digitization')

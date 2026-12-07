@@ -1,4 +1,5 @@
 import { v } from '@oxog/vld'
+import { approvedAiFormSchema, formIdSchema } from '@wrongform/builder-core'
 import { digitizeJobProgress, digitizeJobResult, localeSchema, newId, WfError } from '@wrongform/kernel'
 import type { OutboxTransaction, SqlExecutor } from '@wrongform/kernel'
 import { workspaceIdSchema } from '../../../api/schemas/tenant-workspaces.js'
@@ -65,4 +66,29 @@ export async function writeDigitizeProgress(tx: SqlExecutor, { tenantId, id }: D
       AND processed_pages = $4 - 1 AND (total_pages IS NULL OR total_pages = $5) RETURNING id
   `, [tenantId, id, attempt, page, total])
   return rows.length !== 0
+}
+
+const applicableJob = v.strictObject({ fileId: respondentFileIdSchema, status: digitizeJobProgress.shape.status,
+  result: digitizeJobResult.nullable(), appliedFormId: formIdSchema.nullable() })
+
+export async function readDigitizeProposalForCreation(tx: SqlExecutor, scope: FormScope, workspaceId: string, id: string) {
+  const { tenantId, actor } = scope
+  const [record] = await tx.query(`
+    SELECT file_id AS "fileId", status, result, applied_form_id AS "appliedFormId" FROM core.ai_digitize_jobs
+    WHERE tenant_id = $1 AND id = $2 AND workspace_id = $3 AND requested_by = $4 AND requested_by_kind = $5 FOR UPDATE
+  `, [tenantId, id, workspaceId, actor.id, actor.kind])
+  if (!record) throw new WfError('ai.not_found', 'The digitization job was not found')
+  const { fileId, status, result, appliedFormId } = applicableJob.parse(record)
+  if (status !== 'ready' || !result) throw new WfError('conflict.digitize_pending', 'The digitization proposal is not ready')
+  if (appliedFormId) return { appliedFormId }
+  await requireCleanDigitizeSource(tx, scope, workspaceId, fileId)
+  const { base, transaction } = result.proposal
+  return { proposal: approvedAiFormSchema.parse({ base, transaction }) }
+}
+
+export async function linkDigitizedForm(tx: SqlExecutor, scope: FormScope, { id, formId }: { readonly id: string; readonly formId: string }) {
+  await tx.query(`
+    UPDATE core.ai_digitize_jobs SET applied_form_id = $3
+    WHERE tenant_id = $1 AND id = $2 AND status = 'ready' AND applied_form_id IS NULL
+  `, [scope.tenantId, id, formId])
 }
