@@ -39,13 +39,19 @@ jobs:
       - run: pnpm test:isomorphic
 
   postgres:
-    name: PostgreSQL and browser flows (${{ matrix.shard }}/2)
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        include:
+          - { name: 'PostgreSQL and browser flows (1/2)', shard: 1 }
+          - { name: 'PostgreSQL and browser flows (2/2)', shard: 2 }
+          - { name: 'Builder editor (1/4)', editor: 1 }
+          - { name: 'Builder editor (2/4)', editor: 2 }
+          - { name: 'Builder editor (3/4)', editor: 3 }
+          - { name: 'Builder editor (4/4)', editor: 4 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,9 +63,17 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fonts-noto-core fonts-noto-mono poppler-utils
-      - run: pnpm test:db --maxWorkers=2 --shard=${{ matrix.shard }}/2
+      - if: matrix.shard
+        run: pnpm test:db --maxWorkers=2 --shard=${{ matrix.shard }}/2 --exclude '**/builder-editor.integration.test.ts'
       - if: matrix.shard == 1
         run: pnpm test:runtime-lighthouse
+      - if: matrix.editor
+        env:
+          WRONGFORM_DATABASE_TESTS: '1'
+          WRONGFORM_DB_EDITOR_PARTITION: ${{ matrix.editor }}
+        run: |
+          pnpm test:db:prepare
+          pnpm exec vitest run --project node --maxWorkers=1 packages/postgres/src/builder-editor.integration.test.ts
 
   deployment:
     name: Docker Compose deployment

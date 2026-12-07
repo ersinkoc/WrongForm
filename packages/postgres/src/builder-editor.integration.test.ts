@@ -2922,7 +2922,7 @@ async function checkBulkSharing(page: Page, origin: string) {
   await browserExpect(dialog.getByText('third@example.test')).toBeVisible()
 }
 
-const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
+const editorCases = [
   ['production', 'editor load recovery'],
   ['production', 'print layout'], ['production', 'print raster'],
   ['production', 'respondent settings'], ['vite', 'respondent settings'],
@@ -2959,7 +2959,15 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'drawing field'], ['vite', 'drawing field'],
   ['production', 'address field'], ['vite', 'address field'],
   ['production', 'hidden field'], ['vite', 'hidden field'],
-] as const)
+] as const
+
+const partition = process.env.WRONGFORM_DB_EDITOR_PARTITION
+const partitionCount = 4
+if (partition !== undefined && !/^[1-4]$/u.test(partition)) throw new Error('Choose an editor test partition from 1 to 4')
+// Keep neighboring production and Vite variants together so both modes are spread across runners.
+const selected = partition === undefined ? editorCases : editorCases.filter((_, index) =>
+  Math.floor(index / 2) % partitionCount === Number(partition) - 1)
+const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(selected)
 
 editorTest('opens, edits and reloads a real form in the %s builder (%s)', async (mode, scenario) => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-builder-editor-'))
