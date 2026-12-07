@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./aggregate-report": "./aggregate-report.ts",
+    "./builder-report": "./report.ts",
     "./digitize-cases": "./datasets/digitize/cases.ts",
     "./digitize-source": "./datasets/digitize/source.ts",
     "./digitize-metrics": "./digitize-metrics.ts",

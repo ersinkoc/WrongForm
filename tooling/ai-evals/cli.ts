@@ -35,7 +35,7 @@ if (import.meta.main) {
       const translation = feature === 'builder.translate'
       const builderReference = feature === 'builder.generate' && Boolean(model)
       const aggregate = feature === 'data.ask'
-      if (values.resume && (!model || !(digitize || rule || classification || extraction || translation || aggregate))) {
+      if (values.resume && (!model || !(digitize || rule || classification || extraction || translation || aggregate || builderReference))) {
         throw new Error('Resume requires a supported local reference feature, a model, and the same report path')
       }
       if (values.model !== undefined && !model) throw new Error(usage)

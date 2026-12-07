@@ -28,15 +28,19 @@ export function recordedBuilderReport(raw: unknown) {
   ].join('\n')
 }
 
+export const localBuilderCaseScore = v.strictObject({
+  id: v.string().regex(/^[a-z0-9][a-z0-9-]*$/u), attempts: count.max(3),
+  feature: v.enum(['builder.generate', 'builder.edit']), result: v.enum(['matched', 'expectation_missed', 'rejected', 'unavailable']),
+  details: v.array(v.string()).exactOptional(),
+})
+
 const localReference = v.object({
   schemaVersion: v.literal(1),
   reference: v.strictObject({
     status: v.literal('measured'), mode: v.literal('local'),
     model: v.string().regex(/^ollama:[A-Za-z0-9][A-Za-z0-9._:/-]{0,239}$/u), digest: v.string().regex(/^[a-f0-9]{64}$/u),
     total: v.literal(60), valid: count, matched: count, thresholdsMet: v.boolean(),
-    cases: v.array(v.strictObject({ id: v.string().regex(/^[a-z0-9][a-z0-9-]*$/u), attempts: count.max(3),
-      feature: v.enum(['builder.generate', 'builder.edit']), result: v.enum(['matched', 'expectation_missed', 'rejected', 'unavailable']),
-      details: v.array(v.string()).exactOptional() })).min(60).max(60),
+    cases: v.array(localBuilderCaseScore).min(60).max(60),
   }).refine(({ cases, valid, matched, thresholdsMet }) => {
     if (new Set(cases.map(item => item.id)).size !== 60 || cases.filter(item => item.feature === 'builder.edit').length !== 30) return false
     const scored = cases.filter(item => item.attempts >= 1)

@@ -261,7 +261,7 @@ Kaydedilmiş yanıtlarla dijitalleştirme, kural ve çeviri koşuları PostgreSQ
 - `pnpm ai-eval --feature submission.extract` 40 doldurulmuş belgeyi sentetik PDF ve taramalarla ölçer. Her belge için üç hedefin doğruluğu sayılır ve model çıktısının içeriği yerine vaka kimliği raporlanır. Bkz. [ADR 0666](../../adr/0666-submission-extraction-evaluation.md). Yerel belge çıkarımı ve çeviri referans koşuları aynı rapor yolu ile `--resume` destekler. Bkz. [ADR 0674](../../adr/0674-resumable-document-and-translation-evals.md).
 - CI, kayıtlı değerlendirmenin JSON ve Markdown çıktılarını birlikte yükler ve kayıtlı koşunun başarısını genel doğrulamaya dahil eder. Referans sağlayıcı değerlendirmesi elle çalıştırılır. Bkz. [ADR 0599](../../adr/0599-recorded-ai-eval-ci.md).
 
-Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçer. Başlangıç ve bitişte aynı etkin hedef gerekir. Etkin yedek hedefi olan kurulum bu koşuya alınmaz. `pnpm ai-eval --feature builder.generate --model ollama:<model>` 30 üretim ve 30 düzenlemeyi aynı bulutu kapalı yerel modelle ölçer. Üç denemede geçerli öneriler ve beklenen değişiklikler ayrı oranlardır.
+Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçer. Başlangıç ve bitişte aynı etkin hedef gerekir. Etkin yedek hedefi olan kurulum bu koşuya alınmaz. `pnpm ai-eval --feature builder.generate --model ollama:<model>` 30 üretim ve 30 düzenlemeyi aynı bulutu kapalı yerel modelle ölçer. Üç denemede geçerli öneriler ve beklenen değişiklikler ayrı oranlardır. `--resume` tamamlanan üretim ve düzenleme puanlarını aynı model ve rapor yoluyla geri yükler. Bkz. [ADR 0678](../../adr/0678-resumable-builder-reference.md).
 
 | Özellik | Veri seti | Metrik ve eşik (referans model) |
 | --- | --- | --- |
@@ -541,6 +541,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: yanıt toplamalarının PostgreSQL değerlendirmesi, değerlendirme CLI’sı ve rapor sözleşmesi
 - Kabul kriterleri: Tamamlanmış vakaların puan, HTTP sonucu ve gizlilik bulgusu kesintiden sonra aynı kalır. Ara kayıtlara soru, plan, tablo veya açıklama içeriği girmez. Kayıtlı koşu aynı raporu üretir.
 - Doğrulama: Altı odaklı test geçti. PostgreSQL üzerinde 60/60 eşleşme ve sıfır gizlilik izi kaydedildi. Kayıtlı JSON önceki koşuyla birebir eşleşti.
+
+### P5-T04j — Yerel form üretimi ve düzenleme ölçümünü sürdür
+- [x] Durum
+- Bağımlılık: P5-T04c1, P5-T04g, P5-T01g
+- Referans: §2.6, ADR 0678
+- Dosyalar: builder değerlendirmesinin yerel koşusu, rapor sözleşmesi ve değerlendirme CLI’sı
+- Kabul kriterleri: Tamamlanmış üretim ve düzenleme puanları ile deneme sayıları korunur. Kullanılamayan sağlayıcı vakası tekrar çağrılır. Rapor biçimi ve kayıtlı CI koşusu aynı kalır.
+- Doğrulama: On bir değerlendirme ve ara kayıt testi geçti. Kayıtlı koşu 30 üretim ve 30 düzenleme vakasını yeniden üretti.
 
 ### P5-T05 — Kağıttan dijitale
 - [x] Durum

@@ -13,8 +13,8 @@ test.runIf(process.env.WRONGFORM_AI_EVAL_ARTIFACT === '1')('writes the builder A
   const edits = await evaluateRecordedEdits()
   const recorded = process.env.WRONGFORM_AI_EVAL_RECORDED === '1'
   const model = process.env.WRONGFORM_AI_EVAL_REFERENCE_MODEL
-  const reference = recorded ? { status: 'not_configured' as const } : model ? await evaluateLocalBuilder(cases, model) : await evaluateReference(cases, process.env)
   const file = process.env.WRONGFORM_AI_EVAL_REPORT || 'test-results/builder-ai-eval.json'
+  const reference = recorded ? { status: 'not_configured' as const } : model ? await evaluateLocalBuilder(cases, model, file) : await evaluateReference(cases, process.env)
   await mkdir(dirname(file), { recursive: true })
   await writeFile(file, JSON.stringify({ schemaVersion: 1, scripted, edits, reference }, null, 2) + '\n')
   expect(scripted.total).toBe(30)

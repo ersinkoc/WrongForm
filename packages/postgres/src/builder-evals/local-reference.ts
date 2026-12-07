@@ -1,20 +1,38 @@
+import { resolve } from 'node:path'
+import { localBuilderCaseScore } from '@wrongform/ai-evals/builder-report'
 import { runCoreMigrations } from '@wrongform/kernel'
 import { createAiGenerationDraft, createBuilderAiLoop } from '@wrongform/server'
 import { seedRealtimeForm } from '../draft-realtime-test-fixture.js'
 import { withLocalAiEval } from '../local-ai-eval-fixture.js'
+import { referenceEvalCheckpoint } from '../reference-eval-checkpoint.js'
 import { withTestDatabase } from '../test-database.js'
 import { compareEdit, editCases } from './edits.js'
 import type { BuilderEvalCase, CaseResult } from './report.js'
 import { evaluateCase, evaluateProposal } from './report.js'
 import { createScriptedRegistry } from './scripted.js'
 
+type LocalCaseResult = CaseResult & { feature: 'builder.generate' | 'builder.edit' }
+
 const minimumValid = 0.95
 const minimumMatched = 0.85
 const catalog = new Set(['core-fields'])
+const resume = process.env.WRONGFORM_AI_EVAL_RESUME === '1'
+const inputs = [
+  new URL(import.meta.url),
+  new URL('./report.ts', import.meta.url),
+  new URL('./edits.ts', import.meta.url),
+  new URL('./scripted.ts', import.meta.url),
+  new URL('../../../../apps/server/src/services/ai/builder-context.ts', import.meta.url),
+  new URL('../../../../apps/server/src/services/ai/builder-loop.ts', import.meta.url),
+  new URL('../../../../apps/server/src/services/ai/builder-tools.ts', import.meta.url),
+  new URL('../../../../apps/server/src/services/ai/prompts/builder.generate/1.md', import.meta.url),
+  new URL('../../../../apps/server/src/services/ai/prompts/builder.edit/1.md', import.meta.url),
+  new URL('../../../../plugins/ai-ollama/src/protocol.ts', import.meta.url),
+]
 
-export async function evaluateLocalBuilder(cases: readonly BuilderEvalCase[], model: string) {
+export async function evaluateLocalBuilder(cases: readonly BuilderEvalCase[], model: string, report: string) {
   if (process.env.WRONGFORM_DATABASE_TESTS !== '1') throw new Error('Run the local reference evaluation against the test PostgreSQL service')
-  const results: (CaseResult & { feature: 'builder.generate' | 'builder.edit' })[] = []
+  const results: LocalCaseResult[] = []
   let digest: string | undefined
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
@@ -22,12 +40,25 @@ export async function evaluateLocalBuilder(cases: readonly BuilderEvalCase[], mo
     await withLocalAiEval({ pool, database, tenantId, model }, async ({ gateway, kernel, digest: stableDigest }) => {
       if (!gateway || !stableDigest) throw new Error('The local builder provider is unavailable')
       digest = stableDigest
+      const checkpoint = await referenceEvalCheckpoint({ output: resolve(report) + '.progress', label: 'builder',
+        model: { model, digest }, resume, cases: [cases, editCases], inputs }, raw => localBuilderCaseScore.parse(raw))
       const loop = createBuilderAiLoop({ gateway, registries: createScriptedRegistry() })
       async function runCase(id: string, locale: string, input: Parameters<typeof loop>[1], check: (events: ReturnType<typeof loop>) => Promise<CaseResult>) {
+        const feature = input.feature === 'builder.edit' ? 'builder.edit' : 'builder.generate'
+        const cached = resume ? await checkpoint.read(id) : undefined
+        if (cached) {
+          if (cached.id !== id || cached.feature !== feature) throw new Error('The saved builder case has a different identity')
+          const { details, ...score } = cached
+          results.push({ ...score, ...(details && { details }) })
+          process.stdout.write(`Builder ${results.length}/60 ${id} resumed\n`)
+          return
+        }
         const scope = { tenantId, requestId: 'builder-reference-' + id, actor: { kind: 'system' as const }, now: new Date(), locale,
           permissions: { tenant: new Set(['ai:use']), workspaces: new Map() } }
         const result = await kernel.requests.run(scope, () => check(loop(scope, { ...input, signal: AbortSignal.timeout(390_000) })))
-        results.push({ ...result, feature: input.feature === 'builder.edit' ? 'builder.edit' : 'builder.generate' })
+        const outcome: LocalCaseResult = { ...result, feature }
+        if (outcome.result !== 'unavailable') await checkpoint.write(id, outcome)
+        results.push(outcome)
         process.stdout.write(`Builder ${results.length}/60 ${result.id} ${result.result}\n`)
       }
       for (const item of cases) {
