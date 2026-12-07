@@ -1,0 +1,246 @@
+{
+  "feature": "digitize",
+  "mode": "reference",
+  "model": "ollama:qwen3-vl:4b-instruct",
+  "digest": "84f7ed8042fa7cdbd902f7dcb7d0370e032095047cc3244179f263b77b5bc318",
+  "expected": 126,
+  "detected": 127,
+  "matched": 117,
+  "correctTypes": 102,
+  "boxedMatches": 117,
+  "fieldF1": 0.924901185770751,
+  "typeAccuracy": 0.8717948717948718,
+  "cases": [
+    {
+      "id": "course-registration",
+      "source": "pdf",
+      "expected": 6,
+      "detected": 6,
+      "matched": 6,
+      "correctTypes": 6,
+      "boxedMatches": 6
+    },
+    {
+      "id": "new-supplier",
+      "source": "scan",
+      "expected": 5,
+      "detected": 5,
+      "matched": 5,
+      "correctTypes": 3,
+      "boxedMatches": 5
+    },
+    {
+      "id": "equipment-request",
+      "source": "pdf",
+      "expected": 5,
+      "detected": 5,
+      "matched": 5,
+      "correctTypes": 5,
+      "boxedMatches": 5
+    },
+    {
+      "id": "housing-inquiry",
+      "source": "scan",
+      "expected": 5,
+      "detected": 6,
+      "matched": 5,
+      "correctTypes": 3,
+      "boxedMatches": 5
+    },
+    {
+      "id": "visitor-badge",
+      "source": "pdf",
+      "expected": 5,
+      "detected": 5,
+      "matched": 5,
+      "correctTypes": 5,
+      "boxedMatches": 5
+    },
+    {
+      "id": "incident-report",
+      "source": "scan",
+      "expected": 5,
+      "detected": 5,
+      "matched": 5,
+      "correctTypes": 5,
+      "boxedMatches": 5
+    },
+    {
+      "id": "expense-claim",
+      "source": "pdf",
+      "expected": 5,
+      "detected": 5,
+      "matched": 5,
+      "correctTypes": 4,
+      "boxedMatches": 5
+    },
+    {
+      "id": "delivery-instructions",
+      "source": "scan",
+      "expected": 5,
+      "detected": 5,
+      "matched": 5,
+      "correctTypes": 3,
+      "boxedMatches": 5
+    },
+    {
+      "id": "volunteer-signup",
+      "source": "pdf",
+      "expected": 5,
+      "detected": 7,
+      "matched": 4,
+      "correctTypes": 3,
+      "boxedMatches": 4
+    },
+    {
+      "id": "maintenance-log",
+      "source": "scan",
+      "expected": 5,
+      "detected": 6,
+      "matched": 4,
+      "correctTypes": 4,
+      "boxedMatches": 4
+    },
+    {
+      "id": "library-account",
+      "source": "pdf",
+      "expected": 5,
+      "detected": 5,
+      "matched": 5,
+      "correctTypes": 4,
+      "boxedMatches": 5
+    },
+    {
+      "id": "small-grant",
+      "source": "scan",
+      "expected": 5,
+      "detected": 5,
+      "matched": 5,
+      "correctTypes": 4,
+      "boxedMatches": 5
+    },
+    {
+      "id": "appointment",
+      "source": "pdf",
+      "expected": 5,
+      "detected": 5,
+      "matched": 5,
+      "correctTypes": 5,
+      "boxedMatches": 5
+    },
+    {
+      "id": "clinic-intake",
+      "source": "scan",
+      "expected": 5,
+      "detected": 5,
+      "matched": 5,
+      "correctTypes": 5,
+      "boxedMatches": 5
+    },
+    {
+      "id": "workshop-feedback",
+      "source": "pdf",
+      "expected": 5,
+      "detected": 5,
+      "matched": 5,
+      "correctTypes": 5,
+      "boxedMatches": 5
+    },
+    {
+      "id": "etkinlik-kaydi",
+      "source": "scan",
+      "expected": 5,
+      "detected": 5,
+      "matched": 5,
+      "correctTypes": 5,
+      "boxedMatches": 5
+    },
+    {
+      "id": "masraf-talebi",
+      "source": "pdf",
+      "expected": 5,
+      "detected": 5,
+      "matched": 5,
+      "correctTypes": 4,
+      "boxedMatches": 5
+    },
+    {
+      "id": "servis-talebi",
+      "source": "scan",
+      "expected": 5,
+      "detected": 5,
+      "matched": 4,
+      "correctTypes": 4,
+      "boxedMatches": 4
+    },
+    {
+      "id": "ise-baslama",
+      "source": "pdf",
+      "expected": 5,
+      "detected": 5,
+      "matched": 5,
+      "correctTypes": 3,
+      "boxedMatches": 5
+    },
+    {
+      "id": "depo-envanter",
+      "source": "scan",
+      "expected": 5,
+      "detected": 6,
+      "matched": 4,
+      "correctTypes": 4,
+      "boxedMatches": 4
+    },
+    {
+      "id": "ziyaretci",
+      "source": "pdf",
+      "expected": 5,
+      "detected": 5,
+      "matched": 5,
+      "correctTypes": 5,
+      "boxedMatches": 5,
+      "elapsedMs": 168303
+    },
+    {
+      "id": "tesis-kiralama",
+      "source": "scan",
+      "expected": 5,
+      "detected": 5,
+      "matched": 5,
+      "correctTypes": 4,
+      "boxedMatches": 5,
+      "elapsedMs": 63375
+    },
+    {
+      "id": "aile-iletisim",
+      "source": "pdf",
+      "expected": 5,
+      "detected": 6,
+      "matched": 5,
+      "correctTypes": 4,
+      "boxedMatches": 5,
+      "elapsedMs": 177577
+    },
+    {
+      "id": "gorev-degisikligi",
+      "source": "scan",
+      "expected": 5,
+      "detected": 5,
+      "matched": 5,
+      "correctTypes": 5,
+      "boxedMatches": 5,
+      "elapsedMs": 69586
+    },
+    {
+      "id": "egitim-degerlendirme",
+      "source": "pdf",
+      "expected": 5,
+      "detected": 0,
+      "matched": 0,
+      "correctTypes": 0,
+      "boxedMatches": 0,
+      "elapsedMs": 240118,
+      "error": "ai.provider_failed"
+    }
+  ]
+}

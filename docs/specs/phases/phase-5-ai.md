@@ -473,12 +473,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Actionlint geçti. Art arda iki kayıtlı koşunun JSON ve Markdown çıktıları birebir eşleşti. 30 vaka içinde ilk denemede 23, üç deneme içinde 28 eşleşme ölçüldü.
 
 ### P5-T05 — Kağıttan dijitale
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T03, P5-T04
 - Referans: §2.4.a
-- Dosyalar: `apps/server/src/services/ai/digitize/*`, `packages/builder-react/src/ai/digitize-dialog.tsx`, `tooling/ai-evals/datasets/digitize/*`
+- Dosyalar: `apps/server/src/services/ai/digitize/*`, `apps/admin/src/pages/forms/digitize-dialog.tsx`, `tooling/ai-evals/datasets/digitize/*`
 - İş: dosya hazırlama (rasterize, ölçekleme, DOCX metin çıkarıcı), sayfa çıkarımı, birleştirme, tip eşleme, form üretimi, overlay taslağı, ilerleme SSE'si, eval seti.
 - Kabul kriterleri: Eval eşikleri (§2.6 tablosu); overlay taslağı Faz 4 editöründe açılır.
+- Doğrulama: PDF, sıralı tarama ve DOCX taslak oluşturma akışları ile PDF yerleşim editörü doğrulandı. Referans veri kümesi %92,5 alan F1 ve %87,2 tip doğruluğu verdi. [Referans raporu](../../ai-evals/digitize-qwen3-vl-4b-instruct.md)
 
 ### P5-T05a — Sayfa çıkarımını doğrula ve bitişik tablo parçalarını birleştir
 - [x] Durum
@@ -617,12 +618,12 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Üç Chromium akışı geçti. Tarama kutusu açıldı, yerel kutu hareketi tekrar açmada korundu ve belge şablonu yayımlanmadı. Yönetim tip ve lint denetimi geçti.
 
 ### P5-T05m — Dijitalleştirme için 25 sentetik form üret ve ölç
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T05d3
 - Referans: §2.4.a, §2.6, ADR 0650
 - Dosyalar: PDF ve görüntü veri seti, alan eşleme puanı ve değerlendirme komutu
 - Kabul kriterleri: 25 form kendi sentetik kaynaklarından yeniden üretilebilir. Alan F1 ve tip doğruluğu gerçek seçili modelde ölçülür. Kayıtlı koşu ağ sağlayıcısına bağlanmadan puanlama ve yanıt doğrulamasını çalıştırır.
-- Ara doğrulama: Kayıtlı koşu 25 dosya ve 126 etiketle geçti. Kayıtlı rapor gerçek model performansını ölçmez. Referans koşusu yerel görsel sağlayıcıyla çalıştırılıyor. `--resume` aynı model ve girdi sürümünde başarılı model çıktıları üzerinden devam eder.
+- Doğrulama: Kayıtlı koşu 25 dosya ve 126 etiketle geçti. Qwen3-VL 4B referans koşusu 126 alandan 117’sini buldu ve 102’sini doğru tiple eşledi. Zaman sınırına ulaşan bir PDF, kaçırılan beş alan olarak metriğe dahil edildi. `--resume` aynı model ve girdi sürümüyle başarılı sonuçları korur. [Referans raporu](../../ai-evals/digitize-qwen3-vl-4b-instruct.md)
 
 ### P5-T05n1 — Tarama görüntüsünü özel çalışma alanına al
 - [x] Durum
