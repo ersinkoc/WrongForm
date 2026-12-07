@@ -111,6 +111,26 @@ function checkValidator(definition: Readonly<Record<string, unknown>>, options: 
   })))) report(code, 'Validator must be pure')
 }
 
+function checkWorkflowStep(definition: Readonly<Record<string, unknown>>, report: Report) {
+  const { configSchema, defaultConfig, enter, category, outcomes, canWait, branches } = definition
+  const schema = runtimeConfigSchema.safeParse(configSchema)
+  if (!schema.success || typeof enter !== 'function' ||
+    (category !== 'human' && category !== 'automatic' && category !== 'control') ||
+    (canWait !== undefined && typeof canWait !== 'boolean') ||
+    (branches !== undefined && typeof branches !== 'function')) {
+    report('workflow.step_definition', 'Workflow step requires a vld schema, valid category and enter callback')
+    return
+  }
+  const config = schema.data.safeParse(defaultConfig)
+  if (!config.success) report('workflow.default_config', 'Workflow defaults do not match the configuration schema')
+  const declared: unknown = typeof outcomes === 'function' && config.success ? outcomes(config.data) : outcomes
+  if (typeof declared === 'function' && !config.success) return
+  if (!Array.isArray(declared) || new Set(declared).size !== declared.length ||
+    declared.some(outcome => typeof outcome !== 'string' || outcome === '*' || !outcome.trim())) {
+    report('workflow.outcomes', 'Workflow outcomes must be distinct, non-empty names')
+  }
+}
+
 function checkMessages(records: readonly RecordedContribution[], issues: ConformanceIssue[]) {
   const byEnvironment = new Map<PluginEntry, Map<string, Record<string, unknown>>>()
   for (const record of records) {
@@ -155,6 +175,7 @@ export async function checkPlugin(plugin: PluginManifest, options: FixtureOption
       if (registry === 'fields') checkField(definition, options, name, report)
       if (registry === 'functions') checkFunction(definition, report)
       if (registry === 'validators') checkValidator(definition, options, name, report)
+      if (registry === 'workflowSteps' && environment === 'server') checkWorkflowStep(definition, report)
       if ('label' in definition && !hasEnglish(definition.label)) report('locale.missing_english', 'Contribution label requires English')
     } catch {
       report('conformance.check_failed', 'Contribution check unexpectedly failed')

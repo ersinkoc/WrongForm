@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
-import { dataKeySchema, exprSchema, nodeTypeSchema, textSchema } from '@wrongform/schema'
+import { dataKeySchema, exprSchema, nodeTypeSchema, textSchema, workflowStepIdSchema } from '@wrongform/schema'
 
-export const stepIdSchema = v.string().regex(/^st_[A-Za-z0-9_]{1,64}$/u)
+export const stepIdSchema = workflowStepIdSchema
 export const runOutcomeSchema = v.enum(['approved', 'rejected', 'completed', 'cancelled'])
 
 export const workflowTriggerSchema = v.union([

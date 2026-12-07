@@ -4,6 +4,8 @@ import type { SubmissionSummary } from './facades.js'
 import type { ServerContext } from './server.js'
 import type { VldSchema } from './types.js'
 
+export { durationMilliseconds, workflowStepIdSchema } from '@wrongform/schema'
+
 export type StepId = string
 export type RunOutcome = 'approved' | 'rejected' | 'completed' | 'cancelled'
 
@@ -79,6 +81,8 @@ export type StepResult =
     readonly timers?: readonly { readonly name: string; readonly at: string }[]
     readonly events?: readonly string[]
   } }
+  | { readonly fork: { readonly branches: readonly StepId[] } }
+  | { readonly join: { readonly mode: 'all' | 'any'; readonly branches: readonly StepId[] } }
 
 export interface StepContext<Config> {
   readonly tenantId: string
@@ -93,6 +97,8 @@ export interface StepContext<Config> {
   readonly submission: SubmissionSummary & { readonly values: Readonly<FormValues> }
   readonly now: string
   readonly signal: AbortSignal
+  evaluate(source: Expr): unknown
+  afterDuration(duration: string): string
   readonly services: Pick<ServerContext, 'submissions' | 'notify' | 'documents' | 'ai' | 'net' | 'secrets'>
 }
 
@@ -104,6 +110,8 @@ export interface WorkflowStepDef<Config = unknown> {
   readonly configSchema: VldSchema<Config>
   readonly defaultConfig: NoInfer<Config>
   readonly outcomes: readonly string[] | ((config: NoInfer<Config>) => readonly string[])
+  readonly canWait?: boolean
+  branches?(config: NoInfer<Config>): { readonly parallel: readonly StepId[] } | { readonly join: readonly StepId[] }
   enter(context: StepContext<NoInfer<Config>>): Promise<StepResult>
   onTaskCompleted?(context: StepContext<NoInfer<Config>>, task: TaskRecord, all: readonly TaskRecord[]): Promise<StepResult | void>
   onTimer?(context: StepContext<NoInfer<Config>>, timer: { readonly name: string }): Promise<StepResult | void>

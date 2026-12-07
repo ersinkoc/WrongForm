@@ -35,3 +35,5 @@ export * from './ai-template.js'
 export * from './ai-form-review.js'
 export * from './ai-digitize.js'
 export * from './submission-analysis.js'
+
+export { durationMilliseconds, workflowStepIdSchema } from './workflow-primitives.js'

@@ -99,6 +99,8 @@ type AssigneeSpec =
   | { kind: 'submitter' }                                            // formu dolduran (respondent_email)
 ```
 
+`StepContext` ifadesi aynı akış anlık görüntüsünde değerlendirilir. Koşul bir `true` geçişinin koşulu sağlandığında `true` sonucunu seçer. Bekleme gelecekteki zamanı `resume` zamanlayıcısına verir, geçmiş veya mevcut zamanda tamamlanır. Bkz. [ADR 0728](../../adr/0728-workflow-control-step-context.md).
+
 `workflow-core-steps` eklentisinin adımları:
 
 | Tip | Kategori | Config (özet) | Sonuçlar |
@@ -287,6 +289,14 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: `packages/plugin-sdk/src/workflow.ts`, `plugins/workflow-core-steps/*`
 - İş: arayüzler, tüm çekirdek adımlar (sunucu mantığı + builder inspector'ları), conformance genişletmesi (adım tipleri için).
 - Kabul kriterleri: Her adım tipi için birim test (sahte StepContext).
+
+### P6-T02a — Kontrol adımlarını kaydet
+- [x] Durum
+- Bağımlılık: P6-T01
+- Referans: §2.2, §2.4, `06 §4`, ADR 0728
+- Dosyalar: `packages/plugin-sdk/src/workflow.ts`, `packages/testing/src/check.ts`, `plugins/workflow-core-steps/*`
+- Kabul kriterleri: Koşul, zamanlayıcı, paralel ayrım ve birleşme sahte adım bağlamında doğru sonuç üretir. Conformance biçimsiz adım tanımlarını reddeder.
+- Doğrulama: Dört kontrol adımı, SDK conformance ve paketlenmiş eklenti denetiminden geçti.
 
 ### P6-T03 — Sunucu çalışma zamanı
 - [ ] Durum

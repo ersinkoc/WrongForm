@@ -201,6 +201,8 @@ Tekrar içindeki doğrulamada `FieldValidationContext.siblingValues?.()` aynı g
 
 `BuilderLintDef.run(schema, context?)` isteğe bağlı `context.isPii(type, version)` ile editöre gelen etkin alan kataloğunun tam sürümündeki PII işaretini sorgulayabilir. Önceki tek parametreli katkılar aynı biçimde çalışır.
 
+`workflowSteps.register(def)` bir VLD config şeması, ayrıştırılabilir varsayılan config, kategori, ilan edilen sonuçlar ve `enter` işlevi alır. Akış bağlamı anlık görüntüde ifade değerlendirmesi ve mevcut akış zamanından sabit süre hesabı sağlar. `durationMilliseconds` ve `workflowStepIdSchema` saf motor ile ortak doğrulamayı sağlar. Adımın `canWait` ve `branches(config)` metaverisi yayımlama denetimine girer. Ayrım ve birleşme sonuçları saf motor tarafından işlenir. Bkz. [ADR 0728](../adr/0728-workflow-control-step-context.md).
+
 `storage.createLocal(root)` yalnız sunucunun yerel sürücü fabrikasını bağladığı çekirdek adaptörde vardır. Genel dosya sistemi veya dizin yetkisi vermez. Bkz. [ADR 0333](../adr/0333-local-stream-storage.md).
 
 `antivirus.scanClamAv(stream, endpoint)`, yalnız sunucunun eşlediği çekirdek tarayıcıya verilir. Bağlı işlev ClamAV bayt akışını ve tarama sonucunu kapsar. Bkz. [ADR 0356](../adr/0356-clamav-instream-transport.md).

@@ -59,3 +59,21 @@ test('accepts a conforming plugin and validates supplied values and old props', 
     expect.objectContaining({ code: 'field.migration_sample', name: 'amount' }),
   )
 })
+
+test('checks workflow step schemas, defaults, outcomes and callbacks', async () => {
+  const shape = { ...plugin, contributes: ['workflowSteps'] as const }
+  const options = { entries: { server: ((ctx) => {
+    ctx.workflowSteps.register({
+      name: 'test-step', label: { en: 'Test' }, icon: 'check', category: 'automatic',
+      configSchema: v.strictObject({ enabled: v.boolean() }),
+      // @ts-expect-error An untyped plugin can register invalid defaults.
+      defaultConfig: { enabled: 'yes' },
+      outcomes: ['done', 'done'],
+      async enter() { return { complete: { outcome: 'done' } } },
+    })
+  }) satisfies NonNullable<FixtureEntries['server']> } }
+  expect(await checkPlugin(shape, options)).toMatchObject([
+    { code: 'workflow.default_config', name: 'test-step' },
+    { code: 'workflow.outcomes', name: 'test-step' },
+  ])
+})
