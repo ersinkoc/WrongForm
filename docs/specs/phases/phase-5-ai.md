@@ -191,7 +191,7 @@ Toplama sözleşmesi Faz 3 alan ve filtre adlarını kullanır. En çok iki fark
 2. vld doğrulaması + Faz 3 derleyicisinin toplama uzantısıyla SQL; `statement_timeout` 5 sn.
 3. Sonuç tablosu (sadece toplu sayılar ve grup etiketleri) modele ikinci çağrıda verilir → kısa yanıt metni.
 4. Ham yanıt satırları modele **asla** gönderilmez. 1–2 kayıt içeren grupların etiketleri ve değerleri sonuçtan çıkarılır ve yalnız `suppressed` işareti gösterilir. Alan kullanan metrikte üçten az katkı varsa hücre `null` olur. Bu sürümde eşik her kuruluşta uygulanır. Bkz. [ADR 0602](../../adr/0602-aggregate-disclosure-rules.md).
-5. Sonuç bir dashboard'a widget olarak eklenebilir (Faz 8).
+5. Yanıtlar ekranında yetkili kullanıcı soru iletişim kutusunu açar. Türkçe ve İngilizce örnek sorular düzenlenebilir. Model açıklamasıyla birlikte maskeli tablo ve uygun grafik görünür. Tablo her zaman klavyeyle erişilebilir. Sonucu panoya widget olarak ekleme Faz 8'de yapılır. Bkz. [ADR 0604](../../adr/0604-inbox-aggregate-results.md).
 
 ### 2.5 Kota, maliyet, BYOK
 
@@ -479,7 +479,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T11 — Veriye soru sorma
 - [ ] Durum
-- Bağımlılık: P5-T02, P5-T11a, P5-T11b, P5-T11c
+- Bağımlılık: P5-T02, P5-T11a, P5-T11b, P5-T11c, P5-T11d
 - Referans: §2.4.g
 - Dosyalar: `packages/schema/src/aggregate.ts`, `apps/server/src/services/submissions/aggregate-compiler.ts`, `apps/server/src/services/ai/ask.ts`, `apps/admin/src/pages/inbox/ask-panel.tsx`
 - İş: toplama dili ve derleyicisi, iki aşamalı çağrı, küçük grup maskesi, grafik çizimi (kendi SVG grafik bileşenlerimiz `packages/ui/src/charts/*`: bar, line, pie, table).
@@ -510,6 +510,15 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - İş: Çalışma alanı yetkisini doğrula, sınırlı katalogla sorgu önerisi al, yayımlanmış form kapsamında hesapla ve maskeli sonuçla açıklama üret.
 - Kabul kriterleri: Yalnız yetkili kullanıcı ilk modele ulaşır. İlk çağrıda yanıt değeri ve ikinci çağrıda ham plan veya gizlenen grup bulunmaz. Plan doğrulaması başarısızsa SQL ve açıklama çalışmaz. Yayın veya çalışma alanı değiştiğinde eski sonuç verilmez. İki çağrı da kuruluşun AI ayarı, kotası ve kişisel veri korumasından geçer.
 - Doğrulama: Gerçek PostgreSQL üzerinde iki model aşaması, çalışma alanı ve AI izni, yerel model koşulu, kota kullanımı, gizli değerler ve yayın değişikliği sınandı. 2334 genel test ve altı süre testi geçti.
+
+### P5-T11d — Yanıt ekranında soru ve erişilebilir grafik göster
+- [x] Durum
+- Bağımlılık: P5-T11c
+- Referans: §2.4.g, `07 §4.8`, ADR 0604
+- Dosyalar: kuruluş SDK'sı, `apps/admin/src/pages/inbox/ask-panel.tsx`, `packages/ui/src/charts/*`, Türkçe ve İngilizce çeviriler, tarayıcı testleri
+- İş: Radix iletişim kutusu, soru gönderimi, iptal ve hata geri bildirimi. Açıklama, grafik ve tabloyu formun bağlamında göster.
+- Kabul kriterleri: Soru iletişim kutusu yetkili yanıt ekranından klavyeyle açılır. Kapanınca gönderim iptal edilir ve odak tetikleyiciye döner. 390 pikselde yatay sayfa taşması olmadan tablo ve uygun grafik görüntülenir. Gizlenen gruplar için tek durum mesajı gösterilir. İki boyut, eksik metrik veya uygunsuz grafik verisinde tablo kullanılabilir.
+- Doğrulama: 390 piksel Chromium üzerinde soru, grafik, tablo, iptal ve odak geri dönüşü sınandı. 21 odaklı tarayıcı testi, 2336 genel test ve altı süre testi geçti.
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [ ] Durum

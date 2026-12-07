@@ -1,0 +1,12 @@
+.panel.panel {
+  inline-size: min(43rem, calc(100% - 1rem));
+  max-block-size: calc(100dvb - 1rem);
+  gap: 0;
+  padding: 0;
+  border-radius: var(--wf-radius-large);
+  box-shadow: 0 24px 80px color-mix(in srgb, var(--wf-color-text) 20%, transparent);
+}
+
+.panel textarea {
+  resize: vertical;
+}

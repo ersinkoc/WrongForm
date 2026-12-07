@@ -2,11 +2,12 @@ import type { Cond, InboxActionDescriptor, Query, QueryField, Revision, SavedVie
 import { Badge, Button, Checkbox, EmptyState, Field, Popover, Select, Skeleton, Table } from '@wrongform/ui'
 import type { TableColumn } from '@wrongform/ui'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useResource, useWorkspacePermission } from '../../api.js'
+import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useResource, useTenantPermissions, useWorkspacePermission } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
 import { formDetailsPath, formInboxPattern, formsPath, Link, matchPath, navigate, useRoute } from '../../router.js'
+import { AskPanel } from './ask-panel.js'
 import { BulkActions } from './bulk.js'
 import { DocumentBatchAction, DocumentBatchNotice, useDocumentBatchPermission } from './document-batch.js'
 import { SubmissionDrawer } from './detail.js'
@@ -61,6 +62,7 @@ function Inbox({ id, selectedExport, closeExport, documentBatch, selectBatch }: 
   const { t, locale } = useMessages()
   const client = useApi()
   const label = useFieldLabel()
+  const canAsk = useTenantPermissions().includes('ai:use')
   const canReadForms = useWorkspacePermission('forms:read')
   const [status, setStatus] = useState(allStatuses)
   const [columns, setColumns] = useState<QueryField[]>(defaultColumns)
@@ -174,6 +176,7 @@ function Inbox({ id, selectedExport, closeExport, documentBatch, selectBatch }: 
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
         <div ref={heading} tabIndex={-1} className={styles.heading}><PageHeading>{t('inbox.title')}</PageHeading></div>
         <div className="flex flex-wrap items-center gap-2">
+          {catalog && canAsk && <AskPanel formId={id} />}
           {catalog && canCreateDocumentBatch && filter && <DocumentBatchAction formId={id} selection={{ filter }} onRequested={selectBatch} />}
           {catalog && canExport && <ResponseExports key={selectedExport ?? 'response-exports'} formId={id} columns={columns}
             {...(filter && { filter })} {...(selectedExport && { selectedExport })} onClose={closeExport} onRequested={watchExport} />}

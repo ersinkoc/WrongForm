@@ -1,7 +1,7 @@
 import type { v } from '@oxog/vld'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
-import { aiUsageReportSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, checkStructural,
+import { aiUsageReportSchema, askAggregateResponseSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, checkStructural,
   formVersionDiffSchema, migrateSchema, platformAiUsageReportSchema, responseNoticeSchema } from '@wrongform/schema'
 import { privacyErasureScopeSchema, privacyExportLinkSchema, privacyRequestPageSchema, privacyRequestSchema } from '@wrongform/schema'
 import type { AiUsageGroup, BlockFragment, CreatePrivacyRequest, FormSchema, NodeId, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
@@ -62,6 +62,7 @@ export type { DatasetColumn, DatasetCreate, DatasetImportFormat, DatasetImportMo
 
 export type { CreatePrivacyRequest, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
 export type { Query, QueryField, Cond } from '@wrongform/schema/query'
+export type { AskAggregateInput, AskAggregateResponse } from '@wrongform/schema'
 export type {
   CreateSavedView, PatchSavedView, SavedView, SavedViewVisibility, QueryKind, SubmissionAttachment, SubmissionDetail, SubmissionEvent, SubmissionListItem, SubmissionQueryField, SubmissionSummary, SubmissionsPage,
   SubmissionAssignee, SubmissionBulkAction, SubmissionBulkResult, SubmissionBulkUpdate,
@@ -514,6 +515,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       uploadMedia(mediaPath('/forms', formId), file, key, signal),
     previewFormMedia: (formId: string, fileId: string, signal?: AbortSignal) =>
       previewMedia(mediaPath('/forms', formId), fileId, signal),
+    askAggregate: (formId: string, input: import('@wrongform/schema').AskAggregateInput, signal?: AbortSignal) =>
+      json(send(`${resource('/forms', formId)}/ai/ask`, 'POST', input, signal), askAggregateResponseSchema),
     async submissions(formId: string, view: Query & { readonly limit?: number } = {}, cursor?: string | null, signal?: AbortSignal, savedViewId?: string) {
       const query = new URLSearchParams()
       if (view.filter) query.set('filter', JSON.stringify(view.filter))
