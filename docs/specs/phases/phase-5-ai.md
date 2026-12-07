@@ -204,7 +204,7 @@ interface FormAiSettings {
 
 Özet ve sınıflandırma için metin çözümleyici bağlı yayındaki yapılandırılmış kök alanları etkin alan tipleriyle eşleştirir. Dolu metin değerleri yalnız korumalı yanıt yükünde iletilir. Hassas veya alan tipi PII bildiren her değer bu yükte işaretlenir. Yanıt verisi 32 KiB ve yapılandırılmış model çıktısı 16 KiB ile sınırlıdır. Özet belirlenen azami kelime sayısını aşamaz. Sınıflandırma tek bir kayıtlı etiket anahtarı ve 0–1 güven puanı döndürür. Bkz. [ADR 0659](../../adr/0659-submission-text-analysis.md).
 
-Belge çıkarımına yalnız hazırlanmış görseller verilir, her sayfa gizlilik denetiminden geçen ayrı model isteğidir. Ayardaki hedef anahtarları yayın ve katalog üstünden çözülür. İlk dilimde VLD şemasından geçen metin, sayı veya boolean önerilir. İki sayfa uyuşmazsa o hedef yeniden yazılmaz ve öneri dışında kalır. Bkz. [ADR 0660](../../adr/0660-submission-document-scalar-extraction.md).
+Belge çıkarımına yalnız hazırlanmış görseller verilir, her sayfa gizlilik denetiminden geçen ayrı model isteğidir. Ayardaki hedef anahtarları yayın ve katalog üstünden çözülür. İlk dilimde VLD şemasından geçen metin, sayı veya boolean önerilir. İki sayfa uyuşmazsa o hedef yeniden yazılmaz ve öneri dışında kalır. Bkz. [ADR 0660](../../adr/0660-submission-document-scalar-extraction.md). Kaynak olarak yalnız seçilen alanın aynı yanıt revizyonuna ait, taramayı geçmiş özel eki açılır. Depodaki dosya özeti raster veya görüntü hazırlığından önce doğrulanır. Bkz. [ADR 0665](../../adr/0665-private-submission-extraction-source.md).
 
 #### g) Veriye soru sorma (`data.ask`)
 
@@ -994,6 +994,20 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Bağımlılık: P5-T10h1
 - Referans: §2.6, ADR 0666
 - Kabul kriterleri: Yerel görsel model en az %85 alan doğruluğuna ulaşır. Başarısız belgeler ve kaçırılan alanlar toplamda yer alır.
+
+### P5-T10f — Belge analizinde yanıtın özel ekini çöz
+- [x] Durum
+- Bağımlılık: P5-T10b
+- Referans: §2.4.f, ADR 0665
+- Dosyalar: yanıt belgesi kaynak okuyucu ve testleri
+- Kabul kriterleri: Yalnız aynı kuruluş, çalışma alanı ve yanıt revizyonundaki seçili alanın temiz eki kabul edilir. Depolama özeti doğrulanır. PDF raster sınırları ve tek, durağan görüntü sınırı korunur.
+- Doğrulama: Kuruluş RLS, eski revizyon, ayrı dosya, tarama ve anonimleştirilmiş yanıt yalıtımı dahil dokuz test geçti.
+
+### P5-T10g — Türetilmiş yanıt analizinin saklama yaşam döngüsü
+- [?] Durum
+- Bağımlılık: P5-T10c
+- Referans: §2.3, §2.4.f, ADR 0614
+- Kabul kriterleri: Kalıcı silme ve anonimleştirmede aynı kuruluş ve yanıtın analiz kayıtları tek işlemde kaldırılır. Arşivleme, geri alınabilir silme ve içeriksiz model deneme kayıtları bu kapsamın dışındadır. İnsan onayı beklenir.
 
 ### P5-T11 — Veriye soru sorma
 - [ ] Durum

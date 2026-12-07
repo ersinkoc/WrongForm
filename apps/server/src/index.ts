@@ -95,6 +95,7 @@ export { createDigitizeSourceRoutes, readDigitizeSource, readDigitizeSourceBytes
 export { proposeBuilderRule } from './services/ai/rule.js'
 export { extractSubmissionDocument } from './services/ai/submission/extract.js'
 export { analyzeSubmissionText } from './services/ai/submission/text.js'
+export { readSubmissionDocumentSource } from './services/ai/submission/source.js'
 export { translateBuilderTexts } from './services/ai/translate.js'
 export { aiFallbackTarget, aiTargetForFeature, createTenantAi } from './services/ai/tenant-ai.js'
 export { aiSettingsSchema } from './api/schemas/tenant-ai.js'
