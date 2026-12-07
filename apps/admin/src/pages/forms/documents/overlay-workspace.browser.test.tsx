@@ -257,8 +257,9 @@ test('opens the scanned layout as a draft and preserves a placement edited local
     await expect.element(page.getByText('2 fields need manual placement.', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Move box right', exact: true }).click()
     await button.click()
+    await expect.poll(() => opened).toBe(2)
+    await expect.element(button).toBeEnabled()
     await expect.element(page.getByText('digitized-1-1 at 72 pt', { exact: true })).toBeVisible()
-    expect(opened).toBe(2)
     expect(published).toBe(0)
   } finally { root.unmount(); host.remove(); history.replaceState(null, '', priorUrl); vi.unstubAllGlobals(); loader.mockRestore() }
 })
