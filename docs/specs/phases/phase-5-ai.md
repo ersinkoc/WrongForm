@@ -135,6 +135,8 @@ Girdi: PDF (≤ 20 sayfa), PNG/JPEG/WebP (≤ 10 görüntü) veya DOCX (sadece m
 
 İş asenkron; ilerleme sayfa sayfa SSE ile gösterilir.
 
+Sayfa çıkarımı yalnız tanımlı alan tiplerini kabul eder. Kutu genişliği ve yüksekliği pozitiftir; kutu normalleştirilmiş sayfanın içinde kalır. Bölünmüş bir tablo yalnız bitişik sayfaların sınırındaki iki parça aynı tablo etiketini ve aynı sırada boş olmayan sütun başlıklarını taşıyorsa birleştirilir. İki parça farklı açık bölüm başlıkları taşıyorsa ayrı kalır. Çıkarım, eşleşen her kaynak sayfayı ve varsa kutusunu yerleşim için saklar. Bkz. [ADR 0616](../../adr/0616-digitize-page-extractions.md).
+
 #### b) Doğal dilde kural (`builder.rule`)
 
 Kural editöründe "Tarif et" alanı: metin + seçili node bağlamı + `describeForm` → model `{ expression, explanation }` döner → `parse` + `analyzeForm` ile doğrulanır (hata varsa `toRetryMessage` benzeri geri bildirimle en fazla 2 tekrar) → kullanıcıya hem ifade hem **ifadeden geri üretilmiş** açıklama gösterilir (`explainExpression(ast, schema, locale)` — deterministik, AI'sız, kural tabanlı metinleştirme). Kullanıcı onaylayınca `node.set logic.*` op'u.
@@ -456,6 +458,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: `apps/server/src/services/ai/digitize/*`, `packages/builder-react/src/ai/digitize-dialog.tsx`, `tooling/ai-evals/datasets/digitize/*`
 - İş: dosya hazırlama (rasterize, ölçekleme, DOCX metin çıkarıcı), sayfa çıkarımı, birleştirme, tip eşleme, form üretimi, overlay taslağı, ilerleme SSE'si, eval seti.
 - Kabul kriterleri: Eval eşikleri (§2.6 tablosu); overlay taslağı Faz 4 editöründe açılır.
+
+### P5-T05a — Sayfa çıkarımını doğrula ve bitişik tablo parçalarını birleştir
+- [ ] Durum
+- Bağımlılık: P5-T01a
+- Referans: §2.4.a, `phase-4 §2.4`, ADR 0616
+- Dosyalar: `apps/server/src/services/ai/digitize/{page-extraction,page-extraction.test}.ts`
+- İş: model çıktı şemasını ve örtüşen tablo parçalarının birleştirme kurallarını tanımla. Sayfa ve kutu kökenini sakla.
+- Kabul kriterleri: Sayfa dışı ve sıfır ölçülü kutular reddedilir. Bitişik, aynı etiket ve sütunlara sahip tablo parçaları tek alan olur. Belirsiz eşleşmeler ayrı kalır. Alan ve sayfa sırası korunur.
 
 ### P5-T06 — Doğal dilde kural ve ifade açıklayıcı
 - [ ] Durum
