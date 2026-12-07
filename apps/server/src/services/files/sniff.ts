@@ -1,7 +1,9 @@
-export interface StoredFileSource {
-  readonly size: number
-  read(start: number, length: number): Promise<Uint8Array>
-}
+import { readStoredRange } from './stored-range.js'
+import type { StoredFileSource } from './stored-range.js'
+import { readZipDirectory } from './zip-directory.js'
+
+export { readStoredRange } from './stored-range.js'
+export type { StoredFileSource } from './stored-range.js'
 
 interface UploadMediaClaim {
   readonly name: string
@@ -44,23 +46,8 @@ const heicBrands = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hev
 const alternativeImageBrands = new Set(['avif', 'avis', 'mif1', 'mif2', 'msf1'])
 const mp4Brands = new Set(['mp41', 'mp42', 'avc1', 'M4V ', 'MSNV'])
 const maxPrefix = 4096
-const endRecordSize = 22
-const maxZipTail = endRecordSize + 0xffff
-const maxZipDirectory = 4 * 1024 * 1024
-const maxZipEntries = 10_000
-const zipEntrySize = 46
 const decoder = new TextDecoder()
 const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
-
-export async function readStoredRange(source: StoredFileSource, start: number, length: number): Promise<Uint8Array> {
-  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(length) || start < 0 || length < 0 || start + length > source.size) {
-    throw new RangeError('Invalid stored file range')
-  }
-  if (length === 0) return new Uint8Array(0)
-  const bytes = await source.read(start, length)
-  if (bytes.byteLength !== length) throw new Error('Incomplete stored file range')
-  return bytes
-}
 
 function view(bytes: Uint8Array): DataView {
   return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -98,62 +85,20 @@ function looksLikeSvg(prefix: Uint8Array): boolean {
   return /^<svg(?:\s|\/?>)/u.test(opening)
 }
 
-interface ZipDirectoryLocation {
-  readonly entries: number
-  readonly offset: number
-  readonly length: number
-}
-
-function zipDirectory(tail: Uint8Array, start: number): ZipDirectoryLocation | undefined {
-  const data = view(tail)
-  for (let index = tail.length - endRecordSize; index >= 0; index -= 1) {
-    if (data.getUint32(index, true) !== 0x06054b50) continue
-    if (index + endRecordSize + data.getUint16(index + 20, true) !== tail.byteLength) continue
-    const entries = data.getUint16(index + 10, true)
-    const length = data.getUint32(index + 12, true)
-    const offset = data.getUint32(index + 16, true)
-    if (data.getUint32(index + 4, true) !== 0 || data.getUint16(index + 8, true) !== entries) continue
-    if (entries === 0 || entries > maxZipEntries || length > maxZipDirectory || length < entries * zipEntrySize) continue
-    if (offset + length !== start + index) continue
-    return { entries, offset, length }
-  }
-  return undefined
-}
-
-function officeType(directory: Uint8Array, entries: number, localLimit: number): string {
-  const data = view(directory)
-  let offset = 0
+async function zipType(source: StoredFileSource): Promise<string> {
+  const directory = await readZipDirectory(source)
+  if (!directory) return zipMime
   let contentTypes = false
   let documentType: string | undefined
-  for (let entry = 0; entry < entries; entry += 1) {
-    const nameStart = offset + zipEntrySize
-    if (nameStart > directory.byteLength || data.getUint32(offset, true) !== 0x02014b50) return zipMime
-    const nameEnd = nameStart + data.getUint16(offset + 28, true)
-    const next = nameEnd + data.getUint16(offset + 30, true) + data.getUint16(offset + 32, true)
-    if (next > directory.byteLength || data.getUint16(offset + 34, true) !== 0) return zipMime
-    if (data.getUint32(offset + 42, true) >= localLimit) return zipMime
-    const name = decoder.decode(directory.subarray(nameStart, nameEnd))
+  for (const { name } of directory.entries) {
     if (name === '[Content_Types].xml') contentTypes = true
     const type = officeMimeByEntry.get(name)
     if (type !== undefined) {
       if (documentType !== undefined) return zipMime
       documentType = type
     }
-    offset = next
   }
-  return contentTypes && documentType !== undefined && offset === directory.byteLength ? documentType : zipMime
-}
-
-async function zipType(source: StoredFileSource): Promise<string> {
-  const tailStart = Math.max(0, source.size - maxZipTail)
-  const tail = await readStoredRange(source, tailStart, source.size - tailStart)
-  const location = zipDirectory(tail, tailStart)
-  if (location === undefined) return zipMime
-  const { offset, length, entries } = location
-  const directory = offset >= tailStart
-    ? tail.subarray(offset - tailStart, offset - tailStart + length)
-    : await readStoredRange(source, offset, length)
-  return officeType(directory, entries, offset)
+  return contentTypes && documentType !== undefined ? documentType : zipMime
 }
 
 async function sniff(source: StoredFileSource): Promise<string> {
