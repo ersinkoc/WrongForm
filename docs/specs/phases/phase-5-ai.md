@@ -1314,6 +1314,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: sürümlü model istemi, toplama şeması, HTTP doğrulaması ve değerlendirme
 - Kabul kriterleri: Model ölçü işlemini `aggregate` alanında seçer ve `calendar` dönemini ayrı bildirir. Takvim döneminde eşzamanlı `createdAt` filtresi model şemasında sunulmaz. Tarih kırılımları ve takvim dışı tarih filtreleri çalışır. İzin, yayın, küçük grup doğrulaması ve eski kayıtlı ölçüm biçimi korunur.
 - Doğrulama: 20 hedef test, SDK API denetimi ve 60 kayıtlı vaka geçti. Kayıtlı JSON önceki sürümle bayt düzeyinde eşleşti. `pnpm verify --maxWorkers=2` ile 2.485 genel test ve altı süre testi geçti. 12 vakalık yerel denemede 10 tablo ve 11 ölçü doğru eşleşti. Gizlilik işareti görülmedi.
+- Yerel ölçüm: 60 istek HTTP 200 döndürdü. 37 tablo ve 57 ölçü eşleşti. Toplam, ortalama, minimum, maksimum veya farklı değer isteyen 30 vakanın ölçüsü doğru seçildi. Üç boş alan sayımı, 16 farklı kırılım ve dört gizlilik bastırma farkı açık kaldı. Sağlayıcı girdilerinde gizlilik işareti kaydedilmedi. [Altıncı istem raporu](../../ai-evals/aggregate-qwen3-4b-instruct-plan-v6.md)
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [x] Durum
