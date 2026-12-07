@@ -809,6 +809,9 @@ importers:
       '@wrongform/schema':
         specifier: workspace:*
         version: link:../schema
+      '@wrongform/workflow-engine':
+        specifier: workspace:*
+        version: link:../workflow-engine
 
   packages/testing:
     dependencies:

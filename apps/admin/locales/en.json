@@ -2174,5 +2174,19 @@
   "webhooks.eventId": "Event ID",
   "webhooks.nextAttempt": "Next attempt",
   "webhooks.replaySource": "Redelivery",
-  "webhooks.openOriginal": "View original delivery"
+  "webhooks.openOriginal": "View original delivery",
+  "workflows.title": "Workflows",
+  "workflows.new": "New workflow",
+  "workflows.name": "Workflow name",
+  "workflows.emptyTitle": "No workflows yet",
+  "workflows.empty": "Create a workflow to start defining how responses are handled.",
+  "workflows.select": "Choose a workflow",
+  "workflows.draft": "Draft",
+  "workflows.published": "Published",
+  "workflows.archived": "Archived",
+  "workflows.saved": "Draft saved",
+  "workflows.allowCancel": "Allow the workflow to be cancelled",
+  "workflows.tracking": "Show progress to the respondent",
+  "workflows.create": "Create draft",
+  "workflows.steps": "Steps"
 }

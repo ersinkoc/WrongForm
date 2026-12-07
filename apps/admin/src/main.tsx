@@ -12,7 +12,7 @@ import { ApiProvider, hasPermission, RequestError, TenantScope, useApi, useResou
 import { AppShell, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
-import { afterLogin, datasetsPath, domainsPath, formBuilderPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formsPath, homePath, Link, loginPath, matchPath, navigate, platformHomePath, setupPath, themesPath, useRoute, webhooksPath } from './router.js'
+import { afterLogin, datasetsPath, domainsPath, formBuilderPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formsPath, formWorkflowsPattern, homePath, Link, loginPath, matchPath, navigate, platformHomePath, setupPath, themesPath, useRoute, webhooksPath } from './router.js'
 import { PageHeading } from './page-heading.js'
 import { EditorLoading } from './pages/forms/editor-loading.js'
 import { EditorBoundary, editorStep } from './pages/forms/editor-recovery.js'
@@ -23,6 +23,7 @@ const InstallationHome = lazy(() => import('./pages/auth/installation-home.js'))
 const Login = lazy(() => import('./pages/auth/login.js'))
 const FormList = lazy(() => import('./pages/forms/list.js'))
 const FormDetails = lazy(() => import('./pages/forms/details.js'))
+const FormWorkflows = lazy(() => import('./pages/forms/workflows/index.js'))
 const FormDocuments = lazy(() => import('./pages/forms/documents/designer.js'))
 const FormInbox = lazy(() => import('./pages/inbox/list.js'))
 const FormBuilder = lazy(() => editorStep('files', import('./pages/forms/builder.js')))
@@ -64,6 +65,8 @@ const pages: readonly ProtectedPage[] = [
   { path: formsPath, label: 'navigation.forms', icon: FileIcon, component: FormList, permission: ['forms:read', 'forms:create'], allowWorkspace: true, activeFor: formDetailsPattern },
   { path: formDetailsPattern, label: 'navigation.forms', icon: FileIcon, component: FormDetails, permission: 'forms:read', allowWorkspace: true, navigation: false },
   { path: formInboxPattern, label: 'inbox.title', icon: FileIcon, component: FormInbox, permission: 'submissions:read', allowWorkspace: true, navigation: false },
+  { path: formWorkflowsPattern, label: 'workflows.title', icon: FileIcon, component: FormWorkflows,
+    permission: 'workflows:manage', allowWorkspace: true, navigation: false },
   { path: formDocumentsPattern, label: 'navigation.forms', icon: FileIcon, component: FormDocuments,
     permission: 'documents:manage', allowWorkspace: true, navigation: false, fullscreen: true },
   { path: formBuilderPattern, label: 'navigation.forms', icon: FileIcon, component: FormBuilder, permission: 'forms:read', allowWorkspace: true, navigation: false, fullscreen: true },

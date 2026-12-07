@@ -9,5 +9,5 @@
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
     "lint": "eslint src"
   },
-  "dependencies": { "@oxog/vld": "3.3.3", "@wrongform/schema": "workspace:*" }
+  "dependencies": { "@oxog/vld": "3.3.3", "@wrongform/schema": "workspace:*", "@wrongform/workflow-engine": "workspace:*" }
 }

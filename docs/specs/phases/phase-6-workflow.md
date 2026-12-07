@@ -354,6 +354,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: `apps/server/src/services/workflow/advance-job.ts` ve saf motorun kalıcı durum şeması
 - Kabul kriterleri: Aynı çalıştırmaya iki eşzamanlı ilerletme aynı girdiyi iki kez uygulamaz. Efekt yazımı hata verirse hem durum hem girdi işareti geri alınır. Yeniden deneme kalıcı olay zamanını kullanır.
 
+### P6-T03c — Durum etkilerini aynı işlemde kaydet
+- [x] Durum
+- Bağımlılık: P6-T03b
+- Referans: §2.5, §2.6 ve ADR 0735
+- Dosyalar: `apps/server/src/services/workflow/effects.ts` ve çekirdek olay kataloğu
+- Kabul kriterleri: Adım ve zamanlayıcı çağrıları işlemli outbox’a yazılır. Atanan görevler ve beklemeler aynı kapsamda kaydedilir. İptal yalnız ilgili token kayıtlarını kapatır.
+
 ### P6-T04 — Görevler ve atama
 - [ ] Durum
 - Bağımlılık: P6-T03
@@ -401,6 +408,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: `packages/builder-react/src/workflow/*`, `apps/admin/src/pages/forms/workflows/*`, `apps/server/src/services/workflow/definitions.ts`
 - İş: grafik editör, palet, inspector, atama ve SLA editörleri, taslak/yayın/versiyon, denetim paneli.
 - Kabul kriterleri: E2E: 6 adımlı akış (paralel dal dahil) sadece arayüzle kurulup yayınlanır.
+
+### P6-T09a — Formdaki akış taslaklarını yönet
+- [x] Durum
+- Bağımlılık: P6-T01a, P6-T03a
+- Referans: §2.11, ADR 0736
+- Dosyalar: `apps/server/src/services/workflow/definitions.ts`, HTTP uçları, SDK istemcisi, `apps/admin/src/pages/forms/workflows` ve PostgreSQL testi
+- Kabul kriterleri: Kuruluş ve form kapsamında taslak listelenir, oluşturulur ve kayıt sürümüyle güncellenir. Taslak kaydı yayımlanmış tanımı değiştirmez. Başka form ve yetkisiz üye erişimi reddedilir. Form ayrıntısından taslak listesi açılır, ad ve temel ayarlar kaydedilir.
 
 ### P6-T10 — Simülasyon
 - [ ] Durum

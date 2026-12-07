@@ -146,6 +146,42 @@ try {
   await expect(page.getByRole('button', { name: 'Set up an authenticator', exact: true })).toHaveCount(0)
   await page.goBack()
   await expect(page).toHaveTitle('Platform tenants | WrongForm')
+  if (!saved) {
+    step = 'open a workflow draft in the packaged organization portal'
+    const csrf = (await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_csrf')?.value
+    if (!csrf) throw new Error('Missing workflow fixture authorization')
+    async function post(path, data) {
+      const result = await page.request.post(new URL(path, origin).href, { data, headers: { 'X-WF-CSRF': csrf } })
+      if (!result.ok()) throw new Error(`Fixture request rejected with ${result.status()}`)
+      return result.status() === 204 ? undefined : result.json()
+    }
+    const profile = await (await page.request.get(new URL('/api/v1/me', origin).href)).json()
+    const limits = { forms: null, members: null, submissionsPerMonth: null, storageBytes: null, aiTokensPerMonth: null, customDomains: null }
+    await post('/api/platform/v1/plans', { id: 'workflow-smoke', name: 'Workflow smoke fixture', limits })
+    const tenant = await post('/api/platform/v1/tenants', {
+      slug: 'workflow-smoke', name: 'Workflow test organization', planId: 'workflow-smoke', ownerUserId: profile.user.id,
+    })
+    await post('/api/v1/session/switch-tenant', { tenantId: tenant.id })
+    const workspaces = await page.request.get(new URL('/api/v1/forms/workspace-options', origin).href)
+    if (!workspaces.ok()) throw new Error('Missing fixture workspace')
+    const { items } = await workspaces.json()
+    const form = await post('/api/v1/forms', { title: 'Workflow fixture form', workspaceId: items[0].id })
+    await page.goto(new URL('/admin/forms/' + form.id, origin).href)
+    await page.getByRole('link', { name: 'Workflows', exact: true }).click()
+    await page.getByRole('button', { name: 'New workflow', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Workflow name' }).fill('Expense approval')
+    await page.getByRole('button', { name: 'Create draft', exact: true }).click()
+    await page.getByRole('link', { name: 'Expense approval, Draft', exact: true }).waitFor()
+    await page.getByRole('textbox', { name: 'Workflow name' }).fill('Expense review')
+    await page.getByRole('switch', { name: 'Show progress to the respondent' }).click()
+    await page.getByRole('button', { name: 'Save changes', exact: true }).click()
+    await page.getByText('Draft saved', { exact: true }).waitFor()
+    await page.reload()
+    await expect(page.getByRole('textbox', { name: 'Workflow name' })).toHaveValue('Expense review')
+    await expect(page.getByRole('switch', { name: 'Show progress to the respondent' })).toBeChecked()
+    await page.goto(new URL(platformPath, origin).href)
+    await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
+  }
   if (mailbox && !saved) {
     step = 'sign out and verify session revocation'
     const session = (await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_session')

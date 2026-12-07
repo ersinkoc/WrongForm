@@ -2174,5 +2174,19 @@
   "webhooks.eventId": "Olay kimliği",
   "webhooks.nextAttempt": "Sonraki deneme",
   "webhooks.replaySource": "Yeniden gönderim",
-  "webhooks.openOriginal": "İlk teslimatı aç"
+  "webhooks.openOriginal": "İlk teslimatı aç",
+  "workflows.title": "Akışlar",
+  "workflows.new": "Yeni akış",
+  "workflows.name": "Akış adı",
+  "workflows.emptyTitle": "Henüz akış yok",
+  "workflows.empty": "Yanıtların nasıl işleneceğini tanımlamak için bir akış oluşturun.",
+  "workflows.select": "Bir akış seçin",
+  "workflows.draft": "Taslak",
+  "workflows.published": "Yayımlandı",
+  "workflows.archived": "Arşivlendi",
+  "workflows.saved": "Taslak kaydedildi",
+  "workflows.allowCancel": "Akışın iptal edilmesine izin ver",
+  "workflows.tracking": "İlerlemeyi dolduran kişiye göster",
+  "workflows.create": "Taslak oluştur",
+  "workflows.steps": "Adımlar"
 }

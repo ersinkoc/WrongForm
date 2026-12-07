@@ -1,0 +1,63 @@
+import { v } from '@oxog/vld'
+import { createIdentitySessions, createWrongformKernel, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createHttpApp, createSessionAuthenticator, createWorkflowDefinitionRoutes } from '@wrongform/server'
+import { expect, test } from 'vitest'
+import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { withTestDatabase } from './test-database.js'
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('workflow drafts are scoped, conditional and separate from the published version', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const masterKey = Buffer.alloc(32, 61)
+    const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
+    const otherForm = newId('frm')
+    await pool.query(`INSERT INTO core.forms (id, tenant_id, workspace_id, title, slug, status, draft_schema, created_by)
+      SELECT $3, tenant_id, workspace_id, 'Other form', 'other-form', 'draft', draft_schema, created_by
+      FROM core.forms WHERE tenant_id = $1 AND id = $2`, [tenantId, formId, otherForm])
+    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    try {
+      const sessions = createIdentitySessions(database, { masterKey })
+      const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected the tenant authorizer')
+      const app = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+        routes: createWorkflowDefinitionRoutes(kernel),
+      })
+      const path = `/api/v1/forms/${formId}/workflows`
+      const request = (target: string, method: 'GET' | 'POST' | 'PUT', body?: object, headers?: Record<string, string>) =>
+        app.fetch(new Request('http://127.0.0.1' + target, {
+          method, headers: { cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json', ...headers },
+          ...(body && { body: JSON.stringify(body) }),
+        }))
+
+      expect((await request(path, 'GET')).status).toBe(403)
+      await pool.query("UPDATE core.roles SET permissions = ARRAY['forms:read','workflows:manage'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      const create = (name: string) => request(path, 'POST', { name }, { 'Idempotency-Key': 'first-draft' })
+      const created = await create('Expense approval')
+      const createdBody: unknown = await created.json()
+      const draft = v.object({ id: v.string(), name: v.string(), draft: v.record(v.unknown()) }).parse(createdBody)
+      expect(created.status, JSON.stringify(draft)).toBe(201)
+      expect(createdBody).toMatchObject({ name: 'Expense approval', status: 'draft', currentVersion: null, draft: { steps: {} } })
+      expect(await (await create('Expense approval')).json()).toEqual(createdBody)
+      expect((await create('Other name with same key')).status).toBe(409)
+      expect((await request(`/api/v1/forms/${otherForm}/workflows/${draft.id}`, 'GET')).status).toBe(404)
+      expect(await (await request(path, 'GET')).json()).toEqual({
+        items: [{ id: draft.id, name: draft.name, status: 'draft', currentVersion: null }], nextCursor: null,
+      })
+
+      await pool.query(`INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by)
+        VALUES ($1,$2,1,$3::jsonb,'system')`, [tenantId, draft.id, draft.draft])
+      await pool.query(`UPDATE core.workflows SET status = 'published', current_version = 1, revision = revision + 1
+        WHERE tenant_id = $1 AND id = $2`, [tenantId, draft.id])
+      const target = `${path}/${draft.id}`
+      const opened = await request(target, 'GET')
+      const tag = opened.headers.get('etag') ?? expect.unreachable('Expected the draft revision')
+      const change = { name: 'Expense approval updated', draft: { ...draft.draft, condition: '$amount > 100' } }
+      const attempts = await Promise.all([request(target, 'PUT', change, { 'If-Match': tag }), request(target, 'PUT', change, { 'If-Match': tag })])
+      expect(attempts.map(result => result.status).sort()).toEqual([200, 409])
+      expect(await (await request(target, 'GET')).json()).toMatchObject({ ...change, status: 'published', currentVersion: 1 })
+      expect(await pool.query('SELECT definition FROM core.workflow_versions WHERE tenant_id = $1 AND workflow_id = $2', [tenantId, draft.id]))
+        .toEqual([{ definition: draft.draft }])
+    } finally { await kernel.stop() }
+  })
+})

@@ -82,6 +82,7 @@ compose exec -T app wrongform plugins list --database-url-file "$installation" |
     ["storage-local", []],
     ["storage-s3", []],
     ["webhooks", ["webhooks:deliver"]],
+    ["workflow-core-steps", []],
   ])
   for (const row of rows) {
     const permissions = expected.get(row.id)

@@ -712,7 +712,8 @@ Platform kullanım raporu `{ period, total, items, nextCursor }` döndürür. Ay
 
 | Metot ve yol | İzin |
 | --- | --- |
-| `GET/POST/PATCH/DELETE /api/v1/forms/:id/workflows`, `POST /workflows/:wid/publish` | `workflows:manage` |
+| `GET/POST /api/v1/forms/:id/workflows` | `workflows:manage` |
+| `GET/PUT/DELETE /api/v1/forms/:id/workflows/:wid`, `POST /api/v1/forms/:id/workflows/:wid/publish` | `workflows:manage` |
 | `GET /api/v1/workflow-runs?submissionId=` , `GET /workflow-runs/:id` | `submissions:read` |
 | `POST /api/v1/workflow-runs/:id/cancel` | `workflows:manage` |
 | `GET /api/v1/tasks?mine=true&status=open` | oturum |
@@ -721,6 +722,8 @@ Platform kullanım raporu `{ period, total, items, nextCursor }` döndürür. Ay
 | `GET /api/public/v1/actions/:actionToken`, `POST /api/public/v1/actions/:actionToken` | token |
 | `GET /api/public/v1/tracking/:trackingToken` | token |
 | `GET/PATCH /api/v1/notifications` | oturum |
+
+Akış koleksiyonu cursor ile sayfalanır. POST yalnız ad alır ve boş taslağa 201 ile `ETag` döndürür; `Idempotency-Key` desteklenir. GET ayrıntısı güncel taslak ve `ETag` taşır. PUT `{ name, draft }` ile taslağı değiştirir, `If-Match` zorunludur ve eskimiş etiket 409 döner. Taslak kaydı yayımlanmış sürümü değiştirmez. Bkz. [ADR 0736](../adr/0736-workflow-draft-api.md).
 
 ### 4.10 Analitik (Faz 8)
 

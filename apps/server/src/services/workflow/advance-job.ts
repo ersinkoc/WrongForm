@@ -8,7 +8,7 @@ interface RunScope {
   readonly runId: string
 }
 
-type EffectScope = RunScope & { readonly workflowId: string; readonly submissionId: string }
+export type EffectScope = RunScope & { readonly workflowId: string; readonly submissionId: string }
 
 interface QueuedInput {
   readonly occurredAt: string

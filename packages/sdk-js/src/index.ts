@@ -1,3 +1,5 @@
+import { workflowDraftSchema, workflowListSchema } from '@wrongform/workflow-engine'
+import type { WorkflowDefinition, WorkflowDraft, WorkflowList } from '@wrongform/workflow-engine'
 import type { v } from '@oxog/vld'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
@@ -422,6 +424,7 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
   const downloadExport = (url: string, signal?: AbortSignal) =>
     send(url.slice('/api/v1'.length), 'GET', undefined, signal, { headers: { Accept: 'application/octet-stream' } })
   const inboxActions = (formId: string) => `${resource('/forms', formId)}/inbox-actions`
+  const formWorkflows = (formId: string) => `${resource('/forms', formId)}/workflows`
   const formLinks = (formId: string) => `${resource('/forms', formId)}/links`
   const webhookDeliveries = (id: string) => `${resource('/webhooks', id)}/deliveries`
   const digitizeSources = (workspaceId: string) => `${resource('/workspaces', workspaceId)}/ai/digitize/sources`
@@ -508,6 +511,15 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     duplicateForm: (id: string, input: { readonly title: string; readonly workspaceId: string }, key: string) =>
       create(`${resource('/forms', id)}/duplicate`, formMetadata, input, key),
     form: (id: string, signal?: AbortSignal) => revision(send(resource('/forms', id), 'GET', undefined, signal), formMetadata),
+    formWorkflows: (formId: string, cursor?: string | null, signal?: AbortSignal): Promise<WorkflowList> =>
+      json(send(withCursor(formWorkflows(formId), cursor), 'GET', undefined, signal), workflowListSchema),
+    formWorkflow: (formId: string, workflowId: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>
+      revision(send(resource(formWorkflows(formId), workflowId), 'GET', undefined, signal), workflowDraftSchema),
+    createFormWorkflow: (formId: string, name: string, key: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>
+      revision(send(formWorkflows(formId), 'POST', { name }, signal, { headers: { 'Idempotency-Key': key } }), workflowDraftSchema),
+    saveFormWorkflow: (formId: string, workflowId: string, input: { readonly name: string; readonly draft: WorkflowDefinition },
+      etag: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>
+      revision(send(resource(formWorkflows(formId), workflowId), 'PUT', input, signal, { headers: { 'If-Match': etag } }), workflowDraftSchema),
     formLinks: (id: string, cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor(formLinks(id), cursor), 'GET', undefined, signal), formLinkPageSchema),
     createFormLink: (id: string, input: CreateFormLink, key: string, signal?: AbortSignal) =>

@@ -390,7 +390,9 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `core.document_bulk_requested` | document_batch | `{}` (belge paketi işçisine özel istek) | 4 |
 | `ai.job.completed` / `ai.job.failed` | ai_job | `{ feature, usage }` | 5 |
 | `workflow.run.started` / `workflow.run.completed` / `workflow.run.failed` | workflow_run | `{ submissionId, outcome }` | 6 |
-| `workflow.task.created` / `workflow.task.completed` / `workflow.task.escalated` | workflow_task | `{ runId, stepId, assignee, decision }` | 6 |
+| `workflow.task.created` | workflow_task | `{ runId, stepId }` | 6 |
+| `workflow.task.completed` / `workflow.task.escalated` | workflow_task | `{ runId, stepId, decision }` | 6 |
+| `core.workflow.step_requested` / `core.workflow.timer_requested` | workflow_run | token ve adım ya da zamanlayıcı kimliği | 6 |
 | `workflow.sla.breached` | workflow_task | `{ dueAt }` | 6 |
 | `gdpr.request.created` | gdpr_request | `{ kind }` | 3 |
 | `core.gdpr.export_requested` | gdpr_request | `{}` (özel çıktı kuyruğu) | 3 |
