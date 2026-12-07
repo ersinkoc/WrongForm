@@ -137,6 +137,7 @@ EnvGuard metin, tam sayı, boolean ve JSON girdilerini okur. Eşleşmeyen ortam 
 - CSRF: doğrulanmış cookie oturumuyla durum değiştiren isteklerde `X-WF-CSRF` ve tekil `wf_csrf` cookie'si, sunucunun oturuma bağladığı CSRF token'ıyla eşleşmelidir. Başarısızlık `403 auth.csrf_invalid` döner. Doğrulanmış API anahtarı ve respondent token'ı bu kontrolden muaftır.
 - HTTP yanıtları `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` ve CSP taşır. CSP, aynı origin modüllerine ve istek başına nonce'lu script ve stil öğelerine izin verir. HTML yanıtları önbelleğe alınmaz. Faz 1 varsayılanında iframe içinde gösterim kapalıdır. HTTPS public URL yapılandırıldığında HSTS uygulanır.
 - Rate limit: rota, güvenilir istek bağlamından politika ve anahtar seçer. `login`, `login-ip`, `magic`, `magic-ip`, `mfa`, `mfa-ip`, `invitation-ip` ve `api` anahtarlarının öznesi, kurulum anahtarından türetilen HMAC ile saklanır. Postgres, her anahtarın kayan penceresini ve kabul kararını yönetir (§2.8). Süreç içi `@oxog/cachekeeper` en fazla bir saniye süreyle yalnız ret kararını tutar.
+- Kurulumun genel adresindeki `/` yolu herkese açık WrongForm ana sayfasını sunar. Ana sayfa yalnız ortak tarayıcı modüllerini yükler ve kuruluş seçimi için mevcut giriş akışını açar. Kurulum yönetimi kendi hedefiyle girişten geçer. Bkz. [ADR 0605](../../adr/0605-installation-home.md).
 - Statik: `/admin/*` → `apps/admin/dist`. Admin Vite derlemesinin `base` değeri `/admin/` olur. `index.html`, modül script'lerinden önce tek bir `<!-- wrongform:import-map -->` işareti taşır. Sunucu açılışta dağıtımın dosyalarını yükler. HTML gezinmeleri shell'e döner ve aynı isteğin CSP nonce'u ile doğrulanmış admin oturumuna ait builder import map'i alır. Anonim shell yalnız ortak modülleri alır. Statik dosyalar ETag ile yeniden doğrulanabilir. `/_plugins/*` immutable cache kullanır.
 - **Import map** (`apps/server/src/http/import-map.ts`): güvenilir tenant bağlamında etkin eklentilerin seçilen istemci girişleri ve dağıtımın sağladığı ortak modül URL'leri, her biri için SRI (`01 §7`).
 
@@ -1346,6 +1347,16 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - İş: Tek üyelikte kuruluşu otomatik aç. Birden fazla üyelikte seçim göster. Platform yönetiminin ayrı genel bakışını ve gezinmesini sağla. Giriş ve çalışma alanı kabuğunu Tailwind ile düzenle.
 - Kabul kriterleri: Tek kuruluşun olduğu ilk giriş seçim istemez. Birden fazla kuruluşta açık seçim yapılır. Platform ve çalışma alanı menüleri ayrı açılır. Mobilde odak, dil ve dar ekran yerleşimi doğrulanır.
 - Doğrulama: Chromium ve PostgreSQL, tek ve çok üyelikli girişleri, klavye seçimini ve aynı hesapla iki bölüm arasındaki geçişi doğruladı. Açık ve koyu mobil giriş ekranlarında axe ihlal bildirmedi. 1.388 kaynak ve motor testi ile 56 PostgreSQL testi geçti.
+
+### P1-T22j — Kuruluş girişi için genel ana sayfa
+
+- [x] Durum
+- Bağımlılık: P1-T22i, P1-T24e
+- Referans: §2.3–§2.4, `07 §4.1`, ADR 0605
+- Dosyalar: HTTP uygulamasında ana sayfa rotası, yönetim kabuğu, giriş görünümü, dil dosyaları ve tarayıcı testleri
+- İş: Kurulum adresinde WrongForm’u tanıtan kısa bir ana sayfa sun. Kuruluş girişini öne çıkar. Kurulum yönetimini ayrı hedefe bağla, mevcut giriş ve kurulum akışlarını kullan.
+- Kabul kriterleri: Ana sayfa açıkken profil isteği ve kuruluşa özel veri yoktur. Kuruluş ve platform yönetimi bağlantıları doğru giriş akışını başlatır. Türkçe ve İngilizce seçim, klavye ve 390 piksel görünümü çalışır. Kendi alan adlı form giriş noktaları mevcut kurallarla çalışır.
+- Doğrulama: Anonim HTTP ve 390 piksel Chromium testleri geçti. Çalışan demo imajında profil isteği olmadan ana sayfa, Türkçe görünüm ve kuruluş girişine geçiş doğrulandı. 2337 genel test ve altı süre testi geçti.
 
 ### P1-T23a — `core-functions` eklentisinin dağıtımı
 

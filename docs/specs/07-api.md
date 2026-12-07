@@ -81,6 +81,8 @@ Yönetim sayfaları ve aynı URL içindeki kimlik adımları geçerli görünüm
 
 ### 4.1 Oturum ve kimlik (Faz 1, Faz 7)
 
+Yönetim dağıtımı açıkken kurulum adresinin `GET /` yolu herkese açık ana sayfadır. HTML yalnız genel modülleri yükler ve oturumla değişmez. Kuruluş ve kurulum yönetimi bağlantıları mevcut giriş adımlarına yönlenir. Bkz. [ADR 0605](../adr/0605-installation-home.md).
+
 | Metot ve yol | İzin | Açıklama |
 | --- | --- | --- |
 | `GET /api/v1/setup` | — | `{ required: boolean }`; `?defaults=1` ve kurulum açıksa `publicUrl` da döner |

@@ -18,6 +18,7 @@ import { EditorBoundary, editorStep } from './pages/forms/editor-recovery.js'
 import { WorkspaceEntry } from './pages/auth/workspace-entry.js'
 import { Overview } from './pages/overview.js'
 
+const InstallationHome = lazy(() => import('./pages/auth/installation-home.js'))
 const Login = lazy(() => import('./pages/auth/login.js'))
 const FormList = lazy(() => import('./pages/forms/list.js'))
 const FormDetails = lazy(() => import('./pages/forms/details.js'))
@@ -197,7 +198,11 @@ function Admin() {
 
 function Root() {
   const [i18n] = useState(createAdminI18n)
-  return <I18nProvider i18n={i18n}><ApiProvider><Admin /></ApiProvider></I18nProvider>
+  const { pathname } = useRoute()
+  return <I18nProvider i18n={i18n}>{pathname === '/'
+    ? <Suspense fallback={<Loading />}><InstallationHome /></Suspense>
+    : <ApiProvider><Admin /></ApiProvider>}
+  </I18nProvider>
 }
 
 const mount = document.getElementById('root')

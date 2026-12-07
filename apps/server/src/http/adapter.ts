@@ -158,6 +158,16 @@ export function createHttpAdapter(
     })
   }
   if (adminSpa) {
+    const home = handle({
+      handler(request) {
+        if (request.customDomain) throw new WfError('http.not_found', 'The requested route was not found')
+        return adminSpa.render(request, null)
+      },
+    })
+    router.get('/', context => {
+      context.env.telemetryRoute = { path: '/', operationId: 'serveInstallationHome' }
+      return home(context)
+    })
     const render = handle({
       authentication: 'optional',
       anonymousOnSuspension: true,

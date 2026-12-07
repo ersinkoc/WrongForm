@@ -1,0 +1,183 @@
+.page {
+  min-block-size: 100dvh;
+  overflow-x: clip;
+  color: var(--wf-color-text);
+  background:
+    radial-gradient(ellipse at 86% 20%, color-mix(in srgb, var(--wf-color-primary) 16%, transparent), transparent 49%),
+    var(--wf-color-background);
+}
+
+.header, .hero {
+  inline-size: min(76rem, calc(100% - 3rem));
+  margin-inline: auto;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem 1rem;
+  padding-block: 1.15rem;
+}
+
+.hero {
+  display: grid;
+  align-items: center;
+  gap: clamp(2rem, 6vw, 6rem);
+  min-block-size: min(43rem, 79dvh);
+  padding-block: clamp(2rem, 8vh, 7rem);
+}
+
+.intro {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+}
+
+.intro h1 {
+  max-inline-size: 14ch;
+  margin: 0;
+  font-size: clamp(2.6rem, 6vw, 5.2rem);
+  font-weight: 720;
+  line-height: 1.02;
+  letter-spacing: -.062em;
+  text-wrap: balance;
+}
+
+.intro p {
+  max-inline-size: 36ch;
+  margin: 0 0 .45rem;
+  color: var(--wf-color-muted);
+  font-size: clamp(1.03rem, 2.1vw, 1.23rem);
+  line-height: 1.6;
+}
+
+.signIn {
+  display: inline-flex;
+  min-block-size: 3.1rem;
+  align-items: center;
+  gap: 1.05rem;
+  padding: .6rem 1.05rem .6rem 1.2rem;
+  border-radius: .82rem;
+  background: var(--wf-color-primary);
+  color: var(--wf-color-primary-contrast);
+  font-weight: 650;
+  text-decoration: none;
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--wf-color-primary) 23%, transparent);
+}
+
+.signIn:hover {
+  background: color-mix(in srgb, var(--wf-color-primary) 86%, var(--wf-color-text));
+}
+
+.platform {
+  color: var(--wf-color-muted);
+  font-size: .9rem;
+  text-underline-offset: .22em;
+}
+
+.example {
+  min-inline-size: 0;
+  padding: clamp(.55rem, 1.6vw, 1rem);
+  border: 1px solid color-mix(in srgb, var(--wf-color-primary) 18%, transparent);
+  border-radius: 1.55rem;
+  background: color-mix(in srgb, var(--wf-color-surface) 73%, transparent);
+  box-shadow: 0 22px 65px color-mix(in srgb, var(--wf-color-primary) 14%, transparent);
+}
+
+.frame {
+  min-inline-size: 0;
+  border: 1px solid color-mix(in srgb, var(--wf-color-border) 26%, transparent);
+  border-radius: 1.05rem;
+  overflow: clip;
+  background: var(--wf-color-surface);
+}
+
+.previewBar {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  padding: 1.25rem clamp(.8rem, 3vw, 1.5rem);
+  border-block-end: 1px solid color-mix(in srgb, var(--wf-color-border) 21%, transparent);
+}
+
+.previewBar h2, .previewBar p {
+  margin: 0;
+}
+
+.previewBar h2 {
+  font-size: clamp(1.13rem, 3vw, 1.45rem);
+  font-weight: 680;
+  letter-spacing: -.03em;
+}
+
+.previewBar p {
+  color: var(--wf-color-muted);
+  font-size: .82rem;
+}
+
+.file {
+  display: grid;
+  flex: 0 0 auto;
+  inline-size: 2.65rem;
+  block-size: 2.65rem;
+  place-items: center;
+  border-radius: .7rem;
+  color: var(--wf-color-primary);
+  background: color-mix(in srgb, var(--wf-color-primary) 11%, transparent);
+}
+
+.fields {
+  display: grid;
+  gap: .68rem;
+  padding: 1rem clamp(.8rem, 3vw, 1.5rem);
+}
+
+.fields div {
+  display: grid;
+  gap: .15rem;
+  min-inline-size: 0;
+  padding: .55rem .74rem;
+  border: 1px solid color-mix(in srgb, var(--wf-color-border) 22%, transparent);
+  border-radius: .65rem;
+  background: color-mix(in srgb, var(--wf-color-background) 48%, var(--wf-color-surface));
+}
+
+.fields span {
+  color: var(--wf-color-muted);
+  font-size: .78rem;
+}
+
+.fields strong {
+  font-weight: 560;
+  overflow-wrap: anywhere;
+}
+
+.process {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem .6rem;
+  padding: .95rem clamp(.8rem, 3vw, 1.5rem);
+  border-block-start: 1px solid color-mix(in srgb, var(--wf-color-border) 21%, transparent);
+  background: color-mix(in srgb, var(--wf-color-background) 65%, var(--wf-color-surface));
+}
+
+.process div {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .26rem .54rem;
+  border-radius: .55rem;
+  font-size: .77rem;
+  color: var(--wf-color-muted);
+}
+
+.process div:first-child {
+  color: var(--wf-color-success);
+  background: color-mix(in srgb, var(--wf-color-success) 9%, transparent);
+}
+
+@media (min-width: 56rem) {
+  .hero { grid-template-columns: minmax(0, .9fr) minmax(0, 1fr); }
+}

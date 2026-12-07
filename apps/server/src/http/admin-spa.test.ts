@@ -105,6 +105,21 @@ test('distinguishes documents from assets and supplies only the authenticated ad
     expect((await fetch('/admin/settings/members', { headers: { Accept: 'text/html;q=0, */*;q=1' } })).status).toBe(404)
     expect(verifyIdentity).not.toHaveBeenCalled()
 
+    const homepage = await fetch('/', { headers: { Cookie: 'wf_session=verified' } })
+    expect(homepage.status).toBe(200)
+    expect(homepage.headers.get('content-type')).toContain('text/html')
+    expect(homepage.headers.get('cache-control')).toBe('no-store')
+    const publicHtml = await homepage.text()
+    expect(publicHtml).toContain('Admin shell')
+    expect(publicHtml).not.toContain(builderModule)
+    expect(verifyIdentity).not.toHaveBeenCalled()
+    expect(kernel.listClientBundles).not.toHaveBeenCalled()
+    const privateHost = createHttpApp({
+      version: '1.0.0', readiness, adminSpa,
+      security: { customDomains: async request => ({ request, customDomain: { origin, tenantId: 'tenant-a' } }) },
+    })
+    expect((await privateHost.fetch(new Request(origin + '/'))).status).toBe(404)
+
     const anonymous = await fetch('/admin/')
     const anonHtml = await anonymous.text()
     expect(anonHtml).toContain('Admin shell')

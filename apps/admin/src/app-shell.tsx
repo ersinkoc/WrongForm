@@ -29,11 +29,11 @@ const navigationGroups = [
   { group: 'account', label: 'navigation.accountGroup' },
 ] as const
 
-function Brand({ href = homePath }: { readonly href?: string }) {
+export function Brand({ href = homePath }: { readonly href?: string }) {
   return <Link href={href} className={styles.brand}><span><FileIcon width={19} height={19} /></span>WrongForm</Link>
 }
 
-function LanguagePicker() {
+export function LanguagePicker() {
   const { t, locale, setLocale } = useMessages()
   return <Field label={t('navigation.language')} className={styles.language}>{control =>
     <Select value={locale} options={[{ value: 'en', label: 'English' }, { value: 'tr', label: 'Türkçe' }]} triggerProps={control}
