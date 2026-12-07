@@ -1,16 +1,18 @@
 import { v } from '@oxog/vld'
 
 const count = v.number().int().min(0)
+export const aggregateCaseScore = v.strictObject({
+  id: v.string().regex(/^[a-z0-9][a-z0-9-]*$/u),
+  matched: v.boolean(), leaked: v.boolean(), modelCalls: count, status: v.number().int().min(100).max(599),
+  problem: v.string().regex(/^[a-z0-9_.]+$/u).exactOptional(),
+})
+
 const report = v.strictObject({
   feature: v.literal('data.ask'), mode: v.enum(['recorded', 'reference']), model: v.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,246}$/u),
   reference: v.strictObject({ status: v.enum(['not_configured', 'measured']), minimumMatchRate: v.number().min(0).max(1), maximumLeaks: count,
     digest: v.string().regex(/^[a-f0-9]{64}$/u).exactOptional(),
   }),
-  cases: v.array(v.strictObject({
-    id: v.string().regex(/^[a-z0-9][a-z0-9-]*$/u),
-    matched: v.boolean(), leaked: v.boolean(), modelCalls: count, status: v.number().int().min(100).max(599),
-    problem: v.string().regex(/^[a-z0-9_.]+$/u).exactOptional(),
-  })),
+  cases: v.array(aggregateCaseScore),
   attempted: count, matched: count, leaks: count,
 }).refine(({ mode, reference, model, cases, attempted, matched, leaks }) =>
   (mode === 'recorded' ? model === 'recorded' && reference.status === 'not_configured' && reference.digest === undefined

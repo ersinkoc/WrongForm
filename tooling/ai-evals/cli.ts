@@ -34,8 +34,9 @@ if (import.meta.main) {
       const extraction = feature === 'submission.extract'
       const translation = feature === 'builder.translate'
       const builderReference = feature === 'builder.generate' && Boolean(model)
-      if (values.resume && (!model || !(digitize || rule || classification || extraction || translation))) {
-        throw new Error('Resume requires a digitization, rule, classification, document extraction, or translation reference model and the same report path')
+      const aggregate = feature === 'data.ask'
+      if (values.resume && (!model || !(digitize || rule || classification || extraction || translation || aggregate))) {
+        throw new Error('Resume requires a supported local reference feature, a model, and the same report path')
       }
       if (values.model !== undefined && !model) throw new Error(usage)
       if (model && process.env.WRONGFORM_OLLAMA_CLOUD_DISABLED !== 'true') throw new Error('Disable Ollama cloud features and set WRONGFORM_OLLAMA_CLOUD_DISABLED=true for the reference run')
@@ -44,7 +45,6 @@ if (import.meta.main) {
       const markdown = base + '.md'
       const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => !referenceOptions.has(name)))
       const cwd = fileURLToPath(new URL('../..', import.meta.url))
-      const aggregate = feature === 'data.ask'
       const env = { ...environment, WRONGFORM_AI_EVAL_RECORDED: model ? '0' : '1', WRONGFORM_AI_EVAL_REPORT: json,
         ...(model && { WRONGFORM_AI_EVAL_REFERENCE_MODEL: model }),
         ...(values.resume && !digitize && { WRONGFORM_AI_EVAL_RESUME: '1' }),

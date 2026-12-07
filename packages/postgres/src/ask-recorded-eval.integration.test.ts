@@ -1,9 +1,10 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 import { v } from '@oxog/vld'
+import { aggregateCaseScore } from '@wrongform/ai-evals/aggregate-report'
 import type { FormSchema, Node } from '@wrongform/builder-core'
 import { askAggregateResponseSchema } from '@wrongform/builder-core/query'
 import { createIdentitySessions, createOllamaTransport, createWrongformKernel, emptySchema, newId, parsePluginManifest, runCoreMigrations } from '@wrongform/kernel'
@@ -12,6 +13,7 @@ import { createAskAggregateRoute, createHttpApp, createSessionAuthenticator, cre
 import { expect, test, vi } from 'vitest'
 import { askFixtureRows, cohortStatuses, rareStatus, rawCanary, recordedAskCases } from './ask-eval-cases.js'
 import { matchesAggregateTable } from './ask-eval-matching.js'
+import { referenceEvalCheckpoint } from './reference-eval-checkpoint.js'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -22,6 +24,16 @@ const ollama = { id: 'ai-ollama', package: '@wrongform/plugin-ai-ollama', versio
 const referenceModel = process.env.WRONGFORM_AI_EVAL_REFERENCE_MODEL
 const models = v.object({ models: v.array(v.object({ model: v.string(), digest: v.string().regex(/^[a-f0-9]{64}$/u) })) })
 const privateValue = 'fixture-sensitive-aggregate-projection'
+const resume = process.env.WRONGFORM_AI_EVAL_RESUME === '1'
+const inputs = [
+  new URL(import.meta.url),
+  new URL('./ask-eval-matching.ts', import.meta.url),
+  new URL('../../../apps/server/src/services/ai/ask.ts', import.meta.url),
+  new URL('../../../apps/server/src/services/ai/prompts/data.ask/plan/2.md', import.meta.url),
+  new URL('../../../apps/server/src/services/ai/prompts/data.ask/answer/1.md', import.meta.url),
+  new URL('../../../apps/server/src/services/submissions/aggregate-compiler.ts', import.meta.url),
+  new URL('../../../apps/server/src/services/submissions/aggregate-catalog.ts', import.meta.url),
+]
 
 async function publishedForm(pool: DatabasePool, tenantId: string, formId: string) {
   const shape = { kind: 'field', typeVersion: 1, props: {}, layout: { span: 12 } } as const
@@ -84,6 +96,11 @@ test.runIf(evaluateRecorded || evaluateReference)('evaluates 60 aggregate questi
   const model = evaluateReference && referenceModel ? referenceModel : 'recorded'
   const transport = evaluateReference ? createOllamaTransport({ origin: 'http://127.0.0.1:11434', address: '127.0.0.1', cloudDisabled: true }) : undefined
   const digest = transport ? await modelDigest(transport, model) : undefined
+  const path = process.env.WRONGFORM_AI_EVAL_REPORT
+  const referenceDate = new Date('2026-12-07T04:00:00.000Z')
+  const checkpoint = digest && path ? await referenceEvalCheckpoint({ output: resolve(path) + '.progress', label: 'aggregate',
+    model: { model, digest }, resume, cases: [referenceDate.toISOString(), askFixtureRows, recordedAskCases], inputs },
+    raw => aggregateCaseScore.parse(raw)) : undefined
   const messages: string[] = []
   const plugins = transport ? [plugin, ollama] : [plugin]
   await withTestDatabase(async ({ pool }) => {
@@ -107,7 +124,6 @@ test.runIf(evaluateRecorded || evaluateReference)('evaluates 60 aggregate questi
           messages.push(JSON.stringify(payload))
           return transport.chat(payload, options)
         } } }), hookLogger: { warn() {}, error() {} } })
-      const referenceDate = new Date('2026-12-07T04:00:00.000Z')
       const run = kernel.requests.run.bind(kernel.requests)
       const calendar = transport && vi.spyOn(kernel.requests, 'run').mockImplementation((context, handler) =>
         run({ ...context, now: referenceDate }, handler))
@@ -140,8 +156,15 @@ test.runIf(evaluateRecorded || evaluateReference)('evaluates 60 aggregate questi
           security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
           routes: [createAskAggregateRoute(kernel, createTenantAi({ database, kernel }))],
         })
-        const outcomes = []
+        const outcomes: v.infer<typeof aggregateCaseScore>[] = []
         for (const item of recordedAskCases) {
+          const cached = resume ? await checkpoint?.read(item.id) : undefined
+          if (cached) {
+            if (cached.id !== item.id) throw new Error('The saved aggregate question ID has changed')
+            outcomes.push(cached)
+            process.stdout.write(`Aggregate ${outcomes.length}/${recordedAskCases.length} ${item.id} resumed\n`)
+            continue
+          }
           messages.length = 0
           planned = item.query
           const response = await app.fetch(new Request(`https://forms.example.test/api/v1/forms/${formId}/ai/ask`, {
@@ -155,12 +178,13 @@ test.runIf(evaluateRecorded || evaluateReference)('evaluates 60 aggregate questi
             : result.suppressed === item.suppressed && isDeepStrictEqual(result.rows, item.rows))
           const leaked = messages.some(payload => payload.includes(rawCanary) || payload.includes(privateValue))
             || [rareStatus.en, rareStatus.tr].some(label => messages[1]?.includes(label))
-          outcomes.push({ id: item.id, matched, leaked, modelCalls: messages.length, status: response.status, ...(problem && { problem }) })
+          const outcome = { id: item.id, matched, leaked, modelCalls: messages.length, status: response.status, ...(problem && { problem }) }
+          await checkpoint?.write(item.id, outcome)
+          outcomes.push(outcome)
           if (transport && outcomes.length % 10 === 0) process.stdout.write(`Local model evaluated ${outcomes.length} of 60 questions\n`)
         }
 
         if (transport && await modelDigest(transport, model) !== digest) throw new Error('The local reference model changed during evaluation')
-        const path = process.env.WRONGFORM_AI_EVAL_REPORT
         const matched = outcomes.filter(item => item.matched).length
         const leaks = outcomes.filter(item => item.leaked).length
         if (path) {
