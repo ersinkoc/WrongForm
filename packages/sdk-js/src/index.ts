@@ -65,7 +65,7 @@ export type {
   InboxActionDescriptor, InboxActionInput, InboxActionMode, InboxActionResult,
   NotificationDeliveryStatus, SubmissionNotifications, ExportFormat, ResponseExport, ResponseExportRequest, ResponseExportsPage,
   CreateExportSchedule, PatchExportSchedule, ExportSchedule, ExportSchedulesPage, PatchSubmission, PatchSubmissionMetadata, SubmissionMetadata, CreateSubmissionNote, SubmissionNoteReceipt, SubmissionEditContext, RespondentEditContext,
-  CreateSubmissionCorrection, SubmissionCorrectionReceipt,
+  CreateSubmissionCorrection, SubmissionCorrectionReceipt, DocumentBatchInput, DocumentBatchStatus,
 } from '@wrongform/schema/inbox'
 
 export async function parseSubmissionFilter(input: unknown) {
@@ -619,6 +619,18 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     async responseDocumentJob(id: string, signal?: AbortSignal) {
       const { documentRenderStatusSchema } = await import('@wrongform/schema/inbox')
       return json(send(resource('/document-jobs', id), 'GET', undefined, signal), documentRenderStatusSchema)
+    },
+    async createDocumentBatch(input: import('@wrongform/schema/inbox').DocumentBatchInput, key: string, signal?: AbortSignal) {
+      const { documentBatchAcceptedSchema } = await import('@wrongform/schema/inbox')
+      return create('/documents/bulk', documentBatchAcceptedSchema, input, key, signal)
+    },
+    async documentBatch(id: string, signal?: AbortSignal) {
+      const { documentBatchStatusSchema } = await import('@wrongform/schema/inbox')
+      return json(send(resource('/document-batches', id), 'GET', undefined, signal), documentBatchStatusSchema)
+    },
+    async documentBatchLink(id: string, signal?: AbortSignal) {
+      const { documentBatchLinkSchema } = await import('@wrongform/schema/inbox')
+      return exportLink(resource('/document-batches', id), documentBatchLinkSchema, signal)
     },
     async responseExport(id: string, signal?: AbortSignal) {
       const { responseExportSchema } = await import('@wrongform/schema/inbox')

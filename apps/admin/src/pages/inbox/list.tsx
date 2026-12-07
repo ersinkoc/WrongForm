@@ -8,6 +8,7 @@ import type { Message } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
 import { formDetailsPath, formInboxPattern, formsPath, Link, matchPath, navigate, useRoute } from '../../router.js'
 import { BulkActions } from './bulk.js'
+import { DocumentBatchAction, DocumentBatchNotice, useDocumentBatchPermission } from './document-batch.js'
 import { SubmissionDrawer } from './detail.js'
 import { ExportNotices } from './export-notices.js'
 import { ResponseExports } from './exports.js'
@@ -31,19 +32,31 @@ export default function FormInbox() {
   const id = matchPath(formInboxPattern, pathname)?.formId ?? ''
   const candidate = searchParams.get('export')
   const selectedExport = candidate && /^exp_[0-9A-HJKMNP-TV-Z]{26}$/u.test(candidate) ? candidate : undefined
+  const batchCandidate = searchParams.get('documentBatch')
+  const documentBatch = batchCandidate && /^dbt_[0-9A-HJKMNP-TV-Z]{26}$/u.test(batchCandidate) ? batchCandidate : undefined
+  function selectBatch(batchId?: string) {
+    if (location.pathname !== pathname) return
+    const query = new URLSearchParams(location.search)
+    if (batchId) query.set('documentBatch', batchId)
+    else query.delete('documentBatch')
+    navigate(pathname + (query.size ? '?' + query : ''), true)
+  }
   function closeExport() {
     if (!selectedExport) return
     const query = new URLSearchParams(searchParams)
     query.delete('export')
     navigate(pathname + (query.size ? '?' + query : ''), true)
   }
-  return <Inbox key={`${tenant}/${id}`} id={id} selectedExport={selectedExport} closeExport={closeExport} />
+  return <Inbox key={`${tenant}/${id}`} id={id} selectedExport={selectedExport} closeExport={closeExport}
+    documentBatch={documentBatch} selectBatch={selectBatch} />
 }
 
-function Inbox({ id, selectedExport, closeExport }: {
+function Inbox({ id, selectedExport, closeExport, documentBatch, selectBatch }: {
   readonly id: string
   readonly selectedExport: string | undefined
   readonly closeExport: () => void
+  readonly documentBatch: string | undefined
+  readonly selectBatch: (id?: string) => void
 }) {
   const { t, locale } = useMessages()
   const client = useApi()
@@ -73,6 +86,7 @@ function Inbox({ id, selectedExport, closeExport }: {
   const newResponses = baseline === undefined ? 0 : Math.max(0, head - baseline)
   const canShare = useWorkspacePermission('submissions:edit', catalog?.form.workspaceId)
   const canExport = useWorkspacePermission('submissions:export', catalog?.form.workspaceId)
+  const canCreateDocumentBatch = useDocumentBatchPermission(catalog?.form.workspaceId)
   const canReadDocuments = useWorkspacePermission('documents:read', catalog?.form.workspaceId)
   const canRegenerateDocuments = useWorkspacePermission('documents:generate', catalog?.form.workspaceId)
   const selection = useAction()
@@ -159,10 +173,15 @@ function Inbox({ id, selectedExport, closeExport }: {
       </div>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
         <div ref={heading} tabIndex={-1} className={styles.heading}><PageHeading>{t('inbox.title')}</PageHeading></div>
-        {catalog && canExport && <ResponseExports key={selectedExport ?? 'response-exports'} formId={id} columns={columns}
-          {...(filter && { filter })} {...(selectedExport && { selectedExport })} onClose={closeExport} onRequested={watchExport} />}
+        <div className="flex flex-wrap items-center gap-2">
+          {catalog && canCreateDocumentBatch && filter && <DocumentBatchAction formId={id} selection={{ filter }} onRequested={selectBatch} />}
+          {catalog && canExport && <ResponseExports key={selectedExport ?? 'response-exports'} formId={id} columns={columns}
+            {...(filter && { filter })} {...(selectedExport && { selectedExport })} onClose={closeExport} onRequested={watchExport} />}
+        </div>
       </div>
     </header>
+    {catalog && canCreateDocumentBatch && documentBatch && <DocumentBatchNotice key={documentBatch} id={documentBatch} formId={id}
+      onDismiss={() => selectBatch()} />}
     <div className={`${styles.surface} grid min-w-0 gap-4 p-4 sm:p-5`}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="w-full max-w-52">
@@ -191,7 +210,7 @@ function Inbox({ id, selectedExport, closeExport }: {
       <RequestError error={selection.error} />
       {removalMessage && <p className="m-0 rounded-lg bg-(--wf-color-primary)/5 px-3 py-2 text-sm" role="status">{removalMessage}</p>}
       <ResponsePage key={JSON.stringify([query, cursor, activeView, refreshVersion])} id={id} query={query} cursor={cursor} columns={columns}
-        savedViewId={activeView} onLoaded={announce} onOpen={open} pluginActions={bulkActions} onExportRequested={watchExport}
+        savedViewId={activeView} onLoaded={announce} onOpen={open} pluginActions={bulkActions} onExportRequested={watchExport} onDocumentBatch={selectBatch}
         onRestoreFocus={() => heading.current?.focus()}
         onPrevious={cursors.length > 1 ? () => setCursors(current => current.slice(0, -1)) : undefined}
         onNext={next => setCursors(current => [...current, next])} onClear={filter ? clearFilter : undefined} />
@@ -270,7 +289,7 @@ function ColumnMenu({ fields, columns, onChange }: {
 
 type OpenRow = (item: SubmissionListItem, trigger: HTMLButtonElement) => void
 
-function ResponsePage({ id, query, cursor, columns, savedViewId, onLoaded, onOpen, onPrevious, onNext, onClear, onRestoreFocus, pluginActions, onExportRequested }: {
+function ResponsePage({ id, query, cursor, columns, savedViewId, onLoaded, onOpen, onPrevious, onNext, onClear, onRestoreFocus, pluginActions, onExportRequested, onDocumentBatch }: {
   readonly id: string
   readonly query: Query
   readonly cursor: string | null
@@ -284,6 +303,7 @@ function ResponsePage({ id, query, cursor, columns, savedViewId, onLoaded, onOpe
   readonly onRestoreFocus: () => void
   readonly pluginActions: readonly InboxActionDescriptor[]
   readonly onExportRequested: (id: string) => void
+  readonly onDocumentBatch: (id: string) => void
 }) {
   const { t, locale } = useMessages()
   const client = useApi()
@@ -293,7 +313,8 @@ function ResponsePage({ id, query, cursor, columns, savedViewId, onLoaded, onOpe
   const page = state.kind === 'ready' ? state.value : undefined
   const canEdit = useWorkspacePermission('submissions:edit', page?.form.workspaceId)
   const canExport = useWorkspacePermission('submissions:export', page?.form.workspaceId)
-  const canSelect = canEdit || canExport || pluginActions.length > 0
+  const canCreateDocumentBatch = useDocumentBatchPermission(page?.form.workspaceId)
+  const canSelect = canEdit || canExport || canCreateDocumentBatch || pluginActions.length > 0
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set())
   const [applied, setApplied] = useState<SubmissionBulkResult>()
   const [pluginMessage, setPluginMessage] = useState('')
@@ -375,6 +396,7 @@ function ResponsePage({ id, query, cursor, columns, savedViewId, onLoaded, onOpe
         </label>
         {selectedIds.length > 0 && <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-medium" role="status">{t('inbox.selectedCount', { count: selectedIds.length })}</span>
+          {canCreateDocumentBatch && <DocumentBatchAction formId={id} selection={{ submissionIds: selectedIds }} onRequested={onDocumentBatch} />}
           {canExport && <ResponseExports formId={id} ids={selectedIds} columns={columns} onRequested={onExportRequested} {...(query.filter && { filter: query.filter })} />}
           {canEdit && <BulkActions form={state.value.form} ids={selectedIds} onRestoreFocus={onRestoreFocus} onApplied={result => {
             setApplied(result)

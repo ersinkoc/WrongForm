@@ -223,7 +223,7 @@ type Binding =
 - Teşekkür ekranında "PDF indir" (`confirmation.showPdfDownload`): belge varsayılan şablonla üretilir, dolduranın oturumuna 1 saatlik imzalı link. Varsayılan onay mesajının PDF ayarı form düzenleyicisinin Baskı sekmesindedir. Bkz. [ADR 0566](../../adr/0566-editor-receipt-pdf-toggle.md). Gerçek yanıtın kabulüyle iş tek seferde kuyruğa alınır ve o revizyona sabitlenir. Bkz. [ADR 0565](../../adr/0565-respondent-receipt-pdf-job.md). Durum ve indirme, kabul edilen yanıtın sahibi olan oturumla doğrulanır. Bkz. [ADR 0567](../../adr/0567-respondent-receipt-pdf-download.md). Teşekkür ekranı işin durumunu izler ve hazır PDF’yi kullanıcı eylemiyle indirir. Bkz. [ADR 0570](../../adr/0570-receipt-pdf-control.md).
 - Alındı e-postasında PDF eki (`notifications.respondentReceipt.includePdf`). SMTP, hazırlanmış tek PDF ekini 8 MiB sınırında gönderir. Bkz. [ADR 0568](../../adr/0568-smtp-prepared-pdf-attachment.md). Doğrulanmış alıcı için alındı e-postası, belge işi sonuçlanınca gönderilir. Bkz. [ADR 0572](../../adr/0572-verified-receipt-pdf-attachment.md). PDF eki form düzenleyicisinin Bildirimler penceresinden ayarlanır. Bkz. [ADR 0573](../../adr/0573-builder-receipt-pdf-setting.md).
 - Inbox detay çekmecesinde belgeler sekmesi: üret, önizle, indir, iptal, yeniden üret. Üretim yeteneği yayımlanmış varsayılan şablon ve etkin sağlayıcıyla belirlenir. Bkz. [ADR 0561](../../adr/0561-response-document-generation-availability.md). Önizleme arşivdeki aynı PDF’nin sayfalarını yetkili kullanıcıya özel görüntüler olarak açar. Bkz. [ADR 0563](../../adr/0563-stored-document-preview.md). Yeniden üretme seçilen belgenin şablon sürümünü yeni bir belge işinde kullanır. Bkz. [ADR 0569](../../adr/0569-regenerate-stored-document.md).
-- Toplu üretim: seçili/filtrelenmiş submission'lar için iş; `merge: true` ise pdf-lib ile tek PDF, değilse ZIP. PDF birleştirme her girdiyi ayrı işler ve çıktı çapraz referanslarını geçici özel dosyada tutar. İstek yetkili seçimi ve şablonu dondurur. Çıktı özel depoda saklanır. Bkz. [ADR 0571](../../adr/0571-stream-merged-pdf.md) ve [ADR 0574](../../adr/0574-private-batch-document-production.md).
+- Toplu üretim: seçili/filtrelenmiş submission'lar için iş; `merge: true` ise pdf-lib ile tek PDF, değilse ZIP. PDF birleştirme her girdiyi ayrı işler ve çıktı çapraz referanslarını geçici özel dosyada tutar. İstek yetkili seçimi ve şablonu dondurur. Çıktı özel depoda saklanır. Bkz. [ADR 0571](../../adr/0571-stream-merged-pdf.md) ve [ADR 0574](../../adr/0574-private-batch-document-production.md). Yanıt listesindeki belge eylemi seçili yanıtları veya uygulanan filtreyi kullanır. Paket durumu sayfa yenilendiğinde geri gelir. Bkz. [ADR 0575](../../adr/0575-inbox-document-batch-controls.md).
 - Varsayılan şablon çözümü: `print.defaultTemplateId` → yoksa otomatik yerleşim.
 
 ## 3. Görevler
@@ -1059,12 +1059,13 @@ type Binding =
 - Doğrulama: Canlı Chromium ekranı PostgreSQL’deki atanmış temanın doğrulanmış PNG’sini gösterdi. İmzasız, değiştirilmiş, başka kapsamdaki ve süresi dolan istekler reddedildi. Tema logosu kaldırılınca eski yol 404 döndü. Üç hedefli test ve `pnpm verify --maxWorkers=2` ile 2151 genel test ve altı süre testi geçti.
 
 ### P4-T11 — Kullanım noktaları ve toplu üretim
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P4-T04, P4-T08, P4-T11a, P4-T11b, P4-T11c, P4-T11d, P4-T11e0, P4-T11e1, P4-T11e2, P4-T11e3, P4-T11f, P4-T11g1, P4-T11g2, P4-T11g3, P4-T11h1, P4-T11h2, P4-T11h3
 - Referans: §2.8
 - Dosyalar: `apps/admin/src/pages/inbox/documents-tab.tsx`, `apps/runtime/src/confirmation.tsx`, `plugins/notify-smtp` (ek), `apps/server/src/services/documents/bulk.ts`
 - İş: teşekkür ekranı indirme, alındı e-postası eki, inbox belge sekmesi, toplu üretim ve birleştirme işi.
 - Kabul kriterleri: 1.000 submission'lık toplu birleştirme işi tamamlanır ve bellek sabit kalır (akışlı birleştirme, 100'lük parçalar).
+- Doğrulama: 1.000 yanıt PostgreSQL ve standart belge işçisi üzerinden on sayfada işlendi. Üretilen paket 1.000 PDF sayfası içerdi. Ek tampon belleği 25.690.361 baytta kaldı. Aynı birleştirici 262.866.829 baytlık PDF dosyasını da geçti.
 
 ### P4-T11a — Yanıt ekranında kayıtlı PDF'leri göster
 - [x] Durum
@@ -1155,11 +1156,12 @@ type Binding =
 - Doğrulama: Standart Compose uygulaması iki yanıttan iki sayfalık PDF ile iki PDF içeren sağlam ZIP üretti. PostgreSQL provasında 1.000 giriş 97.966 ms ve 25.690.361 bayt ek tamponla işlendi. Fazla seçim, iptal ve aktarım sırasında düzenlenen yanıt reddedildi. 14 hedefli test, 2249 genel test ve altı süre testi geçti.
 
 ### P4-T11g3 — Yanıtlar ekranından belge paketi oluştur
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P4-T11g2
-- Referans: §2.8, `07 §4.7`, ADR 0574
+- Referans: §2.8, `07 §4.7`, ADR 0574, ADR 0575
 - Dosyalar: Inbox toplu eylemler, belge paketi SDK, Chromium ve ölçek provası
 - Kabul kriterleri: Yetkili kullanıcı seçili veya filtreyle eşleşen yanıtları tek PDF ya da ZIP olarak ister ve ilerlemeyi görebilir. Hazır özel dosyayı açılan kısa bağlantıyla indirir. Standart işçide 1.000 kaynakla birleştirme sınanır.
+- Doğrulama: Standart Compose uygulaması 390 piksel Yanıtlar ekranında iki seçili yanıtı tek PDF olarak indirdi. Sayfa yenilendiğinde aynı iş geri geldi. Masaüstünde durum filtresinden PDF dosyaları içeren sağlam ZIP indi. Üç Chromium testi, 2252 genel test ve altı süre testi geçti.
 
 ### P4-T11h1 — SMTP sağlayıcısına hazırlanmış PDF ekini bağla
 - [x] Durum

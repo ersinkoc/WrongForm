@@ -50,6 +50,7 @@ export function useApi(): WrongformClient {
 function errorKey(error: unknown): Message {
   if (!(error instanceof WrongformApiError)) return 'error.generic'
   switch (error.code) {
+    case 'validation.document_bulk': return 'documentBatch.limit'
     case 'auth.invalid_credentials': return 'error.credentials'
     case 'auth.invalid_setup_key': return 'setup.invalidKey'
     case 'conflict.platform_admin_email': return 'setup.emailInUse'
