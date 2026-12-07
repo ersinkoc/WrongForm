@@ -71,10 +71,10 @@ export { builderChatMessagesSchema, builderChatThreadIdSchema, builderChatThread
   builderChatTranscriptSchema, maxBuilderChatMessage } from '@wrongform/schema'
 export type { BuilderChatMessage, BuilderChatThread, BuilderChatThreadPage, BuilderChatTranscript } from '@wrongform/schema'
 export type { BuilderAiEvent } from './client/ai-events.js'
-export { createReviewedAiTransaction, reviewAiProposal } from './ai/review.js'
+export { createAiOperationsTransaction, createReviewedAiTransaction, reviewAiProposal } from './ai/review.js'
 export type { AiProposalReview, AiReviewIssue } from './ai/review.js'
 export { nodesInScope } from './client/scope.js'
 export { createPrivacyRequestSchema, privacyErasureScopeSchema, privacyExportLinkSchema, privacyRequestIdSchema, privacyRequestKindSchema, privacyRequestPageSchema, privacyRequestSchema, privacySubjectEmailSchema } from '@wrongform/schema'
-export type { AiRuleProposal, AiRuleRequest, AiTranslationProposal, AiTranslationRequest } from '@wrongform/schema'
+export type { AiFormReview, AiFormReviewRequest, AiFormReviewSuggestion, AiRuleProposal, AiRuleRequest, AiTranslationProposal, AiTranslationRequest } from '@wrongform/schema'
 
 export { maxAiTranslationRows, maxAiTranslationSources } from '@wrongform/schema'

@@ -29,6 +29,7 @@ import { FormSettings } from './form-settings.js'
 import type { NotificationDirectoryLoader } from './notification-settings.js'
 import { languageName } from './language-name.js'
 import { Suggestions } from './lint-panel/suggestions.js'
+import type { AiSuggestionReviewOptions } from './lint-panel/ai-review.js'
 import type { LoadBuilderSuggestions } from './lint-panel/suggestions.js'
 import { LogicGraphView } from './logic-graph/graph-view.js'
 import type { OutlineEntry } from './outline.js'
@@ -61,6 +62,7 @@ export interface BuilderProps {
   readonly loadNotificationDirectory?: NotificationDirectoryLoader
   readonly loadDatasets?: DatasetLoader
   readonly loadSuggestions?: LoadBuilderSuggestions
+  readonly requestAiFormReview?: AiSuggestionReviewOptions['request']
   readonly scenarioScope?: string
   readonly canEdit: boolean
   readonly requestAiTranslations?: (input: AiTranslationRequest, signal: AbortSignal) => Promise<AiTranslationProposal>
@@ -125,7 +127,7 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
   })
 }
 
-export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, media, loadNotificationDirectory, loadDatasets, loadSuggestions, scenarioScope, canEdit, requestAiTranslations, requestAiRule, requestAiEdit, requestAiChat, loadAiConversation, aiConversations, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview, loadPrintPreview, loadPrintTemplates, printDesignerHref }: BuilderProps) {
+export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, media, loadNotificationDirectory, loadDatasets, loadSuggestions, requestAiFormReview, scenarioScope, canEdit, requestAiTranslations, requestAiRule, requestAiEdit, requestAiChat, loadAiConversation, aiConversations, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview, loadPrintPreview, loadPrintTemplates, printDesignerHref }: BuilderProps) {
   const [notice, setNotice] = useState<'rejected' | 'history' | null>(null)
   const [failure, setFailure] = useState<TransportFailure | null>(null)
   const [publishedDuringSession, setPublishedDuringSession] = useState(false)
@@ -727,8 +729,13 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                     {comments.counts.total}
                   </span>}
                 </Button>
-                {loadSuggestions && <Suggestions load={loadSuggestions} schema={schema} fields={fields} locate={locate} focusField={focusField}
-                  choosePage={choosePage} label={label} locale={locale} t={t} />}
+                {(loadSuggestions || (edit && requestAiFormReview)) && <Suggestions schema={schema} fields={fields} locate={locate} focusField={focusField}
+                  choosePage={choosePage} label={label} locale={locale} t={t}
+                  {...(loadSuggestions && { load: loadSuggestions })}
+                  {...(edit && requestAiFormReview && { ai: {
+                    revision: snapshot.rev, blocked: draftBlocked, request: requestAiFormReview, submit: submitAiReview,
+                    ...(aiSettingsHref && { settingsHref: aiSettingsHref }),
+                  } })} />}
                 <DraftCheck check={transport.checkDraft} rev={snapshot.rev} pending={pending.length > 0}
                   nodes={schema.nodes} label={label} locate={locate} focusField={focusField} t={t} />
               </div>

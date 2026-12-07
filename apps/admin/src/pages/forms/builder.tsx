@@ -91,6 +91,9 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
   const loadSuggestions = useCallback<NonNullable<BuilderProps['loadSuggestions']>>(
     signal => loadBuilderLints(signal, id, tenantId, lintPlugins ?? []), [id, tenantId, lintPlugins],
   )
+  const requestAiFormReview = useCallback<NonNullable<BuilderProps['requestAiFormReview']>>(
+    (input, signal) => client.reviewFormDraft(id, input, signal), [client, id],
+  )
   const requestAiTranslations = useCallback<NonNullable<BuilderProps['requestAiTranslations']>>(
     (input, signal) => client.proposeFormTranslations(id, input, signal), [client, id],
   )
@@ -143,7 +146,7 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
     {...(canEdit && (canListMembers || canListRoles) && { loadNotificationDirectory })}
     {...(canEdit && tenantPermissions.includes('datasets:manage') && { loadDatasets })}
     {...(lintPlugins?.length && { loadSuggestions })}
-    {...(canEdit && tenantPermissions.includes('ai:use') && { requestAiEdit, requestAiRule, requestAiTranslations })}
+    {...(canEdit && tenantPermissions.includes('ai:use') && { requestAiEdit, requestAiRule, requestAiTranslations, requestAiFormReview })}
     {...(canRead && tenantPermissions.includes('ai:use') && { requestAiChat, loadAiConversation, aiConversations })}
     {...(tenantPermissions.includes('tenant:read') && { aiSettingsHref: '/admin/settings/ai' })}
     canPublish={canPublish && (form.status === 'draft' || form.status === 'published')}

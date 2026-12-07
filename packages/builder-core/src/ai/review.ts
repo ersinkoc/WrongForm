@@ -4,7 +4,7 @@ import { newId } from '@wrongform/schema'
 import type { FormSchema, FormSchemaDiff, NodeId } from '@wrongform/schema'
 import { diff } from '../diff.js'
 import { apply } from '../ops/apply.js'
-import type { NodeRegistry, OpEnvelope, OpError, Transaction } from '../ops/types.js'
+import type { NodeRegistry, Op, OpEnvelope, OpError, Transaction } from '../ops/types.js'
 
 type GhostChange = FormSchemaDiff['nodes'][number]['kind']
 
@@ -53,4 +53,8 @@ export function createReviewedAiTransaction(proposal: Transaction, ops: readonly
     txId: newId('tx'), baseRev: proposal.baseRev, source: 'ai', ops: [...ops],
     ...(proposal.label !== undefined && { label: proposal.label }),
   }
+}
+
+export function createAiOperationsTransaction(revision: number, operations: readonly Op[], label: string): Transaction {
+  return { txId: newId('tx'), baseRev: revision, source: 'ai', label, ops: operations.map(op => ({ opId: newId('op'), op })) }
 }

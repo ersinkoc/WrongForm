@@ -153,7 +153,7 @@ Düzenleyicide düzenlenebilen her kök alan koşulu için doğal dil iletişim 
 - `core-lints` MVP denetimleri yalnız sayfa ağacında bulunan alanları tarar. Boş etiket ve tekrar eden etiketlerde etkin formun varsayılan etiketi kullanılır. Aynı sayfadaki etiketler çevre boşluğu, yinelenen boşluk, Unicode normalizasyonu ve varsayılan dilde büyük/küçük harf farkı giderilerek karşılaştırılır. Gizli veri alanları etiket ve sayfa uzunluğu denetimine girmez. Sayfada en çok 30 görünür türde alan önerilir; repeat şablonundaki her alan bir kez sayılır. Sabit görünürlük ve zorunluluk yalnız WFX boolean sabitlerinden saptanır. Başka değere izin vermeyen, dinamik kaynağı veya seçeneği süzen ifadesi bulunmayan tek seçenekli standart select için öneri üretilir. Bunlar öneri olarak kalır ve yayımlama doğrulamasını etkilemez. Bkz. [ADR 0609](../../adr/0609-core-builder-lint-rules.md).
 - Form editöründeki Öneriler iletişim kutusu, etkin kuruluşa ait `builderLints` katkılarını gerektiğinde yükler ve açık taslağı tarayıcıda inceler. Yeni ve demo kuruluşlarda paketli `core-lints` varsayılan olarak etkinleştirilir. Kullanıcı bir önerinin alanına veya sayfasına gidebilir ve yerel taslak değiştikçe sonuç güncellenir. Eklenti yükleme hatası editörü etkilemez ve yeniden denenebilir. AI erişim izni gerekmez. Bkz. [ADR 0612](../../adr/0612-live-structural-builder-suggestions.md).
 - Gizlilik önerisi, sayfa ağacında etkin kalabilen hassas veya katalogda PII olarak işaretli alanları tarar. Formda gösterilebilen ve varsayılan dilde metni olan onay kutusu bulunmazsa ilk hassas alana yönlendirir. Para hesaplama önerisi yalnız para alanındaki veya para gösterimli hesaplanan alandaki geçerli WFX çarpma ve bölmelerini tarar. WFX `round` ve para birimi hassasiyetini uygulayan `money` çağrıları korur. Bkz. [ADR 0617](../../adr/0617-privacy-and-money-builder-suggestions.md).
-- AI incelemesi (isteğe bağlı düğme): model, formu kategori bazlı öneriler listesi olarak döner: `{ id, category: 'validation' | 'clarity' | 'privacy' | 'accessibility' | 'structure', severity, message, ops?: Op[] }`. Op içeren öneriler hayalet olarak gösterilir ve tek tek uygulanır. İnceleme en çok 20 öneri döndürür ve kaydedilmiş revizyonu kullanır. Düzenlenebilir öneriler etkin form dilinde yalnız etiketi veya açıklamayı değiştirebilir. WFX interpolasyonları ve bağlantı hedefleri aynı kalır. İzinler ve revizyon yanıt öncesinde tekrar denetlenir. Bkz. [ADR 0633](../../adr/0633-builder-ai-review-proposals.md).
+- AI incelemesi (isteğe bağlı düğme): model, formu kategori bazlı öneriler listesi olarak döner: `{ id, category: 'validation' | 'clarity' | 'privacy' | 'accessibility' | 'structure', severity, message, ops?: Op[] }`. Op içeren öneriler hayalet olarak gösterilir ve tek tek uygulanır. İnceleme en çok 20 öneri döndürür ve kaydedilmiş revizyonu kullanır. Düzenlenebilir öneriler etkin form dilinde yalnız etiketi veya açıklamayı değiştirebilir. WFX interpolasyonları ve bağlantı hedefleri aynı kalır. İzinler ve revizyon yanıt öncesinde tekrar denetlenir. Bkz. [ADR 0633](../../adr/0633-builder-ai-review-proposals.md). Öneriler iletişim kutusunda inceleme açık eylemle başlar. Uygulanabilir satır eski ve önerilen metni gösterir. Onay tek işlem kaydeder, açık taslağın revizyonu değişirse yeni inceleme gerekir. Pencereyi kapatmak devam eden isteği iptal eder. Bkz. [ADR 0634](../../adr/0634-builder-ai-review-control.md).
 
 #### d) Çeviri (`builder.translate`)
 
@@ -562,6 +562,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: sürümlü inceleme istemi, VLD sözleşmesi, sunucu çözümleyici ve HTTP rotası, SDK
 - Kabul kriterleri: Yalnız yetkili kullanıcı doğru revizyon ve etkin dille modeli çağırır. Geçersiz alan ve koruma denetimi uygulanamayan öneri yazamaz. Yinelenen öneri tek görünür. Yanıt taslak veya yayımlanmış sürüm oluşturmaz.
 - Doğrulama: Gerçek PostgreSQL üzerinde izin, kuruluş sınırı, dil, eşzamanlı revizyon, yinelenen öneri, WFX koruması ve yazılmayan taslak doğrulandı.
+
+### P5-T07e — Form incelemesini editörde karşılaştır ve uygula
+- [x] Durum
+- Bağımlılık: P5-T07d
+- Referans: §2.4.c, ADR 0634
+- Dosyalar: öneri iletişim kutusu, yönetim istemcisi, Türkçe ve İngilizce metinler, Chromium
+- Kabul kriterleri: Yalnız yetkili kullanıcı isteği başlatır. Öneri gelmesi taslağı değiştirmez. Tek satır önizlenip açık eylemle uygulanır. Eski revizyon ve kaydedilmemiş taslak uygulamayı engeller. Geri alma kayıtlı metni getirir. 390 pikselde düzen taşmaz.
+- Doğrulama: Dört gerçek PostgreSQL ve Chromium senaryosu üretim ve Vite kipinde izin, seçili metni önizleme, eski revizyon, kayıt, 390 piksel düzen ve geri almayı doğruladı.
 
 ### P5-T08 — Çeviri
 - [ ] Durum

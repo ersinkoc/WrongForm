@@ -4,12 +4,15 @@ import type { BuilderLintDef } from '@wrongform/plugin-sdk/client'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Button, CloseIcon, Dialog, IconButton, PulseIcon } from '@wrongform/ui'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { AiSuggestionReview } from './ai-review.js'
+import type { AiSuggestionReviewOptions } from './ai-review.js'
 import styles from '../builder.module.css'
 
 export type LoadBuilderSuggestions = (signal: AbortSignal) => Promise<{ readonly rules: readonly BuilderLintDef[]; readonly failed: boolean }>
 
 interface SuggestionsProps {
-  readonly load: LoadBuilderSuggestions
+  readonly load?: LoadBuilderSuggestions
+  readonly ai?: AiSuggestionReviewOptions
   readonly schema: FormSchema
   readonly fields: readonly BuilderField[]
   readonly label: (node: Node) => string
@@ -23,6 +26,10 @@ interface SuggestionsProps {
 export function Suggestions(props: SuggestionsProps) {
   const { t, focusField } = props
   const destination = useRef<NodeId | null>(null)
+  function locate(id: NodeId) {
+    destination.current = id
+    props.locate(id)
+  }
   return <Dialog.Root>
     <Dialog.Trigger asChild><Button variant="secondary"><PulseIcon width={16} height={16} />{t('builder.suggestions')}</Button></Dialog.Trigger>
     <Dialog.Content className={styles.drawer} portalContainer={document.body} onCloseAutoFocus={event => {
@@ -35,12 +42,13 @@ export function Suggestions(props: SuggestionsProps) {
         <Dialog.Close asChild><IconButton label={t('builder.closePanel')}><CloseIcon width={18} height={18} /></IconButton></Dialog.Close>
       </div>
       <Dialog.Description>{t('builder.suggestionsDescription')}</Dialog.Description>
-      <SuggestionList {...props} locate={id => { destination.current = id; props.locate(id) }} />
+      {props.load && <SuggestionList {...props} load={props.load} locate={locate} />}
+      {props.ai && <AiSuggestionReview {...props.ai} schema={props.schema} locale={props.locale} label={props.label} t={t} locate={locate} />}
     </Dialog.Content>
   </Dialog.Root>
 }
 
-function SuggestionList({ load, schema, fields, t, label, locale, locate, choosePage }: SuggestionsProps) {
+function SuggestionList({ load, schema, fields, t, label, locale, locate, choosePage }: SuggestionsProps & { readonly load: LoadBuilderSuggestions }) {
   const [result, setResult] = useState<Awaited<ReturnType<LoadBuilderSuggestions>> | null>(null)
   const [retry, setRetry] = useState(0)
   useEffect(() => {
