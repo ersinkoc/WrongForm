@@ -13,18 +13,21 @@ const config = v.strictObject({ key: v.string().min(1) })
 
 type FixtureChat = (configuration: v.infer<typeof config>, request: AiChatRequest & { model: string }) => AsyncIterable<AiChunk>
 
-function fixture(output: FixtureChat, overrides: Partial<AiGatewayDependencies> = {}) {
+type FixtureModels = readonly { readonly id: string; readonly local: boolean; readonly vision?: boolean }[]
+
+function fixture(output: FixtureChat, overrides: Partial<AiGatewayDependencies> = {}, models: FixtureModels = []) {
   const registries = createRegistryCatalog(tenantId => new Set(tenantId === 'enabled' ? [manifest.id] : []))
   const { context, seal } = createServerContext(manifest, registries, new ServiceRegistry())
   const chat = vi.fn<FixtureChat>(output)
-  context.aiProviders?.register({ name: 'chat', configSchema: config, async listModels() { return [] }, chat })
+  const listModels = vi.fn<(configuration: v.infer<typeof config>, signal?: AbortSignal) => Promise<FixtureModels>>(async () => models)
+  context.aiProviders?.register({ name: 'chat', configSchema: config, listModels, chat })
   seal()
   const settle = vi.fn<Awaited<ReturnType<AiGatewayDependencies['reserve']>>['settle']>(async () => {})
   const reserve = vi.fn(async () => ({ settle }))
   const resolveTarget = vi.fn(async () => ({ provider: `${manifest.id}/chat`, model: 'fixture-model', configuration: { key: 'synthetic' } }))
   const prepare = vi.fn(async () => ({ ...request, messages: [{ role: 'user' as const, content: 'Prepared request' }] }))
   const gateway = createAiGateway({ registries, resolveTarget, reserve, prepare, ...overrides })
-  return { gateway, chat, settle, reserve, resolveTarget, prepare }
+  return { gateway, chat, listModels, settle, reserve, resolveTarget, prepare }
 }
 
 async function collect(stream: AsyncIterable<AiChunk>) {
@@ -34,7 +37,7 @@ async function collect(stream: AsyncIterable<AiChunk>) {
 }
 
 test('normalizes text, tool fragments, cumulative usage and terminal accounting', async () => {
-  const { gateway, chat, settle, reserve, prepare } = fixture(async function* () {
+  const { gateway, chat, listModels, settle, reserve, prepare } = fixture(async function* () {
     yield { type: 'usage', inputTokens: 10, outputTokens: 0 }
     yield { type: 'text', delta: 'Drafting' }
     yield { type: 'toolCall', id: 'call-one', name: 'propose_changes', inputDelta: '{' }
@@ -50,6 +53,7 @@ test('normalizes text, tool fragments, cumulative usage and terminal accounting'
   ])
   expect(chat).toHaveBeenCalledExactlyOnceWith({ key: 'synthetic' }, expect.objectContaining({ model: 'fixture-model', messages: [{ role: 'user', content: 'Prepared request' }] }))
   expect(prepare).toHaveBeenCalledExactlyOnceWith(scope, request)
+  expect(listModels).not.toHaveBeenCalled()
   expect(reserve).toHaveBeenCalledExactlyOnceWith(scope, { provider: `${manifest.id}/chat`, model: 'fixture-model' }, expect.any(Object))
   expect(settle).toHaveBeenCalledExactlyOnceWith({ status: 'completed', usage: { inputTokens: 10, outputTokens: 5 } })
 })
@@ -181,4 +185,65 @@ test('respects cancellation and the additional reservation before fallback is in
   await expect(collect(limited.gateway.chat(scope, request))).rejects.toMatchObject({ code: 'quota.ai_tokens' })
   expect(limited.chat).toHaveBeenCalledOnce()
   expect(reserve).toHaveBeenCalledTimes(2)
+})
+
+const image: AiChatRequest = {
+  ...request, feature: 'digitize', messages: [{ role: 'user', content: [{ type: 'image', mime: 'image/png', data: Uint8Array.of(1, 2, 3) }] }],
+}
+const imagePreparation = { prepare: async () => image }
+
+async function* complete(): AsyncIterable<AiChunk> { yield { type: 'done' } }
+
+test.each([
+  [{ id: 'fixture-model', local: false }],
+  [{ id: 'fixture-model', local: false, vision: false }],
+  [{ id: 'other', local: false, vision: true }],
+])('denies an image before quota or generation when the selected model has no declared support', async model => {
+  const { gateway, listModels, reserve, chat } = fixture(complete, imagePreparation, [model])
+  await expect(collect(gateway.chat(scope, image))).rejects.toMatchObject({ code: 'validation.ai_model_capability' })
+  expect(listModels).toHaveBeenCalledExactlyOnceWith({ key: 'synthetic' }, expect.any(AbortSignal))
+  expect(reserve).not.toHaveBeenCalled()
+  expect(chat).not.toHaveBeenCalled()
+})
+
+test('checks the prepared content and passes image bytes to the compatible model', async () => {
+  const { gateway, listModels, reserve, chat } = fixture(complete, imagePreparation,
+    [{ id: 'fixture-model', local: false, vision: true }])
+  await expect(collect(gateway.chat(scope, request))).resolves.toEqual([{ type: 'done' }])
+  expect(reserve).toHaveBeenCalledOnce()
+  expect(chat).toHaveBeenCalledExactlyOnceWith({ key: 'synthetic' },
+    expect.objectContaining({ model: 'fixture-model', messages: image.messages }))
+  expect(listModels).toHaveBeenCalledOnce()
+})
+
+test('does not send an image to a fallback model with no image support', async () => {
+  const { gateway, chat, listModels, reserve, settle } = fixture(async function* () {
+    yield { type: 'usage', inputTokens: 2, outputTokens: 0 }
+    throw new Error('Temporary model failure')
+  }, { ...fallbackOptions, ...imagePreparation }, [
+    { id: 'fixture-model', local: false, vision: true }, { id: 'backup', local: false, vision: false },
+  ])
+  await expect(collect(gateway.chat(scope, image))).rejects.toMatchObject({ code: 'validation.ai_model_capability' })
+  expect(listModels).toHaveBeenCalledOnce()
+  expect(chat).toHaveBeenCalledOnce()
+  expect(reserve).toHaveBeenCalledOnce()
+  expect(settle).toHaveBeenCalledExactlyOnceWith({ status: 'failed', usage: { inputTokens: 2, outputTokens: 0 } })
+})
+
+test('masks catalogue failures and preserves cancellation before reservation', async () => {
+  const failed = fixture(complete, imagePreparation)
+  failed.listModels.mockRejectedValueOnce(new Error('Private provider response'))
+  await expect(collect(failed.gateway.chat(scope, image))).rejects.toMatchObject({
+    code: 'ai.connection_failed', message: 'The provider connection could not be verified',
+  })
+  expect(failed.reserve).not.toHaveBeenCalled()
+  expect(failed.chat).not.toHaveBeenCalled()
+
+  const controller = new AbortController()
+  const interrupted = fixture(complete, imagePreparation)
+  interrupted.listModels.mockImplementationOnce(async () => { controller.abort(); return [] })
+  await expect(collect(interrupted.gateway.chat(scope, { ...image, signal: controller.signal })))
+    .rejects.toMatchObject({ name: 'AbortError' })
+  expect(interrupted.reserve).not.toHaveBeenCalled()
+  expect(interrupted.chat).not.toHaveBeenCalled()
 })

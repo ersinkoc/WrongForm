@@ -633,6 +633,8 @@ AI ayarları `selection`, kurulu `providers` ve UTC aylık `usage` döndürür. 
 Bağlantı denetimi kaydedilen sağlayıcının model listesini en çok 15 saniyede okur. Başarıda `{ models, selectedModelAvailable }` döner. Kapatılmış seçim 409, eksik sağlayıcı ayarı 422, sağlayıcı ile bağlantı sorunu 502 döndürür. Bu denetim token rezervasyonu yapmaz. Yönetimde `/admin/settings/ai` seçimi, aylık kullanımı ve kayıtlı sağlayıcı denetimini birlikte sunar. Farklı yapılandırma gerektiğinde kullanıcı eklenti ayarlarına geçebilir.
 
 
+AI üretimine görsel ekleyen özellikler, hazırlanmış isteğin modelini üretim ve kota ayrımından önce sağlayıcı kataloğuyla denetler. Model görsel desteğini açıkça bildirmiyorsa `validation.ai_model_capability` döner. Katalog okunamadığında `ai.connection_failed` döner. Bkz. [ADR 0577](../adr/0577-ai-image-capability-routing.md).
+
 ### 4.9 Workflow (Faz 6)
 
 | Metot ve yol | İzin |

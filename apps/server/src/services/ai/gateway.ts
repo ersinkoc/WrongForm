@@ -1,6 +1,8 @@
 import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk, AiFeature, RegistryCatalog } from '@wrongform/kernel'
+import { aiConnectionSchema } from '../../api/schemas/tenant-ai.js'
+import { withAiCancellation } from './cancellation.js'
 
 export interface AiGatewayScope {
   readonly tenantId: string
@@ -82,6 +84,18 @@ async function* providerAttempt(
   yield { type: 'done' }
 }
 
+async function imageModels(list: (signal: AbortSignal) => Promise<unknown>, signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(15_000)
+  const lookup = signal ? AbortSignal.any([signal, timeout]) : timeout
+  try {
+    const models = aiConnectionSchema.shape.models.parse(await withAiCancellation(lookup, () => list(lookup)))
+    return new Set(models.filter(model => model.vision === true).map(model => model.id))
+  } catch {
+    signal?.throwIfAborted()
+    throw new WfError('ai.connection_failed', 'The provider connection could not be verified')
+  }
+}
+
 export function createAiGateway({ registries, resolveTarget, prepare, reserve }: AiGatewayDependencies) {
   return {
     async *chat(scope: AiGatewayScope, request: AiChatRequest): AsyncIterable<AiChunk> {
@@ -95,9 +109,15 @@ export function createAiGateway({ registries, resolveTarget, prepare, reserve }:
       const config = entry.configSchema.safeParse(configuration)
       if (!config.success) throw new WfError('validation.ai_configuration', 'The AI provider configuration is invalid')
       const prepared = prepare ? await prepare(scope, request) : request
+      const includesImage = prepared.messages.some(({ content }) =>
+        typeof content !== 'string' && content.some(part => part.type === 'image'))
+      const vision = includesImage ? await imageModels(lookup => entry.listModels(config.data, lookup), signal) : undefined
       const fallback = target.fallbackModel?.trim()
       const models = fallback && fallback !== model ? [model, fallback] : [model]
       for (const [index, selected] of models.entries()) {
+        if (vision && !vision.has(selected)) {
+          throw new WfError('validation.ai_model_capability', 'The selected model does not declare image support')
+        }
         const input = { ...prepared, feature: request.feature, model: selected, ...(signal && { signal }) }
         signal?.throwIfAborted()
         const reservation = await reserve(scope, { provider, model: selected }, input)
