@@ -9,10 +9,11 @@ import { recordedTranslationReport, referenceTranslationReport } from './transla
 import { pdfTemplateEvaluationReport } from './template-report.ts'
 import { digitizeEvaluationReport } from './digitize-report.ts'
 import { ruleEvaluationReport } from './rule-report.ts'
+import { classificationEvaluationReport } from './classification-report.ts'
 
-const usage = 'pnpm ai-eval --feature <builder.generate|builder.rule|builder.translate|data.ask|template.generate|digitize> [--model ollama:<model>] [--report <output.json>] [--resume]'
+const usage = 'pnpm ai-eval --feature <builder.generate|builder.rule|builder.translate|data.ask|template.generate|digitize|submission.classify> [--model ollama:<model>] [--report <output.json>] [--resume]'
 const referenceOptions = new Set([
-  'WRONGFORM_AI_EVAL_REFERENCE_TRANSLATION', 'WRONGFORM_AI_EVAL_RECORDED_TRANSLATION', 'WRONGFORM_AI_EVAL_RULE', 'WRONGFORM_AI_EVAL_DIGITIZE_RESUME', 'WRONGFORM_AI_EVAL_DIGITIZE', 'WRONGFORM_AI_EVAL_DIGITIZE_ARTIFACTS', 'WRONGFORM_AI_EVAL_PDF_TEMPLATE', 'WRONGFORM_AI_EVAL_TEMPLATE_ARTIFACTS', 'WRONGFORM_AI_EVAL_REFERENCE_MODEL', 'WRONGFORM_AI_EVAL_ORIGIN', 'WRONGFORM_AI_EVAL_TENANT', 'WRONGFORM_AI_EVAL_WORKSPACE', 'WRONGFORM_AI_EVAL_KEY',
+  'WRONGFORM_AI_EVAL_CLASSIFICATION', 'WRONGFORM_AI_EVAL_REFERENCE_TRANSLATION', 'WRONGFORM_AI_EVAL_RECORDED_TRANSLATION', 'WRONGFORM_AI_EVAL_RULE', 'WRONGFORM_AI_EVAL_DIGITIZE_RESUME', 'WRONGFORM_AI_EVAL_DIGITIZE', 'WRONGFORM_AI_EVAL_DIGITIZE_ARTIFACTS', 'WRONGFORM_AI_EVAL_PDF_TEMPLATE', 'WRONGFORM_AI_EVAL_TEMPLATE_ARTIFACTS', 'WRONGFORM_AI_EVAL_REFERENCE_MODEL', 'WRONGFORM_AI_EVAL_ORIGIN', 'WRONGFORM_AI_EVAL_TENANT', 'WRONGFORM_AI_EVAL_WORKSPACE', 'WRONGFORM_AI_EVAL_KEY',
 ])
 
 if (import.meta.main) {
@@ -23,11 +24,12 @@ if (import.meta.main) {
     if (values.help) process.stdout.write(usage + '\n')
     else {
       const feature = values.feature
-      if (feature !== 'builder.generate' && feature !== 'builder.translate' && feature !== 'builder.rule' && feature !== 'data.ask' && feature !== 'template.generate' && feature !== 'digitize') throw new Error(usage)
+      if (feature !== 'builder.generate' && feature !== 'builder.translate' && feature !== 'builder.rule' && feature !== 'data.ask' && feature !== 'template.generate' && feature !== 'digitize' && feature !== 'submission.classify') throw new Error(usage)
       const model = values.model === undefined ? undefined : /^ollama:([A-Za-z0-9][A-Za-z0-9._:/-]{0,239})$/u.exec(values.model)?.[1]
       const template = feature === 'template.generate'
       const digitize = feature === 'digitize'
       const rule = feature === 'builder.rule'
+      const classification = feature === 'submission.classify'
       const translation = feature === 'builder.translate'
       const builderReference = feature === 'builder.generate' && Boolean(model)
       if (values.resume && (!digitize || !model)) throw new Error('Resume requires a digitize reference model and the same report path')
@@ -41,11 +43,12 @@ if (import.meta.main) {
       const aggregate = feature === 'data.ask'
       const env = { ...environment, WRONGFORM_AI_EVAL_RECORDED: model ? '0' : '1', WRONGFORM_AI_EVAL_REPORT: json,
         ...(model && { WRONGFORM_AI_EVAL_REFERENCE_MODEL: model }),
-        ...((aggregate || template || digitize || rule || builderReference || (translation && model)) && { WRONGFORM_DATABASE_TESTS: '1' }),
+        ...((aggregate || template || digitize || rule || classification || builderReference || (translation && model)) && { WRONGFORM_DATABASE_TESTS: '1' }),
         ...(template && { WRONGFORM_AI_EVAL_PDF_TEMPLATE: '1', WRONGFORM_AI_EVAL_TEMPLATE_ARTIFACTS: base + '-pdf' }),
         ...(digitize && { WRONGFORM_AI_EVAL_DIGITIZE: '1', WRONGFORM_AI_EVAL_DIGITIZE_ARTIFACTS: base + '-sources',
           ...(values.resume && { WRONGFORM_AI_EVAL_DIGITIZE_RESUME: '1' }) }),
         ...(rule && { WRONGFORM_AI_EVAL_RULE: '1' }),
+        ...(classification && { WRONGFORM_AI_EVAL_CLASSIFICATION: '1' }),
         ...(translation && (model ? { WRONGFORM_AI_EVAL_REFERENCE_TRANSLATION: '1' } : { WRONGFORM_AI_EVAL_RECORDED_TRANSLATION: '1' })) }
       if (template) {
         const image = 'wrongform-renderer:visual'
@@ -56,10 +59,11 @@ if (import.meta.main) {
           if (built.status !== 0) throw new Error('Could not build the Chromium visual renderer')
         }
       }
-      if (aggregate || translation || template || digitize || rule || builderReference) {
+      if (aggregate || translation || template || digitize || rule || classification || builderReference) {
         const targets = ['--filter=@wrongform/server', ...((aggregate || template) ? ['--filter=@wrongform/plugin-core-fields'] : []),
           ...(template ? ['--filter=@wrongform/testing', '--filter=@wrongform/plugin-pdf-designer', '--filter=@wrongform/plugin-pdf-chromium'] : []),
-          ...(model ? ['--filter=@wrongform/plugin-ai-ollama'] : [])]
+          ...(model ? ['--filter=@wrongform/plugin-ai-ollama'] : []),
+          ...(classification ? ['--filter=@wrongform/plugin-ai-pii-guard'] : [])]
         const built = spawnSync('pnpm', ['exec', 'turbo', 'run', 'build', ...targets], { cwd, env, stdio: 'inherit' })
         if (built.status !== 0) throw new Error(`Could not build the ${feature} evaluation`)
       }
@@ -68,6 +72,7 @@ if (import.meta.main) {
         'template.generate': 'packages/postgres/src/template-eval.integration.test.ts',
         digitize: 'packages/postgres/src/digitize-eval.integration.test.ts',
         'builder.rule': 'packages/postgres/src/rule-eval.integration.test.ts',
+        'submission.classify': 'packages/postgres/src/classification-eval.integration.test.ts',
         'builder.translate': model ? 'packages/postgres/src/translation-reference.integration.test.ts' : 'packages/postgres/src/translation-recorded-eval.test.ts',
       }
       const testPath = feature === 'builder.generate' ? undefined : testPaths[feature]
@@ -76,7 +81,7 @@ if (import.meta.main) {
       if (evaluated.status !== 0) throw new Error(`The ${feature} evaluation did not finish`)
       const result: unknown = JSON.parse(await readFile(json, 'utf8'))
       const structuredReports = { 'data.ask': aggregateEvaluationReport, 'template.generate': pdfTemplateEvaluationReport,
-        digitize: digitizeEvaluationReport, 'builder.rule': ruleEvaluationReport }
+        digitize: digitizeEvaluationReport, 'builder.rule': ruleEvaluationReport, 'submission.classify': classificationEvaluationReport }
       let report: { markdown: string; passed: boolean }
       if (feature === 'builder.generate') {
         report = model ? localBuilderReport(result) : { markdown: recordedBuilderReport(result), passed: true }

@@ -7,6 +7,7 @@
     "./digitize-cases": "./datasets/digitize/cases.ts",
     "./digitize-source": "./datasets/digitize/source.ts",
     "./digitize-metrics": "./digitize-metrics.ts",
+    "./classification-cases": "./datasets/classification/cases.ts",
     "./rule-cases": "./datasets/rules/cases.ts",
     "./rule-metrics": "./rule-metrics.ts",
     "./translation-cases": "./datasets/translation/cases.ts"

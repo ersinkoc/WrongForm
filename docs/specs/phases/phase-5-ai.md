@@ -252,6 +252,7 @@ Kaydedilmiş yanıtlarla dijitalleştirme, kural ve çeviri koşuları PostgreSQ
 - `pnpm ai-eval --feature builder.generate` Faz 2'nin 30 kayıtlı form oluşturma vakasını aynı değerlendirme akışında çalıştırır. JSON ve Markdown çıktıları aynı hedef dizine yazılır. Bkz. [ADR 0586](../../adr/0586-recorded-ai-eval-command.md).
 - `pnpm ai-eval --feature data.ask` geliştirme PostgreSQL servisi açıkken 60 sentetik vakayı kayıtlı sağlayıcıyla çalıştırır. GitHub CI, bu koşuyu ikinci PostgreSQL parçasında çalıştırır ve JSON ile Markdown raporlarını yükler. Bkz. [ADR 0606](../../adr/0606-data-ask-evaluation.md).
 - `pnpm ai-eval --feature data.ask --model ollama:<model>` aynı 60 soruyu gerçek yerel modelle ölçer. Yalnız `127.0.0.1:11434` ve bulut özelliği kapalı Ollama ile çalışır (`OLLAMA_NO_CLOUD=1`, `WRONGFORM_OLLAMA_CLOUD_DISABLED=true`). Katalogdaki model özeti koşu başında ve sonunda eşleşir. Karşılaştırma boyutları, hücreleri ve gizlilik bayrağını ölçer. Başlık, metrik takma adı ve satır sırası eşleşmeyi değiştirmez. Rapor doğruluğu ve sağlayıcı sınırındaki sentetik işaret sayısını birlikte verir. Eşik sağlanmadığında iki rapor üretilir ve komut başarısız döner. CI kayıtlı değerlendirmeyi sürdürür. Bkz. [ADR 0610](../../adr/0610-local-aggregate-reference-evaluation.md).
+- `pnpm ai-eval --feature submission.classify` 200 sentetik yanıtı beş kategori için üretim sınıflandırmasından geçirir. `--model ollama:<model>` paketli gizlilik korumasıyla yerel ölçüm yapar. Sonuçta metin yerine vaka kimliği ve eşleşme bulunur. Bkz. [ADR 0664](../../adr/0664-submission-classification-evaluation.md).
 - CI, kayıtlı değerlendirmenin JSON ve Markdown çıktılarını birlikte yükler ve kayıtlı koşunun başarısını genel doğrulamaya dahil eder. Referans sağlayıcı değerlendirmesi elle çalıştırılır. Bkz. [ADR 0599](../../adr/0599-recorded-ai-eval-ci.md).
 
 Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçer. Başlangıç ve bitişte aynı etkin hedef gerekir. Etkin yedek hedefi olan kurulum bu koşuya alınmaz. `pnpm ai-eval --feature builder.generate --model ollama:<model>` 30 üretim ve 30 düzenlemeyi aynı bulutu kapalı yerel modelle ölçer. Üç denemede geçerli öneriler ve beklenen değişiklikler ayrı oranlardır.
@@ -964,6 +965,20 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: AI geçidi, kuruluş modeli, yanıt analiz servisleri ve PostgreSQL kanıtı
 - Kabul kriterleri: Ana ve yedek sağlayıcılar gizli değerleri düz metin olarak almaz. `off` ve eksik ayar yeni analizde maskeleme kullanır, `block` hassas girdiyi durdurur. Görsel analiz için açık yerellik bildirimi gerekir. Koruyucu eksikse sağlayıcı çağrılmaz.
 - Doğrulama: Paketli koruyucunun gerçek PostgreSQL senaryosu dahil 34 test ve sunucu typecheck ve lint geçti.
+
+### P5-T10e1 — 200 yanıt için sınıflandırma koşusunu kur
+- [x] Durum
+- Bağımlılık: P5-T04, P5-T10c
+- Referans: §2.4.f, §2.6, ADR 0664
+- Dosyalar: `tooling/ai-evals/`, PostgreSQL üretim akışı ve yerel referans koşusu
+- Kabul kriterleri: 200 vaka Türkçe ve İngilizce, beş kategoriye eşit dağılır. İki koşu türü ayrı kimlikle raporlanır. Eksik ve hatalı çıktılar başarı sayılmaz. Rapor ham yanıtları taşımaz.
+- Doğrulama: Kayıtlı modellerin 200 sonucu beklenen kategoriyle eşleşti. İsteğe bağlı yerel kip için paketli koruyucunun yüklenmesi sınandı.
+
+### P5-T10e2 — 200 sınıflandırmayı gerçek modelde ölç
+- [ ] Durum
+- Bağımlılık: P5-T10e1
+- Referans: §2.6, ADR 0664
+- Kabul kriterleri: Yerel referans koşusu 200 vakanın en az %85’ini doğru sınıflandırır. Model özeti ve JSON ile Markdown raporu kaydedilir.
 
 ### P5-T11 — Veriye soru sorma
 - [ ] Durum
