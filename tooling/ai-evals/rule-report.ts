@@ -3,6 +3,7 @@ import { v } from '@oxog/vld'
 const result = v.strictObject({
   feature: v.literal('builder.rule'), mode: v.enum(['recorded', 'reference']),
   model: v.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,246}$/u), digest: v.string().regex(/^[a-f0-9]{64}$/u).exactOptional(),
+  promptVersion: v.number().int().positive().exactOptional(),
   total: v.literal(80), matched: v.number().int().min(0).max(80),
   cases: v.array(v.strictObject({ id: v.string().regex(/^[a-z0-9-]+$/u), locale: v.enum(['en', 'tr']),
     attempts: v.number().int().min(0).max(3), matched: v.boolean(), elapsedMs: v.number().int().nonnegative().exactOptional(),
@@ -21,6 +22,7 @@ export function ruleEvaluationReport(raw: unknown) {
     : passed ? 'The reference model met the rule behavior threshold.' : 'The reference model missed the rule behavior threshold.'
   const lines = ['# Builder rule evaluation', '', status, '',
     `- Model: ${data.model}`, ...(data.digest ? [`- Digest: ${data.digest}`] : []),
+    ...(data.promptVersion ? [`- Prompt version: ${data.promptVersion}`] : []),
     `- Behavior match: ${data.matched}/${data.total} (${percent})`, '- Required behavior match: 90%', '',
     '| Case | Language | Attempts | Result |', '| --- | --- | ---: | --- |',
     ...data.cases.map(item => `| ${item.id} | ${item.locale} | ${item.attempts} | ${item.matched ? 'Match' : item.error ?? 'Different behavior'} |`), '',

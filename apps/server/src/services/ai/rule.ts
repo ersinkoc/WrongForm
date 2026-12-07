@@ -6,7 +6,7 @@ import type { AiChatRequest, AiChunk, AiRuleProposal, AiRuleRequest, WrongformKe
 import { resolveText, WfError } from '@wrongform/kernel'
 import { prepareBuilderCatalog } from './builder-context.js'
 import type { AiGatewayScope } from './gateway.js'
-import { loadPrompt } from './versioned-prompt.js'
+import { loadFeaturePrompt } from './versioned-prompt.js'
 
 type Gateway = { chat(scope: AiGatewayScope, input: AiChatRequest): AsyncIterable<AiChunk> }
 type Registry = WrongformKernel['registries']
@@ -62,7 +62,7 @@ export async function proposeBuilderRule(gateway: Gateway, registries: Registry,
   const context = `Language: ${locale}\nSelected setting: ${setting}\nForm:\n${overview}\nAllowed references: ${JSON.stringify(available)}\n`
     + `Empty checks: ${['isEmpty', 'isFilled'].filter(name => registry.functions.has(name)).join(', ') || 'none'}`
   if (Buffer.byteLength(context) > 65_536) throw new WfError('validation.ai_request', 'The form context is too large for a rule proposal')
-  const prompt = await loadPrompt(new URL('./prompts/builder.rule/1.md', import.meta.url), 'builder.rule', 1)
+  const prompt = await loadFeaturePrompt('builder.rule', 2)
   const attemptScope = { ...scope, prompt: { id: prompt.id, version: prompt.version } }
   const messages: AiChatRequest['messages'] = [
     { role: 'system', content: prompt.text }, { role: 'user', content: context }, { role: 'user', content: instruction },

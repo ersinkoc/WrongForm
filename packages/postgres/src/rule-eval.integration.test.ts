@@ -50,6 +50,7 @@ test.runIf(enabled)('scores 80 bilingual proposals from the production builder r
   const report = resolve(process.env.WRONGFORM_AI_EVAL_REPORT ?? 'test-results/ai-evals/builder.rule.json')
   const outcomes: { id: string; locale: 'en' | 'tr'; matched: boolean; attempts: number; elapsedMs?: number; error?: string }[] = []
   let digest: string | undefined
+  const promptVersions = new Set<number>()
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const { database, tenantId } = await seedRealtimeForm(pool, Buffer.alloc(32, 135))
@@ -69,6 +70,8 @@ test.runIf(enabled)('scores 80 bilingual proposals from the production builder r
           const result = await kernel.requests.run(scope, () => proposeBuilderRule({ chat(ctx, input: AiChatRequest) {
             if (attempts) feedback = input.messages.at(-1)?.content
             attempts++
+            expect(ctx.prompt?.id).toBe('builder.rule')
+            if (ctx.prompt) promptVersions.add(ctx.prompt.version)
             expect(input.feature).toBe('builder.rule')
             expect(input.responseFormat?.type).toBe('json_schema')
             return gateway ? gateway.chat(ctx, input) : recordedRule(expression)
@@ -84,10 +87,13 @@ test.runIf(enabled)('scores 80 bilingual proposals from the production builder r
       }
     })
   })
+  const [promptVersion] = promptVersions
+  expect(promptVersions.size).toBe(1)
+  expect(promptVersion).toBeGreaterThan(0)
   const matched = outcomes.filter(item => item.matched).length
   await mkdir(dirname(report), { recursive: true })
   await writeFile(report, JSON.stringify({ feature: 'builder.rule', mode: model ? 'reference' : 'recorded',
-    model: model ? 'ollama:' + model : 'recorded', ...(digest && { digest }), total: outcomes.length, matched, cases: outcomes }, null, 2) + '\n')
+    promptVersion, model: model ? 'ollama:' + model : 'recorded', ...(digest && { digest }), total: outcomes.length, matched, cases: outcomes }, null, 2) + '\n')
   expect(outcomes).toHaveLength(80)
   if (!model) expect(outcomes.filter(item => !item.matched).map(item => item.id)).toEqual([])
 }, model ? 14_400_000 : 180_000)

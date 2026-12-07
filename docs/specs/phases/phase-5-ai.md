@@ -145,6 +145,8 @@ Kural editöründe "Tarif et" alanı: metin + seçili node bağlamı + `describe
 
 Görsel düzenleyicinin desteklediği koşullar ve bunların mantıksal grupları Türkçe veya İngilizce açıklanır. Düz alan anahtarları kök kapsamdaki alan etiketine çözülür. Etiket seçili arayüz dilinde yoksa formun varsayılan diline, ardından veri anahtarına dönülür. Aynı etiketle gösterilen alanlarda veri anahtarı da yazılır. Karşılaştırılan metin aynen korunur, mantıksal grupların ve olumsuzlamaların sınırları görünür. Görsel düzenleyici tamamlanan taslağı, ifade sekmesi ise sözdizimi geçerli taslağı açıklar. Desteklenmeyen ifadelerde açıklama bulunmadığı belirtilir; mevcut doğrulama ve kayıt akışı geçerlidir. Açıklayıcı sunucu ve düzenleyici tarafından kullanılabilen ayrı bir engine girişidir. Bkz. [ADR 0608](../../adr/0608-deterministic-rule-explanations.md). Tek bir alanı sabit seçenek listesiyle karşılaştıran `in` ve `not in` koşulları açıklanır. Görsel düzenleyici bunları eşdeğer eşitlik grubu olarak açar. Bkz. [ADR 0658](../../adr/0658-scalar-rule-membership.md).
 
+Kural isteminin ikinci sürümü seçili ayarın hangi durumda doğru olacağını, sayısal sınırların dahil olup olmadığını ve boş değer ile açıkça yanlış değer arasındaki ayrımı WFX örnekleriyle belirtir. Bkz. [ADR 0662](../../adr/0662-precise-builder-rule-prompt.md).
+
 İfade önerisi için istemci kaydedilen taslak revizyonunu, kök kapsamdaki alanı ve düzenlenen mantık ayarını gönderir. Sunucu aynı kuruluşta `ai:use` ile çalışma alanında `forms:edit` ister. İstek başında ve sonuç dönmeden önce taslak revizyonu doğrulanır. Modelin açıklaması istemciye aktarılmaz. Yalnız yeniden açıklanabilen, etkin alan kataloğuyla tip ve bağımlılık denetiminden geçen görünürlük, zorunluluk, etkinlik ve salt okunurluk koşulları yanıtlanır. Bu uç taslağa yazmaz. Bkz. [ADR 0611](../../adr/0611-ai-field-rule-proposals.md).
 
 Düzenleyicide düzenlenebilen her kök alan koşulu için doğal dil iletişim kutusu açılabilir. İletişim kutusu alanı ve ayarı adlandırır, açıklamayı WFX kaynağıyla birlikte gösterir ve ayrı bir onayla tek değişiklik önerir. Üretim iptal edilebilir. Onaya kadar değişen taslak için yeni öneri alınması gerekir. Sunucu kaydı tamamlanınca panel kapanır ve normal geri alma geçmişi güncellenir. Bkz. [ADR 0615](../../adr/0615-builder-rule-review.md).
@@ -746,6 +748,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: engine açıklayıcı, görsel kural okuyucusu, AI kural doğrulama testi
 - Kabul kriterleri: Alanın bir sabit listedeki değerlerden biri olup olmadığı iki dilde açıklanır. Görsel kurala dönüştürme boş ve sınır değerlerin davranışını korur. Dinamik değerler ve açıklanamayan listeler mevcut denetimden geçmez.
 - Doğrulama: Engine, görsel kural okuyucusu ve üretim öneri doğrulamasındaki 50 test geçti.
+
+### P5-T06f — Kural isteminde kesin sınırları ve boş yanıtları açıkla
+- [x] Durum
+- Bağımlılık: P5-T06b, P5-T06e
+- Referans: §2.4.b, ADR 0662
+- Dosyalar: sürümlü kural istemi, sunucu kural servisi ve istem denetimi
+- Kabul kriterleri: Üretim ikinci istemi kullanır ve denemede sürümü bildirir. İstem dahil ve hariç sınırları, tek değer üyeliğini, `false` ile boş değer farkını ve aralık dışı koşulunu açıkça örnekler. Mevcut AST denetimi değişmez.
+- Doğrulama: Dört sunucu testi ve 80 kayıtlı davranış vakası geçti. JSON ve Markdown istem sürümünü kaydetti.
 
 ### P5-T07 — Öneri linter'ı
 - [x] Durum

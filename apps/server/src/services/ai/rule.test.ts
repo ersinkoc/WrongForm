@@ -36,9 +36,11 @@ test('asks for one condition, retries schema and engine diagnostics, and indepen
   })
   expect(schema).toEqual(before)
   expect(provider.chat).toHaveBeenCalledTimes(3)
-  expect(provider.chat.mock.calls[0]?.[0]).toEqual({ ...scope, prompt: { id: 'builder.rule', version: 1 } })
+  expect(provider.chat.mock.calls[0]?.[0]).toEqual({ ...scope, prompt: { id: 'builder.rule', version: 2 } })
   const first = provider.chat.mock.calls[0]?.[1]
   expect(first).toMatchObject({ feature: 'builder.rule', responseFormat: { type: 'json_schema' } })
+  expect(first?.messages[0]?.content).toEqual(expect.stringContaining('`amount < 10 or amount > 30`'))
+  expect(first?.messages[0]?.content).toEqual(expect.stringContaining('`confirmed == false`'))
   expect(first?.messages[1]?.content).toContain('"key":"country"')
   expect(provider.chat.mock.calls[1]?.[1].messages.at(-1)?.content).toEqual(expect.stringContaining('expression'))
   expect(provider.chat.mock.calls[2]?.[1].messages.at(-1)?.content).toEqual(expect.stringContaining('expr.unknown_ref'))
