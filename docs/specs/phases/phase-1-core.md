@@ -1258,6 +1258,14 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Galeri: `apps/docs` statik Vite uygulaması tasarım sistemi bileşenlerini etkileşimli gösterir. Renk modu ve yön kontrolleri örneklerin gerçek kapsayıcısına uygulanır.
 - Doğrulama: UI görevlerindeki Chromium testleri klavye, axe ve RTL kontrollerini kapsar. Galerinin üretim çıktısı Chromium'da açılır ve paketlenen bileşen stilleri uygulanır.
 
+### P1-T21i — Radix UI bakım sürümlerini güncelle
+- [x] Durum
+- Bağımlılık: P1-T21
+- Referans: `02 §7`, ADR 0287
+- Dosyalar: `packages/ui/package.json`, `pnpm-lock.yaml`
+- Kabul kriterleri: Radix paketleri çalışma alanı çözümlemesinin seçtiği kararlı sürümlere sabitlenir. Dondurulmuş kurulum geçer. Seçim, klavye odağı, erişilebilirlik ve CSP kapsamındaki açılır katmanlar doğrulanır.
+- Doğrulama: Dondurulmuş kurulum 18 doğrudan Radix bağımlılığını doğruladı. Erişilebilirlik, klavye, giriş ve paylaşım tarayıcı testleri ile üretim ve Vite editör senaryoları geçti. Temiz Docker kurulumunda parola, TOTP ve e-posta bağlantısıyla giriş çalıştı. `pnpm verify --maxWorkers=2` ile 2.476 genel test ve altı süre testi geçti.
+
 ### P1-T22a — Tarayıcı istemcisi, yönetim kabuğu ve kimlik sayfaları
 
 - [x] Durum
