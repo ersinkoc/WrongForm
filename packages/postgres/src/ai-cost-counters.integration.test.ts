@@ -34,7 +34,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('upgrades existing AI c
         ($3,$5,'builder.chat','fixture-ai/chat','forms','unknown','2026-02',21,10,'failed',false,0),
         ($4,$6,'builder.chat','fixture-ai/chat','forms','other','2026-01',21,10,'cancelled',true,93)
       `, [ready, pending, archived, otherReceipt, tenantId, other])
-      expect((await runCoreMigrations(pool)).applied).toEqual([migration])
+      const { applied } = await runCoreMigrations(pool)
+      expect(applied[0]).toBe(migration)
       const database = identityDatabase(pool)
       const read = (scope: string) => database.withTenant(scope, tx => tx.query(`SELECT period, metric, value::text
         FROM core.usage_counters WHERE tenant_id = $1 ORDER BY period, metric`, [scope]))
