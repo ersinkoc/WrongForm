@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { stableJobId, tenantIdSchema } from '@wrongform/kernel'
+import { stableJobId, tenantIdSchema, workflowWorkRetrySchema } from '@wrongform/kernel'
 import type { EventConsumers, OutboxTransaction, PluginJobQueue, TransactionalEventHandler, WorkerJobQueue } from '@wrongform/kernel'
 import { enqueueWorkflowInput } from './advance-job.js'
 import type { QueuedInput, RunScope } from './advance-job.js'
@@ -7,8 +7,9 @@ import type { QueuedInput, RunScope } from './advance-job.js'
 const queueName = 'core.workflow.work'
 const id = v.string().min(1).max(128)
 const tokenId = v.string().regex(/^tok_[1-9][0-9]{0,2}$/u)
-const step = v.strictObject({ tokenId, stepId: id })
-const timer = v.strictObject({ tokenId, name: id, at: v.iso.datetime({ offset: true }) })
+const retry = workflowWorkRetrySchema.exactOptional()
+const step = v.strictObject({ tokenId, stepId: id, retry })
+const timer = v.strictObject({ tokenId, name: id, at: v.iso.datetime({ offset: true }), retry })
 const advance = v.strictObject({ inputKey: id })
 const source = { tenantId: tenantIdSchema, runId: id, eventId: id, occurredAt: v.iso.datetime({ offset: true }) }
 const job = v.union([
@@ -32,7 +33,8 @@ export function registerWorkflowWorkRequests(consumers: EventConsumers, queue: P
       const request = job.parse({ ...eventData(kind, event.data), kind, tenantId: event.tenantId,
         runId: event.subject.id, eventId: event.id, occurredAt: event.occurredAt })
       const key = stableJobId('workflow-work', request.tenantId, request.runId, request.eventId)
-      const startAfter = request.kind === 'timer' ? new Date(request.at) : undefined
+      const scheduled = request.kind === 'advance' ? undefined : request.retry?.at ?? (request.kind === 'timer' ? request.at : undefined)
+      const startAfter = scheduled && new Date(scheduled)
       signal.throwIfAborted()
       await queue.send(queueName, request, {
         id: key, singletonKey: key, retryLimit: 3, retryDelay: 60,

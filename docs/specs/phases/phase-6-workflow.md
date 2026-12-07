@@ -189,7 +189,7 @@ function reduce(def: WorkflowDefinition, state: RunState, input: RunInput, env: 
 - Oluşturma ve durum değişikliği olayları, olay zamanında yayımlanmış kuruluş ve form eşleşmelerinden çalıştırma başlatır. Olay anahtarı aynı çalışma sürümünü tekrar başlatmaz. Koşul kontrolünün sonucu, çalışma girdisi ve olay zamanı aynı işlemde kaydedilir. Bkz. [ADR 0742](../../adr/0742-workflow-trigger-run-snapshots.md).
 - Her yeni girdi ve motor efekti aynı işlemde outbox'a komut yazar. pg-boss olay kimliğinden deterministik iş kimliği kullanır ve zamanlayıcıyı hedef anda çalıştırır. İşçi kuruluş ve çalışma satırını kilitler, sıradaki girdiyi saf motora verir ve efektleri aynı işlemde yazar. Bkz. [ADR 0741](../../adr/0741-workflow-durable-job-dispatch.md).
 - İç adımlar yalnız etkin token ile, zamanlayıcılar yalnız bekleyen token ile eşleşince eklenti katkısı çağrılır. Sonuç kabul edildiyse iş tekrarı mevcut kaydı kullanır. Yanıt üstverisi değişikliği yalnız kaynak yanıta uygulanır, izin verilen hedefler doğrulanır ve yanıt denetim iziyle birlikte kaydedilir. Dış çağrı yapan adımlar kendi işlerine ayrılır ve sonuçları yeni girdi olarak gelir. Bkz. [ADR 0743](../../adr/0743-workflow-token-work-execution.md).
-- Hata: adım `enter` exception'ı → 3 retry (1 dk, 5 dk, 30 dk) → run `failed`, akış sahiplerine bildirim, inbox'ta "yeniden dene" (o adımdan).
+- Hata: adım `enter` exception'ı → 3 kalıcı yeniden deneme (1 dk, 5 dk, 30 dk, bkz. [ADR 0744](../../adr/0744-workflow-step-attempts.md)) → run `failed`, akış sahiplerine bildirim, inbox'ta "yeniden dene" (o adımdan).
 - Akış versiyonu: run başladığı versiyonla biter; yeni versiyon sadece yeni run'ları etkiler.
 
 ```sql
@@ -382,6 +382,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Referans: §2.4, §2.5 ve ADR 0743
 - Dosyalar: `apps/server/src/services/workflow/{runtime,step-execution,response-metadata}.ts` ve PostgreSQL bütünleşme testi
 - Kabul kriterleri: Etkin adım, bekleyen zamanlayıcı ve geç kalan sonuç ayrılır. Gerçek veritabanı ve pg-boss işinde, eklenti yanıt durumunu denetim kaydıyla günceller. İş tekrarı yeniden yazmaz, ilerletme normal girdi kuyruğunu kullanır.
+
+### P6-T03g — İç adım denemelerini ve hata sonucunu sakla
+- [x] Durum
+- Bağımlılık: P6-T03f
+- Referans: §2.5 ve ADR 0744
+- Dosyalar: `apps/server/src/services/workflow/failures.ts`, işçi ve motor girdi şeması
+- Kabul kriterleri: Hatalı işin kısmi yazıları geri alınır. Aynı deneme ya da sonuç tekrarlanmaz. 1, 5 ve 30 dakika sonra denemeler çalışır, son hata güvenli kodla kaydedilir. Kesilme işin normal yeniden teslimine bırakılır.
 
 ### P6-T04 — Görevler ve atama
 - [ ] Durum

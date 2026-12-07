@@ -91,3 +91,13 @@ test('every generated linear run ends with one entry per step and no live token'
     expect(state.history).toHaveLength(length)
   }))
 })
+
+test('ignores a failed delivery for an older token and records the last failure for the active step', () => {
+  const definition = form({ st_a: step('st_a', 'st_b'), st_b: step('st_b', '$end') })
+  const start = send(definition, initialRunState(), { kind: 'start' })
+  const active = send(definition, start.state, { kind: 'stepResult', tokenId: 'tok_1', result: { complete: { outcome: 'done' } } })
+  expect(send(definition, active.state, { kind: 'stepFailed', tokenId: 'tok_1' })).toEqual({ state: active.state, effects: [] })
+  const failed = send(definition, active.state, { kind: 'stepFailed', tokenId: 'tok_2' })
+  expect(failed.state.failure).toEqual({ code: 'workflow.step_failed', stepId: 'st_b' })
+  expect(failed.effects).toEqual([{ kind: 'failRun', code: 'workflow.step_failed', stepId: 'st_b' }])
+})

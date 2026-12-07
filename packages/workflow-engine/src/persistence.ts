@@ -22,7 +22,7 @@ const history = v.strictObject({
 })
 const branches = v.array(stepIdSchema).min(2).max(maxWorkflowEntries)
 const failureCode = v.enum(['workflow.missing_step', 'workflow.no_transition', 'workflow.entry_limit', 'workflow.expression_error',
-  'workflow.invalid_parallel', 'workflow.invalid_join', 'workflow.unjoined_branch'])
+  'workflow.invalid_parallel', 'workflow.invalid_join', 'workflow.unjoined_branch', 'workflow.step_failed'])
 const stateShape = v.strictObject({
   tokens: v.array(token).max(maxWorkflowEntries),
   forks: v.array(v.strictObject({ id: tokenId, branches, parent: branch.exactOptional() })).max(maxWorkflowEntries),
@@ -49,6 +49,7 @@ const result = v.union([
 const inputShape = v.union([
   v.strictObject({ kind: v.literal('start') }),
   v.strictObject({ kind: v.literal('cancel'), actor }),
+  v.strictObject({ kind: v.literal('stepFailed'), tokenId }),
   v.strictObject({ kind: v.literal('stepResult'), tokenId, result, actor: actor.exactOptional() }),
 ])
 

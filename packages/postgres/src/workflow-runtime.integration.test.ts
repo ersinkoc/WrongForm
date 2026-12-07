@@ -58,7 +58,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs a published respo
         await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true)', [tenantId, plugin.id])
         const { consumers, local, outbox } = kernel.events
         if (!outbox) expect.unreachable('Expected the workflow outbox')
-        const update = vi.fn(writeWorkflowResponseMetadata)
+        const update = vi.fn(writeWorkflowResponseMetadata).mockImplementationOnce(async (input, id, patch) => {
+          await writeWorkflowResponseMetadata(input, id, patch)
+          throw new Error('Rollback the first response update')
+        })
         const invoke = createWorkflowStepInvocation(kernel.registries, input => ({
           resolveAssignees: unused,
           actions: { notify: unused, classify: unused, generateDocument: unused, postWebhook: unused },
@@ -74,7 +77,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs a published respo
             },
           },
         }))
-        const run = createWorkflowRuntime({ outbox, registries: kernel.registries, invoke, assign: unused })
+        const run = createWorkflowRuntime({
+          outbox, registries: kernel.registries, invoke, assign: unused, now: () => new Date(Date.now() - 65_000),
+        })
         registerWorkflowCoreTriggers(consumers, kernel.registries)
         registerWorkflowWorkRequests(consumers, queue)
         await queue.start()
@@ -98,7 +103,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs a published respo
                 .toEqual([{ status: 'completed', version: 1 }])
             }, { timeout: 12_000, interval: 50 })
             expect(await processor.consume('core.workflow-created', event)).toBe('duplicate')
-            expect(update).toHaveBeenCalledTimes(1)
+            expect(update).toHaveBeenCalledTimes(2)
+            expect(await pool.query(`SELECT payload #>> '{data,retry,attempt}' AS attempt FROM core.outbox
+              WHERE tenant_id = $1 AND type = 'core.workflow.step_requested' AND payload #> '{data,retry}' IS NOT NULL`, [tenantId]))
+              .toEqual([{ attempt: '1' }])
             expect(await pool.query('SELECT status FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId]))
               .toEqual([{ status: 'in_review' }])
             expect(await pool.query('SELECT type, actor, data FROM core.submission_events WHERE tenant_id = $1 AND submission_id = $2', [tenantId, submissionId]))

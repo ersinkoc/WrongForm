@@ -5,6 +5,9 @@ import { WfError } from '../errors.js'
 
 const nonEmpty = v.string().min(1)
 const eventId = v.string().regex(/^evt_[0-9A-HJKMNP-TV-Z]{26}$/)
+export const workflowWorkRetrySchema = v.strictObject({
+  attempt: v.number().int().min(1).max(3), originalEventId: eventId, at: v.iso.datetime({ offset: true }),
+})
 const notificationId = v.string().regex(/^ntf_[0-9A-HJKMNP-TV-Z]{26}$/u)
 export const eventTypeSchema = v.string().regex(/^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+$/)
 const versionSchema = v.number().int().positive().max(2_147_483_647)
@@ -137,8 +140,8 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'core.notify_receipt_pdf_requested': v.strictObject({ documentId: nonEmpty }),
   'core.document_bulk_requested': v.strictObject({}),
   'core.workflow.advance_requested': v.strictObject({ inputKey: nonEmpty }),
-  'core.workflow.step_requested': v.strictObject({ tokenId: nonEmpty, stepId: nonEmpty }),
-  'core.workflow.timer_requested': v.strictObject({ tokenId: nonEmpty, name: nonEmpty, at: v.iso.datetime({ offset: true }) }),
+  'core.workflow.step_requested': v.strictObject({ tokenId: nonEmpty, stepId: nonEmpty, retry: workflowWorkRetrySchema.exactOptional() }),
+  'core.workflow.timer_requested': v.strictObject({ tokenId: nonEmpty, name: nonEmpty, at: v.iso.datetime({ offset: true }), retry: workflowWorkRetrySchema.exactOptional() }),
   'workflow.published': v.strictObject({ formId: nonEmpty, version: versionSchema }),
   'workflow.task.created': v.strictObject({ runId: nonEmpty, stepId: nonEmpty }),
   'workflow.run.started': v.strictObject({ submissionId: nonEmpty }),

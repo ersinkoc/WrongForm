@@ -11,6 +11,7 @@ import { persistWorkflowEffects } from './effects.js'
 import type { Assign } from './effects.js'
 import { readWorkflowResponse, workflowEnvironment, workflowFunctions } from './environment.js'
 import type { WorkflowResponse } from './environment.js'
+import { recordWorkflowAttempt, retryWorkflowWork, workflowAttemptKey } from './failures.js'
 
 const selectedRun = v.strictObject({ submissionId: v.string(), definition: workflowDefinitionSchema, state: workflowRunStateSchema })
 
@@ -28,6 +29,7 @@ interface Operations {
   readonly outbox: Pick<Outbox, 'transaction'>
   readonly registries: WrongformKernel['registries']
   readonly assign: Assign
+  readonly now?: () => Date
   invoke(context: InvokeWorkflowStep): Promise<StepResult | undefined>
 }
 
@@ -57,11 +59,11 @@ async function resultAlreadyQueued(tx: OutboxTransaction, scope: RunScope, key: 
   return Boolean(existing)
 }
 
-export function createWorkflowRuntime({ outbox, registries, assign, invoke }: Operations) {
+export function createWorkflowRuntime({ outbox, registries, assign, invoke, now = () => new Date() }: Operations) {
   return async (work: WorkflowWork, signal: AbortSignal): Promise<void> => {
     const { tenantId, runId } = work
     const scope = { tenantId, runId }
-    const occurredAt = work.kind === 'timer' ? work.at : work.occurredAt
+    const occurredAt = work.kind === 'advance' ? work.occurredAt : work.retry?.at ?? (work.kind === 'timer' ? work.at : work.occurredAt)
     signal.throwIfAborted()
     await outbox.transaction({ tenantId, actor: { kind: 'system' }, requestId: newId('req'), now: new Date(occurredAt) }, async tx => {
       const current = await currentRun(tx, scope)
@@ -80,13 +82,22 @@ export function createWorkflowRuntime({ outbox, registries, assign, invoke }: Op
       if (!token) return
       const step = current.definition.steps[token.stepId]
       if (!step) return
-      const key = work.kind === 'step' ? 'enter:' + token.id : 'timer:' + work.eventId
-      if (await resultAlreadyQueued(tx, scope, key)) return
+      const key = work.kind === 'step' ? 'enter:' + token.id : 'timer:' + (work.retry?.originalEventId ?? work.eventId)
+      if (await resultAlreadyQueued(tx, scope, key) || await resultAlreadyQueued(tx, scope, workflowAttemptKey(work))) return
       const response = await readWorkflowResponse(tx, tenantId, current.submissionId, true)
       if (!response) return
-      const result = await invoke({ tx, work, state: current.state, step, token, response, signal })
-      signal.throwIfAborted()
-      if (result) await acceptWorkflowInput(tx, scope, key, { occurredAt, input: { kind: 'stepResult', tokenId: token.id, result } })
+      await tx.query('SAVEPOINT workflow_step_attempt')
+      try {
+        const result = await invoke({ tx, work, state: current.state, step, token, response, signal })
+        signal.throwIfAborted()
+        if (result) await acceptWorkflowInput(tx, scope, key, { occurredAt, input: { kind: 'stepResult', tokenId: token.id, result } })
+      } catch {
+        signal.throwIfAborted()
+        await tx.query('ROLLBACK TO SAVEPOINT workflow_step_attempt')
+        await retryWorkflowWork(tx, work, now())
+      }
+      await tx.query('RELEASE SAVEPOINT workflow_step_attempt')
+      await recordWorkflowAttempt(tx, work)
     })
   }
 }
