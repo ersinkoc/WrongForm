@@ -5,10 +5,11 @@ import { definePlugin, defineRule } from '@oxog/codeguardian'
 import type { Finding, RuleContext } from '@oxog/codeguardian'
 import ts from 'typescript'
 
-const PURE_PACKAGES = new Set(['kernel', 'schema', 'engine', 'plugin-sdk'])
+const PURE_PACKAGES = new Set(['kernel', 'schema', 'engine', 'plugin-sdk', 'workflow-engine'])
 const CORE_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   schema: ['@oxog/vld', '@oxog/types'],
   engine: ['@wrongform/schema', '@oxog/*'],
+  'workflow-engine': ['@wrongform/schema', '@oxog/vld'],
   kernel: ['@wrongform/schema', '@oxog/*'],
   'plugin-sdk': ['@wrongform/schema', '@wrongform/engine', '@oxog/vld'],
   'builder-core': ['@wrongform/schema', '@wrongform/engine', '@wrongform/sdk', '@oxog/*'],

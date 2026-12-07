@@ -234,6 +234,14 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - İş: tanım vld şeması, yayın denetimleri, `reduce`, token yönetimi, ISO süre ve iş saati hesabı.
 - Kabul kriterleri: Property testler: rastgele geçerli akış + rastgele sonuç dizisi → token kaybı yok, her run sonlanır veya bekler; `join any` iptalleri doğru. Kapsam ≥ %95.
 
+### P6-T01a — Sürümlü akış tanımını doğrula
+- [x] Durum
+- Bağımlılık: Faz 5 çıkış kapısı
+- Referans: §2.1, §2.4, ADR 0721
+- Dosyalar: `packages/workflow-engine/src/definition.ts`, saf paket giriş noktası ve sözleşme testleri
+- Kabul kriterleri: Tetikleyici, adım, geçiş ve çalışma ayarları ortak VLD sözleşmesiyle ayrıştırılır. Çekirdek ve eklenti tetikleyicileri ayrılır. Tanım Node ve Chromium’da aynı kabul ve ret sonuçlarını verir.
+- Doğrulama: Node ve Chromium’da 26 şekil, uç değer ve üretilen kimlik testi geçti. Mimari denetim saf pakette Node modüllerini engeller.
+
 ### P6-T02 — Adım/tetikleyici SDK'sı ve `workflow-core-steps`
 - [ ] Durum
 - Bağımlılık: P6-T01
