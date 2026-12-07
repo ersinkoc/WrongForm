@@ -1,13 +1,14 @@
 import { v } from '@oxog/vld'
 
-export const aiProviderName = v.string().regex(/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9_.-]*$/u).max(180)
-export const aiModelId = v.string().trim().min(1).max(240)
+import { aiFeatureTargetsSchema, aiModelId, aiProviderName } from '@wrongform/kernel'
+
+export { aiModelId, aiProviderName }
 const pluginId = v.string().regex(/^[a-z][a-z0-9-]{1,39}$/u)
 const apiKey = v.string().trim().min(1).max(4_096).refine(value => !/[\r\n\0]/u.test(value), 'Invalid provider key.')
 export const aiSelectionSchema = v.strictObject({
   provider: aiProviderName,
   model: aiModelId,
-  fallbackModel: aiModelId.exactOptional(),
+  fallbackModel: aiModelId.exactOptional(), perFeature: aiFeatureTargetsSchema.exactOptional(),
 })
 export const storedAiSettings = v.object({ ai: aiSelectionSchema.exactOptional() })
 export const aiSettingsPatch = v.strictObject({

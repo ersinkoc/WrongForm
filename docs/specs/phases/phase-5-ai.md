@@ -44,6 +44,7 @@ type AiFeature =
 - Fallback: birincil model 5xx/zaman aşımı/oran sınırı verirse bir kez fallback modeliyle tekrar.
 - `ai-ollama`: yerel model listesi (`/api/tags`), `local: true`.
 - Görsel içeren hazırlanmış isteklerde seçilen modelin güncel sağlayıcı kataloğunda `vision: true` olması gerekir. Kota ayrımı ve üretim çağrısından önce denetlenir. Katalog yalnız model yeteneği için okunur ve 15 saniyeyle sınırlıdır. Bkz. [ADR 0577](../../adr/0577-ai-image-capability-routing.md).
+- Kuruluş seçimi, önceki varsayılan `provider` ve `model` alanlarına ek olarak isteğe bağlı `perFeature` kayıtlarını taşır. Bir özellik kayıtlı hedefini kullanır, diğerleri varsayılanı kullanır. Bkz. [ADR 0578](../../adr/0578-feature-model-routing.md).
 - Tüm çağrılar `ai_jobs` kaydı taşır (`prompt_id@version`, model, süre, durum).
 
 ### 2.2 PII koruması (`ai-pii-guard`)
@@ -195,7 +196,7 @@ interface AggregateQuery {
 
 ### P5-T01 — Sağlayıcı katmanı genişlemesi ve `ai-ollama`
 - [ ] Durum
-- Bağımlılık: Faz 4, P5-T01a
+- Bağımlılık: Faz 4, P5-T01a, P5-T01b
 - Referans: §2.1
 - Dosyalar: `apps/server/src/services/ai/{gateway,routing,fallback}.ts`, `plugins/ai-openai`, `plugins/ai-anthropic`, `plugins/ai-ollama`, `apps/admin/src/pages/settings/ai/*`
 - İş: görüntü girdisi, özellik bazında model yönlendirme, fallback, model yetenek bilgisi, tenant AI ayar ekranı (özellik başına model seçimi, test düğmesi).
@@ -208,6 +209,14 @@ interface AggregateQuery {
 - Dosyalar: AI gateway ve akış testleri
 - Kabul kriterleri: Yalnız görsel içeren istek için model kataloğu okunur. Görsel yeteneği açıkça bulunan model isteği alır. Yeteneği bilinmeyen veya kapalı model için üretim çağrısı ve kota rezervasyonu olmaz. Yedek model de aynı denetimden geçer. İptal ve katalog hatası üretim başlatmaz.
 - Doğrulama: Görsel destekli hedef, eksik veya kapalı yetenek, yedek hedef, katalog hatası ve iptal sınandı. 15 gateway testi, 2259 genel test ve altı süre testi geçti.
+
+### P5-T01b — Kuruluşta özellik başına model kaydet ve seç
+- [x] Durum
+- Bağımlılık: Faz 4
+- Referans: §2.1, `07 §4.8`, ADR 0276, ADR 0284, ADR 0578
+- Dosyalar: ortak AI sözleşmesi, kuruluş ayar uçları, tenant AI hedef çözümü, SDK ve PostgreSQL testi
+- Kabul kriterleri: Etkin sağlayıcı ve model bir AI özelliğine atanır. Üretim doğru sağlayıcı yapılandırmasını yükler. Atanmamış özellik varsayılana döner. Sonradan kapatılan özel sağlayıcı üretim başlatmaz. Eski istemci güncellemesi özellik seçimlerini korur. Bağlantı denetimi isteğe bağlı özelliğin kayıtlı sağlayıcısını kullanır.
+- Doğrulama: PostgreSQL üzerinde özellik hedefi, eski istemci güncellemesi, bağlantı denetimi ve kapatılan sağlayıcı sınandı. 2261 genel test ve altı süre testi geçti.
 
 ### P5-T02 — `ai-pii-guard`
 - [ ] Durum

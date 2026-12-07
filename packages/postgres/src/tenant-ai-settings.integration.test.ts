@@ -3,7 +3,7 @@ import { v } from '@oxog/vld'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import { createIdentitySessions, createWrongformKernel, parsePluginManifest, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
 import {
-  createAiSettingsRoutes, createHttpApp, createPluginAssets, createSessionAuthenticator, createSessionManagementRoutes, loadAdminSpa, loadBrowserAssets, startServer,
+  createAiSettingsRoutes, createHttpApp, createPluginAssets, createSessionAuthenticator, createSessionManagementRoutes, createTenantAi, loadAdminSpa, loadBrowserAssets, startServer,
 } from '@wrongform/server'
 import type { HttpAppOptions } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
@@ -135,6 +135,99 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages organization A
     } finally { await kernel.stop() }
   })
 }, 60_000)
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('routes a saved feature to its own provider and keeps legacy settings edits compatible', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const masterKey = Buffer.alloc(32, 113)
+    const { database, tenantId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
+    await pool.query("UPDATE core.roles SET permissions = ARRAY['tenant:read','tenant:manage'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+    await pool.query("UPDATE core.plans SET limits = '{\"aiTokensPerMonth\":8192}' WHERE id = 'realtime-test'")
+    const alternate = 'rules-fixture'
+    const target = { provider: alternate + '/chat', model: 'rule-specialist' }
+    const assignments = { 'builder.rule': target }
+    const hookLogger = { warn() {}, error() {} }
+    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger })
+    try {
+      async function register(id: string, model: string) {
+        const name = { en: id }
+        await pool.query(`
+          INSERT INTO core.plugin_installations (plugin_id, version, status, trust, manifest)
+          VALUES ($1,'1.0.0','installed','core',$2::jsonb)
+        `, [id, { displayName: name }])
+        kernel.configurations.register(parsePluginManifest({
+          id, version: '1.0.0', engine: '*', trust: 'core', author: 'WrongForm', license: 'MIT',
+          displayName: name, description: { en: 'Feature routing fixture' }, entries: {}, integrity: {}, configScope: 'tenant', config: { type: 'object' },
+        }), v.strictObject({}))
+        const listModels = vi.fn(async () => [{ id: model, local: true }])
+        const chat = vi.fn(async function* () {
+          yield { type: 'text', delta: model } as const
+          yield { type: 'done' } as const
+        })
+        kernel.registries.aiProviders.registerForReload(id, { name: 'chat', configSchema: v.strictObject({}), listModels, chat })
+        return { listModels, chat }
+      }
+      const primary = await register(pluginId, selection.model)
+      const specific = await register(alternate, target.model)
+      const enable = (id: string) => pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true)', [tenantId, id])
+      await enable(pluginId)
+
+      const sessions = createIdentitySessions(database, { masterKey })
+      const resolvePermissions = kernel.authorization?.resolvePermissions ?? expect.unreachable('Expected authorization')
+      const app = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+        routes: createAiSettingsRoutes(kernel),
+      })
+      const path = 'http://127.0.0.1/api/v1/ai/'
+      const fetchSelection = () => app.fetch(new Request(path + 'settings', { headers: { cookie } }))
+      const update = (etag: string, next: object) => app.fetch(new Request(path + 'settings', { method: 'PATCH',
+        headers: { cookie, 'If-Match': etag, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ selection: next }),
+      }))
+      const etagOf = (response: Response) => response.headers.get('etag') ?? expect.unreachable('Expected settings revision')
+      const connection = (suffix = '') => app.fetch(new Request(path + 'connection' + suffix, {
+        method: 'POST', headers: { cookie, 'X-WF-CSRF': csrfToken },
+      }))
+      const initial = etagOf(await fetchSelection())
+      expect((await update(initial, { ...selection, perFeature: assignments })).status).toBe(409)
+      await enable(alternate)
+      const saved = await update(initial, { ...selection, perFeature: assignments })
+      expect(saved.status).toBe(200)
+      expect(await saved.json()).toMatchObject({ selection: { ...selection, perFeature: assignments } })
+      const previousClient = await update(etagOf(saved), { ...selection, model: 'revised-default' })
+      expect(previousClient.status).toBe(200)
+      expect(await previousClient.json()).toMatchObject({ selection: { ...selection, model: 'revised-default', perFeature: assignments } })
+      expect(await (await connection('?feature=builder.rule')).json()).toEqual({
+        models: [{ id: target.model, local: true }], selectedModelAvailable: true,
+      })
+      expect(specific.listModels).toHaveBeenCalledOnce()
+      expect(primary.listModels).not.toHaveBeenCalled()
+      expect((await connection('?feature=unknown')).status).toBe(422)
+
+      const ai = createTenantAi({ database, kernel })
+      async function reply(feature: 'builder.chat' | 'builder.rule') {
+        const output = []
+        for await (const chunk of ai.chat({ tenantId, requestId: 'fixture-' + feature }, {
+          feature, stream: false, messages: [{ role: 'user', content: 'Synthetic task' }],
+        })) output.push(chunk)
+        return output
+      }
+      expect(await reply('builder.rule')).toEqual([{ type: 'text', delta: target.model }, { type: 'done' }])
+      expect(specific.chat).toHaveBeenCalledExactlyOnceWith({}, expect.objectContaining({ feature: 'builder.rule', model: target.model }))
+      await reply('builder.chat')
+      expect(primary.chat).toHaveBeenCalledExactlyOnceWith({}, expect.objectContaining({ feature: 'builder.chat', model: 'revised-default' }))
+
+      await pool.query('UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = $2', [tenantId, alternate])
+      await expect(reply('builder.rule')).rejects.toMatchObject({ code: 'ai.provider_unavailable' })
+      expect(specific.chat).toHaveBeenCalledOnce()
+      const cleared = await update(etagOf(previousClient), { ...selection, perFeature: {} })
+      expect(cleared.status).toBe(200)
+      await reply('builder.rule')
+      expect(primary.chat).toHaveBeenLastCalledWith({}, expect.objectContaining({ feature: 'builder.rule', model: selection.model }))
+    } finally { await kernel.stop() }
+  })
+}, 35_000)
 
 async function exerciseAiSettingsInBrowser(base: string, cookie: string, csrfToken: string) {
   const browser = await chromium.launch()

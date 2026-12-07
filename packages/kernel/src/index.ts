@@ -265,3 +265,4 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
 
 export { inboxActionNameSchema } from './plugins/inbox-actions.js'
 export { maxEmailPdfBytes } from '@wrongform/schema'
+export { aiFeatures, aiFeatureSchema, aiFeatureTargetsSchema, aiModelId, aiProviderName } from '@wrongform/schema'

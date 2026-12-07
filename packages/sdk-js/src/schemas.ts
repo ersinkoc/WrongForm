@@ -1,3 +1,4 @@
+import { aiFeatureTargetsSchema } from '@wrongform/schema'
 import { v } from '@oxog/vld'
 import { blockFragmentSchema, fileRefSchema, formSchema, pluginIdSchema, textSchema } from '@wrongform/schema'
 
@@ -154,7 +155,9 @@ export type ModelPriceInput = v.infer<typeof modelPriceInputSchema>
 export type ModelPrice = v.infer<typeof modelPriceSchema>
 export type ModelPrices = v.infer<typeof modelPricesSchema>
 
-export const tenantAiSelectionSchema = v.strictObject({ provider: modelProvider, model: aiModelId, fallbackModel: aiModelId.exactOptional() })
+export const tenantAiSelectionSchema = v.strictObject({
+  provider: modelProvider, model: aiModelId, fallbackModel: aiModelId.exactOptional(), perFeature: aiFeatureTargetsSchema.exactOptional(),
+})
 const tenantAiProvider = v.strictObject({
   id: modelProvider, pluginId: v.string(), name: v.record(v.string(), v.string()), active: v.boolean(),
   key: v.enum(['missing', 'set', 'unavailable']),

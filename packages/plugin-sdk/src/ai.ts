@@ -1,10 +1,8 @@
+import type { AiFeature } from '@wrongform/schema'
 import type { EventData } from './events.js'
 import type { VldSchema } from './types.js'
 
-export type AiFeature =
-  | 'builder.generate' | 'builder.edit' | 'builder.chat' | 'builder.rule' | 'builder.lint' | 'builder.translate'
-  | 'digitize' | 'template.generate'
-  | 'submission.extract' | 'submission.summarize' | 'submission.classify' | 'data.ask'
+export type { AiFeature } from '@wrongform/schema'
 
 export type AiContentPart =
   | { readonly type: 'text'; readonly text: string }

@@ -44,6 +44,8 @@ export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant,
 export type { ReadableFormWorkspace } from './schemas.js'
 export { modelPriceInputSchema, tenantAiSelectionSchema } from './schemas.js'
 export type { PlatformDelivery, PlatformPlugin, PlatformQueue } from './schemas.js'
+export { aiFeatures } from '@wrongform/schema'
+export type { AiFeature } from '@wrongform/schema'
 export type { AiConnection, ModelPrice, ModelPriceInput, ModelPrices, TenantAiSelection, TenantAiSettings } from './schemas.js'
 export { formRestoreResultSchema, formVersionDetailSchema, formVersionIdentity, formVersionSnapshot, formVersionSummary, formVersionsSchema, restoreFormSchema } from './schemas.js'
 export type { BuilderCatalogField, BuilderCatalogValidator, BulkFormLink, FormLink, FormListRecord, FormMetadata, FormRestoreInput, FormRestoreResult, FormStatus, FormTemplateSummary, FormVersionDetail, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
@@ -860,6 +862,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     updateTenantAiSettings: (input: { readonly selection: TenantAiSelection | null; readonly apiKey?: string }, etag: string) =>
       update('/ai/settings', tenantAiSettingsSchema, input, etag),
     testTenantAiConnection: (signal?: AbortSignal) => json(send('/ai/connection', 'POST', undefined, signal), aiConnectionSchema),
+    testAiFeatureConnection: (feature: import('@wrongform/schema').AiFeature, signal?: AbortSignal) =>
+      json(send('/ai/connection?' + new URLSearchParams({ feature }), 'POST', undefined, signal), aiConnectionSchema),
     platformModelPrices: (signal?: AbortSignal) => revision(send(platformPricing, 'GET', undefined, signal), modelPricesSchema),
     updatePlatformModelPrice: (input: ModelPriceInput, etag: string) => update(platformPricing, modelPricesSchema, input, etag),
     platformPlans: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor(platformPlans, cursor), 'GET', undefined, signal), platformPlansSchema),

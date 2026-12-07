@@ -623,7 +623,7 @@ Toplu belge isteği tek bir formda 1–1.000 güncel yanıtı numara sırasıyla
 | `POST /api/v1/forms/:id/ai/ask` | `ai:use` + `submissions:read` — veriye soru |
 | `GET /api/v1/ai/jobs/:id` | `ai:use` |
 | `GET/PATCH /api/v1/ai/settings` | `tenant:read` ile oku, `tenant:manage` oturumuyla güncelle |
-| `POST /api/v1/ai/connection` | `tenant:manage` oturumu ile kayıtlı model bağlantısını denetle |
+| `POST /api/v1/ai/connection?feature=…` | `tenant:manage` oturumu ile varsayılan veya belirtilen özelliğin kayıtlı model bağlantısını denetle |
 | `GET /api/v1/ai/usage` | `tenant:read` |
 
 Builder AI uçları izin ve gövde kontrolünden sonra `text/event-stream` açar. Her olayda `event` adı ve aynı `type` alanına sahip tek satır JSON `data` bulunur. `attempt` birden başlayan deneme numarasını, `text` sohbet parçasını, `proposal` normal `source: 'ai'` işlemi ile önizleme şemasını taşır. Üretim önerisinin `base` alanı kabul isteğinde gereken başlangıç taslağını tanımlar. Düzenleme ve sohbet önerisindeki `original`, işlemlerin kurulduğu kaynak şemadır. `done` veya kodlu `error` akışı kapatır. Akış sırasında kota, yapılandırma, sağlayıcı, zaman aşımı ve öneri hatası ham sağlayıcı metni olmadan `error` olarak taşınır. İstek iptali sağlayıcıya iletilir. Mevcut formlarda bağlam kayıtlı taslak revizyonundan alınır. Yönetim SDK’sı kuruluş AI isteklerine `X-WF-Tenant` ekler. Üretim boş şemadan başlar. Akış sırasında form veya işlem satırı yazılmaz.
@@ -634,6 +634,8 @@ Bağlantı denetimi kaydedilen sağlayıcının model listesini en çok 15 saniy
 
 
 AI üretimine görsel ekleyen özellikler, hazırlanmış isteğin modelini üretim ve kota ayrımından önce sağlayıcı kataloğuyla denetler. Model görsel desteğini açıkça bildirmiyorsa `validation.ai_model_capability` döner. Katalog okunamadığında `ai.connection_failed` döner. Bkz. [ADR 0577](../adr/0577-ai-image-capability-routing.md).
+
+AI seçimi isteğe bağlı `perFeature` içinde tanımlı her özellik için `{ provider, model }` kabul eder. Kayıt yoksa varsayılan hedef kullanılır. Ayar güncellemesinde alanı göndermeyen eski istemciler etkin seçimdeki özellik kayıtlarını korur. Boş nesne bütün özellik kayıtlarını varsayılana çevirir. Bağlantı denetimi `feature` parametresi verilirse aynı hedef çözümünü kullanır. Bkz. [ADR 0578](../adr/0578-feature-model-routing.md).
 
 ### 4.9 Workflow (Faz 6)
 

@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { lockTenantPluginCatalog, WfError } from '@wrongform/kernel'
+import { aiFeatures, aiFeatureSchema, lockTenantPluginCatalog, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { aiConnectionSchema, aiProviderName, aiProviderSummary, aiQuotaSnapshot, aiSelectionSchema, aiSettingsPatch, aiSettingsSchema } from '../../api/schemas/tenant-ai.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -8,7 +8,7 @@ import { noStore, storedLimits } from '../tenancy/platform-records.js'
 import { checkRevision, etagHeader, ifMatch, recordTag, revisionColumn } from '../tenancy/record-revision.js'
 import { tenantManagement } from '../tenancy/tenant-management.js'
 import { withAiCancellation } from './cancellation.js'
-import { resolveTenantProvider } from './tenant-ai.js'
+import { aiTargetForFeature, resolveTenantProvider } from './tenant-ai.js'
 
 const settingsPath = '/api/v1/ai/settings'
 const settingsRow = v.strictObject({ settings: v.record(v.string(), v.unknown()), revision: v.string().regex(/^[1-9]\d{0,18}$/u) })
@@ -95,9 +95,19 @@ export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRou
       await lockTenantPluginCatalog(tx)
       const current = await readSelection(tx, tenantId)
       checkRevision(request, current.tag)
-      if (selection !== null) {
-        const provider = (await providersForTenant(tx, tenantId, registry)).find(item => item.summary.id === selection.provider)
-        if (!provider?.summary.active) throw new WfError('conflict.ai_provider_unavailable', 'Activate the provider before selecting it')
+      const perFeature = selection?.perFeature ?? current.selection?.perFeature
+      const next = selection && { ...selection, ...(perFeature !== undefined && { perFeature }) }
+      if (next !== null) {
+        const available = (await providersForTenant(tx, tenantId, registry)).filter(item => item.summary.active)
+        const provider = available.find(item => item.summary.id === next.provider)
+        const activeNames = new Set(available.map(item => item.summary.id))
+        const needsActivation = aiFeatures.some(feature => {
+          const target = next.perFeature?.[feature]
+          return target !== undefined && !activeNames.has(target.provider)
+        })
+        if (!provider || needsActivation) {
+          throw new WfError('conflict.ai_provider_unavailable', 'Activate every selected AI provider')
+        }
         if (apiKey !== undefined) {
           if (provider.summary.key === 'unavailable') throw new WfError('secret.not_found', 'The provider has no declared key')
           if (!kernel.secrets) throw new WfError('plugin.unavailable', 'The secret store is unavailable')
@@ -106,13 +116,13 @@ export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRou
           await tx.emit('plugin.secret_updated', { pluginId, version: provider.version }, { subject: { type: 'plugin', id: pluginId } })
         }
       }
-      const changed = JSON.stringify(current.selection) !== JSON.stringify(selection)
+      const changed = JSON.stringify(current.selection) !== JSON.stringify(next)
       if (changed || apiKey !== undefined) {
         await tx.query(`
           UPDATE core.tenants SET settings = CASE WHEN $2::text IS NULL THEN settings - 'ai'
             ELSE settings || jsonb_build_object('ai', $2::text::jsonb) END, updated_at = clock_timestamp()
           WHERE id = $1
-        `, [tenantId, selection === null ? null : JSON.stringify(selection)])
+        `, [tenantId, next === null ? null : JSON.stringify(next)])
       }
       if (changed) {
         await tx.emit('tenant.ai_settings_updated', { provider: selection?.provider ?? null, model: selection?.model ?? null },
@@ -122,7 +132,7 @@ export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRou
     })
   }), {
     path: '/api/v1/ai/connection', method: 'post', operationId: 'testAiConnection', summary: 'Test the active model connection',
-    authentication: 'required', responses: {
+    authentication: 'required', parameters: [{ in: 'query', name: 'feature', required: false, schema: aiFeatureSchema }], responses: {
       200: { description: 'Available provider models', schema: aiConnectionSchema },
       502: { description: 'Provider connection failed' },
     },
@@ -132,14 +142,18 @@ export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRou
       }))
       const { selection, tenantId } = current
       if (!selection) throw new WfError('conflict.ai_provider_unavailable', 'Choose an active provider before testing the connection')
-      const resolved = await resolveTenantProvider(kernel, tenantId, selection.provider)
+      const features = new URL(request.url).searchParams.getAll('feature')
+      const feature = aiFeatureSchema.exactOptional().safeParse(features[0])
+      if (features.length > 1 || !feature.success) throw new WfError('validation.ai_feature', 'Choose one supported AI feature')
+      const target = aiTargetForFeature(selection, feature.data)
+      const resolved = await resolveTenantProvider(kernel, tenantId, target.provider)
       if (!resolved) throw new WfError('conflict.ai_provider_unavailable', 'The selected provider is unavailable')
       const config = resolved.entry.configSchema.safeParse(resolved.configuration)
       if (!config.success) throw new WfError('validation.ai_configuration', 'Complete the provider configuration before testing the connection')
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15_000)])
       try {
         const models = await withAiCancellation(signal, () => resolved.entry.listModels(config.data, signal))
-        const result = aiConnectionSchema.parse({ models, selectedModelAvailable: models.some(model => model.id === selection.model) })
+        const result = aiConnectionSchema.parse({ models, selectedModelAvailable: models.some(model => model.id === target.model) })
         return jsonResponse(result, 200, noStore)
       } catch {
         throw new WfError('ai.connection_failed', 'The provider connection could not be verified')

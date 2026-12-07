@@ -1,9 +1,9 @@
 import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
-import type { AiChatRequest, AiToolCall, DatabasePools, WrongformKernel } from '@wrongform/kernel'
+import type { AiChatRequest, AiFeature, AiToolCall, DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import { createAiGateway } from './gateway.js'
 import type { AiGatewayDependencies, AiGatewayScope } from './gateway.js'
-import { storedAiSettings } from '../../api/schemas/tenant-ai.js'
+import { aiSelectionSchema, storedAiSettings } from '../../api/schemas/tenant-ai.js'
 import type { AiRates } from './pricing.js'
 import { createAiQuota, defaultAiOutputTokens } from './quota.js'
 
@@ -65,13 +65,18 @@ export async function resolveTenantProvider(kernel: ProviderKernel, tenantId: st
   return { entry, configuration: { ...config, ...(apiKey && { apiKey }) } }
 }
 
+export function aiTargetForFeature(selection: v.infer<typeof aiSelectionSchema>, feature?: AiFeature) {
+  const { provider, model } = (feature === undefined ? undefined : selection.perFeature?.[feature]) ?? selection
+  return { provider, model }
+}
+
 export function createTenantAi({ database, kernel, pricing }: TenantAiOptions): ReturnType<typeof createAiGateway> {
   const { reserve } = createAiQuota(database, pricing && { pricing })
   return createAiGateway({
     registries: kernel.registries,
     prepare: (scope, input) => prepare(kernel, scope, input),
     reserve,
-    async resolveTarget({ tenantId }) {
+    async resolveTarget({ tenantId }, feature) {
       const row = await database.withTenant(tenantId, async sql => {
         const [record] = await sql.query('SELECT settings FROM core.tenants WHERE id = $1 AND status = $2', [tenantId, 'active'])
         return record
@@ -79,7 +84,8 @@ export function createTenantAi({ database, kernel, pricing }: TenantAiOptions): 
       const parsed = settingsRow.safeParse(row)
       const target = parsed.success ? parsed.data.settings.ai : undefined
       if (!target) return
-      const { provider, model, fallbackModel } = target
+      const { provider, model } = aiTargetForFeature(target, feature)
+      const fallbackModel = provider === target.provider ? target.fallbackModel : undefined
       const resolved = await resolveTenantProvider(kernel, tenantId, provider)
       if (!resolved) return
       return { provider, model, ...(fallbackModel && { fallbackModel }), configuration: resolved.configuration }
