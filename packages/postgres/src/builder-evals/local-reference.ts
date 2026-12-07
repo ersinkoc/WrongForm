@@ -22,12 +22,17 @@ const inputs = [
   new URL('./report.ts', import.meta.url),
   new URL('./edits.ts', import.meta.url),
   new URL('./scripted.ts', import.meta.url),
+  new URL('../local-ai-eval-fixture.ts', import.meta.url),
+  new URL('../../../builder-core/src/ai/temp-ids.ts', import.meta.url),
+  new URL('../../../builder-core/src/ai/tool-schema.ts', import.meta.url),
+  new URL('../../../builder-core/src/ops/schemas.ts', import.meta.url),
   new URL('../../../../apps/server/src/services/ai/builder-context.ts', import.meta.url),
   new URL('../../../../apps/server/src/services/ai/builder-loop.ts', import.meta.url),
   new URL('../../../../apps/server/src/services/ai/builder-tools.ts', import.meta.url),
   new URL('../../../../apps/server/src/services/ai/prompts/builder.generate/1.md', import.meta.url),
   new URL('../../../../apps/server/src/services/ai/prompts/builder.edit/1.md', import.meta.url),
   new URL('../../../../plugins/ai-ollama/src/protocol.ts', import.meta.url),
+  new URL('../../../../plugins/ai-ollama/src/server.ts', import.meta.url),
 ]
 
 export async function evaluateLocalBuilder(cases: readonly BuilderEvalCase[], model: string, report: string) {

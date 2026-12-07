@@ -570,6 +570,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Kabul kriterleri: Tamamlanmış üretim ve düzenleme puanları ile deneme sayıları korunur. Kullanılamayan sağlayıcı vakası tekrar çağrılır. Rapor biçimi ve kayıtlı CI koşusu aynı kalır.
 - Doğrulama: On bir değerlendirme ve ara kayıt testi geçti. Kayıtlı koşu 30 üretim ve 30 düzenleme vakasını yeniden üretti.
 
+### P5-T04j1 — Builder ara kaydını öneri doğrulaması ve sağlayıcı seçimine bağla
+- [x] Durum
+- Bağımlılık: P5-T04j
+- Referans: §2.6, ADR 0678
+- Dosyalar: yerel builder referans koşusu ve ara kayıt testi
+- Kabul kriterleri: Ollama sağlayıcısının istek seçimi veya builder öneri şeması ve kimlik çözümleyicisi değişirse önceki puanlar yüklenmez. İstemle birlikte birden çok kaynak ayrı ayrı doğrulanır. Aynı kaynaklarla oluşturulan puanlar geri yüklenir.
+- Doğrulama: Dört odaklı test geçti. Kayıtlı 30 üretim ve 30 düzenlemenin JSON raporu önceki koşuyla bayt düzeyinde eşleşti. `pnpm verify --maxWorkers=2` ile 2.483 genel test ve altı süre testi geçti.
+
 ### P5-T05 — Kağıttan dijitale
 - [x] Durum
 - Bağımlılık: P5-T03, P5-T04
