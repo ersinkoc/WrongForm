@@ -64,6 +64,8 @@ Bağımsız bir özel renderer için kurulumda `WRONGFORM_PDF_RENDERER_ORIGIN` i
 
 Yerel modeller için Ollama'yı `OLLAMA_NO_CLOUD=1` ile başlatın. WrongForm aynı ağ ad alanında çalışıyorsa `WRONGFORM_OLLAMA_ORIGIN=http://127.0.0.1:11434` ve `WRONGFORM_OLLAMA_ADDRESS=127.0.0.1` verin. Ayrı bir hizmet kullanıyorsanız doğrulanabilir TLS sertifikalı özel HTTPS adresini ve tek özel IP'sini belirtin. WrongForm ortamında `WRONGFORM_OLLAMA_CLOUD_DISABLED=true` ayarlayın. Kuruluşun Eklentiler sayfasından Ollama'yı etkinleştirip AI ayarlarında yerel modeli seçin. [Ollama yerel çalışma ayarı](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)
 
+Yanıt verileri için **Ayarlar → AI → Yanıt gizliliği** bölümünde hassas alanları maskeleyebilir veya hassas istekleri engelleyebilirsiniz. Mevcut kuruluşlarda önce **Eklentiler → AI yanıt gizliliği** eklentisini etkinleştirin.
+
 `deploy/smoke.sh` ayrı bir Compose projesinde imajı, ilk yönetici girişini ve yeniden başlatmayı doğrular. Geliştirme bağımlılıklarını ve Chromium'u kurduktan sonra `deploy/smoke.sh --browser` ile ilk hesabı sihirbazdan oluşturup parola ve TOTP girişini sınayabilirsiniz. `deploy/smoke.sh --browser-smtp` sihirbazda Mailpit'i yapılandırır ve yeniden başlatma sonrası gelen bağlantıyla yönetici girişini sınar.
 
 HTTP izlerini ve istek süresi histogramını OpenTelemetry Collector'a göndermek için API sürecine `WRONGFORM_TELEMETRY_OTLP_ENDPOINT` verin. Compose'ta bu değişkeni `app` servisinin ortamına ekleyin. Değer, örneğin `http://otel-collector:4318` gibi bir OTLP/HTTP taban adresidir.

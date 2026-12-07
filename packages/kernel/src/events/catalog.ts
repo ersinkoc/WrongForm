@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import type { EventData, EventEnvelope } from '@wrongform/plugin-sdk'
-import { pluginIdSchema } from '@wrongform/schema'
+import { aiPiiPolicySchema, pluginIdSchema } from '@wrongform/schema'
 import { WfError } from '../errors.js'
 
 const nonEmpty = v.string().min(1)
@@ -42,6 +42,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'tenant.updated': tenant,
   'tenant.ai_settings_updated': v.strictObject({
     provider: nonEmpty.nullable(), model: nonEmpty.nullable(), requireLocalForSubmissionData: v.boolean().exactOptional(),
+    piiPolicy: aiPiiPolicySchema.exactOptional(),
   }),
   'tenant.suspended': tenant,
   'member.invited': member,

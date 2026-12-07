@@ -56,6 +56,7 @@ compose exec -T app wrongform plugins list --database-url-file "$installation" |
   const expected = new Map([
     ["ai-anthropic", ["network:api.anthropic.com", "secrets"]],
     ["ai-ollama", []],
+    ["ai-pii-guard", ["hooks:ai.beforeRequest", "hooks:ai.afterResponse"]],
     ["ai-openai", ["network:api.deepseek.com", "network:api.openai.com", "network:api.z.ai", "network:openrouter.ai", "secrets"]],
     ["antiabuse", ["storage:own"]],
     ["antivirus-clamav", []],

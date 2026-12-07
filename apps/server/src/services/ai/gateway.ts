@@ -3,6 +3,8 @@ import { WfError } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk, AiFeature, RegistryCatalog } from '@wrongform/kernel'
 import { aiConnectionSchema } from '../../api/schemas/tenant-ai.js'
 import { withAiCancellation } from './cancellation.js'
+import { hasAiImages, restoreAiResponse } from './response-privacy.js'
+import type { ResponseRestorer } from './response-privacy.js'
 
 export interface AiGatewayScope {
   readonly tenantId: string
@@ -17,6 +19,7 @@ interface AiModelTarget {
 export interface AiProviderTarget extends AiModelTarget {
   readonly configuration: unknown
   readonly requireLocal?: boolean
+  readonly piiPolicy?: 'mask' | 'block'
   readonly fallback?: AiModelTarget & { readonly resolveConfiguration?: () => Promise<{ configuration: unknown } | undefined> }
 }
 
@@ -29,10 +32,12 @@ export interface AiReservation {
   settle(result: { readonly status: 'completed' | 'failed' | 'cancelled'; readonly usage: AiUsage | undefined }): Promise<void>
 }
 
+export type AiPreparedRequest = Omit<AiChatRequest, 'responseData'> & { readonly restoreResponse?: ResponseRestorer }
+
 export interface AiGatewayDependencies {
   readonly registries: Pick<RegistryCatalog, 'aiProviders'>
   readonly resolveTarget: (scope: AiGatewayScope, feature: AiFeature) => Promise<AiProviderTarget | undefined>
-  readonly prepare?: (scope: AiGatewayScope, request: AiChatRequest) => Promise<AiChatRequest>
+  readonly prepare?: (scope: AiGatewayScope, request: AiChatRequest, piiPolicy?: AiProviderTarget['piiPolicy']) => Promise<AiPreparedRequest>
   readonly reserve: (scope: AiGatewayScope, target: AiModelTarget, request: AiChatRequest) => Promise<AiReservation>
 }
 
@@ -138,42 +143,60 @@ export function createAiGateway({ registries, resolveTarget, prepare, reserve }:
     yield* providerAttempt(() => provider.chat(input), reservation, signal)
   }
 
+  async function* runAttempts(scope: AiGatewayScope, target: AiProviderTarget, input: AiChatRequest,
+    primary: NonNullable<Awaited<ReturnType<typeof resolveProvider>>>,
+  ) {
+    const { provider, model, fallback, requireLocal, piiPolicy } = target
+    const { signal } = input
+    const vision = hasAiImages(input.messages)
+    if (vision && piiPolicy === 'block') {
+      throw new WfError('validation.ai_pii_blocked', 'The organization blocks sensitive AI response inputs')
+    }
+    const needs = { vision, local: requireLocal === true || (vision && piiPolicy === 'mask') }
+    const checkCatalog = needs.vision || needs.local
+    const models = checkCatalog ? await providerModels(primary.listModels, signal) : undefined
+    let emitted = false
+    try {
+      for await (const chunk of attempt(scope, target, input, primary, models, needs)) {
+        emitted = true
+        yield chunk
+      }
+    } catch (error) {
+      if (!fallback?.model.trim() || emitted || signal?.aborted || !(error instanceof RetryableAiProviderFailure)) throw error
+      if (fallback.provider === provider) {
+        if (fallback.model === model) throw error
+        yield* attempt(scope, fallback, input, primary, models, needs)
+        return
+      }
+      const resolved = await fallback.resolveConfiguration?.()
+      signal?.throwIfAborted()
+      const alternate = resolved && await resolveProvider(scope.tenantId, fallback.provider, resolved.configuration)
+      if (!alternate) throw error
+      const alternateModels = checkCatalog ? await providerModels(alternate.listModels, signal) : undefined
+      yield* attempt(scope, fallback, input, alternate, alternateModels, needs)
+    }
+  }
+
   return {
     async *chat(scope: AiGatewayScope, request: AiChatRequest): AsyncIterable<AiChunk> {
       const { signal } = request
       signal?.throwIfAborted()
       const target = await resolveTarget(scope, request.feature)
       if (!target?.model.trim()) throw new WfError('ai.provider_unavailable', 'Select an active AI provider and model')
-      const { provider, model, configuration, fallback, requireLocal } = target
+      const { provider, configuration, piiPolicy } = target
       const primary = await resolveProvider(scope.tenantId, provider, configuration)
       if (!primary) throw new WfError('ai.provider_unavailable', 'Select an active AI provider and model')
-      const prepared = prepare ? await prepare(scope, request) : request
-      const input = { ...prepared, feature: request.feature, ...(signal && { signal }) }
-      const includesImage = prepared.messages.some(({ content }) =>
-        typeof content !== 'string' && content.some(part => part.type === 'image'))
-      const needs = { vision: includesImage, local: requireLocal === true }
-      const checkCatalog = needs.vision || needs.local
-      const models = checkCatalog ? await providerModels(primary.listModels, signal) : undefined
-      let emitted = false
-      try {
-        for await (const chunk of attempt(scope, target, input, primary, models, needs)) {
-          emitted = true
-          yield chunk
-        }
-      } catch (error) {
-        if (!fallback?.model.trim() || emitted || signal?.aborted || !(error instanceof RetryableAiProviderFailure)) throw error
-        if (fallback.provider === provider) {
-          if (fallback.model === model) throw error
-          yield* attempt(scope, fallback, input, primary, models, needs)
-          return
-        }
-        const resolved = await fallback.resolveConfiguration?.()
-        signal?.throwIfAborted()
-        const alternate = resolved && await resolveProvider(scope.tenantId, fallback.provider, resolved.configuration)
-        if (!alternate) throw error
-        const alternateModels = checkCatalog ? await providerModels(alternate.listModels, signal) : undefined
-        yield* attempt(scope, fallback, input, alternate, alternateModels, needs)
+      if (!prepare && (piiPolicy || request.responseData)) {
+        throw new WfError('validation.ai_privacy_unavailable', 'The response privacy guard could not prepare the request')
       }
+      const prepared: AiPreparedRequest & Pick<AiChatRequest, 'responseData'> = prepare
+        ? await (piiPolicy ? prepare(scope, request, piiPolicy) : prepare(scope, request)) : request
+      const { restoreResponse } = prepared
+      const input = { ...prepared, feature: request.feature, ...(signal && { signal }) }
+      delete input.restoreResponse
+      delete input.responseData
+      const results = runAttempts(scope, target, input, primary)
+      yield* restoreResponse ? restoreAiResponse(results, restoreResponse, input.responseFormat?.type === 'json_schema', signal) : results
     },
   }
 }

@@ -9,6 +9,7 @@ import { PageHeading } from '../../page-heading.js'
 import { Link } from '../../router.js'
 
 const off = 'off'
+const piiPolicies = ['off', 'mask', 'block'] as const
 const pluginsPath = '/admin/settings/plugins'
 const modelGroupClass = 'm-0 grid min-w-0 gap-3 rounded-xl border border-solid border-(--wf-color-border) px-3 pb-3 sm:px-4'
 type Provider = TenantAiSettings['providers'][number]
@@ -116,6 +117,7 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
   const [fallback, setFallback] = useState(() => savedFallback(initial.value.selection))
   const [featureTargets, setFeatureTargets] = useState<FeatureTargets>(initial.value.selection?.perFeature ?? {})
   const [requireLocal, setRequireLocal] = useState(initial.value.privacy?.requireLocalForSubmissionData ?? false)
+  const [piiPolicy, setPiiPolicy] = useState(initial.value.privacy?.piiPolicy ?? off)
   const [key, setKey] = useState('')
   const [connection, setConnection] = useState<ConnectionResult>()
   const [conflict, setConflict] = useState(false)
@@ -123,7 +125,9 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
   const { run, busy, error } = useAction()
   const modelOptions = useId()
   const stored = settings.value.selection
-  const privacyDirty = requireLocal !== (settings.value.privacy?.requireLocalForSubmissionData ?? false)
+  const localityDirty = requireLocal !== (settings.value.privacy?.requireLocalForSubmissionData ?? false)
+  const piiPolicyDirty = piiPolicy !== (settings.value.privacy?.piiPolicy ?? off)
+  const privacyDirty = localityDirty || piiPolicyDirty
   const currentFallback = savedFallback(stored)
   const fallbackDirty = fallback?.provider !== currentFallback?.provider || fallback?.model.trim() !== currentFallback?.model
   const activeProviders = settings.value.providers.filter(option => option.active)
@@ -171,12 +175,13 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
       try {
         const value = await client.updateTenantAiSettings({
           selection, ...(key.trim() && selection && canManagePlugins && { apiKey: key.trim() }),
-          ...(privacyDirty && { privacy: { requireLocalForSubmissionData: requireLocal } }),
+          ...(privacyDirty && { privacy: { requireLocalForSubmissionData: requireLocal, ...(piiPolicyDirty && { piiPolicy }) } }),
         }, settings.etag)
         setSettings(value)
         setFallback(savedFallback(value.value.selection))
         setFeatureTargets(value.value.selection?.perFeature ?? {})
         setRequireLocal(value.value.privacy?.requireLocalForSubmissionData ?? false)
+        setPiiPolicy(value.value.privacy?.piiPolicy ?? off)
         setKey('')
         setConnection(undefined)
         setSaved(true)
@@ -283,6 +288,15 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
         </section>}
         <section className="grid min-w-0 gap-3 border-t border-(--wf-color-border) pt-4">
           <h2 className="m-0 text-base font-semibold">{t('ai.privacy')}</h2>
+          <Field label={t('ai.piiPolicy')} description={t('ai.piiPolicyHelp')} className="max-w-md">{control => <Select
+            value={piiPolicy} options={piiPolicies.map(value => ({ value, label: t(`ai.piiPolicy.${value}`) }))}
+            triggerProps={control} disabled={!canEdit || busy} onValueChange={value => {
+              const policy = piiPolicies.find(option => option === value)
+              if (!policy) return
+              setPiiPolicy(policy)
+              setConnection(undefined)
+              setSaved(false)
+            }} />}</Field>
           <Field label={t('ai.localResponses')} description={t('ai.localResponsesHelp')}>
             {control => <Switch {...control} checked={requireLocal} disabled={!canEdit || busy} onCheckedChange={value => {
               setRequireLocal(value)
@@ -298,7 +312,8 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
             setSettings(value)
             if (!fallbackDirty) setFallback(savedFallback(value.value.selection))
             if (!featureTargetsDirty) setFeatureTargets(value.value.selection?.perFeature ?? {})
-            if (!privacyDirty) setRequireLocal(value.value.privacy?.requireLocalForSubmissionData ?? false)
+            if (!localityDirty) setRequireLocal(value.value.privacy?.requireLocalForSubmissionData ?? false)
+            if (!piiPolicyDirty) setPiiPolicy(value.value.privacy?.piiPolicy ?? off)
             setConflict(false)
             setConnection(undefined)
           })}>{t('ai.reload')}</Button>

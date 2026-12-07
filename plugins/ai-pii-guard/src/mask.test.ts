@@ -1,0 +1,36 @@
+import { expect, test } from 'vitest'
+import { maskResponseData, restoreResponseData } from './mask.js'
+
+test('masks repeated and nested field values without reusing a token already in the response data', () => {
+  const data = {
+    contact: 'private@example.test',
+    section: { rows: [{ id: 713, notes: 'Contact private@example.test' }, { id: null, notes: '⟦PII_1⟧' }] },
+    empty: '',
+  }
+  const masked = maskResponseData(data, [['contact'], ['section', 'rows', 0, 'id'], ['section', 'rows', 1, 'id'], ['empty']])
+  expect(masked.data).toEqual({
+    contact: '⟦PII_2⟧',
+    section: { rows: [{ id: '⟦PII_3⟧', notes: 'Contact ⟦PII_2⟧' }, { id: null, notes: '⟦PII_1⟧' }] },
+    empty: '',
+  })
+  expect(JSON.stringify(masked.data)).not.toContain('private@example.test')
+  expect(restoreResponseData(masked.data, masked.masks)).toEqual(data)
+  expect(restoreResponseData({ recordId: '⟦PII_3⟧', text: 'Contact ⟦PII_2⟧ and ⟦PII_8⟧' }, masked.masks)).toEqual({
+    recordId: 713, text: 'Contact private@example.test and ⟦PII_8⟧',
+  })
+})
+
+test('restores a full object and replaces matching text elsewhere in the data', () => {
+  const data = { location: { street: 'Example Road (West)' }, memo: 'Address is Example Road (West).' }
+  const masked = maskResponseData(data, [['location']])
+  expect(masked.data).toEqual({ location: '⟦PII_1⟧', memo: 'Address is ⟦PII_2⟧.' })
+  expect(restoreResponseData(masked.data, masked.masks)).toEqual(data)
+  const alone = maskResponseData({ location: data.location }, [['location']])
+  expect(alone.masks).toEqual([{ token: '⟦PII_1⟧', value: data.location }])
+})
+
+test('rejects invalid and inherited paths instead of proceeding with an incomplete mask', () => {
+  expect(() => maskResponseData({ rows: [{}] }, [['rows', 2, 'id']])).toThrow('The response privacy paths are invalid')
+  expect(() => maskResponseData({ rows: [{}] }, [['toString']])).toThrow('The response privacy paths are invalid')
+  expect(() => maskResponseData({ rows: [{}] }, [[]])).toThrow('The response privacy paths are invalid')
+})

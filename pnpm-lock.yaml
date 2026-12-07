@@ -510,6 +510,9 @@ importers:
       '@wrongform/plugin-ai-openai':
         specifier: workspace:*
         version: link:../plugins/ai-openai
+      '@wrongform/plugin-ai-pii-guard':
+        specifier: workspace:*
+        version: link:../plugins/ai-pii-guard
       '@wrongform/plugin-antiabuse':
         specifier: workspace:*
         version: link:../plugins/antiabuse
@@ -944,6 +947,19 @@ importers:
         version: link:../../tooling/create-wrongform-plugin
 
   plugins/ai-openai:
+    dependencies:
+      '@oxog/vld':
+        specifier: 3.3.3
+        version: 3.3.3
+      '@wrongform/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+    devDependencies:
+      '@wrongform/create-wrongform-plugin':
+        specifier: workspace:*
+        version: link:../../tooling/create-wrongform-plugin
+
+  plugins/ai-pii-guard:
     dependencies:
       '@oxog/vld':
         specifier: 3.3.3

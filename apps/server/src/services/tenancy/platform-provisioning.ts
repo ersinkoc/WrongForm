@@ -23,6 +23,7 @@ export async function activateDefaultFormPlugins(sql: SqlExecutor, tenantId: str
     SELECT t.id, i.plugin_id, true FROM core.plugin_installations i
     JOIN core.tenants t ON t.id = $1 AND t.status = 'active'
     WHERE (i.plugin_id, i.package_name) IN (
+      ('ai-pii-guard', '@wrongform/plugin-ai-pii-guard'),
       ('core-display', '@wrongform/plugin-core-display'),
       ('core-fields', '@wrongform/plugin-core-fields'),
       ('core-functions', '@wrongform/plugin-core-functions'),

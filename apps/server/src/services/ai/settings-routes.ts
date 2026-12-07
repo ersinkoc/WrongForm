@@ -125,19 +125,21 @@ export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRou
           await tx.emit('plugin.secret_updated', { pluginId, version: provider.version }, { subject: { type: 'plugin', id: pluginId } })
         }
       }
-      const privacyChanged = privacy !== undefined && privacy.requireLocalForSubmissionData !== current.privacy?.requireLocalForSubmissionData
-      const changed = privacyChanged || JSON.stringify(current.selection) !== JSON.stringify(next)
+      const nextPrivacy = privacy && { ...current.privacy, ...privacy }
+      const changedPrivacy = nextPrivacy && (nextPrivacy.requireLocalForSubmissionData !== current.privacy?.requireLocalForSubmissionData
+        || nextPrivacy.piiPolicy !== current.privacy?.piiPolicy) ? nextPrivacy : undefined
+      const changed = changedPrivacy !== undefined || JSON.stringify(current.selection) !== JSON.stringify(next)
       if (changed || apiKey !== undefined) {
         await tx.query(`
           UPDATE core.tenants SET settings = (CASE WHEN $2::text IS NULL THEN settings - 'ai'
             ELSE settings || jsonb_build_object('ai', $2::text::jsonb) END) || $3::text::jsonb, updated_at = clock_timestamp()
           WHERE id = $1
-        `, [tenantId, next === null ? null : JSON.stringify(next), JSON.stringify(privacyChanged ? { aiPrivacy: privacy } : {})])
+        `, [tenantId, next === null ? null : JSON.stringify(next), JSON.stringify(changedPrivacy ? { aiPrivacy: changedPrivacy } : {})])
       }
       if (changed) {
         await tx.emit('tenant.ai_settings_updated', {
           provider: selection?.provider ?? null, model: selection?.model ?? null,
-          ...(privacyChanged && { requireLocalForSubmissionData: privacy.requireLocalForSubmissionData }),
+          ...changedPrivacy,
         },
           { subject: { type: 'tenant', id: tenantId } })
       }

@@ -27,7 +27,7 @@ function fixture(output: FixtureChat, overrides: Partial<AiGatewayDependencies> 
   const resolveTarget = vi.fn(async () => ({ provider: `${manifest.id}/chat`, model: 'fixture-model', configuration: { key: 'synthetic' } }))
   const prepare = vi.fn(async () => ({ ...request, messages: [{ role: 'user' as const, content: 'Prepared request' }] }))
   const gateway = createAiGateway({ registries, resolveTarget, reserve, prepare, ...overrides })
-  return { gateway, chat, listModels, settle, reserve, resolveTarget, prepare }
+  return { gateway, chat, listModels, settle, reserve, resolveTarget, prepare, registries }
 }
 
 async function collect(stream: AsyncIterable<AiChunk>) {
@@ -70,6 +70,21 @@ test('rejects disabled providers, invalid configuration and full quotas before c
   const full = fixture(output, { reserve: async () => { throw new WfError('quota.ai_tokens', 'Monthly capacity exhausted') } })
   await expect(collect(full.gateway.chat(scope, request))).rejects.toMatchObject({ code: 'quota.ai_tokens' })
   expect(full.chat).not.toHaveBeenCalled()
+})
+
+test('requires a privacy guard before sending protected response data', async () => {
+  const { chat, reserve, listModels, registries } = fixture(async function* () { yield { type: 'done' } })
+  const gateway = createAiGateway({
+    registries, reserve,
+    resolveTarget: async () => ({ provider: manifest.id + '/chat', model: 'fixture-model', configuration: { key: 'synthetic' }, piiPolicy: 'mask' }),
+  })
+  const protectedRequest: AiChatRequest = {
+    ...request, feature: 'data.ask', responseData: { values: { email: 'person@example.test' }, sensitive: [['email']] },
+  }
+  await expect(collect(gateway.chat(scope, protectedRequest))).rejects.toMatchObject({ code: 'validation.ai_privacy_unavailable' })
+  expect(chat).not.toHaveBeenCalled()
+  expect(reserve).not.toHaveBeenCalled()
+  expect(listModels).not.toHaveBeenCalled()
 })
 
 test('settles an interrupted stream once and retains accounted usage', async () => {

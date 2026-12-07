@@ -2,10 +2,11 @@ import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
 import type { AiChatRequest, AiFeature, AiToolCall, DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import { createAiGateway } from './gateway.js'
-import type { AiGatewayDependencies, AiGatewayScope } from './gateway.js'
+import type { AiGatewayDependencies, AiGatewayScope, AiPreparedRequest, AiProviderTarget } from './gateway.js'
 import { aiSelectionSchema, storedAiSettings } from '../../api/schemas/tenant-ai.js'
 import type { AiRates } from './pricing.js'
 import { createAiQuota, defaultAiOutputTokens } from './quota.js'
+import { protectResponseRequest, responseDataSchema, responsePrivacyGuardId, withResponseValues } from './response-privacy.js'
 
 const settingsRow = v.object({ settings: storedAiSettings })
 const configuration = v.record(v.string(), v.unknown())
@@ -32,16 +33,28 @@ const requestData = v.strictObject({
   maxOutputTokens: v.number().int().positive().max(2_147_483_647).exactOptional(),
 })
 type ProviderKernel = Pick<WrongformKernel, 'configurations' | 'registries' | 'secrets'>
-type AiKernel = ProviderKernel & Pick<WrongformKernel, 'hooks'>
+type AiKernel = ProviderKernel & Pick<WrongformKernel, 'hooks' | 'enabledTenantPlugins'>
 interface TenantAiOptions {
   readonly database: Pick<DatabasePools, 'withTenant'>
   readonly kernel: AiKernel
   readonly pricing?: (target: Parameters<AiGatewayDependencies['reserve']>[1]) => AiRates | undefined | Promise<AiRates | undefined>
 }
 
-async function prepare(kernel: AiKernel, scope: AiGatewayScope, input: AiChatRequest): Promise<AiChatRequest> {
-  const { feature, signal, stream, ...data } = input
-  const prepared = await kernel.hooks.run('ai.beforeRequest', { feature, request: data }, scope)
+function processesResponseData(feature: AiFeature) {
+  return feature.startsWith('submission.') || feature === 'data.ask'
+}
+
+async function prepare({ database, kernel }: TenantAiOptions, scope: AiGatewayScope, input: AiChatRequest,
+  mode?: AiProviderTarget['piiPolicy'],
+): Promise<AiPreparedRequest> {
+  const { feature, signal, stream, responseData, ...data } = input
+  const source = responseData === undefined ? undefined : responseDataSchema.safeParse(responseData).data
+  if ((mode || responseData) && (!source || !processesResponseData(feature))) {
+    throw new WfError('validation.ai_privacy_scope', 'The response data scope is required and must be valid')
+  }
+  const ready = await prepareResponseValues(database, kernel, scope, input, source, mode)
+  const { restoreResponse, ...preparedData } = ready
+  const prepared = await kernel.hooks.run('ai.beforeRequest', { feature, request: { ...data, ...preparedData } }, scope)
   const parsed = requestData.safeParse(prepared.request)
   if (!parsed.success) throw new WfError('validation.ai_request', 'The AI request is invalid')
   const { messages, tools, toolChoice, responseFormat, maxOutputTokens = defaultAiOutputTokens } = parsed.data
@@ -53,7 +66,20 @@ async function prepare(kernel: AiKernel, scope: AiGatewayScope, input: AiChatReq
     }),
     feature, stream, maxOutputTokens, ...(signal && { signal }), ...(tools && { tools }),
     ...(toolChoice && { toolChoice }), ...(responseFormat && { responseFormat }),
+    ...(restoreResponse && { restoreResponse }),
   }
+}
+
+async function prepareResponseValues(database: TenantAiOptions['database'], kernel: AiKernel, scope: AiGatewayScope,
+  request: AiChatRequest, source: v.infer<typeof responseDataSchema> | undefined, mode?: AiProviderTarget['piiPolicy'],
+): Promise<Pick<AiPreparedRequest, 'messages' | 'tools' | 'responseFormat' | 'restoreResponse'>> {
+  if (!source) return { messages: request.messages }
+  if (!mode) return { messages: withResponseValues(request.messages, source.values) }
+  const enabled = await database.withTenant(scope.tenantId, async tx => kernel.enabledTenantPlugins(scope.tenantId, tx))
+  if (!enabled.has(responsePrivacyGuardId)) {
+    throw new WfError('validation.ai_privacy_unavailable', 'Activate the AI response privacy guard')
+  }
+  return protectResponseRequest(kernel.hooks, scope, request, source, mode)
 }
 
 export async function resolveTenantProvider(kernel: ProviderKernel, tenantId: string, provider: string) {
@@ -75,11 +101,12 @@ export function aiFallbackTarget(selection: v.infer<typeof aiSelectionSchema>, p
   return fallback ?? (provider === primaryProvider && fallbackModel ? { provider, model: fallbackModel } : undefined)
 }
 
-export function createTenantAi({ database, kernel, pricing }: TenantAiOptions): ReturnType<typeof createAiGateway> {
+export function createTenantAi(options: TenantAiOptions): ReturnType<typeof createAiGateway> {
+  const { database, kernel, pricing } = options
   const { reserve } = createAiQuota(database, pricing && { pricing })
   return createAiGateway({
     registries: kernel.registries,
-    prepare: (scope, input) => prepare(kernel, scope, input),
+    prepare: (scope, input, mode) => prepare(options, scope, input, mode),
     reserve,
     async resolveTarget({ tenantId }, feature) {
       const row = await database.withTenant(tenantId, async sql => {
@@ -90,13 +117,15 @@ export function createTenantAi({ database, kernel, pricing }: TenantAiOptions): 
       if (!parsed.success) return
       const { ai: target, aiPrivacy } = parsed.data.settings
       if (!target) return
-      const requireLocal = aiPrivacy?.requireLocalForSubmissionData === true && (feature.startsWith('submission.') || feature === 'data.ask')
+      const responsePrivacy = processesResponseData(feature) ? aiPrivacy : undefined
+      const { requireLocalForSubmissionData: requireLocal, piiPolicy } = responsePrivacy ?? {}
       const { provider, model } = aiTargetForFeature(target, feature)
       const fallback = aiFallbackTarget(target, provider)
       const resolved = await resolveTenantProvider(kernel, tenantId, provider)
       if (!resolved) return
       return {
         provider, model, configuration: resolved.configuration, ...(requireLocal && { requireLocal }),
+        ...(piiPolicy && piiPolicy !== 'off' && { piiPolicy }),
         ...(fallback && { fallback: {
           ...fallback, ...(fallback.provider !== provider && {
             resolveConfiguration: () => resolveTenantProvider(kernel, tenantId, fallback.provider),

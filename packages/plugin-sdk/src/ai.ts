@@ -25,6 +25,11 @@ export interface AiToolSpec {
   readonly inputSchema: Readonly<Record<string, unknown>>
 }
 
+export interface AiResponseData {
+  readonly values: EventData
+  readonly sensitive: readonly (readonly (string | number)[])[]
+}
+
 export interface AiChatRequest {
   readonly feature: AiFeature
   readonly messages: readonly AiMessage[]
@@ -34,6 +39,7 @@ export interface AiChatRequest {
   readonly maxOutputTokens?: number
   readonly stream: boolean
   readonly signal?: AbortSignal
+  readonly responseData?: AiResponseData
 }
 
 export type AiChunk =
@@ -64,7 +70,7 @@ export interface AiProviderDef<Config = unknown> {
   readonly name: string
   readonly configSchema: VldSchema<Config>
   listModels(config: NoInfer<Config>, signal?: AbortSignal): Promise<readonly AiModelInfo[]>
-  chat(config: NoInfer<Config>, request: AiChatRequest & { readonly model: string }): AsyncIterable<AiChunk>
+  chat(config: NoInfer<Config>, request: Omit<AiChatRequest, 'responseData'> & { readonly model: string }): AsyncIterable<AiChunk>
 }
 
 export interface OllamaTransport {

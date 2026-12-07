@@ -1,8 +1,9 @@
+import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { chromium, expect as browserExpect } from '@playwright/test'
-import { createIdentitySessions, createWrongformKernel, parsePluginManifest, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
-import type { AiChunk } from '@wrongform/kernel'
+import { createIdentitySessions, createServerContext, createWrongformKernel, parsePluginManifest, runCoreMigrations, SecretKeyRing, ServiceRegistry } from '@wrongform/kernel'
+import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
 import {
   createAiSettingsRoutes, createHttpApp, createPluginAssets, createSessionAuthenticator, createSessionManagementRoutes, createTenantAi, loadAdminSpa, loadBrowserAssets, startServer,
 } from '@wrongform/server'
@@ -320,6 +321,134 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('routes a saved feature
       const disabled = await update(etagOf(local), null)
       expect(disabled.status).toBe(200)
       expect(await disabled.json()).toMatchObject({ selection: null, privacy })
+
+      const mask = await update(etagOf(disabled), null, { privacy: { ...privacy, piiPolicy: 'mask' } })
+      expect(mask.status).toBe(200)
+      expect(await mask.json()).toMatchObject({ privacy: { ...privacy, piiPolicy: 'mask' } })
+      const older = await update(etagOf(mask), null, { privacy: { requireLocalForSubmissionData: false } })
+      expect(older.status).toBe(200)
+      expect(await older.json()).toMatchObject({ privacy: { requireLocalForSubmissionData: false, piiPolicy: 'mask' } })
+    } finally { await kernel.stop() }
+  })
+}, 35_000)
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('protects response data with the packaged guard before either provider', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const { database, tenantId } = await seedRealtimeForm(pool, Buffer.alloc(32, 54))
+    await pool.query(`UPDATE core.plans SET limits = '{"aiTokensPerMonth":50000}' WHERE id = 'realtime-test'`)
+    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    try {
+      const guard = 'ai-pii-guard'
+      const directory = new URL('../../../plugins/ai-pii-guard/dist/', import.meta.url)
+      const manifest = parsePluginManifest(JSON.parse(await readFile(new URL('plugin.json', directory), 'utf8')))
+      const bundle: unknown = await import(/* @vite-ignore */ new URL('server.js', directory).href)
+      const setup = v.object({ default: v.custom<(context: object) => void | Promise<void>>(value => typeof value === 'function') }).parse(bundle).default
+      const actual = createServerContext(manifest, kernel.registries, new ServiceRegistry(), {
+        hooks: kernel.hooks, approvedPermissions: new Set(manifest.permissions),
+      })
+      await setup(actual.context)
+      actual.seal()
+
+      async function enable(id: string) {
+        await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, status, trust, manifest)
+          VALUES ($1,'0.1.0','installed','core',$2::jsonb)`, [id, { displayName: { en: id } }])
+        await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true)', [tenantId, id])
+      }
+      await enable(guard)
+      async function installProvider(id: string, model: string) {
+        await enable(id)
+        const configSchema = v.strictObject({})
+        const name = { en: id }
+        kernel.configurations.register(parsePluginManifest({
+          id, version: '0.1.0', engine: '*', trust: 'core', author: 'WrongForm', license: 'MIT',
+          displayName: name, description: name, entries: {}, integrity: {}, configScope: 'tenant', config: { type: 'object' },
+        }), configSchema)
+        const listModels = vi.fn(async () => [{ id: model, local: false, vision: true }])
+        const chat = vi.fn<(_config: object, input: AiChatRequest) => AsyncIterable<AiChunk>>(async function* () {
+          yield { type: 'text', delta: '{"email":"⟦P' }
+          yield { type: 'text', delta: 'II_1⟧","reference":"⟦PII_2⟧","foreign":"⟦PII_99⟧"}' }
+          yield { type: 'toolCall', id: 'tool-1', name: 'lookup', inputDelta: '{"query":"⟦PII_' }
+          yield { type: 'toolCall', id: 'tool-1', inputDelta: '1⟧"}' }
+          yield { type: 'done' }
+        })
+        kernel.registries.aiProviders.registerForReload(id, { name: 'chat', configSchema, listModels, chat })
+        return { listModels, chat }
+      }
+      const first = await installProvider(pluginId, selection.model)
+      const fallback = await installProvider(backupId, backup.model)
+      const setPolicy = (piiPolicy: 'off' | 'mask' | 'block') => pool.query(
+        'UPDATE core.tenants SET settings = $2::jsonb WHERE id = $1', [tenantId, {
+          ai: { provider, model: selection.model, fallback: backup }, aiPrivacy: { piiPolicy, requireLocalForSubmissionData: false },
+        }],
+      )
+      const email = 'fixture.contact@example.test'
+      const reference = 619573
+      const input: AiChatRequest = {
+        feature: 'submission.summarize', stream: true,
+        messages: [{ role: 'user', content: 'Summarize the entry for ' + email }],
+        tools: [{ name: 'lookup', description: 'Find ' + email, inputSchema: { type: 'object' } }],
+        responseFormat: { type: 'json_schema', schema: { type: 'object', title: 'Result for ' + email } },
+        responseData: { values: { email, reference, status: 'new' }, sensitive: [['email'], ['reference']] },
+      }
+      const ai = createTenantAi({ database, kernel })
+      async function reply(requestId: string, request = input) {
+        const output: AiChunk[] = []
+        for await (const chunk of ai.chat({ tenantId, requestId }, request)) output.push(chunk)
+        return output
+      }
+      await setPolicy('mask')
+      first.chat.mockImplementationOnce(async function* () {
+        yield { type: 'usage', inputTokens: 3, outputTokens: 0 }
+        throw Object.assign(new Error('Synthetic transport failure'), { code: 'ai.provider_http_error', status: 503 })
+      })
+      expect(await reply('mask-fallback')).toEqual([
+        { type: 'text', delta: JSON.stringify({ email, reference, foreign: '⟦PII_99⟧' }) },
+        { type: 'toolCall', id: 'tool-1', name: 'lookup', inputDelta: JSON.stringify({ query: email }) },
+        { type: 'done' },
+      ])
+      for (const route of [first.chat, fallback.chat]) {
+        expect(route).toHaveBeenCalledOnce()
+        const sent = route.mock.calls[0]?.[1]
+        expect(sent).not.toHaveProperty('responseData')
+        expect(sent).not.toHaveProperty('restoreResponse')
+        const serialized = JSON.stringify(sent)
+        expect(serialized).toContain('⟦PII_1⟧')
+        expect(serialized).toContain('⟦PII_2⟧')
+        expect(serialized).not.toContain(email)
+        expect(serialized).not.toContain(String(reference))
+      }
+      const unscoped: AiChatRequest = { feature: input.feature, stream: false, messages: input.messages }
+      await expect(reply('unscoped', unscoped)).rejects.toMatchObject({ code: 'validation.ai_privacy_scope' })
+      const withImage: AiChatRequest = { ...input, messages: [{ role: 'user', content: [
+        { type: 'image', mime: 'image/png', data: new Uint8Array([0]) },
+      ] }] }
+      await expect(reply('remote-image', withImage)).rejects.toMatchObject({ code: 'validation.ai_model_local_required' })
+      await setPolicy('block')
+      await expect(reply('block')).rejects.toMatchObject({ code: 'validation.ai_pii_blocked' })
+      await expect(reply('block-image', { ...withImage, responseData: { values: {}, sensitive: [] } }))
+        .rejects.toMatchObject({ code: 'validation.ai_pii_blocked' })
+      await pool.query('UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = $2', [tenantId, guard])
+      await expect(reply('missing-guard')).rejects.toMatchObject({ code: 'validation.ai_privacy_unavailable' })
+      expect(first.chat).toHaveBeenCalledOnce()
+      expect(fallback.chat).toHaveBeenCalledOnce()
+      expect(await pool.query('SELECT request_id FROM core.ai_usage WHERE tenant_id = $1 AND request_id <> $2', [tenantId, 'mask-fallback'])).toEqual([])
+
+      await pool.query('UPDATE core.tenant_plugins SET enabled = true WHERE tenant_id = $1 AND plugin_id = $2', [tenantId, guard])
+      expect((await reply('allow-nonsensitive', { ...unscoped, responseData: { values: { status: 'new' }, sensitive: [] } })).at(-1))
+        .toEqual({ type: 'done' })
+      await setPolicy('mask')
+      first.listModels.mockResolvedValueOnce([{ id: selection.model, local: true, vision: true }])
+      expect((await reply('local-image', withImage)).at(-1)).toEqual({ type: 'done' })
+      expect(first.chat.mock.lastCall?.[1].messages[0]?.content).toEqual(withImage.messages[0]?.content)
+      kernel.hooks.unregisterPlugin(guard)
+      await expect(reply('guard-bundle-unavailable')).rejects.toMatchObject({ code: 'validation.ai_privacy_unavailable' })
+      expect(first.chat).toHaveBeenCalledTimes(3)
+
+      await setPolicy('off')
+      expect((await reply('allow')).at(-1)).toEqual({ type: 'done' })
+      expect(JSON.stringify(first.chat.mock.lastCall?.[1])).toContain(email)
+      expect(first.chat.mock.lastCall?.[1]).not.toHaveProperty('responseData')
     } finally { await kernel.stop() }
   })
 }, 35_000)
@@ -347,12 +476,16 @@ async function exerciseAiSettingsInBrowser(base: string, cookie: string, csrfTok
     const save = page.getByRole('button', { name: 'Save changes', exact: true })
     const localOnly = page.getByRole('switch', { name: 'Use local models for response data' })
     await localOnly.press('Space')
+    const piiPolicy = page.getByRole('combobox', { name: 'Sensitive response data' })
+    await piiPolicy.press('Enter')
+    await page.getByRole('option', { name: 'Mask sensitive values' }).click()
     await save.click()
     await browserExpect(page.getByText('AI settings saved.')).toBeVisible()
     await page.reload()
     await browserExpect(localOnly).toBeChecked()
+    await browserExpect(piiPolicy).toHaveText('Mask sensitive values')
     expect(await (await page.request.get(base + '/api/v1/ai/settings')).json()).toMatchObject({
-      selection: null, privacy: { requireLocalForSubmissionData: true },
+      selection: null, privacy: { requireLocalForSubmissionData: true, piiPolicy: 'mask' },
     })
 
     await page.getByRole('combobox', { name: 'AI provider' }).press('Enter')

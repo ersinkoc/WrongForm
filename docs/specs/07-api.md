@@ -645,6 +645,8 @@ Form düzenleme izni olan builder sohbetinde sunucu, kuruluşta etkin ve `builde
 
 AI ayarları isteğe bağlı `privacy.requireLocalForSubmissionData` alanını saklar. Seçim kapalıyken de ayar korunur. İstek bu alanı göndermediğinde önceki yapılandırma geçerlidir. Yerel model gerekli olduğunda kuruluşun yanıt özellikleri katalogda yerel olarak bildirilen modelleri kullanır. Bkz. [ADR 0590](../adr/0590-submission-ai-local-model-policy.md).
 
+`privacy.piiPolicy` alanı `off`, `mask` veya `block` alır. Alanı göndermeyen istemci mevcut kipi korur. Yanıt özelliklerinde etkin koruyucu, yapılandırılmış yanıt yükünü model isteği hazırlanırken denetler. Bkz. [ADR 0592](../adr/0592-response-ai-privacy-boundary.md).
+
 ### 4.9 Workflow (Faz 6)
 
 | Metot ve yol | İzin |

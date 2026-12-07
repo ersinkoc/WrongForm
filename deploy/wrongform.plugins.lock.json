@@ -19,6 +19,12 @@
       "trust": "core",
       "permissions": ["secrets", "network:api.openai.com", "network:openrouter.ai", "network:api.deepseek.com", "network:api.z.ai"]
     },
+    "ai-pii-guard": {
+      "package": "@wrongform/plugin-ai-pii-guard",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": ["hooks:ai.beforeRequest", "hooks:ai.afterResponse"]
+    },
     "antiabuse": {
       "package": "@wrongform/plugin-antiabuse",
       "version": "0.1.0",

@@ -55,10 +55,14 @@ type AiFeature =
 
 - `ai.beforeRequest` hook'u: istek içindeki submission değerlerinden `sensitive` alanların ve PII tipli alanların (`email`, `phone`, ülke kimlik numaraları — tip tanımında `pii: true`) değerleri `⟦PII_n⟧` yer tutucularıyla değiştirilir; eşleme istek boyunca bellekte tutulur.
 - `ai.afterResponse`: yanıttaki yer tutucular geri yerine konur (sadece sunucu tarafında; istemciye maskesiz veri gitmesi zaten yetki dahilinde).
-- `piiPolicy: 'block'`: PII içeren istek reddedilir (`ai.pii_blocked`).
+- `piiPolicy: 'block'`: Hassas değer veya sınıflandırılmamış görsel içeren istek reddedilir (`validation.ai_pii_blocked`).
 - `requireLocalForSubmissionData`: `submission.*` ve `data.ask` özelliklerinde `local: false` model seçilmişse istek reddedilir.
 - Yerel model zorunluluğu katalogda seçili tam model kimliğinin `local: true` olarak bildirilmesini gerektirir. Sunucu aynı denetimi yedek hedefte de kota ayırmadan önce uygular. Bkz. [ADR 0590](../../adr/0590-submission-ai-local-model-policy.md).
 - Builder özellikleri submission verisi içermez (sadece şema), bu yüzden PII korumasından etkilenmez.
+
+- Sunucu korunan yanıt yükünde hassas alanların ve PII bildiren tiplerin yollarını işaretler. Koruyucu yapılandırılmış yükü bu yollar üzerinden işler. Ayrım işaretleri ve geri eşleme yalnız istek ömründe kullanılır. Bkz. [ADR 0591](../../adr/0591-response-ai-masking.md).
+
+Maskeleme veya engelleme seçildiğinde sunucu, sağlayıcı çağrısından önce etkin koruyucunun sonucunu doğrular. Sınıflandırılmamış görseller engelleme kipinde reddedilir. Maskeleme kipinde görseller doğrulanmış yerel model gerektirir. Maskeleme eşlemesi yalnız kullanıcıya dönülen tamamlanmış yanıtta kullanılır. Bkz. [ADR 0592](../../adr/0592-response-ai-privacy-boundary.md).
 
 ### 2.3 AI araçları ve thread'ler
 
@@ -285,8 +289,8 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: İki PostgreSQL tarayıcı senaryosu geçti. Yönetici ayrı sağlayıcı seçti, kaydetti, bağlantısını sınadı, kaldırdı ve önceki kayıt revizyon çakışmasından sonra korundu. Yerel demoda 390 piksel ve masaüstü görünümü doğrulandı. 2275 genel test ve altı süre testi geçti.
 
 ### P5-T02 — `ai-pii-guard`
-- [ ] Durum
-- Bağımlılık: P5-T01, P5-T02a
+- [x] Durum
+- Bağımlılık: P5-T01, P5-T02a, P5-T02b1, P5-T02b2
 - Referans: §2.2
 - Dosyalar: `plugins/ai-pii-guard/*`
 - İş: maskeleme/geri koyma, politika modları, yerel model zorunluluğu.
@@ -299,6 +303,22 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: kuruluş ayarı sözleşmesi ve ekranı, gateway ve tenant hedef çözümü, istemci SDK, birim ve PostgreSQL testleri
 - Kabul kriterleri: Kuruluş yöneticisi yerel model zorunluluğunu kaydedebilir. Yanıt özelliklerinde yerel olduğu bildirilmeyen birincil ve yedek hedefe üretim isteği gönderilmez ve kota ayrılmaz. Builder isteği aynı hedefle çalışır. Eski istemci güncellemesi ayarı korur.
 - Doğrulama: 24 gateway testi, PostgreSQL üzerinde yerel ve uzak yönlendirme, yedek hedef ve önceki istemci uyumu, 390 piksel Chromium üzerinde kuruluş ayarı geçti. 2289 genel test ve altı süre testi geçti.
+
+### P5-T02b1 — Yapılandırılmış yanıt değerlerini maskele ve geri eşle
+- [x] Durum
+- Bağımlılık: P5-T01
+- Referans: §2.2, ADR 0591
+- Dosyalar: `ai-pii-guard` maskeleme ve geri eşleme kodu, birim testleri
+- Kabul kriterleri: İşaretli iç içe değerler ile aynen yinelenen metinler yer tutucuyla değiştirilir. Boş değerler kalır. Önceden yükte bulunan işaretler eşlemeyle çakışmaz. Tam yer tutucu özgün JSON türüyle geri gelir.
+- Doğrulama: Üç maskeleme birim testi geçti. İç içe değer, yinelenen metin, boş değer, işaret çakışması ve özgün JSON türünün geri gelmesi sınandı.
+
+### P5-T02b2 — Kuruluşun maskeleme ve engelleme ilkesini model sınırında uygula
+- [x] Durum
+- Bağımlılık: P5-T01, P5-T02a, P5-T02b1
+- Referans: §2.2, `06 §5`, `07 §4.8`, ADR 0592
+- Dosyalar: koruyucu eklenti, AI gateway, kuruluş ayarları, SDK, dağıtım ve PostgreSQL akış testleri
+- Kabul kriterleri: Etkin koruyucu ile model yalnız temizlenmiş yanıt yükünü alır. Koruyucu veya güvenilir kapsam eksikse model çağrılmaz. Engelleme ve yerel görsel koşulu uygulanır. Çıktıda yalnız o isteğin işaretleri açılır. Eski istemci güncellemeleri kipi korur.
+- Doğrulama: 28 gateway ve maskeleme testi, PostgreSQL üzerinde paketli koruyucu, birincil ve yedek isteğin içeriği, görsel koşulları ve Chromium ayar kaydı doğrulandı. 2293 genel test ve altı süre testi geçti.
 
 ### P5-T03 — AI araçları, thread'ler, prompt yönetimi
 - [ ] Durum
