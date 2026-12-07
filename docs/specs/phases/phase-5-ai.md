@@ -980,12 +980,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Gerçek PostgreSQL ve HTTP akışında tek düzeltme, bozuk yanıtın dışarı gönderilmemesi, yayın değişiminde durma ve yetkisiz alanın yeniden denenmemesi geçti. 60 kayıtlı soru aynı tabloyu, sıfır veri işaretiyle üretti.
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T01, P5-T12a, P5-T12b, P5-T12c, P5-T12d
 - Referans: §2.5
 - Dosyalar: `apps/server/src/services/ai/{quota,pricing-sync}.ts`, `apps/admin/src/pages/settings/ai/usage.tsx`, `apps/admin/src/pages/platform/ai-usage.tsx`
 - İş: kota denetimleri, fiyat senkronu, kullanım panoları, BYOK davranışı.
 - Kabul kriterleri: Kota aşımında 402 `quota.ai_tokens`; pano sayıları `ai_usage` toplamlarıyla eşleşir.
+- Doğrulama: Beş gerçek PostgreSQL testi kota aşımını, kuruluş anahtarı muafiyetini, model fiyatı düzenlemesini ve iki kullanım panosunun makbuz toplamlarını doğruladı. Kurulum fiyat tarifesi ADR 0281 üzerinden yönetilir. Uzak katalog bağlantısı isteğe bağlıdır.
 
 ### P5-T12a — Kuruluşun aylık AI kullanım raporunu aç
 - [x] Durum
@@ -1024,5 +1025,5 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 - [ ] §2.6 tablosundaki tüm eval eşikleri referans modelde sağlanıyor; raporlar `docs/ai-evals/` altında.
 - [ ] PII koruma testleri yeşil (P5-T02, P5-T11).
-- [ ] Tenant kotası ve maliyet raporu çalışıyor (P5-T12).
+- [x] Tenant kotası ve maliyet raporu çalışıyor (P5-T12).
 - [ ] Tamamen yerel (Ollama) kurulumda builder AI ve submission AI çalışıyor (eşikler yerel model için ayrı raporlanır).
