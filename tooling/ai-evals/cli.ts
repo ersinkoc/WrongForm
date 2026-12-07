@@ -34,8 +34,8 @@ if (import.meta.main) {
       const extraction = feature === 'submission.extract'
       const translation = feature === 'builder.translate'
       const builderReference = feature === 'builder.generate' && Boolean(model)
-      if (values.resume && (!model || !(digitize || rule || classification))) {
-        throw new Error('Resume requires a digitization, rule, or classification reference model and the same report path')
+      if (values.resume && (!model || !(digitize || rule || classification || extraction || translation))) {
+        throw new Error('Resume requires a digitization, rule, classification, document extraction, or translation reference model and the same report path')
       }
       if (values.model !== undefined && !model) throw new Error(usage)
       if (model && process.env.WRONGFORM_OLLAMA_CLOUD_DISABLED !== 'true') throw new Error('Disable Ollama cloud features and set WRONGFORM_OLLAMA_CLOUD_DISABLED=true for the reference run')
@@ -47,7 +47,7 @@ if (import.meta.main) {
       const aggregate = feature === 'data.ask'
       const env = { ...environment, WRONGFORM_AI_EVAL_RECORDED: model ? '0' : '1', WRONGFORM_AI_EVAL_REPORT: json,
         ...(model && { WRONGFORM_AI_EVAL_REFERENCE_MODEL: model }),
-        ...(values.resume && (rule || classification) && { WRONGFORM_AI_EVAL_RESUME: '1' }),
+        ...(values.resume && !digitize && { WRONGFORM_AI_EVAL_RESUME: '1' }),
         ...((aggregate || template || digitize || rule || classification || extraction || builderReference || (translation && model)) && { WRONGFORM_DATABASE_TESTS: '1' }),
         ...(template && { WRONGFORM_AI_EVAL_PDF_TEMPLATE: '1', WRONGFORM_AI_EVAL_TEMPLATE_ARTIFACTS: base + '-pdf' }),
         ...(digitize && { WRONGFORM_AI_EVAL_DIGITIZE: '1', WRONGFORM_AI_EVAL_DIGITIZE_ARTIFACTS: base + '-sources',

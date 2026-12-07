@@ -12,10 +12,20 @@ import { extractSubmissionDocument } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withLocalAiEval } from './local-ai-eval-fixture.js'
+import { referenceEvalCheckpoint } from './reference-eval-checkpoint.js'
 import { withTestDatabase } from './test-database.js'
 
 const enabled = process.env.WRONGFORM_AI_EVAL_EXTRACTION === '1' && process.env.WRONGFORM_DATABASE_TESTS === '1'
 const model = process.env.WRONGFORM_AI_EVAL_REFERENCE_MODEL
+const resume = process.env.WRONGFORM_AI_EVAL_RESUME === '1'
+const scoredCase = v.strictObject({ correct: v.number().int().nonnegative(),
+  elapsedMs: v.number().int().nonnegative(), promptVersion: v.number().int().positive() })
+const inputs = [
+  new URL(import.meta.url),
+  new URL('../../../tooling/ai-evals/datasets/extraction/source.ts', import.meta.url),
+  new URL('../../../apps/server/src/services/ai/submission/extract.ts', import.meta.url),
+  new URL('../../../apps/server/src/services/ai/prompts/submission.extract/1.md', import.meta.url),
+]
 const plugin = 'extraction-fixtures'
 const sourceKey = 'attachment'
 const plan = 'document'
@@ -66,19 +76,34 @@ test.runIf(enabled)('scores forty filled document images through the response ex
       const { database, tenantId } = await seedRealtimeForm(pool, Buffer.alloc(32, 220))
       await withLocalAiEval({ pool, database, tenantId, model, withPiiGuard: true }, async ({ kernel, gateway, digest: referenceDigest }) => {
         digest = referenceDigest
+        const checkpoint = model && digest ? await referenceEvalCheckpoint({ output: report + '.progress', label: 'extraction',
+          model: { model, digest }, resume, cases: extractionCases, inputs }, raw => scoredCase.parse(raw)) : undefined
         installCatalogue(kernel.registries)
         for (const item of extractionCases) {
-          const bytes = await renderExtractionCase(page, directory, item)
           const { id, locale, source } = item
+          const cached = resume ? await checkpoint?.read(id) : undefined
+          if (cached) {
+            const { correct, elapsedMs, promptVersion } = cached
+            if (correct > item.fields.length) throw new Error('The saved extraction score exceeds the number of fields')
+            promptVersions.add(promptVersion)
+            outcomes.push({ id, locale, source, correct, expected: item.fields.length, elapsedMs })
+            process.stdout.write(`Extraction ${outcomes.length}/${extractionCases.length} ${id} resumed\n`)
+            continue
+          }
+          const bytes = await renderExtractionCase(page, directory, item)
           const scope = { tenantId, requestId: 'extraction-eval-' + id, actor: { kind: 'system' as const }, now: new Date(), locale,
             permissions: { tenant: new Set(['ai:use']), workspaces: new Map() } }
           const started = performance.now()
+          let promptVersion: number | undefined
           let correct = 0
           let error: string | undefined
           try {
             const result = await kernel.requests.run(scope, () => extractSubmissionDocument({ chat(ctx, input) {
               expect(ctx.prompt?.id).toBe('submission.extract')
-              if (ctx.prompt) promptVersions.add(ctx.prompt.version)
+              if (ctx.prompt) {
+                promptVersion = ctx.prompt.version
+                promptVersions.add(promptVersion)
+              }
               expect(ctx.requireResponsePrivacy).toBe(true)
               return gateway ? gateway.chat(ctx, input) : recordedFields(item)
             } }, kernel.registries, scope, { name: plan, sourceFileKey: sourceKey, locale, schema: form(item), enabled: new Set([plugin]),
@@ -88,8 +113,10 @@ test.runIf(enabled)('scores forty filled document images through the response ex
             if (!model) throw failure
             error = failure instanceof WfError ? failure.code : 'internal.unexpected'
           }
+          const elapsedMs = Math.round(performance.now() - started)
+          if (checkpoint && promptVersion && !error) await checkpoint.write(id, { correct, elapsedMs, promptVersion })
           outcomes.push({ id, locale, source, correct, expected: item.fields.length,
-            ...(model && { elapsedMs: Math.round(performance.now() - started) }), ...(error && { error }) })
+            ...(model && { elapsedMs }), ...(error && { error }) })
           if (model) process.stdout.write(`Extraction ${outcomes.length}/40 ${id} ${correct}/${item.fields.length}${error ? ' ' + error : ''}\n`)
         }
       })
