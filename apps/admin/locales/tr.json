@@ -1037,6 +1037,7 @@
   "builder.view": "Taslağı görüntüle",
   "builder.title": "Form düzenleyicisi",
   "builder.back": "Form ayrıntıları",
+  "builder.opening": "Düzenleyici açılıyor…",
   "builder.recoveryTitle": "Düzenleyici açılmadı",
   "builder.recoveryFiles": "Düzenleyicinin dosyaları yüklenemedi.",
   "builder.recoveryPlugins": "Formun eklentileri yüklenemedi.",

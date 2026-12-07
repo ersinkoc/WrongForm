@@ -1037,6 +1037,7 @@
   "builder.view": "View draft",
   "builder.title": "Form editor",
   "builder.back": "Form details",
+  "builder.opening": "Opening editor…",
   "builder.recoveryTitle": "Editor unavailable",
   "builder.recoveryFiles": "The editor files could not be loaded.",
   "builder.recoveryPlugins": "The form plugins could not be loaded.",

@@ -3667,6 +3667,29 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
             const fail = (route: Route) => route.fulfill({ status: 404 })
             const entry = /\/admin\/assets\/builder-(?!modules-)[a-zA-Z0-9_-]+\.js$/u
             const runtime = /\/_plugins\/core-fields\/[^/]+\/runtime\.js(?:\?.*)?$/u
+            const opening = page.getByRole('status').filter({ hasText: 'Opening editor…' })
+            for (const [asset, width] of [[entry, 1440], [runtime, 390]] as const) {
+              let release = () => {}
+              const gate = new Promise<void>(resolve => { release = resolve })
+              await page.setViewportSize({ width, height: 900 })
+              await page.route(asset, async route => {
+                await gate
+                await route.continue()
+              })
+              try {
+                await page.goto(editor, { waitUntil: 'commit' })
+                await browserExpect(opening).toBeVisible()
+                await browserExpect(details).toHaveAttribute('href', detailsPath)
+                await browserExpect(canvas).toHaveCount(0)
+                expect(await page.locator('html').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(width)
+              } finally {
+                release()
+                await page.unrouteAll({ behavior: 'wait' })
+              }
+              await browserExpect(canvas).toBeVisible()
+              await browserExpect(opening).toHaveCount(0)
+            }
+            await page.setViewportSize({ width: 1440, height: 900 })
             for (const [broken, reason] of [[entry, 'The editor files could not be loaded.'], [runtime, 'The form plugins could not be loaded.']] as const) {
               await page.route(broken, fail)
               await page.goto(editor)

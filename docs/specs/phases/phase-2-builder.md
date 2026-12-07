@@ -165,6 +165,7 @@ interface BuilderStore {
 ### 2.6 Builder arayüzü
 
 - Oturumu açık kullanıcının giriş bağlantısından dönüşü sunucudan güncel belgeyi ve tenant çalışma zamanı modüllerini yükler. Düzenleyici paketi veya eklenti modülleri yüklenemezse görünür bir kurtarma ekranı sunulur. Kullanıcı aynı formu güncel sayfayla yeniden açabilir veya ayrıntılara dönebilir. Bkz. [ADR 0279](../../adr/0279-editor-load-recovery.md). Üretim editörü, başlangıç belgesindeki form ve tenant kimlikleri eşleştiğinde hazır eklenti haritasını kullanır. Diğer açılışlarda çalışma zamanı haritasını kanonik form adresinden yükler. Bkz. [ADR 0298](../../adr/0298-editor-inline-runtime-map.md). Üretimde eklenti adresi içeriğinin SHA-256 özetini içerir. Bkz. [ADR 0322](../../adr/0322-browser-plugin-content-address.md). Hata ekranı paket, eklenti, form bilgisi, taslak ve gösterim sorunlarına uygun açıklama verir. Bkz. [ADR 0283](../../adr/0283-editor-canonical-document.md).
+- Oturum ve düzenleyici erişimi doğrulandıktan sonra düzenleyici kodu ve taslak yüklenirken aynı duyarlı açılış görünümü gösterilir. Durum metni Türkçe ve İngilizce duyurulur. Form ayrıntıları bağlantısı çalışır. Yer tutucular ekran okuyuculardan gizlenir. Bkz. [ADR 0685](../../adr/0685-editor-loading-view.md).
 
 ```
 ┌──────────┬──────────────────────────────────────────────┬──────────────┐
@@ -1114,6 +1115,14 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - İş: Düzenleyici kodu veya eklenti modülü yüklenemediğinde kullanıcıya form ayrıntıları ve yeniden açma eylemlerini ver.
 - Kabul kriterleri: Oturumu açık kullanıcı giriş bağlantısından alan modülleriyle editöre döner. Yükleme hatası boş sayfa oluşturmaz. Dosya geri geldiğinde yeniden açma güncel taslağı getirir.
 - Doğrulama: Üretim Chromium oturumu açık giriş bağlantısı, editör ve eklenti paketi yükleme hataları, yeniden açma ve PostgreSQL taslak revizyonunu doğruladı. `pnpm verify --maxWorkers=2` ile 1.650 test ve SDK API denetimi geçti.
+
+### P2-T08au1 — Düzenleyici açılırken çalışma alanını göster
+- [x] Durum
+- Bağımlılık: P2-T08au
+- Referans: §2.6, ADR 0685
+- Dosyalar: Yönetim düzenleyici rotası, yerelleştirme, üretim Chromium senaryosu
+- Kabul kriterleri: Geciken düzenleyici paketi ve alan eklentisi aynı açılış görünümünü gösterir. Form ayrıntıları erişilebilir kalır. 390 pikselde yatay taşma oluşmaz. Yükleme bitince taslak ve alan paleti açılır.
+- Doğrulama: Üretim Chromium ve PostgreSQL senaryosu iki ayrı gecikmeyi, 390 piksel görünümü ve kurtarmayı doğruladı. Temiz Docker kurulumunda Türkçe mobil ve İngilizce masaüstü taslak açıldı. `pnpm verify --maxWorkers=2` ile 2.475 genel test ve altı süre testi geçti.
 
 ### P2-T08av — Her editör girişinde çalışma zamanı haritası
 - [x] Durum

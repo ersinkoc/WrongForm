@@ -10,6 +10,7 @@ import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { formBuilderPattern, formDetailsPath, formDocumentsPath, formSharePath, matchPath, useRoute } from '../../router.js'
 import { loadBuilderLints, loadBuilderModules } from './builder-modules.js'
+import { EditorLoading } from './editor-loading.js'
 import { EditorRecovery, EditorStartupError, editorStep } from './editor-recovery.js'
 
 export default function FormBuilder() {
@@ -124,12 +125,11 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
   const loadPrintTemplates = useCallback<NonNullable<BuilderProps['loadPrintTemplates']>>(
     signal => collectPages((cursor, request) => client.draftPrintTemplates(id, cursor, request), signal), [client, id],
   )
+  if (state.kind === 'loading') return <EditorLoading formId={id} />
   if (state.kind === 'error' && !(state.error instanceof WrongformApiError)) return <EditorRecovery formId={id} error={state.error} />
-  if (state.kind !== 'ready') return <main className="mx-auto grid min-h-dvh max-w-lg content-center gap-4 p-6">
+  if (state.kind === 'error') return <main className="mx-auto grid min-h-dvh max-w-lg content-center gap-4 p-6">
     <a href={formDetailsPath(id)}>{t('builder.back')}</a>
-    {state.kind === 'loading' ? <p role="status">{t('app.loading')}</p> : <>
-      <RequestError error={state.error} /><Button variant="secondary" className="justify-self-start" onClick={retry}>{t('app.retry')}</Button>
-    </>}
+    <RequestError error={state.error} /><Button variant="secondary" className="justify-self-start" onClick={retry}>{t('app.retry')}</Button>
   </main>
   const { form, draft, registry, modules, fields, validators } = state.value
   const translate = (language: string, fallback: typeof t): BuilderProps['t'] => (key, parameters) => {

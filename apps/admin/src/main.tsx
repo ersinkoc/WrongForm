@@ -14,6 +14,7 @@ import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
 import { afterLogin, datasetsPath, domainsPath, formBuilderPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formsPath, homePath, Link, loginPath, matchPath, navigate, platformHomePath, setupPath, themesPath, useRoute, webhooksPath } from './router.js'
 import { PageHeading } from './page-heading.js'
+import { EditorLoading } from './pages/forms/editor-loading.js'
 import { EditorBoundary, editorStep } from './pages/forms/editor-recovery.js'
 import { WorkspaceEntry } from './pages/auth/workspace-entry.js'
 import { Overview } from './pages/overview.js'
@@ -183,7 +184,7 @@ function Admin() {
     const formId = matchPath(formBuilderPattern, pathname)?.formId
     return <TenantScope profile={profile}>
       <EditorBoundary key={pathname} {...(formId && { formId })}>
-        <Suspense fallback={<div className="p-6"><Loading /></div>}>{content}</Suspense>
+        <Suspense fallback={formId ? <EditorLoading formId={formId} /> : <div className="p-6"><Loading /></div>}>{content}</Suspense>
       </EditorBoundary>
     </TenantScope>
   }
