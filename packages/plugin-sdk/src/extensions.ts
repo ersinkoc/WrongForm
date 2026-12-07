@@ -1,5 +1,5 @@
 import type { ContributionIssue } from '@wrongform/engine'
-import type { FormSchema, Text } from '@wrongform/schema'
+import type { FormSchema, NodeType, Text } from '@wrongform/schema'
 import type { AiFeature } from './ai.js'
 import type { ServerContext } from './server.js'
 import type { ClientComponent, VldSchema } from './types.js'
@@ -59,9 +59,13 @@ export interface BuilderPanelDef<Props = unknown> {
   readonly component: ClientComponent<Props>
 }
 
+export interface BuilderLintContext {
+  isPii(type: NodeType, version: number): boolean
+}
+
 export interface BuilderLintDef {
   readonly name: string
-  run(schema: FormSchema): readonly ContributionIssue[]
+  run(schema: FormSchema, context?: BuilderLintContext): readonly ContributionIssue[]
 }
 
 export interface NamedComponentRegistry {

@@ -1,5 +1,5 @@
 import { nodeIdSchema, paletteLabel } from '@wrongform/builder-core'
-import type { FormSchema, Node, NodeId, PageId } from '@wrongform/builder-core'
+import type { BuilderField, FormSchema, Node, NodeId, PageId } from '@wrongform/builder-core'
 import type { BuilderLintDef } from '@wrongform/plugin-sdk/client'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Button, CloseIcon, Dialog, IconButton, PulseIcon } from '@wrongform/ui'
@@ -11,6 +11,7 @@ export type LoadBuilderSuggestions = (signal: AbortSignal) => Promise<{ readonly
 interface SuggestionsProps {
   readonly load: LoadBuilderSuggestions
   readonly schema: FormSchema
+  readonly fields: readonly BuilderField[]
   readonly label: (node: Node) => string
   readonly locale: string
   readonly locate: (id: NodeId) => void
@@ -39,7 +40,7 @@ export function Suggestions(props: SuggestionsProps) {
   </Dialog.Root>
 }
 
-function SuggestionList({ load, schema, t, label, locale, locate, choosePage }: SuggestionsProps) {
+function SuggestionList({ load, schema, fields, t, label, locale, locate, choosePage }: SuggestionsProps) {
   const [result, setResult] = useState<Awaited<ReturnType<LoadBuilderSuggestions>> | null>(null)
   const [retry, setRetry] = useState(0)
   useEffect(() => {
@@ -52,14 +53,18 @@ function SuggestionList({ load, schema, t, label, locale, locate, choosePage }: 
     return () => controller.abort()
   }, [load, retry])
 
+  const lintContext = useMemo(() => {
+    const pii = new Set(fields.filter(field => field.pii).map(field => `${field.id}@${field.version}`))
+    return { isPii: (type: string, version: number) => pii.has(`${type}@${version}`) }
+  }, [fields])
   const evaluated = useMemo(() => {
     let failed = false
     const issues = result?.rules.flatMap(rule => {
-      try { return rule.run(schema).map((issue, index) => ({ id: `${rule.name}/${index}`, issue })) }
+      try { return rule.run(schema, lintContext).map((issue, index) => ({ id: `${rule.name}/${index}`, issue })) }
       catch { failed = true; return [] }
     }) ?? []
     return { issues, failed }
-  }, [result, schema])
+  }, [result, schema, lintContext])
   if (!result) return <p role="status">{t('builder.suggestionsLoading')}</p>
   const { issues } = evaluated
   const failed = result.failed || evaluated.failed

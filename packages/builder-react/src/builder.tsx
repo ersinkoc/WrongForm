@@ -735,7 +735,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                     {comments.counts.total}
                   </span>}
                 </Button>
-                {loadSuggestions && <Suggestions load={loadSuggestions} schema={schema} locate={locate} focusField={focusField}
+                {loadSuggestions && <Suggestions load={loadSuggestions} schema={schema} fields={fields} locate={locate} focusField={focusField}
                   choosePage={choosePage} label={label} locale={locale} t={t} />}
                 <DraftCheck check={transport.checkDraft} rev={snapshot.rev} pending={pending.length > 0}
                   nodes={schema.nodes} label={label} locate={locate} focusField={focusField} t={t} />

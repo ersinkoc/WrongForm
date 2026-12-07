@@ -1,4 +1,4 @@
-import type { BuilderLintDef, FieldNode, FormSchema } from '@wrongform/plugin-sdk/client'
+import type { BuilderLintContext, BuilderLintDef, FieldNode, FormSchema } from '@wrongform/plugin-sdk/client'
 import { expect, test } from 'vitest'
 import setup from './builder.js'
 
@@ -22,14 +22,14 @@ function form(nodes: readonly Node[], pages: FormSchema['pages'] = [{ id: 'pg_fi
   }
 }
 
-function check(rule: string, schema: FormSchema) {
+function check(rule: string, schema: FormSchema, context?: BuilderLintContext) {
   const definition = rules.get(rule)
   if (!definition) throw new Error(`Missing registered lint ${rule}`)
-  return definition.run(schema)
+  return definition.run(schema, context)
 }
 
-test('registers five distinct checks and reports absent labels in the default language', () => {
-  expect([...rules.keys()]).toEqual(['missing-label', 'duplicate-label', 'long-page', 'hidden-required', 'single-select-option'])
+test('registers the core checks and reports absent labels in the default language', () => {
+  expect([...rules.keys()]).toEqual(['missing-label', 'duplicate-label', 'long-page', 'hidden-required', 'single-select-option', 'missing-consent', 'unrounded-money'])
   const hidden = text(2, { type: 'core-fields/hidden', label: {} })
   const schema = form([text(1, { label: { en: '  ', tr: 'Ad' } }), hidden, text(3), text(4, { label: {} })],
     [{ id: 'pg_first', children: ['nd_1', hidden.id, 'nd_3', 'nd_missing'] }])
@@ -76,4 +76,41 @@ test('flags a standard dropdown only when one valid static choice is the entire 
     select(6, { options: [...options, { value: 'red', label: { en: 'Red' } }] }), select(7, { options: [{ value: 'blue' }] }),
     text(8, { props: { options } }), select(9, { options: [] }), select(10, { options: [{ value: '', label: { en: 'Empty key' } }] }),
   ])).map(issue => issue.path)).toEqual([['nodes', 'nd_1', 'props', 'options'], ['nodes', 'nd_2', 'props', 'options']])
+})
+
+test('points to the first reachable sensitive field when no usable consent is available', () => {
+  const hiddenContact = text(1, { sensitive: true, logic: { visible: '(false)' } })
+  const contact = text(2, { type: 'account/contact', typeVersion: 2 })
+  const note = text(3, { sensitive: true })
+  const consent = (patch: Partial<FieldNode> = {}) => text(4, { type: 'core-fields/checkbox', props: { text: { en: 'I agree to share my contact details.' } }, ...patch })
+  const section: Node = { id: 'nd_section', kind: 'section', type: 'core-fields/section', typeVersion: 1,
+    props: {}, layout: { span: 12 }, children: ['nd_4'], logic: { enabled: 'false' } }
+  const context: BuilderLintContext = { isPii: (type, version) => type === 'account/contact' && version === 2 }
+
+  expect(check('missing-consent', form([hiddenContact, contact, note]), context).map(issue => issue.path)).toEqual([['nodes', contact.id]])
+  expect(check('missing-consent', form([hiddenContact, { ...contact, typeVersion: 1 }]), context)).toEqual([])
+  expect(check('missing-consent', form([note]), undefined)).toHaveLength(1)
+  expect(check('missing-consent', form([contact, consent({ props: { text: { tr: 'Onaylıyorum' } } })]), context)).toHaveLength(1)
+  expect(check('missing-consent', form([contact, consent(), section], [{ id: 'pg_first', children: [contact.id, section.id] }]), context)).toHaveLength(1)
+  expect(check('missing-consent', form([contact, consent({ logic: { readonly: true } })]), context)).toHaveLength(1)
+  expect(check('missing-consent', form([contact, consent()], [
+    { id: 'pg_first', children: [contact.id] }, { id: 'pg_hidden', visible: 'false', children: ['nd_4'] },
+  ]), context)).toHaveLength(1)
+  expect(check('missing-consent', form([contact, consent()]), context)).toEqual([])
+})
+
+test('asks for rounding only when valid money formulas leave fractional arithmetic unprotected', () => {
+  const formula = (n: number, value: string, type: FieldNode['type'] = 'core-fields/computed', display = 'money') =>
+    text(n, { type, props: { display }, logic: { value } })
+  expect(check('unrounded-money', form([
+    formula(1, 'amount(price) / 3'),
+    formula(2, 'amount(price) * 0.1', 'core-fields/money'),
+    formula(3, 'round(amount(price) / 3, 2)'),
+    formula(4, 'money(amount(price) * 0.1, "EUR")'),
+    formula(5, 'price'),
+    formula(6, 'price /'),
+    formula(7, 'price / 3', 'core-fields/computed', 'number'),
+    formula(8, 'condition ? round(price / 3, 2) : price / 4'),
+    formula(9, 'price + 10'),
+  ])).map(issue => issue.path)).toEqual([1, 2, 8].map(n => ['nodes', `nd_${n}`, 'logic', 'value']))
 })

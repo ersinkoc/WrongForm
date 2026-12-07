@@ -58,7 +58,7 @@ export async function loadBuilderLints(signal: AbortSignal, formId: string, tena
         const local = definition.name.startsWith(pluginId + '/') ? definition.name.slice(pluginId.length + 1) : definition.name
         if (!lintName.test(local) || typeof definition.run !== 'function') return
         const name = `${pluginId}/${local}`
-        rules.set(name, { name, run: schema => lintIssues.parse(definition.run(schema)).map(({ path, ...issue }) => ({
+        rules.set(name, { name, run: (schema, context) => lintIssues.parse(definition.run(schema, context)).map(({ path, ...issue }) => ({
           ...issue, ...(path && { path }),
         })) })
       } } }))

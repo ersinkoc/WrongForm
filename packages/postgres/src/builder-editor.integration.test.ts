@@ -549,6 +549,22 @@ async function checkSuggestions(page: Page, canvas: Locator, saved: Locator, rem
   await browserExpect(saved).toBeVisible()
   await suggestions.click()
   await browserExpect(dialog.getByRole('status')).toHaveText('No suggestions for this draft.')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Add Email address', exact: true }).press('Enter')
+  await expect.poll(async () => Object.values((await savedEditorDraft(remote)).schema.nodes).some(node => node.type === 'core-fields/email')).toBe(true)
+  const withEmail = await savedEditorDraft(remote)
+  const email = Object.values(withEmail.schema.nodes).find(node => node.type === 'core-fields/email') ?? expect.unreachable('Expected an email field')
+  expect(await remote.submit({ txId: newId('tx'), baseRev: Number(withEmail.rev), source: 'user', ops: [
+    { opId: newId('op'), op: { kind: 'node.unset', nodeId: email.id, path: ['sensitive'] } },
+  ] }, AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { rejected: [] } })
+  await suggestions.click()
+  await browserExpect(dialog.getByText('Review how this form explains and asks for consent to collect personal data.', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Add Consent checkbox', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+  await suggestions.click()
+  await browserExpect(dialog.getByRole('status')).toHaveText('No suggestions for this draft.')
+
   const publicationCheck = await remote.checkDraft(AbortSignal.timeout(10_000))
   if (!publicationCheck.success) expect.unreachable('Expected the publication checks to run')
   expect(publicationCheck.data.issues.some(issue => issue.code.startsWith('core-lints.'))).toBe(false)

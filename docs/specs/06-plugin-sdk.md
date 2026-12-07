@@ -197,6 +197,8 @@ Tekrar içindeki doğrulamada `FieldValidationContext.siblingValues?.()` aynı g
 | `httpRoutes` | server | `route(method, path, handler, opts)` | `/api/v1/plugins/<id>/...` altında |
 | `jobs` | server | `define(name, schema, handler, opts)` | |
 
+`BuilderLintDef.run(schema, context?)` isteğe bağlı `context.isPii(type, version)` ile editöre gelen etkin alan kataloğunun tam sürümündeki PII işaretini sorgulayabilir. Önceki tek parametreli katkılar aynı biçimde çalışır.
+
 `storage.createLocal(root)` yalnız sunucunun yerel sürücü fabrikasını bağladığı çekirdek adaptörde vardır. Genel dosya sistemi veya dizin yetkisi vermez. Bkz. [ADR 0333](../adr/0333-local-stream-storage.md).
 
 `antivirus.scanClamAv(stream, endpoint)`, yalnız sunucunun eşlediği çekirdek tarayıcıya verilir. Bağlı işlev ClamAV bayt akışını ve tarama sonucunu kapsar. Bkz. [ADR 0356](../adr/0356-clamav-instream-transport.md).

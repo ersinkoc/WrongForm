@@ -152,6 +152,7 @@ Düzenleyicide düzenlenebilen her kök alan koşulu için doğal dil iletişim 
 - Kural tabanlı (AI'sız, her zaman açık) lint'ler `builderLints` registry'sinde: etiketsiz alan, 30+ alanlı tek sayfa, PII toplayan formda KVKK/GDPR onayı yok, `round`suz para hesabı, `required` ama `visible` koşulu her zaman false, seçeneği tek olan select, tekrar eden etiketler.
 - `core-lints` MVP denetimleri yalnız sayfa ağacında bulunan alanları tarar. Boş etiket ve tekrar eden etiketlerde etkin formun varsayılan etiketi kullanılır. Aynı sayfadaki etiketler çevre boşluğu, yinelenen boşluk, Unicode normalizasyonu ve varsayılan dilde büyük/küçük harf farkı giderilerek karşılaştırılır. Gizli veri alanları etiket ve sayfa uzunluğu denetimine girmez. Sayfada en çok 30 görünür türde alan önerilir; repeat şablonundaki her alan bir kez sayılır. Sabit görünürlük ve zorunluluk yalnız WFX boolean sabitlerinden saptanır. Başka değere izin vermeyen, dinamik kaynağı veya seçeneği süzen ifadesi bulunmayan tek seçenekli standart select için öneri üretilir. Bunlar öneri olarak kalır ve yayımlama doğrulamasını etkilemez. Bkz. [ADR 0609](../../adr/0609-core-builder-lint-rules.md).
 - Form editöründeki Öneriler iletişim kutusu, etkin kuruluşa ait `builderLints` katkılarını gerektiğinde yükler ve açık taslağı tarayıcıda inceler. Yeni ve demo kuruluşlarda paketli `core-lints` varsayılan olarak etkinleştirilir. Kullanıcı bir önerinin alanına veya sayfasına gidebilir ve yerel taslak değiştikçe sonuç güncellenir. Eklenti yükleme hatası editörü etkilemez ve yeniden denenebilir. AI erişim izni gerekmez. Bkz. [ADR 0612](../../adr/0612-live-structural-builder-suggestions.md).
+- Gizlilik önerisi, sayfa ağacında etkin kalabilen hassas veya katalogda PII olarak işaretli alanları tarar. Formda gösterilebilen ve varsayılan dilde metni olan onay kutusu bulunmazsa ilk hassas alana yönlendirir. Para hesaplama önerisi yalnız para alanındaki veya para gösterimli hesaplanan alandaki geçerli WFX çarpma ve bölmelerini tarar. WFX `round` ve para birimi hassasiyetini uygulayan `money` çağrıları korur. Bkz. [ADR 0617](../../adr/0617-privacy-and-money-builder-suggestions.md).
 - AI incelemesi (isteğe bağlı düğme): model, formu kategori bazlı öneriler listesi olarak döner: `{ id, category: 'validation' | 'clarity' | 'privacy' | 'accessibility' | 'structure', severity, message, ops?: Op[] }`. Op içeren öneriler hayalet olarak gösterilir ve tek tek uygulanır.
 
 #### d) Çeviri (`builder.translate`)
@@ -528,6 +529,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - İş: doğrulanmış ve etkin builder lint paketlerini form editöründe yükle. Yerel taslak için önerileri Türkçe ve İngilizce göster. Alan ve sayfa hedeflerini mevcut editör gezinmesine bağla.
 - Kabul kriterleri: Etkin kuruluşun önerileri gerçek Chromium akışında görülür, alan etiketinin düzenlenmesiyle kaybolur ve yayın doğrulaması değişmez. Hatalı veya kapalı bir eklenti editörün açılışını engellemez. Model isteği gönderilmez.
 - Doğrulama: Gerçek PostgreSQL üzerinde üretim ve Vite kipinde iki Chromium akışı yeniden denemeyi, canlı taslağı, yetkiyi ve yayın denetiminden bağımsızlığı doğruladı. Yeni kuruluş varsayılanı gerçek PostgreSQL ile sınandı. 2391 genel ve altı süre testi geçti.
+
+### P5-T07c — Gizlilik ve para hesabı için yerel önerileri tamamla
+- [ ] Durum
+- Bağımlılık: P5-T07b
+- Referans: §2.4.c, `05 §5`, `06 §4`, ADR 0617
+- Dosyalar: `plugins/core-lints/src/builder*`, SDK builder lint sözleşmesi, editör katalog bağlantısı
+- Kabul kriterleri: Hassas alan işareti ile etkin tip ve sürümün PII işareti tanınır. Kullanılamayan onay kutusu öneriyi kaldırmaz. Geçerli onay metni yeterlidir. Yuvarlanmayan çarpma ve bölmeler para hesabında öneri verir. Korunan hesap, basit değer ve ayrıştırılamayan ara taslak öneri üretmez.
 
 ### P5-T08 — Çeviri
 - [ ] Durum
