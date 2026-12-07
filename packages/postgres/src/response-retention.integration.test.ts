@@ -86,6 +86,36 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('applies the published 
       const suspendedPublication = await version(suspendedForm, 1, deletion, suspended)
       await publish(suspendedForm, suspendedPublication, suspended)
       const suspendedResponse = await response(suspendedForm, suspendedPublication, 1, 49, suspended)
+      const softDeleted = await response(formId, deletePublication, 3, 47)
+      const addInsight = (organization: string, submissionId: string, kind: string) =>
+        database.withTenant(organization, tx => tx.query(`
+          INSERT INTO core.submission_insights (id, tenant_id, submission_id, kind, data, model, job_id)
+          VALUES ($1,$2,$3,$4,$5,'fixture-model',$6)
+        `, [newId('job'), organization, submissionId, kind, { value: personal }, newId('job')]))
+      const insights = (organization: string) => database.withTenant(organization, tx => tx.query(
+        'SELECT submission_id FROM core.submission_insights ORDER BY submission_id',
+      ))
+      for (const id of [due, anonymized, recent, archivedResponse, softDeleted]) await addInsight(tenantId, id, 'summary')
+      await addInsight(tenantId, anonymized, 'extract')
+      await addInsight(tenantId, due, 'classification')
+      await addInsight(suspended, suspendedResponse, 'summary')
+      await expect(addInsight(suspended, anonymized, 'summary')).rejects.toMatchObject({ code: '23503' })
+      await database.withTenant(tenantId, tx => tx.query(
+        'UPDATE core.submissions SET deleted_at = now() WHERE tenant_id = $1 AND id = $2', [tenantId, softDeleted],
+      ))
+      expect(await insights(tenantId)).toEqual([due, due, anonymized, anonymized, recent, archivedResponse, softDeleted]
+        .sort().map(submission_id => ({ submission_id })))
+      await expect(database.withPlatform('jobs', async tx => {
+        await tx.query('UPDATE core.submissions SET anonymized_at = now() WHERE tenant_id = $1 AND id = $2', [tenantId, anonymized])
+        expect(await tx.query('SELECT id FROM core.submission_insights WHERE tenant_id = $1 AND submission_id = $2', [tenantId, anonymized])).toEqual([])
+        await tx.query('DELETE FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, recent])
+        expect(await tx.query('SELECT id FROM core.submission_insights WHERE tenant_id = $1 AND submission_id = $2', [tenantId, recent])).toEqual([])
+        throw new Error('Test rollback')
+      })).rejects.toThrow('Test rollback')
+      expect(await pool.query('SELECT anonymized_at FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, anonymized]))
+        .toEqual([{ anonymized_at: null }])
+      expect(await pool.query('SELECT kind FROM core.submission_insights WHERE tenant_id = $1 AND submission_id = $2 ORDER BY kind', [tenantId, anonymized]))
+        .toEqual([{ kind: 'extract' }, { kind: 'summary' }])
 
       const templateId = newId('dt')
       await database.withTenant(tenantId, async tx => {
@@ -176,6 +206,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('applies the published 
         [tenantId, documentId])).toEqual([{ revoked: true }])
       expect(await local.head(pdf.storageKey)).not.toBeNull()
       expect(await local.head(anonymousFile.storageKey)).toBeNull()
+      await expect(addInsight(tenantId, anonymized, 'summary')).rejects.toMatchObject({ code: '23503' })
 
       await publish(formId, await version(formId, 2))
       storageAvailable = true
@@ -189,6 +220,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('applies the published 
       expect(await pool.query('SELECT id FROM core.documents')).toEqual([])
       expect(await pool.query('SELECT id FROM core.files WHERE id = ANY($1::text[])', [[pdf.id, attachmentToDelete.id]])).toEqual([])
       expect(await pool.query('SELECT id FROM core.submissions WHERE id = $1', [due])).toEqual([])
+      expect(await insights(tenantId)).toEqual([recent, archivedResponse, softDeleted].sort().map(submission_id => ({ submission_id })))
+      expect(await insights(suspended)).toEqual([{ submission_id: suspendedResponse }])
       const keep = [recent, noCurrentRule, changedRule, archivedResponse, suspendedResponse].sort()
       expect(await pool.query(`SELECT id, "values", anonymized_at FROM core.submissions
         WHERE id = ANY($1::text[]) ORDER BY id`, [keep])).toEqual(keep.map(id => ({

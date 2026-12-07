@@ -71,6 +71,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms, anonymizes, 
       const selected = await submit(1, email, exclusive, email)
       const second = await submit(2, email, shared)
       const retained = await submit(3, 'other@example.test', shared)
+      for (const submissionId of [selected, second, retained]) {
+        await database.withTenant(tenantId, tx => tx.query(`
+          INSERT INTO core.submission_insights (id,tenant_id,submission_id,kind,data,model,job_id)
+          VALUES ($1,$2,$3,'summary',$4,'fixture-model',$5)
+        `, [newId('job'), tenantId, submissionId, { summary: answer }, newId('job')]))
+      }
       await pool.query(`
         INSERT INTO core.submission_events (id,tenant_id,submission_id,type,actor,data)
         VALUES ($1,$2,$3,'note','{"type":"user","id":"fixture"}',$4)
@@ -181,6 +187,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms, anonymizes, 
       expect(await database.withTenant(newId('tnt'), tx => tx.query('SELECT core.apply_privacy_erasure($1,$2,$3) AS applied',
         [tenantId, id, typeof active.eventId === 'string' ? active.eventId : expect.unreachable('Expected the erasure event')]))).toEqual([{ applied: false }])
       await expect(job.handle(active, signal)).rejects.toThrow('Temporary object store failure')
+      expect(await pool.query('SELECT submission_id FROM core.submission_insights WHERE tenant_id = $1', [tenantId]))
+        .toEqual([{ submission_id: retained }])
       expect(await local.head(removedFirst.storageKey)).toBeNull()
       expect(await local.head(stopAt.storageKey)).not.toBeNull()
       expect((await request(`/api/v1/files/${stopAt.id}/url`)).status).toBe(404)

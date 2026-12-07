@@ -1,0 +1,23 @@
+import { sql } from 'drizzle-orm'
+import { check, foreignKey, index, jsonb, text } from 'drizzle-orm/pg-core'
+import { core, tenantPolicy, timestamptz } from './common.js'
+import { submissions } from './submissions.js'
+
+export const submissionInsights = core.table('submission_insights', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull(),
+  submissionId: text('submission_id').notNull(),
+  kind: text('kind', { enum: ['extract', 'summary', 'classification'] }).notNull(),
+  data: jsonb('data').notNull(),
+  model: text('model').notNull(),
+  jobId: text('job_id').notNull(),
+  appliedAt: timestamptz('applied_at'),
+  appliedBy: text('applied_by'),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+}, table => [
+  check('submission_insights_kind_check', sql`${table.kind} IN ('extract', 'summary', 'classification')`),
+  foreignKey({ name: 'submission_insights_tenant_id_submission_id_fkey', columns: [table.tenantId, table.submissionId],
+    foreignColumns: [submissions.tenantId, submissions.id] }).onDelete('cascade'),
+  index('submission_insights_response_idx').on(table.tenantId, table.submissionId),
+  tenantPolicy(table.tenantId),
+]).enableRLS()

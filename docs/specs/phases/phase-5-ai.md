@@ -105,6 +105,8 @@ core.submission_insights (
 )
 ```
 
+Analiz tablosunda kuruluş RLS’si ve `(tenant_id, submission_id)` yabancı anahtarı bulunur. Kalıcı silme yabancı anahtar üzerinden, anonimleştirme aynı işlemdeki tetikleyiciyle ilgili analizleri kaldırır. Analiz eklenirken yanıt kilitlenir ve anonimleştirilmiş yanıt reddedilir. Arşivleme ve geri alınabilir silme analiz kayıtlarını korur. Bkz. [ADR 0614](../../adr/0614-submission-insight-retention.md).
+
 Sohbet kayıtları kuruluş, kullanıcı ve konuya göre sorgulanır. Revizyon, eşzamanlı yazma denetiminin temelidir. RLS ve uygulama sorgusundaki kapsam birlikte uygulanır. Bkz. [ADR 0589](../../adr/0589-ai-thread-storage.md).
 
 Builder sohbeti kullanıcı ve form için güncel konuşmayı açar. Sunucu geçmişin son altı turunu model bağlamına verir. Bir tur, doğrulanmış terminal olayından önce iki mesajıyla birlikte kaydedilir. Tek seferlik API çağrıları sunucu geçmişi istemeden önceki sözleşmeyle çalışır. Bkz. [ADR 0593](../../adr/0593-persistent-builder-chat.md).
@@ -1241,10 +1243,12 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Kuruluş RLS, eski revizyon, ayrı dosya, tarama ve anonimleştirilmiş yanıt yalıtımı dahil dokuz test geçti.
 
 ### P5-T10g — Türetilmiş yanıt analizinin saklama yaşam döngüsü
-- [?] Durum
+- [x] Durum
 - Bağımlılık: P5-T10c
 - Referans: §2.3, §2.4.f, ADR 0614
-- Kabul kriterleri: Kalıcı silme ve anonimleştirmede aynı kuruluş ve yanıtın analiz kayıtları tek işlemde kaldırılır. Arşivleme, geri alınabilir silme ve içeriksiz model deneme kayıtları bu kapsamın dışındadır. İnsan onayı beklenir.
+- Dosyalar: çekirdek migration, yanıt saklama ve GDPR erasure PostgreSQL testleri
+- Kabul kriterleri: Kalıcı silme ve anonimleştirmede aynı kuruluş ve yanıtın analiz kayıtları tek işlemde kaldırılır. Anonimleştirilen yanıta geç sonuç yazılamaz. Arşivleme, geri alınabilir silme ve içeriksiz model deneme kayıtları korunur.
+- Doğrulama: Gerçek PostgreSQL üzerinde zamanlı saklama, GDPR anonimleştirme, işlem geri alma, kuruluş yalıtımı, arşiv ve geri alınabilir silme denetimleri geçti.
 
 ### P5-T10i — Form ayarlarında belge çıkarım planı düzenle
 - [x] Durum
@@ -1301,6 +1305,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: gelen kutusu analiz ve yanıt düzenleyicisi, Türkçe ve İngilizce dizgiler, tarayıcı testi
 - Kabul kriterleri: Yalnız düzenleme yetkisi olan kullanıcı öneriyi aynı yanıt revizyonu için inceleyebilir. Kilitli, gizli ve devre dışı alanlar korunur. İstek yalnız kullanıcı normal düzenleyicide Kaydet’e bastığında gönderilir.
 - Doğrulama: 18 Chromium testi geçti. 390 pikselde düzenleme yetkisi, yeni ETag, kilitli ve gizli alanlar ve yalnız Kaydet’te gönderilen güncelleme sınandı.
+
+### P5-T10p — Manuel özeti yerel Ollama ile doğrula
+- [x] Durum
+- Bağımlılık: P5-T10c, P5-T10k
+- Referans: §2.4.f, §4, ADR 0670
+- Dosyalar: `packages/postgres/src/submission-analysis.integration.test.ts`
+- Kabul kriterleri: Sentetik bir yanıtın yayımlanmış özet ayarıyla, PostgreSQL oturumu ve gerçek yerel model üzerinden `no-store` önizleme döner. Konu ve kelime sınırı doğrulanır. Seçilmeyen metin sonuçta görünmez. Yanıt değerleri ve revizyonu korunur.
+- Doğrulama: Bulut erişimi kapalı Ollama ve Qwen3 4B ile HTTP önizlemesi geçti. Aynı koşuda erişim ve revizyon regresyonu doğrulandı.
 
 ### P5-T11 — Veriye soru sorma
 - [x] Durum
@@ -1506,4 +1518,4 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - [x] §2.6 tablosundaki tüm eval eşikleri referans modelde sağlanıyor. Raporlar `docs/ai-evals/` altında. Form üretimi ve düzenlemede 58/60 öneri geçerli, 53/60 beklenti eşleşti.
 - [x] PII koruma testleri yeşil (P5-T02, P5-T11). Paketli koruyucu ve PostgreSQL akışında yedi test geçti. 60 kayıtlı toplama vakasının tamamı eşleşti ve sağlayıcı sınırında ham veri işareti görülmedi.
 - [x] Tenant kotası ve maliyet raporu çalışıyor (P5-T12).
-- [ ] Tamamen yerel (Ollama) kurulumda builder AI ve submission AI çalışıyor (eşikler yerel model için ayrı raporlanır).
+- [x] Tamamen yerel (Ollama) kurulumda builder AI ve submission AI çalışıyor. Form oluşturma ve düzenleme P5-T04c2, yanıt sınıflandırma P5-T10e2, belge çıkarımı P5-T10h2 ve manuel HTTP özeti P5-T10p ile doğrulandı.
