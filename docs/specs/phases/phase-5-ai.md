@@ -174,6 +174,8 @@ Düzenleyicide düzenlenebilen her kök alan koşulu için doğal dil iletişim 
 
 Form + talimat ("antetli, resmi yazı biçiminde, sağ üstte tarih ve sayı") → `DesignedTemplate` JSON (vld şemasından JSON Schema ile) → doğrulama → tasarımcıda önizleme ile açılır.
 
+Öneri sunucusu etkin PDF tasarımcısının gerçek VLD şemasını ve bundan üretilen JSON Schema’yı kullanır. Sağlayıcı çıktısı yeniden VLD ile ayrıştırılır ve şablonun varlık planı okunur. Model yalnız kayıtlı form şeması ve talimatı görür. Kullanılabilir bir gövde gerekir. Keyfi yükleme kimliği yerine vitrin logosu ve form alanı bağlamı kullanılır. Üç geçersiz yanıt öneriyi durdurur. Bkz. [ADR 0628](../../adr/0628-ai-pdf-layout-proposal.md).
+
 #### f) Submission AI (`submission.extract|summarize|classify`)
 
 Form başına `settings.ai` yapılandırması (şemaya eklenir, `04 §4`):
@@ -629,6 +631,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: `apps/server/src/services/ai/template.ts`, `plugins/pdf-designer/src/builder/ai-generate.tsx`
 - İş: üretim, doğrulama, tasarımcıda açma.
 - Kabul kriterleri: 10 talimatlık sette üretilen şablonların tamamı şemadan geçer ve render olur.
+
+### P5-T09a — Etkin PDF tasarım şemasından düzen öner
+- [ ] Durum
+- Bağımlılık: P5-T03c1, P5-T03e, P4-T06j
+- Referans: §2.4.e, `phase-4 §2.4`, ADR 0628
+- Dosyalar: `apps/server/src/services/ai/{template,template.test,prompts/template.generate/1.md}`
+- Kabul kriterleri: Model etkin eklentinin JSON Schema açıklamasını görür. Geçersiz yerleşim, boş gövde ve tanınmayan yükleme kimliği öneri olamaz. Yalnız tamamlanmış geçersiz çağrı yeniden denenir. Taslak ve şablon kaydı üretilmez.
 
 ### P5-T10 — Submission AI
 - [ ] Durum
