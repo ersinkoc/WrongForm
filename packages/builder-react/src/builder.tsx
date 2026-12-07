@@ -1,5 +1,5 @@
-import { createBuilderStore, emptyOperators, explainRuleSource, invalidValidatorExpressions, managedValueExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planFieldKey, planFieldType, planNodeProperties, planPageFlow, readBuilderClipboard, repeatedFields, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, textSchema, validateFieldRule, validateValueExpression, validatorsForField, validPrintLabel, writeBuilderClipboard } from '@wrongform/builder-core'
-import type { BuilderDraft, BuilderField, BuilderValidator, FormSchema, LogicGraphNode, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, PreviewScenario, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
+import { createAiRuleTransaction, createBuilderStore, emptyOperators, explainRuleSource, invalidValidatorExpressions, managedValueExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planFieldKey, planFieldType, planNodeProperties, planPageFlow, readBuilderClipboard, repeatedFields, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, textSchema, validateFieldRule, validateValueExpression, validatorsForField, validPrintLabel, writeBuilderClipboard } from '@wrongform/builder-core'
+import type { AiRuleProposal, AiRuleRequest, BuilderDraft, BuilderField, BuilderValidator, FormSchema, LogicGraphNode, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, PreviewScenario, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { packBlockSelection, planBlockDetach, planBlockInsertion, planBlockUpdate } from '@wrongform/builder-core'
 import type { BlockCatalogEntry, KeyRename } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
@@ -65,6 +65,7 @@ export interface BuilderProps {
   readonly loadSuggestions?: LoadBuilderSuggestions
   readonly scenarioScope?: string
   readonly canEdit: boolean
+  readonly requestAiRule?: (input: AiRuleRequest, signal: AbortSignal) => Promise<AiRuleProposal>
   readonly requestAiEdit?: RequestAiEdit
   readonly requestAiChat?: RequestAiChat
   readonly loadAiConversation?: LoadAiConversation
@@ -125,7 +126,7 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
   })
 }
 
-export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, media, loadNotificationDirectory, loadDatasets, loadSuggestions, scenarioScope, canEdit, requestAiEdit, requestAiChat, loadAiConversation, aiConversations, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview, loadPrintPreview, loadPrintTemplates, printDesignerHref }: BuilderProps) {
+export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, media, loadNotificationDirectory, loadDatasets, loadSuggestions, scenarioScope, canEdit, requestAiRule, requestAiEdit, requestAiChat, loadAiConversation, aiConversations, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview, loadPrintPreview, loadPrintTemplates, printDesignerHref }: BuilderProps) {
   const [notice, setNotice] = useState<'rejected' | 'history' | null>(null)
   const [failure, setFailure] = useState<TransportFailure | null>(null)
   const [publishedDuringSession, setPublishedDuringSession] = useState(false)
@@ -486,6 +487,19 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     : null
   const logic = selected && references && <FieldLogic logic={selected.logic} fields={references} locale={localeOfForm}
     explain={source => explainRuleSource(source, schema, locale)}
+    {...(edit && requestAiRule && { assistant: {
+      revision: snapshot.rev, field: label(selected), unavailable: draftBlocked,
+      ...(aiSettingsHref && { settingsHref: aiSettingsHref }),
+      propose: (setting, instruction, signal) => requestAiRule({ nodeId: selected.id, setting, rev: store.getSnapshot().rev, instruction }, signal),
+      apply(setting, proposal, description, settled) {
+        const current = store.getSnapshot()
+        if (current.rev !== proposal.rev || current.selection[0] !== selected.id || current.pending.length || current.recovery.length
+          || validateFieldRule(current.schema, selected.id, setting, proposal.expression, engineRegistry)) return false
+        return submitAiReview(createAiRuleTransaction(selected.id, setting, proposal, description), receipt => {
+          settled(Boolean(receipt?.applied.length && !receipt.rejected.length))
+        })
+      },
+    } })}
     {...(catalogField?.defaultValueExpression !== undefined && managedValueExpression(definition, selected.props) === undefined && { valueFormula: {
       source: selected.logic?.value ?? '',
       apply(value) {

@@ -143,6 +143,8 @@ Görsel düzenleyicinin desteklediği koşullar ve bunların mantıksal gruplar�
 
 İfade önerisi için istemci kaydedilen taslak revizyonunu, kök kapsamdaki alanı ve düzenlenen mantık ayarını gönderir. Sunucu aynı kuruluşta `ai:use` ile çalışma alanında `forms:edit` ister. İstek başında ve sonuç dönmeden önce taslak revizyonu doğrulanır. Modelin açıklaması istemciye aktarılmaz. Yalnız yeniden açıklanabilen, etkin alan kataloğuyla tip ve bağımlılık denetiminden geçen görünürlük, zorunluluk, etkinlik ve salt okunurluk koşulları yanıtlanır. Bu uç taslağa yazmaz. Bkz. [ADR 0611](../../adr/0611-ai-field-rule-proposals.md).
 
+Düzenleyicide düzenlenebilen her kök alan koşulu için doğal dil iletişim kutusu açılabilir. İletişim kutusu alanı ve ayarı adlandırır, açıklamayı WFX kaynağıyla birlikte gösterir ve ayrı bir onayla tek değişiklik önerir. Üretim iptal edilebilir. Onaya kadar değişen taslak için yeni öneri alınması gerekir. Sunucu kaydı tamamlanınca panel kapanır ve normal geri alma geçmişi güncellenir. Bkz. [ADR 0615](../../adr/0615-builder-rule-review.md).
+
 #### c) Öneri linter'ı (`builder.lint`)
 
 - Kural tabanlı (AI'sız, her zaman açık) lint'ler `builderLints` registry'sinde: etiketsiz alan, 30+ alanlı tek sayfa, PII toplayan formda KVKK/GDPR onayı yok, `round`suz para hesabı, `required` ama `visible` koşulu her zaman false, seçeneği tek olan select, tekrar eden etiketler.
@@ -479,6 +481,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - İş: doğrulanmış tek WFX koşulu ve sunucudan üretilen açıklamayı yetkili uçtan dön. Geçersiz model önerisi için iki düzeltme hakkı ver.
 - Kabul kriterleri: Hatalı veya döngüsel koşul kaydedilmez. Üç geçersiz model çıktısı sonunda deneme durur. Yetkisiz ve eski revizyonlar modeli çağırmaz. Eşzamanlı taslak değişikliği eskimiş öneriyi döndürmez. Kabul edilen çıktı istemciye bir öneri olarak kalır.
 - Doğrulama: Üç odaklı model döngüsü ve gerçek PostgreSQL HTTP akışı geçti. 2382 genel test ve altı süre testi geçti.
+
+### P5-T06c — Kuralı tarif et, incele ve açıkça uygula
+- [ ] Durum
+- Bağımlılık: P5-T06b
+- Referans: §2.4.b, ADR 0615
+- Dosyalar: builder rule paneli ve `logic/describe-rule.tsx`, ortak AI kural işlem üreticisi, yönetim istemcisi ve yerelleştirme, builder Chromium testleri
+- İş: mevcut mantık ayarında tarif, WFX önizleme ve ayrı uygulama adımı sağla. Taslak revizyonu değişince onayı kapat.
+- Kabul kriterleri: Yalnız yetkili kullanıcı doğal dil işlevini görür. Öneri kaydetmeden okunabilir ve eski öneri uygulanamaz. Kabul sonrası bir `source: ai` işlemi yazılır ve geri alınabilir.
 
 ### P5-T07 — Öneri linter'ı
 - [ ] Durum

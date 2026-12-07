@@ -560,6 +560,54 @@ async function checkSuggestions(page: Page, canvas: Locator, saved: Locator, rem
   expect(modelRequests).toBe(0)
 }
 
+async function checkRuleAssistant(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+  await canvas.getByRole('button', { name: 'Select Short text', exact: true }).click()
+  await page.getByRole('tab', { name: 'Logic', exact: true }).click()
+  const original = await savedEditorDraft(remote)
+  const field = Object.values(original.schema.nodes).find(node => node.kind === 'field')
+  if (!field) expect.unreachable('Expected the field used by the rule assistant')
+  const calls: unknown[] = []
+  await page.route(/\/api\/v1\/forms\/[^/]+\/ai\/rule$/u, async route => {
+    const request: unknown = route.request().postDataJSON()
+    calls.push(request)
+    const rev = v.object({ rev: v.number() }).parse(request).rev
+    await route.fulfill({ json: { rev, expression: 'false', explanation: 'Always false.' } })
+  })
+  await page.getByRole('button', { name: 'Describe with AI', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Describe a rule', exact: true })
+  const instruction = dialog.getByRole('textbox', { name: 'Describe the condition', exact: true })
+  const generate = dialog.getByRole('button', { name: 'Propose rule', exact: true })
+  const apply = dialog.getByRole('button', { name: 'Apply rule', exact: true })
+  const request = { rev: Number(original.rev), nodeId: field.id, setting: 'visible', instruction: 'Hide the field.' }
+  await instruction.fill(request.instruction)
+  await generate.click()
+  await browserExpect(dialog.getByText('Always false.', { exact: true })).toBeVisible()
+  expect(calls).toEqual([request])
+  expect((await savedEditorDraft(remote)).rev).toBe(original.rev)
+  const renamed = await remote.submit({ txId: newId('tx'), baseRev: Number(original.rev), source: 'user', ops: [
+    { opId: newId('op'), op: { kind: 'node.set', nodeId: field.id, path: ['label', 'en'], value: 'Notes' } },
+  ] }, AbortSignal.timeout(10_000))
+  expect(renamed).toMatchObject({ success: true, data: { rejected: [] } })
+  await browserExpect(apply).toBeDisabled()
+  await browserExpect(dialog.getByRole('alert')).toHaveText('The draft changed. Request a new rule to continue.')
+  await dialog.getByRole('button', { name: 'Edit description', exact: true }).click()
+  await browserExpect(instruction).toHaveValue(request.instruction)
+  await generate.click()
+  await browserExpect(apply).toBeEnabled()
+  expect(calls).toEqual([request, { ...request, rev: Number(original.rev + 1n) }])
+  await apply.click()
+  await browserExpect(dialog).toHaveCount(0)
+  await browserExpect(saved).toBeVisible()
+  const applied = await savedEditorDraft(remote)
+  expect(applied.rev).toBe(original.rev + 2n)
+  expect(applied.schema.nodes[field.id]?.logic?.visible).toBe('false')
+  await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[field.id]?.logic?.visible).toBeUndefined()
+  return Number(applied.rev)
+}
+
 async function checkLogicGraph(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
   page.setDefaultTimeout(7500)
   const fieldLabel = page.getByRole('textbox', { name: 'Field label', exact: true })
@@ -2992,6 +3040,7 @@ const editorCases = [
   ['production', 'bulk sharing'],
   ['production', 'ai generation'], ['vite', 'ai generation'],
   ['production', 'ai command'], ['vite', 'ai command'],
+  ['production', 'ai rule'], ['vite', 'ai rule'],
   ['production', 'ai chat'], ['vite', 'ai chat'],
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
   ['production', 'layout history'], ['vite', 'layout history'],
@@ -3083,7 +3132,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
         `, [tenantId, plugins.map(plugin => plugin.id)])
         await pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2',
           [tenantId, roleId, scenario === 'reusable blocks' || scenario === 'block updates' ? ['blocks:manage'] :
-            scenario === 'ai generation' || scenario === 'ai command' || scenario === 'ai chat' ? ['ai:use'] : []])
+            scenario === 'ai generation' || scenario === 'ai command' || scenario === 'ai chat' || scenario === 'ai rule' ? ['ai:use'] : []])
         const grantId = newId('wsg')
         const permissions = ['forms:read', 'forms:edit', 'forms:publish', 'forms:comment']
         if (scenario === 'template gallery' || scenario === 'ai generation') permissions.push('forms:create')
@@ -3341,6 +3390,13 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           if (scenario === 'ai command') {
             await checkAiCommand(page, canvas, remote, formId, tenantId, () => pool.query(
               'UPDATE core.roles SET permissions = ARRAY[]::text[] WHERE tenant_id = $1 AND id = $2', [tenantId, roleId]))
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'ai rule') {
+            const applied = await checkRuleAssistant(page, canvas, draft, remote)
+            expect(await pool.query('SELECT source, payload FROM core.form_ops WHERE tenant_id = $1 AND form_id = $2 AND rev = $3',
+              [tenantId, formId, applied])).toMatchObject([{ source: 'ai', payload: { kind: 'node.set', path: ['logic', 'visible'], value: 'false' } }])
             expect(errors).toEqual([])
             return
           }

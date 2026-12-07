@@ -3,6 +3,8 @@ import type { emptyOperators, Node, NodeId, RuleError, RuleField, RuleReference,
 import type { FormViewProps } from '@wrongform/renderer'
 import { Accordion, Button, Tabs } from '@wrongform/ui'
 import { useMemo, useState } from 'react'
+import { DescribeRule } from './logic/describe-rule.js'
+import type { RuleAssistant } from './logic/describe-rule.js'
 import { RuleExplanation } from './logic/rule-explanation.js'
 import { canEditVisualRule, VisualRuleForm } from './visual-rule-form.js'
 import { WfxField } from './wfx-field.js'
@@ -10,6 +12,7 @@ import type { WfxReferenceProps } from './wfx-field.js'
 
 interface FieldLogicProps {
   readonly logic: Node['logic']
+  readonly assistant?: RuleAssistant
   readonly fields: readonly RuleField[]
   readonly explain: (source: string) => string | undefined
   readonly emptyChecks: readonly (typeof emptyOperators)[number][]
@@ -38,7 +41,7 @@ interface RulePanelProps extends Omit<FieldLogicProps, 'logic' | 'apply' | 'valu
   readonly apply: (value: boolean | string) => RuleError | null
 }
 
-export function FieldLogic({ logic, fields, explain, emptyChecks, locale, references, highlightReference, apply, t, valueFormula }: FieldLogicProps) {
+export function FieldLogic({ logic, assistant, fields, explain, emptyChecks, locale, references, highlightReference, apply, t, valueFormula }: FieldLogicProps) {
   return <Accordion.Root type="single" collapsible defaultValue={valueFormula ? 'formula' : 'visible'}>
     {valueFormula && <Accordion.Item value="formula">
       <Accordion.Header><Accordion.Trigger>{t('builder.valueFormulaTitle')}</Accordion.Trigger></Accordion.Header>
@@ -51,7 +54,7 @@ export function FieldLogic({ logic, fields, explain, emptyChecks, locale, refere
       <Accordion.Header><Accordion.Trigger>{t(panel.title)}</Accordion.Trigger></Accordion.Header>
       <Accordion.Content>
         <RulePanel panel={panel} current={logic?.[panel.setting]} fields={fields} explain={explain} emptyChecks={emptyChecks} locale={locale} references={references}
-          highlightReference={highlightReference} t={t}
+          highlightReference={highlightReference} t={t} {...(assistant && { assistant })}
           apply={value => apply(panel.setting, value, t(panel.applyLabel))} />
       </Accordion.Content>
     </Accordion.Item>)}
@@ -90,6 +93,7 @@ function RulePanel(props: RulePanelProps) {
       <Tabs.Trigger value="visual" disabled={!canEditVisually}>{t('builder.ruleVisual')}</Tabs.Trigger>
       <Tabs.Trigger value="expression">{t('builder.ruleSource')}</Tabs.Trigger>
     </Tabs.List>
+    {props.assistant && <DescribeRule assistant={props.assistant} setting={panel.setting} title={t(panel.title)} label={t(panel.applyLabel)} t={t} />}
     {canEditVisually && <Tabs.Content value="visual">
       <VisualRuleForm key={String(current)} panel={panel} fields={fields} emptyChecks={emptyChecks} locale={props.locale}
         apply={props.apply} explain={props.explain} t={t} rule={rule} constant={constant} />

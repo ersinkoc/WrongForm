@@ -1,8 +1,9 @@
 import { analyzeForm, parseExpression, parseExpressionWithGroups, printExpression } from '@wrongform/engine'
 import type { EngineRegistry, Expression } from '@wrongform/engine'
 import { explainExpression } from '@wrongform/engine/explain-text'
-import { choicePropsSchema } from '@wrongform/schema'
-import type { FieldNode, FormSchema, NodeId, Option } from '@wrongform/schema'
+import { choicePropsSchema, newId } from '@wrongform/schema'
+import type { AiRuleProposal, FieldNode, FormSchema, NodeId, Option } from '@wrongform/schema'
+import type { Transaction } from '../ops/types.js'
 import { nodesInScope } from './scope.js'
 
 export const equalityOperators = ['==', '!='] as const
@@ -165,6 +166,12 @@ export function readRuleConstant(value: boolean | string | undefined): boolean |
 
 export function ruleStorageValue(setting: RuleSetting, value: string | boolean): string | boolean {
   return typeof value === 'boolean' && (setting === 'visible' || setting === 'enabled') ? String(value) : value
+}
+
+export function createAiRuleTransaction(nodeId: NodeId, setting: RuleSetting, proposal: AiRuleProposal, label: string): Transaction {
+  return { txId: newId('tx'), baseRev: proposal.rev, source: 'ai', label,
+    ops: [{ opId: newId('op'), op: { kind: 'node.set', nodeId, path: ['logic', setting], value: proposal.expression } }],
+  }
 }
 
 export function validateFieldRule(
