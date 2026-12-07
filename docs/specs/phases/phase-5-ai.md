@@ -159,6 +159,7 @@ Düzenleyicide düzenlenebilen her kök alan koşulu için doğal dil iletişim 
 
 - Hedef diller seçilir; tüm `Text` değerleri (etiket, açıklama, seçenekler, sayfa başlıkları, teşekkür metni, e-posta şablon metinleri formdaysa) 100'lük gruplar halinde çevrilir.
 - Korunacaklar: `{{ ... }}` interpolasyonları, markdown link hedefleri, tenant sözlüğü (`tenants.settings.ai.glossary: Array<{ source, target, locale }>`).
+- Kuruluş AI ayarlarında yöneticiler hedef dil, kaynak terim ve tercih edilen çeviri girer. Dil ve kaynak terim çifti başına tek karşılık bulunur. Model veya sağlayıcı değiştirildiğinde sözlük korunur. İstem yalnız çevrilen kaynakta bulunan ve hedef dile ait terimleri alır. Bkz. [ADR 0625](../../adr/0625-tenant-translation-glossary.md).
 - Doğrulama: her çeviride interpolasyon sayısı ve içeriği kaynağınkiyle aynı olmalı; değilse o metin tekrar istenir.
 - AI çevirisi doğrulanırken `parseInterpolation` ile ayrılan ifade kaynaklarının ve doğrudan `[metin](hedef)` bağlantı hedeflerinin değerleri ve tekrar sayıları karşılaştırılır. Çeviri sözcük sırasını ve bağlantının görünen metnini değiştirebilir. Hedefin yolu, parametreleri ve parçası aynen kalır. İki hata türü ayrı yeniden deneme bilgisi verir. Bkz. [ADR 0613](../../adr/0613-preserve-translation-tokens.md).
 - Ortak metin taraması varsayılan dildeki dolu metinleri seçer. Şema metinleri yerelleştirme denetiminin ortak yollarından gelir. Eklenti özellikleri yalnız etkin tip ve sürüm kataloğunda yerelleştirilmiş metin veya statik seçenek olarak tanımlandığında eklenir. Seçenek etiketleri ve açıklamaları çevrilebilir; değer, medya, veri kaynağı ve WFX kuralı yerinde kalır. İstek kimlikleri yol dizisinden türetilir. Mevcut hedef çeviriler incelemede karşılaştırma için saklanır. Bkz. [ADR 0618](../../adr/0618-builder-translation-sources.md).
@@ -597,6 +598,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Referans: §2.4.d, ADR 0624
 - Dosyalar: builder dil ayarları ve AI çeviri paneli, yönetim istemcisi, iki dilde metinler, Chromium
 - Kabul kriterleri: Yalnız yetkili kullanıcı seçenekleri görür. Öneri almadan kayıt oluşmaz. Kaynak ve düzenlenebilir öneri yan yana görünür, 390 pikselde alt alta yerleşir. Geçersiz veya eski öneri uygulanamaz. Yalnız seçilen geçerli metinler tek AI işlemi olur ve normal geri alma ile döner.
+
+### P5-T08g — Kuruluş çeviri sözlüğünü yönet
+- [ ] Durum
+- Bağımlılık: P5-T08e, P5-T12a
+- Referans: §2.4.d, `07 §4.8`, ADR 0625
+- Dosyalar: kuruluş AI ayarları HTTP şeması ve SDK, yönetim sözlük düzenleyicisi, PostgreSQL testi
+- Kabul kriterleri: Yalnız kuruluş yöneticisi sözlüğü yazar. ETag çakışması önceki ayarları korur. Yinelenen veya geçersiz terimler reddedilir. Model ve sağlayıcı seçimini güncellemek veya kapatmak sözlüğü silmez. İstemci sözlük değişikliklerini aynı ayar kaydından okur.
 
 ### P5-T09 — PDF şablonu üretimi
 - [ ] Durum

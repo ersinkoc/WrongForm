@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
-import { aiFeatures, aiFeatureSchema, aiPrivacySettingsSchema, aiUsageGroupSchema, aiUsageMonthSchema, aiUsageReportSchema, lockTenantPluginCatalog, WfError } from '@wrongform/kernel'
+import { aiFeatures, aiFeatureSchema, aiPrivacySettingsSchema, aiTranslationGlossarySchema, aiUsageGroupSchema, aiUsageMonthSchema, aiUsageReportSchema, lockTenantPluginCatalog, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
-import { aiConnectionSchema, aiProviderName, aiProviderSummary, aiQuotaSnapshot, aiSelectionSchema, aiSettingsPatch, aiSettingsSchema } from '../../api/schemas/tenant-ai.js'
+import { aiConnectionSchema, aiProviderName, aiProviderSummary, aiQuotaSnapshot, aiSelectionSchema, aiSettingsPatch, aiSettingsSchema, storedAiSelectionSchema } from '../../api/schemas/tenant-ai.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { noStore, storedLimits } from '../tenancy/platform-records.js'
@@ -13,6 +13,7 @@ import { readAiUsageReport } from './usage-report.js'
 
 const settingsPath = '/api/v1/ai/settings'
 const settingsRow = v.strictObject({ settings: v.record(v.string(), v.unknown()), revision: v.string().regex(/^[1-9]\d{0,18}$/u) })
+const glossarySettings = v.object({ glossary: aiTranslationGlossarySchema.exactOptional() })
 const quotaRow = v.strictObject({ limits: storedLimits, usedTokens: v.string().regex(/^\d+$/u) })
 const providerRow = v.strictObject({
   pluginId: v.string(), version: v.string(), name: v.record(v.string(), v.string()), active: v.boolean(),
@@ -63,9 +64,11 @@ async function readSelection(sql: SqlExecutor, tenantId: string) {
   const [row] = await sql.query(`SELECT settings, ${revisionColumn} FROM core.tenants WHERE id = $1`, [tenantId])
   if (!row) throw new WfError('tenant.not_found', 'The organization was not found')
   const { settings, revision } = settingsRow.parse(row)
-  const parsed = aiSelectionSchema.safeParse(settings.ai)
+  const parsed = storedAiSelectionSchema.safeParse(settings.ai)
+  const { glossary: configuredGlossary, ...selection } = parsed.data ?? {}
+  const glossary = configuredGlossary ?? glossarySettings.safeParse(settings.ai).data?.glossary
   const privacy = aiPrivacySettingsSchema.safeParse(settings.aiPrivacy).data
-  return { selection: parsed.success ? parsed.data : null, privacy, tag: recordTag(['tenant-ai', tenantId, revision]) }
+  return { selection: parsed.success ? aiSelectionSchema.parse(selection) : null, glossary, privacy, tag: recordTag(['tenant-ai', tenantId, revision]) }
 }
 
 const response = { 200: { description: 'Organization AI settings', schema: aiSettingsSchema, headers: etagHeader } }
@@ -76,10 +79,10 @@ export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRou
   const registry = kernel.registries.aiProviders
 
   async function getSettings(sql: SqlExecutor, tenantId: string, now: Date) {
-    const { selection, tag, privacy } = await readSelection(sql, tenantId)
+    const { selection, tag, glossary, privacy } = await readSelection(sql, tenantId)
     const providers = (await providersForTenant(sql, tenantId, registry)).map(item => item.summary)
     const usage = await readUsage(sql, tenantId, now.toISOString().slice(0, 7))
-    return jsonResponse({ selection, providers, usage, ...(privacy && { privacy }) }, 200, { ...noStore, ETag: tag })
+    return jsonResponse({ selection, providers, usage, ...(privacy && { privacy }), ...(glossary && { glossary }) }, 200, { ...noStore, ETag: tag })
   }
 
   return [{
@@ -88,8 +91,8 @@ export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRou
     async handler() { return read((tx, { tenantId, now }) => getSettings(tx, tenantId, now)) },
   }, jsonBodyRoute({
     path: settingsPath, method: 'patch', operationId: 'updateAiSettings', summary: 'Set the active organization AI model',
-    authentication: 'required', parameters: [ifMatch], body: aiSettingsPatch, maxBodyBytes: 8_192, responses: response,
-  }, async ({ request }, { selection, apiKey, privacy }) => {
+    authentication: 'required', parameters: [ifMatch], body: aiSettingsPatch, maxBodyBytes: 196_608, responses: response,
+  }, async ({ request }, { selection, apiKey, privacy, glossary }) => {
     return mutate(async (tx, { tenantId, now }, permissions) => {
       if (apiKey !== undefined && !permissions.has('plugins:manage')) {
         throw new WfError('auth.forbidden', 'Plugin management permission is required to store a provider key')
@@ -129,13 +132,16 @@ export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRou
       const nextPrivacy = privacy && { ...current.privacy, ...privacy }
       const changedPrivacy = nextPrivacy && (nextPrivacy.requireLocalForSubmissionData !== current.privacy?.requireLocalForSubmissionData
         || nextPrivacy.piiPolicy !== current.privacy?.piiPolicy) ? nextPrivacy : undefined
+      const nextGlossary = glossary ?? current.glossary
       const changed = changedPrivacy !== undefined || JSON.stringify(current.selection) !== JSON.stringify(next)
+        || JSON.stringify(current.glossary) !== JSON.stringify(nextGlossary)
+      const stored = next || nextGlossary ? { ...next, ...(nextGlossary && { glossary: nextGlossary }) } : null
       if (changed || apiKey !== undefined) {
         await tx.query(`
           UPDATE core.tenants SET settings = (CASE WHEN $2::text IS NULL THEN settings - 'ai'
             ELSE settings || jsonb_build_object('ai', $2::text::jsonb) END) || $3::text::jsonb, updated_at = clock_timestamp()
           WHERE id = $1
-        `, [tenantId, next === null ? null : JSON.stringify(next), JSON.stringify(changedPrivacy ? { aiPrivacy: changedPrivacy } : {})])
+        `, [tenantId, stored === null ? null : JSON.stringify(stored), JSON.stringify(changedPrivacy ? { aiPrivacy: changedPrivacy } : {})])
       }
       if (changed) {
         await tx.emit('tenant.ai_settings_updated', {

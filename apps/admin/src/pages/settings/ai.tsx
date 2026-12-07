@@ -1,6 +1,6 @@
-import { aiFeatures, tenantAiSelectionInputSchema, WrongformApiError } from '@wrongform/sdk'
-import type { AiConnection, AiFeature, Revision, TenantAiSelection, TenantAiSettings } from '@wrongform/sdk'
-import { Button, Card, Field, Input, Select, Switch } from '@wrongform/ui'
+import { aiFeatures, aiTranslationGlossarySchema, tenantAiSelectionInputSchema, WrongformApiError } from '@wrongform/sdk'
+import type { AiConnection, AiFeature, AiTranslationGlossary, Revision, TenantAiSelection, TenantAiSettings } from '@wrongform/sdk'
+import { AddIcon, Button, Card, Field, IconButton, Input, Select, Switch, TrashIcon } from '@wrongform/ui'
 import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { RequestError, useAction, useApi, useResource, useTenantPermissions } from '../../api.js'
@@ -12,6 +12,7 @@ const off = 'off'
 const piiPolicies = ['off', 'mask', 'block'] as const
 const pluginsPath = '/admin/settings/plugins'
 const modelGroupClass = 'm-0 grid min-w-0 gap-3 rounded-xl border border-solid border-(--wf-color-border) px-3 pb-3 sm:px-4'
+type Glossary = AiTranslationGlossary
 type Provider = TenantAiSettings['providers'][number]
 type FeatureTargets = Partial<NonNullable<TenantAiSelection['perFeature']>>
 type ModelTarget = NonNullable<FeatureTargets[AiFeature]>
@@ -106,6 +107,48 @@ function AssignedModel({ label, providerLabelText, removeLabel, target, provider
   </fieldset>
 }
 
+function GlossarySettings({ entries, defaultLocale, editable, error, change, t }: {
+  readonly entries: Glossary
+  readonly defaultLocale: string
+  readonly editable: boolean
+  readonly error: boolean
+  readonly change: (entries: Glossary) => void
+  readonly t: ReturnType<typeof useMessages>['t']
+}) {
+  const languageCodes = useId()
+  const languages = new Intl.DisplayNames([defaultLocale], { type: 'language' })
+  return <section className="grid min-w-0 gap-3 border-t border-(--wf-color-border) pt-4">
+    <h2 className="m-0 text-base font-semibold">{t('ai.glossary')}</h2>
+    <p className="m-0 text-sm text-(--wf-color-muted)">{t('ai.glossaryHelp')}</p>
+    {entries.length > 0 && editable && <datalist id={languageCodes}>
+      {['tr', 'en', 'de', 'fr', 'es', 'it', 'ar', 'pt-BR', 'ja', 'zh-Hans'].map(code =>
+        <option key={code} value={code} label={languages.of(code)} />)}
+    </datalist>}
+    {entries.map((entry, index) => {
+      const row = index + 1
+      const update = (property: keyof Glossary[number], value: string) => change(entries.with(index, { ...entry, [property]: value }))
+      return <fieldset key={row} className={modelGroupClass} disabled={!editable}>
+        <legend className="px-1 text-sm font-medium">{t('ai.glossaryTerm', { number: row })}</legend>
+        <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_8rem_auto] sm:items-end">
+          <Field label={t('ai.glossarySource')}>{control => <Input {...control} value={entry.source} maxLength={200}
+            onChange={event => update('source', event.currentTarget.value)} />}</Field>
+          <Field label={t('ai.glossaryTarget')}>{control => <Input {...control} value={entry.target} maxLength={200}
+            onChange={event => update('target', event.currentTarget.value)} />}</Field>
+          <Field label={t('ai.glossaryLocale')}>{control => <Input {...control} value={entry.locale} list={languageCodes} maxLength={35}
+            onChange={event => update('locale', event.currentTarget.value)} />}</Field>
+          {editable && <IconButton label={t('ai.glossaryRemove', { number: row })} variant="ghost"
+            onClick={() => change(entries.filter((_, position) => position !== index))}><TrashIcon width={16} height={16} /></IconButton>}
+        </div>
+      </fieldset>
+    })}
+    {error && <p role="alert" className="m-0 text-sm text-(--wf-color-danger)">{t('ai.glossaryInvalid')}</p>}
+    {editable && <Button variant="secondary" className="justify-self-start" disabled={entries.length >= 100}
+      onClick={() => change([...entries, { source: '', target: '', locale: defaultLocale }])}>
+      <AddIcon width={16} height={16} />{t('ai.glossaryAdd')}
+    </Button>}
+  </section>
+}
+
 function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettings> }) {
   const { t, locale } = useMessages()
   const client = useApi()
@@ -118,6 +161,7 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
   const [fallback, setFallback] = useState(() => savedFallback(initial.value.selection))
   const [featureTargets, setFeatureTargets] = useState<FeatureTargets>(initial.value.selection?.perFeature ?? {})
   const [requireLocal, setRequireLocal] = useState(initial.value.privacy?.requireLocalForSubmissionData ?? false)
+  const [glossary, setGlossary] = useState<Glossary>(initial.value.glossary ?? [])
   const [piiPolicy, setPiiPolicy] = useState(initial.value.privacy?.piiPolicy ?? off)
   const [key, setKey] = useState('')
   const [connection, setConnection] = useState<ConnectionResult>()
@@ -126,6 +170,8 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
   const { run, busy, error } = useAction()
   const modelOptions = useId()
   const stored = settings.value.selection
+  const checkedGlossary = aiTranslationGlossarySchema.safeParse(glossary)
+  const glossaryDirty = JSON.stringify(glossary) !== JSON.stringify(settings.value.glossary ?? [])
   const localityDirty = requireLocal !== (settings.value.privacy?.requireLocalForSubmissionData ?? false)
   const piiPolicyDirty = piiPolicy !== (settings.value.privacy?.piiPolicy ?? off)
   const privacyDirty = localityDirty || piiPolicyDirty
@@ -146,14 +192,14 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
     ...(featureTargetsDirty && { perFeature: featureTargets }),
   })
   const dirty = provider !== (stored?.provider ?? off) || model.trim() !== (stored?.model ?? '') ||
-    fallbackDirty || key.trim() !== '' || featureTargetsDirty || privacyDirty
+    fallbackDirty || key.trim() !== '' || featureTargetsDirty || privacyDirty || glossaryDirty
   const fallbackActive = activeProviders.some(option => option.id === fallback?.provider)
   const inactiveTarget = aiFeatures.some(feature => {
     const target = featureTargets[feature]
     return target && !settings.value.providers.some(option => option.id === target.provider && option.active)
   })
   const canTest = canEdit && !dirty && !!stored && selected?.active === true
-  const canSave = canEdit && !busy && !conflict && dirty &&
+  const canSave = canEdit && !busy && !conflict && dirty && checkedGlossary.success &&
     (provider === off || (selected?.active && !inactiveTarget && (!fallback || fallbackActive) && parsed.success))
   const options = [{ value: off, label: t('ai.off') }, ...settings.value.providers.map(value => ({
     value: value.id, label: providerLabel(value, locale),
@@ -169,13 +215,14 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!canSave || provider !== off && !parsed.success) return
+    if (!canSave || !checkedGlossary.success || provider !== off && !parsed.success) return
+    const glossaryPatch = glossaryDirty ? { glossary: checkedGlossary.data } : {}
     const selection = parsed.success && provider !== off ? parsed.data : null
     void run(async () => {
       setConnection(undefined)
       try {
         const value = await client.updateTenantAiSettings({
-          selection, ...(key.trim() && selection && canManagePlugins && { apiKey: key.trim() }),
+          selection, ...glossaryPatch, ...(key.trim() && selection && canManagePlugins && { apiKey: key.trim() }),
           ...(privacyDirty && { privacy: { requireLocalForSubmissionData: requireLocal, ...(piiPolicyDirty && { piiPolicy }) } }),
         }, settings.etag)
         setSettings(value)
@@ -183,6 +230,7 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
         setFeatureTargets(value.value.selection?.perFeature ?? {})
         setRequireLocal(value.value.privacy?.requireLocalForSubmissionData ?? false)
         setPiiPolicy(value.value.privacy?.piiPolicy ?? off)
+        setGlossary(value.value.glossary ?? [])
         setKey('')
         setConnection(undefined)
         setSaved(true)
@@ -306,6 +354,9 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
             }} />}
           </Field>
         </section>
+        <GlossarySettings entries={glossary} defaultLocale={locale} editable={canEdit && !busy}
+          error={!checkedGlossary.success && glossary.every(entry => entry.source.trim() && entry.target.trim() && entry.locale.trim())}
+          change={entries => { setGlossary(entries); setSaved(false); setConnection(undefined) }} t={t} />
         {conflict && <div className="grid justify-items-start gap-2">
           <p role="alert" className="m-0 text-sm text-(--wf-color-danger)">{t('ai.stale')}</p>
           <Button variant="secondary" disabled={busy} onClick={() => void run(async () => {
@@ -315,6 +366,7 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
             if (!featureTargetsDirty) setFeatureTargets(value.value.selection?.perFeature ?? {})
             if (!localityDirty) setRequireLocal(value.value.privacy?.requireLocalForSubmissionData ?? false)
             if (!piiPolicyDirty) setPiiPolicy(value.value.privacy?.piiPolicy ?? off)
+            if (!glossaryDirty) setGlossary(value.value.glossary ?? [])
             setConflict(false)
             setConnection(undefined)
           })}>{t('ai.reload')}</Button>

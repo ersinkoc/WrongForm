@@ -14,10 +14,13 @@ export const aiTranslationRequest = v.strictObject({ rev: revision, targetLocale
 export const aiTranslationProposal = v.strictObject({ rev: revision, rows: v.array(v.strictObject({
   id: translationId, locale: localeSchema, text: v.string().min(1).max(16_384),
 })).max(maxAiTranslationRows) })
-export const aiTranslationGlossarySchema = v.array(v.strictObject({
+const glossaryEntry = v.strictObject({
   source: v.string().trim().min(1).max(200), target: v.string().trim().min(1).max(200), locale: localeSchema,
-})).max(100).refine(items => new Set(items.map(({ source, locale }) => JSON.stringify([locale, source.normalize()]))).size === items.length,
-  'Choose one preferred translation per term and target language.')
+})
+type GlossaryEntry = v.infer<typeof glossaryEntry>
+export const aiTranslationGlossarySchema: v.Schema<GlossaryEntry[], unknown, unknown> = v.array(glossaryEntry).max(100)
+  .refine(items => new Set(items.map(({ source, locale }) => JSON.stringify([locale, source.normalize()]))).size === items.length,
+    'Choose one preferred translation per term and target language.')
 
 export type AiTranslationRequest = v.infer<typeof aiTranslationRequest>
 export type AiTranslationProposal = v.infer<typeof aiTranslationProposal>

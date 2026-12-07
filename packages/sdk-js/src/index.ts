@@ -4,7 +4,7 @@ import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInp
 import { aiRuleProposal, aiTranslationProposal, aiUsageReportSchema, askAggregateResponseSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, checkStructural,
   formVersionDiffSchema, migrateSchema, platformAiUsageReportSchema, responseNoticeSchema } from '@wrongform/schema'
 import { privacyErasureScopeSchema, privacyExportLinkSchema, privacyRequestPageSchema, privacyRequestSchema } from '@wrongform/schema'
-import type { AiRuleRequest, AiTranslationRequest, AiUsageGroup, BlockFragment, CreatePrivacyRequest, FormSchema, NodeId, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
+import type { AiRuleRequest, AiTranslationGlossary, AiTranslationRequest, AiUsageGroup, BlockFragment, CreatePrivacyRequest, FormSchema, NodeId, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
 import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, InboxActionDescriptor, InboxActionInput, PatchExportSchedule,
   PatchSavedView, PatchSubmission, PatchSubmissionMetadata, ResponseExportRequest, SubmissionBulkUpdate, SubmissionDetail, SubmissionEditContext, SubmissionMetadata,
@@ -45,7 +45,7 @@ export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant,
 export type { ReadableFormWorkspace } from './schemas.js'
 export { modelPriceInputSchema, tenantAiSelectionInputSchema, tenantAiSelectionSchema } from './schemas.js'
 export type { PlatformDelivery, PlatformPlugin, PlatformQueue } from './schemas.js'
-export { aiFeatures } from '@wrongform/schema'
+export { aiFeatures, aiTranslationGlossarySchema } from '@wrongform/schema'
 export type { AiFeature, AiUsageGroup, AiUsageReport, PlatformAiUsageReport } from '@wrongform/schema'
 export type { AiTranslationGlossary, AiTranslationProposal, AiTranslationRequest } from '@wrongform/schema'
 export type { AiConnection, ModelPrice, ModelPriceInput, ModelPrices, TenantAiSelection, TenantAiSelectionInput, TenantAiSettings } from './schemas.js'
@@ -895,6 +895,7 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     },
     updateTenantAiSettings: (input: {
       readonly selection: TenantAiSelectionInput | null
+      readonly glossary?: AiTranslationGlossary
       readonly apiKey?: string
       readonly privacy?: NonNullable<TenantAiSettings['privacy']>
     }, etag: string) =>

@@ -149,6 +149,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages organization A
         const base = `http://127.0.0.1:${server.address?.port ?? expect.unreachable('Missing admin listener')}`
         await exerciseAiSettingsInBrowser(base, cookie, csrfToken)
         expect(await kernel.secrets?.get({ tenantId, owner: pluginId, name: 'api-key' })).toBe('browser-fixture-key')
+        const glossary = [{ source: 'Glossary test marker', target: 'Test terimi', locale: 'tr' }]
+        const beforeGlossary = await fetchSettings()
+        expect(await beforeGlossary.json()).toMatchObject({ glossary })
+        await setPermissions(['tenant:read'])
+        expect((await update(header(beforeGlossary), { selection: null, glossary: [] })).status).toBe(403)
+        await setPermissions(['tenant:read', 'tenant:manage', 'plugins:manage'])
+        expect((await update(header(beforeGlossary), { selection, glossary: [...glossary, ...glossary] })).status).toBe(422)
+        const disabledWithTerms = await update(header(beforeGlossary), { selection: null })
+        expect(disabledWithTerms.status).toBe(200)
+        expect(await disabledWithTerms.json()).toMatchObject({ selection: null, glossary })
+        expect((await update(header(beforeGlossary), { selection: null, glossary: [] })).status).toBe(409)
+        const resumedWithTerms = await update(header(disabledWithTerms), { selection })
+        expect(await resumedWithTerms.json()).toMatchObject({ selection, glossary })
+        const recorded = await pool.query('SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = $2', [tenantId, 'tenant.ai_settings_updated'])
+        expect(JSON.stringify(recorded)).not.toContain('Glossary test marker')
         expect(chat).not.toHaveBeenCalled()
         expect(backupChat).not.toHaveBeenCalled()
       } finally { await server.stop() }
@@ -502,7 +517,8 @@ async function exerciseAiSettingsInBrowser(base: string, cookie: string, csrfTok
     await browserExpect(secret).toHaveValue('')
     await testConnection.click()
     await browserExpect(page.getByText(/The selected model is available/u)).toBeVisible()
-    await browserExpect(page.locator('datalist option')).toHaveAttribute('value', selection.model)
+    const models = await model.getAttribute('list') ?? expect.unreachable('Expected a model list')
+    await browserExpect(page.locator(`datalist[id="${models}"] option`)).toHaveAttribute('value', selection.model)
 
     const path = base + '/api/v1/ai/settings'
     await page.getByRole('combobox', { name: 'Assign a feature' }).press('Enter')
@@ -561,6 +577,18 @@ async function exerciseAiSettingsInBrowser(base: string, cookie: string, csrfTok
     expect((await (await page.request.get(path)).json()).selection).toEqual({
       provider, model: 'browser-model', fallbackModel: selection.fallbackModel, perFeature: {},
     })
+    await page.getByRole('button', { name: 'Add term', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Source term', exact: true }).fill('Glossary test marker')
+    await page.getByRole('textbox', { name: 'Preferred translation', exact: true }).fill('Test terimi')
+    await page.getByRole('combobox', { name: 'Target language', exact: true }).fill('tr')
+    await save.click()
+    await browserExpect(page.getByText('AI settings saved.')).toBeVisible()
+    expect((await (await page.request.get(path)).json()).glossary).toEqual([
+      { source: 'Glossary test marker', target: 'Test terimi', locale: 'tr' },
+    ])
+    await page.reload()
+    await browserExpect(page.getByRole('textbox', { name: 'Preferred translation', exact: true })).toHaveValue('Test terimi')
+    expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
     expect(errors).toEqual([])
     expect(policyViolations).toEqual([])
   } finally { await browser.close() }

@@ -16,7 +16,7 @@ export const storedAiSettings = v.object({ ai: storedAiSelectionSchema.exactOpti
 export const aiSettingsPatch = v.strictObject({
   selection: v.strictObject({ ...aiSelectionShape, fallback: aiTargetSchema.nullable().exactOptional() }).nullable(),
   apiKey: apiKey.exactOptional(),
-  privacy: aiPrivacySettingsSchema.exactOptional(),
+  privacy: aiPrivacySettingsSchema.exactOptional(), glossary: aiTranslationGlossarySchema.exactOptional(),
 }).refine(value => value.selection !== null || value.apiKey === undefined, 'Choose a provider for the key.')
 export const aiProviderSummary = v.strictObject({
   id: aiProviderName, pluginId, name: v.record(v.string(), v.string()), active: v.boolean(),
@@ -28,7 +28,7 @@ export const aiQuotaSnapshot = v.strictObject({
 })
 export const aiSettingsSchema = v.strictObject({
   selection: aiSelectionSchema.nullable(), providers: v.array(aiProviderSummary), usage: aiQuotaSnapshot,
-  privacy: aiPrivacySettingsSchema.exactOptional(),
+  privacy: aiPrivacySettingsSchema.exactOptional(), glossary: aiTranslationGlossarySchema.exactOptional(),
 })
 
 const model = v.strictObject({
