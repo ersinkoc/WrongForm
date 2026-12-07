@@ -679,12 +679,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Her koşuda 900 satır ve dokuz kayıtlı istek işlendi. İki JSON ve iki Markdown çıktısı eşleşti, ifade ve bağlantı korunumu %100. Ortak doğrulamada 2408 genel ve altı süre testi geçti.
 
 ### P5-T09 — PDF şablonu üretimi
-- [ ] Durum
-- Bağımlılık: P5-T03
+- [x] Durum
+- Bağımlılık: P5-T03e, P5-T09a, P5-T09b, P5-T09c, P5-T09d
 - Referans: §2.4.e, `phase-4 §2.4`
 - Dosyalar: `apps/server/src/services/ai/template.ts`, `plugins/pdf-designer/src/builder/ai-generate.tsx`
 - İş: üretim, doğrulama, tasarımcıda açma.
 - Kabul kriterleri: 10 talimatlık sette üretilen şablonların tamamı şemadan geçer ve render olur.
+- Doğrulama: Kayıtlı ve yerel Qwen3 4B koşularındaki onar talimatın tamamı Chromium PDF ve okunabilir metin üretti. Canlı demoda öneri ayrı taslak olarak yayımlandı.
 
 ### P5-T09a — Etkin PDF tasarım şemasından düzen öner
 - [x] Durum
@@ -711,11 +712,12 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: 390 piksel Chromium testi iptal ve klavye odağını doğruladı. Paketli demo ayrı bir düzeni gerçek Chromium ile önizleyip yayımladı ve önceki sürümü korudu. Ortak doğrulamada 2414 genel ve altı süre testi geçti.
 
 ### P5-T09d — On PDF tasarım talimatını üretim ve baskıda değerlendir
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T09a, P5-T09b
 - Referans: §2.4.e, §2.6, ADR 0631
 - Dosyalar: PDF düzen değerlendirmesi, sentetik talimatlar, değerlendirme komutu
 - Kabul kriterleri: On PDF önerisi gerçek katkı ve veritabanı üzerinden şemadan geçer. Chromium her önerinin PDF dosyasını, en az bir görüntülenebilir sayfasını ve okunabilir metnini üretir. Kayıtlı ve gerçek model sonuçları farklı raporlanır. Referans çıktısı başarısız vakaları belirtir.
+- Doğrulama: `pnpm ai-eval --feature template.generate` 10 kayıtlı PDF üretti. Yerel Qwen3 4B ölçümünde 10 gerçek öneri okunabilir PDF verdi. Birleşik komutta kayıtlı toplama ve çeviri JSON raporları önceki çıktılarla aynı kaldı.
 
 ### P5-T10 — Submission AI
 - [ ] Durum

@@ -6,10 +6,11 @@ import { parseArgs } from 'node:util'
 import { recordedBuilderReport } from './report.ts'
 import { aggregateEvaluationReport } from './aggregate-report.ts'
 import { recordedTranslationReport } from './translation-report.ts'
+import { pdfTemplateEvaluationReport } from './template-report.ts'
 
-const usage = 'pnpm ai-eval --feature <builder.generate|builder.translate|data.ask> [--model ollama:<model>] [--report <output.json>]'
+const usage = 'pnpm ai-eval --feature <builder.generate|builder.translate|data.ask|template.generate> [--model ollama:<model>] [--report <output.json>]'
 const referenceOptions = new Set([
-  'WRONGFORM_AI_EVAL_REFERENCE_MODEL', 'WRONGFORM_AI_EVAL_ORIGIN', 'WRONGFORM_AI_EVAL_TENANT', 'WRONGFORM_AI_EVAL_WORKSPACE', 'WRONGFORM_AI_EVAL_KEY',
+  'WRONGFORM_AI_EVAL_PDF_TEMPLATE', 'WRONGFORM_AI_EVAL_TEMPLATE_ARTIFACTS', 'WRONGFORM_AI_EVAL_REFERENCE_MODEL', 'WRONGFORM_AI_EVAL_ORIGIN', 'WRONGFORM_AI_EVAL_TENANT', 'WRONGFORM_AI_EVAL_WORKSPACE', 'WRONGFORM_AI_EVAL_KEY',
 ])
 
 if (import.meta.main) {
@@ -20,9 +21,10 @@ if (import.meta.main) {
     if (values.help) process.stdout.write(usage + '\n')
     else {
       const feature = values.feature
-      if (feature !== 'builder.generate' && feature !== 'builder.translate' && feature !== 'data.ask') throw new Error(usage)
+      if (feature !== 'builder.generate' && feature !== 'builder.translate' && feature !== 'data.ask' && feature !== 'template.generate') throw new Error(usage)
       const model = values.model === undefined ? undefined : /^ollama:([A-Za-z0-9][A-Za-z0-9._:/-]{0,239})$/u.exec(values.model)?.[1]
-      if (values.model !== undefined && (!model || feature !== 'data.ask')) throw new Error(usage)
+      const template = feature === 'template.generate'
+      if (values.model !== undefined && (!model || (feature !== 'data.ask' && !template))) throw new Error(usage)
       if (model && process.env.WRONGFORM_OLLAMA_CLOUD_DISABLED !== 'true') throw new Error('Disable Ollama cloud features and set WRONGFORM_OLLAMA_CLOUD_DISABLED=true for the reference run')
       const base = resolve(values.report ?? `test-results/ai-evals/${feature}${model ? '.reference' : ''}.json`).replace(/\.json$/u, '')
       const json = base + '.json'
@@ -33,25 +35,38 @@ if (import.meta.main) {
       const translation = feature === 'builder.translate'
       const env = { ...environment, WRONGFORM_AI_EVAL_RECORDED: model ? '0' : '1', WRONGFORM_AI_EVAL_REPORT: json,
         ...(model && { WRONGFORM_AI_EVAL_REFERENCE_MODEL: model }),
-        ...(aggregate && { WRONGFORM_DATABASE_TESTS: '1' }),
+        ...((aggregate || template) && { WRONGFORM_DATABASE_TESTS: '1' }),
+        ...(template && { WRONGFORM_AI_EVAL_PDF_TEMPLATE: '1', WRONGFORM_AI_EVAL_TEMPLATE_ARTIFACTS: base + '-pdf' }),
         ...(translation && { WRONGFORM_AI_EVAL_RECORDED_TRANSLATION: '1' }) }
-      if (aggregate || translation) {
-        const targets = ['--filter=@wrongform/server', ...(aggregate ? ['--filter=@wrongform/plugin-core-fields'] : []),
+      if (template) {
+        const image = 'wrongform-renderer:visual'
+        const available = spawnSync('docker', ['image', 'inspect', image], { cwd, env, stdio: 'ignore' })
+        if (available.status !== 0) {
+          const built = spawnSync('docker', ['build', '--platform', 'linux/amd64', '--target', 'visual', '-t', image,
+            '-f', 'deploy/renderer.Dockerfile', '.'], { cwd, env, stdio: 'inherit' })
+          if (built.status !== 0) throw new Error('Could not build the Chromium visual renderer')
+        }
+      }
+      if (aggregate || translation || template) {
+        const targets = ['--filter=@wrongform/server', ...((aggregate || template) ? ['--filter=@wrongform/plugin-core-fields'] : []),
+          ...(template ? ['--filter=@wrongform/testing', '--filter=@wrongform/plugin-pdf-designer', '--filter=@wrongform/plugin-pdf-chromium'] : []),
           ...(model ? ['--filter=@wrongform/plugin-ai-ollama'] : [])]
         const built = spawnSync('pnpm', ['exec', 'turbo', 'run', 'build', ...targets], { cwd, env, stdio: 'inherit' })
         if (built.status !== 0) throw new Error(`Could not build the ${feature} evaluation`)
       }
       const testPath = aggregate ? 'packages/postgres/src/ask-recorded-eval.integration.test.ts'
-        : translation ? 'apps/server/test/ai-evals/translation-eval.test.ts' : undefined
+        : template ? 'packages/postgres/src/template-eval.integration.test.ts'
+          : translation ? 'apps/server/test/ai-evals/translation-eval.test.ts' : undefined
       const command = testPath ? ['exec', 'vitest', 'run', '--project', 'node', '--maxWorkers=1', testPath] : ['eval:builder']
       const evaluated = spawnSync('pnpm', command, { cwd, env, stdio: 'inherit' })
       if (evaluated.status !== 0) throw new Error(`The ${feature} evaluation did not finish`)
       const result: unknown = JSON.parse(await readFile(json, 'utf8'))
       const renderRecorded = translation ? recordedTranslationReport : recordedBuilderReport
-      const report = aggregate ? aggregateEvaluationReport(result) : { markdown: renderRecorded(result), passed: true }
+      const report = aggregate ? aggregateEvaluationReport(result)
+        : template ? pdfTemplateEvaluationReport(result) : { markdown: renderRecorded(result), passed: true }
       await writeFile(markdown, report.markdown)
       process.stdout.write(`Evaluation reports\n${json}\n${markdown}\n`)
-      if (!report.passed) throw new Error('The local reference model did not meet the evaluation thresholds')
+      if (!report.passed) throw new Error(`The ${feature} evaluation did not meet its thresholds`)
     }
   } catch (error) {
     process.stderr.write((error instanceof Error ? error.message : 'The AI evaluation could not run') + '\n')
