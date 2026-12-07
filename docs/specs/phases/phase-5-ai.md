@@ -45,6 +45,7 @@ type AiFeature =
 - `ai-ollama`: yerel model listesi (`/api/tags`), `local: true`.
 - Görsel içeren hazırlanmış isteklerde seçilen modelin güncel sağlayıcı kataloğunda `vision: true` olması gerekir. Kota ayrımı ve üretim çağrısından önce denetlenir. Katalog yalnız model yeteneği için okunur ve 15 saniyeyle sınırlıdır. Bkz. [ADR 0577](../../adr/0577-ai-image-capability-routing.md).
 - Kuruluş seçimi, önceki varsayılan `provider` ve `model` alanlarına ek olarak isteğe bağlı `perFeature` kayıtlarını taşır. Bir özellik kayıtlı hedefini kullanır, diğerleri varsayılanı kullanır. Bkz. [ADR 0578](../../adr/0578-feature-model-routing.md).
+- Kuruluşun AI ayarlarında varsayılan hedef ve özellik atamaları aynı revizyonla kaydedilir. Her atama etkin sağlayıcı ve model seçer, kaldırıldığında özellik varsayılana döner. Bağlantı denetimi kaydedilmiş ilgili hedef için model listesini ve bildirilen yetenekleri gösterir. Bkz. [ADR 0580](../../adr/0580-feature-model-settings-ui.md).
 - Tüm çağrılar `ai_jobs` kaydı taşır (`prompt_id@version`, model, süre, durum).
 
 ### 2.2 PII koruması (`ai-pii-guard`)
@@ -196,7 +197,7 @@ interface AggregateQuery {
 
 ### P5-T01 — Sağlayıcı katmanı genişlemesi ve `ai-ollama`
 - [ ] Durum
-- Bağımlılık: Faz 4, P5-T01a, P5-T01b, P5-T01d1
+- Bağımlılık: Faz 4, P5-T01a, P5-T01b, P5-T01c, P5-T01d1
 - Referans: §2.1
 - Dosyalar: `apps/server/src/services/ai/{gateway,routing,fallback}.ts`, `plugins/ai-openai`, `plugins/ai-anthropic`, `plugins/ai-ollama`, `apps/admin/src/pages/settings/ai/*`
 - İş: görüntü girdisi, özellik bazında model yönlendirme, fallback, model yetenek bilgisi, tenant AI ayar ekranı (özellik başına model seçimi, test düğmesi).
@@ -217,6 +218,14 @@ interface AggregateQuery {
 - Dosyalar: ortak AI sözleşmesi, kuruluş ayar uçları, tenant AI hedef çözümü, SDK ve PostgreSQL testi
 - Kabul kriterleri: Etkin sağlayıcı ve model bir AI özelliğine atanır. Üretim doğru sağlayıcı yapılandırmasını yükler. Atanmamış özellik varsayılana döner. Sonradan kapatılan özel sağlayıcı üretim başlatmaz. Eski istemci güncellemesi özellik seçimlerini korur. Bağlantı denetimi isteğe bağlı özelliğin kayıtlı sağlayıcısını kullanır.
 - Doğrulama: PostgreSQL üzerinde özellik hedefi, eski istemci güncellemesi, bağlantı denetimi ve kapatılan sağlayıcı sınandı. 2261 genel test ve altı süre testi geçti.
+
+### P5-T01c — Kuruluş ayarlarında özellik modeli seç ve test et
+- [x] Durum
+- Bağımlılık: P5-T01b
+- Referans: §2.1, `07 §4.8`, ADR 0578, ADR 0580
+- Dosyalar: kuruluş AI ayarları, İngilizce ve Türkçe çeviriler, PostgreSQL tarayıcı testi
+- Kabul kriterleri: Yönetici etkin sağlayıcıdan özellik modeli ekler, kaydeder, kayıtlı hedefe bağlantı denetimi yapar ve atamayı kaldırarak varsayılana döner. Bağlantı sonucu ve model yetenekleri ilgili satırda görünür. Mobil ekranda yatay taşma olmaz. Revizyon çakışmasında yerel düzenleme korunur.
+- Doğrulama: PostgreSQL ve Chromium ile özellik ayarlama ve varsayılana dönme, varsayılan bağlantı denetimi, eski istemci ve revizyon çakışması sınandı. 390 piksel yerel demoda yönetici girişi, kaydetme ve yeniden yükleme geçti. Genel doğrulamada 2268 test ve altı süre testi geçti.
 
 ### P5-T01d1 — Yedek modeli yalnız geçici sağlayıcı hatasında dene
 - [x] Durum

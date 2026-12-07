@@ -143,9 +143,9 @@ export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRou
       const { selection, tenantId } = current
       if (!selection) throw new WfError('conflict.ai_provider_unavailable', 'Choose an active provider before testing the connection')
       const features = new URL(request.url).searchParams.getAll('feature')
-      const feature = aiFeatureSchema.exactOptional().safeParse(features[0])
-      if (features.length > 1 || !feature.success) throw new WfError('validation.ai_feature', 'Choose one supported AI feature')
-      const target = aiTargetForFeature(selection, feature.data)
+      const feature = features.length ? aiFeatureSchema.safeParse(features[0]) : undefined
+      if (features.length > 1 || feature?.success === false) throw new WfError('validation.ai_feature', 'Choose one supported AI feature')
+      const target = aiTargetForFeature(selection, feature?.data)
       const resolved = await resolveTenantProvider(kernel, tenantId, target.provider)
       if (!resolved) throw new WfError('conflict.ai_provider_unavailable', 'The selected provider is unavailable')
       const config = resolved.entry.configSchema.safeParse(resolved.configuration)

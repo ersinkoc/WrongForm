@@ -39,8 +39,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages organization A
         displayName: { en: 'Fixture AI' }, description: { en: 'Provider fixture' }, entries: {}, integrity: {},
         configScope: 'tenant', config: { type: 'object' },
       }), v.strictObject({}))
-      const listModels = vi.fn<(configuration: unknown, signal?: AbortSignal) => Promise<readonly { id: string; local: boolean }[]>>()
-        .mockResolvedValue([{ id: selection.model, local: false }])
+      const listModels = vi.fn<(configuration: unknown, signal?: AbortSignal) => Promise<readonly { id: string; local: boolean; tools?: boolean }[]>>()
+        .mockResolvedValue([{ id: selection.model, local: false, tools: true }])
       const chat = vi.fn(async function* () { yield { type: 'done' } as const })
       kernel.registries.aiProviders.registerForReload(pluginId, { name: 'chat', configSchema: v.strictObject({ apiKey: v.string() }), listModels, chat })
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
@@ -93,7 +93,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages organization A
       expect(await kernel.secrets?.get({ tenantId, owner: pluginId, name: 'api-key' })).toBe(key)
       const connected = await connect()
       expect(connected.status).toBe(200)
-      expect(await connected.json()).toEqual({ models: [{ id: selection.model, local: false }], selectedModelAvailable: true })
+      expect(await connected.json()).toEqual({ models: [{ id: selection.model, local: false, tools: true }], selectedModelAvailable: true })
       expect(listModels).toHaveBeenCalledExactlyOnceWith({ apiKey: key }, expect.any(AbortSignal))
       listModels.mockRejectedValueOnce(new Error(`Unexpected provider response ${key}`))
       const failed = await connect()
@@ -268,6 +268,28 @@ async function exerciseAiSettingsInBrowser(base: string, cookie: string, csrfTok
     await browserExpect(page.locator('datalist option')).toHaveAttribute('value', selection.model)
 
     const path = base + '/api/v1/ai/settings'
+    await page.getByRole('combobox', { name: 'Assign a feature' }).press('Enter')
+    await page.getByRole('option', { name: 'Rule generation' }).click()
+    const assignment = page.getByRole('group', { name: 'Rule generation' })
+    await assignment.getByRole('combobox', { name: /^Model\b/u }).fill(selection.model)
+    const testFeature = assignment.getByRole('button', { name: 'Test connection' })
+    await browserExpect(testFeature).toBeDisabled()
+    await save.click()
+    await browserExpect(testFeature).toBeEnabled()
+    const featureRequest = page.waitForRequest(request => request.url() === base + '/api/v1/ai/connection?feature=builder.rule')
+    await testFeature.click()
+    expect((await featureRequest).method()).toBe('POST')
+    await browserExpect(assignment.getByRole('status')).toContainText('Tool calls')
+    expect((await (await page.request.get(path)).json()).selection.perFeature).toEqual({
+      'builder.rule': { provider, model: selection.model },
+    })
+    expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+    await assignment.getByRole('button', { name: 'Use default model' }).click()
+    await save.click()
+    await browserExpect(page.getByText('AI settings saved.')).toBeVisible()
+    await browserExpect(assignment).toHaveCount(0)
+    expect((await (await page.request.get(path)).json()).selection.perFeature).toEqual({})
+
     const tag = (await page.request.get(path)).headers().etag ?? expect.unreachable('Missing settings ETag')
     expect((await page.request.patch(path, {
       headers: { 'If-Match': tag, 'X-WF-CSRF': csrfToken }, data: { selection: { ...selection, model: 'newer-model' } },
@@ -279,7 +301,7 @@ async function exerciseAiSettingsInBrowser(base: string, cookie: string, csrfTok
     await browserExpect(model).toHaveValue('browser-model')
     await save.click()
     await browserExpect(page.getByText('AI settings saved.')).toBeVisible()
-    expect((await (await page.request.get(path)).json()).selection).toEqual({ provider, model: 'browser-model' })
+    expect((await (await page.request.get(path)).json()).selection).toEqual({ provider, model: 'browser-model', perFeature: {} })
     expect(errors).toEqual([])
     expect(policyViolations).toEqual([])
   } finally { await browser.close() }
