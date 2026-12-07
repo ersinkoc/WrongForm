@@ -44,6 +44,7 @@ function TokenUsage({ usage }: { readonly usage: TenantAiSettings['usage'] }) {
     </p>
     {capped && <progress className="h-2 w-full accent-(--wf-color-primary)" aria-label={t('ai.usage')}
       value={used > BigInt(limit) ? limit : Number(used)} max={limit} />}
+    <Link href="/admin/settings/ai/usage" className="w-fit text-sm">{t('ai.viewUsage')}</Link>
   </Card>
 }
 

@@ -193,6 +193,7 @@ interface AggregateQuery {
 - Kota denetimi çağrıdan önce (tahmini token: prompt token sayısı + `maxOutputTokens`) ve sonra (gerçek).
 - Fiyat tablosu: platform admin'in yönettiği JSON; opsiyonel olarak bir model kataloğu URL'sinden (ör. models.wrongstack.com) senkronize edilir.
 - Panolar: tenant için özellik/model/gün kırılımlı kullanım; platform için tenant kırılımı.
+- Kuruluş kullanım raporu seçilen UTC ayında kapanan sağlayıcı denemelerini özellik, model veya UTC gününe göre gruplar. Raporlanan token ve bilinen maliyet kayıtlarının kapsamı gösterilir. Rapor mevcut aylık kota sayacından ayrı okunur. Bkz. [ADR 0594](../../adr/0594-tenant-ai-usage-report.md).
 - BYOK: tenant kendi sağlayıcı anahtarını girerse maliyet raporlanır ama planın `byokUnlimited` ayarına göre kotaya sayılmaz.
 
 ### 2.6 Prompt yönetimi ve eval
@@ -452,11 +453,19 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [ ] Durum
-- Bağımlılık: P5-T01
+- Bağımlılık: P5-T01, P5-T12a
 - Referans: §2.5
 - Dosyalar: `apps/server/src/services/ai/{quota,pricing-sync}.ts`, `apps/admin/src/pages/settings/ai/usage.tsx`, `apps/admin/src/pages/platform/ai-usage.tsx`
 - İş: kota denetimleri, fiyat senkronu, kullanım panoları, BYOK davranışı.
 - Kabul kriterleri: Kota aşımında 402 `quota.ai_tokens`; pano sayıları `ai_usage` toplamlarıyla eşleşir.
+
+### P5-T12a — Kuruluşun aylık AI kullanım raporunu aç
+- [x] Durum
+- Bağımlılık: P5-T01
+- Referans: §2.5, `07 §4.8`, ADR 0594
+- Dosyalar: kuruluş rapor ucu, ortak sözleşme, yönetim ekranı, PostgreSQL ve Chromium testleri
+- Kabul kriterleri: Aylık ve kırılım toplamları defterle eşleşir. Açık rezervasyonlar ayrı kalır. Raporlanan ve fiyatlandırılan denemeler görünür. Üye yalnız yetkili kuruluşun raporunu görebilir. Mobilde ay ve kırılım seçilebilir.
+- Doğrulama: PostgreSQL üzerinde üç kırılım, UTC tarih, boş ay, satır sınırı ve kuruluş yetkisi doğrulandı. 390 piksel Chromium ekranında ay ve klavye sekmeleriyle aynı veriler görüldü. 2296 genel test ve altı süre testi geçti.
 
 ## 4. Çıkış kapısı
 

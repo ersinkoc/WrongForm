@@ -29,6 +29,7 @@ const Invitation = lazy(() => import('./pages/auth/invitation.js'))
 const Security = lazy(() => import('./pages/auth/totp.js'))
 const Organization = lazy(() => import('./pages/settings/organization.js'))
 const OrganizationAi = lazy(() => import('./pages/settings/ai.js'))
+const OrganizationAiUsage = lazy(() => import('./pages/settings/ai/usage.js'))
 const Webhooks = lazy(() => import('./pages/settings/webhooks/index.js'))
 const Notifications = lazy(() => import('./pages/settings/notifications.js'))
 const Themes = lazy(() => import('./pages/settings/themes/index.js'))
@@ -68,7 +69,8 @@ const pages: readonly ProtectedPage[] = [
   { path: themesPath, label: 'navigation.themes', component: Themes, group: 'organization', icon: LayersIcon, permission: 'themes:manage' },
   { path: domainsPath, label: 'navigation.domains', component: Domains, group: 'organization', icon: PulseIcon, permission: 'domains:manage' },
   { path: datasetsPath, label: 'navigation.datasets', component: Datasets, group: 'organization', icon: FolderIcon, permission: 'datasets:manage' },
-  { path: '/admin/settings/ai', label: 'navigation.ai', component: OrganizationAi, group: 'organization', icon: PulseIcon, permission: 'tenant:read' },
+  { path: '/admin/settings/ai', label: 'navigation.ai', component: OrganizationAi, group: 'organization', icon: PulseIcon, permission: 'tenant:read', activeFor: '/admin/settings/ai/usage' },
+  { path: '/admin/settings/ai/usage', label: 'ai.usageTitle', component: OrganizationAiUsage, icon: PulseIcon, permission: 'tenant:read', navigation: false },
   { path: webhooksPath, label: 'navigation.webhooks', component: Webhooks, group: 'organization', icon: ToggleIcon, permission: 'webhooks:manage' },
   { path: '/admin/settings/members', label: 'navigation.members', component: Members, group: 'organization', icon: UsersIcon, permission: 'members:manage' },
   { path: '/admin/settings/roles', label: 'navigation.roles', component: Roles, group: 'organization', icon: ShieldIcon, permission: 'roles:manage' },

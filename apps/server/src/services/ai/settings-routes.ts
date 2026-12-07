@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { aiFeatures, aiFeatureSchema, aiPrivacySettingsSchema, lockTenantPluginCatalog, WfError } from '@wrongform/kernel'
+import { aiFeatures, aiFeatureSchema, aiPrivacySettingsSchema, aiUsageGroupSchema, aiUsageMonthSchema, aiUsageReportSchema, lockTenantPluginCatalog, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { aiConnectionSchema, aiProviderName, aiProviderSummary, aiQuotaSnapshot, aiSelectionSchema, aiSettingsPatch, aiSettingsSchema } from '../../api/schemas/tenant-ai.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -9,6 +9,7 @@ import { checkRevision, etagHeader, ifMatch, recordTag, revisionColumn } from '.
 import { tenantManagement } from '../tenancy/tenant-management.js'
 import { withAiCancellation } from './cancellation.js'
 import { aiFallbackTarget, aiTargetForFeature, resolveTenantProvider } from './tenant-ai.js'
+import { readAiUsageReport } from './usage-report.js'
 
 const settingsPath = '/api/v1/ai/settings'
 const settingsRow = v.strictObject({ settings: v.record(v.string(), v.unknown()), revision: v.string().regex(/^[1-9]\d{0,18}$/u) })
@@ -189,6 +190,20 @@ export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRou
     async handler() {
       const usage = await read((tx, { tenantId, now }) => readUsage(tx, tenantId, now.toISOString().slice(0, 7)))
       return jsonResponse(usage, 200, noStore)
+    },
+  }, {
+    path: '/api/v1/ai/usage/report', method: 'get', operationId: 'getAiUsageReport', summary: 'Read the organization AI usage report',
+    authentication: 'required', parameters: [
+      { in: 'query', name: 'period', required: false, schema: aiUsageMonthSchema },
+      { in: 'query', name: 'group', required: false, schema: aiUsageGroupSchema },
+    ],
+    responses: { 200: { description: 'Settled AI usage and the selected breakdown', schema: aiUsageReportSchema } },
+    async handler({ request }) {
+      const { searchParams } = new URL(request.url)
+      const group = aiUsageGroupSchema.parse(searchParams.get('group') ?? 'feature')
+      const period = searchParams.get('period')
+      const report = await read((tx, { tenantId, now }) => readAiUsageReport(tx, tenantId, period ?? now.toISOString().slice(0, 7), group))
+      return jsonResponse(report, 200, noStore)
     },
   }]
 }

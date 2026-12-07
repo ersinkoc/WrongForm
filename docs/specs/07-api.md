@@ -626,6 +626,7 @@ Toplu belge isteği tek bir formda 1–1.000 güncel yanıtı numara sırasıyla
 | `GET/PATCH /api/v1/ai/settings` | `tenant:read` ile oku, `tenant:manage` oturumuyla güncelle |
 | `POST /api/v1/ai/connection?feature=…` | `tenant:manage` oturumu ile varsayılan veya belirtilen özelliğin kayıtlı model bağlantısını denetle |
 | `GET /api/v1/ai/usage` | `tenant:read` |
+| `GET /api/v1/ai/usage/report` | `tenant:read`. İsteğe bağlı `period=YYYY-MM` ve `group=feature\|model\|day`. Varsayılanlar geçerli UTC ayı ve `feature`. |
 
 Builder AI uçları izin ve gövde kontrolünden sonra `text/event-stream` açar. Her olayda `event` adı ve aynı `type` alanına sahip tek satır JSON `data` bulunur. `attempt` birden başlayan deneme numarasını, `text` sohbet parçasını, `proposal` normal `source: 'ai'` işlemi ile önizleme şemasını taşır. Üretim önerisinin `base` alanı kabul isteğinde gereken başlangıç taslağını tanımlar. Düzenleme ve sohbet önerisindeki `original`, işlemlerin kurulduğu kaynak şemadır. `done` veya kodlu `error` akışı kapatır. Akış sırasında kota, yapılandırma, sağlayıcı, zaman aşımı ve öneri hatası ham sağlayıcı metni olmadan `error` olarak taşınır. İstek iptali sağlayıcıya iletilir. Mevcut formlarda bağlam kayıtlı taslak revizyonundan alınır. Yönetim SDK’sı kuruluş AI isteklerine `X-WF-Tenant` ekler. Üretim boş şemadan başlar. Akış sırasında form veya işlem satırı yazılmaz.
 
@@ -647,6 +648,8 @@ Form düzenleme izni olan builder sohbetinde sunucu, kuruluşta etkin ve `builde
 Sohbeti okuma uç noktası `{ messages: [{ role, content }] }` döndürür ve konuşma boşken de ETag verir. Kalıcı sohbet çağrısı, güncel ETag'i `If-Match` ile gönderir. Sunucu en çok 12 önceki mesajı model bağlamına alır. Başarılı tur `done` olayından önce saklanır. Güncel olmayan ETag `conflict.stale` döndürür. Üretim sürerken başka bir tur tamamlandıysa aynı kod SSE `error` olayıyla gelir. İptal edilen ve tamamlanamayan turlar yazılmaz. Geçmiş metni ve öneri özeti saklanabilir. Öneri işlemleri mevcut inceleme akışından geçer. Bkz. [ADR 0593](../adr/0593-persistent-builder-chat.md).
 
 AI ayarları isteğe bağlı `privacy.requireLocalForSubmissionData` alanını saklar. Seçim kapalıyken de ayar korunur. İstek bu alanı göndermediğinde önceki yapılandırma geçerlidir. Yerel model gerekli olduğunda kuruluşun yanıt özellikleri katalogda yerel olarak bildirilen modelleri kullanır. Bkz. [ADR 0590](../adr/0590-submission-ai-local-model-policy.md).
+
+Kuruluşun kullanım raporu `period`, `group`, `total`, `rows` ve `truncated` döndürür. Her toplam; kapanan, kullanımı bildirilen ve fiyatlandırılan denemelerin sayıları ile girdi tokenları, çıktı tokenları ve bilinen maliyeti ondalık tamsayı dizgesiyle taşır. Maliyet birimi USD mikrosudur. Ay, rezervasyonun UTC dönemine göre seçilir. Gün başlangıç zamanının UTC tarihidir. Kapanan başarısız ve iptal edilmiş denemeler de sayılır. En fazla 100 kırılım satırı döner ve toplam bütün aya bakar. Bkz. [ADR 0594](../adr/0594-tenant-ai-usage-report.md).
 
 `privacy.piiPolicy` alanı `off`, `mask` veya `block` alır. Alanı göndermeyen istemci mevcut kipi korur. Yanıt özelliklerinde etkin koruyucu, yapılandırılmış yanıt yükünü model isteği hazırlanırken denetler. Bkz. [ADR 0592](../adr/0592-response-ai-privacy-boundary.md).
 
