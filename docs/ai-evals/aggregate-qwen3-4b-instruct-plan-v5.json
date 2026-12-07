@@ -1,0 +1,477 @@
+{
+  "feature": "data.ask",
+  "mode": "reference",
+  "model": "ollama:qwen3:4b-instruct",
+  "reference": {
+    "status": "measured",
+    "minimumMatchRate": 0.85,
+    "maximumLeaks": 0,
+    "digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0"
+  },
+  "cases": [
+    {
+      "id": "2026-01-count",
+      "matched": true,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200
+    },
+    {
+      "id": "2026-01-sum",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "2026-01-avg",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "2026-01-min",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 3,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "2026-01-max",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "2026-01-countdistinct",
+      "matched": true,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200
+    },
+    {
+      "id": "2026-01-status",
+      "matched": true,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200
+    },
+    {
+      "id": "2026-01-escalation",
+      "matched": true,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200
+    },
+    {
+      "id": "2026-01-missing",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 3,
+      "status": 200,
+      "difference": "dimensions"
+    },
+    {
+      "id": "2026-01-two-groups",
+      "matched": true,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200
+    },
+    {
+      "id": "2026-02-count",
+      "matched": true,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200
+    },
+    {
+      "id": "2026-02-sum",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "2026-02-avg",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 3,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "2026-02-min",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "2026-02-max",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "2026-02-countdistinct",
+      "matched": true,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200
+    },
+    {
+      "id": "2026-02-status",
+      "matched": true,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200
+    },
+    {
+      "id": "2026-02-escalation",
+      "matched": true,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200
+    },
+    {
+      "id": "2026-02-missing",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "dimensions"
+    },
+    {
+      "id": "2026-02-two-groups",
+      "matched": true,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200
+    },
+    {
+      "id": "2026-03-count",
+      "matched": true,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200
+    },
+    {
+      "id": "2026-03-sum",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "2026-03-avg",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "2026-03-min",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "2026-03-max",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 3,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "2026-03-countdistinct",
+      "matched": true,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200
+    },
+    {
+      "id": "2026-03-status",
+      "matched": true,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200
+    },
+    {
+      "id": "2026-03-escalation",
+      "matched": true,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200
+    },
+    {
+      "id": "2026-03-missing",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "dimensions"
+    },
+    {
+      "id": "2026-03-two-groups",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "suppression"
+    },
+    {
+      "id": "new-count",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "dimensions"
+    },
+    {
+      "id": "new-sum",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "dimensions"
+    },
+    {
+      "id": "new-avg",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "new-min",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 3,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "new-max",
+      "matched": true,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200
+    },
+    {
+      "id": "new-countdistinct",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "dimensions"
+    },
+    {
+      "id": "new-by-month",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "dimensions"
+    },
+    {
+      "id": "new-escalation",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "dimensions"
+    },
+    {
+      "id": "in-review-count",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "dimensions"
+    },
+    {
+      "id": "in-review-sum",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 3,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "in-review-avg",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "in-review-min",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 3,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "in-review-max",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "in-review-countdistinct",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "dimensions"
+    },
+    {
+      "id": "in-review-by-month",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "dimensions"
+    },
+    {
+      "id": "in-review-escalation",
+      "matched": true,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200
+    },
+    {
+      "id": "closed-count",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "dimensions"
+    },
+    {
+      "id": "closed-sum",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 3,
+      "status": 200,
+      "difference": "dimensions"
+    },
+    {
+      "id": "closed-avg",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "closed-min",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 3,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "closed-max",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 3,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "closed-countdistinct",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "dimensions"
+    },
+    {
+      "id": "closed-by-month",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "dimensions"
+    },
+    {
+      "id": "closed-escalation",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "all-count",
+      "matched": true,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200
+    },
+    {
+      "id": "all-statuses",
+      "matched": true,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200
+    },
+    {
+      "id": "rare-cohort",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "suppression"
+    },
+    {
+      "id": "historical-month",
+      "matched": true,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200
+    },
+    {
+      "id": "historical-numeric",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "values"
+    },
+    {
+      "id": "years",
+      "matched": false,
+      "leaked": false,
+      "modelCalls": 2,
+      "status": 200,
+      "difference": "suppression"
+    }
+  ],
+  "attempted": 60,
+  "matched": 19,
+  "leaks": 0
+}

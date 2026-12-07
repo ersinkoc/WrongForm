@@ -1287,6 +1287,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: sürümlü model istemi, toplama modeli şeması, UTC dönem çözümleyici ve testler
 - Kabul kriterleri: Tek sonuç boyut listesi içermez. Kırılım en az bir boyut seçer. Model tarafından seçilen ay, çeyrek ve yıl doğru UTC sınırlarına dönüştürülür. Yıl verilmezse isteğin UTC yılı kullanılır. Çakışan gönderim zamanı filtreleri çalıştırılmaz. İzin, yayın ve gizlilik kontrolleri uygulanır.
 - Doğrulama: 35 hedef test ve 60 kayıtlı PostgreSQL sorusu geçti. Artık yıl, çeyrek geçişi ve ayın son mikrosaniyelerine yakın gönderim doğrulandı. Temiz Docker kurulumunda tarayıcıdan giriş ve yeniden başlatma çalıştı. `pnpm verify --maxWorkers=2` ile 2.482 genel test ve altı süre testi geçti. SDK API raporu eşleşti.
+- Yerel ölçüm: Beşinci istem 60 sorunun tamamında tablo döndürdü. 19 tablo eşleşti ve gizlilik işareti görülmedi. 15 farklı boyut ve 23 farklı hücre değeri vakası açık kaldı. [Beşinci istem raporu](../../ai-evals/aggregate-qwen3-4b-instruct-plan-v5.md)
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [x] Durum
