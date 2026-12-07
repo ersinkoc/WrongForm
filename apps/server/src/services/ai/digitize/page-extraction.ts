@@ -7,18 +7,21 @@ const text = v.string().trim().min(1)
 const bbox = v.strictObject({ x: unit, y: unit, w: size, h: size }).refine(
   ({ x, y, w, h }) => x + w <= 1 && y + h <= 1, 'Keep the entire box inside the page.',
 )
-const extractionItem = v.strictObject({
+const extractionItemShape = v.strictObject({
   label: text, hint: text.exactOptional(), required: v.boolean().exactOptional(),
   inferredType: digitizeFieldType,
   options: v.array(text).exactOptional(), tableColumns: v.array(text).exactOptional(),
   bbox: bbox.exactOptional(), boxes: v.number().int().positive().exactOptional(),
-}).refine(({ inferredType, tableColumns }) => inferredType === 'table' || tableColumns === undefined, 'Set columns only for table items.')
+})
+const extractionItem = extractionItemShape.refine(
+  ({ inferredType, tableColumns }) => inferredType === 'table' || tableColumns === undefined, 'Set columns only for table items.',
+)
 const extractionSection = v.strictObject({ title: text.exactOptional(), items: v.array(extractionItem) })
 export const pageExtractionSchema = v.strictObject({ title: text.exactOptional(), sections: v.array(extractionSection) })
 export type PageExtraction = v.infer<typeof pageExtractionSchema>
 
 type Origin = { readonly page: number; readonly bbox?: v.infer<typeof bbox> }
-export type ExtractedItem = Omit<v.infer<typeof extractionItem>, 'bbox'> & { readonly origins: readonly Origin[] }
+export type ExtractedItem = Omit<v.infer<typeof extractionItemShape>, 'bbox'> & { readonly origins: readonly Origin[] }
 interface ExtractedSection {
   readonly title?: string
   readonly items: readonly ExtractedItem[]

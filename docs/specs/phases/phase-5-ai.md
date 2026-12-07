@@ -130,7 +130,7 @@ Girdi: PDF (≤ 20 sayfa), PNG/JPEG/WebP (≤ 10 görüntü) veya DOCX (sadece m
    }
    ```
 3. Sayfalar birleştirilir (sayfa sınırında bölünen tablolar birleştirilir), `inferredType` tenant'ın tip kataloğuna eşlenir (`id-number` → etkin ülke paketlerindeki kimlik tipleri; birden fazlaysa tenant'ın varsayılan ülkesi), `table` → `display: 'table'` repeat.
-4. `builder.generate` döngüsüne "bu çıkarımdan form üret" girdisi olarak verilir → önerilen transaction.
+4. `builder.generate` döngüsüne "bu çıkarımdan form üret" girdisi olarak verilir → önerilen transaction. Etkin tip planı ve kaynak kökenleri korunur. Boş çıkarım bir form önerisi başlatmaz. Bkz. [ADR 0640](../../adr/0640-digitize-builder-proposal.md).
 5. Kaynak PDF ise kullanıcıya "Bu PDF'i baskı şablonu olarak da kullan" seçeneği: `bbox`'lardan `OverlayTemplate.placements` taslağı üretilir (data key eşlemesiyle), Faz 4 yerleşim editöründe açılır.
 
 İş asenkron; ilerleme sayfa sayfa SSE ile gösterilir. Hazırlanmış her görüntü ayrı sürümlü isteğe gider. Geçersiz sayfa en çok bir kez yeniden istenir. İş, kabul edilen sayfaların sırasını korur. Bkz. [ADR 0639](../../adr/0639-digitize-page-model-runner.md).
@@ -511,6 +511,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: sürümlü sayfa istemi, görsel sayfa çözümleyici ve odaklı testler
 - Kabul kriterleri: Her sayfa aynı gateway ve ayrı model isteğiyle işlenir. VLD ve çıktı bayt sınırı uygulanır. Geçersiz sayfa bir kez yeniden istenir, ardından iş durur. Başarılı sayfalar sırayla bildirilir. İptal edilen iş yeni model çağrısı yapmaz.
 - Doğrulama: Sekiz odaklı test başarılı sayfa sırası, yalnız başarısız sayfanın yeniden denenmesi, bayt sınırı ve iptali doğruladı.
+
+### P5-T05e — PDF çıkarımını form önerisine dönüştür
+- [x] Durum
+- Bağımlılık: P5-T05b, P5-T05c, P5-T05d, P5-T04a
+- Referans: §2.4.a, ADR 0640
+- Dosyalar: PDF hazırlama, alan planı ile form üretim döngüsünü bağlayan servis ve odaklı testler
+- Kabul kriterleri: Kaynak PDF 150 dpi, 20 sayfa ve 2.000 piksel sınırından geçer. Çıkarım tek form planında kaynak konumlarıyla kalır. Model mevcut form üretim döngüsünde denetlenen değişiklikler önerir. Üretim taslak kaydetmez ve boş çıkarım form modeline gönderilmez.
+- Doğrulama: On bir odaklı test PDF sınırları, köken eşlemesi, boş çıktı ve kontrollerden geçen kayıtsız form önerisini doğruladı.
 
 ### P5-T06 — Doğal dilde kural ve ifade açıklayıcı
 - [ ] Durum
