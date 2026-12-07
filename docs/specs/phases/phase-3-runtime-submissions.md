@@ -1104,7 +1104,7 @@ interface ThemeTokens {
 - [x] Durum
 - Bağımlılık: P3-T07c1, P3-T07c2
 - Referans: §2.5, `03 §6`, ADR 0366
-- Kabul kriterleri: Sıra, `onePer`, limit, dosya sahibi, kalıcı yanıt ve olay aynı işlemde güncellenir. Paralel aynı doğrulanmış e-posta sınırı korunur. Başka oturumun dosyası reddedilir. Dosyasız 100 alan ölçümü P95 < 300 ms.
+- Kabul kriterleri: Sıra, `onePer`, limit, dosya sahibi, kalıcı yanıt ve olay aynı işlemde güncellenir. Paralel aynı doğrulanmış e-posta sınırı korunur. Başka oturumun dosyası reddedilir. Dosyasız 100 alan ölçümü P95 < 300 ms. CI bu ölçümü diğer PostgreSQL senaryolarından ayrı, tek işçiyle çalıştırır.
 
 ### P3-T07c1 — Kalıcı yanıt, dosyalar ve zaman çizelgesi
 - [x] Durum

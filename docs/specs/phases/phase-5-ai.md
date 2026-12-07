@@ -802,6 +802,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: kuruluş rapor ucu, ortak sözleşme, yönetim ekranı, PostgreSQL ve Chromium testleri
 - Kabul kriterleri: Aylık ve kırılım toplamları defterle eşleşir. Açık rezervasyonlar ayrı kalır. Raporlanan ve fiyatlandırılan denemeler görünür. Üye yalnız yetkili kuruluşun raporunu görebilir. Mobilde ay ve kırılım seçilebilir.
 - Doğrulama: PostgreSQL üzerinde üç kırılım, UTC tarih, boş ay, satır sınırı ve kuruluş yetkisi doğrulandı. 390 piksel Chromium ekranında ay ve klavye sekmeleriyle aynı veriler görüldü. 2296 genel test ve altı süre testi geçti.
+- Yönetim ekranı birincil model alanını yedek ve özellik modelinden ayrı adlandırır.
 
 ### P5-T12b — Kuruluş anahtarıyla yapılan çağrının plan muafiyetini uygula
 - [x] Durum

@@ -322,7 +322,7 @@ runInPostgres('sends a private receipt PDF once after rendering and sends a plai
   })
 })
 
-runInPostgres('accepts a 100-field response in under 300 ms at p95', async () => {
+runInPostgres('accepts a 100-field response in under 300 ms at p95', { tags: ['respondent-timing'] }, async () => {
   await withTestDatabase(async ({ pool }) => {
     const { send, kernel } = await fixture(pool, 100, null)
     try {

@@ -508,7 +508,7 @@ async function exerciseAiSettingsInBrowser(base: string, cookie: string, csrfTok
     const secret = page.getByLabel('API key', { exact: true })
     await browserExpect(secret).toHaveValue('')
     await secret.fill('browser-fixture-key')
-    const model = page.getByRole('combobox', { name: /^Model\b/u })
+    const model = page.getByRole('combobox', { name: /^Primary model\b/u })
     await model.fill(selection.model)
     const testConnection = page.getByRole('button', { name: 'Test connection', exact: true })
     await browserExpect(testConnection).toBeDisabled()

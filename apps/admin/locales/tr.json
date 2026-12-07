@@ -474,6 +474,7 @@
   "ai.inactive": "Bu sağlayıcı kuruluşta etkin değil.",
   "ai.activate": "Sağlayıcıyı etkinleştir",
   "ai.model": "Model",
+  "ai.primaryModel": "Birincil model",
   "ai.fallback": "Yedek model",
   "ai.fallbackProvider": "Yedek sağlayıcı",
   "ai.chooseFallback": "Sağlayıcı seçin",

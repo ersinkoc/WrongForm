@@ -474,6 +474,7 @@
   "ai.inactive": "This provider is inactive for the organization.",
   "ai.activate": "Enable provider",
   "ai.model": "Model",
+  "ai.primaryModel": "Primary model",
   "ai.fallback": "Fallback model",
   "ai.fallbackProvider": "Fallback provider",
   "ai.chooseFallback": "Choose a provider",

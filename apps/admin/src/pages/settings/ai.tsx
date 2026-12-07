@@ -285,7 +285,7 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
           })}>{t('ai.activate')}</Button>}
         </div>}
         {provider !== off && <>
-          <Field label={t('ai.model')} required>{control => <Input {...control} value={model}
+          <Field label={t('ai.primaryModel')} required>{control => <Input {...control} value={model}
             list={modelOptions} maxLength={240} readOnly={!canEdit} disabled={busy || selected?.active !== true} onChange={event => {
               setModel(event.target.value)
               setConnection(undefined)
