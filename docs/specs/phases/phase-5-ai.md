@@ -101,7 +101,7 @@ core.submission_insights (
   id text PK, tenant_id text NOT NULL, submission_id text NOT NULL,
   kind text NOT NULL CHECK (kind IN ('extract','summary','classification')),
   data jsonb NOT NULL, model text NOT NULL, job_id text NOT NULL,
-  response_revision bigint,
+  response_revision bigint, source_file_id text,
   applied_at timestamptz, applied_by text, created_at timestamptz NOT NULL DEFAULT now()
 )
 ```
@@ -208,7 +208,7 @@ interface FormAiSettings {
 ```
 
 - `autoRun`: `submission.created` olayında iş kuyruğa; değilse inbox'ta düğme. Özet ve sınıflandırma işlerinde yalnız kimlikler, tür ve yanıt revizyonu taşınır. Sonuç aynı revizyona bağlı, gerçek model makbuzuyla saklanır. Bkz. [ADR 0716](../../adr/0716-automatic-submission-text-analysis.md).
-- **Extract:** kaynak dosya (PDF/görüntü) vision ile işlenir, hedef alanların tip `valueSchema`'sına uyan değerler çıkarılır; sonuç `submission_insights`; `autoApply: false` ise inbox'ta "öneriyi uygula" (admin düzenlemesi olarak kaydedilir, P3-T09 akışı).
+- **Extract:** kaynak dosya (PDF/görüntü) vision ile işlenir, hedef alanların tip `valueSchema`'sına uyan değerler çıkarılır; sonuç `submission_insights`; `autoApply: false` ise inbox'ta "öneriyi uygula" (admin düzenlemesi olarak kaydedilir, P3-T09 akışı). Otomatik planda her temiz ek ayrı incelenir. Gönderimden sonra taraması tamamlanan dosyalar da özgün yayınla sıraya alınır. Bkz. [ADR 0718](../../adr/0718-automatic-private-document-extraction.md).
 - **Summarize:** uzun metin cevapları + (varsa) dosya metinleri → `maxWords` özet; inbox detayında gösterilir.
 - **Classify:** tek etiket + güven puanı; `applyAsTag` ise etiket eklenir; Faz 6'da workflow koşullarında `$submission.ai.classification` olarak kullanılabilir.
 - PII koruması (§2.2) bu özelliklerde zorunlu olarak devrededir. Yanıt analizi sunucuda koruma gerektiren kapsamla çalışır. `block` aynen uygulanır. Eski ayar `off` veya eksikse maskeleme kullanılır. Görüntü içeren analiz bu kipte yerel model ister. Bkz. [ADR 0661](../../adr/0661-submission-analysis-required-privacy.md).
@@ -1330,6 +1330,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: analiz okuma rotası, yönetim SDK’sı, inbox analiz paneli ve PostgreSQL ile Chromium testleri
 - Kabul kriterleri: Yalnız AI ve çalışma alanı okuma yetkileriyle, güncel yanıta ait en yeni özet ve sınıflandırma gösterilir. Eski revizyon ve yetkisiz yanıt reddedilir. Geçici önizleme ayrı kullanılabilir. Mobil ekranda uzun özet taşmaz ve sonuçlar Yenile ile güncellenir.
 - Doğrulama: PostgreSQL ile eski revizyon, yetki ve en yeni sonuç denetimleri geçti. Chromium’da 390 pikselde otomatik sonuçların yenilenmesi, uzun özet, eski revizyon ve geçici önizleme dahil 15 test geçti.
+
+### P5-T10s — Temiz yanıt eklerinden otomatik alan önerisi sakla
+- [x] Durum
+- Bağımlılık: P5-T10f, P5-T10g, P5-T10q
+- Referans: §2.4.f, ADR 0665, ADR 0718
+- Dosyalar: otomatik analiz planlayıcı ve işçisi, belge kaynağı, migration ve PostgreSQL testi
+- Kabul kriterleri: Yalnız yayında otomatik seçilen ve aynı yanıta ait doğrulanmış ek işlenir. Gönderimden sonra temizlenen ek de sıraya alınır. Aynı işlem iki olaydan tekrarlanmaz. İşe belge veya yanıt gövdesi girmez. Kaynak değiştiğinde sonuç uygulanmaz. Geçerli öneri kaynak eki ve özgün revizyonla saklanır.
+- Doğrulama: PostgreSQL ile tarama sonrası planlama, yinelenen olay, işlem sırasında değişen ek, seçili kaynak ve model makbuzu doğrulandı. Dört dosyada 14 odaklı test geçti.
 
 ### P5-T11 — Veriye soru sorma
 - [x] Durum

@@ -5,6 +5,7 @@ import { submissionIdSchema } from '@wrongform/builder-core/query'
 import { submissionRevisionSchema } from '../../submissions/metadata.js'
 import { pinnedSubmissionPlugins } from '../../submissions/submission-engine.js'
 import type { createTenantAi } from '../tenant-ai.js'
+import { completedAnalysisAttempt, startAutomaticAnalysisWorker } from './automatic-worker.js'
 import { analyzeSubmissionText } from './text.js'
 
 const queueName = 'core.ai.analyzeSubmissionText'
@@ -20,7 +21,6 @@ const revision = v.strictObject({ revision: submissionRevisionSchema, schema: v.
 const response = v.strictObject({
   schema: v.unknown(), values: v.record(v.unknown()), pluginLock: v.record(v.string()),
 })
-const attempt = v.strictObject({ id: v.string(), model: v.string() })
 
 const liveSubmission = `
   FROM core.submissions s
@@ -120,11 +120,7 @@ export function createSubmissionTextAnalysisJob({ database, kernel, gateway }: {
         if (!current) return
         await pinnedSubmissionPlugins(tx, { link: { tenantId }, form: { pluginLock: current.pluginLock } }, kernel)
         const feature = kind === 'summary' ? 'submission.summarize' : 'submission.classify'
-        const [raw] = await tx.query(`
-          SELECT id, model FROM core.ai_jobs WHERE tenant_id = $1 AND request_id = $2 AND feature = $3 AND status = 'completed'
-          ORDER BY completed_at DESC, id DESC LIMIT 1
-        `, [tenantId, requestId, feature])
-        const receipt = attempt.parse(raw)
+        const receipt = await completedAnalysisAttempt(tx, tenantId, requestId, feature)
         signal.throwIfAborted()
         await tx.query(`
           INSERT INTO core.submission_insights (id, tenant_id, submission_id, kind, data, model, job_id, response_revision)
@@ -138,19 +134,7 @@ export function createSubmissionTextAnalysisJob({ database, kernel, gateway }: {
   }
 }
 
-export async function startSubmissionTextAnalysisWorker(queue: WorkerJobQueue, run: ReturnType<typeof createSubmissionTextAnalysisJob>,
+export function startSubmissionTextAnalysisWorker(queue: WorkerJobQueue, run: ReturnType<typeof createSubmissionTextAnalysisJob>,
   report: () => void) {
-  await queue.ensureQueue(queueName)
-  const shutdown = new AbortController()
-  const stop = await queue.work(queueName, async ({ data, signal }) => {
-    const active = AbortSignal.any([signal, shutdown.signal])
-    try { await run(data, active) } catch {
-      if (!active.aborted) report()
-      throw new Error('Queued text analysis did not finish')
-    }
-  })
-  return () => {
-    shutdown.abort()
-    return stop()
-  }
+  return startAutomaticAnalysisWorker(queue, queueName, run, report)
 }

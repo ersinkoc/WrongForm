@@ -33,7 +33,7 @@ function sizeLimit(mime: Source['mime']) {
   return mime === 'application/pdf' ? documentPdfSourceMaxBytes : privateImageMaxBytes
 }
 
-export async function readSubmissionDocumentSource(tx: SqlExecutor, scope: SubmissionDocumentScope, key: string, fileId: string): Promise<Source> {
+export async function readSubmissionDocumentSource(tx: SqlExecutor, scope: SubmissionDocumentScope, key: string, fileId: string, lock = false): Promise<Source> {
   const { tenantId, workspaceId, formId, submissionId, versionId, revision } = scope
   const [record] = await tx.query(`
     SELECT owned.id AS "fileId", owned.adapter, owned.storage_key AS "storageKey", owned.name, owned.mime,
@@ -45,6 +45,7 @@ export async function readSubmissionDocumentSource(tx: SqlExecutor, scope: Submi
     WHERE s.tenant_id = $1 AND s.form_id = $3 AND s.id = $4 AND s.form_version_id = $5 AND s.revision = $6::bigint
       AND s.deleted_at IS NULL AND s.anonymized_at IS NULL AND owned.status = 'clean' AND owned.sha256 IS NOT NULL
       AND (owned.expires_at IS NULL OR owned.expires_at > transaction_timestamp())
+    ${lock ? 'FOR SHARE OF owned' : ''}
   `, [tenantId, workspaceId, formId, submissionId, versionId, revision, key, fileId])
   const parsed = sourceRecord.safeParse(record)
   if (!parsed.success) throw unavailable()

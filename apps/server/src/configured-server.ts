@@ -102,6 +102,7 @@ import { createDigitizeImageRoutes } from './services/ai/digitize/image-sources.
 import { createDigitizeJobRoutes } from './services/ai/digitize/routes.js'
 import { createDigitizeJobWorker, registerDigitizeRequests, startDigitizeWorker } from './services/ai/digitize/worker.js'
 import { createSubmissionTextAnalysisJob, registerSubmissionTextAnalysisRequests, startSubmissionTextAnalysisWorker } from './services/ai/submission/automatic-text.js'
+import { createSubmissionDocumentAnalysisJob, registerSubmissionDocumentAnalysisRequests, startSubmissionDocumentAnalysisWorker } from './services/ai/submission/automatic-document.js'
 import { createDigitizeSourceRoutes } from './services/ai/digitize/sources.js'
 import { createTenantAi } from './services/ai/tenant-ai.js'
 import { createAiSettingsRoutes } from './services/ai/settings-routes.js'
@@ -330,6 +331,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     registerDocumentRenderRequests(consumers, queue)
     registerDigitizeRequests(consumers, queue)
     registerSubmissionTextAnalysisRequests(consumers, queue)
+    registerSubmissionDocumentAnalysisRequests(consumers, queue)
     registerDocumentBatchRequests(consumers, queue)
     registerPrivacyExportRequests(consumers, queue)
     registerPrivacyErasureRequests(consumers, queue)
@@ -369,6 +371,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         stage => hookLogger.error({ stage }, 'Digitization worker operation failed')),
       startSubmissionTextAnalysis: () => startSubmissionTextAnalysisWorker(queue, createSubmissionTextAnalysisJob({ database, kernel, gateway: tenantAi }),
         () => hookLogger.error({}, 'Submission text analysis worker operation failed')),
+      startSubmissionDocumentAnalysis: () => startSubmissionDocumentAnalysisWorker(queue,
+        createSubmissionDocumentAnalysisJob({ database, kernel, gateway: tenantAi, storage }),
+        () => hookLogger.error({}, 'Submission document analysis worker operation failed')),
       startDocumentBatch: () => startDocumentBatchWorker(queue, createDocumentBatchJob({ database, kernel, storage, render: documentRenderJob }),
         stage => hookLogger.error({ stage }, 'Document batch worker operation failed')),
       ...(secrets && { startPrivacyExport: () => startPrivacyExportWorker(queue,

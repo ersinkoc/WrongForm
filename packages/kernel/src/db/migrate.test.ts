@@ -155,6 +155,7 @@ const coreFiles = [
   '0086_ai_digitize_docx.sql',
   '0087_submission_insights.sql',
   '0088_submission_insight_revision.sql',
+  '0089_submission_insight_file.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

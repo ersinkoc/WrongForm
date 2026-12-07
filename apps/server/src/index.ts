@@ -91,6 +91,7 @@ export { createDigitizeImageRoutes } from './services/ai/digitize/image-sources.
 export { createDigitizeJobRoutes } from './services/ai/digitize/routes.js'
 export { createDigitizeJobWorker, registerDigitizeRequests, startDigitizeWorker } from './services/ai/digitize/worker.js'
 export { createSubmissionTextAnalysisJob, registerSubmissionTextAnalysisRequests } from './services/ai/submission/automatic-text.js'
+export { createSubmissionDocumentAnalysisJob, registerSubmissionDocumentAnalysisRequests } from './services/ai/submission/automatic-document.js'
 export { claimDigitizeJob, enqueueDigitizeJob, readDigitizeJob, writeDigitizeProgress } from './services/ai/digitize/jobs.js'
 export { createDigitizeSourceRoutes, readDigitizeSource, readDigitizeSourceBytes } from './services/ai/digitize/sources.js'
 export { proposeBuilderRule } from './services/ai/rule.js'
