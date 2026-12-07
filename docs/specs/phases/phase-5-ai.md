@@ -204,6 +204,8 @@ interface FormAiSettings {
 
 Özet ve sınıflandırma için metin çözümleyici bağlı yayındaki yapılandırılmış kök alanları etkin alan tipleriyle eşleştirir. Dolu metin değerleri yalnız korumalı yanıt yükünde iletilir. Hassas veya alan tipi PII bildiren her değer bu yükte işaretlenir. Yanıt verisi 32 KiB ve yapılandırılmış model çıktısı 16 KiB ile sınırlıdır. Özet belirlenen azami kelime sayısını aşamaz. Sınıflandırma tek bir kayıtlı etiket anahtarı ve 0–1 güven puanı döndürür. Bkz. [ADR 0659](../../adr/0659-submission-text-analysis.md).
 
+Belge çıkarımına yalnız hazırlanmış görseller verilir, her sayfa gizlilik denetiminden geçen ayrı model isteğidir. Ayardaki hedef anahtarları yayın ve katalog üstünden çözülür. İlk dilimde VLD şemasından geçen metin, sayı veya boolean önerilir. İki sayfa uyuşmazsa o hedef yeniden yazılmaz ve öneri dışında kalır. Bkz. [ADR 0660](../../adr/0660-submission-document-scalar-extraction.md).
+
 #### g) Veriye soru sorma (`data.ask`)
 
 ```ts
@@ -946,6 +948,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: `apps/server/src/services/ai/submission/`, özet ve sınıflandırma istemleri
 - Kabul kriterleri: Yalnız yayında yapılandırılan, tipi etkin ve dolu olan metinler korumalı yüke girer. Hassas alan işaretleri korunur. Tamamlanmamış, taşan veya tür ve ayar sınırlarını aşan yanıt reddedilir. Geçerli sonuç tek etiket veya kelime sınırına uyan özet döndürür.
 - Doğrulama: Yapılandırılmış giriş ve sonuç denetimlerinin üç testi, sunucu typecheck ve lint geçti.
+
+### P5-T10b — Belge görüntüsünden basit alan önerisi üret
+- [x] Durum
+- Bağımlılık: P5-T02, P5-T03
+- Referans: §2.2, §2.4.f, ADR 0660
+- Dosyalar: `apps/server/src/services/ai/submission/`, belge çıkarım istemi
+- Kabul kriterleri: Birden 20’ye kadar hazırlanmış sayfa sırasıyla işlenir. Yalnız yayında belirtilen kök hedefler ve katkı şemasına uyan metin, sayı ve boolean değerleri önerilir. Bilinmeyen hedef veya bozuk yanıt işi reddeder. Birbiriyle çelişen sayfaların değeri önerilmez.
+- Doğrulama: Metin ve belge yolunun altı testi, sunucu typecheck ve lint geçti.
 
 ### P5-T11 — Veriye soru sorma
 - [ ] Durum

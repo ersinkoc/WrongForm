@@ -6,6 +6,7 @@ import type { AiChatRequest, AiChunk, WrongformKernel } from '@wrongform/kernel'
 import { enabledFields } from '../../builder-catalog/contributions.js'
 import type { AiGatewayScope } from '../gateway.js'
 import { loadFeaturePrompt } from '../versioned-prompt.js'
+import { analysisJsonSchema, invalidAnalysisResult, readAnalysisResult } from './result.js'
 
 type Gateway = { chat(scope: AiGatewayScope, input: AiChatRequest): AsyncIterable<AiChunk> }
 type Registry = WrongformKernel['registries']
@@ -20,17 +21,11 @@ interface TextAnalysisInput {
 }
 
 const inputLimit = 32_768
-const outputLimit = 16_384
-const jsonSchema = v.record(v.string(), v.json())
 const summaryResult = v.strictObject({ summary: v.string().trim().min(1) })
 const classificationResult = v.strictObject({ key: v.string().min(1), confidence: v.number().min(0).max(1) })
 
 function invalidInput() {
   return new WfError('validation.ai_request', 'Select available form fields and a valid response analysis configuration')
-}
-
-function invalidResult() {
-  return new WfError('ai.proposal_invalid', 'The AI provider returned an invalid response analysis result')
 }
 
 function responseValues(registries: Registry, input: TextAnalysisInput, sources: readonly string[], context: string): ResponseData {
@@ -58,23 +53,6 @@ function responseValues(registries: Registry, input: TextAnalysisInput, sources:
   return { values: Object.fromEntries(selected), sensitive }
 }
 
-async function readResult(stream: AsyncIterable<AiChunk>): Promise<unknown> {
-  const fragments: string[] = []
-  let bytes = 0
-  for await (const chunk of stream) {
-    if (chunk.type === 'text') {
-      bytes += Buffer.byteLength(chunk.delta)
-      if (bytes > outputLimit) throw invalidResult()
-      fragments.push(chunk.delta)
-    } else if (chunk.type === 'toolCall') {
-      throw invalidResult()
-    } else if (chunk.type === 'done') {
-      try { return JSON.parse(fragments.join('')) } catch { throw invalidResult() }
-    }
-  }
-  throw new WfError('ai.provider_failed', 'The AI provider did not finish its response analysis')
-}
-
 function segmenter(locale: string) {
   try { return new Intl.Segmenter(locale, { granularity: 'word' }) }
   catch { return new Intl.Segmenter('en', { granularity: 'word' }) }
@@ -95,21 +73,21 @@ export async function analyzeSubmissionText(gateway: Gateway, registries: Regist
   const responseData = responseValues(registries, input, setting.sources, context)
   const prompt = await loadFeaturePrompt(feature, 1)
   const schemaHint = summary ? summaryResult : classificationResult
-  const raw = await readResult(gateway.chat({ ...scope, prompt: { id: prompt.id, version: prompt.version } }, {
+  const raw = await readAnalysisResult(gateway.chat({ ...scope, prompt: { id: prompt.id, version: prompt.version } }, {
     feature, stream: false, maxOutputTokens: summary ? 4_096 : 256,
-    responseFormat: { type: 'json_schema', schema: jsonSchema.parse(schemaHint.toJSONSchema()) },
+    responseFormat: { type: 'json_schema', schema: analysisJsonSchema.parse(schemaHint.toJSONSchema()) },
     messages: [{ role: 'system', content: prompt.text }, { role: 'user', content: context }],
     responseData, ...(signal && { signal }),
   }))
   signal?.throwIfAborted()
   if (summary) {
     const result = summaryResult.safeParse(raw)
-    if (!result.success) throw invalidResult()
+    if (!result.success) throw invalidAnalysisResult()
     const words = Array.from(segmenter(locale).segment(result.data.summary)).filter(part => part.isWordLike).length
-    if (!words || words > summary.maxWords) throw invalidResult()
+    if (!words || words > summary.maxWords) throw invalidAnalysisResult()
     return { kind: 'summary' as const, data: result.data }
   }
   const result = classificationResult.safeParse(raw)
-  if (!result.success || !classification?.labels.some(label => label.key === result.data.key)) throw invalidResult()
+  if (!result.success || !classification?.labels.some(label => label.key === result.data.key)) throw invalidAnalysisResult()
   return { kind: 'classification' as const, data: result.data }
 }
