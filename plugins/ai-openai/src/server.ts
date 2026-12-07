@@ -13,6 +13,16 @@ const catalog = v.object({
     supported_parameters: strings.nullish(),
   })),
 })
+const nativeContextTokens: Readonly<Record<string, number>> = Object.freeze({
+  'gpt-4.1': 1_047_576,
+  'gpt-4.1-2025-04-14': 1_047_576,
+  'gpt-4.1-mini': 1_047_576,
+  'gpt-4.1-mini-2025-04-14': 1_047_576,
+  'gpt-5.4': 1_050_000,
+  'gpt-5.4-2026-03-05': 1_050_000,
+  'gpt-5.4-mini': 400_000,
+  'gpt-5.4-mini-2026-03-17': 400_000,
+})
 
 function openAiMessage(message: AiMessage) {
   if (message.role === 'tool') return { role: message.role, tool_call_id: message.toolCallId, content: message.content }
@@ -63,15 +73,19 @@ export function createOpenAiProvider(net: PluginNetContext): AiProviderDef<OpenA
     name: 'chat',
     configSchema: runtimeSettings,
     async listModels(config, signal) {
-      const response = await net.fetch(endpoint(config.baseUrl, 'models').href, { redirect: 'error', headers: auth(config), ...(signal && { signal }) })
+      const url = endpoint(config.baseUrl, 'models')
+      const native = url.origin === 'https://api.openai.com'
+      const response = await net.fetch(url.href, { redirect: 'error', headers: auth(config), ...(signal && { signal }) })
       await requireSuccess(response)
       const { data } = catalog.parse(await response.json())
       return data.map(model => {
-        const contextTokens = model.context_length ?? model.max_model_len
+        const documented = native && Object.hasOwn(nativeContextTokens, model.id) ? nativeContextTokens[model.id] : undefined
+        const contextTokens = model.context_length || model.max_model_len || documented
         const modalities = model.architecture?.input_modalities
         const options = model.supported_parameters
         return {
-          id: model.id, local: config.selfHosted,
+          id: model.id, local: false,
+          ...(documented && { vision: true, tools: true, jsonSchema: true }),
           ...(contextTokens && { contextTokens }),
           ...(modalities && { vision: modalities.includes('image') }),
           ...(options && { tools: options.includes('tools'), jsonSchema: options.includes('structured_outputs') }),

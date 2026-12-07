@@ -47,6 +47,7 @@ type AiFeature =
 - Kuruluş seçimi, önceki varsayılan `provider` ve `model` alanlarına ek olarak isteğe bağlı `perFeature` kayıtlarını taşır. Bir özellik kayıtlı hedefini kullanır, diğerleri varsayılanı kullanır. Bkz. [ADR 0578](../../adr/0578-feature-model-routing.md).
 - Kuruluşun AI ayarlarında varsayılan hedef ve özellik atamaları aynı revizyonla kaydedilir. Her atama etkin sağlayıcı ve model seçer, kaldırıldığında özellik varsayılana döner. Bağlantı denetimi kaydedilmiş ilgili hedef için model listesini ve bildirilen yetenekleri gösterir. Bkz. [ADR 0580](../../adr/0580-feature-model-settings-ui.md).
 - Kuruluş yedek hedefi için etkin sağlayıcı ve model seçebilir. Birincil hedef geçici hata verirse yedek hedef kendi yapılandırması, yetenek denetimi ve kota ayrımı ile denenir. Aynı hedef yeniden çağrılmaz. Bkz. [ADR 0581](../../adr/0581-cross-provider-ai-fallback.md).
+- OpenAI'ın kendi kataloğu yetenek alanlarını vermediğinde, resmî model belgelerindeki kesin kimlik eşleşmeleri kullanılır. OpenAI uyumlu diğer kataloglar yeteneklerini kendi yanıtlarında bildirir. Paketli OpenAI uyumlu sağlayıcının onaylı uçları uzak hizmettir. Bkz. [ADR 0583](../../adr/0583-native-openai-model-capabilities.md).
 - Tüm çağrılar `ai_jobs` kaydı taşır (`prompt_id@version`, model, süre, durum).
 
 ### 2.2 PII koruması (`ai-pii-guard`)
@@ -200,7 +201,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T01 — Sağlayıcı katmanı genişlemesi ve `ai-ollama`
 - [ ] Durum
-- Bağımlılık: Faz 4, P5-T01a, P5-T01b, P5-T01c, P5-T01d1, P5-T01d2
+- Bağımlılık: Faz 4, P5-T01a, P5-T01b, P5-T01c, P5-T01d1, P5-T01d2, P5-T01f
 - Referans: §2.1
 - Dosyalar: `apps/server/src/services/ai/{gateway,routing,fallback}.ts`, `plugins/ai-openai`, `plugins/ai-anthropic`, `plugins/ai-ollama`, `apps/admin/src/pages/settings/ai/*`
 - İş: görüntü girdisi, özellik bazında model yönlendirme, fallback, model yetenek bilgisi, tenant AI ayar ekranı (özellik başına model seçimi, test düğmesi).
@@ -245,6 +246,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: kuruluş ayarı sözleşmesi ve uçları, AI gateway, tenant sağlayıcı çözümü, istemci SDK, PostgreSQL ve birim testleri
 - Kabul kriterleri: Etkin yedek sağlayıcıyla bağlantı denetimi ve geçici hatadan sonraki üretim doğru yapılandırmayı yükler. Yedek devre dışıysa veya birincille aynı hedefse ikinci üretim olmaz. Yedek sağlayıcı görsel desteğini kendi kataloğunda açıkça bildirir. Eski kayıtlar mevcut yedek model davranışını korur.
 - Doğrulama: İki PostgreSQL senaryosu ile etkin ve kapalı ayrı sağlayıcı, görsel desteği, ayrı kota kayıtları ve eski istemci sınandı. 22 gateway testi, üç referans ölçüm testi, 2269 genel test ve altı süre testi geçti.
+
+### P5-T01f — OpenAI kataloğunda belgelenmiş model yeteneklerini bildir
+- [x] Durum
+- Bağımlılık: P5-T01a
+- Referans: §2.1, ADR 0577, ADR 0583
+- Dosyalar: OpenAI sağlayıcı kataloğu ve testleri
+- Kabul kriterleri: Yalnız resmî OpenAI origin'inde listelenen, tam kimliği belgelenmiş modellere bağlam ve yetenekler eklenir. Yanıtta gelen yetenek alanları önceliklidir. Uyumlu uçlarda bilinmeyen model desteği tahmin edilmez ve paketli sağlayıcı uzak olarak bildirilir.
+- Doğrulama: Dört OpenAI testi kesin model eşleşmesi, uzak katalog verisi ve metadata önceliğini sınadı. Birleşik genel doğrulamada 2269 test ve altı süre testi geçti.
 
 ### P5-T02 — `ai-pii-guard`
 - [ ] Durum

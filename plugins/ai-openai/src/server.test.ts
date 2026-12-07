@@ -64,8 +64,8 @@ test('reads compatible model metadata and sends image, tool and structured outpu
   const provider = createOpenAiProvider({ fetch })
   const config = runtimeSettings.parse({ baseUrl: 'https://openrouter.ai/api/v1/', selfHosted: true })
   expect(await provider.listModels(config)).toEqual([
-    { id: 'generic', local: true },
-    { id: 'supported', local: true, contextTokens: 128_000, vision: true, tools: true, jsonSchema: true },
+    { id: 'generic', local: false },
+    { id: 'supported', local: false, contextTokens: 128_000, vision: true, tools: true, jsonSchema: true },
   ])
   expect(fetch.mock.calls[0]?.[0]).toBe('https://openrouter.ai/api/v1/models')
   const schema = { type: 'object', additionalProperties: false }
@@ -90,6 +90,27 @@ test('reads compatible model metadata and sends image, tool and structured outpu
     ],
     response_format: { type: 'json_schema', json_schema: { name: 'wrongform_output', schema, strict: true } },
   })
+})
+
+test('fills model capabilities from documented exact IDs only on the official OpenAI origin', async () => {
+  const data = [
+    { id: 'gpt-4.1' },
+    { id: 'gpt-5.4-mini-2026-03-17' },
+    { id: 'gpt-5.4-mini-custom' },
+    { id: 'gpt-5.4', context_length: 128_000, architecture: { input_modalities: ['text'] }, supported_parameters: [] },
+  ]
+  const fetch = vi.fn<PluginNetContext['fetch']>(async () => Response.json({ data }))
+  const provider = createOpenAiProvider({ fetch })
+  expect(await provider.listModels(runtimeSettings.parse({ selfHosted: true }))).toEqual([
+    { id: 'gpt-4.1', contextTokens: 1_047_576, vision: true, tools: true, jsonSchema: true, local: false },
+    { id: 'gpt-5.4-mini-2026-03-17', contextTokens: 400_000, vision: true, tools: true, jsonSchema: true, local: false },
+    { id: 'gpt-5.4-mini-custom', local: false },
+    { id: 'gpt-5.4', contextTokens: 128_000, vision: false, tools: false, jsonSchema: false, local: false },
+  ])
+  expect(await provider.listModels(runtimeSettings.parse({ baseUrl: 'https://openrouter.ai/api/v1' }))).toEqual([
+    { id: 'gpt-4.1', local: false }, { id: 'gpt-5.4-mini-2026-03-17', local: false }, { id: 'gpt-5.4-mini-custom', local: false },
+    { id: 'gpt-5.4', contextTokens: 128_000, vision: false, tools: false, jsonSchema: false, local: false },
+  ])
 })
 
 test('fails on rejection or incomplete streams with safe messages and closes the response', async () => {
