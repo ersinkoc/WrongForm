@@ -60,6 +60,8 @@ type AiFeature =
 
 ### 2.3 AI araçları ve thread'ler
 
+Eklenti manifestinde bildirdiği AI aracını yalnız kurulum aşamasında kaydeder. Kayıt tam adı, özellik listesi, giriş şeması ve çalıştırıcıyı doğrular. Tenant kataloğu etkin eklentilerin araçlarını sunar. Bkz. [ADR 0584](../../adr/0584-ai-tool-registration.md).
+
 ```ts
 interface AiToolDef<Input, Output> {
   name: string                              // 'insert-tr-address' → tam ad 'locale-tr/insert-tr-address'
@@ -271,11 +273,19 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T03 — AI araçları, thread'ler, prompt yönetimi
 - [ ] Durum
-- Bağımlılık: P5-T01
+- Bağımlılık: P5-T01, P5-T03a
 - Referans: §2.3, §2.6
 - Dosyalar: `apps/server/src/services/ai/{tools,threads,prompts}.ts`, migration (ai_threads, submission_insights)
 - İş: `aiTools` registry'si ve modele sunulması, thread saklama ve özetleme, prompt dosya formatı ve yükleyici, builder sohbetinin thread'e taşınması.
 - Kabul kriterleri: Bir eklentinin kaydettiği araç builder sohbetinde çağrılabilir (example-hello'ya araç eklenerek test).
+
+### P5-T03a — AI araçlarını kurulumda tipli olarak kaydet
+- [x] Durum
+- Bağımlılık: P2-T16a
+- Referans: §2.3, `06 §4`, ADR 0584
+- Dosyalar: Kernel katkı kataloğu, eklenti sunucu bağlamı ve testleri
+- Kabul kriterleri: Manifestte bildirilen araç kurulumda geçerli isim, özellikler, vld şeması ve çalıştırıcıyla kabul edilir. Tenant kataloğunda yalnız etkin eklentinin nitelikli adı döner. Kurulum kapanınca yeni kayıt reddedilir. Geçersiz tanım kaydı oluşturmaz.
+- Doğrulama: 15 bağlam testi geçti. Geçersiz tanım, kuruluş izolasyonu, kurulum kısıtı ve yeniden yükleme sınandı. 2271 genel test ve altı süre testi geçti.
 
 ### P5-T04 — Eval altyapısı
 - [ ] Durum

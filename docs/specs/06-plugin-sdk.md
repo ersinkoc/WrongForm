@@ -215,6 +215,8 @@ Client SDK içindeki `choiceSourceSchema` seçenek kaynağının ortak şemasın
 
 AI sağlayıcısı `listModels(config, signal?)` ile bağlantı denetiminin iptal sinyalini alır. Ağ istekleri aynı sinyali taşır.
 
+`aiTools.register(def)` manifestteki katkıyı kurulum sırasında alır. Araç adı küçük harfle başlar ve küçük harf, sayı veya kısa çizgi içerir. Açıklama, benzersiz AI özellikleri, vld giriş şeması ve çalıştırıcı gerekir. Tam ad `pluginId/name` biçimindedir. Bkz. [ADR 0584](../adr/0584-ai-tool-registration.md).
+
 Registry'ler kernel açılışının 7. adımında dondurulur (`01-architecture.md §4`).
 
 Sunucu kaydı ilgili fazın tipli sağlayıcı sözleşmesini alır. Yapılandırma ve parametre tipleri vld şemasının çıktısından çıkarılır. Export biçimi, anahtarlı sütunlar ve aynı anahtarları taşıyan JSON satırları ile dosya akışları alır. PDF öğesi sunucuda doğrulanmış props, basılabilir WFX kapsamı ve belge metadata’sı taşıyan `PdfElementRenderModel` aracılığıyla HTML üretir. Eklenti varsayılan props değeri yükleme sırasında denetlenir. Tenantın etkin eklentileri tam adla çözülür. Builder ve print entry'leri aynı yerel öğe adına inspector veya baskı bileşeni bağlar. Builder inspector öğenin özelliklerini, belge dilini ve özellik değiştirme geri çağrısını alır. Builder tarafındaki `register` çağrısı, düzenlenen JSON özelliklerini şablona eklemeden önce ayrıştırır. Workflow adımı, doğrulanmış config, run ve submission özeti, zaman ve iptal bağlamıyla çalışır.

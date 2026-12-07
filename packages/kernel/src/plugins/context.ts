@@ -1,8 +1,10 @@
 import type {
-  AiProviderDef, AuthProviderDef, ClamAvScan, ExportDeflate, ExportFormatDef, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyChannelDef, NotifyFacade, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
+  AiProviderDef, AiToolDef, AuthProviderDef, ClamAvScan, ExportDeflate, ExportFormatDef, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyChannelDef, NotifyFacade, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
   PdfElementDef, PdfLayoutDef, PdfOverlayDef, PdfRendererDef, PdfRendererTransport, PluginAuditContext, PluginJobContext, PluginKvContext, PluginLogger, PluginNetContext, PluginSecretContext, PluginWebhookTransport, StorageDriver, TotpProvider,
 } from '@wrongform/plugin-sdk'
 import type { InboxActionDef, ServerContext as PluginServerContext } from '@wrongform/plugin-sdk'
+import { v } from '@oxog/vld'
+import { aiFeatureSchema, aiFeatures } from '@wrongform/schema'
 import type { RequestContextStore } from '../context/request-context.js'
 import { WfError } from '../errors.js'
 import type { PluginEvents } from '../events/plugin-events.js'
@@ -27,9 +29,14 @@ import type { PluginKvStorage } from './kv.js'
 import type { PluginManifest, PluginSecretDeclaration } from './manifest.js'
 import { createPermissionCheck } from './permissions.js'
 
-const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints', 'authProviders', 'notifyChannels', 'aiProviders', 'inboxActions', 'exports', 'pdfRenderers', 'pdfLayouts', 'pdfOverlays', 'pdfElements'] as const
+const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints', 'authProviders', 'notifyChannels', 'aiProviders', 'aiTools', 'inboxActions', 'exports', 'pdfRenderers', 'pdfLayouts', 'pdfOverlays', 'pdfElements'] as const
 type StandardRegistryName = Exclude<RegistryName, (typeof specializedOrClientOnly)[number]>
 const nonstandard: ReadonlySet<RegistryName> = new Set(specializedOrClientOnly)
+const aiToolMetadata = v.object({
+  name: v.string().regex(/^[a-z][a-z0-9-]{0,62}$/u),
+  description: v.string().trim().min(1).max(1024),
+  features: v.array(aiFeatureSchema).min(1).max(aiFeatures.length).refine(values => new Set(values).size === values.length),
+})
 
 type LifecycleHandler = () => void | Promise<void>
 
@@ -81,6 +88,7 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
   readonly notifyChannels?: { register<Config, Recipient>(definition: NotifyChannelDef<Config, Recipient>): void }
   readonly inboxActions?: { register<Params>(definition: InboxActionDef<Params>): void }
   readonly aiProviders?: { register<Config>(definition: AiProviderDef<Config>): void }
+  readonly aiTools?: { register<Input, Output>(definition: AiToolDef<Input, Output>): void }
   readonly passwords?: PasswordVerifier
   readonly totp?: TotpProvider
   readonly magicLinks?: MagicLinkIdentity
@@ -162,7 +170,7 @@ export function createServerContext(
     }
   }
 
-  function register<T extends Contribution>(name: Exclude<RegistryName, 'jobs' | 'httpRoutes' | 'authProviders' | 'notifyChannels' | 'aiProviders' | 'inboxActions'>, definition: T): void {
+  function register<T extends Contribution>(name: Exclude<RegistryName, 'jobs' | 'httpRoutes' | 'authProviders' | 'notifyChannels' | 'aiProviders' | 'aiTools' | 'inboxActions'>, definition: T): void {
     requireSetup()
     const registry: Pick<Registry<Contribution>, 'register' | 'registerForReload'> = registries[name]
     if (reloading) registry.registerForReload(id, definition)
@@ -484,6 +492,22 @@ export function createServerContext(
           }
           if (reloading) registries.aiProviders.registerForReload(id, definition)
           else registries.aiProviders.register(id, definition)
+        },
+      }),
+    } : {}),
+    ...(manifest.contributes.includes('aiTools') ? {
+      aiTools: Object.freeze({
+        register<Input, Output>(definition: AiToolDef<Input, Output>) {
+          requireSetup()
+          const metadata = aiToolMetadata.safeParse(definition)
+          if (!metadata.success || typeof definition.run !== 'function' || typeof definition.inputSchema?.safeParse !== 'function' ||
+              typeof definition.inputSchema.toJSONSchema !== 'function') {
+            throw new WfError('plugin.invalid_contribution', 'Expected an AI tool with a name, supported features, input schema and handler')
+          }
+          const { inputSchema, run } = definition
+          const tool = { ...metadata.data, features: Object.freeze([...metadata.data.features]), inputSchema, run }
+          if (reloading) registries.aiTools.registerForReload(id, tool)
+          else registries.aiTools.register(id, tool)
         },
       }),
     } : {}),

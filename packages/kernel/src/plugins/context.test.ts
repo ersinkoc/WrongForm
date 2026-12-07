@@ -1,4 +1,4 @@
-import type { PdfElementRenderModel, PdfLayoutRenderSource, PdfRenderInput, PdfRendererDef, ServerContext } from '@wrongform/plugin-sdk'
+import type { AiToolDef, PdfElementRenderModel, PdfLayoutRenderSource, PdfRenderInput, PdfRendererDef, ServerContext } from '@wrongform/plugin-sdk'
 import { expect, test, vi } from 'vitest'
 import { v } from '@oxog/vld'
 import { RequestContextStore } from '../context/request-context.js'
@@ -56,6 +56,43 @@ test('validates AI provider registration within the declared plugin lifecycle', 
   expect(await registries.aiProviders.forTenant('disabled')).toEqual([])
   seal()
   expect(() => context.aiProviders?.register(provider)).toThrow(expect.objectContaining({ code: 'plugin.registration_closed' }))
+})
+
+test('registers validated AI tools under the enabled plugin and seals the registration', async () => {
+  const registries = createRegistryCatalog(tenant => tenant === 'enabled' ? new Set([manifest.id]) : new Set())
+  const services = new ServiceRegistry()
+  const undeclared = createServerContext(manifest, registries, services)
+  expect(() => undeclared.context.aiTools).toThrow(denied)
+  const source = { ...manifest, contributes: ['aiTools' as const] }
+  const { context, seal } = createServerContext(source, registries, services)
+  const inputSchema = v.strictObject({ name: v.string().min(1) })
+  const definition: AiToolDef<v.infer<typeof inputSchema>> = {
+    name: 'say-hello', description: 'Greet someone.', features: ['builder.chat'], inputSchema,
+    async run({ name }) { return { greeting: name } },
+  }
+  const invalid = expect.objectContaining({ code: 'plugin.invalid_contribution' })
+  expect(() => context.aiTools?.register({ ...definition, name: 'other/tool' })).toThrow(invalid)
+  expect(() => context.aiTools?.register({ ...definition, features: [] })).toThrow(invalid)
+  expect(() => context.aiTools?.register({ ...definition, features: ['builder.chat', 'builder.chat'] })).toThrow(invalid)
+  expect(() => context.aiTools?.register({ ...definition, inputSchema: {} } as unknown as typeof definition)).toThrow(invalid)
+  expect(() => context.aiTools?.register({
+    ...definition, inputSchema: { safeParse: inputSchema.safeParse },
+  } as unknown as typeof definition)).toThrow(invalid)
+  expect(() => context.aiTools?.register({ ...definition, run: undefined } as unknown as typeof definition)).toThrow(invalid)
+  expect(registries.aiTools.list()).toEqual([])
+
+  context.aiTools?.register(definition)
+  expect(await registries.aiTools.forTenant('enabled')).toMatchObject([{
+    fullName: `${manifest.id}/say-hello`, pluginId: manifest.id, features: ['builder.chat'], inputSchema,
+  }])
+  expect(await registries.aiTools.forTenant('disabled')).toEqual([])
+  seal()
+  expect(() => context.aiTools?.register({ ...definition, name: 'later' })).toThrow(expect.objectContaining({ code: 'plugin.registration_closed' }))
+  registries.aiTools.freeze()
+  registries.aiTools.unregisterPlugin(manifest.id)
+  const reloaded = createServerContext(source, registries, services, { reloading: true })
+  reloaded.context.aiTools?.register(definition)
+  expect(await registries.aiTools.forTenant('enabled')).toHaveLength(1)
 })
 
 test('closing registration and revoking the context also affect cached methods', async () => {
