@@ -275,7 +275,7 @@ Yönetim uygulaması planları `/admin/platform/plans`, tenant'ları `/admin/pla
 | `GET/PATCH/DELETE /api/v1/blocks/:id` | `blocks:manage` | Fragment sürümü, güncelleme ve arşiv |
 | `GET /api/v1/templates` | `forms:read` | Etkin oturum diline göre sistem ve tenant şablon özetleri |
 | `GET /api/v1/templates/:id` | `forms:read` | Okunabilir şablon özeti ve form şeması |
-| `GET /api/v1/registry` | `forms:read` | Tenant'ta etkin alan tipleri, validator'lar, fonksiyonlar, bloklar (builder açılışında) |
+| `GET /api/v1/registry` | `forms:read` | Tenant'ta etkin alan tipleri, validator'lar, fonksiyonlar, bloklar ve varsa `lintPlugins` (builder açılışında) |
 
 `GET /api/v1/forms/:id/comments` ilgili formun kök yorumlarını sayfalar. `parentId` verilirse yalnız o kökün yanıtları döner. `POST` `{ body, anchor?: { nodeId } | { pageId } | null }` veya `{ body, parentId }` alır. Metin kırpıldıktan sonra 1–8.000 karakterdir. Form erişimi ve `forms:comment` yetkisi birlikte denetlenir. Kökün bağlamı canlı taslakta bulunmalıdır. Yanıt kökün kayıtlı bağlamını alır. Oluşturma `Idempotency-Key` destekler.
 

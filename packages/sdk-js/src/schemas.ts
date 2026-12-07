@@ -116,7 +116,7 @@ const builderBlock = v.union([
   v.object({ ...blockEntry, source: v.literal('plugin') }),
 ])
 export const builderCatalog = v.object({ fields: v.array(builderField), validators: v.array(builderValidator).exactOptional(),
-  blocks: v.array(builderBlock).exactOptional() })
+  blocks: v.array(builderBlock).exactOptional(), lintPlugins: strings.exactOptional() })
 export const blockMetadata = v.strictObject({ id: v.string().regex(/^blk_[0-9A-HJKMNP-TV-Z]{26}$/u), name: v.string(), description: v.string(),
   currentVersion: v.number().int().positive(), createdAt: v.iso.datetime({ offset: true }), archivedAt: v.iso.datetime({ offset: true }).nullable() })
 export const blockSnapshot = blockMetadata.extend({ version: v.number().int().positive(), fragment: blockFragmentSchema })

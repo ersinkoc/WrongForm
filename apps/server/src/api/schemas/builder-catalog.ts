@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { blockFragmentSchema, textSchema } from '@wrongform/kernel'
+import { blockFragmentSchema, pluginIdSchema, textSchema } from '@wrongform/kernel'
 export { draftCheckIssueSchema as checkIssueSchema, draftCheckResultSchema as checkResultSchema } from '@wrongform/builder-core'
 
 export const nodeKindSchema = v.enum(['field', 'display', 'section', 'repeat'])
@@ -20,5 +20,6 @@ const blocks = v.strictObject({
   description: v.string().exactOptional(), category: v.string().exactOptional(), version: v.number().int().positive().exactOptional(),
 })
 export const builderCatalogSchema = v.strictObject({
+  lintPlugins: v.array(pluginIdSchema).exactOptional(),
   fields: v.array(fields), validators: v.array(validators), functions: v.array(functions), blocks: v.array(blocks),
 })

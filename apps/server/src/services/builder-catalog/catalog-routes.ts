@@ -13,7 +13,7 @@ import { enabledFields, enabledFunctions, enabledValidators } from './contributi
 import { inspectFormMedia } from '../files/published-form-media.js'
 import { checkDraftSchema } from './draft-check.js'
 
-type CatalogKernel = Pick<WrongformKernel, 'requests' | 'events' | 'registries' | 'enabledTenantPlugins'>
+type CatalogKernel = Pick<WrongformKernel, 'requests' | 'events' | 'registries' | 'enabledTenantPlugins' | 'builderLintPlugins'>
 type Catalog = v.infer<typeof builderCatalogSchema>
 const fieldMetadata = v.object({
   category: v.string(), icon: v.string(), label: textSchema, defaultProps: jsonObjectSchema,
@@ -85,7 +85,9 @@ export function createBuilderCatalogRoutes(kernel: CatalogKernel): readonly Http
         if (workspaceId !== null) await requireFormWorkspace(tx, scope, 'forms:read', workspaceId)
         else if (!can(scope.permissions, 'forms:read')) throw new WfError('auth.forbidden', 'Permission to read tenant forms is required')
         const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
-        return catalog(tx, kernel.registries, enabled, scope.tenantId, scope.locale)
+        const result = await catalog(tx, kernel.registries, enabled, scope.tenantId, scope.locale)
+        const lintPlugins = kernel.builderLintPlugins(enabled)
+        return { ...result, ...(lintPlugins.length && { lintPlugins }) }
       })
       return jsonResponse(result, 200, noStore)
     },

@@ -140,6 +140,7 @@ export interface WrongformKernel {
   readonly platformSms?: { readonly notify: NotifyFacade; ready(): Promise<boolean> }
   platformNotificationsAvailable(): Promise<boolean>
   isCurrentPlugin?(pluginId: string, candidate: string | null): boolean
+  builderLintPlugins(enabled: ReadonlySet<string>): readonly string[]
   listClientBundles(tenantId: string): Promise<readonly ClientPluginBundle[]>
   readClientBundle(pluginId: string, version: string, entry: string): Promise<(ClientPluginBundle & { readonly bytes: Uint8Array<ArrayBuffer> }) | undefined>
   reloadPlugin(pluginId: string): Promise<void>
@@ -229,6 +230,10 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
       const plugin = discoveries.find(plugin => plugin.id === pluginId)
       const configured = options.plugins.find(plugin => plugin.id === pluginId)
       return plugin?.state === 'verified' && configured !== undefined && pluginCandidateDigest(configured.package, plugin.manifest) === candidate
+    },
+    builderLintPlugins(enabled) {
+      return discoveries.flatMap(plugin => plugin.state === 'verified' && enabled.has(plugin.id) && plugins.status(plugin.id)?.state === 'ready'
+        && plugin.manifest.contributes.includes('builderLints') && clientBundleMetadata(plugin, 'builder') ? [plugin.id] : []).sort()
     },
     async listClientBundles(tenantId) {
       const enabled = await enabledPluginIds(tenantId)

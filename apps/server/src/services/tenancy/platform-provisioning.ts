@@ -27,6 +27,7 @@ export async function activateDefaultFormPlugins(sql: SqlExecutor, tenantId: str
       ('core-display', '@wrongform/plugin-core-display'),
       ('core-fields', '@wrongform/plugin-core-fields'),
       ('core-functions', '@wrongform/plugin-core-functions'),
+      ('core-lints', '@wrongform/plugin-core-lints'),
       ('core-validators', '@wrongform/plugin-core-validators'),
       ('exports-core', '@wrongform/plugin-exports-core'),
       ('locale-en', '@wrongform/plugin-locale-en'),

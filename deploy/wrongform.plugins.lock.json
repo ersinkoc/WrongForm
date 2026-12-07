@@ -79,6 +79,12 @@
       "trust": "core",
       "permissions": []
     },
+    "core-lints": {
+      "package": "@wrongform/plugin-core-lints",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": []
+    },
     "core-validators": {
       "package": "@wrongform/plugin-core-validators",
       "version": "0.5.0",

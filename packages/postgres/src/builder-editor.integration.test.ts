@@ -21,6 +21,7 @@ import { withTestDatabase } from './test-database.js'
 
 const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
 const display = { id: 'core-display', package: '@wrongform/plugin-core-display', version: '0.3.0', trust: 'core' } as const
+const coreLints = { id: 'core-lints', package: '@wrongform/plugin-core-lints', version: '0.1.0', trust: 'core' } as const
 const validators = { id: 'core-validators', package: '@wrongform/plugin-core-validators', version: '0.5.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 const storageLocal = { id: 'storage-local', package: '@wrongform/plugin-storage-local', version: '0.1.0', trust: 'core' } as const
@@ -496,6 +497,67 @@ async function checkRepeatingGroup(page: Page, canvas: Locator, saved: Locator, 
   await browserExpect(preview.getByRole('button', { name: /^Remove Participant/u })).toHaveCount(0)
   await browserExpect(preview.getByRole('button', { name: /^Move Participant/u })).toHaveCount(0)
   expect((await savedEditorDraft(remote)).rev).toBe(original.rev + 2n)
+}
+
+async function checkSuggestions(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>, disable: () => Promise<unknown>) {
+  const suggestions = page.getByRole('button', { name: 'Suggestions', exact: true })
+  const dialog = page.getByRole('dialog', { name: 'Suggestions', exact: true })
+  const add = page.getByRole('button', { name: 'Add Short text', exact: true })
+  const editorLabel = page.getByRole('textbox', { name: 'Field label', exact: true })
+  const assets = /\/_plugins\/core-lints\/[^/]+\/builder\.js(?:\?|$)/u
+  let loads = 0
+  let modelRequests = 0
+  page.on('request', request => {
+    if (assets.test(request.url())) loads++
+    if (new URL(request.url()).pathname.includes('/ai/')) modelRequests++
+  })
+  const blocked = (route: Route) => route.fulfill({ status: 503 })
+  await page.route(assets, blocked)
+  await page.reload()
+  await browserExpect(canvas).toBeVisible()
+  expect(loads).toBe(0)
+  for (let index = 0; index < 2; index++) {
+    await add.press('Enter')
+    await editorLabel.fill('Contact')
+    await editorLabel.press('Enter')
+    await browserExpect(saved).toBeVisible()
+  }
+  await suggestions.click()
+  await browserExpect(dialog.getByRole('alert')).toHaveText('Some suggestions could not be loaded.')
+  await page.unroute(assets, blocked)
+  await dialog.getByRole('button', { name: 'Try again', exact: true }).click()
+  const duplicate = dialog.getByText('Use a distinct label for each field on this page.', { exact: true })
+  await browserExpect(duplicate).toBeVisible()
+  const latest = await savedEditorDraft(remote)
+  const field = Object.values(latest.schema.nodes).find(node => node.label?.en === 'Contact')
+  if (!field) expect.unreachable('Expected the duplicate field')
+  const rename = async (label: string) => {
+    const { rev } = await savedEditorDraft(remote)
+    expect(await remote.submit({ txId: newId('tx'), baseRev: Number(rev), source: 'user', ops: [
+      { opId: newId('op'), op: { kind: 'node.set', nodeId: field.id, path: ['label', 'en'], value: label } },
+    ] }, AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { rejected: [] } })
+  }
+  await rename('Main contact')
+  await browserExpect(dialog.getByRole('status')).toHaveText('No suggestions for this draft.')
+  await rename('Contact')
+  await browserExpect(duplicate).toBeVisible()
+  await dialog.getByRole('button', { name: 'Contact', exact: true }).click()
+  await browserExpect(dialog).toHaveCount(0)
+  await browserExpect(editorLabel).toHaveValue('Contact')
+  await editorLabel.fill('Alternate contact')
+  await editorLabel.press('Enter')
+  await browserExpect(saved).toBeVisible()
+  await suggestions.click()
+  await browserExpect(dialog.getByRole('status')).toHaveText('No suggestions for this draft.')
+  const publicationCheck = await remote.checkDraft(AbortSignal.timeout(10_000))
+  if (!publicationCheck.success) expect.unreachable('Expected the publication checks to run')
+  expect(publicationCheck.data.issues.some(issue => issue.code.startsWith('core-lints.'))).toBe(false)
+  await disable()
+  await page.reload()
+  await browserExpect(canvas).toBeVisible()
+  await browserExpect(suggestions).toHaveCount(0)
+  expect(loads).toBeGreaterThan(0)
+  expect(modelRequests).toBe(0)
 }
 
 async function checkLogicGraph(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
@@ -2959,6 +3021,7 @@ const editorCases = [
   ['production', 'drawing field'], ['vite', 'drawing field'],
   ['production', 'address field'], ['vite', 'address field'],
   ['production', 'hidden field'], ['vite', 'hidden field'],
+  ['production', 'suggestions'], ['vite', 'suggestions'],
 ] as const
 
 const partition = process.env.WRONGFORM_DB_EDITOR_PARTITION
@@ -2974,7 +3037,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
   try {
     const needsMedia = scenario === 'inspector coverage' || scenario === 'content blocks'
     const plugins = [...(mode === 'production' ? [fields, functions, localeDefaults, display, validators] : [fields, localeDefaults, display, validators]),
-      ...(needsMedia ? [storageLocal] : [])]
+      ...(needsMedia ? [storageLocal] : []), ...(scenario === 'suggestions' ? [coreLints] : [])]
     await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
     await Promise.all(plugins.map(plugin =>
       symlink(fileURLToPath(new URL(`../../../plugins/${plugin.id}/`, import.meta.url)), join(directory, 'node_modules', plugin.package), 'junction'),
@@ -3299,6 +3362,12 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'repeats') {
             await checkRepeatingGroup(page, canvas, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'suggestions') {
+            await checkSuggestions(page, canvas, draft, remote, () => pool.query(
+              'UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = $2', [tenantId, coreLints.id]))
             expect(errors).toEqual([])
             return
           }

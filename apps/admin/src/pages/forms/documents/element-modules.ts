@@ -1,30 +1,20 @@
 import { v } from '@oxog/vld'
 import type { BuilderContext, ClientComponent, PdfElementInspectorProps, PdfLayoutElementEditor, PluginSetup } from '@wrongform/plugin-sdk/client'
 import type { WrongformClient } from '@wrongform/sdk'
+import { builderModuleContext } from '../builder-module-context.js'
 
 export type PdfElementCatalogue = Awaited<ReturnType<WrongformClient['documentPdfElements']>>['items']
 const builderUrl = /^\/_plugins\/([a-z][a-z0-9-]{0,62})\/[A-Za-z0-9.+-]+\/builder\.js(?:\?v=[A-Za-z0-9_-]{43})?$/u
 const builderModule = v.object({ default: v.custom<PluginSetup<BuilderContext>>(value => typeof value === 'function') })
 const propsRecord = v.record(v.json<unknown>())
 
-type ElementRegistrar = Pick<BuilderContext, 'pdfElements'>['pdfElements']
 type Configuration = Pick<PdfLayoutElementEditor, 'normalizeProps' | 'inspector'>
-
-function elementContext(pdfElements: ElementRegistrar): BuilderContext {
-  const ignore = () => {}
-  return {
-    pdfElements, pdfLayouts: { registerEditor: ignore }, pdfOverlays: { registerCanvas: ignore, registerPlacementInspector: ignore, registerAcroFormEditor: ignore, registerTemplateSerializer: ignore }, fields: { register: ignore, registerInspector: ignore },
-    builderLints: { register: ignore }, builderPanels: { register: ignore }, palette: { add: ignore }, authProviders: { register: ignore },
-    workflowSteps: { register: ignore }, adminPages: { register: ignore }, inboxActions: { register: ignore }, dashboardWidgets: { register: ignore },
-    locales: { registerMessages: ignore, registerAddressFormat: ignore, registerPhoneMeta: ignore },
-  }
-}
 
 export async function registerPdfElementInspectors(pluginId: string, names: ReadonlySet<string>, setup: PluginSetup<BuilderContext>) {
   const inspectors = new Map<string, ClientComponent<PdfElementInspectorProps>>()
   const validators = new Map<string, NonNullable<Configuration['normalizeProps']>>()
   const qualify = (name: string) => name.includes('/') ? name : `${pluginId}/${name}`
-  await setup(elementContext({
+  await setup(builderModuleContext({ pdfElements: {
     register(definition) {
       const name = qualify(definition.name)
       if (!name.startsWith(pluginId + '/') || !names.has(name)) return
@@ -44,7 +34,7 @@ export async function registerPdfElementInspectors(pluginId: string, names: Read
         inspectors.set(fullName, component as unknown as ClientComponent<PdfElementInspectorProps>)
       }
     },
-  }))
+  } }))
   return { inspectors, validators }
 }
 

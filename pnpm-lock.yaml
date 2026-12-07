@@ -540,6 +540,9 @@ importers:
       '@wrongform/plugin-core-functions':
         specifier: workspace:*
         version: link:../plugins/core-functions
+      '@wrongform/plugin-core-lints':
+        specifier: workspace:*
+        version: link:../plugins/core-lints
       '@wrongform/plugin-core-validators':
         specifier: workspace:*
         version: link:../plugins/core-validators

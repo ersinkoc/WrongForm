@@ -9,7 +9,7 @@ import { collectPages, RequestError, useActiveTenantId, useApi, useCurrentUserId
 import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { formBuilderPattern, formDetailsPath, formDocumentsPath, formSharePath, matchPath, useRoute } from '../../router.js'
-import { loadBuilderModules } from './builder-modules.js'
+import { loadBuilderLints, loadBuilderModules } from './builder-modules.js'
 import { EditorRecovery, EditorStartupError, editorStep } from './editor-recovery.js'
 
 export default function FormBuilder() {
@@ -54,7 +54,7 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
       return validator ? [validator] : []
     })
     const expressions = new Map([...modules.engineRegistry.fields].map(([type, definition]) => [type, Object.keys(definition.expressions ?? {})]))
-    return { form, fields, validators, draft: draft.data, modules,
+    return { form, fields, validators, lintPlugins: catalog.lintPlugins, draft: draft.data, modules,
       registry(type: string, version: number) {
         const definition = modules.fields.get(type)
         const resolved = definition && entries.get(type)?.version === definition.version ? resolveNodeVersion(definition, version) : undefined
@@ -87,6 +87,10 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
       roles: roles.map(role => ({ value: role.key, label: role.name })),
     }
   }, [client, canListMembers, canListRoles])
+  const lintPlugins = state.kind === 'ready' ? state.value.lintPlugins : undefined
+  const loadSuggestions = useCallback<NonNullable<BuilderProps['loadSuggestions']>>(
+    signal => loadBuilderLints(signal, id, tenantId, lintPlugins ?? []), [id, tenantId, lintPlugins],
+  )
   const requestAiEdit = useCallback<NonNullable<BuilderProps['requestAiEdit']>>(
     (input, signal) => client.proposeFormAiEdit(id, input, signal), [client, id],
   )
@@ -132,6 +136,7 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
     media={media} scenarioScope={scenarioScope} loadPrintPreview={loadPrintPreview} loadPrintTemplates={loadPrintTemplates}
     {...(canEdit && (canListMembers || canListRoles) && { loadNotificationDirectory })}
     {...(canEdit && tenantPermissions.includes('datasets:manage') && { loadDatasets })}
+    {...(lintPlugins?.length && { loadSuggestions })}
     {...(canEdit && tenantPermissions.includes('ai:use') && { requestAiEdit })}
     {...(canRead && tenantPermissions.includes('ai:use') && { requestAiChat, loadAiConversation, aiConversations })}
     {...(tenantPermissions.includes('tenant:read') && { aiSettingsHref: '/admin/settings/ai' })}

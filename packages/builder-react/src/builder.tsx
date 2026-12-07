@@ -30,6 +30,8 @@ import { NotificationSettings, notificationSettingsOperations } from './notifica
 import type { NotificationDirectoryLoader } from './notification-settings.js'
 import { RespondentSettings, respondentSettingsOperations } from './respondent-settings.js'
 import { languageName } from './language-name.js'
+import { Suggestions } from './lint-panel/suggestions.js'
+import type { LoadBuilderSuggestions } from './lint-panel/suggestions.js'
 import { LogicGraphView } from './logic-graph/graph-view.js'
 import type { OutlineEntry } from './outline.js'
 import type { BuilderMediaLibrary } from './media-picker.js'
@@ -60,6 +62,7 @@ export interface BuilderProps {
   readonly media?: BuilderMediaLibrary
   readonly loadNotificationDirectory?: NotificationDirectoryLoader
   readonly loadDatasets?: DatasetLoader
+  readonly loadSuggestions?: LoadBuilderSuggestions
   readonly scenarioScope?: string
   readonly canEdit: boolean
   readonly requestAiEdit?: RequestAiEdit
@@ -122,7 +125,7 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
   })
 }
 
-export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, media, loadNotificationDirectory, loadDatasets, scenarioScope, canEdit, requestAiEdit, requestAiChat, loadAiConversation, aiConversations, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview, loadPrintPreview, loadPrintTemplates, printDesignerHref }: BuilderProps) {
+export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, media, loadNotificationDirectory, loadDatasets, loadSuggestions, scenarioScope, canEdit, requestAiEdit, requestAiChat, loadAiConversation, aiConversations, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview, loadPrintPreview, loadPrintTemplates, printDesignerHref }: BuilderProps) {
   const [notice, setNotice] = useState<'rejected' | 'history' | null>(null)
   const [failure, setFailure] = useState<TransportFailure | null>(null)
   const [publishedDuringSession, setPublishedDuringSession] = useState(false)
@@ -718,6 +721,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                     {comments.counts.total}
                   </span>}
                 </Button>
+                {loadSuggestions && <Suggestions load={loadSuggestions} schema={schema} locate={locate} focusField={focusField}
+                  choosePage={choosePage} label={label} locale={locale} t={t} />}
                 <DraftCheck check={transport.checkDraft} rev={snapshot.rev} pending={pending.length > 0}
                   nodes={schema.nodes} label={label} locate={locate} focusField={focusField} t={t} />
               </div>

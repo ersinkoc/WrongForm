@@ -1,10 +1,11 @@
 import { v } from '@oxog/vld'
-import type { BuilderContext, ClientComponent, PdfLayoutEditorDef, PdfOverlayAcroFormEditorProps, PdfOverlayCanvasProps, PdfOverlayPlacementInspectorProps, PdfOverlayTemplateDeserializer, PdfOverlayTemplateSerializer, PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
+import type { BuilderContext, BuilderLintDef, ClientComponent, PdfLayoutEditorDef, PdfOverlayAcroFormEditorProps, PdfOverlayCanvasProps, PdfOverlayPlacementInspectorProps, PdfOverlayTemplateDeserializer, PdfOverlayTemplateSerializer, PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
 import { createRuntimeRegistry } from '@wrongform/renderer'
 import type { SubmissionEditContext } from '@wrongform/sdk'
 import { loadPdfElementInspectors } from './documents/element-modules.js'
 import type { PdfElementCatalogue } from './documents/element-modules.js'
 import { formBuilderPath, formsPath } from '../../router.js'
+import { builderModuleContext } from './builder-module-context.js'
 
 const importMap = v.object({ imports: v.record(v.string()) })
 const runtimeName = /^@wrongform\/plugin-([a-z][a-z0-9-]{1,39})\/runtime$/u
@@ -20,14 +21,52 @@ async function moduleDocument(signal: AbortSignal, pathname: string | undefined)
   return new DOMParser().parseFromString(await response.text(), 'text/html')
 }
 
-export function loadBuilderModules(signal: AbortSignal, formId: string, tenantId?: string) {
+function editorDocumentPath(formId: string, tenantId?: string) {
   if (!import.meta.env.DEV && tenantId) {
     const inlineMap = document.querySelector<HTMLScriptElement>('script[type="importmap"]')
-    if (inlineMap?.dataset.wfEditorForm === formId && inlineMap.dataset.wfEditorTenant === encodeURIComponent(tenantId)) {
-      return loadRuntimeModules(signal)
-    }
+    if (inlineMap?.dataset.wfEditorForm === formId && inlineMap.dataset.wfEditorTenant === encodeURIComponent(tenantId)) return
   }
-  return loadRuntimeModules(signal, formBuilderPath(formId))
+  return formBuilderPath(formId)
+}
+
+export function loadBuilderModules(signal: AbortSignal, formId: string, tenantId?: string) {
+  return loadRuntimeModules(signal, editorDocumentPath(formId, tenantId))
+}
+
+const builderModule = v.object({ default: v.custom<PluginSetup<BuilderContext>>(value => typeof value === 'function') })
+const builderUrl = /^\/_plugins\/([a-z][a-z0-9-]{0,62})\/[A-Za-z0-9.+-]+\/builder\.js\?v=[A-Za-z0-9_-]{43}$/u
+const lintName = /^[^/\s]+$/u
+const lintPathSegment: v.Schema<string | number, unknown, unknown> = v.union([v.string(), v.number().int().min(0)])
+const lintIssues = v.array(v.object({ code: v.string().min(1), message: v.union([v.string(), v.record(v.string())]),
+  path: v.array(lintPathSegment).exactOptional(),
+})).max(1_000)
+
+export async function loadBuilderLints(signal: AbortSignal, formId: string, tenantId: string, plugins: readonly string[]) {
+  const page = await moduleDocument(signal, editorDocumentPath(formId, tenantId))
+  const { imports } = importMap.parse(JSON.parse(page.querySelector('script[type="importmap"]')?.textContent ?? '{"imports":{}}'))
+  const loaded = await Promise.all(plugins.map(async pluginId => {
+    const url = imports[`@wrongform/plugin-${pluginId}/builder`]
+    if (!url || builderUrl.exec(url)?.[1] !== pluginId) return
+    const specifier = import.meta.env.DEV ? `/admin/__editor-runtime${url}` : url
+    try {
+      // A failed dynamic import is cached by the browser. Confirm HTTP availability before importing the immutable URL.
+      const available = await fetch(specifier, { method: 'HEAD', signal })
+      if (!available.ok) return
+      const module: unknown = await import(/* @vite-ignore */ specifier)
+      const rules = new Map<string, BuilderLintDef>()
+      await builderModule.parse(module).default(builderModuleContext({ builderLints: { register(definition) {
+        const local = definition.name.startsWith(pluginId + '/') ? definition.name.slice(pluginId.length + 1) : definition.name
+        if (!lintName.test(local) || typeof definition.run !== 'function') return
+        const name = `${pluginId}/${local}`
+        rules.set(name, { name, run: schema => lintIssues.parse(definition.run(schema)).map(({ path, ...issue }) => ({
+          ...issue, ...(path && { path }),
+        })) })
+      } } }))
+      return [...rules.values()]
+    } catch { return }
+  }))
+  signal.throwIfAborted()
+  return { rules: loaded.flatMap(rules => rules ?? []), failed: loaded.some(rules => !rules?.length) }
 }
 
 const pdfDesignerModule = v.object({

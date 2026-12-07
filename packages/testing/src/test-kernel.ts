@@ -84,6 +84,7 @@ export async function createTestKernel(options: TestKernelOptions): Promise<Test
   return {
     plugins, registries, requests, services, hooks, events, jobs, configurations, ...(secrets === undefined ? {} : { secrets }),
     enabledTenantPlugins: enabled,
+    builderLintPlugins() { return [] },
     async platformNotificationsAvailable() { return false },
     runForTenant(tenantId, callback) {
       return requests.run({
