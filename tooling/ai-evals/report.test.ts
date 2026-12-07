@@ -55,6 +55,10 @@ test('reports actual local reference thresholds, including insufficient accuracy
   const diagnostic = reference(59, 0)
   const cases = diagnostic.cases.map(item => item.matched ? item : { ...item, difference: 'dimensions' })
   expect(aggregateEvaluationReport({ ...diagnostic, cases }).markdown).toContain('Mismatch (different dimensions)')
+  const measured = cases.map(item => ({ ...item, measureMatched: item.matched }))
+  const measureReport = aggregateEvaluationReport({ ...diagnostic, cases: measured }).markdown
+  expect(measureReport).toContain('| Matching model measures | 59/60 |')
+  expect(measureReport).toContain('Mismatch (different dimensions, different model measure)')
   expect(aggregateEvaluationReport(reference(60, 1))).toMatchObject({ passed: false })
   expect(() => aggregateEvaluationReport({ ...reference(60, 0), matched: 59 })).toThrow()
 })

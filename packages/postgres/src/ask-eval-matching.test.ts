@@ -1,6 +1,6 @@
 import type { AggregateQuery, AskAggregateResponse } from '@wrongform/builder-core/query'
 import { expect, test } from 'vitest'
-import { aggregateTableDifference } from './ask-eval-matching.js'
+import { aggregateMeasuresMatch, aggregateTableDifference } from './ask-eval-matching.js'
 
 const query: AggregateQuery = { limit: 100, groupBy: [{ field: 'status' }], metrics: [{ op: 'count', as: 'total' }] }
 const reference = { query, rows: [{ status: 'Closed', total: 3 }, { status: 'New', total: 12 }], suppressed: true }
@@ -8,6 +8,17 @@ const actual: AskAggregateResponse = { title: 'Responses', chart: 'table', answe
   columns: [{ key: 'status', label: 'Status', role: 'dimension' }, { key: 'responses', label: 'Count', role: 'metric' }],
   rows: [{ status: 'New', responses: 12 }, { status: 'Closed', responses: 3 }],
 }
+
+test('compares model measure operators and fields without recording aliases or order', () => {
+  const expected: AggregateQuery = { ...query, metrics: [...query.metrics, { op: 'avg', field: 'values.hours', as: 'average' }] }
+  const average = { op: 'avg', field: 'values.hours', as: 'differentAlias' }
+  const count = { op: 'count', as: 'responses' }
+  expect(aggregateMeasuresMatch({ query: { metrics: [average, count] } }, expected)).toBe(true)
+  expect(aggregateMeasuresMatch({ query: { metrics: [{ ...average, op: 'sum' }, count] } }, expected)).toBe(false)
+  expect(aggregateMeasuresMatch({ query: { metrics: [average, { ...count, field: 'status' }] } }, expected)).toBe(false)
+  expect(aggregateMeasuresMatch({ query: { metrics: [average] } }, expected)).toBe(false)
+  expect(aggregateMeasuresMatch({ title: 'Incomplete output' }, expected)).toBeUndefined()
+})
 
 test('matches the same aggregate table with a different alias, row order and display labels', () => {
   expect(aggregateTableDifference(actual, reference)).toBeUndefined()

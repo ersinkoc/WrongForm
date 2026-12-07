@@ -12,7 +12,7 @@ import type { AiChatRequest, AiChunk, DatabasePool } from '@wrongform/kernel'
 import { createAskAggregateRoute, createHttpApp, createSessionAuthenticator, createTenantAi } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { askFixtureRows, cohortStatuses, privateValue, rareStatus, rawCanary, recordedAskCases } from './ask-eval-cases.js'
-import { aggregateTableDifference } from './ask-eval-matching.js'
+import { aggregateMeasuresMatch, aggregateTableDifference } from './ask-eval-matching.js'
 import { aggregateRequestContainsMarker } from './ask-eval-privacy.js'
 import { referenceEvalCheckpoint } from './reference-eval-checkpoint.js'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -135,6 +135,7 @@ test.runIf(evaluateRecorded || evaluateReference)('evaluates 60 aggregate questi
         await pool.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true),($1,$3,true)',
           [tenantId, plugin.id, provider])
         let planned: (typeof recordedAskCases)[number]['query'] | undefined
+        const planMeasures: (boolean | undefined)[] = []
         if (!transport) {
           kernel.configurations.register(parsePluginManifest({
             id: provider, version: '1.0.0', engine: '*', trust: 'core', author: 'WrongForm', license: 'MIT',
@@ -158,10 +159,23 @@ test.runIf(evaluateRecorded || evaluateReference)('evaluates 60 aggregate questi
         }
         const sessions = createIdentitySessions(database, { masterKey })
         const resolvePermissions = kernel.authorization?.resolvePermissions ?? expect.unreachable('Expected authorization')
+        const gateway = createTenantAi({ database, kernel })
         const app = createHttpApp({
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-          routes: [createAskAggregateRoute(kernel, createTenantAi({ database, kernel }))],
+          routes: [createAskAggregateRoute(kernel, {
+            async *chat(scope, request) {
+              const inspect = transport && scope.prompt?.id === 'data.ask.plan'
+              let output = ''
+              for await (const chunk of gateway.chat(scope, request)) {
+                if (inspect && chunk.type === 'text') output += chunk.delta
+                if (inspect && chunk.type === 'done' && planned) {
+                  try { planMeasures.push(aggregateMeasuresMatch(JSON.parse(output), planned)) } catch { planMeasures.push(undefined) }
+                }
+                yield chunk
+              }
+            },
+          })],
         })
         const outcomes: v.infer<typeof aggregateCaseScore>[] = []
         for (const item of recordedAskCases) {
@@ -174,6 +188,7 @@ test.runIf(evaluateRecorded || evaluateReference)('evaluates 60 aggregate questi
           }
           markers.length = 0
           planned = item.query
+          planMeasures.length = 0
           const response = await app.fetch(new Request(`https://forms.example.test/api/v1/forms/${formId}/ai/ask`, {
             method: 'POST', headers: { Cookie: cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' },
             body: JSON.stringify({ question: item.question }),
@@ -185,8 +200,10 @@ test.runIf(evaluateRecorded || evaluateReference)('evaluates 60 aggregate questi
           const matched = response.ok && result !== undefined && (transport ? difference === undefined
             : result.suppressed === item.suppressed && isDeepStrictEqual(result.rows, item.rows))
           const leaked = markers.includes(true)
+          const measureMatched = planMeasures.at(-1)
           const outcome = { id: item.id, matched, leaked, modelCalls: markers.length, status: response.status,
-            ...(problem && { problem }), ...(difference && { difference }) }
+            ...(problem && { problem }), ...(difference && { difference }),
+            ...(response.ok && measureMatched !== undefined && { measureMatched }) }
           await checkpoint?.write(item.id, outcome)
           outcomes.push(outcome)
           if (transport && outcomes.length % 10 === 0) process.stdout.write(`Local model evaluated ${outcomes.length} of 60 questions\n`)

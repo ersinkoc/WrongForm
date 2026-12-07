@@ -1289,6 +1289,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: 35 hedef test ve 60 kayıtlı PostgreSQL sorusu geçti. Artık yıl, çeyrek geçişi ve ayın son mikrosaniyelerine yakın gönderim doğrulandı. Temiz Docker kurulumunda tarayıcıdan giriş ve yeniden başlatma çalıştı. `pnpm verify --maxWorkers=2` ile 2.482 genel test ve altı süre testi geçti. SDK API raporu eşleşti.
 - Yerel ölçüm: Beşinci istem 60 sorunun tamamında tablo döndürdü. 19 tablo eşleşti ve gizlilik işareti görülmedi. 15 farklı boyut ve 23 farklı hücre değeri vakası açık kaldı. [Beşinci istem raporu](../../ai-evals/aggregate-qwen3-4b-instruct-plan-v5.md)
 
+### P5-T11o — Değerlendirmede modelin ölçü seçimini karşılaştır
+- [x] Durum
+- Bağımlılık: P5-T11j, P5-T11l
+- Referans: §2.6, ADR 0691
+- Dosyalar: yerel toplama değerlendirmesi, ölçü karşılaştırıcısı ve rapor
+- Kabul kriterleri: Başarılı HTTP yanıtından önceki kabul edilen model planının ölçü işlemleri ve alanları beklenen planla karşılaştırılır. Takma ad ve sıra farkı ölçüyü değiştirmez. Raporda yalnız eşleşme bilgisi, tablo farkı ve gizlilik sonucu bulunur. Kayıtlı ve önceki raporlar aynı biçimde okunur.
+- Doğrulama: Dokuz hedef test geçti. 60 kayıtlı PostgreSQL vakasının önceki JSON raporu bayt düzeyinde aynı kaldı. `pnpm verify --maxWorkers=2` ile 2.483 genel test ve altı süre testi geçti.
+
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [x] Durum
 - Bağımlılık: P5-T01, P5-T12a, P5-T12b, P5-T12c, P5-T12d

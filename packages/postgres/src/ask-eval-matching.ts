@@ -1,7 +1,21 @@
+import { v } from '@oxog/vld'
 import type { AggregateTableDifference } from '@wrongform/ai-evals/aggregate-report'
+import { queryFieldSchema } from '@wrongform/builder-core/query'
 import type { AggregateQuery, AskAggregateResponse } from '@wrongform/builder-core/query'
 
 type Row = AskAggregateResponse['rows'][number]
+
+const proposedMeasures = v.object({ query: v.object({ metrics: v.array(v.object({
+  op: v.enum(['count', 'countDistinct', 'sum', 'avg', 'min', 'max']), field: queryFieldSchema.exactOptional(),
+})).min(1).max(8) }) })
+
+export function aggregateMeasuresMatch(plan: unknown, expected: AggregateQuery): boolean | undefined {
+  const actual = proposedMeasures.safeParse(plan).data?.query.metrics
+  if (!actual) return
+  const key = ({ op, field }: (typeof actual)[number]) => JSON.stringify([op, field ?? null])
+  const wanted = expected.metrics.map(key).sort()
+  return actual.length === wanted.length && actual.map(key).sort().every((measure, index) => measure === wanted[index])
+}
 
 export function aggregateTableDifference(result: AskAggregateResponse, expected: {
   readonly query: AggregateQuery

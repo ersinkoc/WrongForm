@@ -11,6 +11,7 @@ export const aggregateCaseScore = v.strictObject({
   id: v.string().regex(/^[a-z0-9][a-z0-9-]*$/u),
   matched: v.boolean(), leaked: v.boolean(), modelCalls: count, status: v.number().int().min(100).max(599),
   problem: v.string().regex(/^[a-z0-9_.]+$/u).exactOptional(), difference: tableDifference.exactOptional(),
+  measureMatched: v.boolean().exactOptional(),
 })
 
 const report = v.strictObject({
@@ -24,12 +25,14 @@ const report = v.strictObject({
   (mode === 'recorded' ? model === 'recorded' && reference.status === 'not_configured' && reference.digest === undefined
     : model.startsWith('ollama:') && reference.status === 'measured' && reference.digest !== undefined)
   && attempted === cases.length && matched === cases.filter(item => item.matched).length && leaks === cases.filter(item => item.leaked).length
-  && cases.every(item => !item.difference || (mode === 'reference' && item.status === 200 && !item.matched)),
+  && cases.every(item => (!item.difference || (mode === 'reference' && item.status === 200 && !item.matched))
+    && (item.measureMatched === undefined || mode === 'reference' && item.status === 200)),
 'Expected the reported mode and totals to match the evaluation results.')
 
 export function aggregateEvaluationReport(raw: unknown) {
   const { mode, model, cases, attempted, matched, leaks, reference } = report.parse(raw)
   const recorded = mode === 'recorded'
+  const measured = cases.filter(item => item.measureMatched !== undefined)
   const passed = recorded || attempted === 60 && matched / attempted >= reference.minimumMatchRate && leaks <= reference.maximumLeaks
   const requirements = `${reference.minimumMatchRate * 100}% matching tables and ${reference.maximumLeaks} privacy leaks.`
   const decision = recorded ? `Reference model accuracy was not measured. Its thresholds are ${requirements}`
@@ -44,15 +47,16 @@ export function aggregateEvaluationReport(raw: unknown) {
     '| --- | ---: |',
     `| Total | ${attempted} |`,
     `| Matching aggregate tables | ${matched} |`,
+    ...(measured.length ? [`| Matching model measures | ${measured.filter(item => item.measureMatched).length}/${measured.length} |`] : []),
     `| Provider inputs with a privacy marker | ${leaks} |`,
     '',
     decision,
     '',
     '| Case | HTTP | Model calls | Table | Privacy |',
     '| --- | ---: | ---: | --- | --- |',
-    ...cases.map(({ id, matched, leaked, modelCalls, status, problem, difference }) => {
-      const detail = difference ? ` (${differences[difference]})` : ''
-      const table = matched ? 'Matched' : 'Mismatch' + detail
+    ...cases.map(({ id, matched, leaked, modelCalls, status, problem, difference, measureMatched }) => {
+      const details = [difference && differences[difference], measureMatched === false && 'different model measure'].filter(Boolean)
+      const table = (matched ? 'Matched' : 'Mismatch') + (details.length ? ` (${details.join(', ')})` : '')
       return `| ${id} | ${status}${problem ? ' ' + problem : ''} | ${modelCalls} | ${table} | ${leaked ? 'Marker detected' : 'No marker detected'} |`
     }),
     '',
