@@ -162,6 +162,7 @@ Düzenleyicide düzenlenebilen her kök alan koşulu için doğal dil iletişim 
 - Kuruluş AI ayarlarında yöneticiler hedef dil, kaynak terim ve tercih edilen çeviri girer. Dil ve kaynak terim çifti başına tek karşılık bulunur. Model veya sağlayıcı değiştirildiğinde sözlük korunur. İstem yalnız çevrilen kaynakta bulunan ve hedef dile ait terimleri alır. Bkz. [ADR 0625](../../adr/0625-tenant-translation-glossary.md).
 - Doğrulama: her çeviride interpolasyon sayısı ve içeriği kaynağınkiyle aynı olmalı; değilse o metin tekrar istenir.
 - AI çevirisi doğrulanırken `parseInterpolation` ile ayrılan ifade kaynaklarının ve doğrudan `[metin](hedef)` bağlantı hedeflerinin değerleri ve tekrar sayıları karşılaştırılır. Çeviri sözcük sırasını ve bağlantının görünen metnini değiştirebilir. Hedefin yolu, parametreleri ve parçası aynen kalır. İki hata türü ayrı yeniden deneme bilgisi verir. Bkz. [ADR 0613](../../adr/0613-preserve-translation-tokens.md).
+- Dinamik bağlantı hedefindeki WFX bölümü bağlantı taramasından önce ayrıştırılır. İfadenin çevresindeki boşluk farkı serbesttir. Hedefin ifade dışındaki yolu, parametreleri ve parçası aynen kalır. Bkz. [ADR 0627](../../adr/0627-interpolated-link-targets.md).
 - Ortak metin taraması varsayılan dildeki dolu metinleri seçer. Şema metinleri yerelleştirme denetiminin ortak yollarından gelir. Eklenti özellikleri yalnız etkin tip ve sürüm kataloğunda yerelleştirilmiş metin veya statik seçenek olarak tanımlandığında eklenir. Seçenek etiketleri ve açıklamaları çevrilebilir; değer, medya, veri kaynağı ve WFX kuralı yerinde kalır. İstek kimlikleri yol dizisinden türetilir. Mevcut hedef çeviriler incelemede karşılaştırma için saklanır. Bkz. [ADR 0618](../../adr/0618-builder-translation-sources.md).
 - Model çözümleyicisi bir dil için en çok 100 metni geçici sayısal kimlikleriyle gönderir. UTF-8 sınırını aşan gruplar küçültülür. Yalnız eksik, çakışan veya koruma denetiminden geçmeyen metinler yeniden istenir. Her grupta en çok üç tamamlanmış deneme yapılır. Hedef dile ait sözlük terimi kaynakta tam bir sözcük veya sözcük dizisi olarak geçiyorsa hedefte aynen bulunur. İş taslağa yazmaz ve başarısız grupta kısmi öneri dönmez. Bkz. [ADR 0619](../../adr/0619-builder-translation-model-batches.md).
 - Çıktı: `node.set ['label', locale]` vb. op'lardan oluşan tek transaction, inceleme ekranıyla (yan yana tablo).
@@ -229,6 +230,7 @@ Toplama sözleşmesi Faz 3 alan ve filtre adlarını kullanır. En çok iki fark
 - Builder üretim, düzenleme ve sohbet istemlerinin ilk sürümü paket içinde taşınır. Sunucu özellik kimliğini ve sürümü yüklemeden önce doğrular. Bkz. [ADR 0587](../../adr/0587-versioned-builder-prompts.md).
 - `tooling/ai-evals/`: özellik başına veri seti (JSON), koşucu (`pnpm ai-eval --feature digitize --model openai:gpt-x`), metrikler, Markdown + JSON rapor. Kayıtlı yanıtlar (fixture) ile CI'da deterministik regresyon; gerçek model koşuları elle veya gece işi olarak.
 
+- `pnpm ai-eval --feature builder.translate` 300 sentetik form metnini Türkçe, Almanca ve Fransızca için kayıtlı yanıtlarla tam çeviri doğrulamasından geçirir. JSON ve Markdown çıktıları ifade ve bağlantı korunumu ile uzunluk uyarılarını sayar. Çeviri uzunluğu Unicode karakter sayısı ile kaynak metnin yarısından kısa veya bir buçuk katından uzunsa bilgi verir. Bkz. [ADR 0626](../../adr/0626-recorded-translation-evaluation.md).
 - `pnpm ai-eval --feature builder.generate` Faz 2'nin 30 kayıtlı form oluşturma vakasını aynı değerlendirme akışında çalıştırır. JSON ve Markdown çıktıları aynı hedef dizine yazılır. Bkz. [ADR 0586](../../adr/0586-recorded-ai-eval-command.md).
 - `pnpm ai-eval --feature data.ask` geliştirme PostgreSQL servisi açıkken 60 sentetik vakayı kayıtlı sağlayıcıyla çalıştırır. GitHub CI, bu koşuyu ikinci PostgreSQL parçasında çalıştırır ve JSON ile Markdown raporlarını yükler. Bkz. [ADR 0606](../../adr/0606-data-ask-evaluation.md).
 - CI, kayıtlı değerlendirmenin JSON ve Markdown çıktılarını birlikte yükler ve kayıtlı koşunun başarısını genel doğrulamaya dahil eder. Referans sağlayıcı değerlendirmesi elle çalıştırılır. Bkz. [ADR 0599](../../adr/0599-recorded-ai-eval-ci.md).
@@ -605,6 +607,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Referans: §2.4.d, `07 §4.8`, ADR 0625
 - Dosyalar: kuruluş AI ayarları HTTP şeması ve SDK, yönetim sözlük düzenleyicisi, PostgreSQL testi
 - Kabul kriterleri: Yalnız kuruluş yöneticisi sözlüğü yazar. ETag çakışması önceki ayarları korur. Yinelenen veya geçersiz terimler reddedilir. Model ve sağlayıcı seçimini güncellemek veya kapatmak sözlüğü silmez. İstemci sözlük değişikliklerini aynı ayar kaydından okur.
+
+### P5-T08h — 300 metin ve üç dil için kayıtlı çeviri değerlendirmesi
+- [ ] Durum
+- Bağımlılık: P5-T04, P5-T08c
+- Referans: §2.6, ADR 0626
+- Dosyalar: çeviri sentetik veri seti, kayıtlı koşucu ve rapor, AI değerlendirme komutu
+- Kabul kriterleri: 300 farklı kaynak metnin üç hedef dilde 900 satırı işlenir. İfade ve bağlantı korunumu ile uzunluk uyarıları iki çıktı biçiminde eşleşir. Sağlayıcı ağına başvurulmaz. İki koşu byte düzeyinde aynı raporları üretir.
 
 ### P5-T09 — PDF şablonu üretimi
 - [ ] Durum

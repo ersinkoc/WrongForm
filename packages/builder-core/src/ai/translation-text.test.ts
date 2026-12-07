@@ -26,3 +26,12 @@ test('compares exact link destinations and their multiplicity without tying them
   expect(translationTextIssues('[Read](https://example.test/r/{{id}})', '[Oku](https://example.test/r/{{ref}})'))
     .toEqual(['translation.interpolations_changed', 'translation.link_targets_changed'])
 })
+
+test('protects links whose destinations contain spaced or nested WFX expressions', () => {
+  const existing = '[Read](https://example.test/r/{{ concat("}}", id) }}#top)'
+  expect(translationTextIssues(existing, '[Oku](https://example.test/r/{{concat("}}", id)}}#top)')).toEqual([])
+  expect(translationTextIssues(existing, '[Oku](https://example.test/other/{{ concat("}}", id) }}#top)'))
+    .toEqual(['translation.link_targets_changed'])
+  expect(translationTextIssues('[Read](https://example.test/r/{{ id }}#top)', '[Oku](https://example.test/r/{{ id }}#bottom)'))
+    .toEqual(['translation.link_targets_changed'])
+})
