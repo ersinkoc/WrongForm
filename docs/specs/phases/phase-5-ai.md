@@ -240,7 +240,7 @@ Toplama sözleşmesi Faz 3 alan ve filtre adlarını kullanır. En çok iki fark
 - Builder üretim, düzenleme ve sohbet istemlerinin ilk sürümü paket içinde taşınır. Sunucu özellik kimliğini ve sürümü yüklemeden önce doğrular. Bkz. [ADR 0587](../../adr/0587-versioned-builder-prompts.md).
 - `tooling/ai-evals/`: özellik başına veri seti (JSON), koşucu (`pnpm ai-eval --feature digitize --model openai:gpt-x`), metrikler, Markdown + JSON rapor. Kayıtlı yanıtlar (fixture) ile CI'da deterministik regresyon; gerçek model koşuları elle veya gece işi olarak.
 
-- `pnpm ai-eval --feature builder.translate` 300 sentetik form metnini Türkçe, Almanca ve Fransızca için kayıtlı yanıtlarla tam çeviri doğrulamasından geçirir. JSON ve Markdown çıktıları ifade ve bağlantı korunumu ile uzunluk uyarılarını sayar. Çeviri uzunluğu Unicode karakter sayısı ile kaynak metnin yarısından kısa veya bir buçuk katından uzunsa bilgi verir. Bkz. [ADR 0626](../../adr/0626-recorded-translation-evaluation.md).
+- `pnpm ai-eval --feature builder.translate` 300 sentetik form metnini Türkçe, Almanca ve Fransızca için kayıtlı yanıtlarla tam çeviri doğrulamasından geçirir. JSON ve Markdown çıktıları ifade ve bağlantı korunumu ile uzunluk uyarılarını sayar. Çeviri uzunluğu Unicode karakter sayısı ile kaynak metnin yarısından kısa veya bir buçuk katından uzunsa bilgi verir. Bkz. [ADR 0626](../../adr/0626-recorded-translation-evaluation.md). Aynı veriyle `--model ollama:<model>` referans ölçümünü başlatır. Bkz. [ADR 0655](../../adr/0655-translation-reference-evaluation.md).
 - `pnpm ai-eval --feature builder.generate` Faz 2'nin 30 kayıtlı form oluşturma vakasını aynı değerlendirme akışında çalıştırır. JSON ve Markdown çıktıları aynı hedef dizine yazılır. Bkz. [ADR 0586](../../adr/0586-recorded-ai-eval-command.md).
 - `pnpm ai-eval --feature data.ask` geliştirme PostgreSQL servisi açıkken 60 sentetik vakayı kayıtlı sağlayıcıyla çalıştırır. GitHub CI, bu koşuyu ikinci PostgreSQL parçasında çalıştırır ve JSON ile Markdown raporlarını yükler. Bkz. [ADR 0606](../../adr/0606-data-ask-evaluation.md).
 - `pnpm ai-eval --feature data.ask --model ollama:<model>` aynı 60 soruyu gerçek yerel modelle ölçer. Yalnız `127.0.0.1:11434` ve bulut özelliği kapalı Ollama ile çalışır (`OLLAMA_NO_CLOUD=1`, `WRONGFORM_OLLAMA_CLOUD_DISABLED=true`). Katalogdaki model özeti koşu başında ve sonunda eşleşir. Karşılaştırma boyutları, hücreleri ve gizlilik bayrağını ölçer. Başlık, metrik takma adı ve satır sırası eşleşmeyi değiştirmez. Rapor doğruluğu ve sağlayıcı sınırındaki sentetik işaret sayısını birlikte verir. Eşik sağlanmadığında iki rapor üretilir ve komut başarısız döner. CI kayıtlı değerlendirmeyi sürdürür. Bkz. [ADR 0610](../../adr/0610-local-aggregate-reference-evaluation.md).
@@ -845,6 +845,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: çeviri sentetik veri seti, kayıtlı koşucu ve rapor, AI değerlendirme komutu
 - Kabul kriterleri: 300 farklı kaynak metnin üç hedef dilde 900 satırı işlenir. İfade ve bağlantı korunumu ile uzunluk uyarıları iki çıktı biçiminde eşleşir. Sağlayıcı ağına başvurulmaz. İki koşu byte düzeyinde aynı raporları üretir.
 - Doğrulama: Her koşuda 900 satır ve dokuz kayıtlı istek işlendi. İki JSON ve iki Markdown çıktısı eşleşti, ifade ve bağlantı korunumu %100. Ortak doğrulamada 2408 genel ve altı süre testi geçti.
+
+### P5-T08i — Üç dilde 900 çeviriyi referans modelde ölç
+- [ ] Durum
+- Bağımlılık: P5-T08h, P5-T01
+- Referans: §2.6, ADR 0655
+- Dosyalar: ortak sentetik çeviri seti, özel model koşusu, değerlendirme komutu ve rapor
+- Kabul kriterleri: 300 kaynak metin üç hedef dil için üretim çeviri doğrulamasından geçer. Eksik satırlar başarı sayılmaz. Rapor model özetini, gelen satırları, ifade ve bağlantı korunumunu ve uzunluk uyarılarını gösterir. Kayıtlı koşunun sonuç biçimi korunur.
 
 ### P5-T09 — PDF şablonu üretimi
 - [x] Durum

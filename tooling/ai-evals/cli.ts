@@ -5,14 +5,14 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { recordedBuilderReport } from './report.ts'
 import { aggregateEvaluationReport } from './aggregate-report.ts'
-import { recordedTranslationReport } from './translation-report.ts'
+import { recordedTranslationReport, referenceTranslationReport } from './translation-report.ts'
 import { pdfTemplateEvaluationReport } from './template-report.ts'
 import { digitizeEvaluationReport } from './digitize-report.ts'
 import { ruleEvaluationReport } from './rule-report.ts'
 
 const usage = 'pnpm ai-eval --feature <builder.generate|builder.rule|builder.translate|data.ask|template.generate|digitize> [--model ollama:<model>] [--report <output.json>] [--resume]'
 const referenceOptions = new Set([
-  'WRONGFORM_AI_EVAL_RULE', 'WRONGFORM_AI_EVAL_DIGITIZE_RESUME', 'WRONGFORM_AI_EVAL_DIGITIZE', 'WRONGFORM_AI_EVAL_DIGITIZE_ARTIFACTS', 'WRONGFORM_AI_EVAL_PDF_TEMPLATE', 'WRONGFORM_AI_EVAL_TEMPLATE_ARTIFACTS', 'WRONGFORM_AI_EVAL_REFERENCE_MODEL', 'WRONGFORM_AI_EVAL_ORIGIN', 'WRONGFORM_AI_EVAL_TENANT', 'WRONGFORM_AI_EVAL_WORKSPACE', 'WRONGFORM_AI_EVAL_KEY',
+  'WRONGFORM_AI_EVAL_REFERENCE_TRANSLATION', 'WRONGFORM_AI_EVAL_RECORDED_TRANSLATION', 'WRONGFORM_AI_EVAL_RULE', 'WRONGFORM_AI_EVAL_DIGITIZE_RESUME', 'WRONGFORM_AI_EVAL_DIGITIZE', 'WRONGFORM_AI_EVAL_DIGITIZE_ARTIFACTS', 'WRONGFORM_AI_EVAL_PDF_TEMPLATE', 'WRONGFORM_AI_EVAL_TEMPLATE_ARTIFACTS', 'WRONGFORM_AI_EVAL_REFERENCE_MODEL', 'WRONGFORM_AI_EVAL_ORIGIN', 'WRONGFORM_AI_EVAL_TENANT', 'WRONGFORM_AI_EVAL_WORKSPACE', 'WRONGFORM_AI_EVAL_KEY',
 ])
 
 if (import.meta.main) {
@@ -28,8 +28,9 @@ if (import.meta.main) {
       const template = feature === 'template.generate'
       const digitize = feature === 'digitize'
       const rule = feature === 'builder.rule'
+      const translation = feature === 'builder.translate'
       if (values.resume && (!digitize || !model)) throw new Error('Resume requires a digitize reference model and the same report path')
-      if (values.model !== undefined && (!model || (feature !== 'data.ask' && !template && !digitize && !rule))) throw new Error(usage)
+      if (values.model !== undefined && (!model || (feature !== 'data.ask' && !template && !digitize && !rule && !translation))) throw new Error(usage)
       if (model && process.env.WRONGFORM_OLLAMA_CLOUD_DISABLED !== 'true') throw new Error('Disable Ollama cloud features and set WRONGFORM_OLLAMA_CLOUD_DISABLED=true for the reference run')
       const base = resolve(values.report ?? `test-results/ai-evals/${feature}${model ? '.reference' : ''}.json`).replace(/\.json$/u, '')
       const json = base + '.json'
@@ -37,14 +38,14 @@ if (import.meta.main) {
       const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => !referenceOptions.has(name)))
       const cwd = fileURLToPath(new URL('../..', import.meta.url))
       const aggregate = feature === 'data.ask'
-      const translation = feature === 'builder.translate'
       const env = { ...environment, WRONGFORM_AI_EVAL_RECORDED: model ? '0' : '1', WRONGFORM_AI_EVAL_REPORT: json,
         ...(model && { WRONGFORM_AI_EVAL_REFERENCE_MODEL: model }),
-        ...((aggregate || template || digitize || rule) && { WRONGFORM_DATABASE_TESTS: '1' }),
+        ...((aggregate || template || digitize || rule || (translation && model)) && { WRONGFORM_DATABASE_TESTS: '1' }),
         ...(template && { WRONGFORM_AI_EVAL_PDF_TEMPLATE: '1', WRONGFORM_AI_EVAL_TEMPLATE_ARTIFACTS: base + '-pdf' }),
         ...(digitize && { WRONGFORM_AI_EVAL_DIGITIZE: '1', WRONGFORM_AI_EVAL_DIGITIZE_ARTIFACTS: base + '-sources',
           ...(values.resume && { WRONGFORM_AI_EVAL_DIGITIZE_RESUME: '1' }) }),
-        ...(rule && { WRONGFORM_AI_EVAL_RULE: '1' }), ...(translation && { WRONGFORM_AI_EVAL_RECORDED_TRANSLATION: '1' }) }
+        ...(rule && { WRONGFORM_AI_EVAL_RULE: '1' }),
+        ...(translation && (model ? { WRONGFORM_AI_EVAL_REFERENCE_TRANSLATION: '1' } : { WRONGFORM_AI_EVAL_RECORDED_TRANSLATION: '1' })) }
       if (template) {
         const image = 'wrongform-renderer:visual'
         const available = spawnSync('docker', ['image', 'inspect', image], { cwd, env, stdio: 'ignore' })
@@ -66,7 +67,7 @@ if (import.meta.main) {
         'template.generate': 'packages/postgres/src/template-eval.integration.test.ts',
         digitize: 'packages/postgres/src/digitize-eval.integration.test.ts',
         'builder.rule': 'packages/postgres/src/rule-eval.integration.test.ts',
-        'builder.translate': 'apps/server/test/ai-evals/translation-eval.test.ts',
+        'builder.translate': model ? 'packages/postgres/src/translation-reference.integration.test.ts' : 'packages/postgres/src/translation-recorded-eval.test.ts',
       }
       const testPath = feature === 'builder.generate' ? undefined : testPaths[feature]
       const command = testPath ? ['exec', 'vitest', 'run', '--project', 'node', '--maxWorkers=1', testPath] : ['eval:builder']
@@ -76,7 +77,8 @@ if (import.meta.main) {
       const renderRecorded = translation ? recordedTranslationReport : recordedBuilderReport
       const report = aggregate ? aggregateEvaluationReport(result)
         : template ? pdfTemplateEvaluationReport(result) : digitize ? digitizeEvaluationReport(result)
-          : rule ? ruleEvaluationReport(result) : { markdown: renderRecorded(result), passed: true }
+          : rule ? ruleEvaluationReport(result) : translation && model ? referenceTranslationReport(result)
+            : { markdown: renderRecorded(result), passed: true }
       await writeFile(markdown, report.markdown)
       process.stdout.write(`Evaluation reports\n${json}\n${markdown}\n`)
       if (!report.passed) throw new Error(`The ${feature} evaluation did not meet its thresholds`)

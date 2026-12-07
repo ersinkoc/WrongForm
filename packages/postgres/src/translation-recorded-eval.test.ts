@@ -5,8 +5,8 @@ import { translationTextIssues } from '@wrongform/builder-core/ai'
 import type { TranslationSource } from '@wrongform/builder-core/ai'
 import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
 import { expect, test, vi } from 'vitest'
-import { translateBuilderTexts } from '../../src/services/ai/translate.js'
-import { translationFixtures, translationLocales } from './translation-fixtures.js'
+import { translateBuilderTexts } from '@wrongform/server'
+import { translationFixtures, translationLocales } from '@wrongform/ai-evals/translation-cases'
 
 const inputSchema = v.object({
   rows: v.array(v.object({ id: v.number(), source: v.string() })).max(100),

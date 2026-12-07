@@ -93,6 +93,7 @@ export { createDigitizeJobWorker, registerDigitizeRequests, startDigitizeWorker 
 export { claimDigitizeJob, enqueueDigitizeJob, readDigitizeJob, writeDigitizeProgress } from './services/ai/digitize/jobs.js'
 export { createDigitizeSourceRoutes, readDigitizeSource, readDigitizeSourceBytes } from './services/ai/digitize/sources.js'
 export { proposeBuilderRule } from './services/ai/rule.js'
+export { translateBuilderTexts } from './services/ai/translate.js'
 export { createTenantAi } from './services/ai/tenant-ai.js'
 export { createAiSettingsRoutes } from './services/ai/settings-routes.js'
 export { createAiPriceRoutes } from './services/ai/price-routes.js'

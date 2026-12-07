@@ -8,7 +8,8 @@
     "./digitize-source": "./datasets/digitize/source.ts",
     "./digitize-metrics": "./digitize-metrics.ts",
     "./rule-cases": "./datasets/rules/cases.ts",
-    "./rule-metrics": "./rule-metrics.ts"
+    "./rule-metrics": "./rule-metrics.ts",
+    "./translation-cases": "./datasets/translation/cases.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
