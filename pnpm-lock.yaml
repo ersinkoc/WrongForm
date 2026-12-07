@@ -504,6 +504,9 @@ importers:
       '@wrongform/plugin-ai-anthropic':
         specifier: workspace:*
         version: link:../plugins/ai-anthropic
+      '@wrongform/plugin-ai-ollama':
+        specifier: workspace:*
+        version: link:../plugins/ai-ollama
       '@wrongform/plugin-ai-openai':
         specifier: workspace:*
         version: link:../plugins/ai-openai
@@ -915,6 +918,19 @@ importers:
         version: 19.3.1(react@19.3.1)
 
   plugins/ai-anthropic:
+    dependencies:
+      '@oxog/vld':
+        specifier: 3.3.3
+        version: 3.3.3
+      '@wrongform/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+    devDependencies:
+      '@wrongform/create-wrongform-plugin':
+        specifier: workspace:*
+        version: link:../../tooling/create-wrongform-plugin
+
+  plugins/ai-ollama:
     dependencies:
       '@oxog/vld':
         specifier: 3.3.3

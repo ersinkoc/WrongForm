@@ -1,4 +1,4 @@
-import type { AiFacade, AiProviderDef } from './ai.js'
+import type { AiFacade, AiProviderDef, OllamaTransport } from './ai.js'
 import type { PluginConfigContext } from './config.js'
 import type { FormContributionRegistries } from './define.js'
 import type { PluginAuditContext, PluginEventContext } from './events.js'
@@ -53,7 +53,10 @@ export interface ServerContext<Config = unknown> extends FormContributionRegistr
   readonly pdfElements: { register<Props>(definition: PdfElementDef<Props>): void }
   readonly exports: { register(definition: ExportFormatDef): void; readonly deflateRaw: ExportDeflate }
   readonly notifyChannels: { register<ProviderConfig, Recipient>(definition: NotifyChannelDef<ProviderConfig, Recipient>): void }
-  readonly aiProviders: { register<ProviderConfig>(definition: AiProviderDef<ProviderConfig>): void }
+  readonly aiProviders: {
+    register<ProviderConfig>(definition: AiProviderDef<ProviderConfig>): void
+    readonly ollama?: OllamaTransport
+  }
   readonly aiTools: { register<Input, Output>(definition: AiToolDef<Input, Output>): void }
   readonly inboxActions: { register<Params>(definition: InboxActionDef<Params>): void }
   readonly authProviders: { register<ProviderConfig>(definition: AuthProviderDef<ProviderConfig>): void }

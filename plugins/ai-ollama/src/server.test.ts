@@ -1,0 +1,104 @@
+import type { AiChatRequest, AiChunk, OllamaTransport } from '@wrongform/plugin-sdk'
+import { expect, test, vi } from 'vitest'
+import { createOllamaProvider } from './server.js'
+
+const request = {
+  model: 'fixture:latest', feature: 'builder.chat', stream: false, messages: [{ role: 'user', content: 'Synthetic question' }],
+} as const satisfies AiChatRequest & { model: string }
+
+async function collect(stream: AsyncIterable<AiChunk>) {
+  const chunks: AiChunk[] = []
+  for await (const chunk of stream) chunks.push(chunk)
+  return chunks
+}
+
+test('discovers capability metadata only for models served locally', async () => {
+  const listModels = vi.fn<OllamaTransport['listModels']>(async () => Response.json({
+    models: [{ model: 'fixture:latest' }, { name: 'remote:cloud' }, { name: 'vanished' }, { model: 'fixture:latest' }],
+  }))
+  const inspectModel = vi.fn<OllamaTransport['inspectModel']>()
+    .mockResolvedValueOnce(Response.json({
+      capabilities: ['completion', 'vision', 'tools'], model_info: { 'general.architecture': 'fixture', 'fixture.context_length': 4_096 },
+    }))
+    .mockResolvedValueOnce(Response.json({ capabilities: ['completion'], remote_model: 'remote', remote_host: 'https://remote.test' }))
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+  const chat = vi.fn<OllamaTransport['chat']>()
+  const signal = new AbortController().signal
+  await expect(createOllamaProvider({ listModels, inspectModel, chat }).listModels({}, signal)).resolves.toEqual([
+    { id: 'fixture:latest', local: true, vision: true, tools: true, jsonSchema: true, contextTokens: 4_096 },
+  ])
+  expect(inspectModel.mock.calls).toEqual([['fixture:latest', signal], ['remote:cloud', signal], ['vanished', signal]])
+  expect(chat).not.toHaveBeenCalled()
+})
+
+test('sends local image, tool and structured output data and normalizes a terminal reply', async () => {
+  const listModels = vi.fn<OllamaTransport['listModels']>()
+  const inspectModel = vi.fn<OllamaTransport['inspectModel']>(async () => Response.json({ capabilities: ['completion', 'vision', 'tools'] }))
+  const chat = vi.fn<OllamaTransport['chat']>(async () => Response.json({
+    done: true, done_reason: 'stop', prompt_eval_count: 7, eval_count: 2,
+    message: { content: '{}', tool_calls: [{ function: { name: 'answer', arguments: { result: true } } }] },
+  }))
+  const signal = new AbortController().signal
+  const provider = createOllamaProvider({ listModels, inspectModel, chat })
+  const schema = { type: 'object', additionalProperties: false }
+  await expect(collect(provider.chat({}, {
+    ...request, signal, maxOutputTokens: 44, responseFormat: { type: 'json_schema', schema },
+    toolChoice: { name: 'answer' }, tools: [{ name: 'answer', description: 'Answer', inputSchema: schema }],
+    messages: [
+      { role: 'user', content: [{ type: 'text', text: 'Read this' }, { type: 'image', mime: 'image/png', data: Uint8Array.of(0, 1, 2) }] },
+      { role: 'assistant', content: '', toolCalls: [{ id: 'lookup', name: 'look', input: { value: 1 } }] },
+      { role: 'tool', toolCallId: 'lookup', content: 'Result' },
+    ],
+  }))).resolves.toEqual([
+    { type: 'usage', inputTokens: 7, outputTokens: 2 }, { type: 'text', delta: '{}' },
+    { type: 'toolCall', id: 'ollama-call-1', name: 'answer', inputDelta: '{"result":true}' }, { type: 'done' },
+  ])
+  expect(inspectModel).toHaveBeenCalledExactlyOnceWith(request.model, signal)
+  expect(chat).toHaveBeenCalledExactlyOnceWith({
+    model: request.model, stream: false, format: schema, options: { num_predict: 44 },
+    tools: [{ type: 'function', function: { name: 'answer', description: 'Answer', parameters: schema } }],
+    messages: [
+      { role: 'user', content: 'Read this', images: ['AAEC'] },
+      { role: 'assistant', content: '', tool_calls: [{ id: 'lookup', function: { name: 'look', arguments: { value: 1 } } }] },
+      { role: 'tool', tool_call_id: 'lookup', tool_name: 'look', content: 'Result' },
+    ],
+  }, { stream: false, signal })
+})
+
+test('rejects cloud generation targets and unsupported images before sending the prompt', async () => {
+  const inspectModel = vi.fn<OllamaTransport['inspectModel']>()
+    .mockResolvedValueOnce(Response.json({ capabilities: ['completion'], remote_host: 'https://remote.test' }))
+    .mockResolvedValueOnce(Response.json({ capabilities: ['completion'] }))
+  const chat = vi.fn<OllamaTransport['chat']>()
+  const provider = createOllamaProvider({ listModels: vi.fn(), inspectModel, chat })
+  await expect(collect(provider.chat({}, request))).rejects.toThrow('The local model is unavailable for generation')
+  await expect(collect(provider.chat({}, { ...request, messages: [
+    { role: 'user', content: [{ type: 'image', mime: 'image/png', data: new Uint8Array() }] },
+  ] }))).rejects.toThrow('The local model does not support image input')
+  expect(chat).not.toHaveBeenCalled()
+})
+
+test('streams split NDJSON frames, accounts for usage and closes invalid streams safely', async () => {
+  const inspectModel = vi.fn<OllamaTransport['inspectModel']>(async () => Response.json({ capabilities: ['completion'] }))
+  const bytes = new TextEncoder()
+  const text = bytes.encode('{"message":{"content":"Hazır"},"done":false}\n')
+  const split = text.indexOf(0xc4) + 1
+  const chat = vi.fn<OllamaTransport['chat']>()
+    .mockResolvedValueOnce(new Response(new ReadableStream({ start(controller) {
+      controller.enqueue(text.slice(0, split))
+      controller.enqueue(text.slice(split))
+      controller.enqueue(bytes.encode('{"done":true,"prompt_eval_count":5,"eval_count":2}'))
+      controller.close()
+    } })))
+    .mockResolvedValueOnce(new Response('{"done":false,"remote_model":"private-cloud-model"}\n'))
+    .mockResolvedValueOnce(new Response('{"done":false,"message":{"content":"Incomplete"}}\n'))
+    .mockResolvedValueOnce(new Response('Private transport details', { status: 503 }))
+  const provider = createOllamaProvider({ listModels: vi.fn(), inspectModel, chat })
+  const response = () => collect(provider.chat({}, { ...request, stream: true }))
+  await expect(response()).resolves.toEqual([
+    { type: 'text', delta: 'Hazır' }, { type: 'usage', inputTokens: 5, outputTokens: 2 }, { type: 'done' },
+  ])
+  await expect(response()).rejects.toThrow('The local model could not complete the request')
+  await expect(response()).rejects.toThrow('The local model could not complete the request')
+  await expect(response()).rejects.toMatchObject({ status: 503, message: 'The local model service rejected the request' })
+})

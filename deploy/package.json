@@ -8,6 +8,7 @@
   "dependencies": {
     "@wrongform/cli": "workspace:*",
     "@wrongform/plugin-ai-anthropic": "workspace:*",
+    "@wrongform/plugin-ai-ollama": "workspace:*",
     "@wrongform/plugin-ai-openai": "workspace:*",
     "@wrongform/plugin-antiabuse": "workspace:*",
     "@wrongform/plugin-antivirus-clamav": "workspace:*",

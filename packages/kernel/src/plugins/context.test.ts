@@ -264,6 +264,45 @@ test('grants the installed PDF transport only to the enabled core PDF contributi
   await expect(requests.run(scope, () => transport.render(input))).rejects.toMatchObject({ code: 'plugin.permission_denied' })
 })
 
+test('grants the pinned Ollama transport only to the enabled core provider', async () => {
+  const ollama = { ...manifest, id: 'ai-ollama', trust: 'core' as const, contributes: ['aiProviders' as const] }
+  const registries = createRegistryCatalog(tenant => tenant === 'enabled' ? new Set([ollama.id]) : new Set())
+  const services = new ServiceRegistry()
+  const requests = new RequestContextStore()
+  const response = () => Promise.resolve(Response.json({}))
+  const listModels = vi.fn(response)
+  const inspectModel = vi.fn(response)
+  const chat = vi.fn(response)
+  const options = { requests, ollamaTransport: { listModels, inspectModel, chat } }
+  const registration = createServerContext(ollama, registries, services, options)
+  const provider = registration.context.aiProviders ?? expect.unreachable('Expected the trusted provider')
+  const transport = provider.ollama ?? expect.unreachable('Expected the installed transport')
+  provider.register({ name: 'chat', configSchema: v.strictObject({}), async listModels() { return [] },
+    async *chat() { yield { type: 'done' } as const } })
+  expect(createServerContext({ ...ollama, id: 'other-core' }, registries, services, options)
+    .context.aiProviders?.ollama).toBeUndefined()
+  expect(createServerContext({ ...ollama, trust: 'platform' }, registries, services, options)
+    .context.aiProviders?.ollama).toBeUndefined()
+  const scope = {
+    tenantId: 'enabled', requestId: 'request', actor: { kind: 'system' as const }, locale: 'en', now: new Date(),
+    permissions: { tenant: new Set<string>(), workspaces: new Map() },
+  }
+  await expect(transport.listModels()).rejects.toMatchObject({ code: 'plugin.permission_denied' })
+  await expect(requests.run({ ...scope, tenantId: 'disabled' }, () => transport.listModels()))
+    .rejects.toMatchObject({ code: 'plugin.permission_denied' })
+  const signal = new AbortController().signal
+  await requests.run(scope, async () => {
+    await transport.listModels(signal)
+    await transport.inspectModel('fixture', signal)
+    await transport.chat({ model: 'fixture' }, { stream: true, signal })
+  })
+  expect(listModels).toHaveBeenCalledExactlyOnceWith(signal)
+  expect(inspectModel).toHaveBeenCalledExactlyOnceWith('fixture', signal)
+  expect(chat).toHaveBeenCalledExactlyOnceWith({ model: 'fixture' }, { stream: true, signal })
+  registration.revoke()
+  await expect(requests.run(scope, () => transport.listModels())).rejects.toMatchObject({ code: 'plugin.permission_denied' })
+})
+
 test('binds inbox actions to supplied parameters and the active plugin context', async () => {
   const registries = createRegistryCatalog(tenant => tenant === 'enabled' ? new Set([manifest.id]) : new Set())
   const source = { ...manifest, contributes: ['inboxActions' as const] }

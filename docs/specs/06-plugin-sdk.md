@@ -215,6 +215,8 @@ Client SDK içindeki `choiceSourceSchema` seçenek kaynağının ortak şemasın
 
 AI sağlayıcısı `listModels(config, signal?)` ile bağlantı denetiminin iptal sinyalini alır. Ağ istekleri aynı sinyali taşır.
 
+`aiProviders.ollama` yalnız yapılandırılmış kurulumun çekirdek Ollama eklentisine verilir. Model listeleme, inceleme ve sohbet işlemleri etkin kuruluş bağlamında çalışır. Origin, IP ve ağ sınırlarını konak belirler. Bkz. [ADR 0582](../adr/0582-local-ollama-transport.md).
+
 `aiTools.register(def)` manifestteki katkıyı kurulum sırasında alır. Araç adı küçük harfle başlar ve küçük harf, sayı veya kısa çizgi içerir. Açıklama, benzersiz AI özellikleri, vld giriş şeması ve çalıştırıcı gerekir. Tam ad `pluginId/name` biçimindedir. Bkz. [ADR 0584](../adr/0584-ai-tool-registration.md).
 
 Registry'ler kernel açılışının 7. adımında dondurulur (`01-architecture.md §4`).

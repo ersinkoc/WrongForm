@@ -1,5 +1,5 @@
 import type {
-  AiProviderDef, AiToolDef, AuthProviderDef, ClamAvScan, ExportDeflate, ExportFormatDef, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyChannelDef, NotifyFacade, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
+  AiProviderDef, AiToolDef, AuthProviderDef, ClamAvScan, ExportDeflate, ExportFormatDef, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyChannelDef, NotifyFacade, OllamaTransport, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
   PdfElementDef, PdfLayoutDef, PdfOverlayDef, PdfRendererDef, PdfRendererTransport, PluginAuditContext, PluginJobContext, PluginKvContext, PluginLogger, PluginNetContext, PluginSecretContext, PluginWebhookTransport, StorageDriver, TotpProvider,
 } from '@wrongform/plugin-sdk'
 import type { InboxActionDef, ServerContext as PluginServerContext } from '@wrongform/plugin-sdk'
@@ -87,7 +87,7 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
   readonly authProviders?: { register<Config>(definition: AuthProviderDef<Config>): void }
   readonly notifyChannels?: { register<Config, Recipient>(definition: NotifyChannelDef<Config, Recipient>): void }
   readonly inboxActions?: { register<Params>(definition: InboxActionDef<Params>): void }
-  readonly aiProviders?: { register<Config>(definition: AiProviderDef<Config>): void }
+  readonly aiProviders?: { register<Config>(definition: AiProviderDef<Config>): void; readonly ollama?: OllamaTransport }
   readonly aiTools?: { register<Input, Output>(definition: AiToolDef<Input, Output>): void }
   readonly passwords?: PasswordVerifier
   readonly totp?: TotpProvider
@@ -120,6 +120,7 @@ export interface ServerContextOptions {
   readonly localStorageFactories?: ReadonlyMap<string, LocalStorageFactory>
   readonly clamAvScans?: ReadonlyMap<string, ClamAvScan>
   readonly pdfRendererTransport?: PdfRendererTransport
+  readonly ollamaTransport?: OllamaTransport
   readonly webhookPrivateTargets?: readonly PrivateWebhookTarget[]
   readonly approvedPermissions?: ReadonlySet<string>
 }
@@ -180,6 +181,7 @@ export function createServerContext(
   const createLocalStorage = manifest.trust === 'core' ? options.localStorageFactories?.get(id) : undefined
   const scanClamAv = manifest.trust === 'core' ? options.clamAvScans?.get(id) : undefined
   const pdfRenderer = manifest.trust === 'core' && id === 'pdf-chromium' ? options.pdfRendererTransport : undefined
+  const ollama = manifest.trust === 'core' && id === 'ai-ollama' ? options.ollamaTransport : undefined
   async function runPdf<Result>(operation: () => Promise<Result>) {
     requireActive()
     const tenantId = requests?.current()?.tenantId
@@ -190,6 +192,15 @@ export function createServerContext(
     const result = await operation()
     requireActive()
     return result
+  }
+  async function runOllama(operation: () => Promise<Response>) {
+    requireActive()
+    const tenantId = requests?.current()?.tenantId
+    if (!tenantId || !(await registries.aiProviders.forTenant(tenantId)).some(provider => provider.pluginId === id)) {
+      throw new WfError('plugin.permission_denied', 'Ollama requires an enabled provider in the active tenant')
+    }
+    requireActive()
+    return operation()
   }
   const contributions: Partial<Record<StandardRegistryName, RegistryFacade>> = {}
   for (const name of manifest.contributes) {
@@ -485,6 +496,11 @@ export function createServerContext(
     } : {}),
     ...(manifest.contributes.includes('aiProviders') ? {
       aiProviders: Object.freeze({
+        ...(ollama && { ollama: Object.freeze<OllamaTransport>({
+          listModels: signal => runOllama(() => ollama.listModels(signal)),
+          inspectModel: (model, signal) => runOllama(() => ollama.inspectModel(model, signal)),
+          chat: (payload, options) => runOllama(() => ollama.chat(payload, options)),
+        }) }),
         register<Config>(definition: AiProviderDef<Config>) {
           requireSetup()
           if (typeof definition?.chat !== 'function' || typeof definition.listModels !== 'function' || typeof definition.configSchema?.safeParse !== 'function') {

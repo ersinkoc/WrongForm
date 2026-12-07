@@ -1,0 +1,109 @@
+import { v } from '@oxog/vld'
+import type { AiChatRequest, AiChunk } from '@wrongform/plugin-sdk'
+
+const text = v.string().nullish()
+const count = v.number().int().min(0).max(2_147_483_647)
+const tool = v.object({
+  id: text, function: v.object({ name: v.string().min(1), arguments: v.record(v.string(), v.json()) }),
+})
+const frame = v.object({
+  done: v.boolean(), done_reason: text, error: text, remote_model: text, remote_host: text,
+  prompt_eval_count: count.nullish(), eval_count: count.nullish(),
+  message: v.object({ content: text, tool_calls: v.array(tool).nullish() }).nullish(),
+})
+const maximumLine = 1_048_576
+
+function failure() { return new Error('The local model could not complete the request') }
+
+export function ollamaChatBody(request: AiChatRequest & { readonly model: string }) {
+  const { model, stream, tools, toolChoice, responseFormat, maxOutputTokens } = request
+  const names = new Map<string, string>()
+  const messages = request.messages.map(message => {
+    if (message.role === 'tool') {
+      const name = names.get(message.toolCallId)
+      if (!name) throw failure()
+      return { role: 'tool', content: message.content, tool_name: name, tool_call_id: message.toolCallId }
+    }
+    const parts = typeof message.content === 'string' ? [{ type: 'text' as const, text: message.content }] : message.content
+    const content = parts.flatMap(part => part.type === 'text' ? [part.text] : []).join('')
+    const images = parts.flatMap(part => part.type === 'image' ? [Buffer.from(part.data).toString('base64')] : [])
+    const calls = message.role === 'assistant' ? message.toolCalls : undefined
+    return {
+      role: message.role, content, ...(images.length && { images }),
+      ...(calls && { tool_calls: calls.map(({ id, name, input }) => {
+        names.set(id, name)
+        const args = v.record(v.string(), v.json()).safeParse(input)
+        if (!args.success) throw failure()
+        return { id, function: { name, arguments: args.data } }
+      }) }),
+    }
+  })
+  const requestedTools = typeof toolChoice === 'object' ? tools?.filter(entry => entry.name === toolChoice.name) : tools
+  if (typeof toolChoice === 'object' && !requestedTools?.length) throw failure()
+  return {
+    model, stream, messages,
+    ...(requestedTools && { tools: requestedTools.map(({ name, description, inputSchema }) => ({
+      type: 'function', function: { name, description, parameters: inputSchema },
+    })) }),
+    ...(responseFormat && { format: responseFormat.schema }),
+    ...(maxOutputTokens !== undefined && { options: { num_predict: maxOutputTokens } }),
+  }
+}
+
+function readFrame(line: string): unknown {
+  if (line.length > maximumLine) throw failure()
+  try { return JSON.parse(line) as unknown } catch { throw failure() }
+}
+
+async function* readLines(response: Response) {
+  const reader = response.body?.getReader()
+  if (!reader) throw failure()
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  let buffer = ''
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      buffer += done ? decoder.decode() : decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() ?? ''
+      for (const line of lines) if (line.trim()) yield readFrame(line)
+      if (done) {
+        if (buffer.trim()) yield readFrame(buffer)
+        return
+      }
+      if (buffer.length > maximumLine) throw failure()
+    }
+  } finally {
+    void reader.cancel().catch(() => {})
+    reader.releaseLock()
+  }
+}
+
+async function* singleFrame(response: Response) {
+  yield await response.json().catch(() => { throw failure() })
+}
+
+export async function* readOllamaChat(response: Response, stream: boolean): AsyncIterable<AiChunk> {
+  const calls = new Set<string>()
+  for await (const raw of stream ? readLines(response) : singleFrame(response)) {
+    const parsed = frame.safeParse(raw)
+    if (!parsed.success || parsed.data.error || parsed.data.remote_host || parsed.data.remote_model) throw failure()
+    const { message, done, done_reason, prompt_eval_count, eval_count } = parsed.data
+    if (done && (prompt_eval_count != null || eval_count != null)) {
+      yield { type: 'usage', inputTokens: prompt_eval_count ?? 0, outputTokens: eval_count ?? 0 }
+    }
+    if (done && done_reason && !['stop', 'tool_calls'].includes(done_reason)) throw failure()
+    if (message?.content) yield { type: 'text', delta: message.content }
+    for (const call of message?.tool_calls ?? []) {
+      const id = call.id || `ollama-call-${calls.size + 1}`
+      if (calls.has(id)) throw failure()
+      calls.add(id)
+      yield { type: 'toolCall', id, name: call.function.name, inputDelta: JSON.stringify(call.function.arguments) }
+    }
+    if (done) {
+      yield { type: 'done' }
+      return
+    }
+  }
+  throw failure()
+}

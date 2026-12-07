@@ -27,6 +27,19 @@ test('loads the configured renderer token from a private file', async () => {
     .rejects.toMatchObject({ code: 'validation.wrongform_config_env' })
 })
 
+test('requires a private Ollama pin and an explicit cloud-disabled setting when configured', async () => {
+  const env = {
+    ...minimumEnv, WRONGFORM_OLLAMA_ORIGIN: 'https://ollama.example.test', WRONGFORM_OLLAMA_ADDRESS: '10.40.0.5',
+    WRONGFORM_OLLAMA_CLOUD_DISABLED: 'true',
+  }
+  await expect(loadWrongformConfig({ directory, env })).resolves.toMatchObject({
+    ollama: { origin: 'https://ollama.example.test', address: '10.40.0.5', cloudDisabled: true },
+  })
+  await expect(loadWrongformConfig({ directory, env: { ...env, WRONGFORM_OLLAMA_CLOUD_DISABLED: 'false' } }))
+    .rejects.toMatchObject({ code: 'validation.wrongform_config' })
+  await expect(loadWrongformConfig({ directory, env: minimumEnv })).resolves.not.toHaveProperty('ollama')
+})
+
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'wrongform-source '))
   await writeFile(join(directory, 'package.json'), '{"type":"module"}')

@@ -7,6 +7,12 @@
       "trust": "core",
       "permissions": ["secrets", "network:api.anthropic.com"]
     },
+    "ai-ollama": {
+      "package": "@wrongform/plugin-ai-ollama",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": []
+    },
     "ai-openai": {
       "package": "@wrongform/plugin-ai-openai",
       "version": "0.1.0",

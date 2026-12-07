@@ -42,7 +42,7 @@ type AiFeature =
 ```
 
 - İlk metin veya araç parçası gelmeden HTTP 408, 429, 5xx veya taşıma zaman aşımı oluşursa yedek model bir kez denenir. Bkz. [ADR 0579](../../adr/0579-transient-ai-failover.md).
-- `ai-ollama`: yerel model listesi (`/api/tags`), `local: true`.
+- `ai-ollama`: yerel model listesi (`/api/tags`), yetenek ve uzak model denetimi (`/api/show`), metin, görsel ve araç üretimi (`/api/chat`). Bağlantı yalnız kurulumun sabitlediği adres ve IP üzerinde ve bulut özelliği kapalıyken çalışır. Bkz. [ADR 0582](../../adr/0582-local-ollama-transport.md).
 - Görsel içeren hazırlanmış isteklerde seçilen modelin güncel sağlayıcı kataloğunda `vision: true` olması gerekir. Kota ayrımı ve üretim çağrısından önce denetlenir. Katalog yalnız model yeteneği için okunur ve 15 saniyeyle sınırlıdır. Bkz. [ADR 0577](../../adr/0577-ai-image-capability-routing.md).
 - Kuruluş seçimi, önceki varsayılan `provider` ve `model` alanlarına ek olarak isteğe bağlı `perFeature` kayıtlarını taşır. Bir özellik kayıtlı hedefini kullanır, diğerleri varsayılanı kullanır. Bkz. [ADR 0578](../../adr/0578-feature-model-routing.md).
 - Kuruluşun AI ayarlarında varsayılan hedef ve özellik atamaları aynı revizyonla kaydedilir. Her atama etkin sağlayıcı ve model seçer, kaldırıldığında özellik varsayılana döner. Bağlantı denetimi kaydedilmiş ilgili hedef için model listesini ve bildirilen yetenekleri gösterir. Bkz. [ADR 0580](../../adr/0580-feature-model-settings-ui.md).
@@ -208,12 +208,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 ## 3. Görevler
 
 ### P5-T01 — Sağlayıcı katmanı genişlemesi ve `ai-ollama`
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: Faz 4, P5-T01a, P5-T01b, P5-T01c, P5-T01d1, P5-T01d2, P5-T01d3, P5-T01e, P5-T01f
 - Referans: §2.1
 - Dosyalar: `apps/server/src/services/ai/{gateway,routing,fallback}.ts`, `plugins/ai-openai`, `plugins/ai-anthropic`, `plugins/ai-ollama`, `apps/admin/src/pages/settings/ai/*`
 - İş: görüntü girdisi, özellik bazında model yönlendirme, fallback, model yetenek bilgisi, tenant AI ayar ekranı (özellik başına model seçimi, test düğmesi).
 - Kabul kriterleri: Vision desteklemeyen modele görüntü gönderilmez (yönlendirme hatası); fallback testi.
+- Doğrulama: Görsel ve özellik yönlendirmesi, ayrı sağlayıcıya yedekleme, kuruluş bağlantı denetimi ve yerel Ollama alt görevlerinde sınandı.
 
 ### P5-T01a — Görsel isteği model yeteneğine göre yönlendir
 - [x] Durum
@@ -256,10 +257,12 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: İki PostgreSQL senaryosu ile etkin ve kapalı ayrı sağlayıcı, görsel desteği, ayrı kota kayıtları ve eski istemci sınandı. 22 gateway testi, üç referans ölçüm testi, 2269 genel test ve altı süre testi geçti.
 
 ### P5-T01e — Kurulumun yerel Ollama sağlayıcısını bağla
-- [?] Durum
+- [x] Durum
 - Bağımlılık: P5-T01a
 - Referans: §2.1, ADR 0582
+- Dosyalar: kurulum yapılandırması, çekirdek taşıma, SDK, Ollama eklentisi, paketleme ve testler
 - Kabul kriterleri: Yalnız kurulumun sabitlediği origin ve IP ile yerel model listesi, yetenek denetimi ve üretim çalışır. Bulut modelleri reddedilir. Tenant seçimi ağ hedefini değiştiremez.
+- Doğrulama: 37 odaklı test, gerçek loopback HTTP bağlantısında kontrollü katalog ve akış, bulut hedefinin üretim öncesi reddi ve ayrı Compose kurulum doğrulaması geçti. 2287 genel test, altı süre testi ve SDK API denetimi geçti.
 
 ### P5-T01f — OpenAI kataloğunda belgelenmiş model yeteneklerini bildir
 - [x] Durum

@@ -67,6 +67,12 @@ export interface AiProviderDef<Config = unknown> {
   chat(config: NoInfer<Config>, request: AiChatRequest & { readonly model: string }): AsyncIterable<AiChunk>
 }
 
+export interface OllamaTransport {
+  listModels(signal?: AbortSignal): Promise<Response>
+  inspectModel(model: string, signal?: AbortSignal): Promise<Response>
+  chat(payload: Readonly<Record<string, unknown>>, options: { readonly stream: boolean; readonly signal?: AbortSignal }): Promise<Response>
+}
+
 export interface AiFacade {
   chat(request: AiChatRequest): AsyncIterable<AiChunk>
 }

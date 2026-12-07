@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { AiChatRequest, AiChunk, AiFeature, AiToolCall, ClamAvScan, ExportColumn, ExportFile, ExportRow, ExportTable, FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, MagicLinkIdentity, NotifyFacade, PdfRendererTransport, PluginLogger, PrintModel, StorageDriver, TotpProvider } from '@wrongform/plugin-sdk'
+import type { AiChatRequest, AiChunk, AiFeature, AiToolCall, ClamAvScan, ExportColumn, ExportFile, ExportRow, ExportTable, FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, MagicLinkIdentity, NotifyFacade, OllamaTransport, PdfRendererTransport, PluginLogger, PrintModel, StorageDriver, TotpProvider } from '@wrongform/plugin-sdk'
 import metadata from '../package.json' with { type: 'json' }
 import { RequestContextStore } from './context/request-context.js'
 import type { MigrationResult } from './db/migrate.js'
@@ -90,6 +90,7 @@ export type { IdentityTotpOptions } from './identity/totp.js'
 export * from './security/rate-limit.js'
 export { createSafeFetch } from './security/safe-fetch.js'
 export { createPdfRendererTransport } from './security/pdf-renderer-transport.js'
+export { createOllamaTransport } from './security/ollama-transport.js'
 export { webhookEndpointSchema } from './security/webhook-transport.js'
 export * from './plugins/config.js'
 export * from './plugins/kv.js'
@@ -111,6 +112,7 @@ export interface WrongformKernelOptions extends PluginDiscoveryOptions {
   readonly webhookPrivateTargets?: readonly PrivateWebhookTarget[]
   readonly clamAvScans?: ReadonlyMap<string, ClamAvScan>
   readonly pdfRendererTransport?: PdfRendererTransport
+  readonly ollamaTransport?: OllamaTransport
   readonly platformNotify?: NotifyFacade
   readonly platformNotificationChannel?: PlatformNotificationChannel
   readonly platformSmsChannel?: PlatformNotificationChannel
@@ -193,6 +195,7 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
     ...(options.localStorageFactories && { localStorageFactories: options.localStorageFactories }),
     ...(options.clamAvScans && { clamAvScans: options.clamAvScans }),
     ...(options.pdfRendererTransport && { pdfRendererTransport: options.pdfRendererTransport }),
+    ...(options.ollamaTransport && { ollamaTransport: options.ollamaTransport }),
     ...(options.webhookPrivateTargets && { webhookPrivateTargets: options.webhookPrivateTargets }),
     ...(platformNotify ? { platformNotify } : {}),
   })
