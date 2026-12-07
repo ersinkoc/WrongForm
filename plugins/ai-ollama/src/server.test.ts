@@ -101,6 +101,30 @@ test('keeps literal data even when it resembles a fixed tuple schema', async () 
   expect(sent).toHaveProperty('tools.0.function.parameters.$defs.field.anyOf.0', fixed)
 })
 
+test('removes regex delimiter escapes without changing literal backslashes', async () => {
+  const inspectModel = vi.fn<OllamaTransport['inspectModel']>(async () => Response.json({ capabilities: ['completion', 'tools'] }))
+  const chat = vi.fn<OllamaTransport['chat']>(async () => Response.json({ done: true, done_reason: 'stop' }))
+  const simple = String.raw`^package\/item$`
+  const escapedBackslash = String.raw`^package\\/item$`
+  const escapedBoth = String.raw`^package\\\/item$`
+  const inputSchema = { type: 'object', properties: {
+    path: { type: 'string', pattern: simple },
+    alternatives: { anyOf: [{ pattern: escapedBackslash }, { pattern: escapedBoth }], examples: [{ pattern: simple }] },
+  } }
+  await collect(createOllamaProvider({ listModels: vi.fn(), inspectModel, chat }).chat({}, { ...request,
+    tools: [{ name: 'change', description: 'Change a field', inputSchema }] }))
+  const sent = chat.mock.calls[0]?.[0]
+  expect(sent).toHaveProperty('tools.0.function.parameters.properties', {
+    path: { type: 'string', pattern: '^package/item$' },
+    alternatives: { anyOf: [{ pattern: escapedBackslash }, { pattern: escapedBackslash }], examples: [{ pattern: simple }] },
+  })
+  for (const candidate of ['package/item', String.raw`package\/item`, 'package-item']) {
+    expect(new RegExp(simple, 'u').test(candidate)).toBe(/^package\/item$/u.test(candidate))
+    expect(new RegExp(escapedBoth, 'u').test(candidate)).toBe(new RegExp(escapedBackslash, 'u').test(candidate))
+  }
+  expect(inputSchema.properties.alternatives.anyOf[1]?.pattern).toBe(escapedBoth)
+})
+
 const builderRequest = { ...request, feature: 'builder.generate' as const, maxOutputTokens: 4_096,
   tools: [{ name: 'propose', description: 'Propose form changes', inputSchema: { type: 'object' } }] }
 const contextRejection = (input = 5_540) => Response.json({ error: `request (${input} tokens) exceeds the available context size (4096 tokens), try increasing it` }, { status: 400 })

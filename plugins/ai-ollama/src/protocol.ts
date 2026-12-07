@@ -33,6 +33,9 @@ function compatibleToolSchema(value: Json): Json {
     if (closedTuple && key === 'items') continue
     if (schemaMaps.has(key) && typeof child === 'object' && child !== null && !Array.isArray(child)) {
       result.push([key, Object.fromEntries(Object.entries(child).map(([name, schema]) => [name, compatibleToolSchema(schema)]))])
+    } else if (key === 'pattern' && typeof child === 'string') {
+      // Paired backslashes represent literal backslashes in the pattern.
+      result.push([key, child.replace(/(\\+)\//gu, (match, escapes: string) => escapes.length % 2 ? escapes.slice(1) + '/' : match)])
     } else result.push([key, nestedSchemas.has(key) ? compatibleToolSchema(child) : child])
   }
   return Object.fromEntries(result)

@@ -42,7 +42,7 @@ type AiFeature =
 ```
 
 - İlk metin veya araç parçası gelmeden HTTP 408, 429, 5xx veya taşıma zaman aşımı oluşursa yedek model bir kez denenir. Bkz. [ADR 0579](../../adr/0579-transient-ai-failover.md).
-- `ai-ollama`: yerel model listesi (`/api/tags`), yetenek ve uzak model denetimi (`/api/show`), metin, görsel ve araç üretimi (`/api/chat`). Bağlantı yalnız kurulumun sabitlediği adres ve IP üzerinde ve bulut özelliği kapalıyken çalışır. Bkz. [ADR 0582](../../adr/0582-local-ollama-transport.md). Sabit araç dizileri Ollama’nın `prefixItems` gösterimine uyarlanır. Bkz. [ADR 0672](../../adr/0672-ollama-fixed-tool-tuples.md). Bağlam sınırını aşan araçlı builder isteği model kapasitesi ve 16.384 token sınırı içinde bir kez yeniden gönderilir. Bkz. [ADR 0680](../../adr/0680-ollama-builder-context-retry.md). Görsel üretim isteğinin üst sınırı 240 saniyedir. Metin isteğinin üst sınırı 120 saniyedir. Bkz. [ADR 0649](../../adr/0649-ollama-vision-deadline.md).
+- `ai-ollama`: yerel model listesi (`/api/tags`), yetenek ve uzak model denetimi (`/api/show`), metin, görsel ve araç üretimi (`/api/chat`). Bağlantı yalnız kurulumun sabitlediği adres ve IP üzerinde ve bulut özelliği kapalıyken çalışır. Bkz. [ADR 0582](../../adr/0582-local-ollama-transport.md). Sabit araç dizileri Ollama’nın `prefixItems` gösterimine uyarlanır. Bkz. [ADR 0672](../../adr/0672-ollama-fixed-tool-tuples.md). Bağlam sınırını aşan araçlı builder isteği model kapasitesi ve 16.384 token sınırı içinde bir kez yeniden gönderilir. Bkz. [ADR 0680](../../adr/0680-ollama-builder-context-retry.md). Ollama araç kalıbındaki gereksiz eğik çizgi kaçışı, eşleşme korunarak kaldırılır. Bkz. [ADR 0683](../../adr/0683-ollama-tool-pattern-delimiters.md). Görsel üretim isteğinin üst sınırı 240 saniyedir. Metin isteğinin üst sınırı 120 saniyedir. Bkz. [ADR 0649](../../adr/0649-ollama-vision-deadline.md).
 - Görsel içeren hazırlanmış isteklerde seçilen modelin güncel sağlayıcı kataloğunda `vision: true` olması gerekir. Kota ayrımı ve üretim çağrısından önce denetlenir. Katalog yalnız model yeteneği için okunur ve 15 saniyeyle sınırlıdır. Bkz. [ADR 0577](../../adr/0577-ai-image-capability-routing.md).
 - Kuruluş seçimi, önceki varsayılan `provider` ve `model` alanlarına ek olarak isteğe bağlı `perFeature` kayıtlarını taşır. Bir özellik kayıtlı hedefini kullanır, diğerleri varsayılanı kullanır. Bkz. [ADR 0578](../../adr/0578-feature-model-routing.md).
 - Kuruluşun AI ayarlarında varsayılan hedef ve özellik atamaları aynı revizyonla kaydedilir. Her atama etkin sağlayıcı ve model seçer, kaldırıldığında özellik varsayılana döner. Bağlantı denetimi kaydedilmiş ilgili hedef için model listesini ve bildirilen yetenekleri gösterir. Bkz. [ADR 0580](../../adr/0580-feature-model-settings-ui.md).
@@ -371,6 +371,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: Ollama sağlayıcısı, taşıma protokolü ve sağlayıcı testleri
 - Kabul kriterleri: Yalnız açık bağlam aşımı bir kez yeniden denenir. Girdi ve çıktı payı korunur. Kapasite ve 16.384 token sınırına uyulur. İptal ve ilgisiz HTTP hatası yeni isteğe yol açmaz.
 - Doğrulama: Sağlayıcı ve araç sözleşmesindeki 13 test geçti. Girdi sınırı nedeniyle reddedilen 60 isteğin gerçek model kalite koşusu yeniden açıldı.
+
+### P5-T01j — Yerel araç kalıplarında eğik çizgiyi koru
+- [x] Durum
+- Bağımlılık: P5-T01h
+- Referans: §2.1, ADR 0683
+- Dosyalar: Ollama araç bağdaştırıcısı ve sağlayıcı testi
+- Kabul kriterleri: Ollama’nın reddettiği eğik çizgi kaçışı eşdeğer kalıpla giderilir. Tek ve çift kaçışların eşleşmesi ile kaynak şema korunur.
+- Doğrulama: 14 sağlayıcı ve VLD araç testi geçti. Normal, kaçışlı ve gerçek ters eğik çizgili kalıpların eşleşmesi korundu.
 
 ### P5-T02 — `ai-pii-guard`
 - [x] Durum
