@@ -16,12 +16,14 @@ export const submissionInsights = core.table('submission_insights', {
   createdAt: timestamptz('created_at').notNull().defaultNow(),
   responseRevision: bigint('response_revision', { mode: 'bigint' }),
   sourceFileId: text('source_file_id'),
+  sourceSha256: text('source_sha256'),
 }, table => [
   check('submission_insights_kind_check', sql`${table.kind} IN ('extract', 'summary', 'classification')`),
   foreignKey({ name: 'submission_insights_tenant_id_submission_id_fkey', columns: [table.tenantId, table.submissionId],
     foreignColumns: [submissions.tenantId, submissions.id] }).onDelete('cascade'),
   check('submission_insights_response_revision_check', sql`${table.responseRevision} > 0`),
   check('submission_insights_source_file_id_check', sql`${table.sourceFileId} IS NULL OR ${table.kind} = 'extract'`),
+  check('submission_insights_source_sha256_check', sql`${table.sourceSha256} IS NULL OR (${table.sourceFileId} IS NOT NULL AND ${table.sourceSha256} ~ '^[0-9a-f]{64}$')`),
   index('submission_insights_response_idx').on(table.tenantId, table.submissionId),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

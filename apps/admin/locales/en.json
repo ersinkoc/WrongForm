@@ -414,6 +414,8 @@
   "inbox.analysisStored": "Automatic analysis",
   "inbox.analysisRefreshStored": "Refresh results",
   "inbox.analysisStoredEmpty": "No automatic analysis for this revision yet.",
+  "inbox.analysisStoredDocument": "Automatic document suggestion",
+  "inbox.analysisStoredDocumentEmpty": "No automatic suggestion for this attachment yet.",
   "inbox.analysisPreviewDescription": "Run a temporary preview for this response.",
   "inbox.analysisRunSummary": "Summarize",
   "inbox.analysisRunClassification": "Classify",

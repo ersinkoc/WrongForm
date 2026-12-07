@@ -5,8 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { RequestError, useAction, useApi } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import type { ExtractionReview } from './response-values.js'
-import { StoredAnalysis, TextAnalysisBody } from './stored-analysis.js'
-import { submissionValueLabels } from './value-labels.js'
+import { ExtractionAnalysisBody, StoredAnalysis, StoredDocumentAnalysis, TextAnalysisBody } from './stored-analysis.js'
 
 function eligibleDocuments(detail: SubmissionDetail) {
   const clean = new Map(detail.files.filter(file => file.status === 'clean' &&
@@ -17,14 +16,14 @@ function eligibleDocuments(detail: SubmissionDetail) {
     return references.flatMap(reference => {
       if (typeof reference !== 'object' || reference === null || !('fileId' in reference) || typeof reference.fileId !== 'string') return []
       const file = clean.get(reference.fileId)
-      return file ? [{ plan: plan.name, file, value: JSON.stringify([plan.name, file.fileId]), label: `${plan.name} · ${file.name}` }] : []
+      return file ? [{ plan: plan.name, automatic: plan.autoRun, file, value: JSON.stringify([plan.name, file.fileId]), label: `${plan.name} · ${file.name}` }] : []
     })
   })
 }
 
 export function AiPanel({ detail, etag, onReload, onReview }: { readonly detail: SubmissionDetail; readonly etag: string;
   readonly onReload: () => void; readonly onReview?: (review: ExtractionReview) => void }) {
-  const { locale, t } = useMessages()
+  const { t } = useMessages()
   const client = useApi()
   const action = useAction()
   const errorCode = action.error instanceof WrongformApiError ? action.error.code : undefined
@@ -40,7 +39,6 @@ export function AiPanel({ detail, etag, onReload, onReview }: { readonly detail:
   const ongoing = useRef<AbortController | null>(null)
   const schema = detail.publication.schema
   const settings = schema.settings.ai
-  const fieldLabels = preview?.kind === 'extract' ? submissionValueLabels(schema, preview.data.values, locale) : undefined
   useEffect(() => () => ongoing.current?.abort(), [])
 
   function start(input: SubmissionAnalysisPreviewRequest) {
@@ -77,6 +75,8 @@ export function AiPanel({ detail, etag, onReload, onReview }: { readonly detail:
         }}>{t('inbox.analysisRunExtraction')}</Button>
       </> : <p className="m-0 text-sm text-(--wf-color-muted)">{t('inbox.analysisNoAttachment')}</p>}
     </div>}
+    {selected?.automatic && <StoredDocumentAnalysis key={selected.value} id={detail.id} name={selected.plan}
+      fileId={selected.file.fileId} schema={schema} etag={etag} onReload={onReload} {...(onReview && { onReview })} />}
     {action.busy && <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-(--wf-color-background) px-4 py-3">
       <p className="m-0 text-sm" role="status">{t('inbox.analysisRunning')}</p>
       <Button variant="ghost" onClick={() => ongoing.current?.abort()}>{t('inbox.analysisCancel')}</Button>
@@ -90,18 +90,7 @@ export function AiPanel({ detail, etag, onReload, onReview }: { readonly detail:
       <h3 className="m-0 text-base font-semibold">{t(preview.kind === 'summary' ? 'inbox.analysisSummary' :
         preview.kind === 'classification' ? 'inbox.analysisClassification' : 'inbox.analysisExtraction')}</h3>
       {preview.kind !== 'extract' && <TextAnalysisBody result={preview} />}
-      {preview.kind === 'extract' && (Object.keys(preview.data.values).length > 0 ?
-        <>
-          <dl className="m-0 grid min-w-0 gap-3">
-            {Object.entries(preview.data.values).map(([field, value]) => <div key={field} className="min-w-0 rounded-lg bg-(--wf-color-background) p-3">
-              <dt className="text-sm font-medium">{fieldLabels?.get(field) ?? field}</dt>
-              <dd className="m-0 mt-1 wrap-anywhere" dir="auto">{typeof value === 'boolean' ? t(value ? 'inbox.yes' : 'inbox.no') : String(value)}</dd>
-            </div>)}
-          </dl>
-          {onReview && <Button variant="secondary" className="justify-self-start" onClick={() => onReview({ etag, values: preview.data.values })}>
-            {t('inbox.analysisReviewValues')}
-          </Button>}
-        </> : <p className="m-0 text-sm text-(--wf-color-muted)">{t('inbox.analysisNoSuggestion')}</p>)}
+      {preview.kind === 'extract' && <ExtractionAnalysisBody result={preview} schema={schema} etag={etag} {...(onReview && { onReview })} />}
     </section>}
   </div>
 }

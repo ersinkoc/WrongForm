@@ -24,7 +24,7 @@ function stale() {
   return new WfError('conflict.stale', 'The response changed during analysis')
 }
 
-async function readAnalysisInput(tx: SqlExecutor, scope: FormScope, kernel: Pick<AnalysisKernel, 'isCurrentPlugin'>, request: AnalysisRequest) {
+export async function readSubmissionAnalysisInput(tx: SqlExecutor, scope: FormScope, kernel: Pick<AnalysisKernel, 'isCurrentPlugin'>, request: AnalysisRequest) {
   if (!can(scope.permissions, 'ai:use')) throw new WfError('auth.forbidden', 'AI permission is required in this organization')
   const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
   const { submissionId } = request
@@ -61,7 +61,7 @@ export function createSubmissionAnalysis(kernel: AnalysisKernel, gateway: Gatewa
   return async (request: AnalysisRequest, signal: AbortSignal) => {
     signal.throwIfAborted()
     const prepared = await withScope(async (tx, scope) => {
-      const analysis = await readAnalysisInput(tx, scope, kernel, request)
+      const analysis = await readSubmissionAnalysisInput(tx, scope, kernel, request)
       const provider = analysis.kind === 'extract' && analysis.file.mime === 'application/pdf'
         ? await resolveDocumentProvider(tx, kernel, scope.tenantId) : undefined
       return { analysis, rasterize: provider?.rasterize }
@@ -71,7 +71,7 @@ export function createSubmissionAnalysis(kernel: AnalysisKernel, gateway: Gatewa
     const { tenantId, workspaceId, formId, versionId } = snapshot
     async function requireCurrent() {
       signal.throwIfAborted()
-      const next = await withScope((tx, scope) => readAnalysisInput(tx, scope, kernel, request))
+      const next = await withScope((tx, scope) => readSubmissionAnalysisInput(tx, scope, kernel, request))
       if (next.snapshot.tenantId !== tenantId || next.snapshot.workspaceId !== workspaceId || next.snapshot.formId !== formId || next.snapshot.versionId !== versionId ||
         (analysis.kind === 'extract' && (next.kind !== 'extract' || next.file.sha256 !== analysis.file.sha256 ||
           next.file.mime !== analysis.file.mime || next.file.size !== analysis.file.size))) throw stale()

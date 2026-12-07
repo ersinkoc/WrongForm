@@ -3,9 +3,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
-import { createWrongformKernel, emptySchema, EventProcessor, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createIdentitySessions, createWrongformKernel, emptySchema, EventProcessor, newId, runCoreMigrations } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
-import { createLocalStorage, createSubmissionDocumentAnalysisJob, readSubmissionDocumentSource, registerSubmissionDocumentAnalysisRequests } from '@wrongform/server'
+import { createHttpApp, createLocalStorage, createSessionAuthenticator, createSubmissionDocumentAnalysisJob, createSubmissionExtractionInsightRoute, readSubmissionDocumentSource, registerSubmissionDocumentAnalysisRequests } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -54,7 +54,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reads only a current c
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues a published extraction after scanning and stores one revision-bound suggestion', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
-    const { database, tenantId, formId } = await seedRealtimeForm(pool, Buffer.alloc(32, 219))
+    const masterKey = Buffer.alloc(32, 219)
+    const { database, tenantId, formId, roleId, cookie } = await seedRealtimeForm(pool, masterKey)
     const directory = await mkdtemp(join(tmpdir(), 'wrongform-automatic-document-'))
     const kernel = await createWrongformKernel({ directory, database, plugins: [], hookLogger: { warn() {}, error() {} } })
     try {
@@ -143,6 +144,32 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues a published ext
         kind: 'extract', data: { name: 'Invoice', values: { total: 42 } }, model: 'fixture-vision', job_id: modelJob, source_file_id: fileId, revision: '1',
       }])
       expect(await pool.query('SELECT "values" FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId])).toEqual([{ values }])
+      const { resolvePermissions } = kernel.authorization ?? expect.unreachable()
+      const sessions = createIdentitySessions(database, { masterKey })
+      const app = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+        routes: [createSubmissionExtractionInsightRoute(fixtureKernel)],
+      })
+      const etag = `"${createHash('sha256').update(JSON.stringify(['submission', submissionId, '1'])).digest('hex')}"`
+      const read = (attachmentId = fileId, tag = etag, name = 'Invoice') =>
+        app.fetch(new Request(`http://localhost/api/v1/submissions/${submissionId}/ai/extraction?${new URLSearchParams({ name, fileId: attachmentId })}`,
+          { headers: { Cookie: cookie, 'If-Match': tag } }))
+      expect((await read()).status).toBe(403)
+      await pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2',
+        [tenantId, roleId, ['ai:use', 'submissions:read']])
+      const suggestion = await read()
+      expect(suggestion.status).toBe(200)
+      expect(suggestion.headers.get('cache-control')).toBe('no-store')
+      expect(await suggestion.json()).toEqual({ kind: 'extract', data: { name: 'Invoice', values: { total: 42 } } })
+      expect((await read(newId('fil'))).status).toBe(404)
+      expect((await read(fileId, etag, 'Different plan')).status).toBe(422)
+      await pool.query('UPDATE core.files SET sha256 = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, fileId, 'c'.repeat(64)])
+      const changed = await read()
+      expect(changed.status).toBe(200)
+      expect(await changed.json()).toBeNull()
+      await pool.query('UPDATE core.submissions SET updated_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId])
+      expect((await read()).status).toBe(409)
     } finally {
       try { await kernel.stop() } finally { await rm(directory, { force: true, recursive: true }) }
     }

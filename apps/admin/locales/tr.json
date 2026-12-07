@@ -414,6 +414,8 @@
   "inbox.analysisStored": "Otomatik analiz",
   "inbox.analysisRefreshStored": "Sonuçları yenile",
   "inbox.analysisStoredEmpty": "Bu revizyon için henüz otomatik analiz yok.",
+  "inbox.analysisStoredDocument": "Otomatik belge önerisi",
+  "inbox.analysisStoredDocumentEmpty": "Bu ek için henüz otomatik öneri yok.",
   "inbox.analysisPreviewDescription": "Bu yanıt için geçici bir önizleme çalıştırın.",
   "inbox.analysisRunSummary": "Özetle",
   "inbox.analysisRunClassification": "Sınıflandır",

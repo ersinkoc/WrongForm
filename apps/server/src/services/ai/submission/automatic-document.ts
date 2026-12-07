@@ -179,9 +179,9 @@ export function createSubmissionDocumentAnalysisJob({ database, kernel, gateway,
         const receipt = await completedAnalysisAttempt(tx, tenantId, requestId, 'submission.extract')
         signal.throwIfAborted()
         await tx.query(`
-          INSERT INTO core.submission_insights (id,tenant_id,submission_id,kind,data,model,job_id,response_revision,source_file_id)
-          VALUES ($1,$2,$3,'extract',$4,$5,$6,$7,$8) ON CONFLICT (id) DO NOTHING
-        `, [id, tenantId, submissionId, result.data, receipt.model, receipt.id, job.revision, fileId])
+          INSERT INTO core.submission_insights (id,tenant_id,submission_id,kind,data,model,job_id,response_revision,source_file_id,source_sha256)
+          VALUES ($1,$2,$3,'extract',$4,$5,$6,$7,$8,$9) ON CONFLICT (id) DO NOTHING
+        `, [id, tenantId, submissionId, result.data, receipt.model, receipt.id, job.revision, fileId, current.source.sha256])
       })
     } catch (error) {
       signal.throwIfAborted()

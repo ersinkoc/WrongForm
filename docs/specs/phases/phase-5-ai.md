@@ -101,7 +101,7 @@ core.submission_insights (
   id text PK, tenant_id text NOT NULL, submission_id text NOT NULL,
   kind text NOT NULL CHECK (kind IN ('extract','summary','classification')),
   data jsonb NOT NULL, model text NOT NULL, job_id text NOT NULL,
-  response_revision bigint, source_file_id text,
+  response_revision bigint, source_file_id text, source_sha256 text,
   applied_at timestamptz, applied_by text, created_at timestamptz NOT NULL DEFAULT now()
 )
 ```
@@ -1338,6 +1338,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: otomatik analiz planlayıcı ve işçisi, belge kaynağı, migration ve PostgreSQL testi
 - Kabul kriterleri: Yalnız yayında otomatik seçilen ve aynı yanıta ait doğrulanmış ek işlenir. Gönderimden sonra temizlenen ek de sıraya alınır. Aynı işlem iki olaydan tekrarlanmaz. İşe belge veya yanıt gövdesi girmez. Kaynak değiştiğinde sonuç uygulanmaz. Geçerli öneri kaynak eki ve özgün revizyonla saklanır.
 - Doğrulama: PostgreSQL ile tarama sonrası planlama, yinelenen olay, işlem sırasında değişen ek, seçili kaynak ve model makbuzu doğrulandı. Dört dosyada 14 odaklı test geçti.
+
+### P5-T10t — Saklanan belge önerisini normal yanıt düzenleyicisinde incele
+- [x] Durum
+- Bağımlılık: P5-T10s, P5-T10o
+- Referans: §2.4.f, `07-api.md`, ADR 0719
+- Dosyalar: geçerli belge önerisi rotası, yönetim SDK’sı, inbox analiz ve yanıt düzenleyicisi ile testler
+- Kabul kriterleri: Yalnız aynı revizyon, plan, temiz ek ve dosya özetiyle eşleşen kayıt görüntülenir. Düzenleme yetkisi olan kullanıcı öneriyi mevcut yanıt düzenleyicisine aktarır. Yalnız Kaydet yanıtı değiştirir. Modeli yeniden çalıştırma ve geçici önizleme ayrı kullanılabilir.
+- Doğrulama: PostgreSQL’de erişim, yanlış ek, eski revizyon ve değişen dosya özeti sınandı. 390 piksel Chromium koşusunda kayıtlı öneri, geçici önizleme ve düzenleme erişimi dahil 15 test geçti.
 
 ### P5-T11 — Veriye soru sorma
 - [x] Durum

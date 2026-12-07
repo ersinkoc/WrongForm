@@ -594,6 +594,13 @@ test.each([false, true])('previews authorized analysis with the current revision
       editContext()
       return Response.json({ code: 'plugin.unavailable' }, { status: 503 })
     }
+    if (String(url).startsWith(address + '/ai/extraction?')) {
+      const current = new URL(String(url), window.location.origin)
+      expect(current.searchParams.get('fileId')).toBe(relatedFile)
+      expect(current.searchParams.get('name')).toBe('Invoice')
+      expect(new Headers(init?.headers).get('if-match')).toBe(etags[Math.min(snapshots - 1, 1)])
+      return Response.json({ kind: 'extract', data: { name: 'Invoice', values: { title: 'Saved document suggestion' } } })
+    }
     if (url === address + '/ai/preview') {
       const input = JSON.parse(String(init?.body))
       requested.push({ ...input, etag: new Headers(init?.headers).get('if-match') })
@@ -619,7 +626,7 @@ test.each([false, true])('previews authorized analysis with the current revision
     ] }, nextEventCursor: null, publication: { id: versionId, version: 1, schema: { ...snapshot, settings: { ...snapshot.settings, ai: {
       summarize: { autoRun: false, maxWords: 120, sources: ['title'] },
       classify: { autoRun: false, applyAsTag: false, sources: ['title'], labels: [{ key: 'billing', description: 'Payment requests' }] },
-      extract: [{ autoRun: false, autoApply: false, name: 'Invoice', sourceFileKey: 'invoice', targets: [{ key: 'title' }] }],
+      extract: [{ autoRun: true, autoApply: false, name: 'Invoice', sourceFileKey: 'invoice', targets: [{ key: 'title' }] }],
     } } }, pluginLock: {} }, files: [
       { ...baseFile, fileId: relatedFile, name: 'Attached invoice.pdf', status: 'clean' },
       { ...baseFile, fileId: quarantinedFile, name: 'Pending scan.pdf', status: 'quarantined' },
@@ -639,6 +646,8 @@ test.each([false, true])('previews authorized analysis with the current revision
     const dialog = page.getByRole('dialog', { name: 'Response 2' })
     await dialog.getByRole('tab', { name: 'Analysis' }).click()
     await expect.element(dialog.getByText('Run a temporary preview for this response.')).toBeVisible()
+    const savedDocument = dialog.getByRole('region', { name: 'Automatic document suggestion' })
+    await expect.element(savedDocument.getByText('Saved document suggestion')).toBeVisible()
     expect(requested).toHaveLength(0)
     await dialog.getByRole('button', { name: 'Summarize' }).click()
     await expect.element(dialog.getByRole('alert')).toBeVisible()
@@ -669,14 +678,17 @@ test.each([false, true])('previews authorized analysis with the current revision
       { kind: 'extract', name: 'Invoice', fileId: relatedFile, etag: etags[1] },
     ])
     const review = preview.getByRole('button', { name: 'Review suggested values' })
+    const reviewSaved = savedDocument.getByRole('button', { name: 'Review suggested values' })
     if (editable) {
-      await review.click()
+      await expect.element(review).toBeVisible()
+      await reviewSaved.click()
       await expect.element(dialog.getByRole('tab', { name: 'Edit response' })).toHaveAttribute('aria-selected', 'true')
       await expect.poll(() => editContext.mock.calls.length).toBe(1)
       expect(fetch.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false)
       return
     }
     await expect.element(review).not.toBeInTheDocument()
+    await expect.element(reviewSaved).not.toBeInTheDocument()
     await dialog.getByRole('button', { name: 'Summarize' }).click()
     await expect.element(dialog.getByText('Analyzing the response…')).toBeVisible()
     await dialog.getByRole('button', { name: 'Close', exact: true }).click()
