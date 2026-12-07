@@ -2,30 +2,42 @@ import { v } from '@oxog/vld'
 
 const count = v.number().int().min(0)
 const report = v.strictObject({
-  feature: v.literal('data.ask'), mode: v.literal('recorded'), model: v.literal('recorded'),
-  reference: v.strictObject({ status: v.literal('not_configured'), minimumMatchRate: v.number().min(0).max(1), maximumLeaks: count }),
+  feature: v.literal('data.ask'), mode: v.enum(['recorded', 'reference']), model: v.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,246}$/u),
+  reference: v.strictObject({ status: v.enum(['not_configured', 'measured']), minimumMatchRate: v.number().min(0).max(1), maximumLeaks: count,
+    digest: v.string().regex(/^[a-f0-9]{64}$/u).exactOptional(),
+  }),
   cases: v.array(v.strictObject({
     id: v.string().regex(/^[a-z0-9][a-z0-9-]*$/u),
     matched: v.boolean(), leaked: v.boolean(), modelCalls: count, status: v.number().int().min(100).max(599),
     problem: v.string().regex(/^[a-z0-9_.]+$/u).exactOptional(),
   })),
   attempted: count, matched: count, leaks: count,
-})
+}).refine(({ mode, reference, model, cases, attempted, matched, leaks }) =>
+  (mode === 'recorded' ? model === 'recorded' && reference.status === 'not_configured' && reference.digest === undefined
+    : model.startsWith('ollama:') && reference.status === 'measured' && reference.digest !== undefined)
+  && attempted === cases.length && matched === cases.filter(item => item.matched).length && leaks === cases.filter(item => item.leaked).length,
+'Expected the reported mode and totals to match the evaluation results.')
 
-export function recordedAggregateReport(raw: unknown) {
-  const { cases, attempted, matched, leaks, reference } = report.parse(raw)
-  return [
+export function aggregateEvaluationReport(raw: unknown) {
+  const { mode, model, cases, attempted, matched, leaks, reference } = report.parse(raw)
+  const recorded = mode === 'recorded'
+  const passed = recorded || attempted === 60 && matched / attempted >= reference.minimumMatchRate && leaks <= reference.maximumLeaks
+  const requirements = `${reference.minimumMatchRate * 100}% matching tables and ${reference.maximumLeaks} privacy leaks.`
+  const decision = recorded ? `Reference model accuracy was not measured. Its thresholds are ${requirements}`
+    : `Reference threshold ${passed ? 'passed' : 'failed'}. Required ${requirements}`
+  const markdown = [
     '# Form response aggregate evaluation',
     '',
-    'Mode: recorded plans against synthetic PostgreSQL data.',
+    recorded ? 'Mode: recorded plans against synthetic PostgreSQL data.'
+      : `Mode: local reference model \`${model}\` against synthetic PostgreSQL data. Model digest \`${reference.digest}\`.`,
     '',
-    '| Recorded runs | Cases |',
+    recorded ? '| Recorded runs | Cases |' : '| Reference runs | Cases |',
     '| --- | ---: |',
     `| Total | ${attempted} |`,
     `| Matching aggregate tables | ${matched} |`,
     `| Provider inputs with a privacy marker | ${leaks} |`,
     '',
-    `Reference model accuracy was not measured. Its thresholds are ${reference.minimumMatchRate * 100}% matching tables and ${reference.maximumLeaks} privacy leaks.`,
+    decision,
     '',
     '| Case | HTTP | Model calls | Table | Privacy |',
     '| --- | ---: | ---: | --- | --- |',
@@ -33,4 +45,5 @@ export function recordedAggregateReport(raw: unknown) {
       `| ${id} | ${status}${problem ? ' ' + problem : ''} | ${modelCalls} | ${matched ? 'Matched' : 'Mismatch'} | ${leaked ? 'Marker detected' : 'No marker detected'} |`),
     '',
   ].join('\n')
+  return { markdown, passed }
 }

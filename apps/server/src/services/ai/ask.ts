@@ -40,7 +40,8 @@ async function requestStructured<T>(gateway: Gateway, scope: AiGatewayScope, sta
     throw new WfError('validation.ai_aggregate_context', stage === 'plan'
       ? 'The form has too much field metadata for the model' : 'The aggregate result is too large. Ask a narrower question.')
   }
-  const prompt = await loadPrompt(new URL(`./prompts/data.ask/${stage}/1.md`, import.meta.url), 'data.ask', 1)
+  const version = stage === 'plan' ? 2 : 1
+  const prompt = await loadPrompt(new URL(`./prompts/data.ask/${stage}/${version}.md`, import.meta.url), 'data.ask', version)
   const stream = gateway.chat({ ...scope, prompt: { id: `${prompt.id}.${stage}`, version: prompt.version } }, {
     feature: 'data.ask', messages: [{ role: 'system', content: prompt.text }], responseData: { values, sensitive: [] },
     responseFormat: { type: 'json_schema', schema: jsonSchema.parse(schema.toJSONSchema()) },
@@ -113,7 +114,7 @@ export function createAskAggregateRoute(kernel: AskKernel, gateway: Gateway): Ht
       ...(entry.choices && { options: [...entry.choices].map(([value, label]) => ({ value, label })) }),
     }))
     const { query, chart, title } = await requestStructured(gateway, scope, 'plan', planSchema,
-      { question, locale, fields: available }, request.signal)
+      { question, locale, fields: available, calendar: { date: scope.now.toISOString().slice(0, 10), year: scope.now.getUTCFullYear(), timeZone: 'UTC' } }, request.signal)
 
     const table = await withScope(async (tx, current) => {
       request.signal.throwIfAborted()

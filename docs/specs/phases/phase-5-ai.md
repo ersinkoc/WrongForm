@@ -212,6 +212,8 @@ Toplama sözleşmesi Faz 3 alan ve filtre adlarını kullanır. En çok iki fark
 4. Ham yanıt satırları modele **asla** gönderilmez. 1–2 kayıt içeren grupların etiketleri ve değerleri sonuçtan çıkarılır ve yalnız `suppressed` işareti gösterilir. Alan kullanan metrikte üçten az katkı varsa hücre `null` olur. Bu sürümde eşik her kuruluşta uygulanır. Bkz. [ADR 0602](../../adr/0602-aggregate-disclosure-rules.md).
 5. Yanıtlar ekranında yetkili kullanıcı soru iletişim kutusunu açar. Türkçe ve İngilizce örnek sorular düzenlenebilir. Model açıklamasıyla birlikte maskeli tablo ve uygun grafik görünür. Tablo her zaman klavyeyle erişilebilir. Sonucu panoya widget olarak ekleme Faz 8'de yapılır. Bkz. [ADR 0604](../../adr/0604-inbox-aggregate-results.md).
 
+- Sorgu planına isteğin UTC takvim yılı ve günü eklenir. Yıl belirtilmeyen ay veya çeyrek bu yıl içinde değerlendirilir. Belirli bir dönem filtre, dönem başına istenen sonuç gruptur. Yanıt sayısı ölçüsü alan kullanmaz. İstem örnekleri bu ayrımı ve kategori iç değerlerini gösterir. Bkz. [ADR 0621](../../adr/0621-aggregate-calendar-planning.md).
+
 ### 2.5 Kota, maliyet, BYOK
 
 - Ölçüm: her çağrının `ai_usage` kaydı; `usage_counters` aylık `ai_tokens` ve `ai_cost_micros`.
@@ -233,6 +235,7 @@ Toplama sözleşmesi Faz 3 alan ve filtre adlarını kullanır. En çok iki fark
 - `pnpm ai-eval --feature builder.translate` 300 sentetik form metnini Türkçe, Almanca ve Fransızca için kayıtlı yanıtlarla tam çeviri doğrulamasından geçirir. JSON ve Markdown çıktıları ifade ve bağlantı korunumu ile uzunluk uyarılarını sayar. Çeviri uzunluğu Unicode karakter sayısı ile kaynak metnin yarısından kısa veya bir buçuk katından uzunsa bilgi verir. Bkz. [ADR 0626](../../adr/0626-recorded-translation-evaluation.md).
 - `pnpm ai-eval --feature builder.generate` Faz 2'nin 30 kayıtlı form oluşturma vakasını aynı değerlendirme akışında çalıştırır. JSON ve Markdown çıktıları aynı hedef dizine yazılır. Bkz. [ADR 0586](../../adr/0586-recorded-ai-eval-command.md).
 - `pnpm ai-eval --feature data.ask` geliştirme PostgreSQL servisi açıkken 60 sentetik vakayı kayıtlı sağlayıcıyla çalıştırır. GitHub CI, bu koşuyu ikinci PostgreSQL parçasında çalıştırır ve JSON ile Markdown raporlarını yükler. Bkz. [ADR 0606](../../adr/0606-data-ask-evaluation.md).
+- `pnpm ai-eval --feature data.ask --model ollama:<model>` aynı 60 soruyu gerçek yerel modelle ölçer. Yalnız `127.0.0.1:11434` ve bulut özelliği kapalı Ollama ile çalışır (`OLLAMA_NO_CLOUD=1`, `WRONGFORM_OLLAMA_CLOUD_DISABLED=true`). Katalogdaki model özeti koşu başında ve sonunda eşleşir. Karşılaştırma boyutları, hücreleri ve gizlilik bayrağını ölçer. Başlık, metrik takma adı ve satır sırası eşleşmeyi değiştirmez. Rapor doğruluğu ve sağlayıcı sınırındaki sentetik işaret sayısını birlikte verir. Eşik sağlanmadığında iki rapor üretilir ve komut başarısız döner. CI kayıtlı değerlendirmeyi sürdürür. Bkz. [ADR 0610](../../adr/0610-local-aggregate-reference-evaluation.md).
 - CI, kayıtlı değerlendirmenin JSON ve Markdown çıktılarını birlikte yükler ve kayıtlı koşunun başarısını genel doğrulamaya dahil eder. Referans sağlayıcı değerlendirmesi elle çalıştırılır. Bkz. [ADR 0599](../../adr/0599-recorded-ai-eval-ci.md).
 
 Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçer. Başlangıç ve bitişte aynı etkin hedef gerekir. Etkin yedek hedefi olan kurulum bu koşuya alınmaz.
@@ -686,6 +689,23 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - İş: Veriye soru sorma için 60 Türkçe ve İngilizce örnek hazırla. Kayıtlı planı normal sunucu akışında gerçek PostgreSQL verisine uygula. Satırları beklenen hücrelerle karşılaştır ve model sınırında sentetik özel değerleri denetle.
 - Kabul kriterleri: Kayıtlı değerlendirme yeniden oynatılabilir. Örtülü gruplar, seçili yayın, tarih dilimi, sayısal metrikler ve boş değerler sınanır. JSON ve Markdown raporları modeli, modu ve eşikleri ayırır. Gerçek referans modeli yoksa skor ölçülmedi olarak görünür.
 - Doğrulama: 60 kayıtlı soru gerçek PostgreSQL sonuçlarıyla eşleşti. Gönderilen isteklerde özel denetim izi bulunmadı. İki koşunun JSON ve Markdown çıktıları birebir eşleşti. 2338 genel test ve altı süre testi geçti.
+
+### P5-T11f — Yerel modelle yanıt toplama doğruluğunu ölç
+- [x] Durum
+- Bağımlılık: P5-T11e, P5-T01e
+- Referans: §2.4.g, §2.6, ADR 0582, ADR 0610
+- Dosyalar: `tooling/ai-evals/{cli,aggregate-report,report.test}.ts`, `packages/postgres/src/{ask-recorded-eval.integration.test,ask-eval-matching,ask-eval-matching.test}.ts`
+- İş: mevcut sentetik PostgreSQL vakalarını Ollama'nın gerçek sağlayıcısı ve onaylı loopback bağlantısıyla çalıştır. Performansı kayıtlı moddan ayrı raporla.
+- Kabul kriterleri: 60 vaka için gerçek plan ve açıklama çağrıları ölçülür. Yüzde 85 doğruluk ve sıfır ham işaret eşiği iki çıktıya yazılır. Eşik karşılanmazsa raporlar kalır ve komut hata durumuyla biter. Kayıtlı koşu değişmeden kalır.
+- Doğrulama: Gerçek PostgreSQL ve yerel Qwen3 4B ile 60 soru tamamlandı. Yüzde 85 eşiği karşılanmadığında iki rapor korunarak komut hata verdi. İki kayıtlı koşu daha önceki 60/60 raporla byte düzeyinde eşleşti.
+
+### P5-T11g — Toplam sorgularında takvim ve yanıt sayısı planını netleştir
+- [ ] Durum
+- Bağımlılık: P5-T11e
+- Referans: §2.4.g, §2.6, ADR 0621
+- Dosyalar: `apps/server/src/services/ai/ask.ts`, `prompts/data.ask/plan/2.md`, gerçek model değerlendirmesi
+- Kabul kriterleri: Yıl belirsizliği UTC takvim bağlamıyla çözülür. Belirli tarih aralığı yeni bir boyut oluşturmaz. Yanıt sayısı dolu veya benzersiz alan değeri sayısı yerine alan belirtilmeyen count kullanır. Kayıtlı eşleşmeler ve koruma kontrolleri değişmez.
+- Doğrulama: İkinci istem sürümünün 60 vakalık yerel koşusu 10 doğru tablo ve sıfır gizlilik işareti verdi. Önceki sürüm 0 doğru tablo üretti. Yanlış ölçüler ve gruplama vakaları açık.
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [ ] Durum

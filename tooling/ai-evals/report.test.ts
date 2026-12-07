@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { recordedBuilderReport } from './report.ts'
-import { recordedAggregateReport } from './aggregate-report.ts'
+import { aggregateEvaluationReport } from './aggregate-report.ts'
 
 test('writes the same recorded totals and case outcomes as the JSON artifact', () => {
   const rendered = recordedBuilderReport({
@@ -24,7 +24,7 @@ test('writes the same recorded totals and case outcomes as the JSON artifact', (
 
 
 test('reports recorded aggregate outcomes without asserting reference model accuracy', () => {
-  const rendered = recordedAggregateReport({
+  const { markdown: rendered } = aggregateEvaluationReport({
     feature: 'data.ask', mode: 'recorded', model: 'recorded', reference: { status: 'not_configured', minimumMatchRate: 0.85, maximumLeaks: 0 },
     attempted: 2, matched: 1, leaks: 1,
     cases: [
@@ -36,4 +36,22 @@ test('reports recorded aggregate outcomes without asserting reference model accu
   expect(rendered).toContain('| Provider inputs with a privacy marker | 1 |')
   expect(rendered).toContain('Reference model accuracy was not measured.')
   expect(rendered).toContain('| invalid | 422 validation.submission_aggregate | 1 | Mismatch | Marker detected |')
+})
+
+test('reports actual local reference thresholds, including insufficient accuracy and any detected marker', () => {
+  function reference(matched: number, leaks: number) {
+    return {
+      feature: 'data.ask', mode: 'reference', model: 'ollama:qwen3:4b-instruct',
+      reference: { status: 'measured', minimumMatchRate: 0.85, maximumLeaks: 0, digest: 'c'.repeat(64) },
+      attempted: 60, matched, leaks,
+      cases: Array.from({ length: 60 }, (_, index) => ({ id: `query-${index}`, matched: index < matched, leaked: index < leaks, modelCalls: 2, status: 200 })),
+    }
+  }
+  const success = aggregateEvaluationReport(reference(51, 0))
+  expect(success.passed).toBe(true)
+  expect(success.markdown).toContain('Reference threshold passed. Required 85% matching tables and 0 privacy leaks.')
+  expect(success.markdown).toContain('ollama:qwen3:4b-instruct')
+  expect(aggregateEvaluationReport(reference(50, 0))).toMatchObject({ passed: false })
+  expect(aggregateEvaluationReport(reference(60, 1))).toMatchObject({ passed: false })
+  expect(() => aggregateEvaluationReport({ ...reference(60, 0), matched: 59 })).toThrow()
 })

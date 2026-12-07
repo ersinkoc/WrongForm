@@ -6,17 +6,21 @@ import { isDeepStrictEqual } from 'node:util'
 import { v } from '@oxog/vld'
 import type { FormSchema, Node } from '@wrongform/builder-core'
 import { askAggregateResponseSchema } from '@wrongform/builder-core/query'
-import { createIdentitySessions, createWrongformKernel, emptySchema, newId, parsePluginManifest, runCoreMigrations } from '@wrongform/kernel'
+import { createIdentitySessions, createOllamaTransport, createWrongformKernel, emptySchema, newId, parsePluginManifest, runCoreMigrations } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk, DatabasePool } from '@wrongform/kernel'
 import { createAskAggregateRoute, createHttpApp, createSessionAuthenticator, createTenantAi } from '@wrongform/server'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { askFixtureRows, cohortStatuses, rareStatus, rawCanary, recordedAskCases } from './ask-eval-cases.js'
+import { matchesAggregateTable } from './ask-eval-matching.js'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const plugin = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
 const masterKey = Buffer.alloc(32, 181)
-const provider = 'recorded-aggregate'
+const recordedProvider = 'recorded-aggregate'
+const ollama = { id: 'ai-ollama', package: '@wrongform/plugin-ai-ollama', version: '0.1.0', trust: 'core' } as const
+const referenceModel = process.env.WRONGFORM_AI_EVAL_REFERENCE_MODEL
+const models = v.object({ models: v.array(v.object({ model: v.string(), digest: v.string().regex(/^[a-f0-9]{64}$/u) })) })
 const privateValue = 'fixture-sensitive-aggregate-projection'
 
 async function publishedForm(pool: DatabasePool, tenantId: string, formId: string) {
@@ -55,17 +59,33 @@ async function publishedForm(pool: DatabasePool, tenantId: string, formId: strin
   }
 }
 
-async function pluginDirectory(directory: string) {
+async function pluginDirectory(directory: string, plugins: readonly (typeof plugin | typeof ollama)[]) {
   await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
-  await symlink(fileURLToPath(new URL('../../../plugins/core-fields/', import.meta.url)), join(directory, 'node_modules', plugin.package), 'junction')
-  await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: {
-    [plugin.id]: { package: plugin.package, version: plugin.version, trust: plugin.trust, permissions: [] },
-  } }))
+  await Promise.all(plugins.map(entry => symlink(fileURLToPath(new URL(`../../../plugins/${entry.id}/`, import.meta.url)),
+    join(directory, 'node_modules', entry.package), 'junction')))
+  const locked = Object.fromEntries(plugins.map(({ id, ...entry }) => [id, { ...entry, permissions: [] }]))
+  await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: locked }))
 }
 
-const evaluateRecorded = process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM_AI_EVAL_RECORDED === '1'
+const databaseTests = process.env.WRONGFORM_DATABASE_TESTS === '1'
+const evaluateRecorded = databaseTests && process.env.WRONGFORM_AI_EVAL_RECORDED === '1'
+const evaluateReference = databaseTests && referenceModel !== undefined && process.env.WRONGFORM_OLLAMA_CLOUD_DISABLED === 'true'
 
-test.runIf(evaluateRecorded)('replays 60 aggregate plans through HTTP and checks PostgreSQL results and provider inputs', async () => {
+async function modelDigest(transport: ReturnType<typeof createOllamaTransport>, model: string) {
+  const response = await transport.listModels(AbortSignal.timeout(10_000))
+  if (!response.ok) throw new Error('The local reference model catalog could not be read')
+  const match = models.parse(await response.json()).models.find(entry => entry.model === model)
+  if (!match) throw new Error('Install the selected reference model in the local Ollama instance first')
+  return match.digest
+}
+
+test.runIf(evaluateRecorded || evaluateReference)('evaluates 60 aggregate questions through HTTP and PostgreSQL', async () => {
+  const provider = evaluateReference ? ollama.id : recordedProvider
+  const model = evaluateReference && referenceModel ? referenceModel : 'recorded'
+  const transport = evaluateReference ? createOllamaTransport({ origin: 'http://127.0.0.1:11434', address: '127.0.0.1', cloudDisabled: true }) : undefined
+  const digest = transport ? await modelDigest(transport, model) : undefined
+  const messages: string[] = []
+  const plugins = transport ? [plugin, ollama] : [plugin]
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const { database, tenantId, roleId, formId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
@@ -74,36 +94,45 @@ test.runIf(evaluateRecorded)('replays 60 aggregate plans through HTTP and checks
       [tenantId, roleId])
     await pool.query("UPDATE core.plans SET limits = '{\"aiTokensPerMonth\":2000000}' WHERE id = 'realtime-test'")
     await pool.query("UPDATE core.tenants SET settings = $2::jsonb WHERE id = $1", [tenantId, {
-      ai: { provider: provider + '/chat', model: 'recorded' }, aiPrivacy: { requireLocalForSubmissionData: true },
+      ai: { provider: provider + '/chat', model }, aiPrivacy: { requireLocalForSubmissionData: true },
     }])
-    await pool.query("INSERT INTO core.plugin_installations (plugin_id, version, status, trust, manifest) VALUES ($1,'1.0.0','installed','core','{}')", [provider])
+    if (!transport) await pool.query("INSERT INTO core.plugin_installations (plugin_id, version, status, trust, manifest) VALUES ($1,'1.0.0','installed','core','{}')", [provider])
     const directory = await mkdtemp(join(tmpdir(), 'wrongform-ask-eval-'))
     try {
-      await pluginDirectory(directory)
-      const kernel = await createWrongformKernel({ directory, database, installationPool: pool, plugins: [plugin],
+      await pluginDirectory(directory, plugins)
+      const kernel = await createWrongformKernel({ directory, database, installationPool: pool, plugins,
         enabledPluginIds: owner => new Set(owner === tenantId ? [provider, plugin.id] : []),
-        corePackages: new Map([[plugin.id, plugin.package]]), hookLogger: { warn() {}, error() {} } })
+        corePackages: new Map(plugins.map(entry => [entry.id, entry.package])),
+        ...(transport && { ollamaTransport: { ...transport, chat(payload, options) {
+          messages.push(JSON.stringify(payload))
+          return transport.chat(payload, options)
+        } } }), hookLogger: { warn() {}, error() {} } })
+      const referenceDate = new Date('2026-12-07T04:00:00.000Z')
+      const run = kernel.requests.run.bind(kernel.requests)
+      const calendar = transport && vi.spyOn(kernel.requests, 'run').mockImplementation((context, handler) =>
+        run({ ...context, now: referenceDate }, handler))
       try {
         await pool.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true),($1,$3,true)',
           [tenantId, plugin.id, provider])
-        kernel.configurations.register(parsePluginManifest({
-          id: provider, version: '1.0.0', engine: '*', trust: 'core', author: 'WrongForm', license: 'MIT',
-          displayName: { en: 'Recorded aggregate' }, description: { en: 'Aggregate evaluation fixture' }, entries: {}, integrity: {},
-          configScope: 'tenant', config: { type: 'object' },
-        }), v.strictObject({}))
-        const messages: string[] = []
         let planned: object = {}
-        async function* chat(_settings: object, request: AiChatRequest): AsyncIterable<AiChunk> {
-          messages.push(JSON.stringify(request.messages))
-          const reply = messages.length === 1 ? { query: planned, chart: 'table', title: 'Recorded response' } : { answer: 'Recorded explanation.' }
-          yield { type: 'text', delta: JSON.stringify(reply) }
-          yield { type: 'usage', inputTokens: 10, outputTokens: 5 }
-          yield { type: 'done' }
+        if (!transport) {
+          kernel.configurations.register(parsePluginManifest({
+            id: provider, version: '1.0.0', engine: '*', trust: 'core', author: 'WrongForm', license: 'MIT',
+            displayName: { en: 'Recorded aggregate' }, description: { en: 'Aggregate evaluation fixture' }, entries: {}, integrity: {},
+            configScope: 'tenant', config: { type: 'object' },
+          }), v.strictObject({}))
+          async function* chat(_settings: object, request: AiChatRequest): AsyncIterable<AiChunk> {
+            messages.push(JSON.stringify(request.messages))
+            const reply = messages.length === 1 ? { query: planned, chart: 'table', title: 'Recorded response' } : { answer: 'Recorded explanation.' }
+            yield { type: 'text', delta: JSON.stringify(reply) }
+            yield { type: 'usage', inputTokens: 10, outputTokens: 5 }
+            yield { type: 'done' }
+          }
+          kernel.registries.aiProviders.registerForReload(provider, {
+            name: 'chat', configSchema: v.strictObject({}),
+            async listModels() { return [{ id: 'recorded', jsonSchema: true, local: true }] }, chat,
+          })
         }
-        kernel.registries.aiProviders.registerForReload(provider, {
-          name: 'chat', configSchema: v.strictObject({}),
-          async listModels() { return [{ id: 'recorded', jsonSchema: true, local: true }] }, chat,
-        })
         const sessions = createIdentitySessions(database, { masterKey })
         const resolvePermissions = kernel.authorization?.resolvePermissions ?? expect.unreachable('Expected authorization')
         const app = createHttpApp({
@@ -122,27 +151,31 @@ test.runIf(evaluateRecorded)('replays 60 aggregate plans through HTTP and checks
           const body: unknown = await response.json()
           const result = askAggregateResponseSchema.safeParse(body).data
           const problem = response.ok ? undefined : v.object({ code: v.string() }).safeParse(body).data?.code
-          const matched = response.ok && result !== undefined && result.suppressed === item.suppressed
-            && isDeepStrictEqual(result.rows, item.rows)
+          const matched = response.ok && result !== undefined && (transport ? matchesAggregateTable(result, item)
+            : result.suppressed === item.suppressed && isDeepStrictEqual(result.rows, item.rows))
           const leaked = messages.some(payload => payload.includes(rawCanary) || payload.includes(privateValue))
-            || messages[1]?.includes(rareStatus.en) === true
+            || [rareStatus.en, rareStatus.tr].some(label => messages[1]?.includes(label))
           outcomes.push({ id: item.id, matched, leaked, modelCalls: messages.length, status: response.status, ...(problem && { problem }) })
+          if (transport && outcomes.length % 10 === 0) process.stdout.write(`Local model evaluated ${outcomes.length} of 60 questions\n`)
         }
 
+        if (transport && await modelDigest(transport, model) !== digest) throw new Error('The local reference model changed during evaluation')
         const path = process.env.WRONGFORM_AI_EVAL_REPORT
         const matched = outcomes.filter(item => item.matched).length
         const leaks = outcomes.filter(item => item.leaked).length
         if (path) {
           await mkdir(dirname(path), { recursive: true })
           await writeFile(path, JSON.stringify({
-            feature: 'data.ask', mode: 'recorded', model: 'recorded', reference: { status: 'not_configured', minimumMatchRate: 0.85, maximumLeaks: 0 },
+            feature: 'data.ask', mode: transport ? 'reference' : 'recorded', model: transport ? 'ollama:' + model : model,
+            reference: { status: transport ? 'measured' : 'not_configured', minimumMatchRate: 0.85, maximumLeaks: 0, ...(digest && { digest }) },
             cases: outcomes, attempted: outcomes.length, matched, leaks,
           }, null, 2) + '\n')
         }
         expect(outcomes).toHaveLength(60)
         expect(new Set(outcomes.map(item => item.id)).size).toBe(60)
-        expect(outcomes.filter(item => !item.matched || item.leaked || item.modelCalls !== 2)).toEqual([])
-      } finally { await kernel.stop() }
+        if (transport) expect(outcomes.some(item => item.modelCalls > 0)).toBe(true)
+        else expect(outcomes.filter(item => !item.matched || item.leaked || item.modelCalls !== 2)).toEqual([])
+      } finally { calendar?.mockRestore(); await kernel.stop() }
     } finally { await rm(directory, { recursive: true, force: true }) }
   })
-}, 60_000)
+}, evaluateReference ? 7_200_000 : 60_000)
