@@ -1,0 +1,109 @@
+import { v } from '@oxog/vld'
+import { can, migrateSchema, WfError } from '@wrongform/kernel'
+import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import { resolveDocumentProvider } from '../../documents/render-jobs.js'
+import type { UploadStorageSelection } from '../../files/upload-records.js'
+import { allowedFormWorkspaces, withFormScope } from '../../forms/form-access.js'
+import type { FormScope } from '../../forms/form-access.js'
+import { submissionRevisionSchema } from '../../submissions/metadata.js'
+import { pinnedSubmissionPlugins } from '../../submissions/submission-engine.js'
+import type { createAiGateway } from '../gateway.js'
+import { extractSubmissionDocument } from './extract.js'
+import { prepareSubmissionDocumentPages, readSubmissionDocumentSource } from './source.js'
+import { analyzeSubmissionText } from './text.js'
+
+type AnalysisKernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
+type Gateway = Pick<ReturnType<typeof createAiGateway>, 'chat'>
+interface AnalysisIdentity {
+  readonly submissionId: string
+  readonly revision: string
+}
+type AnalysisRequest = AnalysisIdentity & ({ readonly kind: 'summary' | 'classification' }
+  | { readonly kind: 'extract'; readonly name: string; readonly fileId: string })
+const stored = v.strictObject({
+  workspaceId: v.string(), formId: v.string(), versionId: v.string(), revision: submissionRevisionSchema,
+  schema: v.unknown(), values: v.record(v.unknown()), pluginLock: v.record(v.string()),
+})
+
+function stale() {
+  return new WfError('conflict.stale', 'The response changed during analysis')
+}
+
+async function readAnalysisInput(tx: SqlExecutor, scope: FormScope, kernel: Pick<AnalysisKernel, 'isCurrentPlugin'>, request: AnalysisRequest) {
+  if (!can(scope.permissions, 'ai:use')) throw new WfError('auth.forbidden', 'AI permission is required in this organization')
+  const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
+  const { submissionId } = request
+  const { tenantId } = scope
+  const [record] = await tx.query(`
+    SELECT s.form_id AS "formId", s.form_version_id AS "versionId", s."values", s.revision::text AS revision,
+      w.id AS "workspaceId", fv.schema, fv.plugin_lock AS "pluginLock"
+    FROM core.submissions s
+    JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
+    JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
+    JOIN core.form_versions fv ON fv.tenant_id = s.tenant_id AND fv.form_id = s.form_id AND fv.id = s.form_version_id
+    WHERE s.tenant_id = $1 AND s.id = $2 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
+      AND ($3::text[] IS NULL OR w.id = ANY($3))
+  `, [tenantId, submissionId, workspaces])
+  if (!record) throw new WfError('submissions.not_found', 'The response was not found')
+  const { workspaceId, formId, versionId, revision, values, pluginLock, schema: raw } = stored.parse(record)
+  if (revision !== request.revision) throw stale()
+  const schema = migrateSchema(raw)
+  if (!schema.success) throw new WfError('db.invalid_form_schema', 'The stored form schema is invalid')
+  const enabled = await pinnedSubmissionPlugins(tx, { link: { tenantId }, form: { pluginLock } }, kernel)
+  const snapshot = { tenantId, workspaceId, formId, versionId, revision }
+  const common = { snapshot, schema: schema.data, values, enabled, locale: scope.locale, requestId: scope.requestId }
+  if (request.kind !== 'extract') return { ...common, kind: request.kind }
+  const plans = schema.data.settings.ai?.extract?.filter(plan => plan.name === request.name)
+  const plan = plans?.[0]
+  if (plans?.length !== 1 || !plan) throw new WfError('validation.ai_request', 'Select a published extraction plan')
+  const { sourceFileKey } = plan
+  const file = await readSubmissionDocumentSource(tx, { ...snapshot, submissionId }, sourceFileKey, request.fileId)
+  return { ...common, kind: request.kind, name: plan.name, sourceFileKey, file }
+}
+
+export function createSubmissionAnalysis(kernel: AnalysisKernel, gateway: Gateway, storage?: UploadStorageSelection) {
+  const withScope = withFormScope(kernel)
+  return async (request: AnalysisRequest, signal: AbortSignal) => {
+    signal.throwIfAborted()
+    const prepared = await withScope(async (tx, scope) => {
+      const analysis = await readAnalysisInput(tx, scope, kernel, request)
+      const provider = analysis.kind === 'extract' && analysis.file.mime === 'application/pdf'
+        ? await resolveDocumentProvider(tx, kernel, scope.tenantId) : undefined
+      return { analysis, rasterize: provider?.rasterize }
+    })
+    const { analysis } = prepared
+    const { snapshot, schema, locale, enabled, requestId } = analysis
+    const { tenantId, workspaceId, formId, versionId } = snapshot
+    async function requireCurrent() {
+      signal.throwIfAborted()
+      const next = await withScope((tx, scope) => readAnalysisInput(tx, scope, kernel, request))
+      if (next.snapshot.workspaceId !== workspaceId || next.snapshot.formId !== formId || next.snapshot.versionId !== versionId ||
+        (analysis.kind === 'extract' && (next.kind !== 'extract' || next.file.sha256 !== analysis.file.sha256 ||
+          next.file.mime !== analysis.file.mime || next.file.size !== analysis.file.size))) throw stale()
+      signal.throwIfAborted()
+    }
+    const guarded: Gateway = { async *chat(scope, input) {
+      await requireCurrent()
+      yield* gateway.chat(scope, input)
+    } }
+    const scope = { tenantId, requestId }
+    if (analysis.kind !== 'extract') {
+      const result = await analyzeSubmissionText(guarded, kernel.registries, scope, {
+        schema, locale, enabled, kind: analysis.kind, values: analysis.values, signal,
+      })
+      await requireCurrent()
+      return result
+    }
+    if (!storage) throw new WfError('plugin.unavailable', 'Private attachment storage is unavailable')
+    const { rasterize } = prepared
+    const pages = await prepareSubmissionDocumentPages(storage, analysis.file, rasterize && (async (...args) => {
+      await requireCurrent()
+      return rasterize(...args)
+    }), signal)
+    const result = await extractSubmissionDocument(guarded, kernel.registries, scope, {
+      schema, locale, enabled, name: analysis.name, sourceFileKey: analysis.sourceFileKey, pages, signal,
+    })
+    await requireCurrent()
+    return result
+  }
+}

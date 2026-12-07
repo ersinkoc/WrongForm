@@ -208,6 +208,8 @@ Belge çıkarımına yalnız hazırlanmış görseller verilir, her sayfa gizlil
 
 Özet ve sınıflandırma Form ayarları içinden seçilir. Ayar kaydedildiğinde taslağa yazılır ve yayınla yeni yanıtlara uygulanır. Bkz. [ADR 0663](../../adr/0663-form-response-analysis-settings.md). Aynı yüzeyde belge çıkarımı için kaynak, hedef ve kullanıcı onaylı otomasyon seçilir. Bkz. [ADR 0667](../../adr/0667-form-document-extraction-settings.md).
 
+Manuel analiz özgün yayına ve yanıt revizyonuna bağlıdır. Model ve raster aşamalarından önce ve yanıt dönmeden önce güncel erişim denetlenir. Bkz. [ADR 0669](../../adr/0669-reviewed-submission-analysis-scope.md).
+
 #### g) Veriye soru sorma (`data.ask`)
 
 ```ts
@@ -1036,6 +1038,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: builder yanıt analizi ayarları, Türkçe ve İngilizce dizgiler, tarayıcı testi
 - Kabul kriterleri: Yalnız etkin kök dosya alanı kaynak olabilir. Basit hedefler ve isteğe bağlı talimatlar kaydedilir. Yeni planda otomatik çalışma ve uygulama kapalıdır. Diğer analiz ayarları ve eşzamanlı düzenleme koruması çalışır.
 - Doğrulama: Kaynak, hedef, talimat, varsayılan inceleme ve mevcut ayarları koruma dahil sekiz Chromium testi geçti.
+
+### P5-T10j — Manuel yanıt analizinin erişim ve revizyonunu doğrula
+- [x] Durum
+- Bağımlılık: P5-T10c, P5-T10f
+- Referans: §2.4.f, ADR 0669
+- Dosyalar: yanıt analizinin sunucu hazırlayıcısı ve PostgreSQL testi
+- Kabul kriterleri: AI ve çalışma alanı yanıt izni gerekir. Yanıtın özgün yayını ve etkin kilitli eklentiler kullanılır. Değişen revizyon, ek veya yetki modelden önce ve sonuçta reddedilir. Bu dilim kalıcı kayıt oluşturmaz.
+- Doğrulama: Özgün yayının seçimi, yetki ve revizyon değişikliğinde sonucun reddi gerçek PostgreSQL üzerinde geçti.
 
 ### P5-T11 — Veriye soru sorma
 - [ ] Durum
