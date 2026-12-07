@@ -17,17 +17,22 @@ const resultSchema = v.array(v.strictObject({
   })),
 }))
 
-export async function renderPdfVisual(input: PdfRenderInput, options: {
+interface VisualOutput {
   readonly references: readonly URL[]
   readonly artifact: URL
-}) {
+}
+
+type VisualSource = { readonly pdf: string } | { readonly request: Omit<PdfRenderInput, 'assets'> & {
+  readonly assets: Readonly<Record<string, string>>; readonly timeoutMs: number
+} }
+
+async function compareVisualPages(source: VisualSource, options: VisualOutput) {
   const references = await Promise.all(options.references.map(file => readFile(file, 'base64')))
-  const assets = Object.fromEntries(Object.entries(input.assets).map(([name, bytes]) => [name, Buffer.from(bytes).toString('base64')]))
   const chromium = run('docker', [...containerArgs, '--init', '--platform', 'linux/amd64', '--read-only',
     '--tmpfs', '/tmp:rw,size=256m,mode=1777', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
     '--memory', '1g', '--pids-limit', '256', '-i', image], { maxBuffer: 8 * 1024 ** 2, timeout: 35_000 })
   chromium.child.stdin?.on('error', () => {})
-  chromium.child.stdin?.end(JSON.stringify([{ request: { ...input, assets, timeoutMs: 15_000 }, references }]))
+  chromium.child.stdin?.end(JSON.stringify([{ ...source, references }]))
   const [document] = resultSchema.parse(JSON.parse((await chromium).stdout))
   if (!document) throw new Error('Missing PDF visual output')
 
@@ -37,7 +42,17 @@ export async function renderPdfVisual(input: PdfRenderInput, options: {
   await writeFile(options.artifact, pdf)
   await Promise.all(document.pages.map(page => writeFile(join(directory, `${page.page}.png`), Buffer.from(page.png, 'base64'))))
 
-  return { pages: document.pages, textPages: await extractPdfVisualText(pdf) }
+  return { pages: document.pages, pdf }
+}
+
+export function comparePdfVisual(pdf: Uint8Array, output: VisualOutput) {
+  return compareVisualPages({ pdf: Buffer.from(pdf).toString('base64') }, output)
+}
+
+export async function renderPdfVisual(input: PdfRenderInput, output: VisualOutput) {
+  const assets = Object.fromEntries(Object.entries(input.assets).map(([name, bytes]) => [name, Buffer.from(bytes).toString('base64')]))
+  const { pages, pdf } = await compareVisualPages({ request: { ...input, assets, timeoutMs: 15_000 } }, output)
+  return { pages, textPages: await extractPdfVisualText(pdf) }
 }
 
 export async function extractPdfVisualText(pdf: Uint8Array) {

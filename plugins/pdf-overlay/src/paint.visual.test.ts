@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { extractPdfVisualText, rasterizeGrayscalePdfVisual } from '@wrongform/testing/pdf-visual'
+import { comparePdfVisual, extractPdfVisualText, rasterizeGrayscalePdfVisual } from '@wrongform/testing/pdf-visual'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { expect, test } from 'vitest'
 import { createOverlayCanvas } from './canvas.js'
@@ -39,6 +39,11 @@ test.runIf(process.env.WRONGFORM_PDF_VISUAL === '1')('draws text, a mark, an ima
   expect(pixel(128, 55)).toBeGreaterThan(240)
   expect(pixel(50, 55)).toBeLessThan(240)
   expect(pixel(11, 55)).toBeGreaterThan(240)
+  const { pages } = await comparePdfVisual(pdf, {
+    artifact, references: [new URL('../test/baselines/manual/1.png', import.meta.url)],
+  })
+  expect(pages).toHaveLength(1)
+  expect(pages[0]?.difference ?? 1).toBeLessThanOrEqual(0.001)
   const signal = AbortSignal.abort()
   const cancelled = createOverlayPainter(canvasPage, { document, font, baseSizePt: 14, color: '#000000', signal,
     readImage: () => undefined, encodeQr: () => undefined,

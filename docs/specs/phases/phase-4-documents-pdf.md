@@ -1188,17 +1188,18 @@ type Binding =
 - Doğrulama: Standart Compose uygulamasında form editörü PDF ekini etkinleştirip yeni sürümü yayımladı. Mobil dolduran posta kutusundaki kodla adresini doğruladı ve aynı yanıtın PDF’si Mailpit’e ulaştı. Üç Chromium testi, 2248 genel test ve altı süre testi geçti.
 
 ### P4-T12 — Çıkış kapısı: görsel regresyon
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P4-T01…P4-T11
-- Referans: §4
-- Dosyalar: `apps/server/test/visual/*`, `tooling/png-diff/*`
-- İş: referans PDF'leri `rasterize` → PNG; kendi piksel karşılaştırıcımız (anti-alias toleranslı, YIQ renk farkı); eşik %0,1 piksel; referans güncelleme komutu (`pnpm visual:update`, insan onaylı).
-- Kabul kriterleri: Otomatik, tasarlanmış, overlay ve RTL referans setleri yeşil.
+- Referans: §4, ADR 0493, ADR 0576
+- Dosyalar: `apps/server/test/visual/*`, `apps/renderer/test/render-references.ts`, yerleşim eklentisinin görsel provası, `tooling/png-diff/*`
+- İş: otomatik ve tasarlanmış HTML belgeleri ile mevcut PDF üzerine yerleşimi 120 DPI PNG olarak karşılaştır. YIQ renk farkı düşük seviyedeki kenar yumuşatmasını tolere eder. Farklı piksel oranı sayfa başına %0,1’i aşamaz.
+- Kabul kriterleri: Otomatik, tasarlanmış, overlay ve RTL referans setleri yeşil. `pnpm visual:update` açık insan onayı verilen tek PNG için çalışır. Onay özeti ve hedef referans doğrulanır.
+- Doğrulama: Paketlenmiş ağsız renderer ile 23 görsel PDF testi geçti. Otomatik RTL ve yerleşim çıktıları başlangıç PNG’leriyle bayt düzeyinde eşleşti. CLI testi doğru sayfa ve SHA-256 ile güncellemeyi, uyuşmayan özet ve sayfada reddi doğruladı. 2253 genel test ve altı süre testi geçti.
 
 ## 4. Çıkış kapısı
 
 - [x] Resmi PDF fixture'ı birebir dolduruluyor (P4-T08 kriteri).
-- [ ] Görsel regresyon seti yeşil (P4-T12).
+- [x] Görsel regresyon seti yeşil (P4-T12).
 - [x] PDF/A doğrulaması (P4-T09) yeşil veya ADR ile kapsam netleşmiş.
 - [x] Doğrulama sayfası kişisel veri sızdırmıyor (P4-T10).
 - [x] Renderer sidecar'ı dış ağa istek atmıyor (P4-T01).

@@ -4,9 +4,13 @@ import { v } from '@oxog/vld'
 import { chromium } from 'playwright-core'
 import { createRendererApp } from '../src/app.js'
 import { renderPdf } from '../src/chromium.js'
-import { pdfRequestSchema } from '../src/contracts.js'
+import { pdfRequestSchema, rasterRequestSchema } from '../src/contracts.js'
 
-const fixtures = v.array(v.strictObject({ request: pdfRequestSchema, references: v.array(v.string()) })).min(1)
+const references = v.array(v.string())
+const fixtures = v.array(v.union([
+  v.strictObject({ request: pdfRequestSchema, references }),
+  v.strictObject({ pdf: rasterRequestSchema.shape.pdf, references }),
+])).min(1)
 const rasterPages = v.object({ pages: v.array(v.strictObject({
   page: v.number(), widthPt: v.number(), heightPt: v.number(), png: v.string(),
 })) })
@@ -58,12 +62,12 @@ try {
   }
 
   const results = []
-  for (const { request, references } of input) {
-    const pdf = Buffer.from(await (await post('/pdf', request)).arrayBuffer()).toString('base64')
+  for (const fixture of input) {
+    const pdf = 'pdf' in fixture ? fixture.pdf : Buffer.from(await (await post('/pdf', fixture.request)).arrayBuffer()).toString('base64')
     const { pages } = rasterPages.parse(await (await post('/rasterize', { pdf, dpi: 120 })).json())
     const images = []
     for (const page of pages) {
-      const reference = references[page.page - 1]
+      const reference = fixture.references[page.page - 1]
       images.push({ ...page, ...await comparison.evaluate(comparePng, { png: page.png, ...(reference && { reference }) }) })
     }
     results.push({ pdf, pages: images })

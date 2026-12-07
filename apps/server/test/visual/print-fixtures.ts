@@ -11,8 +11,8 @@ const root = new URL('../../../../', import.meta.url)
 const scope = { tenantId: `tnt_${'A'.repeat(26)}`, workspaceId: `ws_${'A'.repeat(26)}`, submissionId: 'sub_A' }
 const createdAt = new Date('2026-03-16T08:30:12Z')
 
-export const referenceNames = ['form-schema-example', 'company-application', 'verification-qr'] as const
-export const printNames = [...referenceNames, 'localized-field-values', 'page-bands', 'rtl-page-bands', 'brand-header'] as const
+export const referenceNames = ['form-schema-example', 'company-application', 'verification-qr', 'rtl-page-bands'] as const
+export const printNames = [...referenceNames, 'localized-field-values', 'page-bands', 'brand-header'] as const
 export const verificationUrl = 'https://forms.example.test/v/1ABCDEFGHJ'
 
 function pageBandFields(locale: 'tr' | 'ar') {
