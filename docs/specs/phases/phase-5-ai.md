@@ -144,6 +144,7 @@ Görsel düzenleyicinin desteklediği koşullar ve bunların mantıksal gruplar�
 #### c) Öneri linter'ı (`builder.lint`)
 
 - Kural tabanlı (AI'sız, her zaman açık) lint'ler `builderLints` registry'sinde: etiketsiz alan, 30+ alanlı tek sayfa, PII toplayan formda KVKK/GDPR onayı yok, `round`suz para hesabı, `required` ama `visible` koşulu her zaman false, seçeneği tek olan select, tekrar eden etiketler.
+- `core-lints` MVP denetimleri yalnız sayfa ağacında bulunan alanları tarar. Boş etiket ve tekrar eden etiketlerde etkin formun varsayılan etiketi kullanılır. Aynı sayfadaki etiketler çevre boşluğu, yinelenen boşluk, Unicode normalizasyonu ve varsayılan dilde büyük/küçük harf farkı giderilerek karşılaştırılır. Gizli veri alanları etiket ve sayfa uzunluğu denetimine girmez. Sayfada en çok 30 görünür türde alan önerilir; repeat şablonundaki her alan bir kez sayılır. Sabit görünürlük ve zorunluluk yalnız WFX boolean sabitlerinden saptanır. Başka değere izin vermeyen, dinamik kaynağı veya seçeneği süzen ifadesi bulunmayan tek seçenekli standart select için öneri üretilir. Bunlar öneri olarak kalır ve yayımlama doğrulamasını etkilemez. Bkz. [ADR 0609](../../adr/0609-core-builder-lint-rules.md).
 - AI incelemesi (isteğe bağlı düğme): model, formu kategori bazlı öneriler listesi olarak döner: `{ id, category: 'validation' | 'clarity' | 'privacy' | 'accessibility' | 'structure', severity, message, ops?: Op[] }`. Op içeren öneriler hayalet olarak gösterilir ve tek tek uygulanır.
 
 #### d) Çeviri (`builder.translate`)
@@ -474,6 +475,15 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: `plugins/core-lints/*` (kural tabanlı), `apps/server/src/services/ai/lint.ts`, `packages/builder-react/src/lint-panel/*`
 - İş: kural tabanlı lint'ler, AI incelemesi, öneri paneli ve hayalet uygulama.
 - Kabul kriterleri: Her kural tabanlı lint için olumlu/olumsuz test.
+
+### P5-T07a — Standart form önerilerini builder eklentisinde kaydet
+- [x] Durum
+- Bağımlılık: P2-T10
+- Referans: §2.4.c, `04 §7`, `06 §4`, ADR 0609
+- Dosyalar: `plugins/core-lints/*`, `pnpm-lock.yaml`
+- İş: eksik etiket, tekrar eden etiket, uzun sayfa, sabit gizli zorunlu alan ve tek seçenekli statik select için SDK kayıtlarını oluştur. Editörde yükleme, ek denetimler ve model incelemesi sonraki alt görevlerdedir.
+- Kabul kriterleri: Her katkı olumlu ve olumsuz şemalarda beklenen önerileri verir. Geçersiz ara taslaklar, varsayılmayan diller ve dinamik seçenekler yanlış öneri üretmez. Paket builder girdisiyle yapım ve manifest denetiminden geçer.
+- Doğrulama: Beş odaklı öneri testi, paket yapımı ve manifest denetimi geçti. 2379 genel ve altı süre testi geçti.
 
 ### P5-T08 — Çeviri
 - [ ] Durum
