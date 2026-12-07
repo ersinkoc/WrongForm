@@ -922,16 +922,31 @@ async function checkAiChat(page: Page, canvas: Locator, remote: ReturnType<typeo
   }, AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { rejected: [] } })
   const initial = await savedEditorDraft(remote)
   const requests: unknown[] = []
+  const savedMessages: { role: 'user' | 'assistant'; content: string }[] = []
+  const conversationTag = () => `"chat-revision-${savedMessages.length}"`
   let releaseCanceled = () => {}
   const canceled = new Promise<void>(resolve => { releaseCanceled = resolve })
   await page.route('**/api/v1/forms/*/ai/chat', async route => {
     const request = route.request()
     expect(new URL(request.url()).pathname).toBe(`/api/v1/forms/${formId}/ai/chat`)
-    expect(request.headers()).toMatchObject({ 'x-wf-tenant': tenantId, accept: 'text/event-stream' })
-    requests.push(request.postDataJSON())
+    expect(request.headers()['x-wf-tenant']).toBe(tenantId)
+    if (request.method() === 'GET') {
+      await route.fulfill({ json: { messages: savedMessages }, headers: { etag: conversationTag() } })
+      return
+    }
+    expect(request.headers()).toMatchObject({ 'if-match': conversationTag(), accept: 'text/event-stream' })
+    const body = request.postDataJSON()
+    const { message } = v.strictObject({ message: v.string() }).parse(body)
+    requests.push(body)
     if (requests.length === 2) {
       await canceled
       await route.abort().catch(() => {})
+      return
+    }
+    if (requests.length === 5) {
+      savedMessages.push({ role: 'user', content: 'From another tab' }, { role: 'assistant', content: 'Updated conversation.' })
+      await route.fulfill({ contentType: 'text/event-stream; charset=utf-8',
+        body: 'event: error\ndata: {"type":"error","code":"conflict.stale"}\n\n' })
       return
     }
     const original = requests.length >= 3 ? await savedEditorDraft(remote) : initial
@@ -943,6 +958,8 @@ async function checkAiChat(page: Page, canvas: Locator, remote: ReturnType<typeo
     const events = [{ type: 'attempt', number: 1 }, ...(requests.length === 1
       ? [{ type: 'text', delta: 'This form asks for ' }, { type: 'text', delta: 'contact details.' }]
       : [{ type: 'text', delta: 'I can clarify the field label.' }, proposal]), { type: 'done' }]
+    savedMessages.push({ role: 'user', content: message }, { role: 'assistant', content: requests.length === 1
+      ? 'This form asks for contact details.' : 'I can clarify the field label.' })
     await route.fulfill({ contentType: 'text/event-stream; charset=utf-8',
       body: events.map(event => ['event: ' + event.type, 'data: ' + JSON.stringify(event), '', ''].join('\n')).join('') })
   })
@@ -986,13 +1003,11 @@ async function checkAiChat(page: Page, canvas: Locator, remote: ReturnType<typeo
   await dialog.getByRole('button', { name: 'Review suggestion', exact: true }).click()
   const review = dialog.getByRole('region', { name: 'Review suggestion', exact: true })
   await browserExpect(review.getByText('Contact details', { exact: true })).toBeVisible()
-  expect(requests[2]).toEqual({ message: followup, history: [
-    { role: 'user', content: description }, { role: 'assistant', content: firstAnswer },
-  ] })
+  expect(requests[2]).toEqual({ message: followup })
   expect(await dialog.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
   expect((await savedEditorDraft(remote)).rev).toBe(initial.rev)
   await review.getByRole('button', { name: 'Apply all changes', exact: true }).click()
-  await browserExpect(dialog.getByRole('status')).toContainText('Changes applied to the draft.')
+  await browserExpect(dialog.getByRole('status').filter({ hasText: 'Changes applied to the draft.' })).toBeVisible()
   await browserExpect(transcript.getByText('I can clarify the field label.', { exact: true })).toBeVisible()
   const updated = await savedEditorDraft(remote)
   expect(updated.rev).toBe(initial.rev + 1n)
@@ -1003,6 +1018,8 @@ async function checkAiChat(page: Page, canvas: Locator, remote: ReturnType<typeo
   await browserExpect(canvas).toBeVisible()
   await browserExpect(page.getByRole('button', { name: 'Edit with AI', exact: true })).toHaveCount(0)
   await trigger.click()
+  await browserExpect(transcript.getByText(firstAnswer, { exact: true })).toBeVisible()
+  await browserExpect(transcript.getByText(followup, { exact: true })).toBeVisible()
   await input.fill('Suggest another label')
   await send.click()
   await dialog.getByRole('button', { name: 'Review suggestion', exact: true }).click()
@@ -1011,6 +1028,14 @@ async function checkAiChat(page: Page, canvas: Locator, remote: ReturnType<typeo
   await browserExpect(review.getByRole('tabpanel', { name: 'Before' }).getByText('Contact details', { exact: true })).toBeVisible()
   await browserExpect(review.getByRole('button', { name: /^Apply/u })).toHaveCount(0)
   expect((await savedEditorDraft(remote)).rev).toBe(updated.rev)
+  await dialog.getByRole('button', { name: 'Back to conversation', exact: true }).click()
+  const conflicting = 'Keep this draft question'
+  await input.fill(conflicting)
+  await send.click()
+  await browserExpect(dialog.getByRole('alert')).toContainText('The conversation changed in another tab.')
+  await browserExpect(transcript.getByText('Updated conversation.', { exact: true })).toBeVisible()
+  await browserExpect(input).toHaveValue(conflicting)
+  await browserExpect(send).toBeEnabled()
 }
 
 async function checkTemplateGallery(page: Page) {

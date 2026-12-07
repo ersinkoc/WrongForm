@@ -9,6 +9,9 @@ const messages = new Map([
   ['ai.proposal_invalid', 'forms.aiInvalidProposal'],
   ['ai.provider_failed', 'forms.aiProviderFailed'],
   ['ai.tool_failed', 'forms.aiToolFailed'],
+  ['conflict.stale', 'builder.aiChat.stale'],
+  ['validation.ai_thread_limit', 'builder.aiChat.full'],
+  ['validation.ai_thread_reply', 'builder.aiChat.unsavedReply'],
 ])
 
 export function aiErrorMessage(code: string) {

@@ -7,7 +7,7 @@ import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, CommentIcon, Dialog, FileIcon, GridIcon, IconButton, LayersIcon, PulseIcon, Select, Tabs, UsersIcon } from '@wrongform/ui'
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AiChat } from './ai/chat.js'
-import type { RequestAiChat } from './ai/chat.js'
+import type { LoadAiConversation, RequestAiChat } from './ai/chat.js'
 import type { AiDraftBlock, SubmitAiReview } from './ai/draft-review.js'
 import { AiEditCommand } from './ai/edit-command.js'
 import type { RequestAiEdit } from './ai/edit-command.js'
@@ -64,6 +64,7 @@ export interface BuilderProps {
   readonly canEdit: boolean
   readonly requestAiEdit?: RequestAiEdit
   readonly requestAiChat?: RequestAiChat
+  readonly loadAiConversation?: LoadAiConversation
   readonly aiSettingsHref?: string
   readonly canComment?: boolean
   readonly canPublish: boolean
@@ -120,7 +121,7 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
   })
 }
 
-export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, media, loadNotificationDirectory, loadDatasets, scenarioScope, canEdit, requestAiEdit, requestAiChat, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview, loadPrintPreview, loadPrintTemplates, printDesignerHref }: BuilderProps) {
+export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, media, loadNotificationDirectory, loadDatasets, scenarioScope, canEdit, requestAiEdit, requestAiChat, loadAiConversation, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview, loadPrintPreview, loadPrintTemplates, printDesignerHref }: BuilderProps) {
   const [notice, setNotice] = useState<'rejected' | 'history' | null>(null)
   const [failure, setFailure] = useState<TransportFailure | null>(null)
   const [publishedDuringSession, setPublishedDuringSession] = useState(false)
@@ -646,6 +647,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
             draftBlocked={draftBlocked} submit={submitAiReview} />}
           {requestAiChat && <AiChat request={requestAiChat} registry={registry} engineRegistry={engineRegistry} fieldRegistry={fieldRegistry}
             t={t} draftBlocked={draftBlocked} {...(pageId && { pageId })}
+            {...(loadAiConversation && { load: loadAiConversation })}
             {...(aiSettingsHref && { settingsHref: aiSettingsHref })} {...(canEdit && { submit: submitAiReview })} />}
           {canPublish && <Publication publish={transport.publishDraft} rev={snapshot.rev}
             disabled={pending.length > 0 || fatal || recovery.length > 0}

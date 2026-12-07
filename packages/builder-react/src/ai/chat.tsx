@@ -1,4 +1,5 @@
-import type { NodeRegistry, PageId } from '@wrongform/builder-core'
+import { maxBuilderChatMessage } from '@wrongform/builder-core'
+import type { BuilderChatTranscript, NodeRegistry, PageId } from '@wrongform/builder-core'
 import type { FormViewProps, createDesignEngine } from '@wrongform/renderer'
 import { Button, CloseIcon, CommentIcon, Dialog, Field, IconButton, Textarea } from '@wrongform/ui'
 import { useEffect, useRef, useState } from 'react'
@@ -14,10 +15,12 @@ export interface AiChatInput {
   readonly history?: readonly { readonly role: 'user' | 'assistant'; readonly content: string }[]
 }
 
-export type RequestAiChat = (input: AiChatInput, signal: AbortSignal) => Promise<Response>
+export type RequestAiChat = (input: AiChatInput, signal: AbortSignal, etag?: string) => Promise<Response>
+export type LoadAiConversation = (signal: AbortSignal) => Promise<{ readonly etag: string; readonly value: BuilderChatTranscript }>
 
 interface AiChatProps {
   readonly request: RequestAiChat
+  readonly load?: LoadAiConversation
   readonly submit?: SubmitAiReview
   readonly registry: NodeRegistry
   readonly engineRegistry: Parameters<typeof createDesignEngine>[1]
@@ -37,10 +40,9 @@ interface ActiveTurn extends Turn {
   readonly attempt: number
 }
 
-const messageLimit = 6_000
 const historyLimit = 6
 
-export function AiChat({ request, submit, registry, engineRegistry, fieldRegistry, t, pageId, settingsHref, draftBlocked }: AiChatProps) {
+export function AiChat({ request, load, submit, registry, engineRegistry, fieldRegistry, t, pageId, settingsHref, draftBlocked }: AiChatProps) {
   const [open, setOpen] = useState(false)
   const [message, setMessage] = useState('')
   const [turns, setTurns] = useState<readonly Turn[]>([])
@@ -49,10 +51,30 @@ export function AiChat({ request, submit, registry, engineRegistry, fieldRegistr
   const [proposal, setProposal] = useState<AiReviewProposal>()
   const [reviewing, setReviewing] = useState(false)
   const [applied, setApplied] = useState(false)
+  const [revision, setRevision] = useState<string>()
+  const [historyFailed, setHistoryFailed] = useState(false)
+  const [reloadCount, setReloadCount] = useState(0)
   const pending = useRef<AbortController | null>(null)
   const dialog = useRef<HTMLDivElement>(null)
   const transcript = useRef<HTMLOListElement>(null)
+  const historyReady = !load || revision !== undefined
+  const historyLoading = !historyReady && !historyFailed
   useEffect(() => () => pending.current?.abort(), [])
+  useEffect(() => {
+    if (!load || !open) return
+    const controller = new AbortController()
+    void load(controller.signal).then(({ etag, value: { messages } }) => {
+      if (controller.signal.aborted) return
+      setTurns(messages.flatMap((message, index) => {
+        const reply = messages[index + 1]
+        return message.role === 'user' && reply?.role === 'assistant' ? [{ message: message.content, reply: reply.content }] : []
+      }))
+      setRevision(etag)
+    }).catch(() => {
+      if (!controller.signal.aborted) setHistoryFailed(true)
+    })
+    return () => controller.abort()
+  }, [open, load, reloadCount])
   useEffect(() => {
     const list = transcript.current
     if (open && !reviewing && list) list.scrollTop = list.scrollHeight
@@ -68,20 +90,31 @@ export function AiChat({ request, submit, registry, engineRegistry, fieldRegistr
     setActive(undefined)
   }
 
+  function reload() {
+    setRevision(undefined)
+    setHistoryFailed(false)
+    setReloadCount(count => count + 1)
+  }
+
+  function reportFailure(code: string) {
+    setFailure(code)
+    if (load && code === 'conflict.stale') reload()
+  }
+
   async function ask() {
     const text = message.trim()
-    if (pending.current || draftBlocked || !text) return
+    if (pending.current || draftBlocked || !text || !historyReady) return
     const controller = new AbortController()
     pending.current = controller
     setFailure(undefined)
     setApplied(false)
     setActive({ message: text, reply: '', attempt: 1 })
     try {
-      const history = turns.slice(-historyLimit).flatMap(turn => [
+      const history = load ? [] : turns.slice(-historyLimit).flatMap(turn => [
         { role: 'user' as const, content: turn.message },
-        { role: 'assistant' as const, content: turn.reply.slice(0, messageLimit) },
+        { role: 'assistant' as const, content: turn.reply.slice(0, maxBuilderChatMessage) },
       ])
-      const response = await request({ message: text, ...(history.length && { history }) }, controller.signal)
+      const response = await request({ message: text, ...(history.length && { history }) }, controller.signal, revision)
       let reply = ''
       let nextProposal: AiReviewProposal | undefined
       let attempt = 1
@@ -98,7 +131,7 @@ export function AiChat({ request, submit, registry, engineRegistry, fieldRegistr
           setActive({ message: text, reply, attempt })
         }
         if (event.type === 'error') {
-          setFailure(event.code)
+          reportFailure(event.code)
           return
         }
         if (event.type === 'proposal') nextProposal = readDraftProposal(event, nextProposal)
@@ -109,9 +142,10 @@ export function AiChat({ request, submit, registry, engineRegistry, fieldRegistr
         setTurns(current => [...current, { message: text, reply: answer }])
         if (nextProposal) setProposal(nextProposal)
         setMessage('')
+        if (load) reload()
       }
     } catch (error) {
-      if (!controller.signal.aborted) setFailure(aiRequestErrorCode(error))
+      if (!controller.signal.aborted) reportFailure(aiRequestErrorCode(error))
     } finally {
       if (pending.current === controller) {
         pending.current = null
@@ -122,6 +156,7 @@ export function AiChat({ request, submit, registry, engineRegistry, fieldRegistr
 
   function show(visible: boolean) {
     if (!visible) cancel()
+    if (visible && load) reload()
     setOpen(visible)
   }
 
@@ -160,7 +195,7 @@ export function AiChat({ request, submit, registry, engineRegistry, fieldRegistr
         {turns.length > 0 || active ? <ol ref={transcript} className={styles.transcript} aria-label={t('builder.aiChat.transcript')}>
           {turns.map((turn, index) => renderTurn(turn, index))}
           {active && renderTurn(active, 'active')}
-        </ol> : <p className={styles.empty}>{t('builder.aiChat.example')}</p>}
+        </ol> : historyReady && <p className={styles.empty}>{t('builder.aiChat.example')}</p>}
         {proposal && <div className={styles.suggestion}>
           <Button variant="secondary" disabled={Boolean(active)} onClick={() => setReviewing(true)}>{t('builder.aiReview.title')}</Button>
         </div>}
@@ -169,9 +204,14 @@ export function AiChat({ request, submit, registry, engineRegistry, fieldRegistr
           <p role="alert" className={styles.error}>{t(aiErrorMessage(failure))}</p>
           {settingsHref && aiErrorHasSettings(failure) && <a href={settingsHref}>{t('navigation.ai')}</a>}
         </div>}
+        {historyLoading && <p className={styles.status} role="status">{t('builder.aiChat.loading')}</p>}
+        {historyFailed && <div className={styles.message}>
+          <p role="alert" className={styles.error}>{t('builder.aiChat.loadFailed')}</p>
+          <Button variant="secondary" onClick={reload}>{t('app.retry')}</Button>
+        </div>}
         {draftBlocked && <p className={styles.status} role="status">{t(`builder.aiCommand.${draftBlocked}`)}</p>}
         <form className={styles.composer} onSubmit={event => { event.preventDefault(); void ask() }}>
-          <Field label={t('builder.aiChat.input')}>{control => <Textarea {...control} rows={2} maxLength={messageLimit}
+          <Field label={t('builder.aiChat.input')}>{control => <Textarea {...control} rows={2} maxLength={maxBuilderChatMessage}
             value={message} disabled={Boolean(active)} onChange={event => {
               setMessage(event.currentTarget.value)
               setFailure(undefined)
@@ -179,7 +219,7 @@ export function AiChat({ request, submit, registry, engineRegistry, fieldRegistr
           <div className={styles.actions}>
             {active ? <><p className={styles.status} role="status">{t(active.attempt === 1 ? 'builder.aiChat.answering' : 'forms.aiRepairing')}</p>
               <Button variant="secondary" onClick={cancel}>{t('builder.aiChat.stop')}</Button></>
-              : <Button type="submit" disabled={Boolean(draftBlocked) || !message.trim()}>{t('builder.aiChat.send')}</Button>}
+              : <Button type="submit" disabled={Boolean(draftBlocked) || !message.trim() || !historyReady}>{t('builder.aiChat.send')}</Button>}
           </div>
         </form>
       </div>}

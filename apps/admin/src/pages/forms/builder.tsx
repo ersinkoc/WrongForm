@@ -91,7 +91,10 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
     (input, signal) => client.proposeFormAiEdit(id, input, signal), [client, id],
   )
   const requestAiChat = useCallback<NonNullable<BuilderProps['requestAiChat']>>(
-    (input, signal) => client.chatAboutForm(id, input, signal), [client, id],
+    (input, signal, etag) => etag ? client.continueFormAiConversation(id, input.message, etag, signal) : client.chatAboutForm(id, input, signal), [client, id],
+  )
+  const loadAiConversation = useCallback<NonNullable<BuilderProps['loadAiConversation']>>(
+    signal => client.formAiConversation(id, signal), [client, id],
   )
   const loadDatasets = useCallback<NonNullable<BuilderProps['loadDatasets']>>(
     signal => collectPages((cursor, request) => client.datasets(false, cursor, request), signal), [client],
@@ -125,7 +128,7 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
     {...(canEdit && (canListMembers || canListRoles) && { loadNotificationDirectory })}
     {...(canEdit && tenantPermissions.includes('datasets:manage') && { loadDatasets })}
     {...(canEdit && tenantPermissions.includes('ai:use') && { requestAiEdit })}
-    {...(canRead && tenantPermissions.includes('ai:use') && { requestAiChat })}
+    {...(canRead && tenantPermissions.includes('ai:use') && { requestAiChat, loadAiConversation })}
     {...(tenantPermissions.includes('tenant:read') && { aiSettingsHref: '/admin/settings/ai' })}
     canPublish={canPublish && (form.status === 'draft' || form.status === 'published')}
     published={form.currentVersionId !== null}

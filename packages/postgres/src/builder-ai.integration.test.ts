@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, newId, parsePluginManifest, runCoreMigrations } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
-import { createBuilderAiRoutes, createFormRoutes, createHttpApp, createSessionAuthenticator, createTenantAi, startServer } from '@wrongform/server'
+import { createBuilderAiRoutes, createFormRoutes, createHttpApp, createSessionAuthenticator, createTenantAi, sessionCookies, startServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -67,6 +67,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
         name: 'greet', description: 'Provide a greeting.', features: ['builder.chat'],
         inputSchema: v.strictObject({ name: v.string().min(1) }), run: greet,
       })
+      let competing = 0
+      let continueRace: () => void = () => {}
+      const race = new Promise<void>(resolve => { continueRace = resolve })
       const chat = vi.fn<(configuration: object, request: AiChatRequest) => AsyncIterable<AiChunk>>(async function* (configuration, request) {
         expect(configuration).toEqual({})
         const { feature, signal } = request
@@ -86,6 +89,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
           return
         }
         if (instruction === 'provider-error') throw new Error('private provider error')
+        if (typeof instruction === 'string' && instruction.startsWith('race:')) {
+          if (++competing === 2) continueRace()
+          await race
+        }
         if (instruction === 'wait') {
           yield { type: 'text', delta: 'Waiting' }
           const stop = signal ?? expect.unreachable('Expected request abort signal')
@@ -136,17 +143,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
         expect(await openapi.json()).toMatchObject({ paths: { ['/api/v1' + generate]: {
           post: { responses: { '200': { content: { 'text/event-stream': { schema: { type: 'string' } } } } } },
         } } })
-        const post = (path: string, value: object, signal?: AbortSignal) => fetch(base + path, {
-          method: 'POST', headers: { Cookie: cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' },
+        const post = (path: string, value: object, signal?: AbortSignal, etag?: string) => fetch(base + path, {
+          method: 'POST', headers: { Cookie: cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json', ...(etag && { 'If-Match': etag }) },
           body: JSON.stringify(value), ...(signal && { signal }),
         })
+        const getChat = (identity = cookie, path = chats) => fetch(base + path, { headers: { Cookie: identity } })
+        const etagOf = (response: Response) => response.headers.get('etag') ?? expect.unreachable('Missing chat revision')
         await permissions(['forms:read'])
         expect((await post(edits, { instruction: 'Add contact' })).status).toBe(403)
+        expect((await getChat()).status).toBe(403)
         await permissions(['ai:use', 'forms:read'])
         expect((await post(edits, { instruction: 'Add contact' })).status).toBe(403)
         expect((await post(generate, { prompt: 'Add contact', locale: 'en', workspaceId })).status).toBe(403)
         await permissions(configured)
         expect((await post('/forms/' + foreignForm + '/ai/chat', { message: 'What is this form?' })).status).toBe(404)
+        expect((await getChat(cookie, '/forms/' + foreignForm + '/ai/chat')).status).toBe(404)
         expect((await post(edits, { instruction: 'Add contact', selection: ['nd_01'] })).status).toBe(422)
         expect(chat).not.toHaveBeenCalled()
 
@@ -182,8 +193,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
 
         const failed = await readEvents(await post(chats, { message: 'provider-error' }))
         expect(failed.at(-1)).toEqual({ type: 'error', code: 'ai.provider_failed' })
+        const emptyThread = await getChat()
+        expect(emptyThread.status).toBe(200)
+        expect(await emptyThread.json()).toEqual({ messages: [] })
+        const firstRevision = etagOf(emptyThread)
         const cancel = new AbortController()
-        const response = await post(chats, { message: 'wait' }, cancel.signal)
+        const response = await post(chats, { message: 'wait' }, cancel.signal, firstRevision)
         const reader = response.body?.getReader() ?? expect.unreachable('Expected SSE body')
         try {
           const decoder = new TextDecoder()
@@ -197,6 +212,44 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
           await expect.poll(() => pool.query("SELECT status FROM core.ai_usage WHERE tenant_id = $1 AND status = 'cancelled'", [tenantId]))
             .toEqual([{ status: 'cancelled' }])
         } finally { reader.releaseLock() }
+
+        expect(etagOf(await getChat())).toBe(firstRevision)
+        expect((await readEvents(await post(chats, { message: 'provider-error' }, undefined, firstRevision))).at(-1))
+          .toEqual({ type: 'error', code: 'ai.provider_failed' })
+        expect(etagOf(await getChat())).toBe(firstRevision)
+        expect((await post(chats, { message: 'Mixed history', history: [] }, undefined, firstRevision)).status).toBe(422)
+        expect((await readEvents(await post(chats, { message: 'A saved first question' }, undefined, firstRevision))).at(-1)).toEqual({ type: 'done' })
+        const savedThread = await getChat()
+        const savedRevision = etagOf(savedThread)
+        expect(savedRevision).not.toBe(firstRevision)
+        const messages = [
+          { role: 'user', content: 'A saved first question' },
+          { role: 'assistant', content: 'A form can include a contact field.' },
+        ]
+        expect(await savedThread.json()).toEqual({ messages })
+        expect((await post(chats, { message: 'Stale question' }, undefined, firstRevision)).status).toBe(409)
+
+        const teammate = newId('usr')
+        await pool.query("INSERT INTO core.users (id, email, name) VALUES ($1,'teammate@example.test','Teammate')", [teammate])
+        await pool.query("INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status) VALUES ($1,$2,$3,$4,'active')",
+          [newId('mem'), tenantId, teammate, roleId])
+        const teammateSession = await sessions.issue(teammate, { mfaSatisfied: false })
+        await sessions.switchTenant(teammateSession, tenantId)
+        const teammateCookie = sessionCookies(teammateSession).map(value => value.split(';', 1)[0]).join('; ')
+        const otherThread = await getChat(teammateCookie)
+        expect(etagOf(otherThread)).not.toBe(savedRevision)
+        expect(await otherThread.json()).toEqual({ messages: [] })
+
+        const simultaneous = await Promise.all(['race: one', 'race: two'].map(async message =>
+          (await readEvents(await post(chats, { message }, undefined, savedRevision))).at(-1)))
+        expect(simultaneous).toEqual(expect.arrayContaining([{ type: 'done' }, { type: 'error', code: 'conflict.stale' }]))
+        for (const [, request] of chat.mock.calls.slice(-2)) expect(request.messages.slice(2, 4)).toEqual(messages)
+        const afterRace = await getChat()
+        expect(await afterRace.json()).toMatchObject({ messages: [...messages,
+          { role: 'user', content: expect.stringMatching(/^race: /u) }, { role: 'assistant', content: messages[1]?.content },
+        ] })
+        expect(await pool.query("SELECT revision::text FROM core.ai_threads WHERE tenant_id = $1 AND subject_id = $2", [tenantId, formId]))
+          .toEqual([{ revision: '2' }])
 
         const providerCalls = chat.mock.calls.length
         await pool.query("UPDATE core.plans SET limits = '{\"aiTokensPerMonth\":0}' WHERE id = 'realtime-test'")

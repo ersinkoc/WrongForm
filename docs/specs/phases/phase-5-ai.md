@@ -99,6 +99,8 @@ core.submission_insights (
 
 Sohbet kayıtları kuruluş, kullanıcı ve konuya göre sorgulanır. Revizyon, eşzamanlı yazma denetiminin temelidir. RLS ve uygulama sorgusundaki kapsam birlikte uygulanır. Bkz. [ADR 0589](../../adr/0589-ai-thread-storage.md).
 
+Builder sohbeti kullanıcı ve form için güncel konuşmayı açar. Sunucu geçmişin son altı turunu model bağlamına verir. Bir tur, doğrulanmış terminal olayından önce iki mesajıyla birlikte kaydedilir. Tek seferlik API çağrıları sunucu geçmişi istemeden önceki sözleşmeyle çalışır. Bkz. [ADR 0593](../../adr/0593-persistent-builder-chat.md).
+
 ### 2.4 Özellikler
 
 #### a) Kağıttan dijitale (`digitize`)
@@ -322,7 +324,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T03 — AI araçları, thread'ler, prompt yönetimi
 - [ ] Durum
-- Bağımlılık: P5-T01, P5-T03a, P5-T03b, P5-T03c1, P5-T03d1
+- Bağımlılık: P5-T01, P5-T03a, P5-T03b, P5-T03c1, P5-T03d1, P5-T03d2, P5-T03d3
 - Referans: §2.3, §2.6
 - Dosyalar: `apps/server/src/services/ai/{tools,threads,prompts}.ts`, migration (ai_threads, submission_insights)
 - İş: `aiTools` registry'si ve modele sunulması, thread saklama ve özetleme, prompt dosya formatı ve yükleyici, builder sohbetinin thread'e taşınması.
@@ -359,6 +361,22 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: çekirdek migration, Drizzle şeması, PostgreSQL izolasyon ve sınır testleri
 - Kabul kriterleri: Kuruluş ve kullanıcı kapsamı ile sohbet kaydı saklanabilir. Başka kuruluşun erişimi engellenir. Geçersiz konu, revizyon veya 200 mesajı aşan kayıt reddedilir. Uygulama yalnız mesaj ve revizyon alanlarını günceller.
 - Doğrulama: PostgreSQL RLS, sütun izinleri, revision ve mesaj sınırı ile Drizzle ve migration eşleşmesi 11 odaklı testte doğrulandı. 2289 genel test ve altı süre testi geçti.
+
+### P5-T03d2 — Builder sohbeti için sunucu geçmişini aç ve tamamlanmış turu kaydet
+- [x] Durum
+- Bağımlılık: P5-T03d1
+- Referans: §2.3, `07 §4.8`, ADR 0593
+- Dosyalar: builder AI uçları, sohbet kaydı, ortak sözleşme, gerçek PostgreSQL akış testi
+- Kabul kriterleri: Yalnız yetkili kullanıcı kendi form sohbetini okuyabilir. Sunucu geçmişi model bağlamında kullanır ve yalnız başarılı turu kalıcılaştırır. Eski revizyon ya da eşzamanlı kayıt bir ikinci tur yazmaz. Eski istemci tek seferlik sohbetini sürdürebilir.
+- Doğrulama: Canlı PostgreSQL akışı geçmiş izolasyonunu, iptal ve sağlayıcı hatasını, aynı revizyonla iki eşzamanlı yazıyı ve eski istemciyi doğruladı. 2296 genel test ve altı süre testi geçti.
+
+### P5-T03d3 — Form editöründe kayıtlı AI konuşmasını yeniden aç
+- [x] Durum
+- Bağımlılık: P5-T03d2
+- Referans: §2.3, `07 §4.8`, ADR 0593
+- Dosyalar: istemci SDK, builder sohbeti, yönetim uygulaması, tarayıcı akış testi
+- Kabul kriterleri: Konuşma sayfa yenilenince geri gelir. Aynı formu başka kullanıcı açtığında kendi konuşması görünür. Eşzamanlı görüşme güncellemesi yeni geçmişi yüklemeyi sağlar. Form önerilerinin mevcut incelemesi korunur.
+- Doğrulama: Üretim ve Vite Chromium senaryolarında yenileme, taslak mesajı koruma, eski revizyon ve öneri inceleme akışı geçti. 36 SDK ve sözleşme testi geçti.
 
 ### P5-T04 — Eval altyapısı
 - [ ] Durum

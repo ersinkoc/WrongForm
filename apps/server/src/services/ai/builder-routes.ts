@@ -1,17 +1,21 @@
 import { v } from '@oxog/vld'
-import { nodeIdSchema } from '@wrongform/builder-core'
+import { builderChatTranscriptSchema, nodeIdSchema } from '@wrongform/builder-core'
 import { can, localeSchema, WfError } from '@wrongform/kernel'
 import type { WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { workspaceIdSchema } from '../../api/schemas/tenant-workspaces.js'
-import { jsonBodyRoute } from '../../http/json.js'
+import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { loadDraft } from '../drafts/draft-history.js'
 import { requireFormPermission, requireFormWorkspace, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
+import { loadForm } from '../forms/form-records.js'
+import { noStore } from '../tenancy/platform-records.js'
+import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
 import { createAiGenerationDraft } from './builder-generation.js'
 import { createBuilderAiLoop } from './builder-loop.js'
 import type { BuilderAiEvent, BuilderAiInput } from './builder-loop.js'
+import { appendBuilderThread, builderThreadContext, builderThreadOwner, builderThreadTag, readBuilderThread, requireThreadRoom } from './builder-threads.js'
 import { withAiCancellation } from './cancellation.js'
 
 const text = v.string().trim().min(1).max(6_000)
@@ -27,7 +31,7 @@ const streamContract = { 200: { description: 'Builder AI events encoded as a ser
 const streamCodes = new Set([
   'ai.provider_unavailable', 'validation.ai_configuration', 'validation.ai_request', 'validation.ai_tokens',
   'quota.ai_tokens', 'ai.proposal_invalid', 'ai.provider_failed',
-  'ai.tool_failed',
+  'ai.tool_failed', 'conflict.stale', 'auth.forbidden', 'forms.not_found', 'validation.ai_thread_limit', 'validation.ai_thread_reply',
 ])
 
 type BuilderAiKernel = Pick<WrongformKernel, 'requests' | 'events' | 'registries' | 'enabledTenantPlugins'>
@@ -38,12 +42,29 @@ function requireAi(scope: FormScope) {
   if (!can(scope.permissions, 'ai:use')) throw new WfError('auth.forbidden', 'AI permission is required in this organization')
 }
 
-function aiResponse(request: Request, loop: Loop, scope: { tenantId: string; requestId: string }, input: BuilderAiInput) {
+type SaveChatReply = (answer: string, signal: AbortSignal) => Promise<void>
+
+async function* recordChat(events: AsyncIterable<BuilderAiEvent>, save: SaveChatReply, signal: AbortSignal): AsyncGenerator<BuilderAiEvent> {
+  let text = ''
+  let summary: string | undefined
+  for await (const event of events) {
+    if (event.type === 'attempt') {
+      text = ''
+      summary = undefined
+    } else if (event.type === 'text') text += event.delta
+    else if (event.type === 'proposal') summary = event.transaction.label
+    else if (event.type === 'done') await save(text.trim() || summary || '', signal)
+    yield event
+  }
+}
+
+function aiResponse(request: Request, loop: Loop, scope: { tenantId: string; requestId: string }, input: BuilderAiInput, save?: SaveChatReply) {
   const close = new AbortController()
   const disconnected = AbortSignal.any([request.signal, close.signal])
   const timeout = AbortSignal.timeout(120_000)
   const signal = AbortSignal.any([disconnected, timeout])
-  const iterator = loop(scope, { ...input, signal })
+  const events = loop(scope, { ...input, signal })
+  const iterator = save ? recordChat(events, save, signal) : events
   const encoder = new TextEncoder()
   let cancelled = false
   const encode = (event: BuilderAiEvent | { type: 'error'; code: string }) =>
@@ -110,20 +131,52 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
       return aiResponse(request, loop, prepared.scope, { feature: 'builder.edit', instruction, locale: prepared.scope.locale,
         draft: prepared.draft, enabled: prepared.enabled, ...(selection && { selection }) })
     }),
-    jsonBodyRoute({
+    {
+      path: '/api/v1/forms/{id}/ai/chat', method: 'get', operationId: 'getBuilderAiChat', summary: 'Read the form AI conversation',
+      authentication: 'required', parameters: [id], responses: { 200: {
+        description: 'Saved messages for the signed-in user', schema: builderChatTranscriptSchema, headers: etagHeader,
+      } },
+      async handler({ params }) {
+        const formId = formIdSchema.parse(params.id)
+        return withScope(async (tx, scope) => {
+          requireAi(scope)
+          const owner = builderThreadOwner(scope, formId)
+          await loadForm(tx, scope, formId, 'forms:read')
+          const thread = await readBuilderThread(tx, owner)
+          return jsonResponse({ messages: thread?.messages ?? [] }, 200, { ...noStore, ETag: builderThreadTag(owner, thread) })
+        })
+      },
+    }, jsonBodyRoute({
       path: '/api/v1/forms/{id}/ai/chat', method: 'post', operationId: 'chatAboutAiForm', summary: 'Chat about a saved form draft',
-      authentication: 'required', parameters: [id], body: chatBody, maxBodyBytes: 524_288, responses: streamContract,
+      authentication: 'required', parameters: [id, { ...ifMatch, required: false }], body: chatBody, maxBodyBytes: 524_288, responses: streamContract,
     }, async ({ request, params }, { message, history }) => {
+      const persistent = request.headers.has('if-match')
+      if (persistent && history !== undefined) throw new WfError('validation.failed', 'Send the saved conversation revision without a history override')
+      const formId = formIdSchema.parse(params.id)
+      const context = kernel.requests.require()
       const prepared = await withScope(async (tx, scope) => {
         requireAi(scope)
-        const formId = formIdSchema.parse(params.id)
         const draft = await loadDraft(tx, scope, formId)
+        let contextHistory: BuilderAiInput['history'] = history
+        if (persistent) {
+          const owner = builderThreadOwner(scope, formId)
+          const thread = await readBuilderThread(tx, owner)
+          checkRevision(request, builderThreadTag(owner, thread))
+          requireThreadRoom(thread)
+          contextHistory = builderThreadContext(thread)
+        }
         const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
-        return { scope, draft, enabled, toolFormId: can(scope.permissions, 'forms:edit', { workspaceId: draft.workspaceId }) ? formId : undefined }
+        return { scope, draft, enabled, contextHistory, toolFormId: can(scope.permissions, 'forms:edit', { workspaceId: draft.workspaceId }) ? formId : undefined }
       })
+      const save: SaveChatReply | undefined = persistent ? (answer, signal) => kernel.requests.run(context, () => withScope(async (tx, scope) => {
+        signal.throwIfAborted()
+        requireAi(scope)
+        await loadForm(tx, scope, formId, 'forms:read')
+        await appendBuilderThread(tx, builderThreadOwner(scope, formId), request, message, answer, signal)
+      })) : undefined
       return aiResponse(request, loop, prepared.scope, { feature: 'builder.chat', instruction: message, locale: prepared.scope.locale,
-        draft: prepared.draft, enabled: prepared.enabled, ...(history && { history }),
-        ...(prepared.toolFormId && { toolFormId: prepared.toolFormId }) })
+        draft: prepared.draft, enabled: prepared.enabled, ...(prepared.contextHistory && { history: prepared.contextHistory }),
+        ...(prepared.toolFormId && { toolFormId: prepared.toolFormId }) }, save)
     }),
   ]
 }

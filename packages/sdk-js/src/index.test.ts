@@ -133,6 +133,27 @@ test('sends the form chat history in an authenticated, abortable event-stream re
   })
 })
 
+test('reads the scoped AI conversation and sends the saved revision without replaying messages', async () => {
+  const etag = '"chat-revision"'
+  const messages = [{ role: 'user', content: 'Tell me about this form' }, { role: 'assistant', content: 'It records requests.' }]
+  const events = new Response(null, { headers: { 'Content-Type': 'text/event-stream; charset=utf-8' } })
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({ messages }, { headers: { ETag: etag } }))
+    .mockResolvedValueOnce(events)
+  const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture', csrfToken: () => 'csrf' })
+  const signal = new AbortController().signal
+  await expect(client.formAiConversation('frm_fixture', signal)).resolves.toEqual({ etag, value: { messages } })
+  await expect(client.continueFormAiConversation('frm_fixture', 'What else?', etag, signal)).resolves.toBe(events)
+  const [get, post] = fetch.mock.calls
+  expect(get?.[0]).toBe('/api/v1/forms/frm_fixture/ai/chat')
+  expect(get?.[1]).toMatchObject({ method: 'GET', signal })
+  expect(post?.[0]).toBe(get?.[0])
+  expect(post?.[1]).toMatchObject({ method: 'POST', signal, body: JSON.stringify({ message: 'What else?' }) })
+  expect(Object.fromEntries(new Headers(post?.[1]?.headers))).toMatchObject({
+    accept: 'text/event-stream', 'if-match': etag, 'x-wf-csrf': 'csrf', 'x-wf-tenant': 'tnt_fixture',
+  })
+})
+
 test('only reads a unique CSRF cookie and sends the current value on each write', async () => {
   const first = 'A'.repeat(43)
   const second = 'B'.repeat(43)

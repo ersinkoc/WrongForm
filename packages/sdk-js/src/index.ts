@@ -1,7 +1,7 @@
 import type { v } from '@oxog/vld'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
-import { checkStructural, formVersionDiffSchema, migrateSchema, responseNoticeSchema } from '@wrongform/schema'
+import { builderChatTranscriptSchema, checkStructural, formVersionDiffSchema, migrateSchema, responseNoticeSchema } from '@wrongform/schema'
 import { privacyErasureScopeSchema, privacyExportLinkSchema, privacyRequestPageSchema, privacyRequestSchema } from '@wrongform/schema'
 import type { BlockFragment, CreatePrivacyRequest, FormSchema, NodeId, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
@@ -853,9 +853,13 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       signal?: AbortSignal) => send('/ai/builder/generate', 'POST', input, signal, { headers: { Accept: 'text/event-stream' } }),
     proposeFormAiEdit: (id: string, input: { readonly instruction: string; readonly selection?: readonly NodeId[] }, signal?: AbortSignal) =>
       send(`${resource('/forms', id)}/ai/edit`, 'POST', input, signal, { headers: { Accept: 'text/event-stream' } }),
+    formAiConversation: (id: string, signal?: AbortSignal) =>
+      revision(send(`${resource('/forms', id)}/ai/chat`, 'GET', undefined, signal), builderChatTranscriptSchema),
     chatAboutForm: (id: string, input: { readonly message: string;
       readonly history?: readonly { readonly role: 'user' | 'assistant'; readonly content: string }[] }, signal?: AbortSignal) =>
       send(`${resource('/forms', id)}/ai/chat`, 'POST', input, signal, { headers: { Accept: 'text/event-stream' } }),
+    continueFormAiConversation: (id: string, message: string, etag: string, signal?: AbortSignal) =>
+      send(`${resource('/forms', id)}/ai/chat`, 'POST', { message }, signal, { headers: { Accept: 'text/event-stream', 'If-Match': etag } }),
     createAiForm: (input: { readonly title: string; readonly workspaceId: string; readonly aiProposal: object }, key?: string) =>
       create('/forms', formMetadata, { title: input.title, workspaceId: input.workspaceId, from: { aiProposal: input.aiProposal } }, key),
     tenantAiSettings: (signal?: AbortSignal) => revision(send('/ai/settings', 'GET', undefined, signal), tenantAiSettingsSchema),

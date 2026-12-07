@@ -615,7 +615,8 @@ Toplu belge isteği tek bir formda 1–1.000 güncel yanıtı numara sırasıyla
 | --- | --- |
 | `POST /api/v1/ai/builder/generate` | `ai:use` + çalışma alanında `forms:create`. `{ prompt, locale, workspaceId, mode? }` → SSE. `mode` varsayılanı `single`. |
 | `POST /api/v1/forms/:id/ai/edit` | `ai:use` + formda `forms:read` ve `forms:edit`. `{ instruction, selection?: NodeId[] }` → SSE ile öneri. |
-| `POST /api/v1/forms/:id/ai/chat` | `ai:use` + formda `forms:read`. `{ message, history?: { role: 'user' \| 'assistant', content }[] }` → SSE ile sohbet ve isteğe bağlı öneri. |
+| `GET /api/v1/forms/:id/ai/chat` | Kullanıcı oturumu, `ai:use` ve formda `forms:read`. Kullanıcının sohbet mesajları ve ETag. |
+| `POST /api/v1/forms/:id/ai/chat` | `ai:use` + formda `forms:read`. `{ message }` + `If-Match` kullanıcı sohbetini sürdürür. Eski çağrılar üstbilgiyi göndermeden isteğe bağlı `history` alanıyla tek seferlik sohbet açabilir. |
 | `POST /api/v1/ai/digitize` | `ai:use` — `{ fileId }` → iş (job) |
 | `POST /api/v1/forms/:id/ai/translate` | `ai:use` — `{ targetLocales }` → op önerisi |
 | `POST /api/v1/forms/:id/ai/lint` | `ai:use` |
@@ -642,6 +643,8 @@ AI üretiminde ilk metin veya araç parçasından önce HTTP 408, 429, 5xx ve ta
 AI seçimi, kuruluşta etkin bir sağlayıcıya ayrı `fallback: { provider, model }` hedefi atayabilir. Güncellemede bu alanı göndermemek açık hedefi korur, `null` değeri yedek hedefi kaldırır. Eski `fallbackModel` aynı sağlayıcıda kullanılır. Bağlantı denetimi `target=fallback` ile kaydedilmiş yedek hedefi kullanır. `target=fallback` ve `feature` birlikte verilmez. Bkz. [ADR 0581](../adr/0581-cross-provider-ai-fallback.md).
 
 Form düzenleme izni olan builder sohbetinde sunucu, kuruluşta etkin ve `builder.chat` bildiren eklentilerin araçlarını modele sunabilir. Bir sohbet yanıtı en çok bir doğrulanmış eklenti aracı çalıştırır. Sonuç form düzenlemesini doğrudan kaydetmez. Bkz. [ADR 0588](../adr/0588-builder-ai-tool-invocation.md).
+
+Sohbeti okuma uç noktası `{ messages: [{ role, content }] }` döndürür ve konuşma boşken de ETag verir. Kalıcı sohbet çağrısı, güncel ETag'i `If-Match` ile gönderir. Sunucu en çok 12 önceki mesajı model bağlamına alır. Başarılı tur `done` olayından önce saklanır. Güncel olmayan ETag `conflict.stale` döndürür. Üretim sürerken başka bir tur tamamlandıysa aynı kod SSE `error` olayıyla gelir. İptal edilen ve tamamlanamayan turlar yazılmaz. Geçmiş metni ve öneri özeti saklanabilir. Öneri işlemleri mevcut inceleme akışından geçer. Bkz. [ADR 0593](../adr/0593-persistent-builder-chat.md).
 
 AI ayarları isteğe bağlı `privacy.requireLocalForSubmissionData` alanını saklar. Seçim kapalıyken de ayar korunur. İstek bu alanı göndermediğinde önceki yapılandırma geçerlidir. Yerel model gerekli olduğunda kuruluşun yanıt özellikleri katalogda yerel olarak bildirilen modelleri kullanır. Bkz. [ADR 0590](../adr/0590-submission-ai-local-model-policy.md).
 
