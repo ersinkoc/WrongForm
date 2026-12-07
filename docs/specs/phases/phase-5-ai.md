@@ -101,6 +101,7 @@ core.submission_insights (
   id text PK, tenant_id text NOT NULL, submission_id text NOT NULL,
   kind text NOT NULL CHECK (kind IN ('extract','summary','classification')),
   data jsonb NOT NULL, model text NOT NULL, job_id text NOT NULL,
+  response_revision bigint,
   applied_at timestamptz, applied_by text, created_at timestamptz NOT NULL DEFAULT now()
 )
 ```
@@ -206,7 +207,7 @@ interface FormAiSettings {
 }
 ```
 
-- `autoRun`: `submission.created` olayında iş kuyruğa; değilse inbox'ta düğme.
+- `autoRun`: `submission.created` olayında iş kuyruğa; değilse inbox'ta düğme. Özet ve sınıflandırma işlerinde yalnız kimlikler, tür ve yanıt revizyonu taşınır. Sonuç aynı revizyona bağlı, gerçek model makbuzuyla saklanır. Bkz. [ADR 0716](../../adr/0716-automatic-submission-text-analysis.md).
 - **Extract:** kaynak dosya (PDF/görüntü) vision ile işlenir, hedef alanların tip `valueSchema`'sına uyan değerler çıkarılır; sonuç `submission_insights`; `autoApply: false` ise inbox'ta "öneriyi uygula" (admin düzenlemesi olarak kaydedilir, P3-T09 akışı).
 - **Summarize:** uzun metin cevapları + (varsa) dosya metinleri → `maxWords` özet; inbox detayında gösterilir.
 - **Classify:** tek etiket + güven puanı; `applyAsTag` ise etiket eklenir; Faz 6'da workflow koşullarında `$submission.ai.classification` olarak kullanılabilir.
@@ -1313,6 +1314,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: `packages/postgres/src/submission-analysis.integration.test.ts`
 - Kabul kriterleri: Sentetik bir yanıtın yayımlanmış özet ayarıyla, PostgreSQL oturumu ve gerçek yerel model üzerinden `no-store` önizleme döner. Konu ve kelime sınırı doğrulanır. Seçilmeyen metin sonuçta görünmez. Yanıt değerleri ve revizyonu korunur.
 - Doğrulama: Bulut erişimi kapalı Ollama ve Qwen3 4B ile HTTP önizlemesi geçti. Aynı koşuda erişim ve revizyon regresyonu doğrulandı.
+
+### P5-T10q — Otomatik özet ve sınıflandırmayı kuyruğa al ve sakla
+- [x] Durum
+- Bağımlılık: P5-T10g, P5-T10a
+- Referans: §2.3, §2.4.f, ADR 0716
+- Dosyalar: yanıt analizi işçisi, sunucu işçi kurulumu, migration ve PostgreSQL testi
+- Kabul kriterleri: Yalnız özgün yayında otomatik çalışması seçilen metin analizleri yeni yanıt olayından çalışır. Kişisel yanıt verisi kuyruk yüküne girmez. Eski revizyon, arşiv, geri alınabilir silme ve anonimleştirme sağlayıcı çağrısını veya geç sonucu engeller. Tekrarlanan iş aynı içgörüyü tekrar yazmaz. Geçerli sonuç yanıt revizyonu ve gerçek model makbuzuyla saklanır.
+- Doğrulama: PostgreSQL ve pg-boss ile yinelenen olay, eski revizyon ve yalnız kimlik taşıyan iş yükü sınandı. Yerel Qwen3 4B gerçek özet ve sınıflandırma sonuçlarını ayrı tamamlanmış model makbuzlarına bağladı.
 
 ### P5-T11 — Veriye soru sorma
 - [x] Durum

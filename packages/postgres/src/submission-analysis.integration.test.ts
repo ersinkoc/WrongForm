@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, EventProcessor, newId, runCoreMigrations } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk, DatabasePool, WrongformKernel } from '@wrongform/kernel'
-import { createHttpApp, createSessionAuthenticator, createSubmissionAnalysis, createSubmissionAnalysisPreviewRoute } from '@wrongform/server'
+import { createHttpApp, createSessionAuthenticator, createSubmissionAnalysis, createSubmissionAnalysisPreviewRoute, createSubmissionTextAnalysisJob, registerSubmissionTextAnalysisRequests } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withLocalAiEval } from './local-ai-eval-fixture.js'
+import { PostgresJobQueue } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
 const plugin = 'submission-analysis-fixtures'
@@ -21,7 +22,7 @@ async function seedSummaryOrganization(pool: DatabasePool) {
   return { ...identity, masterKey, userId }
 }
 
-async function seedSummaryResponse(pool: DatabasePool, identity: Awaited<ReturnType<typeof seedSummaryOrganization>>, maxWords: number) {
+async function seedSummaryResponse(pool: DatabasePool, identity: Awaited<ReturnType<typeof seedSummaryOrganization>>, maxWords: number, automatic = false) {
   const { tenantId, formId } = identity
   const versionId = newId('fv')
   const submissionId = newId('sub')
@@ -30,7 +31,11 @@ async function seedSummaryResponse(pool: DatabasePool, identity: Awaited<ReturnT
   const page = schema.pages[0] ?? expect.unreachable()
   const publication = { ...schema, pages: [{ ...page, children: [nodeId] }], nodes: {
     [nodeId]: { id: nodeId, kind: 'field', type: `${plugin}/text`, typeVersion: 1, props: {}, layout: { span: 12 }, key: 'story' },
-  }, settings: { ...schema.settings, ai: { summarize: { sources: ['story'], maxWords, autoRun: false } } } }
+  }, settings: { ...schema.settings, ai: {
+    summarize: { sources: ['story'], maxWords, autoRun: automatic },
+    ...(automatic && { classify: { sources: ['story'], autoRun: true, applyAsTag: false,
+      labels: [{ key: 'billing', description: 'Invoice requests' }] } }),
+  } } }
   await pool.query(`INSERT INTO core.plugin_installations (plugin_id,version,status,trust,manifest)
     VALUES ($1,'0.1.0','installed','core','{}')`, [plugin])
   await pool.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenantId, plugin])
@@ -38,7 +43,14 @@ async function seedSummaryResponse(pool: DatabasePool, identity: Awaited<ReturnT
     VALUES ($1,$2,$3,1,$4::jsonb,'current',$5::jsonb,0,'fixture')`, [versionId, tenantId, formId, publication, { [plugin]: '0.1.0' }])
   await pool.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,"values",meta)
     VALUES ($1,$2,$3,$4,1,$5::jsonb,'{}')`, [submissionId, tenantId, formId, versionId, values])
-  return { ...identity, submissionId }
+  return { ...identity, submissionId, versionId }
+}
+
+async function emitAnalysisFixture(kernel: WrongformKernel, { tenantId, formId, versionId, submissionId }: Awaited<ReturnType<typeof seedSummaryResponse>>) {
+  const outbox = kernel.events.outbox ?? expect.unreachable('Expected an outbox')
+  const event = await outbox.transaction({ tenantId, actor: { kind: 'system' }, now: new Date(), requestId: 'auto-analysis' },
+    tx => tx.emit('submission.created', { formId, versionId, number: 1, values, meta: {} }, { subject: { type: 'submission', id: submissionId } }))
+  return { event, processor: new EventProcessor(outbox, kernel.events.consumers) }
 }
 
 function summaryPreview(
@@ -126,7 +138,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes manual anal
 
 const referenceModel = process.env.WRONGFORM_AI_EVAL_REFERENCE_MODEL
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && Boolean(referenceModel))(
-  'previews a published response summary through the local Ollama provider', async () => {
+  'previews a published summary and persists automatic analysis through the local Ollama provider', async () => {
     await withTestDatabase(async ({ pool }) => {
       const maxWords = 18
       const identity = await seedSummaryOrganization(pool)
@@ -135,7 +147,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && Boolean(referenceMode
         [tenantId, roleId, ['ai:use', 'submissions:read']])
       await withLocalAiEval({ pool, database, tenantId, model: referenceModel, withPiiGuard: true }, async ({ kernel, gateway, digest }) => {
         if (!gateway || !digest) throw new Error('Expected the local reference model')
-        const fixture = await seedSummaryResponse(pool, identity, maxWords)
+        const fixture = await seedSummaryResponse(pool, identity, maxWords, true)
         const { submissionId } = fixture
         const { post } = summaryPreview(kernel, gateway, fixture)
         const preview = await post(responseEtag(submissionId, '1'))
@@ -155,7 +167,87 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && Boolean(referenceMode
         expect(words).toBeLessThanOrEqual(maxWords)
         expect(await pool.query('SELECT "values", revision::text AS revision FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId]))
           .toEqual([{ values, revision: '1' }])
+        const jobs: unknown[] = []
+        const subscription = registerSubmissionTextAnalysisRequests(kernel.events.consumers, {
+          async send(_name, job, options) {
+            jobs.push(job)
+            return options.id ?? null
+          },
+        })
+        const { event, processor } = await emitAnalysisFixture(kernel, fixture)
+        expect(await processor.consume(subscription.id, event)).toBe('consumed')
+        expect(jobs).toHaveLength(2)
+        const fixtureKernel = { ...kernel, isCurrentPlugin: (id: string, candidate: string | null) => id === plugin && candidate === null }
+        const run = createSubmissionTextAnalysisJob({ database, kernel: fixtureKernel, gateway })
+        for (const job of jobs) await run(job, AbortSignal.timeout(40_000))
+        expect(await pool.query(`
+          SELECT i.kind, i.model, j.status
+          FROM core.submission_insights i JOIN core.ai_jobs j ON j.tenant_id = i.tenant_id AND j.id = i.job_id
+          WHERE i.tenant_id = $1 AND i.submission_id = $2 ORDER BY i.kind
+        `, [tenantId, submissionId])).toEqual(['classification', 'summary'].map(kind => ({
+          kind, model: referenceModel, status: 'completed',
+        })))
       })
     })
   }, 180_000,
 )
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues opted-in text analysis and persists only distinct current outcomes', async () => {
+  await withTestDatabase(async ({ pool, url }) => {
+    const identity = await seedSummaryOrganization(pool)
+    const fixture = await seedSummaryResponse(pool, identity, 8, true)
+    const { database, tenantId, submissionId } = fixture
+    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    const queue = new PostgresJobQueue(url, () => {})
+    try {
+      await queue.start()
+      const field = { name: 'text', kind: 'field', version: 1, propsSchema: v.strictObject({}), exprType: 'string' }
+      kernel.registries.fields.registerForReload(plugin, field)
+      const fixtureKernel = { ...kernel, isCurrentPlugin: (id: string, candidate: string | null) => id === plugin && candidate === null }
+      const subscription = registerSubmissionTextAnalysisRequests(kernel.events.consumers, {
+        async send(name, job, options) {
+          await queue.ensureQueue(name)
+          return queue.send(name, job, options)
+        },
+      })
+      const { event, processor } = await emitAnalysisFixture(kernel, fixture)
+      expect(await processor.consume(subscription.id, event)).toBe('consumed')
+      expect(await processor.consume(subscription.id, event)).toBe('duplicate')
+      const queued = (await pool.query(`
+        SELECT data FROM pgboss.job WHERE data ->> 'eventId' = $1 ORDER BY data ->> 'kind' DESC
+      `, [event.id])).map(row => row.data)
+      expect(queued).toEqual(['summary', 'classification'].map(kind => ({
+        tenantId, submissionId, eventId: event.id, revision: '1', kind,
+      })))
+      expect(JSON.stringify(queued)).not.toContain(values.story)
+      const jobId = newId('aij')
+      const chat = vi.fn(async function* (scope: { tenantId: string; requestId: string; requireResponsePrivacy?: boolean }, input: AiChatRequest): AsyncIterable<AiChunk> {
+        expect(scope.tenantId).toBe(tenantId)
+        expect(scope.requireResponsePrivacy).toBe(true)
+        expect(input.responseData?.values).toEqual({ story: values.story })
+        if (input.feature === 'submission.classify') {
+          await pool.query('UPDATE core.submissions SET updated_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId])
+          yield { type: 'text', delta: '{"key":"billing","confidence":0.95}' }
+        } else {
+          await pool.query(`INSERT INTO core.ai_jobs (id, tenant_id, feature, request_id, provider, model, status, completed_at)
+            VALUES ($1,$2,$3,$4,'fixture/chat','fixture-model','completed',now())`, [jobId, tenantId, input.feature, scope.requestId])
+          yield { type: 'text', delta: '{"summary":"An invoice is needed."}' }
+        }
+        yield { type: 'done' }
+      })
+      const run = createSubmissionTextAnalysisJob({ database, kernel: fixtureKernel, gateway: { chat } })
+      const signal = AbortSignal.timeout(10_000)
+      await run(queued[0], signal)
+      await run(queued[0], signal)
+      await run(queued[1], signal)
+      await run(queued[1], signal)
+      expect(chat).toHaveBeenCalledTimes(2)
+      expect(await pool.query('SELECT kind, data, model, job_id, response_revision::text AS response_revision FROM core.submission_insights WHERE tenant_id = $1 AND submission_id = $2', [tenantId, submissionId]))
+        .toEqual([{ kind: 'summary', data: { summary: 'An invoice is needed.' }, model: 'fixture-model', job_id: jobId, response_revision: '1' }])
+      expect(await pool.query('SELECT tags, "values" FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId]))
+        .toEqual([{ tags: [], values }])
+    } finally {
+      try { await queue.close() } finally { await kernel.stop() }
+    }
+  })
+}, 30_000)

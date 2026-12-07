@@ -20,6 +20,7 @@ interface WorkerOptions {
   readonly startResponseExport?: () => Promise<Stop>
   readonly startDocumentRender?: () => Promise<Stop>
   readonly startDigitize?: () => Promise<Stop>
+  readonly startSubmissionTextAnalysis?: () => Promise<Stop>
   readonly startDocumentBatch?: () => Promise<Stop>
   readonly startPrivacyExport?: () => Promise<Stop>
   readonly startPrivacyErasure?: () => Promise<Stop>
@@ -72,6 +73,8 @@ export async function startServer(options: ServerOptions, signal?: AbortSignal):
       if (startDocumentRender) cleanup.push(await startDocumentRender())
       const startDigitize = options.worker.startDigitize
       if (startDigitize) cleanup.push(await startDigitize())
+      const startSubmissionTextAnalysis = options.worker.startSubmissionTextAnalysis
+      if (startSubmissionTextAnalysis) cleanup.push(await startSubmissionTextAnalysis())
       const startDocumentBatch = options.worker.startDocumentBatch
       if (startDocumentBatch) cleanup.push(await startDocumentBatch())
       const startPrivacyExport = options.worker.startPrivacyExport

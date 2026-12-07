@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { check, foreignKey, index, jsonb, text } from 'drizzle-orm/pg-core'
+import { bigint, check, foreignKey, index, jsonb, text } from 'drizzle-orm/pg-core'
 import { core, tenantPolicy, timestamptz } from './common.js'
 import { submissions } from './submissions.js'
 
@@ -14,10 +14,12 @@ export const submissionInsights = core.table('submission_insights', {
   appliedAt: timestamptz('applied_at'),
   appliedBy: text('applied_by'),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
+  responseRevision: bigint('response_revision', { mode: 'bigint' }),
 }, table => [
   check('submission_insights_kind_check', sql`${table.kind} IN ('extract', 'summary', 'classification')`),
   foreignKey({ name: 'submission_insights_tenant_id_submission_id_fkey', columns: [table.tenantId, table.submissionId],
     foreignColumns: [submissions.tenantId, submissions.id] }).onDelete('cascade'),
+  check('submission_insights_response_revision_check', sql`${table.responseRevision} > 0`),
   index('submission_insights_response_idx').on(table.tenantId, table.submissionId),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
