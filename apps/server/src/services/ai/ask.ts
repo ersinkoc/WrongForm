@@ -46,7 +46,7 @@ async function requestStructured<T>(gateway: Gateway, scope: AiGatewayScope, sta
     throw new WfError('validation.ai_aggregate_context', stage === 'plan'
       ? 'The form has too much field metadata for the model' : 'The aggregate result is too large. Ask a narrower question.')
   }
-  const version = stage === 'plan' ? 2 : 1
+  const version = stage === 'plan' ? 3 : 1
   const prompt = await loadPrompt(new URL(`./prompts/data.ask/${stage}/${version}.md`, import.meta.url), 'data.ask', version)
   const stream = gateway.chat({ ...scope, prompt: { id: `${prompt.id}.${stage}`, version: prompt.version } }, {
     feature: 'data.ask', messages: [{ role: 'system', content: prompt.text },
@@ -117,9 +117,11 @@ export function createAskAggregateRoute(kernel: AskKernel, gateway: Gateway): Ht
       return { form, scope, ...await publishedCatalog(tx, kernel, form, scope.locale) }
     })
     const { locale } = scope
-    const available = [...catalog].map(([field, entry]) => ({
-      field, kind: entry.column.kind, label: label(catalog, field, locale, fallback),
-      ...(entry.choices && { options: [...entry.choices].map(([value, label]) => ({ value, label })) }),
+    const available = [...catalog].map(([field, { column: { kind }, choices }]) => ({
+      field, kind, label: label(catalog, field, locale, fallback), numericMeasures: kind === 'number',
+      ...(kind === 'date' || kind === 'timestamp' ? { grouping: 'calendar' } :
+        kind === 'boolean' || choices ? { grouping: 'category' } : {}),
+      ...(choices && { options: [...choices].map(([value, label]) => ({ value, label })) }),
     }))
     const calendar = { date: scope.now.toISOString().slice(0, 10), year: scope.now.getUTCFullYear(), timeZone: 'UTC' }
     const planValues = { question, locale, fields: available, calendar }

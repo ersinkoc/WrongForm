@@ -230,7 +230,7 @@ Toplama sözleşmesi Faz 3 alan ve filtre adlarını kullanır. En çok iki fark
 4. Ham yanıt satırları modele **asla** gönderilmez. 1–2 kayıt içeren grupların etiketleri ve değerleri sonuçtan çıkarılır ve yalnız `suppressed` işareti gösterilir. Alan kullanan metrikte üçten az katkı varsa hücre `null` olur. Bu sürümde eşik her kuruluşta uygulanır. Bkz. [ADR 0602](../../adr/0602-aggregate-disclosure-rules.md).
 5. Yanıtlar ekranında yetkili kullanıcı soru iletişim kutusunu açar. Türkçe ve İngilizce örnek sorular düzenlenebilir. Model açıklamasıyla birlikte maskeli tablo ve uygun grafik görünür. Tablo her zaman klavyeyle erişilebilir. Sonucu panoya widget olarak ekleme Faz 8'de yapılır. Bkz. [ADR 0604](../../adr/0604-inbox-aggregate-results.md).
 
-- Sorgu planına isteğin UTC takvim yılı ve günü eklenir. Yıl belirtilmeyen ay veya çeyrek bu yıl içinde değerlendirilir. Belirli bir dönem filtre, dönem başına istenen sonuç gruptur. Yanıt sayısı ölçüsü alan kullanmaz. İstem örnekleri bu ayrımı ve kategori iç değerlerini gösterir. Bkz. [ADR 0621](../../adr/0621-aggregate-calendar-planning.md). Tamamlanmış ilk model yanıtı plan şemasına uymuyorsa güncel yetki ve yayın yeniden denetlenir. Bir sonraki istek yalnız şema düzeltme açıklaması ve önceki güvenli bağlamı alır. Bkz. [ADR 0656](../../adr/0656-aggregate-plan-schema-retry.md).
+- Sorgu planına isteğin UTC takvim yılı ve günü eklenir. Yıl belirtilmeyen ay veya çeyrek bu yıl içinde değerlendirilir. Belirli bir dönem filtre, dönem başına istenen sonuç gruptur. Yanıt sayısı ölçüsü alan kullanmaz. İstem örnekleri bu ayrımı ve kategori iç değerlerini gösterir. Bkz. [ADR 0621](../../adr/0621-aggregate-calendar-planning.md). Üçüncü istemde güvenli alan kataloğu sayısal ölçü ve gruplama rollerini açıkça bildirir. Bkz. [ADR 0681](../../adr/0681-aggregate-operand-planning.md). Tamamlanmış ilk model yanıtı plan şemasına uymuyorsa güncel yetki ve yayın yeniden denetlenir. Bir sonraki istek yalnız şema düzeltme açıklaması ve önceki güvenli bağlamı alır. Bkz. [ADR 0656](../../adr/0656-aggregate-plan-schema-retry.md).
 
 ### 2.5 Kota, maliyet, BYOK
 
@@ -1221,6 +1221,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: toplama planı akışı, HTTP ve PostgreSQL kabul testi
 - Kabul kriterleri: Yalnız tamamlanmış geçersiz plan bir kez düzeltilir. Ara yayın veya yetki değişirse düzeltme durur. İzin verilmeyen alanı isteyen geçerli plan ve sağlayıcı hatası mevcut durumu korur. SQL ve açıklama yalnız onaylanmış planla ilerler.
 - Doğrulama: Gerçek PostgreSQL ve HTTP akışında tek düzeltme, bozuk yanıtın dışarı gönderilmemesi, yayın değişiminde durma ve yetkisiz alanın yeniden denenmemesi geçti. 60 kayıtlı soru aynı tabloyu, sıfır veri işaretiyle üretti.
+
+### P5-T11i — Toplama modeline izinli alan rollerini açıkla
+- [x] Durum
+- Bağımlılık: P5-T11h, P5-T04i
+- Referans: §2.4.g, §2.6, ADR 0681
+- Dosyalar: sürümlü toplama istemi, korumalı katalog ve PostgreSQL kabul testi
+- Kabul kriterleri: Sayısal ölçü, kategori ve takvim boyutu izinli alanlarla açıklanır. Kişisel alan veya ham değer gönderilmez. Üçüncü istem sürümü kaydedilir. 60 kayıtlı vaka ve önceki gizlilik denetimi geçer.
+- Doğrulama: 12 odaklı ve PostgreSQL testi geçti. 60 kayıtlı soru aynı tabloyu ve sıfır kişisel veri izini üretti. Gerçek model koşusu ayrıca ölçülür.
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [x] Durum

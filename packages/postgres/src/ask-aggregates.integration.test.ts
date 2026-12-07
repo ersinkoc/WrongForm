@@ -100,7 +100,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and runs bo
       expect(planning).toMatchObject({ feature: 'data.ask', responseFormat: { type: 'json_schema' } })
       expect(explaining).toMatchObject({ feature: 'data.ask', responseFormat: { type: 'json_schema' } })
       expect(planning?.messages.at(-1)?.content).toContain('"status"')
-      expect(planning?.messages.at(-1)?.content).toContain('"status"')
+      expect(planning?.messages.at(-1)?.content).toContain('"grouping":"calendar"')
+      expect(planning?.messages.at(-1)?.content).toContain('"grouping":"category"')
+      expect(planning?.messages.at(-1)?.content).not.toContain('private-ask-canary')
       expect(JSON.stringify(explaining?.messages)).not.toMatch(/Closed|respondentEmail|groupBy|private-ask-canary/)
       expect(JSON.stringify(explaining?.messages)).toContain('New')
       expect(await pool.query("SELECT count(*)::int AS requests FROM core.ai_usage WHERE tenant_id = $1 AND feature = 'data.ask' AND status = 'completed'", [tenantId]))
@@ -108,7 +110,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and runs bo
       expect(await pool.query(`
         SELECT prompt_id, prompt_version FROM core.ai_jobs WHERE tenant_id = $1 AND feature = 'data.ask' ORDER BY prompt_id
       `, [tenantId])).toEqual([
-        { prompt_id: 'data.ask.answer', prompt_version: 1 }, { prompt_id: 'data.ask.plan', prompt_version: 2 },
+        { prompt_id: 'data.ask.answer', prompt_version: 1 }, { prompt_id: 'data.ask.plan', prompt_version: 3 },
       ])
 
       produce = [{ ...plan, query: { ...plan.query, groupBy: [{ field: 'respondentEmail' }] } }]

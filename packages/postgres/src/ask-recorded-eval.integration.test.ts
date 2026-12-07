@@ -29,7 +29,7 @@ const inputs = [
   new URL(import.meta.url),
   new URL('./ask-eval-matching.ts', import.meta.url),
   new URL('../../../apps/server/src/services/ai/ask.ts', import.meta.url),
-  new URL('../../../apps/server/src/services/ai/prompts/data.ask/plan/2.md', import.meta.url),
+  new URL('../../../apps/server/src/services/ai/prompts/data.ask/plan/3.md', import.meta.url),
   new URL('../../../apps/server/src/services/ai/prompts/data.ask/answer/1.md', import.meta.url),
   new URL('../../../apps/server/src/services/submissions/aggregate-compiler.ts', import.meta.url),
   new URL('../../../apps/server/src/services/submissions/aggregate-catalog.ts', import.meta.url),
@@ -139,6 +139,7 @@ test.runIf(evaluateRecorded || evaluateReference)('evaluates 60 aggregate questi
           }), v.strictObject({}))
           async function* chat(_settings: object, request: AiChatRequest): AsyncIterable<AiChunk> {
             messages.push(JSON.stringify(request.messages))
+            if (messages.length === 1) expect(request.messages.at(-1)?.content).toContain('"numericMeasures":true')
             const reply = messages.length === 1 ? { query: planned, chart: 'table', title: 'Recorded response' } : { answer: 'Recorded explanation.' }
             yield { type: 'text', delta: JSON.stringify(reply) }
             yield { type: 'usage', inputTokens: 10, outputTokens: 5 }
