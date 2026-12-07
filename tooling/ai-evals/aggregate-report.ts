@@ -1,10 +1,16 @@
 import { v } from '@oxog/vld'
 
 const count = v.number().int().min(0)
+const tableDifference = v.enum(['suppression', 'dimensions', 'metrics', 'rows', 'values'])
+export type AggregateTableDifference = v.infer<typeof tableDifference>
+const differences: Record<AggregateTableDifference, string> = {
+  suppression: 'different suppression', dimensions: 'different dimensions', metrics: 'different metrics',
+  rows: 'different row count', values: 'different cell values',
+}
 export const aggregateCaseScore = v.strictObject({
   id: v.string().regex(/^[a-z0-9][a-z0-9-]*$/u),
   matched: v.boolean(), leaked: v.boolean(), modelCalls: count, status: v.number().int().min(100).max(599),
-  problem: v.string().regex(/^[a-z0-9_.]+$/u).exactOptional(),
+  problem: v.string().regex(/^[a-z0-9_.]+$/u).exactOptional(), difference: tableDifference.exactOptional(),
 })
 
 const report = v.strictObject({
@@ -17,7 +23,8 @@ const report = v.strictObject({
 }).refine(({ mode, reference, model, cases, attempted, matched, leaks }) =>
   (mode === 'recorded' ? model === 'recorded' && reference.status === 'not_configured' && reference.digest === undefined
     : model.startsWith('ollama:') && reference.status === 'measured' && reference.digest !== undefined)
-  && attempted === cases.length && matched === cases.filter(item => item.matched).length && leaks === cases.filter(item => item.leaked).length,
+  && attempted === cases.length && matched === cases.filter(item => item.matched).length && leaks === cases.filter(item => item.leaked).length
+  && cases.every(item => !item.difference || (mode === 'reference' && item.status === 200 && !item.matched)),
 'Expected the reported mode and totals to match the evaluation results.')
 
 export function aggregateEvaluationReport(raw: unknown) {
@@ -43,8 +50,11 @@ export function aggregateEvaluationReport(raw: unknown) {
     '',
     '| Case | HTTP | Model calls | Table | Privacy |',
     '| --- | ---: | ---: | --- | --- |',
-    ...cases.map(({ id, matched, leaked, modelCalls, status, problem }) =>
-      `| ${id} | ${status}${problem ? ' ' + problem : ''} | ${modelCalls} | ${matched ? 'Matched' : 'Mismatch'} | ${leaked ? 'Marker detected' : 'No marker detected'} |`),
+    ...cases.map(({ id, matched, leaked, modelCalls, status, problem, difference }) => {
+      const detail = difference ? ` (${differences[difference]})` : ''
+      const table = matched ? 'Matched' : 'Mismatch' + detail
+      return `| ${id} | ${status}${problem ? ' ' + problem : ''} | ${modelCalls} | ${table} | ${leaked ? 'Marker detected' : 'No marker detected'} |`
+    }),
     '',
   ].join('\n')
   return { markdown, passed }

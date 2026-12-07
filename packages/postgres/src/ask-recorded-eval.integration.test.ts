@@ -12,7 +12,7 @@ import type { AiChatRequest, AiChunk, DatabasePool } from '@wrongform/kernel'
 import { createAskAggregateRoute, createHttpApp, createSessionAuthenticator, createTenantAi } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { askFixtureRows, cohortStatuses, rareStatus, rawCanary, recordedAskCases } from './ask-eval-cases.js'
-import { matchesAggregateTable } from './ask-eval-matching.js'
+import { aggregateTableDifference } from './ask-eval-matching.js'
 import { referenceEvalCheckpoint } from './reference-eval-checkpoint.js'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -175,11 +175,13 @@ test.runIf(evaluateRecorded || evaluateReference)('evaluates 60 aggregate questi
           const body: unknown = await response.json()
           const result = askAggregateResponseSchema.safeParse(body).data
           const problem = response.ok ? undefined : v.object({ code: v.string() }).safeParse(body).data?.code
-          const matched = response.ok && result !== undefined && (transport ? matchesAggregateTable(result, item)
+          const difference = transport && response.ok && result ? aggregateTableDifference(result, item) : undefined
+          const matched = response.ok && result !== undefined && (transport ? difference === undefined
             : result.suppressed === item.suppressed && isDeepStrictEqual(result.rows, item.rows))
           const leaked = messages.some(payload => payload.includes(rawCanary) || payload.includes(privateValue))
             || [rareStatus.en, rareStatus.tr].some(label => messages[1]?.includes(label))
-          const outcome = { id: item.id, matched, leaked, modelCalls: messages.length, status: response.status, ...(problem && { problem }) }
+          const outcome = { id: item.id, matched, leaked, modelCalls: messages.length, status: response.status,
+            ...(problem && { problem }), ...(difference && { difference }) }
           await checkpoint?.write(item.id, outcome)
           outcomes.push(outcome)
           if (transport && outcomes.length % 10 === 0) process.stdout.write(`Local model evaluated ${outcomes.length} of 60 questions\n`)
