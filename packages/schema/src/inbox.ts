@@ -150,6 +150,11 @@ export const privateImageMaxBytes = 8 * 1024 ** 2
 export const digitizeImageSource = documentPdfSourceSchema.omit({ mime: true, size: true }).extend({
   mime: v.enum(['image/png', 'image/jpeg', 'image/webp']), size: v.number().int().positive().max(privateImageMaxBytes),
 })
+export const digitizeDocxMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+export const digitizeDocxMaxBytes = 8 * 1024 ** 2
+export const digitizeDocxSource = documentPdfSourceSchema.omit({ mime: true, size: true }).extend({
+  mime: v.literal(digitizeDocxMime), size: v.number().int().positive().max(digitizeDocxMaxBytes),
+})
 export const documentPdfSourcesSchema = v.strictObject({ items: v.array(documentPdfSourceSchema), nextCursor: v.string().nullable() })
 const physicalPoints = v.number().finite().positive()
 export const documentPdfInspectionSchema = v.strictObject({

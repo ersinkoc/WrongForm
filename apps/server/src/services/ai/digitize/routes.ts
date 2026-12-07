@@ -80,7 +80,7 @@ export function createDigitizeJobRoutes({ kernel, authenticate, storageAvailable
     responses: { 202: { description: 'Queued digitization', schema: digitizeJobAccepted, headers: { Location: v.string() } } },
   }, async ({ request }, input) => {
     const { workspaceId, locale, mode } = input
-    const source = 'fileId' in input ? input.fileId : input.imageIds
+    const source = 'fileId' in input ? input.fileId : 'docxId' in input ? ['docx', input.docxId] : input.imageIds
     const accepted = await withScope(async (tx, scope) => {
       await requireDigitizeWorkspace(tx, scope, workspaceId)
       return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'ai.digitize.job' },

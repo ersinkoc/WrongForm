@@ -4,7 +4,7 @@ import { createAiGenerationDraft } from '../builder-generation.js'
 import { createBuilderAiLoop } from '../builder-loop.js'
 import type { BuilderAiInput } from '../builder-loop.js'
 import type { AiGatewayScope } from '../gateway.js'
-import { extractDigitizePages } from './extract-pages.js'
+import { extractDigitizeDocumentText, extractDigitizePages } from './extract-pages.js'
 import type { DigitizePageImage } from './extract-pages.js'
 import { prepareDigitizeForm } from './field-plan.js'
 import { mergePageExtractions } from './page-extraction.js'
@@ -46,8 +46,10 @@ export async function digitizePdfImages(pdf: Uint8Array, rasterize: Rasterize, s
 }
 
 export async function prepareDigitizeProposal(gateway: Gateway, registries: WrongformKernel['registries'], scope: AiGatewayScope,
-  images: readonly DigitizePageImage[], { locale, tenantLocale, mode, enabled, signal, onPage }: Input) {
-  const extracted = await extractDigitizePages(gateway, scope, images, { ...(signal && { signal }), ...(onPage && { onPage }) })
+  content: readonly DigitizePageImage[] | { readonly text: readonly string[] }, { locale, tenantLocale, mode, enabled, signal, onPage }: Input) {
+  const options = { ...(signal && { signal }), ...(onPage && { onPage }) }
+  const extracted = await ('text' in content ? extractDigitizeDocumentText(gateway, scope, content.text, options)
+    : extractDigitizePages(gateway, scope, content, options))
   const plan = prepareDigitizeForm(mergePageExtractions(extracted), registries, enabled, tenantLocale)
   if (plan.sections.every(section => section.items.length === 0)) throw new WfError('validation.digitize_empty', 'No form fields were found in the document')
   const metadata = JSON.stringify({ ...plan, sections: plan.sections.map(section => ({

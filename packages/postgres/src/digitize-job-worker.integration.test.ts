@@ -20,6 +20,8 @@ const pdf = Buffer.from('%PDF-1.7\nSynthetic blank form\n%%EOF\n')
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR42mNgAAAAAgABSM8CqAAAAABJRU5ErkJggg==', 'base64')
 const webp = Buffer.from('UklGRiQAAABXRUJQVlA4TBcAAAAvAkAAAA9wDLLr/D+Vfv5jCS84iOh/BAA=', 'base64')
 const scannedPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC', 'base64')
+const docx = Buffer.from('UEsDBBQAAAAIANJMh13HHBc8CgAAAAgAAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbLMJqSxILda3AwBQSwMEFAAAAAgA0kyHXY6tJTB3AAAAngAAABEAAAB3b3JkL2RvY3VtZW50LnhtbEXOMQ7CMAwF0KtUPQCuGBiikIWThMS0lWo7coxSbk9TBpb3ZVtfsm8uS3oTsg07bVxdu4+LWXEANS1IsV6kIB+3lyhFO0adoYnmopKw1pVn2uA6TTeguPIYfHNPyZ+epaMdCw9hi8kGjoQe+qarp+X014L/R+ELUEsDBBQAAAAIANJMh11zbXljFwAAABUAAAAQAAAAd29yZC9oZWFkZXIxLnhtbAsoyixLLElVyEhNTEktUshNLMpOLQIAUEsBAhQDFAAAAAgA0kyHXcccFzwKAAAACAAAABMAAAAAAAAAAAAAAIABAAAAAFtDb250ZW50X1R5cGVzXS54bWxQSwECFAMUAAAACADSTIddjq0lMHcAAACeAAAAEQAAAAAAAAAAAAAAgAE7AAAAd29yZC9kb2N1bWVudC54bWxQSwECFAMUAAAACADSTIddc215YxcAAAAVAAAAEAAAAAAAAAAAAAAAgAHhAAAAd29yZC9oZWFkZXIxLnhtbFBLBQYAAAAAAwADAL4AAAAmAQAAAAA=', 'base64')
+const docxMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const box = { x: 0.1, y: 0.3, w: 0.4, h: 0.2 }
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('digitizes private PDF and ordered image jobs and rechecks access before each model call', async () => {
@@ -64,6 +66,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('digitizes private PDF 
     const enteringSecondPage = new AbortController()
     const modelCalls: string[] = []
     const seenImages: { mime: string; sha256: string }[] = []
+    const textRequests: string[] = []
     let quarantineImage: string | undefined
     let revoke = false
     const gateway = {
@@ -74,6 +77,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('digitizes private PDF 
           const image = typeof content !== 'string' ? content?.[1] : undefined
           if (image?.type === 'image') seenImages.push({ mime: image.mime, sha256: createHash('sha256').update(image.data).digest('hex') })
           if (quarantineImage) await pool.query("UPDATE core.files SET status = 'quarantined' WHERE tenant_id = $1 AND id = $2", [tenantId, quarantineImage])
+          if (typeof content === 'string') textRequests.push(content)
           const instruction = typeof content !== 'string' ? content?.[0] : undefined
           const second = instruction?.type === 'text' && /^Extract page 2/u.test(instruction.text)
           if (second) {
@@ -82,7 +86,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('digitizes private PDF 
           }
           if (revoke) await grant(['forms:create'])
           yield { type: 'text', delta: JSON.stringify({ title: '', fields: [
-            { label: second ? 'Notes' : 'Contact', type: 'text', box: [100, 300, 500, 500] },
+            { label: second ? 'Notes' : 'Contact', type: 'text', box: typeof content === 'string' ? null : [100, 300, 500, 500] },
           ] }) }
         } else {
           expect(input.feature).toBe('builder.generate')
@@ -221,6 +225,25 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('digitizes private PDF 
       expect(rasterize).toHaveBeenCalledTimes(1)
       expect((await client.createFormFromDigitize({ ...create, jobId: scanned }, 'apply-scan')).id).toBeDefined()
 
+      const document = new File([docx], 'Contact form.docx', { type: docxMime })
+      const word = await client.uploadDigitizeDocxSource(workspaceId, document, 'word-source')
+      expect(await client.digitizeDocxSource(workspaceId, word.fileId)).toEqual(word)
+      await expect(client.digitizeDocxSource(foreignWorkspace, word.fileId)).rejects.toMatchObject({ status: 404 })
+      await expect(client.startDigitizeJob({ ...input, fileId: word.fileId }, 'word-as-pdf')).rejects.toMatchObject({ code: 'plugin.unavailable' })
+      const { id: documentJob } = await client.startDigitizeJob({ workspaceId, locale: 'en', docxId: word.fileId }, 'word-text')
+      await dispatch(documentJob)
+      await expect.poll(async () => {
+        if (workerError) throw workerError
+        return client.digitizeJob(documentJob)
+      }, { timeout: 6_000 }).toMatchObject({ status: 'ready', processedPages: 1, totalPages: 1, result: {
+        extraction: { sections: [{ items: [{ label: 'Contact', origins: [{ page: 1 }] }] }] },
+      } })
+      expect(textRequests).toHaveLength(1)
+      expect(textRequests[0]).toContain('Contact name')
+      expect(textRequests[0]).not.toContain('Private header marker')
+      expect(rasterize).toHaveBeenCalledTimes(1)
+      expect((await client.createFormFromDigitize({ ...create, jobId: documentJob }, 'apply-word')).id).toBeDefined()
+
       const { id: blocked } = await client.startDigitizeJob(scan, 'scan-changes')
       quarantineImage = firstImage.fileId
       await dispatch(blocked)
@@ -239,7 +262,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('digitizes private PDF 
         { timeout: 6_000 }).toEqual([{ status: 'failed', failure_code: 'auth.forbidden', result: null }])
       expect(await revokedStream.text()).toContain('event: error\ndata: {"code":"auth.forbidden"}')
       await expect(client.digitizeJob(revoked)).rejects.toMatchObject({ status: 403 })
-      expect(modelCalls).toEqual(['digitize', 'digitize', 'builder.generate', 'digitize', 'digitize', 'builder.generate', 'digitize', 'digitize'])
+      expect(modelCalls).toEqual([
+        'digitize', 'digitize', 'builder.generate', 'digitize', 'digitize', 'builder.generate',
+        'digitize', 'builder.generate', 'digitize', 'digitize',
+      ])
     } finally {
       tryNextPage.abort()
       await stop?.()

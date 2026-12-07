@@ -892,8 +892,19 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       const { documentPdfSourceSchema } = await import('@wrongform/schema/inbox')
       return json(send(resource(digitizeSources(workspaceId), fileId), 'GET', undefined, signal), documentPdfSourceSchema)
     },
+    async uploadDigitizeDocxSource(workspaceId: string, file: File, key: string, signal?: AbortSignal) {
+      const { digitizeDocxMime, digitizeDocxSource } = await import('@wrongform/schema/inbox')
+      return json(send(`${resource('/workspaces', workspaceId)}/ai/digitize/docx`, 'POST', undefined, signal, { body: file,
+        headers: { 'Content-Type': digitizeDocxMime, 'X-WF-Filename': encodeURIComponent(file.name), 'Idempotency-Key': key } }), digitizeDocxSource)
+    },
+    async digitizeDocxSource(workspaceId: string, fileId: string, signal?: AbortSignal) {
+      const { digitizeDocxSource } = await import('@wrongform/schema/inbox')
+      return json(send(resource(`${resource('/workspaces', workspaceId)}/ai/digitize/docx`, fileId), 'GET', undefined, signal), digitizeDocxSource)
+    },
     startDigitizeJob: (input: { readonly workspaceId: string; readonly locale: string; readonly mode?: 'single' | 'wizard' } &
-      ({ readonly fileId: string; readonly imageIds?: never } | { readonly imageIds: readonly string[]; readonly fileId?: never }), key: string, signal?: AbortSignal) => create('/ai/digitize', digitizeJobAccepted, input, key, signal),
+      ({ readonly fileId: string; readonly imageIds?: never; readonly docxId?: never } |
+        { readonly imageIds: readonly string[]; readonly fileId?: never; readonly docxId?: never } |
+        { readonly docxId: string; readonly fileId?: never; readonly imageIds?: never }), key: string, signal?: AbortSignal) => create('/ai/digitize', digitizeJobAccepted, input, key, signal),
     digitizeJob: (id: string, signal?: AbortSignal) => json(send(resource('/ai/digitize', id), 'GET', undefined, signal), digitizeJobStatus),
     digitizeJobEvents: (id: string, signal?: AbortSignal) => send(`${resource('/ai/digitize', id)}/events`, 'GET', undefined, signal,
       { headers: { Accept: 'text/event-stream' } }),

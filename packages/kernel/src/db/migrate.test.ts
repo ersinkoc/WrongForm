@@ -152,6 +152,7 @@ const coreFiles = [
   '0083_ai_digitize_applied_form.sql',
   '0084_ai_digitize_overlay_file.sql',
   '0085_ai_digitize_image_pages.sql',
+  '0086_ai_digitize_docx.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

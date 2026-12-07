@@ -12,7 +12,7 @@ interface PrivateSource {
 }
 
 export async function readVerifiedSourceBytes(storage: UploadStorageSelection, file: PrivateSource, signal: AbortSignal,
-  kind: 'PDF' | 'image') {
+  kind: 'PDF' | 'DOCX' | 'image') {
   const unavailable = () => new WfError('documents.not_found', `The ${kind} source is unavailable`)
   if (file.status !== 'clean') throw unavailable()
   const driver = uploadStorageFor(storage, file.adapter)?.driver

@@ -1,16 +1,12 @@
-import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { documentPdfSourceMaxBytes, documentPdfSourceSchema } from '@wrongform/builder-core/query'
 import { WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
-import { identifyUpload, UploadMediaMismatch } from '../files/sniff.js'
-import { readBoundedUpload } from '../files/tus-body.js'
-import { TusProtocolError, uploadFileNameSchema } from '../files/tus-protocol.js'
+import { readPrivateDocumentUpload } from '../files/document-source-upload.js'
 import { readVerifiedSourceBytes } from '../files/verified-source.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 
-const mime = 'application/pdf'
 const storedSource = documentPdfSourceSchema.extend({
   adapter: v.string().min(1), storageKey: v.string().min(1), sha256: v.string().regex(/^[0-9a-f]{64}$/u),
 })
@@ -43,40 +39,8 @@ export function readPdfSourceBytes(storage: UploadStorageSelection, file: v.infe
   return readVerifiedSourceBytes(storage, file, signal, 'PDF')
 }
 
-function uploadName(header: string | null) {
-  try {
-    const parsed = uploadFileNameSchema.safeParse(header === null ? '' : decodeURIComponent(header))
-    if (parsed.success) return parsed.data
-  } catch { /* Invalid percent encoding is handled below. */ }
-  throw new WfError('validation.upload_name', 'Choose a valid PDF filename')
-}
-
-export async function readPdfSourceUpload(request: Request) {
-  const name = uploadName(request.headers.get('x-wf-filename'))
-  if (request.headers.get('content-type')?.toLowerCase() !== mime) {
-    throw new WfError('http.unsupported_media_type', 'Choose a PDF file')
-  }
-  const length = request.headers.get('content-length')
-  if (length !== null && !/^\d+$/u.test(length)) throw new WfError('validation.upload_length', 'Invalid PDF length')
-  let bytes
-  try { bytes = await readBoundedUpload(request, documentPdfSourceMaxBytes, length === null ? undefined : Number(length)) } catch (error) {
-    if (!(error instanceof TusProtocolError)) throw error
-    if (error.status === 413) throw new WfError('http.body_too_large', 'Choose a PDF up to 20 MiB')
-    if (error.status === 408) throw new WfError('http.request_timeout', 'The PDF upload was interrupted')
-    throw new WfError('validation.upload_length', 'PDF data does not match Content-Length')
-  }
-  try {
-    const detected = await identifyUpload({ size: bytes.length, read: async (start, size) => bytes.subarray(start, start + size) },
-      { name, declaredMime: mime })
-    if (detected !== mime) throw new UploadMediaMismatch()
-  } catch (error) {
-    if (!(error instanceof UploadMediaMismatch)) throw error
-    throw new WfError('validation.upload_type', 'The file contents do not match a PDF')
-  }
-  return {
-    name, mime, bytes, size: bytes.length, requestHash: createHash('sha256').update(bytes).digest('hex'),
-    stream: () => new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(bytes); controller.close() } }),
-  }
+export function readPdfSourceUpload(request: Request) {
+  return readPrivateDocumentUpload(request, { mime: 'application/pdf', maxBytes: documentPdfSourceMaxBytes, label: 'PDF' })
 }
 
 export type OverlayProvider = Awaited<ReturnType<typeof resolvePdfOverlay>>

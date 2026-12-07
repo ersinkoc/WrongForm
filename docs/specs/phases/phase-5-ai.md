@@ -109,7 +109,7 @@ Son altı turun öncesinde kalan görüşmeden, yeni soruyla ortak sözcükleri 
 
 #### a) Kağıttan dijitale (`digitize`)
 
-Girdi: PDF (≤ 20 sayfa), PNG/JPEG/WebP (≤ 10 görüntü) veya DOCX (sadece metin modu; OOXML'den kendi metin çıkarıcımız). PDF ilk olarak yetkili çalışma alanındaki özel kaynak deposuna alınır. Tarama etkinse temiz durumu beklenir. Bkz. [ADR 0642](../../adr/0642-private-digitize-pdf-source.md). PNG, JPEG ve WebP, aynı çalışma alanına ayrı görüntü kaynağı olarak alınır. Bkz. [ADR 0651](../../adr/0651-private-digitize-images.md). Görsel işler birden on sayfaya kadar ayrı dosya kimliğini seçilen sırada işler. Sayfalar durağan, en fazla 8 milyon pikseldir. Görüntü özeti ve kaynak yetkisi model erişiminden önce tekrar doğrulanır. Bkz. [ADR 0652](../../adr/0652-ordered-digitization-image-jobs.md). DOCX yalnız OOXML ana belge metnini, paragrafları ve tablo satırlarını çıkarır. Kaynak arşiv 8 MiB, açılmış ana XML 2 MiB, çıkarılan metin 64 KiB ile sınırlıdır. Belgenin harici kaynakları işlenmez. Bkz. [ADR 0653](../../adr/0653-docx-digitization-text.md).
+Girdi: PDF (≤ 20 sayfa), PNG/JPEG/WebP (≤ 10 görüntü) veya DOCX (sadece metin modu; OOXML'den kendi metin çıkarıcımız). PDF ilk olarak yetkili çalışma alanındaki özel kaynak deposuna alınır. Tarama etkinse temiz durumu beklenir. Bkz. [ADR 0642](../../adr/0642-private-digitize-pdf-source.md). PNG, JPEG ve WebP, aynı çalışma alanına ayrı görüntü kaynağı olarak alınır. Bkz. [ADR 0651](../../adr/0651-private-digitize-images.md). Görsel işler birden on sayfaya kadar ayrı dosya kimliğini seçilen sırada işler. Sayfalar durağan, en fazla 8 milyon pikseldir. Görüntü özeti ve kaynak yetkisi model erişiminden önce tekrar doğrulanır. Bkz. [ADR 0652](../../adr/0652-ordered-digitization-image-jobs.md). DOCX yalnız OOXML ana belge metnini, paragrafları ve tablo satırlarını çıkarır. Kaynak arşiv 8 MiB, açılmış ana XML 2 MiB, çıkarılan metin 64 KiB ile sınırlıdır. Belgenin harici kaynakları işlenmez. Durum ve öneri aynı kuyruğu kullanır. Metin, en fazla 8 KiB’lık sıralı bölümler halinde gönderilir. Bölümlerin kutu koordinatı yoktur. Bkz. [ADR 0653](../../adr/0653-docx-digitization-text.md).
 
 1. PDF → `rasterize` (150 dpi). Kaynak 20 sayfayı aşarsa raster oluşmaz. Yalnız uzun kenarı 2000 pikseli aşan sayfalar orantılı küçültülür. Bkz. [ADR 0637](../../adr/0637-digitize-pdf-rasterization-limits.md).
 2. Sayfa başına vision çağrısı; `responseFormat` JSON Schema (`toJSONSchema(PageExtraction)`):
@@ -662,11 +662,12 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Standart ve katı WordprocessingML, sıkıştırılmış ve depolanmış girdiler, Türkçe metin ve tablo sırası doğrulandı. DOCX ve mevcut dosya türü okuyucusunda 21 Node testi, tip ve lint denetimi geçti.
 
 ### P5-T05o2 — Özel DOCX kaynağını metin tabanlı dijitalleştirme işine bağla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T05o1, P5-T05n3
 - Referans: §2.4.a, ADR 0653
 - Dosyalar: özel DOCX yükleme, sıralı metin çıkarımı, işçi, SDK ve PostgreSQL testi
 - Kabul kriterleri: Güncel çalışma alanı izni ve temiz dosya doğrulanır. Modele yalnız sınırlandırılmış metin gider. PDF renderer ve görsel model gerekmez. Öneri var olan iş ve taslak akışından kabul edilir.
+- Doğrulama: Gerçek PostgreSQL ve pg-boss ile özel DOCX yüklemesi, çalışma alanı sınırı, düz metin model girdisi, geometrisiz öneri ve taslağa geçiş geçti. PDF renderer kapalıydı. Toplam 49 Node, PostgreSQL, ZIP ve şema testi geçti.
 
 ### P5-T05o3 — Yeni form penceresinden DOCX taslağı oluştur
 - [ ] Durum

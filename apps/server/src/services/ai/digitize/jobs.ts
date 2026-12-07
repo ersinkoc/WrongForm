@@ -7,11 +7,11 @@ import { workspaceIdSchema } from '../../../api/schemas/tenant-workspaces.js'
 import { respondentFileIdSchema } from '../../files/tus-protocol.js'
 import type { FormScope } from '../../forms/form-access.js'
 import { requireCleanDigitizeImages } from './image-sources.js'
-import { readDigitizeSource } from './sources.js'
+import { readDigitizeDocxSource, readDigitizeSource } from './sources.js'
 
 const identity = v.strictObject({ kind: v.enum(['user', 'apiKey']), id: v.string().min(1) })
 const mode = v.enum(['single', 'wizard'])
-const sourceKind = v.enum(['pdf', 'images'])
+const sourceKind = v.enum(['pdf', 'images', 'docx'])
 const sourceFields = { fileId: respondentFileIdSchema, sourceKind }
 const imageIds = v.array(respondentFileIdSchema).min(1).max(digitizeImageMaxPages)
   .refine(ids => new Set(ids).size === ids.length, 'Choose each scanned page only once.')
@@ -19,6 +19,7 @@ const jobInputFields = { workspaceId: workspaceIdSchema, locale: localeSchema, m
 export const digitizeJobInput = v.union([
   v.strictObject({ ...jobInputFields, fileId: respondentFileIdSchema }),
   v.strictObject({ ...jobInputFields, imageIds }),
+  v.strictObject({ ...jobInputFields, docxId: respondentFileIdSchema }),
 ])
 const storedJob = digitizeJobProgress.extend({ workspaceId: workspaceIdSchema, ...sourceFields, result: digitizeJobResult.nullable() })
 const workInput = v.strictObject({ workspaceId: workspaceIdSchema, ...sourceFields, locale: localeSchema, mode, actor: identity })
@@ -31,10 +32,19 @@ export async function requireCleanDigitizeSource(tx: SqlExecutor, scope: FormSco
   return source
 }
 
+async function requireCleanDocxSource(tx: SqlExecutor, scope: FormScope, workspaceId: string, fileId: string) {
+  const source = await readDigitizeDocxSource(tx, scope, workspaceId, fileId)
+  if (source.status !== 'clean') throw new WfError('conflict.digitize_source_not_clean', 'The source DOCX must pass its file scan')
+  return source
+}
+
 export async function requireDigitizeJobSources(tx: SqlExecutor, scope: FormScope, workspaceId: string, id: string,
   job: { fileId: string; sourceKind: v.infer<typeof sourceKind> }) {
   if (job.sourceKind === 'pdf') {
     return { kind: 'pdf' as const, file: await requireCleanDigitizeSource(tx, scope, workspaceId, job.fileId) }
+  }
+  if (job.sourceKind === 'docx') {
+    return { kind: 'docx' as const, file: await requireCleanDocxSource(tx, scope, workspaceId, job.fileId) }
   }
   const rows = await tx.query(`SELECT file_id AS "fileId", position FROM core.ai_digitize_image_pages
     WHERE tenant_id = $1 AND job_id = $2 ORDER BY position`, [scope.tenantId, id])
@@ -48,16 +58,18 @@ export async function requireDigitizeJobSources(tx: SqlExecutor, scope: FormScop
 export async function enqueueDigitizeJob(tx: OutboxTransaction, scope: FormScope, input: v.infer<typeof digitizeJobInput>) {
   const { workspaceId, mode, locale } = input
   const scans = 'imageIds' in input ? input.imageIds : undefined
-  const fileId = 'fileId' in input ? input.fileId : scans?.[0]
+  const kind = 'docxId' in input ? 'docx' : scans ? 'images' : 'pdf'
+  const fileId = 'docxId' in input ? input.docxId : 'fileId' in input ? input.fileId : scans?.[0]
   if (!fileId) throw new WfError('validation.digitize_source', 'Select a PDF or at least one scanned page')
   if (scans) await requireCleanDigitizeImages(tx, scope, workspaceId, scans)
+  else if (kind === 'docx') await requireCleanDocxSource(tx, scope, workspaceId, fileId)
   else await requireCleanDigitizeSource(tx, scope, workspaceId, fileId)
   const { tenantId, actor, now } = scope
   const id = newId('aij')
   await tx.query(`
     INSERT INTO core.ai_digitize_jobs (id, tenant_id, workspace_id, file_id, requested_by, requested_by_kind, locale, mode, created_at, source_kind)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-  `, [id, tenantId, workspaceId, fileId, actor.id, actor.kind, locale, mode, now, scans ? 'images' : 'pdf'])
+  `, [id, tenantId, workspaceId, fileId, actor.id, actor.kind, locale, mode, now, kind])
   if (scans) {
     await tx.query(`INSERT INTO core.ai_digitize_image_pages (tenant_id, job_id, file_id, position)
       SELECT $1, $2, file_id, position FROM unnest($3::text[]) WITH ORDINALITY AS pages(file_id, position)`, [tenantId, id, scans])

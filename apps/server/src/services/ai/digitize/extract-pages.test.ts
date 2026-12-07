@@ -1,7 +1,7 @@
 import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
 import { expect, test } from 'vitest'
 import type { AiGatewayScope } from '../gateway.js'
-import { extractDigitizePages } from './extract-pages.js'
+import { extractDigitizeDocumentText, extractDigitizePages } from './extract-pages.js'
 import type { DigitizePageImage } from './extract-pages.js'
 
 const scope = { tenantId: 'fixture', requestId: 'fixture-request' }
@@ -74,4 +74,26 @@ test('keeps printed sections, choice values, and normalized input corners', asyn
       { title: 'Training', items: [{ label: 'Shift', inferredType: 'radio', options: ['Morning', 'Evening'] }] },
     ],
   }])
+})
+
+test('sends DOCX text in bounded UTF-8 sections and rejects geometry in a text reply', async () => {
+  const line = 'ğ'.repeat(4_097)
+  const accepted = { title: '', fields: [{ label: 'Ad soyad', type: 'text', box: null }] }
+  const model = provider([
+    { title: '', fields: [{ label: 'Ad soyad', type: 'text', box: [80, 240, 900, 272] }] }, accepted,
+    { title: '', fields: [] },
+  ])
+  const progress: unknown[] = []
+  await expect(extractDigitizeDocumentText(model, scope, [line, 'İmza'], { onPage: value => { progress.push(value) } })).resolves.toEqual([
+    { sections: [{ items: [{ label: 'Ad soyad', inferredType: 'text' }] }] }, { sections: [] },
+  ])
+  const sent = model.calls.map(({ request, scope }) => {
+    expect(scope.prompt).toEqual({ id: 'digitize.text', version: 3 })
+    const content = request.messages[1]?.content
+    if (typeof content !== 'string') return expect.unreachable('Expected plain document text')
+    expect(content).toMatch(/^Read text section [12] of 2\./u)
+    return JSON.parse(content.slice(content.indexOf('\n') + 1))
+  })
+  expect(sent).toEqual([{ documentText: line.slice(0, -1) }, { documentText: line.slice(0, -1) }, { documentText: 'ğ\nİmza' }])
+  expect(progress).toEqual([{ page: 1, total: 2 }, { page: 2, total: 2 }])
 })

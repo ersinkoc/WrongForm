@@ -17,7 +17,7 @@ type CreationScope =
     readonly actorId: string
     readonly operation: 'gdpr.request.create' | 'role.create' | 'workspace.create' | 'workspace_grant.create' | 'apikey.create' | 'invitation.create'
       | 'submission.create' | 'submission.correction.create' | 'submission.note.create' | 'submission.view.create' | 'export.create' | 'export.schedule.create' | 'form.create' | 'form.media.upload' | 'form.duplicate' | 'form.publish' | 'form.restore' | 'form.comment.create' | 'block.create' | 'form.link.create' | 'form.link.bulk'
-      | 'webhook.create' | 'webhook.redeliver' | 'theme.create' | 'theme.media.upload' | 'domain.create' | 'dataset.create' | 'dataset.import' | 'document.create' | 'document.regenerate' | 'document.batch' | 'document_template.create' | 'document.overlay.upload' | 'ai.digitize.source' | 'ai.digitize.job' | 'ai.digitize.image'
+      | 'webhook.create' | 'webhook.redeliver' | 'theme.create' | 'theme.media.upload' | 'domain.create' | 'dataset.create' | 'dataset.import' | 'document.create' | 'document.regenerate' | 'document.batch' | 'document_template.create' | 'document.overlay.upload' | 'ai.digitize.source' | 'ai.digitize.job' | 'ai.digitize.image' | 'ai.digitize.docx'
     readonly tenantId: string
   }
 
@@ -35,7 +35,7 @@ function storedResponse<Body>(row: unknown, requestHash: string, schema: v.Schem
 }
 
 export async function readTenantCreationResult<Body>(sql: SqlExecutor, { tenantId, actorId, operation }: TenantCreationScope,
-  key: string, input: readonly (string | number | null)[], schema: v.Schema<Body, unknown, unknown>): Promise<Body | undefined> {
+  key: string, input: readonly (string | number | null | readonly string[])[], schema: v.Schema<Body, unknown, unknown>): Promise<Body | undefined> {
   const [row] = await sql.query(`
     SELECT request_hash, response FROM core.tenant_creation_requests
     WHERE tenant_id = $1 AND actor_id = $2 AND operation = $3 AND key_hash = $4 AND expires_at > clock_timestamp()
@@ -45,7 +45,7 @@ export async function readTenantCreationResult<Body>(sql: SqlExecutor, { tenantI
 
 export async function replayCreation<Body extends Record<string, unknown>>(
   sql: SqlExecutor, { actorId, operation, tenantId }: CreationScope, key: string | null,
-  input: readonly (string | number | null)[], schema: v.Schema<Body, unknown, unknown>, create: () => Promise<Body>,
+  input: readonly (string | number | null | readonly string[])[], schema: v.Schema<Body, unknown, unknown>, create: () => Promise<Body>,
 ): Promise<Body> {
   const table = tenantId === undefined ? 'core.platform_creation_requests' : 'core.tenant_creation_requests'
   await sql.query(`

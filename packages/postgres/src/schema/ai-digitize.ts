@@ -25,7 +25,7 @@ export const aiDigitizeJobs = core.table('ai_digitize_jobs', {
   completedAt: timestamptz('completed_at'),
   appliedFormId: text('applied_form_id'),
   overlayFileId: text('overlay_file_id'),
-  sourceKind: text('source_kind', { enum: ['pdf', 'images'] }).notNull().default('pdf'),
+  sourceKind: text('source_kind', { enum: ['pdf', 'images', 'docx'] }).notNull().default('pdf'),
 }, table => [
   check('ai_digitize_jobs_id_check', sql`${table.id} ~ '^aij_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('ai_digitize_jobs_requested_by_kind_check', sql`${table.requestedByKind} IN ('user', 'apiKey')`),
@@ -55,7 +55,7 @@ export const aiDigitizeJobs = core.table('ai_digitize_jobs', {
   uniqueIndex('ai_digitize_jobs_applied_form_idx').on(table.tenantId, table.appliedFormId).where(sql`${table.appliedFormId} IS NOT NULL`),
   foreignKey({ name: 'ai_digitize_jobs_overlay_file_fkey', columns: [table.tenantId, table.overlayFileId],
     foreignColumns: [files.tenantId, files.id] }),
-  check('ai_digitize_jobs_source_kind_check', sql`${table.sourceKind} IN ('pdf', 'images')`),
+  check('ai_digitize_jobs_source_kind_check', sql`${table.sourceKind} IN ('pdf', 'images', 'docx')`),
   check('ai_digitize_jobs_overlay_file_check', sql`${table.overlayFileId} IS NULL OR (${table.sourceKind} = 'pdf' AND ${table.appliedFormId} IS NOT NULL)`),
   uniqueIndex('ai_digitize_jobs_overlay_file_idx').on(table.tenantId, table.overlayFileId).where(sql`${table.overlayFileId} IS NOT NULL`),
   index('ai_digitize_jobs_file_idx').on(table.tenantId, table.fileId),

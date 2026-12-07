@@ -8,13 +8,20 @@ const box = v.array(coordinate).min(4).max(4)
   .refine(([left, top, right, bottom]) => left !== undefined && top !== undefined && right !== undefined && bottom !== undefined
     && left < right && top < bottom, 'Expected left, top, right and bottom coordinates in reading order.')
 
-const visualField = v.strictObject({
-  label: text, type: digitizeFieldType, box: box.nullable(), section: text.exactOptional(),
-  hint: text.exactOptional(), required: v.boolean().exactOptional(), options: v.array(text).exactOptional(),
+const fieldDetails = {
+  label: text, type: digitizeFieldType, section: text.exactOptional(), hint: text.exactOptional(),
+  required: v.boolean().exactOptional(), options: v.array(text).exactOptional(),
   tableColumns: v.array(text).exactOptional(), boxes: v.number().int().positive().exactOptional(),
-}).refine(({ type, tableColumns }) => type === 'table' || tableColumns === undefined, 'Set columns only for table items.')
+}
+const validTableColumns = ({ type, tableColumns }: { type: string; tableColumns?: readonly string[] | undefined }) =>
+  type === 'table' || tableColumns === undefined
+const visualField = v.strictObject({ ...fieldDetails, box: box.nullable() })
+  .refine(validTableColumns, 'Set columns only for table items.')
+const textField = v.strictObject({ ...fieldDetails, box: v.literal(null) })
+  .refine(validTableColumns, 'Set columns only for table items.')
 
 export const visualPageReply = v.strictObject({ title: v.string().trim(), fields: v.array(visualField) })
+export const textPageReply = v.strictObject({ title: v.string().trim(), fields: v.array(textField) })
 
 export function toPageExtraction({ title, fields }: v.infer<typeof visualPageReply>): PageExtraction {
   const sections: PageExtraction['sections'] = []

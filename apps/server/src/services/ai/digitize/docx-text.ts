@@ -1,10 +1,10 @@
 import { crc32, inflateRawSync } from 'node:zlib'
+import { digitizeDocxMaxBytes } from '@wrongform/builder-core/query'
 import { WfError } from '@wrongform/kernel'
 import { SaxesParser } from 'saxes'
 import { readZipDirectory } from '../../files/zip-directory.js'
 import type { ZipEntry } from '../../files/zip-directory.js'
 
-export const digitizeDocxMaxBytes = 8 * 1024 ** 2
 const maxXmlBytes = 2 * 1024 ** 2
 const maxTextBytes = 64 * 1024
 const mainPart = 'word/document.xml'
