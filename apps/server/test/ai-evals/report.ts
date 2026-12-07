@@ -106,7 +106,8 @@ export function compareToCase(schema: FormSchema, fixture: BuilderEvalCase): rea
   return failures
 }
 
-export async function evaluateCase(fixture: BuilderEvalCase, events: AsyncIterable<BuilderAiEvent>): Promise<CaseResult> {
+export async function evaluateProposal(id: string, events: AsyncIterable<BuilderAiEvent>,
+  assess: (schema: FormSchema) => readonly string[]): Promise<CaseResult> {
   let attempts = 0
   let proposal: FormSchema | undefined
   try {
@@ -114,20 +115,24 @@ export async function evaluateCase(fixture: BuilderEvalCase, events: AsyncIterab
       if (event.type === 'attempt') attempts = event.number
       if (event.type === 'proposal') proposal = event.preview
       if (event.type === 'error') {
-        return { id: fixture.id, attempts, result: event.code === 'ai.proposal_invalid' ? 'rejected' : 'unavailable' }
+        return { id, attempts, result: event.code === 'ai.proposal_invalid' ? 'rejected' : 'unavailable' }
       }
       if (event.type === 'done' && proposal) {
-        const details = compareToCase(proposal, fixture)
-        return details.length ? { id: fixture.id, attempts, result: 'expectation_missed', details }
-          : { id: fixture.id, attempts, result: 'matched' }
+        const details = assess(proposal)
+        return details.length ? { id, attempts, result: 'expectation_missed', details }
+          : { id, attempts, result: 'matched' }
       }
     }
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ai.proposal_invalid') {
-      return { id: fixture.id, attempts, result: 'rejected' }
+      return { id, attempts, result: 'rejected' }
     }
   }
-  return { id: fixture.id, attempts, result: 'unavailable' }
+  return { id, attempts, result: 'unavailable' }
+}
+
+export function evaluateCase(fixture: BuilderEvalCase, events: AsyncIterable<BuilderAiEvent>) {
+  return evaluateProposal(fixture.id, events, proposal => compareToCase(proposal, fixture))
 }
 
 export function summarizeCases(results: readonly CaseResult[]) {

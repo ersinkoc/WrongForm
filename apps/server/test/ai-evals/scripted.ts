@@ -14,7 +14,7 @@ const fieldDefinitions = [
   ['date', 'date'], ['checkbox', 'boolean'], ['radio', 'string'], ['rating', 'number'],
 ] as const
 
-function registry() {
+export function createScriptedRegistry() {
   const registries = createRegistryCatalog(() => enabled)
   for (const [name, exprType] of fieldDefinitions) {
     const propsSchema = name === 'radio' ? v.strictObject({ options: v.array(option).min(1) })
@@ -62,7 +62,7 @@ function scriptedProposal(fixture: BuilderEvalCase) {
   return { summary: 'Create a synthetic evaluation form', ops }
 }
 
-function stream(value: object): AiChunk[] {
+export function recordedProposalStream(value: object): AiChunk[] {
   const json = JSON.stringify(value)
   const middle = Math.floor(json.length / 2)
   return [
@@ -73,7 +73,7 @@ function stream(value: object): AiChunk[] {
 }
 
 export async function evaluateScripted(cases: readonly BuilderEvalCase[]) {
-  const registries = registry()
+  const registries = createScriptedRegistry()
   const bad = { summary: 'Invalid scripted operation', ops: [{ kind: 'node.insert', index: -1 }] }
   const results = await Promise.all(cases.map(async fixture => {
     let calls = 0
@@ -81,7 +81,7 @@ export async function evaluateScripted(cases: readonly BuilderEvalCase[]) {
       async *chat() {
         calls++
         const wait = fixture.scriptedRetry === 'first' && calls === 1 || fixture.scriptedRetry === 'second' && calls < 3
-        yield* stream(wait || fixture.scriptedRetry === 'exhausted' ? bad : scriptedProposal(fixture))
+        yield* recordedProposalStream(wait || fixture.scriptedRetry === 'exhausted' ? bad : scriptedProposal(fixture))
       },
     } })
     const schema = emptySchema(fixture.locale)

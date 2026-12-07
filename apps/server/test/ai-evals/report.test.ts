@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { evaluateRecordedEdits } from './edits.js'
 import { loadCases } from './report.js'
 import { evaluateScripted } from './scripted.js'
 
@@ -12,4 +13,11 @@ test('scores 30 distinct form requests through the real proposal validation loop
   expect(report.cases.find(item => item.id === '30-material-return')).toMatchObject({
     attempts: 1, result: 'expectation_missed', details: ['serial: en label'],
   })
+})
+
+test('scores existing form changes and preserves every other draft value', async () => {
+  const edits = await evaluateRecordedEdits()
+  expect(edits).toMatchObject({ total: 30, first: 25, withinThree: 30 })
+  expect(edits.cases.find(item => item.id === 'edit-training-label')).toMatchObject({ attempts: 2, result: 'matched' })
+  expect(edits.cases.find(item => item.id === 'edit-delivery-visibility')).toMatchObject({ attempts: 1, result: 'matched' })
 })

@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { expect, test } from 'vitest'
+import { evaluateRecordedEdits } from './edits.js'
 import { evaluateReference } from './reference.js'
 import { loadCases } from './report.js'
 import { evaluateScripted } from './scripted.js'
@@ -8,12 +9,14 @@ import { evaluateScripted } from './scripted.js'
 test.runIf(process.env.WRONGFORM_AI_EVAL_ARTIFACT === '1')('writes the builder AI evaluation artifact', async () => {
   const cases = await loadCases()
   const scripted = await evaluateScripted(cases)
+  const edits = await evaluateRecordedEdits()
   const recorded = process.env.WRONGFORM_AI_EVAL_RECORDED === '1'
   const reference = recorded ? { status: 'not_configured' as const } : await evaluateReference(cases, process.env)
   const file = process.env.WRONGFORM_AI_EVAL_REPORT || 'test-results/builder-ai-eval.json'
   await mkdir(dirname(file), { recursive: true })
-  await writeFile(file, JSON.stringify({ schemaVersion: 1, scripted, reference }, null, 2) + '\n')
+  await writeFile(file, JSON.stringify({ schemaVersion: 1, scripted, edits, reference }, null, 2) + '\n')
   expect(scripted.total).toBe(30)
+  expect(edits).toMatchObject({ total: 30, first: 25, withinThree: 30 })
   if (recorded) {
     expect(scripted).toMatchObject({ first: 23, withinThree: 28 })
     expect(scripted.cases.filter(item => item.result !== 'matched').map(({ id, result }) => [id, result])).toEqual([

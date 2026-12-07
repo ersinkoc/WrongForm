@@ -474,6 +474,20 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Kabul kriterleri: CI kayıtlı komutu çalıştırır, değerlendirme adımı iki dakika ile sınırlıdır ve iki rapor birlikte yüklenir. Kayıtlı iş başarısız olursa genel doğrulama da başarısız olur. Referans sağlayıcı bağlantısı kayıtlı koşuda kullanılmaz.
 - Doğrulama: Actionlint geçti. Art arda iki kayıtlı koşunun JSON ve Markdown çıktıları birebir eşleşti. 30 vaka içinde ilk denemede 23, üç deneme içinde 28 eşleşme ölçüldü.
 
+### P5-T04c1 — 30 mevcut form düzenlemesini kayıtlı akışta ölç
+- [x] Durum
+- Bağımlılık: P5-T04a, P2-T17d
+- Referans: §2.6, ADR 0657
+- Dosyalar: düzenleme vaka seti, üretim öneri döngüsü, kayıtlı rapor ve davranış testi
+- Kabul kriterleri: 30 Türkçe ve İngilizce düzenleme vakası gerçek öneri doğrulamasından geçer. Her vaka istenen değişiklikle birlikte mevcut taslağın geri kalanını doğrular. Önceki 30 üretim vakasının sonuçları korunur.
+- Doğrulama: 30 düzenlemeden 25’i ilk denemede, tamamı üç deneme içinde beklenen taslağı verdi. Önceki 30 üretim vakasının kayıtlı sonuçları korundu.
+
+### P5-T04c2 — Üretim ve düzenleme için 60 gerçek model isteğini ölç
+- [ ] Durum
+- Bağımlılık: P5-T04c1, P5-T01
+- Referans: §2.6, ADR 0657
+- Kabul kriterleri: 30 üretim ve 30 düzenlemede geçerli çıktı ile beklenen davranış ayrı ayrı ölçülür. Aynı seçili referans model ve özellik denetimleriyle eşikler raporlanır.
+
 ### P5-T05 — Kağıttan dijitale
 - [x] Durum
 - Bağımlılık: P5-T03, P5-T04
