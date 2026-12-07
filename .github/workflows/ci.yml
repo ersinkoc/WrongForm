@@ -106,6 +106,23 @@ jobs:
             ${{ runner.temp }}/wrongform-translation-ai.json
             ${{ runner.temp }}/wrongform-translation-ai.md
           if-no-files-found: error
+      - if: matrix.shard == 2
+        id: submission-evals
+        name: Run recorded response classification and extraction evaluations
+        timeout-minutes: 3
+        run: |
+          pnpm ai-eval --feature submission.classify --report "$RUNNER_TEMP/wrongform-classification-ai.json"
+          pnpm ai-eval --feature submission.extract --report "$RUNNER_TEMP/wrongform-extraction-ai.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.submission-evals.conclusion == 'success'
+        with:
+          name: wrongform-response-classification-and-extraction-ai
+          path: |
+            ${{ runner.temp }}/wrongform-classification-ai.json
+            ${{ runner.temp }}/wrongform-classification-ai.md
+            ${{ runner.temp }}/wrongform-extraction-ai.json
+            ${{ runner.temp }}/wrongform-extraction-ai.md
+          if-no-files-found: error
       - if: matrix.editor
         env:
           WRONGFORM_DATABASE_TESTS: '1'
