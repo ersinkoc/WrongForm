@@ -13,7 +13,7 @@ interface PdfTemplateInput {
   readonly title: string
   readonly locale: string
   readonly instruction: string
-  readonly layout: Pick<Designer, 'definitionSchema' | 'plan'>
+  readonly layout: Pick<Designer, 'definitionSchema' | 'prepareGeneration' | 'plan'>
   readonly signal?: AbortSignal
 }
 
@@ -22,7 +22,8 @@ const meaningfulBody = v.object({ body: v.array(v.unknown()).min(1) })
 const maxContextBytes = 65_536
 const maxOutputBytes = 65_536
 
-async function readTemplate(stream: AsyncIterable<AiChunk>, layout: PdfTemplateInput['layout']) {
+async function readTemplate(stream: AsyncIterable<AiChunk>, layout: PdfTemplateInput['layout'],
+  generation: ReturnType<NonNullable<Designer['prepareGeneration']>> | undefined) {
   const fragments: string[] = []
   let bytes = 0
   for await (const chunk of stream) {
@@ -37,7 +38,9 @@ async function readTemplate(stream: AsyncIterable<AiChunk>, layout: PdfTemplateI
       try { value = JSON.parse(fragments.join('')) } catch {
         return { error: 'Return one valid template JSON object.' } as const
       }
-      const result = layout.definitionSchema.safeParse(value)
+      const generated = generation?.schema.safeParse(value)
+      if (generated && !generated.success) return { error: toRetryMessage(generated).slice(0, 800) } as const
+      const result = layout.definitionSchema.safeParse(generation ? generation.toDefinition(generated?.data) : value)
       if (!result.success) return { error: toRetryMessage(result).slice(0, 800) } as const
       if (!meaningfulBody.safeParse(result.data).success) return { error: 'Include at least one block in the body.' } as const
       if (layout.plan(result.data).publishedFileIds.length) return { error: 'Do not introduce a file reference. Use the tenant logo or an image field.' } as const
@@ -53,18 +56,21 @@ export async function proposePdfTemplate(gateway: Gateway, scope: AiGatewayScope
   const context = JSON.stringify({ locale, print: schema.print, form: describeForm(schema, locale, { title }), instruction })
   if (Buffer.byteLength(context) > maxContextBytes) throw new WfError('validation.ai_request', 'The form context is too large for a template proposal')
 
-  const prompt = await loadPrompt(new URL('./prompts/template.generate/1.md', import.meta.url), 'template.generate', 1)
+  const generation = layout.prepareGeneration?.({ locale, schema, title })
+  const version = generation ? 5 : 1
+  const prompt = await loadPrompt(new URL(`./prompts/template.generate/${version}.md`, import.meta.url), 'template.generate', version)
   const attemptScope = { ...scope, prompt: { id: prompt.id, version: prompt.version } }
-  const responseFormat = { type: 'json_schema' as const, schema: jsonObject.parse(layout.definitionSchema.toJSONSchema({ unrepresentable: 'any' })) }
+  const hint = generation?.schema ?? layout.definitionSchema
+  const responseFormat = { type: 'json_schema' as const, schema: jsonObject.parse(hint.toJSONSchema({ unrepresentable: 'any' })) }
   const messages: AiChatRequest['messages'] = [{ role: 'system', content: prompt.text }, { role: 'user', content: context }]
   let feedback: string | undefined
   for (let attempt = 0; attempt < 3; attempt++) {
     signal?.throwIfAborted()
     const result = await readTemplate(gateway.chat(attemptScope, {
-      feature: 'template.generate', stream: false, responseFormat, maxOutputTokens: 4_096,
+      feature: 'template.generate', stream: false, responseFormat, maxOutputTokens: generation ? 900 : 4_096,
       messages: feedback ? [...messages, { role: 'user', content: 'Correct the previous template. ' + feedback }] : messages,
       ...(signal && { signal }),
-    }), layout)
+    }), layout, generation)
     signal?.throwIfAborted()
     if ('definition' in result) return result.definition
     feedback = result.error

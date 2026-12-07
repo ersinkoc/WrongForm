@@ -176,7 +176,7 @@ Düzenleyicide düzenlenebilen her kök alan koşulu için doğal dil iletişim 
 
 Form + talimat ("antetli, resmi yazı biçiminde, sağ üstte tarih ve sayı") → `DesignedTemplate` JSON (vld şemasından JSON Schema ile) → doğrulama → tasarımcıda önizleme ile açılır.
 
-Öneri sunucusu etkin PDF tasarımcısının gerçek VLD şemasını ve bundan üretilen JSON Schema’yı kullanır. Sağlayıcı çıktısı yeniden VLD ile ayrıştırılır ve şablonun varlık planı okunur. Model yalnız kayıtlı form şeması ve talimatı görür. Kullanılabilir bir gövde gerekir. Keyfi yükleme kimliği yerine vitrin logosu ve form alanı bağlamı kullanılır. Üç geçersiz yanıt öneriyi durdurur. Bkz. [ADR 0628](../../adr/0628-ai-pdf-layout-proposal.md).
+Öneri sunucusu etkin PDF tasarımcısının gerçek VLD şemasını ve bundan üretilen JSON Schema’yı kullanır. Sağlayıcı çıktısı yeniden VLD ile ayrıştırılır ve şablonun varlık planı okunur. Model yalnız kayıtlı form şeması ve talimatı görür. Kullanılabilir bir gövde gerekir. Keyfi yükleme kimliği yerine vitrin logosu ve form alanı bağlamı kullanılır. Üç geçersiz yanıt öneriyi durdurur. Bkz. [ADR 0628](../../adr/0628-ai-pdf-layout-proposal.md). Yerleşik tasarımcı serbest biçimli eklenti bloklarını içermeyen bir VLD üretim şeması bildirir. Model yanıtı bu şema, tam yerleşim şeması ve varlık planından birlikte geçer. Bkz. [ADR 0632](../../adr/0632-pdf-layout-ai-schema.md). Yerleşik öneri istemi kompakt bir örnek kullanır. Deneme başına çıktı bütçesi 900 tokendir. Bkz. [ADR 0636](../../adr/0636-compact-pdf-generation.md). Öneri şeması metinler için seçili dilin anahtarını ve ayrı bir dolu açılış başlığını ister. Tasarım katkısı başlığı gövdeye yerleştirir. PDF değerlendirmesi çıktı metnini okur. Bkz. [ADR 0638](../../adr/0638-pdf-generation-localized-opening.md). Beşinci istem tasarımın düz metin başlığı, sayfa biçimi, bölümleri ve mevcut alanlarını alır. Tasarım katkısı bunları başlangıç düzeninden gerçek şablona dönüştürür. Boş bölüm yeni sayfa açmaz. Bkz. [ADR 0641](../../adr/0641-pdf-design-outline.md).
 
 PDF tasarımcısı kayıtlı form revizyonu ve seçili belge diliyle öneri alabilir. Kullanıcı kuruluşta AI kullanabilmeli ve çalışma alanında formu okuyup belge yönetebilmelidir. Yanıt öncesinde revizyon, izin ve tasarımcı katkısının güncelliği yeniden denetlenir. Bkz. [ADR 0629](../../adr/0629-form-pdf-template-ai-route.md).
 
@@ -709,6 +709,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: PDF tasarımcısı, AI talimat iletişim kutusu, Chromium
 - Kabul kriterleri: Yalnız yetkili kullanıcı AI iletişim kutusunu açar. Üretim iptal edilebilir ve öneri açılana kadar tasarım değişmez. Öneri yeni önizlemede görünür ve yalnız yayımlama eylemi bir şablon kaydeder. Eski yayımlanan sürüm değişmez. Mobilde taşma ve klavye odağı kaybı olmaz.
 - Doğrulama: 390 piksel Chromium testi iptal ve klavye odağını doğruladı. Paketli demo ayrı bir düzeni gerçek Chromium ile önizleyip yayımladı ve önceki sürümü korudu. Ortak doğrulamada 2414 genel ve altı süre testi geçti.
+
+### P5-T09d — On PDF tasarım talimatını üretim ve baskıda değerlendir
+- [ ] Durum
+- Bağımlılık: P5-T09a, P5-T09b
+- Referans: §2.4.e, §2.6, ADR 0631
+- Dosyalar: PDF düzen değerlendirmesi, sentetik talimatlar, değerlendirme komutu
+- Kabul kriterleri: On PDF önerisi gerçek katkı ve veritabanı üzerinden şemadan geçer. Chromium her önerinin PDF dosyasını, en az bir görüntülenebilir sayfasını ve okunabilir metnini üretir. Kayıtlı ve gerçek model sonuçları farklı raporlanır. Referans çıktısı başarısız vakaları belirtir.
 
 ### P5-T10 — Submission AI
 - [ ] Durum

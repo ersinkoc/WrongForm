@@ -3,6 +3,7 @@ import type { PdfLayoutAssets, PdfLayoutRenderSource } from '@wrongform/plugin-s
 import { createDesignedTemplateEvaluator } from './evaluate.js'
 import { renderDesignedBody } from './html.js'
 import { designedTemplateSchema } from './model.js'
+import { prepareGeneratedTemplate } from './generate.js'
 import type { DesignedBlock, DesignedTemplate } from './model.js'
 
 function prepareAssets(template: DesignedTemplate): PdfLayoutAssets {
@@ -65,6 +66,6 @@ async function prepareDesign(template: DesignedTemplate, source: PdfLayoutRender
 
 export default defineServer(ctx => {
   ctx.pdfLayouts.register({
-    name: 'designed', definitionSchema: designedTemplateSchema, plan: prepareAssets, render: prepareDesign,
+    name: 'designed', definitionSchema: designedTemplateSchema, prepareGeneration: prepareGeneratedTemplate, plan: prepareAssets, render: prepareDesign,
   })
 })

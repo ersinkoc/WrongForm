@@ -1,0 +1,27 @@
+const applicant = { heading: 'Applicant details', fields: ['applicant', 'department'], columns: 2 }
+
+export const pdfTemplateCases = [
+  { id: 'letterhead', instruction: 'Design a formal letterhead with a document title and the date aligned to the right.',
+    outline: { title: 'Formal request', paper: 'A4', orientation: 'portrait', letterhead: 'Filed 7 December 2026', sections: [applicant] } },
+  { id: 'application', instruction: 'Make a portrait application summary with a two-column grid of application fields.',
+    outline: { title: 'Application summary', paper: 'A4', orientation: 'portrait', sections: [applicant] } },
+  { id: 'handover', instruction: 'Prepare a compact landscape handover sheet with an area to sign.',
+    outline: { title: 'Work handover', paper: 'A4', orientation: 'landscape', sections: [applicant], signature: 'Received by' } },
+  { id: 'wide', instruction: 'Propose a Legal landscape layout for reviewing the applicant details.',
+    outline: { title: 'Applicant overview', paper: 'Legal', orientation: 'landscape', sections: [applicant] } },
+  { id: 'receipt', instruction: 'Create a compact A5 acknowledgement with a short message and a clear separation.',
+    outline: { title: 'Acknowledgement', paper: 'A5', orientation: 'portrait', sections: [{ heading: 'Received', note: 'We received your request.' }] } },
+  { id: 'checklist', instruction: 'Design a checklist cover with a heading and a clearly separated review area.',
+    outline: { title: 'Review checklist', paper: 'A4', orientation: 'portrait',
+      sections: [applicant, { heading: 'Review', note: 'Confirm the required documents are present.' }] } },
+  { id: 'notes', instruction: 'Create a visually quiet document with a title, applicant field and extra space for notes.',
+    outline: { title: 'Review notes', paper: 'A4', orientation: 'portrait', sections: [applicant, { heading: 'Notes' }] } },
+  { id: 'two-pages', instruction: 'Put the overview on the first page and comments on a separate second page.',
+    outline: { title: 'Two-page review', paper: 'A4', orientation: 'portrait',
+      sections: [applicant, { heading: 'Comments', note: 'Record your comments here.', newPage: true }] } },
+  { id: 'columns', instruction: 'Use a balanced two-column section with applicant details on the left and department on the right.',
+    outline: { title: 'Request details', paper: 'A4', orientation: 'portrait', sections: [applicant] } },
+  { id: 'letter', instruction: 'Produce a one-page Letter announcement with a small footer and plenty of whitespace.',
+    outline: { title: 'Intake announcement', paper: 'Letter', orientation: 'portrait',
+      sections: [{ note: 'Review the submitted details before approval.' }], footer: 'Intake office' } },
+]

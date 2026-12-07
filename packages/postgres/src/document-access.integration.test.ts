@@ -361,11 +361,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}), render, rasterize })
       const suggestTemplate = vi.fn<(scope: { prompt?: unknown }, request: AiChatRequest) => AsyncIterable<AiChunk>>(
         async function* (scope, request) {
-          expect(scope.prompt).toEqual({ id: 'template.generate', version: 1 })
+          expect(scope.prompt).toEqual({ id: 'template.generate', version: 5 })
           expect(request.feature).toBe('template.generate')
-          expect(request.responseFormat?.schema.properties).toHaveProperty('body')
-          expect(aiTemplate).toBeDefined()
-          yield { type: 'text', delta: JSON.stringify(aiTemplate) }
+          expect(request.responseFormat?.schema.properties).toHaveProperty('sections')
+          yield { type: 'text', delta: JSON.stringify({ title: 'Tasarıma hazır belge', paper: 'A4', orientation: 'portrait', sections: [] }) }
           yield { type: 'done' }
         })
       const publicUrl = 'https://document-job.example.test'
@@ -661,7 +660,6 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
 
       const aiPath = `/api/v1/forms/${formId}/ai/template`
       const instruction = { rev: 0, locale: 'tr', instruction: 'İki sütunlu teslim belgesi öner.' }
-      const aiTemplate = { ...definition, body: [{ type: 'heading', level: 1, content: { tr: 'Tasarıma hazır belge' } }] }
       expect((await post('template-no-ai', aiPath, instruction)).status).toBe(403)
       await grantRole(['forms:read', 'documents:manage', 'ai:use'])
       expect((await post('template-bad-locale', aiPath, { ...instruction, locale: 'ja' })).status).toBe(422)
@@ -674,7 +672,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       const suggestion = v.object({ rev: v.number(), definition: v.record(v.unknown()) }).parse(await templateSuggestion.json())
       expect(templateSuggestion.status).toBe(200)
       expect(templateSuggestion.headers.get('Cache-Control')).toBe('no-store')
-      expect(suggestion).toEqual({ rev: 0, definition: aiTemplate })
+      expect(suggestion).toMatchObject({ rev: 0, definition: {
+        body: expect.arrayContaining([{ type: 'heading', level: 1, content: { tr: 'Tasarıma hazır belge' } }]),
+      } })
       expect((await preview(suggestion.rev, suggestion.definition)).status).toBe(200)
       expect(v.object({ html: v.string() }).parse(render.mock.lastCall?.[0]).html).toContain('Tasarıma hazır belge')
       expect(await counts()).toEqual(before)

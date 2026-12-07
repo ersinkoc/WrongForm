@@ -1,5 +1,6 @@
 import type { EvaluationScope, ExprFunctionDef, FieldData, FormState } from '@wrongform/engine'
 import type { FieldPrintValue, FormSchema, FormValues, PrintSettings, Text } from '@wrongform/schema'
+import type { PdfLayoutEditorForm } from './builder.js'
 import type { EventData } from './events.js'
 import type { NotifyMessage, NotifyResult } from './facades.js'
 import type { VldSchema } from './types.js'
@@ -186,6 +187,10 @@ export interface PdfLayoutRenderSource extends PdfElementRenderModel {
 export interface PdfLayoutDef<Definition = unknown> {
   readonly name: string
   readonly definitionSchema: VldSchema<Definition>
+  prepareGeneration?(form: PdfLayoutEditorForm): {
+    readonly schema: VldSchema<unknown>
+    toDefinition(input: unknown): NoInfer<Definition>
+  }
   plan(definition: NoInfer<Definition>): PdfLayoutAssets
   render(definition: NoInfer<Definition>, source: PdfLayoutRenderSource): PdfRenderInput | Promise<PdfRenderInput>
 }

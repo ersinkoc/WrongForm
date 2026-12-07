@@ -38,7 +38,7 @@ const elements: readonly PdfLayoutElementEditor[] = [{
 }]
 
 function Fixture({ save }: { readonly save: (definition: Record<string, unknown>) => void }) {
-  const [definition, setDefinition] = useState(() => startPdfLayout(form))
+  const [definition, setDefinition] = useState<Record<string, unknown>>(() => startPdfLayout(form))
   return <PdfLayoutEditor {...form} definition={definition} contentLocale="tr" elements={elements} onChange={next => {
     setDefinition(next)
     save(next)

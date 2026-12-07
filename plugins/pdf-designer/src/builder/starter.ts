@@ -1,10 +1,11 @@
 import { printableFieldNodes as printableFields } from '@wrongform/plugin-sdk/client'
 import type { PdfLayoutEditorForm } from '@wrongform/plugin-sdk/client'
 import { designedTemplateSchema } from '../model.js'
+import type { DesignedTemplate } from '../model.js'
 
 export { printableFields }
 
-export function startPdfLayout({ title, schema }: PdfLayoutEditorForm): Record<string, unknown> {
+export function startPdfLayout({ title, schema }: PdfLayoutEditorForm): DesignedTemplate {
   const language = schema.settings.defaultLocale
   const keys = printableFields(schema).slice(0, 8).map(field => field.key)
   return designedTemplateSchema.parse({
