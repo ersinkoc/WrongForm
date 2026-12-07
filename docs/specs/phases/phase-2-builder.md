@@ -203,6 +203,7 @@ interface BuilderStore {
 - **Doğrulama koşulu:** İsteğe bağlı koşulu alan ve karşılaştırma seçerek veya WFX ile ayarla. Boş koşul her zaman uygulanır. Bkz. [ADR 0235](../../adr/0235-conditional-field-validation.md).
 - **Hesaplanan doğrulama sınırı:** İfade desteği bildiren tek sayısal parametre sabit değer veya WFX olabilir. Bkz. [ADR 0236](../../adr/0236-validation-parameters-from-answers.md).
 - **Çeviri modu:** inspector ve canvas'ta iki dil yan yana; eksik çeviri listesi.
+- **Form ayarları:** Doldurma ayarları, e-posta bildirimleri ve diller aynı Radix iletişim kutusunun sekmelerinde açılır. Sekme geçişi pencere açık kaldığı sürece form girişlerini korur. Kayıt veya kapatma odağı Form ayarları düğmesine döndürür. Tuvalde sayfalar ve doğrudan düzenleme eylemleri görünür kalır. Bkz. [ADR 0620](../../adr/0620-builder-form-settings-dialog.md).
 - **Form dilleri:** Tasarımda formun dillerini ve varsayılan dilini göster. Kullanıma açılan dil, önizlemede hemen seçilebilir. Eşzamanlı eklemeler ortak listede korunur. Bkz. [ADR 0203](../../adr/0203-add-form-languages.md).
 - **Sayfa çevirileri:** Form dilleri dialogunda etkin sayfanın başlık, açıklama ve alan metinlerini hedef dile çevir. Kaynak ve hedef masaüstünde yan yana, telefonda alt alta görünür. Bkz. [ADR 0204](../../adr/0204-editor-page-translations.md).
 - **Eklenti genişletmeleri:** `builderPanels` (sol/sağ panele sekme), `builderLints` (linter kuralları), `palette.add`.
@@ -1177,6 +1178,13 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - İş: Üretim import map'te doğrulanmış içerik özetini URL'ye ekle.
 - Kabul kriterleri: Aynı paket sürümüne ait önceki baytlar Chrome önbelleğindeyken güncel editör açılır. Yanlış özet reddedilir. Doğru özet bütünlük denetimini ve değişmez önbelleği korur.
 - Doğrulama: Canlı önceki önbellekte SRI reddi yeniden üretildi. Düzeltmeden sonra 13 HTTP, Chromium ve PostgreSQL testi, 1.709 genel test, SDK API raporu ve Compose Chromium SMTP smoke geçti.
+
+### P2-T08bc — Form ayarlarını editörün tek penceresinde topla
+- [ ] Durum
+- Bağımlılık: P2-T08az, P2-T09c
+- Referans: §2.6, ADR 0620
+- Dosyalar: Builder tuval araç çubuğu, Radix ayar paneli, yönetim çevirileri, Chromium testleri
+- Kabul kriterleri: Doldurma, bildirimler ve dillere aynı düğmeden klavyeyle erişilir. Ayar girişleri sekme değişince kaybolmaz. Kapatınca tetikleyici odaktadır. 390 pikselde pencere ve tuval yatay taşmaz. Mevcut çeviri ve ayar kaydetme akışları çalışır.
 
 ### P2-T09 — Inspector ve çeviri modu
 - [x] Durum

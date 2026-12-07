@@ -1,7 +1,7 @@
 import { formSettingsSchema, nodesInScope } from '@wrongform/builder-core'
 import type { FieldNode, FormSchema, Op } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
-import { AddIcon, Button, Checkbox, CloseIcon, Combobox, Dialog, Field, IconButton, Input, MailIcon, Select, Switch } from '@wrongform/ui'
+import { AddIcon, Button, Checkbox, CloseIcon, Combobox, Dialog, Field, IconButton, Input, Select, Switch } from '@wrongform/ui'
 import type { ChoiceOption } from '@wrongform/ui'
 import { useEffect, useId, useRef, useState } from 'react'
 
@@ -90,7 +90,7 @@ function useDirectory(load: NotificationDirectoryLoader | undefined) {
     retry: () => { setResult(undefined); setAttempt(value => value + 1) } }
 }
 
-function SettingsForm({ schema, locale, label, t, loadDirectory, save, close }: NotificationSettingsProps & { readonly close: () => void }) {
+export function NotificationSettings({ schema, locale, label, t, loadDirectory, save, close }: NotificationSettingsProps & { readonly close: () => void }) {
   const [original, setOriginal] = useState(() => schema.settings.notifications)
   const [receipt, setReceipt] = useState(() => original?.respondentReceipt ?? receiptDefaults)
   const [team, setTeam] = useState(() => original?.team ?? teamDefaults)
@@ -241,18 +241,4 @@ function SettingsForm({ schema, locale, label, t, loadDirectory, save, close }: 
         <Button type="submit" disabled={!canSave}>{t('builder.notificationSave')}</Button>}
     </div>
   </form>
-}
-
-export function NotificationSettings(props: NotificationSettingsProps) {
-  const [open, setOpen] = useState(false)
-  return <Dialog.Root open={open} onOpenChange={setOpen}>
-    <Dialog.Trigger asChild><Button variant="secondary"><MailIcon width={17} height={17} />{props.t('builder.notifications')}</Button></Dialog.Trigger>
-    <Dialog.Content className="grid gap-4" portalContainer={document.body}>
-      <header className="grid gap-1">
-        <Dialog.Title>{props.t('builder.notifications')}</Dialog.Title>
-        <Dialog.Description>{props.t('builder.notificationPublish')}</Dialog.Description>
-      </header>
-      <SettingsForm {...props} close={() => { setOpen(false) }} />
-    </Dialog.Content>
-  </Dialog.Root>
 }

@@ -5,7 +5,7 @@ import { expect, test } from 'vitest'
 import { page } from 'vitest/browser'
 import '@wrongform/ui/tokens.css'
 import '@wrongform/ui/styles.css'
-import { RespondentSettings, respondentSettingsOperations } from './respondent-settings.js'
+import { FormSettings } from './form-settings.js'
 
 const schema: FormSchema = {
   schemaVersion: 1, nodes: {}, variables: [], plugins: {},
@@ -24,12 +24,10 @@ test('normalizes the embedded origins in a draft and rejects full page URLs', as
   document.body.append(host)
   const root = createRoot(host)
   let operations: readonly Op[] | undefined
-  flushSync(() => root.render(<RespondentSettings schema={schema} label={() => ''} t={key => key} save={(previous, next) => {
-    operations = respondentSettingsOperations(schema, previous, next)
-    return operations !== undefined
-  }} />))
+  flushSync(() => root.render(<FormSettings schema={schema} latestSchema={() => schema} scope={undefined} checkPrintLabel={() => true}
+    locale="en" label={() => ''} t={key => key} save={ops => { operations = ops }} />))
   try {
-    await page.getByRole('button', { name: 'builder.responseSettings' }).click()
+    await page.getByRole('button', { name: 'builder.formSettings' }).click()
     const origins = page.getByRole('textbox', { name: 'builder.embedOrigins' })
     const save = page.getByRole('button', { name: 'builder.responseSave' })
     await origins.fill('https://www.example.org/page')
@@ -49,14 +47,12 @@ test('sets and removes the response retention rule in the draft', async () => {
   const root = createRoot(host)
   let operations: readonly Op[] | undefined
   function render(draft: FormSchema) {
-    flushSync(() => root.render(<RespondentSettings schema={draft} label={() => ''} t={key => key} save={(previous, next) => {
-      operations = respondentSettingsOperations(draft, previous, next)
-      return operations !== undefined
-    }} />))
+    flushSync(() => root.render(<FormSettings schema={draft} latestSchema={() => draft} scope={undefined} checkPrintLabel={() => true}
+      locale="en" label={() => ''} t={key => key} save={ops => { operations = ops }} />))
   }
   render(schema)
   try {
-    const settings = page.getByRole('button', { name: 'builder.responseSettings' })
+    const settings = page.getByRole('button', { name: 'builder.formSettings' })
     const action = page.getByRole('combobox', { name: 'builder.responseRetentionAction' })
     const save = page.getByRole('button', { name: 'builder.responseSave' })
     await settings.click()

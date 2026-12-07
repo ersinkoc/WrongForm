@@ -1,7 +1,7 @@
 import { hasLocale, localeSchema } from '@wrongform/builder-core'
 import type { FormSchema, Op } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
-import { Badge, Button, Dialog, Field, Input, Select, Tabs, TextIcon } from '@wrongform/ui'
+import { Badge, Button, Field, Input, Select, Tabs } from '@wrongform/ui'
 import { useState } from 'react'
 import { languageName } from './language-name.js'
 import { PageTranslations } from './page-translations.js'
@@ -23,32 +23,17 @@ export function FormLanguages({ scope, checkPrintLabel, t, ...props }: FormLangu
   const [tab, setTab] = useState('languages')
   const canTranslate = scope !== undefined && props.settings.locales.length > 1
   const active = canTranslate ? tab : 'languages'
-  return <Dialog.Root onOpenChange={open => { if (!open) setTab('languages') }}>
-    <Dialog.Trigger asChild><Button variant="secondary">
-      <TextIcon width={16} height={16} />{t('builder.formLanguages')}
-    </Button></Dialog.Trigger>
-    <Dialog.Content portalContainer={document.body}
-      className={active === 'translations' ? '[inline-size:min(54rem,calc(100%-2rem))]!' : undefined}>
-      <header className="grid gap-1">
-        <Dialog.Title>{t('builder.formLanguages')}</Dialog.Title>
-        <Dialog.Description>{t('builder.languageDescription')}</Dialog.Description>
-      </header>
-      <Tabs.Root value={active} onValueChange={setTab} className="grid min-w-0 gap-4">
-        <Tabs.List aria-label={t('builder.formLanguages')}>
-          <Tabs.Trigger value="languages">{t('builder.languagesTab')}</Tabs.Trigger>
-          <Tabs.Trigger value="translations" disabled={!canTranslate}>{t('builder.translationsTab')}</Tabs.Trigger>
-        </Tabs.List>
-        <Tabs.Content value="languages" className="grid min-w-0 gap-4"><LanguageSettings {...props} t={t} /></Tabs.Content>
-        {canTranslate && <Tabs.Content value="translations">
-          <PageTranslations scope={scope} settings={props.settings} checkPrintLabel={checkPrintLabel} t={t}
-            save={op => props.save([op], t('builder.saveTranslation'))} />
-        </Tabs.Content>}
-      </Tabs.Root>
-      <footer className="flex justify-end">
-        <Dialog.Close asChild><Button variant="secondary">{t('settings.close')}</Button></Dialog.Close>
-      </footer>
-    </Dialog.Content>
-  </Dialog.Root>
+  return <Tabs.Root value={active} onValueChange={setTab} className="grid min-w-0 gap-4">
+    <Tabs.List aria-label={t('builder.formLanguages')}>
+      <Tabs.Trigger value="languages">{t('builder.languagesTab')}</Tabs.Trigger>
+      <Tabs.Trigger value="translations" disabled={!canTranslate}>{t('builder.translationsTab')}</Tabs.Trigger>
+    </Tabs.List>
+    <Tabs.Content value="languages" className="grid min-w-0 gap-4"><LanguageSettings {...props} t={t} /></Tabs.Content>
+    {canTranslate && <Tabs.Content value="translations">
+      <PageTranslations scope={scope} settings={props.settings} checkPrintLabel={checkPrintLabel} t={t}
+        save={op => props.save([op], t('builder.saveTranslation'))} />
+    </Tabs.Content>}
+  </Tabs.Root>
 }
 
 function LanguageSettings({ settings: { locales, defaultLocale }, save, t }: FormLanguagesProps) {

@@ -1434,6 +1434,7 @@
   "builder.embedOriginsHelp": "Enter one site origin per line. Leave empty to allow any website. Changes take effect when you publish.",
   "builder.embedOrigins.invalid": "Enter full HTTP or HTTPS origins without a page path, such as https://www.example.org.",
   "builder.embedOrigins.tooMany": "Enter up to {max} different site origins.",
+  "builder.formSettings": "Form settings",
   "builder.responseSettings": "Response settings",
   "builder.notifications": "Email notifications",
   "builder.notificationPublish": "Save these settings to the draft, then publish to apply them to new responses.",

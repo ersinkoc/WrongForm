@@ -1434,6 +1434,7 @@
   "builder.embedOriginsHelp": "Her satıra bir site kaynağı yaz. Boş bırakırsan tüm siteler kabul edilir. Değişiklikler yayımlayınca uygulanır.",
   "builder.embedOrigins.invalid": "Sayfa yolu olmadan tam HTTP veya HTTPS adresi yaz. Örneğin https://www.example.org.",
   "builder.embedOrigins.tooMany": "En fazla {max} farklı site kaynağı yaz.",
+  "builder.formSettings": "Form ayarları",
   "builder.responseSettings": "Doldurma ayarları",
   "builder.notifications": "E-posta bildirimleri",
   "builder.notificationPublish": "Ayarları taslağa kaydedin. Yeni yanıtlara uygulanmaları için formu yayımlayın.",

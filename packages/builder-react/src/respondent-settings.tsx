@@ -127,7 +127,7 @@ function VerificationChannelSettings({ channel, config, fields, label, t, change
   </div>
 }
 
-function SettingsForm({ schema, label, t, save, close }: ResponseSettingsProps & { readonly close: () => void }) {
+export function RespondentSettings({ schema, label, t, save, close }: ResponseSettingsProps & { readonly close: () => void }) {
   const enabledId = useId()
   const emailId = useId()
   const [original, setOriginal] = useState(() => responseOptions(schema))
@@ -229,18 +229,4 @@ function SettingsForm({ schema, label, t, save, close }: ResponseSettingsProps &
         <Button type="submit" disabled={!canSave}>{t('builder.responseSave')}</Button>}
     </div>
   </form>
-}
-
-export function RespondentSettings(props: ResponseSettingsProps) {
-  const [open, setOpen] = useState(false)
-  return <Dialog.Root open={open} onOpenChange={setOpen}>
-    <Dialog.Trigger asChild><Button variant="secondary">{props.t('builder.responseSettings')}</Button></Dialog.Trigger>
-    <Dialog.Content className="grid gap-4" portalContainer={document.body}>
-      <header className="grid gap-1">
-        <Dialog.Title>{props.t('builder.responseSettings')}</Dialog.Title>
-        <Dialog.Description>{props.t('builder.responseSettingsDescription')}</Dialog.Description>
-      </header>
-      <SettingsForm {...props} close={() => { setOpen(false) }} />
-    </Dialog.Content>
-  </Dialog.Root>
 }

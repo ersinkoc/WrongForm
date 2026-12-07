@@ -25,10 +25,8 @@ import type { DatasetLoader } from './dataset-binding.js'
 import type { FieldAction } from './field-panels.js'
 import type { FieldSpan } from './field-resize.js'
 import { FieldTypeSettings } from './field-type.js'
-import { FormLanguages } from './form-languages.js'
-import { NotificationSettings, notificationSettingsOperations } from './notification-settings.js'
+import { FormSettings } from './form-settings.js'
 import type { NotificationDirectoryLoader } from './notification-settings.js'
-import { RespondentSettings, respondentSettingsOperations } from './respondent-settings.js'
 import { languageName } from './language-name.js'
 import { Suggestions } from './lint-panel/suggestions.js'
 import type { LoadBuilderSuggestions } from './lint-panel/suggestions.js'
@@ -712,20 +710,9 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                 </Button>}
                 {edit && page && blockLibrary && <BlockLibrary connection={blockLibrary} selectionCount={selection.length}
                   pack={packSelection} canInsert={canInsertBlock} insert={insertBlock} onSaved={() => bumpBlockEpoch(value => value + 1)} locale={locale} t={t} />}
-                {edit && <RespondentSettings schema={schema} label={label} t={t} save={(previous, next) => {
-                  const ops = respondentSettingsOperations(store.getSnapshot().schema, previous, next)
-                  if (!ops) return false
-                  if (ops.length) save(ops, t('builder.responseSettings'))
-                  return true
-                }} />}
-                {edit && <NotificationSettings schema={schema} label={label} t={t} locale={locale}
-                  {...(loadNotificationDirectory && { loadDirectory: loadNotificationDirectory })} save={(previous, next) => {
-                    const ops = notificationSettingsOperations(store.getSnapshot().schema, previous, next)
-                    if (!ops) return false
-                    if (ops.length) save(ops, t('builder.notifications'))
-                    return true
-                  }} />}
-                {edit && <FormLanguages settings={schema.settings} checkPrintLabel={checkPrintLabel} save={save} t={t}
+                {edit && <FormSettings schema={schema} latestSchema={() => store.getSnapshot().schema} label={label}
+                  checkPrintLabel={checkPrintLabel} save={save} t={t} locale={locale}
+                  {...(loadNotificationDirectory && { loadDirectory: loadNotificationDirectory })}
                   scope={page && { page, position: schema.pages.indexOf(page) + 1, nodes: pageNodes, fields, checkProperty: checkPropertyTranslation }} />}
                 <Button ref={commentButton} variant="secondary" aria-label={t('builder.comments')}
                   aria-description={comments.counts.total ? t('builder.commentOpenCount', { count: comments.counts.total }) : undefined}

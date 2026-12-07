@@ -1,11 +1,12 @@
-import type { FieldNode, FormSchema } from '@wrongform/builder-core'
+import type { FieldNode, FormSchema, Op } from '@wrongform/builder-core'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import '@wrongform/ui/tokens.css'
 import '@wrongform/ui/styles.css'
-import { notificationSettingsOperations, NotificationSettings } from './notification-settings.js'
+import { FormSettings } from './form-settings.js'
+import { notificationSettingsOperations } from './notification-settings.js'
 
 const email: FieldNode = {
   id: 'nd_01', kind: 'field', type: 'core-fields/email', typeVersion: 1, key: 'contact_email',
@@ -31,9 +32,10 @@ function mount(schema = original) {
   const host = document.createElement('main')
   document.body.append(host)
   const root = createRoot(host)
-  const save = vi.fn<(previous: FormSchema['settings']['notifications'], next: NonNullable<FormSchema['settings']['notifications']>) => boolean>(() => true)
+  const save = vi.fn<(operations: readonly Op[], label: string) => void>()
   const loadDirectory = async () => ({ members: [{ value: 'usr_01', label: 'Priya Patel' }], roles: [{ value: 'reviewer', label: 'Reviewers' }] })
-  const render = (next: FormSchema) => flushSync(() => root.render(<NotificationSettings schema={next} locale="en" label={node => node.label?.en ?? node.key}
+  const render = (next: FormSchema) => flushSync(() => root.render(<FormSettings schema={next} latestSchema={() => next} scope={undefined} checkPrintLabel={() => true}
+    locale="en" label={node => node.label?.en ?? ('key' in node ? node.key : '')}
     t={(key, parameters) => parameters?.recipient ? `${key} ${parameters.recipient}` : key} save={save} loadDirectory={loadDirectory} />))
   render(schema)
   return { save, render, dispose() { root.unmount(); host.remove() } }
@@ -42,8 +44,9 @@ function mount(schema = original) {
 test('starts with delivery off and saves receipt routing and deduplicated team recipients', async () => {
   const view = mount()
   try {
-    const trigger = page.getByRole('button', { name: 'builder.notifications' })
+    const trigger = page.getByRole('button', { name: 'builder.formSettings' })
     await trigger.click()
+    await page.getByRole('tab', { name: 'builder.notifications' }).click()
     const receipt = page.getByRole('switch', { name: 'builder.notificationReceiptSwitch' })
     const save = page.getByRole('button', { name: 'builder.notificationSave' })
     await expect.element(receipt).not.toBeChecked()
@@ -73,10 +76,10 @@ test('starts with delivery off and saves receipt routing and deduplicated team r
     await userEvent.keyboard('{ArrowDown}{Enter}')
     await page.getByRole('checkbox', { name: 'builder.notificationTeamAnswers' }).click()
     await save.click()
-    expect(view.save).toHaveBeenCalledExactlyOnceWith(undefined, {
+    expect(view.save).toHaveBeenCalledExactlyOnceWith([{ kind: 'form.set', path: ['settings', 'notifications'], value: {
       respondentReceipt: { enabled: true, emailKey: 'contact_email', includeAnswers: true, includePdf: true },
       team: { recipients: [{ email: 'team@example.test' }, { roleKey: 'reviewer' }, { userId: 'usr_01' }], includeAnswers: true },
-    })
+    } }], 'builder.notifications')
     await expect.element(trigger).toHaveFocus()
   } finally { view.dispose() }
 })
@@ -90,7 +93,8 @@ test('reloads a concurrent change and preserves the existing PDF and unavailable
   const updated = { ...schema, settings: { ...schema.settings, notifications: next } }
   const view = mount(schema)
   try {
-    await page.getByRole('button', { name: 'builder.notifications' }).click()
+    await page.getByRole('button', { name: 'builder.formSettings' }).click()
+    await page.getByRole('tab', { name: 'builder.notifications' }).click()
     view.render(updated)
     await expect.element(page.getByRole('alert')).toHaveTextContent('builder.notificationChanged')
     await page.getByRole('button', { name: 'builder.responseReload' }).click()
@@ -98,7 +102,9 @@ test('reloads a concurrent change and preserves the existing PDF and unavailable
     await page.getByRole('button', { name: 'builder.notificationRemove old@example.test' }).click()
     await page.getByRole('button', { name: 'builder.notificationSave' }).click()
     const amended = { ...next, team: { ...team, recipients: [{ userId: 'usr_missing' }] } }
-    expect(view.save).toHaveBeenCalledExactlyOnceWith(next, amended)
+    expect(view.save).toHaveBeenCalledExactlyOnceWith([
+      { kind: 'form.set', path: ['settings', 'notifications'], value: amended },
+    ], 'builder.notifications')
     expect(notificationSettingsOperations(updated, initial, amended)).toBeUndefined()
     expect(notificationSettingsOperations(updated, next, amended)).toEqual([
       { kind: 'form.set', path: ['settings', 'notifications'], value: amended },
@@ -112,13 +118,14 @@ test('turns off the PDF attachment while the receipt remains on', async () => {
   const prior = { respondentReceipt: { enabled: true, includeAnswers: true, includePdf: true } }
   const view = mount({ ...original, settings: { ...original.settings, notifications: prior } })
   try {
-    await page.getByRole('button', { name: 'builder.notifications' }).click()
+    await page.getByRole('button', { name: 'builder.formSettings' }).click()
+    await page.getByRole('tab', { name: 'builder.notifications' }).click()
     const pdf = page.getByRole('checkbox', { name: 'builder.notificationReceiptPdf' })
     await expect.element(pdf).toBeChecked()
     await pdf.click()
     await page.getByRole('button', { name: 'builder.notificationSave' }).click()
-    expect(view.save).toHaveBeenCalledExactlyOnceWith(prior, {
+    expect(view.save).toHaveBeenCalledExactlyOnceWith([{ kind: 'form.set', path: ['settings', 'notifications'], value: {
       respondentReceipt: { ...prior.respondentReceipt, includePdf: false },
-    })
+    } }], 'builder.notifications')
   } finally { view.dispose() }
 })
