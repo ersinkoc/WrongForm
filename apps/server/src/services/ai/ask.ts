@@ -1,0 +1,131 @@
+import { v } from '@oxog/vld'
+import {
+  aggregateAnswer, aggregateChartSchema, aggregateQuerySchema, aggregateTitle, askAggregateInputSchema, askAggregateResponseSchema,
+} from '@wrongform/builder-core/query'
+import type { AggregateQuery, AskAggregateResponse, QueryField } from '@wrongform/builder-core/query'
+import { can, resolveText, WfError } from '@wrongform/kernel'
+import type { AiChatRequest, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import { formIdSchema } from '../../api/schemas/forms.js'
+import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
+import type { HttpRoute } from '../../http/route.js'
+import { withFormScope } from '../forms/form-access.js'
+import type { FormScope } from '../forms/form-access.js'
+import { loadForm } from '../forms/form-records.js'
+import { submissionAggregateCatalog } from '../submissions/aggregate-catalog.js'
+import type { SubmissionAggregateCatalog, SubmissionAggregateScope } from '../submissions/aggregate-catalog.js'
+import { readSubmissionAggregate } from '../submissions/aggregate-compiler.js'
+import { readSubmissionPublication } from '../submissions/query-catalog.js'
+import type { AiGatewayScope, createAiGateway } from './gateway.js'
+import { loadPrompt } from './versioned-prompt.js'
+
+type Gateway = Pick<ReturnType<typeof createAiGateway>, 'chat'>
+type AskKernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
+type Values = NonNullable<AiChatRequest['responseData']>['values']
+type Column = AskAggregateResponse['columns'][number]
+
+const planSchema = v.strictObject({ query: aggregateQuerySchema, chart: aggregateChartSchema, title: aggregateTitle })
+const answerSchema = v.strictObject({ answer: aggregateAnswer })
+const jsonSchema = v.record(v.string(), v.json())
+const maxInputBytes = 65_536
+const maxOutputBytes = 32_768
+const builtInLabels = new Map<QueryField, { en: string; tr: string }>([
+  ['status', { en: 'Status', tr: 'Durum' }],
+  ['createdAt', { en: 'Submitted', tr: 'Gönderim tarihi' }],
+  ['updatedAt', { en: 'Updated', tr: 'Güncelleme tarihi' }],
+])
+
+async function requestStructured<T>(gateway: Gateway, scope: AiGatewayScope, stage: 'plan' | 'answer',
+  schema: v.Schema<T, unknown, unknown>, values: Values, signal: AbortSignal): Promise<T> {
+  if (Buffer.byteLength(JSON.stringify(values)) > maxInputBytes) {
+    throw new WfError('validation.ai_aggregate_context', stage === 'plan'
+      ? 'The form has too much field metadata for the model' : 'The aggregate result is too large. Ask a narrower question.')
+  }
+  const { text } = await loadPrompt(new URL(`./prompts/data.ask/${stage}/1.md`, import.meta.url), 'data.ask', 1)
+  const stream = gateway.chat(scope, {
+    feature: 'data.ask', messages: [{ role: 'system', content: text }], responseData: { values, sensitive: [] },
+    responseFormat: { type: 'json_schema', schema: jsonSchema.parse(schema.toJSONSchema()) },
+    maxOutputTokens: stage === 'plan' ? 1_800 : 800, stream: false, signal,
+  })
+  const fragments: string[] = []
+  let size = 0
+  for await (const chunk of stream) {
+    if (chunk.type === 'text') {
+      size += Buffer.byteLength(chunk.delta)
+      if (size > maxOutputBytes) throw new WfError('ai.provider_failed', 'The AI provider returned too much data')
+      fragments.push(chunk.delta)
+    } else if (chunk.type === 'done') {
+      try { return schema.parse(JSON.parse(fragments.join(''))) } catch {
+        throw new WfError('ai.provider_failed', 'The AI provider returned an invalid aggregate result')
+      }
+    } else if (chunk.type === 'toolCall') {
+      throw new WfError('ai.provider_failed', 'The AI provider returned an unexpected tool call')
+    }
+  }
+  throw new WfError('ai.provider_failed', 'The AI provider did not complete the request')
+}
+
+async function authorizedForm(tx: SqlExecutor, scope: FormScope, formId: string, previous?: SubmissionAggregateScope) {
+  if (!can(scope.permissions, 'ai:use')) throw new WfError('auth.forbidden', 'AI permission is required in this organization')
+  const { workspaceId, currentVersionId } = await loadForm(tx, scope, formId, 'submissions:read')
+  if (previous && (previous.workspaceId !== workspaceId || previous.versionId !== currentVersionId)) {
+    throw new WfError('conflict.stale', 'The published form has changed. Ask the question again.')
+  }
+  if (!currentVersionId) throw new WfError('conflict.form_unpublished', 'Publish the form before asking about its responses')
+  return { tenantId: scope.tenantId, workspaceId, formId, versionId: currentVersionId }
+}
+
+async function publishedCatalog(tx: SqlExecutor, kernel: AskKernel, form: SubmissionAggregateScope & { versionId: string }, locale: string) {
+  const { schema, fields } = await readSubmissionPublication(tx, kernel, form.tenantId, form.formId, form.versionId)
+  return { catalog: submissionAggregateCatalog(schema, fields, locale), fallback: schema.settings.defaultLocale }
+}
+
+function label(catalog: SubmissionAggregateCatalog, field: QueryField, locale: string, fallback: string) {
+  const entry = catalog.get(field)
+  if (entry?.column.storage === 'value') return resolveText(entry.column.label, locale, fallback) || entry.column.key
+  const builtIn = builtInLabels.get(field)
+  return (locale.toLowerCase().startsWith('tr') ? builtIn?.tr : builtIn?.en) ?? field
+}
+
+function columns(query: AggregateQuery, catalog: SubmissionAggregateCatalog, locale: string, fallback: string): Column[] {
+  return [
+    ...(query.groupBy ?? []).map(({ field }) => ({ key: field, label: label(catalog, field, locale, fallback), role: 'dimension' as const })),
+    ...query.metrics.map(({ as }) => ({ key: as, label: as, role: 'metric' as const })),
+  ]
+}
+
+export function createAskAggregateRoute(kernel: AskKernel, gateway: Gateway): HttpRoute {
+  const withScope = withFormScope(kernel)
+  return jsonBodyRoute({
+    path: '/api/v1/forms/{id}/ai/ask', method: 'post', operationId: 'askFormAggregate',
+    summary: 'Ask about aggregate form responses', authentication: 'required',
+    parameters: [{ in: 'path', name: 'id', required: true, schema: formIdSchema }],
+    body: askAggregateInputSchema, maxBodyBytes: 32_768,
+    responses: { 200: { description: 'Answer and a protected aggregate table', schema: askAggregateResponseSchema } },
+  }, async ({ request, params }, { question }) => {
+    const formId = formIdSchema.parse(params.id)
+    const { scope, form, catalog, fallback } = await withScope(async (tx, scope) => {
+      const form = await authorizedForm(tx, scope, formId)
+      return { form, scope, ...await publishedCatalog(tx, kernel, form, scope.locale) }
+    })
+    const { locale } = scope
+    const available = [...catalog].map(([field, entry]) => ({
+      field, kind: entry.column.kind, label: label(catalog, field, locale, fallback),
+      ...(entry.choices && { options: [...entry.choices].map(([value, label]) => ({ value, label })) }),
+    }))
+    const { query, chart, title } = await requestStructured(gateway, scope, 'plan', planSchema,
+      { question, locale, fields: available }, request.signal)
+
+    const table = await withScope(async (tx, current) => {
+      request.signal.throwIfAborted()
+      const currentForm = await authorizedForm(tx, current, formId, form)
+      const publication = await publishedCatalog(tx, kernel, currentForm, locale)
+      const result = await readSubmissionAggregate(tx, currentForm, publication.catalog, query)
+      return { ...result, columns: columns(query, publication.catalog, locale, publication.fallback) }
+    })
+    const { answer } = await requestStructured(gateway, scope, 'answer', answerSchema,
+      { question, locale, table }, request.signal)
+    await withScope(async (tx, current) => authorizedForm(tx, current, formId, form))
+    request.signal.throwIfAborted()
+    return jsonResponse(askAggregateResponseSchema.parse({ title, chart, answer, ...table }), 200, { 'Cache-Control': 'no-store' })
+  })
+}

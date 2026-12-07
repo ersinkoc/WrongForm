@@ -1,0 +1,131 @@
+import { v } from '@oxog/vld'
+import { createIdentitySessions, createWrongformKernel, emptySchema, newId, parsePluginManifest, runCoreMigrations } from '@wrongform/kernel'
+import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
+import { createAskAggregateRoute, createHttpApp, createSessionAuthenticator, createTenantAi } from '@wrongform/server'
+import { expect, test, vi } from 'vitest'
+import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { withTestDatabase } from './test-database.js'
+
+const plan = { query: { groupBy: [{ field: 'status' }], metrics: [{ op: 'count', as: 'total' }] },
+  chart: 'bar', title: 'Responses by status' }
+const answer = { answer: 'Three responses are new. Small groups were omitted.' }
+const provider = 'fixture-ai'
+const canary = 'private-ask-canary@example.test'
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and runs both aggregate model stages through the tenant gateway', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const masterKey = Buffer.alloc(32, 63)
+    const { database, tenantId, roleId, formId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
+    const schema = emptySchema('en')
+    const versionId = newId('fv')
+    const newerVersion = newId('fv')
+    await pool.query(`
+      INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+      VALUES ($1,$3,$4,1,$5::jsonb,'current','{}',0,'fixture'),($2,$3,$4,2,$5::jsonb,'newer','{}',0,'fixture')
+    `, [versionId, newerVersion, tenantId, formId, schema])
+    const publish = (id: string) => pool.query("UPDATE core.forms SET current_version_id = $1, status = 'published' WHERE tenant_id = $2 AND id = $3",
+      [id, tenantId, formId])
+    await publish(versionId)
+    await pool.query(`
+      INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,status,"values",meta,respondent_email)
+      SELECT row.id,$2,$3,$4,row.ordinal,CASE WHEN row.ordinal <= 3 THEN 'new' ELSE 'closed' END,
+        jsonb_build_object('private', $5::text), '{}', $5
+      FROM unnest($1::text[]) WITH ORDINALITY AS row(id, ordinal)
+    `, [Array.from({ length: 5 }, () => newId('sub')), tenantId, formId, versionId, canary])
+    const setPermissions = (permissions: string[]) =>
+      pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, roleId, permissions])
+    const configured = ['ai:use', 'submissions:read']
+    await setPermissions(configured)
+    await pool.query("UPDATE core.plans SET limits = '{\"aiTokensPerMonth\":200000}' WHERE id = 'realtime-test'")
+    await pool.query("UPDATE core.tenants SET settings = $2::jsonb WHERE id = $1", [tenantId, {
+      ai: { provider: provider + '/chat', model: 'fixture' }, aiPrivacy: { requireLocalForSubmissionData: true },
+    }])
+    await pool.query("INSERT INTO core.plugin_installations (plugin_id, version, status, trust, manifest) VALUES ($1,'1.0.0','installed','core','{}')", [provider])
+    await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true)', [tenantId, provider])
+
+    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    try {
+      kernel.configurations.register(parsePluginManifest({
+        id: provider, version: '1.0.0', engine: '*', trust: 'core', author: 'WrongForm', license: 'MIT',
+        displayName: { en: 'Fixture AI' }, description: { en: 'Provider fixture' }, entries: {}, integrity: {},
+        configScope: 'tenant', config: { type: 'object' },
+      }), v.strictObject({}))
+      let local = false
+      let produce: object[] = [plan, answer]
+      let duringCall: (() => Promise<unknown>) | undefined
+      const chat = vi.fn<(configuration: object, request: AiChatRequest) => AsyncIterable<AiChunk>>(async function* () {
+        await duringCall?.()
+        const reply = produce.shift() ?? expect.unreachable('Expected a recorded reply')
+        yield { type: 'text', delta: JSON.stringify(reply) }
+        yield { type: 'usage', inputTokens: 10, outputTokens: 4 }
+        yield { type: 'done' }
+      })
+      kernel.registries.aiProviders.registerForReload(provider, {
+        name: 'chat', configSchema: v.strictObject({}), async listModels() { return [{ id: 'fixture', jsonSchema: true, local }] }, chat,
+      })
+      const sessions = createIdentitySessions(database, { masterKey })
+      const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
+      const app = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+        routes: [createAskAggregateRoute(kernel, createTenantAi({ database, kernel }))],
+      })
+      const path = `https://forms.example.test/api/v1/forms/${formId}/ai/ask`
+      const ask = (question = 'How many responses are in each status?') => app.fetch(new Request(path, {
+        method: 'POST', headers: { Cookie: cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question }),
+      }))
+
+      await setPermissions(['ai:use'])
+      expect((await ask()).status).toBe(403)
+      expect(chat).not.toHaveBeenCalled()
+      await setPermissions(['submissions:read'])
+      expect((await ask()).status).toBe(403)
+      expect(chat).not.toHaveBeenCalled()
+      await setPermissions(configured)
+      expect((await ask('   ')).status).toBe(422)
+      expect((await ask()).status).toBe(422)
+      expect(chat).not.toHaveBeenCalled()
+      local = true
+      const success = await ask()
+      expect(success.status).toBe(200)
+      expect(success.headers.get('cache-control')).toBe('no-store')
+      expect(await success.json()).toMatchObject({
+        title: plan.title, chart: 'bar', answer: answer.answer, suppressed: true, rows: [{ status: 'New', total: 3 }],
+        columns: [{ key: 'status', role: 'dimension' }, { key: 'total', role: 'metric' }],
+      })
+      expect(chat).toHaveBeenCalledTimes(2)
+      const [planning, explaining] = chat.mock.calls.map(([, request]) => request)
+      expect(planning).toMatchObject({ feature: 'data.ask', responseFormat: { type: 'json_schema' } })
+      expect(explaining).toMatchObject({ feature: 'data.ask', responseFormat: { type: 'json_schema' } })
+      expect(planning?.messages.at(-1)?.content).toContain('"status"')
+      expect(planning?.messages.at(-1)?.content).toContain('"status"')
+      expect(JSON.stringify(explaining?.messages)).not.toMatch(/Closed|respondentEmail|groupBy|private-ask-canary/)
+      expect(JSON.stringify(explaining?.messages)).toContain('New')
+      expect(await pool.query("SELECT count(*)::int AS requests FROM core.ai_usage WHERE tenant_id = $1 AND feature = 'data.ask' AND status = 'completed'", [tenantId]))
+        .toEqual([{ requests: 2 }])
+
+      produce = [{ ...plan, query: { ...plan.query, groupBy: [{ field: 'respondentEmail' }] } }]
+      const disallowed = await ask()
+      expect(disallowed.status).toBe(422)
+      expect(await disallowed.json()).toMatchObject({ code: 'validation.submission_aggregate' })
+      expect(chat).toHaveBeenCalledTimes(3)
+
+      produce = [plan, answer]
+      duringCall = () => publish(newerVersion)
+      const stale = await ask()
+      expect(stale.status).toBe(409)
+      expect(await stale.json()).toMatchObject({ code: 'conflict.stale' })
+      expect(chat).toHaveBeenCalledTimes(4)
+
+      await publish(versionId)
+      produce = [plan, answer]
+      duringCall = async () => { if (produce.length === 1) await publish(newerVersion) }
+      const expiredResult = await ask()
+      expect(expiredResult.status).toBe(409)
+      expect(await expiredResult.json()).toMatchObject({ code: 'conflict.stale' })
+      expect(chat).toHaveBeenCalledTimes(6)
+    } finally { await kernel.stop() }
+  })
+}, 20_000)

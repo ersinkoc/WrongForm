@@ -93,6 +93,7 @@ import { createRespondentVerificationRoutes } from './services/respondent/sessio
 import type { VerificationDelivery } from './services/respondent/session-verification-routes.js'
 import { createAiPriceRoutes } from './services/ai/price-routes.js'
 import { createPlatformAiUsageRoute } from './services/ai/platform-usage.js'
+import { createAskAggregateRoute } from './services/ai/ask.js'
 import { createBuilderAiRoutes } from './services/ai/builder-routes.js'
 import { createTenantAi } from './services/ai/tenant-ai.js'
 import { createAiSettingsRoutes } from './services/ai/settings-routes.js'
@@ -395,6 +396,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const submissionGuard = configuredFormSubmissionGuard(kernel, config)
       const endpoint = config.telemetry?.otlpEndpoint
       if (endpoint) telemetry = createHttpTelemetry(endpoint, kernelVersion, () => hookLogger.warn({}, 'HTTP telemetry export failed'))
+      const tenantAi = createTenantAi({ database, kernel })
       const app = createHttpApp({
         version: kernelVersion, readiness: readiness(database, kernel, config, kernel.migrations), rateLimiter, adminSpa, pluginRoutes: kernel,
         ...(telemetry && { telemetry }),
@@ -457,7 +459,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             ...createPrivacyDownloadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl })] : []),
           createSubmissionBulkRoute(kernel), createSubmissionAssigneesRoute(kernel), ...createInboxActionRoutes(kernel),
           ...createSavedViewRoutes(kernel), ...createFormLinkRoutes(kernel, config.publicUrl,
-            platformNotify && { notify: platformNotify, ready: platformNotificationsAvailable }), ...createBuilderAiRoutes(kernel, createTenantAi({ database, kernel })), ...createFormCommentRoutes(kernel), ...createDraftRoutes(kernel), ...createBuilderCatalogRoutes(kernel),
+            platformNotify && { notify: platformNotify, ready: platformNotificationsAvailable }), ...createBuilderAiRoutes(kernel, tenantAi), createAskAggregateRoute(kernel, tenantAi), ...createFormCommentRoutes(kernel), ...createDraftRoutes(kernel), ...createBuilderCatalogRoutes(kernel),
           ...createFormPublicationRoutes(kernel), ...createBlockRoutes(kernel), ...createTemplateRoutes(kernel)],
       })
       const authenticate = createSessionAuthenticator({ sessions, resolvePermissions })

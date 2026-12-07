@@ -83,6 +83,7 @@ export { claimAccessLinkUse, createAccessToken, identifyAccessLink, resolveAcces
 export type { AccessLinkClosedReason, AccessLinkResolution } from './services/links/access-link.js'
 export { createBlockRoutes } from './services/blocks/block-routes.js'
 export { createAiQuota, estimateAiTokens } from './services/ai/quota.js'
+export { createAskAggregateRoute } from './services/ai/ask.js'
 export { createBuilderAiRoutes } from './services/ai/builder-routes.js'
 export { createTenantAi } from './services/ai/tenant-ai.js'
 export { createAiSettingsRoutes } from './services/ai/settings-routes.js'

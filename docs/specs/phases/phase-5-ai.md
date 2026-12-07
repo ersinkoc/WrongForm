@@ -479,7 +479,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T11 — Veriye soru sorma
 - [ ] Durum
-- Bağımlılık: P5-T02, P5-T11a, P5-T11b
+- Bağımlılık: P5-T02, P5-T11a, P5-T11b, P5-T11c
 - Referans: §2.4.g
 - Dosyalar: `packages/schema/src/aggregate.ts`, `apps/server/src/services/submissions/aggregate-compiler.ts`, `apps/server/src/services/ai/ask.ts`, `apps/admin/src/pages/inbox/ask-panel.tsx`
 - İş: toplama dili ve derleyicisi, iki aşamalı çağrı, küçük grup maskesi, grafik çizimi (kendi SVG grafik bileşenlerimiz `packages/ui/src/charts/*`: bar, line, pie, table).
@@ -501,6 +501,15 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - İş: Faz 3 filtre derleyicisini paylaş. Kuruluş, form, çalışma alanı ve güncel yayın kapsamını sunucu belirler. Form alanı kullanılan sorgular güncel yayındaki yanıtlarla sınırlıdır. Silinmiş ve anonimleştirilmiş yanıtları dışla.
 - Kabul kriterleri: Yalnız izinli tarih, sayı, boolean ve sonlu kategoriler kullanılabilir. Kişisel, analitikten hariç ve metin alanları reddedilir. Tarih boyutları UTC'de gruplanır. Bilinmeyen kategori değerleri açığa çıkmaz. Küçük grup ve metrik maskesi sıralama ve sınırdan önce işler. PostgreSQL testi kapsama ve ifşa sınırlarını doğrular.
 - Doğrulama: 35 odaklı sözleşme ve derleyici testi geçti. PostgreSQL üzerinde çalışma alanı, yayın, geçersiz değer, küçük grup ve boş metrik sınırları doğrulandı. 2334 genel test ve altı süre testi geçti.
+
+### P5-T11c — Soru, toplama ve açıklama için kuruluş API’sini bağla
+- [x] Durum
+- Bağımlılık: P5-T11b
+- Referans: §2.4.g, `07 §4.8`, ADR 0603
+- Dosyalar: `apps/server/src/services/ai/ask.ts`, sürümlü istemler, kuruluş sunucu rotası, ortak HTTP sözleşmesi ve PostgreSQL testi
+- İş: Çalışma alanı yetkisini doğrula, sınırlı katalogla sorgu önerisi al, yayımlanmış form kapsamında hesapla ve maskeli sonuçla açıklama üret.
+- Kabul kriterleri: Yalnız yetkili kullanıcı ilk modele ulaşır. İlk çağrıda yanıt değeri ve ikinci çağrıda ham plan veya gizlenen grup bulunmaz. Plan doğrulaması başarısızsa SQL ve açıklama çalışmaz. Yayın veya çalışma alanı değiştiğinde eski sonuç verilmez. İki çağrı da kuruluşun AI ayarı, kotası ve kişisel veri korumasından geçer.
+- Doğrulama: Gerçek PostgreSQL üzerinde iki model aşaması, çalışma alanı ve AI izni, yerel model koşulu, kota kullanımı, gizli değerler ve yayın değişikliği sınandı. 2334 genel test ve altı süre testi geçti.
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [ ] Durum

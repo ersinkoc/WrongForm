@@ -622,7 +622,7 @@ Toplu belge isteği tek bir formda 1–1.000 güncel yanıtı numara sırasıyla
 | `POST /api/v1/forms/:id/ai/translate` | `ai:use` — `{ targetLocales }` → op önerisi |
 | `POST /api/v1/forms/:id/ai/lint` | `ai:use` |
 | `POST /api/v1/submissions/:id/ai/:feature` | `ai:use` — `extract` \| `summarize` \| `classify` |
-| `POST /api/v1/forms/:id/ai/ask` | `ai:use` + `submissions:read` — veriye soru |
+| `POST /api/v1/forms/:id/ai/ask` | Kuruluşta `ai:use` ve formun çalışma alanında `submissions:read` — `{ question }` → `{ title, chart, answer, columns, rows, suppressed }` |
 | `GET /api/v1/ai/jobs/:id` | `ai:use` |
 | `GET/PATCH /api/v1/ai/settings` | `tenant:read` ile oku, `tenant:manage` oturumuyla güncelle |
 | `POST /api/v1/ai/connection?feature=…` | `tenant:manage` oturumu ile varsayılan veya belirtilen özelliğin kayıtlı model bağlantısını denetle |
@@ -631,6 +631,9 @@ Toplu belge isteği tek bir formda 1–1.000 güncel yanıtı numara sırasıyla
 | `GET /api/platform/v1/ai/usage` | Platform yöneticisi. İsteğe bağlı `period=YYYY-MM`, `limit` ve `cursor`. |
 
 Builder AI uçları izin ve gövde kontrolünden sonra `text/event-stream` açar. Her olayda `event` adı ve aynı `type` alanına sahip tek satır JSON `data` bulunur. `attempt` birden başlayan deneme numarasını, `text` sohbet parçasını, `proposal` normal `source: 'ai'` işlemi ile önizleme şemasını taşır. Üretim önerisinin `base` alanı kabul isteğinde gereken başlangıç taslağını tanımlar. Düzenleme ve sohbet önerisindeki `original`, işlemlerin kurulduğu kaynak şemadır. `done` veya kodlu `error` akışı kapatır. Akış sırasında kota, yapılandırma, sağlayıcı, zaman aşımı ve öneri hatası ham sağlayıcı metni olmadan `error` olarak taşınır. İstek iptali sağlayıcıya iletilir. Mevcut formlarda bağlam kayıtlı taslak revizyonundan alınır. Yönetim SDK’sı kuruluş AI isteklerine `X-WF-Tenant` ekler. Üretim boş şemadan başlar. Akış sırasında form veya işlem satırı yazılmaz.
+
+
+Veriye soru ucu yayımlanmış bir forma 1–4.000 karakterlik soru alır. Sonuçta en çok 100 maskelenmiş satır bulunur. Sütunlar `{ key, label, role }` biçimindedir. `role` boyut için `dimension`, metrik için `metric` olur. Hücreler sayı, metin, boolean veya boş değer olabilir. Yanıt önbelleğe alınmaz. İlk model çağrısı soru, dil ve izinli form alanı kataloğuyla bir toplama planı önerir. İkinci çağrı yalnız soru, dil ve maskeli tabloyu alır. Yapılandırılmış katalog ve tablo girdileri ayrı ayrı 65.536 baytla sınırlıdır. Yayın ve çalışma alanı hesaplamadan ve yanıt sunulmadan önce tekrar doğrulanır. Değişen kapsam `409 conflict.stale`, desteklenmeyen derleme planı `422 validation.submission_aggregate` veya `validation.submission_query` döndürür. Bkz. [ADR 0603](../adr/0603-ask-form-aggregates.md).
 
 AI ayarları `selection`, kurulu `providers` ve UTC aylık `usage` döndürür. Her sağlayıcı etkinlik ve bildirilmiş anahtarın mevcut olup olmadığıyla görünür. Kullanım `{ period, usedTokens, limit }` biçimindedir ve `usedTokens` tam sayı dizgesidir. `PATCH`, güncel `If-Match` ile `{ selection, apiKey? }` kabul eder. `selection` etkin katkıyı, modeli ve isteğe bağlı yedek modeli taşır veya AI kapalıyken null olur. Anahtar yazma, eklentide bildirilmiş tenant `api-key` sırrı ve `plugins:manage` ister. Sır ile seçim aynı transaction'da saklanır. Bkz. [ADR 0284](../adr/0284-tenant-ai-settings.md).
 
