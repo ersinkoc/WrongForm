@@ -588,6 +588,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Kabul kriterleri: Yeni alanın geçersiz ayarı VLD düzeltme metnine girer. Yapısal hata kodu ve yolu kısa biçimde gönderilir. Kaydetme ve deneme sınırı aynı kalır.
 - Doğrulama: Öneri döngüsü ve PostgreSQL akışında 10 hedef test geçti. 30 üretim ve 30 düzenlemenin kayıtlı raporu önceki çıktıyla bayt düzeyinde eşleşti. `pnpm verify --maxWorkers=2` ile 2.494 genel test ve altı süre testi geçti.
 
+### P5-T04n — Modelin düz metin önerisinde diğer çevirileri koru
+- [x] Durum
+- Bağımlılık: P5-T04j1
+- Referans: §2.1, §2.6, ADR 0699
+- Dosyalar: builder öneri döngüsü, uygun dil çözümleme ve testler
+- Kabul kriterleri: Etiket, sayfa başlığı ve diğer yerelleştirilebilir alanlarda düz metin etkin dile yazılır. Diğer diller korunur. İstek dili etkin değilse varsayılan dil kullanılır. İlk kez eklenen metin, gerektiğinde varsayılan dilde de aynı değerle başlatılır. Açık dil haritası normal işlem olarak kalır.
+- Doğrulama: Düz metin kullanan gerçek model etiket düzenlemesi ilk denemede eşleşti. 13 odaklı ve PostgreSQL testi geçti. 60 kayıtlı vaka önceki raporla birebir eşleşti. `pnpm verify --maxWorkers=2` ile 2.497 genel test ve altı süre testi geçti.
+
 ### P5-T05 — Kağıttan dijitale
 - [x] Durum
 - Bağımlılık: P5-T03, P5-T04

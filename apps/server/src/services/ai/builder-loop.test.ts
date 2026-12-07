@@ -218,3 +218,36 @@ test('includes field and structure diagnostics when retrying a rejected proposal
   expect(chat.mock.calls[2]?.[1].messages.at(-1)?.content).toEqual(expect.stringContaining('key.duplicate'))
   expect(request.draft.schema.nodes).toEqual({})
 })
+
+test.each([['en', 'en'], ['tr', 'tr'], ['fr', 'en']])('applies plain model text to a supported form language (%s)', async (locale, target) => {
+  const request = input()
+  const original = add('delivery').node
+  const schema: BuilderAiInput['draft']['schema'] = { ...request.draft.schema,
+    settings: { ...request.draft.schema.settings, locales: ['en', 'tr'] },
+    pages: [{ id: 'pg_01', children: ['nd_01'], title: { en: 'Delivery', tr: 'Teslimat' } }],
+    nodes: { nd_01: { ...original, kind: 'field', id: 'nd_01', type: 'sample/text', layout: { span: 12 },
+      label: { en: 'Delivery instructions', tr: 'Teslimat talimatları' } } },
+  }
+  const { run } = fixture(calls({ summary: 'Rename delivery details', ops: [
+    { kind: 'node.set', nodeId: 'nd_01', path: ['label'], value: 'Arrival instructions' },
+    { kind: 'page.set', pageId: 'pg_01', path: ['title'], value: 'Arrival' },
+    { kind: 'node.set', nodeId: 'nd_01', path: ['print', 'label'], value: 'Print label' },
+    { kind: 'node.set', nodeId: 'nd_01', path: ['print', 'label'], value: 'Printed arrival label' },
+    { kind: 'node.set', nodeId: 'nd_01', path: ['help'], value: { en: 'Help', tr: 'Yardım' } },
+  ] }))
+  const events = await collect(run(scope, { ...request, locale, draft: { ...request.draft, schema } }))
+  expect(events.find(event => event.type === 'proposal')).toMatchObject({
+    transaction: { ops: [
+      { op: { path: ['label', target] } }, { op: { path: ['title', target] } },
+      { op: { path: target === 'tr' ? ['print', 'label'] : ['print', 'label', 'en'] } },
+      { op: { path: ['print', 'label', target] } },
+      { op: { path: ['help'] } },
+    ] },
+    preview: {
+      pages: [{ title: { en: 'Delivery', tr: 'Teslimat', [target]: 'Arrival' } }],
+      nodes: { nd_01: { label: { en: 'Delivery instructions', tr: 'Teslimat talimatları', [target]: 'Arrival instructions' },
+        print: { label: { en: 'Print label', [target]: 'Printed arrival label' } }, help: { en: 'Help', tr: 'Yardım' } } },
+    },
+  })
+  expect(schema.nodes.nd_01?.label).toEqual({ en: 'Delivery instructions', tr: 'Teslimat talimatları' })
+})
