@@ -460,12 +460,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Kabul kriterleri: Eval eşikleri (§2.6 tablosu); overlay taslağı Faz 4 editöründe açılır.
 
 ### P5-T05a — Sayfa çıkarımını doğrula ve bitişik tablo parçalarını birleştir
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T01a
 - Referans: §2.4.a, `phase-4 §2.4`, ADR 0616
 - Dosyalar: `apps/server/src/services/ai/digitize/{page-extraction,page-extraction.test}.ts`
 - İş: model çıktı şemasını ve örtüşen tablo parçalarının birleştirme kurallarını tanımla. Sayfa ve kutu kökenini sakla.
 - Kabul kriterleri: Sayfa dışı ve sıfır ölçülü kutular reddedilir. Bitişik, aynı etiket ve sütunlara sahip tablo parçaları tek alan olur. Belirsiz eşleşmeler ayrı kalır. Alan ve sayfa sırası korunur.
+- Doğrulama: Üç odaklı çıkarım testi ve TypeScript denetimi geçti. 2391 genel ve altı süre testi geçti.
 
 ### P5-T06 — Doğal dilde kural ve ifade açıklayıcı
 - [ ] Durum
@@ -494,12 +495,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Üç odaklı model döngüsü ve gerçek PostgreSQL HTTP akışı geçti. 2382 genel test ve altı süre testi geçti.
 
 ### P5-T06c — Kuralı tarif et, incele ve açıkça uygula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T06b
 - Referans: §2.4.b, ADR 0615
 - Dosyalar: builder rule paneli ve `logic/describe-rule.tsx`, ortak AI kural işlem üreticisi, yönetim istemcisi ve yerelleştirme, builder Chromium testleri
 - İş: mevcut mantık ayarında tarif, WFX önizleme ve ayrı uygulama adımı sağla. Taslak revizyonu değişince onayı kapat.
 - Kabul kriterleri: Yalnız yetkili kullanıcı doğal dil işlevini görür. Öneri kaydetmeden okunabilir ve eski öneri uygulanamaz. Kabul sonrası bir `source: ai` işlemi yazılır ve geri alınabilir.
+- Doğrulama: Gerçek PostgreSQL üzerinde üretim ve Vite kipinde iki Chromium akışı önizleme, eski revizyon koruması ve geri almayı doğruladı. 2391 genel ve altı süre testi geçti.
 
 ### P5-T07 — Öneri linter'ı
 - [ ] Durum
@@ -519,12 +521,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Beş odaklı öneri testi, paket yapımı ve manifest denetimi geçti. 2379 genel ve altı süre testi geçti.
 
 ### P5-T07b — Yapısal önerileri açık form taslağında göster
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T07a
 - Referans: §2.4.c, `07 §4.4`, ADR 0612
 - Dosyalar: builder kataloğu ve doğrulanmış eklenti girdileri, admin builder yükleyicisi, `packages/builder-react/src/lint-panel/*`, standart dağıtım ve Chromium entegrasyon testleri
 - İş: doğrulanmış ve etkin builder lint paketlerini form editöründe yükle. Yerel taslak için önerileri Türkçe ve İngilizce göster. Alan ve sayfa hedeflerini mevcut editör gezinmesine bağla.
 - Kabul kriterleri: Etkin kuruluşun önerileri gerçek Chromium akışında görülür, alan etiketinin düzenlenmesiyle kaybolur ve yayın doğrulaması değişmez. Hatalı veya kapalı bir eklenti editörün açılışını engellemez. Model isteği gönderilmez.
+- Doğrulama: Gerçek PostgreSQL üzerinde üretim ve Vite kipinde iki Chromium akışı yeniden denemeyi, canlı taslağı, yetkiyi ve yayın denetiminden bağımsızlığı doğruladı. Yeni kuruluş varsayılanı gerçek PostgreSQL ile sınandı. 2391 genel ve altı süre testi geçti.
 
 ### P5-T08 — Çeviri
 - [ ] Durum
@@ -535,12 +538,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Kabul kriterleri: Interpolasyon korunumu %100 (eval).
 
 ### P5-T08a — Çeviri önerisinde ifade ve bağlantı hedeflerini doğrula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T10
 - Referans: §2.4.d, `04 §2`, ADR 0613
 - Dosyalar: `packages/builder-core/src/ai/{translation-text,translation-text.test,index}.ts`
 - İş: Çeviri döngüsünün yeniden deneme bilgisi ve önizleme denetimi için deterministik karşılaştırmayı paylaş.
 - Kabul kriterleri: Birden çok ve yinelenen interpolasyonlar, tırnaklı WFX ve Markdown bağlantı hedefleri korunur. Dil gereği sıralama değişebilir. Yeni, kayıp veya değişen öğe kendi hatasını verir.
+- Doğrulama: Üçer odaklı test Node ve Chromium’da geçti. 2391 genel ve altı süre testi geçti.
 
 ### P5-T09 — PDF şablonu üretimi
 - [ ] Durum
