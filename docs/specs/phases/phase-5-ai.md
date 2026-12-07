@@ -161,7 +161,7 @@ Düzenleyicide düzenlenebilen her kök alan koşulu için doğal dil iletişim 
 
 #### d) Çeviri (`builder.translate`)
 
-- Hedef diller seçilir; tüm `Text` değerleri (etiket, açıklama, seçenekler, sayfa başlıkları, teşekkür metni, e-posta şablon metinleri formdaysa) 100'lük gruplar halinde çevrilir.
+- Hedef diller seçilir. Çevrilebilir `Text` değerleri her dil için en çok 20 metin içeren gruplarla modele gönderilir.
 - Korunacaklar: `{{ ... }}` interpolasyonları, markdown link hedefleri, tenant sözlüğü (`tenants.settings.ai.glossary: Array<{ source, target, locale }>`).
 - Kuruluş AI ayarlarında yöneticiler hedef dil, kaynak terim ve tercih edilen çeviri girer. Dil ve kaynak terim çifti başına tek karşılık bulunur. Model veya sağlayıcı değiştirildiğinde sözlük korunur. İstem yalnız çevrilen kaynakta bulunan ve hedef dile ait terimleri alır. Bkz. [ADR 0625](../../adr/0625-tenant-translation-glossary.md).
 - Doğrulama: her çeviride interpolasyon sayısı ve içeriği kaynağınkiyle aynı olmalı; değilse o metin tekrar istenir.
@@ -887,12 +887,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Dört gerçek PostgreSQL ve Chromium senaryosu üretim ve Vite kipinde izin, seçili metni önizleme, eski revizyon, kayıt, 390 piksel düzen ve geri almayı doğruladı.
 
 ### P5-T08 — Çeviri
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T03
 - Referans: §2.4.d
 - Dosyalar: `apps/server/src/services/ai/translate.ts`, `packages/builder-react/src/translation/ai-translate.tsx`, sözlük ayar ekranı
 - İş: toplama, gruplama, koruma kuralları, doğrulama, inceleme ekranı, sözlük.
 - Kabul kriterleri: Interpolasyon korunumu %100 (eval).
+- Doğrulama: P5-T08i yerel modelde 900 çeviride %100 ifade ve bağlantı hedefi korunumu sağladı.
 
 ### P5-T08a — Çeviri önerisinde ifade ve bağlantı hedeflerini doğrula
 - [x] Durum
@@ -960,13 +961,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Her koşuda 900 satır ve dokuz kayıtlı istek işlendi. İki JSON ve iki Markdown çıktısı eşleşti, ifade ve bağlantı korunumu %100. Ortak doğrulamada 2408 genel ve altı süre testi geçti.
 
 ### P5-T08i — Üç dilde 900 çeviriyi referans modelde ölç
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T08h, P5-T01
 - Referans: §2.6, ADR 0655
 - Dosyalar: ortak sentetik çeviri seti, özel model koşusu, değerlendirme komutu ve rapor
 - Kabul kriterleri: 300 kaynak metin üç hedef dil için üretim çeviri doğrulamasından geçer. Eksik satırlar başarı sayılmaz. Rapor model özetini, gelen satırları, ifade ve bağlantı korunumunu ve uzunluk uyarılarını gösterir. Kayıtlı koşunun sonuç biçimi korunur.
 
 - Ara doğrulama: İlk 100 satırlık gruplarla yerel referansta dokuz sağlayıcı çağrısı da süreyi doldurdu ve 900 metinde yanıt alınamadı. 20 satırlık yeni grup ayrı ölçülür. [İlk yerel model raporu](../../ai-evals/builder-translate-qwen3-4b-instruct-100-row-baseline.md)
+- Doğrulama: Gerçek PostgreSQL ve yerel Qwen3 4B, 20 metne kadar gruplarla 60 çağrıda 900/900 çeviri üretti. Tüm WFX ifadeleri ve bağlantı hedefleri korundu. Türkçe grupta bir uzunluk uyarısı kaydedildi. [Yerel model raporu](../../ai-evals/builder-translate-qwen3-4b-instruct-20-row-reference.md)
 
 ### P5-T08j — Yerel çeviri üretimini küçük gruplara böl
 - [x] Durum
