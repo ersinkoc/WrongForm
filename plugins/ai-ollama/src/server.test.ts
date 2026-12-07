@@ -2,6 +2,7 @@ import { v } from '@oxog/vld'
 import type { AiChatRequest, AiChunk, OllamaTransport } from '@wrongform/plugin-sdk'
 import { expect, test, vi } from 'vitest'
 import { createOllamaProvider } from './server.js'
+import { builderProposalFormat, readBuilderProposal } from './proposal-format.js'
 
 const request = {
   model: 'fixture:latest', feature: 'builder.chat', stream: false, messages: [{ role: 'user', content: 'Synthetic question' }],
@@ -202,4 +203,80 @@ test('streams split NDJSON frames, accounts for usage and closes invalid streams
   await expect(response()).rejects.toThrow('The local model could not complete the request')
   await expect(response()).rejects.toThrow('The local model could not complete the request')
   await expect(response()).rejects.toMatchObject({ status: 503, message: 'The local model service rejected the request' })
+})
+
+const proposalSchema = v.record(v.string(), v.json()).parse(v.strictObject({
+  summary: v.string(),
+  ops: v.array(v.discriminatedUnion('kind', [
+    v.strictObject({ kind: v.literal('page.set'), pageId: v.string(), path: v.tuple([v.literal('title')]), value: v.json() }),
+    v.strictObject({ kind: v.literal('node.set'), nodeId: v.string(), path: v.tuple([v.literal('label')]), value: v.json() }),
+  ])).min(1).max(3),
+}).toJSONSchema())
+const forcedProposal = {
+  ...builderRequest, stream: true, toolChoice: { name: 'propose_changes' },
+  tools: [{ name: 'propose_changes', description: 'Propose ordered form operations', inputSchema: proposalSchema }],
+} as const
+
+test.each(['builder.generate', 'builder.edit'] as const)('uses the action schema and returns one normal tool call for %s', async feature => {
+  const operation = { pageId: 'pg_01', path: ['title'], value: { en: 'Intake' } }
+  const content = JSON.stringify({ summary: 'Set title', ops: [{ action: 'page.set', arguments: operation }] })
+  const chat = vi.fn<OllamaTransport['chat']>().mockResolvedValueOnce(contextRejection())
+    .mockResolvedValueOnce(new Response([
+      { done: false, message: { content: content.slice(0, 27) } },
+      { done: true, done_reason: 'stop', message: { content: content.slice(27) }, prompt_eval_count: 7, eval_count: 2 },
+    ].map(line => JSON.stringify(line)).join('\n')))
+  await expect(collect(contextProvider(16_384, chat).chat({}, { ...forcedProposal, feature }))).resolves.toEqual([
+    { type: 'usage', inputTokens: 7, outputTokens: 2 },
+    { type: 'toolCall', id: 'ollama-proposal', name: 'propose_changes',
+      inputDelta: JSON.stringify({ summary: 'Set title', ops: [{ ...operation, kind: 'page.set' }] }) },
+    { type: 'done' },
+  ])
+  const [first, options] = chat.mock.calls[0] ?? []
+  expect(first).not.toHaveProperty('tools')
+  expect(first).toHaveProperty('format.properties.ops.maxItems', 3)
+  expect(first).toHaveProperty('format.properties.ops.items.oneOf.0.properties.action.const', 'page.set')
+  expect(first).toHaveProperty('format.properties.ops.items.oneOf.0.properties.arguments.properties.path.prefixItems')
+  expect(first).not.toHaveProperty('format.properties.ops.items.oneOf.0.properties.arguments.properties.path.items')
+  expect(first).not.toHaveProperty('format.properties.ops.items.oneOf.0.properties.arguments.properties.kind')
+  const alternatives = feature === 'builder.generate' ? 1 : 2
+  expect(first).toHaveProperty('format.properties.ops.items.oneOf.length', alternatives)
+  expect(first).toHaveProperty('options', { num_predict: 4_096, temperature: 0 })
+  expect(chat.mock.calls[1]).toEqual([{ ...first, options: { num_predict: 4_096, temperature: 0, num_ctx: 16_384 } }, options])
+})
+
+test('keeps auto-selected builder chat tools in the native format', async () => {
+  const chat = vi.fn<OllamaTransport['chat']>().mockResolvedValueOnce(new Response('{"done":true}\n'))
+  await expect(collect(contextProvider(16_384, chat).chat({}, { ...forcedProposal, feature: 'builder.chat', toolChoice: 'auto' })))
+    .resolves.toEqual([{ type: 'done' }])
+  expect(chat.mock.calls[0]?.[0]).toHaveProperty('tools.0.function.name', 'propose_changes')
+  expect(chat.mock.calls[0]?.[0]).not.toHaveProperty('format')
+})
+
+test('lets the builder retry a malformed proposal and rejects partial or overlong frames', async () => {
+  const malformed = new Response(JSON.stringify({ done: true, message: { content: '{"summary":"broken","ops":[]}' } }))
+  const partial = new Response(JSON.stringify({ done: false, message: { content: '{"summary":"partial"}' } }))
+  const large = new Response(JSON.stringify({ done: true, message: { content: 'X'.repeat(262_145) } }))
+  const chat = vi.fn<OllamaTransport['chat']>().mockResolvedValueOnce(malformed).mockResolvedValueOnce(partial).mockResolvedValueOnce(large)
+  const propose = () => collect(contextProvider(16_384, chat).chat({}, forcedProposal))
+  await expect(propose()).resolves.toEqual([{ type: 'done' }])
+  await expect(propose()).rejects.toThrow('The local model could not complete the request')
+  await expect(propose()).rejects.toThrow('The local model could not complete the request')
+})
+
+
+test('puts the component first in the model node schema and preserves nested property data', () => {
+  const descriptor = { ...forcedProposal.tools[0], inputSchema: { ...proposalSchema, $defs: {
+    node: { oneOf: [{ type: 'object', properties: { type: { const: 'sample/text' }, props: { type: 'object' } },
+      required: ['type', 'props'] }] },
+  } } }
+  const format = builderProposalFormat({ ...forcedProposal, tools: [descriptor] })
+  expect(format?.schema.$defs).toMatchObject({
+    node: { oneOf: [{ properties: { component: { const: 'sample/text' } }, required: ['component', 'props'] }] },
+  })
+  const raw = { summary: 'Insert field', ops: [{ action: 'node.insert', arguments: {
+    node: { component: 'sample/text', props: { component: 'User data' } },
+  } }] }
+  expect(JSON.parse(readBuilderProposal(JSON.stringify(raw)) ?? '{}')).toMatchObject({
+    ops: [{ kind: 'node.insert', node: { type: 'sample/text', props: { component: 'User data' } } }],
+  })
 })

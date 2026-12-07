@@ -10,6 +10,7 @@ import type { ProposedNode, ProposedOp, ProposedPage } from './tool-schema.js'
 export interface ProposalIds {
   readonly node: () => NodeId
   readonly page: () => PageId
+  readonly existingPage?: (page: PageId) => PageId
 }
 
 export interface AiProposal {
@@ -59,7 +60,10 @@ function resolveTemporaryIds(ops: readonly ProposedOp[], ids: ProposalIds): unkn
     return actual
   }
   function pageId(id: string): PageId {
-    if (!temporaryId.safeParse(id).success) return pageIdSchema.parse(id)
+    if (!temporaryId.safeParse(id).success) {
+      const existing = pageIdSchema.parse(id)
+      return ids.existingPage?.(existing) ?? existing
+    }
     const actual = pages.get(id)
     if (!actual) throw new InvalidProposal('identifiers', `Declare ${id} as a new page before referencing it.`)
     return actual

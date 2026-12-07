@@ -201,6 +201,24 @@ test('does not retry after cancellation while a response is streaming', async ()
   expect(chat).toHaveBeenCalledTimes(1)
 })
 
+test('resolves the model’s initial page reference while keeping the real draft identity', async () => {
+  const request = input('builder.generate')
+  const pageId = 'pg_01M98SNQWNMJSSCPYKYYC2J788'
+  const schema: BuilderAiInput['draft']['schema'] = { ...request.draft.schema, pages: [{ id: pageId, children: [] }] }
+  const { run, chat } = fixture(calls({ summary: 'Contact form', ops: [
+    { kind: 'page.set', pageId: 'pg_01', path: ['title'], value: { en: 'pg_01' } }, add('contact'),
+  ] }))
+  const events = await collect(run(scope, { ...request, draft: { ...request.draft, schema } }))
+  expect(chat.mock.calls[0]?.[1].messages.at(1)?.content).toEqual(expect.stringContaining('pg_01'))
+  expect(chat.mock.calls[0]?.[1].messages.at(1)?.content).not.toEqual(expect.stringContaining(pageId))
+  expect(chat.mock.calls[0]?.[1].tools?.[0]?.inputSchema).toHaveProperty('$defs.pageReference.anyOf.0.const', 'pg_01')
+  expect(events.find(event => event.type === 'proposal')).toMatchObject({
+    base: { pageId }, preview: { pages: [{ id: pageId, title: { en: 'pg_01' } }] },
+    transaction: { ops: [{ op: { pageId } }, { op: { parent: { page: pageId } } }] },
+  })
+  expect(schema.pages[0]?.children).toEqual([])
+})
+
 test('includes field and structure diagnostics when retrying a rejected proposal', async () => {
   const request = input('builder.generate')
   const good = add('contact')
@@ -250,4 +268,17 @@ test.each([['en', 'en'], ['tr', 'tr'], ['fr', 'en']])('applies plain model text 
     },
   })
   expect(schema.nodes.nd_01?.label).toEqual({ en: 'Delivery instructions', tr: 'Teslimat talimatları' })
+})
+
+test('shows localized names from the active model catalog', async () => {
+  const local = createRegistryCatalog(() => new Set(['sample']))
+  const localized = { ...contribution, label: { en: 'Short text', tr: 'Kısa metin' } }
+  local.fields.registerForReload('sample', localized)
+  const chat = vi.fn<(scope: AiGatewayScope, request: AiChatRequest) => AsyncIterable<AiChunk>>(async function* () {
+    yield* calls({ summary: 'Contact form', ops: [add('contact')] })
+  })
+  const run = createBuilderAiLoop({ registries: local, gateway: { chat } })
+  await collect(run(scope, { ...input('builder.generate'), locale: 'tr' }))
+  const context = chat.mock.calls[0]?.[1].messages.at(1)?.content
+  expect(context).toEqual(expect.stringContaining('sample/text kind=field version=1 label="Kısa metin"'))
 })

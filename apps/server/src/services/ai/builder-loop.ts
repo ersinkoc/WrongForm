@@ -1,7 +1,7 @@
 import { toRetryMessage } from '@oxog/vld'
 import { apply, describeForm } from '@wrongform/builder-core'
-import type { BuilderAiEvent as WireEvent, FormSchema, NodeId, NodePath, NodeRegistry, Op, OpError, Text, Transaction } from '@wrongform/builder-core'
-import { aiProposalTool, parseAiProposal } from '@wrongform/builder-core/ai'
+import type { BuilderAiEvent as WireEvent, FormSchema, NodeId, NodePath, NodeRegistry, Op, OpError, PageId, Text, Transaction } from '@wrongform/builder-core'
+import { aiProposalTool, aiProposalToolForPage, parseAiProposal } from '@wrongform/builder-core/ai'
 import { newId, WfError } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk, WrongformKernel } from '@wrongform/kernel'
 import { checkDraftSchema } from '../builder-catalog/draft-check.js'
@@ -16,6 +16,7 @@ const maxAttempts = 3
 const maxOutputTokens = 4_096
 const maxResponseBytes = 262_144
 const ids = { node: () => newId('nd'), page: () => newId('pg') }
+const firstPageReference = 'pg_01' satisfies PageId
 
 type RegistryCatalog = WrongformKernel['registries']
 type ChatTurn = { readonly role: 'user' | 'assistant'; readonly content: string }
@@ -113,10 +114,7 @@ export function createBuilderAiLoop({ gateway, registries }: BuilderAiDependenci
     signal?.throwIfAborted()
     const prompt = await getPrompt(feature)
     const attemptScope = { ...scope, prompt: { id: prompt.id, version: prompt.version } }
-    const { text: catalog, registry } = prepareBuilderCatalog(registries, enabled)
-    const overview = describeForm(draft.schema, locale, {
-      ...(draft.title !== undefined && { title: draft.title }), ...(selection?.length && { focus: { selection, registry } }),
-    })
+    const { text: catalog, registry, modelFields } = prepareBuilderCatalog(registries, enabled, locale)
     const definitions = draftNodeRegistry(registries, enabled)
     const chat = feature === 'builder.chat'
     const pluginTools = chat && input.toolFormId ? await builderToolCatalog(registries.aiTools, scope.tenantId, enabled) : undefined
@@ -125,6 +123,16 @@ export function createBuilderAiLoop({ gateway, registries }: BuilderAiDependenci
     const base = feature === 'builder.generate' && firstPage ? {
       pageId: firstPage.id, locale: draft.schema.settings.defaultLocale, mode: draft.schema.settings.mode,
     } : undefined
+    const modelPage: FormSchema['pages'][number] | undefined = base && firstPage && draft.schema.pages.length === 1
+      && !firstPage.next?.length && Object.keys(draft.schema.nodes).length === 0
+      ? { ...firstPage, id: firstPageReference } : undefined
+    const modelDraft = modelPage ? { ...draft.schema, pages: [modelPage] } : draft.schema
+    const proposalIds = modelPage && base
+      ? { ...ids, existingPage: (page: PageId) => page === firstPageReference ? base.pageId : page } : ids
+    const overview = describeForm(modelDraft, locale, {
+      ...(draft.title !== undefined && { title: draft.title }), ...(selection?.length && { focus: { selection, registry } }),
+    })
+    const proposalTool = modelPage ? aiProposalToolForPage(firstPageReference, modelFields) : aiProposalTool
     const messages: AiChatRequest['messages'][number][] = [
       { role: 'system', content: prompt.text },
       { role: 'user', content: `Form writing language: ${locale}\n\nCatalog:\n${catalog}\n\nExisting form:\n${overview}` },
@@ -138,7 +146,7 @@ export function createBuilderAiLoop({ gateway, registries }: BuilderAiDependenci
       signal?.throwIfAborted()
       const available = !usedTool && number < maxAttempts ? pluginTools : undefined
       const stream = gateway.chat(attemptScope, {
-        feature, messages: [...messages], tools: [aiProposalTool, ...Array.from(available?.values() ?? [], entry => entry.definition)],
+        feature, messages: [...messages], tools: [proposalTool, ...Array.from(available?.values() ?? [], entry => entry.definition)],
         toolChoice: chat ? 'auto' : { name: aiProposalTool.name },
         maxOutputTokens, stream: true, ...(signal && { signal }),
       })
@@ -194,7 +202,7 @@ export function createBuilderAiLoop({ gateway, registries }: BuilderAiDependenci
       let feedback = 'Use exactly one propose_changes call with a summary and ordered operations.'
       if (call && !extraCall && call.name === aiProposalTool.name) {
         const payload = readToolInput(call.input)
-        const proposal = payload && parseAiProposal(payload.value, ids)
+        const proposal = payload && parseAiProposal(payload.value, proposalIds)
         if (proposal?.success) {
           const checked = evaluateDraft(draft.schema, proposal.data.ops, textLocale, definitions, registries, enabled)
           if (typeof checked !== 'string') {

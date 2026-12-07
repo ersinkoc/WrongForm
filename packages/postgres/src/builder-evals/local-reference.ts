@@ -32,6 +32,7 @@ const inputs = [
   new URL('../../../../apps/server/src/services/ai/prompts/builder.generate/1.md', import.meta.url),
   new URL('../../../../apps/server/src/services/ai/prompts/builder.edit/1.md', import.meta.url),
   new URL('../../../../plugins/ai-ollama/src/protocol.ts', import.meta.url),
+  new URL('../../../../plugins/ai-ollama/src/proposal-format.ts', import.meta.url),
   new URL('../../../../plugins/ai-ollama/src/server.ts', import.meta.url),
 ]
 

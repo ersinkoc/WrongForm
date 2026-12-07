@@ -1,7 +1,8 @@
+import { v } from '@oxog/vld'
 import { expect, test } from 'vitest'
 import { opSchema } from '../ops/schemas.js'
 import { parseAiProposal } from './temp-ids.js'
-import { aiProposalTool } from './tool-schema.js'
+import { aiProposalTool, aiProposalToolForPage } from './tool-schema.js'
 
 const section = {
   id: '$new:section', kind: 'section', type: 'sample/section', typeVersion: 1,
@@ -79,4 +80,37 @@ test('rejects duplicate, missing and cross-kind labels, concrete identities for 
   expect(proposal([{ ...page, page: { ...page.page, id: 'pg_01' } }])).toMatchObject({ success: false, error: { stage: 'schema' } })
   expect(proposal([{ kind: 'form.restore', nodes: {} }])).toMatchObject({ success: false, error: { stage: 'schema' } })
   expect(proposal([{ ...insert, index: -1 }])).toMatchObject({ success: false, error: { message: expect.stringContaining('index') } })
+})
+
+test('resolves aliases in existing page references and navigation targets', () => {
+  const parsed = parseAiProposal({ summary: 'Add a page', ops: [
+    { kind: 'page.insert', index: 1, page: { id: '$new:next', children: [], next: [{ when: 'true', goto: 'pg_01' }] } },
+    { kind: 'page.set', pageId: 'pg_01', path: ['title'], value: { en: 'pg_01' } },
+  ] }, { ...ids(), existingPage: page => page === 'pg_01' ? 'pg_01M98SNQWNMJSSCPYKYYC2J788' : page })
+  expect(parsed).toMatchObject({ success: true, data: { ops: [
+    { page: { id: 'pg_P1', next: [{ goto: 'pg_01M98SNQWNMJSSCPYKYYC2J788' }] } }, { pageId: 'pg_01M98SNQWNMJSSCPYKYYC2J788', value: { en: 'pg_01' } },
+  ] } })
+})
+
+
+test('offers only the initial page and temporary page IDs to model generation', () => {
+  const descriptor = aiProposalToolForPage('pg_01').inputSchema
+  expect(descriptor.$defs.pageReference).toMatchObject({
+    anyOf: [{ const: 'pg_01' }, { type: 'string', pattern: expect.stringContaining('$new:') }],
+  })
+  expect(JSON.stringify(descriptor)).toContain('"$ref":"#/$defs/pageReference"')
+})
+
+test('offers known properties for an enabled new field type', () => {
+  const descriptor = aiProposalToolForPage('pg_01', [
+    { type: 'sample/rating', kind: 'field', version: 1, propsSchema: v.strictObject({ max: v.number().int().min(3).max(10) }) },
+    { type: 'sample/text', kind: 'field', version: 2, propsSchema: v.strictObject({}) },
+  ]).inputSchema
+  expect(descriptor.$defs.node).toMatchObject({ oneOf: [
+    { properties: {
+      type: { const: 'sample/rating' }, typeVersion: { const: 1 },
+      props: { additionalProperties: false, properties: { max: { minimum: 3, maximum: 10 } } },
+    } },
+    { properties: { type: { const: 'sample/text' }, typeVersion: { const: 2 }, props: { additionalProperties: false } } },
+  ] })
 })

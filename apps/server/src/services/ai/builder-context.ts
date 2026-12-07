@@ -1,8 +1,10 @@
 import { describeSchema, v } from '@oxog/vld'
 import type { analyzeForm } from '@wrongform/engine'
+import { resolveText, textSchema } from '@wrongform/kernel'
 import type { WrongformKernel } from '@wrongform/kernel'
 import { enabledFields, enabledFunctions, enabledLocaleFieldData, enabledValidators, engineFields } from '../builder-catalog/contributions.js'
 
+const catalogLabel = v.object({ label: textSchema.exactOptional() })
 const aiMetadata = v.object({ description: v.string(), propsHint: v.string().exactOptional() })
 
 function aiDescription(entry: object): string {
@@ -17,14 +19,19 @@ function schemaDescription(schema: Pick<v.Schema<unknown, unknown, unknown>, 'sa
   return describeSchema(schema as v.Schema<unknown, unknown, unknown>)
 }
 
-export function prepareBuilderCatalog(registries: WrongformKernel['registries'], enabled: ReadonlySet<string>) {
+export function prepareBuilderCatalog(registries: WrongformKernel['registries'], enabled: ReadonlySet<string>, locale = 'en') {
   const fields = enabledFields(registries, enabled)
   const functions = enabledFunctions(registries, enabled)
   const validators = enabledValidators(registries, enabled)
   const text = [
     'Field types',
-    ...fields.map(({ entry, kind, version, propsSchema }) =>
-      `${entry.fullName} kind=${kind} version=${version}${aiDescription(entry)}\n${schemaDescription(propsSchema)}`).sort(),
+    ...fields.map(({ entry, kind, version, propsSchema }) => {
+      const fieldLabel = catalogLabel.safeParse(entry).data?.label
+      const label = fieldLabel && resolveText(fieldLabel, locale, 'en')
+      const name = label ? ' label=' + JSON.stringify(label) : ''
+      return entry.fullName + ' kind=' + kind + ' version=' + version + name
+        + aiDescription(entry) + '\n' + schemaDescription(propsSchema)
+    }).sort(),
     'WFX functions',
     ...Array.from(functions, ([name, { signature }]) =>
       `${name} ${JSON.stringify({ ...signature, returns: typeof signature.returns === 'function' ? 'unknown' : signature.returns })}`).sort(),
@@ -38,5 +45,8 @@ export function prepareBuilderCatalog(registries: WrongformKernel['registries'],
     validators,
     fieldData: enabledLocaleFieldData(registries, enabled),
   }
-  return { text, registry }
+  const modelFields = fields.map(({ entry, kind, version, propsSchema }) => ({
+    type: entry.fullName, kind, version, propsSchema,
+  }))
+  return { text, registry, modelFields }
 }

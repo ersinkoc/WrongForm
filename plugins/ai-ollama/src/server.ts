@@ -2,6 +2,7 @@ import { v } from '@oxog/vld'
 import { AiProviderHttpError, defineServer } from '@wrongform/plugin-sdk'
 import type { AiModelInfo, AiProviderDef, OllamaTransport } from '@wrongform/plugin-sdk'
 import { settings } from './config.js'
+import { builderProposalFormat } from './proposal-format.js'
 import { expandedBuilderContext, ollamaChatBody, readOllamaChat } from './protocol.js'
 
 const modelName = v.string().min(1).max(240)
@@ -68,10 +69,11 @@ export function createOllamaProvider(transport: OllamaTransport): AiProviderDef<
         throw new Error('The local model does not support image input')
       }
       if (!target.info.tools && request.tools?.length) throw new Error('The local model does not support tool calls')
-      const body = ollamaChatBody(request)
+      const proposal = builderProposalFormat(request)
+      const body = ollamaChatBody(request, proposal)
       const options = { stream, ...(signal && { signal }) }
       let response = await transport.chat(body, options)
-      const builderTools = body.tools?.length && (feature === 'builder.generate' || feature === 'builder.edit' || feature === 'builder.chat')
+      const builderTools = request.tools?.length && (feature === 'builder.generate' || feature === 'builder.edit' || feature === 'builder.chat')
       if (response.status === 400 && builderTools && request.maxOutputTokens !== undefined) {
         const context = await expandedBuilderContext(response, request.maxOutputTokens, target.modelLimit)
         if (context !== undefined) {
@@ -80,7 +82,7 @@ export function createOllamaProvider(transport: OllamaTransport): AiProviderDef<
         }
       }
       await requireSuccess(response)
-      yield* readOllamaChat(response, stream)
+      yield* readOllamaChat(response, stream, proposal?.toolName)
     },
   }
 }

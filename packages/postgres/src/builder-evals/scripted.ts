@@ -14,12 +14,19 @@ const fieldDefinitions = [
   ['date', 'date'], ['checkbox', 'boolean'], ['radio', 'string'], ['rating', 'number'],
 ] as const
 
+const labels: Readonly<Record<(typeof fieldDefinitions)[number][0], { en: string; tr: string }>> = {
+  text: { en: 'Short text', tr: 'Kısa metin' }, textarea: { en: 'Long text', tr: 'Uzun metin' },
+  email: { en: 'Email address', tr: 'E-posta adresi' }, number: { en: 'Number', tr: 'Sayı' },
+  date: { en: 'Date', tr: 'Tarih' }, checkbox: { en: 'Checkbox', tr: 'Onay kutusu' },
+  radio: { en: 'Single choice', tr: 'Tek seçenek' }, rating: { en: 'Rating', tr: 'Derecelendirme' },
+}
+
 export function createScriptedRegistry() {
   const registries = createRegistryCatalog(() => enabled)
   for (const [name, exprType] of fieldDefinitions) {
     const propsSchema = name === 'radio' ? v.strictObject({ options: v.array(option).min(1) })
       : name === 'rating' ? v.strictObject({ max: v.number().int().min(3).max(10) }) : v.strictObject({})
-    const contribution = { kind: 'field', name, version: 1, propsSchema, exprType, ai: { description: name } }
+    const contribution = { kind: 'field', name, version: 1, propsSchema, exprType, label: labels[name], ai: { description: name } }
     registries.fields.registerForReload(pluginId, contribution)
   }
   const section = { kind: 'section', name: 'section', version: 1, propsSchema: v.strictObject({}),

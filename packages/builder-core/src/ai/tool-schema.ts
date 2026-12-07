@@ -3,6 +3,7 @@ import {
   blockRefSchema, displayNodeSchema, fieldNodeSchema, layoutSchema, navRuleSchema, nodeIdSchema, nodeLogicSchema,
   nodePrintSchema, pageIdSchema, pageSchema, repeatNodeSchema, sectionNodeSchema, textSchema,
 } from '@wrongform/schema'
+import type { Node, PageId } from '@wrongform/schema'
 import { MAX_DRAFT_LABEL_LENGTH, MAX_DRAFT_OPS } from '../client/draft-protocol.js'
 import { editableOpShapes as edit } from '../ops/schemas.js'
 
@@ -87,3 +88,48 @@ export const aiProposalTool = {
   description: 'Propose ordered operations for review. Create nodes and pages with unique $new:labels. Use existing identifiers for existing targets.',
   inputSchema,
 } as const
+
+
+type ProposalCatalogField = {
+  readonly type: string
+  readonly kind: Node['kind']
+  readonly version: number
+  readonly propsSchema: { toJSONSchema(): unknown }
+}
+
+const nodeVariants = v.object({ oneOf: v.array(v.object({ properties: v.object({
+  kind: v.object({ const: v.enum(['field', 'section', 'repeat', 'display']) }).passthrough(),
+}).passthrough() }).passthrough()) })
+
+function hasReferences(value: Json): boolean {
+  if (Array.isArray(value)) return value.some(hasReferences)
+  return value !== null && typeof value === 'object'
+    && (Object.hasOwn(value, '$ref') || Object.values(value).some(hasReferences))
+}
+
+function catalogNodes(fields: readonly ProposalCatalogField[]) {
+  if (!fields.length) return inputSchema.$defs.node
+  const parsed = nodeVariants.safeParse(inputSchema.$defs.node)
+  if (!parsed.success) return inputSchema.$defs.node
+  const variants = new Map(parsed.data.oneOf.map(branch => [branch.properties.kind.const, branch]))
+  const oneOf = fields.flatMap(({ type, kind, version, propsSchema }) => {
+    const branch = variants.get(kind)
+    if (!branch) return []
+    const props = jsonObject.safeParse(propsSchema.toJSONSchema()).data
+    if (props) delete props.$schema
+    return [{ ...branch, properties: { ...branch.properties, type: fragment(v.literal(type)),
+      typeVersion: fragment(v.literal(version)), ...(props && !hasReferences(props) && { props }) } }]
+  })
+  return oneOf.length ? jsonObject.parse({ oneOf }) : inputSchema.$defs.node
+}
+
+export function aiProposalToolForPage(page: PageId, fields: readonly ProposalCatalogField[] = []) {
+  return {
+    ...aiProposalTool,
+    inputSchema: { ...inputSchema, $defs: {
+      ...inputSchema.$defs,
+      pageReference: fragment(v.union([v.literal(page), temporaryId])),
+      node: catalogNodes(fields),
+    } },
+  }
+}

@@ -51,6 +51,8 @@ type AiFeature =
 - Kuruluş ayarları yedek sağlayıcı ve modeli bağımsız seçer ve kayıtlı yedeğin kataloğunu sınar. Eski hedef, varsayılan sağlayıcı değiştiğinde ayrı yedek olarak taşınır. Bkz. [ADR 0585](../../adr/0585-backup-model-settings-ui.md).
 - Her sağlayıcı denemesi `ai_jobs` kaydı taşır. Sunucu kuruluş, istek, özellik, sağlayıcı, model, varsa sürümlü istem kimliği ve başlangıç/bitiş üstverisini saklar. Kota makbuzu aynı kuruluşta işe bağlanır. Bkz. [ADR 0607](../../adr/0607-ai-provider-attempt-records.md).
 
+Ollama, zorunlu form oluşturma ve düzenleme önerilerinde işlem adını argümanlardan önce alan yapılandırılmış yanıt kullanır. Tek boş başlangıç sayfası model için sabit bir başvuru taşır. Yeni alan önerileri etkin tür, sürüm ve ayar şemasıyla sınırlandırılır. Sağlayıcı biçimi, taslak doğrulaması ve kullanıcı incelemesi öncesinde kanonik işlemlere çevrilir. Bkz. [ADR 0692](../../adr/0692-ollama-required-builder-proposal.md), [ADR 0695](../../adr/0695-model-first-page-reference.md), [ADR 0698](../../adr/0698-builder-model-catalog-properties.md) ve [ADR 0700](../../adr/0700-builder-model-field-type-selection.md).
+
 ### 2.2 PII koruması (`ai-pii-guard`)
 
 - `ai.beforeRequest` hook'u: istek içindeki submission değerlerinden `sensitive` alanların ve PII tipli alanların (`email`, `phone`, ülke kimlik numaraları — tip tanımında `pii: true`) değerleri `⟦PII_n⟧` yer tutucularıyla değiştirilir; eşleme istek boyunca bellekte tutulur.
@@ -385,6 +387,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Kabul kriterleri: Ollama’nın reddettiği eğik çizgi kaçışı eşdeğer kalıpla giderilir. Tek ve çift kaçışların eşleşmesi ile kaynak şema korunur.
 - Doğrulama: 14 sağlayıcı ve VLD araç testi geçti. Normal, kaçışlı ve gerçek ters eğik çizgili kalıpların eşleşmesi korundu.
 
+### P5-T01k — Yerel zorunlu form önerisinde işlem adını önce seç
+- [x] Durum
+- Bağımlılık: P5-T01i, P5-T01j
+- Referans: §2.1, §2.4, ADR 0692
+- Dosyalar: Ollama öneri biçimi, taşıma protokolü ve sağlayıcı testleri
+- Kabul kriterleri: Yalnız `builder.generate` ve `builder.edit` için açıkça seçilen `propose_changes` aracı yapılandırılmış öneri biçimini kullanır. İşlemler mevcut taslak doğrulamasına tek öneri olarak ulaşır. Geçersiz ve yarım yanıtlar uygulanmaz. Sohbet, iptal ve bağlam sınırı davranışları çalışır.
+- Doğrulama: Yerel sağlayıcının yapılandırılmış önerisi, gerçek PostgreSQL akışı dahil 38 odaklı testten geçti. Kayıtlı 60 vakanın raporu değişmedi. Tam doğrulamada 2.510 genel ve altı süre testi geçti.
+
 ### P5-T02 — `ai-pii-guard`
 - [x] Durum
 - Bağımlılık: P5-T01, P5-T02a, P5-T02b1, P5-T02b2
@@ -580,6 +590,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Kabul kriterleri: Ollama sağlayıcısının istek seçimi veya builder öneri şeması ve kimlik çözümleyicisi değişirse önceki puanlar yüklenmez. İstemle birlikte birden çok kaynak ayrı ayrı doğrulanır. Aynı kaynaklarla oluşturulan puanlar geri yüklenir.
 - Doğrulama: Dört odaklı test geçti. Kayıtlı 30 üretim ve 30 düzenlemenin JSON raporu önceki koşuyla bayt düzeyinde eşleşti. `pnpm verify --maxWorkers=2` ile 2.483 genel test ve altı süre testi geçti.
 
+### P5-T04k — Boş form üretiminde ilk sayfa başvurusunu sabitle
+- [x] Durum
+- Bağımlılık: P5-T04j1
+- Referans: §2.1, §2.6, ADR 0695
+- Dosyalar: builder model bağlamı, öneri kimlik çözümleyicisi ve testler
+- Kabul kriterleri: Yalnız tek boş sayfayla başlayan üretimde model sabit bir sayfa başvurusu görür ve model şeması mevcut sayfa için yalnız bu başvuruyu sunar. Ekleme, sayfa ayarı ve ilerleme hedefi gerçek sayfaya çözülür. Başlıklardaki metin ve mevcut düzenleme kimlikleri korunur.
+- Doğrulama: Gerçek başlangıç kimliğine çözülen ekleme ve başlık işlemleri sınandı. Yerel modelin üç üretim örneği ilk denemede geçerli öneri döndürdü.
+
 ### P5-T04l — Model düzeltmesine alan ve yapı hata ayrıntısını ekle
 - [x] Durum
 - Bağımlılık: P5-T04j1
@@ -595,6 +613,22 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: builder öneri döngüsü, uygun dil çözümleme ve testler
 - Kabul kriterleri: Etiket, sayfa başlığı ve diğer yerelleştirilebilir alanlarda düz metin etkin dile yazılır. Diğer diller korunur. İstek dili etkin değilse varsayılan dil kullanılır. İlk kez eklenen metin, gerektiğinde varsayılan dilde de aynı değerle başlatılır. Açık dil haritası normal işlem olarak kalır.
 - Doğrulama: Düz metin kullanan gerçek model etiket düzenlemesi ilk denemede eşleşti. 13 odaklı ve PostgreSQL testi geçti. 60 kayıtlı vaka önceki raporla birebir eşleşti. `pnpm verify --maxWorkers=2` ile 2.497 genel test ve altı süre testi geçti.
+
+### P5-T04m — Yeni alan önerisinde etkin katkının ayar şemasını kullan
+- [x] Durum
+- Bağımlılık: P5-T04j1
+- Referans: §2.1, §2.6, ADR 0698
+- Dosyalar: builder model kataloğu, öneri şeması ve testler
+- Kabul kriterleri: Yalnız etkin tip ve sürümler model şemasında sunulur. Bağımsız ayar şeması geçersiz anahtarları engeller. Başvurulu ayarlarda mevcut doğrulama korunur.
+- Doğrulama: Etkin katkıların tür, sürüm ve ayar şemaları birim testlerinde sınandı. Gerçek yerel model altı örneğin tamamında ilk denemede geçerli öneri döndürdü.
+
+### P5-T04o — Yeni alanın tipini ayarlardan önce seç
+- [x] Durum
+- Bağımlılık: P5-T04j1
+- Referans: §2.1, §2.6, ADR 0700
+- Dosyalar: builder model kataloğu, Ollama öneri biçimi ve testler
+- Kabul kriterleri: Alan önerisi tip seçimini ayar nesnesinden ayırır. Model, kullanılabilir alanın yerelleştirilmiş adını görür. Kanonik node ve eklenti doğrulaması korunur.
+- Doğrulama: Türkçe kısa ve uzun metin alanları gerçek modelde doğru tipe döndü. Altı örneğin ikisi beklenen taslakla tam eşleşti. Başlık ve kural doğruluğu P5-T04c2 kapsamında ölçülmeye devam ediyor.
 
 ### P5-T05 — Kağıttan dijitale
 - [x] Durum

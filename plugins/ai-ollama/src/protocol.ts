@@ -1,5 +1,7 @@
 import { v } from '@oxog/vld'
 import type { AiChatRequest, AiChunk } from '@wrongform/plugin-sdk'
+import { readBuilderProposal } from './proposal-format.js'
+import type { builderProposalFormat } from './proposal-format.js'
 
 const text = v.string().nullish()
 const count = v.number().int().min(0).max(2_147_483_647)
@@ -19,6 +21,7 @@ const nestedSchemas = new Set([
   'oneOf', 'prefixItems', 'propertyNames', 'then', 'unevaluatedItems', 'unevaluatedProperties',
 ])
 const maximumLine = 1_048_576
+const maxProposalBytes = 262_144
 
 function failure() { return new Error('The local model could not complete the request') }
 
@@ -70,7 +73,7 @@ export async function expandedBuilderContext(response: Response, maxOutputTokens
   return Math.min(2 ** Math.ceil(Math.log2(required)), limit)
 }
 
-export function ollamaChatBody(request: AiChatRequest & { readonly model: string }) {
+export function ollamaChatBody(request: AiChatRequest & { readonly model: string }, proposal?: ReturnType<typeof builderProposalFormat>) {
   const { model, stream, tools, toolChoice, responseFormat, maxOutputTokens } = request
   const names = new Map<string, string>()
   const messages = request.messages.map(message => {
@@ -93,15 +96,21 @@ export function ollamaChatBody(request: AiChatRequest & { readonly model: string
       }) }),
     }
   })
+  if (proposal) {
+    const initial = messages[0]
+    if (initial?.role === 'system') messages[0] = { ...initial, content: initial.content + '\n\n' + proposal.instruction }
+    else messages.unshift({ role: 'system', content: proposal.instruction })
+  }
   const requestedTools = typeof toolChoice === 'object' ? tools?.filter(entry => entry.name === toolChoice.name) : tools
   if (typeof toolChoice === 'object' && !requestedTools?.length) throw failure()
+  const format = proposal ? compatibleToolSchema(toolParameters.parse(proposal.schema)) : responseFormat?.schema
   return {
     model, stream, messages,
-    ...(requestedTools && { tools: requestedTools.map(({ name, description, inputSchema }) => ({
+    ...(!proposal && requestedTools && { tools: requestedTools.map(({ name, description, inputSchema }) => ({
       type: 'function', function: { name, description, parameters: compatibleToolSchema(toolParameters.parse(inputSchema)) },
     })) }),
-    ...(responseFormat && { format: responseFormat.schema }),
-    ...(maxOutputTokens !== undefined && { options: { num_predict: maxOutputTokens } }),
+    ...(format && { format }),
+    ...(maxOutputTokens !== undefined && { options: { num_predict: maxOutputTokens, ...(proposal && { temperature: 0 }) } }),
   }
 }
 
@@ -138,8 +147,10 @@ async function* singleFrame(response: Response) {
   yield await response.json().catch(() => { throw failure() })
 }
 
-export async function* readOllamaChat(response: Response, stream: boolean): AsyncIterable<AiChunk> {
+export async function* readOllamaChat(response: Response, stream: boolean, proposalName?: string): AsyncIterable<AiChunk> {
   const calls = new Set<string>()
+  const proposalParts: string[] = []
+  let proposalBytes = 0
   for await (const raw of stream ? readLines(response) : singleFrame(response)) {
     const parsed = frame.safeParse(raw)
     if (!parsed.success || parsed.data.error || parsed.data.remote_host || parsed.data.remote_model) throw failure()
@@ -148,7 +159,14 @@ export async function* readOllamaChat(response: Response, stream: boolean): Asyn
       yield { type: 'usage', inputTokens: prompt_eval_count ?? 0, outputTokens: eval_count ?? 0 }
     }
     if (done && done_reason && !['stop', 'tool_calls'].includes(done_reason)) throw failure()
-    if (message?.content) yield { type: 'text', delta: message.content }
+    if (proposalName) {
+      if (message?.tool_calls?.length) throw failure()
+      if (message?.content) {
+        proposalBytes += Buffer.byteLength(message.content)
+        if (proposalBytes > maxProposalBytes) throw failure()
+        proposalParts.push(message.content)
+      }
+    } else if (message?.content) yield { type: 'text', delta: message.content }
     for (const call of message?.tool_calls ?? []) {
       const id = call.id || `ollama-call-${calls.size + 1}`
       if (calls.has(id)) throw failure()
@@ -156,6 +174,8 @@ export async function* readOllamaChat(response: Response, stream: boolean): Asyn
       yield { type: 'toolCall', id, name: call.function.name, inputDelta: JSON.stringify(call.function.arguments) }
     }
     if (done) {
+      const inputDelta = proposalName && readBuilderProposal(proposalParts.join(''))
+      if (proposalName && inputDelta) yield { type: 'toolCall', id: 'ollama-proposal', name: proposalName, inputDelta }
       yield { type: 'done' }
       return
     }
