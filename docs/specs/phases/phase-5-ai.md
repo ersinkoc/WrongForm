@@ -1139,6 +1139,6 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 ## 4. Çıkış kapısı
 
 - [ ] §2.6 tablosundaki tüm eval eşikleri referans modelde sağlanıyor; raporlar `docs/ai-evals/` altında.
-- [ ] PII koruma testleri yeşil (P5-T02, P5-T11).
+- [x] PII koruma testleri yeşil (P5-T02, P5-T11). Paketli koruyucu ve PostgreSQL akışında yedi test geçti. 60 kayıtlı toplama vakasının tamamı eşleşti ve sağlayıcı sınırında ham veri işareti görülmedi.
 - [x] Tenant kotası ve maliyet raporu çalışıyor (P5-T12).
 - [ ] Tamamen yerel (Ollama) kurulumda builder AI ve submission AI çalışıyor (eşikler yerel model için ayrı raporlanır).
