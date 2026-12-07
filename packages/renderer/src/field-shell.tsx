@@ -28,7 +28,7 @@ export function FieldShell({ label, description, help, errors = [], required = f
   const error = errors.length > 1
     ? <ul className={styles.errors}>{errors.map((message, index) => <li key={index}>{message}</li>)}</ul>
     : errors[0]
-  return <Field id={input} label={<span id={ids.label}>{label}</span>}
+  return <Field id={input} className={styles.fieldShell} label={<span id={ids.label}>{label}</span>}
     description={details} error={error} required={required}>
     {control => children({ ...control, ids })}
   </Field>

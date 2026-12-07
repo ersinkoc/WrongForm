@@ -166,6 +166,7 @@ interface BuilderStore {
 
 - Oturumu açık kullanıcının giriş bağlantısından dönüşü sunucudan güncel belgeyi ve tenant çalışma zamanı modüllerini yükler. Düzenleyici paketi veya eklenti modülleri yüklenemezse görünür bir kurtarma ekranı sunulur. Kullanıcı aynı formu güncel sayfayla yeniden açabilir veya ayrıntılara dönebilir. Bkz. [ADR 0279](../../adr/0279-editor-load-recovery.md). Üretim editörü, başlangıç belgesindeki form ve tenant kimlikleri eşleştiğinde hazır eklenti haritasını kullanır. Diğer açılışlarda çalışma zamanı haritasını kanonik form adresinden yükler. Bkz. [ADR 0298](../../adr/0298-editor-inline-runtime-map.md). Üretimde eklenti adresi içeriğinin SHA-256 özetini içerir. Bkz. [ADR 0322](../../adr/0322-browser-plugin-content-address.md). Hata ekranı paket, eklenti, form bilgisi, taslak ve gösterim sorunlarına uygun açıklama verir. Bkz. [ADR 0283](../../adr/0283-editor-canonical-document.md).
 - Oturum ve düzenleyici erişimi doğrulandıktan sonra düzenleyici kodu ve taslak yüklenirken aynı duyarlı açılış görünümü gösterilir. Durum metni Türkçe ve İngilizce duyurulur. Form ayrıntıları bağlantısı çalışır. Yer tutucular ekran okuyuculardan gizlenir. Bkz. [ADR 0685](../../adr/0685-editor-loading-view.md).
+- Tasarım tuvalindeki alan kartlarının sağ üst köşesindeki seçim ve taşıma düğmeleri için yalnız etiket satırında yer ayrılır. Alanın denetimi ve açıklaması kart genişliğini kullanır. Bkz. [ADR 0686](../../adr/0686-design-field-card-width.md).
 
 ```
 ┌──────────┬──────────────────────────────────────────────┬──────────────┐
@@ -629,6 +630,14 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - İş: Simge derecelendirmesini erişilebilir yıldız ve kalplerle göster. Puan seçeneklerini genişliğe göre sarılan yatay sıraya al.
 - Kabul kriterleri: 390 px önizlemede beş simge tek sıraya sığar. Seçim ve klavyeyle yön değiştirme dolu simgeleri günceller. Ölçek satıra sarılır ve sıfır puan seçilebilir. Önizleme taslak revizyonunu değiştirmez.
 - Doğrulama: Eklenti conformance, iki Chromium koşusu ve `pnpm verify --maxWorkers=2` ile 1.474 test geçti. Telefon önizlemesinde simge konumları, sarılan sayı satırları, ok tuşuyla değişen puan, seçilen sıfır ve değişmeyen taslak revizyonu doğrulandı. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07a11a — Mobil tasarım kartındaki alan genişliğini koru
+- [x] Durum
+- Bağımlılık: P2-T07a11
+- Referans: §2.6, ADR 0686
+- Dosyalar: renderer alan kabuğu, tasarım kartı stilleri ve Chromium testi
+- Kabul kriterleri: 360–390 piksel mobil tuvalde beş yıldız tek sırada görünür. Uzun alan etiketi taşıma ve seçim düğmelerinin yanında sarılır. Alan denetimi düğmelerin altında başlar.
+- Doğrulama: Üretim Chromium testinde 360, 375 ve 390 pikselde beş yıldız aynı sıraya sığdı. Uzun etiket ile 3 rem tema düğmeleri çakışmadı. `pnpm verify --maxWorkers=2` ile 2.476 genel test ve altı süre testi geçti.
 
 ### P2-T07a12 — E-posta girişi ve hassas alan varsayılanı
 - [x] Durum

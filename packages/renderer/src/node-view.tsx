@@ -133,7 +133,7 @@ function NodeView({ node, state, media, ...scope }: Scope & {
   const label = title || text(field.label) || node.key
   const help = text(node.help)
   const placeholder = text(node.placeholder)
-  return <div inert={mode === 'design'}>
+  return <div className={styles.fieldBody} inert={mode === 'design'}>
     <FieldShell label={label} {...(description && { description })} {...(help && { help })} errors={errors} required={state.required}>
       {({ ids, ...control }) => <>
         {field.render({

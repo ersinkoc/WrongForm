@@ -150,9 +150,17 @@
 }
 
 .designNode[data-compact-tools] > .designTools { position: absolute; inset-block-start: .4rem; inset-inline-end: .4rem; margin: 0; }
-.designNode[data-compact-tools] { padding-block-start: 1.15rem; }
-.designNode[data-compact-tools] > :last-child { padding-inline-end: 2.45rem; }
-.designNode[data-compact-tools][data-move-handle] > :last-child { padding-inline-end: 4.65rem; }
+.designNode[data-compact-tools] { --design-tool-space: 2.45rem; padding-block-start: 1.15rem; }
+.designNode[data-compact-tools][data-move-handle] { --design-tool-space: 4.65rem; }
+.designNode[data-compact-tools] > :last-child:not(.fieldBody) { padding-inline-end: var(--design-tool-space); }
+.designNode[data-compact-tools] > .fieldBody { --design-field-tools: var(--wf-control-size); }
+.designNode[data-compact-tools][data-move-handle] > .fieldBody {
+  --design-field-tools: calc(2 * var(--wf-control-size) + var(--wf-space-2));
+}
+.designNode[data-compact-tools] > .fieldBody > .fieldShell > label {
+  max-inline-size: max(0px, calc(100% - var(--design-field-tools)));
+  min-block-size: max(0px, calc(var(--wf-control-size) - .75rem));
+}
 @media (prefers-reduced-motion: reduce) { .designNode[data-selectable] { transition: none; } }
 
 .presence {

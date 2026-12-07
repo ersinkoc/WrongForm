@@ -5,7 +5,7 @@ import { phoneMetadata } from '@wrongform/plugin-sdk/client'
 import type { FieldRendererProps } from '@wrongform/plugin-sdk/client'
 import { emptySchema, fieldNodeSchema, valueSchema } from '@wrongform/schema'
 import type { FormSchema, Node, PageId } from '@wrongform/schema'
-import { Input } from '@wrongform/ui'
+import { IconButton, Input } from '@wrongform/ui'
 import { Profiler } from 'react'
 import type { ProfilerOnRenderCallback } from 'react'
 import { flushSync } from 'react-dom'
@@ -201,6 +201,38 @@ test('marks added, changed and removed design fields with their accessible label
     }
     view.render('readonly')
     await expect.element(page.getByText('form.designGhost.added')).not.toBeInTheDocument()
+  } finally { view.dispose() }
+})
+
+test('gives a compact design field the full card width below its tools', async () => {
+  const renderer = fixture()
+  const original = renderer.schema.nodes.nd_01 ?? expect.unreachable('Expected the sample field')
+  const title = 'Legal name of the person submitting this request'
+  const schema = { ...renderer.schema, nodes: { ...renderer.schema.nodes, nd_01: { ...original, label: { en: title } } } }
+  const view = mount({ ...renderer, schema }, {
+    onSelect() {},
+    renderFrame: (_node, frame) => frame(<IconButton label="Move field">↕</IconButton>),
+  })
+  try {
+    view.render('design')
+    const form = page.getByRole('main').element()
+    if (!(form instanceof HTMLElement)) throw new Error('Expected the form container')
+    form.style.inlineSize = '296px'
+    form.style.setProperty('--wf-control-size', '3rem')
+    const select = page.getByRole('button', { name: `Select ${title}`, exact: true }).element()
+    const card = select.closest('[data-node-id]')
+    const move = card?.querySelector('[aria-label="Move field"]')
+    const label = card?.querySelector('label')
+    const control = card?.querySelector('input')
+    if (!card || !move || !label || !control) throw new Error('Expected the design card, tools and field')
+    const cardBounds = card.getBoundingClientRect()
+    const controlBounds = control.getBoundingClientRect()
+    const moveBounds = move.getBoundingClientRect()
+    const selectBounds = select.getBoundingClientRect()
+    expect(label.getBoundingClientRect().height).toBeGreaterThan(moveBounds.height)
+    expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(moveBounds.left)
+    expect(controlBounds.top).toBeGreaterThanOrEqual(Math.max(moveBounds.bottom, selectBounds.bottom))
+    expect(cardBounds.right - controlBounds.right).toBeCloseTo(controlBounds.left - cardBounds.left, 0)
   } finally { view.dispose() }
 })
 
