@@ -17,6 +17,7 @@ import type { SubmissionAggregateCatalog, SubmissionAggregateScope } from '../su
 import { CorrectableAggregateOperands, readSubmissionAggregate } from '../submissions/aggregate-compiler.js'
 import { readSubmissionPublication } from '../submissions/query-catalog.js'
 import { aggregatePeriodSchema, applyAggregatePeriod } from './aggregate-period.js'
+import { aggregatePlanVersion } from './aggregate-plan-prompt.js'
 import type { AiGatewayScope, createAiGateway } from './gateway.js'
 import { loadPrompt } from './versioned-prompt.js'
 
@@ -82,12 +83,12 @@ type PlanCorrection = keyof typeof planCorrections
 
 async function requestStructured<T>(gateway: Gateway, scope: AiGatewayScope, stage: 'plan' | 'answer',
   schema: v.Schema<T, unknown, unknown>, values: Values, signal: AbortSignal, correction?: PlanCorrection,
-  outputSchema: v.Schema<unknown, unknown, unknown> = schema): Promise<T> {
+  outputSchema: v.Schema<unknown, unknown, unknown> = schema, planVersion: 6 | 7 = 6): Promise<T> {
   if (Buffer.byteLength(JSON.stringify(values)) > maxInputBytes) {
     throw new WfError('validation.ai_aggregate_context', stage === 'plan'
       ? 'The form has too much field metadata for the model' : 'The aggregate result is too large. Ask a narrower question.')
   }
-  const version = stage === 'plan' ? 6 : 1
+  const version = stage === 'plan' ? planVersion : 1
   const prompt = await loadPrompt(new URL(`./prompts/data.ask/${stage}/${version}.md`, import.meta.url), 'data.ask', version)
   const providerSchema = jsonSchema.parse(outputSchema.toJSONSchema())
   const format = stage === 'plan' ? jsonSchema.parse(operationFirst(providerSchema)) : providerSchema
@@ -193,10 +194,11 @@ export function createAskAggregateRoute(kernel: AskKernel, gateway: Gateway): Ht
         v.strictObject({ mode: v.literal('summary'), calendar: aggregatePeriodSchema, query: calendarSummary, ...planPresentation }),
         v.strictObject({ mode: v.literal('breakdown'), calendar: aggregatePeriodSchema, query: calendarBreakdown, ...planPresentation }),
       ])
-      return { values: { question, locale, fields, calendar }, schema }
+      const version = aggregatePlanVersion(question, source.get('status')?.choices)
+      return { values: { question, locale, fields, calendar }, schema, version }
     }
-    async function readPlan({ values, schema }: ReturnType<typeof planContext>, correction?: PlanCorrection) {
-      const plan = await requestStructured(gateway, scope, 'plan', planSchema, values, request.signal, correction, schema)
+    async function readPlan({ values, schema, version }: ReturnType<typeof planContext>, correction?: PlanCorrection) {
+      const plan = await requestStructured(gateway, scope, 'plan', planSchema, values, request.signal, correction, schema, version)
       const { chart, title } = plan
       const query = plan.period ? applyAggregatePeriod(plan.query, plan.period, calendar.year) : plan.query
       if (!query) throw new InvalidAggregatePlan()

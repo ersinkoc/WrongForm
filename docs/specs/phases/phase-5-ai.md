@@ -235,6 +235,7 @@ Toplama sözleşmesi Faz 3 alan ve filtre adlarını kullanır. En çok iki fark
 - Modelin plan çıktı şeması güncel katalogdaki alan adlarıyla sınırlanır. Sayısal ölçüler sayısal alan seçer. Kategori boyutunda zaman kovası bulunmaz ve tarih boyutunda kova gerekir. Ortak sorgu doğrulaması ve derleyici dönen planı bağımsız olarak denetler. Bkz. [ADR 0689](../../adr/0689-aggregate-catalog-decoding-schema.md).
 - Beşinci istem tek sonuç ile kırılımı ayrı çıktı biçimleriyle ister. Ay, çeyrek veya yıl ayrı bir dönem olarak dönebilir. Sunucu dönemden gönderim zamanı için UTC sınırları üretir. Aynı planda dönem ve ayrı gönderim zamanı filtresi kullanılamaz. Bkz. [ADR 0690](../../adr/0690-aggregate-summary-and-period.md).
 - Altıncı istem ölçüyü işlem adıyla, dönemi ayrı takvim alanıyla ister. Bir takvim dönemi seçildiğinde modelin filtre şemasında gönderim zamanı yer almaz. Gönderim zamanı kırılımları ve takvim dışı filtreler desteklenir. Bkz. [ADR 0694](../../adr/0694-model-aggregate-operator-and-calendar-filters.md).
+- Açık kırılım ve boş alan soruları ile yayındaki durum adı anıldığında, aynı model planı daha ayrıntılı örnekler alır. Tek istatistikler kısa istemi kullanır. Bkz. [ADR 0696](../../adr/0696-aggregate-plan-guidance-selection.md).
 
 ### 2.5 Kota, maliyet, BYOK
 
@@ -1315,6 +1316,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Kabul kriterleri: Model ölçü işlemini `aggregate` alanında seçer ve `calendar` dönemini ayrı bildirir. Takvim döneminde eşzamanlı `createdAt` filtresi model şemasında sunulmaz. Tarih kırılımları ve takvim dışı tarih filtreleri çalışır. İzin, yayın, küçük grup doğrulaması ve eski kayıtlı ölçüm biçimi korunur.
 - Doğrulama: 20 hedef test, SDK API denetimi ve 60 kayıtlı vaka geçti. Kayıtlı JSON önceki sürümle bayt düzeyinde eşleşti. `pnpm verify --maxWorkers=2` ile 2.485 genel test ve altı süre testi geçti. 12 vakalık yerel denemede 10 tablo ve 11 ölçü doğru eşleşti. Gizlilik işareti görülmedi.
 - Yerel ölçüm: 60 istek HTTP 200 döndürdü. 37 tablo ve 57 ölçü eşleşti. Toplam, ortalama, minimum, maksimum veya farklı değer isteyen 30 vakanın ölçüsü doğru seçildi. Üç boş alan sayımı, 16 farklı kırılım ve dört gizlilik bastırma farkı açık kaldı. Sağlayıcı girdilerinde gizlilik işareti kaydedilmedi. [Altıncı istem raporu](../../ai-evals/aggregate-qwen3-4b-instruct-plan-v6.md)
+
+### P5-T11q — Toplama isteminin örneklerini soru bağlamına göre seç
+- [x] Durum
+- Bağımlılık: P5-T11p
+- Referans: §2.4.g, §2.6, ADR 0696
+- Dosyalar: sürümlü model istemi, istem seçimi, HTTP testi ve değerlendirme
+- Kabul kriterleri: Tek sayım ve istatistik kısa istemi kullanır. Açık kırılım, boş alan veya yayındaki durum adı ayrıntılı istemi seçer. İstem sürümü iş kaydına girer. Sorgu doğrulaması, gizlilik ve kayıtlı değerlendirme korunur.
+- Doğrulama: 28 hedef test, SDK API denetimi ve 60 kayıtlı vaka geçti. Kayıtlı JSON önceki sürümle bayt düzeyinde eşleşti. `pnpm verify --maxWorkers=2` ile 2.493 genel test ve altı süre testi geçti. 18 vakalık yerel denemede 17 tablo ve 18 ölçü eşleşti. Gizlilik işareti kaydedilmedi.
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [x] Durum
