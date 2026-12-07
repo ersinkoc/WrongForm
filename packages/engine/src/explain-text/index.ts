@@ -26,8 +26,8 @@ const comparisons = {
 } satisfies Record<string, Record<ComparisonOperator, (value: string) => string>>
 
 const conditions = {
-  en: { truth: 'Always true', falsity: 'Always false', and: 'and', or: 'or', isFilled: 'is filled', isEmpty: 'is empty', not: (text: string) => `not (${text})` },
-  tr: { truth: 'Her zaman doğru', falsity: 'Her zaman yanlış', and: 've', or: 'veya', isFilled: 'dolu', isEmpty: 'boş', not: (text: string) => `(${text}) koşulunun tersi` },
+  en: { truth: 'Always true', falsity: 'Always false', and: 'and', or: 'or', isFilled: 'is filled', isEmpty: 'is empty', not: (text: string) => `not (${text})`, oneOf: (text: string) => `is one of ${text}`, noneOf: (text: string) => `matches none of ${text}` },
+  tr: { truth: 'Her zaman doğru', falsity: 'Her zaman yanlış', and: 've', or: 'veya', isFilled: 'dolu', isEmpty: 'boş', not: (text: string) => `(${text}) koşulunun tersi`, oneOf: (text: string) => `${text} değerlerinden biri`, noneOf: (text: string) => `${text} değerlerinden hiçbiriyle eşleşmiyor` },
 }
 
 type Language = keyof typeof conditions
@@ -53,16 +53,27 @@ function fieldNames(schema: FormSchema, locale: string) {
   }
 }
 
-function scalar(expression: Expression, language: Language): string | undefined {
+type Scalar = string | number | boolean
+
+function literalValue(expression: Expression): Scalar | undefined {
   if (expression.kind === 'unary' && expression.op === '-' && expression.operand.kind === 'literal'
-    && typeof expression.operand.value === 'number') {
-    return scalar({ kind: 'literal', value: -expression.operand.value }, language)
-  }
-  if (expression.kind !== 'literal') return
-  const { value } = expression
+    && typeof expression.operand.value === 'number') return -expression.operand.value
+  if (expression.kind === 'literal' && expression.value !== null) return expression.value
+}
+
+function scalar(value: Scalar, language: Language): string {
   if (typeof value === 'string') return JSON.stringify(value)
   if (typeof value === 'number') return language === 'tr' ? String(value).replace('.', ',') : String(value)
-  if (typeof value === 'boolean') return language === 'tr' ? (value ? 'doğru' : 'yanlış') : String(value)
+  return language === 'tr' ? (value ? 'doğru' : 'yanlış') : String(value)
+}
+
+export function readScalarMembership(expression: Expression) {
+  if (expression.kind !== 'binary' || (expression.op !== 'in' && expression.op !== 'not in') ||
+    expression.left.kind !== 'ref' || expression.right.kind !== 'list' || expression.right.items.length > 12) return
+  const values = expression.right.items.map(literalValue)
+  if (values.length && values.every(value => value !== undefined)) {
+    return { field: expression.left.name, included: expression.op === 'in', values }
+  }
 }
 
 /** Explains a condition without evaluating it. Unsupported ASTs return no explanation. */
@@ -92,12 +103,17 @@ export function explainExpression(ast: Expression, schema: FormSchema, locale: s
       case 'binary': {
         const { op, left, right } = expression
         if (op === 'in' || op === 'not in') {
+          const membership = readScalarMembership(expression)
+          if (membership) {
+            const options = membership.values.map(value => scalar(value, language)).join(', ')
+            return `${name(membership.field)} ${membership.included ? words.oneOf(options) : words.noneOf(options)}`
+          }
           if (left.kind === 'literal' && typeof left.value === 'string' && right.kind === 'ref') {
             return `${name(right.name)} ${comparisons[language][op](JSON.stringify(left.value))}`
           }
         } else if (op === '==' || op === '!=' || op === '<' || op === '<=' || op === '>' || op === '>=') {
-          const value = scalar(right, language)
-          if (left.kind === 'ref' && value !== undefined) return `${name(left.name)} ${comparisons[language][op](value)}`
+          const value = literalValue(right)
+          if (left.kind === 'ref' && value !== undefined) return `${name(left.name)} ${comparisons[language][op](scalar(value, language))}`
         }
         return
       }

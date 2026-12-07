@@ -1,6 +1,6 @@
 import { analyzeForm, parseExpression, parseExpressionWithGroups, printExpression } from '@wrongform/engine'
 import type { EngineRegistry, Expression } from '@wrongform/engine'
-import { explainExpression } from '@wrongform/engine/explain-text'
+import { explainExpression, readScalarMembership } from '@wrongform/engine/explain-text'
 import { choicePropsSchema, newId } from '@wrongform/schema'
 import type { AiRuleProposal, FieldNode, FormSchema, NodeId, Option } from '@wrongform/schema'
 import type { Transaction } from '../ops/types.js'
@@ -67,11 +67,21 @@ export function readVisualRule(source: string): VisualRule | undefined {
   return parsed.success ? readCondition(parsed.data) : undefined
 }
 
+function readScalarGroup(ast: Expression, depth: number): VisualRuleTree | undefined {
+  const membership = readScalarMembership(ast)
+  if (!membership) return
+  const { field, included, values } = membership
+  const conditions = values.map((value): VisualRule => ({ field, operator: included ? '==' : '!=', value }))
+  const [first, second, ...rest] = conditions
+  if (!first || !second) return first
+  if (depth < 2) return { operator: included ? 'or' : 'and', rules: [first, second, ...rest] }
+}
+
 function readTree(expression: Expression, depth: number, groups: ReadonlySet<Expression>): VisualRuleTree | undefined {
   const inversion = expression.kind === 'unary' && expression.op === 'not'
   const ast = inversion ? expression.operand : expression
   const leaf = readCondition(ast)
-  const rule = leaf ?? (ast.kind === 'logical' && depth < 2 ? readGroup(ast, depth, groups) : undefined)
+  const rule = leaf ?? readScalarGroup(ast, depth) ?? (ast.kind === 'logical' && depth < 2 ? readGroup(ast, depth, groups) : undefined)
   if (rule) return inversion ? { ...rule, negated: true } : rule
 }
 

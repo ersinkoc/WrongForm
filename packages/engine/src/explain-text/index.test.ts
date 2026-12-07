@@ -39,6 +39,8 @@ test.each([
   ['age >= 18', '“Age” is at least 18.', '“Yaş” en az 18.'],
   ["'first' in choices", '“Choices” contains "first".', '“Seçimler” "first" değerini içeriyor.'],
   ["'first' not in choices", '“Choices” does not contain "first".', '“Seçimler” "first" değerini içermiyor.'],
+  ['age in [18, 21]', '“Age” is one of 18, 21.', '“Yaş” 18, 21 değerlerinden biri.'],
+  ['age not in [-1.5, 0]', '“Age” matches none of -1.5, 0.', '“Yaş” -1,5, 0 değerlerinden hiçbiriyle eşleşmiyor.'],
   ['isEmpty(choices)', '“Choices” is empty.', '“Seçimler” boş.'],
   ['isFilled(choices)', '“Choices” is filled.', '“Seçimler” dolu.'],
   ['consent == true', '“consent” equals true.', '“consent” doğru değerine eşit.'],
@@ -58,7 +60,7 @@ test('renders nested groups, preserves case and escapes literal controls', () =>
 })
 
 test('returns no partial explanation for an unsupported expression', () => {
-  for (const source of ['age + 1', 'age > max(1, 2)', 'isEmpty($item.age)', 'age >= 18 or sample.accepts(age)']) {
+  for (const source of ['age + 1', 'age > max(1, 2)', 'isEmpty($item.age)', 'age >= 18 or sample.accepts(age)', 'age in [person, 18]', 'age in [null]', 'age in []']) {
     expect(explain(source, 'en')).toBeUndefined()
   }
 })

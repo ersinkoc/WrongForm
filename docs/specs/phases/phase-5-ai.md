@@ -143,7 +143,7 @@ Etkin alan katkılarındaki dijitalleştirme üstverisi çıkarılan tipe uygun 
 
 Kural editöründe "Tarif et" alanı: metin + seçili node bağlamı + `describeForm` → model `{ expression, explanation }` döner → `parse` + `analyzeForm` ile doğrulanır (hata varsa `toRetryMessage` benzeri geri bildirimle en fazla 2 tekrar) → kullanıcıya hem ifade hem **ifadeden geri üretilmiş** açıklama gösterilir (`explainExpression(ast, schema, locale)` — deterministik, AI'sız, kural tabanlı metinleştirme). Kullanıcı onaylayınca `node.set logic.*` op'u.
 
-Görsel düzenleyicinin desteklediği koşullar ve bunların mantıksal grupları Türkçe veya İngilizce açıklanır. Düz alan anahtarları kök kapsamdaki alan etiketine çözülür. Etiket seçili arayüz dilinde yoksa formun varsayılan diline, ardından veri anahtarına dönülür. Aynı etiketle gösterilen alanlarda veri anahtarı da yazılır. Karşılaştırılan metin aynen korunur, mantıksal grupların ve olumsuzlamaların sınırları görünür. Görsel düzenleyici tamamlanan taslağı, ifade sekmesi ise sözdizimi geçerli taslağı açıklar. Desteklenmeyen ifadelerde açıklama bulunmadığı belirtilir; mevcut doğrulama ve kayıt akışı geçerlidir. Açıklayıcı sunucu ve düzenleyici tarafından kullanılabilen ayrı bir engine girişidir. Bkz. [ADR 0608](../../adr/0608-deterministic-rule-explanations.md).
+Görsel düzenleyicinin desteklediği koşullar ve bunların mantıksal grupları Türkçe veya İngilizce açıklanır. Düz alan anahtarları kök kapsamdaki alan etiketine çözülür. Etiket seçili arayüz dilinde yoksa formun varsayılan diline, ardından veri anahtarına dönülür. Aynı etiketle gösterilen alanlarda veri anahtarı da yazılır. Karşılaştırılan metin aynen korunur, mantıksal grupların ve olumsuzlamaların sınırları görünür. Görsel düzenleyici tamamlanan taslağı, ifade sekmesi ise sözdizimi geçerli taslağı açıklar. Desteklenmeyen ifadelerde açıklama bulunmadığı belirtilir; mevcut doğrulama ve kayıt akışı geçerlidir. Açıklayıcı sunucu ve düzenleyici tarafından kullanılabilen ayrı bir engine girişidir. Bkz. [ADR 0608](../../adr/0608-deterministic-rule-explanations.md). Tek bir alanı sabit seçenek listesiyle karşılaştıran `in` ve `not in` koşulları açıklanır. Görsel düzenleyici bunları eşdeğer eşitlik grubu olarak açar. Bkz. [ADR 0658](../../adr/0658-scalar-rule-membership.md).
 
 İfade önerisi için istemci kaydedilen taslak revizyonunu, kök kapsamdaki alanı ve düzenlenen mantık ayarını gönderir. Sunucu aynı kuruluşta `ai:use` ile çalışma alanında `forms:edit` ister. İstek başında ve sonuç dönmeden önce taslak revizyonu doğrulanır. Modelin açıklaması istemciye aktarılmaz. Yalnız yeniden açıklanabilen, etkin alan kataloğuyla tip ve bağımlılık denetiminden geçen görünürlük, zorunluluk, etkinlik ve salt okunurluk koşulları yanıtlanır. Bu uç taslağa yazmaz. Bkz. [ADR 0611](../../adr/0611-ai-field-rule-proposals.md).
 
@@ -738,6 +738,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: Türkçe ve İngilizce kural vakaları, WFX doğruluk tablosu, değerlendirme komutu ve rapor
 - Kabul kriterleri: 80 tarif aynı üretim kural akışından geçer. Her koşul, eşik, karşı örnek ve varsa boş değer için beklenen davranışı taşımalıdır. Aynı davranışı veren farklı ifadeler kabul edilir. Kayıtlı koşu gerçek model puanı olarak raporlanmaz.
 - Ara doğrulama: Üretim kural akışından geçen 80 kayıtlı önerinin tamamı beklenen davranışı verdi. Referans model koşusu ayrı ölçülür.
+
+### P5-T06e — Sabit seçenek üyeliğini açıklayıp görsel kurala aç
+- [x] Durum
+- Bağımlılık: P5-T06a, P5-T06b
+- Referans: §2.4.b, ADR 0658
+- Dosyalar: engine açıklayıcı, görsel kural okuyucusu, AI kural doğrulama testi
+- Kabul kriterleri: Alanın bir sabit listedeki değerlerden biri olup olmadığı iki dilde açıklanır. Görsel kurala dönüştürme boş ve sınır değerlerin davranışını korur. Dinamik değerler ve açıklanamayan listeler mevcut denetimden geçmez.
+- Doğrulama: Engine, görsel kural okuyucusu ve üretim öneri doğrulamasındaki 50 test geçti.
 
 ### P5-T07 — Öneri linter'ı
 - [x] Durum

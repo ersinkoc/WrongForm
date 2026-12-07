@@ -1,3 +1,4 @@
+import { evaluateExpression, parseExpression } from '@wrongform/engine'
 import { expect, test } from 'vitest'
 import { printVisualRuleTree, readVisualRuleTree } from './visual-rule.js'
 import type { VisualRule, VisualRuleTree } from './visual-rule.js'
@@ -43,4 +44,23 @@ test('loads implicit mixed precedence and keeps unsupported expressions in expre
     'priority > 1 and not not isFilled(contact)',
     'true and isFilled(contact)',
   ]) expect(readVisualRuleTree(source)).toBeUndefined()
+})
+
+test('loads static scalar membership as equivalent visual conditions', () => {
+  const included = readVisualRuleTree('priority in [-1, 0, 3]') ?? expect.unreachable()
+  expect(printVisualRuleTree(included)).toBe('priority == -1 or priority == 0 or priority == 3')
+  const excluded = readVisualRuleTree('isFilled(contact) and priority not in [-1, 0]') ?? expect.unreachable()
+  expect(printVisualRuleTree(excluded)).toBe('isFilled(contact) and (priority != -1 and priority != 0)')
+  for (const source of ['priority not in [-1, 0]', 'priority in [-1, 0, 3]', 'priority in [1]']) {
+    const group = readVisualRuleTree(source) ?? expect.unreachable()
+    const original = parseExpression(source)
+    const visible = parseExpression(printVisualRuleTree(group))
+    if (!original.success || !visible.success) return expect.unreachable()
+    for (const priority of [null, -1, 0, 1, 3, 5]) {
+      const options = { values: { priority }, context: {}, locale: 'en', functions: new Map() }
+      expect(evaluateExpression(visible.data, options)).toEqual(evaluateExpression(original.data, options))
+    }
+  }
+  expect(readVisualRuleTree('priority in [quantity, 0]')).toBeUndefined()
+  expect(readVisualRuleTree('priority in [null]')).toBeUndefined()
 })

@@ -59,3 +59,12 @@ test('rejects unknown targets before consulting the provider', async () => {
     .rejects.toMatchObject({ code: 'validation.failed' })
   expect(provider.chat).not.toHaveBeenCalled()
 })
+
+test('accepts and explains scalar choice membership without modifying the model expression', async () => {
+  const expression = 'country in ["DE", "TR", "FR"]'
+  const provider = gateway(JSON.stringify({ expression, explanation: 'Recorded provider promise' }))
+  await expect(proposeBuilderRule(provider, registries, scope, input)).resolves.toEqual({
+    rev: 8, expression, explanation: '“Ülke” "DE", "TR", "FR" değerlerinden biri.',
+  })
+  expect(provider.chat).toHaveBeenCalledTimes(1)
+})
