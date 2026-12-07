@@ -630,6 +630,8 @@ Toplu belge isteği tek bir formda 1–1.000 güncel yanıtı numara sırasıyla
 | `GET/POST /api/v1/forms/:id/ai/chat/threads` | Kullanıcı oturumu, `ai:use` ve formda `forms:read`. Konuşmaları sayfala veya yeni boş konuşma aç. |
 | `POST /api/v1/workspaces/:id/ai/digitize/sources` | `ai:use` + `forms:create` — özel PDF kaynağı |
 | `GET /api/v1/workspaces/:id/ai/digitize/sources/:fileId` | `ai:use` + `forms:create` — kaynak tarama durumu |
+| `POST /api/v1/workspaces/:id/ai/digitize/images` | `ai:use` + `forms:create` — özel PNG, JPEG veya WebP kaynağı |
+| `GET /api/v1/workspaces/:id/ai/digitize/images/:fileId` | `ai:use` + `forms:create` — görsel tarama durumu |
 | `POST /api/v1/ai/digitize` | `ai:use` + çalışma alanında `forms:create`. `{ workspaceId, fileId, locale, mode? }` → iş. |
 | `GET /api/v1/ai/digitize/:id` | Aynı kimlik ve güncel çalışma alanı izinleriyle işin durumu ve varsa öneri. |
 | `GET /api/v1/ai/digitize/:id/events` | Aynı kimlik ve izinlerle sayfa ilerlemesi ve son durum SSE akışı. |
@@ -647,6 +649,8 @@ Toplu belge isteği tek bir formda 1–1.000 güncel yanıtı numara sırasıyla
 | `GET /api/platform/v1/ai/usage` | Platform yöneticisi. İsteğe bağlı `period=YYYY-MM`, `limit` ve `cursor`. |
 
 Dijitalleştirme kaynağı `Content-Type: application/pdf`, kodlanmış `X-WF-Filename` ve `Idempotency-Key` ile 20 MiB'a kadar PDF alır. Başarılı yükleme `{ fileId, name, mime, size, status }` döndürür. Aynı çalışma alanına aynı anahtarla yapılan aynı istek önceki kaydı alır. Özel depo anahtarı yanıta eklenmez. Bkz. [ADR 0642](../adr/0642-private-digitize-pdf-source.md).
+
+Görüntü kaynağı 8 MiB'a kadar PNG, JPEG veya WebP alır. Özel görüntü yükleme akışı dosya türünü doğrular ve görsel üstverisini temizler. Yanıt dosya kimliği ve tarama durumunu taşır. Bkz. [ADR 0651](../adr/0651-private-digitize-images.md).
 
 Dijitalleştirme işi temiz kaynaktan açılır. `Idempotency-Key` ilk kabulün iş kimliğini döndürür ve `Location` durum adresini gösterir. Varsayılan mod `single` olur. Durum `queued`, `running`, `ready` veya `failed` olur. Yanıt artan `revision`, `processedPages` ve sayı bilindiğinde `totalPages` taşır. SSE akışı bağlanırken güncel durumu gönderir. `progress` olayı aynı durum ve ilerleme sayaçlarını taşır. Akış çalışma alanı kapsamını ve oturum ya da API anahtarını yeniden doğrular. Bir bağlantı en çok 25 saniye açık kalır. İstemci yeniden bağlandığında güncel sayfayı alır. Hazır öneri işi başlatan etkin kimliğe durum ucundan verilir. Kuruluş ve kimlik başına beş dakikada 30 iş isteği ve 60 akış bağlantısı kabul edilir. Hata, ham sağlayıcı metni olmadan ürün hata kodu taşır. Bkz. [ADR 0643](../adr/0643-queued-pdf-digitization.md).
 

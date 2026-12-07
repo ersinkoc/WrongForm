@@ -109,7 +109,7 @@ Son altı turun öncesinde kalan görüşmeden, yeni soruyla ortak sözcükleri 
 
 #### a) Kağıttan dijitale (`digitize`)
 
-Girdi: PDF (≤ 20 sayfa), PNG/JPEG/WebP (≤ 10 görüntü) veya DOCX (sadece metin modu; OOXML'den kendi metin çıkarıcımız). PDF ilk olarak yetkili çalışma alanındaki özel kaynak deposuna alınır. Tarama etkinse temiz durumu beklenir. Bkz. [ADR 0642](../../adr/0642-private-digitize-pdf-source.md).
+Girdi: PDF (≤ 20 sayfa), PNG/JPEG/WebP (≤ 10 görüntü) veya DOCX (sadece metin modu; OOXML'den kendi metin çıkarıcımız). PDF ilk olarak yetkili çalışma alanındaki özel kaynak deposuna alınır. Tarama etkinse temiz durumu beklenir. Bkz. [ADR 0642](../../adr/0642-private-digitize-pdf-source.md). PNG, JPEG ve WebP, aynı çalışma alanına ayrı görüntü kaynağı olarak alınır. Bkz. [ADR 0651](../../adr/0651-private-digitize-images.md).
 
 1. PDF → `rasterize` (150 dpi). Kaynak 20 sayfayı aşarsa raster oluşmaz. Yalnız uzun kenarı 2000 pikseli aşan sayfalar orantılı küçültülür. Bkz. [ADR 0637](../../adr/0637-digitize-pdf-rasterization-limits.md).
 2. Sayfa başına vision çağrısı; `responseFormat` JSON Schema (`toJSONSchema(PageExtraction)`):
@@ -622,6 +622,21 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: PDF ve görüntü veri seti, alan eşleme puanı ve değerlendirme komutu
 - Kabul kriterleri: 25 form kendi sentetik kaynaklarından yeniden üretilebilir. Alan F1 ve tip doğruluğu gerçek seçili modelde ölçülür. Kayıtlı koşu ağ sağlayıcısına bağlanmadan puanlama ve yanıt doğrulamasını çalıştırır.
 - Ara doğrulama: Kayıtlı koşu 25 dosya ve 126 etiketle geçti. Kayıtlı rapor gerçek model performansını ölçmez. Referans koşusu yerel görsel sağlayıcıyla çalıştırılıyor.
+
+### P5-T05n1 — Tarama görüntüsünü özel çalışma alanına al
+- [x] Durum
+- Bağımlılık: P5-T05f
+- Referans: §2.4.a, `07 §4.8`, ADR 0651
+- Dosyalar: özel PNG, JPEG ve WebP yükleme uçları, SDK ve PostgreSQL testi
+- Kabul kriterleri: Yalnız yetkili kimlik 8 MiB'a kadar görüntü yükler. Dosya türü doğrulanır, görsel üstverisi temizlenir ve tarama uygulanır. Aynı alan ve anahtarla aynı yükleme önceki kimliği döndürür.
+- Doğrulama: Gerçek PostgreSQL ve HTTP akışında yeni PNG üstveriden arındırıldı, tekrar istek aynı kimliği döndürdü, tür uyuşmazlığı ve farklı çalışma alanı reddedildi. Tip ve lint denetimi geçti.
+
+### P5-T05n2 — On görüntüyü seçilen sırada dijitalleştir
+- [ ] Durum
+- Bağımlılık: P5-T05n1, P5-T05i
+- Referans: §2.4.a, ADR 0651
+- Dosyalar: görsel iş girdisi, sıralı kaynak kayıtları, işçi ve yönetim ekranı
+- Kabul kriterleri: En çok 10 temiz görüntü ve seçilen sıra korunur. Başka çalışma alanının görüntüsü okunmaz. Görsel iş PDF renderer beklemeden ilerler.
 
 ### P5-T06 — Doğal dilde kural ve ifade açıklayıcı
 - [ ] Durum

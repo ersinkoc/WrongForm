@@ -873,6 +873,15 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     platformOwnerInvitation: (id: string, signal?: AbortSignal) => json(send(ownerInvitation(id), 'GET', undefined, signal), ownerInvitationStatusSchema),
     resendPlatformOwnerInvitation: (id: string, key?: string) => create(ownerInvitation(id), invitationSchema, {}, key),
     updatePlatformTenant: (id: string, input: PlatformTenantPatch, etag: string) => update(resource(platformTenants, id), platformTenantSchema, input, etag),
+    async uploadDigitizeImageSource(workspaceId: string, file: File, key: string, signal?: AbortSignal) {
+      const { digitizeImageSource } = await import('@wrongform/schema/inbox')
+      return json(send(`${resource('/workspaces', workspaceId)}/ai/digitize/images`, 'POST', undefined, signal, { body: file,
+        headers: { 'Content-Type': file.type, 'X-WF-Filename': encodeURIComponent(file.name), 'Idempotency-Key': key } }), digitizeImageSource)
+    },
+    async digitizeImageSource(workspaceId: string, fileId: string, signal?: AbortSignal) {
+      const { digitizeImageSource } = await import('@wrongform/schema/inbox')
+      return json(send(resource(`${resource('/workspaces', workspaceId)}/ai/digitize/images`, fileId), 'GET', undefined, signal), digitizeImageSource)
+    },
     async uploadDigitizePdfSource(workspaceId: string, file: File, key: string, signal?: AbortSignal) {
       const { documentPdfSourceSchema } = await import('@wrongform/schema/inbox')
       return json(send(digitizeSources(workspaceId), 'POST', undefined, signal, { body: file,

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
+import { privateImageMaxBytes } from '@wrongform/builder-core/query'
 import { fileRefSchema, WfError } from '@wrongform/kernel'
 import type { EventOrigin, OutboxTransaction, WrongformKernel } from '@wrongform/kernel'
 import type { HttpParameter } from '../../http/route.js'
@@ -10,7 +11,6 @@ import { readBoundedUpload } from './tus-body.js'
 import { respondentFileIdSchema, TusProtocolError, uploadFileNameSchema } from './tus-protocol.js'
 import type { UploadStorage } from './upload-records.js'
 
-const maxBytes = 8 * 1024 ** 2
 const filenameHeader = 'X-WF-Filename'
 export const imageUploadParameters: readonly HttpParameter[] = [
   { in: 'header', name: 'Content-Type', required: false, schema: v.string().max(255) },
@@ -39,7 +39,7 @@ export async function readImageUpload(request: Request) {
   const length = request.headers.get('content-length')
   if (length !== null && !/^\d+$/u.test(length)) throw new WfError('validation.upload_length', 'Invalid image length')
   let bytes
-  try { bytes = await readBoundedUpload(request, maxBytes, length === null ? undefined : Number(length)) } catch (error) {
+  try { bytes = await readBoundedUpload(request, privateImageMaxBytes, length === null ? undefined : Number(length)) } catch (error) {
     if (!(error instanceof TusProtocolError)) throw error
     if (error.status === 413) throw new WfError('http.body_too_large', 'Choose an image up to 8 MiB')
     if (error.status === 408) throw new WfError('http.request_timeout', 'The image upload was interrupted')
