@@ -146,7 +146,9 @@ interface RunState {
   tokens: Array<{ id: string; stepId: StepId; status: 'active' | 'waiting'; enteredAt: string; branchOf?: string }>
   history: Array<{ stepId: StepId; tokenId: string; outcome: string; data?: unknown; at: string; actor?: Actor }>
   vars: Record<string, unknown>
+  entries: number                             // kalıcı adım giriş sayacı
   outcome?: RunOutcome
+  failure?: { code: string; stepId: StepId }
 }
 
 type RunInput =
@@ -161,11 +163,12 @@ type Effect =
   | { kind: 'scheduleTimer'; tokenId: string; name: string; at: string }
   | { kind: 'subscribe'; tokenId: string; events: string[] }
   | { kind: 'endRun'; outcome: RunOutcome }
+  | { kind: 'failRun'; code: string; stepId: StepId }
 
 function reduce(def: WorkflowDefinition, state: RunState, input: RunInput, env: { now: string; evaluate: (expr: Expr, scope?: unknown) => unknown }): { state: RunState; effects: Effect[] }
 ```
 
-- `reduce` saftır; geçiş seçimi: adım sonucu `outcome` ile `transitions` filtrelenir, `when` sırayla değerlendirilir, ilk eşleşen alınır; `'*'` yedek geçiştir. Eşleşme yoksa run `failed` (`workflow.no_transition`).
+- `reduce` saftır; geçiş seçimi: adım sonucu `outcome` ile `transitions` filtrelenir, `when` sırayla değerlendirilir, ilk eşleşen alınır; `'*'` yedek geçiştir. Eşleşme yoksa run `failed` (`workflow.no_transition`). Sonraki adım yeni token alır ve önceki token sonuçları etkisiz kalır. Bkz. [ADR 0725](../../adr/0725-workflow-sequential-reducer.md).
 - Paralel: `parallel` adımı her dal için yeni token üretir; `join` gelen token'ları sayar, mod tamamlanınca tek token devam eder, `any` modunda diğer dalların token'ları iptal edilir (ve görevleri `cancelTasks`).
 - Sonsuz döngü koruması: bir run içinde 500 adım girişi sınırı; otomatik adımlardan oluşan ve hiçbir insan/bekleme adımı içermeyen döngüler yayın öncesi hata.
 
@@ -249,6 +252,14 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: `packages/workflow-engine/src/validate.ts`, grafik denetimleri ve testleri
 - Kabul kriterleri: Başlangıç, erişilebilir adımlar, hedefler, sonuç kapsaması, yalnız otomatik döngüler ve paralel birleşme dalları denetlenir. İfade ve eklenti kuralları aynı hata modelini kullanır. Yayın hataları deterministik sıra ve alan yolu taşır.
 - Doğrulama: Node ve Chromium’da grafik ve ifade denetimlerinin 12 testi geçti. Hedefli satır kapsamı %100.
+
+### P6-T01c — Sıralı akış girdilerini saf durum ve etkilere dönüştür
+- [x] Durum
+- Bağımlılık: P6-T01b
+- Referans: §2.1, §2.4, ADR 0725
+- Dosyalar: `packages/workflow-engine/src/{reduce,tokens}.ts` ve durum makinesi testleri
+- Kabul kriterleri: Başlangıç, bekleme, sıralı sonuç, iptal ve hata etkileri deterministiktir. Eski token sonucu sonraki adımı ilerletmez. Tamamlanmış veya iptal edilmiş akışa gelen tekrar etkisizdir. Beş yüz giriş sınırı uygulanır.
+- Doğrulama: Node ve Chromium’da sekiz durum testi geçti. Üretilen sıralı akışlar token kaybı olmadan tamamlandı. Saf paket hedefli satır kapsamı %98,55.
 
 ### P6-T02 — Adım/tetikleyici SDK'sı ve `workflow-core-steps`
 - [ ] Durum

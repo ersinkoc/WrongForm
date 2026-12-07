@@ -2,3 +2,6 @@ export { runOutcomeSchema, stepIdSchema, workflowDefinitionSchema, workflowStepS
 export type { RunOutcome, StepId, WorkflowDefinition, WorkflowStep, WorkflowTransition, WorkflowTrigger } from './definition.js'
 export { validateWorkflowDefinition } from './validate.js'
 export type { WorkflowIssue, WorkflowStepAnalysis, WorkflowValidationCatalog } from './validate.js'
+export { initialRunState, reduce } from './reduce.js'
+export type { AssigneeSpec, Effect, RunInput, RunState, StepResult, TaskSpec, WorkflowActor, WorkflowEnvironment } from './reduce.js'
+export type { RunToken } from './tokens.js'
