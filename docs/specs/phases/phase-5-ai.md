@@ -206,6 +206,8 @@ interface FormAiSettings {
 
 Belge çıkarımına yalnız hazırlanmış görseller verilir, her sayfa gizlilik denetiminden geçen ayrı model isteğidir. Ayardaki hedef anahtarları yayın ve katalog üstünden çözülür. İlk dilimde VLD şemasından geçen metin, sayı veya boolean önerilir. İki sayfa uyuşmazsa o hedef yeniden yazılmaz ve öneri dışında kalır. Bkz. [ADR 0660](../../adr/0660-submission-document-scalar-extraction.md). Kaynak olarak yalnız seçilen alanın aynı yanıt revizyonuna ait, taramayı geçmiş özel eki açılır. Depodaki dosya özeti raster veya görüntü hazırlığından önce doğrulanır. Bkz. [ADR 0665](../../adr/0665-private-submission-extraction-source.md).
 
+Özet ve sınıflandırma Form ayarları içinden seçilir. Ayar kaydedildiğinde taslağa yazılır ve yayınla yeni yanıtlara uygulanır. Bkz. [ADR 0663](../../adr/0663-form-response-analysis-settings.md).
+
 #### g) Veriye soru sorma (`data.ask`)
 
 ```ts
@@ -976,6 +978,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: AI geçidi, kuruluş modeli, yanıt analiz servisleri ve PostgreSQL kanıtı
 - Kabul kriterleri: Ana ve yedek sağlayıcılar gizli değerleri düz metin olarak almaz. `off` ve eksik ayar yeni analizde maskeleme kullanır, `block` hassas girdiyi durdurur. Görsel analiz için açık yerellik bildirimi gerekir. Koruyucu eksikse sağlayıcı çağrılmaz.
 - Doğrulama: Paketli koruyucunun gerçek PostgreSQL senaryosu dahil 34 test ve sunucu typecheck ve lint geçti.
+
+### P5-T10d — Form ayarlarında özet ve sınıflandırmayı yapılandır
+- [x] Durum
+- Bağımlılık: P5-T10a
+- Referans: §2.4.f, ADR 0663
+- Dosyalar: builder form ayarları ve tarayıcı testi, admin Türkçe ve İngilizce dizgiler
+- Kabul kriterleri: Etkin kök metin alanları seçilebilir. Özet sınırı ve sınıflandırma etiketleri doğrulanır. İki özellik ayrı açılıp kapatılır. Otomatik çalıştırma ve etiket ekleme kullanıcı seçimidir. Diğer ayarlar mevcut taslakta yerinde kalır.
+- Doğrulama: Ayar panelinde 390 piksel ekran, kaydetme ve eşzamanlı değiştirme dahil yedi Chromium testi geçti.
 
 ### P5-T10e1 — 200 yanıt için sınıflandırma koşusunu kur
 - [x] Durum

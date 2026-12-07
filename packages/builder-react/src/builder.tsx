@@ -716,7 +716,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                 {edit && <FormSettings schema={schema} latestSchema={() => store.getSnapshot().schema} label={label}
                   checkPrintLabel={checkPrintLabel} save={save} t={t} locale={locale}
                   {...(loadNotificationDirectory && { loadDirectory: loadNotificationDirectory })}
-                  {...(requestAiTranslations && { ai: {
+                  {...(requestAiTranslations && { responseAnalysisRegistry: engineRegistry, ai: {
                     schema, fields, revision: snapshot.rev, blocked: draftBlocked, request: requestAiTranslations, submit: submitAiReview,
                     ...(aiSettingsHref && { settingsHref: aiSettingsHref }),
                   } })}

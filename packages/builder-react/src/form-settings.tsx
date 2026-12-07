@@ -8,6 +8,8 @@ import { NotificationSettings, notificationSettingsOperations } from './notifica
 import type { NotificationDirectoryLoader } from './notification-settings.js'
 import type { CheckPrintLabel, TranslationPage } from './page-translations.js'
 import { RespondentSettings, respondentSettingsOperations } from './respondent-settings.js'
+import { ResponseAnalysisSettings, responseAnalysisOperations } from './response-analysis-settings.js'
+import type { ResponseAnalysisRegistry } from './response-analysis-settings.js'
 
 interface FormSettingsProps {
   readonly schema: FormSchema
@@ -19,14 +21,16 @@ interface FormSettingsProps {
   readonly loadDirectory?: NotificationDirectoryLoader
   readonly checkPrintLabel: CheckPrintLabel
   readonly ai?: AiTranslationAction
+  readonly responseAnalysisRegistry?: ResponseAnalysisRegistry
   readonly save: (ops: readonly Op[], label: string) => void
 }
 
-export function FormSettings({ schema, latestSchema, scope, label, locale, t, loadDirectory, checkPrintLabel, ai, save }: FormSettingsProps) {
+export function FormSettings({ schema, latestSchema, scope, label, locale, t, loadDirectory, checkPrintLabel, ai, responseAnalysisRegistry, save }: FormSettingsProps) {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState('response')
   const description = tab === 'notification' ? 'builder.notificationPublish' :
-    tab === 'language' ? 'builder.languageDescription' : 'builder.responseSettingsDescription'
+    tab === 'language' ? 'builder.languageDescription' :
+      tab === 'analysis' ? 'builder.responseAnalysisDescription' : 'builder.responseSettingsDescription'
   const close = () => setOpen(false)
   const tabClass = 'min-w-0 rounded-lg border-0! px-2! text-center! text-sm leading-tight wrap-anywhere data-[state=active]:bg-(--wf-color-surface) data-[state=active]:shadow-sm'
   return <Dialog.Root open={open} onOpenChange={next => {
@@ -48,10 +52,11 @@ export function FormSettings({ schema, latestSchema, scope, label, locale, t, lo
         <Dialog.Description>{t(description)}</Dialog.Description>
       </header>
       <Tabs.Root value={tab} onValueChange={setTab} className="min-w-0">
-        <Tabs.List aria-label={t('builder.formSettings')} className="grid! grid-cols-3 gap-1! rounded-xl border-0! bg-(--wf-color-background) p-1">
+        <Tabs.List aria-label={t('builder.formSettings')} className={`grid! gap-1! rounded-xl border-0! bg-(--wf-color-background) p-1 ${responseAnalysisRegistry ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'}`}>
           <Tabs.Trigger value="response" className={tabClass}>{t('builder.responseSettings')}</Tabs.Trigger>
           <Tabs.Trigger value="notification" className={tabClass}>{t('builder.notifications')}</Tabs.Trigger>
           <Tabs.Trigger value="language" className={tabClass}>{t('builder.formLanguages')}</Tabs.Trigger>
+          {responseAnalysisRegistry && <Tabs.Trigger value="analysis" className={tabClass}>{t('builder.responseAnalysis')}</Tabs.Trigger>}
         </Tabs.List>
         <Tabs.Content value="response" forceMount hidden={tab !== 'response'} className="px-0!">
           <RespondentSettings schema={schema} label={label} t={t} close={close} save={(previous, next) => {
@@ -73,6 +78,14 @@ export function FormSettings({ schema, latestSchema, scope, label, locale, t, lo
         <Tabs.Content value="language" forceMount hidden={tab !== 'language'} className="px-0!">
           <FormLanguages settings={schema.settings} scope={scope} checkPrintLabel={checkPrintLabel} save={save} t={t} {...(ai && { ai })} />
         </Tabs.Content>
+        {responseAnalysisRegistry && <Tabs.Content value="analysis" forceMount hidden={tab !== 'analysis'} className="px-0!">
+          <ResponseAnalysisSettings schema={schema} registry={responseAnalysisRegistry} label={label} t={t} close={close} save={(previous, next) => {
+            const ops = responseAnalysisOperations(latestSchema(), responseAnalysisRegistry, previous, next)
+            if (!ops) return false
+            if (ops.length) save(ops, t('builder.responseAnalysis'))
+            return true
+          }} />
+        </Tabs.Content>}
       </Tabs.Root>
     </Dialog.Content>
   </Dialog.Root>
