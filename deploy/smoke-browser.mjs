@@ -150,9 +150,9 @@ try {
     step = 'open a workflow draft in the packaged organization portal'
     const csrf = (await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_csrf')?.value
     if (!csrf) throw new Error('Missing workflow fixture authorization')
-    async function post(path, data) {
-      const result = await page.request.post(new URL(path, origin).href, { data, headers: { 'X-WF-CSRF': csrf } })
-      if (!result.ok()) throw new Error(`Fixture request rejected with ${result.status()}`)
+    async function post(path, data, headers = {}) {
+      const result = await page.request.post(new URL(path, origin).href, { data, headers: { 'X-WF-CSRF': csrf, ...headers } })
+      if (!result.ok()) throw new Error(`Fixture request ${path} rejected with ${result.status()}`)
       return result.status() === 204 ? undefined : result.json()
     }
     const profile = await (await page.request.get(new URL('/api/v1/me', origin).href)).json()
@@ -180,7 +180,7 @@ try {
     await page.getByRole('option', { name: 'Set status', exact: true }).click()
     await palette.getByRole('button', { name: 'Add step', exact: true }).click()
     await page.getByRole('textbox', { name: 'Step name' }).fill('Mark reviewed')
-    await page.getByRole('textbox', { name: 'New response status' }).fill('reviewed')
+    await page.getByRole('textbox', { name: 'New response status' }).fill('in_review')
     await page.getByRole('switch', { name: 'Show this step to the respondent' }).click()
     await page.getByRole('button', { name: 'Add connection', exact: true }).click()
     await page.getByRole('textbox', { name: 'Result', exact: true }).fill('done')
@@ -191,7 +191,7 @@ try {
     await expect(page.getByRole('textbox', { name: 'Workflow name' })).toHaveValue('Expense review')
     await expect(page.getByRole('switch', { name: 'Show progress to the respondent' })).toBeChecked()
     await page.getByRole('button', { name: /Mark reviewed/u }).click()
-    await expect(page.getByRole('textbox', { name: 'New response status' })).toHaveValue('reviewed')
+    await expect(page.getByRole('textbox', { name: 'New response status' })).toHaveValue('in_review')
     await expect(page.getByRole('switch', { name: 'Show this step to the respondent' })).toBeChecked()
     await expect(page.getByRole('textbox', { name: 'Result', exact: true })).toHaveValue('done')
     await expect(page.getByRole('textbox', { name: 'Condition (optional)', exact: true })).toHaveValue('true')
@@ -203,6 +203,41 @@ try {
     await page.getByRole('button', { name: 'Save changes', exact: true }).click()
     await page.getByRole('button', { name: 'Publish workflow', exact: true }).click()
     await page.getByText('Version 1 published', { exact: true }).waitFor()
+    step = 'publish the workflow fixture form and submit a response'
+    const formPath = '/api/v1/forms/' + form.id
+    const draftResponse = await page.request.get(new URL(formPath + '/draft', origin).href)
+    if (!draftResponse.ok()) throw new Error('Missing fixture form draft')
+    const { schema } = await draftResponse.json()
+    const firstPage = schema.pages[0].id
+    const { rev } = await post(formPath + '/ops', { baseRev: form.draftRev, tx: { txId: 'workflow-smoke-input', source: 'user', ops: [
+      { opId: 'workflow-smoke-insert', op: { kind: 'node.insert', parent: { page: firstPage }, descendants: [], index: 0,
+        node: { id: 'nd_01ARZ3NDEKTSV4RRFFQ69G5FAV', key: 'request_title', kind: 'field', type: 'core-fields/text', typeVersion: 1,
+          props: {}, label: { en: 'Request title' }, layout: { span: 12 } } } },
+    ] } })
+    await post(formPath + '/publish', { expectedDraftRev: rev })
+    const { url } = await post(formPath + '/links', { kind: 'single_use' })
+    const token = new URL(url).pathname.split('/').at(-1)
+    const respondent = await post('/api/public/v1/sessions', { link: { token } })
+    const receipt = await post('/api/public/v1/sessions/' + respondent.bootstrap.session.id + '/submit', {
+      values: { request_title: 'Fixture response' }, visitedPages: [firstPage], clientDurationMs: 2000,
+    }, { Authorization: 'Bearer ' + respondent.sessionToken })
+
+    step = 'start the workflow in the response inbox and verify its result'
+    await page.goto(new URL('/admin/forms/' + form.id + '/submissions', origin).href)
+    await page.getByRole('button', { name: 'Response ' + receipt.number, exact: true }).click()
+    await page.getByRole('tab', { name: 'Workflows', exact: true }).click()
+    await page.getByRole('combobox', { name: 'Choose a workflow' }).click()
+    await page.getByRole('option', { name: 'Expense review', exact: true }).click()
+    await page.getByRole('button', { name: 'Start workflow', exact: true }).click()
+    const responsePath = '/api/v1/submissions/' + receipt.submissionId
+    await expect.poll(async () => {
+      const result = await page.request.get(new URL(responsePath + '/workflow-runs', origin).href)
+      return result.ok() ? (await result.json()).runs[0]?.status : result.status()
+    }, { timeout: 15_000 }).toBe('completed')
+    await page.getByRole('button', { name: 'Refresh runs', exact: true }).click()
+    await page.getByText('Completed', { exact: true }).waitFor()
+    const updated = await (await page.request.get(new URL(responsePath, origin).href)).json()
+    expect(updated.status).toBe('in_review')
     await page.goto(new URL(platformPath, origin).href)
     await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
   }

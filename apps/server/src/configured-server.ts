@@ -54,6 +54,12 @@ import { startOrphanUploadCleanupWorker } from './services/files/upload-retentio
 import { createUploadStagingCleanup, startUploadStagingCleanupWorker } from './services/files/upload-staging-cleanup.js'
 import { createFormCommentRoutes } from './services/comments/comment-routes.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
+import { registerWorkflowWorkRequests, startWorkflowWorkQueue } from './services/workflow/dispatch.js'
+import { internalWorkflowHost, unavailableWorkflowCapability } from './services/workflow/host.js'
+import { createResponseWorkflowRoutes } from './services/workflow/runs.js'
+import { createWorkflowRuntime } from './services/workflow/runtime.js'
+import { createWorkflowStepInvocation } from './services/workflow/step-execution.js'
+import { registerWorkflowCoreTriggers } from './services/workflow/triggers.js'
 import { createWorkflowDefinitionRoutes } from './services/workflow/definitions.js'
 import { createWorkflowCatalogueRoute } from './services/workflow/catalog.js'
 import { createSubmissionBulkRoute } from './services/submissions/bulk.js'
@@ -330,6 +336,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     registerTeamNotificationDelivery({
       consumers, secretKeys, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail,
     })
+    registerWorkflowCoreTriggers(consumers, kernel.registries)
+    registerWorkflowWorkRequests(consumers, queue)
     registerResponseExportRequests(consumers, queue)
     registerDocumentRenderRequests(consumers, queue)
     registerDigitizeRequests(consumers, queue)
@@ -365,6 +373,10 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         database, kernel, clock: queue, storageAvailable: storage !== undefined,
         report: () => hookLogger.error({}, 'Export schedule transaction failed'),
       }), database),
+      startWorkflowWork: () => startWorkflowWorkQueue(queue, createWorkflowRuntime({
+        outbox, registries: kernel.registries, assign: unavailableWorkflowCapability,
+        invoke: createWorkflowStepInvocation(kernel.registries, internalWorkflowHost),
+      }), () => hookLogger.error({}, 'Workflow worker operation failed')),
       startResponseExport: () => startResponseExportWorker(queue, createResponseExportJob({ database, kernel, storage,
         progress: config.database.poolSize > 1, report: stage => hookLogger.warn({ stage }, 'Export cleanup failed') }),
       stage => hookLogger.error({ stage }, 'Export worker operation failed')),
@@ -479,7 +491,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }),
           ...createTenantWebhookRoutes(kernel), ...createWebhookDeliveryRoutes(kernel), ...createThemeRoutes(kernel),
           ...createTenantDomainRoutes(kernel, new URL(config.publicUrl)), ...createDatasetRoutes(kernel), ...createDatasetRowRoutes(kernel), createAuditRoute(kernel),
-          ...createFormRoutes(kernel), ...createWorkflowDefinitionRoutes(kernel), createWorkflowCatalogueRoute(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database),
+          ...createFormRoutes(kernel), ...createWorkflowDefinitionRoutes(kernel), createWorkflowCatalogueRoute(kernel), ...createResponseWorkflowRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database),
           createSubmissionAnalysisPreviewRoute(kernel, tenantAi, storage), createSubmissionInsightsRoute(kernel), createSubmissionExtractionInsightRoute(kernel),
           createSubmissionRemovalRoute(kernel), createSubmissionEditContextRoute(kernel), createSubmissionEditOptionsRoute(kernel), createSubmissionNoteRoute(kernel), createSubmissionNotificationsRoute(kernel),
           ...(runtime ? [createSubmissionCorrectionRoute(kernel, masterKey)] : []),

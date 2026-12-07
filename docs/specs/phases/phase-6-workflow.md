@@ -390,6 +390,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: `apps/server/src/services/workflow/failures.ts`, işçi ve motor girdi şeması
 - Kabul kriterleri: Hatalı işin kısmi yazıları geri alınır. Aynı deneme ya da sonuç tekrarlanmaz. 1, 5 ve 30 dakika sonra denemeler çalışır, son hata güvenli kodla kaydedilir. Kesilme işin normal yeniden teslimine bırakılır.
 
+### P6-T03h — Kurulum işçisinde iç akışları etkinleştir
+- [x] Durum
+- Bağımlılık: P6-T03g
+- Referans: §2.5 ve ADR 0745
+- Dosyalar: `apps/server/src/configured-server.ts`, `apps/server/src/services/workflow/{host,runs}.ts`
+- Kabul kriterleri: Yayımlanmış ve bağlı bir akış normal kurulum işçisinde çalışır. Yetkili kullanıcı kendi çalışma alanındaki yanıttan başlatır ve sonucu okur. Akışın yazdığı durum olayı yeni bir otomatik işlem zinciri açmaz.
+
 ### P6-T04 — Görevler ve atama
 - [ ] Durum
 - Bağımlılık: P6-T03

@@ -1,6 +1,6 @@
-import { workflowDraftSchema, workflowListSchema, workflowStepCatalogueSchema } from '@wrongform/workflow-engine'
-import type { WorkflowDefinition, WorkflowDraft, WorkflowList, WorkflowStepCatalogue } from '@wrongform/workflow-engine'
-export type { WorkflowStep, WorkflowStepCatalogue } from '@wrongform/workflow-engine'
+import { responseWorkflowsSchema, workflowRunAcceptedSchema, workflowDraftSchema, workflowListSchema, workflowStepCatalogueSchema } from '@wrongform/workflow-engine'
+import type { ResponseWorkflows, WorkflowDefinition, WorkflowDraft, WorkflowList, WorkflowStepCatalogue } from '@wrongform/workflow-engine'
+export type { ResponseWorkflows, WorkflowStep, WorkflowStepCatalogue } from '@wrongform/workflow-engine'
 import type { v } from '@oxog/vld'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
@@ -752,6 +752,11 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     hideSubmission(id: string, etag: string, signal?: AbortSignal) {
       return remove(resource('/submissions', id), etag, signal)
     },
+    responseWorkflows: (id: string, signal?: AbortSignal): Promise<ResponseWorkflows> =>
+      json(send(resource('/submissions', id) + '/workflow-runs', 'GET', undefined, signal), responseWorkflowsSchema),
+    startResponseWorkflow: (id: string, workflowId: string, key: string, signal?: AbortSignal) =>
+      json(send(resource('/submissions', id) + '/workflow-runs', 'POST', { workflowId }, signal,
+        { headers: { 'Idempotency-Key': key } }), workflowRunAcceptedSchema),
     async submission(id: string, eventsCursor?: string | null, signal?: AbortSignal): Promise<SubmissionDetail> {
       const { submissionDetailSchema } = await import('@wrongform/schema/inbox')
       return json(send(withCursor(resource('/submissions', id), eventsCursor), 'GET', undefined, signal), submissionDetailSchema)

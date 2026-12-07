@@ -1,5 +1,5 @@
 import { WrongformApiError } from '@wrongform/sdk'
-import { AddIcon, Badge, Button, Card, Dialog, EmptyState, Field, Input, Skeleton, Switch } from '@wrongform/ui'
+import { AddIcon, Badge, Button, Card, Dialog, EmptyState, Field, Input, Select, Skeleton, Switch } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
 import { collectPages, RequestError, useAction, useApi, useCreationKey, useResource } from '../../../api.js'
 import type { Resource } from '../../../api.js'
@@ -167,6 +167,20 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
     }}>
       <Field label={t('workflows.name')} required>{control => <Input {...control} value={name} maxLength={120} disabled={!editable || busy}
         onChange={event => setName(event.currentTarget.value)} />}</Field>
+      <Field label={t('workflows.trigger')}>{control => <Select triggerProps={control} disabled={!editable || busy}
+        value={draft.trigger.kind} options={[
+          { value: 'manual', label: t('workflows.triggerManual') },
+          { value: 'submission.created', label: t('workflows.triggerCreated') },
+          { value: 'submission.status_changed', label: t('workflows.triggerStatus') },
+          ...(!['manual', 'submission.created', 'submission.status_changed'].includes(draft.trigger.kind)
+            ? [{ value: draft.trigger.kind, label: draft.trigger.kind, disabled: true }] : []),
+        ]}
+        onValueChange={kind => {
+          if (kind !== 'manual' && kind !== 'submission.created' && kind !== 'submission.status_changed') return
+          setNotice(undefined)
+          setDraft(current => ({ ...current, trigger: { kind } }))
+        }} />}
+      </Field>
       <Field label={t('workflows.allowCancel')} className="flex items-center justify-between gap-3">{control =>
         <Switch {...control} checked={settings.allowCancel} disabled={!editable || busy} onCheckedChange={allowCancel => {
           setNotice(undefined)

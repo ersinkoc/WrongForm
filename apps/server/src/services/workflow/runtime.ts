@@ -65,7 +65,8 @@ export function createWorkflowRuntime({ outbox, registries, assign, invoke, now 
     const scope = { tenantId, runId }
     const occurredAt = work.kind === 'advance' ? work.occurredAt : work.retry?.at ?? (work.kind === 'timer' ? work.at : work.occurredAt)
     signal.throwIfAborted()
-    await outbox.transaction({ tenantId, actor: { kind: 'system' }, requestId: newId('req'), now: new Date(occurredAt) }, async tx => {
+    const requestId = newId('req')
+    await outbox.transaction({ tenantId, actor: { kind: 'system' }, requestId, now: new Date(occurredAt) }, async tx => {
       const current = await currentRun(tx, scope)
       if (!current) return
       if (work.kind === 'advance') {
@@ -98,6 +99,6 @@ export function createWorkflowRuntime({ outbox, registries, assign, invoke, now 
       }
       await tx.query('RELEASE SAVEPOINT workflow_step_attempt')
       await recordWorkflowAttempt(tx, work)
-    })
+    }, { id: work.eventId, correlationId: requestId })
   }
 }

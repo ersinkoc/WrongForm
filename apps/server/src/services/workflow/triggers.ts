@@ -4,6 +4,7 @@ import type { EventConsumers, OutboxTransaction, WrongformKernel } from '@wrongf
 import { initialRunState, workflowDefinitionSchema } from '@wrongform/workflow-engine'
 import type { WorkflowDefinition } from '@wrongform/workflow-engine'
 import { acceptWorkflowInput } from './dispatch.js'
+import { canRunWorkflow } from './host.js'
 import { readWorkflowResponse, workflowEnvironment, workflowFunctions } from './environment.js'
 import type { WorkflowResponse } from './environment.js'
 
@@ -58,6 +59,18 @@ export function registerWorkflowCoreTriggers(consumers: EventConsumers, registri
       const response = await readWorkflowResponse(transaction, tenantId, event.subject.id)
       if (!response) return
       const publications = await transaction.query(`
+        WITH RECURSIVE parents AS (
+          SELECT id, NULL::text AS workflow_id, payload ->> 'causationId' AS cause
+          FROM core.outbox WHERE tenant_id = $1 AND id = $4
+          UNION
+          SELECT origin.id, run.workflow_id, origin.payload ->> 'causationId'
+          FROM parents parent
+          JOIN core.outbox command ON command.tenant_id = $1 AND command.id = parent.cause
+            AND command.type IN ('core.workflow.step_requested', 'core.workflow.timer_requested')
+          JOIN core.workflow_runs run ON run.tenant_id = $1 AND run.id = command.payload #>> '{subject,id}'
+            AND run.submission_id = $5
+          LEFT JOIN core.outbox origin ON origin.tenant_id = $1 AND origin.id = run.trigger_key
+        )
         SELECT w.id, v.version, v.definition FROM core.workflows w
         JOIN LATERAL (
           SELECT version, definition FROM core.workflow_versions
@@ -66,12 +79,13 @@ export function registerWorkflowCoreTriggers(consumers: EventConsumers, registri
           ORDER BY version DESC LIMIT 1
         ) v ON true
         WHERE w.tenant_id = $1 AND w.form_id = $2 AND w.status = 'published'
+          AND NOT EXISTS (SELECT 1 FROM parents WHERE workflow_id = w.id)
         ORDER BY w.id
-      `, [tenantId, response.formId, occurredAt])
+      `, [tenantId, response.formId, occurredAt, event.id, response.id])
       for (const raw of publications) {
         signal.throwIfAborted()
         const publication = publicationRow.parse(raw)
-        if (matchesCoreWorkflowTrigger(publication.definition.trigger, event)) {
+        if (canRunWorkflow(publication.definition) && matchesCoreWorkflowTrigger(publication.definition.trigger, event)) {
           await startWorkflowRun(transaction, tenantId, response, publication, event.id, occurredAt, registries)
         }
       }

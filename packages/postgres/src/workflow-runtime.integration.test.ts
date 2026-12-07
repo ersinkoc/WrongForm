@@ -42,6 +42,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs a published respo
       [tenantId, workflowId, publication])
     await pool.query("UPDATE core.workflows SET status = 'published', current_version = 2 WHERE tenant_id = $1 AND id = $2", [tenantId, workflowId])
 
+    for (const [from, to] of [['in_review', 'new'], ['new', 'in_review']] as const) {
+      const followup = newId('wfl')
+      const definition = { ...publication, trigger: { kind: 'submission.status_changed', to: [from] },
+        steps: { st_status: { ...publication.steps.st_status, config: { status: to } } } }
+      await pool.query("INSERT INTO core.workflows (id, tenant_id, form_id, name, draft) VALUES ($1,$2,$3,'Follow-up',$4::jsonb)",
+        [followup, tenantId, formId, definition])
+      await pool.query(`INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by, published_at)
+        VALUES ($1,$2,1,$3::jsonb,'test',now() - INTERVAL '1 hour')`, [tenantId, followup, definition])
+      await pool.query("UPDATE core.workflows SET status = 'published', current_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, followup])
+    }
+
     const directory = await mkdtemp(join(tmpdir(), 'wrongform-workflow-runtime-'))
     try {
       await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
@@ -99,18 +110,25 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs a published respo
                 { subject: { type: 'submission', id: submissionId } }))
             await vi.waitFor(async () => {
               expect(report).not.toHaveBeenCalled()
-              expect(await pool.query('SELECT status, workflow_version AS version FROM core.workflow_runs WHERE tenant_id = $1', [tenantId]))
-                .toEqual([{ status: 'completed', version: 1 }])
-            }, { timeout: 12_000, interval: 50 })
+              expect(await pool.query('SELECT status, workflow_version AS version FROM core.workflow_runs WHERE tenant_id = $1 ORDER BY started_at, id', [tenantId]))
+                .toEqual(Array.from({ length: 3 }, () => ({ status: 'completed', version: 1 })))
+            }, { timeout: 22_000, interval: 50 })
             expect(await processor.consume('core.workflow-created', event)).toBe('duplicate')
-            expect(update).toHaveBeenCalledTimes(2)
+            await vi.waitFor(async () => {
+              expect(await pool.query(`SELECT e.status FROM core.event_deliveries e JOIN core.outbox o ON o.id = e.event_id
+                WHERE o.tenant_id = $1 AND o.type = 'submission.status_changed' AND e.consumer = 'core.workflow-status'`, [tenantId]))
+                .toEqual(Array.from({ length: 3 }, () => ({ status: 'finished' })))
+            }, { timeout: 8_000, interval: 50 })
+            expect(update).toHaveBeenCalledTimes(4)
+            expect(await pool.query('SELECT COUNT(*)::int AS runs FROM core.workflow_runs WHERE tenant_id = $1', [tenantId])).toEqual([{ runs: 3 }])
             expect(await pool.query(`SELECT payload #>> '{data,retry,attempt}' AS attempt FROM core.outbox
               WHERE tenant_id = $1 AND type = 'core.workflow.step_requested' AND payload #> '{data,retry}' IS NOT NULL`, [tenantId]))
               .toEqual([{ attempt: '1' }])
             expect(await pool.query('SELECT status FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId]))
               .toEqual([{ status: 'in_review' }])
-            expect(await pool.query('SELECT type, actor, data FROM core.submission_events WHERE tenant_id = $1 AND submission_id = $2', [tenantId, submissionId]))
-              .toEqual([{ type: 'status_changed', actor: { type: 'system', id: null }, data: { from: 'new', to: 'in_review' } }])
+            expect(await pool.query('SELECT type, actor, data FROM core.submission_events WHERE tenant_id = $1 AND submission_id = $2 ORDER BY created_at', [tenantId, submissionId]))
+              .toEqual([['new', 'in_review'], ['in_review', 'new'], ['new', 'in_review']].map(([from, to]) =>
+                ({ type: 'status_changed', actor: { type: 'system', id: null }, data: { from, to } })))
           } finally { await stopEvents() }
         } finally { await stopWork() }
       } finally {
@@ -119,4 +137,4 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs a published respo
       }
     } finally { await rm(directory, { recursive: true, force: true }) }
   })
-}, 30_000)
+}, 45_000)

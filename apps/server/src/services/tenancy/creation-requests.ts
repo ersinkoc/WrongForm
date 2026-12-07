@@ -17,7 +17,7 @@ type CreationScope =
     readonly actorId: string
     readonly operation: 'gdpr.request.create' | 'role.create' | 'workspace.create' | 'workspace_grant.create' | 'apikey.create' | 'invitation.create'
       | 'submission.create' | 'submission.correction.create' | 'submission.note.create' | 'submission.view.create' | 'export.create' | 'export.schedule.create' | 'form.create' | 'form.media.upload' | 'form.duplicate' | 'form.publish' | 'form.restore' | 'form.comment.create' | 'block.create' | 'form.link.create' | 'form.link.bulk'
-      | 'workflow.create'
+      | 'workflow.create' | 'workflow.run.create'
       | 'webhook.create' | 'webhook.redeliver' | 'theme.create' | 'theme.media.upload' | 'domain.create' | 'dataset.create' | 'dataset.import' | 'document.create' | 'document.regenerate' | 'document.batch' | 'document_template.create' | 'document.overlay.upload' | 'ai.digitize.source' | 'ai.digitize.job' | 'ai.digitize.image' | 'ai.digitize.docx'
     readonly tenantId: string
   }

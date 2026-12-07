@@ -1,0 +1,91 @@
+import { v } from '@oxog/vld'
+import { newId, WfError } from '@wrongform/kernel'
+import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import {
+  responseWorkflowsSchema, workflowDefinitionSchema, workflowIdSchema, workflowNameSchema, workflowRunAcceptedSchema, workflowRunSummarySchema,
+} from '@wrongform/workflow-engine'
+import { submissionIdSchema } from '../../api/schemas/submissions.js'
+import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
+import type { HttpParameter, HttpRoute } from '../../http/route.js'
+import { requireFormPermission, withFormScope } from '../forms/form-access.js'
+import type { FormScope } from '../forms/form-access.js'
+import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
+import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
+import { readWorkflowResponse } from './environment.js'
+import { canRunWorkflow } from './host.js'
+import { startWorkflowRun } from './triggers.js'
+
+const path = '/api/v1/submissions/{id}/workflow-runs'
+const idParameter = { in: 'path', name: 'id', required: true, schema: submissionIdSchema } as const satisfies HttpParameter
+const noStore = { 'Cache-Control': 'no-store' }
+const publication = v.strictObject({ id: workflowIdSchema, name: workflowNameSchema, version: v.number().int().positive(),
+  definition: workflowDefinitionSchema })
+const runRow = workflowRunSummarySchema.extend({ startedAt: v.date(), completedAt: v.date().nullable() })
+
+async function readScopedResponse(tx: SqlExecutor, scope: FormScope, submissionId: string) {
+  const response = await readWorkflowResponse(tx, scope.tenantId, submissionId)
+  if (!response) throw new WfError('submissions.not_found', 'The response was not found')
+  requireFormPermission(scope, 'submissions:read', response.workspaceId)
+  requireFormPermission(scope, 'workflows:manage', response.workspaceId)
+  return response
+}
+
+async function manualPublications(tx: SqlExecutor, tenantId: string, formId: string, id?: string) {
+  const rows = await tx.query(`
+    SELECT w.id, w.name, v.version, v.definition
+    FROM core.workflows w JOIN core.workflow_versions v
+      ON v.tenant_id = w.tenant_id AND v.workflow_id = w.id AND v.version = w.current_version
+    WHERE w.tenant_id = $1 AND w.form_id = $2 AND w.status = 'published'
+      AND v.definition #>> '{trigger,kind}' = 'manual' AND ($3::text IS NULL OR w.id = $3)
+    ORDER BY w.name, w.id LIMIT 50
+  `, [tenantId, formId, id ?? null])
+  return rows.map(row => publication.parse(row))
+}
+
+export function createResponseWorkflowRoutes(kernel: TenantManagementKernel & Pick<WrongformKernel, 'registries'>): readonly HttpRoute[] {
+  const withScope = withFormScope(kernel)
+  return [{
+    path, method: 'get', operationId: 'listResponseWorkflows', summary: 'List recent workflows and available manual workflows for a response',
+    authentication: 'required', parameters: [idParameter],
+    responses: { 200: { description: 'Recent runs and available workflows', schema: responseWorkflowsSchema } },
+    async handler({ params }) {
+      const submissionId = submissionIdSchema.parse(params.id)
+      const result = await withScope(async (tx, scope) => {
+        const { formId } = await readScopedResponse(tx, scope, submissionId)
+        const rows = await tx.query(`
+          SELECT r.id, w.id AS "workflowId", w.name, r.workflow_version AS version, r.status, r.started_at AS "startedAt", r.completed_at AS "completedAt"
+          FROM core.workflow_runs r JOIN core.workflows w ON w.tenant_id = r.tenant_id AND w.id = r.workflow_id AND w.form_id = $3
+          WHERE r.tenant_id = $1 AND r.submission_id = $2
+          ORDER BY r.started_at DESC, r.id DESC LIMIT 50
+        `, [scope.tenantId, submissionId, formId])
+        const runs = rows.map(row => {
+          const { startedAt, completedAt, ...run } = runRow.parse(row)
+          return { ...run, startedAt: startedAt.toISOString(), completedAt: completedAt?.toISOString() ?? null }
+        })
+        const available = (await manualPublications(tx, scope.tenantId, formId))
+          .filter(row => canRunWorkflow(row.definition)).map(({ id, name }) => ({ id, name }))
+        return { runs, available }
+      })
+      return jsonResponse(responseWorkflowsSchema.parse(result), 200, noStore)
+    },
+  }, jsonBodyRoute({
+    path, method: 'post', operationId: 'startResponseWorkflow', summary: 'Start a published manual workflow for a response',
+    authentication: 'required', parameters: [idParameter, idempotencyKey], body: v.strictObject({ workflowId: workflowIdSchema }), maxBodyBytes: 1_024,
+    responses: { 202: { description: 'Workflow start accepted', schema: workflowRunAcceptedSchema } },
+  }, async ({ request, params }, { workflowId }) => {
+    const submissionId = submissionIdSchema.parse(params.id)
+    const result = await withScope(async (tx, scope) => {
+      const response = await readScopedResponse(tx, scope, submissionId)
+      return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'workflow.run.create' },
+        request.headers.get('idempotency-key'), [submissionId, workflowId], workflowRunAcceptedSchema, async () => {
+          const [current] = await manualPublications(tx, scope.tenantId, response.formId, workflowId)
+          if (!current) throw new WfError('workflow.not_found', 'A published manual workflow was not found')
+          if (!canRunWorkflow(current.definition)) throw new WfError('validation.workflow_unavailable', 'This workflow uses an unavailable step')
+          const id = await startWorkflowRun(tx, scope.tenantId, response, current, newId('req'), scope.now.toISOString(), kernel.registries)
+          if (!id) throw new WfError('validation.workflow_condition', 'This response does not match the workflow condition')
+          return { id }
+        })
+    })
+    return jsonResponse(result, 202, noStore)
+  })]
+}

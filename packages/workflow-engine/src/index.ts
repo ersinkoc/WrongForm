@@ -13,3 +13,5 @@ export { workflowDraftSchema, workflowIdSchema, workflowListSchema, workflowName
 export type { WorkflowDraft, WorkflowList, WorkflowSummary } from './draft-record.js'
 export { workflowStepCatalogueEntrySchema, workflowStepCatalogueSchema } from './draft-record.js'
 export type { WorkflowStepCatalogue } from './draft-record.js'
+export { responseWorkflowsSchema, workflowRunAcceptedSchema, workflowRunIdSchema, workflowRunSummarySchema } from './run-record.js'
+export type { ResponseWorkflows } from './run-record.js'

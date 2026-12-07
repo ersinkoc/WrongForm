@@ -90,6 +90,7 @@ function Inbox({ id, selectedExport, closeExport, documentBatch, selectBatch }: 
   const canExport = useWorkspacePermission('submissions:export', catalog?.form.workspaceId)
   const canCreateDocumentBatch = useDocumentBatchPermission(catalog?.form.workspaceId)
   const canReadDocuments = useWorkspacePermission('documents:read', catalog?.form.workspaceId)
+  const canManageWorkflows = useWorkspacePermission('workflows:manage', catalog?.form.workspaceId)
   const canRegenerateDocuments = useWorkspacePermission('documents:generate', catalog?.form.workspaceId)
   const selection = useAction()
   const loadViews = useCallback((signal: AbortSignal) =>
@@ -221,6 +222,7 @@ function Inbox({ id, selectedExport, closeExport, documentBatch, selectBatch }: 
     <ExportNotices formId={id} exportIds={watchedExports} onDismiss={dismissExport} />
     <NewResponses count={newResponses} refreshing={refreshing} onRefresh={refreshResponses} />
     <SubmissionDrawer item={selected} pluginActions={singleActions} canComment={catalog !== undefined && canComment}
+      canManageWorkflows={catalog !== undefined && canManageWorkflows}
       canReadDocuments={catalog !== undefined && canReadDocuments} canRegenerateDocuments={catalog !== undefined && canRegenerateDocuments}
       {...(canEditResponses && catalog && { editableStatuses: catalog.form.statuses })}
       {...(canHideResponses && catalog && selected && { onHidden: () => {

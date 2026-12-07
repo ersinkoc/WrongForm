@@ -19,11 +19,12 @@ import { ResponseMetadata } from './response-metadata.js'
 import { ResponseNote } from './response-note.js'
 import { ResponseValues } from './response-values.js'
 import type { ExtractionReview } from './response-values.js'
+import { WorkflowRuns } from './workflow-runs.js'
 import { submissionValueLabels } from './value-labels.js'
 
 type MetadataStatuses = SubmissionsPage['form']['statuses']
 
-export function SubmissionDrawer({ item, onClose, onRestoreFocus, pluginActions = [], onActionApplied, editableStatuses, canComment = false, canReadDocuments = false, canRegenerateDocuments = false, onHidden }: {
+export function SubmissionDrawer({ item, onClose, onRestoreFocus, pluginActions = [], onActionApplied, editableStatuses, canComment = false, canReadDocuments = false, canRegenerateDocuments = false, canManageWorkflows = false, onHidden }: {
   readonly item: SubmissionListItem | undefined
   readonly onClose: () => void
   readonly onRestoreFocus: () => void
@@ -33,6 +34,7 @@ export function SubmissionDrawer({ item, onClose, onRestoreFocus, pluginActions 
   readonly canComment?: boolean
   readonly canReadDocuments?: boolean
   readonly canRegenerateDocuments?: boolean
+  readonly canManageWorkflows?: boolean
   readonly onHidden?: () => void
 }) {
   return <Dialog.Root open={item !== undefined} onOpenChange={open => { if (!open) onClose() }}>
@@ -41,12 +43,12 @@ export function SubmissionDrawer({ item, onClose, onRestoreFocus, pluginActions 
       onRestoreFocus()
     }}>
       <DrawerContent key={item.id} item={item} pluginActions={pluginActions} onActionApplied={onActionApplied} editableStatuses={editableStatuses}
-        canComment={canComment} canReadDocuments={canReadDocuments} canRegenerateDocuments={canRegenerateDocuments} onHidden={onHidden} />
+        canComment={canComment} canReadDocuments={canReadDocuments} canRegenerateDocuments={canRegenerateDocuments} canManageWorkflows={canManageWorkflows} onHidden={onHidden} />
     </Dialog.Content>}
   </Dialog.Root>
 }
 
-function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses, canComment, canReadDocuments, canRegenerateDocuments, onHidden }: {
+function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses, canComment, canReadDocuments, canRegenerateDocuments, canManageWorkflows, onHidden }: {
   readonly item: SubmissionListItem
   readonly pluginActions: readonly InboxActionDescriptor[]
   readonly onActionApplied: (() => void) | undefined
@@ -54,6 +56,7 @@ function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses,
   readonly canComment: boolean
   readonly canReadDocuments: boolean
   readonly canRegenerateDocuments: boolean
+  readonly canManageWorkflows: boolean
   readonly onHidden: (() => void) | undefined
 }) {
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -84,7 +87,7 @@ function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses,
       </div>
     </header>
     {message && <p className="mx-5 rounded-lg bg-(--wf-color-primary)/5 px-3 py-2 text-sm sm:mx-7" role="status">{message}</p>}
-    <SubmissionContent key={revision} id={item.id} editableStatuses={editableStatuses} canComment={canComment} canReadDocuments={canReadDocuments} canRegenerateDocuments={canRegenerateDocuments}
+    <SubmissionContent key={revision} id={item.id} editableStatuses={editableStatuses} canComment={canComment} canReadDocuments={canReadDocuments} canRegenerateDocuments={canRegenerateDocuments} canManageWorkflows={canManageWorkflows}
       onHidden={onHidden} onRestoreFocus={() => closeButton.current?.focus()}
       onNoteAdded={() => setMessage(t('inbox.teamNoteAdded'))} onValuesSaved={() => {
         setMessage(t('inbox.responseValuesSaved'))
@@ -96,12 +99,13 @@ function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses,
   </>
 }
 
-function SubmissionContent({ id, editableStatuses, canComment, canReadDocuments, canRegenerateDocuments, onNoteAdded, onMetadataSaved, onValuesSaved, onHidden, onRestoreFocus }: {
+function SubmissionContent({ id, editableStatuses, canComment, canReadDocuments, canRegenerateDocuments, canManageWorkflows, onNoteAdded, onMetadataSaved, onValuesSaved, onHidden, onRestoreFocus }: {
   readonly id: string
   readonly editableStatuses: MetadataStatuses | undefined
   readonly canComment: boolean
   readonly canReadDocuments: boolean
   readonly canRegenerateDocuments: boolean
+  readonly canManageWorkflows: boolean
   readonly onNoteAdded: () => void
   readonly onMetadataSaved: () => void
   readonly onValuesSaved: () => void
@@ -137,6 +141,7 @@ function SubmissionContent({ id, editableStatuses, canComment, canReadDocuments,
         <Tabs.Trigger value="files">{t('inbox.files')}</Tabs.Trigger>
         {showAnalysis && <Tabs.Trigger value="analysis">{t('inbox.analysis')}</Tabs.Trigger>}
         {canReadDocuments && <Tabs.Trigger value="documents">{t('inbox.documents')}</Tabs.Trigger>}
+        {canManageWorkflows && <Tabs.Trigger value="workflows">{t('workflows.responseWorkflows')}</Tabs.Trigger>}
         <Tabs.Trigger value="events">{t('inbox.timeline')}</Tabs.Trigger>
         {editableStatuses && <Tabs.Trigger ref={editorTab} value="edit-values">{t('inbox.editResponseValues')}</Tabs.Trigger>}
         {editableStatuses && <Tabs.Trigger value="metadata">{t('inbox.responseMetadata')}</Tabs.Trigger>}
@@ -155,6 +160,7 @@ function SubmissionContent({ id, editableStatuses, canComment, canReadDocuments,
         editorTab.current?.focus()
       } })} /></Tabs.Content>}
     {canReadDocuments && <Tabs.Content value="documents"><DocumentsTab submissionId={id} canRegenerate={canRegenerateDocuments} /></Tabs.Content>}
+    {canManageWorkflows && <Tabs.Content value="workflows"><WorkflowRuns submissionId={id} /></Tabs.Content>}
     <Tabs.Content value="events" className="grid gap-3">
       {canComment && <ResponseNote id={id} onAdded={() => { onNoteAdded(); reload() }} />}
       <Timeline detail={detail} />
