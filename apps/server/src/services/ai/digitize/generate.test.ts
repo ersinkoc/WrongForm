@@ -32,8 +32,8 @@ test('keeps extracted coordinates and generates an unapplied candidate through t
   const bbox = { x: 0.1, y: 0.2, w: 0.4, h: 0.1 }
   const chat = vi.fn<(scope: AiGatewayScope, input: AiChatRequest) => AsyncIterable<AiChunk>>(async function* (_scope, input) {
     if (input.feature === 'digitize') {
-      yield { type: 'text', delta: JSON.stringify({ title: 'Intake', sections: [
-        { items: [{ label: 'Contact person', inferredType: 'text', bbox, required: true }] },
+      yield { type: 'text', delta: JSON.stringify({ title: 'Intake', fields: [
+        { label: 'Contact person', type: 'text', box: [100, 200, 500, 300], required: true },
       ] }) }
     } else {
       expect(input.feature).toBe('builder.generate')
@@ -65,7 +65,7 @@ test('keeps extracted coordinates and generates an unapplied candidate through t
 
 test('does not request form generation after an empty extraction', async () => {
   const chat = vi.fn<(scope: AiGatewayScope, input: AiChatRequest) => AsyncIterable<AiChunk>>(async function* () {
-    yield { type: 'text', delta: '{"sections":[]}' }
+    yield { type: 'text', delta: '{"title":"","fields":[]}' }
     yield { type: 'done' }
   })
   await expect(prepareDigitizeProposal({ chat }, registries, scope, [{ type: 'image', mime: 'image/png', data: png }],

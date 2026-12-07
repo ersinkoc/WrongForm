@@ -3,7 +3,7 @@ import { WfError } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
 import type { AiGatewayScope } from '../gateway.js'
 import { loadFeaturePrompt } from '../versioned-prompt.js'
-import { pageExtractionSchema } from './page-extraction.js'
+import { toPageExtraction, visualPageReply } from './visual-reply.js'
 import type { PageExtraction } from './page-extraction.js'
 
 type Gateway = { chat(scope: AiGatewayScope, input: AiChatRequest): AsyncIterable<AiChunk> }
@@ -26,8 +26,8 @@ async function readPage(stream: AsyncIterable<AiChunk>) {
       return { error: 'Return the page structure without tool calls.' } as const
     } else if (chunk.type === 'done') {
       try {
-        const parsed = pageExtractionSchema.safeParse(JSON.parse(text.join('')))
-        return parsed.success ? { page: parsed.data } as const : { error: toRetryMessage(parsed).slice(0, 500) } as const
+        const parsed = visualPageReply.safeParse(JSON.parse(text.join('')))
+        return parsed.success ? { page: toPageExtraction(parsed.data) } as const : { error: toRetryMessage(parsed).slice(0, 500) } as const
       } catch {
         return { error: 'Return one valid JSON object describing the visible form page.' } as const
       }
@@ -43,9 +43,9 @@ export async function extractDigitizePages(gateway: Gateway, scope: AiGatewaySco
     throw new WfError('validation.ai_request', 'Provide up to 20 prepared pages, each no larger than 8 MiB')
   }
   signal?.throwIfAborted()
-  const prompt = await loadFeaturePrompt('digitize', 1)
+  const prompt = await loadFeaturePrompt('digitize', 2)
   const promptScope = { ...scope, prompt: { id: 'digitize.page', version: prompt.version } }
-  const format = { type: 'json_schema' as const, schema: json.parse(pageExtractionSchema.toJSONSchema()) }
+  const format = { type: 'json_schema' as const, schema: json.parse(visualPageReply.toJSONSchema()) }
   const pages: PageExtraction[] = []
   for (const [index, image] of images.entries()) {
     const page = index + 1

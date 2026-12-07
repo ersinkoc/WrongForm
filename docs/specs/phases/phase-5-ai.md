@@ -133,7 +133,7 @@ Girdi: PDF (≤ 20 sayfa), PNG/JPEG/WebP (≤ 10 görüntü) veya DOCX (sadece m
 4. `builder.generate` döngüsüne "bu çıkarımdan form üret" girdisi olarak verilir → önerilen transaction. Etkin tip planı ve kaynak kökenleri korunur. Boş çıkarım bir form önerisi başlatmaz. Bkz. [ADR 0640](../../adr/0640-digitize-builder-proposal.md).
 5. Kaynak PDF ise kullanıcıya "Bu PDF'i baskı şablonu olarak da kullan" seçeneği: `bbox`'lardan `OverlayTemplate.placements` taslağı üretilir (data key eşlemesiyle), Faz 4 yerleşim editöründe açılır.
 
-İş asenkron; ilerleme sayfa sayfa SSE ile gösterilir. Yeni form penceresindeki PDF kaynağı tarama, sayfa ilerlemesi ve önizlemeyi gösterir. Bkz. [ADR 0644](../../adr/0644-digitization-form-creation.md). Hazırlanmış her görüntü ayrı sürümlü isteğe gider. Geçersiz sayfa en çok bir kez yeniden istenir. İş, kabul edilen sayfaların sırasını korur. Bkz. [ADR 0639](../../adr/0639-digitize-page-model-runner.md).
+İş asenkron; ilerleme sayfa sayfa SSE ile gösterilir. Yeni form penceresindeki PDF kaynağı tarama, sayfa ilerlemesi ve önizlemeyi gösterir. Bkz. [ADR 0644](../../adr/0644-digitization-form-creation.md). Hazırlanmış her görüntü ayrı sürümlü isteğe gider. Geçersiz sayfa en çok bir kez yeniden istenir. Görsel model kutuları dört 0–1.000 koordinatıyla bildirir ve sunucu bunları sayfa oranına çevirir. Bkz. [ADR 0646](../../adr/0646-vision-page-geometry.md). İş, kabul edilen sayfaların sırasını korur. Bkz. [ADR 0639](../../adr/0639-digitize-page-model-runner.md).
 
 Sayfa çıkarımı yalnız tanımlı alan tiplerini kabul eder. Kutu genişliği ve yüksekliği pozitiftir; kutu normalleştirilmiş sayfanın içinde kalır. Bölünmüş bir tablo yalnız bitişik sayfaların sınırındaki iki parça aynı tablo etiketini ve aynı sırada boş olmayan sütun başlıklarını taşıyorsa birleştirilir. İki parça farklı açık bölüm başlıkları taşıyorsa ayrı kalır. Çıkarım, eşleşen her kaynak sayfayı ve varsa kutusunu yerleşim için saklar. Bkz. [ADR 0616](../../adr/0616-digitize-page-extractions.md).
 
@@ -511,6 +511,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: sürümlü sayfa istemi, görsel sayfa çözümleyici ve odaklı testler
 - Kabul kriterleri: Her sayfa aynı gateway ve ayrı model isteğiyle işlenir. VLD ve çıktı bayt sınırı uygulanır. Geçersiz sayfa bir kez yeniden istenir, ardından iş durur. Başarılı sayfalar sırayla bildirilir. İptal edilen iş yeni model çağrısı yapmaz.
 - Doğrulama: Sekiz odaklı test başarılı sayfa sırası, yalnız başarısız sayfanın yeniden denenmesi, bayt sınırı ve iptali doğruladı.
+
+### P5-T05d2 — Görsel modelin alan türlerini ve kutularını açıkça iste
+- [x] Durum
+- Bağımlılık: P5-T05d
+- Referans: §2.4.a, ADR 0646
+- Dosyalar: sürümlü görsel istem, sayfa yanıt şeması ve yerel değerlendirme
+- Kabul kriterleri: Başlık alan sayılmaz. Belirli türler kendi etiketini taşır. Kutular 0–1.000 arasında sol, üst, sağ ve alt noktalarla alınır. Geçersiz kutu yeniden istenir. Sürüm mevcut alan planına ve kaynak kökenlerine çevrilir.
+- Doğrulama: 13 odaklı ve PostgreSQL testi geçti. 1.052 piksel sentetik PDF sayfası gerçek kuruluş sağlayıcısı üzerinden yerel Qwen3-VL ile 69,3 sn içinde okundu. Altı alan doğru tipe ve kutuya sahipti. Bu koşu 25 örneklik eşik değerlendirmesinden ayrıdır.
 
 ### P5-T05e — PDF çıkarımını form önerisine dönüştür
 - [x] Durum

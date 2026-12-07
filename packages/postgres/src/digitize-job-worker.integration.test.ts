@@ -73,9 +73,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('digitizes a private PD
             if (!tryNextPage.signal.aborted) await once(tryNextPage.signal, 'abort')
           }
           if (revoke) await grant(['forms:create'])
-          yield { type: 'text', delta: JSON.stringify({ sections: [{ items: [
-            { label: second ? 'Notes' : 'Contact', inferredType: 'text', bbox: box },
-          ] }] }) }
+          yield { type: 'text', delta: JSON.stringify({ title: '', fields: [
+            { label: second ? 'Notes' : 'Contact', type: 'text', box: [100, 300, 500, 500] },
+          ] }) }
         } else {
           expect(input.feature).toBe('builder.generate')
           const overview = input.messages[1]?.content
