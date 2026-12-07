@@ -954,6 +954,84 @@ async function uploadEditorImage(page: Page, name: string) {
   return file
 }
 
+async function checkDigitization(page: Page, database: DatabasePool, tenantId: string) {
+  const size = () => database.query('SELECT id FROM core.forms WHERE tenant_id = $1 ORDER BY id', [tenantId])
+  const originals = await size()
+  const id = newId('aij')
+  const pageId = newId('pg')
+  const nodeId = newId('nd')
+  const blank = emptySchema('en')
+  const node = { id: nodeId, kind: 'field', type: 'core-fields/text', typeVersion: 1, key: 'name',
+    label: { en: 'Applicant name' }, props: {}, layout: { span: 12 } }
+  const preview = { ...blank, pages: [{ id: pageId, children: [nodeId] }], nodes: { [nodeId]: node } }
+  const proposal = { type: 'proposal', base: { pageId, locale: 'en', mode: 'single' }, preview,
+    transaction: { txId: newId('tx'), source: 'ai', baseRev: 0, label: 'Scanned application',
+      ops: [{ opId: newId('op'), op: { kind: 'node.insert', node, index: 0, parent: { page: pageId }, descendants: [] } }] } }
+  const running = { id, status: 'running', revision: 3, processedPages: 1, totalPages: 2, failureCode: null }
+  const ready = { ...running, status: 'ready', revision: 5, processedPages: 2 }
+  let resumed = false
+  let watchCalls = 0
+  let jobCalls = 0
+  const jobBody = v.object({ fileId: v.string(), workspaceId: v.string(), locale: v.string() })
+  const createdJobs: v.infer<typeof jobBody>[] = []
+  await page.route('**/api/v1/ai/digitize', async route => {
+    expect(route.request().method()).toBe('POST')
+    expect(route.request().headers()['x-wf-tenant']).toBe(tenantId)
+    expect(route.request().headers()['idempotency-key']).toBeTruthy()
+    createdJobs.push(jobBody.parse(route.request().postDataJSON()))
+    jobCalls++
+    await route.fulfill({ status: 202, json: { id, status: 'queued' } })
+  })
+  await page.route(`**/api/v1/ai/digitize/${id}/events`, async route => {
+    expect(route.request().headers().accept).toBe('text/event-stream')
+    watchCalls++
+    const update = resumed ? ready : running
+    await route.fulfill({ contentType: 'text/event-stream; charset=utf-8', body: 'event: progress\ndata: ' + JSON.stringify(update) + '\n\n' })
+  })
+  await page.route(`**/api/v1/ai/digitize/${id}`, async route => {
+    await route.fulfill({ json: { ...ready, result: { extraction: {}, proposal } } })
+  })
+  await page.setViewportSize({ width: 390, height: 900 })
+  const trigger = page.getByRole('button', { name: 'New form', exact: true })
+  const dialog = page.getByRole('dialog', { name: 'New form', exact: true })
+  const openPdf = async () => {
+    await trigger.click()
+    await dialog.getByRole('radio', { name: 'From a PDF', exact: true }).press('Space')
+    await browserExpect(dialog.getByText('PDF up to 20 MB and 20 pages')).toBeVisible()
+  }
+  await openPdf()
+  const create = dialog.getByRole('button', { name: 'Create draft', exact: true })
+  const file = dialog.getByLabel('Choose or drop a PDF', { exact: false })
+  await browserExpect(create).toBeDisabled()
+  await file.setInputFiles({ name: 'not-a-pdf.txt', mimeType: 'text/plain', buffer: Buffer.from('not a PDF') })
+  await browserExpect(dialog.getByRole('alert')).toContainText('Choose a PDF')
+  const uploaded = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/ai/digitize/sources'))
+  await file.setInputFiles({ name: 'Blank application.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\nBlank application\n%%EOF\n') })
+  await dialog.getByRole('button', { name: 'Read PDF', exact: true }).press('Enter')
+  const response = await uploaded
+  expect(response.status()).toBe(201)
+  const { fileId } = v.object({ fileId: v.string() }).parse(await response.json())
+  await browserExpect(dialog.getByRole('progressbar', { name: 'PDF page progress' })).toHaveAttribute('value', '1')
+  expect(createdJobs).toMatchObject([{ fileId, locale: 'en' }])
+  await browserExpect(create).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await browserExpect(dialog).not.toBeVisible()
+  await openPdf()
+  resumed = true
+  await dialog.getByRole('button', { name: 'Resume review', exact: true }).click()
+  await browserExpect(dialog.getByRole('article', { name: 'Form preview', exact: true }).getByText('Applicant name', { exact: true })).toBeVisible()
+  expect(await dialog.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+  await browserExpect(create).toBeEnabled()
+  expect(await size()).toEqual(originals)
+  expect(jobCalls).toBe(1)
+  expect(watchCalls).toBeGreaterThanOrEqual(2)
+  await create.click()
+  await browserExpect(page).toHaveURL(/\/admin\/forms\/frm_[^/]+\/builder$/u)
+  await browserExpect(page.getByRole('region', { name: 'Form canvas', exact: true })
+    .getByRole('button', { name: 'Select Applicant name', exact: true })).toBeVisible()
+  expect(await size()).toHaveLength(originals.length + 1)
+}
+
 async function checkAiGeneration(page: Page, database: DatabasePool, tenantId: string) {
   const size = () => database.query('SELECT id FROM core.forms WHERE tenant_id = $1 ORDER BY id', [tenantId])
   const originals = await size()
@@ -3228,6 +3306,7 @@ const editorCases = [
   ['production', 'hidden field'], ['vite', 'hidden field'],
   ['production', 'suggestions'], ['vite', 'suggestions'],
   ['production', 'ai review'], ['vite', 'ai review'],
+  ['production', 'pdf digitization'], ['vite', 'pdf digitization'],
 ] as const
 
 const partition = process.env.WRONGFORM_DB_EDITOR_PARTITION
@@ -3241,7 +3320,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
 editorTest('opens, edits and reloads a real form in the %s builder (%s)', async (mode, scenario) => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-builder-editor-'))
   try {
-    const needsMedia = scenario === 'inspector coverage' || scenario === 'content blocks'
+    const needsMedia = scenario === 'inspector coverage' || scenario === 'content blocks' || scenario === 'pdf digitization'
     const plugins = [...(mode === 'production' ? [fields, functions, localeDefaults, display, validators] : [fields, localeDefaults, display, validators]),
       ...(needsMedia ? [storageLocal] : []), ...(scenario === 'suggestions' ? [coreLints] : [])]
     await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
@@ -3289,10 +3368,10 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
         `, [tenantId, plugins.map(plugin => plugin.id)])
         await pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2',
           [tenantId, roleId, scenario === 'reusable blocks' || scenario === 'block updates' ? ['blocks:manage'] :
-            scenario === 'ai generation' || scenario === 'ai command' || scenario === 'ai chat' || scenario === 'ai rule' || (scenario === 'ai translate' || scenario === 'ai review') ? ['ai:use'] : []])
+            scenario === 'ai generation' || scenario === 'ai command' || scenario === 'ai chat' || scenario === 'ai rule' || (scenario === 'ai translate' || scenario === 'ai review' || scenario === 'pdf digitization') ? ['ai:use'] : []])
         const grantId = newId('wsg')
         const permissions = ['forms:read', 'forms:edit', 'forms:publish', 'forms:comment']
-        if (scenario === 'template gallery' || scenario === 'ai generation') permissions.push('forms:create')
+        if (scenario === 'template gallery' || scenario === 'ai generation' || scenario === 'pdf digitization') permissions.push('forms:create')
         if (scenario === 'form sharing' || scenario === 'bulk sharing') permissions.push('links:manage')
         await pool.query(`INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
           SELECT $3, tenant_id, workspace_id, 'role', $4, $5 FROM core.forms WHERE tenant_id = $1 AND id = $2`,
@@ -3346,6 +3425,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'ai generation') {
             await checkAiGeneration(page, pool, tenantId)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'pdf digitization') {
+            await checkDigitization(page, pool, tenantId)
             expect(errors).toEqual([])
             return
           }

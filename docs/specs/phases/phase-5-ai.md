@@ -133,7 +133,7 @@ Girdi: PDF (≤ 20 sayfa), PNG/JPEG/WebP (≤ 10 görüntü) veya DOCX (sadece m
 4. `builder.generate` döngüsüne "bu çıkarımdan form üret" girdisi olarak verilir → önerilen transaction. Etkin tip planı ve kaynak kökenleri korunur. Boş çıkarım bir form önerisi başlatmaz. Bkz. [ADR 0640](../../adr/0640-digitize-builder-proposal.md).
 5. Kaynak PDF ise kullanıcıya "Bu PDF'i baskı şablonu olarak da kullan" seçeneği: `bbox`'lardan `OverlayTemplate.placements` taslağı üretilir (data key eşlemesiyle), Faz 4 yerleşim editöründe açılır.
 
-İş asenkron; ilerleme sayfa sayfa SSE ile gösterilir. Hazırlanmış her görüntü ayrı sürümlü isteğe gider. Geçersiz sayfa en çok bir kez yeniden istenir. İş, kabul edilen sayfaların sırasını korur. Bkz. [ADR 0639](../../adr/0639-digitize-page-model-runner.md).
+İş asenkron; ilerleme sayfa sayfa SSE ile gösterilir. Yeni form penceresindeki PDF kaynağı tarama, sayfa ilerlemesi ve önizlemeyi gösterir. Bkz. [ADR 0644](../../adr/0644-digitization-form-creation.md). Hazırlanmış her görüntü ayrı sürümlü isteğe gider. Geçersiz sayfa en çok bir kez yeniden istenir. İş, kabul edilen sayfaların sırasını korur. Bkz. [ADR 0639](../../adr/0639-digitize-page-model-runner.md).
 
 Sayfa çıkarımı yalnız tanımlı alan tiplerini kabul eder. Kutu genişliği ve yüksekliği pozitiftir; kutu normalleştirilmiş sayfanın içinde kalır. Bölünmüş bir tablo yalnız bitişik sayfaların sınırındaki iki parça aynı tablo etiketini ve aynı sırada boş olmayan sütun başlıklarını taşıyorsa birleştirilir. İki parça farklı açık bölüm başlıkları taşıyorsa ayrı kalır. Çıkarım, eşleşen her kaynak sayfayı ve varsa kutusunu yerleşim için saklar. Bkz. [ADR 0616](../../adr/0616-digitize-page-extractions.md).
 
@@ -551,6 +551,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: oluşturma, durum ve SSE uçları ile yönetim istemcisi
 - Kabul kriterleri: İlk kabul idempotenttir. Sayfa ilerlemesi yeniden bağlantıda okunur ve yetki tekrar doğrulanır. Son öneri yalnız başarılı işte okunur. Ham kaynak, sağlayıcı çıktısı ve depolama anahtarı API yanıtına girmez.
 - Doğrulama: Gerçek PostgreSQL ve yönetim SDK’sı üzerinde ilk kabul, idempotency, canlı ilerleme, yeniden bağlantı ve açık akışta yetki iptali doğrulandı. 38 odaklı ve entegrasyon testi ile tip ve lint denetimleri geçti.
+
+### P5-T05j — Yeni form ekranından PDF yükle ve öneriyi incele
+- [x] Durum
+- Bağımlılık: P5-T05i, P2-T17d2
+- Referans: §2.4.a, `07 §4.8`, ADR 0644
+- Dosyalar: yönetim form oluşturma ekranı, PDF seçim paneli, ortak öneri önizlemesi ve Chromium akışı
+- Kabul kriterleri: PDF klavye ile veya sürükleyerek seçilir. Tarama ve sayfa ilerlemesi görünür. Aynı kullanıcı ve çalışma alanı aynı sekmeden yarım kalan işe dönebilir. Önizleme hazır olduğunda kullanıcı mevcut onaylı form oluşturma yoluyla taslağı açabilir.
+- Doğrulama: Dört Chromium akışı üretim ve Vite modunda geçti. PDF yükleme ve form oluşturma gerçek PostgreSQL üzerinde çalıştı. Kayıtlı model yanıtıyla 390 piksel görünümde sayfa ilerlemesi, pencereden çıkma ve aynı işe dönme doğrulandı.
 
 ### P5-T06 — Doğal dilde kural ve ifade açıklayıcı
 - [ ] Durum

@@ -3,11 +3,13 @@ import { readFormJson, WrongformApiError } from '@wrongform/sdk'
 import type { FormMetadata, FormSchema, FormTemplateSummary } from '@wrongform/sdk'
 import { AddIcon, Button, Dialog, Field, Input, LayersIcon, RadioGroup, Select } from '@wrongform/ui'
 import { lazy, Suspense, useCallback, useId, useRef, useState } from 'react'
-import { collectPages, RequestError, useAction, useApi, useCreationKey, useResource, useTenantPermissions, useWorkspacePermission } from '../../api.js'
+import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useCreationKey, useCurrentUserId, useResource, useTenantPermissions, useWorkspacePermission } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { formBuilderPath } from '../../router.js'
+import { digitizeSessionKey, forgetDigitizeJob } from './digitize-session.js'
 
 const maxCreationBytes = 1_048_576
+const DigitizeDialog = lazy(() => import('./digitize-dialog.js'))
 const AiGeneration = lazy(() => import('./ai-generation.js'))
 const TemplateGallery = lazy(() => import('./template-gallery.js'))
 type ImportState =
@@ -41,12 +43,14 @@ export function CreateFormDialog({ onCreated, duplicate, suggestedWorkspace }: C
 function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFormProps) {
   const { t, locale } = useMessages()
   const client = useApi()
+  const tenantId = useActiveTenantId()
+  const userId = useCurrentUserId()
   const canReadTemplates = useWorkspacePermission('forms:read')
   const canUseAi = useTenantPermissions().includes('ai:use')
   const load = useCallback((signal: AbortSignal) => collectPages(client.formWorkspaceOptions, signal), [client])
   const [result, retry] = useResource(load)
   const [name, setName] = useState<string | null>(null)
-  const [source, setSource] = useState<'blank' | 'json' | 'template' | 'ai'>('blank')
+  const [source, setSource] = useState<'blank' | 'json' | 'template' | 'ai' | 'pdf'>('blank')
   const [imported, setImported] = useState<ImportState>({ kind: 'empty' })
   const [generated, setGenerated] = useState<ApprovedAiForm>()
   const [template, setTemplate] = useState<FormTemplateSummary>()
@@ -60,7 +64,8 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
   const workspaceId = locations.length === 1 ? locations[0]?.id : locations.find(location => location.id === selected)?.id
   const schema = source === 'json' && imported.kind === 'ready' ? imported : undefined
   const selectedTemplate = source === 'template' ? template : undefined
-  const aiProposal = source === 'ai' ? generated : undefined
+  const aiProposal = source === 'ai' || source === 'pdf' ? generated : undefined
+  const digitizeKey = digitizeSessionKey(tenantId, userId, workspaceId)
   const formName = name ?? (duplicate ? fitTitle(t('forms.copyTitle', { title: duplicate.title }))
     : schema?.suggestedTitle ?? fitTitle(selectedTemplate?.name ?? aiProposal?.transaction.label ?? ''))
   const title = formName.trim()
@@ -83,7 +88,7 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
     setImported({ kind: 'ready', schema: parsed, bytes, fileName: file.name, suggestedTitle })
   }
 
-  return <Dialog.Content className={source === 'template' || source === 'ai' ? 'grid gap-3 [inline-size:min(64rem,calc(100%-2rem))]!' : 'grid gap-3'}
+  return <Dialog.Content className={source === 'template' || source === 'ai' || source === 'pdf' ? 'grid gap-3 [inline-size:min(64rem,calc(100%-2rem))]!' : 'grid gap-3'}
     onPointerDownOutside={event => event.preventDefault()} onEscapeKeyDown={event => { if (busy) event.preventDefault() }}
     onOpenAutoFocus={event => { event.preventDefault(); nameInput.current?.focus() }}>
     <Dialog.Title>{t(duplicate ? 'forms.duplicate' : 'forms.new')}</Dialog.Title>
@@ -105,6 +110,7 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
         void run(async () => {
           try {
             const form = await client.createAiForm(request, keyFor(request))
+            if (source === 'pdf') forgetDigitizeJob(digitizeKey)
             onCreated(form)
             window.location.assign(formBuilderPath(form.id))
           } catch (failure) {
@@ -117,10 +123,10 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
       {!duplicate && <><Field label={<span id={sourceLabel}>{t('forms.startFrom')}</span>}>{control => <RadioGroup {...control}
         aria-labelledby={sourceLabel} appearance="buttons" value={source} disabled={busy}
         options={[{ value: 'blank', label: t('forms.blank') }, ...(canReadTemplates ? [{ value: 'template', label: t('forms.templateGallery') }] : []),
-          ...(canUseAi ? [{ value: 'ai', label: t('forms.withAi') }] : []), { value: 'json', label: t('forms.importJson') }]}
+          ...(canUseAi ? [{ value: 'ai', label: t('forms.withAi') }, { value: 'pdf', label: t('forms.digitizeSource') }] : []), { value: 'json', label: t('forms.importJson') }]}
         onValueChange={value => {
           setGenerated(undefined)
-          setSource(value === 'json' || value === 'template' || value === 'ai' ? value : 'blank')
+          setSource(value === 'json' || value === 'template' || value === 'ai' || value === 'pdf' ? value : 'blank')
         }} />}</Field>
       {source === 'template' && <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
         <TemplateGallery selected={selectedTemplate} onSelect={setTemplate} disabled={busy} />
@@ -151,6 +157,10 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
       )}</Field>}
       {source === 'ai' && <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
         <AiGeneration key={workspaceId ?? 'no-workspace'} workspaceId={workspaceId} disabled={busy} onApproval={setGenerated} />
+      </Suspense>}
+      {source === 'pdf' && <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
+        <DigitizeDialog key={digitizeKey ?? workspaceId ?? 'no-workspace'} workspaceId={workspaceId} storageKey={digitizeKey}
+          disabled={busy} onApproval={setGenerated} />
       </Suspense>}
       <RequestError error={error} />
       <div className="flex flex-wrap justify-end gap-2">
