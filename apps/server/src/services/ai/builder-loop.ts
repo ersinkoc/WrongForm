@@ -1,5 +1,6 @@
+import { toRetryMessage } from '@oxog/vld'
 import { apply, describeForm } from '@wrongform/builder-core'
-import type { BuilderAiEvent as WireEvent, FormSchema, NodeId, NodeRegistry, Op, Transaction } from '@wrongform/builder-core'
+import type { BuilderAiEvent as WireEvent, FormSchema, NodeId, NodeRegistry, Op, OpError, Transaction } from '@wrongform/builder-core'
 import { aiProposalTool, parseAiProposal } from '@wrongform/builder-core/ai'
 import { newId, WfError } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk, WrongformKernel } from '@wrongform/kernel'
@@ -38,14 +39,24 @@ interface BuilderAiDependencies {
   readonly registries: RegistryCatalog
 }
 
+function operationFeedback(op: Op, index: number, { code, path, issues }: OpError, registry: NodeRegistry) {
+  const location = path?.length ? ' at ' + path.join('/') : ''
+  const summary = 'Operation ' + (index + 1) + ' (' + op.kind + '): ' + code + location + '.'
+  if (issues?.length) {
+    return summary + '\n' + issues.slice(0, 8).map(issue => issue.path.join('/') + ': ' + issue.code).join('\n')
+  }
+  if (path?.[0] !== 'nodes' || path[2] !== 'props') return summary
+  const proposed = op.kind === 'node.insert' ? [op.node, ...op.descendants] : op.kind === 'page.insert' ? op.nodes : undefined
+  const node = proposed?.find(candidate => candidate.id === path[1])
+  const parsed = node && registry(node.type, node.typeVersion)?.propsSchema.safeParse(node.props)
+  return parsed && !parsed.success ? summary + '\n' + toRetryMessage(parsed).slice(0, 800) : summary
+}
+
 function evaluateDraft(schema: FormSchema, ops: readonly Op[], registry: NodeRegistry, registries: RegistryCatalog, enabled: ReadonlySet<string>) {
   let proposed = schema
   for (const [index, op] of ops.entries()) {
     const result = apply(proposed, op, registry)
-    if (!result.success) {
-      const { code, path } = result.error
-      return `Operation ${index + 1} (${op.kind}): ${code}${path?.length ? ' at ' + path.join('/') : ''}.`
-    }
+    if (!result.success) return operationFeedback(op, index, result.error, registry)
     proposed = result.data.schema
   }
   const issues = checkDraftSchema(proposed, registries, enabled).filter(issue => issue.severity === 'error').slice(0, 8)

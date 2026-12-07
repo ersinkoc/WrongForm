@@ -200,3 +200,21 @@ test('does not retry after cancellation while a response is streaming', async ()
   await expect(iterator.next()).rejects.toMatchObject({ name: 'AbortError' })
   expect(chat).toHaveBeenCalledTimes(1)
 })
+
+test('includes field and structure diagnostics when retrying a rejected proposal', async () => {
+  const request = input('builder.generate')
+  const good = add('contact')
+  const badProps = { ...good, node: { ...good.node, props: { unregisteredSetting: 1 } } }
+  const adjacent = add('adjacent', undefined, 1)
+  const duplicate = { ...adjacent, node: { ...adjacent.node, key: good.node.key } }
+  const { run, chat } = fixture(
+    calls({ summary: 'Bad setting', ops: [badProps] }),
+    calls({ summary: 'Duplicate keys', ops: [good, duplicate] }),
+    calls({ summary: 'Working contact form', ops: [good] }),
+  )
+  const events = await collect(run(scope, request))
+  expect(events.map(event => event.type)).toEqual(['attempt', 'attempt', 'attempt', 'proposal', 'done'])
+  expect(chat.mock.calls[1]?.[1].messages.at(-1)?.content).toEqual(expect.stringContaining('unregisteredSetting'))
+  expect(chat.mock.calls[2]?.[1].messages.at(-1)?.content).toEqual(expect.stringContaining('key.duplicate'))
+  expect(request.draft.schema.nodes).toEqual({})
+})

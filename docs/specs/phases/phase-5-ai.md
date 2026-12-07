@@ -580,6 +580,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Kabul kriterleri: Ollama sağlayıcısının istek seçimi veya builder öneri şeması ve kimlik çözümleyicisi değişirse önceki puanlar yüklenmez. İstemle birlikte birden çok kaynak ayrı ayrı doğrulanır. Aynı kaynaklarla oluşturulan puanlar geri yüklenir.
 - Doğrulama: Dört odaklı test geçti. Kayıtlı 30 üretim ve 30 düzenlemenin JSON raporu önceki koşuyla bayt düzeyinde eşleşti. `pnpm verify --maxWorkers=2` ile 2.483 genel test ve altı süre testi geçti.
 
+### P5-T04l — Model düzeltmesine alan ve yapı hata ayrıntısını ekle
+- [x] Durum
+- Bağımlılık: P5-T04j1
+- Referans: §2.1, §2.6, ADR 0697
+- Dosyalar: builder öneri döngüsü ve doğrulama testi
+- Kabul kriterleri: Yeni alanın geçersiz ayarı VLD düzeltme metnine girer. Yapısal hata kodu ve yolu kısa biçimde gönderilir. Kaydetme ve deneme sınırı aynı kalır.
+- Doğrulama: Öneri döngüsü ve PostgreSQL akışında 10 hedef test geçti. 30 üretim ve 30 düzenlemenin kayıtlı raporu önceki çıktıyla bayt düzeyinde eşleşti. `pnpm verify --maxWorkers=2` ile 2.494 genel test ve altı süre testi geçti.
+
 ### P5-T05 — Kağıttan dijitale
 - [x] Durum
 - Bağımlılık: P5-T03, P5-T04
