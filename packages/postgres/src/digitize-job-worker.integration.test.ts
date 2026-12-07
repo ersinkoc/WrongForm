@@ -159,7 +159,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('digitizes private PDF 
       }, { timeout: 6_000 })
         .toMatchObject({ status: 'running', processedPages: 1, totalPages: 2, result: null })
       if (!enteringSecondPage.signal.aborted) await once(enteringSecondPage.signal, 'abort', { signal: AbortSignal.timeout(6_000) })
-      expect(decoder.decode((await reader.read()).value)).toContain('"processedPages":1')
+      const running = decoder.decode((await reader.read()).value)
+      const progress = running.includes('"processedPages":0') ? decoder.decode((await reader.read()).value) : running
+      expect(progress).toContain('"processedPages":1')
       await reader.cancel()
       tryNextPage.abort()
       await expect.poll(async () => (await client.digitizeJob(id)).status, { timeout: 6_000 }).toBe('ready')
