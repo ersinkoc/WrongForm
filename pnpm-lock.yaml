@@ -461,6 +461,9 @@ importers:
       '@wrongform/renderer':
         specifier: workspace:*
         version: link:../../packages/renderer
+      '@wrongform/workflow-engine':
+        specifier: workspace:*
+        version: link:../../packages/workflow-engine
       hono:
         specifier: 4.13.23
         version: 4.13.23

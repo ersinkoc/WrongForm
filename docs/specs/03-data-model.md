@@ -602,7 +602,8 @@ Sohbetler kuruluş, kullanıcı ve konu indeksine göre erişilir. Mesaj dizisi 
 ```sql
 core.workflows (
   id text PK, tenant_id text NOT NULL, form_id text NOT NULL REFERENCES core.forms,
-  name text NOT NULL, status text NOT NULL, current_version int, created_at timestamptz NOT NULL DEFAULT now()
+  name text NOT NULL, status text NOT NULL, current_version int, draft jsonb NOT NULL,
+  revision bigint NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
 )
 core.workflow_versions (
   workflow_id text NOT NULL REFERENCES core.workflows, version int NOT NULL, tenant_id text NOT NULL,
@@ -611,24 +612,30 @@ core.workflow_versions (
 )
 core.workflow_runs (
   id text PK, tenant_id text NOT NULL, workflow_id text NOT NULL, workflow_version int NOT NULL,
-  submission_id text NOT NULL REFERENCES core.submissions,
+  submission_id text NOT NULL, trigger_key text NOT NULL,
   status text NOT NULL CHECK (status IN ('running','waiting','completed','cancelled','failed')),
   state jsonb NOT NULL,                -- aktif adımlar, değişkenler, geçmiş özeti
   started_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz
 )
 core.workflow_tasks (
   id text PK, tenant_id text NOT NULL, run_id text NOT NULL REFERENCES core.workflow_runs,
-  step_id text NOT NULL, kind text NOT NULL,   -- approval|review|task
+  token_id text NOT NULL, step_id text NOT NULL, kind text NOT NULL,   -- approval|review|task
   assignee_type text NOT NULL, assignee_id text NOT NULL,  -- user|role|email
   status text NOT NULL CHECK (status IN ('open','completed','cancelled','expired','escalated')),
-  decision text, comment text, due_at timestamptz, reminded_at timestamptz,
+  spec jsonb NOT NULL, decision text, comment text, due_at timestamptz, reminded_at timestamptz,
   action_token_hash text UNIQUE,       -- e-postadan onay linki
   completed_by text, completed_at timestamptz, created_at timestamptz NOT NULL DEFAULT now()
 )
+core.workflow_run_inputs (
+  ordinal bigint GENERATED ALWAYS AS IDENTITY, tenant_id text NOT NULL, run_id text NOT NULL,
+  input_key text NOT NULL, input jsonb NOT NULL, processed_at timestamptz,
+  PRIMARY KEY (tenant_id, run_id, input_key)
+)
 core.workflow_waits ( ... )            -- tanım: phases/phase-6-workflow.md §2.5
-ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;   -- Faz 6
 ALTER TABLE core.users ADD COLUMN preferences jsonb NOT NULL DEFAULT '{}'; -- Faz 6, bildirim tercihleri
 ```
+
+Tanım, sürüm, çalıştırma, görev, bekleme ve girdi tabloları kuruluş kapsamında zorunlu RLS kullanır. Yayın sürümü değişmezdir ve çalıştırma aynı kuruluşun sabit sürümüne bağlanır. Aynı çalıştırma için girdi anahtarı tekildir; içerik değişmez. Yanıt ilişkisinin FK denetimi sonraki bölümlemeyi engellememek için uygulama sorgularında sağlanır. Takip token alanı takip sayfasıyla birlikte eklenir. Bkz. [ADR 0732](../adr/0732-workflow-tenant-storage-and-inputs.md).
 
 ## 9.1 Faz 7 eklemeleri
 

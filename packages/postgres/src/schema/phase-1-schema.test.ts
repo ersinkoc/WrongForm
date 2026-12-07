@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { getTableConfig } from 'drizzle-orm/pg-core'
 import { expect, test } from 'vitest'
-import { accessLinks, aiDigitizeImagePages, aiDigitizeJobs, aiJobs, aiUsage, auditLog, exportSchedules, files, forms, memberships, outbox, phaseOneTables, phaseTwoTables, phaseThreeTables, phaseFourTables, phaseFiveTables, roles, secrets, submissionInsights, submissions, workspaceGrants, workspaces } from '../index.js'
+import { accessLinks, aiDigitizeImagePages, aiDigitizeJobs, aiJobs, aiUsage, auditLog, exportSchedules, files, forms, memberships, outbox, phaseOneTables, phaseTwoTables, phaseThreeTables, phaseFourTables, phaseFiveTables, phaseSixTables, roles, secrets, submissionInsights, submissions, workspaceGrants, workspaces } from '../index.js'
 
 const directory = new URL('../../../kernel/migrations/', import.meta.url)
 const migrations = readdirSync(directory).filter(name => name.endsWith('.sql')).sort()
@@ -16,15 +16,15 @@ test('all Drizzle tables have the same column names, types and nullability as th
   for (const [, table, column] of migrations.matchAll(addedColumnPattern)) {
     definitions.set(table, `${definitions.get(table) ?? ''}\n  ${column}`)
   }
-  const runtimeTables = Object.values({ ...phaseOneTables, ...phaseTwoTables, ...phaseThreeTables, ...phaseFourTables, ...phaseFiveTables }).map(table => getTableConfig(table))
-  expect(runtimeTables).toHaveLength(72)
+  const runtimeTables = Object.values({ ...phaseOneTables, ...phaseTwoTables, ...phaseThreeTables, ...phaseFourTables, ...phaseFiveTables, ...phaseSixTables }).map(table => getTableConfig(table))
+  expect(runtimeTables).toHaveLength(78)
   expect(runtimeTables.map(table => table.name).sort()).toEqual([...definitions.keys()].sort())
   for (const table of runtimeTables) {
     const sql = definitions.get(table.name) ?? ''
     const expected = [...sql.matchAll(columnPattern)].map(match => ({
       name: match[1],
-      type: match[2]?.replace(/,$/, ''),
-      notNull: /\b(?:NOT NULL|PRIMARY KEY)\b/.test(match[3] ?? ''),
+      type: normalizeType(match[2]?.replace(/,$/, '') ?? ''),
+      notNull: /\b(?:NOT NULL|PRIMARY KEY|GENERATED ALWAYS AS IDENTITY)\b/.test(match[3] ?? ''),
     }))
     expect(table.schema).toBe('core')
     expect(table.columns.map(column => ({

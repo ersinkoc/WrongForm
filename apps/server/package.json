@@ -22,6 +22,7 @@
     "@oxog/vld": "3.3.3",
     "@wrongform/builder-core": "workspace:*",
     "@wrongform/engine": "workspace:*",
+    "@wrongform/workflow-engine": "workspace:*",
     "@wrongform/kernel": "workspace:*",
     "@wrongform/renderer": "workspace:*",
     "hono": "4.13.23",

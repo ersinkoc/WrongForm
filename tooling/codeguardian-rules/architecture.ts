@@ -112,8 +112,8 @@ function importViolation(root: string, file: string, specifier: string, typeOnly
   }
   if (group === 'apps' && dependency.startsWith('@wrongform/')) {
     if (name === 'server' && specifier === '@wrongform/renderer/print') return
-    if (name === 'server' && !allows(['@wrongform/kernel', '@wrongform/builder-core', '@wrongform/engine'], dependency)) {
-      return 'The server uses public kernel, builder-core, engine and renderer print APIs and loads plugins dynamically.'
+    if (name === 'server' && !allows(['@wrongform/kernel', '@wrongform/builder-core', '@wrongform/engine', '@wrongform/workflow-engine'], dependency)) {
+      return 'The server uses public kernel, builder-core, engine, workflow-engine and renderer print APIs and loads plugins dynamically.'
     }
     if (name === 'runtime' && specifier === '@wrongform/embed' && typeOnly) return
     if ((name === 'admin' || name === 'runtime') && !allows(ADMIN_RUNTIME_IMPORTS, dependency)) {

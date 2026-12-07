@@ -194,7 +194,7 @@ function reduce(def: WorkflowDefinition, state: RunState, input: RunInput, env: 
 ```sql
 core.workflow_waits (
   id text PK, tenant_id text NOT NULL, run_id text NOT NULL, token_id text NOT NULL,
-  event_type text NOT NULL, subject_id text, created_at timestamptz NOT NULL DEFAULT now()
+  event_type text NOT NULL, subject_id text, closed_at timestamptz, created_at timestamptz NOT NULL DEFAULT now()
 )
 -- submissions tablosuna eklenir:
 ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
@@ -331,6 +331,20 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: `apps/server/src/services/workflow/{triggers,runtime,effects,advance-job,failures}.ts`, migration (workflows, workflow_versions, workflow_runs, workflow_tasks, workflow_waits, submissions.tracking_token_hash)
 - İş: tetikleme, advance işi, efekt uygulama, dış çağrılı adımların iş bölünmesi, hata ve retry, adımdan yeniden deneme.
 - Kabul kriterleri: Aynı run için eş zamanlı iki advance işi veri bozmaz (kilit testi); süreç ortasında çökme sonrası run kaldığı yerden devam eder (worker öldürme testi).
+
+### P6-T03a — Akış tablolarını ve kalıcı girdi kuyruğunu ekle
+- [x] Durum
+- Bağımlılık: P6-T01
+- Referans: §2.5, `03 §9` ve ADR 0732
+- Dosyalar: `packages/kernel/migrations/0092_workflow_storage.sql` ve PostgreSQL bütünleşme testi
+- Kabul kriterleri: Kuruluş izolasyonu, sürüm bütünlüğü, yinelenen tetikleme ve sonuç girdileri gerçek PostgreSQL ile doğrulanır.
+
+### P6-T03b — Çalıştırma girdisini tek işlemde ilerlet
+- [x] Durum
+- Bağımlılık: P6-T03a
+- Referans: §2.4, §2.5 ve ADR 0733
+- Dosyalar: `apps/server/src/services/workflow/advance-job.ts` ve saf motorun kalıcı durum şeması
+- Kabul kriterleri: Aynı çalıştırmaya iki eşzamanlı ilerletme aynı girdiyi iki kez uygulamaz. Efekt yazımı hata verirse hem durum hem girdi işareti geri alınır. Yeniden deneme kalıcı olay zamanını kullanır.
 
 ### P6-T04 — Görevler ve atama
 - [ ] Durum

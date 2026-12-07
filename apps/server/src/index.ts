@@ -167,3 +167,4 @@ export { createExportScheduleRoutes } from './services/exports/schedule-routes.j
 export { createResponseExportRoutes } from './services/exports/export-routes.js'
 export { createResponseExportJob } from './services/exports/response-job.js'
 export { registerResponseExportRequests, startResponseExportWorker } from './services/exports/response-worker.js'
+export { advanceWorkflowRun, enqueueWorkflowInput } from './services/workflow/advance-job.js'
