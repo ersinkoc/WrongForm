@@ -1,5 +1,6 @@
 import { workflowDraftSchema, workflowListSchema, workflowStepCatalogueSchema } from '@wrongform/workflow-engine'
 import type { WorkflowDefinition, WorkflowDraft, WorkflowList, WorkflowStepCatalogue } from '@wrongform/workflow-engine'
+export type { WorkflowStep, WorkflowStepCatalogue } from '@wrongform/workflow-engine'
 import type { v } from '@oxog/vld'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'

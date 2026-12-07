@@ -20,7 +20,7 @@ export const workflowStepCatalogueEntrySchema = v.strictObject({
   label: textSchema,
   icon: v.string().min(1).max(64),
   category: v.enum(['human', 'automatic', 'control']),
-  defaultConfig: v.record(v.json()),
+  defaultConfig: v.record(v.json<unknown>()),
 })
 export const workflowStepCatalogueSchema = v.strictObject({
   steps: v.array(workflowStepCatalogueEntrySchema),

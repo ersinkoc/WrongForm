@@ -1,14 +1,22 @@
+import type { WorkflowInspectorProps } from '@wrongform/plugin-sdk/client'
 import { I18nProvider } from '@oxog/i18n-react'
 import type { FormMetadata } from '@wrongform/sdk'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import '@wrongform/ui/tokens.css'
 import { ApiProvider } from '../../../api.js'
 import { createAdminI18n } from '../../../i18n.js'
 import { formWorkflowsPath } from '../../../router.js'
 import FormWorkflows from './index.js'
+
+vi.mock('../builder-modules.js', () => ({
+  loadWorkflowInspector: async () => ({ config, onChange }: WorkflowInspectorProps) => <label>
+    New response status
+    <input value={String(config.status)} onChange={event => onChange({ ...config, status: event.currentTarget.value })} />
+  </label>,
+}))
 
 const date = '2026-03-20T15:15:00Z'
 const form: FormMetadata = { id: 'frm_fixture', workspaceId: 'ws_fixture', slug: 'fixture', title: 'Expense requests',
@@ -69,12 +77,24 @@ test('creates a workflow from the form page and saves its name and tracking sett
     await palette.getByRole('button', { name: 'Add step', exact: true }).click()
     await expect.element(page.getByText('Set status', { exact: true })).toBeVisible()
     await expect.element(page.getByText('Start', { exact: true })).toBeVisible()
+    await page.getByRole('textbox', { name: 'Step name' }).fill('Mark reviewed')
+    await page.getByRole('textbox', { name: 'New response status' }).fill('reviewed')
+    await page.getByRole('switch', { name: 'Show this step to the respondent' }).click()
+    const graph = page.getByRole('region', { name: 'Workflow graph' })
+    const startNode = graph.getByRole('button', { name: /Mark reviewed/u })
+    await startNode.click()
+    await userEvent.keyboard('{Alt>}{ArrowRight}{/Alt}')
+    await page.getByRole('button', { name: 'Add connection', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Result', exact: true }).fill('done')
+    await page.getByRole('textbox', { name: 'Condition (optional)', exact: true }).fill('true')
+    await expect.element(graph.getByText('Finish', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Save changes', exact: true }).click()
     await expect.element(page.getByRole('status')).toHaveTextContent('Draft saved')
     expect(saved).toMatchObject({ name: 'Expense requests', draft: {
       start: expect.stringMatching(/^st_/u), settings: { tracking: { enabled: true } },
       steps: { [String((saved as { draft: { start: string } }).draft.start)]: {
-        type: 'workflow-core-steps/set-status', config: { status: 'new' }, transitions: [],
+        type: 'workflow-core-steps/set-status', name: { en: 'Mark reviewed' }, public: true, config: { status: 'reviewed' }, transitions: [{ on: 'done', to: '$end', when: 'true' }],
+        position: { x: expect.any(Number), y: expect.any(Number) },
       } },
     } })
   } finally {

@@ -5,3 +5,8 @@ export type { BuilderMediaLibrary } from './media-picker.js'
 export { createHttpBuilderTransport, createWebSocketBuilderTransport, parseBuilderField, parseBuilderValidator, previewScenarioScope, previewScenarios, resolveNodeVersion } from '@wrongform/builder-core'
 export type { BuilderField, BuilderValidator, PreviewScenario } from '@wrongform/builder-core'
 export { languageName } from './language-name.js'
+
+export { graphNodeHeight, graphNodeWidth, layoutLogicGraph } from './logic-graph/layout.js'
+export type { LogicGraphLayout } from './logic-graph/layout.js'
+export { GraphLines } from './logic-graph/graph-lines.js'
+export type { GraphLine } from './logic-graph/graph-lines.js'

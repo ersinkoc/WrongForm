@@ -5,6 +5,9 @@ import { collectPages, RequestError, useAction, useApi, useCreationKey, useResou
 import type { Resource } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
 import { PageHeading } from '../../../page-heading.js'
+import { WorkflowConnections } from './connections.js'
+import { WorkflowGraph } from './graph.js'
+import { WorkflowStepSettings } from './step-settings.js'
 import { WorkflowPalette } from './palette.js'
 import { formDetailsPath, formWorkflowsPath, formWorkflowsPattern, Link, matchPath, navigate, useRoute } from '../../../router.js'
 
@@ -119,16 +122,23 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
   const [draft, setDraft] = useState(initial.value.draft)
   const { settings } = draft
   const [saved, setSaved] = useState(false)
+  const [selectedStep, setSelectedStep] = useState<string>()
   const { busy, error, run } = useAction()
   const stale = error instanceof WrongformApiError && error.code === 'conflict.stale'
   const editable = record.value.status !== 'archived'
   const changed = name.trim() !== record.value.name || JSON.stringify(draft) !== JSON.stringify(record.value.draft)
   const steps = Object.values(draft.steps)
+  const currentStep = selectedStep ? draft.steps[selectedStep] : undefined
+  function updateStep(step: Draft['steps'][string]) {
+    setSaved(false)
+    setDraft(current => ({ ...current, steps: { ...current.steps, [step.id]: step } }))
+  }
   function addStep(entry: Catalogue['steps'][number]) {
     const id = 'st_' + crypto.randomUUID().replaceAll('-', '')
     const step: Draft['steps'][string] = { id, name: entry.label, type: entry.type, config: entry.defaultConfig, transitions: [] }
     setDraft(current => ({ ...current, start: Object.keys(current.steps).length ? current.start : id,
       steps: { ...current.steps, [id]: step } }))
+    setSelectedStep(id)
     setSaved(false)
   }
   return <Card className="grid gap-5">
@@ -176,12 +186,26 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
       </div>}
       {editable && catalogue.kind === 'ready' && catalogue.value.steps.length === 0 &&
         <p className="text-sm text-(--wf-color-muted)">{t('workflows.noStepTypes')}</p>}
-      {steps.length ? <ul className="grid gap-2">
-        {steps.map(step => <li key={step.id} className="flex items-center gap-2 rounded-lg border border-(--wf-color-border) px-3 py-2">
-          <span>{Object.values(step.name)[0] ?? step.id}</span>
-          {step.id === draft.start && <Badge>{t('workflows.startStep')}</Badge>}
-        </li>)}
-      </ul> : <p className="text-sm text-(--wf-color-muted)">{t('workflows.noSteps')}</p>}
+      {steps.length ? <WorkflowGraph steps={steps} start={draft.start} selected={selectedStep} editable={editable}
+        select={setSelectedStep} place={(id, position) => {
+          const step = draft.steps[id]
+          if (step) updateStep({ ...step, position })
+        }} reset={() => {
+          setSaved(false)
+          setDraft(current => ({ ...current, steps: Object.fromEntries(Object.entries(current.steps).map(([id, step]) => {
+            const { position: prior, ...unchanged } = step
+            return [id, prior ? unchanged : step]
+          })) }))
+        }} /> : <p className="text-sm text-(--wf-color-muted)">{t('workflows.noSteps')}</p>}
+      {editable && currentStep && <>
+        {draft.start !== currentStep.id && <Button variant="secondary" className="justify-self-start" onClick={() => {
+          setSaved(false)
+          setDraft(current => ({ ...current, start: currentStep.id }))
+        }}>{t('workflows.makeStart')}</Button>}
+        <WorkflowStepSettings key={currentStep.id} formId={formId} step={currentStep} steps={steps}
+          fields={catalogue.kind === 'ready' ? catalogue.value.fields : []} change={updateStep} />
+        <WorkflowConnections step={currentStep} steps={steps} change={updateStep} />
+      </>}
     </section>
   </Card>
 }

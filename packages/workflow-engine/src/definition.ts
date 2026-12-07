@@ -8,7 +8,7 @@ export const workflowTriggerSchema = v.union([
   v.strictObject({ kind: v.literal('submission.created') }),
   v.strictObject({ kind: v.literal('submission.status_changed'), to: v.array(v.string().min(1)).exactOptional() }),
   v.strictObject({ kind: v.literal('manual') }),
-  v.strictObject({ kind: nodeTypeSchema, config: v.json() }),
+  v.strictObject({ kind: nodeTypeSchema, config: v.json<unknown>() }),
 ])
 
 export const workflowTransitionSchema = v.strictObject({
@@ -23,7 +23,7 @@ export const workflowStepSchema = v.strictObject({
   type: nodeTypeSchema,
   name: textSchema,
   public: v.boolean().exactOptional(),
-  config: v.record(v.json()),
+  config: v.record(v.json<unknown>()),
   transitions: v.array(workflowTransitionSchema),
   position: v.strictObject({ x: v.number().finite(), y: v.number().finite() }).exactOptional(),
 })

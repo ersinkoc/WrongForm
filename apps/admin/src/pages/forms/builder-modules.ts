@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import type { BuilderContext, BuilderLintDef, ClientComponent, PdfLayoutEditorDef, PdfOverlayAcroFormEditorProps, PdfOverlayCanvasProps, PdfOverlayPlacementInspectorProps, PdfOverlayTemplateDeserializer, PdfOverlayTemplateSerializer, PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
+import type { BuilderContext, BuilderLintDef, ClientComponent, PdfLayoutEditorDef, PdfOverlayAcroFormEditorProps, PdfOverlayCanvasProps, PdfOverlayPlacementInspectorProps, PdfOverlayTemplateDeserializer, PdfOverlayTemplateSerializer, PluginSetup, RuntimeContext, WorkflowInspectorProps } from '@wrongform/plugin-sdk/client'
 import { createRuntimeRegistry } from '@wrongform/renderer'
 import type { SubmissionEditContext } from '@wrongform/sdk'
 import { loadPdfElementInspectors } from './documents/element-modules.js'
@@ -122,6 +122,26 @@ export async function loadPdfOverlayEditor(signal: AbortSignal, pathname: string
   signal.throwIfAborted()
   if (!canvas || !inspector || !acroForm || !serialize) throw new Error('The PDF overlay did not register its editor components')
   return { canvas, inspector, acroForm, serialize, deserialize }
+}
+
+export async function loadWorkflowInspector(signal: AbortSignal, pathname: string, type: string) {
+  const [pluginId, local] = type.split('/')
+  if (!pluginId || !local || !lintName.test(local)) throw new Error('Workflow step module unavailable')
+  const page = await moduleDocument(signal, pathname)
+  const { imports } = importMap.parse(JSON.parse(page.querySelector('script[type="importmap"]')?.textContent ?? '{"imports":{}}'))
+  const url = imports[`@wrongform/plugin-${pluginId}/builder`]
+  if (!url || builderUrl.exec(url)?.[1] !== pluginId) throw new Error('Workflow step module unavailable')
+  const specifier = import.meta.env.DEV ? `/admin/__editor-runtime${url}` : url
+  const available = await fetch(specifier, { method: 'HEAD', signal })
+  if (!available.ok) throw new Error('Workflow step module unavailable')
+  const module: unknown = await import(/* @vite-ignore */ specifier)
+  let component: ClientComponent<WorkflowInspectorProps> | undefined
+  await builderModule.parse(module).default(builderModuleContext({ workflowSteps: { register(entry) {
+    if ((entry.name === local || entry.name === type) && typeof entry.component === 'function') component = entry.component
+  } } }))
+  signal.throwIfAborted()
+  if (!component) throw new Error('Workflow step inspector unavailable')
+  return component
 }
 
 export function loadPublicationModules(signal: AbortSignal, formId: string, pluginLock: Readonly<Record<string, string>>) {

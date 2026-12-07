@@ -423,6 +423,20 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: `apps/server/src/services/workflow/catalog.ts` ve akış tasarımcısı
 - Kabul kriterleri: Yalnız kuruluşta etkin adım türleri gösterilir. Taslağa seçilen adım varsayılanıyla eklenir ve kaydedilir. Alan seçenekleri ham yanıt taşımaz.
 
+### P6-T09c — Seçili adımın ayarlarını düzenle
+- [x] Durum
+- Bağımlılık: P6-T09b
+- Referans: §2.11 ve ADR 0738
+- Dosyalar: `apps/admin/src/pages/forms/builder-modules.ts` ve akış tasarımcısı
+- Kabul kriterleri: Etkin builder eklentisinin denetçisi ad, görünürlük ve tür ayarlarını taslakta değiştirir. Yükleme hatasında mevcut taslak kullanılabilir. Kayıt sonrası düzenleme tekrar açılır.
+
+### P6-T09d — Grafikte akış bağlantılarını düzenle
+- [x] Durum
+- Bağımlılık: P6-T09c
+- Referans: §2.11 ve ADR 0739
+- Dosyalar: `packages/builder-react/src/logic-graph/*` ve akış tasarımcısı
+- Kabul kriterleri: Bir adım başka bir adıma veya bitişe bağlanır. Sonuç, koşul ve sıra taslağa kaydedilir. Başlangıç seçimi ve adım konumları çalışır. Mevcut katmanlı düzen kullanılır.
+
 ### P6-T10 — Simülasyon
 - [ ] Durum
 - Bağımlılık: P6-T09

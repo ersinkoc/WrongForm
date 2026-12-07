@@ -1,12 +1,16 @@
-import type { LogicGraphEdge } from '@wrongform/builder-core'
 import { useId } from 'react'
 import { graphNodeHeight, graphNodeWidth } from './layout.js'
 import type { LogicGraphLayout } from './layout.js'
 import styles from './graph.module.css'
 
+export type GraphLine = { readonly from: string; readonly to: string } & (
+  | { readonly kind: 'dependency'; readonly cyclic: boolean }
+  | { readonly kind: 'transition'; readonly order: number; readonly condition: string }
+)
+
 type Point = { readonly x: number; readonly y: number }
 
-export function graphEdgeKey(edge: LogicGraphEdge) {
+export function graphEdgeKey(edge: GraphLine) {
   return `${edge.from}/${edge.to}/${edge.kind === 'transition' ? edge.order : edge.kind}`
 }
 
@@ -30,7 +34,7 @@ function curve(from: Point, to: Point, offset: number) {
 
 export function GraphLines({ layout, edges, active }: {
   readonly layout: LogicGraphLayout
-  readonly edges: readonly LogicGraphEdge[]
+  readonly edges: readonly GraphLine[]
   readonly active: string | undefined
 }) {
   const marker = useId()
