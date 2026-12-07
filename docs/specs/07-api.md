@@ -627,6 +627,7 @@ Toplu belge isteği tek bir formda 1–1.000 güncel yanıtı numara sırasıyla
 | `POST /api/v1/ai/connection?feature=…` | `tenant:manage` oturumu ile varsayılan veya belirtilen özelliğin kayıtlı model bağlantısını denetle |
 | `GET /api/v1/ai/usage` | `tenant:read` |
 | `GET /api/v1/ai/usage/report` | `tenant:read`. İsteğe bağlı `period=YYYY-MM` ve `group=feature\|model\|day`. Varsayılanlar geçerli UTC ayı ve `feature`. |
+| `GET /api/platform/v1/ai/usage` | Platform yöneticisi. İsteğe bağlı `period=YYYY-MM`, `limit` ve `cursor`. |
 
 Builder AI uçları izin ve gövde kontrolünden sonra `text/event-stream` açar. Her olayda `event` adı ve aynı `type` alanına sahip tek satır JSON `data` bulunur. `attempt` birden başlayan deneme numarasını, `text` sohbet parçasını, `proposal` normal `source: 'ai'` işlemi ile önizleme şemasını taşır. Üretim önerisinin `base` alanı kabul isteğinde gereken başlangıç taslağını tanımlar. Düzenleme ve sohbet önerisindeki `original`, işlemlerin kurulduğu kaynak şemadır. `done` veya kodlu `error` akışı kapatır. Akış sırasında kota, yapılandırma, sağlayıcı, zaman aşımı ve öneri hatası ham sağlayıcı metni olmadan `error` olarak taşınır. İstek iptali sağlayıcıya iletilir. Mevcut formlarda bağlam kayıtlı taslak revizyonundan alınır. Yönetim SDK’sı kuruluş AI isteklerine `X-WF-Tenant` ekler. Üretim boş şemadan başlar. Akış sırasında form veya işlem satırı yazılmaz.
 
@@ -652,6 +653,8 @@ AI ayarları isteğe bağlı `privacy.requireLocalForSubmissionData` alanını s
 Kuruluşun kullanım raporu `period`, `group`, `total`, `rows` ve `truncated` döndürür. Her toplam; kapanan, kullanımı bildirilen ve fiyatlandırılan denemelerin sayıları ile girdi tokenları, çıktı tokenları ve bilinen maliyeti ondalık tamsayı dizgesiyle taşır. Maliyet birimi USD mikrosudur. Ay, rezervasyonun UTC dönemine göre seçilir. Gün başlangıç zamanının UTC tarihidir. Kapanan başarısız ve iptal edilmiş denemeler de sayılır. En fazla 100 kırılım satırı döner ve toplam bütün aya bakar. Bkz. [ADR 0594](../adr/0594-tenant-ai-usage-report.md).
 
 Platform planlarında isteğe bağlı `limits.byokUnlimited` alanı false varsayılır. Etkin olduğunda yalnız kendi kuruluş anahtarıyla çalışan sağlayıcı denemeleri token kotasından muaftır. Model değişirse yedek sağlayıcı için kendi anahtar kapsamı denetlenir. Maliyet ve kullanım makbuza yazılır. Bkz. [ADR 0595](../adr/0595-ai-byok-quota.md).
+
+Platform kullanım raporu `{ period, total, items, nextCursor }` döndürür. Aynı aylık ölçüleri taşır. `items` seçilen ayda kapanan denemesi olan kuruluşları `id` sırasıyla ve güncel `name` ile verir. Genel toplam, imleçten bağımsız olarak seçilen ayın tamamını kapsar. İmleç seçilen aya bağlıdır. Bkz. [ADR 0596](../adr/0596-platform-ai-usage-report.md).
 
 `privacy.piiPolicy` alanı `off`, `mask` veya `block` alır. Alanı göndermeyen istemci mevcut kipi korur. Yanıt özelliklerinde etkin koruyucu, yapılandırılmış yanıt yükünü model isteği hazırlanırken denetler. Bkz. [ADR 0592](../adr/0592-response-ai-privacy-boundary.md).
 

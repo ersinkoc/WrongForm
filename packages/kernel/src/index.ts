@@ -269,5 +269,5 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
 export { inboxActionNameSchema } from './plugins/inbox-actions.js'
 export { maxEmailPdfBytes } from '@wrongform/schema'
 export { aiFeatures, aiFeatureSchema, aiFeatureTargetsSchema, aiModelId, aiPiiPolicySchema, aiPrivacySettingsSchema, aiProviderName, aiTargetSchema } from '@wrongform/schema'
-export { aiUsageGroupSchema, aiUsageMonthSchema, aiUsageReportSchema, aiUsageTotalsSchema } from '@wrongform/schema'
-export type { AiUsageGroup, AiUsageReport } from '@wrongform/schema'
+export { aiUsageGroupSchema, aiUsageMonthSchema, aiUsageReportSchema, aiUsageTotalsSchema, platformAiUsageItemSchema, platformAiUsageReportSchema } from '@wrongform/schema'
+export type { AiUsageGroup, AiUsageReport, PlatformAiUsageReport } from '@wrongform/schema'

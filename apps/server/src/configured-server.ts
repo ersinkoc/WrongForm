@@ -92,6 +92,7 @@ import { createRespondentStartRoute } from './services/respondent/session-routes
 import { createRespondentVerificationRoutes } from './services/respondent/session-verification-routes.js'
 import type { VerificationDelivery } from './services/respondent/session-verification-routes.js'
 import { createAiPriceRoutes } from './services/ai/price-routes.js'
+import { createPlatformAiUsageRoute } from './services/ai/platform-usage.js'
 import { createBuilderAiRoutes } from './services/ai/builder-routes.js'
 import { createTenantAi } from './services/ai/tenant-ai.js'
 import { createAiSettingsRoutes } from './services/ai/settings-routes.js'
@@ -433,7 +434,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
               secretKeys, ready: async () => activeMagicLinkProvider(kernel) !== null && await platformNotificationsAvailable(),
             } }),
           }),
-          ...createPlatformJobRoutes({ kernel, deliveries, queue }), ...createAiPriceRoutes(database, kernel), ...createPlatformPluginRoutes(kernel), ...createTenantPluginRoutes(kernel),
+          ...createPlatformJobRoutes({ kernel, deliveries, queue }), ...createAiPriceRoutes(database, kernel), createPlatformAiUsageRoute(database, kernel),
+          ...createPlatformPluginRoutes(kernel), ...createTenantPluginRoutes(kernel),
           ...createResponseExportRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
           createDocumentDraftPreviewRoute(kernel, storage), createDocumentDraftTemplateOptionsRoute(kernel),
           ...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),

@@ -30,6 +30,7 @@ const Security = lazy(() => import('./pages/auth/totp.js'))
 const Organization = lazy(() => import('./pages/settings/organization.js'))
 const OrganizationAi = lazy(() => import('./pages/settings/ai.js'))
 const OrganizationAiUsage = lazy(() => import('./pages/settings/ai/usage.js'))
+const PlatformAiUsage = lazy(() => import('./pages/platform/ai-usage.js'))
 const Webhooks = lazy(() => import('./pages/settings/webhooks/index.js'))
 const Notifications = lazy(() => import('./pages/settings/notifications.js'))
 const Themes = lazy(() => import('./pages/settings/themes/index.js'))
@@ -83,6 +84,7 @@ const pages: readonly ProtectedPage[] = [
   { path: '/admin/platform/tenants', label: 'navigation.platform', component: PlatformTenants, group: 'platform', icon: BuildingIcon },
   { path: '/admin/platform/plans', label: 'navigation.platformPlans', component: PlatformPlans, group: 'platform', icon: LayersIcon },
   { path: '/admin/platform/ai/pricing', label: 'navigation.platformPricing', component: PlatformPrices, group: 'platform', icon: NumberIcon },
+  { path: '/admin/platform/ai/usage', label: 'navigation.platformAiUsage', component: PlatformAiUsage, group: 'platform', icon: PulseIcon },
   { path: '/admin/platform/plugins', label: 'navigation.platformPlugins', component: PlatformPlugins, group: 'platform', icon: GridIcon },
   { path: '/admin/platform/jobs', label: 'navigation.platformJobs', component: PlatformJobs, group: 'platform', icon: PulseIcon },
   { path: '/admin/account/security', label: 'navigation.security', component: Security, group: 'account', icon: ShieldIcon },

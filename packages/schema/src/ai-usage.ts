@@ -12,5 +12,14 @@ export const aiUsageReportSchema = v.strictObject({
   period: aiUsageMonthSchema, group: aiUsageGroupSchema, total: aiUsageTotalsSchema, rows: v.array(row).max(100), truncated: v.boolean(),
 })
 
+export const platformAiUsageItemSchema = aiUsageTotalsSchema.extend({
+  id: v.string().regex(/^tnt_[0-9A-HJKMNP-TV-Z]{26}$/u), name: v.string().min(1),
+})
+export const platformAiUsageReportSchema = v.strictObject({
+  period: aiUsageMonthSchema, total: aiUsageTotalsSchema,
+  items: v.array(platformAiUsageItemSchema).max(200), nextCursor: v.string().nullable(),
+})
+
 export type AiUsageGroup = v.infer<typeof aiUsageGroupSchema>
 export type AiUsageReport = v.infer<typeof aiUsageReportSchema>
+export type PlatformAiUsageReport = v.infer<typeof platformAiUsageReportSchema>

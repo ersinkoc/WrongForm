@@ -1,7 +1,7 @@
 import type { v } from '@oxog/vld'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
-import { aiUsageReportSchema, builderChatTranscriptSchema, checkStructural, formVersionDiffSchema, migrateSchema, responseNoticeSchema } from '@wrongform/schema'
+import { aiUsageReportSchema, builderChatTranscriptSchema, checkStructural, formVersionDiffSchema, migrateSchema, platformAiUsageReportSchema, responseNoticeSchema } from '@wrongform/schema'
 import { privacyErasureScopeSchema, privacyExportLinkSchema, privacyRequestPageSchema, privacyRequestSchema } from '@wrongform/schema'
 import type { AiUsageGroup, BlockFragment, CreatePrivacyRequest, FormSchema, NodeId, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
@@ -45,7 +45,7 @@ export type { ReadableFormWorkspace } from './schemas.js'
 export { modelPriceInputSchema, tenantAiSelectionInputSchema, tenantAiSelectionSchema } from './schemas.js'
 export type { PlatformDelivery, PlatformPlugin, PlatformQueue } from './schemas.js'
 export { aiFeatures } from '@wrongform/schema'
-export type { AiFeature, AiUsageGroup, AiUsageReport } from '@wrongform/schema'
+export type { AiFeature, AiUsageGroup, AiUsageReport, PlatformAiUsageReport } from '@wrongform/schema'
 export type { AiConnection, ModelPrice, ModelPriceInput, ModelPrices, TenantAiSelection, TenantAiSelectionInput, TenantAiSettings } from './schemas.js'
 export { formRestoreResultSchema, formVersionDetailSchema, formVersionIdentity, formVersionSnapshot, formVersionSummary, formVersionsSchema, restoreFormSchema } from './schemas.js'
 export type { BuilderCatalogField, BuilderCatalogValidator, BulkFormLink, FormLink, FormListRecord, FormMetadata, FormRestoreInput, FormRestoreResult, FormStatus, FormTemplateSummary, FormVersionDetail, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
@@ -419,6 +419,7 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
   const ownerInvitation = (id: string) => `${resource(platformTenants, id)}/owner-invitation`
   const platformPlans = '/api/platform/v1/plans'
   const platformPricing = '/api/platform/v1/ai/pricing'
+  const platformAiUsage = '/api/platform/v1/ai/usage'
   const platformPlugins = '/api/platform/v1/plugins'
   const platformJobs = '/api/platform/v1/jobs'
   const jobsPage = (view: 'queues' | 'dead', cursor: string | null | undefined) =>
@@ -868,6 +869,12 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       if (period) query.set('period', period)
       if (group) query.set('group', group)
       return json(send(query.size ? `/ai/usage/report?${query}` : '/ai/usage/report', 'GET', undefined, signal), aiUsageReportSchema)
+    },
+    platformAiUsageReport({ period, cursor }: { readonly period?: string; readonly cursor?: string } = {}, signal?: AbortSignal) {
+      const query = new URLSearchParams()
+      if (period) query.set('period', period)
+      if (cursor) query.set('cursor', cursor)
+      return json(send(query.size ? `${platformAiUsage}?${query}` : platformAiUsage, 'GET', undefined, signal), platformAiUsageReportSchema)
     },
     updateTenantAiSettings: (input: {
       readonly selection: TenantAiSelectionInput | null

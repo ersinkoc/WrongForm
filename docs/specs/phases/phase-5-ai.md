@@ -194,6 +194,7 @@ interface AggregateQuery {
 - Fiyat tablosu: platform admin'in yönettiği JSON; opsiyonel olarak bir model kataloğu URL'sinden (ör. models.wrongstack.com) senkronize edilir.
 - Panolar: tenant için özellik/model/gün kırılımlı kullanım; platform için tenant kırılımı.
 - Kuruluş kullanım raporu seçilen UTC ayında kapanan sağlayıcı denemelerini özellik, model veya UTC gününe göre gruplar. Raporlanan token ve bilinen maliyet kayıtlarının kapsamı gösterilir. Rapor mevcut aylık kota sayacından ayrı okunur. Bkz. [ADR 0594](../../adr/0594-tenant-ai-usage-report.md).
+- Platform kullanım raporu aynı ölçüleri kuruluşlara göre gruplar. Kimliği doğrulanmış platform yöneticisi seçilen ayın toplamını ve sayfalı kuruluş satırlarını görür. Bkz. [ADR 0596](../../adr/0596-platform-ai-usage-report.md).
 - BYOK: tenant kendi sağlayıcı anahtarını girerse maliyet raporlanır ama planın `byokUnlimited` ayarına göre kotaya sayılmaz.
 - Kotadan muafiyet gerçek sağlayıcı denemesinin kuruluş için şifreli saklanan anahtarı kullanmasına ve planın muafiyeti açmasına bağlıdır. Muafiyet rezervasyonla birlikte saklanır. Bkz. [ADR 0595](../../adr/0595-ai-byok-quota.md).
 
@@ -454,7 +455,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [ ] Durum
-- Bağımlılık: P5-T01, P5-T12a, P5-T12b
+- Bağımlılık: P5-T01, P5-T12a, P5-T12b, P5-T12c
 - Referans: §2.5
 - Dosyalar: `apps/server/src/services/ai/{quota,pricing-sync}.ts`, `apps/admin/src/pages/settings/ai/usage.tsx`, `apps/admin/src/pages/platform/ai-usage.tsx`
 - İş: kota denetimleri, fiyat senkronu, kullanım panoları, BYOK davranışı.
@@ -474,6 +475,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Referans: §2.5, `03 §8`, `07 §4.8`, ADR 0595
 - Dosyalar: plan sözleşmesi ve platform düzenleyicisi, AI kota ve sağlayıcı seçimi, migration, PostgreSQL testleri
 - Kabul kriterleri: Muaf plan ile doğrulanmış kuruluş anahtarı kota sıfırken çalışır ve maliyet makbuzu yazar. Anahtarsız çağrı ve muaf olmayan plan olağan sınırı uygular. Birincil ve yedek sağlayıcıları kendi anahtarlarına göre değerlendirilir. Eski kayıtlar mevcut kota davranışını korur.
+
+### P5-T12c — Platformda kuruluşlara göre aylık AI kullanımını göster
+- [ ] Durum
+- Bağımlılık: P5-T12a
+- Referans: §2.5, `07 §4.8`, ADR 0596
+- Dosyalar: platform kullanım ucu, ortak sözleşme, yönetim ekranı, PostgreSQL ve Chromium testleri
+- Kabul kriterleri: Yalnız doğrulanmış platform oturumu kuruluş toplamlarını görür. Sayfalar aynı ayın genel toplamını korur. Dönem yanlışsa veya başka aydan imleç kullanılırsa istek reddedilir. Satırlar makbuz toplamlarıyla eşleşir.
 
 ## 4. Çıkış kapısı
 
