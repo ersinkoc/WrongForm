@@ -32,7 +32,7 @@ export function registerDigitizeRequests(consumers: EventConsumers, queue: Pick<
     const job = payload.parse({ tenantId, id: subject.id })
     signal.throwIfAborted()
     await queue.send(write, job, { id: stableJobId('ai-digitize', job.tenantId, job.id), singletonKey: job.id,
-      deadLetter: failed, retryLimit: 2, retryDelay: 15, heartbeatSeconds: 30, expireInSeconds: 1_800 })
+      deadLetter: failed, retryLimit: 2, retryDelay: 15, heartbeatSeconds: 30, expireInSeconds: 10_800 })
   })
 }
 

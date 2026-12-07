@@ -6,6 +6,13 @@ import { createWebhookAddressPolicy, privateServiceAddressSchema } from './webho
 
 const localOrigin = 'http://127.0.0.1:11434'
 const localAddress = '127.0.0.1'
+const imageMessage = v.object({ images: v.array(v.string()).min(1) })
+
+function chatTimeoutMs(payload: Readonly<Record<string, unknown>>) {
+  const { messages } = payload
+  const containsImages = Array.isArray(messages) && messages.some(message => imageMessage.safeParse(message).success)
+  return containsImages ? 240_000 : 120_000
+}
 
 export const ollamaConfiguration = v.strictObject({
   origin: v.string().trim().max(2048).refine(raw => {
@@ -40,7 +47,7 @@ export function createOllamaTransport(raw: v.infer<typeof ollamaConfiguration>, 
       body: JSON.stringify({ model }), ...(signal && { signal }),
     }),
     chat: (payload, { stream, signal }) => fetch(new URL('/api/chat', target).href, {
-      method: 'POST', redirect: 'error', timeoutMs: 120_000, stream,
+      method: 'POST', redirect: 'error', timeoutMs: chatTimeoutMs(payload), stream,
       headers: { 'content-type': 'application/json', accept: stream ? 'application/x-ndjson' : 'application/json' },
       body: JSON.stringify(payload), ...(signal && { signal }),
     }),

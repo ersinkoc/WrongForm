@@ -54,3 +54,17 @@ test('allows only the exact loopback origin or HTTPS with a private pin and clou
   expect(lookup).not.toHaveBeenCalled()
   expect(connect).toHaveBeenCalledExactlyOnceWith({ address: '127.0.0.1', family: 4 })
 })
+
+test('uses a bounded longer timeout for image generation without changing text requests', async () => {
+  const timeout = vi.spyOn(AbortSignal, 'timeout')
+  const request = vi.fn<RequestTransport>(async () => Response.json({}))
+  const transport = createOllamaTransport(config, { lookup: async () => [address], connect: () => request })
+  try {
+    await transport.chat({ model: 'fixture:latest', messages: [{ role: 'user', content: 'Page', images: ['AAEC'] }] }, { stream: false })
+    expect(timeout).toHaveBeenCalledWith(240_000)
+    timeout.mockClear()
+    await transport.chat({ model: 'fixture:latest', messages: [{ role: 'user', content: 'Text' }] }, { stream: false })
+    expect(timeout).toHaveBeenCalledWith(120_000)
+    expect(timeout).not.toHaveBeenCalledWith(240_000)
+  } finally { timeout.mockRestore() }
+})

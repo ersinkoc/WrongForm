@@ -42,7 +42,7 @@ type AiFeature =
 ```
 
 - İlk metin veya araç parçası gelmeden HTTP 408, 429, 5xx veya taşıma zaman aşımı oluşursa yedek model bir kez denenir. Bkz. [ADR 0579](../../adr/0579-transient-ai-failover.md).
-- `ai-ollama`: yerel model listesi (`/api/tags`), yetenek ve uzak model denetimi (`/api/show`), metin, görsel ve araç üretimi (`/api/chat`). Bağlantı yalnız kurulumun sabitlediği adres ve IP üzerinde ve bulut özelliği kapalıyken çalışır. Bkz. [ADR 0582](../../adr/0582-local-ollama-transport.md).
+- `ai-ollama`: yerel model listesi (`/api/tags`), yetenek ve uzak model denetimi (`/api/show`), metin, görsel ve araç üretimi (`/api/chat`). Bağlantı yalnız kurulumun sabitlediği adres ve IP üzerinde ve bulut özelliği kapalıyken çalışır. Bkz. [ADR 0582](../../adr/0582-local-ollama-transport.md). Görsel üretim isteğinin üst sınırı 240 saniyedir. Metin isteğinin üst sınırı 120 saniyedir. Bkz. [ADR 0649](../../adr/0649-ollama-vision-deadline.md).
 - Görsel içeren hazırlanmış isteklerde seçilen modelin güncel sağlayıcı kataloğunda `vision: true` olması gerekir. Kota ayrımı ve üretim çağrısından önce denetlenir. Katalog yalnız model yeteneği için okunur ve 15 saniyeyle sınırlıdır. Bkz. [ADR 0577](../../adr/0577-ai-image-capability-routing.md).
 - Kuruluş seçimi, önceki varsayılan `provider` ve `model` alanlarına ek olarak isteğe bağlı `perFeature` kayıtlarını taşır. Bir özellik kayıtlı hedefini kullanır, diğerleri varsayılanı kullanır. Bkz. [ADR 0578](../../adr/0578-feature-model-routing.md).
 - Kuruluşun AI ayarlarında varsayılan hedef ve özellik atamaları aynı revizyonla kaydedilir. Her atama etkin sağlayıcı ve model seçer, kaldırıldığında özellik varsayılana döner. Bağlantı denetimi kaydedilmiş ilgili hedef için model listesini ve bildirilen yetenekleri gösterir. Bkz. [ADR 0580](../../adr/0580-feature-model-settings-ui.md).
@@ -519,6 +519,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: sürümlü görsel istem, sayfa yanıt şeması ve yerel değerlendirme
 - Kabul kriterleri: Başlık alan sayılmaz. Belirli türler kendi etiketini taşır. Kutular 0–1.000 arasında sol, üst, sağ ve alt noktalarla alınır. Geçersiz kutu yeniden istenir. Sürüm mevcut alan planına ve kaynak kökenlerine çevrilir.
 - Doğrulama: 13 odaklı ve PostgreSQL testi geçti. 1.052 piksel sentetik PDF sayfası gerçek kuruluş sağlayıcısı üzerinden yerel Qwen3-VL ile 69,3 sn içinde okundu. Altı alan doğru tipe ve kutuya sahipti. Bu koşu 25 örneklik eşik değerlendirmesinden ayrıdır.
+
+### P5-T05d3 — Tam çözünürlükte yerel görsel yanıtına süre ver
+- [x] Durum
+- Bağımlılık: P5-T05d2, P5-T05h
+- Referans: §2.1, §2.4.a, ADR 0649
+- Dosyalar: Ollama taşıma zaman sınırı, iş kuyruğu sınırı ve test
+- Kabul kriterleri: Görsel istek 240 saniye, metin 120 saniye ile sınırlıdır. 150 dpi kaynak çözünürlüğü korunur. İptal, adres eşlemesi ve izinli uçlar korunur.
+- Doğrulama: Dört taşıma testi geçti. 120 saniyede süreye takılan 150 dpi sentetik A4 sayfası yeni sınırla tekrar okundu ve altı alan doğru tiplerle döndü.
 
 ### P5-T05e — PDF çıkarımını form önerisine dönüştür
 - [x] Durum
