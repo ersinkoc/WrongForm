@@ -575,6 +575,28 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: PDF yerleşim taslağına geçiş ucu, belge tasarımcısı ve Chromium testi
 - Kabul kriterleri: İş sahibi aynı formda belge yönetim izniyle kaynağı kopyalar. Eşleşen, basılabilir alanların kutuları fiziksel sayfa ölçülerine çevrilir. Belirsiz veya hassas bağlantılar elle incelenir. Düzenleyici yayımlanmamış yerleşimi açar.
 
+### P5-T05l1 — Doğrulanan PDF kutularını basılabilir alanlara bağla
+- [x] Durum
+- Bağımlılık: P5-T05k
+- Referans: §2.4.a, `phase-4 §2.4`, ADR 0647
+- Dosyalar: PDF yerleşim adayları ve sayfa geometrisi testleri
+- Kabul kriterleri: Yalnız tekil etiket ve tip eşleşmesi sabit alan kimliği üzerinden güncel taslağa bağlanır. Kaynağın görünür sayfa ölçüleri kullanılır. Hassas, gizli, tekrarlı veya belirsiz alanlar otomatik bağ almaz.
+- Doğrulama: İki odaklı test görünür sayfa ölçüleri, onay alanı, değişen anahtar, tekrarlı etiket, hassas ve yeni alanların ayrımını doğruladı. Sunucu tip ve lint denetimi geçti.
+
+### P5-T05l2 — Dijitalleştirilen PDF'yi belge taslağına özel kaynak olarak kopyala
+- [ ] Durum
+- Bağımlılık: P5-T05l1, P4-T08m5c
+- Referans: §2.4.a, `07 §4.7`, ADR 0648
+- Dosyalar: kapsamlı PDF kaynak bağlantısı, yönetim ucu, SDK ve gerçek PostgreSQL testi
+- Kabul kriterleri: Yalnız işi başlatan yetkili belge yöneticisi, aynı form revizyonu için kaynağı kopyalar. Tekrar aynı özel dosyayı döndürür. Kaynak baytları ya da depo anahtarı API yanıtına girmez.
+
+### P5-T05l3 — Belge düzenleyicisinde taranmış yerleşimi aç
+- [ ] Durum
+- Bağımlılık: P5-T05l2
+- Referans: §2.4.a, `phase-4 §2.4`, ADR 0648
+- Dosyalar: PDF yerleşim çalışma alanı ve Chromium testi
+- Kabul kriterleri: Kullanıcı önerilen alan kutularını mevcut PDF'de görür. Yerel düzenlemeler ve yayımlanmış şablon kullanıcı eylemi olmadan değiştirilmez.
+
 ### P5-T06 — Doğal dilde kural ve ifade açıklayıcı
 - [ ] Durum
 - Bağımlılık: P5-T03
