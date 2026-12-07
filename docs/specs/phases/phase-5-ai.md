@@ -157,6 +157,7 @@ Düzenleyicide düzenlenebilen her kök alan koşulu için doğal dil iletişim 
 - Hedef diller seçilir; tüm `Text` değerleri (etiket, açıklama, seçenekler, sayfa başlıkları, teşekkür metni, e-posta şablon metinleri formdaysa) 100'lük gruplar halinde çevrilir.
 - Korunacaklar: `{{ ... }}` interpolasyonları, markdown link hedefleri, tenant sözlüğü (`tenants.settings.ai.glossary: Array<{ source, target, locale }>`).
 - Doğrulama: her çeviride interpolasyon sayısı ve içeriği kaynağınkiyle aynı olmalı; değilse o metin tekrar istenir.
+- AI çevirisi doğrulanırken `parseInterpolation` ile ayrılan ifade kaynaklarının ve doğrudan `[metin](hedef)` bağlantı hedeflerinin değerleri ve tekrar sayıları karşılaştırılır. Çeviri sözcük sırasını ve bağlantının görünen metnini değiştirebilir. Hedefin yolu, parametreleri ve parçası aynen kalır. İki hata türü ayrı yeniden deneme bilgisi verir. Bkz. [ADR 0613](../../adr/0613-preserve-translation-tokens.md).
 - Çıktı: `node.set ['label', locale]` vb. op'lardan oluşan tek transaction, inceleme ekranıyla (yan yana tablo).
 
 #### e) PDF şablonu üretimi (`template.generate`)
@@ -522,6 +523,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: `apps/server/src/services/ai/translate.ts`, `packages/builder-react/src/translation/ai-translate.tsx`, sözlük ayar ekranı
 - İş: toplama, gruplama, koruma kuralları, doğrulama, inceleme ekranı, sözlük.
 - Kabul kriterleri: Interpolasyon korunumu %100 (eval).
+
+### P5-T08a — Çeviri önerisinde ifade ve bağlantı hedeflerini doğrula
+- [ ] Durum
+- Bağımlılık: P2-T10
+- Referans: §2.4.d, `04 §2`, ADR 0613
+- Dosyalar: `packages/builder-core/src/ai/{translation-text,translation-text.test,index}.ts`
+- İş: Çeviri döngüsünün yeniden deneme bilgisi ve önizleme denetimi için deterministik karşılaştırmayı paylaş.
+- Kabul kriterleri: Birden çok ve yinelenen interpolasyonlar, tırnaklı WFX ve Markdown bağlantı hedefleri korunur. Dil gereği sıralama değişebilir. Yeni, kayıp veya değişen öğe kendi hatasını verir.
 
 ### P5-T09 — PDF şablonu üretimi
 - [ ] Durum

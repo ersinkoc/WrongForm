@@ -1,3 +1,5 @@
 export { aiProposalTool } from './tool-schema.js'
 export { parseAiProposal } from './temp-ids.js'
 export type { AiProposal, ProposalIds } from './temp-ids.js'
+export { translationTextIssues } from './translation-text.js'
+export type { TranslationTextIssue } from './translation-text.js'
