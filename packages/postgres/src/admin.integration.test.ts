@@ -32,7 +32,7 @@ async function addPackage(directory: string, { id, ...installation }: typeof exa
 
 async function signIn(page: Page, email: string) {
   await page.getByLabel('Email address').fill(email)
-  await page.getByLabel('Password').fill(password)
+  await page.getByLabel(/^Password\b/u).fill(password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 }
 
@@ -668,7 +668,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await stale.goto(`${base}/admin/settings/general`)
           await browserExpect(stale.getByRole('textbox', { name: 'Time zone', exact: true })).toHaveValue('Europe/Istanbul')
           await member.getByRole('textbox', { name: 'Time zone', exact: true }).fill('Europe/Tallinn')
+          const saveSettings = member.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/tenant' &&
+            response.request().method() === 'PATCH')
           await member.getByRole('button', { name: 'Save changes' }).click()
+          expect((await saveSettings).status()).toBe(200)
           await browserExpect(member.getByText('Changes saved.')).toBeVisible()
           await stale.getByRole('textbox', { name: 'Name', exact: true }).fill('Stale settings')
           await stale.getByRole('button', { name: 'Save changes' }).click()
