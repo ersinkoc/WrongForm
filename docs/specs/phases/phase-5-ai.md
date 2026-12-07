@@ -257,6 +257,7 @@ Kaydedilmiş yanıtlarla dijitalleştirme, kural ve çeviri koşuları PostgreSQ
 - `pnpm ai-eval --feature data.ask` geliştirme PostgreSQL servisi açıkken 60 sentetik vakayı kayıtlı sağlayıcıyla çalıştırır. GitHub CI, bu koşuyu ikinci PostgreSQL parçasında çalıştırır ve JSON ile Markdown raporlarını yükler. Bkz. [ADR 0606](../../adr/0606-data-ask-evaluation.md).
 - `pnpm ai-eval --feature data.ask --model ollama:<model>` aynı 60 soruyu gerçek yerel modelle ölçer. Yalnız `127.0.0.1:11434` ve bulut özelliği kapalı Ollama ile çalışır (`OLLAMA_NO_CLOUD=1`, `WRONGFORM_OLLAMA_CLOUD_DISABLED=true`). Katalogdaki model özeti koşu başında ve sonunda eşleşir. Karşılaştırma boyutları, hücreleri ve gizlilik bayrağını ölçer. Başlık, metrik takma adı ve satır sırası eşleşmeyi değiştirmez. Rapor doğruluğu ve sağlayıcı sınırındaki sentetik işaret sayısını birlikte verir. Eşik sağlanmadığında iki rapor üretilir ve komut başarısız döner. CI kayıtlı değerlendirmeyi sürdürür. Bkz. [ADR 0610](../../adr/0610-local-aggregate-reference-evaluation.md).
 - `pnpm ai-eval --feature submission.classify` 200 sentetik yanıtı beş kategori için üretim sınıflandırmasından geçirir. `--model ollama:<model>` paketli gizlilik korumasıyla yerel ölçüm yapar. Sonuçta metin yerine vaka kimliği ve eşleşme bulunur. Bkz. [ADR 0664](../../adr/0664-submission-classification-evaluation.md).
+- Yerel `builder.rule` ve `submission.classify` ölçümlerinde aynı model ve rapor yolu ile `--resume` kullanılabilir. Tamamlanmış vakaların puanı korunur. Eksik ve sağlayıcı hatalı vakalar yeniden çağrılır. Bkz. [ADR 0673](../../adr/0673-reference-eval-checkpoints.md).
 - `pnpm ai-eval --feature submission.extract` 40 doldurulmuş belgeyi sentetik PDF ve taramalarla ölçer. Her belge için üç hedefin doğruluğu sayılır ve model çıktısının içeriği yerine vaka kimliği raporlanır. Bkz. [ADR 0666](../../adr/0666-submission-extraction-evaluation.md).
 - CI, kayıtlı değerlendirmenin JSON ve Markdown çıktılarını birlikte yükler ve kayıtlı koşunun başarısını genel doğrulamaya dahil eder. Referans sağlayıcı değerlendirmesi elle çalıştırılır. Bkz. [ADR 0599](../../adr/0599-recorded-ai-eval-ci.md).
 
@@ -508,6 +509,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Referans: §2.6, ADR 0657
 - Dosyalar: PostgreSQL referans koşusu, AI değerlendirme komutu ve sonuç raporu
 - Kabul kriterleri: 30 üretim ve 30 düzenlemede geçerli çıktı ile beklenen davranış ayrı ayrı ölçülür. Aynı seçili referans model ve özellik denetimleriyle eşikler raporlanır.
+
+### P5-T04g — Kural ve sınıflandırma değerlendirmelerini kesintiden sonra sürdür
+- [x] Durum
+- Bağımlılık: P5-T04b, P5-T06c, P5-T10e1
+- Referans: §2.6, ADR 0673
+- Dosyalar: PostgreSQL kural ve sınıflandırma değerlendirmeleri, ortak ara kayıt ve değerlendirme CLI’sı
+- Kabul kriterleri: Model ve veri seti eşleştiğinde tamamlanan vakalar yeniden çalışmaz. Model, istem veya veri seti değişikliği reddedilir. Kayıtlı sonuçların biçimi korunur. Ara kayıtlar yalnız puanlama verisini taşır.
+- Doğrulama: Ara kayıt uyumluluğu ve gerçek PostgreSQL koşuları geçti. Kayıtlı sonuçlar 80/80 ve 200/200 eşleşti.
 
 ### P5-T05 — Kağıttan dijitale
 - [x] Durum

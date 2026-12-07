@@ -9,10 +9,20 @@ import { v } from '@oxog/vld'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withLocalAiEval } from './local-ai-eval-fixture.js'
+import { referenceEvalCheckpoint } from './reference-eval-checkpoint.js'
 import { withTestDatabase } from './test-database.js'
 
 const enabled = process.env.WRONGFORM_AI_EVAL_CLASSIFICATION === '1' && process.env.WRONGFORM_DATABASE_TESTS === '1'
 const model = process.env.WRONGFORM_AI_EVAL_REFERENCE_MODEL
+const resume = process.env.WRONGFORM_AI_EVAL_RESUME === '1'
+const scoredCase = v.strictObject({ matched: v.boolean(),
+  elapsedMs: v.number().int().nonnegative(), promptVersion: v.number().int().positive() })
+const inputs = [
+  new URL(import.meta.url),
+  new URL('../../../tooling/ai-evals/datasets/classification/cases.ts', import.meta.url),
+  new URL('../../../apps/server/src/services/ai/submission/text.ts', import.meta.url),
+  new URL('../../../apps/server/src/services/ai/prompts/submission.classify/1.md', import.meta.url),
+]
 const plugin = 'classification-fixtures'
 const fields: Node[] = [
   { id: 'nd_F1', kind: 'field', type: `${plugin}/text`, typeVersion: 1, props: {}, layout: { span: 12 }, key: 'message' },
@@ -43,18 +53,32 @@ test.runIf(enabled)('scores 200 bilingual classification outcomes through respon
     const { database, tenantId } = await seedRealtimeForm(pool, Buffer.alloc(32, 218))
     await withLocalAiEval({ pool, database, tenantId, model, withPiiGuard: true }, async ({ kernel, gateway, digest: referenceDigest }) => {
       digest = referenceDigest
+      const checkpoint = model && digest ? await referenceEvalCheckpoint({ output: report + '.progress', label: 'classification',
+        model: { model, digest }, resume, cases: classificationCases, inputs }, raw => scoredCase.parse(raw)) : undefined
       const field = { name: 'text', kind: 'field', version: 1, propsSchema: v.strictObject({}), exprType: 'string' }
       kernel.registries.fields.registerForReload(plugin, field)
       for (const { id, locale, text, expected } of classificationCases) {
+        const cached = resume ? await checkpoint?.read(id) : undefined
+        if (cached) {
+          const { promptVersion, matched, elapsedMs } = cached
+          promptVersions.add(promptVersion)
+          outcomes.push({ id, locale, category: expected, matched, elapsedMs })
+          process.stdout.write(`Classification ${outcomes.length}/${classificationCases.length} ${id} resumed\n`)
+          continue
+        }
         const scope = { tenantId, requestId: 'classification-eval-' + id, actor: { kind: 'system' as const }, now: new Date(), locale,
           permissions: { tenant: new Set(['ai:use']), workspaces: new Map() } }
         const started = performance.now()
+        let promptVersion: number | undefined
         let matched = false
         let error: string | undefined
         try {
           const result = await kernel.requests.run(scope, () => analyzeSubmissionText({ chat(ctx, input) {
             expect(ctx.prompt?.id).toBe('submission.classify')
-            if (ctx.prompt) promptVersions.add(ctx.prompt.version)
+            if (ctx.prompt) {
+              promptVersion = ctx.prompt.version
+              promptVersions.add(promptVersion)
+            }
             expect(ctx.requireResponsePrivacy).toBe(true)
             expect(input.responseData?.sensitive).toEqual([['contact']])
             return gateway ? gateway.chat(ctx, input) : recordedClassification(expected)
@@ -65,7 +89,11 @@ test.runIf(enabled)('scores 200 bilingual classification outcomes through respon
           if (!model) throw failure
           error = failure instanceof WfError ? failure.code : 'internal.unexpected'
         }
-        outcomes.push({ id, locale, category: expected, matched, ...(model && { elapsedMs: Math.round(performance.now() - started) }), ...(error && { error }) })
+        const elapsedMs = Math.round(performance.now() - started)
+        if (checkpoint && promptVersion && !error) {
+          await checkpoint.write(id, { matched, elapsedMs, promptVersion })
+        }
+        outcomes.push({ id, locale, category: expected, matched, ...(model && { elapsedMs }), ...(error && { error }) })
         if (model) process.stdout.write(`Classification ${outcomes.length}/200 ${id} ${matched ? 'matched' : error ?? 'unexpected category'}\n`)
       }
     })

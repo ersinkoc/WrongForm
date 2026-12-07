@@ -14,7 +14,7 @@ import { extractionEvaluationReport } from './extraction-report.ts'
 
 const usage = 'pnpm ai-eval --feature <builder.generate|builder.rule|builder.translate|data.ask|template.generate|digitize|submission.classify|submission.extract> [--model ollama:<model>] [--report <output.json>] [--resume]'
 const referenceOptions = new Set([
-  'WRONGFORM_AI_EVAL_EXTRACTION', 'WRONGFORM_AI_EVAL_EXTRACTION_ARTIFACTS', 'WRONGFORM_AI_EVAL_CLASSIFICATION', 'WRONGFORM_AI_EVAL_REFERENCE_TRANSLATION', 'WRONGFORM_AI_EVAL_RECORDED_TRANSLATION', 'WRONGFORM_AI_EVAL_RULE', 'WRONGFORM_AI_EVAL_DIGITIZE_RESUME', 'WRONGFORM_AI_EVAL_DIGITIZE', 'WRONGFORM_AI_EVAL_DIGITIZE_ARTIFACTS', 'WRONGFORM_AI_EVAL_PDF_TEMPLATE', 'WRONGFORM_AI_EVAL_TEMPLATE_ARTIFACTS', 'WRONGFORM_AI_EVAL_REFERENCE_MODEL', 'WRONGFORM_AI_EVAL_ORIGIN', 'WRONGFORM_AI_EVAL_TENANT', 'WRONGFORM_AI_EVAL_WORKSPACE', 'WRONGFORM_AI_EVAL_KEY',
+  'WRONGFORM_AI_EVAL_EXTRACTION', 'WRONGFORM_AI_EVAL_EXTRACTION_ARTIFACTS', 'WRONGFORM_AI_EVAL_CLASSIFICATION', 'WRONGFORM_AI_EVAL_REFERENCE_TRANSLATION', 'WRONGFORM_AI_EVAL_RECORDED_TRANSLATION', 'WRONGFORM_AI_EVAL_RULE', 'WRONGFORM_AI_EVAL_RESUME', 'WRONGFORM_AI_EVAL_DIGITIZE_RESUME', 'WRONGFORM_AI_EVAL_DIGITIZE', 'WRONGFORM_AI_EVAL_DIGITIZE_ARTIFACTS', 'WRONGFORM_AI_EVAL_PDF_TEMPLATE', 'WRONGFORM_AI_EVAL_TEMPLATE_ARTIFACTS', 'WRONGFORM_AI_EVAL_REFERENCE_MODEL', 'WRONGFORM_AI_EVAL_ORIGIN', 'WRONGFORM_AI_EVAL_TENANT', 'WRONGFORM_AI_EVAL_WORKSPACE', 'WRONGFORM_AI_EVAL_KEY',
 ])
 
 if (import.meta.main) {
@@ -34,7 +34,9 @@ if (import.meta.main) {
       const extraction = feature === 'submission.extract'
       const translation = feature === 'builder.translate'
       const builderReference = feature === 'builder.generate' && Boolean(model)
-      if (values.resume && (!digitize || !model)) throw new Error('Resume requires a digitize reference model and the same report path')
+      if (values.resume && (!model || !(digitize || rule || classification))) {
+        throw new Error('Resume requires a digitization, rule, or classification reference model and the same report path')
+      }
       if (values.model !== undefined && !model) throw new Error(usage)
       if (model && process.env.WRONGFORM_OLLAMA_CLOUD_DISABLED !== 'true') throw new Error('Disable Ollama cloud features and set WRONGFORM_OLLAMA_CLOUD_DISABLED=true for the reference run')
       const base = resolve(values.report ?? `test-results/ai-evals/${feature}${model ? '.reference' : ''}.json`).replace(/\.json$/u, '')
@@ -45,6 +47,7 @@ if (import.meta.main) {
       const aggregate = feature === 'data.ask'
       const env = { ...environment, WRONGFORM_AI_EVAL_RECORDED: model ? '0' : '1', WRONGFORM_AI_EVAL_REPORT: json,
         ...(model && { WRONGFORM_AI_EVAL_REFERENCE_MODEL: model }),
+        ...(values.resume && (rule || classification) && { WRONGFORM_AI_EVAL_RESUME: '1' }),
         ...((aggregate || template || digitize || rule || classification || extraction || builderReference || (translation && model)) && { WRONGFORM_DATABASE_TESTS: '1' }),
         ...(template && { WRONGFORM_AI_EVAL_PDF_TEMPLATE: '1', WRONGFORM_AI_EVAL_TEMPLATE_ARTIFACTS: base + '-pdf' }),
         ...(digitize && { WRONGFORM_AI_EVAL_DIGITIZE: '1', WRONGFORM_AI_EVAL_DIGITIZE_ARTIFACTS: base + '-sources',

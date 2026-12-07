@@ -11,10 +11,20 @@ import { proposeBuilderRule } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withLocalAiEval } from './local-ai-eval-fixture.js'
+import { referenceEvalCheckpoint } from './reference-eval-checkpoint.js'
 import { withTestDatabase } from './test-database.js'
 
 const enabled = process.env.WRONGFORM_AI_EVAL_RULE === '1' && process.env.WRONGFORM_DATABASE_TESTS === '1'
 const model = process.env.WRONGFORM_AI_EVAL_REFERENCE_MODEL
+const resume = process.env.WRONGFORM_AI_EVAL_RESUME === '1'
+const scoredCase = v.strictObject({ attempts: v.number().int().min(1).max(3), matched: v.boolean(),
+  elapsedMs: v.number().int().nonnegative(), promptVersion: v.number().int().positive() })
+const inputs = [
+  new URL(import.meta.url),
+  new URL('../../../tooling/ai-evals/rule-metrics.ts', import.meta.url),
+  new URL('../../../apps/server/src/services/ai/rule.ts', import.meta.url),
+  new URL('../../../apps/server/src/services/ai/prompts/builder.rule/2.md', import.meta.url),
+]
 const plugin = 'rule-fixtures'
 const target = 'nd_target'
 const functions = new Set(['isEmpty', 'isFilled'])
@@ -56,9 +66,19 @@ test.runIf(enabled)('scores 80 bilingual proposals from the production builder r
     const { database, tenantId } = await seedRealtimeForm(pool, Buffer.alloc(32, 135))
     await withLocalAiEval({ pool, database, tenantId, model }, async ({ kernel, gateway, digest: referenceDigest }) => {
       digest = referenceDigest
+      const checkpoint = model && digest ? await referenceEvalCheckpoint({ output: report + '.progress', label: 'rule',
+        model: { model, digest }, resume, cases: ruleCases, inputs }, raw => scoredCase.parse(raw)) : undefined
       installRuleCatalogue(kernel.registries)
       for (const item of ruleCases) {
         const { id, locale, setting, instruction, expression } = item
+        const cached = resume ? await checkpoint?.read(id) : undefined
+        if (cached) {
+          const { promptVersion, attempts, matched, elapsedMs } = cached
+          promptVersions.add(promptVersion)
+          outcomes.push({ id, locale, attempts, matched, elapsedMs })
+          process.stdout.write(`Rule ${outcomes.length}/${ruleCases.length} ${id} resumed\n`)
+          continue
+        }
         const scope = { tenantId, requestId: 'rule-eval-' + id, actor: { kind: 'system' as const }, now: new Date(), locale,
           permissions: { tenant: new Set(['ai:use']), workspaces: new Map() } }
         let attempts = 0
@@ -66,12 +86,16 @@ test.runIf(enabled)('scores 80 bilingual proposals from the production builder r
         let matched = false
         let error: string | undefined
         const started = performance.now()
+        let promptVersion: number | undefined
         try {
           const result = await kernel.requests.run(scope, () => proposeBuilderRule({ chat(ctx, input: AiChatRequest) {
             if (attempts) feedback = input.messages.at(-1)?.content
             attempts++
             expect(ctx.prompt?.id).toBe('builder.rule')
-            if (ctx.prompt) promptVersions.add(ctx.prompt.version)
+            if (ctx.prompt) {
+              promptVersion = ctx.prompt.version
+              promptVersions.add(promptVersion)
+            }
             expect(input.feature).toBe('builder.rule')
             expect(input.responseFormat?.type).toBe('json_schema')
             return gateway ? gateway.chat(ctx, input) : recordedRule(expression)
@@ -82,7 +106,11 @@ test.runIf(enabled)('scores 80 bilingual proposals from the production builder r
           if (!model) throw new Error(`Recorded rule ${id}: ${String(feedback ?? 'no model feedback')}`, { cause: failure })
           error = failure instanceof WfError ? failure.code : 'internal.unexpected'
         }
-        outcomes.push({ id, locale, attempts, matched, ...(model && { elapsedMs: Math.round(performance.now() - started) }), ...(error && { error }) })
+        const elapsedMs = Math.round(performance.now() - started)
+        if (checkpoint && promptVersion && !error) {
+          await checkpoint.write(id, { attempts, matched, elapsedMs, promptVersion })
+        }
+        outcomes.push({ id, locale, attempts, matched, ...(model && { elapsedMs }), ...(error && { error }) })
         if (model) process.stdout.write(`Rule ${outcomes.length}/80 ${id} ${matched ? 'matched' : error ?? 'unexpected behavior'}\n`)
       }
     })
