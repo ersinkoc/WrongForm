@@ -366,12 +366,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: 28 gateway ve maskeleme testi, PostgreSQL üzerinde paketli koruyucu, birincil ve yedek isteğin içeriği, görsel koşulları ve Chromium ayar kaydı doğrulandı. 2293 genel test ve altı süre testi geçti.
 
 ### P5-T03 — AI araçları, thread'ler, prompt yönetimi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T01, P5-T03a, P5-T03b, P5-T03c1, P5-T03d1, P5-T03d2, P5-T03d3, P5-T03d4, P5-T03d5, P5-T03e
 - Referans: §2.3, §2.6
 - Dosyalar: `apps/server/src/services/ai/{tools,threads,prompts}.ts`, migration (ai_threads, submission_insights)
 - İş: `aiTools` registry'si ve modele sunulması, thread saklama ve özetleme, prompt dosya formatı ve yükleyici, builder sohbetinin thread'e taşınması.
 - Kabul kriterleri: Bir eklentinin kaydettiği araç builder sohbetinde çağrılabilir (example-hello'ya araç eklenerek test).
+- Doğrulama: P5-T03a–e kapsamında üretim sohbeti etkin örnek eklenti aracını çağırdı, kuruluş kapsamlı geçmişi yeniden açtı ve muhatap sağlayıcı denemesini istem sürümüyle ilişkilendirdi.
 
 ### P5-T03a — AI araçlarını kurulumda tipli olarak kaydet
 - [x] Durum
@@ -712,13 +713,22 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Kabul kriterleri: Yalnız yetkili kullanıcı doğal dil işlevini görür. Öneri kaydetmeden okunabilir ve eski öneri uygulanamaz. Kabul sonrası bir `source: ai` işlemi yazılır ve geri alınabilir.
 - Doğrulama: Gerçek PostgreSQL üzerinde üretim ve Vite kipinde iki Chromium akışı önizleme, eski revizyon koruması ve geri almayı doğruladı. 2391 genel ve altı süre testi geçti.
 
-### P5-T07 — Öneri linter'ı
+### P5-T06d — 80 kural tarifini beklenen davranışla ölç
 - [ ] Durum
+- Bağımlılık: P5-T06b, P5-T06c, P5-T04a
+- Referans: §2.4.b, §2.6, ADR 0654
+- Dosyalar: Türkçe ve İngilizce kural vakaları, WFX doğruluk tablosu, değerlendirme komutu ve rapor
+- Kabul kriterleri: 80 tarif aynı üretim kural akışından geçer. Her koşul, eşik, karşı örnek ve varsa boş değer için beklenen davranışı taşımalıdır. Aynı davranışı veren farklı ifadeler kabul edilir. Kayıtlı koşu gerçek model puanı olarak raporlanmaz.
+- Ara doğrulama: Üretim kural akışından geçen 80 kayıtlı önerinin tamamı beklenen davranışı verdi. Referans model koşusu ayrı ölçülür.
+
+### P5-T07 — Öneri linter'ı
+- [x] Durum
 - Bağımlılık: P5-T03
 - Referans: §2.4.c
 - Dosyalar: `plugins/core-lints/*` (kural tabanlı), `apps/server/src/services/ai/lint.ts`, `packages/builder-react/src/lint-panel/*`
 - İş: kural tabanlı lint'ler, AI incelemesi, öneri paneli ve hayalet uygulama.
 - Kabul kriterleri: Her kural tabanlı lint için olumlu/olumsuz test.
+- Doğrulama: P5-T07a–e kapsamında her yerel denetimin olumlu ve olumsuz vakaları, açık taslağın güncellenmesi ve model önerisinin ayrı onayla uygulanması doğrulandı.
 
 ### P5-T07a — Standart form önerilerini builder eklentisinde kaydet
 - [x] Durum

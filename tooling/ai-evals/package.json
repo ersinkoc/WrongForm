@@ -6,10 +6,13 @@
   "exports": {
     "./digitize-cases": "./datasets/digitize/cases.ts",
     "./digitize-source": "./datasets/digitize/source.ts",
-    "./digitize-metrics": "./digitize-metrics.ts"
+    "./digitize-metrics": "./digitize-metrics.ts",
+    "./rule-cases": "./datasets/rules/cases.ts",
+    "./rule-metrics": "./rule-metrics.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
+    "@wrongform/engine": "workspace:*",
     "@wrongform/schema": "workspace:*"
   }
 }

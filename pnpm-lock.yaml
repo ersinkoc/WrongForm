@@ -736,6 +736,9 @@ importers:
       '@wrongform/builder-core':
         specifier: workspace:*
         version: link:../builder-core
+      '@wrongform/engine':
+        specifier: workspace:*
+        version: link:../engine
       '@wrongform/kernel':
         specifier: workspace:*
         version: link:../kernel
@@ -1419,6 +1422,9 @@ importers:
       '@playwright/test':
         specifier: 1.65.1
         version: 1.65.1
+      '@wrongform/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
       '@wrongform/schema':
         specifier: workspace:*
         version: link:../../packages/schema

@@ -29,6 +29,7 @@
     "@oxog/vld": "3.3.3",
     "@wrongform/ai-evals": "workspace:*",
     "@wrongform/builder-core": "workspace:*",
+    "@wrongform/engine": "workspace:*",
     "@wrongform/kernel": "workspace:*",
     "@wrongform/sdk": "workspace:*",
     "@wrongform/server": "workspace:*",
