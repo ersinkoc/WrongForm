@@ -1,7 +1,7 @@
 import type { Text } from '@wrongform/schema'
 import type { RunOutcome, StepId, WorkflowDefinition, WorkflowTransition } from './definition.js'
-import { enterToken, maxWorkflowEntries } from './tokens.js'
-import type { RunToken } from './tokens.js'
+import { branchReference, descendantForks, enterToken, maxWorkflowEntries } from './tokens.js'
+import type { BranchReference, RunFork, RunToken } from './tokens.js'
 
 export type WorkflowActor = { readonly kind: 'system' } |
   { readonly kind: 'user' | 'respondent' | 'apiKey' | 'plugin'; readonly id: string }
@@ -34,6 +34,8 @@ interface StepWait {
 export type StepResult =
   | { readonly complete: { readonly outcome: string; readonly data?: Readonly<Record<string, unknown>> } }
   | { readonly wait: StepWait }
+  | { readonly fork: { readonly branches: readonly StepId[] } }
+  | { readonly join: { readonly mode: 'all' | 'any'; readonly branches: readonly StepId[] } }
 
 export type RunInput =
   | { readonly kind: 'start' }
@@ -41,6 +43,7 @@ export type RunInput =
   | { readonly kind: 'cancel'; readonly actor: WorkflowActor }
 
 type FailureCode = 'workflow.missing_step' | 'workflow.no_transition' | 'workflow.entry_limit' | 'workflow.expression_error'
+  | 'workflow.invalid_parallel' | 'workflow.invalid_join' | 'workflow.unjoined_branch'
 interface RunFailure {
   readonly code: FailureCode
   readonly stepId: StepId
@@ -55,6 +58,7 @@ interface HistoryEntry {
 }
 export interface RunState {
   readonly tokens: readonly RunToken[]
+  readonly forks: readonly RunFork[]
   readonly history: readonly HistoryEntry[]
   readonly vars: Readonly<Record<string, unknown>>
   readonly entries: number
@@ -80,26 +84,26 @@ interface Reduction {
 }
 
 export function initialRunState(): RunState {
-  return { tokens: [], history: [], entries: 0, vars: {} }
+  return { tokens: [], forks: [], history: [], entries: 0, vars: {} }
 }
 
 function cancelWaits(tokens: readonly RunToken[]): Effect[] {
-  return tokens.flatMap(token => token.status === 'waiting' ? [{ kind: 'cancelTasks', tokenId: token.id }] : [])
+  return tokens.flatMap(token => token.status === 'waiting' && !token.join ? [{ kind: 'cancelTasks', tokenId: token.id }] : [])
 }
 
 function fail(state: RunState, code: FailureCode, stepId: StepId): Reduction {
   const failure = { code, stepId }
-  return { state: { ...state, tokens: [], failure }, effects: [...cancelWaits(state.tokens), { kind: 'failRun', ...failure }] }
+  return { state: { ...state, tokens: [], forks: [], failure }, effects: [...cancelWaits(state.tokens), { kind: 'failRun', ...failure }] }
 }
 
 function finish(state: RunState, outcome: RunOutcome): Reduction {
-  return { state: { ...state, tokens: [], outcome }, effects: [...cancelWaits(state.tokens), { kind: 'endRun', outcome }] }
+  return { state: { ...state, tokens: [], forks: [], outcome }, effects: [...cancelWaits(state.tokens), { kind: 'endRun', outcome }] }
 }
 
-function enter(definition: WorkflowDefinition, state: RunState, stepId: StepId, now: string): Reduction {
+function enter(definition: WorkflowDefinition, state: RunState, stepId: StepId, now: string, branch?: BranchReference): Reduction {
   if (!Object.hasOwn(definition.steps, stepId)) return fail(state, 'workflow.missing_step', stepId)
   if (state.entries >= maxWorkflowEntries) return fail(state, 'workflow.entry_limit', stepId)
-  const token = enterToken(stepId, now, state.entries)
+  const token = enterToken(stepId, now, state.entries, branch)
   return { state: { ...state, entries: state.entries + 1, tokens: [...state.tokens, token] },
     effects: [{ kind: 'enterStep', tokenId: token.id, stepId }] }
 }
@@ -146,13 +150,73 @@ function complete(definition: WorkflowDefinition, state: RunState, token: RunTok
   try {
     const next = transitionFor(step.transitions, outcome, env, completed)
     const result = !next ? fail(completed, 'workflow.no_transition', token.stepId)
-      : next.to === '$end' ? finish(completed, next.endOutcome ?? 'completed')
-        : enter(definition, completed, next.to, env.now)
+      : next.to === '$end' ? endStep(completed, token, next.endOutcome ?? 'completed')
+        : enter(definition, completed, next.to, env.now, branchReference(token))
     return { ...result, effects: [...cancelWaits([token]), ...result.effects] }
   } catch {
     const result = fail(completed, 'workflow.expression_error', token.stepId)
     return { ...result, effects: [...cancelWaits([token]), ...result.effects] }
   }
+}
+
+function endStep(state: RunState, token: RunToken, outcome: RunOutcome): Reduction {
+  return token.branchOf ? fail(state, 'workflow.unjoined_branch', token.stepId) : finish(state, outcome)
+}
+
+function fork(definition: WorkflowDefinition, state: RunState, token: RunToken, branches: readonly StepId[],
+  env: WorkflowEnvironment, actor?: WorkflowActor): Reduction {
+  if (branches.length < 2 || new Set(branches).size !== branches.length ||
+    branches.some(branch => !Object.hasOwn(definition.steps, branch))) {
+    return fail(state, 'workflow.invalid_parallel', token.stepId)
+  }
+  if (state.entries + branches.length > maxWorkflowEntries) return fail(state, 'workflow.entry_limit', token.stepId)
+  const parent = branchReference(token)
+  const group: RunFork = { id: token.id, branches: [...branches], ...(parent && { parent }) }
+  const children = branches.map((branch, index) => enterToken(branch, env.now, state.entries + index, { branchOf: group.id, branch }))
+  return {
+    state: {
+      ...state,
+      tokens: [...state.tokens.filter(current => current.id !== token.id), ...children],
+      forks: [...state.forks, group],
+      entries: state.entries + children.length,
+      history: [...state.history, { stepId: token.stepId, tokenId: token.id, outcome: 'done', at: env.now, ...(actor && { actor }) }],
+    },
+    effects: [...cancelWaits([token]), ...children.map(child => ({ kind: 'enterStep' as const, stepId: child.stepId, tokenId: child.id }))],
+  }
+}
+
+function join(definition: WorkflowDefinition, state: RunState, token: RunToken,
+  result: Extract<StepResult, { join: unknown }>['join'], env: WorkflowEnvironment, actor?: WorkflowActor): Reduction {
+  const group = state.forks.find(group => group.id === token.branchOf)
+  const branches = new Set(result.branches)
+  if (!group || !token.branch || !group.branches.includes(token.branch) ||
+    branches.size !== result.branches.length || branches.size !== group.branches.length ||
+    !group.branches.every(branch => branches.has(branch))) {
+    return fail(state, 'workflow.invalid_join', token.stepId)
+  }
+  if (result.mode === 'all') {
+    const arrived = new Set(state.tokens
+      .filter(current => current.branchOf === group.id && current.stepId === token.stepId && current.join === 'all')
+      .map(current => current.branch))
+    arrived.add(token.branch)
+    if (!group.branches.every(branch => arrived.has(branch))) {
+      return {
+        state: { ...state, tokens: state.tokens.map(current => current.id === token.id
+          ? { ...current, status: 'waiting', join: 'all' } : current) },
+        effects: cancelWaits([token]),
+      }
+    }
+  }
+
+  const members = descendantForks(state.forks, group.id)
+  const inGroup = (current: RunToken) => current.branchOf !== undefined && members.has(current.branchOf)
+  const continuation = { id: token.id, status: token.status, enteredAt: token.enteredAt, stepId: token.stepId, ...group.parent }
+  const completed = complete(definition, {
+    ...state,
+    tokens: state.tokens.filter(current => !inGroup(current)),
+    forks: state.forks.filter(group => !members.has(group.id)),
+  }, continuation, { outcome: 'done' }, env, actor)
+  return { ...completed, effects: [...cancelWaits(state.tokens.filter(current => current.id !== token.id && inGroup(current))), ...completed.effects] }
 }
 
 export function reduce(definition: WorkflowDefinition, state: RunState, input: RunInput, env: WorkflowEnvironment): Reduction {
@@ -162,7 +226,9 @@ export function reduce(definition: WorkflowDefinition, state: RunState, input: R
     return definition.settings.allowCancel && state.entries > 0 ? finish(state, 'cancelled') : { state, effects: [] }
   }
   const token = state.tokens.find(current => current.id === input.tokenId)
-  if (!token) return { state, effects: [] }
+  if (!token || token.join) return { state, effects: [] }
+  if ('fork' in input.result) return fork(definition, state, token, input.result.fork.branches, env, input.actor)
+  if ('join' in input.result) return join(definition, state, token, input.result.join, env, input.actor)
   return 'wait' in input.result ? enterWait(state, token, input.result.wait)
     : complete(definition, state, token, input.result.complete, env, input.actor)
 }

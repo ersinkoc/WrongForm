@@ -77,6 +77,8 @@ interface WorkflowStepDef<C> {
 type StepResult =
   | { complete: { outcome: string; data?: Record<string, unknown> } }
   | { wait: { tasks?: TaskSpec[]; timers?: Array<{ name: string; at: string }>; events?: string[] } }
+  | { fork: { branches: StepId[] } }
+  | { join: { mode: 'all' | 'any'; branches: StepId[] } }
 
 interface TaskSpec {
   kind: 'approval' | 'review' | 'task'
@@ -143,7 +145,8 @@ interface WorkflowTriggerDef<C> {
 
 ```ts
 interface RunState {
-  tokens: Array<{ id: string; stepId: StepId; status: 'active' | 'waiting'; enteredAt: string; branchOf?: string }>
+  tokens: Array<{ id: string; stepId: StepId; status: 'active' | 'waiting'; enteredAt: string; branchOf?: string; branch?: StepId; join?: 'all' }>
+  forks: Array<{ id: string; branches: StepId[]; parent?: { branchOf: string; branch: StepId } }>
   history: Array<{ stepId: StepId; tokenId: string; outcome: string; data?: unknown; at: string; actor?: Actor }>
   vars: Record<string, unknown>
   entries: number                             // kalıcı adım giriş sayacı
@@ -169,7 +172,7 @@ function reduce(def: WorkflowDefinition, state: RunState, input: RunInput, env: 
 ```
 
 - `reduce` saftır; geçiş seçimi: adım sonucu `outcome` ile `transitions` filtrelenir, `when` sırayla değerlendirilir, ilk eşleşen alınır; `'*'` yedek geçiştir. Eşleşme yoksa run `failed` (`workflow.no_transition`). Sonraki adım yeni token alır ve önceki token sonuçları etkisiz kalır. Bkz. [ADR 0725](../../adr/0725-workflow-sequential-reducer.md).
-- Paralel: `parallel` adımı her dal için yeni token üretir; `join` gelen token'ları sayar, mod tamamlanınca tek token devam eder, `any` modunda diğer dalların token'ları iptal edilir (ve görevleri `cancelTasks`).
+- Paralel ayrım her dal için yeni token üretir ve iç ayrımlar ebeveyn dalını saklar. `all` yalnız aynı ayrım ve birleşme adımına ulaşan dalları sayar. `any` ilgili ayrımın ve alt ayrımlarının diğer token’larını ve açık görevlerini iptal eder. Birleşme tek token ile ebeveyn dala döner. Geç kalan sonuçlar etkisizdir. Ayrımdan birleşmeden çıkmak `workflow.unjoined_branch` hatasıdır. Bkz. [ADR 0726](../../adr/0726-workflow-parallel-lineage.md).
 - Sonsuz döngü koruması: bir run içinde 500 adım girişi sınırı; otomatik adımlardan oluşan ve hiçbir insan/bekleme adımı içermeyen döngüler yayın öncesi hata.
 
 **Yayın öncesi denetimler:** ulaşılamayan adım, sonucu karşılanmamış adım (her outcome için geçiş veya `'*'`), `join`'in dalları `parallel` ile eşleşmiyor, otomatik döngü, `AssigneeSpec` ifadelerinin tip denetimi, adım tiplerinin `validate`'i.
@@ -199,7 +202,7 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 
 ### 2.7 SLA ve eskalasyon
 
-- `due_at` iş takvimine göre hesaplanır (`businessHours`, tatiller dataset'i: `date` kolonu).
+- `due_at` iş takvimine göre hesaplanır (`businessHours`, tatiller dataset'i: `date` kolonu). Süre sabit hafta, gün, saat, dakika ve milisaniye hassasiyetinde saniye birimleri kullanır. İş aralıkları yerel IANA saat dilimine, ISO hafta günlerine (Pazartesi 1) ve yerel tatil tarihlerine göre açılır. Aralık içinde gerçek geçen süre sayılır. Yaz saati geçişi ve hesaplama sınırı için bkz. [ADR 0727](../../adr/0727-workflow-elapsed-and-business-time.md).
 - `core.workflow.sla` işi her dakika: hatırlatma zamanı gelen görevlere bildirim (`reminded_at`), eskalasyon (`add`: yeni görev; `reassign`: görev yeni kişiye, eski `escalated`), süre dolumu (`onTimeout: 'outcome'` → adım `timeout`). `workflow.sla.breached` event'i.
 - Test için saat soyutlaması (`Clock` arayüzü; testlerde sahte saat).
 
@@ -230,7 +233,7 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 ## 3. Görevler
 
 ### P6-T01 — `@wrongform/workflow-engine`
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: Faz 5
 - Referans: §2.1, §2.4
 - Dosyalar: `packages/workflow-engine/src/{definition,validate,reduce,tokens,duration,business-time}.ts`
@@ -260,6 +263,22 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: `packages/workflow-engine/src/{reduce,tokens}.ts` ve durum makinesi testleri
 - Kabul kriterleri: Başlangıç, bekleme, sıralı sonuç, iptal ve hata etkileri deterministiktir. Eski token sonucu sonraki adımı ilerletmez. Tamamlanmış veya iptal edilmiş akışa gelen tekrar etkisizdir. Beş yüz giriş sınırı uygulanır.
 - Doğrulama: Node ve Chromium’da sekiz durum testi geçti. Üretilen sıralı akışlar token kaybı olmadan tamamlandı. Saf paket hedefli satır kapsamı %98,55.
+
+### P6-T01d — Paralel dalları güvenle birleştir
+- [x] Durum
+- Bağımlılık: P6-T01c
+- Referans: §2.4, ADR 0726
+- Dosyalar: `packages/workflow-engine/src/{reduce,tokens}.ts` ve paralel durum testleri
+- Kabul kriterleri: Her dal kendi token kimliğini ve kökenini korur. Birleşme tüm dalları veya ilk dalı bekler. İlk dal seçildiğinde yalnız eşleşen grubun açık görevleri ve iç içe dalları iptal edilir. Geç kalan sonuçlar etkisiz kalır.
+- Doğrulama: Node ve Chromium’da üretilen dal boyutları ve geliş sıraları, iç ayrım iptali ve hata sınırları doğrulandı.
+
+### P6-T01e — Süreyi ve iş takvimini hesapla
+- [x] Durum
+- Bağımlılık: P6-T01a
+- Referans: §2.2, §2.7, ADR 0727
+- Dosyalar: `packages/workflow-engine/src/{duration,business-time}.ts` ve zaman testleri
+- Kabul kriterleri: ISO süreleri, iş günleri, yerel tatiller ve yaz saati geçişi Node ve Chromium’da aynı sonucu verir. Hatalı takvim ve süreler reddedilir.
+- Doğrulama: Node ve Chromium’da Cuma-Pazartesi, yerel tatil, yaz saati ve girdi sınırları doğrulandı.
 
 ### P6-T02 — Adım/tetikleyici SDK'sı ve `workflow-core-steps`
 - [ ] Durum
@@ -360,6 +379,6 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 ## 4. Çıkış kapısı
 
 - [ ] P6-T13 senaryosu yeşil.
-- [ ] P6-T01 property testleri yeşil.
+- [x] P6-T01 property testleri yeşil.
 - [ ] Worker çökme testi (P6-T03) yeşil.
 - [ ] GET aksiyon güvenliği testi (P6-T06) yeşil.
