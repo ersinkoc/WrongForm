@@ -1296,6 +1296,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: yerel toplama değerlendirmesi, ölçü karşılaştırıcısı ve rapor
 - Kabul kriterleri: Başarılı HTTP yanıtından önceki kabul edilen model planının ölçü işlemleri ve alanları beklenen planla karşılaştırılır. Takma ad ve sıra farkı ölçüyü değiştirmez. Raporda yalnız eşleşme bilgisi, tablo farkı ve gizlilik sonucu bulunur. Kayıtlı ve önceki raporlar aynı biçimde okunur.
 - Doğrulama: Dokuz hedef test geçti. 60 kayıtlı PostgreSQL vakasının önceki JSON raporu bayt düzeyinde aynı kaldı. `pnpm verify --maxWorkers=2` ile 2.483 genel test ve altı süre testi geçti.
+- Yerel ölçüm: 60 soruda 59 başarılı HTTP yanıtı, 18 eşleşen tablo ve sıfır gizlilik işareti kaydedildi. Ölçüsü değerlendirilebilen 59 yanıtın 29’u eşleşti. Toplam, ortalama, minimum, maksimum veya farklı değer sayısı isteyen 29 başarılı yanıtta beklenen ölçü seçilmedi. Bir istek HTTP 500 ile sonuçlandı. [Ölçü raporu](../../ai-evals/aggregate-qwen3-4b-instruct-plan-v5-measures.md)
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [x] Durum
