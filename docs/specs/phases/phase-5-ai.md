@@ -162,6 +162,7 @@ Düzenleyicide düzenlenebilen her kök alan koşulu için doğal dil iletişim 
 - Doğrulama: her çeviride interpolasyon sayısı ve içeriği kaynağınkiyle aynı olmalı; değilse o metin tekrar istenir.
 - AI çevirisi doğrulanırken `parseInterpolation` ile ayrılan ifade kaynaklarının ve doğrudan `[metin](hedef)` bağlantı hedeflerinin değerleri ve tekrar sayıları karşılaştırılır. Çeviri sözcük sırasını ve bağlantının görünen metnini değiştirebilir. Hedefin yolu, parametreleri ve parçası aynen kalır. İki hata türü ayrı yeniden deneme bilgisi verir. Bkz. [ADR 0613](../../adr/0613-preserve-translation-tokens.md).
 - Ortak metin taraması varsayılan dildeki dolu metinleri seçer. Şema metinleri yerelleştirme denetiminin ortak yollarından gelir. Eklenti özellikleri yalnız etkin tip ve sürüm kataloğunda yerelleştirilmiş metin veya statik seçenek olarak tanımlandığında eklenir. Seçenek etiketleri ve açıklamaları çevrilebilir; değer, medya, veri kaynağı ve WFX kuralı yerinde kalır. İstek kimlikleri yol dizisinden türetilir. Mevcut hedef çeviriler incelemede karşılaştırma için saklanır. Bkz. [ADR 0618](../../adr/0618-builder-translation-sources.md).
+- Model çözümleyicisi bir dil için en çok 100 metni geçici sayısal kimlikleriyle gönderir. UTF-8 sınırını aşan gruplar küçültülür. Yalnız eksik, çakışan veya koruma denetiminden geçmeyen metinler yeniden istenir. Her grupta en çok üç tamamlanmış deneme yapılır. Hedef dile ait sözlük terimi kaynakta tam bir sözcük veya sözcük dizisi olarak geçiyorsa hedefte aynen bulunur. İş taslağa yazmaz ve başarısız grupta kısmi öneri dönmez. Bkz. [ADR 0619](../../adr/0619-builder-translation-model-batches.md).
 - Çıktı: `node.set ['label', locale]` vb. op'lardan oluşan tek transaction, inceleme ekranıyla (yan yana tablo).
 
 #### e) PDF şablonu üretimi (`template.generate`)
@@ -563,6 +564,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: `packages/schema/src/checks/*`, `packages/builder-core/src/ai/translation-sources*.ts`
 - Kabul kriterleri: Sayfa, alan, doğrulama, seçenek, onay, baskı ve durum metinleri deterministik yol ve kaynakla bulunur. Sadece etkin katalogdaki belirtilen tip/sürüm katkıları eklenir. Boş, veri veya ifade değerleri dışarıda kalır. Varsayılan dil ve hedef dil değerleri ayrı kalır. Mevcut yerelleştirme tanıları korunur.
 - Doğrulama: Yapısal doğrulama ve metin taraması Node ve Chromium’da toplam 18 odaklı testten geçti. 2397 genel ve altı süre testi geçti.
+
+### P5-T08c — Model çevirisinde metinleri grupla ve hatalı satırları yeniden iste
+- [ ] Durum
+- Bağımlılık: P5-T08b, P5-T03e
+- Referans: §2.4.d, ADR 0613, ADR 0619
+- Dosyalar: `apps/server/src/services/ai/{translate,translate.test,prompts/builder.translate/1.md}`
+- Kabul kriterleri: 101 satır birden fazla istek doğurur. Kayıp veya yinelenen kimlik, bozuk interpolasyon, bağlantı hedefi ve hedef dildeki sözlük terimi için yalnız ilgili satır yeniden istenir. Yabancı kimliklerden değer üretilmez. Üç geçersiz deneme tam işlemi durdurur. İptal ve sağlayıcı hatası korunur.
 
 ### P5-T09 — PDF şablonu üretimi
 - [ ] Durum
