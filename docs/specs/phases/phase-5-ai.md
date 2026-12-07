@@ -894,6 +894,8 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: ortak sentetik çeviri seti, özel model koşusu, değerlendirme komutu ve rapor
 - Kabul kriterleri: 300 kaynak metin üç hedef dil için üretim çeviri doğrulamasından geçer. Eksik satırlar başarı sayılmaz. Rapor model özetini, gelen satırları, ifade ve bağlantı korunumunu ve uzunluk uyarılarını gösterir. Kayıtlı koşunun sonuç biçimi korunur.
 
+- Ara doğrulama: İlk 100 satırlık gruplarla yerel referansta dokuz sağlayıcı çağrısı da süreyi doldurdu ve 900 metinde yanıt alınamadı. 20 satırlık yeni grup ayrı ölçülür. [İlk yerel model raporu](../../ai-evals/builder-translate-qwen3-4b-instruct-100-row-baseline.md)
+
 ### P5-T08j — Yerel çeviri üretimini küçük gruplara böl
 - [x] Durum
 - Bağımlılık: P5-T08c
