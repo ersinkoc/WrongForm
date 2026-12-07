@@ -735,6 +735,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await editor.getByRole('button', { name: 'Accept invitation' }).click()
           await browserExpect(heading(editor, 'Invitation accepted')).toBeVisible()
           expect(new URL(editor.url()).hash).toBe('')
+
+          const passwordEditor = await browser.newPage({ locale: 'en-US', viewport: { width: 390, height: 844 } })
+          await passwordEditor.goto(`${base}/admin/forms`)
+          await browserExpect(heading(passwordEditor, 'Organization sign-in')).toBeVisible()
+          expect(new URL(passwordEditor.url()).searchParams.get('returnTo')).toBe('/admin/forms')
+          await signIn(passwordEditor, 'editor@example.test')
+          await browserExpect(heading(passwordEditor, 'Forms')).toBeVisible()
+          await browserExpect(passwordEditor.getByRole('link', { name: 'Platform plans' })).toHaveCount(0)
+          expect(await (await passwordEditor.request.get(base + '/api/v1/me')).json()).toMatchObject({ activeTenantId: tenantId })
+          await passwordEditor.close()
+
           await editor.getByRole('link', { name: 'Sign in', exact: true }).click()
           await editor.getByRole('link', { name: 'Sign in with an email link' }).click()
           await editor.getByLabel('Email address').fill('editor@example.test')
