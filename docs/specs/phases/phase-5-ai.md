@@ -1277,6 +1277,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: ortak sorgu şeması, model plan istemi ve PostgreSQL kabul testi
 - Kabul kriterleri: Model çıktı şeması izinli filtre alanlarını, sayısal ölçüleri, kategori boyutlarını ve tarih kovalarını VLD ile tanımlar. Katalog dışı alan adı şema tanımında görünmez. Ortak API sözleşmesi ve derleyicinin uygunluk kontrolleri korunur. Kayıtlı sorgular ve gizlilik testleri geçer.
 - Doğrulama: 33 hedef test ve 60 kayıtlı PostgreSQL sorusu geçti. Temiz Docker kurulumunda tarayıcıdan giriş ve yeniden başlatma doğrulandı. `pnpm verify --maxWorkers=2` ile 2.480 genel test ve altı süre testi geçti. SDK API raporu eşleşti.
+- Yerel ölçüm: Dördüncü istem 60 soruda 50 tablo döndürdü. Dokuz tablo eşleşti ve gizlilik işareti görülmedi. 30 tablo farklı boyutlar kullandı. [Dördüncü istem raporu](../../ai-evals/aggregate-qwen3-4b-instruct-plan-v4.md)
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [x] Durum
