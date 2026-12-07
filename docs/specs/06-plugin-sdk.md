@@ -359,7 +359,7 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `core.notify_receipt_completed` | submission | `{ outcome }` (gönderildi veya atlandı) | 3 |
 | `core.notify_correction_requested` | submission | `{ correctionId }` (çekirdek düzeltme teslim kuyruğu) | 3 |
 | `core.notify_correction_completed` | submission | `{ correctionId, outcome }` (gönderildi veya atlandı) | 3 |
-| `submission.updated` | submission | `{ changedKeys, by: 'respondent' \| 'admin' }` | 3 |
+| `submission.updated` | submission | `{ changedKeys, by: 'respondent' \| 'admin' \| 'system' }` | 3 |
 | `submission.status_changed` | submission | `{ from, to }` | 3 |
 | `submission.note_added` | submission | `{ noteId }` | 3 |
 | `submission.assigned` / `submission.tagged` | submission | `{ assigneeId }` / `{ added, removed }` | 3 |

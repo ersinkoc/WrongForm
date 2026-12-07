@@ -71,7 +71,7 @@ export async function writeSubmissionChanges(tx: OutboxTransaction, scope: Submi
   }
   if (edit) {
     await writeTimeline('edited', { changes: edit.changes })
-    await tx.emit('submission.updated', { by: scope.actor.kind === 'respondent' ? 'respondent' : 'admin', changedKeys: edit.changes.map(change => change.key) }, { subject })
+    await tx.emit('submission.updated', { by: scope.actor.kind === 'user' || scope.actor.kind === 'apiKey' ? 'admin' : scope.actor.kind, changedKeys: edit.changes.map(change => change.key) }, { subject })
   }
   return { id: row.id, status, assigneeId, tags, updatedAt: updatedAt.toISOString(), revision: submissionRevisionSchema.parse(updated.revision) }
 }

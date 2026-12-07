@@ -208,7 +208,7 @@ interface FormAiSettings {
 ```
 
 - `autoRun`: `submission.created` olayında iş kuyruğa; değilse inbox'ta düğme. Özet ve sınıflandırma işlerinde yalnız kimlikler, tür ve yanıt revizyonu taşınır. Sonuç aynı revizyona bağlı, gerçek model makbuzuyla saklanır. Bkz. [ADR 0716](../../adr/0716-automatic-submission-text-analysis.md).
-- **Extract:** kaynak dosya (PDF/görüntü) vision ile işlenir, hedef alanların tip `valueSchema`'sına uyan değerler çıkarılır; sonuç `submission_insights`; `autoApply: false` ise inbox'ta "öneriyi uygula" (admin düzenlemesi olarak kaydedilir, P3-T09 akışı). Otomatik planda her temiz ek ayrı incelenir. Gönderimden sonra taraması tamamlanan dosyalar da özgün yayınla sıraya alınır. Bkz. [ADR 0718](../../adr/0718-automatic-private-document-extraction.md).
+- **Extract:** kaynak dosya (PDF/görüntü) vision ile işlenir, hedef alanların tip `valueSchema`'sına uyan değerler çıkarılır; sonuç `submission_insights`; `autoApply: false` ise inbox'ta "öneriyi uygula" (admin düzenlemesi olarak kaydedilir, P3-T09 akışı). Otomatik planda her temiz ek ayrı incelenir. Gönderimden sonra taraması tamamlanan dosyalar da özgün yayınla sıraya alınır. Bkz. [ADR 0718](../../adr/0718-automatic-private-document-extraction.md). Otomatik uygulama yalnız doğrulamadan geçen boş ve kilitsiz hedefleri doldurur. Bkz. [ADR 0722](../../adr/0722-apply-automatic-document-suggestions.md).
 - **Summarize:** uzun metin cevapları + (varsa) dosya metinleri → `maxWords` özet; inbox detayında gösterilir.
 - **Classify:** tek etiket + güven puanı; `applyAsTag` ise etiket eklenir; Faz 6'da workflow koşullarında `$submission.ai.classification` olarak kullanılabilir. Otomatik etiket, özet ve belge analizinin aynı içerik revizyonunda kullanılmasını engellemez. Yanıt değerleri değişirse önceki içerik sonuçları kullanılmaz. Bkz. [ADR 0720](../../adr/0720-analysis-content-revision-and-tags.md).
 - PII koruması (§2.2) bu özelliklerde zorunlu olarak devrededir. Yanıt analizi sunucuda koruma gerektiren kapsamla çalışır. `block` aynen uygulanır. Eski ayar `off` veya eksikse maskeleme kullanılır. Görüntü içeren analiz bu kipte yerel model ister. Bkz. [ADR 0661](../../adr/0661-submission-analysis-required-privacy.md).
@@ -1354,6 +1354,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: yanıt içerik revizyonu migration’ı, otomatik analiz çalıştırıcısı, sonuç okuma rotası ve PostgreSQL testleri
 - Kabul kriterleri: Yalnız yayında otomatik etiket seçilmişse geçerli sınıflandırma bir kez sistem etiketi ekler. Etiket sınırı, mevcut etiketler ve yanıt izinleri korunur. Durum veya etiket değişikliği bekleyen içerik analizini bozmaz. Değişen içerik, eski işi ve öneriyi geçersiz kılar. Eski istemcilerin ETag denetimi sürer.
 - Doğrulama: PostgreSQL’de seçili otomatik etiket, tek olay, eski iş uyumluluğu, içerik değişikliği ve etiket sonrasında bekleyen özet dahil 15 odaklı test geçti.
+
+### P5-T10v — Seçili belge önerisini yalnız boş hedeflere otomatik uygula
+- [x] Durum
+- Bağımlılık: P5-T10t, P5-T10u
+- Referans: §2.4.f, `06-plugin-sdk.md §6`, ADR 0722
+- Dosyalar: otomatik belge analizi, ortak yanıt doğrulaması, event sözleşmesi ve PostgreSQL testi
+- Kabul kriterleri: Yalnız yayında otomatik uygulama seçiliyse, etkin ve boş hedefler mevcut motor denetimleriyle yazılır. Kilitli, dolu, gizli ve başka alanlara dokunulmaz. Ek veya içerik değişirse otomatik yazma durur. Öneri ve standart değişiklik olayı aynı işlemde saklanır.
+- Doğrulama: PostgreSQL’de uygulama açık ve kapalı olarak sınandı. Dolu ve gizli hedefler korunurken boş alan ve sistem olayı aynı işlemde yazıldı.
 
 ### P5-T11 — Veriye soru sorma
 - [x] Durum

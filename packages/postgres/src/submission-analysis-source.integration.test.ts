@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createWrongformKernel, emptySchema, EventProcessor, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createIdentitySessions, createWrongformKernel, emptySchema, EventProcessor, fileRefSchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
 import { createHttpApp, createLocalStorage, createSessionAuthenticator, createSubmissionDocumentAnalysisJob, createSubmissionExtractionInsightRoute, readSubmissionDocumentSource, registerSubmissionDocumentAnalysisRequests } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
@@ -51,7 +51,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reads only a current c
   })
 })
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues a published extraction after scanning and stores one revision-bound suggestion', async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([false, true])(
+  'queues and stores a document suggestion, applying only permitted blank targets (%s)', async autoApply => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 219)
@@ -60,27 +61,32 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues a published ext
     const kernel = await createWrongformKernel({ directory, database, plugins: [], hookLogger: { warn() {}, error() {} } })
     try {
       const storage = createLocalStorage(directory)
-      const plugin = 'auto-document-fixture'
+      const plugin = 'core-fields'
       const versionId = newId('fv')
       const submissionId = newId('sub')
       const fileId = newId('fil')
       const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0bsAAAAASUVORK5CYII=', 'base64')
       const attachment = { fileId, name: 'invoice.png', mime: 'image/png', size: bytes.length }
-      const values = { invoice: attachment, verifiedTotal: 7 }
+      const values = { invoice: [attachment], verified_total: 7 }
       const sourceId = newId('nd')
       const targetId = newId('nd')
+      const existingId = newId('nd')
+      const hiddenId = newId('nd')
       const base = emptySchema('en')
-      const plan = { name: 'Invoice', sourceFileKey: 'invoice', targets: [{ key: 'total' }], autoRun: true, autoApply: false }
+      const plan = { name: 'Invoice', sourceFileKey: 'invoice', targets: [{ key: 'total' }, { key: 'verified_total' }, { key: 'hidden_total' }], autoRun: true, autoApply }
       const field = { kind: 'field', version: 1, propsSchema: v.strictObject({}) }
       const fields = [
-        { ...field, name: 'file', exprType: 'file' },
+        { ...field, name: 'file', exprType: { kind: 'list', item: 'file' } as const, valueSchema: () => v.array(fileRefSchema) },
         { ...field, name: 'number', exprType: 'number', valueSchema: () => v.number() },
       ]
       for (const contribution of fields) kernel.registries.fields.registerForReload(plugin, contribution)
-      const schema = { ...base, pages: base.pages.map(page => ({ ...page, children: [sourceId, targetId] })),
+      const schema = { ...base, pages: base.pages.map(page => ({ ...page, children: [sourceId, targetId, existingId, hiddenId] })),
         nodes: {
           [sourceId]: { id: sourceId, kind: 'field', type: plugin + '/file', key: 'invoice', typeVersion: 1, props: {}, layout: { span: 12 } },
           [targetId]: { id: targetId, kind: 'field', type: plugin + '/number', key: 'total', typeVersion: 1, props: {}, layout: { span: 12 } },
+          [existingId]: { id: existingId, kind: 'field', type: plugin + '/number', key: 'verified_total', typeVersion: 1, props: {}, layout: { span: 12 } },
+          [hiddenId]: { id: hiddenId, kind: 'field', type: plugin + '/number', key: 'hidden_total', typeVersion: 1, props: {},
+            layout: { span: 12 }, logic: { visible: 'false' } },
         }, settings: { ...base.settings, ai: { extract: [plan] } } }
       await pool.query("INSERT INTO core.plugin_installations (plugin_id,version,status,trust,manifest) VALUES ($1,'0.1.0','installed','core','{}')", [plugin])
       await pool.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenantId, plugin])
@@ -122,7 +128,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues a published ext
         expect(input.feature).toBe('submission.extract')
         await pool.query(`INSERT INTO core.ai_jobs (id,tenant_id,feature,request_id,provider,model,status,completed_at)
           VALUES ($1,$2,$3,$4,'fixture/chat','fixture-vision','completed',now())`, [modelJob, tenantId, input.feature, scope.requestId])
-        yield { type: 'text', delta: '{"fields":[{"key":"total","value":42}]}' }
+        yield { type: 'text', delta: '{"fields":[{"key":"total","value":42},{"key":"verified_total","value":9},{"key":"hidden_total","value":12}]}' }
         yield { type: 'done' }
       })
       const fixtureKernel = { ...kernel, isCurrentPlugin: (id: string, candidate: string | null) => id === plugin && candidate === null }
@@ -139,11 +145,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues a published ext
       await run(job, signal)
       await run(job, signal)
       expect(chat).toHaveBeenCalledTimes(2)
-      expect(await pool.query(`SELECT kind,data,model,job_id,source_file_id,response_revision::text AS revision
+      const expectedSuggestion = { name: 'Invoice', values: { total: 42, verified_total: 9, hidden_total: 12 } }
+      expect(await pool.query(`SELECT kind,data,model,job_id,source_file_id,response_revision::text AS revision,
+        content_revision::text AS content_revision, applied_by
         FROM core.submission_insights WHERE tenant_id = $1 AND submission_id = $2`, [tenantId, submissionId])).toEqual([{
-        kind: 'extract', data: { name: 'Invoice', values: { total: 42 } }, model: 'fixture-vision', job_id: modelJob, source_file_id: fileId, revision: '1',
+        kind: 'extract', data: expectedSuggestion, model: 'fixture-vision', job_id: modelJob, source_file_id: fileId, revision: '1',
+        content_revision: autoApply ? '2' : '1', applied_by: autoApply ? 'system' : null,
       }])
-      expect(await pool.query('SELECT "values" FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId])).toEqual([{ values }])
+      expect(await pool.query('SELECT "values" FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId]))
+        .toEqual([{ values: autoApply ? { ...values, total: 42 } : values }])
+      expect(await pool.query(`SELECT payload->'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'submission.updated'`, [tenantId]))
+        .toEqual(autoApply ? [{ data: { by: 'system', changedKeys: ['total'] } }] : [])
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable()
       const sessions = createIdentitySessions(database, { masterKey })
       const app = createHttpApp({
@@ -151,7 +163,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues a published ext
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
         routes: [createSubmissionExtractionInsightRoute(fixtureKernel)],
       })
-      const etag = `"${createHash('sha256').update(JSON.stringify(['submission', submissionId, '1'])).digest('hex')}"`
+      const etag = `"${createHash('sha256').update(JSON.stringify(['submission', submissionId, autoApply ? '2' : '1'])).digest('hex')}"`
       const read = (attachmentId = fileId, tag = etag, name = 'Invoice') =>
         app.fetch(new Request(`http://localhost/api/v1/submissions/${submissionId}/ai/extraction?${new URLSearchParams({ name, fileId: attachmentId })}`,
           { headers: { Cookie: cookie, 'If-Match': tag } }))
@@ -161,7 +173,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues a published ext
       const suggestion = await read()
       expect(suggestion.status).toBe(200)
       expect(suggestion.headers.get('cache-control')).toBe('no-store')
-      expect(await suggestion.json()).toEqual({ kind: 'extract', data: { name: 'Invoice', values: { total: 42 } } })
+      expect(await suggestion.json()).toEqual({ kind: 'extract', data: expectedSuggestion })
       expect((await read(newId('fil'))).status).toBe(404)
       expect((await read(fileId, etag, 'Different plan')).status).toBe(422)
       await pool.query('UPDATE core.files SET sha256 = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, fileId, 'c'.repeat(64)])

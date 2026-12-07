@@ -110,7 +110,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'submission.retention_completed': v.strictObject({ formId: nonEmpty, publicationId: nonEmpty, action: v.enum(['anonymize', 'delete']), afterDays: v.number().int().min(1).max(Number.MAX_SAFE_INTEGER) }),
   'saved_view.deleted': v.strictObject({ formId: nonEmpty, visibility: v.enum(['personal', 'shared']) }),
   'submission.status_changed': v.strictObject({ from: nonEmpty, to: nonEmpty }),
-  'submission.updated': v.strictObject({ by: v.enum(['admin', 'respondent']), changedKeys: v.array(nonEmpty).min(1) }),
+  'submission.updated': v.strictObject({ by: v.enum(['admin', 'respondent', 'system']), changedKeys: v.array(nonEmpty).min(1) }),
   'submission.assigned': v.strictObject({ assigneeId: nonEmpty.nullable() }),
   'submission.note_added': v.strictObject({ noteId: nonEmpty }),
   'submission.tagged': v.strictObject({ added: v.array(nonEmpty), removed: v.array(nonEmpty) }),
