@@ -219,6 +219,18 @@ test('resolves the model’s initial page reference while keeping the real draft
   expect(schema.pages[0]?.children).toEqual([])
 })
 
+test.each(['builder.generate', 'builder.edit'] as const)('offers missing text languages only for new forms (%s)', async feature => {
+  const field = add('contact')
+  const { run } = fixture(calls({ summary: 'Add a bilingual label', ops: [
+    { ...field, node: { ...field.node, label: { en: 'Name', tr: 'Ad', fr: '' } } },
+  ] }))
+  const events = await collect(run(scope, input(feature)))
+  const proposal = events.find(event => event.type === 'proposal')
+  expect(proposal?.preview.settings).toMatchObject({ defaultLocale: 'en', locales: feature === 'builder.generate' ? ['en', 'tr'] : ['en'] })
+  expect(proposal?.transaction.ops.map(({ op }) => op.kind)).toEqual(feature === 'builder.generate'
+    ? ['node.insert', 'form.locale.add'] : ['node.insert'])
+})
+
 test('includes field and structure diagnostics when retrying a rejected proposal', async () => {
   const request = input('builder.generate')
   const good = add('contact')

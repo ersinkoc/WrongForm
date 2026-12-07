@@ -174,7 +174,7 @@ export async function* readOllamaChat(response: Response, stream: boolean, propo
       yield { type: 'toolCall', id, name: call.function.name, inputDelta: JSON.stringify(call.function.arguments) }
     }
     if (done) {
-      const inputDelta = proposal && readBuilderProposal(proposalParts.join(''), proposal.initialPageId)
+      const inputDelta = proposal && readBuilderProposal(proposalParts.join(''), proposal.initialPageId, proposal.planLanguages)
       if (proposal && inputDelta) yield { type: 'toolCall', id: 'ollama-proposal', name: proposal.toolName, inputDelta }
       yield { type: 'done' }
       return

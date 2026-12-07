@@ -302,3 +302,27 @@ test('turns the generated first page title into an ordered edit of the known pag
   })
   expect(readBuilderProposal(JSON.stringify(raw))).toBeUndefined()
 })
+
+test('applies requested additional languages before localized form operations', () => {
+  const inputSchema = v.record(v.string(), v.json()).parse(v.strictObject({
+    summary: v.string(),
+    ops: v.array(v.discriminatedUnion('kind', [
+      v.strictObject({ kind: v.literal('form.locale.add'), locale: v.string() }),
+      v.strictObject({ kind: v.literal('page.set'), pageId: v.string(), path: v.tuple([v.literal('title')]), value: v.json() }),
+    ])).min(1),
+  }).toJSONSchema())
+  const descriptor = { ...forcedProposal.tools[0], inputSchema: { ...inputSchema, $defs: {
+    pageReference: { anyOf: [{ const: 'pg_01' }, { type: 'string' }] },
+  } } }
+  const format = builderProposalFormat({ ...forcedProposal, tools: [descriptor] })
+  expect(format?.planLanguages).toBe(true)
+  expect(format?.schema).toMatchObject({ required: ['additionalLocales', 'initialPageTitle', 'ops', 'summary'] })
+  const secondPage = { pageId: 'pg_02', path: ['title'], value: { en: 'More', fr: 'Encore' } }
+  const raw = { summary: 'Add French resources', additionalLocales: ['fr'], initialPageTitle: 'Resources',
+    ops: [{ action: 'page.set', arguments: secondPage }] }
+  expect(JSON.parse(readBuilderProposal(JSON.stringify(raw), format?.initialPageId, format?.planLanguages) ?? '{}')).toEqual({
+    summary: 'Add French resources',
+    ops: [{ kind: 'form.locale.add', locale: 'fr' }, { kind: 'page.set', pageId: 'pg_01', path: ['title'], value: 'Resources' },
+      { kind: 'page.set', ...secondPage }],
+  })
+})

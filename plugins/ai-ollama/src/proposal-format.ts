@@ -24,6 +24,7 @@ const firstPageDefinition = v.object({
 })
 const literalPage = v.object({ const: v.string().min(1) })
 const pageHeading = v.string().max(512)
+const additionalLanguages = v.array(v.string())
 
 function typeFirstDefinitions(value: unknown) {
   const schema = definitions.safeParse(value)
@@ -53,6 +54,7 @@ function normalizeArguments(action: string, args: Readonly<Record<string, unknow
 const response = v.strictObject({
   summary: v.string(),
   initialPageTitle: pageHeading.exactOptional(),
+  additionalLocales: additionalLanguages.exactOptional(),
   ops: v.array(v.strictObject({
     action: v.string().min(1),
     arguments: v.record(v.string(), v.json()),
@@ -83,7 +85,9 @@ export function builderProposalFormat({ feature, responseFormat, toolChoice, too
   const generating = feature === 'builder.generate'
   const firstPageVariants = generating ? firstPageDefinition.safeParse(format.$defs).data?.pageReference.anyOf : undefined
   const initialPageId = literalPage.safeParse(firstPageVariants?.[0]).data?.const
-  const alternatives = oneOf.filter(entry => !generating || generationActions.has(entry.properties.kind.const))
+  const planLanguages = initialPageId !== undefined && oneOf.some(entry => entry.properties.kind.const === 'form.locale.add')
+  const alternatives = oneOf.filter(({ properties: { kind } }) =>
+    (!generating || generationActions.has(kind.const)) && (!planLanguages || kind.const !== 'form.locale.add'))
   if (!alternatives.length) return
   const choices = alternatives.map(({ properties: { kind, ...properties }, required, ...argumentsSchema }) => ({
     type: 'object', additionalProperties: false, required: ['action', 'arguments'],
@@ -94,6 +98,9 @@ export function builderProposalFormat({ feature, responseFormat, toolChoice, too
   }))
   const instruction = [
     'Return one JSON object with summary and ordered ops. Each operation has an action and an arguments object.',
+    ...(planLanguages ? [
+      'Put every explicitly requested additional form language in additionalLocales as a language tag, such as ["de"]. Leave the list empty for a form in its default language. Use the same language tags as keys in translated labels.',
+    ] : []),
     ...(initialPageId ? [
       'Use initialPageTitle for the exact first page title. In a one-page form, use the requested form name when no separate page title is given.',
       'Copy only the title itself, preserving every letter’s original case. For "Build Site intake." write "Site intake". For "Atölye kaydı başlıklı bir sayfa" write "Atölye kaydı".',
@@ -116,26 +123,29 @@ export function builderProposalFormat({ feature, responseFormat, toolChoice, too
     ]),
     'Preserve the exact requested title and field labels in the form language. Put field settings in props and required or visible rules in logic. Only use property names listed for the selected type.',
     'For a printed form QR code setting, use action form.set with path ["print","showQr"] and boolean value true to show it or false to hide it.',
-    'Example: ' + JSON.stringify({ summary: 'Example change', ...(initialPageId && { initialPageTitle: 'Page title' }),
+    'Example: ' + JSON.stringify({ summary: 'Example change', ...(planLanguages && { additionalLocales: [] }), ...(initialPageId && { initialPageTitle: 'Page title' }),
       ops: generating ? initialPageId ? [insertion] : [insertion, pageTitle] : [fieldEdit] }),
   ].join('\n')
   return {
-    toolName, instruction, initialPageId,
+    toolName, instruction, initialPageId, planLanguages,
     schema: { ...format, ...(generating && format.$defs !== undefined && { $defs: typeFirstDefinitions(format.$defs) }),
-      ...(initialPageId && { required: ['initialPageTitle', 'ops', 'summary'] }),
-      properties: { ...(initialPageId && { initialPageTitle: pageHeading.toJSONSchema() }), ...fields,
+      ...(initialPageId && { required: [...(planLanguages ? ['additionalLocales'] : []), 'initialPageTitle', 'ops', 'summary'] }),
+      properties: { ...(planLanguages && { additionalLocales: additionalLanguages.toJSONSchema() }),
+        ...(initialPageId && { initialPageTitle: pageHeading.toJSONSchema() }), ...fields,
         ops: { ...list, items: { ...item, oneOf: choices } } } },
   }
 }
 
-export function readBuilderProposal(input: string, initialPageId?: string) {
+export function readBuilderProposal(input: string, initialPageId?: string, planLanguages = false) {
   try {
-    const { summary, ops, initialPageTitle } = response.parse(JSON.parse(input))
+    const { summary, ops, initialPageTitle, additionalLocales } = response.parse(JSON.parse(input))
     if ((initialPageId === undefined) !== (initialPageTitle === undefined)) return
+    if (planLanguages !== (additionalLocales !== undefined)) return
+    const languages = additionalLocales?.map(locale => ({ kind: 'form.locale.add', locale })) ?? []
     const heading = initialPageTitle?.trim() && initialPageId
       ? [{ kind: 'page.set', pageId: initialPageId, path: ['title'], value: initialPageTitle }]
       : []
-    const normalized = [...heading, ...ops.map(({ action, arguments: args }) => ({ ...normalizeArguments(action, args), kind: action }))]
+    const normalized = [...languages, ...heading, ...ops.map(({ action, arguments: args }) => ({ ...normalizeArguments(action, args), kind: action }))]
     if (normalized.length) return JSON.stringify({ summary, ops: normalized })
   } catch { return undefined }
 }

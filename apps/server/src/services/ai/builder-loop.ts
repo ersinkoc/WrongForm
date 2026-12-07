@@ -1,7 +1,7 @@
 import { toRetryMessage } from '@oxog/vld'
 import { apply, describeForm } from '@wrongform/builder-core'
 import type { BuilderAiEvent as WireEvent, FormSchema, NodeId, NodePath, NodeRegistry, Op, OpError, PageId, Text, Transaction } from '@wrongform/builder-core'
-import { aiProposalTool, aiProposalToolForPage, parseAiProposal } from '@wrongform/builder-core/ai'
+import { aiProposalTool, aiProposalToolForPage, includeGeneratedLanguages, parseAiProposal } from '@wrongform/builder-core/ai'
 import { newId, WfError } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk, WrongformKernel } from '@wrongform/kernel'
 import { checkDraftSchema } from '../builder-catalog/draft-check.js'
@@ -53,7 +53,8 @@ function operationFeedback(op: Op, index: number, { code, path, issues }: OpErro
   return parsed && !parsed.success ? summary + '\n' + toRetryMessage(parsed).slice(0, 800) : summary
 }
 
-function evaluateDraft(schema: FormSchema, ops: readonly Op[], locale: string, registry: NodeRegistry, registries: RegistryCatalog, enabled: ReadonlySet<string>) {
+function evaluateDraft(schema: FormSchema, ops: readonly Op[], locale: string, registry: NodeRegistry, registries: RegistryCatalog,
+  enabled: ReadonlySet<string>, generatingBlank: boolean) {
   let proposed = schema
   const applied: Op[] = []
   for (const [index, candidate] of ops.entries()) {
@@ -63,10 +64,12 @@ function evaluateDraft(schema: FormSchema, ops: readonly Op[], locale: string, r
     proposed = result.data.schema
     applied.push(op)
   }
-  const issues = checkDraftSchema(proposed, registries, enabled).filter(issue => issue.severity === 'error').slice(0, 8)
+  const completed = generatingBlank ? includeGeneratedLanguages(proposed, applied, registry) : { preview: proposed, ops: applied }
+  if (!completed) return 'Use fewer operations when adding form languages.'
+  const issues = checkDraftSchema(completed.preview, registries, enabled).filter(issue => issue.severity === 'error').slice(0, 8)
   if (issues.length) return issues.map(({ code, path, message }) =>
     `${path.join('/')}: ${code}${message ? ' ' + message : ''}`.slice(0, 360)).join('\n')
-  return { preview: proposed, ops: applied }
+  return completed
 }
 
 function initializeLocalizedText(current: Text | undefined, defaultLocale: string, locale: string, value: string): Text | undefined {
@@ -204,7 +207,7 @@ export function createBuilderAiLoop({ gateway, registries }: BuilderAiDependenci
         const payload = readToolInput(call.input)
         const proposal = payload && parseAiProposal(payload.value, proposalIds)
         if (proposal?.success) {
-          const checked = evaluateDraft(draft.schema, proposal.data.ops, textLocale, definitions, registries, enabled)
+          const checked = evaluateDraft(draft.schema, proposal.data.ops, textLocale, definitions, registries, enabled, modelPage !== undefined)
           if (typeof checked !== 'string') {
             signal?.throwIfAborted()
             const transaction: Transaction = {

@@ -55,6 +55,8 @@ Ollama, zorunlu form oluşturma ve düzenleme önerilerinde işlem adını argü
 
 İlk sayfa başlığı ayrı döner. Alanın teknik anahtarı düğüm kimliğinden önce bildirilir. Üretim ve düzenleme yönergeleri 12 sütunlu yerleşim ile WFX koşullarının kanonik biçimini gösterir. Bkz. [ADR 0701](../../adr/0701-builder-initial-page-title.md), [ADR 0702](../../adr/0702-ollama-builder-field-and-layout-instructions.md), [ADR 0703](../../adr/0703-ollama-builder-stable-data-key.md) ve [ADR 0705](../../adr/0705-ollama-builder-generation-rules.md).
 
+Boş form üretim önerisi ek dil kodlarını ayrı alır. Önerilen yeni sayfa ve alanlarda dolu bir çevirinin dili eksikse dil ekleme işlemi de incelemeye eklenir. Bkz. [ADR 0707](../../adr/0707-ollama-builder-additional-languages.md) ve [ADR 0712](../../adr/0712-builder-generated-text-languages.md).
+
 ### 2.2 PII koruması (`ai-pii-guard`)
 
 - `ai.beforeRequest` hook'u: istek içindeki submission değerlerinden `sensitive` alanların ve PII tipli alanların (`email`, `phone`, ülke kimlik numaraları — tip tanımında `pii: true`) değerleri `⟦PII_n⟧` yer tutucularıyla değiştirilir; eşleme istek boyunca bellekte tutulur.
@@ -672,6 +674,22 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: Ollama öneri yönergesi ve sağlayıcı testi
 - Kabul kriterleri: Oluşturma ve düzenleme yönergelerinde çıktı QR ayarının yolu ve boolean biçimi açıklanır. İşlem normal form önerisi olarak uygulanır.
 - Doğrulama: Dört yerel örnek ilk denemede eşleşti. Yeni formda çıktı QR ayarı ve mevcut İngilizce ve Türkçe formlarda QR değişikliği doğrulandı. 17 sağlayıcı, 2.511 genel ve altı süre testi geçti. 60 kayıtlı vaka birebir aynı raporu verdi.
+
+### P5-T04w — Modelin ek form dillerini önceden uygula
+- [x] Durum
+- Bağımlılık: P5-T04k
+- Referans: §2.1, §2.6, ADR 0707
+- Dosyalar: Ollama öneri şeması ve sağlayıcı testi
+- Kabul kriterleri: Yalnız boş form üretiminde istenen ek diller ayrı döner ve diğer işlemlerden önce mevcut dil ekleme işlemlerine dönüştürülür.
+- Doğrulama: Yerel sağlayıcıda ve gerçek iki dilli form üretiminde ek dil işlemi doğrulandı. Dört odaklı model örneğinin tamamı ilk denemede eşleşti.
+
+### P5-T04ab — Yeni formdaki çevirilerin dillerini öneriye dahil et
+- [x] Durum
+- Bağımlılık: P5-T04k
+- Referans: §2.1, §2.6, ADR 0712
+- Dosyalar: builder öneri döngüsü, dil tamamlama yardımcı işlevi ve testler
+- Kabul kriterleri: Boş form üretiminde önerilen sayfa ve alan çevirileri, eksik diller için incelenebilir `form.locale.add` işlemleri ekler. Varsayılan dil ve işlem sınırı korunur.
+- Doğrulama: Ek dil sırası, dolu metin katkıları, düzenleme kapsamı ve işlem sınırı odaklı testler ile doğrulandı. 60 kayıtlı vaka birebir aynı raporu verdi. Tam doğrulamada 2.520 genel ve altı süre testi geçti.
 
 ### P5-T05 — Kağıttan dijitale
 - [x] Durum

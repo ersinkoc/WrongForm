@@ -23,6 +23,7 @@ const inputs = [
   new URL('./edits.ts', import.meta.url),
   new URL('./scripted.ts', import.meta.url),
   new URL('../local-ai-eval-fixture.ts', import.meta.url),
+  new URL('../../../builder-core/src/ai/generation-languages.ts', import.meta.url),
   new URL('../../../builder-core/src/ai/temp-ids.ts', import.meta.url),
   new URL('../../../builder-core/src/ai/tool-schema.ts', import.meta.url),
   new URL('../../../builder-core/src/ops/schemas.ts', import.meta.url),
