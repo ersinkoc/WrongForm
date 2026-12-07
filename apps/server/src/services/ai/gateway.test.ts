@@ -127,6 +127,10 @@ test('keeps recorded usage when the provider sends an invalid continuation', asy
   expect(missingTool.settle).toHaveBeenCalledExactlyOnceWith({ status: 'failed', usage: undefined })
 })
 
+function providerHttpError(status: number) {
+  return Object.assign(new Error('Synthetic provider HTTP rejection'), { code: 'ai.provider_http_error', status })
+}
+
 const fallbackOptions: Partial<AiGatewayDependencies> = {
   resolveTarget: async () => ({ provider: `${manifest.id}/chat`, model: 'fixture-model', fallbackModel: 'backup', configuration: { key: 'synthetic' } }),
 }
@@ -135,7 +139,7 @@ test('retries the alternate model once before producing content and accounts for
   const { gateway, chat, reserve, settle, prepare } = fixture(async function* (_configuration, { model }) {
     if (model === 'fixture-model') {
       yield { type: 'usage', inputTokens: 2, outputTokens: 0 }
-      throw new Error('Primary model unavailable')
+      throw providerHttpError(503)
     }
     yield { type: 'text', delta: 'Backup' }
     yield { type: 'usage', inputTokens: 5, outputTokens: 2 }
@@ -155,7 +159,7 @@ test('retries the alternate model once before producing content and accounts for
 test('keeps already produced output on failure and avoids a second provider call', async () => {
   const { gateway, reserve, settle, chat } = fixture(async function* () {
     yield { type: 'toolCall', id: 'tool', name: 'propose_changes', inputDelta: '{' }
-    throw new Error('Interrupted tool result')
+    throw providerHttpError(503)
   }, fallbackOptions)
   const stream = gateway.chat(scope, request)[Symbol.asyncIterator]()
   await expect(stream.next()).resolves.toMatchObject({ value: { type: 'toolCall', id: 'tool' }, done: false })
@@ -180,12 +184,39 @@ test('respects cancellation and the additional reservation before fallback is in
     .mockRejectedValueOnce(new WfError('quota.ai_tokens', 'Monthly capacity exhausted'))
   const limited = fixture(async function* () {
     yield { type: 'usage', inputTokens: 1, outputTokens: 0 }
-    throw new Error('Primary model unavailable')
+    throw providerHttpError(503)
   }, { ...fallbackOptions, reserve })
   await expect(collect(limited.gateway.chat(scope, request))).rejects.toMatchObject({ code: 'quota.ai_tokens' })
   expect(limited.chat).toHaveBeenCalledOnce()
   expect(reserve).toHaveBeenCalledTimes(2)
 })
+
+test.each([
+  providerHttpError(408), providerHttpError(429), providerHttpError(502), new WfError('network.timeout', 'Synthetic deadline'),
+])('uses one fallback for a transient provider failure before output', async failure => {
+  const { gateway, chat, reserve } = fixture(async function* (_configuration, { model }) {
+    if (model === 'fixture-model') throw failure
+    yield { type: 'done' }
+  }, fallbackOptions)
+  await expect(collect(gateway.chat(scope, request))).resolves.toEqual([{ type: 'done' }])
+  expect(chat).toHaveBeenCalledTimes(2)
+  expect(reserve).toHaveBeenCalledTimes(2)
+})
+
+test.each([
+  providerHttpError(401), providerHttpError(422), new Error('Private provider protocol details'),
+])('reports a permanent failure without retrying or disclosing the provider error', async failure => {
+    const { gateway, chat, reserve, settle } = fixture(async function* () {
+      yield { type: 'usage', inputTokens: 2, outputTokens: 0 }
+      throw failure
+    }, fallbackOptions)
+    await expect(collect(gateway.chat(scope, request))).rejects.toMatchObject({
+      code: 'ai.provider_failed', message: 'The AI provider could not complete the request',
+    })
+    expect(chat).toHaveBeenCalledOnce()
+    expect(reserve).toHaveBeenCalledOnce()
+    expect(settle).toHaveBeenCalledExactlyOnceWith({ status: 'failed', usage: { inputTokens: 2, outputTokens: 0 } })
+  })
 
 const image: AiChatRequest = {
   ...request, feature: 'digitize', messages: [{ role: 'user', content: [{ type: 'image', mime: 'image/png', data: Uint8Array.of(1, 2, 3) }] }],
@@ -219,7 +250,7 @@ test('checks the prepared content and passes image bytes to the compatible model
 test('does not send an image to a fallback model with no image support', async () => {
   const { gateway, chat, listModels, reserve, settle } = fixture(async function* () {
     yield { type: 'usage', inputTokens: 2, outputTokens: 0 }
-    throw new Error('Temporary model failure')
+    throw providerHttpError(503)
   }, { ...fallbackOptions, ...imagePreparation }, [
     { id: 'fixture-model', local: false, vision: true }, { id: 'backup', local: false, vision: false },
   ])

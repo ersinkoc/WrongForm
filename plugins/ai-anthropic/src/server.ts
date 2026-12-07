@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { defineServer } from '@wrongform/plugin-sdk'
+import { AiProviderHttpError, defineServer } from '@wrongform/plugin-sdk'
 import type { AiChatRequest, AiContentPart, AiModelInfo, AiProviderDef, PluginNetContext } from '@wrongform/plugin-sdk'
 import { runtimeSettings } from './config.js'
 import type { AnthropicSettings } from './config.js'
@@ -68,7 +68,7 @@ function headers(config: AnthropicSettings) {
 async function ensureSuccess(response: Response) {
   if (response.ok) return
   await response.body?.cancel().catch(() => {})
-  throw new Error('The Claude service rejected the request')
+  throw new AiProviderHttpError(response.status, 'The Claude service rejected the request')
 }
 
 export function createAnthropicProvider(net: PluginNetContext): AiProviderDef<AnthropicSettings> {

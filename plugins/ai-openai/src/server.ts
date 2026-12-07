@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { defineServer } from '@wrongform/plugin-sdk'
+import { AiProviderHttpError, defineServer } from '@wrongform/plugin-sdk'
 import type { AiChatRequest, AiMessage, AiProviderDef, PluginNetContext } from '@wrongform/plugin-sdk'
 import { runtimeSettings } from './config.js'
 import type { OpenAiSettings } from './config.js'
@@ -55,7 +55,7 @@ function auth(config: OpenAiSettings): Record<string, string> {
 async function requireSuccess(response: Response): Promise<void> {
   if (response.ok) return
   await response.body?.cancel().catch(() => {})
-  throw new Error('The model service rejected the request')
+  throw new AiProviderHttpError(response.status, 'The model service rejected the request')
 }
 
 export function createOpenAiProvider(net: PluginNetContext): AiProviderDef<OpenAiSettings> {

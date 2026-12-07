@@ -637,6 +637,8 @@ AI üretimine görsel ekleyen özellikler, hazırlanmış isteğin modelini üre
 
 AI seçimi isteğe bağlı `perFeature` içinde tanımlı her özellik için `{ provider, model }` kabul eder. Kayıt yoksa varsayılan hedef kullanılır. Ayar güncellemesinde alanı göndermeyen eski istemciler etkin seçimdeki özellik kayıtlarını korur. Boş nesne bütün özellik kayıtlarını varsayılana çevirir. Bağlantı denetimi `feature` parametresi verilirse aynı hedef çözümünü kullanır. Bkz. [ADR 0578](../adr/0578-feature-model-routing.md).
 
+AI üretiminde ilk metin veya araç parçasından önce HTTP 408, 429, 5xx ve taşıma zaman aşımı yedek denemeye uygundur. Sunucu aynı hazırlanan isteği en fazla bir kez yedek modele iletir ve her denemenin kullanımını ayrı kapatır. Ham sağlayıcı hatası istemciye taşınmaz. Bkz. [ADR 0579](../adr/0579-transient-ai-failover.md).
+
 ### 4.9 Workflow (Faz 6)
 
 | Metot ve yol | İzin |

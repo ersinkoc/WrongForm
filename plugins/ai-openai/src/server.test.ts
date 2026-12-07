@@ -102,7 +102,9 @@ test('fails on rejection or incomplete streams with safe messages and closes the
   const provider = createOpenAiProvider({ fetch })
   const config = runtimeSettings.parse({})
   const call = () => collect(provider.chat(config, { ...input, stream: true }))
-  await expect(call()).rejects.toThrow('The model service rejected the request')
+  await expect(call()).rejects.toMatchObject({
+    code: 'ai.provider_http_error', status: 401, message: 'The model service rejected the request',
+  })
   expect(cancel).toHaveBeenCalledOnce()
   await expect(call()).rejects.toThrow('The model could not complete the request')
   await expect(call()).rejects.toThrow('The model could not complete the request')

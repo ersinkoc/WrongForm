@@ -95,7 +95,9 @@ test('paginates model capabilities and handles errors without reflecting respons
   ])
   expect(new URL(String(fetch.mock.calls[1]?.[0])).searchParams.get('after_id')).toBe('first/page')
   const call = () => collect(provider.chat(config, { ...request, stream: true }))
-  await expect(call()).rejects.toThrow('The Claude service rejected the request')
+  await expect(call()).rejects.toMatchObject({
+    code: 'ai.provider_http_error', status: 429, message: 'The Claude service rejected the request',
+  })
   expect(cancel).toHaveBeenCalledOnce()
   await expect(call()).rejects.toThrow('The Claude model could not complete the request')
   await expect(call()).rejects.toThrow('The Claude model could not complete the request')

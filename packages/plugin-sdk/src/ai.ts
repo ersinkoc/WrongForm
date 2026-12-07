@@ -51,6 +51,15 @@ export interface AiModelInfo {
   readonly local: boolean
 }
 
+export class AiProviderHttpError extends Error {
+  readonly code = 'ai.provider_http_error'
+
+  constructor(readonly status: number, message: string) {
+    super(message)
+    this.name = 'AiProviderHttpError'
+  }
+}
+
 export interface AiProviderDef<Config = unknown> {
   readonly name: string
   readonly configSchema: VldSchema<Config>

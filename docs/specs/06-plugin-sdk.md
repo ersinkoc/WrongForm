@@ -221,6 +221,8 @@ Sunucu kaydı ilgili fazın tipli sağlayıcı sözleşmesini alır. Yapılandı
 
 Builder panel kaydı sol veya sağ panel alanını ve bileşenini belirtir; linter form şemasını alır. Admin sayfasının sunucu kaydı rota, başlık ve izin taşır. Builder bileşeni `id` ile eşleştirilir. Dashboard widget builder bileşeni sunucu sorgusu çıktısını ve config'i alır. Auth giriş bileşeni, inbox parametre bileşeni ve ödeme bileşeni katkının yerel adına göre kaydedilir. Sunucu callback'leri istemci kayıtlarının parçası değildir.
 
+AI sağlayıcısı HTTP reddini `AiProviderHttpError` ile bildirebilir. Tür, HTTP durumunu taşır. Adaptör, yanıt gövdesini kapatır ve kullanıcıya iletilen hata metninde sağlayıcı gövdesini kullanmaz. Gateway yalnız ilk çıktıdan önce geçici durumlarda yedeğe geçer. Bkz. [ADR 0579](../adr/0579-transient-ai-failover.md).
+
 ## 5. Hook'lar
 
 ### 5.1 Semantik

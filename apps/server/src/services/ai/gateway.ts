@@ -43,6 +43,16 @@ const chunkSchema = v.discriminatedUnion('type', [
   v.strictObject({ type: v.literal('done') }),
 ])
 
+const providerHttpError = v.object({ code: v.literal('ai.provider_http_error'), status: v.number().int().min(400).max(599) })
+class RetryableAiProviderFailure extends WfError {}
+
+function retryableProviderError(error: unknown) {
+  if (error instanceof WfError && error.code === 'network.timeout') return true
+  if (!(error instanceof Error)) return false
+  const http = providerHttpError.safeParse(error).data
+  return !!http && (http.status === 408 || http.status === 429 || http.status >= 500)
+}
+
 async function* providerAttempt(
   run: () => AsyncIterable<AiChunk>, reservation: AiReservation, signal: AbortSignal | undefined,
 ): AsyncIterable<AiChunk> {
@@ -73,10 +83,11 @@ async function* providerAttempt(
       } else yield data
     }
     if (status !== 'completed') throw new Error('Incomplete provider stream')
-  } catch {
+  } catch (error) {
     signal?.throwIfAborted()
     status = 'failed'
-    throw new WfError('ai.provider_failed', 'The AI provider could not complete the request')
+    const Failure = retryableProviderError(error) ? RetryableAiProviderFailure : WfError
+    throw new Failure('ai.provider_failed', 'The AI provider could not complete the request')
   } finally {
     await reservation.settle({ status, usage })
   }
@@ -130,7 +141,7 @@ export function createAiGateway({ registries, resolveTarget, prepare, reserve }:
           return
         } catch (error) {
           if (index === models.length - 1 || emitted || signal?.aborted ||
-              !(error instanceof WfError) || error.code !== 'ai.provider_failed') throw error
+              !(error instanceof RetryableAiProviderFailure)) throw error
         }
       }
     },
