@@ -657,6 +657,8 @@ Kuruluşun kullanım raporu `period`, `group`, `total`, `rows` ve `truncated` d�
 
 Platform planlarında isteğe bağlı `limits.byokUnlimited` alanı false varsayılır. Etkin olduğunda yalnız kendi kuruluş anahtarıyla çalışan sağlayıcı denemeleri token kotasından muaftır. Model değişirse yedek sağlayıcı için kendi anahtar kapsamı denetlenir. Maliyet ve kullanım makbuza yazılır. Bkz. [ADR 0595](../adr/0595-ai-byok-quota.md).
 
+Yanıt toplama planı `filter`, `groupBy`, `metrics`, `sort` ve `limit` alanlarıyla doğrulanır. Filtre normal yanıt sorgusunun sözleşmesini kullanır. Plan alan türlerini ve erişimi sunucuda ayrıca denetler. Bkz. [ADR 0600](../adr/0600-aggregate-query-contract.md).
+
 Platform kullanım raporu `{ period, total, items, nextCursor }` döndürür. Aynı aylık ölçüleri taşır. `items` seçilen ayda kapanan denemesi olan kuruluşları `id` sırasıyla ve güncel `name` ile verir. Genel toplam, imleçten bağımsız olarak seçilen ayın tamamını kapsar. İmleç seçilen aya bağlıdır. Bkz. [ADR 0596](../adr/0596-platform-ai-usage-report.md).
 
 `privacy.piiPolicy` alanı `off`, `mask` veya `block` alır. Alanı göndermeyen istemci mevcut kipi korur. Yanıt özelliklerinde etkin koruyucu, yapılandırılmış yanıt yükünü model isteği hazırlanırken denetler. Bkz. [ADR 0592](../adr/0592-response-ai-privacy-boundary.md).

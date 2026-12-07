@@ -183,6 +183,8 @@ interface AggregateQuery {
 }
 ```
 
+Toplama sözleşmesi Faz 3 alan ve filtre adlarını kullanır. En çok iki farklı boyut, en çok sekiz metrik ve 1–100 satır ister. Metrik takma adları benzersizdir. Sıralama yalnız sonuçtaki boyut ve metrik adlarını kullanır. `count` alan olmadan satırları sayar. Bkz. [ADR 0600](../../adr/0600-aggregate-query-contract.md).
+
 1. Soru + form alan kataloğu (key, etiket, tip, seçenekler — **değer yok**) → model `{ query: AggregateQuery, chart: 'bar' | 'line' | 'pie' | 'table', title }`.
 2. vld doğrulaması + Faz 3 derleyicisinin toplama uzantısıyla SQL; `statement_timeout` 5 sn.
 3. Sonuç tablosu (sadece toplu sayılar ve grup etiketleri) modele ikinci çağrıda verilir → kısa yanıt metni.
@@ -467,11 +469,19 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T11 — Veriye soru sorma
 - [ ] Durum
-- Bağımlılık: P5-T02
+- Bağımlılık: P5-T02, P5-T11a
 - Referans: §2.4.g
 - Dosyalar: `packages/schema/src/aggregate.ts`, `apps/server/src/services/submissions/aggregate-compiler.ts`, `apps/server/src/services/ai/ask.ts`, `apps/admin/src/pages/inbox/ask-panel.tsx`
 - İş: toplama dili ve derleyicisi, iki aşamalı çağrı, küçük grup maskesi, grafik çizimi (kendi SVG grafik bileşenlerimiz `packages/ui/src/charts/*`: bar, line, pie, table).
 - Kabul kriterleri: Eval eşikleri; sahte sağlayıcının aldığı isteklerde hiçbir ham değer yok (otomatik denetim).
+
+### P5-T11a — Yanıt toplamaları için tipli sorgu sözleşmesi kur
+- [x] Durum
+- Bağımlılık: P5-T02
+- Referans: §2.4.g, `07 §4.8`, ADR 0600
+- Dosyalar: `packages/schema/src/aggregate.ts` ve sözleşme testleri
+- Kabul kriterleri: Faz 3 filtresi aynı denetimden geçer. Boyut, metrik ve sınır kısıtları uygulanır. Sonuçta bulunmayan veya belirsiz sıralama alanları reddedilir. Satır sayımı alan istemez. Diğer metrikler alan ister.
+- Doğrulama: 13 odaklı test filtre, uç değer, belirsiz adlar ve model girdisine çevrilen JSON Schema başvurularını sınadı. 2322 genel test ve altı süre testi geçti.
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [ ] Durum

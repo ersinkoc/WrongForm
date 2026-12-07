@@ -24,3 +24,5 @@ export type { AiUsageGroup, AiUsageReport, PlatformAiUsageReport } from './ai-us
 export { builderChatMessagesSchema, builderChatThreadIdSchema, builderChatThreadPageSchema, builderChatThreadSchema,
   builderChatTranscriptSchema, maxBuilderChatMessage } from './ai-thread.js'
 export type { BuilderChatMessage, BuilderChatThread, BuilderChatThreadPage, BuilderChatTranscript } from './ai-thread.js'
+export { aggregateQuerySchema } from './aggregate.js'
+export type { AggregateQuery } from './aggregate.js'
