@@ -21,6 +21,8 @@ const definitions = v.object({
 const proposedNode = v.object({ component: v.string(), dataKey: v.string().exactOptional() }).passthrough()
 const firstPageDefinition = v.object({
   pageReference: v.object({ anyOf: v.array(v.json()).min(1) }),
+  wizardMode: v.object({ const: v.literal(true) }).exactOptional(),
+  printQrRequested: v.object({ const: v.literal(true) }).exactOptional(),
 })
 const literalPage = v.object({ const: v.string().min(1) })
 const pageHeading = v.string().max(512)
@@ -83,9 +85,10 @@ export function builderProposalFormat({ feature, responseFormat, toolChoice, too
   const { items, ...list } = ops
   const { oneOf, ...item } = items
   const generating = feature === 'builder.generate'
-  const firstPageVariants = generating ? firstPageDefinition.safeParse(format.$defs).data?.pageReference.anyOf : undefined
-  const initialPageId = literalPage.safeParse(firstPageVariants?.[0]).data?.const
-  const planLanguages = initialPageId !== undefined && oneOf.some(entry => entry.properties.kind.const === 'form.locale.add')
+  const firstPage = generating ? firstPageDefinition.safeParse(format.$defs).data : undefined
+  const initialPageId = literalPage.safeParse(firstPage?.pageReference.anyOf[0]).data?.const
+  const planLanguages = initialPageId !== undefined && !firstPage?.wizardMode
+    && oneOf.some(entry => entry.properties.kind.const === 'form.locale.add')
   const alternatives = oneOf.filter(({ properties: { kind } }) =>
     (!generating || generationActions.has(kind.const)) && (!planLanguages || kind.const !== 'form.locale.add'))
   if (!alternatives.length) return
@@ -122,7 +125,9 @@ export function builderProposalFormat({ feature, responseFormat, toolChoice, too
       'Use root field keys directly in expressions. For a checked root checkbox, use the field key followed by == true.',
     ]),
     'Preserve the exact requested title and field labels in the form language. Put field settings in props and required or visible rules in logic. Only use property names listed for the selected type.',
-    'For a printed form QR code setting, use action form.set with path ["print","showQr"] and boolean value true to show it or false to hide it.',
+    ...(!firstPage?.wizardMode || firstPage.printQrRequested ? [
+      'For a printed form QR code setting, use action form.set with path ["print","showQr"] and boolean value true to show it or false to hide it.',
+    ] : []),
     'Example: ' + JSON.stringify({ summary: 'Example change', ...(planLanguages && { additionalLocales: [] }), ...(initialPageId && { initialPageTitle: 'Page title' }),
       ops: generating ? initialPageId ? [insertion] : [insertion, pageTitle] : [fieldEdit] }),
   ].join('\n')

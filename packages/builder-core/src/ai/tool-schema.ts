@@ -123,12 +123,15 @@ function catalogNodes(fields: readonly ProposalCatalogField[]) {
   return oneOf.length ? jsonObject.parse({ oneOf }) : inputSchema.$defs.node
 }
 
-export function aiProposalToolForPage(page: PageId, fields: readonly ProposalCatalogField[] = []) {
+export function aiProposalToolForPage(page: PageId, fields: readonly ProposalCatalogField[] = [],
+  options?: { readonly wizard: boolean; readonly printQrRequested: boolean }) {
   return {
     ...aiProposalTool,
     inputSchema: { ...inputSchema, $defs: {
       ...inputSchema.$defs,
       pageReference: fragment(v.union([v.literal(page), temporaryId])),
+      ...(options?.wizard && { wizardMode: fragment(v.literal(true)),
+        ...(options.printQrRequested && { printQrRequested: fragment(v.literal(true)) }) }),
       node: catalogNodes(fields),
     } },
   }

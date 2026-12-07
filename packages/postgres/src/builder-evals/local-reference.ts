@@ -28,6 +28,7 @@ const inputs = [
   new URL('../../../builder-core/src/ai/tool-schema.ts', import.meta.url),
   new URL('../../../builder-core/src/ops/schemas.ts', import.meta.url),
   new URL('../../../../apps/server/src/services/ai/builder-context.ts', import.meta.url),
+  new URL('../../../../apps/server/src/services/ai/builder-generation.ts', import.meta.url),
   new URL('../../../../apps/server/src/services/ai/builder-loop.ts', import.meta.url),
   new URL('../../../../apps/server/src/services/ai/builder-tools.ts', import.meta.url),
   new URL('../../../../apps/server/src/services/ai/prompts/builder.generate/1.md', import.meta.url),

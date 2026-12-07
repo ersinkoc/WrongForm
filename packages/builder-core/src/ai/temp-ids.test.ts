@@ -99,6 +99,8 @@ test('offers only the initial page and temporary page IDs to model generation', 
     anyOf: [{ const: 'pg_01' }, { type: 'string', pattern: expect.stringContaining('$new:') }],
   })
   expect(JSON.stringify(descriptor)).toContain('"$ref":"#/$defs/pageReference"')
+  expect(aiProposalToolForPage('pg_01', [], { wizard: true, printQrRequested: false }).inputSchema.$defs)
+    .toMatchObject({ wizardMode: { const: true } })
 })
 
 test('offers known properties for an enabled new field type', () => {

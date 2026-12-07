@@ -325,4 +325,13 @@ test('applies requested additional languages before localized form operations', 
     ops: [{ kind: 'form.locale.add', locale: 'fr' }, { kind: 'page.set', pageId: 'pg_01', path: ['title'], value: 'Resources' },
       { kind: 'page.set', ...secondPage }],
   })
+  const wizardDefinitions = { ...descriptor.inputSchema.$defs, wizardMode: { const: true } }
+  const wizard = builderProposalFormat({ ...forcedProposal, tools: [{ ...descriptor, inputSchema: { ...inputSchema, $defs: wizardDefinitions } }] })
+  expect(wizard?.planLanguages).toBe(false)
+  expect(wizard?.schema).toHaveProperty('properties.ops.items.oneOf.0.properties.action.const', 'form.locale.add')
+  expect(wizard?.instruction).not.toContain('printed form QR code setting')
+  const printedWizard = builderProposalFormat({ ...forcedProposal, tools: [{ ...descriptor, inputSchema: {
+    ...inputSchema, $defs: { ...wizardDefinitions, printQrRequested: { const: true } },
+  } }] })
+  expect(printedWizard?.instruction).toContain('printed form QR code setting')
 })

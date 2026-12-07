@@ -7,6 +7,7 @@ import type { AiChatRequest, AiChunk, WrongformKernel } from '@wrongform/kernel'
 import { checkDraftSchema } from '../builder-catalog/draft-check.js'
 import { draftNodeRegistry } from '../drafts/draft-registry.js'
 import { prepareBuilderCatalog } from './builder-context.js'
+import { normalizeGeneratedPageHeading } from './builder-generation.js'
 import { getPrompt } from './builder-prompts.js'
 import type { BuilderAiFeature } from './builder-prompts.js'
 import { builderToolCatalog, prepareBuilderTool, runBuilderTool } from './builder-tools.js'
@@ -135,7 +136,9 @@ export function createBuilderAiLoop({ gateway, registries }: BuilderAiDependenci
     const overview = describeForm(modelDraft, locale, {
       ...(draft.title !== undefined && { title: draft.title }), ...(selection?.length && { focus: { selection, registry } }),
     })
-    const proposalTool = modelPage ? aiProposalToolForPage(firstPageReference, modelFields) : aiProposalTool
+    const proposalTool = modelPage ? aiProposalToolForPage(firstPageReference, modelFields, {
+      wizard: draft.schema.settings.mode === 'wizard', printQrRequested: /\bqr\b/iu.test(input.instruction),
+    }) : aiProposalTool
     const messages: AiChatRequest['messages'][number][] = [
       { role: 'system', content: prompt.text },
       { role: 'user', content: `Form writing language: ${locale}\n\nCatalog:\n${catalog}\n\nExisting form:\n${overview}` },
@@ -207,7 +210,9 @@ export function createBuilderAiLoop({ gateway, registries }: BuilderAiDependenci
         const payload = readToolInput(call.input)
         const proposal = payload && parseAiProposal(payload.value, proposalIds)
         if (proposal?.success) {
-          const checked = evaluateDraft(draft.schema, proposal.data.ops, textLocale, definitions, registries, enabled, modelPage !== undefined)
+          const ops = modelPage && base?.mode === 'single'
+            ? proposal.data.ops.map(op => normalizeGeneratedPageHeading(op, base.pageId, input.instruction)) : proposal.data.ops
+          const checked = evaluateDraft(draft.schema, ops, textLocale, definitions, registries, enabled, modelPage !== undefined)
           if (typeof checked !== 'string') {
             signal?.throwIfAborted()
             const transaction: Transaction = {

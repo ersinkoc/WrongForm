@@ -219,6 +219,25 @@ test('resolves the model’s initial page reference while keeping the real draft
   expect(schema.pages[0]?.children).toEqual([])
 })
 
+test.each([
+  ['single', 'Build Warehouse intake. Collect a date.', 'Build Warehouse intake', 'Warehouse intake'],
+  ['single', 'Bakım kaydı oluştur. Tarihi sor.', 'Bakım kaydı oluştur', 'Bakım kaydı'],
+  ['single', 'İzin sayfası oluştur. Tarihi sor.', 'İzin sayfası', 'İzin'],
+  ['single', 'Build a form titled “Build checkout”.', 'Build checkout', 'Build checkout'],
+  ['wizard', 'Build Warehouse intake. Add two pages.', 'Build Warehouse intake', 'Build Warehouse intake'],
+] as const)('uses the title from an explicit first command for %s / %s', async (mode, instruction, suggested, title) => {
+  const request = input('builder.generate')
+  const schema = { ...request.draft.schema, settings: { ...request.draft.schema.settings, mode } }
+  const { run } = fixture(calls({ summary: 'Title the form', ops: [
+    { kind: 'page.set', pageId: 'pg_01', path: ['title'], value: suggested },
+  ] }))
+  const events = await collect(run(scope, { ...request, instruction, draft: { ...request.draft, schema } }))
+  expect(events.find(event => event.type === 'proposal')).toMatchObject({
+    transaction: { ops: [{ op: { value: title } }] },
+    preview: { pages: [{ title: { en: title } }] },
+  })
+})
+
 test.each(['builder.generate', 'builder.edit'] as const)('offers missing text languages only for new forms (%s)', async feature => {
   const field = add('contact')
   const { run } = fixture(calls({ summary: 'Add a bilingual label', ops: [

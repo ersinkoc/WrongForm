@@ -57,6 +57,8 @@ Ollama, zorunlu form oluşturma ve düzenleme önerilerinde işlem adını argü
 
 Boş form üretim önerisi ek dil kodlarını ayrı alır. Önerilen yeni sayfa ve alanlarda dolu bir çevirinin dili eksikse dil ekleme işlemi de incelemeye eklenir. Bkz. [ADR 0707](../../adr/0707-ollama-builder-additional-languages.md) ve [ADR 0712](../../adr/0712-builder-generated-text-languages.md).
 
+Tek sayfalı boş formda açık oluşturma komutuyla eşleşen düz başlık ilk sayfaya başlık kısmıyla yazılır. Boş sihirbazın yerel model bağlamı, mod bilgisinden yararlanarak dil ekleme işlemini genel listede sunar. QR yönergesi sihirbazda ilgili istekle eklenir. Bkz. [ADR 0714](../../adr/0714-builder-copy-initial-title-from-directive.md) ve [ADR 0715](../../adr/0715-ollama-builder-wizard-context.md).
+
 ### 2.2 PII koruması (`ai-pii-guard`)
 
 - `ai.beforeRequest` hook'u: istek içindeki submission değerlerinden `sensitive` alanların ve PII tipli alanların (`email`, `phone`, ülke kimlik numaraları — tip tanımında `pii: true`) değerleri `⟦PII_n⟧` yer tutucularıyla değiştirilir; eşleme istek boyunca bellekte tutulur.
@@ -691,6 +693,22 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: builder öneri döngüsü, dil tamamlama yardımcı işlevi ve testler
 - Kabul kriterleri: Boş form üretiminde önerilen sayfa ve alan çevirileri, eksik diller için incelenebilir `form.locale.add` işlemleri ekler. Varsayılan dil ve işlem sınırı korunur.
 - Doğrulama: Ek dil sırası, dolu metin katkıları, düzenleme kapsamı ve işlem sınırı odaklı testler ile doğrulandı. 60 kayıtlı vaka birebir aynı raporu verdi. Tam doğrulamada 2.520 genel ve altı süre testi geçti.
+
+### P5-T04ad — Açık oluşturma komutundaki başlığı göster
+- [x] Durum
+- Bağımlılık: P5-T04p
+- Referans: §2.1, §2.6, ADR 0714
+- Dosyalar: builder üretim başlığı ve öneri testi
+- Kabul kriterleri: İngilizce ve Türkçe açık oluşturma komutunun kendisi önerildiğinde ilk sayfada yalnız başlık kısmı görünür. Alıntılanan başlıklar ve çok sayfalı üretimler aynı davranışı korur.
+- Doğrulama: Dört gerçek yerel örnekte iki başlık kaynaklı tam eşleşme eksiği giderildi. Üçüncü başlık da doğru döndü. Başlık akışının 21 odaklı testi geçti.
+
+### P5-T04ae — Sihirbaz üretiminde öneri bağlamını daralt
+- [x] Durum
+- Bağımlılık: P5-T04k, P5-T04z
+- Referans: §2.1, §2.6, ADR 0715
+- Dosyalar: builder araç tanımı, Ollama öneri yönergesi ve odaklı sağlayıcı testi
+- Kabul kriterleri: Sihirbaz modu mevcut dil ekleme işlemini kullanır. İstek QR kodundan söz ettiğinde çıktı ayar biçimi açıkça gösterilir.
+- Doğrulama: Üç odaklı gerçek sihirbaz örneğinde iki tam eşleşme geri kazanıldı ve reddedilen örnek geçerli öneriye döndü. 45 odaklı, 2.525 genel ve altı süre testi geçti. 60 kayıtlı vaka birebir aynı raporu verdi.
 
 ### P5-T05 — Kağıttan dijitale
 - [x] Durum
