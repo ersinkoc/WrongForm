@@ -69,6 +69,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
         inputSchema: v.strictObject({ name: v.string().min(1) }), run: greet,
       })
       let changedRuleDraft: string | undefined
+      let changedTranslationDraft: string | undefined
       let competing = 0
       let continueRace: () => void = () => {}
       const race = new Promise<void>(resolve => { continueRace = resolve })
@@ -107,6 +108,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
             [tenantId, changedRuleDraft])
           expect(request.responseFormat?.type).toBe('json_schema')
           yield { type: 'text', delta: '{"expression":"true","explanation":"Misleading model explanation"}' }
+        } else if (feature === 'builder.translate') {
+          if (changedTranslationDraft) await pool.query('UPDATE core.forms SET draft_rev = draft_rev + 1 WHERE tenant_id = $1 AND id = $2',
+            [tenantId, changedTranslationDraft])
+          const supplied = v.object({ targetLocale: v.string(), rows: v.array(v.object({ id: v.number(), source: v.string() })),
+            glossary: v.array(v.object({ source: v.string(), target: v.string() })) }).parse(JSON.parse(String(instruction)))
+          expect(supplied.rows).toEqual([{ id: 0, source: 'Contact' }])
+          expect(supplied.glossary).toEqual(supplied.targetLocale === 'tr' ? [{ source: 'Contact', target: 'İletişim' }] : [])
+          const text = supplied.targetLocale === 'tr' ? 'İletişim' : 'Kontakt'
+          yield { type: 'text', delta: JSON.stringify({ rows: [{ id: 0, text }] }) }
         } else if (feature === 'builder.chat') yield { type: 'text', delta: 'A form can include a contact field.' }
         else {
           const context = request.messages[1]?.content
@@ -370,6 +380,41 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
         expect((await post(rulePath, rule)).status).toBe(409)
         expect(await pool.query("SELECT prompt_version FROM core.ai_jobs WHERE tenant_id = $1 AND feature = 'builder.rule' AND prompt_id = 'builder.rule'",
           [tenantId])).toEqual([{ prompt_version: 1 }, { prompt_version: 1 }])
+
+        await pool.query(`UPDATE core.forms SET draft_schema = jsonb_set(draft_schema, '{settings,locales}', '["en","tr","de"]')
+          WHERE tenant_id = $1 AND id = $2`, [tenantId, createdId])
+        await pool.query(`UPDATE core.tenants SET settings = jsonb_set(settings, '{ai,glossary}', $2::text::jsonb) WHERE id = $1`,
+          [tenantId, JSON.stringify([{ source: 'Contact', target: 'İletişim', locale: 'tr' }])])
+        const readTranslatedDraft = () => pool.query('SELECT draft_rev::text AS rev, draft_schema FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, createdId])
+        const original = await readTranslatedDraft()
+        const sourceId = JSON.stringify(['nodes', rule.nodeId, 'label'])
+        const translate = { rev: 2, sourceIds: [sourceId], targetLocales: ['tr', 'de'] }
+        const translatePath = '/forms/' + createdId + '/ai/translate'
+        const callsBeforeTranslation = chat.mock.calls.length
+        await permissions(['ai:use', 'forms:read'])
+        expect((await post(translatePath, translate)).status).toBe(403)
+        await permissions(['forms:edit', 'forms:read'])
+        expect((await post(translatePath, translate)).status).toBe(403)
+        await permissions(configured)
+        expect((await post('/forms/' + foreignForm + '/ai/translate', translate)).status).toBe(404)
+        expect((await post(translatePath, { ...translate, rev: 1 })).status).toBe(409)
+        expect((await post(translatePath, { ...translate, targetLocales: ['en'] })).status).toBe(422)
+        expect((await post(translatePath, { ...translate, sourceIds: ['missing'] })).status).toBe(422)
+        expect(chat).toHaveBeenCalledTimes(callsBeforeTranslation)
+
+        const suggestion = await post(translatePath, translate)
+        const suggestionBody: unknown = await suggestion.json()
+        expect(suggestion.status, JSON.stringify(suggestionBody)).toBe(200)
+        expect(suggestion.headers.get('Cache-Control')).toBe('no-store')
+        expect(suggestionBody).toEqual({ rev: 2, rows: [
+          { id: sourceId, locale: 'tr', text: 'İletişim' }, { id: sourceId, locale: 'de', text: 'Kontakt' },
+        ] })
+        expect(await readTranslatedDraft()).toEqual(original)
+        changedTranslationDraft = createdId
+        expect((await post(translatePath, translate)).status).toBe(409)
+        expect(chat).toHaveBeenCalledTimes(callsBeforeTranslation + 3)
+        expect(await pool.query("SELECT prompt_version FROM core.ai_jobs WHERE tenant_id = $1 AND feature = 'builder.translate' AND prompt_id = 'builder.translate'",
+          [tenantId])).toEqual([{ prompt_version: 1 }, { prompt_version: 1 }, { prompt_version: 1 }])
       } finally { await server.stop() }
     } finally { await kernel.stop() }
   })

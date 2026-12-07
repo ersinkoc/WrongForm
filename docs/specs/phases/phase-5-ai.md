@@ -165,6 +165,7 @@ Düzenleyicide düzenlenebilen her kök alan koşulu için doğal dil iletişim 
 - Model çözümleyicisi bir dil için en çok 100 metni geçici sayısal kimlikleriyle gönderir. UTF-8 sınırını aşan gruplar küçültülür. Yalnız eksik, çakışan veya koruma denetiminden geçmeyen metinler yeniden istenir. Her grupta en çok üç tamamlanmış deneme yapılır. Hedef dile ait sözlük terimi kaynakta tam bir sözcük veya sözcük dizisi olarak geçiyorsa hedefte aynen bulunur. İş taslağa yazmaz ve başarısız grupta kısmi öneri dönmez. Bkz. [ADR 0619](../../adr/0619-builder-translation-model-batches.md).
 - Çıktı: `node.set ['label', locale]` vb. op'lardan oluşan tek transaction, inceleme ekranıyla (yan yana tablo).
 - İnceleme seçimi kayıtlı taslaktan türetilen metin kimliği ve etkin hedef dille bağlanır. Kaynak koruması uygulamadan önce yeniden çalışır. Bir metin grubundaki güncellemeler tek mevcut taslak işlemi altında birleşir. İfade, seçenek değeri, medya ve seçilmeyen diller saklanır. İşlem sayısı taslak protokolü sınırını aşarsa seçim küçültülür. Bkz. [ADR 0622](../../adr/0622-builder-translation-edit-operations.md).
+- Çeviri önerisi ucu kaydedilmiş revizyonu ve etkin hedef dilleri alır. İsteğe bağlı metin seçimi aynı taslaktan yeniden çözülür. Yetki ve revizyon her hedef dil başlamadan ve sonuç dönmeden önce denetlenir. Sunucu yalnız doğrulanmış metinleri döndürür ve taslağa yazmaz. Bkz. [ADR 0623](../../adr/0623-builder-translation-proposal-route.md).
 
 #### e) PDF şablonu üretimi (`template.generate`)
 
@@ -581,6 +582,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: `packages/builder-core/src/ai/translation-operations*.ts`
 - Kabul kriterleri: Yalnız bizzat seçilen ve geçerli keşif kimliğine sahip satırlar yazılır. Bozuk interpolasyon, bağlantı, yabancı kimlik, yapılandırılmamış dil ve yinelenen satır reddedilir. Aynı alanın farklı dilleri tek düzenleme olarak kalır. Seçenek değerleri, bildirim tetikleri ve seçilmeyen diller korunur. 128 işlem sınırı geçilemez.
 - Doğrulama: Üç odaklı senaryo seçim, kaynak koruması ve 128 işlem sınırını doğruladı. Node ve Chromium dahil 2406 genel ve altı süre testi geçti.
+
+### P5-T08e — Kaydedilmiş taslak için çeviri önerisini HTTP ve SDK'da aç
+- [ ] Durum
+- Bağımlılık: P5-T08c, P5-T08d
+- Referans: §2.4.d, `07 §4.8`, ADR 0623
+- Dosyalar: çeviri önerisi HTTP işleyicisi, paylaşılan VLD sözleşmesi, SDK, gerçek PostgreSQL testi
+- Kabul kriterleri: Yalnız aynı kuruluşta AI kullanabilen çalışma alanı editörü isteyebilir. Bilinmeyen kimlik ve hedef dil model çağırmaz. Eşzamanlı taslak değişikliğinde öneri reddedilir. Geçerli yanıt açık revizyona bağlı kalır ve taslak kaydı oluşturmaz.
 
 ### P5-T09 — PDF şablonu üretimi
 - [ ] Durum

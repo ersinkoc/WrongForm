@@ -1,11 +1,14 @@
 import { v } from '@oxog/vld'
 import { builderChatThreadIdSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, nodeIdSchema } from '@wrongform/builder-core'
-import { aiRuleProposal, aiRuleRequest, can, localeSchema, WfError } from '@wrongform/kernel'
-import type { WrongformKernel } from '@wrongform/kernel'
+import { catalogProperties, collectTranslationSources } from '@wrongform/builder-core/ai'
+import { aiRuleProposal, aiRuleRequest, aiTranslationGlossarySchema, aiTranslationProposal, aiTranslationRequest, can, localeSchema,
+  maxAiTranslationRows, maxAiTranslationSources, nodeTypeSchema, WfError } from '@wrongform/kernel'
+import type { AiTranslationProposal, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { workspaceIdSchema } from '../../api/schemas/tenant-workspaces.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
+import { enabledFields } from '../builder-catalog/contributions.js'
 import { loadDraft } from '../drafts/draft-history.js'
 import { requireFormPermission, requireFormWorkspace, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
@@ -19,6 +22,7 @@ import type { BuilderAiEvent, BuilderAiInput } from './builder-loop.js'
 import { appendBuilderThread, builderThreadContext, builderThreadOwner, builderThreadTag, listBuilderThreads, readBuilderThread, requireThreadRoom, startBuilderThread } from './builder-threads.js'
 import { withAiCancellation } from './cancellation.js'
 import { proposeBuilderRule } from './rule.js'
+import { translateBuilderTexts } from './translate.js'
 
 const text = v.string().trim().min(1).max(6_000)
 const generateBody = v.strictObject({ prompt: text, locale: localeSchema, workspaceId: workspaceIdSchema,
@@ -45,6 +49,14 @@ type Loop = ReturnType<typeof createBuilderAiLoop>
 
 function requireAi(scope: FormScope) {
   if (!can(scope.permissions, 'ai:use')) throw new WfError('auth.forbidden', 'AI permission is required in this organization')
+}
+
+async function readAiDraft(tx: Parameters<typeof loadDraft>[0], scope: FormScope, formId: string, rev: number) {
+  requireAi(scope)
+  const draft = await loadDraft(tx, scope, formId)
+  requireFormPermission(scope, 'forms:edit', draft.workspaceId)
+  if (draft.rev !== rev) throw new WfError('conflict.stale', 'The form draft has changed')
+  return draft
 }
 
 type SaveChatReply = (answer: string, signal: AbortSignal) => Promise<void>
@@ -142,16 +154,8 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
       responses: { 200: { description: 'Validated rule proposal', schema: aiRuleProposal } },
     }, async ({ request, params }, input) => {
       const formId = formIdSchema.parse(params.id)
-      const readDraft = (tx: Parameters<typeof loadDraft>[0], scope: FormScope) => {
-        requireAi(scope)
-        return loadDraft(tx, scope, formId).then(draft => {
-          requireFormPermission(scope, 'forms:edit', draft.workspaceId)
-          if (draft.rev !== input.rev) throw new WfError('conflict.stale', 'The form draft has changed')
-          return draft
-        })
-      }
       const prepared = await withScope(async (tx, scope) => {
-        const draft = await readDraft(tx, scope)
+        const draft = await readAiDraft(tx, scope, formId, input.rev)
         return { scope, draft, enabled: await kernel.enabledTenantPlugins(scope.tenantId, tx) }
       })
       const timeout = AbortSignal.timeout(120_000)
@@ -161,12 +165,64 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
           draft: prepared.draft, enabled: prepared.enabled, locale: prepared.scope.locale, request: input, signal,
         }))
         await withScope(async (tx, scope) => {
-          const draft = await readDraft(tx, scope)
+          const draft = await readAiDraft(tx, scope, formId, input.rev)
           if (draft.workspaceId !== prepared.draft.workspaceId) throw new WfError('conflict.stale', 'The form workspace has changed')
         })
         return jsonResponse(proposal, 200, noStore)
       } catch (error) {
         if (timeout.aborted) throw new WfError('http.request_timeout', 'The AI provider took too long to propose a rule')
+        throw error
+      }
+    }),
+    jsonBodyRoute({
+      path: '/api/v1/forms/{id}/ai/translate', method: 'post', operationId: 'proposeFormTranslations', summary: 'Propose form translations',
+      authentication: 'required', parameters: [id], body: aiTranslationRequest, maxBodyBytes: 65_536,
+      responses: { 200: { description: 'Validated unapplied form translations', schema: aiTranslationProposal } },
+    }, async ({ request, params }, { rev, targetLocales, sourceIds }) => {
+      const formId = formIdSchema.parse(params.id)
+      const prepared = await withScope(async (tx, scope) => {
+        const draft = await readAiDraft(tx, scope, formId, rev)
+        const { defaultLocale, locales } = draft.schema.settings
+        if (targetLocales.some(locale => locale === defaultLocale || !locales.includes(locale))) {
+          throw new WfError('validation.failed', 'Choose enabled target languages other than the default')
+        }
+        const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
+        const catalog = enabledFields(kernel.registries, enabled).flatMap(({ entry, version, propsSchema }) => {
+          const id = nodeTypeSchema.safeParse(entry.fullName)
+          return id.success ? [{ id: id.data, version, properties: catalogProperties(propsSchema.toJSONSchema()) }] : []
+        })
+        const sources = collectTranslationSources(draft.schema, catalog)
+        const requested = sourceIds ? new Set(sourceIds) : undefined
+        const entries = requested ? sources.filter(item => requested.has(item.id)) : sources
+        if (requested && requested.size !== entries.length) throw new WfError('validation.failed', 'Choose only text from the saved draft')
+        if (entries.length > maxAiTranslationSources || entries.length * targetLocales.length > maxAiTranslationRows) {
+          throw new WfError('validation.ai_request', 'Choose fewer texts or target languages')
+        }
+        const [settings] = await tx.query("SELECT settings #> '{ai,glossary}' AS glossary FROM core.tenants WHERE id = $1", [scope.tenantId])
+        const glossary = aiTranslationGlossarySchema.safeParse(settings?.glossary ?? [])
+        if (!glossary.success) throw new WfError('validation.ai_configuration', 'The organization translation glossary is invalid')
+        return { workspaceId: draft.workspaceId, scope, entries, glossary: glossary.data, sourceLocale: defaultLocale }
+      })
+      const ensureCurrent = () => withScope(async (tx, scope) => {
+        const draft = await readAiDraft(tx, scope, formId, rev)
+        if (draft.workspaceId !== prepared.workspaceId) throw new WfError('conflict.stale', 'The form workspace has changed')
+      })
+      const timeout = AbortSignal.timeout(120_000)
+      const signal = AbortSignal.any([request.signal, timeout])
+      const rows: AiTranslationProposal['rows'] = []
+      try {
+        for (const [index, targetLocale] of targetLocales.entries()) {
+          if (index > 0) await ensureCurrent()
+          const translated = await withAiCancellation(signal, () => translateBuilderTexts(gateway, prepared.scope, {
+            entries: prepared.entries, glossary: prepared.glossary, sourceLocale: prepared.sourceLocale, targetLocale, signal,
+          }))
+          rows.push(...translated.map(row => ({ ...row, locale: targetLocale })))
+        }
+        await ensureCurrent()
+        signal.throwIfAborted()
+        return jsonResponse(aiTranslationProposal.parse({ rev, rows }), 200, noStore)
+      } catch (error) {
+        if (timeout.aborted) throw new WfError('http.request_timeout', 'The AI provider took too long to translate the form')
         throw error
       }
     }),

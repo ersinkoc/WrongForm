@@ -1,10 +1,10 @@
 import type { v } from '@oxog/vld'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
-import { aiRuleProposal, aiUsageReportSchema, askAggregateResponseSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, checkStructural,
+import { aiRuleProposal, aiTranslationProposal, aiUsageReportSchema, askAggregateResponseSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, checkStructural,
   formVersionDiffSchema, migrateSchema, platformAiUsageReportSchema, responseNoticeSchema } from '@wrongform/schema'
 import { privacyErasureScopeSchema, privacyExportLinkSchema, privacyRequestPageSchema, privacyRequestSchema } from '@wrongform/schema'
-import type { AiRuleRequest, AiUsageGroup, BlockFragment, CreatePrivacyRequest, FormSchema, NodeId, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
+import type { AiRuleRequest, AiTranslationRequest, AiUsageGroup, BlockFragment, CreatePrivacyRequest, FormSchema, NodeId, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
 import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, InboxActionDescriptor, InboxActionInput, PatchExportSchedule,
   PatchSavedView, PatchSubmission, PatchSubmissionMetadata, ResponseExportRequest, SubmissionBulkUpdate, SubmissionDetail, SubmissionEditContext, SubmissionMetadata,
@@ -47,6 +47,7 @@ export { modelPriceInputSchema, tenantAiSelectionInputSchema, tenantAiSelectionS
 export type { PlatformDelivery, PlatformPlugin, PlatformQueue } from './schemas.js'
 export { aiFeatures } from '@wrongform/schema'
 export type { AiFeature, AiUsageGroup, AiUsageReport, PlatformAiUsageReport } from '@wrongform/schema'
+export type { AiTranslationGlossary, AiTranslationProposal, AiTranslationRequest } from '@wrongform/schema'
 export type { AiConnection, ModelPrice, ModelPriceInput, ModelPrices, TenantAiSelection, TenantAiSelectionInput, TenantAiSettings } from './schemas.js'
 export { formRestoreResultSchema, formVersionDetailSchema, formVersionIdentity, formVersionSnapshot, formVersionSummary, formVersionsSchema, restoreFormSchema } from './schemas.js'
 export type { BuilderCatalogField, BuilderCatalogValidator, BulkFormLink, FormLink, FormListRecord, FormMetadata, FormRestoreInput, FormRestoreResult, FormStatus, FormTemplateSummary, FormVersionDetail, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
@@ -862,6 +863,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       signal?: AbortSignal) => send('/ai/builder/generate', 'POST', input, signal, { headers: { Accept: 'text/event-stream' } }),
     proposeFormAiEdit: (id: string, input: { readonly instruction: string; readonly selection?: readonly NodeId[] }, signal?: AbortSignal) =>
       send(`${resource('/forms', id)}/ai/edit`, 'POST', input, signal, { headers: { Accept: 'text/event-stream' } }),
+    proposeFormTranslations: (id: string, input: AiTranslationRequest, signal?: AbortSignal) =>
+      json(send(`${resource('/forms', id)}/ai/translate`, 'POST', input, signal), aiTranslationProposal),
     proposeFormAiRule: (id: string, input: AiRuleRequest, signal?: AbortSignal) =>
       json(send(`${resource('/forms', id)}/ai/rule`, 'POST', input, signal), aiRuleProposal),
     formAiConversation: (id: string, signal?: AbortSignal, thread?: string) =>

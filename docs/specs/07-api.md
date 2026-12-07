@@ -621,7 +621,7 @@ Toplu belge isteği tek bir formda 1–1.000 güncel yanıtı numara sırasıyla
 | `POST /api/v1/forms/:id/ai/chat` | `ai:use` + formda `forms:read`. `{ message }` + `If-Match` kullanıcı sohbetini sürdürür. Eski çağrılar üstbilgiyi göndermeden isteğe bağlı `history` alanıyla tek seferlik sohbet açabilir. |
 | `GET/POST /api/v1/forms/:id/ai/chat/threads` | Kullanıcı oturumu, `ai:use` ve formda `forms:read`. Konuşmaları sayfala veya yeni boş konuşma aç. |
 | `POST /api/v1/ai/digitize` | `ai:use` — `{ fileId }` → iş (job) |
-| `POST /api/v1/forms/:id/ai/translate` | `ai:use` — `{ targetLocales }` → op önerisi |
+| `POST /api/v1/forms/:id/ai/translate` | Kuruluşta `ai:use` ve çalışma alanında `forms:edit`. `{ rev, targetLocales, sourceIds? }` → `{ rev, rows }`. |
 | `POST /api/v1/forms/:id/ai/lint` | `ai:use` |
 | `POST /api/v1/submissions/:id/ai/:feature` | `ai:use` — `extract` \| `summarize` \| `classify` |
 | `POST /api/v1/forms/:id/ai/rule` | Kuruluşta `ai:use` ve çalışma alanında `forms:edit`. `{ nodeId, setting, rev, instruction }` → `{ rev, expression, explanation }`. |
@@ -632,6 +632,8 @@ Toplu belge isteği tek bir formda 1–1.000 güncel yanıtı numara sırasıyla
 | `GET /api/v1/ai/usage` | `tenant:read` |
 | `GET /api/v1/ai/usage/report` | `tenant:read`. İsteğe bağlı `period=YYYY-MM` ve `group=feature\|model\|day`. Varsayılanlar geçerli UTC ayı ve `feature`. |
 | `GET /api/platform/v1/ai/usage` | Platform yöneticisi. İsteğe bağlı `period=YYYY-MM`, `limit` ve `cursor`. |
+
+Çeviri önerisi aynı revizyondan türetilen metin kimlikleri ve formda etkin olan en çok dört hedef dil alır. İstek en çok 512 kaynak metin ve toplam 1.024 çeviri satırı üretir. Yanıt satırları `{ id, locale, text }` biçimindedir. Taslak revizyonu değişirse `409 conflict.stale` döner. Öneri no-store olarak döner ve formun kayıtlı taslağına yazılmaz. Bkz. [ADR 0623](../adr/0623-builder-translation-proposal-route.md).
 
 Kural önerisi tek bir kök alan için `visible`, `required`, `enabled` veya `readonly` koşulu döndürür. Başlangıç ve yanıt öncesinde gönderilen revizyon güncel olmalıdır. Eskimiş revizyon `409 conflict.stale` döndürür. İstem metni en çok 2.000 karakterdir. Sunucu geçerli öneriyi yalnız JSON olarak döndürür. İfade ve deterministik açıklaması yalın metindir. Bkz. [ADR 0611](../adr/0611-ai-field-rule-proposals.md).
 

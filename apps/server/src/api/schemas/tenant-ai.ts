@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 
-import { aiFeatureTargetsSchema, aiModelId, aiPrivacySettingsSchema, aiProviderName, aiTargetSchema } from '@wrongform/kernel'
+import { aiFeatureTargetsSchema, aiModelId, aiPrivacySettingsSchema, aiProviderName, aiTargetSchema, aiTranslationGlossarySchema } from '@wrongform/kernel'
 
 export { aiModelId, aiProviderName }
 const pluginId = v.string().regex(/^[a-z][a-z0-9-]{1,39}$/u)
@@ -11,7 +11,8 @@ const aiSelectionShape = {
   fallbackModel: aiModelId.exactOptional(), perFeature: aiFeatureTargetsSchema.exactOptional(),
 }
 export const aiSelectionSchema = v.strictObject({ ...aiSelectionShape, fallback: aiTargetSchema.exactOptional() })
-export const storedAiSettings = v.object({ ai: aiSelectionSchema.exactOptional(), aiPrivacy: aiPrivacySettingsSchema.exactOptional() })
+export const storedAiSelectionSchema = aiSelectionSchema.extend({ glossary: aiTranslationGlossarySchema.exactOptional() })
+export const storedAiSettings = v.object({ ai: storedAiSelectionSchema.exactOptional(), aiPrivacy: aiPrivacySettingsSchema.exactOptional() })
 export const aiSettingsPatch = v.strictObject({
   selection: v.strictObject({ ...aiSelectionShape, fallback: aiTargetSchema.nullable().exactOptional() }).nullable(),
   apiKey: apiKey.exactOptional(),
