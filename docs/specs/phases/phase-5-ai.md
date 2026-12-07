@@ -212,6 +212,7 @@ Toplama sözleşmesi Faz 3 alan ve filtre adlarını kullanır. En çok iki fark
 - `tooling/ai-evals/`: özellik başına veri seti (JSON), koşucu (`pnpm ai-eval --feature digitize --model openai:gpt-x`), metrikler, Markdown + JSON rapor. Kayıtlı yanıtlar (fixture) ile CI'da deterministik regresyon; gerçek model koşuları elle veya gece işi olarak.
 
 - `pnpm ai-eval --feature builder.generate` Faz 2'nin 30 kayıtlı form oluşturma vakasını aynı değerlendirme akışında çalıştırır. JSON ve Markdown çıktıları aynı hedef dizine yazılır. Bkz. [ADR 0586](../../adr/0586-recorded-ai-eval-command.md).
+- `pnpm ai-eval --feature data.ask` geliştirme PostgreSQL servisi açıkken 60 sentetik vakayı kayıtlı sağlayıcıyla çalıştırır. GitHub CI, bu koşuyu ikinci PostgreSQL parçasında çalıştırır ve JSON ile Markdown raporlarını yükler. Bkz. [ADR 0606](../../adr/0606-data-ask-evaluation.md).
 - CI, kayıtlı değerlendirmenin JSON ve Markdown çıktılarını birlikte yükler ve kayıtlı koşunun başarısını genel doğrulamaya dahil eder. Referans sağlayıcı değerlendirmesi elle çalıştırılır. Bkz. [ADR 0599](../../adr/0599-recorded-ai-eval-ci.md).
 
 Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçer. Başlangıç ve bitişte aynı etkin hedef gerekir. Etkin yedek hedefi olan kurulum bu koşuya alınmaz.
@@ -406,12 +407,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Altı odaklı bağlam ve istem testiyle gerçek PostgreSQL sohbet testi geçti. 2324 genel test ve altı süre testi geçti.
 
 ### P5-T04 — Eval altyapısı
-- [ ] Durum
-- Bağımlılık: P5-T01, P5-T04a, P5-T04b
+- [x] Durum
+- Bağımlılık: P5-T01, P5-T04a, P5-T04b, P5-T11e
 - Referans: §2.6
 - Dosyalar: `tooling/ai-evals/*`
 - İş: koşucu, fixture kaydı/oynatma, metrik kütüphanesi, rapor üretimi, CI entegrasyonu (fixture modu), Faz 2 builder eval setinin taşınması.
 - Kabul kriterleri: Fixture modunda koşu deterministik ve < 2 dk.
+- Doğrulama: Builder ve yanıt toplamaları aynı komutla ayrı kayıtlı modlara ayrılır. Her iki veri setinin çift koşusunda raporlar birebir eşleşti. Yerel koşular iki dakikadan kısa sürdü.
 
 ### P5-T04a — Kayıtlı form oluşturma değerlendirmesini komuttan çalıştır
 - [x] Durum
@@ -479,7 +481,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T11 — Veriye soru sorma
 - [ ] Durum
-- Bağımlılık: P5-T02, P5-T11a, P5-T11b, P5-T11c, P5-T11d
+- Bağımlılık: P5-T02, P5-T11a, P5-T11b, P5-T11c, P5-T11d, P5-T11e
 - Referans: §2.4.g
 - Dosyalar: `packages/schema/src/aggregate.ts`, `apps/server/src/services/submissions/aggregate-compiler.ts`, `apps/server/src/services/ai/ask.ts`, `apps/admin/src/pages/inbox/ask-panel.tsx`
 - İş: toplama dili ve derleyicisi, iki aşamalı çağrı, küçük grup maskesi, grafik çizimi (kendi SVG grafik bileşenlerimiz `packages/ui/src/charts/*`: bar, line, pie, table).
@@ -519,6 +521,15 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - İş: Radix iletişim kutusu, soru gönderimi, iptal ve hata geri bildirimi. Açıklama, grafik ve tabloyu formun bağlamında göster.
 - Kabul kriterleri: Soru iletişim kutusu yetkili yanıt ekranından klavyeyle açılır. Kapanınca gönderim iptal edilir ve odak tetikleyiciye döner. 390 pikselde yatay sayfa taşması olmadan tablo ve uygun grafik görüntülenir. Gizlenen gruplar için tek durum mesajı gösterilir. İki boyut, eksik metrik veya uygunsuz grafik verisinde tablo kullanılabilir.
 - Doğrulama: 390 piksel Chromium üzerinde soru, grafik, tablo, iptal ve odak geri dönüşü sınandı. 21 odaklı tarayıcı testi, 2336 genel test ve altı süre testi geçti.
+
+### P5-T11e — Yanıt sorularını sentetik veride değerlendir
+- [x] Durum
+- Bağımlılık: P5-T11c, P5-T04b
+- Referans: §2.4.g, §2.6, ADR 0606
+- Dosyalar: `tooling/ai-evals`, PostgreSQL değerlendirmesi, sentetik form verisi ve kayıtlı planlar, CI
+- İş: Veriye soru sorma için 60 Türkçe ve İngilizce örnek hazırla. Kayıtlı planı normal sunucu akışında gerçek PostgreSQL verisine uygula. Satırları beklenen hücrelerle karşılaştır ve model sınırında sentetik özel değerleri denetle.
+- Kabul kriterleri: Kayıtlı değerlendirme yeniden oynatılabilir. Örtülü gruplar, seçili yayın, tarih dilimi, sayısal metrikler ve boş değerler sınanır. JSON ve Markdown raporları modeli, modu ve eşikleri ayırır. Gerçek referans modeli yoksa skor ölçülmedi olarak görünür.
+- Doğrulama: 60 kayıtlı soru gerçek PostgreSQL sonuçlarıyla eşleşti. Gönderilen isteklerde özel denetim izi bulunmadı. İki koşunun JSON ve Markdown çıktıları birebir eşleşti. 2338 genel test ve altı süre testi geçti.
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [ ] Durum

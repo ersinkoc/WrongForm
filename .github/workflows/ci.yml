@@ -67,6 +67,18 @@ jobs:
         run: pnpm test:db --maxWorkers=2 --shard=${{ matrix.shard }}/2 --exclude '**/builder-editor.integration.test.ts'
       - if: matrix.shard == 1
         run: pnpm test:runtime-lighthouse
+      - if: matrix.shard == 2
+        id: aggregate-eval
+        name: Run recorded aggregate evaluation
+        run: pnpm ai-eval --feature data.ask --report "$RUNNER_TEMP/wrongform-aggregate-ai.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.aggregate-eval.conclusion == 'success'
+        with:
+          name: wrongform-aggregate-ai
+          path: |
+            ${{ runner.temp }}/wrongform-aggregate-ai.json
+            ${{ runner.temp }}/wrongform-aggregate-ai.md
+          if-no-files-found: error
       - if: matrix.editor
         env:
           WRONGFORM_DATABASE_TESTS: '1'
