@@ -573,6 +573,8 @@ core.submission_insights ( ... )       -- Faz 5, tanım: phases/phase-5-ai.md §
 
 `ai_usage.uses_tenant_key` sağlayıcı denemesine kuruluş için şifreli saklanan anahtarın verildiğini gösterir. `quota_exempt` o deneme için plan muafiyetini saklar. Eski makbuzlarda iki değer de false olur. Kota muafiyeti token ve maliyetin makbuza yazılmasını korur. Bkz. [ADR 0595](../adr/0595-ai-byok-quota.md).
 
+`ai_cost_micros` aylık sayacı, kapanan ve fiyatı bilinen `ai_usage` kayıtlarının USD mikrosu toplamıdır. Veritabanı aynı işlemde eski ve yeni maliyet farkını kuruluşun ilk rezervasyon ayına uygular. Geçiş mevcut kayıtları toplar ve daha sonraki uzlaştırmaları tetikle yakalar. Bkz. [ADR 0597](../adr/0597-monthly-ai-cost-counters.md).
+
 Model başına standart USD fiyatı kaynak tablodan ve platform değişikliklerinden çözülür. Kota rezervasyonu o anda geçerli fiyatı tutar. Sonuçlandırılmış makbuz yeniden fiyatlanmaz. Bkz. [ADR 0281](../adr/0281-model-rate-catalog.md).
 
 Sohbetler kuruluş, kullanıcı ve konu indeksine göre erişilir. Mesaj dizisi en çok 200 öğe tutar. Uygulama rolü mesajları, revizyonu ve güncelleme zamanını değiştirebilir. Bkz. [ADR 0589](../adr/0589-ai-thread-storage.md).

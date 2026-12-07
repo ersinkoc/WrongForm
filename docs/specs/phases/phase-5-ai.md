@@ -190,6 +190,7 @@ interface AggregateQuery {
 ### 2.5 Kota, maliyet, BYOK
 
 - Ölçüm: her çağrının `ai_usage` kaydı; `usage_counters` aylık `ai_tokens` ve `ai_cost_micros`.
+- `ai_cost_micros` sayacı kapanan ve fiyatı bilinen makbuzlarla aynı PostgreSQL işlemi içinde güncellenir. Geçiş, önceki makbuzlardan aynı aylık toplamları kurar. Bkz. [ADR 0597](../../adr/0597-monthly-ai-cost-counters.md).
 - Kota denetimi çağrıdan önce (tahmini token: prompt token sayısı + `maxOutputTokens`) ve sonra (gerçek).
 - Fiyat tablosu: platform admin'in yönettiği JSON; opsiyonel olarak bir model kataloğu URL'sinden (ör. models.wrongstack.com) senkronize edilir.
 - Panolar: tenant için özellik/model/gün kırılımlı kullanım; platform için tenant kırılımı.
@@ -455,7 +456,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [ ] Durum
-- Bağımlılık: P5-T01, P5-T12a, P5-T12b, P5-T12c
+- Bağımlılık: P5-T01, P5-T12a, P5-T12b, P5-T12c, P5-T12d
 - Referans: §2.5
 - Dosyalar: `apps/server/src/services/ai/{quota,pricing-sync}.ts`, `apps/admin/src/pages/settings/ai/usage.tsx`, `apps/admin/src/pages/platform/ai-usage.tsx`
 - İş: kota denetimleri, fiyat senkronu, kullanım panoları, BYOK davranışı.
@@ -470,18 +471,28 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: PostgreSQL üzerinde üç kırılım, UTC tarih, boş ay, satır sınırı ve kuruluş yetkisi doğrulandı. 390 piksel Chromium ekranında ay ve klavye sekmeleriyle aynı veriler görüldü. 2296 genel test ve altı süre testi geçti.
 
 ### P5-T12b — Kuruluş anahtarıyla yapılan çağrının plan muafiyetini uygula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T01
 - Referans: §2.5, `03 §8`, `07 §4.8`, ADR 0595
 - Dosyalar: plan sözleşmesi ve platform düzenleyicisi, AI kota ve sağlayıcı seçimi, migration, PostgreSQL testleri
 - Kabul kriterleri: Muaf plan ile doğrulanmış kuruluş anahtarı kota sıfırken çalışır ve maliyet makbuzu yazar. Anahtarsız çağrı ve muaf olmayan plan olağan sınırı uygular. Birincil ve yedek sağlayıcıları kendi anahtarlarına göre değerlendirilir. Eski kayıtlar mevcut kota davranışını korur.
+- Doğrulama: PostgreSQL testlerinde plan değişikliği, sıfır kota, yedek sağlayıcı anahtarı ve fiyatlı makbuz sınandı. Platform ayarı üretim Chromium oturumunda açılıp kapatıldı.
 
 ### P5-T12c — Platformda kuruluşlara göre aylık AI kullanımını göster
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T12a
 - Referans: §2.5, `07 §4.8`, ADR 0596
 - Dosyalar: platform kullanım ucu, ortak sözleşme, yönetim ekranı, PostgreSQL ve Chromium testleri
 - Kabul kriterleri: Yalnız doğrulanmış platform oturumu kuruluş toplamlarını görür. Sayfalar aynı ayın genel toplamını korur. Dönem yanlışsa veya başka aydan imleç kullanılırsa istek reddedilir. Satırlar makbuz toplamlarıyla eşleşir.
+- Doğrulama: Platform oturum sınırı, başka aya ait imleç, iki kuruluşun ortak toplamı ve 390 piksel Chromium ekranı doğrulandı.
+
+### P5-T12d — Bilinen AI maliyetini aylık sayaca yaz
+- [x] Durum
+- Bağımlılık: P5-T12b
+- Referans: §2.5, `03 §8`, ADR 0597
+- Dosyalar: çekirdek migration, gerçek PostgreSQL geçiş ve uzlaştırma testleri
+- Kabul kriterleri: Eski ve yeni fiyatlı makbuzlar kuruluş ve UTC ayı bazında tam toplanır. Çift uzlaştırma maliyeti tekrarlamaz. Devam eden ve fiyatı belirsiz denemeler sayacı değiştirmez. Kota muafiyeti maliyet toplamını değiştirmez.
+- Doğrulama: Önceki sürümden geçiş, eşzamanlı kapanış, maliyet farkı, kuruluşa göre RLS ve muaf denemenin maliyeti gerçek PostgreSQL üzerinde geçti. Üç görevin birlikte doğrulamasında 2296 genel test ve altı süre testi geçti.
 
 ## 4. Çıkış kapısı
 

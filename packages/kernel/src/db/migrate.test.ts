@@ -146,6 +146,7 @@ const coreFiles = [
   '0077_document_bulk_jobs.sql',
   '0078_ai_threads.sql',
   '0079_ai_quota_exempt.sql',
+  '0080_ai_cost_counters.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

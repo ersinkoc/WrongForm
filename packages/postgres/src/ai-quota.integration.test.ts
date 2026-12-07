@@ -169,6 +169,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('selects tenant AI and 
       ])
       expect(await pool.query(`SELECT value::text AS tokens FROM core.usage_counters WHERE tenant_id = $1 AND metric = 'ai_tokens'`, [tenantId]))
         .toEqual([{ tokens: '5' }])
+      expect(await pool.query(`SELECT value::text AS cost FROM core.usage_counters WHERE tenant_id = $1 AND metric = 'ai_cost_micros'`, [tenantId]))
+        .toEqual([{ cost: '18' }])
 
       await pool.query('UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = $2', [tenantId, providerId])
       await expect(call(tenantId)).rejects.toMatchObject({ code: 'ai.provider_unavailable' })
