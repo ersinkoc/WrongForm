@@ -118,6 +118,7 @@
   "forms.aiTimeout": "Preparing the form took too long. Try again.",
   "forms.aiInvalidProposal": "A valid proposal could not be prepared. Try a more specific request.",
   "forms.aiProviderFailed": "The AI provider could not complete the request.",
+  "forms.aiToolFailed": "The AI tool could not complete the request.",
   "forms.aiProposalChanged": "A form rule changed the proposal. Prepare a new one to review it.",
   "forms.workspaceHeading": "Workspaces",
   "forms.workspaceNavigation": "Workspaces for forms",

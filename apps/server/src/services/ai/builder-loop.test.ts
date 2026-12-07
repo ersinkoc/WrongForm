@@ -111,6 +111,83 @@ test('streams chat without edits and uses automatic tool selection', async () =>
     messages: expect.arrayContaining([{ role: 'user', content: 'What is WFX?' }]) }))
 })
 
+function pluginToolFixture(args: object = { name: 'Ada' }) {
+  const toolRegistry = createRegistryCatalog(tenant => tenant === scope.tenantId ? new Set(['sample']) : new Set())
+  const greet = vi.fn<(input: unknown, context: unknown) => Promise<{ message: string }>>().mockResolvedValue({ message: 'Hello, Ada!' })
+  toolRegistry.aiTools.register('sample', {
+    name: 'greet', description: 'Greet someone.', features: ['builder.chat'],
+    inputSchema: v.strictObject({ name: v.string().min(1) }), run: greet,
+  })
+  const chat = vi.fn<(scope: AiGatewayScope, request: AiChatRequest) => AsyncIterable<AiChunk>>(async function* (_scope, request) {
+    const last = request.messages.at(-1)
+    if (last?.role === 'tool') {
+      yield { type: 'text', delta: last.content }
+    } else {
+      const tool = request.tools?.find(tool => tool.name !== 'propose_changes')
+      if (tool && request.messages.filter(message => message.role === 'user').length === 2) {
+        yield { type: 'toolCall', id: 'greeting-call', name: tool.name, inputDelta: JSON.stringify(args) }
+      } else yield { type: 'text', delta: 'No greeting tool used.' }
+    }
+    yield { type: 'done' }
+  })
+  const run = createBuilderAiLoop({ registries: toolRegistry, gateway: { chat } })
+  return { chat, greet, run }
+}
+
+test('executes one enabled plugin tool and sends its JSON result back to the model', async () => {
+  const { chat, greet, run } = pluginToolFixture()
+  const request = { ...input('builder.chat'), toolFormId: 'frm_fixture' }
+  const events = await collect(run(scope, request))
+  const tool = chat.mock.calls[0]?.[1].tools?.find(item => item.name !== 'propose_changes')
+  expect(tool).toMatchObject({ name: /^wf_[a-f0-9]+$/u, description: 'Greet someone.', inputSchema: { type: 'object' } })
+  expect(greet).toHaveBeenCalledExactlyOnceWith({ name: 'Ada' }, expect.objectContaining({
+    tenantId: scope.tenantId, feature: 'builder.chat', signal: expect.any(AbortSignal),
+    form: { id: 'frm_fixture', schema: request.draft.schema },
+  }))
+  expect(chat.mock.calls[1]?.[1].tools?.map(item => item.name)).toEqual(['propose_changes'])
+  expect(chat.mock.calls[1]?.[1].messages.slice(-2)).toEqual([
+    { role: 'assistant', content: '', toolCalls: [{ id: 'greeting-call', name: tool?.name, input: { name: 'Ada' } }] },
+    { role: 'tool', toolCallId: 'greeting-call', content: '{"message":"Hello, Ada!"}' },
+  ])
+  expect(events.at(-2)).toEqual({ type: 'text', delta: '{"message":"Hello, Ada!"}' })
+  expect(events.at(-1)).toEqual({ type: 'done' })
+})
+
+test('does not execute invalid arguments or offer tools to a disabled tenant or read-only chat', async () => {
+  const { chat, greet, run } = pluginToolFixture({ name: 7 })
+  const request = { ...input('builder.chat'), toolFormId: 'frm_fixture' }
+  await collect(run(scope, request))
+  expect(chat.mock.calls[1]?.[1].messages.at(-1)?.content).toContain('tool parameters')
+  expect(greet).not.toHaveBeenCalled()
+
+  chat.mockClear()
+  await collect(run({ ...scope, tenantId: 'disabled' }, request))
+  await collect(run(scope, input('builder.chat')))
+  expect(chat.mock.calls.map(([, request]) => request.tools?.map(item => item.name))).toEqual([
+    ['propose_changes'], ['propose_changes'],
+  ])
+  expect(greet).not.toHaveBeenCalled()
+})
+
+test('bounds tool results and stops waiting when the caller cancels an active tool', async () => {
+  const oversized = pluginToolFixture()
+  oversized.greet.mockResolvedValueOnce({ message: 'a'.repeat(16_384) })
+  const request = { ...input('builder.chat'), toolFormId: 'frm_fixture' }
+  await expect(collect(oversized.run(scope, request))).rejects.toMatchObject({ code: 'ai.tool_failed' })
+  expect(oversized.chat).toHaveBeenCalledOnce()
+
+  const pending = pluginToolFixture()
+  const controller = new AbortController()
+  pending.greet.mockImplementationOnce(() => new Promise(() => {}))
+  const interrupted = expect(collect(pending.run(scope, { ...request, signal: controller.signal })))
+    .rejects.toMatchObject({ name: 'AbortError' })
+  await vi.waitFor(() => expect(pending.greet).toHaveBeenCalledOnce())
+  controller.abort()
+  await interrupted
+  expect(pending.greet.mock.calls[0]?.[1]).toHaveProperty('signal.aborted', true)
+  expect(pending.chat).toHaveBeenCalledOnce()
+})
+
 test('does not retry after cancellation while a response is streaming', async () => {
   const { run, chat } = fixture([{ type: 'text', delta: 'Partial' }, { type: 'done' }], calls({ summary: 'Unexpected', ops: [] }))
   const cancel = new AbortController()

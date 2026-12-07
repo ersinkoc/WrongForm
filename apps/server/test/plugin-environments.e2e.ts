@@ -100,6 +100,7 @@ test('installs the packaged example on the live server and runs all three client
       expect(kernel.plugins.status(installation.id)).toEqual({ state: 'ready' })
       expect(kernel.registries.fields.get('example-hello/hello')).toBeDefined()
       expect(kernel.registries.functions.get('example-hello/hello.greet')).toBeDefined()
+      expect(kernel.registries.aiTools.get('example-hello/greet')).toMatchObject({ features: ['builder.chat'] })
       expect(kernel.events.consumers.get('example-hello.observe-tenant')?.pattern).toBe('tenant.created')
       const greeting = await fetch(`${origin}/api/v1/plugins/example-hello/hello`)
       expect(greeting.status).toBe(200)

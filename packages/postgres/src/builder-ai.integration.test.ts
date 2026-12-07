@@ -62,10 +62,29 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
       const field = { name: 'text', kind: 'field', version: 1, propsSchema: v.strictObject({}), exprType: 'string',
         ai: { description: 'Short input' } }
       kernel.registries.fields.registerForReload(fieldPlugin, field)
+      const greet = vi.fn(async () => ({ message: 'Hello, Ada!' }))
+      kernel.registries.aiTools.registerForReload(fieldPlugin, {
+        name: 'greet', description: 'Provide a greeting.', features: ['builder.chat'],
+        inputSchema: v.strictObject({ name: v.string().min(1) }), run: greet,
+      })
       const chat = vi.fn<(configuration: object, request: AiChatRequest) => AsyncIterable<AiChunk>>(async function* (configuration, request) {
         expect(configuration).toEqual({})
         const { feature, signal } = request
-        const instruction = request.messages.at(-1)?.content
+        const latest = request.messages.at(-1)
+        const instruction = latest?.content
+        if (latest?.role === 'tool') {
+          expect(latest.content).toBe('{"message":"Hello, Ada!"}')
+          yield { type: 'text', delta: 'Hello, Ada!' }
+          yield { type: 'done' }
+          return
+        }
+        if (instruction === 'Use a greeting tool') {
+          const tool = request.tools?.find(item => item.name !== 'propose_changes')
+          if (tool) yield { type: 'toolCall', id: 'tool-greeting', name: tool.name, inputDelta: '{"name":"Ada"}' }
+          else yield { type: 'text', delta: 'The greeting tool is unavailable.' }
+          yield { type: 'done' }
+          return
+        }
         if (instruction === 'provider-error') throw new Error('private provider error')
         if (instruction === 'wait') {
           yield { type: 'text', delta: 'Waiting' }
@@ -147,6 +166,20 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
         expect(await pool.query("SELECT COUNT(*)::int AS count FROM core.ai_usage WHERE tenant_id = $1 AND status = 'completed'", [tenantId]))
           .toEqual([{ count: 3 }])
 
+        expect(await readEvents(await post(chats, { message: 'Use a greeting tool' }))).toEqual([
+          { type: 'attempt', number: 1 }, { type: 'attempt', number: 2 },
+          { type: 'text', delta: 'Hello, Ada!' }, { type: 'done' },
+        ])
+        expect(greet).toHaveBeenCalledExactlyOnceWith({ name: 'Ada' }, expect.objectContaining({
+          tenantId, feature: 'builder.chat', form: { id: formId, schema: initial[0]?.draft_schema },
+        }))
+        await permissions(['ai:use', 'forms:read'])
+        expect(await readEvents(await post(chats, { message: 'Use a greeting tool' }))).toEqual([
+          { type: 'attempt', number: 1 }, { type: 'text', delta: 'The greeting tool is unavailable.' }, { type: 'done' },
+        ])
+        expect(greet).toHaveBeenCalledOnce()
+        await permissions(configured)
+
         const failed = await readEvents(await post(chats, { message: 'provider-error' }))
         expect(failed.at(-1)).toEqual({ type: 'error', code: 'ai.provider_failed' })
         const cancel = new AbortController()
@@ -165,10 +198,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
             .toEqual([{ status: 'cancelled' }])
         } finally { reader.releaseLock() }
 
+        const providerCalls = chat.mock.calls.length
         await pool.query("UPDATE core.plans SET limits = '{\"aiTokensPerMonth\":0}' WHERE id = 'realtime-test'")
         const denied = await readEvents(await post(edits, { instruction: 'Add contact' }))
         expect(denied.at(-1)).toEqual({ type: 'error', code: 'quota.ai_tokens' })
-        expect(chat).toHaveBeenCalledTimes(5)
+        expect(chat).toHaveBeenCalledTimes(providerCalls)
 
         const { base: generation, transaction, preview } = v.object({
           base: v.object({ pageId: v.string(), locale: v.string(), mode: v.enum(['single', 'wizard']) }),
@@ -206,7 +240,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
         expect(await pool.query('SELECT id FROM core.forms WHERE tenant_id = $1', [tenantId])).toHaveLength(2)
         expect(await pool.query(`SELECT type FROM core.outbox WHERE tenant_id = $1 AND payload #>> '{subject,id}' = $2`, [tenantId, createdId]))
           .toEqual([{ type: 'form.created' }])
-        expect(chat).toHaveBeenCalledTimes(5)
+        expect(chat).toHaveBeenCalledTimes(providerCalls)
       } finally { await server.stop() }
     } finally { await kernel.stop() }
   })

@@ -1,4 +1,4 @@
-import type { PluginEventContext, PluginHttpContext } from '@wrongform/plugin-sdk'
+import type { PluginEventContext, PluginHttpContext, ServerContext } from '@wrongform/plugin-sdk'
 import { expect, test, vi } from 'vitest'
 import builder from './builder.js'
 import { helloField } from './field.js'
@@ -13,13 +13,20 @@ test('registers the server contributions and serves a fixed greeting', async () 
   const hook = vi.fn()
   const on = vi.fn<PluginEventContext['on']>()
   const route = vi.fn<PluginHttpContext['route']>()
+  const tool = vi.fn<ServerContext['aiTools']['register']>()
   server({
     fields: { register: field }, functions: { register: fn }, hooks: { on: hook },
-    events: { on }, http: { route }, log: { info: vi.fn() },
+    events: { on }, http: { route }, aiTools: { register: tool }, log: { info: vi.fn() },
   })
 
   expect(field).toHaveBeenCalledExactlyOnceWith(helloField)
   expect(fn).toHaveBeenCalledExactlyOnceWith(helloGreet)
+  const registered = tool.mock.lastCall?.[0] ?? expect.unreachable('Expected the greeting tool')
+  expect(registered).toMatchObject({ name: 'greet', features: ['builder.chat'] })
+  expect(registered.inputSchema.safeParse({ name: '' }).success).toBe(false)
+  const input = registered.inputSchema.parse({ name: 'Ada' })
+  await expect(registered.run(input, { tenantId: 'fixture', feature: 'builder.chat', signal: new AbortController().signal }))
+    .resolves.toEqual({ message: 'Hello, Ada!' })
   expect(hook).toHaveBeenCalledExactlyOnceWith('form.beforePublish', expect.any(Function))
   expect(on).toHaveBeenCalledExactlyOnceWith('tenant.created', expect.any(Function), { consumer: 'observe-tenant' })
   expect(route).toHaveBeenCalledExactlyOnceWith('GET', '/hello', expect.any(Function), { auth: 'public' })

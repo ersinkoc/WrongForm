@@ -8,6 +8,7 @@ import { draftNodeRegistry } from '../drafts/draft-registry.js'
 import { prepareBuilderCatalog } from './builder-context.js'
 import { getPrompt } from './builder-prompts.js'
 import type { BuilderAiFeature } from './builder-prompts.js'
+import { builderToolCatalog, prepareBuilderTool, runBuilderTool } from './builder-tools.js'
 import type { AiGatewayScope } from './gateway.js'
 
 const maxAttempts = 3
@@ -26,6 +27,7 @@ export interface BuilderAiInput {
   readonly enabled: ReadonlySet<string>
   readonly selection?: readonly NodeId[]
   readonly history?: readonly ChatTurn[]
+  readonly toolFormId?: string
   readonly signal?: AbortSignal
 }
 
@@ -70,6 +72,8 @@ export function createBuilderAiLoop({ gateway, registries }: BuilderAiDependenci
     })
     const definitions = draftNodeRegistry(registries, enabled)
     const chat = feature === 'builder.chat'
+    const pluginTools = chat && input.toolFormId ? await builderToolCatalog(registries.aiTools, scope.tenantId, enabled) : undefined
+    let usedTool = false
     const firstPage = draft.schema.pages[0]
     const base = feature === 'builder.generate' && firstPage ? {
       pageId: firstPage.id, locale: draft.schema.settings.defaultLocale, mode: draft.schema.settings.mode,
@@ -85,8 +89,10 @@ export function createBuilderAiLoop({ gateway, registries }: BuilderAiDependenci
       signal?.throwIfAborted()
       yield { type: 'attempt', number }
       signal?.throwIfAborted()
+      const available = !usedTool && number < maxAttempts ? pluginTools : undefined
       const stream = gateway.chat(scope, {
-        feature, messages: [...messages], tools: [aiProposalTool], toolChoice: chat ? 'auto' : { name: aiProposalTool.name },
+        feature, messages: [...messages], tools: [aiProposalTool, ...Array.from(available?.values() ?? [], entry => entry.definition)],
+        toolChoice: chat ? 'auto' : { name: aiProposalTool.name },
         maxOutputTokens, stream: true, ...(signal && { signal }),
       })
       let call: { id: string; name: string | undefined; input: string } | undefined
@@ -119,6 +125,23 @@ export function createBuilderAiLoop({ gateway, registries }: BuilderAiDependenci
       if (chat && !call && text) {
         yield { type: 'done' }
         return
+      }
+
+      const extension = call?.name && available?.get(call.name)
+      if (extension && call?.name && !extraCall && input.toolFormId) {
+        const prepared = prepareBuilderTool(extension.tool, readToolInput(call.input)?.value)
+        if (!prepared) {
+          messages.push({ role: 'user', content: 'Correct the tool parameters to match the available input schema.' })
+          continue
+        }
+        usedTool = true
+        const result = await runBuilderTool(registries.aiTools, extension.tool, prepared.toolInput, {
+          tenantId: scope.tenantId, feature, form: { id: input.toolFormId, schema: structuredClone(draft.schema) },
+          ...(selection?.length && { selection: [...selection] }),
+        }, signal)
+        messages.push({ role: 'assistant', content: '', toolCalls: [{ id: call.id, name: call.name, input: prepared.modelInput }] },
+          { role: 'tool', toolCallId: call.id, content: result })
+        continue
       }
 
       let feedback = 'Use exactly one propose_changes call with a summary and ordered operations.'

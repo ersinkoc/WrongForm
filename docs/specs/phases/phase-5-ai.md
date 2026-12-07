@@ -63,6 +63,8 @@ type AiFeature =
 
 Eklenti manifestinde bildirdiği AI aracını yalnız kurulum aşamasında kaydeder. Kayıt tam adı, özellik listesi, giriş şeması ve çalıştırıcıyı doğrular. Tenant kataloğu etkin eklentilerin araçlarını sunar. Bkz. [ADR 0584](../../adr/0584-ai-tool-registration.md).
 
+Builder sohbeti taslağı düzenleme yetkisi olan kullanıcıya etkin `builder.chat` araçlarını sunar. Bir yanıt sırasında en çok bir eklenti aracı doğrulanıp çalıştırılır. Araç sonucu modelin devam isteğine eklenir ve form değişiklikleri mevcut öneri onayından geçer. Bkz. [ADR 0588](../../adr/0588-builder-ai-tool-invocation.md).
+
 ```ts
 interface AiToolDef<Input, Output> {
   name: string                              // 'insert-tr-address' → tam ad 'locale-tr/insert-tr-address'
@@ -285,7 +287,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T03 — AI araçları, thread'ler, prompt yönetimi
 - [ ] Durum
-- Bağımlılık: P5-T01, P5-T03a, P5-T03c1
+- Bağımlılık: P5-T01, P5-T03a, P5-T03b, P5-T03c1
 - Referans: §2.3, §2.6
 - Dosyalar: `apps/server/src/services/ai/{tools,threads,prompts}.ts`, migration (ai_threads, submission_insights)
 - İş: `aiTools` registry'si ve modele sunulması, thread saklama ve özetleme, prompt dosya formatı ve yükleyici, builder sohbetinin thread'e taşınması.
@@ -298,6 +300,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: Kernel katkı kataloğu, eklenti sunucu bağlamı ve testleri
 - Kabul kriterleri: Manifestte bildirilen araç kurulumda geçerli isim, özellikler, vld şeması ve çalıştırıcıyla kabul edilir. Tenant kataloğunda yalnız etkin eklentinin nitelikli adı döner. Kurulum kapanınca yeni kayıt reddedilir. Geçersiz tanım kaydı oluşturmaz.
 - Doğrulama: 15 bağlam testi geçti. Geçersiz tanım, kuruluş izolasyonu, kurulum kısıtı ve yeniden yükleme sınandı. 2271 genel test ve altı süre testi geçti.
+
+### P5-T03b — Builder sohbetinden etkin eklenti aracını çağır
+- [x] Durum
+- Bağımlılık: P5-T03a, P2-T17c
+- Referans: §2.3, `06 §4`, `07 §4.8`, ADR 0588
+- Dosyalar: builder AI döngüsü, araç kataloğu ve çalıştırma, builder sohbet rotası, example-hello ve akış testleri
+- Kabul kriterleri: Etkin example-hello aracı sohbet modeline sunulur, doğrulanmış giriş ile bir kez çalışır ve sonuçtan sohbet yanıtı üretilir. Devre dışı, yetkisiz veya geçersiz çağrı çalışmaz. İptal ve aşım güvenli biçimde sonlanır.
+- Doğrulama: 15 odaklı test ve gerçek PostgreSQL sohbet akışı geçti. Örnek araç kaydı, düzenleme izni, tek çağrı, doğrulanmış argüman, iptal ve çıktı sınırı sınandı. 2278 genel test ve altı süre testi geçti.
 
 ### P5-T03c1 — Builder sistem istemlerini sürümlü dosyalardan yükle
 - [x] Durum

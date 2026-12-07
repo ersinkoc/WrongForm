@@ -118,6 +118,7 @@
   "forms.aiTimeout": "Formu hazırlamak çok uzun sürdü. Tekrar deneyin.",
   "forms.aiInvalidProposal": "Geçerli bir öneri hazırlanamadı. Daha belirgin bir istemle tekrar deneyin.",
   "forms.aiProviderFailed": "AI sağlayıcısı isteği tamamlayamadı.",
+  "forms.aiToolFailed": "AI aracı isteği tamamlayamadı.",
   "forms.aiProposalChanged": "Bir form kuralı öneriyi değiştirdi. İncelemek için yeni öneri hazırlayın.",
   "forms.workspaceHeading": "Çalışma alanları",
   "forms.workspaceNavigation": "Formların çalışma alanları",

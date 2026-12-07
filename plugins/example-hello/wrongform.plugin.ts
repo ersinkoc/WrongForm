@@ -10,7 +10,7 @@ export default definePlugin({
   license: 'MIT',
   trust: 'platform',
   functionsNamespace: 'hello',
-  contributes: ['fields', 'functions', 'httpRoutes'],
+  contributes: ['fields', 'functions', 'httpRoutes', 'aiTools'],
   permissions: ['hooks:form.beforePublish', 'events:subscribe:tenant.created', 'http:routes'],
   entries: {
     server: './src/server.ts', runtime: './src/runtime.tsx', builder: './src/builder.ts', print: './src/print.tsx',

@@ -27,6 +27,7 @@ const streamContract = { 200: { description: 'Builder AI events encoded as a ser
 const streamCodes = new Set([
   'ai.provider_unavailable', 'validation.ai_configuration', 'validation.ai_request', 'validation.ai_tokens',
   'quota.ai_tokens', 'ai.proposal_invalid', 'ai.provider_failed',
+  'ai.tool_failed',
 ])
 
 type BuilderAiKernel = Pick<WrongformKernel, 'requests' | 'events' | 'registries' | 'enabledTenantPlugins'>
@@ -115,12 +116,14 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
     }, async ({ request, params }, { message, history }) => {
       const prepared = await withScope(async (tx, scope) => {
         requireAi(scope)
-        const draft = await loadDraft(tx, scope, formIdSchema.parse(params.id))
+        const formId = formIdSchema.parse(params.id)
+        const draft = await loadDraft(tx, scope, formId)
         const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
-        return { scope, draft, enabled }
+        return { scope, draft, enabled, toolFormId: can(scope.permissions, 'forms:edit', { workspaceId: draft.workspaceId }) ? formId : undefined }
       })
       return aiResponse(request, loop, prepared.scope, { feature: 'builder.chat', instruction: message, locale: prepared.scope.locale,
-        draft: prepared.draft, enabled: prepared.enabled, ...(history && { history }) })
+        draft: prepared.draft, enabled: prepared.enabled, ...(history && { history }),
+        ...(prepared.toolFormId && { toolFormId: prepared.toolFormId }) })
     }),
   ]
 }

@@ -641,6 +641,8 @@ AI üretiminde ilk metin veya araç parçasından önce HTTP 408, 429, 5xx ve ta
 
 AI seçimi, kuruluşta etkin bir sağlayıcıya ayrı `fallback: { provider, model }` hedefi atayabilir. Güncellemede bu alanı göndermemek açık hedefi korur, `null` değeri yedek hedefi kaldırır. Eski `fallbackModel` aynı sağlayıcıda kullanılır. Bağlantı denetimi `target=fallback` ile kaydedilmiş yedek hedefi kullanır. `target=fallback` ve `feature` birlikte verilmez. Bkz. [ADR 0581](../adr/0581-cross-provider-ai-fallback.md).
 
+Form düzenleme izni olan builder sohbetinde sunucu, kuruluşta etkin ve `builder.chat` bildiren eklentilerin araçlarını modele sunabilir. Bir sohbet yanıtı en çok bir doğrulanmış eklenti aracı çalıştırır. Sonuç form düzenlemesini doğrudan kaydetmez. Bkz. [ADR 0588](../adr/0588-builder-ai-tool-invocation.md).
+
 ### 4.9 Workflow (Faz 6)
 
 | Metot ve yol | İzin |

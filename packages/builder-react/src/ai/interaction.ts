@@ -8,6 +8,7 @@ const messages = new Map([
   ['ai.timed_out', 'builder.aiCommand.timeout'],
   ['ai.proposal_invalid', 'forms.aiInvalidProposal'],
   ['ai.provider_failed', 'forms.aiProviderFailed'],
+  ['ai.tool_failed', 'forms.aiToolFailed'],
 ])
 
 export function aiErrorMessage(code: string) {
