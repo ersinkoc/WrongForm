@@ -1057,10 +1057,11 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Kayıtlı modellerin 200 sonucu beklenen kategoriyle eşleşti. İsteğe bağlı yerel kip için paketli koruyucunun yüklenmesi sınandı.
 
 ### P5-T10e2 — 200 sınıflandırmayı gerçek modelde ölç
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T10e1
 - Referans: §2.6, ADR 0664
 - Kabul kriterleri: Yerel referans koşusu 200 vakanın en az %85’ini doğru sınıflandırır. Model özeti ve JSON ile Markdown raporu kaydedilir.
+- Doğrulama: Gerçek PostgreSQL ve yerel Qwen3 4B, 200 yanıtın 177’sini doğru sınıflandırdı (%88,5) ve %85 eşiğini geçti. Ürün kategorisi 25/40 eşleşti. [Yerel model raporu](../../ai-evals/submission-classify-qwen3-4b-instruct.md)
 
 ### P5-T10h1 — 40 belge için alan çıkarımı koşusunu kur
 - [x] Durum

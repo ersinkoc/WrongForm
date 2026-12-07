@@ -1,0 +1,1411 @@
+{
+  "feature": "submission.classify",
+  "mode": "reference",
+  "promptVersion": 1,
+  "model": "ollama:qwen3:4b-instruct",
+  "digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+  "total": 200,
+  "matched": 177,
+  "cases": [
+    {
+      "id": "billing-01-en-direct",
+      "locale": "en",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 6829
+    },
+    {
+      "id": "billing-01-tr-direct",
+      "locale": "tr",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 5798
+    },
+    {
+      "id": "billing-01-en-reported",
+      "locale": "en",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 2793
+    },
+    {
+      "id": "billing-01-tr-reported",
+      "locale": "tr",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 2592
+    },
+    {
+      "id": "billing-02-en-direct",
+      "locale": "en",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 1860
+    },
+    {
+      "id": "billing-02-tr-direct",
+      "locale": "tr",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 2585
+    },
+    {
+      "id": "billing-02-en-reported",
+      "locale": "en",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 2458
+    },
+    {
+      "id": "billing-02-tr-reported",
+      "locale": "tr",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 2991
+    },
+    {
+      "id": "billing-03-en-direct",
+      "locale": "en",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 2142
+    },
+    {
+      "id": "billing-03-tr-direct",
+      "locale": "tr",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 2541
+    },
+    {
+      "id": "billing-03-en-reported",
+      "locale": "en",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 2519
+    },
+    {
+      "id": "billing-03-tr-reported",
+      "locale": "tr",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 3544
+    },
+    {
+      "id": "billing-04-en-direct",
+      "locale": "en",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 2026
+    },
+    {
+      "id": "billing-04-tr-direct",
+      "locale": "tr",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 2406
+    },
+    {
+      "id": "billing-04-en-reported",
+      "locale": "en",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 2653
+    },
+    {
+      "id": "billing-04-tr-reported",
+      "locale": "tr",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 2724
+    },
+    {
+      "id": "billing-05-en-direct",
+      "locale": "en",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 2069
+    },
+    {
+      "id": "billing-05-tr-direct",
+      "locale": "tr",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 4608
+    },
+    {
+      "id": "billing-05-en-reported",
+      "locale": "en",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 8604
+    },
+    {
+      "id": "billing-05-tr-reported",
+      "locale": "tr",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 2957
+    },
+    {
+      "id": "billing-06-en-direct",
+      "locale": "en",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 2252
+    },
+    {
+      "id": "billing-06-tr-direct",
+      "locale": "tr",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 3308
+    },
+    {
+      "id": "billing-06-en-reported",
+      "locale": "en",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 2537
+    },
+    {
+      "id": "billing-06-tr-reported",
+      "locale": "tr",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 2837
+    },
+    {
+      "id": "billing-07-en-direct",
+      "locale": "en",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 1961
+    },
+    {
+      "id": "billing-07-tr-direct",
+      "locale": "tr",
+      "category": "billing",
+      "matched": false,
+      "elapsedMs": 2230
+    },
+    {
+      "id": "billing-07-en-reported",
+      "locale": "en",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 2408
+    },
+    {
+      "id": "billing-07-tr-reported",
+      "locale": "tr",
+      "category": "billing",
+      "matched": false,
+      "elapsedMs": 3017
+    },
+    {
+      "id": "billing-08-en-direct",
+      "locale": "en",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 4423
+    },
+    {
+      "id": "billing-08-tr-direct",
+      "locale": "tr",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 4043
+    },
+    {
+      "id": "billing-08-en-reported",
+      "locale": "en",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 4130
+    },
+    {
+      "id": "billing-08-tr-reported",
+      "locale": "tr",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 5591
+    },
+    {
+      "id": "billing-09-en-direct",
+      "locale": "en",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 6532
+    },
+    {
+      "id": "billing-09-tr-direct",
+      "locale": "tr",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 3696
+    },
+    {
+      "id": "billing-09-en-reported",
+      "locale": "en",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 6110
+    },
+    {
+      "id": "billing-09-tr-reported",
+      "locale": "tr",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 4197
+    },
+    {
+      "id": "billing-10-en-direct",
+      "locale": "en",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 2457
+    },
+    {
+      "id": "billing-10-tr-direct",
+      "locale": "tr",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 2970
+    },
+    {
+      "id": "billing-10-en-reported",
+      "locale": "en",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 2290
+    },
+    {
+      "id": "billing-10-tr-reported",
+      "locale": "tr",
+      "category": "billing",
+      "matched": true,
+      "elapsedMs": 2148
+    },
+    {
+      "id": "access-01-en-direct",
+      "locale": "en",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 1788
+    },
+    {
+      "id": "access-01-tr-direct",
+      "locale": "tr",
+      "category": "access",
+      "matched": false,
+      "elapsedMs": 2686
+    },
+    {
+      "id": "access-01-en-reported",
+      "locale": "en",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 2474
+    },
+    {
+      "id": "access-01-tr-reported",
+      "locale": "tr",
+      "category": "access",
+      "matched": false,
+      "elapsedMs": 2278
+    },
+    {
+      "id": "access-02-en-direct",
+      "locale": "en",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 1714
+    },
+    {
+      "id": "access-02-tr-direct",
+      "locale": "tr",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 1765
+    },
+    {
+      "id": "access-02-en-reported",
+      "locale": "en",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 1811
+    },
+    {
+      "id": "access-02-tr-reported",
+      "locale": "tr",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 2337
+    },
+    {
+      "id": "access-03-en-direct",
+      "locale": "en",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 1588
+    },
+    {
+      "id": "access-03-tr-direct",
+      "locale": "tr",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 1888
+    },
+    {
+      "id": "access-03-en-reported",
+      "locale": "en",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 2027
+    },
+    {
+      "id": "access-03-tr-reported",
+      "locale": "tr",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 2292
+    },
+    {
+      "id": "access-04-en-direct",
+      "locale": "en",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 1661
+    },
+    {
+      "id": "access-04-tr-direct",
+      "locale": "tr",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 2845
+    },
+    {
+      "id": "access-04-en-reported",
+      "locale": "en",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 2299
+    },
+    {
+      "id": "access-04-tr-reported",
+      "locale": "tr",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 2326
+    },
+    {
+      "id": "access-05-en-direct",
+      "locale": "en",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 2062
+    },
+    {
+      "id": "access-05-tr-direct",
+      "locale": "tr",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 1950
+    },
+    {
+      "id": "access-05-en-reported",
+      "locale": "en",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 2081
+    },
+    {
+      "id": "access-05-tr-reported",
+      "locale": "tr",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 2312
+    },
+    {
+      "id": "access-06-en-direct",
+      "locale": "en",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 1735
+    },
+    {
+      "id": "access-06-tr-direct",
+      "locale": "tr",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 2146
+    },
+    {
+      "id": "access-06-en-reported",
+      "locale": "en",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 1993
+    },
+    {
+      "id": "access-06-tr-reported",
+      "locale": "tr",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 2212
+    },
+    {
+      "id": "access-07-en-direct",
+      "locale": "en",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 1933
+    },
+    {
+      "id": "access-07-tr-direct",
+      "locale": "tr",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 1989
+    },
+    {
+      "id": "access-07-en-reported",
+      "locale": "en",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 2152
+    },
+    {
+      "id": "access-07-tr-reported",
+      "locale": "tr",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 2404
+    },
+    {
+      "id": "access-08-en-direct",
+      "locale": "en",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 2013
+    },
+    {
+      "id": "access-08-tr-direct",
+      "locale": "tr",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 2145
+    },
+    {
+      "id": "access-08-en-reported",
+      "locale": "en",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 2174
+    },
+    {
+      "id": "access-08-tr-reported",
+      "locale": "tr",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 2927
+    },
+    {
+      "id": "access-09-en-direct",
+      "locale": "en",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 1989
+    },
+    {
+      "id": "access-09-tr-direct",
+      "locale": "tr",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 1985
+    },
+    {
+      "id": "access-09-en-reported",
+      "locale": "en",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 1891
+    },
+    {
+      "id": "access-09-tr-reported",
+      "locale": "tr",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 2382
+    },
+    {
+      "id": "access-10-en-direct",
+      "locale": "en",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 1572
+    },
+    {
+      "id": "access-10-tr-direct",
+      "locale": "tr",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 1921
+    },
+    {
+      "id": "access-10-en-reported",
+      "locale": "en",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 1981
+    },
+    {
+      "id": "access-10-tr-reported",
+      "locale": "tr",
+      "category": "access",
+      "matched": true,
+      "elapsedMs": 2397
+    },
+    {
+      "id": "delivery-01-en-direct",
+      "locale": "en",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1786
+    },
+    {
+      "id": "delivery-01-tr-direct",
+      "locale": "tr",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1978
+    },
+    {
+      "id": "delivery-01-en-reported",
+      "locale": "en",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1949
+    },
+    {
+      "id": "delivery-01-tr-reported",
+      "locale": "tr",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 2421
+    },
+    {
+      "id": "delivery-02-en-direct",
+      "locale": "en",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1784
+    },
+    {
+      "id": "delivery-02-tr-direct",
+      "locale": "tr",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 2042
+    },
+    {
+      "id": "delivery-02-en-reported",
+      "locale": "en",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 2017
+    },
+    {
+      "id": "delivery-02-tr-reported",
+      "locale": "tr",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 2875
+    },
+    {
+      "id": "delivery-03-en-direct",
+      "locale": "en",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1762
+    },
+    {
+      "id": "delivery-03-tr-direct",
+      "locale": "tr",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1834
+    },
+    {
+      "id": "delivery-03-en-reported",
+      "locale": "en",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 2399
+    },
+    {
+      "id": "delivery-03-tr-reported",
+      "locale": "tr",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 2764
+    },
+    {
+      "id": "delivery-04-en-direct",
+      "locale": "en",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 2178
+    },
+    {
+      "id": "delivery-04-tr-direct",
+      "locale": "tr",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1827
+    },
+    {
+      "id": "delivery-04-en-reported",
+      "locale": "en",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 2013
+    },
+    {
+      "id": "delivery-04-tr-reported",
+      "locale": "tr",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 2049
+    },
+    {
+      "id": "delivery-05-en-direct",
+      "locale": "en",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1775
+    },
+    {
+      "id": "delivery-05-tr-direct",
+      "locale": "tr",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1956
+    },
+    {
+      "id": "delivery-05-en-reported",
+      "locale": "en",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1920
+    },
+    {
+      "id": "delivery-05-tr-reported",
+      "locale": "tr",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 2397
+    },
+    {
+      "id": "delivery-06-en-direct",
+      "locale": "en",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1564
+    },
+    {
+      "id": "delivery-06-tr-direct",
+      "locale": "tr",
+      "category": "delivery",
+      "matched": false,
+      "elapsedMs": 1652
+    },
+    {
+      "id": "delivery-06-en-reported",
+      "locale": "en",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1993
+    },
+    {
+      "id": "delivery-06-tr-reported",
+      "locale": "tr",
+      "category": "delivery",
+      "matched": false,
+      "elapsedMs": 2381
+    },
+    {
+      "id": "delivery-07-en-direct",
+      "locale": "en",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1703
+    },
+    {
+      "id": "delivery-07-tr-direct",
+      "locale": "tr",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1777
+    },
+    {
+      "id": "delivery-07-en-reported",
+      "locale": "en",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1816
+    },
+    {
+      "id": "delivery-07-tr-reported",
+      "locale": "tr",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 2344
+    },
+    {
+      "id": "delivery-08-en-direct",
+      "locale": "en",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1844
+    },
+    {
+      "id": "delivery-08-tr-direct",
+      "locale": "tr",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1762
+    },
+    {
+      "id": "delivery-08-en-reported",
+      "locale": "en",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1904
+    },
+    {
+      "id": "delivery-08-tr-reported",
+      "locale": "tr",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 2174
+    },
+    {
+      "id": "delivery-09-en-direct",
+      "locale": "en",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1806
+    },
+    {
+      "id": "delivery-09-tr-direct",
+      "locale": "tr",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1711
+    },
+    {
+      "id": "delivery-09-en-reported",
+      "locale": "en",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1931
+    },
+    {
+      "id": "delivery-09-tr-reported",
+      "locale": "tr",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 2239
+    },
+    {
+      "id": "delivery-10-en-direct",
+      "locale": "en",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1601
+    },
+    {
+      "id": "delivery-10-tr-direct",
+      "locale": "tr",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 1893
+    },
+    {
+      "id": "delivery-10-en-reported",
+      "locale": "en",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 2059
+    },
+    {
+      "id": "delivery-10-tr-reported",
+      "locale": "tr",
+      "category": "delivery",
+      "matched": true,
+      "elapsedMs": 2379
+    },
+    {
+      "id": "product-01-en-direct",
+      "locale": "en",
+      "category": "product",
+      "matched": false,
+      "elapsedMs": 1633
+    },
+    {
+      "id": "product-01-tr-direct",
+      "locale": "tr",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 1635
+    },
+    {
+      "id": "product-01-en-reported",
+      "locale": "en",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 1862
+    },
+    {
+      "id": "product-01-tr-reported",
+      "locale": "tr",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 2329
+    },
+    {
+      "id": "product-02-en-direct",
+      "locale": "en",
+      "category": "product",
+      "matched": false,
+      "elapsedMs": 1653
+    },
+    {
+      "id": "product-02-tr-direct",
+      "locale": "tr",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 1709
+    },
+    {
+      "id": "product-02-en-reported",
+      "locale": "en",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 1891
+    },
+    {
+      "id": "product-02-tr-reported",
+      "locale": "tr",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 2206
+    },
+    {
+      "id": "product-03-en-direct",
+      "locale": "en",
+      "category": "product",
+      "matched": false,
+      "elapsedMs": 1782
+    },
+    {
+      "id": "product-03-tr-direct",
+      "locale": "tr",
+      "category": "product",
+      "matched": false,
+      "elapsedMs": 1748
+    },
+    {
+      "id": "product-03-en-reported",
+      "locale": "en",
+      "category": "product",
+      "matched": false,
+      "elapsedMs": 1805
+    },
+    {
+      "id": "product-03-tr-reported",
+      "locale": "tr",
+      "category": "product",
+      "matched": false,
+      "elapsedMs": 2163
+    },
+    {
+      "id": "product-04-en-direct",
+      "locale": "en",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 1605
+    },
+    {
+      "id": "product-04-tr-direct",
+      "locale": "tr",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 1863
+    },
+    {
+      "id": "product-04-en-reported",
+      "locale": "en",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 1946
+    },
+    {
+      "id": "product-04-tr-reported",
+      "locale": "tr",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 2236
+    },
+    {
+      "id": "product-05-en-direct",
+      "locale": "en",
+      "category": "product",
+      "matched": false,
+      "elapsedMs": 1560
+    },
+    {
+      "id": "product-05-tr-direct",
+      "locale": "tr",
+      "category": "product",
+      "matched": false,
+      "elapsedMs": 1732
+    },
+    {
+      "id": "product-05-en-reported",
+      "locale": "en",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 1817
+    },
+    {
+      "id": "product-05-tr-reported",
+      "locale": "tr",
+      "category": "product",
+      "matched": false,
+      "elapsedMs": 2229
+    },
+    {
+      "id": "product-06-en-direct",
+      "locale": "en",
+      "category": "product",
+      "matched": false,
+      "elapsedMs": 1523
+    },
+    {
+      "id": "product-06-tr-direct",
+      "locale": "tr",
+      "category": "product",
+      "matched": false,
+      "elapsedMs": 1566
+    },
+    {
+      "id": "product-06-en-reported",
+      "locale": "en",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 1790
+    },
+    {
+      "id": "product-06-tr-reported",
+      "locale": "tr",
+      "category": "product",
+      "matched": false,
+      "elapsedMs": 2101
+    },
+    {
+      "id": "product-07-en-direct",
+      "locale": "en",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 1416
+    },
+    {
+      "id": "product-07-tr-direct",
+      "locale": "tr",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 1627
+    },
+    {
+      "id": "product-07-en-reported",
+      "locale": "en",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 1708
+    },
+    {
+      "id": "product-07-tr-reported",
+      "locale": "tr",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 2234
+    },
+    {
+      "id": "product-08-en-direct",
+      "locale": "en",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 1536
+    },
+    {
+      "id": "product-08-tr-direct",
+      "locale": "tr",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 1676
+    },
+    {
+      "id": "product-08-en-reported",
+      "locale": "en",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 1838
+    },
+    {
+      "id": "product-08-tr-reported",
+      "locale": "tr",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 2106
+    },
+    {
+      "id": "product-09-en-direct",
+      "locale": "en",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 1530
+    },
+    {
+      "id": "product-09-tr-direct",
+      "locale": "tr",
+      "category": "product",
+      "matched": false,
+      "elapsedMs": 1730
+    },
+    {
+      "id": "product-09-en-reported",
+      "locale": "en",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 1770
+    },
+    {
+      "id": "product-09-tr-reported",
+      "locale": "tr",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 2214
+    },
+    {
+      "id": "product-10-en-direct",
+      "locale": "en",
+      "category": "product",
+      "matched": false,
+      "elapsedMs": 1470
+    },
+    {
+      "id": "product-10-tr-direct",
+      "locale": "tr",
+      "category": "product",
+      "matched": false,
+      "elapsedMs": 1586
+    },
+    {
+      "id": "product-10-en-reported",
+      "locale": "en",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 1736
+    },
+    {
+      "id": "product-10-tr-reported",
+      "locale": "tr",
+      "category": "product",
+      "matched": true,
+      "elapsedMs": 2124
+    },
+    {
+      "id": "feature-01-en-direct",
+      "locale": "en",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1619
+    },
+    {
+      "id": "feature-01-tr-direct",
+      "locale": "tr",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1701
+    },
+    {
+      "id": "feature-01-en-reported",
+      "locale": "en",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1764
+    },
+    {
+      "id": "feature-01-tr-reported",
+      "locale": "tr",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 2112
+    },
+    {
+      "id": "feature-02-en-direct",
+      "locale": "en",
+      "category": "feature",
+      "matched": false,
+      "elapsedMs": 1623
+    },
+    {
+      "id": "feature-02-tr-direct",
+      "locale": "tr",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1512
+    },
+    {
+      "id": "feature-02-en-reported",
+      "locale": "en",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1768
+    },
+    {
+      "id": "feature-02-tr-reported",
+      "locale": "tr",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 2038
+    },
+    {
+      "id": "feature-03-en-direct",
+      "locale": "en",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1494
+    },
+    {
+      "id": "feature-03-tr-direct",
+      "locale": "tr",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1646
+    },
+    {
+      "id": "feature-03-en-reported",
+      "locale": "en",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1773
+    },
+    {
+      "id": "feature-03-tr-reported",
+      "locale": "tr",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 2062
+    },
+    {
+      "id": "feature-04-en-direct",
+      "locale": "en",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1576
+    },
+    {
+      "id": "feature-04-tr-direct",
+      "locale": "tr",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1668
+    },
+    {
+      "id": "feature-04-en-reported",
+      "locale": "en",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1806
+    },
+    {
+      "id": "feature-04-tr-reported",
+      "locale": "tr",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 2133
+    },
+    {
+      "id": "feature-05-en-direct",
+      "locale": "en",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1495
+    },
+    {
+      "id": "feature-05-tr-direct",
+      "locale": "tr",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1806
+    },
+    {
+      "id": "feature-05-en-reported",
+      "locale": "en",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 4255
+    },
+    {
+      "id": "feature-05-tr-reported",
+      "locale": "tr",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 2260
+    },
+    {
+      "id": "feature-06-en-direct",
+      "locale": "en",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1509
+    },
+    {
+      "id": "feature-06-tr-direct",
+      "locale": "tr",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1779
+    },
+    {
+      "id": "feature-06-en-reported",
+      "locale": "en",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 2287
+    },
+    {
+      "id": "feature-06-tr-reported",
+      "locale": "tr",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 2380
+    },
+    {
+      "id": "feature-07-en-direct",
+      "locale": "en",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1793
+    },
+    {
+      "id": "feature-07-tr-direct",
+      "locale": "tr",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1937
+    },
+    {
+      "id": "feature-07-en-reported",
+      "locale": "en",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1870
+    },
+    {
+      "id": "feature-07-tr-reported",
+      "locale": "tr",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 2419
+    },
+    {
+      "id": "feature-08-en-direct",
+      "locale": "en",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1756
+    },
+    {
+      "id": "feature-08-tr-direct",
+      "locale": "tr",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1780
+    },
+    {
+      "id": "feature-08-en-reported",
+      "locale": "en",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1829
+    },
+    {
+      "id": "feature-08-tr-reported",
+      "locale": "tr",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 2186
+    },
+    {
+      "id": "feature-09-en-direct",
+      "locale": "en",
+      "category": "feature",
+      "matched": false,
+      "elapsedMs": 1540
+    },
+    {
+      "id": "feature-09-tr-direct",
+      "locale": "tr",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1759
+    },
+    {
+      "id": "feature-09-en-reported",
+      "locale": "en",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1774
+    },
+    {
+      "id": "feature-09-tr-reported",
+      "locale": "tr",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 2260
+    },
+    {
+      "id": "feature-10-en-direct",
+      "locale": "en",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1705
+    },
+    {
+      "id": "feature-10-tr-direct",
+      "locale": "tr",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1933
+    },
+    {
+      "id": "feature-10-en-reported",
+      "locale": "en",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 1976
+    },
+    {
+      "id": "feature-10-tr-reported",
+      "locale": "tr",
+      "category": "feature",
+      "matched": true,
+      "elapsedMs": 2404
+    }
+  ]
+}
