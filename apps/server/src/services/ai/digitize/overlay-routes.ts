@@ -49,7 +49,7 @@ export function createDigitizedOverlayRoutes({ kernel, storage, scanFiles }: {
           SELECT j.id FROM core.ai_digitize_jobs j JOIN core.files f
             ON f.tenant_id = j.tenant_id AND f.id = j.file_id AND f.owner_type = 'ai' AND f.owner_id = j.workspace_id
           WHERE j.tenant_id = $1 AND j.applied_form_id = $2 AND j.workspace_id = $3
-            AND j.requested_by = $4 AND j.requested_by_kind = $5 AND j.status = 'ready'
+            AND j.requested_by = $4 AND j.requested_by_kind = $5 AND j.status = 'ready' AND j.source_kind = 'pdf'
             AND f.status = 'clean' AND f.sha256 IS NOT NULL AND (f.expires_at IS NULL OR f.expires_at > transaction_timestamp())
         `, [tenantId, formId, workspaceId, actor.id, actor.kind])
         return !!record && !!await findPdfOverlay(tx, kernel, tenantId)
@@ -74,7 +74,7 @@ export function createDigitizedOverlayRoutes({ kernel, storage, scanFiles }: {
       const [record] = await tx.query(`
         SELECT id, file_id AS "fileId", overlay_file_id AS "overlayFileId", result FROM core.ai_digitize_jobs
         WHERE tenant_id = $1 AND applied_form_id = $2 AND workspace_id = $3 AND requested_by = $4
-          AND requested_by_kind = $5 AND status = 'ready' FOR UPDATE
+          AND requested_by_kind = $5 AND status = 'ready' AND source_kind = 'pdf' FOR UPDATE
       `, [tenantId, formId, draft.workspaceId, actor.id, actor.kind])
       if (!record) throw new WfError('ai.not_found', 'The digitization job was not found')
       const { id, fileId, overlayFileId, result } = storedJob.parse(record)

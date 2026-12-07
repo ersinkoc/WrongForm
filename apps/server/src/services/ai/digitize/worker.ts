@@ -9,7 +9,8 @@ import { requireTenantJobPermissions } from '../../tenancy/job-identity.js'
 import type { createTenantAi } from '../tenant-ai.js'
 import type { BuilderAiEvent } from '../builder-loop.js'
 import { digitizePdfImages, prepareDigitizeProposal } from './generate.js'
-import { claimDigitizeJob, requireCleanDigitizeSource, writeDigitizeProgress } from './jobs.js'
+import { readDigitizeImagePage } from './image-sources.js'
+import { claimDigitizeJob, requireDigitizeJobSources, writeDigitizeProgress } from './jobs.js'
 import { readDigitizeSourceBytes } from './sources.js'
 
 const write = 'core.ai.digitize'
@@ -68,7 +69,7 @@ export function createDigitizeJobWorker({ database, kernel, storage, gateway }: 
     signal.throwIfAborted()
     const record = await database.withTenant(tenantId, tx => claimDigitizeJob(tx, job, attempt))
     if (!record) return
-    const { actor, workspaceId, fileId, mode, locale } = record
+    const { actor, workspaceId, fileId, sourceKind, mode, locale } = record
     const origin: Omit<FormScope, 'permissions'> = { tenantId, actor, requestId: id, locale, now: new Date() }
 
     async function checkAccess(tx: SqlExecutor) {
@@ -76,22 +77,27 @@ export function createDigitizeJobWorker({ database, kernel, storage, gateway }: 
       await requireAttempt(tx, job, attempt)
       const permissions = await requireTenantJobPermissions(database, tx, origin, requiredPermissions)
       const scope = { ...origin, permissions }
-      return { scope, source: await requireCleanDigitizeSource(tx, scope, workspaceId, fileId) }
+      return { scope, source: await requireDigitizeJobSources(tx, scope, workspaceId, id, { fileId, sourceKind }) }
     }
 
     try {
       if (!storage) throw new WfError('plugin.unavailable', 'Private storage is required for digitization')
       const prepared = await database.withTenant(tenantId, async tx => {
         const { scope, source } = await checkAccess(tx)
-        const rasterize = (await resolveDocumentProvider(tx, kernel, tenantId))?.rasterize
-        if (!rasterize) throw new WfError('plugin.unavailable', 'A private PDF renderer is required for digitization')
+        const rasterize = source.kind === 'pdf' ? (await resolveDocumentProvider(tx, kernel, tenantId))?.rasterize : undefined
+        if (source.kind === 'pdf' && !rasterize) throw new WfError('plugin.unavailable', 'A private PDF renderer is required for PDF digitization')
         const enabled = await kernel.enabledTenantPlugins(tenantId, tx)
         const [tenant] = await tx.query("SELECT settings ->> 'locale' AS locale FROM core.tenants WHERE id = $1", [tenantId])
         return { scope, source, rasterize, enabled, tenantLocale: localeSchema.safeParse(tenant?.locale).data ?? locale }
       })
+      const sourceFiles = prepared.source.kind === 'pdf' ? [prepared.source.file] : prepared.source.files
       const requireCurrentSource = async (tx: SqlExecutor) => {
         const { source } = await checkAccess(tx)
-        if (source.sha256 !== prepared.source.sha256) throw new WfError('conflict.stale', 'The source PDF has changed')
+        const current = source.kind === 'pdf' ? [source.file] : source.files
+        if (current.length !== sourceFiles.length || current.some((file, index) => {
+          const previous = sourceFiles[index]
+          return file.fileId !== previous?.fileId || file.sha256 !== previous.sha256 || file.mime !== previous.mime
+        })) throw new WfError('conflict.stale', 'The digitization sources have changed')
       }
       const guarded: Gateway = {
         async *chat(scope, input) {
@@ -101,9 +107,15 @@ export function createDigitizeJobWorker({ database, kernel, storage, gateway }: 
         },
       }
       await kernel.requests.run(prepared.scope, async () => {
-        const pdf = await readDigitizeSourceBytes(storage, prepared.source, signal)
-        await database.withTenant(tenantId, requireCurrentSource)
-        const images = await digitizePdfImages(pdf, prepared.rasterize, signal)
+        const { source, rasterize } = prepared
+        const images = []
+        if (source.kind === 'pdf' && rasterize) {
+          const pdf = await readDigitizeSourceBytes(storage, source.file, signal)
+          await database.withTenant(tenantId, requireCurrentSource)
+          images.push(...await digitizePdfImages(pdf, rasterize, signal))
+        } else if (source.kind === 'images') {
+          for (const file of source.files) images.push(await readDigitizeImagePage(storage, file, signal))
+        }
         const { extraction, events } = await prepareDigitizeProposal(guarded, kernel.registries, prepared.scope, images, {
           enabled: prepared.enabled, tenantLocale: prepared.tenantLocale, mode, locale, signal,
           onPage: ({ page, total }) => database.withTenant(tenantId, async tx => {

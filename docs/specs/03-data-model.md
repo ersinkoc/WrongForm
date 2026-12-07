@@ -556,8 +556,12 @@ core.ai_jobs (
 core.ai_digitize_jobs (
   id text PK, tenant_id text NOT NULL, workspace_id text NOT NULL, file_id text NOT NULL,
   requested_by text NOT NULL, requested_by_kind text NOT NULL, locale text NOT NULL, mode text NOT NULL,
-  status text NOT NULL, attempt_id text, revision bigint NOT NULL, processed_pages int NOT NULL, total_pages int,
+  source_kind text NOT NULL, status text NOT NULL, attempt_id text, revision bigint NOT NULL, processed_pages int NOT NULL, total_pages int,
   result jsonb, failure_code text, created_at timestamptz NOT NULL, completed_at timestamptz, applied_form_id text, overlay_file_id text
+)
+core.ai_digitize_image_pages (
+  tenant_id text NOT NULL, job_id text NOT NULL, position int NOT NULL, file_id text NOT NULL,
+  PRIMARY KEY (tenant_id, job_id, position), UNIQUE (tenant_id, job_id, file_id)
 )
 core.ai_usage (
   id text PK, tenant_id text NOT NULL, job_id text, feature text NOT NULL,

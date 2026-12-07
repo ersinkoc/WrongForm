@@ -5,11 +5,13 @@ import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { workspaceIdSchema } from '../../../api/schemas/tenant-workspaces.js'
 import { jsonResponse } from '../../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../../http/route.js'
+import { maxImagePixels, printImagePixels } from '../../documents/print-image-size.js'
 import { imageUploadParameters, readImageUpload } from '../../files/image-upload.js'
 import { storeOwnedUpload } from '../../files/owned-upload.js'
 import { privateFileHeaders } from '../../files/private-file-links.js'
 import { respondentFileIdSchema } from '../../files/tus-protocol.js'
 import type { UploadStorageSelection } from '../../files/upload-records.js'
+import { readVerifiedSourceBytes } from '../../files/verified-source.js'
 import { withFormScope } from '../../forms/form-access.js'
 import type { FormScope } from '../../forms/form-access.js'
 import { idempotencyKey, replayCreation } from '../../tenancy/creation-requests.js'
@@ -22,16 +24,34 @@ const storedImage = digitizeImageSource.extend({
   adapter: v.string().min(1), storageKey: v.string().min(1), sha256: v.string().regex(/^[0-9a-f]{64}$/u),
 })
 
-export async function readDigitizeImage(tx: SqlExecutor, scope: FormScope, workspaceId: string, fileId: string) {
+async function readDigitizeImages(tx: SqlExecutor, scope: FormScope, workspaceId: string, ids: readonly string[]) {
   await requireDigitizeWorkspace(tx, scope, workspaceId)
-  const [record] = await tx.query(`
+  const rows = await tx.query(`
     SELECT id AS "fileId", adapter, storage_key AS "storageKey", name, mime, size::float8 AS size, sha256, status
-    FROM core.files WHERE tenant_id = $1 AND owner_type = 'ai' AND owner_id = $2 AND id = $3
+    FROM core.files WHERE tenant_id = $1 AND owner_type = 'ai' AND owner_id = $2 AND id = ANY($3::text[])
       AND mime IN ('image/png','image/jpeg','image/webp') AND status IN ('clean','quarantined','rejected') AND sha256 IS NOT NULL
       AND size BETWEEN 1 AND $4 AND (expires_at IS NULL OR expires_at > transaction_timestamp())
-  `, [scope.tenantId, workspaceId, fileId, privateImageMaxBytes])
-  if (!record) throw new WfError('documents.not_found', 'The digitization image source was not found')
-  return storedImage.parse(record)
+    ORDER BY array_position($3::text[], id)
+  `, [scope.tenantId, workspaceId, ids, privateImageMaxBytes])
+  if (rows.length !== ids.length) throw new WfError('documents.not_found', 'A digitization image source was not found')
+  return rows.map(row => storedImage.parse(row))
+}
+
+export async function requireCleanDigitizeImages(tx: SqlExecutor, scope: FormScope, workspaceId: string, ids: readonly string[]) {
+  const images = await readDigitizeImages(tx, scope, workspaceId, ids)
+  if (images.some(({ status }) => status !== 'clean')) {
+    throw new WfError('conflict.digitize_source_not_clean', 'All source images must pass the file scan')
+  }
+  return images
+}
+
+export async function readDigitizeImagePage(storage: UploadStorageSelection, file: v.infer<typeof storedImage>, signal: AbortSignal) {
+  const data = await readVerifiedSourceBytes(storage, file, signal, 'image')
+  const pixels = printImagePixels(file.mime, data)
+  if (pixels <= 0 || pixels > maxImagePixels) {
+    throw new WfError('validation.digitize_source', 'Select still images of up to 8 million pixels per page')
+  }
+  return { type: 'image' as const, mime: file.mime, data }
 }
 
 export function createDigitizeImageRoutes({ kernel, storage, scanFiles }: {
@@ -69,7 +89,9 @@ export function createDigitizeImageRoutes({ kernel, storage, scanFiles }: {
     async handler({ params }) {
       const workspaceId = workspaceIdSchema.parse(params.id)
       const fileId = respondentFileIdSchema.parse(params.fileId)
-      const { name, size, mime, status } = await withScope((tx, scope) => readDigitizeImage(tx, scope, workspaceId, fileId))
+      const [source] = await withScope((tx, scope) => readDigitizeImages(tx, scope, workspaceId, [fileId]))
+      if (!source) throw new WfError('documents.not_found', 'The digitization image source was not found')
+      const { name, size, mime, status } = source
       return jsonResponse({ fileId, name, size, mime, status }, 200, privateFileHeaders)
     },
   }]

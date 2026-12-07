@@ -6,12 +6,11 @@ import { respondentFileIdSchema } from '../files/tus-protocol.js'
 import { uploadStorageFor } from '../files/upload-records.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
 import { isSubmissionFileField } from '../submissions/submission-files.js'
-import { printImageExtensions, printImageMimes, printImagePixels } from './print-image-size.js'
+import { maxImagePixels, printImageExtensions, printImageMimes, printImagePixels } from './print-image-size.js'
 
 const maxImageBytes = 4 * 1024 ** 2
 const maxAssetBytes = 12 * 1024 ** 2
 const maxHeaderLogoBytes = 160 * 1024
-const maxImagePixels = 8_000_000
 const maxAssetPixels = 16_000_000
 const maxImages = 32
 const imageMime = v.enum(printImageMimes)

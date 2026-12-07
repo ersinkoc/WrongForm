@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { bigint, check, foreignKey, index, integer, jsonb, text, unique, uniqueIndex } from 'drizzle-orm/pg-core'
+import { bigint, check, foreignKey, index, integer, jsonb, primaryKey, text, unique, uniqueIndex } from 'drizzle-orm/pg-core'
 import { forms } from './builder.js'
 import { core, tenantPolicy, timestamptz } from './common.js'
 import { tenants, workspaces } from './identity.js'
@@ -25,6 +25,7 @@ export const aiDigitizeJobs = core.table('ai_digitize_jobs', {
   completedAt: timestamptz('completed_at'),
   appliedFormId: text('applied_form_id'),
   overlayFileId: text('overlay_file_id'),
+  sourceKind: text('source_kind', { enum: ['pdf', 'images'] }).notNull().default('pdf'),
 }, table => [
   check('ai_digitize_jobs_id_check', sql`${table.id} ~ '^aij_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('ai_digitize_jobs_requested_by_kind_check', sql`${table.requestedByKind} IN ('user', 'apiKey')`),
@@ -54,8 +55,26 @@ export const aiDigitizeJobs = core.table('ai_digitize_jobs', {
   uniqueIndex('ai_digitize_jobs_applied_form_idx').on(table.tenantId, table.appliedFormId).where(sql`${table.appliedFormId} IS NOT NULL`),
   foreignKey({ name: 'ai_digitize_jobs_overlay_file_fkey', columns: [table.tenantId, table.overlayFileId],
     foreignColumns: [files.tenantId, files.id] }),
-  check('ai_digitize_jobs_overlay_file_check', sql`${table.overlayFileId} IS NULL OR ${table.appliedFormId} IS NOT NULL`),
+  check('ai_digitize_jobs_source_kind_check', sql`${table.sourceKind} IN ('pdf', 'images')`),
+  check('ai_digitize_jobs_overlay_file_check', sql`${table.overlayFileId} IS NULL OR (${table.sourceKind} = 'pdf' AND ${table.appliedFormId} IS NOT NULL)`),
   uniqueIndex('ai_digitize_jobs_overlay_file_idx').on(table.tenantId, table.overlayFileId).where(sql`${table.overlayFileId} IS NOT NULL`),
   index('ai_digitize_jobs_file_idx').on(table.tenantId, table.fileId),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const aiDigitizeImagePages = core.table('ai_digitize_image_pages', {
+  tenantId: text('tenant_id').notNull(),
+  jobId: text('job_id').notNull(),
+  position: integer('position').notNull(),
+  fileId: text('file_id').notNull(),
+}, table => [
+  primaryKey({ columns: [table.tenantId, table.jobId, table.position] }),
+  unique('ai_digitize_image_pages_tenant_id_job_id_file_id_key').on(table.tenantId, table.jobId, table.fileId),
+  check('ai_digitize_image_pages_position_check', sql`${table.position} BETWEEN 1 AND 10`),
+  foreignKey({ name: 'ai_digitize_image_pages_tenant_id_job_id_fkey', columns: [table.tenantId, table.jobId],
+    foreignColumns: [aiDigitizeJobs.tenantId, aiDigitizeJobs.id] }),
+  foreignKey({ name: 'ai_digitize_image_pages_tenant_id_file_id_fkey', columns: [table.tenantId, table.fileId],
+    foreignColumns: [files.tenantId, files.id] }),
+  index('ai_digitize_image_pages_file_idx').on(table.tenantId, table.fileId),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

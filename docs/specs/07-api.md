@@ -331,7 +331,7 @@ Yeni form dialogu yerel WrongForm JSON şemasını içe aktarabilir. Dosya boyut
 
 AI önerisinin kabulünde `from.aiProposal`, üretim olayındaki `base` ve `transaction` alanlarını taşır. `base` dil, mod ve başlangıç sayfası kimliğidir. `transaction` kaynağı `ai`, taban revizyonu 0 olur. Hedef çalışma alanında `forms:create` ve kuruluşta `ai:use` gerekir. Sunucu geçerli katalog, WFX ve hook sonucunu yeniden denetler. Form, işlem ve ters işlem satırları aynı transaction içinde yazılır. Onay değişirse veya doğrulama başarısız olursa form oluşmaz. Aynı yaratma isteği ve idempotency anahtarı tek form üretir. Yeni form dialogu, dil ve mod ile istem girilmesini, hazırlığın iptalini ve kayıttan önce gerçek alan önizlemesini sağlar. Onay başarılı olduğunda düzenleyici açılır. Bkz. [ADR 0291](../adr/0291-create-form-from-ai.md).
 
-PDF işinin kabulünde `from.digitizeJobId` kullanılır. Sunucu aynı kuruluş, çalışma alanı ve işi başlatan kimliğe ait hazır öneriyi güncel yetkilerle tekrar okur. Taslak ve kaynak bağlantısı aynı transaction'da saklanır. Önceden uygulanmış iş, aynı alanda okunabilir formu döndürür. Bkz. [ADR 0645](../adr/0645-digitize-form-source-link.md).
+Dijitalleştirme işinin kabulünde `from.digitizeJobId` kullanılır. Sunucu aynı kuruluş, çalışma alanı ve işi başlatan kimliğe ait hazır öneriyi güncel yetkilerle tekrar okur. Taslak ve kaynak bağlantısı aynı transaction'da saklanır. Önceden uygulanmış iş, aynı alanda okunabilir formu döndürür. Bkz. [ADR 0645](../adr/0645-digitize-form-source-link.md).
 
 Çoğaltma, kaynak formun kayıtlı taslak şemasını seçili hedefe kopyalar. Yanıt 201 ve yeni, sıfır revizyonlu taslağın ETag'idir. Başarılı istek aynı aktör ve `Idempotency-Key` ile tekrar okunabilir. Bkz. [ADR 0197](../adr/0197-duplicate-form-draft.md).
 
@@ -632,7 +632,7 @@ Toplu belge isteği tek bir formda 1–1.000 güncel yanıtı numara sırasıyla
 | `GET /api/v1/workspaces/:id/ai/digitize/sources/:fileId` | `ai:use` + `forms:create` — kaynak tarama durumu |
 | `POST /api/v1/workspaces/:id/ai/digitize/images` | `ai:use` + `forms:create` — özel PNG, JPEG veya WebP kaynağı |
 | `GET /api/v1/workspaces/:id/ai/digitize/images/:fileId` | `ai:use` + `forms:create` — görsel tarama durumu |
-| `POST /api/v1/ai/digitize` | `ai:use` + çalışma alanında `forms:create`. `{ workspaceId, fileId, locale, mode? }` → iş. |
+| `POST /api/v1/ai/digitize` | `ai:use` + çalışma alanında `forms:create`. `{ workspaceId, fileId, locale, mode? }` PDF işi veya `{ workspaceId, imageIds, locale, mode? }` görüntü işi. |
 | `GET /api/v1/ai/digitize/:id` | Aynı kimlik ve güncel çalışma alanı izinleriyle işin durumu ve varsa öneri. |
 | `GET /api/v1/ai/digitize/:id/events` | Aynı kimlik ve izinlerle sayfa ilerlemesi ve son durum SSE akışı. |
 | `POST /api/v1/forms/:id/ai/template` | Kuruluşta `ai:use` ve çalışma alanında `forms:read` ile `documents:manage`. `{ rev, locale, instruction }` → `{ rev, definition }`. |
@@ -650,7 +650,7 @@ Toplu belge isteği tek bir formda 1–1.000 güncel yanıtı numara sırasıyla
 
 Dijitalleştirme kaynağı `Content-Type: application/pdf`, kodlanmış `X-WF-Filename` ve `Idempotency-Key` ile 20 MiB'a kadar PDF alır. Başarılı yükleme `{ fileId, name, mime, size, status }` döndürür. Aynı çalışma alanına aynı anahtarla yapılan aynı istek önceki kaydı alır. Özel depo anahtarı yanıta eklenmez. Bkz. [ADR 0642](../adr/0642-private-digitize-pdf-source.md).
 
-Görüntü kaynağı 8 MiB'a kadar PNG, JPEG veya WebP alır. Özel görüntü yükleme akışı dosya türünü doğrular ve görsel üstverisini temizler. Yanıt dosya kimliği ve tarama durumunu taşır. Bkz. [ADR 0651](../adr/0651-private-digitize-images.md).
+Görüntü kaynağı 8 MiB'a kadar PNG, JPEG veya WebP alır. Özel görüntü yükleme akışı dosya türünü doğrular ve görsel üstverisini temizler. Yanıt dosya kimliği ve tarama durumunu taşır. Bkz. [ADR 0651](../adr/0651-private-digitize-images.md). Görüntü işi aynı çalışma alanına ait 1–10 ayrı temiz dosya kimliğini `imageIds` sırasıyla alır. Durağan sayfalar 8 milyon pikseli aşamaz. PDF işinde gereken özel renderer görüntü işinde kullanılmaz. Bkz. [ADR 0652](../adr/0652-ordered-digitization-image-jobs.md).
 
 Dijitalleştirme işi temiz kaynaktan açılır. `Idempotency-Key` ilk kabulün iş kimliğini döndürür ve `Location` durum adresini gösterir. Varsayılan mod `single` olur. Durum `queued`, `running`, `ready` veya `failed` olur. Yanıt artan `revision`, `processedPages` ve sayı bilindiğinde `totalPages` taşır. SSE akışı bağlanırken güncel durumu gönderir. `progress` olayı aynı durum ve ilerleme sayaçlarını taşır. Akış çalışma alanı kapsamını ve oturum ya da API anahtarını yeniden doğrular. Bir bağlantı en çok 25 saniye açık kalır. İstemci yeniden bağlandığında güncel sayfayı alır. Hazır öneri işi başlatan etkin kimliğe durum ucundan verilir. Kuruluş ve kimlik başına beş dakikada 30 iş isteği ve 60 akış bağlantısı kabul edilir. Hata, ham sağlayıcı metni olmadan ürün hata kodu taşır. Bkz. [ADR 0643](../adr/0643-queued-pdf-digitization.md).
 

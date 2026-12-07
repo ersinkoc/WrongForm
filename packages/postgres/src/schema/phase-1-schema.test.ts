@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { getTableConfig } from 'drizzle-orm/pg-core'
 import { expect, test } from 'vitest'
-import { accessLinks, aiDigitizeJobs, aiJobs, aiUsage, auditLog, exportSchedules, files, forms, memberships, outbox, phaseOneTables, phaseTwoTables, phaseThreeTables, phaseFourTables, phaseFiveTables, roles, secrets, workspaceGrants, workspaces } from '../index.js'
+import { accessLinks, aiDigitizeImagePages, aiDigitizeJobs, aiJobs, aiUsage, auditLog, exportSchedules, files, forms, memberships, outbox, phaseOneTables, phaseTwoTables, phaseThreeTables, phaseFourTables, phaseFiveTables, roles, secrets, workspaceGrants, workspaces } from '../index.js'
 
 const directory = new URL('../../../kernel/migrations/', import.meta.url)
 const migrations = readdirSync(directory).filter(name => name.endsWith('.sql')).sort()
@@ -17,7 +17,7 @@ test('all Drizzle tables have the same column names, types and nullability as th
     definitions.set(table, `${definitions.get(table) ?? ''}\n  ${column}`)
   }
   const runtimeTables = Object.values({ ...phaseOneTables, ...phaseTwoTables, ...phaseThreeTables, ...phaseFourTables, ...phaseFiveTables }).map(table => getTableConfig(table))
-  expect(runtimeTables).toHaveLength(70)
+  expect(runtimeTables).toHaveLength(71)
   expect(runtimeTables.map(table => table.name).sort()).toEqual([...definitions.keys()].sort())
   for (const table of runtimeTables) {
     const sql = definitions.get(table.name) ?? ''
@@ -39,7 +39,7 @@ test('all Drizzle tables have the same column names, types and nullability as th
 
 test('tenant references and null-safe global identities remain in the Drizzle schema', () => {
   for (const [table, target, column] of [
-    [accessLinks, forms, 'form_id'], [aiDigitizeJobs, forms, 'applied_form_id'], [aiDigitizeJobs, workspaces, 'workspace_id'], [aiDigitizeJobs, files, 'file_id'],
+    [accessLinks, forms, 'form_id'], [aiDigitizeImagePages, aiDigitizeJobs, 'job_id'], [aiDigitizeImagePages, files, 'file_id'], [aiDigitizeJobs, forms, 'applied_form_id'], [aiDigitizeJobs, workspaces, 'workspace_id'], [aiDigitizeJobs, files, 'file_id'],
     [aiUsage, aiJobs, 'job_id'], [exportSchedules, forms, 'form_id'], [memberships, roles, 'role_id'], [workspaces, workspaces, 'parent_id'], [workspaceGrants, workspaces, 'workspace_id'],
   ] as const) {
     const reference = getTableConfig(table).foreignKeys.map(key => key.reference()).find(key => key.foreignTable === target)

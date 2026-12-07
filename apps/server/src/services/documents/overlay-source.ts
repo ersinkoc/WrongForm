@@ -3,11 +3,10 @@ import { v } from '@oxog/vld'
 import { documentPdfSourceMaxBytes, documentPdfSourceSchema } from '@wrongform/builder-core/query'
 import { WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
-import { verifyAttachment } from '../exports/attachments.js'
 import { identifyUpload, UploadMediaMismatch } from '../files/sniff.js'
 import { readBoundedUpload } from '../files/tus-body.js'
 import { TusProtocolError, uploadFileNameSchema } from '../files/tus-protocol.js'
-import { uploadStorageFor } from '../files/upload-records.js'
+import { readVerifiedSourceBytes } from '../files/verified-source.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 
@@ -40,19 +39,8 @@ export async function readPdfSourceRecord(tx: SqlExecutor, tenantId: string, for
   return storedSource.parse(file)
 }
 
-export async function readPdfSourceBytes(storage: UploadStorageSelection, file: v.infer<typeof storedSource>, signal: AbortSignal) {
-  if (file.status !== 'clean') throw new WfError('documents.not_found', 'The PDF source is unavailable')
-  const driver = uploadStorageFor(storage, file.adapter)?.driver
-  if (!driver) throw new WfError('plugin.unavailable', 'Private PDF storage is unavailable')
-  signal.throwIfAborted()
-  if ((await driver.head(file.storageKey))?.size !== file.size) throw new WfError('documents.not_found', 'The PDF source is unavailable')
-  try {
-    const checked = verifyAttachment(await driver.get(file.storageKey), file, signal)
-    return new Uint8Array(await new Response(checked).arrayBuffer())
-  } catch {
-    signal.throwIfAborted()
-    throw new WfError('documents.not_found', 'The PDF source is unavailable')
-  }
+export function readPdfSourceBytes(storage: UploadStorageSelection, file: v.infer<typeof storedSource>, signal: AbortSignal) {
+  return readVerifiedSourceBytes(storage, file, signal, 'PDF')
 }
 
 function uploadName(header: string | null) {

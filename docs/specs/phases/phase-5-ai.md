@@ -109,7 +109,7 @@ Son altı turun öncesinde kalan görüşmeden, yeni soruyla ortak sözcükleri 
 
 #### a) Kağıttan dijitale (`digitize`)
 
-Girdi: PDF (≤ 20 sayfa), PNG/JPEG/WebP (≤ 10 görüntü) veya DOCX (sadece metin modu; OOXML'den kendi metin çıkarıcımız). PDF ilk olarak yetkili çalışma alanındaki özel kaynak deposuna alınır. Tarama etkinse temiz durumu beklenir. Bkz. [ADR 0642](../../adr/0642-private-digitize-pdf-source.md). PNG, JPEG ve WebP, aynı çalışma alanına ayrı görüntü kaynağı olarak alınır. Bkz. [ADR 0651](../../adr/0651-private-digitize-images.md).
+Girdi: PDF (≤ 20 sayfa), PNG/JPEG/WebP (≤ 10 görüntü) veya DOCX (sadece metin modu; OOXML'den kendi metin çıkarıcımız). PDF ilk olarak yetkili çalışma alanındaki özel kaynak deposuna alınır. Tarama etkinse temiz durumu beklenir. Bkz. [ADR 0642](../../adr/0642-private-digitize-pdf-source.md). PNG, JPEG ve WebP, aynı çalışma alanına ayrı görüntü kaynağı olarak alınır. Bkz. [ADR 0651](../../adr/0651-private-digitize-images.md). Görsel işler birden on sayfaya kadar ayrı dosya kimliğini seçilen sırada işler. Sayfalar durağan, en fazla 8 milyon pikseldir. Görüntü özeti ve kaynak yetkisi model erişiminden önce tekrar doğrulanır. Bkz. [ADR 0652](../../adr/0652-ordered-digitization-image-jobs.md).
 
 1. PDF → `rasterize` (150 dpi). Kaynak 20 sayfayı aşarsa raster oluşmaz. Yalnız uzun kenarı 2000 pikseli aşan sayfalar orantılı küçültülür. Bkz. [ADR 0637](../../adr/0637-digitize-pdf-rasterization-limits.md).
 2. Sayfa başına vision çağrısı; `responseFormat` JSON Schema (`toJSONSchema(PageExtraction)`):
@@ -633,10 +633,24 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T05n2 — On görüntüyü seçilen sırada dijitalleştir
 - [ ] Durum
-- Bağımlılık: P5-T05n1, P5-T05i
-- Referans: §2.4.a, ADR 0651
-- Dosyalar: görsel iş girdisi, sıralı kaynak kayıtları, işçi ve yönetim ekranı
+- Bağımlılık: P5-T05n3, P5-T05n4
+- Referans: §2.4.a, ADR 0651, ADR 0652
 - Kabul kriterleri: En çok 10 temiz görüntü ve seçilen sıra korunur. Başka çalışma alanının görüntüsü okunmaz. Görsel iş PDF renderer beklemeden ilerler.
+
+### P5-T05n3 — Sıralı görüntü işini API ve işçiye bağla
+- [x] Durum
+- Bağımlılık: P5-T05n1, P5-T05i
+- Referans: §2.4.a, `03 §8`, `07 §4.8`, ADR 0652
+- Dosyalar: iş girdisi, sıralı kaynak kayıtları, işçi, SDK ve PostgreSQL testi
+- Kabul kriterleri: 1–10 durağan görüntü kabul edilir. Sayfa sırası model isteği ve ilerlemede korunur. Çalışma alanı, izin ve temiz durum her kaynak için doğrulanır. PDF işleri önceki girdisini korur.
+- Doğrulama: PostgreSQL ve pg-boss ile ters sıradaki WebP ve PNG aynı sırada ulaştı. PDF renderer kapalıyken iş taslak üretti. Yabancı çalışma alanı, yinelenen kimlik ve iş sırasında yeniden karantinaya giren sayfa reddedildi. 13 PostgreSQL ve şema testi geçti.
+
+### P5-T05n4 — Yeni form penceresinde tarama sayfalarını sırala
+- [ ] Durum
+- Bağımlılık: P5-T05n3, P5-T05j
+- Referans: §2.4.a, ADR 0652
+- Dosyalar: yeni form penceresi, iş oturumu, yerelleştirme ve Chromium testi
+- Kabul kriterleri: Kullanıcı görüntü ekler, sayfa sırasını değiştirir, tarama ve iş ilerlemesini görür ve öneriyi taslak olarak açar. Dar ekranda sayfa sırası klavye ve dokunmayla yönetilebilir.
 
 ### P5-T06 — Doğal dilde kural ve ifade açıklayıcı
 - [ ] Durum

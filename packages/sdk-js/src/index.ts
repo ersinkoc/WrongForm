@@ -892,8 +892,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       const { documentPdfSourceSchema } = await import('@wrongform/schema/inbox')
       return json(send(resource(digitizeSources(workspaceId), fileId), 'GET', undefined, signal), documentPdfSourceSchema)
     },
-    startDigitizeJob: (input: { readonly workspaceId: string; readonly fileId: string; readonly locale: string; readonly mode?: 'single' | 'wizard' },
-      key: string, signal?: AbortSignal) => create('/ai/digitize', digitizeJobAccepted, input, key, signal),
+    startDigitizeJob: (input: { readonly workspaceId: string; readonly locale: string; readonly mode?: 'single' | 'wizard' } &
+      ({ readonly fileId: string; readonly imageIds?: never } | { readonly imageIds: readonly string[]; readonly fileId?: never }), key: string, signal?: AbortSignal) => create('/ai/digitize', digitizeJobAccepted, input, key, signal),
     digitizeJob: (id: string, signal?: AbortSignal) => json(send(resource('/ai/digitize', id), 'GET', undefined, signal), digitizeJobStatus),
     digitizeJobEvents: (id: string, signal?: AbortSignal) => send(`${resource('/ai/digitize', id)}/events`, 'GET', undefined, signal,
       { headers: { Accept: 'text/event-stream' } }),

@@ -74,18 +74,20 @@ export function createDigitizeJobRoutes({ kernel, authenticate, storageAvailable
 }): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
   return [jsonBodyRoute({
-    path: collection, method: 'post', operationId: 'startDigitizeJob', summary: 'Queue an unapplied form proposal from a private PDF',
+    path: collection, method: 'post', operationId: 'startDigitizeJob', summary: 'Queue an unapplied form proposal from a private document or scanned pages',
     authentication: 'required', parameters: [idempotencyKey], rateLimit: digitizeRate('digitize-job', 30),
     body: digitizeJobInput, maxBodyBytes: 4_096,
     responses: { 202: { description: 'Queued digitization', schema: digitizeJobAccepted, headers: { Location: v.string() } } },
   }, async ({ request }, input) => {
-    const { workspaceId, fileId, locale, mode } = input
+    const { workspaceId, locale, mode } = input
+    const source = 'fileId' in input ? input.fileId : input.imageIds
     const accepted = await withScope(async (tx, scope) => {
       await requireDigitizeWorkspace(tx, scope, workspaceId)
       return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'ai.digitize.job' },
-        request.headers.get('idempotency-key'), [workspaceId, fileId, locale, mode], digitizeJobAccepted, async () => {
-          if (!storageAvailable || !(await resolveDocumentProvider(tx, kernel, scope.tenantId))?.rasterize) {
-            throw new WfError('plugin.unavailable', 'Private storage and a PDF renderer are required for digitization')
+        request.headers.get('idempotency-key'), [workspaceId, source, locale, mode], digitizeJobAccepted, async () => {
+          if (!storageAvailable) throw new WfError('plugin.unavailable', 'Private storage is required for digitization')
+          if ('fileId' in input && !(await resolveDocumentProvider(tx, kernel, scope.tenantId))?.rasterize) {
+            throw new WfError('plugin.unavailable', 'A private PDF renderer is required for PDF digitization')
           }
           return enqueueDigitizeJob(tx, scope, input)
         })

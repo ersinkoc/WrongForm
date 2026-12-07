@@ -7,7 +7,7 @@ import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createWrongformKernel, eventEnvelopeSchema, EventProcessor, newId, runCoreMigrations } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
 import {
-  createDigitizeJobRoutes, createDigitizeJobWorker, createDigitizeSourceRoutes, createFormRoutes, createHttpApp, createLocalStorage,
+  createDigitizeImageRoutes, createDigitizeJobRoutes, createDigitizeJobWorker, createDigitizeSourceRoutes, createFormRoutes, createHttpApp, createLocalStorage,
   createTenantAuthenticator, registerDigitizeRequests, startDigitizeWorker,
 } from '@wrongform/server'
 import { createWrongformClient } from '@wrongform/sdk'
@@ -18,9 +18,11 @@ import { withTestDatabase } from './test-database.js'
 
 const pdf = Buffer.from('%PDF-1.7\nSynthetic blank form\n%%EOF\n')
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR42mNgAAAAAgABSM8CqAAAAABJRU5ErkJggg==', 'base64')
+const webp = Buffer.from('UklGRiQAAABXRUJQVlA4TBcAAAAvAkAAAA9wDLLr/D+Vfv5jCS84iOh/BAA=', 'base64')
+const scannedPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC', 'base64')
 const box = { x: 0.1, y: 0.3, w: 0.4, h: 0.2 }
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('digitizes a private PDF through the queue and stops model calls when the initiator loses access', async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('digitizes private PDF and ordered image jobs and rechecks access before each model call', async () => {
   await withTestDatabase(async ({ pool, url }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 109)
@@ -45,7 +47,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('digitizes a private PD
       VALUES ($1,$2,'local',$3,'Blank form.pdf','application/pdf',$4,$5,'clean','ai',$6)
     `, [fileId, tenantId, key, pdf.length, createHash('sha256').update(pdf).digest('hex'), workspaceId])
     const realKernel = await createWrongformKernel({ directory, database, plugins: [], hookLogger: { warn() {}, error() {} } })
-    const kernel = { ...realKernel, isCurrentPlugin: (id: string, candidate: string | null) => id === 'pdf-chromium' && candidate === 'digitize-pdf',
+    let pdfEnabled = true
+    const kernel = { ...realKernel, isCurrentPlugin: (id: string, candidate: string | null) => pdfEnabled && id === 'pdf-chromium' && candidate === 'digitize-pdf',
       enabledTenantPlugins: async () => new Set(['fixture-fields', 'pdf-chromium']) }
     const rasterize = vi.fn(async () => [1, 2].map(page => ({ page, widthPt: 595, heightPt: 842, png })))
     kernel.registries.pdfRenderers.registerForReload('pdf-chromium', {
@@ -60,12 +63,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('digitizes a private PD
     const tryNextPage = new AbortController()
     const enteringSecondPage = new AbortController()
     const modelCalls: string[] = []
+    const seenImages: { mime: string; sha256: string }[] = []
+    let quarantineImage: string | undefined
     let revoke = false
     const gateway = {
       async *chat(_scope: { tenantId: string }, input: AiChatRequest): AsyncGenerator<AiChunk> {
         modelCalls.push(input.feature)
         if (input.feature === 'digitize') {
           const content = input.messages[1]?.content
+          const image = typeof content !== 'string' ? content?.[1] : undefined
+          if (image?.type === 'image') seenImages.push({ mime: image.mime, sha256: createHash('sha256').update(image.data).digest('hex') })
+          if (quarantineImage) await pool.query("UPDATE core.files SET status = 'quarantined' WHERE tenant_id = $1 AND id = $2", [tenantId, quarantineImage])
           const instruction = typeof content !== 'string' ? content?.[0] : undefined
           const second = instruction?.type === 'text' && /^Extract page 2/u.test(instruction.text)
           if (second) {
@@ -113,7 +121,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('digitizes a private PD
         security: { requests: kernel.requests, publicUrl: origin, authenticate },
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
         routes: [...createFormRoutes(kernel), ...createDigitizeJobRoutes({ kernel, authenticate, storageAvailable: true }),
-          ...createDigitizeSourceRoutes({ kernel, storage, scanFiles: false })],
+          ...createDigitizeSourceRoutes({ kernel, storage, scanFiles: false }), ...createDigitizeImageRoutes({ kernel, storage, scanFiles: false })],
       })
       const fetch: typeof globalThis.fetch = async (input, init) => {
         const headers = new Headers(init?.headers)
@@ -183,6 +191,46 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('digitizes a private PD
       expect(await pool.query("SELECT source, kind FROM core.form_ops WHERE tenant_id = $1 AND form_id = $2", [tenantId, created.id]))
         .toEqual([{ source: 'ai', kind: 'node.insert' }])
 
+      pdfEnabled = false
+      const pngUpload = new File([scannedPng], 'page-one.png', { type: 'image/png' })
+      const webpUpload = new File([webp], 'page-two.webp', { type: 'image/webp' })
+      const firstImage = await client.uploadDigitizeImageSource(workspaceId, pngUpload, 'scan-png-first')
+      const secondImage = await client.uploadDigitizeImageSource(workspaceId, webpUpload, 'scan-webp-second')
+      const otherImage = await client.uploadDigitizeImageSource(foreignWorkspace, pngUpload, 'scan-other-workspace')
+      const scan = { workspaceId, locale: 'en', imageIds: [secondImage.fileId, firstImage.fileId] }
+      await expect(client.startDigitizeJob({ ...scan, imageIds: [firstImage.fileId, otherImage.fileId] }, 'scan-foreign'))
+        .rejects.toMatchObject({ status: 404 })
+      await expect(client.startDigitizeJob({ ...scan, imageIds: [firstImage.fileId, firstImage.fileId] }, 'scan-duplicate'))
+        .rejects.toMatchObject({ status: 422 })
+      const { id: scanned } = await client.startDigitizeJob(scan, 'scan-pages')
+      await expect(client.startDigitizeJob({ ...scan, imageIds: scan.imageIds.toReversed() }, 'scan-pages'))
+        .rejects.toMatchObject({ code: 'conflict.idempotency_key' })
+      expect(await pool.query(`SELECT position, file_id FROM core.ai_digitize_image_pages
+        WHERE tenant_id = $1 AND job_id = $2 ORDER BY position`, [tenantId, scanned])).toEqual([
+        { position: 1, file_id: secondImage.fileId }, { position: 2, file_id: firstImage.fileId },
+      ])
+      await dispatch(scanned)
+      await expect.poll(async () => {
+        if (workerError) throw workerError
+        return client.digitizeJob(scanned)
+      }, { timeout: 6_000 }).toMatchObject({ status: 'ready', processedPages: 2, totalPages: 2 })
+      expect(seenImages.slice(2)).toEqual([
+        { mime: 'image/webp', sha256: createHash('sha256').update(webp).digest('hex') },
+        { mime: 'image/png', sha256: createHash('sha256').update(scannedPng).digest('hex') },
+      ])
+      expect(rasterize).toHaveBeenCalledTimes(1)
+      expect((await client.createFormFromDigitize({ ...create, jobId: scanned }, 'apply-scan')).id).toBeDefined()
+
+      const { id: blocked } = await client.startDigitizeJob(scan, 'scan-changes')
+      quarantineImage = firstImage.fileId
+      await dispatch(blocked)
+      await expect.poll(() => pool.query('SELECT status, failure_code, result FROM core.ai_digitize_jobs WHERE tenant_id = $1 AND id = $2',
+        [tenantId, blocked]), { timeout: 6_000 }).toEqual([{ status: 'failed', failure_code: 'conflict.digitize_source_not_clean', result: null }])
+      expect(seenImages).toHaveLength(5)
+      await expect(client.digitizeJob(scanned)).rejects.toMatchObject({ code: 'conflict.digitize_source_not_clean' })
+      quarantineImage = undefined
+      pdfEnabled = true
+
       revoke = true
       const { id: revoked } = await client.startDigitizeJob(input, 'revoked-digitization')
       const revokedStream = await client.digitizeJobEvents(revoked)
@@ -191,7 +239,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('digitizes a private PD
         { timeout: 6_000 }).toEqual([{ status: 'failed', failure_code: 'auth.forbidden', result: null }])
       expect(await revokedStream.text()).toContain('event: error\ndata: {"code":"auth.forbidden"}')
       await expect(client.digitizeJob(revoked)).rejects.toMatchObject({ status: 403 })
-      expect(modelCalls).toEqual(['digitize', 'digitize', 'builder.generate', 'digitize'])
+      expect(modelCalls).toEqual(['digitize', 'digitize', 'builder.generate', 'digitize', 'digitize', 'builder.generate', 'digitize', 'digitize'])
     } finally {
       tryNextPage.abort()
       await stop?.()

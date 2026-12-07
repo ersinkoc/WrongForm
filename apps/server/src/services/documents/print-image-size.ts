@@ -1,3 +1,4 @@
+export const maxImagePixels = 8_000_000
 export const printImageMimes = ['image/png', 'image/jpeg', 'image/webp'] as const
 type PrintImageMime = typeof printImageMimes[number]
 
