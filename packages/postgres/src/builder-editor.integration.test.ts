@@ -274,12 +274,16 @@ async function checkLayoutHistory(page: Page, canvas: Locator, remote: ReturnTyp
     await expect.poll(async () => (await current()).rev).toBe(rev)
     return (await current()).schema
   }
-  const baseline = (await current()).rev
-  for (const title of ['Short text', 'Long text', 'Number', 'Amount of money', 'Rating', 'Website URL', 'Email address', 'Phone number', 'Switch', 'Consent checkbox']) {
-    await tools.getByRole('button', { name: `Add ${title}`, exact: true }).press('Enter')
+  let firstRev = (await current()).rev
+  const titles = ['Short text', 'Long text', 'Number', 'Amount of money', 'Rating', 'Website URL', 'Email address', 'Phone number', 'Switch', 'Consent checkbox']
+  for (const title of titles) {
+    const add = tools.getByRole('button', { name: `Add ${title}`, exact: true })
+    await browserExpect(add).toBeEnabled()
+    await add.press('Enter')
+    firstRev++
+    await expect.poll(async () => (await current()).rev).toBe(firstRev)
   }
-  const firstRev = baseline + 10n
-  const initial = await track(firstRev)
+  const initial = (await current()).schema
   const roots = initial.pages[0]?.children ?? []
   expect(roots).toHaveLength(10)
   const textId = roots[0] ?? expect.unreachable()
