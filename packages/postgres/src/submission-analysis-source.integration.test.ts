@@ -114,7 +114,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues a published ext
         }, { subject: { type: 'file', id: fileId } }))
         expect(await processor.consume(registrations.accepted.id, accepted)).toBe('consumed')
       }
-      expect([...jobs.values()]).toEqual([{ tenantId, submissionId, eventId: created.id, revision: '1', name: 'Invoice', fileId }])
+      expect([...jobs.values()]).toEqual([{ tenantId, submissionId, eventId: created.id, revision: '1', contentRevision: '1', name: 'Invoice', fileId }])
       const [job] = jobs.values()
       const modelJob = newId('aij')
       const chat = vi.fn(async function* (scope: { tenantId: string; requestId: string; requireResponsePrivacy?: boolean }, input: AiChatRequest): AsyncIterable<AiChunk> {

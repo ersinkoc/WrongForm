@@ -22,7 +22,7 @@ async function seedSummaryOrganization(pool: DatabasePool) {
   return { ...identity, masterKey, userId }
 }
 
-async function seedSummaryResponse(pool: DatabasePool, identity: Awaited<ReturnType<typeof seedSummaryOrganization>>, maxWords: number, automatic = false) {
+async function seedSummaryResponse(pool: DatabasePool, identity: Awaited<ReturnType<typeof seedSummaryOrganization>>, maxWords: number, automatic = false, applyAsTag = false) {
   const { tenantId, formId } = identity
   const versionId = newId('fv')
   const submissionId = newId('sub')
@@ -33,7 +33,7 @@ async function seedSummaryResponse(pool: DatabasePool, identity: Awaited<ReturnT
     [nodeId]: { id: nodeId, kind: 'field', type: `${plugin}/text`, typeVersion: 1, props: {}, layout: { span: 12 }, key: 'story' },
   }, settings: { ...schema.settings, ai: {
     summarize: { sources: ['story'], maxWords, autoRun: automatic },
-    ...(automatic && { classify: { sources: ['story'], autoRun: true, applyAsTag: false,
+    ...(automatic && { classify: { sources: ['story'], autoRun: true, applyAsTag,
       labels: [{ key: 'billing', description: 'Invoice requests' }] } }),
   } } }
   await pool.query(`INSERT INTO core.plugin_installations (plugin_id,version,status,trust,manifest)
@@ -139,9 +139,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes manual anal
       for (const [revision, summary, day] of [[null, 'Unknown revision', 1], ['1', 'Old revision', 2],
         ['2', 'Earlier summary', 3], ['2', 'Latest invoice summary', 4]] as const) {
         await pool.query(`
-          INSERT INTO core.submission_insights (id, tenant_id, submission_id, kind, data, model, job_id, response_revision, created_at)
-          VALUES ($1,$2,$3,'summary',$4,'fixture',$5,$6,$7)
-        `, [newId('job'), tenantId, submissionId, { summary }, newId('job'), revision, new Date(Date.UTC(2026, 9, day))])
+          INSERT INTO core.submission_insights (id, tenant_id, submission_id, kind, data, model, job_id, response_revision, created_at, content_revision)
+          VALUES ($1,$2,$3,'summary',$4,'fixture',$5,$6,$7,$8)
+        `, [newId('job'), tenantId, submissionId, { summary }, newId('job'), revision, new Date(Date.UTC(2026, 9, day)), revision === '2' ? '1' : null])
       }
       expect((await get(currentTag, false)).status).toBe(401)
       expect((await get(etag)).status).toBe(409)
@@ -153,6 +153,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes manual anal
       expect((await get(currentTag)).status).toBe(403)
       await permissions(['ai:use'])
       expect((await get(currentTag)).status).toBe(403)
+      await permissions(['ai:use', 'submissions:read'])
+      await pool.query('UPDATE core.submissions SET "values" = $3 WHERE tenant_id = $1 AND id = $2',
+        [tenantId, submissionId, { ...values, story: 'Need a revised invoice' }])
+      const updated = await get(responseEtag(submissionId, '3'))
+      expect(updated.status).toBe(200)
+      expect(await updated.json()).toEqual([])
     } finally { await kernel.stop() }
   })
 }, 30_000)
@@ -213,10 +219,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && Boolean(referenceMode
   }, 180_000,
 )
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues opted-in text analysis and persists only distinct current outcomes', async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([false, true])(
+  'queues distinct text analysis and applies an opted-in label without invalidating the summary (%s)', async applyAsTag => {
   await withTestDatabase(async ({ pool, url }) => {
     const identity = await seedSummaryOrganization(pool)
-    const fixture = await seedSummaryResponse(pool, identity, 8, true)
+    const fixture = await seedSummaryResponse(pool, identity, 8, true, applyAsTag)
     const { database, tenantId, submissionId } = fixture
     const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
     const queue = new PostgresJobQueue(url, () => {})
@@ -238,35 +245,53 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues opted-in text a
         SELECT data FROM pgboss.job WHERE data ->> 'eventId' = $1 ORDER BY data ->> 'kind' DESC
       `, [event.id])).map(row => row.data)
       expect(queued).toEqual(['summary', 'classification'].map(kind => ({
-        tenantId, submissionId, eventId: event.id, revision: '1', kind,
+        tenantId, submissionId, eventId: event.id, revision: '1', contentRevision: '1', kind,
       })))
       expect(JSON.stringify(queued)).not.toContain(values.story)
       const jobId = newId('aij')
+      const classificationJob = newId('aij')
+      const corrected = { ...values, story: 'Need a corrected invoice' }
       const chat = vi.fn(async function* (scope: { tenantId: string; requestId: string; requireResponsePrivacy?: boolean }, input: AiChatRequest): AsyncIterable<AiChunk> {
         expect(scope.tenantId).toBe(tenantId)
         expect(scope.requireResponsePrivacy).toBe(true)
         expect(input.responseData?.values).toEqual({ story: values.story })
-        if (input.feature === 'submission.classify') {
-          await pool.query('UPDATE core.submissions SET updated_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId])
-          yield { type: 'text', delta: '{"key":"billing","confidence":0.95}' }
-        } else {
-          await pool.query(`INSERT INTO core.ai_jobs (id, tenant_id, feature, request_id, provider, model, status, completed_at)
-            VALUES ($1,$2,$3,$4,'fixture/chat','fixture-model','completed',now())`, [jobId, tenantId, input.feature, scope.requestId])
-          yield { type: 'text', delta: '{"summary":"An invoice is needed."}' }
+        const classifying = input.feature === 'submission.classify'
+        if (classifying && !applyAsTag) {
+          await pool.query('UPDATE core.submissions SET "values" = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId, corrected])
         }
+        await pool.query(`INSERT INTO core.ai_jobs (id, tenant_id, feature, request_id, provider, model, status, completed_at)
+          VALUES ($1,$2,$3,$4,'fixture/chat','fixture-model','completed',now())`,
+        [classifying ? classificationJob : jobId, tenantId, input.feature, scope.requestId])
+        yield { type: 'text', delta: classifying ? '{"key":"billing","confidence":0.95}' : '{"summary":"An invoice is needed."}' }
         yield { type: 'done' }
       })
       const run = createSubmissionTextAnalysisJob({ database, kernel: fixtureKernel, gateway: { chat } })
       const signal = AbortSignal.timeout(10_000)
+      if (applyAsTag) {
+        await run(queued[1], signal)
+        await run({ tenantId, submissionId, eventId: event.id, revision: '1', kind: 'summary' }, signal)
+        expect(chat).toHaveBeenCalledTimes(1)
+        await run(queued[0], signal)
+      } else {
+        await run(queued[0], signal)
+        await run(queued[1], signal)
+      }
       await run(queued[0], signal)
-      await run(queued[0], signal)
-      await run(queued[1], signal)
       await run(queued[1], signal)
       expect(chat).toHaveBeenCalledTimes(2)
-      expect(await pool.query('SELECT kind, data, model, job_id, response_revision::text AS response_revision FROM core.submission_insights WHERE tenant_id = $1 AND submission_id = $2', [tenantId, submissionId]))
-        .toEqual([{ kind: 'summary', data: { summary: 'An invoice is needed.' }, model: 'fixture-model', job_id: jobId, response_revision: '1' }])
-      expect(await pool.query('SELECT tags, "values" FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId]))
-        .toEqual([{ tags: [], values }])
+      expect(await pool.query(`SELECT kind, data, job_id, content_revision::text AS content_revision, applied_by
+        FROM core.submission_insights WHERE tenant_id = $1 AND submission_id = $2 ORDER BY kind`, [tenantId, submissionId]))
+        .toEqual([
+          ...(applyAsTag ? [{ kind: 'classification', data: { key: 'billing', confidence: 0.95 },
+            job_id: classificationJob, content_revision: '1', applied_by: 'system' }] : []),
+          { kind: 'summary', data: { summary: 'An invoice is needed.' }, job_id: jobId, content_revision: '1', applied_by: null },
+        ])
+      expect(await pool.query(`SELECT tags, "values", revision::text AS revision, content_revision::text AS content_revision
+        FROM core.submissions WHERE tenant_id = $1 AND id = $2`, [tenantId, submissionId]))
+        .toEqual([{ tags: applyAsTag ? ['billing'] : [], values: applyAsTag ? values : corrected,
+          revision: '2', content_revision: applyAsTag ? '1' : '2' }])
+      expect(await pool.query(`SELECT actor, data FROM core.submission_events WHERE tenant_id = $1 AND submission_id = $2 AND type = 'tagged'`, [tenantId, submissionId]))
+        .toEqual(applyAsTag ? [{ actor: { type: 'system', id: null }, data: { added: ['billing'], removed: [] } }] : [])
     } finally {
       try { await queue.close() } finally { await kernel.stop() }
     }

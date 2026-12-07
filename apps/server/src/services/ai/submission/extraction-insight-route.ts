@@ -29,11 +29,11 @@ export function createSubmissionExtractionInsightRoute(kernel: Pick<WrongformKer
           SELECT jsonb_build_object('kind', i.kind, 'data', i.data) AS suggestion
           FROM core.submission_insights i
           JOIN core.submissions s ON s.tenant_id = i.tenant_id AND s.id = i.submission_id
-            AND s.revision = i.response_revision AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
+            AND s.content_revision = i.content_revision AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
           JOIN core.files f ON f.tenant_id = i.tenant_id AND f.id = i.source_file_id
             AND f.owner_type = 'submission' AND f.owner_id = s.id AND f.status = 'clean' AND f.sha256 = $6
             AND (f.expires_at IS NULL OR f.expires_at > transaction_timestamp())
-          WHERE i.tenant_id = $1 AND i.submission_id = $2 AND i.response_revision = $3::bigint
+          WHERE i.tenant_id = $1 AND i.submission_id = $2 AND s.revision = $3::bigint
             AND i.kind = 'extract' AND i.source_file_id = $4 AND i.data->>'name' = $5 AND i.source_sha256 = f.sha256
           ORDER BY i.created_at DESC, i.id DESC LIMIT 1
         `, [tenantId, submissionId, revision, fileId, name, analysis.file.sha256])

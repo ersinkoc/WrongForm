@@ -27,7 +27,7 @@ export function createSubmissionInsightsRoute(kernel: Pick<WrongformKernel, 'eve
             SELECT jsonb_agg(jsonb_build_object('kind', result.kind, 'data', result.data) ORDER BY result.kind)
             FROM (
               SELECT DISTINCT ON (i.kind) i.kind, i.data FROM core.submission_insights i
-              WHERE i.tenant_id = $1 AND i.submission_id = s.id AND i.response_revision = s.revision
+              WHERE i.tenant_id = $1 AND i.submission_id = s.id AND i.content_revision = s.content_revision
                 AND i.kind IN ('summary', 'classification')
               ORDER BY i.kind, i.created_at DESC, i.id DESC
             ) result

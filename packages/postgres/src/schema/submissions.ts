@@ -30,11 +30,13 @@ export const submissions = core.table('submissions', {
   verifiedEmailHash: text('verified_email_hash'),
   verifiedPhoneHash: text('verified_phone_hash'),
   revision: bigint('revision', { mode: 'bigint' }).notNull().default(1n),
+  contentRevision: bigint('content_revision', { mode: 'bigint' }).notNull().default(1n),
 }, table => [
   check('submissions_id_check', sql`${table.id} ~ '^sub_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('submissions_number_check', sql`${table.number} BETWEEN 1 AND 9007199254740991`),
   check('submissions_status_check', sql`${table.status} <> ''`),
   check('submissions_revision_check', sql`${table.revision} > 0`),
+  check('submissions_content_revision_check', sql`${table.contentRevision} > 0`),
   check('submissions_values_check', sql`jsonb_typeof(${table.values}) = 'object'`),
   check('submissions_meta_check', sql`jsonb_typeof(${table.meta}) = 'object'`),
   check('submissions_verified_email_hash_check', sql`${table.verifiedEmailHash} ~ '^[0-9a-f]{64}$'`),

@@ -101,7 +101,7 @@ core.submission_insights (
   id text PK, tenant_id text NOT NULL, submission_id text NOT NULL,
   kind text NOT NULL CHECK (kind IN ('extract','summary','classification')),
   data jsonb NOT NULL, model text NOT NULL, job_id text NOT NULL,
-  response_revision bigint, source_file_id text, source_sha256 text,
+  response_revision bigint, content_revision bigint, source_file_id text, source_sha256 text,
   applied_at timestamptz, applied_by text, created_at timestamptz NOT NULL DEFAULT now()
 )
 ```
@@ -210,7 +210,7 @@ interface FormAiSettings {
 - `autoRun`: `submission.created` olayında iş kuyruğa; değilse inbox'ta düğme. Özet ve sınıflandırma işlerinde yalnız kimlikler, tür ve yanıt revizyonu taşınır. Sonuç aynı revizyona bağlı, gerçek model makbuzuyla saklanır. Bkz. [ADR 0716](../../adr/0716-automatic-submission-text-analysis.md).
 - **Extract:** kaynak dosya (PDF/görüntü) vision ile işlenir, hedef alanların tip `valueSchema`'sına uyan değerler çıkarılır; sonuç `submission_insights`; `autoApply: false` ise inbox'ta "öneriyi uygula" (admin düzenlemesi olarak kaydedilir, P3-T09 akışı). Otomatik planda her temiz ek ayrı incelenir. Gönderimden sonra taraması tamamlanan dosyalar da özgün yayınla sıraya alınır. Bkz. [ADR 0718](../../adr/0718-automatic-private-document-extraction.md).
 - **Summarize:** uzun metin cevapları + (varsa) dosya metinleri → `maxWords` özet; inbox detayında gösterilir.
-- **Classify:** tek etiket + güven puanı; `applyAsTag` ise etiket eklenir; Faz 6'da workflow koşullarında `$submission.ai.classification` olarak kullanılabilir.
+- **Classify:** tek etiket + güven puanı; `applyAsTag` ise etiket eklenir; Faz 6'da workflow koşullarında `$submission.ai.classification` olarak kullanılabilir. Otomatik etiket, özet ve belge analizinin aynı içerik revizyonunda kullanılmasını engellemez. Yanıt değerleri değişirse önceki içerik sonuçları kullanılmaz. Bkz. [ADR 0720](../../adr/0720-analysis-content-revision-and-tags.md).
 - PII koruması (§2.2) bu özelliklerde zorunlu olarak devrededir. Yanıt analizi sunucuda koruma gerektiren kapsamla çalışır. `block` aynen uygulanır. Eski ayar `off` veya eksikse maskeleme kullanılır. Görüntü içeren analiz bu kipte yerel model ister. Bkz. [ADR 0661](../../adr/0661-submission-analysis-required-privacy.md).
 
 Özet ve sınıflandırma için metin çözümleyici bağlı yayındaki yapılandırılmış kök alanları etkin alan tipleriyle eşleştirir. Dolu metin değerleri yalnız korumalı yanıt yükünde iletilir. Hassas veya alan tipi PII bildiren her değer bu yükte işaretlenir. Yanıt verisi 32 KiB ve yapılandırılmış model çıktısı 16 KiB ile sınırlıdır. Özet belirlenen azami kelime sayısını aşamaz. Sınıflandırma tek bir kayıtlı etiket anahtarı ve 0–1 güven puanı döndürür. Bkz. [ADR 0659](../../adr/0659-submission-text-analysis.md).
@@ -1346,6 +1346,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: geçerli belge önerisi rotası, yönetim SDK’sı, inbox analiz ve yanıt düzenleyicisi ile testler
 - Kabul kriterleri: Yalnız aynı revizyon, plan, temiz ek ve dosya özetiyle eşleşen kayıt görüntülenir. Düzenleme yetkisi olan kullanıcı öneriyi mevcut yanıt düzenleyicisine aktarır. Yalnız Kaydet yanıtı değiştirir. Modeli yeniden çalıştırma ve geçici önizleme ayrı kullanılabilir.
 - Doğrulama: PostgreSQL’de erişim, yanlış ek, eski revizyon ve değişen dosya özeti sınandı. 390 piksel Chromium koşusunda kayıtlı öneri, geçici önizleme ve düzenleme erişimi dahil 15 test geçti.
+
+### P5-T10u — Otomatik sınıflandırma etiketini güvenli biçimde ekle
+- [x] Durum
+- Bağımlılık: P5-T10q, P5-T10s
+- Referans: §2.3, §2.4.f, ADR 0720
+- Dosyalar: yanıt içerik revizyonu migration’ı, otomatik analiz çalıştırıcısı, sonuç okuma rotası ve PostgreSQL testleri
+- Kabul kriterleri: Yalnız yayında otomatik etiket seçilmişse geçerli sınıflandırma bir kez sistem etiketi ekler. Etiket sınırı, mevcut etiketler ve yanıt izinleri korunur. Durum veya etiket değişikliği bekleyen içerik analizini bozmaz. Değişen içerik, eski işi ve öneriyi geçersiz kılar. Eski istemcilerin ETag denetimi sürer.
+- Doğrulama: PostgreSQL’de seçili otomatik etiket, tek olay, eski iş uyumluluğu, içerik değişikliği ve etiket sonrasında bekleyen özet dahil 15 odaklı test geçti.
 
 ### P5-T11 — Veriye soru sorma
 - [x] Durum

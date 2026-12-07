@@ -38,7 +38,7 @@ export interface SubmissionValueEdit {
   readonly changes: readonly SubmissionValueChange[]
 }
 
-type SubmissionChangeScope = Pick<FormScope, 'tenantId'> & { readonly actor: FormScope['actor'] | { readonly kind: 'respondent'; readonly id: string } }
+type SubmissionChangeScope = Pick<FormScope, 'tenantId'> & { readonly actor: FormScope['actor'] | { readonly kind: 'respondent'; readonly id: string } | { readonly kind: 'system'; readonly id: null } }
 
 export async function writeSubmissionChanges(tx: OutboxTransaction, scope: SubmissionChangeScope, formId: string, row: Metadata,
   changes: readonly MetadataChange[], edit?: SubmissionValueEdit) {

@@ -1,8 +1,8 @@
 import { v } from '@oxog/vld'
 import { migrateSchema, newId, stableJobId, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, EventConsumers, PluginJobQueue, SqlExecutor, WorkerJobQueue, WrongformKernel } from '@wrongform/kernel'
-import { submissionIdSchema } from '@wrongform/builder-core/query'
-import { submissionRevisionSchema } from '../../submissions/metadata.js'
+import { submissionIdSchema, submissionTagsSchema } from '@wrongform/builder-core/query'
+import { submissionMetadataRow, submissionRevisionSchema, writeSubmissionChanges } from '../../submissions/metadata.js'
 import { pinnedSubmissionPlugins } from '../../submissions/submission-engine.js'
 import type { createTenantAi } from '../tenant-ai.js'
 import { completedAnalysisAttempt, startAutomaticAnalysisWorker } from './automatic-worker.js'
@@ -12,14 +12,15 @@ const queueName = 'core.ai.analyzeSubmissionText'
 const jobPayload = v.strictObject({
   tenantId: tenantIdSchema, submissionId: submissionIdSchema,
   eventId: v.string().regex(/^evt_[0-9A-HJKMNP-TV-Z]{26}$/u),
-  revision: submissionRevisionSchema, kind: v.enum(['summary', 'classification']),
+  revision: submissionRevisionSchema, contentRevision: submissionRevisionSchema.exactOptional(), kind: v.enum(['summary', 'classification']),
 })
 type Job = v.infer<typeof jobPayload>
 type Gateway = Pick<ReturnType<typeof createTenantAi>, 'chat'>
-type Kernel = Pick<WrongformKernel, 'registries' | 'requests' | 'isCurrentPlugin'>
-const revision = v.strictObject({ revision: submissionRevisionSchema, schema: v.unknown() })
+type Kernel = Pick<WrongformKernel, 'events' | 'registries' | 'requests' | 'isCurrentPlugin'>
+const revision = v.strictObject({ revision: submissionRevisionSchema, contentRevision: submissionRevisionSchema, schema: v.unknown() })
 const response = v.strictObject({
   schema: v.unknown(), values: v.record(v.unknown()), pluginLock: v.record(v.string()),
+  contentRevision: submissionRevisionSchema, formId: v.string(), metadata: submissionMetadataRow,
 })
 
 const liveSubmission = `
@@ -39,13 +40,13 @@ export function registerSubmissionTextAnalysisRequests(consumers: EventConsumers
   return consumers.registerCore('submission.created', 'queue-submission-text-analysis', async ({ id: eventId, tenantId, subject }, { transaction, signal }) => {
     if (!tenantId || subject.type !== 'submission') return
     const submissionId = submissionIdSchema.parse(subject.id)
-    const [raw] = await transaction.query(`SELECT s.revision::text AS revision, fv.schema ${liveSubmission}`, [tenantId, submissionId, eventId])
+    const [raw] = await transaction.query(`SELECT s.revision::text AS revision, s.content_revision::text AS "contentRevision", fv.schema ${liveSubmission}`, [tenantId, submissionId, eventId])
     if (!raw) return
     const saved = revision.parse(raw)
     const publication = migrateSchema(saved.schema)
     if (!publication.success) return
     const settings = publication.data.settings.ai
-    const common = { tenantId, submissionId, eventId, revision: saved.revision }
+    const common = { tenantId, submissionId, eventId, revision: saved.revision, contentRevision: saved.contentRevision }
     const jobs: Job[] = []
     if (settings?.summarize?.autoRun) jobs.push(jobPayload.parse({ ...common, kind: 'summary' }))
     if (settings?.classify?.autoRun) jobs.push(jobPayload.parse({ ...common, kind: 'classification' }))
@@ -59,21 +60,23 @@ export function registerSubmissionTextAnalysisRequests(consumers: EventConsumers
 }
 
 async function currentResponse(tx: SqlExecutor, job: Job, insightId: string, lock = false) {
-  const { tenantId, submissionId, eventId, revision, kind } = job
+  const { tenantId, submissionId, eventId, revision, contentRevision, kind } = job
   const [raw] = await tx.query(`
-    SELECT fv.schema, s."values", fv.plugin_lock AS "pluginLock" ${liveSubmission}
-      AND s.revision = $4::bigint
+    SELECT fv.schema, s."values", fv.plugin_lock AS "pluginLock", s.form_id AS "formId", s.content_revision::text AS "contentRevision",
+      jsonb_build_object('id', s.id, 'status', s.status, 'assigneeId', s.assignee_id, 'tags', s.tags) AS metadata
+    ${liveSubmission}
+      AND (s.content_revision = $6::bigint OR ($6::bigint IS NULL AND s.revision = $4::bigint))
       AND NOT EXISTS (SELECT 1 FROM core.submission_insights i WHERE i.tenant_id = $1 AND i.id = $5)
-    ${lock ? 'FOR SHARE OF t, f, w, s' : ''}
-  `, [tenantId, submissionId, eventId, revision, insightId])
+    ${lock ? 'FOR SHARE OF t, f, w FOR NO KEY UPDATE OF s' : ''}
+  `, [tenantId, submissionId, eventId, revision, insightId, contentRevision ?? null])
   if (!raw) return
-  const { schema: source, values, pluginLock } = response.parse(raw)
+  const { schema: source, ...current } = response.parse(raw)
   const publication = migrateSchema(source)
   if (!publication.success) return
   const schema = publication.data
   const settings = schema.settings.ai
   if (!(kind === 'summary' ? settings?.summarize?.autoRun : settings?.classify?.autoRun)) return
-  return { schema, values, pluginLock }
+  return { schema, ...current }
 }
 
 const skipped = new Set([
@@ -87,6 +90,8 @@ export function createSubmissionTextAnalysisJob({ database, kernel, gateway }: {
   readonly kernel: Kernel
   readonly gateway: Gateway
 }) {
+  const outbox = kernel.events.outbox
+  if (!outbox) throw new WfError('event.outbox_unavailable', 'Automatic submission analysis requires a transactional outbox')
   return async (input: unknown, signal: AbortSignal) => {
     const job = jobPayload.parse(input)
     const { tenantId, submissionId, eventId, kind } = job
@@ -122,10 +127,21 @@ export function createSubmissionTextAnalysisJob({ database, kernel, gateway }: {
         const feature = kind === 'summary' ? 'submission.summarize' : 'submission.classify'
         const receipt = await completedAnalysisAttempt(tx, tenantId, requestId, feature)
         signal.throwIfAborted()
-        await tx.query(`
-          INSERT INTO core.submission_insights (id, tenant_id, submission_id, kind, data, model, job_id, response_revision)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (id) DO NOTHING
-        `, [insightId, tenantId, submissionId, kind, result.data, receipt.model, receipt.id, job.revision])
+        const { metadata } = current
+        const tag = result.kind === 'classification' && current.schema.settings.ai?.classify?.applyAsTag ? result.data.key : undefined
+        const addTag = tag && !metadata.tags.includes(tag) && submissionTagsSchema.safeParse([...metadata.tags, tag]).success
+        const appliedAt = addTag ? new Date() : null
+        const [inserted] = await tx.query(`
+          INSERT INTO core.submission_insights (
+            id, tenant_id, submission_id, kind, data, model, job_id, response_revision, content_revision, applied_at, applied_by
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (id) DO NOTHING RETURNING id
+        `, [insightId, tenantId, submissionId, kind, result.data, receipt.model, receipt.id, job.revision, current.contentRevision,
+          appliedAt, addTag ? 'system' : null])
+        if (inserted && tag && addTag) {
+          const transaction = outbox.bind(tx, origin)
+          await writeSubmissionChanges(transaction, { tenantId, actor: { kind: 'system', id: null } }, current.formId, metadata,
+            [{ type: 'tagged', data: { added: [tag], removed: [] } }])
+        }
       })
     } catch (error) {
       signal.throwIfAborted()

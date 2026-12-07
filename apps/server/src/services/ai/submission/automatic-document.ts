@@ -19,7 +19,7 @@ const subject = v.strictObject({
   tenantId: tenantIdSchema, submissionId: submissionIdSchema, eventId: eventIdSchema.nullable(),
 })
 const jobPayload = subject.extend({
-  eventId: eventIdSchema, name: v.string().min(1).max(128), fileId: fileIdSchema, revision: submissionRevisionSchema,
+  eventId: eventIdSchema, name: v.string().min(1).max(128), fileId: fileIdSchema, revision: submissionRevisionSchema, contentRevision: submissionRevisionSchema.exactOptional(),
 })
 type Subject = v.infer<typeof subject>
 type Job = v.infer<typeof jobPayload>
@@ -27,14 +27,14 @@ type Gateway = Pick<ReturnType<typeof createTenantAi>, 'chat'>
 type Kernel = Pick<WrongformKernel, 'registries' | 'requests' | 'isCurrentPlugin'>
 type Source = Awaited<ReturnType<typeof readSubmissionDocumentSource>>
 const stored = v.strictObject({
-  formId: v.string(), versionId: v.string(), workspaceId: v.string(), revision: submissionRevisionSchema,
+  formId: v.string(), versionId: v.string(), workspaceId: v.string(), revision: submissionRevisionSchema, contentRevision: submissionRevisionSchema,
   eventId: eventIdSchema, schema: v.unknown(), values: v.record(v.unknown()), pluginLock: v.record(v.string()),
 })
 
 async function currentPublication(tx: SqlExecutor, { tenantId, submissionId, eventId }: Subject, lock = false) {
   const [raw] = await tx.query(`
     SELECT s.form_id AS "formId", s.form_version_id AS "versionId", f.workspace_id AS "workspaceId",
-      s.revision::text AS revision, fv.schema, s."values", fv.plugin_lock AS "pluginLock", e.id AS "eventId"
+      s.revision::text AS revision, s.content_revision::text AS "contentRevision", fv.schema, s."values", fv.plugin_lock AS "pluginLock", e.id AS "eventId"
     FROM core.submissions s
     JOIN core.tenants t ON t.id = s.tenant_id AND t.status = 'active'
     JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL AND f.status <> 'archived'
@@ -68,7 +68,7 @@ async function schedule(tx: SqlExecutor, queue: Pick<PluginJobQueue, 'send'>, si
     for (const attachment of attachments) {
       const file = fileRefSchema.safeParse(attachment).data
       if (!file || (acceptedFile && file.fileId !== acceptedFile)) continue
-      const parsed = jobPayload.safeParse({ ...input, eventId: current.eventId, revision: current.revision, name: plan.name, fileId: file.fileId })
+      const parsed = jobPayload.safeParse({ ...input, eventId: current.eventId, revision: current.revision, contentRevision: current.contentRevision, name: plan.name, fileId: file.fileId })
       if (!parsed.success) continue
       const job = parsed.data
       try {
@@ -132,7 +132,8 @@ export function createSubmissionDocumentAnalysisJob({ database, kernel, gateway,
     signal.throwIfAborted()
     const load = async (tx: SqlExecutor, lock = false) => {
       const current = await currentPublication(tx, job, lock)
-      if (!current || current.revision !== job.revision) return
+      if (!current) return
+      if (job.contentRevision ? current.contentRevision !== job.contentRevision : current.revision !== job.revision) return
       const [completed] = await tx.query('SELECT id FROM core.submission_insights WHERE tenant_id = $1 AND id = $2', [tenantId, id])
       if (completed) return
       const plans = current.schema.settings.ai?.extract?.filter(plan => plan.name === name)
@@ -140,7 +141,7 @@ export function createSubmissionDocumentAnalysisJob({ database, kernel, gateway,
       if (!plan?.autoRun) return
       const enabled = await pinnedSubmissionPlugins(tx, { link: { tenantId }, form: { pluginLock: current.pluginLock } }, kernel)
       const source = await readSubmissionDocumentSource(tx, current, plan.sourceFileKey, fileId, lock)
-      return { schema: current.schema, enabled, source, sourceFileKey: plan.sourceFileKey }
+      return { schema: current.schema, enabled, source, sourceFileKey: plan.sourceFileKey, contentRevision: current.contentRevision }
     }
     try {
       const ready = await database.withTenant(tenantId, async tx => {
@@ -179,9 +180,9 @@ export function createSubmissionDocumentAnalysisJob({ database, kernel, gateway,
         const receipt = await completedAnalysisAttempt(tx, tenantId, requestId, 'submission.extract')
         signal.throwIfAborted()
         await tx.query(`
-          INSERT INTO core.submission_insights (id,tenant_id,submission_id,kind,data,model,job_id,response_revision,source_file_id,source_sha256)
-          VALUES ($1,$2,$3,'extract',$4,$5,$6,$7,$8,$9) ON CONFLICT (id) DO NOTHING
-        `, [id, tenantId, submissionId, result.data, receipt.model, receipt.id, job.revision, fileId, current.source.sha256])
+          INSERT INTO core.submission_insights (id,tenant_id,submission_id,kind,data,model,job_id,response_revision,source_file_id,source_sha256,content_revision)
+          VALUES ($1,$2,$3,'extract',$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (id) DO NOTHING
+        `, [id, tenantId, submissionId, result.data, receipt.model, receipt.id, job.revision, fileId, current.source.sha256, current.contentRevision])
       })
     } catch (error) {
       signal.throwIfAborted()
