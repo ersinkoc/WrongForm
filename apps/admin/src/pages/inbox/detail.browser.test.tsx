@@ -579,6 +579,11 @@ test('previews authorized analysis with the current response revision and clean 
   const unrelatedFile = 'fil_' + '6'.repeat(26)
   const address = '/api/v1/submissions/' + id
   const requested: { readonly kind: string; readonly name?: string; readonly fileId?: string; readonly etag: string | null }[] = []
+  const failures = [
+    { code: 'ai.provider_failed', status: 502, message: 'The model could not finish the analysis. Try running it again.' },
+    { code: 'quota.ai_tokens', status: 402, message: 'This organization has reached its AI usage limit.' },
+    { code: 'validation.ai_request', status: 400, message: 'Check that the configured fields contain usable data or choose another verified attachment.' },
+  ]
   let stale = true
   let snapshots = 0
   let inFlight: AbortSignal | undefined
@@ -591,7 +596,11 @@ test('previews authorized analysis with the current response revision and clean 
         stale = false
         return Response.json({ code: 'conflict.stale' }, { status: 409 })
       }
-      if (input.kind === 'classification') return Response.json({ kind: 'classification', data: { key: 'billing', confidence: 0.94 } })
+      if (input.kind === 'classification') {
+        const failure = failures.shift()
+        if (failure) return Response.json({ code: failure.code }, { status: failure.status })
+        return Response.json({ kind: 'classification', data: { key: 'billing', confidence: 0.94 } })
+      }
       if (input.kind === 'extract') return Response.json({ kind: 'extract', data: { name: 'Invoice', values: { title: 'Extracted reference' } } })
       inFlight = init?.signal ?? undefined
       return new Promise((_resolve, reject) => {
@@ -628,8 +637,16 @@ test('previews authorized analysis with the current response revision and clean 
     expect(requested).toHaveLength(0)
     await dialog.getByRole('button', { name: 'Summarize' }).click()
     await expect.element(dialog.getByRole('alert')).toBeVisible()
+    const classify = dialog.getByRole('button', { name: 'Classify' })
+    await expect.element(classify).toBeDisabled()
     await dialog.getByRole('button', { name: 'Reload response' }).click()
-    await dialog.getByRole('button', { name: 'Classify' }).click()
+    for (const { message } of [...failures]) {
+      await classify.click()
+      await expect.element(dialog.getByRole('alert')).toHaveTextContent(message)
+      await expect.element(dialog.getByRole('button', { name: 'Reload response' })).not.toBeInTheDocument()
+      await expect.element(classify).toBeEnabled()
+    }
+    await classify.click()
     const preview = dialog.getByRole('region', { name: 'Analysis preview' })
     await expect.element(preview.getByText('billing', { exact: true })).toBeVisible()
     await expect.element(preview.getByText('94% confidence', { exact: false })).toBeVisible()
@@ -642,7 +659,8 @@ test('previews authorized analysis with the current response revision and clean 
     await expect.element(preview.getByText('Original request', { exact: true })).toBeVisible()
     await expect.element(preview.getByText('Extracted reference', { exact: true })).toBeVisible()
     expect(requested).toEqual([
-      { kind: 'summary', etag: etags[0] }, { kind: 'classification', etag: etags[1] },
+      { kind: 'summary', etag: etags[0] },
+      ...Array.from({ length: 4 }, () => ({ kind: 'classification', etag: etags[1] })),
       { kind: 'extract', name: 'Invoice', fileId: relatedFile, etag: etags[1] },
     ])
     await dialog.getByRole('button', { name: 'Summarize' }).click()

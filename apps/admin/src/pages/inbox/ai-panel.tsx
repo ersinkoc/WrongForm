@@ -1,3 +1,4 @@
+import { WrongformApiError } from '@wrongform/sdk'
 import type { SubmissionAnalysisPreview, SubmissionAnalysisPreviewRequest, SubmissionDetail } from '@wrongform/sdk'
 import { Button, Field, Select } from '@wrongform/ui'
 import { useEffect, useRef, useState } from 'react'
@@ -23,6 +24,12 @@ export function AiPanel({ detail, etag, onReload }: { readonly detail: Submissio
   const { locale, t } = useMessages()
   const client = useApi()
   const action = useAction()
+  const errorCode = action.error instanceof WrongformApiError ? action.error.code : undefined
+  const stale = errorCode === 'conflict.stale'
+  const analyzingDisabled = action.busy || stale
+  const explanation = errorCode === 'ai.provider_failed' ? t('inbox.analysisModelFailed') :
+    errorCode === 'validation.ai_request' ? t('inbox.analysisInvalidInput') :
+      errorCode === 'quota.ai_tokens' ? t('inbox.ask.quota') : undefined
   const [preview, setPreview] = useState<SubmissionAnalysisPreview>()
   const documents = eligibleDocuments(detail)
   const [documentKey, setDocumentKey] = useState(documents[0]?.value ?? '')
@@ -34,7 +41,7 @@ export function AiPanel({ detail, etag, onReload }: { readonly detail: Submissio
   useEffect(() => () => ongoing.current?.abort(), [])
 
   function start(input: SubmissionAnalysisPreviewRequest) {
-    if (ongoing.current) return
+    if (ongoing.current || stale) return
     const controller = new AbortController()
     ongoing.current = controller
     setPreview(undefined)
@@ -53,15 +60,15 @@ export function AiPanel({ detail, etag, onReload }: { readonly detail: Submissio
   return <div className="grid min-w-0 gap-4 py-2">
     <p className="m-0 text-sm text-(--wf-color-muted)">{t('inbox.analysisPreviewDescription')}</p>
     <div className="flex flex-wrap gap-2">
-      {settings?.summarize && <Button variant="secondary" disabled={action.busy} onClick={() => start({ kind: 'summary' })}>{t('inbox.analysisRunSummary')}</Button>}
-      {settings?.classify && <Button variant="secondary" disabled={action.busy} onClick={() => start({ kind: 'classification' })}>{t('inbox.analysisRunClassification')}</Button>}
+      {settings?.summarize && <Button variant="secondary" disabled={analyzingDisabled} onClick={() => start({ kind: 'summary' })}>{t('inbox.analysisRunSummary')}</Button>}
+      {settings?.classify && <Button variant="secondary" disabled={analyzingDisabled} onClick={() => start({ kind: 'classification' })}>{t('inbox.analysisRunClassification')}</Button>}
     </div>
     {Boolean(settings?.extract?.length) && <div className="grid min-w-0 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
       {documents.length > 0 ? <>
         <Field label={t('inbox.analysisAttachment')}>
-          {control => <Select triggerProps={{ ...control, disabled: action.busy }} value={documentKey} options={documents} onValueChange={setDocumentKey} />}
+          {control => <Select triggerProps={{ ...control, disabled: analyzingDisabled }} value={documentKey} options={documents} onValueChange={setDocumentKey} />}
         </Field>
-        <Button variant="secondary" disabled={action.busy || !selected} onClick={() => {
+        <Button variant="secondary" disabled={analyzingDisabled || !selected} onClick={() => {
           if (selected) start({ kind: 'extract', name: selected.plan, fileId: selected.file.fileId })
         }}>{t('inbox.analysisRunExtraction')}</Button>
       </> : <p className="m-0 text-sm text-(--wf-color-muted)">{t('inbox.analysisNoAttachment')}</p>}
@@ -71,8 +78,8 @@ export function AiPanel({ detail, etag, onReload }: { readonly detail: Submissio
       <Button variant="ghost" onClick={() => ongoing.current?.abort()}>{t('inbox.analysisCancel')}</Button>
     </div>}
     {action.error != null && <div className="grid justify-items-start gap-2">
-      <RequestError error={action.error} />
-      <Button variant="secondary" onClick={onReload}>{t('inbox.analysisReload')}</Button>
+      {explanation ? <p className="m-0 text-sm text-(--wf-color-danger)" role="alert">{explanation}</p> : <RequestError error={action.error} />}
+      {stale && <Button variant="secondary" onClick={onReload}>{t('inbox.analysisReload')}</Button>}
     </div>}
     {preview && <section aria-label={t('inbox.analysisPreview')} aria-live="polite"
       className="grid min-w-0 gap-3 rounded-xl border border-(--wf-color-border)/65 bg-(--wf-color-surface) p-4">

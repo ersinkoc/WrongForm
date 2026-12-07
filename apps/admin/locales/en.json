@@ -420,6 +420,8 @@
   "inbox.analysisRunning": "Analyzing the response…",
   "inbox.analysisCancel": "Cancel preview",
   "inbox.analysisReload": "Reload response",
+  "inbox.analysisModelFailed": "The model could not finish the analysis. Try running it again.",
+  "inbox.analysisInvalidInput": "Check that the configured fields contain usable data or choose another verified attachment.",
   "inbox.analysisSummary": "Response summary",
   "inbox.analysisClassification": "Category",
   "inbox.analysisConfidence": "{percent} confidence",

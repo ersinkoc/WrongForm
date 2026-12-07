@@ -420,6 +420,8 @@
   "inbox.analysisRunning": "Yanıt analiz ediliyor…",
   "inbox.analysisCancel": "Önizlemeyi iptal et",
   "inbox.analysisReload": "Yanıtı yenile",
+  "inbox.analysisModelFailed": "Model analizi tamamlayamadı. Analizi yeniden çalıştırmayı deneyin.",
+  "inbox.analysisInvalidInput": "Yapılandırılan alanlarda kullanılabilir veri olup olmadığını kontrol edin veya başka bir doğrulanmış ek seçin.",
   "inbox.analysisSummary": "Yanıt özeti",
   "inbox.analysisClassification": "Kategori",
   "inbox.analysisConfidence": "{percent} güven",
