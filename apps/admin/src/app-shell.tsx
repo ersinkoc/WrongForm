@@ -123,7 +123,7 @@ export function AppShell({ profile, pages, pathname, platform, children }: {
       try { await client.logout() } catch (failure) {
         if (!(failure instanceof WrongformApiError) || failure.code !== 'auth.unauthenticated') throw failure
       }
-      window.location.replace(loginPath())
+      window.location.replace(loginPath(platform ? platformHomePath : undefined))
     })
   }
 

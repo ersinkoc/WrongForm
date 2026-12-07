@@ -137,7 +137,7 @@ EnvGuard metin, tam sayı, boolean ve JSON girdilerini okur. Eşleşmeyen ortam 
 - CSRF: doğrulanmış cookie oturumuyla durum değiştiren isteklerde `X-WF-CSRF` ve tekil `wf_csrf` cookie'si, sunucunun oturuma bağladığı CSRF token'ıyla eşleşmelidir. Başarısızlık `403 auth.csrf_invalid` döner. Doğrulanmış API anahtarı ve respondent token'ı bu kontrolden muaftır.
 - HTTP yanıtları `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` ve CSP taşır. CSP, aynı origin modüllerine ve istek başına nonce'lu script ve stil öğelerine izin verir. HTML yanıtları önbelleğe alınmaz. Faz 1 varsayılanında iframe içinde gösterim kapalıdır. HTTPS public URL yapılandırıldığında HSTS uygulanır.
 - Rate limit: rota, güvenilir istek bağlamından politika ve anahtar seçer. `login`, `login-ip`, `magic`, `magic-ip`, `mfa`, `mfa-ip`, `invitation-ip` ve `api` anahtarlarının öznesi, kurulum anahtarından türetilen HMAC ile saklanır. Postgres, her anahtarın kayan penceresini ve kabul kararını yönetir (§2.8). Süreç içi `@oxog/cachekeeper` en fazla bir saniye süreyle yalnız ret kararını tutar.
-- Kurulumun genel adresindeki `/` yolu herkese açık WrongForm ana sayfasını sunar. Ana sayfa yalnız ortak tarayıcı modüllerini yükler ve kuruluş seçimi için mevcut giriş akışını açar. Kurulum yönetimi kendi hedefiyle girişten geçer. Bkz. [ADR 0605](../../adr/0605-installation-home.md).
+- Kurulumun genel adresindeki `/` yolu herkese açık WrongForm ana sayfasını sunar. Ana sayfa yalnız ortak tarayıcı modüllerini yükler ve kuruluş seçimi için mevcut giriş akışını açar. Kurulum yönetimi kendi hedefiyle girişten geçer. Bkz. [ADR 0605](../../adr/0605-installation-home.md). Giriş başlığı seçili hedefi gösterir. Parola görünürlüğü yalnız formda değiştirilebilir. Bkz. [ADR 0682](../../adr/0682-sign-in-destination-and-password-visibility.md).
 - Statik: `/admin/*` → `apps/admin/dist`. Admin Vite derlemesinin `base` değeri `/admin/` olur. `index.html`, modül script'lerinden önce tek bir `<!-- wrongform:import-map -->` işareti taşır. Sunucu açılışta dağıtımın dosyalarını yükler. HTML gezinmeleri shell'e döner ve aynı isteğin CSP nonce'u ile doğrulanmış admin oturumuna ait builder import map'i alır. Anonim shell yalnız ortak modülleri alır. Statik dosyalar ETag ile yeniden doğrulanabilir. `/_plugins/*` immutable cache kullanır.
 - **Import map** (`apps/server/src/http/import-map.ts`): güvenilir tenant bağlamında etkin eklentilerin seçilen istemci girişleri ve dağıtımın sağladığı ortak modül URL'leri, her biri için SRI (`01 §7`).
 
@@ -947,6 +947,15 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - İş: `GET /api/v1/auth/providers` ile hazır, kullanılabilir giriş yöntemlerini duyur. Yönetim giriş ekranı yöntemleri bu yüzeyden okur.
 - Kabul kriterleri: Bildirim ayarı ve sağlayıcı hazır olduğunda e-posta bağlantısıyla giriş duyurulur. Kullanılamayan sağlayıcı giriş seçeneği olarak açılmaz.
 - Doğrulama: Canlı PostgreSQL üzerinde eksik ve kullanılabilir sağlayıcılar, geçersiz SMTP ayarı, geçerli ve bilinmeyen tenant slug'ı ile önbellek başlığı sınandı. Chromium tek yöntem e-posta olduğunda ilgili formu doğrudan açtı. Üretim imajı SMTP'siz girişte e-posta bağlantısını gizledi ve Mailpit ile bağlantılı girişi tamamladı.
+
+### P1-T17i1 — Giriş hedefini seç ve parolayı kontrol et
+
+- [x] Durum
+- Bağımlılık: P1-T17i
+- Referans: §2.4, ADR 0682
+- Dosyalar: giriş formu, Türkçe ve İngilizce dizgiler, Chromium testi
+- Kabul kriterleri: Kuruluş ve kurulum yönetimi hedefi 390 piksel ekranda ayırt edilir. Parola klavyeyle gizlenip gösterilir. Yalnız etkin giriş yöntemleri görünür. Dönüş hedefi ve gönderilen parola korunur.
+- Doğrulama: Üç Chromium ve sekiz gerçek PostgreSQL testi geçti. 390 pikselde giriş hedefi, klavyeyle parola görünürlüğü, form yükü ve SMTP’ye göre giriş yöntemleri sınandı.
 
 ### P1-T17ja — TOTP kayıt durumunu gösterme
 

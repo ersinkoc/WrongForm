@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
-import { afterLogin, Link, loginPath, navigate } from '../../router.js'
+import { afterLogin, Link, loginPath, navigate, platformHomePath } from '../../router.js'
 import styles from '../../app.module.css'
 import { TotpChallenge } from './totp.js'
 import { PageHeading } from '../../page-heading.js'
@@ -22,11 +22,15 @@ function SignInForm({ destination, preferMagic }: { readonly destination: string
   const client = useApi()
   const { busy, error, run } = useAction()
   const [sent, setSent] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
+  const path = new URL(destination, window.location.origin).pathname
+  const platform = path === platformHomePath || path.startsWith(platformHomePath + '/')
+  const title = t(platform ? 'installation.platformSignIn' : 'installation.organizationSignIn')
   const [availability, retry] = useResource(client.authProviders)
   if (availability.kind === 'loading') return <p role="status">{t('app.loading')}</p>
   if (availability.kind === 'error' || availability.value.providers.length === 0) {
     return <>
-      <PageHeading>{t('auth.signIn')}</PageHeading>
+      <PageHeading>{title}</PageHeading>
       {availability.kind === 'error' ? <RequestError error={availability.error} /> : <p>{t('auth.noProviders')}</p>}
       <Button variant="secondary" onClick={retry}>{t('app.retry')}</Button>
     </>
@@ -52,16 +56,25 @@ function SignInForm({ destination, preferMagic }: { readonly destination: string
   }
 
   return <>
-    <PageHeading>{t(magic ? 'auth.requestLink' : 'auth.signIn')}</PageHeading>
+    <PageHeading>{magic ? t('auth.requestLink') : title}</PageHeading>
     <form className={styles.form} onSubmit={submit} aria-busy={busy}>
       <Field label={t('auth.email')} required>{control => <Input {...control} name="email" type="email" autoComplete="username" maxLength={254} />}</Field>
-      {!magic && <Field label={t('auth.password')} required>{control => <Input {...control} name="password" type="password" autoComplete="current-password" />}</Field>}
+      {!magic && <Field label={t('auth.password')} required>{control => <div className="relative min-w-0">
+        <Input {...control} name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" className="pe-24!" />
+        <Button type="button" variant="ghost" aria-controls={control.id} className="absolute inset-y-1 end-1 mt-0! px-3! text-sm"
+          onClick={() => setShowPassword(current => !current)}>{t(showPassword ? 'auth.hidePassword' : 'auth.showPassword')}</Button>
+      </div>}</Field>}
       <RequestError error={error} />
       {magic && sent && <p role="status" className={styles.success}>{t('auth.linkSent')}</p>}
       <Button type="submit" disabled={busy}>{t(magic ? 'auth.sendLink' : 'auth.signIn')}</Button>
     </form>
-    {password && emailLink && <Link className={styles.secondaryLink} href={loginPath(destination, magic ? {} : { mode: 'magic' })}>
-      {t(magic ? 'auth.signIn' : 'auth.useLink')}
-    </Link>}
+    <div className="grid justify-items-start gap-3 border-t border-(--wf-color-border)/55 pt-4 text-sm">
+      {password && emailLink && <Link className={styles.secondaryLink} href={loginPath(destination, magic ? {} : { mode: 'magic' })}>
+        {t(magic ? 'auth.signIn' : 'auth.useLink')}
+      </Link>}
+      <Link className={styles.secondaryLink} href={platform ? loginPath() : loginPath(platformHomePath)}>
+        {t(platform ? 'installation.organizationSignIn' : 'installation.platformSignIn')}
+      </Link>
+    </div>
   </>
 }

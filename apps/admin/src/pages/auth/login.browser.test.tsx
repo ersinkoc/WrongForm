@@ -1,0 +1,61 @@
+import { I18nProvider } from '@oxog/i18n-react'
+import '@wrongform/ui/tokens.css'
+import '../../tailwind.css'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
+import { expect, test, vi } from 'vitest'
+import { page, userEvent } from 'vitest/browser'
+import { ApiProvider } from '../../api.js'
+import { createAdminI18n } from '../../i18n.js'
+import Login from './login.js'
+
+function mount(path: string) {
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  const url = new URL(path, window.location.origin)
+  flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><ApiProvider><Login url={url} /></ApiProvider></I18nProvider>))
+  return () => { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+}
+
+test('shows the organization destination and reveals a password without submitting the form', async () => {
+  await page.viewport(390, 844)
+  const attempts: unknown[] = []
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (url, init) => {
+    if (url === '/api/v1/auth/providers') return Response.json({ providers: ['password'] })
+    attempts.push(JSON.parse(String(init?.body)))
+    return Response.json({ code: 'auth.invalid_credentials' }, { status: 401 })
+  }))
+  const dispose = mount('/admin/login?returnTo=%2Fadmin%2Fforms')
+  try {
+    await expect.element(page.getByRole('heading', { name: 'Organization sign-in' })).toBeVisible()
+    await expect.element(page.getByRole('link', { name: 'Platform administration' })).toHaveAttribute('href', '/admin/login?returnTo=%2Fadmin%2Fplatform')
+    await expect.element(page.getByRole('link', { name: 'Sign in with an email link' })).not.toBeInTheDocument()
+    const password = page.getByLabelText('Password', { exact: false })
+    await page.getByRole('textbox', { name: 'Email address' }).fill('demo@example.test')
+    await password.fill('a synthetic test password')
+    await expect.element(password).toHaveAttribute('type', 'password')
+    await userEvent.keyboard('{Tab}')
+    await expect.element(page.getByRole('button', { name: 'Show password' })).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    await expect.element(password).toHaveAttribute('type', 'text')
+    await userEvent.keyboard('{Enter}')
+    await expect.element(password).toHaveAttribute('type', 'password')
+    expect(attempts).toEqual([])
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await expect.element(page.getByRole('alert')).toBeVisible()
+    expect(attempts).toEqual([{ email: 'demo@example.test', password: 'a synthetic test password' }])
+  } finally { dispose() }
+})
+
+test('preserves the platform destination when switching to the email method', async () => {
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async () => Response.json({ providers: ['password', 'magic-link'] })))
+  const dispose = mount('/admin/login?returnTo=%2Fadmin%2Fplatform%2Fjobs')
+  try {
+    await expect.element(page.getByRole('heading', { name: 'Platform administration' })).toBeVisible()
+    await expect.element(page.getByRole('link', { name: 'Organization sign-in' })).toHaveAttribute('href', '/admin/login')
+    await expect.element(page.getByRole('link', { name: 'Sign in with an email link' }))
+      .toHaveAttribute('href', '/admin/login?mode=magic&returnTo=%2Fadmin%2Fplatform%2Fjobs')
+  } finally { dispose() }
+})

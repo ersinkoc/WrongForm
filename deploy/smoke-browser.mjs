@@ -67,8 +67,8 @@ try {
   }
 
   step = 'open the sign-in page'
-  await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor()
-  await expect(page).toHaveTitle('Sign in | WrongForm')
+  await page.getByRole('heading', { name: 'Platform administration', exact: true }).waitFor()
+  await expect(page).toHaveTitle('Platform administration | WrongForm')
   if (!mailbox) await expect(page.getByRole('link', { name: 'Sign in with an email link' })).toHaveCount(0)
   if (mailbox && saved) {
     step = 'request an administrator sign-in link'
@@ -151,7 +151,7 @@ try {
     const session = (await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_session')
     if (!session) throw new Error('Missing administrator session')
     await page.getByRole('button', { name: 'Sign out', exact: true }).click()
-    await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor()
+    await page.getByRole('heading', { name: 'Platform administration', exact: true }).waitFor()
     const stale = await fetch(new URL('/api/v1/me', origin), {
       headers: { Cookie: `${session.name}=${session.value}` }, signal: AbortSignal.timeout(3_000),
     })

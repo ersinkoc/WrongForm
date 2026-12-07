@@ -525,7 +525,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           const errors: Error[] = []
           operator.on('pageerror', error => errors.push(error))
           await operator.goto(`${base}/admin/platform/tenants`)
-          await browserExpect(heading(operator, 'Sign in')).toBeVisible()
+          await browserExpect(heading(operator, 'Platform administration')).toBeVisible()
           expect(new URL(operator.url()).searchParams.get('returnTo')).toBe('/admin/platform/tenants')
           await signIn(operator, 'operator@example.test')
           await browserExpect(heading(operator, 'Verify your identity')).toBeVisible()

@@ -666,6 +666,8 @@
   "auth.noProviders": "No sign-in method is currently available.",
   "auth.email": "Email address",
   "auth.password": "Password",
+  "auth.showPassword": "Show password",
+  "auth.hidePassword": "Hide password",
   "auth.useLink": "Sign in with an email link",
   "auth.requestLink": "Request a sign-in link",
   "auth.sendLink": "Send link",

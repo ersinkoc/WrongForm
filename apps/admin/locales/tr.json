@@ -666,6 +666,8 @@
   "auth.noProviders": "Şu anda kullanılabilir bir giriş yöntemi yok.",
   "auth.email": "E-posta adresi",
   "auth.password": "Şifre",
+  "auth.showPassword": "Parolayı göster",
+  "auth.hidePassword": "Parolayı gizle",
   "auth.useLink": "E-posta bağlantısıyla giriş yap",
   "auth.requestLink": "Giriş bağlantısı iste",
   "auth.sendLink": "Bağlantı gönder",

@@ -151,7 +151,7 @@ dbTest('sets up the first administrator in Chromium and reaches the platform thr
       expect(response.headers()['cache-control']).toBe('no-store')
       expect(response.headers()['set-cookie']).toBeUndefined()
       expect(response.url()).not.toContain(key)
-      await browserExpect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
+      await browserExpect(page.getByRole('heading', { name: 'Platform administration', exact: true })).toBeVisible()
       expect(new URL(page.url()).searchParams.get('returnTo')).toBe('/admin/platform/tenants')
       expect(await (await fetch(`${base}/api/v1/setup?defaults=1`)).json()).toEqual({ required: false })
       expect(await pool.query('SELECT public_url FROM core.installation_settings')).toEqual([{ public_url: installedUrl }])
