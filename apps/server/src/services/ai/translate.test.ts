@@ -29,11 +29,11 @@ function recorder(complete: (input: Input, attempt: number) => unknown) {
   }
 }
 
-test('batches at most one hundred model rows and returns them in form order', async () => {
+test('batches at most twenty model rows and returns them in form order', async () => {
   const gateway = recorder(input => ({ rows: input.rows.toReversed().map(({ id }) => ({ id, text: `Çeviri ${id}` })) }))
   const entries = sources(...Array.from({ length: 101 }, (_, index) => `Text ${index}`))
   const result = await translateBuilderTexts(gateway, scope, { ...languages, entries })
-  expect(gateway.requests.map(({ input }) => input.rows.length)).toEqual([100, 1])
+  expect(gateway.requests.map(({ input }) => input.rows.length)).toEqual([20, 20, 20, 20, 20, 1])
   expect(result).toHaveLength(101)
   expect(result[0]).toEqual({ id: 'field-0', text: 'Çeviri 0' })
   expect(result.at(-1)).toEqual({ id: 'field-100', text: 'Çeviri 100' })

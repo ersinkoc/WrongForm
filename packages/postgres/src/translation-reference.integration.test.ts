@@ -4,7 +4,7 @@ import { translationFixtures, translationLocales } from '@wrongform/ai-evals/tra
 import { translationTextIssues } from '@wrongform/builder-core/ai'
 import type { TranslationSource } from '@wrongform/builder-core/ai'
 import { runCoreMigrations, WfError } from '@wrongform/kernel'
-import { translateBuilderTexts } from '@wrongform/server'
+import { maxTranslationModelRows, translateBuilderTexts } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withLocalAiEval } from './local-ai-eval-fixture.js'
@@ -13,7 +13,7 @@ import { withTestDatabase } from './test-database.js'
 const enabled = process.env.WRONGFORM_AI_EVAL_REFERENCE_TRANSLATION === '1' && process.env.WRONGFORM_DATABASE_TESTS === '1'
 const model = process.env.WRONGFORM_AI_EVAL_REFERENCE_MODEL
 const sources: readonly TranslationSource[] = translationFixtures.map(({ id, source }) => ({ id, path: ['fixture', id], source, translations: {} }))
-const batchSize = 100
+const batchSize = maxTranslationModelRows
 
 interface TranslationReading {
   readonly id: string
@@ -69,5 +69,5 @@ test.runIf(enabled)('scores real translations of 300 texts in three target langu
   expect(rows).toHaveLength(900)
   await mkdir(dirname(report), { recursive: true })
   await writeFile(report, JSON.stringify({ feature: 'builder.translate', mode: 'reference', model: 'ollama:' + model, digest: modelDigest,
-    sourceCount: sources.length, modelCalls, rows }, null, 2) + '\n')
+    sourceCount: sources.length, batchRows: batchSize, modelCalls, rows }, null, 2) + '\n')
 }, 10_800_000)

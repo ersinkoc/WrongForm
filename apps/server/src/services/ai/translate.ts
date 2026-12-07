@@ -26,13 +26,13 @@ interface PendingText {
   readonly feedback?: string
 }
 
-const maxRows = 100
+export const maxTranslationModelRows = 20
 const maxInputBytes = 16_384
 const maxFeedbackBytesPerRow = 50
 const maxResponseBytes = 65_536
 const rowSchema = v.strictObject({ id: v.number().int().min(0), text: v.string().min(1).max(16_384) })
-const outputSchema = v.strictObject({ rows: v.array(rowSchema).max(maxRows) })
-const responseEnvelope = v.strictObject({ rows: v.array(v.unknown()).max(2 * maxRows) })
+const outputSchema = v.strictObject({ rows: v.array(rowSchema).max(maxTranslationModelRows) })
+const responseEnvelope = v.strictObject({ rows: v.array(v.unknown()).max(2 * maxTranslationModelRows) })
 const jsonSchema = v.record(v.string(), v.json())
 
 function containsTerm(text: string, term: string): boolean {
@@ -62,7 +62,7 @@ function batches(input: TranslationInput): PendingText[][] {
     const row = { id, source, terms: glossary.filter(entry => containsTerm(source, entry.source)) }
     const proposed = [...current, row]
     // Leave room for typed feedback when a row needs a second attempt.
-    if (proposed.length <= maxRows && fits(proposed, input)) {
+    if (proposed.length <= maxTranslationModelRows && fits(proposed, input)) {
       current = proposed
       continue
     }

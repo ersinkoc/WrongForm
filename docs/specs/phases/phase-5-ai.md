@@ -168,7 +168,7 @@ Düzenleyicide düzenlenebilen her kök alan koşulu için doğal dil iletişim 
 - AI çevirisi doğrulanırken `parseInterpolation` ile ayrılan ifade kaynaklarının ve doğrudan `[metin](hedef)` bağlantı hedeflerinin değerleri ve tekrar sayıları karşılaştırılır. Çeviri sözcük sırasını ve bağlantının görünen metnini değiştirebilir. Hedefin yolu, parametreleri ve parçası aynen kalır. İki hata türü ayrı yeniden deneme bilgisi verir. Bkz. [ADR 0613](../../adr/0613-preserve-translation-tokens.md).
 - Dinamik bağlantı hedefindeki WFX bölümü bağlantı taramasından önce ayrıştırılır. İfadenin çevresindeki boşluk farkı serbesttir. Hedefin ifade dışındaki yolu, parametreleri ve parçası aynen kalır. Bkz. [ADR 0627](../../adr/0627-interpolated-link-targets.md).
 - Ortak metin taraması varsayılan dildeki dolu metinleri seçer. Şema metinleri yerelleştirme denetiminin ortak yollarından gelir. Eklenti özellikleri yalnız etkin tip ve sürüm kataloğunda yerelleştirilmiş metin veya statik seçenek olarak tanımlandığında eklenir. Seçenek etiketleri ve açıklamaları çevrilebilir; değer, medya, veri kaynağı ve WFX kuralı yerinde kalır. İstek kimlikleri yol dizisinden türetilir. Mevcut hedef çeviriler incelemede karşılaştırma için saklanır. Bkz. [ADR 0618](../../adr/0618-builder-translation-sources.md).
-- Model çözümleyicisi bir dil için en çok 100 metni geçici sayısal kimlikleriyle gönderir. UTF-8 sınırını aşan gruplar küçültülür. Yalnız eksik, çakışan veya koruma denetiminden geçmeyen metinler yeniden istenir. Her grupta en çok üç tamamlanmış deneme yapılır. Hedef dile ait sözlük terimi kaynakta tam bir sözcük veya sözcük dizisi olarak geçiyorsa hedefte aynen bulunur. İş taslağa yazmaz ve başarısız grupta kısmi öneri dönmez. Bkz. [ADR 0619](../../adr/0619-builder-translation-model-batches.md).
+- Model çözümleyicisi bir dil için en çok 20 metni geçici sayısal kimlikleriyle gönderir. UTF-8 sınırını aşan gruplar küçültülür. Yalnız eksik, çakışan veya koruma denetiminden geçmeyen metinler yeniden istenir. Her grupta en çok üç tamamlanmış deneme yapılır. Hedef dile ait sözlük terimi kaynakta tam bir sözcük veya sözcük dizisi olarak geçiyorsa hedefte aynen bulunur. İş taslağa yazmaz ve başarısız grupta kısmi öneri dönmez. Bkz. [ADR 0619](../../adr/0619-builder-translation-model-batches.md). Küçük grup sınırı için bkz. [ADR 0668](../../adr/0668-small-ai-translation-batches.md).
 - Çıktı: `node.set ['label', locale]` vb. op'lardan oluşan tek transaction, inceleme ekranıyla (yan yana tablo).
 - İnceleme seçimi kayıtlı taslaktan türetilen metin kimliği ve etkin hedef dille bağlanır. Kaynak koruması uygulamadan önce yeniden çalışır. Bir metin grubundaki güncellemeler tek mevcut taslak işlemi altında birleşir. İfade, seçenek değeri, medya ve seçilmeyen diller saklanır. İşlem sayısı taslak protokolü sınırını aşarsa seçim küçültülür. Bkz. [ADR 0622](../../adr/0622-builder-translation-edit-operations.md).
 - Çeviri önerisi ucu kaydedilmiş revizyonu ve etkin hedef dilleri alır. İsteğe bağlı metin seçimi aynı taslaktan yeniden çözülür. Yetki ve revizyon her hedef dil başlamadan ve sonuç dönmeden önce denetlenir. Sunucu yalnız doğrulanmış metinleri döndürür ve taslağa yazmaz. Bkz. [ADR 0623](../../adr/0623-builder-translation-proposal-route.md).
@@ -893,6 +893,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Referans: §2.6, ADR 0655
 - Dosyalar: ortak sentetik çeviri seti, özel model koşusu, değerlendirme komutu ve rapor
 - Kabul kriterleri: 300 kaynak metin üç hedef dil için üretim çeviri doğrulamasından geçer. Eksik satırlar başarı sayılmaz. Rapor model özetini, gelen satırları, ifade ve bağlantı korunumunu ve uzunluk uyarılarını gösterir. Kayıtlı koşunun sonuç biçimi korunur.
+
+### P5-T08j — Yerel çeviri üretimini küçük gruplara böl
+- [x] Durum
+- Bağımlılık: P5-T08c
+- Referans: §2.4.d, §2.6, ADR 0668
+- Dosyalar: çeviri üretim servisi, test ve referans raporu
+- Kabul kriterleri: Her model çağrısı en fazla 20 kaynak satır taşır. Girdi sırası ve koruma kuralları aynı kalır. Referans koşusu üretimle aynı grup boyutunu raporlar.
+- Doğrulama: Çeviri gruplaması ve raporu dört testten geçti. Kayıtlı 900 çeviride ifade ve bağlantı koruması sağlandı.
 
 ### P5-T09 — PDF şablonu üretimi
 - [x] Durum
