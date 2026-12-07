@@ -1,6 +1,6 @@
-import { WfError } from '@wrongform/kernel'
+import { readTenantPermissions, WfError } from '@wrongform/kernel'
 import type { DatabasePools, SqlExecutor } from '@wrongform/kernel'
-import { requireActiveTenant } from './tenant-management.js'
+import { currentTenantPermissions, requireActiveTenant } from './tenant-management.js'
 import type { ManagementScope } from './tenant-management.js'
 
 export async function requireTenantJobIdentity(database: Pick<DatabasePools, 'withPlatform'>, tx: SqlExecutor,
@@ -17,4 +17,16 @@ export async function requireTenantJobIdentity(database: Pick<DatabasePools, 'wi
     `, [tenantId, ownerId])
     return active !== undefined
   })) throw new WfError('auth.forbidden', 'An active tenant identity is required')
+}
+
+export async function requireTenantJobPermissions(database: Pick<DatabasePools, 'withPlatform'>, tx: SqlExecutor,
+  scope: Omit<ManagementScope, 'permissions'>, keyPermissions: ReadonlySet<string>) {
+  const { tenantId, actor } = scope
+  await requireTenantJobIdentity(database, tx, scope)
+  const permissions = actor.kind === 'user' ? await readTenantPermissions(tx, actor.id, tenantId) : {
+    tenant: await currentTenantPermissions(tx, { ...scope, permissions: { tenant: keyPermissions, workspaces: new Map() } }),
+    workspaces: new Map(),
+  }
+  if (!permissions) throw new WfError('auth.forbidden', 'An active tenant membership is required')
+  return permissions
 }

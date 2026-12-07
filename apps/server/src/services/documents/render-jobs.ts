@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { v } from '@oxog/vld'
 import { responseDocumentIdSchema, submissionIdSchema } from '@wrongform/builder-core/query'
-import { eventEnvelopeSchema, readTenantPermissions, resolveInstallationPublicUrl, stableJobId, tenantIdSchema, WfError } from '@wrongform/kernel'
+import { eventEnvelopeSchema, resolveInstallationPublicUrl, stableJobId, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, EventConsumers, PluginJobQueue, SqlExecutor, WorkerJobQueue, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { startArchiveJobWorker } from '../exports/response-worker.js'
@@ -10,8 +10,7 @@ import { allowedFormWorkspaces, requireFormPermission } from '../forms/form-acce
 import type { FormScope } from '../forms/form-access.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { submissionRevisionSchema } from '../submissions/metadata.js'
-import { requireTenantJobIdentity } from '../tenancy/job-identity.js'
-import { currentTenantPermissions } from '../tenancy/tenant-management.js'
+import { requireTenantJobPermissions } from '../tenancy/job-identity.js'
 import { buildAutomaticPrintInput, resolveDocumentDisplayBlocks, selectDocumentPrintContent } from './automatic-print.js'
 import { buildDesignedPrintInput } from './designed-print.js'
 import { readDocumentTemplate } from './document-template.js'
@@ -73,12 +72,7 @@ function requireRequestedRevision(record: RequestRow, source: { readonly workspa
 }
 
 export async function requireDocumentJobScope(database: Pick<DatabasePools, 'withPlatform'>, tx: SqlExecutor, scope: Omit<FormScope, 'permissions'>) {
-  const { tenantId, actor: { kind, id } } = scope
-  await requireTenantJobIdentity(database, tx, scope)
-  const permissions = kind === 'user' ? await readTenantPermissions(tx, id, tenantId) : {
-    tenant: await currentTenantPermissions(tx, { ...scope, permissions: { tenant: permissionNames, workspaces: new Map() } }), workspaces: new Map(),
-  }
-  if (!permissions) throw new WfError('auth.forbidden', 'An active tenant membership is required')
+  const permissions = await requireTenantJobPermissions(database, tx, scope, permissionNames)
   return { ...scope, permissions }
 }
 

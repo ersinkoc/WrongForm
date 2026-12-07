@@ -2,7 +2,7 @@ import { toRetryMessage, v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
 import type { AiGatewayScope } from '../gateway.js'
-import { loadPrompt } from '../versioned-prompt.js'
+import { loadFeaturePrompt } from '../versioned-prompt.js'
 import { pageExtractionSchema } from './page-extraction.js'
 import type { PageExtraction } from './page-extraction.js'
 
@@ -37,13 +37,13 @@ async function readPage(stream: AsyncIterable<AiChunk>) {
 }
 
 export async function extractDigitizePages(gateway: Gateway, scope: AiGatewayScope, images: readonly DigitizePageImage[],
-  options: { readonly signal?: AbortSignal; readonly onPage?: (progress: { readonly page: number; readonly total: number }) => void } = {}) {
+  options: { readonly signal?: AbortSignal; readonly onPage?: (progress: { readonly page: number; readonly total: number }) => void | Promise<void> } = {}) {
   const { signal, onPage } = options
   if (images.length < 1 || images.length > maxPages || images.some(image => image.data.byteLength === 0 || image.data.byteLength > maxPageBytes)) {
     throw new WfError('validation.ai_request', 'Provide up to 20 prepared pages, each no larger than 8 MiB')
   }
   signal?.throwIfAborted()
-  const prompt = await loadPrompt(new URL('../prompts/digitize/1.md', import.meta.url), 'digitize', 1)
+  const prompt = await loadFeaturePrompt('digitize', 1)
   const promptScope = { ...scope, prompt: { id: 'digitize.page', version: prompt.version } }
   const format = { type: 'json_schema' as const, schema: json.parse(pageExtractionSchema.toJSONSchema()) }
   const pages: PageExtraction[] = []
@@ -62,7 +62,7 @@ export async function extractDigitizePages(gateway: Gateway, scope: AiGatewaySco
       signal?.throwIfAborted()
       if ('page' in result) {
         pages.push(result.page)
-        onPage?.({ page, total: images.length })
+        await onPage?.({ page, total: images.length })
         break
       }
       feedback = result.error

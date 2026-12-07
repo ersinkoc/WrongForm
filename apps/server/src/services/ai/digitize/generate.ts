@@ -17,7 +17,7 @@ interface Input {
   readonly mode: BuilderAiInput['draft']['schema']['settings']['mode']
   readonly enabled: ReadonlySet<string>
   readonly signal?: AbortSignal
-  readonly onPage?: (progress: { readonly page: number; readonly total: number }) => void
+  readonly onPage?: (progress: { readonly page: number; readonly total: number }) => void | Promise<void>
 }
 
 const pngHeader = Buffer.from('89504e470d0a1a0a', 'hex')

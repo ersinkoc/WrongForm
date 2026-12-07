@@ -36,7 +36,7 @@ export async function startArchiveJobWorker(queue: WorkerJobQueue, names: { read
       await job.markExhausted(data)
     } catch {
       report('fail')
-      throw new Error('Export failure update did not finish')
+      throw new Error('Queued job failure update did not finish')
     }
   })
   try {
@@ -44,7 +44,7 @@ export async function startArchiveJobWorker(queue: WorkerJobQueue, names: { read
       const active = AbortSignal.any([signal, shutdown.signal])
       try { await job.handle(data, active) } catch {
         if (!active.aborted) report('write')
-        throw new Error('Export execution did not finish')
+        throw new Error('Queued job execution did not finish')
       }
     })
     return async () => {

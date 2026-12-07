@@ -1,4 +1,4 @@
-import { loadPrompt } from './versioned-prompt.js'
+import { loadFeaturePrompt } from './versioned-prompt.js'
 
 export { readPrompt } from './versioned-prompt.js'
 
@@ -7,5 +7,5 @@ export type BuilderAiFeature = keyof typeof versions
 
 export async function getPrompt(feature: BuilderAiFeature) {
   const version = versions[feature]
-  return loadPrompt(new URL(`./prompts/${feature}/${version}.md`, import.meta.url), feature, version)
+  return loadFeaturePrompt(feature, version)
 }

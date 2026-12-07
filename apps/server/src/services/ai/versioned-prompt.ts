@@ -28,3 +28,7 @@ export async function loadPrompt(url: URL, feature: AiFeature, version: number) 
   const raw = await readFile(url, 'utf8').catch(() => { throw unavailable() })
   return readPrompt(raw, feature, version)
 }
+
+export function loadFeaturePrompt(feature: AiFeature, version: number) {
+  return loadPrompt(new URL(`./prompts/${feature}/${version}.md`, import.meta.url), feature, version)
+}

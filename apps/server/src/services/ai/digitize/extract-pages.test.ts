@@ -25,7 +25,7 @@ test('retries only the invalid page and reports the accepted pages in order', as
   const second = { title: 'Appendix', sections: [] }
   const ollama = provider([{ sections: [{ items: [{ label: 'Invalid', inferredType: 'made-up' }] }] }, first, second])
   const progress: unknown[] = []
-  expect(await extractDigitizePages(ollama, scope, [page(1), page(2)], { onPage: value => progress.push(value) })).toEqual([first, second])
+  expect(await extractDigitizePages(ollama, scope, [page(1), page(2)], { onPage: value => { progress.push(value) } })).toEqual([first, second])
   expect(progress).toEqual([{ page: 1, total: 2 }, { page: 2, total: 2 }])
   const calls = ollama.calls.map(({ request }) => request.messages[1]?.content)
   expect(calls.map(content => Array.isArray(content) ? content[1] : undefined)).toEqual([page(1), page(1), page(2)])

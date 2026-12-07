@@ -578,7 +578,7 @@ core.ai_threads ( id, tenant_id, user_id, subject_type, subject_id, feature, mes
 core.submission_insights ( ... )       -- Faz 5, tanım: phases/phase-5-ai.md §2.3
 ```
 
-Dijitalleştirme işi ve yalnız iş kimliği taşıyan kuyruk olayı aynı transaction'da yazılır. Çalışma alanı ve kaynak aynı kuruluşa başvurur. Her deneme önceki yürütmenin ilerlemesini geçersiz kılan bir kimlik alır. İş sahibi, etkin izinler ve temiz kaynak okunurken yeniden doğrulanır. Yalnız doğrulanan form önerisi ve kaynak konumları başarılı sonuçta tutulur. Bkz. [ADR 0643](../adr/0643-queued-pdf-digitization.md).
+Dijitalleştirme işi ve yalnız iş kimliği taşıyan kuyruk olayı aynı transaction'da yazılır. Çalışma alanı ve kaynak aynı kuruluşa başvurur. Her deneme önceki yürütmenin ilerlemesini geçersiz kılan bir kimlik alır. İş sahibi, etkin izinler ve temiz kaynak okunurken yeniden doğrulanır. Yalnız doğrulanan form önerisi ve kaynak konumları başarılı sonuçta tutulur. Sonuç en çok 2 MiB olarak kaydedilir. Her başarılı sayfa, yeni model çağrısından önce ayrı işlemde tamamlanır. Bkz. [ADR 0643](../adr/0643-queued-pdf-digitization.md).
 
 Kota ayrımı sağlayıcı denemesini `core.ai_jobs` tablosuna ekler. `ai_usage.job_id` aynı kuruluşta denemeye başvurur. Önceki kullanım kayıtlarının boş başvurusu korunur. `reserved` başlayan deneme son kullanım durumuyla aynı işlemde `completed`, `failed` veya `cancelled` olur. Süre iki zaman damgasından hesaplanır. Yedek model yeni deneme satırı alır. Bkz. [ADR 0607](../adr/0607-ai-provider-attempt-records.md).
 

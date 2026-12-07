@@ -536,12 +536,20 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Kabul kriterleri: Yalnız temiz kaynakla ve aynı çalışma alanı içinde iş açılır. İş kaydı ile kuyruk olayı aynı transaction'dadır. Yalnız isteği yapan etkin kimlik işi okuyabilir. Önceki çalışan denemesinin ilerlemesi yeni denemeyi değiştiremez.
 - Doğrulama: Gerçek PostgreSQL üzerinde geri alma, tenant izolasyonu, iş sahibi, kaynak taraması ve iki denemenin ilerleme sınırı doğrulandı. Çekirdek, sunucu ve Postgres tip ve lint denetimleri geçti.
 
-### P5-T05h — PDF dijitalleştirmeyi arka planda çalıştır ve akışa bağla
-- [ ] Durum
+### P5-T05h — PDF dijitalleştirmeyi arka planda çalıştır
+- [x] Durum
 - Bağımlılık: P5-T05e, P5-T05g
+- Referans: §2.4.a, `03 §8`, ADR 0643
+- Dosyalar: dijitalleştirme işçisi, kuyruk kaydı ve PostgreSQL testi
+- Kabul kriterleri: PDF etkin renderer ile hazırlanır. Sayfa ilerlemesi sırayla saklanır. Kaynak ve yetki yeni model çağrısından ve sonuç yazımından önce doğrulanır. Geçersiz sonuç bir hata kodu bırakır. Form taslağı oluşturulmaz.
+- Doğrulama: Gerçek PostgreSQL ve pg-boss ile iki sayfa, sayfa sırası, hazır öneri ve ikinci model çağrısından önce yetkinin geri alınması doğrulandı. On üç odaklı ve entegrasyon testi ile tip ve lint denetimleri geçti.
+
+### P5-T05i — Dijitalleştirme işini HTTP ve ilerleme akışına bağla
+- [ ] Durum
+- Bağımlılık: P5-T05h
 - Referans: §2.4.a, `07 §4.8`, ADR 0643
-- Dosyalar: dijitalleştirme işçisi, kuyruk kaydı, API durum ve SSE uçları
-- Kabul kriterleri: İlk kabul idempotenttir. PDF hazırlanır, sayfa ilerlemesi yeniden bağlantıda okunur ve yetki tekrar doğrulanır. Son öneri yalnız başarılı işte okunur. Ham kaynak, sağlayıcı çıktısı ve depolama anahtarı API yanıtına girmez.
+- Dosyalar: oluşturma, durum ve SSE uçları ile yönetim istemcisi
+- Kabul kriterleri: İlk kabul idempotenttir. Sayfa ilerlemesi yeniden bağlantıda okunur ve yetki tekrar doğrulanır. Son öneri yalnız başarılı işte okunur. Ham kaynak, sağlayıcı çıktısı ve depolama anahtarı API yanıtına girmez.
 
 ### P5-T06 — Doğal dilde kural ve ifade açıklayıcı
 - [ ] Durum

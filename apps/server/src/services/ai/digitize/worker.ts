@@ -1,0 +1,152 @@
+import { v } from '@oxog/vld'
+import { localeSchema, newId, stableJobId, tenantIdSchema, WfError } from '@wrongform/kernel'
+import type { DatabasePools, EventConsumers, PluginJobQueue, SqlExecutor, WorkerJobQueue, WrongformKernel } from '@wrongform/kernel'
+import { resolveDocumentProvider } from '../../documents/render-jobs.js'
+import { startArchiveJobWorker } from '../../exports/response-worker.js'
+import type { UploadStorageSelection } from '../../files/upload-records.js'
+import type { FormScope } from '../../forms/form-access.js'
+import { requireTenantJobPermissions } from '../../tenancy/job-identity.js'
+import type { createTenantAi } from '../tenant-ai.js'
+import type { BuilderAiEvent } from '../builder-loop.js'
+import { digitizePdfImages, prepareDigitizeProposal } from './generate.js'
+import { claimDigitizeJob, digitizeJobId, requireCleanDigitizeSource, writeDigitizeProgress } from './jobs.js'
+import { readDigitizeSourceBytes } from './sources.js'
+
+const write = 'core.ai.digitize'
+const failed = 'core.ai.digitizeFail'
+const payload = v.strictObject({ tenantId: tenantIdSchema, id: digitizeJobId })
+type Job = v.infer<typeof payload>
+type Gateway = Pick<ReturnType<typeof createTenantAi>, 'chat'>
+type JobKernel = Pick<WrongformKernel, 'enabledTenantPlugins' | 'registries' | 'requests' | 'isCurrentPlugin'>
+const requiredPermissions = new Set(['ai:use', 'forms:create'])
+const terminalCodes = new Set([
+  'ai.provider_unavailable', 'ai.proposal_invalid', 'auth.forbidden', 'tenant.not_found', 'tenant.suspended',
+  'conflict.digitize_source_not_clean', 'conflict.stale', 'documents.not_found', 'workspace.not_found', 'plugin.unavailable',
+  'quota.ai_tokens', 'validation.ai_configuration', 'validation.ai_request', 'validation.ai_tokens',
+  'validation.digitize_empty', 'validation.digitize_source',
+])
+
+export function registerDigitizeRequests(consumers: EventConsumers, queue: Pick<PluginJobQueue, 'send'>) {
+  return consumers.registerCore('core.ai_digitize_requested', 'request-digitize', async ({ tenantId, subject }, { signal }) => {
+    if (!tenantId || subject.type !== 'ai_digitize') return
+    const job = payload.parse({ tenantId, id: subject.id })
+    signal.throwIfAborted()
+    await queue.send(write, job, { id: stableJobId('ai-digitize', job.tenantId, job.id), singletonKey: job.id,
+      deadLetter: failed, retryLimit: 2, retryDelay: 15, heartbeatSeconds: 30, expireInSeconds: 1_800 })
+  })
+}
+
+async function failJob(tx: SqlExecutor, { tenantId, id }: Job, code: string, attempt: string | null) {
+  await tx.query(`
+    UPDATE core.ai_digitize_jobs SET status = 'failed', attempt_id = NULL, failure_code = $3,
+      revision = revision + 1, completed_at = clock_timestamp()
+    WHERE tenant_id = $1 AND id = $2 AND status IN ('queued','running') AND ($4::text IS NULL OR attempt_id = $4)
+  `, [tenantId, id, code, attempt])
+}
+
+function staleAttempt() {
+  return new WfError('ai.digitize_stale_attempt', 'A different execution owns the digitization job')
+}
+
+async function requireAttempt(tx: SqlExecutor, { tenantId, id }: Job, attempt: string) {
+  const [current] = await tx.query(`
+    SELECT id FROM core.ai_digitize_jobs WHERE tenant_id = $1 AND id = $2 AND attempt_id = $3 AND status = 'running'
+  `, [tenantId, id, attempt])
+  if (!current) throw staleAttempt()
+}
+
+export function createDigitizeJobWorker({ database, kernel, storage, gateway }: {
+  readonly database: DatabasePools
+  readonly kernel: JobKernel
+  readonly storage: UploadStorageSelection | undefined
+  readonly gateway: Gateway
+}) {
+  async function handle(raw: unknown, signal: AbortSignal) {
+    const job = payload.parse(raw)
+    const { tenantId, id } = job
+    const attempt = newId('aij')
+    signal.throwIfAborted()
+    const record = await database.withTenant(tenantId, tx => claimDigitizeJob(tx, job, attempt))
+    if (!record) return
+    const { actor, workspaceId, fileId, mode, locale } = record
+    const origin: Omit<FormScope, 'permissions'> = { tenantId, actor, requestId: id, locale, now: new Date() }
+
+    async function checkAccess(tx: SqlExecutor) {
+      signal.throwIfAborted()
+      await requireAttempt(tx, job, attempt)
+      const permissions = await requireTenantJobPermissions(database, tx, origin, requiredPermissions)
+      const scope = { ...origin, permissions }
+      return { scope, source: await requireCleanDigitizeSource(tx, scope, workspaceId, fileId) }
+    }
+
+    try {
+      if (!storage) throw new WfError('plugin.unavailable', 'Private storage is required for digitization')
+      const prepared = await database.withTenant(tenantId, async tx => {
+        const { scope, source } = await checkAccess(tx)
+        const rasterize = (await resolveDocumentProvider(tx, kernel, tenantId))?.rasterize
+        if (!rasterize) throw new WfError('plugin.unavailable', 'A private PDF renderer is required for digitization')
+        const enabled = await kernel.enabledTenantPlugins(tenantId, tx)
+        const [tenant] = await tx.query("SELECT settings ->> 'locale' AS locale FROM core.tenants WHERE id = $1", [tenantId])
+        return { scope, source, rasterize, enabled, tenantLocale: localeSchema.safeParse(tenant?.locale).data ?? locale }
+      })
+      const requireCurrentSource = async (tx: SqlExecutor) => {
+        const { source } = await checkAccess(tx)
+        if (source.sha256 !== prepared.source.sha256) throw new WfError('conflict.stale', 'The source PDF has changed')
+      }
+      const guarded: Gateway = {
+        async *chat(scope, input) {
+          await database.withTenant(tenantId, requireCurrentSource)
+          signal.throwIfAborted()
+          yield* gateway.chat(scope, input)
+        },
+      }
+      await kernel.requests.run(prepared.scope, async () => {
+        const pdf = await readDigitizeSourceBytes(storage, prepared.source, signal)
+        await database.withTenant(tenantId, requireCurrentSource)
+        const images = await digitizePdfImages(pdf, prepared.rasterize, signal)
+        const { extraction, events } = await prepareDigitizeProposal(guarded, kernel.registries, prepared.scope, images, {
+          enabled: prepared.enabled, tenantLocale: prepared.tenantLocale, mode, locale, signal,
+          onPage: ({ page, total }) => database.withTenant(tenantId, async tx => {
+            if (!await writeDigitizeProgress(tx, job, attempt, page, total)) throw staleAttempt()
+          }),
+        })
+        let proposal: Extract<BuilderAiEvent, { type: 'proposal' }> | undefined
+        for await (const event of events) if (event.type === 'proposal') proposal = event
+        if (!proposal?.base) throw new WfError('ai.proposal_invalid', 'No validated form proposal was returned')
+        const result = JSON.stringify({ extraction, proposal })
+        if (Buffer.byteLength(result) > 2 * 1024 * 1024) throw new WfError('validation.digitize_source', 'The form proposal is too large')
+        await database.withTenant(tenantId, async tx => {
+          await requireCurrentSource(tx)
+          const stillEnabled = await kernel.enabledTenantPlugins(tenantId, tx)
+          if (prepared.enabled.size !== stillEnabled.size || [...prepared.enabled].some(plugin => !stillEnabled.has(plugin))) {
+            throw new WfError('conflict.stale', 'The available form types have changed')
+          }
+          const updated = await tx.query(`
+            UPDATE core.ai_digitize_jobs SET status = 'ready', attempt_id = NULL, result = $4::text::jsonb,
+              revision = revision + 1, completed_at = clock_timestamp()
+            WHERE tenant_id = $1 AND id = $2 AND status = 'running' AND attempt_id = $3 RETURNING id
+          `, [tenantId, id, attempt, result])
+          if (!updated.length) throw staleAttempt()
+        })
+      })
+    } catch (error) {
+      if (signal.aborted || !(error instanceof WfError)) throw error
+      if (error.code === 'ai.digitize_stale_attempt') return
+      if (!terminalCodes.has(error.code)) throw error
+      await database.withTenant(tenantId, tx => failJob(tx, job, error.code, attempt))
+    }
+  }
+
+  return {
+    handle,
+    markExhausted(raw: unknown) {
+      const job = payload.parse(raw)
+      return database.withTenant(job.tenantId, tx => failJob(tx, job, 'ai.provider_failed', null))
+    },
+  }
+}
+
+export function startDigitizeWorker(queue: WorkerJobQueue, job: ReturnType<typeof createDigitizeJobWorker>,
+  report: (stage: 'write' | 'fail') => void) {
+  return startArchiveJobWorker(queue, { write, failed }, job, report)
+}

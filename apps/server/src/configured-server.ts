@@ -95,6 +95,7 @@ import { createAiPriceRoutes } from './services/ai/price-routes.js'
 import { createPlatformAiUsageRoute } from './services/ai/platform-usage.js'
 import { createAskAggregateRoute } from './services/ai/ask.js'
 import { createBuilderAiRoutes } from './services/ai/builder-routes.js'
+import { createDigitizeJobWorker, registerDigitizeRequests, startDigitizeWorker } from './services/ai/digitize/worker.js'
 import { createDigitizeSourceRoutes } from './services/ai/digitize/sources.js'
 import { createTenantAi } from './services/ai/tenant-ai.js'
 import { createAiSettingsRoutes } from './services/ai/settings-routes.js'
@@ -321,6 +322,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     })
     registerResponseExportRequests(consumers, queue)
     registerDocumentRenderRequests(consumers, queue)
+    registerDigitizeRequests(consumers, queue)
     registerDocumentBatchRequests(consumers, queue)
     registerPrivacyExportRequests(consumers, queue)
     registerPrivacyErasureRequests(consumers, queue)
@@ -338,6 +340,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     registerFileScan({ consumers, ...(storage && { storage }), ...(scan && { scan }) })
     const reportStagingCleanupFailure = () => hookLogger.warn({}, 'Private upload staging cleanup failed')
     const stagingCleanup = storage && createUploadStagingCleanup(database, storage)
+    const tenantAi = createTenantAi({ database, kernel })
     const documentRenderJob = createDocumentRenderJob({ database, kernel, storage, publicUrl: config.publicUrl })
     const base = { kernel, closeInfrastructure: close }
     const worker: Extract<ServerOptions, { mode: 'worker' }>['worker'] = {
@@ -355,6 +358,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       stage => hookLogger.error({ stage }, 'Export worker operation failed')),
       startDocumentRender: () => startDocumentRenderWorker(queue, documentRenderJob,
         stage => hookLogger.error({ stage }, 'Document worker operation failed')),
+      startDigitize: () => startDigitizeWorker(queue, createDigitizeJobWorker({ database, kernel, storage, gateway: tenantAi }),
+        stage => hookLogger.error({ stage }, 'Digitization worker operation failed')),
       startDocumentBatch: () => startDocumentBatchWorker(queue, createDocumentBatchJob({ database, kernel, storage, render: documentRenderJob }),
         stage => hookLogger.error({ stage }, 'Document batch worker operation failed')),
       ...(secrets && { startPrivacyExport: () => startPrivacyExportWorker(queue,
@@ -397,7 +402,6 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const submissionGuard = configuredFormSubmissionGuard(kernel, config)
       const endpoint = config.telemetry?.otlpEndpoint
       if (endpoint) telemetry = createHttpTelemetry(endpoint, kernelVersion, () => hookLogger.warn({}, 'HTTP telemetry export failed'))
-      const tenantAi = createTenantAi({ database, kernel })
       const app = createHttpApp({
         version: kernelVersion, readiness: readiness(database, kernel, config, kernel.migrations), rateLimiter, adminSpa, pluginRoutes: kernel,
         ...(telemetry && { telemetry }),
