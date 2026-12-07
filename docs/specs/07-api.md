@@ -643,6 +643,8 @@ AI seçimi, kuruluşta etkin bir sağlayıcıya ayrı `fallback: { provider, mod
 
 Form düzenleme izni olan builder sohbetinde sunucu, kuruluşta etkin ve `builder.chat` bildiren eklentilerin araçlarını modele sunabilir. Bir sohbet yanıtı en çok bir doğrulanmış eklenti aracı çalıştırır. Sonuç form düzenlemesini doğrudan kaydetmez. Bkz. [ADR 0588](../adr/0588-builder-ai-tool-invocation.md).
 
+AI ayarları isteğe bağlı `privacy.requireLocalForSubmissionData` alanını saklar. Seçim kapalıyken de ayar korunur. İstek bu alanı göndermediğinde önceki yapılandırma geçerlidir. Yerel model gerekli olduğunda kuruluşun yanıt özellikleri katalogda yerel olarak bildirilen modelleri kullanır. Bkz. [ADR 0590](../adr/0590-submission-ai-local-model-policy.md).
+
 ### 4.9 Workflow (Faz 6)
 
 | Metot ve yol | İzin |

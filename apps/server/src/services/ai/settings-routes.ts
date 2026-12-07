@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { aiFeatures, aiFeatureSchema, lockTenantPluginCatalog, WfError } from '@wrongform/kernel'
+import { aiFeatures, aiFeatureSchema, aiPrivacySettingsSchema, lockTenantPluginCatalog, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { aiConnectionSchema, aiProviderName, aiProviderSummary, aiQuotaSnapshot, aiSelectionSchema, aiSettingsPatch, aiSettingsSchema } from '../../api/schemas/tenant-ai.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -63,7 +63,8 @@ async function readSelection(sql: SqlExecutor, tenantId: string) {
   if (!row) throw new WfError('tenant.not_found', 'The organization was not found')
   const { settings, revision } = settingsRow.parse(row)
   const parsed = aiSelectionSchema.safeParse(settings.ai)
-  return { selection: parsed.success ? parsed.data : null, tag: recordTag(['tenant-ai', tenantId, revision]) }
+  const privacy = aiPrivacySettingsSchema.safeParse(settings.aiPrivacy).data
+  return { selection: parsed.success ? parsed.data : null, privacy, tag: recordTag(['tenant-ai', tenantId, revision]) }
 }
 
 const response = { 200: { description: 'Organization AI settings', schema: aiSettingsSchema, headers: etagHeader } }
@@ -74,10 +75,10 @@ export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRou
   const registry = kernel.registries.aiProviders
 
   async function getSettings(sql: SqlExecutor, tenantId: string, now: Date) {
-    const { selection, tag } = await readSelection(sql, tenantId)
+    const { selection, tag, privacy } = await readSelection(sql, tenantId)
     const providers = (await providersForTenant(sql, tenantId, registry)).map(item => item.summary)
     const usage = await readUsage(sql, tenantId, now.toISOString().slice(0, 7))
-    return jsonResponse({ selection, providers, usage }, 200, { ...noStore, ETag: tag })
+    return jsonResponse({ selection, providers, usage, ...(privacy && { privacy }) }, 200, { ...noStore, ETag: tag })
   }
 
   return [{
@@ -87,7 +88,7 @@ export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRou
   }, jsonBodyRoute({
     path: settingsPath, method: 'patch', operationId: 'updateAiSettings', summary: 'Set the active organization AI model',
     authentication: 'required', parameters: [ifMatch], body: aiSettingsPatch, maxBodyBytes: 8_192, responses: response,
-  }, async ({ request }, { selection, apiKey }) => {
+  }, async ({ request }, { selection, apiKey, privacy }) => {
     return mutate(async (tx, { tenantId, now }, permissions) => {
       if (apiKey !== undefined && !permissions.has('plugins:manage')) {
         throw new WfError('auth.forbidden', 'Plugin management permission is required to store a provider key')
@@ -124,16 +125,20 @@ export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRou
           await tx.emit('plugin.secret_updated', { pluginId, version: provider.version }, { subject: { type: 'plugin', id: pluginId } })
         }
       }
-      const changed = JSON.stringify(current.selection) !== JSON.stringify(next)
+      const privacyChanged = privacy !== undefined && privacy.requireLocalForSubmissionData !== current.privacy?.requireLocalForSubmissionData
+      const changed = privacyChanged || JSON.stringify(current.selection) !== JSON.stringify(next)
       if (changed || apiKey !== undefined) {
         await tx.query(`
-          UPDATE core.tenants SET settings = CASE WHEN $2::text IS NULL THEN settings - 'ai'
-            ELSE settings || jsonb_build_object('ai', $2::text::jsonb) END, updated_at = clock_timestamp()
+          UPDATE core.tenants SET settings = (CASE WHEN $2::text IS NULL THEN settings - 'ai'
+            ELSE settings || jsonb_build_object('ai', $2::text::jsonb) END) || $3::text::jsonb, updated_at = clock_timestamp()
           WHERE id = $1
-        `, [tenantId, next === null ? null : JSON.stringify(next)])
+        `, [tenantId, next === null ? null : JSON.stringify(next), JSON.stringify(privacyChanged ? { aiPrivacy: privacy } : {})])
       }
       if (changed) {
-        await tx.emit('tenant.ai_settings_updated', { provider: selection?.provider ?? null, model: selection?.model ?? null },
+        await tx.emit('tenant.ai_settings_updated', {
+          provider: selection?.provider ?? null, model: selection?.model ?? null,
+          ...(privacyChanged && { requireLocalForSubmissionData: privacy.requireLocalForSubmissionData }),
+        },
           { subject: { type: 'tenant', id: tenantId } })
       }
       return getSettings(tx, tenantId, now)

@@ -16,6 +16,7 @@ interface AiModelTarget {
 
 export interface AiProviderTarget extends AiModelTarget {
   readonly configuration: unknown
+  readonly requireLocal?: boolean
   readonly fallback?: AiModelTarget & { readonly resolveConfiguration?: () => Promise<{ configuration: unknown } | undefined> }
 }
 
@@ -95,12 +96,11 @@ async function* providerAttempt(
   yield { type: 'done' }
 }
 
-async function imageModels(list: (signal: AbortSignal) => Promise<unknown>, signal?: AbortSignal) {
+async function providerModels(list: (signal: AbortSignal) => Promise<unknown>, signal?: AbortSignal) {
   const timeout = AbortSignal.timeout(15_000)
   const lookup = signal ? AbortSignal.any([signal, timeout]) : timeout
   try {
-    const models = aiConnectionSchema.shape.models.parse(await withAiCancellation(lookup, () => list(lookup)))
-    return new Set(models.filter(model => model.vision === true).map(model => model.id))
+    return aiConnectionSchema.shape.models.parse(await withAiCancellation(lookup, () => list(lookup)))
   } catch {
     signal?.throwIfAborted()
     throw new WfError('ai.connection_failed', 'The provider connection could not be verified')
@@ -120,12 +120,19 @@ export function createAiGateway({ registries, resolveTarget, prepare, reserve }:
   }
 
   async function* attempt(scope: AiGatewayScope, target: AiModelTarget, request: AiChatRequest,
-    provider: NonNullable<Awaited<ReturnType<typeof resolveProvider>>>, vision: ReadonlySet<string> | undefined,
+    provider: NonNullable<Awaited<ReturnType<typeof resolveProvider>>>, models: Awaited<ReturnType<typeof providerModels>> | undefined,
+    needs: { readonly vision: boolean; readonly local: boolean },
   ) {
     const { provider: name, model } = target
     const { signal } = request
     signal?.throwIfAborted()
-    if (vision && !vision.has(model)) throw new WfError('validation.ai_model_capability', 'The selected model does not declare image support')
+    const matches = models?.filter(item => item.id === model)
+    if (needs.local && (!matches?.length || matches.some(item => item.local !== true))) {
+      throw new WfError('validation.ai_model_local_required', 'The organization requires a confirmed local AI model for this feature')
+    }
+    if (needs.vision && (!matches?.length || matches.some(item => item.vision !== true))) {
+      throw new WfError('validation.ai_model_capability', 'The selected model does not declare image support')
+    }
     const input = { ...request, model }
     const reservation = await reserve(scope, { provider: name, model }, input)
     yield* providerAttempt(() => provider.chat(input), reservation, signal)
@@ -137,17 +144,19 @@ export function createAiGateway({ registries, resolveTarget, prepare, reserve }:
       signal?.throwIfAborted()
       const target = await resolveTarget(scope, request.feature)
       if (!target?.model.trim()) throw new WfError('ai.provider_unavailable', 'Select an active AI provider and model')
-      const { provider, model, configuration, fallback } = target
+      const { provider, model, configuration, fallback, requireLocal } = target
       const primary = await resolveProvider(scope.tenantId, provider, configuration)
       if (!primary) throw new WfError('ai.provider_unavailable', 'Select an active AI provider and model')
       const prepared = prepare ? await prepare(scope, request) : request
       const input = { ...prepared, feature: request.feature, ...(signal && { signal }) }
       const includesImage = prepared.messages.some(({ content }) =>
         typeof content !== 'string' && content.some(part => part.type === 'image'))
-      const vision = includesImage ? await imageModels(primary.listModels, signal) : undefined
+      const needs = { vision: includesImage, local: requireLocal === true }
+      const checkCatalog = needs.vision || needs.local
+      const models = checkCatalog ? await providerModels(primary.listModels, signal) : undefined
       let emitted = false
       try {
-        for await (const chunk of attempt(scope, target, input, primary, vision)) {
+        for await (const chunk of attempt(scope, target, input, primary, models, needs)) {
           emitted = true
           yield chunk
         }
@@ -155,15 +164,15 @@ export function createAiGateway({ registries, resolveTarget, prepare, reserve }:
         if (!fallback?.model.trim() || emitted || signal?.aborted || !(error instanceof RetryableAiProviderFailure)) throw error
         if (fallback.provider === provider) {
           if (fallback.model === model) throw error
-          yield* attempt(scope, fallback, input, primary, vision)
+          yield* attempt(scope, fallback, input, primary, models, needs)
           return
         }
         const resolved = await fallback.resolveConfiguration?.()
         signal?.throwIfAborted()
         const alternate = resolved && await resolveProvider(scope.tenantId, fallback.provider, resolved.configuration)
         if (!alternate) throw error
-        const alternateVision = includesImage ? await imageModels(alternate.listModels, signal) : undefined
-        yield* attempt(scope, fallback, input, alternate, alternateVision)
+        const alternateModels = checkCatalog ? await providerModels(alternate.listModels, signal) : undefined
+        yield* attempt(scope, fallback, input, alternate, alternateModels, needs)
       }
     },
   }

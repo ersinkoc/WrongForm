@@ -1,4 +1,4 @@
-import { aiFeatureTargetsSchema, aiTargetSchema } from '@wrongform/schema'
+import { aiFeatureTargetsSchema, aiPrivacySettingsSchema, aiTargetSchema } from '@wrongform/schema'
 import { v } from '@oxog/vld'
 import { blockFragmentSchema, fileRefSchema, formSchema, pluginIdSchema, textSchema } from '@wrongform/schema'
 
@@ -170,6 +170,7 @@ const tenantAiUsage = v.strictObject({ period: v.string().regex(/^\d{4}-(?:0[1-9
   limit: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable() })
 export const tenantAiSettingsSchema = v.strictObject({
   selection: tenantAiSelectionSchema.nullable(), providers: v.array(tenantAiProvider), usage: tenantAiUsage,
+  privacy: aiPrivacySettingsSchema.exactOptional(),
 })
 const discoveredAiModel = v.strictObject({
   id: aiModelId, contextTokens: v.number().int().positive().max(Number.MAX_SAFE_INTEGER).exactOptional(),

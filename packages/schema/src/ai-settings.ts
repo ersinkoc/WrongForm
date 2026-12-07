@@ -11,3 +11,4 @@ export const aiProviderName = v.string().regex(/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-
 export const aiModelId = v.string().trim().min(1).max(240)
 export const aiTargetSchema = v.strictObject({ provider: aiProviderName, model: aiModelId })
 export const aiFeatureTargetsSchema = v.partialRecord(aiFeatureSchema, aiTargetSchema)
+export const aiPrivacySettingsSchema = v.strictObject({ requireLocalForSubmissionData: v.boolean() })

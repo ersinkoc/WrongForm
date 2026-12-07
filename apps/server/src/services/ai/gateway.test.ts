@@ -138,6 +138,43 @@ const fallbackOptions: Partial<AiGatewayDependencies> = {
   }),
 }
 
+test('requires a catalog-confirmed local model before reserving a protected request', async () => {
+  const provider = `${manifest.id}/chat`
+  const localOnly = {
+    resolveTarget: async () => ({ provider, model: 'fixture-model', configuration: { key: 'synthetic' }, requireLocal: true }),
+  }
+  const protectedRequest = { ...request, feature: 'submission.extract' as const }
+  async function* answer(): AsyncIterable<AiChunk> { yield { type: 'done' } }
+  for (const models of [[], [{ id: 'fixture-model', local: false }]]) {
+    const remote = fixture(answer, localOnly, models)
+    await expect(collect(remote.gateway.chat(scope, protectedRequest))).rejects.toMatchObject({ code: 'validation.ai_model_local_required' })
+    expect(remote.chat).not.toHaveBeenCalled()
+    expect(remote.reserve).not.toHaveBeenCalled()
+  }
+  const local = fixture(answer, localOnly, [{ id: 'fixture-model', local: true }])
+  await expect(collect(local.gateway.chat(scope, protectedRequest))).resolves.toEqual([{ type: 'done' }])
+  expect(local.reserve).toHaveBeenCalledOnce()
+})
+
+test('a remote fallback receives no protected input and consumes no reservation', async () => {
+  const provider = `${manifest.id}/chat`
+  const localOnly = {
+    resolveTarget: async () => ({
+      provider, model: 'fixture-model', configuration: { key: 'synthetic' }, requireLocal: true,
+      fallback: { provider, model: 'backup' },
+    }),
+  }
+  const { gateway, chat, reserve, listModels } = fixture(async function* () {
+    yield { type: 'usage', inputTokens: 2, outputTokens: 0 }
+    throw providerHttpError(503)
+  }, localOnly, [{ id: 'fixture-model', local: true }, { id: 'backup', local: false }])
+  await expect(collect(gateway.chat(scope, { ...request, feature: 'data.ask' })))
+    .rejects.toMatchObject({ code: 'validation.ai_model_local_required' })
+  expect(chat).toHaveBeenCalledOnce()
+  expect(reserve).toHaveBeenCalledOnce()
+  expect(listModels).toHaveBeenCalledOnce()
+})
+
 test('retries the alternate model once before producing content and accounts for both attempts', async () => {
   const { gateway, chat, reserve, settle, prepare } = fixture(async function* (_configuration, { model }) {
     if (model === 'fixture-model') {

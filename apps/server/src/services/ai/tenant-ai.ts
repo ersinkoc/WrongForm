@@ -87,14 +87,16 @@ export function createTenantAi({ database, kernel, pricing }: TenantAiOptions): 
         return record
       })
       const parsed = settingsRow.safeParse(row)
-      const target = parsed.success ? parsed.data.settings.ai : undefined
+      if (!parsed.success) return
+      const { ai: target, aiPrivacy } = parsed.data.settings
       if (!target) return
+      const requireLocal = aiPrivacy?.requireLocalForSubmissionData === true && (feature.startsWith('submission.') || feature === 'data.ask')
       const { provider, model } = aiTargetForFeature(target, feature)
       const fallback = aiFallbackTarget(target, provider)
       const resolved = await resolveTenantProvider(kernel, tenantId, provider)
       if (!resolved) return
       return {
-        provider, model, configuration: resolved.configuration,
+        provider, model, configuration: resolved.configuration, ...(requireLocal && { requireLocal }),
         ...(fallback && { fallback: {
           ...fallback, ...(fallback.provider !== provider && {
             resolveConfiguration: () => resolveTenantProvider(kernel, tenantId, fallback.provider),

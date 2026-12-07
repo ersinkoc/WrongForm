@@ -205,9 +205,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('routes a saved feature
       })
       const path = 'http://127.0.0.1/api/v1/ai/'
       const fetchSelection = () => app.fetch(new Request(path + 'settings', { headers: { cookie } }))
-      const update = (etag: string, next: object) => app.fetch(new Request(path + 'settings', { method: 'PATCH',
+      const update = (etag: string, next: object | null, settings: object = {}) => app.fetch(new Request(path + 'settings', { method: 'PATCH',
         headers: { cookie, 'If-Match': etag, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ selection: next }),
+        body: JSON.stringify({ selection: next, ...settings }),
       }))
       const etagOf = (response: Response) => response.headers.get('etag') ?? expect.unreachable('Expected settings revision')
       const connection = (suffix = '') => app.fetch(new Request(path + 'connection' + suffix, {
@@ -231,7 +231,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('routes a saved feature
       expect((await connection('?feature=unknown')).status).toBe(422)
 
       const ai = createTenantAi({ database, kernel })
-      async function reply(feature: 'builder.chat' | 'builder.rule', requestId = 'fixture-' + feature, image = false) {
+      async function reply(feature: 'builder.chat' | 'builder.rule' | 'submission.extract', requestId = 'fixture-' + feature, image = false) {
         const output = []
         for await (const chunk of ai.chat({ tenantId, requestId }, {
           feature, stream: false, messages: [{ role: 'user', content: image
@@ -298,6 +298,28 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('routes a saved feature
       expect(withoutFallback.status).toBe(200)
       const { selection: clearedSelection } = v.object({ selection: v.record(v.string(), v.unknown()) }).parse(await withoutFallback.json())
       expect(clearedSelection).toEqual({ provider, model: selection.model, perFeature: {} })
+
+      const privacy = { requireLocalForSubmissionData: true }
+      const policy = await update(etagOf(withoutFallback), { provider, model: selection.model }, { privacy })
+      expect(policy.status).toBe(200)
+      expect(await policy.json()).toMatchObject({ privacy })
+      const previousUpdate = await update(etagOf(policy), { provider, model: 'older-client-model' })
+      expect(previousUpdate.status).toBe(200)
+      expect(await previousUpdate.json()).toMatchObject({ privacy })
+      primary.listModels.mockResolvedValueOnce([{ id: 'older-client-model', local: false }])
+      primary.chat.mockClear()
+      await expect(reply('submission.extract')).rejects.toMatchObject({ code: 'validation.ai_model_local_required' })
+      expect(primary.chat).not.toHaveBeenCalled()
+      await reply('builder.chat')
+      expect(primary.chat).toHaveBeenCalledOnce()
+
+      await enable(alternate)
+      const local = await update(etagOf(previousUpdate), target)
+      expect(local.status).toBe(200)
+      await expect(reply('submission.extract')).resolves.toEqual([{ type: 'text', delta: target.model }, { type: 'done' }])
+      const disabled = await update(etagOf(local), null)
+      expect(disabled.status).toBe(200)
+      expect(await disabled.json()).toMatchObject({ selection: null, privacy })
     } finally { await kernel.stop() }
   })
 }, 35_000)
@@ -322,6 +344,16 @@ async function exerciseAiSettingsInBrowser(base: string, cookie: string, csrfTok
     await browserExpect(page.getByRole('heading', { name: 'AI settings' })).toBeVisible()
     await browserExpect(page.getByText('31 of 8,192 tokens')).toBeVisible()
     expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+    const save = page.getByRole('button', { name: 'Save changes', exact: true })
+    const localOnly = page.getByRole('switch', { name: 'Use local models for response data' })
+    await localOnly.press('Space')
+    await save.click()
+    await browserExpect(page.getByText('AI settings saved.')).toBeVisible()
+    await page.reload()
+    await browserExpect(localOnly).toBeChecked()
+    expect(await (await page.request.get(base + '/api/v1/ai/settings')).json()).toMatchObject({
+      selection: null, privacy: { requireLocalForSubmissionData: true },
+    })
 
     await page.getByRole('combobox', { name: 'AI provider' }).press('Enter')
     await page.getByRole('option', { name: 'Fixture AI' }).click()
@@ -330,7 +362,6 @@ async function exerciseAiSettingsInBrowser(base: string, cookie: string, csrfTok
     await secret.fill('browser-fixture-key')
     const model = page.getByRole('combobox', { name: /^Model\b/u })
     await model.fill(selection.model)
-    const save = page.getByRole('button', { name: 'Save changes', exact: true })
     const testConnection = page.getByRole('button', { name: 'Test connection', exact: true })
     await browserExpect(testConnection).toBeDisabled()
     await save.click()

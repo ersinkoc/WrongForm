@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 
-import { aiFeatureTargetsSchema, aiModelId, aiProviderName, aiTargetSchema } from '@wrongform/kernel'
+import { aiFeatureTargetsSchema, aiModelId, aiPrivacySettingsSchema, aiProviderName, aiTargetSchema } from '@wrongform/kernel'
 
 export { aiModelId, aiProviderName }
 const pluginId = v.string().regex(/^[a-z][a-z0-9-]{1,39}$/u)
@@ -11,10 +11,11 @@ const aiSelectionShape = {
   fallbackModel: aiModelId.exactOptional(), perFeature: aiFeatureTargetsSchema.exactOptional(),
 }
 export const aiSelectionSchema = v.strictObject({ ...aiSelectionShape, fallback: aiTargetSchema.exactOptional() })
-export const storedAiSettings = v.object({ ai: aiSelectionSchema.exactOptional() })
+export const storedAiSettings = v.object({ ai: aiSelectionSchema.exactOptional(), aiPrivacy: aiPrivacySettingsSchema.exactOptional() })
 export const aiSettingsPatch = v.strictObject({
   selection: v.strictObject({ ...aiSelectionShape, fallback: aiTargetSchema.nullable().exactOptional() }).nullable(),
   apiKey: apiKey.exactOptional(),
+  privacy: aiPrivacySettingsSchema.exactOptional(),
 }).refine(value => value.selection !== null || value.apiKey === undefined, 'Choose a provider for the key.')
 export const aiProviderSummary = v.strictObject({
   id: aiProviderName, pluginId, name: v.record(v.string(), v.string()), active: v.boolean(),
@@ -26,6 +27,7 @@ export const aiQuotaSnapshot = v.strictObject({
 })
 export const aiSettingsSchema = v.strictObject({
   selection: aiSelectionSchema.nullable(), providers: v.array(aiProviderSummary), usage: aiQuotaSnapshot,
+  privacy: aiPrivacySettingsSchema.exactOptional(),
 })
 
 const model = v.strictObject({

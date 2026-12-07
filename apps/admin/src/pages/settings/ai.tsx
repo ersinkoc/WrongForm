@@ -1,6 +1,6 @@
 import { aiFeatures, tenantAiSelectionInputSchema, WrongformApiError } from '@wrongform/sdk'
 import type { AiConnection, AiFeature, Revision, TenantAiSelection, TenantAiSettings } from '@wrongform/sdk'
-import { Button, Card, Field, Input, Select } from '@wrongform/ui'
+import { Button, Card, Field, Input, Select, Switch } from '@wrongform/ui'
 import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { RequestError, useAction, useApi, useResource, useTenantPermissions } from '../../api.js'
@@ -115,6 +115,7 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
   const [model, setModel] = useState(initial.value.selection?.model ?? '')
   const [fallback, setFallback] = useState(() => savedFallback(initial.value.selection))
   const [featureTargets, setFeatureTargets] = useState<FeatureTargets>(initial.value.selection?.perFeature ?? {})
+  const [requireLocal, setRequireLocal] = useState(initial.value.privacy?.requireLocalForSubmissionData ?? false)
   const [key, setKey] = useState('')
   const [connection, setConnection] = useState<ConnectionResult>()
   const [conflict, setConflict] = useState(false)
@@ -122,6 +123,7 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
   const { run, busy, error } = useAction()
   const modelOptions = useId()
   const stored = settings.value.selection
+  const privacyDirty = requireLocal !== (settings.value.privacy?.requireLocalForSubmissionData ?? false)
   const currentFallback = savedFallback(stored)
   const fallbackDirty = fallback?.provider !== currentFallback?.provider || fallback?.model.trim() !== currentFallback?.model
   const activeProviders = settings.value.providers.filter(option => option.active)
@@ -139,7 +141,7 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
     ...(featureTargetsDirty && { perFeature: featureTargets }),
   })
   const dirty = provider !== (stored?.provider ?? off) || model.trim() !== (stored?.model ?? '') ||
-    fallbackDirty || key.trim() !== '' || featureTargetsDirty
+    fallbackDirty || key.trim() !== '' || featureTargetsDirty || privacyDirty
   const fallbackActive = activeProviders.some(option => option.id === fallback?.provider)
   const inactiveTarget = aiFeatures.some(feature => {
     const target = featureTargets[feature]
@@ -169,10 +171,12 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
       try {
         const value = await client.updateTenantAiSettings({
           selection, ...(key.trim() && selection && canManagePlugins && { apiKey: key.trim() }),
+          ...(privacyDirty && { privacy: { requireLocalForSubmissionData: requireLocal } }),
         }, settings.etag)
         setSettings(value)
         setFallback(savedFallback(value.value.selection))
         setFeatureTargets(value.value.selection?.perFeature ?? {})
+        setRequireLocal(value.value.privacy?.requireLocalForSubmissionData ?? false)
         setKey('')
         setConnection(undefined)
         setSaved(true)
@@ -277,6 +281,16 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
                 if (feature) changeFeature(feature, { provider, model: '' })
               }} />}</Field>}
         </section>}
+        <section className="grid min-w-0 gap-3 border-t border-(--wf-color-border) pt-4">
+          <h2 className="m-0 text-base font-semibold">{t('ai.privacy')}</h2>
+          <Field label={t('ai.localResponses')} description={t('ai.localResponsesHelp')}>
+            {control => <Switch {...control} checked={requireLocal} disabled={!canEdit || busy} onCheckedChange={value => {
+              setRequireLocal(value)
+              setConnection(undefined)
+              setSaved(false)
+            }} />}
+          </Field>
+        </section>
         {conflict && <div className="grid justify-items-start gap-2">
           <p role="alert" className="m-0 text-sm text-(--wf-color-danger)">{t('ai.stale')}</p>
           <Button variant="secondary" disabled={busy} onClick={() => void run(async () => {
@@ -284,6 +298,7 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
             setSettings(value)
             if (!fallbackDirty) setFallback(savedFallback(value.value.selection))
             if (!featureTargetsDirty) setFeatureTargets(value.value.selection?.perFeature ?? {})
+            if (!privacyDirty) setRequireLocal(value.value.privacy?.requireLocalForSubmissionData ?? false)
             setConflict(false)
             setConnection(undefined)
           })}>{t('ai.reload')}</Button>

@@ -16,7 +16,7 @@ import { blockMetadata, blockSnapshot, builderCatalog, formMetadata, formRestore
 import { formMediaPageSchema, formMediaUploadSchema, privateFileLinkSchema } from './schemas.js'
 import { bulkFormLinksSchema, formLinkIssuedSchema, formLinkPageSchema, formLinkSchema } from './schemas.js'
 import { aiConnectionSchema, modelPricesSchema, tenantAiSettingsSchema } from './schemas.js'
-import type { FormLink, FormRestoreInput, ModelPriceInput, TenantAiSelectionInput } from './schemas.js'
+import type { FormLink, FormRestoreInput, ModelPriceInput, TenantAiSelectionInput, TenantAiSettings } from './schemas.js'
 import type { AuditEntry, FormStatus, JsonValue, PlatformPlan, PlatformTenant, WrongformFieldIssue } from './schemas.js'
 import { formThemeOptions, scopedThemeCss, themePage, themeRecord } from './themes.js'
 import type { ThemeInput, ThemeUpdate } from './themes.js'
@@ -859,7 +859,11 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     createAiForm: (input: { readonly title: string; readonly workspaceId: string; readonly aiProposal: object }, key?: string) =>
       create('/forms', formMetadata, { title: input.title, workspaceId: input.workspaceId, from: { aiProposal: input.aiProposal } }, key),
     tenantAiSettings: (signal?: AbortSignal) => revision(send('/ai/settings', 'GET', undefined, signal), tenantAiSettingsSchema),
-    updateTenantAiSettings: (input: { readonly selection: TenantAiSelectionInput | null; readonly apiKey?: string }, etag: string) =>
+    updateTenantAiSettings: (input: {
+      readonly selection: TenantAiSelectionInput | null
+      readonly apiKey?: string
+      readonly privacy?: NonNullable<TenantAiSettings['privacy']>
+    }, etag: string) =>
       update('/ai/settings', tenantAiSettingsSchema, input, etag),
     testTenantAiConnection: (signal?: AbortSignal) => json(send('/ai/connection', 'POST', undefined, signal), aiConnectionSchema),
     testAiFeatureConnection: (feature: import('@wrongform/schema').AiFeature, signal?: AbortSignal) =>

@@ -57,6 +57,7 @@ type AiFeature =
 - `ai.afterResponse`: yanıttaki yer tutucular geri yerine konur (sadece sunucu tarafında; istemciye maskesiz veri gitmesi zaten yetki dahilinde).
 - `piiPolicy: 'block'`: PII içeren istek reddedilir (`ai.pii_blocked`).
 - `requireLocalForSubmissionData`: `submission.*` ve `data.ask` özelliklerinde `local: false` model seçilmişse istek reddedilir.
+- Yerel model zorunluluğu katalogda seçili tam model kimliğinin `local: true` olarak bildirilmesini gerektirir. Sunucu aynı denetimi yedek hedefte de kota ayırmadan önce uygular. Bkz. [ADR 0590](../../adr/0590-submission-ai-local-model-policy.md).
 - Builder özellikleri submission verisi içermez (sadece şema), bu yüzden PII korumasından etkilenmez.
 
 ### 2.3 AI araçları ve thread'ler
@@ -285,11 +286,19 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T02 — `ai-pii-guard`
 - [ ] Durum
-- Bağımlılık: P5-T01
+- Bağımlılık: P5-T01, P5-T02a
 - Referans: §2.2
 - Dosyalar: `plugins/ai-pii-guard/*`
 - İş: maskeleme/geri koyma, politika modları, yerel model zorunluluğu.
 - Kabul kriterleri: Sahte sağlayıcının aldığı istek gövdesinde test PII değerlerinden hiçbiri yok (mask modunda); block modunda istek reddedilir.
+
+### P5-T02a — Yanıt verisi işleyen AI özelliklerinde yerel model zorunluluğunu uygula
+- [x] Durum
+- Bağımlılık: P5-T01
+- Referans: §2.2, `07 §4.8`, ADR 0590
+- Dosyalar: kuruluş ayarı sözleşmesi ve ekranı, gateway ve tenant hedef çözümü, istemci SDK, birim ve PostgreSQL testleri
+- Kabul kriterleri: Kuruluş yöneticisi yerel model zorunluluğunu kaydedebilir. Yanıt özelliklerinde yerel olduğu bildirilmeyen birincil ve yedek hedefe üretim isteği gönderilmez ve kota ayrılmaz. Builder isteği aynı hedefle çalışır. Eski istemci güncellemesi ayarı korur.
+- Doğrulama: 24 gateway testi, PostgreSQL üzerinde yerel ve uzak yönlendirme, yedek hedef ve önceki istemci uyumu, 390 piksel Chromium üzerinde kuruluş ayarı geçti. 2289 genel test ve altı süre testi geçti.
 
 ### P5-T03 — AI araçları, thread'ler, prompt yönetimi
 - [ ] Durum
