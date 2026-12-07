@@ -549,7 +549,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: 30 düzenlemeden 25’i ilk denemede, tamamı üç deneme içinde beklenen taslağı verdi. Önceki 30 üretim vakasının kayıtlı sonuçları korundu.
 
 ### P5-T04c2 — Üretim ve düzenleme için 60 gerçek model isteğini ölç
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T04c1, P5-T01
 - Referans: §2.6, ADR 0657
 - Dosyalar: PostgreSQL referans koşusu, AI değerlendirme komutu ve sonuç raporu
@@ -557,6 +557,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Araç uyarlamasından sonraki ölçümde 60 istek ayrıştırma aşamasını geçti. Ollama 4.096 token bağlam sınırı nedeniyle her isteği üretimden önce reddetti. [Bağlam raporu](../../ai-evals/builder-qwen3-4b-instruct-context-baseline.md)
 - Yapılandırılmış araç koşusunda 60 vaka tamamlandı. 52 geçerli öneri ve 41 tam eşleşme ölçüldü. Üretimde 27 geçerli ve 16 tam eşleşme vardı. Düzenlemede 25 geçerli önerinin tamamı eşleşti; çıktı QR ayarına ilişkin beş öneri reddedildi. 57 geçerli ve 51 tam eşleşme eşikleri açık kalır. [Yapılandırılmış öneri raporu](../../ai-evals/builder-qwen3-4b-instruct-structured.md)
 - Dil ve çıktı QR düzeltmeleriyle 60 vakada 57 geçerli öneri ve 49 tam eşleşme ölçüldü. 30 düzenlemenin tamamı ilk denemede eşleşti. Üretimde 27 geçerli ve 19 tam eşleşme vardı. Geçerlilik eşiği karşılandı; tam eşleşme hedefi 51 vaka. [Dil ve QR ölçümü](../../ai-evals/builder-qwen3-4b-instruct-languages-and-qr.md)
+- Sihirbaz ve başlık düzeltmeleriyle 60 vakada 58 geçerli öneri (%96,7) ve 53 tam eşleşme (%88,3) ölçüldü. Üretimde 28 geçerli ve 23 tam eşleşme vardı. 30 düzenlemenin tamamı ilk denemede eşleşti. İki eşik de karşılandı. [Yerel model raporu](../../ai-evals/builder-qwen3-4b-instruct-wizard-and-headings.md)
 
 ### P5-T04g — Kural ve sınıflandırma değerlendirmelerini kesintiden sonra sürdür
 - [x] Durum
@@ -1502,7 +1503,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ## 4. Çıkış kapısı
 
-- [ ] §2.6 tablosundaki tüm eval eşikleri referans modelde sağlanıyor; raporlar `docs/ai-evals/` altında.
+- [x] §2.6 tablosundaki tüm eval eşikleri referans modelde sağlanıyor. Raporlar `docs/ai-evals/` altında. Form üretimi ve düzenlemede 58/60 öneri geçerli, 53/60 beklenti eşleşti.
 - [x] PII koruma testleri yeşil (P5-T02, P5-T11). Paketli koruyucu ve PostgreSQL akışında yedi test geçti. 60 kayıtlı toplama vakasının tamamı eşleşti ve sağlayıcı sınırında ham veri işareti görülmedi.
 - [x] Tenant kotası ve maliyet raporu çalışıyor (P5-T12).
 - [ ] Tamamen yerel (Ollama) kurulumda builder AI ve submission AI çalışıyor (eşikler yerel model için ayrı raporlanır).
