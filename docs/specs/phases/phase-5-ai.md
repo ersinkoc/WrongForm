@@ -569,8 +569,8 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Eşzamanlı iki kabul aynı formu döndürdü. Başka çalışma alanı kaynağı kullanamadı. Gerçek PostgreSQL üzerinde form işlemi, kaynak bağlantısı, migration ve dört Chromium akışı geçti.
 
 ### P5-T05l — Kaynak kutularını özel PDF yerleşim taslağına dönüştür
-- [ ] Durum
-- Bağımlılık: P5-T05k, P4-T08m5c
+- [x] Durum
+- Bağımlılık: P5-T05l1, P5-T05l2, P5-T05l3
 - Referans: §2.4.a, `phase-4 §2.4`
 - Dosyalar: PDF yerleşim taslağına geçiş ucu, belge tasarımcısı ve Chromium testi
 - Kabul kriterleri: İş sahibi aynı formda belge yönetim izniyle kaynağı kopyalar. Eşleşen, basılabilir alanların kutuları fiziksel sayfa ölçülerine çevrilir. Belirsiz veya hassas bağlantılar elle incelenir. Düzenleyici yayımlanmamış yerleşimi açar.
@@ -592,11 +592,12 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Gerçek PostgreSQL üzerinde belge yetkisi, revizyon çakışması, eşzamanlı tek kopya, kaynak bütünlüğü ve şablonun yayımlanmaması doğrulandı. 11 test ve tip/lint denetimi geçti.
 
 ### P5-T05l3 — Belge düzenleyicisinde taranmış yerleşimi aç
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T05l2
 - Referans: §2.4.a, `phase-4 §2.4`, ADR 0648
 - Dosyalar: PDF yerleşim çalışma alanı ve Chromium testi
 - Kabul kriterleri: Kullanıcı önerilen alan kutularını mevcut PDF'de görür. Yerel düzenlemeler ve yayımlanmış şablon kullanıcı eylemi olmadan değiştirilmez.
+- Doğrulama: Üç Chromium akışı geçti. Tarama kutusu açıldı, yerel kutu hareketi tekrar açmada korundu ve belge şablonu yayımlanmadı. Yönetim tip ve lint denetimi geçti.
 
 ### P5-T06 — Doğal dilde kural ve ifade açıklayıcı
 - [ ] Durum

@@ -6,7 +6,7 @@ import type {
 } from '@wrongform/plugin-sdk/client'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ComponentType, Dispatch, MouseEventHandler, SetStateAction } from 'react'
-import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useCreationKey, useResource } from '../../../api.js'
+import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useCreationKey, useResource, useTenantPermissions, useWorkspacePermission } from '../../../api.js'
 import type { Resource } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
 import { formDocumentsPath, Link, navigate } from '../../../router.js'
@@ -249,6 +249,15 @@ function SourcePicker({ formId, workspaceId, sources, setSources, fileId, select
   readonly editor: Resource<Editor>; readonly retryEditor: () => void
 }) {
   const client = useApi()
+  const { t } = useMessages()
+  const aiEnabled = useTenantPermissions().includes('ai:use')
+  const canCreate = useWorkspacePermission('forms:create', workspaceId)
+  const canManage = useWorkspacePermission('documents:manage', workspaceId)
+  const loadDigitized = useCallback((signal: AbortSignal) =>
+    aiEnabled && canCreate && canManage ? client.digitizedOverlayAvailability(formId, signal) : Promise.resolve({ available: false }),
+  [aiEnabled, canCreate, canManage, client, formId])
+  const [digitized] = useResource(loadDigitized)
+  const [opened, setOpened] = useState<{ fileId: string; skipped: number }>()
   const fileInputId = useId()
   const tenantId = useActiveTenantId()
   const loadDraft = useCallback(async (signal: AbortSignal) => {
@@ -261,8 +270,25 @@ function SourcePicker({ formId, workspaceId, sources, setSources, fileId, select
   const uploadField = useRef<HTMLInputElement>(null)
   const [chosen, setChosen] = useState<ChosenFile>()
   const upload = useAction()
+  const prepare = useAction()
+  const busy = upload.busy || prepare.busy
+  const canOpenDigitized = digitized.kind === 'ready' && digitized.value.available
+
+  function openDigitized() {
+    if (busy || draft.kind !== 'ready') return
+    void prepare.run(async () => {
+      const { source, placements, skipped } = await client.prepareDigitizedOverlay(formId, draft.value.rev)
+      const id = source.fileId
+      setSources(previous => [source, ...previous.filter(item => item.fileId !== id)])
+      frames.set(previous => opened?.fileId === id || publications.items.has(id) || previous.some(frame => frame.fileId === id)
+        ? previous : [...previous, ...placements.map(frame => ({ ...frame, fileId: id }))])
+      setOpened({ fileId: id, skipped })
+      selectFile(id)
+    })
+  }
+
   function send() {
-    if (!chosen || upload.busy) return
+    if (!chosen || busy) return
     void upload.run(async () => {
       const file = await client.uploadPdfOverlaySource(formId, chosen.file, chosen.key)
       setSources(previous => [file, ...previous.filter(item => item.fileId !== file.fileId)])
@@ -273,14 +299,22 @@ function SourcePicker({ formId, workspaceId, sources, setSources, fileId, select
   }
   return <div className="mx-auto grid max-w-[108rem] gap-5 px-4 py-5 sm:px-7 lg:grid-cols-[minmax(18rem,0.65fr)_minmax(0,1.35fr)] lg:grid-rows-[auto_1fr] lg:items-start">
     <section className="grid gap-4 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-5">
-      {sources.length > 0 && <Field label={copy.source}>{control => <Select value={fileId} triggerProps={control} disabled={upload.busy}
+      {canOpenDigitized && <div className="grid gap-2 rounded-xl border border-(--wf-color-border) bg-(--wf-color-background) p-3">
+        <Button type="button" className="justify-self-start" variant="secondary" disabled={busy || draft.kind !== 'ready'}
+          onClick={openDigitized}>{t(prepare.busy ? 'documents.openingDigitized' : 'documents.openDigitized')}</Button>
+        {opened?.fileId === fileId && opened.skipped > 0 && <p role="status" className="m-0 text-sm text-(--wf-color-muted)">
+          {t('documents.digitizedSkipped', { count: opened.skipped })}
+        </p>}
+        <RequestError error={prepare.error} />
+      </div>}
+      {sources.length > 0 && <Field label={copy.source}>{control => <Select value={fileId} triggerProps={control} disabled={busy}
           options={sources.map(source => ({
             value: source.fileId, label: source.name,
           }))} onValueChange={selectFile} />}</Field>}
       <form className="grid min-w-0 gap-3" onSubmit={event => { event.preventDefault(); send() }}>
         <div className="relative flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-dashed border-(--wf-color-border) px-3 py-2.5">
           <input id={fileInputId} ref={uploadField} type="file" accept=".pdf,application/pdf"
-            className="peer sr-only" disabled={upload.busy} onChange={event => {
+            className="peer sr-only" disabled={busy} onChange={event => {
               const file = event.currentTarget.files?.[0]
               setChosen(file ? { file, key: crypto.randomUUID() } : undefined)
             }} />
@@ -289,7 +323,7 @@ function SourcePicker({ formId, workspaceId, sources, setSources, fileId, select
           </label>
           <span className="min-w-0 flex-1 truncate text-sm text-(--wf-color-muted)">{chosen?.file.name ?? copy.noFile}</span>
         </div>
-        <Button type="submit" className="justify-self-start" disabled={!chosen || upload.busy}>{upload.busy ? copy.uploading : copy.upload}</Button>
+        <Button type="submit" className="justify-self-start" disabled={!chosen || busy}>{upload.busy ? copy.uploading : copy.upload}</Button>
         <RequestError error={upload.error} />
       </form>
     </section>

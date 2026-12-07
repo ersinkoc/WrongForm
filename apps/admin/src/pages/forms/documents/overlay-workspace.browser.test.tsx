@@ -1,6 +1,6 @@
 import { I18nProvider } from '@oxog/i18n-react'
 import type { PdfOverlayDraft } from '@wrongform/plugin-sdk/client'
-import type { AccountProfile } from '@wrongform/sdk'
+import type { AccountProfile, FormSchema } from '@wrongform/sdk'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
@@ -187,4 +187,78 @@ test('reopens the last published layout for its own form and guards leaving dirt
     vi.unstubAllGlobals()
     loader.mockRestore()
   }
+})
+
+test('opens the scanned layout as a draft and preserves a placement edited locally', async () => {
+  const priorUrl = location.href
+  const digitized = { ...uploaded, status: 'clean' }
+  const overlayPath = formPath + '/draft/digitized-overlay'
+  const schema: FormSchema = {
+    schemaVersion: 1,
+    settings: { defaultLocale: 'en', locales: ['en'], mode: 'single',
+      saveAndResume: { enabled: false, emailLink: false, ttlDays: 30 }, limits: { onePer: 'none' },
+      antiAbuse: { pow: 'off', honeypot: true, minFillSeconds: 0 }, statuses: [], analytics: { enabled: false } },
+    pages: [{ id: 'pg_01M96AJ50E0RPA5YPNEPKYMAKG', children: [] }], nodes: {}, variables: [], plugins: {},
+    print: { paper: 'A4', orientation: 'portrait', marginsMm: { top: 15, right: 15, bottom: 15, left: 15 }, showEmpty: false, showQr: false },
+    submit: { confirmation: { kind: 'message', title: { en: 'Thank you' }, body: { en: '' }, showPdfDownload: false, showEditLink: false } },
+  }
+  const placements = [{
+    id: 'digitized-1-1', page: 0, rect: { xPt: 60, yPt: 200, widthPt: 300, heightPt: 100 }, binding: { kind: 'field', key: 'name' },
+  }]
+  const loader = vi.mocked(loadPdfOverlayEditor).mockResolvedValue({
+    canvas: ({ placements, onChange }) => {
+      const first = placements[0]
+      return first ? <div>
+        <p>{first.id} at {first.rect.xPt} pt</p>
+        <button type="button" onClick={() => onChange(first.id, { ...first.rect, xPt: 72 })}>Move box right</button>
+      </div> : <p>Empty canvas</p>
+    },
+    inspector: () => null, acroForm: () => null, serialize: () => ({ marker: 'defined' }), deserialize: undefined,
+  })
+  let opened = 0
+  let published = 0
+  const request = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+    const { pathname } = new URL(String(input), location.origin)
+    if (pathname === templatesPath) {
+      if (init?.method !== 'GET') published++
+      return Response.json({ items: [], nextCursor: null })
+    }
+    if (pathname === formPath) return Response.json(form, { headers: { ETag: '"rev-0"' } })
+    if (pathname === formPath + '/draft') return Response.json({ schema, rev: 0 })
+    if (pathname === sourcesPath) return Response.json({ items: [source], nextCursor: null })
+    if (pathname === overlayPath) {
+      if (init?.method === 'GET') return Response.json({ available: true })
+      opened++
+      expect(JSON.parse(String(init?.body))).toEqual({ rev: 0 })
+      return Response.json({ source: digitized, placements, skipped: 2 })
+    }
+    if (pathname === sourcesPath + '/' + source.fileId) return Response.json({ ...source, inspection })
+    if (pathname === sourcesPath + '/' + digitized.fileId) return Response.json({ ...digitized, inspection })
+    if (pathname.startsWith(sourcesPath + '/') && pathname.endsWith('/pages/0')) {
+      return new Response(png, { headers: { 'Content-Type': 'image/png' } })
+    }
+    throw new Error('Unexpected request: ' + pathname)
+  })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  vi.stubGlobal('fetch', request)
+  const digitizationProfile = { ...profile, permissions: { tenant: ['ai:use'], workspaces: { workspace: ['forms:create', 'documents:manage'] } } }
+  try {
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={digitizationProfile}>
+      <OverlayWorkspace formId={form.id} back="/admin/forms/example/documents" />
+    </TenantScope></I18nProvider>))
+    const button = page.getByRole('button', { name: 'Open scanned layout', exact: true })
+    await expect.element(button).toBeEnabled()
+    await expect.element(page.getByRole('heading', { name: source.name })).toBeVisible()
+    await button.click()
+    await expect.element(page.getByRole('heading', { name: digitized.name })).toBeVisible()
+    await expect.element(page.getByText('digitized-1-1 at 60 pt', { exact: true })).toBeVisible()
+    await expect.element(page.getByText('2 fields need manual placement.', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Move box right', exact: true }).click()
+    await button.click()
+    await expect.element(page.getByText('digitized-1-1 at 72 pt', { exact: true })).toBeVisible()
+    expect(opened).toBe(2)
+    expect(published).toBe(0)
+  } finally { root.unmount(); host.remove(); history.replaceState(null, '', priorUrl); vi.unstubAllGlobals(); loader.mockRestore() }
 })
