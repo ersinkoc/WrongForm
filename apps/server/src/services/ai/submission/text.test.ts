@@ -45,6 +45,7 @@ test('shares configured text only through the protected response-data payload', 
     .toEqual({ kind: 'summary', data: { summary: 'Fatura sorusu var.' } })
   expect(provider.chat).toHaveBeenCalledOnce()
   const [context, request] = provider.chat.mock.calls[0] ?? expect.unreachable()
+  expect(context.requireResponsePrivacy).toBe(true)
   expect(context.prompt).toEqual({ id: 'submission.summarize', version: 1 })
   expect(request).toMatchObject({ feature: 'submission.summarize', responseFormat: { type: 'json_schema' }, responseData: {
     values: { message: 'A billing question', notes: 'sensitive marker', email: 'mail@example.test' }, sensitive: [['notes'], ['email']],

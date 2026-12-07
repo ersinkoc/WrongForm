@@ -43,6 +43,7 @@ test('validates target values against the active plan and keeps only matching pa
     .toEqual({ kind: 'extract', data: { name: 'invoice', values: { company: 'Acme' } } })
   expect(provider.chat).toHaveBeenCalledTimes(3)
   for (const [index, [call, request]] of provider.chat.mock.calls.entries()) {
+    expect(call.requireResponsePrivacy).toBe(true)
     expect(call.prompt).toEqual({ id: 'submission.extract', version: 1 })
     expect(request.responseData).toEqual({ values: {}, sensitive: [] })
     expect(request.messages.at(-1)?.content).toEqual([expect.objectContaining({ text: expect.stringContaining('Before tax') }), image(index + 1)])

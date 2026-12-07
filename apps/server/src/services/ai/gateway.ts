@@ -9,6 +9,7 @@ import type { ResponseRestorer } from './response-privacy.js'
 export interface AiGatewayScope {
   readonly tenantId: string
   readonly requestId: string
+  readonly requireResponsePrivacy?: boolean
   readonly prompt?: { readonly id: string; readonly version: number }
 }
 
@@ -187,8 +188,9 @@ export function createAiGateway({ registries, resolveTarget, prepare, reserve }:
     async *chat(scope: AiGatewayScope, request: AiChatRequest): AsyncIterable<AiChunk> {
       const { signal } = request
       signal?.throwIfAborted()
-      const target = await resolveTarget(scope, request.feature)
-      if (!target?.model.trim()) throw new WfError('ai.provider_unavailable', 'Select an active AI provider and model')
+      const configured = await resolveTarget(scope, request.feature)
+      if (!configured?.model.trim()) throw new WfError('ai.provider_unavailable', 'Select an active AI provider and model')
+      const target = scope.requireResponsePrivacy && !configured.piiPolicy ? { ...configured, piiPolicy: 'mask' as const } : configured
       const { provider, piiPolicy } = target
       const primary = await resolveProvider(scope.tenantId, provider, target)
       if (!primary) throw new WfError('ai.provider_unavailable', 'Select an active AI provider and model')

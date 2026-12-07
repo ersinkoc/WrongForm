@@ -73,7 +73,7 @@ export async function analyzeSubmissionText(gateway: Gateway, registries: Regist
   const responseData = responseValues(registries, input, setting.sources, context)
   const prompt = await loadFeaturePrompt(feature, 1)
   const schemaHint = summary ? summaryResult : classificationResult
-  const raw = await readAnalysisResult(gateway.chat({ ...scope, prompt: { id: prompt.id, version: prompt.version } }, {
+  const raw = await readAnalysisResult(gateway.chat({ ...scope, requireResponsePrivacy: true, prompt: { id: prompt.id, version: prompt.version } }, {
     feature, stream: false, maxOutputTokens: summary ? 4_096 : 256,
     responseFormat: { type: 'json_schema', schema: analysisJsonSchema.parse(schemaHint.toJSONSchema()) },
     messages: [{ role: 'system', content: prompt.text }, { role: 'user', content: context }],

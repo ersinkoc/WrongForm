@@ -74,7 +74,7 @@ export async function extractSubmissionDocument(gateway: Gateway, registries: Re
   if (Buffer.byteLength(context) > maxContextBytes) throw invalidInput()
   const feature = 'submission.extract'
   const prompt = await loadFeaturePrompt(feature, 1)
-  const attemptScope = { ...scope, prompt: { id: prompt.id, version: prompt.version } }
+  const attemptScope = { ...scope, requireResponsePrivacy: true, prompt: { id: prompt.id, version: prompt.version } }
   const found = new Map<string, v.infer<typeof scalar>>()
   const conflicting = new Set<string>()
   for (const [index, page] of pages.entries()) {

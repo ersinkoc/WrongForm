@@ -200,7 +200,7 @@ interface FormAiSettings {
 - **Extract:** kaynak dosya (PDF/görüntü) vision ile işlenir, hedef alanların tip `valueSchema`'sına uyan değerler çıkarılır; sonuç `submission_insights`; `autoApply: false` ise inbox'ta "öneriyi uygula" (admin düzenlemesi olarak kaydedilir, P3-T09 akışı).
 - **Summarize:** uzun metin cevapları + (varsa) dosya metinleri → `maxWords` özet; inbox detayında gösterilir.
 - **Classify:** tek etiket + güven puanı; `applyAsTag` ise etiket eklenir; Faz 6'da workflow koşullarında `$submission.ai.classification` olarak kullanılabilir.
-- PII koruması (§2.2) bu özelliklerde zorunlu olarak devrededir.
+- PII koruması (§2.2) bu özelliklerde zorunlu olarak devrededir. Yanıt analizi sunucuda koruma gerektiren kapsamla çalışır. `block` aynen uygulanır. Eski ayar `off` veya eksikse maskeleme kullanılır. Görüntü içeren analiz bu kipte yerel model ister. Bkz. [ADR 0661](../../adr/0661-submission-analysis-required-privacy.md).
 
 Özet ve sınıflandırma için metin çözümleyici bağlı yayındaki yapılandırılmış kök alanları etkin alan tipleriyle eşleştirir. Dolu metin değerleri yalnız korumalı yanıt yükünde iletilir. Hassas veya alan tipi PII bildiren her değer bu yükte işaretlenir. Yanıt verisi 32 KiB ve yapılandırılmış model çıktısı 16 KiB ile sınırlıdır. Özet belirlenen azami kelime sayısını aşamaz. Sınıflandırma tek bir kayıtlı etiket anahtarı ve 0–1 güven puanı döndürür. Bkz. [ADR 0659](../../adr/0659-submission-text-analysis.md).
 
@@ -956,6 +956,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: `apps/server/src/services/ai/submission/`, belge çıkarım istemi
 - Kabul kriterleri: Birden 20’ye kadar hazırlanmış sayfa sırasıyla işlenir. Yalnız yayında belirtilen kök hedefler ve katkı şemasına uyan metin, sayı ve boolean değerleri önerilir. Bilinmeyen hedef veya bozuk yanıt işi reddeder. Birbiriyle çelişen sayfaların değeri önerilmez.
 - Doğrulama: Metin ve belge yolunun altı testi, sunucu typecheck ve lint geçti.
+
+### P5-T10c — Yanıt analizinde gizlilik korumasını zorunlu uygula
+- [x] Durum
+- Bağımlılık: P5-T10a, P5-T10b
+- Referans: §2.2, §2.4.f, ADR 0661
+- Dosyalar: AI geçidi, kuruluş modeli, yanıt analiz servisleri ve PostgreSQL kanıtı
+- Kabul kriterleri: Ana ve yedek sağlayıcılar gizli değerleri düz metin olarak almaz. `off` ve eksik ayar yeni analizde maskeleme kullanır, `block` hassas girdiyi durdurur. Görsel analiz için açık yerellik bildirimi gerekir. Koruyucu eksikse sağlayıcı çağrılmaz.
+- Doğrulama: Paketli koruyucunun gerçek PostgreSQL senaryosu dahil 34 test ve sunucu typecheck ve lint geçti.
 
 ### P5-T11 — Veriye soru sorma
 - [ ] Durum

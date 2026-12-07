@@ -407,9 +407,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('protects response data
         responseData: { values: { email, reference, status: 'new' }, sensitive: [['email'], ['reference']] },
       }
       const ai = createTenantAi({ database, kernel })
-      async function reply(requestId: string, request = input) {
+      async function reply(requestId: string, request = input, requireResponsePrivacy = false) {
         const output: AiChunk[] = []
-        for await (const chunk of ai.chat({ tenantId, requestId }, request)) output.push(chunk)
+        for await (const chunk of ai.chat({ tenantId, requestId, requireResponsePrivacy }, request)) output.push(chunk)
         return output
       }
       await setPolicy('mask')
@@ -456,9 +456,22 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('protects response data
       first.listModels.mockResolvedValueOnce([{ id: selection.model, local: true, vision: true }])
       expect((await reply('local-image', withImage)).at(-1)).toEqual({ type: 'done' })
       expect(first.chat.mock.lastCall?.[1].messages[0]?.content).toEqual(withImage.messages[0]?.content)
+      await setPolicy('off')
+      expect((await reply('analysis-off', input, true)).at(-1)).toEqual({ type: 'done' })
+      expect(JSON.stringify(first.chat.mock.lastCall?.[1])).toContain('⟦PII_1⟧')
+      expect(JSON.stringify(first.chat.mock.lastCall?.[1])).not.toContain(email)
+      await expect(reply('analysis-off-remote-image', withImage, true)).rejects
+        .toMatchObject({ code: 'validation.ai_model_local_required' })
+      await pool.query(`UPDATE core.tenants SET settings = settings - 'aiPrivacy' WHERE id = $1`, [tenantId])
+      expect((await reply('analysis-default', input, true)).at(-1)).toEqual({ type: 'done' })
+      expect(JSON.stringify(first.chat.mock.lastCall?.[1])).not.toContain(email)
+      await setPolicy('block')
+      await expect(reply('analysis-block', input, true)).rejects.toMatchObject({ code: 'validation.ai_pii_blocked' })
+      expect(first.chat).toHaveBeenCalledTimes(5)
       kernel.hooks.unregisterPlugin(guard)
       await expect(reply('guard-bundle-unavailable')).rejects.toMatchObject({ code: 'validation.ai_privacy_unavailable' })
-      expect(first.chat).toHaveBeenCalledTimes(3)
+      await expect(reply('analysis-no-guard', input, true)).rejects.toMatchObject({ code: 'validation.ai_privacy_unavailable' })
+      expect(first.chat).toHaveBeenCalledTimes(5)
 
       await setPolicy('off')
       expect((await reply('allow')).at(-1)).toEqual({ type: 'done' })
