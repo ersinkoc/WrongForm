@@ -1172,12 +1172,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: 18 Chromium testi geçti. 390 pikselde düzenleme yetkisi, yeni ETag, kilitli ve gizli alanlar ve yalnız Kaydet’te gönderilen güncelleme sınandı.
 
 ### P5-T11 — Veriye soru sorma
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T02, P5-T11a, P5-T11b, P5-T11c, P5-T11d, P5-T11e
 - Referans: §2.4.g
 - Dosyalar: `packages/schema/src/aggregate.ts`, `apps/server/src/services/submissions/aggregate-compiler.ts`, `apps/server/src/services/ai/ask.ts`, `apps/admin/src/pages/inbox/ask-panel.tsx`
 - İş: toplama dili ve derleyicisi, iki aşamalı çağrı, küçük grup maskesi, grafik çizimi (kendi SVG grafik bileşenlerimiz `packages/ui/src/charts/*`: bar, line, pie, table).
 - Kabul kriterleri: Eval eşikleri; sahte sağlayıcının aldığı isteklerde hiçbir ham değer yok (otomatik denetim).
+- Doğrulama: Yerel model 60 soruda %90 tablo doğruluğu ve %100 ölçü eşleşmesi verdi. Tüm istekler HTTP 200 döndürdü. Ham veri işareti kaydedilmedi. %85 doğruluk ve sıfır gizlilik işareti eşikleri sağlandı. [Birlikte ölçülen altıncı ve yedinci istem raporu](../../ai-evals/aggregate-qwen3-4b-instruct-plan-v6-v7.md)
 
 ### P5-T11a — Yanıt toplamaları için tipli sorgu sözleşmesi kur
 - [x] Durum
@@ -1233,12 +1234,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Gerçek PostgreSQL ve yerel Qwen3 4B ile 60 soru tamamlandı. Yüzde 85 eşiği karşılanmadığında iki rapor korunarak komut hata verdi. İki kayıtlı koşu daha önceki 60/60 raporla byte düzeyinde eşleşti.
 
 ### P5-T11g — Toplam sorgularında takvim ve yanıt sayısı planını netleştir
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T11e
 - Referans: §2.4.g, §2.6, ADR 0621
 - Dosyalar: `apps/server/src/services/ai/ask.ts`, `prompts/data.ask/plan/2.md`, gerçek model değerlendirmesi
 - Kabul kriterleri: Yıl belirsizliği UTC takvim bağlamıyla çözülür. Belirli tarih aralığı yeni bir boyut oluşturmaz. Yanıt sayısı dolu veya benzersiz alan değeri sayısı yerine alan belirtilmeyen count kullanır. Kayıtlı eşleşmeler ve koruma kontrolleri değişmez.
 - Doğrulama: İkinci istem sürümünün 60 vakalık yerel koşusu 10 doğru tablo ve sıfır gizlilik işareti verdi. Önceki sürüm 0 doğru tablo üretti. Yanlış ölçüler ve gruplama vakaları açık. Tek plan düzeltmeli sonraki koşuda 13/60 tablo eşleşti. 45 istek başarıyla döndü, 15 plan alan ve ölçü denetiminde reddedildi. Gizlilik işareti sıfır kaldı. [Gerçek model raporu](../../ai-evals/aggregate-qwen3-4b-instruct-plan-retry.md)
+- Güncel doğrulama: Alan belirtilmeyen yanıt sayımı ve UTC takvimi gerçek model koşusunda ölçüldü. 60 ölçünün tamamı doğru seçildi. Altı tablo farkı açıkça kırılım isteyen sorulardaydı. Kayıtlı sonuçlar ve gizlilik denetimi eşleşti. [Birlikte ölçülen altıncı ve yedinci istem raporu](../../ai-evals/aggregate-qwen3-4b-instruct-plan-v6-v7.md)
 
 ### P5-T11h — Tamamlanmış bozuk planı modelde bir kez düzelt
 - [x] Durum
@@ -1324,6 +1326,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: sürümlü model istemi, istem seçimi, HTTP testi ve değerlendirme
 - Kabul kriterleri: Tek sayım ve istatistik kısa istemi kullanır. Açık kırılım, boş alan veya yayındaki durum adı ayrıntılı istemi seçer. İstem sürümü iş kaydına girer. Sorgu doğrulaması, gizlilik ve kayıtlı değerlendirme korunur.
 - Doğrulama: 28 hedef test, SDK API denetimi ve 60 kayıtlı vaka geçti. Kayıtlı JSON önceki sürümle bayt düzeyinde eşleşti. `pnpm verify --maxWorkers=2` ile 2.493 genel test ve altı süre testi geçti. 18 vakalık yerel denemede 17 tablo ve 18 ölçü eşleşti. Gizlilik işareti kaydedilmedi.
+- Yerel ölçüm: 54/60 tablo ve 60/60 ölçü eşleşti. Altı farklı kırılım sonucu kaydedildi. Tüm HTTP yanıtları başarılıydı ve sağlayıcı girdilerinde gizlilik işareti görülmedi. [Birlikte ölçülen altıncı ve yedinci istem raporu](../../ai-evals/aggregate-qwen3-4b-instruct-plan-v6-v7.md)
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [x] Durum
