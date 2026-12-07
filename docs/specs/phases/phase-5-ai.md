@@ -164,6 +164,7 @@ Düzenleyicide düzenlenebilen her kök alan koşulu için doğal dil iletişim 
 - Ortak metin taraması varsayılan dildeki dolu metinleri seçer. Şema metinleri yerelleştirme denetiminin ortak yollarından gelir. Eklenti özellikleri yalnız etkin tip ve sürüm kataloğunda yerelleştirilmiş metin veya statik seçenek olarak tanımlandığında eklenir. Seçenek etiketleri ve açıklamaları çevrilebilir; değer, medya, veri kaynağı ve WFX kuralı yerinde kalır. İstek kimlikleri yol dizisinden türetilir. Mevcut hedef çeviriler incelemede karşılaştırma için saklanır. Bkz. [ADR 0618](../../adr/0618-builder-translation-sources.md).
 - Model çözümleyicisi bir dil için en çok 100 metni geçici sayısal kimlikleriyle gönderir. UTF-8 sınırını aşan gruplar küçültülür. Yalnız eksik, çakışan veya koruma denetiminden geçmeyen metinler yeniden istenir. Her grupta en çok üç tamamlanmış deneme yapılır. Hedef dile ait sözlük terimi kaynakta tam bir sözcük veya sözcük dizisi olarak geçiyorsa hedefte aynen bulunur. İş taslağa yazmaz ve başarısız grupta kısmi öneri dönmez. Bkz. [ADR 0619](../../adr/0619-builder-translation-model-batches.md).
 - Çıktı: `node.set ['label', locale]` vb. op'lardan oluşan tek transaction, inceleme ekranıyla (yan yana tablo).
+- İnceleme seçimi kayıtlı taslaktan türetilen metin kimliği ve etkin hedef dille bağlanır. Kaynak koruması uygulamadan önce yeniden çalışır. Bir metin grubundaki güncellemeler tek mevcut taslak işlemi altında birleşir. İfade, seçenek değeri, medya ve seçilmeyen diller saklanır. İşlem sayısı taslak protokolü sınırını aşarsa seçim küçültülür. Bkz. [ADR 0622](../../adr/0622-builder-translation-edit-operations.md).
 
 #### e) PDF şablonu üretimi (`template.generate`)
 
@@ -571,6 +572,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Referans: §2.4.d, ADR 0613, ADR 0619
 - Dosyalar: `apps/server/src/services/ai/{translate,translate.test,prompts/builder.translate/1.md}`
 - Kabul kriterleri: 101 satır birden fazla istek doğurur. Kayıp veya yinelenen kimlik, bozuk interpolasyon, bağlantı hedefi ve hedef dildeki sözlük terimi için yalnız ilgili satır yeniden istenir. Yabancı kimliklerden değer üretilmez. Üç geçersiz deneme tam işlemi durdurur. İptal ve sağlayıcı hatası korunur.
+
+### P5-T08d — Onaylanan çeviri satırlarından taslak işlemlerini oluştur
+- [ ] Durum
+- Bağımlılık: P5-T08b, P5-T08c
+- Referans: §2.4.d, `phase-2 §2.1`, ADR 0622
+- Dosyalar: `packages/builder-core/src/ai/translation-operations*.ts`
+- Kabul kriterleri: Yalnız bizzat seçilen ve geçerli keşif kimliğine sahip satırlar yazılır. Bozuk interpolasyon, bağlantı, yabancı kimlik, yapılandırılmamış dil ve yinelenen satır reddedilir. Aynı alanın farklı dilleri tek düzenleme olarak kalır. Seçenek değerleri, bildirim tetikleri ve seçilmeyen diller korunur. 128 işlem sınırı geçilemez.
 
 ### P5-T09 — PDF şablonu üretimi
 - [ ] Durum
