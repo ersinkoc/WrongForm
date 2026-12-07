@@ -64,16 +64,20 @@ export function createPdfRendererTransport(raw: v.infer<typeof pdfRendererConfig
       if (bytes.length > maxPdfBytes || bytes.subarray(0, 5).toString() !== '%PDF-') throw unusable()
       return bytes
     },
-    async rasterize(pdf, { pages, dpi }, signal) {
-      const response = await post('/rasterize', { pdf: Buffer.from(pdf).toString('base64'), ...(pages && { pages }), dpi }, 'application/json', signal)
+    async rasterize(pdf, { pages, dpi, maxDimension, maxSourcePages }, signal) {
+      const response = await post('/rasterize', { pdf: Buffer.from(pdf).toString('base64'), ...(pages && { pages }), dpi,
+        ...(maxDimension !== undefined && { maxDimension }), ...(maxSourcePages !== undefined && { maxSourcePages }),
+      }, 'application/json', signal)
       let body: unknown
       try { body = await response.json() } catch { throw unusable() }
       const result = rasterResult.safeParse(body)
       if (!result.success || (pages && result.data.pages.length !== pages.length) ||
+        (maxSourcePages !== undefined && result.data.pages.some(page => page.page > maxSourcePages)) ||
         result.data.pages.some(({ page }, index) => page !== (pages ? pages[index] : index + 1))) throw unusable()
       return result.data.pages.map(({ png, ...page }) => {
         const bytes = Buffer.from(png, 'base64')
-        if (!bytes.subarray(0, pngSignature.length).equals(pngSignature)) throw unusable()
+        if (!bytes.subarray(0, pngSignature.length).equals(pngSignature) ||
+          (maxDimension !== undefined && (bytes.length < 24 || Math.max(bytes.readUInt32BE(16), bytes.readUInt32BE(20)) > maxDimension))) throw unusable()
         return { ...page, png: bytes }
       })
     },

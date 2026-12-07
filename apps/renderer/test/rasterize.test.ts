@@ -14,6 +14,9 @@ test('checks raster request credentials and validates the requested pages and DP
   expect((await post({ pdf: 'eA==', dpi: 201 })).status).toBe(422)
   expect((await post({ pdf: 'eA==', dpi: 120, pages: [0] })).status).toBe(422)
   expect((await post({ pdf: 'eA==', dpi: 120, pages: [1, 1] })).status).toBe(422)
+  for (const invalid of [{ maxDimension: 0 }, { maxDimension: 10_001 }, { maxSourcePages: 0 }]) {
+    expect(await (await post({ pdf: 'eA==', dpi: 120, ...invalid })).json()).toEqual({ code: 'validation.failed' })
+  }
 })
 
 test.runIf(process.env.WRONGFORM_PDF_POPPLER_TESTS === '1')('rasterizes PDF pages in order at the selected resolution', async () => {
@@ -46,6 +49,25 @@ test.runIf(process.env.WRONGFORM_PDF_POPPLER_TESTS === '1')('rasterizes PDF page
     const png = Buffer.from(high.pages[0]?.png ?? '', 'base64')
     expect(png.readUInt32BE(16)).toBe(Math.ceil((high.pages[0]?.widthPt ?? 0) * 2))
     expect(high.pages).toHaveLength(1)
+    const noUpscale = await raster({ pdf, dpi: 72, pages: [1], maxSourcePages: 20, maxDimension: 2000 })
+    expect(noUpscale.status).toBe(200)
+    expect(await noUpscale.json()).toEqual({ pages: result.pages.slice(1) })
+    const tooMany = await raster({ pdf, dpi: 150, pages: [1], maxSourcePages: 1, maxDimension: 2000 })
+    expect(tooMany.status).toBe(422)
+    expect(await tooMany.json()).toEqual({ code: 'validation.pdf_pages' })
+    const legal = await app.request('/pdf', { method: 'POST', headers, body: JSON.stringify({
+      html: '<h1>Long format</h1>', assets: {}, paper: 'Legal', orientation: 'portrait',
+      marginsMm: { top: 15, right: 15, bottom: 15, left: 15 }, timeoutMs: 8_000,
+    }) })
+    expect(legal.status).toBe(200)
+    const scaled = await raster({ pdf: Buffer.from(await legal.arrayBuffer()).toString('base64'),
+      dpi: 150, maxSourcePages: 20, maxDimension: 2000 })
+    expect(scaled.status).toBe(200)
+    const bounded = (await scaled.json() as typeof result).pages[0] ?? expect.unreachable()
+    const boundedPng = Buffer.from(bounded.png, 'base64')
+    expect(boundedPng.readUInt32BE(20)).toBe(2000)
+    expect(boundedPng.readUInt32BE(16) / 2000).toBeCloseTo(bounded.widthPt / bounded.heightPt, 3)
+    expect(bounded.heightPt).toBeCloseTo(1008, 0)
     expect((await raster({ pdf, dpi: 120, pages: [3] })).status).toBe(422)
     expect((await raster({ pdf: 'eA==', dpi: 120 })).status).toBe(422)
   } finally { await browser.close() }

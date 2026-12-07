@@ -31,6 +31,25 @@ test('posts the expected PDF and raster payloads to one private renderer', async
   expect(connect.mock.calls).toEqual([[address], [address]])
 })
 
+test('bounds source pages and raster dimensions for digitization through the existing endpoint', async () => {
+  const png = Buffer.alloc(24)
+  Buffer.from('89504e470d0a1a0a', 'hex').copy(png)
+  png.writeUInt32BE(1400, 16)
+  png.writeUInt32BE(2000, 20)
+  const reply = (page: number) => Response.json({ pages: [{ page, widthPt: 610, heightPt: 900, png: png.toString('base64') }] })
+  const request = vi.fn<RequestTransport>().mockResolvedValueOnce(reply(1)).mockResolvedValueOnce(reply(21))
+  const transport = createPdfRendererTransport(configuration, { lookup: async () => [address], connect: () => request })
+  const bounds = { dpi: 150, maxDimension: 2000, maxSourcePages: 20 }
+  const bytes = Buffer.from('%PDF-fixture')
+  await expect(transport.rasterize(bytes, bounds)).resolves.toHaveLength(1)
+  expect(request.mock.calls[0]?.[0].url).toBe('http://renderer:3000/rasterize')
+  expect(await request.mock.calls[0]?.[0].json()).toEqual({ pdf: bytes.toString('base64'), ...bounds })
+  await expect(transport.rasterize(bytes, { ...bounds, pages: [21] })).rejects.toMatchObject({ code: 'plugin.unavailable' })
+  png.writeUInt32BE(2001, 20)
+  request.mockResolvedValueOnce(reply(1))
+  await expect(transport.rasterize(bytes, bounds)).rejects.toMatchObject({ code: 'plugin.unavailable' })
+})
+
 test('rejects a public result, infrastructure addresses and redirects before reaching a second destination', async () => {
   const request = vi.fn<RequestTransport>().mockResolvedValue(new Response(null, {
     status: 307, headers: { location: 'https://other.example.test/pdf' },

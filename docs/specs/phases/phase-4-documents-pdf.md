@@ -65,6 +65,7 @@ Kendi küçük servisimiz; ayrı Docker imajı: Chromium (Playwright'ın sabitle
 - Compose, renderer hizmetini isteğe bağlı `pdf` profilinde kendi iç ağına bağlar. Host portu yayımlanmaz. Paylaşılan anahtar dosyadan okunur. Hizmet ayrıcalıksız kullanıcıyla, salt okunur kök dosya sistemi, 1 GiB bellek ve 256 süreç sınırıyla çalışır. Ana makine Chromium sandbox'ı için gerekli kullanıcı ad alanlarını desteklemelidir.
 - Belge işçisi tek bir özel HTTPS origin'ine erişir. Compose'ta `deploy/docker-compose.pdf.yml` uygulamayı renderer iç ağına bağlar ve `http://renderer:3000` kullanır. Kurulum taşıması özel DNS yanıtını denetler, IP'yi bağlantıya sabitler ve yalnız `/pdf` ile `/rasterize` uçlarına Bearer anahtarı ekler. Bkz. [ADR 0477](../../adr/0477-private-pdf-renderer-transport.md).
 - Chromium PDF'inde oluşturma ve değiştirme metaverisi, kaynak yanıtın `metadataAt` olarak verilen UTC oluşturma anına sabitlenir. Tarih taşımayan renderer isteklerinde aynı sabit tarih kullanılır. PDF çıktısı en fazla 32 MiB olabilir. Bkz. [ADR 0479](../../adr/0479-pdf-metadata-time.md).
+- İsteğe bağlı raster sınırları kaynağın toplam sayfa sayısını ve PNG uzun kenarını kısıtlar. Küçük rasterlar büyütülmez ve sonuçlar sayfanın özgün fiziksel ölçüsünü taşır. Bkz. [ADR 0637](../../adr/0637-digitize-pdf-rasterization-limits.md).
 
 ```ts
 interface PdfRendererDef {

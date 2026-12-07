@@ -126,6 +126,8 @@ export interface PdfRendererDef<Config = unknown> {
 export interface PdfRasterOptions {
   readonly pages?: readonly number[]
   readonly dpi: number
+  readonly maxSourcePages?: number
+  readonly maxDimension?: number
 }
 
 export interface PdfRasterPage {

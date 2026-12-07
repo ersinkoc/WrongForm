@@ -33,6 +33,8 @@ export const rasterRequestSchema = v.strictObject({
   pages: v.array(pageNumber).min(1).max(maxRasterPages)
     .refine(pages => new Set(pages).size === pages.length).optional(),
   dpi: v.number().int().min(72).max(200),
+  maxSourcePages: pageNumber.exactOptional(),
+  maxDimension: v.number().int().min(1).max(10_000).exactOptional(),
 })
 export type RasterRequest = v.infer<typeof rasterRequestSchema>
 

@@ -497,11 +497,12 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Beş odaklı test etkin sürüm, bölgesel seçim, hassas metin, tablo sürdürme ve kaynak kutularını doğruladı. Sunucu, SDK ve eklenti tip denetimleri geçti.
 
 ### P5-T05c — PDF rasterında sayfa ve görüntü boyutunu sınırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T05a, P4-T05b
 - Referans: §2.4.a, `phase-4 §2.2`, ADR 0637
 - Dosyalar: özel renderer raster sözleşmesi, SDK ve çekirdek renderer taşıması, Chromium ve Poppler testi
 - Kabul kriterleri: Kaynak PDF sınırı piksel üretiminden önce uygulanır. 150 dpi çıkış küçültülürken uzun kenar en çok 2.000 piksel olur. Küçük raster büyütülmez. Mevcut sıra, fiziksel ölçüler ve varsayılan çözünürlük korunur.
+- Doğrulama: Altı çekirdek ve yerel Chromium/Poppler testi kaynak sayfası sınırını, değişmeyen A4 rasterını ve 2.000 piksele inen Legal sayfasını doğruladı.
 
 ### P5-T06 — Doğal dilde kural ve ifade açıklayıcı
 - [ ] Durum

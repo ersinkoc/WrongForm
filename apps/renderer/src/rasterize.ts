@@ -31,11 +31,12 @@ async function poppler(executable: 'pdfinfo' | 'pdftoppm', args: string[], maxBu
   }
 }
 
-function pageSizes(info: string, requested: RasterRequest['pages']): readonly PageSize[] {
+function pageSizes(info: string, requested: RasterRequest['pages'], sourceLimit: number): readonly PageSize[] {
   const count = Number(/^Pages:\s+(\d+)$/mu.exec(info)?.[1])
   if (!Number.isInteger(count) || count < 1 || count > maxRasterPages || !/^Encrypted:[ \t]+no\b/mu.test(info)) {
     throw new RendererError(422, 'validation.pdf')
   }
+  if (count > sourceLimit) throw new RendererError(422, 'validation.pdf_pages')
   const sizes = new Map(Array.from(info.matchAll(/^Page[ \t]+(\d+) size:[ \t]+([\d.]+) x ([\d.]+) pts\b/gmu), match =>
     [Number(match[1]), { widthPt: Number(match[2]), heightPt: Number(match[3]) }] as const))
   const rotations = new Map(Array.from(info.matchAll(/^Page[ \t]+(\d+) rot:[ \t]+(\d+)$/gmu), match =>
@@ -61,9 +62,14 @@ export async function rasterizePdf(input: RasterRequest, signal: AbortSignal) {
   try {
     await writeFile(source, pdf, { mode: 0o600, signal })
     const info = await poppler('pdfinfo', ['-f', '1', '-l', String(maxRasterPages), source], 64 * 1024, signal)
-    const pages = pageSizes(info.toString('utf8'), input.pages)
+    const pages = pageSizes(info.toString('utf8'), input.pages, input.maxSourcePages ?? maxRasterPages)
     const scale = input.dpi / 72
-    const pixels = pages.reduce((sum, { widthPt, heightPt }) => sum + Math.ceil(widthPt * scale) * Math.ceil(heightPt * scale), 0)
+    const cap = input.maxDimension
+    const pageScale = ({ widthPt, heightPt }: PageSize) => cap === undefined ? scale : Math.min(scale, cap / Math.max(widthPt, heightPt))
+    const pixels = pages.reduce((sum, page) => {
+      const ratio = pageScale(page)
+      return sum + Math.ceil(page.widthPt * ratio) * Math.ceil(page.heightPt * ratio)
+    }, 0)
     if (pixels > maxPixels) throw new RendererError(422, 'validation.pdf_pixels')
 
     const images: (PageSize & { png: string })[] = []
@@ -72,8 +78,12 @@ export async function rasterizePdf(input: RasterRequest, signal: AbortSignal) {
       signal.throwIfAborted()
       if (remaining === 0) throw new RendererError(422, 'validation.pdf_size')
       const number = String(page.page)
-      const png = await poppler('pdftoppm', ['-f', number, '-l', number, '-singlefile', '-cropbox', '-png', '-r', String(input.dpi), source],
-        remaining, signal)
+      const resize = cap !== undefined && pageScale(page) < scale ? ['-scale-to', String(cap)] : []
+      const png = await poppler('pdftoppm', ['-f', number, '-l', number, '-singlefile', '-cropbox', '-png',
+        '-r', String(input.dpi), ...resize, source], remaining, signal)
+      if (cap !== undefined && (png.length < 24 || Math.max(png.readUInt32BE(16), png.readUInt32BE(20)) > cap)) {
+        throw new RendererError(422, 'validation.pdf_pixels')
+      }
       remaining -= png.length
       images.push({ ...page, png: png.toString('base64') })
     }

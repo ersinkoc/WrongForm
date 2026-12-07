@@ -207,7 +207,7 @@ Tekrar içindeki doğrulamada `FieldValidationContext.siblingValues?.()` aynı g
 
 `pdfRenderers.register(def)` kurulum sırasında bildirilen katkının yapılandırma şemasını ve `render` işlevini denetler. `rasterize` tanımlanırsa işlev olmalıdır. Kuruluş kayıtları etkin eklentiler üzerinden çözülür.
 
-`pdfRenderers.transport` yalnız çekirdek `pdf-chromium` eklentisine ve yapılandırılmış kuruluma verilir. `render(input, signal?)` ile `rasterize(pdf, options, signal?)` etkin kuruluş bağlamında çalışır. Hedef ve sır sunucunun taşımasına aittir. Bkz. [ADR 0477](../adr/0477-private-pdf-renderer-transport.md).
+`pdfRenderers.transport` yalnız çekirdek `pdf-chromium` eklentisine ve yapılandırılmış kuruluma verilir. `render(input, signal?)` ile `rasterize(pdf, options, signal?)` etkin kuruluş bağlamında çalışır. Raster seçeneklerindeki `maxSourcePages` belgenin toplam sayfasını sınırlar, `maxDimension` yalnız büyük rasterları küçültür. Bkz. [ADR 0637](../adr/0637-digitize-pdf-rasterization-limits.md). Hedef ve sır sunucunun taşımasına aittir. Bkz. [ADR 0477](../adr/0477-private-pdf-renderer-transport.md).
 
 `pdfLayouts.register(def)` vld şablon şeması, yerel dosya ve doğrulama planı ile çevrimdışı HTML üretim işlevini alır. Plan planlanan yayın varlığı kimliklerini, logo ve doğrulama adresi gereksinimini bildirir. Sunucu yalnız yetkili kapsamı ve önceden doğrulanmış varlıkları HTML üreticisine verir. Builder girişi aynı yerleşim adıyla başlangıç tanımı oluşturucusu ve tipli düzenleyici kaydeder.
 
