@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
-import { newId, WfError } from '@wrongform/kernel'
-import type { SqlExecutor } from '@wrongform/kernel'
+import { migrateSchema, newId, WfError } from '@wrongform/kernel'
+import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import {
   workflowDefinitionSchema, workflowDraftSchema as detail, workflowIdSchema, workflowListSchema as listing,
   workflowNameSchema as name, workflowSummarySchema as summary,
@@ -10,6 +10,8 @@ import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { withFormScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
+import { effectivePluginInstallations } from '../plugins/effective-installations.js'
+import { checkWorkflowPublication } from './validation.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { checkRevision, etagHeader, ifMatch, recordTag } from '../tenancy/record-revision.js'
@@ -46,7 +48,7 @@ async function loadWorkflow(tx: SqlExecutor, tenantId: string, form: string, id:
   return read(workflow)
 }
 
-export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel): readonly HttpRoute[] {
+export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel & Pick<WrongformKernel, 'registries'>): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
   return [{
     path: collection, method: 'get', operationId: 'listFormWorkflows', summary: 'List workflows for a form',
@@ -114,5 +116,45 @@ export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel): 
       return read(value)
     })
     return jsonResponse(result.detail, 200, { ...noStore, ETag: result.etag })
+  }), jsonBodyRoute({
+    path: `${item}/publish`, method: 'post', operationId: 'publishFormWorkflow', summary: 'Publish an immutable workflow version',
+    authentication: 'required', parameters: [formId, workflowId, ifMatch], body: v.strictObject({}), maxBodyBytes: 1_024,
+    responses: { 201: { description: 'Workflow version published', schema: detail, headers: etagHeader } },
+  }, async ({ request, params }) => {
+    const id = formIdSchema.parse(params.id)
+    const target = workflowIdSchema.parse(params.workflowId)
+    const result = await withScope(async (tx, scope) => {
+      const form = await loadForm(tx, scope, id, 'workflows:manage', true)
+      const current = await loadWorkflow(tx, scope.tenantId, id, target, true)
+      checkRevision(request, current.etag)
+      if (current.detail.status === 'archived' || form.status === 'archived') {
+        throw new WfError('conflict.workflow_archived', 'The form or workflow is archived')
+      }
+      const [source] = await tx.query(`
+        SELECT COALESCE(v.schema, f.draft_schema) AS schema
+        FROM core.forms f LEFT JOIN core.form_versions v
+          ON v.tenant_id = f.tenant_id AND v.form_id = f.id AND v.id = f.current_version_id
+        WHERE f.tenant_id = $1 AND f.id = $2
+      `, [scope.tenantId, id])
+      const parsed = migrateSchema(source?.schema)
+      if (!parsed.success) throw new WfError('db.invalid_form_schema', 'The form schema is not available')
+      const installed = await effectivePluginInstallations(tx, scope.tenantId)
+      const checked = checkWorkflowPublication(current.detail.draft, parsed.data, kernel.registries, new Set(installed.keys()))
+      if (!checked.success) throw new WfError('validation.workflow_publication', 'The workflow has publication issues', {
+        issues: checked.error.map(issue => ({ ...issue, path: [...issue.path], message: issue.code })),
+      })
+      const version = (current.detail.currentVersion ?? 0) + 1
+      await tx.query(`
+        INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by)
+        VALUES ($1,$2,$3,$4::jsonb,$5)
+      `, [scope.tenantId, target, version, { ...checked.data }, scope.actor.id])
+      const [value] = await tx.query(`
+        UPDATE core.workflows SET status = 'published', current_version = $4, revision = revision + 1
+        WHERE tenant_id = $1 AND form_id = $2 AND id = $3 RETURNING ${detailColumns}
+      `, [scope.tenantId, id, target, version])
+      await tx.emit('workflow.published', { formId: id, version }, { subject: { type: 'workflow', id: target } })
+      return read(value)
+    })
+    return jsonResponse(result.detail, 201, { ...noStore, ETag: result.etag })
   })]
 }

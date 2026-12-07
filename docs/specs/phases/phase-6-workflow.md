@@ -437,6 +437,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: `packages/builder-react/src/logic-graph/*` ve akış tasarımcısı
 - Kabul kriterleri: Bir adım başka bir adıma veya bitişe bağlanır. Sonuç, koşul ve sıra taslağa kaydedilir. Başlangıç seçimi ve adım konumları çalışır. Mevcut katmanlı düzen kullanılır.
 
+### P6-T09e — Akış grafiğini doğrula ve sürümle
+- [x] Durum
+- Bağımlılık: P6-T09d
+- Referans: §2.4, §2.11 ve ADR 0740
+- Dosyalar: `apps/server/src/services/workflow/{validation,definitions}.ts`, yönetimden yayın ve bütünleşme testi
+- Kabul kriterleri: Hatalı grafik ve ifade yayımlanamaz. Geçerli tanım eşzamanlı taslak değişikliğini ezmeden değişmez sürüme dönüşür. Yayın denetimi ekranda görünür.
+
 ### P6-T10 — Simülasyon
 - [ ] Durum
 - Bağımlılık: P6-T09

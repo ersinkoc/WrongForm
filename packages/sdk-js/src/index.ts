@@ -520,6 +520,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       revision(send(resource(formWorkflows(formId), workflowId), 'GET', undefined, signal), workflowDraftSchema),
     createFormWorkflow: (formId: string, name: string, key: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>
       revision(send(formWorkflows(formId), 'POST', { name }, signal, { headers: { 'Idempotency-Key': key } }), workflowDraftSchema),
+    publishFormWorkflow: (formId: string, workflowId: string, etag: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>
+      revision(send(resource(formWorkflows(formId), workflowId) + '/publish', 'POST', {}, signal, { headers: { 'If-Match': etag } }), workflowDraftSchema),
     saveFormWorkflow: (formId: string, workflowId: string, input: { readonly name: string; readonly draft: WorkflowDefinition },
       etag: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>
       revision(send(resource(formWorkflows(formId), workflowId), 'PUT', input, signal, { headers: { 'If-Match': etag } }), workflowDraftSchema),

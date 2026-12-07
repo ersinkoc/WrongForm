@@ -2217,5 +2217,17 @@
   "workflows.graph": "Workflow graph",
   "workflows.makeStart": "Set as starting step",
   "workflows.moveInstructions": "Drag a step or use Alt + arrow keys to move it.",
-  "workflows.autoLayout": "Automatic layout"
+  "workflows.autoLayout": "Automatic layout",
+  "workflows.publish": "Publish workflow",
+  "workflows.versionPublished": "Version {version} published",
+  "workflows.publicationIssues": "Correct the workflow before publishing.",
+  "workflows.issue.workflow.missing_start": "Choose a starting step.",
+  "workflows.issue.workflow.invalid_step_config": "Review this step’s settings.",
+  "workflows.issue.workflow.unhandled_outcome": "Connect every possible result.",
+  "workflows.issue.workflow.unreachable_step": "Connect this step to the workflow.",
+  "workflows.issue.workflow.automatic_cycle": "This loop needs a wait or human step.",
+  "workflows.issue.workflow.invalid_join": "Match the join to its parallel branches.",
+  "workflows.issue.expr.type": "Check the result type of this expression.",
+  "workflows.issue.expr.unknown_ref": "This expression refers to an unavailable value.",
+  "workflows.issue.generic": "Review this setting ({code})."
 }

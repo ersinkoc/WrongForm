@@ -2217,5 +2217,17 @@
   "workflows.graph": "Akış grafiği",
   "workflows.makeStart": "Başlangıç adımı yap",
   "workflows.moveInstructions": "Bir adımı sürükleyin veya Alt ve yön tuşlarıyla taşıyın.",
-  "workflows.autoLayout": "Otomatik yerleşim"
+  "workflows.autoLayout": "Otomatik yerleşim",
+  "workflows.publish": "Akışı yayımla",
+  "workflows.versionPublished": "{version}. sürüm yayımlandı",
+  "workflows.publicationIssues": "Yayımlamadan önce akışı düzeltin.",
+  "workflows.issue.workflow.missing_start": "Bir başlangıç adımı seçin.",
+  "workflows.issue.workflow.invalid_step_config": "Adım ayarlarını gözden geçirin.",
+  "workflows.issue.workflow.unhandled_outcome": "Olası tüm sonuçları bağlayın.",
+  "workflows.issue.workflow.unreachable_step": "Bu adımı akışa bağlayın.",
+  "workflows.issue.workflow.automatic_cycle": "Bu döngüde bekleme veya insan adımı gerekiyor.",
+  "workflows.issue.workflow.invalid_join": "Birleşmeyi paralel dallarla eşleştirin.",
+  "workflows.issue.expr.type": "İfadenin sonuç türünü kontrol edin.",
+  "workflows.issue.expr.unknown_ref": "İfade, kullanılamayan bir değere başvuruyor.",
+  "workflows.issue.generic": "Bu ayarı kontrol edin ({code})."
 }

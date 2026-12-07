@@ -17,6 +17,17 @@ type Item = Awaited<ReturnType<Client['formWorkflows']>>['items'][number]
 type Catalogue = Awaited<ReturnType<Client['formWorkflowCatalogue']>>
 type Draft = Entry['value']['draft']
 
+const issueMessages = {
+  'workflow.missing_start': 'workflows.issue.workflow.missing_start',
+  'workflow.invalid_step_config': 'workflows.issue.workflow.invalid_step_config',
+  'workflow.unhandled_outcome': 'workflows.issue.workflow.unhandled_outcome',
+  'workflow.unreachable_step': 'workflows.issue.workflow.unreachable_step',
+  'workflow.automatic_cycle': 'workflows.issue.workflow.automatic_cycle',
+  'workflow.invalid_join': 'workflows.issue.workflow.invalid_join',
+  'expr.type': 'workflows.issue.expr.type',
+  'expr.unknown_ref': 'workflows.issue.expr.unknown_ref',
+} as const
+
 function selectedPath(formId: string, workflow: string) {
   return formWorkflowsPath(formId) + '?' + new URLSearchParams({ workflow })
 }
@@ -121,16 +132,17 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
   const [name, setName] = useState(initial.value.name)
   const [draft, setDraft] = useState(initial.value.draft)
   const { settings } = draft
-  const [saved, setSaved] = useState(false)
+  const [notice, setNotice] = useState<'saved' | 'published'>()
   const [selectedStep, setSelectedStep] = useState<string>()
   const { busy, error, run } = useAction()
   const stale = error instanceof WrongformApiError && error.code === 'conflict.stale'
+  const publicationIssues = error instanceof WrongformApiError && error.code === 'validation.workflow_publication' ? error.issues : []
   const editable = record.value.status !== 'archived'
   const changed = name.trim() !== record.value.name || JSON.stringify(draft) !== JSON.stringify(record.value.draft)
   const steps = Object.values(draft.steps)
   const currentStep = selectedStep ? draft.steps[selectedStep] : undefined
   function updateStep(step: Draft['steps'][string]) {
-    setSaved(false)
+    setNotice(undefined)
     setDraft(current => ({ ...current, steps: { ...current.steps, [step.id]: step } }))
   }
   function addStep(entry: Catalogue['steps'][number]) {
@@ -139,10 +151,10 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
     setDraft(current => ({ ...current, start: Object.keys(current.steps).length ? current.start : id,
       steps: { ...current.steps, [id]: step } }))
     setSelectedStep(id)
-    setSaved(false)
+    setNotice(undefined)
   }
   return <Card className="grid gap-5">
-    <form className="grid gap-4" onChange={() => setSaved(false)} onSubmit={event => {
+    <form className="grid gap-4" onChange={() => setNotice(undefined)} onSubmit={event => {
       event.preventDefault()
       if (!editable || stale || !name.trim() || !changed) return
       void run(async () => {
@@ -150,28 +162,55 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
         setRecord(updated)
         setDraft(updated.value.draft)
         onSaved(updated.value)
-        setSaved(true)
+        setNotice('saved')
       })
     }}>
       <Field label={t('workflows.name')} required>{control => <Input {...control} value={name} maxLength={120} disabled={!editable || busy}
         onChange={event => setName(event.currentTarget.value)} />}</Field>
       <Field label={t('workflows.allowCancel')} className="flex items-center justify-between gap-3">{control =>
         <Switch {...control} checked={settings.allowCancel} disabled={!editable || busy} onCheckedChange={allowCancel => {
-          setSaved(false)
+          setNotice(undefined)
           setDraft(current => ({ ...current, settings: { ...current.settings, allowCancel } }))
         }} />
       }</Field>
       <Field label={t('workflows.tracking')} className="flex items-center justify-between gap-3">{control =>
         <Switch {...control} checked={settings.tracking.enabled} disabled={!editable || busy} onCheckedChange={enabled => {
-          setSaved(false)
+          setNotice(undefined)
           setDraft(current => ({ ...current, settings: { ...current.settings, tracking: { ...current.settings.tracking, enabled } } }))
         }} />
       }</Field>
-      <RequestError error={error} />
+      {publicationIssues.length > 0 ? <div role="alert" className="grid gap-2 rounded-lg border border-(--wf-color-border) p-3">
+        <p className="font-medium">{t('workflows.publicationIssues')}</p>
+        <ul className="grid gap-1 text-sm">{publicationIssues.map((issue, index) => {
+          const stepId = issue.path[0] === 'steps' && typeof issue.path[1] === 'string' ? issue.path[1] : undefined
+          const step = stepId ? draft.steps[stepId] : undefined
+          const message = Object.hasOwn(issueMessages, issue.code) ? issueMessages[issue.code as keyof typeof issueMessages] : undefined
+          return <li key={index}>
+            {step && <button type="button" className="font-medium underline" onClick={() => setSelectedStep(step.id)}>
+              {Object.values(step.name)[0] || step.id}
+            </button>} {message ? t(message) : t('workflows.issue.generic', { code: issue.code })}
+          </li>
+        })}</ul>
+      </div> : <RequestError error={error} />}
       <div className="flex flex-wrap items-center justify-end gap-3">
-        {saved && <span role="status" className="text-sm text-(--wf-color-muted)">{t('workflows.saved')}</span>}
-        {stale ? <Button variant="secondary" onClick={reload}>{t('forms.reload')}</Button>
-          : <Button type="submit" disabled={!editable || busy || !changed || !name.trim()}>{t('settings.save')}</Button>}
+        {notice && <span role="status" className="text-sm text-(--wf-color-muted)">
+          {t(notice === 'saved' ? 'workflows.saved' : 'workflows.versionPublished', { version: record.value.currentVersion ?? 0 })}
+        </span>}
+        {stale ? <Button variant="secondary" onClick={reload}>{t('forms.reload')}</Button> : <>
+          <Button type="submit" variant={changed ? 'primary' : 'secondary'} disabled={!editable || busy || !changed || !name.trim()}>
+            {t('settings.save')}
+          </Button>
+          <Button type="button" disabled={!editable || busy || changed || !steps.length} onClick={() => {
+            setNotice(undefined)
+            void run(async () => {
+              const updated = await client.publishFormWorkflow(formId, workflowId, record.etag)
+              setRecord(updated)
+              setDraft(updated.value.draft)
+              onSaved(updated.value)
+              setNotice('published')
+            })
+          }}>{t('workflows.publish')}</Button>
+        </>}
       </div>
     </form>
     <section className="grid gap-3 border-t border-(--wf-color-border) pt-4">
@@ -191,7 +230,7 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
           const step = draft.steps[id]
           if (step) updateStep({ ...step, position })
         }} reset={() => {
-          setSaved(false)
+          setNotice(undefined)
           setDraft(current => ({ ...current, steps: Object.fromEntries(Object.entries(current.steps).map(([id, step]) => {
             const { position: prior, ...unchanged } = step
             return [id, prior ? unchanged : step]
@@ -199,7 +238,7 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
         }} /> : <p className="text-sm text-(--wf-color-muted)">{t('workflows.noSteps')}</p>}
       {editable && currentStep && <>
         {draft.start !== currentStep.id && <Button variant="secondary" className="justify-self-start" onClick={() => {
-          setSaved(false)
+          setNotice(undefined)
           setDraft(current => ({ ...current, start: currentStep.id }))
         }}>{t('workflows.makeStart')}</Button>}
         <WorkflowStepSettings key={currentStep.id} formId={formId} step={currentStep} steps={steps}

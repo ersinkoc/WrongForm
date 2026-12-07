@@ -724,7 +724,7 @@ Platform kullanım raporu `{ period, total, items, nextCursor }` döndürür. Ay
 | `GET /api/public/v1/tracking/:trackingToken` | token |
 | `GET/PATCH /api/v1/notifications` | oturum |
 
-Akış koleksiyonu cursor ile sayfalanır. POST yalnız ad alır ve boş taslağa 201 ile `ETag` döndürür; `Idempotency-Key` desteklenir. GET ayrıntısı güncel taslak ve `ETag` taşır. PUT `{ name, draft }` ile taslağı değiştirir, `If-Match` zorunludur ve eskimiş etiket 409 döner. Taslak kaydı yayımlanmış sürümü değiştirmez. Bkz. [ADR 0736](../adr/0736-workflow-draft-api.md).
+Akış koleksiyonu cursor ile sayfalanır. POST yalnız ad alır ve boş taslağa 201 ile `ETag` döndürür; `Idempotency-Key` desteklenir. GET ayrıntısı güncel taslak ve `ETag` taşır. PUT `{ name, draft }` ile taslağı değiştirir, `If-Match` zorunludur ve eskimiş etiket 409 döner. Taslak kaydı yayımlanmış sürümü değiştirmez. Bkz. [ADR 0736](../adr/0736-workflow-draft-api.md). Yayın POST isteği güncel taslak ETag’i ile gönderilir. Doğrulama hatasında 422 ve konumlu `issues` döner. Başarı yeni sürümü, görünür durumunu ve yeni ETag’i taşır. Bkz. [ADR 0740](../adr/0740-workflow-immutable-publication.md).
 
 ### 4.10 Analitik (Faz 8)
 
