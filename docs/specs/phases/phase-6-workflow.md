@@ -242,6 +242,14 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Kabul kriterleri: Tetikleyici, adım, geçiş ve çalışma ayarları ortak VLD sözleşmesiyle ayrıştırılır. Çekirdek ve eklenti tetikleyicileri ayrılır. Tanım Node ve Chromium’da aynı kabul ve ret sonuçlarını verir.
 - Doğrulama: Node ve Chromium’da 26 şekil, uç değer ve üretilen kimlik testi geçti. Mimari denetim saf pakette Node modüllerini engeller.
 
+### P6-T01b — Yayımlanacak akış grafiğini doğrula
+- [x] Durum
+- Bağımlılık: P6-T01a
+- Referans: §2.1, §2.4, ADR 0723
+- Dosyalar: `packages/workflow-engine/src/validate.ts`, grafik denetimleri ve testleri
+- Kabul kriterleri: Başlangıç, erişilebilir adımlar, hedefler, sonuç kapsaması, yalnız otomatik döngüler ve paralel birleşme dalları denetlenir. İfade ve eklenti kuralları aynı hata modelini kullanır. Yayın hataları deterministik sıra ve alan yolu taşır.
+- Doğrulama: Node ve Chromium’da grafik ve ifade denetimlerinin 12 testi geçti. Hedefli satır kapsamı %100.
+
 ### P6-T02 — Adım/tetikleyici SDK'sı ve `workflow-core-steps`
 - [ ] Durum
 - Bağımlılık: P6-T01
