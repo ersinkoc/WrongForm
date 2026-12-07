@@ -16,6 +16,7 @@ import { submissionAggregateCatalog } from '../submissions/aggregate-catalog.js'
 import type { SubmissionAggregateCatalog, SubmissionAggregateScope } from '../submissions/aggregate-catalog.js'
 import { CorrectableAggregateOperands, readSubmissionAggregate } from '../submissions/aggregate-compiler.js'
 import { readSubmissionPublication } from '../submissions/query-catalog.js'
+import { aggregatePeriodSchema, applyAggregatePeriod } from './aggregate-period.js'
 import type { AiGatewayScope, createAiGateway } from './gateway.js'
 import { loadPrompt } from './versioned-prompt.js'
 
@@ -24,7 +25,11 @@ type AskKernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'i
 type Values = NonNullable<AiChatRequest['responseData']>['values']
 type Column = AskAggregateResponse['columns'][number]
 
-const planSchema = v.strictObject({ query: aggregateQuerySchema, chart: aggregateChartSchema, title: aggregateTitle })
+const planPresentation = { chart: aggregateChartSchema, title: aggregateTitle }
+const planPeriod = aggregatePeriodSchema.exactOptional()
+const planSchema = v.strictObject({
+  mode: v.enum(['summary', 'breakdown']), period: planPeriod, query: aggregateQuerySchema, ...planPresentation,
+}).refine(({ mode, query }) => (mode === 'breakdown') === Boolean(query.groupBy?.length), 'Choose a result mode consistent with the dimensions.')
 const answerSchema = v.strictObject({ answer: aggregateAnswer })
 const jsonSchema = v.record(v.string(), v.json())
 const maxInputBytes = 65_536
@@ -40,7 +45,7 @@ class InvalidAggregatePlan extends WfError {
 }
 
 const planCorrections = {
-  schema: 'Return a single JSON object matching the plan schema. Include one query, an allowed chart, and a title. Use only fields in the current catalog.',
+  schema: 'Return a single JSON object matching the plan schema. Select one result mode, an allowed chart, and a title. Use one period or a submitted-date filter and only fields in the current catalog.',
   operands: 'Match each operation and value to its catalog field. Use a bucket for dates grouped by a calendar unit and omit buckets for categories. Use numeric fields for sum, average, minimum, and maximum. Use exact stored category values and UTC ISO timestamps for submitted or updated dates.',
 } as const
 type PlanCorrection = keyof typeof planCorrections
@@ -52,7 +57,7 @@ async function requestStructured<T>(gateway: Gateway, scope: AiGatewayScope, sta
     throw new WfError('validation.ai_aggregate_context', stage === 'plan'
       ? 'The form has too much field metadata for the model' : 'The aggregate result is too large. Ask a narrower question.')
   }
-  const version = stage === 'plan' ? 4 : 1
+  const version = stage === 'plan' ? 5 : 1
   const prompt = await loadPrompt(new URL(`./prompts/data.ask/${stage}/${version}.md`, import.meta.url), 'data.ask', version)
   const stream = gateway.chat({ ...scope, prompt: { id: `${prompt.id}.${stage}`, version: prompt.version } }, {
     feature: 'data.ask', messages: [{ role: 'system', content: prompt.text },
@@ -140,12 +145,20 @@ export function createAskAggregateRoute(kernel: AskKernel, gateway: Gateway): Ht
       if (!allowed || !dates) throw new WfError('internal.aggregate_catalog', 'The aggregate catalog is missing submission dates')
       const numbers = keys(item => item.numericMeasures)
       const categories = keys(item => item.grouping === 'category')
-      const query = createAggregateModelQuerySchema({ fields: allowed, dates, ...(numbers && { numbers }), ...(categories && { categories }) })
-      const schema = v.strictObject({ query, chart: aggregateChartSchema, title: aggregateTitle })
+      const operands = { fields: allowed, dates, ...(numbers && { numbers }), ...(categories && { categories }) }
+      const schema = v.union([
+        v.strictObject({ mode: v.literal('summary'), period: planPeriod,
+          query: createAggregateModelQuerySchema({ ...operands, layout: 'summary' }), ...planPresentation }),
+        v.strictObject({ mode: v.literal('breakdown'), period: planPeriod,
+          query: createAggregateModelQuerySchema({ ...operands, layout: 'breakdown' }), ...planPresentation }),
+      ])
       return { values: { question, locale, fields, calendar }, schema }
     }
     async function readPlan({ values, schema }: ReturnType<typeof planContext>, correction?: PlanCorrection) {
-      const { query, chart, title } = await requestStructured(gateway, scope, 'plan', planSchema, values, request.signal, correction, schema)
+      const plan = await requestStructured(gateway, scope, 'plan', planSchema, values, request.signal, correction, schema)
+      const { chart, title } = plan
+      const query = plan.period ? applyAggregatePeriod(plan.query, plan.period, calendar.year) : plan.query
+      if (!query) throw new InvalidAggregatePlan()
       const table = await withScope(async (tx, current) => {
         request.signal.throwIfAborted()
         const currentForm = await authorizedForm(tx, current, formId, form)

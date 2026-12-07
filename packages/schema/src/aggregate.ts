@@ -48,11 +48,12 @@ export type AggregateQuery = v.infer<typeof aggregateQuerySchema>
 
 type Fields = readonly [QueryField, ...QueryField[]]
 
-export function createAggregateModelQuerySchema({ fields, numbers, categories, dates }: {
+export function createAggregateModelQuerySchema({ fields, numbers, categories, dates, layout }: {
   readonly fields: Fields
   readonly numbers?: Fields
   readonly categories?: Fields
   readonly dates: Fields
+  readonly layout?: 'summary' | 'breakdown'
 }): v.Schema<AggregatePlan, unknown, unknown> {
   const allowedFields = v.enum(fields)
   const field = v.lazy(() => allowedFields)
@@ -64,8 +65,11 @@ export function createAggregateModelQuerySchema({ fields, numbers, categories, d
     v.strictObject({ op: v.enum(numericOperations), field: v.enum(numbers), as: metricAlias }),
   ]) : v.union([count, distinct])
 
-  return v.strictObject({
-    filter: createConditionSchema(field).exactOptional(), groupBy: v.array(group).max(maximumDimensions).exactOptional(),
+  const definition = {
+    filter: createConditionSchema(field).exactOptional(),
     metrics: v.array(measure).min(1).max(maximumMetrics), sort: sort.exactOptional(), limit,
-  })
+  }
+  const groupBy = v.array(group).max(maximumDimensions)
+  if (layout === 'summary') return v.strictObject(definition)
+  return v.strictObject({ ...definition, groupBy: layout === 'breakdown' ? groupBy.min(1) : groupBy.exactOptional() })
 }

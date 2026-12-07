@@ -6,7 +6,7 @@ import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
-const plan = { query: { groupBy: [{ field: 'status' }], metrics: [{ op: 'count', as: 'total' }] },
+const plan = { mode: 'breakdown', query: { groupBy: [{ field: 'status' }], metrics: [{ op: 'count', as: 'total' }] },
   chart: 'bar', title: 'Responses by status' }
 const answer = { answer: 'Three responses are new. Small groups were omitted.' }
 const provider = 'fixture-ai'
@@ -28,9 +28,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and runs bo
       [id, tenantId, formId])
     await publish(versionId)
     await pool.query(`
-      INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,status,"values",meta,respondent_email)
+      INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,status,"values",meta,respondent_email,created_at)
       SELECT row.id,$2,$3,$4,row.ordinal,CASE WHEN row.ordinal <= 3 THEN 'new' ELSE 'closed' END,
-        jsonb_build_object('private', $5::text), '{}', $5
+        jsonb_build_object('private', $5::text), '{}', $5, '2026-02-28T23:59:59.9995Z'::timestamptz
       FROM unnest($1::text[]) WITH ORDINALITY AS row(id, ordinal)
     `, [Array.from({ length: 5 }, () => newId('sub')), tenantId, formId, versionId, canary])
     const setPermissions = (permissions: string[]) =>
@@ -113,7 +113,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and runs bo
       expect(await pool.query(`
         SELECT prompt_id, prompt_version FROM core.ai_jobs WHERE tenant_id = $1 AND feature = 'data.ask' ORDER BY prompt_id
       `, [tenantId])).toEqual([
-        { prompt_id: 'data.ask.answer', prompt_version: 1 }, { prompt_id: 'data.ask.plan', prompt_version: 4 },
+        { prompt_id: 'data.ask.answer', prompt_version: 1 }, { prompt_id: 'data.ask.plan', prompt_version: 5 },
       ])
 
       produce = [{ ...plan, query: { ...plan.query, groupBy: [{ field: 'respondentEmail' }] } }]
@@ -184,6 +184,24 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and runs bo
       produce = [invalid, incompatible, plan, answer]
       expect((await ask()).status).toBe(422)
       expect(chat).toHaveBeenCalledTimes(2)
+
+      const february = { ...plan, mode: 'summary', period: { kind: 'month', month: 2, year: 2026 },
+        query: { metrics: [{ op: 'count', as: 'total' }] },
+      }
+      chat.mockClear()
+      produce = [february, answer]
+      const count = await ask('How many responses were submitted in February 2026?')
+      expect(count.status).toBe(200)
+      expect(await count.json()).toMatchObject({ rows: [{ total: 5 }], suppressed: false })
+      expect(chat).toHaveBeenCalledTimes(2)
+
+      chat.mockClear()
+      const duplicate = { ...february, query: { ...february.query, filter: { field: 'createdAt', op: 'isNotEmpty' } } }
+      produce = [duplicate, february, answer]
+      const correctedPeriod = await ask('How many responses were submitted in February 2026?')
+      expect(correctedPeriod.status).toBe(200)
+      expect(await correctedPeriod.json()).toMatchObject({ rows: [{ total: 5 }] })
+      expect(chat).toHaveBeenCalledTimes(3)
     } finally { await kernel.stop() }
   })
 }, 20_000)

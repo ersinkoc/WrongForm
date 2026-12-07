@@ -47,6 +47,14 @@ test('describes model filters, groups and measures using the permitted catalog a
   const dateOnly = createAggregateModelQuerySchema({ fields: dates, dates })
   expect(dateOnly.safeParse({ metrics: [{ op: 'count', as: 'total' }] }).success).toBe(true)
   expect(dateOnly.safeParse({ metrics: [hours] }).success).toBe(false)
+  const summary = createAggregateModelQuerySchema({ fields: dates, dates, layout: 'summary' })
+  const breakdown = createAggregateModelQuerySchema({ fields: dates, dates, layout: 'breakdown' })
+  const grouped = { metrics: [{ op: 'count', as: 'total' }], groupBy: [{ field: 'createdAt', bucket: 'month' }] }
+  expect(summary.safeParse({ metrics: grouped.metrics }).success).toBe(true)
+  expect(summary.safeParse(grouped).success).toBe(false)
+  expect(breakdown.safeParse({ metrics: grouped.metrics }).success).toBe(false)
+  expect(breakdown.safeParse({ ...grouped, groupBy: [] }).success).toBe(false)
+  expect(breakdown.safeParse(grouped).success).toBe(true)
 })
 
 test.each([

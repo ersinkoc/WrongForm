@@ -233,6 +233,7 @@ Toplama sözleşmesi Faz 3 alan ve filtre adlarını kullanır. En çok iki fark
 - Sorgu planına isteğin UTC takvim yılı ve günü eklenir. Yıl belirtilmeyen ay veya çeyrek bu yıl içinde değerlendirilir. Belirli bir dönem filtre, dönem başına istenen sonuç gruptur. Yanıt sayısı ölçüsü alan kullanmaz. İstem örnekleri bu ayrımı ve kategori iç değerlerini gösterir. Bkz. [ADR 0621](../../adr/0621-aggregate-calendar-planning.md). Üçüncü istemde güvenli alan kataloğu sayısal ölçü ve gruplama rollerini açıkça bildirir. Bkz. [ADR 0681](../../adr/0681-aggregate-operand-planning.md). Tamamlanmış ilk model yanıtı plan şemasına uymuyorsa güncel yetki ve yayın yeniden denetlenir. Bir sonraki istek yalnız şema düzeltme açıklaması ve önceki güvenli bağlamı alır. Bkz. [ADR 0656](../../adr/0656-aggregate-plan-schema-retry.md).
 - İlk plan yalnız güncel katalog alanlarını kullanıyor ve derleyici alan ile işlem veya değer uyumsuzluğu bildiriyorsa aynı tek düzeltme hakkı kullanılabilir. Katalog dışı alanlar hata olarak döner. Düzeltme istemine sabit tür yönergesi ve önceki güvenli bağlam girer. Bkz. [ADR 0687](../../adr/0687-aggregate-catalog-operand-retry.md).
 - Modelin plan çıktı şeması güncel katalogdaki alan adlarıyla sınırlanır. Sayısal ölçüler sayısal alan seçer. Kategori boyutunda zaman kovası bulunmaz ve tarih boyutunda kova gerekir. Ortak sorgu doğrulaması ve derleyici dönen planı bağımsız olarak denetler. Bkz. [ADR 0689](../../adr/0689-aggregate-catalog-decoding-schema.md).
+- Beşinci istem tek sonuç ile kırılımı ayrı çıktı biçimleriyle ister. Ay, çeyrek veya yıl ayrı bir dönem olarak dönebilir. Sunucu dönemden gönderim zamanı için UTC sınırları üretir. Aynı planda dönem ve ayrı gönderim zamanı filtresi kullanılamaz. Bkz. [ADR 0690](../../adr/0690-aggregate-summary-and-period.md).
 
 ### 2.5 Kota, maliyet, BYOK
 
@@ -1278,6 +1279,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Kabul kriterleri: Model çıktı şeması izinli filtre alanlarını, sayısal ölçüleri, kategori boyutlarını ve tarih kovalarını VLD ile tanımlar. Katalog dışı alan adı şema tanımında görünmez. Ortak API sözleşmesi ve derleyicinin uygunluk kontrolleri korunur. Kayıtlı sorgular ve gizlilik testleri geçer.
 - Doğrulama: 33 hedef test ve 60 kayıtlı PostgreSQL sorusu geçti. Temiz Docker kurulumunda tarayıcıdan giriş ve yeniden başlatma doğrulandı. `pnpm verify --maxWorkers=2` ile 2.480 genel test ve altı süre testi geçti. SDK API raporu eşleşti.
 - Yerel ölçüm: Dördüncü istem 60 soruda 50 tablo döndürdü. Dokuz tablo eşleşti ve gizlilik işareti görülmedi. 30 tablo farklı boyutlar kullandı. [Dördüncü istem raporu](../../ai-evals/aggregate-qwen3-4b-instruct-plan-v4.md)
+
+### P5-T11n — Tek sonuç, kırılım ve takvim dönemini model planında ayır
+- [x] Durum
+- Bağımlılık: P5-T11m
+- Referans: §2.4.g, §2.6, ADR 0690
+- Dosyalar: sürümlü model istemi, toplama modeli şeması, UTC dönem çözümleyici ve testler
+- Kabul kriterleri: Tek sonuç boyut listesi içermez. Kırılım en az bir boyut seçer. Model tarafından seçilen ay, çeyrek ve yıl doğru UTC sınırlarına dönüştürülür. Yıl verilmezse isteğin UTC yılı kullanılır. Çakışan gönderim zamanı filtreleri çalıştırılmaz. İzin, yayın ve gizlilik kontrolleri uygulanır.
+- Doğrulama: 35 hedef test ve 60 kayıtlı PostgreSQL sorusu geçti. Artık yıl, çeyrek geçişi ve ayın son mikrosaniyelerine yakın gönderim doğrulandı. Temiz Docker kurulumunda tarayıcıdan giriş ve yeniden başlatma çalıştı. `pnpm verify --maxWorkers=2` ile 2.482 genel test ve altı süre testi geçti. SDK API raporu eşleşti.
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [x] Durum
