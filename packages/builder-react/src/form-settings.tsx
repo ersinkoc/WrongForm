@@ -4,6 +4,7 @@ import { Button, CloseIcon, Dialog, IconButton, Tabs, ToggleIcon } from '@wrongf
 import { useState } from 'react'
 import type { AiTranslationAction } from './ai/translate-draft.js'
 import { FormLanguages } from './form-languages.js'
+import styles from './form-settings.module.css'
 import { NotificationSettings, notificationSettingsOperations } from './notification-settings.js'
 import type { NotificationDirectoryLoader } from './notification-settings.js'
 import type { CheckPrintLabel, TranslationPage } from './page-translations.js'
@@ -32,6 +33,7 @@ export function FormSettings({ schema, latestSchema, scope, label, locale, t, lo
     tab === 'language' ? 'builder.languageDescription' :
       tab === 'analysis' ? 'builder.responseAnalysisDescription' : 'builder.responseSettingsDescription'
   const close = () => setOpen(false)
+  const analysisTab = tab === 'analysis'
   const tabClass = 'min-w-0 rounded-lg border-0! px-2! text-center! text-sm leading-tight wrap-anywhere data-[state=active]:bg-(--wf-color-surface) data-[state=active]:shadow-sm'
   return <Dialog.Root open={open} onOpenChange={next => {
     if (next) setTab('response')
@@ -41,7 +43,7 @@ export function FormSettings({ schema, latestSchema, scope, label, locale, t, lo
       <ToggleIcon width={17} height={17} />{t('builder.formSettings')}
     </Button></Dialog.Trigger>
     <Dialog.Content portalContainer={document.body}
-      className={tab === 'language' ? '[inline-size:min(54rem,calc(100%-2rem))]!' : undefined}>
+      className={analysisTab ? styles.analysisDialog : tab === 'language' ? '[inline-size:min(54rem,calc(100%-2rem))]!' : undefined}>
       <header className="grid gap-1">
         <div className="flex items-center justify-between gap-4">
           <Dialog.Title>{t('builder.formSettings')}</Dialog.Title>
@@ -51,7 +53,7 @@ export function FormSettings({ schema, latestSchema, scope, label, locale, t, lo
         </div>
         <Dialog.Description>{t(description)}</Dialog.Description>
       </header>
-      <Tabs.Root value={tab} onValueChange={setTab} className="min-w-0">
+      <Tabs.Root value={tab} onValueChange={setTab} className={analysisTab ? styles.analysisTabs : undefined}>
         <Tabs.List aria-label={t('builder.formSettings')} className={`grid! gap-1! rounded-xl border-0! bg-(--wf-color-background) p-1 ${responseAnalysisRegistry ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'}`}>
           <Tabs.Trigger value="response" className={tabClass}>{t('builder.responseSettings')}</Tabs.Trigger>
           <Tabs.Trigger value="notification" className={tabClass}>{t('builder.notifications')}</Tabs.Trigger>
@@ -78,7 +80,7 @@ export function FormSettings({ schema, latestSchema, scope, label, locale, t, lo
         <Tabs.Content value="language" forceMount hidden={tab !== 'language'} className="px-0!">
           <FormLanguages settings={schema.settings} scope={scope} checkPrintLabel={checkPrintLabel} save={save} t={t} {...(ai && { ai })} />
         </Tabs.Content>
-        {responseAnalysisRegistry && <Tabs.Content value="analysis" forceMount hidden={tab !== 'analysis'} className="px-0!">
+        {responseAnalysisRegistry && <Tabs.Content value="analysis" forceMount hidden={!analysisTab} className={`${styles.analysisPanel} px-0!`}>
           <ResponseAnalysisSettings schema={schema} registry={responseAnalysisRegistry} label={label} t={t} close={close} save={(previous, next) => {
             const ops = responseAnalysisOperations(latestSchema(), responseAnalysisRegistry, previous, next)
             if (!ops) return false

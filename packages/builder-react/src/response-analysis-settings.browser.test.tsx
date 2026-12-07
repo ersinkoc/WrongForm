@@ -85,6 +85,34 @@ test('configures response analysis on a small screen and writes a valid draft op
   } finally { view.dispose() }
 })
 
+test('keeps the save action reachable while long analysis settings scroll', async () => {
+  await page.viewport(390, 590)
+  const view = mount()
+  try {
+    await openAnalysis()
+    const save = page.getByRole('button', { name: 'builder.responseAnalysisSave' })
+    const dialog = page.getByRole('dialog').element()
+    const visibleAction = () => {
+      const button = save.element()
+      const bounds = button.getBoundingClientRect()
+      const target = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+      return button.contains(target)
+    }
+    await page.getByRole('switch', { name: 'builder.responseAnalysisSummaryOn' }).click()
+    await page.getByRole('group', { name: 'builder.responseAnalysisSummarySources' }).getByRole('checkbox', { name: 'Customer message' }).click()
+    await expect.element(save).toBeEnabled()
+    await expect.poll(visibleAction).toBe(true)
+    const initialY = save.element().getBoundingClientRect().y
+    const bottom = page.getByRole('button', { name: 'builder.responseAnalysisAddExtraction' }).element()
+    bottom.scrollIntoView({ block: 'center' })
+    await expect.poll(visibleAction).toBe(true)
+    expect(save.element().getBoundingClientRect().y).toBe(initialY)
+    expect(dialog.scrollTop).toBe(0)
+    await save.click()
+    expect(view.save).toHaveBeenCalledOnce()
+  } finally { view.dispose() }
+})
+
 test('reloads a concurrent setting before saving and disables one analysis without altering extraction', async () => {
   const initial = { ...baseline, settings: { ...baseline.settings, ai: {
     ...baseline.settings.ai, summarize: { sources: ['story'], maxWords: 60, autoRun: false },

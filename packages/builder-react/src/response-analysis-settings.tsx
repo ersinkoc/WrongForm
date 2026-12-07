@@ -4,6 +4,7 @@ import type { createDesignEngine, FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, Checkbox, CheckboxGroup, CloseIcon, Dialog, Field, IconButton, Input, Switch } from '@wrongform/ui'
 import { useId, useState } from 'react'
 import { DocumentAnalysisSettings, newDocumentAnalysisPlan } from './document-analysis-settings.js'
+import styles from './form-settings.module.css'
 import type { DocumentAnalysisPlan } from './document-analysis-settings.js'
 
 type AiSettings = NonNullable<FormSchema['settings']['ai']>
@@ -161,66 +162,68 @@ export function ResponseAnalysisSettings({ schema, registry, label, t, save, clo
     setLabels(current => current.map(item => item.id === id ? { ...item, [field]: value } : item))
   }
 
-  return <div className="grid min-w-0 gap-4">
-    {conflict && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-(--wf-color-background) p-3 text-sm">
-      <span>{t('builder.responseAnalysisChanged')}</span>
-      <Button variant="secondary" onClick={reload}>{t('builder.responseAnalysisReload')}</Button>
-    </div>}
-    <fieldset className={panel}>
-      <legend className="px-1 text-sm font-semibold">{t('builder.responseAnalysisSummary')}</legend>
-      <label className={labelStyle} htmlFor={summaryId}>
-        <Switch id={summaryId} checked={summaryEnabled} onCheckedChange={setSummaryEnabled} />
-        {t('builder.responseAnalysisSummaryOn')}
-      </label>
-      {summaryEnabled && <>
-        <CheckboxGroup options={sourceChoices(summary.sources)} value={summary.sources} columns={2} aria-label={t('builder.responseAnalysisSummarySources')}
-          onValueChange={sources => setSummary(current => ({ ...current, sources }))} />
-        <Field label={t('builder.responseAnalysisMaxWords')}>
-          {control => <Input {...control} type="number" min="1" inputMode="numeric" value={maxWords} onChange={event => setMaxWords(event.currentTarget.value)} />}
-        </Field>
-        <label className={labelStyle} htmlFor={autoSummaryId}>
-          <Checkbox id={autoSummaryId} checked={summary.autoRun} onCheckedChange={value => setSummary(current => ({ ...current, autoRun: value === true }))} />
-          {t('builder.responseAnalysisAutoSummary')}
+  return <div className={styles.analysisForm}>
+    <div className={styles.analysisBody}>
+      {conflict && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-(--wf-color-background) p-3 text-sm">
+        <span>{t('builder.responseAnalysisChanged')}</span>
+        <Button variant="secondary" onClick={reload}>{t('builder.responseAnalysisReload')}</Button>
+      </div>}
+      <fieldset className={panel}>
+        <legend className="px-1 text-sm font-semibold">{t('builder.responseAnalysisSummary')}</legend>
+        <label className={labelStyle} htmlFor={summaryId}>
+          <Switch id={summaryId} checked={summaryEnabled} onCheckedChange={setSummaryEnabled} />
+          {t('builder.responseAnalysisSummaryOn')}
         </label>
-      </>}
-    </fieldset>
-    <fieldset className={panel}>
-      <legend className="px-1 text-sm font-semibold">{t('builder.responseAnalysisClassification')}</legend>
-      <label className={labelStyle} htmlFor={classificationId}>
-        <Switch id={classificationId} checked={classificationEnabled} onCheckedChange={setClassificationEnabled} />
-        {t('builder.responseAnalysisClassificationOn')}
-      </label>
-      {classificationEnabled && <>
-        <CheckboxGroup options={sourceChoices(classification.sources)} value={classification.sources} columns={2} aria-label={t('builder.responseAnalysisClassificationSources')}
-          onValueChange={sources => setClassification(current => ({ ...current, sources }))} />
-        {labels.map((item, index) => <div key={item.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-2 rounded-lg bg-(--wf-color-background) p-3 sm:grid-cols-[minmax(6rem,1fr)_minmax(0,2fr)_auto]">
-          <Field label={t('builder.responseAnalysisLabelKey', { number: index + 1 })} className="col-span-2 sm:col-span-1">
-            {control => <Input {...control} maxLength={64} value={item.key} onChange={event => editLabel(item.id, 'key', event.currentTarget.value)} />}
+        {summaryEnabled && <>
+          <CheckboxGroup options={sourceChoices(summary.sources)} value={summary.sources} columns={2} aria-label={t('builder.responseAnalysisSummarySources')}
+            onValueChange={sources => setSummary(current => ({ ...current, sources }))} />
+          <Field label={t('builder.responseAnalysisMaxWords')}>
+            {control => <Input {...control} type="number" min="1" inputMode="numeric" value={maxWords} onChange={event => setMaxWords(event.currentTarget.value)} />}
           </Field>
-          <Field label={t('builder.responseAnalysisLabelDescription', { number: index + 1 })}>
-            {control => <Input {...control} value={item.description} onChange={event => editLabel(item.id, 'description', event.currentTarget.value)} />}
-          </Field>
-          <IconButton variant="ghost" label={t('builder.responseAnalysisRemoveLabel', { number: index + 1 })}
-            onClick={() => setLabels(current => current.filter(entry => entry.id !== item.id))}><CloseIcon width={16} height={16} /></IconButton>
-        </div>)}
-        <Button variant="secondary" className="justify-self-start" onClick={() => setLabels(current => [...current, ...categoryDraft([{ key: '', description: '' }])])}>
-          <AddIcon width={16} height={16} />{t('builder.responseAnalysisAddLabel')}
-        </Button>
-        <label className={labelStyle} htmlFor={autoClassificationId}>
-          <Checkbox id={autoClassificationId} checked={classification.autoRun}
-            onCheckedChange={value => setClassification(current => ({ ...current, autoRun: value === true }))} />
-          {t('builder.responseAnalysisAutoClassification')}
+          <label className={labelStyle} htmlFor={autoSummaryId}>
+            <Checkbox id={autoSummaryId} checked={summary.autoRun} onCheckedChange={value => setSummary(current => ({ ...current, autoRun: value === true }))} />
+            {t('builder.responseAnalysisAutoSummary')}
+          </label>
+        </>}
+      </fieldset>
+      <fieldset className={panel}>
+        <legend className="px-1 text-sm font-semibold">{t('builder.responseAnalysisClassification')}</legend>
+        <label className={labelStyle} htmlFor={classificationId}>
+          <Switch id={classificationId} checked={classificationEnabled} onCheckedChange={setClassificationEnabled} />
+          {t('builder.responseAnalysisClassificationOn')}
         </label>
-        <label className={labelStyle} htmlFor={tagsId}>
-          <Checkbox id={tagsId} checked={classification.applyAsTag}
-            onCheckedChange={value => setClassification(current => ({ ...current, applyAsTag: value === true }))} />
-          {t('builder.responseAnalysisApplyTag')}
-        </label>
-      </>}
-    </fieldset>
-    <DocumentAnalysisSettings plans={plans} update={setPlans} sources={document.files.map(option)} targets={document.targets.map(option)} t={t} />
-    {!allowed && <p className="m-0 text-sm text-(--wf-color-muted)" role="status">{t('builder.responseAnalysisInvalid')}</p>}
-    <div className="flex flex-wrap justify-end gap-2">
+        {classificationEnabled && <>
+          <CheckboxGroup options={sourceChoices(classification.sources)} value={classification.sources} columns={2} aria-label={t('builder.responseAnalysisClassificationSources')}
+            onValueChange={sources => setClassification(current => ({ ...current, sources }))} />
+          {labels.map((item, index) => <div key={item.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-2 rounded-lg bg-(--wf-color-background) p-3 sm:grid-cols-[minmax(6rem,1fr)_minmax(0,2fr)_auto]">
+            <Field label={t('builder.responseAnalysisLabelKey', { number: index + 1 })} className="col-span-2 sm:col-span-1">
+              {control => <Input {...control} maxLength={64} value={item.key} onChange={event => editLabel(item.id, 'key', event.currentTarget.value)} />}
+            </Field>
+            <Field label={t('builder.responseAnalysisLabelDescription', { number: index + 1 })}>
+              {control => <Input {...control} value={item.description} onChange={event => editLabel(item.id, 'description', event.currentTarget.value)} />}
+            </Field>
+            <IconButton variant="ghost" label={t('builder.responseAnalysisRemoveLabel', { number: index + 1 })}
+              onClick={() => setLabels(current => current.filter(entry => entry.id !== item.id))}><CloseIcon width={16} height={16} /></IconButton>
+          </div>)}
+          <Button variant="secondary" className="justify-self-start" onClick={() => setLabels(current => [...current, ...categoryDraft([{ key: '', description: '' }])])}>
+            <AddIcon width={16} height={16} />{t('builder.responseAnalysisAddLabel')}
+          </Button>
+          <label className={labelStyle} htmlFor={autoClassificationId}>
+            <Checkbox id={autoClassificationId} checked={classification.autoRun}
+              onCheckedChange={value => setClassification(current => ({ ...current, autoRun: value === true }))} />
+            {t('builder.responseAnalysisAutoClassification')}
+          </label>
+          <label className={labelStyle} htmlFor={tagsId}>
+            <Checkbox id={tagsId} checked={classification.applyAsTag}
+              onCheckedChange={value => setClassification(current => ({ ...current, applyAsTag: value === true }))} />
+            {t('builder.responseAnalysisApplyTag')}
+          </label>
+        </>}
+      </fieldset>
+      <DocumentAnalysisSettings plans={plans} update={setPlans} sources={document.files.map(option)} targets={document.targets.map(option)} t={t} />
+      {!allowed && <p className="m-0 text-sm text-(--wf-color-muted)" role="status">{t('builder.responseAnalysisInvalid')}</p>}
+    </div>
+    <div className="flex flex-wrap justify-end gap-2 border-t border-(--wf-color-border)/65 pt-3">
       <Dialog.Close asChild><Button variant="secondary">{t('settings.close')}</Button></Dialog.Close>
       <Button disabled={!allowed || conflict || sameConfiguration(original, next)} onClick={() => {
         if (save(original, next)) close()

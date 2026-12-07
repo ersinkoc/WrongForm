@@ -206,7 +206,7 @@ interface FormAiSettings {
 
 Belge çıkarımına yalnız hazırlanmış görseller verilir, her sayfa gizlilik denetiminden geçen ayrı model isteğidir. Ayardaki hedef anahtarları yayın ve katalog üstünden çözülür. İlk dilimde VLD şemasından geçen metin, sayı veya boolean önerilir. İki sayfa uyuşmazsa o hedef yeniden yazılmaz ve öneri dışında kalır. Bkz. [ADR 0660](../../adr/0660-submission-document-scalar-extraction.md). Kaynak olarak yalnız seçilen alanın aynı yanıt revizyonuna ait, taramayı geçmiş özel eki açılır. Depodaki dosya özeti raster veya görüntü hazırlığından önce doğrulanır. Bkz. [ADR 0665](../../adr/0665-private-submission-extraction-source.md).
 
-Özet ve sınıflandırma Form ayarları içinden seçilir. Ayar kaydedildiğinde taslağa yazılır ve yayınla yeni yanıtlara uygulanır. Bkz. [ADR 0663](../../adr/0663-form-response-analysis-settings.md). Aynı yüzeyde belge çıkarımı için kaynak, hedef ve kullanıcı onaylı otomasyon seçilir. Bkz. [ADR 0667](../../adr/0667-form-document-extraction-settings.md).
+Özet ve sınıflandırma Form ayarları içinden seçilir. Ayar kaydedildiğinde taslağa yazılır ve yayınla yeni yanıtlara uygulanır. Bkz. [ADR 0663](../../adr/0663-form-response-analysis-settings.md). Aynı yüzeyde belge çıkarımı için kaynak, hedef ve kullanıcı onaylı otomasyon seçilir. Bkz. [ADR 0667](../../adr/0667-form-document-extraction-settings.md). Yanıt analizi ayarlarının içerik alanı kayar ve kaydetme işlemi görünür kalır. Bkz. [ADR 0675](../../adr/0675-response-analysis-visible-actions.md).
 
 Manuel analiz özgün yayına ve yanıt revizyonuna bağlıdır. Model ve raster aşamalarından önce ve yanıt dönmeden önce güncel erişim denetlenir. Bkz. [ADR 0669](../../adr/0669-reviewed-submission-analysis-scope.md). Manuel önizleme doğrulanmış sonucu tek HTTP yanıtında verir. Bkz. [ADR 0670](../../adr/0670-manual-submission-analysis-preview.md). Yanıt ayrıntısının Analiz sekmesi sonuçları geçici önizleme olarak gösterir. Bkz. [ADR 0671](../../adr/0671-inbox-response-analysis-panel.md).
 
@@ -1087,6 +1087,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: gelen kutusu analiz paneli, Türkçe ve İngilizce dizgiler ve tarayıcı testi
 - Kabul kriterleri: Yalnız yetkili kullanıcı yayın ayarındaki özet, sınıflandırma veya temiz ek çıkarımını çalıştırır. Sonuç geçici önizleme olarak görünür. Ayrılma iptali ve eski revizyon yeniden yüklemesi çalışır.
 - Doğrulama: 390 piksel ekranda eski ETag, seçili temiz belge, sonuç görüntüleme ve kapatırken iptal dahil 13 tarayıcı testi geçti.
+
+### P5-T10m — Yanıt analizi ayarlarında işlemleri görünür tut
+- [x] Durum
+- Bağımlılık: P5-T10d, P5-T10i
+- Referans: §2.4.f, ADR 0675
+- Dosyalar: builder form ayarları ve Chromium testi
+- Kabul kriterleri: 390 piksel genişlikte uzun ayarlarda yalnız içerik kayar. Kaydet ve Kapat görünür kalır. Klavyeyle dolaşım ve ayarların kaydedilmesi çalışır.
+- Doğrulama: Dört Chromium testi geçti. 390 × 590 pikselde içerik kaydıktan sonra Kaydet düğmesi aynı konumda kaldı ve kaydetme işlemi tamamlandı.
 
 ### P5-T11 — Veriye soru sorma
 - [ ] Durum
