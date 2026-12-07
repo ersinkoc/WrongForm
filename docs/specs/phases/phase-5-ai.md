@@ -42,7 +42,7 @@ type AiFeature =
 ```
 
 - İlk metin veya araç parçası gelmeden HTTP 408, 429, 5xx veya taşıma zaman aşımı oluşursa yedek model bir kez denenir. Bkz. [ADR 0579](../../adr/0579-transient-ai-failover.md).
-- `ai-ollama`: yerel model listesi (`/api/tags`), yetenek ve uzak model denetimi (`/api/show`), metin, görsel ve araç üretimi (`/api/chat`). Bağlantı yalnız kurulumun sabitlediği adres ve IP üzerinde ve bulut özelliği kapalıyken çalışır. Bkz. [ADR 0582](../../adr/0582-local-ollama-transport.md). Görsel üretim isteğinin üst sınırı 240 saniyedir. Metin isteğinin üst sınırı 120 saniyedir. Bkz. [ADR 0649](../../adr/0649-ollama-vision-deadline.md).
+- `ai-ollama`: yerel model listesi (`/api/tags`), yetenek ve uzak model denetimi (`/api/show`), metin, görsel ve araç üretimi (`/api/chat`). Bağlantı yalnız kurulumun sabitlediği adres ve IP üzerinde ve bulut özelliği kapalıyken çalışır. Bkz. [ADR 0582](../../adr/0582-local-ollama-transport.md). Sabit araç dizileri Ollama’nın `prefixItems` gösterimine uyarlanır. Bkz. [ADR 0672](../../adr/0672-ollama-fixed-tool-tuples.md). Görsel üretim isteğinin üst sınırı 240 saniyedir. Metin isteğinin üst sınırı 120 saniyedir. Bkz. [ADR 0649](../../adr/0649-ollama-vision-deadline.md).
 - Görsel içeren hazırlanmış isteklerde seçilen modelin güncel sağlayıcı kataloğunda `vision: true` olması gerekir. Kota ayrımı ve üretim çağrısından önce denetlenir. Katalog yalnız model yeteneği için okunur ve 15 saniyeyle sınırlıdır. Bkz. [ADR 0577](../../adr/0577-ai-image-capability-routing.md).
 - Kuruluş seçimi, önceki varsayılan `provider` ve `model` alanlarına ek olarak isteğe bağlı `perFeature` kayıtlarını taşır. Bir özellik kayıtlı hedefini kullanır, diğerleri varsayılanı kullanır. Bkz. [ADR 0578](../../adr/0578-feature-model-routing.md).
 - Kuruluşun AI ayarlarında varsayılan hedef ve özellik atamaları aynı revizyonla kaydedilir. Her atama etkin sağlayıcı ve model seçer, kaldırıldığında özellik varsayılana döner. Bağlantı denetimi kaydedilmiş ilgili hedef için model listesini ve bildirilen yetenekleri gösterir. Bkz. [ADR 0580](../../adr/0580-feature-model-settings-ui.md).
@@ -346,6 +346,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: kuruluş AI ayarları, Türkçe ve İngilizce çeviriler, PostgreSQL tarayıcı testi
 - Kabul kriterleri: Yönetici yedek sağlayıcı ile model seçimini kaydeder, bağlantısını ayrı sınar ve yedeği kaldırabilir. Eski kayıtlı yedek görünür ve ilgisiz kayıtta korunur. Mobil genişlik, izinler ve revizyon denetimi çalışır.
 - Doğrulama: İki PostgreSQL tarayıcı senaryosu geçti. Yönetici ayrı sağlayıcı seçti, kaydetti, bağlantısını sınadı, kaldırdı ve önceki kayıt revizyon çakışmasından sonra korundu. Yerel demoda 390 piksel ve masaüstü görünümü doğrulandı. 2275 genel test ve altı süre testi geçti.
+
+### P5-T01g — Ollama araç dizilerinin ayrıştırılmasını düzelt
+- [x] Durum
+- Bağımlılık: P5-T01e
+- Referans: §2.1, ADR 0672
+- Dosyalar: Ollama taşıma protokolü ve sağlayıcı testi
+- Kabul kriterleri: Yalnız sabit aralığı öğe sayısına eşit kapalı diziler uyumlu taşınır. Aracın diğer alanları ve asıl doğrulama değişmez.
+- Doğrulama: Ollama taşıma ve VLD araç sözleşmesindeki sekiz test geçti. İlk gerçek builder koşusunda 60 aracın tümü HTTP 400 ile dönmüştü. Düzeltilen üretim ayrı ölçülür.
 
 ### P5-T02 — `ai-pii-guard`
 - [x] Durum

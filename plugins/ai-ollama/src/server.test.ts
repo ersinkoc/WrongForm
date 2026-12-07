@@ -1,3 +1,4 @@
+import { v } from '@oxog/vld'
 import type { AiChatRequest, AiChunk, OllamaTransport } from '@wrongform/plugin-sdk'
 import { expect, test, vi } from 'vitest'
 import { createOllamaProvider } from './server.js'
@@ -63,6 +64,24 @@ test('sends local image, tool and structured output data and normalizes a termin
       { role: 'tool', tool_call_id: 'lookup', tool_name: 'look', content: 'Result' },
     ],
   }, { stream: false, signal })
+})
+
+test('sends fixed tuple items in the dialect used by the local tool parser', async () => {
+  const inspectModel = vi.fn<OllamaTransport['inspectModel']>(async () => Response.json({ capabilities: ['completion', 'tools'] }))
+  const chat = vi.fn<OllamaTransport['chat']>(async () => Response.json({ done: true, done_reason: 'stop' }))
+  const tuple = v.tuple([v.literal('logic'), v.literal('visible')])
+  const original = v.record(v.string(), v.json()).parse(v.strictObject({ path: tuple, values: v.array(v.string()) }).toJSONSchema())
+  const fixed = { type: 'array', minItems: 2, maxItems: 2, prefixItems: [{ type: 'string', const: 'logic' }, { type: 'string', const: 'visible' }] }
+  const input = { name: 'change', description: 'Change the field visibility', inputSchema: original }
+  await expect(collect(createOllamaProvider({ listModels: vi.fn(), inspectModel, chat }).chat({}, { ...request, tools: [input] })))
+    .resolves.toEqual([{ type: 'done' }])
+  const sent = chat.mock.calls[0]?.[0]
+  expect(sent).toMatchObject({ tools: [{ function: { parameters: { additionalProperties: false, properties: {
+    values: { type: 'array', items: { type: 'string' } }, path: fixed,
+  } } } }] })
+  expect(sent).not.toHaveProperty('tools.0.function.parameters.properties.path.items')
+  expect(original).toHaveProperty('properties.path.items', false)
+  expect(tuple.safeParse(['logic', 'visible', 'extra']).success).toBe(false)
 })
 
 test('rejects cloud generation targets and unsupported images before sending the prompt', async () => {

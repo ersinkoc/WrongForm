@@ -11,9 +11,21 @@ const frame = v.object({
   prompt_eval_count: count.nullish(), eval_count: count.nullish(),
   message: v.object({ content: text, tool_calls: v.array(tool).nullish() }).nullish(),
 })
+type Json = null | boolean | number | string | Json[] | { readonly [name: string]: Json }
+const toolParameters = v.record(v.string(), v.json<Json>())
 const maximumLine = 1_048_576
 
 function failure() { return new Error('The local model could not complete the request') }
+
+function compatibleToolSchema(value: Json): Json {
+  if (Array.isArray(value)) return value.map(compatibleToolSchema)
+  if (typeof value !== 'object' || value === null) return value
+  const { type, prefixItems, items, minItems, maxItems } = value
+  const closedTuple = type === 'array' && items === false && Array.isArray(prefixItems) &&
+    minItems === prefixItems.length && maxItems === prefixItems.length
+  return Object.fromEntries(Object.entries(value)
+    .flatMap(([key, child]) => closedTuple && key === 'items' ? [] : [[key, compatibleToolSchema(child)] as const]))
+}
 
 export function ollamaChatBody(request: AiChatRequest & { readonly model: string }) {
   const { model, stream, tools, toolChoice, responseFormat, maxOutputTokens } = request
@@ -43,7 +55,7 @@ export function ollamaChatBody(request: AiChatRequest & { readonly model: string
   return {
     model, stream, messages,
     ...(requestedTools && { tools: requestedTools.map(({ name, description, inputSchema }) => ({
-      type: 'function', function: { name, description, parameters: inputSchema },
+      type: 'function', function: { name, description, parameters: compatibleToolSchema(toolParameters.parse(inputSchema)) },
     })) }),
     ...(responseFormat && { format: responseFormat.schema }),
     ...(maxOutputTokens !== undefined && { options: { num_predict: maxOutputTokens } }),
