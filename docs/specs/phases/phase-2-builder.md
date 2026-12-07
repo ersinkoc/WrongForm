@@ -1180,11 +1180,12 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - Doğrulama: Canlı önceki önbellekte SRI reddi yeniden üretildi. Düzeltmeden sonra 13 HTTP, Chromium ve PostgreSQL testi, 1.709 genel test, SDK API raporu ve Compose Chromium SMTP smoke geçti.
 
 ### P2-T08bc — Form ayarlarını editörün tek penceresinde topla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T08az, P2-T09c
 - Referans: §2.6, ADR 0620
 - Dosyalar: Builder tuval araç çubuğu, Radix ayar paneli, yönetim çevirileri, Chromium testleri
 - Kabul kriterleri: Doldurma, bildirimler ve dillere aynı düğmeden klavyeyle erişilir. Ayar girişleri sekme değişince kaybolmaz. Kapatınca tetikleyici odaktadır. 390 pikselde pencere ve tuval yatay taşmaz. Mevcut çeviri ve ayar kaydetme akışları çalışır.
+- Doğrulama: Dokuz gerçek PostgreSQL Chromium senaryosu ve beş tarayıcı birim testi geçti. Canlı demoda kuruluş girişi, üç sekme, 390 piksel görünüm ve kapatma odağı doğrulandı. 2406 genel ve altı süre testi geçti.
 
 ### P2-T09 — Inspector ve çeviri modu
 - [x] Durum

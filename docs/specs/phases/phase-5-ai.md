@@ -567,18 +567,20 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Yapısal doğrulama ve metin taraması Node ve Chromium’da toplam 18 odaklı testten geçti. 2397 genel ve altı süre testi geçti.
 
 ### P5-T08c — Model çevirisinde metinleri grupla ve hatalı satırları yeniden iste
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T08b, P5-T03e
 - Referans: §2.4.d, ADR 0613, ADR 0619
 - Dosyalar: `apps/server/src/services/ai/{translate,translate.test,prompts/builder.translate/1.md}`
 - Kabul kriterleri: 101 satır birden fazla istek doğurur. Kayıp veya yinelenen kimlik, bozuk interpolasyon, bağlantı hedefi ve hedef dildeki sözlük terimi için yalnız ilgili satır yeniden istenir. Yabancı kimliklerden değer üretilmez. Üç geçersiz deneme tam işlemi durdurur. İptal ve sağlayıcı hatası korunur.
+- Doğrulama: Üç odaklı testte 101 satır, yeniden deneme, sözlük ve iptal sınandı. TypeScript, lint, 2406 genel ve altı süre testi geçti.
 
 ### P5-T08d — Onaylanan çeviri satırlarından taslak işlemlerini oluştur
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T08b, P5-T08c
 - Referans: §2.4.d, `phase-2 §2.1`, ADR 0622
 - Dosyalar: `packages/builder-core/src/ai/translation-operations*.ts`
 - Kabul kriterleri: Yalnız bizzat seçilen ve geçerli keşif kimliğine sahip satırlar yazılır. Bozuk interpolasyon, bağlantı, yabancı kimlik, yapılandırılmamış dil ve yinelenen satır reddedilir. Aynı alanın farklı dilleri tek düzenleme olarak kalır. Seçenek değerleri, bildirim tetikleri ve seçilmeyen diller korunur. 128 işlem sınırı geçilemez.
+- Doğrulama: Üç odaklı senaryo seçim, kaynak koruması ve 128 işlem sınırını doğruladı. Node ve Chromium dahil 2406 genel ve altı süre testi geçti.
 
 ### P5-T09 — PDF şablonu üretimi
 - [ ] Durum
