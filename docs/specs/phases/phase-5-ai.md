@@ -745,7 +745,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Referans: §2.4.b, §2.6, ADR 0654
 - Dosyalar: Türkçe ve İngilizce kural vakaları, WFX doğruluk tablosu, değerlendirme komutu ve rapor
 - Kabul kriterleri: 80 tarif aynı üretim kural akışından geçer. Her koşul, eşik, karşı örnek ve varsa boş değer için beklenen davranışı taşımalıdır. Aynı davranışı veren farklı ifadeler kabul edilir. Kayıtlı koşu gerçek model puanı olarak raporlanmaz.
-- Ara doğrulama: Üretim kural akışından geçen 80 kayıtlı önerinin tamamı beklenen davranışı verdi. Referans model koşusu ayrı ölçülür.
+- Ara doğrulama: Üretim kural akışından geçen 80 kayıtlı önerinin tamamı beklenen davranışı verdi. İlk Qwen3 4B yerel koşusu 58/80 (%72,5) davranış eşleşmesi verdi. Beklenen eşik %90. İkinci istem ayrı ölçülür. [İlk yerel model raporu](../../ai-evals/builder-rule-qwen3-4b-instruct-v1.md)
 
 ### P5-T06e — Sabit seçenek üyeliğini açıklayıp görsel kurala aç
 - [x] Durum

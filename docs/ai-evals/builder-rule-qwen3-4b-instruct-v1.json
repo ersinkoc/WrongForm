@@ -1,0 +1,587 @@
+{
+  "feature": "builder.rule",
+  "mode": "reference",
+  "model": "ollama:qwen3:4b-instruct",
+  "digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+  "total": 80,
+  "matched": 58,
+  "cases": [
+    {
+      "id": "country-match-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 27268
+    },
+    {
+      "id": "country-match-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 16472
+    },
+    {
+      "id": "country-exclude-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 15704
+    },
+    {
+      "id": "country-exclude-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 20065
+    },
+    {
+      "id": "plan-match-en",
+      "locale": "en",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 28673
+    },
+    {
+      "id": "plan-match-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 26860
+    },
+    {
+      "id": "status-match-en",
+      "locale": "en",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 39718
+    },
+    {
+      "id": "status-match-tr",
+      "locale": "tr",
+      "attempts": 3,
+      "matched": true,
+      "elapsedMs": 54829
+    },
+    {
+      "id": "delivery-pickup-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 17621
+    },
+    {
+      "id": "delivery-pickup-tr",
+      "locale": "tr",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 28198
+    },
+    {
+      "id": "language-member-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 20305
+    },
+    {
+      "id": "language-member-tr",
+      "locale": "tr",
+      "attempts": 3,
+      "matched": true,
+      "elapsedMs": 73169
+    },
+    {
+      "id": "countries-member-en",
+      "locale": "en",
+      "attempts": 3,
+      "matched": false,
+      "elapsedMs": 115893,
+      "error": "ai.proposal_invalid"
+    },
+    {
+      "id": "countries-member-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 9139
+    },
+    {
+      "id": "plan-outside-en",
+      "locale": "en",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 24582
+    },
+    {
+      "id": "plan-outside-tr",
+      "locale": "tr",
+      "attempts": 3,
+      "matched": false,
+      "elapsedMs": 32432,
+      "error": "ai.proposal_invalid"
+    },
+    {
+      "id": "status-member-en",
+      "locale": "en",
+      "attempts": 3,
+      "matched": true,
+      "elapsedMs": 44226
+    },
+    {
+      "id": "status-member-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 20361
+    },
+    {
+      "id": "delivery-exclude-en",
+      "locale": "en",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 42880
+    },
+    {
+      "id": "delivery-exclude-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 7799
+    },
+    {
+      "id": "adult-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 41271
+    },
+    {
+      "id": "adult-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 10367
+    },
+    {
+      "id": "quantity-maximum-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 21270
+    },
+    {
+      "id": "quantity-maximum-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 8334
+    },
+    {
+      "id": "budget-over-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 13738
+    },
+    {
+      "id": "budget-over-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 10643
+    },
+    {
+      "id": "age-under-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 17398
+    },
+    {
+      "id": "age-under-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 8867
+    },
+    {
+      "id": "quantity-exactly-en",
+      "locale": "en",
+      "attempts": 3,
+      "matched": false,
+      "elapsedMs": 36525,
+      "error": "ai.proposal_invalid"
+    },
+    {
+      "id": "quantity-exactly-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": false,
+      "elapsedMs": 7746
+    },
+    {
+      "id": "budget-range-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 18058
+    },
+    {
+      "id": "budget-range-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 12437
+    },
+    {
+      "id": "age-range-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 15846
+    },
+    {
+      "id": "age-range-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 10621
+    },
+    {
+      "id": "quantity-outside-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": false,
+      "elapsedMs": 18059
+    },
+    {
+      "id": "quantity-outside-tr",
+      "locale": "tr",
+      "attempts": 3,
+      "matched": false,
+      "elapsedMs": 50551
+    },
+    {
+      "id": "budget-zero-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 23869
+    },
+    {
+      "id": "budget-zero-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 10489
+    },
+    {
+      "id": "signed-quantity-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 71287
+    },
+    {
+      "id": "signed-quantity-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": false,
+      "elapsedMs": 27489
+    },
+    {
+      "id": "verified-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 29710
+    },
+    {
+      "id": "verified-tr",
+      "locale": "tr",
+      "attempts": 3,
+      "matched": true,
+      "elapsedMs": 29485
+    },
+    {
+      "id": "terms-false-en",
+      "locale": "en",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 28430
+    },
+    {
+      "id": "terms-false-tr",
+      "locale": "tr",
+      "attempts": 3,
+      "matched": false,
+      "elapsedMs": 46349,
+      "error": "ai.proposal_invalid"
+    },
+    {
+      "id": "email-empty-en",
+      "locale": "en",
+      "attempts": 3,
+      "matched": false,
+      "elapsedMs": 42989,
+      "error": "ai.proposal_invalid"
+    },
+    {
+      "id": "email-empty-tr",
+      "locale": "tr",
+      "attempts": 3,
+      "matched": true,
+      "elapsedMs": 101105
+    },
+    {
+      "id": "phone-filled-en",
+      "locale": "en",
+      "attempts": 3,
+      "matched": true,
+      "elapsedMs": 48001
+    },
+    {
+      "id": "phone-filled-tr",
+      "locale": "tr",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 24190
+    },
+    {
+      "id": "company-empty-en",
+      "locale": "en",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 27416
+    },
+    {
+      "id": "company-empty-tr",
+      "locale": "tr",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 23475
+    },
+    {
+      "id": "notes-filled-en",
+      "locale": "en",
+      "attempts": 3,
+      "matched": false,
+      "elapsedMs": 32680,
+      "error": "ai.proposal_invalid"
+    },
+    {
+      "id": "notes-filled-tr",
+      "locale": "tr",
+      "attempts": 3,
+      "matched": false,
+      "elapsedMs": 77644,
+      "error": "ai.proposal_invalid"
+    },
+    {
+      "id": "email-phone-en",
+      "locale": "en",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 35809
+    },
+    {
+      "id": "email-phone-tr",
+      "locale": "tr",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 16809
+    },
+    {
+      "id": "contact-missing-en",
+      "locale": "en",
+      "attempts": 3,
+      "matched": false,
+      "elapsedMs": 33216,
+      "error": "ai.proposal_invalid"
+    },
+    {
+      "id": "contact-missing-tr",
+      "locale": "tr",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 20389
+    },
+    {
+      "id": "notes-or-company-en",
+      "locale": "en",
+      "attempts": 3,
+      "matched": false,
+      "elapsedMs": 155334,
+      "error": "ai.proposal_invalid"
+    },
+    {
+      "id": "notes-or-company-tr",
+      "locale": "tr",
+      "attempts": 3,
+      "matched": false,
+      "elapsedMs": 43799,
+      "error": "ai.proposal_invalid"
+    },
+    {
+      "id": "both-checks-en",
+      "locale": "en",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 39560
+    },
+    {
+      "id": "both-checks-tr",
+      "locale": "tr",
+      "attempts": 3,
+      "matched": false,
+      "elapsedMs": 41486,
+      "error": "ai.proposal_invalid"
+    },
+    {
+      "id": "country-and-plan-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 28933
+    },
+    {
+      "id": "country-and-plan-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 9380
+    },
+    {
+      "id": "verified-threshold-en",
+      "locale": "en",
+      "attempts": 3,
+      "matched": false,
+      "elapsedMs": 58725,
+      "error": "ai.proposal_invalid"
+    },
+    {
+      "id": "verified-threshold-tr",
+      "locale": "tr",
+      "attempts": 3,
+      "matched": true,
+      "elapsedMs": 71962
+    },
+    {
+      "id": "high-budget-required-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 20946
+    },
+    {
+      "id": "high-budget-required-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 14871
+    },
+    {
+      "id": "approved-or-verified-en",
+      "locale": "en",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 31067
+    },
+    {
+      "id": "approved-or-verified-tr",
+      "locale": "tr",
+      "attempts": 3,
+      "matched": false,
+      "elapsedMs": 37721,
+      "error": "ai.proposal_invalid"
+    },
+    {
+      "id": "delivery-contact-en",
+      "locale": "en",
+      "attempts": 3,
+      "matched": true,
+      "elapsedMs": 72286
+    },
+    {
+      "id": "delivery-contact-tr",
+      "locale": "tr",
+      "attempts": 3,
+      "matched": false,
+      "elapsedMs": 28915,
+      "error": "ai.proposal_invalid"
+    },
+    {
+      "id": "premium-budget-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 22653
+    },
+    {
+      "id": "premium-budget-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 8539
+    },
+    {
+      "id": "notes-before-terms-en",
+      "locale": "en",
+      "attempts": 3,
+      "matched": false,
+      "elapsedMs": 36379,
+      "error": "ai.proposal_invalid"
+    },
+    {
+      "id": "notes-before-terms-tr",
+      "locale": "tr",
+      "attempts": 3,
+      "matched": false,
+      "elapsedMs": 30540,
+      "error": "ai.proposal_invalid"
+    },
+    {
+      "id": "terms-with-contact-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 19068
+    },
+    {
+      "id": "terms-with-contact-tr",
+      "locale": "tr",
+      "attempts": 3,
+      "matched": false,
+      "elapsedMs": 104176
+    },
+    {
+      "id": "mixed-groups-en",
+      "locale": "en",
+      "attempts": 2,
+      "matched": true,
+      "elapsedMs": 32004
+    },
+    {
+      "id": "mixed-groups-tr",
+      "locale": "tr",
+      "attempts": 3,
+      "matched": true,
+      "elapsedMs": 33157
+    },
+    {
+      "id": "exclude-combination-en",
+      "locale": "en",
+      "attempts": 1,
+      "matched": true,
+      "elapsedMs": 17858
+    },
+    {
+      "id": "exclude-combination-tr",
+      "locale": "tr",
+      "attempts": 1,
+      "matched": false,
+      "elapsedMs": 19016
+    }
+  ],
+  "promptVersion": 1
+}
