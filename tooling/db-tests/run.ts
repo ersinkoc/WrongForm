@@ -6,6 +6,8 @@ const root = new URL('../../', import.meta.url)
 const directory = new URL('packages/kernel/migrations/', root)
 const migrations = readdirSync(directory).filter(name => name.endsWith('.sql')).sort()
   .map(name => readFileSync(new URL(name, directory), 'utf8')).join('\n')
+const coreTables = Array.from(migrations.matchAll(/^CREATE TABLE core\.([a-z][a-z0-9_]*) \(/gmu), match => match[1]).sort()
+const expectedTables = `SET LOCAL wrongform.test_core_tables = '${coreTables.join(',')}';`
 // Roles belong to the whole cluster and must exist before parallel tests migrate independent databases.
 const baseline = readFileSync(new URL('0001_core.sql', directory), 'utf8')
 const schemaStart = baseline.indexOf('CREATE SCHEMA core AUTHORIZATION')
@@ -17,7 +19,7 @@ const result = spawnSync('docker', [
   'psql', '-X', '--quiet', '--set=ON_ERROR_STOP=1', '--username=wrongform', '--dbname=wrongform',
 ], {
   cwd: fileURLToPath(root),
-  input: `BEGIN;\n${roles}\nCOMMIT;\nBEGIN;\n${migrations}\n${checks}\nROLLBACK;\n`,
+  input: `BEGIN;\n${roles}\nCOMMIT;\nBEGIN;\n${migrations}\n${expectedTables}\n${checks}\nROLLBACK;\n`,
   stdio: ['pipe', 'inherit', 'inherit'],
 })
 if (result.error) throw result.error

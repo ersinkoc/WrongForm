@@ -184,7 +184,7 @@ Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşa
 - Tam Vitest koşusu, süre sınırıyla çalışan Node ve Chromium motor testlerinin işlemci rekabetini sınırlamak için en fazla dört worker kullanır.
 - Kapsam: `engine`, `kernel`, `schema`, `builder-core`, `workflow-engine` ≥ %95 satır; diğer paketler ≥ %80.
 - DB testleri gerçek Postgres'e karşı çalışır (testcontainers yerine `pnpm dev`'in başlattığı postgres + her test dosyası için ayrı schema veya transaction rollback).
-- Başlangıç migration'ı, RLS, eklenti şema izolasyonu ve outbox teslimi geliştirme Compose servisi açıkken `pnpm test:db` ile doğrulanır. Testler transaction sonunda geri alınır veya kendilerine ait geçici veritabanını temizler.
+- Başlangıç migration'ı, RLS, eklenti şema izolasyonu ve outbox teslimi geliştirme Compose servisi açıkken `pnpm test:db` ile doğrulanır. PostgreSQL'deki çekirdek tablo adları uygulanan migration tanımlarıyla karşılaştırılır. Testler transaction sonunda geri alınır veya kendilerine ait geçici veritabanını temizler.
 - Her eklenti `@wrongform/testing` plugin test kit'inden geçer (`06-plugin-sdk.md §10`).
 - Test dosyaları kaynakla yan yana: `foo.ts` → `foo.test.ts`.
 

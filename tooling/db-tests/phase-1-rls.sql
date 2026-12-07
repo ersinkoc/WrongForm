@@ -18,8 +18,10 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'A tenant table is missing its forced isolation policy';
   END IF;
-  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 66 THEN
-    RAISE EXCEPTION 'The core migrations must create 66 tables';
+  IF ARRAY(SELECT tablename::text FROM pg_catalog.pg_tables
+           WHERE schemaname = 'core' ORDER BY tablename::text COLLATE "C")
+     IS DISTINCT FROM string_to_array(current_setting('wrongform.test_core_tables'), ',') THEN
+    RAISE EXCEPTION 'The core tables do not match the migration declarations';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.document_template_versions', 'UPDATE,DELETE') OR
      has_table_privilege('wrongform_app', 'core.documents', 'DELETE') OR
