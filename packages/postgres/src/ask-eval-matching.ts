@@ -5,16 +5,21 @@ import type { AggregateQuery, AskAggregateResponse } from '@wrongform/builder-co
 
 type Row = AskAggregateResponse['rows'][number]
 
-const proposedMeasures = v.object({ query: v.object({ metrics: v.array(v.object({
-  op: v.enum(['count', 'countDistinct', 'sum', 'avg', 'min', 'max']), field: queryFieldSchema.exactOptional(),
-})).min(1).max(8) }) })
+const operation = v.enum(['count', 'countDistinct', 'sum', 'avg', 'min', 'max'])
+const measureField = queryFieldSchema.exactOptional()
+const proposedMeasure = v.union([
+  v.object({ aggregate: operation, field: measureField }),
+  v.object({ op: operation, field: measureField }),
+])
+const proposedMeasures = v.object({ query: v.object({ metrics: v.array(proposedMeasure).min(1).max(8) }) })
 
 export function aggregateMeasuresMatch(plan: unknown, expected: AggregateQuery): boolean | undefined {
   const actual = proposedMeasures.safeParse(plan).data?.query.metrics
   if (!actual) return
-  const key = ({ op, field }: (typeof actual)[number]) => JSON.stringify([op, field ?? null])
-  const wanted = expected.metrics.map(key).sort()
-  return actual.length === wanted.length && actual.map(key).sort().every((measure, index) => measure === wanted[index])
+  const key = (operation: string, field: string | undefined) => JSON.stringify([operation, field ?? null])
+  const wanted = expected.metrics.map(({ op, field }) => key(op, field)).sort()
+  const measured = actual.map(measure => key('aggregate' in measure ? measure.aggregate : measure.op, measure.field)).sort()
+  return measured.length === wanted.length && measured.every((measure, index) => measure === wanted[index])
 }
 
 export function aggregateTableDifference(result: AskAggregateResponse, expected: {

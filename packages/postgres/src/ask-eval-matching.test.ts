@@ -14,6 +14,10 @@ test('compares model measure operators and fields without recording aliases or o
   const average = { op: 'avg', field: 'values.hours', as: 'differentAlias' }
   const count = { op: 'count', as: 'responses' }
   expect(aggregateMeasuresMatch({ query: { metrics: [average, count] } }, expected)).toBe(true)
+  expect(aggregateMeasuresMatch({ query: { metrics: [
+    { aggregate: 'avg', field: 'values.hours', as: 'differentAlias' },
+    { aggregate: 'count', as: 'responses' },
+  ] } }, expected)).toBe(true)
   expect(aggregateMeasuresMatch({ query: { metrics: [{ ...average, op: 'sum' }, count] } }, expected)).toBe(false)
   expect(aggregateMeasuresMatch({ query: { metrics: [average, { ...count, field: 'status' }] } }, expected)).toBe(false)
   expect(aggregateMeasuresMatch({ query: { metrics: [average] } }, expected)).toBe(false)

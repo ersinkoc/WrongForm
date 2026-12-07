@@ -105,6 +105,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and runs bo
       expect(planning?.messages.at(-1)?.content).not.toContain('private-ask-canary')
       const outputSchema = JSON.stringify(planning?.responseFormat)
       expect(outputSchema).toContain('"createdAt"')
+      expect(outputSchema).toContain('"calendar"')
+      expect(outputSchema).toContain('"aggregate"')
       expect(outputSchema).not.toMatch(/respondentEmail|values\.private|private-ask-canary/)
       expect(JSON.stringify(explaining?.messages)).not.toMatch(/Closed|respondentEmail|groupBy|private-ask-canary/)
       expect(JSON.stringify(explaining?.messages)).toContain('New')
@@ -113,7 +115,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and runs bo
       expect(await pool.query(`
         SELECT prompt_id, prompt_version FROM core.ai_jobs WHERE tenant_id = $1 AND feature = 'data.ask' ORDER BY prompt_id
       `, [tenantId])).toEqual([
-        { prompt_id: 'data.ask.answer', prompt_version: 1 }, { prompt_id: 'data.ask.plan', prompt_version: 5 },
+        { prompt_id: 'data.ask.answer', prompt_version: 1 }, { prompt_id: 'data.ask.plan', prompt_version: 6 },
       ])
 
       produce = [{ ...plan, query: { ...plan.query, groupBy: [{ field: 'respondentEmail' }] } }]
@@ -185,8 +187,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and runs bo
       expect((await ask()).status).toBe(422)
       expect(chat).toHaveBeenCalledTimes(2)
 
-      const february = { ...plan, mode: 'summary', period: { kind: 'month', month: 2, year: 2026 },
-        query: { metrics: [{ op: 'count', as: 'total' }] },
+      const february = { ...plan, mode: 'summary', calendar: { kind: 'month', month: 2, year: 2026 },
+        query: { metrics: [{ aggregate: 'count', as: 'total' }] },
       }
       chat.mockClear()
       produce = [february, answer]

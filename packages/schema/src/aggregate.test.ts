@@ -72,3 +72,21 @@ test.each([
 ])('rejects invalid grouping, metrics, sort, limits, and filters %#', input => {
   expect(aggregateQuerySchema.safeParse(input).success).toBe(false)
 })
+
+test('omits submitted dates from calendar filters while retaining date grouping and response counting', () => {
+  const shape = createAggregateModelQuerySchema({
+    fields: ['createdAt', 'status', 'values.hours'], filterFields: ['status', 'values.hours'],
+    dates: ['createdAt'], numbers: ['values.hours'], categories: ['status'], countRowsOnly: true, layout: 'breakdown',
+  })
+  const plan = {
+    groupBy: [{ field: 'createdAt', bucket: 'month' }],
+    metrics: [{ op: 'count', as: 'total' }],
+    filter: { not: { field: 'status', op: 'eq', value: 'closed' } },
+  }
+  expect(shape.safeParse(plan).success).toBe(true)
+  expect(shape.safeParse({ ...plan, filter: { and: [plan.filter,
+    { field: 'createdAt', op: 'eq', value: '2026-01-01T00:00:00Z' }],
+  } }).success).toBe(false)
+  expect(shape.safeParse({ ...plan, metrics: [{ op: 'count', field: 'status', as: 'total' }] }).success).toBe(false)
+  expect(shape.safeParse({ ...plan, metrics: [{ op: 'avg', field: 'values.hours', as: 'hours' }] }).success).toBe(true)
+})

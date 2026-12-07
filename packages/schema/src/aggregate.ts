@@ -48,25 +48,30 @@ export type AggregateQuery = v.infer<typeof aggregateQuerySchema>
 
 type Fields = readonly [QueryField, ...QueryField[]]
 
-export function createAggregateModelQuerySchema({ fields, numbers, categories, dates, layout }: {
+export function createAggregateModelQuerySchema({ fields, numbers, categories, dates, layout, filterFields, countRowsOnly }: {
   readonly fields: Fields
   readonly numbers?: Fields
   readonly categories?: Fields
   readonly dates: Fields
   readonly layout?: 'summary' | 'breakdown'
+  readonly filterFields?: Fields
+  readonly countRowsOnly?: boolean
 }): v.Schema<AggregatePlan, unknown, unknown> {
   const allowedFields = v.enum(fields)
   const field = v.lazy(() => allowedFields)
+  const filterEnum = filterFields ? v.enum(filterFields) : allowedFields
+  const filterField = v.lazy(() => filterEnum)
   const dateGroup = v.strictObject({ field: v.enum(dates), bucket })
   const group = categories ? v.union([dateGroup, v.strictObject({ field: v.enum(categories) })]) : dateGroup
-  const count = v.strictObject({ op: v.literal('count'), field: field.exactOptional(), as: metricAlias })
+  const count = countRowsOnly ? v.strictObject({ op: v.literal('count'), as: metricAlias })
+    : v.strictObject({ op: v.literal('count'), field: field.exactOptional(), as: metricAlias })
   const distinct = v.strictObject({ op: v.literal('countDistinct'), field, as: metricAlias })
   const measure = numbers ? v.union([count, distinct,
     v.strictObject({ op: v.enum(numericOperations), field: v.enum(numbers), as: metricAlias }),
   ]) : v.union([count, distinct])
 
   const definition = {
-    filter: createConditionSchema(field).exactOptional(),
+    filter: createConditionSchema(filterField).exactOptional(),
     metrics: v.array(measure).min(1).max(maximumMetrics), sort: sort.exactOptional(), limit,
   }
   const groupBy = v.array(group).max(maximumDimensions)

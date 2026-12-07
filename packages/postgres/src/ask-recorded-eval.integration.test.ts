@@ -30,7 +30,7 @@ const inputs = [
   new URL('./ask-eval-matching.ts', import.meta.url),
   new URL('./ask-eval-privacy.ts', import.meta.url),
   new URL('../../../apps/server/src/services/ai/ask.ts', import.meta.url),
-  new URL('../../../apps/server/src/services/ai/prompts/data.ask/plan/5.md', import.meta.url),
+  new URL('../../../apps/server/src/services/ai/prompts/data.ask/plan/6.md', import.meta.url),
   new URL('../../../apps/server/src/services/ai/prompts/data.ask/answer/1.md', import.meta.url),
   new URL('../../../apps/server/src/services/submissions/aggregate-compiler.ts', import.meta.url),
   new URL('../../../apps/server/src/services/submissions/aggregate-catalog.ts', import.meta.url),

@@ -20,6 +20,36 @@ import { aggregatePeriodSchema, applyAggregatePeriod } from './aggregate-period.
 import type { AiGatewayScope, createAiGateway } from './gateway.js'
 import { loadPrompt } from './versioned-prompt.js'
 
+type Json = v.infer<ReturnType<typeof v.json>>
+const modelMetric = v.object({
+  aggregate: v.enum(['sum', 'avg', 'min', 'max', 'countDistinct', 'count']),
+  as: v.string(), field: v.string().exactOptional(),
+})
+const modelMeasurePlan = v.object({ query: v.object({ metrics: v.array(modelMetric) }) })
+
+function operationFirst(value: Json): Json {
+  if (Array.isArray(value)) return value.map(operationFirst)
+  if (value === null || typeof value !== 'object') return value
+  const shape = v.object({ properties: v.record(v.string(), v.json()), required: v.array(v.string()) }).safeParse(value)
+  if (shape.success && Object.hasOwn(shape.data.properties, 'op') && Object.hasOwn(shape.data.properties, 'as')) {
+    const { op, ...fields } = shape.data.properties
+    if (op === undefined) return value
+    return { ...value, properties: { ...fields, aggregate: op }, required: shape.data.required.map(key => key === 'op' ? 'aggregate' : key) }
+  }
+  return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, operationFirst(child)]))
+}
+
+function normalizeModelMeasurePlan(payload: unknown) {
+  const shape = v.record(v.string(), v.json()).safeParse(payload)
+  const measures = modelMeasurePlan.safeParse(payload)
+  if (!shape.success || !measures.success) return payload
+  const query = v.record(v.string(), v.json()).parse(shape.data.query)
+  const metrics = measures.data.query.metrics.map(({ aggregate, ...metric }) => ({ ...metric, op: aggregate }))
+  const { calendar, ...plan } = shape.data
+  if (Object.hasOwn(plan, 'period')) return payload
+  return { ...plan, ...(calendar !== null && calendar !== undefined && { period: calendar }), query: { ...query, metrics } }
+}
+
 type Gateway = Pick<ReturnType<typeof createAiGateway>, 'chat'>
 type AskKernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
 type Values = NonNullable<AiChatRequest['responseData']>['values']
@@ -45,7 +75,7 @@ class InvalidAggregatePlan extends WfError {
 }
 
 const planCorrections = {
-  schema: 'Return a single JSON object matching the plan schema. Select one result mode, an allowed chart, and a title. Use one period or a submitted-date filter and only fields in the current catalog.',
+  schema: 'Return a single JSON object matching the plan schema. Select one result mode, an allowed chart, and a title. Use a calendar period or a submitted-date filter, and only fields in the current catalog. With a calendar period, never add a createdAt filter.',
   operands: 'Match each operation and value to its catalog field. Use a bucket for dates grouped by a calendar unit and omit buckets for categories. Use numeric fields for sum, average, minimum, and maximum. Use exact stored category values and UTC ISO timestamps for submitted or updated dates.',
 } as const
 type PlanCorrection = keyof typeof planCorrections
@@ -57,12 +87,14 @@ async function requestStructured<T>(gateway: Gateway, scope: AiGatewayScope, sta
     throw new WfError('validation.ai_aggregate_context', stage === 'plan'
       ? 'The form has too much field metadata for the model' : 'The aggregate result is too large. Ask a narrower question.')
   }
-  const version = stage === 'plan' ? 5 : 1
+  const version = stage === 'plan' ? 6 : 1
   const prompt = await loadPrompt(new URL(`./prompts/data.ask/${stage}/${version}.md`, import.meta.url), 'data.ask', version)
+  const providerSchema = jsonSchema.parse(outputSchema.toJSONSchema())
+  const format = stage === 'plan' ? jsonSchema.parse(operationFirst(providerSchema)) : providerSchema
   const stream = gateway.chat({ ...scope, prompt: { id: `${prompt.id}.${stage}`, version: prompt.version } }, {
     feature: 'data.ask', messages: [{ role: 'system', content: prompt.text },
       ...(correction ? [{ role: 'user' as const, content: planCorrections[correction] }] : [])], responseData: { values, sensitive: [] },
-    responseFormat: { type: 'json_schema', schema: jsonSchema.parse(outputSchema.toJSONSchema()) },
+    responseFormat: { type: 'json_schema', schema: format },
     maxOutputTokens: stage === 'plan' ? 1_800 : 800, stream: false, signal,
   })
   const fragments: string[] = []
@@ -73,7 +105,10 @@ async function requestStructured<T>(gateway: Gateway, scope: AiGatewayScope, sta
       if (size > maxOutputBytes) throw new WfError('ai.provider_failed', 'The AI provider returned too much data')
       fragments.push(chunk.delta)
     } else if (chunk.type === 'done') {
-      try { return schema.parse(JSON.parse(fragments.join(''))) } catch {
+      try {
+        const payload: unknown = JSON.parse(fragments.join(''))
+        return schema.parse(stage === 'plan' ? normalizeModelMeasurePlan(payload) : payload)
+      } catch {
         if (stage === 'plan') throw new InvalidAggregatePlan()
         throw new WfError('ai.provider_failed', 'The AI provider returned an invalid aggregate result')
       }
@@ -145,12 +180,18 @@ export function createAskAggregateRoute(kernel: AskKernel, gateway: Gateway): Ht
       if (!allowed || !dates) throw new WfError('internal.aggregate_catalog', 'The aggregate catalog is missing submission dates')
       const numbers = keys(item => item.numericMeasures)
       const categories = keys(item => item.grouping === 'category')
-      const operands = { fields: allowed, dates, ...(numbers && { numbers }), ...(categories && { categories }) }
+      const operands = { fields: allowed, dates, ...(numbers && { numbers }), ...(categories && { categories }), countRowsOnly: true }
+      const otherFilters = keys(item => item.field !== 'createdAt')
+      if (!otherFilters) throw new WfError('internal.aggregate_catalog', 'The aggregate catalog is missing the other filter fields')
+      const summaryQuery = createAggregateModelQuerySchema({ ...operands, layout: 'summary' })
+      const breakdownQuery = createAggregateModelQuerySchema({ ...operands, layout: 'breakdown' })
+      const calendarSummary = createAggregateModelQuerySchema({ ...operands, layout: 'summary', filterFields: otherFilters })
+      const calendarBreakdown = createAggregateModelQuerySchema({ ...operands, layout: 'breakdown', filterFields: otherFilters })
       const schema = v.union([
-        v.strictObject({ mode: v.literal('summary'), period: planPeriod,
-          query: createAggregateModelQuerySchema({ ...operands, layout: 'summary' }), ...planPresentation }),
-        v.strictObject({ mode: v.literal('breakdown'), period: planPeriod,
-          query: createAggregateModelQuerySchema({ ...operands, layout: 'breakdown' }), ...planPresentation }),
+        v.strictObject({ mode: v.literal('summary'), calendar: v.null(), query: summaryQuery, ...planPresentation }),
+        v.strictObject({ mode: v.literal('breakdown'), calendar: v.null(), query: breakdownQuery, ...planPresentation }),
+        v.strictObject({ mode: v.literal('summary'), calendar: aggregatePeriodSchema, query: calendarSummary, ...planPresentation }),
+        v.strictObject({ mode: v.literal('breakdown'), calendar: aggregatePeriodSchema, query: calendarBreakdown, ...planPresentation }),
       ])
       return { values: { question, locale, fields, calendar }, schema }
     }
