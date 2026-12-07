@@ -1,5 +1,6 @@
 import { analyzeForm, parseExpression, parseExpressionWithGroups, printExpression } from '@wrongform/engine'
 import type { EngineRegistry, Expression } from '@wrongform/engine'
+import { explainExpression } from '@wrongform/engine/explain-text'
 import { choicePropsSchema } from '@wrongform/schema'
 import type { FieldNode, FormSchema, NodeId, Option } from '@wrongform/schema'
 import { nodesInScope } from './scope.js'
@@ -53,6 +54,11 @@ function readCondition(ast: Expression): VisualRule | undefined {
     const value = scalarLiteral(ast.right)
     if (operator && value !== undefined) return { field: ast.left.name, operator, value }
   }
+}
+
+export function explainRuleSource(source: string, schema: FormSchema, locale: string): string | undefined {
+  const parsed = parseExpression(source)
+  if (parsed.success) return explainExpression(parsed.data, schema, locale)
 }
 
 export function readVisualRule(source: string): VisualRule | undefined {

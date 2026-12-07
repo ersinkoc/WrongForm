@@ -9,13 +9,17 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./explain-text": {
+      "types": "./dist/explain-text/index.d.ts",
+      "import": "./dist/explain-text/index.js"
+    },
     "./submission": {
       "types": "./dist/submission.d.ts",
       "import": "./dist/submission.js"
     }
   },
   "scripts": {
-    "build": "tsup src/index.ts --format esm --platform browser --minify --dts --clean && tsup src/submission.ts --format esm --platform browser --minify --dts",
+    "build": "tsup src/index.ts --format esm --platform browser --minify --dts --clean && tsup src/submission.ts --format esm --platform browser --minify --dts && tsup src/explain-text/index.ts --format esm --platform browser --minify --dts --out-dir dist/explain-text",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
     "lint": "eslint src test",
     "test": "vitest run --root ../.. packages/engine"

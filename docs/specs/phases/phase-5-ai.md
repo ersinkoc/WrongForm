@@ -139,6 +139,8 @@ Girdi: PDF (≤ 20 sayfa), PNG/JPEG/WebP (≤ 10 görüntü) veya DOCX (sadece m
 
 Kural editöründe "Tarif et" alanı: metin + seçili node bağlamı + `describeForm` → model `{ expression, explanation }` döner → `parse` + `analyzeForm` ile doğrulanır (hata varsa `toRetryMessage` benzeri geri bildirimle en fazla 2 tekrar) → kullanıcıya hem ifade hem **ifadeden geri üretilmiş** açıklama gösterilir (`explainExpression(ast, schema, locale)` — deterministik, AI'sız, kural tabanlı metinleştirme). Kullanıcı onaylayınca `node.set logic.*` op'u.
 
+Görsel düzenleyicinin desteklediği koşullar ve bunların mantıksal grupları Türkçe veya İngilizce açıklanır. Düz alan anahtarları kök kapsamdaki alan etiketine çözülür. Etiket seçili arayüz dilinde yoksa formun varsayılan diline, ardından veri anahtarına dönülür. Aynı etiketle gösterilen alanlarda veri anahtarı da yazılır. Karşılaştırılan metin aynen korunur, mantıksal grupların ve olumsuzlamaların sınırları görünür. Görsel düzenleyici tamamlanan taslağı, ifade sekmesi ise sözdizimi geçerli taslağı açıklar. Desteklenmeyen ifadelerde açıklama bulunmadığı belirtilir; mevcut doğrulama ve kayıt akışı geçerlidir. Açıklayıcı sunucu ve düzenleyici tarafından kullanılabilen ayrı bir engine girişidir. Bkz. [ADR 0608](../../adr/0608-deterministic-rule-explanations.md).
+
 #### c) Öneri linter'ı (`builder.lint`)
 
 - Kural tabanlı (AI'sız, her zaman açık) lint'ler `builderLints` registry'sinde: etiketsiz alan, 30+ alanlı tek sayfa, PII toplayan formda KVKK/GDPR onayı yok, `round`suz para hesabı, `required` ama `visible` koşulu her zaman false, seçeneği tek olan select, tekrar eden etiketler.
@@ -455,6 +457,15 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: `packages/engine/src/explain-text/*` (deterministik metinleştirici, `tr` ve `en`), `apps/server/src/services/ai/rule.ts`, `packages/builder-react/src/logic/describe-rule.tsx`
 - İş: kural üretimi, doğrulama döngüsü, ifadeden metne açıklayıcı.
 - Kabul kriterleri: Açıklayıcı görsel alt kümedeki tüm ifadeler için anlamlı cümle üretir (snapshot testleri); eval eşiği.
+
+### P5-T06a — Görsel kuralları düzenlerken Türkçe ve İngilizce açıkla
+- [x] Durum
+- Bağımlılık: P2-T10
+- Referans: §2.4.b, `05 §3`, `phase-2 §2.3`, ADR 0608
+- Dosyalar: `packages/engine/{package.json,src/explain-text/*}`, `packages/builder-core/src/{index.ts,client/visual-rule.ts}`, `packages/builder-react/src/{builder.tsx,rule-panel.tsx,visual-rule-form.tsx,logic/rule-explanation.tsx}`, `apps/admin/locales/{en,tr}.json`, `packages/postgres/src/builder-editor.integration.test.ts`
+- İş: mevcut WFX AST'sini kural özeti olarak göster. Görsel koşul henüz tamamlanmadıysa özet gösterme; metin taslağı için desteklenmeyen geçerli ifadeyi işaretle.
+- Kabul kriterleri: karşılaştırmalar, üyelik, boşluk denetimi ve iç içe mantık iki dilde açıklanır; görünürlük kuralı kaydedilmeden önce ve ifade sekmesinde değişirken Chromium'da güncellenir; runtime engine gzip sınırı korunur.
+- Doğrulama: İki dilde 18 senaryo Node ve Chromium'da geçti. Gerçek PostgreSQL üzerinde üretim ve Vite editöründe iki tarayıcı akışı geçti. Engine 24927 bayt gzip.
 
 ### P5-T07 — Öneri linter'ı
 - [ ] Durum

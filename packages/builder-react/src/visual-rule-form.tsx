@@ -4,6 +4,7 @@ import type { FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, Field, IconButton, Input, LayersIcon, Select, Switch, TrashIcon } from '@wrongform/ui'
 import type { ChoiceOption } from '@wrongform/ui'
 import { useRef, useState } from 'react'
+import { RuleExplanation } from './logic/rule-explanation.js'
 
 type Translate = FormViewProps['t']
 type EmptyChecks = readonly (typeof emptyOperators)[number][]
@@ -122,7 +123,7 @@ interface Controls {
   readonly focus: (term: DraftTerm) => void
 }
 
-export function VisualRuleForm({ panel, fields, emptyChecks, locale, apply, t, rule, constant }: {
+export function VisualRuleForm({ panel, fields, emptyChecks, locale, apply, explain, t, rule, constant }: {
   readonly panel: {
     readonly defaultValue: boolean
     readonly modeLabel: string
@@ -134,6 +135,7 @@ export function VisualRuleForm({ panel, fields, emptyChecks, locale, apply, t, r
   readonly emptyChecks: EmptyChecks
   readonly locale: string
   readonly apply: (value: string | boolean) => RuleError | null
+  readonly explain?: (source: string) => string | undefined
   readonly t: Translate
   readonly rule: VisualRuleTree | undefined
   readonly constant: boolean | undefined
@@ -174,6 +176,7 @@ export function VisualRuleForm({ panel, fields, emptyChecks, locale, apply, t, r
       setGroup(compact.kind === 'group' ? compact : { ...next, terms: [compact], negated: false })
       setError(null)
     }} />}
+    {explain && typeof source === 'string' && <RuleExplanation text={explain(source)} t={t} />}
     {error && <p role="alert" className="text-sm text-(--wf-color-danger)">
       {t(error === 'cycle' ? 'builder.ruleCycle' : 'builder.ruleInvalid')}
     </p>}

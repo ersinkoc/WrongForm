@@ -3,6 +3,7 @@ import type { emptyOperators, Node, NodeId, RuleError, RuleField, RuleReference,
 import type { FormViewProps } from '@wrongform/renderer'
 import { Accordion, Button, Tabs } from '@wrongform/ui'
 import { useMemo, useState } from 'react'
+import { RuleExplanation } from './logic/rule-explanation.js'
 import { canEditVisualRule, VisualRuleForm } from './visual-rule-form.js'
 import { WfxField } from './wfx-field.js'
 import type { WfxReferenceProps } from './wfx-field.js'
@@ -10,6 +11,7 @@ import type { WfxReferenceProps } from './wfx-field.js'
 interface FieldLogicProps {
   readonly logic: Node['logic']
   readonly fields: readonly RuleField[]
+  readonly explain: (source: string) => string | undefined
   readonly emptyChecks: readonly (typeof emptyOperators)[number][]
   readonly locale: string
   readonly references: () => readonly RuleReference[]
@@ -36,7 +38,7 @@ interface RulePanelProps extends Omit<FieldLogicProps, 'logic' | 'apply' | 'valu
   readonly apply: (value: boolean | string) => RuleError | null
 }
 
-export function FieldLogic({ logic, fields, emptyChecks, locale, references, highlightReference, apply, t, valueFormula }: FieldLogicProps) {
+export function FieldLogic({ logic, fields, explain, emptyChecks, locale, references, highlightReference, apply, t, valueFormula }: FieldLogicProps) {
   return <Accordion.Root type="single" collapsible defaultValue={valueFormula ? 'formula' : 'visible'}>
     {valueFormula && <Accordion.Item value="formula">
       <Accordion.Header><Accordion.Trigger>{t('builder.valueFormulaTitle')}</Accordion.Trigger></Accordion.Header>
@@ -48,7 +50,7 @@ export function FieldLogic({ logic, fields, emptyChecks, locale, references, hig
     {rulePanels.map(panel => <Accordion.Item key={panel.setting} value={panel.setting}>
       <Accordion.Header><Accordion.Trigger>{t(panel.title)}</Accordion.Trigger></Accordion.Header>
       <Accordion.Content>
-        <RulePanel panel={panel} current={logic?.[panel.setting]} fields={fields} emptyChecks={emptyChecks} locale={locale} references={references}
+        <RulePanel panel={panel} current={logic?.[panel.setting]} fields={fields} explain={explain} emptyChecks={emptyChecks} locale={locale} references={references}
           highlightReference={highlightReference} t={t}
           apply={value => apply(panel.setting, value, t(panel.applyLabel))} />
       </Accordion.Content>
@@ -90,19 +92,20 @@ function RulePanel(props: RulePanelProps) {
     </Tabs.List>
     {canEditVisually && <Tabs.Content value="visual">
       <VisualRuleForm key={String(current)} panel={panel} fields={fields} emptyChecks={emptyChecks} locale={props.locale}
-        apply={props.apply} t={t} rule={rule} constant={constant} />
+        apply={props.apply} explain={props.explain} t={t} rule={rule} constant={constant} />
     </Tabs.Content>}
     <Tabs.Content value="expression">
-      <RuleExpression key={source} source={source} visual={canEditVisually} apply={props.apply} label={t(panel.applyLabel)}
+      <RuleExpression key={source} source={source} visual={canEditVisually} explain={props.explain} apply={props.apply} label={t(panel.applyLabel)}
         locale={props.locale} references={props.references} highlightReference={props.highlightReference} t={t} />
     </Tabs.Content>
   </Tabs.Root>
 }
 
 
-function RuleExpression({ source, visual, apply, label, locale, references, highlightReference, t }: {
+function RuleExpression({ source, visual, explain, apply, label, locale, references, highlightReference, t }: {
   readonly source: string
   readonly visual: boolean
+  readonly explain: FieldLogicProps['explain']
   readonly apply: RulePanelProps['apply']
   readonly label: string
   readonly locale: string
@@ -115,7 +118,7 @@ function RuleExpression({ source, visual, apply, label, locale, references, high
   const issue = ruleSyntaxIssue(value)
   const feedback = error ? t(error === 'cycle' ? 'builder.ruleCycle' : 'builder.ruleExpressionType') : undefined
 
-  return <form onSubmit={event => {
+  return <form className="grid gap-3" onSubmit={event => {
     event.preventDefault()
     if (!issue && value !== source) setError(apply(value))
   }}>
@@ -123,5 +126,6 @@ function RuleExpression({ source, visual, apply, label, locale, references, high
       description={visual ? undefined : t('builder.ruleRequiresExpression')}
       change={next => { setValue(next); setError(null) }} locale={locale} references={references} highlightReference={highlightReference} t={t}
       actions={<Button variant="secondary" type="submit" disabled={issue !== undefined || value === source}>{label}</Button>} />
+    {!issue && <RuleExplanation text={explain(value)} t={t} />}
   </form>
 }

@@ -1059,6 +1059,8 @@
   "builder.ruleEditor": "Kural düzenleyici",
   "builder.ruleVisual": "Görsel",
   "builder.ruleSource": "İfade",
+  "builder.ruleExplanation": "Kuralın açıklaması",
+  "builder.ruleExplanationUnavailable": "Bu ifade için sade bir açıklama bulunmuyor.",
   "builder.ruleSyntax": "İfadeyi {line}. satırın {column}. karakterinde kontrol et.",
   "builder.ruleExpressionType": "Erişilebilir alanları kullan ve doğru veya yanlış döndüren bir ifade yaz.",
   "builder.insertRuleReference": "Referans ekle",

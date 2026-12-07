@@ -1059,6 +1059,8 @@
   "builder.ruleEditor": "Rule editor",
   "builder.ruleVisual": "Visual",
   "builder.ruleSource": "Expression",
+  "builder.ruleExplanation": "Rule in words",
+  "builder.ruleExplanationUnavailable": "This expression has no plain-language explanation.",
   "builder.ruleSyntax": "Check the expression at line {line}, character {column}.",
   "builder.ruleExpressionType": "Use accessible fields and an expression that returns true or false.",
   "builder.insertRuleReference": "Insert reference",
