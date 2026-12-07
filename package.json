@@ -22,7 +22,7 @@
     "sdk:types": "node tooling/sdk-api/openapi-types.ts",
     "sdk:api": "turbo run build --filter=@wrongform/plugin-sdk && node tooling/sdk-api/report.ts",
     "sdk:api:check": "turbo run build --filter=@wrongform/plugin-sdk && node tooling/sdk-api/report.ts --check",
-    "typecheck": "node node_modules/typescript-native/bin/tsc --noEmit && turbo run typecheck",
+    "typecheck": "turbo run typecheck && node node_modules/typescript-native/bin/tsc --noEmit",
     "lint": "eslint eslint.config.mjs tooling && turbo run lint",
     "test": "vitest run --coverage --tagsFilter '!(engine-timing || renderer-timing)'",
     "test:engine-timing": "vitest run --tagsFilter engine-timing --maxWorkers=1 packages/engine/src/analysis/analyze-form.test.ts packages/engine/src/runtime/form-engine.test.ts",
