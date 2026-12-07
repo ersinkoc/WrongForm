@@ -14,9 +14,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reports settled AI usa
     await runCoreMigrations(pool)
     const adminId = newId('usr')
     const memberId = newId('usr')
-    const primary = newId('tnt')
-    const archived = newId('tnt')
-    const empty = newId('tnt')
+    const [primary, archived, empty] = [newId('tnt'), newId('tnt'), newId('tnt')].sort()
+    if (!primary || !archived || !empty) throw new Error('Expected three organization identifiers')
     await pool.query(`INSERT INTO core.plans (id, name, limits) VALUES ('platform-usage', 'AI fixture', '{}')`)
     await pool.query(`INSERT INTO core.users (id, name, email, is_platform_admin) VALUES
       ($1,'Platform operator','operator@example.test',true), ($2,'Organization member','member@example.test',false)`, [adminId, memberId])
