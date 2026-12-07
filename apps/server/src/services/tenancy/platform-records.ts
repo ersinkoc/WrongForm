@@ -8,6 +8,7 @@ export const tenantColumns = 'id, slug, name, status, plan_id AS "planId", creat
 export const storedLimits = planLimitsSchema.partial().transform(limits => ({
   forms: limits.forms ?? null, members: limits.members ?? null, submissionsPerMonth: limits.submissionsPerMonth ?? null,
   storageBytes: limits.storageBytes ?? null, aiTokensPerMonth: limits.aiTokensPerMonth ?? null, customDomains: limits.customDomains ?? null,
+  ...(limits.byokUnlimited !== undefined && { byokUnlimited: limits.byokUnlimited }),
 }))
 const planRow = planSchema.extend({ createdAt: v.date(), limits: storedLimits })
 export const tenantRow = tenantSchema.extend({ createdAt: v.date(), updatedAt: v.date() })

@@ -88,7 +88,7 @@ export async function resolveTenantProvider(kernel: ProviderKernel, tenantId: st
   const config = configuration.parse(await kernel.configurations.forTenant(entry.pluginId, tenantId))
   delete config.apiKey
   const apiKey = await kernel.secrets?.get({ tenantId, owner: entry.pluginId, name: 'api-key' })
-  return { entry, configuration: { ...config, ...(apiKey && { apiKey }) } }
+  return { entry, configuration: { ...config, ...(apiKey && { apiKey }) }, usesTenantKey: Boolean(apiKey) }
 }
 
 export function aiTargetForFeature(selection: v.infer<typeof aiSelectionSchema>, feature?: AiFeature) {
@@ -124,7 +124,7 @@ export function createTenantAi(options: TenantAiOptions): ReturnType<typeof crea
       const resolved = await resolveTenantProvider(kernel, tenantId, provider)
       if (!resolved) return
       return {
-        provider, model, configuration: resolved.configuration, ...(requireLocal && { requireLocal }),
+        provider, model, configuration: resolved.configuration, usesTenantKey: resolved.usesTenantKey, ...(requireLocal && { requireLocal }),
         ...(piiPolicy && piiPolicy !== 'off' && { piiPolicy }),
         ...(fallback && { fallback: {
           ...fallback, ...(fallback.provider !== provider && {

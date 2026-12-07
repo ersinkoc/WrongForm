@@ -42,7 +42,8 @@ export function createPlatformTenancyRoutes({ database, kernel, ownerInvitations
     responses: { 201: { description: 'Plan created', schema: planSchema } },
   }, async ({ request }, { id, name, limits }) => {
     const scope = origin()
-    const parts = [id, name, limits.forms, limits.members, limits.submissionsPerMonth, limits.storageBytes, limits.aiTokensPerMonth, limits.customDomains]
+    const parts = [id, name, limits.forms, limits.members, limits.submissionsPerMonth, limits.storageBytes, limits.aiTokensPerMonth,
+      limits.customDomains, ...(limits.byokUnlimited === true ? ['byokUnlimited'] : [])]
     const result = await database.withPlatform('tenancy', sql => replayCreation(
       sql, { actorId: scope.actor.id, operation: 'plan.create' }, request.headers.get('idempotency-key'), parts, planSchema, async () => {
         const plan = await insertPlatformPlan(sql, outbox, scope, { id, name, limits })

@@ -671,6 +671,8 @@
   "platform.submissions": "Monthly submission limit",
   "platform.storage": "Storage limit (bytes)",
   "platform.aiTokens": "Monthly AI token limit",
+  "platform.byokUnlimited": "Exempt organization API keys from the AI token limit",
+  "platform.byokUnlimitedHelp": "Usage and known costs are still recorded for calls made with an organization’s own key.",
   "platform.domains": "Custom domain limit",
   "platformPlugins.installed": "Installed",
   "platformPlugins.disabled": "Disabled",

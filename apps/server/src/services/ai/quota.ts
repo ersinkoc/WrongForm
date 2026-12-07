@@ -10,7 +10,7 @@ export const defaultAiOutputTokens = 1_024
 const tokenCount = v.number().int().min(0).max(2_147_483_647)
 const plan = v.object({ limits: storedLimits })
 const record = v.strictObject({ period: v.string(), status: v.enum(['reserved', 'completed', 'failed', 'cancelled']),
-  reserved_input_tokens: tokenCount, reserved_output_tokens: tokenCount })
+  reserved_input_tokens: tokenCount, reserved_output_tokens: tokenCount, quota_exempt: v.boolean() })
 
 export function estimateAiTokens(request: AiChatRequest): AiUsage {
   let imageBytes = 0
@@ -42,35 +42,41 @@ export function createAiQuota(database: Pick<DatabasePools, 'withTenant'>, { now
     const period = now().toISOString().slice(0, 7)
     const { inputTokens, outputTokens } = estimateAiTokens(request)
     const required = inputTokens + outputTokens
+    const usesTenantKey = target.usesTenantKey === true
     const overrideRates = await pricing?.(target)
     const id = newId('aiu')
     const rates = await database.withTenant(tenantId, async sql => {
       const [row] = await sql.query(`SELECT p.limits FROM core.tenants t JOIN core.plans p ON p.id = t.plan_id
         WHERE t.id = $1 AND t.status = 'active'`, [tenantId])
       if (!row) throw new WfError('auth.forbidden', 'An active organization is required')
-      const limit = plan.parse(row).limits.aiTokensPerMonth
-      if (limit !== null && required > limit) throw new WfError('quota.ai_tokens', 'Monthly AI capacity exhausted')
-      const [counter] = await sql.query(`
-        INSERT INTO core.usage_counters (tenant_id, period, metric, value) VALUES ($1, $2, 'ai_tokens', $3::bigint)
-        ON CONFLICT (tenant_id, period, metric) DO UPDATE SET value = core.usage_counters.value + EXCLUDED.value
-        WHERE $4::bigint IS NULL OR core.usage_counters.value <= $4::bigint - EXCLUDED.value
-        RETURNING metric
-      `, [tenantId, period, required, limit])
-      if (!counter) throw new WfError('quota.ai_tokens', 'Monthly AI capacity exhausted')
-      await sql.query(`INSERT INTO core.ai_usage (id, tenant_id, feature, provider, model, request_id, period, reserved_input_tokens, reserved_output_tokens)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, [id, tenantId, request.feature, target.provider, target.model, requestId, period, inputTokens, outputTokens])
+      const { aiTokensPerMonth: limit, byokUnlimited } = plan.parse(row).limits
+      const quotaExempt = usesTenantKey && byokUnlimited === true
+      if (!quotaExempt) {
+        if (limit !== null && required > limit) throw new WfError('quota.ai_tokens', 'Monthly AI capacity exhausted')
+        const [counter] = await sql.query(`
+          INSERT INTO core.usage_counters (tenant_id, period, metric, value) VALUES ($1, $2, 'ai_tokens', $3::bigint)
+          ON CONFLICT (tenant_id, period, metric) DO UPDATE SET value = core.usage_counters.value + EXCLUDED.value
+          WHERE $4::bigint IS NULL OR core.usage_counters.value <= $4::bigint - EXCLUDED.value
+          RETURNING metric
+        `, [tenantId, period, required, limit])
+        if (!counter) throw new WfError('quota.ai_tokens', 'Monthly AI capacity exhausted')
+      }
+      await sql.query(`INSERT INTO core.ai_usage (
+        id, tenant_id, feature, provider, model, request_id, period, reserved_input_tokens, reserved_output_tokens, uses_tenant_key, quota_exempt
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [id, tenantId, request.feature, target.provider, target.model, requestId, period, inputTokens, outputTokens, usesTenantKey, quotaExempt])
       return pricing ? overrideRates : readAiRates(sql, target)
     })
     return {
       settle: ({ status, usage }) => database.withTenant(tenantId, async sql => {
-        const [row] = await sql.query(`SELECT period, status, reserved_input_tokens, reserved_output_tokens FROM core.ai_usage
+        const [row] = await sql.query(`SELECT period, status, reserved_input_tokens, reserved_output_tokens, quota_exempt FROM core.ai_usage
           WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, [tenantId, id])
         if (!row) throw new WfError('db.invalid_ai_reservation', 'The AI reservation was not found')
         const previous = record.parse(row)
         if (previous.status !== 'reserved') return
         const input = tokenCount.parse(usage?.inputTokens ?? 0)
         const output = tokenCount.parse(usage?.outputTokens ?? 0)
-        if (usage) {
+        if (usage && !previous.quota_exempt) {
           const change = input + output - previous.reserved_input_tokens - previous.reserved_output_tokens
           const [counter] = await sql.query(`UPDATE core.usage_counters SET value = value + $3::bigint
             WHERE tenant_id = $1 AND period = $2 AND metric = 'ai_tokens' RETURNING metric`, [tenantId, previous.period, change])

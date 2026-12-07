@@ -51,6 +51,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reserves and settles t
     await otherRun.settle({ status: 'completed', usage: { inputTokens: 3, outputTokens: 0 } })
     expect(await usage(other)).toEqual([{ period: '2027-01', value: '3' }])
     expect(await database.withTenant(other, sql => sql.query('SELECT tenant_id FROM core.ai_usage'))).toEqual([{ tenant_id: other }])
+
+    await pool.query(`UPDATE core.plans SET limits = '{"aiTokensPerMonth":0,"byokUnlimited":true}' WHERE id = 'ai-fixture'`)
+    const prepaid = await quota.reserve({ tenantId, requestId: 'exempt-before-plan-change' }, { ...target, usesTenantKey: true }, request)
+    await pool.query(`UPDATE core.plans SET limits = '{"aiTokensPerMonth":0}' WHERE id = 'ai-fixture'`)
+    await prepaid.settle(completed)
+    expect(await usage(tenantId)).toEqual([{ period: '2026-12', value: String(reserved + 6) }, { period: '2027-01', value: '5' }])
+    expect(await pool.query(`SELECT uses_tenant_key, quota_exempt, cost_micros::text AS cost FROM core.ai_usage
+      WHERE tenant_id = $1 AND request_id = 'exempt-before-plan-change'`, [tenantId]))
+      .toEqual([{ uses_tenant_key: true, quota_exempt: true, cost: '8' }])
   })
 }, 25_000)
 
@@ -118,11 +127,52 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('selects tenant AI and 
         expect.objectContaining({ model: target.model, maxOutputTokens: 1_024, messages: [{ role: 'user', content: 'Sanitized text' }],
           feature: 'builder.generate', stream: true, signal: expect.any(AbortSignal) }))
       const [receipt] = await pool.query(`SELECT row_to_json(u) AS row FROM core.ai_usage u WHERE u.tenant_id = $1`, [tenantId])
-      expect(receipt?.row).toMatchObject({ ...target, status: 'completed', input_tokens: 3, output_tokens: 2, cost_micros: 7 })
+      expect(receipt?.row).toMatchObject({ ...target, status: 'completed', input_tokens: 3, output_tokens: 2, cost_micros: 7,
+        uses_tenant_key: true, quota_exempt: false })
       expect(JSON.stringify(receipt)).not.toMatch(/Fixture prompt|Sanitized text|synthetic-tenant-key/u)
+
+      await pool.query(`UPDATE core.plans SET limits = '{"aiTokensPerMonth":0}' WHERE id = 'ai-settings'`)
+      await expect(call(tenantId)).rejects.toMatchObject({ code: 'quota.ai_tokens' })
+      expect(received).toHaveBeenCalledOnce()
+      await pool.query(`UPDATE core.plans SET limits = '{"aiTokensPerMonth":0,"byokUnlimited":true}' WHERE id = 'ai-settings'`)
+      await expect(call(tenantId)).resolves.toContainEqual({ type: 'done' })
+
+      const backupId = 'fixture-ai-backup'
+      const backup = { provider: backupId + '/chat', model: 'backup' }
+      await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, status, trust, manifest)
+        VALUES ($1,'1.0.0','installed','core','{}')`, [backupId])
+      await pool.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenantId, backupId])
+      await pool.query('UPDATE core.tenants SET settings = $2::jsonb WHERE id = $1', [tenantId, { ai: { ...target, fallback: backup } }])
+      kernel.configurations.register(parsePluginManifest({ ...manifest, id: backupId }), v.strictObject({}))
+      const alternate = vi.fn<(configuration: unknown) => void>()
+      kernel.registries.aiProviders.registerForReload(backupId, {
+        name: 'chat', configSchema: v.strictObject({ apiKey: v.string().exactOptional() }), async listModels() { return [] },
+        async *chat(configuration) {
+          alternate(configuration)
+          yield { type: 'usage', inputTokens: 2, outputTokens: 1 }
+          yield { type: 'done' }
+        },
+      })
+      const transient = () => { throw Object.assign(new Error('Synthetic transport failure'), { code: 'ai.provider_http_error', status: 503 }) }
+      received.mockImplementationOnce(transient)
+      await expect(call(tenantId)).rejects.toMatchObject({ code: 'quota.ai_tokens' })
+      expect(alternate).not.toHaveBeenCalled()
+      await keys.put({ tenantId, owner: backupId, name: 'api-key' }, 'synthetic-backup-key')
+      received.mockImplementationOnce(transient)
+      await expect(call(tenantId)).resolves.toContainEqual({ type: 'done' })
+      expect(alternate).toHaveBeenCalledExactlyOnceWith({ apiKey: 'synthetic-backup-key' })
+      expect(await pool.query(`SELECT provider, quota_exempt, uses_tenant_key, cost_micros::text AS cost
+        FROM core.ai_usage WHERE tenant_id = $1 AND status = 'completed' ORDER BY id`, [tenantId])).toEqual([
+        { provider: target.provider, quota_exempt: false, uses_tenant_key: true, cost: '7' },
+        { provider: target.provider, quota_exempt: true, uses_tenant_key: true, cost: '7' },
+        { provider: backup.provider, quota_exempt: true, uses_tenant_key: true, cost: '4' },
+      ])
+      expect(await pool.query(`SELECT value::text AS tokens FROM core.usage_counters WHERE tenant_id = $1 AND metric = 'ai_tokens'`, [tenantId]))
+        .toEqual([{ tokens: '5' }])
+
       await pool.query('UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = $2', [tenantId, providerId])
       await expect(call(tenantId)).rejects.toMatchObject({ code: 'ai.provider_unavailable' })
-      expect(received).toHaveBeenCalledOnce()
+      expect(received).toHaveBeenCalledTimes(4)
     } finally { await kernel.stop() }
   })
 }, 25_000)

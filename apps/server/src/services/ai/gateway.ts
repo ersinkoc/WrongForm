@@ -16,11 +16,15 @@ interface AiModelTarget {
   readonly model: string
 }
 
-export interface AiProviderTarget extends AiModelTarget {
+interface AiProviderConfiguration {
   readonly configuration: unknown
+  readonly usesTenantKey?: boolean
+}
+
+export interface AiProviderTarget extends AiModelTarget, AiProviderConfiguration {
   readonly requireLocal?: boolean
   readonly piiPolicy?: 'mask' | 'block'
-  readonly fallback?: AiModelTarget & { readonly resolveConfiguration?: () => Promise<{ configuration: unknown } | undefined> }
+  readonly fallback?: AiModelTarget & { readonly resolveConfiguration?: () => Promise<AiProviderConfiguration | undefined> }
 }
 
 export interface AiUsage {
@@ -38,7 +42,7 @@ export interface AiGatewayDependencies {
   readonly registries: Pick<RegistryCatalog, 'aiProviders'>
   readonly resolveTarget: (scope: AiGatewayScope, feature: AiFeature) => Promise<AiProviderTarget | undefined>
   readonly prepare?: (scope: AiGatewayScope, request: AiChatRequest, piiPolicy?: AiProviderTarget['piiPolicy']) => Promise<AiPreparedRequest>
-  readonly reserve: (scope: AiGatewayScope, target: AiModelTarget, request: AiChatRequest) => Promise<AiReservation>
+  readonly reserve: (scope: AiGatewayScope, target: AiModelTarget & { readonly usesTenantKey?: true }, request: AiChatRequest) => Promise<AiReservation>
 }
 
 const tokens = v.number().int().min(0).max(2_147_483_647)
@@ -113,12 +117,13 @@ async function providerModels(list: (signal: AbortSignal) => Promise<unknown>, s
 }
 
 export function createAiGateway({ registries, resolveTarget, prepare, reserve }: AiGatewayDependencies) {
-  async function resolveProvider(tenantId: string, provider: string, configuration: unknown) {
+  async function resolveProvider(tenantId: string, provider: string, { configuration, usesTenantKey }: AiProviderConfiguration) {
     const entry = (await registries.aiProviders.forTenant(tenantId)).find(item => item.fullName === provider)
     if (!entry) return
     const config = entry.configSchema.safeParse(configuration)
     if (!config.success) throw new WfError('validation.ai_configuration', 'The AI provider configuration is invalid')
     return {
+      usesTenantKey,
       listModels: (signal: AbortSignal) => entry.listModels(config.data, signal),
       chat: (request: AiChatRequest & { model: string }) => entry.chat(config.data, request),
     }
@@ -139,7 +144,7 @@ export function createAiGateway({ registries, resolveTarget, prepare, reserve }:
       throw new WfError('validation.ai_model_capability', 'The selected model does not declare image support')
     }
     const input = { ...request, model }
-    const reservation = await reserve(scope, { provider: name, model }, input)
+    const reservation = await reserve(scope, { provider: name, model, ...(provider.usesTenantKey && { usesTenantKey: true }) }, input)
     yield* providerAttempt(() => provider.chat(input), reservation, signal)
   }
 
@@ -170,7 +175,7 @@ export function createAiGateway({ registries, resolveTarget, prepare, reserve }:
       }
       const resolved = await fallback.resolveConfiguration?.()
       signal?.throwIfAborted()
-      const alternate = resolved && await resolveProvider(scope.tenantId, fallback.provider, resolved.configuration)
+      const alternate = resolved && await resolveProvider(scope.tenantId, fallback.provider, resolved)
       if (!alternate) throw error
       const alternateModels = checkCatalog ? await providerModels(alternate.listModels, signal) : undefined
       yield* attempt(scope, fallback, input, alternate, alternateModels, needs)
@@ -183,8 +188,8 @@ export function createAiGateway({ registries, resolveTarget, prepare, reserve }:
       signal?.throwIfAborted()
       const target = await resolveTarget(scope, request.feature)
       if (!target?.model.trim()) throw new WfError('ai.provider_unavailable', 'Select an active AI provider and model')
-      const { provider, configuration, piiPolicy } = target
-      const primary = await resolveProvider(scope.tenantId, provider, configuration)
+      const { provider, piiPolicy } = target
+      const primary = await resolveProvider(scope.tenantId, provider, target)
       if (!primary) throw new WfError('ai.provider_unavailable', 'Select an active AI provider and model')
       if (!prepare && (piiPolicy || request.responseData)) {
         throw new WfError('validation.ai_privacy_unavailable', 'The response privacy guard could not prepare the request')

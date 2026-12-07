@@ -10,6 +10,7 @@ const timestamp = v.iso.datetime({ offset: true })
 
 export const planLimitsSchema = v.strictObject({
   forms: quota, members: quota, submissionsPerMonth: quota, storageBytes: quota, aiTokensPerMonth: quota, customDomains: quota,
+  byokUnlimited: v.boolean().exactOptional(),
 })
 export const createPlanSchema = v.strictObject({ id: planIdSchema, name, limits: planLimitsSchema })
 const tenantInput = { slug: slugSchema, name, planId: planIdSchema }

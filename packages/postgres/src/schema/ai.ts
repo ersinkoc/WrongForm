@@ -34,6 +34,8 @@ export const aiUsage = core.table('ai_usage', {
   priced: boolean('priced').notNull().default(false),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
   settledAt: timestamptz('settled_at'),
+  usesTenantKey: boolean('uses_tenant_key').notNull().default(false),
+  quotaExempt: boolean('quota_exempt').notNull().default(false),
 }, table => [
   check('ai_usage_period_check', sql`${table.period} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
   check('ai_usage_reserved_input_tokens_check', sql`${table.reservedInputTokens} >= 0`),
@@ -42,6 +44,7 @@ export const aiUsage = core.table('ai_usage', {
   check('ai_usage_output_tokens_check', sql`${table.outputTokens} >= 0`),
   check('ai_usage_cost_micros_check', sql`${table.costMicros} >= 0`),
   check('ai_usage_status_check', sql`${table.status} IN ('reserved', 'completed', 'failed', 'cancelled')`),
+  check('ai_usage_quota_key_check', sql`NOT ${table.quotaExempt} OR ${table.usesTenantKey}`),
   index('ai_usage_tenant_period_idx').on(table.tenantId, table.period, table.id),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

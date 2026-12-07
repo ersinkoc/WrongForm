@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { Button } from '@wrongform/ui'
+import { Button, Field, Switch } from '@wrongform/ui'
 import type { PlatformPlan, Revision } from '@wrongform/sdk'
 import { useState } from 'react'
 import { useApi } from '../../api.js'
@@ -21,7 +21,7 @@ const planForm = v.strictObject({
   id: v.string().trim().regex(/^[a-z0-9][a-z0-9_-]{1,47}$/u),
   name: v.string().trim().min(1).max(160),
   forms: limitInput, members: limitInput, submissionsPerMonth: limitInput, storageBytes: limitInput,
-  aiTokensPerMonth: limitInput, customDomains: limitInput,
+  aiTokensPerMonth: limitInput, customDomains: limitInput, byokUnlimited: v.boolean(),
 })
 
 function PlanForm({ record, complete }: { readonly record?: Revision<PlatformPlan>; readonly complete: () => void }) {
@@ -29,14 +29,16 @@ function PlanForm({ record, complete }: { readonly record?: Revision<PlatformPla
   const { t } = useMessages()
   const plan = record?.value
   const initialLimits = Object.fromEntries(limitFields.map(([key]) => [key, plan?.limits[key]?.toString() ?? '']))
-  return <SettingsForm initial={{ ...initialLimits, id: plan?.id ?? '', name: plan?.name ?? '' }} schema={planForm}
-    save={async ({ id, name, ...limits }, requestKey) => {
+  return <SettingsForm initial={{ ...initialLimits, id: plan?.id ?? '', name: plan?.name ?? '', byokUnlimited: plan?.limits.byokUnlimited ?? false }} schema={planForm}
+    save={async ({ id, name, byokUnlimited, ...limits }, requestKey) => {
       if (record) {
-        const changed = Object.fromEntries(limitFields.filter(([key]) => limits[key] !== record.value.limits[key])
-          .map(([key]) => [key, limits[key]]))
+        const changed = {
+          ...Object.fromEntries(limitFields.filter(([key]) => limits[key] !== record.value.limits[key]).map(([key]) => [key, limits[key]])),
+          ...(byokUnlimited !== (record.value.limits.byokUnlimited ?? false) && { byokUnlimited }),
+        }
         await client.updatePlatformPlan(record.value.id, { name, ...(Object.keys(changed).length > 0 && { limits: changed }) }, record.etag)
       } else {
-        await client.createPlatformPlan({ id, name, limits }, requestKey)
+        await client.createPlatformPlan({ id, name, limits: { ...limits, ...(byokUnlimited && { byokUnlimited }) } }, requestKey)
       }
       complete()
     }}>
@@ -46,6 +48,10 @@ function PlanForm({ record, complete }: { readonly record?: Revision<PlatformPla
       <p>{t('platform.limitHelp')}</p>
       {limitFields.map(([key, label]) => <TextField key={key} form={form} name={key} label={t(label)}
         type="number" min={0} step={1} max={Number.MAX_SAFE_INTEGER} />)}
+      <Field label={t('platform.byokUnlimited')} description={t('platform.byokUnlimitedHelp')}>
+        {control => <Switch {...control} defaultChecked={plan?.limits.byokUnlimited ?? false}
+          onCheckedChange={value => form.setValue('byokUnlimited', value)} />}
+      </Field>
     </>}
   </SettingsForm>
 }

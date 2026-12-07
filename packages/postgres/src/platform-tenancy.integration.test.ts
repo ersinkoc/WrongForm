@@ -179,6 +179,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('provisions an isolated
       expect(await planWinner.json()).toMatchObject({ limits: { forms: 10, members: 3, submissionsPerMonth: expect.any(Number) } })
       expect(await planWrites.find(response => !response.ok)?.json()).toMatchObject({ code: 'conflict.stale' })
       expect(await pool.query(`SELECT tenant_id, type FROM core.outbox WHERE type = 'plan.updated'`)).toEqual([{ tenant_id: null, type: 'plan.updated' }])
+      const byok = await patch(planPath, { limits: { byokUnlimited: true } }, await currentTag(planPath))
+      expect(byok.status).toBe(200)
+      expect(await byok.json()).toMatchObject({ limits: { byokUnlimited: true, aiTokensPerMonth: 0 } })
+      expect(await (await request(planPath)).json()).toMatchObject({ limits: { byokUnlimited: true } })
+      const ordinary = await patch(planPath, { limits: { byokUnlimited: false } }, await currentTag(planPath))
+      expect(ordinary.status).toBe(200)
+      expect(await ordinary.json()).toMatchObject({ limits: { byokUnlimited: false } })
 
       const tenantPath = `tenants/${tenantId}`
       const tenantTag = await currentTag(tenantPath)

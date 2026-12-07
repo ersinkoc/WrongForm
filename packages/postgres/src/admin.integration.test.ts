@@ -69,9 +69,11 @@ async function exercisePlatformTenancy(page: Page, pool: DatabasePool) {
   await nameField.fill('Fixture')
   await fillLimit('Member limit', '5')
   await fillLimit('Form limit', '0')
+  const byok = dialog.getByRole('switch', { name: 'Exempt organization API keys from the AI token limit' })
+  await byok.press('Space')
   await save()
   await browserExpect(page.getByRole('rowheader', { name: 'Fixture', exact: true })).toBeVisible()
-  expect(await (await get(planPath)).json()).toMatchObject({ limits: { forms: 0, members: 5, customDomains: null } })
+  expect(await (await get(planPath)).json()).toMatchObject({ limits: { forms: 0, members: 5, customDomains: null, byokUnlimited: true } })
 
   await open('Edit Fixture')
   await browserExpect(dialog.getByRole('spinbutton', { name: 'Form limit', exact: true })).toHaveValue('0')
@@ -84,11 +86,13 @@ async function exercisePlatformTenancy(page: Page, pool: DatabasePool) {
 
   await open('Edit Fixture')
   await browserExpect(dialog.getByRole('spinbutton', { name: 'Form limit', exact: true })).toHaveValue('3')
+  await browserExpect(byok).toBeChecked()
   await nameField.fill('Standard')
   await fillLimit('Form limit', '')
+  await byok.press('Space')
   await save()
   await browserExpect(page.getByRole('rowheader', { name: 'Standard' })).toBeVisible()
-  expect(await (await get(planPath)).json()).toMatchObject({ name: 'Standard', limits: { forms: null, members: 5 } })
+  expect(await (await get(planPath)).json()).toMatchObject({ name: 'Standard', limits: { forms: null, members: 5, byokUnlimited: false } })
 
   await open('Create plan')
   await dialog.getByRole('textbox', { name: 'Plan ID', exact: true }).fill('advanced')

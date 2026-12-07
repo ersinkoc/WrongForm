@@ -671,6 +671,8 @@
   "platform.submissions": "Aylık gönderim sınırı",
   "platform.storage": "Depolama sınırı (bayt)",
   "platform.aiTokens": "Aylık yapay zekâ token sınırı",
+  "platform.byokUnlimited": "Kuruluşun kendi API anahtarını AI token kotasından muaf tut",
+  "platform.byokUnlimitedHelp": "Kuruluşun kendi anahtarıyla yapılan çağrıların kullanımı ve bilinen maliyeti kaydedilir.",
   "platform.domains": "Özel alan adı sınırı",
   "platformPlugins.installed": "Kurulu",
   "platformPlugins.disabled": "Devre dışı",

@@ -195,6 +195,7 @@ interface AggregateQuery {
 - Panolar: tenant için özellik/model/gün kırılımlı kullanım; platform için tenant kırılımı.
 - Kuruluş kullanım raporu seçilen UTC ayında kapanan sağlayıcı denemelerini özellik, model veya UTC gününe göre gruplar. Raporlanan token ve bilinen maliyet kayıtlarının kapsamı gösterilir. Rapor mevcut aylık kota sayacından ayrı okunur. Bkz. [ADR 0594](../../adr/0594-tenant-ai-usage-report.md).
 - BYOK: tenant kendi sağlayıcı anahtarını girerse maliyet raporlanır ama planın `byokUnlimited` ayarına göre kotaya sayılmaz.
+- Kotadan muafiyet gerçek sağlayıcı denemesinin kuruluş için şifreli saklanan anahtarı kullanmasına ve planın muafiyeti açmasına bağlıdır. Muafiyet rezervasyonla birlikte saklanır. Bkz. [ADR 0595](../../adr/0595-ai-byok-quota.md).
 
 ### 2.6 Prompt yönetimi ve eval
 
@@ -453,7 +454,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T12 — Kota, maliyet panoları, BYOK
 - [ ] Durum
-- Bağımlılık: P5-T01, P5-T12a
+- Bağımlılık: P5-T01, P5-T12a, P5-T12b
 - Referans: §2.5
 - Dosyalar: `apps/server/src/services/ai/{quota,pricing-sync}.ts`, `apps/admin/src/pages/settings/ai/usage.tsx`, `apps/admin/src/pages/platform/ai-usage.tsx`
 - İş: kota denetimleri, fiyat senkronu, kullanım panoları, BYOK davranışı.
@@ -466,6 +467,13 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: kuruluş rapor ucu, ortak sözleşme, yönetim ekranı, PostgreSQL ve Chromium testleri
 - Kabul kriterleri: Aylık ve kırılım toplamları defterle eşleşir. Açık rezervasyonlar ayrı kalır. Raporlanan ve fiyatlandırılan denemeler görünür. Üye yalnız yetkili kuruluşun raporunu görebilir. Mobilde ay ve kırılım seçilebilir.
 - Doğrulama: PostgreSQL üzerinde üç kırılım, UTC tarih, boş ay, satır sınırı ve kuruluş yetkisi doğrulandı. 390 piksel Chromium ekranında ay ve klavye sekmeleriyle aynı veriler görüldü. 2296 genel test ve altı süre testi geçti.
+
+### P5-T12b — Kuruluş anahtarıyla yapılan çağrının plan muafiyetini uygula
+- [ ] Durum
+- Bağımlılık: P5-T01
+- Referans: §2.5, `03 §8`, `07 §4.8`, ADR 0595
+- Dosyalar: plan sözleşmesi ve platform düzenleyicisi, AI kota ve sağlayıcı seçimi, migration, PostgreSQL testleri
+- Kabul kriterleri: Muaf plan ile doğrulanmış kuruluş anahtarı kota sıfırken çalışır ve maliyet makbuzu yazar. Anahtarsız çağrı ve muaf olmayan plan olağan sınırı uygular. Birincil ve yedek sağlayıcıları kendi anahtarlarına göre değerlendirilir. Eski kayıtlar mevcut kota davranışını korur.
 
 ## 4. Çıkış kapısı
 

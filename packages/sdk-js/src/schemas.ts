@@ -137,7 +137,7 @@ export const platformTenantSchema = v.object({ id: v.string(), slug: v.string(),
   planId: v.string(), createdAt: v.iso.datetime({ offset: true }), updatedAt: v.iso.datetime({ offset: true }) })
 const platformLimit = v.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable()
 const platformLimits = v.object({ forms: platformLimit, members: platformLimit, submissionsPerMonth: platformLimit, storageBytes: platformLimit,
-  aiTokensPerMonth: platformLimit, customDomains: platformLimit })
+  aiTokensPerMonth: platformLimit, customDomains: platformLimit, byokUnlimited: v.boolean().exactOptional() })
 export const platformPlanSchema = v.object({ id: v.string(), name: v.string(), limits: platformLimits, createdAt: v.iso.datetime({ offset: true }) })
 export const platformTenantsSchema = v.object({ items: v.array(platformTenantSchema), nextCursor: v.string().nullable() })
 export const platformPlansSchema = v.object({ items: v.array(platformPlanSchema), nextCursor: v.string().nullable() })

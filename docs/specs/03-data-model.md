@@ -571,6 +571,8 @@ core.submission_insights ( ... )       -- Faz 5, tanım: phases/phase-5-ai.md §
 
 `ai_tokens` sayacı kullanım ve açık tutulan token bütçesini birlikte taşır. Yeni çağrı UTC ayındaki plan sınırıyla atomik rezervasyon alır. Kullanım bildirildiğinde makbuz sayacı gerçek toplamla uzlaştırır. Kullanım bilinmiyorsa rezervasyon kotada kalır. Makbuza model, durum ve sayılar yazılır. `priced` işareti maliyetin ölçülen kullanım ve model fiyatıyla hesaplandığını gösterir. Bkz. [ADR 0273](../adr/0273-ai-token-reservations.md).
 
+`ai_usage.uses_tenant_key` sağlayıcı denemesine kuruluş için şifreli saklanan anahtarın verildiğini gösterir. `quota_exempt` o deneme için plan muafiyetini saklar. Eski makbuzlarda iki değer de false olur. Kota muafiyeti token ve maliyetin makbuza yazılmasını korur. Bkz. [ADR 0595](../adr/0595-ai-byok-quota.md).
+
 Model başına standart USD fiyatı kaynak tablodan ve platform değişikliklerinden çözülür. Kota rezervasyonu o anda geçerli fiyatı tutar. Sonuçlandırılmış makbuz yeniden fiyatlanmaz. Bkz. [ADR 0281](../adr/0281-model-rate-catalog.md).
 
 Sohbetler kuruluş, kullanıcı ve konu indeksine göre erişilir. Mesaj dizisi en çok 200 öğe tutar. Uygulama rolü mesajları, revizyonu ve güncelleme zamanını değiştirebilir. Bkz. [ADR 0589](../adr/0589-ai-thread-storage.md).
