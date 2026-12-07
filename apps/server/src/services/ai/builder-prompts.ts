@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { v } from '@oxog/vld'
 import { aiFeatureSchema, WfError } from '@wrongform/kernel'
 
-const versions = Object.freeze({ 'builder.generate': 1, 'builder.edit': 1, 'builder.chat': 2 })
+const versions = Object.freeze({ 'builder.generate': 1, 'builder.edit': 1, 'builder.chat': 3 })
 export type BuilderAiFeature = keyof typeof versions
 
 const metadata = v.strictObject({

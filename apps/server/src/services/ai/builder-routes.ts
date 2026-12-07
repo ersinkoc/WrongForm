@@ -197,7 +197,7 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
           const thread = await readBuilderThread(tx, owner, selected)
           checkRevision(request, builderThreadTag(owner, thread))
           requireThreadRoom(thread)
-          contextHistory = builderThreadContext(thread)
+          contextHistory = builderThreadContext(thread, message)
         }
         const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
         return { scope, draft, enabled, contextHistory, toolFormId: can(scope.permissions, 'forms:edit', { workspaceId: draft.workspaceId }) ? formId : undefined }

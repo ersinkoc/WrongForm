@@ -67,8 +67,31 @@ export function requireThreadRoom(thread?: StoredThread) {
   }
 }
 
-export function builderThreadContext(thread?: StoredThread): readonly BuilderChatMessage[] {
-  return thread?.messages.slice(-12).map(message => ({ ...message, content: message.content.slice(0, maxBuilderChatMessage) })) ?? []
+function words(value: string) {
+  return value.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []
+}
+
+function excerpt(value: string) {
+  const characters = Array.from(value.trim().replace(/\s+/gu, ' '))
+  return characters.length <= 180 ? characters.join('') : characters.slice(0, 179).join('').trimEnd() + '…'
+}
+
+export function builderThreadContext(thread: StoredThread | undefined, question: string): readonly BuilderChatMessage[] {
+  const messages = thread?.messages ?? []
+  const recent = messages.slice(-12).map(message => ({ ...message, content: message.content.slice(0, maxBuilderChatMessage) }))
+  if (messages.length <= recent.length) return recent
+  const terms = new Set(words(question))
+  const older = messages.slice(0, -recent.length).flatMap((message, index) => {
+    const reply = messages[index + 1]
+    if (message.role !== 'user' || reply?.role !== 'assistant') return []
+    const turnWords = new Set([...words(message.content), ...words(reply.content)])
+    const matches = [...terms].filter(term => turnWords.has(term)).length
+    return [{ index, matches, question: message.content, reply: reply.content }]
+  })
+  const selected = older.sort((left, right) => right.matches - left.matches || right.index - left.index).slice(0, 6)
+    .sort((left, right) => left.index - right.index)
+    .map(turn => ({ question: excerpt(turn.question), reply: excerpt(turn.reply) }))
+  return [{ role: 'user', content: 'Earlier conversation excerpts\n' + JSON.stringify(selected) }, ...recent]
 }
 
 export async function appendBuilderThread(sql: SqlExecutor, owner: Owner, request: Request, question: string,

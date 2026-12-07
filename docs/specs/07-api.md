@@ -651,6 +651,8 @@ Sohbeti okuma uç noktası `{ messages: [{ role, content }] }` döndürür ve ko
 
 `GET/POST /chat?thread=ath_…` kullanıcıya ve forma ait seçili konuşmayı kullanır. `POST` seçilen konuşmanın ETag'ini gerektirir. `GET /chat/threads` ilk sorudan başlık, güncelleme zamanı ve konuşma kimliğini döndürür. Boş konuşmanın başlığı null olur. `POST /chat/threads` yeni boş konuşmanın kaydını döndürür ve mevcut en güncel konuşma zaten boşsa onu kullanır. Bkz. [ADR 0598](../adr/0598-builder-conversation-history.md).
 
+Model bağlamı son altı turun yanında eski turlardan sınırlı alıntılar alabilir. Seçim yeni sorudaki sözcüklerle eşleşmeye ve yakınlığa dayanır. Okunan konuşma mesajları ve kaydedilen tur değişmez. Bkz. [ADR 0601](../adr/0601-builder-history-excerpts.md).
+
 AI ayarları isteğe bağlı `privacy.requireLocalForSubmissionData` alanını saklar. Seçim kapalıyken de ayar korunur. İstek bu alanı göndermediğinde önceki yapılandırma geçerlidir. Yerel model gerekli olduğunda kuruluşun yanıt özellikleri katalogda yerel olarak bildirilen modelleri kullanır. Bkz. [ADR 0590](../adr/0590-submission-ai-local-model-policy.md).
 
 Kuruluşun kullanım raporu `period`, `group`, `total`, `rows` ve `truncated` döndürür. Her toplam; kapanan, kullanımı bildirilen ve fiyatlandırılan denemelerin sayıları ile girdi tokenları, çıktı tokenları ve bilinen maliyeti ondalık tamsayı dizgesiyle taşır. Maliyet birimi USD mikrosudur. Ay, rezervasyonun UTC dönemine göre seçilir. Gün başlangıç zamanının UTC tarihidir. Kapanan başarısız ve iptal edilmiş denemeler de sayılır. En fazla 100 kırılım satırı döner ve toplam bütün aya bakar. Bkz. [ADR 0594](../adr/0594-tenant-ai-usage-report.md).

@@ -279,6 +279,24 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
         expect(await (await getChat(cookie, chats + '?thread=' + fresh.id)).json()).toEqual({ messages: [] })
         expect(await (await getChat(cookie, collection)).json()).toMatchObject({ current: { id: existing.id }, items: expect.arrayContaining([fresh]) })
 
+        const longerHistory = [
+          { role: 'user', content: 'Old purchase approval topic' }, { role: 'assistant', content: 'Use an approval step.' },
+          ...Array.from({ length: 6 }, (_value, index) => [
+            { role: 'user', content: 'Recent question ' + index }, { role: 'assistant', content: 'Recent response ' + index },
+          ]).flat(),
+        ]
+        await pool.query(`UPDATE core.ai_threads SET messages = $3::jsonb
+          WHERE tenant_id = $1 AND id = $2`, [tenantId, fresh.id, longerHistory])
+        const longThread = chats + '?thread=' + fresh.id
+        const stored = await getChat(cookie, longThread)
+        expect(await stored.json()).toEqual({ messages: longerHistory })
+        expect((await readEvents(await post(longThread, { message: 'Where was the purchase approval?' }, undefined, etagOf(stored)))).at(-1))
+          .toEqual({ type: 'done' })
+        const sentHistory = chat.mock.lastCall?.[1].messages.slice(2, -1) ?? expect.unreachable('Expected the model request')
+        expect(sentHistory[0]).toMatchObject({ role: 'user', content: expect.stringContaining('Use an approval step.') })
+        expect(sentHistory.slice(1)).toEqual(longerHistory.slice(-12))
+        expect(await (await getChat(cookie, longThread)).json()).toMatchObject({ messages: expect.arrayContaining(longerHistory) })
+
         const providerCalls = chat.mock.calls.length
         await pool.query("UPDATE core.plans SET limits = '{\"aiTokensPerMonth\":0}' WHERE id = 'realtime-test'")
         const denied = await readEvents(await post(edits, { instruction: 'Add contact' }))

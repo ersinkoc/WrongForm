@@ -103,6 +103,8 @@ Builder sohbeti kullanıcı ve form için güncel konuşmayı açar. Sunucu geç
 
 Aynı kullanıcı, aynı formda yeni bir konuşma başlatabilir ve önceki konuşmasına dönebilir. Konuşma seçimi hem okuma hem yeni tur yazımında açıkça belirtilir. Bkz. [ADR 0598](../../adr/0598-builder-conversation-history.md).
 
+Son altı turun öncesinde kalan görüşmeden, yeni soruyla ortak sözcükleri bulunan en çok altı turun kısa alıntıları modele bağlam sağlar. Son altı tur model bağlamında metin olarak kalır. Eski mesajlar kayıtlarında saklanır. Bkz. [ADR 0601](../../adr/0601-builder-history-excerpts.md).
+
 ### 2.4 Özellikler
 
 #### a) Kağıttan dijitale (`digitize`)
@@ -333,7 +335,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T03 — AI araçları, thread'ler, prompt yönetimi
 - [ ] Durum
-- Bağımlılık: P5-T01, P5-T03a, P5-T03b, P5-T03c1, P5-T03d1, P5-T03d2, P5-T03d3, P5-T03d4
+- Bağımlılık: P5-T01, P5-T03a, P5-T03b, P5-T03c1, P5-T03d1, P5-T03d2, P5-T03d3, P5-T03d4, P5-T03d5
 - Referans: §2.3, §2.6
 - Dosyalar: `apps/server/src/services/ai/{tools,threads,prompts}.ts`, migration (ai_threads, submission_insights)
 - İş: `aiTools` registry'si ve modele sunulması, thread saklama ve özetleme, prompt dosya formatı ve yükleyici, builder sohbetinin thread'e taşınması.
@@ -394,6 +396,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: sohbet uçları ve kaydı, istemci SDK, editör konuşma seçicisi, PostgreSQL ve Chromium testleri
 - Kabul kriterleri: Yeni konuşma önceki turu korur. Aynı kullanıcı eski konuşmayı açıp devam edebilir. Form, kullanıcı veya kuruluş dışındaki konuşma kimlikleri erişim sağlamaz. Birden çok yeni konuşma isteği boş konuşmayı çoğaltmaz.
 - Doğrulama: Canlı PostgreSQL üzerinde eşzamanlı boş konuşma açma, eski görüşmeyi sürdürme ve kullanıcı sınırı doğrulandı. Üretim ve Vite Chromium senaryolarında yeni görüşme ve geçmişe dönüş geçti. 2296 genel test ve altı süre testi geçti.
+
+### P5-T03d5 — Eski görüşme bağlamını kısa alıntılarla modele ver
+- [x] Durum
+- Bağımlılık: P5-T03d4
+- Referans: §2.3, `07 §4.8`, ADR 0601
+- Dosyalar: builder sohbet bağlamı, sürümlü sohbet istemi ve testler
+- Kabul kriterleri: Uzun görüşme eski ve ilgili turlardan en çok altı kısa çifti bağlama katar. En son altı tur okunabilir sırayı korur. Kayıtlı mesajlar değişmez. Kısa görüşmeler önceki bağlamla çalışır.
+- Doğrulama: Altı odaklı bağlam ve istem testiyle gerçek PostgreSQL sohbet testi geçti. 2324 genel test ve altı süre testi geçti.
 
 ### P5-T04 — Eval altyapısı
 - [ ] Durum
