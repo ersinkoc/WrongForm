@@ -8,7 +8,7 @@ Kuruluş ve kurulum yönetimi aynı kimlik doğrulama formunu kullanır. Hedefin
 
 ## Karar
 
-Giriş ekranı güvenli dönüş yoluna göre kuruluş veya kurulum yönetimi başlığını ve diğer girişe geçişi gösterir. Parola alanı gizli açılır, klavyeyle gösterilip tekrar gizlenir. Etkin giriş yöntemleri aynı keşif uç noktasından gelir. Çıkış sonrası giriş başlığı kullanılan yönetim yüzeyini gösterir.
+Giriş ekranı güvenli dönüş yoluna göre kuruluş veya kurulum yönetimi başlığını ve diğer girişe geçişi gösterir. Parola alanı gizli açılır, klavyeyle gösterilip tekrar gizlenir. Görünürlük düğmesi alanın yanında kendi genişliğini kullanır. Etkin giriş yöntemleri aynı keşif uç noktasından gelir. Çıkış sonrası giriş başlığı kullanılan yönetim yüzeyini gösterir.
 
 ## Sonuçlar
 

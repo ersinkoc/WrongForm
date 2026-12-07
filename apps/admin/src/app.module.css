@@ -82,6 +82,8 @@
   color: var(--wf-color-primary); background: var(--admin-accent); border-radius: .55rem; }
 .form { display: grid; gap: 1rem; }
 .form button { margin-block-start: .25rem; }
+.passwordControl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; min-inline-size: 0; }
+.passwordControl button { margin-block-start: 0; }
 .secondaryLink { inline-size: fit-content; }
 .authQr { display: block; max-inline-size: 100%; block-size: auto; image-rendering: pixelated; }
 .actions { display: flex; flex-wrap: wrap; gap: .625rem; align-items: center; }

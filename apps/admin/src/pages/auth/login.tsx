@@ -59,10 +59,11 @@ function SignInForm({ destination, preferMagic }: { readonly destination: string
     <PageHeading>{magic ? t('auth.requestLink') : title}</PageHeading>
     <form className={styles.form} onSubmit={submit} aria-busy={busy}>
       <Field label={t('auth.email')} required>{control => <Input {...control} name="email" type="email" autoComplete="username" maxLength={254} />}</Field>
-      {!magic && <Field label={t('auth.password')} required>{control => <div className="relative min-w-0">
-        <Input {...control} name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" className="pe-24!" />
-        <Button type="button" variant="ghost" aria-controls={control.id} className="absolute inset-y-1 end-1 mt-0! px-3! text-sm"
-          onClick={() => setShowPassword(current => !current)}>{t(showPassword ? 'auth.hidePassword' : 'auth.showPassword')}</Button>
+      {!magic && <Field label={t('auth.password')} required>{control => <div className={styles.passwordControl}>
+        <Input {...control} name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" />
+        <Button type="button" variant="secondary" aria-controls={control.id} className="text-sm"
+          aria-label={t(showPassword ? 'auth.hidePassword' : 'auth.showPassword')}
+          onClick={() => setShowPassword(current => !current)}>{t(showPassword ? 'auth.hidePasswordAction' : 'auth.showPasswordAction')}</Button>
       </div>}</Field>}
       <RequestError error={error} />
       {magic && sent && <p role="status" className={styles.success}>{t('auth.linkSent')}</p>}

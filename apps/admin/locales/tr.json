@@ -668,6 +668,8 @@
   "auth.password": "Şifre",
   "auth.showPassword": "Parolayı göster",
   "auth.hidePassword": "Parolayı gizle",
+  "auth.showPasswordAction": "Göster",
+  "auth.hidePasswordAction": "Gizle",
   "auth.useLink": "E-posta bağlantısıyla giriş yap",
   "auth.requestLink": "Giriş bağlantısı iste",
   "auth.sendLink": "Bağlantı gönder",

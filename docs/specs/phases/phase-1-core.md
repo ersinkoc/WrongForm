@@ -954,7 +954,7 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Bağımlılık: P1-T17i
 - Referans: §2.4, ADR 0682
 - Dosyalar: giriş formu, Türkçe ve İngilizce dizgiler, Chromium testi
-- Kabul kriterleri: Kuruluş ve kurulum yönetimi hedefi 390 piksel ekranda ayırt edilir. Parola klavyeyle gizlenip gösterilir. Yalnız etkin giriş yöntemleri görünür. Dönüş hedefi ve gönderilen parola korunur.
+- Kabul kriterleri: Kuruluş ve kurulum yönetimi hedefi 390 piksel ekranda ayırt edilir. Parola klavyeyle gizlenip gösterilir. Görünürlük düğmesi ve parola alanı çakışmaz. Yalnız etkin giriş yöntemleri görünür. Dönüş hedefi ve gönderilen parola korunur.
 - Doğrulama: Üç Chromium ve sekiz gerçek PostgreSQL testi geçti. 390 pikselde giriş hedefi, klavyeyle parola görünürlüğü, form yükü ve SMTP’ye göre giriş yöntemleri sınandı.
 
 ### P1-T17ja — TOTP kayıt durumunu gösterme

@@ -668,6 +668,8 @@
   "auth.password": "Password",
   "auth.showPassword": "Show password",
   "auth.hidePassword": "Hide password",
+  "auth.showPasswordAction": "Show",
+  "auth.hidePasswordAction": "Hide",
   "auth.useLink": "Sign in with an email link",
   "auth.requestLink": "Request a sign-in link",
   "auth.sendLink": "Send link",
