@@ -624,7 +624,9 @@ Toplu belge isteği tek bir formda 1–1.000 güncel yanıtı numara sırasıyla
 | `GET/POST /api/v1/forms/:id/ai/chat/threads` | Kullanıcı oturumu, `ai:use` ve formda `forms:read`. Konuşmaları sayfala veya yeni boş konuşma aç. |
 | `POST /api/v1/workspaces/:id/ai/digitize/sources` | `ai:use` + `forms:create` — özel PDF kaynağı |
 | `GET /api/v1/workspaces/:id/ai/digitize/sources/:fileId` | `ai:use` + `forms:create` — kaynak tarama durumu |
-| `POST /api/v1/ai/digitize` | `ai:use` — `{ fileId }` → iş (job) |
+| `POST /api/v1/ai/digitize` | `ai:use` + çalışma alanında `forms:create`. `{ workspaceId, fileId, locale, mode? }` → iş. |
+| `GET /api/v1/ai/digitize/:id` | Aynı kimlik ve güncel çalışma alanı izinleriyle işin durumu ve varsa öneri. |
+| `GET /api/v1/ai/digitize/:id/events` | Aynı kimlik ve izinlerle sayfa ilerlemesi ve son durum SSE akışı. |
 | `POST /api/v1/forms/:id/ai/template` | Kuruluşta `ai:use` ve çalışma alanında `forms:read` ile `documents:manage`. `{ rev, locale, instruction }` → `{ rev, definition }`. |
 | `POST /api/v1/forms/:id/ai/translate` | Kuruluşta `ai:use` ve çalışma alanında `forms:edit`. `{ rev, targetLocales, sourceIds? }` → `{ rev, rows }`. |
 | `POST /api/v1/forms/:id/ai/lint` | `ai:use` + `forms:edit` |
@@ -639,6 +641,8 @@ Toplu belge isteği tek bir formda 1–1.000 güncel yanıtı numara sırasıyla
 | `GET /api/platform/v1/ai/usage` | Platform yöneticisi. İsteğe bağlı `period=YYYY-MM`, `limit` ve `cursor`. |
 
 Dijitalleştirme kaynağı `Content-Type: application/pdf`, kodlanmış `X-WF-Filename` ve `Idempotency-Key` ile 20 MiB'a kadar PDF alır. Başarılı yükleme `{ fileId, name, mime, size, status }` döndürür. Aynı çalışma alanına aynı anahtarla yapılan aynı istek önceki kaydı alır. Özel depo anahtarı yanıta eklenmez. Bkz. [ADR 0642](../adr/0642-private-digitize-pdf-source.md).
+
+Dijitalleştirme işi temiz kaynaktan açılır. `Idempotency-Key` ilk kabulün iş kimliğini döndürür ve `Location` durum adresini gösterir. Varsayılan mod `single` olur. Durum `queued`, `running`, `ready` veya `failed` olur. Yanıt artan `revision`, `processedPages` ve sayı bilindiğinde `totalPages` taşır. SSE akışı bağlanırken güncel durumu gönderir. Hazır öneri işi başlatan etkin kimliğe durum ucundan verilir. Hata, ham sağlayıcı metni olmadan ürün hata kodu taşır. Bkz. [ADR 0643](../adr/0643-queued-pdf-digitization.md).
 
 PDF önerisi kayıtlı formun etkin belge dilini ve en çok 2.000 karakterlik talimatı alır. Model katkısı ve taslak revizyonu yanıt öncesinde yeniden denetlenir. Doğrulanan `definition` önizleme veya yayınlamadan önce düzenleme için istemciye döner. Bkz. [ADR 0629](../adr/0629-form-pdf-template-ai-route.md).
 

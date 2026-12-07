@@ -383,6 +383,7 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `document.generated` | document | `{ submissionId, templateId, fileId, sha256 }` | 4 |
 | `document.revoked` | document | `{ reason }` (neden anahtarı) | 4 |
 | `core.document_render_requested` | document | `{}` (belge işçisine özel istek) | 4 |
+| `core.ai_digitize_requested` | ai_digitize | `{}` (dijitalleştirme işçisine özel istek) | 5 |
 | `core.notify_receipt_pdf_requested` | submission | `{ documentId }` (belge işi sonuçlandıktan sonra çekirdek e-posta teslimi) | 4 |
 | `core.document_bulk_requested` | document_batch | `{}` (belge paketi işçisine özel istek) | 4 |
 | `ai.job.completed` / `ai.job.failed` | ai_job | `{ feature, usage }` | 5 |

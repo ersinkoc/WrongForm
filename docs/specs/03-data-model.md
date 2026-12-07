@@ -553,6 +553,12 @@ core.ai_jobs (
   prompt_id text, prompt_version int, status text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz
 )
+core.ai_digitize_jobs (
+  id text PK, tenant_id text NOT NULL, workspace_id text NOT NULL, file_id text NOT NULL,
+  requested_by text NOT NULL, requested_by_kind text NOT NULL, locale text NOT NULL, mode text NOT NULL,
+  status text NOT NULL, attempt_id text, revision bigint NOT NULL, processed_pages int NOT NULL, total_pages int,
+  result jsonb, failure_code text, created_at timestamptz NOT NULL, completed_at timestamptz
+)
 core.ai_usage (
   id text PK, tenant_id text NOT NULL, job_id text, feature text NOT NULL,
   provider text NOT NULL, model text NOT NULL, request_id text NOT NULL, period text NOT NULL,
@@ -571,6 +577,8 @@ core.ai_pricing (
 core.ai_threads ( id, tenant_id, user_id, subject_type, subject_id, feature, messages, revision, created_at, updated_at )
 core.submission_insights ( ... )       -- Faz 5, tanım: phases/phase-5-ai.md §2.3
 ```
+
+Dijitalleştirme işi ve yalnız iş kimliği taşıyan kuyruk olayı aynı transaction'da yazılır. Çalışma alanı ve kaynak aynı kuruluşa başvurur. Her deneme önceki yürütmenin ilerlemesini geçersiz kılan bir kimlik alır. İş sahibi, etkin izinler ve temiz kaynak okunurken yeniden doğrulanır. Yalnız doğrulanan form önerisi ve kaynak konumları başarılı sonuçta tutulur. Bkz. [ADR 0643](../adr/0643-queued-pdf-digitization.md).
 
 Kota ayrımı sağlayıcı denemesini `core.ai_jobs` tablosuna ekler. `ai_usage.job_id` aynı kuruluşta denemeye başvurur. Önceki kullanım kayıtlarının boş başvurusu korunur. `reserved` başlayan deneme son kullanım durumuyla aynı işlemde `completed`, `failed` veya `cancelled` olur. Süre iki zaman damgasından hesaplanır. Yedek model yeni deneme satırı alır. Bkz. [ADR 0607](../adr/0607-ai-provider-attempt-records.md).
 

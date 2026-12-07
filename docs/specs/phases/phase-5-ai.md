@@ -528,6 +528,21 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Kabul kriterleri: Yalnız AI ve form oluşturma yetkisi olan kimlik kendi alanına PDF yükler. Aynı anahtar aynı dosyayı döndürür. Başka çalışma alanının veya kirli dosyanın baytları okunmaz. Yanıt özel depo anahtarını içermez.
 - Doğrulama: Gerçek PostgreSQL üzerinde izin, idempotency, çalışma alanı kapsamı, karantina ve temiz kaynak bütünlüğü doğrulandı. Sunucu ve Postgres paketlerinin tip ve lint denetimleri geçti.
 
+### P5-T05g — Dijitalleştirme işini ve kuyruk isteğini birlikte kaydet
+- [x] Durum
+- Bağımlılık: P5-T05f
+- Referans: §2.4.a, `03 §8`, ADR 0643
+- Dosyalar: iş tablosu, kuyruk olayı ve kapsamlı PostgreSQL testi
+- Kabul kriterleri: Yalnız temiz kaynakla ve aynı çalışma alanı içinde iş açılır. İş kaydı ile kuyruk olayı aynı transaction'dadır. Yalnız isteği yapan etkin kimlik işi okuyabilir. Önceki çalışan denemesinin ilerlemesi yeni denemeyi değiştiremez.
+- Doğrulama: Gerçek PostgreSQL üzerinde geri alma, tenant izolasyonu, iş sahibi, kaynak taraması ve iki denemenin ilerleme sınırı doğrulandı. Çekirdek, sunucu ve Postgres tip ve lint denetimleri geçti.
+
+### P5-T05h — PDF dijitalleştirmeyi arka planda çalıştır ve akışa bağla
+- [ ] Durum
+- Bağımlılık: P5-T05e, P5-T05g
+- Referans: §2.4.a, `07 §4.8`, ADR 0643
+- Dosyalar: dijitalleştirme işçisi, kuyruk kaydı, API durum ve SSE uçları
+- Kabul kriterleri: İlk kabul idempotenttir. PDF hazırlanır, sayfa ilerlemesi yeniden bağlantıda okunur ve yetki tekrar doğrulanır. Son öneri yalnız başarılı işte okunur. Ham kaynak, sağlayıcı çıktısı ve depolama anahtarı API yanıtına girmez.
+
 ### P5-T06 — Doğal dilde kural ve ifade açıklayıcı
 - [ ] Durum
 - Bağımlılık: P5-T03
