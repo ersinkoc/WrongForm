@@ -2,7 +2,7 @@ import type { v } from '@oxog/vld'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
 import { aiFormReview, aiRuleProposal, aiTemplateProposal, aiTranslationProposal, aiUsageReportSchema, askAggregateResponseSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, checkStructural,
-  formVersionDiffSchema, migrateSchema, platformAiUsageReportSchema, responseNoticeSchema } from '@wrongform/schema'
+  digitizeJobAccepted, digitizeJobStatus, formVersionDiffSchema, migrateSchema, platformAiUsageReportSchema, responseNoticeSchema } from '@wrongform/schema'
 import { privacyErasureScopeSchema, privacyExportLinkSchema, privacyRequestPageSchema, privacyRequestSchema } from '@wrongform/schema'
 import type { AiFormReviewRequest, AiRuleRequest, AiTemplateRequest, AiTranslationGlossary, AiTranslationRequest, AiUsageGroup, BlockFragment, CreatePrivacyRequest, FormSchema, NodeId, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
@@ -48,6 +48,8 @@ export type { PlatformDelivery, PlatformPlugin, PlatformQueue } from './schemas.
 export { aiFeatures, aiTranslationGlossarySchema } from '@wrongform/schema'
 export type { AiFeature, AiUsageGroup, AiUsageReport, PlatformAiUsageReport } from '@wrongform/schema'
 export type { AiFormReview, AiFormReviewRequest, AiFormReviewSuggestion } from '@wrongform/schema'
+export { digitizeJobProgress } from '@wrongform/schema'
+export type { DigitizeJobProgress, DigitizeJobStatus } from '@wrongform/schema'
 export type { AiTemplateProposal, AiTemplateRequest } from '@wrongform/schema'
 export type { AiTranslationGlossary, AiTranslationProposal, AiTranslationRequest } from '@wrongform/schema'
 export type { AiConnection, ModelPrice, ModelPriceInput, ModelPrices, TenantAiSelection, TenantAiSelectionInput, TenantAiSettings } from './schemas.js'
@@ -419,6 +421,7 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
   const inboxActions = (formId: string) => `${resource('/forms', formId)}/inbox-actions`
   const formLinks = (formId: string) => `${resource('/forms', formId)}/links`
   const webhookDeliveries = (id: string) => `${resource('/webhooks', id)}/deliveries`
+  const digitizeSources = (workspaceId: string) => `${resource('/workspaces', workspaceId)}/ai/digitize/sources`
   const grants = (workspaceId: string) => `${resource('/workspaces', workspaceId)}/grants`
   const formChat = (id: string, thread?: string) => {
     const path = `${resource('/forms', id)}/ai/chat`
@@ -861,6 +864,21 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     platformOwnerInvitation: (id: string, signal?: AbortSignal) => json(send(ownerInvitation(id), 'GET', undefined, signal), ownerInvitationStatusSchema),
     resendPlatformOwnerInvitation: (id: string, key?: string) => create(ownerInvitation(id), invitationSchema, {}, key),
     updatePlatformTenant: (id: string, input: PlatformTenantPatch, etag: string) => update(resource(platformTenants, id), platformTenantSchema, input, etag),
+    async uploadDigitizePdfSource(workspaceId: string, file: File, key: string, signal?: AbortSignal) {
+      const { documentPdfSourceSchema } = await import('@wrongform/schema/inbox')
+      return json(send(digitizeSources(workspaceId), 'POST', undefined, signal, { body: file,
+        headers: { 'Content-Type': 'application/pdf', 'X-WF-Filename': encodeURIComponent(file.name), 'Idempotency-Key': key } }),
+      documentPdfSourceSchema)
+    },
+    async digitizePdfSource(workspaceId: string, fileId: string, signal?: AbortSignal) {
+      const { documentPdfSourceSchema } = await import('@wrongform/schema/inbox')
+      return json(send(resource(digitizeSources(workspaceId), fileId), 'GET', undefined, signal), documentPdfSourceSchema)
+    },
+    startDigitizeJob: (input: { readonly workspaceId: string; readonly fileId: string; readonly locale: string; readonly mode?: 'single' | 'wizard' },
+      key: string, signal?: AbortSignal) => create('/ai/digitize', digitizeJobAccepted, input, key, signal),
+    digitizeJob: (id: string, signal?: AbortSignal) => json(send(resource('/ai/digitize', id), 'GET', undefined, signal), digitizeJobStatus),
+    digitizeJobEvents: (id: string, signal?: AbortSignal) => send(`${resource('/ai/digitize', id)}/events`, 'GET', undefined, signal,
+      { headers: { Accept: 'text/event-stream' } }),
     generateFormAi: (input: { readonly prompt: string; readonly locale: string; readonly workspaceId: string; readonly mode: 'single' | 'wizard' },
       signal?: AbortSignal) => send('/ai/builder/generate', 'POST', input, signal, { headers: { Accept: 'text/event-stream' } }),
     proposeFormAiEdit: (id: string, input: { readonly instruction: string; readonly selection?: readonly NodeId[] }, signal?: AbortSignal) =>

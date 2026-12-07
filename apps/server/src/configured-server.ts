@@ -95,6 +95,7 @@ import { createAiPriceRoutes } from './services/ai/price-routes.js'
 import { createPlatformAiUsageRoute } from './services/ai/platform-usage.js'
 import { createAskAggregateRoute } from './services/ai/ask.js'
 import { createBuilderAiRoutes } from './services/ai/builder-routes.js'
+import { createDigitizeJobRoutes } from './services/ai/digitize/routes.js'
 import { createDigitizeJobWorker, registerDigitizeRequests, startDigitizeWorker } from './services/ai/digitize/worker.js'
 import { createDigitizeSourceRoutes } from './services/ai/digitize/sources.js'
 import { createTenantAi } from './services/ai/tenant-ai.js'
@@ -402,12 +403,13 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const submissionGuard = configuredFormSubmissionGuard(kernel, config)
       const endpoint = config.telemetry?.otlpEndpoint
       if (endpoint) telemetry = createHttpTelemetry(endpoint, kernelVersion, () => hookLogger.warn({}, 'HTTP telemetry export failed'))
+      const authenticateTenant = createTenantAuthenticator({ database, sessions, resolvePermissions })
       const app = createHttpApp({
         version: kernelVersion, readiness: readiness(database, kernel, config, kernel.migrations), rateLimiter, adminSpa, pluginRoutes: kernel,
         ...(telemetry && { telemetry }),
         security: { requests: kernel.requests, publicUrl: config.publicUrl, trustedProxies,
           ...(runtime && config.domainTls && { customDomains: createCustomDomainRouter(database, new URL(config.publicUrl)) }),
-          authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions }), authenticatePlatform: createPlatformAuthenticator({ sessions }) },
+          authenticate: authenticateTenant, authenticatePlatform: createPlatformAuthenticator({ sessions }) },
         routes: [shared.route, assets.route, ...runtimeRoutes,
           ...createRuntimeLinkRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
           ...createRuntimeResumeRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
@@ -453,6 +455,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createDocumentVerifyRoutes(database, storage && { storage, masterKey, requests: kernel.requests }),
           ...createExportScheduleRoutes({ kernel, clock: queue, storageAvailable: storage !== undefined }),
           ...createTenantSettingsRoutes({ kernel }), ...createTenantSmtpRoutes(kernel, requireSmtpRelay),
+          ...createDigitizeJobRoutes({ kernel, authenticate: authenticateTenant, storageAvailable: storage !== undefined }),
           ...createAiSettingsRoutes(kernel), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }),

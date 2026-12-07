@@ -545,11 +545,12 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Gerçek PostgreSQL ve pg-boss ile iki sayfa, sayfa sırası, hazır öneri ve ikinci model çağrısından önce yetkinin geri alınması doğrulandı. On üç odaklı ve entegrasyon testi ile tip ve lint denetimleri geçti.
 
 ### P5-T05i — Dijitalleştirme işini HTTP ve ilerleme akışına bağla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T05h
 - Referans: §2.4.a, `07 §4.8`, ADR 0643
 - Dosyalar: oluşturma, durum ve SSE uçları ile yönetim istemcisi
 - Kabul kriterleri: İlk kabul idempotenttir. Sayfa ilerlemesi yeniden bağlantıda okunur ve yetki tekrar doğrulanır. Son öneri yalnız başarılı işte okunur. Ham kaynak, sağlayıcı çıktısı ve depolama anahtarı API yanıtına girmez.
+- Doğrulama: Gerçek PostgreSQL ve yönetim SDK’sı üzerinde ilk kabul, idempotency, canlı ilerleme, yeniden bağlantı ve açık akışta yetki iptali doğrulandı. 38 odaklı ve entegrasyon testi ile tip ve lint denetimleri geçti.
 
 ### P5-T06 — Doğal dilde kural ve ifade açıklayıcı
 - [ ] Durum

@@ -4,11 +4,13 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
-import { createWrongformKernel, eventEnvelopeSchema, EventProcessor, newId, readTenantPermissions, runCoreMigrations } from '@wrongform/kernel'
+import { createIdentitySessions, createRateLimiter, createWrongformKernel, eventEnvelopeSchema, EventProcessor, newId, runCoreMigrations } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
 import {
-  createDigitizeJobWorker, createLocalStorage, enqueueDigitizeJob, readDigitizeJob, registerDigitizeRequests, startDigitizeWorker,
+  createDigitizeJobRoutes, createDigitizeJobWorker, createDigitizeSourceRoutes, createHttpApp, createLocalStorage,
+  createTenantAuthenticator, registerDigitizeRequests, startDigitizeWorker,
 } from '@wrongform/server'
+import { createWrongformClient } from '@wrongform/sdk'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
@@ -21,9 +23,10 @@ const box = { x: 0.1, y: 0.3, w: 0.4, h: 0.2 }
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('digitizes a private PDF through the queue and stops model calls when the initiator loses access', async () => {
   await withTestDatabase(async ({ pool, url }) => {
     await runCoreMigrations(pool)
-    const { database, tenantId, roleId, formId } = await seedRealtimeForm(pool, Buffer.alloc(32, 109))
-    const [existing] = await pool.query('SELECT workspace_id, created_by FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
-    const { workspace_id: workspaceId, created_by: userId } = v.object({ workspace_id: v.string(), created_by: v.string() }).parse(existing)
+    const masterKey = Buffer.alloc(32, 109)
+    const { database, tenantId, roleId, formId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
+    const [existing] = await pool.query('SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
+    const workspaceId = v.string().parse(existing?.workspace_id)
     const grant = (permissions: string[]) => pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2',
       [tenantId, roleId, permissions])
     await grant(['ai:use', 'forms:create'])
@@ -101,28 +104,58 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('digitizes a private PD
           try { await worker.handle(data, signal) } catch (error) { workerError = error; throw error }
         },
       }, () => {})
-      const origin = { tenantId, actor: { kind: 'user' as const, id: userId }, requestId: 'digitize-worker', now: new Date(), locale: 'en' }
-      const permissions = await database.withTenant(tenantId, tx => readTenantPermissions(tx, userId, tenantId)) ?? expect.unreachable()
-      const scope = { ...origin, permissions }
-      const read = (id: string) => database.withTenant(tenantId, tx => readDigitizeJob(tx, scope, id))
-      const queueAndDispatch = async () => {
-        const { id } = await outbox.transaction(origin, tx => enqueueDigitizeJob(tx, scope, { workspaceId, fileId, mode: 'single', locale: 'en' }))
+      const origin = 'https://digitize-job.example.test'
+      const sessions = createIdentitySessions(database, { masterKey })
+      const resolvePermissions = kernel.authorization?.resolvePermissions ?? expect.unreachable()
+      const authenticate = createTenantAuthenticator({ database, sessions, resolvePermissions })
+      const app = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, publicUrl: origin, authenticate },
+        rateLimiter: createRateLimiter(database, { secret: masterKey }),
+        routes: [...createDigitizeJobRoutes({ kernel, authenticate, storageAvailable: true }),
+          ...createDigitizeSourceRoutes({ kernel, storage, scanFiles: false })],
+      })
+      const fetch: typeof globalThis.fetch = async (input, init) => {
+        const headers = new Headers(init?.headers)
+        headers.set('Cookie', cookie)
+        headers.set('Origin', origin)
+        return app.fetch(new Request(new URL(String(input), origin), { ...init, headers }))
+      }
+      const client = createWrongformClient({ fetch, tenantId, csrfToken: () => csrfToken })
+      const dispatch = async (id: string) => {
         const [row] = await pool.query(`
           SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'core.ai_digitize_requested' AND payload#>>'{subject,id}' = $2
         `, [tenantId, id])
         await processor.consume(subscriber.id, eventEnvelopeSchema.parse(row?.payload))
-        return id
       }
-      const id = await queueAndDispatch()
+      const input = { workspaceId, fileId, locale: 'en' }
+      expect(await client.digitizePdfSource(workspaceId, fileId)).toMatchObject({ fileId, status: 'clean' })
+      const { id } = await client.startDigitizeJob(input, 'first-digitization')
+      expect(await client.startDigitizeJob(input, 'first-digitization')).toEqual({ id, status: 'queued' })
+      await expect(client.startDigitizeJob({ ...input, mode: 'wizard' }, 'first-digitization'))
+        .rejects.toMatchObject({ code: 'conflict.idempotency_key' })
+      expect(await client.digitizeJob(id)).toMatchObject({ status: 'queued', result: null })
+      const stream = await client.digitizeJobEvents(id)
+      expect(stream.headers.get('Cache-Control')).toContain('no-store')
+      expect(stream.headers.get('Content-Type')).toContain('text/event-stream')
+      const reader = stream.body?.getReader() ?? expect.unreachable()
+      const decoder = new TextDecoder()
+      expect(decoder.decode((await reader.read()).value)).toContain('"status":"queued"')
+      await dispatch(id)
       await expect.poll(async () => {
         if (workerError) throw workerError
-        return read(id)
+        return client.digitizeJob(id)
       }, { timeout: 6_000 })
         .toMatchObject({ status: 'running', processedPages: 1, totalPages: 2, result: null })
       if (!enteringSecondPage.signal.aborted) await once(enteringSecondPage.signal, 'abort', { signal: AbortSignal.timeout(6_000) })
+      expect(decoder.decode((await reader.read()).value)).toContain('"processedPages":1')
+      await reader.cancel()
       tryNextPage.abort()
-      await expect.poll(async () => (await read(id)).status, { timeout: 6_000 }).toBe('ready')
-      const result = await read(id)
+      await expect.poll(async () => (await client.digitizeJob(id)).status, { timeout: 6_000 }).toBe('ready')
+      const result = await client.digitizeJob(id)
+      const reconnected = await (await client.digitizeJobEvents(id)).text()
+      expect(reconnected).toContain('"status":"ready"')
+      expect(reconnected).not.toContain('"result"')
       expect(result).toMatchObject({ processedPages: 2, totalPages: 2, result: {
         extraction: { sections: [
           { items: [{ label: 'Contact', sourceId: '1:1', origins: [{ page: 1, bbox: box }] }] },
@@ -137,9 +170,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('digitizes a private PD
       expect(await pool.query('SELECT id FROM core.forms WHERE tenant_id = $1', [tenantId])).toEqual([{ id: formId }])
 
       revoke = true
-      const revoked = await queueAndDispatch()
+      const { id: revoked } = await client.startDigitizeJob(input, 'revoked-digitization')
+      const revokedStream = await client.digitizeJobEvents(revoked)
+      await dispatch(revoked)
       await expect.poll(() => pool.query('SELECT status, failure_code, result FROM core.ai_digitize_jobs WHERE tenant_id = $1 AND id = $2', [tenantId, revoked]),
         { timeout: 6_000 }).toEqual([{ status: 'failed', failure_code: 'auth.forbidden', result: null }])
+      expect(await revokedStream.text()).toContain('event: error\ndata: {"code":"auth.forbidden"}')
+      await expect(client.digitizeJob(revoked)).rejects.toMatchObject({ status: 403 })
       expect(modelCalls).toEqual(['digitize', 'digitize', 'builder.generate', 'digitize'])
     } finally {
       tryNextPage.abort()

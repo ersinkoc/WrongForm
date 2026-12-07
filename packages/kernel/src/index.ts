@@ -77,7 +77,7 @@ export { tenantIdSchema } from './db/tenant.js'
 export { aiFormReview, aiFormReviewCategory, aiFormReviewField, aiFormReviewMessage, aiFormReviewRequest, aiFormReviewSeverity,
   aiFormReviewText, maxAiFormReviewSuggestions } from '@wrongform/schema'
 export type { AiFormReview, AiFormReviewRequest, AiFormReviewSuggestion } from '@wrongform/schema'
-export { digitizeFieldHint, digitizeFieldType } from '@wrongform/schema'
+export { digitizeFieldHint, digitizeFieldType, digitizeJobAccepted, digitizeJobId, digitizeJobProgress, digitizeJobResult, digitizeJobStatus } from '@wrongform/schema'
 export { aiTemplateProposal, aiTemplateRequest } from '@wrongform/schema'
 export type { AiTemplateProposal, AiTemplateRequest } from '@wrongform/schema'
 export { aiTranslationGlossarySchema, aiTranslationProposal, aiTranslationRequest, maxAiTranslationRows, maxAiTranslationSources } from '@wrongform/schema'

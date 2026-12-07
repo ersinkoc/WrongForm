@@ -1,26 +1,17 @@
 import { v } from '@oxog/vld'
-import { localeSchema, newId, WfError } from '@wrongform/kernel'
+import { digitizeJobProgress, digitizeJobResult, localeSchema, newId, WfError } from '@wrongform/kernel'
 import type { OutboxTransaction, SqlExecutor } from '@wrongform/kernel'
 import { workspaceIdSchema } from '../../../api/schemas/tenant-workspaces.js'
 import { respondentFileIdSchema } from '../../files/tus-protocol.js'
 import type { FormScope } from '../../forms/form-access.js'
 import { readDigitizeSource } from './sources.js'
 
-export const digitizeJobId = v.string().regex(/^aij_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const identity = v.strictObject({ kind: v.enum(['user', 'apiKey']), id: v.string().min(1) })
 const mode = v.enum(['single', 'wizard'])
 const workspaceAndFile = { workspaceId: workspaceIdSchema, fileId: respondentFileIdSchema }
 
 export const digitizeJobInput = v.strictObject({ ...workspaceAndFile, locale: localeSchema, mode: mode.default('single') })
-export const digitizeJobAccepted = v.strictObject({ id: digitizeJobId, status: v.literal('queued') })
-export const digitizeJobProgress = v.strictObject({
-  id: digitizeJobId, status: v.enum(['queued', 'running', 'ready', 'failed']),
-  revision: v.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
-  processedPages: v.number().int().min(0).max(20), totalPages: v.number().int().min(1).max(20).nullable(),
-  failureCode: v.string().nullable(),
-})
-
-const storedJob = digitizeJobProgress.extend({ ...workspaceAndFile, result: v.json().nullable() })
+const storedJob = digitizeJobProgress.extend({ ...workspaceAndFile, result: digitizeJobResult.nullable() })
 const workInput = v.strictObject({ ...workspaceAndFile, locale: localeSchema, mode, actor: identity })
 export type DigitizeJobKey = { readonly tenantId: string; readonly id: string }
 
@@ -43,13 +34,13 @@ export async function enqueueDigitizeJob(tx: OutboxTransaction, scope: FormScope
   return { id, status: 'queued' as const }
 }
 
-export async function readDigitizeJob(tx: SqlExecutor, scope: FormScope, id: string) {
+export async function readDigitizeJob(tx: SqlExecutor, scope: FormScope, id: string, includeResult = true) {
   const { tenantId, actor } = scope
   const [record] = await tx.query(`
     SELECT id, workspace_id AS "workspaceId", file_id AS "fileId", status, revision::float8 AS revision,
-      processed_pages AS "processedPages", total_pages AS "totalPages", failure_code AS "failureCode", result
+      processed_pages AS "processedPages", total_pages AS "totalPages", failure_code AS "failureCode", CASE WHEN $5::boolean THEN result END AS result
     FROM core.ai_digitize_jobs WHERE tenant_id = $1 AND id = $2 AND requested_by = $3 AND requested_by_kind = $4
-  `, [tenantId, id, actor.id, actor.kind])
+  `, [tenantId, id, actor.id, actor.kind, includeResult])
   if (!record) throw new WfError('ai.not_found', 'The digitization job was not found')
   const { workspaceId, fileId, ...job } = storedJob.parse(record)
   await requireCleanDigitizeSource(tx, scope, workspaceId, fileId)
