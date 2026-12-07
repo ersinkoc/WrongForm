@@ -394,7 +394,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
         changedRuleDraft = createdId
         expect((await post(rulePath, rule)).status).toBe(409)
         expect(await pool.query("SELECT prompt_version FROM core.ai_jobs WHERE tenant_id = $1 AND feature = 'builder.rule' AND prompt_id = 'builder.rule'",
-          [tenantId])).toEqual([{ prompt_version: 1 }, { prompt_version: 1 }])
+          [tenantId])).toEqual([{ prompt_version: 2 }, { prompt_version: 2 }])
 
         await pool.query(`UPDATE core.forms SET draft_schema = jsonb_set(draft_schema, '{settings,locales}', '["en","tr","de"]')
           WHERE tenant_id = $1 AND id = $2`, [tenantId, createdId])
