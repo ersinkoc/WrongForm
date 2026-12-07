@@ -18,6 +18,7 @@ import { ResponseCorrection } from './response-correction.js'
 import { ResponseMetadata } from './response-metadata.js'
 import { ResponseNote } from './response-note.js'
 import { ResponseValues } from './response-values.js'
+import type { ExtractionReview } from './response-values.js'
 import { submissionValueLabels } from './value-labels.js'
 
 type MetadataStatuses = SubmissionsPage['form']['statuses']
@@ -115,6 +116,8 @@ function SubmissionContent({ id, editableStatuses, canComment, canReadDocuments,
     ? client.submissionRevision(id, signal) : { value: await client.submission(id, null, signal), etag: null }, [client, id, canHide, canAnalyze])
   const [resource, reload] = useResource(load)
   const [tab, setTab] = useState('answers')
+  const [review, setReview] = useState<ExtractionReview>()
+  const editorTab = useRef<HTMLButtonElement>(null)
   if (resource.kind === 'loading') return <p role="status" className="px-5">{t('app.loading')}</p>
   if (resource.kind === 'error') return <div className="grid justify-items-start gap-3 px-5">
     <RequestError error={resource.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button>
@@ -124,7 +127,10 @@ function SubmissionContent({ id, editableStatuses, canComment, canReadDocuments,
   const showAnalysis = canAnalyze && Boolean(ai?.summarize || ai?.classify || ai?.extract?.length)
   const notifications = detail.publication.schema.settings.notifications
   const showNotifications = notifications?.respondentReceipt?.enabled === true || (notifications?.team?.recipients.length ?? 0) > 0
-  return <Tabs.Root value={tab === 'analysis' && !showAnalysis ? 'answers' : tab} onValueChange={setTab} className="min-w-0 px-5 pb-5 sm:px-7">
+  return <Tabs.Root value={tab === 'analysis' && !showAnalysis ? 'answers' : tab} onValueChange={next => {
+    if (next !== 'edit-values') setReview(undefined)
+    setTab(next)
+  }} className="min-w-0 px-5 pb-5 sm:px-7">
     <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
       <Tabs.List aria-label={t('inbox.detailTabs')}>
         <Tabs.Trigger value="answers">{t('inbox.answers')}</Tabs.Trigger>
@@ -132,7 +138,7 @@ function SubmissionContent({ id, editableStatuses, canComment, canReadDocuments,
         {showAnalysis && <Tabs.Trigger value="analysis">{t('inbox.analysis')}</Tabs.Trigger>}
         {canReadDocuments && <Tabs.Trigger value="documents">{t('inbox.documents')}</Tabs.Trigger>}
         <Tabs.Trigger value="events">{t('inbox.timeline')}</Tabs.Trigger>
-        {editableStatuses && <Tabs.Trigger value="edit-values">{t('inbox.editResponseValues')}</Tabs.Trigger>}
+        {editableStatuses && <Tabs.Trigger ref={editorTab} value="edit-values">{t('inbox.editResponseValues')}</Tabs.Trigger>}
         {editableStatuses && <Tabs.Trigger value="metadata">{t('inbox.responseMetadata')}</Tabs.Trigger>}
         {showNotifications && <Tabs.Trigger value="notifications">{t('inbox.notifications')}</Tabs.Trigger>}
       </Tabs.List>
@@ -142,13 +148,19 @@ function SubmissionContent({ id, editableStatuses, canComment, canReadDocuments,
     </div>
     <Tabs.Content value="answers"><SnapshotAnswers detail={detail} /></Tabs.Content>
     <Tabs.Content value="files"><Attachments files={detail.files} /></Tabs.Content>
-    {showAnalysis && etag && <Tabs.Content value="analysis"><AiPanel key={etag} detail={detail} etag={etag} onReload={reload} /></Tabs.Content>}
+    {showAnalysis && etag && <Tabs.Content value="analysis"><AiPanel key={etag} detail={detail} etag={etag} onReload={reload}
+      {...(editableStatuses && { onReview: (selection: ExtractionReview) => {
+        setReview(selection)
+        setTab('edit-values')
+        editorTab.current?.focus()
+      } })} /></Tabs.Content>}
     {canReadDocuments && <Tabs.Content value="documents"><DocumentsTab submissionId={id} canRegenerate={canRegenerateDocuments} /></Tabs.Content>}
     <Tabs.Content value="events" className="grid gap-3">
       {canComment && <ResponseNote id={id} onAdded={() => { onNoteAdded(); reload() }} />}
       <Timeline detail={detail} />
     </Tabs.Content>
-    {editableStatuses && <Tabs.Content value="edit-values"><ResponseValues id={id} onSaved={() => {
+    {editableStatuses && <Tabs.Content value="edit-values"><ResponseValues id={id} {...(review && { review })} onSaved={() => {
+      setReview(undefined)
       setTab('answers')
       onValuesSaved()
       reload()

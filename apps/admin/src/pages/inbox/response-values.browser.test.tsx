@@ -33,7 +33,7 @@ const schema = {
   submit: { confirmation: { kind: 'message', title: { en: 'Thank you' }, body: { en: '' }, showPdfDownload: false, showEditLink: false } },
 }
 
-test('shows published controls, keeps locked values read only and displays server issues before saving', async () => {
+function mockTextRuntime() {
   vi.mocked(loadSubmissionRuntime).mockImplementation(async () => createRuntimeRegistry([{ pluginId: 'sample', setup(context) {
     context.fields.register({ name: 'input', kind: 'field', version: 1, category: 'basic', icon: 'text', label: { en: 'Input' },
       propsSchema: v.strictObject({}), defaultProps: {}, valueSchema: () => v.string().nullable(), exprType: 'string', ai: { description: 'Text' } })
@@ -41,6 +41,10 @@ test('shows published controls, keeps locked values read only and displays serve
       id={ids.input} aria-labelledby={ids.label} value={typeof value === 'string' ? value : ''}
       readOnly={state.readonly} onBlur={onBlur} onChange={event => onChange(event.currentTarget.value)} />)
   } }]))
+}
+
+test('shows published controls, keeps locked values read only and displays server issues before saving', async () => {
+  mockTextRuntime()
   const etag = '"' + 'a'.repeat(64) + '"'
   const context = { form: { id: formId, title: 'Request', version: 1, versionId, schema },
     session: { id: 'rs_' + '1'.repeat(26), locale: 'en', nowAnchor: when, timezone: 'UTC' },
@@ -77,6 +81,47 @@ test('shows published controls, keeps locked values read only and displays serve
       { body: { values: { title: 'Incomplete' } }, tag: etag },
       { body: { values: { title: 'Corrected request' } }, tag: etag },
     ])
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})
+
+test.each([true, false])('opens an extraction review only at the analyzed revision (%s)', async current => {
+  await page.viewport(390, 844)
+  mockTextRuntime()
+  const etag = '"' + 'a'.repeat(64) + '"'
+  const hidden = 'nd_' + '3'.repeat(26)
+  const published = { ...schema, pages: schema.pages.map(publishedPage => ({ ...publishedPage, children: [nodeId, lockedId, hidden] })),
+    nodes: { ...schema.nodes, [hidden]: { ...text, id: hidden, key: 'secret', logic: { visible: 'false' } } } }
+  const context = { form: { id: formId, title: 'Request', version: 1, versionId, schema: published },
+    session: { id: 'rs_' + '1'.repeat(26), locale: 'en', nowAnchor: when, timezone: 'UTC' },
+    values: { title: 'Original request', location: 'Fixed' }, lockedKeys: ['location'], linkContext: { prefill: {}, url: {} }, verified: {}, plugins: [] }
+  const requests: { body: unknown; tag: string | null }[] = []
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (_path, request) => {
+    if (request?.method !== 'PATCH') return Response.json(context, { headers: { etag } })
+    requests.push({ body: JSON.parse(String(request.body)), tag: new Headers(request.headers).get('if-match') })
+    return Response.json({ id, status: 'new', assigneeId: null, tags: [], updatedAt: when }, { headers: { etag } })
+  }))
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  const saved = vi.fn()
+  try {
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><ApiProvider><ResponseValues id={id} onSaved={saved}
+      review={{ etag: current ? etag : '"' + 'b'.repeat(64) + '"', values: { title: 'Extracted request', location: 'Incorrect', secret: 'Hidden' } }} />
+    </ApiProvider></I18nProvider>))
+    const title = page.getByRole('textbox', { name: 'Request title' })
+    const submit = page.getByRole('button', { name: 'Save changes' })
+    await expect.element(title).toHaveValue(current ? 'Extracted request' : 'Original request')
+    await expect.element(page.getByRole('textbox', { name: 'Origin' })).toHaveValue('Fixed')
+    expect(requests).toEqual([])
+    if (current) {
+      await expect.element(page.getByText('Review the suggested values in the form, then save your changes.')).toBeVisible()
+      await submit.click()
+      await expect.poll(() => saved.mock.calls.length).toBe(1)
+      expect(requests).toEqual([{ body: { values: { title: 'Extracted request' } }, tag: etag }])
+    } else {
+      await expect.element(page.getByText('The response has changed. Run document analysis again for the current version.')).toBeVisible()
+      await expect.element(submit).toBeDisabled()
+    }
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })
 

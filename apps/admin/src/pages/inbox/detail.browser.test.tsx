@@ -571,7 +571,7 @@ test('regenerates the selected PDF even when the form default is unavailable', a
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })
 
-test('previews authorized analysis with the current response revision and clean linked attachments', async () => {
+test.each([false, true])('previews authorized analysis with the current revision and edit access %s', async editable => {
   await page.viewport(390, 844)
   const etags = ['"' + 'a'.repeat(64) + '"', '"' + 'b'.repeat(64) + '"']
   const relatedFile = 'fil_' + '4'.repeat(26)
@@ -587,8 +587,13 @@ test('previews authorized analysis with the current response revision and clean 
   let stale = true
   let snapshots = 0
   let inFlight: AbortSignal | undefined
+  const editContext = vi.fn()
   const baseFile = { mime: 'application/pdf', size: 800 }
   const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
+    if (url === address + '/edit-context') {
+      editContext()
+      return Response.json({ code: 'plugin.unavailable' }, { status: 503 })
+    }
     if (url === address + '/ai/preview') {
       const input = JSON.parse(String(init?.body))
       requested.push({ ...input, etag: new Headers(init?.headers).get('if-match') })
@@ -626,9 +631,9 @@ test('previews authorized analysis with the current response revision and clean 
   document.body.append(host)
   const root = createRoot(host)
   try {
-    const reader = { ...profile, permissions: { tenant: ['submissions:read', 'ai:use'], workspaces: {} } }
+    const reader = { ...profile, permissions: { tenant: ['submissions:read', 'ai:use', ...(editable ? ['submissions:edit'] : [])], workspaces: {} } }
     flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={reader}>
-      <TestInbox />
+      <TestInbox {...(editable && { statuses: [] })} />
     </TenantScope></I18nProvider>))
     await page.getByRole('button', { name: 'Open response' }).click()
     const dialog = page.getByRole('dialog', { name: 'Response 2' })
@@ -663,6 +668,15 @@ test('previews authorized analysis with the current response revision and clean 
       ...Array.from({ length: 4 }, () => ({ kind: 'classification', etag: etags[1] })),
       { kind: 'extract', name: 'Invoice', fileId: relatedFile, etag: etags[1] },
     ])
+    const review = preview.getByRole('button', { name: 'Review suggested values' })
+    if (editable) {
+      await review.click()
+      await expect.element(dialog.getByRole('tab', { name: 'Edit response' })).toHaveAttribute('aria-selected', 'true')
+      await expect.poll(() => editContext.mock.calls.length).toBe(1)
+      expect(fetch.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false)
+      return
+    }
+    await expect.element(review).not.toBeInTheDocument()
     await dialog.getByRole('button', { name: 'Summarize' }).click()
     await expect.element(dialog.getByText('Analyzing the response…')).toBeVisible()
     await dialog.getByRole('button', { name: 'Close', exact: true }).click()

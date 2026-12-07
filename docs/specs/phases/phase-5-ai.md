@@ -208,7 +208,7 @@ Belge çıkarımına yalnız hazırlanmış görseller verilir, her sayfa gizlil
 
 Özet ve sınıflandırma Form ayarları içinden seçilir. Ayar kaydedildiğinde taslağa yazılır ve yayınla yeni yanıtlara uygulanır. Bkz. [ADR 0663](../../adr/0663-form-response-analysis-settings.md). Aynı yüzeyde belge çıkarımı için kaynak, hedef ve kullanıcı onaylı otomasyon seçilir. Bkz. [ADR 0667](../../adr/0667-form-document-extraction-settings.md). Yanıt analizi ayarlarının içerik alanı kayar ve kaydetme işlemi görünür kalır. Bkz. [ADR 0675](../../adr/0675-response-analysis-visible-actions.md).
 
-Manuel analiz özgün yayına ve yanıt revizyonuna bağlıdır. Model ve raster aşamalarından önce ve yanıt dönmeden önce güncel erişim denetlenir. Bkz. [ADR 0669](../../adr/0669-reviewed-submission-analysis-scope.md). Manuel önizleme doğrulanmış sonucu tek HTTP yanıtında verir. Bkz. [ADR 0670](../../adr/0670-manual-submission-analysis-preview.md). Yanıt ayrıntısının Analiz sekmesi sonuçları geçici önizleme olarak gösterir. Bkz. [ADR 0671](../../adr/0671-inbox-response-analysis-panel.md). Analiz sekmesi eski revizyonda yenileme, model hatasında yeniden deneme ve kota ya da veri hatasında ilgili açıklamayı gösterir. Bkz. [ADR 0677](../../adr/0677-analysis-preview-error-recovery.md).
+Manuel analiz özgün yayına ve yanıt revizyonuna bağlıdır. Model ve raster aşamalarından önce ve yanıt dönmeden önce güncel erişim denetlenir. Bkz. [ADR 0669](../../adr/0669-reviewed-submission-analysis-scope.md). Manuel önizleme doğrulanmış sonucu tek HTTP yanıtında verir. Bkz. [ADR 0670](../../adr/0670-manual-submission-analysis-preview.md). Yanıt ayrıntısının Analiz sekmesi sonuçları geçici önizleme olarak gösterir. Bkz. [ADR 0671](../../adr/0671-inbox-response-analysis-panel.md). Analiz sekmesi eski revizyonda yenileme, model hatasında yeniden deneme ve kota ya da veri hatasında ilgili açıklamayı gösterir. Bkz. [ADR 0677](../../adr/0677-analysis-preview-error-recovery.md). Düzenleme yetkisi olan kullanıcı geçici belge önerisini aynı revizyonun normal düzenleyicisinde inceleyebilir. Yazma yalnız düzenleyicinin Kaydet işlemiyle gerçekleşir. Bkz. [ADR 0679](../../adr/0679-review-temporary-extraction-in-response-editor.md).
 
 #### g) Veriye soru sorma (`data.ask`)
 
@@ -1136,6 +1136,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: gelen kutusu analiz paneli, Türkçe ve İngilizce dizgiler, tarayıcı testi
 - Kabul kriterleri: Yalnız eski revizyonda yenileme gerekir. Model hatasından sonra aynı analiz tekrar çalıştırılabilir. Kota ve geçersiz veri anlamlı hata metniyle açıklanır.
 - Doğrulama: 13 Chromium testi geçti. 390 pikselde eski revizyon, model hatası, kota ve geçersiz veri ayrı davranışlarla sınandı.
+
+### P5-T10o — Geçici belge önerilerini yanıt düzenleyicisine aktar
+- [x] Durum
+- Bağımlılık: P5-T10l, P5-T10n
+- Referans: §2.4.f, ADR 0679
+- Dosyalar: gelen kutusu analiz ve yanıt düzenleyicisi, Türkçe ve İngilizce dizgiler, tarayıcı testi
+- Kabul kriterleri: Yalnız düzenleme yetkisi olan kullanıcı öneriyi aynı yanıt revizyonu için inceleyebilir. Kilitli, gizli ve devre dışı alanlar korunur. İstek yalnız kullanıcı normal düzenleyicide Kaydet’e bastığında gönderilir.
+- Doğrulama: 18 Chromium testi geçti. 390 pikselde düzenleme yetkisi, yeni ETag, kilitli ve gizli alanlar ve yalnız Kaydet’te gönderilen güncelleme sınandı.
 
 ### P5-T11 — Veriye soru sorma
 - [ ] Durum

@@ -4,6 +4,7 @@ import { Button, Field, Select } from '@wrongform/ui'
 import { useEffect, useRef, useState } from 'react'
 import { RequestError, useAction, useApi } from '../../api.js'
 import { useMessages } from '../../i18n.js'
+import type { ExtractionReview } from './response-values.js'
 import { submissionValueLabels } from './value-labels.js'
 
 function eligibleDocuments(detail: SubmissionDetail) {
@@ -20,7 +21,8 @@ function eligibleDocuments(detail: SubmissionDetail) {
   })
 }
 
-export function AiPanel({ detail, etag, onReload }: { readonly detail: SubmissionDetail; readonly etag: string; readonly onReload: () => void }) {
+export function AiPanel({ detail, etag, onReload, onReview }: { readonly detail: SubmissionDetail; readonly etag: string;
+  readonly onReload: () => void; readonly onReview?: (review: ExtractionReview) => void }) {
   const { locale, t } = useMessages()
   const client = useApi()
   const action = useAction()
@@ -91,12 +93,17 @@ export function AiPanel({ detail, etag, onReload }: { readonly detail: Submissio
         {t('inbox.analysisConfidence', { percent: new Intl.NumberFormat(locale, { style: 'percent' }).format(preview.data.confidence) })}
       </p>}
       {preview.kind === 'extract' && (Object.keys(preview.data.values).length > 0 ?
-        <dl className="m-0 grid min-w-0 gap-3">
-          {Object.entries(preview.data.values).map(([field, value]) => <div key={field} className="min-w-0 rounded-lg bg-(--wf-color-background) p-3">
-            <dt className="text-sm font-medium">{fieldLabels?.get(field) ?? field}</dt>
-            <dd className="m-0 mt-1 wrap-anywhere" dir="auto">{typeof value === 'boolean' ? t(value ? 'inbox.yes' : 'inbox.no') : String(value)}</dd>
-          </div>)}
-        </dl> : <p className="m-0 text-sm text-(--wf-color-muted)">{t('inbox.analysisNoSuggestion')}</p>)}
+        <>
+          <dl className="m-0 grid min-w-0 gap-3">
+            {Object.entries(preview.data.values).map(([field, value]) => <div key={field} className="min-w-0 rounded-lg bg-(--wf-color-background) p-3">
+              <dt className="text-sm font-medium">{fieldLabels?.get(field) ?? field}</dt>
+              <dd className="m-0 mt-1 wrap-anywhere" dir="auto">{typeof value === 'boolean' ? t(value ? 'inbox.yes' : 'inbox.no') : String(value)}</dd>
+            </div>)}
+          </dl>
+          {onReview && <Button variant="secondary" className="justify-self-start" onClick={() => onReview({ etag, values: preview.data.values })}>
+            {t('inbox.analysisReviewValues')}
+          </Button>}
+        </> : <p className="m-0 text-sm text-(--wf-color-muted)">{t('inbox.analysisNoSuggestion')}</p>)}
     </section>}
   </div>
 }

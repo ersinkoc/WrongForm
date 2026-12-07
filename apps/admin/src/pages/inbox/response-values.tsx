@@ -1,7 +1,7 @@
 import { changedResponseValues, createPublishedRendererEngine, DataSourceOptions, FormView, responseEditorSchema, useEngineSnapshot } from '@wrongform/renderer'
 import type { FormViewProps, LoadFieldOptions } from '@wrongform/renderer'
 import { WrongformApiError } from '@wrongform/sdk'
-import type { FormSchema, Revision, SubmissionEditContext } from '@wrongform/sdk'
+import type { FormSchema, Revision, SubmissionAnalysisPreview, SubmissionEditContext } from '@wrongform/sdk'
 import { Button, Skeleton } from '@wrongform/ui'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
@@ -10,9 +10,12 @@ import type { Message } from '../../i18n.js'
 import { loadSubmissionRuntime } from '../forms/builder-modules.js'
 
 const uploads: FormViewProps['uploads'] = { async upload() { throw new Error('Submitted attachments are read only') } }
+export type ExtractionReview = { readonly etag: string;
+  readonly values: Extract<SubmissionAnalysisPreview, { kind: 'extract' }>['data']['values'] }
+
 type EditorRuntime = Awaited<ReturnType<typeof loadSubmissionRuntime>>
 
-export function ResponseValues({ id, onSaved }: { readonly id: string; readonly onSaved: () => void }) {
+export function ResponseValues({ id, onSaved, review }: { readonly id: string; readonly onSaved: () => void; readonly review?: ExtractionReview }) {
   const { t } = useMessages()
   const client = useApi()
   const read = useCallback(async (signal: AbortSignal) => {
@@ -25,11 +28,11 @@ export function ResponseValues({ id, onSaved }: { readonly id: string; readonly 
     <RequestError error={resource.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button>
   </div>
   const { record, runtime } = resource.value
-  return <PublishedEdit key={record.etag} id={id} record={record} runtime={runtime} onSaved={onSaved} onReload={reload} />
+  return <PublishedEdit key={record.etag} id={id} record={record} runtime={runtime} onSaved={onSaved} onReload={reload} {...(review && { review })} />
 }
 
-function PublishedEdit({ id, record, runtime, onSaved, onReload }: { readonly id: string; readonly record: Revision<SubmissionEditContext>;
-  readonly runtime: EditorRuntime; readonly onSaved: () => void; readonly onReload: () => void }) {
+function PublishedEdit({ id, record, runtime, onSaved, onReload, review }: { readonly id: string; readonly record: Revision<SubmissionEditContext>;
+  readonly runtime: EditorRuntime; readonly onSaved: () => void; readonly onReload: () => void; readonly review?: ExtractionReview }) {
   const { t } = useMessages()
   const context = record.value
   const schema = useMemo(() => responseEditorSchema(context.form.schema, context.lockedKeys), [context])
@@ -42,10 +45,10 @@ function PublishedEdit({ id, record, runtime, onSaved, onReload }: { readonly id
     <p className="m-0 text-sm text-(--wf-color-muted)" role="status">{t('inbox.responseFieldsUnavailable')}</p>
     <Button variant="secondary" onClick={onReload}>{t('app.retry')}</Button>
   </div>
-  return <ValuesForm id={id} record={record} runtime={runtime} schema={schema} engine={renderer.engine} onSaved={onSaved} onReload={onReload} />
+  return <ValuesForm id={id} record={record} runtime={runtime} schema={schema} engine={renderer.engine} onSaved={onSaved} onReload={onReload} {...(review && { review })} />
 }
 
-function ValuesForm({ id, record, runtime, schema, engine, onSaved, onReload }: {
+function ValuesForm({ id, record, runtime, schema, engine, onSaved, onReload, review }: {
   readonly id: string
   readonly record: Revision<SubmissionEditContext>
   readonly runtime: EditorRuntime
@@ -53,12 +56,15 @@ function ValuesForm({ id, record, runtime, schema, engine, onSaved, onReload }: 
   readonly engine: FormViewProps['engine']
   readonly onSaved: () => void
   readonly onReload: () => void
+  readonly review?: ExtractionReview
 }) {
   const { t } = useMessages()
   const client = useApi()
   const action = useAction()
   const form = useRef<HTMLFormElement>(null)
   const original = useRef(engine.getState().values)
+  const pendingReview = useRef(review)
+  const [reviewMessage, setReviewMessage] = useState<Message>()
   const current = useEngineSnapshot(engine).values
   const [queries, setQueries] = useState<ReadonlyMap<string, string>>(() => new Map())
   const searchDatasetOptions = useCallback<NonNullable<FormViewProps['searchDatasetOptions']>>((path, query) => {
@@ -86,6 +92,24 @@ function ValuesForm({ id, record, runtime, schema, engine, onSaved, onReload }: 
     if (issues?.length) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
   }, [issues])
 
+  useEffect(() => {
+    const proposal = pendingReview.current
+    pendingReview.current = undefined
+    if (!proposal) return
+    if (proposal.etag !== record.etag) {
+      setReviewMessage('inbox.analysisReviewStale')
+      return
+    }
+    let loaded = false
+    for (const node of Object.values(schema.nodes)) {
+      if (node.kind !== 'field' || !Object.hasOwn(proposal.values, node.key)) continue
+      const state = engine.getState().nodes.get(node.id)
+      if (!state?.visible || !state.enabled || state.readonly) continue
+      if (engine.setValue([node.key], proposal.values[node.key]).values.length) loaded = true
+    }
+    setReviewMessage(loaded ? 'inbox.analysisReviewLoaded' : 'inbox.analysisReviewEmpty')
+  }, [engine, record.etag, schema])
+
   return <form ref={form} noValidate aria-busy={action.busy} className="grid min-w-0 gap-4" onSubmit={event => {
     event.preventDefault()
     if (!changed || stale) return
@@ -94,6 +118,7 @@ function ValuesForm({ id, record, runtime, schema, engine, onSaved, onReload }: 
       onSaved()
     })
   }}>
+    {reviewMessage && <p role="status" className="m-0 rounded-lg bg-(--wf-color-background) p-3 text-sm">{t(reviewMessage)}</p>}
     <fieldset disabled={action.busy} className="m-0 min-w-0 border-0 p-0">
       <FormView mode="fill" schema={schema} engine={engine} registry={runtime.fieldRegistry} pageIds={schema.pages.map(page => page.id)}
         uploads={uploads} dataSource={dataSource} searchDatasetOptions={searchDatasetOptions} locale={locale} t={translate}
