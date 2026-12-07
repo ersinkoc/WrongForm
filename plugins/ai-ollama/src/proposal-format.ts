@@ -115,6 +115,7 @@ export function builderProposalFormat({ feature, responseFormat, toolChoice, too
       'Use root field keys directly in expressions. For a checked root checkbox, use the field key followed by == true.',
     ]),
     'Preserve the exact requested title and field labels in the form language. Put field settings in props and required or visible rules in logic. Only use property names listed for the selected type.',
+    'For a printed form QR code setting, use action form.set with path ["print","showQr"] and boolean value true to show it or false to hide it.',
     'Example: ' + JSON.stringify({ summary: 'Example change', ...(initialPageId && { initialPageTitle: 'Page title' }),
       ops: generating ? initialPageId ? [insertion] : [insertion, pageTitle] : [fieldEdit] }),
   ].join('\n')

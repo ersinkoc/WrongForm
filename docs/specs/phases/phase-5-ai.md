@@ -665,6 +665,14 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Kabul kriterleri: Yönerge yeni alanda WFX kök başvurusu, koşullu ayar ve 12 sütunlu yerleşim biçimini gösterir. Mevcut doğrulama ve kullanıcı onayı korunur.
 - Doğrulama: Dört koşullu üretim örneği gerçek modelde ilk denemede tam eşleşti. 39 odaklı ve PostgreSQL testi geçti, 60 kayıtlı vaka birebir aynı raporu verdi. Tam doğrulamada 2.511 genel ve altı süre testi geçti.
 
+### P5-T04z — Çıktı QR ayarının kanonik yolunu göster
+- [x] Durum
+- Bağımlılık: P5-T01k
+- Referans: §2.1, §2.6, ADR 0710
+- Dosyalar: Ollama öneri yönergesi ve sağlayıcı testi
+- Kabul kriterleri: Oluşturma ve düzenleme yönergelerinde çıktı QR ayarının yolu ve boolean biçimi açıklanır. İşlem normal form önerisi olarak uygulanır.
+- Doğrulama: Dört yerel örnek ilk denemede eşleşti. Yeni formda çıktı QR ayarı ve mevcut İngilizce ve Türkçe formlarda QR değişikliği doğrulandı. 17 sağlayıcı, 2.511 genel ve altı süre testi geçti. 60 kayıtlı vaka birebir aynı raporu verdi.
+
 ### P5-T05 — Kağıttan dijitale
 - [x] Durum
 - Bağımlılık: P5-T03, P5-T04

@@ -243,6 +243,7 @@ test.each(['builder.generate', 'builder.edit'] as const)('uses the action schema
   const guidance = feature === 'builder.generate' ? 'Use plain data keys at the root and == for equality'
     : 'A visible condition uses path ["logic","visible"]'
   expect(first).toHaveProperty('messages.0.content', expect.stringContaining(guidance))
+  expect(first).toHaveProperty('messages.0.content', expect.stringContaining('form.set with path ["print","showQr"]'))
   expect(first).toHaveProperty('options', { num_predict: 4_096, temperature: 0 })
   expect(chat.mock.calls[1]).toEqual([{ ...first, options: { num_predict: 4_096, temperature: 0, num_ctx: 16_384 } }, options])
 })
