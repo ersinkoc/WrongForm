@@ -353,7 +353,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Referans: §2.1, ADR 0672
 - Dosyalar: Ollama taşıma protokolü ve sağlayıcı testi
 - Kabul kriterleri: Yalnız sabit aralığı öğe sayısına eşit kapalı diziler uyumlu taşınır. Aracın diğer alanları ve asıl doğrulama değişmez.
-- Doğrulama: Ollama taşıma ve VLD araç sözleşmesindeki sekiz test geçti. İlk gerçek builder koşusunda 60 aracın tümü HTTP 400 ile dönmüştü. Düzeltilen üretim ayrı ölçülür.
+- Doğrulama: Ollama taşıma ve VLD araç sözleşmesindeki sekiz test geçti. İlk gerçek builder koşusunda 60 aracın tümü HTTP 400 ile dönmüştü. Düzeltilen üretim ayrı ölçülür. [İlk yerel taşıma raporu](../../ai-evals/builder-qwen3-4b-instruct-tool-transport-baseline.md)
 
 ### P5-T02 — `ai-pii-guard`
 - [x] Durum
