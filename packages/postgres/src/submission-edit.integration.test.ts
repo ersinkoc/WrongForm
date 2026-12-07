@@ -55,11 +55,12 @@ runInPostgres('revalidates edited values against their original publication and 
       kernel.registries.fields.registerForReload(plugin, text)
       const paramsSchema = v.strictObject({ candidate: v.string(), proof: v.literal('Original lock'), region: v.literal('TR') })
       const checked: { candidate: string; actor: unknown }[] = []
+      let probeForWriteLock = true
       const validator = {
         name: 'eligible', paramsSchema, timeoutMs: 1000, cacheTtlSeconds: 0,
         async run({ candidate }: v.infer<typeof paramsSchema>) {
           checked.push({ candidate, actor: kernel.requests.require().actor })
-          await pool.query('SELECT id FROM core.submissions WHERE id = $1 FOR UPDATE NOWAIT', [id])
+          if (probeForWriteLock) await pool.query('SELECT id FROM core.submissions WHERE id = $1 FOR UPDATE NOWAIT', [id])
           return { valid: candidate !== 'Declined' }
         },
       }
@@ -142,7 +143,10 @@ runInPostgres('revalidates edited values against their original publication and 
       expect((await save({ values: { original: 'Before' }, tags: ['unallowed metadata'] })).status).toBe(422)
       expect((await save({ values: { original: 'Declined' } })).status).toBe(422)
       expect(checked).toEqual([{ candidate: 'Declined', actor: originalActor }, { candidate: 'Declined', actor: originalActor }])
+      // A competing save may hold the row lock while the second save validates.
+      probeForWriteLock = false
       const submitted = await Promise.all(['One', 'Two'].map(original => save({ values: { original, locked: 'Replace lock', secret: 'private respondent' } })))
+      probeForWriteLock = true
       expect(submitted.map(item => item.status).sort()).toEqual([200, 409])
       expect(await (await read()).json()).toMatchObject({ values: { locked: 'Original lock', secret: 'private respondent' }, status: 'in_review' })
       expect(await pool.query("SELECT payload->'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'submission.updated' AND payload->'data'->>'by' = 'respondent'", [tenantId]))
