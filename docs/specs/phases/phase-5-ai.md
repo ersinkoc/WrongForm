@@ -588,32 +588,36 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Üç odaklı senaryo seçim, kaynak koruması ve 128 işlem sınırını doğruladı. Node ve Chromium dahil 2406 genel ve altı süre testi geçti.
 
 ### P5-T08e — Kaydedilmiş taslak için çeviri önerisini HTTP ve SDK'da aç
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T08c, P5-T08d
 - Referans: §2.4.d, `07 §4.8`, ADR 0623
 - Dosyalar: çeviri önerisi HTTP işleyicisi, paylaşılan VLD sözleşmesi, SDK, gerçek PostgreSQL testi
 - Kabul kriterleri: Yalnız aynı kuruluşta AI kullanabilen çalışma alanı editörü isteyebilir. Bilinmeyen kimlik ve hedef dil model çağırmaz. Eşzamanlı taslak değişikliğinde öneri reddedilir. Geçerli yanıt açık revizyona bağlı kalır ve taslak kaydı oluşturmaz.
+- Doğrulama: Gerçek PostgreSQL üzerinde izin, çalışma alanı, bilinmeyen kaynak, revizyon çakışması ve kayıtsız öneri doğrulandı.
 
 ### P5-T08f — Editörde çevirileri karşılaştır ve seçerek uygula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T08e, P2-T08bc
 - Referans: §2.4.d, ADR 0624
 - Dosyalar: builder dil ayarları ve AI çeviri paneli, yönetim istemcisi, iki dilde metinler, Chromium
 - Kabul kriterleri: Yalnız yetkili kullanıcı seçenekleri görür. Öneri almadan kayıt oluşmaz. Kaynak ve düzenlenebilir öneri yan yana görünür, 390 pikselde alt alta yerleşir. Geçersiz veya eski öneri uygulanamaz. Yalnız seçilen geçerli metinler tek AI işlemi olur ve normal geri alma ile döner.
+- Doğrulama: Üretim ve Vite kiplerinde PostgreSQL ile Chromium iki başarılı akışta masaüstü ve 390 piksel düzeni, seçim, çakışma ve geri almayı doğruladı.
 
 ### P5-T08g — Kuruluş çeviri sözlüğünü yönet
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T08e, P5-T12a
 - Referans: §2.4.d, `07 §4.8`, ADR 0625
 - Dosyalar: kuruluş AI ayarları HTTP şeması ve SDK, yönetim sözlük düzenleyicisi, PostgreSQL testi
 - Kabul kriterleri: Yalnız kuruluş yöneticisi sözlüğü yazar. ETag çakışması önceki ayarları korur. Yinelenen veya geçersiz terimler reddedilir. Model ve sağlayıcı seçimini güncellemek veya kapatmak sözlüğü silmez. İstemci sözlük değişikliklerini aynı ayar kaydından okur.
+- Doğrulama: Üç PostgreSQL senaryosu sözlük yönetimini doğruladı. Bunlardan biri 390 pikselde Chromium üzerinden ayarları düzenledi.
 
 ### P5-T08h — 300 metin ve üç dil için kayıtlı çeviri değerlendirmesi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T04, P5-T08c
 - Referans: §2.6, ADR 0626
 - Dosyalar: çeviri sentetik veri seti, kayıtlı koşucu ve rapor, AI değerlendirme komutu
 - Kabul kriterleri: 300 farklı kaynak metnin üç hedef dilde 900 satırı işlenir. İfade ve bağlantı korunumu ile uzunluk uyarıları iki çıktı biçiminde eşleşir. Sağlayıcı ağına başvurulmaz. İki koşu byte düzeyinde aynı raporları üretir.
+- Doğrulama: Her koşuda 900 satır ve dokuz kayıtlı istek işlendi. İki JSON ve iki Markdown çıktısı eşleşti, ifade ve bağlantı korunumu %100. Ortak doğrulamada 2408 genel ve altı süre testi geçti.
 
 ### P5-T09 — PDF şablonu üretimi
 - [ ] Durum
