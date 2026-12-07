@@ -1,5 +1,6 @@
 import { v } from '@oxog/vld'
 import { approvedAiFormSchema, formIdSchema } from '@wrongform/builder-core'
+import { digitizeImageMaxPages } from '@wrongform/builder-core/query'
 import { digitizeJobProgress, digitizeJobResult, localeSchema, newId, WfError } from '@wrongform/kernel'
 import type { OutboxTransaction, SqlExecutor } from '@wrongform/kernel'
 import { workspaceIdSchema } from '../../../api/schemas/tenant-workspaces.js'
@@ -12,7 +13,7 @@ const identity = v.strictObject({ kind: v.enum(['user', 'apiKey']), id: v.string
 const mode = v.enum(['single', 'wizard'])
 const sourceKind = v.enum(['pdf', 'images'])
 const sourceFields = { fileId: respondentFileIdSchema, sourceKind }
-const imageIds = v.array(respondentFileIdSchema).min(1).max(10)
+const imageIds = v.array(respondentFileIdSchema).min(1).max(digitizeImageMaxPages)
   .refine(ids => new Set(ids).size === ids.length, 'Choose each scanned page only once.')
 const jobInputFields = { workspaceId: workspaceIdSchema, locale: localeSchema, mode: mode.default('single') }
 export const digitizeJobInput = v.union([
@@ -21,7 +22,7 @@ export const digitizeJobInput = v.union([
 ])
 const storedJob = digitizeJobProgress.extend({ workspaceId: workspaceIdSchema, ...sourceFields, result: digitizeJobResult.nullable() })
 const workInput = v.strictObject({ workspaceId: workspaceIdSchema, ...sourceFields, locale: localeSchema, mode, actor: identity })
-const imagePage = v.strictObject({ fileId: respondentFileIdSchema, position: v.number().int().min(1).max(10) })
+const imagePage = v.strictObject({ fileId: respondentFileIdSchema, position: v.number().int().min(1).max(digitizeImageMaxPages) })
 export type DigitizeJobKey = { readonly tenantId: string; readonly id: string }
 
 export async function requireCleanDigitizeSource(tx: SqlExecutor, scope: FormScope, workspaceId: string, fileId: string) {

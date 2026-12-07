@@ -133,7 +133,7 @@ Girdi: PDF (≤ 20 sayfa), PNG/JPEG/WebP (≤ 10 görüntü) veya DOCX (sadece m
 4. `builder.generate` döngüsüne "bu çıkarımdan form üret" girdisi olarak verilir → önerilen transaction. Etkin tip planı ve kaynak kökenleri korunur. Boş çıkarım bir form önerisi başlatmaz. Bkz. [ADR 0640](../../adr/0640-digitize-builder-proposal.md).
 5. Kaynak PDF ise kullanıcıya "Bu PDF'i baskı şablonu olarak da kullan" seçeneği: `bbox`'lardan `OverlayTemplate.placements` taslağı üretilir (data key eşlemesiyle), Faz 4 yerleşim editöründe açılır.
 
-İş asenkron; ilerleme sayfa sayfa SSE ile gösterilir. Yeni form penceresindeki PDF kaynağı tarama, sayfa ilerlemesi ve önizlemeyi gösterir. Bkz. [ADR 0644](../../adr/0644-digitization-form-creation.md). Hazırlanmış her görüntü ayrı sürümlü isteğe gider. Geçersiz sayfa en çok bir kez yeniden istenir. Görsel model kutuları dört 0–1.000 koordinatıyla bildirir ve sunucu bunları sayfa oranına çevirir. Bkz. [ADR 0646](../../adr/0646-vision-page-geometry.md). İş, kabul edilen sayfaların sırasını korur. Bkz. [ADR 0639](../../adr/0639-digitize-page-model-runner.md).
+İş asenkron; ilerleme sayfa sayfa SSE ile gösterilir. Yeni form penceresi PDF veya taranmış görüntü seçimini, taramayı, sayfa ilerlemesini ve önizlemeyi gösterir. Görüntüler yüklenmeden önce klavye veya dokunmayla sıralanabilir. Bkz. [ADR 0644](../../adr/0644-digitization-form-creation.md). Hazırlanmış her görüntü ayrı sürümlü isteğe gider. Geçersiz sayfa en çok bir kez yeniden istenir. Görsel model kutuları dört 0–1.000 koordinatıyla bildirir ve sunucu bunları sayfa oranına çevirir. Bkz. [ADR 0646](../../adr/0646-vision-page-geometry.md). İş, kabul edilen sayfaların sırasını korur. Bkz. [ADR 0639](../../adr/0639-digitize-page-model-runner.md).
 
 Sayfa çıkarımı yalnız tanımlı alan tiplerini kabul eder. Kutu genişliği ve yüksekliği pozitiftir; kutu normalleştirilmiş sayfanın içinde kalır. Bölünmüş bir tablo yalnız bitişik sayfaların sınırındaki iki parça aynı tablo etiketini ve aynı sırada boş olmayan sütun başlıklarını taşıyorsa birleştirilir. İki parça farklı açık bölüm başlıkları taşıyorsa ayrı kalır. Çıkarım, eşleşen her kaynak sayfayı ve varsa kutusunu yerleşim için saklar. Bkz. [ADR 0616](../../adr/0616-digitize-page-extractions.md).
 
@@ -632,7 +632,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: Gerçek PostgreSQL ve HTTP akışında yeni PNG üstveriden arındırıldı, tekrar istek aynı kimliği döndürdü, tür uyuşmazlığı ve farklı çalışma alanı reddedildi. Tip ve lint denetimi geçti.
 
 ### P5-T05n2 — On görüntüyü seçilen sırada dijitalleştir
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T05n3, P5-T05n4
 - Referans: §2.4.a, ADR 0651, ADR 0652
 - Kabul kriterleri: En çok 10 temiz görüntü ve seçilen sıra korunur. Başka çalışma alanının görüntüsü okunmaz. Görsel iş PDF renderer beklemeden ilerler.
@@ -646,11 +646,12 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Doğrulama: PostgreSQL ve pg-boss ile ters sıradaki WebP ve PNG aynı sırada ulaştı. PDF renderer kapalıyken iş taslak üretti. Yabancı çalışma alanı, yinelenen kimlik ve iş sırasında yeniden karantinaya giren sayfa reddedildi. 13 PostgreSQL ve şema testi geçti.
 
 ### P5-T05n4 — Yeni form penceresinde tarama sayfalarını sırala
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P5-T05n3, P5-T05j
 - Referans: §2.4.a, ADR 0652
 - Dosyalar: yeni form penceresi, iş oturumu, yerelleştirme ve Chromium testi
 - Kabul kriterleri: Kullanıcı görüntü ekler, sayfa sırasını değiştirir, tarama ve iş ilerlemesini görür ve öneriyi taslak olarak açar. Dar ekranda sayfa sırası klavye ve dokunmayla yönetilebilir.
+- Doğrulama: Dört Chromium akışı 390 pikselde üretim ve Vite ortamlarında geçti. On bir sayfa reddedildi. Sayfa kaldırma dokunmayla, yer değiştirme klavyeyle yapıldı. Son sıra özel yükleme ve iş girdisine ulaştı, yeniden açılan işten düzenlenebilir taslak oluşturuldu.
 
 ### P5-T06 — Doğal dilde kural ve ifade açıklayıcı
 - [ ] Durum

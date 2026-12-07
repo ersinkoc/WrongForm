@@ -1,9 +1,9 @@
 import { approvedAiFormSchema } from '@wrongform/builder-react/ai'
 import type { ApprovedAiForm } from '@wrongform/builder-react/ai'
 import { readServerEvents } from '@wrongform/plugin-sdk'
-import { digitizeJobId, digitizeJobProgress, documentPdfSourceMaxBytes, readFormJson, WrongformApiError } from '@wrongform/sdk'
+import { digitizeImageMaxPages, digitizeJobId, digitizeJobProgress, documentPdfSourceMaxBytes, privateImageMaxBytes, readFormJson, WrongformApiError } from '@wrongform/sdk'
 import type { DigitizeJobProgress, WrongformClient } from '@wrongform/sdk'
-import { Button, Field, FileIcon, Select } from '@wrongform/ui'
+import { Button, ChevronDownIcon, CloseIcon, Field, FileIcon, IconButton, Select } from '@wrongform/ui'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { RequestError, useApi, useCreationKey } from '../../api.js'
 import { useMessages } from '../../i18n.js'
@@ -16,6 +16,16 @@ import type { DigitizeApproval } from './digitize-session.js'
 type State = { kind: 'idle' } | { kind: 'uploading' } | { kind: 'scanning' }
   | { kind: 'working'; progress: DigitizeJobProgress | null }
   | { kind: 'preview'; proposal: Proposal } | { kind: 'error'; error: unknown }
+
+type LocalPage = { readonly file: File; readonly key: string }
+type Selection = { readonly kind: 'pdf'; readonly page: LocalPage } | { readonly kind: 'images'; readonly pages: readonly LocalPage[] }
+const imageTypes = new Map([['png', 'image/png'], ['jpeg', 'image/jpeg'], ['jpg', 'image/jpeg'], ['webp', 'image/webp']])
+
+function scannedPage(file: File): LocalPage | undefined {
+  const mime = imageTypes.get(/\.([^.]+)$/u.exec(file.name.toLowerCase())?.[1] ?? '')
+  if (!mime || (file.type && file.type !== mime) || file.size < 1 || file.size > privateImageMaxBytes) return
+  return { file: file.type ? file : new File([file], file.name, { type: mime, lastModified: file.lastModified }), key: crypto.randomUUID() }
+}
 
 const errorMessages: ReadonlyMap<string, Message> = new Map([
   ['validation.digitize_source', 'forms.digitizeInvalid'],
@@ -62,10 +72,11 @@ export default function DigitizeDialog({ workspaceId, storageKey, disabled, onAp
 }) {
   const { t, locale } = useMessages()
   const fileInput = useId()
+  const fileLimits = useId()
   const client = useApi()
   const keyFor = useCreationKey()
   const [formLocale, setFormLocale] = useState(locale)
-  const [selected, setSelected] = useState<{ file: File; key: string }>()
+  const [selected, setSelected] = useState<Selection>()
   const [job, setJob] = useState(() => readSavedJob(storageKey))
   const approvePreview = useCallback((proposal: ApprovedAiForm | undefined) => {
     onApproval(proposal && job ? { jobId: job, proposal } : undefined)
@@ -79,19 +90,41 @@ export default function DigitizeDialog({ workspaceId, storageKey, disabled, onAp
   const progress = state.kind === 'working' ? state.progress : null
   const failure = state.kind === 'error' && state.error instanceof WrongformApiError ? state.error.code : undefined
   const errorMessage = failure ? errorMessages.get(failure) : undefined
+  const pages = selected?.kind === 'images' ? selected.pages : []
 
-  function selectFile(file: File | undefined) {
-    if (!file || locked) return
+  function updateSelection(next: Selection | undefined) {
     onApproval(undefined)
     setJob(undefined)
     forgetDigitizeJob(storageKey)
-    if (!/\.pdf$/iu.test(file.name) || file.size < 1 || file.size > documentPdfSourceMaxBytes) {
-      setSelected(undefined)
+    setSelected(next)
+    setState({ kind: 'idle' })
+  }
+
+  function selectFiles(files: FileList | readonly File[] | null) {
+    if (!files?.length || locked) return
+    const [first] = files
+    if (files.length === 1 && first && /\.pdf$/iu.test(first.name) && first.size > 0 && first.size <= documentPdfSourceMaxBytes) {
+      updateSelection({ kind: 'pdf', page: { file: first, key: crypto.randomUUID() } })
+      return
+    }
+    const added = Array.from(files, scannedPage)
+    if (pages.length + added.length > digitizeImageMaxPages || !added.every(page => page !== undefined)) {
+      onApproval(undefined)
       setState({ kind: 'error', error: new WrongformApiError(422, 'validation.digitize_source') })
       return
     }
-    setSelected({ file, key: crypto.randomUUID() })
-    setState({ kind: 'idle' })
+    updateSelection({ kind: 'images', pages: [...pages, ...added] })
+  }
+
+  function movePage(index: number, target: number) {
+    const page = pages[index]
+    if (locked || !page || target < 0 || target >= pages.length) return
+    updateSelection({ kind: 'images', pages: pages.toSpliced(index, 1).toSpliced(target, 0, page) })
+  }
+
+  function removePage(index: number) {
+    const remaining = pages.toSpliced(index, 1)
+    updateSelection(remaining.length ? { kind: 'images', pages: remaining } : undefined)
   }
 
   async function observe(id: string, signal: AbortSignal) {
@@ -117,6 +150,29 @@ export default function DigitizeDialog({ workspaceId, storageKey, disabled, onAp
     setState({ kind: 'preview', proposal: { approval, preview, capturedAt: new Date().toISOString() } })
   }
 
+  async function uploadSelection(workspace: string, selection: Selection, signal: AbortSignal) {
+    setState({ kind: 'uploading' })
+    const pdf = selection.kind === 'pdf'
+    const pages = pdf ? [selection.page] : selection.pages
+    const uploaded = []
+    for (const { file, key } of pages) {
+      signal.throwIfAborted()
+      uploaded.push(await (pdf ? client.uploadDigitizePdfSource(workspace, file, key, signal)
+        : client.uploadDigitizeImageSource(workspace, file, key, signal)))
+    }
+    let sources = uploaded
+    while (true) {
+      signal.throwIfAborted()
+      if (sources.some(({ status }) => status === 'rejected')) throw new WrongformApiError(422, 'validation.digitize_file_rejected')
+      if (sources.every(({ status }) => status === 'clean')) return sources.map(({ fileId }) => fileId)
+      setState({ kind: 'scanning' })
+      await delay(1_200)
+      signal.throwIfAborted()
+      sources = await Promise.all(sources.map(source => source.status !== 'quarantined' ? source
+        : pdf ? client.digitizePdfSource(workspace, source.fileId, signal) : client.digitizeImageSource(workspace, source.fileId, signal)))
+    }
+  }
+
   async function start() {
     if (pending.current || disabled || !workspaceId || (!job && !selected)) return
     const controller = new AbortController()
@@ -125,16 +181,10 @@ export default function DigitizeDialog({ workspaceId, storageKey, disabled, onAp
     try {
       let id = job
       if (!id && selected) {
-        setState({ kind: 'uploading' })
-        let source = await client.uploadDigitizePdfSource(workspaceId, selected.file, selected.key, controller.signal)
-        while (source.status === 'quarantined') {
-          setState({ kind: 'scanning' })
-          await delay(1_200)
-          controller.signal.throwIfAborted()
-          source = await client.digitizePdfSource(workspaceId, source.fileId, controller.signal)
-        }
-        if (source.status !== 'clean') throw new WrongformApiError(422, 'validation.digitize_file_rejected')
-        const input = { workspaceId, fileId: source.fileId, locale: formLocale }
+        const ids = await uploadSelection(workspaceId, selected, controller.signal)
+        const [fileId] = ids
+        if (!fileId) throw new Error('Digitization requires a private source')
+        const input = { workspaceId, locale: formLocale, ...(selected.kind === 'pdf' ? { fileId } : { imageIds: ids }) }
         const accepted = await client.startDigitizeJob(input, keyFor({ ...input, attempt: retryNumber.current }), controller.signal)
         controller.signal.throwIfAborted()
         id = accepted.id
@@ -172,11 +222,12 @@ export default function DigitizeDialog({ workspaceId, storageKey, disabled, onAp
           event.dataTransfer.dropEffect = locked ? 'none' : 'copy'
         }} onDrop={event => {
           event.preventDefault()
-          selectFile(event.dataTransfer.files[0])
+          selectFiles(event.dataTransfer.files)
         }}>
-        <input id={fileInput} type="file" accept=".pdf,application/pdf" disabled={locked} className="sr-only"
+        <input id={fileInput} type="file" multiple accept=".pdf,.png,.jpeg,.jpg,.webp,application/pdf,image/png,image/jpeg,image/webp"
+          aria-label={t('forms.digitizePickFile')} aria-describedby={fileLimits} disabled={locked} className="sr-only"
           onChange={event => {
-            selectFile(event.currentTarget.files?.[0])
+            selectFiles(event.currentTarget.files)
             event.currentTarget.value = ''
           }} />
         <span className="flex min-w-0 items-center gap-3">
@@ -184,11 +235,33 @@ export default function DigitizeDialog({ workspaceId, storageKey, disabled, onAp
             <FileIcon width={20} height={20} />
           </span>
           <span className="min-w-0">
-            <span className="block min-w-0 break-words text-sm font-semibold">{selected?.file.name ?? t('forms.digitizePickFile')}</span>
-            <span className="mt-1 block text-xs text-(--wf-color-muted)">{t('forms.digitizeFileLimits')}</span>
+            <span className="block min-w-0 break-words text-sm font-semibold">{selected?.kind === 'pdf' ? selected.page.file.name : t(pages.length ? 'forms.digitizeAddPages' : 'forms.digitizePickFile')}</span>
+            <span id={fileLimits} className="mt-1 block text-xs text-(--wf-color-muted)">{t('forms.digitizeFileLimits')}</span>
           </span>
         </span>
       </label>
+      {pages.length > 0 && <div className="grid min-w-0 gap-2">
+        <p className="m-0 text-sm font-medium">{t('forms.digitizePageOrder')}</p>
+        <ol aria-label={t('forms.digitizePageOrder')} className="m-0 grid min-w-0 list-none gap-1 p-0">
+          {pages.map(({ file, key }, index) => <li key={key}
+            className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-(--wf-color-border) bg-(--wf-color-surface) px-2 py-1">
+            <span className="grid size-7 place-items-center rounded-md bg-(--wf-color-background) text-xs font-medium tabular-nums">{index + 1}</span>
+            <span className="min-w-0 break-words text-sm">{file.name}</span>
+            <span className="flex">
+              <IconButton title={t('forms.digitizeMoveEarlier', { name: file.name })} label={t('forms.digitizeMoveEarlier', { name: file.name })}
+                disabled={locked} aria-disabled={index === 0} className="aria-disabled:opacity-40" onClick={() => movePage(index, index - 1)}>
+                <ChevronDownIcon width={16} height={16} className="rotate-180" />
+              </IconButton>
+              <IconButton title={t('forms.digitizeMoveLater', { name: file.name })} label={t('forms.digitizeMoveLater', { name: file.name })}
+                disabled={locked} aria-disabled={index === pages.length - 1} className="aria-disabled:opacity-40" onClick={() => movePage(index, index + 1)}>
+                <ChevronDownIcon width={16} height={16} />
+              </IconButton>
+              <IconButton title={t('forms.digitizeRemovePage', { name: file.name })} label={t('forms.digitizeRemovePage', { name: file.name })}
+                disabled={locked} onClick={() => removePage(index)}><CloseIcon width={16} height={16} /></IconButton>
+            </span>
+          </li>)}
+        </ol>
+      </div>}
       <Field label={t('forms.aiLocale')}>{control => <Select triggerProps={control} disabled={locked || Boolean(job)}
         value={formLocale} options={[{ value: 'en', label: 'English' }, { value: 'tr', label: 'Türkçe' }]} onValueChange={value => {
           if (value === 'tr' || value === 'en') setFormLocale(value)

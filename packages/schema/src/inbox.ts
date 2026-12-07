@@ -145,6 +145,7 @@ export const documentPdfSourceSchema = v.strictObject({
   fileId: fileIdSchema, name: v.string().min(1), mime: v.literal('application/pdf'),
   size: v.number().int().positive().max(documentPdfSourceMaxBytes), status: v.enum(['clean', 'quarantined', 'rejected']),
 })
+export const digitizeImageMaxPages = 10
 export const privateImageMaxBytes = 8 * 1024 ** 2
 export const digitizeImageSource = documentPdfSourceSchema.omit({ mime: true, size: true }).extend({
   mime: v.enum(['image/png', 'image/jpeg', 'image/webp']), size: v.number().int().positive().max(privateImageMaxBytes),

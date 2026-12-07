@@ -51,7 +51,7 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
   const load = useCallback((signal: AbortSignal) => collectPages(client.formWorkspaceOptions, signal), [client])
   const [result, retry] = useResource(load)
   const [name, setName] = useState<string | null>(null)
-  const [source, setSource] = useState<'blank' | 'json' | 'template' | 'ai' | 'pdf'>('blank')
+  const [source, setSource] = useState<'blank' | 'json' | 'template' | 'ai' | 'digitize'>('blank')
   const [imported, setImported] = useState<ImportState>({ kind: 'empty' })
   const [generated, setGenerated] = useState<ApprovedAiForm>()
   const [digitized, setDigitized] = useState<DigitizeApproval>()
@@ -67,15 +67,15 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
   const schema = source === 'json' && imported.kind === 'ready' ? imported : undefined
   const selectedTemplate = source === 'template' ? template : undefined
   const aiProposal = source === 'ai' ? generated : undefined
-  const pdfProposal = source === 'pdf' ? digitized : undefined
+  const digitizeApproval = source === 'digitize' ? digitized : undefined
   const digitizeKey = digitizeSessionKey(tenantId, userId, workspaceId)
   const formName = name ?? (duplicate ? fitTitle(t('forms.copyTitle', { title: duplicate.title }))
-    : schema?.suggestedTitle ?? fitTitle(selectedTemplate?.name ?? aiProposal?.transaction.label ?? pdfProposal?.proposal.transaction.label ?? ''))
+    : schema?.suggestedTitle ?? fitTitle(selectedTemplate?.name ?? aiProposal?.transaction.label ?? digitizeApproval?.proposal.transaction.label ?? ''))
   const title = formName.trim()
   // The request limit covers the UTF-8 envelope as well as the schema. `null` takes four bytes.
   const tooLarge = schema !== undefined
     && schema.bytes + new TextEncoder().encode(JSON.stringify({ title, workspaceId, from: { importSchema: null } })).byteLength - 4 > maxCreationBytes
-  const canCreate = !busy && Boolean(title && workspaceId) && (source === 'blank' || schema !== undefined && !tooLarge || selectedTemplate !== undefined || aiProposal !== undefined || pdfProposal !== undefined)
+  const canCreate = !busy && Boolean(title && workspaceId) && (source === 'blank' || schema !== undefined && !tooLarge || selectedTemplate !== undefined || aiProposal !== undefined || digitizeApproval !== undefined)
 
   async function importFile(file: File | undefined) {
     const attempt = ++importAttempt.current
@@ -91,7 +91,7 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
     setImported({ kind: 'ready', schema: parsed, bytes, fileName: file.name, suggestedTitle })
   }
 
-  return <Dialog.Content className={source === 'template' || source === 'ai' || source === 'pdf' ? 'grid gap-3 [inline-size:min(64rem,calc(100%-2rem))]!' : 'grid gap-3'}
+  return <Dialog.Content className={source === 'template' || source === 'ai' || source === 'digitize' ? 'grid gap-3 [inline-size:min(64rem,calc(100%-2rem))]!' : 'grid gap-3'}
     onPointerDownOutside={event => event.preventDefault()} onEscapeKeyDown={event => { if (busy) event.preventDefault() }}
     onOpenAutoFocus={event => { event.preventDefault(); nameInput.current?.focus() }}>
     <Dialog.Title>{t(duplicate ? 'forms.duplicate' : 'forms.new')}</Dialog.Title>
@@ -108,12 +108,12 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
       } else if (selectedTemplate) {
         const request = { ...input, templateId: selectedTemplate.id }
         void run(async () => onCreated(await client.createTemplateForm(request, keyFor(request))))
-      } else if (aiProposal || pdfProposal) {
+      } else if (aiProposal || digitizeApproval) {
         void run(async () => {
           try {
             let form: FormMetadata
-            if (pdfProposal) {
-              const request = { ...input, jobId: pdfProposal.jobId }
+            if (digitizeApproval) {
+              const request = { ...input, jobId: digitizeApproval.jobId }
               form = await client.createFormFromDigitize(request, keyFor(request))
               forgetDigitizeJob(digitizeKey)
             } else if (aiProposal) {
@@ -135,11 +135,11 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
       {!duplicate && <><Field label={<span id={sourceLabel}>{t('forms.startFrom')}</span>}>{control => <RadioGroup {...control}
         aria-labelledby={sourceLabel} appearance="buttons" value={source} disabled={busy}
         options={[{ value: 'blank', label: t('forms.blank') }, ...(canReadTemplates ? [{ value: 'template', label: t('forms.templateGallery') }] : []),
-          ...(canUseAi ? [{ value: 'ai', label: t('forms.withAi') }, { value: 'pdf', label: t('forms.digitizeSource') }] : []), { value: 'json', label: t('forms.importJson') }]}
+          ...(canUseAi ? [{ value: 'ai', label: t('forms.withAi') }, { value: 'digitize', label: t('forms.digitizeSource') }] : []), { value: 'json', label: t('forms.importJson') }]}
         onValueChange={value => {
           setGenerated(undefined)
           setDigitized(undefined)
-          setSource(value === 'json' || value === 'template' || value === 'ai' || value === 'pdf' ? value : 'blank')
+          setSource(value === 'json' || value === 'template' || value === 'ai' || value === 'digitize' ? value : 'blank')
         }} />}</Field>
       {source === 'template' && <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
         <TemplateGallery selected={selectedTemplate} onSelect={setTemplate} disabled={busy} />
@@ -171,7 +171,7 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
       {source === 'ai' && <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
         <AiGeneration key={workspaceId ?? 'no-workspace'} workspaceId={workspaceId} disabled={busy} onApproval={setGenerated} />
       </Suspense>}
-      {source === 'pdf' && <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
+      {source === 'digitize' && <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
         <DigitizeDialog key={digitizeKey ?? workspaceId ?? 'no-workspace'} workspaceId={workspaceId} storageKey={digitizeKey}
           disabled={busy} onApproval={setDigitized} />
       </Suspense>}
