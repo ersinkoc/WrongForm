@@ -68,6 +68,7 @@ import { createWorkflowReviews } from './services/workflow/review.js'
 import { createWorkflowRuntime } from './services/workflow/runtime.js'
 import { createWorkflowStepInvocation } from './services/workflow/step-execution.js'
 import { registerWorkflowCoreTriggers } from './services/workflow/triggers.js'
+import { createWorkflowActionIssuer } from './services/workflow/action-token.js'
 import { createWorkflowActionRoutes } from './services/workflow/action-links.js'
 import { createWorkflowTrackingRoute } from './services/workflow/tracking.js'
 import { createWorkflowSimulationRoute } from './services/workflow/simulate.js'
@@ -145,6 +146,7 @@ import { registerTenantInvitationDelivery } from './services/tenancy/invitation-
 import { createFormEmailRenderer } from './services/notify/form-email.js'
 import { createFormEmailSender, createSmtpRelayPolicy } from './services/notify/form-email-delivery.js'
 import { registerSubmissionReceiptDelivery } from './services/notify/receipt-delivery.js'
+import { registerWorkflowActionDelivery } from './services/notify/workflow-action-delivery.js'
 import { registerSubmissionCorrectionDelivery } from './services/notify/correction-delivery.js'
 import { registerTeamNotificationDelivery } from './services/notify/team-delivery.js'
 import { createSubmissionNotificationsRoute } from './services/notify/delivery-summary.js'
@@ -349,6 +351,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     registerTeamNotificationDelivery({
       consumers, secretKeys, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail,
     })
+    registerWorkflowActionDelivery({ consumers, masterKey, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
     registerWorkflowCoreTriggers(consumers, kernel.registries)
     registerWorkflowNotifications(consumers)
     registerWorkflowWorkRequests(consumers, queue)
@@ -391,7 +394,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       }), database),
       startWorkflowWork: () => startWorkflowWorkQueue(queue, createWorkflowRuntime({
         outbox, registries: kernel.registries, assign: assignWorkflowTask, invoke: invokeWorkflowStep,
-        prepareReview: createWorkflowReviews(kernel, masterKey),
+        prepareReview: createWorkflowReviews(kernel, masterKey), issueExternalAction: createWorkflowActionIssuer(masterKey),
       }), () => hookLogger.error({}, 'Workflow worker operation failed')),
       startResponseExport: () => startResponseExportWorker(queue, createResponseExportJob({ database, kernel, storage,
         progress: config.database.poolSize > 1, report: stage => hookLogger.warn({ stage }, 'Export cleanup failed') }),

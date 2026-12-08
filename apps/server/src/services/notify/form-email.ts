@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { escapeHtml, template } from '@oxog/strkit'
 import { v } from '@oxog/vld'
+import { workflowActionDecisionSchema } from '@wrongform/kernel'
 
 const publicUrl = v.string().max(2048).refine(value => {
   const parsed = URL.parse(value)
@@ -26,11 +27,17 @@ const input = v.discriminatedUnion('template', [
   v.strictObject({ ...numberedFields, template: v.literal('form-team'), inboxUrl: publicUrl }),
   v.strictObject({ ...commonFields, template: v.literal('form-correction'), number: numberedFields.number, editUrl: publicUrl }),
   v.strictObject({ ...commonFields, template: v.literal('export-ready'), inboxUrl: publicUrl }),
+  v.strictObject({ ...commonFields, template: v.literal('workflow-approval'), number: numberedFields.number, actionUrl: publicUrl,
+    decisions: v.array(workflowActionDecisionSchema).min(1).max(3) }),
 ])
 
 type FormEmailInput = v.infer<typeof input>
-const kinds = ['form-receipt', 'form-team', 'form-correction', 'export-ready'] as const
+const kinds = ['form-receipt', 'form-team', 'form-correction', 'export-ready', 'workflow-approval'] as const
 const languages = ['en', 'tr'] as const
+const approvalLabels = {
+  en: { approved: 'Approve', rejected: 'Reject', changes_requested: 'Request changes' },
+  tr: { approved: 'Onayla', rejected: 'Reddet', changes_requested: 'Düzeltme iste' },
+} as const
 type Assets = { readonly subject: string; readonly text: string; readonly html: string }
 
 const readTemplate = (name: string) => readFile(new URL('./templates/' + name, import.meta.url), 'utf8')
@@ -61,14 +68,21 @@ export async function createFormEmailRenderer() {
     const trackingUrl = message.template === 'form-receipt' ? message.trackingUrl : undefined
     const trackingLabel = language === 'tr' ? 'Yanıtı takip et' : 'Track response'
     const tracking = trackingUrl ? `<p style="margin:20px 0 0;"><a href="${escapeHtml(trackingUrl)}" rel="noreferrer">${trackingLabel}</a></p>` : ''
-    const content = template(source.html, escaped) + tracking
+    const actions = message.template === 'workflow-approval' ? message.decisions.map(decision => {
+      const url = new URL(message.actionUrl)
+      url.searchParams.set('d', decision)
+      return { label: approvalLabels[language][decision], url: url.href }
+    }) : []
+    const links = actions.map(({ label, url }) => `<p style="margin:12px 0;"><a href="${escapeHtml(url)}" rel="noreferrer">${label}</a></p>`).join('')
+    const content = template(source.html, escaped) + tracking + links
     const logo = brand.logoUrl ? `<img src="${escapeHtml(brand.logoUrl)}" alt="" width="44" height="44" style="vertical-align:middle;border-radius:8px;margin-right:10px;">` : ''
     const labels = answers.map(({ label, value }) =>
       `<p style="margin:0 0 12px;"><strong>${escapeHtml(label)}</strong><br><span style="white-space:pre-wrap;">${escapeHtml(value)}</span></p>`,
     )
     return {
       subject: template(source.subject, data).replace(/[\r\n\0]+/gu, ' ').trim(),
-      text: [template(source.text, data).trim(), ...(trackingUrl ? [trackingLabel + ': ' + trackingUrl] : []), ...answers.map(({ label, value }) => label + ': ' + value)].join('\n\n'),
+      text: [template(source.text, data).trim(), ...(trackingUrl ? [trackingLabel + ': ' + trackingUrl] : []),
+        ...actions.map(({ label, url }) => label + ': ' + url), ...answers.map(({ label, value }) => label + ': ' + value)].join('\n\n'),
       html: template(frame, { language, brand: escapeHtml(brand.name), primary: brand.primary ?? '#1e40af', logo, content,
         answers: labels.length ? '<div style="border-top:1px solid #dce3ed;margin-top:24px;padding-top:16px;">' + labels.join('') + '</div>' : '' }).trim(),
     }

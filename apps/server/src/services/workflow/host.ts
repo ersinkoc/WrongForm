@@ -19,8 +19,9 @@ const internalStepTypes = new Set([
 ])
 
 const memberAssignee = v.object({ kind: v.enum(['user', 'role', 'expr', 'dataset']) })
+const approvalAssignee = v.union([memberAssignee, v.object({ kind: v.literal('email') })])
 const basicSla = v.object({ escalate: v.object({ to: memberAssignee }).exactOptional() }).exactOptional()
-const memberApproval = v.object({ assignees: v.array(memberAssignee).min(1), editableKeys: v.array(dataKeySchema).exactOptional(), sla: basicSla })
+const memberApproval = v.object({ assignees: v.array(approvalAssignee).min(1), editableKeys: v.array(dataKeySchema).exactOptional(), sla: basicSla })
 const verifiedReview = v.object({ sla: v.object({ escalate: v.never().exactOptional() }).exactOptional() })
 const memberTask = v.object({ assignee: memberAssignee, sla: basicSla })
 

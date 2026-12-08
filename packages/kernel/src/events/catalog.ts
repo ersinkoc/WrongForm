@@ -140,6 +140,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'core.notify_receipt_pdf_requested': v.strictObject({ documentId: nonEmpty }),
   'core.document_bulk_requested': v.strictObject({}),
   'core.workflow.advance_requested': v.strictObject({ inputKey: nonEmpty }),
+  'core.workflow.action_email_requested': v.strictObject({}),
   'core.workflow.step_requested': v.strictObject({ tokenId: nonEmpty, stepId: nonEmpty, retry: workflowWorkRetrySchema.exactOptional() }),
   'core.workflow.timer_requested': v.strictObject({ tokenId: nonEmpty, name: nonEmpty, at: v.iso.datetime({ offset: true }), retry: workflowWorkRetrySchema.exactOptional() }),
   'workflow.published': v.strictObject({ formId: nonEmpty, version: versionSchema }),

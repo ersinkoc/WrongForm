@@ -57,7 +57,7 @@ async function locate(database: Pick<DatabasePools, 'withPlatform'>, { params, c
 }
 type ActionOwner = Awaited<ReturnType<typeof locate>>
 
-async function loadAction(tx: SqlExecutor, { tenantId, runId, taskId, digest }: ActionOwner, lock: boolean) {
+export async function loadAction(tx: SqlExecutor, { tenantId, runId, taskId, digest }: ActionOwner, lock: boolean) {
   const [stored] = await tx.query(`
     SELECT task.token_id AS "tokenId", task.step_id AS "stepId", s.id AS "submissionId", s.number::text AS number,
       least(task.action_token_expires_at, task.due_at) AS "expiresAt", task.spec, f.title AS "formTitle"

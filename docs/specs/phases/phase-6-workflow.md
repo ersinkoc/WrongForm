@@ -222,7 +222,7 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 
 ### 2.8 E-postadan aksiyon
 
-- Her görev için tek kullanımlık `action_token` (görev süresi boyunca geçerli); e-postada karar düğmeleri `/a/:token?d=approved` gibi linkler.
+- Dış onay görevinin tek kullanımlık `action_token` bağlantısı görev son tarihine kadar ve en çok yedi gün geçerlidir. E-postada karar düğmeleri `/a/:token?d=approved` gibi linkler. Bkz. [ADR 0779](../../adr/0779-external-approval-email.md).
 - **GET asla işlem yapmaz:** sayfa submission özetini (akış adımında `summaryKeys` ile seçilen alanlar; sensitive alanlar gösterilmez), karar seçimini ve yorum kutusunu gösterir; işlem `POST` ile (CSRF token'lı form). Bu, e-posta güvenlik tarayıcılarının linkleri otomatik ziyaret etmesine karşı zorunludur.
 - Dış onaycılar (`email`) için tek yol budur; hesaplı kullanıcılar da kullanabilir (oturum gerekmez, token yeterli; tenant ayarıyla "hesaplı kullanıcılar için giriş zorunlu" açılabilir).
 
@@ -531,6 +531,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Referans: §2.8, 07-api §4.9 ve ADR 0778
 - Dosyalar: aksiyon rotası, katılımcı arayüzü, görev migration'ı ve bütünleşme testi
 - Kabul kriterleri: GET başlık, izinli kararlar ve kısa ömürlü istek kanıtı verir. GET ve hatalı POST görevi tüketmez. Geçerli POST tek iş kapsamında tamamlama kaydı ve akış girdisi yazar. Tekrar, iptal ve geçmiş süre reddedilir. Yanıt değerleri görünmez.
+
+### P6-T06b — Açık dış onay görevine e-posta bağlantısı gönder
+- [x] Durum
+- Bağımlılık: P6-T06a, P6-T04b
+- Referans: §2.8, 07-api §4.9 ve ADR 0779
+- Dosyalar: işçi, alıcı ve görev bağlamı, olay kataloğu, e-posta şablonu, SMTP eklentisi ve bütünleşme testi
+- Kabul kriterleri: Yayımlanmış onaya açıkça yazılan e-posta hedefi aynı görevten türetilen tek onay bağlantısını alır. Bağlantı ve adres olay verisine yazılmaz. Görev iptal edilmiş, tamamlanmış veya süresi bitmişse gönderim atlanır. Gelen e-postadaki bağlantıyla izinli karar alınır.
 
 ### P6-T07 — Bildirimler ve tercihler
 - [ ] Durum

@@ -3,6 +3,7 @@ import { newId, WfError } from '@wrongform/kernel'
 import type { Outbox, OutboxTransaction, WorkflowTaskRecord, WrongformKernel } from '@wrongform/kernel'
 import { workflowDefinitionSchema, workflowRunStateSchema } from '@wrongform/workflow-engine'
 import type { RunState, RunToken, StepResult, TaskSpec, WorkflowStep } from '@wrongform/workflow-engine'
+import type { IssueWorkflowAction } from './action-token.js'
 import { advanceWorkflowRun } from './advance-job.js'
 import type { RunScope } from './advance-job.js'
 import { workflowStepDeferred } from './deferred.js'
@@ -44,6 +45,7 @@ interface Operations {
   readonly registries: WrongformKernel['registries']
   readonly assign: Assign
   readonly prepareReview?: PrepareWorkflowReview
+  readonly issueExternalAction?: IssueWorkflowAction
   readonly now?: () => Date
   invoke(context: InvokeWorkflowStep): Promise<StepResult | undefined>
 }
@@ -74,7 +76,7 @@ export async function resultAlreadyQueued(tx: OutboxTransaction, scope: RunScope
   return Boolean(existing)
 }
 
-export function createWorkflowRuntime({ outbox, registries, assign, prepareReview, invoke, now = () => new Date() }: Operations) {
+export function createWorkflowRuntime({ outbox, registries, assign, prepareReview, issueExternalAction, invoke, now = () => new Date() }: Operations) {
   return async (work: WorkflowWork, signal: AbortSignal): Promise<void> => {
     const { tenantId, runId } = work
     const scope = { tenantId, runId }
@@ -107,7 +109,8 @@ export function createWorkflowRuntime({ outbox, registries, assign, prepareRevie
                   reviews.set(task, review)
                   continue
                 }
-                const assigned = await assign(tx, { ...scoped, workspaceId: response.workspaceId }, task, token.stepId, source => env.evaluate(source, state), token.enteredAt)
+                const resolved = await assign(tx, { ...scoped, workspaceId: response.workspaceId }, task, token.stepId, source => env.evaluate(source, state), token.enteredAt)
+                const assigned = resolved.filter(recipient => recipient.type !== 'email' || (task.kind === 'approval' && issueExternalAction))
                 if (assigned.length === 0) return { kind: 'stepFailed', tokenId: token.id, reason: 'workflow.no_assignees' }
                 assignments.set(task, assigned.filter(({ type, id }) => {
                   const key = type + ':' + id
@@ -122,7 +125,7 @@ export function createWorkflowRuntime({ outbox, registries, assign, prepareRevie
             }
             return input
           },
-          persist(_sql, scoped, effects) {
+          persist(_sql, scoped, effects, at) {
             return persistWorkflowEffects(tx, scoped, effects, task => assignments.get(task) ?? [], async outcome => {
               const status = current.definition.settings.endStatus?.[outcome]
               if (status === undefined) return
@@ -134,7 +137,7 @@ export function createWorkflowRuntime({ outbox, registries, assign, prepareRevie
               }
             }, async (taskId, task) => {
               await reviews.get(task)?.persist(taskId)
-            })
+            }, issueExternalAction && ((taskId, dueAt) => issueExternalAction(scoped.tenantId, taskId, at, dueAt)))
           },
         })
         return

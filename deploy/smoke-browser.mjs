@@ -483,6 +483,56 @@ try {
     }, { timeout: 15_000 }).toBe('cancelled')
     await page.getByRole('button', { name: 'Refresh runs', exact: true }).click()
     await page.getByText('Cancelled', { exact: true }).waitFor()
+    if (mailbox) {
+      step = 'publish a workflow for an outside email approver'
+      const recipient = 'external-approval@example.test'
+      const collection = '/api/v1/forms/' + form.id + '/workflows'
+      const draft = await page.request.post(new URL(collection, origin).href, {
+        data: { name: 'External approval fixture' }, headers: { 'X-WF-CSRF': csrf },
+      })
+      expect(draft.status()).toBe(201)
+      const created = await draft.json()
+      const path = collection + '/' + created.id
+      const updated = await page.request.put(new URL(path, origin).href, {
+        data: { name: 'External approval fixture', draft: {
+          version: 1, start: 'st_outside', trigger: { kind: 'manual' },
+          steps: { st_outside: { id: 'st_outside', type: 'workflow-core-steps/approval', name: { en: 'Review expense' },
+            config: { assignees: [{ kind: 'email', email: recipient }], mode: 'any', requireComment: 'never', allowDelegate: false },
+            transitions: [{ on: '*', to: '$end' }] } },
+          settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } },
+        } }, headers: { 'X-WF-CSRF': csrf, 'If-Match': draft.headers().etag },
+      })
+      expect(updated.status()).toBe(200)
+      await post(path + '/publish', {}, { 'If-Match': updated.headers().etag })
+      const run = await post(responsePath + '/workflow-runs', { workflowId: created.id })
+      step = 'receive the private approval link over SMTP'
+      let approvalPath
+      await expect.poll(async () => {
+        const { messages } = await (await fetch(new URL('/api/v1/messages', mailbox), { signal: AbortSignal.timeout(3_000) })).json()
+        const message = messages.find(candidate => candidate.To.some(address => address.Address === recipient))
+        if (!message) return false
+        const { Text } = await (await fetch(new URL('/api/v1/message/' + encodeURIComponent(message.ID), mailbox),
+          { signal: AbortSignal.timeout(3_000) })).json()
+        expect(Text).not.toContain('Reviewed note')
+        approvalPath = Text.match(/\/a\/[A-Za-z0-9_-]{43}\?d=approved/u)?.[0]
+        return typeof approvalPath === 'string'
+      }, { timeout: 20_000 }).toBe(true)
+      step = 'approve as an outside visitor using the mailed link'
+      const visitor = await browser.newPage({ locale: 'en-US' })
+      try {
+        await visitor.goto(new URL(approvalPath, origin).href)
+        await expect(visitor.getByRole('heading', { name: 'Review expense', exact: true })).toBeVisible()
+        await expect(visitor.getByRole('combobox', { name: 'Decision', exact: true })).toHaveText('Approve')
+        const before = await page.request.get(new URL(responsePath + '/workflow-runs', origin).href)
+        expect((await before.json()).runs.find(entry => entry.id === run.id)?.status).toBe('waiting')
+        await visitor.getByRole('button', { name: 'Submit decision', exact: true }).click()
+        await expect(visitor.getByRole('status')).toHaveText('Decision submitted.')
+        await expect.poll(async () => {
+          const result = await page.request.get(new URL(responsePath + '/workflow-runs', origin).href)
+          return (await result.json()).runs.find(entry => entry.id === run.id)?.status
+        }, { timeout: 15_000 }).toBe('completed')
+      } finally { await visitor.close() }
+    }
     step = 'read the completed task in the organization history'
     await page.goto(new URL('/admin/tasks', origin).href)
     await page.getByRole('button', { name: 'Completed', exact: true }).click()

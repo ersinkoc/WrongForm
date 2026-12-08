@@ -1,0 +1,3 @@
+{{ brand }}
+
+{{ formTitle }} formunun {{ number }} numaralı yanıtını inceleyin. Karar bağlantısını açın ve seçiminizi onay sayfasında kaydedin.

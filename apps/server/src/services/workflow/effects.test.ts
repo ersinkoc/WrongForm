@@ -40,7 +40,7 @@ test('inserts a scoped task and only closes its token on cancellation', async ()
     { kind: 'createTasks', tokenId: 'tok_1', tasks: [spec] }, { kind: 'cancelTasks', tokenId: 'tok_1' },
   ], assign)
   expect(assign).toHaveBeenCalledExactlyOnceWith(spec)
-  expect(tx.query.mock.calls[0]?.[1]).toEqual([expect.any(String), scope.tenantId, scope.runId, 'tok_1', 'st_task', 'task', 'user', 'assignee', { ...spec }, occurredAt])
+  expect(tx.query.mock.calls[0]?.[1]).toEqual([expect.any(String), scope.tenantId, scope.runId, 'tok_1', 'st_task', 'task', 'user', 'assignee', { ...spec }, occurredAt, null, null])
   expect(tx.query.mock.calls.slice(1).map(call => call[1])).toEqual([[scope.tenantId, scope.runId, 'tok_1'], [scope.tenantId, scope.runId, 'tok_1']])
   expect(events).toEqual([
     { type: 'workflow.task.created', payload: { runId: scope.runId, stepId: 'st_task' },

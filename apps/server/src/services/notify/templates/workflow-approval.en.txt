@@ -1,0 +1,3 @@
+{{ brand }}
+
+Review response {{ number }} to {{ formTitle }}. Open a decision link and submit your choice on the approval page.

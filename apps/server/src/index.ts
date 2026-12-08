@@ -188,5 +188,7 @@ export { createWorkflowNotificationRoutes } from './services/notifications/route
 export { registerWorkflowNotifications } from './services/notifications/workflow.js'
 export { escalateWorkflowTask } from './services/workflow/escalation.js'
 
+export { createWorkflowActionIssuer } from './services/workflow/action-token.js'
+export { registerWorkflowActionDelivery } from './services/notify/workflow-action-delivery.js'
 export { createWorkflowActionRoutes } from './services/workflow/action-links.js'
 export { createWorkflowTrackingRoute } from './services/workflow/tracking.js'

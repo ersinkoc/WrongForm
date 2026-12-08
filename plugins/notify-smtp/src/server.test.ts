@@ -101,7 +101,7 @@ test('renders a localized contact code including its leading zero', async () => 
   })
 })
 
-test.each(['form-receipt', 'export-ready', 'form-correction'])('passes prepared %s content to SMTP with a single-line subject', async template => {
+test.each(['form-receipt', 'export-ready', 'form-correction', 'workflow-approval'])('passes prepared %s content to SMTP with a single-line subject', async template => {
   vi.clearAllMocks()
   const config = { url: 'smtp://mail.example.test', from: 'sender@example.test' }
   const context = { tenantId: 'tnt_fixture', signal: new AbortController().signal }

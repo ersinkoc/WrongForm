@@ -8,9 +8,9 @@ import {
 } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import {
-  assignWorkflowTask, createHttpApp, createWorkflowBatchApprovalRoute, createSessionAuthenticator, createWorkflowRuntime, createWorkflowTaskDecisionRoute, createWorkflowTaskListRoute, createWorkflowStepInvocation, registerWorkflowCoreTriggers, registerWorkflowWorkRequests, startWorkflowWorkQueue,
+  assignWorkflowTask, createHttpApp, createWorkflowActionIssuer, createWorkflowActionRoutes, createWorkflowBatchApprovalRoute, createSessionAuthenticator, createWorkflowRuntime, createWorkflowTaskDecisionRoute, createWorkflowTaskListRoute, createWorkflowStepInvocation, registerWorkflowCoreTriggers, registerWorkflowWorkRequests, startWorkflowWorkQueue,
   createDocumentRenderJob, createLocalStorage, createWorkflowDocumentAction, createFormEmailRenderer, enqueueWorkflowInput, createRespondentEditRoutes, createWorkflowNotificationPreferencesRoutes, createWorkflowNotificationRoutes, createWorkflowReviews, createWorkflowTrackingRoute,
-  registerSubmissionCorrectionDelivery, registerWorkflowNotifications, sessionCookies, writeWorkflowResponseMetadata,
+  registerSubmissionCorrectionDelivery, registerWorkflowActionDelivery, registerWorkflowNotifications, sessionCookies, writeWorkflowResponseMetadata,
 } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -351,7 +351,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
 }, 80_000)
 
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent correction closes its workflow task exactly once', async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent correction advances to one private external email approval', async () => {
   await withTestDatabase(async ({ pool, url }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 49)
@@ -361,6 +361,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent co
     const unverified = newId('sub')
     const workflowId = newId('wfl')
     const address = 'verified@example.test'
+    const external = 'approver@example.test'
     const note = 'Please correct the contact name.'
     const digest = '2'.repeat(64)
     const trackingToken = createOpaqueToken()
@@ -378,8 +379,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent co
         ($2,$3,$4,$5,2,'{"name":"Unverified"}','{}',$6,NULL,NULL)`, [submissionId, unverified, tenantId, formId, versionId, address, digest, digestOpaqueToken(trackingToken)])
     const publication = {
       version: 1, start: 'st_review', trigger: { kind: 'submission.created' },
-      steps: { st_review: { id: 'st_review', type: 'workflow-core-steps/review', name: { en: 'Review name' }, public: true,
-        config: { keys: ['name'], message: { en: note } }, transitions: [{ on: 'resubmitted', to: '$end' }] } },
+      steps: {
+        st_review: { id: 'st_review', type: 'workflow-core-steps/review', name: { en: 'Review name' }, public: true,
+          config: { keys: ['name'], message: { en: note } }, transitions: [{ on: 'resubmitted', to: 'st_approval' }] },
+        st_approval: { id: 'st_approval', type: 'workflow-core-steps/approval', name: { en: 'External approval' },
+          config: { mode: 'any', assignees: [{ kind: 'email', email: external }], allowDelegate: false, requireComment: 'never' },
+          transitions: [{ on: '*', to: '$end' }] },
+      },
       settings: { allowCancel: true, tracking: { enabled: true, showSteps: 'all' } },
     }
     await pool.query("INSERT INTO core.workflows (id, tenant_id, form_id, name, draft) VALUES ($1,$2,$3,'Review',$4::jsonb)",
@@ -406,12 +412,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent co
           secrets: { get: unused }, submissions: { get: unused, list: unused, addNote: unused, update: unused } },
       }))
       const mail = vi.fn<Parameters<typeof registerSubmissionCorrectionDelivery>[0]['send']>().mockResolvedValue(undefined)
-      registerSubmissionCorrectionDelivery({ consumers, masterKey, send: mail, publicUrl: 'https://forms.example.test',
-        render: await createFormEmailRenderer() })
+      const delivery = { consumers, masterKey, send: mail, publicUrl: 'https://forms.example.test', render: await createFormEmailRenderer() }
+      registerSubmissionCorrectionDelivery(delivery)
+      registerWorkflowActionDelivery(delivery)
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: masterKey }),
-        routes: [...createRespondentEditRoutes(database, current, undefined, invoke), createWorkflowTrackingRoute(database)],
+        routes: [...createRespondentEditRoutes(database, current, undefined, invoke), createWorkflowTrackingRoute(database),
+          ...createWorkflowActionRoutes(database, current, masterKey, invoke)],
       })
       registerWorkflowCoreTriggers(consumers, kernel.registries)
       registerWorkflowWorkRequests(consumers, queue)
@@ -419,7 +427,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent co
       try {
         await pool.query('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA pgboss TO wrongform_platform')
         const work = createWorkflowRuntime({ outbox, registries: kernel.registries, assign: assignWorkflowTask, invoke,
-          prepareReview: createWorkflowReviews(current, masterKey) })
+          prepareReview: createWorkflowReviews(current, masterKey), issueExternalAction: createWorkflowActionIssuer(masterKey) })
         const failure = vi.fn<(error: unknown) => void>()
         const stopWork = await startWorkflowWorkQueue(queue, async (job, signal) => {
           try {
@@ -465,6 +473,27 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent co
             expect((await save({ name: 'Corrected' })).status).toBe(200)
             expect((await save({ name: 'Replay' })).status).toBe(401)
             expect(await (await track()).json()).not.toHaveProperty('correctionPending')
+            await vi.waitFor(() => {
+              expect(failure).not.toHaveBeenCalled()
+              expect(report).not.toHaveBeenCalled()
+              expect(mail).toHaveBeenCalledTimes(2)
+            }, { timeout: 15_000, interval: 50 })
+            const approval = mail.mock.calls[1]?.[1]
+            expect(approval).toMatchObject({ to: external, data: {} })
+            expect(approval?.content?.text).not.toContain('Corrected')
+            const action = approval?.content?.text.match(/\/a\/([A-Za-z0-9_-]{43})\?d=approved/u)?.[1] ?? expect.unreachable('Expected an approval link')
+            const endpoint = 'https://forms.example.test/api/public/v1/actions/' + action
+            const overview = await app.fetch(new Request(endpoint))
+            expect(overview.status).toBe(200)
+            const { csrf } = v.object({ csrf: v.string() }).parse(await overview.json())
+            expect(await pool.query("SELECT payload->'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'core.workflow.action_email_requested'", [tenantId]))
+              .toEqual([{ data: {} }])
+            expect(await pool.query("SELECT action_token_hash AS hash FROM core.workflow_tasks WHERE tenant_id = $1 AND kind = 'approval'", [tenantId]))
+              .toEqual([{ hash: digestOpaqueToken(action) }])
+            const approvalResult = await app.fetch(new Request(endpoint, { method: 'POST',
+              headers: { origin: 'https://forms.example.test', 'content-type': 'application/json' },
+              body: JSON.stringify({ decision: 'approved', csrf }) }))
+            expect(approvalResult.status).toBe(204)
             await vi.waitFor(async () => {
               expect(await pool.query(`SELECT submission_id, status, state->>'failure' AS failure FROM core.workflow_runs
                 WHERE tenant_id = $1 ORDER BY submission_id`, [tenantId])).toEqual(expect.arrayContaining([
@@ -483,7 +512,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent co
       } finally { await queue.close() }
     })
   })
-}, 38_000)
+}, 55_000)
 
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('published workflow resumes its private PDF job after redelivery and checks publisher permissions', async () => {
