@@ -77,7 +77,7 @@ interface KmsProviderDef {
 
 Çözülmüş DEK'ler süreç belleğinde en fazla 5 dk tutulur; BYOK anahtarı iptal edilirse tenant verisi okunamaz hale gelir (kasıtlı davranış, dokümante edilir).
 
-Yerel eklentinin `local` sağlayıcısı ana makine tarafından türetilen 32 baytlık KEK ile sürümlü AES-GCM zarfı oluşturur. Zarf, tam anahtar başvurusunu doğrular. Önceki `master:vN` biçimini kurulum anahtar halkası açmaya devam eder. Bkz. [ADR 0933](../../adr/0933-local-kms-provider-envelope.md). Varsayılan Docker dağıtımı bu sağlayıcıyı çekirdek eklenti olarak paketler. Bkz. [ADR 0953](../../adr/0953-local-kms-distribution.md).
+Yerel eklentinin `local` sağlayıcısı ana makine tarafından türetilen 32 baytlık KEK ile sürümlü AES-GCM zarfı oluşturur. Zarf, tam anahtar başvurusunu doğrular. Önceki `master:vN` biçimini kurulum anahtar halkası açmaya devam eder. Bkz. [ADR 0933](../../adr/0933-local-kms-provider-envelope.md). Varsayılan Docker dağıtımı bu sağlayıcıyı çekirdek eklenti olarak paketler. Bkz. [ADR 0953](../../adr/0953-local-kms-distribution.md). Güvenilir yerel sağlayıcı, sunucu için `master:vN` zarflarını aynı anahtar ve doğrulama verisiyle okuyup yazabilir. Bkz. [ADR 0957](../../adr/0957-compatible-local-response-key-provider.md).
 
 ### 2.4 Değiştirilemez audit
 
@@ -1008,6 +1008,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Referans: §2.3, ADR 0933, ADR 0953
 - Dosyalar: dağıtım bağımlılıkları, kurulum kilidi, çekirdek eklenti listesi ve paket sınamaları
 - Kabul kriterleri: Standart üretim paketi `kms-local` eklentisini getirir. Temiz kurulum `kms-local` eklentisini ek izin olmadan kaydeder. Eski anahtar biçimiyle şifrelenmiş yanıtlar açılmaya devam eder.
+
+### P7-T07e — Yerel KMS sağlayıcısını mevcut yanıt anahtarı biçiminde kullan
+- [ ] Durum
+- Bağımlılık: P7-T07a, P7-T07d
+- Referans: §2.3, 03 §10, ADR 0931, ADR 0933, ADR 0957
+- Dosyalar: yerel KMS uyumluluğu, çekirdek yanıt anahtarı halkası, sunucu bağlama ve sınamalar
+- Kabul kriterleri: Yalnız doğrulanan hazır çekirdek `kms-local` sağlayıcısı sarma ve açma için çağrılır. Sağlayıcıyla oluşturulan `master:vN` zarfını önceki anahtar halkası açar. Sağlayıcı önceki zarfı açar. Yanlış kuruluş, yanlış sürüm ve değiştirilmiş zarf reddedilir. CLI ve önceki uygulama sürümü aynı kayıtları okuyabilir.
 
 ### P7-T08 — Audit hash zinciri ve yerel JSONL doğrulaması
 - [x] Durum

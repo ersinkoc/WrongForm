@@ -328,9 +328,6 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     if (httpOptions === undefined) throw new WfError('validation.server_http', 'HTTP mode requires the admin and browser distributions')
     const masterKey = Buffer.from(config.masterKey, 'base64')
     const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
-    const responseKeys = new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }]))
-    const responseValues = createProtectedResponseValues(responseKeys, createPrivacySubjectHash(masterKey))
-    const protectedFiles = createProtectedFileContent(responseKeys)
     const { sessionTtlHours, mfaRequiredForPlatformAdmins, trustedProxies } = config.security
     const sessions = createIdentitySessions(database, { masterKey, sessionTtlHours, mfaRequiredForPlatformAdmins })
     const automaticSmtp = !options.platformNotify && !options.platformNotificationChannel
@@ -360,6 +357,13 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       ...(options.development !== undefined && { development: options.development }),
     })
     startedKernel = kernel
+    const keyRing = new ResponseKeyRing(1, [{ version: 1, key: masterKey }])
+    const useLocalProvider = config.plugins.some(plugin => plugin.id === 'kms-local' && plugin.trust === 'core')
+      && kernel.plugins.status('kms-local')?.state === 'ready'
+    const provider = useLocalProvider ? kernel.registries.kmsProviders.get('kms-local/local') : undefined
+    const responseKeys = new TenantResponseKeyStore(provider ? keyRing.withProvider(provider) : keyRing)
+    const responseValues = createProtectedResponseValues(responseKeys, createPrivacySubjectHash(masterKey))
+    const protectedFiles = createProtectedFileContent(responseKeys)
     const { platformNotify, platformNotificationsAvailable } = kernel
     const phoneDelivery = options.respondentPhoneVerification ?? kernel.platformSms
     if (smsChannel) options.logWriter?.info({ channel: smsChannel.name }, 'Form SMS channel configured')

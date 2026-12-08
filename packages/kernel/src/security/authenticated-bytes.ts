@@ -9,8 +9,8 @@ const headerSize = 1 + nonceSize + tagSize
 const tagOffset = 1 + nonceSize
 const algorithm = 'aes-256-gcm'
 
-export function isAesGcmCiphertext(value: Uint8Array): boolean {
-  return value.length >= headerSize && value[0] === aesGcmFormat
+export function isAesGcmCiphertext(value: Uint8Array, plaintextSize?: number): boolean {
+  return value[0] === aesGcmFormat && (plaintextSize === undefined ? value.length >= headerSize : value.length === headerSize + plaintextSize)
 }
 
 export function encryptAesGcm(key: KeyObject, associatedData: Uint8Array, value: Uint8Array): Buffer {

@@ -1,5 +1,7 @@
+import { v } from '@oxog/vld'
 import { expect, test } from 'vitest'
 import { newId } from '../ids.js'
+import type { SqlExecutor } from '../db/pools.js'
 import { decryptRespondentDraftValues, decryptResponseValues, decryptVerifiedRespondentContact, encryptRespondentDraftValues, encryptResponseValues, encryptVerifiedRespondentContact, generateResponseDataKey, ResponseKeyRing } from './envelope.js'
 
 const address = { tenantId: newId('tnt'), submissionId: newId('sub'), version: 3 }
@@ -74,4 +76,43 @@ test('binds a verified contact to the channel and keeps its envelope separate fr
     expect(() => decryptVerifiedRespondentContact(key, mismatch, encrypted)).toThrow(expect.objectContaining({ code: 'encryption.invalid_ciphertext' }))
   }
   expect(() => decryptRespondentDraftValues(key, contact, encrypted)).toThrow(expect.objectContaining({ code: 'encryption.invalid_ciphertext' }))
+})
+
+test('delegates existing response key envelopes and clears the provider’s temporary wrapping key', async () => {
+  const ring = new ResponseKeyRing(2, [first, second])
+  const scope = { tenantId: address.tenantId, version: 3 }
+  const dek = generateResponseDataKey()
+  const old = new ResponseKeyRing(1, [first]).wrap(scope, dek)
+  const configSchema = v.strictObject({ key: v.custom<Uint8Array>(value => value instanceof Uint8Array && value.length === 32),
+    legacyScope: v.strictObject({ tenantId: v.string(), version: v.number() }) })
+  const copies: Uint8Array[] = []
+  const tx: SqlExecutor = { query() { throw new Error('No database query expected') } }
+  const provider = {
+    configSchema,
+    async wrap(key: Uint8Array, config: unknown, ref: string) {
+      const { key: wrapping, legacyScope } = configSchema.parse(config)
+      expect(ref).toBe('master:v2')
+      expect(legacyScope).toEqual(scope)
+      expect(wrapping).not.toEqual(second.key)
+      copies.push(wrapping)
+      return ring.wrap(legacyScope, key).wrappedKey
+    },
+    async unwrap(wrappedKey: Uint8Array, config: unknown, ref: string) {
+      const { key: wrapping, legacyScope } = configSchema.parse(config)
+      copies.push(wrapping)
+      return ring.unwrap(legacyScope, { kekRef: ref, wrappedKey })
+    },
+  }
+  const delegated = ring.withProvider(provider)
+  const copied = await delegated.wrap(scope, dek, tx)
+  expect(ring.unwrap(scope, copied)).toEqual(dek)
+  await expect(delegated.unwrap(scope, old, tx)).resolves.toEqual(dek)
+  await expect(delegated.unwrap({ ...scope, version: 4 }, copied, tx)).rejects.toMatchObject({ code: 'kms.unavailable' })
+  await expect(delegated.unwrap(scope, { ...copied, kekRef: 'master:v3' }, tx)).rejects.toMatchObject({ code: 'encryption.key_unavailable' })
+  expect(copies).toHaveLength(3)
+  expect(copies.every(key => key.every(byte => byte === 0))).toBe(true)
+  const broken = ring.withProvider({ ...provider, async wrap() { throw new Error('Private provider error') } })
+  await expect(broken.wrap(scope, dek, tx)).rejects.toMatchObject({ code: 'kms.unavailable', message: 'The response key provider is unavailable' })
+  const malformed = ring.withProvider({ ...provider, async wrap() { return new Uint8Array([1, 0]) } })
+  await expect(malformed.wrap(scope, dek, tx)).rejects.toMatchObject({ code: 'kms.unavailable' })
 })

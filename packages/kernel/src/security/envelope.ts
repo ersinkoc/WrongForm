@@ -1,12 +1,14 @@
 import { createSecretKey, hkdfSync, randomBytes } from 'node:crypto'
 import type { KeyObject } from 'node:crypto'
 import { v } from '@oxog/vld'
+import type { KmsProviderDef } from '@wrongform/plugin-sdk'
 import { formValuesSchema } from '@wrongform/schema'
 import type { FormValues } from '@wrongform/schema'
 import { tenantIdSchema } from '../db/tenant.js'
 import { WfError } from '../errors.js'
 import { aesGcmFormat, aesGcmKeySize, decryptAesGcm, encryptAesGcm, isAesGcmCiphertext } from './authenticated-bytes.js'
 import type { MasterKey } from './secrets.js'
+import type { ResponseKeyProtector } from './response-key-store.js'
 
 const version = v.number().int().min(1).max(2_147_483_647)
 const keyScope = v.object({ tenantId: tenantIdSchema, version })
@@ -101,12 +103,45 @@ export class ResponseKeyRing {
 
   unwrap(scope: DataKeyScope, wrapped: WrappedResponseKey): Uint8Array {
     const address = checkedScope(keyScope, scope)
-    const revision = Number(masterRef.exec(wrapped.kekRef)?.[1])
-    const key = this.#keys.get(revision)
-    if (!key) throw new WfError('encryption.key_unavailable', 'The response key encryption version is unavailable')
+    const { revision, key } = this.#wrappingKey(wrapped.kekRef)
     const decoded = open(key, keyAad(address, revision), wrapped.wrappedKey)
     checkDataKey(decoded)
     return decoded
+  }
+
+  withProvider(provider: Pick<KmsProviderDef, 'configSchema' | 'wrap' | 'unwrap'>): ResponseKeyProtector {
+    return {
+      wrap: async (scope, key) => {
+        checkDataKey(key)
+        const address = checkedScope(keyScope, scope)
+        const kekRef = `master:v${this.activeVersion}`
+        const wrappedKey = await this.#withProviderKey(provider, address, this.#active, config => provider.wrap(key, config, kekRef))
+        if (!(wrappedKey instanceof Uint8Array) || !isAesGcmCiphertext(wrappedKey, aesGcmKeySize)) {
+          throw new WfError('kms.unavailable', 'The response key provider is unavailable')
+        }
+        return { kekRef, wrappedKey }
+      },
+      unwrap: async (scope, wrapped) => {
+        const address = checkedScope(keyScope, scope)
+        const { key } = this.#wrappingKey(wrapped.kekRef)
+        return this.#withProviderKey(provider, address, key, config => provider.unwrap(wrapped.wrappedKey, config, wrapped.kekRef))
+      },
+    }
+  }
+
+  #wrappingKey(reference: string) {
+    const revision = Number(masterRef.exec(reference)?.[1])
+    const key = this.#keys.get(revision)
+    if (!key) throw new WfError('encryption.key_unavailable', 'The response key encryption version is unavailable')
+    return { revision, key }
+  }
+
+  async #withProviderKey<T>(provider: Pick<KmsProviderDef, 'configSchema'>, legacyScope: DataKeyScope, wrappingKey: KeyObject,
+    use: (config: unknown) => Promise<T>): Promise<T> {
+    const key = wrappingKey.export()
+    try { return await use(provider.configSchema.parse({ key, legacyScope })) }
+    catch { throw new WfError('kms.unavailable', 'The response key provider is unavailable') }
+    finally { key.fill(0) }
   }
 }
 
