@@ -166,6 +166,7 @@ import { createScimProvisioningOptionsRoutes } from './services/identity/scim-pr
 import { createScimRoleSettingsRoutes } from './services/identity/scim-role-settings.js'
 import { createTenantScriptRoutes } from './services/scripts/draft-routes.js'
 import { createScimCredentialSettingsRoutes } from './services/identity/scim-credential-settings.js'
+import { createResponseKeyCheckRoute } from './services/submissions/response-key-check.js'
 import { createTenantPasswordPolicyRoutes } from './services/identity/tenant-password-policy.js'
 import { createTenantSessionSettingsRoutes } from './services/identity/tenant-session-settings.js'
 import { createTenantApiKeyPolicyRoutes } from './services/identity/tenant-api-key-policy.js'
@@ -582,7 +583,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createExportScheduleRoutes({ kernel, clock: queue, storageAvailable: storage !== undefined }),
           ...createTenantRetentionPolicyRoutes(kernel, responseRetentionMaxDays),
           ...createTenantSettingsRoutes({ kernel }), ...createTenantNetworkSettingsRoutes(kernel, sessionTtlHours), ...createTenantApiKeyPolicyRoutes(kernel, sessionTtlHours), ...createTenantSessionSettingsRoutes(kernel, sessionTtlHours),
-          ...createTenantPasswordPolicyRoutes(kernel, sessionTtlHours), ...createTenantSmtpRoutes(kernel, requireSmtpRelay),
+          ...createTenantPasswordPolicyRoutes(kernel, sessionTtlHours), createResponseKeyCheckRoute(kernel, responseKeys), ...createTenantSmtpRoutes(kernel, requireSmtpRelay),
           ...createDigitizeJobRoutes({ kernel, authenticate: authenticateTenant, storageAvailable: storage !== undefined }),
           ...createAiSettingsRoutes(kernel), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),

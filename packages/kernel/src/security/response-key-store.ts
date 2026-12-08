@@ -12,6 +12,12 @@ const wrappedResponseKey = v.strictObject({
 })
 const storedKey = wrappedResponseKey.extend({ version: keyVersion })
 
+export const responseKeyCheckSchema = v.union([
+  v.strictObject({ status: v.literal('ready'), version: keyVersion }),
+  v.strictObject({ status: v.literal('uninitialized') }),
+  v.strictObject({ status: v.literal('unavailable') }),
+])
+
 const keyColumns = 'version, kek_ref AS "kekRef", wrapped_dek AS "wrappedKey"'
 
 export interface ResponseKeyProtector {
@@ -29,6 +35,21 @@ export class TenantResponseKeyStore {
     await this.#lock(tx, scope)
     const created = await this.#activeKey(tx, scope)
     return created ? this.#open(tx, scope, created) : this.#create(tx, scope)
+  }
+
+  async checkCurrent(tx: SqlExecutor, tenantId: string): Promise<v.infer<typeof responseKeyCheckSchema>> {
+    const scope = tenantIdSchema.parse(tenantId)
+    const active = await this.#activeKey(tx, scope)
+    if (!active) return { status: 'uninitialized' }
+    try {
+      const { version, key } = await this.#open(tx, scope, active)
+      key.fill(0)
+      return { status: 'ready', version }
+    } catch (error) {
+      if (error instanceof WfError && ['encryption.key_unavailable', 'encryption.invalid_key',
+        'encryption.invalid_ciphertext', 'kms.unavailable'].includes(error.code)) return { status: 'unavailable' }
+      throw error
+    }
   }
 
   async forVersion(tx: SqlExecutor, tenantId: string, version: number) {

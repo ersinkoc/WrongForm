@@ -67,3 +67,25 @@ test('validates the expected active key before changing any rotation state', asy
   expect(query.mock.calls[4]?.[1]).toEqual([tenantId, 2, expect.any(Uint8Array), 'master:v1'])
   rotated.key.fill(0)
 })
+
+test('probes only an existing active key and clears the decoded bytes', async () => {
+  const decoded = new Uint8Array(32).fill(83)
+  const store = new TenantResponseKeyStore({ wrap() { throw new Error('A check cannot create a key') }, unwrap: () => decoded })
+  const query = vi.fn<SqlExecutor['query']>().mockResolvedValueOnce([]).mockResolvedValueOnce([row])
+  await expect(store.checkCurrent({ query }, tenantId)).resolves.toEqual({ status: 'uninitialized' })
+  await expect(store.checkCurrent({ query }, tenantId)).resolves.toEqual({ status: 'ready', version: 1 })
+  expect(decoded).toEqual(new Uint8Array(32))
+  expect(query.mock.calls.map(([, parameters]) => parameters)).toEqual([[tenantId], [tenantId]])
+})
+
+test('returns a safe unavailable status for encryption errors and propagates other failures', async () => {
+  const query = vi.fn<SqlExecutor['query']>().mockResolvedValue([row])
+  const mismatch = new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: Buffer.alloc(32, 82) }]))
+  await expect(mismatch.checkCurrent({ query }, tenantId)).resolves.toEqual({ status: 'unavailable' })
+  const failedQuery = new Error('Database connection lost')
+  query.mockRejectedValueOnce(failedQuery)
+  await expect(mismatch.checkCurrent({ query }, tenantId)).rejects.toBe(failedQuery)
+  const unexpected = new Error('Unexpected provider error')
+  const broken = new TenantResponseKeyStore({ wrap: () => wrapped, unwrap() { throw unexpected } })
+  await expect(broken.checkCurrent({ query }, tenantId)).rejects.toBe(unexpected)
+})
