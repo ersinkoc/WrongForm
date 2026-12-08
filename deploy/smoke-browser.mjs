@@ -144,6 +144,10 @@ try {
   }
 
   step = 'open the platform after MFA'
+  if (mailbox && saved) {
+    await page.waitForURL(new URL('/admin/platform', origin).href)
+    await page.getByRole('link', { name: 'Platform tenants', exact: true }).click()
+  }
   await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
   await expect(page).toHaveTitle('Platform tenants | WrongForm')
   if (!saved) writeFileSync(totpFile + '.first-login', String(Math.floor(Date.now() / 1000)), { flag: 'wx', mode: 0o600 })
