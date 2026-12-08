@@ -319,6 +319,13 @@ core.legal_holds (
 - Dosyalar: çekirdek migration, Drizzle şeması ve PostgreSQL bütünleşme testi
 - Kabul kriterleri: Dizin kullanıcısı üyelikten ayrı kimlik taşır ve yalnız kendi kuruluşundaki üyeliğe bağlanır. Kullanıcı adı ve sağlanmış dış kimlik kuruluşta tekildir. Uygulama rolü başka kuruluş kaydını göremez.
 
+### P7-T03e — Kuruluş ayarlarında SCIM anahtarlarını yönet
+- [x] Durum
+- Bağımlılık: P7-T03b
+- Referans: §2.1, 07 API, ADR 0857
+- Dosyalar: yönetim SDK'sı, kuruluş ayar ekranı ve Chromium testi
+- Kabul kriterleri: Yönetici anahtar oluşturur, değerini kopyalar ve onayla iptal eder. Liste yalnız ön eki gösterir. Başka kuruluşa geçince önceki anahtarın düz metni ekranda kalmaz.
+
 ### P7-T04 — `auth-passkey`
 - [x] Durum
 - Bağımlılık: Faz 6

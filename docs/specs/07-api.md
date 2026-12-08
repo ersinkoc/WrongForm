@@ -176,6 +176,8 @@ SCIM 2.0 liste istekleri bir tabanlı `startIndex` ve 0–200 sonuç boyutu kull
 
 Yönetim uygulaması `/admin/account/security` altında açık oturumları kullanıcı dostu cihaz ve giriş bilgileriyle gösterir. Geçerli oturum işaretlenir. Başka bir oturumu kapatmak için kullanıcı onay verir. Bkz. [ADR 0855](../adr/0855-account-session-ui.md).
 
+Kuruluş yöneticisi Genel ayarların Dizin anahtarları bölümünde SCIM belirteçlerini yönetir. Oluşturma penceresinde tam değer kopyalanabilir. Liste yalnız ön ek ve durum bilgisi gösterir. Bkz. [ADR 0857](../adr/0857-scim-credential-management-ui.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

@@ -33,6 +33,16 @@ export const authProvidersSchema = v.strictObject({
 export const organizationSignInProviders = v.strictObject({
   providers: v.array(v.strictObject({ id: v.string().regex(/^oid_[0-9A-HJKMNP-TV-Z]{26}$/u), name: v.string() })),
 })
+const scimCredentialSchema = v.strictObject({
+  id: v.string().regex(/^sct_[0-9A-HJKMNP-TV-Z]{26}$/u), name: v.string(), prefix: v.string(), createdBy: v.string(),
+  createdAt: v.iso.datetime(), expiresAt: v.iso.datetime().nullable(), lastUsedAt: v.iso.datetime().nullable(),
+  revokedAt: v.iso.datetime().nullable(),
+})
+export const scimCredentialsSchema = v.strictObject({
+  items: v.array(scimCredentialSchema), nextCursor: v.string().nullable(),
+})
+export const issuedScimCredentialSchema = v.strictObject({ credential: scimCredentialSchema, token: v.string() })
+export type ScimCredential = v.infer<typeof scimCredentialSchema>
 export const samlSignInProviders = v.strictObject({
   providers: v.array(v.strictObject({ id: v.string().regex(/^sam_[0-9A-HJKMNP-TV-Z]{26}$/u), name: v.string() })),
 })
