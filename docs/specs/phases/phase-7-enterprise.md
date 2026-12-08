@@ -899,6 +899,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: katılımcı gönderimi ve PostgreSQL düz metin dökümü kabul testi
 - Kabul kriterleri: Hassas e-posta içeren gerçek gönderim ve normal makbuz teslimi tamamlanır. Kaydedilen yanıt ve olayın dökümde yer aldığı doğrulanır. Hassas alanın işaretli değeri dökümde açık biçimde bulunmaz.
 
+### P7-T06ac — Doğrulanmış hassas iletişim değerini katılımcı oturumunda şifrele
+- [ ] Durum
+- Bağımlılık: P7-T06q, P7-T06aa
+- Referans: §2.3, 03 kimlik modeli, ADR 0926
+- Dosyalar: katılımcı doğrulama ve oturum erişimi, yetkili yanıt düzenleme, şifreleme zarfı ve PostgreSQL testi
+- Kabul kriterleri: Hassas iletişim alanı doğrulanabilir ve geçerli katılımcı kanıtıyla kullanılabilir. PostgreSQL oturum kaydında değer açık bulunmaz. Yanıt düzenleyicisinin yetki denetimi sürer. Başka oturum, kanal veya kuruluş aynı zarfı açamaz.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06
