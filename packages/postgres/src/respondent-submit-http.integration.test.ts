@@ -12,6 +12,7 @@ import {
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
+import { readPlainPostgresDump } from './test-postgres-dump.js'
 
 const runInPostgres = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')
 const masterKey = Buffer.alloc(32, 219)
@@ -182,8 +183,8 @@ runInPostgres('encrypts the repeat receipt for a sensitive publication and keeps
   })
 })
 
-runInPostgres('seals a protected email on the public submit route and delivers the private receipt', async () => {
-  await withTestDatabase(async ({ pool }) => {
+runInPostgres('seals a protected email on the public submit route and delivers the private receipt', { timeout: 20_000 }, async () => {
+  await withTestDatabase(async ({ pool, url }) => {
     const { send, kernel, tenantId, emailDigest } = await fixture(pool, 1, null, { protectEmail: true })
     try {
       const address = 'protected-answer@example.test'
@@ -206,6 +207,13 @@ runInPostgres('seals a protected email on the public submit route and delivers t
       await expect(processor.consume(consumer.id, event?.payload)).resolves.toBe('consumed')
       expect(mail).toHaveBeenCalledOnce()
       expect(mail.mock.calls[0]?.[0]).toMatchObject({ to: address })
+      if (process.env.WRONGFORM_PGDUMP_TESTS === '1') {
+        const dump = await readPlainPostgresDump(url)
+        expect(dump).toContain('COPY core.submissions')
+        expect(dump).toContain('COPY core.outbox')
+        expect(dump).toContain(submissionId)
+        expect(dump).not.toContain(address)
+      }
     } finally { await kernel.stop() }
   })
 })

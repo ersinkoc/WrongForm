@@ -1,18 +1,12 @@
-import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { createWrongformKernel, emptySchema, newId, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
 import { createHttpApp, createRespondentDraftRoute, createRespondentReadRoute, identifyAccessLink, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
-
-const runFile = promisify(execFile)
+import { readPlainPostgresDump } from './test-postgres-dump.js'
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([false, true])(
-  'saves only authorized pages and editable values (sensitive publication %s)', async (sensitive) => {
+  'saves only authorized pages and editable values (sensitive publication %s)', { timeout: 20_000 }, async (sensitive) => {
   await withTestDatabase(async ({ pool, url: connection }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 123)
@@ -93,19 +87,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([false, true])(
         .toEqual([{ expires_at: write.session.expiresAt }])
       if (sensitive) {
         if (process.env.WRONGFORM_PGDUMP_TESTS === '1') {
-          const target = new URL(connection)
-          const directory = await mkdtemp(join(tmpdir(), 'wf-protected-draft-dump-'))
-          try {
-            const path = join(directory, 'protected.sql')
-            await runFile('pg_dump', ['--format=plain', '--no-password', '--file', path], { env: {
-              ...process.env, PGHOST: target.hostname, PGPORT: target.port, PGUSER: target.username,
-              PGPASSWORD: target.password, PGDATABASE: target.pathname.slice(1),
-            } })
-            const dump = await readFile(path, 'utf8')
-            expect(dump).toContain(write.session.id)
-            expect(dump).not.toContain(answer)
-            expect(dump).not.toContain('Legacy desk')
-          } finally { await rm(directory, { recursive: true, force: true }) }
+          const dump = await readPlainPostgresDump(connection)
+          expect(dump).toContain(write.session.id)
+          expect(dump).not.toContain(answer)
+          expect(dump).not.toContain('Legacy desk')
         }
         await pool.query(`
           INSERT INTO core.respondent_drafts (session_id, tenant_id, values, current_page_id, expires_at, encrypted_values, key_version)
