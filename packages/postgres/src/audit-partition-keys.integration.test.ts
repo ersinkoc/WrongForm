@@ -1,6 +1,10 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { appendAudit, newId, runCoreMigrations } from '@wrongform/kernel'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
+import { runInstallationCli } from './installation-cli-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('records audit identities transactionally without changing the audit chain or deduplication', { timeout: 20_000 }, async () => {
@@ -47,5 +51,63 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('records audit identiti
     `, [sourceEventId])).rejects.toMatchObject({ code: '23505', constraint_name: 'audit_log_event_keys_source_event_id_key' })
     expect(await pool.query('SELECT count(*)::int AS count FROM core.audit_log_event_keys')).toEqual([{ count: 2 }])
     expect(await pool.query('SELECT core.audit_chain_first_problem($1) AS problem', [tenantId])).toEqual([{ problem: null }])
+  })
+})
+
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills historical audit identities without rewriting audit rows or the chain', { timeout: 45_000 }, async () => {
+  await withTestDatabase(async ({ pool, url }) => {
+    await runCoreMigrations(pool)
+    const database = identityDatabase(pool, ['migrations'])
+    const tenantId = newId('tnt')
+    const eventId = newId('evt')
+    await database.withPlatform('migrations', async tx => {
+      await tx.query('ALTER TABLE core.audit_log DISABLE TRIGGER audit_log_event_identity')
+      await tx.query(`
+        INSERT INTO core.audit_log (id, tenant_id, seq, occurred_at, actor, action, subject_type, source_event_id)
+        VALUES ('archive-a', $1, 1, TIMESTAMPTZ '2022-01-02T03:04:05Z', '{}', 'fixture.archive', 'fixture', null),
+          ('archive-b', null, 1, TIMESTAMPTZ '2022-01-03T03:04:05Z', '{}', 'fixture.archive', 'fixture', $2),
+          ('archive-c', $1, 2, TIMESTAMPTZ '2022-01-04T03:04:05Z', '{}', 'fixture.archive', 'fixture', null)
+      `, [tenantId, eventId])
+      await tx.query('ALTER TABLE core.audit_log ENABLE TRIGGER audit_log_event_identity')
+      await tx.query(`
+        INSERT INTO core.audit_log_event_keys (id, tenant_id, seq, occurred_at)
+        VALUES ('archive-c', $1, 2, TIMESTAMPTZ '2001-01-01T00:00:00Z')
+      `, [tenantId])
+    })
+    const audits = () => pool.query("SELECT id, xmin::text AS revision FROM core.audit_log WHERE action = 'fixture.archive' ORDER BY id")
+    const chain = () => pool.query('SELECT tenant_key, seq, previous_hash, hash, xmin::text AS revision FROM core.audit_chain ORDER BY tenant_key, seq')
+    const keys = () => pool.query(`
+      SELECT id, tenant_id AS "tenantId", source_event_id AS "sourceEventId"
+      FROM core.audit_log_event_keys WHERE id LIKE 'archive-%' ORDER BY id
+    `)
+    const originalAudits = await audits()
+    const originalChain = await chain()
+    const directory = await mkdtemp(join(tmpdir(), 'wf-audit-key-backfill-'))
+    const file = join(directory, 'connection')
+    const command = (...options: string[]) => runInstallationCli(['partitions', 'backfill-audit-keys', '--database-url-file', file, ...options])
+    try {
+      await writeFile(file, url, { mode: 0o600 })
+      const first = await command('--limit', '1')
+      expect(first.code, first.stderr).toBe(0)
+      expect(JSON.parse(first.stdout)).toEqual({ inspected: 1, inserted: 1, next: 'archive-a' })
+      expect(JSON.parse((await command('--limit', '1')).stdout)).toEqual({ inspected: 1, inserted: 0, next: 'archive-a' })
+      const conflict = await command('--after', 'archive-a')
+      expect(conflict.code).not.toBe(0)
+      expect(conflict.stderr).toContain('partition.audit_key_conflict')
+      expect(conflict.stderr).not.toContain('archive-c')
+      expect((await keys()).map(row => row.id)).toEqual(['archive-a', 'archive-c'])
+      const platform = await command('--after', 'archive-a', '--limit', '1')
+      expect(platform.code, platform.stderr).toBe(0)
+      expect(JSON.parse(platform.stdout)).toEqual({ inspected: 1, inserted: 1, next: 'archive-b' })
+      expect(await keys()).toEqual([
+        { id: 'archive-a', tenantId, sourceEventId: null },
+        { id: 'archive-b', tenantId: null, sourceEventId: eventId },
+        { id: 'archive-c', tenantId, sourceEventId: null },
+      ])
+      expect(await audits()).toEqual(originalAudits)
+      expect(await chain()).toEqual(originalChain)
+      expect((await command('--limit', '501')).code).not.toBe(0)
+    } finally { await rm(directory, { recursive: true, force: true }) }
   })
 })
