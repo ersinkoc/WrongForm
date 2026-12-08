@@ -1494,6 +1494,13 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Dosyalar: yanıt başvurusu bakım komutu ile PostgreSQL testi
 - Kabul kriterleri: Beş gelen başvuru ve varsa önceki yanıt olayı tablosu ile ayrılmış varsayılan bölümü kimlik dizinine ayrı ayrı doğrulanır. Mevcut silme kuralı ve kuruluş kapsamı korunur. Başarısız doğrulama tekrar edilebilir. Etkin tablonun mevcut kısıtları korunur.
 
+### P7-T11he — Doğrulanan aylık yanıt bölümlerini etkinleştir
+- [ ] Durum
+- Bağımlılık: P7-T11hd
+- Referans: §2.3, §2.5, §2.7, 03 §12, ADR 0949
+- Dosyalar: yanıt geçiş yordamı, komut ve PostgreSQL testi
+- Kabul kriterleri: Geçiş kısa işlemde yapılır ve beklenmeyen ilişki veya kilit varsa etkin tablo değişmez. Yeni tablo revizyon, hassas kayıt ve anonimleştirme kurallarını korur. Yanıt ay değiştirdiğinde kimliği ve bağlı işlemleri korunur. Önceki tabloya uygulama erişemez, canlı değişiklikler aynı işlemde yansır.
+
 ### P7-T11i — Webhook teslimatının bölümden bağımsız kimliğini hazırla
 - [x] Durum
 - Bağımlılık: P7-T11a

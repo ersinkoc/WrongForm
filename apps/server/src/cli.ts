@@ -23,7 +23,7 @@ import { backfillAuditEventKeys } from './cli/partition-audit-keys.js'
 import { backfillOutboxEventKeys } from './cli/partition-outbox-keys.js'
 import { copyOutboxBatch, cutoverOutbox, outboxCutoverComplete, prepareOutboxShadow, verifyOutboxShadow } from './cli/partition-outbox-shadow.js'
 import { backfillSubmissionKeys, partitionSubmissionCursor } from './cli/partition-submission-keys.js'
-import { copySubmissionBatch, prepareSubmissionShadow, verifySubmissionShadow } from './cli/partition-submission-shadow.js'
+import { copySubmissionBatch, cutoverSubmissions, prepareSubmissionShadow, submissionCutoverComplete, verifySubmissionShadow } from './cli/partition-submission-shadow.js'
 import { prepareSubmissionRegistryReference, readSubmissionReferences, validateSubmissionRegistryReference } from './cli/partition-submission-references.js'
 import { backfillWebhookDeliveryKeys, partitionWebhookCursor } from './cli/partition-webhook-keys.js'
 import { copyWebhookBatch, cutoverWebhooks, prepareWebhookShadow, verifyWebhookShadow, webhookCutoverComplete } from './cli/partition-webhook-shadow.js'
@@ -405,6 +405,20 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
         }
         return { validated: tables.length, ready: true }
       }, error => installationFailure('Could not validate response references', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('cutover-submissions')
+    .describe('Switch to the verified response partitions and maintain the previous copy')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .action(async ({ options }) => {
+      const file = connectionOptions.parse(options)['database-url-file']
+      const result = await withDatabase(driver, file, async pool => {
+        const db = platformDatabase(pool)
+        if (await db.withPlatform('migrations', submissionCutoverComplete)) return { switched: false }
+        const report = await db.withPlatform('migrations', verifySubmissionShadow)
+        if (!report.ready) throw new WfError('partition.submission_shadow_not_ready', 'Verify the completed response copy before switching')
+        return db.withPlatform('migrations', cutoverSubmissions)
+      }, error => installationFailure('Could not switch response partitions', error))
       stdout.write(JSON.stringify(result) + '\n')
     })
   partitions.addCommand('prepare-webhooks')

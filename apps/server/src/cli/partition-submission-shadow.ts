@@ -155,3 +155,15 @@ export async function lockCompletedSubmissionCopy(tx: SqlExecutor) {
   const state = await preparedSubmission(tx, await submissionSource(tx))
   if (!state?.complete) throw notPrepared()
 }
+
+export async function submissionCutoverComplete(tx: SqlExecutor) {
+  const [row] = await tx.query('SELECT core.submission_cutover_complete() AS complete')
+  return row?.complete === true
+}
+
+export async function cutoverSubmissions(tx: SqlExecutor) {
+  await tx.query("SET LOCAL lock_timeout = '250ms'")
+  await tx.query("SET LOCAL statement_timeout = '1500ms'")
+  const [row] = await tx.query('SELECT core.cutover_submissions() AS switched')
+  return v.strictObject({ switched: v.boolean() }).parse(row)
+}
