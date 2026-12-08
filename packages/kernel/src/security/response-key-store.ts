@@ -12,7 +12,7 @@ const wrappedResponseKey = v.strictObject({
 })
 const storedKey = wrappedResponseKey.extend({ version: keyVersion })
 
-export const responseKeyCheckSchema = v.union([
+export const responseKeyCheckSchema = v.discriminatedUnion('status', [
   v.strictObject({ status: v.literal('ready'), version: keyVersion }),
   v.strictObject({ status: v.literal('uninitialized') }),
   v.strictObject({ status: v.literal('unavailable') }),

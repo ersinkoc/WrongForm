@@ -39,6 +39,12 @@ export const tenantSessionIdlePolicy = v.strictObject({ minutes: v.number().int(
 export type TenantSessionIdlePolicy = v.infer<typeof tenantSessionIdlePolicy>
 export const tenantPasswordPolicy = v.strictObject({ minLength: v.number().int().min(1).max(1_024) })
 export type TenantPasswordPolicy = v.infer<typeof tenantPasswordPolicy>
+export const tenantResponseKeyCheck = v.discriminatedUnion('status', [
+  v.strictObject({ status: v.literal('ready'), version: v.number().int().min(1).max(2_147_483_647) }),
+  v.strictObject({ status: v.literal('uninitialized') }),
+  v.strictObject({ status: v.literal('unavailable') }),
+])
+export type TenantResponseKeyCheck = v.infer<typeof tenantResponseKeyCheck>
 
 export const tenantNetworkPolicySchema = v.strictObject({ ipAllowlist: strings.max(128) })
 export type TenantNetworkPolicy = v.infer<typeof tenantNetworkPolicySchema>

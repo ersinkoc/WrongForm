@@ -187,7 +187,7 @@ try {
   await page.goBack()
   await expect(page).toHaveTitle('Platform tenants | WrongForm')
   if (!saved) {
-    step = 'open a workflow draft in the packaged organization portal'
+    step = 'prepare the organization fixture'
     const csrf = (await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_csrf')?.value
     if (!csrf) throw new Error('Missing workflow fixture authorization')
     async function post(path, data, headers = {}) {
@@ -202,6 +202,13 @@ try {
       slug: 'workflow-smoke', name: 'Workflow test organization', planId: 'workflow-smoke', ownerUserId: profile.user.id,
     })
     await post('/api/v1/session/switch-tenant', { tenantId: tenant.id })
+    step = 'check response encryption from organization settings'
+    await page.goto(new URL('/admin/settings/general', origin).href)
+    const encryption = page.getByRole('region', { name: 'Response encryption', exact: true })
+    await encryption.getByRole('button', { name: 'Check key access', exact: true }).click()
+    await expect(encryption.getByRole('status')).toHaveText('No response key has been created yet.')
+    process.stdout.write('Organization response encryption check passed.\n')
+    step = 'open a workflow draft in the packaged organization portal'
     const workspaces = await page.request.get(new URL('/api/v1/forms/workspace-options', origin).href)
     if (!workspaces.ok()) throw new Error('Missing fixture workspace')
     const { items } = await workspaces.json()

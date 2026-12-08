@@ -735,7 +735,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yetkili kullanıcı yeni parola uzunluğu ayarını Genel sayfasından klavyeyle açar. Geçerli değer ve sonraki parola değişimindeki etkisi görünür. Geçerli değişiklik ETag ile kaydedilir. Eşzamanlı düzenlemede güncel değeri yeniden yükleme eylemi kullanılabilir.
 
 ### P7-T05ze — E-posta girişinde yönetim hedefini koru
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T05a, P1-T17d
 - Referans: §2.2, 03 §3, 07 API, ADR 0084, ADR 0959
 - Dosyalar: e-posta bağlantısı sağlayıcısı, kimlik deposu, HTTP ve SDK, giriş arayüzü, PostgreSQL, Chromium ve Mailpit sınamaları
@@ -1029,6 +1029,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Referans: §2.3, 07 API, ADR 0960
 - Dosyalar: yanıt anahtar deposu, kuruluş denetim ucu, birim ve PostgreSQL sınamaları
 - Kabul kriterleri: Kuruluş yöneticisi geçerli oturumla yalnız kendi etkin veri anahtarını sınar. Henüz anahtar yoksa oluşturulmaz. Açılan geçici anahtar temizlenir. Yanıt ve denetim kaydı yalnız durum ve başarılıysa sürüm taşır. Bozuk zarf veya ulaşılamayan sağlayıcı yönetim yüzeyini durdurmadan bildirilir.
+
+### P7-T07g — Anahtar sınamasını kuruluş ayarlarında göster
+- [ ] Durum
+- Bağımlılık: P7-T07f
+- Referans: §2.3, 07 API, ADR 0961
+- Dosyalar: kuruluş ayarları, SDK, i18n, Chromium ve Docker dağıtım sınaması
+- Kabul kriterleri: Yetkili kullanıcı Genel ayarlarda anahtar sınamasını klavyeyle başlatır. Hazır, henüz oluşturulmamış ve açılamayan durumlar anlaşılabilir metinle gösterilir. İstek sürerken tekrar çağrı ve eski sonuç görünmez. Sonuç etkin kuruluşa aittir.
 
 ### P7-T08 — Audit hash zinciri ve yerel JSONL doğrulaması
 - [x] Durum

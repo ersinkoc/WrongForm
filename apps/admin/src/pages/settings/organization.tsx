@@ -13,6 +13,7 @@ import { SamlSettings } from './saml-settings.js'
 import { SsoPolicySettings } from './sso-policy-settings.js'
 import { MfaPolicySettings } from './mfa-policy-settings.js'
 import { SessionPolicySettings } from './session-policy-settings.js'
+import { ResponseEncryptionSettings } from './response-encryption-settings.js'
 import { RetentionPolicySettings } from './retention-policy-settings.js'
 import { NetworkSettings } from './network-settings.js'
 import { ScimSettings } from './scim-settings.js'
@@ -77,6 +78,7 @@ export default function Organization() {
       <MfaPolicySettings key={tenant.id} organization={{ tenantId: tenant.id, tenantSlug: tenant.slug }} />
       <SessionPolicySettings key={'session-policy:' + tenant.id} />
       <NetworkSettings key={tenant.id} />
+      <ResponseEncryptionSettings key={'response-encryption:' + tenant.id} />
       <RetentionPolicySettings key={'retention:' + tenant.id} />
       <ScimSettings key={tenant.id} />
     </> : <Card>
