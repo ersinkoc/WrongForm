@@ -312,6 +312,13 @@ core.legal_holds (
 - Dosyalar: `plugins/auth-scim/*` protokol şemaları ve sözleşme testleri
 - Kabul kriterleri: Kullanıcı ve grup nesneleri, güvenli eşitlik filtresi, sayfa ve PATCH işlemleri doğrulanmış tipler üretir. Desteklenmeyen filtre veya mutasyon SCIM hata şemasına çevrilir.
 
+### P7-T03d — SCIM kullanıcı kaydını kuruluş üyeliğine bağla
+- [x] Durum
+- Bağımlılık: P7-T03a
+- Referans: §2.1, 03 kimlik modeli, ADR 0856
+- Dosyalar: çekirdek migration, Drizzle şeması ve PostgreSQL bütünleşme testi
+- Kabul kriterleri: Dizin kullanıcısı üyelikten ayrı kimlik taşır ve yalnız kendi kuruluşundaki üyeliğe bağlanır. Kullanıcı adı ve sağlanmış dış kimlik kuruluşta tekildir. Uygulama rolü başka kuruluş kaydını göremez.
+
 ### P7-T04 — `auth-passkey`
 - [x] Durum
 - Bağımlılık: Faz 6

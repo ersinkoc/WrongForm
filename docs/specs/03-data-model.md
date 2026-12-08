@@ -139,6 +139,8 @@ SAML oturumunda `primary_method = 'saml'`, kuruluş, sağlayıcı kaydı ve sağ
 
 SCIM hizmet belirteci kuruluş kimliği, isim, ön ek, belirteç özeti, oluşturma aktörü, son kullanım, son geçerlilik ve iptal zamanlarını saklar. Belirtecin ham değeri kalıcı kayda yazılmaz. Yönetim oturumu ve normal API anahtarı ile aynı sayılmaz. Bkz. [ADR 0849](../adr/0849-scim-organization-credentials.md).
 
+`core.scim_users` ayrı `scu_` kaynak kimliğini kuruluşun `(tenant_id, user_id)` üyeliğine bağlar. `user_name` doğrulanmış kuruluş e-posta adresinin dizin kopyasıdır. Dış kimlik verilirse kuruluşta tekildir. Görünür etkinlik üyelik durumundan hesaplanır. `deleted_at` kaynak erişimini kapatır ve kimlik bağını korur. Bkz. [ADR 0856](../adr/0856-scim-user-storage.md).
+
 `0005_identity_lookup.sql`, oturum doğrulamasında kullanıcıya ait MFA kaydını aramak için `auth_identities (user_id, provider)` indeksini ekler. Oturum token özeti mevcut tekil indeksle bulunur.
 
 Yeni tenant kurulumu, ilgili satırları ve `tenant.created` ile ilk `member.joined` event'lerini `withPlatform('tenancy')` transaction'ında hedef tenant kimliğiyle yazar. `core.platform_creation_requests` platform oluşturma işlemlerinin idempotency kayıtlarını aktör, eylem ve anahtar özetiyle ayırır. Başarılı yanıt ve sona erme zamanı aynı transaction'da saklanır. Yeni oluşturma isteklerinde süresi dolan kayıtlar sınırlı gruplar halinde temizlenir. Uygulama rolüne tablo izni verilmez.

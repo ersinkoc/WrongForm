@@ -198,6 +198,7 @@ const coreFiles = [
   '0129_tenant_bound_saml_sessions.sql',
   '0130_scim_credentials.sql',
   '0131_seal_legacy_sensitive_responses.sql',
+  '0132_scim_directory_users.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

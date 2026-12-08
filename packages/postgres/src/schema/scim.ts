@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm'
-import { check, index, text, unique } from 'drizzle-orm/pg-core'
-import { core, tenantPolicy, timestamptz } from './common.js'
-import { tenants } from './identity.js'
+import { check, foreignKey, index, text, unique } from 'drizzle-orm/pg-core'
+import { citext, core, tenantPolicy, timestamptz } from './common.js'
+import { memberships, tenants } from './identity.js'
 
 export const scimCredentials = core.table('scim_credentials', {
   id: text('id').primaryKey(),
@@ -25,5 +25,31 @@ export const scimCredentials = core.table('scim_credentials', {
   check('scim_credentials_revoked_at_check', sql`${table.revokedAt} IS NULL OR ${table.revokedAt} >= ${table.createdAt}`),
   unique('scim_credentials_tenant_hash_key').on(table.tenantId, table.tokenHash),
   index('scim_credentials_tenant_idx').on(table.tenantId, table.id),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const scimUsers = core.table('scim_users', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull(),
+  userId: text('user_id').notNull(),
+  userName: citext('user_name').notNull(),
+  externalId: text('external_id'),
+  displayName: text('display_name'),
+  createdAt: timestamptz('created_at').notNull().default(sql`statement_timestamp()`),
+  updatedAt: timestamptz('updated_at').notNull().default(sql`statement_timestamp()`),
+  deletedAt: timestamptz('deleted_at'),
+}, table => [
+  check('scim_users_id_check', sql`${table.id} ~ '^scu_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('scim_users_user_name_check',
+    sql`length(${table.userName}::text) BETWEEN 3 AND 254 AND ${table.userName}::text = lower(${table.userName}::text)`),
+  check('scim_users_external_id_check', sql`${table.externalId} IS NULL OR length(${table.externalId}) BETWEEN 1 AND 255`),
+  check('scim_users_display_name_check', sql`${table.displayName} IS NULL OR length(${table.displayName}) BETWEEN 1 AND 200`),
+  check('scim_users_updated_at_check', sql`${table.updatedAt} >= ${table.createdAt}`),
+  check('scim_users_deleted_at_check', sql`${table.deletedAt} IS NULL OR ${table.deletedAt} >= ${table.createdAt}`),
+  foreignKey({ name: 'scim_users_membership_fkey', columns: [table.tenantId, table.userId], foreignColumns: [memberships.tenantId, memberships.userId] }),
+  unique('scim_users_tenant_id_key').on(table.tenantId, table.id),
+  unique('scim_users_tenant_user_key').on(table.tenantId, table.userId),
+  unique('scim_users_tenant_name_key').on(table.tenantId, table.userName),
+  unique('scim_users_tenant_external_key').on(table.tenantId, table.externalId),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
