@@ -81,10 +81,9 @@ export function registerWebhookPlanning(consumers: EventConsumers) {
       return { id: newId('dlv'), webhook_id: webhookId, target_hash: webhookTargetHash(url) }
     })
     await transaction.query(`
-      INSERT INTO core.webhook_deliveries (id, tenant_id, webhook_id, event_id, event_type, form_id, target_hash, payload)
-      SELECT p.id, $1, p.webhook_id, $2, $3, $4, p.target_hash, $5
+      SELECT core.write_webhook_delivery_plan(p.id, $1, p.webhook_id, $2, $3, $4, p.target_hash, $5)
       FROM jsonb_to_recordset($6::text::jsonb) AS p(id text, webhook_id text, target_hash text)
-      ON CONFLICT (tenant_id, webhook_id, event_id) WHERE replay_of IS NULL DO NOTHING
+      ORDER BY p.webhook_id
     `, [event.tenantId, event.id, type, formId, payload, JSON.stringify(endpoints)])
   }, type => webhookEventSchema.safeParse(type).success)
 }

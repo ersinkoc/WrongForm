@@ -855,6 +855,8 @@ Webhook teslimat kimliği ve kuruluş başvurusu `core.webhook_delivery_keys` ta
 
 `wrongform partitions prepare-webhooks --database-url-file <yol>` özel aylık teslimat kopyasını kurar. Canlı durum değişiklikleri aynı işlemde yansır. Teslimat arama indeksleri ve uç başvurusu kopyada korunur. Bkz. [ADR 0940](../adr/0940-private-webhook-partition-copy.md).
 
+Özgün webhook teslimatı çağıran rolüyle çalışan `core.write_webhook_delivery_plan` yordamından eklenir. Uç ve olay başına tekillik eski indeksle veya özel dizinle sağlanır. Bkz. [ADR 0942](../adr/0942-webhook-planning-across-partition-layouts.md).
+
 Yanıtın kimliği, kuruluş başvurusu, form numarası ile varsa düzenleme ve takip özetleri `core.submission_keys` tablosunda tekil saklanır. Kimlik güncellemeleri ve kaldırmalar yanıtla aynı işlemde yansır. Kurulum operatörü eski kayıtların kimliklerini `wrongform partitions backfill-submission-keys --database-url-file <yol> [--limit <sayı>] [--after <kimlik>]` ile 1–500 satırlık işlemlerde doldurur. Komut yanıt içeriğini okumaz. Bkz. [ADR 0936](../adr/0936-submission-partition-identities.md).
 
 `wrongform partitions prepare-submissions --database-url-file <yol>` özel aylık yanıt kopyasını kurar. Canlı satır değişiklikleri aynı işlemde kopyaya yansır. Arama indeksleri ve yanıtın yayımlanmış sürüm, erişim bağlantısı ve oturum başvuruları korunur. Bkz. [ADR 0939](../adr/0939-private-submission-partition-copy.md).

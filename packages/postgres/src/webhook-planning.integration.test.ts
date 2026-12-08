@@ -49,6 +49,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('plans exact tenant sub
         webhook_id, tenant_id: tenantId, form_id: formId, target_hash: createHash('sha256').update(url).digest('hex'),
         payload: projected, status: 'pending',
       })))
+      const enqueue = (id: string, webhookId: string, eventId: string) => database.withTenant(tenantId, tx => tx.query(`
+        SELECT core.write_webhook_delivery_plan($1,$2,$3,$4,'submission.created',$5,$6,'{}')
+      `, [id, tenantId, webhookId, eventId, formId, 'a'.repeat(64)]))
+      await enqueue(newId('dlv'), scoped, event.id)
+      await pool.query('DROP INDEX core.webhook_deliveries_initial_event_idx')
+      await enqueue(newId('dlv'), scoped, event.id)
+      expect(await pool.query('SELECT count(*)::int AS count FROM core.webhook_deliveries WHERE event_id = $1', [event.id]))
+        .toEqual([{ count: 2 }])
+      await expect(enqueue(newId('dlv'), newId('whk'), newId('evt'))).rejects.toMatchObject({ code: '23503' })
 
       const fileId = newId('fil')
       await pool.query(`
