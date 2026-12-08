@@ -643,6 +643,8 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 | `GET /api/v1/datasets/{id}/rows` | `datasets:manage` — etkin sürümün `{ version, items, nextCursor }` sayfası |
 | `PUT /api/v1/datasets/{id}/rows?mode=replace\|upsert` | `datasets:manage` — `If-Match` ile CSV veya JSON etkin satır sürümünü güncelle |
 
+Betikli yanıt için `/admin/forms/:formId/submissions/:id/edit` özel yönetim belgesidir. Kuruluş oturumu, yanıtın çalışma alanında `submissions:read` ve `submissions:edit` ister. Korunan yanıt için `submissions:read_sensitive` da gerektirir. İlk HTML kaynak veya yanıt değeri taşımaz. `GET /api/v1/forms/:formId/submissions/:id/edit-functions?version=:versionId`, aynı kökenli yetkili kullanıcı isteğinde `{ versionId, scripts }` döndürür ve sonucu önbelleğe aldırmaz. Yanıtın sürüm kimliği değişmişse 409 döner. `scripts` yalnız ilgili yayının `script_lock` içindeki fonksiyon sürümlerini içerir. Bkz. [ADR 0914](../adr/0914-organization-script-editor-preview-policy.md).
+
 Kapsam hesabı korumalı e-posta alanlarını kuruluş anahtarına bağlı HMAC özetiyle eşler. Bu adımda alan değerleri açılmaz. Anonimleştirme hem şifreli değeri hem eşleme özetini temizler. Bkz. [ADR 0831](../adr/0831-protected-email-privacy-matching.md).
 
 Korumalı yanıt içeren gizlilik arşivi, kapsanan her çalışma alanında `submissions:read_sensitive` izni ister. Arşiv hazırlanırken korumalı yanıt kimlikleri denetlenir. İşlem sonunda çalışma alanı kapsamı kaydedilir. İndirme bağlantısı oluşturulurken ve kullanılırken güncel izin tekrar doğrulanır. Bkz. [ADR 0832](../adr/0832-protected-privacy-archives.md).

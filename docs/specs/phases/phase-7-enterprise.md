@@ -1172,6 +1172,20 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: yönetim önizleme sayfası, SDK istemcisi, editör önizleme bağlantısı ve Chromium testi
 - Kabul kriterleri: Editör kaydedilen taslağı tam sayfada etkileşimli açar. Betikli form yetkili belgede WFX sonucunu hesaplar. Betiksiz form WebAssembly modülü yüklemez. Bekleyen düzenleme varken geçiş engellenir ve önizleme gerçek gönderi oluşturmaz.
 
+### P7-T10pc — Yanıt düzenleyicisinin belge ve kaynak kapsamını doğrula
+- [ ] Durum
+- Bağımlılık: P7-T10pb, P7-T10n
+- Referans: §2.6, 07 API, ADR 0914
+- Dosyalar: yanıt betik ucu, düzenleme yetkisi, belge politikası ve PostgreSQL testi
+- Kabul kriterleri: Yalnız aynı kuruluş ve çalışma alanındaki okunabilir ve düzenlenebilir yanıtın özel belgesi WebAssembly izni alır. Korunan yanıtta hassas okuma yetkisi de gerekir. HTML kaynak veya yanıt değeri taşımaz. Ayrı JSON isteği yalnız yanıtın sabit yayınına ait fonksiyonları alır.
+
+### P7-T10pd — Sabit fonksiyonları tam sayfa yanıt düzenleyicisinde çalıştır
+- [ ] Durum
+- Bağımlılık: P7-T10pc
+- Referans: §2.6, 01 mimari, ADR 0914
+- Dosyalar: yanıt düzenleyici bağlantısı, yönetim çalışma sayfası, SDK istemcisi ve Chromium testi
+- Kabul kriterleri: Betikli yanıtta düzenleme aynı sabit sürümü tarayıcı ve sunucuda kullanır. Betiksiz yanıtlar mevcut düzenleme akışında kalır. Yeni yayın veya etkin betik değişikliği eski yanıtı etkilemez.
+
 ### P7-T11 — Partition geçişi
 - [ ] Durum
 - Bağımlılık: Faz 6
