@@ -482,6 +482,13 @@ core.legal_holds (
 - Dosyalar: HTTP kimlik katmanı, kuruluş seçimi, yönetim hata metni ve PostgreSQL testi
 - Kabul kriterleri: Kuruluş ağı dışından yönetim isteği ve kuruluş seçimi reddedilir. Güvenilmeyen yönlendirme başlığı sonucu değiştirmez. Genel hesap ve herkese açık form yolları açılabilir.
 
+### P7-T05f — Ağ kuralını sağlayıcı girişine ve gerçek zamana uygula
+- [x] Durum
+- Bağımlılık: P7-T05e
+- Referans: §2.2, 07 API, ADR 0869
+- Dosyalar: SAML ve OIDC oturum başlangıcı/geri çağırımı, gerçek zaman geçidi ve bütünleşme testleri
+- Kabul kriterleri: Ağ dışında sağlayıcı girişi başlatılamaz. Geri çağırımda değişen ağ üyelik ve oturum sağlamaz. Ağ listesi değiştiğinde gerçek zaman bağlantısı bir sonraki işlenmek üzere olan mesajda kapanır.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [ ] Durum
 - Bağımlılık: Faz 6

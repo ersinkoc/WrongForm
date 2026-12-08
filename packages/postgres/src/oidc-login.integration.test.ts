@@ -3,8 +3,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createRateLimiter, createWrongformKernel, newId, runCoreMigrations, SecretKeyRing, SecretStore } from '@wrongform/kernel'
-import { createHttpApp, createOidcLoginRoutes, createSessionManagementRoutes } from '@wrongform/server'
+import { createIdentitySessions, defaultTenantSecurityPolicy, createRateLimiter, createWrongformKernel, newId, runCoreMigrations, SecretKeyRing, SecretStore } from '@wrongform/kernel'
+import { createHttpApp, createTenantNetworkPolicy, createOidcLoginRoutes, createSessionManagementRoutes } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { installAuthPlugins, oidcInstallation, readIdentityCookies } from './identity-test-fixture.js'
@@ -71,10 +71,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into an organiza
         const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
         const secrets = new SecretStore(database, secretKeys)
         const fixture = signedProvider()
+        const tenantNetwork = createTenantNetworkPolicy(database, 12)
         const app = createHttpApp({
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: [
-            ...createOidcLoginRoutes({ publicUrl, database, kernel, sessions, secrets, secretKeys, publicFetch(hosts) {
+            ...createOidcLoginRoutes({ publicUrl, database, kernel, sessions, secrets, secretKeys, tenantNetwork, publicFetch(hosts) {
               expect(hosts).toEqual(['identity.example.test'])
               return fixture.fetch
             } }), ...createSessionManagementRoutes({ sessions, resolvePermissions }),
@@ -89,13 +90,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into an organiza
           VALUES ($1,$2,'Fixture SSO',$3,$4,ARRAY['email'],'{}',$5,true)`, [providerId, tenantId, issuer + '/', clientId, mapping])
         await secrets.put({ tenantId, owner: 'auth-oidc', name: providerId }, clientSecret)
         await expect((await discovery()).json()).resolves.toEqual({ providers: [{ id: providerId, name: 'Fixture SSO' }] })
-        function start(origin = publicUrl, returnTo = '/admin/forms') {
+        await pool.query('UPDATE core.tenants SET security_policy = $2::jsonb WHERE id = $1',
+          [tenantId, { ...defaultTenantSecurityPolicy(12), ipAllowlist: ['192.0.2.0/24'] }])
+        function start(origin = publicUrl, returnTo = '/admin/forms', peer = '192.0.2.19') {
           return app.fetch(new Request(`${base}/${providerId}/start`, {
             method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ tenant: 'realtime-test', returnTo }),
-          }))
+          }), peer)
         }
         expect((await start('https://other.example.test')).status).toBe(403)
         expect((await start(publicUrl, 'https://other.example.test')).status).toBe(422)
+        const outside = await start(publicUrl, '/admin/forms', '198.51.100.4')
+        expect(outside.status).toBe(403)
+        expect(await outside.json()).toMatchObject({ code: 'auth.tenant_network_denied' })
         async function authorization(groups: string[]) {
           const response = await start()
           const text = await response.text()
@@ -105,8 +111,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into an organiza
           expect(browser).toMatch(/; Secure; HttpOnly; SameSite=Lax$/u)
           const callback = new URL(target.searchParams.get('redirect_uri') ?? expect.unreachable('Expected callback URL'))
           callback.search = new URLSearchParams({ state: target.searchParams.get('state') ?? '', code: fixture.code(target, groups) }).toString()
-          return (cookie = browser.split(';', 1)[0] ?? '') => app.fetch(new Request(callback, { headers: { cookie } }))
+          return (cookie = browser.split(';', 1)[0] ?? '', peer = '192.0.2.19') => app.fetch(new Request(callback, { headers: { cookie } }), peer)
         }
+        const blockedCallback = await (await authorization(['edit']))(undefined, '198.51.100.4')
+        expect(blockedCallback.status).toBe(303)
+        expect(blockedCallback.headers.get('location')).toContain('oidcError=1')
+        expect(await pool.query("SELECT id FROM core.auth_identities WHERE provider = 'oidc'")).toEqual([])
         const finish = await authorization(['edit'])
         expect((await finish('')).status).toBe(401)
         const first = await finish()

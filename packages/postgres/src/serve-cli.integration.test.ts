@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import { execFile } from 'node:child_process'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -5,7 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { v } from '@oxog/vld'
-import { EventCatalog, newId, Outbox, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
+import { defaultTenantSecurityPolicy, EventCatalog, newId, Outbox, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
 import { expect, test, vi } from 'vitest'
 import { connectRealtime, seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -187,7 +188,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs API, worker and c
       await collaborator.receive('ops').toMatchObject({ formId, rev: 1 })
       expect((await stop(peer)).code).toBe(0)
       await editor.receive('presence').toMatchObject({ formId, members: [{ view: 'design' }] })
-      editor.socket.close()
+      const closed = once(editor.socket, 'close', { signal: AbortSignal.timeout(5_000) })
+      await pool.query('UPDATE core.tenants SET security_policy = $2::jsonb WHERE id = $1',
+        [tenantId, { ...defaultTenantSecurityPolicy(12), ipAllowlist: ['192.0.2.0/24'] }])
+      editor.send({ t: 'presence', formId, selection: [], view: 'design' })
+      expect(await closed).toEqual([expect.objectContaining({ code: 1008 })])
+      await pool.query("UPDATE core.tenants SET security_policy = '{}'::jsonb WHERE id = $1", [tenantId])
 
       const outbox = new Outbox(identityDatabase(pool, ['outbox']), new EventCatalog())
       const emit = (subject: string) => outbox.transaction({ tenantId: null, now: new Date(), requestId: newId('req'), actor: { kind: 'system' } },

@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
 import { chromium } from '@playwright/test'
-import { createIdentitySessions, createRateLimiter, createWrongformKernel, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createSamlLoginRoutes, createSessionAuthenticator, createSessionManagementRoutes, startServer } from '@wrongform/server'
+import { createIdentitySessions, defaultTenantSecurityPolicy, createRateLimiter, createWrongformKernel, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createHttpApp, createTenantNetworkPolicy, createSamlLoginRoutes, createSessionAuthenticator, createSessionManagementRoutes, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { installAuthPlugins, samlInstallation } from './identity-test-fixture.js'
@@ -60,13 +60,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
         const kernel = await createWrongformKernel({ directory, database, plugins: [samlInstallation],
           corePackages: new Map([[samlInstallation.id, samlInstallation.package]]), hookLogger: { warn() {}, error() {} } })
         const sessions = createIdentitySessions(database, { masterKey })
+        const tenantNetwork = createTenantNetworkPolicy(database, 12)
         const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected tenant authorization')
         const app = createHttpApp({
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           rateLimiter: createRateLimiter(database, { secret: masterKey }),
           security: { requests: kernel.requests, publicUrl, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
           routes: [
-            ...createSamlLoginRoutes({ publicUrl, database, kernel, sessions }), ...createSessionManagementRoutes({ sessions, resolvePermissions }), {
+            ...createSamlLoginRoutes({ publicUrl, database, kernel, sessions, tenantNetwork }), ...createSessionManagementRoutes({ sessions, resolvePermissions }), {
               method: 'get', path: '/admin/forms', operationId: 'samlManagementFixture', summary: 'Check the management session', authentication: 'required',
               responses: { 200: { description: 'Accepted' } }, handler: () => Response.json({ tenantId: kernel.requests.require().tenantId }),
             },
@@ -80,10 +81,20 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
           const metadata = await fetch(`${publicUrl}${route}/metadata?tenant=realtime-test`)
           expect(metadata.status, await metadata.clone().text()).toBe(200)
           expect(await metadata.text()).toContain(`Location="${callback}"`)
+          const setPolicy = (range: string) => pool.query('UPDATE core.tenants SET security_policy = $2::jsonb WHERE id = $1',
+            [tenantId, { ...defaultTenantSecurityPolicy(12), ipAllowlist: [range] }])
+          await setPolicy('127.0.0.1/32')
+          const outside = await app.fetch(new Request(publicUrl + route + '/start', {
+            method: 'POST', headers: { origin: publicUrl, 'content-type': 'application/json' },
+            body: JSON.stringify({ tenant: 'realtime-test', returnTo: '/admin/forms' }),
+          }), '198.51.100.4')
+          expect(outside.status).toBe(403)
+          expect(await outside.json()).toMatchObject({ code: 'auth.tenant_network_denied' })
           const browser = await chromium.launch()
           try {
-            for (const verified of [false, true]) {
-              if (verified) await pool.query(`INSERT INTO core.tenant_domains (id, tenant_id, hostname, verification_token_hash, verified_at)
+            for (const { verified, allowed } of [{ verified: false, allowed: true }, { verified: true, allowed: false }, { verified: true, allowed: true }]) {
+              await setPolicy('127.0.0.1/32')
+              if (verified && !allowed) await pool.query(`INSERT INTO core.tenant_domains (id, tenant_id, hostname, verification_token_hash, verified_at)
                 VALUES ($1, $2, 'example.test', $3, statement_timestamp())`, [newId('dom'), tenantId, 'a'.repeat(64)])
               const context = await browser.newContext({ ignoreHTTPSErrors: true })
               try {
@@ -100,12 +111,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
                 await page.locator('#username').fill('oidc-fixture')
                 await page.locator('#password').fill('synthetic-keycloak-fixture-password')
                 const acs = page.waitForResponse(response => response.url() === callback && response.request().method() === 'POST')
+                if (!allowed) await setPolicy('192.0.2.0/24')
                 await page.locator('#kc-login').click()
                 expect((await acs).status()).toBe(303)
-                await page.waitForURL(verified ? publicUrl + '/admin/forms' : /\/admin\/login\?.*samlError=1/u)
+                const success = verified && allowed
+                await page.waitForURL(success ? publicUrl + '/admin/forms' : /\/admin\/login\?.*samlError=1/u)
                 const response = await page.request.get(publicUrl + '/api/v1/me')
-                expect(response.status()).toBe(verified ? 200 : 401)
-                if (verified) expect(await response.json()).toMatchObject({ activeTenantId: tenantId, memberships: [{ tenantId, roleId }] })
+                expect(response.status()).toBe(success ? 200 : 401)
+                if (!success) expect(await pool.query("SELECT id FROM core.auth_identities WHERE provider = 'saml'")).toEqual([])
+                if (success) expect(await response.json()).toMatchObject({ activeTenantId: tenantId, memberships: [{ tenantId, roleId }] })
               } finally { await context.close() }
             }
           } finally { await browser.close() }

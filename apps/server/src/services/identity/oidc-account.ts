@@ -17,8 +17,10 @@ interface VerifiedIdentity {
 
 const providerRow = v.strictObject({ issuer: v.string(), clientId: v.string() })
 
-export async function associateOidcAccount(tx: SqlExecutor, { tenantId, providerId, providerRevision }: ProviderAttempt, identity: VerifiedIdentity) {
+export async function associateOidcAccount(tx: SqlExecutor, { tenantId, providerId, providerRevision }: ProviderAttempt, identity: VerifiedIdentity,
+  enforceNetwork?: (tx: SqlExecutor) => Promise<void>) {
   await lockFederatedTenant(tx, tenantId)
+  await enforceNetwork?.(tx)
   const [provider] = await tx.query(`
     SELECT issuer, client_id AS "clientId" FROM core.oidc_providers
     WHERE tenant_id = $1 AND id = $2 AND revision::text = $3 AND enabled FOR SHARE

@@ -8,6 +8,7 @@ import { readUniqueCookie } from '../../http/security.js'
 import { associateOidcAccount } from './oidc-account.js'
 import { applyFederatedMembership } from './federated-membership.js'
 import { sessionCookies } from './session-http.js'
+import type { TenantNetworkPolicy } from './tenant-network.js'
 
 const base = '/api/v1/auth/oidc'
 const providerId = v.string().regex(/^oid_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -26,6 +27,7 @@ const proofCookie = 'wf_oidc'
 const providerName = 'auth-oidc/oidc'
 
 interface OidcLoginOptions {
+  readonly tenantNetwork?: TenantNetworkPolicy
   readonly publicUrl: string
   readonly database: Pick<DatabasePools, 'withPlatform' | 'withTenant'>
   readonly kernel: Pick<WrongformKernel, 'plugins' | 'registries' | 'events' | 'requests'>
@@ -75,7 +77,7 @@ function signInRedirect(id: string, location: string, credentials: readonly stri
   return new Response(null, { status: 303, headers })
 }
 
-export function createOidcLoginRoutes({ publicUrl, database, kernel, secretKeys, secrets, sessions, publicFetch = createSafeFetch }: OidcLoginOptions): readonly HttpRoute[] {
+export function createOidcLoginRoutes({ publicUrl, database, kernel, secretKeys, secrets, sessions, tenantNetwork, publicFetch = createSafeFetch }: OidcLoginOptions): readonly HttpRoute[] {
   const canonical = new URL(publicUrl)
   const usable = canonical.protocol === 'https:' || (canonical.protocol === 'http:' && canonical.hostname === 'localhost')
   const states = createOidcLoginStates(database, secretKeys)
@@ -140,6 +142,7 @@ export function createOidcLoginRoutes({ publicUrl, database, kernel, secretKeys,
     const tenant = await findTenant(input.tenant)
     if (!tenant.success) invalidState()
     const { binding, client, allowed } = await loadConfiguration(tenant.data, id)
+    await tenantNetwork?.enforce(tenant.data, event.clientIp)
     const proof = await states.issue({ ...binding, returnTo: input.returnTo })
     let target: URL
     try { target = new URL(await provider.authorizationUrl(client, { state: proof.state, nonce: proof.nonce, codeChallenge: proof.codeChallenge },
@@ -169,12 +172,12 @@ export function createOidcLoginRoutes({ publicUrl, database, kernel, secretKeys,
       const context = kernel.requests.require()
       const session = identity && outbox && configuredProvider(kernel) === provider
         ? await database.withPlatform('identity', async tx => {
-          const user = await associateOidcAccount(tx, binding, identity)
+          const user = await associateOidcAccount(tx, binding, identity, tenantNetwork && (active => tenantNetwork.enforceWithin(active, tenantId, event.clientIp)))
           const tenantTx = outbox.bind(tx, { tenantId, actor: { kind: 'user', id: user.id }, requestId: context.requestId, now: context.now })
           await applyFederatedMembership(tenantTx, tenantId, user.id, claimMapping, identity.claims)
           return sessions.issueAfterOidc(tx, user.id, binding, { ip: event.clientIp, userAgent: event.request.headers.get('user-agent') })
         }).catch((error: unknown) => {
-          if (error instanceof WfError && ['auth.invalid_credentials', 'auth.forbidden', 'auth.unauthenticated', 'quota.members',
+          if (error instanceof WfError && ['auth.invalid_credentials', 'auth.forbidden', 'auth.tenant_network_denied', 'auth.unauthenticated', 'quota.members',
             'conflict.last_owner', 'tenant.suspended', 'tenant.not_found'].includes(error.code)) return null
           throw error
         }) : null

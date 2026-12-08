@@ -10,6 +10,7 @@ import { invalidFederatedIdentity, linkFederatedAccount, lockFederatedTenant } f
 import { applyFederatedMembership } from './federated-membership.js'
 import { samlPublicPath, samlServiceProvider } from './saml-addresses.js'
 import { sessionCookies } from './session-http.js'
+import type { TenantNetworkPolicy } from './tenant-network.js'
 
 const base = samlPublicPath
 const idParameter = { in: 'path', name: 'id', required: true, schema: samlProviderIdSchema } as const
@@ -27,6 +28,7 @@ const cookieName = 'wf_saml'
 const acsFormLimit = 1024 * 1024
 
 interface SamlLoginOptions {
+  readonly tenantNetwork?: TenantNetworkPolicy
   readonly publicUrl: string
   readonly database: Pick<DatabasePools, 'withPlatform' | 'withTenant'>
   readonly kernel: Pick<WrongformKernel, 'plugins' | 'registries' | 'events' | 'requests'>
@@ -70,7 +72,7 @@ async function callbackForm(request: Request) {
   return { relayState, response }
 }
 
-export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions }: SamlLoginOptions): readonly HttpRoute[] {
+export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions, tenantNetwork }: SamlLoginOptions): readonly HttpRoute[] {
   const canonical = new URL(publicUrl)
   const usable = canonical.protocol === 'https:' || (canonical.protocol === 'http:' && canonical.hostname === 'localhost')
   const states = createSamlLoginStates(database)
@@ -117,6 +119,7 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions }:
     const context = kernel.requests.require()
     return database.withPlatform('identity', async tx => {
       await lockFederatedTenant(tx, tenantId)
+      await tenantNetwork?.enforceWithin(tx, tenantId, event.clientIp)
       const [current] = await tx.query(`SELECT id FROM core.saml_providers
         WHERE tenant_id = $1 AND id = $2 AND revision = $3::bigint AND idp_entity_id = $4 AND enabled FOR SHARE`,
       [tenantId, providerId, providerRevision, identity.issuer])
@@ -131,7 +134,7 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions }:
       await applyFederatedMembership(tenantTx, tenantId, user.id, claimMapping, claims)
       return sessions.issueAfterSaml(tx, user.id, binding, { ip: event.clientIp, userAgent: event.request.headers.get('user-agent') })
     }).catch((error: unknown) => {
-      if (error instanceof WfError && ['auth.invalid_credentials', 'auth.forbidden', 'auth.unauthenticated', 'quota.members',
+      if (error instanceof WfError && ['auth.invalid_credentials', 'auth.forbidden', 'auth.tenant_network_denied', 'auth.unauthenticated', 'quota.members',
         'conflict.last_owner', 'tenant.suspended', 'tenant.not_found'].includes(error.code)) return null
       throw error
     })
@@ -173,6 +176,7 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions }:
     const tenant = await findTenant(input.tenant)
     if (!tenant.success) invalidState()
     const { binding, client } = await loadConfiguration(tenant.data, id)
+    await tenantNetwork?.enforce(tenant.data, event.clientIp)
     const browser = newSamlBrowserState(tenant.data)
     const result = await provider.start(client, browser.relayState).catch(() => {
       throw new WfError('plugin.unavailable', 'The identity provider is currently unavailable')

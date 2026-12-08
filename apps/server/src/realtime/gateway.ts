@@ -8,6 +8,7 @@ import { newId, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { RequestContextStore, SecretKeyRing } from '@wrongform/kernel'
 import { WebSocket, WebSocketServer } from 'ws'
 import type { RawData } from 'ws'
+import { createClientIpResolver } from '../http/client-ip.js'
 import type { HttpIdentity } from '../http/security.js'
 import type { createDraftService } from '../services/drafts/draft-service.js'
 import { PresenceHub } from './presence.js'
@@ -20,6 +21,8 @@ type Drafts = Pick<ReturnType<typeof createDraftService>, 'getOps' | 'submitTran
 interface GatewayOptions {
   readonly origin: string
   readonly requireOriginHostname?: boolean
+  readonly trustedProxies?: readonly string[]
+  readonly enforceTenantNetwork?: (tenantId: string, clientIp: string | null) => Promise<void>
   readonly requests: RequestContextStore
   readonly authenticate: (request: Request) => Promise<HttpIdentity | null>
   readonly displayName: (userId: string) => Promise<string | undefined>
@@ -39,6 +42,19 @@ const pendingLimit = 16
 
 function isSession(identity: HttpIdentity | null): identity is Session {
   return identity?.kind === 'session' && identity.tenantId !== null
+}
+
+async function authenticate(options: GatewayOptions, request: Request, clientIp: string | null) {
+  const identity = await options.authenticate(request)
+  if (isSession(identity) && options.enforceTenantNetwork) {
+    try {
+      await options.enforceTenantNetwork(identity.tenantId, clientIp)
+    } catch (error) {
+      if (error instanceof WfError && (error.code === 'auth.tenant_network_denied' || error.code === 'tenant.suspended')) return null
+      throw error
+    }
+  }
+  return identity
 }
 
 function errorCode(error: unknown): string {
@@ -82,6 +98,7 @@ class DraftConnection {
   constructor(
     readonly socket: WebSocket,
     readonly request: Request,
+    readonly clientIp: string | null,
     readonly identity: Session,
     readonly displayName: string,
     readonly options: GatewayOptions,
@@ -182,7 +199,7 @@ class DraftConnection {
       if (pending) this.#pendingBytes -= pending.bytes
       const formId = this.#dirty.values().next().value
       if (!pending && !formId && !this.#responsesPending && !this.#notificationsPending) return
-      const session = await this.options.authenticate(this.request)
+      const session = await authenticate(this.options, this.request, this.clientIp)
       if (this.socket.readyState !== WebSocket.OPEN) return
       if (!isSession(session) || session.id !== this.identity.id || session.tenantId !== this.identity.tenantId) {
         this.socket.close(1008, 'Session changed')
@@ -329,6 +346,7 @@ function rejectUpgrade(socket: Duplex, status: string) {
 }
 
 export function createDraftGateway(options: GatewayOptions) {
+  const resolveClientIp = createClientIpResolver(options.trustedProxies ?? [])
   const expectedHostname = options.requireOriginHostname ? new URL(options.origin).hostname : undefined
   return async (server: Server): Promise<() => Promise<void>> => {
     const peers = new Set<DraftConnection>()
@@ -387,13 +405,15 @@ export function createDraftGateway(options: GatewayOptions) {
       if (peers.size + upgrades.size >= connectionLimit) return rejectUpgrade(socket, '503 Service Unavailable')
       const cookie = incoming.headers.cookie
       const request = new Request(options.origin + route, cookie ? { headers: { cookie } } : {})
-      const session = await options.authenticate(request)
+      const forwarded = incoming.headers['x-forwarded-for']
+      const clientIp = resolveClientIp(incoming.socket.remoteAddress, Array.isArray(forwarded) ? forwarded.join(',') : forwarded ?? null)
+      const session = await authenticate(options, request, clientIp)
       const name = isSession(session) ? await options.displayName(session.id) : undefined
       if (stopping || socket.destroyed) return
       if (!isSession(session) || name === undefined) return rejectUpgrade(socket, '401 Unauthorized')
       const displayName = name.trim().slice(0, 200) || 'Editor'
       wss.handleUpgrade(incoming, socket, head, upgraded => {
-        const peer = new DraftConnection(upgraded, request, session, displayName, options, presence, () => { peers.delete(peer) })
+        const peer = new DraftConnection(upgraded, request, clientIp, session, displayName, options, presence, () => { peers.delete(peer) })
         peers.add(peer)
       })
     }

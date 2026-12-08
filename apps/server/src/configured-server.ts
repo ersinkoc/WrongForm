@@ -556,8 +556,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createOidcProviderSettingsRoutes(kernel, new SecretStore(database, secretKeys), config.publicUrl),
           ...createSamlProviderSettingsRoutes(kernel, config.publicUrl), createSamlProviderMetadataRoute(kernel),
           ...createOidcLoginRoutes({ publicUrl: config.publicUrl, database, kernel, secretKeys,
-            secrets: new SecretStore(database, secretKeys), sessions }),
-          ...createSamlLoginRoutes({ publicUrl: config.publicUrl, database, kernel, sessions }),
+            secrets: new SecretStore(database, secretKeys), sessions, tenantNetwork }),
+          ...createSamlLoginRoutes({ publicUrl: config.publicUrl, database, kernel, sessions, tenantNetwork }),
           ...createTenantWebhookRoutes(kernel), ...createWebhookDeliveryRoutes(kernel), ...createThemeRoutes(kernel),
           ...createTenantDomainRoutes(kernel, new URL(config.publicUrl)), ...createDatasetRoutes(kernel), ...createDatasetRowRoutes(kernel), createAuditRoute(kernel), createAuditVerificationRoute(kernel), createAuditChecksRoute(database),
           ...createFormRoutes(kernel), ...createWorkflowDefinitionRoutes(kernel), createWorkflowSimulationRoute(kernel), createWorkflowCatalogueRoute(kernel), createWorkflowMemberRoute(kernel), ...createResponseWorkflowRoutes(kernel),
@@ -575,7 +575,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const authenticate = createSessionAuthenticator({ sessions, resolvePermissions })
       const realtime = options.realtime && createDraftGateway({
         origin: new URL(config.publicUrl).origin, requests: kernel.requests, drafts: createDraftService(kernel),
-        requireOriginHostname: config.domainTls !== undefined,
+        requireOriginHostname: config.domainTls !== undefined, trustedProxies, enforceTenantNetwork: tenantNetwork.enforce,
         latestSubmissionNumber: createResponseNoticeReader(kernel),
         authenticate: request => authenticate({ request }), displayName: async userId => (await sessions.profile(userId))?.user.name,
         subscribeDrafts: options.realtime.drafts, subscribePresence: options.realtime.presence, secretKeys,
