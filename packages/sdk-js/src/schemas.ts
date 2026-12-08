@@ -38,6 +38,22 @@ export const tenantSchema = v.object({ id: v.string(), slug: v.string(), name: v
   settings: v.object({ pdfa: v.boolean().exactOptional(), locale: v.string(), timezone: v.string(), branding: v.object({ primary: v.string().nullable(), primaryContrast: v.string().nullable() }) }),
 })
 export const usageSchema = v.object({ usage: v.object({ members: v.number() }), limits: v.object({ members: v.number().nullable() }) })
+const oidcMappingRule = v.strictObject({ equals: v.string(), roleKey: v.string(),
+  workspaceGrants: v.array(v.strictObject({ workspaceId: v.string(), permissions: strings })).exactOptional(),
+})
+export const oidcMapping = v.strictObject({ source: v.enum(['claim', 'group']), attribute: v.string(), rules: v.array(oidcMappingRule),
+  defaultRoleKey: v.string().exactOptional(), syncOnLogin: v.boolean(),
+})
+export const oidcProviderSettings = v.strictObject({ id: v.string(), name: v.string(), issuer: v.string(), clientId: v.string(),
+  scopes: strings, trustedOrigins: strings, claimMapping: oidcMapping, enabled: v.boolean(), createdAt: v.iso.datetime(), updatedAt: v.iso.datetime(),
+})
+export const oidcProviderSettingsPage = v.strictObject({ items: v.array(oidcProviderSettings), nextCursor: v.string().nullable() })
+export const oidcProviderOptions = v.strictObject({ publicOrigin: v.string(), roles: v.array(v.strictObject({ key: v.string(), name: v.string() })) })
+export type OidcProviderSettings = v.infer<typeof oidcProviderSettings>
+export type OidcProviderInput = Pick<OidcProviderSettings, 'name' | 'issuer' | 'clientId' | 'scopes' | 'trustedOrigins' | 'claimMapping'> & {
+  readonly clientSecret: string
+}
+export type OidcRoleMapping = v.infer<typeof oidcMapping>
 export const tenantSmtpSchema = v.strictObject({
   mode: v.enum(['platform', 'tenant']), relay: v.string().nullable(), from: v.string().nullable(),
   username: v.string().nullable(), hasPassword: v.boolean(),

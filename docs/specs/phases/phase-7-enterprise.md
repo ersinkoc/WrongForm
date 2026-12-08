@@ -199,6 +199,13 @@ core.legal_holds (
 - Dosyalar: React giriş ekranı, SDK istemcisi, Türkçe ve İngilizce metinler, tarayıcı testi
 - Kabul kriterleri: Kuruluş bağlantısına verilen slug kullanılır. Kullanıcı kuruluşu değiştirip sağlayıcı seçebilir. Platform ve yerel girişler mevcut akışları izler. Üçüncü tarafa yalnız sunucunun verdiği HTTPS adresiyle geçilir. Kuruluş girişindeki hata tekrar denemeye olanak verir.
 
+### P7-T01j — Kuruluş ayarlarından OIDC sağlayıcısı yapılandır
+- [x] Durum
+- Bağımlılık: P7-T01d
+- Referans: §2.1, 07 API, ADR 0825
+- Dosyalar: kuruluş ayarları, SDK istemcisi, Türkçe ve İngilizce metinler, tarayıcı testi
+- Kabul kriterleri: Kuruluş yöneticisi sağlayıcı oluşturur ve geri çağrı adresini görür. Düzenleme ETag ile kaydedilir. İstemci sırrı okuma yanıtından forma yüklenmez. Kuruluş giriş bağlantısı paylaşılabilir. Rol kuralları koşullara göre düzenlenebilir.
+
 ### P7-T02 — `auth-saml`
 - [ ] Durum
 - Bağımlılık: P7-T01

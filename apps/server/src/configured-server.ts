@@ -535,7 +535,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createAiSettingsRoutes(kernel), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }),
-          ...createOidcProviderSettingsRoutes(kernel, new SecretStore(database, secretKeys)),
+          ...createOidcProviderSettingsRoutes(kernel, new SecretStore(database, secretKeys), config.publicUrl),
           ...createOidcLoginRoutes({ publicUrl: config.publicUrl, database, kernel, secretKeys,
             secrets: new SecretStore(database, secretKeys), sessions }),
           ...createTenantWebhookRoutes(kernel), ...createWebhookDeliveryRoutes(kernel), ...createThemeRoutes(kernel),

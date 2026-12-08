@@ -63,12 +63,11 @@ export function tenantManagement(kernel: TenantManagementKernel, permission: Per
   }
 
   return {
-    read<Result>(run: (tx: OutboxTransaction, scope: ManagementScope) => Promise<Result>) {
+    read<Result>(run: (tx: OutboxTransaction, scope: ManagementScope, allowed: ReadonlySet<string>) => Promise<Result>) {
       const scope = requestScope()
       return outbox.transaction(scope, async tx => {
         await requireActiveTenant(tx, scope.tenantId, false)
-        await currentPermissions(tx, scope, permission)
-        return run(tx, scope)
+        return run(tx, scope, await currentPermissions(tx, scope, permission))
       })
     },
     mutate<Result>(run: (tx: OutboxTransaction, scope: ManagementScope, allowed: ReadonlySet<string>) => Promise<Result>) {

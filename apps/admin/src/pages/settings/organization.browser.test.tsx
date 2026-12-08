@@ -23,6 +23,8 @@ test('shows the automatic PDF default and saves the organization preference with
   const root = createRoot(host)
   const request = vi.fn<typeof globalThis.fetch>(async (input, init) => {
     const path = new URL(String(input), location.origin).pathname
+    if (path.endsWith('/oidc-provider-options')) return Response.json({ publicOrigin: 'https://forms.example.test', roles: [] })
+    if (path.endsWith('/oidc-providers')) return Response.json({ items: [], nextCursor: null })
     if (path.endsWith('/usage')) return Response.json({ usage: { members: 1 }, limits: { members: 10 } })
     if (init?.method === 'GET') return Response.json(tenant, { headers: { ETag: '"initial"' } })
     expect(init?.method).toBe('PATCH')
@@ -41,6 +43,75 @@ test('shows the automatic PDF default and saves the organization preference with
     await page.getByRole('button', { name: 'Save changes', exact: true }).click()
     await expect.element(page.getByRole('status')).toHaveTextContent('Changes saved.')
     await expect.element(setting).toBeChecked()
+  } finally {
+    root.unmount()
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})
+
+test('adds a provider and activates it with the current revision and canonical callback address', async () => {
+  await page.viewport(390, 844)
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  const providerId = 'oid_' + '0'.repeat(26)
+  const publicOrigin = 'https://forms.example.test'
+  const saves: unknown[] = []
+  const mapping = { source: 'group', attribute: 'groups', rules: [], defaultRoleKey: 'viewer', syncOnLogin: true }
+  let provider = { id: providerId, name: 'Work account', issuer: 'https://id.example.test/', clientId: 'work', scopes: ['email', 'profile'],
+    trustedOrigins: [], claimMapping: mapping, enabled: false, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' }
+  let created = false
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (input, init) => {
+    const path = new URL(String(input), location.origin).pathname
+    if (path.endsWith('/oidc-provider-options')) return Response.json({ publicOrigin, roles: [{ key: 'viewer', name: 'Viewer' }] })
+    if (path.endsWith('/oidc-providers')) {
+      if (init?.method === 'POST') {
+        saves.push(JSON.parse(String(init.body)))
+        created = true
+        return Response.json(provider, { status: 201, headers: { ETag: '"created"' } })
+      }
+      return Response.json({ items: created ? [provider] : [], nextCursor: null })
+    }
+    if (path.endsWith('/' + providerId)) {
+      if (init?.method === 'PATCH') {
+        saves.push(JSON.parse(String(init.body)))
+        expect(new Headers(init.headers).get('if-match')).toBe('"created"')
+        provider = { ...provider, enabled: true }
+        return Response.json(provider, { headers: { ETag: '"enabled"' } })
+      }
+      return Response.json(provider, { headers: { ETag: '"created"' } })
+    }
+    if (path.endsWith('/usage')) return Response.json({ usage: { members: 1 }, limits: { members: 10 } })
+    return Response.json(tenant, { headers: { ETag: '"initial"' } })
+  }))
+  try {
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={profile}>
+      <Organization />
+    </TenantScope></I18nProvider>))
+    await page.getByRole('button', { name: 'Add provider' }).click()
+    const add = page.getByRole('dialog', { name: 'Add provider' })
+    await add.getByRole('textbox', { name: /Provider name/u }).fill(provider.name)
+    await add.getByRole('textbox', { name: /Issuer URL/u }).fill(provider.issuer)
+    await add.getByRole('textbox', { name: /Client ID/u }).fill(provider.clientId)
+    await add.getByLabelText(/Client secret/u).fill('fixture-secret')
+    await add.getByRole('combobox', { name: /Default role/u }).click()
+    await page.getByRole('option', { name: 'Viewer' }).click()
+    await add.getByRole('button', { name: 'Save changes' }).click()
+    await expect.element(page.getByRole('textbox', { name: 'Organization sign-in link' })).toHaveValue(publicOrigin + '/admin/login?tenant=test&returnTo=%2Fadmin%2Fforms')
+    await page.getByRole('button', { name: 'Edit provider' }).click()
+    const edit = page.getByRole('dialog', { name: 'Edit provider' })
+    await expect.element(edit.getByLabelText('Client secret')).toHaveValue('')
+    await expect.element(edit.getByRole('textbox', { name: 'Callback URL' })).toHaveValue(`${publicOrigin}/api/v1/auth/oidc/${providerId}/callback`)
+    await edit.getByRole('switch', { name: 'Enable provider' }).click()
+    await edit.getByRole('button', { name: 'Save changes' }).click()
+    await expect.element(page.getByText('Enabled', { exact: true })).toBeVisible()
+    const { name, issuer, clientId, scopes, trustedOrigins } = provider
+    expect(saves).toEqual([
+      { name, issuer, clientId, scopes, trustedOrigins, claimMapping: mapping, clientSecret: 'fixture-secret' },
+      { name, issuer, clientId, scopes, trustedOrigins, claimMapping: mapping, enabled: true },
+    ])
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
   } finally {
     root.unmount()
     host.remove()

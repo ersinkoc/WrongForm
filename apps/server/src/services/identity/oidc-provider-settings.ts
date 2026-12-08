@@ -38,6 +38,8 @@ const columns = `id, name, issuer, client_id AS "clientId", scopes, trusted_orig
   claim_mapping AS "claimMapping", enabled, created_at AS "createdAt", updated_at AS "updatedAt", ${revisionColumn}`
 const providerId = { in: 'path', name: 'id', required: true, schema: id } as const
 const providerResponse = { description: 'OIDC provider settings', schema: provider, headers: etagHeader }
+const optionsSchema = v.strictObject({ publicOrigin: v.string(), roles: v.array(v.strictObject({ key: v.string(), name: v.string() })) })
+const roleOption = v.strictObject({ key: v.string(), name: v.string(), permissions: v.array(v.string()) })
 
 function readProvider(raw: unknown) {
   if (!raw) throw new WfError('oidc_provider.not_found', 'The OIDC provider was not found')
@@ -72,9 +74,21 @@ function normalizeOrigins(origins: readonly string[]): string[] {
   return [...new Set(origins.map(origin => new URL(origin).origin))]
 }
 
-export function createOidcProviderSettingsRoutes(kernel: TenantManagementKernel, secrets: Pick<SecretStore, 'putWithin'>): readonly HttpRoute[] {
+export function createOidcProviderSettingsRoutes(kernel: TenantManagementKernel, secrets: Pick<SecretStore, 'putWithin'>,
+  publicUrl: string): readonly HttpRoute[] {
+  const publicOrigin = new URL(publicUrl).origin
   const { read, mutate } = tenantManagement(kernel, 'tenant:manage', 'session')
   return [{
+    path: '/api/v1/tenant/oidc-provider-options', method: 'get', operationId: 'getOidcProviderOptions', summary: 'Read available OIDC configuration options',
+    authentication: 'required', responses: { 200: { description: 'Installation origin and assignable tenant roles', schema: optionsSchema } },
+    async handler() {
+      const roles = await read(async (tx, { tenantId }, allowed) => (await tx.query(`
+        SELECT key, name, permissions FROM core.roles WHERE tenant_id = $1 AND archived_at IS NULL ORDER BY name, key
+      `, [tenantId])).map(row => roleOption.parse(row)).filter(role => role.permissions.every(permission => allowed.has(permission)))
+        .map(({ key, name }) => ({ key, name })))
+      return jsonResponse({ publicOrigin, roles }, 200, noStore)
+    },
+  }, {
     path: collection, method: 'get', operationId: 'listOidcProviders', summary: 'List the organization’s OIDC providers',
     authentication: 'required', parameters: paging,
     responses: { 200: { description: 'OIDC providers', schema: v.strictObject({ items: v.array(provider), nextCursor: v.string().nullable() }) } },

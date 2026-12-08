@@ -18,7 +18,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages tenant OIDC se
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-        routes: createOidcProviderSettingsRoutes(kernel, secrets),
+        routes: createOidcProviderSettingsRoutes(kernel, secrets, 'https://forms.example.test'),
       })
       const url = 'https://forms.example.test/api/v1/tenant/oidc-providers'
       const fixtureSecret = 'the OIDC fixture secret'
@@ -36,6 +36,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages tenant OIDC se
       await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'tenant:manage') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
       const viewer = newId('rol')
       await pool.query("INSERT INTO core.roles (id, tenant_id, key, name, permissions) VALUES ($1,$2,'viewer','Viewer',ARRAY['forms:read'])", [viewer, tenantId])
+      const providerOptions = await app.fetch(new Request('https://forms.example.test/api/v1/tenant/oidc-provider-options', { headers: { cookie } }))
+      expect(await providerOptions.json()).toMatchObject({ publicOrigin: 'https://forms.example.test', roles: [{ key: 'editor' }, { key: 'viewer' }] })
       expect((await create({ ...input, issuer: 'http://identity.example.test' })).status).toBe(422)
       expect((await create({ ...input, claimMapping: { ...input.claimMapping, defaultRoleKey: 'outside-tenant' } })).status).toBe(422)
       const created = await create(input)
