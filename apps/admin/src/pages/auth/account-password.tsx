@@ -22,11 +22,14 @@ export function AccountPassword() {
   </section>
 }
 
+const maxPasswordCharacters = 1_024
+const maxInputLength = maxPasswordCharacters * 2
+
 function ChangePasswordDialog({ minLength, done }: { readonly minLength: number; readonly done: () => void }) {
   const { t } = useMessages()
   const client = useApi()
   const { busy, error, run } = useAction()
-  const [invalid, setInvalid] = useState<'short' | 'mismatch' | null>(null)
+  const [invalid, setInvalid] = useState<'short' | 'long' | 'mismatch' | null>(null)
   const code = error instanceof WrongformApiError ? error.code : null
   const incorrect = code === 'validation.current_password'
   const tooShort = code === 'validation.password_too_short'
@@ -36,11 +39,16 @@ function ChangePasswordDialog({ minLength, done }: { readonly minLength: number;
     const form = new FormData(event.currentTarget)
     const currentPassword = String(form.get('currentPassword') ?? '')
     const newPassword = String(form.get('newPassword') ?? '')
-    if ([...newPassword].length < minLength) { setInvalid('short'); return }
+    const characters = [...newPassword].length
+    if (characters < minLength) { setInvalid('short'); return }
+    if (characters > maxPasswordCharacters) { setInvalid('long'); return }
     if (newPassword !== form.get('confirmation')) { setInvalid('mismatch'); return }
     setInvalid(null)
     void run(async () => { await client.changeAccountPassword(currentPassword, newPassword); done() })
   }
+
+  const lengthError = invalid === 'long' ? t('auth.newPasswordTooLong', { maxLength: maxPasswordCharacters })
+    : (invalid === 'short' || tooShort) && t('auth.newPasswordTooShort')
 
   return <Dialog.Content className="grid gap-4" onPointerDownOutside={event => event.preventDefault()}
     onEscapeKeyDown={event => { if (busy) event.preventDefault() }}>
@@ -49,14 +57,14 @@ function ChangePasswordDialog({ minLength, done }: { readonly minLength: number;
     <form className="grid gap-4" onSubmit={submit} aria-busy={busy}>
       <fieldset className="m-0 grid min-w-0 gap-4 border-0 p-0" disabled={busy}>
         <Field label={t('auth.currentPassword')} required error={incorrect && t('auth.currentPasswordIncorrect')}>{control =>
-          <Input {...control} name="currentPassword" type="password" autoComplete="current-password" maxLength={1_024} />}
+          <Input {...control} name="currentPassword" type="password" autoComplete="current-password" maxLength={maxInputLength} />}
         </Field>
         <Field label={t('auth.newPassword')} required description={t('auth.newPasswordMinimum', { minLength })}
-          error={(invalid === 'short' || tooShort) && t('auth.newPasswordTooShort')}>{control =>
-          <Input {...control} name="newPassword" type="password" autoComplete="new-password" maxLength={1_024} />}
+          error={lengthError}>{control =>
+          <Input {...control} name="newPassword" type="password" autoComplete="new-password" maxLength={maxInputLength} />}
         </Field>
         <Field label={t('auth.confirmNewPassword')} required error={invalid === 'mismatch' && t('auth.newPasswordMismatch')}>{control =>
-          <Input {...control} name="confirmation" type="password" autoComplete="new-password" maxLength={1_024} />}
+          <Input {...control} name="confirmation" type="password" autoComplete="new-password" maxLength={maxInputLength} />}
         </Field>
       </fieldset>
       {code === 'validation.password_policy_unavailable' && <p role="alert" className="m-0 text-sm">{t('auth.passwordPolicyUnavailable')}</p>}

@@ -824,6 +824,7 @@
   "auth.newPassword": "Yeni parola",
   "auth.newPasswordMinimum": "En az {minLength} karakter kullanın.",
   "auth.newPasswordTooShort": "Kuruluşunuzun kuralına uymak için daha uzun bir parola kullanın.",
+  "auth.newPasswordTooLong": "En fazla {maxLength} karakter kullanın.",
   "auth.confirmNewPassword": "Yeni parolayı doğrulayın",
   "auth.newPasswordMismatch": "İki alana da aynı yeni parolayı girin.",
   "auth.passwordPolicyUnavailable": "Parola denetimi şu anda yapılamıyor.",

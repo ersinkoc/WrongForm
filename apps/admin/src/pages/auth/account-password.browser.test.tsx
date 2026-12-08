@@ -31,7 +31,7 @@ test('changes a local password from account security with keyboard access and cl
   const token = 'k'.repeat(43)
   document.cookie = `wf_csrf=${token}; path=/`
   const previous = 'Fixture current password'
-  const next = 'Fixture replacement password'
+  const next = '🗝'.repeat(1_024)
   const requests: unknown[] = []
   const cleanup = renderSecurity(async (_url, init) => {
     if (init?.method === 'GET') return Response.json({ available: true, minLength: 18 })
@@ -55,9 +55,14 @@ test('changes a local password from account security with keyboard access and cl
     await expect.element(dialog.getByText('Use at least 18 characters.')).toBeVisible()
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
     await current.fill(previous)
+    await replacement.fill('a'.repeat(1_025))
+    await confirmation.fill('a'.repeat(1_025))
+    const save = dialog.getByRole('button', { name: 'Save password' })
+    await save.click()
+    await expect.element(dialog.getByText(/^Use at most 1024 characters\./u)).toBeVisible()
+    expect(requests).toEqual([])
     await replacement.fill(next)
     await confirmation.fill('Different replacement password')
-    const save = dialog.getByRole('button', { name: 'Save password' })
     await save.click()
     await expect.element(dialog.getByText('Enter the same new password in both fields.')).toBeVisible()
     expect(requests).toEqual([])

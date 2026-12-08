@@ -174,7 +174,7 @@ Sağlayıcı ayrıntısı varsayılan kapalı `portalLoginEnabled` ayarını ve 
 
 `GET /api/v1/me/password` güncel genel yönetim oturumuna `{ available, minLength }` döndürür. `POST /api/v1/me/password` aynı oturum, CSRF kanıtı ve `{ currentPassword, newPassword }` ile mevcut yerel parolayı yeniler. On beş dakikadaki sınırlar IP başına 50, oturum başına 10 istektir. Başarılı istek 204 döndürür ve geçerli oturum korunur. Bkz. [ADR 0950](../adr/0950-change-existing-account-password.md).
 
-Hesap güvenliği kullanılabilir yerel parola yöntemi için değiştirme eylemi açar. Asgari uzunluk güncel hesap durumundan okunur. Onay alanı uygulama arayüzünde değerlendirilir. Başarılı kayıttan sonra kullanıcı aynı sayfada kalır. Bkz. [ADR 0954](../adr/0954-account-password-dialog.md).
+Hesap güvenliği kullanılabilir yerel parola yöntemi için değiştirme eylemi açar. Asgari uzunluk güncel hesap durumundan okunur. Sınırlar Unicode kod noktası sayısıyla ölçülür. Onay alanı uygulama arayüzünde değerlendirilir. Başarılı kayıttan sonra kullanıcı aynı sayfada kalır. Bkz. [ADR 0954](../adr/0954-account-password-dialog.md).
 
 `GET /api/v1/tenant/scim-credentials` yalnız `tenant:manage` izinli kuruluş oturumuna kimlik, ad, ön ek, oluşturan ve zaman alanlarını sayfalar. `POST` ad ve isteğe bağlı sona erme zamanıyla anahtar çıkarır. `201` yanıtı kayıt üstverisi ve tam belirteci içerir. Aynı aktör ve kuruluşun aynı `Idempotency-Key` ile yaptığı 24 saatlik tekrar aynı yanıtı alır. `DELETE /api/v1/tenant/scim-credentials/{id}` anahtarı iptal eder. Bkz. [ADR 0853](../adr/0853-scim-credential-management-api.md).
 

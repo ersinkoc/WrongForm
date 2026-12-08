@@ -824,6 +824,7 @@
   "auth.newPassword": "New password",
   "auth.newPasswordMinimum": "Use at least {minLength} characters.",
   "auth.newPasswordTooShort": "Use a longer password to meet your organization's policy.",
+  "auth.newPasswordTooLong": "Use at most {maxLength} characters.",
   "auth.confirmNewPassword": "Confirm new password",
   "auth.newPasswordMismatch": "Enter the same new password in both fields.",
   "auth.passwordPolicyUnavailable": "Password verification is temporarily unavailable.",
