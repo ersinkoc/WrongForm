@@ -23,7 +23,7 @@ import { prepareSubmissionEditOptions, resolveSubmissionEditOptions } from './ed
 import { buildSubmissionEditContext, protectSubmissionEdit, readSubmissionEditScope, validateSubmissionEdit } from './edit-scope.js'
 import { submissionMetadataColumns, submissionTag, versionedSubmissionMetadataRow, writeSubmissionChanges } from './metadata.js'
 import type { createProtectedResponseValues } from './protected-values.js'
-import { publishedTenantFunctions, readPublishedTenantSources } from '../scripts/published-functions.js'
+import { publishedTenantContributions, readPublishedTenantSources } from '../scripts/published-functions.js'
 import { createSubmissionEngine } from './submission-engine.js'
 import { createSubmissionValueValidation } from './submission-validation.js'
 
@@ -236,8 +236,8 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
     const { respondent, enabled, timezone, originalValues } = record
     const { session } = respondent
     await consumeRateLimit(respondentContributionSessionLimit(session.id))
-    const pinned = respondent.scriptLock && await publishedTenantFunctions(database, tenantId, respondent.scriptLock)
-    const engine = createSubmissionEngine({ ...respondent, ...(pinned && { tenantFunctions: pinned.functions }) },
+    const pinned = respondent.scriptLock && await publishedTenantContributions(database, tenantId, respondent.scriptLock)
+    const engine = createSubmissionEngine({ ...respondent, ...(pinned && { tenantScripts: pinned }) },
       kernel.registries, enabled, timezone, { ...originalValues, ...values })
     const remote = engine.getRemoteRequest(validatorId, path)
     pinned?.assertAvailable(engine.getState().diagnostics)

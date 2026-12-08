@@ -6,7 +6,7 @@ import { dataSourceDefinition } from '../builder-catalog/contributions.js'
 import { respondentDatasetOptions, unknownDatasetSource } from '../datasets/respondent-options.js'
 import { executeDataSource } from '../respondent/contribution-executors.js'
 import { publishedFieldAtPath, unavailableContribution } from '../respondent/published-contributions.js'
-import { readPublishedTenantFunctions } from '../scripts/published-functions.js'
+import { readPublishedTenantContributions } from '../scripts/published-functions.js'
 import type { EditScope } from './edit-scope.js'
 import { createSubmissionEngine } from './submission-engine.js'
 
@@ -14,8 +14,8 @@ export async function prepareSubmissionEditOptions(tx: SqlExecutor, registries: 
   { originalValues, respondent, timezone, enabled }: EditScope, { path, q, values }: v.infer<typeof respondentDatasetSchema>, signal: AbortSignal) {
   const { form, session, link: { tenantId } } = respondent
   if (!publishedFieldAtPath(form.schema, path) || session.lockedKeys.some(key => key === path[0])) return unknownDatasetSource()
-  const pinned = await readPublishedTenantFunctions(tx, tenantId, respondent.scriptLock)
-  const engine = createSubmissionEngine({ ...respondent, ...(pinned && { tenantFunctions: pinned.functions }) },
+  const pinned = await readPublishedTenantContributions(tx, tenantId, respondent.scriptLock)
+  const engine = createSubmissionEngine({ ...respondent, ...(pinned && { tenantScripts: pinned }) },
     registries, enabled, timezone, { ...originalValues, ...values })
   const projection = engine.prepareDatasetOptions(path)
   pinned?.assertAvailable(engine.getState().diagnostics)

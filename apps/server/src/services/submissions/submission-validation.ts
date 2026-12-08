@@ -7,7 +7,7 @@ import type { RespondentSubmission } from '../../api/schemas/respondent.js'
 import type { DatasetRevision } from '../datasets/respondent-options.js'
 import { unavailableContribution } from '../respondent/published-contributions.js'
 import type { StoredRespondent } from '../respondent/session-access.js'
-import { publishedTenantFunctions } from '../scripts/published-functions.js'
+import { publishedTenantContributions } from '../scripts/published-functions.js'
 import { createSubmissionContributionResolver } from './submission-contributions.js'
 import { createSubmissionEngine } from './submission-engine.js'
 
@@ -87,8 +87,8 @@ export function createSubmissionValueValidation(kernel: ValidationKernel, databa
     return kernel.requests.run({ ...current, tenantId, locale, actor }, async () => {
       const prepared = await kernel.hooks.run('submission.beforeValidate', { schema, session: hookSession, values: source }, invocation)
       const values = prepared.values === source ? source : changedValues(prepared.values)
-      const pinned = respondent.scriptLock && await publishedTenantFunctions(database, tenantId, respondent.scriptLock)
-      const engine = createSubmissionEngine({ ...respondent, ...(pinned && { tenantFunctions: pinned.functions }) },
+      const pinned = respondent.scriptLock && await publishedTenantContributions(database, tenantId, respondent.scriptLock)
+      const engine = createSubmissionEngine({ ...respondent, ...(pinned && { tenantScripts: pinned }) },
         kernel.registries, enabled, timezone, values)
       pinned?.assertAvailable(engine.getState().diagnostics)
       const restoreContributions = await resolveContributions(engine, respondent, enabled, signal, datasetRevisions, actor)

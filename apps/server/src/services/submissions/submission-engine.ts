@@ -25,7 +25,10 @@ interface SubmissionEngineContext {
   readonly form: Pick<StoredRespondent['form'], 'id' | 'version' | 'title' | 'schema'>
   readonly session: Pick<StoredRespondent['session'], 'id' | 'locale' | 'nowAnchor' | 'linkContext' | 'lockedKeys' | 'initialValues'>
   readonly verified: StoredRespondent['verified']
-  readonly tenantFunctions?: ReadonlyMap<string, ExprFunctionDef>
+  readonly tenantScripts?: {
+    readonly functions: ReadonlyMap<string, ExprFunctionDef>
+    readonly validators: ReadonlyMap<string, EngineValidator>
+  }
 }
 
 export async function pinnedSubmissionPlugins(tx: SqlExecutor, { link, form }: SubmissionPublication, kernel: Pick<WrongformKernel, 'isCurrentPlugin'>) {
@@ -56,8 +59,8 @@ export function submissionFunctions(registries: WrongformKernel['registries'], e
 }
 
 function submissionRegistry(registries: WrongformKernel['registries'], enabled: ReadonlySet<string>, fieldData?: FieldData,
-  tenantFunctions?: ReadonlyMap<string, ExprFunctionDef>): EngineRegistry {
-  const functions = submissionFunctions(registries, enabled, tenantFunctions)
+  tenantScripts?: SubmissionEngineContext['tenantScripts']): EngineRegistry {
+  const functions = submissionFunctions(registries, enabled, tenantScripts?.functions)
   const validators = new Map<string, EngineValidator>()
   const remoteValidators = new Set<string>()
   for (const [id, { entry, kind, paramsSchema, scope, expressions }] of enabledValidators(registries, enabled)) {
@@ -70,14 +73,18 @@ function submissionRegistry(registries: WrongformKernel['registries'], enabled: 
       paramsSchema, validate: validate.data, ...(scope && { scope }), ...(expressions && { expressions }),
     })
   }
+  for (const [id, validator] of tenantScripts?.validators ?? []) {
+    if (validators.has(id) || remoteValidators.has(id)) return unavailableContribution()
+    validators.set(id, validator)
+  }
   return { fields: engineFields(enabledFields(registries, enabled)), functions, validators, remoteValidators,
     fieldData: fieldData ?? enabledLocaleFieldData(registries, enabled) }
 }
 
-export function createSubmissionEngine({ form, session, verified, tenantFunctions }: SubmissionEngineContext, registries: WrongformKernel['registries'],
+export function createSubmissionEngine({ form, session, verified, tenantScripts }: SubmissionEngineContext, registries: WrongformKernel['registries'],
   enabled: ReadonlySet<string>, timezone: string, values: Readonly<Record<string, unknown>>, submission?: ExprRecord, fieldData?: FieldData) {
   const { schema } = form
-  const registry = submissionRegistry(registries, enabled, fieldData, tenantFunctions)
+  const registry = submissionRegistry(registries, enabled, fieldData, tenantScripts)
   const analysis = analyzeForm(schema, registry)
   if (!analysis.success || analysis.data.diagnostics.some(issue => issue.severity === 'error')) return unavailableContribution()
   const locked = Object.fromEntries(session.lockedKeys.map(key => [

@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import type { EvaluationDiagnostic } from '@wrongform/engine'
 import type { DatabasePools, SqlExecutor } from '@wrongform/kernel'
-import { createTenantExpressionFunctions, createTenantScriptEvaluator } from '@wrongform/script-sandbox'
+import { createTenantExpressionFunctions, createTenantScriptEvaluator, createTenantValidators } from '@wrongform/script-sandbox'
 import { runtimeScriptSourceSchema, scriptId } from '../../api/schemas/tenant-scripts.js'
 import { unavailableContribution } from '../respondent/published-contributions.js'
 
@@ -41,28 +41,40 @@ export async function readPublishedTenantSources(tx: SqlExecutor, tenantId: stri
   return (await readPublishedTenantScripts(tx, tenantId, input)).functions
 }
 
-export async function readPublishedTenantFunctions(tx: SqlExecutor, tenantId: string, input?: Readonly<Record<string, unknown>>) {
-  const sources = await readPublishedTenantSources(tx, tenantId, input)
-  return sources.length > 0 ? preparePublishedTenantFunctions(sources) : undefined
+export async function readPublishedTenantContributions(tx: SqlExecutor, tenantId: string, input?: Readonly<Record<string, unknown>>) {
+  const scripts = await readPublishedTenantScripts(tx, tenantId, input)
+  return scripts.functions.length > 0 || scripts.validators.length > 0 ? preparePublishedTenantContributions(scripts) : undefined
 }
 
-export async function publishedTenantFunctions(database: Pick<DatabasePools, 'withTenant'> | undefined, tenantId: string,
+export async function publishedTenantContributions(database: Pick<DatabasePools, 'withTenant'> | undefined, tenantId: string,
   input: Readonly<Record<string, unknown>>) {
   if (!database) return unavailableContribution()
-  const scripts = await database.withTenant(tenantId, tx => readPublishedTenantSources(tx, tenantId, input))
-  return preparePublishedTenantFunctions(scripts)
+  const scripts = await database.withTenant(tenantId, tx => readPublishedTenantScripts(tx, tenantId, input))
+  return preparePublishedTenantContributions(scripts)
 }
 
-async function preparePublishedTenantFunctions(scripts: Awaited<ReturnType<typeof readPublishedTenantSources>>) {
+async function preparePublishedTenantContributions(scripts: Awaited<ReturnType<typeof readPublishedTenantScripts>>) {
   const evaluate = await createTenantScriptEvaluator()
   let unavailable = false
-  const functions = createTenantExpressionFunctions(scripts, (input, spend) => {
+  const functions = createTenantExpressionFunctions(scripts.functions, (input, spend) => {
     const result = evaluate(input, spend)
     if (!result.ok) unavailable = true
     return result
   })
+  const validators = new Map(createTenantValidators(scripts.validators, evaluate))
+  for (const [id, validator] of validators) {
+    validators.set(id, {
+      ...validator,
+      validate(value, params, context) {
+        const issue = validator.validate(value, params, context)
+        if (issue?.code === 'tenant.validator_unavailable') unavailable = true
+        return issue
+      },
+    })
+  }
   return {
     functions,
+    validators,
     assertAvailable(diagnostics: readonly EvaluationDiagnostic[]) {
       if (unavailable || diagnostics.some(item => item.code === 'engine.budget_exceeded' || item.code === 'expr.tenant_script_failure')) {
         return unavailableContribution()
@@ -71,4 +83,4 @@ async function preparePublishedTenantFunctions(scripts: Awaited<ReturnType<typeo
   }
 }
 
-export type PublishedTenantFunctions = Awaited<ReturnType<typeof publishedTenantFunctions>>
+export type PublishedTenantContributions = Awaited<ReturnType<typeof publishedTenantContributions>>

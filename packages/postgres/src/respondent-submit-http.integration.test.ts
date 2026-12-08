@@ -6,7 +6,7 @@ import { v } from '@oxog/vld'
 import { createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, EventProcessor, newId, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
 import {
   createDocumentRenderJob, createFormEmailRenderer, createLocalStorage, createHttpApp, createProtectedResponseValues,
-  createRespondentReceiptDocumentRoutes, createRespondentDraftRoute, createRespondentSubmitRoute, createWorkflowTrackingRoute,
+  createRespondentReceiptDocumentRoutes, createRespondentDraftRoute, createRespondentEditRoutes, createRespondentSubmitRoute, createWorkflowTrackingRoute,
   identifyAccessLink, registerSubmissionReceiptDelivery, startRespondentSession,
 } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
@@ -32,8 +32,9 @@ function requestBody(values: Readonly<Record<string, unknown>>, visitedPages: re
 }
 
 async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: number, maxSubmissions: number | null, {
-  printReceipt = false, mailReceipt = false, protectAnswer = false, protectEmail = false, receiptStorage,
+  printReceipt = false, mailReceipt = false, protectAnswer = false, protectEmail = false, receiptStorage, tenantValidator,
 }: {
+  readonly tenantValidator?: string
   readonly printReceipt?: boolean
   readonly mailReceipt?: boolean
   readonly protectAnswer?: boolean
@@ -55,6 +56,7 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
       id, kind: 'field', type: pluginId + '/text', key: 'answer_' + index, typeVersion: 1, props: {},
       layout: { span: 12 }, logic: { required: true }, ...((protectAnswer || protectEmail) && { sensitive: true }),
       ...(protectEmail && { type: 'core-fields/email' }),
+      ...(tenantValidator !== undefined && { validations: [{ id: 'tenant/eligibility', params: { prefix: 'Allowed ' } }] }),
     }])),
     submit: { editWindowHours,
       confirmation: { kind: 'message', title: { en: 'Response {{ $submission.number }}' }, body: { en: 'Thanks {{ answer_0 }}' },
@@ -72,6 +74,27 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
     INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
     VALUES ($1,$2,$3,1,$4::jsonb,'fixture',$5::jsonb,0,'fixture')
   `, [versionId, tenantId, formId, schema, { [pluginId]: '1.0.0', ...(protectEmail && { 'core-fields': '1.0.0' }) }])
+  if (tenantValidator !== undefined) {
+    const validatorId = newId('tsc')
+    const sourceHash = createHash('sha256').update(tenantValidator).digest('hex')
+    const newerSource = 'export default () => false'
+    const newerHash = createHash('sha256').update(newerSource).digest('hex')
+    await pool.query(`
+      INSERT INTO core.tenant_scripts (id, tenant_id, kind, name, created_by)
+      SELECT $3, tenant_id, 'validator', 'eligibility', created_by FROM core.forms WHERE tenant_id = $1 AND id = $2
+    `, [tenantId, formId, validatorId])
+    await pool.query(`
+      INSERT INTO core.tenant_script_versions (tenant_id, script_id, version, source, source_hash, created_by)
+      SELECT tenant_id, id, 1, $3, $4, created_by FROM core.tenant_scripts WHERE tenant_id = $1 AND id = $2
+      UNION ALL SELECT tenant_id, id, 2, $5, $6, created_by FROM core.tenant_scripts WHERE tenant_id = $1 AND id = $2
+    `, [tenantId, validatorId, tenantValidator, sourceHash, newerSource, newerHash])
+    await pool.query(`
+      UPDATE core.tenant_scripts SET status = 'active', active_version = 2 WHERE tenant_id = $1 AND id = $2
+    `, [tenantId, validatorId])
+    await pool.query(`
+      UPDATE core.form_versions SET script_lock = $3 WHERE tenant_id = $1 AND id = $2
+    `, [tenantId, versionId, { 'tenant/eligibility': { id: validatorId, version: 1, sourceHash } }])
+  }
   await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
   const location = await identifyAccessLink(database, { tenantSlug: 'realtime-test', slug: 'realtime-form' })
     ?? expect.unreachable('Expected the fixture link')
@@ -110,6 +133,7 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
     version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
     security: { requests: kernel.requests, authenticate() { throw new Error('Public forms do not use a management session') } },
     rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: [route, createWorkflowTrackingRoute(database), createRespondentDraftRoute({ database, requests: kernel.requests }),
+      ...(tenantValidator !== undefined ? createRespondentEditRoutes(database, activeKernel, undefined, undefined, protection) : []),
       ...(receiptStorage ? createRespondentReceiptDocumentRoutes({ database, requests: kernel.requests, masterKey, publicUrl: publicUrl.href, storage: receiptStorage }) : [])],
   })
   const first = await begin()
@@ -126,6 +150,57 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
     }))
   return { send, saveDraft, begin, app, kernel: activeKernel, database, tenantId, formId, first, location, rejectedSpam, render, emailDigest }
 }
+
+runInPostgres('validates submit and edit with the published organization validator', { timeout: 20_000 }, async () => {
+  await withTestDatabase(async ({ pool }) => {
+    const { send, app, kernel, tenantId } = await fixture(pool, 1, null, {
+      tenantValidator: 'export default ({ value, params }) => value.startsWith(params.prefix)',
+    })
+    try {
+      const rejected = await send(requestBody({ answer_0: 'Private rejected value' }, []))
+      expect(rejected.status).toBe(422)
+      const error = await rejected.json()
+      expect(error).toMatchObject({ issues: [{ code: 'tenant.validator_invalid', path: ['answer_0'] }] })
+      expect(JSON.stringify(error)).not.toContain('Private rejected value')
+      expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([])
+
+      const accepted = await send(requestBody({ answer_0: 'Allowed original' }, []))
+      expect(accepted.status).toBe(200)
+      const { editToken } = receipt.parse(await accepted.json())
+      const url = new URL('/api/public/v1/edit/' + (editToken ?? expect.unreachable('Expected edit token')), publicUrl)
+      const opened = await app.fetch(new Request(url))
+      expect(opened.status).toBe(200)
+      const revision = opened.headers.get('etag') ?? expect.unreachable('Expected edit revision')
+      const save = (answer: string) => app.fetch(new Request(url, {
+        method: 'PUT', headers: { 'content-type': 'application/json', 'if-match': revision },
+        body: JSON.stringify({ values: { answer_0: answer } }),
+      }))
+      expect((await save('Private rejected edit')).status).toBe(422)
+      expect(await pool.query('SELECT values FROM core.submissions WHERE tenant_id = $1', [tenantId]))
+        .toEqual([{ values: { answer_0: 'Allowed original' } }])
+      expect((await save('Allowed revised')).status).toBe(200)
+      expect(await pool.query('SELECT values FROM core.submissions WHERE tenant_id = $1', [tenantId]))
+        .toEqual([{ values: { answer_0: 'Allowed revised' } }])
+    } finally { await kernel.stop() }
+  })
+})
+
+runInPostgres('returns a generic unavailable error for an invalid organization validator result', { timeout: 20_000 }, async () => {
+  await withTestDatabase(async ({ pool }) => {
+    const { send, kernel, tenantId } = await fixture(pool, 1, null, {
+      tenantValidator: 'export default () => "Private script output"',
+    })
+    try {
+      const rejected = await send(requestBody({ answer_0: 'Private response' }, []))
+      expect(rejected.status).toBe(503)
+      const error = await rejected.text()
+      expect(error).toContain('plugin.unavailable')
+      expect(error).not.toContain('Private script output')
+      expect(error).not.toContain('Private response')
+      expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([])
+    } finally { await kernel.stop() }
+  })
+})
 
 runInPostgres('replays the accepted HTTP receipt after the link reaches its limit, without another event or edit secret in storage', async () => {
   await withTestDatabase(async ({ pool }) => {

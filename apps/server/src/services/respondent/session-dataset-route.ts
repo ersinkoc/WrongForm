@@ -5,7 +5,7 @@ import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { respondentDatasetOptions, unknownDatasetSource } from '../datasets/respondent-options.js'
-import { readPublishedTenantFunctions } from '../scripts/published-functions.js'
+import { readPublishedTenantContributions } from '../scripts/published-functions.js'
 import { createSubmissionEngine, pinnedSubmissionPlugins } from '../submissions/submission-engine.js'
 import { publishedFieldAtPath, respondentContributionIpLimit, respondentContributionSessionLimit } from './published-contributions.js'
 import { locateRespondentSession, withLocatedRespondentSession } from './session-access.js'
@@ -39,8 +39,8 @@ export function createRespondentDatasetRoute({ database, kernel, contactKeys }: 
       if (!tenant) return unknownDatasetSource()
       const { timezone } = storedTenantSettings.parse(tenant.settings)
       const enabled = await pinnedSubmissionPlugins(tx, respondent, kernel)
-      const pinned = await readPublishedTenantFunctions(tx, tenantId, respondent.scriptLock)
-      const engine = createSubmissionEngine({ ...respondent, ...(pinned && { tenantFunctions: pinned.functions }) },
+      const pinned = await readPublishedTenantContributions(tx, tenantId, respondent.scriptLock)
+      const engine = createSubmissionEngine({ ...respondent, ...(pinned && { tenantScripts: pinned }) },
         kernel.registries, enabled, timezone, values)
       const projection = engine.prepareDatasetOptions(path)
       pinned?.assertAvailable(engine.getState().diagnostics)
