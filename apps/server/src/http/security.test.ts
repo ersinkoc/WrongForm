@@ -158,6 +158,7 @@ test('applies the same security headers to normal responses and errors with uniq
     expect(response.headers.get('referrer-policy')).toBe('no-referrer')
     const csp = response.headers.get('content-security-policy')
     expect(csp).toContain("frame-ancestors 'none'")
+    expect(csp).not.toContain("'wasm-unsafe-eval'")
     const nonce = /'nonce-([a-zA-Z0-9+/=]+)'/.exec(csp ?? '')?.[1] ?? expect.unreachable('Expected a CSP nonce')
     expect(nonces.has(nonce)).toBe(false)
     nonces.add(nonce)

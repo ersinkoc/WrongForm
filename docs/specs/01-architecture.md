@@ -179,6 +179,8 @@ Tablodaki WrongForm paketleri çalışma alanının iç bağımlılıklarıdır.
 
 ## 7. Eklentilerin istemcide yüklenmesi
 
+Yayımlanmış ziyaretçi belgesinin CSP başlığı, bağlı form sürümünde doğrulanmış fonksiyon kaynakları varsa WebAssembly'ye izin verir. Bu yetki başarılı HTML yanıtını ve geçerli form veya taslak devam bağlantısını kapsar. Diğer belge ve API yanıtları genel politikayı izler. Bkz. [ADR 0909](../adr/0909-published-script-runtime-csp.md).
+
 - Her eklenti `runtime`, `builder`, `print` entry'lerini önceden derlenmiş ESM bundle olarak yayınlar (`dist/runtime.js` vb.).
 - Sunucu hazır istemci bundle dosyalarını `/_plugins/<id>/<version>/<entry>.js?v=<sha256-base64url>` adresinden sunar. Üretim import map ve doldurma bootstrap aynı içerik adresini kullanır. Baytlar manifest bütünlük değeriyle karşılaştırılır. Özeti doğru URL üretimde değişmez önbellek alır. Özet taşımayan eski adres yeniden doğrulama ister. Geliştirme yanıtları önbelleğe alınmaz. Eski önbellekteki baytlar yeni özeti kullanan belgeyi etkilemez. Bkz. [ADR 0322](../adr/0322-browser-plugin-content-address.md).
 - Ortak bağımlılıklar **import map** ile tek kopya paylaşılır: `react`, `react-dom`, `react/jsx-runtime`, `@wrongform/plugin-sdk`, `@wrongform/plugin-sdk/client`, `@wrongform/ui`, `@oxog/vld`. Harita, güvenilir tenant bağlamında etkin eklentileri seçer ve her ortam için ilgili girişleri `@wrongform/plugin-<id>/<entry>` adıyla eşler. Eklenti ve ortak modül URL'lerinin SRI değerleri haritanın `integrity` alanına yazılır.

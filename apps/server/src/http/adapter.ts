@@ -18,11 +18,12 @@ type RequestBindings = {
   readonly cspNonce: string
   rateLimit?: RateLimitDecision
   publishedFramePolicy?: PublishedFramePolicy
+  publishedWasm?: true
   customDomain?: CustomDomainScope
   telemetryRoute?: TelemetryRoute
 }
 type ServerEnvironment = { Bindings: RequestBindings }
-type RouteBehavior = Pick<HttpRoute, 'authentication' | 'parameters' | 'rateLimit' | 'handler' | 'framePolicy'> & {
+type RouteBehavior = Pick<HttpRoute, 'authentication' | 'parameters' | 'rateLimit' | 'handler' | 'framePolicy' | 'scriptPolicy'> & {
   readonly anonymousOnSuspension?: true
 }
 
@@ -93,6 +94,7 @@ export function createHttpAdapter(
       const input: HttpRequest = {
         request, params, requestId: scope.requestId, clientIp: scope.clientIp ?? null, cspNonce, consumeRateLimit,
         ...(customDomain && { customDomain }),
+        ...(route.scriptPolicy === 'published-form' && { allowPublishedWasm: () => { context.env.publishedWasm = true } }),
         ...(route.framePolicy === 'published-form' && {
           setPublishedFramePolicy: (policy: PublishedFramePolicy) => { context.env.publishedFramePolicy = policy },
         }),
@@ -207,7 +209,7 @@ export function createHttpAdapter(
           if (routed instanceof Response) return applyResponsePolicy(routed, requestId, cspNonce)
           if (routed?.customDomain) bindings.customDomain = routed.customDomain
           const response = await router.fetch(routed?.request ?? request, bindings)
-          return applyResponsePolicy(response, requestId, cspNonce, bindings.rateLimit, bindings.publishedFramePolicy)
+          return applyResponsePolicy(response, requestId, cspNonce, bindings.rateLimit, bindings.publishedFramePolicy, bindings.publishedWasm)
         } catch (error) {
           return applyResponsePolicy(problemResponse(error, requestId), requestId, cspNonce, bindings.rateLimit)
         }

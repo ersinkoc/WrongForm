@@ -49,18 +49,19 @@ export function checkSessionCsrf(request: Request, identity: HttpIdentity): void
 
 export function createResponsePolicy(publicUrl: string | undefined) {
   const hsts = publicUrl !== undefined && new URL(publicUrl).protocol === 'https:'
-  return (response: Response, requestId: string, nonce: string, rateLimit?: RateLimitDecision, framePolicy?: PublishedFramePolicy) => {
+  return (response: Response, requestId: string, nonce: string, rateLimit?: RateLimitDecision, framePolicy?: PublishedFramePolicy, publishedWasm?: true) => {
     const headers = new Headers(response.headers)
     headers.set('X-Request-ID', requestId)
     headers.set('X-Content-Type-Options', 'nosniff')
     headers.set('Referrer-Policy', 'no-referrer')
     const html = headers.get('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase() === 'text/html'
-    const frameAncestors = response.status === 200 && html
+    const publishedDocument = response.status === 200 && html
+    const frameAncestors = publishedDocument
       ? framePolicy === 'public-web' ? 'http: https:' : framePolicy?.join(' ')
       : undefined
     headers.append('Content-Security-Policy', [
       "default-src 'self'",
-      `script-src 'self' 'nonce-${nonce}'`,
+      `script-src 'self' 'nonce-${nonce}'${publishedDocument && publishedWasm ? " 'wasm-unsafe-eval'" : ''}`,
       `style-src 'self' 'nonce-${nonce}'`,
       "base-uri 'none'",
       "object-src 'none'",

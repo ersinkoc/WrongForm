@@ -63,6 +63,29 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
       VALUES ($1,$3,$4,1,$5::jsonb,'fixture',$6::jsonb,0,'test'), ($2,$3,$4,2,$5::jsonb,'fixture',$7::jsonb,0,'test')
     `, [older, newer, tenantId, formId, schema, { [fieldPlugin.id]: fieldPlugin.version, ...(mode === 'wizard' && { [validatorPlugin]: '1.0.0', [respondentChoicePlugin.id]: respondentChoicePlugin.version }) },
       { [fieldPlugin.id]: '0.14.0' }])
+    const scriptId = newId('tsc')
+    const pinnedSource = 'export default () => true'
+    const replacementSource = 'export default () => false'
+    const hash = (source: string) => createHash('sha256').update(source).digest('hex')
+    await pool.query(`
+      INSERT INTO core.tenant_scripts (id, tenant_id, kind, name, created_by)
+      SELECT $1, tenant_id, 'function', 'show_request', created_by FROM core.forms WHERE tenant_id = $2 AND id = $3
+    `, [scriptId, tenantId, formId])
+    await pool.query(`
+      INSERT INTO core.tenant_script_versions (tenant_id, script_id, version, source, source_hash, created_by)
+      SELECT tenant_id, id, 1, $3, $4, created_by FROM core.tenant_scripts WHERE tenant_id = $1 AND id = $2
+      UNION ALL
+      SELECT tenant_id, id, 2, $5, $6, created_by FROM core.tenant_scripts WHERE tenant_id = $1 AND id = $2
+    `, [tenantId, scriptId, pinnedSource, hash(pinnedSource), replacementSource, hash(replacementSource)])
+    await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 2 WHERE tenant_id = $1 AND id = $2", [tenantId, scriptId])
+    await pool.query('UPDATE core.form_versions SET script_lock = $3::jsonb WHERE tenant_id = $1 AND id = $2',
+      [tenantId, older, { 'tenant.show_request': { id: scriptId, sourceHash: hash(pinnedSource), version: 1 } }])
+    if (mode === 'single') {
+      await pool.query(`
+        UPDATE core.form_versions SET schema = jsonb_set(schema, $3::text[], to_jsonb($4::text))
+        WHERE tenant_id = $1 AND id = $2
+      `, [tenantId, older, ['nodes', request.id, 'logic', 'visible'], 'tenant.show_request()'])
+    }
     await pool.query(`
       UPDATE core.access_links SET prefill = '{"team":"Operations"}', locked_keys = ARRAY['team']
       WHERE tenant_id = $1 AND form_id = $2 AND kind = 'public'
@@ -217,6 +240,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         const nonce = /<script type="importmap" nonce="([^"]+)"/u.exec(html)?.[1]
         expect(nonce).toBeTruthy()
         expect(document?.headers()['content-security-policy']).toContain(`'nonce-${nonce}'`)
+        expect(document?.headers()['content-security-policy']).toContain("'wasm-unsafe-eval'")
+        expect(document?.headers()['content-security-policy']).not.toContain("'unsafe-eval'")
+        expect(html).not.toContain(pinnedSource)
+        expect((await firstSession).headers()['content-security-policy']).not.toContain("'wasm-unsafe-eval'")
         const icon = /rel="icon"[^>]+href="([^"]+)"/u.exec(html)?.[1] ?? expect.unreachable('Missing runtime favicon')
         expect(icon).toMatch(/^\/_runtime\/assets\/favicon-.+\.png$/u)
         const iconResponse = await page.request.get(origin + icon)
@@ -482,7 +509,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         await page.goto(url)
         await browserExpect(page.getByRole('heading', { name: 'The form has changed' })).toBeVisible()
         expect(await sessions()).toEqual([{ form_version_id: older }])
+        const nextDocument = page.waitForResponse(response => response.url() === url && response.request().isNavigationRequest())
         await page.getByRole('button', { name: 'Open again' }).click()
+        expect((await nextDocument).headers()['content-security-policy']).not.toContain("'wasm-unsafe-eval'")
         await browserExpect(page.getByRole('heading', { name: 'Realtime form' })).toBeVisible()
         await browserExpect(page.getByText('This field is currently unavailable.')).toHaveCount(mode === 'wizard' ? 1 : 3)
         await browserExpect(page.getByText('Some fields could not be loaded.')).toBeVisible()
@@ -496,6 +525,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           const head = await page.request.head(resumeUrl)
           expect(head.status()).toBe(200)
           expect(head.headers()['referrer-policy']).toBe('no-referrer')
+          expect(head.headers()['content-security-policy']).toContain("'wasm-unsafe-eval'")
           const resumed = await browser.newPage({ locale: 'tr-TR', viewport: { width: 390, height: 844 } })
           try {
             const exchanges: number[] = []

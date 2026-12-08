@@ -3,6 +3,7 @@ import type { DatabasePools, RequestContextStore } from '@wrongform/kernel'
 import { renderRuntimeLink } from '../../http/runtime-html.js'
 import type { RuntimeSpa } from '../../http/runtime-spa.js'
 import type { HttpParameter, HttpRequest, HttpRoute } from '../../http/route.js'
+import { readPublishedTenantSources } from '../scripts/published-functions.js'
 import { resolveAccessLink } from './access-link.js'
 import { readPublishedEmbed } from './published-embed.js'
 
@@ -23,11 +24,16 @@ export function createRuntimeLinkRoutes({ database, requests, runtime }: {
       ? readPublishedEmbed(event.request, result.form.schema.settings.embed?.allowedOrigins)
       : undefined
     if (embed) event.setPublishedFramePolicy?.(embed.policy)
+    if (result.scriptLock && event.allowPublishedWasm) {
+      const { tenantId } = result.link
+      const scripts = await database.withTenant(tenantId, tx => readPublishedTenantSources(tx, tenantId, result.scriptLock))
+      if (scripts.length > 0) event.allowPublishedWasm()
+    }
     return runtime.render(event, result, embed?.parent)
   }
   return [{
     path: '/f/{tenantSlug}/{slug}', method: 'get', operationId: 'openPublicFormLink', summary: 'Open a public form link',
-    framePolicy: 'published-form',
+    framePolicy: 'published-form', scriptPolicy: 'published-form',
     parameters: [pathParameter('tenantSlug'), pathParameter('slug')], responses,
     async handler(event) {
       const { slug, tenantSlug } = event.params
@@ -35,6 +41,7 @@ export function createRuntimeLinkRoutes({ database, requests, runtime }: {
     },
   }, {
     path: '/l/{token}', method: 'get', operationId: 'openTokenFormLink', summary: 'Open a token form link',
+    scriptPolicy: 'published-form',
     parameters: [pathParameter('token')], responses,
     async handler(event) {
       return render(event, { token: event.params.token })
