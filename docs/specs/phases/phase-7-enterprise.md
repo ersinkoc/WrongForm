@@ -949,6 +949,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: yanıt anahtar deposu sözleşmesi, yerel uyumluluk ve PostgreSQL testi
 - Kabul kriterleri: Anahtar sarma ve açma aynı kuruluş işleminin kapsamı ile çağrılır. Yerel anahtar referansları ve önceki yanıtlar korunur. Başarısız sağlayıcı veriyi açmaz. Başarısız rotasyon etkin anahtarı değiştirmez.
 
+### P7-T07b — Türetilmiş anahtar için yerel KMS eklentisini paketle
+- [ ] Durum
+- Bağımlılık: P7-T07a
+- Referans: §2.3, ADR 0933
+- Dosyalar: `plugins/kms-local/*`, çalışma alanı kilidi ve sağlayıcı sınaması
+- Kabul kriterleri: Yerel sağlayıcı SDK üzerinden kaydolur. Yalnız çağrıya çözümlenen 32 baytlık KEK ile sürümlü AES-256-GCM zarfı oluşturur. Farklı anahtar, başvuru veya değiştirilmiş zarf açılmaz. Anahtar kimliği ve içeriği hata yanıtında görünmez. Var olan kurulum anahtarı yönlendirmesi aynı kalır.
+
 ### P7-T08 — Audit hash zinciri ve yerel JSONL doğrulaması
 - [x] Durum
 - Bağımlılık: Faz 6
