@@ -3,10 +3,10 @@ import { v } from '@oxog/vld'
 import { apply, formRestoreResultSchema, planFormRestore, transactionSchema, transformTx } from '@wrongform/builder-core'
 import type { FormRestoreInput, NodeRegistry, Op, OpEnvelope, RevisionedOp, Transaction } from '@wrongform/builder-core'
 import { migrateSchema, newId, WfError } from '@wrongform/kernel'
-import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { SqlExecutor, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { draftEnvelopeSchema, draftRequestSchema, revisionSchema } from '../../api/schemas/drafts.js'
 import type { DraftReceipt, DraftRequest } from '../../api/schemas/drafts.js'
-import { requireFormPermission, withFormScope } from '../forms/form-access.js'
+import { requireFormPermission, withFormReadScope, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { replayCreation } from '../tenancy/creation-requests.js'
 import { checkDraftSchema } from '../builder-catalog/draft-check.js'
@@ -94,17 +94,18 @@ export async function initializeAiDraft(kernel: DraftKernel, tx: SqlExecutor, sc
   await writeDraftReceipt(tx, scope, formId, identity, { rev: commit.rev, applied: publicHistory(commit.rows), transformed: [], rejected: [] })
 }
 
-export function createDraftService(kernel: DraftKernel) {
+export function createDraftService(kernel: DraftKernel, reader?: Pick<TenantContentReader, 'read'>) {
   const withScope = withFormScope(kernel)
+  const read = withFormReadScope(kernel, reader)
   return {
     getDraft(formId: string) {
-      return withScope(async (tx, scope) => {
+      return read(async (tx, scope) => {
         const { schema, rev } = await loadDraft(tx, scope, formId)
         return { schema, rev }
       })
     },
     getOps(formId: string, sinceRev: number) {
-      return withScope(async (tx, scope) => {
+      return read(async (tx, scope) => {
         const { rev } = await loadDraft(tx, scope, formId)
         const history = await readDraftHistory(tx, scope.tenantId, formId, sinceRev, rev)
         return { rev, items: publicHistory(history) }

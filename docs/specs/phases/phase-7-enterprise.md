@@ -1906,6 +1906,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: İçerik isteğinin özeti, sonucu ve sona erme zamanı aynı kalır. Kimlik ve kuruluş yönetimi sonuçları birincil kayıtları kullanır. Hedefte yanlış kapsam, değişmiş sonuç ya da bilinmeyen işlem kopyayı ve doğrulamayı durdurur. İçerik sonucu hedefin kuruluş işleminden aynı anahtarla okunabilir. İki veritabanı provası CI kapısında çalışır.
 - İki PostgreSQL veritabanındaki prova form ve yanıt tekrar kayıtlarını aynı içerik ve sona erme zamanıyla doğruladı. Yanlış kapsamdaki ve bilinmeyen işlemler durduruldu. `pnpm verify --maxWorkers=2` 2.890 testle geçti.
 
+### P7-T13y — Düzenleyicinin taslak ve sürüm okumalarını atanmış hedefe yönlendir
+- [x] Durum
+- Bağımlılık: P7-T13i, P7-T13w
+- Referans: §2.7, `01 §3`, `07 §4.4`, ADR 0995
+- Dosyalar: form kapsamı, taslak servisi, form sürümü uçları, sunucu bağlantıları ve iki PostgreSQL veritabanında HTTP sınaması
+- Kabul kriterleri: Taslak ve işlem geçmişi hedefin güncel revizyonunu döndürür. Yayımlanmış sürüm listesi, ayrıntısı ve sürümler arası fark hedefin kayıtlarını kullanır. Geçersiz hedef 503, eksik izin 403, başka kuruluşun formu 404 döner. Geçmiş boşluğu mevcut 409 yanıtını korur.
+- İki PostgreSQL veritabanındaki HTTP provası, ortak kopyada sıfır olan taslak revizyonunu özel hedefte bir olarak okudu. İşlem geçmişi, iki yayın sürümü, sürüm farkı ve hata yanıtları doğrulandı. `pnpm verify --maxWorkers=2` 2.890 testle geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

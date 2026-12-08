@@ -617,8 +617,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             ...createPrivacyDownloadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl })] : []),
           createSubmissionBulkRoute(kernel), createSubmissionAssigneesRoute(kernel), ...createInboxActionRoutes(kernel),
           ...createSavedViewRoutes(kernel), ...createFormLinkRoutes(kernel, config.publicUrl,
-            platformNotify && { notify: platformNotify, ready: platformNotificationsAvailable }), ...createBuilderAiRoutes(kernel, tenantAi), createAskAggregateRoute(kernel, tenantAi, database), ...createFormCommentRoutes(kernel), ...createDraftRoutes(kernel),
-          ...createBuilderCatalogRoutes(kernel, responseRetentionMaxDays), ...createFormPublicationRoutes(kernel, responseRetentionMaxDays), ...createBlockRoutes(kernel), ...createTemplateRoutes(kernel)],
+            platformNotify && { notify: platformNotify, ready: platformNotificationsAvailable }), ...createBuilderAiRoutes(kernel, tenantAi), createAskAggregateRoute(kernel, tenantAi, database), ...createFormCommentRoutes(kernel), ...createDraftRoutes(kernel, options.tenantContent),
+          ...createBuilderCatalogRoutes(kernel, responseRetentionMaxDays), ...createFormPublicationRoutes(kernel, responseRetentionMaxDays, options.tenantContent), ...createBlockRoutes(kernel), ...createTemplateRoutes(kernel)],
       })
       const authenticate = createSessionAuthenticator({ sessions, resolvePermissions, tenantSso })
       const fallbackPublicUrl = new URL(config.publicUrl)

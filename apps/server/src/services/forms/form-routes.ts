@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { can, WfError } from '@wrongform/kernel'
-import type { SqlExecutor, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
+import type { TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import {
   createFormSchema, duplicateFormSchema, formIdSchema, formListRecordSchema, formMetadataSchema, formStatusSchema, formsPageSchema, formWorkspaceOptionSchema,
   formWorkspaceOptionsSchema, readableFormWorkspaceSchema, readableFormWorkspacesSchema, updateFormSchema,
@@ -18,8 +18,7 @@ import { page, pagination, paging } from '../tenancy/pagination.js'
 import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
 import { blocksManualRemoval, legalHoldConflict } from '../legal-hold/removal.js'
-import { allowedFormWorkspaces, requireFormWorkspace, withFormScope } from './form-access.js'
-import type { FormScope } from './form-access.js'
+import { allowedFormWorkspaces, requireFormWorkspace, withFormReadScope, withFormScope } from './form-access.js'
 import { formColumns, formTag, insertForm, insertNamedDraft, loadForm, readForm, updateForm } from './form-records.js'
 
 const collectionPath = '/api/v1/forms'
@@ -39,8 +38,7 @@ type FormKernel = TenantManagementKernel & Pick<WrongformKernel, 'hooks' | 'regi
 
 export function createFormRoutes(kernel: FormKernel, reader?: Pick<TenantContentReader, 'read'>): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
-  const read = <Value,>(run: (tx: SqlExecutor, scope: FormScope) => Promise<Value>) =>
-    withScope((primary, scope) => reader ? reader.read(scope.tenantId, primary, tx => run(tx, scope)) : run(primary, scope))
+  const read = withFormReadScope(kernel, reader)
   return [{
     path: collectionPath, method: 'get', operationId: 'listForms', summary: 'List readable forms',
     authentication: 'required', parameters: filters, responses: { 200: { description: 'Forms page', schema: formsPageSchema } },

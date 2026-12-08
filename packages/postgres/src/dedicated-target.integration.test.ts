@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, createIdentitySessions, createTenantContentReader, createWrongformKernel, emptySchema, inspectTenantDatabaseTarget, newId, runCoreMigrations, runMigrations } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
-import { createFormRoutes, createHttpApp, createSessionAuthenticator, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
+import { createDraftRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createSessionAuthenticator, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
@@ -375,6 +375,19 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
   await insertForm(source, tenant, workspace, form, 'Routing fixture source')
   await insertForm(source, shared, sharedWorkspace, sharedForm, 'Routing fixture shared')
   await insertForm(target, tenant, workspace, form, 'Routing fixture dedicated')
+  const [firstVersion, secondVersion] = [newId('fv'), newId('fv')]
+  const baseDraft = emptySchema('en')
+  const updatedDraft = { ...baseDraft, print: { ...baseDraft.print, showQr: true } }
+  const operation = { kind: 'form.set', path: ['print', 'showQr'], value: true }
+  const operationId = newId('op')
+  await target.query(`UPDATE core.forms SET draft_rev = 1, draft_schema = $3::jsonb,
+    status = 'published', current_version_id = $4 WHERE tenant_id = $1 AND id = $2`, [tenant, form, updatedDraft, secondVersion])
+  await target.query(`INSERT INTO core.form_ops (form_id,rev,tenant_id,op_id,tx_id,source,kind,payload,inverse)
+    VALUES ($2,1,$1,$3,$4,'user','form.set',$5::jsonb,$6::text::jsonb)`,
+  [tenant, form, operationId, newId('tx'), operation, JSON.stringify([{ ...operation, value: false }])])
+  await target.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+    VALUES ($3,$1,$2,1,$4::jsonb,repeat('a',64),'{}',0,$7), ($5,$1,$2,2,$6::jsonb,repeat('b',64),'{}',1,$7)`,
+  [tenant, form, firstVersion, baseDraft, secondVersion, updatedDraft, actor])
 
   const kernel = await createWrongformKernel({ directory: process.cwd(), database: primary, plugins: [], hookLogger: { warn() {}, error() {} } })
   const reader = createTenantContentReader(primary, targets, postgresDriver)
@@ -391,26 +404,44 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     const application = (contentReader: typeof reader) => createHttpApp({
       version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
       security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-      routes: createFormRoutes(kernel, contentReader),
+      routes: [...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
+        ...createFormPublicationRoutes(kernel, undefined, contentReader)],
     })
     const app = application(reader)
     const get = (path: string, session = cookie, server = app) => server.fetch(new Request('https://wrongform.example.test' + path, { headers: { cookie: session } }))
     const path = '/api/v1/forms/' + form
     expect(await (await get(path)).json()).toMatchObject({ title: 'Routing fixture source' })
+    expect(await (await get(path + '/draft')).json()).toMatchObject({ rev: 0 })
+    expect(await (await get(path + '/versions')).json()).toEqual({ items: [], nextCursor: null })
 
     // Both databases are disposable. Live assignment is exercised here with an explicit fixture update.
     await source.query("UPDATE core.tenants SET db_target = 'dedicated:tenant-a' WHERE id = $1", [tenant])
     const staged = await get(path)
     expect(staged.status).toBe(503)
     expect(await staged.json()).toMatchObject({ code: 'db.tenant_target_unavailable' })
+    expect((await get(path + '/draft')).status).toBe(503)
     await target.query("UPDATE core.tenants SET status = 'active' WHERE id = $1", [tenant])
     expect(await (await get(path)).json()).toMatchObject({ title: 'Routing fixture dedicated' })
     expect(await (await get('/api/v1/forms?q=Routing%20fixture')).json()).toMatchObject({ items: [{ id: form, title: 'Routing fixture dedicated' }] })
     expect(await (await get('/api/v1/forms/' + sharedForm, sharedCookie)).json()).toMatchObject({ title: 'Routing fixture shared' })
+    expect(await (await get('/api/v1/forms/' + sharedForm + '/draft', sharedCookie)).json()).toMatchObject({ rev: 0 })
+    expect(await (await get(path + '/draft')).json()).toMatchObject({ rev: 1, schema: { print: { showQr: true } } })
+    expect(await (await get(path + '/ops?sinceRev=0')).json()).toMatchObject({ rev: 1, items: [{ rev: 1, opId: operationId, op: operation }] })
+    const resync = await get(path + '/ops?sinceRev=2')
+    expect(resync.status).toBe(409)
+    expect(await resync.json()).toMatchObject({ code: 'conflict.resync_required' })
+    expect(await (await get(path + '/versions')).json()).toMatchObject({
+      items: [{ id: secondVersion, version: 2, current: true }, { id: firstVersion, version: 1, current: false }], nextCursor: null,
+    })
+    expect(await (await get(path + '/versions/' + secondVersion)).json()).toMatchObject({ id: secondVersion, schema: updatedDraft })
+    expect(await (await get(path + '/versions/' + firstVersion + '/diff/' + secondVersion)).json())
+      .toMatchObject({ before: 1, after: 2, changes: { settings: [['print', 'showQr']] } })
     expect((await get(path, sharedCookie)).status).toBe(404)
+    expect((await get(path + '/versions', sharedCookie)).status).toBe(404)
     expect((await get(path, cookie, application(missingTarget))).status).toBe(503)
     await source.query("UPDATE core.roles SET permissions = '{}' WHERE tenant_id = $1 AND id = $2", [tenant, role])
     expect((await get(path)).status).toBe(403)
+    expect((await get(path + '/draft')).status).toBe(403)
   } finally {
     await Promise.all([reader.close(), missingTarget.close(), kernel.stop()])
   }

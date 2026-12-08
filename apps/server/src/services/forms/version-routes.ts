@@ -1,13 +1,13 @@
 import { v } from '@oxog/vld'
 import { diff, formVersionDiffSchema } from '@wrongform/builder-core'
 import { migrateSchema, WfError } from '@wrongform/kernel'
-import type { WrongformKernel } from '@wrongform/kernel'
+import type { TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { formVersionDetailSchema, formVersionSummary, formVersionsSchema } from '../../api/schemas/form-publication.js'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
-import { withFormScope } from './form-access.js'
+import { withFormReadScope } from './form-access.js'
 import { loadForm } from './form-records.js'
 
 const route = '/api/v1/forms/{id}/versions'
@@ -39,8 +39,9 @@ function storedSchema(raw: unknown) {
   return migrated.data
 }
 
-export function createFormVersionRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events'>): readonly HttpRoute[] {
-  const withScope = withFormScope(kernel)
+export function createFormVersionRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events'>,
+  reader?: Pick<TenantContentReader, 'read'>): readonly HttpRoute[] {
+  const read = withFormReadScope(kernel, reader)
   return [{
     path: route, method: 'get', operationId: 'listFormVersions', summary: 'List published versions of a readable form',
     authentication: 'required', parameters: [formId, ...paging],
@@ -49,7 +50,7 @@ export function createFormVersionRoutes(kernel: Pick<WrongformKernel, 'requests'
       const id = formIdSchema.parse(params.id)
       const collection = `form-versions/${id}`
       const { limit, after } = pagination(request, collection, cursorVersion)
-      const versions = await withScope(async (tx, scope) => {
+      const versions = await read(async (tx, scope) => {
         const form = await loadForm(tx, scope, id, 'forms:read')
         return tx.query(`
           SELECT ${summaryColumns} ${versionScope}
@@ -67,7 +68,7 @@ export function createFormVersionRoutes(kernel: Pick<WrongformKernel, 'requests'
     async handler({ params }) {
       const id = formIdSchema.parse(params.id)
       const version = versionId.parse(params.versionId)
-      const stored = await withScope(async (tx, scope) => {
+      const stored = await read(async (tx, scope) => {
         const form = await loadForm(tx, scope, id, 'forms:read')
         const [row] = await tx.query(`
           SELECT ${summaryColumns}, v.schema, v.schema_hash AS "schemaHash", v.plugin_lock AS "pluginLock"
@@ -89,7 +90,7 @@ export function createFormVersionRoutes(kernel: Pick<WrongformKernel, 'requests'
       const id = formIdSchema.parse(params.id)
       const beforeId = versionId.parse(params.before)
       const afterId = versionId.parse(params.after)
-      const rows = await withScope(async (tx, scope) => {
+      const rows = await read(async (tx, scope) => {
         const form = await loadForm(tx, scope, id, 'forms:read')
         return tx.query(`
           SELECT v.id, v.version, v.schema ${versionScope} AND v.id = ANY($4::text[])

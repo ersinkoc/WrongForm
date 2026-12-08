@@ -98,6 +98,8 @@ Kurulum binarisi `tooling/wrongform-cli` içinden sunucu komutlarını Postgres 
 
 HTTP süreci form okumalarında birincildeki kuruluş atamasını ve yetkiyi denetler. Özel atamada doğrulanmış havuz süreç boyunca yeniden kullanılır. Hedef sahipliği ve etkin kuruluş satırı doğrulandıktan sonra okuma kuruluş kapsamındaki salt okunur işlemde yapılır. Bkz. [ADR 0993](../adr/0993-route-tenant-content-by-canonical-placement.md).
 
+Form düzenleyicisinin taslak, işlem geçmişi ve yayımlanmış sürüm okumaları da doğrulanmış hedefi kullanır. İşlem geçmişi ve güncel taslak revizyonu aynı hedef anlık görüntüsünden okunur. Bkz. [ADR 0995](../adr/0995-route-builder-history-reads.md).
+
 `wrongform plugins list --database-url-file <yol>` PostgreSQL'deki platform eklenti envanterini kimliğe göre sıralı JSON olarak okur. Kayıtlar kurulum durumu, aday özeti ve izin üstverisini içerir. `pnpm db:migrate` migration komutuna aynı seçenekleri geçirir.
 
 `wrongform serve --database-url-file <yol>` çalışma ayarlarını Faz 1 §2.2'deki dosya ve ortam kaynaklarından yükler. `--config-file` açık JSON veya TypeScript dağıtım dosyasını seçer. Açık yol verilmediğinde eklenti dizinindeki `wrongform.config.ts` isteğe bağlıdır. `--mode` doğrulanmış ayardaki modu geçersiz kılar. Eklenti kurulum dizini varsayılan olarak açık ayar dosyasının dizini veya çalışma dizinidir ve `--directory` ile değiştirilebilir. HTTP modları `--admin-directory` ile yönetim derlemesini alır. Ortak tarayıcı dağıtımı sunucu paketinden gelir ve `--browser-directory` ile değiştirilebilir. HTTP varsayılanı `127.0.0.1:3000` olur ve `--host` ile `--port` seçenekleri kabul edilir. Hazır süreç mod ve bağlı HTTP portunu JSON olarak bildirir. Worker için port `null` olur.

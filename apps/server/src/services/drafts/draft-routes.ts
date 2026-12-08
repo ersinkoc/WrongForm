@@ -1,4 +1,4 @@
-import type { WrongformKernel } from '@wrongform/kernel'
+import type { TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { draftHistorySchema, draftReceiptSchema, draftRequestSchema, draftResponseSchema, revisionQuerySchema } from '../../api/schemas/drafts.js'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -10,8 +10,9 @@ const id: HttpParameter = { in: 'path', name: 'id', required: true, schema: form
 const since: HttpParameter = { in: 'query', name: 'sinceRev', required: true, schema: revisionQuerySchema }
 const noStore = { 'Cache-Control': 'no-store' }
 
-export function createDraftRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events' | 'registries' | 'hooks' | 'enabledTenantPlugins'>): readonly HttpRoute[] {
-  const drafts = createDraftService(kernel)
+export function createDraftRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events' | 'registries' | 'hooks' | 'enabledTenantPlugins'>,
+  reader?: Pick<TenantContentReader, 'read'>): readonly HttpRoute[] {
+  const drafts = createDraftService(kernel, reader)
   return [{
     path: '/api/v1/forms/{id}/draft', method: 'get', operationId: 'getFormDraft', summary: 'Read the current draft',
     authentication: 'required', parameters: [id], responses: { 200: { description: 'Current form draft', schema: draftResponseSchema } },

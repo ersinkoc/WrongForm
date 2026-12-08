@@ -1,5 +1,5 @@
 import { can, readTenantPermissions, WfError } from '@wrongform/kernel'
-import type { DatabasePools, OutboxTransaction, Permission, SqlExecutor } from '@wrongform/kernel'
+import type { DatabasePools, OutboxTransaction, Permission, SqlExecutor, TenantContentReader } from '@wrongform/kernel'
 import { currentTenantPermissions, requireActiveTenant } from '../tenancy/tenant-management.js'
 import type { ManagementScope, TenantManagementKernel } from '../tenancy/tenant-management.js'
 
@@ -31,6 +31,12 @@ export function withFormScope(kernel: TenantManagementKernel) {
       return run(tx, { ...origin, permissions: current })
     })
   }
+}
+
+export function withFormReadScope(kernel: TenantManagementKernel, reader?: Pick<TenantContentReader, 'read'>) {
+  const withScope = withFormScope(kernel)
+  return <Result>(run: (tx: SqlExecutor, scope: FormScope) => Promise<Result>) =>
+    withScope((primary, scope) => reader ? reader.read(scope.tenantId, primary, tx => run(tx, scope)) : run(primary, scope))
 }
 
 export function requireFormPermission(scope: FormScope, permission: Permission, workspaceId: string): void {
