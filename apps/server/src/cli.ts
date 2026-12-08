@@ -1,14 +1,16 @@
 import { createReadStream } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { readFile } from 'node:fs/promises'
 import { stdin, stdout } from 'node:process'
 import { CLIError, CLIImplementation } from '@oxog/cli'
 import { v } from '@oxog/vld'
-import { createFirstPlatformAdmin, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, readLockedPluginInstallations, runCoreMigrations, tenantIdSchema, WfError } from '@wrongform/kernel'
+import { createDatabasePools, createFirstPlatformAdmin, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, readLockedPluginInstallations, runCoreMigrations, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { DatabaseDriver, DatabasePool, DatabasePools } from '@wrongform/kernel'
 import { pluginInstallationsPage } from './api/schemas/platform-plugins.js'
 import { exportAuditProof } from './cli/audit-export.js'
 import { auditProofHead, verifyAuditProof } from './cli/audit-verify.js'
+import { rotateResponseKey } from './cli/response-key-rotation.js'
 import { firstPartyCorePackages } from './core-packages.js'
 import { serveFromCli } from './serve-cli.js'
 import type { CliInfrastructure } from './serve-cli.js'
@@ -17,6 +19,10 @@ import { seedDemo } from './services/tenancy/demo-seed.js'
 const maxPasswordBytes = 4 * 1_024 + 2
 const connectionOptions = v.object({ 'database-url-file': v.string().min(1) })
 const auditExportOptions = connectionOptions.extend({ tenant: v.union([tenantIdSchema, v.literal('platform')]) })
+const responseRotationOptions = v.object({
+  'config-file': v.string().min(1), tenant: tenantIdSchema,
+  'current-version': v.string().regex(/^[1-9][0-9]{0,9}$/u).transform(Number).refine(version => version <= 2_147_483_647),
+})
 const auditVerifyOptions = v.object({ 'expected-head': auditProofHead.exactOptional() })
 const adminOptions = connectionOptions.extend({ email: v.string().min(1), name: v.string().min(1) })
 const demoOptions = connectionOptions.extend({ 'owner-email': magicLinkRequestSchema.shape.email.exactOptional() })
@@ -179,6 +185,31 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
         return pluginInstallationsPage.shape.items.parse(await inventory.list(null))
       }, error => installationFailure('Could not read the plugin inventory', error))
       stdout.write(`${JSON.stringify(records)}\n`)
+    })
+  cli.command('encryption').describe('Manage response encryption keys')
+    .addCommand('rotate')
+    .describe('Activate a new response data key for one organization')
+    .option('--config-file <path>', 'Configuration file used by the running installation', { required: true })
+    .option('--tenant <id>', 'Tenant ID', { required: true })
+    .option('--current-version <version>', 'Expected active response data key version', { required: true })
+    .action(async ({ options }) => {
+      const parsed = responseRotationOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('A configuration file, tenant ID and current key version are required', 'INVALID_OPTIONS')
+      const { 'config-file': file, tenant, 'current-version': version } = parsed.data
+      let database: DatabasePools | undefined
+      let masterKey: Buffer | undefined
+      try {
+        const config = await loadWrongformConfig({ directory: dirname(resolve(file)), file: resolve(file) })
+        database = await createDatabasePools({ url: config.database.url, poolSize: 1 }, driver)
+        masterKey = Buffer.from(config.masterKey, 'base64')
+        const rotated = await rotateResponseKey(database, masterKey, tenant, version)
+        stdout.write(JSON.stringify(rotated) + '\n')
+      } catch (error) {
+        throw installationFailure('Could not rotate the response data key', error)
+      } finally {
+        masterKey?.fill(0)
+        await database?.close()
+      }
     })
   const audit = cli.command('audit').describe('Export or verify an audit chain')
   audit.addCommand('export')

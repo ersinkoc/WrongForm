@@ -435,6 +435,13 @@ core.legal_holds (
 - Dosyalar: sunucu rotasyon işçisi, uygulama başlangıcı ve PostgreSQL kuyruk testi
 - Kabul kriterleri: Saatlik iş yalnız eski şifreli zarfı bulunan kuruluşları seçer. Her kuruluş kendi işleminde ve sınırlı gruplarda yenilenir. Bozuk zarf veya eşzamanlı düzenleme diğer kuruluşları durdurmaz. API modunda işçi başlamaz.
 
+### P7-T06u — Kurulum komutuyla veri anahtarını yenile
+- [x] Durum
+- Bağımlılık: P7-T06b, P7-T06t
+- Referans: §2.3 ve ADR 0837
+- Dosyalar: kuruluş anahtar deposu, WrongForm CLI ve bakım dokümantasyonu
+- Kabul kriterleri: Kurulum yöneticisi etkin anahtarın doğrulanmış beklenen sürümüyle yeni sürüm açar. Eşzamanlı tekrar, eski sürüm veya yanlış ana anahtar değişiklik yapmaz. Kimlik ve sürüm aynı işlemde denetlenir.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06

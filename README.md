@@ -72,6 +72,14 @@ HTTP izlerini ve istek süresi histogramını OpenTelemetry Collector'a gönderm
 
 Kurulum yöneticisi denetim zincirini `wrongform audit export --database-url-file /run/secrets/wrongform-installation-url --tenant <tenant-id>` ile JSONL biçiminde yerel bir dosyaya yönlendirebilir. Dosyayı `wrongform audit verify audit.jsonl` ile bağlantısız doğrulayabilir. Ayrı saklanmış güvenilir bir zincir başı varsa `--expected-head <sha256>` ile karşılaştırabilirsiniz.
 
+
+Kuruluşun yanıt veri anahtarını yenilemek için çalışan kurulumun yapılandırma dosyasını ve etkin sürümünü kullanın. İlk yanıt anahtarı sürüm 1 ile başlar. Komut yeni sürümü yazar ve denetim kaydı oluşturur. Saatlik işçi eski yanıt zarflarını yeni sürüme aktarır. Önceki sürümler mevcut zarfların okunması için saklanır.
+
+```sh
+wrongform encryption rotate --config-file /var/lib/wrongform/config.json \
+  --tenant <tenant-id> --current-version 1
+```
+
 ## Geliştirme
 
 `.nvmrc` dosyasındaki Node.js sürümü ve `package.json` dosyasındaki pnpm sürümüyle:

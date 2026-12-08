@@ -42,3 +42,28 @@ test('fails closed on missing or invalid keys and sequence exhaustion', async ()
   await expect(store.rotate({ query }, tenantId)).rejects.toMatchObject({ code: 'encryption.version_exhausted' })
   expect(query.mock.calls[3]?.[0]).toContain('SET retired_at')
 })
+
+test('validates the expected active key before changing any rotation state', async () => {
+  const store = new TenantResponseKeyStore(keys)
+  const missing = vi.fn<SqlExecutor['query']>().mockResolvedValueOnce([]).mockResolvedValueOnce([])
+  await expect(store.rotate({ query: missing }, tenantId, 1)).rejects.toMatchObject({ code: 'conflict.response_key_version' })
+  expect(missing).toHaveBeenCalledTimes(2)
+
+  const outdated = vi.fn<SqlExecutor['query']>().mockResolvedValueOnce([]).mockResolvedValueOnce([row])
+  await expect(store.rotate({ query: outdated }, tenantId, 2)).rejects.toMatchObject({ code: 'conflict.response_key_version' })
+  expect(outdated).toHaveBeenCalledTimes(2)
+
+  const differentMaster = new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: Buffer.alloc(32, 82) }]))
+  const different = vi.fn<SqlExecutor['query']>().mockResolvedValueOnce([]).mockResolvedValueOnce([row])
+  await expect(differentMaster.rotate({ query: different }, tenantId, 1)).rejects.toMatchObject({ code: 'encryption.invalid_ciphertext' })
+  expect(different).toHaveBeenCalledTimes(2)
+
+  const query = vi.fn<SqlExecutor['query']>().mockResolvedValueOnce([]).mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([]).mockResolvedValueOnce([{ latest: 1 }]).mockResolvedValueOnce([])
+  const rotated = await store.rotate({ query }, tenantId, 1)
+  expect(rotated.version).toBe(2)
+  expect(query.mock.calls[0]?.[0]).toContain('pg_advisory_xact_lock')
+  expect(query.mock.calls[2]?.[0]).toContain('SET retired_at')
+  expect(query.mock.calls[4]?.[1]).toEqual([tenantId, 2, expect.any(Uint8Array), 'master:v1'])
+  rotated.key.fill(0)
+})

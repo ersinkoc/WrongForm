@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { v } from '@oxog/vld'
-import { EventCatalog, newId, Outbox, runCoreMigrations } from '@wrongform/kernel'
+import { EventCatalog, newId, Outbox, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
 import { expect, test, vi } from 'vitest'
 import { connectRealtime, seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -136,7 +136,31 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs API, worker and c
       expect(html.status).toBe(200)
       expect(await html.text()).toContain('id="root"')
 
-      const { cookie, formId } = await seedRealtimeForm(pool, Buffer.from(config.masterKey, 'base64'))
+      const masterKey = Buffer.from(config.masterKey, 'base64')
+      const { cookie, formId, tenantId, database } = await seedRealtimeForm(pool, masterKey)
+      const keys = new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }]))
+      await database.withTenant(tenantId, async tx => {
+        const { key } = await keys.current(tx, tenantId)
+        key.fill(0)
+      })
+      const rotate = (file: string, version: string) => runInstallationCli([
+        'encryption', 'rotate', '--config-file', file, '--tenant', tenantId, '--current-version', version,
+      ], undefined, environment)
+      const attempts = await Promise.all([rotate(configPath, '1'), rotate(configPath, '1')])
+      expect(attempts.map(attempt => attempt.code).sort()).toEqual([0, 1])
+      expect(JSON.parse(attempts.find(attempt => attempt.code === 0)?.stdout ?? '')).toEqual({ tenantId, keyVersion: 2 })
+      expect(attempts.find(attempt => attempt.code === 1)?.stderr).toContain('conflict.response_key_version')
+      const wrongKeyPath = join(directory, 'wrong-key.json')
+      await writeFile(wrongKeyPath, JSON.stringify({ ...config, masterKey: Buffer.alloc(32, 66).toString('base64') }))
+      const wrongKey = await rotate(wrongKeyPath, '2')
+      expect(wrongKey.code).toBe(1)
+      expect(wrongKey.stderr).toContain('encryption.invalid_ciphertext')
+      expect(await pool.query(`
+        SELECT version, retired_at IS NULL AS active FROM core.encryption_keys WHERE tenant_id = $1 ORDER BY version
+      `, [tenantId])).toEqual([{ version: 1, active: false }, { version: 2, active: true }])
+      expect(await pool.query(`
+        SELECT data FROM core.audit_log WHERE tenant_id = $1 AND action = 'submission.encryption_key_rotated'
+      `, [tenantId])).toEqual([{ data: { previousVersion: 1, keyVersion: 2 } }])
       const peer = start([...flags(), ...httpFlags, '--mode=api'])
       const peerAddress = await waitForReady(peer)
       const editor = connectRealtime(address.port ?? expect.unreachable('API port missing'), cookie, config.publicUrl)

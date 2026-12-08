@@ -34,9 +34,15 @@ export class TenantResponseKeyStore {
     return this.#open(scope, row)
   }
 
-  async rotate(tx: SqlExecutor, tenantId: string) {
+  async rotate(tx: SqlExecutor, tenantId: string, expectedVersion?: number) {
     const scope = tenantIdSchema.parse(tenantId)
     await this.#lock(tx, scope)
+    if (expectedVersion !== undefined) {
+      const expected = keyVersion.parse(expectedVersion)
+      const active = await this.#activeKey(tx, scope)
+      if (active?.version !== expected) throw new WfError('conflict.response_key_version', 'The active response key version changed or is missing')
+      this.#open(scope, active).key.fill(0)
+    }
     await tx.query(`
       UPDATE core.encryption_keys SET retired_at = clock_timestamp()
       WHERE tenant_id = $1 AND retired_at IS NULL
