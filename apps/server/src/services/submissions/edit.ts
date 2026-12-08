@@ -102,7 +102,7 @@ export function createSubmissionEditContextRoute(kernel: Pick<WrongformKernel, '
     path: '/api/v1/submissions/{id}/edit-context', method: 'get', operationId: 'getSubmissionEditContext',
     summary: 'Load the original publication and its response editor context', authentication: 'required',
     parameters: [{ in: 'path', name: 'id', required: true, schema: submissionIdSchema },
-      { in: 'query', name: 'scriptStatus', schema: v.literal('1') }],
+      { in: 'query', name: 'scriptStatus', required: false, schema: v.literal('1') }],
     responses: { 200: { description: 'Original publication and context', schema: submissionEditContextSchema, headers: etagHeader } },
     async handler({ request, params }) {
       const id = submissionIdSchema.parse(params.id)
