@@ -20,6 +20,7 @@ export const respondentBootstrap = v.object({
     plugins: v.array(v.object({ id: v.string(), version: v.string(), runtimeUrl: v.string(), integrity: v.string() })),
     remoteValidators: v.array(v.string()).exactOptional(),
     tenantScripts: v.array(runtimeScriptSourceSchema).exactOptional(),
+    tenantValidatorScripts: v.array(runtimeScriptSourceSchema).exactOptional(),
   }),
   theme: v.record(v.json<JsonValue>()), messages: v.record(v.string()),
   initialValues: values, lockedKeys: v.array(v.string()),

@@ -4,7 +4,7 @@ import { respondentBootstrapSchema, respondentLocaleSchema, respondentSessionIdS
 import type { RespondentDraft } from '../../api/schemas/respondent.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
-import { readPublishedTenantSources } from '../scripts/published-functions.js'
+import { readPublishedTenantScripts } from '../scripts/published-functions.js'
 import { createRespondentBootstrap, lockedRuntimeBundles, respondentPresentation } from './bootstrap.js'
 import { withRespondentSession } from './session-access.js'
 import type { StoredRespondent } from './session-access.js'
@@ -25,11 +25,11 @@ const responses = {
 }
 
 async function bootstrapResponse({ database, kernel }: RespondentReadDependencies, requestId: string, {
-  respondent, draft, tenantScripts,
+  respondent, draft, scripts,
 }: {
   readonly respondent: StoredRespondent
   readonly draft: RespondentDraft | undefined
-  readonly tenantScripts: Awaited<ReturnType<typeof readPublishedTenantSources>>
+  readonly scripts: Awaited<ReturnType<typeof readPublishedTenantScripts>>
 }) {
   const { tenantId } = respondent.link
   const [presentation, bundles] = await Promise.all([
@@ -37,7 +37,7 @@ async function bootstrapResponse({ database, kernel }: RespondentReadDependencie
   ])
   const plugins = lockedRuntimeBundles(bundles, respondent.form.pluginLock)
   const bootstrap = await createRespondentBootstrap(respondent, { ...presentation, requestId, plugins, kernel,
-    verified: respondent.verified, tenantScripts, ...(draft && { draft }) })
+    verified: respondent.verified, scripts, ...(draft && { draft }) })
   return jsonResponse(bootstrap, 200, { 'Cache-Control': 'no-store' })
 }
 
@@ -50,7 +50,7 @@ export function createRespondentReadRoute({ database, kernel, draftKeys }: Respo
       const { now } = kernel.requests.require()
       const prepared = await withRespondentSession(database, sessionId, request.headers.get('authorization'), now, customDomain?.tenantId, async (tx, respondent) => ({
         respondent, draft: await readSavedRespondentDraft(tx, respondent, now, draftKeys),
-        tenantScripts: await readPublishedTenantSources(tx, respondent.link.tenantId, respondent.scriptLock),
+        scripts: await readPublishedTenantScripts(tx, respondent.link.tenantId, respondent.scriptLock),
       }), draftKeys && { contactKeys: draftKeys })
       return bootstrapResponse({ database, kernel }, requestId, prepared)
     },
@@ -76,7 +76,7 @@ export function createRespondentLocaleRoute({ database, kernel, draftKeys }: Res
       return {
         respondent: { ...current, session: { ...current.session, locale } },
         draft: await readSavedRespondentDraft(tx, current, now, draftKeys),
-        tenantScripts: await readPublishedTenantSources(tx, tenantId, current.scriptLock),
+        scripts: await readPublishedTenantScripts(tx, tenantId, current.scriptLock),
       }
     }, draftKeys && { contactKeys: draftKeys })
     return bootstrapResponse({ database, kernel }, requestId, prepared)

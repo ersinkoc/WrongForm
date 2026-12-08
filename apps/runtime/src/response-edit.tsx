@@ -21,7 +21,7 @@ export async function beginResponseEdit(token: string) {
   try {
     const { value, etag } = await client.readEdit(token)
     const { form, session, lockedKeys, linkContext, verified } = value
-    const runtime = await registerPublishedRuntime(value.plugins, value.tenantScripts)
+    const runtime = await registerPublishedRuntime(value.plugins, value.tenantScripts, value.tenantValidatorScripts)
     const allowed = value.correction && new Set(value.correction.fieldKeys)
     const schema = responseEditorSchema(form.schema, lockedKeys, allowed)
     const { locale, timezone, nowAnchor } = session

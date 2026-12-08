@@ -170,6 +170,13 @@ runInPostgres('validates submit and edit with the published organization validat
       const url = new URL('/api/public/v1/edit/' + (editToken ?? expect.unreachable('Expected edit token')), publicUrl)
       const opened = await app.fetch(new Request(url))
       expect(opened.status).toBe(200)
+      expect(opened.headers.get('cache-control')).toBe('no-store')
+      expect(await opened.json()).toMatchObject({
+        tenantValidatorScripts: [{ name: 'eligibility', source: 'export default ({ value, params }) => value.startsWith(params.prefix)' }],
+      })
+      const unauthorized = await app.fetch(new Request(new URL('/api/public/v1/edit/' + 'a'.repeat(43), publicUrl)))
+      expect(unauthorized.status).toBe(401)
+      expect(await unauthorized.text()).not.toContain('tenantValidatorScripts')
       const revision = opened.headers.get('etag') ?? expect.unreachable('Expected edit revision')
       const save = (answer: string) => app.fetch(new Request(url, {
         method: 'PUT', headers: { 'content-type': 'application/json', 'if-match': revision },

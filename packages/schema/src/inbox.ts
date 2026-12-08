@@ -283,9 +283,11 @@ export const submissionCorrectionReceiptSchema = v.strictObject({
 })
 export type CreateSubmissionCorrection = v.infer<typeof createSubmissionCorrectionSchema>
 export type SubmissionCorrectionReceipt = v.infer<typeof submissionCorrectionReceiptSchema>
+const respondentScriptSourceSchema = v.strictObject({ name: v.string().regex(/^[a-z][a-z0-9_]{0,62}$/u), source: v.string() })
 export const respondentEditContextSchema = v.strictObject({
   ...submissionEditContextFields, expiresAt: v.iso.datetime(), remoteValidators: v.array(nodeTypeSchema).exactOptional(),
-  tenantScripts: v.array(v.strictObject({ name: v.string().regex(/^[a-z][a-z0-9_]{0,62}$/u), source: v.string() })).exactOptional(),
+  tenantScripts: v.array(respondentScriptSourceSchema).exactOptional(),
+  tenantValidatorScripts: v.array(respondentScriptSourceSchema).exactOptional(),
   correction: v.strictObject({ note: correctionNoteSchema, fieldKeys: v.array(dataKeySchema) }).exactOptional(),
 })
 export const respondentEditSavedSchema = v.strictObject({ updatedAt: v.iso.datetime() })

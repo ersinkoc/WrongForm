@@ -43,6 +43,7 @@ export const respondentBootstrapSchema = runtimePresentationSchema.extend({
   registry: v.strictObject({
     plugins: v.array(runtimeBundle), remoteValidators: v.array(nodeTypeSchema).exactOptional(),
     tenantScripts: v.array(runtimeScriptSourceSchema).exactOptional(),
+    tenantValidatorScripts: v.array(runtimeScriptSourceSchema).exactOptional(),
   }),
   initialValues, linkContext: respondentLinkContextSchema, lockedKeys: v.array(dataKeySchema),
   verified: respondentVerifiedSchema, draft: respondentDraftSchema.exactOptional(),

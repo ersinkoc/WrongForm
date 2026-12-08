@@ -64,13 +64,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
     `, [older, newer, tenantId, formId, schema, { [fieldPlugin.id]: fieldPlugin.version, ...(mode === 'wizard' && { [validatorPlugin]: '1.0.0', [respondentChoicePlugin.id]: respondentChoicePlugin.version }) },
       { [fieldPlugin.id]: '0.14.0' }])
     const scriptId = newId('tsc')
-    const pinnedSource = 'export default () => true'
+    const validatorOnly = mode === 'single'
+    const pinnedSource = validatorOnly ? 'export default ({ value, params }) => value.startsWith(params.prefix)' : 'export default () => true'
     const replacementSource = 'export default () => false'
     const hash = (source: string) => createHash('sha256').update(source).digest('hex')
     await pool.query(`
       INSERT INTO core.tenant_scripts (id, tenant_id, kind, name, created_by)
-      SELECT $1, tenant_id, 'function', 'show_request', created_by FROM core.forms WHERE tenant_id = $2 AND id = $3
-    `, [scriptId, tenantId, formId])
+      SELECT $1, tenant_id, $4, 'show_request', created_by FROM core.forms WHERE tenant_id = $2 AND id = $3
+    `, [scriptId, tenantId, formId, validatorOnly ? 'validator' : 'function'])
     await pool.query(`
       INSERT INTO core.tenant_script_versions (tenant_id, script_id, version, source, source_hash, created_by)
       SELECT tenant_id, id, 1, $3, $4, created_by FROM core.tenant_scripts WHERE tenant_id = $1 AND id = $2
@@ -79,8 +80,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
     `, [tenantId, scriptId, pinnedSource, hash(pinnedSource), replacementSource, hash(replacementSource)])
     await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 2 WHERE tenant_id = $1 AND id = $2", [tenantId, scriptId])
     await pool.query('UPDATE core.form_versions SET script_lock = $3::jsonb WHERE tenant_id = $1 AND id = $2',
-      [tenantId, older, { 'tenant.show_request': { id: scriptId, sourceHash: hash(pinnedSource), version: 1 } }])
-    await pool.query(`
+      [tenantId, older, { [validatorOnly ? 'tenant/show_request' : 'tenant.show_request']: { id: scriptId, sourceHash: hash(pinnedSource), version: 1 } }])
+    if (validatorOnly) await pool.query(`
+      UPDATE core.form_versions SET schema = jsonb_set(schema, $3::text[], $4::jsonb) WHERE tenant_id = $1 AND id = $2
+    `, [tenantId, older, ['nodes', request.id, 'validations'], [{ id: 'tenant/show_request', params: { prefix: 'Standing' },
+      message: { en: 'Enter a standing desk request.' } }]])
+    else await pool.query(`
       UPDATE core.form_versions SET schema = jsonb_set(schema, $3::text[], to_jsonb($4::text))
       WHERE tenant_id = $1 AND id = $2
     `, [tenantId, older, ['nodes', request.id, 'logic', 'visible'], 'tenant.show_request()'])
@@ -268,6 +273,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           await browserExpect(themeStyle).toHaveCount(0)
         }
 
+        if (validatorOnly) {
+          expect(await (await firstSession).json()).toMatchObject({
+            bootstrap: { registry: { tenantValidatorScripts: [{ name: 'show_request', source: pinnedSource }] } },
+          })
+        }
         const saved = v.object({ sessionToken: v.string(), bootstrap: v.object({ session: v.object({ id: v.string() }) }) })
           .parse(await (await firstSession).json())
         if (mode === 'single') {
@@ -295,6 +305,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           await browserExpect(requestField).toHaveAttribute('aria-invalid', 'true')
           await browserExpect(page.getByText('This field is required.')).toBeVisible()
           await browserExpect(page.getByRole('alert').filter({ hasText: 'Check the highlighted answers to continue.' })).toBeVisible()
+        }
+        if (validatorOnly) {
+          await requestField.fill('Desk chair')
+          await page.getByRole('button', { name: 'Send response', exact: true }).click()
+          await browserExpect(page.getByText('Enter a standing desk request.')).toBeVisible()
+          await browserExpect(requestField).toHaveAttribute('aria-invalid', 'true')
         }
         await requestField.fill('Standing desk')
         await browserExpect(requestField).toHaveValue('Standing desk')

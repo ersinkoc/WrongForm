@@ -37,13 +37,19 @@ export async function readPublishedTenantScripts(tx: SqlExecutor, tenantId: stri
   return { functions, validators }
 }
 
+export type PublishedTenantScriptSources = Awaited<ReturnType<typeof readPublishedTenantScripts>>
+
+export function hasPublishedTenantScripts(scripts: PublishedTenantScriptSources) {
+  return scripts.functions.length > 0 || scripts.validators.length > 0
+}
+
 export async function readPublishedTenantSources(tx: SqlExecutor, tenantId: string, input?: Readonly<Record<string, unknown>>) {
   return (await readPublishedTenantScripts(tx, tenantId, input)).functions
 }
 
 export async function readPublishedTenantContributions(tx: SqlExecutor, tenantId: string, input?: Readonly<Record<string, unknown>>) {
   const scripts = await readPublishedTenantScripts(tx, tenantId, input)
-  return scripts.functions.length > 0 || scripts.validators.length > 0 ? preparePublishedTenantContributions(scripts) : undefined
+  return hasPublishedTenantScripts(scripts) ? preparePublishedTenantContributions(scripts) : undefined
 }
 
 export async function publishedTenantContributions(database: Pick<DatabasePools, 'withTenant'> | undefined, tenantId: string,
@@ -53,7 +59,7 @@ export async function publishedTenantContributions(database: Pick<DatabasePools,
   return preparePublishedTenantContributions(scripts)
 }
 
-async function preparePublishedTenantContributions(scripts: Awaited<ReturnType<typeof readPublishedTenantScripts>>) {
+async function preparePublishedTenantContributions(scripts: PublishedTenantScriptSources) {
   const evaluate = await createTenantScriptEvaluator()
   let unavailable = false
   const functions = createTenantExpressionFunctions(scripts.functions, (input, spend) => {

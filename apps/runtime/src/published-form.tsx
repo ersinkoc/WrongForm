@@ -33,7 +33,8 @@ function lockedSchema(schema: FormSchema, keys: readonly string[]): FormSchema {
 }
 
 export async function registerPublishedRuntime(plugins: RespondentBootstrap['registry']['plugins'],
-  tenantScripts: RespondentBootstrap['registry']['tenantScripts'] = []) {
+  tenantScripts: RespondentBootstrap['registry']['tenantScripts'] = [],
+  tenantValidatorScripts: RespondentBootstrap['registry']['tenantValidatorScripts'] = []) {
   const script = document.querySelector<HTMLScriptElement>('script[type="importmap"]')
   const map = importMap.parse(JSON.parse(script?.textContent ?? '{}'))
   const entries = await Promise.all(plugins.map(async plugin => {
@@ -45,16 +46,21 @@ export async function registerPublishedRuntime(plugins: RespondentBootstrap['reg
     return { pluginId: plugin.id, setup: runtimeModule.parse(module).default }
   }))
   const registry = await createRuntimeRegistry(entries)
-  if (!tenantScripts?.length) return registry
+  if (tenantScripts.length === 0 && tenantValidatorScripts.length === 0) return registry
 
-  const { createTenantExpressionFunctions, createTenantScriptEvaluator } = await import('@wrongform/script-sandbox')
-  const pinned = createTenantExpressionFunctions(tenantScripts, await createTenantScriptEvaluator())
+  const { createTenantExpressionFunctions, createTenantScriptEvaluator, createTenantValidators } = await import('@wrongform/script-sandbox')
+  const evaluate = await createTenantScriptEvaluator()
   const functions = new Map(registry.engineRegistry.functions)
-  for (const [name, definition] of pinned) {
+  for (const [name, definition] of createTenantExpressionFunctions(tenantScripts, evaluate)) {
     if (functions.has(name)) throw new Error('The published form has duplicate functions')
     functions.set(name, definition)
   }
-  return { ...registry, engineRegistry: { ...registry.engineRegistry, functions } }
+  const validators = new Map(registry.engineRegistry.validators)
+  for (const [id, validator] of createTenantValidators(tenantValidatorScripts, evaluate)) {
+    if (validators.has(id)) throw new Error('The published form has duplicate validators')
+    validators.set(id, validator)
+  }
+  return { ...registry, engineRegistry: { ...registry.engineRegistry, functions, validators } }
 }
 
 type PublishedRegistry = Awaited<ReturnType<typeof registerPublishedRuntime>>
@@ -79,8 +85,8 @@ function createPublishedForm(bootstrap: RespondentBootstrap, registry: Published
 }
 
 export async function loadPublishedForm(bootstrap: RespondentBootstrap) {
-  const { plugins, tenantScripts } = bootstrap.registry
-  return createPublishedForm(bootstrap, await registerPublishedRuntime(plugins, tenantScripts))
+  const { plugins, tenantScripts, tenantValidatorScripts } = bootstrap.registry
+  return createPublishedForm(bootstrap, await registerPublishedRuntime(plugins, tenantScripts, tenantValidatorScripts))
 }
 
 export type PublishedForm = ReturnType<typeof createPublishedForm>

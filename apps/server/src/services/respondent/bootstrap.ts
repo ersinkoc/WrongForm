@@ -2,9 +2,10 @@ import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
 import type { ClientPluginBundle, DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import { respondentBootstrapSchema, runtimePresentationSchema } from '../../api/schemas/respondent.js'
-import type { RespondentBootstrap, RespondentDraft, RespondentVerified } from '../../api/schemas/respondent.js'
+import type { RespondentDraft, RespondentVerified } from '../../api/schemas/respondent.js'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { pluginBundleUrl } from '../../http/import-map.js'
+import type { PublishedTenantScriptSources } from '../scripts/published-functions.js'
 import { assignedThemeMedia } from '../themes/assigned-media.js'
 import { sanitizeThemeCss } from '../themes/css-sanitizer.js'
 import type { PreparedRespondent } from './session-start.js'
@@ -55,14 +56,14 @@ export function publishedRemoteValidators({ schema, pluginLock }: PreparedRespon
 }
 
 export async function createRespondentBootstrap({ link, form, session }: PreparedRespondent, {
-  timezone, theme, plugins, kernel, requestId, draft, verified = {}, tenantScripts = [],
+  timezone, theme, plugins, kernel, requestId, draft, verified = {}, scripts,
 }: Awaited<ReturnType<typeof respondentPresentation>> & {
   readonly plugins: ReturnType<typeof lockedRuntimeBundles>
   readonly kernel: Pick<WrongformKernel, 'hooks' | 'registries'>
   readonly requestId: string
   readonly draft?: RespondentDraft
   readonly verified?: RespondentVerified
-  readonly tenantScripts?: NonNullable<RespondentBootstrap['registry']['tenantScripts']>
+  readonly scripts?: PublishedTenantScriptSources
 }) {
   const { id, title, versionId, version, schema } = form
   const remoteValidators = publishedRemoteValidators(form, kernel.registries)
@@ -76,7 +77,11 @@ export async function createRespondentBootstrap({ link, form, session }: Prepare
     form: { id, title }, version: { id: versionId, version }, link: { id: link.id, kind: link.kind }, payload: bootstrap,
   }, { tenantId: link.tenantId, requestId })
   const presentation = runtimePresentationSchema.safeParse({ theme: payload.theme ?? theme, messages: payload.messages ?? {} })
-  const registry = tenantScripts.length > 0 ? { ...bootstrap.registry, tenantScripts } : bootstrap.registry
+  const registry = {
+    ...bootstrap.registry,
+    ...(scripts?.functions.length && { tenantScripts: scripts.functions }),
+    ...(scripts?.validators.length && { tenantValidatorScripts: scripts.validators }),
+  }
   if (!presentation.success) return { ...bootstrap, registry }
   const presentedTheme = { ...presentation.data.theme }
   delete presentedTheme.customCss

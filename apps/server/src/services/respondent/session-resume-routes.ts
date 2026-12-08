@@ -3,7 +3,7 @@ import type { DatabasePools, WrongformKernel, WrongformKernelOptions } from '@wr
 import { redeemRespondentResumeSchema, requestRespondentResumeSchema, respondentSessionIdSchema, startedRespondentSchema } from '../../api/schemas/respondent.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
-import { readPublishedTenantSources } from '../scripts/published-functions.js'
+import { readPublishedTenantScripts } from '../scripts/published-functions.js'
 import { createRespondentBootstrap, lockedRuntimeBundles, respondentPresentation } from './bootstrap.js'
 import { locateRespondentResume, unavailableRespondentSession, withRespondentResume, withRespondentSession } from './session-access.js'
 import { hasSavedRespondentDraft, readSavedRespondentDraft } from './session-draft-storage.js'
@@ -89,9 +89,9 @@ export function createRespondentResumeRoutes({ database, kernel, publicUrl, deli
       const draft = enabled && emailLink ? await readSavedRespondentDraft(tx, respondent, now, draftKeys) : undefined
       if (!draft) return unavailableRespondentSession()
       const plugins = lockedRuntimeBundles(bundles, respondent.form.pluginLock)
-      const tenantScripts = await readPublishedTenantSources(tx, tenantId, respondent.scriptLock)
+      const scripts = await readPublishedTenantScripts(tx, tenantId, respondent.scriptLock)
       const bootstrap = await createRespondentBootstrap(respondent, { ...presentation, requestId, plugins, kernel,
-        verified: respondent.verified, draft, tenantScripts })
+        verified: respondent.verified, draft, scripts })
       const sessionToken = id + '.' + createOpaqueToken()
       await tx.query(`
         UPDATE core.respondent_sessions SET token_hash = $3, resume_token_hash = NULL, last_seen_at = GREATEST(last_seen_at, $4)

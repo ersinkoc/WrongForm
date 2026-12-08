@@ -507,6 +507,8 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `POST /api/public/v1/edit/:editToken/remote-validate` | token ve `If-Match` | `{ path, validatorId, values }` → özgün yayındaki etkin uzak kuralın sonucu |
 | `GET /api/public/v1/pow/challenge` | `?tenantSlug&slug` veya link bearer kanıtı | Koruması etkin güncel yayın için `{ challenge, difficulty, expiresAt, sig }`. Oturum başlangıcı `pow` içinde aynı alanları ve `nonce` değerini alır. Geçersiz veya kullanılmış kanıt `422` döner. |
 
+Katılımcı oturumunun JSON kaydında sabit doğrulayıcılar `registry.tenantValidatorScripts` alanında, katılımcı düzenleme bağlamında ise `tenantValidatorScripts` alanında bulunur. Bu kaynaklar yalnız ilgili oturumun veya düzenleme bağlantısının özgün yayımından alınır. Kaynak ilk HTML içinde bulunmaz. Belge, özgün yayımda en az bir geçerli betik bulunduğunda QuickJS için WebAssembly izni alır. Bkz. [ADR 0909](../adr/0909-published-script-runtime-csp.md) ve [ADR 0930](../adr/0930-published-tenant-validator-lock.md).
+
 Düzenleme bağlamı yayına sabit uzak doğrulayıcı kimliklerini `remoteValidators` alanında taşır. Sunucu alan yolunu, kilitleri, güncel değerleri ve yayın ifadelerini kullanarak doğrulayıcının girdisini hesaplar. Düzenleme ucu özgün katılımcı oturumunun kanıtını istemez. Geçersiz düzenleme kanıtı `401`, eski revizyon `409`, etkin olmayan veya eşleşmeyen kural `404` döndürür.
 
 Eski bir yayının hassas cevapları değer düzenlemesinde yeniden kaydedildiğinde etkin kuruluş anahtarıyla mühürlenir. Açık projeksiyonda bulunmayan, alıcı kanıtı olmayan e-posta liste metadata'sına yazılmaz. Yönetim, iş akışı ve katılımcı düzenlemeleri aynı mühürleme adımını kullanır. Bkz. [ADR 0834](../adr/0834-seal-legacy-response-edits.md).

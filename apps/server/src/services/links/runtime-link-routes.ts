@@ -3,7 +3,7 @@ import type { DatabasePools, RequestContextStore } from '@wrongform/kernel'
 import { renderRuntimeLink } from '../../http/runtime-html.js'
 import type { RuntimeSpa } from '../../http/runtime-spa.js'
 import type { HttpParameter, HttpRequest, HttpRoute } from '../../http/route.js'
-import { readPublishedTenantSources } from '../scripts/published-functions.js'
+import { hasPublishedTenantScripts, readPublishedTenantScripts } from '../scripts/published-functions.js'
 import { resolveAccessLink } from './access-link.js'
 import { readPublishedEmbed } from './published-embed.js'
 
@@ -26,8 +26,8 @@ export function createRuntimeLinkRoutes({ database, requests, runtime }: {
     if (embed) event.setPublishedFramePolicy?.(embed.policy)
     if (result.scriptLock && event.allowPublishedWasm) {
       const { tenantId } = result.link
-      const scripts = await database.withTenant(tenantId, tx => readPublishedTenantSources(tx, tenantId, result.scriptLock))
-      if (scripts.length > 0) event.allowPublishedWasm()
+      const scripts = await database.withTenant(tenantId, tx => readPublishedTenantScripts(tx, tenantId, result.scriptLock))
+      if (hasPublishedTenantScripts(scripts)) event.allowPublishedWasm()
     }
     return runtime.render(event, result, embed?.parent)
   }
