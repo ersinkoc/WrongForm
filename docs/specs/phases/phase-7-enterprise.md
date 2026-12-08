@@ -689,7 +689,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yalnız süre ayarlayan kuruluşta hareketsiz oturum yeniden giriş ister. Yönetim isteği etkinliği yalnız aynı kuruluş kapsamında uzatır. Eşzamanlı istekler dolmuş süreyi yeniden başlatmaz.
 
 ### P7-T05y — Kuruluş hareketsizlik sınırını Genel ayarlardan yönet
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T05w, P7-T05x
 - Referans: §2.2, 07 API, ADR 0920
 - Dosyalar: kuruluş oturum politikası, SDK, Genel ayarlar ve Chromium/PostgreSQL testleri
@@ -1172,7 +1172,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Boş hedefte çekirdek verileri, ilişkiler ve rollerin erişim izinleri geri gelir. Bozuk arşiv ve dolu hedef değişiklik yapılmadan reddedilir. PostgreSQL yükleme hatası hedefte yarım şema bırakmaz. Aynı hedefe aynı anda iki geri yükleme başlamaz.
 
 ### P7-T15c — Geçici geri yüklemede kurulum sayaçlarını ve denetim zincirini doğrula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T15b
 - Referans: §2.8, ADR 0916, ADR 0918, ADR 0921
 - Dosyalar: kurulum yedeği doğrulama komutu ve PostgreSQL testi
