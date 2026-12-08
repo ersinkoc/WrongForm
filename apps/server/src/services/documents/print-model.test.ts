@@ -94,11 +94,11 @@ test('replays a published script for PDF data and shares it with the document te
       ...stored.schema, nodes: { ...stored.schema.nodes, nd_03: { ...stored.schema.nodes.nd_03, logic: { visible: 'tenant.show()' } } },
     },
   }
-  const { query, kernel } = fixture(input, '1.0.0', [{ name: 'show', source: 'export default () => true' }])
+  const { query, kernel } = fixture(input, '1.0.0', [{ name: 'show', kind: 'function', source: 'export default () => true' }])
   const source = await loadDocumentPrintSource({ query }, kernel, scope)
   expect(source.model.state.nodes.get('nd_03')?.visible).toBe(true)
   expect(source.functions.has('tenant.show')).toBe(true)
-  expect(query).toHaveBeenNthCalledWith(3, expect.stringContaining('v.version = wanted.version'), [tenantId, JSON.stringify([{ name: 'show', ...script }])])
+  expect(query).toHaveBeenNthCalledWith(3, expect.stringContaining('v.version = wanted.version'), [tenantId, JSON.stringify([{ name: 'show', kind: 'function', ...script }])])
 
   const missing = fixture(input)
   await expect(loadDocumentPrintSource({ query: missing.query }, missing.kernel, scope)).rejects.toMatchObject({ code: 'plugin.unavailable' })
