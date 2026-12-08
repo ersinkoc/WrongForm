@@ -977,7 +977,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Karar: Kurulum sahibi yerel denetim ve JSONL doğrulamasını seçti.
 
 ### P7-T09 — Legal hold ve retention genişlemesi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T08
 - Referans: §2.5
 - Dosyalar: `apps/server/src/services/legal-hold/*`, retention ve GDPR servislerinde kontroller, migration
