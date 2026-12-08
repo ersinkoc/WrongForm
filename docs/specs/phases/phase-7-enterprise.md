@@ -943,7 +943,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Vault dev container'ı ile E2E; anahtar iptalinde okuma `kms.unavailable` döner ve uygulama çökmez.
 
 ### P7-T07a — Yanıt anahtarı koruyucusunu eşzamansız sağlayıcıya hazırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T06
 - Referans: §2.3, 03 §10, ADR 0931
 - Dosyalar: yanıt anahtar deposu sözleşmesi, yerel uyumluluk ve PostgreSQL testi
@@ -1229,7 +1229,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: `tenant/<ad>` alan doğrulayıcısı JSON değer ve parametrelerle eşzamanlı çalışır. `true` alanı kabul eder, `false` sabit doğrulama reddi verir. Geçersiz sonuç ya da hata, alan değeri ve betik çıktısı taşımayan çalışma hatası verir.
 
 ### P7-T10s — Yayın kilidinde fonksiyon ve doğrulayıcı türünü ayır
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10q, P7-T10r
 - Referans: §2.6, 03 §9.1, ADR 0930
 - Dosyalar: yayımlanmış betik kilidi çözümleyicisi ve PostgreSQL testi
@@ -1307,7 +1307,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yabancı anahtar ekleme ve var olan satırların denetimi iki ayrı işlemde tamamlanır. Kuruluş dışı yanıt ilişkisi reddedilir. Geçici kilit tekrar çalıştırılabilir. Etkin tablo ve yazma yolu korunur.
 
 ### P7-T11de — Yanıt olaylarını bölümlü tabloya atomik geçir
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11dd
 - Referans: §2.7, 03 §12, ADR 0928
 - Dosyalar: kurulum kesim komutu, ters yansıtma ve PostgreSQL testi
