@@ -2,6 +2,7 @@ import { WfError, type SqlExecutor, type WrongformKernel } from '@wrongform/kern
 import type { StoredRespondent } from '../respondent/session-access.js'
 import { storeCanonicalFile } from './canonical-file.js'
 import { stripImageMetadata } from './exif-strip.js'
+import type { ProtectedFileContent } from './protected-file-content.js'
 import { identifyUpload, UploadMediaMismatch, type StoredFileSource } from './sniff.js'
 import { checkUploadType, removeRespondentAttachment, uploadPolicy, uploadStagingKey, type UploadRecord, type UploadStorage } from './upload-records.js'
 import { respondentFileIdSchema, uploadFieldPathSchema } from './tus-protocol.js'
@@ -49,7 +50,7 @@ function emptyBody(): ReadableStream<Uint8Array> {
   return new ReadableStream({ start(controller) { controller.close() } })
 }
 
-export function createUploadFinalizer(kernel: Pick<WrongformKernel, 'events' | 'hooks' | 'requests'>, scanFiles: boolean): UploadFinalizer {
+export function createUploadFinalizer(kernel: Pick<WrongformKernel, 'events' | 'hooks' | 'requests'>, scanFiles: boolean, protection?: ProtectedFileContent): UploadFinalizer {
   const { outbox } = kernel.events
   if (!outbox) throw new WfError('server.infrastructure_unavailable', 'Upload completion requires the event outbox')
   return async (tx, respondent, storage, record) => {
@@ -64,6 +65,7 @@ export function createUploadFinalizer(kernel: Pick<WrongformKernel, 'events' | '
     let completed: UploadRecord
     let issue: UploadCompletion['issue']
     let sha256: string | null = null
+    let contentKeyVersion: number | null = null
     let scan: { readonly state: 'pending' } | null = null
     try {
       const source = uploadSource(storage, record)
@@ -85,8 +87,11 @@ export function createUploadFinalizer(kernel: Pick<WrongformKernel, 'events' | '
           ...record, mime, size, scanPending: scan !== null,
           status: review.action === 'quarantine' || scan ? 'quarantined' : 'clean',
         }
+        if (policy.sensitive && !protection) throw new WfError('encryption.key_unavailable', 'Private attachment encryption is unavailable')
         const body = sanitized?.stream() ?? (size === 0 ? emptyBody() : await storage.driver.get(uploadStagingKey(record)))
-        sha256 = await storeCanonicalFile(storage.driver, completed, body)
+        if (policy.sensitive && protection) {
+          ({ sha256, contentKeyVersion } = await protection.save(tx, storage.driver, tenantId, completed, body))
+        } else sha256 = await storeCanonicalFile(storage.driver, completed, body)
       }
     } catch (error) {
       if (!(error instanceof UploadMediaMismatch) && !(error instanceof WfError && error.code === 'validation.upload_type')) throw error
@@ -94,9 +99,9 @@ export function createUploadFinalizer(kernel: Pick<WrongformKernel, 'events' | '
       completed = { ...record, status: 'rejected' }
     }
     const [saved] = await tx.query(`
-      UPDATE core.files SET mime = $4, size = $5, sha256 = $6, status = $7, scan = $8::jsonb
+      UPDATE core.files SET mime = $4, size = $5, sha256 = $6, status = $7, scan = $8::jsonb, content_key_version = $9
       WHERE tenant_id = $1 AND id = $2 AND owner_type = 'respondent_session' AND owner_id = $3 AND status = 'uploading' RETURNING id
-    `, [tenantId, record.fileId, ownerId, completed.mime, completed.size, sha256, completed.status, scan])
+    `, [tenantId, record.fileId, ownerId, completed.mime, completed.size, sha256, completed.status, scan, contentKeyVersion])
     if (!saved) throw new WfError('conflict.upload_complete', 'The upload state has changed')
     if (!scan && (completed.status === 'clean' || completed.status === 'quarantined')) {
       const previous = record.metadata.replaceFileId

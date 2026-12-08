@@ -414,6 +414,7 @@ core.saved_views (
 core.files (
   id text PK, tenant_id text NOT NULL, adapter text NOT NULL, storage_key text NOT NULL,
   name text NOT NULL, mime text NOT NULL, size bigint NOT NULL, sha256 text,
+  content_key_version int CHECK (content_key_version > 0), -- NULL: düz dosya, size ve sha256 özgün içerik
   status text NOT NULL CHECK (status IN ('uploading','quarantined','clean','rejected','deleted')),
   owner_type text NOT NULL,            -- respondent_session|submission|theme|template|document|export|gdpr|ai|form_media
   owner_id text NOT NULL, respondent_session_id text,  -- ilk dolduran oturumu
@@ -424,7 +425,8 @@ core.files (
   UNIQUE (tenant_id, id), UNIQUE (tenant_id, id, respondent_session_id),
   UNIQUE (adapter, storage_key),
   FOREIGN KEY (tenant_id, respondent_session_id) REFERENCES core.respondent_sessions (tenant_id, id),
-  FOREIGN KEY (tenant_id, media_workspace_id) REFERENCES core.workspaces (tenant_id, id)
+  FOREIGN KEY (tenant_id, media_workspace_id) REFERENCES core.workspaces (tenant_id, id),
+  FOREIGN KEY (tenant_id, content_key_version) REFERENCES core.encryption_keys (tenant_id, version)
 )
 core.form_version_media (
   tenant_id text NOT NULL, form_id text NOT NULL, version_id text NOT NULL, file_id text NOT NULL,

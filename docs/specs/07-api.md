@@ -571,6 +571,8 @@ Hassas alan işareti ve korumalı saklama bölümü olmayan eski yanıt ayrınt�
 
 `GET /api/v1/files/{fileId}/url` özgün yayında hassas ek alanı varsa ve dosya açık alan değeriyle eşleşmiyorsa `submissions:read_sensitive` izni ister. Eksik izin `404` döndürür. Hassas bağlantı uygulama üzerinden kısa süreli akış açar. Bağlantı isteği `submission.sensitive_file_grant` olarak kaydedilir. Yetkisiz ayrıntı okuyucusunda ilgili tarama olayının dosya kimliği gizlenir. Bkz. [ADR 0810](../adr/0810-sensitive-attachment-grants.md).
 
+Yeni hassas eklerin kanonik baytları kuruluş anahtarıyla şifrelenir. Katılımcı ve yönetim bağlantıları içeriği sunucudan verir. Şifreli aktarımda tam dosya sunulur. Tarama ve yetkili gizlilik arşivi doğrulanmış özgün baytları okur. Bkz. [ADR 0839](../adr/0839-protected-respondent-attachments.md).
+
 Gelen kutusu ve toplu seçimler bir formun tüm yayınlarındaki hassas alan anahtarlarını sorgu kataloğundan çıkarır. Hassas e-posta içeren bir formda toplu `respondentEmail` sütunu da gizlenir. Hassas kolon seçimi atlanır, filtre ve sıralama isteği `422` döndürür. Bkz. [ADR 0813](../adr/0813-historical-sensitive-response-queries.md).
 
 Yanıt ayrıntısı satırın kalıcı revizyonuna bağlı `ETag` döndürür. Bkz. [ADR 0451](../adr/0451-response-revision-counter.md). Tekil metadata PATCH güncel `If-Match` ile `{ id, status, assigneeId, tags, updatedAt }` ve yeni `ETag` döndürür. Atama için `null` atamayı kaldırır. `tags` alanı benzersiz etiketlerin tamamını taşır. Değişiklik olmadan aynı revizyon döner. Bkz. [ADR 0448](../adr/0448-single-response-metadata.md).

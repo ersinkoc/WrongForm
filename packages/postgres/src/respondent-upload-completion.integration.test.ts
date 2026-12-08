@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { crc32 } from 'node:zlib'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createWrongformKernel, emptySchema, EventProcessor, newId, runCoreMigrations, type DatabasePool, type DatabasePools, type WrongformKernel } from '@wrongform/kernel'
-import { createFileAccessRoutes, createFormMediaRoutes, createHttpApp, createLocalStorage, createRespondentMediaRoute, createRespondentUploadRoutes, createSessionAuthenticator, createUploadStagingCleanup, identifyAccessLink, registerFileScan, startRespondentSession, startServer, startOrphanUploadCleanupWorker, startUploadStagingCleanupWorker, type HttpApp } from '@wrongform/server'
-import { expect, test } from 'vitest'
+import type { StorageDriver } from '@wrongform/kernel'
+import { createIdentitySessions, createWrongformKernel, emptySchema, EventProcessor, newId, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore, type DatabasePool, type DatabasePools, type WrongformKernel } from '@wrongform/kernel'
+import { createFileAccessRoutes, createFormMediaRoutes, createHttpApp, createLocalStorage, createProtectedFileContent, createRespondentMediaRoute, createRespondentUploadRoutes, createSessionAuthenticator, createUploadStagingCleanup, identifyAccessLink, registerFileScan, startRespondentSession, startServer, startOrphanUploadCleanupWorker, startUploadStagingCleanupWorker, type HttpApp } from '@wrongform/server'
+import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
@@ -34,7 +35,7 @@ function createRequest(token: string, fieldKey: string, name: string, mime: stri
 
 interface FixtureStorage {
   readonly name: string
-  readonly driver: ReturnType<typeof createLocalStorage>
+  readonly driver: ReturnType<typeof createLocalStorage> & Pick<StorageDriver, 'presignGet'>
   readonly additional?: ReadonlyMap<string, FixtureStorage>
 }
 
@@ -47,6 +48,7 @@ interface UploadFixture {
   readonly tenantId: string
   readonly storage: FixtureStorage
   readonly storageRoot: string
+  readonly protection: ReturnType<typeof createProtectedFileContent>
   readonly createApp: (storage: FixtureStorage) => HttpApp
   readonly token: string
   readonly sessionId: string
@@ -65,6 +67,7 @@ async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFix
   try { await withTestDatabase(async ({ pool, url: databaseUrl }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 143)
+    const protection = createProtectedFileContent(new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }])))
     const { database, tenantId, formId, cookie, csrfToken, roleId } = await seedRealtimeForm(pool, masterKey)
     const versionId = newId('fv')
     const base = emptySchema('en')
@@ -106,15 +109,15 @@ async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFix
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate }, rateLimiter: { consume: async () => ({ allowed: true, limit: 600, remaining: 600, resetAfterMs: 60_000 }) },
         routes: [
-          ...createRespondentUploadRoutes({ database, requests: kernel.requests, storage, completion: kernel, scanFiles,
+          ...createRespondentUploadRoutes({ database, requests: kernel.requests, storage, completion: kernel, scanFiles, protection,
             ...(cleanupStaging && { stagingCleanup: createUploadStagingCleanup(database, storage) }),
           }),
-          ...createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl: origin }),
+          ...createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl: origin, protection }),
           ...createFormMediaRoutes({ kernel, storage, masterKey, publicUrl: origin, scanFiles }),
           createRespondentMediaRoute({ database, kernel, storage, masterKey, publicUrl: origin }),
         ],
       })
-      await use({ app: createApp(storage), kernel, createApp, pool, database, databaseUrl, storage, storageRoot: root, tenantId, token: respondent.token, sessionId: respondent.sessionId,
+      await use({ app: createApp(storage), kernel, createApp, pool, database, databaseUrl, storage, storageRoot: root, protection, tenantId, token: respondent.token, sessionId: respondent.sessionId,
         otherToken: stranger.token, otherSessionId: stranger.sessionId, issue, cookie, csrfToken, roleId, formId })
     } finally { await kernel.stop() }
   }) } finally { await rm(root, { recursive: true, force: true }) }
@@ -489,13 +492,45 @@ test.runIf(databaseEnabled)('issues scoped links to clean attachments and serves
   }))
 
 test.runIf(databaseEnabled)('requires the current workspace’s sensitive permission only for restricted attachments', { timeout: 20_000 }, () =>
-  withUploadFixture(false, async ({ app, pool, tenantId, cookie, token, sessionId, roleId, formId }) => {
+  withUploadFixture(false, async ({ createApp, kernel, pool, protection, storage, tenantId, cookie, token, sessionId, otherToken, otherSessionId, roleId, formId }) => {
+    const presignGet = vi.fn(async () => 'https://storage.example.test/signed-file')
+    const app = createApp({ ...storage, driver: { ...storage.driver, presignGet } })
     const photograph = await app.fetch(createRequest(token, 'photo', 'private.png', 'image/png', png))
     const attachment = await app.fetch(createRequest(token, 'attachment', 'public.txt', 'text/plain', Buffer.from('public file')))
     expect(photograph.status).toBe(201)
     expect(attachment.status).toBe(201)
     const privateId = photograph.headers.get('X-WF-File-Id') ?? expect.unreachable('Missing sensitive attachment')
     const publicId = attachment.headers.get('X-WF-File-Id') ?? expect.unreachable('Missing public attachment')
+    const [stored] = await pool.query(`
+      SELECT f.storage_key, f.content_key_version, u.staged_deleted_at IS NOT NULL AS cleared
+      FROM core.files f JOIN core.uploads u ON u.tenant_id = f.tenant_id AND u.file_id = f.id
+      WHERE f.tenant_id = $1 AND f.id = $2
+    `, [tenantId, privateId])
+    expect(stored).toMatchObject({ content_key_version: 1, cleared: true })
+    const key = typeof stored?.storage_key === 'string' ? stored.storage_key : expect.unreachable('Missing encrypted object')
+    const encrypted = Buffer.from(await new Response(await storage.driver.get(key)).arrayBuffer())
+    expect(encrypted).toHaveLength(original.length + 33)
+    expect(encrypted.includes(original)).toBe(false)
+    const issue = (bearer: string, respondent = sessionId) => app.fetch(new Request(`${origin}/api/public/v1/sessions/${respondent}/attachments/${privateId}/url`,
+      { headers: { Authorization: `Bearer ${bearer}` } }))
+    expect((await issue(otherToken, otherSessionId)).status).toBe(404)
+    expect((await issue(token)).status).toBe(404)
+    registerFileScan({ consumers: kernel.events.consumers, storage, protection, async scan(stream) {
+      const bytes = Buffer.from(await new Response(stream).arrayBuffer())
+      if (bytes.length === original.length) expect(bytes).toEqual(original)
+      return { clean: true }
+    } })
+    const processor = new EventProcessor(kernel.events.outbox ?? expect.unreachable('Missing outbox'), kernel.events.consumers)
+    const pending = await pool.query(`SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'file.scan_requested'`, [tenantId])
+    expect(pending).toHaveLength(2)
+    for (const event of pending) await expect(processor.consume('core.scan-file', event.payload)).resolves.toBe('consumed')
+    const own = linkResponse.parse(await (await issue(token)).json())
+    expect(new URL(own.url).origin).toBe(origin)
+    expect(presignGet).not.toHaveBeenCalled()
+    const download = await app.fetch(new Request(own.url, { headers: { Range: 'bytes=0-5' } }))
+    expect(download.headers.get('accept-ranges')).toBe('none')
+    expect(download.status).toBe(200)
+    expect(Buffer.from(await download.arrayBuffer())).toEqual(original)
     const submissionId = newId('sub')
     const grantId = newId('wg')
     await pool.query(`
@@ -520,10 +555,13 @@ test.runIf(databaseEnabled)('requires the current workspace’s sensitive permis
     expect(granted.status).toBe(200)
     const { url } = linkResponse.parse(await granted.json())
     expect(new URL(url).pathname).toBe(`/files/${privateId}`)
+    expect(presignGet).toHaveBeenCalledTimes(1)
+    expect((await app.fetch(new Request(url, { method: 'HEAD' }))).headers.get('content-length')).toBe(String(original.length))
+    expect(Buffer.from(await (await app.fetch(new Request(url))).arrayBuffer())).toEqual(original)
     await expect(pool.query(`
       SELECT subject_id, data FROM core.audit_log WHERE tenant_id = $1 AND action = 'submission.sensitive_file_grant'
     `, [tenantId])).resolves.toEqual([{ subject_id: submissionId, data: {} }])
-  }, { sensitivePhoto: true }))
+  }, { sensitivePhoto: true, cleanupStaging: true, scanFiles: true }))
 
 test.runIf(databaseEnabled)('releases a restored draft attachment by file ID without removing its private bytes', { timeout: 20_000 }, () =>
   withUploadFixture(false, async ({ app, pool, storage, tenantId, token, sessionId, otherToken, otherSessionId }) => {

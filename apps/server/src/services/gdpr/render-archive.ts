@@ -7,6 +7,8 @@ import { verifyAttachment } from '../exports/attachments.js'
 import { resolveExportFormat } from '../exports/render-output.js'
 import { stageExport } from '../exports/staging.js'
 import { storeCanonicalFile } from '../files/canonical-file.js'
+import { createProtectedFileContent, fileContentKeyVersion } from '../files/protected-file-content.js'
+import type { ProtectedFileContent } from '../files/protected-file-content.js'
 import { respondentFileIdSchema } from '../files/tus-protocol.js'
 import { uploadStorageFor } from '../files/upload-records.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
@@ -29,14 +31,28 @@ const response = v.strictObject({ id: submissionIdSchema, formId: formIdSchema, 
   workspaceId: v.string(), schema: v.unknown(), encryptedValues: v.instanceof(Uint8Array).nullable(), keyVersion: v.number().int().positive().nullable(),
 })
 const exportedAnswers = v.record(v.json<ExportRow[string]>())
-const attachment = v.strictObject({ id: respondentFileIdSchema, name: v.string(), adapter: v.string(), storageKey: v.string(),
+const attachment = v.strictObject({ id: respondentFileIdSchema, ownerId: submissionIdSchema, workspaceId: v.string(),
+  contentKeyVersion: fileContentKeyVersion, name: v.string(), adapter: v.string(), storageKey: v.string(),
   size: v.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER), sha256: v.string().regex(/^[0-9a-f]{64}$/u),
 })
 type Pages = () => AsyncIterable<readonly PrivacySubmissionMatch[]>
 
+interface ArchiveAccess {
+  readonly scope: ManagementScope | undefined
+  readonly protectedWorkspaces: Set<string>
+  readonly disclosed: Set<string>
+}
+
+async function authorizeDisclosure(tx: SqlExecutor, access: ArchiveAccess, workspaceId: string, submissionId: string) {
+  if (!access.protectedWorkspaces.has(workspaceId)) {
+    await requireProtectedArchiveAccess(tx, access.scope, [workspaceId])
+    access.protectedWorkspaces.add(workspaceId)
+  }
+  access.disclosed.add(submissionId)
+}
+
 async function* responseRows(tx: SqlExecutor, tenantId: string, pages: Pages, signal: AbortSignal,
-  protection: Pick<ReturnType<typeof createProtectedResponseValues>, 'open'>, scope: ManagementScope | undefined,
-  protectedWorkspaces: Set<string>, disclosed: Set<string>): AsyncGenerator<ExportRow> {
+  protection: Pick<ReturnType<typeof createProtectedResponseValues>, 'open'>, access: ArchiveAccess): AsyncGenerator<ExportRow> {
   for await (const page of pages()) {
     const rows = await tx.query(`
       SELECT s.id, s.form_id AS "formId", s.form_version_id AS "versionId", s.number::float8 AS number,
@@ -55,35 +71,36 @@ async function* responseRows(tx: SqlExecutor, tenantId: string, pages: Pages, si
       if (!schema.success) throw new WfError('gdpr.invalid_publication', 'A stored privacy publication is invalid')
       const encrypted = encryptedValues !== null || keyVersion !== null
       const protectedResponse = encrypted || Object.values(schema.data.nodes).some(node => node.kind === 'field' && node.sensitive)
-      if (protectedResponse && !protectedWorkspaces.has(workspaceId)) {
-        await requireProtectedArchiveAccess(tx, scope, [workspaceId])
-        protectedWorkspaces.add(workspaceId)
-      }
+      if (protectedResponse) await authorizeDisclosure(tx, access, workspaceId, record.id)
       const answers = encrypted ? await protection.open(tx, { tenantId, submissionId: record.id }, schema.data, { values, encryptedValues, keyVersion }) : values
-      if (protectedResponse) disclosed.add(record.id)
       yield { ...record, values: exportedAnswers.parse(answers), createdAt: createdAt.toISOString() }
     }
   }
 }
 
-async function* responseFiles(tx: SqlExecutor, tenantId: string, pages: Pages, storage: UploadStorageSelection, signal: AbortSignal): AsyncGenerator<ExportFile> {
+async function* responseFiles(tx: SqlExecutor, tenantId: string, pages: Pages, storage: UploadStorageSelection, signal: AbortSignal,
+  protection: Pick<ProtectedFileContent, 'open'>, access: ArchiveAccess): AsyncGenerator<ExportFile> {
   for await (const page of pages()) {
     const ids = page.map(item => item.id)
     let after: string | null = null
     for (;;) {
       signal.throwIfAborted()
       const rows = await tx.query(`
-        SELECT id, name, adapter, storage_key AS "storageKey", size::float8 AS size, sha256 FROM core.files
-        WHERE tenant_id = $1 AND owner_type = 'submission' AND owner_id = ANY($2::text[])
-          AND status = 'clean' AND sha256 IS NOT NULL AND (expires_at IS NULL OR expires_at > transaction_timestamp())
-          AND ($3::text IS NULL OR id > $3) ORDER BY id LIMIT $4
+        SELECT f.id, f.name, f.adapter, f.storage_key AS "storageKey", f.size::float8 AS size, f.sha256,
+          f.content_key_version AS "contentKeyVersion", f.owner_id AS "ownerId", forms.workspace_id AS "workspaceId"
+        FROM core.files f JOIN core.submissions s ON s.tenant_id = f.tenant_id AND s.id = f.owner_id
+        JOIN core.forms forms ON forms.tenant_id = s.tenant_id AND forms.id = s.form_id
+        WHERE f.tenant_id = $1 AND f.owner_type = 'submission' AND f.owner_id = ANY($2::text[])
+          AND f.status = 'clean' AND f.sha256 IS NOT NULL AND (f.expires_at IS NULL OR f.expires_at > transaction_timestamp())
+          AND ($3::text IS NULL OR f.id > $3) ORDER BY f.id LIMIT $4
       `, [tenantId, ids, after, fileBatchSize])
       for (const raw of rows) {
         signal.throwIfAborted()
         const file = attachment.parse(raw)
         const driver = uploadStorageFor(storage, file.adapter)?.driver
         if (!driver) throw new WfError('plugin.unavailable', 'Private attachment storage is unavailable')
-        const body = await driver.get(file.storageKey)
+        if (file.contentKeyVersion !== null) await authorizeDisclosure(tx, access, file.workspaceId, file.ownerId)
+        const body = await protection.open(tx, driver, tenantId, { ...file, fileId: file.id })
         after = file.id
         yield { filename: file.id + '-' + file.name, body: verifyAttachment(body, file, signal) }
       }
@@ -115,9 +132,12 @@ interface PrivacyArchive {
 export function stagePrivacyArchive<Result>({ database, kernel, masterKey, secrets, storage, tenantId, requestId, scope, signal }: PrivacyArchiveInput,
   consume: (archive: PrivacyArchive) => Promise<Result>) {
   const read = createPrivacySubmissionReader(database, secrets, masterKey)
-  const protection = createProtectedResponseValues(new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }])))
+  const keys = new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }]))
+  const protection = createProtectedResponseValues(keys)
+  const fileProtection = createProtectedFileContent(keys)
   const protectedWorkspaces = new Set<string>()
   const disclosed = new Set<string>()
+  const access = { scope, protectedWorkspaces, disclosed }
   return stageExport(signal, async out => {
     try {
       return await read(tenantId, requestId, async ({ tx, kind, pages }) => {
@@ -126,12 +146,12 @@ export function stagePrivacyArchive<Result>({ database, kernel, masterKey, secre
         const format = resolveExportFormat(kernel, installations, 'zip')
         let rowCount = 0
         async function* rows() {
-          for await (const response of responseRows(tx, tenantId, pages, signal, protection, scope, protectedWorkspaces, disclosed)) {
+          for await (const response of responseRows(tx, tenantId, pages, signal, protection, access)) {
             rowCount++
             yield response
           }
         }
-        await format.write({ columns, rows: rows(), files: responseFiles(tx, tenantId, pages, storage, signal),
+        await format.write({ columns, rows: rows(), files: responseFiles(tx, tenantId, pages, storage, signal, fileProtection, access),
           options: { tableFormat: 'json' } }, out)
         return { rowCount, mime: format.mime, protectedWorkspaces: [...protectedWorkspaces].sort() }
       }, { batchSize: archiveBatchSize, signal })

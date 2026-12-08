@@ -1,7 +1,8 @@
 import { sql } from 'drizzle-orm'
-import { bigint, check, foreignKey, index, primaryKey, text, unique } from 'drizzle-orm/pg-core'
+import { bigint, check, foreignKey, index, integer, primaryKey, text, unique } from 'drizzle-orm/pg-core'
 import { formVersions } from './builder.js'
 import { core, jsonObject, tenantPolicy, timestamptz } from './common.js'
+import { encryptionKeys } from './encryption.js'
 import { tenants, workspaces } from './identity.js'
 import { respondentSessions } from './respondent.js'
 
@@ -23,11 +24,13 @@ export const files = core.table('files', {
   createdAt: timestamptz('created_at').notNull().defaultNow(),
   expiresAt: timestamptz('expires_at'),
   mediaWorkspaceId: text('media_workspace_id'),
+  contentKeyVersion: integer('content_key_version'),
 }, table => [
   check('files_id_check', sql`${table.id} ~ '^fil_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('files_adapter_check', sql`${table.adapter} <> ''`),
   check('files_name_check', sql`${table.name} <> ''`),
   check('files_mime_check', sql`${table.mime} <> ''`),
+  check('files_content_key_version_check', sql`${table.contentKeyVersion} > 0`),
   check('files_size_check', sql`${table.size} >= 0`),
   check('files_sha256_check', sql`${table.sha256} ~ '^[0-9a-f]{64}$'`),
   check('files_status_check', sql`${table.status} IN ('uploading','quarantined','clean','rejected','deleted')`),
@@ -42,6 +45,8 @@ export const files = core.table('files', {
   unique('files_tenant_id_id_key').on(table.tenantId, table.id),
   unique('files_tenant_id_id_respondent_session_id_key').on(table.tenantId, table.id, table.respondentSessionId),
   unique('files_adapter_storage_key_key').on(table.adapter, table.storageKey),
+  foreignKey({ name: 'files_content_key_fkey', columns: [table.tenantId, table.contentKeyVersion],
+    foreignColumns: [encryptionKeys.tenantId, encryptionKeys.version] }),
   foreignKey({ name: 'files_respondent_session_fkey', columns: [table.tenantId, table.respondentSessionId],
     foreignColumns: [respondentSessions.tenantId, respondentSessions.id] }),
   check('files_media_owner_check', sql`(${table.ownerType} <> 'form_media' AND ${table.mediaWorkspaceId} IS NULL)

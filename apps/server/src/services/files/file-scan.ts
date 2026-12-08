@@ -2,13 +2,15 @@ import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { newId } from '@wrongform/kernel'
 import type { ClamAvScan, EventConsumers, SqlExecutor } from '@wrongform/kernel'
+import { fileContentKeyVersion } from './protected-file-content.js'
+import type { ProtectedFileContent } from './protected-file-content.js'
 import { respondentFileIdSchema } from './tus-protocol.js'
 import { uploadStorageFor, type UploadStorageSelection } from './upload-records.js'
 
 type FileScan = (body: ReadableStream<Uint8Array>) => ReturnType<ClamAvScan>
 
 const scanSource = v.strictObject({
-  adapter: v.string(), storageKey: v.string(), size: v.number().int().nonnegative(), sha256: v.string().regex(/^[0-9a-f]{64}$/u),
+  adapter: v.string(), storageKey: v.string(), contentKeyVersion: fileContentKeyVersion, size: v.number().int().nonnegative(), sha256: v.string().regex(/^[0-9a-f]{64}$/u),
 })
 const scanResult = v.strictObject({
   clean: v.boolean(), signature: v.string().min(1).max(256).exactOptional(),
@@ -56,17 +58,18 @@ async function retirePreviousCapture(tx: SqlExecutor, tenantId: string, id: stri
   `, [tenantId, id])
 }
 
-export function registerFileScan({ consumers, storage, scan }: {
+export function registerFileScan({ consumers, storage, scan, protection }: {
   readonly consumers: EventConsumers
   readonly storage?: UploadStorageSelection
   readonly scan?: FileScan
+  readonly protection?: ProtectedFileContent
 }): void {
   consumers.registerCore('file.scan_requested', 'scan-file', async (event, { transaction, signal, now }) => {
     const { tenantId, subject } = event
     if (tenantId === null || subject.type !== 'file') return
     const id = respondentFileIdSchema.parse(subject.id)
     const [row] = await transaction.query(`
-      SELECT adapter, storage_key AS "storageKey", size::float8 AS size, sha256 FROM core.files
+      SELECT adapter, storage_key AS "storageKey", size::float8 AS size, sha256, content_key_version AS "contentKeyVersion" FROM core.files
       WHERE tenant_id = $1 AND id = $2 AND status = 'quarantined' AND scan->>'state' = 'pending'
     `, [tenantId, id])
     if (!row) return
@@ -75,7 +78,9 @@ export function registerFileScan({ consumers, storage, scan }: {
     const driver = uploadStorageFor(storage, file.adapter)?.driver
     if (!driver) throw new Error('The file storage is unavailable for scanning')
     signal.throwIfAborted()
-    const result = await scanVerifiedFile(await driver.get(file.storageKey), file, scan)
+    if (file.contentKeyVersion !== null && !protection) throw new Error('Private attachment encryption is unavailable')
+    const body = protection ? await protection.open(transaction, driver, tenantId, { ...file, fileId: id }) : await driver.get(file.storageKey)
+    const result = await scanVerifiedFile(body, file, scan)
     signal.throwIfAborted()
     const status = result.clean ? 'clean' : 'rejected'
     const record = { state: status, checkedAt: now.toISOString(), ...(!result.clean && result.signature && { signature: result.signature }) }

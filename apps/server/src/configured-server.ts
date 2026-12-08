@@ -44,6 +44,7 @@ import { createExportScheduleRoutes } from './services/exports/schedule-routes.j
 import { createExportScheduleDispatcher, startExportScheduleWorker } from './services/exports/schedule-worker.js'
 import { createResponseExportJob } from './services/exports/response-job.js'
 import { registerResponseExportRequests, startResponseExportWorker } from './services/exports/response-worker.js'
+import { createProtectedFileContent } from './services/files/protected-file-content.js'
 import { registerFileScan } from './services/files/file-scan.js'
 import { createFormMediaRoutes } from './services/files/form-media-routes.js'
 import { createRespondentMediaRoute } from './services/files/respondent-media-route.js'
@@ -303,6 +304,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
     const responseKeys = new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }]))
     const responseValues = createProtectedResponseValues(responseKeys, createPrivacySubjectHash(masterKey))
+    const protectedFiles = createProtectedFileContent(responseKeys)
     const { sessionTtlHours, mfaRequiredForPlatformAdmins, trustedProxies } = config.security
     const sessions = createIdentitySessions(database, { masterKey, sessionTtlHours, mfaRequiredForPlatformAdmins })
     const automaticSmtp = !options.platformNotify && !options.platformNotificationChannel
@@ -395,7 +397,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     const deliveries = new EventDeliveries(database, new EventProcessor(outbox, consumers), queue)
     const scan = configuredFileScan(kernel, config)
     if (scan && !storage) throw new WfError('validation.wrongform_antivirus', 'Private file storage is required for ClamAV scanning')
-    registerFileScan({ consumers, ...(storage && { storage }), ...(scan && { scan }) })
+    registerFileScan({ consumers, protection: protectedFiles, ...(storage && { storage }), ...(scan && { scan }) })
     const reportStagingCleanupFailure = () => hookLogger.warn({}, 'Private upload staging cleanup failed')
     const stagingCleanup = storage && createUploadStagingCleanup(database, storage)
     const tenantAi = createTenantAi({ database, kernel })
@@ -471,7 +473,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const setupRoutes = httpOptions.setupKeyDigest
         ? createSetupRoutes(database, httpOptions.setupKeyDigest, config.publicUrl, smtpSetup) : []
       const uploadRoutes = storage ? createRespondentUploadRoutes({
-        database, requests: kernel.requests, storage, completion: kernel, scanFiles: scan !== undefined,
+        database, requests: kernel.requests, storage, completion: kernel, protection: protectedFiles, scanFiles: scan !== undefined,
         ...(stagingCleanup && { stagingCleanup: (tenantId: string, id: string) => stagingCleanup(tenantId, id).catch(reportStagingCleanupFailure) }),
       }) : []
       const proof = configuredFormProof(kernel, config, masterKey)
@@ -492,7 +494,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           createRespondentStartRoute({ database, kernel, ...(proof && { proof }) }), ...uploadRoutes,
           ...(proof ? [createRespondentProofRoute({ database, requests: kernel.requests, proof })] : []),
           ...(storage ? [
-            ...createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl: config.publicUrl }),
+            ...createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl: config.publicUrl, protection: protectedFiles }),
             ...createFormMediaRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl, scanFiles: scan !== undefined }),
             ...createPdfOverlaySourceRoutes({ kernel, storage, scanFiles: scan !== undefined }),
             ...createDigitizedOverlayRoutes({ kernel, storage, scanFiles: scan !== undefined }),

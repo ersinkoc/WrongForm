@@ -449,6 +449,13 @@ core.legal_holds (
 - Dosyalar: `apps/server/src/services/files/encrypted-stream.ts` ve birim testleri
 - Kabul kriterleri: 64 KiB parçalar sınırlı bellekle şifrelenir. Değişen, eksik, sırası bozulan veya başka dosya kapsamındaki parçalar açılmaz. Boş dosya ve parça sınırlarındaki boyutlar özgün içerikle eşleşir.
 
+### P7-T06w — Yeni hassas ekleri şifreli sakla ve sunucudan çöz
+- [x] Durum
+- Bağımlılık: P7-T06f, P7-T06p, P7-T06v
+- Referans: §2.3, 03 dosya modeli, 07 API ve ADR 0839
+- Dosyalar: katılımcı yükleme, tarama, özel indirme, gizlilik arşivi, PostgreSQL migration ve bütünleşme testleri
+- Kabul kriterleri: Hassas alanın kanonik yüklemesi şifreli depolanır ve geçici kopya temizliği doğru boyutu doğrular. Depo imzası üretilmez. İzinli indirme, tarama ve gizlilik arşivi özgün içeriği alır. Başka oturum veya eksik kuruluş izni erişemez.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06

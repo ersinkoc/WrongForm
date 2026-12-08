@@ -40,16 +40,19 @@ interface PrivateFile {
   readonly sha256: string
 }
 
-export async function privateFileResponse(request: Request, driver: StorageDriver, file: PrivateFile, grant: FileUrlGrant) {
+export async function privateFileResponse(request: Request, driver: StorageDriver, file: PrivateFile, grant: FileUrlGrant, protectedContent?: {
+  readonly storageSize: number
+  readonly open: () => Promise<ReadableStream<Uint8Array>>
+}) {
   const info = await driver.head(file.storageKey)
-  if (!info || info.size !== file.size) return unavailableFile()
+  if (!info || info.size !== (protectedContent?.storageSize ?? file.size)) return unavailableFile()
   const etag = `"${file.sha256}"`
   const headers = new Headers({
     'Cache-Control': 'private, no-store',
     'Content-Type': file.mime,
     'Content-Disposition': dispositionHeader(file.name, fileDisposition(file.mime, grant.disposition)),
     'Content-Security-Policy': "sandbox; default-src 'none'; frame-ancestors 'none'",
-    'Accept-Ranges': 'bytes',
+    'Accept-Ranges': protectedContent ? 'none' : 'bytes',
     'ETag': etag,
   })
   if (request.method === 'HEAD') {
@@ -57,13 +60,13 @@ export async function privateFileResponse(request: Request, driver: StorageDrive
     return new Response(null, { headers })
   }
   const ifRange = request.headers.get('if-range')
-  const range = ifRange === null || ifRange === etag ? singleByteRange(request.headers.get('range'), file.size) : undefined
+  const range = !protectedContent && (ifRange === null || ifRange === etag) ? singleByteRange(request.headers.get('range'), file.size) : undefined
   if (range === null) {
     headers.set('Content-Range', `bytes */${file.size}`)
     return new Response(null, { status: 416, headers })
   }
   if (range) headers.set('Content-Range', `bytes ${range.start}-${range.end}/${file.size}`)
   headers.set('Content-Length', String(range ? range.end - range.start + 1 : file.size))
-  const body = await driver.get(file.storageKey, range)
+  const body = await (protectedContent ? protectedContent.open() : driver.get(file.storageKey, range))
   return new Response(body, { status: range ? 206 : 200, headers })
 }

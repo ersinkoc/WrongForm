@@ -3,6 +3,7 @@ import { toProblem, WfError, type DatabasePools, type RequestContextStore, type 
 import { respondentSessionIdSchema } from '../../api/schemas/respondent.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { locateRespondentSession, unavailableRespondentSession, withLocatedRespondentSession, withRespondentSession } from '../respondent/session-access.js'
+import type { ProtectedFileContent } from './protected-file-content.js'
 import { createUploadFinalizer, type UploadCompletion } from './upload-finalize.js'
 import { readUploadChunk } from './tus-body.js'
 import { parseTusCreation, parseTusPatch, requireTusVersion, respondentFileIdSchema, tusCapabilities, TusProtocolError, tusVersion } from './tus-protocol.js'
@@ -68,15 +69,16 @@ const resourceFailures = {
   ...versionFailure,
 }
 
-export function createRespondentUploadRoutes({ database, requests, storage, completion, stagingCleanup, scanFiles = false }: {
+export function createRespondentUploadRoutes({ database, requests, storage, completion, stagingCleanup, protection, scanFiles = false }: {
   readonly database: DatabasePools
   readonly requests: RequestContextStore
   readonly storage: UploadStorageSelection
   readonly completion?: Pick<WrongformKernel, 'events' | 'hooks' | 'requests'>
   readonly scanFiles?: boolean
+  readonly protection?: ProtectedFileContent
   readonly stagingCleanup?: (tenantId: string, uploadId: string) => Promise<void>
 }): readonly HttpRoute[] {
-  const finalize = completion && createUploadFinalizer(completion, scanFiles)
+  const finalize = completion && createUploadFinalizer(completion, scanFiles, protection)
   async function cleanupAfterCommit(tenantId: string, result: UploadCompletion) {
     if (result.record.status === 'clean' || result.record.status === 'quarantined') {
       await stagingCleanup?.(tenantId, result.record.id).catch(() => {})

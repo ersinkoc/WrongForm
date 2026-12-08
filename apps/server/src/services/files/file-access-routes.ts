@@ -11,6 +11,8 @@ import { hasSensitiveSubmissionFiles, visibleSubmissionFileIds } from '../submis
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
 import { privateFileResponse, unavailableFile } from './private-file-response.js'
 import { createPrivateFileLinks, fileLinkResponses, fileLinkSchema } from './private-file-links.js'
+import { fileContentKeyVersion, storedFileSize } from './protected-file-content.js'
+import type { ProtectedFileContent } from './protected-file-content.js'
 import { respondentFileIdSchema } from './tus-protocol.js'
 import { uploadStorageFor, uploadStorageNames, type UploadStorageSelection } from './upload-records.js'
 
@@ -18,18 +20,20 @@ const fileIdParameter: HttpParameter = { in: 'path', name: 'fileId', required: t
 const sessionParameter: HttpParameter = { in: 'path', name: 'id', required: true, schema: respondentSessionIdSchema }
 const dispositionParameter: HttpParameter = { in: 'query', name: 'disposition', required: false, schema: v.enum(['attachment', 'inline']) }
 const privateFileSchema = fileLinkSchema.extend({
-  size: v.number().int().nonnegative(), sha256: v.string().regex(/^[0-9a-f]{64}$/u),
+  contentKeyVersion: fileContentKeyVersion, size: v.number().int().nonnegative(), sha256: v.string().regex(/^[0-9a-f]{64}$/u),
 })
-const submissionFileRow = fileLinkSchema.extend({
+const respondentFileRow = fileLinkSchema.extend({ protectedContent: v.boolean() })
+const submissionFileRow = respondentFileRow.extend({
   submissionId: submissionIdSchema, workspaceId: workspaceIdSchema, values: v.unknown(), formSchema: v.unknown(),
 })
 
-export function createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl }: {
+export function createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl, protection }: {
   readonly database: DatabasePools
   readonly kernel: TenantManagementKernel
   readonly storage: UploadStorageSelection
   readonly masterKey: Uint8Array
   readonly publicUrl: string
+  readonly protection?: ProtectedFileContent
 }): readonly HttpRoute[] {
   const links = createPrivateFileLinks(storage, masterKey, publicUrl)
   const adapters = uploadStorageNames(storage)
@@ -47,7 +51,7 @@ export function createFileAccessRoutes({ database, kernel, storage, masterKey, p
       const grant = links.verify(fileId, expiry ?? null, signature ?? null, now)
       if (!grant || (customDomain && grant.tenantId !== customDomain.tenantId)) return unavailableFile()
       const [row] = await database.withTenant(grant.tenantId, tx => tx.query(`
-        SELECT f.adapter, f.storage_key AS "storageKey", f.name, f.mime, f.size::float8 AS size, f.sha256
+        SELECT f.adapter, f.storage_key AS "storageKey", f.name, f.mime, f.size::float8 AS size, f.sha256, f.content_key_version AS "contentKeyVersion"
         FROM core.files f JOIN core.tenants t ON t.id = f.tenant_id AND t.status = 'active'
         WHERE f.tenant_id = $1 AND f.id = $2 AND f.adapter = ANY($3::text[]) AND f.status = 'clean' AND f.sha256 IS NOT NULL
           AND f.owner_type NOT IN ('export', 'gdpr', 'document')
@@ -55,7 +59,13 @@ export function createFileAccessRoutes({ database, kernel, storage, masterKey, p
       if (!row) return unavailableFile()
       const file = privateFileSchema.parse(row)
       const driver = uploadStorageFor(storage, file.adapter)?.driver
-      return driver ? privateFileResponse(request, driver, file, grant) : unavailableFile()
+      if (!driver) return unavailableFile()
+      if (file.contentKeyVersion === null) return privateFileResponse(request, driver, file, grant)
+      if (!protection) return unavailableFile()
+      return privateFileResponse(request, driver, file, grant, {
+        storageSize: storedFileSize(file),
+        open: () => database.withTenant(grant.tenantId, tx => protection.open(tx, driver, grant.tenantId, { ...file, fileId })),
+      })
     },
   }
   return [{
@@ -68,12 +78,15 @@ export function createFileAccessRoutes({ database, kernel, storage, masterKey, p
       const { now } = kernel.requests.require()
       return withRespondentSession(database, sessionId, request.headers.get('authorization'), now, customDomain?.tenantId, async (tx, respondent) => {
         const { tenantId } = respondent.link
-        const [file] = await tx.query(`
-          SELECT adapter, storage_key AS "storageKey", name, mime FROM core.files
+        const [row] = await tx.query(`
+          SELECT adapter, storage_key AS "storageKey", name, mime, content_key_version IS NOT NULL AS "protectedContent" FROM core.files
           WHERE tenant_id = $1 AND id = $2 AND adapter = ANY($3::text[]) AND status = 'clean' AND sha256 IS NOT NULL
             AND owner_type = 'respondent_session' AND owner_id = $4 AND respondent_session_id = $4
         `, [tenantId, fileId, adapters, respondent.session.id])
-        return links.issue(tx, file, { tenantId, fileId }, new URL(request.url).searchParams.get('disposition'), now, customDomain?.origin)
+        if (!row) return unavailableFile()
+        const { protectedContent, ...file } = respondentFileRow.parse(row)
+        return links.issue(tx, file, { tenantId, fileId, forcePrivateStream: protectedContent },
+          new URL(request.url).searchParams.get('disposition'), now, customDomain?.origin)
       })
     },
   }, {
@@ -86,7 +99,7 @@ export function createFileAccessRoutes({ database, kernel, storage, masterKey, p
         const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
         const [row] = await tx.query(`
           SELECT f.adapter, f.storage_key AS "storageKey", f.name, f.mime, r.id AS "submissionId", w.id AS "workspaceId",
-            r."values", fv.schema AS "formSchema"
+            r."values", fv.schema AS "formSchema", f.content_key_version IS NOT NULL AS "protectedContent"
           FROM core.files f
           JOIN core.respondent_sessions s ON s.tenant_id = f.tenant_id AND s.id = f.respondent_session_id
           JOIN core.submissions r ON r.tenant_id = f.tenant_id AND r.id = f.owner_id AND r.form_id = s.form_id AND r.deleted_at IS NULL
@@ -97,11 +110,11 @@ export function createFileAccessRoutes({ database, kernel, storage, masterKey, p
             AND f.owner_type = 'submission' AND ($4::text[] IS NULL OR w.id = ANY($4))
         `, [scope.tenantId, fileId, adapters, workspaces])
         if (!row) return unavailableFile()
-        const { workspaceId, submissionId, values, formSchema, ...file } = submissionFileRow.parse(row)
+        const { workspaceId, submissionId, values, formSchema, protectedContent, ...file } = submissionFileRow.parse(row)
         const publication = migrateSchema(formSchema)
         if (!publication.success) return unavailableFile()
-        const sensitive = hasSensitiveSubmissionFiles(publication.data) &&
-          !visibleSubmissionFileIds(publication.data, formValuesSchema.parse(values)).has(fileId)
+        const sensitive = protectedContent || (hasSensitiveSubmissionFiles(publication.data) &&
+          !visibleSubmissionFileIds(publication.data, formValuesSchema.parse(values)).has(fileId))
         if (sensitive && !can(scope.permissions, 'submissions:read_sensitive', { workspaceId })) return unavailableFile()
         const response = await links.issue(tx, file, { tenantId: scope.tenantId, fileId, forcePrivateStream: sensitive },
           new URL(request.url).searchParams.get('disposition'), scope.now)

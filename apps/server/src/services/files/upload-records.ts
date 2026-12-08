@@ -48,11 +48,12 @@ export function uploadPolicy(respondent: StoredRespondent, path: readonly (strin
     || (typeof root === 'string' && respondent.session.lockedKeys.includes(root))) {
     throw new WfError('validation.upload_field', 'The published field does not accept uploads')
   }
-  if (capture) return { maxSizeMb: 32, maxFiles: 1, accept: ['image/png'], imageOnly: true, capture }
+  const sensitive = node.sensitive === true
+  if (capture) return { maxSizeMb: 32, maxFiles: 1, accept: ['image/png'], imageOnly: true, capture, sensitive }
   const props = uploadFieldProps.safeParse(node.props)
   if (!props.success) throw new WfError('validation.upload_field', 'The published file configuration is unavailable')
   const imageOnly = node.type === 'core-fields/image'
-  return { ...props.data, accept: imageOnly ? imageTypes : props.data.accept, imageOnly, capture }
+  return { ...props.data, accept: imageOnly ? imageTypes : props.data.accept, imageOnly, capture, sensitive }
 }
 
 export function checkUploadType(accept: readonly string[], filename: string, mime: string, allowUnknown = false): void {
