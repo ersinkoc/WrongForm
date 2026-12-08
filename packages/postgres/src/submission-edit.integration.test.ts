@@ -202,8 +202,34 @@ runInPostgres('revalidates edited values against their original publication and 
       expect(await sealedContext.json()).toMatchObject({ values: { secret: 'private respondent' } })
       const sealedTag = sealedContext.headers.get('etag') ?? expect.unreachable('Expected sealed response revision')
       await changeSensitivePermission(false)
-      expect((await readContext()).status).toBe(403)
-      expect((await patch(sealedTag, { secret: 'forbidden' })).status).toBe(403)
+      const sibling = newId('ws')
+      const sensitiveGrant = newId('wsg')
+      await pool.query(`INSERT INTO core.workspaces (id, tenant_id, name) VALUES ($1,$2,'Separate workspace')`, [sibling, tenantId])
+      await pool.query(`INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
+        VALUES ($1,$2,$3,'role',$4,ARRAY['submissions:read_sensitive'])`, [sensitiveGrant, tenantId, sibling, roleId])
+      const sealedChoices = () => app.fetch(new Request(path + '/edit-options', {
+        method: 'POST', headers: { 'content-type': 'application/json', 'if-match': sealedTag, cookie, 'x-wf-csrf': csrfToken },
+        body: JSON.stringify({ path: ['original'], q: '', values: {} }),
+      }))
+      const verifyMasked = async () => {
+        const detail = await read()
+        const content = await detail.text()
+        expect(detail.status).toBe(200)
+        expect(JSON.parse(content)).toMatchObject({ sensitiveValuesHidden: true, values: { locked: 'Original lock' } })
+        expect(content).not.toContain('private respondent')
+        for (const result of await Promise.all([readContext(), sealedChoices(), patch(sealedTag, { secret: 'forbidden' })])) {
+          expect(result.status).toBe(403)
+          expect(await result.text()).not.toContain('private respondent')
+        }
+      }
+      await verifyMasked()
+      await pool.query(`UPDATE core.workspace_grants g SET workspace_id = f.workspace_id FROM core.forms f
+        WHERE g.tenant_id = $1 AND g.id = $2 AND f.tenant_id = g.tenant_id AND f.id = $3`, [tenantId, sensitiveGrant, formId])
+      const authorized = await readContext()
+      expect(authorized.status).toBe(200)
+      expect(await authorized.json()).toMatchObject({ values: { secret: 'private respondent' } })
+      await pool.query(`UPDATE core.workspace_grants SET workspace_id = $3 WHERE tenant_id = $1 AND id = $2`, [tenantId, sensitiveGrant, sibling])
+      await verifyMasked()
       const tagged = await app.fetch(new Request(path, {
         method: 'PATCH', headers: { 'content-type': 'application/json', 'if-match': sealedTag, cookie, 'x-wf-csrf': csrfToken },
         body: JSON.stringify({ tags: ['sealed'] }),
