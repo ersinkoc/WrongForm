@@ -15,6 +15,7 @@ import * as plugins from './plugins.js'
 import * as operations from './operations.js'
 import * as privacy from './privacy.js'
 import * as respondent from './respondent.js'
+import * as samlPortal from './saml-portal.js'
 import * as scim from './scim.js'
 import * as scripts from './scripts.js'
 import * as storage from './uploads.js'
@@ -41,6 +42,7 @@ export * from './plugins.js'
 export * from './operations.js'
 export * from './privacy.js'
 export * from './respondent.js'
+export * from './saml-portal.js'
 export * from './scim.js'
 export * from './scripts.js'
 export * from './uploads.js'
@@ -54,6 +56,6 @@ export const phaseTwoTables = { ...builder, ...ai }
 export const phaseThreeTables = { ...accessLinks, ...respondent, ...storage, ...submissions, ...webhooks, ...domains, ...datasets, ...responseExports, ...privacy }
 export const phaseFourTables = { ...documentStorage }
 export const phaseFiveTables = { ...aiThreads, ...aiDigitize, ...submissionInsights }
-export const phaseSevenTables = { ...auditTrail, ...encryption, ...legalHolds, ...scim, ...scripts }
+export const phaseSevenTables = { ...auditTrail, ...encryption, ...legalHolds, ...scim, ...scripts, ...samlPortal }
 export const phaseSixTables = { ...workflow, notifications, workflowEmailDigests, workflowEmailDigestItems }
 export * from './notifications.js'

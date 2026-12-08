@@ -314,6 +314,7 @@ export const samlProviders = core.table('saml_providers', {
   revision: bigint('revision', { mode: 'bigint' }).notNull().default(1n),
   createdAt: timestamptz('created_at').notNull().default(sql`statement_timestamp()`),
   updatedAt: timestamptz('updated_at').notNull().default(sql`statement_timestamp()`),
+  portalLoginEnabled: boolean('portal_login_enabled').notNull().default(false),
 }, table => [
   check('saml_providers_id_check', sql`${table.id} ~ '^sam_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('saml_providers_name_check', sql`length(${table.name}) BETWEEN 1 AND 120`),
