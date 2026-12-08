@@ -120,6 +120,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - **Sıfır kesintili güncelleme politikası:** migration'lar genişlet/daralt (expand/contract) kuralına uyar: bir sürüm N, N−1 koduyla uyumlu şema bırakmalıdır. `tooling/migration-lint`: kolon silme/yeniden adlandırma, NOT NULL ekleme (varsayılansız), tip daraltma içeren migration'ları "contract" etiketi olmadan reddeder.
 - **Yedekleme:** `wrongform backup create` (pg_dump özel format + depolama nesne listesi manifest'i + sürüm bilgisi), `backup restore` (boş hedefe), `backup verify` (geçici veritabanına geri yükleyip sayım ve audit zinciri doğrulaması). Oluşturma komutu `wrongform backup create --database-url-file <yol> --output <yeni-dizin>` biçimindedir. Bkz. [ADR 0916](../../adr/0916-postgresql-backup-snapshot.md).
 - **Geri yükleme:** `wrongform backup restore --database-url-file <hedef-url-dosyası> --input <yedek-dizini>` güvenilir kurulum arşivini tek işlemde önceden hazırlanmış boş hedefe yükler. Arşiv ve bildirim doğrulaması yazımdan önce tamamlanır. Gerekli PostgreSQL rolleri, kurulum anahtarları ve özel nesne depolama içeriği ayrı olarak sağlanır. Bkz. [ADR 0918](../../adr/0918-atomic-backup-restore.md).
+- **Prova:** `wrongform backup verify --database-url-file <bakım-url-dosyası> --input <yedek-dizini>` aynı PostgreSQL sunucusunda yeni bir geçici veritabanı oluşturur. Geri yüklenen satır sayıları ve migration özetleri kaynak bildirimiyle, denetim zincirleri kendi özetleriyle doğrulanır. Komut tamamlanınca oluşturduğu geçici veritabanını kaldırır. Bkz. [ADR 0921](../../adr/0921-backup-restore-verification.md).
 
 ### 2.9 Güvenlik sertleştirmesi
 
@@ -878,7 +879,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Salt okunur komut seçilen kuruluşta sınır ve imleçle yanıtları inceler. Açık hassas değer taşıyan mühürsüz ve mühürlü yanıtları ayrı sayar. Yanıt değerleri raporda görünmez. Mühürleme tamamlandığında eski kayıtların sayısı sıfırlanır.
 
 ### P7-T06aa — Hassas formun kaydedilen katılımcı taslağını şifrele
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T06b, P7-T06q
 - Referans: §2.3, 03 yanıt modeli, 07 API, ADR 0919
 - Dosyalar: katılımcı taslak yazma ve okuma yolları, şifreleme zarfı, migration ve PostgreSQL testi
@@ -1157,11 +1158,18 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yedek arşivi ve depolama nesne listesi aynı anlık görüntüyü kullanır. Manifest sürüm, sayaç ve arşiv özetini içerir. İşlem mevcut dizinin üzerine yazmaz. Başarısız komut tamamlanmış bir yedek bırakmaz.
 
 ### P7-T15b — Güvenilir kurulum yedeğini tek işlemde boş hedefe yükle
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T15a
 - Referans: §2.8, ADR 0916, ADR 0918
 - Dosyalar: kurulum yedeği geri yükleme komutu, bildirim okuma ve PostgreSQL testi
 - Kabul kriterleri: Boş hedefte çekirdek verileri, ilişkiler ve rollerin erişim izinleri geri gelir. Bozuk arşiv ve dolu hedef değişiklik yapılmadan reddedilir. PostgreSQL yükleme hatası hedefte yarım şema bırakmaz. Aynı hedefe aynı anda iki geri yükleme başlamaz.
+
+### P7-T15c — Geçici geri yüklemede kurulum sayaçlarını ve denetim zincirini doğrula
+- [ ] Durum
+- Bağımlılık: P7-T15b
+- Referans: §2.8, ADR 0916, ADR 0918, ADR 0921
+- Dosyalar: kurulum yedeği doğrulama komutu ve PostgreSQL testi
+- Kabul kriterleri: Kurulum ve kuruluş denetim zincirleri ile bildirim sayaçları ve migration kayıtları gerçek bir geri yüklemede doğrulanır. Tutarsız kayıt başarısız olur. Hem başarılı hem başarısız prova yalnız komutun açtığı geçici veritabanını kaldırır.
 
 ### P7-T16 — Güvenlik test paketi (çıkış kapısı)
 - [ ] Durum
