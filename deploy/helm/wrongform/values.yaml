@@ -8,6 +8,16 @@ installation:
 storage:
   existingClaim: ""
 
+metrics:
+  enabled: false
+  existingSecret: wrongform-metrics
+  monitorNamespace: ""
+  monitorPodLabels: {}
+  serviceMonitor:
+    enabled: false
+    labels: {}
+    interval: 15s
+
 api:
   replicas: 2
   browserSetup: false

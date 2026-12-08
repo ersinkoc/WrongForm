@@ -1,0 +1,68 @@
+{{- $metrics := .Values.metrics | default dict }}
+{{- $monitor := $metrics.serviceMonitor | default dict }}
+{{- if $metrics.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-metrics
+  labels:
+    {{- include "wrongform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: metrics
+spec:
+  selector:
+    {{- include "wrongform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+  ports:
+    - name: metrics
+      port: 9091
+      targetPort: metrics
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-api-metrics
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "wrongform.labels" . | nindent 6 }}
+      app.kubernetes.io/component: api
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - { protocol: TCP, port: 3000 }
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ required "metrics.monitorNamespace is required" $metrics.monitorNamespace | quote }}
+          podSelector:
+            matchLabels:
+              {{- required "metrics.monitorPodLabels is required" $metrics.monitorPodLabels | toYaml | nindent 14 }}
+      ports:
+        - { protocol: TCP, port: 9091 }
+{{- if $monitor.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "wrongform.labels" . | nindent 4 }}
+    {{- with $monitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "wrongform.labels" . | nindent 6 }}
+      app.kubernetes.io/component: metrics
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: {{ $monitor.interval | quote }}
+      authorization:
+        type: Bearer
+        credentials:
+          name: {{ $metrics.existingSecret | quote }}
+          key: token
+{{- end }}
+{{- end }}

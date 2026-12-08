@@ -74,6 +74,8 @@ const serveOptions = migrateOptions.extend({
   'admin-directory': v.string().min(1).exactOptional(), 'browser-directory': v.string().min(1).exactOptional(),
   'runtime-directory': v.string().min(1).exactOptional(), 'setup-key-file': v.string().min(1).exactOptional(),
   'worker-readiness-socket': v.string().regex(/^[a-z][a-z0-9-]{0,62}$/u).exactOptional(),
+  'metrics-port': v.number().int().min(1).max(65_535).exactOptional(),
+  'metrics-token-file': v.string().min(1).exactOptional(),
 })
 const connectionFlag = '--database-url-file <path>'
 const connectionDescription = 'File containing the PostgreSQL installation connection URL'
@@ -179,6 +181,8 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
     .option('--browser-directory <path>', 'Override the shared browser distribution directory')
     .option('--setup-key-file <path>', 'Enable browser setup using the key stored in this file')
     .option('--worker-readiness-socket <name>', 'Open an abstract Unix readiness socket for a Linux worker')
+    .option('--metrics-port <number>', 'Private metrics listener port', { type: 'number' })
+    .option('--metrics-token-file <path>', 'Opaque bearer token file for the private metrics listener')
     .action(async ({ options }) => {
       const parsed = serveOptions.safeParse(options)
       if (!parsed.success) throw new CLIError('Invalid serve options', 'INVALID_OPTIONS')

@@ -42,6 +42,7 @@ interface WorkerOptions {
 interface ApiListeners {
   readonly http: HttpListenerOptions
   readonly tlsPermission?: Omit<HttpListenerOptions, 'realtime'>
+  readonly metrics?: Omit<HttpListenerOptions, 'realtime'>
 }
 
 export type ServerOptions = {
@@ -151,6 +152,9 @@ export async function startServer(options: ServerOptions, signal?: AbortSignal):
     const tlsPermission = options.tlsPermission && await startHttpListener(options.tlsPermission)
     if (tlsPermission) cleanup.push(tlsPermission.stop)
     signal?.throwIfAborted()
+    const metrics = options.metrics && await startHttpListener(options.metrics)
+    if (metrics) cleanup.push(metrics.stop)
+    signal?.throwIfAborted()
     const listener = await startHttpListener(options.http)
     cleanup.push(listener.stop)
     signal?.throwIfAborted()
@@ -159,6 +163,7 @@ export async function startServer(options: ServerOptions, signal?: AbortSignal):
       beginDrain() {
         listener.beginDrain()
         tlsPermission?.beginDrain()
+        metrics?.beginDrain()
       },
     }
   } catch (error) {

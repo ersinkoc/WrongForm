@@ -1743,18 +1743,25 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 İki API podunun döndüğü Kind provasında 374 `/readyz` ve yönetim giriş sayfası isteği başarılı oldu. Bağlantı hatası olmadı.
 
 ### P7-T14d — Dağıtım farkındaki SQL değişikliklerini denetle
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T14a
 - Referans: §2.8, ADR 0968
 - Dosyalar: `tooling/migration-lint/*`, kök komut ve Helm yükseltme notu
 - Kabul kriterleri: Açıkça verilen SQL dosyalarındaki sütun silme ve yeniden adlandırma, yerinde tip değiştirme ve varsayılansız zorunlu sütun ekleme işlemleri raporlanır. Doğrudan güvenli eklemeler, SQL yorumları ve metin değerleri hatalı sonuç üretmez. Üst satırda açık `contract` işareti olan dosyalar daraltma aşamasına ayrılır.
 
 ### P7-T14e — Helm iş yükü ölçekleme ve kesinti bütçeleri
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T14a
 - Referans: §2.8, ADR 0969
 - Dosyalar: Helm değerleri, HPA ve PDB şablonları
 - Kabul kriterleri: API ve worker isteğe bağlı CPU hedefiyle ölçeklenir. Worker ayrıca kurulumun Kubernetes metrik bağdaştırıcısından kuyruk derinliğini kullanabilir. HPA etkinse chart tekrar uygulandığında replika sayısını sabitlemez. Kesinti bütçeleri yalnız ilgili iş yükünü seçer.
+
+### P7-T14f — Kurulumun kapalı ServiceMonitor yüzeyinden kuyruk metriği sun
+- [ ] Durum
+- Bağımlılık: P7-T14a
+- Referans: §2.8, 01 §6, ADR 0970
+- Dosyalar: API yan dinleyicisi, kuyruk metriği, Helm Service ve ServiceMonitor
+- Kabul kriterleri: İsteğe bağlı metrik portu yalnız Bearer anahtarlı istekte duraklatılmamış kuyruklardaki toplam hazır iş sayısını döndürür. Genel API bu yolu sunmaz. Helm seçilen izleme podları dışında metrik portuna erişim vermez. Kuruluş, kuyruk adı ve iş içeriği metrikte yer almaz.
 
 ### P7-T15 — Yedekleme ve geri yükleme
 - [x] Durum

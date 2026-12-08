@@ -3,6 +3,8 @@
 {{- $scaling := $settings.autoscaling | default dict }}
 {{- $api := eq $component "api" }}
 {{- $render := and (not $api) $.Values.renderer.enabled }}
+{{- $metrics := $.Values.metrics | default dict }}
+{{- $apiMetrics := and $api $metrics.enabled }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -61,6 +63,12 @@ spec:
             - /opt/wrongform/runtime
             - --host
             - 0.0.0.0
+            {{- if $apiMetrics }}
+            - --metrics-port
+            - "9091"
+            - --metrics-token-file
+            - /run/wrongform-metrics/token
+            {{- end }}
             {{- if $settings.browserSetup }}
             - --setup-key-file
             - /var/lib/wrongform/setup-key
@@ -75,6 +83,10 @@ spec:
           ports:
             - name: http
               containerPort: 3000
+            {{- if $apiMetrics }}
+            - name: metrics
+              containerPort: 9091
+            {{- end }}
           startupProbe:
             httpGet: { path: /readyz, port: http }
             periodSeconds: 2
@@ -116,6 +128,11 @@ spec:
               readOnly: true
             - name: temporary
               mountPath: /tmp
+            {{- if $apiMetrics }}
+            - name: metrics-token
+              mountPath: /run/wrongform-metrics
+              readOnly: true
+            {{- end }}
             {{- with $.Values.storage.existingClaim }}
             - name: files
               mountPath: /var/lib/wrongform-files
@@ -138,6 +155,14 @@ spec:
               {{- end }}
         - name: temporary
           emptyDir: {}
+        {{- if $apiMetrics }}
+        - name: metrics-token
+          secret:
+            secretName: {{ required "metrics.existingSecret is required" $metrics.existingSecret | quote }}
+            defaultMode: 0440
+            items:
+              - { key: token, path: token }
+        {{- end }}
         {{- with $.Values.storage.existingClaim }}
         - name: files
           persistentVolumeClaim:

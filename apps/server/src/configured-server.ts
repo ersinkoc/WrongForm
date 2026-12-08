@@ -212,6 +212,7 @@ import { createWebhookDeliveryRoutes } from './services/webhooks/history.js'
 import { registerWebhookOwnerNotices } from './services/webhooks/disable.js'
 import { createHttpTelemetry } from './telemetry/http-telemetry.js'
 import type { HttpTelemetry } from './telemetry/http-telemetry.js'
+import { createQueueMetrics } from './telemetry/queue-metrics.js'
 
 interface ConfiguredQueue extends CronScheduleClock, PluginJobQueue, TransactionalJobQueue, WorkerJobQueue, InspectableJobQueue {
   start(): Promise<void>
@@ -239,6 +240,7 @@ export interface ConfiguredServerOptions {
   readonly platformNotificationChannel?: NonNullable<WrongformKernelOptions['platformNotificationChannel']>
   readonly development?: boolean
   readonly workerReadinessSocket?: string
+  readonly metrics?: { readonly hostname: string; readonly port: number; readonly tokenDigest: Uint8Array }
   readonly http?: {
     readonly hostname: string
     readonly port: number
@@ -633,9 +635,14 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         }),
       })
       const listener = { app, hostname: httpOptions.hostname, port: httpOptions.port, ...(realtime && { realtime }) }
-      const listeners = { http: listener, ...(config.domainTls && { tlsPermission: {
-        app: createTlsPermissionApp(database), hostname: config.domainTls.host, port: config.domainTls.port,
-      } }) }
+      const { metrics } = options
+      const listeners = {
+        http: listener,
+        ...(config.domainTls && { tlsPermission: {
+          app: createTlsPermissionApp(database), hostname: config.domainTls.host, port: config.domainTls.port,
+        } }),
+        ...(metrics && { metrics: { app: createQueueMetrics(queue, metrics.tokenDigest), hostname: metrics.hostname, port: metrics.port } }),
+      }
       processOptions = config.mode === 'all' ? { ...base, mode: 'all', ...listeners, worker } : { ...base, mode: 'api', ...listeners }
     }
   } catch (error) {
