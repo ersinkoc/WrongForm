@@ -240,10 +240,21 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
         expect((await visitor.request.get(new URL('/api/public/v1/actions/' + actionToken, origin).href)).status()).toBe(404)
       }
 
-      markStep('verify final purchase status for amount ' + amount)
-      await expect.poll(runStates, timeout).toEqual(['completed'])
-      expect((await trackingInfo()).status.en).toBe('Closed')
-      expect(await memberTasks()).toEqual([])
+      markStep('wait for purchase workflow completion for amount ' + amount)
+      await expect.poll(async () => {
+        const states = await runStates()
+        const completed = states.length === 1 && states[0] === 'completed'
+        markStep('verify purchase workflow completion for amount ' + amount + ' (completed: ' + completed + ', runs: ' + states.length + ')')
+        return completed
+      }, timeout).toBe(true)
+      markStep('check the closed tracking status for amount ' + amount)
+      const closed = (await trackingInfo()).status.en === 'Closed'
+      markStep('verify the closed tracking status for amount ' + amount + ' (closed: ' + closed + ')')
+      expect(closed).toBe(true)
+      markStep('check remaining purchase tasks for amount ' + amount)
+      const remainingTasks = (await memberTasks()).length
+      markStep('verify no remaining purchase tasks for amount ' + amount + ' (tasks: ' + remainingTasks + ')')
+      expect(remainingTasks).toBe(0)
       if (withDocuments) {
         markStep('verify the private purchase PDF for amount ' + amount)
         const { items } = documents.parse(await (await get(responsePath + '/documents')).json())

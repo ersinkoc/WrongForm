@@ -873,6 +873,7 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Referans: §2.3, §2.6, §2.9 ve P6-T13
 - Dosyalar: `apps/admin/test/e2e/workflow.e2e.ts`, `deploy/smoke-browser.mjs`
 - Kabul kriterleri: 10 gönderimde 10.000 ve altı tek onaya, 10.000 üstü veri setinden çözülen üye ve yayımlanmış dış adresle paralel onaya gider. Her iki karar gelene kadar yüksek tutar bekler. Ziyaretçinin bağlantıyı açması karar üretmez. Onaydan sonra yanıt kapanır ve takip sayfası yeni durumu gösterir.
+- Paketleme provası akışın tamamlanmasını, takip durumunu ve üyenin kalan görevlerini ayrı adımlar olarak denetler. Hata, ilgili adımı ve son okunan durumun beklenen değere ulaşıp ulaşmadığını bildirir.
 
 ### P6-T13b — Sekiz iş saati ve eskalasyon
 - [x] Durum
