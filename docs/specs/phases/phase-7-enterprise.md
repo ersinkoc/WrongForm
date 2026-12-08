@@ -922,7 +922,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: İncelenen isteğin herhangi bir hedefi açık kilitliyse onay tamamlanmaz ve ret denetlenir. Kuyruğa alındıktan sonra gelen kilit işçinin anonimleştirme ve özel dosya işlerini başlatmasını veya sürdürmesini engeller. Bırakma sonrası güncel onayla devam edilir.
 
 ### P7-T09e — Kuruluş saklama kilidini yönetim API'sinden aç ve bırak
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T09b, P7-T09c, P7-T09d
 - Referans: §2.5, 07 API, ADR 0907
 - Dosyalar: saklama kilidi yönetim uçları, VLD şemaları, PostgreSQL testi
