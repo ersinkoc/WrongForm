@@ -52,11 +52,11 @@ export const respondentDrafts = core.table('respondent_drafts', {
   sessionId: text('session_id').primaryKey(),
   tenantId: text('tenant_id').notNull(),
   values: jsonObject('values').notNull(),
-  encryptedValues: bytea('encrypted_values'),
-  keyVersion: integer('key_version'),
   currentPageId: text('current_page_id'),
   updatedAt: timestamptz('updated_at').notNull().defaultNow(),
   expiresAt: timestamptz('expires_at').notNull(),
+  encryptedValues: bytea('encrypted_values'),
+  keyVersion: integer('key_version'),
 }, table => [
   check('respondent_drafts_values_check', sql`jsonb_typeof(${table.values}) = 'object'`),
   check('respondent_drafts_encryption_check', sql`(${table.encryptedValues} IS NULL AND ${table.keyVersion} IS NULL)

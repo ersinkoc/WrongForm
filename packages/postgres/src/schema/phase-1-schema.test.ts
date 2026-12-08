@@ -7,14 +7,17 @@ const directory = new URL('../../../kernel/migrations/', import.meta.url)
 const migrations = readdirSync(directory).filter(name => name.endsWith('.sql')).sort()
   .map(name => readFileSync(new URL(name, directory), 'utf8')).join('\n')
 const tablePattern = /^CREATE TABLE core\.([a-z_]+) \(\n([\s\S]+?)^\);/gm
-const addedColumnPattern = /^ALTER TABLE core\.([a-z_]+)\s+ADD COLUMN ([^\r\n;]+)(?:;|,\r?\n)/gm
+const alterTablePattern = /^ALTER TABLE core\.([a-z_]+)\s+([^;]+);/gm
+const addedColumnPattern = /^\s*ADD COLUMN ([^\r\n]+?)(?:,)?$/gm
 const columnPattern = /^ {2}([a-z_][a-z0-9_]*) (\S+)([^\n]*)$/gm
 
 test('all Drizzle tables have the same column names, types and nullability as the core migrations', () => {
   const normalizeType = (type: string) => type.replace('timestamp with time zone', 'timestamptz').replace('integer', 'int')
   const definitions = new Map([...migrations.matchAll(tablePattern)].map(match => [match[1], match[2] ?? '']))
-  for (const [, table, column] of migrations.matchAll(addedColumnPattern)) {
-    definitions.set(table, `${definitions.get(table) ?? ''}\n  ${column}`)
+  for (const [, table, actions] of migrations.matchAll(alterTablePattern)) {
+    for (const [, column] of actions.matchAll(addedColumnPattern)) {
+      definitions.set(table, `${definitions.get(table) ?? ''}\n  ${column}`)
+    }
   }
   const runtimeTables = Object.values({ ...phaseOneTables, ...phaseTwoTables, ...phaseThreeTables, ...phaseFourTables, ...phaseFiveTables, ...phaseSixTables, ...phaseSevenTables }).map(table => getTableConfig(table))
   expect(runtimeTables).toHaveLength(103)
