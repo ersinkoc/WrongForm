@@ -192,6 +192,13 @@ core.legal_holds (
 - Dosyalar: kuruluş SSO keşif, başlangıç ve geri çağrı uçları, PostgreSQL bütünleşme testi
 - Kabul kriterleri: Yalnız etkin sağlayıcılar listelenir. Başlangıç ve geri çağrı kurulumun giriş adresinde çalışır. İmzalı kimlik, tarayıcı kanıtı, sağlayıcı revizyonu ve yerel üyelik tamamlanmadan oturum oluşmaz. Başarılı giriş aynı kuruluşla ve güvenli dönüş yoluyla açılır.
 
+### P7-T01i — Kuruluş girişinde iş hesabı seçeneğini göster
+- [x] Durum
+- Bağımlılık: P7-T01h
+- Referans: §2.1, 07 API, ADR 0824
+- Dosyalar: React giriş ekranı, SDK istemcisi, Türkçe ve İngilizce metinler, tarayıcı testi
+- Kabul kriterleri: Kuruluş bağlantısına verilen slug kullanılır. Kullanıcı kuruluşu değiştirip sağlayıcı seçebilir. Platform ve yerel girişler mevcut akışları izler. Üçüncü tarafa yalnız sunucunun verdiği HTTPS adresiyle geçilir. Kuruluş girişindeki hata tekrar denemeye olanak verir.
+
 ### P7-T02 — `auth-saml`
 - [ ] Durum
 - Bağımlılık: P7-T01

@@ -61,3 +61,28 @@ test('preserves the platform destination when switching to the email method', as
       .toHaveAttribute('href', '/admin/login?mode=magic&returnTo=%2Fadmin%2Fplatform%2Fjobs')
   } finally { dispose() }
 })
+
+test('loads the organization from the sign-in link and starts its selected provider with the requested destination', async () => {
+  await page.viewport(390, 844)
+  const id = 'oid_' + '0'.repeat(26)
+  const starts: unknown[] = []
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (url, init) => {
+    if (url === '/api/v1/auth/providers') return Response.json({ providers: [] })
+    if (url === '/api/v1/auth/oidc/providers?tenant=example-org') return Response.json({ providers: [{ id, name: 'Example Work Account' }] })
+    if (url === `/api/v1/auth/oidc/${id}/start`) {
+      starts.push(JSON.parse(String(init?.body)))
+      return Response.json({ authorizationUrl: 'http://identity.example.test/' })
+    }
+    return Response.json({ providers: [] })
+  }))
+  const dispose = mount('/admin/login?tenant=example-org&returnTo=%2Fadmin%2Fforms')
+  try {
+    await expect.element(page.getByRole('textbox', { name: /Organization code/u })).toHaveValue('example-org')
+    const provider = page.getByRole('button', { name: 'Example Work Account' })
+    await expect.element(provider).toBeVisible()
+    await provider.click()
+    await expect.element(page.getByRole('alert')).toBeVisible()
+    expect(starts).toEqual([{ tenant: 'example-org', returnTo: '/admin/forms' }])
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
+  } finally { dispose() }
+})

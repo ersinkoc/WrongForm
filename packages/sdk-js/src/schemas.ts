@@ -21,6 +21,15 @@ export const authProvidersSchema = v.strictObject({
   providers: v.array(v.enum(['password', 'magic-link', 'passkey'])),
   passkeyOrigin: v.string().exactOptional(),
 })
+export const organizationSignInProviders = v.strictObject({
+  providers: v.array(v.strictObject({ id: v.string().regex(/^oid_[0-9A-HJKMNP-TV-Z]{26}$/u), name: v.string() })),
+})
+export const organizationSignInRedirect = v.strictObject({
+  authorizationUrl: v.string().refine(value => {
+    const url = URL.parse(value)
+    return url?.protocol === 'https:' && !url.username && !url.password && !url.hash
+  }, 'Expected a secure authorization URL.'),
+})
 export const verifiedSchema = v.object({ mfaRequired: v.literal(false) })
 export const totpSchema = v.object({ secret: v.string(), uri: v.string().startsWith('otpauth://totp/'), expiresAt: v.string() })
 export const totpStatusSchema = v.strictObject({ enrolled: v.boolean(), available: v.boolean(), removable: v.boolean().exactOptional() })

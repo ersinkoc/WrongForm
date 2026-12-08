@@ -9,6 +9,7 @@ import { afterLogin, Link, loginPath, navigate, platformHomePath } from '../../r
 import styles from '../../app.module.css'
 import { TotpChallenge } from './totp.js'
 import { PageHeading } from '../../page-heading.js'
+import { OrganizationSignIn, organizationSlug } from './organization-sign-in.js'
 
 export default function Login({ url }: { readonly url: URL }) {
   const challenge = url.searchParams.get('challengeId')
@@ -16,10 +17,13 @@ export default function Login({ url }: { readonly url: URL }) {
   if (challenge && /^ses_[0-9A-HJKMNP-TV-Z]{26}$/u.test(challenge)) {
     return <TotpChallenge challengeId={challenge} destination={destination} />
   }
-  return <SignInForm destination={destination} preferMagic={url.searchParams.get('mode') === 'magic'} />
+  return <SignInForm destination={destination} preferMagic={url.searchParams.get('mode') === 'magic'}
+    tenant={organizationSlug(url.searchParams.get('tenant') ?? '')} oidcError={url.searchParams.get('oidcError') === '1'} />
 }
 
-function SignInForm({ destination, preferMagic }: { readonly destination: string; readonly preferMagic: boolean }) {
+function SignInForm({ destination, preferMagic, tenant, oidcError }: {
+  readonly destination: string; readonly preferMagic: boolean; readonly tenant: string; readonly oidcError: boolean
+}) {
   const { t } = useMessages()
   const client = useApi()
   const { busy, error, run } = useAction()
@@ -29,11 +33,14 @@ function SignInForm({ destination, preferMagic }: { readonly destination: string
   const platform = path === platformHomePath || path.startsWith(platformHomePath + '/')
   const title = t(platform ? 'installation.platformSignIn' : 'installation.organizationSignIn')
   const [availability, retry] = useResource(client.authProviders)
+  const organizational = !platform && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')
+    ? <OrganizationSignIn destination={destination} tenant={tenant} failed={oidcError} /> : null
   if (availability.kind === 'loading') return <p role="status">{t('app.loading')}</p>
   if (availability.kind === 'error' || availability.value.providers.length === 0) {
     return <>
       <PageHeading>{title}</PageHeading>
       {availability.kind === 'error' ? <RequestError error={availability.error} /> : <p>{t('auth.noProviders')}</p>}
+      {organizational}
       <Button variant="secondary" onClick={retry}>{t('app.retry')}</Button>
     </>
   }
@@ -84,8 +91,9 @@ function SignInForm({ destination, preferMagic }: { readonly destination: string
     {error instanceof WebAuthnError
       ? <p className={styles.error} role="alert">{t('auth.passkeyDeviceError')}</p>
       : <RequestError error={error} />}
+    {organizational}
     <div className="grid justify-items-start gap-3 border-t border-(--wf-color-border)/55 pt-4 text-sm">
-      {password && emailLink && <Link className={styles.secondaryLink} href={loginPath(destination, magic ? {} : { mode: 'magic' })}>
+      {password && emailLink && <Link className={styles.secondaryLink} href={loginPath(destination, { ...(tenant && { tenant }), ...(!magic && { mode: 'magic' }) })}>
         {t(magic ? 'auth.signIn' : 'auth.useLink')}
       </Link>}
       <Link className={styles.secondaryLink} href={platform ? loginPath() : loginPath(platformHomePath)}>

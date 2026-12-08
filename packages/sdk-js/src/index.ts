@@ -29,7 +29,7 @@ import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, Inbox
   PatchSavedView, PatchSubmission, PatchSubmissionMetadata, ResponseExportRequest, SubmissionBulkUpdate, SubmissionDetail, SubmissionEditContext, SubmissionMetadata,
   SubmissionNoteReceipt, RespondentEditContext, CreateSubmissionCorrection, SubmissionCorrectionReceipt } from '@wrongform/schema/inbox'
 import { auditSchema, auditVerificationSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
-import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
+import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, organizationSignInProviders, organizationSignInRedirect, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { tenantSmtpSchema } from './schemas.js'
 import { platformAuditChecksSchema, platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
 import { blockMetadata, blockSnapshot, builderCatalog, formMetadata, formRestoreResultSchema, formsSchema, formTemplateSchema, formTemplatesSchema, formVersionDetailSchema, formVersionsSchema, formWorkspaceOptionsSchema, readableFormWorkspacesSchema } from './schemas.js'
@@ -513,6 +513,10 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
       await send('/setup', 'POST', input, undefined, { headers: { 'X-WF-Setup-Key': key } })
     },
     authProviders: (signal?: AbortSignal) => json(send('/auth/providers', 'GET', undefined, signal), authProvidersSchema),
+    organizationSignInProviders: (tenant: string, signal?: AbortSignal) =>
+      json(send('/auth/oidc/providers?' + new URLSearchParams({ tenant }), 'GET', undefined, signal), organizationSignInProviders),
+    startOrganizationSignIn: (id: string, tenant: string, returnTo: string) =>
+      json(send(`/auth/oidc/${encodeURIComponent(id)}/start`, 'POST', { tenant, returnTo }), organizationSignInRedirect),
     login: (email: string, password: string) => json(send('/auth/login', 'POST', { email, password }), loginSchema),
     verifyTotp: (challengeId: string, response: string) => json(send('/auth/mfa/verify', 'POST', { challengeId, method: 'totp', response }), verifiedSchema),
     totpStatus: (signal?: AbortSignal) => json(send('/me/totp?includeRemoval=1', 'GET', undefined, signal), totpStatusSchema),
