@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createOpaqueToken, createRateLimiter, digestOpaqueToken, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createRespondentEditRoutes, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute,
+import { createIdentitySessions, createOpaqueToken, createRateLimiter, digestOpaqueToken, createWrongformKernel, emptySchema, formValuesSchema, migrateSchema, newId, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
+import { createHttpApp, createProtectedResponseValues, createRespondentEditRoutes, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute,
   identifyAccessLink, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -26,6 +26,7 @@ runInPostgres('revalidates edited values against their original publication and 
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 84)
     const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
+    const protection = createProtectedResponseValues(new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }])))
     const oldVersion = newId('fv')
     const currentVersion = newId('fv')
     await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
@@ -77,8 +78,8 @@ runInPostgres('revalidates edited values against their original publication and 
       const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
-        routes: [createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database), createSubmissionEditContextRoute(kernel),
-          createSubmissionEditOptionsRoute(kernel),
+        routes: [createSubmissionDetailRoute(kernel, protection), createSubmissionMetadataRoute(kernel, database, protection),
+          createSubmissionEditContextRoute(kernel, protection), createSubmissionEditOptionsRoute(kernel, protection),
           ...createRespondentEditRoutes(database, kernel)] })
       const path = `https://forms.example.test/api/v1/submissions/${id}`
       const read = () => app.fetch(new Request(path, { headers: { cookie } }))
@@ -191,9 +192,40 @@ runInPostgres('revalidates edited values against their original publication and 
       expect((await app.fetch(new Request(editPath))).status).toBe(401)
       expect((await save({ values: { original: 'Expired' } })).status).toBe(401)
       expect((await validate(remote)).status).toBe(401)
-      await pool.query('UPDATE core.submissions SET encrypted_values = $3::bytea, key_version = 1 WHERE tenant_id = $1 AND id = $2',
-        [tenantId, id, new Uint8Array([5, 6, 7])])
-      expect((await readContext()).status).toBe(409)
+      const sealed = await database.withTenant(tenantId, async tx => {
+        const [raw] = await tx.query(`
+          SELECT s.values, fv.schema FROM core.submissions s JOIN core.form_versions fv
+            ON fv.tenant_id = s.tenant_id AND fv.form_id = s.form_id AND fv.id = s.form_version_id
+          WHERE s.tenant_id = $1 AND s.id = $2
+        `, [tenantId, id])
+        const publication = migrateSchema(raw?.schema)
+        if (!publication.success) return expect.unreachable('Expected the original publication')
+        const storage = await protection.seal(tx, { tenantId, submissionId: id }, publication.data, formValuesSchema.parse(raw?.values))
+        await tx.query('UPDATE core.submissions SET values = $3::jsonb, encrypted_values = $4::bytea, key_version = $5 WHERE tenant_id = $1 AND id = $2',
+          [tenantId, id, storage.values, storage.encryptedValues, storage.keyVersion])
+        return storage
+      })
+      const sealedContext = await readContext()
+      expect(sealedContext.status).toBe(200)
+      expect(await sealedContext.json()).toMatchObject({ values: { secret: 'private respondent' } })
+      const sealedTag = sealedContext.headers.get('etag') ?? expect.unreachable('Expected sealed response revision')
+      await changeSensitivePermission(false)
+      expect((await readContext()).status).toBe(403)
+      expect((await patch(sealedTag, { secret: 'forbidden' })).status).toBe(403)
+      const tagged = await app.fetch(new Request(path, {
+        method: 'PATCH', headers: { 'content-type': 'application/json', 'if-match': sealedTag, cookie, 'x-wf-csrf': csrfToken },
+        body: JSON.stringify({ tags: ['sealed'] }),
+      }))
+      expect(tagged.status).toBe(200)
+      const persisted = () => pool.query('SELECT values, encrypted_values, key_version FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, id])
+      expect(await persisted()).toEqual([{ values: sealed.values, encrypted_values: sealed.encryptedValues, key_version: 1 }])
+      await changeSensitivePermission(true)
+      expect((await patch(tagged.headers.get('etag') ?? expect.unreachable('Expected metadata revision'), { secret: 'sealed edit' })).status).toBe(200)
+      expect(await (await read()).json()).toMatchObject({ values: { secret: 'sealed edit' } })
+      const [sealedEdit] = await persisted()
+      expect(sealedEdit).toMatchObject({ values: sealed.values, key_version: 1 })
+      expect(sealedEdit?.values).not.toHaveProperty('secret')
+      expect(sealedEdit?.encrypted_values).not.toEqual(sealed.encryptedValues)
     } finally { await realKernel.stop() }
   })
 })

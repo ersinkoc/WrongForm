@@ -302,6 +302,13 @@ core.legal_holds (
 - Dosyalar: yanıt değer düzenleme uçları, ekip görevi düzenleme ve yönetim yanıt ayrıntısı
 - Kabul kriterleri: Hassas alanlı yanıtın değer düzenleyicisi ve seçenekleri ek izin ister. İzin kaldırıldığında güncelleme reddedilir. Metadata düzenleme ve olağan yanıt düzenleme çalışır. Korumalı saklama satırının yazımı geçiş tamamlanana kadar güvenli biçimde reddedilir.
 
+### P7-T06i — Yönetimde şifreli yanıtı düzenle ve yeniden şifrele
+- [x] Durum
+- Bağımlılık: P7-T06h
+- Referans: §2.3, 07 API ve ADR 0819
+- Dosyalar: yönetim değer düzenleme ucu, korumalı yazma ve PostgreSQL bütünleşme testi
+- Kabul kriterleri: Yönetim şifreli yanıtı geçerli izinle okuyup düzenler. Güncellenmiş hassas değer açık JSON'a yazılmaz. Temel metadata düzenleme şifreli zarfı korur.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06

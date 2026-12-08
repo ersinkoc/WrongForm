@@ -560,6 +560,8 @@ PATCH içindeki `values` üst düzey form alanlarını mevcut yanıtla birleşti
 
 Özgün yayın hassas alan içeriyorsa yönetim düzenleme bağlamı, düzenleme seçenekleri, `values` yaması ve ekip görevinden değer değiştirme ayrıca `submissions:read_sensitive` ister. İzin güncel çalışma alanında denetlenir. Durum, atama ve etiketler mevcut metadata yoluyla düzenlenir. Bkz. [ADR 0814](../adr/0814-protected-response-edit-access.md).
 
+Yönetim değer düzenleyicisi, şifreli bir yanıt açıldığında özgün yayın alanlarını döndürür ve hassas okuma denetimi yazar. Başarılı `values` yaması korumalı satırı etkin kuruluş anahtarıyla yeniden şifreler. Bkz. [ADR 0819](../adr/0819-managed-sealed-response-edits.md).
+
 Yanıt notu düz metin kabul eder. Başındaki ve sonundaki boşluklar temizlendikten sonra metin 1 ile 4.000 karakter arasındadır. Yorum izni olan ekip üyesi Geçmiş sekmesinden not ekler. Not, yetkili yanıt okuyucularının zaman çizelgesinde gösterilir. Bkz. [ADR 0452](../adr/0452-response-notes.md).
 
 `GET /api/v1/submissions/:id/notes/mentions?q=` yalnız yanıtı okuyup yorumlayabilen üyenin seçebileceği etkin yanıt okuyucularını listeler. Not gövdesindeki isteğe bağlı `mentionUserIds` en fazla on üyeyi seçer. Geçersiz hedef notla birlikte reddedilir. Uygulama bildirimi `note_mentioned` türüyle form, yanıt ve not kimliği taşır. Bildirim bağlantısı yanıtın Geçmiş sekmesini açar. Bkz. [ADR 0783](../adr/0783-response-note-mentions.md).
