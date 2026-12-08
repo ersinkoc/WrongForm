@@ -1,4 +1,5 @@
 import { v } from '@oxog/vld'
+import type { FormSchema } from '@wrongform/builder-core'
 import type { ValuePath } from '@wrongform/engine'
 import { fileRefSchema, WfError } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
@@ -11,6 +12,22 @@ type FileReference = v.infer<typeof fileRefSchema>
 const fileRow = fileRefSchema.extend({ path: uploadFieldPathSchema })
 const uploadTypes = new Set(['core-fields/file', 'core-fields/image', 'core-fields/signature', 'core-fields/drawing'])
 export function isSubmissionFileField(type: string): boolean { return uploadTypes.has(type) }
+
+export function hasSensitiveSubmissionFiles(schema: FormSchema): boolean {
+  return Object.values(schema.nodes).some(node => node.kind === 'field' && node.sensitive && isSubmissionFileField(node.type))
+}
+
+export function visibleSubmissionFileIds(schema: FormSchema, values: Readonly<Record<string, unknown>>): ReadonlySet<string> {
+  const ids = new Set<string>()
+  for (const { node, value } of projectedFields(schema, values)) {
+    if (node.sensitive || !isSubmissionFileField(node.type)) continue
+    for (const entry of Array.isArray(value) ? value : [value]) {
+      const file = fileRefSchema.safeParse(entry)
+      if (file.success) ids.add(file.data.fileId)
+    }
+  }
+  return ids
+}
 
 function invalidFile(path: ValuePath): never {
   const code = 'validation.submission_file'

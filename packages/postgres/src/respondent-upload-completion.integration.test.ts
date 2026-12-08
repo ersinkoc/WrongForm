@@ -60,7 +60,7 @@ interface UploadFixture {
 }
 
 async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFixture) => Promise<void>,
-  { cleanupStaging = false, scanFiles = false } = {}) {
+  { cleanupStaging = false, scanFiles = false, sensitivePhoto = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'wrongform-completed-upload-'))
   try { await withTestDatabase(async ({ pool, url: databaseUrl }) => {
     await runCoreMigrations(pool)
@@ -69,7 +69,8 @@ async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFix
     const versionId = newId('fv')
     const base = emptySchema('en')
     const fields = [
-      { id: newId('nd'), key: 'photo', kind: 'field', type: 'core-fields/image', typeVersion: 1, props: { maxFiles: 4 }, layout: { span: 12 } },
+      { id: newId('nd'), key: 'photo', kind: 'field', type: 'core-fields/image', typeVersion: 1,
+        props: { maxFiles: 4 }, layout: { span: 12 }, ...(sensitivePhoto && { sensitive: true }) },
       { id: newId('nd'), key: 'attachment', kind: 'field', type: 'core-fields/file', typeVersion: 1, props: { maxFiles: 4, maxSizeMb: 2048 }, layout: { span: 12 } },
       { id: newId('nd'), key: 'sign', kind: 'field', type: 'core-fields/signature', typeVersion: 1, props: {}, layout: { span: 12 } },
       { id: newId('nd'), key: 'sketch', kind: 'field', type: 'core-fields/drawing', typeVersion: 1, props: {}, layout: { span: 12 } },
@@ -486,6 +487,43 @@ test.runIf(databaseEnabled)('issues scoped links to clean attachments and serves
     await storage.driver.delete(key)
     expect((await read(proof.url)).status).toBe(404)
   }))
+
+test.runIf(databaseEnabled)('requires the current workspace’s sensitive permission only for restricted attachments', { timeout: 20_000 }, () =>
+  withUploadFixture(false, async ({ app, pool, tenantId, cookie, token, sessionId, roleId, formId }) => {
+    const photograph = await app.fetch(createRequest(token, 'photo', 'private.png', 'image/png', png))
+    const attachment = await app.fetch(createRequest(token, 'attachment', 'public.txt', 'text/plain', Buffer.from('public file')))
+    expect(photograph.status).toBe(201)
+    expect(attachment.status).toBe(201)
+    const privateId = photograph.headers.get('X-WF-File-Id') ?? expect.unreachable('Missing sensitive attachment')
+    const publicId = attachment.headers.get('X-WF-File-Id') ?? expect.unreachable('Missing public attachment')
+    const submissionId = newId('sub')
+    const grantId = newId('wg')
+    await pool.query(`
+      INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, session_id, number, "values", meta)
+      SELECT $3, tenant_id, id, current_version_id, $4, 1, $5::jsonb, '{}' FROM core.forms WHERE tenant_id = $1 AND id = $2
+    `, [tenantId, formId, submissionId, sessionId, {
+      photo: [{ fileId: privateId, name: 'private.png', mime: 'image/png', size: png.length }],
+      attachment: [{ fileId: publicId, name: 'public.txt', mime: 'text/plain', size: 11 }],
+    }])
+    await pool.query(`
+      UPDATE core.files SET owner_type = 'submission', owner_id = $3 WHERE tenant_id = $1 AND id = ANY($2::text[])
+    `, [tenantId, [privateId, publicId], submissionId])
+    await pool.query(`
+      INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
+      SELECT $3, tenant_id, workspace_id, 'role', $4, ARRAY['submissions:read'] FROM core.forms WHERE tenant_id = $1 AND id = $2
+    `, [tenantId, formId, grantId, roleId])
+    const request = (id: string) => app.fetch(new Request(`${origin}/api/v1/files/${id}/url`, { headers: { Cookie: cookie } }))
+    expect((await request(publicId)).status).toBe(200)
+    expect((await request(privateId)).status).toBe(404)
+    await pool.query("UPDATE core.workspace_grants SET permissions = array_append(permissions, 'submissions:read_sensitive') WHERE tenant_id = $1 AND id = $2", [tenantId, grantId])
+    const granted = await request(privateId)
+    expect(granted.status).toBe(200)
+    const { url } = linkResponse.parse(await granted.json())
+    expect(new URL(url).pathname).toBe(`/files/${privateId}`)
+    await expect(pool.query(`
+      SELECT subject_id, data FROM core.audit_log WHERE tenant_id = $1 AND action = 'submission.sensitive_file_grant'
+    `, [tenantId])).resolves.toEqual([{ subject_id: submissionId, data: {} }])
+  }, { sensitivePhoto: true }))
 
 test.runIf(databaseEnabled)('releases a restored draft attachment by file ID without removing its private bytes', { timeout: 20_000 }, () =>
   withUploadFixture(false, async ({ app, pool, storage, tenantId, token, sessionId, otherToken, otherSessionId }) => {

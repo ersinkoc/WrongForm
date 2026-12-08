@@ -78,6 +78,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores protected value
         INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, status, owner_type, owner_id)
         VALUES ($1,$2,'test',$3,$4,$5,$6,'clean','submission',$7)
       `, [file.fileId, tenantId, `t/${tenantId}/2026/12/${file.fileId}`, file.name, file.mime, file.size, submissionId])
+      await pool.query(`
+        INSERT INTO core.submission_events (id, tenant_id, submission_id, type, actor, data)
+        VALUES ($1,$2,$3,'file_rejected','{"type":"system","id":null}',$4::jsonb)
+      `, [newId('evt'), tenantId, submissionId, { fileId: file.fileId }])
     }
 
     await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'submissions:read') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
@@ -107,6 +111,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores protected value
         })
         expect(JSON.stringify(body)).not.toContain(respondent.identifier)
         expect(JSON.stringify(body)).not.toContain(privateFile.fileId)
+        if (id === submissionId) expect(body).toHaveProperty('events', expect.arrayContaining([
+          expect.objectContaining({ type: 'file_rejected', data: {} }),
+          expect.objectContaining({ type: 'file_rejected', data: { fileId: publicFile.fileId } }),
+        ]))
         expect(body).not.toHaveProperty('encryptedValues')
         expect(body).not.toHaveProperty('keyVersion')
       }

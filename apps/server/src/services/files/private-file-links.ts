@@ -14,14 +14,16 @@ export function createPrivateFileLinks(storage: UploadStorageSelection, masterKe
   const fallback = new URL(publicUrl)
   return {
     verify: signer.verify,
-    async issue(tx: SqlExecutor, row: unknown, scope: Omit<FileUrlGrant, 'disposition'>, requested: string | null, now: Date, customOrigin?: string) {
+    async issue(tx: SqlExecutor, row: unknown, { forcePrivateStream, ...scope }: Omit<FileUrlGrant, 'disposition'> & {
+      readonly forcePrivateStream?: boolean
+    }, requested: string | null, now: Date, customOrigin?: string) {
       if (!row) return unavailableFile()
       const file = fileLinkSchema.parse(row)
       const driver = uploadStorageFor(storage, file.adapter)?.driver
       if (!driver) return unavailableFile()
       const disposition = fileDisposition(file.mime, requested)
       const grant = { ...scope, disposition }
-      const signed = driver.presignGet && !customOrigin
+      const signed = driver.presignGet && !customOrigin && !forcePrivateStream
         ? { url: await driver.presignGet(file.storageKey, { expiresInSeconds: fileUrlSeconds, filename: file.name, disposition }),
           expiresAt: new Date(now.getTime() + fileUrlSeconds * 1_000).toISOString() }
         : signer.issue(grant, now, customOrigin ? new URL(customOrigin) : await resolveInstallationPublicUrl(tx, fallback))

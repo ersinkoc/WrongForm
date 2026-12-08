@@ -1,6 +1,5 @@
 import { v } from '@oxog/vld'
-import type { FormSchema } from '@wrongform/builder-core'
-import { appendAudit, can, fileRefSchema, formValuesSchema, migrateSchema, WfError } from '@wrongform/kernel'
+import { appendAudit, can, formValuesSchema, migrateSchema, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { formVersionDetailSchema } from '../../api/schemas/form-publication.js'
 import {
@@ -13,11 +12,10 @@ import { allowedFormWorkspaces, withFormScope } from '../forms/form-access.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { etagHeader } from '../tenancy/record-revision.js'
 import { submissionRevisionSchema, submissionTag } from './metadata.js'
-import type { createProtectedResponseValues, StoredResponseValues } from './protected-values.js'
+import type { createProtectedResponseValues } from './protected-values.js'
 import { setSubmissionQueryTimeout } from './query-compiler.js'
 import { partitionResponseValues, redactResponseValues } from './sensitive.js'
-import { projectedFields } from './submission-fields.js'
-import { isSubmissionFileField } from './submission-files.js'
+import { hasSensitiveSubmissionFiles, visibleSubmissionFileIds } from './submission-files.js'
 import { serializeSubmissionSummary, submissionSummaryColumns, submissionSummaryRow } from './submission-record.js'
 
 const stored = submissionSummaryRow.extend({
@@ -28,19 +26,8 @@ const stored = submissionSummaryRow.extend({
 const eventRow = submissionEventSchema.extend({ createdAt: v.date() })
 type ResponseReader = Pick<ReturnType<typeof createProtectedResponseValues>, 'open'>
 
-function visibleAttachmentIds(schema: FormSchema, values: StoredResponseValues['values']): Set<string> {
-  const ids = new Set<string>()
-  for (const { node, value } of projectedFields(schema, values)) {
-    if (!isSubmissionFileField(node.type)) continue
-    for (const entry of Array.isArray(value) ? value : [value]) {
-      const file = fileRefSchema.safeParse(entry)
-      if (file.success) ids.add(file.data.fileId)
-    }
-  }
-  return ids
-}
-
-async function listEvents(tx: SqlExecutor, tenantId: string, id: string, collection: string, limit: number, after: string | null) {
+async function listEvents(tx: SqlExecutor, tenantId: string, id: string, collection: string, limit: number, after: string | null,
+  allowedFiles: ReadonlySet<string> | undefined) {
   const events = await tx.query(`
     SELECT e.id, e.type, e.actor, e.data, e.created_at AS "createdAt"
     FROM core.submission_events e
@@ -54,7 +41,9 @@ async function listEvents(tx: SqlExecutor, tenantId: string, id: string, collect
   `, [tenantId, id, after, limit + 1])
   return page(collection, events.map(raw => {
     const { createdAt, ...event } = eventRow.parse(raw)
-    return submissionEventSchema.parse({ ...event, createdAt: createdAt.toISOString() })
+    const hideFile = allowedFiles !== undefined && event.type === 'file_rejected' &&
+      (typeof event.data.fileId !== 'string' || !allowedFiles.has(event.data.fileId))
+    return submissionEventSchema.parse({ ...event, ...(hideFile && { data: {} }), createdAt: createdAt.toISOString() })
   }), limit)
 }
 
@@ -109,11 +98,11 @@ export function createSubmissionDetailRoute(kernel: Pick<WrongformKernel, 'event
             AND f.status IN ('clean', 'quarantined', 'rejected')
           ORDER BY f.created_at, f.id
         `, [scope.tenantId, id])
-        const allowedFiles = !sensitiveAllowed && sensitiveFields.some(node => isSubmissionFileField(node.type))
-          ? visibleAttachmentIds(schema.data, partition.plain) : undefined
+        const allowedFiles = !sensitiveAllowed && hasSensitiveSubmissionFiles(schema.data)
+          ? visibleSubmissionFileIds(schema.data, partition.plain) : undefined
         const attachments = files.map(file => submissionAttachmentSchema.parse(file))
           .filter(file => allowedFiles === undefined || allowedFiles.has(file.fileId))
-        const events = await listEvents(tx, scope.tenantId, id, collection, limit, after)
+        const events = await listEvents(tx, scope.tenantId, id, collection, limit, after, allowedFiles)
         return {
           ...serializeSubmissionSummary(summary), revision, meta: storedMeta, files: attachments,
           values: sensitiveAllowed ? visibleValues : redactResponseValues(schema.data, partition.plain, values, encryptedValues !== null),

@@ -1,9 +1,13 @@
 import { v } from '@oxog/vld'
+import { appendAudit, can, formValuesSchema, migrateSchema } from '@wrongform/kernel'
 import type { DatabasePools } from '@wrongform/kernel'
 import { respondentSessionIdSchema } from '../../api/schemas/respondent.js'
+import { submissionIdSchema } from '../../api/schemas/submissions.js'
+import { workspaceIdSchema } from '../../api/schemas/tenant-workspaces.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { allowedFormWorkspaces, withFormScope } from '../forms/form-access.js'
 import { withRespondentSession } from '../respondent/session-access.js'
+import { hasSensitiveSubmissionFiles, visibleSubmissionFileIds } from '../submissions/submission-files.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
 import { privateFileResponse, unavailableFile } from './private-file-response.js'
 import { createPrivateFileLinks, fileLinkResponses, fileLinkSchema } from './private-file-links.js'
@@ -15,6 +19,9 @@ const sessionParameter: HttpParameter = { in: 'path', name: 'id', required: true
 const dispositionParameter: HttpParameter = { in: 'query', name: 'disposition', required: false, schema: v.enum(['attachment', 'inline']) }
 const privateFileSchema = fileLinkSchema.extend({
   size: v.number().int().nonnegative(), sha256: v.string().regex(/^[0-9a-f]{64}$/u),
+})
+const submissionFileRow = fileLinkSchema.extend({
+  submissionId: submissionIdSchema, workspaceId: workspaceIdSchema, values: v.unknown(), formSchema: v.unknown(),
 })
 
 export function createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl }: {
@@ -77,16 +84,34 @@ export function createFileAccessRoutes({ database, kernel, storage, masterKey, p
       const fileId = respondentFileIdSchema.parse(params.fileId)
       return withScope(async (tx, scope) => {
         const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
-        const [file] = await tx.query(`
-          SELECT f.adapter, f.storage_key AS "storageKey", f.name, f.mime FROM core.files f
+        const [row] = await tx.query(`
+          SELECT f.adapter, f.storage_key AS "storageKey", f.name, f.mime, r.id AS "submissionId", w.id AS "workspaceId",
+            r."values", fv.schema AS "formSchema"
+          FROM core.files f
           JOIN core.respondent_sessions s ON s.tenant_id = f.tenant_id AND s.id = f.respondent_session_id
           JOIN core.submissions r ON r.tenant_id = f.tenant_id AND r.id = f.owner_id AND r.form_id = s.form_id AND r.deleted_at IS NULL
           JOIN core.forms a ON a.tenant_id = s.tenant_id AND a.id = s.form_id AND a.deleted_at IS NULL
           JOIN core.workspaces w ON w.tenant_id = a.tenant_id AND w.id = a.workspace_id AND w.archived_at IS NULL
+          JOIN core.form_versions fv ON fv.tenant_id = r.tenant_id AND fv.form_id = r.form_id AND fv.id = r.form_version_id
           WHERE f.tenant_id = $1 AND f.id = $2 AND f.adapter = ANY($3::text[]) AND f.status = 'clean' AND f.sha256 IS NOT NULL
             AND f.owner_type = 'submission' AND ($4::text[] IS NULL OR w.id = ANY($4))
         `, [scope.tenantId, fileId, adapters, workspaces])
-        return links.issue(tx, file, { tenantId: scope.tenantId, fileId }, new URL(request.url).searchParams.get('disposition'), scope.now)
+        if (!row) return unavailableFile()
+        const { workspaceId, submissionId, values, formSchema, ...file } = submissionFileRow.parse(row)
+        const publication = migrateSchema(formSchema)
+        if (!publication.success) return unavailableFile()
+        const sensitive = hasSensitiveSubmissionFiles(publication.data) &&
+          !visibleSubmissionFileIds(publication.data, formValuesSchema.parse(values)).has(fileId)
+        if (sensitive && !can(scope.permissions, 'submissions:read_sensitive', { workspaceId })) return unavailableFile()
+        const response = await links.issue(tx, file, { tenantId: scope.tenantId, fileId, forcePrivateStream: sensitive },
+          new URL(request.url).searchParams.get('disposition'), scope.now)
+        if (sensitive && response.ok) {
+          await appendAudit(tx, {
+            tenantId: scope.tenantId, actor: { type: scope.actor.kind, id: scope.actor.id }, action: 'submission.sensitive_file_grant',
+            subject: { type: 'submission', id: submissionId }, data: {}, occurredAt: scope.now.toISOString(),
+          })
+        }
+        return response
       })
     },
   }, {

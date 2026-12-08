@@ -237,6 +237,13 @@ core.legal_holds (
 - Dosyalar: yanıt ayrıntısı ucu, sunucu bağlantısı ve PostgreSQL bütünleşme testi
 - Kabul kriterleri: Eski ve korumalı satırlar izinsiz erişimde açık değerleri döndürür. Güncel izin ve doğru kuruluş anahtarıyla hassas değerler yeniden birleşir ve denetim kaydı üretilir.
 
+### P7-T06f — Hassas ek indirme bağlantısı için izin denetle
+- [x] Durum
+- Bağımlılık: P7-T06e
+- Referans: §2.3, 07 API ve ADR 0810
+- Dosyalar: yönetim dosya bağlantısı, yanıt ayrıntısı ve PostgreSQL bütünleşme testleri
+- Kabul kriterleri: Yalnız açık alanlardan doğrulanabilen ekler temel yanıt okuma izniyle açılır. Hassas ek yetkili istekte uygulama bağlantısıyla sunulur ve denetim kaydına değer taşımadan yazılır. Yetkisiz zaman çizelgesi hassas dosya kimliği taşımaz.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06

@@ -536,6 +536,8 @@ Yanıt ayrıntısı gönderinin yayımlandığı form şemasını, değerleri, m
 
 Çalışma alanında `submissions:read_sensitive` olmayan okuyucu yanıt ayrıntısında açık değerleri ve hassas alanlar için `••••` yer tutucusunu alır. Yayında hassas alan varsa `sensitiveValuesHidden` etkin döner. Yayında hassas e-posta alanı varsa `respondentEmail` boş döner. Yayında hassas ek alanı varsa listede yalnız açık alanlara bağlı ekler görünür. İzinli okumada hassas bölümün gösterimi `submission.sensitive_read` denetim kaydını oluşturur. Bkz. [ADR 0807](../adr/0807-sensitive-response-detail.md).
 
+`GET /api/v1/files/{fileId}/url` özgün yayında hassas ek alanı varsa ve dosya açık alan değeriyle eşleşmiyorsa `submissions:read_sensitive` izni ister. Eksik izin `404` döndürür. Hassas bağlantı uygulama üzerinden kısa süreli akış açar. Bağlantı isteği `submission.sensitive_file_grant` olarak kaydedilir. Yetkisiz ayrıntı okuyucusunda ilgili tarama olayının dosya kimliği gizlenir. Bkz. [ADR 0810](../adr/0810-sensitive-attachment-grants.md).
+
 Yanıt ayrıntısı satırın kalıcı revizyonuna bağlı `ETag` döndürür. Bkz. [ADR 0451](../adr/0451-response-revision-counter.md). Tekil metadata PATCH güncel `If-Match` ile `{ id, status, assigneeId, tags, updatedAt }` ve yeni `ETag` döndürür. Atama için `null` atamayı kaldırır. `tags` alanı benzersiz etiketlerin tamamını taşır. Değişiklik olmadan aynı revizyon döner. Bkz. [ADR 0448](../adr/0448-single-response-metadata.md).
 
 Gelen kutusunun yanıt ayrıntısındaki Yanıt ayarları sekmesi çalışma alanında düzenleme izni olan kullanıcıya açılır. Durum, atama ve etiketler aynı kayıtta değiştirilebilir. Başarılı kayıt listeyi ve işlem geçmişini yeniler. Bkz. [ADR 0449](../adr/0449-response-metadata-controls.md).
