@@ -913,6 +913,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: doğrulanmış alıcının arka plan teslimi ve PostgreSQL testi
 - Kabul kriterleri: Yetkili iş akışı veya düzeltme isteği doğrulanmış hassas adrese teslim edilir. Adres yönetim yanıtına, iş kuyruğu girdisine veya denetim kaydına açık yazılmaz.
 
+### P7-T06ada — Şifreli doğrulanmış alıcıya düzeltme bağlantısını ulaştır
+- [ ] Durum
+- Bağımlılık: P7-T06ac, P7-T06k
+- Referans: §2.3, Faz 6 P6-T04e, 07 API, ADR 0926
+- Dosyalar: düzeltme hazırlığı ve teslimi, ziyaretçi düzenleme kanıtı, doğrulanmış alıcı ve PostgreSQL testi
+- Kabul kriterleri: Yönetim ve iş akışı, doğrulanmış alıcı varlığını kaynak değeri açmadan tanır. Teslim işçisi yalnız aynı yanıtın kuruluş, yayın ve oturum kapsamındaki e-postayı açar ve yanıt kimlik özetiyle doğrular. Geçerli düzeltme bağlantısı açılır. Adres API, kuyruk ve denetim kayıtlarında görünmez.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06
