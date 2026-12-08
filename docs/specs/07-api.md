@@ -88,7 +88,7 @@ Yönetim dağıtımı açıkken kurulum adresinin `GET /` yolu herkese açık an
 | `GET /api/v1/setup` | — | `{ required: boolean }`; `?defaults=1` ve kurulum açıksa `publicUrl` da döner |
 | `POST /api/v1/setup` | `X-WF-Setup-Key` | `{ email, name, password, publicUrl? }` → 204 |
 | `POST /api/v1/auth/login` | — | `{ email, password }` → oturum; MFA gerekiyorsa `{ mfaRequired: true, challengeId }` |
-| `POST /api/v1/auth/mfa/verify` | — | `{ challengeId, method: 'totp' \| 'passkey', response }` |
+| `POST /api/v1/auth/mfa/verify` | MFA bekleyen hesap cookie'si + CSRF | `{ challengeId, method: 'totp', response }` |
 | `POST /api/v1/auth/mfa/totp/setup` | şifreyle açılmış oturum + CSRF | `{ secret, uri, expiresAt }` |
 | `POST /api/v1/auth/mfa/totp/confirm` | kurulumu başlatan oturum + CSRF | `{ code }` → `{ recoveryCodes }` ve yenilenen oturum |
 | `POST /api/v1/auth/magic-link` | — | `{ email }` → e-posta teslimi hazırsa hesap durumundan bağımsız 202, teslim kullanılamıyorsa 503 |
@@ -97,6 +97,8 @@ Yönetim dağıtımı açıkken kurulum adresinin `GET /` yolu herkese açık an
 | `POST /api/v1/auth/logout` | oturum + CSRF | Oturumu iptal eder, iki cookie'yi siler ve 204 döner |
 | `GET /api/v1/auth/providers` | — | Hazır birincil yöntemler (`?tenant=slug`). Geçiş anahtarı açıksa `passkeyOrigin` döner. |
 | `POST /api/v1/auth/passkey/options`, `POST /api/v1/auth/passkey` | kanonik WebAuthn origin'i | Keşfedilebilir anahtar seçenekleri ve giriş |
+| `GET /api/v1/auth/mfa/passkey` | MFA bekleyen hesap cookie'si | Bu oturumda geçiş anahtarının kullanılabilirliği |
+| `POST /api/v1/auth/mfa/passkey/options`, `POST /api/v1/auth/mfa/passkey` | parola/e-posta ile açılmış MFA oturumu + CSRF | Hesaba bağlı ikinci faktör seçenekleri ve doğrulama |
 | `GET /api/v1/auth/oidc/:providerId/start`, `/callback` | — | Faz 7 |
 | `POST /api/v1/auth/saml/:providerId/acs`, `GET .../metadata` | — | Faz 7 |
 | `GET /api/v1/me` | oturum | Kullanıcı, üyelikler, aktif tenant, çözülmüş izinler |
@@ -123,6 +125,8 @@ Sihirbaz POST'ta `publicUrl` alanını gönderir. Değer mutlak bir HTTP(S) orig
 `POST /api/v1/auth/passkey/options` hesap tanıtıcısı almadan `{ challenge, options }` döner. `POST /api/v1/auth/passkey` aynı origin'den `{ challenge, response }` alır. Doğrulanan giriş parola girişinin oturum yanıtını ve cookie'lerini kullanır. Hatalı, süresi dolan veya tekrar kullanılan kanıt `401 auth.invalid_credentials` döndürür. Bkz. [ADR 0811](../adr/0811-passkey-primary-sign-in.md).
 
 `POST /api/v1/auth/mfa/verify`, `totp` yönteminde şifreyle açılmış oturum ve CSRF kontrolünden sonra altı haneli TOTP veya kurtarma kodu kabul eder. `challengeId` cookie'nin oturumuyla eşleşir. Başarı `200 { mfaRequired: false }` ve yeni oturum cookie'leri döndürür. Geçersiz veya kullanılmış kod `401 auth.invalid_mfa` döner.
+
+`POST /api/v1/auth/mfa/passkey/options` gövdesinde `{ challengeId }` alır. Geçiş anahtarı onayı `{ challengeId, challenge, response }` alır. Başarı oturumu yeniler ve `{ mfaRequired: false }` döndürür. MFA bekleyen oturumun birincil yöntemi geçiş anahtarıysa ikinci faktör geçiş anahtarı kullanılamaz. Bkz. [ADR 0812](../adr/0812-passkey-second-factor.md).
 
 Geçerli yönetim oturumu `POST /api/v1/me/totp` ile de kayıt başlatabilir. Aynı oturum etkin kurulum süresi içinde yeniden istek gönderirse aynı sırrı alır.
 

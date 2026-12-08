@@ -1,7 +1,8 @@
+import { browserSupportsWebAuthn, startAuthentication, WebAuthnError } from '@simplewebauthn/browser'
 import { WrongformApiError } from '@wrongform/sdk'
 import type { TotpEnrollment } from '@wrongform/sdk'
 import { Button, createQrMatrix, Field, Input, QrCode } from '@wrongform/ui'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
@@ -54,6 +55,10 @@ function AccountSecurity({ challengeId, destination = homePath }: { readonly cha
   const { busy, error, run } = useAction()
   const [enrollment, setEnrollment] = useState<TotpEnrollment | null>(null)
   const [codes, setCodes] = useState<string[] | null>(null)
+  const loadPasskey = useCallback((signal: AbortSignal) =>
+    challengeId && browserSupportsWebAuthn() ? client.passkeyMfaStatus(challengeId, signal) : Promise.resolve({ available: false }),
+  [challengeId, client])
+  const [passkey] = useResource(loadPasskey)
   if (codes) return <Recovery codes={codes} complete={() => window.location.replace(destination)} />
   if (enrollment) return <SetupForm enrollment={enrollment} onConfirmed={setCodes} />
 
@@ -79,8 +84,15 @@ function AccountSecurity({ challengeId, destination = homePath }: { readonly cha
         <Input {...control} name="code" autoComplete="one-time-code" maxLength={22} />}</Field>
       <Button type="submit" disabled={busy}>{t('auth.verifyAction')}</Button>
     </form>}
-    <RequestError error={error} />
+    {error instanceof WebAuthnError ? <p className={styles.error} role="alert">{t('auth.passkeyDeviceError')}</p> : <RequestError error={error} />}
     <div className={styles.actions}>
+      {challengeId && passkey.kind === 'ready' && passkey.value.available && <Button variant="secondary" disabled={busy}
+        onClick={() => void run(async () => {
+          const { challenge, options } = await client.beginPasskeyMfa(challengeId)
+          const response = await startAuthentication({ optionsJSON: options })
+          await client.verifyPasskeyMfa({ challengeId, challenge, response })
+          window.location.replace(destination)
+        })}>{t('auth.usePasskeyFactor')}</Button>}
       <Button variant={challengeId ? 'secondary' : 'primary'} disabled={busy}
         onClick={() => void run(async () => { setEnrollment(await client.beginTotp()) })}>{t('auth.setup')}</Button>
       {challengeId && <Button variant="ghost" disabled={busy} onClick={switchAccount}>{t('auth.changeAccount')}</Button>}

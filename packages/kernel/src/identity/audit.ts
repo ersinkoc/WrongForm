@@ -10,7 +10,7 @@ interface AuditData {
   'auth.login.failed': { method: LoginMethod }
   'auth.mfa.enrollment_started': { method: 'totp' }
   'auth.mfa.enrolled': { method: 'totp' }
-  'auth.mfa.verified': { method: 'totp' | 'recovery-code' }
+  'auth.mfa.verified': { method: 'totp' | 'recovery-code' | 'passkey' }
   'auth.mfa.removed': { method: 'totp'; revokedSessions: number }
   'auth.mfa.failed': { stage: MfaStage }
   'auth.passkey.registered': Record<string, never>

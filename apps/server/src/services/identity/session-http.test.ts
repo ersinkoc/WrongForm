@@ -6,7 +6,7 @@ import { createSessionAuthenticator, sessionCookies } from './session-http.js'
 
 const authenticated: AdminSession = {
   id: 'ses_fixture', userId: 'usr_fixture', locale: 'tr', tenantId: 'tnt_fixture',
-  mfaPending: false, mfaVerifiedAt: null, isPlatformAdmin: false,
+  mfaPending: false, mfaVerifiedAt: null, isPlatformAdmin: false, primaryMethod: null,
   csrfToken: 'bound-csrf', expiresAt: new Date('2026-12-01T12:00:00Z'),
 }
 

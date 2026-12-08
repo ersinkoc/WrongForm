@@ -182,6 +182,7 @@ const coreFiles = [
   '0113_response_encryption_keys.sql',
   '0114_passkey_challenges.sql',
   '0115_passkey_credentials.sql',
+  '0116_session_primary_method.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

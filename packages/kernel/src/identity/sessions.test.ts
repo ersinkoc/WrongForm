@@ -9,6 +9,7 @@ const sessionId = newId('ses')
 const expiry = new Date('2026-12-01T12:00:00Z')
 const row = {
   id: sessionId, user_id: userId, active_tenant_id: null, mfa_verified_at: null,
+  primary_method: null,
   mfa_required: false, is_platform_admin: false, locale: 'tr', expires_at: expiry,
 }
 
@@ -41,6 +42,20 @@ test('issues a canonical random credential and reproduces its bound CSRF value d
   expect(issued).toMatchObject({ id: sessionId, userId, tenantId: null, mfaPending: false, expiresAt: expiry })
   expect(await sessions.verify(issued.token)).toMatchObject({ id: sessionId, csrfToken: issued.csrfToken, locale: 'tr' })
   expect(query.mock.calls[2]?.[1]).toEqual([digest])
+})
+
+test('rotates the existing session only when the passkey factor has valid session proof', async () => {
+  const { sessions, query } = fixture()
+  query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([row])
+  const session = await sessions.issue(userId, { mfaSatisfied: false })
+  await expect(sessions.completePasskeyMfa({ query }, { ...session, csrfToken: 'invalid' }, userId, sessionId))
+    .rejects.toMatchObject({ code: 'auth.csrf_invalid' })
+  query.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([])
+  await expect(sessions.completePasskeyMfa({ query }, session, userId, sessionId)).rejects.toMatchObject({ code: 'auth.invalid_mfa' })
+  const rotated = await sessions.completePasskeyMfa({ query }, session, userId, sessionId)
+  expect(rotated.token).not.toBe(session.token)
+  expect(rotated.csrfToken).not.toBe(session.csrfToken)
+  expect(query.mock.calls[4]?.[1]).toContain('auth.mfa.verified')
 })
 
 test('rejects malformed tokens without database access and missing or invalid sessions without identity data', async () => {

@@ -103,7 +103,7 @@ export { createPasskeyChallenges } from './identity/passkey-challenges.js'
 export type { PasskeyChallengeScope } from './identity/passkey-challenges.js'
 export { findPasskeyCredential, listPasskeyAuthenticatorIds, listPasskeyCredentials, recordPasskeyUse,
   registerPasskeyCredential, revokePasskeyCredential } from './identity/passkey-credentials.js'
-export { passkeyAuthenticationOptionsSchema, passkeyIdSchema, passkeyLabelSchema, passkeyListSchema, passkeyRegistrationOptionsSchema,
+export { passkeyAuthenticationOptionsSchema, passkeyIdSchema, passkeyLabelSchema, passkeyListSchema, passkeyMfaAvailabilitySchema, passkeyRegistrationOptionsSchema,
   passkeySummarySchema } from '@wrongform/schema'
 export { createApiKeyToken, readApiKeyToken } from './identity/api-key-tokens.js'
 export * from './identity/invitation-tokens.js'

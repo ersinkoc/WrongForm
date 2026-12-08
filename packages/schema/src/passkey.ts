@@ -7,6 +7,7 @@ export const passkeySummarySchema = v.strictObject({
   id: passkeyIdSchema, label: passkeyLabelSchema, createdAt: v.iso.datetime(), lastUsedAt: v.iso.datetime().nullable(),
 })
 export const passkeyListSchema = v.strictObject({ origin: v.string().nullable(), keys: v.array(passkeySummarySchema) })
+export const passkeyMfaAvailabilitySchema = v.strictObject({ available: v.boolean() })
 export const passkeyRegistrationOptionsSchema = v.strictObject({
   challenge: passkeyChallengeSchema,
   options: v.object({
@@ -28,6 +29,7 @@ export const passkeyAuthenticationOptionsSchema = v.strictObject({
   options: v.object({
     challenge: passkeyChallengeSchema, rpId: v.string(), timeout: v.number().int().positive(),
     userVerification: v.literal('required'),
+    allowCredentials: v.array(v.object({ id: v.string(), type: v.literal('public-key') })).default([]),
   }),
 })
 

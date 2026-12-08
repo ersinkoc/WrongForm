@@ -105,7 +105,7 @@ export interface PasskeyVerification extends PasskeyScope {
 export interface PasskeyProvider {
   registrationOptions(input: PasskeyRegistration): Promise<Readonly<Record<string, unknown>>>
   verifyRegistration(input: PasskeyVerification): Promise<PasskeyCredential | null>
-  authenticationOptions(input: PasskeyScope): Promise<Readonly<Record<string, unknown>>>
+  authenticationOptions(input: PasskeyScope & { readonly allowedCredentials?: readonly string[] }): Promise<Readonly<Record<string, unknown>>>
   verifyAuthentication(input: PasskeyVerification & { readonly credential: PasskeyCredential }): Promise<number | null>
 }
 

@@ -691,6 +691,7 @@
   "auth.linkSent": "If an account exists for this address, a sign-in link will arrive by email.",
   "auth.verify": "Verify your identity",
   "auth.verifyAction": "Verify",
+  "auth.usePasskeyFactor": "Verify with a passkey",
   "auth.verifyHelp": "Enter an authenticator code or a recovery code.",
   "auth.code": "Verification code",
   "auth.changeAccount": "Use another account",

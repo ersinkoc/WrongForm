@@ -35,8 +35,10 @@ export const passkeyProvider: PasskeyProvider = {
       return result.verified && result.registrationInfo.userVerified ? result.registrationInfo.credential : null
     } catch { return null }
   },
-  async authenticationOptions({ challenge, rpId }) {
-    return { ...await generateAuthenticationOptions({ rpID: rpId, challenge: isoBase64URL.toBuffer(challenge), userVerification: 'required' }) }
+  async authenticationOptions({ challenge, rpId, allowedCredentials }) {
+    return { ...await generateAuthenticationOptions({ rpID: rpId, challenge: isoBase64URL.toBuffer(challenge), userVerification: 'required',
+      ...(allowedCredentials && { allowCredentials: allowedCredentials.map(id => ({ id })) }),
+    }) }
   },
   async verifyAuthentication({ challenge, origin, rpId, response, credential }) {
     const input = authentication.safeParse(response)

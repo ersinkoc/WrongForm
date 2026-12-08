@@ -151,7 +151,7 @@ core.legal_holds (
 - Kabul kriterleri: Kullanıcı devre dışı bırakılınca oturumları iptal olur ve üyeliği `removed`.
 
 ### P7-T04 — `auth-passkey`
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: Faz 6
 - Referans: §2.1
 - Dosyalar: `plugins/auth-passkey/*`, `apps/admin/src/pages/me/security.tsx`
@@ -192,6 +192,13 @@ core.legal_holds (
 - Referans: §2.1, 07 §4.1 ve ADR 0811
 - Dosyalar: kimlik giriş ucu, oturum deposu, giriş ekranı, SDK ve Chromium dağıtım testi
 - Kabul kriterleri: Keşfedilebilir anahtar hesap e-postası girilmeden normal giriş akışını başlatır. Mevcut MFA şartı ve dönüş adresi uygulanır. İptal edilmiş anahtar ve tekrar kullanılan kanıtla oturum oluşmaz.
+
+### P7-T04f — Geçiş anahtarını ikinci faktör olarak doğrula
+- [x] Durum
+- Bağımlılık: P7-T04e
+- Referans: §2.1, 03 kimlik modeli, 07 §4.1 ve ADR 0812
+- Dosyalar: oturum ve WebAuthn doğrulaması, MFA ekranı ve Chromium dağıtım testi
+- Kabul kriterleri: Parola oturumu kendi kayıtlı anahtarını ikinci faktör olarak kullanabilir. Başarı oturum belirtecini yeniler. Başka hesap, farklı oturum, tekrar kanıt ve girişte zaten kullanılan birincil yöntem reddedilir.
 
 ### P7-T05 — Güvenlik politikaları ve oturum yönetimi
 - [ ] Durum

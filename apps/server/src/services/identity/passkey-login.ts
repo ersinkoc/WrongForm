@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { createPasskeyChallenges, findPasskeyCredential, opaqueTokenSchema, passkeyAuthenticationOptionsSchema,
   recordPasskeyUse, WfError } from '@wrongform/kernel'
-import type { DatabasePools, IdentitySessions, WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePools, IdentitySessions, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { activePasskeyProvider, installationPasskeyScope } from './passkey-http.js'
@@ -9,9 +9,28 @@ import { primarySignInResponse, primarySignInResult } from './session-http.js'
 
 const assertion = v.object({
   id: v.string().min(1).max(1368).regex(/^[A-Za-z0-9_-]+$/u),
-  response: v.object({ userHandle: v.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/u) }),
+  response: v.object({ userHandle: v.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/u).nullable().exactOptional() }),
 })
-const proof = v.strictObject({ challenge: opaqueTokenSchema, response: v.record(v.string(), v.unknown()) })
+export const passkeyAssertionProof = v.strictObject({ challenge: opaqueTokenSchema, response: v.record(v.string(), v.unknown()) })
+
+export async function verifyPasskeyAssertion(tx: SqlExecutor, provider: NonNullable<ReturnType<typeof activePasskeyProvider>>,
+  { origin, rpId, challenge, response, userId }: {
+    readonly origin: string
+    readonly rpId: string
+    readonly challenge: string
+    readonly response: unknown
+    readonly userId?: string
+  }): Promise<string | null> {
+  const candidate = assertion.safeParse(response)
+  if (!candidate.success) return null
+  const credential = await findPasskeyCredential(tx, { rpId, credentialId: candidate.data.id })
+  if (!credential || (userId && credential.userId !== userId)) return null
+  const { userHandle } = candidate.data.response
+  if ((userHandle != null || !userId) && userHandle !== Buffer.from(credential.userId).toString('base64url')) return null
+  const counter = await provider.verifyAuthentication({ challenge, origin, rpId, response,
+    credential: { id: credential.credentialId, counter: credential.counter, publicKey: credential.publicKey } })
+  return counter !== null && await recordPasskeyUse(tx, credential, counter) ? credential.userId : null
+}
 
 export function createPasskeyLoginRoutes({ database, kernel, sessions, publicUrl }: {
   readonly database: Pick<DatabasePools, 'withPlatform'>
@@ -49,7 +68,7 @@ export function createPasskeyLoginRoutes({ database, kernel, sessions, publicUrl
     },
   }, jsonBodyRoute({
     method: 'post', path: '/api/v1/auth/passkey', operationId: 'loginWithPasskey', summary: 'Sign in with a discoverable passkey',
-    body: proof, maxBodyBytes: 128 * 1024, responses: {
+    body: passkeyAssertionProof, maxBodyBytes: 128 * 1024, responses: {
       200: { description: 'Passkey accepted under the current MFA policy', schema: primarySignInResult },
       401: { description: 'The credential or challenge could not be verified' },
     },
@@ -57,17 +76,10 @@ export function createPasskeyLoginRoutes({ database, kernel, sessions, publicUrl
     const active = await begin(event)
     try {
       const session = await challenges.consume(scope, challenge, async tx => {
-        const candidate = assertion.safeParse(response)
-        if (!candidate.success) return { verified: false }
-        const credential = await findPasskeyCredential(tx, { rpId, credentialId: candidate.data.id })
-        if (!credential || candidate.data.response.userHandle !== Buffer.from(credential.userId).toString('base64url')) {
-          return { verified: false }
-        }
-        const counter = await active.verifyAuthentication({ challenge, origin, rpId, response,
-          credential: { id: credential.credentialId, counter: credential.counter, publicKey: credential.publicKey } })
-        if (counter === null || !await recordPasskeyUse(tx, credential, counter)) return { verified: false }
+        const userId = await verifyPasskeyAssertion(tx, active, { rpId, challenge, origin, response })
+        if (!userId) return { verified: false }
         if (active !== provider()) throw new WfError('plugin.unavailable', 'The passkey provider changed during verification')
-        const value = await sessions.issueAfterPasskey(tx, credential.userId, {
+        const value = await sessions.issueAfterPasskey(tx, userId, {
           ip: event.clientIp, userAgent: event.request.headers.get('user-agent'),
         })
         return { verified: true, value }

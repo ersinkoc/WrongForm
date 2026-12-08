@@ -691,6 +691,7 @@
   "auth.linkSent": "Bu adrese bağlı bir hesap varsa giriş bağlantısı e-posta ile gönderilir.",
   "auth.verify": "Kimliğinizi doğrulayın",
   "auth.verifyAction": "Doğrula",
+  "auth.usePasskeyFactor": "Geçiş anahtarıyla doğrula",
   "auth.verifyHelp": "Doğrulama uygulamasından aldığınız kodu veya bir kurtarma kodunu girin.",
   "auth.code": "Doğrulama kodu",
   "auth.changeAccount": "Başka bir hesap kullan",

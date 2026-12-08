@@ -144,7 +144,10 @@ export const sessions = core.table('sessions', {
   createdAt: timestamptz('created_at').notNull().defaultNow(),
   expiresAt: timestamptz('expires_at').notNull(),
   revokedAt: timestamptz('revoked_at'),
-})
+  primaryMethod: text('primary_method', { enum: ['password', 'magic-link', 'passkey'] }),
+}, table => [
+  check('sessions_primary_method_check', sql`${table.primaryMethod} IN ('password','magic-link','passkey')`),
+])
 
 export const magicLoginTokens = core.table('magic_login_tokens', {
   tokenHash: text('token_hash').primaryKey(),

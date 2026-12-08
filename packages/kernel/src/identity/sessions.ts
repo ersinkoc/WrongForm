@@ -12,6 +12,7 @@ import { hasActiveTotp } from './session-policy.js'
 export const sessionTtlSchema = v.number().int().positive().max(Number.MAX_SAFE_INTEGER)
 const sessionRow = v.strictObject({
   id: v.string(), user_id: v.string(), active_tenant_id: v.string().nullable(),
+  primary_method: v.enum(['password', 'magic-link', 'passkey']).nullable(),
   mfa_verified_at: v.date().nullable(), expires_at: v.date(),
   locale: v.string(), mfa_required: v.boolean(), is_platform_admin: v.boolean(),
 })
@@ -24,6 +25,7 @@ export interface AdminSession {
   readonly mfaPending: boolean
   readonly isPlatformAdmin: boolean
   readonly locale: string
+  readonly primaryMethod: LoginMethod | null
   readonly expiresAt: Date
   readonly csrfToken: string
 }
@@ -44,6 +46,7 @@ type SessionProof = Pick<IssuedAdminSession, 'token' | 'csrfToken'>
 export interface IdentitySessions {
   issue(userId: string, options: SessionIssueOptions): Promise<IssuedAdminSession>
   issueAfterPasskey(tx: SqlExecutor, userId: string, options: Pick<SessionIssueOptions, 'ip' | 'userAgent'>): Promise<IssuedAdminSession>
+  completePasskeyMfa(tx: SqlExecutor, proof: SessionProof, userId: string, sessionId: string): Promise<SessionProof>
   recordLoginFailure(method: LoginMethod): Promise<void>
   redeemMagicLink(token: string, options: Omit<SessionIssueOptions, 'mfaSatisfied' | 'method'>): Promise<IssuedAdminSession | null>
   verify(token: string): Promise<AdminSession | null>
@@ -61,7 +64,7 @@ export interface IdentitySessionOptions {
   readonly mfaRequiredForPlatformAdmins?: boolean
 }
 
-const resultColumns = `s.id, s.user_id, s.active_tenant_id, s.mfa_verified_at, s.expires_at,
+const resultColumns = `s.id, s.user_id, s.active_tenant_id, s.mfa_verified_at, s.expires_at, s.primary_method,
                        u.locale, u.is_platform_admin, u.mfa_required`
 const factorStatus = v.strictObject({ enrolled: v.boolean() })
 
@@ -71,6 +74,7 @@ function readSession(row: unknown, csrfToken: string): AdminSession {
   const session = parsed.data
   return {
     id: session.id, userId: session.user_id, tenantId: session.active_tenant_id, locale: session.locale,
+    primaryMethod: session.primary_method,
     mfaVerifiedAt: session.mfa_verified_at, mfaPending: session.mfa_required && session.mfa_verified_at === null,
     isPlatformAdmin: session.is_platform_admin, expiresAt: session.expires_at, csrfToken,
   }
@@ -94,14 +98,14 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
         SELECT u.id, u.locale, u.is_platform_admin, (($7::boolean AND u.is_platform_admin) OR ${hasActiveTotp}) AS mfa_required
         FROM core.users u WHERE u.id = $2 AND u.status = 'active'
       ), issued AS (
-        INSERT INTO core.sessions (id, user_id, token_hash, mfa_verified_at, ip, user_agent, expires_at)
+        INSERT INTO core.sessions (id, user_id, token_hash, mfa_verified_at, ip, user_agent, expires_at, primary_method)
         SELECT $1, id, $3, CASE WHEN $4::boolean THEN statement_timestamp() END, $5::inet, $6,
-               statement_timestamp() + $8::double precision * interval '1 hour'
+               statement_timestamp() + $8::double precision * interval '1 hour', $9
         FROM subject
-        RETURNING id, user_id, active_tenant_id, mfa_verified_at, expires_at
+        RETURNING id, user_id, active_tenant_id, mfa_verified_at, expires_at, primary_method
       )
       SELECT ${resultColumns} FROM issued s JOIN subject u ON u.id = s.user_id
-    `, [newId('ses'), userId, digest(token), mfaSatisfied, ip, userAgent, mfaRequiredForPlatformAdmins, sessionTtlHours])
+    `, [newId('ses'), userId, digest(token), mfaSatisfied, ip, userAgent, mfaRequiredForPlatformAdmins, sessionTtlHours, method ?? null])
     if (!row) throw new WfError('auth.unauthenticated', 'Authentication is required')
     const session = readSession(row, csrf(token))
     if (method) {
@@ -171,6 +175,24 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
   return {
     issueAfterPasskey(tx, userId, options) {
       return issueInTransaction(tx, userId, { ...options, mfaSatisfied: false, method: 'passkey' })
+    },
+    async completePasskeyMfa(tx, proof, userId, sessionId) {
+      if (!valid(proof.token) || !matchesCsrf(proof.token, proof.csrfToken)) {
+        throw new WfError('auth.csrf_invalid', 'The CSRF token is missing or invalid')
+      }
+      const token = create()
+      const [updated] = await tx.query(`
+        UPDATE core.sessions SET token_hash = $4, mfa_verified_at = statement_timestamp(),
+          expires_at = statement_timestamp() + $5::double precision * interval '1 hour'
+        WHERE id = $1 AND user_id = $2 AND token_hash = $3 AND primary_method IN ('password','magic-link')
+          AND revoked_at IS NULL AND mfa_verified_at IS NULL AND expires_at > statement_timestamp()
+        RETURNING id
+      `, [sessionId, userId, digest(proof.token), digest(token), sessionTtlHours])
+      if (!updated) throw new WfError('auth.invalid_mfa', 'The current session did not accept the second factor')
+      await writeIdentityAudit(tx, {
+        actorUserId: userId, subject: { type: 'session', id: sessionId }, action: 'auth.mfa.verified', data: { method: 'passkey' },
+      })
+      return { token, csrfToken: csrf(token) }
     },
     issue(userId, options) {
       return database.withPlatform('identity', sql => issueInTransaction(sql, userId, options))

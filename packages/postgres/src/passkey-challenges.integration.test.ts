@@ -13,7 +13,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('binds passkey verifica
     const database = identityDatabase(pool)
     const sessions = createIdentitySessions(database, { masterKey: Buffer.alloc(32, 113) })
     const registered = await sessions.issue(userId, { mfaSatisfied: true })
-    const pending = await sessions.issue(userId, { mfaSatisfied: false })
+    const pending = await sessions.issue(userId, { mfaSatisfied: false, method: 'password' })
     const other = await sessions.issue(secondUser, { mfaSatisfied: false })
     const challenges = createPasskeyChallenges(database)
     const origin = 'https://forms.example.test'
@@ -52,5 +52,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('binds passkey verifica
       WHERE id = $1 AND user_id = $2
     `, [registered.id, userId])
     await expect(challenges.issue(registration)).rejects.toMatchObject({ code: 'auth.passkey_reauthentication_required' })
+
+    const primary = await database.withPlatform('identity', tx => sessions.issueAfterPasskey(tx, userId, {}))
+    await expect(challenges.issue({ ...factor, sessionId: primary.id })).rejects.toMatchObject(denied)
+    const password = await sessions.issue(userId, { mfaSatisfied: false, method: 'password' })
+    const secondFactor = { ...factor, sessionId: password.id }
+    const proof = await challenges.issue(secondFactor)
+    const completed = await challenges.consume(secondFactor, proof, async tx => ({
+      verified: true, value: await sessions.completePasskeyMfa(tx, password, userId, password.id),
+    }))
+    expect(completed.token).not.toBe(password.token)
+    await expect(sessions.verify(password.token)).resolves.toBeNull()
+    await expect(sessions.verify(completed.token)).resolves.toMatchObject({ id: password.id, mfaPending: false, primaryMethod: 'password' })
+    await expect(challenges.consume(secondFactor, proof, verifier)).rejects.toMatchObject(denied)
   })
 })

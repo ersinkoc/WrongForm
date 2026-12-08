@@ -800,6 +800,13 @@ try {
           isUserVerified: true, automaticPresenceSimulation: true },
       })).authenticatorId
     }
+    async function signOutAndOpen(target) {
+      await Promise.all([
+        page.waitForURL(url => url.pathname === '/admin/login'),
+        page.getByRole('button', { name: 'Sign out', exact: true }).click(),
+      ])
+      await page.goto(target)
+    }
     let revokedDeviceCredential
     let backupDevice
     step = 'add two passkeys from the account security page'
@@ -832,12 +839,14 @@ try {
 
     step = 'sign in with a discoverable passkey and enforce existing MFA'
     const signInPage = new URL(platformPath, origin).href
-    await page.getByRole('button', { name: 'Sign out', exact: true }).click()
-    await page.goto(signInPage)
+    await signOutAndOpen(signInPage)
     const signedRequest = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/auth/passkey')
     await page.getByRole('button', { name: 'Sign in with a passkey' }).click()
     const signed = await signedRequest
     await expect(page.getByRole('heading', { name: 'Verify your identity' })).toBeVisible()
+    const primaryChallenge = new URL(page.url()).searchParams.get('challengeId')
+    const passkeyAgain = await page.request.get(new URL('/api/v1/auth/mfa/passkey?' + new URLSearchParams({ challengeId: primaryChallenge }), origin).href)
+    expect(await passkeyAgain.json()).toEqual({ available: false })
     const anonymousUntilMfa = await page.request.get(new URL('/api/v1/me', origin).href)
     expect(anonymousUntilMfa.status()).toBe(401)
     const repeated = await page.request.post(new URL('/api/v1/auth/passkey', origin).href,
@@ -848,20 +857,42 @@ try {
     await page.getByRole('button', { name: 'Verify', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Platform tenants', exact: true })).toBeVisible()
 
+    step = 'open a fresh password session for passkey MFA'
+    await signOutAndOpen(signInPage)
+    await page.getByLabel('Email address').fill(email)
+    await page.getByLabel(/^Password\b/u).fill(password)
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Verify your identity' })).toBeVisible()
+    step = 'read passkey MFA availability for the password session'
+    const challengeId = new URL(page.url()).searchParams.get('challengeId')
+    const secondFactor = await page.request.get(new URL('/api/v1/auth/mfa/passkey?' + new URLSearchParams({ challengeId }), origin).href)
+    expect(await secondFactor.json()).toEqual({ available: true })
+    step = 'verify the second factor and rotate the password session'
+    const pendingCookie = (await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_session')?.value
+    const verification = page.waitForResponse(response => response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === '/api/v1/auth/mfa/passkey')
+    await page.getByRole('button', { name: 'Verify with a passkey' }).click()
+    const verified = await verification
+    step = `verify that the second factor response succeeded (received ${verified.status()})`
+    expect(verified.status()).toBe(200)
+    await expect(page.getByRole('heading', { name: 'Platform tenants', exact: true })).toBeVisible()
+    const verifiedCookie = (await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_session')?.value
+    expect(verifiedCookie).toBeTruthy()
+    expect(verifiedCookie).not.toBe(pendingCookie)
+
     step = 'deny sign-in with the revoked passkey'
     if (!backupDevice || !revokedDeviceCredential) throw new Error('Missing virtual devices')
     await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: backupDevice })
     const revokedDevice = await addDevice('internal')
     await cdp.send('WebAuthn.addCredential', { authenticatorId: revokedDevice, credential: revokedDeviceCredential })
-    await page.getByRole('button', { name: 'Sign out', exact: true }).click()
-    await page.goto(signInPage)
+    await signOutAndOpen(signInPage)
     const rejectedSignIn = page.waitForResponse(response => response.request().method() === 'POST' &&
       new URL(response.url()).pathname === '/api/v1/auth/passkey')
     await page.getByRole('button', { name: 'Sign in with a passkey' }).click()
     expect((await rejectedSignIn).status()).toBe(401)
     expect((await page.request.get(new URL('/api/v1/me', origin).href)).status()).toBe(401)
     await cdp.detach()
-    process.stdout.write('Passkey register, sign-in, MFA, replay and revocation smoke passed.\n')
+    process.stdout.write('Passkey registration, primary sign-in, second factor, replay and revocation smoke passed.\n')
   }
   if (mailbox && !saved) {
     step = 'sign out and verify session revocation'

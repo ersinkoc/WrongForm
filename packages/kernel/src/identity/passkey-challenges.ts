@@ -41,7 +41,7 @@ async function currentSession(tx: SqlExecutor, scope: PasskeyChallengeScope, mfa
     CROSS JOIN LATERAL (SELECT ($4::boolean AND u.is_platform_admin) OR ${hasActiveTotp} AS mfa_required) policy
     WHERE s.id = $1 AND s.user_id = $2 AND s.revoked_at IS NULL AND s.expires_at > statement_timestamp()
       AND ($3::text = 'registration' AND (NOT policy.mfa_required OR s.mfa_verified_at IS NOT NULL)
-        OR $3 = 'mfa' AND policy.mfa_required AND s.mfa_verified_at IS NULL)
+        OR $3 = 'mfa' AND policy.mfa_required AND s.mfa_verified_at IS NULL AND s.primary_method IN ('password','magic-link'))
     FOR UPDATE OF s
   `, [scope.sessionId, scope.userId, scope.purpose, mfaRequiredForPlatformAdmins])
   if (!present) throw unavailable()

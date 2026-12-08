@@ -8,7 +8,7 @@ import type {
   WorkflowSimulationResult, WorkflowStepCatalogue, WorkflowBatchApproval, WorkflowTaskDecision, WorkflowTaskFilters, WorkflowTaskList, WorkflowVersionDetail, WorkflowVersionList,
 } from '@wrongform/workflow-engine'
 import { workflowActionContextSchema, workflowTrackingResponseSchema } from '@wrongform/schema'
-import { passkeyAuthenticationOptionsSchema, passkeyListSchema, passkeyRegistrationOptionsSchema, passkeySummarySchema } from '@wrongform/schema'
+import { passkeyAuthenticationOptionsSchema, passkeyListSchema, passkeyMfaAvailabilitySchema, passkeyRegistrationOptionsSchema, passkeySummarySchema } from '@wrongform/schema'
 import type { PasskeyAuthenticationOptions, PasskeyList, PasskeyRegistrationOptions, PasskeySummary } from '@wrongform/schema'
 import type { WorkflowActionContext, WorkflowActionInput, WorkflowTrackingResponse } from '@wrongform/schema'
 export type { WorkflowActionContext, WorkflowActionInput, WorkflowNotificationPreferences, WorkflowNotificationPreferencesPatch, WorkflowNotifications, WorkflowTrackingResponse } from '@wrongform/schema'
@@ -415,8 +415,26 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
   }
 }
 
-export function createWrongformClient(options: WrongformClientOptions = {}) {
-  const send = createWrongformRequest(options)
+function createPasskeyClient(send: ReturnType<typeof createWrongformRequest>) {
+  return {
+    beginPasskeySignIn: (): Promise<PasskeyAuthenticationOptions> => json(send('/auth/passkey/options', 'POST'), passkeyAuthenticationOptionsSchema),
+    loginWithPasskey: (input: { readonly challenge: string; readonly response: object }): Promise<v.infer<typeof loginSchema>> =>
+      json(send('/auth/passkey', 'POST', input), loginSchema),
+    passkeyMfaStatus: (challengeId: string, signal?: AbortSignal): Promise<{ available: boolean }> =>
+      json(send('/auth/mfa/passkey?' + new URLSearchParams({ challengeId }), 'GET', undefined, signal), passkeyMfaAvailabilitySchema),
+    beginPasskeyMfa: (challengeId: string): Promise<PasskeyAuthenticationOptions> =>
+      json(send('/auth/mfa/passkey/options', 'POST', { challengeId }), passkeyAuthenticationOptionsSchema),
+    verifyPasskeyMfa: (input: { readonly challengeId: string; readonly challenge: string; readonly response: object }) =>
+      json(send('/auth/mfa/passkey', 'POST', input), verifiedSchema),
+    listPasskeys: (signal?: AbortSignal): Promise<PasskeyList> => json(send('/me/passkeys', 'GET', undefined, signal), passkeyListSchema),
+    beginPasskeyRegistration: (): Promise<PasskeyRegistrationOptions> => json(send('/me/passkeys/options', 'POST'), passkeyRegistrationOptionsSchema),
+    registerPasskey: (input: { readonly challenge: string; readonly label: string; readonly response: object }): Promise<PasskeySummary> =>
+      json(send('/me/passkeys', 'POST', input), passkeySummarySchema),
+    async revokePasskey(id: string) { await send(`/me/passkeys/${encodeURIComponent(id)}`, 'DELETE') },
+  }
+}
+
+function createManagementClient(options: WrongformClientOptions, send: ReturnType<typeof createWrongformRequest>) {
 
   function create<T>(path: string, schema: v.Schema<T, unknown, unknown>, input: object, key?: string, signal?: AbortSignal) {
     return json(send(path, 'POST', input, signal, key ? { headers: { 'Idempotency-Key': key } } : undefined), schema)
@@ -496,19 +514,11 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     },
     authProviders: (signal?: AbortSignal) => json(send('/auth/providers', 'GET', undefined, signal), authProvidersSchema),
     login: (email: string, password: string) => json(send('/auth/login', 'POST', { email, password }), loginSchema),
-    beginPasskeySignIn: (): Promise<PasskeyAuthenticationOptions> => json(send('/auth/passkey/options', 'POST'), passkeyAuthenticationOptionsSchema),
-    loginWithPasskey: (input: { readonly challenge: string; readonly response: object }): Promise<v.infer<typeof loginSchema>> =>
-      json(send('/auth/passkey', 'POST', input), loginSchema),
     verifyTotp: (challengeId: string, response: string) => json(send('/auth/mfa/verify', 'POST', { challengeId, method: 'totp', response }), verifiedSchema),
     totpStatus: (signal?: AbortSignal) => json(send('/me/totp?includeRemoval=1', 'GET', undefined, signal), totpStatusSchema),
     beginTotp: () => json(send('/auth/mfa/totp/setup', 'POST'), totpSchema),
     confirmTotp: (code: string) => json(send('/auth/mfa/totp/confirm', 'POST', { code }), recoverySchema),
     async removeTotp(code: string) { await send('/me/totp', 'DELETE', { code }) },
-    listPasskeys: (signal?: AbortSignal): Promise<PasskeyList> => json(send('/me/passkeys', 'GET', undefined, signal), passkeyListSchema),
-    beginPasskeyRegistration: (): Promise<PasskeyRegistrationOptions> => json(send('/me/passkeys/options', 'POST'), passkeyRegistrationOptionsSchema),
-    registerPasskey: (input: { readonly challenge: string; readonly label: string; readonly response: object }): Promise<PasskeySummary> =>
-      json(send('/me/passkeys', 'POST', input), passkeySummarySchema),
-    async revokePasskey(id: string) { await send(`/me/passkeys/${encodeURIComponent(id)}`, 'DELETE') },
     async requestMagicLink(email: string) { await send('/auth/magic-link', 'POST', { email }) },
     async acceptInvitation(token: string) { await send(`/invitations/${encodeURIComponent(token)}/accept`, 'POST') },
     async selectTenant(tenantId: string) { await send('/session/switch-tenant', 'POST', { tenantId }) },
@@ -1159,4 +1169,9 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
   }
 }
 
-export type WrongformClient = ReturnType<typeof createWrongformClient>
+export type WrongformClient = ReturnType<typeof createManagementClient> & ReturnType<typeof createPasskeyClient>
+
+export function createWrongformClient(options: WrongformClientOptions = {}): WrongformClient {
+  const send = createWrongformRequest(options)
+  return Object.assign(createManagementClient(options, send), createPasskeyClient(send))
+}
