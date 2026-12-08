@@ -1726,7 +1726,7 @@ Fiziksel replika provası `bash deploy/smoke-read-replica.sh` ile iki geçici Po
 - Kabul kriterleri: Kurulum seçilen bir özel hedefi veya tüm tanımlı hedefleri hazırlayabilir. Birincile bağlanan hedefe migration uygulanmaz. Eklenti onayı denetimi sürer. Tekrar aynı hedeflerin migration kayıtlarını kullanır ve kuruluşun yönlendirmesini değiştirmez.
 
 ### P7-T13d — Özel veritabanının kuruluş sahibini tekilleştir
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T13a
 - Referans: §2.7, 03 §9.1, ADR 0973
 - Dosyalar: çekirdek migration, Drizzle şeması ve PostgreSQL izin sınaması
@@ -1741,6 +1741,8 @@ Fiziksel replika provası `bash deploy/smoke-read-replica.sh` ile iki geçici Po
 - Kabul kriterleri: kind (Kubernetes in Docker) üzerinde N−1 → N yükseltmesi sırasında sürekli yük testi hata oranı %0.
 
 Kind üzerinde API drenajlı önceki imajdan özel kuyruk metriği eklenen imaja Helm yükseltmesi sırasında 372 HTTP isteği başarılı oldu ve taşıma hatası görülmedi.
+
+Sonraki yükseltme `0166_dedicated_database_owner.sql` migration'ını uygularken 388 HTTP isteğini hatasız tamamladı. Migration kaydı yükseltme sonrasında PostgreSQL'de doğrulandı.
 
 ### P7-T14a — Helm ile API, worker ve belge servisini kur
 - [x] Durum
