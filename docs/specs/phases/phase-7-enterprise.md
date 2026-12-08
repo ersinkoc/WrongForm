@@ -1402,7 +1402,7 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Kabul kriterleri: Denetim kimliği, varsa kaynak olay ve kuruluş sırası tüm aylar için tekildir. Platform sırası aynı NULL kapsamındadır. Denetim kaydı, kimlik ve zincir aynı işlemde tamamlanır. Uygulama rolü özel kimlik tablosuna erişemez.
 
 ### P7-T11ga — Eski denetim kimliklerini küçük gruplarla hazırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11g
 - Referans: §2.4, §2.7, 03 §12, ADR 0935
 - Dosyalar: denetim kimliği bakım komutu ve PostgreSQL testi
@@ -1416,7 +1416,7 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Kabul kriterleri: Yalnız etkin denetim tablosu zincir satırı üretir. Yeni denetim kaydı aynı işlemde gölgeye yansır. Eski kayıtlar için aylar hazırlanır. Gölgeye uygulama erişemez. İkinci hazırlık aynı durumu döndürür.
 
 ### P7-T11h — Yanıtın bölümden bağımsız kimliğini hazırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11a, P7-T06
 - Referans: §2.7, 03 §12, ADR 0936
 - Dosyalar: çekirdek kimlik migration'ı, Drizzle modeli ve PostgreSQL testi
