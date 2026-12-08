@@ -1145,7 +1145,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yetkili kullanıcı yalnız ilgili form veya yanıtın kullanılan fonksiyonlarını çalıştırır. Kaynak ilk HTML'de yer almaz. Yetkisiz ve betiksiz belgeler mevcut güvenlik politikasında kalır.
 
 ### P7-T10pa — Yönetim taslak önizlemesi için belge ve kaynak kapsamını doğrula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10l, P7-T10o
 - Referans: §2.6, 01 mimari, 07 API, ADR 0914
 - Dosyalar: yetkili taslak fonksiyon ucu, önizleme belge politikası ve PostgreSQL testi
