@@ -103,6 +103,7 @@ export { createPasskeyChallenges } from './identity/passkey-challenges.js'
 export { federatedRoleMappingSchema, resolveFederatedRoleMapping } from './identity/federation-role-mapping.js'
 export type { FederatedRoleMapping } from './identity/federation-role-mapping.js'
 export { createOidcLoginStates, oidcAdminDestination, oidcStateTenant } from './identity/oidc-login-states.js'
+export { createSamlLoginStates, newSamlBrowserState, samlProviderIdSchema, samlStateTenant } from './identity/saml-login-states.js'
 export type { PasskeyChallengeScope } from './identity/passkey-challenges.js'
 export { findPasskeyCredential, listPasskeyAuthenticatorIds, listPasskeyCredentials, recordPasskeyUse,
   registerPasskeyCredential, revokePasskeyCredential } from './identity/passkey-credentials.js'

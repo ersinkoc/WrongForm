@@ -228,6 +228,13 @@ core.legal_holds (
 - Dosyalar: `plugins/auth-saml/*`, SDK kimlik sağlayıcı tanımı ve çekirdek eklenti kaydı
 - Kabul kriterleri: Eklenti SP metadata ve yönlendirme isteği üretir. Yanıt ve assertion imzası, sağlayıcı kimliği ve aynı giriş isteği denetlenir. Çekirdek dışındaki eklenti SAML sağlayıcısı kaydedemez.
 
+### P7-T02b — Kuruluş SAML ayarlarını ve tek kullanımlık giriş durumunu sakla
+- [x] Durum
+- Bağımlılık: P7-T01
+- Referans: §2.1, 03 kimlik modeli ve ADR 0842
+- Dosyalar: çekirdek migration, SAML durum deposu ve PostgreSQL bütünleşme testi
+- Kabul kriterleri: Aynı sağlayıcı, revizyon, RelayState ve tarayıcı kanıtıyla istek tek kez tüketilir. Başka kuruluş, eski ayar sürümü ve yanlış kanıt reddedilir.
+
 ### P7-T03 — `auth-scim`
 - [ ] Durum
 - Bağımlılık: P7-T01

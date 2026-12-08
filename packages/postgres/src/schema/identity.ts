@@ -281,3 +281,55 @@ export const oidcProviders = core.table('oidc_providers', {
   index('oidc_providers_tenant_idx').on(table.tenantId, table.id),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
+
+export const samlProviders = core.table('saml_providers', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+  name: text('name').notNull(),
+  idpEntityId: text('idp_entity_id').notNull(),
+  entryPoint: text('entry_point').notNull(),
+  certificates: text('certificates').array().notNull(),
+  emailAttribute: text('email_attribute').notNull(),
+  nameAttribute: text('name_attribute'),
+  claimMapping: jsonObject('claim_mapping').notNull(),
+  enabled: boolean('enabled').notNull().default(false),
+  revision: bigint('revision', { mode: 'bigint' }).notNull().default(1n),
+  createdAt: timestamptz('created_at').notNull().default(sql`statement_timestamp()`),
+  updatedAt: timestamptz('updated_at').notNull().default(sql`statement_timestamp()`),
+}, table => [
+  check('saml_providers_id_check', sql`${table.id} ~ '^sam_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('saml_providers_name_check', sql`length(${table.name}) BETWEEN 1 AND 120`),
+  check('saml_providers_idp_entity_id_check', sql`length(${table.idpEntityId}) BETWEEN 1 AND 1024`),
+  check('saml_providers_entry_point_check', sql`${table.entryPoint} LIKE 'https://%'`),
+  check('saml_providers_certificates_check', sql`cardinality(${table.certificates}) BETWEEN 1 AND 5 AND array_position(${table.certificates}, NULL) IS NULL`),
+  check('saml_providers_email_attribute_check', sql`length(${table.emailAttribute}) BETWEEN 1 AND 1024`),
+  check('saml_providers_name_attribute_check', sql`length(${table.nameAttribute}) BETWEEN 1 AND 1024`),
+  check('saml_providers_claim_mapping_check', sql`jsonb_typeof(${table.claimMapping}) = 'object'`),
+  check('saml_providers_revision_check', sql`${table.revision} > 0`),
+  unique('saml_providers_tenant_id_key').on(table.tenantId, table.id),
+  unique('saml_providers_entity_key').on(table.tenantId, table.idpEntityId),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const samlLoginStates = core.table('saml_login_states', {
+  stateHash: text('state_hash').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+  providerId: text('provider_id').notNull(),
+  providerRevision: bigint('provider_revision', { mode: 'bigint' }).notNull(),
+  browserHash: text('browser_hash').notNull(),
+  requestId: text('request_id').notNull(),
+  returnTo: text('return_to').notNull(),
+  createdAt: timestamptz('created_at').notNull().default(sql`statement_timestamp()`),
+  expiresAt: timestamptz('expires_at').notNull(),
+  consumedAt: timestamptz('consumed_at'),
+}, table => [
+  check('saml_login_states_state_hash_check', sql`${table.stateHash} ~ '^[0-9a-f]{64}$'`),
+  check('saml_login_states_provider_revision_check', sql`${table.providerRevision} > 0`),
+  check('saml_login_states_browser_hash_check', sql`${table.browserHash} ~ '^[0-9a-f]{64}$'`),
+  check('saml_login_states_request_id_check', sql`${table.requestId} ~ '^_wf_[A-Za-z0-9_-]{32}$'`),
+  check('saml_login_states_return_to_check', sql`length(${table.returnTo}) BETWEEN 1 AND 2048`),
+  check('saml_login_states_window_check', sql`${table.expiresAt} > ${table.createdAt} AND
+    (${table.consumedAt} IS NULL OR (${table.consumedAt} >= ${table.createdAt} AND ${table.consumedAt} < ${table.expiresAt}))`),
+  foreignKey({ name: 'saml_login_states_provider_fkey', columns: [table.tenantId, table.providerId], foreignColumns: [samlProviders.tenantId, samlProviders.id] }),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
