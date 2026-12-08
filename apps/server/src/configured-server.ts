@@ -7,7 +7,7 @@ import type {
   ClamAvScan, CronScheduleClock, DatabasePool, DatabasePools, FormProofFactory, FormSubmissionGuard, HookLogger, InspectableJobQueue, MigrationResult, PluginJobQueue, SubscribeOutbox,
   TransactionalJobQueue, WorkerJobQueue, WrongformConfig, WrongformKernel, WrongformKernelOptions,
 } from '@wrongform/kernel'
-import { createAuditRoute } from './api/audit.js'
+import { createAuditRoute, createAuditVerificationRoute } from './api/audit.js'
 import { loadAdminSpa } from './http/admin-spa.js'
 import { loadRuntimeSpa } from './http/runtime-spa.js'
 import { createHttpApp } from './http/app.js'
@@ -523,7 +523,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }),
           ...createTenantWebhookRoutes(kernel), ...createWebhookDeliveryRoutes(kernel), ...createThemeRoutes(kernel),
-          ...createTenantDomainRoutes(kernel, new URL(config.publicUrl)), ...createDatasetRoutes(kernel), ...createDatasetRowRoutes(kernel), createAuditRoute(kernel),
+          ...createTenantDomainRoutes(kernel, new URL(config.publicUrl)), ...createDatasetRoutes(kernel), ...createDatasetRowRoutes(kernel), createAuditRoute(kernel), createAuditVerificationRoute(kernel),
           ...createFormRoutes(kernel), ...createWorkflowDefinitionRoutes(kernel), createWorkflowSimulationRoute(kernel), createWorkflowCatalogueRoute(kernel), createWorkflowMemberRoute(kernel), ...createResponseWorkflowRoutes(kernel),
           ...createWorkflowNotificationRoutes(kernel), ...createWorkflowNotificationPreferencesRoutes(database, kernel.requests), createWorkflowTaskListRoute(kernel), createWorkflowTaskDecisionRoute(kernel, invokeWorkflowStep, database), createWorkflowBatchApprovalRoute(kernel, invokeWorkflowStep), ...createWorkflowDelegationRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database),
           createSubmissionAnalysisPreviewRoute(kernel, tenantAi, storage), createSubmissionInsightsRoute(kernel), createSubmissionExtractionInsightRoute(kernel),

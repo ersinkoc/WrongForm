@@ -157,10 +157,13 @@ Tenant değiştirmek, geçerli bir tenant kimliği ve hedefte aktif üyelik gere
 | `GET/POST/PATCH/DELETE /api/v1/themes` | `themes:manage` (Faz 3) |
 | `GET/POST/DELETE /api/v1/domains`, `POST /domains/:id/verify` | `domains:manage` (Faz 3) |
 | `GET /api/v1/audit` | `audit:read` |
+| `GET /api/v1/audit/verify` | `audit:read` |
 
 Yönetim uygulaması genel ayarlar ile `/admin/settings/members`, `/admin/settings/roles`, `/admin/settings/workspaces` ve `/admin/settings/api-keys` ekranlarında etkin tenant kimliğini isteğe bağlar. Düzenlemeler açıldığında alınan ETag ile gönderilir. Sürüm uyuşmazlığında sunucudaki değeri yeniden okumak kullanıcı eylemidir. Oluşturulan API anahtarı kapatılana kadar sonuç ekranında gösterilir. Anahtar tarayıcının kalıcı depolamasına yazılmaz.
 
 `GET /api/v1/audit`, etkin tenant'ın denetim kayıtlarını azalan `seq` sırasıyla sayfalar. Öğeler `{ id, seq, occurredAt, actor: { type, id }, action, subject: { type, id }, data, sourceEventId }` biçimindedir. `seq` ondalık metindir. `filter` nesnesinin isteğe bağlı `{ actor: { type?, id? }, action?, from?, to?, subject: { type?, id? } }` alanları birlikte uygulanır. `from` dahil, `to` hariç ISO 8601 zamanıdır. Tarih filtreleri milisaniye hassasiyetini ve `±15:59` aralığındaki UTC farklarını destekler. Geçersiz alanlar veya ters zaman aralığı `422` döner. Devam sayfası aynı filtreyle istenir. Platform denetim kayıtları bu tenant ucunda görünmez.
+
+`GET /api/v1/audit/verify` etkin kuruluşun zincirini doğrular. İsteğe bağlı `from` ve `to` pozitif ondalık sıra numarasıdır, iki sınır da dahildir. Belirtilmeyen sınırlar aralığı o yönde açık bırakır. Yanıt `{ from, to, firstBrokenSeq }` biçimindedir. Boş sınırlar ve sorun bulunmadığında ilk sorun sırası `null` döner. Ters aralık ve tekrar edilen sınır `422` döner. Denetim ekranı tek düğmeyle etkin kuruluşun bütün zincirini kontrol eder. Bkz. [ADR 0797](../adr/0797-audit-chain-verification.md).
 
 Yönetim denetim ekranı eylem, aktör türü ve kimliği, kayıt türü ve kimliği ile zaman aralığını birlikte uygular. Tarayıcı saat diliminde girilen değerler ISO 8601 UTC'ye çevrilir. Uygulama veya temizleme, ilk sayfadan başlar. Devam isteği son uygulanan filtreyi taşır. Tenant değişiminde filtre formu başlangıç durumuna döner.
 

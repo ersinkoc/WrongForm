@@ -3,7 +3,7 @@ import type { AuditFilter } from '@wrongform/sdk'
 import { Button, Card, Field, Input, Select } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
 import type { FormEvent } from 'react'
-import { useApi } from '../../api.js'
+import { RequestError, useAction, useActiveTenantId, useApi } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
 import { PagedTable } from '../paged-table.js'
@@ -64,16 +64,36 @@ function AuditFilters({ onApply }: { readonly onApply: (filter: AuditFilter) => 
   </Card>
 }
 
+function AuditVerification() {
+  const client = useApi()
+  const { t } = useMessages()
+  const [result, setResult] = useState<Awaited<ReturnType<typeof client.verifyAudit>> | null>(null)
+  const verify = useAction()
+  return <div className="flex flex-wrap items-center gap-3">
+    <Button variant="secondary" disabled={verify.busy} onClick={() => void verify.run(async () => {
+      setResult(null)
+      setResult(await client.verifyAudit())
+    })}>{t(verify.busy ? 'audit.checkingIntegrity' : 'audit.verifyIntegrity')}</Button>
+    <RequestError error={verify.error} />
+    {result && <p className={result.firstBrokenSeq ? styles.error : 'm-0'} role="status">{result.firstBrokenSeq
+      ? t('audit.integrityIssue', { seq: result.firstBrokenSeq }) : t('audit.integrityVerified')}</p>}
+  </div>
+}
+
 export default function Audit() {
   const client = useApi()
   const { t, locale } = useMessages()
   const [{ filter, revision }, setApplied] = useState<{ filter: AuditFilter; revision: number }>({ filter: {}, revision: 0 })
   const load = useCallback((cursor?: string | null, signal?: AbortSignal) => client.audit(cursor, signal, filter), [client, filter])
   const dates = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
+  const tenantId = useActiveTenantId()
   const title = t('navigation.audit')
   const empty = t(Object.keys(filter).length ? 'audit.noMatches' : 'audit.empty')
   return <>
-    <PageHeading>{title}</PageHeading>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <PageHeading>{title}</PageHeading>
+      <AuditVerification key={tenantId} />
+    </div>
     <AuditFilters onApply={filter => setApplied(current => ({ filter, revision: current.revision + 1 }))} />
     <PagedTable key={revision} heading={false} title={title} empty={empty} load={load} columns={[
       { id: 'time', header: t('audit.time'), cell: entry => <time dateTime={entry.occurredAt}>{dates.format(new Date(entry.occurredAt))}</time> },

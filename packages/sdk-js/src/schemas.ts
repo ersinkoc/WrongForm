@@ -132,6 +132,9 @@ const audit = v.object({ id: v.string(), seq: v.string(), occurredAt: v.iso.date
   subject: v.object({ type: v.string(), id: v.string().nullable() }),
 })
 export const pluginsSchema = v.object({ items: v.array(pluginSchema), nextCursor: v.string().nullable() })
+export const auditVerificationSchema = v.object({
+  from: v.string().nullable(), to: v.string().nullable(), firstBrokenSeq: v.string().nullable(),
+})
 export const auditSchema = v.object({ items: v.array(audit), nextCursor: v.string().nullable() })
 export const platformTenantSchema = v.object({ id: v.string(), slug: v.string(), name: v.string(), status: v.enum(['active', 'suspended', 'deleted']),
   planId: v.string(), createdAt: v.iso.datetime({ offset: true }), updatedAt: v.iso.datetime({ offset: true }) })

@@ -6,7 +6,7 @@ import { page, pagination, paging } from '../services/tenancy/pagination.js'
 import { noStore } from '../services/tenancy/platform-records.js'
 import { tenantManagement } from '../services/tenancy/tenant-management.js'
 import type { TenantManagementKernel } from '../services/tenancy/tenant-management.js'
-import { auditEntrySchema, auditFilterQuery, auditFilterSchema, auditPageSchema, auditSequence } from './schemas/audit.js'
+import { auditEntrySchema, auditFilterQuery, auditFilterSchema, auditPageSchema, auditSequence, auditVerificationSchema } from './schemas/audit.js'
 
 const collection = 'audit'
 const rowSchema = auditEntrySchema.extend({ occurredAt: v.date() })
@@ -46,6 +46,32 @@ export function createAuditRoute(kernel: TenantManagementKernel): HttpRoute {
       `, [tenantId, after, actor?.type ?? null, actor?.id ?? null, action ?? null, from ?? null, to ?? null, subject?.type ?? null, subject?.id ?? null, limit + 1]))
       const items = rowsSchema.parse(rows).map(entry => ({ ...entry, occurredAt: entry.occurredAt.toISOString() }))
       return jsonResponse(page(collection, items, limit, item => item.seq), 200, noStore)
+    },
+  }
+}
+
+export function createAuditVerificationRoute(kernel: TenantManagementKernel): HttpRoute {
+  const { read } = tenantManagement(kernel, 'audit:read')
+  const bounds = v.strictObject({ from: auditSequence.exactOptional(), to: auditSequence.exactOptional() })
+    .refine(({ from, to }) => from === undefined || to === undefined || BigInt(from) <= BigInt(to), 'Expected an ordered sequence range.')
+  return {
+    method: 'get', path: '/api/v1/audit/verify', operationId: 'verifyAuditChain', summary: 'Verify the active tenant audit chain', authentication: 'required',
+    parameters: [
+      { in: 'query', name: 'from', required: false, schema: auditSequence },
+      { in: 'query', name: 'to', required: false, schema: auditSequence },
+    ],
+    responses: { 200: { description: 'First inconsistent audit sequence within the range', schema: auditVerificationSchema } },
+    async handler({ request }) {
+      const params = new URL(request.url).searchParams
+      const input = bounds.safeParse(Object.fromEntries(params))
+      if (params.getAll('from').length > 1 || params.getAll('to').length > 1 || !input.success) {
+        throw new WfError('validation.audit_range', 'Choose one valid, ordered sequence range')
+      }
+      const { from = null, to = null } = input.data
+      const [row] = await read((tx, { tenantId }) => tx.query(
+        'SELECT core.audit_chain_first_problem($1, $2::bigint, $3::bigint)::text AS "firstBrokenSeq"', [tenantId, from, to],
+      ))
+      return jsonResponse(auditVerificationSchema.parse({ ...row, from, to }), 200, noStore)
     },
   }
 }

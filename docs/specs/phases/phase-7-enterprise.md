@@ -197,6 +197,13 @@ core.legal_holds (
 - Dosyalar: çekirdek migration, PostgreSQL denetim zinciri bütünleşme testi
 - Kabul kriterleri: Eski kayıtlar için zincir oluşturulur. Eşzamanlı, yeniden teslim edilmiş ve geri alınmış yazımlar zincirde fazladan halka üretmez. Her kuruluş yalnız kendi zincirini okuyabilir. Doğrulayıcı değiştirilen veya eksik satırın ilk sıra numarasını bulur.
 
+### P7-T08b — Kuruluş zincirinin bütünlüğünü doğrula
+- [x] Durum
+- Bağımlılık: P7-T08a
+- Referans: §2.4, 07 §4.2 ve ADR 0797
+- Dosyalar: denetim API, SDK, yönetim denetim sayfası ve kapsam testi
+- Kabul kriterleri: Denetim okuma izni olan etkin kuruluş, isteğe bağlı dahil sıra aralığıyla ilk bozuk sırayı bulur. Yönetim ekranı sonucu etkin kuruluşa bağlar. Oturumsuz ve izinsiz erişim reddedilir.
+
 ### P7-T09 — Legal hold ve retention genişlemesi
 - [ ] Durum
 - Bağımlılık: P7-T08

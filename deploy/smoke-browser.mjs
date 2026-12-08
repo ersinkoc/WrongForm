@@ -757,6 +757,10 @@ try {
         markStep: label => { step = label }, withDocuments: mode === '--browser-smtp-pdf',
       })
     }
+    step = 'verify the organization audit chain in the management page'
+    await page.goto(new URL('/admin/settings/audit', origin).href)
+    await page.getByRole('button', { name: 'Verify integrity', exact: true }).click()
+    await expect(page.getByRole('status')).toHaveText('Audit chain verified.')
     step = 'open a response link while a different organization is selected'
     const alternate = await post('/api/platform/v1/tenants', {
       slug: 'alternate-workflow-smoke', name: 'Alternate organization', planId: 'workflow-smoke', ownerUserId: profile.user.id,

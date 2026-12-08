@@ -24,3 +24,7 @@ export const auditEntrySchema = v.strictObject({
   sourceEventId: v.string().regex(/^evt_[0-9A-HJKMNP-TV-Z]{26}$/u).nullable(),
 })
 export const auditPageSchema = v.strictObject({ items: v.array(auditEntrySchema), nextCursor: v.string().nullable() })
+
+export const auditVerificationSchema = v.strictObject({
+  from: auditSequence.nullable(), to: auditSequence.nullable(), firstBrokenSeq: auditSequence.nullable(),
+})

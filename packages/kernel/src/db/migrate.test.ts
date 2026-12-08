@@ -176,6 +176,7 @@ const coreFiles = [
   '0107_workflow_classification_requests.sql',
   '0108_workflow_step_email_digests.sql',
   '0109_audit_chain.sql',
+  '0110_audit_chain_ranges.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

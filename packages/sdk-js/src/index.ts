@@ -26,7 +26,7 @@ import type { Query } from '@wrongform/schema/query'
 import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, InboxActionDescriptor, InboxActionInput, PatchExportSchedule,
   PatchSavedView, PatchSubmission, PatchSubmissionMetadata, ResponseExportRequest, SubmissionBulkUpdate, SubmissionDetail, SubmissionEditContext, SubmissionMetadata,
   SubmissionNoteReceipt, RespondentEditContext, CreateSubmissionCorrection, SubmissionCorrectionReceipt } from '@wrongform/schema/inbox'
-import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
+import { auditSchema, auditVerificationSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { tenantSmtpSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
@@ -993,6 +993,12 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       if (cursor) query.set('cursor', cursor)
       if (filter && Object.keys(filter).length) query.set('filter', JSON.stringify(filter))
       return json(send(query.size ? `/audit?${query}` : '/audit', 'GET', undefined, signal), auditSchema)
+    },
+    verifyAudit(range: Pick<AuditFilter, 'from' | 'to'> = {}, signal?: AbortSignal) {
+      const query = new URLSearchParams()
+      if (range.from) query.set('from', range.from)
+      if (range.to) query.set('to', range.to)
+      return json(send(query.size ? `/audit/verify?${query}` : '/audit/verify', 'GET', undefined, signal), auditVerificationSchema)
     },
     platformTenants: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor(platformTenants, cursor), 'GET', undefined, signal), platformTenantsSchema),
     platformTenant: (id: string, signal?: AbortSignal) => revision(send(resource(platformTenants, id), 'GET', undefined, signal), platformTenantSchema),
