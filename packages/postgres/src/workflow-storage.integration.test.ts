@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { EventCatalog, newId, Outbox, runMigrations } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
 import { advanceWorkflowRun, enqueueWorkflowInput, remindWorkflowTask } from '@wrongform/server'
@@ -175,3 +177,76 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('workflow reminders are
       .toEqual([{ data: { runId: fixture.run, stepId: 'st_approval', dueAt: due.toISOString() } }])
   })
 })
+
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('a killed workflow worker rolls back effects and a fresh worker consumes the same input once', async () => {
+  await withTestDatabase(async ({ pool, url }) => {
+    await runMigrations(pool)
+    const fixture = await pool.transaction(async tx => {
+      await tx.query("INSERT INTO core.plans (id, name, limits) VALUES ('workflow-test', 'Fixture', '{}')")
+      return seed(tx, { state: { tokens: [], forks: [], history: [], entries: 0, vars: {} }, definition: {
+        version: 1, start: 'st_start', trigger: { kind: 'manual' },
+        steps: { st_start: { id: 'st_start', type: 'workflow-core-steps/task', name: { en: 'Start' }, config: {},
+          transitions: [{ on: 'done', to: '$end' }] } },
+        settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } },
+      } })
+    })
+    const scope = { tenantId: fixture.id, runId: fixture.run }
+    const waitId = newId('wfw')
+    const database = identityDatabase(pool)
+    await database.withTenant(scope.tenantId, tx => enqueueWorkflowInput(tx, scope, 'start', {
+      occurredAt: '2026-03-16T12:15:00Z', input: { kind: 'start' },
+    }))
+    const insert = `INSERT INTO core.workflow_waits (id, tenant_id, run_id, token_id, event_type)
+      VALUES ($1,$2,$3,'tok_1','fixture.crash')`
+    const child = spawn(process.execPath, ['--input-type=module', '-e', `
+      const { default: postgres } = await import(process.env.WF_CRASH_POSTGRES)
+      const { advanceWorkflowRun } = await import(process.env.WF_CRASH_SERVER)
+      const scope = { tenantId: process.env.WF_CRASH_TENANT, runId: process.env.WF_CRASH_RUN }
+      const database = postgres(process.env.WF_CRASH_DATABASE, { max: 1 })
+      await database.begin(async sql => {
+        await sql.unsafe('SET LOCAL ROLE wrongform_app')
+        await sql.unsafe("SELECT set_config('app.tenant_id', $1, true)", [scope.tenantId])
+        await advanceWorkflowRun({ query: (command, parameters = []) => sql.unsafe(command, parameters) }, scope, {
+          evaluate: () => true,
+          async persist(tx) {
+            await tx.query(process.env.WF_CRASH_INSERT, [process.env.WF_CRASH_WAIT, scope.tenantId, scope.runId])
+            process.stdout.write('effect staged')
+            await new Promise(() => {})
+          },
+        })
+      })
+      await database.end()
+    `], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env,
+      WF_CRASH_POSTGRES: import.meta.resolve('postgres'), WF_CRASH_SERVER: import.meta.resolve('@wrongform/server'),
+      WF_CRASH_TENANT: scope.tenantId, WF_CRASH_RUN: scope.runId, WF_CRASH_DATABASE: url, WF_CRASH_INSERT: insert, WF_CRASH_WAIT: waitId,
+    } })
+    const exited = once(child, 'exit')
+    try {
+      const [marker] = await once(child.stdout, 'data', { signal: AbortSignal.timeout(8_000) })
+      expect(String(marker)).toBe('effect staged')
+      expect(child.kill('SIGKILL')).toBe(true)
+      await expect(exited).resolves.toEqual([null, 'SIGKILL'])
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+      await exited
+    }
+    const waiting = () => pool.query('SELECT id FROM core.workflow_waits WHERE tenant_id = $1 AND id = $2', [scope.tenantId, waitId])
+    const markers = () => pool.query(`
+      SELECT processed_at IS NOT NULL AS processed FROM core.workflow_run_inputs WHERE tenant_id = $1 AND run_id = $2
+    `, [scope.tenantId, scope.runId])
+    expect(await waiting()).toEqual([])
+    expect(await markers()).toEqual([{ processed: false }])
+    const run = () => database.withTenant(scope.tenantId, tx => advanceWorkflowRun(tx, scope, {
+      evaluate: () => true,
+      async persist(executor, current, effects) {
+        expect(effects).toEqual([{ kind: 'enterStep', stepId: 'st_start', tokenId: 'tok_1' }])
+        await executor.query(insert, [waitId, current.tenantId, current.runId])
+      },
+    }))
+    expect(await run()).toBe(true)
+    expect(await run()).toBe(false)
+    expect(await waiting()).toEqual([{ id: waitId }])
+    expect(await markers()).toEqual([{ processed: true }])
+  })
+}, 20_000)

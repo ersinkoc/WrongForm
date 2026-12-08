@@ -431,6 +431,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: iş akışı konağı, belge işçisi, belge istek kaydı ve PostgreSQL bütünleşme testi
 - Kabul kriterleri: Yayımlanmış PDF adımı kaynak yanıtın özel belge işini yalnız bir kez kuyruğa alır. İş ve süreç yeniden başlatılsa da akış aynı işin sonucuyla devam eder. Üretim yetkisi yayını yapan etkin aktörden yeniden çözülür. İptal edilen token gecikmiş sonuçla devam etmez.
 
+### P6-T03m — İşçi çöktüğünde kalıcı akış girdisini yeniden işle
+- [x] Durum
+- Bağımlılık: P6-T03d, P6-T03f
+- Referans: §2.5 ve ADR 0777
+- Dosyalar: gerçek PostgreSQL süreç testi
+- Kabul kriterleri: Ayrı çalışma işlemi bir akış efekti yazdıktan sonra commit öncesi öldürülür. Etki ve ilerleme işareti kaydedilmez. Yeni işçi aynı girdiyi tamamlar ve etkinin bir kopyasını yazar.
+
 ### P6-T04 — Görevler ve atama
 - [ ] Durum
 - Bağımlılık: P6-T03
@@ -739,5 +746,5 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 
 - [ ] P6-T13 senaryosu yeşil.
 - [x] P6-T01 property testleri yeşil.
-- [ ] Worker çökme testi (P6-T03) yeşil.
+- [x] Worker çökme testi (P6-T03m) yeşil.
 - [ ] GET aksiyon güvenliği testi (P6-T06) yeşil.
