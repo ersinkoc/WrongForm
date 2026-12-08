@@ -297,7 +297,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('rejects foreign, archi
   })
 }, 25_000)
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins only the organization functions used in each publication', async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins only the organization scripts used in each publication', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 73)
@@ -322,18 +322,45 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins only the organiza
       await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 1 WHERE tenant_id = $1 AND id = $2", [tenant, id])
     }
     await storeVersion(tenantId, used, 2, second)
+    const validator = newId('tsc')
+    const initialRule = 'export default ({ value }) => value !== "Initial private validation source"'
+    const revisedRule = 'export default ({ value }) => value !== "Revised private validation source"'
+    for (const [owner, script, name, active] of [
+      [tenantId, validator, 'display', true], [tenantId, newId('tsc'), 'unused_rule', true],
+      [other, newId('tsc'), 'foreign_rule', true], [tenantId, newId('tsc'), 'draft_rule', false],
+    ] as const) {
+      await pool.query(`INSERT INTO core.tenant_scripts (id, tenant_id, kind, name, created_by)
+        SELECT $3, $4, 'validator', $5, created_by FROM core.forms WHERE tenant_id = $1 AND id = $2`, [tenantId, formId, script, owner, name])
+      await storeVersion(owner, script, 1, initialRule)
+      if (active) await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 1 WHERE tenant_id = $1 AND id = $2", [owner, script])
+    }
+    await storeVersion(tenantId, validator, 2, revisedRule)
+    await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status)
+      VALUES ('fixture-field','1.0.0','core','{}','installed'), ('tenant','1.0.0','core','{}','installed')`)
+    await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'fixture-field',true), ($1,'tenant',false)", [tenantId])
     const base = emptySchema('en')
-    const save = (functionName: string) => pool.query(`UPDATE core.forms SET draft_schema = $3 WHERE tenant_id = $1 AND id = $2`, [tenantId, formId, {
+    const field = newId('nd')
+    const save = (functionName: string, validatorName = 'display') => pool.query(`UPDATE core.forms SET draft_schema = $3 WHERE tenant_id = $1 AND id = $2`, [tenantId, formId, {
       ...base, variables: [{ name: 'value', value: `tenant.${functionName}()` }],
+      pages: base.pages.map(page => ({ ...page, children: [field] })),
+      nodes: { [field]: { id: field, kind: 'field', type: 'fixture-field/text', typeVersion: 1, key: 'name', props: {},
+        layout: { span: 12 }, validations: [{ id: 'tenant/' + validatorName, params: { literal: 'keep' } }] } },
     }])
     const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
     try {
+      const paramsSchema = v.strictObject({})
+      const textField = {
+        name: 'text', kind: 'field', version: 1, exprType: 'string', propsSchema: paramsSchema, valueSchema: () => v.string(),
+      }
+      const conflictingValidator = { name: 'display', paramsSchema, validate: () => null }
+      kernel.registries.fields.registerForReload('fixture-field', textField)
+      kernel.registries.validators.registerForReload('tenant', conflictingValidator)
       const sessions = createIdentitySessions(database, { masterKey })
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected the organization authorizer')
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-        routes: createFormPublicationRoutes(kernel),
+        routes: [...createFormPublicationRoutes(kernel), ...createBuilderCatalogRoutes(kernel)],
       })
       const publish = () => app.fetch(new Request(`http://127.0.0.1/api/v1/forms/${formId}/publish`, {
         method: 'POST', headers: { cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' }, body: '{"expectedDraftRev":0}',
@@ -343,21 +370,44 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins only the organiza
       expect((await publish()).status).toBe(422)
       expect(await locks()).toEqual([])
 
+      for (const unavailable of ['foreign_rule', 'draft_rule']) {
+        await save('display', unavailable)
+        expect((await publish()).status).toBe(422)
+      }
+      expect(await locks()).toEqual([])
       await save('display')
+      const checked = await app.fetch(new Request(`http://127.0.0.1/api/v1/forms/${formId}/check`, {
+        method: 'POST', headers: { cookie, 'X-WF-CSRF': csrfToken },
+      }))
+      expect(await checked.json()).toMatchObject({ valid: true })
       const published = await publish()
       expect(published.status).toBe(201)
       const receipt = await published.text()
       expect(receipt).not.toContain(first)
       expect(receipt).not.toContain(hash(first))
-      const firstLock = { 'tenant.display': { id: used, version: 1, sourceHash: hash(first) } }
+      expect(receipt).not.toContain(initialRule)
+      expect(receipt).not.toContain(hash(initialRule))
+      const firstLock = {
+        'tenant.display': { id: used, version: 1, sourceHash: hash(first) },
+        'tenant/display': { id: validator, version: 1, sourceHash: hash(initialRule) },
+      }
       expect(await locks()).toEqual([{ lock: firstLock }])
-      await pool.query('UPDATE core.tenant_scripts SET active_version = 2 WHERE tenant_id = $1 AND id = $2', [tenantId, used])
+      await pool.query('UPDATE core.tenant_scripts SET active_version = 2 WHERE tenant_id = $1 AND id = ANY($2::text[])', [tenantId, [used, validator]])
       expect((await publish()).status).toBe(201)
-      const next = { 'tenant.display': { id: used, version: 2, sourceHash: hash(second) } }
+      const next = {
+        'tenant.display': { id: used, version: 2, sourceHash: hash(second) },
+        'tenant/display': { id: validator, version: 2, sourceHash: hash(revisedRule) },
+      }
       expect(await locks()).toEqual([{ lock: firstLock }, { lock: next }])
       const events = await pool.query("SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'form.published'", [tenantId])
       expect(events).toHaveLength(2)
-      for (const source of [first, second]) expect(JSON.stringify(events)).not.toContain(source)
+      for (const source of [first, second, initialRule, revisedRule]) expect(JSON.stringify(events)).not.toContain(source)
+      await pool.query("UPDATE core.tenant_plugins SET enabled = true WHERE tenant_id = $1 AND plugin_id = 'tenant'", [tenantId])
+      const conflict = await publish()
+      expect(conflict.status).toBe(422)
+      expect(await conflict.json()).toMatchObject({ issues: expect.arrayContaining([{ code: 'validator.tenant_script_conflict',
+        path: ['nodes', field, 'validations', 0, 'id'], message: expect.any(String) }]) })
+      expect(await locks()).toEqual([{ lock: firstLock }, { lock: next }])
     } finally { await kernel.stop() }
   })
 }, 25_000)

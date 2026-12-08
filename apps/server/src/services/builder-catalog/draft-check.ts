@@ -4,8 +4,9 @@ import { analyzeForm, expressionChildren } from '@wrongform/engine'
 import type { AnalysisIssue } from '@wrongform/engine'
 import type { formSchema, WrongformKernel } from '@wrongform/kernel'
 import { pluginIdSchema } from '@wrongform/kernel'
+import { tenantValidatorParamsSchema } from '@wrongform/script-sandbox'
 import { checkIssueSchema } from '../../api/schemas/builder-catalog.js'
-import type { activeDraftFunctions } from '../scripts/draft-functions.js'
+import type { activeDraftFunctions, activeDraftValidators } from '../scripts/draft-functions.js'
 import { dataSourceDefinition, enabledFields, enabledFunctions, enabledLocaleFieldData, enabledValidators, engineFields, fieldDataSource } from './contributions.js'
 
 type Draft = v.infer<typeof formSchema>
@@ -25,12 +26,14 @@ function diagnostic({ code, severity, path, message, start, end, cycle }: Analys
 }
 
 export function checkDraftSchema(draft: Draft, registries: WrongformKernel['registries'], enabled: ReadonlySet<string>,
-  tenantFunctions?: Awaited<ReturnType<typeof activeDraftFunctions>>): CheckIssue[] {
-  return inspectDraftSchema(draft, registries, enabled, tenantFunctions).issues
+  tenantFunctions?: Awaited<ReturnType<typeof activeDraftFunctions>>,
+  tenantValidators?: Awaited<ReturnType<typeof activeDraftValidators>>): CheckIssue[] {
+  return inspectDraftSchema(draft, registries, enabled, tenantFunctions, tenantValidators).issues
 }
 
 export function inspectDraftSchema(draft: Draft, registries: WrongformKernel['registries'], enabled: ReadonlySet<string>,
-  tenantFunctions?: Awaited<ReturnType<typeof activeDraftFunctions>>) {
+  tenantFunctions?: Awaited<ReturnType<typeof activeDraftFunctions>>,
+  tenantValidators?: Awaited<ReturnType<typeof activeDraftValidators>>) {
   const schema = structuredClone(draft)
   freezeSchema(schema)
   const fields = enabledFields(registries, enabled)
@@ -87,19 +90,27 @@ export function inspectDraftSchema(draft: Draft, registries: WrongformKernel['re
     for (const [index, rule] of (node.validations ?? []).entries()) {
       const path = ['nodes', node.id, 'validations', index]
       const validator = validators.get(rule.id)
-      if (!validator) {
+      const tenantScript = tenantValidators?.has(rule.id) ?? false
+      if (validator && tenantScript) {
+        issues.push({ code: 'validator.tenant_script_conflict', severity: 'error', path: [...path, 'id'],
+          message: 'A form validator and an installed plugin use the same name.' })
+        continue
+      }
+      const paramsSchema = tenantScript ? tenantValidatorParamsSchema : validator?.paramsSchema
+      if (!paramsSchema) {
         issues.push({ code: 'validator.unknown', severity: 'error', path: [...path, 'id'] })
         continue
       }
-      dependencies.add(validator.entry.pluginId)
-      if (validator.scope === 'repeat' && !repeated.has(node.id)) {
+      if (tenantScript) scripts.add(rule.id)
+      if (validator) dependencies.add(validator.entry.pluginId)
+      if (validator?.scope === 'repeat' && !repeated.has(node.id)) {
         issues.push({ code: 'validator.repeat_scope', severity: 'error', path: [...path, 'id'],
           message: 'Keep this rule inside a repeating group.' })
       }
       const params = rule.params ?? {}
       // Expression values are evaluated and checked by the runtime against their actual input.
       if (Object.values(params).some(value => typeof value === 'object' && value !== null && '$expr' in value && typeof value.$expr === 'string')) continue
-      const parsed = validator.paramsSchema.safeParse(params)
+      const parsed = paramsSchema.safeParse(params)
       if (!parsed.success) for (const issue of parsed.error.issues) {
         issues.push({ code: 'validator.params_invalid', severity: 'error',
           path: [...path, 'params', ...issue.path.map(segment => typeof segment === 'number' ? segment : String(segment))] })

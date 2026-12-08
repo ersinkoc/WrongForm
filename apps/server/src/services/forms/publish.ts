@@ -10,7 +10,7 @@ import { inspectDatasetBindings } from '../datasets/option-bindings.js'
 import { inspectFormMedia } from '../files/published-form-media.js'
 import { responseRetentionIssues } from '../gdpr/retention-policy.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
-import { activeDraftFunctions } from '../scripts/draft-functions.js'
+import { activeDraftFunctions, activeDraftValidators, referencedDraftValidators } from '../scripts/draft-functions.js'
 import type { FormScope } from './form-access.js'
 import { loadForm } from './form-records.js'
 
@@ -75,9 +75,12 @@ export async function publishForm(tx: OutboxTransaction, scope: FormScope, kerne
   const installations = await effectivePluginInstallations(tx, scope.tenantId)
   const enabled = new Set(installations.keys())
   const functions = await activeDraftFunctions(tx, scope.tenantId)
-  const { issues, dependencies, scripts } = inspectDraftSchema(schema, kernel.registries, enabled, functions)
-  const scriptLock = Object.fromEntries([...functions].flatMap(([name, definition]) =>
-    scripts.has(name) ? [[name, definition.revision] as const] : []))
+  const validators = referencedDraftValidators(schema).size > 0 ? await activeDraftValidators(tx, scope.tenantId) : undefined
+  const { issues, dependencies, scripts } = inspectDraftSchema(schema, kernel.registries, enabled, functions, validators)
+  const scriptLock = Object.fromEntries([...scripts].flatMap(name => {
+    const revision = functions.get(name)?.revision ?? validators?.get(name)
+    return revision ? [[name, revision] as const] : []
+  }))
   issues.push(...responseRetentionIssues(schema, maximumNewRuleDays))
   const pluginLock = resolvePluginLock(schema, dependencies, installations, issues)
   const media = await inspectFormMedia(tx, scope.tenantId, form.workspaceId, schema, true)
