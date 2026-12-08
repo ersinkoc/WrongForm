@@ -210,6 +210,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs API, worker and c
       expect(await ssoClosed).toEqual([expect.objectContaining({ code: 1008 })])
       await pool.query("UPDATE core.tenants SET security_policy = '{}'::jsonb WHERE id = $1", [tenantId])
 
+      const mfaEditor = connectRealtime(address.port ?? expect.unreachable('API port missing'), cookie, config.publicUrl)
+      await mfaEditor.open()
+      mfaEditor.send({ t: 'join', formId, sinceRev: 1 })
+      await mfaEditor.receive('joined').toMatchObject({ rev: 1 })
+      const mfaClosed = once(mfaEditor.socket, 'close', { signal: AbortSignal.timeout(5_000) })
+      await pool.query('UPDATE core.tenants SET security_policy = $2::jsonb WHERE id = $1',
+        [tenantId, { ...defaultTenantSecurityPolicy(12), mfa: 'required' }])
+      mfaEditor.send({ t: 'presence', formId, selection: [], view: 'design' })
+      expect(await mfaClosed).toEqual([expect.objectContaining({ code: 1008 })])
+      await pool.query("UPDATE core.tenants SET security_policy = '{}'::jsonb WHERE id = $1", [tenantId])
+
       const outbox = new Outbox(identityDatabase(pool, ['outbox']), new EventCatalog())
       const emit = (subject: string) => outbox.transaction({ tenantId: null, now: new Date(), requestId: newId('req'), actor: { kind: 'system' } },
         tx => tx.emit('plan.created', { name: 'Serve fixture' }, { subject: { type: 'plan', id: subject } }))
