@@ -21,6 +21,7 @@ import { inspectPartitionTargets } from './cli/partition-inspect.js'
 import { backfillAuditEventKeys } from './cli/partition-audit-keys.js'
 import { backfillOutboxEventKeys } from './cli/partition-outbox-keys.js'
 import { copyOutboxBatch, cutoverOutbox, outboxCutoverComplete, prepareOutboxShadow, verifyOutboxShadow } from './cli/partition-outbox-shadow.js'
+import { backfillSubmissionKeys, partitionSubmissionCursor } from './cli/partition-submission-keys.js'
 import { rotateResponseKey } from './cli/response-key-rotation.js'
 import { firstPartyCorePackages } from './core-packages.js'
 import { serveFromCli } from './serve-cli.js'
@@ -42,6 +43,7 @@ const partitionCopyOptions = connectionOptions.extend({
 const partitionEventOptions = partitionCopyOptions.extend({
   after: partitionEventCursor.exactOptional(),
 })
+const submissionKeyOptions = partitionCopyOptions.extend({ after: partitionSubmissionCursor.exactOptional() })
 const partitionTextCursorOptions = partitionCopyOptions.extend({ after: v.string().exactOptional() })
 const auditExportOptions = connectionOptions.extend({ tenant: v.union([tenantIdSchema, v.literal('platform')]) })
 const responseEncryptionOptions = v.object({ 'config-file': v.string().min(1), tenant: tenantIdSchema })
@@ -269,6 +271,20 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       const result = await withDatabase(driver, file,
         pool => platformDatabase(pool).withPlatform('migrations', tx => backfillAuditEventKeys(tx, limit, after)),
         error => installationFailure('Could not backfill audit event keys', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('backfill-submission-keys')
+    .describe('Populate one bounded batch of legacy response identities')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .option('--limit <count>', 'Maximum records to inspect, 1–500 (default 100)')
+    .option('--after <id>', 'Resume after the response ID returned as next')
+    .action(async ({ options }) => {
+      const parsed = submissionKeyOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('A database URL file and a valid optional batch and cursor are required', 'INVALID_OPTIONS')
+      const { 'database-url-file': file, limit = 100, after } = parsed.data
+      const result = await withDatabase(driver, file,
+        pool => platformDatabase(pool).withPlatform('migrations', tx => backfillSubmissionKeys(tx, limit, after)),
+        error => installationFailure('Could not backfill response identities', error))
       stdout.write(JSON.stringify(result) + '\n')
     })
   partitions.addCommand('prepare-outbox')

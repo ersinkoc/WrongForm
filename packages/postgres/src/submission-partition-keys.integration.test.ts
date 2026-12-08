@@ -1,7 +1,11 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { runInstallationCli } from './installation-cli-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('tracks only response identity and link fingerprints in the same transaction', { timeout: 20_000 }, async () => {
@@ -65,5 +69,62 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('tracks only response i
     await pool.query('DELETE FROM core.submission_key_fixture WHERE tenant_id = $1 AND submission_id = $2', [tenantId, submission])
     await database.withPlatform('migrations', tx => tx.query('DELETE FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submission]))
     expect(await keys()).toEqual([])
+  })
+})
+
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills historical response identities and retries safely while a credential changes', { timeout: 45_000 }, async () => {
+  await withTestDatabase(async ({ pool, url }) => {
+    await runCoreMigrations(pool)
+    const { database, tenantId, formId } = await seedRealtimeForm(pool, Buffer.alloc(32, 219))
+    const versionId = newId('fv')
+    const first = 'sub_' + '0'.repeat(25) + '1'
+    const second = 'sub_' + '0'.repeat(25) + '2'
+    const track = 'b'.repeat(64)
+    const created = new Date('2024-02-13T04:05:06Z')
+    const content = 'Private synthetic response content'
+    await pool.query(`
+      INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+      VALUES ($1, $2, $3, 1, $4::jsonb, 'fixture', '{}', 0, 'test')
+    `, [versionId, tenantId, formId, emptySchema('en')])
+    await database.withPlatform('migrations', async tx => {
+      await tx.query('ALTER TABLE core.submissions DISABLE TRIGGER submission_identity')
+      await tx.query(`
+        INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, values, meta, created_at)
+        VALUES ($1,$3,$4,$5,1,$6,'{}',$7), ($2,$3,$4,$5,2,$6,'{}',$7)
+      `, [first, second, tenantId, formId, versionId, { answer: content }, created])
+      await tx.query('ALTER TABLE core.submissions ENABLE TRIGGER submission_identity')
+    })
+    const signatures = () => pool.query(`
+      SELECT id, tracking_token_hash AS "trackingHash" FROM core.submission_keys WHERE tenant_id = $1 ORDER BY id
+    `, [tenantId])
+    const directory = await mkdtemp(join(tmpdir(), 'wf-submission-key-backfill-'))
+    const file = join(directory, 'connection')
+    const command = (...options: string[]) => runInstallationCli(['partitions', 'backfill-submission-keys', '--database-url-file', file, ...options])
+    try {
+      await writeFile(file, url, { mode: 0o600 })
+      await database.withPlatform('migrations', async tx => {
+        await tx.query('UPDATE core.submissions SET tracking_token_hash = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, first, track])
+        expect((await command('--limit', '1')).code).not.toBe(0)
+      })
+      expect(await signatures()).toEqual([{ id: first, trackingHash: track }])
+      const started = await command('--limit', '1')
+      expect(started.code, started.stderr).toBe(0)
+      expect(JSON.parse(started.stdout)).toEqual({ inspected: 1, inserted: 0, next: first })
+      const rest = await command('--after', first)
+      expect(rest.code, rest.stderr).toBe(0)
+      expect(JSON.parse(rest.stdout)).toEqual({ inspected: 1, inserted: 1, next: null })
+      expect(rest.stdout).not.toContain(content)
+      expect(rest.stdout).not.toContain(track)
+      expect(await signatures()).toEqual([{ id: first, trackingHash: track }, { id: second, trackingHash: null }])
+      expect(JSON.parse((await command()).stdout)).toEqual({ inspected: 2, inserted: 0, next: null })
+      expect(await pool.query('SELECT values FROM core.submissions WHERE tenant_id = $1 ORDER BY id', [tenantId]))
+        .toEqual([{ values: { answer: content } }, { values: { answer: content } }])
+      await database.withPlatform('migrations', tx => tx.query("UPDATE core.submission_keys SET created_at = '2000-01-01T00:00:00Z' WHERE id = $1", [second]))
+      const mismatch = await command('--after', first)
+      expect(mismatch.code).not.toBe(0)
+      expect(mismatch.stderr).toContain('partition.submission_key_conflict')
+      expect(mismatch.stderr).not.toContain(second)
+    } finally { await rm(directory, { recursive: true, force: true }) }
   })
 })

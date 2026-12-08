@@ -853,7 +853,7 @@ Yanıt olayının bölümden bağımsız benzersiz kimliği `core.submission_eve
 
 Webhook teslimat kimliği ve kuruluş başvurusu `core.webhook_delivery_keys` tablosunda korunur. Uç ve olay başına yalnız ilk teslimat tekildir. Yeniden teslimatlar ayrı kimlik alır ve teslim durumu dizine yazılmaz. Bkz. [ADR 0937](../adr/0937-webhook-delivery-partition-identities.md).
 
-Yanıtın kimliği, kuruluş başvurusu, form numarası ile varsa düzenleme ve takip özetleri `core.submission_keys` tablosunda tekil saklanır. Kimlik güncellemeleri ve kaldırmalar yanıtla aynı işlemde yansır. Bkz. [ADR 0936](../adr/0936-submission-partition-identities.md).
+Yanıtın kimliği, kuruluş başvurusu, form numarası ile varsa düzenleme ve takip özetleri `core.submission_keys` tablosunda tekil saklanır. Kimlik güncellemeleri ve kaldırmalar yanıtla aynı işlemde yansır. Kurulum operatörü eski kayıtların kimliklerini `wrongform partitions backfill-submission-keys --database-url-file <yol> [--limit <sayı>] [--after <kimlik>]` ile 1–500 satırlık işlemlerde doldurur. Komut yanıt içeriğini okumaz. Bkz. [ADR 0936](../adr/0936-submission-partition-identities.md).
 
 Denetim kaydı kimliği `core.audit_log_event_keys` tablosunda korunur. Kayıt kimliği ile varsa kaynak olay kimliği küresel olarak tekildir. Platform kayıtları boş kuruluş kapsamındaki sıra anahtarını paylaşır. Yeni kimlik ve denetim zinciri aynı işlemde tamamlanır. Kurulum operatörü eski kayıtları `wrongform partitions backfill-audit-keys --database-url-file <yol> [--limit <sayı>] [--after <kimlik>]` ile 1–500 satırlık işlemlerde hazırlar. İşlem denetim satırlarına ve zincire yazmaz. Bkz. [ADR 0935](../adr/0935-audit-partition-identities.md).
 
