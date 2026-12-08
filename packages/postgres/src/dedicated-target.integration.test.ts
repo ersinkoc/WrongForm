@@ -3,9 +3,9 @@ import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, inspectTenantDatabaseTarget, newId, runCoreMigrations, runMigrations } from '@wrongform/kernel'
-import type { DatabasePool } from '@wrongform/kernel'
-import { readPublishedTenantScripts } from '@wrongform/server'
+import { copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, createIdentitySessions, createTenantContentReader, createWrongformKernel, emptySchema, inspectTenantDatabaseTarget, newId, runCoreMigrations, runMigrations } from '@wrongform/kernel'
+import type { DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
+import { createFormRoutes, createHttpApp, createSessionAuthenticator, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
@@ -356,6 +356,64 @@ async function seedRecipientCopy(source: DatabasePool, tenant: string, other: st
       VALUES ($2,$1,$3,'task_assigned','move-task'),($4,$1,$3,'task_reminded','move-task')`, [tenant, digestItem, digest, newId('evt')])
   })
   return { owner, member, thread, digestItem }
+}
+
+async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabasePool, target: DatabasePool, tenant: string, shared: string,
+  targets: WrongformConfig['databaseTargets']) {
+  const [actor, role, sharedRole, form, sharedForm] = [newId('usr'), newId('rol'), newId('rol'), newId('frm'), newId('frm')]
+  const [workspace, sharedWorkspace] = [newId('ws'), newId('ws')]
+  const insertForm = async (database: DatabasePool, tenantId: string, workspaceId: string, formId: string, title: string) => {
+    await database.query('INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($2,$1,$3)', [tenantId, workspaceId, title])
+    await database.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+      VALUES ($2,$1,$3,'routing-fixture',$4,'draft',$5::jsonb,$6)`, [tenantId, formId, workspaceId, title, emptySchema('en'), actor])
+  }
+  await source.query("INSERT INTO core.users (id,email,name) VALUES ($1,'routed-form-reader@example.test','Route reader')", [actor])
+  await source.query(`INSERT INTO core.roles (id,tenant_id,key,name,permissions) VALUES
+    ($2,$1,'route-reader','Route reader',ARRAY['forms:read']),($4,$3,'route-reader','Route reader',ARRAY['forms:read'])`, [tenant, role, shared, sharedRole])
+  await source.query(`INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES
+    ($2,$1,$3,$4,'active'),($6,$5,$3,$7,'active')`, [tenant, newId('mem'), actor, role, shared, newId('mem'), sharedRole])
+  await insertForm(source, tenant, workspace, form, 'Routing fixture source')
+  await insertForm(source, shared, sharedWorkspace, sharedForm, 'Routing fixture shared')
+  await insertForm(target, tenant, workspace, form, 'Routing fixture dedicated')
+
+  const kernel = await createWrongformKernel({ directory: process.cwd(), database: primary, plugins: [], hookLogger: { warn() {}, error() {} } })
+  const reader = createTenantContentReader(primary, targets, postgresDriver)
+  const missingTarget = createTenantContentReader(primary, {}, postgresDriver)
+  try {
+    const sessions = createIdentitySessions(primary, { masterKey: randomBytes(32) })
+    const sessionCookie = async (tenantId: string) => {
+      const session = await sessions.issue(actor, { mfaSatisfied: false })
+      await sessions.switchTenant(session, tenantId)
+      return sessionCookies(session).map(value => value.split(';', 1)[0]).join('; ')
+    }
+    const [cookie, sharedCookie] = await Promise.all([sessionCookie(tenant), sessionCookie(shared)])
+    const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected kernel authorization')
+    const application = (contentReader: typeof reader) => createHttpApp({
+      version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+      security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+      routes: createFormRoutes(kernel, contentReader),
+    })
+    const app = application(reader)
+    const get = (path: string, session = cookie, server = app) => server.fetch(new Request('https://wrongform.example.test' + path, { headers: { cookie: session } }))
+    const path = '/api/v1/forms/' + form
+    expect(await (await get(path)).json()).toMatchObject({ title: 'Routing fixture source' })
+
+    // Both databases are disposable. Live assignment is exercised here with an explicit fixture update.
+    await source.query("UPDATE core.tenants SET db_target = 'dedicated:tenant-a' WHERE id = $1", [tenant])
+    const staged = await get(path)
+    expect(staged.status).toBe(503)
+    expect(await staged.json()).toMatchObject({ code: 'db.tenant_target_unavailable' })
+    await target.query("UPDATE core.tenants SET status = 'active' WHERE id = $1", [tenant])
+    expect(await (await get(path)).json()).toMatchObject({ title: 'Routing fixture dedicated' })
+    expect(await (await get('/api/v1/forms?q=Routing%20fixture')).json()).toMatchObject({ items: [{ id: form, title: 'Routing fixture dedicated' }] })
+    expect(await (await get('/api/v1/forms/' + sharedForm, sharedCookie)).json()).toMatchObject({ title: 'Routing fixture shared' })
+    expect((await get(path, sharedCookie)).status).toBe(404)
+    expect((await get(path, cookie, application(missingTarget))).status).toBe(503)
+    await source.query("UPDATE core.roles SET permissions = '{}' WHERE tenant_id = $1 AND id = $2", [tenant, role])
+    expect((await get(path)).status).toBe(403)
+  } finally {
+    await Promise.all([reader.close(), missingTarget.close(), kernel.stop()])
+  }
 }
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores only one physical database owner and keeps the record private to the platform role', async () => {
@@ -1153,6 +1211,8 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       expect(foreignVerification.stderr).toContain('"plugin_antiabuse.move_fixture"')
       await dedicatedInstaller.query('DELETE FROM plugin_antiabuse.move_fixture WHERE tenant_id = $1', [other])
       expect((await verifyCopy()).stdout).toBe(verified.stdout)
+      await installer.query("UPDATE core.tenants SET db_target = 'shared' WHERE id = $1 AND db_target = 'dedicated:tenant-a'", [separate])
+      await exerciseRoutedFormReads(primary, installer, dedicatedInstaller, winner, other, targets)
     } finally { await primary.close() }
   } finally {
     await Promise.all([installer.close(), dedicatedInstaller.close(), rm(directory, { recursive: true, force: true })])

@@ -1,0 +1,95 @@
+import { beforeEach, expect, test, vi } from 'vitest'
+import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor } from './pools.js'
+import { openDedicatedDatabaseTarget } from './routing.js'
+import { createTenantContentReader } from './tenant-content-reader.js'
+
+vi.mock('./routing.js', async importOriginal => ({
+  ...await importOriginal<typeof import('./routing.js')>(),
+  openDedicatedDatabaseTarget: vi.fn(),
+}))
+
+const tenant = 'tnt_00000000000000000000000000'
+const other = 'tnt_00000000000000000000000001'
+const driver = vi.fn<DatabaseDriver>()
+const authority = (dbTarget: string): SqlExecutor => ({ query: async () => [{ db_target: dbTarget }] })
+
+function fixture(owner = tenant, status = 'active') {
+  const close = vi.fn(async () => {})
+  const closeInstaller = vi.fn(async () => {})
+  const sql: SqlExecutor = { query: async () => [{ status }] }
+  const snapshot = vi.fn()
+  const database: DatabasePools = {
+    withTenant: async (id, run, options) => {
+      snapshot(id, options)
+      return run(sql)
+    },
+    withPlatform: async (_operation, run) => run({ query: async statement =>
+      statement.includes('to_regclass') ? [{ present: true }] : [{ tenant_id: owner, target_ref: 'tenant-a' }] }),
+    close,
+  }
+  const installation: DatabasePool = { ...sql, transaction: async run => run(sql), close: closeInstaller }
+  vi.mocked(openDedicatedDatabaseTarget).mockResolvedValue({ installation, database })
+  return { database, sql, close, closeInstaller, snapshot }
+}
+
+beforeEach(() => { vi.mocked(openDedicatedDatabaseTarget).mockReset() })
+
+test('uses the existing shared transaction and opens no dedicated pool', async () => {
+  const { database } = fixture()
+  const router = createTenantContentReader(database, undefined, driver)
+  const primary = authority('shared')
+  await expect(router.read(tenant, primary, async tx => tx === primary)).resolves.toBe(true)
+  expect(openDedicatedDatabaseTarget).not.toHaveBeenCalled()
+  await router.close()
+})
+
+test('coalesces target pool startup and checks each read in a tenant snapshot', async () => {
+  const { database, sql, close, closeInstaller, snapshot } = fixture()
+  const router = createTenantContentReader(database, undefined, driver)
+  const read = () => router.read(tenant, authority('dedicated:tenant-a'), async tx => tx === sql)
+  await expect(Promise.all([read(), read()])).resolves.toEqual([true, true])
+  expect(openDedicatedDatabaseTarget).toHaveBeenCalledOnce()
+  expect(closeInstaller).toHaveBeenCalledOnce()
+  expect(snapshot.mock.calls).toEqual([[tenant, { snapshot: true }], [tenant, { snapshot: true }]])
+  await Promise.all([router.close(), router.close()])
+  expect(close).toHaveBeenCalledOnce()
+  await expect(read()).rejects.toMatchObject({ code: 'db.tenant_target_unavailable' })
+})
+
+test.each([{ owner: other, status: 'active' }, { owner: tenant, status: 'suspended' }])(
+  'fails closed for an incorrect owner or a suspended target', async ({ owner, status }) => {
+    const { database } = fixture(owner, status)
+    const router = createTenantContentReader(database, undefined, driver)
+    const read = vi.fn()
+    await expect(router.read(tenant, authority('dedicated:tenant-a'), read)).rejects.toMatchObject({ code: 'db.tenant_target_unavailable' })
+    expect(read).not.toHaveBeenCalled()
+    await router.close()
+  },
+)
+
+test('retries a failed target connection and preserves errors from the content operation', async () => {
+  const { database } = fixture()
+  vi.mocked(openDedicatedDatabaseTarget).mockRejectedValueOnce(new Error('Unavailable target'))
+  const router = createTenantContentReader(database, undefined, driver)
+  const primary = authority('dedicated:tenant-a')
+  const read = vi.fn().mockResolvedValueOnce('restored')
+  await expect(router.read(tenant, primary, read)).rejects.toMatchObject({ code: 'db.tenant_target_unavailable' })
+  await expect(router.read(tenant, primary, read)).resolves.toBe('restored')
+  const applicationError = new Error('Rejected content operation')
+  await expect(router.read(tenant, primary, async () => { throw applicationError })).rejects.toBe(applicationError)
+  await router.close()
+})
+
+test('prevents a pending primary lookup from opening a pool after shutdown', async () => {
+  const { database } = fixture()
+  const router = createTenantContentReader(database, undefined, driver)
+  let release = () => {}
+  const pending = new Promise<Awaited<ReturnType<SqlExecutor['query']>>>(resolve => {
+    release = () => resolve([{ db_target: 'dedicated:tenant-a' }])
+  })
+  const read = router.read(tenant, { query: () => pending }, vi.fn())
+  await router.close()
+  release()
+  await expect(read).rejects.toMatchObject({ code: 'db.tenant_target_unavailable' })
+  expect(openDedicatedDatabaseTarget).not.toHaveBeenCalled()
+})

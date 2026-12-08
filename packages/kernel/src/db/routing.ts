@@ -25,7 +25,7 @@ import { copyWorkflowContent } from './tenant-move-workflows.js'
 import { tenantIdSchema } from './tenant.js'
 
 export const databaseTargetRefSchema = v.string().regex(/^[a-z][a-z0-9-]{0,62}$/u)
-const dedicatedPrefix = 'dedicated:'
+export const dedicatedPrefix = 'dedicated:'
 const probeTenant = 'tnt_00000000000000000000000000'
 const migrationLedgerSchema = v.array(v.strictObject({
   owner: v.string(), name: v.string(), checksum: v.string(),
@@ -54,7 +54,7 @@ async function hasDedicatedDatabaseOwnerTable(sql: SqlExecutor) {
   return record?.present === true
 }
 
-async function requireDedicatedDatabaseOwnerTable(sql: SqlExecutor) {
+export async function requireDedicatedDatabaseOwnerTable(sql: SqlExecutor) {
   if (!await hasDedicatedDatabaseOwnerTable(sql)) {
     throw new WfError('db.tenant_target_unprepared', 'The dedicated database migrations must be applied first')
   }
@@ -68,7 +68,7 @@ async function checkDedicatedDatabaseOwner(sql: SqlExecutor, tenantId: string, r
   return owner !== undefined
 }
 
-async function requireDedicatedDatabaseOwner(sql: SqlExecutor, tenantId: string, reference: string, options?: { readonly lock: true }) {
+export async function requireDedicatedDatabaseOwner(sql: SqlExecutor, tenantId: string, reference: string, options?: { readonly lock: true }) {
   if (!await checkDedicatedDatabaseOwner(sql, tenantId, reference, options)) {
     throw new WfError('db.tenant_target_unreserved', 'The dedicated database must be reserved for this tenant')
   }
@@ -311,9 +311,8 @@ export async function verifyTenantDatabaseCopy(primary: DatabasePools, tenantId:
     }))
 }
 
-export async function withDedicatedDatabaseTarget<T>(primary: DatabasePools, reference: string,
-  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver,
-  run: (installation: DatabasePool, database: DatabasePools) => Promise<T>): Promise<T> {
+export async function openDedicatedDatabaseTarget(primary: DatabasePools, reference: string,
+  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
   if (!databaseTargetRefSchema.safeParse(reference).success) {
     throw new WfError('db.tenant_target_invalid', 'The tenant database target is invalid')
   }
@@ -332,8 +331,18 @@ export async function withDedicatedDatabaseTarget<T>(primary: DatabasePools, ref
         throw new WfError('db.tenant_target_shared', 'The dedicated tenant target must use a different database')
       }
     }))
-    return await run(installation, pools)
-  } finally {
+    return { installation, database: pools }
+  } catch (error) {
     try { await dedicated?.close() } finally { await installation.close() }
+    throw error
+  }
+}
+
+export async function withDedicatedDatabaseTarget<T>(primary: DatabasePools, reference: string,
+  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver,
+  run: (installation: DatabasePool, database: DatabasePools) => Promise<T>): Promise<T> {
+  const { installation, database } = await openDedicatedDatabaseTarget(primary, reference, targets, driver)
+  try { return await run(installation, database) } finally {
+    try { await database.close() } finally { await installation.close() }
   }
 }

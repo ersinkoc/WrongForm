@@ -1890,6 +1890,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Yalnız hazırlanmış ve doğrulanmış hedefte, aynı migration kayıtlarıyla salt okunur anlık görüntüler karşılaştırılır. Bütün çekirdek ve eklenti kuruluş tabloları sınırlı sayfalarda denetlenir. Çıktı satır sayılarını gösterir. Okunamayan tablo, eksik satır, aynı sayıda değişik içerik ve hedefte başka kuruluş verisi başarısız olur. Hazırlanmış hedefin kimlik başvuruları hesap bağlantısı olmadan karşılaştırılır.
 - PostgreSQL provası 67 çekirdek ve iki eklenti tablosunu eşleştirdi. Okunamayan tablo, eksik veya değişik satır ve yabancı kuruluş verisi doğru tablo adıyla bildirildi. `pnpm verify --maxWorkers=2` 2.880 testle geçti.
 
+### P7-T13w — Form okumalarını kuruluşun atanmış veritabanına yönlendir
+- [x] Durum
+- Bağımlılık: P7-T13a, P7-T13b, P7-T13d, P7-T13i
+- Referans: §2.7, `01 §3`, `07 §4.4`, ADR 0993
+- Dosyalar: çekirdek çalışma zamanı yönlendiricisi, sunucu bağlantı yaşam döngüsü, form okumaları ve PostgreSQL sınaması
+- Kabul kriterleri: Form ve çalışma alanı okumaları yetkiyi birincilde denetler. Birincilde `shared` olan kuruluş aynı yoldan çalışır. `dedicated:<ref>` atanmış kuruluşta doğrulanmış havuz yeniden kullanılır. Hedefin sahibi ve etkin kuruluş satırı doğruysa yalnız o hedefin kapsamlı verisi okunur. Yanlış, hazırlık durumundaki, kapalı veya tanımsız hedefler `503` döner. Süreç açtığı havuzları kapatır. Canlı atamayı geçiş görevi etkinleştirir.
+- İki PostgreSQL veritabanındaki HTTP provası ortak ve özel kuruluş okumalarını ayırdı. Hazırlık veya tanımsız hedef 503, eksik izin 403 döndü. Kurulum komutu ve ortak form regresyonları geçti. `pnpm verify --maxWorkers=2` 2.886 testle geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { can, WfError } from '@wrongform/kernel'
-import type { WrongformKernel } from '@wrongform/kernel'
+import type { SqlExecutor, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import {
   createFormSchema, duplicateFormSchema, formIdSchema, formListRecordSchema, formMetadataSchema, formStatusSchema, formsPageSchema, formWorkspaceOptionSchema,
   formWorkspaceOptionsSchema, readableFormWorkspaceSchema, readableFormWorkspacesSchema, updateFormSchema,
@@ -19,6 +19,7 @@ import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.j
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
 import { blocksManualRemoval, legalHoldConflict } from '../legal-hold/removal.js'
 import { allowedFormWorkspaces, requireFormWorkspace, withFormScope } from './form-access.js'
+import type { FormScope } from './form-access.js'
 import { formColumns, formTag, insertForm, insertNamedDraft, loadForm, readForm, updateForm } from './form-records.js'
 
 const collectionPath = '/api/v1/forms'
@@ -36,8 +37,10 @@ const noStore = { 'Cache-Control': 'no-store' }
 
 type FormKernel = TenantManagementKernel & Pick<WrongformKernel, 'hooks' | 'registries' | 'enabledTenantPlugins'>
 
-export function createFormRoutes(kernel: FormKernel): readonly HttpRoute[] {
+export function createFormRoutes(kernel: FormKernel, reader?: Pick<TenantContentReader, 'read'>): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
+  const read = <Value,>(run: (tx: SqlExecutor, scope: FormScope) => Promise<Value>) =>
+    withScope((primary, scope) => reader ? reader.read(scope.tenantId, primary, tx => run(tx, scope)) : run(primary, scope))
   return [{
     path: collectionPath, method: 'get', operationId: 'listForms', summary: 'List readable forms',
     authentication: 'required', parameters: filters, responses: { 200: { description: 'Forms page', schema: formsPageSchema } },
@@ -47,7 +50,7 @@ export function createFormRoutes(kernel: FormKernel): readonly HttpRoute[] {
       const workspaceId = searchParams.get('workspaceId')
       const status = searchParams.get('status')
       const query = searchParams.get('q')?.trim() || null
-      const rows = await withScope(async (tx, scope) => {
+      const rows = await read(async (tx, scope) => {
         if (workspaceId !== null) await requireFormWorkspace(tx, scope, 'forms:read', workspaceId)
         return tx.query(`
           SELECT ${formColumns}, v.version AS "currentVersion" FROM core.forms f
@@ -71,7 +74,7 @@ export function createFormRoutes(kernel: FormKernel): readonly HttpRoute[] {
     responses: { 200: { description: 'Workspace options page', schema: formWorkspaceOptionsSchema } },
     async handler({ request }) {
       const { limit, after } = pagination(request, workspacesCollection, workspaceIdSchema)
-      const rows = await withScope((tx, scope) => tx.query(`
+      const rows = await read((tx, scope) => tx.query(`
         SELECT id, name FROM core.workspaces WHERE tenant_id = $1 AND archived_at IS NULL
           AND ($2::text[] IS NULL OR id = ANY($2)) AND ($3::text IS NULL OR id > $3)
         ORDER BY id LIMIT $4
@@ -85,7 +88,7 @@ export function createFormRoutes(kernel: FormKernel): readonly HttpRoute[] {
     responses: { 200: { description: 'Readable workspace page', schema: readableFormWorkspacesSchema } },
     async handler({ request }) {
       const { limit, after } = pagination(request, readableWorkspacesCollection, workspaceIdSchema)
-      const rows = await withScope((tx, scope) => tx.query(`
+      const rows = await read((tx, scope) => tx.query(`
         SELECT w.id, w.name, p.id AS "parentId" FROM core.workspaces w
         LEFT JOIN core.workspaces p ON p.tenant_id = w.tenant_id AND p.id = w.parent_id AND p.archived_at IS NULL
           AND ($2::text[] IS NULL OR p.id = ANY($2))
@@ -153,7 +156,7 @@ export function createFormRoutes(kernel: FormKernel): readonly HttpRoute[] {
     async handler({ request, params }) {
       const { limit, after } = pagination(request, 'form-themes', themeIdSchema)
       const id = formIdSchema.parse(params.id)
-      const result = await withScope(async (tx, scope) => {
+      const result = await read(async (tx, scope) => {
         const { themeId } = await loadForm(tx, scope, id, 'forms:edit')
         const rows = await tx.query(`
           SELECT id, name FROM core.themes WHERE tenant_id = $1 AND archived_at IS NULL
@@ -173,7 +176,7 @@ export function createFormRoutes(kernel: FormKernel): readonly HttpRoute[] {
     responses: { 200: { description: 'Form metadata', schema: formMetadataSchema, headers: etagHeader } },
     async handler({ params }) {
       const id = formIdSchema.parse(params.id)
-      const form = await withScope((tx, scope) => loadForm(tx, scope, id, 'forms:read'))
+      const form = await read((tx, scope) => loadForm(tx, scope, id, 'forms:read'))
       return jsonResponse(form, 200, { ...noStore, ETag: formTag(form) })
     },
   }, jsonBodyRoute({

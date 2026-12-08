@@ -3,8 +3,8 @@ import { readFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { stdout } from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { createDatabasePools, createJsonLogWriter, loadWrongformConfig, opaqueTokenSchema, verifyDatabaseTarget, WfError } from '@wrongform/kernel'
-import type { DatabaseDriver, DatabasePools, SubscribeOutbox, WrongformConfig } from '@wrongform/kernel'
+import { createDatabasePools, createJsonLogWriter, createTenantContentReader, loadWrongformConfig, opaqueTokenSchema, verifyDatabaseTarget, WfError } from '@wrongform/kernel'
+import type { DatabaseDriver, DatabasePools, SubscribeOutbox, TenantContentReader, WrongformConfig } from '@wrongform/kernel'
 import { startConfiguredServer } from './configured-server.js'
 import type { ConfiguredServerOptions } from './configured-server.js'
 import { firstPartyCorePackages } from './core-packages.js'
@@ -72,16 +72,20 @@ async function start(infrastructure: CliInfrastructure, installationUrl: string,
   const logWriter = createJsonLogWriter()
   const installationPool = infrastructure.driver({ url: installationUrl, max: 1 })
   let database: DatabasePools | undefined
+  let tenantContent: TenantContentReader | undefined
   let queue: ReturnType<CliInfrastructure['queue']>
   let subscribe: SubscribeOutbox
   const close = async () => {
-    try { await database?.close() } finally { await installationPool.close() }
+    try { await tenantContent?.close() } finally {
+      try { await database?.close() } finally { await installationPool.close() }
+    }
   }
   try {
     database = await createDatabasePools(config.database, infrastructure.driver)
     signal.throwIfAborted()
     await verifyDatabaseTarget(installationPool, database)
     signal.throwIfAborted()
+    if (http) tenantContent = createTenantContentReader(database, config.databaseTargets, infrastructure.driver)
     subscribe = infrastructure.subscribe(platformUrl)
     queue = infrastructure.queue(platformUrl, () => logWriter.error({}, 'WrongForm PostgreSQL queue error'))
   } catch (error) {
@@ -91,6 +95,7 @@ async function start(infrastructure: CliInfrastructure, installationUrl: string,
   return startConfiguredServer({ config, directory, database, installationPool, queue, subscribe,
     ...(http && infrastructure.realtime && { realtime: infrastructure.realtime(platformUrl) }),
     ...(http && { http }), corePackages: firstPartyCorePackages(),
+    ...(tenantContent && { tenantContent }),
     ...extra,
     closeInfrastructure: async () => { try { await queue.close() } finally { await close() } },
     logWriter, hookLogger: logWriter,

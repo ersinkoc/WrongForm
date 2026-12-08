@@ -57,6 +57,8 @@ export type { ClientPluginBundle, PluginDiscovery, PluginDiscoveryOptions } from
 export * from './hooks/catalog.js'
 export * from './hooks/pipeline.js'
 export * from './db/pools.js'
+export { createTenantContentReader } from './db/tenant-content-reader.js'
+export type { TenantContentReader } from './db/tenant-content-reader.js'
 export { copyTenantArchives, copyTenantCollaboration, copyTenantDatasets, copyTenantDigitization, copyTenantEvents, copyTenantFiles, copyTenantForms, copyTenantPluginStorage, copyTenantRecipientState, copyTenantResponses, copyTenantRetention, copyTenantScripts, copyTenantWebhooks, copyTenantWorkflows, databaseTargetRefSchema, inspectTenantDatabaseTarget, preflightTenantDatabaseMove, reserveTenantDatabaseTarget, verifyDatabaseTarget, verifyTenantDatabaseCopy, withDedicatedDatabaseTarget } from './db/routing.js'
 export type { TenantMoveRelation } from './db/tenant-move-inventory.js'
 export { appendAudit } from './db/audit.js'

@@ -6,7 +6,7 @@ import {
 } from '@wrongform/kernel'
 import type {
   ClamAvScan, CronScheduleClock, DatabasePool, DatabasePools, FormProofFactory, FormSubmissionGuard, HookLogger, InspectableJobQueue, MigrationResult, PluginJobQueue, SubscribeOutbox,
-  TransactionalJobQueue, WorkerJobQueue, WrongformConfig, WrongformKernel, WrongformKernelOptions,
+  TenantContentReader, TransactionalJobQueue, WorkerJobQueue, WrongformConfig, WrongformKernel, WrongformKernelOptions,
 } from '@wrongform/kernel'
 import { createAuditRoute, createAuditVerificationRoute } from './api/audit.js'
 import { createAuditChecksRoute, startNightlyAuditWorker } from './services/audit/nightly.js'
@@ -222,6 +222,7 @@ export interface ConfiguredServerOptions {
   readonly config: unknown
   readonly directory: string
   readonly database: DatabasePools
+  readonly tenantContent?: TenantContentReader
   readonly installationPool: DatabasePool
   readonly queue: ConfiguredQueue
   readonly subscribe: SubscribeOutbox
@@ -606,7 +607,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createSamlLoginRoutes({ publicUrl: config.publicUrl, database, kernel, sessions, tenantNetwork, tenantSso, secretKeys }),
           ...createTenantWebhookRoutes(kernel), ...createWebhookDeliveryRoutes(kernel), ...createThemeRoutes(kernel),
           ...createTenantDomainRoutes(kernel, new URL(config.publicUrl)), ...createDatasetRoutes(kernel), ...createDatasetRowRoutes(kernel), createAuditRoute(kernel), createAuditVerificationRoute(kernel), createAuditChecksRoute(database),
-          ...createFormRoutes(kernel), ...createWorkflowDefinitionRoutes(kernel), createWorkflowSimulationRoute(kernel), createWorkflowCatalogueRoute(kernel), createWorkflowMemberRoute(kernel), ...createResponseWorkflowRoutes(kernel),
+          ...createFormRoutes(kernel, options.tenantContent), ...createWorkflowDefinitionRoutes(kernel), createWorkflowSimulationRoute(kernel), createWorkflowCatalogueRoute(kernel), createWorkflowMemberRoute(kernel), ...createResponseWorkflowRoutes(kernel),
           ...createWorkflowNotificationRoutes(kernel), ...createWorkflowNotificationPreferencesRoutes(database, kernel.requests), createWorkflowTaskListRoute(kernel), createWorkflowTaskDecisionRoute(kernel, invokeWorkflowStep, database, responseValues), createWorkflowBatchApprovalRoute(kernel, invokeWorkflowStep), ...createWorkflowDelegationRoutes(kernel), createSubmissionListRoute(kernel, database), createSubmissionDetailRoute(kernel, responseValues), createSubmissionMetadataRoute(kernel, database, responseValues),
           createSubmissionAnalysisPreviewRoute(kernel, tenantAi, storage), createSubmissionInsightsRoute(kernel), createSubmissionExtractionInsightRoute(kernel),
           createSubmissionRemovalRoute(kernel), createSubmissionEditContextRoute(kernel, responseValues), createSubmissionEditOptionsRoute(kernel, responseValues), createSubmissionNoteRoute(kernel), createSubmissionNoteMentionsRoute(kernel), createSubmissionNotificationsRoute(kernel),

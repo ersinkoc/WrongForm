@@ -424,6 +424,8 @@ Yönetim uygulaması planları `/admin/platform/plans`, tenant'ları `/admin/pla
 | `GET /api/v1/templates/:id` | `forms:read` | Okunabilir şablon özeti ve form şeması |
 | `GET /api/v1/registry` | `forms:read` | Tenant'ta etkin alan tipleri, validator'lar, fonksiyonlar, bloklar ve varsa `lintPlugins` (builder açılışında) |
 
+Form listesi, form üstverisi ve çalışma alanı ile tema seçenekleri birincildeki yetki denetiminden sonra kuruluşun atanmış veritabanından okunur. Özel veritabanının doğrulaması başarısız olursa istek `503 db.tenant_target_unavailable` döner. Bkz. [ADR 0993](../adr/0993-route-tenant-content-by-canonical-placement.md).
+
 `GET /api/v1/forms/:id/comments` ilgili formun kök yorumlarını sayfalar. `parentId` verilirse yalnız o kökün yanıtları döner. `POST` `{ body, anchor?: { nodeId } | { pageId } | null }` veya `{ body, parentId }` alır. Metin kırpıldıktan sonra 1–8.000 karakterdir. Form erişimi ve `forms:comment` yetkisi birlikte denetlenir. Kökün bağlamı canlı taslakta bulunmalıdır. Yanıt kökün kayıtlı bağlamını alır. Oluşturma `Idempotency-Key` destekler.
 
 Okuma yetkili `GET /api/v1/forms/:id/comments/counts`, `{ total, nodes }` döndürür. Yalnız açık kök yorumlar sayılır. `nodes` alan kimliklerine göre sayı taşır. Gövde ve yazar bilgisi bu yanıta girmez. Bkz. [ADR 0258](../adr/0258-builder-comment-panel.md).
