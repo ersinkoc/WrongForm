@@ -230,6 +230,7 @@ const coreFiles = [
   '0161_workflow_condition_script_lock.sql',
   '0162_webhook_partition_cutover.sql',
   '0163_submission_partition_cutover.sql', '0164_magic_login_destination.sql',
+  '0165_tenant_database_target.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

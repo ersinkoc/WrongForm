@@ -724,6 +724,8 @@ ALTER TABLE core.form_versions ADD COLUMN script_lock jsonb NOT NULL DEFAULT '{}
   -- tenant.<ad> anahtarı { id, version, sourceHash } ile değişmez fonksiyon sürümünü işaretler
 ```
 
+`db_target` birincilde tutulur. `dedicated:<ref>` biçimindeki `ref`, küçük harfle başlayan ve en fazla 63 küçük ASCII harf, rakam veya tire içeren kurulum tanımıdır. Bir tanım bir kuruluşa ayrılır. Tenant işlem rolü hedefi değiştiremez. Bkz. [ADR 0964](../adr/0964-dedicated-tenant-target-metadata.md).
+
 Yeni form yayını, denetim sırasında kullanılan etkin kuruluş fonksiyonlarının `tenant.<ad>` → `{ id, version, sourceHash }` eşlemesini `script_lock` içinde saklar. Etkin sürüm daha sonra değişse de önceki yayının eşlemesi korunur. Kuruluş alan doğrulayıcısı aynı kilitte `tenant/<ad>` anahtarını kullanır. Kaynağın türü kimlik, sürüm, kuruluş ve özetle birlikte doğrulanır. Bkz. [ADR 0930](../adr/0930-published-tenant-validator-lock.md).
 
 `core.legal_holds` aynı kuruluşta mevcut form ya da gönderi için tek açık saklama kilidi tutar. Bırakma bilgisi aktör ve zamanı birlikte kaydeder. Serbest bırakılmış kayıtlar hedefin gelecekteki yaşam döngüsünden bağımsız geçmişte kalır. Bkz. [ADR 0900](../adr/0900-tenant-legal-hold-storage.md).

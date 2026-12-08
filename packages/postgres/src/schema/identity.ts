@@ -22,11 +22,14 @@ export const tenants = core.table('tenants', {
   revision: bigint('revision', { mode: 'bigint' }).notNull().default(1n),
   securityPolicy: jsonObject('security_policy').notNull().default({}),
   responseRetentionMinDays: bigint('response_retention_min_days', { mode: 'bigint' }),
+  dbTarget: text('db_target').notNull().default('shared'),
 }, table => [
   check('tenants_security_policy_object_check', sql`jsonb_typeof(${table.securityPolicy}) = 'object'`),
   check('tenants_response_retention_min_days_check', sql`${table.responseRetentionMinDays} BETWEEN 1 AND 9007199254740991`),
   check('tenants_slug_check', sql`${table.slug} ~ '^[a-z0-9][a-z0-9-]{1,47}$'`),
   check('tenants_status_check', sql`${table.status} IN ('active', 'suspended', 'deleted')`),
+  check('tenants_db_target_format', sql`${table.dbTarget} = 'shared' OR ${table.dbTarget} ~ '^dedicated:[a-z][a-z0-9-]{0,62}$'`),
+  uniqueIndex('tenants_dedicated_db_target_key').on(table.dbTarget).where(sql`${table.dbTarget} <> 'shared'`),
   tenantPolicy(table.id),
 ]).enableRLS()
 

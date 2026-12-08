@@ -1702,6 +1702,13 @@ Fiziksel replika provası `bash deploy/smoke-read-replica.sh` ile iki geçici Po
 - İş: hedef yönlendirme, çoklu hedef migration, hedef başına dağıtıcı, taşıma aracı.
 - Kabul kriterleri: Özel DB'deki tenant ile paylaşılan DB'deki tenant aynı kurulumda tam E2E paketini geçer.
 
+### P7-T13a — Kuruluşun veritabanı hedefini birincilde sakla
+- [ ] Durum
+- Bağımlılık: P7-T12
+- Referans: §2.7, 03 §9.1, ADR 0964
+- Dosyalar: çekirdek migration, Drizzle şeması, PostgreSQL yükseltme ve izin sınaması
+- Kabul kriterleri: Eski ve yeni kuruluşlar `shared` ile başlar. Bir özel hedef bir kuruluşa ayrılır. Kuruluş veritabanı rolü kendi hedefini değiştiremez. Var olan kuruluş güncellemeleri çalışır.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [ ] Durum
 - Bağımlılık: P7-T12
