@@ -6,12 +6,15 @@ import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { readPublishedTenantSources } from '../scripts/published-functions.js'
 import { createRespondentBootstrap, lockedRuntimeBundles, respondentPresentation } from './bootstrap.js'
-import { readSavedRespondentDraft, withRespondentSession } from './session-access.js'
+import { withRespondentSession } from './session-access.js'
 import type { StoredRespondent } from './session-access.js'
+import { readSavedRespondentDraft } from './session-draft-storage.js'
+import type { DraftKeys } from './session-draft-storage.js'
 
 interface RespondentReadDependencies {
   readonly database: DatabasePools
   readonly kernel: Pick<WrongformKernel, 'hooks' | 'listClientBundles' | 'registries' | 'requests'>
+  readonly draftKeys?: DraftKeys
 }
 
 const sessionPath = '/api/public/v1/sessions/{id}'
@@ -38,7 +41,7 @@ async function bootstrapResponse({ database, kernel }: RespondentReadDependencie
   return jsonResponse(bootstrap, 200, { 'Cache-Control': 'no-store' })
 }
 
-export function createRespondentReadRoute({ database, kernel }: RespondentReadDependencies): HttpRoute {
+export function createRespondentReadRoute({ database, kernel, draftKeys }: RespondentReadDependencies): HttpRoute {
   return {
     path: sessionPath, method: 'get', operationId: 'readRespondentSession', summary: 'Reopen a form session',
     parameters: [idParameter], responses,
@@ -46,7 +49,7 @@ export function createRespondentReadRoute({ database, kernel }: RespondentReadDe
       const sessionId = respondentSessionIdSchema.parse(params.id)
       const { now } = kernel.requests.require()
       const prepared = await withRespondentSession(database, sessionId, request.headers.get('authorization'), now, customDomain?.tenantId, async (tx, respondent) => ({
-        respondent, draft: await readSavedRespondentDraft(tx, respondent.link.tenantId, sessionId, now),
+        respondent, draft: await readSavedRespondentDraft(tx, respondent, now, draftKeys),
         tenantScripts: await readPublishedTenantSources(tx, respondent.link.tenantId, respondent.scriptLock),
       }))
       return bootstrapResponse({ database, kernel }, requestId, prepared)
@@ -54,7 +57,7 @@ export function createRespondentReadRoute({ database, kernel }: RespondentReadDe
   }
 }
 
-export function createRespondentLocaleRoute({ database, kernel }: RespondentReadDependencies): HttpRoute {
+export function createRespondentLocaleRoute({ database, kernel, draftKeys }: RespondentReadDependencies): HttpRoute {
   return jsonBodyRoute({
     path: '/api/public/v1/sessions/{id}/locale', method: 'patch', operationId: 'setRespondentLocale', summary: 'Select a published form language',
     parameters: [idParameter], body: respondentLocaleSchema, maxBodyBytes: 2_048,
@@ -72,7 +75,7 @@ export function createRespondentLocaleRoute({ database, kernel }: RespondentRead
       )
       return {
         respondent: { ...current, session: { ...current.session, locale } },
-        draft: await readSavedRespondentDraft(tx, tenantId, id, now),
+        draft: await readSavedRespondentDraft(tx, current, now, draftKeys),
         tenantScripts: await readPublishedTenantSources(tx, tenantId, current.scriptLock),
       }
     })

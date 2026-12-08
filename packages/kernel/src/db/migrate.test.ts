@@ -210,6 +210,7 @@ const coreFiles = [
   '0141_organization_legal_holds.sql',
   '0142_saml_portal_approvals.sql',
   '0143_tenant_session_activity.sql',
+  '0144_encrypted_respondent_drafts.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

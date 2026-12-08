@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
-import { createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, newId, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
 import {
   createHttpApp, createRespondentDraftRoute, createRespondentReadRoute, createRespondentResumeRoutes, identifyAccessLink, startRespondentSession,
 } from '@wrongform/server'
@@ -11,10 +11,12 @@ import { withTestDatabase } from './test-database.js'
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers a single-use resume link and rotates the bearer on the original published draft', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
-    const { database, tenantId, formId, cookie } = await seedRealtimeForm(pool, Buffer.alloc(32, 132))
+    const masterKey = Buffer.alloc(32, 132)
+    const { database, tenantId, formId, cookie } = await seedRealtimeForm(pool, masterKey)
+    const draftKeys = new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }]))
     const [older, newer] = [newId('fv'), newId('fv')] as const
     const base = emptySchema('tr')
-    const field = { id: newId('nd'), key: 'request', kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 } }
+    const field = { id: newId('nd'), key: 'request', kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 }, sensitive: true }
     const original = {
       ...base, nodes: { [field.id]: field }, pages: base.pages.map(page => ({ ...page, children: [field.id] })),
       settings: { ...base.settings, saveAndResume: { enabled: true, emailLink: true, ttlDays: 2 } },
@@ -64,8 +66,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers a single-use 
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate() { throw new Error('Public forms must not use a management session') } },
         rateLimiter: createRateLimiter(database, { secret: Buffer.alloc(32, 133) }),
-        routes: [createRespondentReadRoute({ database, kernel }), createRespondentDraftRoute({ database, requests: kernel.requests }),
-          ...createRespondentResumeRoutes({ database, kernel, publicUrl: 'https://forms.example.test', delivery: { notify, ready: async () => ready } })],
+        routes: [createRespondentReadRoute({ database, kernel, draftKeys }), createRespondentDraftRoute({ database, requests: kernel.requests, draftKeys }),
+          ...createRespondentResumeRoutes({ database, kernel, publicUrl: 'https://forms.example.test', draftKeys, delivery: { notify, ready: async () => ready } })],
       })
       const root = 'https://unrelated.example.test/api/public/v1/sessions/'
       function request(path: string, method: string, body?: object, bearer?: string) {
@@ -86,6 +88,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers a single-use 
       expect(received).toHaveLength(0)
       const draft = { pageId, values: { request: 'Saved answer' } }
       expect((await request(id + '/draft', 'PUT', draft, started.token)).status).toBe(204)
+      expect(await pool.query('SELECT values, key_version FROM core.respondent_drafts WHERE tenant_id = $1 AND session_id = $2', [tenantId, id]))
+        .toEqual([{ values: {}, key_version: 1 }])
       ready = false
       expect((await send(id, started.token)).status).toBe(503)
       expect(await stored()).toEqual([{ resume_token_hash: null, token_hash: digestOpaqueToken(started.token) }])

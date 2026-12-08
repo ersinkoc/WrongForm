@@ -12,4 +12,4 @@ Hassas alanı bulunan yayının taslak değer nesnesinin tamamı kuruluşun etki
 
 ## Sonuçlar
 
-Eski taslaklar mevcut süreleri içinde açılır ve ilk kayıtta yeni biçime geçer. Taslak silme ve süre kuralları aynı veriyi aynı kapsamda işler. PostgreSQL döküm testi yeni taslak metninin açık biçimde yer almadığını doğrular.
+Eski taslaklar mevcut süreleri içinde açılır ve ilk kayıtta yeni biçime geçer. Taslak silme ve süre kuralları aynı veriyi aynı kapsamda işler. PostgreSQL döküm testi yeni taslak metninin açık biçimde yer almadığını doğrular. Şifreli taslak yazıldıktan sonra katılımcı trafiğini yalnız bu biçimi okuyabilen API süreçleri alır.

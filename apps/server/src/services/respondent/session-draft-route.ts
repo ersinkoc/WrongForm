@@ -3,8 +3,9 @@ import type { DatabasePools, RequestContextStore } from '@wrongform/kernel'
 import { respondentDraftSchema, respondentSessionIdSchema } from '../../api/schemas/respondent.js'
 import { jsonBodyRoute } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
-import { encodeLinkPrefill } from '../links/link-records.js'
 import { withRespondentSession } from './session-access.js'
+import { saveRespondentDraft } from './session-draft-storage.js'
+import type { DraftKeys } from './session-draft-storage.js'
 import type { PreparedRespondent } from './session-start.js'
 
 function editedDraftValues({ form, session }: PreparedRespondent, proposed: Readonly<Record<string, unknown>>) {
@@ -17,9 +18,10 @@ function editedDraftValues({ form, session }: PreparedRespondent, proposed: Read
   ])
 }
 
-export function createRespondentDraftRoute({ database, requests }: {
+export function createRespondentDraftRoute({ database, requests, draftKeys }: {
   readonly database: DatabasePools
   readonly requests: RequestContextStore
+  readonly draftKeys?: DraftKeys
 }): HttpRoute {
   return jsonBodyRoute({
     path: '/api/public/v1/sessions/{id}/draft', method: 'put', operationId: 'saveRespondentDraft', summary: 'Save the current form draft',
@@ -44,13 +46,7 @@ export function createRespondentDraftRoute({ database, requests }: {
       `, [respondent.link.tenantId, respondent.form.id, id])
       if (submitted) throw new WfError('conflict.respondent_submitted', 'The form session was already submitted')
       const values = editedDraftValues(respondent, input.values)
-      await tx.query(`
-        INSERT INTO core.respondent_drafts AS draft (session_id, tenant_id, values, current_page_id, updated_at, expires_at)
-        VALUES ($1,$2,$3::text::jsonb,$4,clock_timestamp(),$5)
-        ON CONFLICT (session_id) DO UPDATE SET values = EXCLUDED.values, current_page_id = EXCLUDED.current_page_id,
-          updated_at = EXCLUDED.updated_at, expires_at = EXCLUDED.expires_at
-        WHERE draft.tenant_id = EXCLUDED.tenant_id
-      `, [id, respondent.link.tenantId, encodeLinkPrefill(values), input.pageId, respondent.session.expiresAt])
+      await saveRespondentDraft(tx, respondent, values, input.pageId, draftKeys)
     })
     return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
   })

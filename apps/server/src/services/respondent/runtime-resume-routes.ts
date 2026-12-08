@@ -5,7 +5,8 @@ import { renderRuntimeResumeUnavailable } from '../../http/runtime-html.js'
 import type { RuntimeSpa } from '../../http/runtime-spa.js'
 import type { HttpRoute } from '../../http/route.js'
 import { readPublishedTenantSources } from '../scripts/published-functions.js'
-import { locateRespondentResume, readSavedRespondentDraft, withRespondentResume } from './session-access.js'
+import { locateRespondentResume, withRespondentResume } from './session-access.js'
+import { hasSavedRespondentDraft } from './session-draft-storage.js'
 
 export function createRuntimeResumeRoutes({ database, requests, runtime }: {
   readonly database: DatabasePools
@@ -30,8 +31,7 @@ export function createRuntimeResumeRoutes({ database, requests, runtime }: {
       try {
         const prepared = await withRespondentResume(database, identity, digest, now, async (tx, respondent) => {
           const { enabled, emailLink } = respondent.form.schema.settings.saveAndResume
-          const draft = enabled && emailLink ? await readSavedRespondentDraft(tx, identity.tenantId, identity.id, now) : undefined
-          if (!draft) return
+          if (!enabled || !emailLink || !await hasSavedRespondentDraft(tx, respondent, now)) return
           const scripts = runtime && event.allowPublishedWasm
             ? await readPublishedTenantSources(tx, identity.tenantId, respondent.scriptLock) : []
           return { respondent, hasScripts: scripts.length > 0 }

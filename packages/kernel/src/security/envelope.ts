@@ -11,6 +11,11 @@ import type { MasterKey } from './secrets.js'
 const version = v.number().int().min(1).max(2_147_483_647)
 const keyScope = v.object({ tenantId: tenantIdSchema, version })
 const responseScope = keyScope.extend({ submissionId: v.string().regex(/^sub_[0-9A-HJKMNP-TV-Z]{1,26}$/u) })
+const draftScope = keyScope.extend({
+  sessionId: v.string().regex(/^rs_[0-9A-HJKMNP-TV-Z]{26}$/u),
+  formVersionId: v.string().regex(/^fv_[0-9A-HJKMNP-TV-Z]{26}$/u),
+})
+const draftValues = v.record(v.json<unknown>())
 const masterRef = /^master:v([1-9][0-9]{0,9})$/u
 
 export interface WrappedResponseKey {
@@ -20,6 +25,7 @@ export interface WrappedResponseKey {
 
 type DataKeyScope = v.infer<typeof keyScope>
 type ResponseScope = v.infer<typeof responseScope>
+type DraftScope = v.infer<typeof draftScope>
 
 function checkedScope<Scope>(schema: v.Schema<Scope, unknown, unknown>, input: unknown): Scope {
   const parsed = schema.safeParse(input)
@@ -52,6 +58,11 @@ function keyAad(scope: DataKeyScope, masterVersion: number): Buffer {
 function responseAad(address: ResponseScope): Buffer {
   const { tenantId, submissionId, version } = checkedScope(responseScope, address)
   return Buffer.from(JSON.stringify(['wrongform.response-values', aesGcmFormat, tenantId, submissionId, version]))
+}
+
+function draftAad(address: DraftScope): Buffer {
+  const { tenantId, sessionId, formVersionId, version } = checkedScope(draftScope, address)
+  return Buffer.from(JSON.stringify(['wrongform.respondent-draft', aesGcmFormat, tenantId, sessionId, formVersionId, version]))
 }
 
 export function generateResponseDataKey(): Uint8Array { return randomBytes(aesGcmKeySize) }
@@ -92,18 +103,34 @@ export class ResponseKeyRing {
 }
 
 export function encryptResponseValues(key: Uint8Array, address: ResponseScope, values: FormValues): Uint8Array {
-  const checked = formValuesSchema.safeParse(values)
-  if (!checked.success) throw new WfError('encryption.invalid_values', 'The sensitive response values are invalid')
-  return encryptAesGcm(dataKey(key), responseAad(address), Buffer.from(JSON.stringify(checked.data)))
+  return encryptValues(key, responseAad(address), formValuesSchema, values)
 }
 
 export function decryptResponseValues(key: Uint8Array, address: ResponseScope, ciphertext: Uint8Array): FormValues {
-  const decoded = open(dataKey(key), responseAad(address), ciphertext)
+  return decryptValues(key, responseAad(address), formValuesSchema, ciphertext)
+}
+
+export function encryptRespondentDraftValues(key: Uint8Array, address: DraftScope, values: Readonly<Record<string, unknown>>): Uint8Array {
+  return encryptValues(key, draftAad(address), draftValues, values)
+}
+
+export function decryptRespondentDraftValues(key: Uint8Array, address: DraftScope, ciphertext: Uint8Array): Record<string, unknown> {
+  return decryptValues(key, draftAad(address), draftValues, ciphertext)
+}
+
+function encryptValues<Value>(key: Uint8Array, aad: Uint8Array, schema: v.Schema<Value, unknown, unknown>, values: unknown): Uint8Array {
+  const checked = schema.safeParse(values)
+  if (!checked.success) throw new WfError('encryption.invalid_values', 'The sensitive response values are invalid')
+  return encryptAesGcm(dataKey(key), aad, Buffer.from(JSON.stringify(checked.data)))
+}
+
+function decryptValues<Value>(key: Uint8Array, aad: Uint8Array, schema: v.Schema<Value, unknown, unknown>, ciphertext: Uint8Array): Value {
+  const decoded = open(dataKey(key), aad, ciphertext)
   let value: unknown
   try { value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(decoded)) }
   catch { throw new WfError('encryption.invalid_values', 'The sensitive response values are invalid') }
   finally { decoded.fill(0) }
-  const checked = formValuesSchema.safeParse(value)
+  const checked = schema.safeParse(value)
   if (!checked.success) throw new WfError('encryption.invalid_values', 'The sensitive response values are invalid')
   return checked.data
 }

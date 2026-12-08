@@ -5,7 +5,9 @@ import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { readPublishedTenantSources } from '../scripts/published-functions.js'
 import { createRespondentBootstrap, lockedRuntimeBundles, respondentPresentation } from './bootstrap.js'
-import { locateRespondentResume, readSavedRespondentDraft, unavailableRespondentSession, withRespondentResume, withRespondentSession } from './session-access.js'
+import { locateRespondentResume, unavailableRespondentSession, withRespondentResume, withRespondentSession } from './session-access.js'
+import { hasSavedRespondentDraft, readSavedRespondentDraft } from './session-draft-storage.js'
+import type { DraftKeys } from './session-draft-storage.js'
 
 const hourMs = 3_600_000
 const noStore = { 'Cache-Control': 'no-store' }
@@ -15,11 +17,12 @@ interface ResumeDelivery {
   ready(): Promise<boolean>
 }
 
-export function createRespondentResumeRoutes({ database, kernel, publicUrl, delivery }: {
+export function createRespondentResumeRoutes({ database, kernel, publicUrl, delivery, draftKeys }: {
   readonly database: DatabasePools
   readonly kernel: Pick<WrongformKernel, 'hooks' | 'listClientBundles' | 'registries' | 'requests'>
   readonly publicUrl: string
   readonly delivery?: ResumeDelivery
+  readonly draftKeys?: DraftKeys
 }): readonly HttpRoute[] {
   const fallbackOrigin = new URL(publicUrl)
   return [jsonBodyRoute({
@@ -42,7 +45,7 @@ export function createRespondentResumeRoutes({ database, kernel, publicUrl, deli
       const { enabled, emailLink } = respondent.form.schema.settings.saveAndResume
       if (!enabled || !emailLink) throw new WfError('validation.respondent_resume_disabled', 'Email continuation is disabled for this form')
       const { tenantId } = respondent.link
-      if (!await readSavedRespondentDraft(tx, tenantId, id, now)) {
+      if (!await hasSavedRespondentDraft(tx, respondent, now)) {
         throw new WfError('conflict.respondent_draft_missing', 'Save the draft before sending a resume link')
       }
       if (!delivery || !await delivery.ready()) throw deliveryUnavailable()
@@ -83,7 +86,7 @@ export function createRespondentResumeRoutes({ database, kernel, publicUrl, deli
     ])
     const response = await withRespondentResume(database, identity, digest, now, async (tx, respondent) => {
       const { enabled, emailLink } = respondent.form.schema.settings.saveAndResume
-      const draft = enabled && emailLink ? await readSavedRespondentDraft(tx, tenantId, id, now) : undefined
+      const draft = enabled && emailLink ? await readSavedRespondentDraft(tx, respondent, now, draftKeys) : undefined
       if (!draft) return unavailableRespondentSession()
       const plugins = lockedRuntimeBundles(bundles, respondent.form.pluginLock)
       const tenantScripts = await readPublishedTenantSources(tx, tenantId, respondent.scriptLock)

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { newId } from '../ids.js'
-import { decryptResponseValues, encryptResponseValues, generateResponseDataKey, ResponseKeyRing } from './envelope.js'
+import { decryptRespondentDraftValues, decryptResponseValues, encryptRespondentDraftValues, encryptResponseValues, generateResponseDataKey, ResponseKeyRing } from './envelope.js'
 
 const address = { tenantId: newId('tnt'), submissionId: newId('sub'), version: 3 }
 const values = { name: 'İş akışı', answers: ['one', 'two'], amount: 0 }
@@ -27,6 +27,21 @@ test('protects UTF-8 response values with a fresh nonce and authenticated scope'
   expect(() => encryptResponseValues(new Uint8Array(1), address, values)).toThrow(expect.objectContaining({ code: 'encryption.invalid_key' }))
   expect(() => encryptResponseValues(key, { ...address, version: 0 }, values)).toThrow(expect.objectContaining({ code: 'encryption.invalid_scope' }))
   expect(() => encryptResponseValues(key, address, { invalid: NaN })).toThrow(expect.objectContaining({ code: 'encryption.invalid_values' }))
+})
+
+test('authenticates draft values only for their session, publication, tenant and key version', () => {
+  const key = generateResponseDataKey()
+  const draft = { tenantId: address.tenantId, sessionId: newId('rs'), formVersionId: newId('fv'), version: address.version }
+  const encrypted = encryptRespondentDraftValues(key, draft, values)
+  expect(Buffer.from(encrypted).includes(Buffer.from(values.name))).toBe(false)
+  expect(decryptRespondentDraftValues(key, draft, encrypted)).toEqual(values)
+  for (const mismatch of [{ ...draft, tenantId: newId('tnt') }, { ...draft, sessionId: newId('rs') },
+    { ...draft, formVersionId: newId('fv') }, { ...draft, version: 4 }]) {
+    expect(() => decryptRespondentDraftValues(key, mismatch, encrypted)).toThrow(expect.objectContaining({ code: 'encryption.invalid_ciphertext' }))
+  }
+  expect(() => decryptResponseValues(key, address, encrypted)).toThrow(expect.objectContaining({ code: 'encryption.invalid_ciphertext' }))
+  expect(() => encryptRespondentDraftValues(key, { ...draft, sessionId: '' }, values))
+    .toThrow(expect.objectContaining({ code: 'encryption.invalid_scope' }))
 })
 
 test('loads older decorated keys, rotates their wrapping and enforces the wrapping scope', () => {

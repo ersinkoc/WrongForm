@@ -52,11 +52,15 @@ export const respondentDrafts = core.table('respondent_drafts', {
   sessionId: text('session_id').primaryKey(),
   tenantId: text('tenant_id').notNull(),
   values: jsonObject('values').notNull(),
+  encryptedValues: bytea('encrypted_values'),
+  keyVersion: integer('key_version'),
   currentPageId: text('current_page_id'),
   updatedAt: timestamptz('updated_at').notNull().defaultNow(),
   expiresAt: timestamptz('expires_at').notNull(),
 }, table => [
   check('respondent_drafts_values_check', sql`jsonb_typeof(${table.values}) = 'object'`),
+  check('respondent_drafts_encryption_check', sql`(${table.encryptedValues} IS NULL AND ${table.keyVersion} IS NULL)
+    OR (${table.encryptedValues} IS NOT NULL AND ${table.keyVersion} IS NOT NULL AND ${table.keyVersion} > 0 AND ${table.values} = '{}'::jsonb)`),
   check('respondent_drafts_current_page_id_check', sql`${table.currentPageId} ~ '^pg_[0-9A-HJKMNP-TV-Z]{1,26}$'`),
   foreignKey({ name: 'respondent_drafts_session_fkey', columns: [table.tenantId, table.sessionId],
     foreignColumns: [respondentSessions.tenantId, respondentSessions.id] }),

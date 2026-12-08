@@ -3,7 +3,7 @@ import { digestOpaqueToken, migrateSchema, opaqueTokenSchema, WfError } from '@w
 import type { DatabasePools, SqlExecutor } from '@wrongform/kernel'
 import { accessLinkKindSchema } from '../../api/schemas/access-links.js'
 import { formIdSchema } from '../../api/schemas/forms.js'
-import { respondentBootstrapSchema, respondentDraftSchema, respondentLinkContextSchema, respondentSessionIdSchema, respondentVerifiedSchema } from '../../api/schemas/respondent.js'
+import { respondentBootstrapSchema, respondentLinkContextSchema, respondentSessionIdSchema, respondentVerifiedSchema } from '../../api/schemas/respondent.js'
 import { respondentExpiration } from './session-start.js'
 import type { PreparedRespondent } from './session-start.js'
 import { verifiedFieldValues } from './verification-fields.js'
@@ -119,12 +119,4 @@ function withStoredRespondent<Result>(database: DatabasePools, { id, tenantId }:
       ...(row.scriptLock && Object.keys(row.scriptLock).length > 0 && { scriptLock: row.scriptLock }),
     }, row.linkAtLimit)
   })
-}
-
-export async function readSavedRespondentDraft(tx: SqlExecutor, tenantId: string, id: string, now: Date) {
-  const [saved] = await tx.query(`
-    SELECT values, current_page_id AS "pageId" FROM core.respondent_drafts
-    WHERE tenant_id = $1 AND session_id = $2 AND expires_at > $3
-  `, [tenantId, id, now])
-  return saved ? respondentDraftSchema.parse(saved) : undefined
 }
