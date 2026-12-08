@@ -699,6 +699,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: kuruluş oturum politikası, SDK, Genel ayarlar ve Chromium/PostgreSQL testleri
 - Kabul kriterleri: Yetkili yönetici 1–525.600 dakika aralığındaki süreyi güncel ETag ile ayarlar veya kapatır. Toplam oturum süresi ve diğer kuruluş politikaları korunur. Arayüz varsayılan kapalı durumu ve etkin dakikayı gösterir.
 
+### P7-T05za — Yerel ihlal listesiyle yeni parolayı denetle
+- [?] Durum
+- Bağımlılık: P7-T05z
+- Referans: §2.2, ADR 0951
+- Dosyalar: yerel parola özeti kataloğu, kaynak bilgisi ve denetim sınamaları
+- Kabul kriterleri: Etkin kural, paketlenmiş 100.000 kayda karşı yeni parolayı çevrimdışı denetler. Geçersiz katalog etkinleştirilemez. Kaynak ve kullanım koşulları dağıtımda belirtilir.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [x] Durum
 - Bağımlılık: Faz 6
@@ -959,6 +966,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Referans: §2.3, ADR 0933
 - Dosyalar: `plugins/kms-local/*`, çalışma alanı kilidi ve sağlayıcı sınaması
 - Kabul kriterleri: Yerel sağlayıcı SDK üzerinden kaydolur. Yalnız çağrıya çözümlenen 32 baytlık KEK ile sürümlü AES-256-GCM zarfı oluşturur. Farklı anahtar, başvuru veya değiştirilmiş zarf açılmaz. Anahtar kimliği ve içeriği hata yanıtında görünmez. Var olan kurulum anahtarı yönlendirmesi aynı kalır.
+
+### P7-T07c — İsteğe bağlı uzak KMS sağlayıcılarını seç
+- [?] Durum
+- Bağımlılık: P7-T07a, P7-T07b
+- Referans: §2.3, ADR 0952
+- Dosyalar: seçilen KMS eklentileri, kurulum sınırı ve sağlayıcı sınamaları
+- Kabul kriterleri: Yapılandırılan kuruluş yalnız onaylı anahtar ve bağlantıyı kullanır. Keyfi uç adresi ve kimlik bilgisi kullanımı reddedilir. Sağlayıcı hatası sırları açıklamadan döner.
 
 ### P7-T08 — Audit hash zinciri ve yerel JSONL doğrulaması
 - [x] Durum
@@ -1507,6 +1521,15 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Referans: §2.7, 03 §12, ADR 0939
 - Dosyalar: yanıt kopyalama komutu ve PostgreSQL testi
 - Kabul kriterleri: Operatör tüm taramayı tek komutla başlatabilir. Her grup kendi işleminde aynı sınır ve kalıcı imleçle tamamlanır. Yeniden çağırma kalan gruplardan devam eder. Tek grup varsayılanı korunur.
+
+### P7-T11hg — On milyon kayıtla gerçek yanıt geçişini ölç
+- [ ] Durum
+- Bağımlılık: P7-T11he, P7-T11hf
+- Referans: §2.7, 03 §12, ADR 0949
+- Dosyalar: isteğe bağlı PostgreSQL ölçek provası
+- Kabul kriterleri: 10 milyon sentetik yanıtın bulunduğu veritabanında canlı yanıt ve olay yazımı sürer. En uzun yazım aralığı iki saniyenin altında kalır. Etkin yanıt, önceki kopya ve özel dizin aynı kayıt sayısını taşır.
+
+Geliştirme PostgreSQL'i ve CLI derlemesi hazırken prova `WRONGFORM_DATABASE_TESTS=1 WRONGFORM_PARTITION_SCALE=1 pnpm exec vitest run --project node --maxWorkers=1 packages/postgres/src/partition-submission-scale.integration.test.ts` ile çalışır. Kendi geçici veritabanına yalnız sentetik kayıtlar yazar.
 
 ### P7-T11i — Webhook teslimatının bölümden bağımsız kimliğini hazırla
 - [x] Durum
