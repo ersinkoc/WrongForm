@@ -400,6 +400,61 @@ try {
     }, { timeout: 15_000 }).toBe('cancelled')
     await page.getByRole('button', { name: 'Refresh runs', exact: true }).click()
     await page.getByText('Cancelled', { exact: true }).waitFor()
+    step = 'publish a six-step parallel workflow using the designer'
+    await page.goto(new URL('/admin/forms/' + form.id + '/workflows', origin).href)
+    await page.getByRole('button', { name: 'New workflow', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Workflow name' }).fill('Parallel intake')
+    await page.getByRole('button', { name: 'Create draft', exact: true }).click()
+    for (const [type, name] of [
+      ['Condition', 'Check request'], ['Parallel branches', 'Start reviews'], ['Wait', 'Wait for finance'],
+      ['Wait', 'Wait for operations'], ['Join branches', 'Join reviews'], ['Set status', 'Finish review'],
+    ]) {
+      await page.getByRole('button', { name: 'Add step', exact: true }).click()
+      await palette.getByRole('combobox', { name: 'Step type' }).click()
+      await page.getByRole('option', { name: type, exact: true }).click()
+      await palette.getByRole('button', { name: 'Add step', exact: true }).click()
+      await page.getByRole('textbox', { name: 'Step name' }).fill(name)
+    }
+    const graph = page.getByRole('region', { name: 'Workflow graph', exact: true })
+    const selectStep = name => graph.getByRole('button', { name: new RegExp('^' + name, 'u') }).click()
+    const connection = async (result, target, condition) => {
+      await page.getByRole('button', { name: 'Add connection', exact: true }).click()
+      const row = page.getByRole('group', { name: /^Connection \d+$/u }).last()
+      await row.getByRole('textbox', { name: 'Result', exact: true }).fill(result)
+      await row.getByRole('combobox', { name: 'Continue to', exact: true }).click()
+      await page.getByRole('option', { name: target, exact: true }).click()
+      if (condition) await row.getByRole('textbox', { name: 'Condition (optional)', exact: true }).fill(condition)
+    }
+    const selectBranches = async stepName => {
+      await selectStep(stepName)
+      await page.getByRole('button', { name: 'Branches', exact: true }).click()
+      for (const branch of ['Wait for finance', 'Wait for operations']) {
+        await page.getByRole('menuitemcheckbox', { name: branch, exact: true }).click()
+      }
+      await page.keyboard.press('Escape')
+    }
+    await selectStep('Check request')
+    await connection('true', 'Start reviews', 'request_title == "Fixture response"')
+    await connection('false', 'Finish')
+    await selectBranches('Start reviews')
+    await selectStep('Wait for finance')
+    await connection('done', 'Join reviews')
+    await selectStep('Wait for operations')
+    await connection('done', 'Join reviews')
+    await selectBranches('Join reviews')
+    await connection('done', 'Finish review')
+    await selectStep('Finish review')
+    await page.getByRole('combobox', { name: 'New response status', exact: true }).click()
+    await page.getByRole('option', { name: 'Closed', exact: true }).click()
+    await connection('done', 'Finish')
+    await page.getByRole('button', { name: 'Save changes', exact: true }).click()
+    await page.getByRole('button', { name: 'Publish workflow', exact: true }).click()
+    await page.getByText('Version 1 published', { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Version history', exact: true }).click()
+    const publishedGraph = page.getByRole('dialog', { name: 'Workflow version history', exact: true })
+      .getByRole('region', { name: 'Workflow graph', exact: true })
+    await expect(publishedGraph.getByRole('button')).toHaveCount(6)
+    await page.keyboard.press('Escape')
     await page.goto(new URL(platformPath, origin).href)
     await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
   }

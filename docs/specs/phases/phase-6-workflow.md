@@ -517,12 +517,12 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Kabul kriterleri: Kullanıcı kuruluşun farklı formlarındaki kendi görevlerine tek sayfadan ulaşır. Kaynak yanıt bağlantısı gerçek yanıta açılır. Başka forma ait kimlik gösterilmez.
 
 ### P6-T09 — Akış tasarımcısı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P6-T02
 - Referans: §2.11
 - Dosyalar: `packages/builder-react/src/workflow/*`, `apps/admin/src/pages/forms/workflows/*`, `apps/server/src/services/workflow/definitions.ts`
 - İş: grafik editör, palet, inspector, atama ve SLA editörleri, taslak/yayın/versiyon, denetim paneli.
-- Kabul kriterleri: E2E: 6 adımlı akış (paralel dal dahil) sadece arayüzle kurulup yayınlanır.
+- Kabul kriterleri: E2E: Altı adımlı akış koşul, iki paralel kol, birleşme ve bitiş adımıyla yönetim arayüzünden kurulur ve yayımlanır. Yayımlanmış grafik geçmişten açılır. Dal seçicisi kayıtlı adımları gösterir.
 
 ### P6-T09a — Formdaki akış taslaklarını yönet
 - [x] Durum

@@ -24,7 +24,8 @@ function inspector(render: Settings) {
 }
 
 function branches({ config, steps, locale }: WorkflowInspectorProps, t: Translate, edit: Edit) {
-  return <ManyField label={t('Branches', 'Dallar')} value={config.branches} change={value => edit('branches', value)}
+  const selected = strings(config.branches).filter(id => steps.some(step => step.value === id))
+  return <ManyField label={t('Branches', 'Dallar')} value={selected} change={value => edit('branches', value)}
     options={steps} locale={locale} placeholder={t('Select branches', 'Dalları seçin')} />
 }
 
