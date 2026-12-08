@@ -5,24 +5,40 @@ import { createTenantExpressionFunctions, createTenantScriptEvaluator } from '@w
 import { runtimeScriptSourceSchema, scriptId } from '../../api/schemas/tenant-scripts.js'
 import { unavailableContribution } from '../respondent/published-contributions.js'
 
-const lock = v.record(v.string().regex(/^tenant\.[a-z][a-z0-9_]{0,62}$/u), v.strictObject({
+const lock = v.record(v.string().regex(/^tenant[./][a-z][a-z0-9_]{0,62}$/u), v.strictObject({
   id: scriptId, version: v.number().int().min(1).max(2_147_483_647), sourceHash: v.string().regex(/^[0-9a-f]{64}$/u),
 }))
 
-export async function readPublishedTenantSources(tx: SqlExecutor, tenantId: string, input?: Readonly<Record<string, unknown>>) {
-  if (!input || Object.keys(input).length === 0) return []
+const storedScript = runtimeScriptSourceSchema.extend({ kind: v.enum(['function', 'validator']) })
+
+export async function readPublishedTenantScripts(tx: SqlExecutor, tenantId: string, input?: Readonly<Record<string, unknown>>) {
+  const functions: v.infer<typeof runtimeScriptSourceSchema>[] = []
+  const validators: v.infer<typeof runtimeScriptSourceSchema>[] = []
+  if (!input || Object.keys(input).length === 0) return { functions, validators }
   const versions = lock.safeParse(input)
   if (!versions.success) return unavailableContribution()
-  const records = Object.entries(versions.data).map(([key, value]) => ({ name: key.slice('tenant.'.length), ...value }))
+  const records = Object.entries(versions.data).map(([key, value]) => ({
+    name: key.slice('tenant.'.length), kind: key.startsWith('tenant.') ? 'function' : 'validator', ...value,
+  }))
   const rows = await tx.query(`
-    SELECT s.name, v.source
-    FROM jsonb_to_recordset($2::text::jsonb) AS wanted(name text, id text, version int, "sourceHash" text)
-    JOIN core.tenant_scripts s ON s.tenant_id = $1 AND s.id = wanted.id AND s.kind = 'function' AND s.name = wanted.name
+    SELECT s.name, s.kind, v.source
+    FROM jsonb_to_recordset($2::text::jsonb) AS wanted(name text, kind text, id text, version int, "sourceHash" text)
+    JOIN core.tenant_scripts s ON s.tenant_id = $1 AND s.id = wanted.id AND s.kind = wanted.kind AND s.name = wanted.name
     JOIN core.tenant_script_versions v ON v.tenant_id = s.tenant_id AND v.script_id = s.id
       AND v.version = wanted.version AND v.source_hash = wanted."sourceHash"
+    ORDER BY s.name, s.kind
   `, [tenantId, JSON.stringify(records)])
   if (rows.length !== records.length) return unavailableContribution()
-  return rows.map(row => runtimeScriptSourceSchema.parse(row))
+  for (const row of rows) {
+    const { kind, ...script } = storedScript.parse(row)
+    const target = kind === 'function' ? functions : validators
+    target.push(script)
+  }
+  return { functions, validators }
+}
+
+export async function readPublishedTenantSources(tx: SqlExecutor, tenantId: string, input?: Readonly<Record<string, unknown>>) {
+  return (await readPublishedTenantScripts(tx, tenantId, input)).functions
 }
 
 export async function readPublishedTenantFunctions(tx: SqlExecutor, tenantId: string, input?: Readonly<Record<string, unknown>>) {
