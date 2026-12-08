@@ -10,6 +10,7 @@ import { copyFormContent } from './tenant-move-forms.js'
 import { compareTenantMoveInventories, readTenantMoveInventory } from './tenant-move-inventory.js'
 import type { TenantMoveRelation } from './tenant-move-inventory.js'
 import { copyResponseContent } from './tenant-move-responses.js'
+import { copyWorkflowContent } from './tenant-move-workflows.js'
 import { tenantIdSchema } from './tenant.js'
 
 export const databaseTargetRefSchema = v.string().regex(/^[a-z][a-z0-9-]{0,62}$/u)
@@ -211,6 +212,12 @@ export async function copyTenantResponses(primary: DatabasePools, tenantId: stri
   targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
   return withTenantMoveCopy(primary, tenantId, reference, targets, driver, async ({ source, targetAuthority }) =>
     ({ tenantId, reference, tables: await copyResponseContent(source, targetAuthority, tenantId) }))
+}
+
+export async function copyTenantWorkflows(primary: DatabasePools, tenantId: string, reference: string,
+  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
+  return withTenantMoveCopy(primary, tenantId, reference, targets, driver, async ({ source, targetAuthority }) =>
+    ({ tenantId, reference, tables: await copyWorkflowContent(source, targetAuthority, tenantId) }))
 }
 
 export async function withDedicatedDatabaseTarget<T>(primary: DatabasePools, reference: string,

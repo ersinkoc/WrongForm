@@ -1786,6 +1786,15 @@ Derlenmiş CLI ile 102 çalışma alanı ve bağımlı form içeriği iki Postgr
 
 Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerine 102 yanıtı ve bağımlı kayıtları aktardı. İki kimlik dizini kaynakla eşleşti. Fazla olay kimliği tüm işlemi geri aldı. Tekrar aynı sonucu verdi ve kaynak kuruluşun hedefi `shared` kaldı.
 
+### P7-T13k — İş akışı durumunu ve bekleyen girdileri özel hedefe kopyala
+- [x] Durum
+- Bağımlılık: P7-T13j
+- Referans: §2.7, 03 §9, ADR 0980
+- Dosyalar: iş akışı yabancı anahtarı migration'ı, çekirdek iş akışı kopyası, kurulum CLI'ı ve PostgreSQL sınaması
+- Kabul kriterleri: Yayımlanmış iş akışı ve sürümü, çalıştırmaları, görevleri, beklemeleri, sınıflandırma ve webhook istekleri, düzeltme istekleri ve girdileri tek hedef işleminde aktarılır. Artan girdi sırası ve sonraki otomatik değer korunur. Yayımlanmış sürüm başvurusu işlem sonunda doğrulanır. Çakışma bütün kopyayı geri alır ve tekrar aynı sonucu verir.
+
+Derlenmiş CLI yayımlanmış iş akışı ve bağlı kayıtlarını iki PostgreSQL veritabanı arasında taşıdı. Son tablodaki bir çakışma bütün kopyayı geri aldı. Girdi kimlikleri ve 9007199254740993 sonrasındaki otomatik sıra korundu. Kind yükseltmesinde migration uygulandı ve 334 istek hatasız tamamlandı.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

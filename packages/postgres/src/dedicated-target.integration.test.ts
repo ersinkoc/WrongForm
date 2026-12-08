@@ -3,7 +3,7 @@ import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { copyTenantPluginStorage, createDatabasePools, inspectTenantDatabaseTarget, newId, runCoreMigrations, runMigrations } from '@wrongform/kernel'
+import { copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, inspectTenantDatabaseTarget, newId, runCoreMigrations, runMigrations } from '@wrongform/kernel'
 import type { DatabasePool } from '@wrongform/kernel'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -74,6 +74,33 @@ async function seedResponseCopy(source: DatabasePool, tenant: string, other: str
       '2026-12-08 19:45:01.123456+00')`, [tenant, newId('evt')])
   await source.query(`INSERT INTO core.submission_insights (id,tenant_id,submission_id,kind,data,model,job_id)
     VALUES ('move-insight',$1,'sub_00000000000000000000000001','summary','{"note":"fixture"}','fixture-model','fixture-job')`, [tenant])
+}
+
+async function seedWorkflowCopy(source: DatabasePool, tenant: string, other: string) {
+  await expect(source.query(`INSERT INTO core.workflows (id,tenant_id,form_id,name,status,current_version,draft)
+    VALUES ('invalid-workflow',$1,'move-form','Invalid','published',1,'{}')`, [tenant])).rejects.toMatchObject({ code: '23503' })
+  await source.query(`INSERT INTO core.workflows (id,tenant_id,form_id,name,draft) VALUES
+    ('move-workflow',$1,'move-form','Workflow','{"draft":true}'),('other-workflow',$2,'move-other-form','Other','{}')`, [tenant, other])
+  await source.query(`INSERT INTO core.workflow_versions (tenant_id,workflow_id,version,definition,published_by) VALUES
+    ($1,'move-workflow',1,'{"revision":1}','fixture-actor'),($1,'move-workflow',2,'{"revision":2}','fixture-actor')`, [tenant])
+  await source.query(`UPDATE core.workflows SET status = 'published', current_version = 2 WHERE tenant_id = $1 AND id = 'move-workflow'`, [tenant])
+  await source.query(`INSERT INTO core.workflow_runs (id,tenant_id,workflow_id,workflow_version,submission_id,trigger_key,status,state)
+    VALUES ('move-run',$1,'move-workflow',2,'sub_00000000000000000000000001','fixture','waiting','{"cursor":null}')`, [tenant])
+  await source.query(`INSERT INTO core.workflow_tasks
+    (id,tenant_id,run_id,token_id,step_id,kind,assignee_type,assignee_id,status,spec,due_at)
+    VALUES ('move-task',$1,'move-run','token','review','review','user','fixture-actor','open','{}','2026-12-08 19:45:00.123456+00')`, [tenant])
+  await source.query(`INSERT INTO core.workflow_waits (id,tenant_id,run_id,token_id,event_type,subject_id)
+    VALUES ('move-wait',$1,'move-run','token','response.updated','sub_00000000000000000000000001')`, [tenant])
+  await source.query(`INSERT INTO core.workflow_run_inputs (ordinal,tenant_id,run_id,input_key,input,processed_at) OVERRIDING SYSTEM VALUE VALUES
+    (9007199254740991,$1,'move-run','later-key','{"event":1}',now()),(9007199254740993,$1,'move-run','earlier-key','{"event":null}',NULL)`, [tenant])
+  await source.query(`INSERT INTO core.workflow_webhook_requests (id,tenant_id,run_id,token_id,webhook_id,target_hash)
+    VALUES ('move-webhook',$1,'move-run','hook-token','fixture-webhook',repeat('c',64))`, [tenant])
+  await source.query(`INSERT INTO core.workflow_classification_requests (id,tenant_id,run_id,token_id,content_revision)
+    VALUES ('move-classification',$1,'move-run','classification-token',1)`, [tenant])
+  await source.query(`INSERT INTO core.submission_correction_requests
+    (id,tenant_id,submission_id,note,token_digest,created_at,expires_at,workflow_task_id)
+    VALUES ($2,$1,'sub_00000000000000000000000001','Review correction',repeat('f',64),now(),now()+interval '1 day','move-task')`,
+  [tenant, newId('cor')])
 }
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores only one physical database owner and keeps the record private to the platform role', async () => {
@@ -408,6 +435,48 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       expect(partitionedCopy.stdout).toBe(responses.stdout)
       expect(await dedicatedInstaller.query('SELECT count(*)::int AS count FROM core.submissions_previous WHERE tenant_id = $1', [winner]))
         .toEqual([{ count: 102 }])
+
+      expect(await dedicatedInstaller.query(`SELECT condeferrable, condeferred FROM pg_catalog.pg_constraint
+        WHERE conrelid = 'core.workflows'::regclass AND conname = 'workflow_current_version'`))
+        .toEqual([{ condeferrable: true, condeferred: false }])
+      expect(await dedicatedInstaller.query(`SELECT relowner::regrole::text AS owner
+        FROM pg_catalog.pg_class WHERE oid = 'core.workflow_webhook_requests'::regclass`))
+        .toEqual([{ owner: 'wrongform_platform' }])
+      await seedWorkflowCopy(installer, winner, other)
+      const copyWorkflows = () => targetCommand('copy-workflows', winner, 'tenant-a', '--offline')
+      const extraCorrection = newId('cor')
+      await dedicatedInstaller.query(`INSERT INTO core.submission_correction_requests
+        (id,tenant_id,submission_id,note,token_digest,created_at,expires_at)
+        VALUES ($2,$1,'sub_00000000000000000000000001','Extra',repeat('0',64),now(),now()+interval '1 day')`, [winner, extraCorrection])
+      await expect(copyTenantWorkflows(primary, winner, 'tenant-a', targets, postgresDriver))
+        .rejects.toMatchObject({ code: 'db.tenant_move_target_data_conflict' })
+      const conflictingWorkflow = await copyWorkflows()
+      expect(conflictingWorkflow.code).not.toBe(0)
+      expect(conflictingWorkflow.stderr).toContain('db.tenant_move_target_data_conflict')
+      expect(await dedicatedInstaller.query('SELECT id FROM core.workflows')).toEqual([])
+      expect(await dedicatedInstaller.query('SELECT last_value::text, is_called FROM core.workflow_run_inputs_ordinal_seq'))
+        .toEqual([{ last_value: '1', is_called: false }])
+      await dedicatedInstaller.query('DELETE FROM core.submission_correction_requests WHERE id = $1 AND tenant_id = $2', [extraCorrection, winner])
+      const workflows = await copyWorkflows()
+      expect(workflows.code, workflows.stderr).toBe(0)
+      const workflowTables = { workflows: 1, workflow_versions: 2, workflow_runs: 1, workflow_tasks: 1, workflow_waits: 1,
+        workflow_run_inputs: 2, workflow_webhook_requests: 1, workflow_classification_requests: 1, submission_correction_requests: 1 }
+      expect(JSON.parse(workflows.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a', tables: workflowTables })
+      const workflowReplay = await copyWorkflows()
+      expect(workflowReplay.code, workflowReplay.stderr).toBe(0)
+      expect(workflowReplay.stdout).toBe(workflows.stdout)
+      for (const table of Object.keys(workflowTables)) {
+        const sql = `SELECT row::text FROM core.${table} AS row WHERE tenant_id = $1 ORDER BY 1`
+        expect(await dedicatedInstaller.query(sql, [winner])).toEqual(await installer.query(sql, [winner]))
+      }
+      expect(await dedicatedInstaller.query('SELECT id FROM core.workflows WHERE tenant_id = $1', [other])).toEqual([])
+      expect(await dedicatedInstaller.query(`INSERT INTO core.workflow_run_inputs (tenant_id,run_id,input_key,input)
+        VALUES ($1,'move-run','next','{}') RETURNING ordinal::text`, [winner])).toEqual([{ ordinal: '9007199254740994' }])
+      await dedicatedInstaller.query("DELETE FROM core.workflow_run_inputs WHERE tenant_id = $1 AND run_id = 'move-run' AND input_key = 'next'", [winner])
+      const laterReplay = await copyWorkflows()
+      expect(laterReplay.code, laterReplay.stderr).toBe(0)
+      expect(await dedicatedInstaller.query(`INSERT INTO core.workflow_run_inputs (tenant_id,run_id,input_key,input)
+        VALUES ($1,'move-run','later','{}') RETURNING ordinal::text`, [winner])).toEqual([{ ordinal: '9007199254740995' }])
     } finally { await primary.close() }
   } finally {
     await Promise.all([installer.close(), dedicatedInstaller.close(), rm(directory, { recursive: true, force: true })])

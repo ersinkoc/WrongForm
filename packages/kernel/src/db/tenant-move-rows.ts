@@ -38,18 +38,23 @@ export function tenantMovePageRecords(table: string): string {
 interface TenantTableCopy {
   readonly name: string
   readonly keys: readonly string[]
+  readonly identity?: 'ordinal'
   readonly selection?: string
   readonly targetLocked?: true
   readonly afterInsert?: (ids: readonly string[]) => Promise<void>
 }
 
 export async function copyTenantTable(source: SqlExecutor, target: SqlExecutor, tenantId: string, definition: TenantTableCopy) {
-  const { name, keys, selection, targetLocked, afterInsert } = definition
+  const { name, keys, selection, targetLocked, afterInsert, identity } = definition
   const table = `core.${name}`
   if (!targetLocked) await target.query(`LOCK TABLE ${table} IN SHARE ROW EXCLUSIVE MODE`)
   const sourceLayout = await readRowLayout(source, table)
   const targetLayout = await readRowLayout(target, table)
-  if (sourceLayout.length === 0 || sourceLayout.some(column => column.generated || column.identity) ||
+  const identities = sourceLayout.filter(column => column.identity)
+  const validIdentity = identity
+    ? identities.length === 1 && identities[0]?.name === identity && identities[0].identity === 'a'
+    : identities.length === 0
+  if (sourceLayout.length === 0 || sourceLayout.some(column => column.generated) || !validIdentity ||
       JSON.stringify(sourceLayout) !== JSON.stringify(targetLayout)) {
     throw new WfError('db.tenant_move_inventory_mismatch', `The column layout for ${table} must match`)
   }
@@ -65,7 +70,7 @@ export async function copyTenantTable(source: SqlExecutor, target: SqlExecutor, 
     const params = [tenantId, JSON.stringify(rows.map(row => row.payload))]
     const page = tenantMovePageRecords(table)
     const inserted = await target.query(`${page}
-      INSERT INTO ${table} SELECT (page.value).* FROM page
+      INSERT INTO ${table}${identity ? ' OVERRIDING SYSTEM VALUE' : ''} SELECT (page.value).* FROM page
       WHERE (page.value).tenant_id = $1 ORDER BY page.position
       ON CONFLICT DO NOTHING${afterInsert ? ' RETURNING id' : ''}`, params)
     if (afterInsert && inserted.length > 0) {
