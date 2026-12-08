@@ -10,6 +10,8 @@ Webhook işçisi teslimatları yeni aylık tablo hazırlanırken işlemeye devam
 
 Gölge tablonun anahtarı `(id, created_at)` olur. Geçmiş ve yaklaşan UTC ayları ile geçici varsayılan bölüm hazırlanır. Yeni teslimatlar, durum güncellemeleri ve kaldırmalar aynı işlemde yansır. Gölge, teslimat tarama indekslerini ve uca olan başvuruyu taşır.
 
+Geçmiş kopyalama sınırlı satırları kilitler ve son kimliği aynı işlemde kaydeder. Kopya, teslimat kimliği ve varsayılan bölüm karşılaştırması salt okunur görünümde yapılır.
+
 ## Sonuçlar
 
-Gölgeye uygulama rolü erişemez. İlk teslimat, yeniden teslimat ve deneme ilişkileri etkin tabloda korunur. Tarihsel kopyalama ve bu ilişkilerin taşınması sonradan doğrulanır.
+Gölgeye uygulama rolü erişemez. İlk teslimat, yeniden teslimat ve deneme ilişkileri etkin tabloda korunur. Bu ilişkilerin taşınması ayrı bir adımdır.

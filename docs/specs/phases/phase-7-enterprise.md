@@ -1485,6 +1485,13 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Dosyalar: webhook gölge tablosu hazırlığı, yansıtma migration'ı ve PostgreSQL testi
 - Kabul kriterleri: Teslimat, yeniden teslimat, deneme durumu güncellemesi ve kaldırma aynı işlemde gölgeye yansır. Teslimat tarama indeksleri ve uç başvurusu korunur. Uygulama gölgeye erişemez. Hazırlık tekrar edilebilir.
 
+### P7-T11ic — Geçmiş webhook teslimatlarını kopyala ve doğrula
+- [ ] Durum
+- Bağımlılık: P7-T11ib
+- Referans: §2.7, 03 §12, ADR 0940
+- Dosyalar: webhook geçmiş kopyalama ve doğrulama komutları ile PostgreSQL testi
+- Kabul kriterleri: Kopya ve imleç aynı küçük işlemde ilerler. Güncel deneme durumu ve istek baytları korunur. Salt okunur doğrulama satırları, özel dizini ve varsayılan bölümü sayar. Çıktıda istek veya hedef bilgisi bulunmaz.
+
 ### P7-T11id — Özgün webhook teslimatını bölümden bağımsız planla
 - [ ] Durum
 - Bağımlılık: P7-T11i

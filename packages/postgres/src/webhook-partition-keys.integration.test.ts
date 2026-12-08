@@ -135,7 +135,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps new deliveries a
     await database.withTenant(tenantId, tx => insert(tx, original, createdAt))
     const directory = await mkdtemp(join(tmpdir(), 'wf-webhook-shadow-'))
     const file = join(directory, 'connection')
-    const prepare = () => runInstallationCli(['partitions', 'prepare-webhooks', '--database-url-file', file])
+    const command = (name: string, ...args: string[]) => runInstallationCli(['partitions', name, '--database-url-file', file, ...args])
+    const prepare = () => command('prepare-webhooks')
+    const output = async (name: string, ...args: string[]) => {
+      const result = await command(name, ...args)
+      expect(result.code, result.stderr).toBe(0)
+      expect(result.stdout + result.stderr).not.toContain(payload)
+      return JSON.parse(result.stdout) as unknown
+    }
     try {
       await writeFile(file, url, { mode: 0o600 })
       const prepared = await prepare()
@@ -180,6 +187,19 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps new deliveries a
       expect(await pool.query('SELECT id FROM core.webhook_deliveries_next WHERE tenant_id = $1', [tenantId])).toEqual([{ id: replay }])
       await database.withPlatform('migrations', tx => tx.query('DELETE FROM core.webhook_deliveries WHERE tenant_id = $1 AND id = $2', [tenantId, replay]))
       expect(await pool.query('SELECT id FROM core.webhook_deliveries_next WHERE tenant_id = $1', [tenantId])).toEqual([])
+      const matches = { missing: '0', unexpected: '0', different: '0' }
+      expect(await output('verify-webhooks')).toEqual({ copyComplete: false, deliveries: { ...matches, missing: '1' },
+        identities: matches, defaultPartitionRows: '0', ready: false })
+      expect(await output('copy-webhooks', '--limit', '1')).toEqual({ copied: 1, complete: false })
+      await database.withTenant(tenantId, tx => tx.query(`UPDATE core.webhook_deliveries
+        SET status = 'succeeded', attempt_count = 1, prepared_payload = $3, next_attempt_at = NULL
+        WHERE tenant_id = $1 AND id = $2`, [tenantId, original, payload]))
+      expect(await output('copy-webhooks')).toEqual({ copied: 0, complete: true })
+      expect(await copy()).toEqual([{ id: original, equal: true, partition: 'webhook_deliveries_next_2024_02' }])
+      expect(await output('verify-webhooks')).toEqual({ copyComplete: true, deliveries: matches,
+        identities: matches, defaultPartitionRows: '0', ready: true })
+      await pool.query("UPDATE core.webhook_deliveries_next SET prepared_payload = '{\"changed\":true}' WHERE id = $1", [original])
+      expect(await output('verify-webhooks')).toMatchObject({ deliveries: { ...matches, different: '1' }, ready: false })
     } finally { await rm(directory, { recursive: true, force: true }) }
   })
 })
