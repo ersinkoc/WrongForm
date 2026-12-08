@@ -9,12 +9,12 @@ import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
-function formSchema(key: string) {
+function formSchema(key: string, historical = false) {
   const base = emptySchema('en')
   const node = { kind: 'field', type: 'fixture/text', typeVersion: 1, props: {}, layout: { span: 12 } }
   return { ...base, pages: base.pages.map(page => ({ ...page, children: ['nd_1', 'nd_2', 'nd_3'] })), nodes: {
     nd_1: { ...node, id: 'nd_1', key, label: { en: 'Title' } },
-    nd_2: { ...node, id: 'nd_2', key: 'secret', sensitive: true },
+    nd_2: { ...node, id: 'nd_2', key: 'secret', ...(historical && { type: 'core-fields/email', sensitive: true }) },
     nd_3: { ...node, id: 'nd_3', kind: 'repeat', type: 'fixture/repeat', key: 'history', children: ['nd_4'] },
     nd_4: { ...node, id: 'nd_4', key: 'role' },
   } }
@@ -29,7 +29,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exports repeatable res
     if (!original || !current) throw new Error('Missing fixture versions')
     await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
       VALUES ($3,$1,$2,1,$5::jsonb,'old','{}',0,'fixture'),($4,$1,$2,2,$6::jsonb,'new','{}',0,'fixture')`,
-    [tenantId, formId, original, current, formSchema('former_title'), formSchema('title')])
+    [tenantId, formId, original, current, formSchema('former_title', true), formSchema('title')])
     await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, current])
     const [form] = await pool.query('SELECT workspace_id AS "workspaceId" FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
     if (typeof form?.workspaceId !== 'string') throw new Error('Missing workspace fixture')
@@ -37,6 +37,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exports repeatable res
       SELECT 'sub_' || lpad(i::text,26,'0'), $1, $2, $3, i, 'new', jsonb_build_object('former_title', 'Title ' || i, 'secret', 'fixture', 'history', '[{"role":"Developer"}]'::jsonb), '{"locale":"en","source":"web"}',
         CASE WHEN i = 2 THEN clock_timestamp() ELSE NULL END
       FROM generate_series(1,1003) i`, [tenantId, formId, original])
+    await pool.query("UPDATE core.submissions SET respondent_email = 'protected@example.test' WHERE tenant_id = $1 AND form_id = $2", [tenantId, formId])
     const input = { tenantId, formId, workspaceId: form.workspaceId, versionId: current, latestNumber: 1002, locale: 'en',
       query: { columns: ['number', 'values.title'], filter: { field: 'status', op: 'eq', value: 'new' } } } as const
     const kernel = { registries: createRegistryCatalog(() => new Set()), isCurrentPlugin: (id: string, candidate: string | null) =>
@@ -72,6 +73,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exports repeatable res
       })
       await expect(prepareExportSelection(tx, kernel, { ...input, query: { filter: { field: 'values.secret', op: 'isNotEmpty' } } }))
         .rejects.toMatchObject({ code: 'validation.submission_query' })
+      await expect(prepareExportSelection(tx, kernel, { ...input, query: { filter: { field: 'respondentEmail', op: 'isNotEmpty' } } }))
+        .rejects.toMatchObject({ code: 'validation.submission_query' })
+      const protectedColumns = await prepareExportSelection(tx, kernel, { ...input, ids: [lastId],
+        query: { columns: ['values.title', 'values.secret', 'respondentEmail'] } })
+      expect((await protectedColumns.rows[Symbol.asyncIterator]().next()).value).toEqual({ 'values.title': 'Title 1002' })
+      const defaultColumns = await prepareExportSelection(tx, kernel, { ...input, ids: [lastId], query: {} })
+      expect((await defaultColumns.rows[Symbol.asyncIterator]().next()).value).not.toHaveProperty('values.secret')
     }, { snapshot: true })
     await database.withTenant(tenantId, async tx => {
       const fresh = await prepareExportSelection(tx, kernel, { ...input, ids: [lastId] })

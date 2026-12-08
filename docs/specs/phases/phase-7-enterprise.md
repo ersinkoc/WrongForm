@@ -166,7 +166,7 @@ core.legal_holds (
 - Kabul kriterleri: Kayıt ve ikinci faktör kanıtı doğru oturum ve kurulum kökenine bağlıdır. Geçersiz doğrulama aynı kanıtı yeniden denemeye izin verir. Başarılı işlemden sonra tekrar, yanlış amaç ve süre dolumu reddedilir.
 
 ### P7-T04b — Geçiş anahtarı doğrulayıcısını eklentiye bağla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T04a
 - Referans: §2.1, 06-plugin-sdk ve ADR 0806
 - Dosyalar: `plugins/auth-passkey/*`, sağlayıcı sözleşmesi ve kurulum paketi
@@ -257,6 +257,13 @@ core.legal_holds (
 - Referans: §2.3, 07 API ve ADR 0810
 - Dosyalar: yönetim dosya bağlantısı, yanıt ayrıntısı ve PostgreSQL bütünleşme testleri
 - Kabul kriterleri: Yalnız açık alanlardan doğrulanabilen ekler temel yanıt okuma izniyle açılır. Hassas ek yetkili istekte uygulama bağlantısıyla sunulur ve denetim kaydına değer taşımadan yazılır. Yetkisiz zaman çizelgesi hassas dosya kimliği taşımaz.
+
+### P7-T06g — Toplu yanıt sorgularında eski yayınların hassasiyetini koru
+- [x] Durum
+- Bağımlılık: P7-T06e
+- Referans: §2.3, 07 API ve ADR 0813
+- Dosyalar: gelen kutusu sorgu kataloğu, kaydedilmiş görünümler, dışa aktarma seçimi ve PostgreSQL bütünleşme testi
+- Kabul kriterleri: Anahtar yeni yayında açık olsa bile eski hassas değer sorgulanamaz veya hücreye eklenemez. Türetilmiş hassas e-posta toplu sonuçta görünmez. Genel kolon ve filtreler çalışır.
 
 ### P7-T07 — KMS eklentileri
 - [ ] Durum

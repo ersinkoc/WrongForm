@@ -164,6 +164,43 @@ runInPostgres('walks tied, numeric and missing sort keys and scopes the cursor t
 }, databaseTestTimeoutMs)
 
 
+runInPostgres('keeps historically sensitive keys and derived email out of current inbox queries', async () => {
+  await withInbox(async ({ list, grant, pool, tenantId, formId, versionId, response }) => {
+    const first = await response(1, { rank: 7, note: 'protected@example.test' })
+    await pool.query('UPDATE core.submissions SET respondent_email = $3 WHERE tenant_id = $1 AND id = $2',
+      [tenantId, first, 'protected@example.test'])
+    const nextVersion = newId('fv')
+    await pool.query(`
+      INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+      SELECT $4, tenant_id, form_id, 2, schema, 'current', plugin_lock, 0, 'fixture'
+      FROM core.form_versions WHERE tenant_id = $1 AND form_id = $2 AND id = $3
+    `, [tenantId, formId, versionId, nextVersion])
+    await pool.query(`
+      UPDATE core.form_versions fv SET schema = jsonb_set(fv.schema, ARRAY['nodes', changed.key],
+        changed.value || '{"sensitive":true,"type":"core-fields/email"}'::jsonb)
+      FROM core.form_versions original CROSS JOIN LATERAL jsonb_each(original.schema->'nodes') changed
+      WHERE fv.tenant_id = $1 AND fv.form_id = $2 AND fv.id = $3 AND original.tenant_id = fv.tenant_id
+        AND original.id = fv.id AND changed.value->>'key' = 'note'
+    `, [tenantId, formId, versionId])
+    await pool.query('UPDATE core.forms SET current_version_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, nextVersion])
+    await grant()
+    const page = await list({ columns: '["values.rank","values.note","respondentEmail"]' })
+    expect(page.status).toBe(200)
+    const raw: unknown = await page.json()
+    expect(raw).toMatchObject({ items: [{ id: first, respondentEmail: null, cells: { 'values.rank': 7 } }] })
+    expect(JSON.stringify(raw)).not.toContain('protected@example.test')
+    const body = inboxPage.parse(raw)
+    expect(body.items[0]?.cells).toEqual({ 'values.rank': 7 })
+    expect(body.fields.map(field => field.field)).not.toContain('values.note')
+    expect(body.fields.map(field => field.field)).not.toContain('respondentEmail')
+    for (const field of ['values.note', 'respondentEmail']) {
+      expect((await list({ filter: JSON.stringify({ field, op: 'isNotEmpty' }) })).status).toBe(422)
+      expect((await list({ sort: JSON.stringify([{ field, dir: 'asc' }]) })).status).toBe(422)
+    }
+    expect((await list({ filter: JSON.stringify({ field: 'values.rank', op: 'eq', value: 7 }) })).status).toBe(200)
+  })
+})
+
 runInPostgres('reads the original publication with owned attachment states and scoped timeline pages', async () => {
   await withInbox(async ({ detail, grantWorkspace, pool, tenantId, formId, response, versionId }) => {
     const original = await response(1, { rank: 7, note: 'Original version' })

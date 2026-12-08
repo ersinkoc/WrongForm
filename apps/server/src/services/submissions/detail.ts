@@ -61,7 +61,7 @@ export function createSubmissionDetailRoute(kernel: Pick<WrongformKernel, 'event
         await setSubmissionQueryTimeout(tx)
         const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
         const [raw] = await tx.query(`
-          SELECT ${submissionSummaryColumns}, s.revision::text AS revision, s."values", s.meta AS "storedMeta",
+          SELECT ${submissionSummaryColumns()}, s.revision::text AS revision, s."values", s.meta AS "storedMeta",
             fv.schema AS "formSchema", fv.plugin_lock AS "pluginLock", w.id AS "workspaceId",
             s.encrypted_values AS "encryptedValues", s.key_version AS "keyVersion"
           FROM core.submissions s
@@ -77,15 +77,16 @@ export function createSubmissionDetailRoute(kernel: Pick<WrongformKernel, 'event
         const sensitiveAllowed = can(scope.permissions, 'submissions:read_sensitive', { workspaceId })
         const sensitiveFields = Object.values(schema.data.nodes).filter(node => node.kind === 'field').filter(node => node.sensitive)
         const sensitiveEmail = sensitiveFields.some(node => node.type === 'core-fields/email')
-        const partition = partitionResponseValues(schema.data, values)
+        const protectedStorage = encryptedValues !== null || keyVersion !== null
+        const partition = protectedStorage || sensitiveFields.length > 0 ? partitionResponseValues(schema.data, values) : undefined
         let visibleValues = values
         if (sensitiveAllowed) {
-          if (encryptedValues !== null || keyVersion !== null) {
+          if (protectedStorage) {
             if (!reader) throw new WfError('encryption.key_unavailable', 'The response key store is unavailable')
             visibleValues = await reader.open(tx, { tenantId: scope.tenantId, submissionId: id }, schema.data,
               { values, encryptedValues, keyVersion })
           }
-          if (encryptedValues !== null || Object.keys(partition.sensitive).length > 0 || (sensitiveEmail && summary.respondentEmail !== null)) {
+          if (protectedStorage || (partition && Object.keys(partition.sensitive).length > 0) || (sensitiveEmail && summary.respondentEmail !== null)) {
             await appendAudit(tx, {
               tenantId: scope.tenantId, actor: { type: scope.actor.kind, id: scope.actor.id }, action: 'submission.sensitive_read',
               subject: { type: 'submission', id }, data: {}, occurredAt: scope.now.toISOString(),
@@ -99,13 +100,13 @@ export function createSubmissionDetailRoute(kernel: Pick<WrongformKernel, 'event
           ORDER BY f.created_at, f.id
         `, [scope.tenantId, id])
         const allowedFiles = !sensitiveAllowed && hasSensitiveSubmissionFiles(schema.data)
-          ? visibleSubmissionFileIds(schema.data, partition.plain) : undefined
+          ? visibleSubmissionFileIds(schema.data, partition?.plain ?? values) : undefined
         const attachments = files.map(file => submissionAttachmentSchema.parse(file))
           .filter(file => allowedFiles === undefined || allowedFiles.has(file.fileId))
         const events = await listEvents(tx, scope.tenantId, id, collection, limit, after, allowedFiles)
         return {
           ...serializeSubmissionSummary(summary), revision, meta: storedMeta, files: attachments,
-          values: sensitiveAllowed ? visibleValues : redactResponseValues(schema.data, partition.plain, values, encryptedValues !== null),
+          values: sensitiveAllowed || !partition ? visibleValues : redactResponseValues(schema.data, partition.plain, values, protectedStorage),
           sensitiveValuesHidden: !sensitiveAllowed && sensitiveFields.length > 0,
           respondentEmail: sensitiveEmail && !sensitiveAllowed ? null : summary.respondentEmail,
           publication: { id: summary.versionId, version: summary.version, schema: schema.data, pluginLock },

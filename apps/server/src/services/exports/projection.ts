@@ -114,12 +114,15 @@ function publicationField(node: FieldNode, definition: Definition | undefined, l
   }
 }
 
-export function compileExportPublication(schema: FormSchema, definitions: readonly Definition[], locale: string): ExportPublication {
+export function compileExportPublication(schema: FormSchema, definitions: readonly Definition[], locale: string,
+  protectedFields?: ReadonlySet<QueryField>): ExportPublication {
   const fields = new Map(definitions.map(definition => [definition.entry.fullName, definition]))
   const repeats = new Map<RepeatNode['id'], ExportRepeat>()
   function scope(roots: readonly NodeId[], ancestors: readonly RepeatNode[], result: Map<FieldNode['id'], PublicationField>) {
     for (const node of nodesInScope(schema.nodes, roots)) {
-      if (node.kind === 'field' && !node.sensitive) result.set(node.id, publicationField(node, fields.get(node.type), locale))
+      if (node.kind === 'field' && !node.sensitive && !protectedFields?.has(`values.${node.key}`)) {
+        result.set(node.id, publicationField(node, fields.get(node.type), locale))
+      }
       if (node.kind !== 'repeat') continue
       const path = [...ancestors, node]
       const repeated = new Map<FieldNode['id'], PublicationField>()

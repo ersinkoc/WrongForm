@@ -15,7 +15,7 @@ import { loadForm } from '../forms/form-records.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { checkRevision, etagHeader, ifMatch, recordTag } from '../tenancy/record-revision.js'
-import { currentSubmissionQueryCatalog } from './query-catalog.js'
+import { currentSubmissionQueryCatalog, omitProtectedColumns } from './query-catalog.js'
 import { compileSubmissionQuery, setSubmissionQueryTimeout } from './query-compiler.js'
 
 type SavedViewKernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
@@ -103,12 +103,13 @@ export function createSavedViewRoutes(kernel: SavedViewKernel): readonly HttpRou
       const owner = targetOwner(scope, form.workspaceId, input.visibility)
       return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'submission.view.create' },
         request.headers.get('idempotency-key'), [id, input.name, input.visibility, canonicalJsonHash(input.query)], record, async () => {
-          const { catalog } = await currentSubmissionQueryCatalog(tx, kernel, scope.tenantId, id, form.currentVersionId)
-          compileSubmissionQuery(input.query, catalog)
+          const { catalog, protectedFields } = await currentSubmissionQueryCatalog(tx, kernel, scope.tenantId, id, form.currentVersionId)
+          const query = omitProtectedColumns(input.query, protectedFields)
+          compileSubmissionQuery(query, catalog)
           const [written] = await tx.query(`
             INSERT INTO core.saved_views (id,tenant_id,form_id,owner_id,name,query)
             VALUES ($1,$2,$3,$4,$5,$6::jsonb) RETURNING ${columns}
-          `, [newId('svw'), scope.tenantId, id, owner, input.name, input.query])
+          `, [newId('svw'), scope.tenantId, id, owner, input.name, query])
           return readRecord(written)
         })
     })
@@ -127,15 +128,17 @@ export function createSavedViewRoutes(kernel: SavedViewKernel): readonly HttpRou
       if (current.visibility === 'shared') requireFormPermission(scope, 'submissions:edit', form.workspaceId)
       checkRevision(request, viewTag(current))
       const owner = targetOwner(scope, form.workspaceId, input.visibility ?? current.visibility)
+      let query = current.query
       if (input.query) {
-        const { catalog } = await currentSubmissionQueryCatalog(tx, kernel, scope.tenantId, id, form.currentVersionId)
-        compileSubmissionQuery(input.query, catalog)
+        const { catalog, protectedFields } = await currentSubmissionQueryCatalog(tx, kernel, scope.tenantId, id, form.currentVersionId)
+        query = omitProtectedColumns(input.query, protectedFields)
+        compileSubmissionQuery(query, catalog)
       }
       const [stored] = await tx.query(`
         UPDATE core.saved_views
         SET owner_id = $5, name = $6, query = $7::jsonb, revision = revision + 1, updated_at = clock_timestamp()
         WHERE ${viewScope} AND id = $4 RETURNING ${columns}
-      `, [scope.tenantId, id, actorOwner(scope), view, owner, input.name ?? current.name, input.query ?? current.query])
+      `, [scope.tenantId, id, actorOwner(scope), view, owner, input.name ?? current.name, query])
       return readRecord(stored)
     })
     return jsonResponse(updated, 200, { ...noStore, ETag: viewTag(updated) })

@@ -5,7 +5,7 @@ import type { ExportFile, SqlExecutor, SqlParameter, WrongformKernel } from '@wr
 import { engineFields } from '../builder-catalog/contributions.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
-import { readSubmissionPublication } from '../submissions/query-catalog.js'
+import { omitProtectedQueryFields, readProtectedQueryFields, readSubmissionPublication } from '../submissions/query-catalog.js'
 import { compileSubmissionQuery, setSubmissionQueryTimeout } from '../submissions/query-compiler.js'
 import { submissionQueryFields } from '../submissions/query-fields.js'
 import { submissionSummarySchema } from '../../api/schemas/submissions.js'
@@ -63,7 +63,7 @@ const pageSize = 250
 interface PreparedExport extends ExportTables { readonly files?: AsyncIterable<ExportFile> }
 
 export async function prepareExportSelection(tx: SqlExecutor, kernel: SelectionKernel, input: SelectionInput): Promise<PreparedExport> {
-  const { tenantId, formId, workspaceId, versionId, latestNumber, locale, ids, query, repeat } = input
+  const { tenantId, formId, workspaceId, versionId, latestNumber, locale, ids, repeat } = input
   await setSubmissionQueryTimeout(tx)
   const [form] = await tx.query(`
     SELECT f.id FROM core.forms f
@@ -75,17 +75,19 @@ export async function prepareExportSelection(tx: SqlExecutor, kernel: SelectionK
 
   const installations = input.installations ?? await effectivePluginInstallations(tx, tenantId)
   const current = await readSubmissionPublication(tx, kernel, tenantId, formId, versionId, installations)
-  const publication = compileExportPublication(current.schema, current.fields, locale)
+  const protectedFields = await readProtectedQueryFields(tx, tenantId, formId)
+  const query = { ...input.query, ...(input.query.columns && { columns: omitProtectedQueryFields(input.query.columns, protectedFields) }) }
+  const publication = compileExportPublication(current.schema, current.fields, locale, protectedFields)
   const allowedFields = new Set([...publication.fields.values()].map(({ node }) => node.key))
-  const catalog = new Map([...submissionQueryFields(current.schema, engineFields(current.fields))].filter(([, field]) =>
-    field.storage !== 'value' || allowedFields.has(field.key),
+  const catalog = new Map([...submissionQueryFields(current.schema, engineFields(current.fields))].filter(([key, field]) =>
+    !protectedFields.has(key) && (field.storage !== 'value' || allowedFields.has(field.key)),
   ))
   const initial: readonly SqlParameter[] = [tenantId, formId, latestNumber]
   const compiled = compileSubmissionQuery(query.filter ? { filter: query.filter } : {}, catalog, initial)
   const parameters = [...compiled.parameters]
   const selectedIds = ids === undefined ? '' : `AND s.id = ANY($${parameters.push(ids)}::text[])`
   const nextNumber = '$' + (parameters.length + 1)
-  const { columns, readsValues } = selectedColumns(input)
+  const { columns, readsValues } = selectedColumns({ ...input, query })
 
   async function* read(onPage?: SelectionInput['onPage']) {
     let last = 0
@@ -108,7 +110,7 @@ export async function prepareExportSelection(tx: SqlExecutor, kernel: SelectionK
           if (summary.versionId === versionId) previous = { id: versionId, publication, schema: current.schema }
           else {
             const old = await readSubmissionPublication(tx, kernel, tenantId, formId, summary.versionId, installations)
-            previous = { id: summary.versionId, publication: compileExportPublication(old.schema, old.fields, locale), schema: old.schema }
+            previous = { id: summary.versionId, publication: compileExportPublication(old.schema, old.fields, locale, protectedFields), schema: old.schema }
           }
         }
         yield { values: summary.values ?? emptyValues, summary, publication: previous.publication, schema: previous.schema }

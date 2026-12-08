@@ -15,7 +15,7 @@ import { page, pagination, paging } from '../tenancy/pagination.js'
 import { compileSubmissionQuery, setSubmissionQueryTimeout } from './query-compiler.js'
 import type { SubmissionQueryField } from './query-fields.js'
 import { readLatestSubmissionNumber } from './response-notices.js'
-import { currentSubmissionQueryCatalog } from './query-catalog.js'
+import { currentSubmissionQueryCatalog, omitProtectedColumns } from './query-catalog.js'
 import { readSavedView, savedViewIdSchema } from './saved-views.js'
 import { serializeSubmissionSummary, submissionSummaryColumns, submissionSummaryRow } from './submission-record.js'
 
@@ -97,7 +97,7 @@ function previewSql(columns: readonly QueryField[], catalog: QueryCatalog, bind:
 }
 
 async function readPage(tx: SqlExecutor, scope: { tenantId: string; formId: string; workspaceId: string; latestNumber: number },
-  view: { query: Query; catalog: QueryCatalog; after: string | null; limit: number; workflow: WorkflowInboxFilter }) {
+  view: { query: Query; catalog: QueryCatalog; after: string | null; limit: number; workflow: WorkflowInboxFilter; includeRespondentEmail: boolean }) {
   const compiled = compileSubmissionQuery(view.query, view.catalog, [scope.tenantId, scope.formId, scope.workspaceId, scope.latestNumber])
   const parameters = compiled.parameters
   function bind(value: SqlParameter) {
@@ -124,7 +124,7 @@ async function readPage(tx: SqlExecutor, scope: { tenantId: string; formId: stri
   )` : ''
   const rows = await tx.query(`
     ${anchor}
-    SELECT ${submissionSummaryColumns}, ${preview} AS preview
+    SELECT ${submissionSummaryColumns(view.includeRespondentEmail)}, ${preview} AS preview
     ${versionJoin} ${after === null ? '' : 'CROSS JOIN anchor'}
     WHERE ${formScope} AND (${compiled.where}) ${workflow}
     ${after === null ? '' : `AND (${positionAfter(compiled.orderKeys)})`}
@@ -178,10 +178,13 @@ export function createSubmissionListRoute(kernel: InboxKernel): HttpRoute {
           view: preset ? [preset.id, preset.revision] : null, ...(status || step ? { workflow } : {}) })
         const collection = `submissions/${id}/${hash.slice(0, 32)}`
         const { limit, after } = pagination(request, collection, submissionIdSchema)
-        const { catalog, statuses } = await currentSubmissionQueryCatalog(tx, kernel, scope.tenantId, form.id, form.currentVersionId)
+        const { catalog, statuses, protectedFields } = await currentSubmissionQueryCatalog(tx, kernel, scope.tenantId, form.id, form.currentVersionId)
         const pageScope = { tenantId: scope.tenantId, formId: form.id, workspaceId: form.workspaceId }
         const latestNumber = await readLatestSubmissionNumber(tx, pageScope)
-        const rows = await readPage(tx, { ...pageScope, latestNumber }, { query, catalog, after, limit, workflow })
+        const rows = await readPage(tx, { ...pageScope, latestNumber }, {
+          query: omitProtectedColumns(query, protectedFields), catalog, after, limit, workflow,
+          includeRespondentEmail: !protectedFields.has('respondentEmail'),
+        })
         const fields = [...catalog].map(([field, column]) => ({
           field, kind: column.kind, ...(column.storage !== 'column' && { label: column.label }),
         }))
