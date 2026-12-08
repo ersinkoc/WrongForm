@@ -2187,6 +2187,7 @@
   "notifications.assigned": "Sana bir akış görevi atandı",
   "notifications.reminded": "Akış görevi hatırlatması",
   "notifications.reassigned": "Bir akış görevi sana devredildi",
+  "notifications.workflowFailed": "Bir iş akışı inceleme bekliyor",
   "notifications.inApp": "Uygulama içi görev bildirimleri",
   "notifications.markRead": "Okundu işaretle",
   "notifications.empty": "Bildirim yok.",

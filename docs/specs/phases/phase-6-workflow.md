@@ -575,6 +575,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: hesap tercihi, bildirim menüsü ve yazıcısı, migration, SDK ve bütünleşme testi
 - Kabul kriterleri: Hesap sahibi uygulama içi yeni görev bildirimlerini kapatabilir ve yeniden açabilir. Önceden kaydedilen bildirimler okunabilir. Kapalı kanalda yeni bildirim oluşmaz. API anahtarı başka hesabın tercihine erişemez.
 
+### P6-T07d — Başarısız çalıştırmayı yetkili yayın sahibine bildir
+- [ ] Durum
+- Bağımlılık: P6-T07c, P6-T03k
+- Referans: §2.9, 07-api §4.9 ve ADR 0781
+- Dosyalar: bildirim yazıcısı, menü, migration ve bütünleşme testi
+- Kabul kriterleri: Başarısız çalıştırma etkin ve yetkili yayın sahibine bir uygulama bildirimi oluşturur. Kapalı kanal ve kaynak erişimi denetlenir. Kayıt yalnız kaynak yanıt ve çalışma kimliklerine bağlanır. Ham hata ve form değerleri bildirimde bulunmaz.
+
 ### P6-T08 — Görev kutusu
 - [ ] Durum
 - Bağımlılık: P6-T04

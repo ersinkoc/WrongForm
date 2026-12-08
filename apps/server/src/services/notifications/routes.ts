@@ -1,11 +1,11 @@
 import { v } from '@oxog/vld'
-import { notificationIdSchema, WfError, workflowNotificationSchema, workflowNotificationsSchema } from '@wrongform/kernel'
+import { can, notificationIdSchema, WfError, workflowNoticeTargetSchema, workflowNotificationKindSchema, workflowNotificationsSchema } from '@wrongform/kernel'
 import type { WrongformKernel } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { allowedFormWorkspaces, withFormScope } from '../forms/form-access.js'
 
-const row = workflowNotificationSchema.extend({ createdAt: v.date(), readAt: v.date().nullable(),
+const row = v.strictObject({ id: notificationIdSchema, kind: workflowNotificationKindSchema, target: workflowNoticeTargetSchema, createdAt: v.date(), readAt: v.date().nullable(),
   unread: v.string().regex(/^[0-9]{1,16}$/u).transform(Number) })
 const noStore = { 'Cache-Control': 'no-store' }
 
@@ -19,6 +19,8 @@ export function createWorkflowNotificationRoutes(kernel: Pick<WrongformKernel, '
       const result = await withScope(async (tx, scope) => {
         if (scope.actor.kind !== 'user') throw new WfError('auth.forbidden', 'A member session is required')
         const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
+        const workflowWorkspaces = can(scope.permissions, 'workflows:manage') ? null :
+          [...scope.permissions.workspaces].filter(([, grants]) => grants.has('workflows:manage')).map(([id]) => id)
         const rows = await tx.query(`
           SELECT n.id, n.kind, n.data AS target, n.created_at AS "createdAt", n.read_at AS "readAt",
             (count(*) FILTER (WHERE n.read_at IS NULL) OVER ())::text AS unread
@@ -28,8 +30,9 @@ export function createWorkflowNotificationRoutes(kernel: Pick<WrongformKernel, '
           JOIN core.submissions response ON response.tenant_id = f.tenant_id AND response.form_id = f.id AND response.id = n.data ->> 'submissionId'
             AND response.deleted_at IS NULL AND response.anonymized_at IS NULL
           WHERE n.tenant_id = $1 AND n.user_id = $2 AND ($3::text[] IS NULL OR w.id = ANY($3))
+            AND (n.kind <> 'run_failed' OR $4::text[] IS NULL OR w.id = ANY($4))
           ORDER BY n.created_at DESC, n.id DESC LIMIT 50
-        `, [scope.tenantId, scope.actor.id, workspaces])
+        `, [scope.tenantId, scope.actor.id, workspaces, workflowWorkspaces])
         const notifications = rows.map(value => row.parse(value))
         const items = notifications.map(({ id, kind, target, createdAt, readAt }) =>
           ({ id, kind, target, createdAt: createdAt.toISOString(), readAt: readAt?.toISOString() ?? null }))

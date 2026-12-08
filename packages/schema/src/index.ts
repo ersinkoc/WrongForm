@@ -39,7 +39,7 @@ export * from './submission-analysis.js'
 
 export { durationMilliseconds, workflowAssigneeSchema, workflowDurationSchema, workflowSlaSchema, workflowStepIdSchema } from './workflow-primitives.js'
 export type { SlaSpec } from './workflow-primitives.js'
-export { notificationIdSchema, workflowNotificationKindSchema, workflowNotificationPreferencesSchema, workflowNotificationSchema, workflowNotificationTargetSchema, workflowNotificationsSchema } from './workflow-notifications.js'
+export { notificationIdSchema, workflowFailureNoticeTargetSchema, workflowNoticeTargetSchema, workflowNotificationKindSchema, workflowNotificationPreferencesSchema, workflowNotificationSchema, workflowNotificationTargetSchema, workflowNotificationsSchema } from './workflow-notifications.js'
 export type { WorkflowNotificationPreferences, WorkflowNotifications } from './workflow-notifications.js'
 export { workflowActionContextSchema, workflowActionDecisionSchema, workflowActionInputSchema, workflowActionSummaryKeysSchema, workflowActionSummaryValueSchema, workflowActionProofSchema } from './workflow-actions.js'
 export type { WorkflowActionContext, WorkflowActionInput } from './workflow-actions.js'

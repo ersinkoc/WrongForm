@@ -162,7 +162,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
     const first = existing.id
     const second = newId('usr')
     const other = newId('usr')
-    await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'submissions:read') WHERE tenant_id = $1 AND id = $2",
+    await pool.query("UPDATE core.roles SET permissions = permissions || ARRAY['submissions:read','workflows:manage'] WHERE tenant_id = $1 AND id = $2",
       [tenantId, roleId])
     for (const [id, email] of [[second, 'second@example.test'], [other, 'other@example.test']] as const) {
       await pool.query("INSERT INTO core.users (id, name, email) VALUES ($1,'Reviewer',$2)", [id, email])
@@ -198,7 +198,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
       await pool.query("INSERT INTO core.workflows (id, tenant_id, form_id, name, draft) VALUES ($1,$2,$3,$4,$5::jsonb)",
         [id, tenantId, formId, label, definition])
       await pool.query(`INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by, published_at)
-        VALUES ($1,$2,1,$3::jsonb,'test',now() - INTERVAL '1 hour')`, [tenantId, id, definition])
+        VALUES ($1,$2,1,$3::jsonb,$4,now() - INTERVAL '1 hour')`, [tenantId, id, definition, label === 'No assignee' ? first : 'test'])
       await pool.query("UPDATE core.workflows SET status = 'published', current_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, id])
     }
 
@@ -265,11 +265,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
             }, { timeout: 25_000, interval: 50 })
             const notifications = (headers: typeof left) =>
               app.fetch(new Request('http://127.0.0.1/api/v1/notifications', { headers }))
-            const inbox = v.object({ items: v.array(v.object({ id: v.string(), kind: v.string() })), unread: v.number() })
+            const inbox = v.object({ items: v.array(v.object({ id: v.string(), kind: v.string(), target: v.record(v.string()) })), unread: v.number() })
             await vi.waitFor(async () => {
               const assigned = inbox.parse(await (await notifications(left)).json())
-              expect(assigned.unread).toBe(3)
-              expect(assigned.items.every(item => item.kind === 'task_assigned')).toBe(true)
+              expect(assigned.unread).toBe(4)
+              expect(assigned.items.map(item => item.kind).sort()).toEqual(['run_failed', 'task_assigned', 'task_assigned', 'task_assigned'])
+              expect(assigned.items.find(item => item.kind === 'run_failed')?.target).toEqual({ runId: expect.any(String), submissionId, formId })
             }, { timeout: 12_000, interval: 50 })
             const id = inbox.parse(await (await notifications(left)).json()).items[0]?.id ?? expect.unreachable('Expected notification')
             const read = (headers: typeof left) => app.fetch(new Request(`http://127.0.0.1/api/v1/notifications/${id}`, {
@@ -278,7 +279,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
             expect((await read(unauthorized)).status).toBe(404)
             expect((await read(left)).status).toBe(204)
             expect(await (await notifications(unauthorized)).json()).toEqual({ items: [], unread: 0 })
-            expect(inbox.parse(await (await notifications(left)).json()).unread).toBe(2)
+            expect(inbox.parse(await (await notifications(left)).json()).unread).toBe(3)
             expect(await (await notifications(right)).json()).toEqual({ items: [], unread: 0 })
             expect(await (await preference(right)).json()).toEqual({ inApp: false })
             expect(await (await preference(right, true)).json()).toEqual({ inApp: true })

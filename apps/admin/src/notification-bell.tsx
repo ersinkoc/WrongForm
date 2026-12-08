@@ -10,6 +10,7 @@ const labels = {
   task_assigned: 'notifications.assigned',
   task_reminded: 'notifications.reminded',
   task_reassigned: 'notifications.reassigned',
+  run_failed: 'notifications.workflowFailed',
 } as const
 
 function NotificationPreferences() {
