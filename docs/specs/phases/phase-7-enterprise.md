@@ -157,6 +157,13 @@ core.legal_holds (
 - Dosyalar: `plugins/auth-oidc`, SDK sağlayıcı sözleşmesi ve imzalı test sağlayıcısı
 - Kabul kriterleri: Yönlendirme PKCE S256 ve nonce taşır. Yanlış issuer, nonce, imza veya geri çağrı reddedilir. İzin verilmeyen hedefe kimlik bilgisi gönderilmez.
 
+### P7-T01d — Kuruluş OIDC sağlayıcı ayarlarını yönet
+- [x] Durum
+- Bağımlılık: P7-T01a
+- Referans: §2.1, 03 kimlik modeli, 07 API ve ADR 0818
+- Dosyalar: kuruluş sağlayıcı ayar uçları, migration ve PostgreSQL bütünleşme testi
+- Kabul kriterleri: Yalnız kuruluş yöneticisi kayıtları görür veya günceller. Sır şifreli saklanır ve yanıtla dönmez. Yerel rol ve çalışma alanı kapsamı ile bayat revizyon denetlenir.
+
 ### P7-T02 — `auth-saml`
 - [ ] Durum
 - Bağımlılık: P7-T01

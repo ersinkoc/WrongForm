@@ -100,6 +100,7 @@ Yönetim dağıtımı açıkken kurulum adresinin `GET /` yolu herkese açık an
 | `GET /api/v1/auth/mfa/passkey` | MFA bekleyen hesap cookie'si | Bu oturumda geçiş anahtarının kullanılabilirliği |
 | `POST /api/v1/auth/mfa/passkey/options`, `POST /api/v1/auth/mfa/passkey` | parola/e-posta ile açılmış MFA oturumu + CSRF | Hesaba bağlı ikinci faktör seçenekleri ve doğrulama |
 | `GET /api/v1/auth/oidc/:providerId/start`, `/callback` | — | Faz 7 |
+| `GET/POST /api/v1/tenant/oidc-providers`, `GET/PATCH /api/v1/tenant/oidc-providers/:id` | `tenant:manage` ve yönetim oturumu | Sağlayıcı yapılandırması ve istemci sırrının değiştirilmesi |
 | `POST /api/v1/auth/saml/:providerId/acs`, `GET .../metadata` | — | Faz 7 |
 | `GET /api/v1/me` | oturum | Kullanıcı, üyelikler, aktif tenant, çözülmüş izinler |
 | `POST /api/v1/session/switch-tenant` | oturum + CSRF | `{ tenantId }` → 204 |
@@ -131,6 +132,8 @@ Sihirbaz POST'ta `publicUrl` alanını gönderir. Değer mutlak bir HTTP(S) orig
 Geçerli yönetim oturumu `POST /api/v1/me/totp` ile de kayıt başlatabilir. Aynı oturum etkin kurulum süresi içinde yeniden istek gönderirse aynı sırrı alır.
 
 Geçiş anahtarı kayıt başlangıcı `{ challenge, options }`, onay ise `{ challenge, label, response }` alır ve `201` ile kayıt özetini döndürür. Listeleme `{ origin, keys }` döndürür. WebAuthn kullanılamadığında `origin` null olur. Anahtar özetinde `id, label, createdAt, lastUsedAt` vardır. Yanıtlar önbelleğe alınmaz. Kayıt ve iptal işlemleri kurulumun WebAuthn origin'ini ve bir hesap kotasını gerektirir. Bkz. [ADR 0809](../adr/0809-passkey-registration-management.md).
+
+Kuruluş OIDC sağlayıcı listesi `limit` ve `cursor` kullanır. Sağlayıcı kaydı `name, issuer, clientId, clientSecret, scopes, trustedOrigins, claimMapping` alır ve etkin olmayan bir kayıt oluşturur. Öğe PATCH isteği `If-Match` ile bu alanları ve `enabled` değerini günceller. Başarılı tekil yanıtlar `ETag` taşır. Yapılandırma yanıtında istemci sırrı bulunmaz. Bkz. [ADR 0818](../adr/0818-tenant-oidc-provider-configuration.md).
 
 Her iki TOTP kurulum ucu yeni veya değiştirilen bekleyen faktörle aynı işlemde `auth.mfa.enrollment_started` platform denetim kaydını yazar. Mevcut bekleyen kurulumun aynı oturuma yeniden verilmesi kayıt sayısını artırmaz.
 

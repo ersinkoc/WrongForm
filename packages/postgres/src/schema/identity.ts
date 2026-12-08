@@ -245,3 +245,28 @@ export const oidcLoginStates = core.table('oidc_login_states', {
     (${table.consumedAt} IS NULL OR (${table.consumedAt} >= ${table.createdAt} AND ${table.consumedAt} < ${table.expiresAt}))`),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
+
+export const oidcProviders = core.table('oidc_providers', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+  name: text('name').notNull(),
+  issuer: text('issuer').notNull(),
+  clientId: text('client_id').notNull(),
+  scopes: text('scopes').array().notNull(),
+  trustedOrigins: text('trusted_origins').array().notNull(),
+  claimMapping: jsonObject('claim_mapping').notNull(),
+  enabled: boolean('enabled').notNull().default(false),
+  revision: bigint('revision', { mode: 'bigint' }).notNull().default(1n),
+  createdAt: timestamptz('created_at').notNull().default(sql`statement_timestamp()`),
+  updatedAt: timestamptz('updated_at').notNull().default(sql`statement_timestamp()`),
+}, table => [
+  check('oidc_providers_id_check', sql`${table.id} ~ '^oid_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('oidc_providers_name_check', sql`length(${table.name}) BETWEEN 1 AND 120`),
+  check('oidc_providers_issuer_check', sql`${table.issuer} LIKE 'https://%'`),
+  check('oidc_providers_client_id_check', sql`length(${table.clientId}) BETWEEN 1 AND 512`),
+  check('oidc_providers_claim_mapping_check', sql`jsonb_typeof(${table.claimMapping}) = 'object'`),
+  check('oidc_providers_revision_check', sql`${table.revision} > 0`),
+  unique('oidc_providers_client_key').on(table.tenantId, table.issuer, table.clientId),
+  index('oidc_providers_tenant_idx').on(table.tenantId, table.id),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
