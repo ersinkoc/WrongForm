@@ -1710,12 +1710,14 @@ Fiziksel replika provası `bash deploy/smoke-read-replica.sh` ile iki geçici Po
 - Kabul kriterleri: Eski ve yeni kuruluşlar `shared` ile başlar. Bir özel hedef bir kuruluşa ayrılır. Kuruluş veritabanı rolü kendi hedefini değiştiremez. Var olan kuruluş güncellemeleri çalışır.
 
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T12
 - Referans: §2.8
 - Dosyalar: `deploy/helm/wrongform/*`, `tooling/migration-lint/*`
 - İş: chart, HPA metrikleri, NetworkPolicy, migration linter, yükseltme dokümantasyonu.
 - Kabul kriterleri: kind (Kubernetes in Docker) üzerinde N−1 → N yükseltmesi sırasında sürekli yük testi hata oranı %0.
+
+Kind üzerinde API drenajlı önceki imajdan özel kuyruk metriği eklenen imaja Helm yükseltmesi sırasında 372 HTTP isteği başarılı oldu ve taşıma hatası görülmedi.
 
 ### P7-T14a — Helm ile API, worker ve belge servisini kur
 - [x] Durum
@@ -1757,7 +1759,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: API ve worker isteğe bağlı CPU hedefiyle ölçeklenir. Worker ayrıca kurulumun Kubernetes metrik bağdaştırıcısından kuyruk derinliğini kullanabilir. HPA etkinse chart tekrar uygulandığında replika sayısını sabitlemez. Kesinti bütçeleri yalnız ilgili iş yükünü seçer.
 
 ### P7-T14f — Kurulumun kapalı ServiceMonitor yüzeyinden kuyruk metriği sun
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T14a
 - Referans: §2.8, 01 §6, ADR 0970
 - Dosyalar: API yan dinleyicisi, kuyruk metriği, Helm Service ve ServiceMonitor
