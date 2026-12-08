@@ -110,7 +110,7 @@ Dış etkili adımlar token’a bağlı konak işlerini çağırır. Webhook gö
 
 | Tip | Kategori | Config (özet) | Sonuçlar |
 | --- | --- | --- | --- |
-| `approval` | human | `assignees: AssigneeSpec[]`, `mode: 'any' \| 'all' \| { quorum: number }`, `editableKeys`, `requireComment`, `sla?: SlaSpec`, `allowDelegate` | `approved`, `rejected`, `changes_requested`, `timeout` |
+| `approval` | human | `assignees: AssigneeSpec[]`, `mode: 'any' \| 'all' \| { quorum: number }`, `editableKeys`, `requireComment`, `sla?: SlaSpec`, `allowDelegate`, `allowBulk?` | `approved`, `rejected`, `changes_requested`, `timeout` |
 | `review` | human | Özgün doğrulanmış e-posta alıcısına düzeltme isteği: `keys?: DataKey[]`, `message: Text`, `sla?` | `resubmitted`, `timeout` |
 | `task` | human | `assignee`, `checklist: Text[]`, `sla?` | `done`, `timeout` |
 | `condition` | control | — (dallar `transitions[].when` ile) | `true`, `false` |
@@ -575,6 +575,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Referans: §2.6 ve ADR 0772
 - Dosyalar: kuruluş görev kutusu ve tarayıcı testi
 - Kabul kriterleri: Karar kontrolüne odaklanan kullanıcı gerekli kararı ve yorumu klavye ile girer ve Ctrl veya Command ile Enter tuşuna basarak kaydeder. Başarıdan sonra odak sıradaki açık göreve geçer. Sunucu hatasında odak ve girdi korunur. Yirmi görev klavye ile ardışık tamamlanır.
+
+### P6-T08d — Yayın izni olan görevleri birlikte onayla
+- [x] Durum
+- Bağımlılık: P6-T08b, P6-T04b
+- Referans: §2.6, 07-api §4.9 ve ADR 0776
+- Dosyalar: onay adımı sözleşmesi ve ayarları, toplu karar rotası, görev kutusu ve bütünleşme testi
+- Kabul kriterleri: Yalnız yayımlanmış adımda açıkça izin verilen ve oturum üyesinin onaylayabildiği görevler seçilir. Onay yorum gerektiriyorsa görev toplu işleme katılmaz. Her karar normal denetimleri ve olayları kullanır. Eski, yetkisiz veya farklı bağlamdaki bir görev tüm toplu işlemi geri alır.
 
 ### P6-T09 — Akış tasarımcısı
 - [x] Durum

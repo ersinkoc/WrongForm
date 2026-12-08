@@ -756,6 +756,8 @@ Hesap sahibi `GET /api/v1/me/notification-preferences` ve `PATCH /api/v1/me/noti
 
 Açık bildirim menüsü realtime bağlantısında `{ t: "watchNotifications" }` ile yenileme sinyaline abone olur. Sunucu aynı kuruluş ve etkin üyeye `{ t: "notificationsChanged" }` gönderir. Menü, veriyi mevcut yetkilendirilmiş okuma ucundan yeniden alır. Bkz. [ADR 0770](../adr/0770-live-workflow-notifications.md).
 
+Görev listesi yayımlanmış onay adımı açıkça izin verdiğinde `canApproveInBatch` alanını verir. `POST /api/v1/tasks/approve-batch` gövdede 1–50 benzersiz `taskIds` alır, aynı kuruluş ve oturumda her görev için olağan onay denetimini uygular ve 204 döner. Uygun olmayan görev varsa işlem geri alınır. Bkz. [ADR 0776](../adr/0776-workflow-bulk-approval.md).
+
 Görev yanıtında kaynak form adı ve yanıt numarası yer alır. Kuruluş görev sayfası aynı listeyi form filtresiz kullanır. Kaynağa dönülen bağlantı form ve yanıt eşleşmesini denetler. Bkz. [ADR 0752](../adr/0752-workflow-task-inbox.md).
 
 Görev aktarımı hedef üyeyi `{ userId }` ile seçer ve 204 döndürür. Üye araması `q` ile çalışma alanındaki uygun üyeleri gösterir. Bkz. [ADR 0751](../adr/0751-workflow-task-reassignment.md).

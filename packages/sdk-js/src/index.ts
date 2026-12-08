@@ -5,7 +5,7 @@ import {
 } from '@wrongform/workflow-engine'
 import type {
   ResponseWorkflows, WorkflowDefinition, WorkflowDraft, WorkflowList, WorkflowRunTimeline, WorkflowSimulationInput,
-  WorkflowSimulationResult, WorkflowStepCatalogue, WorkflowTaskDecision, WorkflowTaskFilters, WorkflowTaskList, WorkflowVersionDetail, WorkflowVersionList,
+  WorkflowSimulationResult, WorkflowStepCatalogue, WorkflowBatchApproval, WorkflowTaskDecision, WorkflowTaskFilters, WorkflowTaskList, WorkflowVersionDetail, WorkflowVersionList,
 } from '@wrongform/workflow-engine'
 import { workflowTrackingResponseSchema } from '@wrongform/schema'
 import type { WorkflowTrackingResponse } from '@wrongform/schema'
@@ -807,6 +807,9 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       if (filters?.formId) query.set('formId', filters.formId)
       if (filters?.deadline) query.set('deadline', filters.deadline)
       return json(send('/tasks?' + query, 'GET', undefined, signal), workflowTaskListSchema)
+    },
+    async approveWorkflowTasks(input: WorkflowBatchApproval, signal?: AbortSignal): Promise<void> {
+      await send('/tasks/approve-batch', 'POST', input, signal)
     },
     async workflowTaskAssignees(id: string, search: string, signal?: AbortSignal): Promise<{ items: SubmissionAssignee[] }> {
       const { submissionAssigneesPageSchema } = await import('@wrongform/schema/inbox')

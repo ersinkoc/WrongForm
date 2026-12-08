@@ -177,7 +177,7 @@ export { writeWorkflowResponseMetadata } from './services/workflow/response-meta
 export { registerWorkflowWorkRequests, startWorkflowWorkQueue } from './services/workflow/dispatch.js'
 export { registerWorkflowCoreTriggers } from './services/workflow/triggers.js'
 export { resolveWorkflowAssignees } from './services/workflow/assignees.js'
-export { createWorkflowTaskDecisionRoute } from './services/workflow/decisions.js'
+export { createWorkflowBatchApprovalRoute, createWorkflowTaskDecisionRoute } from './services/workflow/decisions.js'
 export { assignWorkflowTask, createWorkflowTaskListRoute } from './services/workflow/tasks.js'
 export { createWorkflowMemberRoute } from './services/workflow/catalog.js'
 export { createResponseWorkflowRoutes } from './services/workflow/runs.js'

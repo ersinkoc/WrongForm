@@ -7,7 +7,7 @@ const editableKeys = v.array(workflowDataKeySchema).exactOptional()
 const approvalConfig = v.strictObject({
   assignees: v.array(workflowAssigneeSchema).min(1),
   mode: v.union([v.enum(['any', 'all']), v.strictObject({ quorum: v.number().int().positive().max(Number.MAX_SAFE_INTEGER) })]),
-  editableKeys, requireComment: v.enum(['never', 'onReject', 'always']), allowDelegate: v.boolean(),
+  editableKeys, requireComment: v.enum(['never', 'onReject', 'always']), allowDelegate: v.boolean(), allowBulk: v.boolean().exactOptional(),
   sla: workflowSlaSchema.exactOptional(),
 })
 const reviewConfig = v.strictObject({
@@ -42,9 +42,10 @@ export const approvalStep = {
   defaultConfig: { assignees: [{ kind: 'submitter' }], mode: 'any', requireComment: 'never', allowDelegate: true },
   outcomes: config => outcomes(approvalDecisions, config.sla),
   async enter({ config, step }) {
-    const { requireComment, editableKeys, sla, allowDelegate } = config
+    const { requireComment, editableKeys, sla, allowDelegate, allowBulk } = config
     return { wait: { tasks: config.assignees.map(assignee => ({
       kind: 'approval', assignee, title: step.name, allowedDecisions: approvalDecisions, allowDelegate,
+      ...(allowBulk === true && { allowBulk: true }),
       form: { requireComment, ...(editableKeys && { editableKeys }) }, ...(sla && { sla }),
     })) } }
   },

@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
 import type { DatabasePools, OutboxTransaction, WrongformKernel } from '@wrongform/kernel'
 import type { StepResult } from '@wrongform/workflow-engine'
-import { workflowTaskDecisionSchema, workflowTaskIdSchema } from '@wrongform/workflow-engine'
+import { workflowBatchApprovalSchema, workflowTaskDecisionSchema, workflowTaskIdSchema } from '@wrongform/workflow-engine'
 import { maxRespondentSubmissionBytes } from '../../api/schemas/respondent.js'
 import { jsonBodyRoute } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
@@ -15,11 +15,11 @@ import { readWorkflowResponse } from './environment.js'
 import type { InvokeWorkflowStep } from './runtime.js'
 import { currentWorkflowRun, resultAlreadyQueued } from './runtime.js'
 import { createWorkflowResponseEdits } from './task-response-edit.js'
-import { storedTaskRecord, taskSettings, workflowTaskRecord } from './tasks.js'
+import { canApproveInBatch, storedTaskRecord, taskSettings, workflowTaskRecord } from './tasks.js'
 
 const taskColumns = 'id, run_id AS "runId", step_id AS "stepId", status, decision, comment, completed_by AS "completedBy", completed_at AS "completedAt"'
 const openTask = storedTaskRecord.extend({
-  tokenId: v.string(), assigneeType: v.enum(['user', 'role', 'email']), assigneeId: v.string(),
+  tokenId: v.string(), kind: v.string(), assigneeType: v.enum(['user', 'role', 'email']), assigneeId: v.string(),
   spec: taskSettings, dueAt: v.date().nullable(),
 })
 
@@ -47,7 +47,7 @@ async function loadDecision(tx: OutboxTransaction, scope: FormScope, id: string,
   if (!response) return unavailable()
   requireFormPermission(scope, 'submissions:read', response.workspaceId)
   const [raw] = await tx.query(`
-    SELECT ${taskColumns}, token_id AS "tokenId", assignee_type AS "assigneeType", assignee_id AS "assigneeId", spec, due_at AS "dueAt"
+    SELECT ${taskColumns}, token_id AS "tokenId", kind, assignee_type AS "assigneeType", assignee_id AS "assigneeId", spec, due_at AS "dueAt"
     FROM core.workflow_tasks WHERE tenant_id = $1 AND run_id = $2 AND id = $3 ${lockTask ? 'FOR UPDATE' : ''}
   `, [tenantId, runScope.runId, id])
   if (!raw) return unavailable()
@@ -73,8 +73,33 @@ async function loadDecision(tx: OutboxTransaction, scope: FormScope, id: string,
   return { actor, now, runScope, run, response, task, token, resultKey, step }
 }
 
+type LoadedDecision = Awaited<ReturnType<typeof loadDecision>>
+type Invoke = (input: InvokeWorkflowStep) => Promise<StepResult | undefined>
+
+async function saveDecision(tx: OutboxTransaction, { actor, now, runScope, run, task, token, resultKey, step }: LoadedDecision,
+  response: LoadedDecision['response'], decision: string, comment: string | undefined, invoke: Invoke, signal: AbortSignal) {
+  signal.throwIfAborted()
+  const { tenantId, runId } = runScope
+  const occurredAt = now.toISOString()
+  const [updated] = await tx.query(`
+    UPDATE core.workflow_tasks SET status = 'completed', decision = $4, comment = $5, completed_by = $6, completed_at = $7
+    WHERE tenant_id = $1 AND run_id = $2 AND id = $3 AND status = 'open' RETURNING ${taskColumns}
+  `, [tenantId, runId, task.id, decision, comment || null, actor.id, occurredAt])
+  if (!updated) throw new WfError('conflict.workflow_task_closed', 'This task has already closed')
+  const all = await tx.query(`
+    SELECT ${taskColumns} FROM core.workflow_tasks
+    WHERE tenant_id = $1 AND run_id = $2 AND token_id = $3 ORDER BY created_at, id
+  `, [tenantId, runId, token.id])
+  const result = await invoke({ tx, response, token, step, state: run.state, signal, work: {
+    ...runScope, kind: 'task', occurredAt, task: workflowTaskRecord(updated), all: all.map(workflowTaskRecord),
+  } })
+  if (result) await acceptWorkflowInput(tx, runScope, resultKey, { occurredAt, input: { kind: 'stepResult', tokenId: token.id, result, actor } })
+  signal.throwIfAborted()
+  await tx.emit('workflow.task.completed', { runId, stepId: step.id, decision }, { subject: { type: 'workflow_task', id: task.id } })
+}
+
 export function createWorkflowTaskDecisionRoute(kernel: Pick<WrongformKernel, 'requests' | 'events' | 'registries' | 'hooks' | 'isCurrentPlugin'>,
-  invoke: (input: InvokeWorkflowStep) => Promise<StepResult | undefined>, database?: Pick<DatabasePools, 'withTenant'>): HttpRoute {
+  invoke: Invoke, database?: Pick<DatabasePools, 'withTenant'>): HttpRoute {
   const withScope = withFormScope(kernel)
   const edits = createWorkflowResponseEdits(kernel, database)
   return jsonBodyRoute({
@@ -93,27 +118,40 @@ export function createWorkflowTaskDecisionRoute(kernel: Pick<WrongformKernel, 'r
     }) : undefined
     const edit = prepared && values ? await edits.validate(prepared, values, request.signal) : undefined
     await withScope(async (tx, scope) => {
-      const { actor, now, runScope, run, response, task, token, resultKey, step } = await loadDecision(tx, scope, id, true)
-      const { tenantId } = scope
+      const loaded = await loadDecision(tx, scope, id, true)
+      const { response, task } = loaded
       checkDecision(task, decision, comment)
       const responseForStep = prepared ? await edits.apply(tx, scope, response, prepared, edit, request) : response
-      request.signal.throwIfAborted()
-      const occurredAt = now.toISOString()
-      const [updated] = await tx.query(`
-        UPDATE core.workflow_tasks SET status = 'completed', decision = $4, comment = $5, completed_by = $6, completed_at = $7
-        WHERE tenant_id = $1 AND run_id = $2 AND id = $3 AND status = 'open' RETURNING ${taskColumns}
-      `, [tenantId, runScope.runId, id, decision, comment || null, actor.id, occurredAt])
-      if (!updated) throw new WfError('conflict.workflow_task_closed', 'This task has already closed')
-      const all = await tx.query(`
-        SELECT ${taskColumns} FROM core.workflow_tasks
-        WHERE tenant_id = $1 AND run_id = $2 AND token_id = $3 ORDER BY created_at, id
-      `, [tenantId, runScope.runId, token.id])
-      const result = await invoke({ tx, response: responseForStep, token, step, state: run.state, signal: request.signal, work: {
-        ...runScope, kind: 'task', occurredAt, task: workflowTaskRecord(updated), all: all.map(workflowTaskRecord),
-      } })
-      if (result) await acceptWorkflowInput(tx, runScope, resultKey, { occurredAt, input: { kind: 'stepResult', tokenId: token.id, result, actor } })
-      request.signal.throwIfAborted()
-      await tx.emit('workflow.task.completed', { runId: runScope.runId, stepId: step.id, decision }, { subject: { type: 'workflow_task', id } })
+      await saveDecision(tx, loaded, responseForStep, decision, comment, invoke, request.signal)
+    })
+    return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
+  })
+}
+
+
+export function createWorkflowBatchApprovalRoute(kernel: Pick<WrongformKernel, 'requests' | 'events'>, invoke: Invoke): HttpRoute {
+  const withScope = withFormScope(kernel)
+  return jsonBodyRoute({
+    path: '/api/v1/tasks/approve-batch', method: 'post', operationId: 'approveWorkflowTasks', summary: 'Approve selected open member tasks',
+    authentication: 'required', body: workflowBatchApprovalSchema, maxBodyBytes: 16_384,
+    responses: { 204: { description: 'Every selected task was approved' } },
+  }, async ({ request }, { taskIds }) => {
+    await withScope(async (tx, scope) => {
+      if (scope.actor.kind !== 'user') return unavailable()
+      const ordered = await tx.query(`
+        SELECT id FROM core.workflow_tasks WHERE tenant_id = $1 AND id = ANY($2::text[]) ORDER BY run_id, id
+      `, [scope.tenantId, taskIds])
+      if (ordered.length !== taskIds.length) return unavailable()
+      for (const row of ordered) {
+        const id = workflowTaskIdSchema.parse(row.id)
+        const loaded = await loadDecision(tx, scope, id, true)
+        const { response, task } = loaded
+        if (!canApproveInBatch(task.kind, task.spec)) {
+          throw new WfError('validation.workflow_task_batch', 'One of the selected tasks does not allow bulk approval')
+        }
+        checkDecision(task, 'approved', undefined)
+        await saveDecision(tx, loaded, response, 'approved', undefined, invoke, request.signal)
+      }
     })
     return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
   })

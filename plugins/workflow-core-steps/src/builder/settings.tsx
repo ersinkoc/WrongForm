@@ -144,6 +144,7 @@ export const settings = {
         options={[choice('never', t('Never', 'Hiçbir zaman')), choice('onReject', t('On rejection', 'Ret durumunda')),
           choice('always', t('Always', 'Her zaman'))]} change={value => edit('requireComment', value)} />
       <ToggleField label={t('Allow delegation', 'Devretmeye izin ver')} value={config.allowDelegate} change={value => edit('allowDelegate', value)} />
+      <ToggleField label={t('Allow bulk approval', 'Toplu onaya izin ver')} value={config.allowBulk === true} change={value => edit('allowBulk', value)} />
       {sla(props, t, edit)}
     </>
   }),

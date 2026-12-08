@@ -37,7 +37,7 @@ const task = v.strictObject({
   title: textSchema, instructions: textSchema.exactOptional(),
   form: v.strictObject({ editableKeys: v.array(v.string()).exactOptional(),
     requireComment: v.enum(['never', 'onReject', 'always']).exactOptional() }).exactOptional(),
-  allowedDecisions: v.array(v.string().min(1)), allowDelegate: v.boolean(),
+  allowedDecisions: v.array(v.string().min(1)), allowDelegate: v.boolean(), allowBulk: v.boolean().exactOptional(),
 })
 export const workflowTaskSpecSchema = v.custom<TaskSpec>(value => task.safeParse(value).success)
 

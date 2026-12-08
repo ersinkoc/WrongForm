@@ -8,7 +8,7 @@ import {
 } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import {
-  assignWorkflowTask, createHttpApp, createSessionAuthenticator, createWorkflowRuntime, createWorkflowTaskDecisionRoute, createWorkflowTaskListRoute, createWorkflowStepInvocation, registerWorkflowCoreTriggers, registerWorkflowWorkRequests, startWorkflowWorkQueue,
+  assignWorkflowTask, createHttpApp, createWorkflowBatchApprovalRoute, createSessionAuthenticator, createWorkflowRuntime, createWorkflowTaskDecisionRoute, createWorkflowTaskListRoute, createWorkflowStepInvocation, registerWorkflowCoreTriggers, registerWorkflowWorkRequests, startWorkflowWorkQueue,
   createDocumentRenderJob, createLocalStorage, createWorkflowDocumentAction, createFormEmailRenderer, enqueueWorkflowInput, createRespondentEditRoutes, createWorkflowNotificationPreferencesRoutes, createWorkflowNotificationRoutes, createWorkflowReviews, createWorkflowTrackingRoute,
   registerSubmissionCorrectionDelivery, registerWorkflowNotifications, sessionCookies, writeWorkflowResponseMetadata,
 } from '@wrongform/server'
@@ -190,6 +190,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
         version: 1, start: 'st_approval', trigger: { kind: 'submission.created' },
         steps: { st_approval: { id: 'st_approval', type: 'workflow-core-steps/approval', name: { en: label },
           config: { mode, allowDelegate: false, requireComment: 'onReject', assignees,
+            ...((label === 'All' || label === 'Quorum') && { allowBulk: true }),
             ...(label === 'Deadline' && { sla: { dueIn: 'PT1S', onTimeout: 'outcome' } }) },
           transitions: [{ on: '*', to: '$end' }] } },
         settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } },
@@ -217,7 +218,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions: kernel.authorization.resolvePermissions }) },
         routes: [...createWorkflowNotificationRoutes(kernel), ...createWorkflowNotificationPreferencesRoutes(database, kernel.requests),
-          createWorkflowTaskListRoute(kernel), createWorkflowTaskDecisionRoute(kernel, invoke)],
+          createWorkflowTaskListRoute(kernel), createWorkflowTaskDecisionRoute(kernel, invoke), createWorkflowBatchApprovalRoute(kernel, invoke)],
       })
       const auth = async (id: string) => {
         const session = await sessions.issue(id, { mfaSatisfied: false })
@@ -281,7 +282,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
             expect(await (await notifications(right)).json()).toEqual({ items: [], unread: 0 })
             expect(await (await preference(right)).json()).toEqual({ inApp: false })
             expect(await (await preference(right, true)).json()).toEqual({ inApp: true })
-            const parse = v.object({ items: v.array(v.object({ id: v.string(), name: v.string() })) })
+            const parse = v.object({ items: v.array(v.object({ id: v.string(), name: v.string(), canApproveInBatch: v.boolean().optional() })) })
             const l = parse.parse(await (await list(left)).json()).items
             const r = parse.parse(await (await list(right)).json()).items
             expect(parse.parse(await (await list(unauthorized)).json()).items).toEqual([])
@@ -303,13 +304,19 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
             }, { timeout: 10_000, interval: 50 })
             expect((await complete(unauthorized, index(l, 'First'))).status).toBe(404)
             expect((await complete(left, index(l, 'All'), 'rejected')).status).toBe(422)
-            const outcomes = await Promise.all(['First', 'All', 'Quorum'].map(async name => {
-              const results = await Promise.all([complete(left, index(l, name)), complete(right, index(r, name))])
-              return results.map(result => result.status).sort()
-            }))
-            expect(outcomes[0]?.[0]).toBe(204)
-            expect([404, 409]).toContain(outcomes[0]?.[1])
-            expect(outcomes.slice(1)).toEqual([[204, 204], [204, 204]])
+            const batch = (headers: typeof left, taskIds: readonly string[]) =>
+              app.fetch(new Request('http://127.0.0.1/api/v1/tasks/approve-batch', { method: 'POST', headers, body: JSON.stringify({ taskIds }) }))
+            const allowed = [index(l, 'All'), index(l, 'Quorum')] as const
+            expect(l.filter(task => task.canApproveInBatch).map(task => task.id).sort()).toEqual(allowed.toSorted())
+            expect((await batch(left, [allowed[0], allowed[0]])).status).toBe(422)
+            expect((await batch(unauthorized, allowed)).status).toBe(404)
+            expect((await batch(left, [allowed[0], index(l, 'First')])).status).toBe(422)
+            expect(parse.parse(await (await list(left)).json()).items.map(task => task.id).sort()).toEqual(l.map(task => task.id).sort())
+            expect((await batch(left, allowed)).status).toBe(204)
+            const outcomes = await Promise.all([complete(left, index(l, 'First')), complete(right, index(r, 'First'))])
+            expect(outcomes.map(result => result.status)).toContain(204)
+            expect([404, 409]).toContain(outcomes.find(result => result.status !== 204)?.status)
+            for (const name of ['All', 'Quorum']) expect((await complete(right, index(r, name))).status).toBe(204)
             await vi.waitFor(async () => {
               const rows = await pool.query(`SELECT w.name, r.status, r.state #>> '{failure,code}' AS failure
                 FROM core.workflow_runs r JOIN core.workflows w ON w.tenant_id = r.tenant_id AND w.id = r.workflow_id

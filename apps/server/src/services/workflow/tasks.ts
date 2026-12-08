@@ -28,8 +28,12 @@ export const storedTaskRecord = v.strictObject({
 const taskForm = v.object({ requireComment: v.enum(['never', 'onReject', 'always']).exactOptional(),
   editableKeys: v.array(v.string()).exactOptional() })
 export const taskSettings = v.object({
-  allowDelegate: v.boolean().exactOptional(), title: v.record(v.string()), allowedDecisions: v.array(v.string()), form: taskForm.exactOptional(),
+  allowDelegate: v.boolean().exactOptional(), allowBulk: v.boolean().exactOptional(), title: v.record(v.string()), allowedDecisions: v.array(v.string()), form: taskForm.exactOptional(),
 })
+
+export function canApproveInBatch(kind: string, spec: v.infer<typeof taskSettings>): boolean {
+  return kind === 'approval' && spec.allowBulk === true && spec.allowedDecisions.includes('approved') && spec.form?.requireComment !== 'always'
+}
 
 export function workflowTaskRecord(raw: unknown): WorkflowTaskRecord {
   const { completedAt, ...record } = storedTaskRecord.parse(raw)
@@ -41,12 +45,12 @@ const listRow = v.strictObject({
   formTitle: v.string(), workspaceId: v.string(),
   responseNumber: v.string().regex(/^[1-9][0-9]{0,15}$/u).transform(Number),
   spec: taskSettings, delegable: v.boolean(), createdAt: v.date(), dueAt: v.date().nullable(), remindedAt: v.date().nullable(),
-  decision: v.string().nullable(), completedAt: v.date().nullable(),
+  decision: v.string().nullable(), completedAt: v.date().nullable(), kind: v.string(),
 })
 
 const eligibleTasks = `
   SELECT task.id, task.run_id AS "runId", r.submission_id AS "submissionId", f.id AS "formId", f.title AS "formTitle",
-    w.id AS "workspaceId", response.number::text AS "responseNumber", definition.name, task.spec, task.decision,
+    w.id AS "workspaceId", response.number::text AS "responseNumber", definition.name, task.spec, task.decision, task.kind,
     task.action_token_hash IS NULL AS delegable, task.created_at AS "createdAt", task.due_at AS "dueAt",
     task.reminded_at AS "remindedAt", task.completed_at AS "completedAt"
   FROM core.workflow_tasks task
@@ -109,7 +113,7 @@ export function createWorkflowTaskListRoute(kernel: Pick<WrongformKernel, 'reque
           ORDER BY title, id LIMIT 200
         `, bindings) : undefined
         const items = rows.map(raw => {
-          const { spec, createdAt, dueAt, remindedAt, completedAt, decision, delegable, workspaceId, ...row } = listRow.parse(raw)
+          const { spec, createdAt, dueAt, remindedAt, completedAt, decision, kind, delegable, workspaceId, ...row } = listRow.parse(raw)
           const isOpen = status === 'open'
           const editableKeys = isOpen && can(scope.permissions, 'submissions:edit', { workspaceId })
             ? spec.form?.editableKeys?.filter(key => dataKeySchema.safeParse(key).success) : undefined
@@ -117,6 +121,7 @@ export function createWorkflowTaskListRoute(kernel: Pick<WrongformKernel, 'reque
             remindedAt: remindedAt?.toISOString() ?? null,
             ...(completedAt && decision && { completion: { decision, at: completedAt.toISOString() } }),
             ...(editableKeys?.length && { editableKeys }),
+            ...(isOpen && canApproveInBatch(kind, spec) && { canApproveInBatch: true as const }),
             canDelegate: isOpen && delegable && spec.allowDelegate === true, requireComment: spec.form?.requireComment ?? 'never' }
         })
         return { items, ...(forms && { forms }) }

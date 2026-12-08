@@ -65,6 +65,7 @@ export interface TaskSpec {
   readonly form?: { readonly editableKeys?: readonly DataKey[]; readonly requireComment?: 'never' | 'onReject' | 'always' }
   readonly allowedDecisions: readonly string[]
   readonly allowDelegate: boolean
+  readonly allowBulk?: boolean
 }
 
 export interface TaskRecord {

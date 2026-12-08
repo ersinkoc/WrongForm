@@ -26,6 +26,11 @@ export const workflowRunTimelineSchema = v.strictObject({
 export type WorkflowRunTimeline = v.infer<typeof workflowRunTimelineSchema>
 
 export const workflowTaskIdSchema = v.string().regex(/^wft_[0-9A-HJKMNP-TV-Z]{26}$/u)
+export const workflowBatchApprovalSchema = v.strictObject({
+  taskIds: v.array(workflowTaskIdSchema).min(1).max(50).refine(ids => new Set(ids).size === ids.length, 'Choose distinct tasks.'),
+})
+export type WorkflowBatchApproval = v.infer<typeof workflowBatchApprovalSchema>
+
 const taskDecisions = v.enum(['approved', 'rejected', 'changes_requested', 'done', 'resubmitted'])
 export const workflowTaskDecisionSchema = v.strictObject({
   decision: taskDecisions, comment: v.string().trim().max(4_000).exactOptional(),
@@ -50,6 +55,7 @@ export const workflowTaskListSchema = v.strictObject({
     responseNumber: v.number().int().positive().max(Number.MAX_SAFE_INTEGER).exactOptional(), allowedDecisions: v.array(taskDecisions),
     requireComment: v.enum(['never', 'onReject', 'always']), createdAt: v.iso.datetime({ offset: true }),
     canDelegate: v.boolean().exactOptional(),
+    canApproveInBatch: v.literal(true).exactOptional(),
     completion: v.strictObject({ decision: taskDecisions, at: v.iso.datetime({ offset: true }) }).exactOptional(),
     editableKeys: v.array(dataKeySchema).exactOptional(),
     remindedAt: v.iso.datetime({ offset: true }).nullable().exactOptional(),

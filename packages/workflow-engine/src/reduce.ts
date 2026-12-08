@@ -25,6 +25,7 @@ export interface TaskSpec {
   readonly form?: { readonly editableKeys?: readonly string[]; readonly requireComment?: 'never' | 'onReject' | 'always' }
   readonly allowedDecisions: readonly string[]
   readonly allowDelegate: boolean
+  readonly allowBulk?: boolean
 }
 
 interface StepWait {

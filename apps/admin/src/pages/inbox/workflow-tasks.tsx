@@ -1,5 +1,5 @@
 import type { WorkflowTaskDecision, WorkflowTaskFilters, WorkflowTaskList } from '@wrongform/sdk'
-import { Badge, Button, Card, Field, Select, Skeleton, Textarea } from '@wrongform/ui'
+import { Badge, Button, Card, Checkbox, Dialog, Field, Select, Skeleton, Textarea } from '@wrongform/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
@@ -45,8 +45,9 @@ function CompletedTask({ task }: { readonly task: Task }) {
   </Card>
 }
 
-function TaskDecisionForm({ task, showResponse, onDecision, onTransferred }: {
+function TaskDecisionForm({ task, showResponse, onDecision, onTransferred, selection }: {
   readonly task: Task; readonly showResponse: boolean; readonly onDecision: () => void; readonly onTransferred: () => void
+  readonly selection?: { readonly checked: boolean; readonly onChange: (checked: boolean) => void }
 }) {
   const { t, locale } = useMessages()
   const client = useApi()
@@ -86,7 +87,11 @@ function TaskDecisionForm({ task, showResponse, onDecision, onTransferred }: {
     form.requestSubmit(button)
   }}>
     <div className="grid gap-1">
-      <h3 className="font-semibold">{title}</h3>
+      <div className="flex items-center gap-2">
+        {selection && <Checkbox aria-label={t('workflows.selectApproval', { title })}
+          checked={selection.checked} onCheckedChange={checked => selection.onChange(checked === true)} />}
+        <h3 className="font-semibold">{title}</h3>
+      </div>
       {task.name !== title && <p className="m-0 text-sm text-(--wf-color-muted)">{task.name}</p>}
       {showResponse && <TaskResponseLink task={task} />}
       {task.remindedAt && <p className="m-0 text-sm text-(--wf-color-muted)">{t('workflows.taskReminder', {
@@ -119,7 +124,10 @@ function TaskDecisionForm({ task, showResponse, onDecision, onTransferred }: {
 export function WorkflowTasks({ submissionId }: { readonly submissionId?: string }) {
   const client = useApi()
   const { t } = useMessages()
-  const [notice, setNotice] = useState<'decision' | 'transfer'>()
+  const [notice, setNotice] = useState<'decision' | 'transfer' | 'batch'>()
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const [confirmBatch, setConfirmBatch] = useState(false)
+  const batch = useAction()
   const [filters, setFilters] = useState<WorkflowTaskFilters>({})
   const [selectedForm, setSelectedForm] = useState<{ value: string; label: string }>()
   const load = useCallback((signal: AbortSignal) =>
@@ -136,15 +144,18 @@ export function WorkflowTasks({ submissionId }: { readonly submissionId?: string
     else section.current?.querySelector<HTMLElement>('[data-task-status]')?.focus()
   }, [record])
   const status = filters.status ?? 'open'
+  const selectedIds = submissionId === undefined && status === 'open' && record.kind === 'ready'
+    ? record.value.items.filter(task => task.canApproveInBatch && selected.has(task.id)).map(task => task.id) : []
   const formOptions = record.kind === 'ready' ? (record.value.forms ?? []).map(form => ({ value: form.id, label: form.title })) : []
   if (selectedForm && !formOptions.some(option => option.value === selectedForm.value)) formOptions.push(selectedForm)
   const filtered = filters.formId !== undefined || filters.deadline !== undefined
   function applyFilters(next: WorkflowTaskFilters) {
     setFilters(next)
+    setSelected(new Set())
     setNotice(undefined)
     reload()
   }
-  return <section ref={section} className="grid gap-4">
+  return <Dialog.Root open={confirmBatch} onOpenChange={open => { if (!batch.busy) setConfirmBatch(open) }}><section ref={section} className="grid gap-4">
     <div className="flex flex-wrap items-end justify-between gap-3">
       {submissionId ? <h3 className="font-semibold">{t('workflows.myTasks')}</h3> : <>
         <div className="inline-flex items-center gap-1 rounded-xl border border-(--wf-color-border) p-1" role="group" aria-label={t('workflows.taskStatus')}>
@@ -171,12 +182,17 @@ export function WorkflowTasks({ submissionId }: { readonly submissionId?: string
             }} />}</Field>}
         </div>
       </>}
-      <Button variant="secondary" onClick={reload}>{t('workflows.refreshTasks')}</Button>
+      <div className="flex flex-wrap gap-2">
+        {selectedIds.length > 0 && <Dialog.Trigger asChild><Button>
+          {t('workflows.approveSelected', { count: selectedIds.length })}
+        </Button></Dialog.Trigger>}
+        <Button variant="secondary" onClick={reload}>{t('workflows.refreshTasks')}</Button>
+      </div>
     </div>
     {!submissionId && status === 'open' && record.kind === 'ready' && record.value.items.length > 0
       && <p className="m-0 text-sm text-(--wf-color-muted)">{t('workflows.taskKeyboardShortcut')}</p>}
     {notice && <p role="status" className="text-sm text-(--wf-color-muted)">
-      {t(notice === 'decision' ? 'workflows.decisionSaved' : 'workflows.delegated')}
+      {t(notice === 'decision' ? 'workflows.decisionSaved' : notice === 'batch' ? 'workflows.batchApprovalSaved' : 'workflows.delegated')}
     </p>}
     {record.kind === 'loading' && <div role="status" aria-label={t('app.loading')}><Skeleton className="h-28 rounded-2xl" /></div>}
     {record.kind === 'error' && <div className="grid justify-items-start gap-2">
@@ -189,8 +205,34 @@ export function WorkflowTasks({ submissionId }: { readonly submissionId?: string
           setNotice('decision')
           reload()
         }}
-          onTransferred={() => { setNotice('transfer'); reload() }} />)
+          onTransferred={() => { setNotice('transfer'); reload() }}
+          {...(submissionId === undefined && task.canApproveInBatch && { selection: {
+            checked: selected.has(task.id),
+            onChange: (checked: boolean) => setSelected(current => {
+              const next = new Set(current)
+              if (checked) next.add(task.id)
+              else next.delete(task.id)
+              return next
+            }),
+          } })} />)
       : <p className="text-sm text-(--wf-color-muted)">{t(submissionId ? 'workflows.noTasks' : filtered ? 'workflows.noMatchingTasks'
         : status === 'completed' ? 'workflows.noCompletedTasks' : 'workflows.noOrganizationTasks')}</p>)}
-  </section>
+    <Dialog.Content className="grid gap-3" portalContainer={document.body}>
+      <Dialog.Title>{t('workflows.approveSelected', { count: selectedIds.length })}</Dialog.Title>
+      <Dialog.Description>{t('workflows.batchApprovalDescription')}</Dialog.Description>
+      <RequestError error={batch.error} />
+      <div className="flex justify-end gap-2">
+        <Dialog.Close asChild><Button variant="secondary" disabled={batch.busy}>{t('settings.cancel')}</Button></Dialog.Close>
+        <Button disabled={batch.busy || selectedIds.length === 0} onClick={() => void batch.run(async () => {
+          await client.approveWorkflowTasks({ taskIds: selectedIds })
+          const next = record.kind === 'ready' && record.value.items.find(task => !selectedIds.includes(task.id))
+          focusTask.current = next ? next.id : null
+          setSelected(new Set())
+          setConfirmBatch(false)
+          setNotice('batch')
+          reload()
+        })}>{t('workflows.confirmBatchApproval')}</Button>
+      </div>
+    </Dialog.Content>
+  </section></Dialog.Root>
 }
