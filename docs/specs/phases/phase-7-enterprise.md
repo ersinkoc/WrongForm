@@ -1281,7 +1281,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Form düzenleyicisi yalnız seçili kuruluşun etkin doğrulayıcılarını seçebilir. Parametreler ve çevrilebilir kural mesajı kaydedilebilir. Katalog JSON'u kaynak içermez. Önizleme seçilen doğrulayıcıyı çalıştırır.
 
 ### P7-T10y — Yanıt dışa aktarımında sabit satır dönüştürücüsünü çalıştır
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10f, P3-T10c2c1
 - Referans: §2.6, Faz 3 §2.9, ADR 0943
 - Dosyalar: tek seferlik dışa aktarım API'si, işçi ve PostgreSQL testi
@@ -1438,7 +1438,7 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Kabul kriterleri: Eski tekil kısıt varken ve kaynak olay tekilliğini özel dizin sağlarken aynı olay yalnız bir kez yazılır. Diğer yazma hataları işlemden döner. Uygulama mevcut kuruluş bağlamıyla yazmayı sürdürür.
 
 ### P7-T11ge — Doğrulanan aylık denetim bölümlerini etkinleştir
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11gc, P7-T11gd
 - Referans: §2.4, §2.7, 03 §12, ADR 0944
 - Dosyalar: denetim geçiş yordamı, aylık bakım ve PostgreSQL testi
@@ -1494,14 +1494,14 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Kabul kriterleri: Teslimat, yeniden teslimat, deneme durumu güncellemesi ve kaldırma aynı işlemde gölgeye yansır. Teslimat tarama indeksleri ve uç başvurusu korunur. Uygulama gölgeye erişemez. Hazırlık tekrar edilebilir.
 
 ### P7-T11ic — Geçmiş webhook teslimatlarını kopyala ve doğrula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11ib
 - Referans: §2.7, 03 §12, ADR 0940
 - Dosyalar: webhook geçmiş kopyalama ve doğrulama komutları ile PostgreSQL testi
 - Kabul kriterleri: Kopya ve imleç aynı küçük işlemde ilerler. Güncel deneme durumu ve istek baytları korunur. Salt okunur doğrulama satırları, özel dizini ve varsayılan bölümü sayar. Çıktıda istek veya hedef bilgisi bulunmaz.
 
 ### P7-T11id — Özgün webhook teslimatını bölümden bağımsız planla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11i
 - Referans: §2.7, 03 §12, ADR 0942
 - Dosyalar: webhook planlayıcı, migration ve PostgreSQL testi
