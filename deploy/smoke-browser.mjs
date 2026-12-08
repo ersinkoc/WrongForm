@@ -3,7 +3,7 @@ import { chromium, expect } from '@playwright/test'
 import { exercisePurchaseWorkflow } from '../apps/admin/test/e2e/workflow.e2e.ts'
 import { totpCode } from '../packages/kernel/src/identity/totp-code.ts'
 
-const [phase, origin, totpFile, mailbox] = process.argv.slice(2)
+const [phase, origin, totpFile, mailbox, mode] = process.argv.slice(2)
 if ((phase !== 'setup' && phase !== 'login') || !origin || !totpFile) {
   throw new Error('Expected the smoke phase, application origin and TOTP state path')
 }
@@ -149,6 +149,7 @@ try {
   }
   await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
   await expect(page).toHaveTitle('Platform tenants | WrongForm')
+  if (!saved) writeFileSync(totpFile + '.first-login', String(Math.floor(Date.now() / 1000)), { flag: 'wx', mode: 0o600 })
   step = 'read the enrolled authenticator status'
   await page.getByRole('link', { name: 'Account security', exact: true }).click()
   await page.getByText('Your authenticator is active.', { exact: true }).waitFor()
@@ -753,7 +754,7 @@ try {
     if (mailbox) {
       step = 'verify ten purchase requests with threshold routing and outside approval'
       await exercisePurchaseWorkflow({ page, browser, origin, mailbox, csrf, workspaceId: items[0].id, userId: profile.user.id,
-        markStep: label => { step = label },
+        markStep: label => { step = label }, withDocuments: mode === '--browser-smtp-pdf',
       })
     }
     step = 'open a response link while a different organization is selected'

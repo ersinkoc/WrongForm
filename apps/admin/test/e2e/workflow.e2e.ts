@@ -1,3 +1,4 @@
+import { receiveMessage } from './company-form.e2e.ts'
 import { v } from '@oxog/vld'
 import { expect } from '@playwright/test'
 import type { APIResponse, Browser, Page } from '@playwright/test'
@@ -11,6 +12,7 @@ interface PurchaseWorkflowFixture {
   workspaceId: string
   userId: string
   markStep: (label: string) => void
+  withDocuments: boolean
 }
 
 const recipient = 'workflow-purchase-reviewer@example.test'
@@ -21,7 +23,10 @@ const mail = v.object({ Text: v.string() })
 const tasks = v.object({ items: v.array(v.object({ id: v.string(), title: v.object({ en: v.string() }) })) })
 const runs = v.object({ runs: v.array(v.object({ id: v.string(), status: v.string() })) })
 const timeline = v.object({ active: v.array(v.object({ stepId: v.string(), status: v.string() })) })
-const tracking = v.object({ status: v.object({ en: v.string() }) })
+const tracking = v.object({ status: v.object({ en: v.string() }), correctionPending: v.boolean().exactOptional() })
+const documents = v.object({ items: v.array(v.object({ id: v.string(), submissionId: v.string(), downloadable: v.boolean() })) })
+const requestTitle = 'Purchase request fixture'
+const reviewNote = 'Add the purchase reference.'
 
 function matchRevision(response: APIResponse) {
   const etag = response.headers().etag
@@ -29,7 +34,7 @@ function matchRevision(response: APIResponse) {
   return { 'If-Match': etag }
 }
 
-export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox, csrf, workspaceId, userId, markStep }: PurchaseWorkflowFixture) {
+export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox, csrf, workspaceId, userId, markStep, withDocuments }: PurchaseWorkflowFixture) {
   const request = page.request
   const get = async (path: string) => {
     const response = await request.get(new URL(path, origin).href)
@@ -56,20 +61,29 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
     'department,manager\nfinance,' + userId, { ...matchRevision(dataset), 'Content-Type': 'text/csv' })
 
   markStep('create the purchase request form')
-  const form = await write('post', '/api/v1/forms', { title: 'Purchase request fixture', workspaceId })
+  const form = await write('post', '/api/v1/forms', { title: requestTitle, workspaceId })
   const formRecord = v.object({ id: v.string(), draftRev: v.number() }).parse(await form.json())
   const formPath = '/api/v1/forms/' + formRecord.id
   const draft = await get(formPath + '/draft')
   markStep('read the purchase form draft')
   const { schema } = v.object({ schema: v.object({ pages: v.tuple([id]).rest(id) }) }).parse(await draft.json())
   const firstPage = schema.pages[0].id
-  markStep('add the purchase amount field')
+  markStep('add the purchase fields')
+  const insertField = (opId: string, fieldId: string, key: string, label: string, type: string, index: number) => ({ opId, op: {
+    kind: 'node.insert', parent: { page: firstPage }, descendants: [], index,
+    node: { id: fieldId, key, kind: 'field', type: 'core-fields/' + type, sensitive: type === 'email',
+      typeVersion: 1, props: {}, label: { en: label }, layout: { span: 12 } },
+  } })
   const inserted = await write('post', formPath + '/ops', { baseRev: formRecord.draftRev, tx: {
-    txId: 'purchase-input', source: 'user', ops: [{ opId: 'purchase-amount', op: {
-      kind: 'node.insert', parent: { page: firstPage }, descendants: [], index: 0,
-      node: { id: 'nd_01ARZ3NDEKTSV4RRFFQ69G5FAZ', key: 'amount', kind: 'field', type: 'core-fields/number',
-        typeVersion: 1, props: {}, label: { en: 'Amount' }, layout: { span: 12 } },
-    } }],
+    txId: 'purchase-input', source: 'user', ops: [
+      insertField('purchase-amount', 'nd_01ARZ3NDEKTSV4RRFFQ69G5FAZ', 'amount', 'Amount', 'number', 0),
+      ...(withDocuments ? [
+        insertField('purchase-email', 'nd_01ARZ3NDEKTSV4RRFFQ69G5FB0', 'contact_email', 'Email', 'email', 1),
+        insertField('purchase-reference', 'nd_01ARZ3NDEKTSV4RRFFQ69G5FB1', 'purchase_ref', 'Purchase reference', 'text', 2),
+        { opId: 'purchase-verify', op: { kind: 'form.set', path: ['settings', 'verification'],
+          value: { email: { nodeKey: 'contact_email', requiredBeforeSubmit: true } } } },
+      ] : []),
+    ],
   } })
   markStep('publish the purchase request form')
   await write('post', formPath + '/publish', { expectedDraftRev: v.object({ rev: v.number() }).parse(await inserted.json()).rev })
@@ -79,28 +93,38 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
   const workflow = formPath + '/workflows/' + id.parse(await created.json()).id
   const approval = { mode: 'any', requireComment: 'never', allowDelegate: false }
   const branches = ['st_manager', 'st_outside']
+  const afterApproval = withDocuments ? 'st_document' : 'st_close'
+  const correctionSteps = withDocuments ? [{ on: 'changes_requested', to: 'st_correction' }] : []
+  const businessSla = { dueIn: 'PT8H', onTimeout: 'none', businessHours: { timezone: 'UTC', days: [1, 2, 3, 4, 5], from: '09:00', to: '17:00' } }
   const rejected = { on: '*', to: '$end', endOutcome: 'rejected' }
   const step = (stepId: string, type: string, title: string, config: Record<string, unknown>, transitions: object[]) =>
     ({ id: stepId, type: 'workflow-core-steps/' + type, name: { en: title }, config, transitions })
   markStep('save the purchase workflow')
   const updated = await write('put', workflow, { name, draft: {
     version: 1, start: 'st_amount', trigger: { kind: 'submission.created' }, settings: {
-      allowCancel: true, tracking: { enabled: true, showSteps: 'none' },
+      allowCancel: true, tracking: { enabled: true, showSteps: withDocuments ? 'all' : 'none' },
     }, steps: {
       st_amount: step('st_amount', 'condition', 'Check the amount', {}, [
         { on: 'true', when: 'amount > 10000', to: 'st_parallel' }, { on: 'false', to: 'st_single' },
       ]),
       st_parallel: step('st_parallel', 'parallel', 'Review in parallel', { branches }, []),
-      st_manager: step('st_manager', 'approval', 'Department manager', { ...approval, assignees: [
+      st_manager: step('st_manager', 'approval', 'Department manager', { ...approval, ...(withDocuments && { sla: businessSla }), assignees: [
         { kind: 'dataset', datasetKey: 'purchase_departments', keyExpr: '"finance"', column: 'manager' },
-      ] }, [{ on: 'approved', to: 'st_join' }, rejected]),
+      ] }, [{ on: 'approved', to: 'st_join' }, ...correctionSteps, rejected]),
       st_outside: step('st_outside', 'approval', 'Outside purchase reviewer', { ...approval, assignees: [
         { kind: 'email', email: recipient },
       ] }, [{ on: 'approved', to: 'st_join' }, rejected]),
-      st_join: step('st_join', 'join', 'Wait for both decisions', { mode: 'all', branches }, [{ on: 'done', to: 'st_close' }]),
+      st_join: step('st_join', 'join', 'Wait for both decisions', { mode: 'all', branches }, [{ on: 'done', to: afterApproval }]),
       st_single: step('st_single', 'approval', 'Standard purchase review', { ...approval, assignees: [
         { kind: 'user', userId },
-      ] }, [{ on: 'approved', to: 'st_close' }, rejected]),
+      ] }, [{ on: 'approved', to: afterApproval }, rejected]),
+      ...(withDocuments && {
+        st_correction: { ...step('st_correction', 'review', 'Correct purchase reference', { message: { en: reviewNote }, keys: ['purchase_ref'] },
+          [{ on: 'resubmitted', to: 'st_manager' }]), public: true },
+        st_document: step('st_document', 'generate-document', 'Archive the approved purchase', { attachToSubmission: true }, [
+          { on: 'done', to: 'st_close' }, { on: 'failed', to: '$end', endOutcome: 'rejected' },
+        ]),
+      }),
       st_close: step('st_close', 'set-status', 'Close the purchase request', { status: 'closed' }, [{ on: 'done', to: '$end' }]),
     },
   } }, matchRevision(created))
@@ -124,24 +148,57 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
       const token = new URL(url).pathname.split('/').at(-1)
       const session = await write('post', '/api/public/v1/sessions', { link: { token } })
       const { bootstrap, sessionToken } = v.object({ bootstrap: v.object({ session: id }), sessionToken: v.string() }).parse(await session.json())
-      const receipt = await write('post', '/api/public/v1/sessions/' + bootstrap.session.id + '/submit', {
-        values: { amount }, visitedPages: [firstPage], clientDurationMs: 2000,
-      }, { Authorization: 'Bearer ' + sessionToken, 'Idempotency-Key': 'purchase-smoke-' + amount })
+      const sessionPath = '/api/public/v1/sessions/' + bootstrap.session.id
+      const authorization = { Authorization: 'Bearer ' + sessionToken }
+      const email = 'purchase-respondent-' + amount + '@example.test'
+      if (withDocuments) {
+        markStep('verify the purchase respondent email for amount ' + amount)
+        await write('post', sessionPath + '/verify/email/start', { value: email }, authorization)
+        const verification = await receiveMessage(new URL(mailbox), email, 'Your form verification code')
+        const code = verification.match(/\b[0-9]{6}\b/u)?.[0]
+        if (!code) throw new Error('Missing respondent verification code')
+        await write('post', sessionPath + '/verify/email/check', { code }, authorization)
+      }
+      const receipt = await write('post', sessionPath + '/submit', {
+        values: { amount, ...(withDocuments && { contact_email: email, purchase_ref: 'Pending reference' }) }, visitedPages: [firstPage], clientDurationMs: 2000,
+      }, { ...authorization, 'Idempotency-Key': 'purchase-smoke-' + amount })
       const { submissionId, trackingToken } = v.object({ submissionId: v.string(), trackingToken: v.string() }).parse(await receipt.json())
       const responsePath = '/api/v1/submissions/' + submissionId
       const responseRuns = async () => runs.parse(await (await get(responsePath + '/workflow-runs')).json()).runs
       const runStates = async () => (await responseRuns()).map(run => run.status)
       const memberTasks = async () => tasks.parse(await (await get('/api/v1/tasks?mine=true&submissionId=' + submissionId)).json()).items
-      const publicStatus = async () => {
+      const trackingInfo = async () => {
         const response = await visitor.request.get(new URL('/api/public/v1/tracking/' + trackingToken, origin).href)
         expect(response.status()).toBe(200)
-        return tracking.parse(await response.json()).status.en
+        return tracking.parse(await response.json())
       }
       markStep('verify the assigned purchase task for amount ' + amount)
       const title = high ? 'Department manager' : 'Standard purchase review'
       await expect.poll(async () => (await memberTasks()).map(task => task.title.en), timeout).toEqual([title])
-      expect(await publicStatus()).toBe('New')
-      const task = (await memberTasks())[0]
+      expect((await trackingInfo()).status.en).toBe('New')
+      let task = (await memberTasks())[0]
+      if (high && withDocuments && task) {
+        markStep('request a purchase correction for amount ' + amount)
+        const originalTask = task.id
+        await write('post', '/api/v1/tasks/' + originalTask + '/complete', { decision: 'changes_requested', comment: reviewNote })
+        const correction = await receiveMessage(new URL(mailbox), email, requestTitle + ' · Changes requested')
+        const link = correction.match(/\/e\/[A-Za-z0-9_-]{43}/u)?.[0]
+        if (!link) throw new Error('Missing purchase correction link')
+        expect((await trackingInfo()).correctionPending).toBe(true)
+        await visitor.goto(new URL('/s/' + trackingToken, origin).href)
+        await expect(visitor.getByRole('region', { name: 'Changes requested', exact: true })).toBeVisible()
+        markStep('resubmit the corrected purchase request for amount ' + amount)
+        await visitor.goto(new URL(link, origin).href)
+        await expect(visitor.getByText(reviewNote, { exact: true })).toBeVisible()
+        const reference = visitor.getByRole('textbox', { name: 'Purchase reference', exact: true })
+        await reference.fill('Purchase ' + amount)
+        await visitor.getByRole('button', { name: 'Save changes', exact: true }).click()
+        await expect(visitor.getByRole('status')).toContainText(requestTitle)
+        await expect.poll(async () => (await memberTasks()).map(item => item.title.en), timeout).toEqual([title])
+        task = (await memberTasks())[0]
+        expect(task?.id).not.toBe(originalTask)
+        expect((await trackingInfo()).correctionPending).toBeUndefined()
+      }
       if (!task) throw new Error('Missing purchase approval task')
       await write('post', '/api/v1/tasks/' + task.id + '/complete', { decision: 'approved' })
 
@@ -176,7 +233,7 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
         await expect(visitor.getByRole('heading', { name: 'Outside purchase reviewer', exact: true })).toBeVisible()
         markStep('verify opening the outside link left the purchase pending for amount ' + amount)
         expect(await awaitingOutsideDecision()).toEqual(pendingBranches)
-        expect(await publicStatus()).toBe('New')
+        expect((await trackingInfo()).status.en).toBe('New')
         markStep('submit the outside purchase decision for amount ' + amount)
         await visitor.getByRole('button', { name: 'Submit decision', exact: true }).click()
         await expect(visitor.getByRole('status')).toHaveText('Decision submitted.')
@@ -185,8 +242,22 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
 
       markStep('verify final purchase status for amount ' + amount)
       await expect.poll(runStates, timeout).toEqual(['completed'])
-      expect(await publicStatus()).toBe('Closed')
+      expect((await trackingInfo()).status.en).toBe('Closed')
       expect(await memberTasks()).toEqual([])
+      if (withDocuments) {
+        markStep('verify the private purchase PDF for amount ' + amount)
+        const { items } = documents.parse(await (await get(responsePath + '/documents')).json())
+        expect(items).toEqual([{ id: expect.any(String), submissionId, downloadable: true }])
+        const document = items[0]
+        if (!document) throw new Error('Missing archived purchase PDF')
+        const documentPath = '/api/v1/documents/' + document.id
+        const signed = v.object({ url: v.string() }).parse(await (await get(documentPath + '/url')).json())
+        const anonymous = await visitor.request.get(new URL(signed.url, origin).href)
+        expect(anonymous.status()).toBe(401)
+        const pdf = await get(signed.url)
+        expect(pdf.headers()['content-type']).toBe('application/pdf')
+        expect((await pdf.body()).subarray(0, 5).toString()).toBe('%PDF-')
+      }
       expect(await deliveries()).toHaveLength(received.size)
       await visitor.goto(new URL('/s/' + trackingToken, origin).href)
       await expect(visitor.getByText('Closed', { exact: true })).toBeVisible()

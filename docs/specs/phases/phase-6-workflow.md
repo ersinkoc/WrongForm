@@ -224,7 +224,7 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 
 - Dış onay görevinin tek kullanımlık `action_token` bağlantısı görev son tarihine kadar ve en çok yedi gün geçerlidir. E-postada karar düğmeleri `/a/:token?d=approved` gibi linkler. Bkz. [ADR 0779](../../adr/0779-external-approval-email.md).
 - **GET asla işlem yapmaz:** sayfa submission özetini (akış adımında `summaryKeys` ile seçilen alanlar; sensitive alanlar gösterilmez), karar seçimini ve yorum kutusunu gösterir; işlem `POST` ile (CSRF token'lı form). Bu, e-posta güvenlik tarayıcılarının linkleri otomatik ziyaret etmesine karşı zorunludur.
-- Dış onaycılar (`email`) için tek yol budur; hesaplı kullanıcılar da kullanabilir (oturum gerekmez, token yeterli; tenant ayarıyla "hesaplı kullanıcılar için giriş zorunlu" açılabilir).
+- Dış onaycı (`email`) göreve bu bağlantıyla erişir. Üye e-postası etkin oturumu, kuruluş üyeliğini ve görev kapsamını doğrulayan karar alanını açar. Üyeye oturumsuz bağlantı seçeneği P6-T06f güvenlik kararına bağlıdır. Bkz. [ADR 0794](../../adr/0794-workflow-exit-approval-scope.md).
 
 ### 2.9 Bildirimler
 
@@ -556,7 +556,7 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Kabul kriterleri: Ekleme özgün görevi açık tutar, yeniden atama eskale olarak kapatır. Uygun hedef yoksa görev korunur. Tekrar edilen iş yeni görev açmaz.
 
 ### P6-T06 — E-postadan aksiyon
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P6-T04
 - Referans: §2.8, `07 §4.9`
 - Dosyalar: `apps/runtime/src/action/*`, `apps/server/src/services/workflow/action-links.ts`
@@ -597,6 +597,12 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Referans: §2.8, 07-api §4.9 ve ADR 0791
 - Dosyalar: bildirim bağlantısı, yönetim yönlendirmesi, görev kutusu ve tarayıcı testi
 - Kabul kriterleri: Üye bildirimindeki bağlantı doğru yanıtın görev sekmesini açar. Yetkili açık görev varsa karar alanı odaklanır. Eski görev bağlantısı başka görevde karar üretmez.
+
+### P6-T06f — Üye onayında oturum kanıtı
+- [?] Durum
+- Bağımlılık: P6-T06e
+- Referans: §2.8 ve ADR 0795 (önerildi)
+- Beklenen karar: Üye onayında mevcut oturum zorunluluğu korunur veya kuruluş yöneticisi kısa ömürlü tek kullanımlık bağlantıyı açıkça etkinleştirebilir. Mevcut uygulama üye oturumunu ve görev kapsamını denetler.
 
 ### P6-T07 — Bildirimler ve tercihler
 - [x] Durum
@@ -853,12 +859,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Kabul kriterleri: Etkin kuruluşun aynı formundaki çalıştırmalar durum ve bekleyen adım seçimine uyar. Birlikte seçilen ölçütler aynı çalıştırmada sağlanır. Sonraki sayfa aynı filtreye bağlıdır. Akış yönetim yetkisi olmayan üyeye adım seçenekleri gösterilmez.
 
 ### P6-T13 — Çıkış kapısı E2E senaryosu
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P6-T01…P6-T12
 - Referans: §4
 - Dosyalar: `apps/admin/test/e2e/workflow.e2e.ts`
-- İş: "Satın alma talebi" akışı: tutar > 10.000 ise paralel (finans + departman yöneticisi — dataset'ten), değilse tek onay; finans "düzeltme iste" → dolduran düzeltir (review adımı) → yeniden onay; departman yöneticisi dış e-posta onaycısı (aksiyon linki); 8 iş saatlik SLA, sahte saatle eskalasyon; onay sonunda belge üretimi ve `set-status`; dolduran takip sayfasında süreci izler.
+- İş: Satın alma tutarı 10.000 üstündeyse veri setindeki etkin üye ve yayımlanmış dış adres paralel onay verir. Diğer tutarlarda tek onay yeterlidir. Üye düzeltme ister, doğrulanmış alıcı yanıtı günceller ve üye yeniden karar verir. Onayın ardından özel PDF üretilir, `set-status` ile yanıt kapanır ve takip sayfasına yansır. Sekiz iş saatlik SLA ve eskalasyon sanal saatle doğrulanır. Bkz. [ADR 0794](../../adr/0794-workflow-exit-approval-scope.md).
 - Kabul kriterleri: Senaryo 10 koşuda kararlı.
+- Doğrulama: Mailpit ve özel Chromium hizmetiyle on yanıt, beş düzeltme ve on özel PDF tamamlandı. Sanal saatli PostgreSQL sınaması sekiz iş saati ve eskalasyon tekrarını doğruladı.
 
 ### P6-T13a — Satın alma tutarı, paralel onay ve takip
 - [x] Durum
@@ -874,9 +881,16 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: `packages/postgres/src/workflow-delegation.integration.test.ts`
 - Kabul kriterleri: Cuma başlayan onay için sekiz iş saatlik son tarih pazartesiye geçer. Sahte saatte zamanlayıcı, asıl son tarihi koruyarak uygun yedek üyeye bir kez görev açar. Ekleme ve yeniden atama kipleri özgün görevi beklenen durumda bırakır.
 
+### P6-T13c — Düzeltme ve özel satın alma arşivi
+- [x] Durum
+- Bağımlılık: P6-T13a, P6-T13b, P6-T09d, P6-T11
+- Referans: §2.5—§2.10, P6-T13 ve ADR 0774
+- Dosyalar: `apps/admin/test/e2e/workflow.e2e.ts`, `deploy/smoke-browser.mjs`, `deploy/smoke.sh`, `README.md`
+- Kabul kriterleri: `deploy/smoke.sh --browser-smtp-pdf` 10 yanıtta onayı, durum takibini ve özel PDF arşivini doğrular. Beş yüksek tutarda doğrulanmış alıcı güncelleme bağlantısıyla satın alma referansını değiştirir. Üye yeniden onay verir, yayımlanmış dış adres ikinci dalı kapatır. Chromium tarafından üretilen belge yalnız yetkili oturumla indirilir.
+
 ## 4. Çıkış kapısı
 
-- [ ] P6-T13 senaryosu yeşil.
+- [x] P6-T13 senaryosu yeşil.
 - [x] P6-T01 property testleri yeşil.
 - [x] Worker çökme testi (P6-T03m) yeşil.
 - [x] GET aksiyon güvenliği testi (P6-T06a) yeşil.

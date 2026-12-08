@@ -6,12 +6,22 @@ project="wrongform-smoke-$(date +%s)-$$"
 export WRONGFORM_PORT=0 WRONGFORM_MAILPIT_PORT=0
 mode=${1:-}
 case "$mode" in
-  ''|--browser|--browser-smtp) ;;
-  *) printf 'Usage: %s [--browser|--browser-smtp]\n' "$0" >&2; exit 2 ;;
+  ''|--browser|--browser-smtp|--browser-smtp-pdf) ;;
+  *) printf 'Usage: %s [--browser|--browser-smtp|--browser-smtp-pdf]\n' "$0" >&2; exit 2 ;;
 esac
 state=$(mktemp -d)
 
-compose() { docker compose -f "$directory/docker-compose.yml" -p "$project" --profile mail "$@"; }
+if [ "$mode" = "--browser-smtp-pdf" ]; then
+  export WRONGFORM_RENDERER_TOKEN_PATH="$state/renderer-token"
+  (umask 077; node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))' >"$WRONGFORM_RENDERER_TOKEN_PATH")
+fi
+
+compose() {
+  if [ "$mode" = "--browser-smtp-pdf" ]; then
+    set -- -f "$directory/docker-compose.pdf.yml" --profile pdf "$@"
+  fi
+  docker compose -f "$directory/docker-compose.yml" -p "$project" --profile mail "$@"
+}
 
 cleanup() {
   status=$?
@@ -106,11 +116,11 @@ check_login() {
 }
 check_setup true
 smtp_mailbox=
-if [ "$mode" = "--browser-smtp" ]; then smtp_mailbox=$mail; fi
+if [ "$mode" = "--browser-smtp" ] || [ "$mode" = "--browser-smtp-pdf" ]; then smtp_mailbox=$mail; fi
 if [ -n "$mode" ]; then
   compose exec -T app cat /var/lib/wrongform/setup-key |
-    node "$directory/smoke-browser.mjs" setup "$app" "$state/totp" "$smtp_mailbox"
-  elapsed=$(($(date +%s) - started))
+    node "$directory/smoke-browser.mjs" setup "$app" "$state/totp" "$smtp_mailbox" "$mode"
+  elapsed=$(($(cat "$state/totp.first-login") - started))
   printf 'First browser login took %s seconds.\n' "$elapsed"
   test "$elapsed" -lt 300
 else
@@ -138,11 +148,11 @@ installation_state >"$state/before"
 compose stop
 compose up -d --wait --wait-timeout 90
 app="http://$(compose port app 3000)"
-if [ "$mode" = "--browser-smtp" ]; then smtp_mailbox="http://$(compose port mailpit 8025)"; fi
+if [ "$mode" = "--browser-smtp" ] || [ "$mode" = "--browser-smtp-pdf" ]; then smtp_mailbox="http://$(compose port mailpit 8025)"; fi
 installation_state >"$state/after"
 cmp -s "$state/before" "$state/after"
 if [ -n "$mode" ]; then
-  node "$directory/smoke-browser.mjs" login "$app" "$state/totp" "$smtp_mailbox"
+  node "$directory/smoke-browser.mjs" login "$app" "$state/totp" "$smtp_mailbox" "$mode"
 else
   check_login
 fi
