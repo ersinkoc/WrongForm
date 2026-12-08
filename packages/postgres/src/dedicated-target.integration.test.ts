@@ -1,10 +1,11 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, inspectTenantDatabaseTarget, newId, runCoreMigrations, runMigrations } from '@wrongform/kernel'
 import type { DatabasePool } from '@wrongform/kernel'
+import { readPublishedTenantScripts } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
@@ -14,7 +15,7 @@ import { withTestDatabase } from './test-database.js'
 const migrations = fileURLToPath(new URL('../../kernel/migrations/', import.meta.url))
 const targetMigration = '0165_tenant_database_target.sql'
 
-async function seedFormCopy(source: DatabasePool, tenant: string, other: string) {
+async function seedFormCopy(source: DatabasePool, tenant: string, other: string, scriptLock: Readonly<Record<string, unknown>>) {
   await source.query(`INSERT INTO core.workspaces (id, tenant_id, name) VALUES
     ('move-root',$1,'Parent'),('move-other',$2,'Other tenant')`, [tenant, other])
   await source.query(`INSERT INTO core.workspaces (id, tenant_id, parent_id, name)
@@ -30,8 +31,8 @@ async function seedFormCopy(source: DatabasePool, tenant: string, other: string)
   await source.query(`INSERT INTO core.forms
     (id, tenant_id, workspace_id, slug, title, status, draft_schema, draft_rev, current_version_id, theme_id, created_by)
     VALUES ('move-form',$1,'move-leaf','copy-fixture','Form','published','{"draft":true}',1,'move-version','move-theme','fixture-actor')`, [tenant])
-  await source.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
-    VALUES ('move-version',$1,'move-form',1,'{"published":true}','fixture-hash','{}',1,'fixture-actor')`, [tenant])
+  await source.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by,script_lock)
+    VALUES ('move-version',$1,'move-form',1,'{"published":true}','fixture-hash','{}',1,'fixture-actor',$2::text::jsonb)`, [tenant, JSON.stringify(scriptLock)])
   await source.query(`INSERT INTO core.form_transactions (tenant_id,form_id,tx_id,actor_kind,actor_id,request_hash,response)
     VALUES ($1,'move-form','tx','user','fixture-actor','request','{}')`, [tenant])
   await source.query(`INSERT INTO core.form_ops (form_id,rev,tenant_id,op_id,tx_id,source,kind,payload,inverse)
@@ -181,6 +182,23 @@ async function seedDatasetCopy(source: DatabasePool, tenant: string, other: stri
     SELECT tenant_id,dataset_id,version,'label',row_key,lower(data->>'label')
     FROM core.dataset_rows WHERE tenant_id = $1 AND dataset_id = $2`, [tenant, active])
   return active
+}
+
+async function seedScriptCopy(source: DatabasePool, tenant: string, other: string) {
+  const [active, draft, archived, unrelated] = [newId('tsc'), newId('tsc'), newId('tsc'), newId('tsc')]
+  const actor = newId('usr')
+  const previous = 'export default function () { return "İzmir" }\r\n'
+  await source.query(`INSERT INTO core.tenant_scripts (id,tenant_id,name,kind,status,created_by) VALUES
+    ($2,$1,'region','function','draft',$6), ($3,$1,'draft_check','validator','draft',$6),
+    ($4,$1,'old_check','condition','archived',$6), ($5,$7,'region','function','draft',$6)`,
+  [tenant, active, draft, archived, unrelated, actor, other])
+  await source.query(`INSERT INTO core.tenant_script_versions (tenant_id,script_id,version,source,source_hash,created_by)
+    SELECT $1,id,version,code,encode(sha256(convert_to(code,'UTF8')),'hex'),$6 FROM (VALUES
+      ($2::text,1,$5::text), ($2,2,'export default function () { return "Tallinn" }'),
+      ($3,1,'export default function () { return true }'), ($4,1,'export default function () { return false }')
+    ) AS versions(id,version,code)`, [tenant, active, draft, archived, previous, actor])
+  await source.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 2 WHERE tenant_id = $1 AND id = $2", [tenant, active])
+  return { active, previous, lock: { 'tenant.region': { id: active, version: 1, sourceHash: createHash('sha256').update(previous).digest('hex') } } }
 }
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores only one physical database owner and keeps the record private to the platform role', async () => {
@@ -430,7 +448,8 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       expect(await dedicatedInstaller.query('SELECT tenant_id FROM plugin_antiabuse.kv WHERE tenant_id <> $1', [winner])).toEqual([])
       expect(await installer.query('SELECT db_target FROM core.tenants WHERE id = $1', [winner])).toEqual([{ db_target: 'shared' }])
 
-      await seedFormCopy(installer, winner, other)
+      const scriptsFixture = await seedScriptCopy(installer, winner, other)
+      await seedFormCopy(installer, winner, other, scriptsFixture.lock)
       const copyForms = () => targetCommand('copy-forms', winner, 'tenant-a', '--offline')
       await dedicatedInstaller.query("INSERT INTO core.themes (id,tenant_id,name,tokens) VALUES ('move-theme',$1,'Conflict','{}')", [winner])
       const failedForms = await copyForms()
@@ -674,6 +693,41 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       await dedicatedInstaller.query(`DELETE FROM core.dataset_search WHERE tenant_id = $1 AND dataset_id = $2 AND column_key = 'unexpected'`, [winner, datasetId])
       expect((await copyDatasets()).stdout).toBe(datasets.stdout)
       for (const table of Object.keys(datasetTables)) {
+        const sql = `SELECT row::text FROM core.${table} AS row WHERE tenant_id = $1 ORDER BY 1`
+        expect(await dedicatedInstaller.query(sql, [winner])).toEqual(await installer.query(sql, [winner]))
+        expect(await dedicatedInstaller.query(`SELECT 1 FROM core.${table} WHERE tenant_id <> $1`, [winner])).toEqual([])
+      }
+
+      const copyScripts = () => targetCommand('copy-scripts', winner, 'tenant-a', '--offline')
+      const scripts = await copyScripts()
+      expect(scripts.code, scripts.stderr).toBe(0)
+      const scriptTables = { tenant_scripts: 3, tenant_script_versions: 4 }
+      expect(JSON.parse(scripts.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a', tables: scriptTables })
+      const [published] = await dedicatedInstaller.query(`SELECT script_lock FROM core.form_versions WHERE tenant_id = $1 AND id = 'move-version'`, [winner])
+      expect(published?.script_lock).toEqual(scriptsFixture.lock)
+      await expect(identityDatabase(dedicatedInstaller).withTenant(winner, tx => readPublishedTenantScripts(tx, winner, scriptsFixture.lock)))
+        .resolves.toEqual({ functions: [{ name: 'region', source: scriptsFixture.previous }], validators: [] })
+      expect(await dedicatedInstaller.query(`SELECT condeferrable, condeferred FROM pg_catalog.pg_constraint
+        WHERE conrelid = 'core.tenant_scripts'::regclass AND conname = 'tenant_scripts_active_version_fkey'`))
+        .toEqual([{ condeferrable: true, condeferred: false }])
+      await expect(dedicatedInstaller.transaction(tx => tx.query(`UPDATE core.tenant_scripts
+        SET active_version = 999 WHERE tenant_id = $1 AND id = $2`, [winner, scriptsFixture.active])))
+        .rejects.toMatchObject({ code: '23503', constraint_name: 'tenant_scripts_active_version_fkey' })
+
+      await dedicatedInstaller.transaction(async tx => {
+        await tx.query('DELETE FROM core.tenant_script_versions WHERE tenant_id = $1 AND script_id = $2 AND version = 1', [winner, scriptsFixture.active])
+        await tx.query(`INSERT INTO core.tenant_script_versions (tenant_id,script_id,version,source,source_hash,created_by)
+          SELECT tenant_id,script_id,999,source,source_hash,created_by FROM core.tenant_script_versions
+          WHERE tenant_id = $1 AND script_id = $2 AND version = 2`, [winner, scriptsFixture.active])
+      })
+      const conflictingScripts = await copyScripts()
+      expect(conflictingScripts.code).not.toBe(0)
+      expect(conflictingScripts.stderr).toContain('db.tenant_move_target_data_conflict')
+      expect(await dedicatedInstaller.query(`SELECT version FROM core.tenant_script_versions
+        WHERE tenant_id = $1 AND script_id = $2 AND version = 1`, [winner, scriptsFixture.active])).toEqual([])
+      await dedicatedInstaller.query('DELETE FROM core.tenant_script_versions WHERE tenant_id = $1 AND script_id = $2 AND version = 999', [winner, scriptsFixture.active])
+      expect((await copyScripts()).stdout).toBe(scripts.stdout)
+      for (const table of Object.keys(scriptTables)) {
         const sql = `SELECT row::text FROM core.${table} AS row WHERE tenant_id = $1 ORDER BY 1`
         expect(await dedicatedInstaller.query(sql, [winner])).toEqual(await installer.query(sql, [winner]))
         expect(await dedicatedInstaller.query(`SELECT 1 FROM core.${table} WHERE tenant_id <> $1`, [winner])).toEqual([])

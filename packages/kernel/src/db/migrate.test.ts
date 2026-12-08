@@ -233,6 +233,7 @@ const coreFiles = [
   '0165_tenant_database_target.sql',
   '0166_dedicated_database_owner.sql',
   '0167_workflow_move_version_constraint.sql',
+  '0168_script_move_version_constraint.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

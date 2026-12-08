@@ -1822,6 +1822,15 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - PostgreSQL provası: İki dataset kaydı, iki sürüm, 103 veri satırı ve 103 arama kaydı kopyalandı. Etkin sürümün önek araması 102 satır döndürdü. Çakışma daha önce eksik bırakılan satırın yazımını geri aldı ve sonraki kopya kaynakla eşleşti.
 - `pnpm verify` 2.864 testle geçti.
 
+### P7-T13o — Kuruluş betiklerini özel hedefe kopyala
+- [x] Durum
+- Bağımlılık: P7-T10, P7-T13i
+- Referans: §2.6, §2.7, `03 §4`, ADR 0985
+- Dosyalar: çekirdek betik kopyası, yabancı anahtar migration'ı, kurulum CLI'ı ve PostgreSQL sınaması
+- Kabul kriterleri: Yalnız seçilen kuruluşun betikleri ve tüm kaynak sürümleri kopyalanır. Etkin, taslak ve arşivli durumlar ile yayınlarda kilitli sürümlerin kaynak özetleri korunur. Etkin sürüm ilişkisi transaction sonunda doğrulanır. Normal uygulama yazıları değişmemiş anlık kontrolü kullanır. Hedef çakışması geri alınır ve tekrar aynı sonucu verir.
+- PostgreSQL provası üç betiği ve dört sürümü doğruladı. Kopyalanan yayının eski sürüm kilidi aynı kaynağı çözdü. Geçersiz etkin sürüm reddedildi. Kind yükseltmesinde 384 HTTP isteği başarılı oldu ve migration'ın anlık varsayılanı doğrulandı.
+- `pnpm verify --maxWorkers=2` 2.865 testle geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12
