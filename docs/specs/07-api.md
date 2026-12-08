@@ -182,6 +182,8 @@ Kuruluş yöneticisi Genel ayarların Dizin anahtarları bölümünde SCIM belir
 
 Kuruluşun ağ listesi boş değilse kimlik gerektiren kuruluş HTTP istekleri ve kuruluş seçimi, güvenilir istemci IP'sinin izin verilen CIDR içinde olmasını ister. Reddedilen istek `403 auth.tenant_network_denied` döndürür. Herkese açık form ve genel hesap erişimi aynı şekilde çalışır. Bkz. [ADR 0865](../adr/0865-tenant-http-network-policy.md).
 
+SCIM `/Users` listesi ve ayrıntısı yalnız hizmet belirtecinin kuruluşunu okur. `POST` yeni kayıt oluşturur ve `201` ile `Location` döndürür. `PUT` tam değişim yapar, kullanıcı adı değişmez. `PATCH` desteklenen alanları değiştirir. `DELETE` üyeliği ve kaynak görünümünü kapatır. Yanıtlar SCIM JSON biçimiyle döner. Bkz. [ADR 0868](../adr/0868-scim-user-http-api.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

@@ -27,8 +27,8 @@ function validated<Value>(schema: v.Schema<Value, unknown, unknown>, input: unkn
 }
 
 const username = v.string().trim().toLowerCase().max(254).email()
-const display = v.string().trim().min(1).max(200)
-const external = v.string().trim().min(1).max(255)
+const display = v.string().trim().min(1).max(200).regex(/^[^\p{Cc}]+$/u)
+const external = v.string().trim().min(1).max(255).regex(/^[^\p{Cc}]+$/u)
 const member = v.object({ value: v.string().regex(/^scu_[0-9A-HJKMNP-TV-Z]{26}$/u) })
 const members = v.array(member).max(2_000).refine(items => new Set(items.map(item => item.value)).size === items.length)
 const userSchema = v.object({

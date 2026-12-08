@@ -1,14 +1,15 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createRateLimiter, createWrongformKernel, issueScimCredential, revokeScimCredential, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createScimDiscoveryRoutes } from '@wrongform/server'
+import { createIdentitySessions, createRateLimiter, createWrongformKernel, issueScimCredential, newId, revokeScimCredential, runCoreMigrations } from '@wrongform/kernel'
+import { createHttpApp, createScimDiscoveryRoutes, createScimUserRoutes } from '@wrongform/server'
+import { v } from '@oxog/vld'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { installAuthPlugins, scimInstallation } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('loads the SCIM discovery plugin and authenticates a distinct scoped credential', async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses organization bearer credentials for SCIM discovery and the complete user lifecycle', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 54)
@@ -16,6 +17,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('loads the SCIM discove
     const [user] = await pool.query("SELECT id FROM core.users WHERE email = 'editor@example.test'")
     const actorId = typeof user?.id === 'string' ? user.id : expect.unreachable('Expected an account')
     const credential = await database.withTenant(tenantId, tx => issueScimCredential(tx, { tenantId, actorId, expiresAt: null, name: 'Directory' }))
+    const otherTenant = newId('tnt')
+    await pool.query("INSERT INTO core.tenants (id,slug,name,status,plan_id) VALUES ($1,'other-directory','Other directory','active','realtime-test')", [otherTenant])
+    const other = await database.withTenant(otherTenant, tx => issueScimCredential(tx, { tenantId: otherTenant, actorId, expiresAt: null, name: 'Other directory' }))
+    await pool.query(`
+      INSERT INTO core.roles (id,tenant_id,key,name,permissions,is_system) VALUES ($1,$2,'viewer','Viewer','{}',true)
+    `, [newId('rol'), tenantId])
+    await pool.query(`
+      INSERT INTO core.tenant_domains (id,tenant_id,hostname,verification_token_hash,verified_at)
+      VALUES ($1,$2,'example.test',$3,statement_timestamp())
+    `, [newId('dom'), tenantId, 'a'.repeat(64)])
     const directory = await mkdtemp(join(tmpdir(), 'wf-scim-discovery-'))
     try {
       await installAuthPlugins(directory, [scimInstallation])
@@ -28,7 +39,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('loads the SCIM discove
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           rateLimiter: createRateLimiter(database, { secret: masterKey }),
           security: { requests: kernel.requests, publicUrl },
-          routes: createScimDiscoveryRoutes({ publicUrl, database, kernel }),
+          routes: [...createScimDiscoveryRoutes({ publicUrl, database, kernel }), ...createScimUserRoutes({ publicUrl, database, kernel })],
         })
         const base = publicUrl + '/api/v1/plugins/auth-scim/v2'
         const read = (path: string, token?: string) => app.fetch(new Request(base + path, {
@@ -45,14 +56,56 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('loads the SCIM discove
         expect(config.headers.get('cache-control')).toBe('no-store')
         expect(await config.json()).toMatchObject({ authenticationSchemes: [{ type: 'oauthbearertoken' }],
           meta: { location: base + '/ServiceProviderConfig' } })
-        for (const resource of ['/ResourceTypes', '/Schemas']) {
-          const discovery = await read(resource, credential.token)
-          expect(discovery.status, await discovery.clone().text()).toBe(200)
-          expect(await discovery.json()).toMatchObject({ Resources: [], totalResults: 0 })
-        }
-        expect((await read('/ResourceTypes/User', credential.token)).status).toBe(404)
+        const userUrn = 'urn:ietf:params:scim:schemas:core:2.0:User'
+        const patchUrn = 'urn:ietf:params:scim:api:messages:2.0:PatchOp'
+        const discovered = await read('/ResourceTypes', credential.token)
+        expect(await discovered.json()).toMatchObject({ Resources: [{ id: 'User', endpoint: '/Users' }], totalResults: 1 })
+        expect(await (await read('/Schemas/' + userUrn, credential.token)).json()).toMatchObject({ id: userUrn, name: 'User' })
+        expect((await read('/ResourceTypes/Group', credential.token)).status).toBe(404)
+
+        const write = (method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, value?: unknown) => app.fetch(new Request(base + path, {
+          method, headers: { authorization: `Bearer ${credential.token}`, 'content-type': 'application/scim+json' },
+          ...(value !== undefined && { body: JSON.stringify(value) }),
+        }))
+        const input = { schemas: [userUrn], userName: 'member@example.test', displayName: 'Member', externalId: 'external-1' }
+        const created = await write('POST', '/Users', input)
+        expect(created.status, await created.clone().text()).toBe(201)
+        const response = v.object({ id: v.string() }).passthrough().parse(await created.json())
+        const userPath = '/Users/' + response.id
+        expect(created.headers.get('location')).toBe(base + userPath)
+        expect(response).toMatchObject({ schemas: [userUrn], userName: input.userName, active: true,
+          meta: { location: base + userPath, resourceType: 'User' } })
+        const duplicate = await write('POST', '/Users', input)
+        expect(duplicate.status).toBe(409)
+        expect(await duplicate.json()).toMatchObject({ scimType: 'uniqueness' })
+        expect((await read(userPath, other.token)).status).toBe(404)
+        expect(await (await read('/Users', other.token)).json()).toMatchObject({ Resources: [], totalResults: 0 })
+        const query = '/Users?' + new URLSearchParams({ filter: 'Username Eq "MEMBER@example.test"' })
+        expect(await (await read(query, credential.token)).json()).toMatchObject({ Resources: [response], totalResults: 1 })
+        const invalidFilter = await read('/Users?filter=' + encodeURIComponent('active eq true'), credential.token)
+        expect(invalidFilter.status).toBe(400)
+        expect(await invalidFilter.json()).toMatchObject({ scimType: 'invalidFilter' })
+        const immutable = await write('PUT', userPath, { ...input, userName: 'different@example.test' })
+        expect(immutable.status).toBe(400)
+        expect(await immutable.json()).toMatchObject({ scimType: 'mutability' })
+        const replaced = await write('PUT', userPath, { ...input, displayName: 'Updated member' })
+        expect(await replaced.json()).toMatchObject({ id: response.id, displayName: 'Updated member', active: true })
+
+        const [account] = await pool.query("SELECT id FROM core.users WHERE email = 'member@example.test'")
+        const userId = typeof account?.id === 'string' ? account.id : expect.unreachable('Expected a directory account')
+        const sessions = createIdentitySessions(database, { masterKey })
+        const managementSession = await sessions.issue(userId, { mfaSatisfied: false, method: 'password' })
+        await sessions.switchTenant(managementSession, tenantId)
+        const disabled = await write('PATCH', userPath, { schemas: [patchUrn], Operations: [{ op: 'replace', path: 'active', value: false }] })
+        expect(disabled.status, await disabled.clone().text()).toBe(200)
+        expect(await disabled.json()).toMatchObject({ id: response.id, active: false })
+        expect(await sessions.verify(managementSession.token)).toBeNull()
+        expect((await write('DELETE', userPath)).status).toBe(204)
+        expect((await read(userPath, credential.token)).status).toBe(404)
+        expect(await (await read('/Users?count=0', credential.token)).json()).toMatchObject({ Resources: [], totalResults: 0 })
         await database.withTenant(tenantId, tx => revokeScimCredential(tx, { tenantId, actorId }, credential.id))
         expect((await read('/ServiceProviderConfig', credential.token)).status).toBe(401)
+        expect((await read('/Users', credential.token)).status).toBe(401)
       } finally { await kernel.stop() }
     } finally { await rm(directory, { recursive: true, force: true }) }
   })

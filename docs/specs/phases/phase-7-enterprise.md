@@ -368,6 +368,13 @@ core.legal_holds (
 - Dosyalar: eklenti SDK'sı ve SCIM kullanıcı protokolü
 - Kabul kriterleri: Eklenti kullanıcı girdisini, PATCH ve liste seçeneğini doğrulanmış tip olarak verir. Kullanıcı kaydı ve sayfa RFC 7643/7644 zarfı, konum ve tarih alanlarıyla oluşturulur. Geçersiz girdi yapılandırılmış SCIM hatası döndürür.
 
+### P7-T03l — SCIM Users uçlarını ve kuruluş kimlik doğrulamasını bağla
+- [x] Durum
+- Bağımlılık: P7-T03f, P7-T03g, P7-T03i, P7-T03j, P7-T03k
+- Referans: §2.1, 06 SDK, 07 API, ADR 0868
+- Dosyalar: SCIM HTTP katmanı, kullanıcı uçları, kuruluş doğrulaması ve PostgreSQL E2E testi
+- Kabul kriterleri: Dizin istemcisi kullanıcıyı listeleyebilir, bulabilir, oluşturabilir ve güncelleyebilir. PATCH devre dışı bırakmayı aynı işlemde uygular. DELETE kaynak görünümünü kapatır. Yanlış kuruluş ve iptal edilmiş anahtar reddedilir. Keşif Users kaynağını bildirir.
+
 ### P7-T03m — SCIM gruplarını ve kullanıcı bağlarını yönet
 - [x] Durum
 - Bağımlılık: P7-T03h, P7-T03g
