@@ -694,6 +694,12 @@ core.audit_log (                       -- Faz 1 (hash zinciri Faz 7)
   data jsonb NOT NULL DEFAULT '{}', ip inet, prev_hash text, hash text, source_event_id text UNIQUE,
   UNIQUE NULLS NOT DISTINCT (tenant_id, seq)
 )  -- UPDATE/DELETE/TRUNCATE trigger ile yasak (append-only)
+core.audit_chain (                     -- Faz 7
+  tenant_id text, tenant_key text GENERATED ALWAYS AS (COALESCE(tenant_id,'')) STORED,
+  seq bigint NOT NULL, previous_hash text NOT NULL, hash text NOT NULL,
+  PRIMARY KEY (tenant_key, seq)
+)  -- FORCE RLS, platform satırları yalnız platform rolüne açık
+
 core.gdpr_requests (                   -- Faz 3
   id text PK, tenant_id text NOT NULL, kind text NOT NULL CHECK (kind IN ('export','erase')),
   subject_email_hash text NOT NULL, -- adres core.secrets içindeki talep kaydında şifreli

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { getTableConfig } from 'drizzle-orm/pg-core'
 import { expect, test } from 'vitest'
-import { accessLinks, aiDigitizeImagePages, aiDigitizeJobs, aiJobs, aiUsage, auditLog, documentRenderJobs, exportSchedules, files, forms, memberships, outbox, phaseOneTables, phaseTwoTables, phaseThreeTables, phaseFourTables, phaseFiveTables, phaseSixTables, roles, secrets, submissionCorrectionRequests, submissionInsights, submissions, workflowRuns, workflowTasks, workflowWebhookRequests, workspaceGrants, workspaces } from '../index.js'
+import { accessLinks, aiDigitizeImagePages, aiDigitizeJobs, aiJobs, aiUsage, auditLog, documentRenderJobs, exportSchedules, files, forms, memberships, outbox, phaseOneTables, phaseTwoTables, phaseThreeTables, phaseFourTables, phaseFiveTables, phaseSixTables, phaseSevenTables, roles, secrets, submissionCorrectionRequests, submissionInsights, submissions, workflowRuns, workflowTasks, workflowWebhookRequests, workspaceGrants, workspaces } from '../index.js'
 
 const directory = new URL('../../../kernel/migrations/', import.meta.url)
 const migrations = readdirSync(directory).filter(name => name.endsWith('.sql')).sort()
@@ -16,8 +16,8 @@ test('all Drizzle tables have the same column names, types and nullability as th
   for (const [, table, column] of migrations.matchAll(addedColumnPattern)) {
     definitions.set(table, `${definitions.get(table) ?? ''}\n  ${column}`)
   }
-  const runtimeTables = Object.values({ ...phaseOneTables, ...phaseTwoTables, ...phaseThreeTables, ...phaseFourTables, ...phaseFiveTables, ...phaseSixTables }).map(table => getTableConfig(table))
-  expect(runtimeTables).toHaveLength(83)
+  const runtimeTables = Object.values({ ...phaseOneTables, ...phaseTwoTables, ...phaseThreeTables, ...phaseFourTables, ...phaseFiveTables, ...phaseSixTables, ...phaseSevenTables }).map(table => getTableConfig(table))
+  expect(runtimeTables).toHaveLength(84)
   expect(runtimeTables.map(table => table.name).sort()).toEqual([...definitions.keys()].sort())
   for (const table of runtimeTables) {
     const sql = definitions.get(table.name) ?? ''

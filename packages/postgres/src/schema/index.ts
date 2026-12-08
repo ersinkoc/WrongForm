@@ -2,6 +2,7 @@ import * as accessLinks from './access-links.js'
 import * as ai from './ai.js'
 import * as aiDigitize from './ai-digitize.js'
 import * as aiThreads from './ai-threads.js'
+import * as auditTrail from './audit-chain.js'
 import * as builder from './builder.js'
 import * as domains from './domains.js'
 import * as datasets from './datasets.js'
@@ -23,6 +24,7 @@ export * from './access-links.js'
 export * from './ai.js'
 export * from './ai-digitize.js'
 export * from './ai-threads.js'
+export * from './audit-chain.js'
 export * from './builder.js'
 export * from './domains.js'
 export * from './datasets.js'
@@ -44,5 +46,6 @@ export const phaseTwoTables = { ...builder, ...ai }
 export const phaseThreeTables = { ...accessLinks, ...respondent, ...storage, ...submissions, ...webhooks, ...domains, ...datasets, ...responseExports, ...privacy }
 export const phaseFourTables = { ...documentStorage }
 export const phaseFiveTables = { ...aiThreads, ...aiDigitize, ...submissionInsights }
+export const phaseSevenTables = { ...auditTrail }
 export const phaseSixTables = { ...workflow, notifications, workflowEmailDigests, workflowEmailDigestItems }
 export * from './notifications.js'

@@ -78,7 +78,7 @@ interface KmsProviderDef {
 ### 2.4 Değiştirilemez audit
 
 - Tenant başına zincir: `hash = sha256(prev_hash ‖ canonicalJson(entry \ {hash}))`, ilk kayıt `prev_hash = sha256('wrongform-audit:' + tenantId)`.
-- Yazım tek noktadan (`audit` eklentisi), tenant başına sıralı (`seq` için advisory lock).
+- Yazım tek noktadan (`audit` eklentisi), tenant başına sıralı (`seq` için advisory lock). PostgreSQL, eklenen her denetim satırının zincir özetini aynı işlemde `core.audit_chain` tablosuna yazar. Arşivdeki mevcut kayıtların özeti yükseltmede ayrı tabloya hesaplanır. Bkz. [ADR 0796](../../adr/0796-audit-chain-storage.md).
 - Doğrulama: `GET /api/v1/audit/verify?from&to` ve gece işi; kırılma tespitinde platform admin'e alarm.
 - Dışa aktarma: JSONL (zincir bilgisiyle) + doğrulama aracı (`wrongform audit verify file.jsonl`).
 - `audit-stream` eklentisi: syslog (RFC 5424, TCP+TLS) ve HTTP (JSON, HMAC) hedeflerine gerçek zamanlı akış; teslim retry'lı.
@@ -189,6 +189,13 @@ core.legal_holds (
 - Dosyalar: `plugins/audit/src/chain.ts`, `apps/server/src/cli/audit-verify.ts`, `plugins/audit-stream/*`
 - İş: zincir, doğrulama ucu ve işi, JSONL export ve CLI doğrulayıcı, syslog/HTTP akışı, redaksiyon hook'u.
 - Kabul kriterleri: DB'de bir audit satırı elle değiştirildiğinde doğrulama tam o `seq`'i raporlar.
+
+### P7-T08a — Denetim kayıtlarının kuruluş zincirini sakla
+- [x] Durum
+- Bağımlılık: Faz 6 çıkış kapısı
+- Referans: §2.4, 03 §10 ve ADR 0796
+- Dosyalar: çekirdek migration, PostgreSQL denetim zinciri bütünleşme testi
+- Kabul kriterleri: Eski kayıtlar için zincir oluşturulur. Eşzamanlı, yeniden teslim edilmiş ve geri alınmış yazımlar zincirde fazladan halka üretmez. Her kuruluş yalnız kendi zincirini okuyabilir. Doğrulayıcı değiştirilen veya eksik satırın ilk sıra numarasını bulur.
 
 ### P7-T09 — Legal hold ve retention genişlemesi
 - [ ] Durum
