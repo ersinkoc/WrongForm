@@ -1115,7 +1115,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Bağımlılık: P7-T10j
 - Referans: §2.6, 01 mimari, ADR 0909
 - Dosyalar: yayımlanmış form belge yanıtı, HTTP güvenlik başlığı, PostgreSQL ve Chromium doğrulaması
-- Kabul kriterleri: Uygun yayımlanmış formun HTML politikası WebAssembly derlemeye izin verir. Betiksiz form ve yönetim belgelerinde izin yoktur. Yayın sürümü değiştiğinde form yeniden açılır.
+- Kabul kriterleri: Uygun yayımlanmış formun HTML politikası WebAssembly derlemeye izin verir. Betiksiz ve olağan yönetim belgeleri bu izni almaz. Yayın sürümü değiştiğinde form yeniden açılır.
 
 ### P7-T10m — Yanıtın sabit betiklerini PDF üretiminde kullan
 - [x] Durum
@@ -1143,6 +1143,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Bağımlılık: P7-T10l, P7-T10n, P7-T10o
 - Referans: §2.6, 01 mimari, ADR 0914
 - Kabul kriterleri: Yetkili kullanıcı yalnız ilgili form veya yanıtın kullanılan fonksiyonlarını çalıştırır. Kaynak ilk HTML'de yer almaz. Yetkisiz ve betiksiz belgeler mevcut güvenlik politikasında kalır.
+
+### P7-T10pa — Yönetim taslak önizlemesi için belge ve kaynak kapsamını doğrula
+- [ ] Durum
+- Bağımlılık: P7-T10l, P7-T10o
+- Referans: §2.6, 01 mimari, 07 API, ADR 0914
+- Dosyalar: yetkili taslak fonksiyon ucu, önizleme belge politikası ve PostgreSQL testi
+- Kabul kriterleri: Tarayıcı oturumu ilgili taslağı düzenleyebiliyorsa özel belge için dar CSP izni alır. Yalnız kaydedilen taslağın kullandığı etkin kaynaklar aynı kökenli JSON ucunda ve revizyonuyla döner. İlk HTML, betiksiz form, başka kuruluş, API anahtarı ve okuyucu kaynak vermez.
 
 ### P7-T11 — Partition geçişi
 - [ ] Durum

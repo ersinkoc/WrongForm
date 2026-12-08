@@ -12,6 +12,7 @@ import { createAuditRoute, createAuditVerificationRoute } from './api/audit.js'
 import { createAuditChecksRoute, startNightlyAuditWorker } from './services/audit/nightly.js'
 import { startMonthlyPartitionMaintenance } from './jobs/partitions.js'
 import { loadAdminSpa } from './http/admin-spa.js'
+import { createAdminDraftScriptPreview } from './services/scripts/admin-draft-preview.js'
 import { loadRuntimeSpa } from './http/runtime-spa.js'
 import { createHttpApp } from './http/app.js'
 import { loadBrowserAssets } from './http/browser-assets.js'
@@ -484,7 +485,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       await database.withPlatform('tenancy', seedSystemTemplates)
       const shared = await loadBrowserAssets(httpOptions.browserDirectory)
       const assets = createPluginAssets({ kernel, development: options.development ?? false, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
-      const adminSpa = await loadAdminSpa(httpOptions.adminDirectory, assets)
+      const previewScripts = createAdminDraftScriptPreview(kernel)
+      const adminSpa = { ...await loadAdminSpa(httpOptions.adminDirectory, assets), canRunTenantScripts: previewScripts.canRun }
       const runtime = httpOptions.runtimeDirectory && await loadRuntimeSpa(httpOptions.runtimeDirectory, assets)
       const runtimeRoutes = runtime ? [runtime.route, runtime.verificationRoute, runtime.trackingRoute, runtime.actionRoute, await loadEmbedScript()] : []
       const smtpSetup = installationSmtp && {
@@ -511,7 +513,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         security: { requests: kernel.requests, publicUrl: config.publicUrl, trustedProxies,
           ...(runtime && config.domainTls && { customDomains: createCustomDomainRouter(database, new URL(config.publicUrl)) }),
           authenticate: authenticateTenant, enforceTenantNetwork: tenantNetwork.enforce, authenticatePlatform: createPlatformAuthenticator({ sessions }) },
-        routes: [shared.route, assets.route, ...runtimeRoutes,
+        routes: [shared.route, assets.route, previewScripts.route, ...runtimeRoutes,
           createWorkflowTrackingRoute(database), ...createWorkflowActionRoutes(database, kernel, masterKey, invokeWorkflowStep),
           ...createRuntimeLinkRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
           ...createRuntimeResumeRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),

@@ -9,12 +9,13 @@ import type { StaticFile } from './static-web-files.js'
 
 const prefix = '/admin/'
 const importMapMarker = '<!-- wrongform:import-map -->'
-const runtimeDocument = /^\/admin\/forms(?:\/([^/]+)\/builder)?\/?$/u
+const runtimeDocument = /^\/admin\/forms(?:\/([^/]+)\/builder(?:\/preview)?)?\/?$/u
 
 export interface AdminSpa {
   /** Returns undefined for a document navigation. */
   asset(request: Request): Response | undefined
-  render(request: HttpRequest, tenantId: string | null): Promise<Response>
+  canRunTenantScripts?(request: HttpRequest): Promise<boolean>
+  render(request: HttpRequest, tenantId: string | null, scriptAuthorized?: boolean): Promise<Response>
 }
 
 function missingAsset() {
@@ -64,14 +65,15 @@ export async function loadAdminSpa(directory: string, plugins: Pick<PluginAssets
         if (navigationPath !== 'assets' && !path.startsWith('assets/') && !extname(navigationPath) && wantsHtml(request)) return
         throw missingAsset()
       },
-      async render({ request, cspNonce }, tenantId) {
+      async render({ request, cspNonce }, tenantId, scriptAuthorized) {
         const preview = runtimeDocument.exec(new URL(request.url).pathname)
         const importMap = await plugins.importMap(tenantId, { entry: preview ? ['builder', 'runtime'] : 'builder' })
         const loadedForm = formIdSchema.safeParse(preview?.[1])
         const provenance = tenantId && loadedForm.success
           ? ` data-wf-editor-form="${loadedForm.data}" data-wf-editor-tenant="${encodeURIComponent(tenantId)}"` : ''
         const json = JSON.stringify(importMap).replaceAll('<', '\\u003c')
-        const html = `${head}<script type="importmap" nonce="${cspNonce}"${provenance}>${json}</script>${tail}`
+        const scripts = scriptAuthorized ? ' data-wf-admin-wasm="authorized"' : ''
+        const html = `${head}<script type="importmap" nonce="${cspNonce}"${provenance}${scripts}>${json}</script>${tail}`
         return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
       },
     }

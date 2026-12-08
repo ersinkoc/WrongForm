@@ -19,6 +19,7 @@ export interface HttpRequest {
   readonly customDomain?: CustomDomainScope
   readonly params: Readonly<Record<string, string>>
   readonly allowPublishedWasm?: () => void
+  readonly allowAdminWasm?: () => void
   readonly setPublishedFramePolicy?: (policy: PublishedFramePolicy) => void
   readonly consumeRateLimit: (rule: RateLimitRule) => Promise<void>
 }
@@ -47,7 +48,7 @@ export interface HttpRoute {
   readonly rateLimit?: (request: HttpRequest, scope: RequestContext) => RateLimitRule | null | Promise<RateLimitRule | null>
   readonly parameters?: readonly HttpParameter[]
   readonly framePolicy?: 'published-form'
-  readonly scriptPolicy?: 'published-form'
+  readonly scriptPolicy?: 'published-form' | 'admin-preview'
   readonly requestBody?: JsonSchemaSource
   readonly responses: Readonly<Record<number, HttpResponseContract>>
   readonly handler: (event: HttpRequest) => Response | Promise<Response>

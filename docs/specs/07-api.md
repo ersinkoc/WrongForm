@@ -260,6 +260,8 @@ Geçerli yanıt düzenleme bağlantısı da aynı kapsamla `tenantScripts` alır
 
 Yönetim taslak denetimi `POST /api/v1/forms/{id}/check` aynı kuruluşun etkin fonksiyon imzalarını kabul eder. Denetim yanıtı kaynak metni içermez. Bkz. [ADR 0912](../adr/0912-active-script-signatures-in-draft-check.md).
 
+`GET /api/v1/forms/{id}/draft/preview-functions?rev=…` seçili kuruluşta form düzenleme yetkili kullanıcı oturumu ister. Kaydedilen revizyonun yalnız kullanılan etkin fonksiyonlarını `{ rev, scripts: [{ name, source }] }` biçiminde, önbelleksiz döndürür. Değişen revizyon `409` döner. Dar WebAssembly izni yalnız uygun `/admin/forms/{id}/builder/preview` belgesine atanır. Bkz. [ADR 0914](../adr/0914-organization-script-editor-preview-policy.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

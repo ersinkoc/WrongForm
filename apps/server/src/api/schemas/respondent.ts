@@ -3,6 +3,7 @@ import type { ExprValue } from '@wrongform/engine'
 import { dataKeySchema, formSchema, localeSchema, nodeTypeSchema, opaqueTokenSchema, optionSchema, pageIdSchema, pluginIdSchema } from '@wrongform/kernel'
 import { accessLinkLocatorSchema, validLinkText } from './access-links.js'
 import { formIdSchema } from './forms.js'
+import { runtimeScriptSourceSchema } from './tenant-scripts.js'
 
 const date = v.iso.datetime({ offset: true })
 export const respondentSessionIdSchema = v.string().regex(/^rs_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -41,7 +42,7 @@ export const respondentBootstrapSchema = runtimePresentationSchema.extend({
   form: v.strictObject({ id: formIdSchema, versionId: v.string(), version: v.number().int().positive(), title: v.string(), schema: formSchema }),
   registry: v.strictObject({
     plugins: v.array(runtimeBundle), remoteValidators: v.array(nodeTypeSchema).exactOptional(),
-    tenantScripts: v.array(v.strictObject({ name: v.string().regex(/^[a-z][a-z0-9_]{0,62}$/u), source: v.string() })).exactOptional(),
+    tenantScripts: v.array(runtimeScriptSourceSchema).exactOptional(),
   }),
   initialValues, linkContext: respondentLinkContextSchema, lockedKeys: v.array(dataKeySchema),
   verified: respondentVerifiedSchema, draft: respondentDraftSchema.exactOptional(),

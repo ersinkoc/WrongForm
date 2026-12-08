@@ -18,7 +18,7 @@ type RequestBindings = {
   readonly cspNonce: string
   rateLimit?: RateLimitDecision
   publishedFramePolicy?: PublishedFramePolicy
-  publishedWasm?: true
+  documentWasm?: true
   customDomain?: CustomDomainScope
   telemetryRoute?: TelemetryRoute
 }
@@ -94,7 +94,8 @@ export function createHttpAdapter(
       const input: HttpRequest = {
         request, params, requestId: scope.requestId, clientIp: scope.clientIp ?? null, cspNonce, consumeRateLimit,
         ...(customDomain && { customDomain }),
-        ...(route.scriptPolicy === 'published-form' && { allowPublishedWasm: () => { context.env.publishedWasm = true } }),
+        ...(route.scriptPolicy === 'published-form' && { allowPublishedWasm: () => { context.env.documentWasm = true } }),
+        ...(route.scriptPolicy === 'admin-preview' && { allowAdminWasm: () => { context.env.documentWasm = true } }),
         ...(route.framePolicy === 'published-form' && {
           setPublishedFramePolicy: (policy: PublishedFramePolicy) => { context.env.publishedFramePolicy = policy },
         }),
@@ -176,9 +177,13 @@ export function createHttpAdapter(
     const render = handle({
       authentication: 'optional',
       anonymousOnSuspension: true,
-      handler(request) {
+      scriptPolicy: 'admin-preview',
+      async handler(request) {
         const { actor, tenantId } = requests.require()
-        return adminSpa.render(request, actor?.kind === 'user' ? tenantId : null)
+        const selectedTenant = actor?.kind === 'user' ? tenantId : null
+        const scriptAuthorized = selectedTenant !== null && await adminSpa.canRunTenantScripts?.(request) === true
+        if (scriptAuthorized) request.allowAdminWasm?.()
+        return adminSpa.render(request, selectedTenant, scriptAuthorized)
       },
     })
     router.get('/admin', context => {
@@ -209,7 +214,7 @@ export function createHttpAdapter(
           if (routed instanceof Response) return applyResponsePolicy(routed, requestId, cspNonce)
           if (routed?.customDomain) bindings.customDomain = routed.customDomain
           const response = await router.fetch(routed?.request ?? request, bindings)
-          return applyResponsePolicy(response, requestId, cspNonce, bindings.rateLimit, bindings.publishedFramePolicy, bindings.publishedWasm)
+          return applyResponsePolicy(response, requestId, cspNonce, bindings.rateLimit, bindings.publishedFramePolicy, bindings.documentWasm)
         } catch (error) {
           return applyResponsePolicy(problemResponse(error, requestId), requestId, cspNonce, bindings.rateLimit)
         }

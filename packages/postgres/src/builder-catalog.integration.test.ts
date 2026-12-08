@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createBuilderCatalogRoutes, createHttpApp, createSessionAuthenticator, sessionCookies } from '@wrongform/server'
+import { createAdminDraftScriptPreview, createBuilderCatalogRoutes, createHttpApp, createSessionAuthenticator, loadAdminSpa, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -91,13 +94,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exposes scoped builder
     const session = await sessions.issue(actor, { mfaSatisfied: false })
     await sessions.switchTenant(session, tenant)
     const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Missing authorizer')
+    const preview = createAdminDraftScriptPreview(kernel)
+    const directory = await mkdtemp(join(tmpdir(), 'wf-admin-script-preview-'))
+    await writeFile(join(directory, 'index.html'), '<!doctype html><html><head><!-- wrongform:import-map --></head><body></body></html>')
+    const adminSpa = await loadAdminSpa(directory, { importMap: async () => ({ imports: {}, integrity: {} }) })
+    const authenticate = createSessionAuthenticator({ sessions, resolvePermissions })
     const app = createHttpApp({
       version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
-      security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-      routes: createBuilderCatalogRoutes(kernel),
+      security: { requests: kernel.requests, authenticate: query => query.request.headers.has('authorization')
+        ? { kind: 'apiKey', tenantId: tenant, id: 'key-fixture', permissions: { tenant: new Set(['forms:read', 'forms:edit']), workspaces: new Map() } }
+        : authenticate(query) },
+      adminSpa: { ...adminSpa, canRunTenantScripts: preview.canRun }, routes: [...createBuilderCatalogRoutes(kernel), preview.route],
     })
+    const cookie = sessionCookies(session).map(value => value.split(';', 1)[0]).join('; ')
     const request = (path: string, method = 'GET') => app.fetch(new Request('http://127.0.0.1/api/v1' + path, {
-      method, headers: { cookie: sessionCookies(session).map(cookie => cookie.split(';', 1)[0]).join('; '), 'x-wf-csrf': session.csrfToken },
+      method, headers: { cookie, 'x-wf-csrf': session.csrfToken },
     }))
     async function read(response: Response) {
       const body: unknown = await response.json()
@@ -134,7 +145,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exposes scoped builder
       })
       const source = 'export default () => "private fixture source"'
       const hash = createHash('sha256').update(source).digest('hex')
-      for (const [owner, scriptName, active] of [[tenant, 'ready', true], [tenant, 'draft_only', false], [other, 'foreign_only', true]] as const) {
+      for (const [owner, scriptName, active] of [[tenant, 'ready', true], [tenant, 'unused', true], [tenant, 'draft_only', false], [other, 'foreign_only', true]] as const) {
         const script = newId('tsc')
         await pool.query(`
           INSERT INTO core.tenant_scripts (id, tenant_id, kind, name, created_by)
@@ -154,6 +165,32 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exposes scoped builder
       const known = await checkFunction('tenant.ready()')
       expect(known).toMatchObject({ valid: true })
       expect(JSON.stringify(known)).not.toContain(source)
+      const path = '/forms/' + form + '/draft/preview-functions'
+      const builder = '/admin/forms/' + form + '/builder'
+      const document = (pathname = builder + '/preview', headers: Record<string, string> = { cookie }) => app.fetch(
+        new Request('http://127.0.0.1' + pathname, { headers: { Accept: 'text/html', ...headers } }))
+      const wasm = (result: Response) => result.headers.get('content-security-policy')?.split('; ').find(directive => directive.startsWith('script-src'))
+      expect((await request(path + '?rev=5')).status).toBe(403)
+      expect(wasm(await document())).not.toContain('wasm-unsafe-eval')
+      await pool.query("UPDATE core.workspace_grants SET permissions = ARRAY['forms:read','forms:edit'] WHERE tenant_id = $1 AND id = 'builder-access'", [tenant])
+      const authorized = await document()
+      expect(authorized.status).toBe(200)
+      expect(wasm(authorized)).toContain("'wasm-unsafe-eval'")
+      const html = await authorized.text()
+      expect(html).toContain('data-wf-admin-wasm="authorized"')
+      expect(html).not.toContain(source)
+      expect(wasm(await document(builder))).not.toContain('wasm-unsafe-eval')
+      expect(wasm(await document(builder + '/preview?organization=' + other))).not.toContain('wasm-unsafe-eval')
+      expect(wasm(await document(builder + '/preview', {}))).not.toContain('wasm-unsafe-eval')
+      const sources = await request(path + '?rev=5')
+      expect(sources.headers.get('cache-control')).toBe('no-store')
+      expect(await read(sources)).toEqual({ rev: 5, scripts: [{ name: 'ready', source }] })
+      expect((await request(path + '?rev=4')).status).toBe(409)
+      expect((await app.fetch(new Request('http://127.0.0.1/api/v1' + path + '?rev=5', { headers: { Authorization: 'Bearer fixture' } }))).status).toBe(403)
+      expect((await app.fetch(new Request('http://127.0.0.1/api/v1' + path + '?rev=5', { headers: { cookie, 'Sec-Fetch-Site': 'same-site' } }))).status).toBe(403)
+      await checkFunction('sample.ready()')
+      expect(wasm(await document())).not.toContain('wasm-unsafe-eval')
+      expect(await read(await request(path + '?rev=5'))).toEqual({ rev: 5, scripts: [] })
       for (const name of ['draft_only', 'foreign_only']) {
         const unavailable = await checkFunction(`tenant.${name}()`)
         expect(unavailable).toMatchObject({ valid: false, issues: expect.arrayContaining([expect.objectContaining({ severity: 'error' })]) })
@@ -161,6 +198,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exposes scoped builder
       expect(publishHooks).toBe(0)
       expect(await pool.query('SELECT draft_rev::text AS rev, status FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenant, form]))
         .toEqual([{ rev: '5', status: 'draft' }])
-    } finally { await kernel.stop() }
+    } finally {
+      await kernel.stop()
+      await rm(directory, { recursive: true, force: true })
+    }
   })
 }, 25_000)

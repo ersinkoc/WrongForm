@@ -12,6 +12,8 @@ Form düzenleme yetkisi doğrulanan betikli formun özel önizleme belgesine, ya
 
 Belgeye izni yalnız sunucu atar. Sayfa kapsamı kuruluş ve forma bağlanır. Kaynak ilk HTML yerine aynı kökenli, yetkili ve önbelleksiz JSON yanıtında taşınır. Kullanılmayan kaynaklar bu akışa girmez.
 
+Taslak belge yolu `/admin/forms/{id}/builder/preview` olur. `GET /api/v1/forms/{id}/draft/preview-functions` aynı tarayıcı girişinin ilgili formu düzenleme yetkisini yeniden kontrol eder ve kaydedilen taslağın revizyonunu kaynaklarla gönderir.
+
 ## Sonuçlar
 
 Editör önizlemesi yayımlanacak kuralları aynı motorla hesaplayabilir. Yanıt düzenleyicisi geçmiş yayının sürümünü korur.

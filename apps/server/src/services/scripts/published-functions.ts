@@ -2,14 +2,12 @@ import { v } from '@oxog/vld'
 import type { EvaluationDiagnostic } from '@wrongform/engine'
 import type { DatabasePools, SqlExecutor } from '@wrongform/kernel'
 import { createTenantExpressionFunctions, createTenantScriptEvaluator } from '@wrongform/script-sandbox'
-import { scriptId } from '../../api/schemas/tenant-scripts.js'
+import { runtimeScriptSourceSchema, scriptId } from '../../api/schemas/tenant-scripts.js'
 import { unavailableContribution } from '../respondent/published-contributions.js'
 
-const name = v.string().regex(/^[a-z][a-z0-9_]{0,62}$/u)
 const lock = v.record(v.string().regex(/^tenant\.[a-z][a-z0-9_]{0,62}$/u), v.strictObject({
   id: scriptId, version: v.number().int().min(1).max(2_147_483_647), sourceHash: v.string().regex(/^[0-9a-f]{64}$/u),
 }))
-const scriptRow = v.strictObject({ name, source: v.string() })
 
 export async function readPublishedTenantSources(tx: SqlExecutor, tenantId: string, input?: Readonly<Record<string, unknown>>) {
   if (!input || Object.keys(input).length === 0) return []
@@ -24,7 +22,7 @@ export async function readPublishedTenantSources(tx: SqlExecutor, tenantId: stri
       AND v.version = wanted.version AND v.source_hash = wanted."sourceHash"
   `, [tenantId, JSON.stringify(records)])
   if (rows.length !== records.length) return unavailableContribution()
-  return rows.map(row => scriptRow.parse(row))
+  return rows.map(row => runtimeScriptSourceSchema.parse(row))
 }
 
 export async function readPublishedTenantFunctions(tx: SqlExecutor, tenantId: string, input?: Readonly<Record<string, unknown>>) {

@@ -12,6 +12,7 @@ const source = v.string().min(1).refine(value => (
 ), 'Use valid Unicode source up to 32 KiB without null characters.')
 
 export const createScriptSchema = v.strictObject({ kind, name, source })
+export const runtimeScriptSourceSchema = v.strictObject({ name, source: v.string() })
 export const addScriptVersionSchema = v.strictObject({ source })
 export const activateScriptVersionSchema = v.strictObject({ version })
 export const scriptSummary = v.strictObject({
