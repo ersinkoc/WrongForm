@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, defaultTenantSecurityPolicy, createRateLimiter, createWrongformKernel, newId, runCoreMigrations, SecretKeyRing, SecretStore } from '@wrongform/kernel'
-import { createHttpApp, createTenantNetworkPolicy, createOidcLoginRoutes, createSessionManagementRoutes } from '@wrongform/server'
+import { createHttpApp, createTenantNetworkPolicy, createOidcLoginRoutes, createSessionManagementRoutes, createTenantSsoPolicy } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { installAuthPlugins, oidcInstallation, readIdentityCookies } from './identity-test-fixture.js'
@@ -72,13 +72,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into an organiza
         const secrets = new SecretStore(database, secretKeys)
         const fixture = signedProvider()
         const tenantNetwork = createTenantNetworkPolicy(database, 12)
+        const tenantSso = createTenantSsoPolicy(database)
         const app = createHttpApp({
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: [
             ...createOidcLoginRoutes({ publicUrl, database, kernel, sessions, secrets, secretKeys, tenantNetwork, publicFetch(hosts) {
               expect(hosts).toEqual(['identity.example.test'])
               return fixture.fetch
-            } }), ...createSessionManagementRoutes({ sessions, resolvePermissions }),
+            } }), ...createSessionManagementRoutes({ sessions, resolvePermissions, tenantSso }),
           ],
         })
         const base = publicUrl + '/api/v1/auth/oidc'
@@ -90,8 +91,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into an organiza
           VALUES ($1,$2,'Fixture SSO',$3,$4,ARRAY['email'],'{}',$5,true)`, [providerId, tenantId, issuer + '/', clientId, mapping])
         await secrets.put({ tenantId, owner: 'auth-oidc', name: providerId }, clientSecret)
         await expect((await discovery()).json()).resolves.toEqual({ providers: [{ id: providerId, name: 'Fixture SSO' }] })
+        await pool.query(`
+          INSERT INTO core.tenant_domains (id,tenant_id,hostname,verification_token_hash,verified_at)
+          VALUES ($1,$2,'example.org',$3,statement_timestamp())
+        `, [newId('dom'), tenantId, 'a'.repeat(64)])
         await pool.query('UPDATE core.tenants SET security_policy = $2::jsonb WHERE id = $1',
-          [tenantId, { ...defaultTenantSecurityPolicy(12), ipAllowlist: ['192.0.2.0/24'] }])
+          [tenantId, { ...defaultTenantSecurityPolicy(12), enforceSso: true, ipAllowlist: ['192.0.2.0/24'] }])
         function start(origin = publicUrl, returnTo = '/admin/forms', peer = '192.0.2.19') {
           return app.fetch(new Request(`${base}/${providerId}/start`, {
             method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ tenant: 'realtime-test', returnTo }),

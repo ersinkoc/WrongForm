@@ -580,6 +580,13 @@ core.legal_holds (
 - Dosyalar: kuruluş Üyeler ekranı, SDK, oturum iletişim kutusu ve Chromium testi
 - Kabul kriterleri: Yalnız sistem sahibi başka bir etkin üyede Oturumlar düğmesini görür. Liste yöntem ve zamanı gösterir. Onaydan sonra oturum kapanır ve liste yenilenir. Mobil görünümde ve kuruluş değişiminde durum doğru kalır.
 
+### P7-T05m — Doğrulanmış e-posta alanında kuruluş SSO kuralını uygula
+- [x] Durum
+- Bağımlılık: P7-T05d, P7-T05f
+- Referans: §2.1, §2.2, 07 API, ADR 0884
+- Dosyalar: kuruluş oturum politikası, HTTP doğrulaması, kuruluş seçimi, gerçek zaman geçidi ve PostgreSQL testi
+- Kabul kriterleri: Etkin kural yalnız kuruluşun doğrulanmış alanına ait hesaplara uygulanır. Yerel giriş hesabını ve diğer kuruluşları erişilebilir bırakır. Bu kuruluşun HTTP ve gerçek zaman erişimi ile kuruluş seçimi sağlayıcı oturumu ister.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [ ] Durum
 - Bağımlılık: Faz 6

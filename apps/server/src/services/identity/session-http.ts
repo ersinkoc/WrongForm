@@ -4,19 +4,22 @@ import type { IdentitySessions, IssuedAdminSession, PermissionSet } from '@wrong
 import type { HttpRequest } from '../../http/route.js'
 import { readUniqueCookie } from '../../http/security.js'
 import type { HttpIdentity } from '../../http/security.js'
+import type { TenantSsoPolicy } from './tenant-sso-policy.js'
 
 export interface SessionAuthenticatorOptions {
   readonly sessions: Pick<IdentitySessions, 'verify'>
+  readonly tenantSso?: TenantSsoPolicy
   readonly resolvePermissions: (userId: string, tenantId: string) => Promise<PermissionSet | null>
 }
 
-export function createSessionAuthenticator({ sessions, resolvePermissions }: SessionAuthenticatorOptions) {
+export function createSessionAuthenticator({ sessions, resolvePermissions, tenantSso }: SessionAuthenticatorOptions) {
   return async ({ request }: Pick<HttpRequest, 'request'>): Promise<HttpIdentity | null> => {
     const token = readUniqueCookie(request, 'wf_session')
     if (!token) return null
     const session = await sessions.verify(token)
     if (!session || session.mfaPending) return null
     const { userId, tenantId, csrfToken, locale } = session
+    if (tenantId !== null) await tenantSso?.enforce(tenantId, session)
     const permissions = tenantId === null ? { tenant: new Set<string>(), workspaces: new Map() }
       : await resolvePermissions(userId, tenantId)
     return permissions && { kind: 'session', id: userId, tenantId, permissions, csrfToken, locale }

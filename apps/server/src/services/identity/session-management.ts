@@ -8,16 +8,18 @@ import { page, pagination, paging } from '../tenancy/pagination.js'
 import { clearedSession, sessionProof } from './session-http.js'
 import type { SessionAuthenticatorOptions } from './session-http.js'
 import type { TenantNetworkPolicy } from './tenant-network.js'
+import type { TenantSsoPolicy } from './tenant-sso-policy.js'
 
 interface SessionManagementOptions {
   readonly sessions: Pick<IdentitySessions, 'verify' | 'profile' | 'switchTenant' | 'logout' | 'listOwnSessions' | 'revokeOwnSession'>
   readonly resolvePermissions: SessionAuthenticatorOptions['resolvePermissions']
   readonly tenantNetwork?: Pick<TenantNetworkPolicy, 'enforceWithin'>
+  readonly tenantSso?: TenantSsoPolicy
 }
 
 const noStore = { 'Cache-Control': 'no-store' } as const
 
-export function createSessionManagementRoutes({ sessions, resolvePermissions, tenantNetwork }: SessionManagementOptions): readonly HttpRoute[] {
+export function createSessionManagementRoutes({ sessions, resolvePermissions, tenantNetwork, tenantSso }: SessionManagementOptions): readonly HttpRoute[] {
   return [{
     method: 'get', path: '/api/v1/me', operationId: 'getCurrentUser', summary: 'Get the current account and tenant permissions',
     responses: { 200: { description: 'Current account', schema: meSchema } },
@@ -32,10 +34,11 @@ export function createSessionManagementRoutes({ sessions, resolvePermissions, te
       let permissions: PermissionSet | null = null
       if (tenantId && memberships.some(membership => membership.tenantId === tenantId)) {
         try {
+          await tenantSso?.enforce(tenantId, session)
           permissions = await resolvePermissions(session.userId, tenantId)
         } catch (error) {
-          if (!(error instanceof WfError) || error.code !== 'tenant.suspended') throw error
-          memberships = memberships.filter(membership => membership.tenantId !== tenantId)
+          if (!(error instanceof WfError) || !['tenant.suspended', 'auth.tenant_sso_required'].includes(error.code)) throw error
+          if (error.code === 'tenant.suspended') memberships = memberships.filter(membership => membership.tenantId !== tenantId)
         }
       }
       return jsonResponse({
@@ -72,7 +75,10 @@ export function createSessionManagementRoutes({ sessions, resolvePermissions, te
     body: switchTenantSchema, maxBodyBytes: 1_024,
     responses: { 204: { description: 'Tenant selected' } },
   }, async ({ request, clientIp }, { tenantId }) => {
-    await sessions.switchTenant(sessionProof(request), tenantId, tenantNetwork && (tx => tenantNetwork.enforceWithin(tx, tenantId, clientIp)))
+    await sessions.switchTenant(sessionProof(request), tenantId, async (tx, session, identityTx) => {
+      await tenantNetwork?.enforceWithin(tx, tenantId, clientIp)
+      await tenantSso?.enforceWithin(identityTx, tenantId, session)
+    })
     return new Response(null, { status: 204, headers: noStore })
   }), {
     method: 'post', path: '/api/v1/auth/logout', operationId: 'logout', summary: 'Revoke the current session',

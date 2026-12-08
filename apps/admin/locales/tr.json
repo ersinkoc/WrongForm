@@ -990,6 +990,7 @@
   "sessions.method.passkey": "Geçiş anahtarı",
   "sessions.method.oidc": "İş hesabı",
   "sessions.method.saml": "İş hesabı",
+  "error.tenantSsoRequired": "Bu kuruluşu açmak için kuruluşunuzun iş hesabıyla giriş yapın.",
   "error.tenantNetwork": "Bu kuruluşu açmak için izin verilen bir ağa bağlanın.",
   "error.session": "Oturumunuzun süresi doldu. Yeniden giriş yapın.",
   "error.forbidden": "Bu hesapla bu işlem yapılamıyor.",

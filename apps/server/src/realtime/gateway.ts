@@ -45,16 +45,14 @@ function isSession(identity: HttpIdentity | null): identity is Session {
 }
 
 async function authenticate(options: GatewayOptions, request: Request, clientIp: string | null) {
-  const identity = await options.authenticate(request)
-  if (isSession(identity) && options.enforceTenantNetwork) {
-    try {
-      await options.enforceTenantNetwork(identity.tenantId, clientIp)
-    } catch (error) {
-      if (error instanceof WfError && (error.code === 'auth.tenant_network_denied' || error.code === 'tenant.suspended')) return null
-      throw error
-    }
+  try {
+    const identity = await options.authenticate(request)
+    if (isSession(identity)) await options.enforceTenantNetwork?.(identity.tenantId, clientIp)
+    return identity
+  } catch (error) {
+    if (error instanceof WfError && ['auth.tenant_network_denied', 'auth.tenant_sso_required', 'tenant.suspended'].includes(error.code)) return null
+    throw error
   }
-  return identity
 }
 
 function errorCode(error: unknown): string {

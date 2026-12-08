@@ -160,6 +160,7 @@ import { createScimRoleSettingsRoutes } from './services/identity/scim-role-sett
 import { createScimCredentialSettingsRoutes } from './services/identity/scim-credential-settings.js'
 import { createTenantApiKeyPolicyRoutes } from './services/identity/tenant-api-key-policy.js'
 import { createTenantNetworkSettingsRoutes } from './services/identity/tenant-network-settings.js'
+import { createTenantSsoPolicy } from './services/identity/tenant-sso-policy.js'
 import { createTenantNetworkPolicy } from './services/identity/tenant-network.js'
 import { createTenantMemberSessionRoutes } from './services/identity/tenant-member-sessions.js'
 import { createSessionManagementRoutes } from './services/identity/session-management.js'
@@ -494,7 +495,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const endpoint = config.telemetry?.otlpEndpoint
       if (endpoint) telemetry = createHttpTelemetry(endpoint, kernelVersion, () => hookLogger.warn({}, 'HTTP telemetry export failed'))
       const tenantNetwork = createTenantNetworkPolicy(database, sessionTtlHours)
-      const authenticateTenant = createTenantAuthenticator({ database, sessions, resolvePermissions })
+      const tenantSso = createTenantSsoPolicy(database)
+      const authenticateTenant = createTenantAuthenticator({ database, sessions, resolvePermissions, tenantSso })
       const app = createHttpApp({
         version: kernelVersion, readiness: readiness(database, kernel, config, kernel.migrations), rateLimiter, adminSpa, pluginRoutes: kernel,
         ...(telemetry && { telemetry }),
@@ -536,7 +538,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createPasskeyMfaRoutes({ database, kernel, sessions, publicUrl: config.publicUrl, mfaRequiredForPlatformAdmins }),
           createAuthProvidersRoute(kernel, () => hookLogger.warn({}, 'Sign-in email availability check failed'), config.publicUrl),
           ...createMagicLinkRoutes(kernel, platformNotificationsAvailable),
-          ...createSessionManagementRoutes({ sessions, resolvePermissions, tenantNetwork }), ...createTenantMemberSessionRoutes({ database, kernel }), ...createPlatformTenancyRoutes({
+          ...createSessionManagementRoutes({ sessions, resolvePermissions, tenantNetwork, tenantSso }), ...createTenantMemberSessionRoutes({ database, kernel }), ...createPlatformTenancyRoutes({
             database, kernel, ...(platformNotify && { ownerInvitations: {
               secretKeys, ready: async () => activeMagicLinkProvider(kernel) !== null && await platformNotificationsAvailable(),
             } }),
@@ -579,7 +581,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             platformNotify && { notify: platformNotify, ready: platformNotificationsAvailable }), ...createBuilderAiRoutes(kernel, tenantAi), createAskAggregateRoute(kernel, tenantAi), ...createFormCommentRoutes(kernel), ...createDraftRoutes(kernel), ...createBuilderCatalogRoutes(kernel),
           ...createFormPublicationRoutes(kernel), ...createBlockRoutes(kernel), ...createTemplateRoutes(kernel)],
       })
-      const authenticate = createSessionAuthenticator({ sessions, resolvePermissions })
+      const authenticate = createSessionAuthenticator({ sessions, resolvePermissions, tenantSso })
       const realtime = options.realtime && createDraftGateway({
         origin: new URL(config.publicUrl).origin, requests: kernel.requests, drafts: createDraftService(kernel),
         requireOriginHostname: config.domainTls !== undefined, trustedProxies, enforceTenantNetwork: tenantNetwork.enforce,

@@ -210,6 +210,8 @@ Etkin sistem sahibi `GET /api/v1/members/{id}/sessions` ile başka bir etkin üy
 
 Üyeler ekranında kuruluş sahibi başka bir etkin üyenin Oturumlar düğmesini kullanır. Ekran giriş yöntemini, başlangıç ve bitiş zamanını gösterir. Bir oturumun kapatılması onaydan sonra listeyi yeniler. Bkz. [ADR 0883](../adr/0883-tenant-member-session-ui.md).
 
+Kuruluşun SSO zorunluluğu etkinse doğrulanmış e-posta alanındaki üyeler, kuruluşu seçerken ve yönetim işlemlerinde o kuruluşa bağlı OIDC veya SAML oturumu kullanır. Yerel oturumla kuruluş seçimi ve korumalı uçlar `403 auth.tenant_sso_required` döndürür. Genel hesap oturumu ve kuruluş listesi kullanılabilir, `/me` ilgili kuruluşu etkin olarak göstermez. Açık gerçek zaman bağlantısı sonraki işlemde aynı kuralı uygular. Bkz. [ADR 0884](../adr/0884-tenant-sso-policy-enforcement.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

@@ -195,6 +195,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs API, worker and c
       expect(await closed).toEqual([expect.objectContaining({ code: 1008 })])
       await pool.query("UPDATE core.tenants SET security_policy = '{}'::jsonb WHERE id = $1", [tenantId])
 
+      const ssoEditor = connectRealtime(address.port ?? expect.unreachable('API port missing'), cookie, config.publicUrl)
+      await ssoEditor.open()
+      ssoEditor.send({ t: 'join', formId, sinceRev: 1 })
+      await ssoEditor.receive('joined').toMatchObject({ rev: 1 })
+      const ssoClosed = once(ssoEditor.socket, 'close', { signal: AbortSignal.timeout(5_000) })
+      await pool.query(`
+        INSERT INTO core.tenant_domains (id,tenant_id,hostname,verification_token_hash,verified_at)
+        VALUES ($1,$2,'example.test',$3,statement_timestamp())
+      `, [newId('dom'), tenantId, 'a'.repeat(64)])
+      await pool.query('UPDATE core.tenants SET security_policy = $2::jsonb WHERE id = $1',
+        [tenantId, { ...defaultTenantSecurityPolicy(12), enforceSso: true }])
+      ssoEditor.send({ t: 'presence', formId, selection: [], view: 'design' })
+      expect(await ssoClosed).toEqual([expect.objectContaining({ code: 1008 })])
+      await pool.query("UPDATE core.tenants SET security_policy = '{}'::jsonb WHERE id = $1", [tenantId])
+
       const outbox = new Outbox(identityDatabase(pool, ['outbox']), new EventCatalog())
       const emit = (subject: string) => outbox.transaction({ tenantId: null, now: new Date(), requestId: newId('req'), actor: { kind: 'system' } },
         tx => tx.emit('plan.created', { name: 'Serve fixture' }, { subject: { type: 'plan', id: subject } }))
