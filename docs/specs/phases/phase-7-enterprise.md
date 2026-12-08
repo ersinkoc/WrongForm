@@ -993,7 +993,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: `tenant.<ad>(...)` fonksiyonu WFX argüman dizisini ve dili QuickJS'e verir. Sonuç JSON ifade değeridir. Geçersiz sonuç ya da zaman aşımı sabit tanısal kodla döner. Konuk çalışması motorun adım bütçesini de kullanır.
 
 ### P7-T10j — Sunucu gönderiminde yayımlanmış betik sürümünü çöz
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10i
 - Referans: §2.6, 03 §5, 07 API, ADR 0906
 - Dosyalar: sürüm kilidi çözümleyici, gönderim doğrulaması, onay yanıtı ve PostgreSQL testi
