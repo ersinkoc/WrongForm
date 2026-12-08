@@ -184,6 +184,8 @@ Kuruluşun ağ listesi boş değilse kimlik gerektiren kuruluş HTTP istekleri v
 
 SCIM `/Users` listesi ve ayrıntısı yalnız hizmet belirtecinin kuruluşunu okur. `POST` yeni kayıt oluşturur ve `201` ile `Location` döndürür. `PUT` tam değişim yapar, kullanıcı adı değişmez. `PATCH` desteklenen alanları değiştirir. `DELETE` üyeliği ve kaynak görünümünü kapatır. Yanıtlar SCIM JSON biçimiyle döner. Bkz. [ADR 0868](../adr/0868-scim-user-http-api.md).
 
+SCIM `/Groups`, aynı hizmet belirteciyle listeleme, ayrıntı, oluşturma, tam değiştirme, PATCH ve kapatma sağlar. Yanıtlarda üyeler aynı kuruluşun SCIM kimlikleri ve kanonik `/Users` bağlantılarıyla gösterilir. Kuruluş dışındaki ve kapalı kaynaklar `404` olur. Geçersiz üye ekleme `400 invalidValue`, çakışan grup adı veya dış kimlik `409 uniqueness` döndürür. Hazır eklenti grup şemasını ve kaynak türünü keşifte sunar. Bkz. [ADR 0872](../adr/0872-scim-group-http-api.md).
+
 OIDC ve SAML, ağ listesini kuruluş giriş başlangıcında ve oturum sağlanırken uygular. Gerçek zaman geçidi doğrulanmış TCP/vekil istemci adresini açılışta tutar ve her işte güncel ağ politikasına göre yeniden denetler. Bkz. [ADR 0869](../adr/0869-tenant-sso-realtime-network-policy.md).
 
 ### 4.2 Tenant yönetimi (Faz 1)

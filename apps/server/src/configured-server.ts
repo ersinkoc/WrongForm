@@ -153,6 +153,7 @@ import { createPasswordLoginRoute } from './services/identity/password-login.js'
 import { createPasskeyManagementRoutes } from './services/identity/passkey-http.js'
 import { createPlatformAuthenticator, createSessionAuthenticator } from './services/identity/session-http.js'
 import { createScimDiscoveryRoutes } from './services/identity/scim-discovery.js'
+import { createScimGroupRoutes } from './services/identity/scim-group-routes.js'
 import { createScimUserRoutes } from './services/identity/scim-user-routes.js'
 import { createScimCredentialSettingsRoutes } from './services/identity/scim-credential-settings.js'
 import { createTenantNetworkPolicy } from './services/identity/tenant-network.js'
@@ -552,6 +553,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }),
           ...createScimCredentialSettingsRoutes(kernel, secretKeys),
           ...createScimDiscoveryRoutes({ publicUrl: config.publicUrl, kernel, database }),
+          ...createScimGroupRoutes({ publicUrl: config.publicUrl, kernel, database }),
           ...createScimUserRoutes({ publicUrl: config.publicUrl, kernel, database }),
           ...createOidcProviderSettingsRoutes(kernel, new SecretStore(database, secretKeys), config.publicUrl),
           ...createSamlProviderSettingsRoutes(kernel, config.publicUrl), createSamlProviderMetadataRoute(kernel),

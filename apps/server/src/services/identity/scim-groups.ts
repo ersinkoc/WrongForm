@@ -5,7 +5,7 @@ import { requireActiveTenant } from '../tenancy/tenant-management.js'
 import { scimPageQuery, scimTotalCount } from './scim-page-query.js'
 import { scimUserId } from './scim-users.js'
 
-const scimGroupId = v.string().regex(/^scg_[0-9A-HJKMNP-TV-Z]{26}$/u)
+export const scimGroupId = v.string().regex(/^scg_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const name = v.string().trim().min(1).max(200).regex(/^[^\p{Cc}]+$/u)
 const external = v.string().trim().min(1).max(255).regex(/^[^\p{Cc}]+$/u)
 const scope = v.strictObject({ tenantId: tenantIdSchema, credentialId: scimCredentialId })

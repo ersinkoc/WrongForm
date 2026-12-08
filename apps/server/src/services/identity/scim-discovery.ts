@@ -25,7 +25,8 @@ export function createScimDiscoveryRoutes({ publicUrl, database, kernel }: {
         if (!credential) return scimProblem(401, 'A valid directory credential is required')
         const provider = activeScimProvider(kernel)
         const id = single ? event.params.id : undefined
-        const resource = provider?.read({ base, collection, resources: provider.users ? ['User'] : [], ...(id !== undefined && { id }) })
+        const resources = [...(provider?.users ? ['User'] as const : []), ...(provider?.groups ? ['Group'] as const : [])]
+        const resource = provider?.read({ base, collection, resources, ...(id !== undefined && { id }) })
         return resource ? scimJson(resource) : scimProblem(404, 'The discovery resource was not found')
       },
     }

@@ -1,9 +1,8 @@
 import { v } from '@oxog/vld'
 import { claimScimCredential, WfError } from '@wrongform/kernel'
 import type { DatabasePools, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
-import { readJsonPayload } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
-import { activeScimProvider, scimBasePath, scimCredentialFromRequest, scimJson, scimProblem } from './scim-http.js'
+import { activeScimProvider, boundedScimBody, scimBasePath, scimCredentialFromRequest, scimJson, scimProblem } from './scim-http.js'
 import { addScimUser, changeScimUser, listScimUsers, readScimUser, scimUserId } from './scim-users.js'
 
 type UserProtocol = NonNullable<NonNullable<ReturnType<typeof activeScimProvider>>['users']>
@@ -14,17 +13,6 @@ type Write = 'create' | 'replace' | 'patch' | 'close'
 
 const userPath = `${scimBasePath}/Users` as const
 const unavailable = () => scimProblem(404, 'The directory user was not found')
-
-async function boundedBody(request: Request) {
-  try {
-    return { ok: true, value: await readJsonPayload(request, 128 * 1_024) } as const
-  } catch (error) {
-    if (!(error instanceof WfError)) throw error
-    if (error.code === 'http.body_too_large') return { ok: false, response: scimProblem(413, 'The SCIM request body is too large') } as const
-    if (error.code === 'http.unsupported_media_type') return { ok: false, response: scimProblem(415, 'Expected a JSON SCIM request') } as const
-    return { ok: false, response: scimProblem(400, 'The SCIM JSON request is malformed', 'invalidSyntax') } as const
-  }
-}
 
 function scimOperationError(error: unknown) {
   if (!(error instanceof WfError)) throw error
@@ -100,7 +88,7 @@ export function createScimUserRoutes({ publicUrl, database, kernel }: {
       async handler(event) {
         const credentials = await scimCredentialFromRequest(event, 'scim-directory-ip')
         if (credentials instanceof Response) return credentials
-        const body = bodyRequired ? await boundedBody(event.request) : undefined
+        const body = bodyRequired ? await boundedScimBody(event.request) : undefined
         const id = single ? scimUserId.safeParse(event.params.id).data ?? null : null
         const execute = async (tx: SqlExecutor) => {
           const credential = await claimScimCredential(tx, credentials.token, read ? 'read' : 'write')

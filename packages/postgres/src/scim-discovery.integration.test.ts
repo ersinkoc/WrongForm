@@ -2,14 +2,14 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createIdentitySessions, createRateLimiter, createWrongformKernel, issueScimCredential, newId, revokeScimCredential, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createScimDiscoveryRoutes, createScimUserRoutes } from '@wrongform/server'
+import { createHttpApp, createScimDiscoveryRoutes, createScimGroupRoutes, createScimUserRoutes } from '@wrongform/server'
 import { v } from '@oxog/vld'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { installAuthPlugins, scimInstallation } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses organization bearer credentials for SCIM discovery and the complete user lifecycle', async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses organization bearer credentials for SCIM discovery and the user and group lifecycles', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 54)
@@ -39,7 +39,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses organization bear
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           rateLimiter: createRateLimiter(database, { secret: masterKey }),
           security: { requests: kernel.requests, publicUrl },
-          routes: [...createScimDiscoveryRoutes({ publicUrl, database, kernel }), ...createScimUserRoutes({ publicUrl, database, kernel })],
+          routes: [...createScimDiscoveryRoutes({ publicUrl, database, kernel }), ...createScimUserRoutes({ publicUrl, database, kernel }),
+            ...createScimGroupRoutes({ publicUrl, database, kernel })],
         })
         const base = publicUrl + '/api/v1/plugins/auth-scim/v2'
         const read = (path: string, token?: string) => app.fetch(new Request(base + path, {
@@ -57,11 +58,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses organization bear
         expect(await config.json()).toMatchObject({ authenticationSchemes: [{ type: 'oauthbearertoken' }],
           meta: { location: base + '/ServiceProviderConfig' } })
         const userUrn = 'urn:ietf:params:scim:schemas:core:2.0:User'
+        const groupUrn = 'urn:ietf:params:scim:schemas:core:2.0:Group'
         const patchUrn = 'urn:ietf:params:scim:api:messages:2.0:PatchOp'
         const discovered = await read('/ResourceTypes', credential.token)
-        expect(await discovered.json()).toMatchObject({ Resources: [{ id: 'User', endpoint: '/Users' }], totalResults: 1 })
+        expect(await discovered.json()).toMatchObject({ Resources: expect.arrayContaining([
+          expect.objectContaining({ id: 'User', endpoint: '/Users' }), expect.objectContaining({ id: 'Group', endpoint: '/Groups' }),
+        ]), totalResults: 2 })
         expect(await (await read('/Schemas/' + userUrn, credential.token)).json()).toMatchObject({ id: userUrn, name: 'User' })
-        expect((await read('/ResourceTypes/Group', credential.token)).status).toBe(404)
+        expect(await (await read('/Schemas/' + groupUrn, credential.token)).json()).toMatchObject({ id: groupUrn, name: 'Group' })
+        expect(await (await read('/ResourceTypes/Group', credential.token)).json()).toMatchObject({ id: 'Group', endpoint: '/Groups' })
+        expect((await read('/Groups')).status).toBe(401)
 
         const write = (method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, value?: unknown) => app.fetch(new Request(base + path, {
           method, headers: { authorization: `Bearer ${credential.token}`, 'content-type': 'application/scim+json' },
@@ -91,6 +97,30 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses organization bear
         const replaced = await write('PUT', userPath, { ...input, displayName: 'Updated member' })
         expect(await replaced.json()).toMatchObject({ id: response.id, displayName: 'Updated member', active: true })
 
+        const groupInput = { schemas: [groupUrn], displayName: 'Builders', members: [{ value: response.id }], externalId: 'external-group-1' }
+        const createdGroup = await write('POST', '/Groups', groupInput)
+        expect(createdGroup.status, await createdGroup.clone().text()).toBe(201)
+        const directoryGroup = v.object({ id: v.string() }).passthrough().parse(await createdGroup.json())
+        const groupPath = '/Groups/' + directoryGroup.id
+        const assigned = [{ value: response.id, $ref: base + userPath }]
+        expect(createdGroup.headers.get('location')).toBe(base + groupPath)
+        expect(directoryGroup).toMatchObject({ displayName: 'Builders', members: assigned })
+        expect((await read(groupPath, other.token)).status).toBe(404)
+        expect(await (await read('/Groups', other.token)).json()).toMatchObject({ totalResults: 0, Resources: [] })
+        expect((await write('POST', '/Groups', groupInput)).status).toBe(409)
+        const groupQuery = '/Groups?' + new URLSearchParams({ filter: 'displayName eq "BUILDERS"' })
+        expect(await (await read(groupQuery, credential.token)).json()).toMatchObject({ Resources: [directoryGroup], totalResults: 1 })
+        const badMember = await write('PUT', groupPath, { ...groupInput, displayName: 'Failed replacement', members: [{ value: newId('scu') }] })
+        expect(badMember.status).toBe(400)
+        expect(await badMember.json()).toMatchObject({ scimType: 'invalidValue' })
+        expect(await (await read(groupPath, credential.token)).json()).toMatchObject({ displayName: 'Builders', members: assigned })
+        const replacedGroup = await write('PUT', groupPath, { ...groupInput, displayName: 'Editors', members: [] })
+        expect(await replacedGroup.json()).toMatchObject({ displayName: 'Editors', members: [] })
+        const regrouped = await write('PATCH', groupPath, {
+          schemas: [patchUrn], Operations: [{ op: 'add', path: 'members', value: groupInput.members }],
+        })
+        expect(await regrouped.json()).toMatchObject({ members: assigned })
+
         const [account] = await pool.query("SELECT id FROM core.users WHERE email = 'member@example.test'")
         const userId = typeof account?.id === 'string' ? account.id : expect.unreachable('Expected a directory account')
         const sessions = createIdentitySessions(database, { masterKey })
@@ -102,6 +132,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses organization bear
         expect(await sessions.verify(managementSession.token)).toBeNull()
         expect((await write('DELETE', userPath)).status).toBe(204)
         expect((await read(userPath, credential.token)).status).toBe(404)
+        expect(await (await read(groupPath, credential.token)).json()).toMatchObject({ members: [] })
+        expect((await write('DELETE', groupPath)).status).toBe(204)
+        expect((await read(groupPath, credential.token)).status).toBe(404)
         expect(await (await read('/Users?count=0', credential.token)).json()).toMatchObject({ Resources: [], totalResults: 0 })
         await database.withTenant(tenantId, tx => revokeScimCredential(tx, { tenantId, actorId }, credential.id))
         expect((await read('/ServiceProviderConfig', credential.token)).status).toBe(401)

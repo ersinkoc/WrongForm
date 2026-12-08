@@ -1,5 +1,6 @@
 import { scimCredentialTenant, WfError } from '@wrongform/kernel'
 import type { WrongformKernel } from '@wrongform/kernel'
+import { readJsonPayload } from '../../http/json.js'
 import type { HttpRequest } from '../../http/route.js'
 
 export const scimBasePath = '/api/v1/plugins/auth-scim/v2'
@@ -31,4 +32,15 @@ export async function scimCredentialFromRequest(event: HttpRequest, namespace: '
 export function activeScimProvider(kernel: Pick<WrongformKernel, 'plugins' | 'registries'>) {
   const provider = kernel.registries.authProviders.get('auth-scim/scim')
   return provider?.scim && kernel.plugins.status(provider.pluginId)?.state === 'ready' ? provider.scim : null
+}
+
+export async function boundedScimBody(request: Request) {
+  try {
+    return { ok: true, value: await readJsonPayload(request, 128 * 1_024) } as const
+  } catch (error) {
+    if (!(error instanceof WfError)) throw error
+    if (error.code === 'http.body_too_large') return { ok: false, response: scimProblem(413, 'The SCIM request body is too large') } as const
+    if (error.code === 'http.unsupported_media_type') return { ok: false, response: scimProblem(415, 'Expected a JSON SCIM request') } as const
+    return { ok: false, response: scimProblem(400, 'The SCIM JSON request is malformed', 'invalidSyntax') } as const
+  }
 }

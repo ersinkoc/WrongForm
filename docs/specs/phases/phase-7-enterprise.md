@@ -389,6 +389,13 @@ core.legal_holds (
 - Dosyalar: grup sayfalaması, SCIM SDK ve eklenti testleri
 - Kabul kriterleri: Grup sayfası kuruluş ve ad filtresini korur. Eklenti grup girdisi ve PATCH'i doğrular. Çıktıda yalnız dizin kullanıcı kimliği ve kanonik SCIM bağlantısı bulunur.
 
+### P7-T03o — SCIM Groups kaynak uçlarını bağla
+- [x] Durum
+- Bağımlılık: P7-T03l, P7-T03m, P7-T03n
+- Referans: §2.1, 06 SDK, 07 API, ADR 0872
+- Dosyalar: SCIM HTTP katmanı, keşif, yapılandırılmış sunucu ve PostgreSQL bütünleşme testi
+- Kabul kriterleri: Grup yaşam döngüsü, filtre ve sayfalama SCIM biçiminde çalışır. Başka kuruluşun belirteci kaynak ilişkilerine erişemez. Geçersiz üye ekleme işlemi geri alınır. Keşif hazır eklentide grup sözleşmesini sunar.
+
 ### P7-T04 — `auth-passkey`
 - [x] Durum
 - Bağımlılık: Faz 6
