@@ -442,6 +442,13 @@ core.legal_holds (
 - Dosyalar: kuruluş anahtar deposu, WrongForm CLI ve bakım dokümantasyonu
 - Kabul kriterleri: Kurulum yöneticisi etkin anahtarın doğrulanmış beklenen sürümüyle yeni sürüm açar. Eşzamanlı tekrar, eski sürüm veya yanlış ana anahtar değişiklik yapmaz. Kimlik ve sürüm aynı işlemde denetlenir.
 
+### P7-T06v — Hassas dosya içeriğinin şifreli akış biçimi
+- [x] Durum
+- Bağımlılık: P7-T06b
+- Referans: §2.3 ve ADR 0838
+- Dosyalar: `apps/server/src/services/files/encrypted-stream.ts` ve birim testleri
+- Kabul kriterleri: 64 KiB parçalar sınırlı bellekle şifrelenir. Değişen, eksik, sırası bozulan veya başka dosya kapsamındaki parçalar açılmaz. Boş dosya ve parça sınırlarındaki boyutlar özgün içerikle eşleşir.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06
