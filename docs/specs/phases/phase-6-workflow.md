@@ -581,6 +581,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: üye e-posta bağlantısı, uygulama yönlendirmesi, kuruluş seçimi ve tarayıcı testi
 - Kabul kriterleri: Hedef zaten etkinse bağlantı doğrudan yanıtı açar. Başka kuruluş seçiliyse etkin üyeye tek geçiş düğmesi gösterilir. Üye olmayan veya oturumu olmayan kişi kuruluş içeriğine erişemez.
 
+### P6-T06e — Üye bildiriminden doğrudan açık göreve git
+- [x] Durum
+- Bağımlılık: P6-T06d, P6-T08c
+- Referans: §2.8, 07-api §4.9 ve ADR 0791
+- Dosyalar: bildirim bağlantısı, yönetim yönlendirmesi, görev kutusu ve tarayıcı testi
+- Kabul kriterleri: Üye bildirimindeki bağlantı doğru yanıtın görev sekmesini açar. Yetkili açık görev varsa karar alanı odaklanır. Eski görev bağlantısı başka görevde karar üretmez.
+
 ### P6-T07 — Bildirimler ve tercihler
 - [ ] Durum
 - Bağımlılık: P6-T04

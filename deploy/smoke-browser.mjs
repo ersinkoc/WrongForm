@@ -386,14 +386,25 @@ try {
     }, { timeout: 15_000 }).toBe(1)
     if (mailbox) {
       step = 'receive the opted-in member notification over SMTP'
+      let emailedTask
       await expect.poll(async () => {
         const { messages } = await (await fetch(new URL('/api/v1/messages', mailbox), { signal: AbortSignal.timeout(3_000) })).json()
         const assigned = messages.find(message => message.Subject === 'A workflow task was assigned to you')
         if (!assigned) return false
         const { Text } = await (await fetch(new URL('/api/v1/message/' + encodeURIComponent(assigned.ID), mailbox), { signal: AbortSignal.timeout(3_000) })).json()
         expect(Text).not.toContain('Fixture response')
-        return Text.includes('/admin/forms/' + form.id + '/submissions?response=') && Text.includes('&organization=' + tenant.id)
+        const link = Text.split(/\r?\n/u).find(line => line.startsWith(origin + '/admin/forms/' + form.id + '/submissions?response='))
+        if (!link) return false
+        const url = new URL(link)
+        if (url.searchParams.get('organization') !== tenant.id || !/^wft_[0-9A-HJKMNP-TV-Z]{26}$/u.test(url.searchParams.get('task') ?? '')) return false
+        emailedTask = url.href
+        return true
       }, { timeout: 20_000 }).toBe(true)
+      step = 'open the member decision directly from the email'
+      await page.goto(emailedTask)
+      const taskDialog = page.getByRole('dialog', { name: 'Response ' + receipt.number, exact: true })
+      await expect(taskDialog.getByRole('tab', { name: 'My tasks', exact: true })).toHaveAttribute('aria-selected', 'true')
+      await expect(taskDialog.getByRole('combobox', { name: 'Decision', exact: true })).toBeFocused()
     }
     step = 'open the assigned response from the organization task inbox'
     await page.getByRole('button', { name: 'Close', exact: true }).click()

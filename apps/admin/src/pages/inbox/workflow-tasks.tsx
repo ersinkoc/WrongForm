@@ -45,8 +45,9 @@ function CompletedTask({ task }: { readonly task: Task }) {
   </Card>
 }
 
-function TaskDecisionForm({ task, showResponse, onDecision, onTransferred, selection }: {
+function TaskDecisionForm({ task, showResponse, onDecision, onTransferred, selection, highlighted }: {
   readonly task: Task; readonly showResponse: boolean; readonly onDecision: () => void; readonly onTransferred: () => void
+  readonly highlighted: boolean
   readonly selection?: { readonly checked: boolean; readonly onChange: (checked: boolean) => void }
 }) {
   const { t, locale } = useMessages()
@@ -76,7 +77,7 @@ function TaskDecisionForm({ task, showResponse, onDecision, onTransferred, selec
     <Field label={t('workflows.taskComment')} required={requiresComment}>{control => <Textarea {...control} rows={2} maxLength={4000}
       value={comment} readOnly={busy} onChange={event => setComment(event.currentTarget.value)} />}</Field>
   </>
-  return <Card className="grid gap-3" data-task-id={task.id} onKeyDown={event => {
+  return <Card className={'grid gap-3' + (highlighted ? ' border-(--wf-color-primary)' : '')} data-task-id={task.id} onKeyDown={event => {
     if (!showResponse || event.defaultPrevented || event.repeat || event.nativeEvent.isComposing
       || event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return
     const form = event.target instanceof HTMLElement ? event.target.closest('form') : null
@@ -121,7 +122,7 @@ function TaskDecisionForm({ task, showResponse, onDecision, onTransferred, selec
   </Card>
 }
 
-export function WorkflowTasks({ submissionId }: { readonly submissionId?: string }) {
+export function WorkflowTasks({ submissionId, linkedTask }: { readonly submissionId?: string; readonly linkedTask?: string }) {
   const client = useApi()
   const { t } = useMessages()
   const [notice, setNotice] = useState<'decision' | 'transfer' | 'batch'>()
@@ -134,7 +135,7 @@ export function WorkflowTasks({ submissionId }: { readonly submissionId?: string
     client.myWorkflowTasks(submissionId, signal, submissionId === undefined ? filters : undefined), [client, submissionId, filters])
   const [record, reload] = useResource(load)
   const section = useRef<HTMLElement>(null)
-  const focusTask = useRef<string | null | undefined>(undefined)
+  const focusTask = useRef<string | null | undefined>(linkedTask)
   useEffect(() => {
     if (record.kind !== 'ready' || focusTask.current === undefined) return
     const next = focusTask.current
@@ -200,7 +201,7 @@ export function WorkflowTasks({ submissionId }: { readonly submissionId?: string
     </div>}
     {record.kind === 'ready' && (record.value.items.length > 0
       ? record.value.items.map((task, index, tasks) => task.completion ? <CompletedTask key={task.id} task={task} />
-        : <TaskDecisionForm key={task.id} task={task} showResponse={submissionId === undefined} onDecision={() => {
+        : <TaskDecisionForm key={task.id} task={task} showResponse={submissionId === undefined} highlighted={task.id === linkedTask} onDecision={() => {
           if (submissionId === undefined) focusTask.current = tasks[index + 1]?.id ?? tasks[index - 1]?.id ?? null
           setNotice('decision')
           reload()

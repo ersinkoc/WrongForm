@@ -41,6 +41,7 @@ export default function FormInbox() {
     const query = new URLSearchParams(location.search)
     query.delete('response')
     query.delete('note')
+    query.delete('task')
     navigate(pathname + (query.size ? '?' + query : ''), true)
   }
   const batchCandidate = searchParams.get('documentBatch')

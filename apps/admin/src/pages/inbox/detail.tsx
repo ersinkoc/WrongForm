@@ -67,8 +67,11 @@ function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses,
   const [revision, setRevision] = useState(0)
   const [message, setMessage] = useState('')
   const { searchParams } = useRoute()
-  const note = searchParams.get('response') === item.id ? searchParams.get('note') : null
+  const currentResponse = searchParams.get('response') === item.id
+  const note = currentResponse ? searchParams.get('note') : null
+  const task = currentResponse ? searchParams.get('task') : null
   const linkedNote = note && /^evt_[0-9A-HJKMNP-TV-Z]{26}$/u.test(note) ? note : undefined
+  const linkedTask = task && /^wft_[0-9A-HJKMNP-TV-Z]{26}$/u.test(task) ? task : undefined
   return <>
     <header className="flex flex-wrap items-start justify-between gap-4 border-b border-(--wf-color-border)/55 px-5 py-5 sm:px-7">
       <div className="grid min-w-0 gap-1">
@@ -93,7 +96,7 @@ function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses,
       </div>
     </header>
     {message && <p className="mx-5 rounded-lg bg-(--wf-color-primary)/5 px-3 py-2 text-sm sm:mx-7" role="status">{message}</p>}
-    <SubmissionContent key={revision + ':' + (linkedNote ?? '')} id={item.id} linkedNote={linkedNote} editableStatuses={editableStatuses} canComment={canComment} canReadDocuments={canReadDocuments} canRegenerateDocuments={canRegenerateDocuments} canManageWorkflows={canManageWorkflows}
+    <SubmissionContent key={revision + ':' + (linkedNote ?? linkedTask ?? '')} id={item.id} linkedNote={linkedNote} linkedTask={linkedTask} editableStatuses={editableStatuses} canComment={canComment} canReadDocuments={canReadDocuments} canRegenerateDocuments={canRegenerateDocuments} canManageWorkflows={canManageWorkflows}
       onHidden={onHidden} onRestoreFocus={() => closeButton.current?.focus()}
       onNoteAdded={() => setMessage(t('inbox.teamNoteAdded'))} onValuesSaved={() => {
         setMessage(t('inbox.responseValuesSaved'))
@@ -105,9 +108,10 @@ function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses,
   </>
 }
 
-function SubmissionContent({ id, linkedNote, editableStatuses, canComment, canReadDocuments, canRegenerateDocuments, canManageWorkflows, onNoteAdded, onMetadataSaved, onValuesSaved, onHidden, onRestoreFocus }: {
+function SubmissionContent({ id, linkedNote, linkedTask, editableStatuses, canComment, canReadDocuments, canRegenerateDocuments, canManageWorkflows, onNoteAdded, onMetadataSaved, onValuesSaved, onHidden, onRestoreFocus }: {
   readonly id: string
   readonly linkedNote: string | undefined
+  readonly linkedTask: string | undefined
   readonly editableStatuses: MetadataStatuses | undefined
   readonly canComment: boolean
   readonly canReadDocuments: boolean
@@ -126,7 +130,7 @@ function SubmissionContent({ id, linkedNote, editableStatuses, canComment, canRe
   const load = useCallback(async (signal: AbortSignal) => canHide || canAnalyze
     ? client.submissionRevision(id, signal) : { value: await client.submission(id, null, signal), etag: null }, [client, id, canHide, canAnalyze])
   const [resource, reload] = useResource(load)
-  const [tab, setTab] = useState(linkedNote ? 'events' : 'answers')
+  const [tab, setTab] = useState(linkedNote ? 'events' : linkedTask ? 'work-items' : 'answers')
   const [review, setReview] = useState<ExtractionReview>()
   const editorTab = useRef<HTMLButtonElement>(null)
   if (resource.kind === 'loading') return <p role="status" className="px-5">{t('app.loading')}</p>
@@ -169,7 +173,7 @@ function SubmissionContent({ id, linkedNote, editableStatuses, canComment, canRe
       } })} /></Tabs.Content>}
     {canReadDocuments && <Tabs.Content value="documents"><DocumentsTab submissionId={id} canRegenerate={canRegenerateDocuments} /></Tabs.Content>}
     {canManageWorkflows && <Tabs.Content value="workflows"><WorkflowRuns submissionId={id} /></Tabs.Content>}
-    <Tabs.Content value="work-items"><WorkflowTasks submissionId={id} /></Tabs.Content>
+    <Tabs.Content value="work-items"><WorkflowTasks submissionId={id} {...(linkedTask && { linkedTask })} /></Tabs.Content>
     <Tabs.Content value="events" className="grid gap-3">
       {canComment && <ResponseNote id={id} onAdded={() => { onNoteAdded(); reload() }} />}
       <Timeline detail={detail} linkedNote={linkedNote} />

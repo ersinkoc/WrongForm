@@ -43,6 +43,7 @@ export function registerWorkflowMemberEmail({ consumers, publicUrl, render, send
     const inbox = new URL('/admin/forms/' + encodeURIComponent(formId) + '/submissions', origin)
     inbox.searchParams.set('response', submissionId)
     inbox.searchParams.set('organization', tenantId)
+    if (!failure) inbox.searchParams.set('task', subject.id)
     const content = render({ template: 'workflow-member', formTitle: brandName, inboxUrl: inbox.href, brand, locale, notice })
     signal.throwIfAborted()
     await send({ transaction, tenantId, signal }, { template: 'workflow-member', locale, to: recipient, data: {}, content })
