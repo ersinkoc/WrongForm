@@ -1271,6 +1271,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: kurulum doğrulama komutu ve PostgreSQL testi
 - Kabul kriterleri: Yabancı anahtar ekleme ve var olan satırların denetimi iki ayrı işlemde tamamlanır. Kuruluş dışı yanıt ilişkisi reddedilir. Geçici kilit tekrar çalıştırılabilir. Etkin tablo ve yazma yolu korunur.
 
+### P7-T11de — Yanıt olaylarını bölümlü tabloya atomik geçir
+- [ ] Durum
+- Bağımlılık: P7-T11dd
+- Referans: §2.7, 03 §12, ADR 0928
+- Dosyalar: kurulum kesim komutu, ters yansıtma ve PostgreSQL testi
+- Kabul kriterleri: Doğrulanmış gölge kısa kilitle etkin tablo adını alır. Kuruluş ayrımı ve olay kimliği korunur. Uygulama eski tabloyu doğrudan okuyamaz. Yeni yazımlar ve yetkili kaldırmalar eski kopyaya da yansır. Kilit veya uyumsuzlukta iki tablo olduğu gibi kalır.
+
 ### P7-T12 — Read replica
 - [ ] Durum
 - Bağımlılık: P7-T11
