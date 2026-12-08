@@ -8,7 +8,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills event identities and mirrors live writes to a private partitioned copy', { timeout: 45_000 }, async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills event identities and mirrors live writes to a private partitioned copy', { timeout: 60_000 }, async () => {
   await withTestDatabase(async ({ pool, url }) => {
     await runCoreMigrations(pool)
     const { database, tenantId, formId } = await seedRealtimeForm(pool, Buffer.alloc(32, 219))
@@ -64,6 +64,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills event identi
       const copy = (...options: string[]) => runInstallationCli(['partitions', 'copy-submission-events', '--database-url-file', file, ...options])
       const verify = () => runInstallationCli(['partitions', 'verify-submission-events', '--database-url-file', file])
       const reference = () => runInstallationCli(['partitions', 'validate-submission-event-reference', '--database-url-file', file])
+      const cutover = () => runInstallationCli(['partitions', 'cutover-submission-events', '--database-url-file', file])
       expect((await copy()).code).not.toBe(0)
       const oldId = newId('evt')
       await database.withPlatform('migrations', async tx => {
@@ -183,6 +184,36 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills event identi
       expect(drift.code, drift.stderr).toBe(0)
       expect(JSON.parse(drift.stdout)).toEqual({ ...ready, events: { ...empty, different: '1' }, ready: false })
       expect(drift.stdout).not.toContain(discrepancy)
+      expect((await cutover()).code).not.toBe(0)
+      await database.withPlatform('migrations', tx => tx.query(
+        'UPDATE core.submission_events SET data = data WHERE tenant_id = $1 AND id = $2', [tenantId, legacy]))
+      await database.withPlatform('migrations', async tx => {
+        await tx.query('LOCK TABLE ONLY core.submission_events IN ROW EXCLUSIVE MODE')
+        expect((await cutover()).code).not.toBe(0)
+      })
+      expect(await pool.query("SELECT to_regclass('core.submission_events_previous')::text AS previous")).toEqual([{ previous: null }])
+      const switched = await cutover()
+      expect(switched.code, switched.stderr).toBe(0)
+      expect(JSON.parse(switched.stdout)).toEqual({ switched: true })
+      const again = await cutover()
+      expect(again.code, again.stderr).toBe(0)
+      expect(JSON.parse(again.stdout)).toEqual({ switched: false })
+      const active = () => pool.query('SELECT id, data FROM core.submission_events WHERE tenant_id = $1 ORDER BY id', [tenantId])
+      const previous = () => pool.query('SELECT id, data FROM core.submission_events_previous WHERE tenant_id = $1 ORDER BY id', [tenantId])
+      expect(await active()).toEqual(await previous())
+      await expect(database.withTenant(tenantId, tx => tx.query('SELECT id FROM core.submission_events_previous WHERE tenant_id = $1', [tenantId])))
+        .rejects.toMatchObject({ code: '42501' })
+      expect(await database.withTenant(foreign, tx => tx.query('SELECT id FROM core.submission_events'))).toEqual([])
+      await expect(database.withTenant(tenantId, tx => create(tx, legacy))).rejects.toMatchObject({ code: '23505' })
+      await database.withTenant(tenantId, tx => create(tx, live))
+      expect(await keys()).toEqual([legacy, oldId, live].sort().map(id => ({ id })))
+      await database.withPlatform('migrations', tx => tx.query(
+        'UPDATE core.submission_events SET data = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, live, { detail: 'After cutover' }]))
+      expect(await previous()).toEqual(await active())
+      await database.withPlatform('migrations', tx => tx.query('DELETE FROM core.submission_events WHERE tenant_id = $1 AND id = $2', [tenantId, live]))
+      expect(await active()).toEqual(await previous())
+      expect(await keys()).toEqual([legacy, oldId].sort().map(id => ({ id })))
+
 
 
     } finally { await rm(directory, { recursive: true, force: true }) }

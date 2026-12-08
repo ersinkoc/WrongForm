@@ -15,7 +15,8 @@ import { normalizeBackupConnection } from './cli/backup/postgres.js'
 import { restoreBackup } from './cli/backup/restore.js'
 import { verifyBackup } from './cli/backup/verify.js'
 import { backfillPartitionEventKeys, partitionEventCursor } from './cli/partition-event-keys.js'
-import { copySubmissionEventBatch, partitionEventBatchLimit, prepareSubmissionEventReference, prepareSubmissionEventShadow, validateSubmissionEventReference, verifySubmissionEventShadow } from './cli/partition-event-shadow.js'
+import { copySubmissionEventBatch, cutoverSubmissionEvents, partitionEventBatchLimit, prepareSubmissionEventReference, prepareSubmissionEventShadow,
+  submissionEventCutoverComplete, validateSubmissionEventReference, verifySubmissionEventShadow } from './cli/partition-event-shadow.js'
 import { inspectPartitionTargets } from './cli/partition-inspect.js'
 import { rotateResponseKey } from './cli/response-key-rotation.js'
 import { firstPartyCorePackages } from './core-packages.js'
@@ -285,6 +286,21 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
         await database.withPlatform('migrations', validateSubmissionEventReference)
         return { added, validated: true }
       }, error => installationFailure('Could not validate the submission event reference', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('cutover-submission-events')
+    .describe('Switch to the verified partitions and maintain the previous copy')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .action(async ({ options }) => {
+      const parsed = connectionOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('A database URL file is required', 'INVALID_OPTIONS')
+      const result = await withDatabase(driver, parsed.data['database-url-file'], async pool => {
+        const database = platformDatabase(pool)
+        if (await database.withPlatform('migrations', submissionEventCutoverComplete)) return { switched: false }
+        const verified = await database.withPlatform('migrations', verifySubmissionEventShadow)
+        if (!verified.ready) throw new WfError('partition.event_shadow_not_ready', 'Verify the completed event copy before switching')
+        return database.withPlatform('migrations', cutoverSubmissionEvents)
+      }, error => installationFailure('Could not switch submission event partitions', error))
       stdout.write(JSON.stringify(result) + '\n')
     })
   cli.command('plugins').describe('Inspect the plugin installation inventory')

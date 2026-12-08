@@ -176,3 +176,15 @@ export async function validateSubmissionEventReference(tx: SqlExecutor) {
   if (reference.validated) return
   await tx.query('ALTER TABLE core.submission_events_next VALIDATE CONSTRAINT submission_events_next_submission_fkey')
 }
+
+export async function submissionEventCutoverComplete(tx: SqlExecutor) {
+  const [row] = await tx.query('SELECT core.submission_event_cutover_complete() AS complete')
+  return row?.complete === true
+}
+
+export async function cutoverSubmissionEvents(tx: SqlExecutor) {
+  await tx.query("SET LOCAL lock_timeout = '250ms'")
+  await tx.query("SET LOCAL statement_timeout = '1500ms'")
+  const [row] = await tx.query('SELECT core.cutover_submission_events() AS switched')
+  return v.strictObject({ switched: v.boolean() }).parse(row)
+}
