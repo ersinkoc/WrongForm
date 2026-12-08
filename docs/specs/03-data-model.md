@@ -143,6 +143,8 @@ SCIM hizmet belirteci kuruluş kimliği, isim, ön ek, belirteç özeti, oluştu
 
 `core.scim_groups` dizin grubu için `scg_` kimliğini, kuruluş içi tekil görünen adı ve isteğe bağlı tekil dış kimliği saklar. `core.scim_group_members` aynı kuruluştaki grup ve `scim_users` kaydını birleştirir. Kapanan bağlantı ve grup kendi zaman alanıyla saklanır. Bkz. [ADR 0860](../adr/0860-scim-group-storage.md).
 
+`core.scim_role_mappings` kuruluş başına sıralı grup eşleme kurallarını ve kaydın revizyonunu saklar. Grup eşlemesi görünen ad yerine sabit `scg_` kimliğini kullanır. Bkz. [ADR 0871](../adr/0871-scim-role-mapping-settings.md).
+
 `0005_identity_lookup.sql`, oturum doğrulamasında kullanıcıya ait MFA kaydını aramak için `auth_identities (user_id, provider)` indeksini ekler. Oturum token özeti mevcut tekil indeksle bulunur.
 
 Yeni tenant kurulumu, ilgili satırları ve `tenant.created` ile ilk `member.joined` event'lerini `withPlatform('tenancy')` transaction'ında hedef tenant kimliğiyle yazar. `core.platform_creation_requests` platform oluşturma işlemlerinin idempotency kayıtlarını aktör, eylem ve anahtar özetiyle ayırır. Başarılı yanıt ve sona erme zamanı aynı transaction'da saklanır. Yeni oluşturma isteklerinde süresi dolan kayıtlar sınırlı gruplar halinde temizlenir. Uygulama rolüne tablo izni verilmez.

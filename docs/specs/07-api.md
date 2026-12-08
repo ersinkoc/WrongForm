@@ -188,6 +188,8 @@ SCIM `/Groups`, aynı hizmet belirteciyle listeleme, ayrıntı, oluşturma, tam 
 
 OIDC ve SAML, ağ listesini kuruluş giriş başlangıcında ve oturum sağlanırken uygular. Gerçek zaman geçidi doğrulanmış TCP/vekil istemci adresini açılışta tutar ve her işte güncel ağ politikasına göre yeniden denetler. Bkz. [ADR 0869](../adr/0869-tenant-sso-realtime-network-policy.md).
 
+`GET /api/v1/tenant/scim-role-mapping` kuruluşun sıralı dizin eşleme kurallarını ve ETag'ini döndürür. `PUT` güncel `If-Match` ile kuralları değiştirir. Eşleme sabit grup kimliği, yerel rol ve isteğe bağlı çalışma alanı izinlerini kullanır. Bkz. [ADR 0871](../adr/0871-scim-role-mapping-settings.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

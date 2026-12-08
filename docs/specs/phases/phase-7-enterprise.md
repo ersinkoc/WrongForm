@@ -396,6 +396,13 @@ core.legal_holds (
 - Dosyalar: SCIM HTTP katmanı, keşif, yapılandırılmış sunucu ve PostgreSQL bütünleşme testi
 - Kabul kriterleri: Grup yaşam döngüsü, filtre ve sayfalama SCIM biçiminde çalışır. Başka kuruluşun belirteci kaynak ilişkilerine erişemez. Geçersiz üye ekleme işlemi geri alınır. Keşif hazır eklentide grup sözleşmesini sunar.
 
+### P7-T03p — Dizin grup rol eşlemesini kuruluş ayarında sakla
+- [x] Durum
+- Bağımlılık: P7-T03h, P7-T03m
+- Referans: §2.1, 03 kimlik modeli, 07 API, ADR 0871
+- Dosyalar: kuruluş eşleme ayarı, migration, Drizzle şeması ve PostgreSQL testi
+- Kabul kriterleri: Yalnız etkin aynı kuruluş grubu ve devredilebilir rol eşlenir. Kuruluş güvenliği, üye, rol ve anahtar yönetimi yetkileri dış dizin atamasına açılmaz. Yazım güncel ETag ister.
+
 ### P7-T04 — `auth-passkey`
 - [x] Durum
 - Bağımlılık: Faz 6

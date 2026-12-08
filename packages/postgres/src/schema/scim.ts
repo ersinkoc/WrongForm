@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { check, foreignKey, index, primaryKey, text, unique } from 'drizzle-orm/pg-core'
+import { bigint, check, foreignKey, index, jsonb, primaryKey, text, unique } from 'drizzle-orm/pg-core'
 import { citext, core, tenantPolicy, timestamptz } from './common.js'
 import { memberships, tenants } from './identity.js'
 
@@ -86,5 +86,16 @@ export const scimGroupMembers = core.table('scim_group_members', {
   foreignKey({ name: 'scim_group_members_group_fkey', columns: [table.tenantId, table.groupId], foreignColumns: [scimGroups.tenantId, scimGroups.id] }),
   foreignKey({ name: 'scim_group_members_user_fkey', columns: [table.tenantId, table.directoryUserId], foreignColumns: [scimUsers.tenantId, scimUsers.id] }),
   index('scim_group_members_user_idx').on(table.tenantId, table.directoryUserId, table.groupId).where(sql`${table.removedAt} IS NULL`),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const scimRoleMappings = core.table('scim_role_mappings', {
+  tenantId: text('tenant_id').primaryKey().references(() => tenants.id),
+  rules: jsonb('rules').$type<readonly unknown[]>().notNull(),
+  revision: bigint('revision', { mode: 'bigint' }).notNull().default(1n),
+  updatedAt: timestamptz('updated_at').notNull().default(sql`statement_timestamp()`),
+}, table => [
+  check('scim_role_mappings_rules_check', sql`jsonb_typeof(${table.rules}) = 'array'`),
+  check('scim_role_mappings_revision_check', sql`${table.revision} > 0`),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

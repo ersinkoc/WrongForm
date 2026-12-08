@@ -201,6 +201,7 @@ const coreFiles = [
   '0132_scim_directory_users.sql',
   '0133_scim_directory_groups.sql',
   '0134_tenant_security_policy.sql',
+  '0135_scim_role_mappings.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

@@ -155,6 +155,7 @@ import { createPlatformAuthenticator, createSessionAuthenticator } from './servi
 import { createScimDiscoveryRoutes } from './services/identity/scim-discovery.js'
 import { createScimGroupRoutes } from './services/identity/scim-group-routes.js'
 import { createScimUserRoutes } from './services/identity/scim-user-routes.js'
+import { createScimRoleSettingsRoutes } from './services/identity/scim-role-settings.js'
 import { createScimCredentialSettingsRoutes } from './services/identity/scim-credential-settings.js'
 import { createTenantNetworkPolicy } from './services/identity/tenant-network.js'
 import { createSessionManagementRoutes } from './services/identity/session-management.js'
@@ -551,7 +552,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createAiSettingsRoutes(kernel), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }),
-          ...createScimCredentialSettingsRoutes(kernel, secretKeys),
+          ...createScimCredentialSettingsRoutes(kernel, secretKeys), ...createScimRoleSettingsRoutes(kernel),
           ...createScimDiscoveryRoutes({ publicUrl: config.publicUrl, kernel, database }),
           ...createScimGroupRoutes({ publicUrl: config.publicUrl, kernel, database }),
           ...createScimUserRoutes({ publicUrl: config.publicUrl, kernel, database }),
