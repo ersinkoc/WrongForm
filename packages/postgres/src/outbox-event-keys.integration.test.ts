@@ -124,3 +124,63 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills historical o
     } finally { await rm(directory, { recursive: true, force: true }) }
   })
 })
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('prepares a private outbox shadow and mirrors new events and dispatch updates atomically', { timeout: 45_000 }, async () => {
+  await withTestDatabase(async ({ pool, url }) => {
+    await runCoreMigrations(pool)
+    const { database, tenantId } = await seedRealtimeForm(pool, Buffer.alloc(32, 219))
+    const year = '2024-02-13T04:05:06Z'
+    const insert = (tx: SqlExecutor, id: string, owner: string | null, time: string) => tx.query(`
+      INSERT INTO core.outbox (id, tenant_id, type, version, payload, occurred_at)
+      VALUES ($1, $2, 'fixture.created', 1, '{}', $3)
+    `, [id, owner, time])
+    await database.withPlatform('migrations', tx => insert(tx, 'legacy-platform', null, year))
+    const directory = await mkdtemp(join(tmpdir(), 'wf-outbox-shadow-'))
+    const file = join(directory, 'connection')
+    const prepare = () => runInstallationCli(['partitions', 'prepare-outbox', '--database-url-file', file])
+    const next = () => pool.query(`
+      SELECT o.id, o.tenant_id AS "tenantId", o.dispatched_at IS NOT NULL AS dispatched, c.relname AS partition
+      FROM core.outbox_next o JOIN pg_catalog.pg_class c ON c.oid = o.tableoid ORDER BY o.id
+    `)
+    try {
+      await writeFile(file, url, { mode: 0o600 })
+      await database.withPlatform('migrations', async tx => {
+        await tx.query('LOCK TABLE ONLY core.outbox IN ROW EXCLUSIVE MODE')
+        expect((await prepare()).code).not.toBe(0)
+      })
+      expect(await pool.query("SELECT pg_catalog.to_regclass('core.outbox_next')::text AS shadow")).toEqual([{ shadow: null }])
+      const created = await prepare()
+      expect(created.code, created.stderr).toBe(0)
+      expect(JSON.parse(created.stdout)).toEqual({ prepared: true, state: 'prepared' })
+      expect(JSON.parse((await prepare()).stdout)).toEqual({ prepared: false, state: 'prepared' })
+      expect(await next()).toEqual([])
+      await expect(database.withTenant(tenantId, tx => tx.query('SELECT id FROM core.outbox_next')))
+        .rejects.toMatchObject({ code: '42501' })
+      await expect(database.withTenant(tenantId, tx => tx.query('SELECT id FROM core.outbox_next_2024_02')))
+        .rejects.toMatchObject({ code: '42501' })
+
+      await database.withPlatform('migrations', tx => insert(tx, 'live-platform', null, year))
+      await database.withTenant(tenantId, tx => insert(tx, 'live-tenant', tenantId, year))
+      await database.withTenant(tenantId, tx => insert(tx, 'outlier-tenant', tenantId, '2010-01-02T03:04:05Z'))
+      await expect(database.withTenant(tenantId, async tx => {
+        await insert(tx, 'aborted', tenantId, year)
+        throw new Error('Cancel outbox event')
+      })).rejects.toThrow('Cancel outbox event')
+      await database.withPlatform('migrations', tx => tx.query(`
+        UPDATE core.outbox SET dispatched_at = now() WHERE id IN ('legacy-platform', 'live-platform')
+      `))
+      const [legacy, platform, tenant, outlier] = await next()
+      expect([legacy, platform, tenant, outlier]).toEqual([
+        { id: 'legacy-platform', tenantId: null, dispatched: true, partition: 'outbox_next_2024_02' },
+        { id: 'live-platform', tenantId: null, dispatched: true, partition: 'outbox_next_2024_02' },
+        { id: 'live-tenant', tenantId, dispatched: false, partition: 'outbox_next_2024_02' },
+        { id: 'outlier-tenant', tenantId, dispatched: false, partition: 'outbox_next_other' },
+      ])
+      await database.withPlatform('migrations', tx => tx.query(`
+        UPDATE core.outbox SET id = 'changed', occurred_at = $1 WHERE id = 'live-platform'
+      `, ['2024-02-15T00:00:00Z']))
+      await database.withPlatform('migrations', tx => tx.query("DELETE FROM core.outbox WHERE id IN ('changed','outlier-tenant')"))
+      expect(await next()).toEqual([legacy, tenant])
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+})

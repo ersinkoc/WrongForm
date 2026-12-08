@@ -216,6 +216,7 @@ const coreFiles = [
   '0147_tenant_response_retention_floor.sql',
   '0148_submission_event_switch_functions.sql',
   '0149_outbox_event_keys.sql',
+  '0150_outbox_partition_state.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

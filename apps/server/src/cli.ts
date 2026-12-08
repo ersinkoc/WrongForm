@@ -19,6 +19,7 @@ import { copySubmissionEventBatch, cutoverSubmissionEvents, partitionEventBatchL
   submissionEventCutoverComplete, validateSubmissionEventReference, verifySubmissionEventShadow } from './cli/partition-event-shadow.js'
 import { inspectPartitionTargets } from './cli/partition-inspect.js'
 import { backfillOutboxEventKeys } from './cli/partition-outbox-keys.js'
+import { prepareOutboxShadow } from './cli/partition-outbox-shadow.js'
 import { rotateResponseKey } from './cli/response-key-rotation.js'
 import { firstPartyCorePackages } from './core-packages.js'
 import { serveFromCli } from './serve-cli.js'
@@ -253,6 +254,16 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       const result = await withDatabase(driver, file,
         pool => platformDatabase(pool).withPlatform('migrations', tx => backfillOutboxEventKeys(tx, limit, after)),
         error => installationFailure('Could not backfill outbox event keys', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('prepare-outbox')
+    .describe('Prepare a private partitioned copy of outbox events and mirror new writes')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .action(async ({ options }) => {
+      const file = connectionOptions.parse(options)['database-url-file']
+      const result = await withDatabase(driver, file,
+        pool => platformDatabase(pool).withPlatform('migrations', prepareOutboxShadow),
+        error => installationFailure('Could not prepare outbox partitions', error))
       stdout.write(JSON.stringify(result) + '\n')
     })
   partitions.addCommand('prepare-submission-events')

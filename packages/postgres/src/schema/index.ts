@@ -22,7 +22,7 @@ import * as storage from './uploads.js'
 import * as tenantSessionPolicies from './tenant-session-activity.js'
 import * as submissionInsights from './submission-insights.js'
 import * as partitionIdentities from './submission-event-keys.js'
-import { outboxEventKeys } from './outbox-event-keys.js'
+import * as outboxIdentities from './outbox-event-keys.js'
 import * as submissions from './submissions.js'
 import * as webhooks from './webhooks.js'
 import * as workflow from './workflows.js'
@@ -62,6 +62,6 @@ export const phaseTwoTables = { ...builder, ...ai }
 export const phaseThreeTables = { ...accessLinks, ...respondent, ...storage, ...submissions, ...webhooks, ...domains, ...datasets, ...responseExports, ...privacy }
 export const phaseFourTables = { ...documentStorage }
 export const phaseFiveTables = { ...aiThreads, ...aiDigitize, ...submissionInsights }
-export const phaseSevenTables = { ...auditTrail, ...encryption, ...legalHolds, ...scim, ...scripts, ...samlPortal, ...tenantSessionPolicies, ...partitionIdentities, outboxEventKeys }
+export const phaseSevenTables = { ...auditTrail, ...encryption, ...legalHolds, ...scim, ...scripts, ...samlPortal, ...tenantSessionPolicies, ...partitionIdentities, ...outboxIdentities }
 export const phaseSixTables = { ...workflow, notifications, workflowEmailDigests, workflowEmailDigestItems }
 export * from './notifications.js'
