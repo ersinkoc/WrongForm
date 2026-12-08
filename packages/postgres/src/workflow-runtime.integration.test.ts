@@ -16,6 +16,7 @@ import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
+import { protectVerifiedResponseEmail } from './verified-response-test-fixture.js'
 
 const plugin = { id: 'workflow-core-steps', package: '@wrongform/plugin-workflow-core-steps', version: '0.1.0', trust: 'core' } as const
 const unused = (): never => expect.unreachable('The metadata step requested an unrelated capability')
@@ -396,7 +397,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
 }, 80_000)
 
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent correction advances to one private external email approval', async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['ordinary', 'encrypted'] as const)('verified respondent correction advances to one private external email approval with %s contact', async protection => {
   await withTestDatabase(async ({ pool, url }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 49)
@@ -428,6 +429,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent co
     await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, "values", meta, respondent_email, verified_email_hash, tracking_token_hash, session_id)
       VALUES ($1,$3,$4,$5,1,'{"name":"Before","code":"unchanged"}','{}',$6,$7,$8,$9),
         ($2,$3,$4,$5,2,'{"name":"Unverified"}','{}',$6,NULL,NULL,NULL)`, [submissionId, unverified, tenantId, formId, versionId, address, digest, digestOpaqueToken(trackingToken), sessionId])
+    const contactKeys = protection === 'encrypted' && await protectVerifiedResponseEmail(database, masterKey, {
+      tenantId, formId, versionId, submissionId, address, existingSessionId: sessionId,
+    })
+    const [identity] = await pool.query('SELECT verified_email_hash AS digest FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId])
+    const verifiedDigest = v.string().parse(identity?.digest)
     const publication = {
       version: 1, start: 'st_review', trigger: { kind: 'submission.created' },
       steps: {
@@ -463,7 +469,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent co
           secrets: { get: unused }, submissions: { get: unused, list: unused, addNote: unused, update: unused } },
       }))
       const mail = vi.fn<Parameters<typeof registerSubmissionCorrectionDelivery>[0]['send']>().mockResolvedValue(undefined)
-      const delivery = { consumers, masterKey, send: mail, publicUrl: 'https://forms.example.test', render: await createFormEmailRenderer() }
+      const delivery = { consumers, masterKey, send: mail, publicUrl: 'https://forms.example.test', render: await createFormEmailRenderer(), ...(contactKeys && { contactKeys }) }
       registerSubmissionCorrectionDelivery(delivery)
       registerWorkflowActionDelivery(delivery)
       const statusMail = vi.fn<Parameters<typeof registerWorkflowRespondentStatus>[0]['send']>().mockResolvedValue(undefined)
@@ -557,7 +563,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent co
             expect(await pool.query(`SELECT task.status, task.decision, task.assignee_id, c.completed_at IS NOT NULL AS finished
               FROM core.workflow_tasks task JOIN core.submission_correction_requests c
                 ON c.tenant_id = task.tenant_id AND c.workflow_task_id = task.id
-              WHERE task.tenant_id = $1`, [tenantId])).toEqual([{ status: 'completed', decision: 'resubmitted', assignee_id: digest, finished: true }])
+              WHERE task.tenant_id = $1`, [tenantId])).toEqual([{ status: 'completed', decision: 'resubmitted', assignee_id: verifiedDigest, finished: true }])
             expect(await pool.query('SELECT "values" FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId]))
               .toEqual([{ values: { name: 'Corrected', code: 'unchanged' } }])
             await vi.waitFor(() => {

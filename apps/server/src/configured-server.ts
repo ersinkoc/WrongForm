@@ -394,7 +394,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       consumers, secretKeys, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail,
     })
     registerWorkflowActionDelivery({ consumers, masterKey, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
-    registerWorkflowRespondentStatus({ consumers, masterKey, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
+    registerWorkflowRespondentStatus({ consumers, masterKey, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail, contactKeys: responseKeys })
     registerWorkflowMemberEmail({ consumers, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
     registerWorkflowDigestDelivery({ consumers, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
     registerWorkflowCoreTriggers(consumers, kernel.registries)
