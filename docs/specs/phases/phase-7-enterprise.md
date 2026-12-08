@@ -1337,11 +1337,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Doğrulanmış gölge kısa kilitle etkin tablo adını alır. Kuruluş ayrımı ve olay kimliği korunur. Uygulama eski tabloyu doğrudan okuyamaz. Yeni yazımlar ve yetkili kaldırmalar eski kopyaya da yansır. Kilit veya uyumsuzlukta iki tablo olduğu gibi kalır.
 
 ### P7-T11df — Büyük veritabanında olay geçişinin yazım süresini ölç
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11de
 - Referans: §2.7, 03 §12, ADR 0928
 - Dosyalar: ayrı PostgreSQL ölçek sınaması
 - Kabul kriterleri: 10 milyon sentetik yanıt içeren geçici veritabanında olay geçişi olağan uygulama yazımları sürerken tamamlanır. Kesim sırasında yazım gecikmesi 2 saniyenin altında kalır. Bekleyen ve yeni olayların iki kopyada tutarlı olduğu doğrulanır.
+
+Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_TESTS=1 WRONGFORM_PARTITION_SCALE=1 pnpm exec vitest run --project node --maxWorkers=1 packages/postgres/src/partition-event-scale.integration.test.ts` ile çalışır. Kendi geçici veritabanına yanıt ekler ve sınama sonunda o veritabanını kaldırır.
 
 ### P7-T11f — Outbox olayının küresel kimliğini hazırla
 - [x] Durum
