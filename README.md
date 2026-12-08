@@ -31,6 +31,14 @@ Select **WrongForm Demo** in the organization switcher and open **Forms**. The s
 
 Compose binds the app to localhost and stores PostgreSQL data, installation settings, and uploaded files in Docker volumes. Set the public URL and configure TLS before sharing forms outside the machine. [Self-hosting guide](docs/operations/self-hosting.md)
 
+## Sign in and share forms
+
+The installation home page links to both sign-in screens. [Installation home](http://localhost:3000/)
+
+- **Organization members** choose **Organization sign-in** on the installation home page, sign in to their account, and select an organization they belong to. An organization can require a work account or a second verification step.
+- **Platform administrators** choose **Platform administration** on the installation home page to manage the installation. To work on forms, open an organization where the account has a membership. The demo seed makes the chosen administrator an owner of the demo organization.
+- **Respondents** open the public link copied from a published form. The form can request verification or a password if its access settings require it.
+
 ## Local development
 
 Use the Node.js version in [`.nvmrc`](.nvmrc) and the pnpm version pinned in [`package.json`](package.json). With Node.js, pnpm, and Docker available, run the following.
