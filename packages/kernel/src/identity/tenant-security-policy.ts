@@ -14,6 +14,8 @@ export const tenantIpAllowlistSchema = v.array(trustedProxySchema.refine(address
   .refine(items => new Set(items).size === items.length, 'Choose each network once.')
 const apiKeyAge = v.number().int().positive().max(36_500)
 export const tenantApiKeyAgeSchema = apiKeyAge.nullable()
+const idleMinutes = v.number().int().positive().max(525_600)
+export const tenantSessionIdleSchema = idleMinutes.nullable()
 export const tenantSecurityPolicySchema = v.strictObject({
   enforceSso: v.boolean(),
   mfa: v.union([v.enum(['optional', 'required']), v.strictObject({ requiredForRoles: roles })]),
@@ -21,7 +23,7 @@ export const tenantSecurityPolicySchema = v.strictObject({
   ipAllowlist: tenantIpAllowlistSchema.exactOptional(),
   sessionTtlHours: sessionTtlSchema,
   sessionTtlInherited: v.literal(true).exactOptional(),
-  idleTimeoutMinutes: v.number().int().positive().max(525_600).exactOptional(),
+  idleTimeoutMinutes: idleMinutes.exactOptional(),
   apiKeyMaxDays: apiKeyAge.exactOptional(),
   passwordPolicy: v.strictObject({ minLength: v.number().int().min(1).max(1_024), disallowBreached: v.boolean() }),
 })
@@ -77,6 +79,17 @@ export function writeTenantSessionTtl(tx: SqlExecutor, scope: v.infer<typeof act
     }
     delete policy.sessionTtlInherited
     return { ...policy, sessionTtlHours: requested }
+  })
+}
+
+export function writeTenantSessionIdle(tx: SqlExecutor, scope: v.infer<typeof actor>, expectedRevision: string,
+  minutes: number | null, platformTtlHours: number) {
+  const idle = tenantSessionIdleSchema.parse(minutes)
+  return updatePolicy(tx, scope, expectedRevision, platformTtlHours, current => {
+    const policy = { ...('sessionTtlHours' in current ? current : defaultTenantSecurityPolicy(platformTtlHours)) }
+    if (idle === null) delete policy.idleTimeoutMinutes
+    else policy.idleTimeoutMinutes = idle
+    return policy
   })
 }
 

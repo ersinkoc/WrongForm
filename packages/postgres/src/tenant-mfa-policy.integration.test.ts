@@ -84,6 +84,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('requires an allowed fa
       expect((await request(renewed, 'session/switch-tenant', tenantId)).status).toBe(204)
       expect(await (await request(renewed, 'test-organization')).json()).toEqual({ tenantId })
       expect((await request(renewed, 'tenant/session-policy')).status).toBe(403)
+      expect((await request(renewed, 'tenant/session-policy/idle')).status).toBe(403)
       await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'tenant:manage') WHERE tenant_id = $1 AND key = 'editor'", [tenantId])
       const currentPolicy = await request(renewed, 'tenant/session-policy')
       expect(await currentPolicy.json()).toEqual({ hours: 1, installationHours: 12 })
@@ -99,6 +100,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('requires an allowed fa
       expect((await save(2)).status).toBe(409)
       const afterInstallationChange = await database.withTenant(tenantId, tx => readTenantSecurityPolicy(tx, tenantId, 24))
       expect(afterInstallationChange?.policy).toMatchObject({ sessionTtlHours: 24, sessionTtlInherited: true, mfa: 'optional' })
+      const idleSettings = 'tenant/session-policy/idle'
+      const beforeIdle = await request(renewed, idleSettings)
+      expect(await beforeIdle.json()).toEqual({ minutes: null })
+      const idleTag = beforeIdle.headers.get('etag') ?? expect.unreachable('Expected current inactivity revision')
+      const saveIdle = (minutes: number | null, revision: string) => app.fetch(new Request('https://forms.example.test/api/v1/' + idleSettings, {
+        method: 'PUT', headers: { cookie: sessionCookies(renewed).map(value => value.split(';', 1)[0]).join('; '),
+          'x-wf-csrf': renewed.csrfToken, 'content-type': 'application/json', 'if-match': revision }, body: JSON.stringify({ minutes }),
+      }))
+      expect((await saveIdle(525_601, idleTag)).status).toBe(422)
+      const idleSaved = await saveIdle(45, idleTag)
+      expect(await idleSaved.json()).toEqual({ minutes: 45 })
+      expect((await saveIdle(null, idleTag)).status).toBe(409)
+      const idleRevision = idleSaved.headers.get('etag') ?? expect.unreachable('Expected updated inactivity revision')
+      expect(await (await saveIdle(null, idleRevision)).json()).toEqual({ minutes: null })
+      expect(await (await request(renewed, 'tenant/session-policy')).json()).toEqual({ hours: null, installationHours: 12 })
 
       await pool.query(`
         UPDATE core.tenants SET security_policy = $3::jsonb WHERE id IN ($1, $2)

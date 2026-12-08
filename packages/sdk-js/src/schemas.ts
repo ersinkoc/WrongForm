@@ -18,6 +18,8 @@ export type TenantSsoPolicy = v.infer<typeof tenantSsoPolicySchema>
 const tenantSessionHours = v.number().int().positive().max(Number.MAX_SAFE_INTEGER)
 export const tenantSessionPolicy = v.strictObject({ hours: tenantSessionHours.nullable(), installationHours: tenantSessionHours })
 export type TenantSessionPolicy = v.infer<typeof tenantSessionPolicy>
+export const tenantSessionIdlePolicy = v.strictObject({ minutes: v.number().int().positive().max(525_600).nullable() })
+export type TenantSessionIdlePolicy = v.infer<typeof tenantSessionIdlePolicy>
 
 export const tenantNetworkPolicySchema = v.strictObject({ ipAllowlist: strings.max(128) })
 export type TenantNetworkPolicy = v.infer<typeof tenantNetworkPolicySchema>

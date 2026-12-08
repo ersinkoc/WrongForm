@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import type { SqlExecutor } from '../db/pools.js'
 import { newId } from '../ids.js'
-import { defaultTenantSecurityPolicy, readTenantSecurityPolicy, tenantSecurityPolicySchema, writeTenantMfaPolicy, writeTenantSecurityPolicy, writeTenantSessionTtl } from './tenant-security-policy.js'
+import { defaultTenantSecurityPolicy, readTenantSecurityPolicy, tenantSecurityPolicySchema, writeTenantMfaPolicy, writeTenantSecurityPolicy, writeTenantSessionIdle, writeTenantSessionTtl } from './tenant-security-policy.js'
 
 const tenantId = newId('tnt')
 const actorId = newId('usr')
@@ -72,4 +72,20 @@ test('stores an organization session override and restores the evolving installa
   query.mockResolvedValueOnce([{ policy: inherited, revision: '3' }])
   await expect(readTenantSecurityPolicy({ query }, tenantId, 24))
     .resolves.toEqual({ revision: '3', policy: { ...inherited, sessionTtlHours: 24 } })
+})
+
+test('enables and clears organization inactivity without changing a session duration override', async () => {
+  const scope = { tenantId, actorId }
+  const policy = { ...defaultTenantSecurityPolicy(12), sessionTtlHours: 4, enforceSso: true }
+  const limited = { ...policy, idleTimeoutMinutes: 45 }
+  const query = vi.fn<SqlExecutor['query']>()
+  query.mockResolvedValueOnce([{ policy, revision: '1' }])
+    .mockResolvedValueOnce([{ policy: limited, revision: '2' }]).mockResolvedValueOnce([])
+  await expect(writeTenantSessionIdle({ query }, scope, '1', 45, 12)).resolves.toEqual({ policy: limited, revision: '2' })
+  expect(query.mock.calls[1]?.[1]).toEqual([tenantId, limited])
+
+  query.mockResolvedValueOnce([{ policy: limited, revision: '2' }])
+    .mockResolvedValueOnce([{ policy, revision: '3' }]).mockResolvedValueOnce([])
+  await expect(writeTenantSessionIdle({ query }, scope, '2', null, 12)).resolves.toEqual({ policy, revision: '3' })
+  expect(query.mock.calls[4]?.[1]).toEqual([tenantId, policy])
 })

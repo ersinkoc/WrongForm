@@ -216,6 +216,8 @@ Kurulumun genel oturum süresinden kısa kuruluş süresi, ilk oturum açılış
 
 Kuruluş yöneticisi `GET /api/v1/tenant/session-policy` ile `{ hours, installationHours }` ve ETag alır. `PUT` güncel `If-Match` ile daha kısa bir saat sayısını veya kurulum varsayılanı için `hours: null` kaydeder. Bkz. [ADR 0915](../adr/0915-organization-session-duration-settings.md).
 
+Kuruluş yöneticisi `GET /api/v1/tenant/session-policy/idle` ile `{ minutes }` ve ETag alır. Aynı uçta `PUT`, güncel `If-Match` ile 1–525.600 dakika veya kapalı durum için `minutes: null` kaydeder. Toplam süre kendi ucundan yönetilir. Bkz. [ADR 0920](../adr/0920-organization-idle-timeout-setting.md).
+
 Kuruluşta hareketsizlik süresi ayarlanmışsa son yetkili yönetim etkinliği o kuruluş ve oturum için süreyi uzatır. Süre dolunca aynı yeniden giriş akışı devreye girer. Bkz. [ADR 0917](../adr/0917-tenant-session-idle-timeout.md).
 
 Kuruluşun SSO zorunluluğu etkinse doğrulanmış e-posta alanındaki üyeler, kuruluşu seçerken ve yönetim işlemlerinde o kuruluşa bağlı OIDC veya SAML oturumu kullanır. Yerel oturumla kuruluş seçimi ve korumalı uçlar `403 auth.tenant_sso_required` döndürür. Genel hesap oturumu ve kuruluş listesi kullanılabilir, `/me` ilgili kuruluşu etkin olarak göstermez. Açık gerçek zaman bağlantısı sonraki işlemde aynı kuralı uygular. Bkz. [ADR 0884](../adr/0884-tenant-sso-policy-enforcement.md).

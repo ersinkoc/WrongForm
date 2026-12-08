@@ -688,6 +688,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: kuruluş oturum etkinliği migration ve Drizzle modeli, oturum denetimi ve PostgreSQL testi
 - Kabul kriterleri: Yalnız süre ayarlayan kuruluşta hareketsiz oturum yeniden giriş ister. Yönetim isteği etkinliği yalnız aynı kuruluş kapsamında uzatır. Eşzamanlı istekler dolmuş süreyi yeniden başlatmaz.
 
+### P7-T05y — Kuruluş hareketsizlik sınırını Genel ayarlardan yönet
+- [ ] Durum
+- Bağımlılık: P7-T05w, P7-T05x
+- Referans: §2.2, 07 API, ADR 0920
+- Dosyalar: kuruluş oturum politikası, SDK, Genel ayarlar ve Chromium/PostgreSQL testleri
+- Kabul kriterleri: Yetkili yönetici 1–525.600 dakika aralığındaki süreyi güncel ETag ile ayarlar veya kapatır. Toplam oturum süresi ve diğer kuruluş politikaları korunur. Arayüz varsayılan kapalı durumu ve etkin dakikayı gösterir.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [ ] Durum
 - Bağımlılık: Faz 6

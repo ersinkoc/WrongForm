@@ -44,3 +44,40 @@ test('sets a shorter organization session duration and restores the installation
     await expect.element(input).not.toBeInTheDocument()
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })
+
+test('sets and clears the inactivity limit independently of the session duration', async () => {
+  let minutes: unknown = null
+  let revision = 1
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
+    expect(url).toBe('/api/v1/tenant/session-policy/idle')
+    if (init?.method === 'PUT') {
+      expect(new Headers(init.headers).get('if-match')).toBe('"' + revision + '"')
+      minutes = (JSON.parse(String(init.body)) as { minutes: unknown }).minutes
+      revision += 1
+    }
+    return Response.json({ minutes }, { headers: { ETag: '"' + revision + '"' } })
+  }))
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><ApiProvider><SessionPolicySettings /></ApiProvider></I18nProvider>))
+  try {
+    await page.getByRole('button', { name: 'Session inactivity' }).click()
+    const enabled = page.getByRole('switch', { name: 'Sign out inactive members' })
+    await expect.element(enabled).not.toBeChecked()
+    await enabled.click()
+    const input = page.getByRole('spinbutton', { name: 'Inactivity limit in minutes' })
+    const save = page.getByRole('button', { name: 'Save changes' })
+    await expect.element(input).toHaveValue(30)
+    await input.fill('0')
+    await expect.element(save).toBeDisabled()
+    await input.fill('45')
+    await save.click()
+    await expect.element(page.getByText('Inactivity setting saved.')).toBeVisible()
+    expect(minutes).toBe(45)
+    await enabled.click()
+    await save.click()
+    await expect.poll(() => minutes).toBeNull()
+    await expect.element(input).not.toBeInTheDocument()
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})
