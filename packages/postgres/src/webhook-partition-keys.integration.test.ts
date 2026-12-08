@@ -198,6 +198,20 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps new deliveries a
       expect(await copy()).toEqual([{ id: original, equal: true, partition: 'webhook_deliveries_next_2024_02' }])
       expect(await output('verify-webhooks')).toEqual({ copyComplete: true, deliveries: matches,
         identities: matches, defaultPartitionRows: '0', ready: true })
+      await database.withTenant(tenantId, tx => tx.query(`INSERT INTO core.webhook_delivery_attempts
+        (tenant_id, delivery_id, attempt, outcome, status_code, elapsed_ms, started_at)
+        VALUES ($1,$2,1,'succeeded',200,1,now())`, [tenantId, original]))
+      expect(await output('validate-webhook-references')).toEqual({ validated: 2, ready: true })
+      expect(await output('validate-webhook-references')).toEqual({ validated: 2, ready: true })
+      expect(await pool.query(`
+        SELECT c.relname AS table, checked.convalidated AS validated FROM pg_catalog.pg_constraint checked
+        JOIN pg_catalog.pg_class c ON c.oid = checked.conrelid
+        WHERE checked.confrelid = 'core.webhook_delivery_keys'::regclass ORDER BY c.relname
+      `)).toEqual([{ table: 'webhook_delivery_attempts', validated: true }, { table: 'webhook_delivery_keys', validated: true }])
+      await expect(pool.query('DELETE FROM core.webhook_delivery_keys WHERE tenant_id = $1 AND id = $2', [tenantId, original]))
+        .rejects.toMatchObject({ code: '23503', constraint_name: 'webhook_attempts_delivery_key_fkey' })
+      await expect(pool.query('UPDATE core.webhook_delivery_keys SET replay_of = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, original, newId('dlv')]))
+        .rejects.toMatchObject({ code: '23503', constraint_name: 'webhook_delivery_keys_replay_fkey' })
       await pool.query("UPDATE core.webhook_deliveries_next SET prepared_payload = '{\"changed\":true}' WHERE id = $1", [original])
       expect(await output('verify-webhooks')).toMatchObject({ deliveries: { ...matches, different: '1' }, ready: false })
     } finally { await rm(directory, { recursive: true, force: true }) }

@@ -1514,6 +1514,13 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Dosyalar: webhook planlayıcı, migration ve PostgreSQL testi
 - Kabul kriterleri: Aynı uca aynı olayın özgün teslimatı yalnız bir kez yazılır. Eski indeks veya özel dizin tekilliği yeterlidir. Ayrı uçlar planlanmaya devam eder. Başka yazma hataları geri döner.
 
+### P7-T11ie — Webhook başvurularını özel teslimat dizininde doğrula
+- [ ] Durum
+- Bağımlılık: P7-T11ic
+- Referans: §2.7, 03 §12, ADR 0946
+- Dosyalar: webhook başvurusu bakım komutu ile PostgreSQL testi
+- Kabul kriterleri: Denemeler ve yeniden teslimatın kaynak kimliği aynı kuruluşa ait teslimat dizinine başvurur. Her kısıt ayrı hazırlanır ve doğrulanır. Mevcut kısıtlar kesime kadar sürer ve uygulama dizine doğrudan erişemez.
+
 ### P7-T12 — Read replica
 - [ ] Durum
 - Bağımlılık: P7-T11

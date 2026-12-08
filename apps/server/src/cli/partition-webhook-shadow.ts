@@ -138,3 +138,9 @@ export async function verifyWebhookShadow(tx: SqlExecutor) {
     ready: state.complete && [defaultPartitionRows, ...Object.values(deliveries), ...Object.values(identities)].every(count => count === '0'),
   }
 }
+
+export async function lockCompletedWebhookCopy(tx: SqlExecutor) {
+  await lockWebhookPlan(tx)
+  const state = await preparedWebhook(tx, await webhookSource(tx))
+  if (!state?.complete) throw notPrepared()
+}

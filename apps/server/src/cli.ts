@@ -27,6 +27,7 @@ import { copySubmissionBatch, prepareSubmissionShadow, verifySubmissionShadow } 
 import { prepareSubmissionRegistryReference, readSubmissionReferences, validateSubmissionRegistryReference } from './cli/partition-submission-references.js'
 import { backfillWebhookDeliveryKeys, partitionWebhookCursor } from './cli/partition-webhook-keys.js'
 import { copyWebhookBatch, prepareWebhookShadow, verifyWebhookShadow } from './cli/partition-webhook-shadow.js'
+import { prepareWebhookRegistryReference, validateWebhookRegistryReference, webhookRegistryReferences } from './cli/partition-webhook-references.js'
 import { rotateResponseKey } from './cli/response-key-rotation.js'
 import { firstPartyCorePackages } from './core-packages.js'
 import { serveFromCli } from './serve-cli.js'
@@ -437,6 +438,23 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       const result = await withDatabase(driver, file,
         pool => platformDatabase(pool).withPlatform('migrations', verifyWebhookShadow),
         error => installationFailure('Could not verify the webhook delivery partition copy', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('validate-webhook-references')
+    .describe('Prepare and validate references to the webhook delivery identity registry')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .action(async ({ options }) => {
+      const file = connectionOptions.parse(options)['database-url-file']
+      const result = await withDatabase(driver, file, async pool => {
+        const db = platformDatabase(pool)
+        const report = await db.withPlatform('migrations', verifyWebhookShadow)
+        if (!report.ready) throw new WfError('partition.webhook_shadow_not_ready', 'Verify the completed delivery copy before preparing its references')
+        for (const reference of webhookRegistryReferences) {
+          await db.withPlatform('migrations', tx => prepareWebhookRegistryReference(tx, reference))
+          await db.withPlatform('migrations', tx => validateWebhookRegistryReference(tx, reference))
+        }
+        return { validated: webhookRegistryReferences.length, ready: true }
+      }, error => installationFailure('Could not validate webhook delivery references', error))
       stdout.write(JSON.stringify(result) + '\n')
     })
   partitions.addCommand('prepare-outbox')
