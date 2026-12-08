@@ -35,9 +35,9 @@ export const workflowNotificationsSchema = v.strictObject({
 })
 export type WorkflowNotifications = v.infer<typeof workflowNotificationsSchema>
 
-export const workflowNotificationPreferencesSchema = v.strictObject({ inApp: v.boolean(), email: v.boolean() })
+export const workflowNotificationPreferencesSchema = v.strictObject({ inApp: v.boolean(), email: v.boolean(), dailyDigest: v.boolean() })
 export const workflowNotificationPreferencesPatchSchema = v.strictObject({
-  inApp: v.boolean().exactOptional(), email: v.boolean().exactOptional(),
+  inApp: v.boolean().exactOptional(), email: v.boolean().exactOptional(), dailyDigest: v.boolean().exactOptional(),
 })
 export type WorkflowNotificationPreferences = v.infer<typeof workflowNotificationPreferencesSchema>
 export type WorkflowNotificationPreferencesPatch = v.infer<typeof workflowNotificationPreferencesPatchSchema>

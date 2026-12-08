@@ -2195,6 +2195,7 @@
   "notifications.escalated": "A workflow task was escalated to you",
   "notifications.mentioned": "You were mentioned in a response note",
   "notifications.workflowFailed": "A workflow needs attention",
+  "notifications.dailyDigest": "Send one daily digest",
   "notifications.email": "Workflow emails",
   "notifications.inApp": "In-app task notifications",
   "notifications.markRead": "Mark read",

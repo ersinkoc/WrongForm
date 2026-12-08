@@ -10,7 +10,7 @@ import type { DatabasePool, DatabasePools, WrongformKernel } from '@wrongform/ke
 import {
   assignWorkflowTask, createHttpApp, createWorkflowActionIssuer, createWorkflowActionRoutes, createWorkflowBatchApprovalRoute, createSessionAuthenticator, createWorkflowRuntime, createWorkflowTaskDecisionRoute, createWorkflowTaskListRoute, createWorkflowStepInvocation, registerWorkflowCoreTriggers, registerWorkflowWorkRequests, startWorkflowWorkQueue,
   createDocumentRenderJob, createLocalStorage, createWorkflowDocumentAction, createFormEmailRenderer, enqueueWorkflowInput, createRespondentEditRoutes, createWorkflowNotificationPreferencesRoutes, createWorkflowNotificationRoutes, createWorkflowReviews, createWorkflowTrackingRoute,
-  registerSubmissionCorrectionDelivery, registerWorkflowActionDelivery, registerWorkflowMemberEmail, registerWorkflowNotifications, sessionCookies, writeWorkflowResponseMetadata,
+  registerSubmissionCorrectionDelivery, registerWorkflowActionDelivery, createWorkflowDigestDispatcher, registerWorkflowDigestDelivery, registerWorkflowMemberEmail, registerWorkflowNotifications, sessionCookies, writeWorkflowResponseMetadata,
 } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -229,21 +229,25 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
       const left = { cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' }
       const right = await auth(second)
       const unauthorized = await auth(other)
-      const preference = (headers: typeof left, inApp?: boolean, email?: boolean) => app.fetch(new Request('http://127.0.0.1/api/v1/me/notification-preferences', {
-        headers, ...((inApp !== undefined || email !== undefined) && { method: 'PATCH', body: JSON.stringify({ inApp, email }) }),
+      const preference = (headers: typeof left, inApp?: boolean, email?: boolean, dailyDigest?: boolean) => app.fetch(new Request('http://127.0.0.1/api/v1/me/notification-preferences', {
+        headers, ...((inApp !== undefined || email !== undefined || dailyDigest !== undefined) && { method: 'PATCH', body: JSON.stringify({ inApp, email, dailyDigest }) }),
       }))
-      expect(await (await preference(left)).json()).toEqual({ inApp: true, email: false })
+      expect(await (await preference(left)).json()).toEqual({ inApp: true, email: false, dailyDigest: false })
       const disabled = await preference(right, false)
       expect(disabled.status).toBe(200)
-      expect(await disabled.json()).toEqual({ inApp: false, email: false })
-      expect(await (await preference(left)).json()).toEqual({ inApp: true, email: false })
-      expect(await (await preference(left, undefined, true)).json()).toEqual({ inApp: true, email: true })
+      expect(await disabled.json()).toEqual({ inApp: false, email: false, dailyDigest: false })
+      expect(await (await preference(left)).json()).toEqual({ inApp: true, email: false, dailyDigest: false })
+      expect(await (await preference(left, undefined, true)).json()).toEqual({ inApp: true, email: true, dailyDigest: false })
+      expect(await (await preference(right, undefined, true, true)).json()).toEqual({ inApp: false, email: true, dailyDigest: true })
       const list = (headers: typeof left, filters = 'status=open') =>
         app.fetch(new Request('http://127.0.0.1/api/v1/tasks?mine=true&' + filters, { headers }))
       const complete = (headers: typeof left, id: string, decision = 'approved') =>
         app.fetch(new Request(`http://127.0.0.1/api/v1/tasks/${id}/complete`, { method: 'POST', headers, body: JSON.stringify({ decision }) }))
       const memberMail = vi.fn<Parameters<typeof registerWorkflowMemberEmail>[0]['send']>(async () => {})
       registerWorkflowMemberEmail({ consumers, publicUrl: 'https://forms.example.test', render: await createFormEmailRenderer(), send: memberMail })
+      const digestMail = vi.fn<Parameters<typeof registerWorkflowDigestDelivery>[0]['send']>(async () => {})
+      registerWorkflowDigestDelivery({ consumers, publicUrl: 'https://forms.example.test', render: await createFormEmailRenderer(), send: digestMail })
+      const dispatchDigests = createWorkflowDigestDispatcher(database, outbox)
       registerWorkflowNotifications(consumers, true)
       registerWorkflowCoreTriggers(consumers, kernel.registries)
       registerWorkflowWorkRequests(consumers, queue)
@@ -285,6 +289,33 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
               expect(message.template).toBe('workflow-member')
               expect(message.data).toEqual({})
             }
+            const batches = () => pool.query(`
+              SELECT d.id, d.due_at AS "dueAt", count(item.source_event_id)::int AS count
+              FROM core.workflow_email_digests d JOIN core.workflow_email_digest_items item ON item.tenant_id = d.tenant_id AND item.digest_id = d.id
+              WHERE d.tenant_id = $1 AND d.user_id = $2 GROUP BY d.id, d.due_at
+            `, [tenantId, second])
+            await vi.waitFor(async () => { expect(await batches()).toEqual([{ id: expect.any(String), dueAt: expect.any(Date), count: 3 }]) },
+              { timeout: 12_000, interval: 50 })
+            const digestBatch = v.strictObject({ id: v.string(), dueAt: v.date(), count: v.number() }).parse((await batches())[0])
+            expect(digestBatch.dueAt.getUTCHours()).toBe(8)
+            const signal = new AbortController().signal
+            await dispatchDigests(new Date(digestBatch.dueAt.getTime() - 1), signal)
+            expect(digestMail).not.toHaveBeenCalled()
+            const [expired] = await pool.query("SELECT id FROM core.workflow_tasks WHERE tenant_id = $1 AND status = 'expired'", [tenantId])
+            await pool.query(`
+              INSERT INTO core.workflow_email_digest_items (source_event_id, tenant_id, digest_id, notice, subject_id)
+              VALUES ($1,$2,$3,'task_assigned',$4)
+            `, [newId('evt'), tenantId, digestBatch.id, v.string().parse(expired?.id)])
+            await Promise.all([dispatchDigests(digestBatch.dueAt, signal), dispatchDigests(digestBatch.dueAt, signal)])
+            await vi.waitFor(() => {
+              expect(digestMail).toHaveBeenCalledTimes(1)
+              const message = digestMail.mock.calls[0]?.[1]
+              expect(message).toMatchObject({ to: 'second@example.test', template: 'workflow-digest', data: {} })
+              expect(message?.content?.text).toContain('You have 3 workflow updates.')
+              expect(message?.content?.text).toContain('https://forms.example.test/admin/')
+            }, { timeout: 12_000, interval: 50 })
+            expect(await pool.query("SELECT count(*)::int AS count FROM core.outbox WHERE tenant_id = $1 AND type = 'core.workflow.member_digest_requested'",
+              [tenantId])).toEqual([{ count: 1 }])
             const id = inbox.parse(await (await notifications(left)).json()).items[0]?.id ?? expect.unreachable('Expected notification')
             const read = (headers: typeof left) => app.fetch(new Request(`http://127.0.0.1/api/v1/notifications/${id}`, {
               method: 'PATCH', headers, body: '{"read":true}',
@@ -294,8 +325,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
             expect(await (await notifications(unauthorized)).json()).toEqual({ items: [], unread: 0 })
             expect(inbox.parse(await (await notifications(left)).json()).unread).toBe(3)
             expect(await (await notifications(right)).json()).toEqual({ items: [], unread: 0 })
-            expect(await (await preference(right)).json()).toEqual({ inApp: false, email: false })
-            expect(await (await preference(right, true)).json()).toEqual({ inApp: true, email: false })
+            expect(await (await preference(right)).json()).toEqual({ inApp: false, email: true, dailyDigest: true })
+            expect(await (await preference(right, true, false)).json()).toEqual({ inApp: true, email: false, dailyDigest: true })
             const parse = v.object({ items: v.array(v.object({ id: v.string(), name: v.string(), canApproveInBatch: v.boolean().optional() })) })
             const l = parse.parse(await (await list(left)).json()).items
             const r = parse.parse(await (await list(right)).json()).items

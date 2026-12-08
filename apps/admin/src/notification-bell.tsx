@@ -32,7 +32,12 @@ function NotificationPreferences() {
         disabled={action.busy} onCheckedChange={email => void action.run(async () => {
           await client.setWorkflowNotificationPreferences({ email })
           reload()
-        })} />}</Field></> : <>
+        })} />}</Field>
+      {record.value.email && <Field label={t('notifications.dailyDigest')}>{control => <Switch {...control} checked={record.value.dailyDigest}
+        disabled={action.busy} onCheckedChange={dailyDigest => void action.run(async () => {
+          await client.setWorkflowNotificationPreferences({ dailyDigest })
+          reload()
+        })} />}</Field>}</> : <>
       <RequestError error={record.error} />
       <Button variant="secondary" className="justify-self-start" onClick={reload}>{t('app.retry')}</Button>
     </>}

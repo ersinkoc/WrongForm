@@ -186,7 +186,7 @@ export { remindWorkflowTask } from './services/workflow/sla.js'
 export { createWorkflowNotificationPreferencesRoutes } from './services/notifications/preferences.js'
 export { createWorkflowNotificationRoutes } from './services/notifications/routes.js'
 export { registerWorkflowNotifications } from './services/notifications/workflow.js'
-export { registerWorkflowMemberEmail } from './services/notify/workflow-member-delivery.js'
+export { createWorkflowDigestDispatcher, registerWorkflowDigestDelivery, registerWorkflowMemberEmail } from './services/notify/workflow-member-delivery.js'
 export { escalateWorkflowTask } from './services/workflow/escalation.js'
 
 export { createWorkflowActionIssuer } from './services/workflow/action-token.js'

@@ -610,6 +610,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: hesap tercihi, SMTP teslimi, çekirdek olay, menü ve bütünleşme testi
 - Kabul kriterleri: Atama, hatırlatma, eskalasyon ve akış hatası uygun üyeye giriş bağlantısıyla bildirilir. Kanal varsayılan kapalıdır. Uygulama içi tercih bağımsızdır. İzni veya açık görevi kalmayan alıcı atlanır.
 
+### P6-T07h — Üye e-postalarını günlük özette topla
+- [x] Durum
+- Bağımlılık: P6-T07g
+- Referans: §2.9, 07-api §4.9 ve ADR 0786
+- Dosyalar: hesap tercihi, SMTP şablonu, günlük özet işçisi ve bütünleşme testi
+- Kabul kriterleri: Etkin özet, aynı kuruluş ve üyeye aynı UTC günü için tek e-posta verir. Kapanan görevler ve erişilemeyen kaynaklar özetten çıkarılır. E-posta kapatılırsa teslim atlanır. Zil anında güncellenir.
+
 ### P6-T08 — Görev kutusu
 - [ ] Durum
 - Bağımlılık: P6-T04

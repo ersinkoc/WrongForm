@@ -6,7 +6,8 @@ import type { HttpRoute } from '../../http/route.js'
 const path = '/api/v1/me/notification-preferences'
 const headers = { 'Cache-Control': 'no-store' }
 const preferenceFields = `preferences -> 'workflowInApp' IS DISTINCT FROM 'false'::jsonb AS "inApp",
-  COALESCE(preferences -> 'workflowEmail' = 'true'::jsonb, false) AS email`
+  COALESCE(preferences -> 'workflowEmail' = 'true'::jsonb, false) AS email,
+  COALESCE(preferences -> 'workflowDailyDigest' = 'true'::jsonb, false) AS "dailyDigest"`
 
 export function createWorkflowNotificationPreferencesRoutes(database: Pick<DatabasePools, 'withPlatform'>,
   requests: RequestContextStore): readonly HttpRoute[] {
@@ -34,13 +35,15 @@ export function createWorkflowNotificationPreferencesRoutes(database: Pick<Datab
   }, jsonBodyRoute({
     path, method: 'patch', operationId: 'setWorkflowNotificationPreferences', summary: 'Set workflow notification preferences',
     authentication: 'required', body: workflowNotificationPreferencesPatchSchema, maxBodyBytes: 64, responses: { 200: response },
-  }, async (_request, { inApp, email }) => {
+  }, async (_request, { inApp, email, dailyDigest }) => {
     const userId = account()
     const [row] = await database.withPlatform('identity', tx => tx.query(`
-      UPDATE core.users SET preferences = preferences || jsonb_strip_nulls(jsonb_build_object('workflowInApp', $2::boolean, 'workflowEmail', $3::boolean))
+      UPDATE core.users SET preferences = preferences || jsonb_strip_nulls(jsonb_build_object(
+        'workflowInApp', $2::boolean, 'workflowEmail', $3::boolean, 'workflowDailyDigest', $4::boolean
+      ))
       WHERE id = $1 AND status = 'active'
       RETURNING ${preferenceFields}
-    `, [userId, inApp ?? null, email ?? null]))
+    `, [userId, inApp ?? null, email ?? null, dailyDigest ?? null]))
     return result(row)
   })]
 }

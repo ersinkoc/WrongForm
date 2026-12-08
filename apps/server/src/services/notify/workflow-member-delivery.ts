@@ -1,64 +1,42 @@
 import { v } from '@oxog/vld'
-import { resolveInstallationPublicUrl } from '@wrongform/kernel'
-import type { EventConsumers } from '@wrongform/kernel'
+import { newId, resolveInstallationPublicUrl, WfError } from '@wrongform/kernel'
+import type { DatabasePools, EventConsumers, Outbox, PluginJobQueue, SqlExecutor, WorkerJobQueue } from '@wrongform/kernel'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { eligibleSubmissionMembers } from '../submissions/assignees.js'
 import type { createFormEmailRenderer } from './form-email.js'
 import type { FormEmailSender } from './form-email-delivery.js'
 
-const request = v.strictObject({
-  userId: v.string().regex(/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u),
-  notice: v.enum(['task_assigned', 'task_reminded', 'task_reassigned', 'task_escalated', 'run_failed']),
-})
+const noticeKind = v.enum(['task_assigned', 'task_reminded', 'task_reassigned', 'task_escalated', 'run_failed'])
+const user = v.string().regex(/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u)
+const request = v.strictObject({ userId: user, notice: noticeKind })
 const member = v.strictObject({
-  recipient: v.email(), locale: v.string(), settings: v.unknown(), brandName: v.string(),
+  recipient: v.email(), locale: v.string(), settings: v.unknown(), brandName: v.string(), dailyDigest: v.boolean(),
   formId: v.string(), submissionId: v.string(), workspaceId: v.string(),
 })
 
-export function registerWorkflowMemberEmail({ consumers, publicUrl, render, send }: {
+interface WorkflowEmailOptions {
   readonly consumers: EventConsumers
   readonly publicUrl: string
   readonly render: Awaited<ReturnType<typeof createFormEmailRenderer>>
   readonly send: FormEmailSender
-}) {
+}
+
+export function registerWorkflowMemberEmail({ consumers, publicUrl, render, send }: WorkflowEmailOptions) {
   const base = new URL(publicUrl)
-  return consumers.registerCore('core.workflow.member_email_requested', 'send-workflow-member-email', async (event, { transaction, signal }) => {
+  return consumers.registerCore('core.workflow.member_email_requested', 'send-workflow-member-email', async (event, { transaction, signal, now }) => {
     const { tenantId, subject } = event
     if (!tenantId) return
     const { userId, notice } = request.parse(event.data)
     const failure = notice === 'run_failed'
     if (subject.type !== (failure ? 'workflow_run' : 'workflow_task')) return
-    const [row] = await transaction.query(`
-      SELECT member.email AS recipient, member.locale, tenant.settings, tenant.name AS "brandName",
-        f.id AS "formId", f.workspace_id AS "workspaceId", response.id AS "submissionId"
-      FROM core.workflow_runs r
-      JOIN core.workflow_versions version ON version.tenant_id = r.tenant_id AND version.workflow_id = r.workflow_id AND version.version = r.workflow_version
-      JOIN core.submissions response ON response.tenant_id = r.tenant_id AND response.id = r.submission_id
-        AND response.deleted_at IS NULL AND response.anonymized_at IS NULL
-      JOIN core.forms f ON f.tenant_id = response.tenant_id AND f.id = response.form_id AND f.deleted_at IS NULL AND f.status <> 'archived'
-      JOIN core.workspaces workspace ON workspace.tenant_id = f.tenant_id AND workspace.id = f.workspace_id AND workspace.archived_at IS NULL
-      JOIN core.tenants tenant ON tenant.id = r.tenant_id AND tenant.status = 'active'
-      JOIN core.tenant_member_directory member ON member.tenant_id = r.tenant_id AND member.user_id = $3
-        AND member.status = 'active' AND member.user_active AND member.workflow_email
-      LEFT JOIN core.workflow_tasks task ON NOT $4::boolean AND task.tenant_id = r.tenant_id AND task.run_id = r.id AND task.id = $2
-      WHERE r.tenant_id = $1 AND (
-        ($4 AND r.id = $2 AND r.status = 'failed' AND (
-          version.published_by = member.user_id OR EXISTS (SELECT 1 FROM core.api_keys key
-            WHERE key.tenant_id = r.tenant_id AND key.id = version.published_by AND key.created_by = member.user_id
-              AND key.revoked_at IS NULL AND (key.expires_at IS NULL OR key.expires_at > statement_timestamp()))
-        ))
-        OR (NOT $4 AND r.status IN ('running','waiting') AND task.status = 'open'
-          AND (task.due_at IS NULL OR task.due_at > statement_timestamp())
-          AND ((task.assignee_type = 'user' AND task.assignee_id = member.user_id)
-            OR (task.assignee_type = 'role' AND task.assignee_id = member.role_id)))
-      )
-    `, [tenantId, subject.id, userId, failure])
-    if (!row) return
-    const { recipient, locale, settings, brandName, formId, submissionId, workspaceId } = member.parse(row)
-    const eligible = await eligibleSubmissionMembers(transaction, tenantId, workspaceId, {
-      userIds: [userId], permissions: failure ? ['submissions:read', 'workflows:manage'] : ['submissions:read'], limit: 1,
-    })
-    if (!eligible.length) return
+    const eligible = await loadMemberWorkflowEmail(transaction, tenantId, userId, subject.id, failure)
+    if (!eligible) return
+    const { recipient, locale, settings, brandName, formId, submissionId, dailyDigest } = eligible
+    if (dailyDigest) {
+      signal.throwIfAborted()
+      await queueWorkflowDigest(transaction, tenantId, userId, event.id, subject.id, notice, now)
+      return
+    }
     const { branding } = storedTenantSettings.parse(settings)
     const brand = { name: brandName, ...(branding.primary && { primary: branding.primary }) }
     const origin = await resolveInstallationPublicUrl(transaction, base)
@@ -67,5 +45,137 @@ export function registerWorkflowMemberEmail({ consumers, publicUrl, render, send
     const content = render({ template: 'workflow-member', formTitle: brandName, inboxUrl: inbox.href, brand, locale, notice })
     signal.throwIfAborted()
     await send({ transaction, tenantId, signal }, { template: 'workflow-member', locale, to: recipient, data: {}, content })
+  })
+}
+
+async function loadMemberWorkflowEmail(transaction: SqlExecutor, tenantId: string, userId: string, subjectId: string, failure: boolean) {
+  const [row] = await transaction.query(`
+    SELECT member.email AS recipient, member.locale, tenant.settings, tenant.name AS "brandName", member.workflow_daily_digest AS "dailyDigest",
+      f.id AS "formId", f.workspace_id AS "workspaceId", response.id AS "submissionId"
+    FROM core.workflow_runs r
+    JOIN core.workflow_versions version ON version.tenant_id = r.tenant_id AND version.workflow_id = r.workflow_id AND version.version = r.workflow_version
+    JOIN core.submissions response ON response.tenant_id = r.tenant_id AND response.id = r.submission_id
+      AND response.deleted_at IS NULL AND response.anonymized_at IS NULL
+    JOIN core.forms f ON f.tenant_id = response.tenant_id AND f.id = response.form_id AND f.deleted_at IS NULL AND f.status <> 'archived'
+    JOIN core.workspaces workspace ON workspace.tenant_id = f.tenant_id AND workspace.id = f.workspace_id AND workspace.archived_at IS NULL
+    JOIN core.tenants tenant ON tenant.id = r.tenant_id AND tenant.status = 'active'
+    JOIN core.tenant_member_directory member ON member.tenant_id = r.tenant_id AND member.user_id = $3
+      AND member.status = 'active' AND member.user_active AND member.workflow_email
+    LEFT JOIN core.workflow_tasks task ON NOT $4::boolean AND task.tenant_id = r.tenant_id AND task.run_id = r.id AND task.id = $2
+    WHERE r.tenant_id = $1 AND (
+      ($4 AND r.id = $2 AND r.status = 'failed' AND (
+        version.published_by = member.user_id OR EXISTS (SELECT 1 FROM core.api_keys key
+          WHERE key.tenant_id = r.tenant_id AND key.id = version.published_by AND key.created_by = member.user_id
+            AND key.revoked_at IS NULL AND (key.expires_at IS NULL OR key.expires_at > statement_timestamp()))
+      ))
+      OR (NOT $4 AND r.status IN ('running','waiting') AND task.status = 'open'
+        AND (task.due_at IS NULL OR task.due_at > statement_timestamp())
+        AND ((task.assignee_type = 'user' AND task.assignee_id = member.user_id)
+          OR (task.assignee_type = 'role' AND task.assignee_id = member.role_id)))
+    )
+  `, [tenantId, subjectId, userId, failure])
+  if (!row) return
+  const source = member.parse(row)
+  const eligible = await eligibleSubmissionMembers(transaction, tenantId, source.workspaceId, {
+    userIds: [userId], permissions: failure ? ['submissions:read', 'workflows:manage'] : ['submissions:read'], limit: 1,
+  })
+  return eligible.length ? source : undefined
+}
+
+async function queueWorkflowDigest(tx: SqlExecutor, tenantId: string, userId: string, eventId: string, subjectId: string,
+  notice: v.infer<typeof noticeKind>, now: Date) {
+  const identity = v.strictObject({ id: v.string() })
+  const day = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+  const due = new Date(day + 32 * 60 * 60_000)
+  const [created] = await tx.query(`
+    INSERT INTO core.workflow_email_digests (id, tenant_id, user_id, due_at) VALUES ($1,$2,$3,$4)
+    ON CONFLICT (tenant_id, user_id, due_at) DO UPDATE SET requested_at = core.workflow_email_digests.requested_at
+      WHERE core.workflow_email_digests.requested_at IS NULL
+    RETURNING id
+  `, [newId('evt'), tenantId, userId, due])
+  if (!created) throw new WfError('workflow.digest_day_closed', 'The daily workflow digest is closed')
+  await tx.query(`
+    INSERT INTO core.workflow_email_digest_items (source_event_id, tenant_id, digest_id, notice, subject_id)
+    VALUES ($1,$2,$3,$4,$5) ON CONFLICT (source_event_id) DO NOTHING
+  `, [eventId, tenantId, identity.parse(created).id, notice, subjectId])
+}
+
+const digestItem = v.strictObject({ notice: noticeKind, subjectId: v.string() })
+const digestAccount = v.strictObject({ userId: user })
+const dueDigest = v.strictObject({ tenantId: v.string(), id: v.string(), dueAt: v.date() })
+const digestQueue = 'core.workflow.email-digests'
+
+export function registerWorkflowDigestDelivery({ consumers, publicUrl, render, send }: WorkflowEmailOptions) {
+  const base = new URL(publicUrl)
+  return consumers.registerCore('core.workflow.member_digest_requested', 'send-workflow-digest', async (event, { transaction, signal }) => {
+    const { tenantId, subject } = event
+    if (!tenantId || subject.type !== 'workflow_email_digest') return
+    const [batch] = await transaction.query(`
+      SELECT user_id AS "userId" FROM core.workflow_email_digests
+      WHERE tenant_id = $1 AND id = $2 AND requested_at IS NOT NULL
+    `, [tenantId, subject.id])
+    if (!batch) return
+    const { userId } = digestAccount.parse(batch)
+    const items = await transaction.query(`
+      SELECT DISTINCT notice, subject_id AS "subjectId" FROM core.workflow_email_digest_items
+      WHERE tenant_id = $1 AND digest_id = $2 ORDER BY notice, subject_id
+    `, [tenantId, subject.id])
+    let recipient: v.infer<typeof member> | undefined
+    let count = 0
+    for (const raw of items) {
+      signal.throwIfAborted()
+      const { notice, subjectId } = digestItem.parse(raw)
+      const entry = await loadMemberWorkflowEmail(transaction, tenantId, userId, subjectId, notice === 'run_failed')
+      if (!entry?.dailyDigest) continue
+      recipient ??= entry
+      count += 1
+    }
+    if (!recipient) return
+    const { brandName, locale, settings } = recipient
+    const { branding } = storedTenantSettings.parse(settings)
+    const brand = { name: brandName, ...(branding.primary && { primary: branding.primary }) }
+    const origin = await resolveInstallationPublicUrl(transaction, base)
+    const content = render({ template: 'workflow-digest', formTitle: brandName, count, brand, locale,
+      inboxUrl: new URL('/admin/', origin).href })
+    signal.throwIfAborted()
+    await send({ transaction, tenantId, signal }, { template: 'workflow-digest', locale, to: recipient.recipient, data: {}, content })
+  })
+}
+
+export function createWorkflowDigestDispatcher(database: Pick<DatabasePools, 'withPlatform'>, outbox: Pick<Outbox, 'transaction'>,
+  report?: () => void) {
+  return async (now: Date, signal: AbortSignal) => {
+    const candidates = await database.withPlatform('jobs', tx => tx.query(`
+      SELECT tenant_id AS "tenantId", id, due_at AS "dueAt" FROM core.workflow_email_digests
+      WHERE requested_at IS NULL AND due_at <= $1 ORDER BY due_at, id LIMIT 250
+    `, [now]))
+    for (const candidate of candidates) {
+      signal.throwIfAborted()
+      const { tenantId, id } = dueDigest.parse(candidate)
+      try {
+        await outbox.transaction({ tenantId, actor: { kind: 'system' }, now, requestId: newId('req') }, async tx => {
+          const [claimed] = await tx.query(`
+            UPDATE core.workflow_email_digests SET requested_at = $3
+            WHERE tenant_id = $1 AND id = $2 AND due_at <= $3 AND requested_at IS NULL RETURNING id
+          `, [tenantId, id, now])
+          if (claimed) await tx.emit('core.workflow.member_digest_requested', {}, { subject: { type: 'workflow_email_digest', id } })
+        })
+      } catch (error) {
+        signal.throwIfAborted()
+        if (!report) throw error
+        report()
+      }
+    }
+  }
+}
+
+export async function startWorkflowDigestWorker(queue: Pick<PluginJobQueue, 'configureCron' | 'work'> & Pick<WorkerJobQueue, 'ensureQueue'>,
+  database: Pick<DatabasePools, 'withPlatform'>, outbox: Pick<Outbox, 'transaction'>, report: () => void) {
+  const dispatch = createWorkflowDigestDispatcher(database, outbox, report)
+  await queue.ensureQueue(digestQueue)
+  await queue.configureCron(digestQueue, '* * * * *', 'core')
+  return queue.work(digestQueue, async ({ signal }) => {
+    const [time] = await database.withPlatform('jobs', tx => tx.query('SELECT clock_timestamp() AS now'))
+    await dispatch(v.date().parse(time?.now), signal)
   })
 }

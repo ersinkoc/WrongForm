@@ -58,7 +58,7 @@ function emailContent(subject: string, intro: string, action: string, url: strin
 
 function render(message: NotifyMessage<string>) {
   if (message.template === 'form-receipt' || message.template === 'form-team'
-      || message.template === 'export-ready' || message.template === 'form-correction' || message.template === 'workflow-approval' || message.template === 'workflow-member') {
+      || message.template === 'export-ready' || message.template === 'form-correction' || message.template === 'workflow-approval' || message.template === 'workflow-member' || message.template === 'workflow-digest') {
     return preparedEmail.parse(message.content)
   }
   const turkish = message.locale.toLowerCase().split('-')[0] === 'tr'

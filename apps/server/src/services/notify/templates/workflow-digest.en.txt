@@ -1,0 +1,4 @@
+You have {{ count }} workflow updates.
+
+Open WrongForm
+{{ inboxUrl }}

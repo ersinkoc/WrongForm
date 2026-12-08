@@ -27,6 +27,7 @@ const input = v.discriminatedUnion('template', [
   v.strictObject({ ...numberedFields, template: v.literal('form-team'), inboxUrl: publicUrl }),
   v.strictObject({ ...commonFields, template: v.literal('form-correction'), number: numberedFields.number, editUrl: publicUrl }),
   v.strictObject({ ...commonFields, template: v.literal('export-ready'), inboxUrl: publicUrl }),
+  v.strictObject({ ...commonFields, template: v.literal('workflow-digest'), inboxUrl: publicUrl, count: v.number().int().positive() }),
   v.strictObject({ ...commonFields, template: v.literal('workflow-member'), inboxUrl: publicUrl,
     notice: v.enum(['task_assigned', 'task_reminded', 'task_reassigned', 'task_escalated', 'run_failed']) }),
   v.strictObject({ ...commonFields, template: v.literal('workflow-approval'), number: numberedFields.number, actionUrl: publicUrl,
@@ -34,7 +35,7 @@ const input = v.discriminatedUnion('template', [
 ])
 
 type FormEmailInput = v.infer<typeof input>
-const kinds = ['form-receipt', 'form-team', 'form-correction', 'export-ready', 'workflow-approval', 'workflow-member'] as const
+const kinds = ['form-receipt', 'form-team', 'form-correction', 'export-ready', 'workflow-approval', 'workflow-member', 'workflow-digest'] as const
 const languages = ['en', 'tr'] as const
 const approvalLabels = {
   en: { approved: 'Approve', rejected: 'Reject', changes_requested: 'Request changes' },
@@ -80,7 +81,7 @@ export async function createFormEmailRenderer() {
     if (!source) throw new TypeError('The email template is unavailable')
     const { brand, formTitle } = message
     const answers = message.template === 'form-receipt' || message.template === 'form-team' ? message.answers ?? [] : []
-    const data = { formTitle, notice: message.template === 'workflow-member' ? memberNotice[language][message.notice] : '', number: 'number' in message ? String(message.number) : '',
+    const data = { formTitle, count: 'count' in message ? String(message.count) : '', notice: message.template === 'workflow-member' ? memberNotice[language][message.notice] : '', number: 'number' in message ? String(message.number) : '',
       inboxUrl: 'inboxUrl' in message ? message.inboxUrl : '', editUrl: 'editUrl' in message ? message.editUrl : '', brand: brand.name }
     const escaped = Object.fromEntries(Object.entries(data).map(([key, text]) => [key, escapeHtml(text)]))
     const trackingUrl = message.template === 'form-receipt' ? message.trackingUrl : undefined

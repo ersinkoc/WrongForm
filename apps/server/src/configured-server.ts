@@ -148,7 +148,7 @@ import { createFormEmailRenderer } from './services/notify/form-email.js'
 import { createFormEmailSender, createSmtpRelayPolicy } from './services/notify/form-email-delivery.js'
 import { registerSubmissionReceiptDelivery } from './services/notify/receipt-delivery.js'
 import { registerWorkflowActionDelivery } from './services/notify/workflow-action-delivery.js'
-import { registerWorkflowMemberEmail } from './services/notify/workflow-member-delivery.js'
+import { registerWorkflowDigestDelivery, registerWorkflowMemberEmail, startWorkflowDigestWorker } from './services/notify/workflow-member-delivery.js'
 import { registerSubmissionCorrectionDelivery } from './services/notify/correction-delivery.js'
 import { registerTeamNotificationDelivery } from './services/notify/team-delivery.js'
 import { createSubmissionNotificationsRoute } from './services/notify/delivery-summary.js'
@@ -355,6 +355,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     })
     registerWorkflowActionDelivery({ consumers, masterKey, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
     registerWorkflowMemberEmail({ consumers, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
+    registerWorkflowDigestDelivery({ consumers, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
     registerWorkflowCoreTriggers(consumers, kernel.registries)
     registerWorkflowWebhookDelivery({ database, kernel, consumers })
     registerWorkflowNotifications(consumers, true)
@@ -396,6 +397,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         database, kernel, clock: queue, storageAvailable: storage !== undefined,
         report: () => hookLogger.error({}, 'Export schedule transaction failed'),
       }), database),
+      startWorkflowDigest: () => startWorkflowDigestWorker(queue, database, outbox,
+        () => hookLogger.error({}, 'Workflow digest transaction failed')),
       startWorkflowWork: () => startWorkflowWorkQueue(queue, createWorkflowRuntime({
         outbox, registries: kernel.registries, assign: assignWorkflowTask, invoke: invokeWorkflowStep,
         prepareReview: createWorkflowReviews(kernel, masterKey), issueExternalAction: createWorkflowActionIssuer(masterKey),

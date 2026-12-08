@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { check, index, text, unique } from 'drizzle-orm/pg-core'
+import { check, foreignKey, index, text, unique } from 'drizzle-orm/pg-core'
 import { core, jsonObject, tenantPolicy, timestamptz } from './common.js'
 import { tenants, users } from './identity.js'
 
@@ -17,5 +17,32 @@ export const notifications = core.table('notifications', {
   check('notifications_data_check', sql`jsonb_typeof(${table.data}) = 'object'`),
   unique('notifications_tenant_id_user_id_source_event_id_key').on(table.tenantId, table.userId, table.sourceEventId),
   index('notifications_inbox_idx').on(table.tenantId, table.userId, table.createdAt.desc(), table.id.desc()),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const workflowEmailDigests = core.table('workflow_email_digests', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+  userId: text('user_id').notNull().references(() => users.id),
+  dueAt: timestamptz('due_at').notNull(),
+  requestedAt: timestamptz('requested_at'),
+}, table => [
+  unique().on(table.tenantId, table.id),
+  unique().on(table.tenantId, table.userId, table.dueAt),
+  index('workflow_email_digests_due_idx').on(table.dueAt, table.id).where(sql`${table.requestedAt} IS NULL`),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const workflowEmailDigestItems = core.table('workflow_email_digest_items', {
+  sourceEventId: text('source_event_id').primaryKey(),
+  tenantId: text('tenant_id').notNull(),
+  digestId: text('digest_id').notNull(),
+  notice: text('notice', { enum: ['task_assigned', 'task_reminded', 'task_reassigned', 'task_escalated', 'run_failed'] }).notNull(),
+  subjectId: text('subject_id').notNull(),
+}, table => [
+  foreignKey({ name: 'workflow_email_digest_items_tenant_id_digest_id_fkey', columns: [table.tenantId, table.digestId],
+    foreignColumns: [workflowEmailDigests.tenantId, workflowEmailDigests.id] }),
+  check('workflow_email_digest_items_notice_check', sql`${table.notice} IN ('task_assigned', 'task_reminded', 'task_reassigned', 'task_escalated', 'run_failed')`),
+  index('workflow_email_digest_items_digest_idx').on(table.tenantId, table.digestId),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

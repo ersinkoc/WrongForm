@@ -362,6 +362,12 @@ try {
       await expect(emailChannel).not.toBeChecked()
       await emailChannel.click()
       await expect(emailChannel).toBeChecked()
+      const dailyDigest = page.getByRole('switch', { name: 'Send one daily digest', exact: true })
+      await expect(dailyDigest).not.toBeChecked()
+      await dailyDigest.click()
+      await expect(dailyDigest).toBeChecked()
+      await dailyDigest.click()
+      await expect(dailyDigest).not.toBeChecked()
       await page.keyboard.press('Escape')
     }
     step = 'publish the approved configuration'
