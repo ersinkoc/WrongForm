@@ -1,5 +1,7 @@
 import { v } from '@oxog/vld'
 
+import type { ScimInputError, ScimUserChange } from '@wrongform/plugin-sdk'
+
 export const scimUrns = {
   user: 'urn:ietf:params:scim:schemas:core:2.0:User',
   group: 'urn:ietf:params:scim:schemas:core:2.0:Group',
@@ -8,9 +10,8 @@ export const scimUrns = {
   error: 'urn:ietf:params:scim:api:messages:2.0:Error',
 } as const
 
-type ScimType = 'invalidFilter' | 'invalidSyntax' | 'invalidPath' | 'invalidValue' | 'mutability' | 'noTarget'
 export class ScimRequestError extends Error {
-  constructor(readonly scimType: ScimType, detail: string) {
+  constructor(readonly scimType: ScimInputError, detail: string) {
     super(detail)
   }
 
@@ -86,13 +87,11 @@ export function parseScimList(parameters: URLSearchParams, attribute: 'userName'
   }
 }
 
-type UserChange = { readonly field: 'active'; readonly value: boolean } |
-  { readonly field: 'displayName' | 'externalId'; readonly value: string | null }
 const userChanges = v.strictObject({
   active: v.boolean().exactOptional(), displayName: display.exactOptional(), externalId: external.exactOptional(),
 })
 
-function userChange({ op, path, value }: PatchInput): UserChange[] {
+function userChange({ op, path, value }: PatchInput): ScimUserChange[] {
   switch (path?.toLowerCase()) {
     case 'active':
       if (op === 'remove') throw new ScimRequestError('mutability', 'User status must be set to true or false')
@@ -104,7 +103,7 @@ function userChange({ op, path, value }: PatchInput): UserChange[] {
     case undefined: {
       if (op === 'remove') throw new ScimRequestError('noTarget', 'A remove operation requires a path')
       const data = validated(userChanges, value)
-      const changes: UserChange[] = []
+      const changes: ScimUserChange[] = []
       if (data.active !== undefined) changes.push({ field: 'active', value: data.active })
       if (data.displayName !== undefined) changes.push({ field: 'displayName', value: data.displayName })
       if (data.externalId !== undefined) changes.push({ field: 'externalId', value: data.externalId })
@@ -116,7 +115,7 @@ function userChange({ op, path, value }: PatchInput): UserChange[] {
   }
 }
 
-export function parseScimUserPatch(input: unknown): readonly UserChange[] {
+export function parseScimUserPatch(input: unknown): readonly ScimUserChange[] {
   return validated(patchSchema, input).Operations.flatMap(userChange)
 }
 

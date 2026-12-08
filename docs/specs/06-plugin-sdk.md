@@ -720,3 +720,5 @@ export default defineServer(ctx => {
 ```
 
 SCIM dizin sağlayıcısı `kind: 'provisioning'` kullanır. Sağlayıcı kaydı yalnız `identity:scim` yetkisi onaylanmış çekirdek eklentilerde açılır. Keşif, sunucunun etkin kaynak kümesini alır. Kullanıcı ve kuruluş verilerine doğrudan erişim vermez. Bkz. [ADR 0858](../adr/0858-scim-discovery.md).
+
+SCIM sağlayıcısının `users` protokolü kullanıcı isteğini tiplendirir ve kurulumun sunduğu kayıtları SCIM JSON biçimine getirir. Girdi hataları SCIM türü ve genel mesaj taşır. Protokol, SQL işlemi veya oturum belirteci almaz. Bkz. [ADR 0864](../adr/0864-scim-user-provider-sdk.md).

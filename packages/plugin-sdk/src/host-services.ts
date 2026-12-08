@@ -165,7 +165,47 @@ export interface SamlProvider {
 export type ScimResource = 'User' | 'Group'
 export type ScimDiscoveryCollection = 'ServiceProviderConfig' | 'ResourceTypes' | 'Schemas'
 
+export type ScimInputError = 'invalidFilter' | 'invalidSyntax' | 'invalidPath' | 'invalidValue' | 'mutability' | 'noTarget'
+export type ScimInput<Value> = { readonly ok: true; readonly value: Value }
+  | { readonly ok: false; readonly type: ScimInputError; readonly detail: string }
+
+export interface ScimUserInput {
+  readonly userName: string
+  readonly active: boolean
+  readonly displayName?: string
+  readonly externalId?: string
+}
+
+export type ScimUserChange = { readonly field: 'active'; readonly value: boolean }
+  | { readonly field: 'displayName' | 'externalId'; readonly value: string | null }
+
+export interface ScimUserRecord {
+  readonly id: string
+  readonly userName: string
+  readonly active: boolean
+  readonly displayName: string | null
+  readonly externalId: string | null
+  readonly createdAt: Date
+  readonly updatedAt: Date
+}
+
+export interface ScimPageQuery {
+  readonly startIndex: number
+  readonly count: number
+  readonly filter: string | null
+}
+
+export interface ScimUserProtocol {
+  readList(parameters: URLSearchParams): ScimInput<ScimPageQuery>
+  readUser(input: unknown): ScimInput<ScimUserInput>
+  readPatch(input: unknown): ScimInput<readonly ScimUserChange[]>
+  writeUser(record: ScimUserRecord, base: string): Readonly<Record<string, unknown>>
+  writeList(page: { readonly items: readonly ScimUserRecord[]; readonly totalResults: number; readonly startIndex: number },
+    base: string): Readonly<Record<string, unknown>>
+}
+
 export interface ScimDiscovery {
+  readonly users?: ScimUserProtocol
   read(options: {
     readonly base: string
     readonly collection: ScimDiscoveryCollection

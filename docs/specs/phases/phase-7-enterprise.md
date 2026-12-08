@@ -361,6 +361,13 @@ core.legal_holds (
 - Dosyalar: SCIM kullanıcı sorgusu ve PostgreSQL testi
 - Kabul kriterleri: Yalnız aynı kuruluşun açık dizin kayıtları sayılır. Devre dışı kullanıcı etkin değil olarak görünür. Kullanıcı adına eşitlik filtresi, boş sayfa ve yalnız toplam isteği çalışır.
 
+### P7-T03k — SCIM kullanıcı protokolünü SDK üzerinden sun
+- [x] Durum
+- Bağımlılık: P7-T03c, P7-T03f
+- Referans: §2.1, 06 SDK, 07 API, ADR 0864
+- Dosyalar: eklenti SDK'sı ve SCIM kullanıcı protokolü
+- Kabul kriterleri: Eklenti kullanıcı girdisini, PATCH ve liste seçeneğini doğrulanmış tip olarak verir. Kullanıcı kaydı ve sayfa RFC 7643/7644 zarfı, konum ve tarih alanlarıyla oluşturulur. Geçersiz girdi yapılandırılmış SCIM hatası döndürür.
+
 ### P7-T04 — `auth-passkey`
 - [x] Durum
 - Bağımlılık: Faz 6
