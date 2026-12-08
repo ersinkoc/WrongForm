@@ -9,6 +9,7 @@ import type { LoginMethod } from './audit.js'
 import { createSessionTokens } from './session-tokens.js'
 import { activeFederatedSessionScope, isFederatedLogin, unscopedLoginMethod } from './federated-session-scope.js'
 import type { FederatedLoginMethod } from './federated-session-scope.js'
+import { accountSessionId, ownSessionRow, ownSessionScope, ownSessionsPageInput } from './own-sessions.js'
 import { hasActiveTotp } from './session-policy.js'
 
 export const sessionTtlSchema = v.number().int().positive().max(Number.MAX_SAFE_INTEGER)
@@ -64,6 +65,8 @@ export interface IdentitySessions {
   totpEnrolled(token: string): Promise<boolean | null>
   totpStatus(token: string): Promise<{ readonly enrolled: boolean; readonly removable: boolean } | null>
   profile(userId: string): Promise<AccountProfile | null>
+  listOwnSessions(token: string, page: v.infer<typeof ownSessionsPageInput>): Promise<readonly v.infer<typeof ownSessionRow>[]>
+  revokeOwnSession(proof: SessionProof, id: string): Promise<void>
   switchTenant(proof: SessionProof, tenantId: string): Promise<void>
   logout(proof: SessionProof): Promise<void>
   revoke(token: string): Promise<boolean>
@@ -166,10 +169,18 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
     return row ? readSession(row, csrf(token)) : null
   }
 
-  async function withSessionProof({ token, csrfToken }: SessionProof, run: (sql: SqlExecutor, session: AdminSession) => Promise<void>) {
+  async function withSessionProof({ token, csrfToken }: SessionProof,
+    run: (sql: SqlExecutor, session: AdminSession) => Promise<void>, lockAccount = false) {
     if (!valid(token)) throw new WfError('auth.unauthenticated', 'Authentication is required')
     if (!matchesCsrf(token, csrfToken)) throw new WfError('auth.csrf_invalid', 'The CSRF token is missing or invalid')
     return database.withPlatform('identity', async sql => {
+      if (lockAccount) {
+        const [account] = await sql.query(`
+          SELECT u.id FROM core.users u JOIN core.sessions s ON s.user_id = u.id
+          WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND u.status = 'active' FOR UPDATE OF u
+        `, [digest(token)])
+        if (!account) throw new WfError('auth.unauthenticated', 'Authentication is required')
+      }
       const session = await verifyInTransaction(sql, token)
       if (!session) throw new WfError('auth.unauthenticated', 'Authentication is required')
       await run(sql, session)
@@ -260,6 +271,35 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
     totpStatus,
     profile(userId) {
       return database.withPlatform('identity', sql => readAccountProfile(sql, userId))
+    },
+    async listOwnSessions(token, page) {
+      if (!valid(token)) throw new WfError('auth.unauthenticated', 'Authentication is required')
+      const { limit, after } = ownSessionsPageInput.parse(page)
+      return database.withPlatform('identity', async sql => {
+        const session = await verifyInTransaction(sql, token)
+        if (!session || session.mfaPending) throw new WfError('auth.unauthenticated', 'Authentication is required')
+        return v.array(ownSessionRow).parse(await sql.query(`
+          SELECT s.id, s.primary_method AS method, host(s.ip) AS ip, left(s.user_agent, 512) AS "userAgent",
+            s.created_at AS "createdAt", s.expires_at AS "expiresAt", s.id = $2 AS "current"
+          FROM core.sessions s WHERE ${ownSessionScope} AND ($3::text IS NULL OR s.id < $3)
+          ORDER BY s.id DESC LIMIT $4
+        `, [session.userId, session.id, after, limit + 1]))
+      })
+    },
+    revokeOwnSession(proof, id) {
+      const target = accountSessionId.parse(id)
+      return withSessionProof(proof, async (sql, session) => {
+        if (session.mfaPending) throw new WfError('auth.unauthenticated', 'Authentication is required')
+        if (session.id === target) throw new WfError('conflict.current_session', 'Sign out to close the current session')
+        const [revoked] = await sql.query(`
+          UPDATE core.sessions s SET revoked_at = clock_timestamp()
+          WHERE ${ownSessionScope} AND s.id = $3 RETURNING s.id
+        `, [session.userId, session.id, target])
+        if (revoked) await writeIdentityAudit(sql, {
+          actorUserId: session.userId, subject: { type: 'session', id: target },
+          action: 'auth.session.revoked', data: { reason: 'account' },
+        })
+      }, true)
     },
     switchTenant(proof, tenantId) {
       return withSessionProof(proof, async (sql, session) => {

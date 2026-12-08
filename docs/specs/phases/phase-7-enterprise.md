@@ -356,6 +356,13 @@ core.legal_holds (
 - İş: politika modeli ve UI, domain sahiplenme, SSO zorunluluğu, MFA politikası, IP allowlist, oturum listesi/iptali, şifre politikası ve yerel ihlal listesi.
 - Kabul kriterleri: Allowlist dışı IP'den admin girişi reddedilir, public form çalışmaya devam eder.
 
+### P7-T05a — Hesabın açık oturumlarını listele ve uzaktan kapat
+- [x] Durum
+- Bağımlılık: P7-T01, P7-T04
+- Referans: §2.2, 07 API, ADR 0852
+- Dosyalar: çekirdek oturum yönetimi, hesap API'si ve gerçek PostgreSQL testi
+- Kabul kriterleri: Hesap kendi etkin oturumlarını sayfalayabilir ve diğer oturumunu iptal edebilir. Geçerli oturum açık kalır. Kuruluş sağlayıcı oturumu yalnız kendi sağlayıcı, revizyon ve kuruluş kapsamını yönetebilir.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [ ] Durum
 - Bağımlılık: Faz 6

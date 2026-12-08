@@ -15,7 +15,7 @@ interface AuditData {
   'auth.mfa.failed': { stage: MfaStage }
   'auth.passkey.registered': Record<string, never>
   'auth.passkey.revoked': Record<string, never>
-  'auth.session.revoked': { reason: 'logout' | 'system' }
+  'auth.session.revoked': { reason: 'logout' | 'system' | 'account' }
   'auth.sessions.revoked': { reason: 'mfa-enrollment'; count: number }
   'auth.session.tenant_selected': { tenantId: string }
 }

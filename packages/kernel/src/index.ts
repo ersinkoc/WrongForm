@@ -76,6 +76,7 @@ export * from './security/envelope.js'
 export { TenantResponseKeyStore } from './security/response-key-store.js'
 export * from './security/secrets.js'
 export * from './identity/sessions.js'
+export { accountSessionId } from './identity/own-sessions.js'
 export { accountProfileSchema } from './identity/account-profile.js'
 export { tenantIdSchema } from './db/tenant.js'
 export { aiFormReview, aiFormReviewCategory, aiFormReviewField, aiFormReviewMessage, aiFormReviewRequest, aiFormReviewSeverity,

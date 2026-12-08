@@ -177,3 +177,34 @@ test('requires the session proof and locks the target membership before switchin
     null, null, null, { type: 'user', id: userId }, 'auth.session.revoked', 'session', sessionId, { reason: 'logout' },
   ])
 })
+
+test('lists only eligible active sessions and denies access without verified credentials', async () => {
+  const { sessions, query } = fixture()
+  await expect(sessions.listOwnSessions('invalid', { limit: 10, after: null })).rejects.toMatchObject({ code: 'auth.unauthenticated' })
+  expect(query).not.toHaveBeenCalled()
+  const token = randomBytes(32).toString('base64url')
+  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([{ ...row, mfa_required: true }])
+  await expect(sessions.listOwnSessions(token, { limit: 10, after: null })).rejects.toMatchObject({ code: 'auth.unauthenticated' })
+  const summary = { id: sessionId, method: 'password', ip: null, userAgent: 'Chromium', createdAt: expiry, expiresAt: expiry, current: true }
+  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row]).mockResolvedValueOnce([summary])
+  await expect(sessions.listOwnSessions(token, { limit: 10, after: null })).resolves.toEqual([summary])
+  expect(query.mock.lastCall?.[1]).toEqual([userId, sessionId, null, 11])
+})
+
+test('locks the account before remotely revoking a session and audits only a state change', async () => {
+  const { sessions, query } = fixture()
+  query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([row])
+  const session = await sessions.issue(userId, { mfaSatisfied: false })
+  const id = newId('ses')
+  await expect(sessions.revokeOwnSession({ ...session, csrfToken: 'invalid' }, id)).rejects.toMatchObject({ code: 'auth.csrf_invalid' })
+  query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row])
+  await expect(sessions.revokeOwnSession(session, sessionId)).rejects.toMatchObject({ code: 'conflict.current_session' })
+  expect(query.mock.calls[2]?.[0]).toContain('FOR UPDATE OF u')
+  query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([{ id }]).mockResolvedValueOnce([])
+  await expect(sessions.revokeOwnSession(session, id)).resolves.toBeUndefined()
+  expect(query.mock.lastCall?.[1]).toContain('auth.session.revoked')
+  query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row]).mockResolvedValueOnce([])
+  await expect(sessions.revokeOwnSession(session, id)).resolves.toBeUndefined()
+  expect(query.mock.lastCall?.[1]).toEqual([userId, sessionId, id])
+})

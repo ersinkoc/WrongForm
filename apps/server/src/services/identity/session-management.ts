@@ -1,14 +1,15 @@
-import { isFederatedLogin, WfError } from '@wrongform/kernel'
+import { accountSessionId, isFederatedLogin, WfError } from '@wrongform/kernel'
 import type { IdentitySessions, PermissionSet } from '@wrongform/kernel'
-import { meSchema, switchTenantSchema } from '../../api/schemas/identity.js'
+import { accountSessionsPage, meSchema, switchTenantSchema } from '../../api/schemas/identity.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { readUniqueCookie } from '../../http/security.js'
+import { page, pagination, paging } from '../tenancy/pagination.js'
 import { clearedSession, sessionProof } from './session-http.js'
 import type { SessionAuthenticatorOptions } from './session-http.js'
 
 interface SessionManagementOptions {
-  readonly sessions: Pick<IdentitySessions, 'verify' | 'profile' | 'switchTenant' | 'logout'>
+  readonly sessions: Pick<IdentitySessions, 'verify' | 'profile' | 'switchTenant' | 'logout' | 'listOwnSessions' | 'revokeOwnSession'>
   readonly resolvePermissions: SessionAuthenticatorOptions['resolvePermissions']
 }
 
@@ -44,6 +45,25 @@ export function createSessionManagementRoutes({ sessions, resolvePermissions }: 
           workspaces: permissions ? Object.fromEntries([...permissions.workspaces].map(([id, grants]) => [id, [...grants].sort()])) : {},
         },
       }, 200, noStore)
+    },
+  }, {
+    method: 'get', path: '/api/v1/me/sessions', operationId: 'listAccountSessions', summary: 'List active sessions for the current account',
+    parameters: paging, responses: { 200: { description: 'Active account session page', schema: accountSessionsPage } },
+    async handler({ request }) {
+      const token = readUniqueCookie(request, 'wf_session')
+      if (!token) throw new WfError('auth.unauthenticated', 'Authentication is required')
+      const options = pagination(request, 'account-sessions', accountSessionId)
+      const rows = await sessions.listOwnSessions(token, options)
+      const items = rows.map(row => ({ ...row, createdAt: row.createdAt.toISOString(), expiresAt: row.expiresAt.toISOString() }))
+      return jsonResponse(page('account-sessions', items, options.limit), 200, noStore)
+    },
+  }, {
+    method: 'delete', path: '/api/v1/me/sessions/{id}', operationId: 'revokeAccountSession', summary: 'Revoke another session for the current account',
+    parameters: [{ name: 'id', in: 'path', required: true, schema: accountSessionId }],
+    responses: { 204: { description: 'The other session is closed' } },
+    async handler({ request, params }) {
+      await sessions.revokeOwnSession(sessionProof(request), accountSessionId.parse(params.id))
+      return new Response(null, { status: 204, headers: noStore })
     },
   }, jsonBodyRoute({
     method: 'post', path: '/api/v1/session/switch-tenant', operationId: 'switchSessionTenant', summary: 'Select a tenant for this session',

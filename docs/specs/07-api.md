@@ -168,6 +168,8 @@ Tenant değiştirmek, geçerli bir tenant kimliği ve hedefte aktif üyelik gere
 
 `POST /api/v1/tenant/saml-provider-metadata` bir `{ source: "xml", xml }` ya da `{ source: "url", url }` isteğinden sağlayıcı ayarı taslağı üretir. Uzak kaynak genel HTTPS adresiyle, yönlendirme izlemeden ve en çok 512 KiB içerikle okunur. Yanıtta `idpEntityId`, `entryPoint` ve `certificates` bulunur. Bkz. [ADR 0847](../adr/0847-saml-identity-provider-metadata.md).
 
+`GET /api/v1/me/sessions` hesabın geçerli oturumlarını sayfalar. Kayıtlar kimlik, yöntem, ilk bağlantı IP'si, kısaltılmış tarayıcı bilgisi, başlangıç, bitiş ve geçerli oturum işaretini taşır. `DELETE /api/v1/me/sessions/{id}` aynı hesabın başka bir oturumunu CSRF denetimiyle iptal eder. Bulunmayan, kapanmış veya başka hesaba ait kayıt için aynı 204 yanıtı verilir. Geçerli oturumu kapatmak için çıkış ucu kullanılır. OIDC ve SAML oturumları yalnız aynı kuruluş, sağlayıcı ve sağlayıcı revizyonundaki kayıtları yönetir. Bkz. [ADR 0852](../adr/0852-account-session-management.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |
