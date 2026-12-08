@@ -1,0 +1,133 @@
+import { createHash, generateKeyPairSync, sign } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { v } from '@oxog/vld'
+import { createIdentitySessions, createRateLimiter, createWrongformKernel, newId, runCoreMigrations, SecretKeyRing, SecretStore } from '@wrongform/kernel'
+import { createHttpApp, createOidcLoginRoutes, createSessionManagementRoutes } from '@wrongform/server'
+import { expect, test } from 'vitest'
+import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { installAuthPlugins, oidcInstallation, readIdentityCookies } from './identity-test-fixture.js'
+import { withTestDatabase } from './test-database.js'
+
+const publicUrl = 'https://forms.example.test'
+const issuer = 'https://identity.example.test'
+const clientId = 'wrongform'
+const clientSecret = 'fixturesecret'
+const metadata = {
+  issuer, authorization_endpoint: issuer + '/authorize', token_endpoint: issuer + '/token', jwks_uri: issuer + '/jwks',
+  response_types_supported: ['code'], id_token_signing_alg_values_supported: ['RS256'], code_challenge_methods_supported: ['S256'],
+}
+
+function signedProvider() {
+  const keys = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const codes = new Map<string, { nonce: string; challenge: string; groups: string[] }>()
+  function code(authorization: URL, groups: string[]) {
+    const value = newId('req')
+    const nonce = authorization.searchParams.get('nonce') ?? expect.unreachable('Expected nonce')
+    const challenge = authorization.searchParams.get('code_challenge') ?? expect.unreachable('Expected PKCE challenge')
+    codes.set(value, { nonce, challenge, groups })
+    return value
+  }
+  async function fetch(url: string, init?: RequestInit) {
+    expect(init?.redirect).toBe('error')
+    if (url === issuer + '/.well-known/openid-configuration') return Response.json(metadata)
+    if (url === issuer + '/jwks') return Response.json({ keys: [{ ...keys.publicKey.export({ format: 'jwk' }), kid: 'fixture', alg: 'RS256' }] })
+    if (url === issuer + '/token') {
+      expect(new Headers(init?.headers).get('authorization')).toBe('Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64'))
+      const body = new URLSearchParams(init?.body?.toString())
+      const ticket = codes.get(body.get('code') ?? '') ?? expect.unreachable('Expected an issued code')
+      const verifier = body.get('code_verifier') ?? expect.unreachable('Expected PKCE verifier')
+      expect(createHash('sha256').update(verifier).digest('base64url')).toBe(ticket.challenge)
+      const now = Math.floor(Date.now() / 1000)
+      const claims = { iss: issuer, sub: 'provider-user', aud: clientId, iat: now, exp: now + 60,
+        nonce: ticket.nonce, email: 'oidc-new@example.org', email_verified: true, name: 'SSO member', groups: ticket.groups }
+      const jwt = [{ alg: 'RS256', kid: 'fixture' }, claims].map(value => Buffer.from(JSON.stringify(value)).toString('base64url')).join('.')
+      return Response.json({ access_token: 'fixture-access', id_token: jwt + '.' + sign('sha256', Buffer.from(jwt), keys.privateKey).toString('base64url'), token_type: 'Bearer' })
+    }
+    return expect.unreachable('Unexpected identity provider request')
+  }
+  return { code, fetch }
+}
+
+const authorizationLink = v.strictObject({ authorizationUrl: v.string() })
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into an organization through the installed OIDC plugin and updates its claims on the next login', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const masterKey = Buffer.alloc(32, 158)
+    const { database, tenantId, roleId } = await seedRealtimeForm(pool, masterKey)
+    const viewerId = newId('rol')
+    const providerId = newId('oid')
+    const directory = await mkdtemp(join(tmpdir(), 'wf-oidc-login-'))
+    try {
+      await installAuthPlugins(directory, [oidcInstallation])
+      const kernel = await createWrongformKernel({ directory, database, plugins: [oidcInstallation],
+        corePackages: new Map([[oidcInstallation.id, oidcInstallation.package]]), hookLogger: { warn() {}, error() {} } })
+      try {
+        expect(kernel.plugins.status('auth-oidc')?.state).toBe('ready')
+        const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected tenant authorization')
+        const sessions = createIdentitySessions(database, { masterKey })
+        const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
+        const secrets = new SecretStore(database, secretKeys)
+        const fixture = signedProvider()
+        const app = createHttpApp({
+          version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+          security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: [
+            ...createOidcLoginRoutes({ publicUrl, database, kernel, sessions, secrets, secretKeys, publicFetch(hosts) {
+              expect(hosts).toEqual(['identity.example.test'])
+              return fixture.fetch
+            } }), ...createSessionManagementRoutes({ sessions, resolvePermissions }),
+          ],
+        })
+        const base = publicUrl + '/api/v1/auth/oidc'
+        const discovery = () => app.fetch(new Request(base + '/providers?tenant=realtime-test'))
+        await expect((await discovery()).json()).resolves.toEqual({ providers: [] })
+        await pool.query(`INSERT INTO core.roles (id, tenant_id, key, name, permissions) VALUES ($1,$2,'viewer','Viewer',ARRAY['forms:read'])`, [viewerId, tenantId])
+        const mapping = { source: 'group', attribute: 'groups', rules: [{ equals: 'edit', roleKey: 'editor' }], defaultRoleKey: 'viewer', syncOnLogin: true }
+        await pool.query(`INSERT INTO core.oidc_providers (id, tenant_id, name, issuer, client_id, scopes, trusted_origins, claim_mapping, enabled)
+          VALUES ($1,$2,'Fixture SSO',$3,$4,ARRAY['email'],'{}',$5,true)`, [providerId, tenantId, issuer + '/', clientId, mapping])
+        await secrets.put({ tenantId, owner: 'auth-oidc', name: providerId }, clientSecret)
+        await expect((await discovery()).json()).resolves.toEqual({ providers: [{ id: providerId, name: 'Fixture SSO' }] })
+        function start(origin = publicUrl, returnTo = '/admin/forms') {
+          return app.fetch(new Request(`${base}/${providerId}/start`, {
+            method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ tenant: 'realtime-test', returnTo }),
+          }))
+        }
+        expect((await start('https://other.example.test')).status).toBe(403)
+        expect((await start(publicUrl, 'https://other.example.test')).status).toBe(422)
+        async function authorization(groups: string[]) {
+          const response = await start()
+          const text = await response.text()
+          expect(response.status, text).toBe(200)
+          const target = new URL(authorizationLink.parse(JSON.parse(text)).authorizationUrl)
+          const browser = response.headers.getSetCookie()[0] ?? expect.unreachable('Expected browser proof')
+          expect(browser).toMatch(/; Secure; HttpOnly; SameSite=Lax$/u)
+          const callback = new URL(target.searchParams.get('redirect_uri') ?? expect.unreachable('Expected callback URL'))
+          callback.search = new URLSearchParams({ state: target.searchParams.get('state') ?? '', code: fixture.code(target, groups) }).toString()
+          return (cookie = browser.split(';', 1)[0] ?? '') => app.fetch(new Request(callback, { headers: { cookie } }))
+        }
+        const finish = await authorization(['edit'])
+        expect((await finish('')).status).toBe(401)
+        const first = await finish()
+        expect(first.status, await first.clone().text()).toBe(303)
+        expect(first.headers.get('location')).toBe('/admin/forms')
+        const firstSession = readIdentityCookies(first)
+        expect((await finish()).status).toBe(401)
+        const profile = await app.fetch(new Request(publicUrl + '/api/v1/me', { headers: { cookie: firstSession.cookie } }))
+        expect(profile.status).toBe(200)
+        expect(await profile.json()).toMatchObject({ activeTenantId: tenantId, memberships: [{ tenantId, roleId }] })
+        const next = await (await authorization([]))()
+        expect(next.headers.get('location')).toBe('/admin/forms')
+        const secondSession = readIdentityCookies(next)
+        const updated = await app.fetch(new Request(publicUrl + '/api/v1/me', { headers: { cookie: secondSession.cookie } }))
+        expect(await updated.json()).toMatchObject({ activeTenantId: tenantId, memberships: [{ tenantId, roleId: viewerId }] })
+        const stale = await authorization(['edit'])
+        await pool.query('UPDATE core.oidc_providers SET revision = revision + 1 WHERE tenant_id = $1 AND id = $2', [tenantId, providerId])
+        expect((await stale()).status).toBe(401)
+        const expired = await app.fetch(new Request(publicUrl + '/api/v1/me', { headers: { cookie: secondSession.cookie } }))
+        expect(expired.status).toBe(401)
+      } finally { await kernel.stop() }
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+}, 20_000)

@@ -104,6 +104,9 @@ Yönetim dağıtımı açıkken kurulum adresinin `GET /` yolu herkese açık an
 | `GET /api/v1/auth/oidc/:providerId/start`, `/callback` | — | Faz 7 |
 | `GET/POST /api/v1/tenant/oidc-providers`, `GET/PATCH /api/v1/tenant/oidc-providers/:id` | `tenant:manage` ve yönetim oturumu | Sağlayıcı yapılandırması ve istemci sırrının değiştirilmesi |
 | `POST /api/v1/auth/saml/:providerId/acs`, `GET .../metadata` | — | Faz 7 |
+| `GET /api/v1/auth/oidc/providers?tenant=:slug` | anonim | Kuruluşun etkin sağlayıcı adları ve kimlikleri |
+| `POST /api/v1/auth/oidc/:id/start` | anonim + kurulum origin'i | `{ tenant, returnTo }` → `{ authorizationUrl }` ve kısa süreli HttpOnly tarayıcı kanıtı |
+| `GET /api/v1/auth/oidc/:id/callback` | tarayıcı kanıtı ve OIDC kodu | Kuruluş oturumu cookie'leri ve `303` uygulama yönlendirmesi |
 | `GET /api/v1/me` | oturum | Kullanıcı, üyelikler, aktif tenant, çözülmüş izinler |
 | `POST /api/v1/session/switch-tenant` | oturum + CSRF | `{ tenantId }` → 204 |
 | `GET /api/v1/me/totp` | yönetim oturumu | `{ enrolled: boolean, available: boolean }` |

@@ -13,14 +13,14 @@ const bindingSchema = v.strictObject({
   providerRevision: v.string().regex(/^[1-9][0-9]{0,18}$/u).refine(value => BigInt(value) <= 9_223_372_036_854_775_807n, 'Expected a provider revision.'),
 })
 const redirectBase = 'https://wrongform.invalid'
-const adminDestination = v.string().max(2048).refine(value => {
+export const oidcAdminDestination = v.string().max(2048).refine(value => {
   const parsed = URL.parse(value, redirectBase)
   return /^\/admin(?:[/?]|$)/u.test(value) && !value.includes('\\') && parsed?.origin === redirectBase && parsed.hash === '' &&
     (parsed.pathname === '/admin' || parsed.pathname.startsWith('/admin/'))
 }, 'Expected a destination inside the administration interface.')
-const startSchema = bindingSchema.extend({ returnTo: adminDestination })
+const startSchema = bindingSchema.extend({ returnTo: oidcAdminDestination })
 const consumed = v.strictObject({
-  nonce: opaqueTokenSchema, verifier: v.instanceof(Uint8Array), keyVersion: v.number().int().positive(), returnTo: adminDestination,
+  nonce: opaqueTokenSchema, verifier: v.instanceof(Uint8Array), keyVersion: v.number().int().positive(), returnTo: oidcAdminDestination,
 })
 type Binding = v.infer<typeof bindingSchema>
 

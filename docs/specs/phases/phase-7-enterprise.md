@@ -185,6 +185,13 @@ core.legal_holds (
 - Dosyalar: kuruluş üyelik eşlemesi, workspace grant migration ve PostgreSQL testi
 - Kabul kriterleri: İlk kabul boş koltuk gerektirir. Bekleyen davet ve kaldırılmış üyelik SSO ile etkinleştirilmez. Senkronizasyon açıkken yerel rol ve OIDC çalışma alanı izinleri yenilenir. Elle verilen izinler ve son etkin sahip korunur.
 
+### P7-T01h — Kuruluş SSO yönlendirmesini ve geri çağrısını bağla
+- [x] Durum
+- Bağımlılık: P7-T01b, P7-T01c, P7-T01e, P7-T01f, P7-T01g
+- Referans: §2.1, 07 API, ADR 0823
+- Dosyalar: kuruluş SSO keşif, başlangıç ve geri çağrı uçları, PostgreSQL bütünleşme testi
+- Kabul kriterleri: Yalnız etkin sağlayıcılar listelenir. Başlangıç ve geri çağrı kurulumun giriş adresinde çalışır. İmzalı kimlik, tarayıcı kanıtı, sağlayıcı revizyonu ve yerel üyelik tamamlanmadan oturum oluşmaz. Başarılı giriş aynı kuruluşla ve güvenli dönüş yoluyla açılır.
+
 ### P7-T02 — `auth-saml`
 - [ ] Durum
 - Bağımlılık: P7-T01

@@ -102,7 +102,7 @@ export { createOpaqueToken, digestOpaqueToken, opaqueTokenSchema } from './ident
 export { createPasskeyChallenges } from './identity/passkey-challenges.js'
 export { federatedRoleMappingSchema, resolveFederatedRoleMapping } from './identity/federation-role-mapping.js'
 export type { FederatedRoleMapping } from './identity/federation-role-mapping.js'
-export { createOidcLoginStates, oidcStateTenant } from './identity/oidc-login-states.js'
+export { createOidcLoginStates, oidcAdminDestination, oidcStateTenant } from './identity/oidc-login-states.js'
 export type { PasskeyChallengeScope } from './identity/passkey-challenges.js'
 export { findPasskeyCredential, listPasskeyAuthenticatorIds, listPasskeyCredentials, recordPasskeyUse,
   registerPasskeyCredential, revokePasskeyCredential } from './identity/passkey-credentials.js'

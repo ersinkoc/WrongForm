@@ -1,0 +1,190 @@
+import { v } from '@oxog/vld'
+import { createOidcLoginStates, createSafeFetch, federatedRoleMappingSchema, oidcAdminDestination, oidcStateTenant, tenantIdSchema, WfError } from '@wrongform/kernel'
+import type { DatabasePools, IdentitySessions, SecretKeyRing, SecretStore, WrongformKernel } from '@wrongform/kernel'
+import { slugSchema } from '../../api/schemas/platform-tenancy.js'
+import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
+import type { HttpRequest, HttpRoute } from '../../http/route.js'
+import { readUniqueCookie } from '../../http/security.js'
+import { associateOidcAccount } from './oidc-account.js'
+import { applyOidcMembership } from './oidc-membership.js'
+import { sessionCookies } from './session-http.js'
+
+const base = '/api/v1/auth/oidc'
+const providerId = v.string().regex(/^oid_[0-9A-HJKMNP-TV-Z]{26}$/u)
+const idParameter = { in: 'path', name: 'id', required: true, schema: providerId } as const
+const tenantParameter = { in: 'query', name: 'tenant', required: true, schema: slugSchema } as const
+const listedProvider = v.strictObject({ id: providerId, name: v.string() })
+const listedProviders = v.strictObject({ providers: v.array(listedProvider) })
+const startBody = v.strictObject({ tenant: slugSchema, returnTo: oidcAdminDestination })
+const startResult = v.strictObject({ authorizationUrl: v.string() })
+const configRow = v.strictObject({
+  issuer: v.string(), clientId: v.string(), scopes: v.array(v.string()), trustedOrigins: v.array(v.string()),
+  providerRevision: v.string(), claimMapping: federatedRoleMappingSchema, tenantSlug: slugSchema,
+})
+const noStore = { 'Cache-Control': 'no-store' }
+const proofCookie = 'wf_oidc'
+const providerName = 'auth-oidc/oidc'
+
+interface OidcLoginOptions {
+  readonly publicUrl: string
+  readonly database: Pick<DatabasePools, 'withPlatform' | 'withTenant'>
+  readonly kernel: Pick<WrongformKernel, 'plugins' | 'registries' | 'events' | 'requests'>
+  readonly secrets: Pick<SecretStore, 'getWithin'>
+  readonly secretKeys: Pick<SecretKeyRing, 'encrypt' | 'decrypt'>
+  readonly sessions: Pick<IdentitySessions, 'issueAfterOidc' | 'recordLoginFailure'>
+  readonly publicFetch?: typeof createSafeFetch
+}
+
+function invalidState(): never {
+  throw new WfError('auth.invalid_oidc_state', 'The organization sign-in request could not be verified')
+}
+
+function configuredProvider(kernel: OidcLoginOptions['kernel']) {
+  const provider = kernel.registries.authProviders.get(providerName)
+  return provider?.oidc && kernel.plugins.status(provider.pluginId)?.state === 'ready' ? provider.oidc : null
+}
+
+function ipLimit(namespace: 'oidc-providers-ip' | 'oidc-start-ip' | 'oidc-callback-ip') {
+  return ({ clientIp }: HttpRequest) => ({ namespace, subject: clientIp ?? 'unavailable', limit: 50, windowMs: 15 * 60_000 })
+}
+
+function browserCookie(id: string, value: string, maxAge: number) {
+  return `${proofCookie}=${value}; Path=${base}/${id}/callback; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Lax`
+}
+
+function providerOrigins(issuer: string, trustedOrigins: readonly string[]) {
+  return new Set([new URL(issuer).origin, ...trustedOrigins])
+}
+
+function allowDestination(target: URL, allowed: ReadonlySet<string>) {
+  return target.protocol === 'https:' && !target.username && !target.password && !target.hash && allowed.has(target.origin)
+}
+
+function connection(allowed: ReadonlySet<string>, publicFetch: typeof createSafeFetch) {
+  const fetch = publicFetch([...allowed].map(origin => new URL(origin).hostname.replace(/^\[|\]$/gu, '')), { maximumBytes: 512 * 1024 })
+  return (target: URL, init: RequestInit) => {
+    if (!allowDestination(target, allowed)) throw new WfError('network.host_denied', 'The identity provider’s endpoint is unavailable')
+    return fetch(target.href, { ...init, redirect: 'error', timeoutMs: 8_000 })
+  }
+}
+
+function signInRedirect(id: string, location: string, credentials: readonly string[] = []) {
+  const headers = new Headers({ ...noStore, Location: location })
+  headers.append('Set-Cookie', browserCookie(id, '', 0))
+  for (const cookie of credentials) headers.append('Set-Cookie', cookie)
+  return new Response(null, { status: 303, headers })
+}
+
+export function createOidcLoginRoutes({ publicUrl, database, kernel, secretKeys, secrets, sessions, publicFetch = createSafeFetch }: OidcLoginOptions): readonly HttpRoute[] {
+  const canonical = new URL(publicUrl)
+  const usable = canonical.protocol === 'https:' || (canonical.protocol === 'http:' && canonical.hostname === 'localhost')
+  const states = createOidcLoginStates(database, secretKeys)
+  const outbox = kernel.events.outbox
+
+  function onManagementHost(event: HttpRequest) {
+    return usable && !event.customDomain && new URL(event.request.url).host === canonical.host
+  }
+
+  function requireProvider(event: HttpRequest) {
+    if (!onManagementHost(event)) throw new WfError('http.not_found', 'Organization sign-in is unavailable on this address')
+    const provider = configuredProvider(kernel)
+    if (!provider) throw new WfError('plugin.unavailable', 'Organization sign-in is currently unavailable')
+    return provider
+  }
+
+  async function findTenant(slug: string) {
+    const [row] = await database.withPlatform('identity', tx => tx.query(
+      `SELECT id FROM core.tenants WHERE slug = $1 AND status = 'active'`, [slug],
+    ))
+    return tenantIdSchema.safeParse(row?.id)
+  }
+
+  function loadConfiguration(tenantId: string, id: string) {
+    return database.withTenant(tenantId, async tx => {
+      const [row] = await tx.query(`
+        SELECT p.issuer, p.client_id AS "clientId", p.scopes, p.trusted_origins AS "trustedOrigins",
+          p.claim_mapping AS "claimMapping", p.revision::text AS "providerRevision", t.slug AS "tenantSlug"
+        FROM core.oidc_providers p JOIN core.tenants t ON t.id = p.tenant_id
+        WHERE p.tenant_id = $1 AND p.id = $2 AND p.enabled AND t.status = 'active' FOR SHARE OF p
+      `, [tenantId, id])
+      if (!row) invalidState()
+      const clientSecret = await secrets.getWithin(tx, { tenantId, owner: 'auth-oidc', name: id })
+      if (!clientSecret) invalidState()
+      const { providerRevision, claimMapping, tenantSlug, ...settings } = configRow.parse(row)
+      return { binding: { tenantId, providerId: id, providerRevision }, claimMapping, tenantSlug,
+        allowed: providerOrigins(settings.issuer, settings.trustedOrigins),
+        client: { ...settings, clientSecret, redirectUri: new URL(`${base}/${id}/callback`, canonical).href } }
+    })
+  }
+
+  return [{
+    method: 'get', path: `${base}/providers`, operationId: 'listSignInOidcProviders', summary: 'List an organization’s sign-in providers',
+    rateLimit: ipLimit('oidc-providers-ip'), parameters: [tenantParameter], responses: { 200: { description: 'Enabled providers', schema: listedProviders } },
+    async handler(event) {
+      const slug = slugSchema.parse(new URL(event.request.url).searchParams.get('tenant'))
+      const tenant = configuredProvider(kernel) && onManagementHost(event) ? await findTenant(slug) : null
+      const rows = tenant?.success ? await database.withTenant(tenant.data, tx => tx.query(`
+        SELECT p.id, p.name FROM core.oidc_providers p JOIN core.tenants t ON t.id = p.tenant_id
+        WHERE p.tenant_id = $1 AND p.enabled AND t.status = 'active' ORDER BY p.name, p.id LIMIT 30
+      `, [tenant.data])) : []
+      return jsonResponse({ providers: rows.map(row => listedProvider.parse(row)) }, 200, noStore)
+    },
+  }, jsonBodyRoute({
+    method: 'post', path: `${base}/{id}/start`, operationId: 'startOidcSignIn', summary: 'Start organization sign-in',
+    rateLimit: ipLimit('oidc-start-ip'), parameters: [idParameter], body: startBody, maxBodyBytes: 4_096,
+    responses: { 200: { description: 'Identity provider authorization URL', schema: startResult } },
+  }, async (event, input) => {
+    const provider = requireProvider(event)
+    if (event.request.headers.get('origin') !== canonical.origin) throw new WfError('auth.forbidden', 'Sign in from the installation address')
+    const id = providerId.parse(event.params.id)
+    const tenant = await findTenant(input.tenant)
+    if (!tenant.success) invalidState()
+    const { binding, client, allowed } = await loadConfiguration(tenant.data, id)
+    const proof = await states.issue({ ...binding, returnTo: input.returnTo })
+    let target: URL
+    try { target = new URL(await provider.authorizationUrl(client, { state: proof.state, nonce: proof.nonce, codeChallenge: proof.codeChallenge },
+      connection(allowed, publicFetch))) }
+    catch { throw new WfError('plugin.unavailable', 'The identity provider is currently unavailable') }
+    if (!allowDestination(target, allowed)) invalidState()
+    return jsonResponse({ authorizationUrl: target.href }, 200, { ...noStore, 'Set-Cookie': browserCookie(id, proof.browserProof, 300) })
+  }), {
+    method: 'get', path: `${base}/{id}/callback`, operationId: 'finishOidcSignIn', summary: 'Finish organization sign-in',
+    rateLimit: ipLimit('oidc-callback-ip'), parameters: [idParameter, { in: 'query', name: 'state', required: true, schema: v.string() },
+      { in: 'query', name: 'code', required: false, schema: v.string() }],
+    responses: { 303: { description: 'Redirect to management or second factor verification' }, 401: { description: 'Invalid sign-in proof' } },
+    async handler(event) {
+      const provider = requireProvider(event)
+      const id = providerId.parse(event.params.id)
+      const callback = new URL(event.request.url)
+      const [state] = callback.searchParams.getAll('state')
+      const tenantId = state && oidcStateTenant(state)
+      const browserProof = readUniqueCookie(event.request, proofCookie)
+      if (!tenantId || !state || !browserProof || callback.searchParams.getAll('state').length !== 1) invalidState()
+      const { binding, client, allowed, claimMapping, tenantSlug } = await loadConfiguration(tenantId, id)
+      const proof = await states.consume(binding, state, browserProof)
+      const returnUrl = new URL(client.redirectUri)
+      returnUrl.search = callback.search
+      const identity = await provider.verifyCallback(client, { state, nonce: proof.nonce, codeVerifier: proof.codeVerifier, callbackUrl: returnUrl.href },
+        connection(allowed, publicFetch))
+      const context = kernel.requests.require()
+      const session = identity && outbox && configuredProvider(kernel) === provider
+        ? await database.withPlatform('identity', async tx => {
+          const user = await associateOidcAccount(tx, binding, identity)
+          const tenantTx = outbox.bind(tx, { tenantId, actor: { kind: 'user', id: user.id }, requestId: context.requestId, now: context.now })
+          await applyOidcMembership(tenantTx, tenantId, user.id, claimMapping, identity.claims)
+          return sessions.issueAfterOidc(tx, user.id, binding, { ip: event.clientIp, userAgent: event.request.headers.get('user-agent') })
+        }).catch((error: unknown) => {
+          if (error instanceof WfError && ['auth.invalid_credentials', 'auth.forbidden', 'auth.unauthenticated', 'quota.members',
+            'conflict.last_owner', 'tenant.suspended', 'tenant.not_found'].includes(error.code)) return null
+          throw error
+        }) : null
+      if (!session) {
+        await sessions.recordLoginFailure('oidc')
+        return signInRedirect(id, `/admin/login?${new URLSearchParams({ tenant: tenantSlug, returnTo: proof.returnTo, oidcError: '1' })}`)
+      }
+      const location = session.mfaPending
+        ? `/admin/login?${new URLSearchParams({ tenant: tenantSlug, returnTo: proof.returnTo, challengeId: session.id })}` : proof.returnTo
+      return signInRedirect(id, location, sessionCookies(session))
+    },
+  }]
+}

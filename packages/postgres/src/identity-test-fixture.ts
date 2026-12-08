@@ -8,7 +8,8 @@ import { expect } from 'vitest'
 export const passwordInstallation = { id: 'auth-password', package: '@wrongform/plugin-auth-password', version: '0.1.0', trust: 'core' } as const
 export const totpInstallation = { id: 'auth-totp', package: '@wrongform/plugin-auth-totp', version: '0.1.0', trust: 'core' } as const
 export const magicInstallation = { id: 'auth-magic-link', package: '@wrongform/plugin-auth-magic-link', version: '0.1.0', trust: 'core' } as const
-type Installation = typeof passwordInstallation | typeof totpInstallation | typeof magicInstallation
+export const oidcInstallation = { id: 'auth-oidc', package: '@wrongform/plugin-auth-oidc', version: '0.1.0', trust: 'core' } as const
+type Installation = typeof passwordInstallation | typeof totpInstallation | typeof magicInstallation | typeof oidcInstallation
 
 export function authenticatorCode(secret: string, counter: number): string {
   const bits = Array.from(secret, char => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(char).toString(2).padStart(5, '0')).join('')
@@ -19,6 +20,7 @@ export function authenticatorCode(secret: string, counter: number): string {
   return String((hash.readUInt32BE((hash.at(-1) ?? 0) & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0')
 }
 const approvals = {
+  'auth-oidc': ['identity:oidc'],
   'auth-password': ['identity:passwords'], 'auth-totp': ['identity:totp'], 'auth-magic-link': ['identity:magic-links', 'jobs', 'notify:send'],
 } as const
 
