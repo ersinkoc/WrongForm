@@ -900,11 +900,18 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Hassas e-posta içeren gerçek gönderim ve normal makbuz teslimi tamamlanır. Kaydedilen yanıt ve olayın dökümde yer aldığı doğrulanır. Hassas alanın işaretli değeri dökümde açık biçimde bulunmaz.
 
 ### P7-T06ac — Doğrulanmış hassas iletişim değerini katılımcı oturumunda şifrele
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T06q, P7-T06aa
 - Referans: §2.3, 03 kimlik modeli, ADR 0926
 - Dosyalar: katılımcı doğrulama ve oturum erişimi, yetkili yanıt düzenleme, şifreleme zarfı ve PostgreSQL testi
 - Kabul kriterleri: Hassas iletişim alanı doğrulanabilir ve geçerli katılımcı kanıtıyla kullanılabilir. PostgreSQL oturum kaydında değer açık bulunmaz. Yanıt düzenleyicisinin yetki denetimi sürer. Başka oturum, kanal veya kuruluş aynı zarfı açamaz.
+
+### P7-T06ad — Hassas doğrulanmış alıcıya iş akışı ve düzeltme bildirimini gönder
+- [ ] Durum
+- Bağımlılık: P7-T06ac, P7-T06k
+- Referans: §2.3, Faz 6 ve ADR 0926
+- Dosyalar: doğrulanmış alıcının arka plan teslimi ve PostgreSQL testi
+- Kabul kriterleri: Yetkili iş akışı veya düzeltme isteği doğrulanmış hassas adrese teslim edilir. Adres yönetim yanıtına, iş kuyruğu girdisine veya denetim kaydına açık yazılmaz.
 
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
@@ -1010,6 +1017,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Bağımlılık: P7-T09d, P7-T09f
 - Referans: §2.5, ADR 0924
 - Kabul kriterleri: Otomatik işlem yayımdaki süreyle kuruluş süresinin uzun olanını bekler. Kurulum üst sınırı yeni kuralları doğrular. Etkin kilit ve başlatılmış işlemlerin tutarlılığı korunur.
+
+### P7-T09ga — Otomatik saklama işinde kuruluş tabanını uygula
+- [ ] Durum
+- Bağımlılık: P7-T09d, P7-T09f
+- Referans: §2.5, 03 veri modeli, ADR 0924
+- Dosyalar: kuruluş saklama tabanı migration ve Drizzle modeli, otomatik yanıt saklama işçisi ve PostgreSQL testleri
+- Kabul kriterleri: Henüz başlamamış işlem form ve kuruluş sürelerinden uzun olanını bekler. Kuruluşlar ayrı davranır. Taban düşse bile form süresinden önce işlem başlamaz ve devam eden işlem özgün süreyi korur.
 
 ### P7-T10 — Tenant script'leri
 - [ ] Durum
@@ -1167,7 +1181,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Etkin tablo normal şekilde okunur ve yazılır. Ekleme, güncelleme ve kaldırma gölgeye aynı işlemde yansır. Eski kayıtlar kalıcı imleçten güvenle kopyalanabilir. İzinsiz uygulama rolü gölge tabloya erişemez.
 
 ### P7-T11da — Yanıt olayı gölgesini ve canlı yansıtmayı kur
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11b, P7-T11c
 - Referans: §2.7, 03 §12, ADR 0925
 - Dosyalar: çekirdek ilerleme kaydı, gölge hazırlama komutu ve gerçek PostgreSQL testi
