@@ -11,6 +11,7 @@ import { applyFederatedMembership } from './federated-membership.js'
 import { samlPublicPath, samlServiceProvider } from './saml-addresses.js'
 import { sessionCookies } from './session-http.js'
 import type { TenantNetworkPolicy } from './tenant-network.js'
+import { supportsFederatedSignIn } from './federated-origin.js'
 
 const base = samlPublicPath
 const idParameter = { in: 'path', name: 'id', required: true, schema: samlProviderIdSchema } as const
@@ -39,12 +40,12 @@ function invalidState(): never {
   throw new WfError('auth.invalid_saml_state', 'The organization sign-in request could not be verified')
 }
 
-function activeProvider(kernel: SamlLoginOptions['kernel']) {
+export function activeSamlProvider(kernel: Pick<WrongformKernel, 'plugins' | 'registries'>) {
   const provider = kernel.registries.authProviders.get('auth-saml/saml')
   return provider?.saml && kernel.plugins.status(provider.pluginId)?.state === 'ready' ? provider.saml : null
 }
 
-type SamlProvider = NonNullable<ReturnType<typeof activeProvider>>
+type SamlProvider = NonNullable<ReturnType<typeof activeSamlProvider>>
 type SamlIdentity = NonNullable<Awaited<ReturnType<SamlProvider['verify']>>>
 
 function ipLimit(namespace: 'saml-providers-ip' | 'saml-metadata-ip' | 'saml-start-ip' | 'saml-acs-ip') {
@@ -74,7 +75,7 @@ async function callbackForm(request: Request) {
 
 export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions, tenantNetwork }: SamlLoginOptions): readonly HttpRoute[] {
   const canonical = new URL(publicUrl)
-  const usable = canonical.protocol === 'https:' || (canonical.protocol === 'http:' && canonical.hostname === 'localhost')
+  const usable = supportsFederatedSignIn(canonical)
   const states = createSamlLoginStates(database)
   const outbox = kernel.events.outbox
 
@@ -84,7 +85,7 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions, t
 
   function requireProvider(event: HttpRequest) {
     if (!onManagementHost(event)) throw new WfError('http.not_found', 'Organization sign-in is unavailable on this address')
-    const provider = activeProvider(kernel)
+    const provider = activeSamlProvider(kernel)
     if (!provider) throw new WfError('plugin.unavailable', 'Organization sign-in is currently unavailable')
     return provider
   }
@@ -145,7 +146,7 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions, t
     rateLimit: ipLimit('saml-providers-ip'), parameters: [tenantParameter], responses: { 200: { description: 'Enabled SAML providers', schema: listedProviders } },
     async handler(event) {
       const slug = slugSchema.parse(new URL(event.request.url).searchParams.get('tenant'))
-      const tenant = activeProvider(kernel) && onManagementHost(event) ? await findTenant(slug) : null
+      const tenant = activeSamlProvider(kernel) && onManagementHost(event) ? await findTenant(slug) : null
       const rows = tenant?.success ? await database.withTenant(tenant.data, tx => tx.query(`
         SELECT id, name FROM core.saml_providers WHERE tenant_id = $1 AND enabled ORDER BY name,id LIMIT 30
       `, [tenant.data])) : []
@@ -201,7 +202,7 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions, t
       const proof = await states.consume(configuration.binding, { relayState, browserProof })
       if (!proof) invalidState()
       const identity = await provider.verify(configuration.client, { ...proof, response })
-      const session = identity && activeProvider(kernel) === provider ? await issueSession(configuration, identity, event) : null
+      const session = identity && activeSamlProvider(kernel) === provider ? await issueSession(configuration, identity, event) : null
       const redirect = { tenant: configuration.tenantSlug, returnTo: proof.returnTo }
       if (!session) {
         await sessions.recordLoginFailure('saml')

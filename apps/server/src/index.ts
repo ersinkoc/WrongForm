@@ -26,6 +26,7 @@ export { createTotpRoutes, createTotpStatusRoute } from './services/identity/tot
 export { createMagicLinkRoutes } from './services/identity/magic-link-http.js'
 export { createTenantApiKeyPolicyRoutes } from './services/identity/tenant-api-key-policy.js'
 export { createTenantNetworkSettingsRoutes } from './services/identity/tenant-network-settings.js'
+export { createTenantSsoSettingsRoutes } from './services/identity/tenant-sso-settings.js'
 export { createTenantSsoPolicy } from './services/identity/tenant-sso-policy.js'
 export { createTenantNetworkPolicy } from './services/identity/tenant-network.js'
 export { createTenantMemberSessionRoutes } from './services/identity/tenant-member-sessions.js'

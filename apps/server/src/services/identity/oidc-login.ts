@@ -9,6 +9,7 @@ import { associateOidcAccount } from './oidc-account.js'
 import { applyFederatedMembership } from './federated-membership.js'
 import { sessionCookies } from './session-http.js'
 import type { TenantNetworkPolicy } from './tenant-network.js'
+import { supportsFederatedSignIn } from './federated-origin.js'
 
 const base = '/api/v1/auth/oidc'
 const providerId = v.string().regex(/^oid_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -41,7 +42,7 @@ function invalidState(): never {
   throw new WfError('auth.invalid_oidc_state', 'The organization sign-in request could not be verified')
 }
 
-function configuredProvider(kernel: OidcLoginOptions['kernel']) {
+export function activeOidcProvider(kernel: Pick<WrongformKernel, 'plugins' | 'registries'>) {
   const provider = kernel.registries.authProviders.get(providerName)
   return provider?.oidc && kernel.plugins.status(provider.pluginId)?.state === 'ready' ? provider.oidc : null
 }
@@ -79,7 +80,7 @@ function signInRedirect(id: string, location: string, credentials: readonly stri
 
 export function createOidcLoginRoutes({ publicUrl, database, kernel, secretKeys, secrets, sessions, tenantNetwork, publicFetch = createSafeFetch }: OidcLoginOptions): readonly HttpRoute[] {
   const canonical = new URL(publicUrl)
-  const usable = canonical.protocol === 'https:' || (canonical.protocol === 'http:' && canonical.hostname === 'localhost')
+  const usable = supportsFederatedSignIn(canonical)
   const states = createOidcLoginStates(database, secretKeys)
   const outbox = kernel.events.outbox
 
@@ -89,7 +90,7 @@ export function createOidcLoginRoutes({ publicUrl, database, kernel, secretKeys,
 
   function requireProvider(event: HttpRequest) {
     if (!onManagementHost(event)) throw new WfError('http.not_found', 'Organization sign-in is unavailable on this address')
-    const provider = configuredProvider(kernel)
+    const provider = activeOidcProvider(kernel)
     if (!provider) throw new WfError('plugin.unavailable', 'Organization sign-in is currently unavailable')
     return provider
   }
@@ -124,7 +125,7 @@ export function createOidcLoginRoutes({ publicUrl, database, kernel, secretKeys,
     rateLimit: ipLimit('oidc-providers-ip'), parameters: [tenantParameter], responses: { 200: { description: 'Enabled providers', schema: listedProviders } },
     async handler(event) {
       const slug = slugSchema.parse(new URL(event.request.url).searchParams.get('tenant'))
-      const tenant = configuredProvider(kernel) && onManagementHost(event) ? await findTenant(slug) : null
+      const tenant = activeOidcProvider(kernel) && onManagementHost(event) ? await findTenant(slug) : null
       const rows = tenant?.success ? await database.withTenant(tenant.data, tx => tx.query(`
         SELECT p.id, p.name FROM core.oidc_providers p JOIN core.tenants t ON t.id = p.tenant_id
         WHERE p.tenant_id = $1 AND p.enabled AND t.status = 'active' ORDER BY p.name, p.id LIMIT 30
@@ -170,7 +171,7 @@ export function createOidcLoginRoutes({ publicUrl, database, kernel, secretKeys,
       const identity = await provider.verifyCallback(client, { state, nonce: proof.nonce, codeVerifier: proof.codeVerifier, callbackUrl: returnUrl.href },
         connection(allowed, publicFetch))
       const context = kernel.requests.require()
-      const session = identity && outbox && configuredProvider(kernel) === provider
+      const session = identity && outbox && activeOidcProvider(kernel) === provider
         ? await database.withPlatform('identity', async tx => {
           const user = await associateOidcAccount(tx, binding, identity, tenantNetwork && (active => tenantNetwork.enforceWithin(active, tenantId, event.clientIp)))
           const tenantTx = outbox.bind(tx, { tenantId, actor: { kind: 'user', id: user.id }, requestId: context.requestId, now: context.now })

@@ -594,6 +594,13 @@ core.legal_holds (
 - Dosyalar: kuruluş seçimi, uygulama kabuğu, giriş görünümü ve Chromium testleri
 - Kabul kriterleri: Kural nedeniyle kuruluşu açamayan kullanıcı, kuruluş kodunu tekrar girmeden hazır OIDC/SAML sağlayıcılarını açar. Var olan genel oturum iş hesabı görünümünü geri yönlendirmez. Güvenli yönetim hedefi korunur.
 
+### P7-T05o — Kuruluş SSO ayarını hazır sağlayıcıyla kaydet
+- [x] Durum
+- Bağımlılık: P7-T05m
+- Referans: §2.1, §2.2, 07 API, ADR 0887
+- Dosyalar: kuruluş SSO ayarı, sağlayıcı hazır olma denetimi ve PostgreSQL testi
+- Kabul kriterleri: Yönetici güncel revizyonla kuralı değiştirir. Etkinleştirme doğrulanmış alan ve hazır sağlayıcı ister. Kapsanan yerel oturumdan etkinleştirme reddedilir. Ağ ve diğer politika alanları korunur.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [ ] Durum
 - Bağımlılık: Faz 6
