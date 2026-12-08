@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { newId } from '../ids.js'
 import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor } from './pools.js'
-import { inspectTenantDatabaseTarget, preflightTenantDatabaseMove, reserveTenantDatabaseTarget } from './routing.js'
+import { copyTenantPluginStorage, inspectTenantDatabaseTarget, preflightTenantDatabaseMove, reserveTenantDatabaseTarget } from './routing.js'
 
 const tenantId = newId('tnt')
 
@@ -18,7 +18,7 @@ const coreMigration = { owner: 'core', name: '0166_dedicated_database_owner.sql'
 const pluginMigration = { owner: 'antiabuse', name: 'kernel:kv-v1', checksum: 'b'.repeat(64) }
 
 function fixture(row: { db_target: unknown } | null = { db_target: 'dedicated:tenant-a' }, prepared = false,
-  ledgers = { primary: [coreMigration, pluginMigration], dedicated: [pluginMigration, coreMigration] }) {
+  ledgers = { primary: [coreMigration, pluginMigration], dedicated: [pluginMigration, coreMigration] }, pluginStorage = false) {
   let locked: string | undefined
   let owner: { tenant_id: unknown; target_ref: unknown } | undefined
   function transaction(database: string): SqlExecutor {
@@ -31,8 +31,12 @@ function fixture(row: { db_target: unknown } | null = { db_target: 'dedicated:te
       if (statement.includes('SELECT tenant_id, target_ref')) return owner ? [owner] : []
       if (statement.includes('FROM core.schema_migrations')) return database === 'primary' ? ledgers.primary : ledgers.dedicated
       if (statement.includes('FROM pg_catalog.pg_class AS relation')) {
+        if (pluginStorage) return [{ schema: 'plugin_antiabuse', name: 'kv', tenantPolicy: true, foreignKeys: [] }]
         return [{ schema: 'core', name: 'forms', tenantPolicy: true, foreignKeys: [] }]
       }
+      if (statement.includes('AS foreign')) return [{ foreign: false }]
+      if (statement.includes('AS "lastKey"')) return [{ payload: '[]', lastKey: null, size: 0 }]
+      if (statement.includes('SELECT count(*)::text')) return [{ count: '0' }]
       if (statement.includes('pg_try_advisory_xact_lock')) return [{ matches: locked === database }]
       if (statement.includes('pg_advisory_xact_lock')) locked = database
       return []
@@ -167,4 +171,25 @@ test.each([
   await reserveTenantDatabaseTarget(primary, tenantId, 'tenant-a', targets, driver)
   await expect(preflightTenantDatabaseMove(primary, tenantId, 'tenant-a', targets, driver))
     .rejects.toMatchObject({ code: 'db.tenant_target_migrations_mismatch' })
+})
+
+test('only copies reserved plugin storage tables that are present in both verified catalogs', async () => {
+  const targets = { 'tenant-a': connection('dedicated') }
+  const shared = { db_target: 'shared' }
+  const missing = fixture(shared, true)
+  await expect(copyTenantPluginStorage(missing.primary, '', 'tenant-a', targets, missing.driver))
+    .rejects.toMatchObject({ code: 'validation.tenant_id' })
+  const mismatched: DatabasePools = { ...missing.primary, withTenant: async (_id, run) =>
+    run({ query: async () => [{ matches: false }] }) }
+  await expect(copyTenantPluginStorage(mismatched, tenantId, 'tenant-a', targets, missing.driver))
+    .rejects.toMatchObject({ code: 'db.database_mismatch' })
+  await expect(copyTenantPluginStorage(missing.primary, tenantId, 'tenant-a', targets, missing.driver))
+    .rejects.toMatchObject({ code: 'db.tenant_target_unreserved' })
+  await reserveTenantDatabaseTarget(missing.primary, tenantId, 'tenant-a', targets, missing.driver)
+  await expect(copyTenantPluginStorage(missing.primary, tenantId, 'tenant-a', targets, missing.driver))
+    .rejects.toMatchObject({ code: 'db.tenant_move_inventory_mismatch' })
+  const { primary, driver } = fixture(shared, true, undefined, true)
+  await reserveTenantDatabaseTarget(primary, tenantId, 'tenant-a', targets, driver)
+  await expect(copyTenantPluginStorage(primary, tenantId, 'tenant-a', targets, driver))
+    .resolves.toEqual({ tenantId, reference: 'tenant-a', plugins: { antiabuse: 0 } })
 })

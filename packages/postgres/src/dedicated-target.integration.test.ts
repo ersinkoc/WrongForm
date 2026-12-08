@@ -3,7 +3,7 @@ import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createDatabasePools, inspectTenantDatabaseTarget, newId, runCoreMigrations, runMigrations } from '@wrongform/kernel'
+import { copyTenantPluginStorage, createDatabasePools, inspectTenantDatabaseTarget, newId, runCoreMigrations, runMigrations } from '@wrongform/kernel'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
@@ -133,8 +133,8 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       expect(result.stderr).toBe('')
       expect(JSON.parse(result.stdout)).toEqual(expected)
 
-      const targetCommand = (command: string, id: string, reference: string) => runInstallationCli(
-        ['tenant-database', command, '--config-file', file, '--tenant', id, '--target', reference], undefined, environment)
+      const targetCommand = (command: string, id: string, reference: string, ...flags: string[]) => runInstallationCli(
+        ['tenant-database', command, '--config-file', file, '--tenant', id, '--target', reference, ...flags], undefined, environment)
       const unprepared = await targetCommand('reserve', shared, 'tenant-a')
       expect(unprepared.code).not.toBe(0)
       expect(unprepared.stderr).toContain('db.tenant_target_unprepared')
@@ -219,6 +219,46 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       expect(JSON.parse(inventory.stdout)).toMatchObject({
         tenantId: winner, reference: 'tenant-a', inventory: { source: expectedInventory, target: expectedInventory },
       })
+
+      const other = winner === shared ? challenger : shared
+      await installer.query(`
+        INSERT INTO plugin_antiabuse.kv (tenant_id, key, value, expires_at)
+        SELECT $1, lpad(fixture::text, 3, '0'),
+          CASE WHEN fixture = 1 THEN 'null'::jsonb ELSE '{"precise":9007199254740993}'::jsonb END,
+          '2026-12-08 19:45:00.123456+00'::timestamptz FROM generate_series(1, 102) AS fixture
+        UNION ALL SELECT $2, 'other', '{"scope":"other-tenant"}'::jsonb, NULL`, [winner, other])
+      const missingOffline = await targetCommand('copy-plugin-storage', winner, 'tenant-a')
+      expect(missingOffline.code).not.toBe(0)
+      expect(missingOffline.stderr).toContain('--offline')
+      const copyStorage = () => targetCommand('copy-plugin-storage', winner, 'tenant-a', '--offline')
+      await dedicatedInstaller.query("INSERT INTO plugin_antiabuse.kv (tenant_id, key, value) VALUES ($1, '102', '{\"conflict\":true}')", [winner])
+      await expect(copyTenantPluginStorage(primary, winner, 'tenant-a', targets, postgresDriver))
+        .rejects.toMatchObject({ code: 'db.tenant_move_target_data_conflict' })
+      const conflictingCopy = await copyStorage()
+      expect(conflictingCopy.code).not.toBe(0)
+      expect(conflictingCopy.stderr).toContain('db.tenant_move_target_data_conflict')
+      expect(await dedicatedInstaller.query('SELECT tenant_id, key FROM plugin_antiabuse.kv'))
+        .toEqual([{ tenant_id: winner, key: '102' }])
+      await dedicatedInstaller.query("DELETE FROM plugin_antiabuse.kv WHERE tenant_id = $1 AND key = '102'", [winner])
+      await dedicatedInstaller.query("INSERT INTO plugin_antiabuse.kv (tenant_id, key, value) VALUES ($1, 'other', '{}')", [other])
+      const wrongTenant = await copyStorage()
+      expect(wrongTenant.code).not.toBe(0)
+      expect(wrongTenant.stderr).toContain('db.tenant_move_target_data_conflict')
+      expect(await dedicatedInstaller.query('SELECT tenant_id, key FROM plugin_antiabuse.kv'))
+        .toEqual([{ tenant_id: other, key: 'other' }])
+      await dedicatedInstaller.query("DELETE FROM plugin_antiabuse.kv WHERE tenant_id = $1 AND key = 'other'", [other])
+
+      const copied = await copyStorage()
+      expect(copied.code, copied.stderr).toBe(0)
+      expect(JSON.parse(copied.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a', plugins: { antiabuse: 102 } })
+      const replay = await copyStorage()
+      expect(replay.code, replay.stderr).toBe(0)
+      expect(replay.stdout).toBe(copied.stdout)
+      const copiedRows = (pool: typeof installer) => pool.query(`
+        SELECT tenant_id, key, value::text, expires_at::text FROM plugin_antiabuse.kv WHERE tenant_id = $1 ORDER BY key`, [winner])
+      expect(await copiedRows(dedicatedInstaller)).toEqual(await copiedRows(installer))
+      expect(await dedicatedInstaller.query('SELECT tenant_id FROM plugin_antiabuse.kv WHERE tenant_id <> $1', [winner])).toEqual([])
+      expect(await installer.query('SELECT db_target FROM core.tenants WHERE id = $1', [winner])).toEqual([{ db_target: 'shared' }])
     } finally { await primary.close() }
   } finally {
     await Promise.all([installer.close(), dedicatedInstaller.close(), rm(directory, { recursive: true, force: true })])

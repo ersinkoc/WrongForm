@@ -1759,6 +1759,15 @@ Derlenmiş CLI ayrılmamış hedefi ve tek tarafta bulunan eklenti migration'ın
 
 Derlenmiş CLI iki PostgreSQL veritabanında farklı eklenti tablo kapsamını reddetti. Eşleşen bölüm kökleriyle envanter geçti. Kaynağa özgü alt bölüm ve içindeki sınama değeri çıktı dışında kaldı.
 
+### P7-T13h — Eklentilerin kuruluş depolamasını özel hedefe kopyala
+- [x] Durum
+- Bağımlılık: P7-T13g
+- Referans: §2.7, 03 §4, ADR 0977
+- Dosyalar: çekirdek eklenti depolama kopyası, kurulum CLI'ı ve PostgreSQL sınaması
+- Kabul kriterleri: Bakım penceresinde, doğrulanmış `kernel:kv-v1` tablolarında yalnız seçilen kuruluşun kayıtları kopyalanır. JSON ve süre hassasiyeti korunur. Başka kuruluşun kaydı hedefte bulunursa veya hedefte çelişen ya da fazla kayıt varsa işlem geri alınır. Aynı kopya tekrar çalışabilir. Kaynak yönlendirmesi ve kaynak satırlar korunur.
+
+Derlenmiş CLI iki PostgreSQL veritabanı arasında 102 kayıt kopyaladı. JSON `null`, büyük sayı ve mikrosaniye hassasiyeti aynı kaldı. İkinci grupta bir çakışma ilk grubu da geri aldı. Hedefte başka kuruluş saptandığında işlem durdu. Aynı kopya yeniden çalıştı ve kaynak hedefi `shared` kaldı.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

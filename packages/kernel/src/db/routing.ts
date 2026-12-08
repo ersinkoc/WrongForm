@@ -2,8 +2,10 @@ import { randomBytes } from 'node:crypto'
 import { v } from '@oxog/vld'
 import type { WrongformConfig } from '../config/schema.js'
 import { WfError } from '../errors.js'
+import { pluginDatabaseNames } from '../plugins/database-names.js'
 import { createDatabasePools } from './pools.js'
 import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor } from './pools.js'
+import { copyPluginStorageTable } from './tenant-move-copy.js'
 import { compareTenantMoveInventories, readTenantMoveInventory } from './tenant-move-inventory.js'
 import { tenantIdSchema } from './tenant.js'
 
@@ -43,16 +45,16 @@ async function requireDedicatedDatabaseOwnerTable(sql: SqlExecutor) {
   }
 }
 
-async function checkDedicatedDatabaseOwner(sql: SqlExecutor, tenantId: string, reference: string) {
-  const [owner] = await sql.query('SELECT tenant_id, target_ref FROM core.dedicated_database_owner')
+async function checkDedicatedDatabaseOwner(sql: SqlExecutor, tenantId: string, reference: string, options?: { readonly lock: true }) {
+  const [owner] = await sql.query(`SELECT tenant_id, target_ref FROM core.dedicated_database_owner${options ? ' FOR UPDATE' : ''}`)
   if (owner && (owner.tenant_id !== tenantId || owner.target_ref !== reference)) {
     throw new WfError('db.tenant_target_conflict', 'The dedicated database is reserved for a different tenant or target')
   }
   return owner !== undefined
 }
 
-async function requireDedicatedDatabaseOwner(sql: SqlExecutor, tenantId: string, reference: string) {
-  if (!await checkDedicatedDatabaseOwner(sql, tenantId, reference)) {
+async function requireDedicatedDatabaseOwner(sql: SqlExecutor, tenantId: string, reference: string, options?: { readonly lock: true }) {
+  if (!await checkDedicatedDatabaseOwner(sql, tenantId, reference, options)) {
     throw new WfError('db.tenant_target_unreserved', 'The dedicated database must be reserved for this tenant')
   }
 }
@@ -60,6 +62,23 @@ async function requireDedicatedDatabaseOwner(sql: SqlExecutor, tenantId: string,
 async function readMigrationLedger(sql: SqlExecutor) {
   return migrationLedgerSchema.parse(await sql.query(`SELECT owner, name, checksum FROM core.schema_migrations
     ORDER BY owner COLLATE "C", name COLLATE "C"`))
+}
+
+function compareMigrationLedgers(source: v.infer<typeof migrationLedgerSchema>, target: v.infer<typeof migrationLedgerSchema>) {
+  const sourceMigrations = new Map(source.map(({ owner, name, checksum }) => [`${owner}/${name}`, checksum]))
+  if (source.length !== target.length ||
+      target.some(({ owner, name, checksum }) => sourceMigrations.get(`${owner}/${name}`) !== checksum)) {
+    throw new WfError('db.tenant_target_migrations_mismatch', 'The source and target migration ledgers must match')
+  }
+}
+
+async function requireSharedTenant(sql: SqlExecutor, tenantId: string, options?: { readonly lock: true }) {
+  const [tenant] = await sql.query(
+    `SELECT db_target FROM core.tenants WHERE id = $1 AND status <> 'deleted'${options ? ' FOR SHARE' : ''}`, [tenantId])
+  if (!tenant) throw new WfError('tenant.not_found', 'The tenant was not found')
+  if (tenant.db_target !== 'shared') {
+    throw new WfError('db.tenant_target_conflict', 'Only a tenant on shared storage can be moved to a dedicated target')
+  }
 }
 
 export async function inspectTenantDatabaseTarget(primary: DatabasePools, tenantId: string,
@@ -110,11 +129,7 @@ export async function preflightTenantDatabaseMove(primary: DatabasePools, tenant
   if (!tenantIdSchema.safeParse(tenantId).success) throw new WfError('validation.tenant_id', 'Invalid tenant ID')
   const source = await primary.withPlatform('tenancy', async sql => {
     await sql.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
-    const [tenant] = await sql.query("SELECT db_target FROM core.tenants WHERE id = $1 AND status <> 'deleted'", [tenantId])
-    if (!tenant) throw new WfError('tenant.not_found', 'The tenant was not found')
-    if (tenant.db_target !== 'shared') {
-      throw new WfError('db.tenant_target_conflict', 'Only a tenant on shared storage can be moved to a dedicated target')
-    }
+    await requireSharedTenant(sql, tenantId)
     return { ledger: await readMigrationLedger(sql), inventory: options && await readTenantMoveInventory(sql) }
   })
   return withDedicatedDatabaseTarget(primary, reference, targets, driver, async (_installation, database) => {
@@ -124,11 +139,7 @@ export async function preflightTenantDatabaseMove(primary: DatabasePools, tenant
       await requireDedicatedDatabaseOwner(sql, tenantId, reference)
       return { ledger: await readMigrationLedger(sql), inventory: options && await readTenantMoveInventory(sql) }
     })
-    const sourceMigrations = new Map(source.ledger.map(({ owner, name, checksum }) => [`${owner}/${name}`, checksum]))
-    if (source.ledger.length !== target.ledger.length ||
-        target.ledger.some(({ owner, name, checksum }) => sourceMigrations.get(`${owner}/${name}`) !== checksum)) {
-      throw new WfError('db.tenant_target_migrations_mismatch', 'The source and target migration ledgers must match')
-    }
+    compareMigrationLedgers(source.ledger, target.ledger)
     const report = { tenantId, reference, migrations: source.ledger.length }
     if (source.inventory && target.inventory) {
       compareTenantMoveInventories(source.inventory, target.inventory)
@@ -136,6 +147,40 @@ export async function preflightTenantDatabaseMove(primary: DatabasePools, tenant
     }
     return report
   })
+}
+
+export async function copyTenantPluginStorage(primary: DatabasePools, tenantId: string, reference: string,
+  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
+  if (!tenantIdSchema.safeParse(tenantId).success) throw new WfError('validation.tenant_id', 'Invalid tenant ID')
+  return withDedicatedDatabaseTarget(primary, reference, targets, driver, (_installation, database) =>
+    primary.withPlatform('tenancy', async sourceAuthority => {
+      await databaseIdentity(sourceAuthority, async matches => {
+        if (!await primary.withTenant(probeTenant, matches)) {
+          throw new WfError('db.database_mismatch', 'The source platform and application connections must use the same database')
+        }
+      })
+      await requireSharedTenant(sourceAuthority, tenantId, { lock: true })
+      const sourceLedger = await readMigrationLedger(sourceAuthority)
+      const sourceInventory = await readTenantMoveInventory(sourceAuthority)
+      return database.withPlatform('tenancy', async targetAuthority => {
+        await requireDedicatedDatabaseOwnerTable(targetAuthority)
+        await requireDedicatedDatabaseOwner(targetAuthority, tenantId, reference, { lock: true })
+        compareMigrationLedgers(sourceLedger, await readMigrationLedger(targetAuthority))
+        compareTenantMoveInventories(sourceInventory, await readTenantMoveInventory(targetAuthority))
+        const owners = sourceLedger.filter(({ owner, name }) => owner !== 'core' && name === 'kernel:kv-v1')
+        return primary.withTenant(tenantId, source => database.withTenant(tenantId, async target => {
+          const counts: [string, number][] = []
+          for (const { owner } of owners) {
+            const { schema } = pluginDatabaseNames(owner)
+            if (!sourceInventory.some(relation => relation.schema === schema && relation.name === 'kv' && relation.scope === 'tenant')) {
+              throw new WfError('db.tenant_move_inventory_mismatch', 'A recorded plugin storage table is missing from the tenant move catalog')
+            }
+            counts.push([owner, await copyPluginStorageTable(source, target, targetAuthority, tenantId, owner)])
+          }
+          return { tenantId, reference, plugins: Object.fromEntries(counts) }
+        }), { snapshot: true })
+      })
+    }))
 }
 
 export async function withDedicatedDatabaseTarget<T>(primary: DatabasePools, reference: string,
