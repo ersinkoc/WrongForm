@@ -75,6 +75,7 @@ function errorKey(error: unknown): Message {
     case 'auth.unauthenticated': return 'error.session'
     case 'auth.tenant_network_denied': return 'error.tenantNetwork'
     case 'auth.tenant_sso_required': return 'error.tenantSsoRequired'
+    case 'auth.tenant_mfa_required': return 'error.tenantMfaRequired'
     case 'validation.tenant_sso_domain_required': return 'ssoPolicy.missingDomain'
     case 'validation.tenant_sso_provider_required': return 'ssoPolicy.missingProvider'
     case 'validation.tenant_sso_activation_signin_required': return 'ssoPolicy.activationSignIn'

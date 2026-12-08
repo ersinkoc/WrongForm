@@ -4,11 +4,11 @@ import type { IdentitySessions, IssuedAdminSession, PermissionSet } from '@wrong
 import type { HttpRequest } from '../../http/route.js'
 import { readUniqueCookie } from '../../http/security.js'
 import type { HttpIdentity } from '../../http/security.js'
-import type { TenantSsoPolicy } from './tenant-sso-policy.js'
+import type { TenantSessionPolicy } from './tenant-sso-policy.js'
 
 export interface SessionAuthenticatorOptions {
   readonly sessions: Pick<IdentitySessions, 'verify'>
-  readonly tenantSso?: TenantSsoPolicy
+  readonly tenantSso?: TenantSessionPolicy
   readonly resolvePermissions: (userId: string, tenantId: string) => Promise<PermissionSet | null>
 }
 

@@ -1001,6 +1001,7 @@
   "sessions.method.oidc": "Work account",
   "sessions.method.saml": "Work account",
   "error.tenantSsoRequired": "Sign in with your organization’s work account to open this organization.",
+  "error.tenantMfaRequired": "Sign in again using a verification method allowed by this organization.",
   "error.tenantNetwork": "Connect to an approved network to open this organization.",
   "error.session": "Your session has expired. Sign in again.",
   "error.forbidden": "The action is not available for this account.",

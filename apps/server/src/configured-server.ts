@@ -162,7 +162,7 @@ import { createScimCredentialSettingsRoutes } from './services/identity/scim-cre
 import { createTenantApiKeyPolicyRoutes } from './services/identity/tenant-api-key-policy.js'
 import { createTenantNetworkSettingsRoutes } from './services/identity/tenant-network-settings.js'
 import { createTenantSsoSettingsRoutes } from './services/identity/tenant-sso-settings.js'
-import { createTenantSsoPolicy } from './services/identity/tenant-sso-policy.js'
+import { createTenantSessionPolicy } from './services/identity/tenant-sso-policy.js'
 import { createTenantNetworkPolicy } from './services/identity/tenant-network.js'
 import { createTenantMemberSessionRoutes } from './services/identity/tenant-member-sessions.js'
 import { createSessionManagementRoutes } from './services/identity/session-management.js'
@@ -497,7 +497,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const endpoint = config.telemetry?.otlpEndpoint
       if (endpoint) telemetry = createHttpTelemetry(endpoint, kernelVersion, () => hookLogger.warn({}, 'HTTP telemetry export failed'))
       const tenantNetwork = createTenantNetworkPolicy(database, sessionTtlHours)
-      const tenantSso = createTenantSsoPolicy(database)
+      const tenantSso = createTenantSessionPolicy(database)
       const authenticateTenant = createTenantAuthenticator({ database, sessions, resolvePermissions, tenantSso })
       const app = createHttpApp({
         version: kernelVersion, readiness: readiness(database, kernel, config, kernel.migrations), rateLimiter, adminSpa, pluginRoutes: kernel,

@@ -1,0 +1,74 @@
+import { createIdentitySessions, createWrongformKernel, defaultTenantSecurityPolicy, newId, runCoreMigrations, writeTenantSecurityPolicy } from '@wrongform/kernel'
+import { createHttpApp, createSessionAuthenticator, createSessionManagementRoutes, createTenantSessionPolicy, sessionCookies } from '@wrongform/server'
+import { expect, test } from 'vitest'
+import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { withTestDatabase } from './test-database.js'
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('requires an allowed factor only for roles covered in the selected organization', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const masterKey = Buffer.alloc(32, 54)
+    const { database, tenantId } = await seedRealtimeForm(pool, masterKey)
+    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    try {
+      const [editor] = await pool.query("SELECT id FROM core.users WHERE email = 'editor@example.test'")
+      const user = typeof editor?.id === 'string' ? editor.id : expect.unreachable('Expected an editor')
+      const alternative = newId('tnt')
+      const alternateRole = newId('rol')
+      await pool.query("INSERT INTO core.tenants (id,slug,name,status,plan_id) VALUES ($1,'alternate','Alternate','active','realtime-test')", [alternative])
+      await pool.query("INSERT INTO core.roles (id,tenant_id,key,name,permissions) VALUES ($1,$2,'editor','Editor',ARRAY['forms:read'])", [alternateRole, alternative])
+      await pool.query("INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES ($1,$2,$3,$4,'active')", [newId('mem'), alternative, user, alternateRole])
+      const sessions = createIdentitySessions(database, { masterKey })
+      const issue = () => sessions.issue(user, { mfaSatisfied: false, method: 'password' })
+      const [local, general, totp, recovery, previous, passkey] = await Promise.all([
+        issue(), issue(), issue(), issue(), issue(),
+        database.withPlatform('identity', tx => sessions.issueAfterPasskey(tx, user, {})),
+      ])
+      for (const session of [local, totp, recovery, previous, passkey]) await sessions.switchTenant(session, tenantId)
+      for (const [session, method] of [[totp, 'totp'], [recovery, 'recovery-code'], [previous, null]] as const) {
+        await pool.query('UPDATE core.sessions SET mfa_verified_at = statement_timestamp(), mfa_method = $2 WHERE id = $1', [session.id, method])
+      }
+      const tenantSso = createTenantSessionPolicy(database)
+      const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
+      const app = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions, tenantSso }) },
+        routes: [...createSessionManagementRoutes({ sessions, resolvePermissions, tenantSso }), {
+          path: '/api/v1/test-organization', method: 'get', operationId: 'testFactorOrganization', summary: 'Test organization access',
+          authentication: 'required', responses: { 200: { description: 'Organization access' } },
+          handler: () => Response.json({ tenantId: kernel.requests.require().tenantId }),
+        }],
+      })
+      const request = (session: typeof local, path: string, selected?: string) => app.fetch(new Request('https://forms.example.test/api/v1/' + path, {
+        method: selected ? 'POST' : 'GET',
+        headers: { cookie: sessionCookies(session).map(value => value.split(';', 1)[0]).join('; '),
+          ...(selected && { 'x-wf-csrf': session.csrfToken, 'content-type': 'application/json' }) },
+        ...(selected && { body: JSON.stringify({ tenantId: selected }) }),
+      }))
+      const write = (value: Parameters<typeof writeTenantSecurityPolicy>[3], revision: string) =>
+        database.withTenant(tenantId, tx => writeTenantSecurityPolicy(tx, { tenantId, actorId: user }, revision, value, 12))
+      const policy = { ...defaultTenantSecurityPolicy(12), mfa: { requiredForRoles: ['editor'] }, allowedMfaMethods: ['totp'] as ['totp'] }
+      expect((await request(local, 'test-organization')).status).toBe(200)
+      const saved = await write(policy, '1')
+      const denied = await request(local, 'test-organization')
+      expect(denied.status).toBe(403)
+      expect(await denied.json()).toMatchObject({ code: 'auth.tenant_mfa_required' })
+      for (const session of [recovery, previous, passkey]) expect((await request(session, 'test-organization')).status).toBe(403)
+      expect((await request(totp, 'test-organization')).status).toBe(200)
+      expect((await request(general, 'session/switch-tenant', tenantId)).status).toBe(403)
+      expect((await sessions.verify(general.token))?.tenantId).toBeNull()
+      const current = await request(local, 'me')
+      expect(current.status).toBe(200)
+      expect(await current.json()).toMatchObject({ memberships: expect.arrayContaining([expect.objectContaining({ tenantId })]), activeTenantId: null })
+      expect((await request(local, 'session/switch-tenant', alternative)).status).toBe(204)
+      expect(await (await request(local, 'test-organization')).json()).toEqual({ tenantId: alternative })
+
+      const next = await write({ ...policy, mfa: 'required', allowedMfaMethods: ['passkey'] }, saved.revision)
+      expect((await request(totp, 'test-organization')).status).toBe(403)
+      expect((await request(passkey, 'test-organization')).status).toBe(200)
+      await write({ ...policy, mfa: { requiredForRoles: ['owner'] } }, next.revision)
+      expect((await request(general, 'session/switch-tenant', tenantId)).status).toBe(204)
+      expect((await request(general, 'test-organization')).status).toBe(200)
+    } finally { await kernel.stop() }
+  })
+})

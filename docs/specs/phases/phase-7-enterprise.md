@@ -615,6 +615,13 @@ core.legal_holds (
 - Dosyalar: çekirdek oturum, TOTP ve passkey doğrulaması, migration ve PostgreSQL testleri
 - Kabul kriterleri: TOTP, kurtarma kodu ve passkey sonuçları doğru yöntemle aynı işlemde kaydedilir. Önceki oturumların doğrulama zamanı ve giriş davranışı korunur. Başarısız doğrulama yöntem yazmaz.
 
+### P7-T05r — Kuruluş oturumunda MFA yöntemini denetle
+- [ ] Durum
+- Bağımlılık: P7-T05m, P7-T05q
+- Referans: §2.2, 07 API, ADR 0892
+- Dosyalar: kuruluş oturum politikası, HTTP ve gerçek zamanlı kimlik doğrulama, giriş hatası ve PostgreSQL testi
+- Kabul kriterleri: Tümü veya seçili rolleri kapsayan politika güncel üyelikle uygulanır. İzinli doğrulanmış faktör veya kullanıcı doğrulamalı birincil geçiş anahtarı kabul edilir. Kapsanan parola, bilinmeyen eski faktör ve kurtarma kodu kuruluşu açamaz. Genel oturum, isteğe bağlı kuruluşlar ve API belirteçleri mevcut davranışı korur.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [ ] Durum
 - Bağımlılık: Faz 6

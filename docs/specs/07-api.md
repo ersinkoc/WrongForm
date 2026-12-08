@@ -220,6 +220,8 @@ Genel ayarlardaki İş hesabı politikası kartı, doğrulanmış alan ve hazır
 
 Betik taslakları seçili kuruluşta `tenant:manage` yetkili kullanıcı oturumu ister. `GET /api/v1/tenant/scripts?cursor&limit` kaynak içermeyen betik özetlerini sayfalar. `POST /api/v1/tenant/scripts` `{ kind, name, source }` ile taslağı ve birinci sürümü oluşturur, özet, ETag ve `Location` döndürür ve `Idempotency-Key` destekler. `GET /api/v1/tenant/scripts/{id}` özet, en yeni kaynak sürümü ve ETag döndürür. Aynı betiğin `/versions?cursor&limit` yolu kaynak içermeyen geçmişi yeni sürümden eskiye sayfalar. `/versions/{version}` ilgili kaynağı döndürür. `POST /versions` güncel `If-Match` ve `{ source }` ile yeni sürüm ekler, özet, ETag ve `Location` döndürür. En yeni kaynakla aynı içerik yeni sürüm oluşturmaz. Arşivli betik düzenlenemez. Kaynak geçerli Unicode olup en fazla 32 KiB UTF-8 içerir. Yanıtlar önbelleğe alınmaz ve denetim olayında kaynak saklanmaz. Bkz. [ADR 0891](../adr/0891-tenant-script-draft-api.md).
 
+Etkin MFA politikası, tüm üyeler veya güncel sabit rol anahtarı listesinde bulunan üyeler için izin verilen doğrulanmış yöntemi ister. Birincil kullanıcı doğrulamalı geçiş anahtarı geçiş anahtarı yöntemi olarak kabul edilir. Kurtarma kodu ve yöntemi bilinmeyen eski doğrulama kuruluş kuralını karşılamaz. Kuruluş seçimi ve kapsamlı yönetim istekleri `403 auth.tenant_mfa_required` döndürür, gerçek zaman erişimi kapanır ve genel hesap kullanılabilir kalır. Kurulum varsayılanı isteğe bağlıdır. Bkz. [ADR 0892](../adr/0892-tenant-session-mfa-policy.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |
