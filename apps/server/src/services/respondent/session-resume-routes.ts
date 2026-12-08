@@ -55,7 +55,7 @@ export function createRespondentResumeRoutes({ database, kernel, publicUrl, deli
       const url = new URL('/r/' + token, origin).href
       await tx.query('UPDATE core.respondent_sessions SET resume_token_hash = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, id, digest])
       return { tenantId, notify: delivery.notify, message: { to: email, locale: respondent.session.locale, template: 'form-resume', data: { url } } }
-    })
+    }, { includeContacts: false })
     try {
       await notify.send(message)
     } catch {
@@ -98,7 +98,7 @@ export function createRespondentResumeRoutes({ database, kernel, publicUrl, deli
         WHERE tenant_id = $1 AND id = $2
       `, [tenantId, id, digestOpaqueToken(sessionToken), now])
       return { sessionToken, bootstrap }
-    })
+    }, draftKeys && { contactKeys: draftKeys })
     return jsonResponse(response, 200, noStore)
   })]
 }

@@ -529,13 +529,14 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             ...createRespondentReceiptDocumentRoutes({ database, requests: kernel.requests, storage, masterKey, publicUrl: config.publicUrl }),
           ] : []),
           createRespondentReadRoute({ database, kernel, draftKeys: responseKeys }), createRespondentLocaleRoute({ database, kernel, draftKeys: responseKeys }),
-          createRespondentRemoteValidatorRoute({ database, kernel }), createRespondentDatasetRoute({ database, kernel }), createRespondentDataSourceRoute({ database, kernel }),
-          createRespondentSubmitRoute({ database, kernel, masterKey, protection: responseValues, publicUrl: new URL(config.publicUrl), documentsAvailable: storage !== undefined,
+          createRespondentRemoteValidatorRoute({ database, kernel, contactKeys: responseKeys }),
+          createRespondentDatasetRoute({ database, kernel, contactKeys: responseKeys }), createRespondentDataSourceRoute({ database, kernel, contactKeys: responseKeys }),
+          createRespondentSubmitRoute({ database, kernel, masterKey, protection: responseValues, contactKeys: responseKeys, publicUrl: new URL(config.publicUrl), documentsAvailable: storage !== undefined,
             ...(submissionGuard && { guard: submissionGuard }), ...(telemetry && { rejectedSpam: telemetry.rejectSubmissionSpam }) }),
           ...createRespondentEditRoutes(database, kernel, runtime || undefined, invokeWorkflowStep, responseValues),
           ...createRespondentResumeRoutes({ database, kernel, publicUrl: config.publicUrl, draftKeys: responseKeys,
             ...(platformNotify && { delivery: { notify: platformNotify, ready: platformNotificationsAvailable } }) }),
-          ...createRespondentVerificationRoutes({ database, requests: kernel.requests, secretKeys, masterKey, delivery: {
+          ...createRespondentVerificationRoutes({ database, requests: kernel.requests, secretKeys, masterKey, contactKeys: responseKeys, delivery: {
             ...(platformNotify && { email: { notify: platformNotify, ready: platformNotificationsAvailable } }),
             ...(phoneDelivery && { phone: phoneDelivery }),
           } }),

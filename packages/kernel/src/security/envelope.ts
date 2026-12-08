@@ -16,6 +16,8 @@ const draftScope = keyScope.extend({
   formVersionId: v.string().regex(/^fv_[0-9A-HJKMNP-TV-Z]{26}$/u),
 })
 const draftValues = v.record(v.json<unknown>())
+const verifiedContactScope = draftScope.extend({ channel: v.enum(['email', 'phone']) })
+const verifiedContact = v.string().min(1)
 const masterRef = /^master:v([1-9][0-9]{0,9})$/u
 
 export interface WrappedResponseKey {
@@ -26,6 +28,7 @@ export interface WrappedResponseKey {
 type DataKeyScope = v.infer<typeof keyScope>
 type ResponseScope = v.infer<typeof responseScope>
 type DraftScope = v.infer<typeof draftScope>
+type ContactScope = v.infer<typeof verifiedContactScope>
 
 function checkedScope<Scope>(schema: v.Schema<Scope, unknown, unknown>, input: unknown): Scope {
   const parsed = schema.safeParse(input)
@@ -63,6 +66,11 @@ function responseAad(address: ResponseScope): Buffer {
 function draftAad(address: DraftScope): Buffer {
   const { tenantId, sessionId, formVersionId, version } = checkedScope(draftScope, address)
   return Buffer.from(JSON.stringify(['wrongform.respondent-draft', aesGcmFormat, tenantId, sessionId, formVersionId, version]))
+}
+
+function verifiedContactAad(address: ContactScope): Buffer {
+  const { tenantId, sessionId, formVersionId, version, channel } = checkedScope(verifiedContactScope, address)
+  return Buffer.from(JSON.stringify(['wrongform.respondent-verified-contact', aesGcmFormat, tenantId, sessionId, formVersionId, channel, version]))
 }
 
 export function generateResponseDataKey(): Uint8Array { return randomBytes(aesGcmKeySize) }
@@ -116,6 +124,14 @@ export function encryptRespondentDraftValues(key: Uint8Array, address: DraftScop
 
 export function decryptRespondentDraftValues(key: Uint8Array, address: DraftScope, ciphertext: Uint8Array): Record<string, unknown> {
   return decryptValues(key, draftAad(address), draftValues, ciphertext)
+}
+
+export function encryptVerifiedRespondentContact(key: Uint8Array, address: ContactScope, value: string): Uint8Array {
+  return encryptValues(key, verifiedContactAad(address), verifiedContact, value)
+}
+
+export function decryptVerifiedRespondentContact(key: Uint8Array, address: ContactScope, ciphertext: Uint8Array): string {
+  return decryptValues(key, verifiedContactAad(address), verifiedContact, ciphertext)
 }
 
 function encryptValues<Value>(key: Uint8Array, aad: Uint8Array, schema: v.Schema<Value, unknown, unknown>, values: unknown): Uint8Array {

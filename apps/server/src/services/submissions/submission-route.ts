@@ -7,6 +7,7 @@ import { queueRespondentReceiptDocument } from '../documents/receipt-render.js'
 import { receiptRecipient } from '../notify/receipt-recipient.js'
 import { canonicalJsonHash } from '../canonical-json.js'
 import { locateRespondentSession, withLocatedRespondentSession } from '../respondent/session-access.js'
+import type { ContactKeys } from '../respondent/verified-contact.js'
 import { idempotencyKey, readTenantCreationResult, replayCreation } from '../tenancy/creation-requests.js'
 import type { createProtectedResponseValues } from './protected-values.js'
 import { createReplayReceiptProtection, replayReceiptSchema } from './replay-receipt.js'
@@ -31,7 +32,7 @@ function closedLink(): never {
   throw new WfError('link.closed', 'The form is not accepting responses from this link')
 }
 
-export function createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl, guard, rejectedSpam, documentsAvailable = false, protection }: {
+export function createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl, guard, rejectedSpam, documentsAvailable = false, protection, contactKeys }: {
   readonly database: DatabasePools
   readonly kernel: SubmissionKernel
   readonly masterKey: Uint8Array
@@ -39,6 +40,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
   readonly guard?: FormSubmissionGuard
   readonly rejectedSpam?: () => void
   readonly documentsAvailable?: boolean
+  readonly contactKeys?: ContactKeys
   readonly protection?: Pick<ReturnType<typeof createProtectedResponseValues>, 'seal'>
 }): HttpRoute {
   const validate = createSubmissionValidation(kernel, guard, database)
@@ -85,7 +87,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
       if (prior) return { prior } as const
       if (linkAtLimit) return closedLink()
       return publishedValidationScope(tx, respondent, kernel)
-    }, key !== null)
+    }, { allowReceiptReplay: key !== null, ...(contactKeys && { contactKeys }) })
     if ('prior' in prepared) return receiptResponse(prepared.prior)
 
     const result = await validate(input, prepared.respondent, prepared.timezone, prepared.enabled, request.signal, prepared.datasets)
@@ -121,7 +123,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
         return key !== null && sensitive ? receipts.encrypt(scope, key, renderedReceipt) : renderedReceipt
       })
       return receipts.read(scope, key, stored)
-    }, key !== null)
+    }, { allowReceiptReplay: key !== null, ...(contactKeys && { contactKeys }) })
     return receiptResponse(receipt)
   })
 }

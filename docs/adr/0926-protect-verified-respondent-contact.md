@@ -8,7 +8,7 @@ Bir yayındaki hassas e-posta veya telefon, yanıt değerinin yanında ziyaretç
 
 ## Karar
 
-İletişim alanı yayımlanmış şemada hassassa doğrulanmış değer kuruluş anahtarıyla ayrı amaç kapsamına bağlanır. Zarf, kuruluş, ziyaretçi oturumu, form yayını, kanal ve anahtar sürümüyle doğrulanır. Yetkili ziyaretçi ve mevcut hassas yanıt erişim denetiminden geçen işlem bu değeri açabilir. Doğrulama bilgisine ihtiyaç duymayan bir işlem yalnız kanal durumunu kullanır.
+İletişim alanı yayımlanmış şemada hassassa doğrulanmış değer kuruluş anahtarıyla ayrı amaç kapsamına bağlanır. Zarf, kuruluş, ziyaretçi oturumu, form yayını, kanal ve anahtar sürümüyle doğrulanır. Hassas doğrulanmış e-posta yanıtın açık alıcı üstverisine yazılmaz. Yetkili ziyaretçi ve mevcut hassas yanıt erişim denetiminden geçen işlem bu değeri açabilir. Doğrulama bilgisine ihtiyaç duymayan bir işlem yalnız kanal durumunu kullanır.
 
 ## Sonuçlar
 

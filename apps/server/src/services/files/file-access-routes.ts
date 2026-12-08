@@ -87,7 +87,7 @@ export function createFileAccessRoutes({ database, kernel, storage, masterKey, p
         const { protectedContent, ...file } = respondentFileRow.parse(row)
         return links.issue(tx, file, { tenantId, fileId, forcePrivateStream: protectedContent },
           new URL(request.url).searchParams.get('disposition'), now, customDomain?.origin)
-      })
+      }, { includeContacts: false })
     },
   }, {
     path: '/api/v1/files/{fileId}/url', method: 'get', operationId: 'getSubmissionFileLink',

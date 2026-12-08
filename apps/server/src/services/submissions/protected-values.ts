@@ -2,6 +2,8 @@ import type { FormSchema } from '@wrongform/builder-core'
 import { decryptResponseValues, encryptResponseValues, formValuesSchema, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, TenantResponseKeyStore } from '@wrongform/kernel'
 import { v } from '@oxog/vld'
+import { openVerifiedContacts } from '../respondent/verified-contact.js'
+import type { StoredVerifiedContacts, VerifiedContactScope } from '../respondent/verified-contact.js'
 import { projectedFields } from './submission-fields.js'
 import { mergeProtectedResponseValues, partitionResponseValues, protectedResponseEventValues } from './sensitive.js'
 
@@ -35,6 +37,9 @@ type ProtectedResponseValues = StoredResponseValues & { readonly eventValues: Va
 
 export function createProtectedResponseValues(keys: Pick<TenantResponseKeyStore, 'current' | 'forVersion'>, emailHash?: EmailHash) {
   return {
+    openVerifiedContacts(tx: SqlExecutor, scope: VerifiedContactScope, contacts: StoredVerifiedContacts) {
+      return openVerifiedContacts(tx, scope, contacts, keys)
+    },
     async seal(tx: SqlExecutor, address: ResponseAddress, schema: FormSchema, values: Values): Promise<ProtectedResponseValues> {
       const { plain, sensitive } = partitionResponseValues(schema, values)
       const matching = emailHash ? { protectedEmailHashes: protectedEmails(schema, sensitive, address.tenantId, emailHash) } : {}

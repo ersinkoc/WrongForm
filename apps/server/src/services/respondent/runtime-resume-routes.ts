@@ -35,7 +35,7 @@ export function createRuntimeResumeRoutes({ database, requests, runtime }: {
           const scripts = runtime && event.allowPublishedWasm
             ? await readPublishedTenantSources(tx, identity.tenantId, respondent.scriptLock) : []
           return { respondent, hasScripts: scripts.length > 0 }
-        })
+        }, { includeContacts: false })
         if (!prepared) return renderRuntimeResumeUnavailable(event, 404)
         if (!runtime) return renderRuntimeResumeUnavailable(event, 503)
         if (prepared.hasScripts) event.allowPublishedWasm?.()

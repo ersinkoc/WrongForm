@@ -47,7 +47,7 @@ export function createRespondentDraftRoute({ database, requests, draftKeys }: {
       if (submitted) throw new WfError('conflict.respondent_submitted', 'The form session was already submitted')
       const values = editedDraftValues(respondent, input.values)
       await saveRespondentDraft(tx, respondent, values, input.pageId, draftKeys)
-    })
+    }, draftKeys && { contactKeys: draftKeys })
     return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
   })
 }

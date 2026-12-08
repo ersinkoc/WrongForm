@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { newId } from '../ids.js'
-import { decryptRespondentDraftValues, decryptResponseValues, encryptRespondentDraftValues, encryptResponseValues, generateResponseDataKey, ResponseKeyRing } from './envelope.js'
+import { decryptRespondentDraftValues, decryptResponseValues, decryptVerifiedRespondentContact, encryptRespondentDraftValues, encryptResponseValues, encryptVerifiedRespondentContact, generateResponseDataKey, ResponseKeyRing } from './envelope.js'
 
 const address = { tenantId: newId('tnt'), submissionId: newId('sub'), version: 3 }
 const values = { name: 'İş akışı', answers: ['one', 'two'], amount: 0 }
@@ -60,4 +60,18 @@ test('loads older decorated keys, rotates their wrapping and enforces the wrappi
   expect(() => rotated.unwrap(keyScope, { ...after, kekRef: 'byok:unconfigured' })).toThrow(expect.objectContaining({ code: 'encryption.key_unavailable' }))
   expect(() => new ResponseKeyRing(2, [first])).toThrow(expect.objectContaining({ code: 'encryption.invalid_key_ring' }))
   expect(() => new ResponseKeyRing(1, [first, first])).toThrow(expect.objectContaining({ code: 'encryption.invalid_key_ring' }))
+})
+
+test('binds a verified contact to the channel and keeps its envelope separate from a draft', () => {
+  const key = generateResponseDataKey()
+  const contact = { tenantId: address.tenantId, sessionId: newId('rs'), formVersionId: newId('fv'), version: address.version, channel: 'email' } as const
+  const value = 'private@example.test'
+  const encrypted = encryptVerifiedRespondentContact(key, contact, value)
+  expect(Buffer.from(encrypted).includes(Buffer.from(value))).toBe(false)
+  expect(decryptVerifiedRespondentContact(key, contact, encrypted)).toBe(value)
+  for (const mismatch of [{ ...contact, channel: 'phone' as const }, { ...contact, tenantId: newId('tnt') },
+    { ...contact, sessionId: newId('rs') }, { ...contact, formVersionId: newId('fv') }]) {
+    expect(() => decryptVerifiedRespondentContact(key, mismatch, encrypted)).toThrow(expect.objectContaining({ code: 'encryption.invalid_ciphertext' }))
+  }
+  expect(() => decryptRespondentDraftValues(key, contact, encrypted)).toThrow(expect.objectContaining({ code: 'encryption.invalid_ciphertext' }))
 })

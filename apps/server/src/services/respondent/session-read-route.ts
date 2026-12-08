@@ -51,7 +51,7 @@ export function createRespondentReadRoute({ database, kernel, draftKeys }: Respo
       const prepared = await withRespondentSession(database, sessionId, request.headers.get('authorization'), now, customDomain?.tenantId, async (tx, respondent) => ({
         respondent, draft: await readSavedRespondentDraft(tx, respondent, now, draftKeys),
         tenantScripts: await readPublishedTenantSources(tx, respondent.link.tenantId, respondent.scriptLock),
-      }))
+      }), draftKeys && { contactKeys: draftKeys })
       return bootstrapResponse({ database, kernel }, requestId, prepared)
     },
   }
@@ -78,7 +78,7 @@ export function createRespondentLocaleRoute({ database, kernel, draftKeys }: Res
         draft: await readSavedRespondentDraft(tx, current, now, draftKeys),
         tenantScripts: await readPublishedTenantSources(tx, tenantId, current.scriptLock),
       }
-    })
+    }, draftKeys && { contactKeys: draftKeys })
     return bootstrapResponse({ database, kernel }, requestId, prepared)
   })
 }

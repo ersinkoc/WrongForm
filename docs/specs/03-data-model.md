@@ -383,6 +383,7 @@ core.respondent_sessions (
   FOREIGN KEY (tenant_id, form_id, link_id) REFERENCES core.access_links (tenant_id, form_id, id),
   FOREIGN KEY (tenant_id, form_id, form_version_id) REFERENCES core.form_versions (tenant_id, form_id, id)
 )
+-- verified, hassas iletişim kanalı için doğrulanmış değerin sürümlü şifreli zarfını taşır.
 core.respondent_drafts (
   session_id text PK, tenant_id text NOT NULL,
   values jsonb NOT NULL, encrypted_values bytea, key_version int,

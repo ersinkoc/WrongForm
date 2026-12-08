@@ -6,6 +6,7 @@ import { canonicalJsonHash } from '../canonical-json.js'
 import { claimAccessLinkUse } from '../links/access-link.js'
 import { createProtectedReceiptContact } from '../notify/protected-receipt-contact.js'
 import { receiptRecipient } from '../notify/receipt-recipient.js'
+import { verificationField } from '../respondent/verification-fields.js'
 import type { StoredRespondent } from '../respondent/session-access.js'
 import { createSubmissionEditToken, createSubmissionTrackingToken } from './submission-edit-token.js'
 import type { createProtectedResponseValues } from './protected-values.js'
@@ -115,7 +116,8 @@ export function createSubmissionWriter(kernel: Pick<WrongformKernel, 'events' | 
     const protectedResponse = await protection?.seal(tx, { tenantId, submissionId: id }, form.schema, canonical)
     const stored = protectedResponse?.values ?? canonical
     const email = respondentEmail(respondent, canonical)
-    const storedEmail = respondentEmail(respondent, stored) === email ? email : null
+    const privateVerifiedEmail = respondent.verified.email !== undefined && verificationField(form.schema, 'email')?.sensitive === true
+    const storedEmail = !privateVerifiedEmail && respondentEmail(respondent, stored) === email ? email : null
     const split = protectedResponse ?? partitionResponseValues(form.schema, canonical)
     const eventValues = 'eventValues' in split ? split.eventValues : protectedResponseEventValues(form.schema, split.plain, split.sensitive)
     const recipient = receiptRecipient(form.schema, values, email, respondent.verified.email)

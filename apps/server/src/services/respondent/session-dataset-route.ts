@@ -1,3 +1,4 @@
+import type { ContactKeys } from './verified-contact.js'
 import type { DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import { maxRespondentSubmissionBytes, respondentDatasetSchema, respondentOptionsSchema, respondentSessionIdSchema } from '../../api/schemas/respondent.js'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
@@ -9,7 +10,8 @@ import { createSubmissionEngine, pinnedSubmissionPlugins } from '../submissions/
 import { publishedFieldAtPath, respondentContributionIpLimit, respondentContributionSessionLimit } from './published-contributions.js'
 import { locateRespondentSession, withLocatedRespondentSession } from './session-access.js'
 
-export function createRespondentDatasetRoute({ database, kernel }: {
+export function createRespondentDatasetRoute({ database, kernel, contactKeys }: {
+  readonly contactKeys?: ContactKeys
   readonly database: DatabasePools
   readonly kernel: Pick<WrongformKernel, 'isCurrentPlugin' | 'registries' | 'requests'>
 }): HttpRoute {
@@ -46,7 +48,7 @@ export function createRespondentDatasetRoute({ database, kernel }: {
       const available = await respondentDatasetOptions(tx, tenantId, projection, q, signal)
       pinned?.assertAvailable(engine.getState().diagnostics)
       return available
-    })
+    }, contactKeys && { contactKeys })
     return jsonResponse(options, 200, { 'Cache-Control': 'no-store' })
   })
 }

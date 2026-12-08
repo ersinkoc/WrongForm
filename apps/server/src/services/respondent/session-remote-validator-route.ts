@@ -8,6 +8,7 @@ import { executeRemoteValidator, remoteValidatorDefinition } from './contributio
 import { publishedFieldAtPath, requirePinnedContribution, respondentContributionIpLimit, respondentContributionSessionLimit,
   unavailableContribution } from './published-contributions.js'
 import { withRespondentSession } from './session-access.js'
+import type { ContactKeys } from './verified-contact.js'
 
 function declaredParams(authored: Readonly<Record<string, unknown>>, input: Readonly<Record<string, unknown>>) {
   const invalid = () => new WfError('validation.remote_params', 'Invalid parameters for the published validation rule')
@@ -21,8 +22,9 @@ function declaredParams(authored: Readonly<Record<string, unknown>>, input: Read
   }))
 }
 
-export function createRespondentRemoteValidatorRoute({ database, kernel }: {
+export function createRespondentRemoteValidatorRoute({ database, kernel, contactKeys }: {
   readonly database: DatabasePools
+  readonly contactKeys?: ContactKeys
   readonly kernel: Pick<WrongformKernel, 'isCurrentPlugin' | 'registries' | 'requests'>
 }): HttpRoute {
   return jsonBodyRoute({
@@ -49,7 +51,7 @@ export function createRespondentRemoteValidatorRoute({ database, kernel }: {
       const parsed = definition.paramsSchema.safeParse(declaredParams(rule.params ?? {}, input.params))
       if (!parsed.success) throw new WfError('validation.remote_params', 'Invalid parameters for the published validation rule')
       return { definition, input: parsed.data, tenantId: respondent.link.tenantId, locale: respondent.session.locale }
-    })
+    }, contactKeys && { contactKeys })
     await consumeRateLimit(respondentContributionSessionLimit(id))
     const { definition, tenantId, locale } = prepared
     const actor = { kind: 'respondent', id } as const

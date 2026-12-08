@@ -38,7 +38,7 @@ export function createRespondentMediaRoute({ database, kernel, storage, masterKe
         const [theme] = file ? [] : await assignedThemeMedia(tx, tenantId, respondent.form.id, { fileId, adapters })
         const media = theme ? { adapter: theme.adapter, storageKey: theme.storageKey, name: theme.name, mime: theme.mime } : file
         return links.issue(tx, media, { tenantId, fileId }, 'inline', now, customDomain?.origin)
-      })
+      }, { includeContacts: false })
     },
   }
 }

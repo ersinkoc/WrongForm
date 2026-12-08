@@ -4,12 +4,12 @@ import type { PreparedRespondent } from './session-start.js'
 
 type Schema = PreparedRespondent['form']['schema']
 
-export function verificationFieldKey(schema: Schema, channel: VerificationChannel): string | undefined {
+export function verificationField(schema: Schema, channel: VerificationChannel) {
   const keys = schema.settings.verification
   const key = keys?.[channel]?.nodeKey
   if (!key || keys?.[channel === 'email' ? 'phone' : 'email']?.nodeKey === key) return undefined
   for (const node of nodesInScope(schema.nodes, schema.pages.flatMap(page => page.children))) {
-    if (node.kind === 'field' && node.key === key && node.logic?.value === undefined) return key
+    if (node.kind === 'field' && node.key === key && node.logic?.value === undefined) return node
   }
   return undefined
 }

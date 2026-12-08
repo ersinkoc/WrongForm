@@ -9,11 +9,13 @@ import { executeDataSource } from './contribution-executors.js'
 import { publishedFieldAtPath, requirePinnedContribution, respondentContributionIpLimit, respondentContributionSessionLimit,
   unavailableContribution } from './published-contributions.js'
 import { withRespondentSession } from './session-access.js'
+import type { ContactKeys } from './verified-contact.js'
 
 const sourceNameSchema = v.string().min(1).regex(/^[^/\s]+$/u)
 
-export function createRespondentDataSourceRoute({ database, kernel }: {
+export function createRespondentDataSourceRoute({ database, kernel, contactKeys }: {
   readonly database: DatabasePools
+  readonly contactKeys?: ContactKeys
   readonly kernel: Pick<WrongformKernel, 'isCurrentPlugin' | 'registries' | 'requests'>
 }): HttpRoute {
   return jsonBodyRoute({
@@ -47,7 +49,7 @@ export function createRespondentDataSourceRoute({ database, kernel }: {
         throw new WfError('validation.source_params', 'Invalid parameters for the published data source')
       }
       return { definition, input: parsed.data, tenantId: respondent.link.tenantId, locale: respondent.session.locale }
-    })
+    }, contactKeys && { contactKeys })
     await consumeRateLimit(respondentContributionSessionLimit(id))
     const { definition, tenantId, locale } = prepared
     const actor = { kind: 'respondent', id } as const

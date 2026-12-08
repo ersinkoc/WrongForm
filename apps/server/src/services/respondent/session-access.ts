@@ -3,10 +3,13 @@ import { digestOpaqueToken, migrateSchema, opaqueTokenSchema, WfError } from '@w
 import type { DatabasePools, SqlExecutor } from '@wrongform/kernel'
 import { accessLinkKindSchema } from '../../api/schemas/access-links.js'
 import { formIdSchema } from '../../api/schemas/forms.js'
-import { respondentBootstrapSchema, respondentLinkContextSchema, respondentSessionIdSchema, respondentVerifiedSchema } from '../../api/schemas/respondent.js'
+import { respondentBootstrapSchema, respondentLinkContextSchema, respondentSessionIdSchema } from '../../api/schemas/respondent.js'
+import type { RespondentVerified } from '../../api/schemas/respondent.js'
 import { respondentExpiration } from './session-start.js'
 import type { PreparedRespondent } from './session-start.js'
 import { verifiedFieldValues } from './verification-fields.js'
+import { openVerifiedContacts, publicVerifiedContacts, storedVerifiedContacts, verifiedContactKeys } from './verified-contact.js'
+import type { ContactKeys } from './verified-contact.js'
 
 const rowSchema = v.strictObject({
   id: respondentSessionIdSchema, tenantId: v.string(), formId: formIdSchema, versionId: v.string(), title: v.string(),
@@ -14,10 +17,16 @@ const rowSchema = v.strictObject({
   scriptLock: v.record(v.string(), v.unknown()).exactOptional(),
   linkId: v.string(), kind: accessLinkKindSchema, activeLink: v.boolean(), linkAtLimit: v.boolean(),
   locale: v.string(), nowAnchor: v.date(), expiresAt: v.date(), initialValues: respondentBootstrapSchema.shape.initialValues,
-  lockedKeys: respondentBootstrapSchema.shape.lockedKeys, linkContext: respondentLinkContextSchema, verified: respondentVerifiedSchema,
+  lockedKeys: respondentBootstrapSchema.shape.lockedKeys, linkContext: respondentLinkContextSchema, verified: storedVerifiedContacts,
 })
 export type StoredRespondent = PreparedRespondent & {
-  readonly verified: v.infer<typeof respondentVerifiedSchema>
+  readonly verified: RespondentVerified
+}
+
+interface SessionOptions {
+  readonly allowReceiptReplay?: boolean
+  readonly includeContacts?: boolean
+  readonly contactKeys?: ContactKeys
 }
 
 export function unavailableRespondentSession(): never {
@@ -50,14 +59,14 @@ export async function locateRespondentSession(database: DatabasePools, id: strin
 }
 
 export function withLocatedRespondentSession<Result>(database: DatabasePools, proof: RespondentSessionProof, now: Date,
-  run: (tx: SqlExecutor, respondent: StoredRespondent, linkAtLimit: boolean) => Promise<Result>, allowReceiptReplay = false): Promise<Result> {
-  return withStoredRespondent(database, proof, { kind: 'session', digest: proof.digest }, now, run, allowReceiptReplay)
+  run: (tx: SqlExecutor, respondent: StoredRespondent, linkAtLimit: boolean) => Promise<Result>, options?: SessionOptions): Promise<Result> {
+  return withStoredRespondent(database, proof, { kind: 'session', digest: proof.digest }, now, run, options)
 }
 
 export async function withRespondentSession<Result>(database: DatabasePools, id: string, authorization: string | null, now: Date, tenantScope: string | undefined,
-  run: (tx: SqlExecutor, respondent: StoredRespondent) => Promise<Result>): Promise<Result> {
+  run: (tx: SqlExecutor, respondent: StoredRespondent) => Promise<Result>, options?: SessionOptions): Promise<Result> {
   const proof = await locateRespondentSession(database, id, authorization, now, tenantScope)
-  return withLocatedRespondentSession(database, proof, now, run)
+  return withLocatedRespondentSession(database, proof, now, run, options)
 }
 
 const resumeIdentitySchema = v.strictObject({ id: respondentSessionIdSchema, tenantId: v.string(), formId: formIdSchema })
@@ -73,13 +82,14 @@ export async function locateRespondentResume(database: DatabasePools, digest: st
 }
 
 export function withRespondentResume<Result>(database: DatabasePools, identity: ResumeIdentity, digest: string, now: Date,
-  run: (tx: SqlExecutor, respondent: StoredRespondent) => Promise<Result>): Promise<Result> {
-  return withStoredRespondent(database, identity, { kind: 'resume', digest }, now, run)
+  run: (tx: SqlExecutor, respondent: StoredRespondent) => Promise<Result>, options?: SessionOptions): Promise<Result> {
+  return withStoredRespondent(database, identity, { kind: 'resume', digest }, now, run, options)
 }
 
 function withStoredRespondent<Result>(database: DatabasePools, { id, tenantId }: Pick<ResumeIdentity, 'id' | 'tenantId'>,
   proof: { readonly kind: 'session' | 'resume'; readonly digest: string }, now: Date,
-  run: (tx: SqlExecutor, respondent: StoredRespondent, linkAtLimit: boolean) => Promise<Result>, allowReceiptReplay = false): Promise<Result> {
+  run: (tx: SqlExecutor, respondent: StoredRespondent, linkAtLimit: boolean) => Promise<Result>,
+  { allowReceiptReplay = false, includeContacts = true, contactKeys }: SessionOptions = {}): Promise<Result> {
   return database.withTenant(tenantId, async tx => {
     const [found] = await tx.query(`
       SELECT s.id, s.tenant_id AS "tenantId", s.form_id AS "formId", f.title, v.id AS "versionId", v.version, v.schema,
@@ -109,13 +119,16 @@ function withStoredRespondent<Result>(database: DatabasePools, { id, tenantId }:
       UPDATE core.respondent_sessions SET last_seen_at = GREATEST(last_seen_at, $3), expires_at = $4
       WHERE tenant_id = $1 AND id = $2
     `, [tenantId, id, now, expiresAt])
-    const verifiedValues = verifiedFieldValues(schema.data, row.verified)
+    const verified = includeContacts
+      ? await openVerifiedContacts(tx, { tenantId, sessionId: id, formVersionId: row.versionId }, row.verified, contactKeys)
+      : publicVerifiedContacts(row.verified)
+    const verifiedValues = verifiedFieldValues(schema.data, verified)
     return run(tx, {
       link: { id: row.linkId, tenantId, kind: row.kind },
       form: { id: row.formId, title: row.title, versionId: row.versionId, version: row.version, schema: schema.data, pluginLock: row.pluginLock },
       session: { id, locale: row.locale, nowAnchor: row.nowAnchor, expiresAt, initialValues: { ...row.initialValues, ...verifiedValues },
-        linkContext: row.linkContext, lockedKeys: [...new Set([...row.lockedKeys, ...Object.keys(verifiedValues)])] },
-      verified: row.verified,
+        linkContext: row.linkContext, lockedKeys: [...new Set([...row.lockedKeys, ...verifiedContactKeys(schema.data, row.verified)])] },
+      verified,
       ...(row.scriptLock && Object.keys(row.scriptLock).length > 0 && { scriptLock: row.scriptLock }),
     }, row.linkAtLimit)
   })

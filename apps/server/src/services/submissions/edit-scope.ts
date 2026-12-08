@@ -4,10 +4,12 @@ import { submissionEditContextSchema } from '@wrongform/builder-core/query'
 import { appendAudit, can, formValuesSchema, migrateSchema, WfError } from '@wrongform/kernel'
 import type { Actor, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { accessLinkKindSchema } from '../../api/schemas/access-links.js'
-import { rawRespondentValuesSchema, respondentLinkContextSchema, respondentVerifiedSchema } from '../../api/schemas/respondent.js'
+import { rawRespondentValuesSchema, respondentLinkContextSchema } from '../../api/schemas/respondent.js'
+import type { RespondentVerified } from '../../api/schemas/respondent.js'
 import type { FormScope } from '../forms/form-access.js'
 import { lockedRuntimeBundles } from '../respondent/bootstrap.js'
 import { verifiedFieldValues } from '../respondent/verification-fields.js'
+import { publicVerifiedContacts, storedVerifiedContacts, verifiedContactKeys } from '../respondent/verified-contact.js'
 import type { StoredRespondent } from '../respondent/session-access.js'
 import type { SubmissionValueEdit } from './metadata.js'
 import type { createProtectedResponseValues } from './protected-values.js'
@@ -21,13 +23,14 @@ const storedPublication = v.strictObject({
   title: v.string(), versionId: v.string(), version: v.number().int().positive(), schema: v.unknown(),
   pluginLock: v.record(v.string()), scriptLock: v.record(v.string(), v.unknown()).exactOptional(), sessionId: v.string(), linkId: v.string(), kind: accessLinkKindSchema, locale: v.string().nullable(),
   nowAnchor: v.date(), expiresAt: v.date(), initialValues: rawRespondentValuesSchema, lockedKeys: v.array(v.string()),
-  linkContext: respondentLinkContextSchema, verified: respondentVerifiedSchema, verifiedRecipient: v.boolean(),
+  linkContext: respondentLinkContextSchema, verified: storedVerifiedContacts, verifiedRecipient: v.boolean(),
 })
 const storedEdit = storedPublication.extend({
   values: rawRespondentValuesSchema, encryptedValues: v.instanceof(Uint8Array).nullable(), keyVersion: v.number().int().positive().nullable(),
 })
 
-type Reader = Pick<ReturnType<typeof createProtectedResponseValues>, 'open'>
+type ProtectedReader = ReturnType<typeof createProtectedResponseValues>
+type Reader = Pick<ProtectedReader, 'open'> & Partial<Pick<ProtectedReader, 'openVerifiedContacts'>>
 interface EditAccess {
   readonly reader?: Reader
   readonly authorize?: (schema: FormSchema, protectedStorage: boolean) => Promise<void>
@@ -54,33 +57,37 @@ async function selectPublication(tx: SqlExecutor, tenantId: string, formId: stri
   return record
 }
 
-function respondentFromPublication(row: v.infer<typeof storedPublication>, tenantId: string, formId: string): StoredRespondent {
-  const schema = migrateSchema(row.schema)
-  if (!schema.success) throw new WfError('db.invalid_form_schema', 'The stored form schema is invalid')
-  const locale = row.locale && schema.data.settings.locales.includes(row.locale) ? row.locale : schema.data.settings.defaultLocale
-  const verifiedValues = verifiedFieldValues(schema.data, row.verified)
+function publishedSchema(raw: unknown) {
+  const parsed = migrateSchema(raw)
+  if (!parsed.success) throw new WfError('db.invalid_form_schema', 'The stored form schema is invalid')
+  return parsed.data
+}
+
+function respondentFromPublication(row: v.infer<typeof storedPublication>, tenantId: string, formId: string, schema: FormSchema,
+  verified = publicVerifiedContacts(row.verified)): StoredRespondent {
+  const locale = row.locale && schema.settings.locales.includes(row.locale) ? row.locale : schema.settings.defaultLocale
+  const verifiedValues = verifiedFieldValues(schema, verified)
   return {
-    form: { id: formId, title: row.title, versionId: row.versionId, version: row.version, schema: schema.data, pluginLock: row.pluginLock },
+    form: { id: formId, title: row.title, versionId: row.versionId, version: row.version, schema, pluginLock: row.pluginLock },
     link: { tenantId, id: row.linkId, kind: row.kind },
     ...(row.scriptLock && Object.keys(row.scriptLock).length > 0 && { scriptLock: row.scriptLock }),
     session: { id: row.sessionId, locale, nowAnchor: row.nowAnchor, expiresAt: row.expiresAt, linkContext: row.linkContext,
-      initialValues: { ...row.initialValues, ...verifiedValues }, lockedKeys: [...new Set([...row.lockedKeys, ...Object.keys(verifiedValues)])] },
-    verified: row.verified,
+      initialValues: { ...row.initialValues, ...verifiedValues }, lockedKeys: [...new Set([...row.lockedKeys, ...verifiedContactKeys(schema, row.verified)])] },
+    verified,
   }
 }
 
 export async function readSubmissionCorrectionScope(tx: SqlExecutor, tenantId: string, formId: string, id: string,
   kernel: Pick<WrongformKernel, 'isCurrentPlugin'>) {
   const row = storedPublication.parse(await selectPublication(tx, tenantId, formId, id, false))
-  const { respondent } = await publishedValidationScope(tx, respondentFromPublication(row, tenantId, formId), kernel)
+  const { respondent } = await publishedValidationScope(tx, respondentFromPublication(row, tenantId, formId, publishedSchema(row.schema)), kernel)
   return { respondent }
 }
 
 export async function readSubmissionEditScope(tx: SqlExecutor, tenantId: string, formId: string, id: string,
   kernel: Pick<WrongformKernel, 'isCurrentPlugin'>, access: EditAccess = {}) {
   const row = storedEdit.parse(await selectPublication(tx, tenantId, formId, id, true))
-  const respondent = respondentFromPublication(row, tenantId, formId)
-  const schema = respondent.form.schema
+  const schema = publishedSchema(row.schema)
   const protectedStorage = row.encryptedValues !== null || row.keyVersion !== null
   await access.authorize?.(schema, protectedStorage)
   let originalValues = row.values
@@ -90,6 +97,9 @@ export async function readSubmissionEditScope(tx: SqlExecutor, tenantId: string,
       values: formValuesSchema.parse(row.values), encryptedValues: row.encryptedValues, keyVersion: row.keyVersion,
     })
   }
+  const verified: RespondentVerified | undefined = await access.reader?.openVerifiedContacts?.(tx,
+    { tenantId, sessionId: row.sessionId, formVersionId: row.versionId }, row.verified)
+  const respondent = respondentFromPublication(row, tenantId, formId, schema, verified)
   return { ...await publishedValidationScope(tx, respondent, kernel), originalValues, verifiedRecipient: row.verifiedRecipient, protectedStorage }
 }
 

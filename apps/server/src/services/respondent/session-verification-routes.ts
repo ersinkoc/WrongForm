@@ -10,7 +10,9 @@ import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { withRespondentSession } from './session-access.js'
 import type { StoredRespondent } from './session-access.js'
-import { verificationFieldKey } from './verification-fields.js'
+import { verificationField } from './verification-fields.js'
+import { contactScope, sealVerifiedContact } from './verified-contact.js'
+import type { ContactKeys } from './verified-contact.js'
 
 export interface VerificationDelivery {
   readonly notify: NonNullable<WrongformKernelOptions['platformNotify']>
@@ -45,11 +47,11 @@ function address({ tenantId, id, channel }: Scope, nonce: string) {
   return { tenantId, owner: 'respondent-verification', name: id + ':' + channel + ':' + nonce }
 }
 
-function fieldKey(respondent: StoredRespondent, channel: VerificationChannel): string {
-  const key = verificationFieldKey(respondent.form.schema, channel)
-  if (!key) throw new WfError('validation.respondent_verification_field', 'The published form does not verify this channel')
+function availableField(respondent: StoredRespondent, channel: VerificationChannel) {
+  const field = verificationField(respondent.form.schema, channel)
+  if (!field) throw new WfError('validation.respondent_verification_field', 'The published form does not verify this channel')
   if (respondent.verified[channel] !== undefined) throw new WfError('conflict.respondent_verified', 'This field is already verified')
-  return key
+  return field
 }
 
 function validatedDestination(channel: VerificationChannel, value: unknown): string | undefined {
@@ -80,11 +82,12 @@ async function closeChallenge(tx: SqlExecutor, { tenantId, id, channel }: Scope,
   `, [tenantId, id, channel, nonce, now])
 }
 
-export function createRespondentVerificationRoutes({ database, requests, secretKeys, masterKey, delivery }: {
+export function createRespondentVerificationRoutes({ database, requests, secretKeys, masterKey, delivery, contactKeys }: {
   readonly database: DatabasePools
   readonly requests: RequestContextStore
   readonly secretKeys: SecretKeyRing
   readonly masterKey: Uint8Array
+  readonly contactKeys?: ContactKeys
   readonly delivery: Readonly<Partial<Record<VerificationChannel, VerificationDelivery>>>
 }): readonly HttpRoute[] {
   const key = createSecretKey(Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.respondent-verification.v1', 32)))
@@ -109,7 +112,7 @@ export function createRespondentVerificationRoutes({ database, requests, secretK
     const { now } = requests.require()
     const unavailable = () => new WfError('plugin.unavailable', 'The verification channel is unavailable')
     const { scope, nonce, channelDelivery, message } = await withRespondentSession(database, id, request.headers.get('authorization'), now, customDomain?.tenantId, async (tx, respondent) => {
-      const field = fieldKey(respondent, channel)
+      const { key: field } = availableField(respondent, channel)
       const scope = scopeOf(respondent, channel)
       const to = validatedDestination(channel, input.value)
       if (!to || (respondent.session.lockedKeys.includes(field) && validatedDestination(channel, respondent.session.initialValues[field]) !== to)) {
@@ -134,7 +137,7 @@ export function createRespondentVerificationRoutes({ database, requests, secretK
           issued_at = EXCLUDED.issued_at, expires_at = EXCLUDED.expires_at, closed_at = NULL
       `, [scope.tenantId, id, channel, nonce, digest(scope, nonce, code).toString('hex'), ciphertext, keyVersion, now, expiresAt])
       return { scope, nonce, channelDelivery, message: { to, locale: respondent.session.locale, template: 'form-verification-code', data: { code } } }
-    })
+    }, contactKeys && { contactKeys })
     try {
       await channelDelivery.notify.send(message)
     } catch {
@@ -156,7 +159,7 @@ export function createRespondentVerificationRoutes({ database, requests, secretK
     const channel = verificationChannelSchema.parse(params.channel)
     const { now } = requests.require()
     const verified = await withRespondentSession(database, id, request.headers.get('authorization'), now, customDomain?.tenantId, async (tx, respondent) => {
-      const field = fieldKey(respondent, channel)
+      const field = availableField(respondent, channel)
       const scope = scopeOf(respondent, channel)
       await remainingAttempts(tx, scope)
       const pending = await activeChallenge(tx, scope, now)
@@ -170,12 +173,12 @@ export function createRespondentVerificationRoutes({ database, requests, secretK
       }
       const value = secretKeys.decrypt(address(scope, pending.nonce), pending.recipient_ciphertext, pending.key_version)
       await closeChallenge(tx, scope, pending.nonce, now)
+      const stored = field.sensitive ? await sealVerifiedContact(tx, contactScope(respondent), channel, value, contactKeys) : value
       await tx.query(`
-        UPDATE core.respondent_sessions SET verified = verified || jsonb_build_object($3::text, $4::text)
-        WHERE tenant_id = $1 AND id = $2
-      `, [scope.tenantId, id, channel, value])
-      return { fieldKey: field, value, verified: { ...respondent.verified, [channel]: value } }
-    })
+        UPDATE core.respondent_sessions SET verified = verified || $3::jsonb WHERE tenant_id = $1 AND id = $2
+      `, [scope.tenantId, id, { [channel]: stored }])
+      return { fieldKey: field.key, value, verified: { ...respondent.verified, [channel]: value } }
+    }, contactKeys && { contactKeys })
     if (!verified) throw new WfError('validation.respondent_verification_code', 'The verification code is invalid or expired')
     return jsonResponse(verified, 200, noStore)
   })]
