@@ -850,3 +850,5 @@ Yanıt olayının bölümden bağımsız benzersiz kimliği `core.submission_eve
 `wrongform partitions validate-submission-event-reference --database-url-file <yol>` tamamlanmış gölge kopyanın kuruluş ve yanıt kimliğiyle yabancı anahtarını ekler ve doğrular. Kısıt yeni yazımlarda hemen çalışır. Var olan satırların doğrulaması ayrı bir işlemde sürer. Bkz. [ADR 0927](../adr/0927-validate-shadow-response-reference.md).
 
 `wrongform partitions cutover-submission-events --database-url-file <yol>` doğrulanmış gölge kopyayı kısa işlemde etkin tablo adına geçirir. Korunan önceki kopya, yeni olayları ve kaldırmaları etkin tabloyla aynı işlemde alır. Uygulama yalnız etkin tabloya erişir. Bkz. [ADR 0928](../adr/0928-submission-event-atomic-switch.md).
+
+Outbox olay kimliği `core.outbox_event_keys (id PK, tenant_id, occurred_at)` içinde korunur. `tenant_id` platform olaylarında boş kalır. Uygulama bu tabloya doğrudan erişmez. Bkz. [ADR 0932](../adr/0932-outbox-event-identity.md).

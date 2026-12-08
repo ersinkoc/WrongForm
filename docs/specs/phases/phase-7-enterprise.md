@@ -1320,6 +1320,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: ayrı PostgreSQL ölçek sınaması
 - Kabul kriterleri: 10 milyon sentetik yanıt içeren geçici veritabanında olay geçişi olağan uygulama yazımları sürerken tamamlanır. Kesim sırasında yazım gecikmesi 2 saniyenin altında kalır. Bekleyen ve yeni olayların iki kopyada tutarlı olduğu doğrulanır.
 
+### P7-T11f — Outbox olayının küresel kimliğini hazırla
+- [ ] Durum
+- Bağımlılık: P7-T11a
+- Referans: §2.7, 03 §12, ADR 0932
+- Dosyalar: çekirdek kimlik migration'ı, Drizzle modeli ve PostgreSQL testi
+- Kabul kriterleri: Kuruluş ve platform olayları aynı kimlik alanını kullanır. Ekleme, kimlik veya zaman değişikliği ve satırın kaldırılması dizine işlemsel yansır. Teslim durumu güncellemesi kimlik kaydını değiştirmez. Uygulama rolü dizini okuyup yazamaz.
+
 ### P7-T12 — Read replica
 - [ ] Durum
 - Bağımlılık: P7-T11
