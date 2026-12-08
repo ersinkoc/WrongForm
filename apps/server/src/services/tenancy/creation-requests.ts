@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
-import type { SqlExecutor } from '@wrongform/kernel'
+import type { SqlExecutor, TenantCreationOperation } from '@wrongform/kernel'
 import type { HttpParameter } from '../../http/route.js'
 
 const storedResult = v.strictObject({ request_hash: v.string(), response: v.unknown() })
@@ -15,10 +15,7 @@ type CreationScope =
   | { readonly actorId: string; readonly operation: 'plan.create' | 'tenant.create' | 'owner.invitation.resend'; readonly tenantId?: never }
   | {
     readonly actorId: string
-    readonly operation: 'legal_hold.create' | 'tenant_script.create' | 'gdpr.request.create' | 'role.create' | 'workspace.create' | 'workspace_grant.create' | 'apikey.create' | 'scim.credential.create' | 'invitation.create'
-      | 'submission.create' | 'submission.correction.create' | 'submission.note.create' | 'submission.view.create' | 'export.create' | 'export.schedule.create' | 'form.create' | 'form.media.upload' | 'form.duplicate' | 'form.publish' | 'form.restore' | 'form.comment.create' | 'block.create' | 'form.link.create' | 'form.link.bulk'
-      | 'workflow.create' | 'workflow.run.create' | 'workflow.run.retry'
-      | 'webhook.create' | 'webhook.redeliver' | 'theme.create' | 'theme.media.upload' | 'domain.create' | 'dataset.create' | 'dataset.import' | 'document.create' | 'document.regenerate' | 'document.batch' | 'document_template.create' | 'document.overlay.upload' | 'ai.digitize.source' | 'ai.digitize.job' | 'ai.digitize.image' | 'ai.digitize.docx'
+    readonly operation: TenantCreationOperation
     readonly tenantId: string
   }
 

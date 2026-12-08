@@ -9,6 +9,7 @@ const primary = { schema: 'core', name: 'users', scope: 'primary', foreignKeys: 
 function reader(pages: readonly (readonly { digest: string }[])[], foreign = false, readable = true) {
   let page = 0
   return vi.fn<SqlExecutor['query']>().mockImplementation(async sql => {
+    if (sql.includes(' AS unknown')) return [{ unknown: false }]
     if (sql.includes(' AS readable')) return [{ readable }]
     if (sql.includes(' AS foreign')) return [{ foreign }]
     if (sql.startsWith('FETCH ')) return pages[page++] ?? []
@@ -48,4 +49,16 @@ test('reports the unreadable relation before selecting data', async () => {
     .rejects.toMatchObject({ code: 'db.tenant_move_relation_unreadable', details: { table: 'core.tenant_user_references' } })
   expect(source.mock.calls.some(([sql]) => sql.startsWith('DECLARE '))).toBe(false)
   expect(target.mock.calls.some(([sql]) => sql.startsWith('DECLARE '))).toBe(false)
+})
+
+test('verifies the scoped retry ledger using the same operation filter as the copy', async () => {
+  const source = reader([])
+  const target = reader([])
+  const retryRecords = { ...relation, name: 'tenant_creation_requests' }
+  await expect(verifyTenantMoveRows({ query: source }, { query: target }, tenant, [retryRecords]))
+    .resolves.toEqual({ 'core.tenant_creation_requests': 0 })
+  const cursor = source.mock.calls.find(([sql]) => sql.startsWith('DECLARE '))?.[0]
+  expect(cursor).toContain("'form.create'")
+  expect(cursor).not.toContain("'workspace.create'")
+  expect(target.mock.calls.find(([sql]) => sql.includes(' AS foreign'))?.[0]).toContain('OR NOT (operation IN')
 })

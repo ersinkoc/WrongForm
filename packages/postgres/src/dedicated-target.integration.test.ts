@@ -1164,6 +1164,26 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
         expect(await dedicatedInstaller.query(`SELECT 1 FROM core.${table} WHERE tenant_id <> $1`, [winner])).toEqual([])
       }
 
+      const requestExpiry = '2099-12-08 19:45:00.123456+00'
+      await installer.query(`INSERT INTO core.tenant_creation_requests (tenant_id, actor_id, operation, key_hash, request_hash, response, expires_at) VALUES
+        ($1,$3,'form.create',repeat('a',64),repeat('1',64),'{"id":"move-form","draftRev":0}',$4),
+        ($1,$3,'submission.create',repeat('b',64),repeat('2',64),'{"number":1}',$4),
+        ($1,$3,'scim.credential.create',repeat('c',64),repeat('3',64),'{"result":"primary-only-fixture"}',$4),
+        ($2,$3,'form.create',repeat('d',64),repeat('4',64),'{"id":"move-other-form"}',$4)`, [winner, other, recipients.owner, requestExpiry])
+      const copyIdempotency = () => targetCommand('copy-idempotency', winner, 'tenant-a', '--offline')
+      const idempotency = await copyIdempotency()
+      expect(idempotency.code, idempotency.stderr).toBe(0)
+      expect(JSON.parse(idempotency.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a', tables: { tenant_creation_requests: 2 } })
+      expect(await dedicatedInstaller.query(`SELECT row::text FROM core.tenant_creation_requests AS row WHERE tenant_id = $1 ORDER BY 1`, [winner]))
+        .toEqual(await installer.query(`SELECT row::text FROM core.tenant_creation_requests AS row WHERE tenant_id = $1
+          AND operation IN ('form.create', 'submission.create') ORDER BY 1`, [winner]))
+      expect(await dedicatedInstaller.query('SELECT 1 FROM core.tenant_creation_requests WHERE tenant_id <> $1', [winner])).toEqual([])
+      expect(await identityDatabase(dedicatedInstaller).withTenant(winner, sql => sql.query(`SELECT request_hash, response
+        FROM core.tenant_creation_requests WHERE tenant_id = $1 AND actor_id = $2 AND operation = 'form.create'
+          AND key_hash = repeat('a',64) AND expires_at > clock_timestamp()`, [winner, recipients.owner])))
+        .toEqual([{ request_hash: '1'.repeat(64), response: { id: 'move-form', draftRev: 0 } }])
+      expect((await copyIdempotency()).stdout).toBe(idempotency.stdout)
+
       await dedicatedInstaller.query("DELETE FROM core.workflow_run_inputs WHERE tenant_id = $1 AND run_id = 'move-run' AND input_key = 'later'", [winner])
       await dedicatedInstaller.query('DELETE FROM core.legal_holds WHERE tenant_id = $1 AND id = $2', [winner, newHold])
       const onlineVerification = await targetCommand('verify-copy', winner, 'tenant-a')
@@ -1192,7 +1212,7 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       expect(verified.code, verified.stderr).toBe(0)
       expect(JSON.parse(verified.stdout)).toMatchObject({ tenantId: winner, reference: 'tenant-a', tables: {
         'core.submissions': 102, 'core.workspaces': 102, 'core.tenant_user_references': 2, 'core.ai_threads': 1,
-        'core.file_key_references': 2, 'core.templates': 1, 'plugin_antiabuse.move_fixture': 1,
+        'core.file_key_references': 2, 'core.templates': 1, 'core.tenant_creation_requests': 2, 'plugin_antiabuse.move_fixture': 1,
       } })
       const report = JSON.parse(verified.stdout) as { tables: Record<string, number> }
       const listed = JSON.parse(inventory.stdout) as { inventory: { source: Array<{ schema: string; name: string; scope: string }> } }
@@ -1211,10 +1231,25 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       expect(foreignVerification.stderr).toContain('"plugin_antiabuse.move_fixture"')
       await dedicatedInstaller.query('DELETE FROM plugin_antiabuse.move_fixture WHERE tenant_id = $1', [other])
       expect((await verifyCopy()).stdout).toBe(verified.stdout)
+
+      const addInvalidRetry = `INSERT INTO core.tenant_creation_requests (tenant_id,actor_id,operation,key_hash,request_hash,expires_at)
+        VALUES ($1,$2,$3,repeat('e',64),repeat('5',64),$4)`
+      await dedicatedInstaller.query(addInvalidRetry, [winner, recipients.owner, 'scim.credential.create', requestExpiry])
+      const primaryRetryOnTarget = await verifyCopy()
+      expect(primaryRetryOnTarget.code).not.toBe(0)
+      expect(primaryRetryOnTarget.stderr).toContain('"core.tenant_creation_requests" (db.tenant_move_target_data_conflict)')
+      expect((await copyIdempotency()).stderr).toContain('db.tenant_move_target_data_conflict')
+      await dedicatedInstaller.query("DELETE FROM core.tenant_creation_requests WHERE tenant_id = $1 AND key_hash = repeat('e',64)", [winner])
+
+      await installer.query(addInvalidRetry, [winner, recipients.owner, 'fixture.unknown', requestExpiry])
+      expect((await verifyCopy()).stderr).toContain('"core.tenant_creation_requests" (db.tenant_move_source_data_conflict)')
+      expect((await copyIdempotency()).stderr).toContain('db.tenant_move_source_data_conflict')
+      await installer.query("DELETE FROM core.tenant_creation_requests WHERE tenant_id = $1 AND key_hash = repeat('e',64)", [winner])
+      expect((await verifyCopy()).stdout).toBe(verified.stdout)
       await installer.query("UPDATE core.tenants SET db_target = 'shared' WHERE id = $1 AND db_target = 'dedicated:tenant-a'", [separate])
       await exerciseRoutedFormReads(primary, installer, dedicatedInstaller, winner, other, targets)
     } finally { await primary.close() }
   } finally {
     await Promise.all([installer.close(), dedicatedInstaller.close(), rm(directory, { recursive: true, force: true })])
   }
-}, 120_000)
+}, 150_000)

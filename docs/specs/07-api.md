@@ -30,6 +30,7 @@ OIDC oturumunda `/api/v1/me` yalnız giriş yapılan kuruluşun üyeliğini dön
 - Sayfalama: cursor tabanlı. `?limit=50&cursor=<opaque>`; yanıt `{ items: [...], nextCursor: string | null }`. `limit` en fazla 200.
 - Filtreleme: `?filter=<url-encoded JSON>` sadece submissions (`phase-3 §2.7`) ve audit (§4.2) uçlarında.
 - Idempotency: `POST` uçları `Idempotency-Key` header'ını kabul eder; 24 saat boyunca aynı anahtar aynı yanıtı döner.
+- Ayrı veritabanı hazırlığında içerik tekrar kayıtları kuruluşla birlikte taşınır ve mevcut sona erme zamanını korur. Kuruluş yönetimi kayıtları birincil veritabanını kullanır. Bkz. [ADR 0994](../adr/0994-stage-content-idempotency-records.md).
 - Eşzamanlılık: güncellemelerde `If-Match: <etag>`; uyuşmazlıkta `409 conflict.stale`.
 - Tenant kimliği gerektiren isteklerde `X-WF-Tenant` verilirse doğrulanmış etkin tenant ile eşleşmelidir. Uyuşmazlık işleyici çağrılmadan `409 conflict.tenant_changed` döner. Başlık oturum kapsamını veya izinleri değiştirmez.
 - Hız limiti uygulanan yanıtlar önbelleğe alınmaz ve `RateLimit-Limit`, `RateLimit-Remaining` ve `RateLimit-Reset` başlıklarını taşır. Sonuncusu, pencerede yeni kapasiteye kadar kalan saniyedir. Limit dolduğunda yanıt `429 rate_limited` ve aynı saniye değeriyle `Retry-After` taşır.

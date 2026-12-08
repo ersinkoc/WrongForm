@@ -1898,6 +1898,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Form ve çalışma alanı okumaları yetkiyi birincilde denetler. Birincilde `shared` olan kuruluş aynı yoldan çalışır. `dedicated:<ref>` atanmış kuruluşta doğrulanmış havuz yeniden kullanılır. Hedefin sahibi ve etkin kuruluş satırı doğruysa yalnız o hedefin kapsamlı verisi okunur. Yanlış, hazırlık durumundaki, kapalı veya tanımsız hedefler `503` döner. Süreç açtığı havuzları kapatır. Canlı atamayı geçiş görevi etkinleştirir.
 - İki PostgreSQL veritabanındaki HTTP provası ortak ve özel kuruluş okumalarını ayırdı. Hazırlık veya tanımsız hedef 503, eksik izin 403 döndü. Kurulum komutu ve ortak form regresyonları geçti. `pnpm verify --maxWorkers=2` 2.886 testle geçti.
 
+### P7-T13x — İçerik isteklerinin tekrar kayıtlarını özel hedefe kopyala
+- [x] Durum
+- Bağımlılık: P7-T13j, P7-T13s, P7-T13u, P7-T13v
+- Referans: §2.7, `03 §9.1`, `07 §2`, ADR 0994
+- Dosyalar: çekirdek işlem kapsamı, tekrar kaydı kopyası ve doğrulama izdüşümü, kurulum CLI'ı, PostgreSQL sınaması ve CI
+- Kabul kriterleri: İçerik isteğinin özeti, sonucu ve sona erme zamanı aynı kalır. Kimlik ve kuruluş yönetimi sonuçları birincil kayıtları kullanır. Hedefte yanlış kapsam, değişmiş sonuç ya da bilinmeyen işlem kopyayı ve doğrulamayı durdurur. İçerik sonucu hedefin kuruluş işleminden aynı anahtarla okunabilir. İki veritabanı provası CI kapısında çalışır.
+- İki PostgreSQL veritabanındaki prova form ve yanıt tekrar kayıtlarını aynı içerik ve sona erme zamanıyla doğruladı. Yanlış kapsamdaki ve bilinmeyen işlemler durduruldu. `pnpm verify --maxWorkers=2` 2.890 testle geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

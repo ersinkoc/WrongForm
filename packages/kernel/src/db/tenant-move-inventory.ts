@@ -11,7 +11,7 @@ const tenantTables = new Set([
   'gdpr_erase_targets', 'gdpr_requests', 'legal_holds', 'notifications', 'outbox', 'outbox_event_keys',
   'respondent_drafts', 'respondent_sessions', 'respondent_verifications', 'saved_views',
   'submission_correction_requests', 'submission_event_keys', 'submission_events', 'submission_insights',
-  'submission_keys', 'submission_retention_runs', 'submissions', 'templates', 'tenant_script_versions',
+  'submission_keys', 'submission_retention_runs', 'submissions', 'templates', 'tenant_creation_requests', 'tenant_script_versions',
   'tenant_scripts', 'tenant_user_references', 'themes', 'uploads', 'webhook_deliveries', 'webhook_delivery_attempts', 'webhook_delivery_keys',
   'webhooks', 'workflow_classification_requests', 'workflow_email_digest_items', 'workflow_email_digests',
   'workflow_run_inputs', 'workflow_runs', 'workflow_tasks', 'workflow_versions', 'workflow_waits',
@@ -25,7 +25,7 @@ const primaryTables = new Set([
   'passkey_challenges', 'passkey_credentials', 'plans', 'platform_creation_requests', 'plugin_installations',
   'rate_limit_buckets', 'roles', 'saml_login_states', 'saml_portal_approvals', 'saml_providers', 'schema_migrations',
   'scim_credentials', 'scim_group_members', 'scim_groups', 'scim_role_mappings', 'scim_users', 'secrets',
-  'sessions', 'tenant_creation_requests', 'tenant_domains', 'tenant_plugins', 'tenant_session_activity', 'tenants',
+  'sessions', 'tenant_domains', 'tenant_plugins', 'tenant_session_activity', 'tenants',
   'usage_counters', 'users', 'workspace_grants',
 ])
 

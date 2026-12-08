@@ -92,6 +92,8 @@ Kurulum binarisi `tooling/wrongform-cli` içinden sunucu komutlarını Postgres 
 
 `wrongform tenant-database copy-recipient-state --offline --config-file <yol> --tenant <kimlik> --target <ref>` AI sohbetlerini, uygulama içi bildirimleri ve iş akışı özetlerini kuruluş içindeki alıcı başvurularıyla kopyalar. Hesaplar ve üyelikler birincilde kalır. Bkz. [ADR 0991](../adr/0991-stage-dedicated-recipient-references.md).
 
+`wrongform tenant-database copy-idempotency --offline --config-file <yol> --tenant <kimlik> --target <ref>` kuruluşun içerik isteklerinin tekrar kayıtlarını ayrılmış hedefe kopyalar. Kimlik ve kuruluş yönetimi sonuçları birincil kayıtları kullanır. Bkz. [ADR 0994](../adr/0994-stage-content-idempotency-records.md).
+
 `wrongform tenant-database verify-copy --offline --config-file <yol> --tenant <kimlik> --target <ref>` kaynak ve hedefin salt okunur anlık görüntülerinde bütün kuruluş tablolarını karşılaştırır. Çıktı tablo adları ve doğrulanan satır sayılarıdır. Kuruluş dışı satır, eksik tablo veya farklı içerik başarısız sonuç verir. Bkz. [ADR 0992](../adr/0992-verify-dedicated-tenant-snapshot.md).
 
 HTTP süreci form okumalarında birincildeki kuruluş atamasını ve yetkiyi denetler. Özel atamada doğrulanmış havuz süreç boyunca yeniden kullanılır. Hedef sahipliği ve etkin kuruluş satırı doğrulandıktan sonra okuma kuruluş kapsamındaki salt okunur işlemde yapılır. Bkz. [ADR 0993](../adr/0993-route-tenant-content-by-canonical-placement.md).

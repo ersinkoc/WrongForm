@@ -151,6 +151,17 @@ jobs:
       - name: Verify the company application delivery chain
         run: node apps/admin/test/e2e/company-delivery.e2e.ts 10
 
+  dedicated-database:
+    name: Dedicated tenant database
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - run: deploy/smoke-database-targets.sh
+
   pdf-visual:
     name: Automatic PDF visual references
     runs-on: ubuntu-latest
@@ -192,7 +203,7 @@ jobs:
 
   verify:
     if: ${{ always() }}
-    needs: [source, isomorphic, postgres, deployment, pdf-visual, builder-ai]
+    needs: [source, isomorphic, postgres, deployment, dedicated-database, pdf-visual, builder-ai]
     permissions: {}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -203,14 +214,16 @@ jobs:
           ISOMORPHIC_RESULT: ${{ needs.isomorphic.result }}
           POSTGRES_RESULT: ${{ needs.postgres.result }}
           DEPLOYMENT_RESULT: ${{ needs.deployment.result }}
+          DEDICATED_DATABASE_RESULT: ${{ needs.dedicated-database.result }}
           PDF_VISUAL_RESULT: ${{ needs.pdf-visual.result }}
           BUILDER_AI_RESULT: ${{ needs.builder-ai.result }}
         run: |
-          printf 'Source %s\nIsomorphic %s\nPostgreSQL %s\nDeployment %s\nPDF visual %s\nBuilder AI %s\n' \
-            "$SOURCE_RESULT" "$ISOMORPHIC_RESULT" "$POSTGRES_RESULT" "$DEPLOYMENT_RESULT" "$PDF_VISUAL_RESULT" "$BUILDER_AI_RESULT"
+          printf 'Source %s\nIsomorphic %s\nPostgreSQL %s\nDeployment %s\nDedicated database %s\nPDF visual %s\nBuilder AI %s\n' \
+            "$SOURCE_RESULT" "$ISOMORPHIC_RESULT" "$POSTGRES_RESULT" "$DEPLOYMENT_RESULT" "$DEDICATED_DATABASE_RESULT" "$PDF_VISUAL_RESULT" "$BUILDER_AI_RESULT"
           test "$SOURCE_RESULT" = success
           test "$ISOMORPHIC_RESULT" = success
           test "$POSTGRES_RESULT" = success
           test "$DEPLOYMENT_RESULT" = success
+          test "$DEDICATED_DATABASE_RESULT" = success
           test "$PDF_VISUAL_RESULT" = success
           test "$BUILDER_AI_RESULT" = success

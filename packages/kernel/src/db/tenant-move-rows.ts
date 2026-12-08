@@ -66,13 +66,14 @@ interface TenantTableCopy {
   readonly keys: readonly string[]
   readonly identity?: 'ordinal'
   readonly selection?: string
+  readonly subset?: string
   readonly targetLocked?: true
   readonly allowPlatformRows?: true
   readonly afterInsert?: (ids: readonly string[]) => Promise<void>
 }
 
 export async function copyTenantTable(source: SqlExecutor, target: SqlExecutor, tenantId: string, definition: TenantTableCopy) {
-  const { name, keys, selection, targetLocked, allowPlatformRows, afterInsert, identity } = definition
+  const { name, keys, selection, subset, targetLocked, allowPlatformRows, afterInsert, identity } = definition
   const table = `core.${name}`
   if (!targetLocked) await target.query(`LOCK TABLE ${table} IN SHARE ROW EXCLUSIVE MODE`)
   const sourceLayout = await readRowLayout(source, table)
@@ -86,10 +87,12 @@ export async function copyTenantTable(source: SqlExecutor, target: SqlExecutor, 
     throw new WfError('db.tenant_move_inventory_mismatch', `The column layout for ${table} must match`)
   }
   const foreignTenant = allowPlatformRows ? 'tenant_id <> $1' : 'tenant_id IS DISTINCT FROM $1'
-  const [other] = await target.query(`SELECT EXISTS (SELECT FROM ${table} WHERE ${foreignTenant}) AS foreign`, [tenantId])
+  const foreignRow = subset ? `${foreignTenant} OR NOT (${subset})` : foreignTenant
+  const [other] = await target.query(`SELECT EXISTS (SELECT FROM ${table} WHERE ${foreignRow}) AS foreign`, [tenantId])
   if (other?.foreign !== false) throw tenantMoveTargetConflict(table)
+  const sourceScope = subset ? `tenant_id = $1 AND (${subset})` : 'tenant_id = $1'
   const readRows = selection ??
-    `SELECT row::text AS payload FROM ${table} AS row WHERE tenant_id = $1 ORDER BY ${keys.join(', ')}`
+    `SELECT row::text AS payload FROM ${table} AS row WHERE ${sourceScope} ORDER BY ${keys.join(', ')}`
   await source.query(`DECLARE wf_move_rows NO SCROLL CURSOR FOR ${readRows}`, [tenantId])
   let count = 0
   for (;;) {
@@ -115,8 +118,8 @@ export async function copyTenantTable(source: SqlExecutor, target: SqlExecutor, 
   }
   await source.query('CLOSE wf_move_rows')
   const countQuery = `SELECT count(*)::text AS count FROM ${table} WHERE tenant_id = $1`
-  if (selection) {
-    const [sourceTotal] = await source.query(countQuery, [tenantId])
+  if (selection || subset) {
+    const [sourceTotal] = await source.query(`SELECT count(*)::text AS count FROM ${table} WHERE ${sourceScope}`, [tenantId])
     if (sourceTotal?.count !== String(count)) {
       throw new WfError('db.tenant_move_source_data_conflict', `The source selection for ${table} does not contain every tenant row`)
     }

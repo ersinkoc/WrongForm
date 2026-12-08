@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { newId } from '../ids.js'
 import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor } from './pools.js'
-import { copyTenantArchives, copyTenantDigitization, copyTenantPluginStorage, copyTenantRecipientState, inspectTenantDatabaseTarget, preflightTenantDatabaseMove, reserveTenantDatabaseTarget, verifyTenantDatabaseCopy } from './routing.js'
+import { copyTenantArchives, copyTenantCreationRequests, copyTenantDigitization, copyTenantPluginStorage, copyTenantRecipientState, inspectTenantDatabaseTarget, preflightTenantDatabaseMove, reserveTenantDatabaseTarget, verifyTenantDatabaseCopy } from './routing.js'
 
 const tenantId = newId('tnt')
 
@@ -38,6 +38,7 @@ function fixture(row: { db_target: unknown } | null = { db_target: 'dedicated:te
       }
       if (statement.includes('AS foreign')) return [{ foreign: false }]
       if (statement.includes('AS readable')) return [{ readable: true }]
+      if (statement.includes('AS unknown')) return [{ unknown: false }]
       if (statement.includes('AS "lastKey"')) return [{ payload: '[]', lastKey: null, size: 0 }]
       if (statement.includes('SELECT count(*)::text')) return [{ count: '0' }]
       if (statement.includes('pg_try_advisory_xact_lock')) return [{ matches: locked === database }]
@@ -211,6 +212,7 @@ test('copies digitization through the reservation and reports both scoped tables
 })
 
 test.each([
+  { copy: copyTenantCreationRequests, tables: { tenant_creation_requests: 0 } },
   { copy: copyTenantRecipientState, tables: { tenant_user_references: 0, ai_threads: 0, notifications: 0, workflow_email_digests: 0, workflow_email_digest_items: 0 } },
   { copy: copyTenantArchives, tables: { document_templates: 0, document_template_versions: 0, document_bulk_jobs: 0, document_render_jobs: 0,
     documents: 0, export_schedules: 0, exports: 0, gdpr_requests: 0, gdpr_erase_targets: 0 } },

@@ -8,6 +8,7 @@ import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor } from '.
 import { copyArchiveState } from './tenant-move-archives.js'
 import { copyCollaborationState } from './tenant-move-collaboration.js'
 import { copyPluginStorageTable } from './tenant-move-copy.js'
+import { copyCreationRequests } from './tenant-move-creation-requests.js'
 import { copyDatasetContent } from './tenant-move-datasets.js'
 import { copyDigitizationState } from './tenant-move-digitization.js'
 import { copyEventState } from './tenant-move-events.js'
@@ -289,6 +290,12 @@ export async function copyTenantRecipientState(primary: DatabasePools, tenantId:
   targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
   return withTenantMoveCopy(primary, tenantId, reference, targets, driver, async ({ source, targetAuthority }) =>
     ({ tenantId, reference, tables: await copyRecipientState(source, targetAuthority, tenantId) }))
+}
+
+export async function copyTenantCreationRequests(primary: DatabasePools, tenantId: string, reference: string,
+  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
+  return withTenantMoveCopy(primary, tenantId, reference, targets, driver, async ({ source, targetAuthority }) =>
+    ({ tenantId, reference, tables: await copyCreationRequests(source, targetAuthority, tenantId) }))
 }
 
 export async function verifyTenantDatabaseCopy(primary: DatabasePools, tenantId: string, reference: string,
