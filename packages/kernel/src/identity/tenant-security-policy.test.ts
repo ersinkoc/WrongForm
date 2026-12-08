@@ -1,0 +1,43 @@
+import { expect, test, vi } from 'vitest'
+import type { SqlExecutor } from '../db/pools.js'
+import { newId } from '../ids.js'
+import { defaultTenantSecurityPolicy, readTenantSecurityPolicy, tenantSecurityPolicySchema, writeTenantSecurityPolicy } from './tenant-security-policy.js'
+
+const tenantId = newId('tnt')
+const actorId = newId('usr')
+
+test('keeps current installations open until they add an explicit policy', async () => {
+  const query = vi.fn<SqlExecutor['query']>().mockResolvedValueOnce([{ policy: {}, revision: '1' }]).mockResolvedValueOnce([])
+  const inherited = await readTenantSecurityPolicy({ query }, tenantId, 12)
+  expect(inherited).toEqual({ revision: '1', policy: defaultTenantSecurityPolicy(12) })
+  expect(inherited?.policy).toMatchObject({ enforceSso: false, allowedMfaMethods: ['totp', 'passkey'], mfa: 'optional', sessionTtlHours: 12 })
+  await expect(readTenantSecurityPolicy({ query }, tenantId, 12)).resolves.toBeNull()
+})
+
+test('normalizes bounded settings and rejects malformed network or MFA policy', () => {
+  const defaults = defaultTenantSecurityPolicy(12)
+  const policy = { ...defaults, mfa: { requiredForRoles: ['owner'] }, ipAllowlist: ['192.0.2.0/24', '2001:db8::/32'] }
+  expect(tenantSecurityPolicySchema.parse(policy)).toEqual(policy)
+  expect(tenantSecurityPolicySchema.safeParse({ ...policy, ipAllowlist: ['2001:db8::/129'] }).success).toBe(false)
+  expect(tenantSecurityPolicySchema.safeParse({ ...policy, ipAllowlist: ['forms.example.test'] }).success).toBe(false)
+  expect(tenantSecurityPolicySchema.safeParse({ ...policy, allowedMfaMethods: [] }).success).toBe(false)
+  expect(tenantSecurityPolicySchema.safeParse({ ...policy, mfa: { requiredForRoles: ['owner', 'owner'] } }).success).toBe(false)
+})
+
+test('enforces the live platform limit, rejects stale writes and audits effective changes', async () => {
+  const policy = defaultTenantSecurityPolicy(12)
+  const query = vi.fn<SqlExecutor['query']>().mockResolvedValueOnce([{ policy, revision: '4' }])
+  await expect(readTenantSecurityPolicy({ query }, tenantId, 8)).resolves.toEqual({ revision: '4', policy: { ...policy, sessionTtlHours: 8 } })
+  const scope = { tenantId, actorId }
+  await expect(writeTenantSecurityPolicy({ query }, scope, '4', policy, 8))
+    .rejects.toMatchObject({ code: 'validation.tenant_policy_ttl' })
+  expect(query).toHaveBeenCalledTimes(1)
+  query.mockResolvedValueOnce([{ policy, revision: '4' }])
+  await expect(writeTenantSecurityPolicy({ query }, scope, '3', policy, 12)).rejects.toMatchObject({ code: 'conflict.stale' })
+  query.mockResolvedValueOnce([{ policy, revision: '4' }]).mockResolvedValueOnce([])
+  await expect(writeTenantSecurityPolicy({ query }, scope, '4', policy, 12)).resolves.toEqual({ revision: '4', policy })
+  const changed = { ...policy, enforceSso: true }
+  query.mockResolvedValueOnce([{ policy, revision: '4' }]).mockResolvedValueOnce([{ policy: changed, revision: '5' }]).mockResolvedValueOnce([])
+  await expect(writeTenantSecurityPolicy({ query }, scope, '4', changed, 12)).resolves.toEqual({ revision: '5', policy: changed })
+  expect(query.mock.lastCall?.[1]).toContain('tenant.security_policy_updated')
+})

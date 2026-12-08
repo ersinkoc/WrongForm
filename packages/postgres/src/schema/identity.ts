@@ -20,7 +20,9 @@ export const tenants = core.table('tenants', {
   createdAt: timestamptz('created_at').notNull().defaultNow(),
   updatedAt: timestamptz('updated_at').notNull().defaultNow(),
   revision: bigint('revision', { mode: 'bigint' }).notNull().default(1n),
+  securityPolicy: jsonObject('security_policy').notNull().default({}),
 }, table => [
+  check('tenants_security_policy_object_check', sql`jsonb_typeof(${table.securityPolicy}) = 'object'`),
   check('tenants_slug_check', sql`${table.slug} ~ '^[a-z0-9][a-z0-9-]{1,47}$'`),
   check('tenants_status_check', sql`${table.status} IN ('active', 'suspended', 'deleted')`),
   tenantPolicy(table.id),

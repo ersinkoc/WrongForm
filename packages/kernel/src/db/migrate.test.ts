@@ -200,6 +200,7 @@ const coreFiles = [
   '0131_seal_legacy_sensitive_responses.sql',
   '0132_scim_directory_users.sql',
   '0133_scim_directory_groups.sql',
+  '0134_tenant_security_policy.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

@@ -426,6 +426,13 @@ core.legal_holds (
 - Dosyalar: Docker Compose Chromium dağıtım testi
 - Kabul kriterleri: Ayrı tarayıcı bağlamları parola ve ikinci faktörle aynı test hesabına girer. Yönetim arayüzünden kapatılan cihazın oturumu artık doğrulanamaz. İşlemi yapan cihaz çalışmayı sürdürür.
 
+### P7-T05d — Kuruluş güvenlik politikasını doğrula ve sakla
+- [x] Durum
+- Bağımlılık: P7-T01, P7-T04
+- Referans: §2.2, 03 §9.1, ADR 0862
+- Dosyalar: çekirdek güvenlik politikası, migration ve PostgreSQL testi
+- Kabul kriterleri: Eski kuruluş nötr varsayım alır. Geçersiz ağ, MFA yöntemi veya platform üst sınırını aşan oturum süresi kabul edilmez. Yazım güncel kuruluş revizyonuyla çalışır ve aynı işlemde denetlenir.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [ ] Durum
 - Bağımlılık: Faz 6
