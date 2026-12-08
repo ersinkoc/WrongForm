@@ -7,7 +7,9 @@ import type {
   ResponseWorkflows, WorkflowDefinition, WorkflowDraft, WorkflowList, WorkflowRunTimeline, WorkflowSimulationInput,
   WorkflowSimulationResult, WorkflowStepCatalogue, WorkflowTaskDecision, WorkflowTaskList, WorkflowVersionDetail, WorkflowVersionList,
 } from '@wrongform/workflow-engine'
-export type { WorkflowNotifications } from '@wrongform/schema'
+import { workflowTrackingResponseSchema } from '@wrongform/schema'
+import type { WorkflowTrackingResponse } from '@wrongform/schema'
+export type { WorkflowNotifications, WorkflowTrackingResponse } from '@wrongform/schema'
 export type { ResponseWorkflows, WorkflowRunTimeline, WorkflowSimulationInput, WorkflowSimulationResult,
   WorkflowStep, WorkflowStepCatalogue, WorkflowTaskDecision, WorkflowTaskList } from '@wrongform/workflow-engine'
 import type { v } from '@oxog/vld'
@@ -282,6 +284,9 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
   const receiptDocumentPath = (id: string, submissionId: string) => `${session(id)}/receipts/${encodeURIComponent(submissionId)}/document`
   const editing = (token: string) => `/api/public/v1/edit/${encodeURIComponent(token)}`
   return {
+    tracking(token: string, signal?: AbortSignal): Promise<WorkflowTrackingResponse> {
+      return json(send(`/api/public/v1/tracking/${encodeURIComponent(token)}`, 'GET', undefined, signal), workflowTrackingResponseSchema)
+    },
     async readEdit(token: string, signal?: AbortSignal): Promise<Revision<RespondentEditContext>> {
       const { respondentEditContextSchema } = await import('@wrongform/schema/inbox')
       return revision(send(editing(token), 'GET', undefined, signal), respondentEditContextSchema)

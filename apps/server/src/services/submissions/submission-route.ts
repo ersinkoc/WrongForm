@@ -10,7 +10,7 @@ import { canonicalJsonHash } from '../canonical-json.js'
 import { locateRespondentSession, withLocatedRespondentSession } from '../respondent/session-access.js'
 import { idempotencyKey, readTenantCreationResult, replayCreation } from '../tenancy/creation-requests.js'
 import { discardedSubmissionConfirmation, resolveSubmissionConfirmation } from './submission-confirmation.js'
-import { createSubmissionEditToken } from './submission-edit-token.js'
+import { createSubmissionEditToken, createSubmissionTrackingToken } from './submission-edit-token.js'
 import { publishedValidationScope } from './submission-scope.js'
 import { createSubmissionValidation } from './submission-validation.js'
 import { createSubmissionWriter } from './submission-write.js'
@@ -41,6 +41,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
   const validate = createSubmissionValidation(kernel, guard, database)
   const write = createSubmissionWriter(kernel, masterKey)
   const editTokenFor = createSubmissionEditToken(masterKey)
+  const trackingTokenFor = createSubmissionTrackingToken(masterKey)
   return jsonBodyRoute({
     path: '/api/public/v1/sessions/{id}/submit', method: 'post', operationId: 'submitRespondentForm',
     summary: 'Submit responses to a published form', body: respondentSubmissionSchema, maxBodyBytes: maxRespondentSubmissionBytes,
@@ -61,8 +62,10 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
     const scope = { tenantId: proof.tenantId, actorId: id, operation: 'submission.create' } as const
     const replayInput = key === null ? [] : [canonicalJsonHash(input)]
     const noStore = { 'Cache-Control': 'no-store' }
-    const receiptResponse = ({ editable, ...receipt }: ReturnType<typeof storedSubmissionReceiptSchema.parse>) =>
-      jsonResponse({ ...receipt, ...(editable && { editToken: editTokenFor(proof.tenantId, id, receipt.submissionId) }) }, 200, noStore)
+    const receiptResponse = ({ editable, tracked, ...receipt }: ReturnType<typeof storedSubmissionReceiptSchema.parse>) =>
+      jsonResponse({ ...receipt, ...(editable && { editToken: editTokenFor(proof.tenantId, id, receipt.submissionId) }),
+        ...(tracked && { trackingToken: trackingTokenFor(proof.tenantId, id, receipt.submissionId) }),
+      }, 200, noStore)
     async function priorReceipt(tx: SqlExecutor) {
       if (key === null) return
       const prior = await readTenantCreationResult(tx, scope, key, replayInput, storedSubmissionReceiptSchema)
@@ -105,6 +108,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
           purpose: { publicDownload, ...(emailEventId && { emailEventId }) },
         })
         return { submissionId: saved.id, number: saved.number, confirmation, editable: saved.editable,
+          ...(saved.tracked && { tracked: true as const }),
           ...(queued && publicDownload && { receiptPdf: true as const }) }
       })
     }, key !== null)

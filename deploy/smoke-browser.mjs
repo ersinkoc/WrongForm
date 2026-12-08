@@ -237,9 +237,29 @@ try {
     const { url } = await post(formPath + '/links', { kind: 'single_use' })
     const token = new URL(url).pathname.split('/').at(-1)
     const respondent = await post('/api/public/v1/sessions', { link: { token } })
-    const receipt = await post('/api/public/v1/sessions/' + respondent.bootstrap.session.id + '/submit', {
+    const submitPath = '/api/public/v1/sessions/' + respondent.bootstrap.session.id + '/submit'
+    const submitInput = {
       values: { request_title: 'Fixture response', reply_note: 'Original note' }, visitedPages: [firstPage], clientDurationMs: 2000,
-    }, { Authorization: 'Bearer ' + respondent.sessionToken })
+    }
+    const submitHeaders = { Authorization: 'Bearer ' + respondent.sessionToken, 'Idempotency-Key': 'workflow-smoke-respondent' }
+    const receipt = await post(submitPath, submitInput, submitHeaders)
+    step = 'replay the accepted tracking token'
+    const replay = await post(submitPath, submitInput, submitHeaders)
+    expect(receipt.trackingToken).toMatch(/^[A-Za-z0-9_-]{43}$/u)
+    expect(replay.trackingToken).toBe(receipt.trackingToken)
+    step = 'load the public tracking application'
+    const tracking = await browser.newPage({ locale: 'en-US' })
+    tracking.setDefaultTimeout(15_000)
+    const trackingShell = await tracking.goto(new URL('/s/' + receipt.trackingToken, origin).href)
+    step = 'read the public tracking application heading after HTTP ' + trackingShell?.status()
+    expect(trackingShell?.status()).toBe(200)
+    await tracking.getByRole('heading', { name: 'Track response', exact: true }).waitFor()
+    step = 'read the initial status from the tracking page'
+    await tracking.getByText('New', { exact: true }).waitFor()
+    step = 'verify the public tracking metadata fields'
+    const statusDocument = await tracking.request.get(new URL('/api/public/v1/tracking/' + receipt.trackingToken, origin).href)
+    expect(statusDocument.headers()['cache-control']).toBe('no-store')
+    expect(Object.keys(await statusDocument.json()).sort()).toEqual(['number', 'status', 'submittedAt'])
 
     step = 'start the workflow in the response inbox and verify its result'
     await page.goto(new URL('/admin/forms/' + form.id + '/submissions', origin).href)
@@ -257,6 +277,10 @@ try {
     await page.getByText('Completed', { exact: true }).waitFor()
     const updated = await (await page.request.get(new URL(responsePath, origin).href)).json()
     expect(updated.status).toBe('in_review')
+    step = 'refresh the public tracking status after an actual workflow update'
+    await tracking.getByRole('button', { name: 'Refresh status', exact: true }).click()
+    await tracking.getByText('In review', { exact: true }).waitFor()
+    await tracking.close()
     step = 'complete an approval task from the response inbox'
     await page.goto(new URL('/admin/forms/' + form.id + '/workflows', origin).href)
     step = 'create the approval workflow'

@@ -56,6 +56,7 @@ export const respondentSubmissionReceipt = v.object({
   number: v.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   confirmation: respondentSubmissionConfirmation,
   editToken: v.string().regex(/^[A-Za-z0-9_-]{43}$/u).exactOptional(),
+  trackingToken: v.string().regex(/^[A-Za-z0-9_-]{43}$/u).exactOptional(),
   pdfUrl: v.string().exactOptional(),
   receiptPdf: v.literal(true).exactOptional(),
 })

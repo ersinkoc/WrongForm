@@ -291,3 +291,4 @@ export { aiFeatures, aiFeatureSchema, aiFeatureTargetsSchema, aiModelId, aiPiiPo
 export { aiUsageGroupSchema, aiUsageMonthSchema, aiUsageReportSchema, aiUsageTotalsSchema, platformAiUsageItemSchema, platformAiUsageReportSchema } from '@wrongform/schema'
 export type { AiUsageGroup, AiUsageReport, PlatformAiUsageReport } from '@wrongform/schema'
 export { notificationIdSchema, workflowNotificationKindSchema, workflowNotificationSchema, workflowNotificationTargetSchema, workflowNotificationsSchema } from '@wrongform/schema'
+export { workflowTrackingResponseSchema } from '@wrongform/schema'

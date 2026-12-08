@@ -230,7 +230,7 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 
 ### 2.10 Takip sayfası
 
-- Gönderimde akış `tracking.enabled` ise `tracking_token` üretilir; teşekkür ekranında ve alındı e-postasında `/s/:token` linki.
+- Gönderim anında formun yayımlanmış bir akışında `tracking.enabled` etkinse takip anahtarı verilir. Mesaj makbuzu `/s/:token` yoluna bağlanır. Hash saklanır ve aynı gönderimin tekrarı aynı anahtarı verir. Bkz. [ADR 0765](../../adr/0765-respondent-tracking-link.md). Alındı e-postası bağlantıyı da taşıyabilir.
 - Sayfa: submission numarası, tarih, mevcut durum etiketi, `showSteps`'e göre adım zaman çizelgesi (sadece `public: true` adımlar ve isimleri; onaycı adları gösterilmez), düzeltme isteniyorsa düzenleme linki.
 
 ### 2.11 Akış tasarımcısı
@@ -616,6 +616,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: `apps/runtime/src/tracking/*`, `apps/server/src/services/workflow/tracking.ts`
 - İş: token üretimi, sayfa, `showSteps` davranışları, düzeltme linki.
 - Kabul kriterleri: `public: false` adımlar ve onaycı adları sayfada görünmez.
+
+### P6-T11a — Yanıt sahibine kapsamlı takip bağlantısı ver
+- [x] Durum
+- Bağımlılık: P6-T03h, P6-T09e
+- Referans: §2.10 ve ADR 0765
+- Dosyalar: takip ucu, yanıt makbuzu, çalışma zamanı uygulaması ve migration
+- Kabul kriterleri: Yalnız etkin takipli yayımlanmış akışa sahip formda makbuz bağlantı verir. Aynı gönderimin yeniden oynatımı aynı bağlantıyı verir. Sayfa yanıt numarası, tarih ve güncel durum etiketi gösterir. Silinmiş, anonim ve kapsam dışı yanıtlar açılmaz.
 
 ### P6-T12 — Inbox entegrasyonu
 - [ ] Durum

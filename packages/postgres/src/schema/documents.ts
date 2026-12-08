@@ -120,6 +120,7 @@ export const documentRenderJobs = core.table('document_render_jobs', {
   status: text('status', { enum: ['queued', 'ready', 'failed'] }).notNull().default('queued'),
   requestedAt: timestamptz('requested_at').notNull(),
   completedAt: timestamptz('completed_at'),
+  pdfa: boolean('pdfa').notNull().default(false),
   receiptPublic: boolean('receipt_public').notNull().default(false),
   receiptEmailEventId: text('receipt_email_event_id'),
   bulkId: text('bulk_id'),

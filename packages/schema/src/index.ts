@@ -40,3 +40,5 @@ export { durationMilliseconds, workflowAssigneeSchema, workflowDurationSchema, w
 export type { SlaSpec } from './workflow-primitives.js'
 export { notificationIdSchema, workflowNotificationKindSchema, workflowNotificationSchema, workflowNotificationTargetSchema, workflowNotificationsSchema } from './workflow-notifications.js'
 export type { WorkflowNotifications } from './workflow-notifications.js'
+export { workflowTrackingResponseSchema } from './workflow-tracking.js'
+export type { WorkflowTrackingResponse } from './workflow-tracking.js'

@@ -20,6 +20,7 @@ type OpenLink = Extract<AccessLinkResolution, { kind: 'open' }>
 export interface RuntimeSpa {
   readonly route: HttpRoute
   readonly verificationRoute: HttpRoute
+  readonly trackingRoute: HttpRoute
   render(request: HttpRequest, link: OpenLink, embedParent?: string): Promise<Response>
   renderResume(request: HttpRequest, respondent: PreparedRespondent): Promise<Response>
   renderEdit(request: HttpRequest, respondent: PreparedRespondent): Promise<Response>
@@ -66,6 +67,19 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
         'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow',
       } })
     }
+    const renderStandalone = async (event: HttpRequest, title: { readonly en: string; readonly tr: string }) => {
+      const { request, cspNonce } = event
+      const locale = selectRuntimeLocale({ locales: ['en', 'tr'], defaultLocale: 'en', requested: new URL(request.url).searchParams.get('lang'),
+        acceptLanguage: request.headers.get('accept-language') })
+      const heading = await html`<title>${locale === 'tr' ? title.tr : title.en}</title>`
+      const map = await plugins.importMap(null, { entry: 'runtime' })
+      const json = JSON.stringify(map).replaceAll('<', '\\u003c')
+      const markup = head.replace('lang="en"', `lang="${locale}"`).replace('<title>WrongForm</title>', () => String(heading))
+        + `<script type="importmap" nonce="${cspNonce}">${json}</script>` + body
+      return new Response(markup, { headers: {
+        'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow',
+      } })
+    }
     return {
       route: {
         path: '/_runtime/assets/{file}', method: 'get', operationId: 'getRuntimeAsset', summary: 'Get a respondent application asset',
@@ -84,19 +98,19 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
         path: '/v/{verifyCode}', method: 'get', operationId: 'openDocumentVerification', summary: 'Open the document verification page',
         parameters: [{ in: 'path', name: 'verifyCode', required: true, schema: v.string() }],
         responses: { 200: { description: 'Document verification application' } },
-        async handler({ request, cspNonce, customDomain }) {
-          if (customDomain) throw new WfError('document.verification.not_found', 'The document verification page was not found')
-          const locale = selectRuntimeLocale({ locales: ['en', 'tr'], defaultLocale: 'en', requested: new URL(request.url).searchParams.get('lang'),
-            acceptLanguage: request.headers.get('accept-language') })
-          const heading = locale === 'tr' ? 'Belge doğrulama' : 'Document verification'
-          const map = await plugins.importMap(null, { entry: 'runtime' })
-          const json = JSON.stringify(map).replaceAll('<', '\\u003c')
-          const title = await html`<title>${heading}</title>`
-          const markup = head.replace('lang="en"', `lang="${locale}"`).replace('<title>WrongForm</title>', () => String(title))
-            + `<script type="importmap" nonce="${cspNonce}">${json}</script>` + body
-          return new Response(markup, { headers: {
-            'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow',
-          } })
+        handler(event) {
+          if (event.customDomain) throw new WfError('document.verification.not_found', 'The document verification page was not found')
+          return renderStandalone(event, { en: 'Document verification', tr: 'Belge doğrulama' })
+        },
+      },
+      trackingRoute: {
+        path: '/s/{token}', method: 'get', operationId: 'openWorkflowTracking', summary: 'Open the response tracking page',
+        parameters: [{ in: 'path', name: 'token', required: true, schema: v.string() }],
+        responses: { 200: { description: 'Response tracking application' } },
+        async handler(event) {
+          const response = await renderStandalone(event, { en: 'Track response', tr: 'Yanıtı takip et' })
+          response.headers.set('Referrer-Policy', 'no-referrer')
+          return response
         },
       },
       render(event, { form, link }, embedParent) {

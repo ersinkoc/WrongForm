@@ -7,7 +7,7 @@ const directory = new URL('../../../kernel/migrations/', import.meta.url)
 const migrations = readdirSync(directory).filter(name => name.endsWith('.sql')).sort()
   .map(name => readFileSync(new URL(name, directory), 'utf8')).join('\n')
 const tablePattern = /^CREATE TABLE core\.([a-z_]+) \(\n([\s\S]+?)^\);/gm
-const addedColumnPattern = /^ALTER TABLE core\.([a-z_]+) ADD COLUMN ([^;]+);/gm
+const addedColumnPattern = /^ALTER TABLE core\.([a-z_]+)\s+ADD COLUMN ([^\r\n;]+)(?:;|,\r?\n)/gm
 const columnPattern = /^ {2}([a-z_][a-z0-9_]*) (\S+)([^\n]*)$/gm
 
 test('all Drizzle tables have the same column names, types and nullability as the core migrations', () => {

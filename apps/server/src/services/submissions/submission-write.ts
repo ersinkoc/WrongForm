@@ -5,7 +5,7 @@ import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { canonicalJsonHash } from '../canonical-json.js'
 import { claimAccessLinkUse } from '../links/access-link.js'
 import type { StoredRespondent } from '../respondent/session-access.js'
-import { createSubmissionEditToken } from './submission-edit-token.js'
+import { createSubmissionEditToken, createSubmissionTrackingToken } from './submission-edit-token.js'
 import { projectedFields } from './submission-fields.js'
 import { attachSubmissionFiles, lockSubmissionFiles } from './submission-files.js'
 
@@ -90,6 +90,7 @@ export function createSubmissionWriter(kernel: Pick<WrongformKernel, 'events' | 
   const identityKey = Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.submission-identity.v1', 32))
 
   const editTokenFor = createSubmissionEditToken(masterKey)
+  const trackingTokenFor = createSubmissionTrackingToken(masterKey)
   return async (tx: SqlExecutor, respondent: StoredRespondent, { values, elapsedMs, now, device }: {
     readonly values: Readonly<Record<string, unknown>>; readonly elapsedMs: number; readonly now: Date; readonly device?: 'desktop' | 'tablet' | 'mobile'
   }) => {
@@ -115,14 +116,19 @@ export function createSubmissionWriter(kernel: Pick<WrongformKernel, 'events' | 
     const editable = editHours > 0
     const editExpiry = editable ? new Date(Math.min(now.getTime() + editHours * 3_600_000, Date.parse('9999-12-31T23:59:59.999Z'))) : null
     const editHash = editable ? digestOpaqueToken(editTokenFor(tenantId, session.id, id)) : null
+    const [tracked] = await tx.query(`SELECT 1 AS enabled FROM core.workflows w JOIN core.workflow_versions v
+      ON v.tenant_id = w.tenant_id AND v.workflow_id = w.id AND v.version = w.current_version
+      WHERE w.tenant_id = $1 AND w.form_id = $2 AND w.status = 'published'
+        AND v.definition #> '{settings,tracking,enabled}' = 'true'::jsonb LIMIT 1`, [tenantId, form.id])
+    const trackingHash = tracked ? digestOpaqueToken(trackingTokenFor(tenantId, session.id, id)) : null
     const beforeSave = await kernel.requests.run({ ...request, tenantId, actor, locale: session.locale },
       () => kernel.hooks.run('submission.beforeSave', { submission: draft }, { tenantId, requestId: request.requestId }))
     const { meta, tags } = beforeSave.submission === draft ? draft : applyBeforeSave(original, draft.meta, beforeSave.submission)
     await tx.query(`
       INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, link_id, session_id, values, meta,
-        respondent_email, verified_email_hash, verified_phone_hash, tags, created_at, updated_at, edit_token_hash, edit_token_expires_at)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12,$13,$14,$14,$15,$16)
-    `, [id, tenantId, form.id, form.versionId, number, link.id, session.id, values, meta, email, hashes.email, hashes.phone, tags, now, editHash, editExpiry])
+        respondent_email, verified_email_hash, verified_phone_hash, tags, created_at, updated_at, edit_token_hash, edit_token_expires_at, tracking_token_hash)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12,$13,$14,$14,$15,$16,$17)
+    `, [id, tenantId, form.id, form.versionId, number, link.id, session.id, values, meta, email, hashes.email, hashes.phone, tags, now, editHash, editExpiry, trackingHash])
     await attachSubmissionFiles(tx, tenantId, id, session.id, files)
     await tx.query(`
       INSERT INTO core.submission_events (id, tenant_id, submission_id, type, actor, created_at) VALUES ($1,$2,$3,'created',$4::jsonb,$5)
@@ -130,6 +136,6 @@ export function createSubmissionWriter(kernel: Pick<WrongformKernel, 'events' | 
     const event = await outbox.bind(tx, { tenantId, requestId: request.requestId, now, actor })
       .emit('submission.created', { formId: form.id, versionId: form.versionId, number, values, meta }, { subject: { type: 'submission', id } })
     await tx.query("SELECT pg_catalog.pg_notify('wf_form', $1)", [form.id + ':responses'])
-    return { id, number, status: draft.status, tags, createdAt: now.toISOString(), editable, respondentEmail: email, eventId: event.id }
+    return { id, number, status: draft.status, tags, createdAt: now.toISOString(), editable, tracked: trackingHash !== null, respondentEmail: email, eventId: event.id }
   }
 }

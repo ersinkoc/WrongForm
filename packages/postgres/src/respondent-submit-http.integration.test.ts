@@ -5,7 +5,7 @@ import { v } from '@oxog/vld'
 import { createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, EventProcessor, newId, runCoreMigrations } from '@wrongform/kernel'
 import {
   createDocumentRenderJob, createFormEmailRenderer, createLocalStorage, createHttpApp,
-  createRespondentReceiptDocumentRoutes, createRespondentDraftRoute, createRespondentSubmitRoute,
+  createRespondentReceiptDocumentRoutes, createRespondentDraftRoute, createRespondentSubmitRoute, createWorkflowTrackingRoute,
   identifyAccessLink, registerSubmissionReceiptDelivery, startRespondentSession,
 } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
@@ -17,7 +17,7 @@ const masterKey = Buffer.alloc(32, 219)
 const pluginId = 'submit-fixture'
 const editWindowHours = 2
 const publicUrl = new URL('http://forms.example.test')
-const receipt = v.object({ submissionId: v.string(), number: v.number(), confirmation: v.unknown(), receiptPdf: v.literal(true).exactOptional(), editToken: v.string().optional() })
+const receipt = v.object({ submissionId: v.string(), number: v.number(), confirmation: v.unknown(), receiptPdf: v.literal(true).exactOptional(), editToken: v.string().optional(), trackingToken: v.string().exactOptional() })
 
 function latch() {
   let resolve = () => {}
@@ -92,7 +92,7 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
   const app = createHttpApp({
     version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
     security: { requests: kernel.requests, authenticate() { throw new Error('Public forms do not use a management session') } },
-    rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: [route, createRespondentDraftRoute({ database, requests: kernel.requests }),
+    rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: [route, createWorkflowTrackingRoute(database), createRespondentDraftRoute({ database, requests: kernel.requests }),
       ...(receiptStorage ? createRespondentReceiptDocumentRoutes({ database, requests: kernel.requests, masterKey, publicUrl: publicUrl.href, storage: receiptStorage }) : [])],
   })
   const first = await begin()
@@ -394,6 +394,47 @@ runInPostgres('removes only the committed response draft and refuses late autosa
       expect((await send(answer, 'retire-current-draft')).status).toBe(200)
       expect(await pool.query('SELECT session_id FROM core.respondent_drafts WHERE tenant_id = $1', [tenantId]))
         .toEqual([{ session_id: other.session.id }])
+    } finally { await kernel.stop() }
+  })
+})
+
+
+runInPostgres('issues opt-in tracking on the receipt without storing the raw public link', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    const { send, app, formId, tenantId, kernel } = await fixture(pool, 1, null)
+    try {
+      const body = requestBody({ answer_0: 'Private response' }, [])
+      const first = receipt.parse(await (await send(body, 'no-tracking')).json())
+      expect(first.trackingToken).toBeUndefined()
+      const id = newId('wfl')
+      const definition = { settings: { tracking: { enabled: true } } }
+      await pool.query(`INSERT INTO core.workflows (id, tenant_id, form_id, name, draft) VALUES ($1,$2,$3,'Tracking',$4::jsonb)`,
+        [id, tenantId, formId, definition])
+      await pool.query(`INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by)
+        VALUES ($1,$2,1,$3::jsonb,'fixture')`, [tenantId, id, definition])
+      await pool.query("UPDATE core.workflows SET status = 'published', current_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, id])
+      const result = await send(body, 'tracking')
+      expect(result.status).toBe(200)
+      const tracked = receipt.parse(await result.json())
+      const token = tracked.trackingToken ?? expect.unreachable('Expected the public tracking credential')
+      expect(receipt.parse(await (await send(body, 'tracking')).json()).trackingToken).toBe(token)
+      expect(await pool.query('SELECT tracking_token_hash AS digest FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, tracked.submissionId]))
+        .toEqual([{ digest: digestOpaqueToken(token) }])
+      const stored = await pool.query("SELECT response FROM core.tenant_creation_requests WHERE tenant_id = $1 AND response ->> 'submissionId' = $2", [tenantId, tracked.submissionId])
+      expect(stored[0]?.response).toMatchObject({ tracked: true })
+      expect(JSON.stringify(stored)).not.toContain(token)
+      const track = () => app.fetch(new Request(new URL('/api/public/v1/tracking/' + token, publicUrl)))
+      const opened = await track()
+      expect(opened.status).toBe(200)
+      expect(opened.headers.get('cache-control')).toBe('no-store')
+      expect(await opened.json()).toEqual({ number: 2, status: expect.objectContaining({ en: 'New' }), submittedAt: expect.any(String) })
+      await pool.query("UPDATE core.submissions SET status = 'in_review' WHERE tenant_id = $1 AND id = $2", [tenantId, tracked.submissionId])
+      expect(await (await track()).json()).toMatchObject({ status: { en: 'In review' } })
+      await pool.query("UPDATE core.workflows SET status = 'archived' WHERE tenant_id = $1 AND id = $2", [tenantId, id])
+      expect((await track()).status).toBe(404)
+      await pool.query("UPDATE core.workflows SET status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, id])
+      await pool.query('UPDATE core.submissions SET anonymized_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, tracked.submissionId])
+      expect((await track()).status).toBe(404)
     } finally { await kernel.stop() }
   })
 })

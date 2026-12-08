@@ -31,6 +31,7 @@ export const submissions = core.table('submissions', {
   verifiedPhoneHash: text('verified_phone_hash'),
   revision: bigint('revision', { mode: 'bigint' }).notNull().default(1n),
   contentRevision: bigint('content_revision', { mode: 'bigint' }).notNull().default(1n),
+  trackingTokenHash: text('tracking_token_hash'),
 }, table => [
   check('submissions_id_check', sql`${table.id} ~ '^sub_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('submissions_number_check', sql`${table.number} BETWEEN 1 AND 9007199254740991`),
@@ -41,6 +42,7 @@ export const submissions = core.table('submissions', {
   check('submissions_meta_check', sql`jsonb_typeof(${table.meta}) = 'object'`),
   check('submissions_verified_email_hash_check', sql`${table.verifiedEmailHash} ~ '^[0-9a-f]{64}$'`),
   check('submissions_verified_phone_hash_check', sql`${table.verifiedPhoneHash} ~ '^[0-9a-f]{64}$'`),
+  check('submissions_tracking_token_hash_check', sql`${table.trackingTokenHash} ~ '^[0-9a-f]{64}$'`),
   check('submissions_edit_token_hash_check', sql`${table.editTokenHash} ~ '^[0-9a-f]{64}$'`),
   check('submissions_edit_token_check', sql`(${table.editTokenHash} IS NULL) = (${table.editTokenExpiresAt} IS NULL)`),
   check('submissions_encryption_check', sql`(${table.encryptedValues} IS NULL) = (${table.keyVersion} IS NULL)
@@ -48,6 +50,7 @@ export const submissions = core.table('submissions', {
   unique('submissions_form_id_number_key').on(table.formId, table.number),
   unique('submissions_tenant_id_id_key').on(table.tenantId, table.id),
   unique('submissions_edit_token_hash_key').on(table.editTokenHash),
+  unique('submissions_tracking_token_hash_key').on(table.trackingTokenHash),
   foreignKey({ name: 'submissions_version_fkey', columns: [table.tenantId, table.formId, table.formVersionId],
     foreignColumns: [formVersions.tenantId, formVersions.formId, formVersions.id] }),
   foreignKey({ name: 'submissions_link_fkey', columns: [table.tenantId, table.formId, table.linkId],

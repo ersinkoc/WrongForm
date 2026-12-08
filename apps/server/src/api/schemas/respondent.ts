@@ -96,6 +96,6 @@ const submissionIdentity = {
   confirmation: respondentSubmissionConfirmationSchema, receiptPdf: v.literal(true).exactOptional(),
 }
 export const respondentSubmissionReceiptSchema = v.strictObject({
-  ...submissionIdentity, editToken: opaqueTokenSchema.exactOptional(), pdfUrl: v.string().exactOptional(),
+  ...submissionIdentity, editToken: opaqueTokenSchema.exactOptional(), trackingToken: opaqueTokenSchema.exactOptional(), pdfUrl: v.string().exactOptional(),
 })
-export const storedSubmissionReceiptSchema = v.strictObject({ ...submissionIdentity, editable: v.boolean() })
+export const storedSubmissionReceiptSchema = v.strictObject({ ...submissionIdentity, editable: v.boolean(), tracked: v.literal(true).exactOptional() })
