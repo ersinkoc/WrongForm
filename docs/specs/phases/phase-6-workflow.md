@@ -233,7 +233,7 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 ### 2.10 Takip sayfası
 
 - Gönderim anında formun yayımlanmış bir akışında `tracking.enabled` etkinse takip anahtarı verilir. Mesaj makbuzu `/s/:token` yoluna bağlanır. Hash saklanır ve aynı gönderimin tekrarı aynı anahtarı verir. Bkz. [ADR 0765](../../adr/0765-respondent-tracking-link.md). Etkin alındı e-postası bağlantıyı yalnız doğrulanmış alıcıya taşır. Bkz. [ADR 0767](../../adr/0767-tracking-link-in-receipt-email.md).
-- Sayfa: submission numarası, tarih, mevcut durum etiketi, `showSteps`'e göre adım zaman çizelgesi (yalnız `public: true` adımları; `none` gizler, `public` tamamlananları, `all` etkin açık adımları da gösterir; onaycı adları verilmez), düzeltme isteniyorsa düzenleme linki.
+- Sayfa: submission numarası, tarih, mevcut durum etiketi, `showSteps`'e göre adım zaman çizelgesi (yalnız `public: true` adımları; `none` gizler, `public` tamamlananları, `all` etkin açık adımları da gösterir; onaycı adları verilmez), açık inceleme adımı izinliyse doğrulanmış alıcıya gönderilen düzeltme bağlantısına yönlendirme.
 
 ### 2.11 Akış tasarımcısı
 
@@ -653,6 +653,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Referans: §2.10 ve ADR 0767
 - Dosyalar: alındı bildirimi şablonu, gönderim işleyicisi ve bütünleşme testi
 - Kabul kriterleri: Yalnız doğrulanmış alıcıya etkin takip bağlantısı eklenir. Bağlantı aynı yanıt makbuzuyla eşleşir. Açık adres veya takip anahtarı olay verisine yazılmaz.
+
+### P6-T11d — Takip sayfasından özel düzeltme e-postasına yönlendir
+- [x] Durum
+- Bağımlılık: P6-T11b, P6-T11c, P6-T04e
+- Referans: §2.10, 07-api §4.9 ve ADR 0771
+- Dosyalar: takip sorgusu, katılımcı arayüzü ve bütünleşme testi
+- Kabul kriterleri: Yalnız açık ve yayınında görünür izinli inceleme görevi olan yanıt, e-postadaki bağlantıya yönlendirir. Onaycı, alıcı, not ve düzenleme anahtarı takip sonucuna eklenmez. Görev tamamlanınca veya iptal edilince yönlendirme kaldırılır.
 
 ### P6-T12 — Inbox entegrasyonu
 - [ ] Durum

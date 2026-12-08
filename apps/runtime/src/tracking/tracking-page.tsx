@@ -6,8 +6,10 @@ import { useEffect, useState } from 'react'
 
 const messages = {
   en: { title: 'Track response', number: 'Response number', status: 'Current status', submitted: 'Submitted on',
+    correction: 'Changes requested', correctionEmail: 'Open the correction link sent to your verified email address.',
     steps: 'Progress', completed: 'Completed', active: 'In progress', waiting: 'Waiting', loading: 'Loading response status…', missing: 'This tracking link is unavailable.', failed: 'The current status could not be loaded.', refresh: 'Refresh status' },
   tr: { title: 'Yanıtı takip et', number: 'Yanıt numarası', status: 'Güncel durum', submitted: 'Gönderim tarihi',
+    correction: 'Düzeltme istendi', correctionEmail: 'Doğrulanmış e-posta adresinize gönderilen düzeltme bağlantısını açın.',
     steps: 'İlerleme', completed: 'Tamamlandı', active: 'İşleniyor', waiting: 'Bekliyor', loading: 'Yanıt durumu yükleniyor…', missing: 'Bu takip bağlantısı kullanılamıyor.', failed: 'Güncel durum yüklenemedi.', refresh: 'Durumu yenile' },
 } as const
 
@@ -57,6 +59,11 @@ export function TrackingPage({ token, language }: { readonly token: string; read
           </time></dd>
         </div>
       </dl>}
+      {result.kind === 'ready' && result.data.correctionPending && <section aria-label={copy.correction}
+        className="grid gap-1 rounded-xl border border-(--wf-color-border) bg-(--wf-color-background) p-4">
+        <h2 className="m-0 text-base font-semibold">{copy.correction}</h2>
+        <p className="m-0 text-sm text-(--wf-color-muted)">{copy.correctionEmail}</p>
+      </section>}
       {result.kind === 'ready' && !!result.data.steps?.length && <section aria-label={copy.steps} className="grid gap-1 border-t border-(--wf-color-border) pt-4">
         <h2 className="m-0 text-lg font-semibold">{copy.steps}</h2>
         <ol className="m-0 list-none divide-y divide-(--wf-color-border) p-0">

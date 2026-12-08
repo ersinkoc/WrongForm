@@ -9,5 +9,6 @@ export const workflowTrackingResponseSchema = v.strictObject({
   submittedAt: v.iso.datetime({ offset: true }),
   status: textSchema,
   steps: v.array(workflowTrackingStepSchema).max(100).exactOptional(),
+  correctionPending: v.literal(true).exactOptional(),
 })
 export type WorkflowTrackingResponse = v.infer<typeof workflowTrackingResponseSchema>

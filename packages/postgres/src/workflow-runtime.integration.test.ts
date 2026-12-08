@@ -4,12 +4,12 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import {
-  createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, EventDeliveries, EventProcessor, newId, OutboxDispatcher, runCoreMigrations, startEventWorker,
+  createIdentitySessions, createOpaqueToken, createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, EventDeliveries, EventProcessor, newId, OutboxDispatcher, runCoreMigrations, startEventWorker,
 } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import {
   assignWorkflowTask, createHttpApp, createSessionAuthenticator, createWorkflowRuntime, createWorkflowTaskDecisionRoute, createWorkflowTaskListRoute, createWorkflowStepInvocation, registerWorkflowCoreTriggers, registerWorkflowWorkRequests, startWorkflowWorkQueue,
-  createFormEmailRenderer, createRespondentEditRoutes, createWorkflowNotificationRoutes, createWorkflowReviews,
+  createFormEmailRenderer, createRespondentEditRoutes, createWorkflowNotificationRoutes, createWorkflowReviews, createWorkflowTrackingRoute,
   registerSubmissionCorrectionDelivery, registerWorkflowNotifications, sessionCookies, writeWorkflowResponseMetadata,
 } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
@@ -325,6 +325,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent co
     const address = 'verified@example.test'
     const note = 'Please correct the contact name.'
     const digest = '2'.repeat(64)
+    const trackingToken = createOpaqueToken()
     const base = emptySchema('en')
     const fields = ['name', 'code'].map(key => ({
       id: newId('nd'), key, kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 },
@@ -334,14 +335,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent co
     await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
       VALUES ($1,$2,$3,1,$4::jsonb,'fixture','{"core-fields":"1.0.0"}',0,'test')`, [versionId, tenantId, formId, schema])
     await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
-    await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, "values", meta, respondent_email, verified_email_hash)
-      VALUES ($1,$3,$4,$5,1,'{"name":"Before","code":"unchanged"}','{}',$6,$7),
-        ($2,$3,$4,$5,2,'{"name":"Unverified"}','{}',$6,NULL)`, [submissionId, unverified, tenantId, formId, versionId, address, digest])
+    await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, "values", meta, respondent_email, verified_email_hash, tracking_token_hash)
+      VALUES ($1,$3,$4,$5,1,'{"name":"Before","code":"unchanged"}','{}',$6,$7,$8),
+        ($2,$3,$4,$5,2,'{"name":"Unverified"}','{}',$6,NULL,NULL)`, [submissionId, unverified, tenantId, formId, versionId, address, digest, digestOpaqueToken(trackingToken)])
     const publication = {
       version: 1, start: 'st_review', trigger: { kind: 'submission.created' },
-      steps: { st_review: { id: 'st_review', type: 'workflow-core-steps/review', name: { en: 'Review name' },
+      steps: { st_review: { id: 'st_review', type: 'workflow-core-steps/review', name: { en: 'Review name' }, public: true,
         config: { keys: ['name'], message: { en: note } }, transitions: [{ on: 'resubmitted', to: '$end' }] } },
-      settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } },
+      settings: { allowCancel: true, tracking: { enabled: true, showSteps: 'all' } },
     }
     await pool.query("INSERT INTO core.workflows (id, tenant_id, form_id, name, draft) VALUES ($1,$2,$3,'Review',$4::jsonb)",
       [workflowId, tenantId, formId, publication])
@@ -372,7 +373,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent co
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: masterKey }),
-        routes: createRespondentEditRoutes(database, current, undefined, invoke),
+        routes: [...createRespondentEditRoutes(database, current, undefined, invoke), createWorkflowTrackingRoute(database)],
       })
       registerWorkflowCoreTriggers(consumers, kernel.registries)
       registerWorkflowWorkRequests(consumers, queue)
@@ -409,6 +410,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent co
             const message = mail.mock.calls[0]?.[1]
             expect(message).toMatchObject({ to: address, data: {} })
             const token = message?.content?.text.match(/\/e\/([A-Za-z0-9_-]{43})/u)?.[1] ?? expect.unreachable('Expected the private correction link')
+            const track = () => app.fetch(new Request('https://forms.example.test/api/public/v1/tracking/' + trackingToken))
+            const progress = await track()
+            expect(progress.status).toBe(200)
+            const displayed = await progress.text()
+            expect(JSON.parse(displayed)).toMatchObject({ correctionPending: true, steps: [{ name: { en: 'Review name' }, status: 'waiting' }] })
+            for (const secret of [token, address, note, 'fieldKeys']) expect(displayed).not.toContain(secret)
             const url = 'https://forms.example.test/api/public/v1/edit/' + token
             const opened = await app.fetch(new Request(url))
             expect(opened.status).toBe(200)
@@ -419,6 +426,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent co
             expect((await save({ code: 'blocked' })).status).toBe(422)
             expect((await save({ name: 'Corrected' })).status).toBe(200)
             expect((await save({ name: 'Replay' })).status).toBe(401)
+            expect(await (await track()).json()).not.toHaveProperty('correctionPending')
             await vi.waitFor(async () => {
               expect(await pool.query(`SELECT submission_id, status, state->>'failure' AS failure FROM core.workflow_runs
                 WHERE tenant_id = $1 ORDER BY submission_id`, [tenantId])).toEqual(expect.arrayContaining([

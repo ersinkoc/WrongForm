@@ -3,10 +3,11 @@ import { digestOpaqueToken, opaqueTokenSchema, tenantIdSchema, textSchema, workf
 import type { DatabasePools, SqlExecutor } from '@wrongform/kernel'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
+import { openCorrectionWorkflowReview } from '../submissions/corrections.js'
 
 const record = v.strictObject({
   id: v.string(), number: v.string().regex(/^[1-9][0-9]{0,15}$/u).transform(Number),
-  submittedAt: v.date(), status: v.string(), statuses: v.unknown(),
+  submittedAt: v.date(), status: v.string(), statuses: v.unknown(), correctionPending: v.boolean(),
 })
 const statuses = v.array(v.object({ key: v.string(), label: textSchema }))
 const notFound = () => new WfError('workflow.tracking.not_found', 'The tracking link was not found')
@@ -57,7 +58,19 @@ export function createWorkflowTrackingRoute(database: Pick<DatabasePools, 'withP
       const tracking = await database.withTenant(tenantId, async tx => {
         const [raw] = await tx.query(`
         SELECT s.id, s.number::text AS number, s.created_at AS "submittedAt", s.status,
-          COALESCE(current.schema #> '{settings,statuses}', original.schema #> '{settings,statuses}') AS statuses
+          COALESCE(current.schema #> '{settings,statuses}', original.schema #> '{settings,statuses}') AS statuses,
+          EXISTS (
+            SELECT 1 FROM core.submission_correction_requests c
+            JOIN core.workflow_tasks wt ON wt.tenant_id = c.tenant_id AND wt.id = c.workflow_task_id
+            JOIN core.workflow_runs r ON r.tenant_id = wt.tenant_id AND r.id = wt.run_id
+            JOIN core.workflow_versions v ON v.tenant_id = r.tenant_id AND v.workflow_id = r.workflow_id AND v.version = r.workflow_version
+            WHERE c.tenant_id = s.tenant_id AND c.submission_id = s.id
+              AND c.completed_at IS NULL AND c.expires_at > statement_timestamp()
+              AND v.definition #> '{settings,tracking,enabled}' = 'true'::jsonb
+              AND v.definition #>> '{settings,tracking,showSteps}' = 'all'
+              AND v.definition -> 'steps' -> wt.step_id -> 'public' = 'true'::jsonb
+              AND ${openCorrectionWorkflowReview}
+          ) AS "correctionPending"
         FROM core.submissions s JOIN core.tenants t ON t.id = s.tenant_id AND t.status = 'active'
         JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.status = 'published' AND f.deleted_at IS NULL
         JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
@@ -70,11 +83,12 @@ export function createWorkflowTrackingRoute(database: Pick<DatabasePools, 'withP
               AND version.definition #> '{settings,tracking,enabled}' = 'true'::jsonb)
         `, [tenantId, digest])
         if (!raw) throw notFound()
-        const { id, number, submittedAt, status, statuses: formStatuses } = record.parse(raw)
+        const { id, number, submittedAt, status, correctionPending, statuses: formStatuses } = record.parse(raw)
         const label = statuses.safeParse(formStatuses).data?.find(candidate => candidate.key === status)?.label ?? { en: status }
         const steps = await publicSteps(tx, tenantId, id)
         return workflowTrackingResponseSchema.parse({ number, submittedAt: submittedAt.toISOString(), status: label,
           ...(steps.length && { steps }),
+          ...(correctionPending && { correctionPending }),
         })
       })
       return jsonResponse(tracking, 200,
