@@ -1024,7 +1024,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yalnız doğrulanan hazır çekirdek `kms-local` sağlayıcısı sarma ve açma için çağrılır. Sağlayıcıyla oluşturulan `master:vN` zarfını önceki anahtar halkası açar. Sağlayıcı önceki zarfı açar. Yanlış kuruluş, yanlış sürüm ve değiştirilmiş zarf reddedilir. CLI ve önceki uygulama sürümü aynı kayıtları okuyabilir.
 
 ### P7-T07f — Kuruluşun etkin yanıt anahtarına erişimi denetle
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T06, P7-T07e
 - Referans: §2.3, 07 API, ADR 0960
 - Dosyalar: yanıt anahtar deposu, kuruluş denetim ucu, birim ve PostgreSQL sınamaları
