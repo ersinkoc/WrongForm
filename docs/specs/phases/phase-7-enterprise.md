@@ -893,7 +893,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Hassas alanı olan yayının yeni taslak değerleri PostgreSQL'de yalnız bir şifreli zarf olarak bulunur. Doğru katılımcı kimlik kanıtıyla mevcut formu sürdürür. Farklı oturuma veya sürüme kopyalanan zarf açılmaz. Var olan taslak okunabilir ve ilk kayıtta şifreli biçime geçer.
 
 ### P7-T06ab — Hassas gönderimin PostgreSQL dökümünü denetle
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T06q, P7-T06z, P7-T06aa
 - Referans: §2.3 ve ADR 0833
 - Dosyalar: katılımcı gönderimi ve PostgreSQL düz metin dökümü kabul testi
@@ -1153,7 +1153,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yalnız desteklenen, zaten bölümlenmiş tabloda mevcut ve üç sonraki UTC ayı tamamlanır. Sıradan tablolar kalır. Yeniden çalıştırma ve eşzamanlı iş aynı aralığı tekrar oluşturmaz. Yeni bölümlere doğrudan uygulama rolüyle erişilemez. Kilitli veya beklenmeyen bölüm düzeni mevcut tabloyu değiştirmez.
 
 ### P7-T11c — Yanıt olayının bölümden bağımsız kimliğini hazırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11a
 - Referans: §2.7, 03 §12, ADR 0923
 - Dosyalar: çekirdek migration, Drizzle modeli, kurulum bakım komutu ve PostgreSQL testi
