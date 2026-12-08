@@ -79,8 +79,17 @@ async function updatePolicy(tx: SqlExecutor, scope: v.infer<typeof actor>, expec
     UPDATE core.tenants SET security_policy = $2::jsonb, updated_at = clock_timestamp()
     WHERE id = $1 AND security_policy IS DISTINCT FROM $2::jsonb RETURNING ${policyColumns}
   `, [tenantId, policy])
-  if (updated) await appendAudit(tx, {
-    tenantId, actor: { type: 'user', id: actorId }, action: 'tenant.security_policy_updated', subject: { type: 'tenant', id: tenantId }, data: {},
-  })
+  if (updated) {
+    if (policy.apiKeyMaxDays !== undefined) {
+      await tx.query(`
+        UPDATE core.api_keys SET expires_at = created_at + $2::integer * interval '24 hours'
+        WHERE tenant_id = $1 AND revoked_at IS NULL
+          AND (expires_at IS NULL OR expires_at > created_at + $2::integer * interval '24 hours')
+      `, [tenantId, policy.apiKeyMaxDays])
+    }
+    await appendAudit(tx, {
+      tenantId, actor: { type: 'user', id: actorId }, action: 'tenant.security_policy_updated', subject: { type: 'tenant', id: tenantId }, data: {},
+    })
+  }
   return effectivePolicy(updated ?? current, platformTtlHours)
 }

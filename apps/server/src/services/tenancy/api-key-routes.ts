@@ -64,12 +64,18 @@ export function createTenantApiKeyRoutes({ kernel, secretKeys }: {
           const id = newId('key')
           const { token, prefix, digest } = createApiKeyToken(tenantId)
           const [row] = await tx.query(`
-            INSERT INTO core.api_keys (id, tenant_id, name, prefix, token_hash, scopes, created_by, expires_at)
-            SELECT $1, $2, $3, $4, $5, $6, $7, $8::timestamptz
-            WHERE $8::timestamptz IS NULL OR $8::timestamptz > statement_timestamp()
+            WITH timing AS (
+              SELECT statement_timestamp() AS issued,
+                statement_timestamp() + (security_policy->>'apiKeyMaxDays')::integer * interval '24 hours' AS deadline
+              FROM core.tenants WHERE id = $2
+            )
+            INSERT INTO core.api_keys (id, tenant_id, name, prefix, token_hash, scopes, created_by, created_at, expires_at)
+            SELECT $1, $2, $3, $4, $5, $6, $7, issued, COALESCE($8::timestamptz, deadline)
+            FROM timing
+            WHERE $8::timestamptz IS NULL OR ($8::timestamptz > issued AND (deadline IS NULL OR $8::timestamptz <= deadline))
             RETURNING ${keyColumns}
           `, [id, tenantId, name, prefix, digest, permissions, actor.id, expiry])
-          if (!row) throw new WfError('validation.api_key_expiry', 'The expiration must be in the future')
+          if (!row) throw new WfError('validation.api_key_expiry', 'The expiration must be in the future and within the organization limit')
           const key = readKey(row)
           const { keyVersion, ciphertext } = secretKeys.encrypt(replayAddress(tenantId, actor.id, id), token)
           await tx.emit('apikey.created', { prefix }, { subject: { type: 'api_key', id } })

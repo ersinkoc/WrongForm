@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { createIdentitySessions, createWrongformKernel, newId, runCoreMigrations, SecretKeyRing, systemRolePermissions } from '@wrongform/kernel'
+import { v } from '@oxog/vld'
+import { createIdentitySessions, createWrongformKernel, defaultTenantSecurityPolicy, newId, runCoreMigrations, SecretKeyRing, systemRolePermissions, writeTenantSecurityPolicy } from '@wrongform/kernel'
 import { createHttpApp, createTenantApiKeyRoutes, createTenantAuthenticator, createTenantRoleRoutes, sessionCookies, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -93,6 +94,25 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('issues tenant keys, pr
       expect(await list.json()).toEqual({ items: [result.key], nextCursor: null })
       expect(await (await request(keysPath, { session: foreign })).json()).toEqual({ items: [], nextCursor: null })
 
+      const setCap = async (revision: string, days?: number) => database.withTenant(first, tx => writeTenantSecurityPolicy(
+        tx, { tenantId: first, actorId: owner }, revision, { ...defaultTenantSecurityPolicy(12), ...(days !== undefined && { apiKeyMaxDays: days }) }, 12,
+      ))
+      await pool.query("UPDATE core.api_keys SET created_at = statement_timestamp() - interval '3 days' WHERE id = $1", [keyId])
+      const capped = await setCap('1', 2)
+      expect((await request('/fixture-key', { method: 'POST', bearer: token })).status).toBe(401)
+      const expiry = new Date(Date.now() + 3 * 86_400_000).toISOString()
+      const tooLong = await request(keysPath, { method: 'POST', body: { ...payload, expiresAt: expiry }, session: primary })
+      expect(tooLong.status).toBe(422)
+      const issued = await request(keysPath, { method: 'POST', body: { ...payload, name: 'Bounded', scopes: ['forms:read'] }, session: primary })
+      expect(issued.status, await issued.clone().text()).toBe(201)
+      const bounded = v.object({ key: v.object({ createdAt: v.string(), expiresAt: v.string() }), token: v.string() }).parse(await issued.json())
+      const lifetime = Date.parse(bounded.key.expiresAt) - Date.parse(bounded.key.createdAt)
+      expect(lifetime).toBe(2 * 86_400_000)
+      expect((await request('/fixture-key', { method: 'POST', bearer: bounded.token })).status).toBe(200)
+      await setCap(capped.revision)
+      expect((await request('/fixture-key', { method: 'POST', bearer: token })).status).toBe(401)
+      await pool.query('UPDATE core.api_keys SET created_at = statement_timestamp(), expires_at = NULL WHERE id = $1', [keyId])
+
       const verify = (bearer = token, session?: typeof primary) =>
         request('/fixture-key', { method: 'POST', bearer, ...(session && { session }) })
       const accepted = await verify()
@@ -126,7 +146,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('issues tenant keys, pr
       expect((await request(`${keysPath}/${keyId}`, { method: 'DELETE', session: primary })).status).toBe(204)
       expect((await verify()).status).toBe(401)
       expect(await pool.query(`SELECT type, payload->'data' AS data FROM core.outbox
-        WHERE tenant_id = $1 AND type LIKE 'apikey.%' ORDER BY type`, [first]))
+        WHERE tenant_id = $1 AND type LIKE 'apikey.%' AND payload->'subject'->>'id' = $2 ORDER BY type`, [first, keyId]))
         .toEqual(['apikey.created', 'apikey.revoked'].map(type => ({ type, data: { prefix: token.slice(0, 12) } })))
     } finally { await server.stop() }
   })

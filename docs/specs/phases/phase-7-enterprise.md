@@ -517,6 +517,13 @@ core.legal_holds (
 - Dosyalar: kuruluş ağ ayar uçları, CIDR şeması ve PostgreSQL bütünleşme testi
 - Kabul kriterleri: Yalnız kuruluş yönetim oturumu politikayı okuyup güncel ETag ile kaydedebilir. Kaydeden yönetici kendi doğrulanmış IP'sini kapsam dışına alamaz. CIDR listesi dışında kalan politika alanları korunur. Başarılı değişiklik anında erişime yansır.
 
+### P7-T05i — Kuruluş API anahtarı yaş sınırını uygula
+- [x] Durum
+- Bağımlılık: P7-T05d
+- Referans: §2.2, 07 API, ADR 0874
+- Dosyalar: API anahtarı oluşturma ve doğrulama, politika yazımı ve PostgreSQL bütünleşme testi
+- Kabul kriterleri: Etkin sınır yeni anahtara varsayılan bir bitiş verir. Sınırın ötesindeki istek reddedilir. Sınır düşürüldüğünde eski anahtarlar oluşturulma zamanlarına göre kısaltılır. Sınırın sonradan kaldırılması veya yükseltilmesi anahtarı canlandırmaz.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [ ] Durum
 - Bağımlılık: Faz 6

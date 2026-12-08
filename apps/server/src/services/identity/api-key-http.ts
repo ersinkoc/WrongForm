@@ -30,7 +30,9 @@ async function authenticateApiKey(database: DatabasePools, raw: string): Promise
 
   return database.withTenant(tenantId, async sql => {
     // Tenant management takes the same tenant lock before updating key or membership rows.
-    const [tenant] = await sql.query('SELECT status FROM core.tenants WHERE id = $1 FOR SHARE', [tenantId])
+    const [tenant] = await sql.query(`
+      SELECT status, security_policy->>'apiKeyMaxDays' AS "maxDays" FROM core.tenants WHERE id = $1 FOR SHARE
+    `, [tenantId])
     if (!tenant || tenant.status === 'deleted') return null
     const [key] = await sql.query(`
       SELECT id FROM core.api_keys WHERE tenant_id = $1 AND id = $2 AND token_hash = $3
@@ -51,8 +53,9 @@ async function authenticateApiKey(database: DatabasePools, raw: string): Promise
     const authority = authoritySchema.parse(row)
     const [used] = await sql.query(`
       UPDATE core.api_keys SET last_used_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2
-        AND (expires_at IS NULL OR expires_at > clock_timestamp()) RETURNING id
-    `, [tenantId, id])
+        AND (expires_at IS NULL OR expires_at > clock_timestamp())
+        AND ($3::integer IS NULL OR created_at + $3::integer * interval '24 hours' > clock_timestamp()) RETURNING id
+    `, [tenantId, id, typeof tenant.maxDays === 'string' ? tenant.maxDays : null])
     if (!used) return null
     const allowed = new Set(authority.permissions)
     return { kind: 'apiKey', id, tenantId, permissions: {
