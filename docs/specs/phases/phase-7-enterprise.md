@@ -1025,6 +1025,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: kuruluş saklama tabanı migration ve Drizzle modeli, otomatik yanıt saklama işçisi ve PostgreSQL testleri
 - Kabul kriterleri: Henüz başlamamış işlem form ve kuruluş sürelerinden uzun olanını bekler. Kuruluşlar ayrı davranır. Taban düşse bile form süresinden önce işlem başlamaz ve devam eden işlem özgün süreyi korur.
 
+### P7-T09gb — Yeni yayın kurallarında kurulum saklama üst sınırını doğrula
+- [ ] Durum
+- Bağımlılık: P7-T09f
+- Referans: §2.5, 02 yapılandırma, 07 API, ADR 0924
+- Dosyalar: kurulum yapılandırması, taslak denetimi ve yayın işlemi ile PostgreSQL testi
+- Kabul kriterleri: Üst sınırı aşan yeni kural taslak denetiminde görünür ve yayımlanamaz. Sınır içinde yayımlanan eski kural, kurulum sınırı düşürülünce otomatik olarak daha erken uygulanmaz.
+
 ### P7-T10 — Tenant script'leri
 - [ ] Durum
 - Bağımlılık: Faz 6

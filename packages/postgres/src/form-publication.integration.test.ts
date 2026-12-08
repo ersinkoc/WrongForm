@@ -239,8 +239,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('rejects foreign, archi
     await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true)', [tenantId, plugin])
     const nodeId = newId('nd')
     const base = emptySchema('en')
-    const configure = (valueColumn: string, labelColumn: string) => {
-      const schema = { ...base, pages: base.pages.map(page => ({ ...page, children: [nodeId] })), nodes: {
+    const configure = (valueColumn: string, labelColumn: string, afterDays?: number) => {
+      const settings = { ...base.settings, ...(afterDays !== undefined && { retention: { afterDays, action: 'anonymize' } }) }
+      const schema = { ...base, settings, pages: base.pages.map(page => ({ ...page, children: [nodeId] })), nodes: {
         [nodeId]: { id: nodeId, kind: 'field', type: plugin + '/choice', typeVersion: 1, key: 'city', layout: { span: 12 }, props: {
           optionsSource: { kind: 'dataset', datasetKey: 'cities', valueColumn, labelColumn },
         } },
@@ -264,7 +265,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('rejects foreign, archi
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-        routes: [...createFormPublicationRoutes(kernel), ...createBuilderCatalogRoutes(kernel)],
+        routes: [...createFormPublicationRoutes(kernel, 365), ...createBuilderCatalogRoutes(kernel, 365)],
       })
       const request = (action: 'check' | 'publish') => app.fetch(new Request('https://forms.example.test/api/v1/forms/' + formId + '/' + action, {
         method: 'POST', headers: { cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' }, body: '{}',
@@ -282,6 +283,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('rejects foreign, archi
       await pool.query("UPDATE core.datasets SET archived_at = now() WHERE tenant_id = $1 AND key = 'cities'", [tenantId])
       expect(await (await request('check')).json()).toMatchObject({ valid: false, issues: [issue('unavailable', 'datasetKey')] })
       await pool.query("UPDATE core.datasets SET archived_at = NULL WHERE tenant_id = $1 AND key = 'cities'", [tenantId])
+      await configure('code', 'name', 366)
+      const retention = { code: 'retention.installation_limit', path: ['settings', 'retention', 'afterDays'] }
+      expect(await (await request('check')).json()).toMatchObject({ valid: false, issues: [retention] })
+      const overLimit = await request('publish')
+      expect(overLimit.status).toBe(422)
+      expect(await overLimit.json()).toMatchObject({ issues: [retention] })
+      await configure('code', 'name', 365)
       expect(await (await request('check')).json()).toMatchObject({ valid: true, issues: [] })
       expect((await request('publish')).status).toBe(201)
     } finally { await kernel.stop() }

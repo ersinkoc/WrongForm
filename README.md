@@ -48,6 +48,8 @@ Ayrı bir ClamAV kurulumu için uygulama ve worker ortamında `WRONGFORM_ANTIVIR
 
 `WRONGFORM_MAINTENANCE_PRUNE_ORPHAN_UPLOADS=1`, en az 24 saat önce hem yüklemesi hem dolduran oturumu dolan ve kalıcı sahipliği bulunmayan dosyalar için 04:30 UTC temizliğini açar. Varsayılan değer kapalıdır.
 
+`WRONGFORM_MAINTENANCE_RESPONSE_RETENTION_MAX_DAYS`, yeni yayımlanan formların yanıt saklama kuralı için isteğe bağlı bir üst sınırdır. Pozitif gün sayısı verilir. Mevcut yayımlanmış kurallar kendi süreleriyle işlemeye devam eder.
+
 `WRONGFORM_MAINTENANCE_PRUNE_EXPIRED_EXPORTS=1`, yedi günlük indirme süresi dolan hazır çıktıların özel depodaki baytlarını her gün 05:00 UTC'de temizler. Varsayılan değer kapalıdır. İş geçmişi ve dosya üstverisi saklanır.
 
 Özel ağdaki bir webhook alıcısını açmak için worker ortamında `WRONGFORM_SECURITY_WEBHOOK_PRIVATE_TARGETS='[{"origin":"https://events.example.test:9443","ips":["10.20.30.40"]}]'` veya dosyada `security.webhookPrivateTargets` kullanın. DNS yalnız listedeki adresleri döndürmeli ve alıcı, origin'deki adı doğrulayan TLS sertifikası sunmalıdır.

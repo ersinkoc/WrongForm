@@ -110,6 +110,13 @@ test('enables respondent record pruning independently of draft history', async (
     .rejects.toMatchObject({ code: 'validation.wrongform_config_env' })
 })
 
+test('loads an optional positive installation response retention limit', async () => {
+  const read = (days: string) => loadWrongformConfig({ directory,
+    env: { ...minimumEnv, WRONGFORM_MAINTENANCE_RESPONSE_RETENTION_MAX_DAYS: days } })
+  await expect(read('365')).resolves.toMatchObject({ maintenance: { responseRetentionMaxDays: 365 } })
+  await expect(read('0')).rejects.toMatchObject({ code: 'validation.wrongform_config' })
+})
+
 test('selects only the explicit file and continues accepting extensionless JSON', async () => {
   await writeFile(join(directory, 'wrongform.config.ts'), 'throw new Error("Do not load the default");')
   const file = join(directory, 'distribution')

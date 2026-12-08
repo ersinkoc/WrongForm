@@ -94,6 +94,7 @@ export const wrongformConfigSchema = v.strictObject({
   maintenance: v.strictObject({
     pruneDraftHistory: v.boolean().default(false), pruneRespondentRecords: v.boolean().default(false),
     pruneOrphanUploads: v.boolean().default(false), pruneExpiredExports: v.boolean().default(false),
+    responseRetentionMaxDays: v.number().int().positive().max(Number.MAX_SAFE_INTEGER).exactOptional(),
   }).exactOptional(),
   telemetry: v.strictObject({ otlpEndpoint: otlp.exactOptional() }).exactOptional(),
 })

@@ -47,6 +47,7 @@ const environmentFields = Object.entries({
   MAINTENANCE_PRUNE_RESPONDENT_RECORDS: ['maintenance.pruneRespondentRecords', 'boolean'],
   MAINTENANCE_PRUNE_EXPIRED_EXPORTS: ['maintenance.pruneExpiredExports', 'boolean'],
   MAINTENANCE_PRUNE_ORPHAN_UPLOADS: ['maintenance.pruneOrphanUploads', 'boolean'],
+  MAINTENANCE_RESPONSE_RETENTION_MAX_DAYS: ['maintenance.responseRetentionMaxDays', 'integer'],
   TELEMETRY_OTLP_ENDPOINT: ['telemetry.otlpEndpoint', 'string'],
 } as const)
 

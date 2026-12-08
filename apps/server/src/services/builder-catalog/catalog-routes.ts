@@ -9,6 +9,7 @@ import type { HttpRoute } from '../../http/route.js'
 import { inspectDatasetBindings } from '../datasets/option-bindings.js'
 import { loadDraft } from '../drafts/draft-history.js'
 import { requireFormWorkspace, withFormScope } from '../forms/form-access.js'
+import { responseRetentionIssues } from '../gdpr/retention-policy.js'
 import { enabledFields, enabledFunctions, enabledValidators } from './contributions.js'
 import { inspectFormMedia } from '../files/published-form-media.js'
 import { activeDraftFunctions } from '../scripts/draft-functions.js'
@@ -74,7 +75,7 @@ async function catalog(tx: SqlExecutor, registries: CatalogKernel['registries'],
   return { fields: sortById(fields), validators: sortById(validators), functions: sortById(functions), blocks: sortById(blocks) }
 }
 
-export function createBuilderCatalogRoutes(kernel: CatalogKernel): readonly HttpRoute[] {
+export function createBuilderCatalogRoutes(kernel: CatalogKernel, maximumNewRuleDays?: number): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
   return [{
     path: '/api/v1/registry', method: 'get', operationId: 'getBuilderCatalog', summary: 'List the active builder contributions',
@@ -103,7 +104,8 @@ export function createBuilderCatalogRoutes(kernel: CatalogKernel): readonly Http
         const media = await inspectFormMedia(tx, scope.tenantId, workspaceId, schema)
         const datasets = await inspectDatasetBindings(tx, scope.tenantId, schema)
         const functions = await activeDraftFunctions(tx, scope.tenantId)
-        const issues = [...checkDraftSchema(schema, kernel.registries, enabled, functions), ...media.issues, ...datasets]
+        const issues = [...checkDraftSchema(schema, kernel.registries, enabled, functions), ...media.issues, ...datasets,
+          ...responseRetentionIssues(schema, maximumNewRuleDays)]
         return { rev, valid: !issues.some(issue => issue.severity === 'error'), issues }
       })
       return jsonResponse(result, 200, noStore)

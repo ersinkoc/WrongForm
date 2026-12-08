@@ -8,6 +8,7 @@ import { inspectDraftSchema } from '../builder-catalog/draft-check.js'
 import { canonicalJsonHash } from '../canonical-json.js'
 import { inspectDatasetBindings } from '../datasets/option-bindings.js'
 import { inspectFormMedia } from '../files/published-form-media.js'
+import { responseRetentionIssues } from '../gdpr/retention-policy.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import type { FormScope } from './form-access.js'
 import { loadForm } from './form-records.js'
@@ -59,7 +60,8 @@ async function changedKeys(tx: SqlExecutor, tenantId: string, formId: string, ve
   })
 }
 
-export async function publishForm(tx: OutboxTransaction, scope: FormScope, kernel: PublishKernel, formId: string, input: FormPublicationInput) {
+export async function publishForm(tx: OutboxTransaction, scope: FormScope, kernel: PublishKernel, formId: string, input: FormPublicationInput,
+  maximumNewRuleDays?: number) {
   const form = await loadForm(tx, scope, formId, 'forms:publish', true)
   if (form.status !== 'draft' && form.status !== 'published') {
     throw new WfError('conflict.form_not_publishable', 'The form is not open for publication')
@@ -72,6 +74,7 @@ export async function publishForm(tx: OutboxTransaction, scope: FormScope, kerne
   const installations = await effectivePluginInstallations(tx, scope.tenantId)
   const enabled = new Set(installations.keys())
   const { issues, dependencies } = inspectDraftSchema(schema, kernel.registries, enabled)
+  issues.push(...responseRetentionIssues(schema, maximumNewRuleDays))
   const pluginLock = resolvePluginLock(schema, dependencies, installations, issues)
   const media = await inspectFormMedia(tx, scope.tenantId, form.workspaceId, schema, true)
   issues.push(...media.issues, ...await inspectDatasetBindings(tx, scope.tenantId, schema, true))

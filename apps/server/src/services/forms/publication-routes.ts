@@ -11,7 +11,8 @@ import { loadForm } from './form-records.js'
 import { publishForm } from './publish.js'
 import { createFormVersionRoutes } from './version-routes.js'
 
-export function createFormPublicationRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events' | 'hooks' | 'registries' | 'enabledTenantPlugins'>): readonly HttpRoute[] {
+export function createFormPublicationRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events' | 'hooks' | 'registries' | 'enabledTenantPlugins'>,
+  maximumNewRuleDays?: number): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
   const drafts = createDraftService(kernel)
   return [jsonBodyRoute({
@@ -27,7 +28,7 @@ export function createFormPublicationRoutes(kernel: Pick<WrongformKernel, 'reque
       if (key !== null) await loadForm(tx, scope, formId, 'forms:publish')
       return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'form.publish' },
         key, [formId, input.expectedDraftRev ?? null, input.notes ?? null], formPublicationSchema,
-        () => publishForm(tx, scope, kernel, formId, input))
+        () => publishForm(tx, scope, kernel, formId, input, maximumNewRuleDays))
     })
     return jsonResponse(result, 201, { 'Cache-Control': 'no-store' })
   }), jsonBodyRoute({
