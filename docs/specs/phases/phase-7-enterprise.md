@@ -1074,6 +1074,12 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: kuruluş betik künyesi, taslak denetimi ve PostgreSQL testi
 - Kabul kriterleri: Taslak denetimi aynı kuruluşun etkin fonksiyonunun imzasını kabul eder. Taslak ve başka kuruluş fonksiyonu hata verir. Denetim kaynak metnini açmaz ve yalnız kullanılan adları yayın işlemi için ayırır.
 
+### P7-T10p — Betikli formun yetkili yönetim belgelerinde WebAssembly kararı
+- [?] Durum
+- Bağımlılık: P7-T10l, P7-T10n, P7-T10o
+- Referans: §2.6, 01 mimari, ADR 0914 (önerildi)
+- Beklenen karar: Tek form ve yanıtla sınırlandırılan yetkili yönetim belgelerinde WebAssembly izni ve kullanılan fonksiyon desteği.
+
 ### P7-T11 — Partition geçişi
 - [ ] Durum
 - Bağımlılık: Faz 6
