@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { analyzeForm, compatible } from '@wrongform/engine'
 import type { EngineRegistry, EngineValidator, ExprType } from '@wrongform/engine'
-import { nodeTypeSchema, validationRefSchema } from '@wrongform/schema'
+import { nodeTypeSchema } from '@wrongform/schema'
 import type { FieldNode, FormSchema, NodeId, ValidationRef } from '@wrongform/schema'
 import { catalogProperties } from './catalog-properties.js'
 import type { BuilderProperty } from './catalog-properties.js'
@@ -18,6 +18,7 @@ export interface AvailableValidator extends BuilderValidator {
 }
 
 const fieldProps = v.record(v.unknown())
+const ruleParams = v.record(v.json<unknown>())
 
 export function parseBuilderValidator(entry: {
   readonly id: string
@@ -33,7 +34,7 @@ export function parseBuilderValidator(entry: {
 export function parseRuleParameters(json: string): ValidationRef['params'] {
   try {
     const input: unknown = JSON.parse(json)
-    return validationRefSchema.shape.params.safeParse(input).data
+    return ruleParams.safeParse(input).data
   } catch {
     return undefined
   }
@@ -57,7 +58,7 @@ export function validatorsForField(node: FieldNode, catalog: readonly BuilderVal
   const type = answerType(node, registry)
   if (!type) return []
   return catalog.flatMap((entry): AvailableValidator[] => {
-    if (entry.source === 'tenant') return [{ ...entry, paramsSchema: validationRefSchema.shape.params }]
+    if (entry.source === 'tenant') return [{ ...entry, paramsSchema: ruleParams }]
     const validator = registry.validators?.get(entry.id)
     if (!validator || validator.scope === 'repeat' && !inRepeat) return []
     const { appliesTo, paramsSchema, expressions } = validator
