@@ -212,3 +212,4 @@ export { createProtectedFileContent } from './services/files/protected-file-cont
 export { createProtectedResponseValues } from './services/submissions/protected-values.js'
 export { rewriteProtectedResponseBatch } from './services/submissions/rewrite-protected-values.js'
 export { startResponseKeyMaintenance } from './services/submissions/response-key-maintenance.js'
+export { sealLegacyResponseBatch } from './services/submissions/seal-legacy-responses.js'

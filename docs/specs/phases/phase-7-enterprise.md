@@ -532,6 +532,13 @@ core.legal_holds (
 - Dosyalar: çekirdek migration, zarf rotasyonu ve PostgreSQL bütünleşme testi
 - Kabul kriterleri: Anahtar işçisi şifreli zarfı yenilediğinde yanıtın ETag ve içerik revizyonu korunur. Olağan düzenleme revizyonu ilerletir. Başka kuruluş veya eski etkin sürüm işlemi kabul edilmez.
 
+### P7-T06y — Eski hassas yanıtı yerinde mühürle
+- [x] Durum
+- Bağımlılık: P7-T06r, P7-T06x
+- Referans: §2.3, 03 yanıt modeli, ADR 0851
+- Dosyalar: yanıt mühürleme grubu, kurulum bakım komutu, çekirdek migration, PostgreSQL testi
+- Kabul kriterleri: Eski yanıt kendi yayın şemasına göre mühürlenir. Değerler, revizyonlar ve doğrulanmış alıcı korunur. Kurulum komutu sonraki grubun imlecini döndürür. Başka kuruluş değişmez, tekrar çalıştırmak güvenlidir ve başarısız grup geri alınır.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06

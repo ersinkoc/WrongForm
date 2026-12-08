@@ -80,6 +80,13 @@ wrongform encryption rotate --config-file /var/lib/wrongform/config.json \
   --tenant <tenant-id> --current-version 1
 ```
 
+Eski hassas yanıtları bir kuruluş için gruplar halinde şifrelemek üzere çalışan kurulumun yapılandırmasını kullanın. Komut taranan ve mühürlenen yanıt sayısını döndürür. `next` bir yanıt kimliği ise sonraki çalıştırmada `--after <yanıt-kimliği>` ile devam edin. `next` alanı `null` olduğunda tarama tamamlanmıştır.
+
+```sh
+wrongform encryption seal-legacy --config-file /var/lib/wrongform/config.json \
+  --tenant <tenant-id> --limit 100
+```
+
 ## Geliştirme
 
 `.nvmrc` dosyasındaki Node.js sürümü ve `package.json` dosyasındaki pnpm sürümüyle:

@@ -161,6 +161,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs API, worker and c
       expect(await pool.query(`
         SELECT data FROM core.audit_log WHERE tenant_id = $1 AND action = 'submission.encryption_key_rotated'
       `, [tenantId])).toEqual([{ data: { previousVersion: 1, keyVersion: 2 } }])
+      const seal = (limit: string) => runInstallationCli([
+        'encryption', 'seal-legacy', '--config-file', configPath, '--tenant', tenantId, '--limit', limit,
+      ], undefined, environment)
+      const invalidBatch = await seal('201')
+      expect(invalidBatch.code).toBe(1)
+      expect(invalidBatch.stderr).toContain('a batch limit from 1 to 200')
+      const emptyBatch = await seal('100')
+      expect(emptyBatch.code, emptyBatch.stderr).toBe(0)
+      expect(JSON.parse(emptyBatch.stdout)).toEqual({ scanned: 0, sealed: 0, next: null })
       const peer = start([...flags(), ...httpFlags, '--mode=api'])
       const peerAddress = await waitForReady(peer)
       const editor = connectRealtime(address.port ?? expect.unreachable('API port missing'), cookie, config.publicUrl)

@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { stdin, stdout } from 'node:process'
 import { CLIError, CLIImplementation } from '@oxog/cli'
 import { v } from '@oxog/vld'
-import { createDatabasePools, createFirstPlatformAdmin, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, readLockedPluginInstallations, runCoreMigrations, tenantIdSchema, WfError } from '@wrongform/kernel'
+import { createDatabasePools, createFirstPlatformAdmin, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, readLockedPluginInstallations, ResponseKeyRing, runCoreMigrations, tenantIdSchema, TenantResponseKeyStore, WfError } from '@wrongform/kernel'
 import type { DatabaseDriver, DatabasePool, DatabasePools } from '@wrongform/kernel'
 import { pluginInstallationsPage } from './api/schemas/platform-plugins.js'
 import { exportAuditProof } from './cli/audit-export.js'
@@ -14,14 +14,22 @@ import { rotateResponseKey } from './cli/response-key-rotation.js'
 import { firstPartyCorePackages } from './core-packages.js'
 import { serveFromCli } from './serve-cli.js'
 import type { CliInfrastructure } from './serve-cli.js'
+import { createPrivacySubjectHash } from './services/gdpr/request-address.js'
+import { createProtectedReceiptContact } from './services/notify/protected-receipt-contact.js'
+import { createProtectedResponseValues } from './services/submissions/protected-values.js'
+import { sealLegacyResponseBatch } from './services/submissions/seal-legacy-responses.js'
 import { seedDemo } from './services/tenancy/demo-seed.js'
 
 const maxPasswordBytes = 4 * 1_024 + 2
 const connectionOptions = v.object({ 'database-url-file': v.string().min(1) })
 const auditExportOptions = connectionOptions.extend({ tenant: v.union([tenantIdSchema, v.literal('platform')]) })
-const responseRotationOptions = v.object({
-  'config-file': v.string().min(1), tenant: tenantIdSchema,
+const responseEncryptionOptions = v.object({ 'config-file': v.string().min(1), tenant: tenantIdSchema })
+const responseRotationOptions = responseEncryptionOptions.extend({
   'current-version': v.string().regex(/^[1-9][0-9]{0,9}$/u).transform(Number).refine(version => version <= 2_147_483_647),
+})
+const legacySealOptions = responseEncryptionOptions.extend({
+  limit: v.string().regex(/^[1-9][0-9]{0,2}$/u).transform(Number).refine(limit => limit <= 200).exactOptional(),
+  after: v.string().regex(/^sub_[0-9A-HJKMNP-TV-Z]{26}$/u).exactOptional(),
 })
 const auditVerifyOptions = v.object({ 'expected-head': auditProofHead.exactOptional() })
 const adminOptions = connectionOptions.extend({ email: v.string().min(1), name: v.string().min(1) })
@@ -89,6 +97,19 @@ async function withDatabase<T>(driver: DatabaseDriver, path: string, run: (pool:
     await pool?.close().catch(() => {
       throw new CLIError('Could not close the installation database connection', 'DATABASE_CLOSE_FAILED')
     })
+  }
+}
+
+async function withResponseEncryptionConfig<T>(driver: DatabaseDriver, file: string,
+  run: (database: DatabasePools, masterKey: Buffer) => Promise<T>): Promise<T> {
+  const config = await loadWrongformConfig({ directory: dirname(resolve(file)), file: resolve(file) })
+  const database = await createDatabasePools({ url: config.database.url, poolSize: 1 }, driver)
+  const masterKey = Buffer.from(config.masterKey, 'base64')
+  try {
+    return await run(database, masterKey)
+  } finally {
+    masterKey.fill(0)
+    await database.close()
   }
 }
 
@@ -186,8 +207,8 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       }, error => installationFailure('Could not read the plugin inventory', error))
       stdout.write(`${JSON.stringify(records)}\n`)
     })
-  cli.command('encryption').describe('Manage response encryption keys')
-    .addCommand('rotate')
+  const encryption = cli.command('encryption').describe('Manage response encryption and keys')
+  encryption.addCommand('rotate')
     .describe('Activate a new response data key for one organization')
     .option('--config-file <path>', 'Configuration file used by the running installation', { required: true })
     .option('--tenant <id>', 'Tenant ID', { required: true })
@@ -196,19 +217,33 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       const parsed = responseRotationOptions.safeParse(options)
       if (!parsed.success) throw new CLIError('A configuration file, tenant ID and current key version are required', 'INVALID_OPTIONS')
       const { 'config-file': file, tenant, 'current-version': version } = parsed.data
-      let database: DatabasePools | undefined
-      let masterKey: Buffer | undefined
       try {
-        const config = await loadWrongformConfig({ directory: dirname(resolve(file)), file: resolve(file) })
-        database = await createDatabasePools({ url: config.database.url, poolSize: 1 }, driver)
-        masterKey = Buffer.from(config.masterKey, 'base64')
-        const rotated = await rotateResponseKey(database, masterKey, tenant, version)
+        const rotated = await withResponseEncryptionConfig(driver, file, (database, masterKey) =>
+          rotateResponseKey(database, masterKey, tenant, version))
         stdout.write(JSON.stringify(rotated) + '\n')
       } catch (error) {
         throw installationFailure('Could not rotate the response data key', error)
-      } finally {
-        masterKey?.fill(0)
-        await database?.close()
+      }
+    })
+  encryption.addCommand('seal-legacy')
+    .describe('Encrypt a bounded batch of legacy sensitive responses in one organization')
+    .option('--config-file <path>', 'Configuration file used by the running installation', { required: true })
+    .option('--tenant <id>', 'Tenant ID', { required: true })
+    .option('--limit <count>', 'Maximum responses to inspect, 1–200 (default 100)')
+    .option('--after <id>', 'Resume after the response ID returned as next')
+    .action(async ({ options }) => {
+      const parsed = legacySealOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('Use a valid tenant ID, a batch limit from 1 to 200, and an optional response cursor.', 'INVALID_OPTIONS')
+      const { 'config-file': file, tenant, limit = 100, after } = parsed.data
+      try {
+        const result = await withResponseEncryptionConfig(driver, file, (database, masterKey) => {
+          const keys = new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }]))
+          const protection = createProtectedResponseValues(keys, createPrivacySubjectHash(masterKey))
+          return sealLegacyResponseBatch(database, protection, createProtectedReceiptContact(masterKey), tenant, limit, after)
+        })
+        stdout.write(JSON.stringify(result) + '\n')
+      } catch (error) {
+        throw installationFailure('Could not seal legacy sensitive responses', error)
       }
     })
   const audit = cli.command('audit').describe('Export or verify an audit chain')
