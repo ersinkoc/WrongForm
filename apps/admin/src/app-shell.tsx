@@ -188,7 +188,7 @@ export function AppShell({ profile, pages, pathname, platform, children }: {
         <RequestError error={error} />
         {continuation && <div className="flex flex-wrap gap-3">
           <Link className={styles.secondaryLink} href={continuation.href}>
-            {t(continuation.method === 'work' ? 'workspaceEntry.workSignIn' : 'workspaceEntry.verifySignIn')}
+            {t(continuation.method === 'work' ? 'workspaceEntry.workSignIn' : continuation.method === 'renewal' ? 'workspaceEntry.renewSignIn' : 'workspaceEntry.verifySignIn')}
           </Link>
           {continuation.method === 'verification' && <Link className={styles.secondaryLink} href={accountSecurityPath}>{t('workspaceEntry.accountSecurity')}</Link>}
         </div>}

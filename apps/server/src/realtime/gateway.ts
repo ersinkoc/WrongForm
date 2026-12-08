@@ -50,7 +50,7 @@ async function authenticate(options: GatewayOptions, request: Request, clientIp:
     if (isSession(identity)) await options.enforceTenantNetwork?.(identity.tenantId, clientIp)
     return identity
   } catch (error) {
-    if (error instanceof WfError && ['auth.tenant_network_denied', 'auth.tenant_sso_required', 'auth.tenant_mfa_required', 'tenant.suspended'].includes(error.code)) return null
+    if (error instanceof WfError && ['auth.tenant_network_denied', 'auth.tenant_sso_required', 'auth.tenant_mfa_required', 'auth.tenant_session_expired', 'tenant.suspended'].includes(error.code)) return null
     throw error
   }
 }

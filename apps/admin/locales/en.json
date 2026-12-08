@@ -673,6 +673,8 @@
   "installation.archive": "PDF archive",
   "auth.workspace": "Forms and approvals",
   "workspaceEntry.workSignIn": "Sign in with work account",
+  "error.tenantSessionExpired": "This organization session expired. Sign in again to continue.",
+  "workspaceEntry.renewSignIn": "Sign in again",
   "workspaceEntry.verifySignIn": "Verify and sign in",
   "workspaceEntry.accountSecurity": "Account security",
   "workspaceEntry.title": "Choose a workspace",

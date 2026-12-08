@@ -12,7 +12,7 @@ import { ApiProvider, hasPermission, RequestError, TenantScope, useApi, useResou
 import { AppShell, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
-import { accountSecurityPath, afterLogin, datasetsPath, domainsPath, formBuilderPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formsPath, formWorkflowsPattern, homePath, Link, loginPath, matchPath, myTasksPath, navigate, platformHomePath, scriptsPath, setupPath, themesPath, useRoute, verificationSignIn, webhooksPath, workAccountTenant } from './router.js'
+import { accountSecurityPath, afterLogin, datasetsPath, domainsPath, formBuilderPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formsPath, formWorkflowsPattern, homePath, Link, loginPath, matchPath, myTasksPath, navigate, platformHomePath, renewalSignIn, scriptsPath, setupPath, themesPath, useRoute, verificationSignIn, webhooksPath, workAccountTenant } from './router.js'
 import { PageHeading } from './page-heading.js'
 import { EditorLoading } from './pages/forms/editor-loading.js'
 import { EditorBoundary, editorStep } from './pages/forms/editor-recovery.js'
@@ -161,7 +161,7 @@ function Admin() {
   const login = matchPath('/admin/login', pathname)
   const atSetup = matchPath(setupPath, pathname) !== null
   if (login || atSetup) {
-    if (profile && !(login && (workAccountTenant(url) || verificationSignIn(url)))) return <PublicFrame><Redirect path={afterLogin(url)} reloadDocument /></PublicFrame>
+    if (profile && !(login && (workAccountTenant(url) || verificationSignIn(url) || renewalSignIn(url)))) return <PublicFrame><Redirect path={afterLogin(url)} reloadDocument /></PublicFrame>
     return <PublicFrame><Suspense fallback={<Loading />}>
       {login && url.searchParams.has('challengeId') ? <Login key={url.search} url={url} /> : <SignInEntry url={url} atSetup={atSetup} email={profile?.user.email} />}
     </Suspense></PublicFrame>

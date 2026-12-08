@@ -673,6 +673,8 @@
   "installation.archive": "PDF arşivi",
   "auth.workspace": "Formlar ve onaylar",
   "workspaceEntry.workSignIn": "İş hesabıyla giriş yap",
+  "error.tenantSessionExpired": "Kuruluş oturumunun süresi doldu. Devam etmek için yeniden giriş yapın.",
+  "workspaceEntry.renewSignIn": "Yeniden giriş yap",
   "workspaceEntry.verifySignIn": "Doğrula ve giriş yap",
   "workspaceEntry.accountSecurity": "Hesap güvenliği",
   "workspaceEntry.title": "Çalışma alanını seç",

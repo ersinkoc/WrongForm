@@ -37,7 +37,7 @@ export function createSessionManagementRoutes({ sessions, resolvePermissions, te
           await tenantSso?.enforce(tenantId, session)
           permissions = await resolvePermissions(session.userId, tenantId)
         } catch (error) {
-          if (!(error instanceof WfError) || !['tenant.suspended', 'auth.tenant_sso_required', 'auth.tenant_mfa_required'].includes(error.code)) throw error
+          if (!(error instanceof WfError) || !['tenant.suspended', 'auth.tenant_sso_required', 'auth.tenant_mfa_required', 'auth.tenant_session_expired'].includes(error.code)) throw error
           if (error.code === 'tenant.suspended') memberships = memberships.filter(membership => membership.tenantId !== tenantId)
         }
       }

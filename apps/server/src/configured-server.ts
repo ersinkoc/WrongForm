@@ -499,7 +499,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const endpoint = config.telemetry?.otlpEndpoint
       if (endpoint) telemetry = createHttpTelemetry(endpoint, kernelVersion, () => hookLogger.warn({}, 'HTTP telemetry export failed'))
       const tenantNetwork = createTenantNetworkPolicy(database, sessionTtlHours)
-      const tenantSso = createTenantSessionPolicy(database)
+      const tenantSso = createTenantSessionPolicy(database, sessionTtlHours)
       const authenticateTenant = createTenantAuthenticator({ database, sessions, resolvePermissions, tenantSso })
       const app = createHttpApp({
         version: kernelVersion, readiness: readiness(database, kernel, config, kernel.migrations), rateLimiter, adminSpa, pluginRoutes: kernel,

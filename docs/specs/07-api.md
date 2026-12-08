@@ -210,6 +210,8 @@ Etkin sistem sahibi `GET /api/v1/members/{id}/sessions` ile başka bir etkin üy
 
 Üyeler ekranında kuruluş sahibi başka bir etkin üyenin Oturumlar düğmesini kullanır. Ekran giriş yöntemini, başlangıç ve bitiş zamanını gösterir. Bir oturumun kapatılması onaydan sonra listeyi yeniler. Bkz. [ADR 0883](../adr/0883-tenant-member-session-ui.md).
 
+Kurulumun genel oturum süresinden kısa kuruluş süresi, ilk oturum açılışından ölçülür. Dolunca yönetim ve kuruluş seçimi `403 auth.tenant_session_expired` döndürür; genel hesap ve diğer üyelikler kullanılabilir. Yeniden giriş aynı kuruluş ve yönetim hedefine döner. Bkz. [ADR 0913](../adr/0913-organization-session-duration.md).
+
 Kuruluşun SSO zorunluluğu etkinse doğrulanmış e-posta alanındaki üyeler, kuruluşu seçerken ve yönetim işlemlerinde o kuruluşa bağlı OIDC veya SAML oturumu kullanır. Yerel oturumla kuruluş seçimi ve korumalı uçlar `403 auth.tenant_sso_required` döndürür. Genel hesap oturumu ve kuruluş listesi kullanılabilir, `/me` ilgili kuruluşu etkin olarak göstermez. Açık gerçek zaman bağlantısı sonraki işlemde aynı kuralı uygular. Bkz. [ADR 0884](../adr/0884-tenant-sso-policy-enforcement.md).
 
 Kuruluş seçimi `auth.tenant_sso_required` ile reddedilirse yönetim arayüzü iş hesabıyla giriş bağlantısı gösterir. Bağlantı kuruluş kodunu ve yerel dönüş hedefini taşır. Giriş ekranı mevcut genel oturum açıkken de bu kuruluşun hazır sağlayıcılarını gösterebilir. Bkz. [ADR 0886](../adr/0886-required-work-sign-in-entry.md).

@@ -98,21 +98,25 @@ export function workAccountTenant(url: URL) {
   return work && /^[a-z0-9][a-z0-9-]{1,47}$/u.test(tenant) ? tenant : ''
 }
 
-export function verificationSignIn(url: URL): boolean {
+function organizationSignInMode(url: URL, mode: 'verify' | 'renew'): boolean {
   const tenant = url.searchParams.get('tenant') ?? ''
   const target = new URL(afterLogin(url), url.origin).pathname
-  return url.searchParams.get('verify') === '1' && /^[a-z0-9][a-z0-9-]{1,47}$/u.test(tenant) &&
+  return url.searchParams.get(mode) === '1' && /^[a-z0-9][a-z0-9-]{1,47}$/u.test(tenant) &&
     target !== platformHomePath && !target.startsWith(platformHomePath + '/')
 }
 
+export function verificationSignIn(url: URL): boolean { return organizationSignInMode(url, 'verify') }
+export function renewalSignIn(url: URL): boolean { return organizationSignInMode(url, 'renew') }
+
 export function tenantSignInContinuation(code: string | undefined, member: { readonly tenantId: string; readonly tenantSlug: string }, returnTo: string) {
   if (code === 'auth.tenant_sso_required') return { method: 'work', href: workAccountLoginPath(member.tenantSlug, returnTo) } as const
-  if (code === 'auth.tenant_mfa_required') {
+  if (code === 'auth.tenant_mfa_required' || code === 'auth.tenant_session_expired') {
     const target = new URL(adminPath(returnTo), window.location.origin)
     target.searchParams.set('organization', member.tenantId)
+    const renewal = code === 'auth.tenant_session_expired'
     return {
-      method: 'verification',
-      href: loginPath(target.pathname + target.search + target.hash, { verify: '1', tenant: member.tenantSlug }),
+      method: renewal ? 'renewal' : 'verification',
+      href: loginPath(target.pathname + target.search + target.hash, { [renewal ? 'renew' : 'verify']: '1', tenant: member.tenantSlug }),
     } as const
   }
   return null

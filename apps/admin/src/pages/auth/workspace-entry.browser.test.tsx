@@ -77,3 +77,17 @@ test('keeps the selected organization and destination when another verification 
     await expect.element(page.getByRole('link', { name: 'Account security' })).toHaveAttribute('href', '/admin/account/security')
   } finally { dispose() }
 })
+
+test('offers a new sign-in for an expired organization without losing the destination', async () => {
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async () => Response.json({ code: 'auth.tenant_session_expired' }, { status: 403 })))
+  const dispose = mount(target)
+  try {
+    await page.getByRole('button', { name: 'Open this organization', exact: true }).click()
+    const link = page.getByRole('link', { name: 'Sign in again' })
+    await expect.element(link).toBeVisible()
+    const url = new URL(link.element().getAttribute('href') ?? '', location.origin)
+    expect(url.searchParams.get('renew')).toBe('1')
+    expect(url.searchParams.get('tenant')).toBe('target')
+    expect(url.searchParams.get('returnTo')).toBe('/admin/tasks?organization=' + target)
+  } finally { dispose() }
+})

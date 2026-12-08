@@ -665,6 +665,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: kuruluş ayarı, rol seçenekleri API ve SDK'sı, i18n ve Chromium testleri
 - Kabul kriterleri: Yönetici telefonda kapsamı, etkin rolleri ve kullanılabilir yöntemleri seçer. Sonuç güncel durumu gösterir. Yeniden doğrulama gerektiğinde aynı kuruluş ve ayara dönüş bağlantısı görünür. Yetkisiz oturum rol seçeneklerini göremez.
 
+### P7-T05v — Kuruluşun oturum süresini yönetim erişiminde uygula
+- [ ] Durum
+- Bağımlılık: P7-T05d, P7-T05s
+- Referans: §2.2, 07 API, ADR 0913
+- Dosyalar: kuruluş oturum ilkesi, HTTP ve gerçek zaman, yeniden giriş ve PostgreSQL testi
+- Kabul kriterleri: Kurulumdan kısa kuruluş süresi ilk oturum açılışından ölçülür. Etkinlik süreyi uzatmaz. Genel hesap ve diğer kuruluşlar çalışır; yeniden giriş aynı hedefe döner.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [ ] Durum
 - Bağımlılık: Faz 6

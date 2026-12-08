@@ -44,7 +44,7 @@ function problemStatus(code: ErrorCode): readonly [number, string] {
       code === 'auth.invalid_magic_link' || code === 'auth.invalid_passkey_challenge' || code === 'auth.invalid_oidc_state' || code === 'auth.invalid_saml_state') {
     return [401, 'Unauthorized']
   }
-  if (code === 'auth.forbidden' || code === 'auth.tenant_network_denied' || code === 'auth.tenant_sso_required' || code === 'auth.tenant_mfa_required' || code === 'auth.csrf_invalid' || code === 'auth.invalid_setup_key' ||
+  if (code === 'auth.forbidden' || code === 'auth.tenant_network_denied' || code === 'auth.tenant_sso_required' || code === 'auth.tenant_mfa_required' || code === 'auth.tenant_session_expired' || code === 'auth.csrf_invalid' || code === 'auth.invalid_setup_key' ||
       code === 'auth.passkey_reauthentication_required' || code === 'tenant.suspended') return [403, 'Forbidden']
   if (code.startsWith('validation.')) return [422, 'Validation failed']
   if (code.startsWith('conflict.')) return [409, 'Conflict']
