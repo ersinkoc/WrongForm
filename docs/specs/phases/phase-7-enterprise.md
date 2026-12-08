@@ -1145,6 +1145,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: çekirdek migration, Drizzle modeli, kurulum bakım komutu ve PostgreSQL testi
 - Kabul kriterleri: Yanıt olayı kimliği kuruluş ve zaman bilgisiyle yine tekil kalır. Canlı ekleme ve kaldırma aynı işlemde kimlik dizinini günceller. Eski kayıtlar kesilebilir ve tekrar çalışabilir küçük gruplarla hazırlanır. Uygulama rolü dizini doğrudan yazamaz.
 
+### P7-T11d — Yanıt olaylarını bölümlenmiş gölge tabloda hazırla
+- [ ] Durum
+- Bağımlılık: P7-T11b, P7-T11c
+- Referans: §2.7, 03 §12, ADR 0925
+- Dosyalar: kurulum bölüm hazırlama komutları, çekirdek ilerleme kaydı ve PostgreSQL testi
+- Kabul kriterleri: Etkin tablo normal şekilde okunur ve yazılır. Ekleme, güncelleme ve kaldırma gölgeye aynı işlemde yansır. Eski kayıtlar kalıcı imleçten güvenle kopyalanabilir. İzinsiz uygulama rolü gölge tabloya erişemez.
+
 ### P7-T12 — Read replica
 - [ ] Durum
 - Bağımlılık: P7-T11
