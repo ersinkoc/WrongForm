@@ -149,6 +149,7 @@ import { createFormEmailRenderer } from './services/notify/form-email.js'
 import { createFormEmailSender, createSmtpRelayPolicy } from './services/notify/form-email-delivery.js'
 import { registerSubmissionReceiptDelivery } from './services/notify/receipt-delivery.js'
 import { registerWorkflowActionDelivery } from './services/notify/workflow-action-delivery.js'
+import { registerWorkflowRespondentStatus } from './services/notify/workflow-respondent-status.js'
 import { registerWorkflowDigestDelivery, registerWorkflowMemberEmail, startWorkflowDigestWorker } from './services/notify/workflow-member-delivery.js'
 import { registerSubmissionCorrectionDelivery } from './services/notify/correction-delivery.js'
 import { registerTeamNotificationDelivery } from './services/notify/team-delivery.js'
@@ -355,6 +356,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       consumers, secretKeys, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail,
     })
     registerWorkflowActionDelivery({ consumers, masterKey, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
+    registerWorkflowRespondentStatus({ consumers, masterKey, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
     registerWorkflowMemberEmail({ consumers, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
     registerWorkflowDigestDelivery({ consumers, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
     registerWorkflowCoreTriggers(consumers, kernel.registries)

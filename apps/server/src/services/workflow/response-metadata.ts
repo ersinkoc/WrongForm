@@ -8,7 +8,7 @@ import { readWorkflowResponse } from './environment.js'
 import type { InvokeWorkflowStep } from './runtime.js'
 
 type ResponseWriteScope = Pick<InvokeWorkflowStep, 'tx' | 'response' | 'signal'> & {
-  readonly work: { readonly tenantId: string }
+  readonly work: { readonly tenantId: string; readonly runId: string }
 }
 
 export async function writeWorkflowResponseMetadata({ tx, response, signal, work }: ResponseWriteScope,
@@ -39,5 +39,19 @@ export async function writeWorkflowResponseMetadata({ tx, response, signal, work
   }
   if (changes.length === 0) return { id: current.id, status: current.status, assigneeId: current.assigneeId, tags: current.tags, updatedAt: current.updatedAt.toISOString() }
   signal.throwIfAborted()
-  return writeSubmissionChanges(tx, { tenantId, actor: { kind: 'system', id: null } }, current.formId, current, changes)
+  const updated = await writeSubmissionChanges(tx, { tenantId, actor: { kind: 'system', id: null } }, current.formId, current, changes)
+  if (updated.status !== current.status) {
+    const [tracked] = await tx.query(`
+      SELECT 1 FROM core.workflow_runs run
+      JOIN core.workflow_versions version ON version.tenant_id = run.tenant_id AND version.workflow_id = run.workflow_id AND version.version = run.workflow_version
+      JOIN core.submissions response ON response.tenant_id = run.tenant_id AND response.id = run.submission_id
+        AND response.tracking_token_hash IS NOT NULL AND response.verified_email_hash IS NOT NULL
+      WHERE run.tenant_id = $1 AND run.id = $2 AND run.submission_id = $3
+        AND version.definition #> '{settings,tracking,enabled}' = 'true'::jsonb
+        AND version.definition #> '{settings,tracking,notifyStatus}' = 'true'::jsonb
+    `, [tenantId, work.runId, response.id])
+    if (tracked) await tx.emit('core.workflow.respondent_status_requested', { runId: work.runId, status: updated.status, revision: updated.revision },
+      { subject: { type: 'submission', id: response.id } })
+  }
+  return updated
 }

@@ -2309,6 +2309,7 @@
   "workflows.archived": "Arşivlendi",
   "workflows.saved": "Taslak kaydedildi",
   "workflows.allowCancel": "Akışın iptal edilmesine izin ver",
+  "workflows.trackingStatusEmail": "Doğrulanmış yanıt sahibine durum e-postası gönder",
   "workflows.trackingSteps": "Dolduranın görebileceği adımlar",
   "workflows.trackingStepsNone": "Yalnız güncel durum",
   "workflows.trackingStepsPublic": "Tamamlanmış açık adımlar",

@@ -778,6 +778,8 @@ Akış bildirimi adımı, uygulama içi kanaldaki etkin yanıt okuyucularına `w
 
 Akış sınıflandırma adımı, yanıtın yayımlanmış AI ayarlarını ve güncel içerik revizyonunu kullanır. İş akışına yalnız izinli etiket anahtarı aktarılır. Bkz. [ADR 0790](../adr/0790-workflow-response-classification.md).
 
+Yayımlanmış akışın takip ayarındaki isteğe bağlı durum e-postası, asıl doğrulanmış yanıt sahibine mevcut takip bağlantısını yollar. Yalnız geçerli ve güncel durum işlenir. Bkz. [ADR 0793](../adr/0793-workflow-respondent-status-email.md).
+
 ### 4.10 Analitik (Faz 8)
 
 | Metot ve yol | İzin |

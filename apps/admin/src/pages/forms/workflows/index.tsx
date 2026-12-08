@@ -232,6 +232,12 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
             })}
           </div>
         </details>}
+      {settings.tracking.enabled && <Field label={t('workflows.trackingStatusEmail')} className="flex items-center justify-between gap-3">{control =>
+        <Switch {...control} checked={settings.tracking.notifyStatus === true} disabled={!editable || busy} onCheckedChange={notifyStatus => {
+          setNotice(undefined)
+          setDraft(current => ({ ...current, settings: { ...current.settings, tracking: { ...current.settings.tracking, notifyStatus } } }))
+        }} />
+      }</Field>}
       {settings.tracking.enabled && <Field label={t('workflows.trackingSteps')}>{control => <Select triggerProps={control}
         disabled={!editable || busy} value={settings.tracking.showSteps} options={[
           { value: 'none', label: t('workflows.trackingStepsNone') },

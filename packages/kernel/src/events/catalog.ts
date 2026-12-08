@@ -141,6 +141,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'core.document_bulk_requested': v.strictObject({}),
   'core.workflow.advance_requested': v.strictObject({ inputKey: nonEmpty }),
   'core.workflow.action_email_requested': v.strictObject({}),
+  'core.workflow.respondent_status_requested': v.strictObject({ runId: nonEmpty, status: nonEmpty, revision: nonEmpty }),
   'core.workflow.webhook_requested': v.strictObject({ runId: nonEmpty, tokenId: nonEmpty }),
   'core.workflow.classification_requested': v.strictObject({ runId: nonEmpty, tokenId: nonEmpty }),
   'core.workflow.member_digest_requested': v.strictObject({}),

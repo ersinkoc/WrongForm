@@ -4,13 +4,13 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import {
-  createIdentitySessions, createOpaqueToken, createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, eventEnvelopeSchema, EventDeliveries, EventProcessor, newId, OutboxDispatcher, runCoreMigrations, startEventWorker,
+  createIdentitySessions, createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, eventEnvelopeSchema, EventDeliveries, EventProcessor, newId, OutboxDispatcher, runCoreMigrations, startEventWorker,
 } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import {
   assignWorkflowTask, createHttpApp, createWorkflowActionIssuer, createWorkflowActionRoutes, createWorkflowBatchApprovalRoute, createSessionAuthenticator, createWorkflowRuntime, createWorkflowTaskDecisionRoute, createWorkflowTaskListRoute, createWorkflowStepInvocation, registerWorkflowCoreTriggers, registerWorkflowWorkRequests, startWorkflowWorkQueue,
-  createDocumentRenderJob, createLocalStorage, createWorkflowDocumentAction, createFormEmailRenderer, enqueueWorkflowInput, createRespondentEditRoutes, createWorkflowNotificationPreferencesRoutes, createWorkflowNotificationRoutes, createWorkflowReviews, createWorkflowTrackingRoute,
-  registerSubmissionCorrectionDelivery, registerWorkflowActionDelivery, createWorkflowDigestDispatcher, registerWorkflowDigestDelivery, registerWorkflowMemberEmail, registerWorkflowNotifications, sessionCookies, writeWorkflowResponseMetadata,
+  createDocumentRenderJob, createLocalStorage, createSubmissionTrackingToken, createWorkflowDocumentAction, createFormEmailRenderer, enqueueWorkflowInput, createRespondentEditRoutes, createWorkflowNotificationPreferencesRoutes, createWorkflowNotificationRoutes, createWorkflowReviews, createWorkflowTrackingRoute,
+  registerSubmissionCorrectionDelivery, registerWorkflowActionDelivery, createWorkflowDigestDispatcher, registerWorkflowDigestDelivery, registerWorkflowMemberEmail, registerWorkflowNotifications, registerWorkflowRespondentStatus, sessionCookies, writeWorkflowResponseMetadata,
 } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -409,7 +409,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent co
     const external = 'approver@example.test'
     const note = 'Please correct the contact name.'
     const digest = '2'.repeat(64)
-    const trackingToken = createOpaqueToken()
+    const sessionId = newId('rs')
+    const trackingToken = createSubmissionTrackingToken(masterKey)(tenantId, sessionId, submissionId)
     const base = emptySchema('en')
     const fields = ['name', 'code'].map(key => ({
       id: newId('nd'), key, kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 },
@@ -419,9 +420,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent co
     await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
       VALUES ($1,$2,$3,1,$4::jsonb,'fixture','{"core-fields":"1.0.0"}',0,'test')`, [versionId, tenantId, formId, schema])
     await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
-    await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, "values", meta, respondent_email, verified_email_hash, tracking_token_hash)
-      VALUES ($1,$3,$4,$5,1,'{"name":"Before","code":"unchanged"}','{}',$6,$7,$8),
-        ($2,$3,$4,$5,2,'{"name":"Unverified"}','{}',$6,NULL,NULL)`, [submissionId, unverified, tenantId, formId, versionId, address, digest, digestOpaqueToken(trackingToken)])
+    const [accessLink] = await pool.query("SELECT id FROM core.access_links WHERE tenant_id = $1 AND form_id = $2 AND kind = 'public'", [tenantId, formId])
+    const linkId = v.string().parse(accessLink?.id)
+    await pool.query(`INSERT INTO core.respondent_sessions (id, tenant_id, form_id, form_version_id, link_id, token_hash, now_anchor, locale, expires_at, verified)
+      VALUES ($1,$2,$3,$4,$5,$6,now(),'en',now() + interval '1 day',$7::jsonb)`,
+    [sessionId, tenantId, formId, versionId, linkId, 'a'.repeat(64), { email: address }])
+    await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, "values", meta, respondent_email, verified_email_hash, tracking_token_hash, session_id)
+      VALUES ($1,$3,$4,$5,1,'{"name":"Before","code":"unchanged"}','{}',$6,$7,$8,$9),
+        ($2,$3,$4,$5,2,'{"name":"Unverified"}','{}',$6,NULL,NULL,NULL)`, [submissionId, unverified, tenantId, formId, versionId, address, digest, digestOpaqueToken(trackingToken), sessionId])
     const publication = {
       version: 1, start: 'st_review', trigger: { kind: 'submission.created' },
       steps: {
@@ -431,7 +437,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent co
           config: { mode: 'any', assignees: [{ kind: 'email', email: external }], allowDelegate: false, requireComment: 'never' },
           transitions: [{ on: '*', to: '$end' }] },
       },
-      settings: { allowCancel: true, tracking: { enabled: true, showSteps: 'all' } },
+      settings: { allowCancel: true, tracking: { enabled: true, showSteps: 'all', notifyStatus: true }, endStatus: { completed: 'closed' } },
     }
     await pool.query("INSERT INTO core.workflows (id, tenant_id, form_id, name, draft) VALUES ($1,$2,$3,'Review',$4::jsonb)",
       [workflowId, tenantId, formId, publication])
@@ -460,6 +466,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent co
       const delivery = { consumers, masterKey, send: mail, publicUrl: 'https://forms.example.test', render: await createFormEmailRenderer() }
       registerSubmissionCorrectionDelivery(delivery)
       registerWorkflowActionDelivery(delivery)
+      const statusMail = vi.fn<Parameters<typeof registerWorkflowRespondentStatus>[0]['send']>().mockResolvedValue(undefined)
+      registerWorkflowRespondentStatus({ ...delivery, send: statusMail })
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: masterKey }),
@@ -552,6 +560,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent co
               WHERE task.tenant_id = $1`, [tenantId])).toEqual([{ status: 'completed', decision: 'resubmitted', assignee_id: digest, finished: true }])
             expect(await pool.query('SELECT "values" FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId]))
               .toEqual([{ values: { name: 'Corrected', code: 'unchanged' } }])
+            await vi.waitFor(() => {
+              expect(statusMail).toHaveBeenCalledTimes(1)
+              const message = statusMail.mock.calls[0]?.[1]
+              expect(message).toMatchObject({ to: address, template: 'workflow-respondent-status', data: {} })
+              expect(message?.content?.text).toContain('https://forms.example.test/s/' + trackingToken)
+              expect(message?.content?.text).not.toContain('Corrected')
+            }, { timeout: 12_000, interval: 50 })
+            expect(await (await track()).json()).toMatchObject({ status: { en: 'Closed' } })
+            const notices = await pool.query(`SELECT payload->'data' AS data FROM core.outbox
+              WHERE tenant_id = $1 AND type = 'core.workflow.respondent_status_requested'`, [tenantId])
+            expect(notices).toEqual([{ data: { runId: expect.any(String), status: 'closed', revision: expect.any(String) } }])
+
           } finally { await stopEvents() }
         } finally { await stopWork() }
       } finally { await queue.close() }

@@ -2309,6 +2309,7 @@
   "workflows.archived": "Archived",
   "workflows.saved": "Draft saved",
   "workflows.allowCancel": "Allow the workflow to be cancelled",
+  "workflows.trackingStatusEmail": "Email status updates to the verified respondent",
   "workflows.trackingSteps": "Steps visible to the respondent",
   "workflows.trackingStepsNone": "Current status only",
   "workflows.trackingStepsPublic": "Completed public steps",

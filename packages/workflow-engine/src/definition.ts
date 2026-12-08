@@ -37,7 +37,9 @@ export const workflowDefinitionSchema = v.strictObject({
   variables: v.array(v.strictObject({ name: dataKeySchema, value: exprSchema })).exactOptional(),
   settings: v.strictObject({
     allowCancel: v.boolean(),
-    tracking: v.strictObject({ enabled: v.boolean(), showSteps: v.enum(['none', 'public', 'all']) }),
+    tracking: v.strictObject({
+      enabled: v.boolean(), showSteps: v.enum(['none', 'public', 'all']), notifyStatus: v.boolean().exactOptional(),
+    }),
     endStatus: v.strictObject({
       approved: v.string().min(1).exactOptional(), rejected: v.string().min(1).exactOptional(),
       completed: v.string().min(1).exactOptional(), cancelled: v.string().min(1).exactOptional(),

@@ -599,7 +599,7 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Kabul kriterleri: Üye bildirimindeki bağlantı doğru yanıtın görev sekmesini açar. Yetkili açık görev varsa karar alanı odaklanır. Eski görev bağlantısı başka görevde karar üretmez.
 
 ### P6-T07 — Bildirimler ve tercihler
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P6-T04
 - Referans: §2.9, `03 §10` (notifications)
 - Dosyalar: `apps/server/src/services/notifications/*`, `apps/admin/src/components/notification-bell.tsx`, `apps/admin/src/pages/me/preferences.tsx`, e-posta şablonları
@@ -661,6 +661,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Referans: §2.9, 07-api §4.9 ve ADR 0786
 - Dosyalar: hesap tercihi, SMTP şablonu, günlük özet işçisi ve bütünleşme testi
 - Kabul kriterleri: Etkin özet, aynı kuruluş ve üyeye aynı UTC günü için tek e-posta verir. Kapanan görevler ve erişilemeyen kaynaklar özetten çıkarılır. E-posta kapatılırsa teslim atlanır. Zil anında güncellenir.
+
+### P6-T07i — Doğrulanmış yanıt sahibine durum e-postası gönder
+- [x] Durum
+- Bağımlılık: P6-T11c, P6-T07g, P6-T03j
+- Referans: §2.9, §2.10, 07-api §4.9 ve ADR 0793
+- Dosyalar: iş akışı durum güncellemesi, takip, SMTP ve bütünleşme testi
+- Kabul kriterleri: Yalnız açık seçeneğe, geçerli takip kapsamına ve özgün doğrulanmış alıcıya sahip gerçek durum değişikliği e-posta üretir. Alıcı mevcut takip sayfasını açar. Eski istek ile ham yanıt ve alıcı adresi e-postadan dışarı çıkmaz.
 
 ### P6-T08 — Görev kutusu
 - [x] Durum
