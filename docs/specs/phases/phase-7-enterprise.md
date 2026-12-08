@@ -952,7 +952,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Anahtar sarma ve açma aynı kuruluş işleminin kapsamı ile çağrılır. Yerel anahtar referansları ve önceki yanıtlar korunur. Başarısız sağlayıcı veriyi açmaz. Başarısız rotasyon etkin anahtarı değiştirmez.
 
 ### P7-T07b — Türetilmiş anahtar için yerel KMS eklentisini paketle
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T07a
 - Referans: §2.3, ADR 0933
 - Dosyalar: `plugins/kms-local/*`, çalışma alanı kilidi ve sağlayıcı sınaması
