@@ -15,7 +15,7 @@ test('all Drizzle tables have the same column names, types and nullability as th
   const normalizeType = (type: string) => type.replace('timestamp with time zone', 'timestamptz').replace('integer', 'int')
   const definitions = new Map([...migrations.matchAll(tablePattern)].map(match => [match[1], match[2] ?? '']))
   for (const [, table, actions] of migrations.matchAll(alterTablePattern)) {
-    for (const [, column] of actions.matchAll(addedColumnPattern)) {
+    for (const [, column] of (actions ?? '').matchAll(addedColumnPattern)) {
       definitions.set(table, `${definitions.get(table) ?? ''}\n  ${column}`)
     }
   }
