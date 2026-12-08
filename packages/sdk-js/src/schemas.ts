@@ -24,6 +24,9 @@ export const authProvidersSchema = v.strictObject({
 export const organizationSignInProviders = v.strictObject({
   providers: v.array(v.strictObject({ id: v.string().regex(/^oid_[0-9A-HJKMNP-TV-Z]{26}$/u), name: v.string() })),
 })
+export const samlSignInProviders = v.strictObject({
+  providers: v.array(v.strictObject({ id: v.string().regex(/^sam_[0-9A-HJKMNP-TV-Z]{26}$/u), name: v.string() })),
+})
 export const organizationSignInRedirect = v.strictObject({
   authorizationUrl: v.string().refine(value => {
     const url = URL.parse(value)
@@ -54,6 +57,14 @@ export type OidcProviderInput = Pick<OidcProviderSettings, 'name' | 'issuer' | '
   readonly clientSecret: string
 }
 export type OidcRoleMapping = v.infer<typeof oidcMapping>
+export const samlProviderSettings = v.strictObject({
+  id: v.string(), name: v.string(), idpEntityId: v.string(), entryPoint: v.string(), certificates: strings,
+  emailAttribute: v.string(), nameAttribute: v.string().nullable(), claimMapping: oidcMapping, enabled: v.boolean(),
+  createdAt: v.iso.datetime(), updatedAt: v.iso.datetime(), entityId: v.string(), callbackUrl: v.string(), metadataUrl: v.string(),
+})
+export const samlProviderSettingsPage = v.strictObject({ items: v.array(samlProviderSettings), nextCursor: v.string().nullable() })
+export type SamlProviderSettings = v.infer<typeof samlProviderSettings>
+export type SamlProviderInput = Pick<SamlProviderSettings, 'name' | 'idpEntityId' | 'entryPoint' | 'certificates' | 'emailAttribute' | 'nameAttribute' | 'claimMapping'>
 export const tenantSmtpSchema = v.strictObject({
   mode: v.enum(['platform', 'tenant']), relay: v.string().nullable(), from: v.string().nullable(),
   username: v.string().nullable(), hasPassword: v.boolean(),

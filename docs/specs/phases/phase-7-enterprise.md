@@ -256,6 +256,13 @@ core.legal_holds (
 - Dosyalar: kuruluş ayar uçları, imza sertifikası doğrulaması ve PostgreSQL bütünleşme testi
 - Kabul kriterleri: Yönetici sağlayıcıyı kapalı oluşturur ve güncel ETag ile ayarları değiştirir. Geçersiz sertifika, başka kuruluş kaydı ve aktörün devredemediği rol reddedilir. Metadata adresleri yapılandırmayla tutarlıdır.
 
+### P7-T02f — SAML yönetimini ve kuruluş girişini arayüze bağla
+- [x] Durum
+- Bağımlılık: P7-T02d, P7-T02e
+- Referans: §2.1, 07 API ve ADR 0846
+- Dosyalar: yönetim SDK'sı, kuruluş ayarları, iş hesabı girişi ve Chromium testleri
+- Kabul kriterleri: Yönetici bağlantıyı açıp düzenler ve SP adreslerini görür. Üye mevcut kuruluş girişinde etkin SAML seçeneğini seçer. OIDC seçeneği ve hatadan dönüş aynı ekranda çalışır.
+
 ### P7-T03 — `auth-scim`
 - [ ] Durum
 - Bağımlılık: P7-T01

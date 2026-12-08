@@ -30,7 +30,7 @@ import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, Inbox
   SubmissionNoteReceipt, RespondentEditContext, CreateSubmissionCorrection, SubmissionCorrectionReceipt } from '@wrongform/schema/inbox'
 import { auditSchema, auditVerificationSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, oidcProviderOptions, oidcProviderSettings, oidcProviderSettingsPage,
-  organizationSignInProviders, organizationSignInRedirect, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
+  organizationSignInProviders, organizationSignInRedirect, ownerInvitationStatusSchema, setupStatusSchema, samlProviderSettings, samlProviderSettingsPage, samlSignInProviders, totpStatusSchema } from './schemas.js'
 import { tenantSmtpSchema } from './schemas.js'
 import { platformAuditChecksSchema, platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
 import { blockMetadata, blockSnapshot, builderCatalog, formMetadata, formRestoreResultSchema, formsSchema, formTemplateSchema, formTemplatesSchema, formVersionDetailSchema, formVersionsSchema, formWorkspaceOptionsSchema, readableFormWorkspacesSchema } from './schemas.js'
@@ -55,8 +55,8 @@ interface BlockWrite {
 }
 
 export type { RespondentBootstrap, RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, RespondentSubmissionReceipt, RespondentVerification, VerificationChannel } from './respondent-schemas.js'
-import type { OidcProviderInput } from './schemas.js'
-export type { AccountProfile, AuditEntry, JsonValue, LoginResult, OidcProviderInput, OidcProviderSettings, OidcRoleMapping, PlatformPlan, PlatformTenant, TenantDetails, TenantPlugin, TotpEnrollment } from './schemas.js'
+import type { OidcProviderInput, SamlProviderInput } from './schemas.js'
+export type { AccountProfile, AuditEntry, JsonValue, LoginResult, OidcProviderInput, OidcProviderSettings, OidcRoleMapping, SamlProviderInput, SamlProviderSettings, PlatformPlan, PlatformTenant, TenantDetails, TenantPlugin, TotpEnrollment } from './schemas.js'
 export type { TenantSmtpSettings } from './schemas.js'
 export { webhookEventTypes } from '@wrongform/schema'
 export type { WebhookEventType } from '@wrongform/schema'
@@ -449,6 +449,25 @@ function createOidcManagementClient(send: ReturnType<typeof createWrongformReque
       revision(send(collection, 'POST', input), oidcProviderSettings),
     updateOidcProvider: (id: string, input: Partial<OidcProviderInput> & { readonly enabled?: boolean }, etag: string) =>
       revision(send(item(id), 'PATCH', input, undefined, { headers: { 'If-Match': etag } }), oidcProviderSettings),
+  }
+}
+
+function createSamlManagementClient(send: ReturnType<typeof createWrongformRequest>) {
+  const collection = '/tenant/saml-providers'
+  const item = (id: string) => `${collection}/${encodeURIComponent(id)}`
+  return {
+    samlProviders: (cursor?: string | null, signal?: AbortSignal) =>
+      json(send(withCursor(collection, cursor), 'GET', undefined, signal), samlProviderSettingsPage),
+    samlProviderRevision: (id: string, signal?: AbortSignal) =>
+      revision(send(item(id), 'GET', undefined, signal), samlProviderSettings),
+    createSamlProvider: (input: SamlProviderInput) =>
+      revision(send(collection, 'POST', input), samlProviderSettings),
+    updateSamlProvider: (id: string, input: Partial<SamlProviderInput> & { readonly enabled?: boolean }, etag: string) =>
+      revision(send(item(id), 'PATCH', input, undefined, { headers: { 'If-Match': etag } }), samlProviderSettings),
+    samlSignInProviders: (tenant: string, signal?: AbortSignal) =>
+      json(send('/auth/saml/providers?' + new URLSearchParams({ tenant }), 'GET', undefined, signal), samlSignInProviders),
+    startSamlSignIn: (id: string, tenant: string, returnTo: string) =>
+      json(send(`/auth/saml/${encodeURIComponent(id)}/start`, 'POST', { tenant, returnTo }), organizationSignInRedirect),
   }
 }
 
@@ -1191,9 +1210,9 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
   }
 }
 
-export type WrongformClient = ReturnType<typeof createManagementClient> & ReturnType<typeof createPasskeyClient> & ReturnType<typeof createOidcManagementClient>
+export type WrongformClient = ReturnType<typeof createManagementClient> & ReturnType<typeof createPasskeyClient> & ReturnType<typeof createOidcManagementClient> & ReturnType<typeof createSamlManagementClient>
 
 export function createWrongformClient(options: WrongformClientOptions = {}): WrongformClient {
   const send = createWrongformRequest(options)
-  return Object.assign(createManagementClient(options, send), createPasskeyClient(send), createOidcManagementClient(send))
+  return Object.assign(createManagementClient(options, send), createPasskeyClient(send), createOidcManagementClient(send), createSamlManagementClient(send))
 }

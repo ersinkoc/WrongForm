@@ -1,3 +1,4 @@
+import { WrongformApiError } from '@wrongform/sdk'
 import { Accordion, Button, Field, Input } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -16,18 +17,29 @@ export function organizationSlug(value: string) {
 function ProviderList({ tenant, destination }: { readonly tenant: string; readonly destination: string }) {
   const client = useApi()
   const { t } = useMessages()
-  const load = useCallback((signal: AbortSignal) => client.organizationSignInProviders(tenant, signal), [client, tenant])
+  const load = useCallback(async (signal: AbortSignal) => {
+    const [oidc, saml] = await Promise.all([
+      client.organizationSignInProviders(tenant, signal),
+      client.samlSignInProviders(tenant, signal).catch(error => {
+        if (error instanceof WrongformApiError && error.status === 404) return { providers: [] }
+        throw error
+      }),
+    ])
+    return [...oidc.providers.map(provider => ({ ...provider, method: 'oidc' as const })),
+      ...saml.providers.map(provider => ({ ...provider, method: 'saml' as const }))]
+  }, [client, tenant])
   const [options, retry] = useResource(load)
   const { busy, error, run } = useAction()
   if (options.kind === 'loading') return <p role="status">{t('app.loading')}</p>
   if (options.kind === 'error') return <div className="grid gap-3">
     <RequestError error={options.error} /><Button variant="secondary" onClick={retry}>{t('app.retry')}</Button>
   </div>
-  if (options.value.providers.length === 0) return <p role="status" className="text-sm text-(--wf-color-muted)">{t('auth.organizationNoProviders')}</p>
+  if (options.value.length === 0) return <p role="status" className="text-sm text-(--wf-color-muted)">{t('auth.organizationNoProviders')}</p>
   return <div className="grid gap-2" aria-busy={busy}>
-    {options.value.providers.map(provider => <Button key={provider.id} variant="secondary" disabled={busy}
+    {options.value.map(provider => <Button key={provider.id} variant="secondary" disabled={busy}
       onClick={() => void run(async () => {
-        const { authorizationUrl } = await client.startOrganizationSignIn(provider.id, tenant, destination)
+        const start = provider.method === 'saml' ? client.startSamlSignIn : client.startOrganizationSignIn
+        const { authorizationUrl } = await start(provider.id, tenant, destination)
         window.location.assign(authorizationUrl)
       })}>{provider.name}</Button>)}
     <RequestError error={error} />

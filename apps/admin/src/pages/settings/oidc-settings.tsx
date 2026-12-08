@@ -23,11 +23,11 @@ const settings = v.strictObject({
     .refine(rules => new Set(rules.map(value => value.equals)).size === rules.length, 'Choose distinct matching values.'),
   defaultRoleKey: v.string().min(1), syncOnLogin: v.boolean(), enabled: v.boolean(),
 })
-type RoleChoice = { readonly value: string; readonly label: string }
+export type RoleChoice = { readonly value: string; readonly label: string }
 type MappingRule = OidcRoleMapping['rules'][number]
-type RuleRow = { readonly id: string; readonly value: MappingRule }
+export type RuleRow = { readonly id: string; readonly value: MappingRule }
 
-function RuleFields({ rows, roles, update }: {
+export function RuleFields({ rows, roles, update }: {
   readonly rows: readonly RuleRow[]; readonly roles: readonly RoleChoice[]; readonly update: (rows: RuleRow[]) => void
 }) {
   const { t } = useMessages()

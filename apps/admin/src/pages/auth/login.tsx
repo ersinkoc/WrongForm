@@ -18,11 +18,11 @@ export default function Login({ url }: { readonly url: URL }) {
     return <TotpChallenge challengeId={challenge} destination={destination} />
   }
   return <SignInForm destination={destination} preferMagic={url.searchParams.get('mode') === 'magic'}
-    tenant={organizationSlug(url.searchParams.get('tenant') ?? '')} oidcError={url.searchParams.get('oidcError') === '1'} />
+    tenant={organizationSlug(url.searchParams.get('tenant') ?? '')} ssoError={url.searchParams.get('oidcError') === '1' || url.searchParams.get('samlError') === '1'} />
 }
 
-function SignInForm({ destination, preferMagic, tenant, oidcError }: {
-  readonly destination: string; readonly preferMagic: boolean; readonly tenant: string; readonly oidcError: boolean
+function SignInForm({ destination, preferMagic, tenant, ssoError }: {
+  readonly destination: string; readonly preferMagic: boolean; readonly tenant: string; readonly ssoError: boolean
 }) {
   const { t } = useMessages()
   const client = useApi()
@@ -34,7 +34,7 @@ function SignInForm({ destination, preferMagic, tenant, oidcError }: {
   const title = t(platform ? 'installation.platformSignIn' : 'installation.organizationSignIn')
   const [availability, retry] = useResource(client.authProviders)
   const organizational = !platform && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')
-    ? <OrganizationSignIn destination={destination} tenant={tenant} failed={oidcError} /> : null
+    ? <OrganizationSignIn destination={destination} tenant={tenant} failed={ssoError} /> : null
   if (availability.kind === 'loading') return <p role="status">{t('app.loading')}</p>
   if (availability.kind === 'error' || availability.value.providers.length === 0) {
     return <>

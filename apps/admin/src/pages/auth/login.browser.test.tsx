@@ -62,14 +62,14 @@ test('preserves the platform destination when switching to the email method', as
   } finally { dispose() }
 })
 
-test('loads the organization from the sign-in link and starts its selected provider with the requested destination', async () => {
+test.each([['oidc', 'oid'], ['saml', 'sam']] as const)('starts the selected %s work account provider with the requested destination', async (method, prefix) => {
   await page.viewport(390, 844)
-  const id = 'oid_' + '0'.repeat(26)
+  const id = `${prefix}_` + '0'.repeat(26)
   const starts: unknown[] = []
   vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (url, init) => {
     if (url === '/api/v1/auth/providers') return Response.json({ providers: [] })
-    if (url === '/api/v1/auth/oidc/providers?tenant=example-org') return Response.json({ providers: [{ id, name: 'Example Work Account' }] })
-    if (url === `/api/v1/auth/oidc/${id}/start`) {
+    if (url === `/api/v1/auth/${method}/providers?tenant=example-org`) return Response.json({ providers: [{ id, name: 'Example Work Account' }] })
+    if (url === `/api/v1/auth/${method}/${id}/start`) {
       starts.push(JSON.parse(String(init?.body)))
       return Response.json({ authorizationUrl: 'http://identity.example.test/' })
     }

@@ -9,6 +9,7 @@ import { SettingsForm, TextField } from './settings-form.js'
 import management from './settings.module.css'
 import { PageHeading } from '../../page-heading.js'
 import { OidcSettings } from './oidc-settings.js'
+import { SamlSettings } from './saml-settings.js'
 
 const color = v.string().trim().regex(/^(?:#[0-9a-f]{3}|#[0-9a-f]{6})?$/iu).transform(value => value.toLowerCase() || null)
 const settings = v.strictObject({ name: v.string().trim().min(1).max(160), locale: v.string().trim().min(2).max(64),
@@ -65,6 +66,7 @@ export default function Organization() {
       {saved && <p role="status">{t('settings.saved')}</p>}
       <Button variant="secondary" onClick={() => { setSaved(null); retry() }}>{t('settings.reload')}</Button>
       <OidcSettings tenant={tenant.slug} />
+      <SamlSettings />
     </> : <Card>
       <dl className={styles.details}>
         <div><dt>{t('tenant.locale')}</dt><dd>{tenant.settings.locale}</dd></div>
