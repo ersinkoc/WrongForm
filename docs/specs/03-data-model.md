@@ -855,6 +855,8 @@ Webhook teslimat kimliği ve kuruluş başvurusu `core.webhook_delivery_keys` ta
 
 Yanıtın kimliği, kuruluş başvurusu, form numarası ile varsa düzenleme ve takip özetleri `core.submission_keys` tablosunda tekil saklanır. Kimlik güncellemeleri ve kaldırmalar yanıtla aynı işlemde yansır. Kurulum operatörü eski kayıtların kimliklerini `wrongform partitions backfill-submission-keys --database-url-file <yol> [--limit <sayı>] [--after <kimlik>]` ile 1–500 satırlık işlemlerde doldurur. Komut yanıt içeriğini okumaz. Bkz. [ADR 0936](../adr/0936-submission-partition-identities.md).
 
+`wrongform partitions prepare-submissions --database-url-file <yol>` özel aylık yanıt kopyasını kurar. Canlı satır değişiklikleri aynı işlemde kopyaya yansır. Arama indeksleri ve yanıtın yayımlanmış sürüm, erişim bağlantısı ve oturum başvuruları korunur. Bkz. [ADR 0939](../adr/0939-private-submission-partition-copy.md).
+
 Denetim kaydı kimliği `core.audit_log_event_keys` tablosunda korunur. Kayıt kimliği ile varsa kaynak olay kimliği küresel olarak tekildir. Platform kayıtları boş kuruluş kapsamındaki sıra anahtarını paylaşır. Yeni kimlik ve denetim zinciri aynı işlemde tamamlanır. Kurulum operatörü eski kayıtları `wrongform partitions backfill-audit-keys --database-url-file <yol> [--limit <sayı>] [--after <kimlik>]` ile 1–500 satırlık işlemlerde hazırlar. İşlem denetim satırlarına ve zincire yazmaz. Bkz. [ADR 0935](../adr/0935-audit-partition-identities.md).
 
 `wrongform partitions prepare-audit --database-url-file <yol>` aylık özel denetim kopyasını kurar. Yeni satır aynı işlemde gölgeye yansır. Denetim zincirini etkin tablonun mevcut tetikleyicisi yazar.

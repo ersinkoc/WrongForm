@@ -128,3 +128,69 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills historical r
     } finally { await rm(directory, { recursive: true, force: true }) }
   })
 })
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('prepares private response partitions and mirrors writes without duplicating response hooks', { timeout: 45_000 }, async () => {
+  await withTestDatabase(async ({ pool, url }) => {
+    await runCoreMigrations(pool)
+    const { database, tenantId, formId } = await seedRealtimeForm(pool, Buffer.alloc(32, 219))
+    const versionId = newId('fv')
+    const historical = newId('sub')
+    const response = newId('sub')
+    const rolledBack = newId('sub')
+    const historicalTime = '2024-02-13T04:05:06Z'
+    const movedTime = '2024-02-20T05:06:07Z'
+    const privateValue = 'Private synthetic partition answer'
+    await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+      VALUES ($1,$2,$3,1,$4,'fixture','{}',0,'test')`, [versionId, tenantId, formId, emptySchema('en')])
+    const insert = (tx: SqlExecutor, id: string, number: number, time: string) => tx.query(`
+      INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, values, meta, encrypted_values, key_version, created_at)
+      VALUES ($1,$2,$3,$4,$5,$6,'{}',$7,1,$8)`, [id, tenantId, formId, versionId, number, { answer: privateValue }, Buffer.alloc(32, 42), time])
+    await database.withTenant(tenantId, tx => insert(tx, historical, 1, historicalTime))
+    const directory = await mkdtemp(join(tmpdir(), 'wf-submission-shadow-'))
+    const file = join(directory, 'connection')
+    const prepare = () => runInstallationCli(['partitions', 'prepare-submissions', '--database-url-file', file])
+    try {
+      await writeFile(file, url, { mode: 0o600 })
+      const prepared = await prepare()
+      expect(prepared.code, prepared.stderr).toBe(0)
+      expect(JSON.parse(prepared.stdout)).toEqual({ prepared: true, state: 'prepared' })
+      expect(prepared.stdout + prepared.stderr).not.toContain(privateValue)
+      expect(JSON.parse((await prepare()).stdout)).toEqual({ prepared: false, state: 'prepared' })
+      expect(await pool.query('SELECT id FROM core.submissions_next')).toEqual([])
+      const [indexes] = await pool.query(`
+        SELECT array_agg(regexp_replace(pg_get_indexdef(indexrelid), '^.* USING ', ''))
+          FILTER (WHERE indrelid = 'core.submissions'::regclass) AS source,
+          array_agg(regexp_replace(pg_get_indexdef(indexrelid), '^.* USING ', ''))
+          FILTER (WHERE indrelid = 'core.submissions_next'::regclass) AS shadow
+        FROM pg_index WHERE NOT indisunique AND indrelid IN ('core.submissions'::regclass, 'core.submissions_next'::regclass)
+      `)
+      expect((indexes?.shadow as string[]).toSorted()).toEqual((indexes?.source as string[]).toSorted())
+      expect(await pool.query(`SELECT count(*)::int AS count FROM pg_constraint
+        WHERE conrelid = 'core.submissions_next'::regclass AND contype = 'f' AND convalidated`)).toEqual([{ count: 3 }])
+      for (const table of ['submissions_next', 'submissions_next_2024_02', 'submissions_next_other']) {
+        await expect(database.withTenant(tenantId, tx => tx.query('SELECT id FROM core.' + table)))
+          .rejects.toMatchObject({ code: '42501' })
+      }
+      await database.withTenant(tenantId, tx => insert(tx, response, 2, new Date().toISOString()))
+      await expect(database.withTenant(tenantId, async tx => {
+        await insert(tx, rolledBack, 3, historicalTime)
+        throw new Error('Cancel the response')
+      })).rejects.toThrow('Cancel the response')
+      const copy = () => pool.query(`
+        SELECT shadow.id, to_jsonb(shadow) = to_jsonb(active) AS equal, child.relname AS partition
+        FROM core.submissions_next shadow JOIN core.submissions active USING (id, created_at)
+        JOIN pg_catalog.pg_class child ON child.oid = shadow.tableoid
+        WHERE active.tenant_id = $1 AND shadow.tenant_id = $1
+      `, [tenantId])
+      expect(await copy()).toMatchObject([{ id: response, equal: true }])
+      await database.withTenant(tenantId, tx => tx.query(`UPDATE core.submissions SET values = '{"answer":"revised"}'
+        WHERE tenant_id = $1 AND id = $2`, [tenantId, response]))
+      await database.withPlatform('migrations', tx => tx.query('UPDATE core.submissions SET created_at = $3 WHERE tenant_id = $1 AND id = $2',
+        [tenantId, response, movedTime]))
+      expect(await copy()).toEqual([{ id: response, equal: true, partition: 'submissions_next_2024_02' }])
+      expect(await pool.query('SELECT id FROM core.submissions_next WHERE tenant_id = $1', [tenantId])).toEqual([{ id: response }])
+      await database.withPlatform('migrations', tx => tx.query('DELETE FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, response]))
+      expect(await pool.query('SELECT id FROM core.submissions_next WHERE tenant_id = $1', [tenantId])).toEqual([])
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+})

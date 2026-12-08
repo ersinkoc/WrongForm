@@ -1436,6 +1436,13 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Dosyalar: yanıt kimliği bakım komutu ve PostgreSQL testi
 - Kabul kriterleri: İçerik ve dosya okunmadan başvuru, form numarası ve özetler sınırlı işlemlerle doldurulur. Aynı işlem yeniden çalışabilir. Eşzamanlı anahtar değişikliği ve çakışma tutarsız dizin bırakmaz.
 
+### P7-T11hb — Yanıtları özel aylık kopyaya yansıt
+- [ ] Durum
+- Bağımlılık: P7-T11ha, P7-T11b
+- Referans: §2.7, 03 §12, ADR 0939
+- Dosyalar: yanıt gölge tablosu hazırlığı, yansıtma migration'ı ve PostgreSQL testi
+- Kabul kriterleri: Yeni yanıt, değer ve bölüm zamanı değişiklikleri ile kaldırmalar aynı işlemde gölgeye yansır. Gölgeye uygulama erişemez. Arama indeksleri ve giden yabancı anahtarlar korunur. İkinci hazırlık aynı durumu döndürür.
+
 ### P7-T11i — Webhook teslimatının bölümden bağımsız kimliğini hazırla
 - [x] Durum
 - Bağımlılık: P7-T11a
