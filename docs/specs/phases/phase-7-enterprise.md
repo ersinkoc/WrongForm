@@ -1215,6 +1215,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: çekirdek ilerleme kaydı, gölge hazırlama komutu ve gerçek PostgreSQL testi
 - Kabul kriterleri: İşletmeci hazırlığı bir kez kurar. Yeni ve değişen olaylar gölgeye aynı işlemde yazılır. Geri alınan işlem iki tabloda da kalmaz. Eski olaylar ilk hazırlıkta etkin tabloda kalır. Uygulama rolü gölgeyi doğrudan okuyamaz.
 
+### P7-T11db — Eski yanıt olaylarını kalıcı imleçten kopyala
+- [ ] Durum
+- Bağımlılık: P7-T11da
+- Referans: §2.7, 03 §12, ADR 0925
+- Dosyalar: bölüm kopyalama komutu ve PostgreSQL testi
+- Kabul kriterleri: Her komut 1–500 olayı kopyalar. Satırlar ve kuruluş anahtarları ile imleç aynı transaction içinde ilerler. Kilit zaman aşımında imleç ilerlemez. Canlı güncelleme ve silme sonuçları korunur. Tamamlanmış tarama yeniden satır işlemez.
+
 ### P7-T12 — Read replica
 - [ ] Durum
 - Bağımlılık: P7-T11
