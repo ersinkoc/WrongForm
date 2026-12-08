@@ -1,0 +1,8 @@
+import { definePlugin } from '@wrongform/plugin-sdk'
+
+export default definePlugin({
+  id: 'kms-local', version: '0.1.0', engine: '^0.0.0', trust: 'core', author: 'WrongForm', license: 'MIT',
+  displayName: { en: 'Local key management', tr: 'Yerel anahtar yönetimi' },
+  description: { en: 'Wraps response data keys with a locally derived key.', tr: 'Yanıt veri anahtarlarını yerelde türetilen anahtarla sarar.' },
+  contributes: ['kmsProviders'], permissions: [], entries: { server: './src/server.ts' },
+})

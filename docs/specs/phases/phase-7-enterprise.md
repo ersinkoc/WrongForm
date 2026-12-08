@@ -77,6 +77,8 @@ interface KmsProviderDef {
 
 Çözülmüş DEK'ler süreç belleğinde en fazla 5 dk tutulur; BYOK anahtarı iptal edilirse tenant verisi okunamaz hale gelir (kasıtlı davranış, dokümante edilir).
 
+Yerel eklentinin `local` sağlayıcısı ana makine tarafından türetilen 32 baytlık KEK ile sürümlü AES-GCM zarfı oluşturur. Zarf, tam anahtar başvurusunu doğrular. Önceki `master:vN` biçimini kurulum anahtar halkası açmaya devam eder. Bkz. [ADR 0933](../../adr/0933-local-kms-provider-envelope.md).
+
 ### 2.4 Değiştirilemez audit
 
 - Tenant başına zincir: `hash = sha256(prev_hash ‖ canonicalJson(entry \ {hash}))`, ilk kayıt `prev_hash = sha256('wrongform-audit:' + tenantId)`.
