@@ -86,8 +86,13 @@ export const workflowTasks = core.table('workflow_tasks', {
   completedBy: text('completed_by'),
   completedAt: timestamptz('completed_at'),
   createdAt: timestamptz('created_at').notNull().default(sql`statement_timestamp()`),
+  actionTokenExpiresAt: timestamptz('action_token_expires_at'),
 }, table => [
   unique('workflow_tasks_tenant_id_id_key').on(table.tenantId, table.id),
+  check('workflow_tasks_action_link_scope_check', sql`${table.actionTokenExpiresAt} IS NULL OR (
+    ${table.actionTokenHash} IS NOT NULL AND ${table.actionTokenHash} ~ '^[0-9a-f]{64}$'
+    AND ${table.kind} = 'approval' AND ${table.assigneeType} = 'email'
+  )`),
   check('workflow_tasks_kind_check', sql`${table.kind} IN ('approval', 'review', 'task')`),
   check('workflow_tasks_assignee_type_check', sql`${table.assigneeType} IN ('user', 'role', 'email')`),
   check('workflow_tasks_status_check', sql`${table.status} IN ('open', 'completed', 'cancelled', 'expired', 'escalated')`),

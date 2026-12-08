@@ -1,0 +1,167 @@
+import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto'
+import { v } from '@oxog/vld'
+import { digestOpaqueToken, opaqueTokenSchema, tenantIdSchema, WfError,
+  workflowActionContextSchema, workflowActionDecisionSchema, workflowActionInputSchema } from '@wrongform/kernel'
+import type { DatabasePools, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import { workflowTaskIdSchema } from '@wrongform/workflow-engine'
+import type { StepResult } from '@wrongform/workflow-engine'
+import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
+import type { HttpRequest, HttpRoute } from '../../http/route.js'
+import { acceptWorkflowInput } from './dispatch.js'
+import { readWorkflowResponse } from './environment.js'
+import { currentWorkflowRun, resultAlreadyQueued } from './runtime.js'
+import type { InvokeWorkflowStep } from './runtime.js'
+import { taskSettings, workflowTaskRecord } from './tasks.js'
+
+const path = '/api/public/v1/actions/{token}'
+const parameters = [{ in: 'path', name: 'token', required: true, schema: v.string() }] as const
+const headers = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow' } as const
+const rateLimit: NonNullable<HttpRoute['rateLimit']> = ({ clientIp }) => ({
+  namespace: 'workflow-action-ip', subject: clientIp ?? 'unavailable', limit: 90, windowMs: 60_000,
+})
+const owner = v.strictObject({ tenantId: tenantIdSchema, runId: v.string(), taskId: workflowTaskIdSchema })
+const taskDetails = v.strictObject({
+  tokenId: v.string(), stepId: v.string(), submissionId: v.string(), expiresAt: v.date(),
+  number: v.string().regex(/^[1-9][0-9]{0,15}$/u).transform(Number), formTitle: v.string(), spec: taskSettings,
+})
+
+const unavailable = () => new WfError('workflow.action.not_found', 'The approval link is not available')
+
+function requestProof(masterKey: Uint8Array) {
+  const key = Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.workflow-action-csrf.v1', 32))
+  const bucketMs = 15 * 60_000
+  const proof = (digest: string, bucket: number) => createHmac('sha256', key).update(JSON.stringify([digest, bucket])).digest('base64url')
+  return {
+    issue(digest: string, now: Date) { return proof(digest, Math.floor(now.getTime() / bucketMs)) },
+    verify(digest: string, value: string, now: Date) {
+      const bucket = Math.floor(now.getTime() / bucketMs)
+      const bytes = Buffer.from(value)
+      return [bucket, bucket - 1].some(window => timingSafeEqual(bytes, Buffer.from(proof(digest, window))))
+    },
+  }
+}
+
+async function locate(database: Pick<DatabasePools, 'withPlatform'>, { params, customDomain }: HttpRequest) {
+  const token = opaqueTokenSchema.safeParse(params.token)
+  if (!token.success) throw unavailable()
+  const digest = digestOpaqueToken(token.data)
+  const [stored] = await database.withPlatform('tenancy', tx => tx.query(`
+    SELECT t.tenant_id AS "tenantId", t.run_id AS "runId", t.id AS "taskId"
+    FROM core.workflow_tasks t
+    WHERE t.action_token_hash = $1 AND ($2::text IS NULL OR t.tenant_id = $2)
+      AND t.kind = 'approval' AND t.assignee_type = 'email' AND t.status = 'open'
+      AND t.action_token_expires_at > statement_timestamp()
+  `, [digest, customDomain?.tenantId ?? null]))
+  if (!stored) throw unavailable()
+  return { ...owner.parse(stored), digest }
+}
+type ActionOwner = Awaited<ReturnType<typeof locate>>
+
+async function loadAction(tx: SqlExecutor, { tenantId, runId, taskId, digest }: ActionOwner, lock: boolean) {
+  const [stored] = await tx.query(`
+    SELECT task.token_id AS "tokenId", task.step_id AS "stepId", s.id AS "submissionId", s.number::text AS number,
+      least(task.action_token_expires_at, task.due_at) AS "expiresAt", task.spec, f.title AS "formTitle"
+    FROM core.workflow_tasks task
+    JOIN core.workflow_runs r ON r.tenant_id = task.tenant_id AND r.id = task.run_id AND r.status IN ('running','waiting')
+    JOIN core.submissions s ON s.tenant_id = r.tenant_id AND s.id = r.submission_id
+      AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
+    JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL AND f.status <> 'archived'
+    JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
+    JOIN core.tenants t ON t.id = r.tenant_id AND t.status = 'active'
+    WHERE task.tenant_id = $1 AND task.run_id = $2 AND task.id = $3 AND task.action_token_hash = $4
+      AND task.kind = 'approval' AND task.assignee_type = 'email' AND task.status = 'open'
+      AND task.action_token_expires_at > statement_timestamp()
+      AND (task.due_at IS NULL OR task.due_at > statement_timestamp())
+      AND NOT EXISTS (
+        SELECT 1 FROM core.workflow_run_inputs i WHERE i.tenant_id = r.tenant_id AND i.run_id = r.id
+          AND i.input_key IN ('cancel', 'task:' || task.token_id)
+      )
+      AND EXISTS (
+        SELECT 1 FROM jsonb_array_elements(r.state -> 'tokens') AS entry(token)
+        WHERE entry.token ->> 'id' = task.token_id AND entry.token ->> 'stepId' = task.step_id
+          AND entry.token ->> 'status' = 'waiting' AND entry.token ->> 'join' IS NULL
+      )
+    ${lock ? 'FOR UPDATE OF task' : ''}
+  `, [tenantId, runId, taskId, digest])
+  if (!stored) throw unavailable()
+  const details = taskDetails.parse(stored)
+  const decisions = details.spec.allowedDecisions.flatMap(value => {
+    const parsed = workflowActionDecisionSchema.safeParse(value)
+    return parsed.success ? [parsed.data] : []
+  })
+  if (!decisions.length) throw unavailable()
+  return { ...details, decisions, requireComment: details.spec.form?.requireComment ?? 'never' as const }
+}
+
+export function createWorkflowActionRoutes(database: Pick<DatabasePools, 'withTenant' | 'withPlatform'>,
+  kernel: Pick<WrongformKernel, 'events' | 'requests'>, masterKey: Uint8Array,
+  invoke: (input: InvokeWorkflowStep) => Promise<StepResult | undefined>): readonly HttpRoute[] {
+  const outbox = kernel.events.outbox
+  if (!outbox) throw new WfError('event.outbox_unavailable', 'Approval links require a transactional outbox')
+  const csrf = requestProof(masterKey)
+  return [{
+    path, method: 'get', operationId: 'readWorkflowAction', summary: 'Load an external approval decision',
+    parameters, rateLimit, responses: { 200: { description: 'Approval context', schema: workflowActionContextSchema }, 404: { description: 'Approval link unavailable' } },
+    async handler(event) {
+      const identity = await locate(database, event)
+      const { spec, decisions, requireComment, number, formTitle, expiresAt } = await database.withTenant(identity.tenantId, tx => loadAction(tx, identity, false))
+      const context = workflowActionContextSchema.parse({ title: spec.title, decisions, requireComment, number, formTitle,
+        expiresAt: expiresAt.toISOString(), csrf: csrf.issue(identity.digest, kernel.requests.require().now) })
+      return jsonResponse(context, 200, headers)
+    },
+  }, jsonBodyRoute({
+    path, method: 'post', operationId: 'submitWorkflowAction', summary: 'Complete an external approval using its private link',
+    parameters, rateLimit, body: workflowActionInputSchema, maxBodyBytes: 16_384,
+    responses: { 204: { description: 'Approval decision saved' }, 404: { description: 'Approval link unavailable' } },
+  }, async (event, input) => {
+    const { request } = event
+    if (request.headers.get('origin') !== (event.customDomain?.origin ?? new URL(request.url).origin)) {
+      throw new WfError('auth.csrf_invalid', 'The approval request origin is unavailable')
+    }
+    const identity = await locate(database, event)
+    const { tenantId, runId, taskId } = identity
+    const scope = { tenantId, runId }
+    const { now, requestId } = kernel.requests.require()
+    if (!csrf.verify(identity.digest, input.csrf, now)) throw new WfError('auth.csrf_invalid', 'The approval proof is unavailable')
+    await outbox.transaction({ tenantId, requestId, now, actor: { kind: 'system' } }, async tx => {
+      const run = await currentWorkflowRun(tx, scope)
+      if (!run) throw unavailable()
+      const action = await loadAction(tx, identity, true)
+      const token = run.state.tokens.find(candidate => candidate.id === action.tokenId && candidate.status === 'waiting' && !candidate.join)
+      const step = token && run.definition.steps[token.stepId]
+      if (!token || step?.id !== action.stepId || step.type !== 'workflow-core-steps/approval' || run.submissionId !== action.submissionId || await resultAlreadyQueued(tx, scope, 'cancel')) {
+        throw unavailable()
+      }
+      const { decision, comment } = input
+      if (!action.decisions.includes(decision) || ((action.requireComment === 'always'
+        || (action.requireComment === 'onReject' && decision === 'rejected')) && !comment)) {
+        throw new WfError('validation.workflow_task_decision', 'Choose an allowed decision and provide the required comment')
+      }
+      const response = await readWorkflowResponse(tx, tenantId, action.submissionId)
+      if (!response) throw unavailable()
+      const fields = `id, run_id AS "runId", step_id AS "stepId", status, decision, comment, completed_by AS "completedBy", completed_at AS "completedAt"`
+      const [updated] = await tx.query(`
+        UPDATE core.workflow_tasks SET status = 'completed', decision = $4, comment = $5, completed_by = id,
+          completed_at = statement_timestamp()
+        WHERE tenant_id = $1 AND run_id = $2 AND id = $3 AND status = 'open' AND action_token_expires_at > statement_timestamp()
+          AND (due_at IS NULL OR due_at > statement_timestamp())
+        RETURNING ${fields}
+      `, [tenantId, runId, taskId, decision, comment || null])
+      if (!updated) throw unavailable()
+      const all = await tx.query(`
+        SELECT ${fields} FROM core.workflow_tasks WHERE tenant_id = $1 AND run_id = $2 AND token_id = $3 ORDER BY created_at, id
+      `, [tenantId, runId, token.id])
+      const task = workflowTaskRecord(updated)
+      const occurredAt = task.completedAt ?? now.toISOString()
+      const result = await invoke({ tx, response, token, step, state: run.state, signal: request.signal, work: {
+        ...scope, kind: 'task', occurredAt, task, all: all.map(workflowTaskRecord),
+      } })
+      if (result && !await acceptWorkflowInput(tx, scope, 'task:' + token.id, {
+        occurredAt, input: { kind: 'stepResult', tokenId: token.id, result, actor: { kind: 'system' } },
+      })) throw unavailable()
+      request.signal.throwIfAborted()
+      await tx.emit('workflow.task.completed', { runId, stepId: step.id, decision }, { subject: { type: 'workflow_task', id: taskId } })
+    })
+    return new Response(null, { status: 204, headers })
+  })]
+}

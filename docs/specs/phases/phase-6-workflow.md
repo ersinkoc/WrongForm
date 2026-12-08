@@ -525,6 +525,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - İş: token üretimi, aksiyon sayfası, POST işlemi, tek kullanımlık ve süre denetimleri.
 - Kabul kriterleri: GET isteği hiçbir durumu değiştirmez (test); kullanılmış token ikinci kez çalışmaz.
 
+### P6-T06a — Kapsamlı dış onay bağlantısını güvenle işle
+- [x] Durum
+- Bağımlılık: P6-T03i, P6-T04b
+- Referans: §2.8, 07-api §4.9 ve ADR 0778
+- Dosyalar: aksiyon rotası, katılımcı arayüzü, görev migration'ı ve bütünleşme testi
+- Kabul kriterleri: GET başlık, izinli kararlar ve kısa ömürlü istek kanıtı verir. GET ve hatalı POST görevi tüketmez. Geçerli POST tek iş kapsamında tamamlama kaydı ve akış girdisi yazar. Tekrar, iptal ve geçmiş süre reddedilir. Yanıt değerleri görünmez.
+
 ### P6-T07 — Bildirimler ve tercihler
 - [ ] Durum
 - Bağımlılık: P6-T04
@@ -747,4 +754,4 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - [ ] P6-T13 senaryosu yeşil.
 - [x] P6-T01 property testleri yeşil.
 - [x] Worker çökme testi (P6-T03m) yeşil.
-- [ ] GET aksiyon güvenliği testi (P6-T06) yeşil.
+- [x] GET aksiyon güvenliği testi (P6-T06a) yeşil.

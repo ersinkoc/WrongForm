@@ -7,9 +7,9 @@ import type {
   ResponseWorkflows, WorkflowDefinition, WorkflowDraft, WorkflowList, WorkflowRunTimeline, WorkflowSimulationInput,
   WorkflowSimulationResult, WorkflowStepCatalogue, WorkflowBatchApproval, WorkflowTaskDecision, WorkflowTaskFilters, WorkflowTaskList, WorkflowVersionDetail, WorkflowVersionList,
 } from '@wrongform/workflow-engine'
-import { workflowTrackingResponseSchema } from '@wrongform/schema'
-import type { WorkflowTrackingResponse } from '@wrongform/schema'
-export type { WorkflowNotificationPreferences, WorkflowNotifications, WorkflowTrackingResponse } from '@wrongform/schema'
+import { workflowActionContextSchema, workflowTrackingResponseSchema } from '@wrongform/schema'
+import type { WorkflowActionContext, WorkflowActionInput, WorkflowTrackingResponse } from '@wrongform/schema'
+export type { WorkflowActionContext, WorkflowActionInput, WorkflowNotificationPreferences, WorkflowNotifications, WorkflowTrackingResponse } from '@wrongform/schema'
 export type { ResponseWorkflows, WorkflowRunTimeline, WorkflowSimulationInput, WorkflowSimulationResult,
   WorkflowStep, WorkflowStepCatalogue, WorkflowTaskDecision, WorkflowTaskFilters, WorkflowTaskList } from '@wrongform/workflow-engine'
 import type { v } from '@oxog/vld'
@@ -290,8 +290,15 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
   const session = (id: string) => `${collection}/${encodeURIComponent(id)}`
   const bearer = (token: string) => ({ headers: { Authorization: 'Bearer ' + token } })
   const receiptDocumentPath = (id: string, submissionId: string) => `${session(id)}/receipts/${encodeURIComponent(submissionId)}/document`
+  const action = (token: string) => `/api/public/v1/actions/${encodeURIComponent(token)}`
   const editing = (token: string) => `/api/public/v1/edit/${encodeURIComponent(token)}`
   return {
+    readWorkflowAction(token: string, signal?: AbortSignal): Promise<WorkflowActionContext> {
+      return json(send(action(token), 'GET', undefined, signal), workflowActionContextSchema)
+    },
+    async submitWorkflowAction(token: string, input: WorkflowActionInput, signal?: AbortSignal): Promise<void> {
+      await send(action(token), 'POST', input, signal)
+    },
     tracking(token: string, signal?: AbortSignal): Promise<WorkflowTrackingResponse> {
       return json(send(`/api/public/v1/tracking/${encodeURIComponent(token)}`, 'GET', undefined, signal), workflowTrackingResponseSchema)
     },

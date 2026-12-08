@@ -28,6 +28,15 @@ try {
   await page.goto(new URL(platformPath, origin).href)
 
   if (phase === 'setup') {
+    step = 'open the packaged external approval page'
+    const action = await browser.newPage({ locale: 'en-US' })
+    try {
+      const loaded = await action.goto(new URL('/a/' + 'A'.repeat(43) + '?d=approved', origin).href)
+      expect(loaded?.status()).toBe(200)
+      expect(loaded?.headers()['referrer-policy']).toBe('no-referrer')
+      await expect(action.getByRole('heading', { name: 'Review request', exact: true })).toBeVisible()
+      await expect(action.getByRole('status')).toHaveText('This approval link is unavailable.')
+    } finally { await action.close() }
     step = 'load the administration tab icon'
     const icon = await page.locator('link[rel="icon"]').getAttribute('href')
     const iconUrl = icon && new URL(icon, origin)

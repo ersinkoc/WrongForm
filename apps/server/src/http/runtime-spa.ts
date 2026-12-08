@@ -21,6 +21,7 @@ export interface RuntimeSpa {
   readonly route: HttpRoute
   readonly verificationRoute: HttpRoute
   readonly trackingRoute: HttpRoute
+  readonly actionRoute: HttpRoute
   render(request: HttpRequest, link: OpenLink, embedParent?: string): Promise<Response>
   renderResume(request: HttpRequest, respondent: PreparedRespondent): Promise<Response>
   renderEdit(request: HttpRequest, respondent: PreparedRespondent): Promise<Response>
@@ -109,6 +110,16 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
         responses: { 200: { description: 'Response tracking application' } },
         async handler(event) {
           const response = await renderStandalone(event, { en: 'Track response', tr: 'Yanıtı takip et' })
+          response.headers.set('Referrer-Policy', 'no-referrer')
+          return response
+        },
+      },
+      actionRoute: {
+        path: '/a/{token}', method: 'get', operationId: 'openWorkflowAction', summary: 'Open the external approval page',
+        parameters: [{ in: 'path', name: 'token', required: true, schema: v.string() }],
+        responses: { 200: { description: 'External approval application' } },
+        async handler(event) {
+          const response = await renderStandalone(event, { en: 'Review request', tr: 'İsteği incele' })
           response.headers.set('Referrer-Policy', 'no-referrer')
           return response
         },

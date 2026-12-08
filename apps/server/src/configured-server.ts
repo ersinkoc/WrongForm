@@ -68,6 +68,7 @@ import { createWorkflowReviews } from './services/workflow/review.js'
 import { createWorkflowRuntime } from './services/workflow/runtime.js'
 import { createWorkflowStepInvocation } from './services/workflow/step-execution.js'
 import { registerWorkflowCoreTriggers } from './services/workflow/triggers.js'
+import { createWorkflowActionRoutes } from './services/workflow/action-links.js'
 import { createWorkflowTrackingRoute } from './services/workflow/tracking.js'
 import { createWorkflowSimulationRoute } from './services/workflow/simulate.js'
 import { createWorkflowDefinitionRoutes } from './services/workflow/definitions.js'
@@ -430,7 +431,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const assets = createPluginAssets({ kernel, development: options.development ?? false, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
       const adminSpa = await loadAdminSpa(httpOptions.adminDirectory, assets)
       const runtime = httpOptions.runtimeDirectory && await loadRuntimeSpa(httpOptions.runtimeDirectory, assets)
-      const runtimeRoutes = runtime ? [runtime.route, runtime.verificationRoute, runtime.trackingRoute, await loadEmbedScript()] : []
+      const runtimeRoutes = runtime ? [runtime.route, runtime.verificationRoute, runtime.trackingRoute, runtime.actionRoute, await loadEmbedScript()] : []
       const smtpSetup = installationSmtp && {
         toSecret: installationSmtp.toSecret,
         provider: () => kernel.plugins.status(smtpPluginId)?.state === 'ready'
@@ -454,7 +455,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...(runtime && config.domainTls && { customDomains: createCustomDomainRouter(database, new URL(config.publicUrl)) }),
           authenticate: authenticateTenant, authenticatePlatform: createPlatformAuthenticator({ sessions }) },
         routes: [shared.route, assets.route, ...runtimeRoutes,
-          createWorkflowTrackingRoute(database),
+          createWorkflowTrackingRoute(database), ...createWorkflowActionRoutes(database, kernel, masterKey, invokeWorkflowStep),
           ...createRuntimeLinkRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
           ...createRuntimeResumeRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
           createRespondentStartRoute({ database, kernel, ...(proof && { proof }) }), ...uploadRoutes,

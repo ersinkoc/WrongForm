@@ -10,6 +10,7 @@ import { beginResponseEdit, readResponseEditToken, ResponseEditShell } from './r
 import { beginForm, OpeningForm, readResumeToken, ResumeForm, SessionShell } from './session-shell.js'
 import { readVerificationCode } from './verify/api.js'
 
+const ActionPage = lazy(async () => ({ default: (await import('./actions/action-page.js')).ActionPage }))
 const TrackingPage = lazy(async () => ({ default: (await import('./tracking/tracking-page.js')).TrackingPage }))
 const VerificationPage = lazy(async () => ({ default: (await import('./verify/verification-page.js')).VerificationPage }))
 
@@ -20,16 +21,19 @@ if (root) {
   if (nonce) setStyleNonce(nonce)
   const location = new URL(window.location.href)
   const verifyCode = readVerificationCode(location.pathname)
+  const actionToken = /^\/a\/([^/]+)\/?$/u.exec(location.pathname)?.[1]
   const trackingToken = /^\/s\/([^/]+)\/?$/u.exec(location.pathname)?.[1]
   const editToken = readResponseEditToken(location.pathname)
   const resumeToken = readResumeToken(location.pathname)
   const content = verifyCode ? <Suspense fallback={null}><VerificationPage code={verifyCode}
     language={document.documentElement.lang === 'tr' ? 'tr' : 'en'} /></Suspense>
+    : actionToken ? <Suspense fallback={null}><ActionPage token={actionToken} preselected={location.searchParams.get('d')}
+      language={document.documentElement.lang === 'tr' ? 'tr' : 'en'} /></Suspense>
     : trackingToken ? <Suspense fallback={null}><TrackingPage token={trackingToken}
       language={document.documentElement.lang === 'tr' ? 'tr' : 'en'} /></Suspense>
     : editToken ? <ResponseEditShell token={editToken} started={beginResponseEdit(editToken)} />
     : resumeToken ? <ResumeForm token={resumeToken} /> :
     <Suspense fallback={<OpeningForm />}><SessionShell started={beginForm(location)} /></Suspense>
-  if (!verifyCode && !trackingToken) observeEmbeddedDocument()
+  if (!verifyCode && !trackingToken && !actionToken) observeEmbeddedDocument()
   createRoot(root).render(<StrictMode>{content}</StrictMode>)
 }

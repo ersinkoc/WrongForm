@@ -627,6 +627,7 @@ core.workflow_tasks (
   status text NOT NULL CHECK (status IN ('open','completed','cancelled','expired','escalated')),
   spec jsonb NOT NULL, decision text, comment text, due_at timestamptz, reminded_at timestamptz,
   action_token_hash text UNIQUE,       -- e-postadan onay linki
+  action_token_expires_at timestamptz, -- yalnız dış onay görevi
   completed_by text, completed_at timestamptz, created_at timestamptz NOT NULL DEFAULT now()
 )
 core.workflow_run_inputs (
