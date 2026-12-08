@@ -3,7 +3,7 @@ import * as ai from './ai.js'
 import * as aiDigitize from './ai-digitize.js'
 import * as aiThreads from './ai-threads.js'
 import * as auditTrail from './audit-chain.js'
-import { auditLogEventKeys } from './audit-log-event-keys.js'
+import * as auditIdentities from './audit-log-event-keys.js'
 import * as builder from './builder.js'
 import * as domains from './domains.js'
 import * as datasets from './datasets.js'
@@ -68,6 +68,6 @@ export const phaseTwoTables = { ...builder, ...ai }
 export const phaseThreeTables = { ...accessLinks, ...respondent, ...storage, ...submissions, ...webhooks, ...domains, ...datasets, ...responseExports, ...privacy }
 export const phaseFourTables = { ...documentStorage }
 export const phaseFiveTables = { ...aiThreads, ...aiDigitize, ...submissionInsights }
-export const phaseSevenTables = { ...auditTrail, ...encryption, ...legalHolds, ...scim, ...scripts, ...samlPortal, ...tenantSessionPolicies, ...partitionIdentities, ...outboxIdentities, auditLogEventKeys, submissionKeys, webhookDeliveryKeys }
+export const phaseSevenTables = { ...auditTrail, ...encryption, ...legalHolds, ...scim, ...scripts, ...samlPortal, ...tenantSessionPolicies, ...partitionIdentities, ...outboxIdentities, ...auditIdentities, submissionKeys, webhookDeliveryKeys }
 export const phaseSixTables = { ...workflow, notifications, workflowEmailDigests, workflowEmailDigestItems }
 export * from './notifications.js'

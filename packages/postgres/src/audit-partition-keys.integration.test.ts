@@ -111,3 +111,57 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills historical a
     } finally { await rm(directory, { recursive: true, force: true }) }
   })
 })
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('prepares an append-only audit shadow without writing the chain twice', { timeout: 45_000 }, async () => {
+  await withTestDatabase(async ({ pool, url }) => {
+    await runCoreMigrations(pool)
+    const database = identityDatabase(pool, ['migrations'])
+    const tenantId = newId('tnt')
+    const record = {
+      tenantId, occurredAt: '2024-01-02T03:04:05.000Z', actor: { type: 'system', id: null },
+      subject: { type: 'tenant', id: tenantId }, action: 'fixture.shadow', data: {},
+    }
+    await database.withTenant(tenantId, tx => appendAudit(tx, record))
+    const directory = await mkdtemp(join(tmpdir(), 'wf-audit-shadow-'))
+    const file = join(directory, 'connection')
+    const prepare = () => runInstallationCli(['partitions', 'prepare-audit', '--database-url-file', file])
+    const copies = () => pool.query(`
+      SELECT a.tenant_id AS "tenantId", a.seq::int, p.relname AS partition, k.id = a.id AS matched
+      FROM core.audit_log_next a JOIN pg_catalog.pg_class p ON p.oid = a.tableoid
+      JOIN core.audit_log_event_keys k ON k.id = a.id AND k.seq = a.seq ORDER BY a.tenant_id NULLS FIRST, a.seq
+    `)
+    try {
+      await writeFile(file, url, { mode: 0o600 })
+      await database.withPlatform('migrations', async tx => {
+        await tx.query('LOCK TABLE ONLY core.audit_log IN ROW EXCLUSIVE MODE')
+        expect((await prepare()).code).not.toBe(0)
+      })
+      expect(await pool.query("SELECT pg_catalog.to_regclass('core.audit_log_next')::text AS shadow")).toEqual([{ shadow: null }])
+      const created = await prepare()
+      expect(created.code, created.stderr).toBe(0)
+      expect(JSON.parse(created.stdout)).toEqual({ prepared: true, state: 'prepared' })
+      expect(JSON.parse((await prepare()).stdout)).toEqual({ prepared: false, state: 'prepared' })
+      expect(await copies()).toEqual([])
+      await expect(database.withTenant(tenantId, tx => tx.query('SELECT id FROM core.audit_log_next')))
+        .rejects.toMatchObject({ code: '42501' })
+      await expect(database.withTenant(tenantId, tx => tx.query('SELECT id FROM core.audit_log_next_2024_01')))
+        .rejects.toMatchObject({ code: '42501' })
+      await database.withTenant(tenantId, tx => appendAudit(tx, record))
+      await database.withPlatform('migrations', tx => appendAudit(tx, { ...record, tenantId: null }))
+      await database.withTenant(tenantId, tx => appendAudit(tx, { ...record, occurredAt: '2020-01-02T03:04:05.000Z' }))
+      await expect(database.withTenant(tenantId, async tx => {
+        await appendAudit(tx, record)
+        throw new Error('Cancel the audit')
+      })).rejects.toThrow('Cancel the audit')
+      expect(await copies()).toEqual([
+        { tenantId: null, seq: 1, partition: 'audit_log_next_2024_01', matched: true },
+        { tenantId, seq: 2, partition: 'audit_log_next_2024_01', matched: true },
+        { tenantId, seq: 3, partition: 'audit_log_next_other', matched: true },
+      ])
+      expect(await pool.query('SELECT count(*)::int AS count FROM core.audit_chain')).toEqual([{ count: 4 }])
+      expect(await pool.query('SELECT core.audit_chain_first_problem($1) AS problem', [tenantId])).toEqual([{ problem: null }])
+      await expect(database.withPlatform('migrations', tx => tx.query("UPDATE core.audit_log_next SET action = 'fixture.changed'")))
+        .rejects.toMatchObject({ code: '55000' })
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+})

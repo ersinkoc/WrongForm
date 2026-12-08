@@ -18,6 +18,7 @@ import { backfillPartitionEventKeys, partitionEventCursor } from './cli/partitio
 import { copySubmissionEventBatch, cutoverSubmissionEvents, partitionEventBatchLimit, prepareSubmissionEventReference, prepareSubmissionEventShadow,
   submissionEventCutoverComplete, validateSubmissionEventReference, verifySubmissionEventShadow } from './cli/partition-event-shadow.js'
 import { inspectPartitionTargets } from './cli/partition-inspect.js'
+import { prepareAuditShadow } from './cli/partition-audit-shadow.js'
 import { backfillAuditEventKeys } from './cli/partition-audit-keys.js'
 import { backfillOutboxEventKeys } from './cli/partition-outbox-keys.js'
 import { copyOutboxBatch, cutoverOutbox, outboxCutoverComplete, prepareOutboxShadow, verifyOutboxShadow } from './cli/partition-outbox-shadow.js'
@@ -285,6 +286,16 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       const result = await withDatabase(driver, file,
         pool => platformDatabase(pool).withPlatform('migrations', tx => backfillSubmissionKeys(tx, limit, after)),
         error => installationFailure('Could not backfill response identities', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('prepare-audit')
+    .describe('Prepare a private partitioned audit copy and mirror new records')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .action(async ({ options }) => {
+      const file = connectionOptions.parse(options)['database-url-file']
+      const result = await withDatabase(driver, file,
+        pool => platformDatabase(pool).withPlatform('migrations', prepareAuditShadow),
+        error => installationFailure('Could not prepare audit partitions', error))
       stdout.write(JSON.stringify(result) + '\n')
     })
   partitions.addCommand('prepare-outbox')
