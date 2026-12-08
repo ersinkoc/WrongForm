@@ -1409,7 +1409,7 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Kabul kriterleri: Kimlikler sınırlı işlemlerle kayıt sırasından bağımsız doldurulur. Platform kayıtları ve kaynak olayı olmayan satırlar korunur. Yeniden çalıştırma, denetim ve zincir kaydı eklemez. Çakışan kuruluş, sıra, zaman veya kaynak olayı işlemi geri alır.
 
 ### P7-T11gb — Denetim kayıtları için özel aylık kopyayı hazırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11ga, P7-T11b
 - Referans: §2.4, §2.7, 03 §12, ADR 0935
 - Dosyalar: denetim gölge tablosu hazırlığı, yansıtma migration'ı ve PostgreSQL testi
@@ -1444,7 +1444,7 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Kabul kriterleri: Teslimat kimliği ve kuruluş başvurusu tüm aylar için tekildir. Aynı uç ve olayın tek özgün teslimatı olur. Yetkili tekrar teslimatları ayrı kimlik alır. Durum veya deneme sayısı güncellemesi dizine yazmaz. Uygulama özel tabloya erişemez.
 
 ### P7-T11ia — Geçmiş webhook teslimat kimliklerini hazırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11i
 - Referans: §2.7, 03 §12, ADR 0937
 - Dosyalar: webhook kimliği bakım komutu ve PostgreSQL testi
