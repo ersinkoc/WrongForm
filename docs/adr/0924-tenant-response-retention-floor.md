@@ -1,6 +1,6 @@
 # ADR 0924 — Kuruluşun asgari yanıt saklama süresi
 
-Durum: Önerildi
+Durum: Kabul edildi
 
 ## Bağlam
 

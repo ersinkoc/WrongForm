@@ -1,6 +1,6 @@
 # ADR 0914 — Betikli formun yetkili yönetim önizlemesi
 
-Durum: Önerildi
+Durum: Kabul edildi
 
 ## Bağlam
 

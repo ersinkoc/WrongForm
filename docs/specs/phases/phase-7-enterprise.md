@@ -1005,11 +1005,11 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: SDK saklama kilidi istemcisi, yönetim gizlilik ayarları, TR/EN metinler ve tarayıcı testi
 - Kabul kriterleri: Yöneticiler açık veya bırakılmış kilitleri görür, form veya yanıt kimliğiyle gerekçe yazar ve ayrıntıdan güncel ETag ile kilidi bırakır. Form araması mevcut form okuma iznini kullanır. Gerekçe yalnız ayrıntı açıldığında yüklenir.
 
-### P7-T09g — Kuruluş asgari yanıt saklama süresi için karar al
-- [?] Durum
+### P7-T09g — Kuruluş asgari yanıt saklama süresini uygula
+- [ ] Durum
 - Bağımlılık: P7-T09d, P7-T09f
-- Referans: §2.5, ADR 0924 (önerildi)
-- Beklenen karar: Otomatik işlemlerde kuruluş asgari süresi ve yeni kurallar için kurulum üst sınırı.
+- Referans: §2.5, ADR 0924
+- Kabul kriterleri: Otomatik işlem yayımdaki süreyle kuruluş süresinin uzun olanını bekler. Kurulum üst sınırı yeni kuralları doğrular. Etkin kilit ve başlatılmış işlemlerin tutarlılığı korunur.
 
 ### P7-T10 — Tenant script'leri
 - [ ] Durum
@@ -1124,11 +1124,11 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: kuruluş betik künyesi, taslak denetimi ve PostgreSQL testi
 - Kabul kriterleri: Taslak denetimi aynı kuruluşun etkin fonksiyonunun imzasını kabul eder. Taslak ve başka kuruluş fonksiyonu hata verir. Denetim kaynak metnini açmaz ve yalnız kullanılan adları yayın işlemi için ayırır.
 
-### P7-T10p — Betikli formun yetkili yönetim belgelerinde WebAssembly kararı
-- [?] Durum
+### P7-T10p — Betikli formun yetkili yönetim belgelerinde WebAssembly
+- [ ] Durum
 - Bağımlılık: P7-T10l, P7-T10n, P7-T10o
-- Referans: §2.6, 01 mimari, ADR 0914 (önerildi)
-- Beklenen karar: Tek form ve yanıtla sınırlandırılan yetkili yönetim belgelerinde WebAssembly izni ve kullanılan fonksiyon desteği.
+- Referans: §2.6, 01 mimari, ADR 0914
+- Kabul kriterleri: Yetkili kullanıcı yalnız ilgili form veya yanıtın kullanılan fonksiyonlarını çalıştırır. Kaynak ilk HTML'de yer almaz. Yetkisiz ve betiksiz belgeler mevcut güvenlik politikasında kalır.
 
 ### P7-T11 — Partition geçişi
 - [ ] Durum
