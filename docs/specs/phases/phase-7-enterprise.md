@@ -1006,6 +1006,12 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: sürüm kilidi çözümleyici, gönderim doğrulaması, onay yanıtı ve PostgreSQL testi
 - Kabul kriterleri: Yayımlanmış formun kilidi aynı kuruluş, fonksiyon adı, betik kimliği, sürüm ve kaynak özetini doğrular. Gönderim ve onay aynı betik sürümünü kullanır. Etkin sürüm değişse bile eski yayın sonuçları korunur. Boş kilitli yayınların akışı çalışır ve eksik kaynak açık hata verir.
 
+### P7-T10l — Betikli açık form belgesinde WebAssembly izni
+- [?] Durum
+- Bağımlılık: P7-T10j
+- Referans: §2.6, 01 mimari, ADR 0909 (önerildi)
+- Beklenen karar: Doğrulanan yayımlanmış form betik kilidine bağlı belgeye `wasm-unsafe-eval` iznini kapsamlı biçimde açma onayı.
+
 ### P7-T11 — Partition geçişi
 - [ ] Durum
 - Bağımlılık: Faz 6
