@@ -215,7 +215,7 @@ export function createWrongformRequest(options: WrongformClientOptions = {}) {
     const csrf = method !== 'GET' && !respondent && !apiKey ? options.csrfToken?.() : undefined
     if (csrf) headers.set('X-WF-CSRF', csrf)
     if (input) headers.set('Content-Type', 'application/json')
-    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|submissions|exports|files|registry|ai|themes|webhooks|domains|datasets|gdpr-requests)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
+    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|submissions|tasks|workflow-runs|exports|files|registry|ai|themes|webhooks|domains|datasets|gdpr-requests)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
     for (const [name, value] of Object.entries(extra ?? {})) headers.set(name, value)
     const request = options.fetch ?? globalThis.fetch
     const target = respondent || platform ? path : `/api/v1${path}`
@@ -761,6 +761,15 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     },
     myWorkflowTasks: (submissionId?: string, signal?: AbortSignal): Promise<WorkflowTaskList> =>
       json(send('/tasks?' + new URLSearchParams({ mine: 'true', status: 'open', ...(submissionId && { submissionId }) }), 'GET', undefined, signal), workflowTaskListSchema),
+    async workflowTaskAssignees(id: string, search: string, signal?: AbortSignal) {
+      const { submissionAssigneesPageSchema } = await import('@wrongform/schema/inbox')
+      const query = new URLSearchParams({ q: search.trim().slice(0, 120) })
+      return json(send(resource('/tasks', id) + '/assignees?' + query, 'GET', undefined, signal),
+        submissionAssigneesPageSchema.pick({ items: true }))
+    },
+    async reassignWorkflowTask(id: string, userId: string, signal?: AbortSignal) {
+      await send(resource('/tasks', id) + '/reassign', 'POST', { userId }, signal)
+    },
     async completeWorkflowTask(id: string, input: WorkflowTaskDecision, signal?: AbortSignal) {
       await send(resource('/tasks', id) + '/complete', 'POST', workflowTaskDecisionSchema.parse(input), signal)
     },

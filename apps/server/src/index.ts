@@ -179,3 +179,5 @@ export { createWorkflowTaskDecisionRoute } from './services/workflow/decisions.j
 export { assignWorkflowTask, createWorkflowTaskListRoute } from './services/workflow/tasks.js'
 export { createWorkflowMemberRoute } from './services/workflow/catalog.js'
 export { createResponseWorkflowRoutes } from './services/workflow/runs.js'
+export { createWorkflowDelegationRoutes } from './services/workflow/delegation.js'
+export { remindWorkflowTask } from './services/workflow/sla.js'

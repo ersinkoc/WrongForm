@@ -721,7 +721,7 @@ Platform kullanım raporu `{ period, total, items, nextCursor }` döndürür. Ay
 | `POST /api/v1/workflow-runs/:id/cancel` | `submissions:read` ve `workflows:manage` |
 | `GET /api/v1/tasks?mine=true&status=open` | Etkin görev sahibi ve yanıta okuma izni |
 | `POST /api/v1/tasks/:id/complete` | Etkin görev sahibi ve yanıta okuma izni |
-| `POST /api/v1/tasks/:id/reassign` | `workflows:manage` veya görev sahibi (izin verilmişse) |
+| `GET /api/v1/tasks/:id/assignees`, `POST /api/v1/tasks/:id/reassign` | `workflows:manage` veya izinli görev sahibi ve yanıta okuma izni |
 | `GET /api/public/v1/actions/:actionToken`, `POST /api/public/v1/actions/:actionToken` | token |
 | `GET /api/public/v1/tracking/:trackingToken` | token |
 | `GET/PATCH /api/v1/notifications` | oturum |
@@ -735,6 +735,10 @@ Görev listesi son 50 açık üye görevini verir ve isteğe bağlı `submission
 Akış kataloğu adım ve alanlara ek olarak rol adlarını ve güncel form durumlarını verir. Üye araması `q` ve isteğe bağlı `selected` alır, yanıta erişebilen etkin üyelerin adlarını ve kimliklerini döndürür. Bkz. [ADR 0748](../adr/0748-workflow-authoring-directory.md).
 
 Çalıştırma iptali 202 ile çalışma kimliğini döndürür; yayın iptale izin vermiyorsa 409 verir. Aynı çalıştırmaya ikinci iptal yeni girdi oluşturmaz. Bkz. [ADR 0750](../adr/0750-workflow-run-cancellation.md).
+
+Görev yanıtında kaynak form adı ve yanıt numarası yer alır. Kuruluş görev sayfası aynı listeyi form filtresiz kullanır. Kaynağa dönülen bağlantı form ve yanıt eşleşmesini denetler. Bkz. [ADR 0752](../adr/0752-workflow-task-inbox.md).
+
+Görev aktarımı hedef üyeyi `{ userId }` ile seçer ve 204 döndürür. Üye araması `q` ile çalışma alanındaki uygun üyeleri gösterir. Bkz. [ADR 0751](../adr/0751-workflow-task-reassignment.md).
 
 ### 4.10 Analitik (Faz 8)
 

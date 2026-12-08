@@ -11,7 +11,7 @@ import { persistWorkflowEffects } from './effects.js'
 import type { Assign, Assignment } from './effects.js'
 import { readWorkflowResponse, workflowEnvironment, workflowFunctions } from './environment.js'
 import type { WorkflowResponse } from './environment.js'
-import { expireWorkflowTasks, workflowDeadlineTimer } from './sla.js'
+import { expireWorkflowTasks, remindWorkflowTask, workflowDeadlineTimer, workflowReminderTask } from './sla.js'
 import { recordWorkflowAttempt, retryWorkflowWork, workflowAttemptKey } from './failures.js'
 
 const selectedRun = v.strictObject({ submissionId: v.string(), definition: workflowDefinitionSchema, state: workflowRunStateSchema })
@@ -120,17 +120,22 @@ export function createWorkflowRuntime({ outbox, registries, assign, invoke, now 
       if (!step) return
       const key = work.kind === 'step' ? 'enter:' + token.id : 'timer:' + (work.retry?.originalEventId ?? work.eventId)
       if (await resultAlreadyQueued(tx, scope, key) || await resultAlreadyQueued(tx, scope, workflowAttemptKey(work))) return
+      const reminder = work.kind === 'timer' && workflowReminderTask(work.name)
       const deadline = work.kind === 'timer' && work.name === workflowDeadlineTimer
-      if (deadline && await resultAlreadyQueued(tx, scope, 'task:' + token.id)) return
+      if ((deadline || reminder) && await resultAlreadyQueued(tx, scope, 'task:' + token.id)) return
       const response = await readWorkflowResponse(tx, tenantId, current.submissionId, true)
       if (!response) return
       await tx.query('SAVEPOINT workflow_step_attempt')
       try {
-        const active = !deadline || await expireWorkflowTasks(tx, scope, token.id, work.at)
-        const invocation = deadline ? { ...work, name: 'timeout' } : work
-        const result = active ? await invoke({ tx, work: invocation, state: current.state, step, token, response, signal }) : undefined
+        if (reminder && work.kind === 'timer') {
+          await remindWorkflowTask(tx, scope, token.id, reminder, work.at)
+        } else {
+          const active = !deadline || await expireWorkflowTasks(tx, scope, token.id, work.at)
+          const invocation = deadline ? { ...work, name: 'timeout' } : work
+          const result = active ? await invoke({ tx, work: invocation, state: current.state, step, token, response, signal }) : undefined
+          if (result) await acceptWorkflowInput(tx, scope, key, { occurredAt, input: { kind: 'stepResult', tokenId: token.id, result } })
+        }
         signal.throwIfAborted()
-        if (result) await acceptWorkflowInput(tx, scope, key, { occurredAt, input: { kind: 'stepResult', tokenId: token.id, result } })
       } catch {
         signal.throwIfAborted()
         await tx.query('ROLLBACK TO SAVEPOINT workflow_step_attempt')

@@ -2,7 +2,7 @@ import { newId } from '@wrongform/kernel'
 import type { OutboxTransaction } from '@wrongform/kernel'
 import type { Effect, TaskSpec } from '@wrongform/workflow-engine'
 import type { EffectScope } from './advance-job.js'
-import { workflowDeadlineTimer } from './sla.js'
+import { workflowDeadlineTimer, workflowReminderTimers } from './sla.js'
 
 export interface Assignment {
   readonly type: 'user' | 'role' | 'email'
@@ -27,6 +27,13 @@ async function createTasks(tx: OutboxTransaction, scope: EffectScope,
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::timestamptz)
       `, [taskId, scope.tenantId, scope.runId, effect.tokenId, entry.stepId, task.kind, entry.type, entry.id, { ...task }, dueAt ?? null])
       await tx.emit('workflow.task.created', { runId: scope.runId, stepId: entry.stepId }, { subject: { type: 'workflow_task', id: taskId } })
+      if (dueAt && task.sla?.remind) {
+        for (const reminder of workflowReminderTimers(taskId, dueAt, task.sla.remind)) {
+          await tx.emit('core.workflow.timer_requested', { tokenId: effect.tokenId, ...reminder }, {
+            subject: { type: 'workflow_run', id: scope.runId },
+          })
+        }
+      }
     }
   }
   for (const at of deadlines) {

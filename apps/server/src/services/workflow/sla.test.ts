@@ -1,7 +1,7 @@
 import type { OutboxTransaction, SqlExecutor } from '@wrongform/kernel'
 import type { TaskSpec } from '@wrongform/workflow-engine'
 import { expect, test, vi } from 'vitest'
-import { expireWorkflowTasks, workflowTaskDueAt } from './sla.js'
+import { expireWorkflowTasks, remindWorkflowTask, workflowReminderTask, workflowReminderTimers, workflowTaskDueAt } from './sla.js'
 
 const startedAt = '2026-03-20T15:00:00Z'
 const task = { kind: 'approval', assignee: { kind: 'submitter' }, title: { en: 'Review' },
@@ -28,4 +28,25 @@ test('emits a deadline event once for every task actually expired', async () => 
   await expect(expireWorkflowTasks({ query, emit }, input, 'tok_1', startedAt)).resolves.toBe(false)
   expect(emit).toHaveBeenCalledExactlyOnceWith('workflow.sla.breached', { dueAt: new Date(startedAt).toISOString() },
     { subject: { type: 'workflow_task', id: 'task' } })
+})
+
+test('orders and deduplicates all reminder instants and issues an event for an eligible task', async () => {
+  const timers = workflowReminderTimers('task', startedAt, [{ before: 'PT1H' }, { before: 'PT2H' }, { before: 'PT1H' }])
+  expect(timers).toEqual([
+    { name: 'core.workflow.task_reminder:task', at: '2026-03-20T13:00:00.000Z' },
+    { name: 'core.workflow.task_reminder:task', at: '2026-03-20T14:00:00.000Z' },
+  ])
+  expect(workflowReminderTask(timers[0]?.name ?? '')).toBe('task')
+  expect(workflowReminderTask('timeout')).toBeUndefined()
+  const at = timers[0]?.at ?? expect.unreachable('Expected a reminder')
+  const tx = {
+    query: vi.fn<OutboxTransaction['query']>().mockResolvedValueOnce([{ stepId: 'st_approval', dueAt: new Date(startedAt) }]).mockResolvedValueOnce([]),
+    emit: vi.fn<OutboxTransaction['emit']>(),
+  }
+  const scope = { tenantId: 'tenant', runId: 'run' }
+  await remindWorkflowTask(tx, scope, 'tok_1', 'task', at)
+  await remindWorkflowTask(tx, scope, 'tok_1', 'task', at)
+  expect(tx.emit).toHaveBeenCalledExactlyOnceWith('workflow.task.reminded',
+    { runId: 'run', stepId: 'st_approval', dueAt: new Date(startedAt).toISOString() }, { subject: { type: 'workflow_task', id: 'task' } })
+  expect(tx.query.mock.calls[0]?.[1]).toEqual(['tenant', 'run', 'tok_1', 'task', at])
 })

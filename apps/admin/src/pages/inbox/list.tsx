@@ -33,6 +33,14 @@ export default function FormInbox() {
   const id = matchPath(formInboxPattern, pathname)?.formId ?? ''
   const candidate = searchParams.get('export')
   const selectedExport = candidate && /^exp_[0-9A-HJKMNP-TV-Z]{26}$/u.test(candidate) ? candidate : undefined
+  const responseCandidate = searchParams.get('response')
+  const linkedResponseId = responseCandidate && /^sub_[0-9A-HJKMNP-TV-Z]{26}$/u.test(responseCandidate) ? responseCandidate : undefined
+  function closeLinkedResponse() {
+    if (!linkedResponseId) return
+    const query = new URLSearchParams(location.search)
+    query.delete('response')
+    navigate(pathname + (query.size ? '?' + query : ''), true)
+  }
   const batchCandidate = searchParams.get('documentBatch')
   const documentBatch = batchCandidate && /^dbt_[0-9A-HJKMNP-TV-Z]{26}$/u.test(batchCandidate) ? batchCandidate : undefined
   function selectBatch(batchId?: string) {
@@ -48,12 +56,14 @@ export default function FormInbox() {
     query.delete('export')
     navigate(pathname + (query.size ? '?' + query : ''), true)
   }
-  return <Inbox key={`${tenant}/${id}`} id={id} selectedExport={selectedExport} closeExport={closeExport}
+  return <Inbox key={`${tenant}/${id}`} id={id} linkedResponseId={linkedResponseId} closeLinkedResponse={closeLinkedResponse} selectedExport={selectedExport} closeExport={closeExport}
     documentBatch={documentBatch} selectBatch={selectBatch} />
 }
 
-function Inbox({ id, selectedExport, closeExport, documentBatch, selectBatch }: {
+function Inbox({ id, linkedResponseId, closeLinkedResponse, selectedExport, closeExport, documentBatch, selectBatch }: {
   readonly id: string
+  readonly linkedResponseId: string | undefined
+  readonly closeLinkedResponse: () => void
   readonly selectedExport: string | undefined
   readonly closeExport: () => void
   readonly documentBatch: string | undefined
@@ -72,7 +82,16 @@ function Inbox({ id, selectedExport, closeExport, documentBatch, selectBatch }: 
   const canHideResponses = useWorkspacePermission('submissions:delete', catalog?.form.workspaceId)
   const [removalMessage, setRemovalMessage] = useState('')
   const canComment = useWorkspacePermission('submissions:comment', catalog?.form.workspaceId)
-  const [selected, setSelected] = useState<SubmissionListItem>()
+  const [picked, setSelected] = useState<SubmissionListItem>()
+  const readLinked = useCallback(async (signal: AbortSignal) => {
+    if (!linkedResponseId) return
+    const response = await client.submission(linkedResponseId, null, signal)
+    if (response.formId !== id) return
+    return response
+  }, [client, id, linkedResponseId])
+  const [linked, retryLinked] = useResource(readLinked)
+  const linkedResponse = linkedResponseId && linked.kind === 'ready' && linked.value?.id === linkedResponseId ? linked.value : undefined
+  const selected = picked ?? linkedResponse
   const [advanced, setAdvanced] = useState<Cond>()
   const [sort, setSort] = useState<Query['sort']>()
   const [preset, setPreset] = useState<Revision<SavedView>>()
@@ -154,6 +173,7 @@ function Inbox({ id, selectedExport, closeExport, documentBatch, selectBatch }: 
     changeQuery()
   }
   function open(row: SubmissionListItem, button: HTMLButtonElement) {
+    closeLinkedResponse()
     trigger.current = button
     setSelected(row)
   }
@@ -221,6 +241,15 @@ function Inbox({ id, selectedExport, closeExport, documentBatch, selectBatch }: 
     </div>
     <ExportNotices formId={id} exportIds={watchedExports} onDismiss={dismissExport} />
     <NewResponses count={newResponses} refreshing={refreshing} onRefresh={refreshResponses} />
+    {linkedResponseId && linked.kind === 'error' && <div className="flex flex-wrap gap-2">
+      <RequestError error={linked.error} />
+      <Button variant="secondary" onClick={retryLinked}>{t('app.retry')}</Button>
+      <Button variant="ghost" onClick={closeLinkedResponse}>{t('inbox.close')}</Button>
+    </div>}
+    {linkedResponseId && linked.kind === 'ready' && linked.value === undefined && <div className="flex flex-wrap items-center gap-2">
+      <p role="status">{t('workflows.linkedResponseUnavailable')}</p>
+      <Button variant="ghost" onClick={closeLinkedResponse}>{t('inbox.close')}</Button>
+    </div>}
     <SubmissionDrawer item={selected} pluginActions={singleActions} canComment={catalog !== undefined && canComment}
       canManageWorkflows={catalog !== undefined && canManageWorkflows}
       canReadDocuments={catalog !== undefined && canReadDocuments} canRegenerateDocuments={catalog !== undefined && canRegenerateDocuments}
@@ -228,10 +257,11 @@ function Inbox({ id, selectedExport, closeExport, documentBatch, selectBatch }: 
       {...(canHideResponses && catalog && selected && { onHidden: () => {
         trigger.current = null
         setSelected(undefined)
+        closeLinkedResponse()
         setRefreshVersion(current => current + 1)
         setRemovalMessage(t('inbox.responseHidden', { number: selected.number }))
       } })} onActionApplied={() => setRefreshVersion(current => current + 1)}
-      onClose={() => setSelected(undefined)} onRestoreFocus={() => {
+      onClose={() => { setSelected(undefined); closeLinkedResponse() }} onRestoreFocus={() => {
       if (trigger.current?.isConnected) trigger.current.focus()
       else heading.current?.focus()
     }} />

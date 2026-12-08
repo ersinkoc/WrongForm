@@ -45,3 +45,27 @@ export async function expireWorkflowTasks(tx: OutboxTransaction, scope: RunScope
   }
   return expired.length > 0
 }
+
+const reminderPrefix = 'core.workflow.task_reminder:'
+
+export function workflowReminderTimers(taskId: string, dueAt: string, schedule: NonNullable<NonNullable<TaskSpec['sla']>['remind']>) {
+  const deadlines = new Set(schedule.map(({ before }) => new Date(Date.parse(dueAt) - durationMilliseconds(before)).toISOString()))
+  return [...deadlines].sort().map(at => ({ name: reminderPrefix + taskId, at }))
+}
+
+export function workflowReminderTask(name: string): string | undefined {
+  return name.startsWith(reminderPrefix) ? name.slice(reminderPrefix.length) : undefined
+}
+
+export async function remindWorkflowTask(tx: OutboxTransaction, scope: RunScope, tokenId: string, id: string, at: string) {
+  const [updated] = await tx.query(`
+    UPDATE core.workflow_tasks SET reminded_at = $5::timestamptz
+    WHERE tenant_id = $1 AND run_id = $2 AND token_id = $3 AND id = $4 AND status = 'open'
+      AND due_at > statement_timestamp() AND due_at > $5::timestamptz
+      AND (reminded_at IS NULL OR reminded_at < $5::timestamptz)
+    RETURNING step_id AS "stepId", due_at AS "dueAt"
+  `, [scope.tenantId, scope.runId, tokenId, id, at])
+  if (!updated) return
+  const { stepId, dueAt } = v.strictObject({ stepId: v.string(), dueAt: v.date() }).parse(updated)
+  await tx.emit('workflow.task.reminded', { runId: scope.runId, stepId, dueAt: dueAt.toISOString() }, { subject: { type: 'workflow_task', id } })
+}

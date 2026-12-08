@@ -3,6 +3,8 @@ import { Button, Card, Field, Select, Skeleton, Textarea } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
+import { formResponsePath, Link } from '../../router.js'
+import { TaskDelegation } from './task-delegation.js'
 
 type Task = WorkflowTaskList['items'][number]
 const decisionLabels = {
@@ -13,7 +15,9 @@ const decisionLabels = {
   resubmitted: 'workflows.decisionResubmitted',
 } as const
 
-function TaskDecisionForm({ task, onDecision }: { readonly task: Task; readonly onDecision: () => void }) {
+function TaskDecisionForm({ task, showResponse, onDecision, onTransferred }: {
+  readonly task: Task; readonly showResponse: boolean; readonly onDecision: () => void; readonly onTransferred: () => void
+}) {
   const { t, locale } = useMessages()
   const client = useApi()
   const [decision, choose] = useState<WorkflowTaskDecision['decision']>()
@@ -25,6 +29,13 @@ function TaskDecisionForm({ task, onDecision }: { readonly task: Task; readonly 
     <div className="grid gap-1">
       <h3 className="font-semibold">{title}</h3>
       {task.name !== title && <p className="m-0 text-sm text-(--wf-color-muted)">{task.name}</p>}
+      {showResponse && <Link className="w-fit text-sm font-medium underline underline-offset-2" href={formResponsePath(task.formId, task.submissionId)}>
+        {task.formTitle && <>{task.formTitle} · </>}
+        {task.responseNumber === undefined ? t('workflows.openTaskResponse') : t('inbox.row', { number: task.responseNumber })}
+      </Link>}
+      {task.remindedAt && <p className="m-0 text-sm text-(--wf-color-muted)">{t('workflows.taskReminder', {
+        date: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(task.remindedAt)),
+      })}</p>}
       {task.dueAt && <p className="m-0 text-sm text-(--wf-color-muted)">{t('workflows.taskDue', {
         date: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(task.dueAt)),
       })}</p>}
@@ -43,17 +54,20 @@ function TaskDecisionForm({ task, onDecision }: { readonly task: Task; readonly 
       <Field label={t('workflows.taskComment')} required={requiresComment}>{control => <Textarea {...control} rows={2} maxLength={4000}
         value={comment} disabled={action.busy} onChange={event => setComment(event.currentTarget.value)} />}</Field>
       <RequestError error={action.error} />
-      <Button type="submit" className="justify-self-end" disabled={action.busy || !decision || (requiresComment && !comment.trim())}>
-        {t('workflows.confirmDecision')}
-      </Button>
+      <div className="flex flex-wrap justify-end gap-2">
+        {task.canDelegate && <TaskDelegation id={task.id} onTransferred={onTransferred} />}
+        <Button type="submit" disabled={action.busy || !decision || (requiresComment && !comment.trim())}>
+          {t('workflows.confirmDecision')}
+        </Button>
+      </div>
     </form>
   </Card>
 }
 
-export function WorkflowTasks({ submissionId }: { readonly submissionId: string }) {
+export function WorkflowTasks({ submissionId }: { readonly submissionId?: string }) {
   const client = useApi()
   const { t } = useMessages()
-  const [saved, setSaved] = useState(false)
+  const [notice, setNotice] = useState<'decision' | 'transfer'>()
   const load = useCallback((signal: AbortSignal) => client.myWorkflowTasks(submissionId, signal), [client, submissionId])
   const [record, reload] = useResource(load)
   if (record.kind === 'loading') return <div role="status" aria-label={t('app.loading')}><Skeleton className="h-28 rounded-2xl" /></div>
@@ -62,13 +76,13 @@ export function WorkflowTasks({ submissionId }: { readonly submissionId: string 
   </div>
   return <section className="grid gap-3">
     <div className="flex items-center justify-between gap-3">
-      <h3 className="font-semibold">{t('workflows.myTasks')}</h3>
+      {submissionId && <h3 className="font-semibold">{t('workflows.myTasks')}</h3>}
       <Button variant="secondary" onClick={reload}>{t('workflows.refreshTasks')}</Button>
     </div>
-    {saved && <p role="status" className="text-sm text-(--wf-color-muted)">{t('workflows.decisionSaved')}</p>}
-    {record.value.items.length > 0 ? record.value.items.map(task => <TaskDecisionForm key={task.id} task={task} onDecision={() => {
-      setSaved(true)
-      reload()
-    }} />) : <p className="text-sm text-(--wf-color-muted)">{t('workflows.noTasks')}</p>}
+    {notice && <p role="status" className="text-sm text-(--wf-color-muted)">
+      {t(notice === 'decision' ? 'workflows.decisionSaved' : 'workflows.delegated')}
+    </p>}
+    {record.value.items.length > 0 ? record.value.items.map(task => <TaskDecisionForm key={task.id} task={task} showResponse={submissionId === undefined} onDecision={() => { setNotice('decision'); reload() }}
+      onTransferred={() => { setNotice('transfer'); reload() }} />) : <p className="text-sm text-(--wf-color-muted)">{t(submissionId ? 'workflows.noTasks' : 'workflows.noOrganizationTasks')}</p>}
   </section>
 }

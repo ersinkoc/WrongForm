@@ -23,10 +23,11 @@ import { WorkflowTasks } from './workflow-tasks.js'
 import { WorkflowRuns } from './workflow-runs.js'
 import { submissionValueLabels } from './value-labels.js'
 
+type DrawerItem = Pick<SubmissionListItem, 'id' | 'formId' | 'version' | 'number' | 'createdAt'>
 type MetadataStatuses = SubmissionsPage['form']['statuses']
 
 export function SubmissionDrawer({ item, onClose, onRestoreFocus, pluginActions = [], onActionApplied, editableStatuses, canComment = false, canReadDocuments = false, canRegenerateDocuments = false, canManageWorkflows = false, onHidden }: {
-  readonly item: SubmissionListItem | undefined
+  readonly item: DrawerItem | undefined
   readonly onClose: () => void
   readonly onRestoreFocus: () => void
   readonly pluginActions?: readonly InboxActionDescriptor[]
@@ -50,7 +51,7 @@ export function SubmissionDrawer({ item, onClose, onRestoreFocus, pluginActions 
 }
 
 function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses, canComment, canReadDocuments, canRegenerateDocuments, canManageWorkflows, onHidden }: {
-  readonly item: SubmissionListItem
+  readonly item: DrawerItem
   readonly pluginActions: readonly InboxActionDescriptor[]
   readonly onActionApplied: (() => void) | undefined
   readonly editableStatuses: MetadataStatuses | undefined

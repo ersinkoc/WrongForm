@@ -212,7 +212,8 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 
 - `due_at` iş takvimine göre hesaplanır (`businessHours`, tatiller dataset'i: `date` kolonu). Süre sabit hafta, gün, saat, dakika ve milisaniye hassasiyetinde saniye birimleri kullanır. İş aralıkları yerel IANA saat dilimine, ISO hafta günlerine (Pazartesi 1) ve yerel tatil tarihlerine göre açılır. Aralık içinde gerçek geçen süre sayılır. Yaz saati geçişi ve hesaplama sınırı için bkz. [ADR 0727](../../adr/0727-workflow-elapsed-and-business-time.md).
 - Son zaman için görevle aynı işlemde planlanan PostgreSQL zamanlayıcısı kullanılır. Bkz. [ADR 0749](../../adr/0749-workflow-task-deadlines.md).
-- `core.workflow.sla` işi her dakika: hatırlatma zamanı gelen görevlere bildirim (`reminded_at`), eskalasyon (`add`: yeni görev; `reassign`: görev yeni kişiye, eski `escalated`), süre dolumu (`onTimeout: 'outcome'` → adım `timeout`). `workflow.sla.breached` event'i.
+- Hatırlatmalar kalıcı zamanlayıcıdan işlenir ve `reminded_at` ile kaydedilir. Bkz. [ADR 0753](../../adr/0753-workflow-task-reminders.md).
+- `core.workflow.sla` işi her dakika: eskalasyon (`add`: yeni görev; `reassign`: görev yeni kişiye, eski `escalated`), süre dolumu (`onTimeout: 'outcome'` → adım `timeout`). `workflow.sla.breached` event'i.
 - Test için saat soyutlaması (`Clock` arayüzü; testlerde sahte saat).
 
 ### 2.8 E-postadan aksiyon
@@ -427,6 +428,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: `apps/server/src/services/workflow/{tasks,decisions}.ts`, işçi ve yanıt kutusu
 - Kabul kriterleri: Yalnız yetkili faal görev sahibi karar verebilir. Eşzamanlı ilk karar, tümü ve nisap aynı token'ı yalnız bir kez ilerletir. Açık görev yoksa çalıştırma hata kaydeder.
 
+### P6-T04c — Üye görevini devret veya yeniden ata
+- [x] Durum
+- Bağımlılık: P6-T04b
+- Referans: §2.6 ve ADR 0751
+- Dosyalar: `apps/server/src/services/workflow/delegation.ts` ve görev kutusu
+- Kabul kriterleri: Yalnız yetkili görev sahibi veya yönetici aktarabilir. Hedefin güncel yanıt izni vardır. Eski sahip karar veremez, görev süresi ve denetim izi korunur.
+
 ### P6-T05 — SLA, hatırlatma, eskalasyon
 - [ ] Durum
 - Bağımlılık: P6-T04
@@ -441,6 +449,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Referans: §2.7 ve ADR 0749
 - Dosyalar: `apps/server/src/services/workflow/{sla,tasks,effects,runtime}.ts`
 - Kabul kriterleri: Etkin kuruluş tatil verisi ve iş takvimi doğru son zamanı hesaplar. Tamamlanmış görev yeniden kapanmaz. Süresi geçen açık görev bir olay ve isteğe bağlı zaman aşımı sonucu üretir.
+
+### P6-T05b — Görev hatırlatmalarını zamanla
+- [x] Durum
+- Bağımlılık: P6-T05a
+- Referans: §2.7 ve ADR 0753
+- Dosyalar: işçi, SLA zamanlama kodu ve görev kutusu
+- Kabul kriterleri: Hatırlatma doğru anda ve tek kez işlenir. Kapalı veya süresi geçmiş görev hatırlatılmaz. Görev kutusu son hatırlatmayı gösterir.
 
 ### P6-T06 — E-postadan aksiyon
 - [ ] Durum
@@ -465,6 +480,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: `apps/admin/src/pages/tasks/*`
 - İş: "Görevlerim" listesi (filtre: durum, form, süre), görev detayı (submission görünümü + karar formu + düzenlenebilir alanlar), izin verilen adımlarda toplu onay.
 - Kabul kriterleri: Klavyeyle 20 görev ardışık karara bağlanabilir (kısayollar).
+
+### P6-T08a — Görevleri kuruluş gezinmesinde birleştir
+- [x] Durum
+- Bağımlılık: P6-T04b
+- Referans: §2.6, `07 §4.9` ve ADR 0752
+- Dosyalar: kuruluş görev sayfası, yanıt kutusu ve görev liste API'si
+- Kabul kriterleri: Kullanıcı kuruluşun farklı formlarındaki kendi görevlerine tek sayfadan ulaşır. Kaynak yanıt bağlantısı gerçek yanıta açılır. Başka forma ait kimlik gösterilmez.
 
 ### P6-T09 — Akış tasarımcısı
 - [ ] Durum

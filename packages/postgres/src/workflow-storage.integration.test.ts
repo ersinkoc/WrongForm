@@ -1,7 +1,8 @@
-import { newId, runMigrations } from '@wrongform/kernel'
+import { EventCatalog, newId, Outbox, runMigrations } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
-import { advanceWorkflowRun, enqueueWorkflowInput } from '@wrongform/server'
+import { advanceWorkflowRun, enqueueWorkflowInput, remindWorkflowTask } from '@wrongform/server'
 import { expect, test } from 'vitest'
+import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 import { postgresDriver } from './index.js'
 
@@ -143,5 +144,34 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('workflow advance retri
         WHERE tenant_id = $1 AND run_id = $2 AND processed_at IS NOT NULL`, [scope.tenantId, scope.runId]))
         .toEqual([{ input_key: 'start' }])
     })
+  })
+})
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('workflow reminders are transactional, tenant-scoped and ignored after expiry', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runMigrations(pool)
+    const fixture = await pool.transaction(async tx => {
+      await tx.query("INSERT INTO core.plans (id, name, limits) VALUES ('workflow-test', 'Fixture', '{}')")
+      return seed(tx)
+    })
+    const now = new Date()
+    const due = new Date(now.getTime() + 60_000)
+    const [task] = await pool.query("UPDATE core.workflow_tasks SET due_at = $3 WHERE tenant_id = $1 AND run_id = $2 RETURNING id",
+      [fixture.id, fixture.run, due])
+    if (typeof task?.id !== 'string') expect.unreachable('Expected a task')
+    const database = identityDatabase(pool, ['outbox'])
+    const outbox = new Outbox(database, new EventCatalog())
+    const origin = { tenantId: fixture.id, actor: { kind: 'system' } as const, now, requestId: newId('req') }
+    const scope = { tenantId: fixture.id, runId: fixture.run }
+    const send = (target: string, at: string) => outbox.transaction(origin, tx => remindWorkflowTask(tx, scope, 'tok_1', target, at))
+    await send(task.id, now.toISOString())
+    await send(task.id, now.toISOString())
+    await send(newId('wft'), now.toISOString())
+    await pool.query("UPDATE core.workflow_tasks SET status = 'expired' WHERE tenant_id = $1 AND id = $2", [fixture.id, task.id])
+    await send(task.id, new Date(now.getTime() + 1_000).toISOString())
+    expect(await pool.query('SELECT reminded_at AS at FROM core.workflow_tasks WHERE tenant_id = $1 AND id = $2', [fixture.id, task.id]))
+      .toEqual([{ at: now }])
+    expect(await pool.query("SELECT payload -> 'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'workflow.task.reminded'", [fixture.id]))
+      .toEqual([{ data: { runId: fixture.run, stepId: 'st_approval', dueAt: due.toISOString() } }])
   })
 })

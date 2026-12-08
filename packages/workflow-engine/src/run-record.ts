@@ -23,8 +23,11 @@ export const workflowTaskDecisionSchema = v.strictObject({
 export const workflowTaskListSchema = v.strictObject({
   items: v.array(v.strictObject({
     id: workflowTaskIdSchema, runId: workflowRunIdSchema, submissionId: v.string(), formId: v.string(), name: workflowNameSchema,
-    title: v.record(v.string()), allowedDecisions: v.array(taskDecisions),
+    title: v.record(v.string()), formTitle: v.string().exactOptional(),
+    responseNumber: v.number().int().positive().max(Number.MAX_SAFE_INTEGER).exactOptional(), allowedDecisions: v.array(taskDecisions),
     requireComment: v.enum(['never', 'onReject', 'always']), createdAt: v.iso.datetime({ offset: true }),
+    canDelegate: v.boolean().exactOptional(),
+    remindedAt: v.iso.datetime({ offset: true }).nullable().exactOptional(),
     dueAt: v.iso.datetime({ offset: true }).nullable().exactOptional(),
   })),
 })

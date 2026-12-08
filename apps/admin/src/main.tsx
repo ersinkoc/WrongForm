@@ -1,7 +1,7 @@
 import { I18nProvider } from '@oxog/i18n-react'
 import { WrongformApiError } from '@wrongform/sdk'
 import type { AccountProfile } from '@wrongform/sdk'
-import { BuildingIcon, Button, FileIcon, FolderIcon, GridIcon, LayersIcon, MailIcon, NumberIcon, PulseIcon, setStyleNonce, ShieldIcon, ToggleIcon, UsersIcon } from '@wrongform/ui'
+import { BuildingIcon, Button, CheckIcon, FileIcon, FolderIcon, GridIcon, LayersIcon, MailIcon, NumberIcon, PulseIcon, setStyleNonce, ShieldIcon, ToggleIcon, UsersIcon } from '@wrongform/ui'
 import { lazy, StrictMode, Suspense, useEffect, useState } from 'react'
 import type { ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -12,7 +12,7 @@ import { ApiProvider, hasPermission, RequestError, TenantScope, useApi, useResou
 import { AppShell, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
-import { afterLogin, datasetsPath, domainsPath, formBuilderPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formsPath, formWorkflowsPattern, homePath, Link, loginPath, matchPath, navigate, platformHomePath, setupPath, themesPath, useRoute, webhooksPath } from './router.js'
+import { afterLogin, datasetsPath, domainsPath, formBuilderPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formsPath, formWorkflowsPattern, homePath, Link, loginPath, matchPath, myTasksPath, navigate, platformHomePath, setupPath, themesPath, useRoute, webhooksPath } from './router.js'
 import { PageHeading } from './page-heading.js'
 import { EditorLoading } from './pages/forms/editor-loading.js'
 import { EditorBoundary, editorStep } from './pages/forms/editor-recovery.js'
@@ -25,6 +25,7 @@ const FormList = lazy(() => import('./pages/forms/list.js'))
 const FormDetails = lazy(() => import('./pages/forms/details.js'))
 const FormWorkflows = lazy(() => import('./pages/forms/workflows/index.js'))
 const FormDocuments = lazy(() => import('./pages/forms/documents/designer.js'))
+const MyTasks = lazy(() => import('./pages/inbox/my-tasks.js'))
 const FormInbox = lazy(() => import('./pages/inbox/list.js'))
 const FormBuilder = lazy(() => editorStep('files', import('./pages/forms/builder.js')))
 const Setup = lazy(() => import('./pages/setup/setup.js'))
@@ -62,6 +63,7 @@ interface ProtectedPage extends NavigationPage {
 
 const pages: readonly ProtectedPage[] = [
   { path: homePath, label: 'navigation.home', icon: GridIcon },
+  { path: myTasksPath, label: 'workflows.myTasks', icon: CheckIcon, component: MyTasks, permission: 'submissions:read', allowWorkspace: true },
   { path: formsPath, label: 'navigation.forms', icon: FileIcon, component: FormList, permission: ['forms:read', 'forms:create'], allowWorkspace: true, activeFor: formDetailsPattern },
   { path: formDetailsPattern, label: 'navigation.forms', icon: FileIcon, component: FormDetails, permission: 'forms:read', allowWorkspace: true, navigation: false },
   { path: formInboxPattern, label: 'inbox.title', icon: FileIcon, component: FormInbox, permission: 'submissions:read', allowWorkspace: true, navigation: false },

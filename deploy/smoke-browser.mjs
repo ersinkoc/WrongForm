@@ -283,6 +283,12 @@ try {
       const tasks = await page.request.get(new URL('/api/v1/tasks?mine=true&status=open', origin).href)
       return tasks.ok() ? (await tasks.json()).items.length : tasks.status()
     }, { timeout: 15_000 }).toBe(1)
+    step = 'open the assigned response from the organization task inbox'
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
+    await page.getByRole('link', { name: 'My tasks', exact: true }).click()
+    await page.getByRole('heading', { name: 'My tasks', exact: true }).waitFor()
+    await page.getByRole('link', { name: 'Workflow fixture form · Response ' + receipt.number, exact: true }).click()
+    await page.getByRole('dialog', { name: 'Response ' + receipt.number, exact: true }).waitFor()
     step = 'complete the member task'
     await page.getByRole('tab', { name: 'My tasks', exact: true }).click()
     await page.getByRole('heading', { name: 'Approve request', exact: true }).waitFor()

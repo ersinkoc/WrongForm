@@ -12,6 +12,7 @@ export function webhookHistoryPath(endpoint: string) {
 export function webhookDeliveryPath(endpoint: string, delivery: string) {
   return webhookHistoryPath(endpoint) + '&' + new URLSearchParams({ delivery })
 }
+export const myTasksPath = '/admin/tasks'
 export const formsPath = '/admin/forms'
 export const themesPath = '/admin/settings/themes'
 export const domainsPath = '/admin/settings/domains'
@@ -24,6 +25,9 @@ export const formBuilderPattern = `${formDetailsPattern}/builder`
 export function formDetailsPath(formId: string) { return `${formsPath}/${encodeURIComponent(formId)}` }
 export function formSharePath(formId: string) { return `${formDetailsPath(formId)}?share=1` }
 export function formInboxPath(formId: string) { return `${formDetailsPath(formId)}/submissions` }
+export function formResponsePath(formId: string, responseId: string) {
+  return formInboxPath(formId) + '?' + new URLSearchParams({ response: responseId })
+}
 export function formExportPath(formId: string, exportId: string) { return formInboxPath(formId) + '?' + new URLSearchParams({ export: exportId }) }
 export function formDocumentsPath(formId: string) { return `${formDetailsPath(formId)}/documents` }
 export function formWorkflowsPath(formId: string) { return `${formDetailsPath(formId)}/workflows` }
