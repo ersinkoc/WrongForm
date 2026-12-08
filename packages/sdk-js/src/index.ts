@@ -781,8 +781,9 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     async reassignWorkflowTask(id: string, userId: string, signal?: AbortSignal) {
       await send(resource('/tasks', id) + '/reassign', 'POST', { userId }, signal)
     },
-    async completeWorkflowTask(id: string, input: WorkflowTaskDecision, signal?: AbortSignal) {
-      await send(resource('/tasks', id) + '/complete', 'POST', workflowTaskDecisionSchema.parse(input), signal)
+    async completeWorkflowTask(id: string, input: WorkflowTaskDecision, signal?: AbortSignal, etag?: string) {
+      await send(resource('/tasks', id) + '/complete', 'POST', workflowTaskDecisionSchema.parse(input), signal,
+        etag ? { headers: { 'If-Match': etag } } : undefined)
     },
     responseWorkflows: (id: string, signal?: AbortSignal): Promise<ResponseWorkflows> =>
       json(send(resource('/submissions', id) + '/workflow-runs', 'GET', undefined, signal), responseWorkflowsSchema),

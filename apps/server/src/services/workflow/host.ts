@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { formValuesSchema, WfError } from '@wrongform/kernel'
+import { dataKeySchema, formValuesSchema, WfError } from '@wrongform/kernel'
 import type { WorkflowStepContext } from '@wrongform/kernel'
 import type { AssigneeSpec, WorkflowDefinition } from '@wrongform/workflow-engine'
 import { resolveWorkflowAssignees } from './assignees.js'
@@ -18,7 +18,7 @@ const internalStepTypes = new Set([
 
 const memberAssignee = v.object({ kind: v.enum(['user', 'role']) })
 const basicSla = v.object({ escalate: v.object({ to: memberAssignee }).exactOptional() }).exactOptional()
-const memberApproval = v.object({ assignees: v.array(memberAssignee).min(1), editableKeys: v.array(v.string()).max(0).exactOptional(), sla: basicSla })
+const memberApproval = v.object({ assignees: v.array(memberAssignee).min(1), editableKeys: v.array(dataKeySchema).exactOptional(), sla: basicSla })
 const memberTask = v.object({ assignee: memberAssignee, sla: basicSla })
 
 export function canRunWorkflow(definition: WorkflowDefinition): boolean {

@@ -1,4 +1,5 @@
 import { v } from '@oxog/vld'
+import { dataKeySchema } from '@wrongform/schema'
 import { workflowIdSchema, workflowNameSchema } from './draft-record.js'
 
 export const workflowRunIdSchema = v.string().regex(/^wfr_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -19,6 +20,7 @@ export const workflowTaskIdSchema = v.string().regex(/^wft_[0-9A-HJKMNP-TV-Z]{26
 const taskDecisions = v.enum(['approved', 'rejected', 'changes_requested', 'done', 'resubmitted'])
 export const workflowTaskDecisionSchema = v.strictObject({
   decision: taskDecisions, comment: v.string().trim().max(4_000).exactOptional(),
+  values: v.record(v.json<unknown>()).exactOptional(),
 })
 export const workflowTaskListSchema = v.strictObject({
   items: v.array(v.strictObject({
@@ -27,6 +29,7 @@ export const workflowTaskListSchema = v.strictObject({
     responseNumber: v.number().int().positive().max(Number.MAX_SAFE_INTEGER).exactOptional(), allowedDecisions: v.array(taskDecisions),
     requireComment: v.enum(['never', 'onReject', 'always']), createdAt: v.iso.datetime({ offset: true }),
     canDelegate: v.boolean().exactOptional(),
+    editableKeys: v.array(dataKeySchema).exactOptional(),
     remindedAt: v.iso.datetime({ offset: true }).nullable().exactOptional(),
     dueAt: v.iso.datetime({ offset: true }).nullable().exactOptional(),
   })),

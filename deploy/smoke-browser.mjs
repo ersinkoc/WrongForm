@@ -229,13 +229,16 @@ try {
       { opId: 'workflow-smoke-insert', op: { kind: 'node.insert', parent: { page: firstPage }, descendants: [], index: 0,
         node: { id: 'nd_01ARZ3NDEKTSV4RRFFQ69G5FAV', key: 'request_title', kind: 'field', type: 'core-fields/text', typeVersion: 1,
           props: {}, label: { en: 'Request title' }, layout: { span: 12 } } } },
+      { opId: 'workflow-smoke-editable', op: { kind: 'node.insert', parent: { page: firstPage }, descendants: [], index: 1,
+        node: { id: 'nd_01ARZ3NDEKTSV4RRFFQ69G5FAW', key: 'reply_note', kind: 'field', type: 'core-fields/text', typeVersion: 1,
+          props: {}, label: { en: 'Reply note' }, layout: { span: 12 }, logic: { required: true } } } },
     ] } })
     await post(formPath + '/publish', { expectedDraftRev: rev })
     const { url } = await post(formPath + '/links', { kind: 'single_use' })
     const token = new URL(url).pathname.split('/').at(-1)
     const respondent = await post('/api/public/v1/sessions', { link: { token } })
     const receipt = await post('/api/public/v1/sessions/' + respondent.bootstrap.session.id + '/submit', {
-      values: { request_title: 'Fixture response' }, visitedPages: [firstPage], clientDurationMs: 2000,
+      values: { request_title: 'Fixture response', reply_note: 'Original note' }, visitedPages: [firstPage], clientDurationMs: 2000,
     }, { Authorization: 'Bearer ' + respondent.sessionToken })
 
     step = 'start the workflow in the response inbox and verify its result'
@@ -275,6 +278,10 @@ try {
     await page.getByRole('textbox', { name: 'Search members', exact: true }).fill('Packag')
     await member.click()
     await page.getByRole('option', { name: 'Packaging test', exact: true }).click()
+    step = 'choose the response field reviewers may edit'
+    await page.getByRole('button', { name: 'Editable form fields', exact: true }).click()
+    await page.getByRole('menuitemcheckbox', { name: 'Reply note', exact: true }).click()
+    await page.keyboard.press('Escape')
     step = 'configure the deadline and automatic reassignment'
     await page.getByRole('switch', { name: 'Set a deadline', exact: true }).click()
     await page.getByRole('switch', { name: 'Escalate an undecided task', exact: true }).click()
@@ -349,6 +356,20 @@ try {
     step = 'complete the member task'
     await page.getByRole('tab', { name: 'My tasks', exact: true }).click()
     await page.getByRole('heading', { name: 'Approve request', exact: true }).waitFor()
+    step = 'reject stale or out-of-scope edits without closing the task'
+    const tasksDocument = await (await page.request.get(new URL('/api/v1/tasks?mine=true&status=open', origin).href)).json()
+    expect(tasksDocument.items[0].editableKeys).toEqual(['reply_note'])
+    const taskPath = '/api/v1/tasks/' + tasksDocument.items[0].id + '/complete'
+    const editContext = await page.request.get(new URL(responsePath + '/edit-context', origin).href)
+    const completeWithEdit = (values, tag) => page.request.post(new URL(taskPath, origin).href, {
+      data: { decision: 'approved', values }, headers: { 'X-WF-CSRF': csrf, 'If-Match': tag },
+    })
+    expect((await completeWithEdit({ request_title: 'Outside scope' }, editContext.headers().etag)).status()).toBe(422)
+    expect((await completeWithEdit({ reply_note: 'Stale edit' }, '"' + '0'.repeat(64) + '"')).status()).toBe(409)
+    expect((await completeWithEdit({ reply_note: '' }, editContext.headers().etag)).status()).toBe(422)
+    await page.getByRole('button', { name: 'Edit response fields', exact: true }).click()
+    await expect(page.getByRole('textbox', { name: 'Request title', exact: true })).not.toBeEditable()
+    await page.getByRole('textbox', { name: 'Reply note', exact: true }).fill('Reviewed note')
     await page.getByRole('combobox', { name: 'Decision', exact: true }).click()
     await page.getByRole('option', { name: 'Approve', exact: true }).click()
     await page.getByRole('button', { name: 'Submit decision', exact: true }).click()
@@ -359,6 +380,7 @@ try {
     }, { timeout: 15_000 }).toBe('completed')
     const completedResponse = await (await page.request.get(new URL(responsePath, origin).href)).json()
     expect(completedResponse.status).toBe('closed')
+    expect(completedResponse.values).toMatchObject({ request_title: 'Fixture response', reply_note: 'Reviewed note' })
     step = 'cancel a waiting approval after explicit confirmation'
     await page.getByRole('tab', { name: 'Workflows', exact: true }).click()
     await page.getByRole('combobox', { name: 'Choose a workflow' }).click()

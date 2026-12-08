@@ -498,7 +498,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantWebhookRoutes(kernel), ...createWebhookDeliveryRoutes(kernel), ...createThemeRoutes(kernel),
           ...createTenantDomainRoutes(kernel, new URL(config.publicUrl)), ...createDatasetRoutes(kernel), ...createDatasetRowRoutes(kernel), createAuditRoute(kernel),
           ...createFormRoutes(kernel), ...createWorkflowDefinitionRoutes(kernel), createWorkflowCatalogueRoute(kernel), createWorkflowMemberRoute(kernel), ...createResponseWorkflowRoutes(kernel),
-          ...createWorkflowNotificationRoutes(kernel), createWorkflowTaskListRoute(kernel), createWorkflowTaskDecisionRoute(kernel, invokeWorkflowStep), ...createWorkflowDelegationRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database),
+          ...createWorkflowNotificationRoutes(kernel), createWorkflowTaskListRoute(kernel), createWorkflowTaskDecisionRoute(kernel, invokeWorkflowStep, database), ...createWorkflowDelegationRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database),
           createSubmissionAnalysisPreviewRoute(kernel, tenantAi, storage), createSubmissionInsightsRoute(kernel), createSubmissionExtractionInsightRoute(kernel),
           createSubmissionRemovalRoute(kernel), createSubmissionEditContextRoute(kernel), createSubmissionEditOptionsRoute(kernel), createSubmissionNoteRoute(kernel), createSubmissionNotificationsRoute(kernel),
           ...(runtime ? [createSubmissionCorrectionRoute(kernel, masterKey)] : []),

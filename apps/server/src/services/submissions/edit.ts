@@ -24,7 +24,7 @@ import { createSubmissionValueValidation } from './submission-validation.js'
 const currentRow = versionedSubmissionMetadataRow.extend({ formId: formIdSchema, workspaceId: v.string(), versionId: v.string().nullable() })
 const invalid = 'validation.submission_metadata'
 
-async function loadEditable(tx: SqlExecutor, scope: FormScope, id: string, lock: boolean) {
+export async function loadEditable(tx: SqlExecutor, scope: FormScope, id: string, lock: boolean) {
   await setSubmissionQueryTimeout(tx)
   const workspaces = allowedFormWorkspaces(scope, 'submissions:edit')
   const [stored] = await tx.query(`

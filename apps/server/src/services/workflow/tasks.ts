@@ -1,4 +1,5 @@
 import { v } from '@oxog/vld'
+import { can, dataKeySchema } from '@wrongform/kernel'
 import type { WorkflowTaskRecord, WrongformKernel } from '@wrongform/kernel'
 import { workflowTaskIdSchema, workflowTaskListSchema } from '@wrongform/workflow-engine'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
@@ -36,7 +37,7 @@ export function workflowTaskRecord(raw: unknown): WorkflowTaskRecord {
 
 const listRow = v.strictObject({
   id: workflowTaskIdSchema, runId: v.string(), submissionId: submissionIdSchema, formId: v.string(), name: v.string(),
-  formTitle: v.string(),
+  formTitle: v.string(), workspaceId: v.string(),
   responseNumber: v.string().regex(/^[1-9][0-9]{0,15}$/u).transform(Number),
   spec: taskSettings, delegable: v.boolean(), createdAt: v.date(), dueAt: v.date().nullable(), remindedAt: v.date().nullable(),
 })
@@ -57,7 +58,7 @@ export function createWorkflowTaskListRoute(kernel: Pick<WrongformKernel, 'reque
         if (scope.actor.kind !== 'user') return []
         const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
         const rows = await tx.query(`
-          SELECT task.id, task.run_id AS "runId", r.submission_id AS "submissionId", f.id AS "formId", f.title AS "formTitle", response.number::text AS "responseNumber", definition.name,
+          SELECT task.id, task.run_id AS "runId", r.submission_id AS "submissionId", f.id AS "formId", f.title AS "formTitle", w.id AS "workspaceId", response.number::text AS "responseNumber", definition.name,
             task.spec, task.action_token_hash IS NULL AS delegable, task.created_at AS "createdAt", task.due_at AS "dueAt", task.reminded_at AS "remindedAt"
           FROM core.workflow_tasks task
           JOIN core.workflow_runs r ON r.tenant_id = task.tenant_id AND r.id = task.run_id AND r.status IN ('running','waiting')
@@ -83,9 +84,12 @@ export function createWorkflowTaskListRoute(kernel: Pick<WrongformKernel, 'reque
           ORDER BY task.created_at DESC, task.id DESC LIMIT 50
         `, [scope.tenantId, scope.actor.id, workspaces, id])
         return rows.map(raw => {
-          const { spec, createdAt, dueAt, remindedAt, delegable, ...row } = listRow.parse(raw)
+          const { spec, createdAt, dueAt, remindedAt, delegable, workspaceId, ...row } = listRow.parse(raw)
+          const editableKeys = can(scope.permissions, 'submissions:edit', { workspaceId })
+            ? spec.form?.editableKeys?.filter(key => dataKeySchema.safeParse(key).success) : undefined
           return { ...row, title: spec.title, allowedDecisions: spec.allowedDecisions, createdAt: createdAt.toISOString(), dueAt: dueAt?.toISOString() ?? null,
             remindedAt: remindedAt?.toISOString() ?? null,
+            ...(editableKeys?.length && { editableKeys }),
             canDelegate: delegable && spec.allowDelegate === true, requireComment: spec.form?.requireComment ?? 'never' }
         })
       })

@@ -206,7 +206,7 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - `AssigneeSpec` çözümü görev oluşturma anında yapılır; [ADR 0746](../../adr/0746-workflow-assignee-resolution.md) uygulanır ve `role` + `each` her aktif üyeye ayrı görev üretir; `expr`/`dataset` sonucu bir kullanıcının e-postasıyla eşleşirse kullanıcı görevi, eşleşmezse `email` görevi (dış onaycı).
 - `approval` için ilk karar kipi ilk kararı kullanır. Tüm kararlar kipinde her etkin görev onaylamalıdır; ilk red adımı bitirir. Nisap kipinde gereken sayıda onay beklenir ve bu sayı artık mümkün değilse adım reddedilir. Düzeltme isteği adımı kapatır. İptal edilmiş, süresi dolmuş veya eskale edilmiş görevler sayılmaz. Bkz. [ADR 0729](../../adr/0729-workflow-human-step-decisions.md).
 - Devretme: görev sahibi `allowDelegate` ise başka kullanıcıya devreder (olay kaydı); `workflows:manage` izni olan herkes yeniden atayabilir.
-- Görev kararında `editableKeys` doluysa onaycı bu alanları düzenleyebilir; değişiklik admin düzenlemesi olarak kaydedilir.
+- Görev kararında `editableKeys` doluysa `submissions:edit` izni olan etkin görev sahibi izin verilen alanları düzenleyebilir. Özgün yayındaki kilitler ve güncel yanıt revizyonu doğrulanır. Yanıt düzenlemesi ve karar aynı işlemde kaydedilir. Bkz. [ADR 0759](../../adr/0759-workflow-task-response-values.md).
 
 ### 2.7 SLA ve eskalasyon
 
@@ -441,6 +441,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Referans: §2.6 ve ADR 0751
 - Dosyalar: `apps/server/src/services/workflow/delegation.ts` ve görev kutusu
 - Kabul kriterleri: Yalnız yetkili görev sahibi veya yönetici aktarabilir. Hedefin güncel yanıt izni vardır. Eski sahip karar veremez, görev süresi ve denetim izi korunur.
+
+### P6-T04d — Kararla aynı işlemde izinli yanıt alanlarını düzenle
+- [x] Durum
+- Bağımlılık: P6-T04b
+- Referans: §2.6 ve ADR 0759
+- Dosyalar: görev listesi ve karar rotası, mevcut yanıt düzenleyicisi, SDK ve bütünleşme testleri
+- Kabul kriterleri: Yalnız üyeye atanmış açık görevde seçili alanlar düzenlenir. Güncel yanıt revizyonu ve yayımlanmış doğrulama kuralları uygulanır. Hatalı veya eskimiş düzenlemede ne karar ne yanıt değişikliği yazılır.
 
 ### P6-T05 — SLA, hatırlatma, eskalasyon
 - [ ] Durum

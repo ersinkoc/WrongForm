@@ -4,6 +4,7 @@ import { WrongformApiError } from '@wrongform/sdk'
 import type { FormSchema, Revision, SubmissionAnalysisPreview, SubmissionEditContext } from '@wrongform/sdk'
 import { Button, Skeleton } from '@wrongform/ui'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
@@ -13,9 +14,18 @@ const uploads: FormViewProps['uploads'] = { async upload() { throw new Error('Su
 export type ExtractionReview = { readonly etag: string;
   readonly values: Extract<SubmissionAnalysisPreview, { kind: 'extract' }>['data']['values'] }
 
+export interface TaskResponseDecision {
+  readonly editableKeys: readonly string[]
+  readonly canSubmit: boolean
+  controls(busy: boolean): ReactNode
+  submit(values: Record<string, unknown>, etag: string): Promise<void>
+}
+
 type EditorRuntime = Awaited<ReturnType<typeof loadSubmissionRuntime>>
 
-export function ResponseValues({ id, onSaved, review }: { readonly id: string; readonly onSaved: () => void; readonly review?: ExtractionReview }) {
+export function ResponseValues({ id, onSaved, review, task }: {
+  readonly id: string; readonly onSaved: () => void; readonly review?: ExtractionReview; readonly task?: TaskResponseDecision
+}) {
   const { t } = useMessages()
   const client = useApi()
   const read = useCallback(async (signal: AbortSignal) => {
@@ -28,14 +38,15 @@ export function ResponseValues({ id, onSaved, review }: { readonly id: string; r
     <RequestError error={resource.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button>
   </div>
   const { record, runtime } = resource.value
-  return <PublishedEdit key={record.etag} id={id} record={record} runtime={runtime} onSaved={onSaved} onReload={reload} {...(review && { review })} />
+  return <PublishedEdit key={record.etag} id={id} record={record} runtime={runtime} onSaved={onSaved} onReload={reload} {...(review && { review })} {...(task && { task })} />
 }
 
-function PublishedEdit({ id, record, runtime, onSaved, onReload, review }: { readonly id: string; readonly record: Revision<SubmissionEditContext>;
-  readonly runtime: EditorRuntime; readonly onSaved: () => void; readonly onReload: () => void; readonly review?: ExtractionReview }) {
+function PublishedEdit({ id, record, runtime, onSaved, onReload, review, task }: { readonly id: string; readonly record: Revision<SubmissionEditContext>;
+  readonly runtime: EditorRuntime; readonly onSaved: () => void; readonly onReload: () => void; readonly review?: ExtractionReview; readonly task?: TaskResponseDecision }) {
   const { t } = useMessages()
   const context = record.value
-  const schema = useMemo(() => responseEditorSchema(context.form.schema, context.lockedKeys), [context])
+  const keys = task?.editableKeys
+  const schema = useMemo(() => responseEditorSchema(context.form.schema, context.lockedKeys, keys ? new Set(keys) : undefined), [context, keys])
   const { locale, timezone, nowAnchor } = context.session
   const renderer = useMemo(() => createPublishedRendererEngine(schema, runtime.engineRegistry, {
     now: nowAnchor, timezone, locale, form: { id: context.form.id, version: context.form.version, locale, title: context.form.title },
@@ -45,10 +56,10 @@ function PublishedEdit({ id, record, runtime, onSaved, onReload, review }: { rea
     <p className="m-0 text-sm text-(--wf-color-muted)" role="status">{t('inbox.responseFieldsUnavailable')}</p>
     <Button variant="secondary" onClick={onReload}>{t('app.retry')}</Button>
   </div>
-  return <ValuesForm id={id} record={record} runtime={runtime} schema={schema} engine={renderer.engine} onSaved={onSaved} onReload={onReload} {...(review && { review })} />
+  return <ValuesForm id={id} record={record} runtime={runtime} schema={schema} engine={renderer.engine} onSaved={onSaved} onReload={onReload} {...(review && { review })} {...(task && { task })} />
 }
 
-function ValuesForm({ id, record, runtime, schema, engine, onSaved, onReload, review }: {
+function ValuesForm({ id, record, runtime, schema, engine, onSaved, onReload, review, task }: {
   readonly id: string
   readonly record: Revision<SubmissionEditContext>
   readonly runtime: EditorRuntime
@@ -57,6 +68,7 @@ function ValuesForm({ id, record, runtime, schema, engine, onSaved, onReload, re
   readonly onSaved: () => void
   readonly onReload: () => void
   readonly review?: ExtractionReview
+  readonly task?: TaskResponseDecision
 }) {
   const { t } = useMessages()
   const client = useApi()
@@ -85,6 +97,7 @@ function ValuesForm({ id, record, runtime, schema, engine, onSaved, onReload, re
   }
   const values = changedResponseValues(original.current, current)
   const changed = Object.keys(values).length > 0
+  const canSubmit = task ? task.canSubmit : changed
   const error = action.error instanceof WrongformApiError ? action.error : undefined
   const issues = error?.issues
   const stale = error?.code === 'conflict.stale'
@@ -112,9 +125,10 @@ function ValuesForm({ id, record, runtime, schema, engine, onSaved, onReload, re
 
   return <form ref={form} noValidate aria-busy={action.busy} className="grid min-w-0 gap-4" onSubmit={event => {
     event.preventDefault()
-    if (!changed || stale) return
+    if (!canSubmit || stale) return
     void action.run(async () => {
-      await client.updateSubmission(id, { values }, record.etag)
+      if (task) await task.submit(values, record.etag)
+      else await client.updateSubmission(id, { values }, record.etag)
       onSaved()
     })
   }}>
@@ -123,14 +137,16 @@ function ValuesForm({ id, record, runtime, schema, engine, onSaved, onReload, re
       <FormView mode="fill" schema={schema} engine={engine} registry={runtime.fieldRegistry} pageIds={schema.pages.map(page => page.id)}
         uploads={uploads} dataSource={dataSource} searchDatasetOptions={searchDatasetOptions} locale={locale} t={translate}
         renderFieldEnd={({ path }) => engine.getOptionsRequest(path) && !record.value.lockedKeys.some(key => key === path[0])
+          && (!task || task.editableKeys.some(key => key === path[0]))
           ? <DataSourceOptions engine={engine} path={path} loadOptions={loadOptions} t={translate} query={queries.get(JSON.stringify(path)) ?? ''} />
           : null}
         {...(issues?.length && { submissionIssues: issues })} />
     </fieldset>
+    {task?.controls(action.busy)}
     {stale ? <p className="m-0 text-sm text-(--wf-color-danger)" role="alert">{t('inbox.responseStale')}</p> : <RequestError error={action.error} />}
     <div className="sticky bottom-0 z-1 flex flex-wrap justify-end gap-2 border-t border-(--wf-color-border) bg-(--wf-color-surface) py-3">
       {stale && <Button variant="secondary" disabled={action.busy} onClick={onReload}>{t('inbox.reloadResponse')}</Button>}
-      <Button type="submit" disabled={action.busy || !changed || stale}>{t('settings.save')}</Button>
+      <Button type="submit" disabled={action.busy || !canSubmit || stale}>{t(task ? 'workflows.confirmDecision' : 'settings.save')}</Button>
     </div>
   </form>
 }

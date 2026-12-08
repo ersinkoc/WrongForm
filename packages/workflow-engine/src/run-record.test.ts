@@ -15,12 +15,13 @@ test('parses recent runs and available manual workflow summaries', () => {
   expect(responseWorkflowsSchema.safeParse({ ...value, runs: [{ ...item, version: 0 }] }).success).toBe(false)
 })
 
-test('parses member task decisions and rejects raw response edits on the decision route', () => {
+test('parses member task decisions and optional JSON field changes', () => {
   const task = { id: taskId, runId, submissionId: 'response', formId: 'form', name: 'Expense approval', title: { en: 'Review' },
     allowedDecisions: ['approved', 'rejected'], requireComment: 'onReject', createdAt: startedAt }
   expect(workflowTaskListSchema.parse({ items: [task] })).toEqual({ items: [task] })
   expect(workflowTaskDecisionSchema.parse({ decision: 'rejected', comment: '  Needs a receipt.  ' }))
     .toEqual({ decision: 'rejected', comment: 'Needs a receipt.' })
-  expect(workflowTaskDecisionSchema.safeParse({ decision: 'approved', values: {} }).success).toBe(false)
+  expect(workflowTaskDecisionSchema.parse({ decision: 'approved', values: { amount: 5 } })).toEqual({ decision: 'approved', values: { amount: 5 } })
+  expect(workflowTaskDecisionSchema.safeParse({ decision: 'approved', values: 'wrong' }).success).toBe(false)
   expect(workflowTaskListSchema.safeParse({ items: [{ ...task, id: runId }] }).success).toBe(false)
 })
