@@ -127,4 +127,5 @@ export async function runTenantScript(input: TenantScriptInput): Promise<TenantS
 }
 
 export { createTenantExpressionFunctions, tenantExpressionSignature } from './functions.js'
-export type { TenantExpressionScript } from './functions.js'
+export type { TenantScriptSource, TenantScriptSource as TenantExpressionScript } from './functions.js'
+export { createTenantValidators } from './validators.js'
