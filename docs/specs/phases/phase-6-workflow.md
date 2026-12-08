@@ -445,6 +445,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: iş akışı konağı, webhook taşıması, migration ve bütünleşme testi
 - Kabul kriterleri: Yayımlanmış adım, yönetilen etkin hedefe yanıt kimliğini imzalı gönderir. Kapsam ve yayın sahibinin izinleri gönderim öncesi tekrar denetlenir. Kapanan adım veya değişen hedef için eski iş ağ erişimi yapmaz. Geçerli sonuç akışı ilerletir.
 
+### P6-T03o — Akış adımından ekip üyesine uygulama bildirimi ver
+- [x] Durum
+- Bağımlılık: P6-T03h, P6-T07c
+- Referans: §2.2, §2.5, §2.9 ve ADR 0787
+- Dosyalar: iş akışı konağı, bildirim tüketicisi, adım ayarları ve bütünleşme testi
+- Kabul kriterleri: Kaynak çalışma alanındaki uygun üyeler, kapalı olmayan kanalda tek bildirim alır. Aynı adım tekrar çalıştığında bildirim yinelenmez. Yetkisiz veya dış hedef seçilirse veri gönderilmez.
+
 ### P6-T04 — Görevler ve atama
 - [ ] Durum
 - Bağımlılık: P6-T03

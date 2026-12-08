@@ -13,6 +13,7 @@ const labels = {
   task_escalated: 'notifications.escalated',
   run_failed: 'notifications.workflowFailed',
   note_mentioned: 'notifications.mentioned',
+  workflow_notice: 'notifications.workflowNotice',
 } as const
 
 function NotificationPreferences() {

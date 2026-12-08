@@ -7,6 +7,7 @@ import type { WorkflowDocumentAction } from './document-action.js'
 import type { InvokeWorkflowStep } from './runtime.js'
 import { writeWorkflowResponseMetadata } from './response-metadata.js'
 import { planWorkflowWebhook, registeredWebhookConfig } from './webhook-action.js'
+import { notifyWorkflowMembers, workflowInAppNotifyConfig } from './notify-action.js'
 
 const internalStepTypes = new Set([
   'workflow-core-steps/condition',
@@ -31,6 +32,7 @@ export function canRunWorkflow(definition: WorkflowDefinition): boolean {
     if (step.type === 'workflow-core-steps/approval') return memberApproval.safeParse(step.config).success
     if (step.type === 'workflow-core-steps/review') return verifiedReview.safeParse(step.config).success
     if (step.type === 'workflow-core-steps/task') return memberTask.safeParse(step.config).success
+    if (step.type === 'workflow-core-steps/notify') return workflowInAppNotifyConfig.safeParse(step.config).success
     if (step.type === 'workflow-core-steps/webhook') return registeredWebhookConfig.safeParse(step.config).success
     return internalStepTypes.has(step.type)
   })
@@ -47,7 +49,7 @@ export function internalWorkflowHost(input: InvokeWorkflowStep, evaluate: (sourc
   const { response } = input
   return {
     actions: {
-      notify: unavailableWorkflowCapability,
+      notify: request => notifyWorkflowMembers(input, evaluate, request),
       generateDocument: request => document ? document(input, request) : unavailableWorkflowCapability(),
       postWebhook: request => planWorkflowWebhook(input, request), classify: unavailableWorkflowCapability,
     },

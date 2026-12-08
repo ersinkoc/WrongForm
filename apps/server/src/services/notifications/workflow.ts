@@ -24,8 +24,8 @@ interface Notification {
 }
 
 export async function writeInAppNotification(tx: SqlExecutor, { tenantId, kind, source, occurredAt, target }: Notification, ids: readonly string[]) {
-  if (ids.length === 0) return
-  await tx.query(`
+  if (ids.length === 0) return 0
+  const written = await tx.query(`
     WITH created AS (
       INSERT INTO core.notifications (id, tenant_id, user_id, kind, source_event_id, data, created_at)
       SELECT recipient.id, $1, recipient.user_id, $2, $3, $4::jsonb, $5::timestamptz
@@ -37,12 +37,13 @@ export async function writeInAppNotification(tx: SqlExecutor, { tenantId, kind, 
     )
     SELECT pg_catalog.pg_notify('wf_notifications', tenant_id || ':' || user_id) FROM created
   `, [tenantId, kind, source, target, occurredAt, ids.map(() => newId('ntf')), ids])
+  return written.length
 }
 
 async function writeWorkflowNotification(tx: OutboxTransaction, notification: Notification, ids: readonly string[], includeMail: boolean) {
   await writeInAppNotification(tx, notification, ids)
   const { tenantId, kind, target } = notification
-  if (!includeMail || !ids.length || kind === 'note_mentioned') return
+  if (!includeMail || !ids.length || kind === 'note_mentioned' || kind === 'workflow_notice') return
   const recipients = await tx.query(`
     SELECT user_id AS id FROM core.tenant_member_directory
     WHERE tenant_id = $1 AND user_id = ANY($2::text[]) AND status = 'active' AND user_active AND workflow_email

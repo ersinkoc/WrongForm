@@ -196,10 +196,11 @@ export const settings = {
   'set-values': inspector(({ config, fields }, t, edit) =>
     <ExpressionMap label={t('Field values', 'Alan değerleri')} value={config.values} change={value => edit('values', value)} options={fields} t={t} />),
   notify: inspector((props, t, edit) => <>
-    <TextField label={t('Delivery channel', 'Gönderim kanalı')} value={props.config.channel} change={value => edit('channel', value)} />
-    <TextField label={t('Message template', 'Mesaj şablonu')} value={props.config.template} change={value => edit('template', value)} />
-    <AssigneesField label={t('Recipients', 'Alıcılar')} value={props.config.recipients} change={value => edit('recipients', value)} t={t} directory={props} />
-    <ToggleField label={t('Attach PDF', 'PDF ekle')} value={props.config.includePdf} change={value => edit('includePdf', value)} />
+    {props.config.channel !== 'in-app' && <Button variant="secondary" onClick={() => props.onChange({
+      channel: 'in-app', template: 'workflow', recipients: props.config.recipients,
+    })}>{t('Use in-app notifications', 'Uygulama içi bildirimleri kullan')}</Button>}
+    <AssigneesField label={t('Notify teammates', 'Ekip üyelerine bildir')} value={props.config.recipients}
+      change={value => edit('recipients', value)} t={t} directory={props} membersOnly />
   </>),
   'generate-document': inspector(({ config }, t, edit) =>
     <TextField label={t('Document template ID (optional)', 'Belge şablonu kimliği (isteğe bağlı)')} value={config.templateId}

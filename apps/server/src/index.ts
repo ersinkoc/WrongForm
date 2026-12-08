@@ -195,3 +195,4 @@ export { createWorkflowActionRoutes } from './services/workflow/action-links.js'
 export { createWorkflowTrackingRoute } from './services/workflow/tracking.js'
 
 export { planWorkflowWebhook, registerWorkflowWebhookDelivery } from './services/workflow/webhook-action.js'
+export { notifyWorkflowMembers } from './services/workflow/notify-action.js'

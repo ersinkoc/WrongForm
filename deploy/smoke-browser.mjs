@@ -670,6 +670,28 @@ try {
     await page.getByText('Draft saved', { exact: true }).waitFor()
     await page.getByRole('button', { name: 'Publish workflow', exact: true }).click()
     await page.getByText('Version 1 published', { exact: true }).waitFor()
+    step = 'publish and run an in-app notification step'
+    const noticeWorkflow = await post('/api/v1/forms/' + form.id + '/workflows', { name: 'Notify response reviewers' })
+    const noticeWorkflowPath = '/api/v1/forms/' + form.id + '/workflows/' + noticeWorkflow.id
+    const savedNotice = await page.request.get(new URL(noticeWorkflowPath, origin).href)
+    const updatedNotice = await page.request.put(new URL(noticeWorkflowPath, origin).href, {
+      data: { name: 'Notify response reviewers', draft: {
+        version: 1, start: 'st_notify', trigger: { kind: 'manual' },
+        steps: { st_notify: { id: 'st_notify', name: { en: 'Notify reviewers' }, type: 'workflow-core-steps/notify',
+          config: { channel: 'in-app', template: 'workflow', recipients: [{ kind: 'user', userId: profile.user.id }] },
+          transitions: [{ on: '*', to: '$end' }] } }, settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } },
+      } }, headers: { 'X-WF-CSRF': csrf, 'If-Match': savedNotice.headers().etag },
+    })
+    expect(updatedNotice.status()).toBe(200)
+    await post(noticeWorkflowPath + '/publish', {}, { 'If-Match': updatedNotice.headers().etag })
+    step = 'read the in-app notice from the worker and notification menu'
+    const noticeRun = await post(responsePath + '/workflow-runs', { workflowId: noticeWorkflow.id })
+    await expect.poll(async () => {
+      const result = await page.request.get(new URL('/api/v1/notifications', origin).href)
+      return result.ok() && (await result.json()).items.some(item => item.kind === 'workflow_notice' && item.target.runId === noticeRun.id)
+    }, { timeout: 15_000 }).toBe(true)
+    await page.getByRole('button', { name: /^Notifications/u }).click()
+    await expect(page.getByRole('link', { name: 'A workflow shared a response with you', exact: true })).toBeVisible()
     await page.goto(new URL(platformPath, origin).href)
     await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
   }

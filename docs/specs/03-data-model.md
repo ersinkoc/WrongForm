@@ -726,7 +726,7 @@ core.notifications (                   -- Faz 6, uygulama içi bildirimler
 )
 ```
 
-`core.notifications.kind` görev atama, hatırlatma, devir, eskalasyon, not bahsetmesi ve akış hatası türlerini kapsar. Akış hatası kaydı yalnız form, yanıt ve akış çalıştırması kimliklerini taşır. Günlük e-posta özetinde `core.workflow_email_digests` kuruluş, üye ve gönderim zamanı başına tek gruptur. `core.workflow_email_digest_items` tür, kaynak olay ve görev veya çalışma kimliğini saklar. Bkz. [ADR 0786](../adr/0786-workflow-daily-digest.md).
+`core.notifications.kind` görev atama, hatırlatma, devir, eskalasyon, not bahsetmesi, akış bildirimi ve akış hatası türlerini kapsar. Akış hatası kaydı yalnız form, yanıt ve akış çalıştırması kimliklerini taşır. Günlük e-posta özetinde `core.workflow_email_digests` kuruluş, üye ve gönderim zamanı başına tek gruptur. `core.workflow_email_digest_items` tür, kaynak olay ve görev veya çalışma kimliğini saklar. Bkz. [ADR 0786](../adr/0786-workflow-daily-digest.md).
 
 ## 11. Temel indeksler
 

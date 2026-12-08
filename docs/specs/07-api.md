@@ -774,6 +774,8 @@ Bildirim listesi en yeni 50 erişilebilir kaydı ve toplam okunmamış sayıyı 
 
 Akış kataloğu, webhook yönetimi yetkisi olan üyeye bu formu kapsayan etkin kayıtlı hedefleri gösterir. Webhook adımı varsayılan gövdede yalnız kaynak yanıt kimliğini yollar. Ağ isteği mevcut imzalı webhook taşımasını kullanır. Bkz. [ADR 0785](../adr/0785-workflow-registered-webhook.md).
 
+Akış bildirimi adımı, uygulama içi kanaldaki etkin yanıt okuyucularına `workflow_notice` bildirimi verir. Hedef form, yanıt ve çalışma kimliğini taşır. Bkz. [ADR 0787](../adr/0787-workflow-in-app-notify-step.md).
+
 ### 4.10 Analitik (Faz 8)
 
 | Metot ve yol | İzin |

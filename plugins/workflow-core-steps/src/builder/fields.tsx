@@ -58,7 +58,7 @@ export function ToggleField({ label, value, change }: ValueField) {
 }
 
 type Directory = Pick<WorkflowInspectorProps, 'findMembers' | 'members' | 'roles'>
-type AssigneeProps = ValueField & { readonly t: Translate; readonly directory?: Directory }
+type AssigneeProps = ValueField & { readonly t: Translate; readonly directory?: Directory; readonly membersOnly?: boolean }
 
 function MemberField({ value, change, t, find, members }: Omit<ValueField, 'label'> & {
   readonly t: Translate; readonly find: NonNullable<Directory['findMembers']>; readonly members: Directory['members']
@@ -94,14 +94,14 @@ function MemberField({ value, change, t, find, members }: Omit<ValueField, 'labe
   </div>
 }
 
-export function AssigneeField({ label, value, change, t, directory }: AssigneeProps) {
+export function AssigneeField({ label, value, change, t, directory, membersOnly = false }: AssigneeProps) {
   const valueRecord = object(value)
   const kind = string(valueRecord.kind) || 'submitter'
   const options = [
     { value: 'submitter', label: t('Form respondent', 'Formu dolduran') }, { value: 'user', label: t('Organization user', 'Kuruluş üyesi') },
     { value: 'role', label: t('Organization role', 'Kuruluş rolü') }, { value: 'email', label: t('Email address', 'E-posta adresi') },
     { value: 'expr', label: t('Expression', 'İfade') }, { value: 'dataset', label: t('Dataset', 'Veri kümesi') },
-  ]
+  ].filter(option => !membersOnly || (option.value !== 'email' && option.value !== 'submitter'))
   const fields: Readonly<Record<string, readonly [string, string][]>> = {
     user: [['userId', t('User ID', 'Üye kimliği')]], role: [['roleKey', t('Role key', 'Rol anahtarı')]],
     email: [['email', t('Email address', 'E-posta adresi')]], expr: [['expr', t('Expression', 'İfade')]],
@@ -109,10 +109,10 @@ export function AssigneeField({ label, value, change, t, directory }: AssigneePr
       ['column', t('Result column', 'Sonuç sütunu')]],
   }
   return <div className="grid gap-3">
-    <ChoiceField label={label} value={kind} options={options} change={next => {
+    <ChoiceField label={label} value={options.some(option => option.value === kind) ? kind : undefined} options={options} change={next => {
       const key = string(next)
       const details = Object.fromEntries((fields[key] ?? []).map(([field]) => [field, '']))
-      change({ kind: key, ...details, ...(key === 'role' && { mode: 'shared' }) })
+      change({ kind: key, ...details, ...(key === 'role' && { mode: membersOnly ? 'each' : 'shared' }) })
     }} />
     {(fields[kind] ?? []).map(([key, text]) => {
       const onChange = (next: unknown) => change({ ...valueRecord, [key]: next })
@@ -126,25 +126,25 @@ export function AssigneeField({ label, value, change, t, directory }: AssigneePr
       }
       return <TextField key={key} label={text} value={valueRecord[key]} change={onChange} />
     })}
-    {kind === 'role' && <ChoiceField label={t('Role assignment', 'Rol ataması')} value={valueRecord.mode}
+    {kind === 'role' && !membersOnly && <ChoiceField label={t('Role assignment', 'Rol ataması')} value={valueRecord.mode}
       options={[{ value: 'shared', label: t('Anyone in the role', 'Roldeki herhangi biri') },
         { value: 'each', label: t('Everyone in the role', 'Roldeki herkes') }]}
       change={mode => change({ ...valueRecord, mode })} />}
   </div>
 }
 
-export function AssigneesField({ label, value, change, t, directory }: AssigneeProps) {
+export function AssigneesField({ label, value, change, t, directory, membersOnly = false }: AssigneeProps) {
   const entries: readonly unknown[] = Array.isArray(value) ? value : []
   return <fieldset className="grid gap-3 rounded-xl border border-[var(--wf-border)] p-3">
     <legend className="px-1 text-sm font-medium">{label}</legend>
     {entries.map((assignee, index) => <div key={index} className="grid gap-2">
-      <AssigneeField label={t('Recipient', 'Alıcı') + ' ' + (index + 1)} value={assignee} t={t} {...(directory && { directory })}
+      <AssigneeField label={t('Recipient', 'Alıcı') + ' ' + (index + 1)} value={assignee} t={t} membersOnly={membersOnly} {...(directory && { directory })}
         change={next => change(entries.map((entry, position) => position === index ? next : entry))} />
       {entries.length > 1 && <Button variant="ghost" className="justify-self-start" onClick={() => change(entries.filter((_, position) => position !== index))}>
         {t('Remove recipient', 'Alıcıyı kaldır')}
       </Button>}
     </div>)}
-    <Button variant="secondary" className="justify-self-start" onClick={() => change([...entries, { kind: 'submitter' }])}>
+    <Button variant="secondary" className="justify-self-start" onClick={() => change([...entries, membersOnly ? { kind: 'role', roleKey: 'owner', mode: 'each' } : { kind: 'submitter' }])}>
       {t('Add recipient', 'Alıcı ekle')}
     </Button>
   </fieldset>

@@ -29,6 +29,7 @@ const keepResponseStatus = '__keep_current_status__'
 
 const issueMessages = {
   'workflow.missing_start': 'workflows.issue.workflow.missing_start',
+  'workflow.in_app_recipients_required': 'workflows.issue.inAppRecipientsRequired',
   'workflow.registered_webhook_required': 'workflows.issue.registeredWebhookRequired',
   'workflow.invalid_end_status': 'workflows.issue.invalidEndStatus',
   'workflow.invalid_step_config': 'workflows.issue.workflow.invalid_step_config',

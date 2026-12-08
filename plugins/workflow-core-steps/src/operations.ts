@@ -22,7 +22,7 @@ function complete(outcome: string): StepResult {
 
 export const notifyStep = {
   name: 'notify', label: { en: 'Send notification', tr: 'Bildirim gönder' }, category: 'automatic', icon: 'bell',
-  configSchema: notifyConfig, defaultConfig: { channel: 'email', recipients: [{ kind: 'submitter' }], template: 'workflow' },
+  configSchema: notifyConfig, defaultConfig: { channel: 'in-app', recipients: [{ kind: 'role', roleKey: 'owner', mode: 'each' }], template: 'workflow' },
   outcomes: ['sent', 'failed'],
   async enter({ actions, config: { includePdf, ...config } }) {
     return complete(await actions.notify({ ...config, ...(includePdf !== undefined && { includePdf }) }) ? 'sent' : 'failed')
