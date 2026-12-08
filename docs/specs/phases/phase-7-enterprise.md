@@ -616,7 +616,7 @@ core.legal_holds (
 - Kabul kriterleri: TOTP, kurtarma kodu ve passkey sonuçları doğru yöntemle aynı işlemde kaydedilir. Önceki oturumların doğrulama zamanı ve giriş davranışı korunur. Başarısız doğrulama yöntem yazmaz.
 
 ### P7-T05r — Kuruluş oturumunda MFA yöntemini denetle
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T05m, P7-T05q
 - Referans: §2.2, 07 API, ADR 0892
 - Dosyalar: kuruluş oturum politikası, HTTP ve gerçek zamanlı kimlik doğrulama, giriş hatası ve PostgreSQL testi
@@ -893,7 +893,7 @@ core.legal_holds (
 - Kabul kriterleri: Betik adı tür ve kuruluş içinde tekildir. Kaynak sürümleri kuruluş içinde değişmezdir ve SHA-256 özeti doğrulanır. Çapraz kuruluş sürüm bağlantısı reddedilir. Eski form yayınları boş betik kilidi alır.
 
 ### P7-T10c — Kuruluş yönetiminde betik taslaklarını sürümle
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10b
 - Referans: §2.6, 07 API, ADR 0891
 - Dosyalar: betik taslak API şemaları, kuruluş yönetim yolları ve PostgreSQL testi
