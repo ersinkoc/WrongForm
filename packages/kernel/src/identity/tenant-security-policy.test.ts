@@ -58,7 +58,7 @@ test('stores an organization session override and restores the evolving installa
   const overridden = { ...policy, sessionTtlHours: 3 }
   const inherited = { ...policy, sessionTtlInherited: true }
   const query = vi.fn<SqlExecutor['query']>()
-  await expect(writeTenantSessionTtl({ query }, scope, '1', 13, 12)).rejects.toMatchObject({ code: 'validation.tenant_policy_ttl' })
+  expect(() => writeTenantSessionTtl({ query }, scope, '1', 13, 12)).toThrow(expect.objectContaining({ code: 'validation.tenant_policy_ttl' }))
   expect(query).not.toHaveBeenCalled()
 
   query.mockResolvedValueOnce([{ policy: inherited, revision: '1' }])
