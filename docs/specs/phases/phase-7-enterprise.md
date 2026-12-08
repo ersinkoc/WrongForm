@@ -700,11 +700,11 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yetkili yönetici 1–525.600 dakika aralığındaki süreyi güncel ETag ile ayarlar veya kapatır. Toplam oturum süresi ve diğer kuruluş politikaları korunur. Arayüz varsayılan kapalı durumu ve etkin dakikayı gösterir.
 
 ### P7-T05z — Hesabın mevcut yerel parolasını yenile
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T05a, P7-T05d
 - Referans: §2.2, 07 API, ADR 0950
 - Dosyalar: hesap kimlik hizmeti, HTTP ucu ve PostgreSQL testi
-- Kabul kriterleri: MFA beklemeyen genel oturum ve mevcut parola gerekir. Yeni parola etkin üyeliklerin en uzun asgari sınırını karşılar. Başarı güncel oturumu korur ve sır içermeyen denetim kaydı üretir. Kuruluşa bağlı birleşik oturum hesap parolası değiştiremez.
+- Kabul kriterleri: MFA beklemeyen genel oturum ve mevcut parola gerekir. Yeni parola etkin üyeliklerin en uzun asgari sınırını karşılar. Başarı güncel oturumu korur ve sır içermeyen denetim kaydı üretir. Kuruluşa bağlı birleşik oturum hesap parolası değiştiremez. Aynı mevcut parolayla eşzamanlı iki istekten yalnız biri güncelleme yapar.
 
 ### P7-T05za — Yerel ihlal listesiyle yeni parolayı denetle
 - [?] Durum

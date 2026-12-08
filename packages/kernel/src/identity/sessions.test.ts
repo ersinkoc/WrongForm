@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { expect, test, vi } from 'vitest'
 import type { DatabasePools, SqlExecutor } from '../db/pools.js'
 import { newId } from '../ids.js'
+import { hashPassword, verifyPasswordHash } from './passwords.js'
 import { createIdentitySessions } from './sessions.js'
 
 const userId = newId('usr')
@@ -207,4 +208,68 @@ test('locks the account before remotely revoking a session and audits only a sta
   query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row]).mockResolvedValueOnce([])
   await expect(sessions.revokeOwnSession(session, id)).resolves.toBeUndefined()
   expect(query.mock.lastCall?.[1]).toEqual([userId, sessionId, id])
+})
+
+test('reports password settings only for a verified general session and follows the current account policy', async () => {
+  const { sessions, query } = fixture()
+  const token = randomBytes(32).toString('base64url')
+  await expect(sessions.passwordStatus('invalid')).resolves.toBeNull()
+  expect(query).not.toHaveBeenCalled()
+  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([{ ...row, mfa_required: true }])
+  await expect(sessions.passwordStatus(token)).resolves.toBeNull()
+  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row]).mockResolvedValueOnce([])
+  await expect(sessions.passwordStatus(token)).resolves.toBeNull()
+  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([{ hasPassword: true }]).mockResolvedValueOnce([{ minLength: 12, requiresBreachList: true }])
+  await expect(sessions.passwordStatus(token)).resolves.toEqual({ available: false, minLength: 12 })
+  expect(query.mock.lastCall?.[1]).toEqual([userId])
+  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([{ hasPassword: true }]).mockResolvedValueOnce([{ minLength: 18, requiresBreachList: false }])
+  await expect(sessions.passwordStatus(token)).resolves.toEqual({ available: true, minLength: 18 })
+})
+
+test('updates the password only with current proof and stores a hash and a secret-free audit record', async () => {
+  const { sessions, query } = fixture()
+  const currentPassword = 'Fixture current password'
+  const newPassword = 'Fixture new password'
+  const stored = await hashPassword(currentPassword)
+  query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([row])
+  const proof = await sessions.issue(userId, { mfaSatisfied: false })
+  query.mockClear()
+
+  await expect(sessions.changePassword({ ...proof, csrfToken: 'invalid' }, { currentPassword, newPassword }))
+    .rejects.toMatchObject({ code: 'auth.csrf_invalid' })
+  expect(query).not.toHaveBeenCalled()
+  query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([{ id: sessionId }])
+    .mockResolvedValueOnce([{ ...row, mfa_required: true }])
+  await expect(sessions.changePassword(proof, { currentPassword, newPassword })).rejects.toMatchObject({ code: 'auth.unauthenticated' })
+
+  function prepareAccount() {
+    query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row])
+      .mockResolvedValueOnce([{ password_hash: stored }])
+  }
+  prepareAccount()
+  await expect(sessions.changePassword(proof, { currentPassword: 'Invalid fixture password', newPassword }))
+    .rejects.toMatchObject({ code: 'validation.current_password' })
+  prepareAccount()
+  query.mockResolvedValueOnce([{ minLength: 12, requiresBreachList: true }])
+  await expect(sessions.changePassword(proof, { currentPassword, newPassword }))
+    .rejects.toMatchObject({ code: 'validation.password_policy_unavailable' })
+  prepareAccount()
+  query.mockResolvedValueOnce([{ minLength: 30, requiresBreachList: false }])
+  await expect(sessions.changePassword(proof, { currentPassword, newPassword }))
+    .rejects.toMatchObject({ code: 'validation.password_too_short' })
+  expect(query.mock.calls.some(([sql]) => sql.includes('SET password_hash'))).toBe(false)
+
+  prepareAccount()
+  query.mockResolvedValueOnce([{ minLength: 12, requiresBreachList: false }]).mockResolvedValueOnce([]).mockResolvedValueOnce([])
+  await sessions.changePassword(proof, { currentPassword, newPassword })
+  const [id, encoded] = query.mock.calls.at(-2)?.[1] ?? []
+  expect(id).toBe(userId)
+  expect(typeof encoded).toBe('string')
+  if (typeof encoded !== 'string') throw new Error('Expected a stored password hash')
+  await expect(verifyPasswordHash(newPassword, encoded)).resolves.toBe(true)
+  expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([
+    null, null, null, { type: 'user', id: userId }, 'auth.password.changed', 'user', userId, {},
+  ])
 })

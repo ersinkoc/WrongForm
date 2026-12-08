@@ -11,7 +11,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('changes an existing pa
     const { database, tenantId, roleId } = await seedRealtimeForm(pool, masterKey)
     const email = 'password-owner@example.test'
     const previous = 'Synthetic previous password!'
-    const next = 'Adequately long synthetic next password!'
+    const candidates = ['Adequately long synthetic next password!', 'Another long synthetic next password!'] as const
     const { id } = await createFirstPlatformAdmin(pool, { email, name: 'Password test', password: previous })
     await pool.query(`INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status)
       VALUES ($1,$2,$3,$4,'active')`, [newId('mem'), tenantId, id, roleId])
@@ -39,14 +39,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('changes an existing pa
       app.fetch(new Request(address, { method: 'POST', headers: { cookie, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' },
         body: JSON.stringify({ currentPassword, newPassword }) }))
     expect(await (await get()).json()).toEqual({ available: true, minLength: 20 })
-    expect((await change(previous, next, 'invalid')).status).toBe(403)
-    expect((await change('wrong synthetic password', next)).status).toBe(422)
+    expect((await change(previous, candidates[0], 'invalid')).status).toBe(403)
+    expect((await change('wrong synthetic password', candidates[0])).status).toBe(422)
     expect((await change(previous, 'short password')).status).toBe(422)
-    const changed = await change(previous, next)
-    expect(changed.status, await changed.text()).toBe(204)
+    const [first, second] = await Promise.all([change(previous, candidates[0]), change(previous, candidates[1])])
+    expect([first.status, second.status].sort()).toEqual([204, 422])
+    const next = candidates[first.status === 204 ? 0 : 1]
+    const rejected = candidates[first.status === 204 ? 1 : 0]
     expect(await sessions.verify(session.token)).toMatchObject({ id: session.id, userId: id })
     const login = createPasswordVerifier(database)
     expect(await login.verify({ email, password: previous })).toBeNull()
+    expect(await login.verify({ email, password: rejected })).toBeNull()
     expect(await login.verify({ email, password: next })).toBe(id)
     const [existing] = await pool.query(`UPDATE core.users u SET password_hash = (
       SELECT password_hash FROM core.users WHERE id = $1
