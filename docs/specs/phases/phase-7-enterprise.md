@@ -1079,7 +1079,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Kuruluş yöneticisi geçerli ETag ile sınır içinde pozitif gün sayısı kaydeder veya ayarı kapatır. Eşzamanlı düzenleme mevcut değeri korur. Denetim kaydı önceki ve yeni sayıyı taşır. Mobil ekranda ayar, gün sınırı ve kayıt durumu okunabilir.
 
 ### P7-T10 — Tenant script'leri
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: Faz 6
 - Referans: §2.6, `01 §9`, `03 §4` (tenant_scripts)
 - Dosyalar: `packages/script-sandbox/*`, `apps/runtime/src/sandbox-loader.ts`, `apps/admin/src/pages/settings/scripts/*`, engine ve workflow entegrasyonu
@@ -1296,7 +1296,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yetkili kullanıcı yalnız kuruluşunun etkin dışa aktarım betiğini seçebilir. Seçim isteğe bağlıdır. Betik kaynağı yayımlanmaz. Seçilen betik kullanımdan kalkarsa kullanıcı yeni seçim yapar. Hatalı dönüşüm dışa aktarım geçmişinde anlaşılır biçimde görünür.
 
 ### P7-T10za — İş akışı koşulunda sabit kuruluş betiğini çalıştır
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10f, Faz 6 çıkış kapısı
 - Referans: §2.6, Faz 6 iş akışı, 03 iş akışı modeli, ADR 0947
 - Dosyalar: iş akışı yayını, koşul çalışma ortamı, migration ve PostgreSQL testi
@@ -1537,7 +1537,7 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Kabul kriterleri: Denemeler ve yeniden teslimatın kaynak kimliği aynı kuruluşa ait teslimat dizinine başvurur. Her kısıt ayrı hazırlanır ve doğrulanır. Mevcut kısıtlar kesime kadar sürer ve uygulama dizine doğrudan erişemez.
 
 ### P7-T11if — Doğrulanan aylık webhook bölümlerini etkinleştir
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11ic, P7-T11id, P7-T11ie
 - Referans: §2.7, 03 §12, ADR 0948
 - Dosyalar: webhook geçiş yordamı, komut ve PostgreSQL testi
