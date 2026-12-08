@@ -466,6 +466,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: iş akışı konağı, sınıflandırma işçisi ve bütünleşme testi
 - Kabul kriterleri: Yalnız geçerli yayın etiketi akış sonucuna girer. Güncel sınıf tekrar model çağrısı yapmaz. İş sırasında kaynak değişir veya token kapanırsa eski sonuç uygulanmaz. Model hatası güvenli başarısızlık verir.
 
+### P6-T03r — Akış adımından ekip üyesine e-posta işi çıkar
+- [x] Durum
+- Bağımlılık: P6-T03o, P6-T07g, P6-T07h
+- Referans: §2.2, §2.5, §2.9 ve ADR 0792
+- Dosyalar: iş akışı konağı, üye SMTP işi, adım ayarları ve bütünleşme testi
+- Kabul kriterleri: Yalnız etkin ve uygun üyenin açık e-posta kanalı işi alır. İş kabulü ve adım sonucu atomiktir. İşçi güncel kapsamı doğrular. E-posta giriş gerektiren bağlantı taşır.
+
 ### P6-T04 — Görevler ve atama
 - [ ] Durum
 - Bağımlılık: P6-T03

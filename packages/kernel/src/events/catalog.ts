@@ -145,7 +145,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'core.workflow.classification_requested': v.strictObject({ runId: nonEmpty, tokenId: nonEmpty }),
   'core.workflow.member_digest_requested': v.strictObject({}),
   'core.workflow.member_email_requested': v.strictObject({ userId: nonEmpty,
-    notice: v.enum(['task_assigned', 'task_reminded', 'task_reassigned', 'task_escalated', 'run_failed']) }),
+    notice: v.enum(['task_assigned', 'task_reminded', 'task_reassigned', 'task_escalated', 'run_failed', 'workflow_notice']) }),
   'core.workflow.step_requested': v.strictObject({ tokenId: nonEmpty, stepId: nonEmpty, retry: workflowWorkRetrySchema.exactOptional() }),
   'core.workflow.timer_requested': v.strictObject({ tokenId: nonEmpty, name: nonEmpty, at: v.iso.datetime({ offset: true }), retry: workflowWorkRetrySchema.exactOptional() }),
   'workflow.published': v.strictObject({ formId: nonEmpty, version: versionSchema }),

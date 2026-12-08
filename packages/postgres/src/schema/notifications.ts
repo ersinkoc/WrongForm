@@ -37,12 +37,12 @@ export const workflowEmailDigestItems = core.table('workflow_email_digest_items'
   sourceEventId: text('source_event_id').primaryKey(),
   tenantId: text('tenant_id').notNull(),
   digestId: text('digest_id').notNull(),
-  notice: text('notice', { enum: ['task_assigned', 'task_reminded', 'task_reassigned', 'task_escalated', 'run_failed'] }).notNull(),
+  notice: text('notice', { enum: ['task_assigned', 'task_reminded', 'task_reassigned', 'task_escalated', 'run_failed', 'workflow_notice'] }).notNull(),
   subjectId: text('subject_id').notNull(),
 }, table => [
   foreignKey({ name: 'workflow_email_digest_items_tenant_id_digest_id_fkey', columns: [table.tenantId, table.digestId],
     foreignColumns: [workflowEmailDigests.tenantId, workflowEmailDigests.id] }),
-  check('workflow_email_digest_items_notice_check', sql`${table.notice} IN ('task_assigned', 'task_reminded', 'task_reassigned', 'task_escalated', 'run_failed')`),
+  check('workflow_email_digest_items_notice_check', sql`${table.notice} IN ('task_assigned', 'task_reminded', 'task_reassigned', 'task_escalated', 'run_failed', 'workflow_notice')`),
   index('workflow_email_digest_items_digest_idx').on(table.tenantId, table.digestId),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

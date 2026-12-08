@@ -7,7 +7,7 @@ import { validateWorkflowDefinition } from '@wrongform/workflow-engine'
 import type { WorkflowDefinition, WorkflowIssue, WorkflowStep, WorkflowStepAnalysis } from '@wrongform/workflow-engine'
 import { enabledFields, enabledFunctions, engineFields } from '../builder-catalog/contributions.js'
 import { workflowSummaryFields } from './action-summary.js'
-import { workflowInAppNotifyConfig } from './notify-action.js'
+import { workflowMemberNotifyConfig } from './notify-action.js'
 
 type Form = v.infer<typeof formSchema>
 const names = v.array(v.string().min(1))
@@ -106,8 +106,8 @@ export function checkWorkflowPublication(workflow: WorkflowDefinition, form: For
     if (step.type === 'workflow-core-steps/ai-classify' && !classificationLabels.length) {
       diagnostics.push({ code: 'workflow.classification_labels_required', path: ['steps', step.id, 'config'] })
     }
-    if (step.type === 'workflow-core-steps/notify' && !workflowInAppNotifyConfig.safeParse(step.config).success) {
-      diagnostics.push({ code: 'workflow.in_app_recipients_required', path: ['steps', step.id, 'config', 'recipients'] })
+    if (step.type === 'workflow-core-steps/notify' && !workflowMemberNotifyConfig.safeParse(step.config).success) {
+      diagnostics.push({ code: 'workflow.member_recipients_required', path: ['steps', step.id, 'config', 'recipients'] })
     }
     if (step.type !== 'workflow-core-steps/approval') continue
     const keys = workflowActionSummaryKeysSchema.safeParse(step.config.summaryKeys).data ?? []

@@ -1,6 +1,6 @@
-import { createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createWorkflowRuntime, notifyWorkflowMembers } from '@wrongform/server'
-import { expect, test } from 'vitest'
+import { createWrongformKernel, emptySchema, EventProcessor, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createFormEmailRenderer, createWorkflowRuntime, notifyWorkflowMembers, registerWorkflowMemberEmail } from '@wrongform/server'
+import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -11,6 +11,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('records one notice for
     const [existing] = await pool.query('SELECT user_id AS id FROM core.memberships WHERE tenant_id = $1 AND role_id = $2', [tenantId, roleId])
     if (typeof existing?.id !== 'string') expect.unreachable('Expected fixture member')
     const userId = existing.id
+    await pool.query(`UPDATE core.users SET preferences = '{"workflowEmail":true}' WHERE id = $1`, [userId])
     const muted = newId('usr')
     const responseId = newId('sub')
     const versionId = newId('fv')
@@ -41,10 +42,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('records one notice for
     const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
     try {
       const outbox = kernel.events.outbox ?? expect.unreachable('The runtime needs an outbox')
+      const send = vi.fn<Parameters<typeof registerWorkflowMemberEmail>[0]['send']>(async () => {})
+      const consumer = registerWorkflowMemberEmail({ consumers: kernel.events.consumers, publicUrl: 'https://forms.example.test',
+        render: await createFormEmailRenderer(), send })
+      const processor = new EventProcessor(outbox, kernel.events.consumers)
       const now = new Date().toISOString()
       const state = { tokens: [{ id: 'tok_1', stepId: 'st_notify', status: 'active', enteredAt: now }], history: [], forks: [], vars: {}, entries: 1 }
       let acceptedRun: string | undefined
-      for (const [mode, expected] of [['eligible', 'sent'], ['muted', 'failed'], ['external', 'failed']] as const) {
+      for (const [mode, expected] of [['eligible', 'sent'], ['muted', 'failed'], ['external', 'failed'], ['email', 'sent'], ['email-disabled', 'failed']] as const) {
         const runId = newId('wfr')
         await pool.query(`
           INSERT INTO core.workflow_runs (id, tenant_id, workflow_id, workflow_version, submission_id, trigger_key, status, state)
@@ -54,9 +59,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('records one notice for
           outbox, registries: kernel.registries, assign: async () => [],
           async invoke(input) {
             const sent = await notifyWorkflowMembers(input, () => undefined, {
-              channel: 'in-app', template: 'workflow',
+              channel: mode === 'email' || mode === 'email-disabled' ? 'email' : 'in-app', template: 'workflow',
               recipients: mode === 'eligible' ? [{ kind: 'user', userId }, { kind: 'user', userId }, { kind: 'user', userId: muted }]
-                : mode === 'muted' ? [{ kind: 'user', userId: muted }] : [{ kind: 'email', email: 'outside@example.test' }],
+                : mode === 'muted' || mode === 'email-disabled' ? [{ kind: 'user', userId: muted }]
+                  : mode === 'email' ? [{ kind: 'user', userId }, { kind: 'user', userId: muted }] : [{ kind: 'email', email: 'outside@example.test' }],
             })
             return { complete: { outcome: sent ? 'sent' : 'failed' } }
           },
@@ -70,6 +76,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('records one notice for
         `, [tenantId, runId])).toEqual([{ result: expected }])
         if (mode === 'eligible') acceptedRun = runId
       }
+      const mail = await pool.query(`SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'core.workflow.member_email_requested'`, [tenantId])
+      expect(mail).toHaveLength(1)
+      expect(JSON.stringify(mail[0]?.payload)).not.toContain('not in notification')
+      expect(await processor.consume(consumer.id, mail[0]?.payload)).toBe('consumed')
+      expect(await processor.consume(consumer.id, mail[0]?.payload)).toBe('duplicate')
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(send.mock.calls[0]?.[1]).toMatchObject({ template: 'workflow-member', data: {}, content: {
+        subject: 'A workflow shared a response with you',
+        text: expect.stringContaining('/submissions?response=' + responseId + '&organization=' + tenantId),
+      } })
       expect(await pool.query('SELECT user_id AS "userId", kind, data FROM core.notifications WHERE tenant_id = $1', [tenantId]))
         .toEqual([{ userId, kind: 'workflow_notice', data: { runId: acceptedRun, submissionId: responseId, formId } }])
     } finally { await kernel.stop() }

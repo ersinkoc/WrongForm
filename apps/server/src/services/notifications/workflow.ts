@@ -40,20 +40,25 @@ export async function writeInAppNotification(tx: SqlExecutor, { tenantId, kind, 
   return written.length
 }
 
-async function writeWorkflowNotification(tx: OutboxTransaction, notification: Notification, ids: readonly string[], includeMail: boolean) {
-  await writeInAppNotification(tx, notification, ids)
-  const { tenantId, kind, target } = notification
-  if (!includeMail || !ids.length || kind === 'note_mentioned' || kind === 'workflow_notice') return
+export async function queueWorkflowMemberEmail(tx: OutboxTransaction, { tenantId, kind, target }: Pick<Notification, 'tenantId' | 'kind' | 'target'>,
+  ids: readonly string[]) {
+  if (!ids.length || kind === 'note_mentioned') return 0
+  const subject = 'taskId' in target ? { type: 'workflow_task', id: target.taskId }
+    : 'runId' in target ? { type: 'workflow_run', id: target.runId } : undefined
+  if (!subject) return 0
   const recipients = await tx.query(`
     SELECT user_id AS id FROM core.tenant_member_directory
     WHERE tenant_id = $1 AND user_id = ANY($2::text[]) AND status = 'active' AND user_active AND workflow_email
   `, [tenantId, ids])
-  const subject = 'taskId' in target ? { type: 'workflow_task', id: target.taskId }
-    : 'runId' in target ? { type: 'workflow_run', id: target.runId } : undefined
-  if (!subject) return
   for (const { id } of recipients) {
     await tx.emit('core.workflow.member_email_requested', { userId: v.string().parse(id), notice: kind }, { subject })
   }
+  return recipients.length
+}
+
+async function writeWorkflowNotification(tx: OutboxTransaction, notification: Notification, ids: readonly string[], includeMail: boolean) {
+  await writeInAppNotification(tx, notification, ids)
+  if (includeMail) await queueWorkflowMemberEmail(tx, notification, ids)
 }
 
 export function registerWorkflowNotifications(consumers: EventConsumers, includeMail = false): void {

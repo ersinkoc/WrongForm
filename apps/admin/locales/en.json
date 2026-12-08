@@ -2189,7 +2189,7 @@
   "workflows.completionStatus": "Response status after the workflow",
   "workflows.keepResponseStatus": "Keep current status",
   "workflows.issue.classificationLabelsRequired": "Publish classification labels for this form first.",
-  "workflows.issue.inAppRecipientsRequired": "Choose organization members for an in-app notification.",
+  "workflows.issue.inAppRecipientsRequired": "Choose organization members for this notification.",
   "workflows.issue.webhookFieldUnavailable": "Choose available non-sensitive fields for the webhook.",
   "workflows.issue.registeredWebhookRequired": "Select an active webhook registered for this form.",
   "workflows.issue.invalidEndStatus": "Choose an existing response status for this outcome.",

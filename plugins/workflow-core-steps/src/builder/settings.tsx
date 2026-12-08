@@ -196,9 +196,9 @@ export const settings = {
   'set-values': inspector(({ config, fields }, t, edit) =>
     <ExpressionMap label={t('Field values', 'Alan değerleri')} value={config.values} change={value => edit('values', value)} options={fields} t={t} />),
   notify: inspector((props, t, edit) => <>
-    {props.config.channel !== 'in-app' && <Button variant="secondary" onClick={() => props.onChange({
-      channel: 'in-app', template: 'workflow', recipients: props.config.recipients,
-    })}>{t('Use in-app notifications', 'Uygulama içi bildirimleri kullan')}</Button>}
+    <ChoiceField label={t('Delivery channel', 'Gönderim kanalı')} value={props.config.channel}
+      options={[choice('in-app', t('In-app notification', 'Uygulama bildirimi')), choice('email', t('Email', 'E-posta'))]}
+      change={channel => props.onChange({ channel, template: 'workflow', recipients: props.config.recipients })} />
     <AssigneesField label={t('Notify teammates', 'Ekip üyelerine bildir')} value={props.config.recipients}
       change={value => edit('recipients', value)} t={t} directory={props} membersOnly />
   </>),

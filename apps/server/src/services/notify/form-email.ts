@@ -29,7 +29,7 @@ const input = v.discriminatedUnion('template', [
   v.strictObject({ ...commonFields, template: v.literal('export-ready'), inboxUrl: publicUrl }),
   v.strictObject({ ...commonFields, template: v.literal('workflow-digest'), inboxUrl: publicUrl, count: v.number().int().positive() }),
   v.strictObject({ ...commonFields, template: v.literal('workflow-member'), inboxUrl: publicUrl,
-    notice: v.enum(['task_assigned', 'task_reminded', 'task_reassigned', 'task_escalated', 'run_failed']) }),
+    notice: v.enum(['task_assigned', 'task_reminded', 'task_reassigned', 'task_escalated', 'run_failed', 'workflow_notice']) }),
   v.strictObject({ ...commonFields, template: v.literal('workflow-approval'), number: numberedFields.number, actionUrl: publicUrl,
     decisions: v.array(workflowActionDecisionSchema).min(1).max(3) }),
 ])
@@ -48,6 +48,7 @@ const memberNotice = {
     task_reassigned: 'A workflow task was transferred to you',
     task_escalated: 'A workflow task was escalated to you',
     run_failed: 'A workflow needs attention',
+    workflow_notice: 'A workflow shared a response with you',
   },
   tr: {
     task_assigned: 'Sana bir akış görevi atandı',
@@ -55,6 +56,7 @@ const memberNotice = {
     task_reassigned: 'Bir akış görevi sana devredildi',
     task_escalated: 'Süresi yaklaşan bir akış görevi sana yönlendirildi',
     run_failed: 'Bir iş akışı inceleme bekliyor',
+    workflow_notice: 'Bir iş akışı seninle yanıt paylaştı',
   },
 } as const
 type Assets = { readonly subject: string; readonly text: string; readonly html: string }

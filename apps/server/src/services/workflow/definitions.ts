@@ -207,6 +207,9 @@ export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel & 
         if (!can(scope.permissions, 'ai:use')) throw new WfError('auth.forbidden', 'AI permission is required in this organization')
       }
       for (const step of Object.values(checked.data.steps)) {
+        if (step.type === 'workflow-core-steps/notify' && step.config.channel === 'email') {
+          requireFormPermission(scope, 'submissions:read', form.workspaceId)
+        }
         if (step.type !== 'workflow-core-steps/webhook') continue
         requireFormPermission(scope, 'submissions:read', form.workspaceId)
         if (!can(scope.permissions, 'webhooks:manage')) throw new WfError('auth.forbidden', 'Webhook management permission is required')

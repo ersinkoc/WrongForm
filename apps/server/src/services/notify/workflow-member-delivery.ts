@@ -6,7 +6,7 @@ import { eligibleSubmissionMembers } from '../submissions/assignees.js'
 import type { createFormEmailRenderer } from './form-email.js'
 import type { FormEmailSender } from './form-email-delivery.js'
 
-const noticeKind = v.enum(['task_assigned', 'task_reminded', 'task_reassigned', 'task_escalated', 'run_failed'])
+const noticeKind = v.enum(['task_assigned', 'task_reminded', 'task_reassigned', 'task_escalated', 'run_failed', 'workflow_notice'])
 const user = v.string().regex(/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const request = v.strictObject({ userId: user, notice: noticeKind })
 const member = v.strictObject({
@@ -27,9 +27,9 @@ export function registerWorkflowMemberEmail({ consumers, publicUrl, render, send
     const { tenantId, subject } = event
     if (!tenantId) return
     const { userId, notice } = request.parse(event.data)
-    const failure = notice === 'run_failed'
-    if (subject.type !== (failure ? 'workflow_run' : 'workflow_task')) return
-    const eligible = await loadMemberWorkflowEmail(transaction, tenantId, userId, subject.id, failure)
+    const workflow = notice === 'run_failed' || notice === 'workflow_notice'
+    if (subject.type !== (workflow ? 'workflow_run' : 'workflow_task')) return
+    const eligible = await loadMemberWorkflowEmail(transaction, tenantId, userId, subject.id, notice)
     if (!eligible) return
     const { recipient, locale, settings, brandName, formId, submissionId, dailyDigest } = eligible
     if (dailyDigest) {
@@ -43,14 +43,17 @@ export function registerWorkflowMemberEmail({ consumers, publicUrl, render, send
     const inbox = new URL('/admin/forms/' + encodeURIComponent(formId) + '/submissions', origin)
     inbox.searchParams.set('response', submissionId)
     inbox.searchParams.set('organization', tenantId)
-    if (!failure) inbox.searchParams.set('task', subject.id)
+    if (!workflow) inbox.searchParams.set('task', subject.id)
     const content = render({ template: 'workflow-member', formTitle: brandName, inboxUrl: inbox.href, brand, locale, notice })
     signal.throwIfAborted()
     await send({ transaction, tenantId, signal }, { template: 'workflow-member', locale, to: recipient, data: {}, content })
   })
 }
 
-async function loadMemberWorkflowEmail(transaction: SqlExecutor, tenantId: string, userId: string, subjectId: string, failure: boolean) {
+async function loadMemberWorkflowEmail(transaction: SqlExecutor, tenantId: string, userId: string, subjectId: string,
+  notice: v.infer<typeof noticeKind>) {
+  const failure = notice === 'run_failed'
+  const workflow = notice === 'workflow_notice'
   const [row] = await transaction.query(`
     SELECT member.email AS recipient, member.locale, tenant.settings, tenant.name AS "brandName", member.workflow_daily_digest AS "dailyDigest",
       f.id AS "formId", f.workspace_id AS "workspaceId", response.id AS "submissionId"
@@ -63,19 +66,20 @@ async function loadMemberWorkflowEmail(transaction: SqlExecutor, tenantId: strin
     JOIN core.tenants tenant ON tenant.id = r.tenant_id AND tenant.status = 'active'
     JOIN core.tenant_member_directory member ON member.tenant_id = r.tenant_id AND member.user_id = $3
       AND member.status = 'active' AND member.user_active AND member.workflow_email
-    LEFT JOIN core.workflow_tasks task ON NOT $4::boolean AND task.tenant_id = r.tenant_id AND task.run_id = r.id AND task.id = $2
+    LEFT JOIN core.workflow_tasks task ON NOT $4::boolean AND NOT $5::boolean AND task.tenant_id = r.tenant_id AND task.run_id = r.id AND task.id = $2
     WHERE r.tenant_id = $1 AND (
       ($4 AND r.id = $2 AND r.status = 'failed' AND (
         version.published_by = member.user_id OR EXISTS (SELECT 1 FROM core.api_keys key
           WHERE key.tenant_id = r.tenant_id AND key.id = version.published_by AND key.created_by = member.user_id
             AND key.revoked_at IS NULL AND (key.expires_at IS NULL OR key.expires_at > statement_timestamp()))
       ))
-      OR (NOT $4 AND r.status IN ('running','waiting') AND task.status = 'open'
+      OR ($5 AND r.id = $2 AND r.status IN ('running','waiting','completed','failed'))
+      OR (NOT $4 AND NOT $5 AND r.status IN ('running','waiting') AND task.status = 'open'
         AND (task.due_at IS NULL OR task.due_at > statement_timestamp())
         AND ((task.assignee_type = 'user' AND task.assignee_id = member.user_id)
           OR (task.assignee_type = 'role' AND task.assignee_id = member.role_id)))
     )
-  `, [tenantId, subjectId, userId, failure])
+  `, [tenantId, subjectId, userId, failure, workflow])
   if (!row) return
   const source = member.parse(row)
   const eligible = await eligibleSubmissionMembers(transaction, tenantId, source.workspaceId, {
@@ -127,7 +131,7 @@ export function registerWorkflowDigestDelivery({ consumers, publicUrl, render, s
     for (const raw of items) {
       signal.throwIfAborted()
       const { notice, subjectId } = digestItem.parse(raw)
-      const entry = await loadMemberWorkflowEmail(transaction, tenantId, userId, subjectId, notice === 'run_failed')
+      const entry = await loadMemberWorkflowEmail(transaction, tenantId, userId, subjectId, notice)
       if (!entry?.dailyDigest) continue
       recipient ??= entry
       count += 1

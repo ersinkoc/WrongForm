@@ -7,7 +7,7 @@ import type { WorkflowDocumentAction } from './document-action.js'
 import type { InvokeWorkflowStep } from './runtime.js'
 import { writeWorkflowResponseMetadata } from './response-metadata.js'
 import { planWorkflowWebhook, registeredWebhookConfig } from './webhook-action.js'
-import { notifyWorkflowMembers, workflowInAppNotifyConfig } from './notify-action.js'
+import { notifyWorkflowMembers, workflowMemberNotifyConfig } from './notify-action.js'
 import { planWorkflowClassification } from './classification-action.js'
 
 const internalStepTypes = new Set([
@@ -34,7 +34,7 @@ export function canRunWorkflow(definition: WorkflowDefinition): boolean {
     if (step.type === 'workflow-core-steps/approval') return memberApproval.safeParse(step.config).success
     if (step.type === 'workflow-core-steps/review') return verifiedReview.safeParse(step.config).success
     if (step.type === 'workflow-core-steps/task') return memberTask.safeParse(step.config).success
-    if (step.type === 'workflow-core-steps/notify') return workflowInAppNotifyConfig.safeParse(step.config).success
+    if (step.type === 'workflow-core-steps/notify') return workflowMemberNotifyConfig.safeParse(step.config).success
     if (step.type === 'workflow-core-steps/webhook') return registeredWebhookConfig.safeParse(step.config).success
     return internalStepTypes.has(step.type)
   })

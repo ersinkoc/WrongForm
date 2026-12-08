@@ -706,6 +706,31 @@ try {
     }, { timeout: 15_000 }).toBe(true)
     await page.getByRole('button', { name: /^Notifications/u }).click()
     await expect(page.getByRole('link', { name: 'A workflow shared a response with you', exact: true })).toBeVisible()
+    if (mailbox) {
+      step = 'run a notice step that emails an opted-in teammate'
+      const mailWorkflow = await post('/api/v1/forms/' + form.id + '/workflows', { name: 'Email reviewers fixture' })
+      const mailWorkflowPath = '/api/v1/forms/' + form.id + '/workflows/' + mailWorkflow.id
+      const savedMail = await page.request.get(new URL(mailWorkflowPath, origin).href)
+      const updatedMail = await page.request.put(new URL(mailWorkflowPath, origin).href, {
+        data: { name: 'Email reviewers fixture', draft: {
+          version: 1, start: 'st_notify', trigger: { kind: 'manual' },
+          steps: { st_notify: { id: 'st_notify', name: { en: 'Email reviewers' }, type: 'workflow-core-steps/notify',
+            config: { channel: 'email', template: 'workflow', recipients: [{ kind: 'user', userId: profile.user.id }] },
+            transitions: [{ on: '*', to: '$end' }] } }, settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } },
+        } }, headers: { 'X-WF-CSRF': csrf, 'If-Match': savedMail.headers().etag },
+      })
+      expect(updatedMail.status()).toBe(200)
+      await post(mailWorkflowPath + '/publish', {}, { 'If-Match': updatedMail.headers().etag })
+      await post(responsePath + '/workflow-runs', { workflowId: mailWorkflow.id })
+      await expect.poll(async () => {
+        const { messages } = await (await fetch(new URL('/api/v1/messages', mailbox), { signal: AbortSignal.timeout(3_000) })).json()
+        const note = messages.find(message => message.Subject === 'A workflow shared a response with you')
+        if (!note) return false
+        const { Text } = await (await fetch(new URL('/api/v1/message/' + encodeURIComponent(note.ID), mailbox), { signal: AbortSignal.timeout(3_000) })).json()
+        expect(Text).not.toContain('Fixture response')
+        return Text.includes('/submissions?response=' + receipt.submissionId + '&organization=' + tenant.id)
+      }, { timeout: 20_000 }).toBe(true)
+    }
     step = 'validate that classification uses published form labels'
     const classificationWorkflow = await post('/api/v1/forms/' + form.id + '/workflows', { name: 'Classification label validation' })
     const classificationPath = '/api/v1/forms/' + form.id + '/workflows/' + classificationWorkflow.id
