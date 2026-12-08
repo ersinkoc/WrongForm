@@ -1259,7 +1259,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yalnız yetkili form oturumunun veya düzenleme bağlantısının özgün yayındaki sabit doğrulayıcıları taşınır. Tarayıcı sonucu sunucuyla aynıdır. İlk HTML kaynak taşımaz. Betiksiz form veya başka kuruluşa ait kaynak için WASM izni açılmaz.
 
 ### P7-T10v — Yönetim önizlemesinde kuruluş doğrulayıcısını çalıştır
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10pd, P7-T10u
 - Referans: §2.6, 07 API, ADR 0914, ADR 0929 ve ADR 0930
 - Dosyalar: yetkili önizleme ve düzenleme kaynak uçları, yönetim runtime kaydı ve Chromium testleri
