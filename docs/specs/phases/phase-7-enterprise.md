@@ -1388,14 +1388,14 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Kabul kriterleri: Kopya kalıcı imleçten devam eder. Satır, teslim durumu, kimlik veya varsayılan bölüm farklıysa geçişe hazır sayılmaz. Tanılama yalnız sayıları döndürür.
 
 ### P7-T11fd — Outbox'ı doğrulanmış bölümlere geçir
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11fc
 - Referans: §2.7, 03 §12, ADR 0934
 - Dosyalar: kısa kesim işlemi, gönderici ve PostgreSQL testi
 - Kabul kriterleri: Geçiş tek işlemde tamamlanır veya etkin tablo aynı kalır. Dağıtıcı bekleyen olayı normal şekilde işler. Küresel olay kimliği tüm aylarda tekildir. Önceki kopya özel kalır ve yeni yazımları aynı işlemde alır.
 
 ### P7-T11g — Denetim kaydının bölümden bağımsız kimliğini hazırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11a, P7-T08
 - Referans: §2.4, §2.7, 03 §12, ADR 0935
 - Dosyalar: çekirdek kimlik migration'ı, Drizzle modeli ve PostgreSQL testi
