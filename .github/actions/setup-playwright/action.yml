@@ -1,0 +1,33 @@
+name: Prepare Playwright browsers
+description: Install pinned browsers and add system packages when a browser cannot launch
+inputs:
+  browsers:
+    description: Space-separated Playwright browser names
+    default: chromium
+runs:
+  using: composite
+  steps:
+    - name: Install browsers and check runner libraries
+      shell: bash
+      env:
+        WRONGFORM_PLAYWRIGHT_BROWSERS: ${{ inputs.browsers }}
+      run: |
+        read -r -a browsers <<< "$WRONGFORM_PLAYWRIGHT_BROWSERS"
+        pnpm exec playwright install "${browsers[@]}"
+
+        launch_browser() {
+          node --input-type=module -e '
+            import { chromium, firefox, webkit } from "@playwright/test";
+            const engine = { chromium, firefox, webkit }[process.argv[1]];
+            await (await engine.launch()).close();
+          ' "$1"
+        }
+
+        unavailable=()
+        for browser in "${browsers[@]}"; do
+          if ! launch_browser "$browser"; then unavailable+=("$browser"); fi
+        done
+        if ((${#unavailable[@]})); then
+          pnpm exec playwright install-deps "${unavailable[@]}"
+          for browser in "${unavailable[@]}"; do launch_browser "$browser"; done
+        fi

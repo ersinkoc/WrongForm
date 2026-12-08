@@ -1577,6 +1577,7 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Dosyalar: `packages/engine/test/*`, `packages/engine/{package.json,tsconfig.json}`, `playwright.isomorphic.config.ts`, `package.json`, `tsconfig.json`, `tooling/codeguardian-rules/architecture.ts`, `.github/workflows/ci.yml`
 - İş: fast-check ile sabit tohumdan geçerli şemalar ve düzenleme dizileri üret. Node ile Playwright Chromium, Firefox ve WebKit'te başlangıç ve her düzenleme sonrasındaki `FormState` durumunu Map girdilerini de koruyarak karşılaştır. Bağımsız `pnpm test:isomorphic` komutunu CI'da çalıştır.
 - Kabul kriterleri: Aynı 5.000 senaryo üç tarayıcının her birinde Node ile eşleşir. Sapma halinde tohum ve senaryo indeksi görünür.
+- GitHub'da her tarayıcı kurulduktan sonra çalıştırılır. Sistem bağımlılıkları yalnız çalışmayan tarayıcılar için kurulur ve bu tarayıcılar yeniden açılır. İş zaman sınırı paket indirmelerini ve üç tarayıcıdaki karşılaştırmayı kapsar.
 
 ### P1-T25b — CI doğrulama ve dağıtım işleri
 

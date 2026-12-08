@@ -18,7 +18,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
-      - run: pnpm exec playwright install --with-deps chromium
+      - uses: ./.github/actions/setup-playwright
       - run: pnpm verify --maxWorkers=2
       - run: pnpm build
       - run: pnpm sdk:api:check
@@ -29,13 +29,15 @@ jobs:
   isomorphic:
     name: Isomorphic engine
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
-      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - uses: ./.github/actions/setup-playwright
+        with:
+          browsers: chromium firefox webkit
       - run: pnpm test:isomorphic
 
   postgres:
@@ -57,7 +59,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
-      - run: pnpm exec playwright install --with-deps chromium
+      - uses: ./.github/actions/setup-playwright
       - run: docker compose -f docker-compose.dev.yml up -d --wait postgres
       - name: Install PDF worker fonts and inspection tools
         run: |
@@ -142,13 +144,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
-      - name: Install Chromium and check runner libraries
-        run: |
-          pnpm exec playwright install chromium
-          if ! node --input-type=module -e 'import { chromium } from "@playwright/test"; await (await chromium.launch()).close()'; then
-            pnpm exec playwright install-deps chromium
-            node --input-type=module -e 'import { chromium } from "@playwright/test"; await (await chromium.launch()).close()'
-          fi
+      - uses: ./.github/actions/setup-playwright
       - run: deploy/smoke.sh --browser
       - run: deploy/smoke.sh --browser-smtp
       - run: pnpm exec turbo run build --filter=@wrongform/sdk
