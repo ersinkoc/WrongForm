@@ -157,6 +157,8 @@ Geçiş anahtarı doğrulama kanıtı kurulumun `core.passkey_challenges` tablos
 
 `core.sessions.primary_method` yeni girişlerde `password`, `magic-link` veya `passkey` yöntemini tutar. Yöntemi bilinmeyen önceki satırlar `NULL` kalır. İkinci faktör geçiş anahtarı yalnız parola veya e-posta bağlantısından sonra açılır. [ADR 0812](../adr/0812-passkey-second-factor.md).
 
+`core.oidc_login_states` kuruluş, sağlayıcı ve yapılandırma revizyonuna bağlı OIDC başlangıç kaydını saklar. State ve tarayıcı kanıtı özetlenir, PKCE doğrulayıcısı şifrelenir. Etkin kuruluşta tek kullanımlık geri çağrı en çok beş dakika geçerlidir. [ADR 0816](../adr/0816-oidc-browser-proof.md).
+
 Oturumun `active_tenant_id` seçimi yalnız aktif hedef tenant ve isteği yapan kullanıcıya ait aktif üyelik doğrulandığında yazılır. Tenant ve üyelik, hedef tenant'ın RLS kapsamındaki transaction'da okunur ve oturum güncellemesi boyunca paylaşımlı satır kilidi tutulur. Kendi üyeliklerini listeleme, doğrulanmış kullanıcı kimliğine göre daraltılan platform kimlik işlemidir. `0007_identity_memberships.sql` bu sorgu için aktif üyelikleri kullanıcı kimliğiyle indeksler.
 
 ## 4. Eklentiler, sırlar, konfigürasyon (Faz 1)

@@ -100,6 +100,9 @@ export { resolveInstallationPublicUrl } from './config/installation-public-url.j
 export * from './identity/magic-links.js'
 export { createOpaqueToken, digestOpaqueToken, opaqueTokenSchema } from './identity/session-tokens.js'
 export { createPasskeyChallenges } from './identity/passkey-challenges.js'
+export { federatedRoleMappingSchema, resolveFederatedRoleMapping } from './identity/federation-role-mapping.js'
+export type { FederatedRoleMapping } from './identity/federation-role-mapping.js'
+export { createOidcLoginStates, oidcStateTenant } from './identity/oidc-login-states.js'
 export type { PasskeyChallengeScope } from './identity/passkey-challenges.js'
 export { findPasskeyCredential, listPasskeyAuthenticatorIds, listPasskeyCredentials, recordPasskeyUse,
   registerPasskeyCredential, revokePasskeyCredential } from './identity/passkey-credentials.js'

@@ -32,6 +32,8 @@ interface RoleMapping {
 }
 ```
 
+Rol kuralları yapılandırma sırasıyla uygulanır. Claim tek metin, grup üyeliği metin dizisidir. İzin başlıkları yerel izin kataloğundan doğrulanır. İlk eşleşme rol ve çalışma alanı izinlerini verir. Bkz. [ADR 0815](../../adr/0815-federated-role-mapping.md).
+
 **SCIM 2.0 (`auth-scim`):** `/api/v1/plugins/auth-scim/v2/Users`, `/Groups` (RFC 7643/7644: list + filter `userName eq`, get, create, replace, patch, delete → üyelik `removed`). Kimlik: tenant'a özel SCIM bearer token. Gruplar `RoleMapping` kurallarıyla rollere bağlanır.
 
 **Domain sahiplenme:** tenant e-posta domain'i doğrular (DNS TXT); sahiplenilen domain'deki kullanıcılar için "SSO zorunlu" politikası uygulanabilir ve şifreli giriş kapanır.
@@ -133,6 +135,20 @@ core.legal_holds (
 - Dosyalar: `plugins/auth-oidc/*`, `apps/server/src/services/identity/{jit,role-mapping}.ts`
 - İş: sağlayıcı config'i, akış, JIT, rol eşleme, giriş ekranı entegrasyonu.
 - Kabul kriterleri: Test IdP (Keycloak container) ile E2E; grup değişikliği bir sonraki girişte role yansır.
+
+### P7-T01a — Birleşik kimlik rol eşlemesini doğrula
+- [x] Durum
+- Bağımlılık: Faz 6 çıkış kapısı
+- Referans: §2.1, ADR 0815
+- Dosyalar: çekirdek kimlik eşleme şeması ve birim testi
+- Kabul kriterleri: Claim ve grup kuralları tam eşleşmeyle ve yapılandırma sırasıyla çalışır. Bilinmeyen izin ve yinelenen kural reddedilir. Varsayılan rol açıkça verilirse kullanılır.
+
+### P7-T01b — OIDC geri çağrısını tarayıcı ve sağlayıcı kapsamına bağla
+- [x] Durum
+- Bağımlılık: Faz 6 çıkış kapısı
+- Referans: §2.1, 03 kimlik modeli, ADR 0816
+- Dosyalar: çekirdek kimlik kanıtı, PostgreSQL migration ve kapsam testi
+- Kabul kriterleri: State, nonce ve PKCE her girişte yeniden üretilir. Yalnız aynı tarayıcı, kuruluş ve sağlayıcı revizyonu doğru kanıtı bir kez tüketebilir. Süresi dolan kanıt ve harici dönüş yolu reddedilir.
 
 ### P7-T02 — `auth-saml`
 - [ ] Durum

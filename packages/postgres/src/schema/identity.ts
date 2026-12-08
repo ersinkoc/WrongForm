@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { bigint, boolean, check, foreignKey, index, inet, text, unique } from 'drizzle-orm/pg-core'
+import { bigint, boolean, check, foreignKey, index, inet, integer, text, unique } from 'drizzle-orm/pg-core'
 import { bytea, citext, core, jsonObject, tenantPolicy, timestamptz } from './common.js'
 
 export const plans = core.table('plans', {
@@ -218,3 +218,30 @@ export const passkeyCredentials = core.table('passkey_credentials', {
   unique('passkey_credentials_rp_credential_key').on(table.rpId, table.credentialId),
   index('passkey_credentials_live_owner_idx').on(table.userId, table.rpId, table.createdAt, table.id).where(sql`${table.revokedAt} IS NULL`),
 ])
+
+export const oidcLoginStates = core.table('oidc_login_states', {
+  stateHash: text('state_hash').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+  providerId: text('provider_id').notNull(),
+  providerRevision: bigint('provider_revision', { mode: 'bigint' }).notNull(),
+  browserHash: text('browser_hash').notNull(),
+  nonce: text('nonce').notNull(),
+  verifier: bytea('verifier').notNull(),
+  keyVersion: integer('key_version').notNull(),
+  returnTo: text('return_to').notNull(),
+  createdAt: timestamptz('created_at').notNull().default(sql`statement_timestamp()`),
+  expiresAt: timestamptz('expires_at').notNull(),
+  consumedAt: timestamptz('consumed_at'),
+}, table => [
+  check('oidc_login_states_state_hash_check', sql`${table.stateHash} ~ '^[0-9a-f]{64}$'`),
+  check('oidc_login_states_provider_id_check', sql`${table.providerId} ~ '^oid_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('oidc_login_states_provider_revision_check', sql`${table.providerRevision} > 0`),
+  check('oidc_login_states_browser_hash_check', sql`${table.browserHash} ~ '^[0-9a-f]{64}$'`),
+  check('oidc_login_states_nonce_check', sql`${table.nonce} ~ '^[A-Za-z0-9_-]{43}$'`),
+  check('oidc_login_states_verifier_check', sql`octet_length(${table.verifier}) > 0`),
+  check('oidc_login_states_key_version_check', sql`${table.keyVersion} > 0`),
+  check('oidc_login_states_return_to_check', sql`length(${table.returnTo}) BETWEEN 1 AND 2048`),
+  check('oidc_login_states_window_check', sql`${table.expiresAt} > ${table.createdAt} AND
+    (${table.consumedAt} IS NULL OR (${table.consumedAt} >= ${table.createdAt} AND ${table.consumedAt} < ${table.expiresAt}))`),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
