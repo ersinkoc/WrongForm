@@ -104,7 +104,7 @@ Ortam değişkenleri dosyadaki eşleşen alanları geçersiz kılar. Verilmeyen 
 | Ortam adı | Ayar yolu | Kodlama |
 | --- | --- | --- |
 | `PUBLIC_URL`, `MASTER_KEY`, `MODE` | `publicUrl`, `masterKey`, `mode` | Metin |
-| `DATABASE_URL`, `DATABASE_PLATFORM_URL`, `DATABASE_POOL_SIZE` | `database.url`, `database.platformUrl`, `database.poolSize` | Metin, metin, tam sayı |
+| `DATABASE_URL`, `DATABASE_PLATFORM_URL`, `DATABASE_READ_URL`, `DATABASE_POOL_SIZE` | `database.url`, `database.platformUrl`, `database.readUrl`, `database.poolSize` | Metin, metin, isteğe bağlı metin, tam sayı |
 | `PLUGINS`, `STORAGE_DEFAULT` | `plugins`, `storage.default` | JSON dizisi, metin |
 | `STORAGE_LOCAL_ROOT` | `storage.localRoot` | Mutlak yol |
 | `STORAGE_S3_BUCKET`, `STORAGE_S3_REGION`, `STORAGE_S3_ENDPOINT` | `storage.s3.bucket`, `storage.s3.region`, `storage.s3.endpoint` | Metin |

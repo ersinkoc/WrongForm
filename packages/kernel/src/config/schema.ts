@@ -56,6 +56,7 @@ export const wrongformConfigSchema = v.strictObject({
   database: databasePoolSchema.extend({
     url: postgres,
     platformUrl: postgres.exactOptional(),
+    readUrl: postgres.exactOptional(),
     poolSize: databasePoolSchema.shape.poolSize.default(10),
   }),
   masterKey,

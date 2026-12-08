@@ -9,6 +9,7 @@ const configuration = {
   platformUrl: 'postgres://wrongform_platform@localhost/wrongform',
   poolSize: 3,
 }
+const readUrl = 'postgres://wrongform_app@standby/wrongform'
 
 function role(roleName: string) {
   return {
@@ -22,7 +23,7 @@ function role(roleName: string) {
 function fixture(appIdentity = role('wrongform_app'), platformIdentity = role('wrongform_platform')) {
   function fake(identity: ReturnType<typeof role>) {
     const close = vi.fn(async () => {})
-    const query = vi.fn(async () => [identity])
+    const query = vi.fn<SqlExecutor['query']>(async () => [identity])
     const transactionQuery = vi.fn<SqlExecutor['query']>(async () => [])
     const transaction = vi.fn()
     const pool: DatabasePool = {
@@ -36,8 +37,10 @@ function fixture(appIdentity = role('wrongform_app'), platformIdentity = role('w
   }
   const app = fake(appIdentity)
   const platform = fake(platformIdentity)
-  const driver = vi.fn<DatabaseDriver>(options => options.url === configuration.url ? app.pool : platform.pool)
-  return { app, platform, driver }
+  const replica = fake(role('wrongform_app'))
+  const driver = vi.fn<DatabaseDriver>(options => options.url === configuration.url ? app.pool
+    : options.url === readUrl ? replica.pool : platform.pool)
+  return { app, platform, replica, driver }
 }
 
 test('opens separate roles and binds the tenant only inside its transaction', async () => {
@@ -147,5 +150,67 @@ test('sets read-only repeatable isolation before the first tenant snapshot query
       ["SELECT set_config('app.tenant_id', $1, true)", [tenant]],
       ['SELECT 1', undefined],
     ])
+  } finally { await db.close() }
+})
+
+test('probes the matching standby within the tenant snapshot and keeps ordinary transactions on primary', async () => {
+  const { app, replica, driver } = fixture()
+  const primarySample = { cluster: '123', position: 'A/42', sampled_at: '2026-01-01 00:00:00+00' }
+  const db = await createDatabasePools({ ...configuration, readUrl }, driver)
+  const tenant = newId('tnt')
+  try {
+    app.query.mockResolvedValueOnce([primarySample])
+    replica.transactionQuery.mockResolvedValueOnce([]).mockResolvedValueOnce([])
+      .mockResolvedValueOnce([role('wrongform_app')]).mockResolvedValueOnce([{ ready: true }])
+    expect(await db.withTenantReplica?.(tenant, sql => sql.query('SELECT example'))).toEqual({ value: [] })
+    expect(driver.mock.calls).toContainEqual([{ url: readUrl, max: 3, connectTimeoutSeconds: 1 }])
+    expect(replica.transactionQuery.mock.calls).toEqual([
+      ['SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY', undefined],
+      ["SELECT set_config('app.tenant_id', $1, true)", [tenant]],
+      [expect.stringContaining('pg_catalog.pg_roles'), undefined],
+      [expect.stringContaining('pg_last_wal_replay_lsn'), ['123', 'A/42', primarySample.sampled_at]],
+      ['SELECT example', undefined],
+    ])
+    await db.withTenant(tenant, sql => sql.query('SELECT primary'))
+    expect(app.transactionQuery).toHaveBeenLastCalledWith('SELECT primary', undefined)
+  } finally { await db.close() }
+  expect(replica.close).toHaveBeenCalledOnce()
+})
+
+test.each([
+  { ready: false }, { ready: null }, { ready: true, error: '40001' }, { ready: true, error: 'CONNECTION_CLOSED' },
+])('returns an unavailable result for stale or interrupted replica reads', async ({ ready, error }) => {
+  const { replica, driver } = fixture()
+  const db = await createDatabasePools({ ...configuration, readUrl }, driver)
+  const query = vi.fn<SqlExecutor['query']>(async () => [{ cluster: '123', position: 'A/42', sampled_at: '2026-01-01 00:00:00+00' }])
+  replica.transactionQuery.mockResolvedValueOnce([]).mockResolvedValueOnce([])
+    .mockResolvedValueOnce([role('wrongform_app')]).mockResolvedValueOnce([{ ready }])
+  const execute = vi.fn(async () => {
+    throw Object.assign(new Error('interrupted'), { code: error })
+  })
+  try {
+    await expect(db.withTenantReplica?.(newId('tnt'), execute, { query })).resolves.toBeNull()
+    expect(execute).toHaveBeenCalledTimes(ready ? 1 : 0)
+  } finally { await db.close() }
+})
+
+test('propagates ordinary replica SQL errors and refuses invalid tenant or database role', async () => {
+  const { app, replica, driver } = fixture()
+  const db = await createDatabasePools({ ...configuration, readUrl }, driver)
+  const tenant = newId('tnt')
+  const primarySample = { cluster: '123', position: 'A/42', sampled_at: '2026-01-01 00:00:00+00' }
+  try {
+    const execute = vi.fn(async () => 'unused')
+    await expect(db.withTenantReplica?.('', execute)).rejects.toMatchObject({ code: 'validation.tenant_id' })
+    app.query.mockResolvedValueOnce([primarySample])
+    replica.transactionQuery.mockResolvedValueOnce([]).mockResolvedValueOnce([])
+      .mockResolvedValueOnce([role('wrongform_platform')])
+    await expect(db.withTenantReplica?.(tenant, execute)).resolves.toBeNull()
+    expect(execute).not.toHaveBeenCalled()
+    app.query.mockResolvedValueOnce([primarySample])
+    replica.transactionQuery.mockResolvedValueOnce([]).mockResolvedValueOnce([])
+      .mockResolvedValueOnce([role('wrongform_app')]).mockResolvedValueOnce([{ ready: true }])
+    const issue = Object.assign(new Error('query failed'), { code: '42703' })
+    await expect(db.withTenantReplica?.(tenant, async () => { throw issue })).rejects.toBe(issue)
   } finally { await db.close() }
 })

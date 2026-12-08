@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { WfError } from '../errors.js'
 import { withPlatform } from './platform.js'
 import type { PlatformOperation } from './platform.js'
-import { withTenant } from './tenant.js'
+import { tenantIdSchema, withTenant } from './tenant.js'
 
 export type SqlParameter = null | boolean | number | bigint | string | Date | Uint8Array
   | readonly SqlParameter[] | Readonly<Record<string, unknown>>
@@ -21,6 +21,7 @@ export interface DatabasePool extends SqlExecutor {
 export interface DriverPoolOptions {
   readonly url: string
   readonly max: number
+  readonly connectTimeoutSeconds?: number
 }
 
 export type DatabaseDriver = (options: DriverPoolOptions) => DatabasePool
@@ -28,6 +29,7 @@ export type DatabaseDriver = (options: DriverPoolOptions) => DatabasePool
 export const databasePoolSchema = v.strictObject({
   url: v.string().min(1),
   platformUrl: v.string().min(1).optional(),
+  readUrl: v.string().min(1).optional(),
   poolSize: v.number().int().positive().max(Number.MAX_SAFE_INTEGER),
 })
 
@@ -39,6 +41,7 @@ export interface TenantTransactionOptions {
 
 export interface DatabasePools {
   withTenant<Value>(tenantId: string, run: (sql: SqlExecutor) => Promise<Value>, options?: TenantTransactionOptions): Promise<Value>
+  withTenantReplica?<Value>(tenantId: string, run: (sql: SqlExecutor) => Promise<Value>, primary?: SqlExecutor): Promise<{ value: Value } | null>
   withPlatform<Value>(operation: PlatformOperation, run: (sql: SqlExecutor) => Promise<Value>): Promise<Value>
   close(): Promise<void>
 }
@@ -57,7 +60,7 @@ const roleSchema = v.strictObject({
   has_membership: v.boolean(),
 })
 
-async function verifyRole(pool: DatabasePool, roleName: 'wrongform_app' | 'wrongform_platform'): Promise<string> {
+async function verifyRole(pool: SqlExecutor, roleName: 'wrongform_app' | 'wrongform_platform'): Promise<string> {
   const [identity] = await pool.query(`
     SELECT current_user::text AS role_name, session_user::text AS login_role, current_database() AS database_name,
            r.rolbypassrls AS bypass, r.rolsuper AS superuser, r.rolinherit AS inherits,
@@ -76,6 +79,52 @@ async function verifyRole(pool: DatabasePool, roleName: 'wrongform_app' | 'wrong
   return role.data.database_name
 }
 
+const primaryPosition = v.strictObject({ cluster: v.string(), position: v.string(), sampled_at: v.string() })
+const connectionErrors = new Set([
+  'CONNECT_TIMEOUT', 'CONNECTION_CLOSED', 'CONNECTION_DESTROYED', 'CONNECTION_ENDED',
+  'ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'EAI_AGAIN', 'EPIPE', 'ETIMEDOUT',
+  '28P01', '28000', '3D000', '57P01', '57P02', '57P03', '40001',
+])
+
+function interruptedReplica(error: unknown) {
+  if (typeof error !== 'object' || error === null || !('code' in error) || typeof error.code !== 'string') return false
+  return error.code.startsWith('08') || connectionErrors.has(error.code)
+}
+
+function replicaReader(app: DatabasePool, replica: DatabasePool, databaseName: string): NonNullable<DatabasePools['withTenantReplica']> {
+  return async (tenantId, run, primary = app) => {
+    if (!tenantIdSchema.safeParse(tenantId).success) throw new WfError('validation.tenant_id', 'Invalid tenant ID')
+    const [position] = await primary.query(`
+      SELECT system_identifier::text AS cluster,
+             CASE WHEN NOT pg_is_in_recovery() THEN pg_current_wal_lsn()::text END AS position,
+             clock_timestamp()::text AS sampled_at
+      FROM pg_control_system()
+    `)
+    const reference = primaryPosition.safeParse(position)
+    if (!reference.success) return null
+    try {
+      return await withTenant(replica, tenantId, async sql => {
+        try {
+          if (await verifyRole(sql, 'wrongform_app') !== databaseName) return null
+        } catch (error) {
+          if (error instanceof WfError && error.code === 'db.role_mismatch') return null
+          throw error
+        }
+        const [status] = await sql.query(`
+          SELECT pg_is_in_recovery() AND system_identifier::text = $1 AND (
+            pg_last_wal_replay_lsn() >= $2::pg_lsn OR
+            pg_last_xact_replay_timestamp() >= $3::timestamptz - interval '10 seconds'
+          ) AS ready FROM pg_control_system()
+        `, [reference.data.cluster, reference.data.position, reference.data.sampled_at])
+        return status?.ready === true ? { value: await run(sql) } : null
+      }, { snapshot: true })
+    } catch (error) {
+      if (interruptedReplica(error)) return null
+      throw error
+    }
+  }
+}
+
 async function closePools(pools: readonly DatabasePool[]): Promise<void> {
   const results = await Promise.allSettled(pools.map(async pool => pool.close()))
   const errors = results.flatMap(result => result.status === 'rejected' ? [result.reason] : [])
@@ -83,7 +132,7 @@ async function closePools(pools: readonly DatabasePool[]): Promise<void> {
 }
 
 export async function createDatabasePools(config: DatabasePoolConfig, driver: DatabaseDriver): Promise<DatabasePools> {
-  const { url, platformUrl, poolSize: max } = databasePoolSchema.parse(config)
+  const { url, platformUrl, readUrl, poolSize: max } = databasePoolSchema.parse(config)
   const opened: DatabasePool[] = []
   try {
     const app = driver({ url, max })
@@ -95,6 +144,9 @@ export async function createDatabasePools(config: DatabasePoolConfig, driver: Da
     if (platform && await verifyRole(platform, 'wrongform_platform') !== appDatabase) {
       throw new WfError('db.database_mismatch', 'The application and platform pools must use the same database')
     }
+    const replica = readUrl === undefined ? undefined : driver({ url: readUrl, max, connectTimeoutSeconds: 1 })
+    if (replica) opened.push(replica)
+    const readReplica = replica && replicaReader(app, replica, appDatabase)
 
     let closed: Promise<void> | undefined
     function requireOpen() {
@@ -105,6 +157,10 @@ export async function createDatabasePools(config: DatabasePoolConfig, driver: Da
         requireOpen()
         return withTenant(app, tenantId, run, options)
       },
+      ...(readReplica && { withTenantReplica: async (tenantId, run, primary) => {
+        requireOpen()
+        return readReplica(tenantId, run, primary)
+      } }),
       async withPlatform(operation, run) {
         requireOpen()
         return withPlatform(platform, operation, run)

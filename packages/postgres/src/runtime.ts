@@ -22,8 +22,9 @@ function transactionExecutor(connection: TransactionSql): SqlExecutor {
   }
 }
 
-export const postgresDriver: DatabaseDriver = ({ url, max }) => {
-  const pool = postgres(url, { max, connection: { application_name: 'WrongForm', search_path: 'pg_catalog, core' } })
+export const postgresDriver: DatabaseDriver = ({ url, max, connectTimeoutSeconds }) => {
+  const pool = postgres(url, { max, ...(connectTimeoutSeconds === undefined ? {} : { connect_timeout: connectTimeoutSeconds }),
+    connection: { application_name: 'WrongForm', search_path: 'pg_catalog, core' } })
   return {
     ...executor(pool),
     async transaction(run) {
