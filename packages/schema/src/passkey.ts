@@ -23,6 +23,15 @@ export const passkeyRegistrationOptionsSchema = v.strictObject({
   }),
 })
 
+export const passkeyAuthenticationOptionsSchema = v.strictObject({
+  challenge: passkeyChallengeSchema,
+  options: v.object({
+    challenge: passkeyChallengeSchema, rpId: v.string(), timeout: v.number().int().positive(),
+    userVerification: v.literal('required'),
+  }),
+})
+
 export type PasskeyList = v.infer<typeof passkeyListSchema>
 export type PasskeyRegistrationOptions = v.infer<typeof passkeyRegistrationOptionsSchema>
+export type PasskeyAuthenticationOptions = v.infer<typeof passkeyAuthenticationOptionsSchema>
 export type PasskeySummary = v.infer<typeof passkeySummarySchema>

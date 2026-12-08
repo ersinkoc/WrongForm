@@ -21,6 +21,11 @@ export function activePasskeyProvider(kernel: PasskeyHost) {
   return provider?.passkey && kernel.plugins.status(provider.pluginId)?.state === 'ready' ? provider.passkey : null
 }
 
+export function installationPasskeyScope(publicUrl: string) {
+  const { origin, hostname: rpId, protocol } = new URL(publicUrl)
+  return { origin, rpId, validOrigin: protocol === 'https:' || (protocol === 'http:' && rpId === 'localhost') }
+}
+
 function serializeKey({ createdAt, lastUsedAt, ...key }: Awaited<ReturnType<typeof registerPasskeyCredential>>) {
   return { ...key, createdAt: createdAt.toISOString(), lastUsedAt: lastUsedAt?.toISOString() ?? null }
 }
@@ -32,8 +37,7 @@ export function createPasskeyManagementRoutes({ database, kernel, sessions, publ
   readonly publicUrl: string
   readonly mfaRequiredForPlatformAdmins: boolean
 }): readonly HttpRoute[] {
-  const { origin, hostname: rpId, protocol } = new URL(publicUrl)
-  const validOrigin = protocol === 'https:' || (protocol === 'http:' && rpId === 'localhost')
+  const { origin, rpId, validOrigin } = installationPasskeyScope(publicUrl)
   const challenges = createPasskeyChallenges(database, { mfaRequiredForPlatformAdmins })
 
   async function requireAccount(token: string | undefined) {

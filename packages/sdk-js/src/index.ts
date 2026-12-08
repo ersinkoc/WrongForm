@@ -8,8 +8,8 @@ import type {
   WorkflowSimulationResult, WorkflowStepCatalogue, WorkflowBatchApproval, WorkflowTaskDecision, WorkflowTaskFilters, WorkflowTaskList, WorkflowVersionDetail, WorkflowVersionList,
 } from '@wrongform/workflow-engine'
 import { workflowActionContextSchema, workflowTrackingResponseSchema } from '@wrongform/schema'
-import { passkeyListSchema, passkeyRegistrationOptionsSchema, passkeySummarySchema } from '@wrongform/schema'
-import type { PasskeyList, PasskeyRegistrationOptions, PasskeySummary } from '@wrongform/schema'
+import { passkeyAuthenticationOptionsSchema, passkeyListSchema, passkeyRegistrationOptionsSchema, passkeySummarySchema } from '@wrongform/schema'
+import type { PasskeyAuthenticationOptions, PasskeyList, PasskeyRegistrationOptions, PasskeySummary } from '@wrongform/schema'
 import type { WorkflowActionContext, WorkflowActionInput, WorkflowTrackingResponse } from '@wrongform/schema'
 export type { WorkflowActionContext, WorkflowActionInput, WorkflowNotificationPreferences, WorkflowNotificationPreferencesPatch, WorkflowNotifications, WorkflowTrackingResponse } from '@wrongform/schema'
 export type { ResponseWorkflows, WorkflowRunTimeline, WorkflowSimulationInput, WorkflowSimulationResult,
@@ -496,6 +496,9 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     },
     authProviders: (signal?: AbortSignal) => json(send('/auth/providers', 'GET', undefined, signal), authProvidersSchema),
     login: (email: string, password: string) => json(send('/auth/login', 'POST', { email, password }), loginSchema),
+    beginPasskeySignIn: (): Promise<PasskeyAuthenticationOptions> => json(send('/auth/passkey/options', 'POST'), passkeyAuthenticationOptionsSchema),
+    loginWithPasskey: (input: { readonly challenge: string; readonly response: object }): Promise<v.infer<typeof loginSchema>> =>
+      json(send('/auth/passkey', 'POST', input), loginSchema),
     verifyTotp: (challengeId: string, response: string) => json(send('/auth/mfa/verify', 'POST', { challengeId, method: 'totp', response }), verifiedSchema),
     totpStatus: (signal?: AbortSignal) => json(send('/me/totp?includeRemoval=1', 'GET', undefined, signal), totpStatusSchema),
     beginTotp: () => json(send('/auth/mfa/totp/setup', 'POST'), totpSchema),

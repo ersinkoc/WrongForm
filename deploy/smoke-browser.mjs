@@ -132,8 +132,9 @@ try {
     await page.getByRole('heading', { name: 'Recovery codes', exact: true }).waitFor()
     await expect(page).toHaveTitle('Recovery codes | WrongForm')
     await page.getByText(/^Save these 10 recovery codes now\./u).waitFor()
+    const recoveryCode = mode === '--browser-passkey' ? await page.locator('code').first().textContent() : undefined
     await page.getByRole('button', { name: 'Continue', exact: true }).click()
-    writeFileSync(totpFile, JSON.stringify({ secret, counter, publicUrl: origin }), { flag: 'wx', mode: 0o600 })
+    writeFileSync(totpFile, JSON.stringify({ secret, counter, publicUrl: origin, recoveryCode }), { flag: 'wx', mode: 0o600 })
   } else {
     const { secret, counter } = saved
     // A fresh login can happen within the enrollment code's validity window.
@@ -793,17 +794,28 @@ try {
     await page.goto(new URL('/admin/account/security', origin).href)
     const cdp = await page.context().newCDPSession(page)
     await cdp.send('WebAuthn.enable')
-    step = 'add two passkeys from the account security page'
-    for (const [label, transport] of [['Work laptop', 'internal'], ['Backup key', 'usb']]) {
-      const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    async function addDevice(transport) {
+      return (await cdp.send('WebAuthn.addVirtualAuthenticator', {
         options: { protocol: 'ctap2', transport, hasResidentKey: true, hasUserVerification: true,
           isUserVerified: true, automaticPresenceSimulation: true },
-      })
+      })).authenticatorId
+    }
+    let revokedDeviceCredential
+    let backupDevice
+    step = 'add two passkeys from the account security page'
+    for (const [label, transport] of [['Work laptop', 'internal'], ['Backup key', 'usb']]) {
+      const authenticatorId = await addDevice(transport)
       await page.getByRole('textbox', { name: 'Passkey name' }).fill(label)
       await page.getByRole('button', { name: 'Add passkey' }).click()
       await expect(page.getByText(label, { exact: true })).toBeVisible()
-      expect((await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials).toHaveLength(1)
-      await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId })
+      const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId })
+      expect(credentials).toHaveLength(1)
+      if (transport === 'internal') {
+        revokedDeviceCredential = credentials[0]
+        await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId })
+      } else {
+        backupDevice = authenticatorId
+      }
     }
 
     step = 'revoke only the selected account passkey'
@@ -817,7 +829,39 @@ try {
     const inventory = await listed.json()
     expect(inventory.origin).toBe(origin)
     expect(inventory.keys).toEqual([{ id: expect.stringMatching(/^pky_/), label: 'Backup key', createdAt: expect.any(String), lastUsedAt: null }])
+
+    step = 'sign in with a discoverable passkey and enforce existing MFA'
+    const signInPage = new URL(platformPath, origin).href
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+    await page.goto(signInPage)
+    const signedRequest = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/auth/passkey')
+    await page.getByRole('button', { name: 'Sign in with a passkey' }).click()
+    const signed = await signedRequest
+    await expect(page.getByRole('heading', { name: 'Verify your identity' })).toBeVisible()
+    const anonymousUntilMfa = await page.request.get(new URL('/api/v1/me', origin).href)
+    expect(anonymousUntilMfa.status()).toBe(401)
+    const repeated = await page.request.post(new URL('/api/v1/auth/passkey', origin).href,
+      { headers: { Origin: origin }, data: signed.postDataJSON() })
+    expect(repeated.status()).toBe(401)
+    if (!saved.recoveryCode) throw new Error('Missing fixture recovery code')
+    await page.getByLabel('Verification code').fill(saved.recoveryCode)
+    await page.getByRole('button', { name: 'Verify', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Platform tenants', exact: true })).toBeVisible()
+
+    step = 'deny sign-in with the revoked passkey'
+    if (!backupDevice || !revokedDeviceCredential) throw new Error('Missing virtual devices')
+    await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: backupDevice })
+    const revokedDevice = await addDevice('internal')
+    await cdp.send('WebAuthn.addCredential', { authenticatorId: revokedDevice, credential: revokedDeviceCredential })
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+    await page.goto(signInPage)
+    const rejectedSignIn = page.waitForResponse(response => response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === '/api/v1/auth/passkey')
+    await page.getByRole('button', { name: 'Sign in with a passkey' }).click()
+    expect((await rejectedSignIn).status()).toBe(401)
+    expect((await page.request.get(new URL('/api/v1/me', origin).href)).status()).toBe(401)
     await cdp.detach()
+    process.stdout.write('Passkey register, sign-in, MFA, replay and revocation smoke passed.\n')
   }
   if (mailbox && !saved) {
     step = 'sign out and verify session revocation'

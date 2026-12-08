@@ -1,4 +1,4 @@
-import { findPasskeyCredential, listPasskeyAuthenticatorIds, listPasskeyCredentials, newId, recordPasskeyUse,
+import { createIdentitySessions, findPasskeyCredential, listPasskeyAuthenticatorIds, listPasskeyCredentials, newId, recordPasskeyUse,
   registerPasskeyCredential, revokePasskeyCredential, runCoreMigrations } from '@wrongform/kernel'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -56,6 +56,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('isolates authenticator
       { action: 'auth.passkey.registered', subject_id: registered.id, data: {} },
       { action: 'auth.passkey.registered', subject_id: phone.id, data: {} },
       { action: 'auth.passkey.revoked', subject_id: registered.id, data: {} },
+    ])
+    const sessions = createIdentitySessions(database, { masterKey: Buffer.alloc(32, 113) })
+    const member = await database.withPlatform('identity', tx => sessions.issueAfterPasskey(tx, userId, {}))
+    expect(member).toMatchObject({ userId, mfaPending: false, mfaVerifiedAt: null, tenantId: null })
+    await pool.query('UPDATE core.users SET is_platform_admin = true WHERE id = $1', [userId])
+    const administrator = await database.withPlatform('identity', tx => sessions.issueAfterPasskey(tx, userId, {}))
+    expect(administrator).toMatchObject({ userId, mfaPending: true, mfaVerifiedAt: null, tenantId: null })
+    await expect(pool.query(`
+      SELECT data FROM core.audit_log WHERE tenant_id IS NULL AND action = 'auth.login.accepted' ORDER BY seq
+    `)).resolves.toEqual([
+      { data: { method: 'passkey', mfaPending: false } },
+      { data: { method: 'passkey', mfaPending: true } },
     ])
   })
 })

@@ -186,6 +186,13 @@ core.legal_holds (
 - Dosyalar: hesap kimlik uçları, yönetim hesap güvenliği, istemci ve tarayıcı bütünleşme testi
 - Kabul kriterleri: Hesap sahibi tarayıcıda sanal doğrulayıcıyla iki anahtar kaydedebilir, listeleyebilir ve iptal edebilir. Eski, MFA bekleyen veya başka origin'deki yönetim isteği anahtar kaydedemez.
 
+### P7-T04e — Geçiş anahtarıyla giriş aç
+- [x] Durum
+- Bağımlılık: P7-T04d
+- Referans: §2.1, 07 §4.1 ve ADR 0811
+- Dosyalar: kimlik giriş ucu, oturum deposu, giriş ekranı, SDK ve Chromium dağıtım testi
+- Kabul kriterleri: Keşfedilebilir anahtar hesap e-postası girilmeden normal giriş akışını başlatır. Mevcut MFA şartı ve dönüş adresi uygulanır. İptal edilmiş anahtar ve tekrar kullanılan kanıtla oturum oluşmaz.
+
 ### P7-T05 — Güvenlik politikaları ve oturum yönetimi
 - [ ] Durum
 - Bağımlılık: P7-T01

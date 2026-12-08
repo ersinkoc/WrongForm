@@ -1,16 +1,11 @@
-import { v } from '@oxog/vld'
 import { passwordCredentialsSchema, WfError } from '@wrongform/kernel'
 import type { IdentitySessions, WrongformKernel } from '@wrongform/kernel'
 import { jsonBodyRoute } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
-import { sessionCookies } from './session-http.js'
+import { primarySignInResponse, primarySignInResult } from './session-http.js'
 
 const windowMs = 15 * 60 * 1_000
 const providerName = 'auth-password/password'
-const responseSchema = v.union([
-  v.strictObject({ mfaRequired: v.literal(false) }),
-  v.strictObject({ mfaRequired: v.literal(true), challengeId: v.string() }),
-])
 
 export interface PasswordLoginOptions {
   readonly kernel: Pick<WrongformKernel, 'plugins' | 'registries'>
@@ -34,7 +29,7 @@ export function createPasswordLoginRoute({ kernel, sessions }: PasswordLoginOpti
     method: 'post', path: '/api/v1/auth/login', operationId: 'loginWithPassword', summary: 'Sign in with a password',
     body: passwordCredentialsSchema, maxBodyBytes: 16_384,
     responses: {
-      200: { description: 'Password accepted', schema: responseSchema },
+      200: { description: 'Password accepted', schema: primarySignInResult },
       401: { description: 'Invalid credentials' }, 413: { description: 'Request body too large' },
       429: { description: 'Too many attempts' },
     },
@@ -54,8 +49,6 @@ export function createPasswordLoginRoute({ kernel, sessions }: PasswordLoginOpti
       await sessions.recordLoginFailure('password')
       throw new WfError('auth.invalid_credentials', 'Invalid email or password')
     }
-    const headers = new Headers({ 'Cache-Control': 'no-store' })
-    for (const cookie of sessionCookies(session)) headers.append('Set-Cookie', cookie)
-    return Response.json(session.mfaPending ? { mfaRequired: true, challengeId: session.id } : { mfaRequired: false }, { headers })
+    return primarySignInResponse(session)
   })
 }

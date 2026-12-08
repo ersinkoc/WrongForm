@@ -677,6 +677,7 @@
   "workspaceEntry.linkUnavailable": "Kuruluş bağlantısı açılamadı",
   "workspaceEntry.opening": "Çalışma alanın açılıyor…",
   "auth.signIn": "Giriş yap",
+  "auth.signInWithPasskey": "Geçiş anahtarıyla giriş yap",
   "auth.noProviders": "Şu anda kullanılabilir bir giriş yöntemi yok.",
   "auth.email": "E-posta adresi",
   "auth.password": "Şifre",

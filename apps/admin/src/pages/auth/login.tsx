@@ -1,3 +1,5 @@
+import { browserSupportsWebAuthn, startAuthentication, WebAuthnError } from '@simplewebauthn/browser'
+import type { LoginResult } from '@wrongform/sdk'
 import { Button, Field, Input } from '@wrongform/ui'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
@@ -37,7 +39,14 @@ function SignInForm({ destination, preferMagic }: { readonly destination: string
   }
   const password = availability.value.providers.includes('password')
   const emailLink = availability.value.providers.includes('magic-link')
+  const passkey = availability.value.providers.includes('passkey') &&
+    availability.value.passkeyOrigin === window.location.origin && browserSupportsWebAuthn()
   const magic = emailLink && (preferMagic || !password)
+
+  function redirect(result: LoginResult) {
+    if (result.mfaRequired) navigate(loginPath(destination, { challengeId: result.challengeId }), true)
+    else window.location.replace(destination)
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -48,16 +57,14 @@ function SignInForm({ destination, preferMagic }: { readonly destination: string
         await client.requestMagicLink(email)
         setSent(true)
       } else {
-        const result = await client.login(email, String(data.get('password') ?? ''))
-        if (result.mfaRequired) navigate(loginPath(destination, { challengeId: result.challengeId }), true)
-        else window.location.replace(destination)
+        redirect(await client.login(email, String(data.get('password') ?? '')))
       }
     })
   }
 
   return <>
     <PageHeading>{magic ? t('auth.requestLink') : title}</PageHeading>
-    <form className={styles.form} onSubmit={submit} aria-busy={busy}>
+    {(password || emailLink) && <form className={styles.form} onSubmit={submit} aria-busy={busy}>
       <Field label={t('auth.email')} required>{control => <Input {...control} name="email" type="email" autoComplete="username" maxLength={254} />}</Field>
       {!magic && <Field label={t('auth.password')} required>{control => <div className={styles.passwordControl}>
         <Input {...control} name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" />
@@ -65,10 +72,18 @@ function SignInForm({ destination, preferMagic }: { readonly destination: string
           aria-label={t(showPassword ? 'auth.hidePassword' : 'auth.showPassword')}
           onClick={() => setShowPassword(current => !current)}>{t(showPassword ? 'auth.hidePasswordAction' : 'auth.showPasswordAction')}</Button>
       </div>}</Field>}
-      <RequestError error={error} />
       {magic && sent && <p role="status" className={styles.success}>{t('auth.linkSent')}</p>}
       <Button type="submit" disabled={busy}>{t(magic ? 'auth.sendLink' : 'auth.signIn')}</Button>
-    </form>
+    </form>}
+    {passkey && <Button variant={password || emailLink ? 'secondary' : 'primary'} disabled={busy} onClick={() => void run(async () => {
+      const { challenge, options } = await client.beginPasskeySignIn()
+      const response = await startAuthentication({ optionsJSON: options })
+      redirect(await client.loginWithPasskey({ challenge, response }))
+    })}>{t('auth.signInWithPasskey')}</Button>}
+    {!password && !emailLink && !passkey && <p>{t('auth.passkeyUnavailable')}</p>}
+    {error instanceof WebAuthnError
+      ? <p className={styles.error} role="alert">{t('auth.passkeyDeviceError')}</p>
+      : <RequestError error={error} />}
     <div className="grid justify-items-start gap-3 border-t border-(--wf-color-border)/55 pt-4 text-sm">
       {password && emailLink && <Link className={styles.secondaryLink} href={loginPath(destination, magic ? {} : { mode: 'magic' })}>
         {t(magic ? 'auth.signIn' : 'auth.useLink')}

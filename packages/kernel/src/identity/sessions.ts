@@ -43,6 +43,7 @@ type SessionProof = Pick<IssuedAdminSession, 'token' | 'csrfToken'>
 
 export interface IdentitySessions {
   issue(userId: string, options: SessionIssueOptions): Promise<IssuedAdminSession>
+  issueAfterPasskey(tx: SqlExecutor, userId: string, options: Pick<SessionIssueOptions, 'ip' | 'userAgent'>): Promise<IssuedAdminSession>
   recordLoginFailure(method: LoginMethod): Promise<void>
   redeemMagicLink(token: string, options: Omit<SessionIssueOptions, 'mfaSatisfied' | 'method'>): Promise<IssuedAdminSession | null>
   verify(token: string): Promise<AdminSession | null>
@@ -168,6 +169,9 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
   }
 
   return {
+    issueAfterPasskey(tx, userId, options) {
+      return issueInTransaction(tx, userId, { ...options, mfaSatisfied: false, method: 'passkey' })
+    },
     issue(userId, options) {
       return database.withPlatform('identity', sql => issueInTransaction(sql, userId, options))
     },

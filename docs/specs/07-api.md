@@ -95,7 +95,8 @@ Yönetim dağıtımı açıkken kurulum adresinin `GET /` yolu herkese açık an
 | `GET /api/v1/auth/magic-link/:token` | — | Tarayıcı giriş onay formu |
 | `POST /api/v1/auth/magic-link/:token` | form kanıtı + cookie | Tek kullanımlık doğrulama, oturum ve 303 yönlendirmesi |
 | `POST /api/v1/auth/logout` | oturum + CSRF | Oturumu iptal eder, iki cookie'yi siler ve 204 döner |
-| `GET /api/v1/auth/providers` | — | `{ providers: Array<'password' \| 'magic-link'> }`, Faz 1'de hazır birincil yöntemler (`?tenant=slug`) |
+| `GET /api/v1/auth/providers` | — | Hazır birincil yöntemler (`?tenant=slug`). Geçiş anahtarı açıksa `passkeyOrigin` döner. |
+| `POST /api/v1/auth/passkey/options`, `POST /api/v1/auth/passkey` | kanonik WebAuthn origin'i | Keşfedilebilir anahtar seçenekleri ve giriş |
 | `GET /api/v1/auth/oidc/:providerId/start`, `/callback` | — | Faz 7 |
 | `POST /api/v1/auth/saml/:providerId/acs`, `GET .../metadata` | — | Faz 7 |
 | `GET /api/v1/me` | oturum | Kullanıcı, üyelikler, aktif tenant, çözülmüş izinler |
@@ -119,6 +120,8 @@ Sihirbaz POST'ta `publicUrl` alanını gönderir. Değer mutlak bir HTTP(S) orig
 
 `POST /api/v1/auth/login` başarılı doğrulamada `200` ve `{ mfaRequired: false }` veya `{ mfaRequired: true, challengeId }` döndürür. `challengeId` bekleyen oturumun kimliğidir. HTTP, doğrulanmış girişte oturum ve CSRF cookie'lerini yazar. Geçersiz kimlik `401 auth.invalid_credentials`, kota dolumu `429 rate_limited`, 16 KiB'yi aşan gövde `413 http.body_too_large` döner.
 
+`POST /api/v1/auth/passkey/options` hesap tanıtıcısı almadan `{ challenge, options }` döner. `POST /api/v1/auth/passkey` aynı origin'den `{ challenge, response }` alır. Doğrulanan giriş parola girişinin oturum yanıtını ve cookie'lerini kullanır. Hatalı, süresi dolan veya tekrar kullanılan kanıt `401 auth.invalid_credentials` döndürür. Bkz. [ADR 0811](../adr/0811-passkey-primary-sign-in.md).
+
 `POST /api/v1/auth/mfa/verify`, `totp` yönteminde şifreyle açılmış oturum ve CSRF kontrolünden sonra altı haneli TOTP veya kurtarma kodu kabul eder. `challengeId` cookie'nin oturumuyla eşleşir. Başarı `200 { mfaRequired: false }` ve yeni oturum cookie'leri döndürür. Geçersiz veya kullanılmış kod `401 auth.invalid_mfa` döner.
 
 Geçerli yönetim oturumu `POST /api/v1/me/totp` ile de kayıt başlatabilir. Aynı oturum etkin kurulum süresi içinde yeniden istek gönderirse aynı sırrı alır.
@@ -135,7 +138,7 @@ Hesap güvenliği arayüzü, TOTP kurulum yanıtındaki `uri` değerini tarayıc
 
 `DELETE /api/v1/me/totp` kullanılmamış altı haneli güncel TOTP kodunu kabul eder ve mevcut MFA kotasını uygular. Geçersiz ya da kullanılmış kod `401 auth.invalid_mfa`, kurulumun zorunlu MFA kuralı `403 auth.forbidden` döndürür. Başarı hesabın bütün oturumlarını iptal eder ve yönetim ekranını girişe yönlendirir. Bkz. [ADR 0127](../adr/0127-totp-self-service-removal.md).
 
-`GET /api/v1/auth/providers` önbelleğe alınmaz. Parola ve e-posta bağlantısı, hazır çekirdek eklentiye göre sırasıyla listelenir. E-posta bağlantısı için çalışma zamanında doğrulanmış platform bildirim kanalı gerekir. Faz 1'de geçerli `tenant` slug değerleri aynı kurulum kapsamlı listeyi alır. Uç hesap veya tenant varlığına göre değişmez. Yönetim ekranı yalnız listelenen yöntemleri sunar. MFA bekleyen oturum, giriş yöntemi listesi yerine challenge akışını kullanır. Bkz. [ADR 0125](../adr/0125-auth-provider-discovery.md).
+`GET /api/v1/auth/providers` önbelleğe alınmaz. Parola, e-posta bağlantısı ve geçiş anahtarı hazır çekirdek eklentiye göre listelenir. E-posta bağlantısı için çalışma zamanında doğrulanmış platform bildirim kanalı, geçiş anahtarı için geçerli WebAuthn origin'i gerekir. Geçerli `tenant` slug değerleri aynı kurulum kapsamlı listeyi alır. Uç hesap veya tenant varlığına göre değişmez. Yönetim ekranı listelenen yöntemleri ve tarayıcı kullanılabilirliğini kullanır. MFA bekleyen oturum challenge akışını kullanır. Bkz. [ADR 0125](../adr/0125-auth-provider-discovery.md).
 
 Magic link isteği IP başına 50 ve normalize e-posta başına 10 deneme kotasını 15 dakikalık pencerede kullanır. Kota aşımı 429 döner. Doğrulama POST'u yönetim cookie'lerini ayarlayıp `/admin/` yoluna yönlendirir. MFA gereken oturum `/admin/login?challengeId=...` yolunu alır. Geçersiz, süresi dolmuş veya kullanılmış bağlantılar `401 auth.invalid_magic_link` döner.
 

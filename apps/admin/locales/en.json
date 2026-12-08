@@ -677,6 +677,7 @@
   "workspaceEntry.linkUnavailable": "Organization link unavailable",
   "workspaceEntry.opening": "Opening your workspace…",
   "auth.signIn": "Sign in",
+  "auth.signInWithPasskey": "Sign in with a passkey",
   "auth.noProviders": "No sign-in method is currently available.",
   "auth.email": "Email address",
   "auth.password": "Password",

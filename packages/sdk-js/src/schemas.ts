@@ -17,7 +17,10 @@ export const profileSchema = v.object({
 export const loginSchema = v.union([
   v.object({ mfaRequired: v.literal(false) }), v.object({ mfaRequired: v.literal(true), challengeId: v.string() }),
 ])
-export const authProvidersSchema = v.strictObject({ providers: v.array(v.enum(['password', 'magic-link'])) })
+export const authProvidersSchema = v.strictObject({
+  providers: v.array(v.enum(['password', 'magic-link', 'passkey'])),
+  passkeyOrigin: v.string().exactOptional(),
+})
 export const verifiedSchema = v.object({ mfaRequired: v.literal(false) })
 export const totpSchema = v.object({ secret: v.string(), uri: v.string().startsWith('otpauth://totp/'), expiresAt: v.string() })
 export const totpStatusSchema = v.strictObject({ enrolled: v.boolean(), available: v.boolean(), removable: v.boolean().exactOptional() })

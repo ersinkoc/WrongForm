@@ -1,3 +1,4 @@
+import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
 import type { IdentitySessions, IssuedAdminSession, PermissionSet } from '@wrongform/kernel'
 import type { HttpRequest } from '../../http/route.js'
@@ -42,6 +43,17 @@ export function sessionCookies({ token, csrfToken }: Pick<IssuedAdminSession, 't
     `wf_session=${encodeURIComponent(token)}; Path=/; Secure; HttpOnly; SameSite=Lax`,
     `wf_csrf=${encodeURIComponent(csrfToken)}; Path=/; Secure; SameSite=Lax`,
   ]
+}
+
+export const primarySignInResult = v.union([
+  v.strictObject({ mfaRequired: v.literal(false) }),
+  v.strictObject({ mfaRequired: v.literal(true), challengeId: v.string() }),
+])
+
+export function primarySignInResponse(session: IssuedAdminSession): Response {
+  const headers = new Headers({ 'Cache-Control': 'no-store' })
+  for (const cookie of sessionCookies(session)) headers.append('Set-Cookie', cookie)
+  return Response.json(session.mfaPending ? { mfaRequired: true, challengeId: session.id } : { mfaRequired: false }, { headers })
 }
 
 export function clearedSession() {
