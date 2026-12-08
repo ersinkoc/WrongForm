@@ -337,7 +337,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         || !config.plugins.some(plugin => plugin.id === pluginId && plugin.trust === 'core')) return
       return kernel.registries.storage.get(`${pluginId}/${name}`)
     })
-    registerSubmissionReceiptDelivery({ consumers, render: renderFormEmail, send: sendFormEmail, ...(storage && { storage }) })
+    registerSubmissionReceiptDelivery({ consumers, render: renderFormEmail, send: sendFormEmail,
+      tracking: { masterKey, publicUrl: config.publicUrl }, ...(storage && { storage }) })
     registerSubmissionCorrectionDelivery({ consumers, masterKey, publicUrl: config.publicUrl,
       render: renderFormEmail, send: sendFormEmail })
     registerTeamNotificationDelivery({

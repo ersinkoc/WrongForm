@@ -254,14 +254,21 @@ runInPostgres('sends a private receipt PDF once after rendering and sends a plai
   await withTestDatabase(async ({ pool }) => {
     const directory = await mkdtemp(join(tmpdir(), 'wrongform-respondent-pdf-email-'))
     const storage = { name: 'local', driver: createLocalStorage(directory) }
-    const { send, app, kernel, database, tenantId, first, render } = await fixture(pool, 1, null, { mailReceipt: true, receiptStorage: storage })
+    const { send, app, kernel, database, tenantId, formId, first, render } = await fixture(pool, 1, null, { mailReceipt: true, receiptStorage: storage })
     try {
       const mailbox = 'verified@example.test'
+      const workflowId = newId('wfl')
+      const definition = { settings: { tracking: { enabled: true } } }
+      await pool.query(`INSERT INTO core.workflows (id, tenant_id, form_id, name, draft) VALUES ($1,$2,$3,'Tracking',$4::jsonb)`,
+        [workflowId, tenantId, formId, definition])
+      await pool.query(`INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by)
+        VALUES ($1,$2,1,$3::jsonb,'fixture')`, [tenantId, workflowId, definition])
+      await pool.query("UPDATE core.workflows SET status = 'published', current_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, workflowId])
       await pool.query('UPDATE core.respondent_sessions SET verified = $3::jsonb WHERE tenant_id = $1 AND id = $2',
         [tenantId, first.session.id, { email: mailbox }])
       const { consumers, outbox } = kernel.events
       const deliver = vi.fn<Parameters<typeof registerSubmissionReceiptDelivery>[0]['send']>(async () => {})
-      const consumer = registerSubmissionReceiptDelivery({ consumers, send: deliver, render: await createFormEmailRenderer(), storage })
+      const consumer = registerSubmissionReceiptDelivery({ consumers, send: deliver, render: await createFormEmailRenderer(), storage, tracking: { masterKey, publicUrl: publicUrl.href } })
       const processor = new EventProcessor(outbox ?? expect.unreachable('Expected an outbox'), consumers)
       const worker = createDocumentRenderJob({ database, kernel, storage, publicUrl: publicUrl.href })
       const event = async (type: 'submission.created' | 'core.notify_receipt_pdf_requested', submissionId: string) => {
@@ -283,7 +290,9 @@ runInPostgres('sends a private receipt PDF once after rendering and sends a plai
         const publicStatus = await app.fetch(new Request(new URL(`/api/public/v1/sessions/${first.session.id}/receipts/${accepted.submissionId}/document`, publicUrl),
           { headers: { Authorization: 'Bearer ' + first.token } }))
         expect(publicStatus.status).toBe(404)
-        return { documentId: v.string().parse(job?.id), submissionId: accepted.submissionId, eventId: original.id }
+        const trackingToken = accepted.trackingToken ?? expect.unreachable('Expected the receipt tracking token')
+        expect(JSON.stringify(original.payload)).not.toContain(trackingToken)
+        return { documentId: v.string().parse(job?.id), submissionId: accepted.submissionId, eventId: original.id, trackingToken }
       }
 
       const accepted = await submit('with-email-pdf')
@@ -299,6 +308,10 @@ runInPostgres('sends a private receipt PDF once after rendering and sends a plai
       expect(message).toMatchObject({ to: mailbox, template: 'form-receipt',
         attachments: [{ pdf: { filename: expect.stringMatching(/\.pdf$/u) } }] })
       expect(Buffer.from(message?.attachments?.[0]?.pdf?.bytes ?? []).toString()).toContain('Private respondent fixture')
+      const trackingUrl = new URL('/s/' + accepted.trackingToken, publicUrl).href
+      expect(message?.content?.html.replaceAll('&#x2F;', '/')).toContain(`href="${trackingUrl}"`)
+      expect(message?.content?.text).toContain(trackingUrl)
+      expect(message?.data).toEqual({})
 
       const stale = await submit('stale-email-pdf')
       await pool.query('UPDATE core.submissions SET revision = revision + 1 WHERE tenant_id = $1 AND id = $2', [tenantId, stale.submissionId])

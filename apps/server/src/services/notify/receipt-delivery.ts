@@ -1,18 +1,20 @@
 import { v } from '@oxog/vld'
 import { responseDocumentIdSchema } from '@wrongform/builder-core/query'
-import { eventEnvelopeSchema, maxEmailPdfBytes, WfError } from '@wrongform/kernel'
+import { digestOpaqueToken, eventEnvelopeSchema, maxEmailPdfBytes, resolveInstallationPublicUrl, WfError } from '@wrongform/kernel'
 import type { EventConsumers, TransactionalEventHandler } from '@wrongform/kernel'
 import { isDocumentPdf } from '../documents/pdf-bytes.js'
 import { verifyAttachment } from '../exports/attachments.js'
 import { respondentFileIdSchema } from '../files/tus-protocol.js'
 import { uploadStorageFor } from '../files/upload-records.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
+import { createSubmissionTrackingToken } from '../submissions/submission-edit-token.js'
 import type { FormEmailSender } from './form-email-delivery.js'
 import type { createFormEmailRenderer } from './form-email.js'
 import { loadSubmissionNotification, notificationAnswers } from './notification-source.js'
 import { receiptRecipient } from './receipt-recipient.js'
 
 const pdfRequest = v.strictObject({ documentId: responseDocumentIdSchema })
+const trackingSource = v.strictObject({ sessionId: v.string(), digest: v.string() })
 const storedPdf = v.strictObject({
   fileId: respondentFileIdSchema, name: v.string(), adapter: v.string(), storageKey: v.string(),
   size: v.number().int().positive().max(maxEmailPdfBytes), sha256: v.string().regex(/^[0-9a-f]{64}$/u),
@@ -52,12 +54,34 @@ async function loadReceiptPdf(storage: UploadStorageSelection, { transaction, si
   }
 }
 
-export function registerSubmissionReceiptDelivery({ consumers, send, render, storage }: {
+export function registerSubmissionReceiptDelivery({ consumers, send, render, storage, tracking }: {
   readonly consumers: EventConsumers
   readonly send: FormEmailSender
   readonly render: Awaited<ReturnType<typeof createFormEmailRenderer>>
   readonly storage?: UploadStorageSelection
+  readonly tracking?: { readonly masterKey: Uint8Array; readonly publicUrl: string }
 }) {
+  const trackingTokenFor = tracking && createSubmissionTrackingToken(tracking.masterKey)
+  const trackingOrigin = tracking && new URL(tracking.publicUrl)
+
+  async function trackingLink(tx: Delivery['transaction'], tenantId: string, submissionId: string, formId: string) {
+    if (!trackingTokenFor || !trackingOrigin) return
+    const [tracked] = await tx.query(`SELECT s.session_id AS "sessionId", s.tracking_token_hash AS digest FROM core.submissions s
+      JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.status = 'published' AND f.deleted_at IS NULL
+      WHERE s.tenant_id = $1 AND s.id = $2 AND s.form_id = $3 AND s.session_id IS NOT NULL AND s.tracking_token_hash IS NOT NULL
+        AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
+        AND EXISTS (SELECT 1 FROM core.workflows workflow JOIN core.workflow_versions version
+          ON version.tenant_id = workflow.tenant_id AND version.workflow_id = workflow.id AND version.version = workflow.current_version
+          WHERE workflow.tenant_id = s.tenant_id AND workflow.form_id = s.form_id AND workflow.status = 'published'
+            AND version.definition #> '{settings,tracking,enabled}' = 'true'::jsonb)`, [tenantId, submissionId, formId])
+    if (!tracked) return
+    const { sessionId, digest } = trackingSource.parse(tracked)
+    const token = trackingTokenFor(tenantId, sessionId, submissionId)
+    if (digestOpaqueToken(token) !== digest) return
+    const origin = await resolveInstallationPublicUrl(tx, trackingOrigin)
+    return new URL('/s/' + token, origin).href
+  }
+
   async function deliver(origin: Origin, input: unknown, delivery: Delivery, documentId?: string) {
     const { transaction, signal } = delivery
     const { tenantId, submissionId, eventId } = origin
@@ -81,7 +105,9 @@ export function registerSubmissionReceiptDelivery({ consumers, send, render, sto
     const answers = recipient.settings.includeAnswers && recipient.verified ? notificationAnswers(schema, values, locale) : []
     const attachment = documentId && storage && recipient.verified && recipient.settings.includePdf
       ? await loadReceiptPdf(storage, delivery, origin, documentId, recipient.address) : undefined
-    const content = render({ template: 'form-receipt', formTitle: stored.formTitle, number: stored.number, locale, brand, answers })
+    const trackingUrl = recipient.verified ? await trackingLink(transaction, tenantId, submissionId, stored.formId) : undefined
+    const content = render({ template: 'form-receipt', formTitle: stored.formTitle, number: stored.number, locale, brand, answers,
+      ...(trackingUrl && { trackingUrl }) })
     signal.throwIfAborted()
     await send({ transaction, tenantId, signal }, { template: 'form-receipt', locale, to: recipient.address, data: {}, content,
       ...(attachment && { attachments: [attachment] }) })

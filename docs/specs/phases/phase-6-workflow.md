@@ -230,7 +230,7 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 
 ### 2.10 Takip sayfası
 
-- Gönderim anında formun yayımlanmış bir akışında `tracking.enabled` etkinse takip anahtarı verilir. Mesaj makbuzu `/s/:token` yoluna bağlanır. Hash saklanır ve aynı gönderimin tekrarı aynı anahtarı verir. Bkz. [ADR 0765](../../adr/0765-respondent-tracking-link.md). Alındı e-postası bağlantıyı da taşıyabilir.
+- Gönderim anında formun yayımlanmış bir akışında `tracking.enabled` etkinse takip anahtarı verilir. Mesaj makbuzu `/s/:token` yoluna bağlanır. Hash saklanır ve aynı gönderimin tekrarı aynı anahtarı verir. Bkz. [ADR 0765](../../adr/0765-respondent-tracking-link.md). Etkin alındı e-postası bağlantıyı yalnız doğrulanmış alıcıya taşır. Bkz. [ADR 0767](../../adr/0767-tracking-link-in-receipt-email.md).
 - Sayfa: submission numarası, tarih, mevcut durum etiketi, `showSteps`'e göre adım zaman çizelgesi (yalnız `public: true` adımları; `none` gizler, `public` tamamlananları, `all` etkin açık adımları da gösterir; onaycı adları verilmez), düzeltme isteniyorsa düzenleme linki.
 
 ### 2.11 Akış tasarımcısı
@@ -630,6 +630,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Referans: §2.10 ve ADR 0766
 - Dosyalar: takip sorgusu, akış ayarları ve takip arayüzü
 - Kabul kriterleri: Yalnız çalıştırmanın sabit yayınında `public: true` olan adımlar görünür. `none` zaman çizelgesi vermez, `public` tamamlanmış adımları verir, `all` etkin açık adımları da ekler. Onaycı, girdi ve sonuç yükü yanıtta yer almaz.
+
+### P6-T11c — Doğrulanmış alındı e-postasında takibi paylaş
+- [x] Durum
+- Bağımlılık: P6-T11a
+- Referans: §2.10 ve ADR 0767
+- Dosyalar: alındı bildirimi şablonu, gönderim işleyicisi ve bütünleşme testi
+- Kabul kriterleri: Yalnız doğrulanmış alıcıya etkin takip bağlantısı eklenir. Bağlantı aynı yanıt makbuzuyla eşleşir. Açık adres veya takip anahtarı olay verisine yazılmaz.
 
 ### P6-T12 — Inbox entegrasyonu
 - [ ] Durum

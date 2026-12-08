@@ -16,15 +16,15 @@ const commonFields = {
     logoUrl: publicUrl.exactOptional(),
   }),
 }
-const fields = v.strictObject({
+const numberedFields = {
   ...commonFields,
   number: v.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   answers: v.array(v.strictObject({ label: v.string().max(160), value: v.string().max(512) })).max(100).exactOptional(),
-})
+}
 const input = v.discriminatedUnion('template', [
-  fields.extend({ template: v.literal('form-receipt') }),
-  fields.extend({ template: v.literal('form-team'), inboxUrl: publicUrl }),
-  v.strictObject({ ...commonFields, template: v.literal('form-correction'), number: fields.shape.number, editUrl: publicUrl }),
+  v.strictObject({ ...numberedFields, template: v.literal('form-receipt'), trackingUrl: publicUrl.exactOptional() }),
+  v.strictObject({ ...numberedFields, template: v.literal('form-team'), inboxUrl: publicUrl }),
+  v.strictObject({ ...commonFields, template: v.literal('form-correction'), number: numberedFields.number, editUrl: publicUrl }),
   v.strictObject({ ...commonFields, template: v.literal('export-ready'), inboxUrl: publicUrl }),
 ])
 
@@ -58,14 +58,17 @@ export async function createFormEmailRenderer() {
     const data = { formTitle, number: 'number' in message ? String(message.number) : '',
       inboxUrl: 'inboxUrl' in message ? message.inboxUrl : '', editUrl: 'editUrl' in message ? message.editUrl : '', brand: brand.name }
     const escaped = Object.fromEntries(Object.entries(data).map(([key, text]) => [key, escapeHtml(text)]))
-    const content = template(source.html, escaped)
+    const trackingUrl = message.template === 'form-receipt' ? message.trackingUrl : undefined
+    const trackingLabel = language === 'tr' ? 'Yanıtı takip et' : 'Track response'
+    const tracking = trackingUrl ? `<p style="margin:20px 0 0;"><a href="${escapeHtml(trackingUrl)}" rel="noreferrer">${trackingLabel}</a></p>` : ''
+    const content = template(source.html, escaped) + tracking
     const logo = brand.logoUrl ? `<img src="${escapeHtml(brand.logoUrl)}" alt="" width="44" height="44" style="vertical-align:middle;border-radius:8px;margin-right:10px;">` : ''
     const labels = answers.map(({ label, value }) =>
       `<p style="margin:0 0 12px;"><strong>${escapeHtml(label)}</strong><br><span style="white-space:pre-wrap;">${escapeHtml(value)}</span></p>`,
     )
     return {
       subject: template(source.subject, data).replace(/[\r\n\0]+/gu, ' ').trim(),
-      text: [template(source.text, data).trim(), ...answers.map(({ label, value }) => label + ': ' + value)].join('\n\n'),
+      text: [template(source.text, data).trim(), ...(trackingUrl ? [trackingLabel + ': ' + trackingUrl] : []), ...answers.map(({ label, value }) => label + ': ' + value)].join('\n\n'),
       html: template(frame, { language, brand: escapeHtml(brand.name), primary: brand.primary ?? '#1e40af', logo, content,
         answers: labels.length ? '<div style="border-top:1px solid #dce3ed;margin-top:24px;padding-top:16px;">' + labels.join('') + '</div>' : '' }).trim(),
     }
