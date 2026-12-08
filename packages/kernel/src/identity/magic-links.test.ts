@@ -13,17 +13,18 @@ function fixture() {
   return { query, redeemMagicLink, magic: createIdentityMagicLinks(db, { redeemMagicLink }, { publicUrl: 'https://wrongform.test' }) }
 }
 
-test('issues an origin-bound URL and passes only the token digest to Postgres', async () => {
+test.each([[undefined, false], ['platform', true]] as const)('issues an origin-bound URL and stores the destination (%s)', async (destination, platformDestination) => {
   const { query, magic } = fixture()
   query.mockResolvedValueOnce([{ email: 'owner@example.test', locale: 'tr' }]).mockResolvedValueOnce([])
-  const link = await magic.issue(' Owner@Example.test ')
+  const link = await magic.issue(' Owner@Example.test ', destination)
   expect(link).toMatchObject({ recipient: 'owner@example.test', locale: 'tr' })
   const url = new URL(link?.url ?? expect.unreachable('Expected a login URL'))
   expect(url.origin).toBe('https://wrongform.test')
   expect(url.pathname).toMatch(/^\/api\/v1\/auth\/magic-link\/[A-Za-z0-9_-]{43}$/u)
+  expect(url.search).toBe('')
   const token = url.pathname.split('/').at(-1) ?? ''
   expect(Buffer.from(token, 'base64url')).toHaveLength(32)
-  expect(query.mock.calls[0]?.[1]).toEqual(['owner@example.test', createHash('sha256').update(token).digest('hex')])
+  expect(query.mock.calls[0]?.[1]).toEqual(['owner@example.test', createHash('sha256').update(token).digest('hex'), platformDestination])
   expect(query.mock.calls[0]?.[0]).toContain("interval '15 minutes'")
 })
 
