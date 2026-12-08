@@ -211,6 +211,7 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 ### 2.7 SLA ve eskalasyon
 
 - `due_at` iş takvimine göre hesaplanır (`businessHours`, tatiller dataset'i: `date` kolonu). Süre sabit hafta, gün, saat, dakika ve milisaniye hassasiyetinde saniye birimleri kullanır. İş aralıkları yerel IANA saat dilimine, ISO hafta günlerine (Pazartesi 1) ve yerel tatil tarihlerine göre açılır. Aralık içinde gerçek geçen süre sayılır. Yaz saati geçişi ve hesaplama sınırı için bkz. [ADR 0727](../../adr/0727-workflow-elapsed-and-business-time.md).
+- Son zaman için görevle aynı işlemde planlanan PostgreSQL zamanlayıcısı kullanılır. Bkz. [ADR 0749](../../adr/0749-workflow-task-deadlines.md).
 - `core.workflow.sla` işi her dakika: hatırlatma zamanı gelen görevlere bildirim (`reminded_at`), eskalasyon (`add`: yeni görev; `reassign`: görev yeni kişiye, eski `escalated`), süre dolumu (`onTimeout: 'outcome'` → adım `timeout`). `workflow.sla.breached` event'i.
 - Test için saat soyutlaması (`Clock` arayüzü; testlerde sahte saat).
 
@@ -426,6 +427,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: `apps/server/src/services/workflow/sla.ts`, `packages/kernel/src/clock.ts`
 - İş: due hesaplama (iş saatleri ve tatiller), SLA işi, eskalasyon modları, sahte saat.
 - Kabul kriterleri: Cuma 17:30'da 8 iş saatlik SLA, Pazartesi doğru saatte dolar (saat dilimi ve tatil testleri).
+
+### P6-T05a — Görev son zamanını işlet
+- [x] Durum
+- Bağımlılık: P6-T04b
+- Referans: §2.7 ve ADR 0749
+- Dosyalar: `apps/server/src/services/workflow/{sla,tasks,effects,runtime}.ts`
+- Kabul kriterleri: Etkin kuruluş tatil verisi ve iş takvimi doğru son zamanı hesaplar. Tamamlanmış görev yeniden kapanmaz. Süresi geçen açık görev bir olay ve isteğe bağlı zaman aşımı sonucu üretir.
 
 ### P6-T06 — E-postadan aksiyon
 - [ ] Durum

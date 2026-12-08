@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { newId } from '@wrongform/kernel'
+import { newId, WfError } from '@wrongform/kernel'
 import type { Outbox, OutboxTransaction, WorkflowTaskRecord, WrongformKernel } from '@wrongform/kernel'
 import { workflowDefinitionSchema, workflowRunStateSchema } from '@wrongform/workflow-engine'
 import type { RunState, RunToken, StepResult, TaskSpec, WorkflowStep } from '@wrongform/workflow-engine'
@@ -11,6 +11,7 @@ import { persistWorkflowEffects } from './effects.js'
 import type { Assign, Assignment } from './effects.js'
 import { readWorkflowResponse, workflowEnvironment, workflowFunctions } from './environment.js'
 import type { WorkflowResponse } from './environment.js'
+import { expireWorkflowTasks, workflowDeadlineTimer } from './sla.js'
 import { recordWorkflowAttempt, retryWorkflowWork, workflowAttemptKey } from './failures.js'
 
 const selectedRun = v.strictObject({ submissionId: v.string(), definition: workflowDefinitionSchema, state: workflowRunStateSchema })
@@ -91,15 +92,20 @@ export function createWorkflowRuntime({ outbox, registries, assign, invoke, now 
             if (!token) return input
             const env = workflowEnvironment(response, time, functions)
             const seen = new Set<string>()
-            for (const task of input.result.wait.tasks) {
-              const assigned = await assign(tx, { ...scoped, workspaceId: response.workspaceId }, task, token.stepId, source => env.evaluate(source, state))
-              if (assigned.length === 0) return { kind: 'stepFailed', tokenId: token.id, reason: 'workflow.no_assignees' }
-              assignments.set(task, assigned.filter(({ type, id }) => {
-                const key = type + ':' + id
-                if (seen.has(key)) return false
-                seen.add(key)
-                return true
-              }))
+            try {
+              for (const task of input.result.wait.tasks) {
+                const assigned = await assign(tx, { ...scoped, workspaceId: response.workspaceId }, task, token.stepId, source => env.evaluate(source, state), token.enteredAt)
+                if (assigned.length === 0) return { kind: 'stepFailed', tokenId: token.id, reason: 'workflow.no_assignees' }
+                assignments.set(task, assigned.filter(({ type, id }) => {
+                  const key = type + ':' + id
+                  if (seen.has(key)) return false
+                  seen.add(key)
+                  return true
+                }))
+              }
+            } catch (error) {
+              if (!(error instanceof WfError) || error.code !== 'workflow.calendar_unavailable') throw error
+              return { kind: 'stepFailed', tokenId: token.id, reason: 'workflow.calendar_unavailable' }
             }
             return input
           },
@@ -113,11 +119,15 @@ export function createWorkflowRuntime({ outbox, registries, assign, invoke, now 
       if (!step) return
       const key = work.kind === 'step' ? 'enter:' + token.id : 'timer:' + (work.retry?.originalEventId ?? work.eventId)
       if (await resultAlreadyQueued(tx, scope, key) || await resultAlreadyQueued(tx, scope, workflowAttemptKey(work))) return
+      const deadline = work.kind === 'timer' && work.name === workflowDeadlineTimer
+      if (deadline && await resultAlreadyQueued(tx, scope, 'task:' + token.id)) return
       const response = await readWorkflowResponse(tx, tenantId, current.submissionId, true)
       if (!response) return
       await tx.query('SAVEPOINT workflow_step_attempt')
       try {
-        const result = await invoke({ tx, work, state: current.state, step, token, response, signal })
+        const active = !deadline || await expireWorkflowTasks(tx, scope, token.id, work.at)
+        const invocation = deadline ? { ...work, name: 'timeout' } : work
+        const result = active ? await invoke({ tx, work: invocation, state: current.state, step, token, response, signal }) : undefined
         signal.throwIfAborted()
         if (result) await acceptWorkflowInput(tx, scope, key, { occurredAt, input: { kind: 'stepResult', tokenId: token.id, result } })
       } catch {

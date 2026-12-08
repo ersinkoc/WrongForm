@@ -2181,6 +2181,7 @@
   "workflows.decisionDone": "Mark done",
   "workflows.decisionResubmitted": "Mark resubmitted",
   "workflows.myTasks": "My tasks",
+  "workflows.taskDue": "Due {date}",
   "workflows.taskDecision": "Decision",
   "workflows.chooseDecision": "Choose a decision",
   "workflows.taskComment": "Comment",

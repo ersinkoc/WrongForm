@@ -42,11 +42,11 @@ export type StepResult =
 export type RunInput =
   | { readonly kind: 'start' }
   | { readonly kind: 'stepResult'; readonly tokenId: string; readonly result: StepResult; readonly actor?: WorkflowActor }
-  | { readonly kind: 'stepFailed'; readonly tokenId: string; readonly reason?: 'workflow.no_assignees' }
+  | { readonly kind: 'stepFailed'; readonly tokenId: string; readonly reason?: 'workflow.no_assignees' | 'workflow.calendar_unavailable' }
   | { readonly kind: 'cancel'; readonly actor: WorkflowActor }
 
 type FailureCode = 'workflow.missing_step' | 'workflow.no_transition' | 'workflow.entry_limit' | 'workflow.expression_error'
-  | 'workflow.invalid_parallel' | 'workflow.invalid_join' | 'workflow.unjoined_branch' | 'workflow.step_failed' | 'workflow.no_assignees'
+  | 'workflow.invalid_parallel' | 'workflow.invalid_join' | 'workflow.unjoined_branch' | 'workflow.step_failed' | 'workflow.no_assignees' | 'workflow.calendar_unavailable'
 interface RunFailure {
   readonly code: FailureCode
   readonly stepId: StepId

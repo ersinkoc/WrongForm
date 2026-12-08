@@ -174,12 +174,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
     await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, "values", meta)
       VALUES ($1,$2,$3,$4,1,'{}','{}')`, [submissionId, tenantId, formId, formVersionId])
     for (const [label, mode, users] of [['First', 'any', [first, second]], ['All', 'all', [first, second]],
-      ['Quorum', { quorum: 2 }, [first, second]], ['No assignee', 'any', [newId('usr')]]] as const) {
+      ['Quorum', { quorum: 2 }, [first, second]], ['No assignee', 'any', [newId('usr')]], ['Deadline', 'any', [other]]] as const) {
       const id = newId('wfl')
       const definition = {
         version: 1, start: 'st_approval', trigger: { kind: 'submission.created' },
         steps: { st_approval: { id: 'st_approval', type: 'workflow-core-steps/approval', name: { en: label },
-          config: { mode, allowDelegate: false, requireComment: 'onReject', assignees: users.map(userId => ({ kind: 'user', userId })) },
+          config: { mode, allowDelegate: false, requireComment: 'onReject', assignees: users.map(userId => ({ kind: 'user', userId })),
+            ...(label === 'Deadline' && { sla: { dueIn: 'PT1S', onTimeout: 'outcome' } }) },
           transitions: [{ on: '*', to: '$end' }] } },
         settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } },
       }
@@ -237,9 +238,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
                 { subject: { type: 'submission', id: submissionId } }))
             await vi.waitFor(async () => {
               expect(report).not.toHaveBeenCalled()
-              expect(await pool.query("SELECT count(*)::int AS count FROM core.workflow_tasks WHERE tenant_id = $1 AND status = 'open'", [tenantId]))
-                .toEqual([{ count: 6 }])
-            }, { timeout: 15_000, interval: 50 })
+              expect(await pool.query("SELECT status, count(*)::int AS count FROM core.workflow_tasks WHERE tenant_id = $1 GROUP BY status ORDER BY status", [tenantId]))
+                .toEqual([{ status: 'expired', count: 1 }, { status: 'open', count: 6 }])
+            }, { timeout: 25_000, interval: 50 })
             const parse = v.object({ items: v.array(v.object({ id: v.string(), name: v.string() })) })
             const l = parse.parse(await (await list(left)).json()).items
             const r = parse.parse(await (await list(right)).json()).items
@@ -259,12 +260,20 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
                 FROM core.workflow_runs r JOIN core.workflows w ON w.tenant_id = r.tenant_id AND w.id = r.workflow_id
                 WHERE r.tenant_id = $1 ORDER BY w.name`, [tenantId])
               expect(rows).toEqual([
-                { name: 'All', status: 'completed', failure: null }, { name: 'First', status: 'completed', failure: null },
+                { name: 'All', status: 'completed', failure: null }, { name: 'Deadline', status: 'completed', failure: null },
+                { name: 'First', status: 'completed', failure: null },
                 { name: 'No assignee', status: 'failed', failure: 'workflow.no_assignees' }, { name: 'Quorum', status: 'completed', failure: null },
               ])
             }, { timeout: 12_000, interval: 50 })
             expect(await pool.query("SELECT count(*)::int AS count FROM core.workflow_run_inputs WHERE tenant_id = $1 AND input_key LIKE 'task:%'", [tenantId]))
               .toEqual([{ count: 3 }])
+            expect(await pool.query(`
+              SELECT r.state #>> '{history,0,outcome}' AS outcome FROM core.workflow_runs r
+              JOIN core.workflows w ON w.tenant_id = r.tenant_id AND w.id = r.workflow_id AND w.name = 'Deadline'
+              WHERE r.tenant_id = $1
+            `, [tenantId])).toEqual([{ outcome: 'timeout' }])
+            expect(await pool.query("SELECT count(*)::int AS count FROM core.outbox WHERE tenant_id = $1 AND type = 'workflow.sla.breached'", [tenantId]))
+              .toEqual([{ count: 1 }])
           } finally { await stopEvents() }
         } finally { await stopWork() }
       } finally { await queue.close() }

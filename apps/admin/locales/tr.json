@@ -2181,6 +2181,7 @@
   "workflows.decisionDone": "Tamamlandı olarak işaretle",
   "workflows.decisionResubmitted": "Yeniden gönderildi olarak işaretle",
   "workflows.myTasks": "Görevlerim",
+  "workflows.taskDue": "Son tarih {date}",
   "workflows.taskDecision": "Karar",
   "workflows.chooseDecision": "Karar seç",
   "workflows.taskComment": "Yorum",

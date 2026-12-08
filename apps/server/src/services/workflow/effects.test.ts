@@ -1,6 +1,7 @@
 import type { OutboxTransaction } from '@wrongform/kernel'
 import { expect, test, vi } from 'vitest'
 import type { TaskSpec } from '@wrongform/workflow-engine'
+import { workflowDeadlineTimer } from './sla.js'
 import { persistWorkflowEffects } from './effects.js'
 
 const scope = { tenantId: 'tenant', workflowId: 'workflow', runId: 'run', submissionId: 'submission' }
@@ -41,6 +42,10 @@ test('inserts a scoped task and only closes its token on cancellation', async ()
   expect(assign).toHaveBeenCalledExactlyOnceWith(spec)
   expect(tx.query.mock.calls[0]?.[1]).toEqual([expect.any(String), scope.tenantId, scope.runId, 'tok_1', 'st_task', 'task', 'user', 'assignee', { ...spec }, occurredAt])
   expect(tx.query.mock.calls.slice(1).map(call => call[1])).toEqual([[scope.tenantId, scope.runId, 'tok_1'], [scope.tenantId, scope.runId, 'tok_1']])
-  expect(events).toEqual([{ type: 'workflow.task.created', payload: { runId: scope.runId, stepId: 'st_task' },
-    subject: { type: 'workflow_task', id: expect.any(String) } }])
+  expect(events).toEqual([
+    { type: 'workflow.task.created', payload: { runId: scope.runId, stepId: 'st_task' },
+      subject: { type: 'workflow_task', id: expect.any(String) } },
+    { type: 'core.workflow.timer_requested', payload: { tokenId: 'tok_1', name: workflowDeadlineTimer, at: occurredAt },
+      subject: { type: 'workflow_run', id: scope.runId } },
+  ])
 })

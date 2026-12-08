@@ -24,6 +24,7 @@ export const workflowTaskListSchema = v.strictObject({
     id: workflowTaskIdSchema, runId: workflowRunIdSchema, submissionId: v.string(), formId: v.string(), name: workflowNameSchema,
     title: v.record(v.string()), allowedDecisions: v.array(taskDecisions),
     requireComment: v.enum(['never', 'onReject', 'always']), createdAt: v.iso.datetime({ offset: true }),
+    dueAt: v.iso.datetime({ offset: true }).nullable().exactOptional(),
   })),
 })
 export type WorkflowTaskList = v.infer<typeof workflowTaskListSchema>

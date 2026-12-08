@@ -25,6 +25,9 @@ function TaskDecisionForm({ task, onDecision }: { readonly task: Task; readonly 
     <div className="grid gap-1">
       <h3 className="font-semibold">{title}</h3>
       {task.name !== title && <p className="m-0 text-sm text-(--wf-color-muted)">{task.name}</p>}
+      {task.dueAt && <p className="m-0 text-sm text-(--wf-color-muted)">{t('workflows.taskDue', {
+        date: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(task.dueAt)),
+      })}</p>}
     </div>
     <form className="grid gap-3" onSubmit={event => {
       event.preventDefault()

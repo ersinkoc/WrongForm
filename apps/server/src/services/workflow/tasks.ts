@@ -7,9 +7,13 @@ import type { HttpRoute } from '../../http/route.js'
 import { allowedFormWorkspaces, withFormScope } from '../forms/form-access.js'
 import { resolveWorkflowAssignees } from './assignees.js'
 import type { Assign } from './effects.js'
+import { workflowTaskDueAt } from './sla.js'
 
-export const assignWorkflowTask: Assign = async (tx, scope, task, stepId, evaluate) =>
-  (await resolveWorkflowAssignees(tx, { ...scope, evaluate }, task.assignee)).map(recipient => ({ ...recipient, stepId }))
+export const assignWorkflowTask: Assign = async (tx, scope, task, stepId, evaluate, enteredAt) => {
+  const recipients = await resolveWorkflowAssignees(tx, { ...scope, evaluate }, task.assignee)
+  const dueAt = await workflowTaskDueAt(tx, scope.tenantId, task, enteredAt)
+  return recipients.map(recipient => ({ ...recipient, stepId, ...(dueAt !== undefined && { dueAt }) }))
+}
 
 export const storedTaskRecord = v.strictObject({
   id: workflowTaskIdSchema, runId: v.string(), stepId: v.string(),
@@ -29,7 +33,7 @@ export function workflowTaskRecord(raw: unknown): WorkflowTaskRecord {
 
 const listRow = v.strictObject({
   id: workflowTaskIdSchema, runId: v.string(), submissionId: submissionIdSchema, formId: v.string(), name: v.string(),
-  spec: taskSettings, createdAt: v.date(),
+  spec: taskSettings, createdAt: v.date(), dueAt: v.date().nullable(),
 })
 
 export function createWorkflowTaskListRoute(kernel: Pick<WrongformKernel, 'requests' | 'events'>): HttpRoute {
@@ -49,7 +53,7 @@ export function createWorkflowTaskListRoute(kernel: Pick<WrongformKernel, 'reque
         const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
         const rows = await tx.query(`
           SELECT task.id, task.run_id AS "runId", r.submission_id AS "submissionId", f.id AS "formId", definition.name,
-            task.spec, task.created_at AS "createdAt"
+            task.spec, task.created_at AS "createdAt", task.due_at AS "dueAt"
           FROM core.workflow_tasks task
           JOIN core.workflow_runs r ON r.tenant_id = task.tenant_id AND r.id = task.run_id AND r.status IN ('running','waiting')
           JOIN core.workflows definition ON definition.tenant_id = r.tenant_id AND definition.id = r.workflow_id
@@ -74,8 +78,8 @@ export function createWorkflowTaskListRoute(kernel: Pick<WrongformKernel, 'reque
           ORDER BY task.created_at DESC, task.id DESC LIMIT 50
         `, [scope.tenantId, scope.actor.id, workspaces, id])
         return rows.map(raw => {
-          const { spec, createdAt, ...row } = listRow.parse(raw)
-          return { ...row, title: spec.title, allowedDecisions: spec.allowedDecisions, createdAt: createdAt.toISOString(),
+          const { spec, createdAt, dueAt, ...row } = listRow.parse(raw)
+          return { ...row, title: spec.title, allowedDecisions: spec.allowedDecisions, createdAt: createdAt.toISOString(), dueAt: dueAt?.toISOString() ?? null,
             requireComment: spec.form?.requireComment ?? 'never' }
         })
       })

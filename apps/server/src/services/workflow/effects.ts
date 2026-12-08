@@ -2,6 +2,7 @@ import { newId } from '@wrongform/kernel'
 import type { OutboxTransaction } from '@wrongform/kernel'
 import type { Effect, TaskSpec } from '@wrongform/workflow-engine'
 import type { EffectScope } from './advance-job.js'
+import { workflowDeadlineTimer } from './sla.js'
 
 export interface Assignment {
   readonly type: 'user' | 'role' | 'email'
@@ -10,20 +11,28 @@ export interface Assignment {
   readonly dueAt?: string
 }
 
-export type Assign = (tx: OutboxTransaction, scope: EffectScope & { readonly workspaceId: string }, task: TaskSpec, stepId: string, evaluate: (source: string) => unknown) => Promise<readonly Assignment[]>
+export type Assign = (tx: OutboxTransaction, scope: EffectScope & { readonly workspaceId: string }, task: TaskSpec, stepId: string, evaluate: (source: string) => unknown, enteredAt: string) => Promise<readonly Assignment[]>
 
 async function createTasks(tx: OutboxTransaction, scope: EffectScope,
   effect: Extract<Effect, { kind: 'createTasks' }>, assign: (task: TaskSpec) => readonly Assignment[]): Promise<void> {
+  const deadlines = new Set<string>()
   for (const task of effect.tasks) {
     const assignments = assign(task)
     for (const entry of assignments) {
       const taskId = newId('wft')
+      const dueAt = entry.dueAt ?? task.dueAt
+      if (dueAt) deadlines.add(dueAt)
       await tx.query(`
         INSERT INTO core.workflow_tasks (id, tenant_id, run_id, token_id, step_id, kind, assignee_type, assignee_id, spec, due_at)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::timestamptz)
-      `, [taskId, scope.tenantId, scope.runId, effect.tokenId, entry.stepId, task.kind, entry.type, entry.id, { ...task }, entry.dueAt ?? task.dueAt ?? null])
+      `, [taskId, scope.tenantId, scope.runId, effect.tokenId, entry.stepId, task.kind, entry.type, entry.id, { ...task }, dueAt ?? null])
       await tx.emit('workflow.task.created', { runId: scope.runId, stepId: entry.stepId }, { subject: { type: 'workflow_task', id: taskId } })
     }
+  }
+  for (const at of deadlines) {
+    await tx.emit('core.workflow.timer_requested', { tokenId: effect.tokenId, name: workflowDeadlineTimer, at }, {
+      subject: { type: 'workflow_run', id: scope.runId },
+    })
   }
 }
 

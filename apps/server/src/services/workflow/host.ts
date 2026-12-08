@@ -18,8 +18,9 @@ const internalStepTypes = new Set([
 
 const memberAssignee = v.object({ kind: v.enum(['user', 'role']) })
 const unset = v.literal(undefined).exactOptional()
-const memberApproval = v.object({ assignees: v.array(memberAssignee).min(1), editableKeys: v.array(v.string()).max(0).exactOptional(), sla: unset })
-const memberTask = v.object({ assignee: memberAssignee, sla: unset })
+const basicSla = v.object({ remind: v.array(v.unknown()).max(0).exactOptional(), escalate: unset }).exactOptional()
+const memberApproval = v.object({ assignees: v.array(memberAssignee).min(1), editableKeys: v.array(v.string()).max(0).exactOptional(), sla: basicSla })
+const memberTask = v.object({ assignee: memberAssignee, sla: basicSla })
 
 export function canRunWorkflow(definition: WorkflowDefinition): boolean {
   return Object.values(definition.steps).every(step => {
