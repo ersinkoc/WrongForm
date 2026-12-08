@@ -165,3 +165,51 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('prepares an append-onl
     } finally { await rm(directory, { recursive: true, force: true }) }
   })
 })
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('resumes historical audit copying and verifies rows, identities and both audit chains', { timeout: 45_000 }, async () => {
+  await withTestDatabase(async ({ pool, url }) => {
+    await runCoreMigrations(pool)
+    const database = identityDatabase(pool, ['migrations'])
+    const tenantId = newId('tnt')
+    const privateValue = 'Private synthetic audit details'
+    const record = {
+      tenantId, occurredAt: '2024-01-02T03:04:05.000Z', actor: { type: 'system', id: null },
+      subject: { type: 'tenant', id: tenantId }, action: 'fixture.copy', data: { details: privateValue },
+    }
+    await database.withTenant(tenantId, tx => appendAudit(tx, record))
+    await database.withPlatform('migrations', tx => appendAudit(tx, { ...record, tenantId: null }))
+    const chain = () => pool.query('SELECT tenant_id, seq, previous_hash, hash FROM core.audit_chain ORDER BY tenant_id NULLS FIRST, seq')
+    const oldChain = await chain()
+    const directory = await mkdtemp(join(tmpdir(), 'wf-audit-copy-'))
+    const file = join(directory, 'connection')
+    const command = (name: string, ...args: string[]) => runInstallationCli(['partitions', name, '--database-url-file', file, ...args])
+    const output = async (name: string, ...args: string[]) => {
+      const result = await command(name, ...args)
+      expect(result.code, result.stderr).toBe(0)
+      expect(result.stdout + result.stderr).not.toContain(privateValue)
+      return JSON.parse(result.stdout) as unknown
+    }
+    const matches = { missing: '0', unexpected: '0', different: '0' }
+    try {
+      await writeFile(file, url, { mode: 0o600 })
+      await output('prepare-audit')
+      expect(await output('verify-audit')).toEqual({ copyComplete: false, audits: { ...matches, missing: '2' },
+        identities: matches, chainProblems: '0', defaultPartitionRows: '0', ready: false })
+      expect(await output('copy-audit', '--limit', '1')).toEqual({ copied: 1, complete: false })
+      expect(await output('copy-audit', '--limit', '1')).toEqual({ copied: 1, complete: false })
+      expect(await output('copy-audit', '--limit', '1')).toEqual({ copied: 0, complete: true })
+      expect(await output('copy-audit')).toEqual({ copied: 0, complete: true })
+      expect(await chain()).toEqual(oldChain)
+      expect(await output('verify-audit')).toEqual({ copyComplete: true, audits: matches, identities: matches,
+        chainProblems: '0', defaultPartitionRows: '0', ready: true })
+      await database.withTenant(tenantId, tx => appendAudit(tx, { ...record, occurredAt: '2020-01-02T03:04:05.000Z' }))
+      expect(await output('verify-audit')).toMatchObject({ audits: matches, identities: matches, chainProblems: '0', defaultPartitionRows: '1', ready: false })
+      await database.withPlatform('migrations', async tx => {
+        await tx.query('ALTER TABLE core.audit_chain DISABLE TRIGGER audit_chain_append_only')
+        await tx.query('UPDATE core.audit_chain SET previous_hash = $1 WHERE tenant_id IS NULL', ['0'.repeat(64)])
+        await tx.query('ALTER TABLE core.audit_chain ENABLE TRIGGER audit_chain_append_only')
+      })
+      expect(await output('verify-audit')).toMatchObject({ chainProblems: '1', ready: false })
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+})

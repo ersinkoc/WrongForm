@@ -18,7 +18,7 @@ import { backfillPartitionEventKeys, partitionEventCursor } from './cli/partitio
 import { copySubmissionEventBatch, cutoverSubmissionEvents, partitionEventBatchLimit, prepareSubmissionEventReference, prepareSubmissionEventShadow,
   submissionEventCutoverComplete, validateSubmissionEventReference, verifySubmissionEventShadow } from './cli/partition-event-shadow.js'
 import { inspectPartitionTargets } from './cli/partition-inspect.js'
-import { prepareAuditShadow } from './cli/partition-audit-shadow.js'
+import { copyAuditBatch, prepareAuditShadow, verifyAuditShadow } from './cli/partition-audit-shadow.js'
 import { backfillAuditEventKeys } from './cli/partition-audit-keys.js'
 import { backfillOutboxEventKeys } from './cli/partition-outbox-keys.js'
 import { copyOutboxBatch, cutoverOutbox, outboxCutoverComplete, prepareOutboxShadow, verifyOutboxShadow } from './cli/partition-outbox-shadow.js'
@@ -313,6 +313,29 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       const result = await withDatabase(driver, file,
         pool => platformDatabase(pool).withPlatform('migrations', tx => backfillWebhookDeliveryKeys(tx, limit, after)),
         error => installationFailure('Could not backfill webhook delivery identities', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('copy-audit')
+    .describe('Copy one bounded batch from the active audit log to the prepared partitions')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .option('--limit <count>', 'Maximum records to copy, 1–500 (default 100)')
+    .action(async ({ options }) => {
+      const parsed = partitionCopyOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('A database URL file and a valid optional batch are required', 'INVALID_OPTIONS')
+      const { 'database-url-file': file, limit = 100 } = parsed.data
+      const result = await withDatabase(driver, file,
+        pool => platformDatabase(pool).withPlatform('migrations', tx => copyAuditBatch(tx, limit)),
+        error => installationFailure('Could not copy audit records to prepared partitions', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('verify-audit')
+    .describe('Compare the prepared audit records, identities and chain without writes')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .action(async ({ options }) => {
+      const file = connectionOptions.parse(options)['database-url-file']
+      const result = await withDatabase(driver, file,
+        pool => platformDatabase(pool).withPlatform('migrations', verifyAuditShadow),
+        error => installationFailure('Could not verify the audit partition copy', error))
       stdout.write(JSON.stringify(result) + '\n')
     })
   partitions.addCommand('prepare-submissions')

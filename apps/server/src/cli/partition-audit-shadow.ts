@@ -2,9 +2,14 @@ import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
 import { protectPartition } from '../jobs/partitions.js'
+import { partitionEventBatchLimit } from './partition-event-shadow.js'
 
 const monthsSchema = v.array(v.strictObject({ month: v.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/u) })).max(1_200)
+const rowCount = v.string().regex(/^(0|[1-9][0-9]*)$/u)
+const differences = v.strictObject({ missing: rowCount, unexpected: rowCount, different: rowCount })
+const countRow = v.strictObject({ count: rowCount })
 const layoutError = () => new WfError('partition.audit_shadow_layout', 'The audit log does not match the prepared partition plan')
+const notPrepared = () => new WfError('partition.audit_shadow_not_prepared', 'Prepare audit partitions before copying or checking them')
 
 async function lockAuditPlan(tx: SqlExecutor) {
   const [lock] = await tx.query("SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('wrongform:audit-shadow', 0)) AS acquired")
@@ -26,11 +31,12 @@ async function preparedAudit(tx: SqlExecutor, sourceOid: string) {
     SELECT (source_oid = $1 AND shadow_oid = pg_catalog.to_regclass('core.audit_log_next')::oid::text AND EXISTS (
       SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid = $1::oid AND tgname = 'audit_log_partition_copy'
         AND tgnewtable = 'audit_partition_inserted' AND tgenabled = 'O' AND tgfoid = 'core.sync_audit_partition()'::regprocedure
-    )) IS TRUE AS matches FROM core.audit_partition_state WHERE singleton
+    )) IS TRUE AS matches, last_event_id AS "lastEventId", copy_complete AS complete
+    FROM core.audit_partition_state WHERE singleton
   `, [sourceOid])
-  if (!state) return false
+  if (!state) return null
   if (state.matches !== true) throw layoutError()
-  return true
+  return v.strictObject({ matches: v.literal(true), lastEventId: v.string().nullable(), complete: v.boolean() }).parse(state)
 }
 
 export async function prepareAuditShadow(tx: SqlExecutor) {
@@ -77,4 +83,83 @@ export async function prepareAuditShadow(tx: SqlExecutor) {
     FOR EACH STATEMENT EXECUTE FUNCTION core.sync_audit_partition()
   `)
   return { prepared: true, state: 'prepared' as const }
+}
+
+export async function copyAuditBatch(tx: SqlExecutor, limit: number) {
+  const batchSize = partitionEventBatchLimit.parse(limit)
+  await lockAuditPlan(tx)
+  await tx.query("SET LOCAL statement_timeout = '5s'")
+  const state = await preparedAudit(tx, await auditSource(tx))
+  if (!state) throw notPrepared()
+  if (state.complete) return { copied: 0, complete: true }
+  const [result] = await tx.query(`
+    WITH batch AS MATERIALIZED (
+      SELECT id, tenant_id, seq, occurred_at, actor, action, subject_type, subject_id, data, ip, prev_hash, hash, source_event_id
+      FROM core.audit_log WHERE $1::text IS NULL OR id > $1 ORDER BY id LIMIT $2
+    ), copied AS (
+      INSERT INTO core.audit_log_next (
+        id, tenant_id, seq, occurred_at, actor, action, subject_type, subject_id, data, ip, prev_hash, hash, source_event_id
+      )
+      SELECT id, tenant_id, seq, occurred_at, actor, action, subject_type, subject_id, data, ip, prev_hash, hash, source_event_id
+      FROM batch ORDER BY id
+      ON CONFLICT (id, occurred_at) DO NOTHING RETURNING id
+    )
+    SELECT (SELECT count(*)::int FROM copied) AS copied, count(*)::int AS inspected, max(id) AS "lastEventId" FROM batch
+  `, [state.lastEventId, batchSize])
+  const batch = v.strictObject({
+    copied: v.number().int().nonnegative(), inspected: v.number().int().nonnegative(), lastEventId: v.string().nullable(),
+  }).parse(result)
+  const complete = batch.inspected < batchSize
+  await tx.query('UPDATE core.audit_partition_state SET last_event_id = $1, copy_complete = $2 WHERE singleton',
+    [batch.lastEventId ?? state.lastEventId, complete])
+  return { copied: batch.copied, complete }
+}
+
+export async function verifyAuditShadow(tx: SqlExecutor) {
+  await tx.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+  await lockAuditPlan(tx)
+  await tx.query("SET LOCAL statement_timeout = '5min'")
+  const state = await preparedAudit(tx, await auditSource(tx))
+  if (!state) throw notPrepared()
+  const [auditRow] = await tx.query(`
+    SELECT count(*) FILTER (WHERE shadow.id IS NULL)::text AS missing,
+      count(*) FILTER (WHERE active.id IS NULL)::text AS unexpected,
+      count(*) FILTER (WHERE active.id IS NOT NULL AND shadow.id IS NOT NULL AND
+        (active.tenant_id, active.seq, active.actor, active.action, active.subject_type, active.subject_id, active.data,
+          active.ip, active.prev_hash, active.hash, active.source_event_id)
+        IS DISTINCT FROM
+        (shadow.tenant_id, shadow.seq, shadow.actor, shadow.action, shadow.subject_type, shadow.subject_id, shadow.data,
+          shadow.ip, shadow.prev_hash, shadow.hash, shadow.source_event_id))::text AS different
+    FROM core.audit_log active FULL JOIN core.audit_log_next shadow USING (id, occurred_at)
+  `)
+  const [identityRow] = await tx.query(`
+    SELECT count(*) FILTER (WHERE recorded.id IS NULL)::text AS missing,
+      count(*) FILTER (WHERE active.id IS NULL)::text AS unexpected,
+      count(*) FILTER (WHERE active.id IS NOT NULL AND recorded.id IS NOT NULL AND
+        (active.tenant_id, active.seq, active.occurred_at, active.source_event_id)
+          IS DISTINCT FROM (recorded.tenant_id, recorded.seq, recorded.occurred_at, recorded.source_event_id))::text AS different
+    FROM core.audit_log active FULL JOIN core.audit_log_event_keys recorded USING (id)
+  `)
+  const [chainRow] = await tx.query(`
+    WITH chain AS (
+      SELECT tenant_id, tenant_key, seq, previous_hash, hash,
+        lag(hash) OVER (PARTITION BY tenant_key ORDER BY seq) AS predecessor
+      FROM core.audit_chain
+    )
+    SELECT count(*)::text AS count FROM core.audit_log active FULL JOIN chain
+      ON COALESCE(active.tenant_id, '') = chain.tenant_key AND active.seq = chain.seq
+    WHERE active.id IS NULL OR chain.hash IS NULL
+      OR active.tenant_id IS DISTINCT FROM chain.tenant_id
+      OR chain.previous_hash IS DISTINCT FROM COALESCE(chain.predecessor, core.audit_chain_seed(active.tenant_id))
+      OR chain.hash IS DISTINCT FROM core.audit_chain_hash(active, chain.previous_hash)
+  `)
+  const [defaultRow] = await tx.query('SELECT count(*)::text AS count FROM core.audit_log_next_other')
+  const audits = differences.parse(auditRow)
+  const identities = differences.parse(identityRow)
+  const { count: chainProblems } = countRow.parse(chainRow)
+  const { count: defaultPartitionRows } = countRow.parse(defaultRow)
+  return {
+    copyComplete: state.complete, audits, identities, chainProblems, defaultPartitionRows,
+    ready: state.complete && [chainProblems, defaultPartitionRows, ...Object.values(audits), ...Object.values(identities)].every(count => count === '0'),
+  }
 }

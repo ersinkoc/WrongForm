@@ -861,7 +861,7 @@ Denetim kaydı kimliği `core.audit_log_event_keys` tablosunda korunur. Kayıt k
 
 `wrongform partitions prepare-audit --database-url-file <yol>` aylık özel denetim kopyasını kurar. Yeni satır aynı işlemde gölgeye yansır. Denetim zincirini etkin tablonun mevcut tetikleyicisi yazar.
 
-`wrongform partitions copy-audit --database-url-file <yol> [--limit <sayı>]` kalıcı imleçten 1–500 kaydı kopyalar. Öntanımlı sınır 100'dür. `wrongform partitions verify-audit --database-url-file <yol>` aynı salt okunur görünümde kopya satırlarının, kimlik dizininin ve zincir özetlerinin tutarlılığını ve varsayılan bölümdeki satır sayısını bildirir. Bkz. [ADR 0938](../adr/0938-verify-audit-partition-copy.md).
+`wrongform partitions copy-audit --database-url-file <yol> [--limit <sayı>]` kalıcı imleçten 1–500 kaydı inceler. Öntanımlı sınır 100'dür. `copied` yeni eklenen kopyaları sayar ve `complete` taramanın sonunu belirtir. `wrongform partitions verify-audit --database-url-file <yol>` aynı salt okunur görünümde kopya satırlarının, kimlik dizininin ve zincir özetlerinin tutarlılığını ve varsayılan bölümdeki satır sayısını bildirir. Bkz. [ADR 0938](../adr/0938-verify-audit-partition-copy.md).
 
 Outbox olay kimliği `core.outbox_event_keys (id PK, tenant_id, occurred_at)` içinde korunur. `tenant_id` platform olaylarında boş kalır. Uygulama bu tabloya doğrudan erişmez. Kurulum operatörü eski kayıtları `wrongform partitions backfill-outbox-keys --database-url-file <yol> [--limit <sayı>] [--after <kimlik>]` ile 1–500 satırlık işlemlerde hazırlar. Çakışan kimlik işlemi geri alır. Bkz. [ADR 0932](../adr/0932-outbox-event-identity.md).
 
