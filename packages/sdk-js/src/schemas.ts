@@ -78,6 +78,14 @@ export type OidcProviderSettings = v.infer<typeof oidcProviderSettings>
 export type OidcProviderInput = Pick<OidcProviderSettings, 'name' | 'issuer' | 'clientId' | 'scopes' | 'trustedOrigins' | 'claimMapping'> & {
   readonly clientSecret: string
 }
+export const scimGroupOptionSchema = v.strictObject({ id: v.string(), displayName: v.string() })
+export const scimGroupOptionsSchema = v.strictObject({ items: v.array(scimGroupOptionSchema), nextCursor: v.string().nullable() })
+export const scimRoleOptionSchema = v.strictObject({ id: v.string(), key: v.string(), name: v.string() })
+export const scimRoleOptionsSchema = v.strictObject({ items: v.array(scimRoleOptionSchema), nextCursor: v.string().nullable() })
+export const scimRoleMappingSchema = v.strictObject({ rules: oidcMapping.shape.rules })
+export type ScimGroupOption = v.infer<typeof scimGroupOptionSchema>
+export type ScimRoleOption = v.infer<typeof scimRoleOptionSchema>
+export type ScimRoleMapping = v.infer<typeof scimRoleMappingSchema>
 export type OidcRoleMapping = v.infer<typeof oidcMapping>
 export const samlProviderSettings = v.strictObject({
   id: v.string(), name: v.string(), idpEntityId: v.string(), entryPoint: v.string(), certificates: strings,

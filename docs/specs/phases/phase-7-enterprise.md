@@ -417,6 +417,13 @@ core.legal_holds (
 - Dosyalar: SCIM rol ataması, çalışma alanı izin servisi, migration, Drizzle şeması ve PostgreSQL testi
 - Kabul kriterleri: Etkin kuralın çalışma alanı izinleri gerçek yetki çözümlemesinde görünür. Grup değişikliği yalnız dizin izinlerini kaldırır. Elle atanmış izinler ve diğer giriş sağlayıcılarının izinleri korunur.
 
+### P7-T03s — Dizin eşlemesi için grup ve rol seçeneklerini sun
+- [x] Durum
+- Bağımlılık: P7-T03o, P7-T03p
+- Referans: §2.1, 07 API, ADR 0878
+- Dosyalar: kuruluş dizin seçenekleri, SDK, PostgreSQL testi
+- Kabul kriterleri: Yönetici etkin dizin gruplarını ada göre arar ve sayfalar, sabit grup kimliğinin adını okur. Rol seçenekleri yalnız yönetici tarafından devredilebilen etkin rolleri içerir. Oturumsuz, yetkisiz, kapalı ve diğer kuruluş kayıtları erişilemez.
+
 ### P7-T04 — `auth-passkey`
 - [x] Durum
 - Bağımlılık: Faz 6

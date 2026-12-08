@@ -200,6 +200,8 @@ Kuruluşun API anahtarı yaş sınırı etkinse süre belirtilmeyen anahtar olu�
 
 İlk geçerli SCIM grup kuralındaki çalışma alanı izinleri kullanıcının mevcut izinlerine eklenir. Kural ya da üyelik değiştiğinde yalnız dizin kaynağından gelen izinler eşitlenir. Doğrudan izin yönetim uçları dizin izinlerini düzenlemez. Bkz. [ADR 0877](../adr/0877-scim-workspace-grants.md).
 
+Dizin eşlemesi için `GET /api/v1/tenant/scim-groups?q&cursor&limit` ve `GET /api/v1/tenant/scim-groups/{id}` etkin grubun sabit kimliğini ve adını sunar. `GET /api/v1/tenant/scim-role-options?cursor&limit` etkin, dizine devredilebilir yerel rollerin kimliğini, anahtarını ve adını sayfalar. Üç uç da kuruluş yönetim oturumu gerektirir. Bkz. [ADR 0878](../adr/0878-scim-provisioning-options.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |
