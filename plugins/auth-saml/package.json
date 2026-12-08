@@ -14,9 +14,10 @@
     "lint": "eslint src wrongform.plugin.ts"
   },
   "dependencies": {
+    "@node-saml/node-saml": "5.2.0",
     "@oxog/vld": "3.3.3",
     "@wrongform/plugin-sdk": "workspace:*",
-    "@node-saml/node-saml": "5.2.0"
+    "@xmldom/xmldom": "0.9.12"
   },
   "devDependencies": {
     "@wrongform/create-wrongform-plugin": "workspace:*"

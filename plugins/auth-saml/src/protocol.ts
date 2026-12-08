@@ -1,9 +1,11 @@
 import { generateServiceProviderMetadata, InMemoryCacheProvider, SAML, ValidateInResponseTo } from '@node-saml/node-saml'
 import { v } from '@oxog/vld'
+import { DOMParser } from '@xmldom/xmldom'
 import type { SamlClientConfiguration, SamlProvider, SamlServiceProvider } from '@wrongform/plugin-sdk'
 
 const clockSkew = 3 * 60_000
 const requestLifetime = 5 * 60_000
+const samlProtocol = 'urn:oasis:names:tc:SAML:2.0:protocol'
 const bearerMethod = 'urn:oasis:names:tc:SAML:2.0:cm:bearer'
 const entity = v.string().min(1).max(1024).regex(/^[^\s\p{Cc}]+$/u)
 const relayState = v.string().regex(/^[A-Za-z0-9._-]{1,80}$/u)
@@ -14,7 +16,21 @@ const subject = v.string().min(1).max(255).regex(/^[^\p{Cc}]+$/u)
 const attribute = v.string().max(4096)
 const attributeValue = v.union([attribute, v.array(attribute).max(200)])
 const attributesSchema = v.record(v.unknown())
-const assertionSubject = v.object({ Assertion: v.object({ Subject: v.array(v.object({ SubjectConfirmation: v.array(v.unknown()).max(32) })).length(1) }) })
+const subjectConfirmations = v.array(v.object({ SubjectConfirmation: v.array(v.unknown()).max(32) })).length(1)
+const assertionSubject = v.object({ Assertion: v.object({ Subject: subjectConfirmations }) })
+const instant = v.iso.datetime({ offset: true })
+const portalAssertion = v.object({
+  Assertion: v.object({ $: v.object({ ID: entity, IssueInstant: instant }),
+    Subject: subjectConfirmations,
+    Conditions: v.array(v.object({ $: v.object({ NotOnOrAfter: instant }) })).length(1),
+  }),
+})
+const portalConfirmation = v.object({
+  $: v.object({ Method: v.literal(bearerMethod) }),
+  SubjectConfirmationData: v.array(v.object({ $: v.object({
+    InResponseTo: v.undefined().optional(), Recipient: v.string(), NotOnOrAfter: instant,
+  }) })).length(1),
+})
 const confirmation = v.object({
   $: v.object({ Method: v.literal(bearerMethod) }),
   SubjectConfirmationData: v.array(v.object({ $: v.object({
@@ -36,7 +52,8 @@ function serviceMetadata(input: SamlServiceProvider) {
   return { issuer: entity.parse(input.entityId), callbackUrl: callback.href, wantAssertionsSigned: true } as const
 }
 
-function configure(input: SamlClientConfiguration, cacheProvider: InMemoryCacheProvider, generateUniqueId?: () => string) {
+function configure(input: SamlClientConfiguration, cacheProvider: InMemoryCacheProvider,
+  validateInResponseTo: ValidateInResponseTo, generateUniqueId?: () => string) {
   const service = serviceMetadata(input)
   const destination = secureAddress(input.entryPoint)
   if (destination.searchParams.has('SAMLRequest') || destination.searchParams.has('RelayState')) throw new TypeError('The SAML entry point has reserved parameters')
@@ -44,7 +61,7 @@ function configure(input: SamlClientConfiguration, cacheProvider: InMemoryCacheP
   return new SAML({
     ...service, idpIssuer: entity.parse(input.identityProviderId), entryPoint: destination.href, idpCert,
     audience: service.issuer, wantAuthnResponseSigned: true, acceptedClockSkewMs: clockSkew,
-    validateInResponseTo: ValidateInResponseTo.always, requestIdExpirationPeriodMs: requestLifetime,
+    validateInResponseTo, requestIdExpirationPeriodMs: requestLifetime,
     maxAssertionAgeMs: requestLifetime, cacheProvider, disableRequestedAuthnContext: true,
     identifierFormat: null, ...(generateUniqueId && { generateUniqueId }),
   })
@@ -61,6 +78,30 @@ function signedRecipient(assertion: unknown, requestId: string, callbackUrl: str
   }) === true
 }
 
+function portalDestination(response: string, callbackUrl: string) {
+  const xml = Buffer.from(response, 'base64').toString('utf8')
+  if (/<!\s*(?:DOCTYPE|ENTITY)\b/iu.test(xml)) return false
+  const root = new DOMParser({ onError: () => { throw new Error('Invalid SAML response') } }).parseFromString(xml, 'application/xml').documentElement
+  return root?.namespaceURI === samlProtocol && root.localName === 'Response'
+    && !root.hasAttribute('InResponseTo') && root.getAttribute('Destination') === callbackUrl
+}
+
+function portalWindow(assertion: unknown, callbackUrl: string, now: number) {
+  const parsed = portalAssertion.safeParse(assertion)
+  if (!parsed.success) return null
+  const { $, Subject, Conditions } = parsed.data.Assertion
+  const condition = Conditions[0]
+  if (!condition) return null
+  const confirmations = Subject[0]?.SubjectConfirmation
+  if (!confirmations || confirmations.length !== 1) return null
+  const bearer = portalConfirmation.safeParse(confirmations[0])
+  const address = bearer.data?.SubjectConfirmationData[0]?.$
+  const issued = Date.parse($.IssueInstant)
+  if (!address || address.Recipient !== callbackUrl || issued > now + clockSkew) return null
+  const deadline = Math.min(Date.parse(address.NotOnOrAfter), Date.parse(condition.$.NotOnOrAfter), issued + requestLifetime, now + requestLifetime)
+  return deadline > now ? { assertionId: $.ID, validUntil: new Date(deadline) } : null
+}
+
 function signedAttributes(value: unknown): Readonly<Record<string, string | readonly string[]>> {
   const parsed = attributesSchema.safeParse(value)
   if (!parsed.success) return {}
@@ -73,11 +114,11 @@ function signedAttributes(value: unknown): Readonly<Record<string, string | read
   return Object.fromEntries(attributes)
 }
 
-export const samlProvider: SamlProvider = {
+export const samlProvider = {
   metadata(input) { return generateServiceProviderMetadata(serviceMetadata(input)) },
   async start(input, state) {
     const requestId = '_wf_' + crypto.randomUUID().replaceAll('-', '')
-    const client = configure(input, new InMemoryCacheProvider({ keyExpirationPeriodMs: requestLifetime }), () => requestId)
+    const client = configure(input, new InMemoryCacheProvider({ keyExpirationPeriodMs: requestLifetime }), ValidateInResponseTo.always, () => requestId)
     const url = await client.getAuthorizeUrlAsync(relayState.parse(state), {})
     return { url, requestId }
   },
@@ -89,7 +130,7 @@ export const samlProvider: SamlProvider = {
       if (started.getTime() > now || now - started.getTime() >= requestLifetime) return null
       const cache = new InMemoryCacheProvider({ keyExpirationPeriodMs: requestLifetime })
       await cache.saveAsync(requestId, started.toISOString())
-      const client = configure(input, cache)
+      const client = configure(input, cache, ValidateInResponseTo.always)
       const { profile, loggedOut } = await client.validatePostResponseAsync({ SAMLResponse: responsePayload.parse(proof.response) })
       if (loggedOut || !profile || profile.issuer !== input.identityProviderId || profile.inResponseTo !== requestId ||
           !signedRecipient(profile.getAssertion?.(), requestId, serviceMetadata(input).callbackUrl, now)) return null
@@ -97,4 +138,19 @@ export const samlProvider: SamlProvider = {
       return id.success ? { issuer: profile.issuer, subject: id.data, attributes: signedAttributes(profile.attributes) } : null
     } catch { return null }
   },
-}
+  async verifyPortal(input, response) {
+    try {
+      const payload = responsePayload.parse(response)
+      const callbackUrl = serviceMetadata(input).callbackUrl
+      if (!portalDestination(payload, callbackUrl)) return null
+      const cache = new InMemoryCacheProvider({ keyExpirationPeriodMs: requestLifetime })
+      const client = configure(input, cache, ValidateInResponseTo.never)
+      const { profile, loggedOut } = await client.validatePostResponseAsync({ SAMLResponse: payload })
+      if (loggedOut || !profile || profile.issuer !== input.identityProviderId || profile.inResponseTo !== undefined) return null
+      const window = portalWindow(profile.getAssertion?.(), callbackUrl, Date.now())
+      const id = subject.safeParse(profile.nameID)
+      if (!window || !id.success) return null
+      return { issuer: profile.issuer, subject: id.data, attributes: signedAttributes(profile.attributes), ...window }
+    } catch { return null }
+  },
+} satisfies SamlProvider

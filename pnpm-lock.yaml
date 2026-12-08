@@ -1144,6 +1144,9 @@ importers:
       '@wrongform/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+      '@xmldom/xmldom':
+        specifier: 0.9.12
+        version: 0.9.12
     devDependencies:
       '@wrongform/create-wrongform-plugin':
         specifier: workspace:*

@@ -160,6 +160,10 @@ export interface SamlProvider {
   verify(config: SamlClientConfiguration, proof: {
     readonly response: string; readonly requestId: string; readonly startedAt: Date
   }): Promise<VerifiedSamlIdentity | null>
+  verifyPortal?(config: SamlClientConfiguration, response: string): Promise<(VerifiedSamlIdentity & {
+    readonly assertionId: string
+    readonly validUntil: Date
+  }) | null>
 }
 
 export type ScimResource = 'User' | 'Group'

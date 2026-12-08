@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest'
+import { samlPortalFixture } from './fixtures/saml-portal-response.js'
 import { samlFixture } from './fixtures/saml-responses.js'
 import { samlProvider } from './protocol.js'
 
@@ -38,5 +39,27 @@ test('correlates a signed provider response with its request and signed recipien
     await expect(samlProvider.verify(config, { ...proof, requestId: wrongRequest.requestId })).resolves.toBeNull()
     await expect(samlProvider.verify(config, { ...proof, response: wrongRecipient })).resolves.toBeNull()
     await expect(samlProvider.verify(config, { ...proof, response: 'ZG9uZQ==' })).resolves.toBeNull()
+  } finally { vi.useRealTimers() }
+})
+
+test('accepts a short-lived signed portal response only at its dedicated destination', async () => {
+  const { certificate, response, startedAt } = samlPortalFixture
+  const portal = { ...config, certificates: [certificate] }
+  const clock = new Date(startedAt)
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(clock)
+  try {
+    await expect(samlProvider.verifyPortal(portal, response)).resolves.toEqual({
+      assertionId: '_assertion', validUntil: new Date(clock.getTime() + 120_000),
+      issuer: identityProviderId, subject: 'worker', attributes: { groups: ['editor', 'staff'], mail: 'worker@example.test' },
+    })
+    await expect(samlProvider.verifyPortal({ ...portal, callbackUrl: 'https://forms.example.test/saml/other' }, response)).resolves.toBeNull()
+    await expect(samlProvider.verifyPortal({ ...portal, entityId: 'urn:other:service' }, response)).resolves.toBeNull()
+    await expect(samlProvider.verifyPortal(config, samlFixture.response)).resolves.toBeNull()
+    await expect(samlProvider.verify(portal, { response, requestId: samlFixture.requestId, startedAt: clock })).resolves.toBeNull()
+    const modified = Buffer.from(response, 'base64').toString('utf8').replace('worker@example.test', 'wrong@example.test')
+    await expect(samlProvider.verifyPortal(portal, Buffer.from(modified).toString('base64'))).resolves.toBeNull()
+    vi.setSystemTime(new Date(clock.getTime() + 120_000))
+    await expect(samlProvider.verifyPortal(portal, response)).resolves.toBeNull()
   } finally { vi.useRealTimers() }
 })
