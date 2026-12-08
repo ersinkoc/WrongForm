@@ -2,17 +2,20 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { appendAudit, newId, runCoreMigrations } from '@wrongform/kernel'
+import { appendAudit, createIdentitySessions, createWrongformKernel, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createDraftRoutes, createFormRoutes, createHttpApp, createSessionAuthenticator, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
+import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM_PGDUMP_TESTS === '1')(
   'restores an intact archive into an empty database and preserves application grants', { timeout: 60_000 }, async () => {
     await withTestDatabase(async ({ pool: source, url: sourceUrl, connection }) => {
       await runCoreMigrations(source)
-      const { tenantId, formId } = await seedRealtimeForm(source, Buffer.alloc(32, 219))
+      const masterKey = Buffer.alloc(32, 219)
+      const { tenantId, formId, cookie } = await seedRealtimeForm(source, masterKey)
       const work = await mkdtemp(join(tmpdir(), 'wf-backup-restore-test-'))
       try {
         const sourceFile = join(work, 'source-url')
@@ -68,6 +71,27 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
           `)).toEqual([{ permitted: true, isolated: true }])
           expect(await target.query('SELECT count(*)::text AS count FROM core.schema_migrations'))
             .toEqual(await source.query('SELECT count(*)::text AS count FROM core.schema_migrations'))
+          const database = identityDatabase(target, ['outbox'])
+          const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+          const authorization = kernel.authorization ?? expect.unreachable('Expected restored authorization')
+          const sessions = createIdentitySessions(database, { masterKey })
+          const app = createHttpApp({
+            version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+            security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions: authorization.resolvePermissions }) },
+            routes: [...createFormRoutes(kernel), ...createDraftRoutes(kernel)],
+          })
+          const server = await startServer({ mode: 'api', http: { app, hostname: '127.0.0.1', port: 0 }, kernel, async closeInfrastructure() {} })
+          try {
+            const origin = 'http://127.0.0.1:' + (server.address?.port ?? expect.unreachable('Expected restored API listener'))
+            const read = (path: string, credential?: string) => fetch(origin + '/api/v1/' + path,
+              credential ? { headers: { cookie: credential } } : {})
+            expect((await read('forms')).status).toBe(401)
+            const listing = await read('forms', cookie)
+            expect(listing.status, await listing.clone().text()).toBe(200)
+            expect(await listing.json()).toMatchObject({ items: [expect.objectContaining({ id: formId })] })
+            const draft = await read('forms/' + formId + '/draft', cookie)
+            expect(draft.status, await draft.clone().text()).toBe(200)
+          } finally { await server.stop() }
         })
         const role = connection.identifier(newId('usr').toLowerCase())
         const archiveWithMissingOwner = join(work, 'snapshot-with-missing-owner')

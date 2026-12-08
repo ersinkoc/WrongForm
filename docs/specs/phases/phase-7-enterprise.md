@@ -1150,12 +1150,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: kind (Kubernetes in Docker) üzerinde N−1 → N yükseltmesi sırasında sürekli yük testi hata oranı %0.
 
 ### P7-T15 — Yedekleme ve geri yükleme
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T08
 - Referans: §2.8
 - Dosyalar: `apps/server/src/cli/backup/*`
 - İş: create, restore, verify komutları, dokümantasyon.
 - Kabul kriterleri: Yedekten geri yüklenen kurulumda E2E paketinin okuma testleri geçer ve audit zinciri doğrulanır.
+- Kanıt: Geri yüklenen veritabanına bağlanan gerçek HTTP sunucusu, mevcut oturumla form listesi ve taslak okur. Kimlik kanıtı olmayan istek reddedilir. Prova komutu her denetim zincirini doğrular.
 
 ### P7-T15a — Kurulum yedeğini tutarlı PostgreSQL anlık görüntüsünden üret
 - [x] Durum
