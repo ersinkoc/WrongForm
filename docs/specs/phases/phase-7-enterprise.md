@@ -456,6 +456,13 @@ core.legal_holds (
 - Dosyalar: katılımcı yükleme, tarama, özel indirme, gizlilik arşivi, PostgreSQL migration ve bütünleşme testleri
 - Kabul kriterleri: Hassas alanın kanonik yüklemesi şifreli depolanır ve geçici kopya temizliği doğru boyutu doğrular. Depo imzası üretilmez. İzinli indirme, tarama ve gizlilik arşivi özgün içeriği alır. Başka oturum veya eksik kuruluş izni erişemez.
 
+### P7-T06x — Rotasyonda yanıt ve içerik revizyonlarını koru
+- [x] Durum
+- Bağımlılık: P7-T06s
+- Referans: §2.3 ve ADR 0840
+- Dosyalar: çekirdek migration, zarf rotasyonu ve PostgreSQL bütünleşme testi
+- Kabul kriterleri: Anahtar işçisi şifreli zarfı yenilediğinde yanıtın ETag ve içerik revizyonu korunur. Olağan düzenleme revizyonu ilerletir. Başka kuruluş veya eski etkin sürüm işlemi kabul edilmez.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06

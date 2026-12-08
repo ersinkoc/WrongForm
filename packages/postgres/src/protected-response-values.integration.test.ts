@@ -91,6 +91,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores protected value
       key.fill(0)
       expect(version).toBe(2)
     })
+    await expect(database.withTenant(newId('tnt'), tx => tx.query(`
+      SELECT core.rewrite_submission_envelope($1, $2, 1, 2, $3::bytea) AS rewritten
+    `, [tenantId, submissionId, result.encryptedValues]))).resolves.toEqual([{ rewritten: false }])
+    await expect(database.withTenant(tenantId, tx => tx.query(`
+      SELECT core.rewrite_submission_envelope($1, $2, 1, 3, $3::bytea) AS rewritten
+    `, [tenantId, submissionId, result.encryptedValues]))).resolves.toEqual([{ rewritten: false }])
     const rewrite = () => rewriteProtectedResponseBatch(database, keys, tenantId, 1)
     await database.withTenant(tenantId, async tx => {
       await tx.query('SELECT id FROM core.submissions WHERE tenant_id = $1 AND id = $2 FOR UPDATE', [tenantId, submissionId])
@@ -104,6 +110,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores protected value
     `, [tenantId, submissionId])
     expect(rewritten).toMatchObject({ values: result.values, keyVersion: 2 })
     expect(rewritten?.encryptedValues).not.toEqual(result.encryptedValues)
+    const revisions = () => pool.query(`
+      SELECT revision::int, content_revision::int FROM core.submissions WHERE tenant_id = $1 AND id = $2
+    `, [tenantId, submissionId])
+    expect(await revisions()).toEqual([{ revision: 1, content_revision: 1 }])
     expect(await pool.query(`
       SELECT data FROM core.audit_log WHERE tenant_id = $1 AND action = 'submission.encryption_rewritten'
     `, [tenantId])).toEqual([{ data: { submissionIds: [submissionId], keyVersion: 2 } }])
@@ -170,6 +180,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores protected value
               .toEqual([{ key_version: 3 }])
           }, { timeout: 8_000, interval: 50 })
           expect(report).not.toHaveBeenCalled()
+          expect(await revisions()).toEqual([{ revision: 1, content_revision: 1 }])
+          await database.withTenant(tenantId, tx => tx.query(`
+            UPDATE core.submissions SET "values" = "values" || '{"fixture_note":"changed"}'::jsonb
+            WHERE tenant_id = $1 AND id = $2
+          `, [tenantId, submissionId]))
+          expect(await revisions()).toEqual([{ revision: 2, content_revision: 2 }])
         } finally { await stop() }
       } finally { await queue.close() }
       const damagedId = newId('sub')

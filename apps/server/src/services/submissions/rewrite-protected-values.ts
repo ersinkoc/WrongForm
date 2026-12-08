@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { appendAudit, decryptResponseValues, encryptResponseValues } from '@wrongform/kernel'
+import { appendAudit, decryptResponseValues, encryptResponseValues, WfError } from '@wrongform/kernel'
 import type { DatabasePools, TenantResponseKeyStore } from '@wrongform/kernel'
 
 const batchSize = v.number().int().min(1).max(200)
@@ -30,10 +30,10 @@ export function rewriteProtectedResponseBatch(database: Pick<DatabasePools, 'wit
         const address = { tenantId, submissionId: id }
         const values = decryptResponseValues(key, { ...address, version }, ciphertext)
         const rewritten = encryptResponseValues(target.key, { ...address, version: target.version }, values)
-        await tx.query(`
-          UPDATE core.submissions SET encrypted_values = $3::bytea, key_version = $4
-          WHERE tenant_id = $1 AND id = $2
-        `, [tenantId, id, rewritten, target.version])
+        const [result] = await tx.query(`
+          SELECT core.rewrite_submission_envelope($1, $2, $3, $4, $5::bytea) AS rewritten
+        `, [tenantId, id, version, target.version, rewritten])
+        if (result?.rewritten !== true) throw new WfError('conflict.response_key_version', 'The response key could not be rewritten')
       }
       await appendAudit(tx, {
         tenantId, actor: { type: 'system', id: null }, action: 'submission.encryption_rewritten',

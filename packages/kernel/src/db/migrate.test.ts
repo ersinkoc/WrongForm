@@ -193,6 +193,7 @@ const coreFiles = [
   '0124_protected_privacy_archive_scope.sql',
   '0125_protected_response_contact_updates.sql',
   '0126_protected_file_content.sql',
+  '0127_response_envelope_revisions.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {
