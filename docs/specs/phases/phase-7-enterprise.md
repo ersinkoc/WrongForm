@@ -1243,7 +1243,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Aynı adın fonksiyon ve doğrulayıcısı kendi kilitli sürümünden okunur. Yanlış tür, kuruluş, sürüm veya özet kaynak vermez. Eski fonksiyon kilitleri aynı kalır.
 
 ### P7-T10t — Yanıtı kilitli kuruluş doğrulayıcısıyla denetle
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10s
 - Referans: §2.6, 07 API, ADR 0929 ve ADR 0930
 - Dosyalar: sunucu gönderim ve düzenleme motoru, sabit katkı yükleyicisi ve PostgreSQL testi
@@ -1342,7 +1342,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: 10 milyon sentetik yanıt içeren geçici veritabanında olay geçişi olağan uygulama yazımları sürerken tamamlanır. Kesim sırasında yazım gecikmesi 2 saniyenin altında kalır. Bekleyen ve yeni olayların iki kopyada tutarlı olduğu doğrulanır.
 
 ### P7-T11f — Outbox olayının küresel kimliğini hazırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11a
 - Referans: §2.7, 03 §12, ADR 0932
 - Dosyalar: çekirdek kimlik migration'ı, Drizzle modeli ve PostgreSQL testi
