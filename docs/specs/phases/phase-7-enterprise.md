@@ -1380,7 +1380,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Koşul yalnız aynı kuruluşun etkin koşul betiğini seçebilir. Yayın anahtarı kaynak taşımaz ve sıradaki çalışma sürüm değişikliğinden etkilenmez. Sonuç boolean olmalıdır. Hata, koşulu başarıyla geçmiş gibi ilerletmez.
 
 ### P7-T11 — Partition geçişi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: Faz 6
 - Referans: §2.7, `03 §12`
 - Dosyalar: `packages/kernel/migrations/*partition*`, `apps/server/src/jobs/partitions.ts`
@@ -1586,13 +1586,15 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Kabul kriterleri: Operatör tüm taramayı tek komutla başlatabilir. Her grup kendi işleminde aynı sınır ve kalıcı imleçle tamamlanır. Yeniden çağırma kalan gruplardan devam eder. Tek grup varsayılanı korunur.
 
 ### P7-T11hg — On milyon kayıtla gerçek yanıt geçişini ölç
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11he, P7-T11hf, P7-T11hh
 - Referans: §2.7, 03 §12, ADR 0949, ADR 0958
 - Dosyalar: isteğe bağlı PostgreSQL ölçek provası
 - Kabul kriterleri: 10 milyon sentetik yanıtın bulunduğu veritabanında canlı yanıt ve olay yazımı sürer. En uzun yazım aralığı iki saniyenin altında kalır. Etkin yanıt, önceki kopya ve özel dizin aynı kayıt sayısını taşır.
 
 Geliştirme PostgreSQL'i ve CLI derlemesi hazırken prova `WRONGFORM_DATABASE_TESTS=1 WRONGFORM_PARTITION_SCALE=1 pnpm exec vitest run --project node --maxWorkers=1 packages/postgres/src/partition-submission-scale.integration.test.ts` ile çalışır. Kendi geçici veritabanına yalnız sentetik kayıtlar yazar.
+
+8 Aralık 2026 provasında 10.000.000 geçmiş yanıt ve 31.509 eşzamanlı yazım doğrulandı. En uzun başarılı yazım aralığı 107 ms oldu. Etkin tablo, önceki tablo ve kimlik dizini 10.031.509 kayıtla eşleşti. Her yeni yazımın olay kaydı korundu.
 
 ### P7-T11hh — Canlı yazımla çakışan yanıt tablo geçişini yeniden dene
 - [x] Durum
