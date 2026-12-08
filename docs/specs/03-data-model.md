@@ -143,6 +143,8 @@ SCIM kullanıcı kaydındaki `directory_manages_role` etkin dizin üyeliğinin r
 
 Çalışma alanı izinlerinde `scim_managed` dizin kaynağını belirtir. Yalnız kullanıcı hedefini destekler. OIDC/SAML ve doğrudan izin atamalarından ayrıdır. Dizin, çalışma alanı ve kullanıcı başına tek etkin dizin izni tutar. Bkz. [ADR 0877](../adr/0877-scim-workspace-grants.md).
 
+Kuruluşun hareketsizlik eşiği etkinse `core.tenant_session_activity`, kuruluş ve oturum bileşiminde son yetkili yönetim etkinliğini saklar. İlk etkinliğin dayanağı oturumun başlangıç zamanıdır. Bkz. [ADR 0917](../adr/0917-tenant-session-idle-timeout.md).
+
 Oturumun `mfa_method` alanı doğrulanmış yöntemi `totp`, `passkey` veya `recovery-code` olarak saklar. Eski ve yöntemi bilinmeyen doğrulamalar `NULL` kalır. Yöntem doğrulama zamanı ve oturum belirteciyle aynı işlemde yazılır. Bkz. [ADR 0890](../adr/0890-session-second-factor-method.md).
 
 SCIM hizmet belirteci kuruluş kimliği, isim, ön ek, belirteç özeti, oluşturma aktörü, son kullanım, son geçerlilik ve iptal zamanlarını saklar. Belirtecin ham değeri kalıcı kayda yazılmaz. Yönetim oturumu ve normal API anahtarı ile aynı sayılmaz. Bkz. [ADR 0849](../adr/0849-scim-organization-credentials.md).

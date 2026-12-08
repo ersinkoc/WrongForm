@@ -100,6 +100,35 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('requires an allowed fa
       const afterInstallationChange = await database.withTenant(tenantId, tx => readTenantSecurityPolicy(tx, tenantId, 24))
       expect(afterInstallationChange?.policy).toMatchObject({ sessionTtlHours: 24, sessionTtlInherited: true, mfa: 'optional' })
 
+      await pool.query(`
+        UPDATE core.tenants SET security_policy = $3::jsonb WHERE id IN ($1, $2)
+      `, [tenantId, alternative, { ...defaultTenantSecurityPolicy(12), idleTimeoutMinutes: 1 }])
+      const idle = await issue()
+      expect((await request(idle, 'session/switch-tenant', tenantId)).status).toBe(204)
+      const [old] = await pool.query(`
+        UPDATE core.tenant_session_activity SET last_active_at = statement_timestamp() - INTERVAL '2 minutes'
+        WHERE tenant_id = $1 AND session_id = $2 RETURNING last_active_at
+      `, [tenantId, idle.id])
+      expect(old?.last_active_at).toBeInstanceOf(Date)
+      expect((await request(idle, 'session/switch-tenant', alternative)).status).toBe(204)
+      expect((await request(idle, 'test-organization')).status).toBe(200)
+      const retried = await Promise.all([
+        request(idle, 'session/switch-tenant', tenantId), request(idle, 'session/switch-tenant', tenantId),
+      ])
+      for (const denied of retried) {
+        expect(denied.status).toBe(403)
+        expect(await denied.json()).toMatchObject({ code: 'auth.tenant_session_expired' })
+      }
+      expect(await pool.query('SELECT last_active_at FROM core.tenant_session_activity WHERE tenant_id = $1 AND session_id = $2',
+        [tenantId, idle.id])).toEqual([old])
+      expect((await request(idle, 'test-organization')).status).toBe(200)
+
+      const untouched = await issue()
+      await pool.query("UPDATE core.sessions SET created_at = statement_timestamp() - INTERVAL '2 minutes' WHERE id = $1", [untouched.id])
+      expect((await request(untouched, 'session/switch-tenant', tenantId)).status).toBe(403)
+      expect(await pool.query('SELECT tenant_id FROM core.tenant_session_activity WHERE session_id = $1', [untouched.id])).toEqual([])
+
+
     } finally { await kernel.stop() }
   })
 })

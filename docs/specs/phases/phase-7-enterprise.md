@@ -679,6 +679,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: kuruluş politikası API ve SDK, Genel ayarlar ve Chromium/PostgreSQL testleri
 - Kabul kriterleri: Yönetici kurulum varsayılanını veya daha kısa süreyi güncel ETag ile seçer. Üst sınır aşılmaz ve diğer güvenlik alanları korunur. Genel ayarlar kurulum değerini ve daha kısa değeri gösterir.
 
+### P7-T05x — Kuruluş oturumunun hareketsizlik sınırını uygula
+- [ ] Durum
+- Bağımlılık: P7-T05d, P7-T05v
+- Referans: §2.2, 03 kimlik modeli, 07 API, ADR 0917
+- Dosyalar: kuruluş oturum etkinliği migration ve Drizzle modeli, oturum denetimi ve PostgreSQL testi
+- Kabul kriterleri: Yalnız süre ayarlayan kuruluşta hareketsiz oturum yeniden giriş ister. Yönetim isteği etkinliği yalnız aynı kuruluş kapsamında uzatır. Eşzamanlı istekler dolmuş süreyi yeniden başlatmaz.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [ ] Durum
 - Bağımlılık: Faz 6

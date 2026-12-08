@@ -209,6 +209,7 @@ const coreFiles = [
   '0140_active_tenant_script_version.sql',
   '0141_organization_legal_holds.sql',
   '0142_saml_portal_approvals.sql',
+  '0143_tenant_session_activity.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {
