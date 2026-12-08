@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
       - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm verify --maxWorkers=1
+      - run: pnpm verify --maxWorkers=2
       - run: pnpm build
       - run: pnpm sdk:api:check
       - run: pnpm size:engine
