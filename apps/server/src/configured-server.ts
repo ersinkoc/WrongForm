@@ -140,6 +140,7 @@ import { seedSystemTemplates } from './services/templates/system-templates.js'
 import { createTemplateRoutes } from './services/templates/template-routes.js'
 import { createAuthProvidersRoute } from './services/identity/auth-providers.js'
 import { createOidcLoginRoutes } from './services/identity/oidc-login.js'
+import { createSamlLoginRoutes } from './services/identity/saml-login.js'
 import { createOidcProviderSettingsRoutes } from './services/identity/oidc-provider-settings.js'
 import { createPasskeyLoginRoutes } from './services/identity/passkey-login.js'
 import { createPasskeyMfaRoutes } from './services/identity/passkey-mfa.js'
@@ -545,6 +546,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createOidcProviderSettingsRoutes(kernel, new SecretStore(database, secretKeys), config.publicUrl),
           ...createOidcLoginRoutes({ publicUrl: config.publicUrl, database, kernel, secretKeys,
             secrets: new SecretStore(database, secretKeys), sessions }),
+          ...createSamlLoginRoutes({ publicUrl: config.publicUrl, database, kernel, sessions }),
           ...createTenantWebhookRoutes(kernel), ...createWebhookDeliveryRoutes(kernel), ...createThemeRoutes(kernel),
           ...createTenantDomainRoutes(kernel, new URL(config.publicUrl)), ...createDatasetRoutes(kernel), ...createDatasetRowRoutes(kernel), createAuditRoute(kernel), createAuditVerificationRoute(kernel), createAuditChecksRoute(database),
           ...createFormRoutes(kernel), ...createWorkflowDefinitionRoutes(kernel), createWorkflowSimulationRoute(kernel), createWorkflowCatalogueRoute(kernel), createWorkflowMemberRoute(kernel), ...createResponseWorkflowRoutes(kernel),

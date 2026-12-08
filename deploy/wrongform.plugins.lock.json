@@ -67,6 +67,12 @@
       "trust": "core",
       "permissions": ["identity:passwords"]
     },
+    "auth-saml": {
+      "package": "@wrongform/plugin-auth-saml",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": ["identity:saml"]
+    },
     "auth-totp": {
       "package": "@wrongform/plugin-auth-totp",
       "version": "0.1.0",

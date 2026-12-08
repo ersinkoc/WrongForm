@@ -82,6 +82,7 @@ compose exec -T app wrongform plugins list --database-url-file "$installation" |
     ["auth-oidc", ["identity:oidc"]],
     ["auth-passkey", ["identity:passkeys"]],
     ["auth-password", ["identity:passwords"]],
+    ["auth-saml", ["identity:saml"]],
     ["auth-totp", ["identity:totp"]],
     ["core-display", []],
     ["core-fields", []],

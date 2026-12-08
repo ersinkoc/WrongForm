@@ -543,6 +543,9 @@ importers:
       '@wrongform/plugin-auth-password':
         specifier: workspace:*
         version: link:../plugins/auth-password
+      '@wrongform/plugin-auth-saml':
+        specifier: workspace:*
+        version: link:../plugins/auth-saml
       '@wrongform/plugin-auth-totp':
         specifier: workspace:*
         version: link:../plugins/auth-totp

@@ -160,6 +160,10 @@ Magic link isteği IP başına 50 ve normalize e-posta başına 10 deneme kotas�
 
 Tenant değiştirmek, geçerli bir tenant kimliği ve hedefte aktif üyelik gerektirir. Bilinmeyen, askıya alınmış veya üye olunmayan hedef `403 auth.forbidden` döner. Başarılı seçim sadece isteğin oturumuna yazılır. Çıkış ve tenant seçimi önceki tenant'ın erişimi kaybedildikten sonra da çalışır. Çıkış sırasında MFA bekleyen oturum da kendi CSRF kanıtıyla iptal edilebilir.
 
+#### SAML ile kuruluş girişi
+
+`GET /api/v1/auth/saml/providers?tenant=<slug>` etkin sağlayıcıları listeler. `GET /api/v1/auth/saml/{id}/metadata?tenant=<slug>` uygulamanın SP kimliğini ve ACS adresini XML döndürür. `POST /api/v1/auth/saml/{id}/start` kuruluş ve güvenli yönetim dönüş adresiyle giriş denemesi oluşturur. `POST /api/v1/auth/saml/{id}/acs` form kodlu `SAMLResponse` ve `RelayState` alanlarını kabul eder. İmzalı assertion, tek kullanımlık tarayıcı kanıtı, doğrulanmış kuruluş alan adı ve yerel rol eşlemesiyle kuruluş oturumu açılır. Bkz. [ADR 0844](../adr/0844-saml-organization-sign-in.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

@@ -44,7 +44,7 @@ async function synchronizeGrants(tx: OutboxTransaction, tenantId: string, userId
   }
 }
 
-export async function applyOidcMembership(tx: OutboxTransaction, tenantId: string, userId: string,
+export async function applyFederatedMembership(tx: OutboxTransaction, tenantId: string, userId: string,
   mapping: FederatedRoleMapping, claims: Readonly<Record<string, unknown>>) {
   const assignment = resolveFederatedRoleMapping(mapping, claims)
   if (!assignment) unavailable()

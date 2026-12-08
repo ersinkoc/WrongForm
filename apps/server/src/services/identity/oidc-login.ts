@@ -6,7 +6,7 @@ import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { readUniqueCookie } from '../../http/security.js'
 import { associateOidcAccount } from './oidc-account.js'
-import { applyOidcMembership } from './oidc-membership.js'
+import { applyFederatedMembership } from './federated-membership.js'
 import { sessionCookies } from './session-http.js'
 
 const base = '/api/v1/auth/oidc'
@@ -171,7 +171,7 @@ export function createOidcLoginRoutes({ publicUrl, database, kernel, secretKeys,
         ? await database.withPlatform('identity', async tx => {
           const user = await associateOidcAccount(tx, binding, identity)
           const tenantTx = outbox.bind(tx, { tenantId, actor: { kind: 'user', id: user.id }, requestId: context.requestId, now: context.now })
-          await applyOidcMembership(tenantTx, tenantId, user.id, claimMapping, identity.claims)
+          await applyFederatedMembership(tenantTx, tenantId, user.id, claimMapping, identity.claims)
           return sessions.issueAfterOidc(tx, user.id, binding, { ip: event.clientIp, userAgent: event.request.headers.get('user-agent') })
         }).catch((error: unknown) => {
           if (error instanceof WfError && ['auth.invalid_credentials', 'auth.forbidden', 'auth.unauthenticated', 'quota.members',

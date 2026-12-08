@@ -2,6 +2,11 @@
 set -euo pipefail
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$repo"
+protocol=${1:-oidc}
+case "$protocol" in
+  oidc|saml) ;;
+  *) printf 'Expected oidc or saml\n' >&2; exit 2 ;;
+esac
 fixture=$(mktemp -d)
 container=''
 cleanup() {
@@ -24,6 +29,6 @@ if ! curl --silent --fail --retry 30 --retry-all-errors --retry-max-time 55 --re
   docker logs --tail 40 "$container" >&2
   exit 1
 fi
-pnpm exec turbo run build --filter=@wrongform/server --filter=@wrongform/plugin-auth-oidc --concurrency=2
+pnpm exec turbo run build --filter=@wrongform/server --filter="@wrongform/plugin-auth-$protocol" --concurrency=2
 WRONGFORM_DATABASE_TESTS=1 WRONGFORM_KEYCLOAK_TESTS=1 NODE_EXTRA_CA_CERTS="$fixture/localhost.crt" \
-  pnpm exec vitest run --project node packages/postgres/src/oidc-keycloak.integration.test.ts
+  pnpm exec vitest run --project node "packages/postgres/src/$protocol-keycloak.integration.test.ts"

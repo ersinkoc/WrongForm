@@ -242,6 +242,13 @@ core.legal_holds (
 - Dosyalar: çekirdek yönetim oturumu ve MFA, oturum özeti ucu, PostgreSQL migration ve bütünleşme testi
 - Kabul kriterleri: Yalnız etkin rol, üyelik, kuruluş ve sağlayıcı sürümüyle SAML oturumu açılır. Farklı kuruluş seçilemez, genel hesap faktörü değiştirilemez ve sağlayıcı devre dışı kalınca oturum erişimi sonlanır.
 
+### P7-T02d — SAML SP girişini kuruluş oturumuna bağla
+- [x] Durum
+- Bağımlılık: P7-T02a, P7-T02b, P7-T02c
+- Referans: §2.1, 03 kimlik modeli, 07 API ve ADR 0844
+- Dosyalar: SP metadata, giriş başlangıcı ve ACS uçları, kuruluş kimlik eşleme, uygulama kurulumu ve PostgreSQL bütünleşme testi
+- Kabul kriterleri: Etkin sağlayıcının imzalı yanıtı doğrulanmış kuruluş e-posta alanındaki kullanıcıyı role ve oturuma bağlar. Yanlış tarayıcı, tekrar istek ve doğrulanmamış alan reddedilir. Metadata yapılandırma sırasında okunur.
+
 ### P7-T03 — `auth-scim`
 - [ ] Durum
 - Bağımlılık: P7-T01
