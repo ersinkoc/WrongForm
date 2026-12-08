@@ -206,6 +206,8 @@ Genel kuruluş ayarlarında Dizin rol eşlemesi, ada göre grup seçme, yerel ro
 
 Kuruluş yöneticisi `GET /api/v1/tenant/api-key-policy` ile `{ maxDays }` ve ETag alır, `PUT` ile güncel `If-Match` altında değeri değiştirir. `null` yeni anahtarlar için yaş sınırını kaldırır. Önceden kısaltılmış bitişler korunur. API anahtarları ekranı bu etkiyi düzenleme sırasında açıklar ve kayıttan sonra listeyi yeniler. Bkz. [ADR 0879](../adr/0879-tenant-api-key-policy-settings.md).
 
+Etkin sistem sahibi `GET /api/v1/members/{id}/sessions` ile başka bir etkin üyenin seçili kuruluştaki oturumlarını sayfalar. `DELETE /api/v1/members/{id}/sessions/{sessionId}` aynı kapsamdaki oturumu kapatır. Özet, yöntem ve zamanları içerir. Genel hesap, başka kuruluş ve sahibin kendi oturumları bu uçlara girmez. Bkz. [ADR 0880](../adr/0880-tenant-member-session-administration.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

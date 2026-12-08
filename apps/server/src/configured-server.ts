@@ -161,6 +161,7 @@ import { createScimCredentialSettingsRoutes } from './services/identity/scim-cre
 import { createTenantApiKeyPolicyRoutes } from './services/identity/tenant-api-key-policy.js'
 import { createTenantNetworkSettingsRoutes } from './services/identity/tenant-network-settings.js'
 import { createTenantNetworkPolicy } from './services/identity/tenant-network.js'
+import { createTenantMemberSessionRoutes } from './services/identity/tenant-member-sessions.js'
 import { createSessionManagementRoutes } from './services/identity/session-management.js'
 import { createSetupRoutes } from './services/identity/setup-http.js'
 import { createTotpRoutes, createTotpStatusRoute } from './services/identity/totp-http.js'
@@ -535,7 +536,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createPasskeyMfaRoutes({ database, kernel, sessions, publicUrl: config.publicUrl, mfaRequiredForPlatformAdmins }),
           createAuthProvidersRoute(kernel, () => hookLogger.warn({}, 'Sign-in email availability check failed'), config.publicUrl),
           ...createMagicLinkRoutes(kernel, platformNotificationsAvailable),
-          ...createSessionManagementRoutes({ sessions, resolvePermissions, tenantNetwork }), ...createPlatformTenancyRoutes({
+          ...createSessionManagementRoutes({ sessions, resolvePermissions, tenantNetwork }), ...createTenantMemberSessionRoutes({ database, kernel }), ...createPlatformTenancyRoutes({
             database, kernel, ...(platformNotify && { ownerInvitations: {
               secretKeys, ready: async () => activeMagicLinkProvider(kernel) !== null && await platformNotificationsAvailable(),
             } }),

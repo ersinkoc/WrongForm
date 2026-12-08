@@ -559,6 +559,13 @@ core.legal_holds (
 - Dosyalar: kuruluş politika ucu, SDK, API anahtarları ayarı ve tarayıcı/PostgreSQL testleri
 - Kabul kriterleri: Yönetici gün cinsinden sınırı sürümlü kaydedebilir veya kaldırabilir. Süresi kısalmış anahtarlar canlanmaz. Ekran süre değişikliğini ve etkilenen mevcut anahtarların durumunu gösterir.
 
+### P7-T05k — Kuruluş sahibine üye oturumlarını kapatma yetkisi ver
+- [x] Durum
+- Bağımlılık: P7-T05a, P7-T05e
+- Referans: §2.2, 07 API, ADR 0880
+- Dosyalar: kuruluş oturum yönetimi, HTTP uçları ve PostgreSQL testi
+- Kabul kriterleri: Yalnız etkin sistem sahibi başka bir etkin üyenin kuruluş oturumlarını listeler ve kapatır. Üyenin genel ve diğer kuruluş oturumları etkilenmez. Yeniden kapatma tekrar denetim kaydı üretmez.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [ ] Durum
 - Bağımlılık: Faz 6
