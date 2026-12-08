@@ -205,13 +205,24 @@ export const settings = {
   'generate-document': inspector(({ config }, t, edit) =>
     <TextField label={t('Document template ID (optional)', 'Belge şablonu kimliği (isteğe bağlı)')} value={config.templateId}
       change={value => edit('templateId', value || undefined)} />),
-  webhook: inspector(({ config, webhooks, onChange }, t) => {
+  webhook: inspector(({ config, webhooks, summaryFields, locale, onChange }, t, edit) => {
     const endpoints = webhooks ?? []
     const selected = endpoints.some(endpoint => endpoint.value === config.url) ? config.url : undefined
-    return endpoints.length > 0 ? <ChoiceField label={t('Webhook destination', 'Webhook hedefi')}
-      value={selected} options={endpoints} placeholder={t('Choose a registered webhook', 'Kayıtlı webhook seçin')}
-      change={url => onChange({ url })} /> : <p className="text-sm text-[var(--wf-muted-foreground)]">
+    if (!endpoints.length) return <p className="text-sm text-[var(--wf-muted-foreground)]">
       {t('Register an active webhook for this form in organization settings.', 'Kuruluş ayarlarında bu form için etkin bir webhook kaydedin.')}</p>
+    const fields = summaryFields ?? []
+    const keys = Object.keys(object(config.payload))
+    return <>
+      <ChoiceField label={t('Webhook destination', 'Webhook hedefi')} value={selected} options={endpoints}
+        placeholder={t('Choose a registered webhook', 'Kayıtlı webhook seçin')}
+        change={url => onChange({ url, ...(Boolean(selected && config.payload) && { payload: config.payload }) })} />
+      {selected && fields.length > 0 && <ManyField label={t('Webhook fields', 'Webhook alanları')} value={keys} options={fields}
+        locale={locale} placeholder={t('Send only the response ID', 'Yalnız yanıt kimliğini gönder')}
+        change={value => {
+          const selection = strings(value).filter(key => fields.some(field => field.value === key)).slice(0, 12)
+          edit('payload', selection.length ? Object.fromEntries(selection.map(key => [key, key])) : undefined)
+        }} />}
+    </>
   }),
   'ai-classify': inspector((_props, t) => <p className="text-sm text-[var(--wf-muted-foreground)]">
     {t('Uses the classification labels configured for this form.', 'Bu formun sınıflandırma etiketlerini kullanır.')}</p>),

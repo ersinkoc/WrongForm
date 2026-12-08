@@ -772,7 +772,7 @@ SLA ile oluşturulan görevin alıcısı, kanal açıksa aynı atama olayından 
 
 Bildirim listesi en yeni 50 erişilebilir kaydı ve toplam okunmamış sayıyı döndürür. PATCH `{ read: true }` kabul eder ve 204 döndürür. Alıcı dışındaki kullanıcı kayıt kimliğiyle değişiklik yapamaz. Bkz. [ADR 0755](../adr/0755-workflow-in-app-notifications.md).
 
-Akış kataloğu, webhook yönetimi yetkisi olan üyeye bu formu kapsayan etkin kayıtlı hedefleri gösterir. Webhook adımı varsayılan gövdede yalnız kaynak yanıt kimliğini yollar. Ağ isteği mevcut imzalı webhook taşımasını kullanır. Bkz. [ADR 0785](../adr/0785-workflow-registered-webhook.md).
+Akış kataloğu, webhook yönetimi yetkisi olan üyeye bu formu kapsayan etkin kayıtlı hedefleri gösterir. Webhook adımı varsayılan gövdede yalnız kaynak yanıt kimliğini yollar. Ağ isteği mevcut imzalı webhook taşımasını kullanır. Bkz. [ADR 0785](../adr/0785-workflow-registered-webhook.md). Yayımlanmış adım alan seçerse, yalnız özgün ve güncel form yayınındaki hassas olmayan tekil alanları aktarır. Bkz. [ADR 0789](../adr/0789-workflow-webhook-selected-fields.md).
 
 Akış bildirimi adımı, uygulama içi kanaldaki etkin yanıt okuyucularına `workflow_notice` bildirimi verir. Hedef form, yanıt ve çalışma kimliğini taşır. Bkz. [ADR 0787](../adr/0787-workflow-in-app-notify-step.md).
 

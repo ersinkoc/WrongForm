@@ -143,6 +143,7 @@ export const workflowWebhookRequests = core.table('workflow_webhook_requests', {
   webhookId: text('webhook_id').notNull(),
   targetHash: text('target_hash').notNull(),
   createdAt: timestamptz('created_at').notNull().default(sql`statement_timestamp()`),
+  contentRevision: bigint('content_revision', { mode: 'bigint' }),
 }, table => [
   unique().on(table.tenantId, table.runId, table.tokenId),
   check('workflow_webhook_requests_target_hash_check', sql`${table.targetHash} ~ '^[0-9a-f]{64}$'`),

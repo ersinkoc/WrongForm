@@ -19,14 +19,30 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers the registere
     const workflowId = newId('wfl')
     const webhookId = newId('whk')
     const url = 'https://receiver.example.test/workflow'
+    const draft = emptySchema('en')
+    const amount = newId('nd')
+    const secret = newId('nd')
+    const newerVersion = newId('fv')
+    const schema = {
+      ...draft, pages: draft.pages.map(page => ({ ...page, children: [amount, secret] })),
+      nodes: {
+        [amount]: { id: amount, key: 'amount', kind: 'field', type: 'core-fields/number', typeVersion: 1, props: {}, layout: { span: 12 } },
+        [secret]: { id: secret, key: 'secret', sensitive: true, kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 } },
+      },
+    }
+    const reclassified = { ...schema, nodes: { ...schema.nodes, [amount]: { ...schema.nodes[amount], sensitive: true } } }
     await pool.query(`
       INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
       VALUES ($1,$2,$3,1,$4::jsonb,'fixture','{}',0,$5)
-    `, [versionId, tenantId, formId, emptySchema('en'), publisher])
+    `, [versionId, tenantId, formId, schema, publisher])
+    await pool.query(`
+      INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+      VALUES ($1,$2,$3,2,$4::jsonb,'fixture2','{}',0,$5)
+    `, [newerVersion, tenantId, formId, reclassified, publisher])
     await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
     await pool.query(`
       INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, "values", meta)
-      VALUES ($1,$2,$3,$4,1,'{"secret":"never sent"}','{}')
+      VALUES ($1,$2,$3,$4,1,'{"secret":"never sent","amount":75}','{}')
     `, [submissionId, tenantId, formId, versionId])
     const definition = {
       version: 1, start: 'st_callback', trigger: { kind: 'manual' },
@@ -37,6 +53,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers the registere
       [workflowId, tenantId, formId, definition])
     await pool.query('INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by) VALUES ($1,$2,1,$3::jsonb,$4)',
       [tenantId, workflowId, definition, publisher])
+    const payloadDefinition = { ...definition, steps: { st_callback: { ...definition.steps.st_callback, config: { url, payload: { amount: 'amount' } } } } }
+    await pool.query('INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by) VALUES ($1,$2,2,$3::jsonb,$4)',
+      [tenantId, workflowId, payloadDefinition, publisher])
     await pool.query("UPDATE core.workflows SET status = 'published', current_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, workflowId])
     await pool.query(`
       INSERT INTO core.webhooks (id, tenant_id, name, url, events, form_ids, status)
@@ -61,12 +80,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers the registere
       })
       const enteredAt = new Date().toISOString()
       const state = { tokens: [{ id: 'tok_1', stepId: 'st_callback', status: 'active', enteredAt }], history: [], forks: [], vars: {}, entries: 1 }
-      for (const reason of ['success', 'changed target', 'cancelled', 'authorization revoked'] as const) {
+      for (const reason of ['success', 'fields', 'edited', 'reclassified', 'changed target', 'cancelled', 'authorization revoked'] as const) {
         const runId = newId('wfr')
+        const workflowVersion = reason === 'fields' || reason === 'edited' || reason === 'reclassified' ? 2 : 1
         await pool.query(`
           INSERT INTO core.workflow_runs (id, tenant_id, workflow_id, workflow_version, submission_id, trigger_key, status, state)
-          VALUES ($1,$2,$3,1,$4,$5,'running',$6::jsonb)
-        `, [runId, tenantId, workflowId, submissionId, reason, state])
+          VALUES ($1,$2,$3,$7,$4,$5,'running',$6::jsonb)
+        `, [runId, tenantId, workflowId, submissionId, reason, state, workflowVersion])
         const work = { kind: 'step', tenantId, runId, eventId: newId('evt'), occurredAt: enteredAt, tokenId: 'tok_1', stepId: 'st_callback' } as const
         await runtime(work, new AbortController().signal)
         await runtime(work, new AbortController().signal)
@@ -74,6 +94,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers the registere
           SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'core.workflow.webhook_requested' AND payload #>> '{data,runId}' = $2
         `, [tenantId, runId])
         expect(events).toHaveLength(1)
+        expect(JSON.stringify(events[0]?.payload)).not.toContain('never sent')
+        expect(JSON.stringify(events[0]?.payload)).not.toContain('"amount"')
+        if (reason === 'edited') {
+          await pool.query(`UPDATE core.submissions SET "values" = jsonb_set("values", '{amount}', '90'::jsonb)
+            WHERE tenant_id = $1 AND id = $2`, [tenantId, submissionId])
+        }
+        if (reason === 'reclassified') {
+          await pool.query('UPDATE core.forms SET current_version_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, newerVersion])
+        }
         if (reason === 'changed target') await pool.query('UPDATE core.webhooks SET url = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, webhookId, url + '/new'])
         if (reason === 'cancelled') await pool.query("UPDATE core.workflow_runs SET status = 'cancelled' WHERE tenant_id = $1 AND id = $2", [tenantId, runId])
         if (reason === 'authorization revoked') {
@@ -81,17 +110,20 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers the registere
         }
         expect(await processor.consume(consumer.id, events[0]?.payload)).toBe('consumed')
         expect(await processor.consume(consumer.id, events[0]?.payload)).toBe('duplicate')
-        expect(await pool.query(`
+        const outcomes = await pool.query(`
           SELECT input #>> '{input,result,complete,outcome}' AS result
           FROM core.workflow_run_inputs WHERE tenant_id = $1 AND run_id = $2 AND input_key = 'enter:tok_1'
-        `, [tenantId, runId])).toEqual(reason === 'cancelled' ? [] : [{ result: reason === 'success' ? 'ok' : 'failed' }])
+        `, [tenantId, runId])
+        expect(outcomes, reason).toEqual(reason === 'cancelled' ? [] : [{ result: (reason === 'success' || reason === 'fields') ? 'ok' : 'failed' }])
         await pool.query('UPDATE core.webhooks SET url = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, webhookId, url])
+        await pool.query('UPDATE core.forms SET current_version_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, versionId])
       }
-      expect(sender).toHaveBeenCalledTimes(1)
+      expect(sender).toHaveBeenCalledTimes(2)
       expect(sender.mock.calls[0]?.[0]).toMatchObject({
         endpoint: url, body: JSON.stringify({ submissionId }), webhookId,
         deliveryId: expect.stringMatching(/^dlv_/u), secret: 'fixture-signing-key', eventType: 'workflow.webhook',
       })
+      expect(sender.mock.calls[1]?.[0].body).toBe(JSON.stringify({ amount: 75 }))
     } finally { await kernel.stop() }
   })
 }, 25_000)

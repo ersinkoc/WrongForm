@@ -15,6 +15,7 @@ import { loadForm } from '../forms/form-records.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { checkWorkflowPublication } from './validation.js'
 import { activeWorkflowWebhook, registeredWebhookConfig } from './webhook-action.js'
+import { workflowSummaryFields } from './action-summary.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { checkRevision, etagHeader, ifMatch, recordTag } from '../tenancy/record-revision.js'
@@ -211,6 +212,15 @@ export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel & 
             issues: [{ code: 'workflow.registered_webhook_required', path: ['steps', step.id, 'config', 'url'],
               message: 'Choose an active registered webhook for this form' }],
           })
+        }
+        if (webhook.payload) {
+          const fields = workflowSummaryFields(parsed.data)
+          if (Object.keys(webhook.payload).some(key => !fields.has(key))) {
+            throw new WfError('validation.workflow_publication', 'Choose available non-sensitive webhook fields', {
+              issues: [{ code: 'workflow.webhook_field_unavailable', path: ['steps', step.id, 'config', 'payload'],
+                message: 'Choose available non-sensitive webhook fields' }],
+            })
+          }
         }
       }
       const version = (current.detail.currentVersion ?? 0) + 1

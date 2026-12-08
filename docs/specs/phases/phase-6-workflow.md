@@ -452,6 +452,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: iş akışı konağı, bildirim tüketicisi, adım ayarları ve bütünleşme testi
 - Kabul kriterleri: Kaynak çalışma alanındaki uygun üyeler, kapalı olmayan kanalda tek bildirim alır. Aynı adım tekrar çalıştığında bildirim yinelenmez. Yetkisiz veya dış hedef seçilirse veri gönderilmez.
 
+### P6-T03p — Kayıtlı webhooka seçilmiş güvenli alanları gönder
+- [x] Durum
+- Bağımlılık: P6-T03n, P6-T06c
+- Referans: §2.2, §2.5, 07-api §5 ve ADR 0789
+- Dosyalar: iş akışı konağı, tasarımcı, kaynak projeksiyonu ve bütünleşme testi
+- Kabul kriterleri: Yalnız seçilmiş hassas olmayan alanların skaler değerleri kayıtlı hedefe gider. Hassasiyet veya içerik revizyonu değişirse iş akışı veri göndermeden başarısız olur. Kalıcı istek ve olay alan değerlerini taşımaz.
+
 ### P6-T04 — Görevler ve atama
 - [ ] Durum
 - Bağımlılık: P6-T03

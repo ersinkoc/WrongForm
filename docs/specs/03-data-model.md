@@ -638,7 +638,7 @@ core.workflow_run_inputs (
 core.workflow_waits ( ... )            -- tanım: phases/phase-6-workflow.md §2.5
 core.workflow_webhook_requests (
   id text PK, tenant_id text NOT NULL, run_id text NOT NULL, token_id text NOT NULL,
-  webhook_id text NOT NULL, target_hash text NOT NULL, created_at timestamptz NOT NULL,
+  webhook_id text NOT NULL, target_hash text NOT NULL, created_at timestamptz NOT NULL, content_revision bigint,
   UNIQUE (tenant_id, run_id, token_id)
 )
 ALTER TABLE core.users ADD COLUMN preferences jsonb NOT NULL DEFAULT '{}'; -- Faz 6, bildirim tercihleri

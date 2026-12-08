@@ -68,7 +68,8 @@ test('picks an approved webhook by name and replaces unsupported draft options',
     const [config, onChange] = useState<WorkflowInspectorProps['config']>({
       url: 'https://old.example.test', secretRef: 'legacy', payload: { count: '$submission.count' },
     })
-    const props = { config, onChange, locale: 'en', fields: [], steps: [], webhooks: [{ value: registered, label: 'Finance callback' }] }
+    const props = { config, onChange, locale: 'en', fields: [], steps: [], webhooks: [{ value: registered, label: 'Finance callback' }],
+      summaryFields: [{ value: 'amount', label: 'Amount' }] }
     return <><output>{JSON.stringify(config)}</output>{createElement(component as (input: WorkflowInspectorProps) => React.ReactNode, props)}</>
   }
   try {
@@ -82,5 +83,8 @@ test('picks an approved webhook by name and replaces unsupported draft options',
     await expect.element(page.getByRole('option', { name: 'Finance callback', exact: true })).toBeVisible()
     await userEvent.keyboard('{Enter}')
     await expect.poll(() => JSON.parse(host.querySelector('output')?.textContent ?? '{}')).toEqual({ url: registered })
+    await page.getByRole('button', { name: 'Webhook fields' }).click()
+    await page.getByRole('menuitemcheckbox', { name: 'Amount' }).click()
+    await expect.poll(() => JSON.parse(host.querySelector('output')?.textContent ?? '{}')).toEqual({ url: registered, payload: { amount: 'amount' } })
   } finally { root.unmount(); host.remove() }
 })

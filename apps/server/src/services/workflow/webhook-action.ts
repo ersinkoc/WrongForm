@@ -8,12 +8,13 @@ import { acceptWorkflowInput } from './dispatch.js'
 import { readWorkflowResponse } from './environment.js'
 import { currentWorkflowRun, resultAlreadyQueued } from './runtime.js'
 import type { InvokeWorkflowStep } from './runtime.js'
+import { directWebhookFields, readWorkflowWebhookFields } from './webhook-fields.js'
 
-export const registeredWebhookConfig = v.strictObject({ url: webhookEndpointSchema })
+export const registeredWebhookConfig = v.strictObject({ url: webhookEndpointSchema, payload: directWebhookFields.exactOptional() })
 const target = v.strictObject({ id: v.string(), url: v.string() })
 const webhookRequest = v.strictObject({ runId: v.string(), tokenId: v.string() })
 const publisherId = v.string().regex(/^(?:usr|key)_[0-9A-HJKMNP-TV-Z]{26}$/u)
-const payload = v.strictObject({ submissionId: v.string() })
+const revision = v.string().regex(/^[0-9]+$/u)
 const workflowPermissions = new Set(['submissions:read', 'workflows:manage', 'webhooks:manage'])
 
 export async function activeWorkflowWebhook(tx: SqlExecutor, tenantId: string, formId: string, url: string) {
@@ -29,14 +30,21 @@ type Action = WorkflowStepContext<unknown>['actions']['postWebhook']
 
 export async function planWorkflowWebhook(input: InvokeWorkflowStep, request: Parameters<Action>[0]): Promise<boolean> {
   const { work, token, tx, response } = input
-  if (work.kind !== 'step' || request.secretRef !== undefined || !payload.safeParse(request.body).success) return false
-  const endpoint = await activeWorkflowWebhook(tx, work.tenantId, response.formId, request.url)
+  const config = registeredWebhookConfig.safeParse(input.step.config).data
+  if (work.kind !== 'step' || !config || request.secretRef !== undefined || request.url !== config.url) return false
+  const endpoint = await activeWorkflowWebhook(tx, work.tenantId, response.formId, config.url)
   if (!endpoint) return false
+  const content = config.payload && (await tx.query(
+    'SELECT content_revision::text AS revision FROM core.submissions WHERE tenant_id = $1 AND id = $2',
+    [work.tenantId, response.id],
+  ))[0]
+  const pinnedRevision = revision.safeParse(content?.revision).data
+  if (config.payload && pinnedRevision === undefined) return false
   const id = newId('dlv')
   const [saved] = await tx.query(`
-    INSERT INTO core.workflow_webhook_requests (id, tenant_id, run_id, token_id, webhook_id, target_hash)
-    VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (tenant_id, run_id, token_id) DO NOTHING RETURNING id
-  `, [id, work.tenantId, work.runId, token.id, endpoint.id, webhookTargetHash(endpoint.url)])
+    INSERT INTO core.workflow_webhook_requests (id, tenant_id, run_id, token_id, webhook_id, target_hash, content_revision)
+    VALUES ($1,$2,$3,$4,$5,$6,$7::bigint) ON CONFLICT (tenant_id, run_id, token_id) DO NOTHING RETURNING id
+  `, [id, work.tenantId, work.runId, token.id, endpoint.id, webhookTargetHash(endpoint.url), pinnedRevision ?? null])
   if (saved) await tx.emit('core.workflow.webhook_requested', { runId: work.runId, tokenId: token.id },
     { subject: { type: 'workflow_webhook_request', id } })
   throw workflowStepDeferred
@@ -46,16 +54,16 @@ type WebhookWorker = Pick<WrongformKernel, 'requests' | 'services' | 'secrets'>
 
 async function sendWorkflowWebhook(kernel: WebhookWorker, tx: SqlExecutor, input: {
   readonly tenantId: string; readonly endpoint: v.infer<typeof target>; readonly deliveryId: string;
-  readonly submissionId: string; readonly now: Date; readonly signal: AbortSignal
+  readonly body: unknown; readonly now: Date; readonly signal: AbortSignal
 }) {
-  const { tenantId, endpoint, deliveryId, submissionId, now, signal } = input
+  const { tenantId, endpoint, deliveryId, body, now, signal } = input
   const secret = await kernel.secrets?.getWithin(tx, { tenantId, owner: 'webhooks', name: endpoint.id })
   const sender = kernel.services.webhookSender
   if (!secret || !sender) return false
   const actor = { kind: 'plugin', id: 'webhooks' } as const
   const result = await kernel.requests.run({
     tenantId, actor, requestId: deliveryId, now, locale: 'en', permissions: { tenant: new Set(), workspaces: new Map() },
-  }, () => sender({ endpoint: endpoint.url, secret, body: JSON.stringify({ submissionId }), webhookId: endpoint.id,
+  }, () => sender({ endpoint: endpoint.url, secret, body: JSON.stringify(body), webhookId: endpoint.id,
     deliveryId, eventType: 'workflow.webhook', timestamp: String(Math.floor(now.getTime() / 1_000)) },
   AbortSignal.any([signal, AbortSignal.timeout(10_000)]))).catch(() => undefined)
   signal.throwIfAborted()
@@ -79,9 +87,9 @@ export function registerWorkflowWebhookDelivery({ database, kernel, consumers }:
       || await resultAlreadyQueued(transaction, scope, 'cancel') || await resultAlreadyQueued(transaction, scope, 'enter:' + tokenId)) return
     const response = await readWorkflowResponse(transaction, tenantId, current.submissionId, true)
     if (!response) return
-    const stepUrl = registeredWebhookConfig.parse(step.config).url
+    const { url: stepUrl, payload } = registeredWebhookConfig.parse(step.config)
     const [endpoint] = await transaction.query(`
-      SELECT w.id, w.url, version.published_by AS publisher
+      SELECT w.id, w.url, version.published_by AS publisher, request.content_revision::text AS "contentRevision"
       FROM core.workflow_webhook_requests request
       JOIN core.workflow_runs r ON r.tenant_id = request.tenant_id AND r.id = request.run_id
       JOIN core.workflow_versions version ON version.tenant_id = r.tenant_id AND version.workflow_id = r.workflow_id AND version.version = r.workflow_version
@@ -103,8 +111,12 @@ export function registerWorkflowWebhookDelivery({ database, kernel, consumers }:
       })
       if (permissions && can(permissions, 'webhooks:manage') && can(permissions, 'submissions:read', { workspaceId: response.workspaceId })
         && can(permissions, 'workflows:manage', { workspaceId: response.workspaceId })) {
-        delivered = await sendWorkflowWebhook(kernel, transaction, {
-          tenantId, endpoint: registered, deliveryId: subject.id, submissionId: response.id, now, signal,
+        const pinnedRevision = revision.safeParse(endpoint?.contentRevision).data
+        const body = payload ? (pinnedRevision && await readWorkflowWebhookFields(
+          transaction, tenantId, response.id, pinnedRevision, Object.keys(payload),
+        )) : { submissionId: response.id }
+        if (body) delivered = await sendWorkflowWebhook(kernel, transaction, {
+          tenantId, endpoint: registered, deliveryId: subject.id, body, now, signal,
         })
       }
     }
