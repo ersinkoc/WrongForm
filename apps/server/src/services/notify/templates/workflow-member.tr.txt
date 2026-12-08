@@ -1,0 +1,4 @@
+{{ notice }}
+
+Yanıtı görmek için giriş yap:
+{{ inboxUrl }}

@@ -355,6 +355,15 @@ try {
     await expect(member).toHaveText('Packaging test')
     await expect(escalationRole).toHaveText(roleLabel)
     await expect(page.getByRole('spinbutton', { name: 'Escalate after', exact: true })).toHaveValue('4')
+    if (mailbox) {
+      step = 'enable the member workflow email channel'
+      await page.getByRole('button', { name: /^Notifications/u }).click()
+      const emailChannel = page.getByRole('switch', { name: 'Workflow emails', exact: true })
+      await expect(emailChannel).not.toBeChecked()
+      await emailChannel.click()
+      await expect(emailChannel).toBeChecked()
+      await page.keyboard.press('Escape')
+    }
     step = 'publish the approved configuration'
     await page.getByRole('button', { name: 'Publish workflow', exact: true }).click()
     await page.getByText('Version 1 published', { exact: true }).waitFor()
@@ -369,6 +378,17 @@ try {
       const tasks = await page.request.get(new URL('/api/v1/tasks?mine=true&status=open', origin).href)
       return tasks.ok() ? (await tasks.json()).items.length : tasks.status()
     }, { timeout: 15_000 }).toBe(1)
+    if (mailbox) {
+      step = 'receive the opted-in member notification over SMTP'
+      await expect.poll(async () => {
+        const { messages } = await (await fetch(new URL('/api/v1/messages', mailbox), { signal: AbortSignal.timeout(3_000) })).json()
+        const assigned = messages.find(message => message.Subject === 'A workflow task was assigned to you')
+        if (!assigned) return false
+        const { Text } = await (await fetch(new URL('/api/v1/message/' + encodeURIComponent(assigned.ID), mailbox), { signal: AbortSignal.timeout(3_000) })).json()
+        expect(Text).not.toContain('Fixture response')
+        return Text.includes('/admin/forms/' + form.id + '/submissions?response=')
+      }, { timeout: 20_000 }).toBe(true)
+    }
     step = 'open the assigned response from the organization task inbox'
     await page.getByRole('button', { name: 'Close', exact: true }).click()
     step = 'filter responses by an actual waiting step'

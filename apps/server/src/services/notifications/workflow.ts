@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { newId, workflowFailureNoticeTargetSchema, workflowNotificationTargetSchema } from '@wrongform/kernel'
-import type { EventConsumers, SqlExecutor, workflowNoticeTargetSchema, workflowNotificationKindSchema } from '@wrongform/kernel'
+import type { EventConsumers, OutboxTransaction, SqlExecutor, workflowNoticeTargetSchema, workflowNotificationKindSchema } from '@wrongform/kernel'
 import { eligibleSubmissionMembers } from '../submissions/assignees.js'
 
 const assignment = workflowNotificationTargetSchema.extend({
@@ -39,7 +39,23 @@ export async function writeInAppNotification(tx: SqlExecutor, { tenantId, kind, 
   `, [tenantId, kind, source, target, occurredAt, ids.map(() => newId('ntf')), ids])
 }
 
-export function registerWorkflowNotifications(consumers: EventConsumers): void {
+async function writeWorkflowNotification(tx: OutboxTransaction, notification: Notification, ids: readonly string[], includeMail: boolean) {
+  await writeInAppNotification(tx, notification, ids)
+  const { tenantId, kind, target } = notification
+  if (!includeMail || !ids.length || kind === 'note_mentioned') return
+  const recipients = await tx.query(`
+    SELECT user_id AS id FROM core.tenant_member_directory
+    WHERE tenant_id = $1 AND user_id = ANY($2::text[]) AND status = 'active' AND user_active AND workflow_email
+  `, [tenantId, ids])
+  const subject = 'taskId' in target ? { type: 'workflow_task', id: target.taskId }
+    : 'runId' in target ? { type: 'workflow_run', id: target.runId } : undefined
+  if (!subject) return
+  for (const { id } of recipients) {
+    await tx.emit('core.workflow.member_email_requested', { userId: v.string().parse(id), notice: kind }, { subject })
+  }
+}
+
+export function registerWorkflowNotifications(consumers: EventConsumers, includeMail = false): void {
   for (const [pattern, kind] of notificationEvents) {
     consumers.registerCore(pattern, 'notify-' + kind.replaceAll('_', '-'), async (event, { signal, transaction }) => {
       const tenantId = event.tenantId
@@ -67,7 +83,7 @@ export function registerWorkflowNotifications(consumers: EventConsumers): void {
           ...(assigneeType === 'user' ? { userIds: [assigneeId] } : { roleId: assigneeId }),
         })
         signal.throwIfAborted()
-        await writeInAppNotification(transaction, { tenantId, kind: noticeKind, target, source: event.id, occurredAt: event.occurredAt }, members.map(member => member.id))
+        await writeWorkflowNotification(transaction, { tenantId, kind: noticeKind, target, source: event.id, occurredAt: event.occurredAt }, members.map(member => member.id), includeMail)
         after = members.length === limit ? members.at(-1)?.id ?? null : null
       } while (after !== null)
     })
@@ -93,6 +109,6 @@ export function registerWorkflowNotifications(consumers: EventConsumers): void {
       userIds: [publisher], permissions: ['submissions:read', 'workflows:manage'], limit: 1,
     })
     signal.throwIfAborted()
-    await writeInAppNotification(transaction, { tenantId, kind: 'run_failed', target, source: event.id, occurredAt: event.occurredAt }, members.map(member => member.id))
+    await writeWorkflowNotification(transaction, { tenantId, kind: 'run_failed', target, source: event.id, occurredAt: event.occurredAt }, members.map(member => member.id), includeMail)
   })
 }

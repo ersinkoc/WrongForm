@@ -10,7 +10,7 @@ import type { DatabasePool, DatabasePools, WrongformKernel } from '@wrongform/ke
 import {
   assignWorkflowTask, createHttpApp, createWorkflowActionIssuer, createWorkflowActionRoutes, createWorkflowBatchApprovalRoute, createSessionAuthenticator, createWorkflowRuntime, createWorkflowTaskDecisionRoute, createWorkflowTaskListRoute, createWorkflowStepInvocation, registerWorkflowCoreTriggers, registerWorkflowWorkRequests, startWorkflowWorkQueue,
   createDocumentRenderJob, createLocalStorage, createWorkflowDocumentAction, createFormEmailRenderer, enqueueWorkflowInput, createRespondentEditRoutes, createWorkflowNotificationPreferencesRoutes, createWorkflowNotificationRoutes, createWorkflowReviews, createWorkflowTrackingRoute,
-  registerSubmissionCorrectionDelivery, registerWorkflowActionDelivery, registerWorkflowNotifications, sessionCookies, writeWorkflowResponseMetadata,
+  registerSubmissionCorrectionDelivery, registerWorkflowActionDelivery, registerWorkflowMemberEmail, registerWorkflowNotifications, sessionCookies, writeWorkflowResponseMetadata,
 } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -229,19 +229,22 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
       const left = { cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' }
       const right = await auth(second)
       const unauthorized = await auth(other)
-      const preference = (headers: typeof left, inApp?: boolean) => app.fetch(new Request('http://127.0.0.1/api/v1/me/notification-preferences', {
-        headers, ...(inApp !== undefined && { method: 'PATCH', body: JSON.stringify({ inApp }) }),
+      const preference = (headers: typeof left, inApp?: boolean, email?: boolean) => app.fetch(new Request('http://127.0.0.1/api/v1/me/notification-preferences', {
+        headers, ...((inApp !== undefined || email !== undefined) && { method: 'PATCH', body: JSON.stringify({ inApp, email }) }),
       }))
-      expect(await (await preference(left)).json()).toEqual({ inApp: true })
+      expect(await (await preference(left)).json()).toEqual({ inApp: true, email: false })
       const disabled = await preference(right, false)
       expect(disabled.status).toBe(200)
-      expect(await disabled.json()).toEqual({ inApp: false })
-      expect(await (await preference(left)).json()).toEqual({ inApp: true })
+      expect(await disabled.json()).toEqual({ inApp: false, email: false })
+      expect(await (await preference(left)).json()).toEqual({ inApp: true, email: false })
+      expect(await (await preference(left, undefined, true)).json()).toEqual({ inApp: true, email: true })
       const list = (headers: typeof left, filters = 'status=open') =>
         app.fetch(new Request('http://127.0.0.1/api/v1/tasks?mine=true&' + filters, { headers }))
       const complete = (headers: typeof left, id: string, decision = 'approved') =>
         app.fetch(new Request(`http://127.0.0.1/api/v1/tasks/${id}/complete`, { method: 'POST', headers, body: JSON.stringify({ decision }) }))
-      registerWorkflowNotifications(consumers)
+      const memberMail = vi.fn<Parameters<typeof registerWorkflowMemberEmail>[0]['send']>(async () => {})
+      registerWorkflowMemberEmail({ consumers, publicUrl: 'https://forms.example.test', render: await createFormEmailRenderer(), send: memberMail })
+      registerWorkflowNotifications(consumers, true)
       registerWorkflowCoreTriggers(consumers, kernel.registries)
       registerWorkflowWorkRequests(consumers, queue)
       await queue.start()
@@ -272,6 +275,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
               expect(assigned.items.map(item => item.kind).sort()).toEqual(['run_failed', 'task_assigned', 'task_assigned', 'task_assigned'])
               expect(assigned.items.find(item => item.kind === 'run_failed')?.target).toEqual({ runId: expect.any(String), submissionId, formId })
             }, { timeout: 12_000, interval: 50 })
+            await vi.waitFor(() => {
+              expect(memberMail.mock.calls.map(([, message]) => message.content?.subject).sort()).toEqual([
+                'A workflow needs attention', 'A workflow task was assigned to you', 'A workflow task was assigned to you', 'A workflow task was assigned to you',
+              ])
+            }, { timeout: 12_000, interval: 50 })
+            for (const [, message] of memberMail.mock.calls) {
+              expect(message.content?.text).toContain('https://forms.example.test/admin/forms/' + formId + '/submissions?response=' + submissionId)
+              expect(message.template).toBe('workflow-member')
+              expect(message.data).toEqual({})
+            }
             const id = inbox.parse(await (await notifications(left)).json()).items[0]?.id ?? expect.unreachable('Expected notification')
             const read = (headers: typeof left) => app.fetch(new Request(`http://127.0.0.1/api/v1/notifications/${id}`, {
               method: 'PATCH', headers, body: '{"read":true}',
@@ -281,8 +294,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
             expect(await (await notifications(unauthorized)).json()).toEqual({ items: [], unread: 0 })
             expect(inbox.parse(await (await notifications(left)).json()).unread).toBe(3)
             expect(await (await notifications(right)).json()).toEqual({ items: [], unread: 0 })
-            expect(await (await preference(right)).json()).toEqual({ inApp: false })
-            expect(await (await preference(right, true)).json()).toEqual({ inApp: true })
+            expect(await (await preference(right)).json()).toEqual({ inApp: false, email: false })
+            expect(await (await preference(right, true)).json()).toEqual({ inApp: true, email: false })
             const parse = v.object({ items: v.array(v.object({ id: v.string(), name: v.string(), canApproveInBatch: v.boolean().optional() })) })
             const l = parse.parse(await (await list(left)).json()).items
             const r = parse.parse(await (await list(right)).json()).items

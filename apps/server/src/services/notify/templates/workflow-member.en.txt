@@ -1,0 +1,4 @@
+{{ notice }}
+
+Sign in to view the response:
+{{ inboxUrl }}

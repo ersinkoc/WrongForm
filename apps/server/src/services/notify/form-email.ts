@@ -27,16 +27,34 @@ const input = v.discriminatedUnion('template', [
   v.strictObject({ ...numberedFields, template: v.literal('form-team'), inboxUrl: publicUrl }),
   v.strictObject({ ...commonFields, template: v.literal('form-correction'), number: numberedFields.number, editUrl: publicUrl }),
   v.strictObject({ ...commonFields, template: v.literal('export-ready'), inboxUrl: publicUrl }),
+  v.strictObject({ ...commonFields, template: v.literal('workflow-member'), inboxUrl: publicUrl,
+    notice: v.enum(['task_assigned', 'task_reminded', 'task_reassigned', 'task_escalated', 'run_failed']) }),
   v.strictObject({ ...commonFields, template: v.literal('workflow-approval'), number: numberedFields.number, actionUrl: publicUrl,
     decisions: v.array(workflowActionDecisionSchema).min(1).max(3) }),
 ])
 
 type FormEmailInput = v.infer<typeof input>
-const kinds = ['form-receipt', 'form-team', 'form-correction', 'export-ready', 'workflow-approval'] as const
+const kinds = ['form-receipt', 'form-team', 'form-correction', 'export-ready', 'workflow-approval', 'workflow-member'] as const
 const languages = ['en', 'tr'] as const
 const approvalLabels = {
   en: { approved: 'Approve', rejected: 'Reject', changes_requested: 'Request changes' },
   tr: { approved: 'Onayla', rejected: 'Reddet', changes_requested: 'Düzeltme iste' },
+} as const
+const memberNotice = {
+  en: {
+    task_assigned: 'A workflow task was assigned to you',
+    task_reminded: 'A workflow task is due soon',
+    task_reassigned: 'A workflow task was transferred to you',
+    task_escalated: 'A workflow task was escalated to you',
+    run_failed: 'A workflow needs attention',
+  },
+  tr: {
+    task_assigned: 'Sana bir akış görevi atandı',
+    task_reminded: 'Bir akış görevinin süresi yaklaşıyor',
+    task_reassigned: 'Bir akış görevi sana devredildi',
+    task_escalated: 'Süresi yaklaşan bir akış görevi sana yönlendirildi',
+    run_failed: 'Bir iş akışı inceleme bekliyor',
+  },
 } as const
 type Assets = { readonly subject: string; readonly text: string; readonly html: string }
 
@@ -62,7 +80,7 @@ export async function createFormEmailRenderer() {
     if (!source) throw new TypeError('The email template is unavailable')
     const { brand, formTitle } = message
     const answers = message.template === 'form-receipt' || message.template === 'form-team' ? message.answers ?? [] : []
-    const data = { formTitle, number: 'number' in message ? String(message.number) : '',
+    const data = { formTitle, notice: message.template === 'workflow-member' ? memberNotice[language][message.notice] : '', number: 'number' in message ? String(message.number) : '',
       inboxUrl: 'inboxUrl' in message ? message.inboxUrl : '', editUrl: 'editUrl' in message ? message.editUrl : '', brand: brand.name }
     const escaped = Object.fromEntries(Object.entries(data).map(([key, text]) => [key, escapeHtml(text)]))
     const trackingUrl = message.template === 'form-receipt' ? message.trackingUrl : undefined

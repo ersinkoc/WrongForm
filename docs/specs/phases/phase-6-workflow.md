@@ -596,6 +596,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: yanıt notu, üye arama, bildirim, SDK, arayüz ve bütünleşme testi
 - Kabul kriterleri: Yazar aynı çalışma alanında yetkili üyeleri seçer. Tekrarlanan istekte ikinci not veya bildirim yazılmaz. Kanalı kapalı üyeye bildirim gitmez. Not metni bildirimden veya olaydan okunamaz.
 
+### P6-T07g — Açık e-posta kanalından üye bildirimlerini gönder
+- [x] Durum
+- Bağımlılık: P6-T07e
+- Referans: §2.9, 07-api §4.9, ADR 0784
+- Dosyalar: hesap tercihi, SMTP teslimi, çekirdek olay, menü ve bütünleşme testi
+- Kabul kriterleri: Atama, hatırlatma, eskalasyon ve akış hatası uygun üyeye giriş bağlantısıyla bildirilir. Kanal varsayılan kapalıdır. Uygulama içi tercih bağımsızdır. İzni veya açık görevi kalmayan alıcı atlanır.
+
 ### P6-T08 — Görev kutusu
 - [ ] Durum
 - Bağımlılık: P6-T04

@@ -2194,6 +2194,7 @@
   "notifications.escalated": "Süresi yaklaşan bir akış görevi sana yönlendirildi",
   "notifications.mentioned": "Bir yanıt notunda senden bahsedildi",
   "notifications.workflowFailed": "Bir iş akışı inceleme bekliyor",
+  "notifications.email": "İş akışı e-postaları",
   "notifications.inApp": "Uygulama içi görev bildirimleri",
   "notifications.markRead": "Okundu işaretle",
   "notifications.empty": "Bildirim yok.",

@@ -23,11 +23,16 @@ function NotificationPreferences() {
   const action = useAction()
   if (record.kind === 'loading') return null
   return <section className="grid gap-2 border-t border-(--wf-color-border) pt-3">
-    {record.kind === 'ready' ? <Field label={t('notifications.inApp')}>{control => <Switch {...control}
+    {record.kind === 'ready' ? <><Field label={t('notifications.inApp')}>{control => <Switch {...control}
       checked={record.value.inApp} disabled={action.busy} onCheckedChange={inApp => void action.run(async () => {
         await client.setWorkflowNotificationPreferences({ inApp })
         reload()
-      })} />}</Field> : <>
+      })} />}</Field>
+      <Field label={t('notifications.email')}>{control => <Switch {...control} checked={record.value.email}
+        disabled={action.busy} onCheckedChange={email => void action.run(async () => {
+          await client.setWorkflowNotificationPreferences({ email })
+          reload()
+        })} />}</Field></> : <>
       <RequestError error={record.error} />
       <Button variant="secondary" className="justify-self-start" onClick={reload}>{t('app.retry')}</Button>
     </>}

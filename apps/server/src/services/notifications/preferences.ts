@@ -1,10 +1,12 @@
-import { WfError, workflowNotificationPreferencesSchema } from '@wrongform/kernel'
+import { WfError, workflowNotificationPreferencesPatchSchema, workflowNotificationPreferencesSchema } from '@wrongform/kernel'
 import type { DatabasePools, RequestContextStore } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 
 const path = '/api/v1/me/notification-preferences'
 const headers = { 'Cache-Control': 'no-store' }
+const preferenceFields = `preferences -> 'workflowInApp' IS DISTINCT FROM 'false'::jsonb AS "inApp",
+  COALESCE(preferences -> 'workflowEmail' = 'true'::jsonb, false) AS email`
 
 export function createWorkflowNotificationPreferencesRoutes(database: Pick<DatabasePools, 'withPlatform'>,
   requests: RequestContextStore): readonly HttpRoute[] {
@@ -24,21 +26,21 @@ export function createWorkflowNotificationPreferencesRoutes(database: Pick<Datab
     async handler() {
       const userId = account()
       const [row] = await database.withPlatform('identity', tx => tx.query(`
-        SELECT preferences -> 'workflowInApp' IS DISTINCT FROM 'false'::jsonb AS "inApp"
+        SELECT ${preferenceFields}
         FROM core.users WHERE id = $1 AND status = 'active'
       `, [userId]))
       return result(row)
     },
   }, jsonBodyRoute({
     path, method: 'patch', operationId: 'setWorkflowNotificationPreferences', summary: 'Set workflow notification preferences',
-    authentication: 'required', body: workflowNotificationPreferencesSchema, maxBodyBytes: 64, responses: { 200: response },
-  }, async (_request, { inApp }) => {
+    authentication: 'required', body: workflowNotificationPreferencesPatchSchema, maxBodyBytes: 64, responses: { 200: response },
+  }, async (_request, { inApp, email }) => {
     const userId = account()
     const [row] = await database.withPlatform('identity', tx => tx.query(`
-      UPDATE core.users SET preferences = jsonb_set(preferences, '{workflowInApp}', to_jsonb($2::boolean))
+      UPDATE core.users SET preferences = preferences || jsonb_strip_nulls(jsonb_build_object('workflowInApp', $2::boolean, 'workflowEmail', $3::boolean))
       WHERE id = $1 AND status = 'active'
-      RETURNING preferences -> 'workflowInApp' AS "inApp"
-    `, [userId, inApp]))
+      RETURNING ${preferenceFields}
+    `, [userId, inApp ?? null, email ?? null]))
     return result(row)
   })]
 }
