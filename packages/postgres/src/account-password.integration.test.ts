@@ -1,0 +1,70 @@
+import { createFirstPlatformAdmin, createIdentitySessions, createPasswordVerifier, createRateLimiter, defaultTenantSecurityPolicy, newId, RequestContextStore, runCoreMigrations } from '@wrongform/kernel'
+import { createAccountPasswordRoutes, createHttpApp, sessionCookies } from '@wrongform/server'
+import { expect, test } from 'vitest'
+import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { withTestDatabase } from './test-database.js'
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('changes an existing password under the account’s strongest active policy', { timeout: 20_000 }, async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const masterKey = Buffer.alloc(32, 54)
+    const { database, tenantId, roleId } = await seedRealtimeForm(pool, masterKey)
+    const email = 'password-owner@example.test'
+    const previous = 'Synthetic previous password!'
+    const next = 'Adequately long synthetic next password!'
+    const { id } = await createFirstPlatformAdmin(pool, { email, name: 'Password test', password: previous })
+    await pool.query(`INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status)
+      VALUES ($1,$2,$3,$4,'active')`, [newId('mem'), tenantId, id, roleId])
+    const policy = { ...defaultTenantSecurityPolicy(12), passwordPolicy: { minLength: 20, disallowBreached: false } }
+    await pool.query('UPDATE core.tenants SET security_policy = $2 WHERE id = $1', [tenantId, policy])
+    const additionalTenant = newId('tnt')
+    const additionalRole = newId('rol')
+    await pool.query(`INSERT INTO core.tenants (id, slug, name, status, plan_id, security_policy)
+      SELECT $2, 'password-other', 'Other', 'active', plan_id, $3 FROM core.tenants WHERE id = $1`,
+    [tenantId, additionalTenant, { ...policy, passwordPolicy: { minLength: 12, disallowBreached: false } }])
+    await pool.query(`INSERT INTO core.roles (id, tenant_id, key, name, permissions) VALUES ($1,$2,'test','Test','{}')`, [additionalRole, additionalTenant])
+    await pool.query(`INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status)
+      VALUES ($1,$2,$3,$4,'active')`, [newId('mem'), additionalTenant, id, additionalRole])
+    const sessions = createIdentitySessions(database, { masterKey, mfaRequiredForPlatformAdmins: false })
+    const session = await sessions.issue(id, { mfaSatisfied: false, method: 'password' })
+    const app = createHttpApp({
+      version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+      security: { requests: new RequestContextStore() }, rateLimiter: createRateLimiter(database, { secret: masterKey }),
+      routes: createAccountPasswordRoutes(sessions, () => true),
+    })
+    const cookie = sessionCookies(session).map(value => value.split(';', 1)[0]).join('; ')
+    const address = 'https://forms.example.test/api/v1/me/password'
+    const get = () => app.fetch(new Request(address, { headers: { cookie } }))
+    const change = (currentPassword: string, newPassword: string, csrfToken = session.csrfToken) =>
+      app.fetch(new Request(address, { method: 'POST', headers: { cookie, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' },
+        body: JSON.stringify({ currentPassword, newPassword }) }))
+    expect(await (await get()).json()).toEqual({ available: true, minLength: 20 })
+    expect((await change(previous, next, 'invalid')).status).toBe(403)
+    expect((await change('wrong synthetic password', next)).status).toBe(422)
+    expect((await change(previous, 'short password')).status).toBe(422)
+    const changed = await change(previous, next)
+    expect(changed.status, await changed.text()).toBe(204)
+    expect(await sessions.verify(session.token)).toMatchObject({ id: session.id, userId: id })
+    const login = createPasswordVerifier(database)
+    expect(await login.verify({ email, password: previous })).toBeNull()
+    expect(await login.verify({ email, password: next })).toBe(id)
+    const [existing] = await pool.query(`UPDATE core.users u SET password_hash = (
+      SELECT password_hash FROM core.users WHERE id = $1
+    ) WHERE u.email = 'editor@example.test' RETURNING u.id`, [id])
+    const memberId = existing?.id
+    if (typeof memberId !== 'string') throw new Error('Missing fixture organization member')
+    const providerId = newId('sam')
+    await pool.query(`INSERT INTO core.saml_providers (id,tenant_id,name,idp_entity_id,entry_point,certificates,email_attribute,claim_mapping,enabled)
+      VALUES ($1,$2,'Fixture','urn:password-fixture','https://fixture.example.test/saml',ARRAY['fixture'],'mail','{}',true)`, [providerId, tenantId])
+    const scoped = await database.withPlatform('identity', tx => sessions.issueAfterSaml(tx, memberId, { tenantId, providerId, providerRevision: '1' }, {}))
+    const scopedCookie = sessionCookies(scoped).map(value => value.split(';', 1)[0]).join('; ')
+    expect((await app.fetch(new Request(address, { method: 'POST', headers: { cookie: scopedCookie, 'x-wf-csrf': scoped.csrfToken,
+      'content-type': 'application/json' }, body: JSON.stringify({ currentPassword: next, newPassword: previous }) }))).status).toBe(401)
+    await pool.query('UPDATE core.tenants SET security_policy = $2 WHERE id = $1',
+      [tenantId, { ...policy, passwordPolicy: { ...policy.passwordPolicy, disallowBreached: true } }])
+    expect(await (await get()).json()).toEqual({ available: false, minLength: 20 })
+    expect((await change(next, previous)).status).toBe(422)
+    expect(await pool.query(`SELECT action, data FROM core.audit_log WHERE action = 'auth.password.changed' AND subject_id = $1`, [id]))
+      .toEqual([{ action: 'auth.password.changed', data: {} }])
+  })
+})

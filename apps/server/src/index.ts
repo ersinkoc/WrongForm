@@ -37,6 +37,7 @@ export { createTenantSessionPolicy, createTenantSsoPolicy } from './services/ide
 export { createTenantNetworkPolicy } from './services/identity/tenant-network.js'
 export { createTenantMemberSessionRoutes } from './services/identity/tenant-member-sessions.js'
 export { createSessionManagementRoutes } from './services/identity/session-management.js'
+export { createAccountPasswordRoutes } from './services/identity/account-password.js'
 export { createPlatformTenancyRoutes } from './services/tenancy/platform-routes.js'
 export { createPlatformJobRoutes } from './services/tenancy/platform-jobs.js'
 export { createPlatformPluginRoutes } from './services/plugins/platform-plugins.js'

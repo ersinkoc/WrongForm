@@ -10,6 +10,7 @@ import { createSessionTokens } from './session-tokens.js'
 import { activeFederatedSessionScope, isFederatedLogin, unscopedLoginMethod } from './federated-session-scope.js'
 import type { FederatedLoginMethod } from './federated-session-scope.js'
 import { accountSessionId, ownSessionRow, ownSessionScope, ownSessionsPageInput } from './own-sessions.js'
+import { accountPasswordStatusSchema, changePasswordSchema, hashPassword, readAccountPasswordPolicy, verifyPasswordHash } from './passwords.js'
 import { hasActiveTotp } from './session-policy.js'
 
 export const sessionTtlSchema = v.number().int().positive().max(Number.MAX_SAFE_INTEGER)
@@ -67,6 +68,8 @@ export interface IdentitySessions {
   totpEnrolled(token: string): Promise<boolean | null>
   totpStatus(token: string): Promise<{ readonly enrolled: boolean; readonly removable: boolean } | null>
   profile(userId: string): Promise<AccountProfile | null>
+  passwordStatus(token: string): Promise<v.infer<typeof accountPasswordStatusSchema> | null>
+  changePassword(proof: SessionProof, input: v.infer<typeof changePasswordSchema>): Promise<void>
   listOwnSessions(token: string, page: v.infer<typeof ownSessionsPageInput>): Promise<readonly v.infer<typeof ownSessionRow>[]>
   revokeOwnSession(proof: SessionProof, id: string): Promise<void>
   switchTenant(proof: SessionProof, tenantId: string, enforcePolicy?: (tenantTx: SqlExecutor, session: AdminSession, identityTx: SqlExecutor) => Promise<void>): Promise<void>
@@ -273,6 +276,36 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
     totpStatus,
     profile(userId) {
       return database.withPlatform('identity', sql => readAccountProfile(sql, userId))
+    },
+    async passwordStatus(token) {
+      if (!valid(token)) return null
+      return database.withPlatform('identity', async sql => {
+        const session = await verifyInTransaction(sql, token)
+        if (!session || session.mfaPending || isFederatedLogin(session.primaryMethod)) return null
+        const [account] = await sql.query('SELECT password_hash IS NOT NULL AS "hasPassword" FROM core.users WHERE id = $1 AND status = \'active\'', [session.userId])
+        if (!account) return null
+        const { minLength, requiresBreachList } = await readAccountPasswordPolicy(sql, session.userId)
+        return { minLength, available: account.hasPassword === true && !requiresBreachList }
+      })
+    },
+    changePassword(proof, input) {
+      const { currentPassword, newPassword } = changePasswordSchema.parse(input)
+      return withSessionProof(proof, async (sql, session) => {
+        if (session.mfaPending || isFederatedLogin(session.primaryMethod)) throw new WfError('auth.unauthenticated', 'Authentication is required')
+        const [account] = await sql.query("SELECT password_hash FROM core.users WHERE id = $1 AND status = 'active'", [session.userId])
+        const passwordHash = typeof account?.password_hash === 'string' ? account.password_hash : null
+        if (!await verifyPasswordHash(currentPassword, passwordHash)) {
+          throw new WfError('validation.current_password', 'The current password is incorrect')
+        }
+        const { minLength, requiresBreachList } = await readAccountPasswordPolicy(sql, session.userId)
+        if (requiresBreachList) throw new WfError('validation.password_policy_unavailable', 'The required local password list is unavailable')
+        if ([...newPassword].length < minLength) {
+          throw new WfError('validation.password_too_short', 'The new password is shorter than the organization minimum')
+        }
+        await sql.query("UPDATE core.users SET password_hash = $2 WHERE id = $1 AND status = 'active'", [session.userId, await hashPassword(newPassword)])
+        await writeIdentityAudit(sql, { actorUserId: session.userId, subject: { type: 'user', id: session.userId },
+          action: 'auth.password.changed', data: {} })
+      }, true)
     },
     async listOwnSessions(token, page) {
       if (!valid(token)) throw new WfError('auth.unauthenticated', 'Authentication is required')

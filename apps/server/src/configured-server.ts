@@ -155,7 +155,8 @@ import { createPasskeyMfaRoutes } from './services/identity/passkey-mfa.js'
 import { createTenantAuthenticator } from './services/identity/api-key-http.js'
 import { createInstallationSmtp, installationSmtpSchema, smtpChannelName, smtpPluginId } from './services/identity/installation-smtp.js'
 import { activeMagicLinkProvider, createMagicLinkRoutes } from './services/identity/magic-link-http.js'
-import { createPasswordLoginRoute } from './services/identity/password-login.js'
+import { activePasswordProvider, createPasswordLoginRoute } from './services/identity/password-login.js'
+import { createAccountPasswordRoutes } from './services/identity/account-password.js'
 import { createPasskeyManagementRoutes } from './services/identity/passkey-http.js'
 import { createPlatformAuthenticator, createSessionAuthenticator } from './services/identity/session-http.js'
 import { createScimDiscoveryRoutes } from './services/identity/scim-discovery.js'
@@ -557,7 +558,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createPasskeyMfaRoutes({ database, kernel, sessions, publicUrl: config.publicUrl, mfaRequiredForPlatformAdmins }),
           createAuthProvidersRoute(kernel, () => hookLogger.warn({}, 'Sign-in email availability check failed'), config.publicUrl),
           ...createMagicLinkRoutes(kernel, platformNotificationsAvailable),
-          ...createSessionManagementRoutes({ sessions, resolvePermissions, tenantNetwork, tenantSso }), ...createTenantMemberSessionRoutes({ database, kernel }), ...createPlatformTenancyRoutes({
+          ...createSessionManagementRoutes({ sessions, resolvePermissions, tenantNetwork, tenantSso }),
+          ...createAccountPasswordRoutes(sessions, () => activePasswordProvider(kernel) !== null),
+          ...createTenantMemberSessionRoutes({ database, kernel }), ...createPlatformTenancyRoutes({
             database, kernel, ...(platformNotify && { ownerInvitations: {
               secretKeys, ready: async () => activeMagicLinkProvider(kernel) !== null && await platformNotificationsAvailable(),
             } }),

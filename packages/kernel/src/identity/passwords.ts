@@ -1,7 +1,7 @@
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { v } from '@oxog/vld'
 import type { PasswordVerifier } from '@wrongform/plugin-sdk'
-import type { DatabasePools } from '../db/pools.js'
+import type { DatabasePools, SqlExecutor } from '../db/pools.js'
 import { WfError } from '../errors.js'
 
 const passwordSchema = v.string().min(1).max(1_024)
@@ -9,6 +9,9 @@ export const passwordCredentialsSchema = v.strictObject({
   email: v.string().trim().toLowerCase().max(254).email(),
   password: passwordSchema,
 })
+export const changePasswordSchema = v.strictObject({ currentPassword: passwordSchema, newPassword: passwordSchema })
+export const accountPasswordStatusSchema = v.strictObject({ available: v.boolean(), minLength: v.number().int().min(1).max(1_024) })
+const policyRow = v.strictObject({ minLength: accountPasswordStatusSchema.shape.minLength, requiresBreachList: v.boolean() })
 const passwordHash = /^scrypt\$v1\$([A-Za-z0-9_-]{21}[AQgw])\$([A-Za-z0-9_-]{42}[AEIMQUYcgkosw048])$/u
 const parameters = Object.freeze({ N: 32_768, r: 8, p: 1, maxmem: 64 * 1024 ** 2 })
 
@@ -35,6 +38,16 @@ export async function verifyPasswordHash(password: string, encoded: string | nul
   const expected = match?.[2] ? Buffer.from(match[2], 'base64url') : Buffer.alloc(32)
   const equal = timingSafeEqual(await deriveKey(password, salt), expected)
   return match !== null && equal
+}
+
+export async function readAccountPasswordPolicy(sql: SqlExecutor, userId: string) {
+  const [policy] = await sql.query(`
+    SELECT COALESCE(max((t.security_policy #>> '{passwordPolicy,minLength}')::int), 1) AS "minLength",
+      COALESCE(bool_or((t.security_policy #>> '{passwordPolicy,disallowBreached}')::boolean), false) AS "requiresBreachList"
+    FROM core.memberships m JOIN core.tenants t ON t.id = m.tenant_id AND t.status = 'active'
+    WHERE m.user_id = $1 AND m.status = 'active'
+  `, [userId])
+  return policyRow.parse(policy)
 }
 
 export function createPasswordVerifier(db: Pick<DatabasePools, 'withPlatform'>): PasswordVerifier {
