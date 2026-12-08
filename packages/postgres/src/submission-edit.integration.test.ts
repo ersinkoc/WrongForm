@@ -80,7 +80,7 @@ runInPostgres('revalidates edited values against their original publication and 
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
         routes: [createSubmissionDetailRoute(kernel, protection), createSubmissionMetadataRoute(kernel, database, protection),
           createSubmissionEditContextRoute(kernel, protection), createSubmissionEditOptionsRoute(kernel, protection),
-          ...createRespondentEditRoutes(database, kernel)] })
+          ...createRespondentEditRoutes(database, kernel, undefined, undefined, protection)] })
       const path = `https://forms.example.test/api/v1/submissions/${id}`
       const read = () => app.fetch(new Request(path, { headers: { cookie } }))
       const readContext = () => app.fetch(new Request(path + '/edit-context', { headers: { cookie } }))
@@ -226,6 +226,26 @@ runInPostgres('revalidates edited values against their original publication and 
       expect(sealedEdit).toMatchObject({ values: sealed.values, key_version: 1 })
       expect(sealedEdit?.values).not.toHaveProperty('secret')
       expect(sealedEdit?.encrypted_values).not.toEqual(sealed.encryptedValues)
+      const sensitiveReads = () => pool.query(`SELECT actor, data FROM core.audit_log WHERE tenant_id = $1 AND subject_id = $2
+        AND action = 'submission.sensitive_read' AND actor->>'type' = 'respondent' ORDER BY seq`, [tenantId, id])
+      expect((await app.fetch(new Request(editPath))).status).toBe(401)
+      await expect(sensitiveReads()).resolves.toEqual([])
+      await pool.query(`UPDATE core.submissions SET edit_token_expires_at = now() + interval '1 hour' WHERE tenant_id = $1 AND id = $2`, [tenantId, id])
+      expect((await app.fetch(new Request(publicEdit + createOpaqueToken()))).status).toBe(401)
+      const protectedEdit = await app.fetch(new Request(editPath))
+      expect(protectedEdit.status).toBe(200)
+      expect(await protectedEdit.json()).toMatchObject({ values: { secret: 'sealed edit' } })
+      expect((await save({ values: { secret: 'stale protected attempt' } })).status).toBe(409)
+      const revised = protectedEdit.headers.get('etag') ?? expect.unreachable('Expected protected edit revision')
+      expect((await save({ values: { secret: 'sealed respondent edit' } }, revised)).status).toBe(200)
+      const [sealedRespondent] = await persisted()
+      expect(sealedRespondent).toMatchObject({ values: sealed.values, key_version: 1 })
+      expect(sealedRespondent?.encrypted_values).not.toEqual(sealedEdit?.encrypted_values)
+      expect(await (await read()).json()).toMatchObject({ values: { secret: 'sealed respondent edit' } })
+      await expect(sensitiveReads()).resolves.toEqual(Array.from({ length: 3 }, () => ({ actor: { type: 'respondent', id: started.session.id }, data: {} })))
+      const [timeline] = await pool.query(`SELECT data FROM core.submission_events WHERE tenant_id = $1 AND submission_id = $2
+        AND actor->>'type' = 'respondent' AND type = 'edited' ORDER BY created_at DESC LIMIT 1`, [tenantId, id])
+      expect(timeline?.data).toEqual({ changes: [{ key: 'secret', from: '[REDACTED]', to: '[REDACTED]' }] })
     } finally { await realKernel.stop() }
   })
 })

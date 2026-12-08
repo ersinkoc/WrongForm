@@ -501,7 +501,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           createRespondentRemoteValidatorRoute({ database, kernel }), createRespondentDatasetRoute({ database, kernel }), createRespondentDataSourceRoute({ database, kernel }),
           createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl: new URL(config.publicUrl), documentsAvailable: storage !== undefined,
             ...(submissionGuard && { guard: submissionGuard }), ...(telemetry && { rejectedSpam: telemetry.rejectSubmissionSpam }) }),
-          ...createRespondentEditRoutes(database, kernel, runtime || undefined, invokeWorkflowStep),
+          ...createRespondentEditRoutes(database, kernel, runtime || undefined, invokeWorkflowStep, responseValues),
           ...createRespondentResumeRoutes({ database, kernel, publicUrl: config.publicUrl,
             ...(platformNotify && { delivery: { notify: platformNotify, ready: platformNotificationsAvailable } }) }),
           ...createRespondentVerificationRoutes({ database, requests: kernel.requests, secretKeys, masterKey, delivery: {

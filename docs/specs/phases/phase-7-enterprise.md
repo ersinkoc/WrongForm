@@ -358,6 +358,13 @@ core.legal_holds (
 - Dosyalar: yönetim değer düzenleme ucu, korumalı yazma ve PostgreSQL bütünleşme testi
 - Kabul kriterleri: Yönetim şifreli yanıtı geçerli izinle okuyup düzenler. Güncellenmiş hassas değer açık JSON'a yazılmaz. Temel metadata düzenleme şifreli zarfı korur.
 
+### P7-T06j — Katılımcı düzenlemesinde yanıt zarfını koru
+- [x] Durum
+- Bağımlılık: P7-T06i
+- Referans: §2.3, 07 API, ADR 0826
+- Dosyalar: katılımcı düzenleme uçları, sunucunun yanıt deposu bağlantısı ve PostgreSQL testi
+- Kabul kriterleri: Yalnız geçerli düzenleme kanıtı orijinal yanıtı açar. Açma olayı değersiz denetim izi üretir. Süresi bitmiş kanıt ve eski revizyon yazamaz. Hassas düzenleme aynı işlemde şifreli saklanır ve zaman çizelgesi değeri maskeler.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06

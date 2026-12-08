@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { respondentEditContextSchema, respondentEditSavedSchema, submissionCorrectionIdSchema } from '@wrongform/builder-core/query'
-import { digestOpaqueToken, newId, opaqueTokenSchema, tenantIdSchema, WfError } from '@wrongform/kernel'
+import { appendAudit, digestOpaqueToken, formValuesSchema, newId, opaqueTokenSchema, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import type { StepResult } from '@wrongform/workflow-engine'
 import { formIdSchema } from '../../api/schemas/forms.js'
@@ -21,6 +21,7 @@ import { correctionFields, openCorrectionWorkflowReview } from './corrections.js
 import { prepareSubmissionEditOptions, resolveSubmissionEditOptions } from './edit-options.js'
 import { buildSubmissionEditContext, readSubmissionEditScope, validateSubmissionEdit } from './edit-scope.js'
 import { submissionMetadataColumns, submissionTag, versionedSubmissionMetadataRow, writeSubmissionChanges } from './metadata.js'
+import type { createProtectedResponseValues } from './protected-values.js'
 import { createSubmissionEngine } from './submission-engine.js'
 import { createSubmissionValueValidation } from './submission-validation.js'
 
@@ -113,15 +114,28 @@ function editHeaders(etag: string) {
 }
 
 export function createRespondentEditRoutes(database: DatabasePools, kernel: EditKernel,
-  runtime?: Pick<RuntimeSpa, 'renderEdit'>, invokeWorkflow?: (input: InvokeWorkflowStep) => Promise<StepResult | undefined>): readonly HttpRoute[] {
+  runtime?: Pick<RuntimeSpa, 'renderEdit'>, invokeWorkflow?: (input: InvokeWorkflowStep) => Promise<StepResult | undefined>,
+  protection?: ReturnType<typeof createProtectedResponseValues>): readonly HttpRoute[] {
   const outbox = kernel.events.outbox
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Response editing requires a transactional outbox')
   const validate = createSubmissionValueValidation(kernel, database)
+  async function readRecord(tx: SqlExecutor, { tenantId, id }: EditProof, formId: string) {
+    const record = await readSubmissionEditScope(tx, tenantId, formId, id, kernel, protection ? { reader: protection } : {})
+    if (record.protectedStorage) {
+      await appendAudit(tx, { tenantId, actor: { type: 'respondent', id: record.respondent.session.id },
+        action: 'submission.sensitive_read', subject: { type: 'submission', id }, data: {}, occurredAt: kernel.requests.require().now.toISOString() })
+    }
+    return record
+  }
   async function scope(tx: SqlExecutor, proof: EditProof, revision?: Request) {
-    const { formId, current, expiresAt, correction } = await loadEditable(tx, proof, false)
+    const { formId, current, expiresAt, correction } = await loadEditable(tx, proof, protection !== undefined)
     const etag = submissionTag(current)
     if (revision) checkRevision(revision, etag)
-    const record = await readSubmissionEditScope(tx, proof.tenantId, formId, proof.id, kernel)
+    if (protection) {
+      const [window] = await tx.query('SELECT clock_timestamp() < $1 AS open', [expiresAt])
+      if (window?.open !== true) return unavailable()
+    }
+    const record = await readRecord(tx, proof, formId)
     if (!correction) return { record, expiresAt, etag, correction: undefined }
     const published = correctionFields(record)
     const allowed = new Set(correction.selected?.filter(key => published.has(key)) ?? published.keys())
@@ -167,13 +181,15 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
       if (review && !invokeWorkflow) return unavailable()
       const { formId, current, expiresAt } = await loadEditable(tx, proof, true)
       checkRevision(request, submissionTag(current))
-      const latest = await readSubmissionEditScope(tx, tenantId, formId, id, kernel)
-      if (latest.stamp !== prepared.stamp) throw new WfError('conflict.stale', 'The response context has changed')
       const [window] = await tx.query('SELECT clock_timestamp() < $1 AS open', [expiresAt])
       if (window?.open !== true) return unavailable()
+      const latest = await readRecord(tx, proof, formId)
+      if (latest.stamp !== prepared.stamp) throw new WfError('conflict.stale', 'The response context has changed')
       request.signal.throwIfAborted()
       if (!edit) return current
-      const result = await writeSubmissionChanges(tx, { tenantId, actor }, formId, current, [], edit)
+      const preparedEdit = latest.protectedStorage && protection ? { ...edit, storage: await protection.seal(tx, { tenantId, submissionId: id },
+        latest.respondent.form.schema, formValuesSchema.parse(edit.values)) } : edit
+      const result = await writeSubmissionChanges(tx, { tenantId, actor }, formId, current, [], preparedEdit)
       await finishCorrection(tx, proof, actor.id)
       if (review && invokeWorkflow) await completeWorkflowReview(tx, review, id, actor.id, now, request.signal, invokeWorkflow)
       return result
