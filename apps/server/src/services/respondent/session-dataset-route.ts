@@ -4,6 +4,7 @@ import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { respondentDatasetOptions, unknownDatasetSource } from '../datasets/respondent-options.js'
+import { readPublishedTenantFunctions } from '../scripts/published-functions.js'
 import { createSubmissionEngine, pinnedSubmissionPlugins } from '../submissions/submission-engine.js'
 import { publishedFieldAtPath, respondentContributionIpLimit, respondentContributionSessionLimit } from './published-contributions.js'
 import { locateRespondentSession, withLocatedRespondentSession } from './session-access.js'
@@ -36,10 +37,15 @@ export function createRespondentDatasetRoute({ database, kernel }: {
       if (!tenant) return unknownDatasetSource()
       const { timezone } = storedTenantSettings.parse(tenant.settings)
       const enabled = await pinnedSubmissionPlugins(tx, respondent, kernel)
-      const engine = createSubmissionEngine(respondent, kernel.registries, enabled, timezone, values)
+      const pinned = await readPublishedTenantFunctions(tx, tenantId, respondent.scriptLock)
+      const engine = createSubmissionEngine({ ...respondent, ...(pinned && { tenantFunctions: pinned.functions }) },
+        kernel.registries, enabled, timezone, values)
       const projection = engine.prepareDatasetOptions(path)
+      pinned?.assertAvailable(engine.getState().diagnostics)
       if (!projection) return unknownDatasetSource()
-      return respondentDatasetOptions(tx, tenantId, projection, q, signal)
+      const available = await respondentDatasetOptions(tx, tenantId, projection, q, signal)
+      pinned?.assertAvailable(engine.getState().diagnostics)
+      return available
     })
     return jsonResponse(options, 200, { 'Cache-Control': 'no-store' })
   })

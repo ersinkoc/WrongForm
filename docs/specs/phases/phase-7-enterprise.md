@@ -1053,6 +1053,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: PDF yanıt modeli, tasarlanmış belge ve kaplama, belge testi
 - Kabul kriterleri: Hesaplanan alan ve şablon aynı yayın sürümüne bağlanır. Kaynak veya çalışma hatası geçersiz PDF üretmez. Betiksiz belgeler mevcut akışı sürdürür.
 
+### P7-T10n — Yanıt düzenleme ve seçenek isteklerinde sabit betik kullan
+- [ ] Durum
+- Bağımlılık: P7-T10j, P7-T10k
+- Referans: §2.6, 07 API, ADR 0911
+- Dosyalar: katılımcı düzenleme sayfası ve API, seçenek çözümü, SDK ve Chromium/PostgreSQL testleri
+- Kabul kriterleri: Yalnız geçerli düzenleme bağlantısı sabit fonksiyon kaynağını açar. Düzenleme motoru ve seçenek istekleri aynı yayın kilidini kullanır. Betik hatası yanlış sonuç kaydetmez.
+
 ### P7-T11 — Partition geçişi
 - [ ] Durum
 - Bağımlılık: Faz 6

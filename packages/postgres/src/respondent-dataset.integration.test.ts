@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { choicePropsSchema, createIdentitySessions, createOpaqueToken, createRateLimiter, digestOpaqueToken, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import { createHttpApp, createRespondentDatasetRoute, createRespondentDataSourceRoute, identifyAccessLink,
@@ -65,7 +66,7 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0]) {
   ), '192.0.2.19')
   const send = (body: object, token?: string | null) => request('/data-sources/core/dataset', body, token)
   const sendSubmission = (values: Readonly<Record<string, unknown>>) => request('/submit', { values, visitedPages: [], clientDurationMs: 1 })
-  return { kernel, send, sendSubmission, tenantId, datasetId, pluginId, runtime, formId, roleId, cookie, csrfToken, masterKey }
+  return { kernel, send, sendSubmission, tenantId, datasetId, pluginId, runtime, formId, versionId, city, roleId, cookie, csrfToken, masterKey }
 }
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('projects active dataset labels for a published session and preserves eligible selections', async () => {
@@ -216,3 +217,39 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('searches and saves res
     } finally { await kernel.stop() }
   })
 }, 25_000)
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the pinned function for dataset visibility and fails closed on script errors', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    const { kernel, send, tenantId, formId, versionId, city } = await fixture(pool)
+    try {
+      const script = newId('tsc')
+      const sources = ['export default () => true', 'export default () => { throw new Error("private") }']
+      const hash = (source: string) => createHash('sha256').update(source).digest('hex')
+      await pool.query(`
+        INSERT INTO core.tenant_scripts (id, tenant_id, kind, name, created_by)
+        SELECT $1, tenant_id, 'function', 'show_city', created_by FROM core.forms WHERE tenant_id = $2 AND id = $3
+      `, [script, tenantId, formId])
+      for (const [index, source] of sources.entries()) {
+        await pool.query(`
+          INSERT INTO core.tenant_script_versions (tenant_id, script_id, version, source, source_hash, created_by)
+          SELECT tenant_id, id, $3, $4, $5, created_by FROM core.tenant_scripts WHERE tenant_id = $1 AND id = $2
+        `, [tenantId, script, index + 1, source, hash(source)])
+      }
+      await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 2 WHERE tenant_id = $1 AND id = $2", [tenantId, script])
+      const pin = (index: number) => pool.query(`
+        UPDATE core.form_versions SET script_lock = $3::jsonb, schema = jsonb_set(schema, $4::text[], $5::jsonb)
+        WHERE tenant_id = $1 AND id = $2
+      `, [tenantId, versionId, { 'tenant.show_city': { id: script, version: index + 1, sourceHash: hash(sources[index] ?? '') } },
+        ['nodes', city, 'logic'], { visible: 'tenant.show_city()' }])
+      await pin(0)
+      const input = { path: ['city'], q: 'aN', values: { region: 'TR' } }
+      const accepted = await send(input)
+      expect(accepted.status).toBe(200)
+      expect(await accepted.json()).toEqual([{ value: '6', label: { tr: 'Ankara' } }])
+      await pin(1)
+      const failure = await send(input)
+      expect(failure.status).toBe(503)
+      expect(await failure.text()).not.toContain('private')
+    } finally { await kernel.stop() }
+  })
+})

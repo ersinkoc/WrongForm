@@ -19,7 +19,7 @@ import { submissionValueChanges } from './value-changes.js'
 
 const storedPublication = v.strictObject({
   title: v.string(), versionId: v.string(), version: v.number().int().positive(), schema: v.unknown(),
-  pluginLock: v.record(v.string()), sessionId: v.string(), linkId: v.string(), kind: accessLinkKindSchema, locale: v.string().nullable(),
+  pluginLock: v.record(v.string()), scriptLock: v.record(v.string(), v.unknown()).exactOptional(), sessionId: v.string(), linkId: v.string(), kind: accessLinkKindSchema, locale: v.string().nullable(),
   nowAnchor: v.date(), expiresAt: v.date(), initialValues: rawRespondentValuesSchema, lockedKeys: v.array(v.string()),
   linkContext: respondentLinkContextSchema, verified: respondentVerifiedSchema, verifiedRecipient: v.boolean(),
 })
@@ -36,7 +36,7 @@ interface EditAccess {
 async function selectPublication(tx: SqlExecutor, tenantId: string, formId: string, id: string, withValues: boolean) {
   const [record] = await tx.query(`
     SELECT ${withValues ? 's."values", s.encrypted_values AS "encryptedValues", s.key_version AS "keyVersion",' : ''}
-      f.title, fv.id AS "versionId", fv.version, fv.schema, fv.plugin_lock AS "pluginLock",
+      f.title, fv.id AS "versionId", fv.version, fv.schema, fv.plugin_lock AS "pluginLock", fv.script_lock AS "scriptLock",
       COALESCE(rs.id, s.id) AS "sessionId", COALESCE(s.link_id, s.id) AS "linkId", COALESCE(l.kind, 'public') AS kind,
       COALESCE(rs.locale, s.meta->>'locale') AS locale, COALESCE(rs.now_anchor, s.created_at) AS "nowAnchor",
       COALESCE(rs.expires_at, s.created_at) AS "expiresAt", COALESCE(rs.initial_values, '{}'::jsonb) AS "initialValues",
@@ -62,6 +62,7 @@ function respondentFromPublication(row: v.infer<typeof storedPublication>, tenan
   return {
     form: { id: formId, title: row.title, versionId: row.versionId, version: row.version, schema: schema.data, pluginLock: row.pluginLock },
     link: { tenantId, id: row.linkId, kind: row.kind },
+    ...(row.scriptLock && Object.keys(row.scriptLock).length > 0 && { scriptLock: row.scriptLock }),
     session: { id: row.sessionId, locale, nowAnchor: row.nowAnchor, expiresAt: row.expiresAt, linkContext: row.linkContext,
       initialValues: { ...row.initialValues, ...verifiedValues }, lockedKeys: [...new Set([...row.lockedKeys, ...Object.keys(verifiedValues)])] },
     verified: row.verified,

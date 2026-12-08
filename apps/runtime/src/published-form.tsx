@@ -32,7 +32,8 @@ function lockedSchema(schema: FormSchema, keys: readonly string[]): FormSchema {
   ])) }
 }
 
-export async function registerPublishedRuntime(plugins: RespondentBootstrap['registry']['plugins']) {
+export async function registerPublishedRuntime(plugins: RespondentBootstrap['registry']['plugins'],
+  tenantScripts: RespondentBootstrap['registry']['tenantScripts'] = []) {
   const script = document.querySelector<HTMLScriptElement>('script[type="importmap"]')
   const map = importMap.parse(JSON.parse(script?.textContent ?? '{}'))
   const entries = await Promise.all(plugins.map(async plugin => {
@@ -43,7 +44,17 @@ export async function registerPublishedRuntime(plugins: RespondentBootstrap['reg
     const module: unknown = await import(/* @vite-ignore */ specifier)
     return { pluginId: plugin.id, setup: runtimeModule.parse(module).default }
   }))
-  return createRuntimeRegistry(entries)
+  const registry = await createRuntimeRegistry(entries)
+  if (!tenantScripts?.length) return registry
+
+  const { createTenantExpressionFunctions, createTenantScriptEvaluator } = await import('@wrongform/script-sandbox')
+  const pinned = createTenantExpressionFunctions(tenantScripts, await createTenantScriptEvaluator())
+  const functions = new Map(registry.engineRegistry.functions)
+  for (const [name, definition] of pinned) {
+    if (functions.has(name)) throw new Error('The published form has duplicate functions')
+    functions.set(name, definition)
+  }
+  return { ...registry, engineRegistry: { ...registry.engineRegistry, functions } }
 }
 
 type PublishedRegistry = Awaited<ReturnType<typeof registerPublishedRuntime>>
@@ -68,18 +79,8 @@ function createPublishedForm(bootstrap: RespondentBootstrap, registry: Published
 }
 
 export async function loadPublishedForm(bootstrap: RespondentBootstrap) {
-  const registry = await registerPublishedRuntime(bootstrap.registry.plugins)
-  const { tenantScripts } = bootstrap.registry
-  if (!tenantScripts?.length) return createPublishedForm(bootstrap, registry)
-
-  const { createTenantExpressionFunctions, createTenantScriptEvaluator } = await import('@wrongform/script-sandbox')
-  const pinned = createTenantExpressionFunctions(tenantScripts, await createTenantScriptEvaluator())
-  const functions = new Map(registry.engineRegistry.functions)
-  for (const [name, definition] of pinned) {
-    if (functions.has(name)) throw new Error('The published form has duplicate functions')
-    functions.set(name, definition)
-  }
-  return createPublishedForm(bootstrap, { ...registry, engineRegistry: { ...registry.engineRegistry, functions } })
+  const { plugins, tenantScripts } = bootstrap.registry
+  return createPublishedForm(bootstrap, await registerPublishedRuntime(plugins, tenantScripts))
 }
 
 export type PublishedForm = ReturnType<typeof createPublishedForm>

@@ -27,6 +27,11 @@ export async function readPublishedTenantSources(tx: SqlExecutor, tenantId: stri
   return rows.map(row => scriptRow.parse(row))
 }
 
+export async function readPublishedTenantFunctions(tx: SqlExecutor, tenantId: string, input?: Readonly<Record<string, unknown>>) {
+  const sources = await readPublishedTenantSources(tx, tenantId, input)
+  return sources.length > 0 ? preparePublishedTenantFunctions(sources) : undefined
+}
+
 export async function publishedTenantFunctions(database: Pick<DatabasePools, 'withTenant'> | undefined, tenantId: string,
   input: Readonly<Record<string, unknown>>) {
   if (!database) return unavailableContribution()
@@ -34,7 +39,7 @@ export async function publishedTenantFunctions(database: Pick<DatabasePools, 'wi
   return preparePublishedTenantFunctions(scripts)
 }
 
-export async function preparePublishedTenantFunctions(scripts: Awaited<ReturnType<typeof readPublishedTenantSources>>) {
+async function preparePublishedTenantFunctions(scripts: Awaited<ReturnType<typeof readPublishedTenantSources>>) {
   const evaluate = await createTenantScriptEvaluator()
   let unavailable = false
   const functions = createTenantExpressionFunctions(scripts, (input, spend) => {

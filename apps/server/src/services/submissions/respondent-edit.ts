@@ -22,6 +22,7 @@ import { prepareSubmissionEditOptions, resolveSubmissionEditOptions } from './ed
 import { buildSubmissionEditContext, protectSubmissionEdit, readSubmissionEditScope, validateSubmissionEdit } from './edit-scope.js'
 import { submissionMetadataColumns, submissionTag, versionedSubmissionMetadataRow, writeSubmissionChanges } from './metadata.js'
 import type { createProtectedResponseValues } from './protected-values.js'
+import { publishedTenantFunctions, readPublishedTenantSources } from '../scripts/published-functions.js'
 import { createSubmissionEngine } from './submission-engine.js'
 import { createSubmissionValueValidation } from './submission-validation.js'
 
@@ -143,7 +144,11 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
   }
   async function read({ params, customDomain }: HttpRequest) {
     const proof = await locate(database, params.editToken, customDomain?.tenantId)
-    return database.withTenant(proof.tenantId, tx => scope(tx, proof))
+    return database.withTenant(proof.tenantId, async tx => {
+      const current = await scope(tx, proof)
+      const tenantScripts = await readPublishedTenantSources(tx, proof.tenantId, current.record.respondent.scriptLock)
+      return { ...current, tenantScripts }
+    })
   }
   return [{
     path, method: 'get', operationId: 'readRespondentEdit', summary: 'Load a response using its editing link',
@@ -151,11 +156,12 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
     responses: { 200: { description: 'Original published response context', schema: respondentEditContextSchema, headers: etagHeader },
       401: { description: 'Unavailable response editing link' } },
     async handler(event) {
-      const { record, expiresAt, etag, correction } = await read(event)
+      const { record, expiresAt, etag, correction, tenantScripts } = await read(event)
       const context = await buildSubmissionEditContext(record, kernel)
       const remoteValidators = publishedRemoteValidators(record.respondent.form, kernel.registries)
       return jsonResponse(respondentEditContextSchema.parse({ ...context, expiresAt: expiresAt.toISOString(),
         ...(remoteValidators.length > 0 && { remoteValidators }),
+        ...(tenantScripts.length > 0 && { tenantScripts }),
         ...(correction && { correction: { note: correction.note, fieldKeys: [...correction.allowed] } }) }), 200, editHeaders(etag))
     },
   }, jsonBodyRoute({
@@ -229,8 +235,11 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
     const { respondent, enabled, timezone, originalValues } = record
     const { session } = respondent
     await consumeRateLimit(respondentContributionSessionLimit(session.id))
-    const engine = createSubmissionEngine(respondent, kernel.registries, enabled, timezone, { ...originalValues, ...values })
+    const pinned = respondent.scriptLock && await publishedTenantFunctions(database, tenantId, respondent.scriptLock)
+    const engine = createSubmissionEngine({ ...respondent, ...(pinned && { tenantFunctions: pinned.functions }) },
+      kernel.registries, enabled, timezone, { ...originalValues, ...values })
     const remote = engine.getRemoteRequest(validatorId, path)
+    pinned?.assertAvailable(engine.getState().diagnostics)
     if (!remote || session.lockedKeys.some(key => key === path[0]) || remote.value === null || remote.value === ''
       || (Array.isArray(remote.value) && remote.value.length === 0)) {
       throw new WfError('respondent.rule.not_found', 'The form validation rule was not found')
@@ -246,13 +255,16 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
     return jsonResponse(result, 200, { 'Cache-Control': 'no-store' })
   }), {
     path: '/e/{editToken}', method: 'get', operationId: 'openRespondentEditPage', summary: 'Open the published response editor',
+    scriptPolicy: 'published-form',
     parameters: [tokenParameter], rateLimit,
     responses: { 200: { description: 'Response editing page' }, 404: { description: 'Response editing link unavailable' },
       503: { description: 'Respondent application unavailable' } },
     async handler(event) {
       try {
-        const { record } = await read(event)
-        return runtime ? runtime.renderEdit(event, record.respondent) : renderRuntimeEditUnavailable(event, 503)
+        const { record, tenantScripts } = await read(event)
+        if (!runtime) return renderRuntimeEditUnavailable(event, 503)
+        if (tenantScripts.length > 0) event.allowPublishedWasm?.()
+        return runtime.renderEdit(event, record.respondent)
       } catch (error) {
         if (error instanceof WfError && error.code === 'auth.unauthenticated') return renderRuntimeEditUnavailable(event, 404)
         throw error

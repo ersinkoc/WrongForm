@@ -80,12 +80,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
     await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 2 WHERE tenant_id = $1 AND id = $2", [tenantId, scriptId])
     await pool.query('UPDATE core.form_versions SET script_lock = $3::jsonb WHERE tenant_id = $1 AND id = $2',
       [tenantId, older, { 'tenant.show_request': { id: scriptId, sourceHash: hash(pinnedSource), version: 1 } }])
-    if (mode === 'single') {
-      await pool.query(`
-        UPDATE core.form_versions SET schema = jsonb_set(schema, $3::text[], to_jsonb($4::text))
-        WHERE tenant_id = $1 AND id = $2
-      `, [tenantId, older, ['nodes', request.id, 'logic', 'visible'], 'tenant.show_request()'])
-    }
+    await pool.query(`
+      UPDATE core.form_versions SET schema = jsonb_set(schema, $3::text[], to_jsonb($4::text))
+      WHERE tenant_id = $1 AND id = $2
+    `, [tenantId, older, ['nodes', request.id, 'logic', 'visible'], 'tenant.show_request()'])
     await pool.query(`
       UPDATE core.access_links SET prefill = '{"team":"Operations"}', locked_keys = ARRAY['team']
       WHERE tenant_id = $1 AND form_id = $2 AND kind = 'public'
@@ -562,6 +560,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
             editor.on('pageerror', failure => errors.push(failure.message))
             const editDocument = await editor.goto(origin + '/e/' + token)
             expect(editDocument?.status()).toBe(200)
+            expect(editDocument?.headers()['content-security-policy']).toContain("'wasm-unsafe-eval'")
+            expect(await editDocument?.text()).not.toContain(pinnedSource)
             await browserExpect(editor.getByRole('heading', { name: 'Yanıtınızı düzenleyin' })).toBeVisible()
             const field = editor.getByRole('textbox', { name: 'Delivery notes' })
             await browserExpect(field).toHaveValue('Original instructions')

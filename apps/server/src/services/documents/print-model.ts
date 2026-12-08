@@ -7,7 +7,7 @@ import { respondentLinkContextSchema, respondentVerifiedSchema } from '../../api
 import { submissionSummarySchema } from '../../api/schemas/submissions.js'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { enabledFields, enabledLocaleFieldData } from '../builder-catalog/contributions.js'
-import { preparePublishedTenantFunctions, readPublishedTenantSources } from '../scripts/published-functions.js'
+import { readPublishedTenantFunctions } from '../scripts/published-functions.js'
 import { createSubmissionEngine, pinnedSubmissionPlugins, submissionFunctions } from '../submissions/submission-engine.js'
 
 const summary = submissionSummarySchema.shape
@@ -56,8 +56,7 @@ export async function loadDocumentPrintSource(tx: SqlExecutor, kernel: Pick<Wron
   const fieldData = enabledLocaleFieldData(kernel.registries, enabled)
   const createdAt = row.createdAt.toISOString()
   const submission = { number: String(row.number), status: row.status, tags: row.tags, createdAt }
-  const scripts = await readPublishedTenantSources(tx, tenantId, row.scriptLock)
-  const pinned = scripts.length > 0 ? await preparePublishedTenantFunctions(scripts) : undefined
+  const pinned = await readPublishedTenantFunctions(tx, tenantId, row.scriptLock)
   const tenantFunctions = pinned?.functions
   const engine = createSubmissionEngine({ form, session, verified: row.verified, ...(tenantFunctions && { tenantFunctions }) },
     kernel.registries, enabled, row.tenantSettings.timezone, row.values,
