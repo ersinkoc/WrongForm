@@ -60,6 +60,16 @@ export async function keepOwner(sql: SqlExecutor, tenantId: string, member: Pick
   if (!other) throw new WfError('conflict.last_owner', 'The last active tenant owner must remain assigned')
 }
 
+export async function revokeMemberAccess(sql: SqlExecutor, tenantId: string, userId: string) {
+  await sql.query(`
+          UPDATE core.workspace_grants SET revoked_at = statement_timestamp()
+          WHERE tenant_id = $1 AND principal_type = 'user' AND principal_id = $2 AND revoked_at IS NULL
+        `, [tenantId, userId])
+  await sql.query(`
+          UPDATE core.api_keys SET revoked_at = statement_timestamp() WHERE tenant_id = $1 AND created_by = $2 AND revoked_at IS NULL
+        `, [tenantId, userId])
+}
+
 export function createTenantMemberRoutes({ kernel }: { readonly kernel: TenantManagementKernel }): readonly HttpRoute[] {
   const { read, mutate } = tenantManagement(kernel, 'members:manage')
 
@@ -115,13 +125,7 @@ export function createTenantMemberRoutes({ kernel }: { readonly kernel: TenantMa
           UPDATE core.memberships SET status = 'removed', invite_token_hash = NULL, invite_expires_at = NULL, invite_delivery = NULL
           WHERE tenant_id = $1 AND id = $2
         `, [tenantId, id])
-        await tx.query(`
-          UPDATE core.workspace_grants SET revoked_at = statement_timestamp()
-          WHERE tenant_id = $1 AND principal_type = 'user' AND principal_id = $2 AND revoked_at IS NULL
-        `, [tenantId, body.userId])
-        await tx.query(`
-          UPDATE core.api_keys SET revoked_at = statement_timestamp() WHERE tenant_id = $1 AND created_by = $2 AND revoked_at IS NULL
-        `, [tenantId, body.userId])
+        await revokeMemberAccess(tx, tenantId, body.userId)
         await tx.emit('member.removed', { userId: body.userId, roleKey: role.key }, { subject: { type: 'membership', id } })
       })
       return new Response(null, { status: 204, headers: noStore })

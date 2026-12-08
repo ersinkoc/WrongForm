@@ -326,6 +326,13 @@ core.legal_holds (
 - Dosyalar: yönetim SDK'sı, kuruluş ayar ekranı ve Chromium testi
 - Kabul kriterleri: Yönetici anahtar oluşturur, değerini kopyalar ve onayla iptal eder. Liste yalnız ön eki gösterir. Başka kuruluşa geçince önceki anahtarın düz metni ekranda kalmaz.
 
+### P7-T03g — SCIM ile yönetilen kuruluş üyeliğini sağla ve kapat
+- [x] Durum
+- Bağımlılık: P7-T03c, P7-T03d
+- Referans: §2.1, 03 kimlik modeli, ADR 0859
+- Dosyalar: sunucu dizin kullanıcı servisi ve PostgreSQL testi
+- Kabul kriterleri: Yalnız doğrulanmış kuruluş e-posta alanında yeni dizin üyeliği açılır. Devre dışı bırakma üyeliği ve aynı kuruluş oturumlarını kapatır. Tekrar etkinleştirme geçerli kuruluş rolüyle çalışır. Mevcut elle yönetilen üyelik ve başka kuruluşlar korunur.
+
 ### P7-T04 — `auth-passkey`
 - [x] Durum
 - Bağımlılık: Faz 6

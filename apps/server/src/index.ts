@@ -214,3 +214,5 @@ export { createProtectedResponseValues } from './services/submissions/protected-
 export { rewriteProtectedResponseBatch } from './services/submissions/rewrite-protected-values.js'
 export { startResponseKeyMaintenance } from './services/submissions/response-key-maintenance.js'
 export { sealLegacyResponseBatch } from './services/submissions/seal-legacy-responses.js'
+
+export { addScimUser, changeScimUser, readScimUser } from './services/identity/scim-users.js'

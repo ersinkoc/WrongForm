@@ -22,14 +22,14 @@ export async function lockFederatedTenant(tx: SqlExecutor, tenantId: string): Pr
   if (!tenant) invalidFederatedIdentity()
 }
 
-async function verifyOrganizationDomain(tx: SqlExecutor, tenantId: string, email: string): Promise<void> {
+export async function ownsVerifiedEmailDomain(tx: SqlExecutor, tenantId: string, email: string): Promise<boolean> {
   const hostname = normalizeDomainHostname(email.slice(email.lastIndexOf('@') + 1))
-  if (!hostname) invalidFederatedIdentity()
+  if (!hostname) return false
   const [domain] = await tx.query(`
     SELECT id FROM core.tenant_domains WHERE tenant_id = $1 AND hostname = $2
       AND archived_at IS NULL AND verified_at IS NOT NULL FOR SHARE
   `, [tenantId, hostname])
-  if (!domain) invalidFederatedIdentity()
+  return domain !== undefined
 }
 
 /** Runs inside the same identity transaction as membership admission and session issuance. */
@@ -50,7 +50,7 @@ export async function linkFederatedAccount(tx: SqlExecutor, { tenantId, method, 
   if (!verified.success) invalidFederatedIdentity()
   const email = verified.data
   const name = nameClaim.safeParse(suppliedName)
-  if (method === 'saml') await verifyOrganizationDomain(tx, tenantId, email)
+  if (method === 'saml' && !await ownsVerifiedEmailDomain(tx, tenantId, email)) invalidFederatedIdentity()
   const [newUser] = await tx.query(`
     INSERT INTO core.users (id, email, name) VALUES ($1, $2, $3)
     ON CONFLICT (email) DO NOTHING RETURNING id
@@ -59,7 +59,7 @@ export async function linkFederatedAccount(tx: SqlExecutor, { tenantId, method, 
   if (typeof newUser?.id === 'string') {
     userId = newUser.id
   } else {
-    if (method === 'oidc') await verifyOrganizationDomain(tx, tenantId, email)
+    if (method === 'oidc' && !await ownsVerifiedEmailDomain(tx, tenantId, email)) invalidFederatedIdentity()
     const [user] = await tx.query(`SELECT ${userColumns} FROM core.users u WHERE u.email = $1 FOR UPDATE`, [email])
     if (!user) invalidFederatedIdentity()
     userId = activeAccount(user)
