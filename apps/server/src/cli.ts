@@ -17,6 +17,7 @@ import { serveFromCli } from './serve-cli.js'
 import type { CliInfrastructure } from './serve-cli.js'
 import { createPrivacySubjectHash } from './services/gdpr/request-address.js'
 import { createProtectedReceiptContact } from './services/notify/protected-receipt-contact.js'
+import { inspectResponseProtectionBatch } from './services/submissions/inspect-response-protection.js'
 import { createProtectedResponseValues } from './services/submissions/protected-values.js'
 import { sealLegacyResponseBatch } from './services/submissions/seal-legacy-responses.js'
 import { seedDemo } from './services/tenancy/demo-seed.js'
@@ -28,10 +29,12 @@ const responseEncryptionOptions = v.object({ 'config-file': v.string().min(1), t
 const responseRotationOptions = responseEncryptionOptions.extend({
   'current-version': v.string().regex(/^[1-9][0-9]{0,9}$/u).transform(Number).refine(version => version <= 2_147_483_647),
 })
-const legacySealOptions = responseEncryptionOptions.extend({
+const responseBatchOptions = {
   limit: v.string().regex(/^[1-9][0-9]{0,2}$/u).transform(Number).refine(limit => limit <= 200).exactOptional(),
   after: v.string().regex(/^sub_[0-9A-HJKMNP-TV-Z]{26}$/u).exactOptional(),
-})
+}
+const legacySealOptions = responseEncryptionOptions.extend(responseBatchOptions)
+const encryptionInspectOptions = connectionOptions.extend({ tenant: tenantIdSchema, ...responseBatchOptions })
 const auditVerifyOptions = v.object({ 'expected-head': auditProofHead.exactOptional() })
 const adminOptions = connectionOptions.extend({ email: v.string().min(1), name: v.string().min(1) })
 const demoOptions = connectionOptions.extend({ 'owner-email': magicLinkRequestSchema.shape.email.exactOptional() })
@@ -236,6 +239,20 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       } catch (error) {
         throw installationFailure('Could not rotate the response data key', error)
       }
+    })
+  encryption.addCommand('inspect')
+    .describe('Count responses that still store protected values in plaintext')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .option('--tenant <id>', 'Tenant ID', { required: true })
+    .option('--limit <count>', 'Maximum responses to inspect, 1–200 (default 100)')
+    .option('--after <id>', 'Resume after the response ID returned as next')
+    .action(async ({ options }) => {
+      const parsed = encryptionInspectOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('A database URL file, valid tenant and batch limit from 1 to 200 are required', 'INVALID_OPTIONS')
+      const { 'database-url-file': file, tenant, limit = 100, after } = parsed.data
+      const result = await withDatabase(driver, file, pool => platformDatabase(pool).withPlatform('tenancy', sql =>
+        inspectResponseProtectionBatch(sql, tenant, limit, after)), error => installationFailure('Could not inspect response encryption', error))
+      stdout.write(JSON.stringify(result) + '\n')
     })
   encryption.addCommand('seal-legacy')
     .describe('Encrypt a bounded batch of legacy sensitive responses in one organization')

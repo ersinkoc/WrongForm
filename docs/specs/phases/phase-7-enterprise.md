@@ -756,6 +756,13 @@ core.legal_holds (
 - Dosyalar: yanıt mühürleme grubu, kurulum bakım komutu, çekirdek migration, PostgreSQL testi
 - Kabul kriterleri: Eski yanıt kendi yayın şemasına göre mühürlenir. Değerler, revizyonlar ve doğrulanmış alıcı korunur. Kurulum komutu sonraki grubun imlecini döndürür. Başka kuruluş değişmez, tekrar çalıştırmak güvenlidir ve başarısız grup geri alınır.
 
+### P7-T06z — Korumalı yanıtların açık depolama durumunu incele
+- [x] Durum
+- Bağımlılık: P7-T06q, P7-T06y
+- Referans: §2.3, 03 §10, ADR 0882
+- Dosyalar: kurulum şifreleme komutu, yanıt projeksiyonu ve PostgreSQL testi
+- Kabul kriterleri: Salt okunur komut seçilen kuruluşta sınır ve imleçle yanıtları inceler. Açık hassas değer taşıyan mühürsüz ve mühürlü yanıtları ayrı sayar. Yanıt değerleri raporda görünmez. Mühürleme tamamlandığında eski kayıtların sayısı sıfırlanır.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06

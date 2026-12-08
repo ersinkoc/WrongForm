@@ -1,5 +1,5 @@
 import { emptySchema, newId, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
-import { createProtectedResponseValues, sealLegacyResponseBatch } from '@wrongform/server'
+import { createProtectedResponseValues, inspectResponseProtectionBatch, sealLegacyResponseBatch } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -45,9 +45,19 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('seals bounded legacy b
         receipt_recipient, protected_email_hashes
       FROM core.submissions WHERE tenant_id = $1 ORDER BY id
     `, [tenantId])
-    const [before] = await rows()
+    const originalRows = await rows()
+    const [before] = originalRows
+    const inspect = (limit: number, after?: string) =>
+      database.withTenant(tenantId, tx => inspectResponseProtectionBatch(tx, tenantId, limit, after))
+    const inspection = await inspect(1)
+    expect(inspection).toEqual({ scanned: 1, sealRequired: 1, sealedWithPlaintext: 0, next: unverified })
+    expect(JSON.stringify(inspection)).not.toContain(recipient)
+    expect(await inspect(3, unverified)).toEqual({ scanned: 2, sealRequired: 1, sealedWithPlaintext: 0, next: null })
+    expect(await rows()).toEqual(originalRows)
     const otherTenant = newId('tnt')
     expect(await sealLegacyResponseBatch(database, protection, receipt, otherTenant, 3)).toEqual({ scanned: 0, sealed: 0, next: null })
+    expect(await database.withTenant(otherTenant, tx => inspectResponseProtectionBatch(tx, otherTenant, 3)))
+      .toEqual({ scanned: 0, sealRequired: 0, sealedWithPlaintext: 0, next: null })
 
     await expect(sealLegacyResponseBatch(database, {
       async seal(tx, address, schema, data) {
@@ -77,6 +87,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('seals bounded legacy b
     const audit = await pool.query(`
       SELECT data FROM core.audit_log WHERE tenant_id = $1 AND action = 'submission.legacy_encryption_sealed'
     `, [tenantId])
+    expect(await inspect(10)).toEqual({ scanned: 3, sealRequired: 0, sealedWithPlaintext: 0, next: null })
+    await pool.query('UPDATE core.submissions SET "values" = $3::jsonb WHERE tenant_id = $1 AND id = $2', [tenantId, unverified, values])
+    expect(await inspect(10)).toEqual({ scanned: 3, sealRequired: 0, sealedWithPlaintext: 1, next: null })
     expect(audit).toHaveLength(2)
     expect(audit).toContainEqual({ data: { submissionIds: [unverified] } })
     expect(audit).toContainEqual({ data: { submissionIds: [verified] } })
