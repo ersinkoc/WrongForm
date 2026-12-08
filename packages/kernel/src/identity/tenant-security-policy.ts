@@ -12,6 +12,8 @@ const factors = v.array(v.enum(['totp', 'passkey'])).min(1).max(2)
   .refine(items => new Set(items).size === items.length, 'Choose each multi-factor method once.')
 export const tenantIpAllowlistSchema = v.array(trustedProxySchema.refine(address => address.includes('/'), 'Use CIDR notation.')).max(128)
   .refine(items => new Set(items).size === items.length, 'Choose each network once.')
+const apiKeyAge = v.number().int().positive().max(36_500)
+export const tenantApiKeyAgeSchema = apiKeyAge.nullable()
 export const tenantSecurityPolicySchema = v.strictObject({
   enforceSso: v.boolean(),
   mfa: v.union([v.enum(['optional', 'required']), v.strictObject({ requiredForRoles: roles })]),
@@ -19,7 +21,7 @@ export const tenantSecurityPolicySchema = v.strictObject({
   ipAllowlist: tenantIpAllowlistSchema.exactOptional(),
   sessionTtlHours: sessionTtlSchema,
   idleTimeoutMinutes: v.number().int().positive().max(525_600).exactOptional(),
-  apiKeyMaxDays: v.number().int().positive().max(36_500).exactOptional(),
+  apiKeyMaxDays: apiKeyAge.exactOptional(),
   passwordPolicy: v.strictObject({ minLength: v.number().int().min(1).max(1_024), disallowBreached: v.boolean() }),
 })
 type Policy = v.infer<typeof tenantSecurityPolicySchema>
@@ -65,6 +67,17 @@ export function writeTenantNetworkPolicy(tx: SqlExecutor, scope: v.infer<typeof 
   return updatePolicy(tx, scope, expectedRevision, platformTtlHours, current => ({
     ...('sessionTtlHours' in current ? current : defaultTenantSecurityPolicy(platformTtlHours)), ipAllowlist,
   }))
+}
+
+export function writeTenantApiKeyAge(tx: SqlExecutor, scope: v.infer<typeof actor>, expectedRevision: string,
+  days: number | null, platformTtlHours: number) {
+  const maxDays = tenantApiKeyAgeSchema.parse(days)
+  return updatePolicy(tx, scope, expectedRevision, platformTtlHours, current => {
+    const policy = 'sessionTtlHours' in current ? current : defaultTenantSecurityPolicy(platformTtlHours)
+    if (maxDays !== null) return { ...policy, apiKeyMaxDays: maxDays }
+    const { apiKeyMaxDays, ...otherSettings } = policy
+    return apiKeyMaxDays === undefined ? policy : otherSettings
+  })
 }
 
 async function updatePolicy(tx: SqlExecutor, scope: v.infer<typeof actor>, expectedRevision: string,

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createWrongformKernel, defaultTenantSecurityPolicy, newId, runCoreMigrations, SecretKeyRing, systemRolePermissions, writeTenantSecurityPolicy } from '@wrongform/kernel'
-import { createHttpApp, createTenantApiKeyRoutes, createTenantAuthenticator, createTenantRoleRoutes, sessionCookies, startServer } from '@wrongform/server'
+import { createIdentitySessions, createWrongformKernel, newId, runCoreMigrations, SecretKeyRing, systemRolePermissions } from '@wrongform/kernel'
+import { createHttpApp, createTenantApiKeyPolicyRoutes, createTenantApiKeyRoutes, createTenantAuthenticator, createTenantRoleRoutes, sessionCookies, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -45,7 +45,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('issues tenant keys, pr
     const app = createHttpApp({
       version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
       security: { requests: kernel.requests, authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions }) },
-      routes: [...createTenantApiKeyRoutes({ kernel, secretKeys }), ...createTenantRoleRoutes({ kernel }), {
+      routes: [...createTenantApiKeyRoutes({ kernel, secretKeys }), ...createTenantApiKeyPolicyRoutes(kernel, 12), ...createTenantRoleRoutes({ kernel }), {
         path: '/api/v1/fixture-key', method: 'post', operationId: 'checkKeyScope', summary: 'Read verified API key scope',
         authentication: 'required', responses: { 200: { description: 'Verified scope' } },
         handler() {
@@ -56,14 +56,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('issues tenant keys, pr
     })
     const server = await startServer({ mode: 'api', http: { app, hostname: '127.0.0.1', port: 0 }, kernel, async closeInfrastructure() {} })
     const base = `http://127.0.0.1:${server.address?.port ?? expect.unreachable('Missing listener')}/api/v1`
-    function request(path: string, { method = 'GET', body, session, bearer, replayKey }: {
-      method?: string; body?: object; session?: typeof primary; bearer?: string; replayKey?: string
+    function request(path: string, { method = 'GET', body, session, bearer, replayKey, etag }: {
+      method?: string; body?: object; session?: typeof primary; bearer?: string; replayKey?: string; etag?: string
     } = {}) {
       return fetch(base + path, {
         method, headers: {
           ...(session && { cookie: sessionCookies(session).map(cookie => cookie.split(';', 1)[0]).join('; '), 'x-wf-csrf': session.csrfToken }),
           ...(bearer && { authorization: `Bearer ${bearer}` }), ...(body && { 'content-type': 'application/json' }),
-          ...(replayKey && { 'idempotency-key': replayKey }),
+          ...(replayKey && { 'idempotency-key': replayKey }), ...(etag && { 'if-match': etag }),
         },
         ...(body && { body: JSON.stringify(body) }),
       })
@@ -94,11 +94,19 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('issues tenant keys, pr
       expect(await list.json()).toEqual({ items: [result.key], nextCursor: null })
       expect(await (await request(keysPath, { session: foreign })).json()).toEqual({ items: [], nextCursor: null })
 
-      const setCap = async (revision: string, days?: number) => database.withTenant(first, tx => writeTenantSecurityPolicy(
-        tx, { tenantId: first, actorId: owner }, revision, { ...defaultTenantSecurityPolicy(12), ...(days !== undefined && { apiKeyMaxDays: days }) }, 12,
-      ))
+      const policyPath = '/tenant/api-key-policy'
+      const setCap = (maxDays: number | null, etag: string) => request(policyPath, { method: 'PUT', session: primary, body: { maxDays }, etag })
+      expect((await request(policyPath, { session: limitedSession })).status).toBe(403)
+      expect((await request(policyPath, { bearer: token })).status).toBe(403)
+      const beforeCap = await request(policyPath, { session: primary })
+      expect(await beforeCap.json()).toEqual({ maxDays: null })
+      const beforeTag = beforeCap.headers.get('etag') ?? expect.unreachable('Expected a policy revision')
       await pool.query("UPDATE core.api_keys SET created_at = statement_timestamp() - interval '3 days' WHERE id = $1", [keyId])
-      const capped = await setCap('1', 2)
+      const capped = await setCap(2, beforeTag)
+      expect(capped.status, await capped.clone().text()).toBe(200)
+      expect(await capped.json()).toEqual({ maxDays: 2 })
+      const currentTag = capped.headers.get('etag') ?? expect.unreachable('Expected a new policy revision')
+      expect((await setCap(null, beforeTag)).status).toBe(409)
       expect((await request('/fixture-key', { method: 'POST', bearer: token })).status).toBe(401)
       const expiry = new Date(Date.now() + 3 * 86_400_000).toISOString()
       const tooLong = await request(keysPath, { method: 'POST', body: { ...payload, expiresAt: expiry }, session: primary })
@@ -109,7 +117,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('issues tenant keys, pr
       const lifetime = Date.parse(bounded.key.expiresAt) - Date.parse(bounded.key.createdAt)
       expect(lifetime).toBe(2 * 86_400_000)
       expect((await request('/fixture-key', { method: 'POST', bearer: bounded.token })).status).toBe(200)
-      await setCap(capped.revision)
+      expect((await setCap(null, currentTag)).status).toBe(200)
       expect((await request('/fixture-key', { method: 'POST', bearer: token })).status).toBe(401)
       await pool.query('UPDATE core.api_keys SET created_at = statement_timestamp(), expires_at = NULL WHERE id = $1', [keyId])
 

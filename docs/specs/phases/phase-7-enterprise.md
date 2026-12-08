@@ -552,6 +552,13 @@ core.legal_holds (
 - Dosyalar: API anahtarı oluşturma ve doğrulama, politika yazımı ve PostgreSQL bütünleşme testi
 - Kabul kriterleri: Etkin sınır yeni anahtara varsayılan bir bitiş verir. Sınırın ötesindeki istek reddedilir. Sınır düşürüldüğünde eski anahtarlar oluşturulma zamanlarına göre kısaltılır. Sınırın sonradan kaldırılması veya yükseltilmesi anahtarı canlandırmaz.
 
+### P7-T05j — API anahtarı yaş sınırını kuruluş ekranında yönet
+- [x] Durum
+- Bağımlılık: P7-T05i
+- Referans: §2.2, 07 API, ADR 0879
+- Dosyalar: kuruluş politika ucu, SDK, API anahtarları ayarı ve tarayıcı/PostgreSQL testleri
+- Kabul kriterleri: Yönetici gün cinsinden sınırı sürümlü kaydedebilir veya kaldırabilir. Süresi kısalmış anahtarlar canlanmaz. Ekran süre değişikliğini ve etkilenen mevcut anahtarların durumunu gösterir.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [ ] Durum
 - Bağımlılık: Faz 6

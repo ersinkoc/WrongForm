@@ -9,6 +9,8 @@ export const setupStatusSchema = v.strictObject({
 })
 
 const strings = v.array(v.string())
+export const tenantApiKeyPolicySchema = v.strictObject({ maxDays: v.number().int().positive().max(36_500).nullable() })
+export type TenantApiKeyPolicy = v.infer<typeof tenantApiKeyPolicySchema>
 export const tenantNetworkPolicySchema = v.strictObject({ ipAllowlist: strings.max(128) })
 export type TenantNetworkPolicy = v.infer<typeof tenantNetworkPolicySchema>
 

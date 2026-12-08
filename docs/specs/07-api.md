@@ -204,6 +204,8 @@ Dizin eşlemesi için `GET /api/v1/tenant/scim-groups?q&cursor&limit` ve `GET /a
 
 Genel kuruluş ayarlarında Dizin rol eşlemesi, ada göre grup seçme, yerel rol değiştirme, öncelik taşıma ve kural kaldırma işlemlerini sunar. Üstteki ilk etkin kural uygulanır. Rol ve sıra düzenlemeleri mevcut çalışma alanı kurallarını korur. Bkz. [ADR 0881](../adr/0881-scim-role-mapping-editor.md).
 
+Kuruluş yöneticisi `GET /api/v1/tenant/api-key-policy` ile `{ maxDays }` ve ETag alır, `PUT` ile güncel `If-Match` altında değeri değiştirir. `null` yeni anahtarlar için yaş sınırını kaldırır. Önceden kısaltılmış bitişler korunur. API anahtarları ekranı bu etkiyi düzenleme sırasında açıklar ve kayıttan sonra listeyi yeniler. Bkz. [ADR 0879](../adr/0879-tenant-api-key-policy-settings.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

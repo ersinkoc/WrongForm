@@ -158,6 +158,7 @@ import { createScimUserRoutes } from './services/identity/scim-user-routes.js'
 import { createScimProvisioningOptionsRoutes } from './services/identity/scim-provisioning-options.js'
 import { createScimRoleSettingsRoutes } from './services/identity/scim-role-settings.js'
 import { createScimCredentialSettingsRoutes } from './services/identity/scim-credential-settings.js'
+import { createTenantApiKeyPolicyRoutes } from './services/identity/tenant-api-key-policy.js'
 import { createTenantNetworkSettingsRoutes } from './services/identity/tenant-network-settings.js'
 import { createTenantNetworkPolicy } from './services/identity/tenant-network.js'
 import { createSessionManagementRoutes } from './services/identity/session-management.js'
@@ -549,7 +550,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createDocumentBatchRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
           ...createDocumentVerifyRoutes(database, storage && { storage, masterKey, requests: kernel.requests }),
           ...createExportScheduleRoutes({ kernel, clock: queue, storageAvailable: storage !== undefined }),
-          ...createTenantSettingsRoutes({ kernel }), ...createTenantNetworkSettingsRoutes(kernel, sessionTtlHours), ...createTenantSmtpRoutes(kernel, requireSmtpRelay),
+          ...createTenantSettingsRoutes({ kernel }), ...createTenantNetworkSettingsRoutes(kernel, sessionTtlHours), ...createTenantApiKeyPolicyRoutes(kernel, sessionTtlHours), ...createTenantSmtpRoutes(kernel, requireSmtpRelay),
           ...createDigitizeJobRoutes({ kernel, authenticate: authenticateTenant, storageAvailable: storage !== undefined }),
           ...createAiSettingsRoutes(kernel), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),

@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { useApi, useTenantPermissions } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { PagedTable } from '../paged-table.js'
+import { ApiKeyAgeSettings } from './api-key-age-settings.js'
 import { PermissionFields, RemoveAction, SettingsDialog, SettingsForm, TextField } from './settings-form.js'
 
 const keyForm = v.strictObject({ name: v.string().trim().min(1).max(160), scopes: v.array(v.string()).min(1),
@@ -31,6 +32,7 @@ export default function ApiKeys() {
         { id: 'actions', header: t('settings.action'), cell: key => !key.revokedAt && <Button variant="secondary"
           aria-label={`${t('settings.revoke')} ${key.name}`} onClick={() => select(key)}>{t('settings.revoke')}</Button> },
       ]} />
+    {permittedScopes.includes('tenant:manage') && <ApiKeyAgeSettings onSaved={() => refresh(current => current + 1)} />}
     {selection && <SettingsDialog title={selection === 'new' ? t('keys.new') : selection.name} close={() => select(null)}>
       {selection === 'new' ? <SettingsForm initial={{ name: '', scopes: [], expiresAt: '' }} schema={keyForm} submitLabel={t('settings.create')}
         save={async ({ name, scopes, expiresAt }, requestKey) => {
