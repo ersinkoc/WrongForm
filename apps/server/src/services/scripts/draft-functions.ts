@@ -4,6 +4,8 @@ import type { FormSchema } from '@wrongform/builder-core'
 import { tenantExpressionSignature } from '@wrongform/script-sandbox'
 import { scriptId } from '../../api/schemas/tenant-scripts.js'
 
+export { tenantValidatorParamsSchema } from '@wrongform/script-sandbox'
+
 const row = v.strictObject({
   id: scriptId, name: v.string().regex(/^[a-z][a-z0-9_]{0,62}$/u),
   version: v.number().int().min(1).max(2_147_483_647),
