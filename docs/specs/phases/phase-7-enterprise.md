@@ -901,7 +901,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Kilit, aynı kuruluşta var olan form veya gönderiyi tanımlar. Aynı hedefte tek açık kayıt olur. Bırakma zamanı ve aktörü bir kez kaydedilebilir. Kuruluş dışı erişim ve kayıt silme uygulama rolüne kapalıdır.
 
 ### P7-T09b — Saklama kilidinde elle kaldırmayı engelle
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T09a
 - Referans: §2.5, 07 API, ADR 0903
 - Dosyalar: form ve gönderi kaldırma uçları, saklama kilidi sorgusu ve PostgreSQL testi
@@ -972,7 +972,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: WASM yüklemesi tamamlandıktan sonra çağrı eşzamanlı JSON sonucu verir. Aynı adaptör art arda çağrılarda konuk durumu paylaşmaz. Mevcut eşzamansız deneme ve kaynak kontrolü aynı sınırları kullanır.
 
 ### P7-T10i — Hazır betiği ifade motorunun fonksiyonuna dönüştür
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10h
 - Referans: §2.6, 05 ifade dili, ADR 0902
 - Dosyalar: betik ve ifade bağdaştırıcısı, Node ve Chromium testleri
