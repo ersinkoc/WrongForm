@@ -146,7 +146,7 @@ try {
   step = 'open the platform after MFA'
   if (mailbox && saved) {
     await page.waitForURL(new URL('/admin/platform', origin).href)
-    await page.getByRole('link', { name: 'Platform tenants', exact: true }).click()
+    await page.getByRole('link', { name: 'Manage organizations', exact: true }).click()
   }
   await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
   await expect(page).toHaveTitle('Platform tenants | WrongForm')
