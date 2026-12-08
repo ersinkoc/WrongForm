@@ -7,12 +7,13 @@ import { requireTenantJobIdentity } from '../tenancy/job-identity.js'
 import { currentTenantPermissions } from '../tenancy/tenant-management.js'
 import type { ManagementScope } from '../tenancy/tenant-management.js'
 import { privacyErasureRevision, requireCurrentErasureRevision } from './erasure-revision.js'
+import { requireProtectedArchiveAccess } from './protected-archive-access.js'
 import { stagePrivacyArchive, storePrivacyArchive } from './render-archive.js'
 
 export const privacyExportPayload = v.strictObject({ tenantId: tenantIdSchema, requestId: privacyRequestIdSchema })
 type Job = v.infer<typeof privacyExportPayload>
 const preparedActor = v.strictObject({ kind: v.enum(['user', 'apiKey']), id: v.string() })
-const permissions = { tenant: new Set(['gdpr:manage']), workspaces: new Map() }
+const permissions = { tenant: new Set(['gdpr:manage', 'submissions:read_sensitive']), workspaces: new Map() }
 const expiryMs = 7 * 86_400_000
 const terminal = new Set(['auth.forbidden', 'tenant.suspended', 'tenant.not_found', 'gdpr.request.not_found', 'gdpr.subject_unavailable',
   'gdpr.invalid_publication', 'validation.gdpr_kind', 'plugin.unavailable'])
@@ -69,7 +70,7 @@ export function createPrivacyExportJob({ database, kernel, masterKey, secrets, s
       try {
         if (!storage) throw new WfError('plugin.unavailable', 'Private archive storage is unavailable')
         const storageKey = `t/${tenantId}/${started.toISOString().slice(0, 7).replace('-', '/')}/${fileId}`
-        await stagePrivacyArchive({ database, kernel, masterKey, secrets, storage, tenantId, requestId, signal }, async archive => {
+        await stagePrivacyArchive({ database, kernel, masterKey, secrets, storage, tenantId, requestId, scope, signal }, async archive => {
           const system = { tenantId, requestId, actor: { kind: 'system' } as const, now: new Date() }
           await outbox.transaction(system, async tx => {
             const [current] = await tx.query(`SELECT id FROM core.gdpr_requests
@@ -77,6 +78,7 @@ export function createPrivacyExportJob({ database, kernel, masterKey, secrets, s
             [tenantId, requestId, fileId])
             if (!current) return
             await requireAccess(tx, scope)
+            await requireProtectedArchiveAccess(tx, scope, archive.protectedWorkspaces)
             await requireCurrentErasureRevision(tx, tenantId, erasureRevision)
             signal.throwIfAborted()
             const result = await storePrivacyArchive(storage, storageKey, archive, signal)
@@ -85,8 +87,8 @@ export function createPrivacyExportJob({ database, kernel, masterKey, secrets, s
             await tx.query(`INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id,created_at,expires_at)
               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'clean','gdpr',$9,$10,$11)`,
             [fileId, tenantId, storage.name, storageKey, `privacy-${requestId}.zip`, result.mime, result.size, result.sha256, requestId, completedAt, expiresAt])
-            await tx.query(`UPDATE core.gdpr_requests SET status = 'completed', result_file_id = $3, attempt_id = NULL, completed_at = $4
-              WHERE tenant_id = $1 AND id = $2`, [tenantId, requestId, fileId, completedAt])
+            await tx.query(`UPDATE core.gdpr_requests SET status = 'completed', result_file_id = $3, attempt_id = NULL, completed_at = $4, protected_workspaces = $5::text[]
+              WHERE tenant_id = $1 AND id = $2`, [tenantId, requestId, fileId, completedAt, archive.protectedWorkspaces])
             await tx.emit('gdpr.request.completed', { kind: 'export' }, { subject: { type: 'gdpr_request', id: requestId } })
             signal.throwIfAborted()
           })

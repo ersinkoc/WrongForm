@@ -400,6 +400,13 @@ core.legal_holds (
 - Dosyalar: korumalı yanıt bağlamı, gizlilik eşlemesi, migration ve PostgreSQL testi
 - Kabul kriterleri: Anahtar kapsamına bağlı e-posta özeti, iç içe hassas form alanını gizlilik isteğiyle eşler. Eşleme değer şifresini açmaz. Düzenleme dizini günceller ve anonimleştirme dizini temizler.
 
+### P7-T06p — Korumalı yanıtları gizlilik arşivinde güvenli aç
+- [x] Durum
+- Bağımlılık: P7-T06e
+- Referans: §2.3, 07 API, ADR 0832
+- Dosyalar: gizlilik arşivi hazırlığı ve indirme, çalışma alanı kapsamı migration ve PostgreSQL testi
+- Kabul kriterleri: Gizlilik arşivi yalnız etkin hassas okuma izniyle korumalı yanıtı açar. Açma, yanıt kimlikleriyle denetlenir. Sonuçta korumalı çalışma alanları saklanır ve indirme izni yeniden doğrulanır.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06

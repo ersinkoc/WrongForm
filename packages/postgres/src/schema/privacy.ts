@@ -22,6 +22,7 @@ export const gdprRequests = core.table('gdpr_requests', {
   eraseEventId: text('erase_event_id'),
   eraseAppliedAt: timestamptz('erase_applied_at'),
   eraseFileCursor: text('erase_file_cursor'),
+  protectedWorkspaces: text('protected_workspaces').array().notNull().default(sql`'{}'`),
 }, table => [
   check('gdpr_requests_id_check', sql`${table.id} ~ '^gdr_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('gdpr_requests_kind_check', sql`${table.kind} IN ('export', 'erase')`),
@@ -31,6 +32,8 @@ export const gdprRequests = core.table('gdpr_requests', {
   check('gdpr_requests_requested_by_kind_check', sql`${table.requestedByKind} IN ('user', 'apiKey')`),
   check('gdpr_requests_completion_check', sql`(${table.status} IN ('completed', 'failed')) = (${table.completedAt} IS NOT NULL)`),
   check('gdpr_requests_result_check', sql`${table.resultFileId} IS NULL OR (${table.kind} = 'export' AND ${table.status} = 'completed')`),
+  check('gdpr_requests_protected_workspaces_check', sql`array_position(${table.protectedWorkspaces}, NULL) IS NULL
+    AND (cardinality(${table.protectedWorkspaces}) = 0 OR (${table.kind} = 'export' AND ${table.status} = 'completed' AND ${table.resultFileId} IS NOT NULL))`),
   check('gdpr_requests_prepared_by_check', sql`${table.preparedBy} <> ''`),
   check('gdpr_requests_prepared_by_kind_check', sql`${table.preparedByKind} IN ('user', 'apiKey')`),
   check('gdpr_requests_attempt_id_check', sql`${table.attemptId} ~ '^fil_[0-9A-HJKMNP-TV-Z]{26}$'`),

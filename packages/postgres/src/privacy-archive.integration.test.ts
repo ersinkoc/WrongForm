@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { inflateRawSync } from 'node:zlib'
-import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
-import { createFileAccessRoutes, createHttpApp, createLocalStorage, createPrivacyDownloadRoutes, createPrivacyExportJob, createPrivacyRequestRoutes, createSessionAuthenticator, renderPrivacyExport, sessionCookies } from '@wrongform/server'
+import { createIdentitySessions, createWrongformKernel, emptySchema, migrateSchema, newId, ResponseKeyRing, runCoreMigrations, SecretKeyRing, TenantResponseKeyStore } from '@wrongform/kernel'
+import { createFileAccessRoutes, createHttpApp, createLocalStorage, createPrivacyDownloadRoutes, createPrivacyExportJob, createPrivacyRequestRoutes, createProtectedResponseValues, createSessionAuthenticator, renderPrivacyExport, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -225,6 +225,54 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('produces private JSON 
           .toEqual([{ status: 'processing', result_file_id: null }])
         await superseded.handle(race, new AbortController().signal)
         expect((await read(`/api/v1/gdpr-requests/${racingErasure}/url`)).status).toBe(200)
+
+        const privateVersion = newId('fv')
+        const privateResponse = newId('sub')
+        const privateAddress = 'sealed@example.test'
+        const privatePublication = migrateSchema({ ...publication, nodes: { [node]: { ...publication.nodes[node], sensitive: true } } })
+        if (!privatePublication.success) expect.unreachable('Expected protected publication')
+        await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+          VALUES ($1,$2,$3,2,$4::jsonb,'protected','{}',0,'fixture')`, [privateVersion, tenantId, formId, privatePublication.data])
+        const protection = createProtectedResponseValues(new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }])))
+        await database.withTenant(tenantId, async tx => {
+          const sealed = await protection.seal(tx, { tenantId, submissionId: privateResponse }, privatePublication.data, { contact: privateAddress })
+          expect(sealed.values).toEqual({})
+          await tx.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,"values",encrypted_values,key_version,meta,respondent_email)
+            VALUES ($1,$2,$3,$4,20,$5::jsonb,$6::bytea,$7,'{}',$8)`,
+          [privateResponse, tenantId, formId, privateVersion, sealed.values, sealed.encryptedValues, sealed.keyVersion, privateAddress])
+        })
+        async function preparePrivate() {
+          const request = newId('gdr')
+          const digest = createHmac('sha256', subject).update(JSON.stringify([tenantId, privateAddress])).digest('hex')
+          await pool.query(`INSERT INTO core.gdpr_requests (id,tenant_id,kind,subject_email_hash,requested_by,requested_by_kind)
+            VALUES ($1,$2,'export',$3,'test','user')`, [request, tenantId, digest])
+          await secrets.put({ tenantId, owner: 'core-gdpr', name: request }, privateAddress)
+          expect((await prepare(request)).status).toBe(202)
+          return request
+        }
+        const denied = await preparePrivate()
+        await job.handle({ tenantId, requestId: denied }, new AbortController().signal)
+        await expect(pool.query('SELECT status, result_file_id FROM core.gdpr_requests WHERE tenant_id = $1 AND id = $2', [tenantId, denied]))
+          .resolves.toEqual([{ status: 'failed', result_file_id: null }])
+        await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'submissions:read_sensitive') WHERE tenant_id = $1 AND id = $2",
+          [tenantId, roleId])
+        const authorized = await preparePrivate()
+        await job.handle({ tenantId, requestId: authorized }, new AbortController().signal)
+        await expect(pool.query('SELECT status, protected_workspaces FROM core.gdpr_requests WHERE tenant_id = $1 AND id = $2', [tenantId, authorized]))
+          .resolves.toEqual([{ status: 'completed', protected_workspaces: [expect.stringMatching(/^ws_/u)] }])
+        const protectedUrl = `/api/v1/gdpr-requests/${authorized}/url`
+        const protectedLink: unknown = await (await read(protectedUrl)).json()
+        if (typeof protectedLink !== 'object' || protectedLink === null || !('url' in protectedLink) || typeof protectedLink.url !== 'string') expect.unreachable('Expected protected archive link')
+        const protectedArchive = await read(protectedLink.url)
+        expect(protectedArchive.status).toBe(200)
+        const protectedEntries = entries(Buffer.from(await protectedArchive.arrayBuffer()))
+        expect(JSON.parse(protectedEntries.get('responses.json') ?? '')).toMatchObject({ rows: [expect.objectContaining({ id: privateResponse, values: { contact: privateAddress } })] })
+        await expect(pool.query("SELECT data FROM core.audit_log WHERE tenant_id = $1 AND subject_id = $2 AND action = 'submission.sensitive_read'", [tenantId, authorized]))
+          .resolves.toEqual([{ data: { submissionIds: [privateResponse] } }])
+        await pool.query("UPDATE core.roles SET permissions = array_remove(permissions, 'submissions:read_sensitive') WHERE tenant_id = $1 AND id = $2",
+          [tenantId, roleId])
+        expect((await read(protectedUrl)).status).toBe(403)
+        expect((await read(protectedLink.url)).status).toBe(403)
 
         await put(keyFor(approved), new TextEncoder().encode('X'.repeat(bytes.byteLength)))
         const failedKey = keyFor(newId('fil'))

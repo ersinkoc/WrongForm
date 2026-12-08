@@ -10,12 +10,13 @@ import { uploadStorageFor } from '../files/upload-records.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
 import { tenantManagement } from '../tenancy/tenant-management.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
+import { requireProtectedArchiveAccess } from './protected-archive-access.js'
 
 const path = '/api/v1/gdpr-requests/{id}'
 const idParameter: HttpParameter = { in: 'path', name: 'id', required: true, schema: privacyRequestIdSchema }
 const storedArchive = v.strictObject({
   ...fileLinkSchema.shape, fileId: respondentFileIdSchema, size: v.number().int().nonnegative(),
-  sha256: v.string().regex(/^[0-9a-f]{64}$/u), expiresAt: v.date(),
+  sha256: v.string().regex(/^[0-9a-f]{64}$/u), expiresAt: v.date(), protectedWorkspaces: v.array(v.string()),
 })
 
 const downloadPath = (id: string) => `/api/v1/gdpr-requests/${id}/download`
@@ -30,18 +31,20 @@ export function createPrivacyDownloadRoutes({ kernel, storage, masterKey, public
   const signatures = createSignedFileUrls(masterKey, publicUrl, 'privacy-archive')
 
   function requireArchive(id: string) {
-    return management.read(async (tx, { tenantId, now }) => {
+    return management.read(async (tx, scope) => {
+      const { tenantId, now } = scope
       if (!storage) return unavailableFile()
       const [row] = await tx.query(`
         SELECT f.id AS "fileId", f.adapter, f.storage_key AS "storageKey", f.name, f.mime,
-          f.size::float8 AS size, f.sha256, f.expires_at AS "expiresAt"
+          f.size::float8 AS size, f.sha256, f.expires_at AS "expiresAt", r.protected_workspaces AS "protectedWorkspaces"
         FROM core.gdpr_requests r JOIN core.files f ON f.tenant_id = r.tenant_id AND f.id = r.result_file_id
           AND f.owner_type = 'gdpr' AND f.owner_id = r.id
         WHERE r.tenant_id = $1 AND r.id = $2 AND r.kind = 'export' AND r.status = 'completed'
           AND f.status = 'clean' AND f.mime = 'application/zip' AND f.sha256 IS NOT NULL AND f.expires_at > $3
       `, [tenantId, id, now])
       if (!row) return unavailableFile()
-      const file = storedArchive.parse(row)
+      const { protectedWorkspaces, ...file } = storedArchive.parse(row)
+      await requireProtectedArchiveAccess(tx, scope, protectedWorkspaces)
       const driver = uploadStorageFor(storage, file.adapter)?.driver
       return driver ? { file, driver, now, tenantId } : unavailableFile()
     })

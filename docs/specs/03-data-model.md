@@ -733,6 +733,7 @@ core.gdpr_requests (                   -- Faz 3
   requested_by text NOT NULL, requested_by_kind text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz,
   prepared_by text, prepared_by_kind text, attempt_id text,
   erase_event_id text, erase_applied_at timestamptz, erase_file_cursor text,
+  protected_workspaces text[] NOT NULL, -- korumalı arşiv için gerekli çalışma alanı kapsamı
   UNIQUE (tenant_id, id)
 )
 core.gdpr_erase_targets (

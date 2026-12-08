@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { WfError } from '@wrongform/kernel'
+import { appendAudit, formValuesSchema, migrateSchema, ResponseKeyRing, TenantResponseKeyStore, WfError } from '@wrongform/kernel'
 import type { DatabasePools, ExportColumn, ExportFile, ExportRow, SecretStore, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
@@ -13,6 +13,9 @@ import type { UploadStorageSelection } from '../files/upload-records.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { createPrivacySubmissionReader } from './matching.js'
 import type { PrivacySubmissionMatch } from './matching.js'
+import { createProtectedResponseValues } from '../submissions/protected-values.js'
+import type { ManagementScope } from '../tenancy/tenant-management.js'
+import { requireProtectedArchiveAccess } from './protected-archive-access.js'
 
 const archiveBatchSize = 16
 const fileBatchSize = 100
@@ -22,25 +25,43 @@ const columns: readonly ExportColumn[] = [
   { key: 'createdAt', label: { en: 'Received at' } }, { key: 'values', label: { en: 'Answers' } },
 ]
 const response = v.strictObject({ id: submissionIdSchema, formId: formIdSchema, versionId: v.string(),
-  number: v.number().int().positive().max(Number.MAX_SAFE_INTEGER), createdAt: v.date(), values: v.record(v.json<ExportRow[string]>()),
+  number: v.number().int().positive().max(Number.MAX_SAFE_INTEGER), createdAt: v.date(), values: formValuesSchema,
+  workspaceId: v.string(), schema: v.unknown(), encryptedValues: v.instanceof(Uint8Array).nullable(), keyVersion: v.number().int().positive().nullable(),
 })
+const exportedAnswers = v.record(v.json<ExportRow[string]>())
 const attachment = v.strictObject({ id: respondentFileIdSchema, name: v.string(), adapter: v.string(), storageKey: v.string(),
   size: v.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER), sha256: v.string().regex(/^[0-9a-f]{64}$/u),
 })
 type Pages = () => AsyncIterable<readonly PrivacySubmissionMatch[]>
 
-async function* responseRows(tx: SqlExecutor, tenantId: string, pages: Pages, signal: AbortSignal): AsyncGenerator<ExportRow> {
+async function* responseRows(tx: SqlExecutor, tenantId: string, pages: Pages, signal: AbortSignal,
+  protection: Pick<ReturnType<typeof createProtectedResponseValues>, 'open'>, scope: ManagementScope | undefined,
+  protectedWorkspaces: Set<string>, disclosed: Set<string>): AsyncGenerator<ExportRow> {
   for await (const page of pages()) {
     const rows = await tx.query(`
       SELECT s.id, s.form_id AS "formId", s.form_version_id AS "versionId", s.number::float8 AS number,
-        s.created_at AS "createdAt", s."values"
+        s.created_at AS "createdAt", s."values", s.encrypted_values AS "encryptedValues", s.key_version AS "keyVersion",
+        f.workspace_id AS "workspaceId", fv.schema
       FROM unnest($2::text[]) WITH ORDINALITY AS selected(id, position)
-      JOIN core.submissions s ON s.tenant_id = $1 AND s.id = selected.id AND s.anonymized_at IS NULL ORDER BY selected.position
+      JOIN core.submissions s ON s.tenant_id = $1 AND s.id = selected.id AND s.anonymized_at IS NULL
+      JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id
+      JOIN core.form_versions fv ON fv.tenant_id = s.tenant_id AND fv.form_id = s.form_id AND fv.id = s.form_version_id
+      ORDER BY selected.position
     `, [tenantId, page.map(item => item.id)])
     for (const row of rows) {
       signal.throwIfAborted()
-      const { createdAt, ...record } = response.parse(row)
-      yield { ...record, createdAt: createdAt.toISOString() }
+      const { createdAt, workspaceId, schema: storedSchema, encryptedValues, keyVersion, values, ...record } = response.parse(row)
+      const schema = migrateSchema(storedSchema)
+      if (!schema.success) throw new WfError('gdpr.invalid_publication', 'A stored privacy publication is invalid')
+      const encrypted = encryptedValues !== null || keyVersion !== null
+      const protectedResponse = encrypted || Object.values(schema.data.nodes).some(node => node.kind === 'field' && node.sensitive)
+      if (protectedResponse && !protectedWorkspaces.has(workspaceId)) {
+        await requireProtectedArchiveAccess(tx, scope, [workspaceId])
+        protectedWorkspaces.add(workspaceId)
+      }
+      const answers = encrypted ? await protection.open(tx, { tenantId, submissionId: record.id }, schema.data, { values, encryptedValues, keyVersion }) : values
+      if (protectedResponse) disclosed.add(record.id)
+      yield { ...record, values: exportedAnswers.parse(answers), createdAt: createdAt.toISOString() }
     }
   }
 }
@@ -79,6 +100,7 @@ interface PrivacyArchiveInput {
   readonly storage: UploadStorageSelection
   readonly tenantId: string
   readonly requestId: string
+  readonly scope?: ManagementScope
   readonly signal: AbortSignal
 }
 
@@ -87,26 +109,43 @@ interface PrivacyArchive {
   readonly size: number
   readonly rowCount: number
   readonly mime: string
+  readonly protectedWorkspaces: readonly string[]
 }
 
-export function stagePrivacyArchive<Result>({ database, kernel, masterKey, secrets, storage, tenantId, requestId, signal }: PrivacyArchiveInput,
+export function stagePrivacyArchive<Result>({ database, kernel, masterKey, secrets, storage, tenantId, requestId, scope, signal }: PrivacyArchiveInput,
   consume: (archive: PrivacyArchive) => Promise<Result>) {
   const read = createPrivacySubmissionReader(database, secrets, masterKey)
-  return stageExport(signal, out => read(tenantId, requestId, async ({ tx, kind, pages }) => {
-    if (kind !== 'export') throw new WfError('validation.gdpr_kind', 'The personal data request does not request an export')
-    const installations = await effectivePluginInstallations(tx, tenantId)
-    const format = resolveExportFormat(kernel, installations, 'zip')
-    let rowCount = 0
-    async function* rows() {
-      for await (const response of responseRows(tx, tenantId, pages, signal)) {
-        rowCount++
-        yield response
-      }
+  const protection = createProtectedResponseValues(new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }])))
+  const protectedWorkspaces = new Set<string>()
+  const disclosed = new Set<string>()
+  return stageExport(signal, async out => {
+    try {
+      return await read(tenantId, requestId, async ({ tx, kind, pages }) => {
+        if (kind !== 'export') throw new WfError('validation.gdpr_kind', 'The personal data request does not request an export')
+        const installations = await effectivePluginInstallations(tx, tenantId)
+        const format = resolveExportFormat(kernel, installations, 'zip')
+        let rowCount = 0
+        async function* rows() {
+          for await (const response of responseRows(tx, tenantId, pages, signal, protection, scope, protectedWorkspaces, disclosed)) {
+            rowCount++
+            yield response
+          }
+        }
+        await format.write({ columns, rows: rows(), files: responseFiles(tx, tenantId, pages, storage, signal),
+          options: { tableFormat: 'json' } }, out)
+        return { rowCount, mime: format.mime, protectedWorkspaces: [...protectedWorkspaces].sort() }
+      }, { batchSize: archiveBatchSize, signal })
+    } finally {
+      if (disclosed.size) await database.withTenant(tenantId, async tx => {
+        const ids = [...disclosed]
+        for (let offset = 0; offset < ids.length; offset += 200) {
+          await appendAudit(tx, { tenantId, actor: { type: scope?.actor.kind ?? 'system', id: scope?.actor.id ?? null },
+            action: 'submission.sensitive_read', subject: { type: 'gdpr_request', id: requestId },
+            data: { submissionIds: ids.slice(offset, offset + 200) }, occurredAt: new Date().toISOString() })
+        }
+      })
     }
-    await format.write({ columns, rows: rows(), files: responseFiles(tx, tenantId, pages, storage, signal),
-      options: { tableFormat: 'json' } }, out)
-    return { rowCount, mime: format.mime }
-  }, { batchSize: archiveBatchSize, signal }), ({ body, size, result }) => consume({ body, size, ...result }))
+  }, ({ body, size, result }) => consume({ body, size, ...result }))
 }
 
 export async function storePrivacyArchive(storage: UploadStorageSelection, storageKey: string,
