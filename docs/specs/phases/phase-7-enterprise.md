@@ -1360,7 +1360,7 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Kabul kriterleri: Platform ve kuruluş olayları aynı sıralı taramada yer alır. Komut bir kısa işlemde sınırlı sayıda satırı işler. Aynı çalıştırma ek satır üretmez. Çakışan kimlik reddedilir. Eşzamanlı yazma, kaldırma ve teslim değişiklikleri kayıp veya eski kimlik kaydı bırakmaz.
 
 ### P7-T11fb — Outbox olaylarını özel bölümlü tabloda hazırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11fa, P7-T11b
 - Referans: §2.7, 03 §12, ADR 0934
 - Dosyalar: gölge tablo hazırlığı, yansıtma migration'ı ve PostgreSQL testi
