@@ -5,6 +5,8 @@ import type { UploadStorageSelection } from '../files/upload-records.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { prepareExportSelection } from './response-selection.js'
 import { applyExportRowHook } from './row-hook.js'
+import { applyExportTransformer } from './row-transformer.js'
+import type { ExportTransformerLock } from './row-transformer.js'
 import { stageExport } from './staging.js'
 
 type FormatKernel = Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>
@@ -28,6 +30,7 @@ interface ExportRenderInput extends SelectionInput {
   readonly signal: AbortSignal
   readonly bom?: boolean
   readonly includeFiles?: boolean
+  readonly transform?: ExportTransformerLock
 }
 
 export function renderResponseExport(database: Pick<DatabasePools, 'withTenant'>, kernel: ExportKernel, storage: UploadStorageSelection, input: ExportRenderInput) {
@@ -47,9 +50,10 @@ export function renderResponseExport(database: Pick<DatabasePools, 'withTenant'>
     })
     const hooks = kernel.hooks
     const requestId = kernel.requests?.current()?.requestId
-    const output = hooks?.has('export.row') ? applyExportRowHook(selection, hooks,
+    const transformed = input.transform ? await applyExportTransformer(tx, tenantId, input.transform, locale, selection) : selection
+    const output = hooks?.has('export.row') ? applyExportRowHook(transformed, hooks,
       new Set([...installations].flatMap(([id, entry]) => kernel.isCurrentPlugin?.(id, entry.candidate) ? [id] : [])),
-      { ...input, ...(requestId && { requestId }) }) : selection
+      { ...input, ...(requestId && { requestId }) }) : transformed
     let rowCount = 0
     async function* countRows(): AsyncGenerator<ExportRow> {
       for await (const row of output.rows) {

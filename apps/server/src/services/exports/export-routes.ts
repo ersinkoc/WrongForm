@@ -95,14 +95,14 @@ export function createResponseExportRoutes({ kernel, storage, masterKey, publicU
     path: formPath, method: 'post', operationId: 'createResponseExport', summary: 'Queue an export of selected form responses',
     authentication: 'required', parameters: [formParameter, idempotencyKey], body: responseExportRequestSchema, maxBodyBytes: 65_536,
     responses: { 202: { description: 'Queued export', schema: responseExportAcceptedSchema, headers: { Location: v.string() } } },
-  }, async ({ request, params }, { format, ...query }) => {
+  }, async ({ request, params }, { format, transformer, ...query }) => {
     const formId = formIdSchema.parse(params.id)
     const result = await withScope(async (tx, scope) => {
       const { tenantId, actor, locale, now } = scope
       const form = await authorizedForm(tx, scope, formId)
       return replayCreation(tx, { tenantId, actorId: actor.id, operation: 'export.create' }, request.headers.get('idempotency-key'),
-        [formId, canonicalJsonHash({ format, query })], responseExportAcceptedSchema, async () => {
-          const plan = await planResponseExport(tx, kernel, tenantId, form, locale, format, query, storage !== undefined)
+        [formId, canonicalJsonHash({ format, query, ...(transformer && { transformer }) })], responseExportAcceptedSchema, async () => {
+          const plan = await planResponseExport(tx, kernel, tenantId, form, locale, format, query, storage !== undefined, transformer)
           return enqueueResponseExport(tx, plan, { actor, locale, now })
         })
     })

@@ -8,6 +8,7 @@ import { exportFormatSchema, exportJobPayload, exportQuerySchema, exportRetentio
 import type { ExportJobPayload } from './export-query.js'
 import { requireExportJobAccess } from './job-access.js'
 import { renderResponseExport } from './render-output.js'
+import { exportTransformerLock } from './row-transformer.js'
 
 type JobKernel = Pick<WrongformKernel, 'events' | 'registries' | 'isCurrentPlugin' | 'requests'>
 interface ExportJobOptions {
@@ -20,7 +21,8 @@ interface ExportJobOptions {
 }
 
 const jobRow = v.strictObject({
-  formId: v.string(), versionId: v.string(), format: exportFormatSchema, locale: v.string(), query: exportQuerySchema,
+  formId: v.string(), versionId: v.string(), format: exportFormatSchema, locale: v.string(),
+  query: exportQuerySchema.extend({ transform: exportTransformerLock.exactOptional() }),
   latestNumber: v.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   actor: v.strictObject({ kind: v.enum(['user', 'apiKey']), id: v.string() }),
 })
@@ -31,6 +33,7 @@ function finalFailure(error: unknown): string | undefined {
   switch (code) {
     case 'auth.forbidden': case 'tenant.suspended': case 'tenant.not_found': case 'forms.not_found':
     case 'plugin.unavailable': case 'validation.export_files': case 'validation.export_columns': case 'validation.submission_query':
+    case 'export.transform_failed':
       return code
   }
 }
@@ -93,10 +96,11 @@ export function createResponseExportJob({ database, kernel, storage, progress, n
         `, [tenantId, exportId, fileId, count]))
         if (!current.length) throw new WfError('export.stale_attempt', 'A different execution owns this export')
       }
-      const { ids, repeat, bom, includeFiles } = record.query
+      const { ids, repeat, bom, includeFiles, transform } = record.query
       const output = await kernel.requests.run({ ...scope, permissions: access.permissions }, () => renderResponseExport(database, kernel, storage, {
         ...record, tenantId, workspaceId: access.form.workspaceId, signal, storageKey, onPage,
         ...(ids && { ids }), ...(repeat && { repeat }), ...(bom !== undefined && { bom }), ...(includeFiles !== undefined && { includeFiles }),
+        ...(transform && { transform }),
       }))
       signal.throwIfAborted()
       const completedAt = now()

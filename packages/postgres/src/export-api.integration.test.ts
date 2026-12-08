@@ -214,6 +214,35 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads 
       expect((await request(schedulePath, switched)).status).toBe(404)
       expect((await request(status, switched)).status).toBe(404)
       expect((await request(link.url, switched)).status).toBe(404)
+
+      const transformer = newId('tsc')
+      const foreignTransformer = newId('tsc')
+      const scriptSource = 'export default ({ columns, row }) => columns.length === 1 && columns[0] === "number" ? [row[0] + 10] : [0]'
+      for (const [scopeId, script] of [[tenantId, transformer], [other, foreignTransformer]] as const) {
+        await pool.query(`INSERT INTO core.tenant_scripts (tenant_id, id, kind, name, created_by)
+          VALUES ($1,$2,'export','double_for_report',$3)`, [scopeId, script, owner])
+        await pool.query(`INSERT INTO core.tenant_script_versions (tenant_id, script_id, version, source, source_hash, created_by)
+          VALUES ($1,$2,1,$4,encode(sha256(convert_to($4,'UTF8')),'hex'),$3),
+            ($1,$2,2,$5,encode(sha256(convert_to($5,'UTF8')),'hex'),$3)`,
+        [scopeId, script, owner, scriptSource, 'export default () => []'])
+        await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 1 WHERE tenant_id = $1 AND id = $2", [scopeId, script])
+      }
+      expect((await request(collection, headers, { ...input, transformer: foreignTransformer })).status).toBe(422)
+      const transformed = await request(collection, headers, { ...input, transformer }, 'transformed-fixture')
+      expect(transformed.status).toBe(202)
+      const transformedJob = accepted.parse(await transformed.json())
+      await pool.query('UPDATE core.tenant_scripts SET active_version = 2 WHERE tenant_id = $1 AND id = $2', [tenantId, transformer])
+      await job.handle({ tenantId, exportId: transformedJob.id }, new AbortController().signal)
+      const transformedPath = `/api/v1/exports/${transformedJob.id}`
+      const transformedLink = fileLink.parse(await (await request(transformedPath + '/url')).json())
+      expect(await (await request(transformedLink.url)).text()).toBe('11\r\n')
+      const faulty = await request(collection, headers, { ...input, transformer }, 'faulty-transform-fixture')
+      expect(faulty.status).toBe(202)
+      const faultyJob = accepted.parse(await faulty.json())
+      await job.handle({ tenantId, exportId: faultyJob.id }, new AbortController().signal)
+      const faultyPath = `/api/v1/exports/${faultyJob.id}`
+      expect(await (await request(faultyPath)).json()).toMatchObject({ status: 'failed', failureCode: 'export.transform_failed' })
+      expect((await request(faultyPath + '/url')).status).toBe(404)
     } finally { await realKernel.stop(); await rm(root, { recursive: true, force: true }) }
   })
 })

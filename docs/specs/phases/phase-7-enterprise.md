@@ -109,6 +109,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Çalıştırma: Çekirdekten ayrı `packages/script-sandbox` adaptöründe `quickjs-emscripten`; her çağrıda temiz bağlam veya önceden derlenmiş bytecode ile havuz; CPU 50 ms (interrupt handler), bellek 16 MB, `Date`, `Math.random`, `eval`, `Function` kaldırılmış; ağ ve I/O yok. Sınırda kaynak en fazla 32 KiB, JSON girdi ve çıktı ayrı ayrı en fazla 64 KiB UTF-8 olur. Tarih farkı UTC takvim tarihleriyle gün cinsinden hesaplanır. Yalnız eşzamanlı varsayılan fonksiyon çalışır. Bkz. [ADR 0885](../../adr/0885-quickjs-isolated-script-host.md).
 - **İzomorfizm:** `function` ve `validator` script'leri runtime'da da çalışır (QuickJS-WASM tarayıcıda, sadece form bu script'leri kullanıyorsa tembel yüklenir) — engine'in deterministik olma garantisi korunur. WASM yüklendikten sonra bağdaştırıcı her çağrıda yeni çalışma zamanı açan eşzamanlı bir değerlendirme sağlar. Bkz. [ADR 0899](../../adr/0899-synchronous-tenant-script-evaluation.md).
 - Admin'de script editörü: `@oxog/codeshine` ile renklendirme, test girdileri ve çıktıları, sürüm geçmişi; script değişikliği bağlı formlarda yeniden yayın gerektirir (form versiyonu script sürümünü `plugin_lock` benzeri `script_lock` ile kilitler).
+- Tek seferlik bir yanıt dışa aktarımı isteğe bağlı `transformer` kimliğini kabul eder. İş, aynı kuruluşun etkin `export` betiğinin sürümünü ve kaynak özetini sabitler. İşçi programı her çıktı satırında sunucuda çalıştırır. Betik `{ columns: string[], row: Json[] }` alır ve aynı sayıda JSON hücresi döndürür. Yalnız dışa aktarım için seçilmiş ve izinli hücreler verilir. Hatalı çıktı dosya yayımlanmadan işi sonlandırır. Bkz. [ADR 0943](../../adr/0943-pinned-export-row-transform.md).
 
 ### 2.7 Ölçek
 
@@ -1278,6 +1279,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Referans: §2.6, 06 UI, 07 API, ADR 0929
 - Dosyalar: yetkili taslak kataloğu, doğrulama kuralı düzenleyicisi ve Chromium testi
 - Kabul kriterleri: Form düzenleyicisi yalnız seçili kuruluşun etkin doğrulayıcılarını seçebilir. Parametreler ve çevrilebilir kural mesajı kaydedilebilir. Katalog JSON'u kaynak içermez. Önizleme seçilen doğrulayıcıyı çalıştırır.
+
+### P7-T10y — Yanıt dışa aktarımında sabit satır dönüştürücüsünü çalıştır
+- [ ] Durum
+- Bağımlılık: P7-T10f, P3-T10c2c1
+- Referans: §2.6, Faz 3 §2.9, ADR 0943
+- Dosyalar: tek seferlik dışa aktarım API'si, işçi ve PostgreSQL testi
+- Kabul kriterleri: Yalnız aynı kuruluşun etkin dışa aktarım betiği seçilir. Sonraki etkinleştirme sıradaki işi değiştirmez. Dönüştürücü yalnız hazırlanan sütun ve hücreleri görür. Yapısız, sınırı aşan veya hatalı çıktı özel dosya yayımlamaz.
 
 ### P7-T11 — Partition geçişi
 - [ ] Durum

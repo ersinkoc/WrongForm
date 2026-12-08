@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { conditionSchema, queryFieldSchema, querySchema, querySelectionShape } from './query.js'
 import type { Cond } from './query.js'
 import { latestSubmissionNumberSchema } from './response-notice.js'
-import { dataKeySchema, formSchema, formSettingsSchema, formValuesSchema, localeSchema, nodeTypeSchema, pluginIdSchema, textSchema } from './validators.js'
+import { dataKeySchema, formSchema, formSettingsSchema, formValuesSchema, localeSchema, nodeTypeSchema, pluginIdSchema, tenantScriptIdSchema, textSchema } from './validators.js'
 
 const formIdSchema = v.string().regex(/^frm_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const versionIdSchema = v.string().regex(/^fv_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -357,7 +357,7 @@ const exportOptions = {
 }
 export const scheduledExportQuerySchema = v.strictObject({ ...querySelectionShape, ...exportOptions })
 export const exportQuerySchema = querySchema.omit({ sort: true }).extend({ ids: submissionIdsSchema.exactOptional(), ...exportOptions })
-export const responseExportRequestSchema = exportQuerySchema.extend({ format: exportFormatSchema })
+export const responseExportRequestSchema = exportQuerySchema.extend({ format: exportFormatSchema, transformer: tenantScriptIdSchema.exactOptional() })
   .refine(({ format, includeFiles }) => includeFiles !== true || format === 'zip', 'Choose ZIP to include attachments.')
   .refine(({ format, repeat }) => repeat !== 'tables' || format === 'xlsx' || format === 'zip', 'Choose XLSX or ZIP to get separate repeat tables.')
 export const responseExportAcceptedSchema = v.strictObject({ id: exportIdSchema, status: v.literal('queued') })

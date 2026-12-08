@@ -7,23 +7,25 @@ import { effectivePluginInstallations } from '../plugins/effective-installations
 import { readLatestSubmissionNumber } from '../submissions/response-notices.js'
 import { resolveExportFormat } from './render-output.js'
 import { prepareExportSelection } from './response-selection.js'
+import { pinExportTransformer } from './row-transformer.js'
 
 type RequestKernel = Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>
 type RequestForm = Pick<Awaited<ReturnType<typeof loadForm>>, 'id' | 'workspaceId' | 'currentVersionId'>
-type RequestQuery = Omit<ResponseExportRequest, 'format'>
+type RequestQuery = Omit<ResponseExportRequest, 'format' | 'transformer'>
 
 export async function planResponseExport(tx: SqlExecutor, kernel: RequestKernel, tenantId: string, form: RequestForm,
-  locale: string, format: ExportFormat, query: RequestQuery, storageAvailable: boolean) {
+  locale: string, format: ExportFormat, query: RequestQuery, storageAvailable: boolean, transformer?: string) {
   if (!storageAvailable) throw new WfError('plugin.unavailable', 'Private export storage is unavailable')
   const versionId = form.currentVersionId
   if (!versionId) throw new WfError('conflict.form_not_published', 'Publish the form before exporting responses')
   const installations = await effectivePluginInstallations(tx, tenantId)
   resolveExportFormat(kernel, installations, format)
+  const transform = transformer ? await pinExportTransformer(tx, tenantId, transformer) : undefined
   const presence = { tenantId, formId: form.id, workspaceId: form.workspaceId }
   const latestNumber = await readLatestSubmissionNumber(tx, presence)
   await prepareExportSelection(tx, kernel, { ...presence, versionId, latestNumber, locale, query, installations,
     ...(query.repeat && { repeat: query.repeat }) })
-  return { tenantId, formId: form.id, versionId, format, query, latestNumber }
+  return { tenantId, formId: form.id, versionId, format, query: { ...query, ...(transform && { transform }) }, latestNumber }
 }
 
 type Plan = Awaited<ReturnType<typeof planResponseExport>>

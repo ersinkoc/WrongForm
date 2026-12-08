@@ -623,7 +623,7 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 | `GET /api/v1/forms/:id/views`, `GET /api/v1/forms/:id/views/:viewId` | `submissions:read` — kişisel ve paylaşılan görünümler |
 | `POST /api/v1/forms/:id/views`, `PATCH /api/v1/forms/:id/views/:viewId` | Kişisel görünüm için `submissions:read`, paylaşılan görünüm için `submissions:edit` |
 | `DELETE /api/v1/forms/:id/views/:viewId` | `submissions:read` ve güncel `If-Match` — kişisel görünümün sahibi veya paylaşılan görünüm için `submissions:edit`, `204` |
-| `POST /api/v1/forms/:id/exports` | `submissions:read` ve `submissions:export` — `{ format, filter?, columns?, ids?, repeat?, bom?, includeFiles? }`, `202` |
+| `POST /api/v1/forms/:id/exports` | `submissions:read` ve `submissions:export` — `{ format, filter?, columns?, ids?, repeat?, bom?, includeFiles?, transformer? }`, `202`. Dönüştürücü seçildiyse isteğe kuruluş betiğinin etkin sürümü sabitlenir. |
 | `GET /api/v1/forms/:id/exports` | Aynı izinler — isteyen kimliğin iş geçmişi, etkin biçimler, `cursor`, `limit` |
 | `GET /api/v1/exports/:id` | Aynı izinler — kendi işinin durumu |
 | `GET /api/v1/exports/:id/url` | Aynı izinler — hazır dosya için beş dakikalık `{ url, expiresAt }` |

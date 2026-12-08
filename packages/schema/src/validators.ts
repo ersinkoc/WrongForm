@@ -1,5 +1,7 @@
 import { v } from '@oxog/vld'
 
+export const tenantScriptIdSchema = v.string().regex(/^tsc_[0-9A-HJKMNP-TV-Z]{26}$/u)
+
 export const DATA_KEY_PATTERN = /^[a-z][a-z0-9_]{0,63}$/
 export const dataKeySchema = v.string().regex(DATA_KEY_PATTERN)
 export const nodeIdSchema = qualifiedString<`nd_${string}`>(/^nd_[0-9A-HJKMNP-TV-Z]{1,26}$/)

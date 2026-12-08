@@ -14,6 +14,14 @@ const cellList = v.array(v.json<ExportRow[string]>())
 
 type HookPipeline = WrongformKernel['hooks']
 
+export function mapExportRows(selection: ExportTables,
+  rows: (source: AsyncIterable<ExportRow>, columns: readonly ExportColumn[]) => AsyncIterable<ExportRow>): ExportTables {
+  async function* tables(source: AsyncIterable<ExportTable>): AsyncGenerator<ExportTable> {
+    for await (const table of source) yield { ...table, rows: rows(table.rows, table.columns) }
+  }
+  return { ...selection, rows: rows(selection.rows, selection.columns), ...(selection.tables && { tables: tables(selection.tables) }) }
+}
+
 export function applyExportRowHook(selection: ExportTables, hooks: HookPipeline, plugins: ReadonlySet<string>,
   { tenantId, formId, workspaceId, versionId, requestId }: ExportHookScope): ExportTables {
   const invocation = { tenantId, ...(requestId && { requestId }) }
@@ -29,8 +37,5 @@ export function applyExportRowHook(selection: ExportTables, hooks: HookPipeline,
       yield Object.fromEntries(columns.map(({ key }, index) => [key, cells.data[index] ?? null]))
     }
   }
-  async function* tables(source: AsyncIterable<ExportTable>): AsyncGenerator<ExportTable> {
-    for await (const table of source) yield { ...table, rows: rows(table.rows, table.columns) }
-  }
-  return { ...selection, rows: rows(selection.rows, selection.columns), ...(selection.tables && { tables: tables(selection.tables) }) }
+  return mapExportRows(selection, rows)
 }

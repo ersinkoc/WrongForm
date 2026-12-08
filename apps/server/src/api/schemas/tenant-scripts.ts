@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
-
-export const scriptId = v.string().regex(/^tsc_[0-9A-HJKMNP-TV-Z]{26}$/u)
+import { tenantScriptIdSchema as scriptId } from '@wrongform/builder-core'
+export { scriptId }
 const kind = v.enum(['function', 'validator', 'export', 'condition'])
 const name = v.string().regex(/^[a-z][a-z0-9_]{0,62}$/u)
 const timestamp = v.iso.datetime()
