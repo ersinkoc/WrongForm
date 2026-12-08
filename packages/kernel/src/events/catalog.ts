@@ -147,6 +147,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'workflow.task.reminded': v.strictObject({ runId: nonEmpty, stepId: nonEmpty, dueAt: v.iso.datetime({ offset: true }) }),
   'workflow.task.created': v.strictObject({ runId: nonEmpty, stepId: nonEmpty }),
   'workflow.task.reassigned': v.strictObject({ runId: nonEmpty, stepId: nonEmpty, userId: nonEmpty }),
+  'workflow.task.escalated': v.strictObject({ runId: nonEmpty, stepId: nonEmpty, decision: v.enum(['add', 'reassign']) }),
   'workflow.task.completed': v.strictObject({ runId: nonEmpty, stepId: nonEmpty, decision: nonEmpty }),
   'workflow.run.status_not_applied': v.strictObject({ submissionId: nonEmpty, status: nonEmpty }),
   'workflow.run.started': v.strictObject({ submissionId: nonEmpty }),

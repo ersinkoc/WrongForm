@@ -7,12 +7,15 @@ import type { HttpRoute } from '../../http/route.js'
 import { allowedFormWorkspaces, withFormScope } from '../forms/form-access.js'
 import { resolveWorkflowAssignees } from './assignees.js'
 import type { Assign } from './effects.js'
-import { workflowTaskDueAt } from './sla.js'
+import { workflowSlaAt, workflowTaskDueAt } from './sla.js'
 
 export const assignWorkflowTask: Assign = async (tx, scope, task, stepId, evaluate, enteredAt) => {
   const recipients = await resolveWorkflowAssignees(tx, { ...scope, evaluate }, task.assignee)
   const dueAt = await workflowTaskDueAt(tx, scope.tenantId, task, enteredAt)
-  return recipients.map(recipient => ({ ...recipient, stepId, ...(dueAt !== undefined && { dueAt }) }))
+  const { sla } = task
+  const escalationAt = sla?.escalate && await workflowSlaAt(tx, scope.tenantId, sla, sla.escalate.after, enteredAt)
+  return recipients.map(recipient => ({ ...recipient, stepId, ...(dueAt !== undefined && { dueAt }),
+    ...(escalationAt !== undefined && { escalationAt }) }))
 }
 
 export const storedTaskRecord = v.strictObject({

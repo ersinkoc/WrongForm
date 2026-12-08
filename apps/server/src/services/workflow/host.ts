@@ -17,8 +17,7 @@ const internalStepTypes = new Set([
 ])
 
 const memberAssignee = v.object({ kind: v.enum(['user', 'role']) })
-const unset = v.literal(undefined).exactOptional()
-const basicSla = v.object({ escalate: unset }).exactOptional()
+const basicSla = v.object({ escalate: v.object({ to: memberAssignee }).exactOptional() }).exactOptional()
 const memberApproval = v.object({ assignees: v.array(memberAssignee).min(1), editableKeys: v.array(v.string()).max(0).exactOptional(), sla: basicSla })
 const memberTask = v.object({ assignee: memberAssignee, sla: basicSla })
 

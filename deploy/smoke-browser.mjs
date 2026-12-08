@@ -260,6 +260,14 @@ try {
     await page.getByRole('textbox', { name: 'Search members', exact: true }).fill('Packag')
     await member.click()
     await page.getByRole('option', { name: 'Packaging test', exact: true }).click()
+    step = 'configure the deadline and automatic reassignment'
+    await page.getByRole('switch', { name: 'Set a deadline', exact: true }).click()
+    await page.getByRole('switch', { name: 'Escalate an undecided task', exact: true }).click()
+    const escalationRole = page.getByRole('combobox', { name: 'Role', exact: true })
+    await escalationRole.click()
+    const availableRole = page.getByRole('listbox').getByRole('option').first()
+    const roleLabel = await availableRole.innerText()
+    await availableRole.click()
     step = 'save the approval workflow'
     await page.getByRole('button', { name: 'Add connection', exact: true }).click()
     await page.getByRole('textbox', { name: 'Result', exact: true }).fill('*')
@@ -272,6 +280,8 @@ try {
     await page.getByRole('button', { name: /Approve request/u }).click()
     step = 'restore the saved approver name after reload'
     await expect(member).toHaveText('Packaging test')
+    await expect(escalationRole).toHaveText(roleLabel)
+    await expect(page.getByRole('spinbutton', { name: 'Escalate after', exact: true })).toHaveValue('4')
     step = 'publish the approved configuration'
     await page.getByRole('button', { name: 'Publish workflow', exact: true }).click()
     await page.getByText('Version 1 published', { exact: true }).waitFor()

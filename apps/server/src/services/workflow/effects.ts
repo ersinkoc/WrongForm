@@ -3,12 +3,14 @@ import type { OutboxTransaction } from '@wrongform/kernel'
 import type { Effect, TaskSpec } from '@wrongform/workflow-engine'
 import type { EffectScope } from './advance-job.js'
 import { workflowDeadlineTimer, workflowReminderTimers } from './sla.js'
+import { workflowEscalationTimer } from './escalation.js'
 
 export interface Assignment {
   readonly type: 'user' | 'role' | 'email'
   readonly id: string
   readonly stepId: string
   readonly dueAt?: string
+  readonly escalationAt?: string
 }
 
 export type Assign = (tx: OutboxTransaction, scope: EffectScope & { readonly workspaceId: string }, task: TaskSpec, stepId: string, evaluate: (source: string) => unknown, enteredAt: string) => Promise<readonly Assignment[]>
@@ -33,6 +35,11 @@ async function createTasks(tx: OutboxTransaction, scope: EffectScope,
             subject: { type: 'workflow_run', id: scope.runId },
           })
         }
+      }
+      if (entry.escalationAt) {
+        await tx.emit('core.workflow.timer_requested', { tokenId: effect.tokenId, name: workflowEscalationTimer(taskId), at: entry.escalationAt }, {
+          subject: { type: 'workflow_run', id: scope.runId },
+        })
       }
     }
   }

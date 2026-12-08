@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { textSchema, workflowAssigneeSchema, workflowSlaSchema } from '@wrongform/schema'
 import { runOutcomeSchema, stepIdSchema } from './definition.js'
-import type { RunInput, RunState } from './reduce.js'
+import type { RunInput, RunState, TaskSpec } from './reduce.js'
 import { maxWorkflowEntries } from './tokens.js'
 
 const tokenId = v.string().regex(/^tok_[1-9][0-9]{0,2}$/u)
@@ -39,6 +39,8 @@ const task = v.strictObject({
     requireComment: v.enum(['never', 'onReject', 'always']).exactOptional() }).exactOptional(),
   allowedDecisions: v.array(v.string().min(1)), allowDelegate: v.boolean(),
 })
+export const workflowTaskSpecSchema = v.custom<TaskSpec>(value => task.safeParse(value).success)
+
 const result = v.union([
   v.strictObject({ complete: v.strictObject({ outcome: v.string().min(1), data: jsonRecord.exactOptional() }) }),
   v.strictObject({ wait: v.strictObject({ tasks: v.array(task).exactOptional(), events: v.array(v.string()).exactOptional(),

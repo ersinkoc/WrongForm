@@ -11,6 +11,7 @@ import { persistWorkflowEffects } from './effects.js'
 import type { Assign, Assignment } from './effects.js'
 import { readWorkflowResponse, workflowEnvironment, workflowFunctions } from './environment.js'
 import type { WorkflowResponse } from './environment.js'
+import { escalateWorkflowTask, workflowEscalationTask } from './escalation.js'
 import { expireWorkflowTasks, remindWorkflowTask, workflowDeadlineTimer, workflowReminderTask } from './sla.js'
 import { writeWorkflowResponseMetadata } from './response-metadata.js'
 import { recordWorkflowAttempt, retryWorkflowWork, workflowAttemptKey } from './failures.js'
@@ -132,14 +133,20 @@ export function createWorkflowRuntime({ outbox, registries, assign, invoke, now 
       if (!step) return
       const key = work.kind === 'step' ? 'enter:' + token.id : 'timer:' + (work.retry?.originalEventId ?? work.eventId)
       if (await resultAlreadyQueued(tx, scope, key) || await resultAlreadyQueued(tx, scope, workflowAttemptKey(work))) return
+      const escalation = work.kind === 'timer' && workflowEscalationTask(work.name)
       const reminder = work.kind === 'timer' && workflowReminderTask(work.name)
       const deadline = work.kind === 'timer' && work.name === workflowDeadlineTimer
-      if ((deadline || reminder) && await resultAlreadyQueued(tx, scope, 'task:' + token.id)) return
+      if ((deadline || reminder || escalation) && await resultAlreadyQueued(tx, scope, 'task:' + token.id)) return
       const response = await readWorkflowResponse(tx, tenantId, current.submissionId, true)
       if (!response) return
       await tx.query('SAVEPOINT workflow_step_attempt')
       try {
-        if (reminder && work.kind === 'timer') {
+        if (escalation && work.kind === 'timer') {
+          const functions = await workflowFunctions(tx, tenantId, registries)
+          const environment = workflowEnvironment(response, work.at, functions)
+          await escalateWorkflowTask(tx, { ...scope, workspaceId: response.workspaceId, submissionId: response.id,
+            evaluate: source => environment.evaluate(source, current.state) }, token.id, escalation, work.at)
+        } else if (reminder && work.kind === 'timer') {
           await remindWorkflowTask(tx, scope, token.id, reminder, work.at)
         } else {
           const active = !deadline || await expireWorkflowTasks(tx, scope, token.id, work.at)

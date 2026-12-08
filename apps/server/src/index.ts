@@ -183,3 +183,4 @@ export { createWorkflowDelegationRoutes } from './services/workflow/delegation.j
 export { remindWorkflowTask } from './services/workflow/sla.js'
 export { createWorkflowNotificationRoutes } from './services/notifications/routes.js'
 export { registerWorkflowNotifications } from './services/notifications/workflow.js'
+export { escalateWorkflowTask } from './services/workflow/escalation.js'

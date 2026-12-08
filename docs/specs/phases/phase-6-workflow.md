@@ -213,7 +213,7 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - `due_at` iş takvimine göre hesaplanır (`businessHours`, tatiller dataset'i: `date` kolonu). Süre sabit hafta, gün, saat, dakika ve milisaniye hassasiyetinde saniye birimleri kullanır. İş aralıkları yerel IANA saat dilimine, ISO hafta günlerine (Pazartesi 1) ve yerel tatil tarihlerine göre açılır. Aralık içinde gerçek geçen süre sayılır. Yaz saati geçişi ve hesaplama sınırı için bkz. [ADR 0727](../../adr/0727-workflow-elapsed-and-business-time.md).
 - Son zaman için görevle aynı işlemde planlanan PostgreSQL zamanlayıcısı kullanılır. Bkz. [ADR 0749](../../adr/0749-workflow-task-deadlines.md).
 - Hatırlatmalar kalıcı zamanlayıcıdan işlenir ve `reminded_at` ile kaydedilir. Bkz. [ADR 0753](../../adr/0753-workflow-task-reminders.md).
-- `core.workflow.sla` işi her dakika: eskalasyon (`add`: yeni görev; `reassign`: görev yeni kişiye, eski `escalated`), süre dolumu (`onTimeout: 'outcome'` → adım `timeout`). `workflow.sla.breached` event'i.
+- Eskalasyon, token girişinden hesaplanan kalıcı zamanlayıcıyla yürütülür (`add`: yeni görev; `reassign`: önceki görev `escalated`). Bkz. [ADR 0756](../../adr/0756-workflow-task-escalation.md). Süre dolumunda `onTimeout: 'outcome'` adımı `timeout` ile ilerletir ve `workflow.sla.breached` olayı yazılır.
 - Test için saat soyutlaması (`Clock` arayüzü; testlerde sahte saat).
 
 ### 2.8 E-postadan aksiyon
@@ -463,6 +463,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Referans: §2.7 ve ADR 0753
 - Dosyalar: işçi, SLA zamanlama kodu ve görev kutusu
 - Kabul kriterleri: Hatırlatma doğru anda ve tek kez işlenir. Kapalı veya süresi geçmiş görev hatırlatılmaz. Görev kutusu son hatırlatmayı gösterir.
+
+### P6-T05c — Açık görevleri ekle veya yeniden ata kipinde eskale et
+- [x] Durum
+- Bağımlılık: P6-T05b
+- Referans: §2.7 ve ADR 0756
+- Dosyalar: işçi, görev eskalasyonu ve zamanlayıcı
+- Kabul kriterleri: Ekleme özgün görevi açık tutar, yeniden atama eskale olarak kapatır. Uygun hedef yoksa görev korunur. Tekrar edilen iş yeni görev açmaz.
 
 ### P6-T06 — E-postadan aksiyon
 - [ ] Durum

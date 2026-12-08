@@ -23,13 +23,17 @@ async function readHolidays(tx: SqlExecutor, tenantId: string, key: string): Pro
   return parsed.data.map(row => row.date)
 }
 
-export async function workflowTaskDueAt(tx: SqlExecutor, tenantId: string, task: TaskSpec, enteredAt: string): Promise<string | undefined> {
-  const { dueAt, sla } = task
-  if (dueAt || !sla) return dueAt
-  if (!sla.businessHours) return new Date(Date.parse(enteredAt) + durationMilliseconds(sla.dueIn)).toISOString()
+export async function workflowSlaAt(tx: SqlExecutor, tenantId: string, sla: NonNullable<TaskSpec['sla']>,
+  duration: string, enteredAt: string): Promise<string> {
+  if (!sla.businessHours) return new Date(Date.parse(enteredAt) + durationMilliseconds(duration)).toISOString()
   const { holidaysDatasetKey, ...calendar } = sla.businessHours
   const holidays = holidaysDatasetKey ? await readHolidays(tx, tenantId, holidaysDatasetKey) : undefined
-  return addBusinessDuration(enteredAt, sla.dueIn, { ...calendar, ...(holidays && { holidays }) })
+  return addBusinessDuration(enteredAt, duration, { ...calendar, ...(holidays && { holidays }) })
+}
+
+export async function workflowTaskDueAt(tx: SqlExecutor, tenantId: string, task: TaskSpec, enteredAt: string): Promise<string | undefined> {
+  const { dueAt, sla } = task
+  return dueAt ?? (sla && await workflowSlaAt(tx, tenantId, sla, sla.dueIn, enteredAt))
 }
 
 export async function expireWorkflowTasks(tx: OutboxTransaction, scope: RunScope, tokenId: string, at: string): Promise<boolean> {

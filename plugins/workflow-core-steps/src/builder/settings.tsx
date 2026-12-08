@@ -1,4 +1,4 @@
-import { Field, Input, Textarea } from '@wrongform/ui'
+import { Button, Field, Input, Textarea } from '@wrongform/ui'
 import type { WorkflowInspectorProps } from '@wrongform/plugin-sdk/client'
 import type { ReactNode } from 'react'
 import { AssigneeField, AssigneesField, ChoiceField, ExpressionMap, ManyField, TextField, ToggleField, object, string, strings } from './fields.js'
@@ -33,18 +33,76 @@ function editable({ config, fields, locale }: WorkflowInspectorProps, t: Transla
     options={fields} locale={locale} placeholder={t('Select fields', 'Alan seçin')} />
 }
 
-function sla(config: WorkflowInspectorProps['config'], t: Translate, edit: Edit) {
-  const value = object(config.sla)
-  const enabled = config.sla !== undefined
+function durationLabel(unit: string, t: Translate) {
+  switch (unit) {
+    case 'S': return t('Seconds', 'Saniye')
+    case 'M': return t('Minutes', 'Dakika')
+    case 'H': return t('Hours', 'Saat')
+    case 'D': return t('Days', 'Gün')
+    default: return t('Weeks', 'Hafta')
+  }
+}
+
+function DurationField({ label, value, change, t }: {
+  readonly label: string; readonly value: unknown; readonly t: Translate; change(value: string): void
+}) {
+  const text = string(value)
+  const match = /^P(?:T)?([0-9]+)([SMHDW])$/u.exec(text)
+  const amount = match?.[1]
+  const unit = match?.[2]
+  if (!amount || !unit) return <TextField label={label} value={value} change={value => change(string(value))} />
+  const set = (quantity: string, unit: string) => {
+    if (!/^[0-9]+$/u.test(quantity)) return
+    change('P' + ('SMH'.includes(unit) ? 'T' : '') + quantity + unit)
+  }
+  return <div className="grid gap-2 sm:grid-cols-2">
+    <Field label={label}>{control => <Input {...control} type="number" min={0} step={1} value={amount}
+      onChange={event => set(event.currentTarget.value, unit)} />}</Field>
+    <ChoiceField label={t('Time unit', 'Süre birimi')} value={unit}
+      options={['S', 'M', 'H', 'D', 'W'].map(value => choice(value, durationLabel(value, t)))} change={value => set(amount, string(value))} />
+  </div>
+}
+
+function sla(props: WorkflowInspectorProps, t: Translate, edit: Edit) {
+  const value = object(props.config.sla)
+  const enabled = props.config.sla !== undefined
+  const reminders: readonly unknown[] = Array.isArray(value.remind) ? value.remind : []
+  const escalation = object(value.escalate)
+  const updateEscalation = (patch: Record<string, unknown>) => edit('sla', { ...value, escalate: { ...escalation, ...patch } })
   return <fieldset className="grid gap-3 rounded-xl border border-[var(--wf-border)] p-3">
     <legend className="px-1 text-sm font-medium">{t('Deadline', 'Son tarih')}</legend>
     <ToggleField label={t('Set a deadline', 'Son tarih belirle')} value={enabled}
       change={checked => edit('sla', checked ? { dueIn: 'PT8H', onTimeout: 'none' } : undefined)} />
     {enabled && <>
-      <TextField label={t('Allowed time (ISO 8601)', 'Verilen süre (ISO 8601)')} value={value.dueIn}
+      <DurationField label={t('Allowed time', 'Verilen süre')} value={value.dueIn} t={t}
         change={dueIn => edit('sla', { ...value, dueIn })} />
       <ToggleField label={t('Continue as timed out', 'Süre doldu sonucuyla devam et')} value={value.onTimeout === 'outcome'}
         change={checked => edit('sla', { ...value, onTimeout: checked ? 'outcome' : 'none' })} />
+      {reminders.map((entry, index) => <div key={index} className="grid gap-2">
+        <DurationField label={t('Remind before the deadline', 'Son tarihten önce hatırlat')} value={object(entry).before} t={t}
+          change={before => edit('sla', { ...value, remind: reminders.map((current, position) => position === index ? { before } : current) })} />
+        <Button variant="ghost" className="justify-self-start" onClick={() => edit('sla', {
+          ...value, remind: reminders.filter((_, position) => position !== index),
+        })}>{t('Remove reminder', 'Hatırlatmayı kaldır')}</Button>
+      </div>)}
+      <Button variant="secondary" className="justify-self-start" onClick={() => edit('sla', {
+        ...value, remind: [...reminders, { before: 'PT1H' }],
+      })}>{t('Add reminder', 'Hatırlatma ekle')}</Button>
+      <ToggleField label={t('Escalate an undecided task', 'Karar bekleyen görevi eskale et')} value={value.escalate !== undefined}
+        change={checked => {
+          const next = { ...value }
+          if (checked) next.escalate = { after: 'PT4H', mode: 'reassign', to: { kind: 'role', roleKey: '', mode: 'shared' } }
+          else delete next.escalate
+          edit('sla', next)
+        }} />
+      {value.escalate !== undefined && <>
+        <DurationField label={t('Escalate after', 'Eskalasyon süresi')} value={escalation.after} t={t} change={after => updateEscalation({ after })} />
+        <ChoiceField label={t('Escalation action', 'Eskalasyon işlemi')} value={escalation.mode}
+          options={[choice('add', t('Add a task', 'Görev ekle')), choice('reassign', t('Replace the assignment', 'Görevi yeniden ata'))]}
+          change={mode => updateEscalation({ mode })} />
+        <AssigneeField label={t('Escalation recipient', 'Eskalasyon alıcısı')} value={escalation.to}
+          t={t} directory={props} change={to => updateEscalation({ to })} />
+      </>}
     </>}
   </fieldset>
 }
@@ -85,7 +143,7 @@ export const settings = {
         options={[choice('never', t('Never', 'Hiçbir zaman')), choice('onReject', t('On rejection', 'Ret durumunda')),
           choice('always', t('Always', 'Her zaman'))]} change={value => edit('requireComment', value)} />
       <ToggleField label={t('Allow delegation', 'Devretmeye izin ver')} value={config.allowDelegate} change={value => edit('allowDelegate', value)} />
-      {sla(config, t, edit)}
+      {sla(props, t, edit)}
     </>
   }),
   review: inspector((props, t, edit) => {
@@ -95,7 +153,7 @@ export const settings = {
       <TextField label={t('Message to the respondent', 'Dolduran kişiye mesaj')} multiline value={message[language] ?? message.en}
         change={value => edit('message', { ...message, [language]: value })} />
       {editable(props, t, edit, 'keys')}
-      {sla(props.config, t, edit)}
+      {sla(props, t, edit)}
     </>
   }),
   task: inspector((props, t, edit) => <>
@@ -110,7 +168,7 @@ export const settings = {
         edit('checklist', lines.map((line, index) => ({ ...object(items[index]), [language]: line })))
       }} />
     }}</Field>
-    {sla(props.config, t, edit)}
+    {sla(props, t, edit)}
   </>),
   assign: inspector((props, t, edit) =>
     <AssigneeField label={t('Assigned to', 'Atanacak kişi')} value={props.config.assignee} change={value => edit('assignee', value)} t={t} directory={props} />),
