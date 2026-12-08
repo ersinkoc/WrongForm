@@ -44,6 +44,7 @@ export const workflowStepCatalogueSchema = v.strictObject({
   conditionFields: v.array(conditionField).exactOptional(),
   conditionReferences: v.array(conditionReference).exactOptional(),
   fields: v.array(v.strictObject({ key: v.string().min(1), label: textSchema })),
+  summaryFields: v.array(v.strictObject({ key: v.string().min(1), label: textSchema })).exactOptional(),
   statuses: v.array(v.strictObject({ key: v.string().min(1), label: textSchema })).exactOptional(),
   members: v.array(v.strictObject({ id: v.string().min(1), name: v.string() })).exactOptional(),
   roles: v.array(v.strictObject({ key: v.string().min(1), name: v.string() })).exactOptional(),

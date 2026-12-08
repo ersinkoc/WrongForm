@@ -1,11 +1,12 @@
 import { v } from '@oxog/vld'
 import { analyzeForm, expectedType, inspectExpression, parseExpression } from '@wrongform/engine'
 import type { ExprBinding, ExpressionScope } from '@wrongform/engine'
-import { runtimeConfigSchema } from '@wrongform/kernel'
+import { runtimeConfigSchema, workflowActionSummaryKeysSchema } from '@wrongform/kernel'
 import type { formSchema, WrongformKernel } from '@wrongform/kernel'
 import { validateWorkflowDefinition } from '@wrongform/workflow-engine'
 import type { WorkflowDefinition, WorkflowIssue, WorkflowStep, WorkflowStepAnalysis } from '@wrongform/workflow-engine'
 import { enabledFields, enabledFunctions, engineFields } from '../builder-catalog/contributions.js'
+import { workflowSummaryFields } from './action-summary.js'
 
 type Form = v.infer<typeof formSchema>
 const names = v.array(v.string().min(1))
@@ -97,8 +98,16 @@ export function checkWorkflowPublication(workflow: WorkflowDefinition, form: For
     },
   })
   const statuses = new Set(form.settings.statuses.map(status => status.key))
-  const diagnostics = Object.entries(workflow.settings.endStatus ?? {}).flatMap(([outcome, status]) =>
+  const diagnostics: WorkflowIssue[] = Object.entries(workflow.settings.endStatus ?? {}).flatMap(([outcome, status]) =>
     status === undefined || statuses.has(status) ? [] : [{ code: 'workflow.invalid_end_status', path: ['settings', 'endStatus', outcome] }])
+  const summaries = workflowSummaryFields(form)
+  for (const step of Object.values(workflow.steps)) {
+    if (step.type !== 'workflow-core-steps/approval') continue
+    const keys = workflowActionSummaryKeysSchema.safeParse(step.config.summaryKeys).data ?? []
+    keys.forEach((key, index) => {
+      if (!summaries.has(key)) diagnostics.push({ code: 'workflow.summary_field_unavailable', path: ['steps', step.id, 'config', 'summaryKeys', index] })
+    })
+  }
   if (diagnostics.length === 0) return validated
   return { success: false as const, error: [...(validated.success ? [] : validated.error), ...diagnostics] }
 }

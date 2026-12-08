@@ -304,6 +304,7 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
         }}>{t('workflows.makeStart')}</Button>}
         <WorkflowStepSettings key={currentStep.id} formId={formId} step={currentStep} steps={steps}
           fields={catalogue.kind === 'ready' ? catalogue.value.fields : []}
+          summaryFields={catalogue.kind === 'ready' ? catalogue.value.summaryFields : undefined}
           statuses={catalogue.kind === 'ready' ? catalogue.value.statuses : undefined}
           members={catalogue.kind === 'ready' ? catalogue.value.members : undefined}
           roles={catalogue.kind === 'ready' ? catalogue.value.roles : undefined} change={updateStep} />

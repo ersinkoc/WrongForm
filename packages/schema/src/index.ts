@@ -41,7 +41,7 @@ export { durationMilliseconds, workflowAssigneeSchema, workflowDurationSchema, w
 export type { SlaSpec } from './workflow-primitives.js'
 export { notificationIdSchema, workflowNotificationKindSchema, workflowNotificationPreferencesSchema, workflowNotificationSchema, workflowNotificationTargetSchema, workflowNotificationsSchema } from './workflow-notifications.js'
 export type { WorkflowNotificationPreferences, WorkflowNotifications } from './workflow-notifications.js'
-export { workflowActionContextSchema, workflowActionDecisionSchema, workflowActionInputSchema, workflowActionProofSchema } from './workflow-actions.js'
+export { workflowActionContextSchema, workflowActionDecisionSchema, workflowActionInputSchema, workflowActionSummaryKeysSchema, workflowActionSummaryValueSchema, workflowActionProofSchema } from './workflow-actions.js'
 export type { WorkflowActionContext, WorkflowActionInput } from './workflow-actions.js'
 export { workflowTrackingResponseSchema, workflowTrackingStepSchema } from './workflow-tracking.js'
 export type { WorkflowTrackingResponse } from './workflow-tracking.js'

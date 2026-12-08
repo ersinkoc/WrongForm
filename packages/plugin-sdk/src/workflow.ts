@@ -5,7 +5,7 @@ import type { ServerContext } from './server.js'
 import type { VldSchema } from './types.js'
 
 export { dataKeySchema as workflowDataKeySchema, formValuesSchema as workflowFormValuesSchema, textSchema as workflowTextSchema,
-  durationMilliseconds, workflowAssigneeSchema, workflowDurationSchema, workflowSlaSchema, workflowStepIdSchema } from '@wrongform/schema'
+  durationMilliseconds, workflowActionSummaryKeysSchema, workflowAssigneeSchema, workflowDurationSchema, workflowSlaSchema, workflowStepIdSchema } from '@wrongform/schema'
 export type { SlaSpec } from '@wrongform/schema'
 
 export type StepId = string
@@ -66,6 +66,7 @@ export interface TaskSpec {
   readonly allowedDecisions: readonly string[]
   readonly allowDelegate: boolean
   readonly allowBulk?: boolean
+  readonly summaryKeys?: readonly DataKey[]
 }
 
 export interface TaskRecord {

@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { textSchema, workflowAssigneeSchema, workflowSlaSchema } from '@wrongform/schema'
+import { textSchema, workflowActionSummaryKeysSchema, workflowAssigneeSchema, workflowSlaSchema } from '@wrongform/schema'
 import { runOutcomeSchema, stepIdSchema } from './definition.js'
 import type { RunInput, RunState, TaskSpec } from './reduce.js'
 import { maxWorkflowEntries } from './tokens.js'
@@ -37,7 +37,7 @@ const task = v.strictObject({
   title: textSchema, instructions: textSchema.exactOptional(),
   form: v.strictObject({ editableKeys: v.array(v.string()).exactOptional(),
     requireComment: v.enum(['never', 'onReject', 'always']).exactOptional() }).exactOptional(),
-  allowedDecisions: v.array(v.string().min(1)), allowDelegate: v.boolean(), allowBulk: v.boolean().exactOptional(),
+  allowedDecisions: v.array(v.string().min(1)), allowDelegate: v.boolean(), allowBulk: v.boolean().exactOptional(), summaryKeys: workflowActionSummaryKeysSchema.exactOptional(),
 })
 export const workflowTaskSpecSchema = v.custom<TaskSpec>(value => task.safeParse(value).success)
 

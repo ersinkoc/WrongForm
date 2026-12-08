@@ -1,8 +1,11 @@
 import { v } from '@oxog/vld'
-import { textSchema } from './validators.js'
+import { dataKeySchema, textSchema } from './validators.js'
 
 export const workflowActionDecisionSchema = v.enum(['approved', 'rejected', 'changes_requested'])
 export const workflowActionProofSchema = v.string().regex(/^[A-Za-z0-9_-]{43}$/u)
+export const workflowActionSummaryKeysSchema = v.array(dataKeySchema).max(12)
+  .refine(keys => keys.length === new Set(keys).size, 'Select distinct summary fields.')
+export const workflowActionSummaryValueSchema = v.union([v.string().max(512), v.number().finite(), v.boolean()])
 export const workflowActionInputSchema = v.strictObject({
   decision: workflowActionDecisionSchema,
   comment: v.string().trim().max(4000).exactOptional(),
@@ -17,6 +20,7 @@ export const workflowActionContextSchema = v.strictObject({
   requireComment: v.enum(['never', 'onReject', 'always']),
   csrf: workflowActionProofSchema,
   expiresAt: v.iso.datetime({ offset: true }),
+  summary: v.array(v.strictObject({ label: textSchema, value: workflowActionSummaryValueSchema })).max(12).exactOptional(),
 })
 
 export type WorkflowActionContext = v.infer<typeof workflowActionContextSchema>

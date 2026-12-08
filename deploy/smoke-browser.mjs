@@ -497,7 +497,7 @@ try {
         data: { name: 'External approval fixture', draft: {
           version: 1, start: 'st_outside', trigger: { kind: 'manual' },
           steps: { st_outside: { id: 'st_outside', type: 'workflow-core-steps/approval', name: { en: 'Review expense' },
-            config: { assignees: [{ kind: 'email', email: recipient }], mode: 'any', requireComment: 'never', allowDelegate: false },
+            config: { assignees: [{ kind: 'email', email: recipient }], mode: 'any', requireComment: 'never', allowDelegate: false, summaryKeys: ['request_title'] },
             transitions: [{ on: '*', to: '$end' }] } },
           settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } },
         } }, headers: { 'X-WF-CSRF': csrf, 'If-Match': draft.headers().etag },
@@ -514,6 +514,7 @@ try {
         const { Text } = await (await fetch(new URL('/api/v1/message/' + encodeURIComponent(message.ID), mailbox),
           { signal: AbortSignal.timeout(3_000) })).json()
         expect(Text).not.toContain('Reviewed note')
+        expect(Text).not.toContain('Fixture response')
         approvalPath = Text.match(/\/a\/[A-Za-z0-9_-]{43}\?d=approved/u)?.[0]
         return typeof approvalPath === 'string'
       }, { timeout: 20_000 }).toBe(true)
@@ -522,6 +523,7 @@ try {
       try {
         await visitor.goto(new URL(approvalPath, origin).href)
         await expect(visitor.getByRole('heading', { name: 'Review expense', exact: true })).toBeVisible()
+        await expect(visitor.getByRole('region', { name: 'Response summary', exact: true }).getByText('Fixture response', { exact: true })).toBeVisible()
         await expect(visitor.getByRole('combobox', { name: 'Decision', exact: true })).toHaveText('Approve')
         const before = await page.request.get(new URL(responsePath + '/workflow-runs', origin).href)
         expect((await before.json()).runs.find(entry => entry.id === run.id)?.status).toBe('waiting')

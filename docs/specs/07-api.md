@@ -758,7 +758,7 @@ Açık bildirim menüsü realtime bağlantısında `{ t: "watchNotifications" }`
 
 Görev listesi yayımlanmış onay adımı açıkça izin verdiğinde `canApproveInBatch` alanını verir. `POST /api/v1/tasks/approve-batch` gövdede 1–50 benzersiz `taskIds` alır, aynı kuruluş ve oturumda her görev için olağan onay denetimini uygular ve 204 döner. Uygun olmayan görev varsa işlem geri alınır. Bkz. [ADR 0776](../adr/0776-workflow-bulk-approval.md).
 
-Dış onay bağlantısının GET ucu geçerli görevde başlık, form ve yanıt numarası, izinli kararlar, yorum kuralı ve istek kanıtı verir. POST `{ decision, comment?, csrf }` ile aynı kaynak kökenden gelir ve başarıda 204 döner. Bağlantı yalnız bağlı göreve izin verir. Kapalı ve süresi bitmiş bağlantı 404 döner. Bkz. [ADR 0778](../adr/0778-external-workflow-action-proof.md).
+Dış onay bağlantısının GET ucu geçerli görevde başlık, form ve yanıt numarası, izinli kararlar, yorum kuralı ve istek kanıtı verir. POST `{ decision, comment?, csrf }` ile aynı kaynak kökenden gelir ve başarıda 204 döner. Bağlantı yalnız bağlı göreve izin verir. Kapalı ve süresi bitmiş bağlantı 404 döner. Bkz. [ADR 0778](../adr/0778-external-workflow-action-proof.md). Etkin dış onay bağlamında isteğe bağlı `summary` yalnız yayın tarafından seçilen, hem yanıt yayınında hem güncel yayında özetlenebilir alan etiketlerini ve basit değerlerini taşır. Bkz. [ADR 0780](../adr/0780-workflow-approval-summary.md).
 
 Görev yanıtında kaynak form adı ve yanıt numarası yer alır. Kuruluş görev sayfası aynı listeyi form filtresiz kullanır. Kaynağa dönülen bağlantı form ve yanıt eşleşmesini denetler. Bkz. [ADR 0752](../adr/0752-workflow-task-inbox.md).
 

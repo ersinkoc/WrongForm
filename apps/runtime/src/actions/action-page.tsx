@@ -5,13 +5,13 @@ import { useEffect, useRef, useState } from 'react'
 
 const messages = {
   en: {
-    title: 'Review request', loading: 'Loading request…', response: 'Response', choice: 'Decision', comment: 'Comment',
+    title: 'Review request', summary: 'Response summary', yes: 'Yes', no: 'No', loading: 'Loading request…', response: 'Response', choice: 'Decision', comment: 'Comment',
     submit: 'Submit decision', retry: 'Try again', unavailable: 'This approval link is unavailable.',
     failed: 'The request could not be loaded.', saveFailed: 'The decision could not be saved.', saved: 'Decision submitted.',
     decisions: { approved: 'Approve', rejected: 'Reject', changes_requested: 'Request changes' },
   },
   tr: {
-    title: 'İsteği incele', loading: 'İstek yükleniyor…', response: 'Yanıt', choice: 'Karar', comment: 'Yorum',
+    title: 'İsteği incele', summary: 'Yanıt özeti', yes: 'Evet', no: 'Hayır', loading: 'İstek yükleniyor…', response: 'Yanıt', choice: 'Karar', comment: 'Yorum',
     submit: 'Kararı kaydet', retry: 'Tekrar dene', unavailable: 'Bu onay bağlantısı kullanılamıyor.',
     failed: 'İstek yüklenemedi.', saveFailed: 'Karar kaydedilemedi.', saved: 'Karar kaydedildi.',
     decisions: { approved: 'Onayla', rejected: 'Reddet', changes_requested: 'Düzeltme iste' },
@@ -90,6 +90,16 @@ export function ActionPage({ token, language, preselected }: {
           <h2 className="m-0 text-lg font-semibold">{view.data.title[language] ?? view.data.title.en ?? Object.values(view.data.title)[0]}</h2>
           <p className="m-0 text-sm text-(--wf-color-muted)">{view.data.formTitle} · {copy.response} {view.data.number}</p>
         </div>
+        {view.data.summary && <section aria-label={copy.summary} className="grid gap-2 rounded-xl bg-(--wf-color-background) p-4">
+          <h3 className="m-0 text-base font-semibold">{copy.summary}</h3>
+          <dl className="m-0 grid gap-2">
+            {view.data.summary.map(({ label, value }, index) => <div key={index} className="grid gap-0.5">
+              <dt className="text-sm text-(--wf-color-muted)">{label[language] ?? label.en ?? Object.values(label)[0]}</dt>
+              <dd className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{typeof value === 'boolean' ? copy[value ? 'yes' : 'no']
+                : typeof value === 'number' ? new Intl.NumberFormat(language).format(value) : value}</dd>
+            </div>)}
+          </dl>
+        </section>}
         <Field label={copy.choice} required>{control => <Select triggerProps={control} disabled={busy} value={decision ?? ''}
           placeholder={copy.choice} options={view.data.decisions.map(value => ({ value, label: copy.decisions[value] }))}
           onValueChange={choice => choose(view.data.decisions.find(value => value === choice))} />}</Field>

@@ -14,7 +14,7 @@ export { AiProviderHttpError } from './ai.js'
 export type * from './ai.js'
 export type * from './extensions.js'
 export type * from './providers.js'
-export { durationMilliseconds, workflowAssigneeSchema, workflowDataKeySchema, workflowDurationSchema, workflowFormValuesSchema,
+export { durationMilliseconds, workflowActionSummaryKeysSchema, workflowAssigneeSchema, workflowDataKeySchema, workflowDurationSchema, workflowFormValuesSchema,
   workflowSlaSchema, workflowStepIdSchema, workflowTextSchema } from './workflow.js'
 export type * from './workflow.js'
 export { readServerEvents } from './sse.js'

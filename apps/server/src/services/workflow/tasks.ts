@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { can, dataKeySchema, WfError } from '@wrongform/kernel'
+import { can, dataKeySchema, WfError, workflowActionSummaryKeysSchema } from '@wrongform/kernel'
 import type { WorkflowTaskRecord, WrongformKernel } from '@wrongform/kernel'
 import { workflowTaskFilterFields, workflowTaskFiltersSchema, workflowTaskIdSchema, workflowTaskListSchema } from '@wrongform/workflow-engine'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
@@ -28,7 +28,8 @@ export const storedTaskRecord = v.strictObject({
 const taskForm = v.object({ requireComment: v.enum(['never', 'onReject', 'always']).exactOptional(),
   editableKeys: v.array(v.string()).exactOptional() })
 export const taskSettings = v.object({
-  allowDelegate: v.boolean().exactOptional(), allowBulk: v.boolean().exactOptional(), title: v.record(v.string()), allowedDecisions: v.array(v.string()), form: taskForm.exactOptional(),
+  allowDelegate: v.boolean().exactOptional(), allowBulk: v.boolean().exactOptional(),
+  summaryKeys: workflowActionSummaryKeysSchema.exactOptional(), title: v.record(v.string()), allowedDecisions: v.array(v.string()), form: taskForm.exactOptional(),
 })
 
 export function canApproveInBatch(kind: string, spec: v.infer<typeof taskSettings>): boolean {

@@ -291,5 +291,5 @@ export { aiFeatures, aiFeatureSchema, aiFeatureTargetsSchema, aiModelId, aiPiiPo
 export { aiUsageGroupSchema, aiUsageMonthSchema, aiUsageReportSchema, aiUsageTotalsSchema, platformAiUsageItemSchema, platformAiUsageReportSchema } from '@wrongform/schema'
 export type { AiUsageGroup, AiUsageReport, PlatformAiUsageReport } from '@wrongform/schema'
 export { notificationIdSchema, workflowNotificationKindSchema, workflowNotificationPreferencesSchema, workflowNotificationSchema, workflowNotificationTargetSchema, workflowNotificationsSchema } from '@wrongform/schema'
-export { workflowActionContextSchema, workflowActionDecisionSchema, workflowActionInputSchema } from '@wrongform/schema'
+export { workflowActionContextSchema, workflowActionDecisionSchema, workflowActionInputSchema, workflowActionSummaryKeysSchema, workflowActionSummaryValueSchema } from '@wrongform/schema'
 export { workflowTrackingResponseSchema, workflowTrackingStepSchema } from '@wrongform/schema'

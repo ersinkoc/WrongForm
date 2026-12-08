@@ -15,6 +15,7 @@ import { loadForm } from '../forms/form-records.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { eligibleSubmissionMembers, memberSearchSchema } from '../submissions/assignees.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
+import { workflowSummaryFields } from './action-summary.js'
 
 const registeredStep = v.object({
   label: workflowStepCatalogueEntrySchema.shape.label, icon: workflowStepCatalogueEntrySchema.shape.icon,
@@ -48,7 +49,8 @@ export function workflowPalette(contributions: readonly unknown[], rawForm: unkn
     conditionReferences: ruleReferences(form.data, undefined, engine).filter(item => item.kind !== 'context'),
   } : {}
   return { ...conditions, steps: steps.sort((left, right) => left.type.localeCompare(right.type, 'en')), fields,
-    ...(form.success && { statuses: form.data.settings.statuses.map(({ key, label }) => ({ key, label })) }) }
+    ...(form.success && { summaryFields: [...workflowSummaryFields(form.data)].map(([key, label]) => ({ key, label })),
+      statuses: form.data.settings.statuses.map(({ key, label }) => ({ key, label })) }) }
 }
 
 export function createWorkflowCatalogueRoute(kernel: TenantManagementKernel & Pick<WrongformKernel, 'registries'>): HttpRoute {

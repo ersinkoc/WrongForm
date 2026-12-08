@@ -13,7 +13,7 @@ test('opening a preselected email approval never submits and a required comment 
     expect(init?.credentials).toBe('omit')
     if (init?.method !== 'POST') return Response.json({
       title: { tr: 'Talebi incele' }, formTitle: 'Satın alma', number: 12, csrf: proof, requireComment: 'onReject',
-      expiresAt: '2026-12-09T01:00:00.000Z', decisions: ['approved', 'rejected'],
+      expiresAt: '2026-12-09T01:00:00.000Z', summary: [{ label: { tr: 'Tutar' }, value: 125 }], decisions: ['approved', 'rejected'],
     })
     posts(JSON.parse(String(init.body)))
     return new Response(null, { status: 204 })
@@ -24,6 +24,7 @@ test('opening a preselected email approval never submits and a required comment 
   try {
     flushSync(() => root.render(<ActionPage token={token} language="tr" preselected="rejected" />))
     await expect.element(page.getByRole('heading', { name: 'Talebi incele' })).toBeVisible()
+    await expect.element(page.getByRole('region', { name: 'Yanıt özeti' }).getByText('125', { exact: true })).toBeVisible()
     await expect.element(page.getByRole('combobox', { name: 'Karar' })).toHaveTextContent('Reddet')
     const submit = page.getByRole('button', { name: 'Kararı kaydet' })
     await expect.element(submit).toBeDisabled()

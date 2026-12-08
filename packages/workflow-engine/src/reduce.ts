@@ -26,6 +26,7 @@ export interface TaskSpec {
   readonly allowedDecisions: readonly string[]
   readonly allowDelegate: boolean
   readonly allowBulk?: boolean
+  readonly summaryKeys?: readonly string[]
 }
 
 interface StepWait {

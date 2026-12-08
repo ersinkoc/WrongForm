@@ -7,6 +7,7 @@ import { workflowTaskIdSchema } from '@wrongform/workflow-engine'
 import type { StepResult } from '@wrongform/workflow-engine'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
+import { readWorkflowActionSummary } from './action-summary.js'
 import { acceptWorkflowInput } from './dispatch.js'
 import { readWorkflowResponse } from './environment.js'
 import { currentWorkflowRun, resultAlreadyQueued } from './runtime.js'
@@ -104,9 +105,12 @@ export function createWorkflowActionRoutes(database: Pick<DatabasePools, 'withTe
     parameters, rateLimit, responses: { 200: { description: 'Approval context', schema: workflowActionContextSchema }, 404: { description: 'Approval link unavailable' } },
     async handler(event) {
       const identity = await locate(database, event)
-      const { spec, decisions, requireComment, number, formTitle, expiresAt } = await database.withTenant(identity.tenantId, tx => loadAction(tx, identity, false))
-      const context = workflowActionContextSchema.parse({ title: spec.title, decisions, requireComment, number, formTitle,
-        expiresAt: expiresAt.toISOString(), csrf: csrf.issue(identity.digest, kernel.requests.require().now) })
+      const context = await database.withTenant(identity.tenantId, async tx => {
+        const { spec, decisions, requireComment, number, formTitle, expiresAt, submissionId } = await loadAction(tx, identity, false)
+        const summary = await readWorkflowActionSummary(tx, identity.tenantId, submissionId, spec.summaryKeys ?? [])
+        return workflowActionContextSchema.parse({ title: spec.title, decisions, requireComment, number, formTitle,
+          expiresAt: expiresAt.toISOString(), csrf: csrf.issue(identity.digest, kernel.requests.require().now), ...(summary.length > 0 && { summary }) })
+      })
       return jsonResponse(context, 200, headers)
     },
   }, jsonBodyRoute({

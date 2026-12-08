@@ -539,6 +539,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: işçi, alıcı ve görev bağlamı, olay kataloğu, e-posta şablonu, SMTP eklentisi ve bütünleşme testi
 - Kabul kriterleri: Yayımlanmış onaya açıkça yazılan e-posta hedefi aynı görevten türetilen tek onay bağlantısını alır. Bağlantı ve adres olay verisine yazılmaz. Görev iptal edilmiş, tamamlanmış veya süresi bitmişse gönderim atlanır. Gelen e-postadaki bağlantıyla izinli karar alınır.
 
+### P6-T06c — Dış onay sayfasında seçilmiş güvenli alanları özetle
+- [x] Durum
+- Bağımlılık: P6-T06a, P6-T09
+- Referans: §2.8, 07-api §4.9 ve ADR 0780
+- Dosyalar: onay adımı ayarları, yayın denetimi, aksiyon sorgusu ve katılımcı arayüzü
+- Kabul kriterleri: Yayımlanmış onay adımında seçilen alanlar özet olarak görünür. Hassas, dosya, tekrarlı veya yayımdan çıkarılmış alanlar verilmez. E-posta ve kalıcı olaylar özet değerlerini taşımaz.
+
 ### P6-T07 — Bildirimler ve tercihler
 - [ ] Durum
 - Bağımlılık: P6-T04

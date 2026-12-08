@@ -130,6 +130,7 @@ export const settings = {
   approval: inspector((props, t, edit) => {
     const { config } = props
     const mode = typeof config.mode === 'string' ? config.mode : 'quorum'
+    const external = Array.isArray(config.assignees) && config.assignees.some(value => object(value).kind === 'email')
     return <>
       <AssigneesField label={t('Approvers', 'Onaycılar')} value={config.assignees} change={value => edit('assignees', value)} t={t} directory={props} />
       <ChoiceField label={t('Approval policy', 'Onay kuralı')} value={mode}
@@ -140,6 +141,9 @@ export const settings = {
           onChange={event => edit('mode', { quorum: event.currentTarget.valueAsNumber || 1 })} />
       }</Field>}
       {editable(props, t, edit, 'editableKeys')}
+      {external && props.summaryFields && props.summaryFields.length > 0 && <ManyField label={t('External approval summary', 'Dış onay özeti')}
+        options={props.summaryFields} locale={props.locale} value={config.summaryKeys} change={value => edit('summaryKeys', value)}
+        placeholder={t('Select up to 12 fields', 'En fazla 12 alan seçin')} />}
       <ChoiceField label={t('Require a comment', 'Yorum zorunluluğu')} value={config.requireComment}
         options={[choice('never', t('Never', 'Hiçbir zaman')), choice('onReject', t('On rejection', 'Ret durumunda')),
           choice('always', t('Always', 'Her zaman'))]} change={value => edit('requireComment', value)} />
