@@ -991,6 +991,12 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: SDK saklama kilidi istemcisi, yönetim gizlilik ayarları, TR/EN metinler ve tarayıcı testi
 - Kabul kriterleri: Yöneticiler açık veya bırakılmış kilitleri görür, form veya yanıt kimliğiyle gerekçe yazar ve ayrıntıdan güncel ETag ile kilidi bırakır. Form araması mevcut form okuma iznini kullanır. Gerekçe yalnız ayrıntı açıldığında yüklenir.
 
+### P7-T09g — Kuruluş asgari yanıt saklama süresi için karar al
+- [?] Durum
+- Bağımlılık: P7-T09d, P7-T09f
+- Referans: §2.5, ADR 0924 (önerildi)
+- Beklenen karar: Otomatik işlemlerde kuruluş asgari süresi ve yeni kurallar için kurulum üst sınırı.
+
 ### P7-T10 — Tenant script'leri
 - [ ] Durum
 - Bağımlılık: Faz 6
