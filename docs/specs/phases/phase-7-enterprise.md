@@ -920,6 +920,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: düzeltme hazırlığı ve teslimi, ziyaretçi düzenleme kanıtı, doğrulanmış alıcı ve PostgreSQL testi
 - Kabul kriterleri: Yönetim ve iş akışı, doğrulanmış alıcı varlığını kaynak değeri açmadan tanır. Teslim işçisi yalnız aynı yanıtın kuruluş, yayın ve oturum kapsamındaki e-postayı açar ve yanıt kimlik özetiyle doğrular. Geçerli düzeltme bağlantısı açılır. Adres API, kuyruk ve denetim kayıtlarında görünmez.
 
+### P7-T06adb — Şifreli doğrulanmış alıcıya iş akışı durumunu bildir
+- [ ] Durum
+- Bağımlılık: P7-T06ada
+- Referans: §2.3, Faz 6 P6-T11, ADR 0926
+- Dosyalar: iş akışı durum teslimi ve PostgreSQL testi
+- Kabul kriterleri: Sürümü ve güncel ayarı bildirimleri açan etkin akış, güncel yanıt durumunu gönderim sırasında doğrulanan şifreli alıcıya iletir. Yanıt veya doğrulama özeti uyuşmazsa teslim yapılmaz. Düzeltme ve durum olayları adres taşımaz.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06
