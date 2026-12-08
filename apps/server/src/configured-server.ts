@@ -10,6 +10,7 @@ import type {
 } from '@wrongform/kernel'
 import { createAuditRoute, createAuditVerificationRoute } from './api/audit.js'
 import { createAuditChecksRoute, startNightlyAuditWorker } from './services/audit/nightly.js'
+import { startMonthlyPartitionMaintenance } from './jobs/partitions.js'
 import { loadAdminSpa } from './http/admin-spa.js'
 import { loadRuntimeSpa } from './http/runtime-spa.js'
 import { createHttpApp } from './http/app.js'
@@ -435,6 +436,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         report: () => hookLogger.error({}, 'Export schedule transaction failed'),
       }), database),
       startNightlyAudit: () => startNightlyAuditWorker(queue, database),
+      startPartitionMaintenance: () => startMonthlyPartitionMaintenance(queue, database,
+        table => hookLogger.error({ table }, 'Monthly partition maintenance failed')),
       startResponseKeyMaintenance: () => startResponseKeyMaintenance(queue, database, responseKeys,
         () => hookLogger.error({}, 'Response encryption maintenance failed')),
       startWorkflowDigest: () => startWorkflowDigestWorker(queue, database, outbox,

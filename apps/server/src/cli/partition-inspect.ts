@@ -1,5 +1,6 @@
 import { v } from '@oxog/vld'
 import type { DatabasePool } from '@wrongform/kernel'
+import { partitionTargets } from '../jobs/partition-targets.js'
 
 const text = v.string().min(1)
 const table = v.strictObject({
@@ -16,8 +17,7 @@ export function inspectPartitionTargets(pool: DatabasePool) {
     await tx.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
     const rows = await tx.query(`
       WITH targets(name, time_name, seq) AS (
-        VALUES ('submissions','created_at',1), ('submission_events','created_at',2),
-          ('audit_log','occurred_at',3), ('outbox','occurred_at',4), ('webhook_deliveries','created_at',5)
+        SELECT * FROM unnest($1::text[], $2::text[]) WITH ORDINALITY
       )
       SELECT t.name AS "table", t.time_name AS "timeColumn", a.attnum IS NOT NULL AS "timeColumnPresent",
         CASE WHEN c.oid IS NULL THEN 'missing' WHEN c.relkind = 'r' THEN 'ordinary'
@@ -45,7 +45,7 @@ export function inspectPartitionTargets(pool: DatabasePool) {
         WHERE p.indrelid = c.oid AND p.indisunique
       ) i ON true
       ORDER BY t.seq
-    `)
+    `, [partitionTargets.map(target => target.table), partitionTargets.map(target => target.column)])
     return { tables: v.array(table).length(5).parse(rows) }
   })
 }

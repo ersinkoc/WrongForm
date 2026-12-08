@@ -235,3 +235,4 @@ export { sealLegacyResponseBatch } from './services/submissions/seal-legacy-resp
 export { addScimUser, changeScimUser, listScimUsers, readScimUser } from './services/identity/scim-users.js'
 export { addScimGroup, changeScimGroup, listScimGroups, readScimGroup } from './services/identity/scim-groups.js'
 export { inspectPartitionTargets } from './cli/partition-inspect.js'
+export { maintainMonthlyPartitions, startMonthlyPartitionMaintenance } from './jobs/partitions.js'

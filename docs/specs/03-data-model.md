@@ -834,3 +834,5 @@ core.notifications (                   -- Faz 6, uygulama içi bildirimler
 ## 12. Büyük tabloların bölümlenmesi (Faz 7)
 
 `submissions`, `submission_events`, `audit_log`, `outbox`, `webhook_deliveries` aylık range partition'a geçirilir. Zaman sütunu `audit_log` ve `outbox` için `occurred_at`, diğerleri için `created_at` olur. PostgreSQL bölümlenmiş tablonun PK'sında bölüm anahtarını istediği için yeni PK `(id, zaman_sütunu)` olur. Geçişten önce gelen FK'ler ve bölüm anahtarını kapsamayan tekil indeksler envantere alınır. Var olan kimlik, denetim sırası ve olay tekilliği ayrı denetimlerle korunur. Çevrimiçi uygulama kararı P7-T11'in sonraki adımlarındadır. Bkz. [ADR 0867](../adr/0867-partition-preflight.md).
+
+Bakım işçisi yalnız doğrulanan bölümlenmiş tablonun mevcut UTC ayını ve sonraki üç ayını hazırlar. Aylık alt tablolar zorunlu RLS ile korunur. Uygulama alt tabloya doğrudan erişim izni almaz. Varsayılan bölümü olan veya farklı zaman sütunuyla bölümlenen tabloda bakım işlem yapmaz. Bkz. [ADR 0922](../adr/0922-monthly-partition-maintenance.md).
