@@ -697,7 +697,7 @@
   "sessionPolicy.idleTitle": "Hareketsiz oturumlar",
   "sessionPolicy.idleEnable": "Hareketsiz üyelerden yeniden giriş iste",
   "sessionPolicy.idleTiming": "Üyeler bu kuruluşta belirtilen süre boyunca işlem yapmazsa yeniden giriş yapar.",
-  "sessionPolicy.idleMinutes": "Dakika cinsinden hareketsizlik sınırı",
+  "sessionPolicy.idleMinutes": "Hareketsizlik süresi (dk)",
   "sessionPolicy.idleSaved": "Hareketsizlik ayarı kaydedildi.",
   "ssoPolicy.title": "İş hesabı politikası",
   "ssoPolicy.required": "İş hesabıyla giriş zorunlu",

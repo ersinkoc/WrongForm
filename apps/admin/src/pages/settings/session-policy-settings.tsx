@@ -54,7 +54,8 @@ function SessionIdleForm({ record, saved, onSaved, reload }: {
     event.preventDefault()
     if (valid && changed) void run(async () => onSaved(await client.updateTenantSessionIdlePolicy(minutes, record.etag)))
   }}>
-    <Field label={t('sessionPolicy.idleEnable')} description={t('sessionPolicy.idleTiming')} className="!flex items-center justify-between gap-3">
+    <Field label={t('sessionPolicy.idleEnable')} description={t('sessionPolicy.idleTiming')}
+      className="grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 [&>div]:col-span-2">
       {control => <Switch {...control} checked={enabled} onCheckedChange={setEnabled} disabled={busy} />}
     </Field>
     {enabled && <Field label={t('sessionPolicy.idleMinutes')} required>{control =>
@@ -105,7 +106,8 @@ function SessionPolicyForm({ record, saved, onSaved, reload }: {
     if (valid && changed) void run(async () => onSaved(await client.updateTenantSessionPolicy(hours, record.etag)))
   }}>
     <p className="m-0 text-sm text-(--wf-color-muted)">{t('sessionPolicy.installation', { hours: formatNumber(installationHours) })}</p>
-    <Field label={t('sessionPolicy.useShorter')} description={t('sessionPolicy.timing')} className="!flex items-center justify-between gap-3">
+    <Field label={t('sessionPolicy.useShorter')} description={t('sessionPolicy.timing')}
+      className="grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 [&>div]:col-span-2">
       {control => <Switch {...control} checked={shorter} onCheckedChange={useShorter} disabled={busy || installationHours <= 1} />}
     </Field>
     {shorter && <Field label={t('sessionPolicy.hours')} required>{control =>

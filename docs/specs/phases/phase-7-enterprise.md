@@ -1126,7 +1126,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Beş tablonun gerçek zaman sütunu, mevcut bölüm durumu, gelen FK ve tekil indeksleri okunur. Zaman anahtarı içermeyen indeksler görünür. İşlem veritabanına yazmaz.
 
 ### P7-T11b — Gelecek UTC aylarının bölümlerini hazırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11a
 - Referans: §2.7, 03 §12, ADR 0922
 - Dosyalar: bölüm bakım işi, worker başlangıcı ve PostgreSQL testi

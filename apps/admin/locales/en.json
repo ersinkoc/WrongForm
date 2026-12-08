@@ -697,7 +697,7 @@
   "sessionPolicy.idleTitle": "Session inactivity",
   "sessionPolicy.idleEnable": "Sign out inactive members",
   "sessionPolicy.idleTiming": "Members sign in again after this period without activity in this organization.",
-  "sessionPolicy.idleMinutes": "Inactivity limit in minutes",
+  "sessionPolicy.idleMinutes": "Inactivity limit (minutes)",
   "sessionPolicy.idleSaved": "Inactivity setting saved.",
   "ssoPolicy.title": "Work account policy",
   "ssoPolicy.required": "Work sign-in required",

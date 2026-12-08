@@ -6,6 +6,7 @@ import { page } from 'vitest/browser'
 import '@wrongform/ui/tokens.css'
 import { ApiProvider } from '../../api.js'
 import { createAdminI18n } from '../../i18n.js'
+import '../../tailwind.css'
 import { SessionPolicySettings } from './session-policy-settings.js'
 
 test('sets a shorter organization session duration and restores the installation default', async () => {
@@ -46,6 +47,7 @@ test('sets a shorter organization session duration and restores the installation
 })
 
 test('sets and clears the inactivity limit independently of the session duration', async () => {
+  await page.viewport(390, 844)
   let minutes: unknown = null
   let revision = 1
   vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
@@ -65,8 +67,14 @@ test('sets and clears the inactivity limit independently of the session duration
     await page.getByRole('button', { name: 'Session inactivity' }).click()
     const enabled = page.getByRole('switch', { name: 'Sign out inactive members' })
     await expect.element(enabled).not.toBeChecked()
+    const description = page.getByText('Members sign in again after this period without activity in this organization.')
+    await expect.element(description).toBeVisible()
+    const labelBounds = page.getByText('Sign out inactive members').element().getBoundingClientRect()
+    const switchBounds = enabled.element().getBoundingClientRect()
+    expect(switchBounds.left).toBeGreaterThanOrEqual(labelBounds.right)
+    expect(description.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(switchBounds.bottom)
     await enabled.click()
-    const input = page.getByRole('spinbutton', { name: 'Inactivity limit in minutes' })
+    const input = page.getByRole('spinbutton', { name: 'Inactivity limit (minutes)' })
     const save = page.getByRole('button', { name: 'Save changes' })
     await expect.element(input).toHaveValue(30)
     await input.fill('0')
