@@ -29,6 +29,8 @@ import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, Inbox
   PatchSavedView, PatchSubmission, PatchSubmissionMetadata, ResponseExportRequest, SubmissionBulkUpdate, SubmissionDetail, SubmissionEditContext, SubmissionMetadata,
   SubmissionNoteReceipt, RespondentEditContext, CreateSubmissionCorrection, SubmissionCorrectionReceipt } from '@wrongform/schema/inbox'
 import type { ScimRoleMapping } from './schemas.js'
+import { tenantMfaPolicy, tenantMfaRoleOptions } from './tenant-mfa.js'
+import type { TenantMfaInput, TenantMfaPolicy } from './tenant-mfa.js'
 import { accountSessionsSchema, memberSessionsSchema, issuedScimCredentialSchema, scimCredentialsSchema, scimGroupOptionSchema, scimGroupOptionsSchema, scimRoleMappingSchema, scimRoleOptionsSchema, auditSchema, auditVerificationSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantApiKeyPolicySchema, tenantNetworkPolicySchema, tenantSsoPolicySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, oidcProviderOptions, oidcProviderSettings, oidcProviderSettingsPage,
   organizationSignInProviders, organizationSignInRedirect, ownerInvitationStatusSchema, setupStatusSchema, samlProviderMetadata, samlProviderSettings, samlProviderSettingsPage, samlSignInProviders, totpStatusSchema } from './schemas.js'
@@ -89,6 +91,8 @@ export type { ThemeTokens } from '@wrongform/schema'
 export type { FormThemeOptions, ThemeInput, ThemeRecord, ThemeSummary, ThemeUpdate } from './themes.js'
 export type { DomainRecord, DomainDetail, DomainVerificationMethod } from './domains.js'
 export type { AccountSession, ScimCredential, ScimGroupOption, ScimRoleMapping, ScimRoleOption, TenantApiKeyPolicy, TenantMemberSession, TenantNetworkPolicy, TenantSsoPolicy } from './schemas.js'
+export { tenantMfaMethods } from './tenant-mfa.js'
+export type { TenantMfaInput, TenantMfaMethod, TenantMfaPolicy, TenantMfaRequirement, TenantMfaRoleOption } from './tenant-mfa.js'
 export { tenantScriptKinds } from './tenant-scripts.js'
 export type { TenantScriptDetail, TenantScriptInput, TenantScriptKind, TenantScriptPreview, TenantScriptPreviewResult, TenantScriptSummary, TenantScriptVersion, TenantScriptVersionSummary } from './tenant-scripts.js'
 export type { DatasetColumn, DatasetCreate, DatasetImportFormat, DatasetImportMode, DatasetRecord, DatasetRow, DatasetRowsPage, DatasetUpdate } from './datasets.js'
@@ -540,6 +544,12 @@ function createTenantSecuritySettingsClient(send: ReturnType<typeof createWrongf
       revision(send('/tenant/sso-policy', 'GET', undefined, signal), tenantSsoPolicySchema),
     updateTenantSsoPolicy: (required: boolean, etag: string) =>
       revision(send('/tenant/sso-policy', 'PUT', { required }, undefined, { headers: { 'If-Match': etag } }), tenantSsoPolicySchema),
+    tenantMfaPolicy: (signal?: AbortSignal): Promise<Revision<TenantMfaPolicy>> =>
+      revision(send('/tenant/mfa-policy', 'GET', undefined, signal), tenantMfaPolicy),
+    updateTenantMfaPolicy: (value: TenantMfaInput, etag: string): Promise<Revision<TenantMfaPolicy>> =>
+      revision(send('/tenant/mfa-policy', 'PUT', value, undefined, { headers: { 'If-Match': etag } }), tenantMfaPolicy),
+    tenantMfaRoleOptions: (cursor?: string | null, signal?: AbortSignal) =>
+      json(send(withCursor('/tenant/mfa-role-options', cursor), 'GET', undefined, signal), tenantMfaRoleOptions),
     tenantNetworkPolicy: (signal?: AbortSignal) =>
       revision(send('/tenant/network-policy', 'GET', undefined, signal), tenantNetworkPolicySchema),
     updateTenantNetworkPolicy: (ipAllowlist: readonly string[], etag: string) =>

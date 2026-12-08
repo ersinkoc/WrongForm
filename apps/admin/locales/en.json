@@ -2572,5 +2572,21 @@
   "scripts.activeVersion": "Active version {number}",
   "scripts.draftVersion": "Draft version {number}",
   "scripts.activated": "Version {number} activated.",
-  "scripts.invalidActivationSource": "This version must export a synchronous default function before it can be activated."
+  "scripts.invalidActivationSource": "This version must export a synchronous default function before it can be activated.",
+  "mfaPolicy.title": "Two-step verification",
+  "mfaPolicy.scope": "Who must verify",
+  "mfaPolicy.scope.optional": "Optional",
+  "mfaPolicy.scope.required": "All members",
+  "mfaPolicy.scope.roles": "Selected roles",
+  "mfaPolicy.methods": "Verification methods",
+  "mfaPolicy.method.totp": "Authenticator app",
+  "mfaPolicy.method.passkey": "Passkey",
+  "mfaPolicy.unavailable": "{method} (unavailable)",
+  "mfaPolicy.roles": "Roles that must verify",
+  "mfaPolicy.moreRoles": "Load more roles",
+  "mfaPolicy.saved": "Verification policy saved.",
+  "mfaPolicy.ssoMethods": "Allow an authenticator app when requiring both work sign-in and two-step verification.",
+  "mfaPolicy.providerRequired": "Choose a verification method available on this installation.",
+  "mfaPolicy.roleUnavailable": "Choose active roles in this organization.",
+  "mfaPolicy.activationSignIn": "Verify with one of the selected methods to save this rule."
 }

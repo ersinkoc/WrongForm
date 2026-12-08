@@ -1,9 +1,11 @@
 import { v } from '@oxog/vld'
 import { readTenantSecurityPolicy, WfError, writeTenantMfaPolicy } from '@wrongform/kernel'
 import type { IdentitySessions, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import { roleIdSchema } from '../../api/schemas/tenant-roles.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { readUniqueCookie } from '../../http/security.js'
+import { page, pagination, paging } from '../tenancy/pagination.js'
 import { checkRevision, etagHeader, ifMatch, recordTag } from '../tenancy/record-revision.js'
 import { tenantManagement } from '../tenancy/tenant-management.js'
 import { activePasskeyProvider, installationPasskeyScope } from './passkey-http.js'
@@ -12,6 +14,10 @@ import { clientMatchesNetwork } from './tenant-network.js'
 import { activeTotpProvider } from './totp-http.js'
 
 const path = '/api/v1/tenant/mfa-policy'
+const roleCollection = 'tenant-mfa-role-options'
+const role = v.strictObject({ id: roleIdSchema, key: v.string(), name: v.string() })
+const rolePage = v.strictObject({ items: v.array(role), nextCursor: v.string().nullable() })
+
 const schema = tenantMfaConfiguration.extend({ availableMethods: v.array(v.enum(['totp', 'passkey'])) })
 const response = { description: 'Organization verification policy', schema, headers: etagHeader }
 
@@ -51,6 +57,21 @@ export function createTenantMfaSettingsRoutes({ kernel, sessions, publicUrl, pla
     authentication: 'required', responses: { 200: response },
     async handler({ clientIp }) {
       return read(async (tx, { tenantId }) => render(tenantId, await current(tx, tenantId, clientIp)))
+    },
+  }, {
+    path: '/api/v1/tenant/mfa-role-options', method: 'get', operationId: 'listTenantMfaRoleOptions',
+    summary: 'List active roles for organization verification policy', authentication: 'required', parameters: paging,
+    responses: { 200: { description: 'Organization verification role options', schema: rolePage } },
+    async handler({ request, clientIp }) {
+      const { limit, after } = pagination(request, roleCollection, roleIdSchema)
+      const rows = await read(async (tx, { tenantId }) => {
+        await current(tx, tenantId, clientIp)
+        return tx.query(`
+          SELECT id, key, name FROM core.roles WHERE tenant_id = $1 AND archived_at IS NULL
+            AND ($2::text IS NULL OR id > $2) ORDER BY id LIMIT $3
+        `, [tenantId, after, limit + 1])
+      })
+      return jsonResponse(page(roleCollection, rows.map(row => role.parse(row)), limit), 200, { 'Cache-Control': 'no-store' })
     },
   }, jsonBodyRoute({
     path, method: 'put', operationId: 'changeTenantMfaPolicy', summary: 'Update organization verification policy',

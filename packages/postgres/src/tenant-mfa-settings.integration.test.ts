@@ -33,13 +33,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('saves organization MFA
         })
         const url = publicUrl + '/api/v1/tenant/mfa-policy'
         const current = () => app.fetch(new Request(url, { headers: { cookie } }), '192.0.2.19')
+        const roles = () => app.fetch(new Request(publicUrl + '/api/v1/tenant/mfa-role-options', { headers: { cookie } }), '192.0.2.19')
         const write = (value: object, version: string) => app.fetch(new Request(url, {
           method: 'PUT', headers: { cookie, 'if-match': version, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' },
           body: JSON.stringify(value),
         }), '192.0.2.19')
         const revision = (result: Response) => result.headers.get('etag') ?? expect.unreachable('Expected a policy revision')
         expect((await current()).status).toBe(403)
+        expect((await roles()).status).toBe(403)
         await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'tenant:manage') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+        expect(await (await roles()).json()).toEqual({ items: [{ id: roleId, key: 'editor', name: 'Editor' }], nextCursor: null })
         const initial = await current()
         expect(await initial.json()).toEqual({ requirement: 'optional', methods: ['totp', 'passkey'], availableMethods: ['totp'] })
         const initialTag = revision(initial)

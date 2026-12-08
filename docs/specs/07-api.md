@@ -234,6 +234,8 @@ Kuruluş seçimi `auth.tenant_mfa_required` döndürürse kullanıcı, genel otu
 
 Betik editörü oluşturulan son taslak ve etkin sürüm numaralarını birlikte gösterir. Kuruluş yöneticisi son kaydı veya geçmişteki bir sürümü onaylayarak etkinleştirir. Düzenleme alanındaki metin etkinleştirme sırasında korunur. Bkz. [ADR 0898](../adr/0898-tenant-script-activation-ui.md).
 
+`GET /api/v1/tenant/mfa-role-options?cursor&limit` yönetim oturumuna etkin kuruluş rollerinin anahtarı ve görünen adını sayfalar. Genel ayarlar, kuruluş kapsamı ve hazır doğrulama yöntemlerini seçtirir. Kaydeden yönetici yeniden doğrulama isterse aynı kuruluşa ve ayarlara dönüş bağlantısı görünür. Bkz. [ADR 0901](../adr/0901-tenant-mfa-policy-ui.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

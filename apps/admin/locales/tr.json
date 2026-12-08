@@ -2572,5 +2572,21 @@
   "scripts.activeVersion": "Etkin sürüm {number}",
   "scripts.draftVersion": "Taslak sürüm {number}",
   "scripts.activated": "Sürüm {number} etkinleştirildi.",
-  "scripts.invalidActivationSource": "Bu sürümü etkinleştirmek için eşzamanlı bir varsayılan fonksiyon dışa aktarılmalı."
+  "scripts.invalidActivationSource": "Bu sürümü etkinleştirmek için eşzamanlı bir varsayılan fonksiyon dışa aktarılmalı.",
+  "mfaPolicy.title": "İki adımlı doğrulama",
+  "mfaPolicy.scope": "Kimler doğrulamalı",
+  "mfaPolicy.scope.optional": "İsteğe bağlı",
+  "mfaPolicy.scope.required": "Tüm üyeler",
+  "mfaPolicy.scope.roles": "Seçili roller",
+  "mfaPolicy.methods": "Doğrulama yöntemleri",
+  "mfaPolicy.method.totp": "Doğrulama uygulaması",
+  "mfaPolicy.method.passkey": "Geçiş anahtarı",
+  "mfaPolicy.unavailable": "{method} (kullanılamıyor)",
+  "mfaPolicy.roles": "Doğrulaması gereken roller",
+  "mfaPolicy.moreRoles": "Daha fazla rol yükle",
+  "mfaPolicy.saved": "Doğrulama kuralı kaydedildi.",
+  "mfaPolicy.ssoMethods": "İş hesabı ve iki adımlı doğrulama birlikte zorunluysa doğrulama uygulamasına izin verin.",
+  "mfaPolicy.providerRequired": "Bu kurulumda kullanılabilen bir doğrulama yöntemi seçin.",
+  "mfaPolicy.roleUnavailable": "Bu kuruluşun etkin rollerini seçin.",
+  "mfaPolicy.activationSignIn": "Bu kuralı kaydetmek için seçili yöntemlerden biriyle doğrulama yapın."
 }

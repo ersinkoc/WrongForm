@@ -638,6 +638,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: kuruluş MFA ayar API'si, politika yazımı ve PostgreSQL testi
 - Kabul kriterleri: Yönetici isteğe bağlı, tüm üyeler ve seçili roller seçeneklerini güncel ETag ile kaydeder. Gerekli yöntemlerin sağlayıcıları hazırdır. Kapsanan yönetici kendi oturum yöntemini doğrular. SSO ile birlikte etkin kural TOTP'ye izin verir. Diğer güvenlik alanları korunur.
 
+### P7-T05u — Genel ayarlarda kuruluş MFA kuralını yönet
+- [ ] Durum
+- Bağımlılık: P7-T05t
+- Referans: §2.2, 07 API, ADR 0901
+- Dosyalar: kuruluş ayarı, rol seçenekleri API ve SDK'sı, i18n ve Chromium testleri
+- Kabul kriterleri: Yönetici telefonda kapsamı, etkin rolleri ve kullanılabilir yöntemleri seçer. Sonuç güncel durumu gösterir. Yeniden doğrulama gerektiğinde aynı kuruluş ve ayara dönüş bağlantısı görünür. Yetkisiz oturum rol seçeneklerini göremez.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [ ] Durum
 - Bağımlılık: Faz 6
