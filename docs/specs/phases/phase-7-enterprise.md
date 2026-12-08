@@ -1408,6 +1408,13 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Dosyalar: denetim kimliği bakım komutu ve PostgreSQL testi
 - Kabul kriterleri: Kimlikler sınırlı işlemlerle kayıt sırasından bağımsız doldurulur. Platform kayıtları ve kaynak olayı olmayan satırlar korunur. Yeniden çalıştırma, denetim ve zincir kaydı eklemez. Çakışan kuruluş, sıra, zaman veya kaynak olayı işlemi geri alır.
 
+### P7-T11h — Yanıtın bölümden bağımsız kimliğini hazırla
+- [ ] Durum
+- Bağımlılık: P7-T11a, P7-T06
+- Referans: §2.7, 03 §12, ADR 0936
+- Dosyalar: çekirdek kimlik migration'ı, Drizzle modeli ve PostgreSQL testi
+- Kabul kriterleri: Yanıt kimliği, kuruluş başvurusu, form numarası ve varsa düzenleme ve takip özetleri tüm aylar için tekildir. Ekleme, ilgili anahtar güncellemeleri ve kaldırma özel dizine işlemsel yansır. İçerik ve teslim bilgisi kimlik tablosuna yazılmaz. Uygulama özel tabloya erişemez.
+
 ### P7-T12 — Read replica
 - [ ] Durum
 - Bağımlılık: P7-T11
