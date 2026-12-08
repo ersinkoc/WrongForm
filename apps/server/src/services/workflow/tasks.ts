@@ -66,7 +66,7 @@ export function createWorkflowTaskListRoute(kernel: Pick<WrongformKernel, 'reque
           WHERE task.tenant_id = $1 AND task.status = 'open' AND (task.due_at IS NULL OR task.due_at > now())
             AND NOT EXISTS (
               SELECT 1 FROM core.workflow_run_inputs complete WHERE complete.tenant_id = task.tenant_id
-                AND complete.run_id = task.run_id AND complete.input_key = 'task:' || task.token_id
+                AND complete.run_id = task.run_id AND complete.input_key IN ('task:' || task.token_id, 'cancel')
             )
             AND NOT EXISTS (
               SELECT 1 FROM core.workflow_tasks decided WHERE decided.tenant_id = task.tenant_id AND decided.run_id = task.run_id

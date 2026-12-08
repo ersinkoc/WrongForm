@@ -1,6 +1,7 @@
 import { v } from '@oxog/vld'
 import { migrateSchema, runtimeConfigSchema } from '@wrongform/kernel'
 import type { WrongformKernel } from '@wrongform/kernel'
+import { submissionAssigneeIdSchema, submissionAssigneeSchema } from '@wrongform/builder-core/query'
 import { workflowStepCatalogueEntrySchema, workflowStepCatalogueSchema } from '@wrongform/workflow-engine'
 import type { WorkflowStepCatalogue } from '@wrongform/workflow-engine'
 import { formIdSchema } from '../../api/schemas/forms.js'
@@ -8,6 +9,8 @@ import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { withFormScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
+import { effectivePluginInstallations } from '../plugins/effective-installations.js'
+import { eligibleSubmissionMembers, memberSearchSchema } from '../submissions/assignees.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
 
 const registeredStep = v.object({
@@ -35,7 +38,8 @@ export function workflowPalette(contributions: readonly unknown[], rawForm: unkn
       if (node.kind === 'field') fields.push({ key: node.key, label: node.label ?? { [form.data.settings.defaultLocale]: node.key } })
     }
   }
-  return { steps: steps.sort((left, right) => left.type.localeCompare(right.type, 'en')), fields }
+  return { steps: steps.sort((left, right) => left.type.localeCompare(right.type, 'en')), fields,
+    ...(form.success && { statuses: form.data.settings.statuses.map(({ key, label }) => ({ key, label })) }) }
 }
 
 export function createWorkflowCatalogueRoute(kernel: TenantManagementKernel & Pick<WrongformKernel, 'registries'>): HttpRoute {
@@ -48,13 +52,52 @@ export function createWorkflowCatalogueRoute(kernel: TenantManagementKernel & Pi
     async handler({ params }) {
       const id = formIdSchema.parse(params.id)
       const result = await withScope(async (tx, scope) => {
-        await loadForm(tx, scope, id, 'workflows:manage')
-        const [row] = await tx.query(`SELECT draft_schema AS draft FROM core.forms WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL`,
-          [scope.tenantId, id])
-        const steps = await kernel.registries.workflowSteps.forTenant(scope.tenantId)
-        return workflowPalette(steps, row?.draft)
+        const { workspaceId } = await loadForm(tx, scope, id, 'workflows:manage')
+        const [row] = await tx.query(`
+          SELECT COALESCE(v.schema, f.draft_schema) AS schema
+          FROM core.forms f LEFT JOIN core.form_versions v ON v.tenant_id = f.tenant_id AND v.form_id = f.id AND v.id = f.current_version_id
+          WHERE f.tenant_id = $1 AND f.id = $2 AND f.deleted_at IS NULL
+        `, [scope.tenantId, id])
+        const installed = await effectivePluginInstallations(tx, scope.tenantId)
+        const steps = kernel.registries.workflowSteps.list({ pluginIds: [...installed.keys()] })
+        const roles = await tx.query(`
+          SELECT key, name FROM core.roles WHERE tenant_id = $1 AND archived_at IS NULL ORDER BY name, key
+        `, [scope.tenantId])
+        const members = await eligibleSubmissionMembers(tx, scope.tenantId, workspaceId, { permissions: ['submissions:read'], limit: 25 })
+        return workflowStepCatalogueSchema.parse({ ...workflowPalette(steps, row?.schema), roles, members })
       })
       return jsonResponse(result, 200, { 'Cache-Control': 'no-store' })
+    },
+  }
+}
+
+const workflowMembers = v.strictObject({ items: v.array(submissionAssigneeSchema) })
+
+export function createWorkflowMemberRoute(kernel: TenantManagementKernel): HttpRoute {
+  const withScope = withFormScope(kernel)
+  return {
+    path: '/api/v1/forms/{id}/workflow-members', method: 'get', operationId: 'findWorkflowMembers',
+    summary: 'Find members eligible for workflow assignments', authentication: 'required',
+    parameters: [
+      { in: 'path', name: 'id', required: true, schema: formIdSchema },
+      { in: 'query', name: 'q', required: false, schema: memberSearchSchema },
+      { in: 'query', name: 'selected', required: false, schema: submissionAssigneeIdSchema },
+    ],
+    responses: { 200: { description: 'Eligible member names', schema: workflowMembers } },
+    async handler({ request, params }) {
+      const id = formIdSchema.parse(params.id)
+      const query = new URL(request.url).searchParams
+      const search = memberSearchSchema.parse(query.get('q') ?? '')
+      const selected = query.get('selected')
+      const items = await withScope(async (tx, scope) => {
+        const { workspaceId } = await loadForm(tx, scope, id, 'workflows:manage')
+        const options = { permissions: ['submissions:read'] as const, limit: 25 }
+        const items = await eligibleSubmissionMembers(tx, scope.tenantId, workspaceId, { ...options, search })
+        if (!selected || items.some(item => item.id === selected)) return items
+        const current = await eligibleSubmissionMembers(tx, scope.tenantId, workspaceId, { ...options, userIds: [selected], limit: 1 })
+        return [...current, ...items]
+      })
+      return jsonResponse(workflowMembers.parse({ items }), 200, { 'Cache-Control': 'no-store' })
     },
   }
 }

@@ -57,7 +57,7 @@ export function createWorkflowTaskDecisionRoute(kernel: Pick<WrongformKernel, 'r
       if (!member) return unavailable()
       const token = run.state.tokens.find(candidate => candidate.id === task.tokenId && candidate.status === 'waiting' && !candidate.join)
       const resultKey = 'task:' + task.tokenId
-      if (task.status !== 'open' || !token || (task.dueAt && task.dueAt <= now) || await resultAlreadyQueued(tx, runScope, resultKey)) {
+      if (task.status !== 'open' || !token || (task.dueAt && task.dueAt <= now) || await resultAlreadyQueued(tx, runScope, resultKey) || await resultAlreadyQueued(tx, runScope, 'cancel')) {
         throw new WfError('conflict.workflow_task_closed', 'This task has already closed')
       }
       const [alreadyDecided] = await tx.query(`

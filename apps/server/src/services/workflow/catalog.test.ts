@@ -19,5 +19,6 @@ test('projects valid tenant step defaults and only form field labels', () => {
   ], form)).toEqual({
     steps: [{ type: 'workflow-core-steps/set-status', label: { en: 'Set status' }, icon: 'flag', category: 'automatic', defaultConfig: { status: 'new' } }],
     fields: [{ key: 'amount', label: { en: 'Amount' } }],
+    statuses: draft.settings.statuses.map(({ key, label }) => ({ key, label })),
   })
 })

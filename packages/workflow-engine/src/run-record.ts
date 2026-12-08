@@ -7,6 +7,7 @@ export const workflowRunSummarySchema = v.strictObject({
   id: workflowRunIdSchema, workflowId: workflowIdSchema, name: workflowNameSchema, version: v.number().int().positive(),
   status: v.enum(['running', 'waiting', 'completed', 'cancelled', 'failed']),
   startedAt: v.iso.datetime({ offset: true }), completedAt: v.iso.datetime({ offset: true }).nullable(),
+  cancellable: v.boolean().exactOptional(),
 })
 export const responseWorkflowsSchema = v.strictObject({
   runs: v.array(workflowRunSummarySchema),

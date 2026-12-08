@@ -1,4 +1,5 @@
-import { Badge, Button, Field, Select, Skeleton } from '@wrongform/ui'
+import type { ResponseWorkflows } from '@wrongform/sdk'
+import { Badge, Button, Dialog, Field, Select, Skeleton } from '@wrongform/ui'
 import { useCallback, useRef, useState } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
@@ -18,6 +19,9 @@ export function WorkflowRuns({ submissionId }: { readonly submissionId: string }
   const [record, reload] = useResource(read)
   const [workflow, chooseWorkflow] = useState('')
   const [started, setStarted] = useState(false)
+  const [cancelRun, setCancelRun] = useState<ResponseWorkflows['runs'][number]>()
+  const [cancellationAccepted, setCancellationAccepted] = useState(false)
+  const cancellation = useAction()
   const pendingRequest = useRef<{ workflow: string; key: string } | null>(null)
   const action = useAction()
   if (record.kind === 'loading') return <div role="status" aria-label={t('app.loading')}><Skeleton className="h-28 rounded-2xl" /></div>
@@ -49,6 +53,7 @@ export function WorkflowRuns({ submissionId }: { readonly submissionId: string }
       <Button type="submit" disabled={!selection || action.busy}>{t('workflows.startRun')}</Button>
     </form>}
     <RequestError error={action.error} />
+    {cancellationAccepted && <p role="status" className="text-sm text-(--wf-color-muted)">{t('workflows.cancelAccepted')}</p>}
     {started && <p role="status" className="text-sm text-(--wf-color-muted)">{t('workflows.runAccepted')}</p>}
     <div className="flex items-center justify-between gap-3">
       <h3 className="font-semibold">{t('workflows.recentRuns')}</h3>
@@ -60,8 +65,29 @@ export function WorkflowRuns({ submissionId }: { readonly submissionId: string }
           <span className="break-words font-medium">{run.name}</span>
           <span className="text-xs text-(--wf-color-muted)">{t('forms.versionNumber', { version: run.version })} · {dates.format(new Date(run.startedAt))}</span>
         </div>
-        <Badge>{t(statusLabels[run.status])}</Badge>
+        <div className="flex items-center gap-2">
+          <Badge>{t(statusLabels[run.status])}</Badge>
+          {run.cancellable && <Button variant="ghost" onClick={() => setCancelRun(run)}>{t('workflows.cancelRun')}</Button>}
+        </div>
       </li>)}
     </ul>}
+    <Dialog.Root open={cancelRun !== undefined} onOpenChange={open => { if (!open && !cancellation.busy) setCancelRun(undefined) }}>
+      {cancelRun && <Dialog.Content className="grid gap-4"
+        onEscapeKeyDown={event => { if (cancellation.busy) event.preventDefault() }}
+        onPointerDownOutside={event => { if (cancellation.busy) event.preventDefault() }}>
+        <Dialog.Title>{t('workflows.cancelTitle', { name: cancelRun.name })}</Dialog.Title>
+        <Dialog.Description>{t('workflows.cancelDescription')}</Dialog.Description>
+        <RequestError error={cancellation.error} />
+        <div className="flex flex-wrap justify-end gap-2">
+          <Dialog.Close asChild><Button variant="secondary" disabled={cancellation.busy}>{t('workflows.keepRunning')}</Button></Dialog.Close>
+          <Button variant="danger" disabled={cancellation.busy} onClick={() => void cancellation.run(async () => {
+            await client.cancelWorkflowRun(cancelRun.id)
+            setCancelRun(undefined)
+            setCancellationAccepted(true)
+            reload()
+          })}>{t('workflows.cancelRun')}</Button>
+        </div>
+      </Dialog.Content>}
+    </Dialog.Root>
   </section>
 }

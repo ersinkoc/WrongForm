@@ -25,5 +25,8 @@ export const workflowStepCatalogueEntrySchema = v.strictObject({
 export const workflowStepCatalogueSchema = v.strictObject({
   steps: v.array(workflowStepCatalogueEntrySchema),
   fields: v.array(v.strictObject({ key: v.string().min(1), label: textSchema })),
+  statuses: v.array(v.strictObject({ key: v.string().min(1), label: textSchema })).exactOptional(),
+  members: v.array(v.strictObject({ id: v.string().min(1), name: v.string() })).exactOptional(),
+  roles: v.array(v.strictObject({ key: v.string().min(1), name: v.string() })).exactOptional(),
 })
 export type WorkflowStepCatalogue = v.infer<typeof workflowStepCatalogueSchema>

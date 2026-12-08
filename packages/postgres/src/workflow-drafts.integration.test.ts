@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createSessionAuthenticator, createWorkflowDefinitionRoutes } from '@wrongform/server'
+import { createHttpApp, createSessionAuthenticator, createWorkflowDefinitionRoutes, createWorkflowMemberRoute } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -21,7 +21,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('workflow drafts are sc
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-        routes: createWorkflowDefinitionRoutes(kernel),
+        routes: [...createWorkflowDefinitionRoutes(kernel), createWorkflowMemberRoute(kernel)],
       })
       const path = `/api/v1/forms/${formId}/workflows`
       const request = (target: string, method: 'GET' | 'POST' | 'PUT', body?: object, headers?: Record<string, string>) =>
@@ -31,7 +31,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('workflow drafts are sc
         }))
 
       expect((await request(path, 'GET')).status).toBe(403)
-      await pool.query("UPDATE core.roles SET permissions = ARRAY['forms:read','workflows:manage'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      const membersPath = `/api/v1/forms/${formId}/workflow-members`
+      expect((await request(membersPath, 'GET')).status).toBe(403)
+      await pool.query("UPDATE core.roles SET permissions = ARRAY['forms:read','workflows:manage','submissions:read'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      const [editor] = await pool.query('SELECT user_id AS id FROM core.memberships WHERE tenant_id = $1 AND role_id = $2', [tenantId, roleId])
+      const excluded = newId('usr')
+      await pool.query("INSERT INTO core.users (id, name, email) VALUES ($1,'Other organization','outside@example.test')", [excluded])
+      expect(await (await request(membersPath + '?q=edit', 'GET')).json()).toEqual({ items: [{ id: editor?.id, name: 'Editor' }] })
+      expect(await (await request(membersPath + '?q=other&selected=' + excluded, 'GET')).json()).toEqual({ items: [] })
       const create = (name: string) => request(path, 'POST', { name }, { 'Idempotency-Key': 'first-draft' })
       const created = await create('Expense approval')
       const createdBody: unknown = await created.json()

@@ -514,6 +514,13 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     form: (id: string, signal?: AbortSignal) => revision(send(resource('/forms', id), 'GET', undefined, signal), formMetadata),
     formWorkflowCatalogue: (formId: string, signal?: AbortSignal): Promise<WorkflowStepCatalogue> =>
       json(send(resource('/forms', formId) + '/workflow-steps', 'GET', undefined, signal), workflowStepCatalogueSchema),
+    async findWorkflowMembers(formId: string, query: string, selected: string, signal?: AbortSignal) {
+      const params = new URLSearchParams({ q: query.trim().slice(0, 120) })
+      if (/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u.test(selected)) params.set('selected', selected)
+      const { submissionAssigneesPageSchema } = await import('@wrongform/schema/inbox')
+      return json(send(resource('/forms', formId) + '/workflow-members?' + params, 'GET', undefined, signal),
+        submissionAssigneesPageSchema.pick({ items: true }))
+    },
     formWorkflows: (formId: string, cursor?: string | null, signal?: AbortSignal): Promise<WorkflowList> =>
       json(send(withCursor(formWorkflows(formId), cursor), 'GET', undefined, signal), workflowListSchema),
     formWorkflow: (formId: string, workflowId: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>
@@ -762,6 +769,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     startResponseWorkflow: (id: string, workflowId: string, key: string, signal?: AbortSignal) =>
       json(send(resource('/submissions', id) + '/workflow-runs', 'POST', { workflowId }, signal,
         { headers: { 'Idempotency-Key': key } }), workflowRunAcceptedSchema),
+    cancelWorkflowRun: (id: string, signal?: AbortSignal) =>
+      json(send(resource('/workflow-runs', id) + '/cancel', 'POST', {}, signal), workflowRunAcceptedSchema),
     async submission(id: string, eventsCursor?: string | null, signal?: AbortSignal): Promise<SubmissionDetail> {
       const { submissionDetailSchema } = await import('@wrongform/schema/inbox')
       return json(send(withCursor(resource('/submissions', id), eventsCursor), 'GET', undefined, signal), submissionDetailSchema)

@@ -398,6 +398,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: `apps/server/src/configured-server.ts`, `apps/server/src/services/workflow/{host,runs}.ts`
 - Kabul kriterleri: Yayımlanmış ve bağlı bir akış normal kurulum işçisinde çalışır. Yetkili kullanıcı kendi çalışma alanındaki yanıttan başlatır ve sonucu okur. Akışın yazdığı durum olayı yeni bir otomatik işlem zinciri açmaz.
 
+### P6-T03i — Çalıştırmayı yanıt kutusundan iptal et
+- [x] Durum
+- Bağımlılık: P6-T03h, P6-T04b
+- Referans: §2.5 ve ADR 0750
+- Dosyalar: çalışma API'si, işçi ve yanıt kutusu
+- Kabul kriterleri: Yayımlanmış izin geçerliyse yetkili kullanıcı iptal girebilir. Yinelenen veya geç kalan karar ve iş etkisiz kalır. İptal sonrası açık görev kapanır ve çalışma geçmişi korunur.
+
 ### P6-T04 — Görevler ve atama
 - [ ] Durum
 - Bağımlılık: P6-T03
@@ -501,6 +508,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Referans: §2.4, §2.11 ve ADR 0740
 - Dosyalar: `apps/server/src/services/workflow/{validation,definitions}.ts`, yönetimden yayın ve bütünleşme testi
 - Kabul kriterleri: Hatalı grafik ve ifade yayımlanamaz. Geçerli tanım eşzamanlı taslak değişikliğini ezmeden değişmez sürüme dönüşür. Yayın denetimi ekranda görünür.
+
+### P6-T09f — Üye, rol ve yanıt durumlarını etiketleriyle seç
+- [x] Durum
+- Bağımlılık: P6-T09e, P6-T04a
+- Referans: §2.3 ve ADR 0748
+- Dosyalar: akış kataloğu, SDK ve eklenti denetçileri
+- Kabul kriterleri: Etkin üye aranır ve görünen adıyla seçilir. Rol veya yanıt durumu görünen etiketten seçilebilir. Kaydet ve yeniden açınca seçim korunur. Başka kuruluşun üyeleri görünmez.
 
 ### P6-T10 — Simülasyon
 - [ ] Durum

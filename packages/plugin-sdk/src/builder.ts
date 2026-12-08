@@ -145,6 +145,10 @@ export interface WorkflowInspectorProps {
   readonly locale: string
   readonly steps: readonly WorkflowInspectorOption[]
   readonly fields: readonly WorkflowInspectorOption[]
+  readonly statuses?: readonly WorkflowInspectorOption[]
+  readonly roles?: readonly WorkflowInspectorOption[]
+  readonly members?: readonly WorkflowInspectorOption[]
+  readonly findMembers?: (query: string, selected: string, signal: AbortSignal) => Promise<readonly WorkflowInspectorOption[]>
   onChange(config: Readonly<Record<string, unknown>>): void
 }
 

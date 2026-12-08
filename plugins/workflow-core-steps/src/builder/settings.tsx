@@ -72,7 +72,7 @@ export const settings = {
     const { config } = props
     const mode = typeof config.mode === 'string' ? config.mode : 'quorum'
     return <>
-      <AssigneesField label={t('Approvers', 'Onaycılar')} value={config.assignees} change={value => edit('assignees', value)} t={t} />
+      <AssigneesField label={t('Approvers', 'Onaycılar')} value={config.assignees} change={value => edit('assignees', value)} t={t} directory={props} />
       <ChoiceField label={t('Approval policy', 'Onay kuralı')} value={mode}
         options={[choice('any', t('First decision', 'İlk karar')), choice('all', t('Everyone must approve', 'Herkes onaylamalı')),
           choice('quorum', t('Minimum approvals', 'En az onay sayısı'))]} change={value => edit('mode', value === 'quorum' ? { quorum: 2 } : value)} />
@@ -98,11 +98,11 @@ export const settings = {
       {sla(props.config, t, edit)}
     </>
   }),
-  task: inspector(({ config }, t, edit) => <>
-    <AssigneeField label={t('Assigned to', 'Atanacak kişi')} value={config.assignee} change={value => edit('assignee', value)} t={t} />
+  task: inspector((props, t, edit) => <>
+    <AssigneeField label={t('Assigned to', 'Atanacak kişi')} value={props.config.assignee} change={value => edit('assignee', value)} t={t} directory={props} />
     <Field label={t('Checklist', 'Kontrol listesi')} description={t('One item per line', 'Her satıra bir madde yazın')}>{control => {
       const language = t('en', 'tr')
-      const items: readonly unknown[] = Array.isArray(config.checklist) ? config.checklist : []
+      const items: readonly unknown[] = Array.isArray(props.config.checklist) ? props.config.checklist : []
       const text = items.map(item => string(object(item)[language] ?? object(item).en)).join('\n')
       return <Textarea {...control} key={text} defaultValue={text} onBlur={event => {
         if (event.currentTarget.value === text) return
@@ -110,12 +110,18 @@ export const settings = {
         edit('checklist', lines.map((line, index) => ({ ...object(items[index]), [language]: line })))
       }} />
     }}</Field>
-    {sla(config, t, edit)}
+    {sla(props.config, t, edit)}
   </>),
-  assign: inspector(({ config }, t, edit) =>
-    <AssigneeField label={t('Assigned to', 'Atanacak kişi')} value={config.assignee} change={value => edit('assignee', value)} t={t} />),
-  'set-status': inspector(({ config }, t, edit) =>
-    <TextField label={t('New response status', 'Yeni yanıt durumu')} value={config.status} change={value => edit('status', value)} />),
+  assign: inspector((props, t, edit) =>
+    <AssigneeField label={t('Assigned to', 'Atanacak kişi')} value={props.config.assignee} change={value => edit('assignee', value)} t={t} directory={props} />),
+  'set-status': inspector(({ config, statuses }, t, edit) => {
+    const label = t('New response status', 'Yeni yanıt durumu')
+    const selected = string(config.status)
+    if (!statuses) return <TextField label={label} value={selected} change={value => edit('status', value)} />
+    const options = selected && !statuses.some(status => status.value === selected)
+      ? [{ value: selected, label: selected }, ...statuses] : statuses
+    return <ChoiceField label={label} value={selected} options={options} change={value => edit('status', value)} />
+  }),
   'set-tags': inspector(({ config }, t, edit) => <>
     {['add', 'remove'].map(key => <Field key={key} label={key === 'add' ? t('Add tags', 'Eklenecek etiketler') : t('Remove tags', 'Kaldırılacak etiketler')}
       description={t('Separate tags with commas', 'Etiketleri virgülle ayırın')}>{control =>
@@ -125,11 +131,11 @@ export const settings = {
   </>),
   'set-values': inspector(({ config, fields }, t, edit) =>
     <ExpressionMap label={t('Field values', 'Alan değerleri')} value={config.values} change={value => edit('values', value)} options={fields} t={t} />),
-  notify: inspector(({ config }, t, edit) => <>
-    <TextField label={t('Delivery channel', 'Gönderim kanalı')} value={config.channel} change={value => edit('channel', value)} />
-    <TextField label={t('Message template', 'Mesaj şablonu')} value={config.template} change={value => edit('template', value)} />
-    <AssigneesField label={t('Recipients', 'Alıcılar')} value={config.recipients} change={value => edit('recipients', value)} t={t} />
-    <ToggleField label={t('Attach PDF', 'PDF ekle')} value={config.includePdf} change={value => edit('includePdf', value)} />
+  notify: inspector((props, t, edit) => <>
+    <TextField label={t('Delivery channel', 'Gönderim kanalı')} value={props.config.channel} change={value => edit('channel', value)} />
+    <TextField label={t('Message template', 'Mesaj şablonu')} value={props.config.template} change={value => edit('template', value)} />
+    <AssigneesField label={t('Recipients', 'Alıcılar')} value={props.config.recipients} change={value => edit('recipients', value)} t={t} directory={props} />
+    <ToggleField label={t('Attach PDF', 'PDF ekle')} value={props.config.includePdf} change={value => edit('includePdf', value)} />
   </>),
   'generate-document': inspector(({ config }, t, edit) =>
     <TextField label={t('Document template ID (optional)', 'Belge şablonu kimliği (isteğe bağlı)')} value={config.templateId}

@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { newId, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import {
-  responseWorkflowsSchema, workflowDefinitionSchema, workflowIdSchema, workflowNameSchema, workflowRunAcceptedSchema, workflowRunSummarySchema,
+  responseWorkflowsSchema, workflowDefinitionSchema, workflowIdSchema, workflowNameSchema, workflowRunAcceptedSchema, workflowRunIdSchema, workflowRunSummarySchema,
 } from '@wrongform/workflow-engine'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -11,8 +11,10 @@ import { requireFormPermission, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
+import { acceptWorkflowInput } from './dispatch.js'
 import { readWorkflowResponse } from './environment.js'
 import { canRunWorkflow } from './host.js'
+import { currentWorkflowRun } from './runtime.js'
 import { startWorkflowRun } from './triggers.js'
 
 const path = '/api/v1/submissions/{id}/workflow-runs'
@@ -53,8 +55,12 @@ export function createResponseWorkflowRoutes(kernel: TenantManagementKernel & Pi
       const result = await withScope(async (tx, scope) => {
         const { formId } = await readScopedResponse(tx, scope, submissionId)
         const rows = await tx.query(`
-          SELECT r.id, w.id AS "workflowId", w.name, r.workflow_version AS version, r.status, r.started_at AS "startedAt", r.completed_at AS "completedAt"
+          SELECT r.id, w.id AS "workflowId", w.name, r.workflow_version AS version, r.status, r.started_at AS "startedAt", r.completed_at AS "completedAt",
+            r.status IN ('running','waiting') AND COALESCE((v.definition #>> '{settings,allowCancel}')::boolean, false)
+              AND NOT EXISTS (SELECT 1 FROM core.workflow_run_inputs i
+                WHERE i.tenant_id = r.tenant_id AND i.run_id = r.id AND i.input_key = 'cancel') AS cancellable
           FROM core.workflow_runs r JOIN core.workflows w ON w.tenant_id = r.tenant_id AND w.id = r.workflow_id AND w.form_id = $3
+          JOIN core.workflow_versions v ON v.tenant_id = r.tenant_id AND v.workflow_id = r.workflow_id AND v.version = r.workflow_version
           WHERE r.tenant_id = $1 AND r.submission_id = $2
           ORDER BY r.started_at DESC, r.id DESC LIMIT 50
         `, [scope.tenantId, submissionId, formId])
@@ -87,5 +93,32 @@ export function createResponseWorkflowRoutes(kernel: TenantManagementKernel & Pi
         })
     })
     return jsonResponse(result, 202, noStore)
+  }), jsonBodyRoute({
+    path: '/api/v1/workflow-runs/{id}/cancel', method: 'post', operationId: 'cancelWorkflowRun',
+    summary: 'Cancel an active workflow run', authentication: 'required',
+    parameters: [{ in: 'path', name: 'id', required: true, schema: workflowRunIdSchema }],
+    body: v.strictObject({}), maxBodyBytes: 16,
+    responses: { 202: { description: 'Cancellation accepted', schema: workflowRunAcceptedSchema } },
+  }, async ({ request, params }) => {
+    const runId = workflowRunIdSchema.parse(params.id)
+    await withScope(async (tx, scope) => {
+      const { tenantId, actor, now } = scope
+      const [reference] = await tx.query(`
+        SELECT submission_id AS "submissionId" FROM core.workflow_runs WHERE tenant_id = $1 AND id = $2
+      `, [tenantId, runId])
+      if (typeof reference?.submissionId !== 'string') throw new WfError('workflow.run.not_found', 'The workflow run was not found')
+      await readScopedResponse(tx, scope, reference.submissionId)
+      const runScope = { tenantId, runId }
+      const run = await currentWorkflowRun(tx, runScope)
+      if (!run) {
+        const [current] = await tx.query('SELECT status FROM core.workflow_runs WHERE tenant_id = $1 AND id = $2', [tenantId, runId])
+        if (current?.status === 'cancelled') return
+        throw new WfError('conflict.workflow_run_closed', 'The workflow run has already finished')
+      }
+      if (!run.definition.settings.allowCancel) throw new WfError('conflict.workflow_cancel_disabled', 'The published workflow does not allow cancellation')
+      request.signal.throwIfAborted()
+      await acceptWorkflowInput(tx, runScope, 'cancel', { occurredAt: now.toISOString(), input: { kind: 'cancel', actor } })
+    })
+    return jsonResponse({ id: runId }, 202, noStore)
   })]
 }

@@ -180,7 +180,8 @@ try {
     await page.getByRole('option', { name: 'Set status', exact: true }).click()
     await palette.getByRole('button', { name: 'Add step', exact: true }).click()
     await page.getByRole('textbox', { name: 'Step name' }).fill('Mark reviewed')
-    await page.getByRole('textbox', { name: 'New response status' }).fill('in_review')
+    await page.getByRole('combobox', { name: 'New response status' }).click()
+    await page.getByRole('option', { name: 'In review', exact: true }).click()
     await page.getByRole('switch', { name: 'Show this step to the respondent' }).click()
     await page.getByRole('button', { name: 'Add connection', exact: true }).click()
     await page.getByRole('textbox', { name: 'Result', exact: true }).fill('done')
@@ -191,7 +192,7 @@ try {
     await expect(page.getByRole('textbox', { name: 'Workflow name' })).toHaveValue('Expense review')
     await expect(page.getByRole('switch', { name: 'Show progress to the respondent' })).toBeChecked()
     await page.getByRole('button', { name: /Mark reviewed/u }).click()
-    await expect(page.getByRole('textbox', { name: 'New response status' })).toHaveValue('in_review')
+    await expect(page.getByRole('combobox', { name: 'New response status' })).toHaveText('In review')
     await expect(page.getByRole('switch', { name: 'Show this step to the respondent' })).toBeChecked()
     await expect(page.getByRole('textbox', { name: 'Result', exact: true })).toHaveValue('done')
     await expect(page.getByRole('textbox', { name: 'Condition (optional)', exact: true })).toHaveValue('true')
@@ -239,20 +240,42 @@ try {
     const updated = await (await page.request.get(new URL(responsePath, origin).href)).json()
     expect(updated.status).toBe('in_review')
     step = 'complete an approval task from the response inbox'
-    const approval = await post(formPath + '/workflows', { name: 'Team approval' })
-    const approvalPath = formPath + '/workflows/' + approval.id
-    const approvalRead = await page.request.get(new URL(approvalPath, origin).href)
-    const savedApproval = await page.request.put(new URL(approvalPath, origin).href, {
-      headers: { 'X-WF-CSRF': csrf, 'If-Match': approvalRead.headers().etag },
-      data: { name: approval.name, draft: { ...approval.draft, start: 'st_approval', steps: {
-        st_approval: { id: 'st_approval', type: 'workflow-core-steps/approval', name: { en: 'Approve request' },
-          config: { assignees: [{ kind: 'user', userId: profile.user.id }], mode: 'any', requireComment: 'never', allowDelegate: false },
-          transitions: [{ on: '*', to: '$end' }] },
-      } } },
-    })
-    expect(savedApproval.status()).toBe(200)
-    await post(approvalPath + '/publish', {}, { 'If-Match': savedApproval.headers().etag })
-    await page.getByRole('button', { name: 'Refresh runs', exact: true }).click()
+    await page.goto(new URL('/admin/forms/' + form.id + '/workflows', origin).href)
+    step = 'create the approval workflow'
+    await page.getByRole('button', { name: 'New workflow', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Workflow name' }).fill('Team approval')
+    await page.getByRole('button', { name: 'Create draft', exact: true }).click()
+    await page.getByRole('link', { name: 'Team approval, Draft', exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Add step', exact: true }).click()
+    await palette.getByRole('combobox', { name: 'Step type' }).click()
+    step = 'select the Approval step'
+    await page.getByRole('option', { name: 'Approval', exact: true }).click()
+    await palette.getByRole('button', { name: 'Add step', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Step name' }).fill('Approve request')
+    step = 'choose the approval recipient kind'
+    await page.getByRole('combobox', { name: 'Recipient 1', exact: true }).click()
+    await page.getByRole('option', { name: 'Organization user', exact: true }).click()
+    step = 'find an eligible member by name'
+    const member = page.getByRole('combobox', { name: 'Member', exact: true })
+    await page.getByRole('textbox', { name: 'Search members', exact: true }).fill('Packag')
+    await member.click()
+    await page.getByRole('option', { name: 'Packaging test', exact: true }).click()
+    step = 'save the approval workflow'
+    await page.getByRole('button', { name: 'Add connection', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Result', exact: true }).fill('*')
+    await page.getByRole('button', { name: 'Save changes', exact: true }).click()
+    await page.getByText('Draft saved', { exact: true }).waitFor()
+    await page.reload()
+    await page.getByRole('button', { name: /Approve request/u }).click()
+    step = 'restore the saved approver name after reload'
+    await expect(member).toHaveText('Packaging test')
+    step = 'publish the approved configuration'
+    await page.getByRole('button', { name: 'Publish workflow', exact: true }).click()
+    await page.getByText('Version 1 published', { exact: true }).waitFor()
+    await page.goto(new URL('/admin/forms/' + form.id + '/submissions', origin).href)
+    await page.getByRole('button', { name: 'Response ' + receipt.number, exact: true }).click()
+    await page.getByRole('tab', { name: 'Workflows', exact: true }).click()
+    step = 'launch the approval workflow'
     await page.getByRole('combobox', { name: 'Choose a workflow' }).click()
     await page.getByRole('option', { name: 'Team approval', exact: true }).click()
     await page.getByRole('button', { name: 'Start workflow', exact: true }).click()
@@ -260,6 +283,7 @@ try {
       const tasks = await page.request.get(new URL('/api/v1/tasks?mine=true&status=open', origin).href)
       return tasks.ok() ? (await tasks.json()).items.length : tasks.status()
     }, { timeout: 15_000 }).toBe(1)
+    step = 'complete the member task'
     await page.getByRole('tab', { name: 'My tasks', exact: true }).click()
     await page.getByRole('heading', { name: 'Approve request', exact: true }).waitFor()
     await page.getByRole('combobox', { name: 'Decision', exact: true }).click()
@@ -270,6 +294,25 @@ try {
       const result = await page.request.get(new URL(responsePath + '/workflow-runs', origin).href)
       return result.ok() ? (await result.json()).runs.find(run => run.name === 'Team approval')?.status : result.status()
     }, { timeout: 15_000 }).toBe('completed')
+    step = 'cancel a waiting approval after explicit confirmation'
+    await page.getByRole('tab', { name: 'Workflows', exact: true }).click()
+    await page.getByRole('combobox', { name: 'Choose a workflow' }).click()
+    await page.getByRole('option', { name: 'Team approval', exact: true }).click()
+    await page.getByRole('button', { name: 'Start workflow', exact: true }).click()
+    await expect.poll(async () => {
+      const result = await page.request.get(new URL(responsePath + '/workflow-runs', origin).href)
+      return result.ok() ? (await result.json()).runs[0]?.status : result.status()
+    }, { timeout: 15_000 }).toBe('waiting')
+    await page.getByRole('button', { name: 'Refresh runs', exact: true }).click()
+    await page.getByRole('button', { name: 'Cancel run', exact: true }).click()
+    const cancellation = page.getByRole('dialog', { name: 'Cancel Team approval?', exact: true })
+    await cancellation.getByRole('button', { name: 'Cancel run', exact: true }).click()
+    await expect.poll(async () => {
+      const result = await page.request.get(new URL(responsePath + '/workflow-runs', origin).href)
+      return result.ok() ? (await result.json()).runs[0]?.status : result.status()
+    }, { timeout: 15_000 }).toBe('cancelled')
+    await page.getByRole('button', { name: 'Refresh runs', exact: true }).click()
+    await page.getByText('Cancelled', { exact: true }).waitFor()
     await page.goto(new URL(platformPath, origin).href)
     await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
   }

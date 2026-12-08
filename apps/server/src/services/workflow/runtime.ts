@@ -113,6 +113,7 @@ export function createWorkflowRuntime({ outbox, registries, assign, invoke, now 
         })
         return
       }
+      if (await resultAlreadyQueued(tx, scope, 'cancel')) return
       const token = workflowWorkToken(work, current.state)
       if (!token) return
       const step = current.definition.steps[token.stepId]

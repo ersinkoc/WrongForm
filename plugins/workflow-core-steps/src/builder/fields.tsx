@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button, Field, Input, MultiSelect, Select, Switch, Textarea } from '@wrongform/ui'
-import type { WorkflowInspectorOption } from '@wrongform/plugin-sdk/client'
+import type { WorkflowInspectorOption, WorkflowInspectorProps } from '@wrongform/plugin-sdk/client'
 
 export type Config = Readonly<Record<string, unknown>>
 export type Translate = (en: string, tr: string) => string
@@ -57,7 +57,44 @@ export function ToggleField({ label, value, change }: ValueField) {
   }</Field>
 }
 
-export function AssigneeField({ label, value, change, t }: ValueField & { readonly t: Translate }) {
+type Directory = Pick<WorkflowInspectorProps, 'findMembers' | 'members' | 'roles'>
+type AssigneeProps = ValueField & { readonly t: Translate; readonly directory?: Directory }
+
+function MemberField({ value, change, t, find, members }: Omit<ValueField, 'label'> & {
+  readonly t: Translate; readonly find: NonNullable<Directory['findMembers']>; readonly members: Directory['members']
+}) {
+  const selected = string(value)
+  const [query, search] = useState('')
+  const [entries, setEntries] = useState<readonly WorkflowInspectorOption[]>(members ?? [])
+  const [failed, setFailed] = useState(false)
+  const [attempt, retry] = useState(0)
+  useEffect(() => {
+    let current = true
+    const timer = setTimeout(() => {
+      void find(query, selected, AbortSignal.timeout(6_000)).then(result => {
+        if (!current) return
+        setEntries(result)
+        setFailed(false)
+      }, () => {
+        if (current) setFailed(true)
+      })
+    }, query ? 180 : 0)
+    return () => { clearTimeout(timer); current = false }
+  }, [find, query, selected, attempt])
+  const options = selected && !entries.some(entry => entry.value === selected)
+    ? [{ value: selected, label: t('Current member', 'Seçili üye') }, ...entries] : entries
+  return <div className="grid gap-2 sm:grid-cols-2">
+    <Field label={t('Search members', 'Üye ara')}>{control => <Input {...control} value={query} maxLength={120}
+      onChange={event => search(event.currentTarget.value)} />}</Field>
+    <ChoiceField label={t('Member', 'Üye')} value={selected} options={options} change={change}
+      placeholder={t('Choose a member', 'Üye seç')} />
+    {failed && <Button variant="secondary" className="justify-self-start" onClick={() => retry(value => value + 1)}>
+      {t('Retry member search', 'Üye aramasını yinele')}
+    </Button>}
+  </div>
+}
+
+export function AssigneeField({ label, value, change, t, directory }: AssigneeProps) {
   const valueRecord = object(value)
   const kind = string(valueRecord.kind) || 'submitter'
   const options = [
@@ -77,8 +114,18 @@ export function AssigneeField({ label, value, change, t }: ValueField & { readon
       const details = Object.fromEntries((fields[key] ?? []).map(([field]) => [field, '']))
       change({ kind: key, ...details, ...(key === 'role' && { mode: 'shared' }) })
     }} />
-    {(fields[kind] ?? []).map(([key, text]) => <TextField key={key} label={text} value={valueRecord[key]}
-      change={next => change({ ...valueRecord, [key]: next })} />)}
+    {(fields[kind] ?? []).map(([key, text]) => {
+      const onChange = (next: unknown) => change({ ...valueRecord, [key]: next })
+      if (key === 'userId' && directory?.findMembers) return <MemberField key={key} value={valueRecord[key]}
+        change={onChange} t={t} find={directory.findMembers} members={directory.members} />
+      if (key === 'roleKey' && directory?.roles) {
+        const selected = string(valueRecord[key])
+        const roles = selected && !directory.roles.some(role => role.value === selected)
+          ? [{ value: selected, label: selected }, ...directory.roles] : directory.roles
+        return <ChoiceField key={key} label={t('Role', 'Rol')} value={selected} options={roles} change={onChange} />
+      }
+      return <TextField key={key} label={text} value={valueRecord[key]} change={onChange} />
+    })}
     {kind === 'role' && <ChoiceField label={t('Role assignment', 'Rol ataması')} value={valueRecord.mode}
       options={[{ value: 'shared', label: t('Anyone in the role', 'Roldeki herhangi biri') },
         { value: 'each', label: t('Everyone in the role', 'Roldeki herkes') }]}
@@ -86,12 +133,12 @@ export function AssigneeField({ label, value, change, t }: ValueField & { readon
   </div>
 }
 
-export function AssigneesField({ label, value, change, t }: ValueField & { readonly t: Translate }) {
+export function AssigneesField({ label, value, change, t, directory }: AssigneeProps) {
   const entries: readonly unknown[] = Array.isArray(value) ? value : []
   return <fieldset className="grid gap-3 rounded-xl border border-[var(--wf-border)] p-3">
     <legend className="px-1 text-sm font-medium">{label}</legend>
     {entries.map((assignee, index) => <div key={index} className="grid gap-2">
-      <AssigneeField label={t('Recipient', 'Alıcı') + ' ' + (index + 1)} value={assignee} t={t}
+      <AssigneeField label={t('Recipient', 'Alıcı') + ' ' + (index + 1)} value={assignee} t={t} {...(directory && { directory })}
         change={next => change(entries.map((entry, position) => position === index ? next : entry))} />
       {entries.length > 1 && <Button variant="ghost" className="justify-self-start" onClick={() => change(entries.filter((_, position) => position !== index))}>
         {t('Remove recipient', 'Alıcıyı kaldır')}

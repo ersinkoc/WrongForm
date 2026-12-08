@@ -714,10 +714,11 @@ Platform kullanım raporu `{ period, total, items, nextCursor }` döndürür. Ay
 | --- | --- |
 | `GET/POST /api/v1/forms/:id/workflows` | `workflows:manage` |
 | `GET /api/v1/forms/:id/workflow-steps` | `workflows:manage` |
+| `GET /api/v1/forms/:id/workflow-members` | `workflows:manage` |
 | `GET/PUT/DELETE /api/v1/forms/:id/workflows/:wid`, `POST /api/v1/forms/:id/workflows/:wid/publish` | `workflows:manage` |
 | `GET/POST /api/v1/submissions/:id/workflow-runs` | `submissions:read` ve `workflows:manage` |
 | `GET /api/v1/workflow-runs?submissionId=` , `GET /workflow-runs/:id` | `submissions:read` |
-| `POST /api/v1/workflow-runs/:id/cancel` | `workflows:manage` |
+| `POST /api/v1/workflow-runs/:id/cancel` | `submissions:read` ve `workflows:manage` |
 | `GET /api/v1/tasks?mine=true&status=open` | Etkin görev sahibi ve yanıta okuma izni |
 | `POST /api/v1/tasks/:id/complete` | Etkin görev sahibi ve yanıta okuma izni |
 | `POST /api/v1/tasks/:id/reassign` | `workflows:manage` veya görev sahibi (izin verilmişse) |
@@ -730,6 +731,10 @@ Akış koleksiyonu cursor ile sayfalanır. POST yalnız ad alır ve boş taslağ
 Yanıtın akış sekmesi son 50 çalıştırmayı ve başlatılabilir elle çalıştırma seçeneklerini döndürür. POST `{ workflowId }` alır, `Idempotency-Key` destekler ve aynı kuruluş ve çalışma alanındaki uygun yayın için 202 ile `{ id }` döndürür. Bkz. [ADR 0745](../adr/0745-configured-workflow-runtime.md).
 
 Görev listesi son 50 açık üye görevini verir ve isteğe bağlı `submissionId` filtresini kabul eder. Karar isteği `{ decision, comment? }` ile 204 döndürür; karar veya yorum kuralı ihlalinde 422 verir. Kapanan adım yeni karar kabul etmez. Yanıt alanı düzenleme desteği ayrı görevde bağlanır. Bkz. [ADR 0747](../adr/0747-workflow-member-decisions.md).
+
+Akış kataloğu adım ve alanlara ek olarak rol adlarını ve güncel form durumlarını verir. Üye araması `q` ve isteğe bağlı `selected` alır, yanıta erişebilen etkin üyelerin adlarını ve kimliklerini döndürür. Bkz. [ADR 0748](../adr/0748-workflow-authoring-directory.md).
+
+Çalıştırma iptali 202 ile çalışma kimliğini döndürür; yayın iptale izin vermiyorsa 409 verir. Aynı çalıştırmaya ikinci iptal yeni girdi oluşturmaz. Bkz. [ADR 0750](../adr/0750-workflow-run-cancellation.md).
 
 ### 4.10 Analitik (Faz 8)
 
