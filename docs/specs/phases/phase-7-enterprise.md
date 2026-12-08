@@ -1166,6 +1166,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: kurulum bölüm hazırlama komutları, çekirdek ilerleme kaydı ve PostgreSQL testi
 - Kabul kriterleri: Etkin tablo normal şekilde okunur ve yazılır. Ekleme, güncelleme ve kaldırma gölgeye aynı işlemde yansır. Eski kayıtlar kalıcı imleçten güvenle kopyalanabilir. İzinsiz uygulama rolü gölge tabloya erişemez.
 
+### P7-T11da — Yanıt olayı gölgesini ve canlı yansıtmayı kur
+- [ ] Durum
+- Bağımlılık: P7-T11b, P7-T11c
+- Referans: §2.7, 03 §12, ADR 0925
+- Dosyalar: çekirdek ilerleme kaydı, gölge hazırlama komutu ve gerçek PostgreSQL testi
+- Kabul kriterleri: İşletmeci hazırlığı bir kez kurar. Yeni ve değişen olaylar gölgeye aynı işlemde yazılır. Geri alınan işlem iki tabloda da kalmaz. Eski olaylar ilk hazırlıkta etkin tabloda kalır. Uygulama rolü gölgeyi doğrudan okuyamaz.
+
 ### P7-T12 — Read replica
 - [ ] Durum
 - Bağımlılık: P7-T11

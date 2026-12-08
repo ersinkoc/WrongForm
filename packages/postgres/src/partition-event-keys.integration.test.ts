@@ -8,7 +8,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills legacy event identities while mirroring new event writes transactionally', { timeout: 25_000 }, async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills event identities and mirrors live writes to a private partitioned copy', { timeout: 35_000 }, async () => {
   await withTestDatabase(async ({ pool, url }) => {
     await runCoreMigrations(pool)
     const { database, tenantId, formId } = await seedRealtimeForm(pool, Buffer.alloc(32, 219))
@@ -61,6 +61,37 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills legacy event
       expect(location).toEqual([{ id: first }, { id: second }])
       await database.withPlatform('migrations', tx => tx.query('DELETE FROM core.submission_events WHERE tenant_id = $1 AND id = $2', [tenantId, live]))
       expect(await keys()).toEqual([{ id: legacy }])
+      const prepare = () => runInstallationCli(['partitions', 'prepare-submission-events', '--database-url-file', file])
+      const prepared = await prepare()
+      expect(prepared.code, prepared.stderr).toBe(0)
+      expect(JSON.parse(prepared.stdout)).toEqual({ prepared: true, state: 'prepared' })
+      const unchanged = await prepare()
+      expect(unchanged.code, unchanged.stderr).toBe(0)
+      expect(JSON.parse(unchanged.stdout)).toEqual({ prepared: false, state: 'prepared' })
+      const shadow = () => pool.query('SELECT id, data FROM core.submission_events_next WHERE tenant_id = $1 ORDER BY id', [tenantId])
+      expect(await shadow()).toEqual([])
+      await expect(database.withTenant(tenantId, tx => tx.query('SELECT id FROM core.submission_events_next WHERE tenant_id = $1', [tenantId])))
+        .rejects.toMatchObject({ code: '42501' })
+      await database.withTenant(tenantId, tx => create(tx, live))
+      expect(await shadow()).toEqual([{ id: live, data: {} }])
+      await expect(database.withTenant(tenantId, async tx => {
+        await create(tx, aborted)
+        throw new Error('Cancel the mirrored event')
+      })).rejects.toThrow('Cancel the mirrored event')
+      expect(await shadow()).toEqual([{ id: live, data: {} }])
+      await database.withPlatform('migrations', tx => tx.query(
+        'UPDATE core.submission_events SET data = $3::jsonb WHERE tenant_id = $1 AND id = $2', [tenantId, live, { detail: 'Updated' }]))
+      expect(await shadow()).toEqual([{ id: live, data: { detail: 'Updated' } }])
+      await database.withPlatform('migrations', tx => tx.query('DELETE FROM core.submission_events WHERE tenant_id = $1 AND id = $2', [tenantId, live]))
+      expect(await shadow()).toEqual([])
+      expect(await pool.query('SELECT id FROM core.submission_events WHERE tenant_id = $1', [tenantId])).toEqual([{ id: legacy }])
+      const historical = newId('evt')
+      await database.withTenant(tenantId, tx => tx.query(`
+        INSERT INTO core.submission_events (id, tenant_id, submission_id, type, actor, created_at)
+        VALUES ($1,$2,$3,'fixture.historical','{}',TIMESTAMPTZ '2001-01-01 00:00:00Z')
+      `, [historical, tenantId, submissionId]))
+      expect(await pool.query(`SELECT c.relname AS partition FROM core.submission_events_next e JOIN pg_class c ON c.oid = e.tableoid
+        WHERE e.tenant_id = $1 AND e.id = $2`, [tenantId, historical])).toEqual([{ partition: 'submission_events_next_other' }])
     } finally { await rm(directory, { recursive: true, force: true }) }
   })
 })

@@ -15,6 +15,7 @@ import { normalizeBackupConnection } from './cli/backup/postgres.js'
 import { restoreBackup } from './cli/backup/restore.js'
 import { verifyBackup } from './cli/backup/verify.js'
 import { backfillPartitionEventKeys, partitionEventCursor } from './cli/partition-event-keys.js'
+import { prepareSubmissionEventShadow } from './cli/partition-event-shadow.js'
 import { inspectPartitionTargets } from './cli/partition-inspect.js'
 import { rotateResponseKey } from './cli/response-key-rotation.js'
 import { firstPartyCorePackages } from './core-packages.js'
@@ -233,6 +234,17 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       const result = await withDatabase(driver, file,
         pool => platformDatabase(pool).withPlatform('migrations', tx => backfillPartitionEventKeys(tx, limit, after)),
         error => installationFailure('Could not backfill submission event keys', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('prepare-submission-events')
+    .describe('Prepare a private partitioned copy of submission events and mirror new writes')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .action(async ({ options }) => {
+      const parsed = connectionOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('A database URL file is required', 'INVALID_OPTIONS')
+      const result = await withDatabase(driver, parsed.data['database-url-file'],
+        pool => platformDatabase(pool).withPlatform('migrations', prepareSubmissionEventShadow),
+        error => installationFailure('Could not prepare submission event partitions', error))
       stdout.write(JSON.stringify(result) + '\n')
     })
   cli.command('plugins').describe('Inspect the plugin installation inventory')

@@ -12,4 +12,4 @@ Kurulum komutu özel bir gölge tablo ve işlemsel ilerleme kaydı hazırlar. Me
 
 ## Sonuçlar
 
-Gölge tablo uygulama rolüne doğrudan açılmaz ve saklama davranışı etkin tabloyla birlikte ilerler. Geçici varsayılan bölümde satır varken tablo geçişi yapılamaz. Bu adım etkin tablonun adını veya okuma yolunu değiştirmez.
+Gölge tablo uygulama rolüne doğrudan açılmaz. Kopyalama sırasında etkin tablonun yabancı anahtarı ve kimlik dizini kaynak yazımları denetler. Geçici varsayılan bölümde satır varken tablo geçişi yapılamaz. Bu adım etkin tablonun adını veya okuma yolunu değiştirmez.

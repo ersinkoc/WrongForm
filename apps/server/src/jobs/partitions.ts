@@ -12,6 +12,16 @@ function monthStart(now: Date, offset: number) {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1)).toISOString()
 }
 
+export async function protectPartition(tx: SqlExecutor, table: string) {
+  const relation = 'core.' + v.string().regex(/^[a-z][a-z0-9_]{0,62}$/u).parse(table)
+  await tx.query(`REVOKE ALL ON TABLE ${relation} FROM PUBLIC, wrongform_app`)
+  await tx.query(`ALTER TABLE ${relation} ENABLE ROW LEVEL SECURITY`)
+  await tx.query(`ALTER TABLE ${relation} FORCE ROW LEVEL SECURITY`)
+  await tx.query(`CREATE POLICY tenant_isolation ON ${relation}
+    USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), ''))
+    WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), ''))`)
+}
+
 async function prepareTable(tx: SqlExecutor, { table, column }: Target, now: Date) {
   const [record] = await tx.query(`
     SELECT c.oid::text AS oid, c.relrowsecurity AND c.relforcerowsecurity AND p.partstrat = 'r'
@@ -51,12 +61,7 @@ async function prepareTable(tx: SqlExecutor, { table, column }: Target, now: Dat
     // The table and column come from partitionTargets. Bounds are generated UTC timestamps.
     await tx.query(`CREATE TABLE core.${child} (LIKE core.${table} INCLUDING DEFAULTS INCLUDING CONSTRAINTS
       INCLUDING GENERATED INCLUDING STORAGE, CHECK (${column} >= TIMESTAMPTZ '${start}' AND ${column} < TIMESTAMPTZ '${end}'))`)
-    await tx.query(`REVOKE ALL ON TABLE core.${child} FROM PUBLIC, wrongform_app`)
-    await tx.query(`ALTER TABLE core.${child} ENABLE ROW LEVEL SECURITY`)
-    await tx.query(`ALTER TABLE core.${child} FORCE ROW LEVEL SECURITY`)
-    await tx.query(`CREATE POLICY tenant_isolation ON core.${child}
-      USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), ''))
-      WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), ''))`)
+    await protectPartition(tx, child)
     await tx.query(`ALTER TABLE core.${table} ATTACH PARTITION core.${child} FOR VALUES FROM ('${start}') TO ('${end}')`)
     created += 1
   }

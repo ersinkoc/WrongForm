@@ -212,6 +212,7 @@ const coreFiles = [
   '0143_tenant_session_activity.sql',
   '0144_encrypted_respondent_drafts.sql',
   '0145_submission_event_keys.sql',
+  '0146_submission_event_partition_state.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

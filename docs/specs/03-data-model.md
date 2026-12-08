@@ -838,3 +838,5 @@ core.notifications (                   -- Faz 6, uygulama içi bildirimler
 Bakım işçisi yalnız doğrulanan bölümlenmiş tablonun mevcut UTC ayını ve sonraki üç ayını hazırlar. Aylık alt tablolar zorunlu RLS ile korunur. Uygulama alt tabloya doğrudan erişim izni almaz. Varsayılan bölümü olan veya farklı zaman sütunuyla bölümlenen tabloda bakım işlem yapmaz. Bkz. [ADR 0922](../adr/0922-monthly-partition-maintenance.md).
 
 Yanıt olayının bölümden bağımsız benzersiz kimliği `core.submission_event_keys (id PK, tenant_id, created_at)` içinde korunur. Canlı olay yazımları aynı işlemde dizine yansır. Kurulum operatörü eski kayıtları `wrongform partitions backfill-event-keys --database-url-file <yol> [--limit <sayı>] [--after <kimlik>]` ile hazırlayabilir. Bkz. [ADR 0923](../adr/0923-submission-event-identity.md).
+
+`wrongform partitions prepare-submission-events --database-url-file <yol>` yanıt olayları için özel gölge tabloyu kurar. Etkin tablonun yeni yazımları aynı işlemde gölgeye yansır. `core.submission_event_partition_state` hazırlığın iki tablo kimliğini ve kopyalama konumunu saklar. Bkz. [ADR 0925](../adr/0925-online-submission-event-copy.md).
