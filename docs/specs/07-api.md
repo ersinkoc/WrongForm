@@ -14,6 +14,8 @@ Realtime bağlantısı yapılandırılan public URL'nin origin'iyle ve etkin kur
 
 Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtarının tenant'ı. Kullanıcı birden çok tenant'a üyeyse `POST /api/v1/session/switch-tenant` ile değiştirir.
 
+OIDC oturumunda `/api/v1/me` yalnız giriş yapılan kuruluşun üyeliğini döndürür. `POST /api/v1/session/switch-tenant` başka kuruluşu reddeder. TOTP ve passkey hesap yönetimi genel girişle açılır. OIDC oturumunda önceden kayıtlı TOTP ikinci faktör olarak kullanılabilir.
+
 `/api/v1/plugins/<pluginId>/...` rotaları hazır eklentilerin güncel kayıtlarından çözülür. `admin` ve `apiKey` rotaları belirtilen kimlik türünün etkin tenant'ını gerektirir. `public` rotalar anonim istekte platform kapsamında çalışır. Bir tenant çözüldüğünde eklentinin o tenant'ta etkin olması gerekir. `permission` belirtilirse doğrulanmış tenant üyeliğinden veya API anahtarından çözülmüş tenant izni aranır. Tenant'ta kapalı eklenti 404 döner. Eklenti yanıtları önbelleğe alınmaz. `HEAD` için aynı yoldaki açık `HEAD` kaydı, yoksa `GET` kaydı kullanılır.
 
 ## 2. Ortak kurallar

@@ -25,7 +25,7 @@ export function createSessionManagementRoutes({ sessions, resolvePermissions }: 
       const profile = await sessions.profile(session.userId)
       if (!profile) throw new WfError('auth.unauthenticated', 'Authentication is required')
       const { tenantId } = session
-      let { memberships } = profile
+      let memberships = session.primaryMethod === 'oidc' ? profile.memberships.filter(membership => membership.tenantId === tenantId) : profile.memberships
       let permissions: PermissionSet | null = null
       if (tenantId && memberships.some(membership => membership.tenantId === tenantId)) {
         try {

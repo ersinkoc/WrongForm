@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
-import { createIdentitySessions, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createIdentitySessions, createIdentityTotp, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
 import type { DatabasePool, PermissionSet } from '@wrongform/kernel'
 import { createHttpApp, createSessionManagementRoutes, sessionCookies } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
-import { identityDatabase } from './identity-test-fixture.js'
+import { authenticatorCode, identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const databaseTests = process.env.WRONGFORM_DATABASE_TESTS === '1'
@@ -245,5 +245,69 @@ test.runIf(databaseTests)('serializes independent identity writes and rolls back
     expect(audit.map(record => record.seq)).toEqual([1, 2, 3, 4, 5])
     expect(audit.map(record => record.subject_id).sort()).toEqual(active.map(session => session.id).sort())
     expect(await Promise.all(active.map(session => sessions.verify(session.token)))).toEqual(active.map(() => null))
+  })
+}, 20_000)
+
+test.runIf(databaseTests)('limits an OIDC session to one active tenant and a current provider revision', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const userId = await addUser(pool)
+    const providerId = newId('oid')
+    const first = newId('tnt')
+    const second = newId('tnt')
+    await pool.query(`INSERT INTO core.plans (id, name, limits) VALUES ('oidc-scope', 'OIDC Scope', '{}')`)
+    for (const [slug, tenantId] of Object.entries({ first, second })) {
+      const roleId = newId('rol')
+      await pool.query(`INSERT INTO core.tenants (id, slug, name, status, plan_id) VALUES ($1, $2, $2, 'active', 'oidc-scope')`, [tenantId, slug])
+      await pool.query(`INSERT INTO core.roles (id, tenant_id, key, name, permissions) VALUES ($1, $2, 'viewer', 'Viewer', '{}')`, [roleId, tenantId])
+      await pool.query(`INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status) VALUES ($1, $2, $3, $4, 'active')`,
+        [newId('mem'), tenantId, userId, roleId])
+    }
+    await pool.query(`INSERT INTO core.oidc_providers (id, tenant_id, name, issuer, client_id, scopes, trusted_origins, claim_mapping, enabled)
+      VALUES ($1, $2, 'SSO', 'https://identity.example.test/', 'wrongform', '{}', '{}', '{}', true)`, [providerId, first])
+    const database = identityDatabase(pool)
+    const sessions = createIdentitySessions(database, { masterKey })
+    const issue = (tenantId: string, revision = '1') => database.withPlatform('identity', tx => sessions.issueAfterOidc(tx, userId, {
+      tenantId, providerId, providerRevision: revision,
+    }, {}))
+    await expect(issue(second)).rejects.toMatchObject({ code: 'auth.unauthenticated' })
+    const scoped = await issue(first)
+    expect(await sessions.verify(scoped.token)).toMatchObject({ tenantId: first, primaryMethod: 'oidc', mfaPending: false })
+    await expect(sessions.switchTenant(scoped, second)).rejects.toMatchObject({ code: 'auth.forbidden' })
+    await expect(sessions.switchTenant(scoped, first)).resolves.toBeUndefined()
+    expect(await sessions.totpStatus(scoped.token)).toBeNull()
+    const totp = createIdentityTotp(database, { masterKey, secretKeys: new SecretKeyRing(1, [{ version: 1, key: masterKey }]) })
+    await expect(totp.setup(scoped)).rejects.toMatchObject({ code: 'auth.unauthenticated' })
+    const app = createHttpApp({
+      version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+      routes: createSessionManagementRoutes({ sessions, resolvePermissions: async () => ({ tenant: new Set(), workspaces: new Map() }) }),
+    })
+    const response = await app.fetch(new Request('https://forms.example.test/api/v1/me', {
+      headers: { cookie: sessionCookies(scoped).map(value => value.split(';', 1)[0]).join('; ') },
+    }))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ activeTenantId: first, memberships: [{ tenantId: first }] })
+    await pool.query('UPDATE core.memberships SET status = $3 WHERE tenant_id = $1 AND user_id = $2', [first, userId, 'removed'])
+    await expect(sessions.verify(scoped.token)).resolves.toBeNull()
+    await pool.query('UPDATE core.memberships SET status = $3 WHERE tenant_id = $1 AND user_id = $2', [first, userId, 'active'])
+    await pool.query('UPDATE core.oidc_providers SET revision = 2 WHERE tenant_id = $1 AND id = $2', [first, providerId])
+    await expect(sessions.verify(scoped.token)).resolves.toBeNull()
+    await expect(issue(first)).rejects.toMatchObject({ code: 'auth.unauthenticated' })
+    const replacement = await issue(first, '2')
+    await pool.query("UPDATE core.tenants SET status = 'suspended' WHERE id = $1", [first])
+    await expect(sessions.verify(replacement.token)).resolves.toBeNull()
+    const local = await sessions.issue(userId, { method: 'password', mfaSatisfied: false })
+    await expect(sessions.switchTenant(local, second)).resolves.toBeUndefined()
+    await pool.query("UPDATE core.tenants SET status = 'active' WHERE id = $1", [first])
+    const setup = await totp.setup(local)
+    const enrolled = await totp.confirm(local, authenticatorCode(setup.secret, Math.floor(Date.now() / 30_000)))
+    const code = enrolled.recoveryCodes[0] ?? expect.unreachable('Expected a recovery code')
+    const pending = await issue(first, '2')
+    expect(pending).toMatchObject({ tenantId: first, primaryMethod: 'oidc', mfaPending: true })
+    const rotated = await totp.verify(pending, pending.id, code)
+    await expect(sessions.verify(pending.token)).resolves.toBeNull()
+    await expect(sessions.verify(rotated.token)).resolves.toMatchObject({ tenantId: first, primaryMethod: 'oidc', mfaPending: false })
+    const remove = totp.remove ?? expect.unreachable('Expected TOTP removal support')
+    await expect(remove(rotated, '123456')).rejects.toMatchObject({ code: 'auth.unauthenticated' })
   })
 }, 20_000)

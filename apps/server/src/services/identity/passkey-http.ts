@@ -42,7 +42,7 @@ export function createPasskeyManagementRoutes({ database, kernel, sessions, publ
 
   async function requireAccount(token: string | undefined) {
     const account = token ? await sessions.verify(token) : null
-    if (!account || account.mfaPending) throw new WfError('auth.unauthenticated', 'Authentication is required')
+    if (!account || account.mfaPending || account.primaryMethod === 'oidc') throw new WfError('auth.unauthenticated', 'Authentication is required')
     return account
   }
 

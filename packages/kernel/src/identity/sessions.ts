@@ -7,12 +7,13 @@ import type { AccountProfile } from './account-profile.js'
 import { writeIdentityAudit } from './audit.js'
 import type { LoginMethod } from './audit.js'
 import { createSessionTokens } from './session-tokens.js'
+import { activeOidcSessionScope } from './oidc-session-scope.js'
 import { hasActiveTotp } from './session-policy.js'
 
 export const sessionTtlSchema = v.number().int().positive().max(Number.MAX_SAFE_INTEGER)
 const sessionRow = v.strictObject({
   id: v.string(), user_id: v.string(), active_tenant_id: v.string().nullable(),
-  primary_method: v.enum(['password', 'magic-link', 'passkey']).nullable(),
+  primary_method: v.enum(['password', 'magic-link', 'passkey', 'oidc']).nullable(),
   mfa_verified_at: v.date().nullable(), expires_at: v.date(),
   locale: v.string(), mfa_required: v.boolean(), is_platform_admin: v.boolean(),
 })
@@ -36,16 +37,24 @@ export interface IssuedAdminSession extends AdminSession {
 
 interface SessionIssueOptions {
   readonly mfaSatisfied: boolean
-  readonly method?: LoginMethod
+  readonly method?: Exclude<LoginMethod, 'oidc'>
   readonly ip?: string | null
   readonly userAgent?: string | null
 }
 
+interface OidcSessionScope {
+  readonly tenantId: string
+  readonly providerId: string
+  readonly providerRevision: string
+}
+
+type SessionRequestInfo = Pick<SessionIssueOptions, 'ip' | 'userAgent'>
 type SessionProof = Pick<IssuedAdminSession, 'token' | 'csrfToken'>
 
 export interface IdentitySessions {
   issue(userId: string, options: SessionIssueOptions): Promise<IssuedAdminSession>
-  issueAfterPasskey(tx: SqlExecutor, userId: string, options: Pick<SessionIssueOptions, 'ip' | 'userAgent'>): Promise<IssuedAdminSession>
+  issueAfterPasskey(tx: SqlExecutor, userId: string, options: SessionRequestInfo): Promise<IssuedAdminSession>
+  issueAfterOidc(tx: SqlExecutor, userId: string, scope: OidcSessionScope, options: SessionRequestInfo): Promise<IssuedAdminSession>
   completePasskeyMfa(tx: SqlExecutor, proof: SessionProof, userId: string, sessionId: string): Promise<SessionProof>
   recordLoginFailure(method: LoginMethod): Promise<void>
   redeemMagicLink(token: string, options: Omit<SessionIssueOptions, 'mfaSatisfied' | 'method'>): Promise<IssuedAdminSession | null>
@@ -88,24 +97,30 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
   }
   const { create, csrf, digest, valid, matchesCsrf } = createSessionTokens(masterKey)
 
-  async function issueInTransaction(sql: SqlExecutor, userId: string, { mfaSatisfied, method, ip = null, userAgent = null }: SessionIssueOptions) {
+  async function issueInTransaction(sql: SqlExecutor, userId: string, { mfaSatisfied, ip = null, userAgent = null, ...options }: SessionIssueOptions, oidc?: OidcSessionScope) {
+    const method = oidc ? 'oidc' : options.method
     const token = create()
     // TOTP enrollment takes an exclusive account lock before changing the factor and revoking sessions.
     const [account] = await sql.query(`SELECT id FROM core.users WHERE id = $1 AND status = 'active' FOR KEY SHARE`, [userId])
     if (!account) throw new WfError('auth.unauthenticated', 'Authentication is required')
     const [row] = await sql.query(`
-      WITH subject AS MATERIALIZED (
+      WITH candidate_scope AS (
+        SELECT $10::text AS active_tenant_id, $11::text AS oidc_provider_id, $12::bigint AS oidc_provider_revision, $2::text AS user_id
+      ), subject AS MATERIALIZED (
         SELECT u.id, u.locale, u.is_platform_admin, (($7::boolean AND u.is_platform_admin) OR ${hasActiveTotp}) AS mfa_required
-        FROM core.users u WHERE u.id = $2 AND u.status = 'active'
+        FROM core.users u CROSS JOIN candidate_scope s WHERE u.id = $2 AND u.status = 'active'
+          AND ($9::text IS DISTINCT FROM 'oidc' OR NOT u.is_platform_admin AND ${activeOidcSessionScope})
       ), issued AS (
-        INSERT INTO core.sessions (id, user_id, token_hash, mfa_verified_at, ip, user_agent, expires_at, primary_method)
+        INSERT INTO core.sessions (id, user_id, token_hash, mfa_verified_at, ip, user_agent, expires_at, primary_method,
+          active_tenant_id, oidc_provider_id, oidc_provider_revision)
         SELECT $1, id, $3, CASE WHEN $4::boolean THEN statement_timestamp() END, $5::inet, $6,
-               statement_timestamp() + $8::double precision * interval '1 hour', $9
+               statement_timestamp() + $8::double precision * interval '1 hour', $9, $10, $11, $12
         FROM subject
         RETURNING id, user_id, active_tenant_id, mfa_verified_at, expires_at, primary_method
       )
       SELECT ${resultColumns} FROM issued s JOIN subject u ON u.id = s.user_id
-    `, [newId('ses'), userId, digest(token), mfaSatisfied, ip, userAgent, mfaRequiredForPlatformAdmins, sessionTtlHours, method ?? null])
+    `, [newId('ses'), userId, digest(token), mfaSatisfied, ip, userAgent, mfaRequiredForPlatformAdmins, sessionTtlHours, method ?? null,
+      oidc?.tenantId ?? null, oidc?.providerId ?? null, oidc?.providerRevision ?? null])
     if (!row) throw new WfError('auth.unauthenticated', 'Authentication is required')
     const session = readSession(row, csrf(token))
     if (method) {
@@ -127,8 +142,9 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
     const [row] = await sql.query(`
       WITH db_time AS MATERIALIZED (SELECT statement_timestamp() AS at), subject AS MATERIALIZED (
         SELECT u.id, u.locale, u.is_platform_admin, (($3::boolean AND u.is_platform_admin) OR ${hasActiveTotp}) AS mfa_required
-        FROM core.users u JOIN core.sessions current_session ON current_session.user_id = u.id
-        WHERE current_session.id = $1 AND u.status = 'active'
+        FROM core.users u JOIN core.sessions s ON s.user_id = u.id
+        WHERE s.id = $1 AND u.status = 'active'
+          AND (s.primary_method IS DISTINCT FROM 'oidc' OR NOT u.is_platform_admin AND ${activeOidcSessionScope})
       )
       UPDATE core.sessions s
       SET expires_at = CASE
@@ -162,7 +178,7 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
     if (!valid(token)) return null
     return database.withPlatform('identity', async sql => {
       const session = await verifyInTransaction(sql, token)
-      if (!session || session.mfaPending) return null
+      if (!session || session.mfaPending || session.primaryMethod === 'oidc') return null
       const [row] = await sql.query(`
         SELECT ${hasActiveTotp} AS enrolled FROM core.users u WHERE u.id = $1 AND u.status = 'active'
       `, [session.userId])
@@ -175,6 +191,9 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
   return {
     issueAfterPasskey(tx, userId, options) {
       return issueInTransaction(tx, userId, { ...options, mfaSatisfied: false, method: 'passkey' })
+    },
+    issueAfterOidc(tx, userId, scope, options) {
+      return issueInTransaction(tx, userId, { ...options, mfaSatisfied: false }, scope)
     },
     async completePasskeyMfa(tx, proof, userId, sessionId) {
       if (!valid(proof.token) || !matchesCsrf(proof.token, proof.csrfToken)) {
@@ -234,6 +253,10 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
     switchTenant(proof, tenantId) {
       return withSessionProof(proof, async (sql, session) => {
         if (session.mfaPending) throw new WfError('auth.unauthenticated', 'Authentication is required')
+        if (session.primaryMethod === 'oidc') {
+          if (session.tenantId !== tenantId) throw new WfError('auth.forbidden', 'The target tenant is unavailable')
+          return
+        }
         await database.withTenant(tenantId, async tenantSql => {
           const [membership] = await tenantSql.query(`
             SELECT m.id FROM core.memberships m JOIN core.tenants t ON t.id = m.tenant_id

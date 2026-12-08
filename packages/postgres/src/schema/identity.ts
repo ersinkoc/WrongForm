@@ -144,9 +144,16 @@ export const sessions = core.table('sessions', {
   createdAt: timestamptz('created_at').notNull().defaultNow(),
   expiresAt: timestamptz('expires_at').notNull(),
   revokedAt: timestamptz('revoked_at'),
-  primaryMethod: text('primary_method', { enum: ['password', 'magic-link', 'passkey'] }),
+  primaryMethod: text('primary_method', { enum: ['password', 'magic-link', 'passkey', 'oidc'] }),
+  oidcProviderId: text('oidc_provider_id').references(() => oidcProviders.id),
+  oidcProviderRevision: bigint('oidc_provider_revision', { mode: 'bigint' }),
 }, table => [
-  check('sessions_primary_method_check', sql`${table.primaryMethod} IN ('password','magic-link','passkey')`),
+  check('sessions_primary_method_check', sql`${table.primaryMethod} IN ('password','magic-link','passkey','oidc')`),
+  check('sessions_oidc_scope_check', sql`
+    (${table.primaryMethod} IS NOT DISTINCT FROM 'oidc' AND ${table.activeTenantId} IS NOT NULL AND ${table.oidcProviderId} IS NOT NULL
+      AND ${table.oidcProviderRevision} IS NOT NULL AND ${table.oidcProviderRevision} > 0) OR
+    (${table.primaryMethod} IS DISTINCT FROM 'oidc' AND ${table.oidcProviderId} IS NULL AND ${table.oidcProviderRevision} IS NULL)
+  `),
 ])
 
 export const magicLoginTokens = core.table('magic_login_tokens', {

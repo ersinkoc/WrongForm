@@ -171,6 +171,13 @@ core.legal_holds (
 - Dosyalar: `apps/server/src/services/identity/oidc-account.ts`, PostgreSQL kimlik eşleme testi
 - Kabul kriterleri: İmzası doğrulanan sağlayıcı öznesi, aynı yapılandırma kapsamındaki hesaba yeniden bağlanır. İlk bağlantıda mevcut e-posta için doğrulanmış kuruluş alan adı gerekir. Yeni hesapta doğrulanmış e-posta gerekir. Platform yöneticisi, pasif hesap ve değişmiş sağlayıcı revizyonu reddedilir.
 
+### P7-T01f — OIDC oturumunu giriş yapılan kuruluşla sınırla
+- [x] Durum
+- Bağımlılık: P7-T01d
+- Referans: §2.1, 03 kimlik modeli, 07 API ve ADR 0821
+- Dosyalar: çekirdek oturum ve MFA hizmetleri, yönetim kimlik uçları, PostgreSQL migration ve oturum testi
+- Kabul kriterleri: Yalnız etkin sağlayıcı ve üyelikle oturum üretilir. Başka kuruluş seçilemez ve diğer üyelikler yanıtla dönmez. Sağlayıcı revizyonu, üyeliğin kaldırılması ve kuruluşun askıya alınması oturumu geçersiz kılar. Oturum global faktörleri yönetemez ve mevcut MFA denetimini korur.
+
 ### P7-T02 — `auth-saml`
 - [ ] Durum
 - Bağımlılık: P7-T01
