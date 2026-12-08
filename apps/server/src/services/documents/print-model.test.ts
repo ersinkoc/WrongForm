@@ -102,6 +102,6 @@ test('replays a published script for PDF data and shares it with the document te
 
   const missing = fixture(input)
   await expect(loadDocumentPrintSource({ query: missing.query }, missing.kernel, scope)).rejects.toMatchObject({ code: 'plugin.unavailable' })
-  const failed = fixture(input, '1.0.0', [{ name: 'show', source: 'export default () => { throw new Error("private") }' }])
+  const failed = fixture(input, '1.0.0', [{ name: 'show', kind: 'function', source: 'export default () => { throw new Error("private") }' }])
   await expect(loadDocumentPrintSource({ query: failed.query }, failed.kernel, scope)).rejects.toMatchObject({ code: 'plugin.unavailable' })
 })
