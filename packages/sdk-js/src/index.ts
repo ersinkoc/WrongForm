@@ -30,7 +30,7 @@ import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, Inbox
   SubmissionNoteReceipt, RespondentEditContext, CreateSubmissionCorrection, SubmissionCorrectionReceipt } from '@wrongform/schema/inbox'
 import { auditSchema, auditVerificationSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, oidcProviderOptions, oidcProviderSettings, oidcProviderSettingsPage,
-  organizationSignInProviders, organizationSignInRedirect, ownerInvitationStatusSchema, setupStatusSchema, samlProviderSettings, samlProviderSettingsPage, samlSignInProviders, totpStatusSchema } from './schemas.js'
+  organizationSignInProviders, organizationSignInRedirect, ownerInvitationStatusSchema, setupStatusSchema, samlProviderMetadata, samlProviderSettings, samlProviderSettingsPage, samlSignInProviders, totpStatusSchema } from './schemas.js'
 import { tenantSmtpSchema } from './schemas.js'
 import { platformAuditChecksSchema, platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
 import { blockMetadata, blockSnapshot, builderCatalog, formMetadata, formRestoreResultSchema, formsSchema, formTemplateSchema, formTemplatesSchema, formVersionDetailSchema, formVersionsSchema, formWorkspaceOptionsSchema, readableFormWorkspacesSchema } from './schemas.js'
@@ -456,6 +456,8 @@ function createSamlManagementClient(send: ReturnType<typeof createWrongformReque
   const collection = '/tenant/saml-providers'
   const item = (id: string) => `${collection}/${encodeURIComponent(id)}`
   return {
+    readSamlProviderMetadata: (input: { readonly source: 'url'; readonly url: string } | { readonly source: 'xml'; readonly xml: string }) =>
+      json(send('/tenant/saml-provider-metadata', 'POST', input), samlProviderMetadata),
     samlProviders: (cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor(collection, cursor), 'GET', undefined, signal), samlProviderSettingsPage),
     samlProviderRevision: (id: string, signal?: AbortSignal) =>

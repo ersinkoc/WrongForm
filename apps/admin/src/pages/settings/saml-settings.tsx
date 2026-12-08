@@ -1,8 +1,8 @@
 import { v } from '@oxog/vld'
 import type { Revision, SamlProviderSettings } from '@wrongform/sdk'
-import { Accordion, Button, Card, Field, Input, Switch, Textarea } from '@wrongform/ui'
+import { Accordion, Button, Card, Field, Input, Select, Switch, Textarea } from '@wrongform/ui'
 import { useCallback, useRef, useState } from 'react'
-import { collectPages, RequestError, useApi, useResource } from '../../api.js'
+import { collectPages, RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { RuleFields } from './oidc-settings.js'
 import type { RoleChoice, RuleRow } from './oidc-settings.js'
@@ -41,6 +41,40 @@ function AddressField({ label, value }: { readonly label: string; readonly value
   </div>}</Field>
 }
 
+type MetadataDraft = Pick<SamlProviderSettings, 'idpEntityId' | 'entryPoint' | 'certificates'>
+
+function MetadataImport({ apply }: { readonly apply: (draft: MetadataDraft) => void }) {
+  const { t } = useMessages()
+  const client = useApi()
+  const { busy, error, run } = useAction()
+  const [source, setSource] = useState<'url' | 'xml'>('url')
+  const [value, setValue] = useState('')
+  const [loaded, setLoaded] = useState(false)
+  const url = URL.parse(value.trim())
+  const available = source === 'xml' ? Boolean(value.trim()) : url?.protocol === 'https:' && !url.username && !url.password && !url.hash
+  return <Accordion.Root type="single" collapsible>
+    <Accordion.Item value="metadata"><Accordion.Header><Accordion.Trigger>{t('saml.import')}</Accordion.Trigger></Accordion.Header>
+      <Accordion.Content className="grid gap-3">
+        <Field label={t('saml.metadataSource')}>{control => <Select value={source} triggerProps={control} disabled={busy}
+          options={[{ value: 'url', label: 'HTTPS URL' }, { value: 'xml', label: 'XML' }]}
+          onValueChange={choice => { setSource(choice === 'xml' ? 'xml' : 'url'); setValue(''); setLoaded(false) }} />}</Field>
+        {source === 'url' ? <Field label={t('saml.metadataUrlInput')}>{control => <Input {...control} inputMode="url" value={value} disabled={busy}
+          onChange={event => { setValue(event.currentTarget.value); setLoaded(false) }} />}</Field>
+          : <Field label={t('saml.metadataXmlInput')}>{control => <Textarea {...control} rows={5} value={value} spellCheck={false} disabled={busy}
+            onChange={event => { setValue(event.currentTarget.value); setLoaded(false) }} />}</Field>}
+        <Button type="button" className="justify-self-start" variant="secondary" disabled={busy || !available} onClick={() => void run(async () => {
+          setLoaded(false)
+          const draft = await client.readSamlProviderMetadata(source === 'url' ? { source, url: value.trim() } : { source, xml: value.trim() })
+          apply(draft)
+          setLoaded(true)
+        })}>{t('saml.readMetadata')}</Button>
+        {loaded && <p role="status" className="text-sm text-(--wf-color-muted)">{t('saml.metadataLoaded')}</p>}
+        <RequestError error={error} />
+      </Accordion.Content>
+    </Accordion.Item>
+  </Accordion.Root>
+}
+
 function ProviderEditor({ roles, initial, onSave }: {
   readonly roles: readonly RoleChoice[]; readonly initial?: Revision<SamlProviderSettings>; readonly onSave: (id: string, created: boolean) => void
 }) {
@@ -48,6 +82,7 @@ function ProviderEditor({ roles, initial, onSave }: {
   const client = useApi()
   const value = initial?.value
   const mapping = value?.claimMapping
+  const [metadataRevision, setMetadataRevision] = useState(0)
   const [rows, setRows] = useState<RuleRow[]>(() => (mapping?.rules ?? []).map((rule, index) => ({ id: String(index), value: rule })))
   const initialValues = {
     name: value?.name ?? '', idpEntityId: value?.idpEntityId ?? '', entryPoint: value?.entryPoint ?? '',
@@ -61,46 +96,57 @@ function ProviderEditor({ roles, initial, onSave }: {
       : await client.createSamlProvider({ ...fields, claimMapping })
     onSave(saved.value.id, !initial)
   }}>
-    {form => <>
-      {value && <Accordion.Root type="single" collapsible defaultValue="service-provider">
-        <Accordion.Item value="service-provider"><Accordion.Header><Accordion.Trigger>{t('saml.serviceProvider')}</Accordion.Trigger></Accordion.Header>
-          <Accordion.Content className="grid gap-3">
-            <AddressField label={t('saml.entityId')} value={value.entityId} />
-            <AddressField label={t('saml.callback')} value={value.callbackUrl} />
-            <AddressField label={t('saml.metadata')} value={value.metadataUrl} />
-          </Accordion.Content>
-        </Accordion.Item>
-      </Accordion.Root>}
-      <TextField form={form} name="name" label={t('oidc.providerName')} required maxLength={120} />
-      <TextField form={form} name="idpEntityId" label={t('saml.idpEntityId')} required />
-      <TextField form={form} name="entryPoint" label={t('saml.entryPoint')} type="url" required />
-      <Field label={t('saml.certificates')} required>{control => <Textarea {...control} rows={5} defaultValue={initialValues.certificates}
-        spellCheck={false} autoCapitalize="none" className="font-mono text-xs" onChange={event => form.setValue('certificates', event.currentTarget.value)} />}</Field>
-      {initial && <Field label={t('oidc.enabled')} className="!flex items-center justify-between gap-3">
-        {control => <Switch {...control} defaultChecked={initial.value.enabled} onCheckedChange={enabled => form.setValue('enabled', enabled)} />}
-      </Field>}
-      <ChoiceField form={form} name="defaultRoleKey" label={t('oidc.defaultRole')}
-        options={[{ value: noDefaultRole, label: t('oidc.requireRule') }, ...roles]} />
-      <Accordion.Root type="single" collapsible>
-        <Accordion.Item value="rules"><Accordion.Header><Accordion.Trigger>{t('oidc.rules')}</Accordion.Trigger></Accordion.Header>
-          <Accordion.Content className="grid gap-3">
-            <ChoiceField form={form} name="source" label={t('oidc.claimType')}
-              options={[{ value: 'group', label: t('oidc.groupClaim') }, { value: 'claim', label: t('oidc.textClaim') }]} />
-            <TextField form={form} name="attribute" label={t('oidc.claimName')} required />
-            <Field label={t('oidc.syncRoles')} className="!flex items-center justify-between gap-3">
-              {control => <Switch {...control} defaultChecked={initialValues.syncOnLogin} onCheckedChange={checked => form.setValue('syncOnLogin', checked)} />}
-            </Field>
-            <RuleFields rows={rows} roles={roles} update={next => { setRows(next); form.setValue('rules', next.map(row => row.value)) }} />
-          </Accordion.Content>
-        </Accordion.Item>
-        <Accordion.Item value="attributes"><Accordion.Header><Accordion.Trigger>{t('saml.attributes')}</Accordion.Trigger></Accordion.Header>
-          <Accordion.Content className="grid gap-3">
-            <TextField form={form} name="emailAttribute" label={t('saml.emailAttribute')} required />
-            <TextField form={form} name="nameAttribute" label={t('saml.nameAttribute')} />
-          </Accordion.Content>
-        </Accordion.Item>
-      </Accordion.Root>
-    </>}
+    {form => {
+      const certificates = form.getValues().certificates
+      return <>
+        {value && <Accordion.Root type="single" collapsible defaultValue="service-provider">
+          <Accordion.Item value="service-provider"><Accordion.Header><Accordion.Trigger>{t('saml.serviceProvider')}</Accordion.Trigger></Accordion.Header>
+            <Accordion.Content className="grid gap-3">
+              <AddressField label={t('saml.entityId')} value={value.entityId} />
+              <AddressField label={t('saml.callback')} value={value.callbackUrl} />
+              <AddressField label={t('saml.metadata')} value={value.metadataUrl} />
+            </Accordion.Content>
+          </Accordion.Item>
+        </Accordion.Root>}
+        <TextField form={form} name="name" label={t('oidc.providerName')} required maxLength={120} />
+        <MetadataImport apply={draft => {
+          form.setValue('idpEntityId', draft.idpEntityId)
+          form.setValue('entryPoint', draft.entryPoint)
+          form.setValue('certificates', draft.certificates.join('\n\n'))
+          setMetadataRevision(revision => revision + 1)
+        }} />
+        <div key={metadataRevision} className="grid gap-3">
+          <TextField form={form} name="idpEntityId" label={t('saml.idpEntityId')} required />
+          <TextField form={form} name="entryPoint" label={t('saml.entryPoint')} type="url" required />
+          <Field label={t('saml.certificates')} required>{control => <Textarea {...control} rows={5} defaultValue={typeof certificates === 'string' ? certificates : ''}
+            spellCheck={false} autoCapitalize="none" className="font-mono text-xs" onChange={event => form.setValue('certificates', event.currentTarget.value)} />}</Field>
+        </div>
+        {initial && <Field label={t('oidc.enabled')} className="!flex items-center justify-between gap-3">
+          {control => <Switch {...control} defaultChecked={initial.value.enabled} onCheckedChange={enabled => form.setValue('enabled', enabled)} />}
+        </Field>}
+        <ChoiceField form={form} name="defaultRoleKey" label={t('oidc.defaultRole')}
+          options={[{ value: noDefaultRole, label: t('oidc.requireRule') }, ...roles]} />
+        <Accordion.Root type="single" collapsible>
+          <Accordion.Item value="rules"><Accordion.Header><Accordion.Trigger>{t('oidc.rules')}</Accordion.Trigger></Accordion.Header>
+            <Accordion.Content className="grid gap-3">
+              <ChoiceField form={form} name="source" label={t('oidc.claimType')}
+                options={[{ value: 'group', label: t('oidc.groupClaim') }, { value: 'claim', label: t('oidc.textClaim') }]} />
+              <TextField form={form} name="attribute" label={t('oidc.claimName')} required />
+              <Field label={t('oidc.syncRoles')} className="!flex items-center justify-between gap-3">
+                {control => <Switch {...control} defaultChecked={initialValues.syncOnLogin} onCheckedChange={checked => form.setValue('syncOnLogin', checked)} />}
+              </Field>
+              <RuleFields rows={rows} roles={roles} update={next => { setRows(next); form.setValue('rules', next.map(row => row.value)) }} />
+            </Accordion.Content>
+          </Accordion.Item>
+          <Accordion.Item value="attributes"><Accordion.Header><Accordion.Trigger>{t('saml.attributes')}</Accordion.Trigger></Accordion.Header>
+            <Accordion.Content className="grid gap-3">
+              <TextField form={form} name="emailAttribute" label={t('saml.emailAttribute')} required />
+              <TextField form={form} name="nameAttribute" label={t('saml.nameAttribute')} />
+            </Accordion.Content>
+          </Accordion.Item>
+        </Accordion.Root>
+      </>
+    }}
   </SettingsForm>
 }
 

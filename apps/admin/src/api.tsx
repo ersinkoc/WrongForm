@@ -59,6 +59,9 @@ function errorKey(error: unknown): Message {
     case 'validation.setup_password_mismatch': return 'setup.passwordMismatch'
     case 'validation.setup_smtp_incomplete': return 'setup.smtpIncomplete'
     case 'validation.setup_smtp': return 'setup.smtpInvalid'
+    case 'validation.saml_metadata':
+    case 'validation.saml_certificate': return 'saml.metadataInvalid'
+    case 'validation.saml_metadata_source': return 'saml.metadataSourceUnavailable'
     case 'auth.invalid_mfa': return 'error.factor'
     case 'auth.invalid_passkey_challenge': return 'auth.passkeyTryAgain'
     case 'auth.passkey_reauthentication_required': return 'auth.passkeyRecentSignIn'

@@ -9,7 +9,7 @@ import { ApiProvider } from '../../api.js'
 import { createAdminI18n } from '../../i18n.js'
 import { SamlSettings } from './saml-settings.js'
 
-test('creates a SAML connection and shows the addresses required by the identity provider', async () => {
+test('imports provider metadata into a reviewable draft before creating the SAML connection', async () => {
   await page.viewport(390, 844)
   const id = 'sam_' + '0'.repeat(26)
   const collection = '/api/v1/tenant/saml-providers'
@@ -22,8 +22,15 @@ test('creates a SAML connection and shows the addresses required by the identity
     claimMapping: { source: 'group', attribute: 'groups', rules: [], syncOnLogin: true },
   }
   const writes: unknown[] = []
+  const imports: unknown[] = []
   vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (url, init) => {
     if (url === '/api/v1/tenant/oidc-provider-options') return Response.json({ publicOrigin: 'https://forms.example.test', roles: [] })
+    if (url === '/api/v1/tenant/saml-provider-metadata') {
+      const input: unknown = JSON.parse(String(init?.body))
+      imports.push(input)
+      return imports.length === 1 ? Response.json({ idpEntityId: record.idpEntityId, entryPoint: record.entryPoint, certificates: [certificates] })
+        : Response.json({ code: 'validation.saml_metadata_source' }, { status: 422 })
+    }
     if (url === collection && init?.method === 'POST') {
       writes.push(JSON.parse(String(init.body)))
       return Response.json(record, { status: 201, headers: { ETag: '"fixture"' } })
@@ -40,9 +47,21 @@ test('creates a SAML connection and shows the addresses required by the identity
     await page.getByRole('button', { name: 'Add SAML provider' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabelText(/Provider name/u).fill(record.name)
-    await dialog.getByLabelText(/Identity provider entity ID/u).fill(record.idpEntityId)
-    await dialog.getByLabelText(/Identity provider sign-in URL/u).fill(record.entryPoint)
-    await dialog.getByLabelText(/Signing certificates/u).fill(certificates)
+    await dialog.getByRole('button', { name: 'Import identity provider metadata' }).click()
+    const metadata = dialog.getByLabelText('Identity provider metadata URL')
+    const readMetadata = dialog.getByRole('button', { name: 'Read metadata' })
+    await metadata.fill('https://identity.example.test/saml/metadata')
+    await readMetadata.click()
+    const entityId = dialog.getByLabelText(/Identity provider entity ID/u)
+    await expect.element(entityId).toHaveValue(record.idpEntityId)
+    await expect.element(dialog.getByLabelText(/Identity provider sign-in URL/u)).toHaveValue(record.entryPoint)
+    await expect.element(dialog.getByLabelText(/Signing certificates/u)).toHaveValue(certificates)
+    expect(imports).toEqual([{ source: 'url', url: 'https://identity.example.test/saml/metadata' }])
+    expect(writes).toEqual([])
+    await metadata.fill('https://identity.example.test/missing-metadata')
+    await readMetadata.click()
+    await expect.element(dialog.getByRole('alert')).toHaveTextContent('Could not read the public HTTPS metadata address.')
+    await expect.element(entityId).toHaveValue(record.idpEntityId)
     await dialog.getByRole('button', { name: 'Save changes', exact: true }).click()
     await expect.element(dialog.getByLabelText('Assertion consumer service URL')).toHaveValue(record.callbackUrl)
     await expect.element(dialog.getByLabelText('Service provider entity ID')).toHaveValue(record.entityId)

@@ -270,6 +270,13 @@ core.legal_holds (
 - Dosyalar: kuruluş metadata API'si, sınırlı XML okuyucu ve bütünleşme testleri
 - Kabul kriterleri: Tek kimlik sağlayıcı XML veya HTTPS kaynağından bulunduğunda giriş adresi ve geçerli imza sertifikaları alınır. Çoklu tanım, belge türü veya erişilemeyen adres reddedilir. Ayarlar ancak sonraki yönetim yazımıyla değişir.
 
+### P7-T02h — SAML ayar ekranına metadata aktarımı ekle
+- [x] Durum
+- Bağımlılık: P7-T02f, P7-T02g
+- Referans: §2.1, 07 API ve ADR 0848
+- Dosyalar: yönetim SDK'sı, SAML bağlantı formu ve Chromium testi
+- Kabul kriterleri: URL veya XML seçimi sağlayıcı ayar alanlarını doldurur. İncelenen taslak açık kaydetme işlemiyle yazılır. Başarısız aktarım önceki alanları korur.
+
 ### P7-T03 — `auth-scim`
 - [ ] Durum
 - Bağımlılık: P7-T01
