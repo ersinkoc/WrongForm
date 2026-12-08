@@ -19,6 +19,7 @@ import { ResponseMetadata } from './response-metadata.js'
 import { ResponseNote } from './response-note.js'
 import { ResponseValues } from './response-values.js'
 import type { ExtractionReview } from './response-values.js'
+import { WorkflowTasks } from './workflow-tasks.js'
 import { WorkflowRuns } from './workflow-runs.js'
 import { submissionValueLabels } from './value-labels.js'
 
@@ -142,6 +143,7 @@ function SubmissionContent({ id, editableStatuses, canComment, canReadDocuments,
         {showAnalysis && <Tabs.Trigger value="analysis">{t('inbox.analysis')}</Tabs.Trigger>}
         {canReadDocuments && <Tabs.Trigger value="documents">{t('inbox.documents')}</Tabs.Trigger>}
         {canManageWorkflows && <Tabs.Trigger value="workflows">{t('workflows.responseWorkflows')}</Tabs.Trigger>}
+        <Tabs.Trigger value="work-items">{t('workflows.myTasks')}</Tabs.Trigger>
         <Tabs.Trigger value="events">{t('inbox.timeline')}</Tabs.Trigger>
         {editableStatuses && <Tabs.Trigger ref={editorTab} value="edit-values">{t('inbox.editResponseValues')}</Tabs.Trigger>}
         {editableStatuses && <Tabs.Trigger value="metadata">{t('inbox.responseMetadata')}</Tabs.Trigger>}
@@ -161,6 +163,7 @@ function SubmissionContent({ id, editableStatuses, canComment, canReadDocuments,
       } })} /></Tabs.Content>}
     {canReadDocuments && <Tabs.Content value="documents"><DocumentsTab submissionId={id} canRegenerate={canRegenerateDocuments} /></Tabs.Content>}
     {canManageWorkflows && <Tabs.Content value="workflows"><WorkflowRuns submissionId={id} /></Tabs.Content>}
+    <Tabs.Content value="work-items"><WorkflowTasks submissionId={id} /></Tabs.Content>
     <Tabs.Content value="events" className="grid gap-3">
       {canComment && <ResponseNote id={id} onAdded={() => { onNoteAdded(); reload() }} />}
       <Timeline detail={detail} />

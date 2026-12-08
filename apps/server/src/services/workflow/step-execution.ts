@@ -1,10 +1,12 @@
 import { v } from '@oxog/vld'
 import { formValuesSchema, runtimeConfigSchema, WfError } from '@wrongform/kernel'
-import type { WorkflowStepContext, WrongformKernel } from '@wrongform/kernel'
+import type { WorkflowStepContext, WorkflowTaskRecord, WrongformKernel } from '@wrongform/kernel'
 import { durationMilliseconds } from '@wrongform/workflow-engine'
 import type { StepResult } from '@wrongform/workflow-engine'
 
-import { workflowEnvironment, workflowFunctions } from './environment.js'
+import { effectivePluginInstallations } from '../plugins/effective-installations.js'
+import { submissionFunctions } from '../submissions/submission-engine.js'
+import { workflowEnvironment } from './environment.js'
 import type { InvokeWorkflowStep } from './runtime.js'
 
 type Context = WorkflowStepContext<unknown>
@@ -14,6 +16,8 @@ const contribution = v.object({
   configSchema: runtimeConfigSchema,
   enter: v.custom<(context: Context) => Promise<StepResult>>(value => typeof value === 'function'),
   onTimer: v.custom<(context: Context, timer: { name: string }) => Promise<StepResult | undefined>>(value => typeof value === 'function').exactOptional(),
+  onTaskCompleted: v.custom<(context: Context, task: WorkflowTaskRecord, all: readonly WorkflowTaskRecord[]) =>
+    Promise<StepResult | undefined>>(value => typeof value === 'function').exactOptional(),
 })
 
 function pluginStep(step: InvokeWorkflowStep['step']): Context['step'] {
@@ -29,21 +33,26 @@ function pluginStep(step: InvokeWorkflowStep['step']): Context['step'] {
 }
 
 function timeFor(work: InvokeWorkflowStep['work'], token: InvokeWorkflowStep['token']): string {
-  return work.kind === 'timer' ? work.at : token.enteredAt
+  if (work.kind === 'timer') return work.at
+  return work.kind === 'task' ? work.occurredAt : token.enteredAt
 }
 
-export function createWorkflowStepInvocation(registries: WrongformKernel['registries'], host: (input: InvokeWorkflowStep, evaluate: Context['evaluate']) => Host | Promise<Host>) {
+export function createWorkflowStepInvocation(kernel: Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>, host: (input: InvokeWorkflowStep, evaluate: Context['evaluate']) => Host | Promise<Host>) {
   return async (input: InvokeWorkflowStep): Promise<StepResult | undefined> => {
     const { tx, work, state, step, token, response, signal } = input
-    const enabled = await registries.workflowSteps.forTenant(work.tenantId)
-    const registered = contribution.safeParse(enabled.find(definition => definition.fullName === step.type))
-    if (!registered.success) throw new WfError('workflow.step_unavailable', 'The workflow step contribution is unavailable')
+    const installed = await effectivePluginInstallations(tx, work.tenantId)
+    const definition = kernel.registries.workflowSteps.get(step.type)
+    const plugin = definition && installed.get(definition.pluginId)
+    const registered = contribution.safeParse(definition)
+    if (!plugin || !kernel.isCurrentPlugin?.(plugin.id, plugin.candidate) || !registered.success) {
+      throw new WfError('workflow.step_unavailable', 'The workflow step contribution is unavailable')
+    }
     const config = registered.data.configSchema.safeParse(step.config)
     if (!config.success) throw new WfError('validation.workflow_step', 'The workflow step settings are invalid')
     if (work.kind === 'timer' && !registered.data.onTimer) return
 
     const now = timeFor(work, token)
-    const functions = await workflowFunctions(tx, work.tenantId, registries)
+    const functions = submissionFunctions(kernel.registries, new Set(installed.keys()))
     const environment = workflowEnvironment(response, now, functions)
     const [run] = await tx.query(`
       SELECT workflow_id AS "workflowId", workflow_version AS "workflowVersion" FROM core.workflow_runs
@@ -61,6 +70,10 @@ export function createWorkflowStepInvocation(registries: WrongformKernel['regist
       afterDuration(duration) { return new Date(Date.parse(now) + durationMilliseconds(duration)).toISOString() },
     }
     signal.throwIfAborted()
-    return work.kind === 'step' ? registered.data.enter(context) : registered.data.onTimer?.(context, { name: work.name })
+    switch (work.kind) {
+      case 'step': return registered.data.enter(context)
+      case 'timer': return registered.data.onTimer?.(context, { name: work.name })
+      case 'task': return registered.data.onTaskCompleted?.(context, work.task, work.all)
+    }
   }
 }

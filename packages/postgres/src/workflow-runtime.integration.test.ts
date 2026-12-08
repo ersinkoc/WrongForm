@@ -2,12 +2,14 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { v } from '@oxog/vld'
 import {
-  createWrongformKernel, emptySchema, EventDeliveries, EventProcessor, newId, OutboxDispatcher, runCoreMigrations, startEventWorker,
+  createIdentitySessions, createWrongformKernel, emptySchema, EventDeliveries, EventProcessor, newId, OutboxDispatcher, runCoreMigrations, startEventWorker,
 } from '@wrongform/kernel'
+import type { DatabasePool, DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import {
-  createWorkflowRuntime, createWorkflowStepInvocation, registerWorkflowCoreTriggers, registerWorkflowWorkRequests, startWorkflowWorkQueue,
-  writeWorkflowResponseMetadata,
+  assignWorkflowTask, createHttpApp, createSessionAuthenticator, createWorkflowRuntime, createWorkflowTaskDecisionRoute, createWorkflowTaskListRoute, createWorkflowStepInvocation, registerWorkflowCoreTriggers, registerWorkflowWorkRequests, startWorkflowWorkQueue,
+  sessionCookies, writeWorkflowResponseMetadata,
 } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -16,6 +18,25 @@ import { withTestDatabase } from './test-database.js'
 
 const plugin = { id: 'workflow-core-steps', package: '@wrongform/plugin-workflow-core-steps', version: '0.1.0', trust: 'core' } as const
 const unused = (): never => expect.unreachable('The metadata step requested an unrelated capability')
+
+async function withWorkflowKernel(database: DatabasePools, pool: DatabasePool, tenantId: string,
+  work: (kernel: WrongformKernel) => Promise<void>) {
+  const directory = await mkdtemp(join(tmpdir(), 'wrongform-workflow-runtime-'))
+  try {
+    await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
+    await symlink(fileURLToPath(new URL('../../../plugins/workflow-core-steps/', import.meta.url)), join(directory, 'node_modules', plugin.package), 'junction')
+    await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: {
+      [plugin.id]: { package: plugin.package, version: plugin.version, trust: plugin.trust, permissions: [] },
+    } }))
+    const kernel = await createWrongformKernel({ directory, database, installationPool: pool, plugins: [plugin],
+      corePackages: new Map([[plugin.id, plugin.package]]), hookLogger: { warn() {}, error() {} } })
+    try {
+      expect(kernel.plugins.status(plugin.id)?.state).toBe('ready')
+      await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true)', [tenantId, plugin.id])
+      await work(kernel)
+    } finally { await kernel.stop() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+}
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs a published response workflow through the outbox, pg-boss and builtin step', async () => {
   await withTestDatabase(async ({ pool, url }) => {
@@ -53,27 +74,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs a published respo
       await pool.query("UPDATE core.workflows SET status = 'published', current_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, followup])
     }
 
-    const directory = await mkdtemp(join(tmpdir(), 'wrongform-workflow-runtime-'))
-    try {
-      await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
-      await symlink(fileURLToPath(new URL('../../../plugins/workflow-core-steps/', import.meta.url)), join(directory, 'node_modules', plugin.package), 'junction')
-      await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: {
-        [plugin.id]: { package: plugin.package, version: plugin.version, trust: plugin.trust, permissions: [] },
-      } }))
-      const kernel = await createWrongformKernel({ directory, database, installationPool: pool, plugins: [plugin],
-        corePackages: new Map([[plugin.id, plugin.package]]), hookLogger: { warn() {}, error() {} } })
+    await withWorkflowKernel(database, pool, tenantId, async kernel => {
       const report = vi.fn()
       const queue = new PostgresJobQueue(url, report)
       try {
-        expect(kernel.plugins.status(plugin.id)?.state).toBe('ready')
-        await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true)', [tenantId, plugin.id])
         const { consumers, local, outbox } = kernel.events
         if (!outbox) expect.unreachable('Expected the workflow outbox')
         const update = vi.fn(writeWorkflowResponseMetadata).mockImplementationOnce(async (input, id, patch) => {
           await writeWorkflowResponseMetadata(input, id, patch)
           throw new Error('Rollback the first response update')
         })
-        const invoke = createWorkflowStepInvocation(kernel.registries, input => ({
+        const invoke = createWorkflowStepInvocation(kernel, input => ({
           resolveAssignees: unused,
           actions: { notify: unused, classify: unused, generateDocument: unused, postWebhook: unused },
           services: {
@@ -133,8 +144,130 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs a published respo
         } finally { await stopWork() }
       } finally {
         await queue.close()
-        await kernel.stop()
       }
-    } finally { await rm(directory, { recursive: true, force: true }) }
+    })
   })
 }, 45_000)
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisions advance first, all and quorum approval under the run lock', async () => {
+  await withTestDatabase(async ({ pool, url }) => {
+    await runCoreMigrations(pool)
+    const key = Buffer.alloc(32, 48)
+    const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, key)
+    const formVersionId = newId('fv')
+    const submissionId = newId('sub')
+    const [existing] = await pool.query("SELECT user_id AS id FROM core.memberships WHERE tenant_id = $1 AND role_id = $2", [tenantId, roleId])
+    if (typeof existing?.id !== 'string') expect.unreachable('Missing fixture approver')
+    const first = existing.id
+    const second = newId('usr')
+    const other = newId('usr')
+    await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'submissions:read') WHERE tenant_id = $1 AND id = $2",
+      [tenantId, roleId])
+    for (const [id, email] of [[second, 'second@example.test'], [other, 'other@example.test']] as const) {
+      await pool.query("INSERT INTO core.users (id, name, email) VALUES ($1,'Reviewer',$2)", [id, email])
+      await pool.query("INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status) VALUES ($1,$2,$3,$4,'active')",
+        [newId('mem'), tenantId, id, roleId])
+    }
+    await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+      VALUES ($1,$2,$3,1,$4::jsonb,'fixture','{}',0,'test')`, [formVersionId, tenantId, formId, emptySchema('en')])
+    await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, formVersionId])
+    await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, "values", meta)
+      VALUES ($1,$2,$3,$4,1,'{}','{}')`, [submissionId, tenantId, formId, formVersionId])
+    for (const [label, mode, users] of [['First', 'any', [first, second]], ['All', 'all', [first, second]],
+      ['Quorum', { quorum: 2 }, [first, second]], ['No assignee', 'any', [newId('usr')]]] as const) {
+      const id = newId('wfl')
+      const definition = {
+        version: 1, start: 'st_approval', trigger: { kind: 'submission.created' },
+        steps: { st_approval: { id: 'st_approval', type: 'workflow-core-steps/approval', name: { en: label },
+          config: { mode, allowDelegate: false, requireComment: 'onReject', assignees: users.map(userId => ({ kind: 'user', userId })) },
+          transitions: [{ on: '*', to: '$end' }] } },
+        settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } },
+      }
+      await pool.query("INSERT INTO core.workflows (id, tenant_id, form_id, name, draft) VALUES ($1,$2,$3,$4,$5::jsonb)",
+        [id, tenantId, formId, label, definition])
+      await pool.query(`INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by, published_at)
+        VALUES ($1,$2,1,$3::jsonb,'test',now() - INTERVAL '1 hour')`, [tenantId, id, definition])
+      await pool.query("UPDATE core.workflows SET status = 'published', current_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, id])
+    }
+
+    await withWorkflowKernel(database, pool, tenantId, async kernel => {
+      const { consumers, local, outbox } = kernel.events
+      if (!outbox || !kernel.authorization) expect.unreachable('Expected workflow infrastructure')
+      const queue = new PostgresJobQueue(url, () => {})
+      const report = vi.fn()
+      const invoke = createWorkflowStepInvocation(kernel, () => ({
+        resolveAssignees: unused,
+        actions: { notify: unused, classify: unused, generateDocument: unused, postWebhook: unused },
+        services: { notify: { send: unused }, net: { fetch: unused }, documents: { generate: unused }, ai: { chat: unused },
+          secrets: { get: unused }, submissions: { get: unused, list: unused, addNote: unused, update: unused } },
+      }))
+      const sessions = createIdentitySessions(database, { masterKey: key })
+      const app = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions: kernel.authorization.resolvePermissions }) },
+        routes: [createWorkflowTaskListRoute(kernel), createWorkflowTaskDecisionRoute(kernel, invoke)],
+      })
+      const auth = async (id: string) => {
+        const session = await sessions.issue(id, { mfaSatisfied: false })
+        await sessions.switchTenant(session, tenantId)
+        const token = sessionCookies(session).map(value => value.split(';', 1)[0]).join('; ')
+        return { cookie: token, 'X-WF-CSRF': session.csrfToken, 'Content-Type': 'application/json' }
+      }
+      const left = { cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' }
+      const right = await auth(second)
+      const unauthorized = await auth(other)
+      const list = (headers: typeof left) => app.fetch(new Request('http://127.0.0.1/api/v1/tasks?mine=true&status=open', { headers }))
+      const complete = (headers: typeof left, id: string, decision = 'approved') =>
+        app.fetch(new Request(`http://127.0.0.1/api/v1/tasks/${id}/complete`, { method: 'POST', headers, body: JSON.stringify({ decision }) }))
+      registerWorkflowCoreTriggers(consumers, kernel.registries)
+      registerWorkflowWorkRequests(consumers, queue)
+      await queue.start()
+      try {
+        await pool.query('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA pgboss TO wrongform_platform')
+        const work = createWorkflowRuntime({ outbox, registries: kernel.registries, assign: assignWorkflowTask, invoke })
+        const stopWork = await startWorkflowWorkQueue(queue, work, report)
+        try {
+          const processor = new EventProcessor(outbox, consumers)
+          const stopEvents = await startEventWorker({ consumers, queue, report, subscribe: postgresOutboxSubscriber(url),
+            dispatcher: new OutboxDispatcher(database, consumers, queue, local), deliveries: new EventDeliveries(database, processor, queue),
+          })
+          try {
+            await outbox.transaction({ tenantId, actor: { kind: 'system' }, now: new Date(), requestId: newId('req') }, tx =>
+              tx.emit('submission.created', { formId, versionId: formVersionId, number: 1, values: {}, meta: {} },
+                { subject: { type: 'submission', id: submissionId } }))
+            await vi.waitFor(async () => {
+              expect(report).not.toHaveBeenCalled()
+              expect(await pool.query("SELECT count(*)::int AS count FROM core.workflow_tasks WHERE tenant_id = $1 AND status = 'open'", [tenantId]))
+                .toEqual([{ count: 6 }])
+            }, { timeout: 15_000, interval: 50 })
+            const parse = v.object({ items: v.array(v.object({ id: v.string(), name: v.string() })) })
+            const l = parse.parse(await (await list(left)).json()).items
+            const r = parse.parse(await (await list(right)).json()).items
+            expect(parse.parse(await (await list(unauthorized)).json()).items).toEqual([])
+            const index = (items: typeof l, name: string) => items.find(entry => entry.name === name)?.id ?? expect.unreachable('Expected approval task')
+            expect((await complete(unauthorized, index(l, 'First'))).status).toBe(404)
+            expect((await complete(left, index(l, 'All'), 'rejected')).status).toBe(422)
+            const outcomes = await Promise.all(['First', 'All', 'Quorum'].map(async name => {
+              const results = await Promise.all([complete(left, index(l, name)), complete(right, index(r, name))])
+              return results.map(result => result.status).sort()
+            }))
+            expect(outcomes[0]?.[0]).toBe(204)
+            expect([404, 409]).toContain(outcomes[0]?.[1])
+            expect(outcomes.slice(1)).toEqual([[204, 204], [204, 204]])
+            await vi.waitFor(async () => {
+              const rows = await pool.query(`SELECT w.name, r.status, r.state #>> '{failure,code}' AS failure
+                FROM core.workflow_runs r JOIN core.workflows w ON w.tenant_id = r.tenant_id AND w.id = r.workflow_id
+                WHERE r.tenant_id = $1 ORDER BY w.name`, [tenantId])
+              expect(rows).toEqual([
+                { name: 'All', status: 'completed', failure: null }, { name: 'First', status: 'completed', failure: null },
+                { name: 'No assignee', status: 'failed', failure: 'workflow.no_assignees' }, { name: 'Quorum', status: 'completed', failure: null },
+              ])
+            }, { timeout: 12_000, interval: 50 })
+            expect(await pool.query("SELECT count(*)::int AS count FROM core.workflow_run_inputs WHERE tenant_id = $1 AND input_key LIKE 'task:%'", [tenantId]))
+              .toEqual([{ count: 3 }])
+          } finally { await stopEvents() }
+        } finally { await stopWork() }
+      } finally { await queue.close() }
+    })
+  })
+}, 80_000)

@@ -17,6 +17,7 @@ export interface QueuedInput {
 }
 
 interface Operations {
+  prepare?(input: RunInput, state: RunState, scope: EffectScope, occurredAt: string): Promise<RunInput>
   evaluate(source: string, state: Parameters<WorkflowEnvironment['evaluate']>[1], scope: EffectScope, occurredAt: string): unknown
   persist(tx: SqlExecutor, scope: EffectScope, effects: readonly Effect[], occurredAt: string): Promise<void>
 }
@@ -70,7 +71,8 @@ export async function advanceWorkflowRun(tx: SqlExecutor, scope: RunScope, opera
   const effectScope = { ...scope, workflowId, submissionId }
   const { condition, ...published } = definition
   const resolvedCondition = input.kind === 'start' && startConditionAccepted ? undefined : condition
-  const next = reduce({ ...published, ...(resolvedCondition && { condition: resolvedCondition }) }, state, input, {
+  const resolvedInput = operations.prepare ? await operations.prepare(input, state, effectScope, occurredAt) : input
+  const next = reduce({ ...published, ...(resolvedCondition && { condition: resolvedCondition }) }, state, resolvedInput, {
     now: occurredAt, evaluate: (source, current) => operations.evaluate(source, current, effectScope, occurredAt),
   })
   const status = runStatus(next.state)

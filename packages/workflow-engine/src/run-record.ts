@@ -13,3 +13,18 @@ export const responseWorkflowsSchema = v.strictObject({
   available: v.array(v.strictObject({ id: workflowIdSchema, name: workflowNameSchema })),
 })
 export type ResponseWorkflows = v.infer<typeof responseWorkflowsSchema>
+
+export const workflowTaskIdSchema = v.string().regex(/^wft_[0-9A-HJKMNP-TV-Z]{26}$/u)
+const taskDecisions = v.enum(['approved', 'rejected', 'changes_requested', 'done', 'resubmitted'])
+export const workflowTaskDecisionSchema = v.strictObject({
+  decision: taskDecisions, comment: v.string().trim().max(4_000).exactOptional(),
+})
+export const workflowTaskListSchema = v.strictObject({
+  items: v.array(v.strictObject({
+    id: workflowTaskIdSchema, runId: workflowRunIdSchema, submissionId: v.string(), formId: v.string(), name: workflowNameSchema,
+    title: v.record(v.string()), allowedDecisions: v.array(taskDecisions),
+    requireComment: v.enum(['never', 'onReject', 'always']), createdAt: v.iso.datetime({ offset: true }),
+  })),
+})
+export type WorkflowTaskList = v.infer<typeof workflowTaskListSchema>
+export type WorkflowTaskDecision = v.infer<typeof workflowTaskDecisionSchema>

@@ -23,7 +23,7 @@ test('puts steps and timers into the same outbox without exposing submission val
     { kind: 'enterStep', stepId: 'st_start', tokenId: 'tok_1' },
     { kind: 'scheduleTimer', tokenId: 'tok_1', name: 'resume', at: occurredAt },
     { kind: 'subscribe', tokenId: 'tok_1', events: ['submission.updated'] },
-  ], async () => [])
+  ], () => [])
   expect(events).toEqual([
     { type: 'core.workflow.step_requested', payload: { stepId: 'st_start', tokenId: 'tok_1' }, subject: { type: 'workflow_run', id: scope.runId } },
     { type: 'core.workflow.timer_requested', payload: { tokenId: 'tok_1', name: 'resume', at: occurredAt }, subject: { type: 'workflow_run', id: scope.runId } },
@@ -34,11 +34,11 @@ test('puts steps and timers into the same outbox without exposing submission val
 test('inserts a scoped task and only closes its token on cancellation', async () => {
   const { tx, events } = transaction()
   const spec: TaskSpec = { kind: 'task', assignee: { kind: 'submitter' }, title: { en: 'Reply' }, allowedDecisions: ['done'], allowDelegate: false }
-  const assign = vi.fn(async () => [{ type: 'user' as const, id: 'assignee', stepId: 'st_task', dueAt: occurredAt }])
+  const assign = vi.fn(() => [{ type: 'user' as const, id: 'assignee', stepId: 'st_task', dueAt: occurredAt }])
   await persistWorkflowEffects(tx, scope, [
     { kind: 'createTasks', tokenId: 'tok_1', tasks: [spec] }, { kind: 'cancelTasks', tokenId: 'tok_1' },
   ], assign)
-  expect(assign).toHaveBeenCalledExactlyOnceWith(tx, scope, 'tok_1', spec)
+  expect(assign).toHaveBeenCalledExactlyOnceWith(spec)
   expect(tx.query.mock.calls[0]?.[1]).toEqual([expect.any(String), scope.tenantId, scope.runId, 'tok_1', 'st_task', 'task', 'user', 'assignee', { ...spec }, occurredAt])
   expect(tx.query.mock.calls.slice(1).map(call => call[1])).toEqual([[scope.tenantId, scope.runId, 'tok_1'], [scope.tenantId, scope.runId, 'tok_1']])
   expect(events).toEqual([{ type: 'workflow.task.created', payload: { runId: scope.runId, stepId: 'st_task' },

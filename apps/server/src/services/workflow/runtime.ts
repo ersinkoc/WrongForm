@@ -1,23 +1,32 @@
 import { v } from '@oxog/vld'
 import { newId } from '@wrongform/kernel'
-import type { Outbox, OutboxTransaction, WrongformKernel } from '@wrongform/kernel'
+import type { Outbox, OutboxTransaction, WorkflowTaskRecord, WrongformKernel } from '@wrongform/kernel'
 import { workflowDefinitionSchema, workflowRunStateSchema } from '@wrongform/workflow-engine'
-import type { RunState, RunToken, StepResult, WorkflowStep } from '@wrongform/workflow-engine'
+import type { RunState, RunToken, StepResult, TaskSpec, WorkflowStep } from '@wrongform/workflow-engine'
 import { advanceWorkflowRun } from './advance-job.js'
 import type { RunScope } from './advance-job.js'
 import { acceptWorkflowInput } from './dispatch.js'
 import type { WorkflowWork } from './dispatch.js'
 import { persistWorkflowEffects } from './effects.js'
-import type { Assign } from './effects.js'
+import type { Assign, Assignment } from './effects.js'
 import { readWorkflowResponse, workflowEnvironment, workflowFunctions } from './environment.js'
 import type { WorkflowResponse } from './environment.js'
 import { recordWorkflowAttempt, retryWorkflowWork, workflowAttemptKey } from './failures.js'
 
 const selectedRun = v.strictObject({ submissionId: v.string(), definition: workflowDefinitionSchema, state: workflowRunStateSchema })
 
+interface WorkflowTaskWork {
+  readonly kind: 'task'
+  readonly tenantId: string
+  readonly runId: string
+  readonly occurredAt: string
+  readonly task: WorkflowTaskRecord
+  readonly all: readonly WorkflowTaskRecord[]
+}
+
 export interface InvokeWorkflowStep {
   readonly tx: OutboxTransaction
-  readonly work: Extract<WorkflowWork, { kind: 'step' | 'timer' }>
+  readonly work: Action | WorkflowTaskWork
   readonly state: RunState
   readonly step: WorkflowStep
   readonly token: RunToken
@@ -33,7 +42,7 @@ interface Operations {
   invoke(context: InvokeWorkflowStep): Promise<StepResult | undefined>
 }
 
-async function currentRun(tx: OutboxTransaction, scope: RunScope) {
+export async function currentWorkflowRun(tx: OutboxTransaction, scope: RunScope) {
   const [record] = await tx.query(`
     SELECT r.submission_id AS "submissionId", r.state, v.definition
     FROM core.workflow_runs r JOIN core.workflow_versions v
@@ -52,7 +61,7 @@ export function workflowWorkToken(work: Action, state: RunState) {
   return token?.status === 'waiting' && !token.join ? token : undefined
 }
 
-async function resultAlreadyQueued(tx: OutboxTransaction, scope: RunScope, key: string) {
+export async function resultAlreadyQueued(tx: OutboxTransaction, scope: RunScope, key: string) {
   const [existing] = await tx.query(`
     SELECT input_key FROM core.workflow_run_inputs WHERE tenant_id = $1 AND run_id = $2 AND input_key = $3
   `, [scope.tenantId, scope.runId, key])
@@ -67,15 +76,34 @@ export function createWorkflowRuntime({ outbox, registries, assign, invoke, now 
     signal.throwIfAborted()
     const requestId = newId('req')
     await outbox.transaction({ tenantId, actor: { kind: 'system' }, requestId, now: new Date(occurredAt) }, async tx => {
-      const current = await currentRun(tx, scope)
+      const current = await currentWorkflowRun(tx, scope)
       if (!current) return
       if (work.kind === 'advance') {
         const response = await readWorkflowResponse(tx, tenantId, current.submissionId)
         if (!response) return
         const functions = await workflowFunctions(tx, tenantId, registries)
+        const assignments = new Map<TaskSpec, readonly Assignment[]>()
         await advanceWorkflowRun(tx, scope, {
           evaluate(source, state, _scope, time) { return workflowEnvironment(response, time, functions).evaluate(source, state) },
-          persist(_sql, scoped, effects) { return persistWorkflowEffects(tx, scoped, effects, assign) },
+          async prepare(input, state, scoped, time) {
+            if (input.kind !== 'stepResult' || !('wait' in input.result) || !input.result.wait.tasks?.length) return input
+            const token = state.tokens.find(entry => entry.id === input.tokenId && entry.status === 'active')
+            if (!token) return input
+            const env = workflowEnvironment(response, time, functions)
+            const seen = new Set<string>()
+            for (const task of input.result.wait.tasks) {
+              const assigned = await assign(tx, { ...scoped, workspaceId: response.workspaceId }, task, token.stepId, source => env.evaluate(source, state))
+              if (assigned.length === 0) return { kind: 'stepFailed', tokenId: token.id, reason: 'workflow.no_assignees' }
+              assignments.set(task, assigned.filter(({ type, id }) => {
+                const key = type + ':' + id
+                if (seen.has(key)) return false
+                seen.add(key)
+                return true
+              }))
+            }
+            return input
+          },
+          persist(_sql, scoped, effects) { return persistWorkflowEffects(tx, scoped, effects, task => assignments.get(task) ?? []) },
         })
         return
       }

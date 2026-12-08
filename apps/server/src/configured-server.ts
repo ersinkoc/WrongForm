@@ -54,8 +54,10 @@ import { startOrphanUploadCleanupWorker } from './services/files/upload-retentio
 import { createUploadStagingCleanup, startUploadStagingCleanupWorker } from './services/files/upload-staging-cleanup.js'
 import { createFormCommentRoutes } from './services/comments/comment-routes.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
+import { createWorkflowTaskDecisionRoute } from './services/workflow/decisions.js'
+import { assignWorkflowTask, createWorkflowTaskListRoute } from './services/workflow/tasks.js'
 import { registerWorkflowWorkRequests, startWorkflowWorkQueue } from './services/workflow/dispatch.js'
-import { internalWorkflowHost, unavailableWorkflowCapability } from './services/workflow/host.js'
+import { internalWorkflowHost } from './services/workflow/host.js'
 import { createResponseWorkflowRoutes } from './services/workflow/runs.js'
 import { createWorkflowRuntime } from './services/workflow/runtime.js'
 import { createWorkflowStepInvocation } from './services/workflow/step-execution.js'
@@ -362,6 +364,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     const stagingCleanup = storage && createUploadStagingCleanup(database, storage)
     const tenantAi = createTenantAi({ database, kernel })
     const documentRenderJob = createDocumentRenderJob({ database, kernel, storage, publicUrl: config.publicUrl })
+    const invokeWorkflowStep = createWorkflowStepInvocation(kernel, internalWorkflowHost)
     const base = { kernel, closeInfrastructure: close }
     const worker: Extract<ServerOptions, { mode: 'worker' }>['worker'] = {
       events: { consumers, dispatcher: new OutboxDispatcher(database, consumers, queue, local), deliveries, queue, subscribe,
@@ -374,8 +377,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         report: () => hookLogger.error({}, 'Export schedule transaction failed'),
       }), database),
       startWorkflowWork: () => startWorkflowWorkQueue(queue, createWorkflowRuntime({
-        outbox, registries: kernel.registries, assign: unavailableWorkflowCapability,
-        invoke: createWorkflowStepInvocation(kernel.registries, internalWorkflowHost),
+        outbox, registries: kernel.registries, assign: assignWorkflowTask, invoke: invokeWorkflowStep,
       }), () => hookLogger.error({}, 'Workflow worker operation failed')),
       startResponseExport: () => startResponseExportWorker(queue, createResponseExportJob({ database, kernel, storage,
         progress: config.database.poolSize > 1, report: stage => hookLogger.warn({ stage }, 'Export cleanup failed') }),
@@ -491,7 +493,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }),
           ...createTenantWebhookRoutes(kernel), ...createWebhookDeliveryRoutes(kernel), ...createThemeRoutes(kernel),
           ...createTenantDomainRoutes(kernel, new URL(config.publicUrl)), ...createDatasetRoutes(kernel), ...createDatasetRowRoutes(kernel), createAuditRoute(kernel),
-          ...createFormRoutes(kernel), ...createWorkflowDefinitionRoutes(kernel), createWorkflowCatalogueRoute(kernel), ...createResponseWorkflowRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database),
+          ...createFormRoutes(kernel), ...createWorkflowDefinitionRoutes(kernel), createWorkflowCatalogueRoute(kernel), ...createResponseWorkflowRoutes(kernel),
+          createWorkflowTaskListRoute(kernel), createWorkflowTaskDecisionRoute(kernel, invokeWorkflowStep), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database),
           createSubmissionAnalysisPreviewRoute(kernel, tenantAi, storage), createSubmissionInsightsRoute(kernel), createSubmissionExtractionInsightRoute(kernel),
           createSubmissionRemovalRoute(kernel), createSubmissionEditContextRoute(kernel), createSubmissionEditOptionsRoute(kernel), createSubmissionNoteRoute(kernel), createSubmissionNotificationsRoute(kernel),
           ...(runtime ? [createSubmissionCorrectionRoute(kernel, masterKey)] : []),

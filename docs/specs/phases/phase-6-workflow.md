@@ -412,6 +412,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: `apps/server/src/services/workflow/assignees.ts`
 - Kabul kriterleri: Etkin üyelik, ortak rol, kişi başına rol, ifade ve veri seti sonuçları doğru alıcıyı seçer. Arşivli veri seti ve doğrulanmamış dolduran adresi atama üretmez.
 
+### P6-T04b — Üye ve rol görevlerini çalıştır
+- [x] Durum
+- Bağımlılık: P6-T04a
+- Referans: §2.6 ve ADR 0747
+- Dosyalar: `apps/server/src/services/workflow/{tasks,decisions}.ts`, işçi ve yanıt kutusu
+- Kabul kriterleri: Yalnız yetkili faal görev sahibi karar verebilir. Eşzamanlı ilk karar, tümü ve nisap aynı token'ı yalnız bir kez ilerletir. Açık görev yoksa çalıştırma hata kaydeder.
+
 ### P6-T05 — SLA, hatırlatma, eskalasyon
 - [ ] Durum
 - Bağımlılık: P6-T04

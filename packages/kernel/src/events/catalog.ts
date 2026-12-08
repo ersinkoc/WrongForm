@@ -144,6 +144,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'core.workflow.timer_requested': v.strictObject({ tokenId: nonEmpty, name: nonEmpty, at: v.iso.datetime({ offset: true }), retry: workflowWorkRetrySchema.exactOptional() }),
   'workflow.published': v.strictObject({ formId: nonEmpty, version: versionSchema }),
   'workflow.task.created': v.strictObject({ runId: nonEmpty, stepId: nonEmpty }),
+  'workflow.task.completed': v.strictObject({ runId: nonEmpty, stepId: nonEmpty, decision: nonEmpty }),
   'workflow.run.started': v.strictObject({ submissionId: nonEmpty }),
   'workflow.run.completed': v.strictObject({ submissionId: nonEmpty, outcome: v.enum(['completed', 'approved', 'rejected', 'cancelled']) }),
   'workflow.run.failed': v.strictObject({ submissionId: nonEmpty, outcome: nonEmpty }),

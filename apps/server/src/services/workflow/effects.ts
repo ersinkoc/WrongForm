@@ -3,19 +3,19 @@ import type { OutboxTransaction } from '@wrongform/kernel'
 import type { Effect, TaskSpec } from '@wrongform/workflow-engine'
 import type { EffectScope } from './advance-job.js'
 
-interface Assignment {
+export interface Assignment {
   readonly type: 'user' | 'role' | 'email'
   readonly id: string
   readonly stepId: string
   readonly dueAt?: string
 }
 
-export type Assign = (tx: OutboxTransaction, scope: EffectScope, tokenId: string, task: TaskSpec) => Promise<readonly Assignment[]>
+export type Assign = (tx: OutboxTransaction, scope: EffectScope & { readonly workspaceId: string }, task: TaskSpec, stepId: string, evaluate: (source: string) => unknown) => Promise<readonly Assignment[]>
 
 async function createTasks(tx: OutboxTransaction, scope: EffectScope,
-  effect: Extract<Effect, { kind: 'createTasks' }>, assign: Assign): Promise<void> {
+  effect: Extract<Effect, { kind: 'createTasks' }>, assign: (task: TaskSpec) => readonly Assignment[]): Promise<void> {
   for (const task of effect.tasks) {
-    const assignments = await assign(tx, scope, effect.tokenId, task)
+    const assignments = assign(task)
     for (const entry of assignments) {
       const taskId = newId('wft')
       await tx.query(`
@@ -39,7 +39,7 @@ async function cancelToken(tx: OutboxTransaction, scope: EffectScope, tokenId: s
   `, values)
 }
 
-export async function persistWorkflowEffects(tx: OutboxTransaction, scope: EffectScope, effects: readonly Effect[], assign: Assign): Promise<void> {
+export async function persistWorkflowEffects(tx: OutboxTransaction, scope: EffectScope, effects: readonly Effect[], assignments: (task: TaskSpec) => readonly Assignment[]): Promise<void> {
   const subject = { type: 'workflow_run', id: scope.runId }
   for (const effect of effects) {
     switch (effect.kind) {
@@ -53,7 +53,7 @@ export async function persistWorkflowEffects(tx: OutboxTransaction, scope: Effec
         await tx.emit('core.workflow.timer_requested', { tokenId, name, at }, { subject })
         break
       }
-      case 'createTasks': await createTasks(tx, scope, effect, assign); break
+      case 'createTasks': await createTasks(tx, scope, effect, assignments); break
       case 'cancelTasks': await cancelToken(tx, scope, effect.tokenId); break
       case 'subscribe':
         for (const event of effect.events) {

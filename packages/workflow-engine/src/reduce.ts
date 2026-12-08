@@ -42,11 +42,11 @@ export type StepResult =
 export type RunInput =
   | { readonly kind: 'start' }
   | { readonly kind: 'stepResult'; readonly tokenId: string; readonly result: StepResult; readonly actor?: WorkflowActor }
-  | { readonly kind: 'stepFailed'; readonly tokenId: string }
+  | { readonly kind: 'stepFailed'; readonly tokenId: string; readonly reason?: 'workflow.no_assignees' }
   | { readonly kind: 'cancel'; readonly actor: WorkflowActor }
 
 type FailureCode = 'workflow.missing_step' | 'workflow.no_transition' | 'workflow.entry_limit' | 'workflow.expression_error'
-  | 'workflow.invalid_parallel' | 'workflow.invalid_join' | 'workflow.unjoined_branch' | 'workflow.step_failed'
+  | 'workflow.invalid_parallel' | 'workflow.invalid_join' | 'workflow.unjoined_branch' | 'workflow.step_failed' | 'workflow.no_assignees'
 interface RunFailure {
   readonly code: FailureCode
   readonly stepId: StepId
@@ -230,7 +230,7 @@ export function reduce(definition: WorkflowDefinition, state: RunState, input: R
   }
   const token = state.tokens.find(current => current.id === input.tokenId)
   if (!token || token.join) return { state, effects: [] }
-  if (input.kind === 'stepFailed') return fail(state, 'workflow.step_failed', token.stepId)
+  if (input.kind === 'stepFailed') return fail(state, input.reason ?? 'workflow.step_failed', token.stepId)
   if ('fork' in input.result) return fork(definition, state, token, input.result.fork.branches, env, input.actor)
   if ('join' in input.result) return join(definition, state, token, input.result.join, env, input.actor)
   return 'wait' in input.result ? enterWait(state, token, input.result.wait)

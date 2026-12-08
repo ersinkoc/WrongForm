@@ -718,8 +718,8 @@ Platform kullanım raporu `{ period, total, items, nextCursor }` döndürür. Ay
 | `GET/POST /api/v1/submissions/:id/workflow-runs` | `submissions:read` ve `workflows:manage` |
 | `GET /api/v1/workflow-runs?submissionId=` , `GET /workflow-runs/:id` | `submissions:read` |
 | `POST /api/v1/workflow-runs/:id/cancel` | `workflows:manage` |
-| `GET /api/v1/tasks?mine=true&status=open` | oturum |
-| `POST /api/v1/tasks/:id/complete` | görev sahibi — `{ decision, comment, values? }` |
+| `GET /api/v1/tasks?mine=true&status=open` | Etkin görev sahibi ve yanıta okuma izni |
+| `POST /api/v1/tasks/:id/complete` | Etkin görev sahibi ve yanıta okuma izni |
 | `POST /api/v1/tasks/:id/reassign` | `workflows:manage` veya görev sahibi (izin verilmişse) |
 | `GET /api/public/v1/actions/:actionToken`, `POST /api/public/v1/actions/:actionToken` | token |
 | `GET /api/public/v1/tracking/:trackingToken` | token |
@@ -728,6 +728,8 @@ Platform kullanım raporu `{ period, total, items, nextCursor }` döndürür. Ay
 Akış koleksiyonu cursor ile sayfalanır. POST yalnız ad alır ve boş taslağa 201 ile `ETag` döndürür; `Idempotency-Key` desteklenir. GET ayrıntısı güncel taslak ve `ETag` taşır. PUT `{ name, draft }` ile taslağı değiştirir, `If-Match` zorunludur ve eskimiş etiket 409 döner. Taslak kaydı yayımlanmış sürümü değiştirmez. Bkz. [ADR 0736](../adr/0736-workflow-draft-api.md). Yayın POST isteği güncel taslak ETag’i ile gönderilir. Doğrulama hatasında 422 ve konumlu `issues` döner. Başarı yeni sürümü, görünür durumunu ve yeni ETag’i taşır. Bkz. [ADR 0740](../adr/0740-workflow-immutable-publication.md).
 
 Yanıtın akış sekmesi son 50 çalıştırmayı ve başlatılabilir elle çalıştırma seçeneklerini döndürür. POST `{ workflowId }` alır, `Idempotency-Key` destekler ve aynı kuruluş ve çalışma alanındaki uygun yayın için 202 ile `{ id }` döndürür. Bkz. [ADR 0745](../adr/0745-configured-workflow-runtime.md).
+
+Görev listesi son 50 açık üye görevini verir ve isteğe bağlı `submissionId` filtresini kabul eder. Karar isteği `{ decision, comment? }` ile 204 döndürür; karar veya yorum kuralı ihlalinde 422 verir. Kapanan adım yeni karar kabul etmez. Yanıt alanı düzenleme desteği ayrı görevde bağlanır. Bkz. [ADR 0747](../adr/0747-workflow-member-decisions.md).
 
 ### 4.10 Analitik (Faz 8)
 

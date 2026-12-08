@@ -1,6 +1,6 @@
-import { responseWorkflowsSchema, workflowRunAcceptedSchema, workflowDraftSchema, workflowListSchema, workflowStepCatalogueSchema } from '@wrongform/workflow-engine'
-import type { ResponseWorkflows, WorkflowDefinition, WorkflowDraft, WorkflowList, WorkflowStepCatalogue } from '@wrongform/workflow-engine'
-export type { ResponseWorkflows, WorkflowStep, WorkflowStepCatalogue } from '@wrongform/workflow-engine'
+import { responseWorkflowsSchema, workflowRunAcceptedSchema, workflowTaskDecisionSchema, workflowTaskListSchema, workflowDraftSchema, workflowListSchema, workflowStepCatalogueSchema } from '@wrongform/workflow-engine'
+import type { ResponseWorkflows, WorkflowTaskDecision, WorkflowTaskList, WorkflowDefinition, WorkflowDraft, WorkflowList, WorkflowStepCatalogue } from '@wrongform/workflow-engine'
+export type { ResponseWorkflows, WorkflowTaskDecision, WorkflowTaskList, WorkflowStep, WorkflowStepCatalogue } from '@wrongform/workflow-engine'
 import type { v } from '@oxog/vld'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
@@ -751,6 +751,11 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     },
     hideSubmission(id: string, etag: string, signal?: AbortSignal) {
       return remove(resource('/submissions', id), etag, signal)
+    },
+    myWorkflowTasks: (submissionId?: string, signal?: AbortSignal): Promise<WorkflowTaskList> =>
+      json(send('/tasks?' + new URLSearchParams({ mine: 'true', status: 'open', ...(submissionId && { submissionId }) }), 'GET', undefined, signal), workflowTaskListSchema),
+    async completeWorkflowTask(id: string, input: WorkflowTaskDecision, signal?: AbortSignal) {
+      await send(resource('/tasks', id) + '/complete', 'POST', workflowTaskDecisionSchema.parse(input), signal)
     },
     responseWorkflows: (id: string, signal?: AbortSignal): Promise<ResponseWorkflows> =>
       json(send(resource('/submissions', id) + '/workflow-runs', 'GET', undefined, signal), responseWorkflowsSchema),

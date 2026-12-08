@@ -1,3 +1,4 @@
+import { v } from '@oxog/vld'
 import { formValuesSchema, WfError } from '@wrongform/kernel'
 import type { WorkflowStepContext } from '@wrongform/kernel'
 import type { AssigneeSpec, WorkflowDefinition } from '@wrongform/workflow-engine'
@@ -15,8 +16,17 @@ const internalStepTypes = new Set([
   'workflow-core-steps/assign',
 ])
 
+const memberAssignee = v.object({ kind: v.enum(['user', 'role']) })
+const unset = v.literal(undefined).exactOptional()
+const memberApproval = v.object({ assignees: v.array(memberAssignee).min(1), editableKeys: v.array(v.string()).max(0).exactOptional(), sla: unset })
+const memberTask = v.object({ assignee: memberAssignee, sla: unset })
+
 export function canRunWorkflow(definition: WorkflowDefinition): boolean {
-  return Object.values(definition.steps).every(step => internalStepTypes.has(step.type))
+  return Object.values(definition.steps).every(step => {
+    if (step.type === 'workflow-core-steps/approval') return memberApproval.safeParse(step.config).success
+    if (step.type === 'workflow-core-steps/task') return memberTask.safeParse(step.config).success
+    return internalStepTypes.has(step.type)
+  })
 }
 
 export function unavailableWorkflowCapability(): never {

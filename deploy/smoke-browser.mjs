@@ -238,6 +238,38 @@ try {
     await page.getByText('Completed', { exact: true }).waitFor()
     const updated = await (await page.request.get(new URL(responsePath, origin).href)).json()
     expect(updated.status).toBe('in_review')
+    step = 'complete an approval task from the response inbox'
+    const approval = await post(formPath + '/workflows', { name: 'Team approval' })
+    const approvalPath = formPath + '/workflows/' + approval.id
+    const approvalRead = await page.request.get(new URL(approvalPath, origin).href)
+    const savedApproval = await page.request.put(new URL(approvalPath, origin).href, {
+      headers: { 'X-WF-CSRF': csrf, 'If-Match': approvalRead.headers().etag },
+      data: { name: approval.name, draft: { ...approval.draft, start: 'st_approval', steps: {
+        st_approval: { id: 'st_approval', type: 'workflow-core-steps/approval', name: { en: 'Approve request' },
+          config: { assignees: [{ kind: 'user', userId: profile.user.id }], mode: 'any', requireComment: 'never', allowDelegate: false },
+          transitions: [{ on: '*', to: '$end' }] },
+      } } },
+    })
+    expect(savedApproval.status()).toBe(200)
+    await post(approvalPath + '/publish', {}, { 'If-Match': savedApproval.headers().etag })
+    await page.getByRole('button', { name: 'Refresh runs', exact: true }).click()
+    await page.getByRole('combobox', { name: 'Choose a workflow' }).click()
+    await page.getByRole('option', { name: 'Team approval', exact: true }).click()
+    await page.getByRole('button', { name: 'Start workflow', exact: true }).click()
+    await expect.poll(async () => {
+      const tasks = await page.request.get(new URL('/api/v1/tasks?mine=true&status=open', origin).href)
+      return tasks.ok() ? (await tasks.json()).items.length : tasks.status()
+    }, { timeout: 15_000 }).toBe(1)
+    await page.getByRole('tab', { name: 'My tasks', exact: true }).click()
+    await page.getByRole('heading', { name: 'Approve request', exact: true }).waitFor()
+    await page.getByRole('combobox', { name: 'Decision', exact: true }).click()
+    await page.getByRole('option', { name: 'Approve', exact: true }).click()
+    await page.getByRole('button', { name: 'Submit decision', exact: true }).click()
+    await page.getByText('Decision saved.', { exact: true }).waitFor()
+    await expect.poll(async () => {
+      const result = await page.request.get(new URL(responsePath + '/workflow-runs', origin).href)
+      return result.ok() ? (await result.json()).runs.find(run => run.name === 'Team approval')?.status : result.status()
+    }, { timeout: 15_000 }).toBe('completed')
     await page.goto(new URL(platformPath, origin).href)
     await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
   }
