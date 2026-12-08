@@ -859,6 +859,8 @@ Yanıtın kimliği, kuruluş başvurusu, form numarası ile varsa düzenleme ve 
 
 `wrongform partitions prepare-submissions --database-url-file <yol>` özel aylık yanıt kopyasını kurar. Canlı satır değişiklikleri aynı işlemde kopyaya yansır. Arama indeksleri ve yanıtın yayımlanmış sürüm, erişim bağlantısı ve oturum başvuruları korunur. Bkz. [ADR 0939](../adr/0939-private-submission-partition-copy.md).
 
+`wrongform partitions copy-submissions --database-url-file <yol> [--limit <sayı>]` kalıcı imleçten 1–500 kaydı veritabanı içinde kilitleyerek inceler. Öntanımlı sınır 100'dür. `copied` eklenen kopyaları sayar ve `complete` taramanın sonunu belirtir. `wrongform partitions verify-submissions --database-url-file <yol>` salt okunur görünümde kopyayı, kimlik dizinini ve varsayılan bölümü sayılarla bildirir.
+
 Denetim kaydı kimliği `core.audit_log_event_keys` tablosunda korunur. Kayıt kimliği ile varsa kaynak olay kimliği küresel olarak tekildir. Platform kayıtları boş kuruluş kapsamındaki sıra anahtarını paylaşır. Yeni kimlik ve denetim zinciri aynı işlemde tamamlanır. Kurulum operatörü eski kayıtları `wrongform partitions backfill-audit-keys --database-url-file <yol> [--limit <sayı>] [--after <kimlik>]` ile 1–500 satırlık işlemlerde hazırlar. İşlem denetim satırlarına ve zincire yazmaz. Bkz. [ADR 0935](../adr/0935-audit-partition-identities.md).
 
 `wrongform partitions prepare-audit --database-url-file <yol>` aylık özel denetim kopyasını kurar. Yeni satır aynı işlemde gölgeye yansır. Denetim zincirini etkin tablonun mevcut tetikleyicisi yazar.

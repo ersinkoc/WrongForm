@@ -23,7 +23,7 @@ import { backfillAuditEventKeys } from './cli/partition-audit-keys.js'
 import { backfillOutboxEventKeys } from './cli/partition-outbox-keys.js'
 import { copyOutboxBatch, cutoverOutbox, outboxCutoverComplete, prepareOutboxShadow, verifyOutboxShadow } from './cli/partition-outbox-shadow.js'
 import { backfillSubmissionKeys, partitionSubmissionCursor } from './cli/partition-submission-keys.js'
-import { prepareSubmissionShadow } from './cli/partition-submission-shadow.js'
+import { copySubmissionBatch, prepareSubmissionShadow, verifySubmissionShadow } from './cli/partition-submission-shadow.js'
 import { backfillWebhookDeliveryKeys, partitionWebhookCursor } from './cli/partition-webhook-keys.js'
 import { prepareWebhookShadow } from './cli/partition-webhook-shadow.js'
 import { rotateResponseKey } from './cli/response-key-rotation.js'
@@ -347,6 +347,29 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       const result = await withDatabase(driver, file,
         pool => platformDatabase(pool).withPlatform('migrations', prepareSubmissionShadow),
         error => installationFailure('Could not prepare response partitions', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('copy-submissions')
+    .describe('Copy one bounded batch from active responses to the prepared partitions')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .option('--limit <count>', 'Maximum records to copy, 1–500 (default 100)')
+    .action(async ({ options }) => {
+      const parsed = partitionCopyOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('A database URL file and a valid optional batch are required', 'INVALID_OPTIONS')
+      const { 'database-url-file': file, limit = 100 } = parsed.data
+      const result = await withDatabase(driver, file,
+        pool => platformDatabase(pool).withPlatform('migrations', tx => copySubmissionBatch(tx, limit)),
+        error => installationFailure('Could not copy responses to prepared partitions', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('verify-submissions')
+    .describe('Compare the prepared responses, identities and default partition without writes')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .action(async ({ options }) => {
+      const file = connectionOptions.parse(options)['database-url-file']
+      const result = await withDatabase(driver, file,
+        pool => platformDatabase(pool).withPlatform('migrations', verifySubmissionShadow),
+        error => installationFailure('Could not verify the response partition copy', error))
       stdout.write(JSON.stringify(result) + '\n')
     })
   partitions.addCommand('prepare-webhooks')

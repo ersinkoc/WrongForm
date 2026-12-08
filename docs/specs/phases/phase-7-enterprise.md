@@ -1443,6 +1443,13 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Dosyalar: yanıt gölge tablosu hazırlığı, yansıtma migration'ı ve PostgreSQL testi
 - Kabul kriterleri: Yeni yanıt, değer ve bölüm zamanı değişiklikleri ile kaldırmalar aynı işlemde gölgeye yansır. Gölgeye uygulama erişemez. Arama indeksleri ve giden yabancı anahtarlar korunur. İkinci hazırlık aynı durumu döndürür.
 
+### P7-T11hc — Eski yanıtları küçük gruplarla kopyala ve doğrula
+- [ ] Durum
+- Bağımlılık: P7-T11hb
+- Referans: §2.3, §2.7, 03 §12, ADR 0939
+- Dosyalar: yanıt kopyalama ve doğrulama komutları ile PostgreSQL testi
+- Kabul kriterleri: Yanıt değerleri ve şifreli zarflar kalıcı imleçten veritabanı içinde kopyalanır. Eşzamanlı yazım eski kopya bırakmaz. Salt okunur doğrulama yanıtı, özel kimliği ve varsayılan bölümü karşılaştırır. Çıktı içerik veya kimlik özeti içermez.
+
 ### P7-T11i — Webhook teslimatının bölümden bağımsız kimliğini hazırla
 - [x] Durum
 - Bağımlılık: P7-T11a

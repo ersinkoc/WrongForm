@@ -148,7 +148,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('prepares private respo
     await database.withTenant(tenantId, tx => insert(tx, historical, 1, historicalTime))
     const directory = await mkdtemp(join(tmpdir(), 'wf-submission-shadow-'))
     const file = join(directory, 'connection')
-    const prepare = () => runInstallationCli(['partitions', 'prepare-submissions', '--database-url-file', file])
+    const command = (name: string, ...args: string[]) => runInstallationCli(['partitions', name, '--database-url-file', file, ...args])
+    const prepare = () => command('prepare-submissions')
+    const output = async (name: string, ...args: string[]) => {
+      const result = await command(name, ...args)
+      expect(result.code, result.stderr).toBe(0)
+      expect(result.stdout + result.stderr).not.toContain(privateValue)
+      return JSON.parse(result.stdout) as unknown
+    }
     try {
       await writeFile(file, url, { mode: 0o600 })
       const prepared = await prepare()
@@ -191,6 +198,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('prepares private respo
       expect(await pool.query('SELECT id FROM core.submissions_next WHERE tenant_id = $1', [tenantId])).toEqual([{ id: response }])
       await database.withPlatform('migrations', tx => tx.query('DELETE FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, response]))
       expect(await pool.query('SELECT id FROM core.submissions_next WHERE tenant_id = $1', [tenantId])).toEqual([])
+      const matches = { missing: '0', unexpected: '0', different: '0' }
+      expect(await output('verify-submissions')).toEqual({ copyComplete: false, submissions: { ...matches, missing: '1' },
+        identities: matches, defaultPartitionRows: '0', ready: false })
+      await database.withPlatform('migrations', async tx => {
+        await tx.query('SELECT id FROM core.submissions WHERE tenant_id = $1 AND id = $2 FOR UPDATE', [tenantId, historical])
+        expect((await command('copy-submissions')).code).not.toBe(0)
+      })
+      expect(await copy()).toEqual([])
+      expect(await output('copy-submissions', '--limit', '1')).toEqual({ copied: 1, complete: false })
+      expect(await output('copy-submissions', '--limit', '1')).toEqual({ copied: 0, complete: true })
+      expect(await output('copy-submissions')).toEqual({ copied: 0, complete: true })
+      expect(await copy()).toEqual([{ id: historical, equal: true, partition: 'submissions_next_2024_02' }])
+      expect(await output('verify-submissions')).toEqual({ copyComplete: true, submissions: matches, identities: matches, defaultPartitionRows: '0', ready: true })
+      await pool.query("UPDATE core.submission_keys SET tracking_token_hash = repeat('a',64) WHERE id = $1", [historical])
+      expect(await output('verify-submissions')).toMatchObject({ identities: { ...matches, different: '1' }, ready: false })
     } finally { await rm(directory, { recursive: true, force: true }) }
   })
 })
