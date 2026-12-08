@@ -340,6 +340,13 @@ core.legal_holds (
 - Dosyalar: sunucu dizin kullanıcı servisi ve PostgreSQL testi
 - Kabul kriterleri: Yalnız doğrulanmış kuruluş e-posta alanında yeni dizin üyeliği açılır. Devre dışı bırakma üyeliği ve aynı kuruluş oturumlarını kapatır. Tekrar etkinleştirme geçerli kuruluş rolüyle çalışır. Mevcut elle yönetilen üyelik ve başka kuruluşlar korunur.
 
+### P7-T03h — SCIM grupları ve üyeleri kuruluş içinde sakla
+- [x] Durum
+- Bağımlılık: P7-T03d
+- Referans: §2.1, 03 kimlik modeli, ADR 0860
+- Dosyalar: çekirdek migration, Drizzle şeması ve PostgreSQL testi
+- Kabul kriterleri: Grup ve dizin kullanıcısı aynı kuruluşun kaydı olmalıdır. Grup adı kuruluş içinde tekildir. Üye bağlantısı kapatılabilir ve yeniden açılabilir. Başka kuruluş kayıtları uygulama rolüne görünmez.
+
 ### P7-T04 — `auth-passkey`
 - [x] Durum
 - Bağımlılık: Faz 6

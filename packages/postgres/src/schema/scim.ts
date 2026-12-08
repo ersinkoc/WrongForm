@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { check, foreignKey, index, text, unique } from 'drizzle-orm/pg-core'
+import { check, foreignKey, index, primaryKey, text, unique } from 'drizzle-orm/pg-core'
 import { citext, core, tenantPolicy, timestamptz } from './common.js'
 import { memberships, tenants } from './identity.js'
 
@@ -51,5 +51,40 @@ export const scimUsers = core.table('scim_users', {
   unique('scim_users_tenant_user_key').on(table.tenantId, table.userId),
   unique('scim_users_tenant_name_key').on(table.tenantId, table.userName),
   unique('scim_users_tenant_external_key').on(table.tenantId, table.externalId),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const scimGroups = core.table('scim_groups', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+  displayName: citext('display_name').notNull(),
+  externalId: text('external_id'),
+  createdAt: timestamptz('created_at').notNull().default(sql`statement_timestamp()`),
+  updatedAt: timestamptz('updated_at').notNull().default(sql`statement_timestamp()`),
+  deletedAt: timestamptz('deleted_at'),
+}, table => [
+  check('scim_groups_id_check', sql`${table.id} ~ '^scg_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('scim_groups_display_name_check', sql`length(${table.displayName}::text) BETWEEN 1 AND 200`),
+  check('scim_groups_external_id_check', sql`${table.externalId} IS NULL OR length(${table.externalId}) BETWEEN 1 AND 255`),
+  check('scim_groups_updated_at_check', sql`${table.updatedAt} >= ${table.createdAt}`),
+  check('scim_groups_deleted_at_check', sql`${table.deletedAt} IS NULL OR ${table.deletedAt} >= ${table.createdAt}`),
+  unique('scim_groups_tenant_id_key').on(table.tenantId, table.id),
+  unique('scim_groups_tenant_name_key').on(table.tenantId, table.displayName),
+  unique('scim_groups_tenant_external_key').on(table.tenantId, table.externalId),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const scimGroupMembers = core.table('scim_group_members', {
+  tenantId: text('tenant_id').notNull(),
+  groupId: text('group_id').notNull(),
+  directoryUserId: text('directory_user_id').notNull(),
+  addedAt: timestamptz('added_at').notNull().default(sql`statement_timestamp()`),
+  removedAt: timestamptz('removed_at'),
+}, table => [
+  primaryKey({ columns: [table.tenantId, table.groupId, table.directoryUserId] }),
+  check('scim_group_members_removed_at_check', sql`${table.removedAt} IS NULL OR ${table.removedAt} >= ${table.addedAt}`),
+  foreignKey({ name: 'scim_group_members_group_fkey', columns: [table.tenantId, table.groupId], foreignColumns: [scimGroups.tenantId, scimGroups.id] }),
+  foreignKey({ name: 'scim_group_members_user_fkey', columns: [table.tenantId, table.directoryUserId], foreignColumns: [scimUsers.tenantId, scimUsers.id] }),
+  index('scim_group_members_user_idx').on(table.tenantId, table.directoryUserId, table.groupId).where(sql`${table.removedAt} IS NULL`),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

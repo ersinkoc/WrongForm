@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps directory users and membership links within their organization', async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps directory users, groups and membership links within their organization', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const database = identityDatabase(pool)
@@ -46,6 +46,32 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps directory users 
     await expect(insert(tenantId, peer, 'first@example.test', 'directory-002')).rejects.toMatchObject({ code: '23505' })
     await expect(insert(tenantId, peer, 'peer@example.test', 'directory-001')).rejects.toMatchObject({ code: '23505' })
     await expect(insert(tenantId, peer, 'PEER@example.test', 'directory-002')).rejects.toMatchObject({ code: '23514' })
+    const group = newId('scg')
+    const peerGroup = newId('scg')
+    const membership = (accountScope: string, groupId: string, directoryUser: unknown) =>
+      database.withTenant(accountScope, tx => tx.query(`
+        INSERT INTO core.scim_group_members (tenant_id,group_id,directory_user_id) VALUES ($1,$2,$3)
+        RETURNING group_id,directory_user_id,removed_at
+      `, [accountScope, groupId, typeof directoryUser === 'string' ? directoryUser : 'missing']))
+    await pool.query(`
+      INSERT INTO core.scim_groups (id,tenant_id,display_name) VALUES ($1,$3,'Operations'), ($2,$4,'Operations')
+    `, [group, peerGroup, tenantId, otherTenant])
+    await expect(database.withTenant(tenantId, tx => tx.query(`
+      INSERT INTO core.scim_groups (id,tenant_id,display_name) VALUES ($1,$2,'OPERATIONS')
+    `, [newId('scg'), tenantId]))).rejects.toMatchObject({ code: '23505' })
+    await expect(membership(tenantId, peerGroup, main?.id)).rejects.toMatchObject({ code: '23503' })
+    await expect(membership(tenantId, group, other?.id)).rejects.toMatchObject({ code: '23503' })
+    expect(await membership(tenantId, group, main?.id)).toEqual([{ group_id: group, directory_user_id: main?.id, removed_at: null }])
+    const members = (scope: string) => database.withTenant(scope, tx => tx.query('SELECT group_id FROM core.scim_group_members WHERE removed_at IS NULL'))
+    expect(await members(otherTenant)).toEqual([])
+    await database.withTenant(tenantId, tx => tx.query(`
+      UPDATE core.scim_group_members SET removed_at = statement_timestamp() WHERE tenant_id = $1 AND group_id = $2
+    `, [tenantId, group]))
+    expect(await members(tenantId)).toEqual([])
+    await database.withTenant(tenantId, tx => tx.query(`
+      UPDATE core.scim_group_members SET removed_at = NULL WHERE tenant_id = $1 AND group_id = $2
+    `, [tenantId, group]))
+    expect(await members(tenantId)).toEqual([{ group_id: group }])
     const removed = await database.withTenant(tenantId, tx => tx.query(`
       UPDATE core.scim_users SET deleted_at = statement_timestamp() WHERE tenant_id = $1 AND user_id = $2 RETURNING id,deleted_at
     `, [tenantId, user]))
