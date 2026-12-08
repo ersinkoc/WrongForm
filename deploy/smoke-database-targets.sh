@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
-pnpm exec turbo run build --filter=@wrongform/cli
+pnpm exec turbo run build --filter=@wrongform/cli --filter=@wrongform/plugin-antiabuse
 
 fixture="wrongform-database-target-fixture-$$"
 docker run -d --name "$fixture" -p 127.0.0.1::5432 \

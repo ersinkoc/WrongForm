@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { copyFile, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -71,7 +71,6 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-target-config-'))
   try {
     await runCoreMigrations(installer)
-    await runCoreMigrations(dedicatedInstaller)
     const shared = newId('tnt')
     const separate = newId('tnt')
     await installer.query(`INSERT INTO core.plans (id, name, limits) VALUES ('target-fixture', 'Fixture', '{}')`)
@@ -94,14 +93,38 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       const expected = { tenantId: separate, target: 'dedicated', reference: 'tenant-a' }
       await expect(inspectTenantDatabaseTarget(primary, separate, targets, postgresDriver)).resolves.toEqual(expected)
       const file = join(directory, 'configuration.json')
+      const antiabuse = { package: '@wrongform/plugin-antiabuse', version: '0.1.0', trust: 'core' }
+      const dependencies = join(directory, 'node_modules', '@wrongform')
+      await mkdir(dependencies, { recursive: true })
+      await symlink(fileURLToPath(new URL('../../../plugins/antiabuse/', import.meta.url)), join(dependencies, 'plugin-antiabuse'), 'junction')
+      await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1,
+        plugins: { antiabuse: { ...antiabuse, permissions: ['storage:own'] } },
+      }))
       await writeFile(file, JSON.stringify({ publicUrl: 'http://localhost:3000', masterKey: randomBytes(32).toString('base64'),
-        database: { url, platformUrl, poolSize }, databaseTargets: targets, storage: { default: 'local' },
+        database: { url, platformUrl, poolSize }, databaseTargets: targets,
+        plugins: [{ id: 'antiabuse', ...antiabuse }], storage: { default: 'local' },
       }), { mode: 0o600 })
       const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('WRONGFORM_')))
       const result = await runInstallationCli(['tenant-database', 'inspect', '--config-file', file, '--tenant', separate], undefined, environment)
       expect(result.code, result.stderr).toBe(0)
       expect(result.stderr).toBe('')
       expect(JSON.parse(result.stdout)).toEqual(expected)
+
+      const requested = await runInstallationCli(['tenant-database', 'migrate', '--config-file', file, '--target', 'tenant-a'], undefined, environment)
+      expect(requested.code, requested.stderr).toBe(0)
+      expect(JSON.parse(requested.stdout)).toMatchObject({ 'tenant-a': {
+        core: { applied: expect.arrayContaining(['0001_core.sql']) }, plugins: { antiabuse: { applied: ['kernel:kv-v1'] } }, blocked: [],
+      } })
+      const repeated = await runInstallationCli(['tenant-database', 'migrate', '--config-file', file], undefined, environment)
+      expect(repeated.code, repeated.stderr).toBe(0)
+      expect(JSON.parse(repeated.stdout)).toMatchObject({ 'tenant-a': {
+        core: { applied: [], skipped: expect.arrayContaining(['0001_core.sql']) },
+        plugins: { antiabuse: { applied: [], skipped: ['kernel:kv-v1'] } }, blocked: [],
+      } })
+      expect(await dedicatedInstaller.query("SELECT owner FROM core.schema_migrations WHERE name = 'kernel:kv-v1'"))
+        .toEqual([{ owner: 'antiabuse' }])
+      expect(await installer.query("SELECT owner FROM core.schema_migrations WHERE name = 'kernel:kv-v1'")).toEqual([])
+      await expect(inspectTenantDatabaseTarget(primary, separate, targets, postgresDriver)).resolves.toEqual(expected)
     } finally { await primary.close() }
   } finally {
     await Promise.all([installer.close(), dedicatedInstaller.close(), rm(directory, { recursive: true, force: true })])

@@ -38,10 +38,21 @@ export async function inspectTenantDatabaseTarget(primary: DatabasePools, tenant
   if (!record) throw new WfError('tenant.not_found', 'The tenant was not found')
   if (record.db_target === 'shared') return { tenantId, target: 'shared' } as const
   const target = record.db_target
-  const reference = typeof target === 'string' && target.startsWith(dedicatedPrefix)
-    ? databaseTargetRefSchema.safeParse(target.slice(dedicatedPrefix.length)) : undefined
-  if (!reference?.success) throw new WfError('db.tenant_target_invalid', 'The tenant database target is invalid')
-  const connection = targets && Object.hasOwn(targets, reference.data) ? targets[reference.data] : undefined
+  if (typeof target !== 'string' || !target.startsWith(dedicatedPrefix)) {
+    throw new WfError('db.tenant_target_invalid', 'The tenant database target is invalid')
+  }
+  const reference = target.slice(dedicatedPrefix.length)
+  return withDedicatedDatabaseTarget(primary, reference, targets, driver,
+    async () => ({ tenantId, target: 'dedicated', reference }) as const)
+}
+
+export async function withDedicatedDatabaseTarget<T>(primary: DatabasePools, reference: string,
+  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver,
+  run: (installation: DatabasePool, database: DatabasePools) => Promise<T>): Promise<T> {
+  if (!databaseTargetRefSchema.safeParse(reference).success) {
+    throw new WfError('db.tenant_target_invalid', 'The tenant database target is invalid')
+  }
+  const connection = targets && Object.hasOwn(targets, reference) ? targets[reference] : undefined
   if (!connection) throw new WfError('db.tenant_target_unconfigured', 'The tenant database target is not configured')
 
   const { installationUrl, ...runtime } = connection
@@ -56,7 +67,7 @@ export async function inspectTenantDatabaseTarget(primary: DatabasePools, tenant
         throw new WfError('db.tenant_target_shared', 'The dedicated tenant target must use a different database')
       }
     }))
-    return { tenantId, target: 'dedicated', reference: reference.data } as const
+    return await run(installation, pools)
   } finally {
     try { await dedicated?.close() } finally { await installation.close() }
   }
