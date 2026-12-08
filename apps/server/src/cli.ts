@@ -19,7 +19,7 @@ import { copySubmissionEventBatch, cutoverSubmissionEvents, partitionEventBatchL
   submissionEventCutoverComplete, validateSubmissionEventReference, verifySubmissionEventShadow } from './cli/partition-event-shadow.js'
 import { inspectPartitionTargets } from './cli/partition-inspect.js'
 import { backfillOutboxEventKeys } from './cli/partition-outbox-keys.js'
-import { copyOutboxBatch, prepareOutboxShadow, verifyOutboxShadow } from './cli/partition-outbox-shadow.js'
+import { copyOutboxBatch, cutoverOutbox, outboxCutoverComplete, prepareOutboxShadow, verifyOutboxShadow } from './cli/partition-outbox-shadow.js'
 import { rotateResponseKey } from './cli/response-key-rotation.js'
 import { firstPartyCorePackages } from './core-packages.js'
 import { serveFromCli } from './serve-cli.js'
@@ -287,6 +287,20 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       const result = await withDatabase(driver, file,
         pool => platformDatabase(pool).withPlatform('migrations', verifyOutboxShadow),
         error => installationFailure('Could not verify the outbox partition copy', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('cutover-outbox')
+    .describe('Switch to the verified outbox partitions and maintain the previous copy')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .action(async ({ options }) => {
+      const file = connectionOptions.parse(options)['database-url-file']
+      const result = await withDatabase(driver, file, async pool => {
+        const db = platformDatabase(pool)
+        if (await db.withPlatform('migrations', outboxCutoverComplete)) return { switched: false }
+        const report = await db.withPlatform('migrations', verifyOutboxShadow)
+        if (!report.ready) throw new WfError('partition.outbox_shadow_not_ready', 'Verify the completed outbox copy before switching')
+        return db.withPlatform('migrations', cutoverOutbox)
+      }, error => installationFailure('Could not switch outbox partitions', error))
       stdout.write(JSON.stringify(result) + '\n')
     })
   partitions.addCommand('prepare-submission-events')

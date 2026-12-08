@@ -140,3 +140,16 @@ export async function verifyOutboxShadow(tx: SqlExecutor) {
     && Object.values(events).every(count => count === '0') && Object.values(identities).every(count => count === '0')
   return { copyComplete: state.complete, events, identities, defaultPartitionRows, ready }
 }
+
+
+export async function outboxCutoverComplete(tx: SqlExecutor) {
+  const [row] = await tx.query('SELECT core.outbox_cutover_complete() AS complete')
+  return row?.complete === true
+}
+
+export async function cutoverOutbox(tx: SqlExecutor) {
+  await tx.query("SET LOCAL lock_timeout = '250ms'")
+  await tx.query("SET LOCAL statement_timeout = '1500ms'")
+  const [row] = await tx.query('SELECT core.cutover_outbox() AS switched')
+  return v.strictObject({ switched: v.boolean() }).parse(row)
+}
