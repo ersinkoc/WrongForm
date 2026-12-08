@@ -1265,6 +1265,20 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: yetkili önizleme ve düzenleme kaynak uçları, yönetim runtime kaydı ve Chromium testleri
 - Kabul kriterleri: Kaydedilmiş taslak ve özgün yayın kendi seçilmiş doğrulayıcı sürümünü kullanır. Kaynağa yalnız ilgili form veya yanıtın düzenleme yetkilisi ulaşır. İlk HTML ve betiksiz sayfa kaynak taşımaz.
 
+### P7-T10w — Yayın sırasında kullanılan kuruluş doğrulayıcılarını sabitle
+- [ ] Durum
+- Bağımlılık: P7-T10v
+- Referans: §2.6, 03 §9.1, 07 API, ADR 0929 ve ADR 0930
+- Dosyalar: taslak denetimi, yayın işlemi ve PostgreSQL testi
+- Kabul kriterleri: Yalnız taslak alanlarının kullandığı etkin kuruluş doğrulayıcıları yayınla aynı işlemde kilitlenir. Etkin olmayan, başka kuruluşa ait veya kurulu eklentiyle çakışan kimlik denetimi geçmez. Yeni sürüm eski yayını değiştirmez. Yayın makbuzu ve denetim olayı kaynak taşımaz.
+
+### P7-T10x — Form düzenleyicisinde kuruluş doğrulayıcısını seç
+- [ ] Durum
+- Bağımlılık: P7-T10w
+- Referans: §2.6, 06 UI, 07 API, ADR 0929
+- Dosyalar: yetkili taslak kataloğu, doğrulama kuralı düzenleyicisi ve Chromium testi
+- Kabul kriterleri: Form düzenleyicisi yalnız seçili kuruluşun etkin doğrulayıcılarını seçebilir. Parametreler ve çevrilebilir kural mesajı kaydedilebilir. Katalog JSON'u kaynak içermez. Önizleme seçilen doğrulayıcıyı çalıştırır.
+
 ### P7-T11 — Partition geçişi
 - [ ] Durum
 - Bağımlılık: Faz 6
