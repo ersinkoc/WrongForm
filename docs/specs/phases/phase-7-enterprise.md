@@ -1914,6 +1914,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Taslak ve işlem geçmişi hedefin güncel revizyonunu döndürür. Yayımlanmış sürüm listesi, ayrıntısı ve sürümler arası fark hedefin kayıtlarını kullanır. Geçersiz hedef 503, eksik izin 403, başka kuruluşun formu 404 döner. Geçmiş boşluğu mevcut 409 yanıtını korur.
 - İki PostgreSQL veritabanındaki HTTP provası, ortak kopyada sıfır olan taslak revizyonunu özel hedefte bir olarak okudu. İşlem geçmişi, iki yayın sürümü, sürüm farkı ve hata yanıtları doğrulandı. `pnpm verify --maxWorkers=2` 2.890 testle geçti.
 
+### P7-T13z — Outbox dağıtımını veri hedefiyle sınırla
+- [x] Durum
+- Bağımlılık: P7-T13l, P7-T13w
+- Referans: §2.7, `01 §3`, `03 §12`, Faz 1 §2.6, ADR 0996
+- Dosyalar: çekirdek outbox dağıtıcısı, birincil işçi bağlantısı ve iki PostgreSQL veritabanında pg-boss sınaması
+- Kabul kriterleri: Birincil süreç ortak kuruluşun içerik olayını ve özel atamalı kuruluşun yönetim olayını dağıtır. Özel hedef yalnız sahibinin içerik olayını alır ve eklenti erişimini birincilden denetler. Bir olayın iki kopyasından yalnız sahibi kuyruk kaydı yazar. Kuyruk hatası dağıtım işaretini geri alır. Kaynak kayıtları korunur.
+- İki PostgreSQL veritabanındaki pg-boss provası kuyruk sahipliğini, birincildeki eklenti etkinliğinin kullanılmasını ve kuyruk hatasında atomik geri almayı doğruladı. `pnpm verify --maxWorkers=2` 2.891 testle geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

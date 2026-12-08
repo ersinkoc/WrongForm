@@ -16,10 +16,15 @@ CREATE ROLE wrongform_app LOGIN NOINHERIT PASSWORD 'wrongform-target-fixture';
 CREATE ROLE wrongform_platform LOGIN NOINHERIT BYPASSRLS PASSWORD 'wrongform-target-fixture';
 CREATE DATABASE wrongform_primary;
 CREATE DATABASE wrongform_dedicated;
+CREATE DATABASE wrongform_dispatch_primary;
+CREATE DATABASE wrongform_dispatch_dedicated;
 SQL
 
 address=$(docker port "$fixture" 5432/tcp)
 WRONGFORM_DEDICATED_DATABASE_TEST=1 \
   WRONGFORM_TEST_PRIMARY_DATABASE="postgres://postgres:wrongform-target-fixture@$address/wrongform_primary" \
   WRONGFORM_TEST_DEDICATED_DATABASE="postgres://postgres:wrongform-target-fixture@$address/wrongform_dedicated" \
-  pnpm exec vitest run --project node --maxWorkers=1 packages/postgres/src/dedicated-target.integration.test.ts "$@"
+WRONGFORM_TEST_PRIMARY_EVENTS_DATABASE="postgres://postgres:wrongform-target-fixture@$address/wrongform_dispatch_primary" \
+WRONGFORM_TEST_DEDICATED_EVENTS_DATABASE="postgres://postgres:wrongform-target-fixture@$address/wrongform_dispatch_dedicated" \
+  pnpm exec vitest run --project node --maxWorkers=1 packages/postgres/src/dedicated-target.integration.test.ts \
+    packages/postgres/src/dedicated-target-events.integration.test.ts "$@"

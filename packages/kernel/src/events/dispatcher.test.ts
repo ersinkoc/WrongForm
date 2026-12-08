@@ -2,20 +2,21 @@ import { afterEach, expect, test, vi } from 'vitest'
 import type { DatabasePools, SqlExecutor } from '../db/pools.js'
 import { EventConsumers } from './consumers.js'
 import { OutboxDispatcher, startOutboxWorker } from './dispatcher.js'
+import type { OutboxDispatchScope } from './dispatcher.js'
 import { LocalEventNotifications } from './local.js'
 
 const tenantId = 'tnt_00000000000000000000000001'
 
-function row(tenant: string | null) {
+function row(tenant: string | null, type = 'tenant.created') {
   const id = `evt_0000000000000000000000000${tenant ? 1 : 2}`
   const payload = {
-    id, tenantId: tenant, type: 'tenant.created', version: 1, occurredAt: '2026-11-30T00:00:00.000Z',
+    id, tenantId: tenant, type, version: 1, occurredAt: '2026-11-30T00:00:00.000Z',
     actor: { type: 'system', id: null }, subject: { type: 'tenant', id: 'example' }, data: {}, correlationId: 'request',
   }
   return { id, tenant_id: tenant, type: payload.type, version: 1, payload }
 }
 
-function fixture(rows = [row(tenantId), row(null)], notices?: LocalEventNotifications) {
+function fixture(rows = [row(tenantId), row(null)], notices?: LocalEventNotifications, scope?: OutboxDispatchScope) {
   const query = vi.fn<SqlExecutor['query']>(async (sql, values) => {
     if (sql.includes('SKIP LOCKED')) return rows
     if (sql.includes('FROM core.effective_tenant_plugins')) return [{ plugin_id: 'enabled-plugin' }]
@@ -38,7 +39,7 @@ function fixture(rows = [row(tenantId), row(null)], notices?: LocalEventNotifica
   consumers.register({ id: 'disabled-plugin', trust: 'platform' }, '*', 'consumer')
   consumers.register({ id: 'audit-core', trust: 'core' }, '*', 'events')
   const enqueueBatch = vi.fn(async () => {})
-  const dispatcher = new OutboxDispatcher(db, consumers, { enqueueBatch }, notices)
+  const dispatcher = new OutboxDispatcher(db, consumers, { enqueueBatch }, notices, scope)
   return { dispatcher, consumers, enqueueBatch, query, tx, commit }
 }
 
@@ -69,6 +70,26 @@ test('uses the same transaction for enabled deliveries and marks the selected ro
   expect(query.mock.calls.filter(([statement]) => statement.includes('UPDATE core.outbox')).map(([, values]) => values)).toEqual([
     [tenantId, [row(tenantId).id]], [null, [row(null).id]],
   ])
+})
+
+test('restricts primary claims to management or shared content and resolves dedicated subscribers through the primary', async () => {
+  const primary = fixture([row(tenantId)], undefined, { kind: 'primary' })
+  expect(await primary.dispatcher.runOnce()).toBe(1)
+  expect(primary.query.mock.calls[0]).toEqual([
+    expect.stringContaining("tenant.db_target <> 'shared'"), [expect.arrayContaining(['member.updated', 'tenant.suspended'])],
+  ])
+  const content = row(tenantId, 'form.created')
+  const readEnabledPlugins = vi.fn(async () => new Set(['content-plugin']))
+  const dedicated = fixture([content], undefined, { kind: 'dedicated', tenantId, readEnabledPlugins })
+  dedicated.consumers.register({ id: 'content-plugin', trust: 'platform' }, 'form.*', 'collect')
+  expect(await dedicated.dispatcher.runOnce()).toBe(1)
+  expect(dedicated.query.mock.calls[0]).toEqual([
+    expect.stringContaining('candidate.tenant_id = $1 AND candidate.type <> ALL($2::text[])'),
+    [tenantId, expect.arrayContaining(['member.updated', 'tenant.suspended'])],
+  ])
+  expect(dedicated.query.mock.calls.some(([sql]) => sql.includes('core.effective_tenant_plugins'))).toBe(false)
+  expect(readEnabledPlugins).toHaveBeenCalledExactlyOnceWith(tenantId)
+  expect(dedicated.enqueueBatch).toHaveBeenCalledExactlyOnceWith('evt.content-plugin.collect', [{ event: content.payload }], dedicated.tx)
 })
 
 test('routes core tasks independently of tenant plugin enablement and reserves their names', async () => {

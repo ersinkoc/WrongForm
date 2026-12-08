@@ -441,7 +441,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     const invokeWorkflowStep = createWorkflowStepInvocation(kernel, (input, evaluate) => internalWorkflowHost(input, evaluate, workflowDocument))
     const base = { kernel, closeInfrastructure: close }
     const worker: Extract<ServerOptions, { mode: 'worker' }>['worker'] = {
-      events: { consumers, dispatcher: new OutboxDispatcher(database, consumers, queue, local), deliveries, queue, subscribe,
+      events: { consumers, dispatcher: new OutboxDispatcher(database, consumers, queue, local, { kind: 'primary' }), deliveries, queue, subscribe,
         report: stage => hookLogger.error({ stage }, 'Event worker operation failed') },
       reportJobFailure: stage => hookLogger.error({ stage }, 'Plugin job failed'),
       startExpiredExportCleanup: () => startExpiredExportCleanupWorker(database, queue, storage, config.maintenance?.pruneExpiredExports === true,
