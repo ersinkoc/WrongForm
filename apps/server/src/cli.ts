@@ -19,7 +19,7 @@ import { copySubmissionEventBatch, cutoverSubmissionEvents, partitionEventBatchL
   submissionEventCutoverComplete, validateSubmissionEventReference, verifySubmissionEventShadow } from './cli/partition-event-shadow.js'
 import { inspectPartitionTargets } from './cli/partition-inspect.js'
 import { backfillOutboxEventKeys } from './cli/partition-outbox-keys.js'
-import { prepareOutboxShadow } from './cli/partition-outbox-shadow.js'
+import { copyOutboxBatch, prepareOutboxShadow, verifyOutboxShadow } from './cli/partition-outbox-shadow.js'
 import { rotateResponseKey } from './cli/response-key-rotation.js'
 import { firstPartyCorePackages } from './core-packages.js'
 import { serveFromCli } from './serve-cli.js'
@@ -264,6 +264,29 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       const result = await withDatabase(driver, file,
         pool => platformDatabase(pool).withPlatform('migrations', prepareOutboxShadow),
         error => installationFailure('Could not prepare outbox partitions', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('copy-outbox')
+    .describe('Copy one bounded batch from the active outbox to the prepared partitions')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .option('--limit <count>', 'Maximum events to copy, 1–500 (default 100)')
+    .action(async ({ options }) => {
+      const parsed = partitionCopyOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('A database URL file and a valid optional batch are required', 'INVALID_OPTIONS')
+      const { 'database-url-file': file, limit = 100 } = parsed.data
+      const result = await withDatabase(driver, file,
+        pool => platformDatabase(pool).withPlatform('migrations', tx => copyOutboxBatch(tx, limit)),
+        error => installationFailure('Could not copy outbox events to prepared partitions', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('verify-outbox')
+    .describe('Compare the prepared outbox rows, identities and default partition without writes')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .action(async ({ options }) => {
+      const file = connectionOptions.parse(options)['database-url-file']
+      const result = await withDatabase(driver, file,
+        pool => platformDatabase(pool).withPlatform('migrations', verifyOutboxShadow),
+        error => installationFailure('Could not verify the outbox partition copy', error))
       stdout.write(JSON.stringify(result) + '\n')
     })
   partitions.addCommand('prepare-submission-events')

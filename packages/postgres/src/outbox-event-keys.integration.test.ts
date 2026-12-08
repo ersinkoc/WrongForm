@@ -134,10 +134,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('prepares a private out
       INSERT INTO core.outbox (id, tenant_id, type, version, payload, occurred_at)
       VALUES ($1, $2, 'fixture.created', 1, '{}', $3)
     `, [id, owner, time])
-    await database.withPlatform('migrations', tx => insert(tx, 'legacy-platform', null, year))
+    await database.withPlatform('migrations', async tx => {
+      await tx.query('ALTER TABLE core.outbox DISABLE TRIGGER outbox_event_identity')
+      await insert(tx, 'historical-tenant', tenantId, year)
+      await tx.query('ALTER TABLE core.outbox ENABLE TRIGGER outbox_event_identity')
+      await insert(tx, 'legacy-platform', null, year)
+    })
     const directory = await mkdtemp(join(tmpdir(), 'wf-outbox-shadow-'))
     const file = join(directory, 'connection')
-    const prepare = () => runInstallationCli(['partitions', 'prepare-outbox', '--database-url-file', file])
+    const command = (...options: string[]) => runInstallationCli(['partitions', ...options, '--database-url-file', file])
+    const prepare = () => command('prepare-outbox')
+    const copy = (...options: string[]) => command('copy-outbox', ...options)
+    const verify = () => command('verify-outbox')
     const next = () => pool.query(`
       SELECT o.id, o.tenant_id AS "tenantId", o.dispatched_at IS NOT NULL AS dispatched, c.relname AS partition
       FROM core.outbox_next o JOIN pg_catalog.pg_class c ON c.oid = o.tableoid ORDER BY o.id
@@ -149,6 +157,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('prepares a private out
         expect((await prepare()).code).not.toBe(0)
       })
       expect(await pool.query("SELECT pg_catalog.to_regclass('core.outbox_next')::text AS shadow")).toEqual([{ shadow: null }])
+      expect((await copy()).code).not.toBe(0)
       const created = await prepare()
       expect(created.code, created.stderr).toBe(0)
       expect(JSON.parse(created.stdout)).toEqual({ prepared: true, state: 'prepared' })
@@ -181,6 +190,37 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('prepares a private out
       `, ['2024-02-15T00:00:00Z']))
       await database.withPlatform('migrations', tx => tx.query("DELETE FROM core.outbox WHERE id IN ('changed','outlier-tenant')"))
       expect(await next()).toEqual([legacy, tenant])
+      const readReport = async () => {
+        const result = await verify()
+        expect(result.code, result.stderr).toBe(0)
+        return JSON.parse(result.stdout)
+      }
+      const empty = { missing: '0', unexpected: '0', different: '0' }
+      expect(await readReport()).toEqual({ copyComplete: false, events: { ...empty, missing: '1' },
+        identities: { ...empty, missing: '1' }, defaultPartitionRows: '0', ready: false })
+      expect((await copy('--limit', '501')).code).not.toBe(0)
+      const first = await copy('--limit', '1')
+      expect(first.code, first.stderr).toBe(0)
+      expect(JSON.parse(first.stdout)).toEqual({ copied: 1, complete: false })
+      expect(await pool.query('SELECT last_event_id AS cursor FROM core.outbox_partition_state WHERE singleton'))
+        .toEqual([{ cursor: 'historical-tenant' }])
+      expect(await pool.query("SELECT tenant_id AS owner FROM core.outbox_event_keys WHERE id = 'historical-tenant'"))
+        .toEqual([{ owner: tenantId }])
+      const rest = await copy()
+      expect(rest.code, rest.stderr).toBe(0)
+      expect(JSON.parse(rest.stdout)).toEqual({ copied: 2, complete: true })
+      expect(JSON.parse((await copy()).stdout)).toEqual({ copied: 0, complete: true })
+      const ready = { copyComplete: true, events: empty, identities: empty, defaultPartitionRows: '0', ready: true }
+      expect(await readReport()).toEqual(ready)
+      await database.withPlatform('migrations', tx => insert(tx, 'outlier-platform', null, '2010-01-02T03:04:05Z'))
+      expect(await readReport()).toEqual({ ...ready, defaultPartitionRows: '1', ready: false })
+      const privatePayload = 'Synthetic payload excluded from reports'
+      await database.withPlatform('migrations', tx => tx.query(`
+        UPDATE core.outbox_next SET payload = $1 WHERE id = 'legacy-platform'
+      `, [{ fixture: privatePayload }]))
+      const drift = await verify()
+      expect(JSON.parse(drift.stdout)).toEqual({ ...ready, events: { ...empty, different: '1' }, defaultPartitionRows: '1', ready: false })
+      expect(drift.stdout).not.toContain(privatePayload)
     } finally { await rm(directory, { recursive: true, force: true }) }
   })
 })
