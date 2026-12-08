@@ -114,3 +114,72 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills historical w
     } finally { await rm(folder, { recursive: true, force: true }) }
   })
 })
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps new deliveries and retry state in a private monthly copy', { timeout: 45_000 }, async () => {
+  await withTestDatabase(async ({ pool, url }) => {
+    await runCoreMigrations(pool)
+    const { database, tenantId } = await seedRealtimeForm(pool, Buffer.alloc(32, 219))
+    const webhook = newId('whk')
+    const event = newId('evt')
+    const original = newId('dlv')
+    const replay = newId('dlv')
+    const rolledBack = newId('dlv')
+    const payload = JSON.stringify({ value: 'private synthetic webhook content' })
+    const createdAt = '2024-02-13T04:05:06Z'
+    await database.withTenant(tenantId, tx => tx.query(`INSERT INTO core.webhooks (id, tenant_id, name, url, events)
+      VALUES ($1,$2,'Fixture','https://fixture.example.test',ARRAY['fixture.created'])`, [webhook, tenantId]))
+    const insert = (tx: SqlExecutor, id: string, time: string, from?: string) => tx.query(`
+      INSERT INTO core.webhook_deliveries (id, tenant_id, webhook_id, event_id, event_type, target_hash, payload, created_at, replay_of)
+      VALUES ($1,$2,$3,$4,'fixture.created',$5,$6,$7,$8)
+    `, [id, tenantId, webhook, event, 'a'.repeat(64), payload, time, from ?? null])
+    await database.withTenant(tenantId, tx => insert(tx, original, createdAt))
+    const directory = await mkdtemp(join(tmpdir(), 'wf-webhook-shadow-'))
+    const file = join(directory, 'connection')
+    const prepare = () => runInstallationCli(['partitions', 'prepare-webhooks', '--database-url-file', file])
+    try {
+      await writeFile(file, url, { mode: 0o600 })
+      const prepared = await prepare()
+      expect(prepared.code, prepared.stderr).toBe(0)
+      expect(prepared.stdout + prepared.stderr).not.toContain(payload)
+      expect(JSON.parse(prepared.stdout)).toEqual({ prepared: true, state: 'prepared' })
+      expect(JSON.parse((await prepare()).stdout)).toEqual({ prepared: false, state: 'prepared' })
+      expect(await pool.query('SELECT id FROM core.webhook_deliveries_next')).toEqual([])
+      const [indexes] = await pool.query(`
+        SELECT array_agg(regexp_replace(pg_get_indexdef(indexrelid), '^.* USING ', ''))
+          FILTER (WHERE indrelid = 'core.webhook_deliveries'::regclass) AS source,
+          array_agg(regexp_replace(pg_get_indexdef(indexrelid), '^.* USING ', ''))
+          FILTER (WHERE indrelid = 'core.webhook_deliveries_next'::regclass) AS shadow
+        FROM pg_index WHERE NOT indisunique AND indrelid IN ('core.webhook_deliveries'::regclass, 'core.webhook_deliveries_next'::regclass)
+      `)
+      expect((indexes?.shadow as string[]).toSorted()).toEqual((indexes?.source as string[]).toSorted())
+      expect(await pool.query(`SELECT count(*)::int AS count FROM pg_constraint
+        WHERE conrelid = 'core.webhook_deliveries_next'::regclass AND contype = 'f' AND convalidated
+          AND confrelid = 'core.webhooks'::regclass`)).toEqual([{ count: 1 }])
+      for (const table of ['webhook_deliveries_next', 'webhook_deliveries_next_2024_02', 'webhook_deliveries_next_other']) {
+        await expect(database.withTenant(tenantId, tx => tx.query('SELECT id FROM core.' + table)))
+          .rejects.toMatchObject({ code: '42501' })
+      }
+      await database.withTenant(tenantId, tx => insert(tx, replay, new Date().toISOString(), original))
+      await expect(database.withTenant(tenantId, async tx => {
+        await insert(tx, rolledBack, createdAt, original)
+        throw new Error('Cancel the delivery')
+      })).rejects.toThrow('Cancel the delivery')
+      const copy = () => pool.query(`
+        SELECT shadow.id, to_jsonb(shadow) = to_jsonb(active) AS equal, child.relname AS partition
+        FROM core.webhook_deliveries_next shadow JOIN core.webhook_deliveries active USING (id, created_at)
+        JOIN pg_catalog.pg_class child ON child.oid = shadow.tableoid
+        WHERE active.tenant_id = $1 AND shadow.tenant_id = $1
+      `, [tenantId])
+      expect(await copy()).toMatchObject([{ id: replay, equal: true }])
+      await database.withTenant(tenantId, tx => tx.query(`UPDATE core.webhook_deliveries
+        SET status = 'succeeded', attempt_count = 1, prepared_payload = $3, next_attempt_at = NULL
+        WHERE tenant_id = $1 AND id = $2`, [tenantId, replay, payload]))
+      await database.withPlatform('migrations', tx => tx.query(`UPDATE core.webhook_deliveries SET created_at = $3
+        WHERE tenant_id = $1 AND id = $2`, [tenantId, replay, createdAt]))
+      expect(await copy()).toEqual([{ id: replay, equal: true, partition: 'webhook_deliveries_next_2024_02' }])
+      expect(await pool.query('SELECT id FROM core.webhook_deliveries_next WHERE tenant_id = $1', [tenantId])).toEqual([{ id: replay }])
+      await database.withPlatform('migrations', tx => tx.query('DELETE FROM core.webhook_deliveries WHERE tenant_id = $1 AND id = $2', [tenantId, replay]))
+      expect(await pool.query('SELECT id FROM core.webhook_deliveries_next WHERE tenant_id = $1', [tenantId])).toEqual([])
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+})

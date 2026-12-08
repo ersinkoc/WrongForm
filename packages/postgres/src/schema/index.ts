@@ -27,7 +27,7 @@ import { submissionKeys, submissionPartitionState } from './submission-keys.js'
 import * as outboxIdentities from './outbox-event-keys.js'
 import * as submissions from './submissions.js'
 import * as webhooks from './webhooks.js'
-import { webhookDeliveryKeys } from './webhook-delivery-keys.js'
+import { webhookDeliveryKeys, webhookPartitionState } from './webhook-delivery-keys.js'
 import * as workflow from './workflows.js'
 import { notifications, workflowEmailDigests, workflowEmailDigestItems } from './notifications.js'
 
@@ -68,6 +68,6 @@ export const phaseTwoTables = { ...builder, ...ai }
 export const phaseThreeTables = { ...accessLinks, ...respondent, ...storage, ...submissions, ...webhooks, ...domains, ...datasets, ...responseExports, ...privacy }
 export const phaseFourTables = { ...documentStorage }
 export const phaseFiveTables = { ...aiThreads, ...aiDigitize, ...submissionInsights }
-export const phaseSevenTables = { ...auditTrail, ...encryption, ...legalHolds, ...scim, ...scripts, ...samlPortal, ...tenantSessionPolicies, ...partitionIdentities, ...outboxIdentities, ...auditIdentities, submissionKeys, submissionPartitionState, webhookDeliveryKeys }
+export const phaseSevenTables = { ...auditTrail, ...encryption, ...legalHolds, ...scim, ...scripts, ...samlPortal, ...tenantSessionPolicies, ...partitionIdentities, ...outboxIdentities, ...auditIdentities, submissionKeys, submissionPartitionState, webhookDeliveryKeys, webhookPartitionState }
 export const phaseSixTables = { ...workflow, notifications, workflowEmailDigests, workflowEmailDigestItems }
 export * from './notifications.js'

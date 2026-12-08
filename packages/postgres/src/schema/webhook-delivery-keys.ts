@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { check, text, unique, uniqueIndex } from 'drizzle-orm/pg-core'
+import { boolean, check, text, unique, uniqueIndex } from 'drizzle-orm/pg-core'
 import { core, tenantPolicy, timestamptz } from './common.js'
 
 export const webhookDeliveryKeys = core.table('webhook_delivery_keys', {
@@ -16,3 +16,12 @@ export const webhookDeliveryKeys = core.table('webhook_delivery_keys', {
   uniqueIndex('webhook_delivery_keys_initial_event_idx').on(table.tenantId, table.webhookId, table.eventId).where(sql`${table.replayOf} IS NULL`),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
+
+export const webhookPartitionState = core.table('webhook_partition_state', {
+  singleton: boolean('singleton').primaryKey(),
+  sourceOid: text('source_oid').notNull(),
+  shadowOid: text('shadow_oid').notNull(),
+  lastDeliveryId: text('last_delivery_id'),
+  copyComplete: boolean('copy_complete').notNull().default(false),
+  startedAt: timestamptz('started_at').notNull().defaultNow(),
+}, table => [check('webhook_partition_state_singleton_check', sql`${table.singleton}`)])

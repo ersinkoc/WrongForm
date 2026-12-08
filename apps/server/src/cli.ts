@@ -25,6 +25,7 @@ import { copyOutboxBatch, cutoverOutbox, outboxCutoverComplete, prepareOutboxSha
 import { backfillSubmissionKeys, partitionSubmissionCursor } from './cli/partition-submission-keys.js'
 import { prepareSubmissionShadow } from './cli/partition-submission-shadow.js'
 import { backfillWebhookDeliveryKeys, partitionWebhookCursor } from './cli/partition-webhook-keys.js'
+import { prepareWebhookShadow } from './cli/partition-webhook-shadow.js'
 import { rotateResponseKey } from './cli/response-key-rotation.js'
 import { firstPartyCorePackages } from './core-packages.js'
 import { serveFromCli } from './serve-cli.js'
@@ -346,6 +347,16 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       const result = await withDatabase(driver, file,
         pool => platformDatabase(pool).withPlatform('migrations', prepareSubmissionShadow),
         error => installationFailure('Could not prepare response partitions', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('prepare-webhooks')
+    .describe('Prepare a private partitioned copy of webhook deliveries and mirror new writes')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .action(async ({ options }) => {
+      const file = connectionOptions.parse(options)['database-url-file']
+      const result = await withDatabase(driver, file,
+        pool => platformDatabase(pool).withPlatform('migrations', prepareWebhookShadow),
+        error => installationFailure('Could not prepare webhook delivery partitions', error))
       stdout.write(JSON.stringify(result) + '\n')
     })
   partitions.addCommand('prepare-outbox')

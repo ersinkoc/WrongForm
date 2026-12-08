@@ -223,6 +223,7 @@ const coreFiles = [
   '0154_webhook_delivery_partition_keys.sql',
   '0155_audit_partition_state.sql',
   '0156_submission_partition_state.sql',
+  '0157_webhook_partition_state.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

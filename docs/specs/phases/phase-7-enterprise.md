@@ -1457,6 +1457,13 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Dosyalar: webhook kimliği bakım komutu ve PostgreSQL testi
 - Kabul kriterleri: Özgün ve tekrar teslimatlar sınırlı işlemlerle hazırlanır. Eşzamanlı kimlik değişikliği ve çakışma tutarsız dizin bırakmaz. Çıktı istek veya hedef bilgisi içermez.
 
+### P7-T11ib — Webhook teslimatlarını özel aylık kopyaya yansıt
+- [ ] Durum
+- Bağımlılık: P7-T11ia, P7-T11b
+- Referans: §2.7, 03 §12, ADR 0940
+- Dosyalar: webhook gölge tablosu hazırlığı, yansıtma migration'ı ve PostgreSQL testi
+- Kabul kriterleri: Teslimat, yeniden teslimat, deneme durumu güncellemesi ve kaldırma aynı işlemde gölgeye yansır. Teslimat tarama indeksleri ve uç başvurusu korunur. Uygulama gölgeye erişemez. Hazırlık tekrar edilebilir.
+
 ### P7-T12 — Read replica
 - [ ] Durum
 - Bağımlılık: P7-T11
