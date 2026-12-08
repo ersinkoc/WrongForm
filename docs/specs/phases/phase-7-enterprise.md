@@ -99,7 +99,7 @@ core.legal_holds (
 )
 ```
 
-Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en çok 4.096 UTF-8 baytıdır. Oluşturma sırasında hedefin varlığı kilit altında doğrulanır. Bırakma kaydı bir kez yazılır ve geçmiş korunur. Bkz. [ADR 0900](../../adr/0900-tenant-legal-hold-storage.md).
+Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en çok 4.096 UTF-8 baytıdır. Oluşturma sırasında hedefin varlığı kilit altında doğrulanır. Bırakma kaydı bir kez yazılır ve geçmiş korunur. Bkz. [ADR 0900](../../adr/0900-tenant-legal-hold-storage.md). Otomatik gönderi saklama işi, ilk anonimleştirme ve her devam adımından önce açık kilidi denetler. Ret kaydı neden metnini içermez. Bkz. [ADR 0904](../../adr/0904-legal-hold-response-retention.md).
 
 ### 2.6 Tenant script'leri
 
@@ -906,6 +906,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Referans: §2.5, 07 API, ADR 0903
 - Dosyalar: form ve gönderi kaldırma uçları, saklama kilidi sorgusu ve PostgreSQL testi
 - Kabul kriterleri: Açık form kilidi formu ve gönderilerini korur. Açık gönderi kilidi kendisini ve ait olduğu formun kaldırılmasını engeller. Yetki ve revizyon doğrulandıktan sonra ret audit'e yazılır. Bırakılmış veya başka hedefteki kilit engel olmaz.
+
+### P7-T09c — Saklama kilidinde otomatik gönderi temizliğini beklet
+- [ ] Durum
+- Bağımlılık: P7-T09a
+- Referans: §2.5, 03 §9.1, ADR 0904
+- Dosyalar: gönderi saklama işçisi, saklama kilidi sorgusu, PostgreSQL testi
+- Kabul kriterleri: Açık form veya gönderi kilidi yeni anonimleştirmeyi ve silmeyi bekletir. Temizlik başladıktan sonra gelen kilit sonraki özel dosyayı ve veritabanı kaydını korur. Ret denetlenir. Kilit bırakılınca bekleyen iş aynı yerden devam eder.
 
 ### P7-T10 — Tenant script'leri
 - [ ] Durum

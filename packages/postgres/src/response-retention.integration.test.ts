@@ -61,6 +61,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('applies the published 
       await publish(formId, deletePublication)
       const due = await response(formId, deletePublication, 1, 49)
       const recent = await response(formId, deletePublication, 2, 47)
+      const heldForm = await form()
+      const heldPublication = await version(heldForm, 1, deletion)
+      await publish(heldForm, heldPublication)
+      const heldResponse = await response(heldForm, heldPublication, 1, 49)
+      const [manager] = await pool.query("SELECT id FROM core.users WHERE email = 'editor@example.test'")
+      const holdActor = typeof manager?.id === 'string' ? manager.id : expect.unreachable('Expected a manager')
+      const hold = async (type: 'form' | 'submission', subject: string) => {
+        const id = newId('lhd')
+        await pool.query(`
+          INSERT INTO core.legal_holds (id,tenant_id,subject_type,subject_id,created_by,reason)
+          VALUES ($1,$2,$3,$4,$5,'Private case review')
+        `, [id, tenantId, type, subject, holdActor])
+        return id
+      }
+      await hold('form', heldForm)
       const anonymousForm = await form()
       const anonymousPublication = await version(anonymousForm, 1, anonymization)
       await publish(anonymousForm, anonymousPublication)
@@ -208,8 +223,26 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('applies the published 
       expect(await local.head(anonymousFile.storageKey)).toBeNull()
       await expect(addInsight(tenantId, anonymized, 'summary')).rejects.toMatchObject({ code: '23503' })
 
+      expect(await pool.query('SELECT anonymized_at, deleted_at FROM core.submissions WHERE tenant_id = $1 AND id = $2',
+        [tenantId, heldResponse])).toEqual([{ anonymized_at: null, deleted_at: null }])
+      expect(await pool.query('SELECT submission_id FROM core.submission_retention_runs WHERE tenant_id = $1 AND submission_id = $2',
+        [tenantId, heldResponse])).toEqual([])
+
       await publish(formId, await version(formId, 2))
+      const paused = await hold('submission', due)
       storageAvailable = true
+      await run(signal)
+      expect(await local.head(pdf.storageKey)).not.toBeNull()
+      expect(await pool.query('SELECT completed_at FROM core.submission_retention_runs WHERE tenant_id = $1 AND submission_id = $2',
+        [tenantId, due])).toEqual([{ completed_at: null }])
+      expect(await pool.query(`
+        SELECT DISTINCT subject_id, data FROM core.audit_log WHERE tenant_id = $1 AND action = 'legal_hold.removal_blocked' ORDER BY subject_id
+      `, [tenantId])).toEqual([heldResponse, due].sort().map(subject_id => ({
+        subject_id, data: { operation: 'response_retention' },
+      })))
+      await pool.query(`
+        UPDATE core.legal_holds SET released_at = clock_timestamp(), released_by = $3 WHERE tenant_id = $1 AND id = $2
+      `, [tenantId, paused, holdActor])
       await run(signal)
       await run(signal)
       expect(report).toHaveBeenCalledTimes(1)
@@ -222,7 +255,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('applies the published 
       expect(await pool.query('SELECT id FROM core.submissions WHERE id = $1', [due])).toEqual([])
       expect(await insights(tenantId)).toEqual([recent, archivedResponse, softDeleted].sort().map(submission_id => ({ submission_id })))
       expect(await insights(suspended)).toEqual([{ submission_id: suspendedResponse }])
-      const keep = [recent, noCurrentRule, changedRule, archivedResponse, suspendedResponse].sort()
+      const keep = [recent, noCurrentRule, changedRule, archivedResponse, suspendedResponse, heldResponse].sort()
       expect(await pool.query(`SELECT id, "values", anonymized_at FROM core.submissions
         WHERE id = ANY($1::text[]) ORDER BY id`, [keep])).toEqual(keep.map(id => ({
         id, values: { contact: email, note: personal }, anonymized_at: null,

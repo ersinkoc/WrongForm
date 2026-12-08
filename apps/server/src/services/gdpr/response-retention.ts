@@ -6,9 +6,11 @@ import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { respondentFileIdSchema } from '../files/tus-protocol.js'
 import { uploadIdSchema, uploadStagingKey, uploadStorageFor } from '../files/upload-records.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
+import { blocksLegalHoldRemoval } from '../legal-hold/removal.js'
 
 const name = 'core.retention.responses'
 const batchSize = 100
+const systemActor = { type: 'system', id: null } as const
 const cronPayload = v.strictObject({ kind: v.literal('cron') })
 const target = v.strictObject({ tenantId: tenantIdSchema, id: submissionIdSchema })
 type Target = v.infer<typeof target>
@@ -68,6 +70,7 @@ async function startRun(tx: SqlExecutor, { tenantId, id }: Target, cutoff: Date)
   `, [cutoff, tenantId, id])
   if (!stored) return false
   const { formId, publicationId, action, afterDays } = policy.parse(stored)
+  if (await blocksLegalHoldRemoval(tx, { tenantId, formId, submissionId: id }, systemActor, 'response_retention')) return false
   await tx.query('SELECT core.redact_submissions($1, ARRAY[$2::text])', [tenantId, id])
   if (action === 'delete') {
     await tx.query('UPDATE core.submissions SET deleted_at = COALESCE(deleted_at, statement_timestamp()) WHERE tenant_id = $1 AND id = $2', [tenantId, id])
@@ -153,6 +156,7 @@ export function createResponseRetentionJob({ database, kernel, storage, report }
         `, [tenantId, id])
         if (!row) return false
         const { action, formId, publicationId, afterDays, cursor } = runRecord.parse(row)
+        if (await blocksLegalHoldRemoval(tx, { tenantId, formId, submissionId: id }, systemActor, 'response_retention')) return false
         const documents = action === 'delete' && await hasDocuments(tx)
         const file = await nextFile(tx, candidate, cursor, documents)
         signal.throwIfAborted()

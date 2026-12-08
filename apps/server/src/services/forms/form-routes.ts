@@ -17,7 +17,7 @@ import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
-import { blocksManualRemoval, legalHoldConflict } from '../legal-hold/manual-removal.js'
+import { blocksManualRemoval, legalHoldConflict } from '../legal-hold/removal.js'
 import { allowedFormWorkspaces, requireFormWorkspace, withFormScope } from './form-access.js'
 import { formColumns, formTag, insertForm, insertNamedDraft, loadForm, readForm, updateForm } from './form-records.js'
 

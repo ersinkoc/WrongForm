@@ -2,7 +2,14 @@ import { appendAudit, WfError } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
 import type { FormScope } from '../forms/form-access.js'
 
-export async function blocksManualRemoval(tx: SqlExecutor, { tenantId, actor }: FormScope, formId: string, submissionId?: string) {
+interface RemovalTarget {
+  readonly tenantId: string
+  readonly formId: string
+  readonly submissionId?: string
+}
+
+export async function blocksLegalHoldRemoval(tx: SqlExecutor, { tenantId, formId, submissionId }: RemovalTarget,
+  actor: Parameters<typeof appendAudit>[1]['actor'], operation: 'manual_removal' | 'response_retention') {
   const [active] = await tx.query(`
     SELECT h.id FROM core.legal_holds h
     WHERE h.tenant_id = $1 AND h.released_at IS NULL AND (
@@ -16,11 +23,16 @@ export async function blocksManualRemoval(tx: SqlExecutor, { tenantId, actor }: 
   `, [tenantId, formId, submissionId ?? null])
   if (!active) return false
   await appendAudit(tx, {
-    tenantId, actor: { type: actor.kind, id: actor.id }, action: 'legal_hold.removal_blocked',
+    tenantId, actor, action: 'legal_hold.removal_blocked',
     subject: submissionId === undefined ? { type: 'form', id: formId } : { type: 'submission', id: submissionId },
-    data: { operation: 'manual_removal' },
+    data: { operation },
   })
   return true
+}
+
+export function blocksManualRemoval(tx: SqlExecutor, { tenantId, actor }: FormScope, formId: string, submissionId?: string) {
+  return blocksLegalHoldRemoval(tx, { tenantId, formId, ...(submissionId && { submissionId }) },
+    { type: actor.kind, id: actor.id }, 'manual_removal')
 }
 
 export function legalHoldConflict() {
