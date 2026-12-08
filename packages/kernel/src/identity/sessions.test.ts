@@ -8,7 +8,7 @@ const userId = newId('usr')
 const sessionId = newId('ses')
 const expiry = new Date('2026-12-01T12:00:00Z')
 const row = {
-  id: sessionId, user_id: userId, active_tenant_id: null, mfa_verified_at: null,
+  id: sessionId, user_id: userId, active_tenant_id: null, mfa_verified_at: null, mfa_method: null,
   primary_method: null,
   mfa_required: false, is_platform_admin: false, locale: 'tr', expires_at: expiry,
 }

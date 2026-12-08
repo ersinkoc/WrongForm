@@ -159,7 +159,10 @@ export const sessions = core.table('sessions', {
   oidcProviderRevision: bigint('oidc_provider_revision', { mode: 'bigint' }),
   samlProviderId: text('saml_provider_id'),
   samlProviderRevision: bigint('saml_provider_revision', { mode: 'bigint' }),
+  mfaMethod: text('mfa_method', { enum: ['totp', 'passkey', 'recovery-code'] }),
 }, table => [
+  check('sessions_mfa_method_check', sql`${table.mfaMethod} IS NULL OR (${table.mfaVerifiedAt} IS NOT NULL
+    AND ${table.mfaMethod} IN ('totp','passkey','recovery-code'))`),
   check('sessions_primary_method_check', sql`${table.primaryMethod} IN ('password','magic-link','passkey','oidc','saml')`),
   foreignKey({ name: 'sessions_saml_provider_fkey', columns: [table.activeTenantId, table.samlProviderId],
     foreignColumns: [samlProviders.tenantId, samlProviders.id] }),

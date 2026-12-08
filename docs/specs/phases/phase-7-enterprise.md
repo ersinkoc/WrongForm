@@ -608,6 +608,13 @@ core.legal_holds (
 - Dosyalar: kuruluş ayarı, SDK, i18n ve Chromium testleri
 - Kabul kriterleri: Yönetici kuralı ve eksik önkoşulları telefonda görür. Hazır olmayan durumda etkinleştirme kapalıdır. İş hesabı gerekiyorsa aynı kuruluşa ve ayarlara dönüş veren bağlantı görünür. Başarı güncel durumu gösterir.
 
+### P7-T05q — Oturumda doğrulanmış ikinci faktör yöntemini sakla
+- [ ] Durum
+- Bağımlılık: P7-T04f, P7-T05d
+- Referans: §2.2, 03 kimlik modeli, ADR 0890
+- Dosyalar: çekirdek oturum, TOTP ve passkey doğrulaması, migration ve PostgreSQL testleri
+- Kabul kriterleri: TOTP, kurtarma kodu ve passkey sonuçları doğru yöntemle aynı işlemde kaydedilir. Önceki oturumların doğrulama zamanı ve giriş davranışı korunur. Başarısız doğrulama yöntem yazmaz.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [ ] Durum
 - Bağımlılık: Faz 6

@@ -149,14 +149,14 @@ export function createIdentityTotp(db: Pick<DatabasePools, 'withPlatform'>, {
     return Buffer.from(secretKeys.decrypt(secretAddress(userId), Buffer.from(seed.ciphertext, 'base64url'), seed.keyVersion), 'base64url')
   }
 
-  async function rotate(sql: SqlExecutor, session: LockedSession): Promise<TotpSessionProof> {
+  async function rotate(sql: SqlExecutor, session: LockedSession, method: 'totp' | 'recovery-code'): Promise<TotpSessionProof> {
     const token = tokens.create()
     const [updated] = await sql.query(`
-      UPDATE core.sessions SET token_hash = $3, mfa_verified_at = statement_timestamp(),
+      UPDATE core.sessions SET token_hash = $3, mfa_verified_at = statement_timestamp(), mfa_method = $5,
         expires_at = statement_timestamp() + $4::double precision * interval '1 hour'
       WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > statement_timestamp()
       RETURNING id
-    `, [session.id, session.userId, tokens.digest(token), sessionTtlHours])
+    `, [session.id, session.userId, tokens.digest(token), sessionTtlHours, method])
     if (!updated) requireSession()
     return { token, csrfToken: tokens.csrf(token) }
   }
@@ -198,7 +198,7 @@ export function createIdentityTotp(db: Pick<DatabasePools, 'withPlatform'>, {
         const recoveryCodes = Array.from({ length: 10 }, () => randomBytes(16).toString('base64url'))
         await writeFactor(sql, session.userId, { state: 'active', seed: pending.seed, lastCounter: counter, recovery: recoveryCodes.map(hashRecovery) })
         const count = await revokeSessions(sql, session.userId, session.id)
-        const rotated = await rotate(sql, session)
+        const rotated = await rotate(sql, session, 'totp')
         await writeIdentityAudit(sql, {
           actorUserId: session.userId, subject: { type: 'session', id: session.id }, action: 'auth.mfa.enrolled', data: { method: 'totp' },
         })
@@ -225,7 +225,7 @@ export function createIdentityTotp(db: Pick<DatabasePools, 'withPlatform'>, {
           if (!active.recovery.includes(digest)) return null
           await writeFactor(sql, session.userId, { ...active, recovery: active.recovery.filter(code => code !== digest) })
         }
-        const rotated = await rotate(sql, session)
+        const rotated = await rotate(sql, session, method)
         await writeIdentityAudit(sql, {
           actorUserId: session.userId, subject: { type: 'session', id: session.id }, action: 'auth.mfa.verified', data: { method },
         })

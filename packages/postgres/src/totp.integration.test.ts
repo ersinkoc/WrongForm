@@ -120,6 +120,8 @@ test.runIf(databaseTests)('enrolls the installed provider and verifies codes onl
         expect((await post(confirmPath, { code: initialCode }, other.auth)).status).toBe(401)
         const confirmed = await post(confirmPath, { code: initialCode }, first.auth)
         expect(confirmed.status).toBe(200)
+        expect(await pool.query('SELECT mfa_method FROM core.sessions WHERE id = $1', [first.challengeId]))
+          .toEqual([{ mfa_method: 'totp' }])
         const recovery: unknown = await confirmed.json()
         expect(recovery).toMatchObject({ recoveryCodes: Array.from({ length: 10 }, () => expect.stringMatching(/^[A-Za-z0-9_-]{22}$/u)) })
         if (typeof recovery !== 'object' || recovery === null || !('recoveryCodes' in recovery) ||
@@ -153,8 +155,12 @@ test.runIf(databaseTests)('enrolls the installed provider and verifies codes onl
         expect(await verified.json()).toEqual({ mfaRequired: false })
         expect((await post('/protected', undefined, readIdentityCookies(verified))).status).toBe(204)
 
-        const recoveryAttempts = await Promise.all([attempt(await pending(), recoveryCode), attempt(await pending(), recoveryCode)])
+        const recoverySessions = [await pending(), await pending()]
+        const recoveryAttempts = await Promise.all(recoverySessions.map(session => attempt(session, recoveryCode)))
         expect(recoveryAttempts.map(reply => reply.status).sort()).toEqual([200, 401])
+        const recovered = recoverySessions[recoveryAttempts.findIndex(reply => reply.ok)] ?? expect.unreachable('Expected a recovery session')
+        expect(await pool.query('SELECT mfa_method FROM core.sessions WHERE id = $1', [recovered.challengeId]))
+          .toEqual([{ mfa_method: 'recovery-code' }])
         const [after] = await pool.query(`SELECT data FROM core.auth_identities WHERE user_id = $1 AND provider = 'totp'`, [userId])
         expect(after?.data).toMatchObject({ lastCounter: counter + 1, recovery: Array.from({ length: 9 }, () => expect.stringMatching(/^[a-f0-9]{64}$/u)) })
 

@@ -13,10 +13,11 @@ import { accountSessionId, ownSessionRow, ownSessionScope, ownSessionsPageInput 
 import { hasActiveTotp } from './session-policy.js'
 
 export const sessionTtlSchema = v.number().int().positive().max(Number.MAX_SAFE_INTEGER)
+const verificationMethod = v.enum(['totp', 'passkey', 'recovery-code'])
 const sessionRow = v.strictObject({
   id: v.string(), user_id: v.string(), active_tenant_id: v.string().nullable(),
   primary_method: v.enum(['password', 'magic-link', 'passkey', 'oidc', 'saml']).nullable(),
-  mfa_verified_at: v.date().nullable(), expires_at: v.date(),
+  mfa_verified_at: v.date().nullable(), mfa_method: verificationMethod.nullable(), expires_at: v.date(),
   locale: v.string(), mfa_required: v.boolean(), is_platform_admin: v.boolean(),
 })
 
@@ -25,6 +26,7 @@ export interface AdminSession {
   readonly userId: string
   readonly tenantId: string | null
   readonly mfaVerifiedAt: Date | null
+  readonly mfaMethod: v.infer<typeof verificationMethod> | null
   readonly mfaPending: boolean
   readonly isPlatformAdmin: boolean
   readonly locale: string
@@ -78,7 +80,7 @@ export interface IdentitySessionOptions {
   readonly mfaRequiredForPlatformAdmins?: boolean
 }
 
-const resultColumns = `s.id, s.user_id, s.active_tenant_id, s.mfa_verified_at, s.expires_at, s.primary_method,
+const resultColumns = `s.id, s.user_id, s.active_tenant_id, s.mfa_verified_at, s.mfa_method, s.expires_at, s.primary_method,
                        u.locale, u.is_platform_admin, u.mfa_required`
 const factorStatus = v.strictObject({ enrolled: v.boolean() })
 
@@ -89,7 +91,7 @@ function readSession(row: unknown, csrfToken: string): AdminSession {
   return {
     id: session.id, userId: session.user_id, tenantId: session.active_tenant_id, locale: session.locale,
     primaryMethod: session.primary_method,
-    mfaVerifiedAt: session.mfa_verified_at, mfaPending: session.mfa_required && session.mfa_verified_at === null,
+    mfaVerifiedAt: session.mfa_verified_at, mfaMethod: session.mfa_method, mfaPending: session.mfa_required && session.mfa_verified_at === null,
     isPlatformAdmin: session.is_platform_admin, expiresAt: session.expires_at, csrfToken,
   }
 }
@@ -127,7 +129,7 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
                statement_timestamp() + $8::double precision * interval '1 hour', s.primary_method, s.active_tenant_id,
                s.oidc_provider_id, s.oidc_provider_revision, s.saml_provider_id, s.saml_provider_revision
         FROM subject CROSS JOIN candidate_scope s
-        RETURNING id, user_id, active_tenant_id, mfa_verified_at, expires_at, primary_method
+        RETURNING id, user_id, active_tenant_id, mfa_verified_at, mfa_method, expires_at, primary_method
       )
       SELECT ${resultColumns} FROM issued s JOIN subject u ON u.id = s.user_id
     `, [newId('ses'), userId, digest(token), mfaSatisfied, ip, userAgent, mfaRequiredForPlatformAdmins, sessionTtlHours, method ?? null,
@@ -223,7 +225,7 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
       }
       const token = create()
       const [updated] = await tx.query(`
-        UPDATE core.sessions SET token_hash = $4, mfa_verified_at = statement_timestamp(),
+        UPDATE core.sessions SET token_hash = $4, mfa_verified_at = statement_timestamp(), mfa_method = 'passkey',
           expires_at = statement_timestamp() + $5::double precision * interval '1 hour'
         WHERE id = $1 AND user_id = $2 AND token_hash = $3 AND primary_method IN ('password','magic-link')
           AND revoked_at IS NULL AND mfa_verified_at IS NULL AND expires_at > statement_timestamp()

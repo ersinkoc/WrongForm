@@ -63,7 +63,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('binds passkey verifica
     }))
     expect(completed.token).not.toBe(password.token)
     await expect(sessions.verify(password.token)).resolves.toBeNull()
-    await expect(sessions.verify(completed.token)).resolves.toMatchObject({ id: password.id, mfaPending: false, primaryMethod: 'password' })
+    await expect(sessions.verify(completed.token)).resolves.toMatchObject({ id: password.id, mfaPending: false, primaryMethod: 'password', mfaMethod: 'passkey' })
     await expect(challenges.consume(secondFactor, proof, verifier)).rejects.toMatchObject(denied)
   })
 })
