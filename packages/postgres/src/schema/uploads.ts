@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm'
 import { bigint, check, foreignKey, index, integer, primaryKey, text, unique } from 'drizzle-orm/pg-core'
 import { formVersions } from './builder.js'
 import { core, jsonObject, tenantPolicy, timestamptz } from './common.js'
-import { encryptionKeys } from './encryption.js'
+import { fileKeyReferences } from './encryption.js'
 import { tenants, workspaces } from './identity.js'
 import { respondentSessions } from './respondent.js'
 
@@ -46,7 +46,7 @@ export const files = core.table('files', {
   unique('files_tenant_id_id_respondent_session_id_key').on(table.tenantId, table.id, table.respondentSessionId),
   unique('files_adapter_storage_key_key').on(table.adapter, table.storageKey),
   foreignKey({ name: 'files_content_key_fkey', columns: [table.tenantId, table.contentKeyVersion],
-    foreignColumns: [encryptionKeys.tenantId, encryptionKeys.version] }),
+    foreignColumns: [fileKeyReferences.tenantId, fileKeyReferences.version] }),
   foreignKey({ name: 'files_respondent_session_fkey', columns: [table.tenantId, table.respondentSessionId],
     foreignColumns: [respondentSessions.tenantId, respondentSessions.id] }),
   check('files_media_owner_check', sql`(${table.ownerType} <> 'form_media' AND ${table.mediaWorkspaceId} IS NULL)

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { getTableConfig } from 'drizzle-orm/pg-core'
 import { expect, test } from 'vitest'
-import { accessLinks, aiDigitizeImagePages, aiDigitizeJobs, aiJobs, aiUsage, auditLog, documentRenderJobs, exportSchedules, files, forms, memberships, outbox, phaseOneTables, phaseTwoTables, phaseThreeTables, phaseFourTables, phaseFiveTables, phaseSixTables, phaseSevenTables, roles, samlLoginStates, samlPortalApprovals, samlProviders, scimGroupMembers, scimGroups, scimUsers, secrets, submissionCorrectionRequests, submissionInsights, submissions, tenantScripts, tenantScriptVersions, workflowRuns, workflowTasks, workflowWebhookRequests, workspaceGrants, workspaces } from '../index.js'
+import { accessLinks, aiDigitizeImagePages, aiDigitizeJobs, aiJobs, aiUsage, auditLog, documentRenderJobs, exportSchedules, fileKeyReferences, files, forms, memberships, outbox, phaseOneTables, phaseTwoTables, phaseThreeTables, phaseFourTables, phaseFiveTables, phaseSixTables, phaseSevenTables, roles, samlLoginStates, samlPortalApprovals, samlProviders, scimGroupMembers, scimGroups, scimUsers, secrets, submissionCorrectionRequests, submissionInsights, submissions, tenantScripts, tenantScriptVersions, workflowRuns, workflowTasks, workflowWebhookRequests, workspaceGrants, workspaces } from '../index.js'
 
 const directory = new URL('../../../kernel/migrations/', import.meta.url)
 const migrations = readdirSync(directory).filter(name => name.endsWith('.sql')).sort()
@@ -20,7 +20,7 @@ test('all Drizzle tables have the same column names, types and nullability as th
     }
   }
   const runtimeTables = Object.values({ ...phaseOneTables, ...phaseTwoTables, ...phaseThreeTables, ...phaseFourTables, ...phaseFiveTables, ...phaseSixTables, ...phaseSevenTables }).map(table => getTableConfig(table))
-  expect(runtimeTables).toHaveLength(114)
+  expect(runtimeTables).toHaveLength(115)
   expect(runtimeTables.map(table => table.name).sort()).toEqual([...definitions.keys()].sort())
   for (const table of runtimeTables) {
     const sql = definitions.get(table.name) ?? ''
@@ -50,6 +50,9 @@ test('tenant references and null-safe global identities remain in the Drizzle sc
     expect(reference?.columns.map(col => col.name)).toEqual(['tenant_id', column])
     expect(reference?.foreignColumns.map(col => col.name)).toEqual(['tenant_id', 'id'])
   }
+  const fileKey = getTableConfig(files).foreignKeys.map(key => key.reference()).find(key => key.foreignTable === fileKeyReferences)
+  expect(fileKey?.columns.map(column => column.name)).toEqual(['tenant_id', 'content_key_version'])
+  expect(fileKey?.foreignColumns.map(column => column.name)).toEqual(['tenant_id', 'version'])
   for (const table of [secrets, auditLog]) {
     expect(getTableConfig(table).uniqueConstraints.some(key => key.nullsNotDistinct)).toBe(true)
   }

@@ -240,6 +240,32 @@ async function seedRetentionCopy(source: DatabasePool, tenant: string, other: st
   return { unstaged, actor }
 }
 
+async function seedFileCopy(source: DatabasePool, tenant: string, other: string) {
+  const [protectedFile, stagedUpload, media, otherFile] = [newId('fil'), newId('fil'), newId('fil'), newId('fil')]
+  const upload = newId('upl')
+  const [session] = await source.query(`SELECT id FROM core.respondent_sessions WHERE tenant_id = $1 AND form_id = 'move-form'`, [tenant])
+  const sessionId = typeof session?.id === 'string' ? session.id : expect.unreachable('Missing respondent session')
+  await source.query(`INSERT INTO core.encryption_keys (tenant_id,version,wrapped_dek,kek_ref,created_at,retired_at) VALUES
+    ($1,1,decode('cafe','hex'),'master:v1','2026-12-01T10:00:00Z','2026-12-02T10:00:00Z'),
+    ($1,2,decode('babe','hex'),'master:v1','2026-12-02T10:00:00Z',NULL),
+    ($2,1,decode('aaaa','hex'),'master:v1','2026-12-01T10:00:00Z',NULL)`, [tenant, other])
+  await source.query(`INSERT INTO core.files
+    (id,tenant_id,adapter,storage_key,name,mime,size,sha256,content_key_version,status,owner_type,owner_id,respondent_session_id,media_workspace_id)
+    SELECT id,tenant_id,'storage-local','t/' || tenant_id || '/2026/12/' || id,name,'application/octet-stream',size,hash,key_version,
+      status,owner_type,owner_id,session_id,workspace_id FROM (VALUES
+      ($2::text,$1::text,'Private fixture',1024,repeat('b',64),1,'clean','submission','sub_00000000000000000000000001',NULL::text,NULL::text),
+      ($3,$1,'Partial fixture',1024,NULL,NULL,'uploading','respondent_session',$6,$6,NULL),
+      ($4,$1,'Form artwork',2048,repeat('c',64),NULL,'clean','form_media','move-root',NULL,'move-root'),
+      ($7,$5,'Other fixture',512,repeat('d',64),1,'clean','theme','other-theme',NULL,NULL)
+    ) AS fixture(id,tenant_id,name,size,hash,key_version,status,owner_type,owner_id,session_id,workspace_id)`,
+  [tenant, protectedFile, stagedUpload, media, other, sessionId, otherFile])
+  await source.query(`INSERT INTO core.uploads (id,tenant_id,file_id,length,offset_bytes,owner_session_id,metadata,expires_at)
+    VALUES ($2,$1,$3,1024,321,$4,'{"filename":"İzmir fixture"}',clock_timestamp()+interval '1 day')`, [tenant, upload, stagedUpload, sessionId])
+  await source.query(`INSERT INTO core.form_version_media (tenant_id,form_id,version_id,file_id)
+    VALUES ($1,'move-form','move-version',$2)`, [tenant, media])
+  return { protectedFile, upload }
+}
+
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores only one physical database owner and keeps the record private to the platform role', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
@@ -849,8 +875,51 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
         (id,tenant_id,subject_type,subject_id,reason,created_by)
         VALUES ($2,$1,'submission','sub_00000000000000000000000001','Keep this response',$3) RETURNING id`,
       [winner, newHold, actor]))).resolves.toEqual([{ id: newHold }])
+
+      const { protectedFile, upload } = await seedFileCopy(installer, winner, other)
+      await primary.withTenant(winner, async tx => {
+        const changeKey = (version: number) => tx.query(`UPDATE core.files SET content_key_version = $3
+          WHERE tenant_id = $1 AND id = $2 RETURNING content_key_version`, [winner, protectedFile, version])
+        expect(await changeKey(2)).toEqual([{ content_key_version: 2 }])
+        expect(await changeKey(1)).toEqual([{ content_key_version: 1 }])
+      })
+      await expect(installer.query('DELETE FROM core.encryption_keys WHERE tenant_id = $1 AND version = 1', [winner]))
+        .rejects.toMatchObject({ code: '23503' })
+      await expect(installer.query('TRUNCATE core.encryption_keys')).rejects.toMatchObject({ code: '0A000' })
+      const copyFiles = () => targetCommand('copy-files', winner, 'tenant-a', '--offline')
+      const files = await copyFiles()
+      expect(files.code, files.stderr).toBe(0)
+      const fileTables = { file_key_references: 2, files: 3, uploads: 1, form_version_media: 1 }
+      expect(JSON.parse(files.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a', tables: fileTables })
+      expect(await dedicatedInstaller.query('SELECT tenant_id FROM core.encryption_keys')).toEqual([])
+
+      const bogusFile = newId('fil')
+      await expect(identityDatabase(dedicatedInstaller).withTenant(winner, async tx => {
+        await tx.query("SET LOCAL app.tenant_move_files = 'on'")
+        return tx.query(`INSERT INTO core.files
+          (id,tenant_id,adapter,storage_key,name,mime,size,status,owner_type,owner_id,content_key_version)
+          VALUES ($2,$1,'storage-local','t/' || $1 || '/2026/12/' || $2,'Invalid fixture','application/octet-stream',1,'clean','theme','fixture',1)`,
+        [winner, bogusFile])
+      })).rejects.toMatchObject({ code: '23503', constraint_name: 'files_content_key_fkey' })
+
+      await dedicatedInstaller.transaction(async tx => {
+        await tx.query('DELETE FROM core.uploads WHERE tenant_id = $1 AND id = $2', [winner, upload])
+        await tx.query(`INSERT INTO core.form_version_media (tenant_id,form_id,version_id,file_id)
+          VALUES ($1,'move-form','move-version',$2)`, [winner, protectedFile])
+      })
+      const conflictingFiles = await copyFiles()
+      expect(conflictingFiles.code).not.toBe(0)
+      expect(conflictingFiles.stderr).toContain('db.tenant_move_target_data_conflict')
+      expect(await dedicatedInstaller.query('SELECT id FROM core.uploads WHERE tenant_id = $1', [winner])).toEqual([])
+      await dedicatedInstaller.query('DELETE FROM core.form_version_media WHERE tenant_id = $1 AND file_id = $2', [winner, protectedFile])
+      expect((await copyFiles()).stdout).toBe(files.stdout)
+      for (const table of Object.keys(fileTables)) {
+        const sql = `SELECT row::text FROM core.${table} AS row WHERE tenant_id = $1 ORDER BY 1`
+        expect(await dedicatedInstaller.query(sql, [winner])).toEqual(await installer.query(sql, [winner]))
+        expect(await dedicatedInstaller.query(`SELECT 1 FROM core.${table} WHERE tenant_id <> $1`, [winner])).toEqual([])
+      }
     } finally { await primary.close() }
   } finally {
     await Promise.all([installer.close(), dedicatedInstaller.close(), rm(directory, { recursive: true, force: true })])
   }
-}, 75_000)
+}, 120_000)

@@ -9,6 +9,7 @@ import { copyCollaborationState } from './tenant-move-collaboration.js'
 import { copyPluginStorageTable } from './tenant-move-copy.js'
 import { copyDatasetContent } from './tenant-move-datasets.js'
 import { copyEventState } from './tenant-move-events.js'
+import { copyFileState } from './tenant-move-files.js'
 import { copyWebhookState } from './tenant-move-webhooks.js'
 import { copyFormContent } from './tenant-move-forms.js'
 import { compareTenantMoveInventories, readTenantMoveInventory } from './tenant-move-inventory.js'
@@ -260,6 +261,12 @@ export async function copyTenantRetention(primary: DatabasePools, tenantId: stri
   targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
   return withTenantMoveCopy(primary, tenantId, reference, targets, driver, async ({ source, targetAuthority }) =>
     ({ tenantId, reference, tables: await copyRetentionHistory(source, targetAuthority, tenantId) }))
+}
+
+export async function copyTenantFiles(primary: DatabasePools, tenantId: string, reference: string,
+  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
+  return withTenantMoveCopy(primary, tenantId, reference, targets, driver, async ({ source, targetAuthority }) =>
+    ({ tenantId, reference, tables: await copyFileState(source, targetAuthority, tenantId) }))
 }
 
 export async function withDedicatedDatabaseTarget<T>(primary: DatabasePools, reference: string,

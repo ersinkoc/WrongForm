@@ -19,3 +19,12 @@ export const encryptionKeys = core.table('encryption_keys', {
   uniqueIndex('encryption_keys_active_idx').on(table.tenantId).where(sql`${table.retiredAt} IS NULL`),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
+
+export const fileKeyReferences = core.table('file_key_references', {
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+  version: integer('version').notNull(),
+}, table => [
+  primaryKey({ columns: [table.tenantId, table.version] }),
+  check('file_key_references_version_check', sql`${table.version} > 0`),
+  tenantPolicy(table.tenantId),
+]).enableRLS()

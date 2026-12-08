@@ -466,7 +466,7 @@ core.files (
   UNIQUE (adapter, storage_key),
   FOREIGN KEY (tenant_id, respondent_session_id) REFERENCES core.respondent_sessions (tenant_id, id),
   FOREIGN KEY (tenant_id, media_workspace_id) REFERENCES core.workspaces (tenant_id, id),
-  FOREIGN KEY (tenant_id, content_key_version) REFERENCES core.encryption_keys (tenant_id, version)
+  FOREIGN KEY (tenant_id, content_key_version) REFERENCES core.file_key_references (tenant_id, version)
 )
 core.form_version_media (
   tenant_id text NOT NULL, form_id text NOT NULL, version_id text NOT NULL, file_id text NOT NULL,
@@ -817,6 +817,10 @@ core.encryption_keys (                 -- Faz 7
   kek_ref text NOT NULL,               -- 'master:v1' | 'byok:<plugin>:<keyId>'
   created_at timestamptz NOT NULL DEFAULT now(), retired_at timestamptz, PRIMARY KEY (tenant_id, version)
 )  -- FORCE RLS, retired_at NULL olan tek etkin sürüm
+core.file_key_references (
+  tenant_id text NOT NULL REFERENCES core.tenants, version int NOT NULL CHECK (version > 0),
+  PRIMARY KEY (tenant_id, version)
+)  -- FORCE RLS, uygulama rolü yalnız okur
 core.notifications (                   -- Faz 6, uygulama içi bildirimler
   id text PK, tenant_id text NOT NULL, user_id text NOT NULL, kind text NOT NULL,
   source_event_id text NOT NULL, data jsonb NOT NULL, read_at timestamptz,
@@ -827,6 +831,8 @@ core.notifications (                   -- Faz 6, uygulama içi bildirimler
 `core.notifications.kind` görev atama, hatırlatma, devir, eskalasyon, not bahsetmesi, akış bildirimi ve akış hatası türlerini kapsar. Akış hatası kaydı yalnız form, yanıt ve akış çalıştırması kimliklerini taşır. Günlük e-posta özetinde `core.workflow_email_digests` kuruluş, üye ve gönderim zamanı başına tek gruptur. `core.workflow_email_digest_items` tür, kaynak olay ve görev veya çalışma kimliğini saklar. Bkz. [ADR 0786](../adr/0786-workflow-daily-digest.md).
 
 Yanıt anahtar deposu anahtar korumasına kuruluş kimliği, anahtar sürümü ve mevcut transaction'ı verir. Yerel `master:vN` anahtar referansı aynı zarf biçimini korur. Yeni anahtar başarıyla sarıldıktan sonra önceki etkin anahtar emekliye ayrılır. Bkz. [ADR 0931](../adr/0931-response-key-protector-transaction.md). Yerel sağlayıcı uyumluluk yolu aynı `master:vN` biçimini ve kuruluş bağını kullanır. Bkz. [ADR 0957](../adr/0957-compatible-local-response-key-provider.md).
+
+Birincilde dosya anahtar referansı anahtar kaydıyla aynı işlemde güncellenir. Dosyada kullanılan anahtarın silinmesi ve anahtar tablosunun `TRUNCATE` ile boşaltılması reddedilir. Ayrılmış hazırlık hedefi yalnız kuruluş kimliği ve sürüm referansını alır. Uygulama yazıları şifreli dosya için gerçek anahtar kaydını doğrular. Bkz. [ADR 0988](../adr/0988-stage-dedicated-file-metadata.md).
 
 `wrongform encryption inspect --database-url-file <dosya> --tenant <id>` bir kuruluşun yanıt değerlerini özgün yayın şemasına göre en fazla 200 kayıtlık grupta inceler. Rapor mühür bekleyen açık hassas yanıtı ve mührü olduğu hâlde açık hassas değer taşıyan yanıtı ayrı sayar. Değerleri ya da dosya adlarını yazmaz. `next` ile sonraki grup okunur. Bkz. [ADR 0882](../adr/0882-response-encryption-inspection.md).
 

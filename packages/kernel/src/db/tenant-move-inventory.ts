@@ -6,7 +6,7 @@ const tenantTables = new Set([
   'access_links', 'ai_digitize_image_pages', 'ai_digitize_jobs', 'ai_jobs', 'ai_threads', 'ai_usage',
   'block_versions', 'blocks', 'comments', 'dataset_rows', 'dataset_search', 'dataset_versions', 'datasets',
   'document_bulk_jobs', 'document_render_jobs', 'document_template_versions', 'document_templates', 'documents',
-  'event_consumptions', 'event_deliveries', 'export_schedules', 'exports', 'files', 'form_ops', 'form_pruned_op_ids',
+  'event_consumptions', 'event_deliveries', 'export_schedules', 'exports', 'file_key_references', 'files', 'form_ops', 'form_pruned_op_ids',
   'form_submission_counters', 'form_transactions', 'form_version_media', 'form_versions', 'forms',
   'gdpr_erase_targets', 'gdpr_requests', 'legal_holds', 'notifications', 'outbox', 'outbox_event_keys',
   'respondent_drafts', 'respondent_sessions', 'respondent_verifications', 'saved_views',

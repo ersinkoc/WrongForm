@@ -235,6 +235,8 @@ const coreFiles = [
   '0167_workflow_move_version_constraint.sql',
   '0168_script_move_version_constraint.sql',
   '0169_retention_move_history.sql',
+  '0170_file_key_references.sql',
+  '0171_file_key_reference_truncate_guard.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {
