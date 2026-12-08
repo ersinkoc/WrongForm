@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { stdin, stdout } from 'node:process'
 import { CLIError, CLIImplementation } from '@oxog/cli'
 import { v } from '@oxog/vld'
-import { copyTenantForms, copyTenantPluginStorage, createDatabasePools, createFirstPlatformAdmin, databaseTargetRefSchema, inspectTenantDatabaseTarget, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, preflightTenantDatabaseMove, readLockedPluginInstallations, reserveTenantDatabaseTarget, ResponseKeyRing, runCoreMigrations, tenantIdSchema, TenantResponseKeyStore, WfError, withDedicatedDatabaseTarget } from '@wrongform/kernel'
+import { copyTenantForms, copyTenantPluginStorage, copyTenantResponses, createDatabasePools, createFirstPlatformAdmin, databaseTargetRefSchema, inspectTenantDatabaseTarget, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, preflightTenantDatabaseMove, readLockedPluginInstallations, reserveTenantDatabaseTarget, ResponseKeyRing, runCoreMigrations, tenantIdSchema, TenantResponseKeyStore, WfError, withDedicatedDatabaseTarget } from '@wrongform/kernel'
 import type { DatabaseDriver, DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
 import { pluginInstallationsPage } from './api/schemas/platform-plugins.js'
 import { exportAuditProof } from './cli/audit-export.js'
@@ -707,6 +707,7 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
   for (const [command, description, handle] of [
     ['copy-plugin-storage', 'Copy one tenant’s plugin storage during an offline maintenance window', copyTenantPluginStorage],
     ['copy-forms', 'Copy one tenant’s form content during an offline maintenance window', copyTenantForms],
+    ['copy-responses', 'Copy one tenant’s responses during an offline maintenance window', copyTenantResponses],
   ] as const) {
     tenantDatabase.addCommand(command)
       .describe(description)

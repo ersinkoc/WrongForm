@@ -44,6 +44,38 @@ async function seedFormCopy(source: DatabasePool, tenant: string, other: string)
     VALUES ('move-single',$1,'move-form','single_use',repeat('a',64),1,'fixture-actor')`, [tenant])
 }
 
+async function seedResponseCopy(source: DatabasePool, tenant: string, other: string) {
+  const session = newId('rs')
+  const otherSession = newId('rs')
+  await source.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+    VALUES ('move-other-form',$1,'move-other','other-source','Other form','published','{}','fixture-actor')`, [other])
+  await source.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+    VALUES ('move-other-version',$1,'move-other-form',1,'{}','other-hash','{}',0,'fixture-actor')`, [other])
+  await source.query(`INSERT INTO core.respondent_sessions
+    (id,tenant_id,form_id,form_version_id,link_id,token_hash,now_anchor,locale,expires_at) VALUES
+    ($2,$1,'move-form','move-version','lnk_public_move-form',repeat('c',64),now(),'en',now()+interval '1 day'),
+    ($4,$3,'move-other-form','move-other-version','lnk_public_move-other-form',repeat('d',64),now(),'en',now()+interval '1 day')`,
+  [tenant, session, other, otherSession])
+  await source.query(`INSERT INTO core.respondent_drafts (session_id,tenant_id,values,encrypted_values,key_version,expires_at)
+    VALUES ($2,$1,'{}',decode('005cff','hex'),1,now()+interval '1 day')`, [tenant, session])
+  await source.query(`INSERT INTO core.respondent_verifications
+    (tenant_id,session_id,channel,nonce,code_hash,recipient_ciphertext,key_version,issued_at,expires_at)
+    VALUES ($1,$2,'email',repeat('v',43),repeat('e',64),decode(repeat('00ff',16),'hex'),1,now(),now()+interval '5 minutes')`,
+  [tenant, session])
+  await source.query(`INSERT INTO core.form_submission_counters (form_id,tenant_id,last_number)
+    VALUES ('move-form',$1,102)`, [tenant])
+  await source.query(`INSERT INTO core.submissions
+    (id,tenant_id,form_id,form_version_id,number,link_id,session_id,"values",encrypted_values,key_version,meta,created_at)
+    SELECT 'sub_' || lpad(item::text,26,'0'), $1, 'move-form','move-version',item,'lnk_public_move-form',$2,
+      '{}',decode('00ff5c','hex'),1,'{"quote":"a,b","large":9007199254740993}', '2026-12-08 19:45:00.123456+00'
+    FROM generate_series(1,102) AS item`, [tenant, session])
+  await source.query(`INSERT INTO core.submission_events (id,tenant_id,submission_id,type,actor,data,created_at)
+    VALUES ($2,$1,'sub_00000000000000000000000001','submission.created','{"kind":"system"}','{"field":null}',
+      '2026-12-08 19:45:01.123456+00')`, [tenant, newId('evt')])
+  await source.query(`INSERT INTO core.submission_insights (id,tenant_id,submission_id,kind,data,model,job_id)
+    VALUES ('move-insight',$1,'sub_00000000000000000000000001','summary','{"note":"fixture"}','fixture-model','fixture-job')`, [tenant])
+}
+
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores only one physical database owner and keeps the record private to the platform role', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
@@ -320,8 +352,64 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       expect(conflictingReplay.stderr).toContain('db.tenant_move_target_data_conflict')
       expect(await dedicatedInstaller.query("SELECT status FROM core.access_links WHERE tenant_id = $1 AND id = 'lnk_public_move-form'", [winner]))
         .toEqual([{ status: 'revoked' }])
+      await dedicatedInstaller.query("UPDATE core.access_links SET status = 'paused' WHERE tenant_id = $1 AND id = 'lnk_public_move-form'", [winner])
+
+      await seedResponseCopy(installer, winner, other)
+      const copyResponses = () => targetCommand('copy-responses', winner, 'tenant-a', '--offline')
+      const extraKey = newId('evt')
+      await dedicatedInstaller.query('INSERT INTO core.submission_event_keys (id,tenant_id,created_at) VALUES ($2,$1,now())', [winner, extraKey])
+      const failedResponses = await copyResponses()
+      expect(failedResponses.code).not.toBe(0)
+      expect(failedResponses.stderr).toContain('db.tenant_move_target_data_conflict')
+      expect(await dedicatedInstaller.query('SELECT id FROM core.submissions')).toEqual([])
+      expect(await dedicatedInstaller.query('SELECT id FROM core.respondent_sessions')).toEqual([])
+      await dedicatedInstaller.query('DELETE FROM core.submission_event_keys WHERE tenant_id = $1 AND id = $2', [winner, extraKey])
+      const responses = await copyResponses()
+      expect(responses.code, responses.stderr).toBe(0)
+      const responseTables = { respondent_sessions: 1, respondent_drafts: 1, respondent_verifications: 1,
+        form_submission_counters: 1, submissions: 102, submission_events: 1, submission_insights: 1 }
+      expect(JSON.parse(responses.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a', tables: responseTables })
+      const retriedResponses = await copyResponses()
+      expect(retriedResponses.code, retriedResponses.stderr).toBe(0)
+      expect(retriedResponses.stdout).toBe(responses.stdout)
+      for (const table of [...Object.keys(responseTables), 'submission_keys', 'submission_event_keys']) {
+        const sql = `SELECT row::text FROM core.${table} AS row WHERE tenant_id = $1 ORDER BY 1`
+        expect(await dedicatedInstaller.query(sql, [winner])).toEqual(await installer.query(sql, [winner]))
+      }
+      expect(await dedicatedInstaller.query('SELECT id FROM core.respondent_sessions WHERE tenant_id = $1', [other])).toEqual([])
+      expect(await installer.query('SELECT db_target FROM core.tenants WHERE id = $1', [winner])).toEqual([{ db_target: 'shared' }])
+
+      const partitionResponses = async (label: string, databaseUrl: string) => {
+        const urlFile = join(directory, `${label}.url`)
+        await writeFile(urlFile, databaseUrl, { mode: 0o600 })
+        for (const [command, ...flags] of [
+          ['prepare-submission-events'], ['copy-submission-events'], ['validate-submission-event-reference'],
+          ['cutover-submission-events'], ['prepare-submissions'], ['copy-submissions', '--all'],
+          ['validate-submission-references'], ['cutover-submissions'],
+        ] as const) {
+          const result = await runInstallationCli(['partitions', command, '--database-url-file', urlFile, ...flags], undefined, environment)
+          expect(result.code, `${label} ${command}: ${result.stderr}`).toBe(0)
+        }
+      }
+      await Promise.all([partitionResponses('source', primaryUrl), partitionResponses('target', dedicatedUrl)])
+      for (const pool of [installer, dedicatedInstaller]) {
+        expect(await pool.query(`SELECT relname, relkind FROM pg_catalog.pg_class WHERE oid IN
+          ('core.submissions'::regclass, 'core.submission_events'::regclass) ORDER BY relname`))
+          .toEqual([{ relname: 'submission_events', relkind: 'p' }, { relname: 'submissions', relkind: 'p' }])
+      }
+      await dedicatedInstaller.transaction(async tx => {
+        for (const table of [
+          'submission_insights', 'submission_events', 'submissions', 'form_submission_counters',
+          'respondent_verifications', 'respondent_drafts', 'respondent_sessions',
+        ]) await tx.query(`DELETE FROM core.${table} WHERE tenant_id = $1`, [winner])
+      })
+      const partitionedCopy = await copyResponses()
+      expect(partitionedCopy.code, partitionedCopy.stderr).toBe(0)
+      expect(partitionedCopy.stdout).toBe(responses.stdout)
+      expect(await dedicatedInstaller.query('SELECT count(*)::int AS count FROM core.submissions_previous WHERE tenant_id = $1', [winner]))
+        .toEqual([{ count: 102 }])
     } finally { await primary.close() }
   } finally {
     await Promise.all([installer.close(), dedicatedInstaller.close(), rm(directory, { recursive: true, force: true })])
   }
-}, 45_000)
+}, 75_000)

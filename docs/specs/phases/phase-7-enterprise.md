@@ -1777,6 +1777,15 @@ Derlenmiş CLI iki PostgreSQL veritabanı arasında 102 kayıt kopyaladı. JSON 
 
 Derlenmiş CLI ile 102 çalışma alanı ve bağımlı form içeriği iki PostgreSQL veritabanı arasında aktarıldı. Varsayılan bağlantının kaynak durumu, kilitli alanları ve zaman damgası korundu. Tema çakışması önceki çalışma alanı eklemelerini geri aldı. Tekrar çalıştırma aynı sonucu verdi ve sonradan değiştirilmiş bir hedef bağlantısını korudu.
 
+### P7-T13j — Yanıtları ve katılımcı oturumlarını özel hedefe kopyala
+- [x] Durum
+- Bağımlılık: P7-T13i
+- Referans: §2.7, 03 §6 ve §12, ADR 0979
+- Dosyalar: çekirdek kuruluş yanıt kopyası, kurulum CLI'ı ve PostgreSQL sınaması
+- Kabul kriterleri: Hedefte hazırlanmış form bağlantıları ve sürümleri kullanılır. Seçilen kuruluşun oturumları, taslakları, doğrulamaları, sayaçları, yanıtları, yanıt olayları ve çıkarımları tek hedef işleminde kopyalanır. Şifreli alanların baytları korunur. Tetikleyicilerle oluşan yanıt ve olay kimlik dizinleri bütün satırlarla eşleşir. Mevcut çakışma veya fazla hedef satırı işlemin tamamını geri alır.
+
+Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerine 102 yanıtı ve bağımlı kayıtları aktardı. İki kimlik dizini kaynakla eşleşti. Fazla olay kimliği tüm işlemi geri aldı. Tekrar aynı sonucu verdi ve kaynak kuruluşun hedefi `shared` kaldı.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

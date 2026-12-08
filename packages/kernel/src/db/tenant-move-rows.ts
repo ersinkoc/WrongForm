@@ -1,0 +1,94 @@
+import { v } from '@oxog/vld'
+import { WfError } from '../errors.js'
+import type { SqlExecutor } from './pools.js'
+
+const pageSize = 100
+export const tenantMoveRowPayload = v.array(v.strictObject({ payload: v.string() }))
+const insertedIds = v.array(v.strictObject({ id: v.string() }))
+const rowLayout = v.array(v.strictObject({
+  name: v.string(),
+  type: v.string(),
+  generated: v.string(),
+  identity: v.string(),
+}))
+export const tenantMoveSerializationSettings = `SELECT set_config('TimeZone', 'UTC', true), set_config('DateStyle', 'ISO, YMD', true),
+  set_config('bytea_output', 'hex', true), set_config('extra_float_digits', '3', true)`
+
+async function readRowLayout(sql: SqlExecutor, table: string) {
+  return rowLayout.parse(await sql.query(`
+    SELECT attname::text AS name, pg_catalog.format_type(atttypid, atttypmod) AS type,
+           attgenerated::text AS generated, attidentity::text AS identity
+    FROM pg_catalog.pg_attribute
+    WHERE attrelid = $1::text::regclass AND attnum > 0 AND NOT attisdropped
+    ORDER BY attnum`, [table]))
+}
+
+export function tenantMoveTargetConflict(table: string): WfError {
+  return new WfError('db.tenant_move_target_data_conflict', `The target ${table} differs from the selected tenant snapshot`)
+}
+
+export function tenantMovePageRecords(table: string): string {
+  // PostgreSQL composite text retains SQL NULL and JSON null separately.
+  return `WITH page AS (
+    SELECT item.payload::${table} AS value, item.position
+    FROM pg_catalog.jsonb_array_elements_text($2::text::jsonb) WITH ORDINALITY AS item(payload, position)
+  )`
+}
+
+interface TenantTableCopy {
+  readonly name: string
+  readonly keys: readonly string[]
+  readonly selection?: string
+  readonly targetLocked?: true
+  readonly afterInsert?: (ids: readonly string[]) => Promise<void>
+}
+
+export async function copyTenantTable(source: SqlExecutor, target: SqlExecutor, tenantId: string, definition: TenantTableCopy) {
+  const { name, keys, selection, targetLocked, afterInsert } = definition
+  const table = `core.${name}`
+  if (!targetLocked) await target.query(`LOCK TABLE ${table} IN SHARE ROW EXCLUSIVE MODE`)
+  const sourceLayout = await readRowLayout(source, table)
+  const targetLayout = await readRowLayout(target, table)
+  if (sourceLayout.length === 0 || sourceLayout.some(column => column.generated || column.identity) ||
+      JSON.stringify(sourceLayout) !== JSON.stringify(targetLayout)) {
+    throw new WfError('db.tenant_move_inventory_mismatch', `The column layout for ${table} must match`)
+  }
+  const [other] = await target.query(`SELECT EXISTS (SELECT FROM ${table} WHERE tenant_id IS DISTINCT FROM $1) AS foreign`, [tenantId])
+  if (other?.foreign !== false) throw tenantMoveTargetConflict(table)
+  const readRows = selection ??
+    `SELECT row::text AS payload FROM ${table} AS row WHERE tenant_id = $1 ORDER BY ${keys.join(', ')}`
+  await source.query(`DECLARE wf_move_rows NO SCROLL CURSOR FOR ${readRows}`, [tenantId])
+  let count = 0
+  for (;;) {
+    const rows = tenantMoveRowPayload.parse(await source.query(`FETCH FORWARD ${pageSize} FROM wf_move_rows`))
+    if (rows.length === 0) break
+    const params = [tenantId, JSON.stringify(rows.map(row => row.payload))]
+    const page = tenantMovePageRecords(table)
+    const inserted = await target.query(`${page}
+      INSERT INTO ${table} SELECT (page.value).* FROM page
+      WHERE (page.value).tenant_id = $1 ORDER BY page.position
+      ON CONFLICT DO NOTHING${afterInsert ? ' RETURNING id' : ''}`, params)
+    if (afterInsert && inserted.length > 0) {
+      await afterInsert(insertedIds.parse(inserted).map(({ id }) => id))
+    }
+    const match = keys.map(key => `stored.${key} = (page.value).${key}`).join(' AND ')
+    const [check] = await target.query(`${page}
+      SELECT EXISTS (
+        SELECT FROM page LEFT JOIN ${table} AS stored ON stored.tenant_id = $1 AND ${match}
+        WHERE stored.tenant_id IS NULL OR stored::text COLLATE "C" IS DISTINCT FROM page.value::text COLLATE "C"
+      ) AS conflict`, params)
+    if (check?.conflict !== false) throw tenantMoveTargetConflict(table)
+    count += rows.length
+  }
+  await source.query('CLOSE wf_move_rows')
+  const countQuery = `SELECT count(*)::text AS count FROM ${table} WHERE tenant_id = $1`
+  if (selection) {
+    const [sourceTotal] = await source.query(countQuery, [tenantId])
+    if (sourceTotal?.count !== String(count)) {
+      throw new WfError('db.tenant_move_source_data_conflict', 'The source workspace tree does not contain every workspace')
+    }
+  }
+  const [targetTotal] = await target.query(countQuery, [tenantId])
+  if (targetTotal?.count !== String(count)) throw tenantMoveTargetConflict(table)
+  return count
+}

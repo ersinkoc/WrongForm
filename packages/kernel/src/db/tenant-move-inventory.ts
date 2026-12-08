@@ -30,10 +30,11 @@ const primaryTables = new Set([
 ])
 
 const maintenanceTables = new Set([
-  'audit_log_next', 'audit_log_previous', 'audit_partition_state', 'outbox_next', 'outbox_partition_state',
-  'outbox_previous', 'submission_event_partition_state', 'submission_events_next', 'submission_events_previous',
-  'submission_partition_state', 'submissions_next', 'submissions_previous', 'webhook_deliveries_next',
-  'webhook_deliveries_previous', 'webhook_partition_state',
+  'audit_log_next', 'audit_log_next_other', 'audit_log_previous', 'audit_partition_state',
+  'outbox_next', 'outbox_next_other', 'outbox_partition_state', 'outbox_previous',
+  'submission_event_partition_state', 'submission_events_next', 'submission_events_next_other', 'submission_events_previous',
+  'submission_partition_state', 'submissions_next', 'submissions_next_other', 'submissions_previous',
+  'webhook_deliveries_next', 'webhook_deliveries_next_other', 'webhook_deliveries_previous', 'webhook_partition_state',
 ])
 
 const catalogRows = v.array(v.strictObject({

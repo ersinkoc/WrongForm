@@ -33,7 +33,8 @@ test.each([
 
 test('compares live tenant roots and dependencies across physical databases', async () => {
   const source = await readTenantMoveInventory({ query: async () => [forms, kv,
-    { schema: 'core', name: 'submissions_previous', tenantPolicy: false, foreignKeys: [] }] })
+    { schema: 'core', name: 'submissions_previous', tenantPolicy: false, foreignKeys: [] },
+    { schema: 'core', name: 'submission_events_next_other', tenantPolicy: false, foreignKeys: [] }] })
   const target = await readTenantMoveInventory({ query: async () => [kv, forms] })
   expect(() => compareTenantMoveInventories(source, target)).not.toThrow()
   expect(() => compareTenantMoveInventories(source, target.slice(1)))
