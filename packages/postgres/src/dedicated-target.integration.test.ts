@@ -136,6 +136,35 @@ async function seedEventCopy(source: DatabasePool, tenant: string, other: string
   }
 }
 
+async function seedWebhookCopy(source: DatabasePool, tenant: string, other: string) {
+  const [webhook, otherWebhook] = [newId('whk'), newId('whk')]
+  const root = 'dlv_0000000000000000000000000Z'
+  const replay = 'dlv_00000000000000000000000001'
+  await source.query(`INSERT INTO core.webhooks (id,tenant_id,name,url,events,status) VALUES
+    ($2,$1,'Copy test','https://fixture.example.test/webhooks',ARRAY['submission.created'],'active'),
+    ($4,$3,'Other organization','https://fixture.example.test/other',ARRAY['submission.created'],'paused')`,
+  [tenant, webhook, other, otherWebhook])
+  await source.query(`INSERT INTO core.webhook_deliveries
+    (id,tenant_id,webhook_id,event_id,event_type,target_hash,payload,status,next_attempt_at,created_at)
+    VALUES ($2,$1,$3,$4,'submission.created',repeat('a',64),'{}','succeeded',NULL,clock_timestamp()),
+           ($6,$5,$7,$8,'submission.created',repeat('b',64),'{}','cancelled',NULL,clock_timestamp())`,
+  [tenant, root, webhook, newId('evt'), other, newId('dlv'), otherWebhook, newId('evt')])
+  await source.query(`INSERT INTO core.webhook_deliveries
+    (id,tenant_id,webhook_id,event_id,event_type,target_hash,payload,replay_of,created_at)
+    SELECT 'dlv_' || lpad(replay_number::text, 26, '0'), parent.tenant_id, parent.webhook_id,
+      parent.event_id, parent.event_type, parent.target_hash, parent.payload, parent.id, parent.created_at
+    FROM core.webhook_deliveries AS parent CROSS JOIN generate_series(1, 101) AS replay_number
+    WHERE parent.tenant_id = $1 AND parent.id = $2`, [tenant, root])
+  await source.query(`UPDATE core.webhook_deliveries SET status = 'failed', attempt_count = 1,
+    prepared_payload = '{"fixture":true}', next_attempt_at = '2026-12-08T19:48:00.654321Z', enqueued_at = clock_timestamp()
+    WHERE tenant_id = $1 AND id = $2`, [tenant, replay])
+  await source.query(`INSERT INTO core.webhook_delivery_attempts
+    (tenant_id,delivery_id,attempt,outcome,status_code,elapsed_ms,started_at)
+    VALUES ($1,$2,1,'succeeded',204,12,clock_timestamp()), ($1,$3,1,'http_error',503,75,clock_timestamp())`,
+  [tenant, root, replay])
+  return root
+}
+
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores only one physical database owner and keeps the record private to the platform role', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
@@ -550,6 +579,58 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       expect(partitionedEvents.stdout).toBe(events.stdout)
       expect(await dedicatedInstaller.query('SELECT count(*)::int AS count FROM core.outbox_previous WHERE tenant_id = $1', [winner]))
         .toEqual([{ count: 5 }])
+
+      const webhookRoot = await seedWebhookCopy(installer, winner, other)
+      const copyWebhooks = () => targetCommand('copy-webhooks', winner, 'tenant-a', '--offline')
+      await installer.query(`UPDATE core.tenants SET settings = '{"timezone":"Europe/Tallinn"}' WHERE id = $1`, [winner])
+      await dedicatedInstaller.query(`INSERT INTO core.plans (id,name,limits) VALUES ('foreign-plan','Other organization','{}')`)
+      await dedicatedInstaller.query(`INSERT INTO core.tenants (id,slug,name,status,plan_id)
+        VALUES ($1,'other-local','Other organization','active','foreign-plan')`, [other])
+      const wrongWebhookTarget = await copyWebhooks()
+      expect(wrongWebhookTarget.code).not.toBe(0)
+      expect(wrongWebhookTarget.stderr).toContain('db.tenant_move_target_data_conflict')
+      expect(await dedicatedInstaller.query('SELECT id FROM core.tenants')).toEqual([{ id: other }])
+      expect(await dedicatedInstaller.query('SELECT id FROM core.plans')).toEqual([{ id: 'foreign-plan' }])
+      await dedicatedInstaller.query('DELETE FROM core.tenants WHERE id = $1', [other])
+      await dedicatedInstaller.query("DELETE FROM core.plans WHERE id = 'foreign-plan'")
+      const webhooks = await copyWebhooks()
+      expect(webhooks.code, webhooks.stderr).toBe(0)
+      const webhookTables = { webhooks: 1, webhook_deliveries: 102, webhook_delivery_attempts: 2 }
+      expect(JSON.parse(webhooks.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a', tables: webhookTables })
+      expect(await dedicatedInstaller.query('SELECT id, status, settings FROM core.tenants')).toEqual([{
+        id: winner, status: 'suspended', settings: {},
+      }])
+      expect(await dedicatedInstaller.query('SELECT id FROM core.memberships')).toEqual([])
+      const assertWebhookSnapshot = async () => {
+        for (const table of [...Object.keys(webhookTables), 'webhook_delivery_keys']) {
+          const sql = `SELECT row::text FROM core.${table} AS row WHERE tenant_id = $1 ORDER BY 1`
+          expect(await dedicatedInstaller.query(sql, [winner])).toEqual(await installer.query(sql, [winner]))
+          expect(await dedicatedInstaller.query(`SELECT 1 FROM core.${table} WHERE tenant_id <> $1`, [winner])).toEqual([])
+        }
+      }
+      await assertWebhookSnapshot()
+      expect((await copyWebhooks()).stdout).toBe(webhooks.stdout)
+
+      const webhookPartitions = [['prepare-webhooks'], ['copy-webhooks', '--limit', '500'],
+        ['validate-webhook-references'], ['cutover-webhooks']] as const
+      await Promise.all([partitionSteps('source', primaryUrl, webhookPartitions), partitionSteps('target', dedicatedUrl, webhookPartitions)])
+      await dedicatedInstaller.transaction(async tx => {
+        await tx.query('DELETE FROM core.webhook_delivery_attempts WHERE tenant_id = $1 AND delivery_id <> $2', [winner, webhookRoot])
+        await tx.query('DELETE FROM core.webhook_deliveries WHERE tenant_id = $1 AND replay_of IS NOT NULL', [winner])
+        await tx.query(`INSERT INTO core.webhook_delivery_attempts
+          (tenant_id,delivery_id,attempt,outcome,status_code,elapsed_ms,started_at)
+          VALUES ($1,$2,2,'succeeded',204,12,clock_timestamp())`, [winner, webhookRoot])
+      })
+      const conflictingWebhooks = await copyWebhooks()
+      expect(conflictingWebhooks.code).not.toBe(0)
+      expect(conflictingWebhooks.stderr).toContain('db.tenant_move_target_data_conflict')
+      expect(await dedicatedInstaller.query('SELECT id FROM core.webhook_deliveries WHERE tenant_id = $1', [winner]))
+        .toEqual([{ id: webhookRoot }])
+      await dedicatedInstaller.query('DELETE FROM core.webhook_delivery_attempts WHERE tenant_id = $1 AND attempt = 2', [winner])
+      expect((await copyWebhooks()).stdout).toBe(webhooks.stdout)
+      await assertWebhookSnapshot()
+      expect(await dedicatedInstaller.query('SELECT count(*)::int AS count FROM core.webhook_deliveries_previous WHERE tenant_id = $1', [winner]))
+        .toEqual([{ count: 102 }])
     } finally { await primary.close() }
   } finally {
     await Promise.all([installer.close(), dedicatedInstaller.close(), rm(directory, { recursive: true, force: true })])

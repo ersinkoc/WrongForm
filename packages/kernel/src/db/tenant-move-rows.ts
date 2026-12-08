@@ -101,7 +101,7 @@ export async function copyTenantTable(source: SqlExecutor, target: SqlExecutor, 
   if (selection) {
     const [sourceTotal] = await source.query(countQuery, [tenantId])
     if (sourceTotal?.count !== String(count)) {
-      throw new WfError('db.tenant_move_source_data_conflict', 'The source workspace tree does not contain every workspace')
+      throw new WfError('db.tenant_move_source_data_conflict', `The source selection for ${table} does not contain every tenant row`)
     }
   }
   const [targetTotal] = await target.query(countQuery, [tenantId])

@@ -1804,6 +1804,15 @@ Derlenmiş CLI yayımlanmış iş akışı ve bağlı kayıtlarını iki Postgre
 
 Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 4 teslimat durumu ve tüketim işaretini doğruladı. Ek bir tüketim satırı kopyayı geri aldı. Tekrar aynı sonucu verdi. Platform ve başka kuruluş satırları hedefe yazılmadı.
 
+### P7-T13m — Webhook teslimat durumunu özel hedefe kopyala
+- [x] Durum
+- Bağımlılık: P7-T13l
+- Referans: §2.7, `07 §5.1`, ADR 0983
+- Dosyalar: çekirdek webhook kopyası, kurulum CLI'ı ve PostgreSQL sınaması
+- Kabul kriterleri: Yalnız seçilen kuruluşun endpoint, teslim ve deneme satırları tek işlemde taşınır. Hedef yabancı anahtarı için sabit planlı ve askıda bir kuruluş satırı kullanır. Hedefte başka kuruluş bulunursa işlem reddedilir. Birincil kuruluş ayarları ve üyelikleri hedefe yazılmaz. Yeniden teslim kayıtları kaynak teslimlerinden sonra yazılır. Hedef teslimat dizini kopyalanan içerikle eşleşir. Geç eklenen çakışma hedefteki tüm yeni satırları geri alır. Aynı kaynak yeniden çalıştırıldığında sonuç değişmez. Bölümlü ve bölümsüz hedefler doğrulanır.
+- PostgreSQL provası: Derlenmiş CLI bölümsüz ve aylık bölümlü hedeflerde 102 teslimatı ve iki denemeyi doğruladı. Yanlış kuruluş reddedildi. Ek deneme satırı yeniden teslim kopyasını ve kimlik dizini yazılarını geri aldı. Tekrar aynı sonucu verdi.
+- `pnpm verify` 2.863 testle geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12
