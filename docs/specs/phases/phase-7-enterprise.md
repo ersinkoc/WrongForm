@@ -1672,7 +1672,7 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken prova `WRONGFORM_DATABASE_TE
 Fiziksel replika provası `bash deploy/smoke-read-replica.sh` ile iki geçici PostgreSQL örneği kurar ve sıra bekleyen WAL'ın birincile dönüşü tetiklediğini sınar.
 
 ### P7-T12b — Yanıt listeleri ve `data.ask` için güncel replika anlık görüntüsü
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T12a
 - Referans: §2.7, 07 API, ADR 0963
 - Dosyalar: çekirdek replika havuzu, yanıt listesi, `data.ask`, birim ve PostgreSQL sınamaları
