@@ -1288,7 +1288,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yalnız aynı kuruluşun etkin dışa aktarım betiği seçilir. Sonraki etkinleştirme sıradaki işi değiştirmez. Dönüştürücü yalnız hazırlanan sütun ve hücreleri görür. Yapısız, sınırı aşan veya hatalı çıktı özel dosya yayımlamaz.
 
 ### P7-T10z — Dışa aktarım ekranında satır dönüştürücüsünü seç
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10y
 - Referans: §2.6, Faz 3 §2.9, 07 API, ADR 0943
 - Dosyalar: dışa aktarım kataloğu, yönetim diyaloğu ve Chromium testi
@@ -1480,7 +1480,7 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Kabul kriterleri: Yanıt değerleri ve şifreli zarflar kalıcı imleçten veritabanı içinde kopyalanır. Eşzamanlı yazım eski kopya bırakmaz. Salt okunur doğrulama yanıtı, özel kimliği ve varsayılan bölümü karşılaştırır. Çıktı içerik veya kimlik özeti içermez.
 
 ### P7-T11hd — Yanıta gelen başvuruları özel kimlik dizininde doğrula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11hc
 - Referans: §2.7, 03 §12, ADR 0945
 - Dosyalar: yanıt başvurusu bakım komutu ile PostgreSQL testi
@@ -1522,7 +1522,7 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Kabul kriterleri: Aynı uca aynı olayın özgün teslimatı yalnız bir kez yazılır. Eski indeks veya özel dizin tekilliği yeterlidir. Ayrı uçlar planlanmaya devam eder. Başka yazma hataları geri döner.
 
 ### P7-T11ie — Webhook başvurularını özel teslimat dizininde doğrula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11ic
 - Referans: §2.7, 03 §12, ADR 0946
 - Dosyalar: webhook başvurusu bakım komutu ile PostgreSQL testi
