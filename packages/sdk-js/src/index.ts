@@ -29,7 +29,7 @@ import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, Inbox
   PatchSavedView, PatchSubmission, PatchSubmissionMetadata, ResponseExportRequest, SubmissionBulkUpdate, SubmissionDetail, SubmissionEditContext, SubmissionMetadata,
   SubmissionNoteReceipt, RespondentEditContext, CreateSubmissionCorrection, SubmissionCorrectionReceipt } from '@wrongform/schema/inbox'
 import type { ScimRoleMapping } from './schemas.js'
-import { accountSessionsSchema, issuedScimCredentialSchema, scimCredentialsSchema, scimGroupOptionSchema, scimGroupOptionsSchema, scimRoleMappingSchema, scimRoleOptionsSchema, auditSchema, auditVerificationSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantApiKeyPolicySchema, tenantNetworkPolicySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
+import { accountSessionsSchema, memberSessionsSchema, issuedScimCredentialSchema, scimCredentialsSchema, scimGroupOptionSchema, scimGroupOptionsSchema, scimRoleMappingSchema, scimRoleOptionsSchema, auditSchema, auditVerificationSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantApiKeyPolicySchema, tenantNetworkPolicySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, oidcProviderOptions, oidcProviderSettings, oidcProviderSettingsPage,
   organizationSignInProviders, organizationSignInRedirect, ownerInvitationStatusSchema, setupStatusSchema, samlProviderMetadata, samlProviderSettings, samlProviderSettingsPage, samlSignInProviders, totpStatusSchema } from './schemas.js'
 import { tenantSmtpSchema } from './schemas.js'
@@ -86,7 +86,7 @@ export { themeTokensSchema } from '@wrongform/schema'
 export type { ThemeTokens } from '@wrongform/schema'
 export type { FormThemeOptions, ThemeInput, ThemeRecord, ThemeSummary, ThemeUpdate } from './themes.js'
 export type { DomainRecord, DomainDetail, DomainVerificationMethod } from './domains.js'
-export type { AccountSession, ScimCredential, ScimGroupOption, ScimRoleMapping, ScimRoleOption, TenantApiKeyPolicy, TenantNetworkPolicy } from './schemas.js'
+export type { AccountSession, ScimCredential, ScimGroupOption, ScimRoleMapping, ScimRoleOption, TenantApiKeyPolicy, TenantMemberSession, TenantNetworkPolicy } from './schemas.js'
 export type { DatasetColumn, DatasetCreate, DatasetImportFormat, DatasetImportMode, DatasetRecord, DatasetRow, DatasetRowsPage, DatasetUpdate } from './datasets.js'
 
 export type { CreatePrivacyRequest, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
@@ -499,6 +499,11 @@ function createScimManagementClient(send: ReturnType<typeof createWrongformReque
 
 function createTenantSecuritySettingsClient(send: ReturnType<typeof createWrongformRequest>) {
   return {
+    memberSessions: (id: string, cursor?: string | null, signal?: AbortSignal) =>
+      json(send(withCursor(`/members/${encodeURIComponent(id)}/sessions`, cursor), 'GET', undefined, signal), memberSessionsSchema),
+    async revokeMemberSession(id: string, session: string) {
+      await send(`/members/${encodeURIComponent(id)}/sessions/${encodeURIComponent(session)}`, 'DELETE')
+    },
     tenantApiKeyPolicy: (signal?: AbortSignal) =>
       revision(send('/tenant/api-key-policy', 'GET', undefined, signal), tenantApiKeyPolicySchema),
     updateTenantApiKeyPolicy: (maxDays: number | null, etag: string) =>

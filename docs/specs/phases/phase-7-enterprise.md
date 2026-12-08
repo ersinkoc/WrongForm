@@ -573,6 +573,13 @@ core.legal_holds (
 - Dosyalar: kuruluş oturum yönetimi, HTTP uçları ve PostgreSQL testi
 - Kabul kriterleri: Yalnız etkin sistem sahibi başka bir etkin üyenin kuruluş oturumlarını listeler ve kapatır. Üyenin genel ve diğer kuruluş oturumları etkilenmez. Yeniden kapatma tekrar denetim kaydı üretmez.
 
+### P7-T05l — Üye oturumlarını kuruluş ekranından kapat
+- [x] Durum
+- Bağımlılık: P7-T05k
+- Referans: §2.2, 07 API, ADR 0883
+- Dosyalar: kuruluş Üyeler ekranı, SDK, oturum iletişim kutusu ve Chromium testi
+- Kabul kriterleri: Yalnız sistem sahibi başka bir etkin üyede Oturumlar düğmesini görür. Liste yöntem ve zamanı gösterir. Onaydan sonra oturum kapanır ve liste yenilenir. Mobil görünümde ve kuruluş değişiminde durum doğru kalır.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [ ] Durum
 - Bağımlılık: Faz 6

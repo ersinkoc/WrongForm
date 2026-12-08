@@ -208,6 +208,8 @@ Kuruluş yöneticisi `GET /api/v1/tenant/api-key-policy` ile `{ maxDays }` ve ET
 
 Etkin sistem sahibi `GET /api/v1/members/{id}/sessions` ile başka bir etkin üyenin seçili kuruluştaki oturumlarını sayfalar. `DELETE /api/v1/members/{id}/sessions/{sessionId}` aynı kapsamdaki oturumu kapatır. Özet, yöntem ve zamanları içerir. Genel hesap, başka kuruluş ve sahibin kendi oturumları bu uçlara girmez. Bkz. [ADR 0880](../adr/0880-tenant-member-session-administration.md).
 
+Üyeler ekranında kuruluş sahibi başka bir etkin üyenin Oturumlar düğmesini kullanır. Ekran giriş yöntemini, başlangıç ve bitiş zamanını gösterir. Bir oturumun kapatılması onaydan sonra listeyi yeniler. Bkz. [ADR 0883](../adr/0883-tenant-member-session-ui.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

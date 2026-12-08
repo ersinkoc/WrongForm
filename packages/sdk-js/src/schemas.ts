@@ -27,6 +27,9 @@ const accountSessionSchema = v.strictObject({
 export const accountSessionsSchema = v.strictObject({
   items: v.array(accountSessionSchema), nextCursor: v.string().nullable(),
 })
+const memberSessionSchema = accountSessionSchema.pick({ id: true, method: true, createdAt: true, expiresAt: true })
+export const memberSessionsSchema = v.strictObject({ items: v.array(memberSessionSchema), nextCursor: v.string().nullable() })
+export type TenantMemberSession = v.infer<typeof memberSessionSchema>
 export type AccountSession = v.infer<typeof accountSessionSchema>
 export const loginSchema = v.union([
   v.object({ mfaRequired: v.literal(false) }), v.object({ mfaRequired: v.literal(true), challengeId: v.string() }),

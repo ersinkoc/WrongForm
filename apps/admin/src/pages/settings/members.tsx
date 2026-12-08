@@ -2,9 +2,10 @@ import { v } from '@oxog/vld'
 import { Badge, Button } from '@wrongform/ui'
 import type { Revision, TenantMember, TenantRole } from '@wrongform/sdk'
 import { useCallback, useState } from 'react'
-import { collectPages, useApi, useResource, useTenantPermissions } from '../../api.js'
+import { collectPages, useActiveTenantId, useActiveTenantRoleId, useApi, useCurrentUserId, useResource, useTenantPermissions } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { PagedTable } from '../paged-table.js'
+import { MemberSessionsDialog } from './member-sessions.js'
 import { ChoiceField, RecordDetails, RemoveAction, SettingsDialog, SettingsForm, TextField } from './settings-form.js'
 import styles from './settings.module.css'
 
@@ -55,6 +56,11 @@ export default function Members() {
   const [catalog] = useResource(load)
   const roles = catalog.kind === 'ready' ? catalog.value : []
   const choices = roles.filter(role => role.permissions.every(permission => permissions.includes(permission)))
+  const tenantId = useActiveTenantId()
+  const roleId = useActiveTenantRoleId()
+  const userId = useCurrentUserId()
+  const canManageSessions = roles.some(role => role.id === roleId && role.key === 'owner' && role.isSystem)
+  const [sessionMember, showSessions] = useState<{ readonly member: TenantMember; readonly tenantId: string } | null>(null)
   const nameByRole = new Map(roles.map(role => [role.id, role.name]))
   const [selection, select] = useState<'invite' | { id: string; email: string } | null>(null)
   const [generation, refresh] = useState(0)
@@ -63,12 +69,20 @@ export default function Members() {
   return <>
     <PagedTable key={generation} title={t('navigation.members')} empty={t('members.empty')} load={client.members}
       action={<Button onClick={() => select('invite')}>{t('members.invite')}</Button>} columns={[
-        { id: 'email', header: t('members.email'), rowHeader: true, cell: member => member.email },
+        { id: 'email', header: t('members.email'), rowHeader: true, cell: member => <span className="wrap-anywhere">{member.email}</span> },
         { id: 'role', header: t('members.role'), cell: member => nameByRole.get(member.roleId) ?? <code>{member.roleId}</code> },
         { id: 'status', header: t('members.status'), cell: member => <Badge tone={member.status === 'active' ? 'success' : 'neutral'}>{t(`members.${member.status}`)}</Badge> },
-        { id: 'actions', header: t('settings.action'), cell: member => <Button variant="secondary"
-          aria-label={`${t('settings.edit')} ${member.email}`} onClick={() => select(member)}>{t('settings.edit')}</Button> },
+        { id: 'actions', header: t('settings.action'), cell: member => <div className="flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap">
+          <Button variant="secondary" aria-label={`${t('settings.edit')} ${member.email}`}
+            onClick={() => select(member)}>{t('settings.edit')}</Button>
+          {canManageSessions && tenantId && member.status === 'active' && member.userId !== userId && <Button variant="ghost"
+            aria-label={t('memberSessions.title', { name: member.email })} onClick={() => showSessions({ member, tenantId })}>
+            {t('memberSessions.action')}
+          </Button>}
+        </div> },
       ]} />
+    {sessionMember && sessionMember.tenantId === tenantId && canManageSessions &&
+      <MemberSessionsDialog member={sessionMember.member} close={() => showSessions(null)} />}
     {selection && <SettingsDialog title={selection === 'invite' ? t('members.invite') : selection.email} close={() => select(null)}>
       {selection === 'invite' ? <InviteForm roles={choices} complete={complete} /> : <RecordDetails id={selection.id} load={client.member}>
         {item => <MemberForm item={item} roles={choices} complete={complete} />}

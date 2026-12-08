@@ -1,0 +1,61 @@
+import { I18nProvider } from '@oxog/i18n-react'
+import '@wrongform/ui/tokens.css'
+import '../../tailwind.css'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
+import { expect, test, vi } from 'vitest'
+import { page } from 'vitest/browser'
+import { TenantScope } from '../../api.js'
+import styles from '../../app.module.css'
+import { createAdminI18n } from '../../i18n.js'
+import Members from './members.js'
+
+test('lets only the owner close a member’s organization session on a phone', async () => {
+  await page.viewport(390, 844)
+  const base = '/api/v1'
+  const tenantId = 'tnt_' + '0'.repeat(26)
+  const ownerId = 'usr_' + '0'.repeat(26)
+  const ownerRole = { id: 'rol_' + '0'.repeat(26), key: 'owner', name: 'Owner', permissions: ['members:manage', 'roles:manage'], isSystem: true }
+  const viewerRole = { id: 'rol_' + '1'.repeat(26), key: 'viewer', name: 'Viewer', permissions: [], isSystem: true }
+  const member = { id: 'mem_' + '1'.repeat(26), userId: 'usr_' + '1'.repeat(26), name: 'Member',
+    email: 'member@example.test', roleId: viewerRole.id, status: 'active', createdAt: '2026-03-10T09:00:00Z' }
+  const session = { id: 'ses_' + '1'.repeat(26), method: 'passkey', createdAt: '2026-03-10T09:00:00Z', expiresAt: '2026-03-10T12:00:00Z' }
+  let revoked = false
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
+    if (url === base + '/roles') return Response.json({ items: [ownerRole, viewerRole], nextCursor: null })
+    if (url === base + '/members') return Response.json({ items: [member], nextCursor: null })
+    if (url === base + '/members/' + member.id + '/sessions') return Response.json({ items: revoked ? [] : [session], nextCursor: null })
+    if (url === base + '/members/' + member.id + '/sessions/' + session.id && init?.method === 'DELETE') {
+      revoked = true
+      return new Response(null, { status: 204 })
+    }
+    return Response.json({}, { status: 404 })
+  }))
+  const host = document.createElement('main')
+  host.className = styles.content ?? ''
+  document.body.append(host)
+  const root = createRoot(host)
+  const view = (roleId: string) => <I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={{
+    user: { id: ownerId, email: 'owner@example.test', name: 'Owner', locale: 'en', isPlatformAdmin: false },
+    memberships: [{ tenantId, tenantSlug: 'demo', tenantName: 'Demo', roleId }],
+    activeTenantId: tenantId, permissions: { tenant: ['members:manage', 'roles:manage'], workspaces: {} },
+  }}><Members /></TenantScope></I18nProvider>
+  flushSync(() => root.render(view(ownerRole.id)))
+  try {
+    await page.getByRole('button', { name: 'Sessions for member@example.test' }).click()
+    await expect.element(page.getByRole('dialog')).toBeVisible()
+    await expect.element(page.getByText('Passkey', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'End session' }).click()
+    const confirmation = page.getByRole('alertdialog')
+    await expect.element(confirmation).toBeVisible()
+    expect(revoked).toBe(false)
+    await confirmation.getByRole('button', { name: 'End session' }).click()
+    await expect.element(page.getByText('No active sessions')).toBeVisible()
+    await expect.element(page.getByText('Session ended.')).toBeVisible()
+    expect(revoked).toBe(true)
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+    flushSync(() => root.render(view(viewerRole.id)))
+    await expect.element(page.getByRole('button', { name: 'Sessions for member@example.test' })).not.toBeInTheDocument()
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})

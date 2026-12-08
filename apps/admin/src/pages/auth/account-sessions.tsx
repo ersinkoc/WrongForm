@@ -1,4 +1,3 @@
-import type { AccountSession } from '@wrongform/sdk'
 import { AlertDialog, Badge, Button, Skeleton } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
 import { collectPages, RequestError, useAction, useApi, useResource } from '../../api.js'
@@ -42,7 +41,8 @@ export function AccountSessions() {
               {session.ip && ` · ${session.ip}`}
             </p>
           </div>
-          {!session.current && <EndSession session={session} label={label} started={started} onEnded={() => { setEnded(true); reload() }} />}
+          {!session.current && <EndSessionControl end={() => client.revokeAccountSession(session.id)}
+            description={t('sessions.confirm', { device: label, date: started })} onEnded={() => { setEnded(true); reload() }} />}
         </li>
       })}
     </ul> : <p className="m-0 text-sm text-(--wf-color-muted)">{t('sessions.empty')}</p>)}
@@ -50,16 +50,14 @@ export function AccountSessions() {
   </section>
 }
 
-function EndSession({ session, label, started, onEnded }: {
-  readonly session: AccountSession; readonly label: string; readonly started: string; readonly onEnded: () => void
+export function EndSessionControl({ end, description, onEnded }: {
+  readonly end: () => Promise<void>; readonly description: string; readonly onEnded: () => void
 }) {
   const { t } = useMessages()
-  const client = useApi()
   const [open, setOpen] = useState(false)
   return <AlertDialog.Root open={open} onOpenChange={setOpen}>
     <AlertDialog.Trigger asChild><Button variant="secondary" className="justify-self-start">{t('sessions.end')}</Button></AlertDialog.Trigger>
-    {open && <EndSessionDialog end={() => client.revokeAccountSession(session.id)} done={() => { setOpen(false); onEnded() }}
-      description={t('sessions.confirm', { device: label, date: started })} />}
+    {open && <EndSessionDialog end={end} done={() => { setOpen(false); onEnded() }} description={description} />}
   </AlertDialog.Root>
 }
 
