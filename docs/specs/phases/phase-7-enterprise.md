@@ -639,7 +639,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yönetici isteğe bağlı, tüm üyeler ve seçili roller seçeneklerini güncel ETag ile kaydeder. Gerekli yöntemlerin sağlayıcıları hazırdır. Kapsanan yönetici kendi oturum yöntemini doğrular. SSO ile birlikte etkin kural TOTP'ye izin verir. Diğer güvenlik alanları korunur.
 
 ### P7-T05u — Genel ayarlarda kuruluş MFA kuralını yönet
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T05t
 - Referans: §2.2, 07 API, ADR 0901
 - Dosyalar: kuruluş ayarı, rol seçenekleri API ve SDK'sı, i18n ve Chromium testleri
