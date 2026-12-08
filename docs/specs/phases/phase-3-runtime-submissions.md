@@ -2652,8 +2652,9 @@ interface ThemeTokens {
 - Bağımlılık: P3-T16d3b, P3-T18d2
 - Referans: §2.15, §2.17, `06 §11`
 - Dosyalar: derlenmiş ve Vite ortamındaki düzenleyici PostgreSQL testleri
-- Kabul kriterleri: Alan seçenekleri kapsamı yerleşik veri kaynağı denetimini hesaba katar. Yeni adresler liste ayarıyla kaydedilir. ABD eyaleti klavyeyle seçilebilir ve mevcut serbest metin adresleri doğrulanır.
+- Kabul kriterleri: Alan seçenekleri kapsamı yerleşik veri kaynağı denetimini hesaba katar. Yeni adresler liste ayarıyla kaydedilir. ABD eyaletinin adı yazıldığında seçenekler filtrelenir ve görünen eşleşme klavyeyle seçilebilir. Mevcut serbest metin adresleri doğrulanır.
 - Doğrulama: Dört derlenmiş ve Vite PostgreSQL tarayıcı senaryosu geçti. `pnpm verify --maxWorkers=2` 2002 başarılı, 221 isteğe bağlı test atlandı.
+- Adres senaryosunun güncel doğrulaması: Üretim ve Vite düzenleyicilerinde `New York` yazıldı. Tarayıcı tek filtre sonucunu, klavye vurgusunu ve onaydan sonraki alan değerini doğruladı.
 
 ### P3-T26 — Paketli dışa aktarma eklentisini dağıtım provasında doğrula
 
