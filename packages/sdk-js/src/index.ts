@@ -43,6 +43,8 @@ import type { AuditEntry, FormStatus, JsonValue, PlatformPlan, PlatformTenant, W
 import { formThemeOptions, scopedThemeCss, themePage, themeRecord } from './themes.js'
 import type { ThemeInput, ThemeUpdate } from './themes.js'
 import { domainDetail, domainPage, domainRecord } from './domains.js'
+import { tenantScriptDetail, tenantScriptSummary, tenantScriptVersion, tenantScriptVersionsPage, tenantScriptsPage } from './tenant-scripts.js'
+import type { TenantScriptInput } from './tenant-scripts.js'
 import { datasetPage, datasetRecord, datasetRowsPage } from './datasets.js'
 import type { DatasetCreate, DatasetImportFormat, DatasetImportMode, DatasetUpdate } from './datasets.js'
 import type { DomainVerificationMethod } from './domains.js'
@@ -87,6 +89,8 @@ export type { ThemeTokens } from '@wrongform/schema'
 export type { FormThemeOptions, ThemeInput, ThemeRecord, ThemeSummary, ThemeUpdate } from './themes.js'
 export type { DomainRecord, DomainDetail, DomainVerificationMethod } from './domains.js'
 export type { AccountSession, ScimCredential, ScimGroupOption, ScimRoleMapping, ScimRoleOption, TenantApiKeyPolicy, TenantMemberSession, TenantNetworkPolicy, TenantSsoPolicy } from './schemas.js'
+export { tenantScriptKinds } from './tenant-scripts.js'
+export type { TenantScriptDetail, TenantScriptInput, TenantScriptKind, TenantScriptSummary, TenantScriptVersion, TenantScriptVersionSummary } from './tenant-scripts.js'
 export type { DatasetColumn, DatasetCreate, DatasetImportFormat, DatasetImportMode, DatasetRecord, DatasetRow, DatasetRowsPage, DatasetUpdate } from './datasets.js'
 
 export type { CreatePrivacyRequest, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
@@ -494,6 +498,26 @@ function createScimManagementClient(send: ReturnType<typeof createWrongformReque
     updateScimRoleMapping: (configuration: ScimRoleMapping, etag: string) =>
       revision(send(mapping, 'PUT', configuration, undefined, { headers: { 'If-Match': etag } }), scimRoleMappingSchema),
     async revokeScimCredential(id: string) { await send(`${collection}/${encodeURIComponent(id)}`, 'DELETE') },
+  }
+}
+
+function createTenantScriptClient(send: ReturnType<typeof createWrongformRequest>) {
+  const collection = '/tenant/scripts'
+  const item = (id: string) => collection + '/' + encodeURIComponent(id)
+  const versions = (id: string) => item(id) + '/versions'
+  return {
+    tenantScripts: (cursor?: string | null, signal?: AbortSignal) =>
+      json(send(withCursor(collection, cursor), 'GET', undefined, signal), tenantScriptsPage),
+    tenantScript: (id: string, signal?: AbortSignal) =>
+      revision(send(item(id), 'GET', undefined, signal), tenantScriptDetail),
+    createTenantScript: (input: TenantScriptInput, key: string) =>
+      revision(send(collection, 'POST', input, undefined, { headers: { 'Idempotency-Key': key } }), tenantScriptSummary),
+    tenantScriptVersions: (id: string, cursor?: string | null, signal?: AbortSignal) =>
+      json(send(withCursor(versions(id), cursor), 'GET', undefined, signal), tenantScriptVersionsPage),
+    tenantScriptVersion: (id: string, version: number, signal?: AbortSignal) =>
+      json(send(versions(id) + '/' + encodeURIComponent(version), 'GET', undefined, signal), tenantScriptVersion),
+    appendTenantScriptVersion: (id: string, source: string, etag: string) =>
+      revision(send(versions(id), 'POST', { source }, undefined, { headers: { 'If-Match': etag } }), tenantScriptSummary),
   }
 }
 
@@ -1261,9 +1285,9 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
   }
 }
 
-export type WrongformClient = ReturnType<typeof createManagementClient> & ReturnType<typeof createPasskeyClient> & ReturnType<typeof createOidcManagementClient> & ReturnType<typeof createSamlManagementClient> & ReturnType<typeof createScimManagementClient> & ReturnType<typeof createTenantSecuritySettingsClient>
+export type WrongformClient = ReturnType<typeof createManagementClient> & ReturnType<typeof createPasskeyClient> & ReturnType<typeof createOidcManagementClient> & ReturnType<typeof createSamlManagementClient> & ReturnType<typeof createScimManagementClient> & ReturnType<typeof createTenantSecuritySettingsClient> & ReturnType<typeof createTenantScriptClient>
 
 export function createWrongformClient(options: WrongformClientOptions = {}): WrongformClient {
   const send = createWrongformRequest(options)
-  return Object.assign(createManagementClient(options, send), createPasskeyClient(send), createOidcManagementClient(send), createSamlManagementClient(send), createScimManagementClient(send), createTenantSecuritySettingsClient(send))
+  return Object.assign(createManagementClient(options, send), createPasskeyClient(send), createOidcManagementClient(send), createSamlManagementClient(send), createScimManagementClient(send), createTenantSecuritySettingsClient(send), createTenantScriptClient(send))
 }

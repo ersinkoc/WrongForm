@@ -17,6 +17,7 @@ export const formsPath = '/admin/forms'
 export const themesPath = '/admin/settings/themes'
 export const domainsPath = '/admin/settings/domains'
 export const datasetsPath = '/admin/settings/datasets'
+export const scriptsPath = '/admin/settings/scripts'
 export const formDetailsPattern = `${formsPath}/:formId`
 export const formInboxPattern = `${formDetailsPattern}/submissions`
 export const formDocumentsPattern = `${formDetailsPattern}/documents`

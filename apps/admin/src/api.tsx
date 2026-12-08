@@ -114,6 +114,7 @@ function errorKey(error: unknown): Message {
     case 'conflict.role_in_use': return 'error.roleInUse'
     case 'conflict.workspace_in_use': return 'error.workspaceInUse'
     case 'conflict.workspace_cycle': return 'error.workspaceCycle'
+    case 'conflict.tenant_script_name': return 'scripts.nameInUse'
     case 'conflict.dataset_key': return 'datasets.keyInUse'
     case 'validation.dataset_row_key': return 'datasets.invalidRowKey'
     case 'conflict.dataset_columns': return 'datasets.columnsConflict'

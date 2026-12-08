@@ -222,6 +222,8 @@ Betik taslakları seçili kuruluşta `tenant:manage` yetkili kullanıcı oturumu
 
 Etkin MFA politikası, tüm üyeler veya güncel sabit rol anahtarı listesinde bulunan üyeler için izin verilen doğrulanmış yöntemi ister. Birincil kullanıcı doğrulamalı geçiş anahtarı geçiş anahtarı yöntemi olarak kabul edilir. Kurtarma kodu ve yöntemi bilinmeyen eski doğrulama kuruluş kuralını karşılamaz. Kuruluş seçimi ve kapsamlı yönetim istekleri `403 auth.tenant_mfa_required` döndürür, gerçek zaman erişimi kapanır ve genel hesap kullanılabilir kalır. Kurulum varsayılanı isteğe bağlıdır. Bkz. [ADR 0892](../adr/0892-tenant-session-mfa-policy.md).
 
+Yönetim arayüzündeki Betikler sayfası tür ve adla taslak oluşturur, JavaScript kaynağını Codeshine ile vurgular ve geçmiş sürümleri salt okunur gösterir. Dolaylı eşzamanlılık hatasından sonra yönetici sunucudaki son sürümü yükleyip kendi metnini düzenlemeye devam edebilir. Bkz. [ADR 0893](../adr/0893-tenant-script-editor.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

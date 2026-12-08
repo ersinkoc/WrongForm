@@ -899,6 +899,13 @@ core.legal_holds (
 - Dosyalar: betik taslak API şemaları, kuruluş yönetim yolları ve PostgreSQL testi
 - Kabul kriterleri: Yönetici taslağı oluşturur, sürüm geçmişini sayfalar ve seçili kaynağı açar. Eşzamanlı düzenlemede yalnız güncel ETag yazabilir. Kaynak baytları yalnız yetkili sürüm ve ayrıntı yanıtlarında görünür. Kuruluş dışı erişim ve kuruluş yönetimi olmayan oturum reddedilir.
 
+### P7-T10d — Kuruluş betik editörü ve sürüm geçmişi
+- [ ] Durum
+- Bağımlılık: P7-T10c
+- Referans: §2.6, 07 API, ADR 0893
+- Dosyalar: SDK, kuruluş betik sayfası, Codeshine, i18n ve Chromium testleri
+- Kabul kriterleri: Yönetici telefonda ve masaüstünde yeni betik oluşturur, sözdizimi vurgulu taslağı düzenler ve eski kaynağı açar. Eşzamanlı düzenleme hatası yerel metni korur. Sürüm seçimi taslağa yazmaz.
+
 ### P7-T11 — Partition geçişi
 - [ ] Durum
 - Bağımlılık: Faz 6

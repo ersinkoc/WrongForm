@@ -12,7 +12,7 @@ import { ApiProvider, hasPermission, RequestError, TenantScope, useApi, useResou
 import { AppShell, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
-import { afterLogin, datasetsPath, domainsPath, formBuilderPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formsPath, formWorkflowsPattern, homePath, Link, loginPath, matchPath, myTasksPath, navigate, platformHomePath, setupPath, themesPath, useRoute, webhooksPath, workAccountTenant } from './router.js'
+import { afterLogin, datasetsPath, domainsPath, formBuilderPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formsPath, formWorkflowsPattern, homePath, Link, loginPath, matchPath, myTasksPath, navigate, platformHomePath, scriptsPath, setupPath, themesPath, useRoute, webhooksPath, workAccountTenant } from './router.js'
 import { PageHeading } from './page-heading.js'
 import { EditorLoading } from './pages/forms/editor-loading.js'
 import { EditorBoundary, editorStep } from './pages/forms/editor-recovery.js'
@@ -40,6 +40,7 @@ const Notifications = lazy(() => import('./pages/settings/notifications.js'))
 const Themes = lazy(() => import('./pages/settings/themes/index.js'))
 const Domains = lazy(() => import('./pages/settings/domains/index.js'))
 const Datasets = lazy(() => import('./pages/settings/datasets/index.js'))
+const Scripts = lazy(() => import('./pages/settings/scripts/index.js'))
 const Plugins = lazy(() => import('./pages/settings/plugins.js'))
 const Audit = lazy(() => import('./pages/settings/audit.js'))
 const Privacy = lazy(() => import('./pages/settings/privacy/index.js'))
@@ -77,6 +78,7 @@ const pages: readonly ProtectedPage[] = [
   { path: themesPath, label: 'navigation.themes', component: Themes, group: 'organization', icon: LayersIcon, permission: 'themes:manage' },
   { path: domainsPath, label: 'navigation.domains', component: Domains, group: 'organization', icon: PulseIcon, permission: 'domains:manage' },
   { path: datasetsPath, label: 'navigation.datasets', component: Datasets, group: 'organization', icon: FolderIcon, permission: 'datasets:manage' },
+  { path: scriptsPath, label: 'navigation.scripts', component: Scripts, group: 'organization', icon: FileIcon, permission: 'tenant:manage' },
   { path: '/admin/settings/ai', label: 'navigation.ai', component: OrganizationAi, group: 'organization', icon: PulseIcon, permission: 'tenant:read', activeFor: '/admin/settings/ai/usage' },
   { path: '/admin/settings/ai/usage', label: 'ai.usageTitle', component: OrganizationAiUsage, icon: PulseIcon, permission: 'tenant:read', navigation: false },
   { path: webhooksPath, label: 'navigation.webhooks', component: Webhooks, group: 'organization', icon: ToggleIcon, permission: 'webhooks:manage' },
