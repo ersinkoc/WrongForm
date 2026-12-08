@@ -728,7 +728,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yönetici 1–1.024 karakterlik en az yeni parola uzunluğunu güncel ETag ile ayarlar. Diğer güvenlik alanları ve ihlal denetimi tercihi korunur. Başka kuruluşun revizyonu kullanılamaz. Var olan parola ve oturum geçerliliğini korur. Sonraki parola yenilemesi güncel kuruluş sınırını kullanır.
 
 ### P7-T05zd — Genel ayarlardan parola uzunluğu politikasını yönet
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T05zc, P7-T05y
 - Referans: §2.2, 07 API, ADR 0956
 - Dosyalar: kuruluş güvenlik ayarları, SDK, çeviriler ve Chromium testi
@@ -1010,7 +1010,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Standart üretim paketi `kms-local` eklentisini getirir. Temiz kurulum `kms-local` eklentisini ek izin olmadan kaydeder. Eski anahtar biçimiyle şifrelenmiş yanıtlar açılmaya devam eder.
 
 ### P7-T07e — Yerel KMS sağlayıcısını mevcut yanıt anahtarı biçiminde kullan
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T07a, P7-T07d
 - Referans: §2.3, 03 §10, ADR 0931, ADR 0933, ADR 0957
 - Dosyalar: yerel KMS uyumluluğu, çekirdek yanıt anahtarı halkası, sunucu bağlama ve sınamalar
