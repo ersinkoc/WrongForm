@@ -211,6 +211,13 @@ core.legal_holds (
 - Dosyalar: kurulum CLI, denetim kanıtı şeması ve bütünleşme testi
 - Kabul kriterleri: Kurulum yöneticisi seçilen kuruluşun zincirini JSONL olarak dışa aktarır. Çevrimdışı komut geçerli dosyayı doğrular ve değişen, eksik, sırasız veya farklı kapsamdaki ilk kaydı bildirir. Kurulum bağlantısı çevrimdışı komut için gerekmez.
 
+### P7-T08d — Denetim zincirini geceleri doğrula
+- [x] Durum
+- Bağımlılık: P7-T08a, P7-T08b
+- Referans: §2.4 ve ADR 0799
+- Dosyalar: işçi zamanlaması, son doğrulama tablosu ve platform İşler sayfası
+- Kabul kriterleri: Gece işçisi platform ve kuruluş zincirlerini doğrular. Sonuçta yalnız sıra ve kapsam saklanır. Tekrar ve geciken iş güncel sonucu korur. Sorun platform yöneticisine görünür.
+
 ### P7-T09 — Legal hold ve retention genişlemesi
 - [ ] Durum
 - Bağımlılık: P7-T08

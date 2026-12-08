@@ -699,6 +699,14 @@ core.audit_chain (                     -- Faz 7
   seq bigint NOT NULL, previous_hash text NOT NULL, hash text NOT NULL,
   PRIMARY KEY (tenant_key, seq)
 )  -- FORCE RLS, platform satırları yalnız platform rolüne açık
+core.audit_chain_checks (              -- Faz 7
+  tenant_id text, tenant_key text GENERATED ALWAYS AS (COALESCE(tenant_id,'')) STORED,
+  checked_at timestamptz NOT NULL, first_broken_seq bigint,
+  PRIMARY KEY (tenant_key)
+)  -- FORCE RLS, durum yalnız platform rolüne açık
+core.audit_chain_check_runs (          -- Faz 7
+  id text PK, checked_at timestamptz NOT NULL
+)
 
 core.gdpr_requests (                   -- Faz 3
   id text PK, tenant_id text NOT NULL, kind text NOT NULL CHECK (kind IN ('export','erase')),

@@ -39,6 +39,35 @@ function SystemHealth() {
   </Card>
 }
 
+function AuditChecks() {
+  const client = useApi()
+  const { t, locale, formatNumber } = useMessages()
+  const [report, refresh] = useResource(client.platformAuditChecks)
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
+  return <Card className={operations.health}>
+    <section className={operations.section} aria-labelledby="audit-checks">
+      <div className={styles.pageHeading}>
+        <h2 id="audit-checks">{t('platformAudit.title')}</h2>
+        <Button variant="secondary" disabled={report.kind === 'loading'} onClick={refresh}>{t('platformAudit.refresh')}</Button>
+      </div>
+      {report.kind === 'loading' && <p role="status">{t('app.loading')}</p>}
+      {report.kind === 'error' && <RequestError error={report.error} />}
+      {report.kind === 'ready' && (report.value.checkedAt ? <>
+        <dl className={styles.details}>
+          <div><dt>{t('platformAudit.checkedAt')}</dt><dd><time dateTime={report.value.checkedAt}>{date.format(new Date(report.value.checkedAt))}</time></dd></div>
+          <div><dt>{t('platformAudit.scopes')}</dt><dd>{formatNumber(report.value.scopes)}</dd></div>
+          <div><dt>{t('platformAudit.issues')}</dt><dd><Badge tone={report.value.issueCount ? 'danger' : 'success'}>
+            {formatNumber(report.value.issueCount)}
+          </Badge></dd></div>
+        </dl>
+        {report.value.firstIssue && <p role="alert">{t('platformAudit.firstIssue', {
+          scope: report.value.firstIssue.tenantId ?? t('platformPlugins.platform'), seq: report.value.firstIssue.firstBrokenSeq,
+        })}</p>}
+      </> : <p>{t('platformAudit.waiting')}</p>)}
+    </section>
+  </Card>
+}
+
 function QueueList() {
   const client = useApi()
   const { t, formatNumber } = useMessages()
@@ -103,6 +132,7 @@ export default function PlatformJobs() {
   return <>
     <PageHeading>{t('navigation.platformJobs')}</PageHeading>
     <SystemHealth />
+    <AuditChecks />
     <Tabs.Root className={operations.tabs} defaultValue="queues">
       <Tabs.List aria-label={t('navigation.platformJobs')}>
         <Tabs.Trigger value="queues">{t('platformJobs.queues')}</Tabs.Trigger>

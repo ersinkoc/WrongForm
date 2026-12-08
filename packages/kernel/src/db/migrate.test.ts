@@ -178,6 +178,7 @@ const coreFiles = [
   '0109_audit_chain.sql',
   '0110_audit_chain_ranges.sql',
   '0111_audit_chain_payload.sql',
+  '0112_audit_chain_checks.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

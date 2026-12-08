@@ -220,9 +220,12 @@ Bearer token `wf_live_<base64url-entropy>.<tenantId>` biçimindedir. Tenant kiml
 | `POST /api/platform/v1/plugins/:id/approve-permissions` | Yeni izinleri onayla |
 | `GET /api/platform/v1/jobs`, `POST /api/platform/v1/jobs/:id/retry` | Kuyruk durumu, dead olay teslimleri |
 | `GET /api/platform/v1/health` | Ayrıntılı sağlık |
+| `GET /api/platform/v1/audit-checks` | Son zincir denetimi ve ilk sorun |
 | `GET/PATCH /api/platform/v1/ai/pricing` | Model token fiyatları |
 
 Platform uçları etkin tenant seçiminden bağımsız olarak aktif platform yöneticisi, yönetim oturumu ve tamamlanmış MFA ister. Değişiklikler oturuma bağlı CSRF ile doğrulanır.
+
+Platform denetim kontrolü `{ checkedAt, scopes, issueCount, firstIssue }` döndürür. İlk incelemeden önce `checkedAt` ve `firstIssue` boştur. Sorun varsa `firstIssue` kapsam kimliği ve ilk bozuk sırayı taşır. Platform kapsamının kuruluş kimliği `null` olur. Bkz. [ADR 0799](../adr/0799-nightly-audit-chain-checks.md).
 
 - `POST /api/platform/v1/plans` gövdesi `{ id, name, limits }` olur. `id` 2–48 karakterlik küçük harf, rakam, tire ve alt çizgi anahtarıdır. `limits`, `forms`, `members`, `submissionsPerMonth`, `storageBytes`, `aiTokensPerMonth` ve `customDomains` alanlarının her birini içerir. Her sınır negatif olmayan güvenli tam sayı veya sınırsız için `null` alır. Önceden elle oluşturulmuş planlarda tanımlanmamış sınırlar `null` olarak okunur. Yanıt `201 { id, name, limits, createdAt }`.
 - `POST /api/platform/v1/tenants` gövdesi `{ slug, name, planId, ownerUserId }` veya `{ slug, name, planId, ownerEmail }` olur. Plan var olmalı ve en az bir üyeye izin vermelidir. Hesap kimliği aktif bir kullanıcı seçer ve etkin sahip üyeliği oluşturur. E-posta aktif bir hesabı eşler ya da yeni bir hesap açar ve 48 saatlik ilk sahip davetini kuyruğa alır. Davet kabul edilene kadar üyelik davetli kalır. Bildirim veya magic link sağlayıcısı yoksa e-posta ile oluşturma `503 plugin.unavailable` döner. Yanıt `201 { id, slug, name, status, planId, createdAt, updatedAt }` olur. Sistem rolleri, sahip üyeliği, `Root` adlı çalışma alanı ve olaylar aynı transaction'da yazılır. Standart `core-fields` eklentisi kuruluysa yeni kuruluşun etkin eklenti tercihi de bu transaction'da oluşturulur.

@@ -29,7 +29,7 @@ import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, Inbox
 import { auditSchema, auditVerificationSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { tenantSmtpSchema } from './schemas.js'
-import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
+import { platformAuditChecksSchema, platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
 import { blockMetadata, blockSnapshot, builderCatalog, formMetadata, formRestoreResultSchema, formsSchema, formTemplateSchema, formTemplatesSchema, formVersionDetailSchema, formVersionsSchema, formWorkspaceOptionsSchema, readableFormWorkspacesSchema } from './schemas.js'
 import { formMediaPageSchema, formMediaUploadSchema, privateFileLinkSchema } from './schemas.js'
 import { bulkFormLinksSchema, formLinkIssuedSchema, formLinkPageSchema, formLinkSchema } from './schemas.js'
@@ -1102,6 +1102,7 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     platformPlugins: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor(platformPlugins, cursor), 'GET', undefined, signal), platformPluginsSchema),
     approvePlatformPlugin: (id: string, candidate: string) =>
       json(send(`${resource(platformPlugins, id)}/approve-permissions`, 'POST', { candidate }), platformPluginApprovalSchema),
+    platformAuditChecks: (signal?: AbortSignal) => json(send('/api/platform/v1/audit-checks', 'GET', undefined, signal), platformAuditChecksSchema),
     platformHealth: (signal?: AbortSignal) => json(send('/api/platform/v1/health', 'GET', undefined, signal, { acceptStatus: 503 }), platformHealthSchema),
     platformQueues: (cursor?: string | null, signal?: AbortSignal) => json(send(jobsPage('queues', cursor), 'GET', undefined, signal), platformQueuesSchema),
     platformDeliveries: (cursor?: string | null, signal?: AbortSignal) => json(send(jobsPage('dead', cursor), 'GET', undefined, signal), platformDeliveriesSchema),

@@ -116,6 +116,7 @@ export { createFormPublicationRoutes } from './services/forms/publication-routes
 export { createDraftRoutes } from './services/drafts/draft-routes.js'
 export { createBuilderCatalogRoutes } from './services/builder-catalog/catalog-routes.js'
 export { createAuditRoute, createAuditVerificationRoute } from './api/audit.js'
+export { createAuditChecksRoute, createNightlyAuditCheck, startNightlyAuditWorker } from './services/audit/nightly.js'
 
 export type { RespondentLinkContext } from './api/schemas/respondent.js'
 export { startRespondentSession } from './services/respondent/session-start.js'

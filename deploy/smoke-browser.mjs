@@ -150,6 +150,12 @@ try {
   await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
   await expect(page).toHaveTitle('Platform tenants | WrongForm')
   if (!saved) writeFileSync(totpFile + '.first-login', String(Math.floor(Date.now() / 1000)), { flag: 'wx', mode: 0o600 })
+  step = 'read the platform audit integrity card'
+  await page.goto(new URL('/admin/platform/jobs', origin).href)
+  const auditChecks = page.getByRole('region', { name: 'Audit integrity', exact: true })
+  await expect(auditChecks).toBeVisible()
+  await expect(auditChecks.getByRole('button', { name: 'Refresh check results', exact: true })).toBeVisible()
+  await page.goto(new URL(platformPath, origin).href)
   step = 'read the enrolled authenticator status'
   await page.getByRole('link', { name: 'Account security', exact: true }).click()
   await page.getByText('Your authenticator is active.', { exact: true }).waitFor()

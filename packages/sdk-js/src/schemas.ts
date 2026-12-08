@@ -203,6 +203,10 @@ const platformDelivery = v.object({ id: v.string(), eventId: v.string(), tenantI
 export const platformQueuesSchema = v.object({ view: v.literal('queues'), items: v.array(platformQueue), nextCursor: v.string().nullable() })
 export const platformDeliveriesSchema = v.object({ view: v.literal('dead'), items: v.array(platformDelivery), nextCursor: v.string().nullable() })
 const readiness = v.enum(['ready', 'not_ready'])
+export const platformAuditChecksSchema = v.strictObject({
+  checkedAt: v.iso.datetime({ offset: true }).nullable(), scopes: v.number().int().min(0), issueCount: v.number().int().min(0),
+  firstIssue: v.strictObject({ tenantId: v.string().nullable(), firstBrokenSeq: v.string() }).nullable(),
+})
 export const platformHealthSchema = v.strictObject({
   status: readiness, checks: v.strictObject({ postgres: readiness, migrations: readiness, criticalPlugins: readiness }),
 })
