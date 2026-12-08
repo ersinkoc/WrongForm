@@ -1091,6 +1091,7 @@
   "keys.empty": "No API keys",
   "keys.never": "Never",
   "error.stale": "This record changed. Close the editor and reopen it or reload settings.",
+  "error.legalHold": "An active organization hold protects this data.",
   "error.duplicatePlan": "This plan ID is already in use.",
   "error.duplicateSlug": "This organization slug is already in use.",
   "error.deletedTenant": "This organization has been deleted.",

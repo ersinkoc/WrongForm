@@ -1091,6 +1091,7 @@
   "keys.empty": "API anahtarı yok",
   "keys.never": "Süresiz",
   "error.stale": "Bu kayıt değişti. Düzenleyiciyi kapatıp yeniden açın veya ayarları yenileyin.",
+  "error.legalHold": "Kuruluşun etkin saklama kilidi bu veriyi koruyor.",
   "error.duplicatePlan": "Bu plan kimliği zaten kullanılıyor.",
   "error.duplicateSlug": "Bu kuruluş kısa adı zaten kullanılıyor.",
   "error.deletedTenant": "Bu kuruluş silinmiş.",

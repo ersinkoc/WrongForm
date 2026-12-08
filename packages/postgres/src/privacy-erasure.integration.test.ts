@@ -157,6 +157,19 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms, anonymizes, 
         expect(privacyErasureScopeSchema.parse(await result.json())).toEqual({ count, resume })
         return result.headers.get('etag') ?? expect.unreachable('Expected erasure ETag')
       }
+      const [manager] = await pool.query("SELECT id FROM core.users WHERE email = 'editor@example.test'")
+      const holdActor = typeof manager?.id === 'string' ? manager.id : expect.unreachable('Expected an erasure reviewer')
+      const hold = async (type: 'form' | 'submission', subject: string) => {
+        const holdId = newId('lhd')
+        await pool.query(`
+          INSERT INTO core.legal_holds (id,tenant_id,subject_type,subject_id,created_by,reason)
+          VALUES ($1,$2,$3,$4,$5,'Private case review')
+        `, [holdId, tenantId, type, subject, holdActor])
+        return holdId
+      }
+      const release = (holdId: string) => pool.query(`
+        UPDATE core.legal_holds SET released_at = clock_timestamp(), released_by = $3 WHERE tenant_id = $1 AND id = $2
+      `, [tenantId, holdId, holdActor])
       const previousTag = await preview(2)
       await pool.query('UPDATE core.submissions SET updated_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, selected])
       expect((await approve(previousTag)).status).toBe(409)
@@ -167,6 +180,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms, anonymizes, 
         const [row] = await pool.query('SELECT erase_event_id FROM core.gdpr_requests WHERE tenant_id = $1 AND id = $2', [tenantId, id])
         return { tenantId, requestId: id, eventId: row?.erase_event_id }
       }
+      const approvalHold = await hold('submission', selected)
+      const heldApproval = await approve(currentTag)
+      expect(heldApproval.status).toBe(409)
+      expect(await heldApproval.json()).toMatchObject({ code: 'conflict.legal_hold' })
+      expect(await pool.query('SELECT submission_id FROM core.gdpr_erase_targets WHERE tenant_id = $1', [tenantId])).toEqual([])
+      await release(approvalHold)
       expect((await approve(currentTag)).status).toBe(202)
       const revokedJob = await currentJob()
       await enable(false)
@@ -180,6 +199,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms, anonymizes, 
       await job.handle(changedJob, signal)
       expect(await pool.query('SELECT status, erase_applied_at FROM core.gdpr_requests WHERE tenant_id = $1 AND id = $2', [tenantId, id]))
         .toEqual([{ status: 'failed', erase_applied_at: null }])
+      expect((await approve(await preview(2))).status).toBe(202)
+      const queuedHold = await hold('form', formId)
+      await job.handle(await currentJob(), signal)
+      expect(await pool.query('SELECT status, erase_applied_at FROM core.gdpr_requests WHERE tenant_id = $1 AND id = $2', [tenantId, id]))
+        .toEqual([{ status: 'failed', erase_applied_at: null }])
+      await release(queuedHold)
       expect((await approve(await preview(2))).status).toBe(202)
       await job.handle(revokedJob, signal)
       const late = await submit(4, email, shared)
@@ -224,7 +249,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms, anonymizes, 
       await job.markExhausted(active)
       const retryTag = await preview(2, true)
       expect((await approve(retryTag)).status).toBe(202)
+      const resumeHold = await hold('submission', second)
       available = true
+      await job.handle(await currentJob(), signal)
+      expect(await local.head(stopAt.storageKey)).not.toBeNull()
+      expect(await pool.query('SELECT status FROM core.gdpr_requests WHERE tenant_id = $1 AND id = $2', [tenantId, id])).toEqual([{ status: 'failed' }])
+      await release(resumeHold)
+      expect((await approve(await preview(2, true))).status).toBe(202)
       await job.handle(await currentJob(), signal)
       expect(deleted.filter(object => object === removedFirst.storageKey)).toHaveLength(1)
       expect(await local.head(stopAt.storageKey)).toBeNull()
@@ -234,6 +265,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms, anonymizes, 
       expect(await pool.query('SELECT submission_id FROM core.gdpr_erase_targets WHERE tenant_id = $1', [tenantId])).toEqual([])
       expect(await pool.query("SELECT data FROM core.audit_log WHERE tenant_id = $1 AND subject_id = $2 AND action = 'gdpr.request.completed'", [tenantId, id]))
         .toEqual([{ data: {} }])
+      expect(await pool.query("SELECT data FROM core.audit_log WHERE tenant_id = $1 AND subject_id = $2 AND action = 'legal_hold.removal_blocked'", [tenantId, id]))
+        .toEqual(Array.from({ length: 3 }, () => ({ data: { operation: 'gdpr_erasure' } })))
     } finally {
       await queue.close()
       await kernel.stop()

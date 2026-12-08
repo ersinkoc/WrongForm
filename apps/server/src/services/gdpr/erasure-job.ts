@@ -5,6 +5,7 @@ import type { DatabasePools, OutboxTransaction, SqlExecutor, WrongformKernel } f
 import { respondentFileIdSchema } from '../files/tus-protocol.js'
 import { uploadIdSchema, uploadStagingKey, uploadStorageFor } from '../files/upload-records.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
+import { hasPrivacyErasureHold, recordPrivacyErasureHold } from '../legal-hold/erasure.js'
 import { requireTenantJobIdentity } from '../tenancy/job-identity.js'
 import { currentTenantPermissions, requireActiveTenant } from '../tenancy/tenant-management.js'
 import type { ManagementScope } from '../tenancy/tenant-management.js'
@@ -35,6 +36,13 @@ async function fail(tx: SqlExecutor, { tenantId, requestId, eventId }: Job) {
     UPDATE core.gdpr_requests SET status = 'failed', completed_at = clock_timestamp()
     WHERE tenant_id = $1 AND id = $2 AND erase_event_id = $3 AND kind = 'erase' AND status = 'processing'
   `, [tenantId, requestId, eventId])
+}
+
+async function stopForHold(tx: SqlExecutor, job: Job, userId: string) {
+  if (!await hasPrivacyErasureHold(tx, job.tenantId, job.requestId)) return false
+  await recordPrivacyErasureHold(tx, job.tenantId, job.requestId, userId)
+  await fail(tx, job)
+  return true
 }
 
 async function recordAnonymized(tx: OutboxTransaction, { tenantId, requestId }: Job, userId: string) {
@@ -87,6 +95,7 @@ export function createPrivacyErasureJob({ database, kernel, storage }: {
           const current = await lockedRequest(tx, job)
           if (!current) return false
           await requireAccess(tx, job, current.userId)
+          if (await stopForHold(tx, job, current.userId)) return false
           if (current.applied) return true
           signal.throwIfAborted()
           const [row] = await tx.query('SELECT core.apply_privacy_erasure($1,$2,$3) AS applied', [tenantId, requestId, eventId])
@@ -104,6 +113,7 @@ export function createPrivacyErasureJob({ database, kernel, storage }: {
             const current = await lockedRequest(tx, job)
             if (!current?.applied) return false
             await requireAccess(tx, job, current.userId)
+            if (await stopForHold(tx, job, current.userId)) return false
             const [file] = await tx.query(`
               SELECT f.id, f.adapter, f.storage_key AS "storageKey",
                 CASE WHEN u.staged_deleted_at IS NULL THEN u.id END AS "stagedUpload"

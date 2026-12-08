@@ -5,6 +5,7 @@ import { WfError } from '@wrongform/kernel'
 import type { SecretStore, SqlExecutor } from '@wrongform/kernel'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
+import { hasPrivacyErasureHold, recordPrivacyErasureHold } from '../legal-hold/erasure.js'
 import { checkRevision, etagHeader, ifMatch, recordTag } from '../tenancy/record-revision.js'
 import { tenantManagement } from '../tenancy/tenant-management.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
@@ -79,14 +80,22 @@ export function createPrivacyErasureRoutes(kernel: TenantManagementKernel, maste
     path: `${path}/erase`, method: 'post', operationId: 'approvePrivacyErasure', summary: 'Anonymize the approved responses and remove their private attachments',
     authentication: 'required', parameters: [idParameter, ifMatch],
     responses: { 202: { description: 'Current erasure request status', schema: privacyRequestSchema },
-      409: { description: 'The reviewed scope changed' } },
+      409: { description: 'The reviewed scope changed or an active hold prevents erasure' } },
     async handler({ request, params }) {
       const id = privacyRequestIdSchema.parse(params.id)
       const result = await management.mutate(async (tx, { tenantId, actor }) => {
         const current = await loadErasure(tx, tenantId, id, true)
         if (current.record.status === 'processing' || current.record.status === 'completed') return current.record
+        await tx.query('SAVEPOINT privacy_erasure_review')
         const { etag } = await review(tx, tenantId, id, current, request.signal, true)
         checkRevision(request, etag)
+        if (await hasPrivacyErasureHold(tx, tenantId, id)) {
+          await tx.query('ROLLBACK TO SAVEPOINT privacy_erasure_review')
+          await tx.query('RELEASE SAVEPOINT privacy_erasure_review')
+          await recordPrivacyErasureHold(tx, tenantId, id, actor.id)
+          return { blocked: true } as const
+        }
+        await tx.query('RELEASE SAVEPOINT privacy_erasure_review')
         const event = await tx.emit('core.gdpr.erase_requested', {}, { subject: { type: 'gdpr_request', id } })
         await tx.query(`
           UPDATE core.gdpr_requests SET status = 'processing', completed_at = NULL,
@@ -95,6 +104,7 @@ export function createPrivacyErasureRoutes(kernel: TenantManagementKernel, maste
         `, [tenantId, id, actor.id, event.id])
         return { ...current.record, status: 'processing', completedAt: null } as const
       })
+      if ('blocked' in result) throw new WfError('conflict.legal_hold', 'An active organization hold prevents erasure')
       return jsonResponse(result, 202, headers)
     },
   }]

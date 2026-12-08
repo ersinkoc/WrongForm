@@ -914,6 +914,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: gönderi saklama işçisi, saklama kilidi sorgusu, PostgreSQL testi
 - Kabul kriterleri: Açık form veya gönderi kilidi yeni anonimleştirmeyi ve silmeyi bekletir. Temizlik başladıktan sonra gelen kilit sonraki özel dosyayı ve veritabanı kaydını korur. Ret denetlenir. Kilit bırakılınca bekleyen iş aynı yerden devam eder.
 
+### P7-T09d — Saklama kilidinde kişisel veri silme isteğini beklet
+- [ ] Durum
+- Bağımlılık: P7-T09a
+- Referans: §2.5, 07 API, ADR 0905
+- Dosyalar: GDPR onay ucu, işçi, saklama kilidi sorgusu ve PostgreSQL testi
+- Kabul kriterleri: İncelenen isteğin herhangi bir hedefi açık kilitliyse onay tamamlanmaz ve ret denetlenir. Kuyruğa alındıktan sonra gelen kilit işçinin anonimleştirme ve özel dosya işlerini başlatmasını veya sürdürmesini engeller. Bırakma sonrası güncel onayla devam edilir.
+
 ### P7-T10 — Tenant script'leri
 - [ ] Durum
 - Bağımlılık: Faz 6

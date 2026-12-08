@@ -238,6 +238,8 @@ Betik editörü oluşturulan son taslak ve etkin sürüm numaralarını birlikte
 
 Form veya gönderi kaldırma, ilgili açık saklama kilidinde `409 conflict.legal_hold` döndürür. Form kilidi altındaki gönderileri kapsar. Açık gönderi kilidi ilgili formun da kaldırılmasını engeller. Ret, yetki ve güncel revizyon denetiminden sonra hedef kimliğiyle denetlenir. Bkz. [ADR 0903](../adr/0903-legal-hold-manual-removal.md).
 
+Kişisel veri silme onayında herhangi bir hedefin veya ait olduğu formun açık saklama kilidi varsa `POST /api/v1/gdpr-requests/{id}/erase` `409 conflict.legal_hold` döndürür ve ret denetlenir. İşçi anonimleştirme ve her özel dosya adımından önce aynı engeli yeniden denetler. Geç gelen kilitte istek başarısız olarak işaretlenir ve bırakmadan sonraki güncel onayla devam edebilir. Bkz. [ADR 0905](../adr/0905-legal-hold-privacy-erasure.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

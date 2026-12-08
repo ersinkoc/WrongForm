@@ -91,6 +91,7 @@ function errorKey(error: unknown): Message {
     case 'plugin.unavailable': return 'error.unavailable'
     case 'conflict.workflow_retry_unavailable': return 'workflows.retryUnavailable'
     case 'conflict.stale': return 'error.stale'
+    case 'conflict.legal_hold': return 'error.legalHold'
     case 'conflict.plan_id': return 'error.duplicatePlan'
     case 'conflict.tenant_slug': return 'error.duplicateSlug'
     case 'conflict.tenant_deleted': return 'error.deletedTenant'
