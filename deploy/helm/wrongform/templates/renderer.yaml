@@ -1,0 +1,106 @@
+{{- if .Values.renderer.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-renderer
+  labels:
+    {{- include "wrongform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: renderer
+spec:
+  replicas: {{ .Values.renderer.replicas }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      {{- include "wrongform.labels" . | nindent 6 }}
+      app.kubernetes.io/component: renderer
+  template:
+    metadata:
+      labels:
+        {{- include "wrongform.labels" . | nindent 8 }}
+        app.kubernetes.io/component: renderer
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 35
+      securityContext:
+        {{- include "wrongform.podSecurityContext" . | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: renderer
+          image: {{ .Values.renderer.image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          securityContext:
+            {{- include "wrongform.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.renderer.resources | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 3000
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 2
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          env:
+            - name: WRONGFORM_RENDERER_TOKEN_FILE
+              value: /run/wrongform-renderer/token
+          volumeMounts:
+            - name: renderer-token
+              mountPath: /run/wrongform-renderer
+              readOnly: true
+            - name: temporary
+              mountPath: /tmp
+      volumes:
+        - name: renderer-token
+          secret:
+            secretName: {{ required "renderer.existingSecret is required" .Values.renderer.existingSecret | quote }}
+            defaultMode: 0440
+            items:
+              - { key: token, path: token }
+        - name: temporary
+          emptyDir:
+            sizeLimit: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: renderer
+  labels:
+    {{- include "wrongform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: renderer
+spec:
+  selector:
+    {{- include "wrongform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: renderer
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-renderer
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "wrongform.labels" . | nindent 6 }}
+      app.kubernetes.io/component: renderer
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "wrongform.labels" . | nindent 14 }}
+              app.kubernetes.io/component: worker
+      ports:
+        - { protocol: TCP, port: 3000 }
+  egress: []
+{{- end }}

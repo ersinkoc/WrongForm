@@ -1,0 +1,6 @@
+apiVersion: v2
+name: wrongform
+description: Self-hosted WrongForm API, worker and optional PDF renderer
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

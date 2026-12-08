@@ -1,0 +1,19 @@
+# WrongForm Helm chart
+
+The chart uses an existing PostgreSQL database and either private object storage or a persistent volume claim. Provision the database with the WrongForm installation, application and platform roles before installing the release.
+
+Create the Secret named by `installation.existingSecret` in the release namespace. Include `config.json` for the deployment settings and `installation-url` for the installation connection. When `api.browserSetup` is enabled, include the `setup-key` file. Set the public URL in `config.json` to the address used by the ingress or reverse proxy.
+
+```sh
+helm upgrade --install wrongform deploy/helm/wrongform \
+  --namespace forms --create-namespace \
+  --set image=registry.example.com/wrongform:version \
+  --set installation.existingSecret=wrongform-installation \
+  --wait
+```
+
+The API service listens on port 3000. Use the `wrongform-api` service for an ingress or reverse proxy. The worker has no public service.
+
+For filesystem storage, set `storage.existingClaim` to an existing claim and configure `/var/lib/wrongform-files` as the local storage root. The claim must support simultaneous access from the API and worker pods. Otherwise, configure a private object storage adapter in `config.json`.
+
+To enable the renderer, set `renderer.enabled`, `renderer.image` and `renderer.existingSecret`. The renderer Secret contains a `token` file used by the renderer and worker. Each namespace has a single `renderer` Service at the origin allowed by WrongForm. Use a Kubernetes network plugin that enforces NetworkPolicy for the renderer's worker-only ingress rules.

@@ -1,0 +1,34 @@
+image: wrongform:local
+imagePullPolicy: IfNotPresent
+imagePullSecrets: []
+
+installation:
+  existingSecret: wrongform-installation
+
+storage:
+  existingClaim: ""
+
+api:
+  replicas: 2
+  browserSetup: false
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+
+worker:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+
+renderer:
+  enabled: false
+  image: wrongform-renderer:local
+  existingSecret: wrongform-renderer
+  replicas: 1
+  resources:
+    requests:
+      cpu: 250m
+      memory: 384Mi

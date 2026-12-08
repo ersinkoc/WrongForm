@@ -1717,6 +1717,13 @@ Fiziksel replika provası `bash deploy/smoke-read-replica.sh` ile iki geçici Po
 - İş: chart, HPA metrikleri, NetworkPolicy, migration linter, yükseltme dokümantasyonu.
 - Kabul kriterleri: kind (Kubernetes in Docker) üzerinde N−1 → N yükseltmesi sırasında sürekli yük testi hata oranı %0.
 
+### P7-T14a — Helm ile API, worker ve belge servisini kur
+- [ ] Durum
+- Bağımlılık: P7-T12
+- Referans: §2.8, 01 §6, ADR 0965
+- Dosyalar: `deploy/helm/wrongform/*`
+- Kabul kriterleri: Chart ayrı API ve worker dağıtımları oluşturur. İsteğe bağlı belge servisine yalnız worker ağdan erişir. Kurulum bağlantıları mevcut Secret'tan okunur ve şablonlara değer olarak yazılmaz. Temiz kind kurulumunda API hazır olur ve worker kuyruğa bağlanır.
+
 ### P7-T15 — Yedekleme ve geri yükleme
 - [x] Durum
 - Bağımlılık: P7-T08
