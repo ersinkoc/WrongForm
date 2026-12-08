@@ -243,8 +243,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('applies the published 
       await pool.query(`
         UPDATE core.legal_holds SET released_at = clock_timestamp(), released_by = $3 WHERE tenant_id = $1 AND id = $2
       `, [tenantId, paused, holdActor])
+      await pool.query('UPDATE core.tenants SET response_retention_min_days = 60 WHERE id = $1', [tenantId])
       await run(signal)
       await run(signal)
+      await pool.query('UPDATE core.tenants SET response_retention_min_days = NULL WHERE id = $1', [tenantId])
       expect(report).toHaveBeenCalledTimes(1)
       expect(removed.filter(object => object === attachmentToDelete.storageKey)).toEqual([attachmentToDelete.storageKey])
       expect(await local.head(attachmentToDelete.storageKey)).toBeNull()
@@ -277,6 +279,33 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('applies the published 
         WHERE tenant_id = $1 AND submission_id = $2 AND completed_at IS NOT NULL ORDER BY action
       `, [tenantId, anonymized])).toEqual([{ action: 'anonymize' }, { action: 'delete' }])
       expect(report).toHaveBeenCalledTimes(1)
+
+      const control = newId('tnt')
+      await pool.query("INSERT INTO core.tenants (id,slug,name,status,plan_id) VALUES ($1,'retention-control','Control','active','realtime-test')", [control])
+      await pool.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Control')", [newId('ws'), control])
+      const floorForm = await form()
+      const floorPublication = await version(floorForm, 1, anonymization)
+      await publish(floorForm, floorPublication)
+      const protectedByFloor = await response(floorForm, floorPublication, 1, 49)
+      const elapsedFloor = await response(floorForm, floorPublication, 2, 97)
+      const youngerThanForm = await response(floorForm, floorPublication, 3, 47)
+      const controlForm = await form(control)
+      const controlPublication = await version(controlForm, 1, anonymization, control)
+      await publish(controlForm, controlPublication, control)
+      const otherResponse = await response(controlForm, controlPublication, 1, 49, control)
+      await pool.query('UPDATE core.tenants SET response_retention_min_days = 4 WHERE id = $1', [tenantId])
+      const recordedDays = (organization: string, id: string) => pool.query(`
+        SELECT after_days::int AS days FROM core.submission_retention_runs
+        WHERE tenant_id = $1 AND submission_id = $2 AND completed_at IS NOT NULL
+      `, [organization, id])
+      await run(signal)
+      expect(await recordedDays(tenantId, protectedByFloor)).toEqual([])
+      expect(await recordedDays(tenantId, elapsedFloor)).toEqual([{ days: 4 }])
+      expect(await recordedDays(control, otherResponse)).toEqual([{ days: 2 }])
+      await pool.query('UPDATE core.tenants SET response_retention_min_days = 1 WHERE id = $1', [tenantId])
+      await run(signal)
+      expect(await recordedDays(tenantId, protectedByFloor)).toEqual([{ days: 2 }])
+      expect(await recordedDays(tenantId, youngerThanForm)).toEqual([])
     } finally {
       if (stop) await stop()
       await queue.close()

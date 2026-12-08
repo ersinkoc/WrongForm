@@ -26,8 +26,10 @@ const pendingFile = v.strictObject({
 type Queue = Pick<PluginJobQueue, 'configureCron' | 'work'> & Pick<WorkerJobQueue, 'ensureQueue'>
 
 // Elapsed seconds keep the cutoff independent of the database session timezone.
+const effectiveDays = 'GREATEST(rule.days, organization.response_retention_min_days)'
 const eligible = `
   FROM core.submissions s
+  JOIN core.tenants organization ON organization.id = s.tenant_id
   JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id
     AND f.status = 'published' AND f.deleted_at IS NULL
   JOIN core.form_versions p ON p.tenant_id = f.tenant_id AND p.form_id = f.id AND p.id = f.current_version_id
@@ -41,7 +43,7 @@ const expired = `
   rule.action IN ('anonymize', 'delete')
   AND rule.days BETWEEN 1 AND 9007199254740991 AND rule.days = trunc(rule.days)
   AND (rule.action = 'delete' OR s.anonymized_at IS NULL)
-  AND EXTRACT(EPOCH FROM ($1::timestamptz - s.created_at)) >= rule.days * 86400
+  AND EXTRACT(EPOCH FROM ($1::timestamptz - s.created_at)) >= ${effectiveDays} * 86400
   AND NOT EXISTS (SELECT 1 FROM core.gdpr_erase_targets e WHERE e.tenant_id = s.tenant_id AND e.submission_id = s.id)
   AND NOT EXISTS (SELECT 1 FROM core.submission_retention_runs r WHERE r.tenant_id = s.tenant_id AND r.submission_id = s.id
     AND (r.completed_at IS NULL OR r.action = rule.action))
@@ -65,7 +67,7 @@ async function startRun(tx: SqlExecutor, { tenantId, id }: Target, cutoff: Date)
     WHERE s.tenant_id = $1 AND s.id = $2 FOR NO KEY UPDATE OF f
   `, [tenantId, id])
   const [stored] = await tx.query(`
-    SELECT f.id AS "formId", p.id AS "publicationId", rule.action, rule.days::float8 AS "afterDays" ${eligible}
+    SELECT f.id AS "formId", p.id AS "publicationId", rule.action, ${effectiveDays}::float8 AS "afterDays" ${eligible}
     WHERE s.tenant_id = $2 AND s.id = $3 AND ${expired}
   `, [cutoff, tenantId, id])
   if (!stored) return false

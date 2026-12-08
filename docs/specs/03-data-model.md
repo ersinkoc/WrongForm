@@ -65,6 +65,7 @@ core.tenants (
   name text NOT NULL, status text NOT NULL CHECK (status IN ('active','suspended','deleted')),
   plan_id text NOT NULL REFERENCES core.plans,
   settings jsonb NOT NULL DEFAULT '{}',   -- locale, timezone, ai, branding varsayılanları
+  response_retention_min_days bigint,   -- otomatik işlemin asgari süresi, kayıtlı yayın kuralı varsa
   created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
   revision bigint NOT NULL DEFAULT 1
 )  -- RLS: id alanına §2 kalıbı
