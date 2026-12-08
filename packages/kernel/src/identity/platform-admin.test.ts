@@ -24,7 +24,7 @@ test('normalizes login credentials, hashes the password and records a system aud
   const hash = write?.[3]
   if (typeof hash !== 'string') expect.unreachable('Missing password hash')
   expect(await verifyPasswordHash(input.password, hash)).toBe(true)
-  const audit = query.mock.calls.find(([sql]) => sql.includes('INSERT INTO core.audit_log'))?.[1]
+  const audit = query.mock.calls.find(([sql]) => sql.includes('core.write_audit_record('))?.[1]
   expect(audit?.slice(4)).toEqual([{ type: 'system', id: null }, 'auth.platform_admin.created', 'user', admin.id, {}])
 })
 
@@ -42,7 +42,7 @@ test('keeps existing administrators and normal accounts unchanged', async () => 
   expect(existing.query.mock.calls.some(([sql]) => sql.includes('INSERT INTO core.users'))).toBe(false)
   const ordinary = setup({ collision: true })
   await expect(createFirstPlatformAdmin(ordinary.pool, input)).rejects.toMatchObject({ code: 'conflict.platform_admin_email' })
-  expect(ordinary.query.mock.calls.some(([sql]) => sql.includes('INSERT INTO core.audit_log'))).toBe(false)
+  expect(ordinary.query.mock.calls.some(([sql]) => sql.includes('core.write_audit_record('))).toBe(false)
 })
 
 test('provisions through the runtime identity transaction without switching roles', async () => {

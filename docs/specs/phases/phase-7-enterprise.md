@@ -1422,6 +1422,13 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Dosyalar: denetim kopyalama ve doğrulama komutları ile PostgreSQL testi
 - Kabul kriterleri: Kopyalama küçük işlemlerle kalıcı imleçten ilerler. Platform ve kuruluş kayıtlarının zincirleri değişmez. Doğrulama tutarlı görünümde kopyayı, kimlikleri, zincir özetlerini ve varsayılan bölümü karşılaştırır. Çıktıda yalnız durum ve sayılar bulunur.
 
+### P7-T11gd — Denetim yazımını bölümden bağımsız tekilliğe hazırla
+- [ ] Durum
+- Bağımlılık: P7-T11g
+- Referans: §2.4, §2.7, 03 §12, ADR 0941
+- Dosyalar: çekirdek denetim yazımı, migration ve PostgreSQL testi
+- Kabul kriterleri: Eski tekil kısıt varken ve kaynak olay tekilliğini özel dizin sağlarken aynı olay yalnız bir kez yazılır. Diğer yazma hataları işlemden döner. Uygulama mevcut kuruluş bağlamıyla yazmayı sürdürür.
+
 ### P7-T11h — Yanıtın bölümden bağımsız kimliğini hazırla
 - [x] Durum
 - Bağımlılık: P7-T11a, P7-T06

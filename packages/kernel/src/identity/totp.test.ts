@@ -100,7 +100,7 @@ test('returns a session-bound setup seed idempotently and refuses to overwrite a
   await expect(totp.setup(proof)).resolves.toEqual(setup)
   session({ state: 'active', seed, lastCounter: step, recovery: [] })
   await expect(totp.setup(proof)).rejects.toMatchObject({ code: 'conflict.totp_enrolled' })
-  expect(query.mock.calls.filter(([statement]) => statement.includes('INSERT INTO core.audit_log'))).toHaveLength(1)
+  expect(query.mock.calls.filter(([statement]) => statement.includes('core.write_audit_record('))).toHaveLength(1)
 })
 
 test('only confirms the pending factor for its session and rotates the accepted credential', async () => {

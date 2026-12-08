@@ -68,7 +68,7 @@ test('audits core events only with approved core trust and within the consumptio
   expect(withTenant).toHaveBeenCalledExactlyOnceWith(tenantId)
   expect(query.mock.calls).toHaveLength(2)
   expect(query.mock.calls[0]?.[0]).toContain('INSERT INTO core.event_consumptions')
-  expect(query.mock.calls[1]?.[0]).toContain('INSERT INTO core.audit_log')
+  expect(query.mock.calls[1]?.[0]).toContain('core.write_audit_record(')
   expect(query.mock.calls[1]?.[1]).toContain(event.id)
   expect(query.mock.calls[1]?.[1]).not.toContainEqual(data)
   session.revoke()

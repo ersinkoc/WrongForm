@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { appendAudit, newId, runCoreMigrations } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
 import { expect, test } from 'vitest'
+import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const migrations = fileURLToPath(new URL('../../kernel/migrations/', import.meta.url))
@@ -26,9 +27,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('anchors existing audit
       tenantId, actor: { type: 'system', id: null }, subject: { type: 'workspace', id: 'fixture' },
       action: 'workspace.updated', data: { name: 'İş akışı', created: 1.5 }, occurredAt: '2026-03-20T15:00:00.123456Z',
     }
-    await appendAudit(pool, record)
-    await appendAudit(pool, { ...record, tenantId: otherId })
-    await appendAudit(pool, { ...record, tenantId: null })
+    for (const scope of [tenantId, otherId, null]) {
+      await pool.query('INSERT INTO core.audit_seq (tenant_key, last_seq) VALUES (COALESCE($1, \'\'), 1)', [scope])
+      await pool.query(`
+        INSERT INTO core.audit_log (id, tenant_id, seq, occurred_at, actor, action, subject_type, subject_id, data)
+        VALUES ($1,$2,1,$3,$4,$5,$6,$7,$8)
+      `, [newId('aud'), scope, record.occurredAt, record.actor, record.action, record.subject.type, record.subject.id, record.data])
+    }
     await runCoreMigrations(pool)
 
     function tenantSql<T>(id: string, operation: (tx: SqlExecutor) => Promise<T>) {
@@ -79,5 +84,35 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('anchors existing audit
     })
     expect(await check(tenantId)).toEqual([{ seq: '1' }])
     expect(await check(otherId)).toEqual([{ seq: null }])
+  })
+})
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('deduplicates source events using either audit identity constraint while preserving RLS', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const database = identityDatabase(pool, ['migrations'])
+    const owner = newId('tnt')
+    const other = newId('tnt')
+    const sourceEventId = newId('evt')
+    const record = {
+      tenantId: owner, actor: { type: 'system', id: null }, subject: { type: 'workspace', id: 'fixture' },
+      action: 'workspace.updated', data: {}, sourceEventId,
+    }
+    await database.withTenant(owner, tx => appendAudit(tx, record))
+    await database.withTenant(other, tx => appendAudit(tx, { ...record, tenantId: other }))
+    await pool.query('ALTER TABLE core.audit_log DROP CONSTRAINT audit_log_source_event_id_key')
+    await database.withTenant(other, tx => appendAudit(tx, { ...record, tenantId: other }))
+    expect(await pool.query('SELECT tenant_id FROM core.audit_log ORDER BY tenant_id')).toEqual([{ tenant_id: owner }])
+    expect(await pool.query('SELECT tenant_id FROM core.audit_chain ORDER BY tenant_id')).toEqual([{ tenant_id: owner }])
+    expect(await pool.query('SELECT tenant_key, last_seq::int AS seq FROM core.audit_seq')).toEqual([{ tenant_key: owner, seq: 1 }])
+    await expect(database.withTenant(other, tx => appendAudit(tx, { ...record, sourceEventId: newId('evt') })))
+      .rejects.toMatchObject({ code: '42501' })
+    const [existing] = await pool.query('SELECT id FROM core.audit_log WHERE tenant_id = $1', [owner])
+    const auditId = existing?.id
+    if (typeof auditId !== 'string') throw new Error('Missing fixture audit')
+    await expect(database.withTenant(owner, tx => tx.query(`SELECT core.write_audit_record(
+        $1,$2,NULL,NULL,'{}','fixture','workspace',NULL,'{}')`, [auditId, owner])))
+      .rejects.toMatchObject({ code: '23505', constraint_name: 'audit_log_pkey' })
+    expect(await pool.query('SELECT tenant_key, last_seq::int AS seq FROM core.audit_seq')).toEqual([{ tenant_key: owner, seq: 1 }])
   })
 })

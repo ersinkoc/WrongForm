@@ -863,6 +863,8 @@ Yanıtın kimliği, kuruluş başvurusu, form numarası ile varsa düzenleme ve 
 
 Denetim kaydı kimliği `core.audit_log_event_keys` tablosunda korunur. Kayıt kimliği ile varsa kaynak olay kimliği küresel olarak tekildir. Platform kayıtları boş kuruluş kapsamındaki sıra anahtarını paylaşır. Yeni kimlik ve denetim zinciri aynı işlemde tamamlanır. Kurulum operatörü eski kayıtları `wrongform partitions backfill-audit-keys --database-url-file <yol> [--limit <sayı>] [--after <kimlik>]` ile 1–500 satırlık işlemlerde hazırlar. İşlem denetim satırlarına ve zincire yazmaz. Bkz. [ADR 0935](../adr/0935-audit-partition-identities.md).
 
+Çekirdek denetim yazımı `core.write_audit_record` yordamını çağırır. Yordam çağıranın kuruluş kapsamı ve izinleriyle işlem yapar. Kaynak olayın eski veya yeni tekillik kısıtı tekrar kaydını engeller. Bkz. [ADR 0941](../adr/0941-audit-writes-across-partition-layouts.md).
+
 `wrongform partitions prepare-audit --database-url-file <yol>` aylık özel denetim kopyasını kurar. Yeni satır aynı işlemde gölgeye yansır. Denetim zincirini etkin tablonun mevcut tetikleyicisi yazar.
 
 `wrongform partitions copy-audit --database-url-file <yol> [--limit <sayı>]` kalıcı imleçten 1–500 kaydı inceler. Öntanımlı sınır 100'dür. `copied` yeni eklenen kopyaları sayar ve `complete` taramanın sonunu belirtir. `wrongform partitions verify-audit --database-url-file <yol>` aynı salt okunur görünümde kopya satırlarının, kimlik dizininin ve zincir özetlerinin tutarlılığını ve varsayılan bölümdeki satır sayısını bildirir. Bkz. [ADR 0938](../adr/0938-verify-audit-partition-copy.md).
