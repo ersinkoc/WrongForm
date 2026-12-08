@@ -242,7 +242,7 @@ Kişisel veri silme onayında herhangi bir hedefin veya ait olduğu formun açı
 
 Sunucu gönderim doğrulaması ve onay çıktısı, yayımlanmış formun betik kilidindeki kuruluş fonksiyonlarını kullanır. Kilit fonksiyon adı, kimlik, tamsayı sürüm ve SHA-256 özeti içerir. Kaynak eşleşmezse gönderim `503` döndürür. Bkz. [ADR 0906](../adr/0906-pinned-tenant-functions-on-submit.md).
 
-`GET /api/v1/tenant/legal-holds?status&cursor&limit` seçili kuruluşun açık veya bırakılmış kilit özetlerini sayfalar. `POST` `{ subjectType, subjectId, reason }` ile kilit açar, ETag ve `Location` döndürür ve `Idempotency-Key` destekler. `GET /api/v1/tenant/legal-holds/{id}` korumalı gerekçe ve ETag döndürür. `POST /api/v1/tenant/legal-holds/{id}/release` güncel `If-Match` ile aktör ve zamanı bir kez kaydeder. Tüm uçlar `gdpr:manage` yetkili kuruluş kullanıcı oturumu ister. Denetim ve tekrar kaydı gerekçeyi içermez. Bkz. [ADR 0907](../adr/0907-tenant-legal-hold-management.md).
+`GET /api/v1/tenant/legal-holds?status&cursor&limit` seçili kuruluşun açık veya bırakılmış kilit özetlerini sayfalar. `POST` `{ subjectType, subjectId, reason }` ile kilit açar, ETag ve `Location` döndürür ve `Idempotency-Key` destekler. `GET /api/v1/tenant/legal-holds/{id}` korumalı gerekçe ve ETag döndürür. `POST /api/v1/tenant/legal-holds/{id}/release` güncel `If-Match` ile aktör ve zamanı bir kez kaydeder. Tüm uçlar `gdpr:manage` yetkili kuruluş kullanıcı oturumu ister. Denetim ve tekrar kaydı gerekçeyi içermez. Yönetim arayüzü bu uçları Gizlilik ayarlarında kullanır; liste gerekçeyi istemez ve bırakma işlemi ayrıntı ekranındaki güncel ETag ile onaylanır. Bkz. [ADR 0907](../adr/0907-tenant-legal-hold-management.md).
 
 ### 4.2 Tenant yönetimi (Faz 1)
 

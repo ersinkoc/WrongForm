@@ -6,6 +6,7 @@ import { RequestError, useAction, useActiveTenantId, useApi, useCreationKey, use
 import { useMessages } from '../../../i18n.js'
 import { PageHeading } from '../../../page-heading.js'
 import { ErasureReview } from './erasure-review.js'
+import { LegalHolds } from './legal-holds.js'
 
 const archiveLifetime = 7 * 86_400_000
 const statusMessage = {
@@ -212,6 +213,7 @@ function PrivacySettings() {
       <History key={`${revision}:${cursor ?? ''}`} cursor={cursor} hasPrevious={trail.length > 0}
         previous={() => setTrail(current => current.slice(0, -1))} next={value => setTrail(current => [...current, value])} />
     </Card>
+    <LegalHolds />
   </section>
 }
 

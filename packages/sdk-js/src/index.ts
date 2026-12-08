@@ -29,6 +29,10 @@ import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, Inbox
   PatchSavedView, PatchSubmission, PatchSubmissionMetadata, ResponseExportRequest, SubmissionBulkUpdate, SubmissionDetail, SubmissionEditContext, SubmissionMetadata,
   SubmissionNoteReceipt, RespondentEditContext, CreateSubmissionCorrection, SubmissionCorrectionReceipt } from '@wrongform/schema/inbox'
 import type { ScimRoleMapping } from './schemas.js'
+import { legalHoldDetail, legalHoldPage, legalHoldSummary } from './legal-holds.js'
+import type { CreateLegalHold, LegalHold, LegalHoldDetail, LegalHoldPage, LegalHoldStatus } from './legal-holds.js'
+export { legalHoldSubjectId } from './legal-holds.js'
+export type { CreateLegalHold, LegalHold, LegalHoldDetail, LegalHoldPage, LegalHoldStatus, LegalHoldSubject } from './legal-holds.js'
 import { tenantMfaPolicy, tenantMfaRoleOptions } from './tenant-mfa.js'
 import type { TenantMfaInput, TenantMfaPolicy } from './tenant-mfa.js'
 import { accountSessionsSchema, memberSessionsSchema, issuedScimCredentialSchema, scimCredentialsSchema, scimGroupOptionSchema, scimGroupOptionsSchema, scimRoleMappingSchema, scimRoleOptionsSchema, auditSchema, auditVerificationSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantApiKeyPolicySchema, tenantNetworkPolicySchema, tenantSsoPolicySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
@@ -554,6 +558,27 @@ function createTenantSecuritySettingsClient(send: ReturnType<typeof createWrongf
       revision(send('/tenant/network-policy', 'GET', undefined, signal), tenantNetworkPolicySchema),
     updateTenantNetworkPolicy: (ipAllowlist: readonly string[], etag: string) =>
       revision(send('/tenant/network-policy', 'PUT', { ipAllowlist }, undefined, { headers: { 'If-Match': etag } }), tenantNetworkPolicySchema),
+  }
+}
+
+function createLegalHoldClient(send: ReturnType<typeof createWrongformRequest>) {
+  const path = '/tenant/legal-holds'
+  const detail = (id: string) => path + '/' + encodeURIComponent(id)
+  return {
+    legalHolds(status: LegalHoldStatus, cursor?: string | null, signal?: AbortSignal): Promise<LegalHoldPage> {
+      const query = new URLSearchParams({ status, ...(cursor && { cursor }) })
+      return json(send(path + '?' + query, 'GET', undefined, signal), legalHoldPage)
+    },
+    createLegalHold(input: CreateLegalHold, key: string, signal?: AbortSignal): Promise<Revision<LegalHold>> {
+      return revision(send(path, 'POST', input, signal, { headers: { 'Idempotency-Key': key } }), legalHoldSummary)
+    },
+    legalHold(id: string, signal?: AbortSignal): Promise<Revision<LegalHoldDetail>> {
+      return revision(send(detail(id), 'GET', undefined, signal), legalHoldDetail)
+    },
+    releaseLegalHold(id: string, etag: string, signal?: AbortSignal): Promise<Revision<LegalHold>> {
+      return revision(send(detail(id) + '/release', 'POST', undefined, signal,
+        { headers: { 'If-Match': etag } }), legalHoldSummary)
+    },
   }
 }
 
@@ -1299,9 +1324,9 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
   }
 }
 
-export type WrongformClient = ReturnType<typeof createManagementClient> & ReturnType<typeof createPasskeyClient> & ReturnType<typeof createOidcManagementClient> & ReturnType<typeof createSamlManagementClient> & ReturnType<typeof createScimManagementClient> & ReturnType<typeof createTenantSecuritySettingsClient> & ReturnType<typeof createTenantScriptClient>
+export type WrongformClient = ReturnType<typeof createManagementClient> & ReturnType<typeof createPasskeyClient> & ReturnType<typeof createOidcManagementClient> & ReturnType<typeof createSamlManagementClient> & ReturnType<typeof createScimManagementClient> & ReturnType<typeof createTenantSecuritySettingsClient> & ReturnType<typeof createTenantScriptClient> & ReturnType<typeof createLegalHoldClient>
 
 export function createWrongformClient(options: WrongformClientOptions = {}): WrongformClient {
   const send = createWrongformRequest(options)
-  return Object.assign(createManagementClient(options, send), createPasskeyClient(send), createOidcManagementClient(send), createSamlManagementClient(send), createScimManagementClient(send), createTenantSecuritySettingsClient(send), createTenantScriptClient(send))
+  return Object.assign(createManagementClient(options, send), createPasskeyClient(send), createOidcManagementClient(send), createSamlManagementClient(send), createScimManagementClient(send), createTenantSecuritySettingsClient(send), createTenantScriptClient(send), createLegalHoldClient(send))
 }

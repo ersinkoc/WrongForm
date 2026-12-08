@@ -17,6 +17,10 @@ const base = '/api/v1/gdpr-requests'
 const id = 'gdr_00000000000000000000000001'
 
 function mount() {
+  const request = globalThis.fetch
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, config?: RequestInit) =>
+    new URL(String(input), location.origin).pathname === '/api/v1/tenant/legal-holds'
+      ? Promise.resolve(Response.json({ items: [], nextCursor: null })) : request(input, config))
   const host = document.createElement('main')
   document.body.append(host)
   const root = createRoot(host)

@@ -928,6 +928,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: saklama kilidi yönetim uçları, VLD şemaları, PostgreSQL testi
 - Kabul kriterleri: GDPR yönetim oturumu kilitleri sayfalar, yerel hedefe gerekçeli kilit açar ve güncel ETag ile bırakır. Tekrar aynı hedefte ikinci açık kayıt oluşturmaz. Geçmiş ve bırakma kaydı korunur. Gerekçe yalnız tek kaydın yetkili ayrıntısında döner.
 
+### P7-T09f — Gizlilik ayarlarında kuruluş saklama kilidini yönet
+- [ ] Durum
+- Bağımlılık: P7-T09e
+- Referans: §2.5, 07 API, ADR 0907
+- Dosyalar: SDK saklama kilidi istemcisi, yönetim gizlilik ayarları, TR/EN metinler ve tarayıcı testi
+- Kabul kriterleri: Yöneticiler açık veya bırakılmış kilitleri görür, form veya yanıt kimliğiyle gerekçe yazar ve ayrıntıdan güncel ETag ile kilidi bırakır. Form araması mevcut form okuma iznini kullanır. Gerekçe yalnız ayrıntı açıldığında yüklenir.
+
 ### P7-T10 — Tenant script'leri
 - [ ] Durum
 - Bağımlılık: Faz 6
