@@ -582,6 +582,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: bildirim yazıcısı, menü, migration ve bütünleşme testi
 - Kabul kriterleri: Başarısız çalıştırma etkin ve yetkili yayın sahibine bir uygulama bildirimi oluşturur. Kapalı kanal ve kaynak erişimi denetlenir. Kayıt yalnız kaynak yanıt ve çalışma kimliklerine bağlanır. Ham hata ve form değerleri bildirimde bulunmaz.
 
+### P6-T07e — Eskale görevin yeni sahibini bilgilendir
+- [x] Durum
+- Bağımlılık: P6-T05c, P6-T07d
+- Referans: §2.7, §2.9, 07-api §4.9 ve ADR 0782
+- Dosyalar: görev eskalasyonu, çekirdek olay kataloğu, bildirim tüketicisi, menü ve bütünleşme testi
+- Kabul kriterleri: Ekleme ve yeniden atama kipinde yeni açık görev, uygun alıcıya tek eskalasyon bildirimi verir. Kanal tercihi korunur. Kaynak görevin üstüne ikinci atama bildirimi yazılmaz.
+
 ### P6-T08 — Görev kutusu
 - [ ] Durum
 - Bağımlılık: P6-T04

@@ -1,5 +1,5 @@
-import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createSessionAuthenticator, createWorkflowDelegationRoutes, createWorkflowTaskDecisionRoute, escalateWorkflowTask, sessionCookies } from '@wrongform/server'
+import { createIdentitySessions, createWrongformKernel, emptySchema, EventProcessor, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createHttpApp, createSessionAuthenticator, createWorkflowDelegationRoutes, createWorkflowNotificationRoutes, createWorkflowTaskDecisionRoute, escalateWorkflowTask, registerWorkflowNotifications, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -54,7 +54,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('transfers a task only 
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions: authorization.resolvePermissions }) },
-        routes: [...createWorkflowDelegationRoutes(kernel), createWorkflowTaskDecisionRoute(kernel,
+        routes: [...createWorkflowNotificationRoutes(kernel), ...createWorkflowDelegationRoutes(kernel), createWorkflowTaskDecisionRoute(kernel,
           async () => ({ complete: { outcome: 'approved' } }))],
       })
       const holderHeaders = { cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' }
@@ -78,6 +78,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('transfers a task only 
         .toEqual([{ data: { runId, stepId: 'st_approval', userId: eligible } }])
 
       const outbox = kernel.events.outbox ?? expect.unreachable('Expected escalation outbox')
+      registerWorkflowNotifications(kernel.events.consumers)
+      const processor = new EventProcessor(outbox, kernel.events.consumers)
       await pool.query("UPDATE core.workflows SET status = 'published', current_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, workflowId])
       for (const [mode, originalStatus] of [['add', 'open'], ['reassign', 'escalated']] as const) {
         const runId = newId('wfr')
@@ -102,7 +104,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('transfers a task only 
           .toEqual([{ assignee: member.id, status: originalStatus, due: dueAt }, { assignee: eligible, status: 'open', due: dueAt }])
         expect(await pool.query("SELECT payload -> 'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'workflow.task.escalated' AND payload #>> '{subject,id}' = $2",
           [tenantId, taskId])).toEqual([{ data: { runId, stepId: 'st_approval', decision: mode } }])
+        const [created] = await pool.query(`
+          SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'workflow.task.created' AND payload #>> '{data,runId}' = $2
+        `, [tenantId, runId])
+        expect(await processor.consume('core.notify-task-assigned', created?.payload)).toBe('consumed')
+        expect(await processor.consume('core.notify-task-assigned', created?.payload)).toBe('duplicate')
       }
+      const listNotices = (headers: typeof targetHeaders) => app.fetch(new Request('http://127.0.0.1/api/v1/notifications', { headers }))
+      const notices = await listNotices(targetHeaders)
+      expect(notices.status).toBe(200)
+      expect(await notices.json()).toMatchObject({
+        unread: 2, items: Array.from({ length: 2 }, () => ({
+          kind: 'task_escalated', target: { taskId: expect.any(String), submissionId: responseId, formId },
+        })),
+      })
+      expect(await (await listNotices(holderHeaders)).json()).toEqual({ items: [], unread: 0 })
     } finally { await kernel.stop() }
   })
 })

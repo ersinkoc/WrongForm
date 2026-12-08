@@ -51,7 +51,7 @@ export async function escalateWorkflowTask(tx: OutboxTransaction, scope: RunScop
       INSERT INTO core.workflow_tasks (id, tenant_id, run_id, token_id, step_id, kind, assignee_type, assignee_id, spec, due_at)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::timestamptz)
     `, [taskId, ...values, stepId, spec.kind, recipient.type, recipient.id, revised, dueAt])
-    await tx.emit('workflow.task.created', { runId: scope.runId, stepId }, { subject: { type: 'workflow_task', id: taskId } })
+    await tx.emit('workflow.task.created', { runId: scope.runId, stepId, reason: 'escalation' }, { subject: { type: 'workflow_task', id: taskId } })
     if (dueAt && sla.remind) {
       for (const reminder of workflowReminderTimers(taskId, dueAt.toISOString(), sla.remind)) {
         if (Date.parse(reminder.at) <= Date.parse(at)) continue

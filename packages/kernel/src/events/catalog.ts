@@ -146,7 +146,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'workflow.published': v.strictObject({ formId: nonEmpty, version: versionSchema }),
   'workflow.sla.breached': v.strictObject({ dueAt: v.iso.datetime({ offset: true }) }),
   'workflow.task.reminded': v.strictObject({ runId: nonEmpty, stepId: nonEmpty, dueAt: v.iso.datetime({ offset: true }) }),
-  'workflow.task.created': v.strictObject({ runId: nonEmpty, stepId: nonEmpty }),
+  'workflow.task.created': v.strictObject({ runId: nonEmpty, stepId: nonEmpty, reason: v.literal('escalation').exactOptional() }),
   'workflow.task.reassigned': v.strictObject({ runId: nonEmpty, stepId: nonEmpty, userId: nonEmpty }),
   'workflow.task.escalated': v.strictObject({ runId: nonEmpty, stepId: nonEmpty, decision: v.enum(['add', 'reassign']) }),
   'workflow.task.completed': v.strictObject({ runId: nonEmpty, stepId: nonEmpty, decision: nonEmpty }),

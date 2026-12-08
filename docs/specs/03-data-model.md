@@ -721,7 +721,7 @@ core.notifications (                   -- Faz 6, uygulama içi bildirimler
 )
 ```
 
-`core.notifications.kind` görev atama, hatırlatma, devir ve akış hatası türlerini kapsar. Akış hatası kaydı yalnız form, yanıt ve akış çalıştırması kimliklerini taşır.
+`core.notifications.kind` görev atama, hatırlatma, devir, eskalasyon ve akış hatası türlerini kapsar. Akış hatası kaydı yalnız form, yanıt ve akış çalıştırması kimliklerini taşır.
 
 ## 11. Temel indeksler
 

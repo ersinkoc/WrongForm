@@ -766,6 +766,8 @@ Görev aktarımı hedef üyeyi `{ userId }` ile seçer ve 204 döndürür. Üye 
 
 Başarısız akış bildirimi `run_failed` türündedir ve `target` geçerli kaynak form, yanıt ve çalışma kimliğini taşır. Oluşturma sırasında etkin yayın sahibinin kaynak çalışma alanı izinleri ve uygulama kanalı tercihi denetlenir. Bkz. [ADR 0781](../adr/0781-workflow-run-failure-notice.md).
 
+SLA ile oluşturulan görevin alıcısı, kanal açıksa aynı atama olayından `task_escalated` uygulama bildirimini alır. Hedef kaynak form, yanıt ve yeni görev kimliğidir. Bkz. [ADR 0782](../adr/0782-workflow-escalation-notices.md).
+
 Bildirim listesi en yeni 50 erişilebilir kaydı ve toplam okunmamış sayıyı döndürür. PATCH `{ read: true }` kabul eder ve 204 döndürür. Alıcı dışındaki kullanıcı kayıt kimliğiyle değişiklik yapamaz. Bkz. [ADR 0755](../adr/0755-workflow-in-app-notifications.md).
 
 ### 4.10 Analitik (Faz 8)

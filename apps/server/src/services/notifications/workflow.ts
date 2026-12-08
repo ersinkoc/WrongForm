@@ -7,6 +7,7 @@ const assignment = workflowNotificationTargetSchema.extend({
   workspaceId: v.string(), assigneeType: v.enum(['user', 'role', 'email']), assigneeId: v.string(),
 })
 const failure = workflowFailureNoticeTargetSchema.extend({ workspaceId: v.string(), publisher: v.string() })
+const escalatedTask = v.object({ reason: v.literal('escalation') })
 const reassign = v.object({ userId: v.string() })
 const notificationEvents = [
   ['workflow.task.created', 'task_assigned'],
@@ -57,6 +58,7 @@ export function registerWorkflowNotifications(consumers: EventConsumers): void {
       const { workspaceId, assigneeType, assigneeId, ...target } = assignment.parse(row)
       if (assigneeType === 'email') return
       if (kind === 'task_reassigned' && (assigneeType !== 'user' || reassign.safeParse(event.data).data?.userId !== assigneeId)) return
+      const noticeKind = kind === 'task_assigned' && escalatedTask.safeParse(event.data).success ? 'task_escalated' : kind
       const limit = 250
       let after: string | null = null
       do {
@@ -65,7 +67,7 @@ export function registerWorkflowNotifications(consumers: EventConsumers): void {
           ...(assigneeType === 'user' ? { userIds: [assigneeId] } : { roleId: assigneeId }),
         })
         signal.throwIfAborted()
-        await notifyMembers(transaction, { tenantId, kind, target, source: event.id, occurredAt: event.occurredAt }, members.map(member => member.id))
+        await notifyMembers(transaction, { tenantId, kind: noticeKind, target, source: event.id, occurredAt: event.occurredAt }, members.map(member => member.id))
         after = members.length === limit ? members.at(-1)?.id ?? null : null
       } while (after !== null)
     })
