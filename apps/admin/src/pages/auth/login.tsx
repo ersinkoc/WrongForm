@@ -5,13 +5,13 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
-import { afterLogin, homePath, Link, loginPath, navigate, platformHomePath, workAccountTenant } from '../../router.js'
+import { accountSecurityPath, afterLogin, homePath, Link, loginPath, navigate, platformHomePath, verificationSignIn, workAccountTenant } from '../../router.js'
 import styles from '../../app.module.css'
 import { TotpChallenge } from './totp.js'
 import { PageHeading } from '../../page-heading.js'
 import { OrganizationSignIn, organizationSlug, WorkAccountProviders } from './organization-sign-in.js'
 
-export default function Login({ url }: { readonly url: URL }) {
+export default function Login({ url, prefilledEmail }: { readonly url: URL; readonly prefilledEmail?: string | undefined }) {
   const challenge = url.searchParams.get('challengeId')
   const destination = afterLogin(url)
   if (challenge && /^ses_[0-9A-HJKMNP-TV-Z]{26}$/u.test(challenge)) {
@@ -21,6 +21,7 @@ export default function Login({ url }: { readonly url: URL }) {
   const workTenant = workAccountTenant(url)
   if (workTenant) return <WorkAccountEntry tenant={workTenant} destination={destination} failed={failed} />
   return <SignInForm destination={destination} preferMagic={url.searchParams.get('mode') === 'magic'}
+    verification={verificationSignIn(url)} prefilledEmail={prefilledEmail}
     tenant={organizationSlug(url.searchParams.get('tenant') ?? '')} ssoError={failed} />
 }
 
@@ -36,8 +37,9 @@ function WorkAccountEntry({ tenant, destination, failed }: {
   </>
 }
 
-function SignInForm({ destination, preferMagic, tenant, ssoError }: {
-  readonly destination: string; readonly preferMagic: boolean; readonly tenant: string; readonly ssoError: boolean
+function SignInForm({ destination, preferMagic, tenant, ssoError, verification, prefilledEmail }: {
+  readonly destination: string; readonly preferMagic: boolean; readonly tenant: string; readonly ssoError: boolean;
+  readonly verification: boolean; readonly prefilledEmail: string | undefined
 }) {
   const { t } = useMessages()
   const client = useApi()
@@ -46,7 +48,8 @@ function SignInForm({ destination, preferMagic, tenant, ssoError }: {
   const [showPassword, setShowPassword] = useState(false)
   const path = new URL(destination, window.location.origin).pathname
   const platform = path === platformHomePath || path.startsWith(platformHomePath + '/')
-  const title = t(platform ? 'installation.platformSignIn' : 'installation.organizationSignIn')
+  const title = t(verification ? 'workspaceEntry.verifySignIn' : platform ? 'installation.platformSignIn' : 'installation.organizationSignIn')
+  const accountSecurity = verification && <Link className={styles.secondaryLink} href={accountSecurityPath}>{t('workspaceEntry.accountSecurity')}</Link>
   const [availability, retry] = useResource(client.authProviders)
   const organizational = !platform && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')
     ? <OrganizationSignIn destination={destination} tenant={tenant} failed={ssoError} /> : null
@@ -56,6 +59,7 @@ function SignInForm({ destination, preferMagic, tenant, ssoError }: {
       <PageHeading>{title}</PageHeading>
       {availability.kind === 'error' ? <RequestError error={availability.error} /> : <p>{t('auth.noProviders')}</p>}
       {organizational}
+      {accountSecurity}
       <Button variant="secondary" onClick={retry}>{t('app.retry')}</Button>
     </>
   }
@@ -85,9 +89,9 @@ function SignInForm({ destination, preferMagic, tenant, ssoError }: {
   }
 
   return <>
-    <PageHeading>{magic ? t('auth.requestLink') : title}</PageHeading>
+    <PageHeading>{magic && !verification ? t('auth.requestLink') : title}</PageHeading>
     {(password || emailLink) && <form className={styles.form} onSubmit={submit} aria-busy={busy}>
-      <Field label={t('auth.email')} required>{control => <Input {...control} name="email" type="email" autoComplete="username" maxLength={254} />}</Field>
+      <Field label={t('auth.email')} required>{control => <Input {...control} name="email" type="email" defaultValue={verification ? prefilledEmail : undefined} autoComplete="username" maxLength={254} />}</Field>
       {!magic && <Field label={t('auth.password')} required>{control => <div className={styles.passwordControl}>
         <Input {...control} name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" />
         <Button type="button" variant="secondary" aria-controls={control.id} className="text-sm"
@@ -108,9 +112,10 @@ function SignInForm({ destination, preferMagic, tenant, ssoError }: {
       : <RequestError error={error} />}
     {organizational}
     <div className="grid justify-items-start gap-3 border-t border-(--wf-color-border)/55 pt-4 text-sm">
-      {password && emailLink && <Link className={styles.secondaryLink} href={loginPath(destination, { ...(tenant && { tenant }), ...(!magic && { mode: 'magic' }) })}>
+      {password && emailLink && <Link className={styles.secondaryLink} href={loginPath(destination, { ...(tenant && { tenant }), ...(verification && { verify: '1' }), ...(!magic && { mode: 'magic' }) })}>
         {t(magic ? 'auth.signIn' : 'auth.useLink')}
       </Link>}
+      {accountSecurity}
       <Link className={styles.secondaryLink} href={platform ? loginPath() : loginPath(platformHomePath)}>
         {t(platform ? 'installation.organizationSignIn' : 'installation.platformSignIn')}
       </Link>

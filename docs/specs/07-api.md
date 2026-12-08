@@ -226,6 +226,8 @@ Yönetim arayüzündeki Betikler sayfası tür ve adla taslak oluşturur, JavaSc
 
 `POST /api/v1/tenant/scripts/preview` seçili kuruluşta `tenant:manage` yetkili kullanıcı oturumu ister. Gövde `{ source, inputJson, locale }` taşır. Kaynak 32 KiB, JSON girdisi 64 KiB ile sınırlıdır. Yanıt `{ ok: true, outputJson }` veya `{ ok: false, code }` biçimindedir. Girdi, kaynak ve çıktı denetim ya da depolamaya yazılmaz. Yönetici dakikada 10, kuruluş dakikada toplam 30 deneme çalıştırabilir. Bkz. [ADR 0894](../adr/0894-tenant-script-test-input.md).
 
+Kuruluş seçimi `auth.tenant_mfa_required` döndürürse kullanıcı, genel oturumu açıkken aynı kuruluş ve yönetim hedefine bağlı yeni giriş başlatabilir. Yönetim arayüzü hazır giriş yöntemlerini ve genel hesap güvenlik ayarlarını sunar. Bu bağlantı kuruluş erişimini yalnız sunucunun doğruladığı oturumla tamamlar. Bkz. [ADR 0895](../adr/0895-tenant-mfa-sign-in-entry.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

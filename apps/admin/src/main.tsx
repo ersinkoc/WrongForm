@@ -12,7 +12,7 @@ import { ApiProvider, hasPermission, RequestError, TenantScope, useApi, useResou
 import { AppShell, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
-import { afterLogin, datasetsPath, domainsPath, formBuilderPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formsPath, formWorkflowsPattern, homePath, Link, loginPath, matchPath, myTasksPath, navigate, platformHomePath, scriptsPath, setupPath, themesPath, useRoute, webhooksPath, workAccountTenant } from './router.js'
+import { accountSecurityPath, afterLogin, datasetsPath, domainsPath, formBuilderPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formsPath, formWorkflowsPattern, homePath, Link, loginPath, matchPath, myTasksPath, navigate, platformHomePath, scriptsPath, setupPath, themesPath, useRoute, verificationSignIn, webhooksPath, workAccountTenant } from './router.js'
 import { PageHeading } from './page-heading.js'
 import { EditorLoading } from './pages/forms/editor-loading.js'
 import { EditorBoundary, editorStep } from './pages/forms/editor-recovery.js'
@@ -96,7 +96,7 @@ const pages: readonly ProtectedPage[] = [
   { path: '/admin/platform/ai/usage', label: 'navigation.platformAiUsage', component: PlatformAiUsage, group: 'platform', icon: PulseIcon },
   { path: '/admin/platform/plugins', label: 'navigation.platformPlugins', component: PlatformPlugins, group: 'platform', icon: GridIcon },
   { path: '/admin/platform/jobs', label: 'navigation.platformJobs', component: PlatformJobs, group: 'platform', icon: PulseIcon },
-  { path: '/admin/account/security', label: 'navigation.security', component: Security, group: 'account', icon: ShieldIcon },
+  { path: accountSecurityPath, label: 'navigation.security', component: Security, group: 'account', icon: ShieldIcon },
 ]
 
 function allowed(profile: AccountProfile, page: ProtectedPage): boolean {
@@ -119,7 +119,7 @@ function Redirect({ path, reloadDocument = false }: { readonly path: string; rea
   return <Loading />
 }
 
-function SignInEntry({ url, atSetup }: { readonly url: URL; readonly atSetup: boolean }) {
+function SignInEntry({ url, atSetup, email }: { readonly url: URL; readonly atSetup: boolean; readonly email: string | undefined }) {
   const client = useApi()
   const { t } = useMessages()
   const [setup, retry] = useResource(client.setupStatus)
@@ -138,7 +138,7 @@ function SignInEntry({ url, atSetup }: { readonly url: URL; readonly atSetup: bo
     const path = destination === homePath ? setupPath : `${setupPath}?${new URLSearchParams({ returnTo: destination })}`
     return <Redirect path={path} />
   }
-  return <Login key={url.search} url={url} />
+  return <Login key={url.search} url={url} prefilledEmail={email} />
 }
 
 function Admin() {
@@ -161,9 +161,9 @@ function Admin() {
   const login = matchPath('/admin/login', pathname)
   const atSetup = matchPath(setupPath, pathname) !== null
   if (login || atSetup) {
-    if (profile && !(login && workAccountTenant(url))) return <PublicFrame><Redirect path={afterLogin(url)} reloadDocument /></PublicFrame>
+    if (profile && !(login && (workAccountTenant(url) || verificationSignIn(url)))) return <PublicFrame><Redirect path={afterLogin(url)} reloadDocument /></PublicFrame>
     return <PublicFrame><Suspense fallback={<Loading />}>
-      {login && url.searchParams.has('challengeId') ? <Login key={url.search} url={url} /> : <SignInEntry url={url} atSetup={atSetup} />}
+      {login && url.searchParams.has('challengeId') ? <Login key={url.search} url={url} /> : <SignInEntry url={url} atSetup={atSetup} email={profile?.user.email} />}
     </Suspense></PublicFrame>
   }
   if (!profile) {

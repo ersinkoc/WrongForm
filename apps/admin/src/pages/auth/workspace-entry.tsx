@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { RequestError, useAction, useApi } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
-import { homePath, Link, platformHomePath, workAccountLoginPath } from '../../router.js'
+import { accountSecurityPath, homePath, Link, platformHomePath, tenantSignInContinuation } from '../../router.js'
 import styles from '../../app.module.css'
 
 export function WorkspaceEntry({ profile, destination, organization }: {
@@ -19,21 +19,24 @@ export function WorkspaceEntry({ profile, destination, organization }: {
   const requested = organization === undefined ? undefined : profile.memberships.find(member => member.tenantId === organization)
   const sole = organization === undefined && profile.memberships.length === 1 ? profile.memberships[0] : undefined
   const attempted = useRef<string | null>(null)
-  const [workSignIn, setWorkSignIn] = useState<string | null>(null)
+  const [continuation, setContinuation] = useState<ReturnType<typeof tenantSignInContinuation>>(null)
 
   function enter(member: AccountProfile['memberships'][number]) {
-    setWorkSignIn(null)
+    setContinuation(null)
     void run(async () => {
       try { await client.selectTenant(member.tenantId) } catch (failure) {
-        if (failure instanceof WrongformApiError && failure.code === 'auth.tenant_sso_required') {
-          setWorkSignIn(workAccountLoginPath(member.tenantSlug, destination))
-        }
+        if (failure instanceof WrongformApiError) setContinuation(tenantSignInContinuation(failure.code, member, destination))
         throw failure
       }
       window.location.replace(destination)
     })
   }
-  const continueWork = workSignIn && <Link className={styles.secondaryLink} href={workSignIn}>{t('workspaceEntry.workSignIn')}</Link>
+  const continueSignIn = continuation && <>
+    <Link className={styles.secondaryLink} href={continuation.href}>
+      {t(continuation.method === 'work' ? 'workspaceEntry.workSignIn' : 'workspaceEntry.verifySignIn')}
+    </Link>
+    {continuation.method === 'verification' && <Link className={styles.secondaryLink} href={accountSecurityPath}>{t('workspaceEntry.accountSecurity')}</Link>}
+  </>
 
   useEffect(() => {
     if (sole && attempted.current !== sole.tenantId) {
@@ -52,11 +55,11 @@ export function WorkspaceEntry({ profile, destination, organization }: {
       {t('workspaceEntry.openOrganization')}
     </Button>
     <RequestError error={error} />
-    {continueWork}
+    {continueSignIn}
   </>
   if (sole) return <>
     <PageHeading>{sole.tenantName}</PageHeading>
-    {error ? <><RequestError error={error} />{continueWork || <Button onClick={() => enter(sole)}>{t('app.retry')}</Button>}</>
+    {error ? <><RequestError error={error} />{continueSignIn || <Button onClick={() => enter(sole)}>{t('app.retry')}</Button>}</>
       : <p role="status">{t('workspaceEntry.opening')}</p>}
   </>
 
@@ -73,7 +76,7 @@ export function WorkspaceEntry({ profile, destination, organization }: {
       </li>)}
     </ul>
     <RequestError error={error} />
-    {continueWork}
+    {continueSignIn}
     {profile.user.isPlatformAdmin && <Link className={styles.secondaryLink} href={platformHomePath}>{t('home.platformTitle')}</Link>}
   </>
 }

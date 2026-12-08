@@ -62,3 +62,18 @@ test('links a required work sign-in to the chosen organization and original dest
       .toHaveAttribute('href', '/admin/login?mode=work&tenant=target&returnTo=%2Fadmin%2Ftasks')
   } finally { dispose() }
 })
+
+test('keeps the selected organization and destination when another verification method is required', async () => {
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async () => Response.json({ code: 'auth.tenant_mfa_required' }, { status: 403 })))
+  const dispose = mount(target)
+  try {
+    await page.getByRole('button', { name: 'Open this organization', exact: true }).click()
+    const link = page.getByRole('link', { name: 'Verify and sign in' })
+    await expect.element(link).toBeVisible()
+    const targetUrl = new URL(link.element().getAttribute('href') ?? '', location.origin)
+    expect(targetUrl.searchParams.get('verify')).toBe('1')
+    expect(targetUrl.searchParams.get('tenant')).toBe('target')
+    expect(targetUrl.searchParams.get('returnTo')).toBe('/admin/tasks?organization=' + target)
+    await expect.element(page.getByRole('link', { name: 'Account security' })).toHaveAttribute('href', '/admin/account/security')
+  } finally { dispose() }
+})

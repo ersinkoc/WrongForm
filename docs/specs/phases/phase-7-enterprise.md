@@ -622,6 +622,13 @@ core.legal_holds (
 - Dosyalar: kuruluş oturum politikası, HTTP ve gerçek zamanlı kimlik doğrulama, giriş hatası ve PostgreSQL testi
 - Kabul kriterleri: Tümü veya seçili rolleri kapsayan politika güncel üyelikle uygulanır. İzinli doğrulanmış faktör veya kullanıcı doğrulamalı birincil geçiş anahtarı kabul edilir. Kapsanan parola, bilinmeyen eski faktör ve kurtarma kodu kuruluşu açamaz. Genel oturum, isteğe bağlı kuruluşlar ve API belirteçleri mevcut davranışı korur.
 
+### P7-T05s — Kuruluş doğrulamasını mevcut hesapla yeniden başlat
+- [ ] Durum
+- Bağımlılık: P7-T05r
+- Referans: §2.2, 07 API, ADR 0895
+- Dosyalar: kuruluş seçimi, giriş görünümü, i18n ve Chromium testleri
+- Kabul kriterleri: Kuruluş MFA kuralı reddederse giriş bağlantısı aynı kuruluşu ve yönetim hedefini korur. Genel oturum açıkken açıkça istenen yeniden giriş görünür. Yerel giriş, geçiş anahtarı ve iş hesabı mevcut sağlayıcı yeteneklerine göre sunulur. Güvenlik ayarları genel hesaptan açılabilir.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [ ] Durum
 - Bağımlılık: Faz 6

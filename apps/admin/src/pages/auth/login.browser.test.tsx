@@ -103,3 +103,18 @@ test('continues directly to work account providers without requesting a password
     await expect.element(page.getByRole('link', { name: 'Back to overview' })).toHaveAttribute('href', '/admin/')
   } finally { dispose() }
 })
+
+test('offers another sign-in method and the security page from the verification view', async () => {
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async input => {
+    if (input === '/api/v1/auth/providers') return Response.json({ providers: ['password', 'magic-link'] })
+    return Response.json({ providers: [] })
+  }))
+  const dispose = mount('/admin/login?verify=1&tenant=example-org&returnTo=%2Fadmin%2Ftasks')
+  try {
+    await expect.element(page.getByRole('heading', { name: 'Verify and sign in' })).toBeVisible()
+    await expect.element(page.getByLabelText(/^Password\b/u)).toBeVisible()
+    await expect.element(page.getByRole('link', { name: 'Account security' })).toHaveAttribute('href', '/admin/account/security')
+    await expect.element(page.getByRole('link', { name: 'Sign in with an email link' }))
+      .toHaveAttribute('href', '/admin/login?tenant=example-org&verify=1&mode=magic&returnTo=%2Fadmin%2Ftasks')
+  } finally { dispose() }
+})

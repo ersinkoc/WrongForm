@@ -18,6 +18,7 @@ export const themesPath = '/admin/settings/themes'
 export const domainsPath = '/admin/settings/domains'
 export const datasetsPath = '/admin/settings/datasets'
 export const scriptsPath = '/admin/settings/scripts'
+export const accountSecurityPath = '/admin/account/security'
 export const formDetailsPattern = `${formsPath}/:formId`
 export const formInboxPattern = `${formDetailsPattern}/submissions`
 export const formDocumentsPattern = `${formDetailsPattern}/documents`
@@ -95,6 +96,26 @@ export function workAccountTenant(url: URL) {
   if (target === platformHomePath || target.startsWith(platformHomePath + '/')) return ''
   const work = url.searchParams.get('mode') === 'work' || url.searchParams.get('oidcError') === '1' || url.searchParams.get('samlError') === '1'
   return work && /^[a-z0-9][a-z0-9-]{1,47}$/u.test(tenant) ? tenant : ''
+}
+
+export function verificationSignIn(url: URL): boolean {
+  const tenant = url.searchParams.get('tenant') ?? ''
+  const target = new URL(afterLogin(url), url.origin).pathname
+  return url.searchParams.get('verify') === '1' && /^[a-z0-9][a-z0-9-]{1,47}$/u.test(tenant) &&
+    target !== platformHomePath && !target.startsWith(platformHomePath + '/')
+}
+
+export function tenantSignInContinuation(code: string | undefined, member: { readonly tenantId: string; readonly tenantSlug: string }, returnTo: string) {
+  if (code === 'auth.tenant_sso_required') return { method: 'work', href: workAccountLoginPath(member.tenantSlug, returnTo) } as const
+  if (code === 'auth.tenant_mfa_required') {
+    const target = new URL(adminPath(returnTo), window.location.origin)
+    target.searchParams.set('organization', member.tenantId)
+    return {
+      method: 'verification',
+      href: loginPath(target.pathname + target.search + target.hash, { verify: '1', tenant: member.tenantSlug }),
+    } as const
+  }
+  return null
 }
 
 export function afterLogin(url: URL): string {
