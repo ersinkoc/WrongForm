@@ -5,6 +5,7 @@ import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { idempotencyKey, replayCreation } from './creation-requests.js'
 import { page, pagination, paging } from './pagination.js'
+import { scimRoleMayBeAssigned } from '../identity/scim-role-assignment.js'
 import { checkRevision, etagHeader, ifMatch, revisionColumn, versioned } from './record-revision.js'
 import { checkDelegation, tenantManagement } from './tenant-management.js'
 import type { TenantManagementKernel } from './tenant-management.js'
@@ -89,6 +90,14 @@ export function createTenantRoleRoutes({ kernel }: { readonly kernel: TenantMana
       const names = patch.permissions ? [...patch.permissions].sort() : before
       checkDelegation(allowed, names)
       if (name === role.body.name && JSON.stringify(names) === JSON.stringify(before)) return role
+      if (!scimRoleMayBeAssigned(role.body.key, names)) {
+        const [assigned] = await tx.query(`
+          SELECT 1 FROM core.memberships m JOIN core.scim_users s ON s.tenant_id = m.tenant_id AND s.user_id = m.user_id
+          WHERE m.tenant_id = $1 AND m.role_id = $2 AND m.status = 'active'
+            AND s.directory_manages_role AND s.deleted_at IS NULL LIMIT 1
+        `, [tenantId, id])
+        if (assigned) throw new WfError('conflict.scim_role', 'A directory-managed role cannot grant organization administration')
+      }
       const [row] = await tx.query(`
         UPDATE core.roles SET name = $3, permissions = $4 WHERE tenant_id = $1 AND id = $2
           RETURNING ${roleColumns}, ${revisionColumn}

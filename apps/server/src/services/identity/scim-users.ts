@@ -5,6 +5,7 @@ import { keepOwner, revokeMemberAccess } from '../tenancy/member-routes.js'
 import { requireActiveTenant } from '../tenancy/tenant-management.js'
 import { requireMemberCapacity } from '../tenancy/tenant-usage.js'
 import { ownsVerifiedEmailDomain } from './federated-account.js'
+import { scimViewerRole, synchronizeScimMembershipRoles } from './scim-role-assignment.js'
 import { scimPageQuery, scimTotalCount } from './scim-page-query.js'
 
 export const scimUserId = v.string().regex(/^scu_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -24,24 +25,17 @@ const item = v.strictObject({
 })
 const managedRow = item.extend({
   userId: accountId, membershipId: v.string(), status: v.enum(['active', 'removed', 'invited']),
-  roleId: v.string(), key: v.string(), isSystem: v.boolean(), deletedAt: v.date().nullable(),
+  directoryManagesRole: v.boolean(), roleArchived: v.boolean(), roleId: v.string(), key: v.string(), isSystem: v.boolean(), deletedAt: v.date().nullable(),
 })
 const columns = `s.id, s.user_name::text AS "userName", s.display_name AS "displayName", s.external_id AS "externalId",
   (m.status = 'active' AND r.archived_at IS NULL) AS active, s.created_at AS "createdAt", s.updated_at AS "updatedAt"`
 const membership = `FROM core.scim_users s JOIN core.memberships m ON m.tenant_id = s.tenant_id AND m.user_id = s.user_id
   JOIN core.roles r ON r.tenant_id = m.tenant_id AND r.id = m.role_id`
 const selectManaged = `SELECT ${columns}, s.user_id AS "userId", m.id AS "membershipId", m.status, m.role_id AS "roleId",
-  r.key, r.is_system AS "isSystem", s.deleted_at AS "deletedAt" ${membership}`
+  r.key, r.is_system AS "isSystem", s.directory_manages_role AS "directoryManagesRole",
+  (r.archived_at IS NOT NULL) AS "roleArchived", s.deleted_at AS "deletedAt" ${membership}`
 
 type Scope = v.infer<typeof scopeSchema>
-
-async function viewerRole(tx: SqlExecutor, tenantId: string) {
-  const [role] = await tx.query(`
-    SELECT id FROM core.roles WHERE tenant_id = $1 AND key = 'viewer' AND is_system AND archived_at IS NULL FOR SHARE
-  `, [tenantId])
-  if (typeof role?.id !== 'string') throw new WfError('conflict.scim_role', 'The organization viewer role is unavailable')
-  return role.id
-}
 
 async function requireVerifiedDomain(tx: SqlExecutor, tenantId: string, userName: string) {
   if (!await ownsVerifiedEmailDomain(tx, tenantId, userName)) throw new WfError('auth.forbidden', 'The directory email domain is unavailable')
@@ -88,7 +82,7 @@ async function changeAccess(tx: SqlExecutor, tenantId: string, row: v.infer<type
   if (active && !row.active) {
     await requireVerifiedDomain(tx, tenantId, row.userName)
     await requireMemberCapacity(tx, tenantId, 'reserved', row.membershipId)
-    const roleId = await viewerRole(tx, tenantId)
+    const roleId = row.directoryManagesRole || row.roleArchived ? await scimViewerRole(tx, tenantId) : row.roleId
     await tx.query(`UPDATE core.memberships SET status = 'active', role_id = $3
       WHERE tenant_id = $1 AND id = $2`, [tenantId, row.membershipId, roleId])
   }
@@ -117,6 +111,7 @@ export async function addScimUser(tx: SqlExecutor, scope: Scope, input: v.infer<
     await changeAccess(tx, tenantId, row, active)
     await tx.query(`UPDATE core.scim_users SET deleted_at = NULL, display_name = $3, external_id = $4, updated_at = statement_timestamp()
       WHERE tenant_id = $1 AND id = $2`, [tenantId, row.id, displayName, externalId])
+    if (active) await synchronizeScimMembershipRoles(tx, tenantId, [row.id])
     await audit(tx, scope, row.id, 'scim.user_restored')
     return readScimUser(tx, tenantId, row.id)
   }
@@ -131,7 +126,7 @@ export async function addScimUser(tx: SqlExecutor, scope: Scope, input: v.infer<
   const [existing] = await tx.query(`SELECT id FROM core.memberships WHERE tenant_id = $1 AND user_id = $2 FOR UPDATE`, [tenantId, userId])
   if (existing) throw new WfError('conflict.scim_membership', 'The organization membership is already managed')
   if (active) await requireMemberCapacity(tx, tenantId, 'reserved')
-  const roleId = await viewerRole(tx, tenantId)
+  const roleId = await scimViewerRole(tx, tenantId)
   await tx.query(`INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES ($1,$2,$3,$4,$5)`,
     [newId('mem'), tenantId, userId, roleId, active ? 'active' : 'removed'])
   await tx.query(`INSERT INTO core.scim_users (id,tenant_id,user_id,user_name,display_name,external_id) VALUES ($1,$2,$3,$4,$5,$6)`,
@@ -160,6 +155,7 @@ export async function changeScimUser(tx: SqlExecutor, scope: Scope, rawId: strin
   await tx.query(`UPDATE core.scim_users SET display_name = $3, external_id = $4, updated_at = statement_timestamp(),
     deleted_at = CASE WHEN $5::boolean THEN statement_timestamp() ELSE NULL END WHERE tenant_id = $1 AND id = $2`,
   [tenantId, id, displayName, externalId, close])
+  if (patch.active && !close) await synchronizeScimMembershipRoles(tx, tenantId, [id])
   await audit(tx, scope, id, close ? 'scim.user_removed' : 'scim.user_updated')
   return { id, resource: close ? null : await readScimUser(tx, tenantId, id) }
 }

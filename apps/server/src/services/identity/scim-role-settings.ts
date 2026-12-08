@@ -7,6 +7,7 @@ import { checkRevision, etagHeader, ifMatch, recordTag, revisionColumn } from '.
 import { tenantManagement } from '../tenancy/tenant-management.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
 import { validateFederatedMapping } from './federated-provider-settings.js'
+import { synchronizeScimMembershipRoles } from './scim-role-assignment.js'
 
 const path = '/api/v1/tenant/scim-role-mapping'
 const noStore = { 'Cache-Control': 'no-store' }
@@ -61,6 +62,7 @@ export function createScimRoleSettingsRoutes(kernel: TenantManagementKernel): re
         RETURNING ${columns}
       `, [tenantId, JSON.stringify(input.rules)])
       if (!updated) return versioned(tenantId, current)
+      await synchronizeScimMembershipRoles(tx, tenantId)
       await appendAudit(tx, {
         tenantId, actor: { type: scope.actor.kind, id: scope.actor.id }, action: 'scim.role_mapping_updated',
         subject: { type: 'tenant', id: tenantId }, data: { ruleCount: input.rules.length },

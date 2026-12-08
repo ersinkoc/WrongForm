@@ -137,6 +137,8 @@ SAML sağlayıcısının kaydı etkin imza sertifikalarını, HTTPS giriş adres
 
 SAML oturumunda `primary_method = 'saml'`, kuruluş, sağlayıcı kaydı ve sağlayıcı revizyonu birlikte bulunur. Oturum kapsamı OIDC ile aynı kuruluş ve etkin üyelik sınırlarını kullanır. Sağlayıcı sürümü veya etkinliği değiştiğinde oturum doğrulaması başarısız olur. Bkz. [ADR 0843](../adr/0843-tenant-bound-saml-sessions.md).
 
+SCIM kullanıcı kaydındaki `directory_manages_role` etkin dizin üyeliğinin rolünü kimin belirlediğini saklar. Eski özel rol atamaları yönetim sahipliğinde kalır. Normal üye yönetiminde farklı rol seçimi dizin atamasını kapatır. Bkz. [ADR 0875](../adr/0875-scim-membership-role-sync.md).
+
 SCIM hizmet belirteci kuruluş kimliği, isim, ön ek, belirteç özeti, oluşturma aktörü, son kullanım, son geçerlilik ve iptal zamanlarını saklar. Belirtecin ham değeri kalıcı kayda yazılmaz. Yönetim oturumu ve normal API anahtarı ile aynı sayılmaz. Bkz. [ADR 0849](../adr/0849-scim-organization-credentials.md).
 
 `core.scim_users` ayrı `scu_` kaynak kimliğini kuruluşun `(tenant_id, user_id)` üyeliğine bağlar. `user_name` doğrulanmış kuruluş e-posta adresinin dizin kopyasıdır. Dış kimlik verilirse kuruluşta tekildir. Görünür etkinlik üyelik durumundan hesaplanır. `deleted_at` kaynak erişimini kapatır ve kimlik bağını korur. Bkz. [ADR 0856](../adr/0856-scim-user-storage.md).

@@ -1,5 +1,5 @@
 import { createIdentitySessions, createWrongformKernel, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createScimRoleSettingsRoutes, createSessionAuthenticator } from '@wrongform/server'
+import { changeScimGroup, createHttpApp, createScimRoleSettingsRoutes, createSessionAuthenticator, createTenantMemberRoutes, createTenantRoleRoutes } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -16,7 +16,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('saves only delegated d
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-        routes: createScimRoleSettingsRoutes(kernel),
+        routes: [...createScimRoleSettingsRoutes(kernel), ...createTenantMemberRoutes({ kernel }), ...createTenantRoleRoutes({ kernel })],
       })
       const url = 'https://forms.example.test/api/v1/tenant/scim-role-mapping'
       const get = () => app.fetch(new Request(url, { headers: { cookie } }))
@@ -25,19 +25,50 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('saves only delegated d
         body: JSON.stringify(value),
       }))
       expect((await get()).status).toBe(403)
-      await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'tenant:manage') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      await pool.query("UPDATE core.roles SET permissions = permissions || ARRAY['tenant:manage', 'members:manage', 'roles:manage'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      const viewer = newId('rol')
+      const builder = newId('rol')
+      const reviewer = newId('rol')
       await pool.query(`
-        INSERT INTO core.roles (id,tenant_id,key,name,permissions) VALUES
-          ($1,$5,'viewer','Viewer',ARRAY['forms:read']), ($2,$5,'builder','Builder',ARRAY['forms:read','forms:edit']),
-          ($3,$5,'restricted','Restricted',ARRAY['workspace:manage']), ($4,$5,'identity-admin','Identity admin',ARRAY['tenant:manage'])
-      `, [newId('rol'), newId('rol'), newId('rol'), newId('rol'), tenantId])
+        INSERT INTO core.roles (id,tenant_id,key,name,permissions,is_system) VALUES
+          ($1,$5,'viewer','Viewer',ARRAY['forms:read'],true), ($2,$5,'builder','Builder',ARRAY['forms:read','forms:edit'],false),
+          ($3,$5,'restricted','Restricted',ARRAY['workspace:manage'],false),
+          ($4,$5,'identity-admin','Identity admin',ARRAY['tenant:manage'],false),
+          ($6,$5,'reviewer','Reviewer',ARRAY['forms:read'],false)
+      `, [viewer, builder, newId('rol'), newId('rol'), tenantId, reviewer])
       const group = newId('scg')
       const externalGroup = newId('scg')
+      const secondGroup = newId('scg')
       const otherTenant = newId('tnt')
       await pool.query("INSERT INTO core.tenants (id,slug,name,status,plan_id) VALUES ($1,'other-directory','Other directory','active','realtime-test')", [otherTenant])
       await pool.query(`
-        INSERT INTO core.scim_groups (id,tenant_id,display_name) VALUES ($1,$3,'Builders'), ($2,$4,'External')
-      `, [group, externalGroup, tenantId, otherTenant])
+        INSERT INTO core.scim_groups (id,tenant_id,display_name) VALUES ($1,$3,'Builders'), ($2,$4,'External'), ($5,$3,'Reviewers')
+      `, [group, externalGroup, tenantId, otherTenant, secondGroup])
+      const account = newId('usr')
+      const membership = newId('mem')
+      const directoryUser = newId('scu')
+      await pool.query("INSERT INTO core.users (id,email,name) VALUES ($1,'directory@example.test','Directory member')", [account])
+      await pool.query(`INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES ($1,$2,$3,$4,'active')`,
+        [membership, tenantId, account, viewer])
+      await pool.query(`INSERT INTO core.scim_users (id,tenant_id,user_id,user_name) VALUES ($1,$2,$3,'directory@example.test')`,
+        [directoryUser, tenantId, account])
+      const credentialId = newId('sct')
+      const changeGroup = (operation: 'add' | 'remove', target = group) => database.withPlatform('identity', tx => changeScimGroup(tx,
+        { tenantId, credentialId }, target, { members: [{ operation, ids: [directoryUser] }] }))
+      const currentRole = async () => (await pool.query('SELECT role_id FROM core.memberships WHERE tenant_id = $1 AND id = $2',
+        [tenantId, membership]))[0]?.role_id
+      const patchResource = async (path: string, value: object) => {
+        const target = new URL(path, url)
+        const found = await app.fetch(new Request(target, { headers: { cookie } }))
+        const etag = found.headers.get('etag') ?? expect.unreachable('Expected a resource revision')
+        return app.fetch(new Request(target, {
+          method: 'PATCH', headers: { cookie, 'if-match': etag, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' },
+          body: JSON.stringify(value),
+        }))
+      }
+      await changeGroup('add', secondGroup)
+      await changeGroup('add')
+      expect(await currentRole()).toBe(viewer)
       const initial = await get()
       expect(await initial.json()).toEqual({ rules: [] })
       const initialTag = initial.headers.get('etag') ?? expect.unreachable('Expected an ETag')
@@ -46,7 +77,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('saves only delegated d
       expect((await write({ rules: [{ equals: group, roleKey: 'restricted' }] }, initialTag)).status).toBe(403)
       expect((await write({ rules: [{ equals: group, roleKey: 'identity-admin' }] }, initialTag)).status).toBe(422)
 
-      const mapping = { rules: [{ equals: group, roleKey: 'builder' }] }
+      const mapping = { rules: [{ equals: group, roleKey: 'builder' }, { equals: secondGroup, roleKey: 'reviewer' }] }
       const accepted = await write(mapping, initialTag)
       expect(accepted.status, await accepted.clone().text()).toBe(200)
       expect(await accepted.json()).toEqual(mapping)
@@ -56,8 +87,22 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('saves only delegated d
       expect((await write({ rules: [] }, initialTag)).status).toBe(409)
       await pool.query("UPDATE core.scim_groups SET display_name = 'Renamed' WHERE tenant_id = $1 AND id = $2", [tenantId, group])
       expect(await (await get()).json()).toEqual(mapping)
+      expect(await currentRole()).toBe(builder)
+      const administrative = await patchResource('/api/v1/roles/' + builder, { permissions: ['forms:read', 'members:manage'] })
+      expect(administrative.status).toBe(409)
+      await changeGroup('remove')
+      expect(await currentRole()).toBe(reviewer)
+      await changeGroup('remove', secondGroup)
+      expect(await currentRole()).toBe(viewer)
+      await changeGroup('add')
+      expect(await currentRole()).toBe(builder)
+      const manual = await patchResource('/api/v1/members/' + membership, { roleId: viewer })
+      expect(manual.status, await manual.clone().text()).toBe(200)
+      await changeGroup('remove')
+      await changeGroup('add')
+      expect(await currentRole()).toBe(viewer)
       const audit = await pool.query("SELECT action, data FROM core.audit_log WHERE tenant_id = $1 AND action = 'scim.role_mapping_updated'", [tenantId])
-      expect(audit).toEqual([{ action: 'scim.role_mapping_updated', data: { ruleCount: 1 } }])
+      expect(audit).toEqual([{ action: 'scim.role_mapping_updated', data: { ruleCount: 2 } }])
     } finally { await kernel.stop() }
   })
 })

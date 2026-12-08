@@ -2,6 +2,7 @@ import { v } from '@oxog/vld'
 import { createInvitationToken, invitationDigest, WfError } from '@wrongform/kernel'
 import type { OutboxTransaction, SecretKeyRing, SqlExecutor } from '@wrongform/kernel'
 import type { invitationSchema } from '../../api/schemas/tenant-invitations.js'
+import { releaseScimRoleControl } from '../identity/scim-role-assignment.js'
 
 const invitationState = v.strictObject({
   userId: v.string(), email: v.string(), locale: v.string(), roleKey: v.string(),
@@ -56,5 +57,6 @@ export async function writeMemberInvitation(tx: OutboxTransaction, secretKeys: S
   `, [id, tenantId, userId, roleId, invitationDigest(token, email), invitedBy,
     { eventId: event.id, keyVersion, ciphertext: Buffer.from(ciphertext).toString('base64url') }])
   if (!row) throw new WfError('conflict.member_active', 'The user is already an active member')
+  await releaseScimRoleControl(tx, tenantId, userId)
   return { id, roleId, status: 'invited', expiresAt: v.date().parse(row.invite_expires_at).toISOString() }
 }

@@ -3,6 +3,7 @@ import { appendAudit, newId, scimCredentialId, tenantIdSchema, WfError } from '@
 import type { SqlExecutor } from '@wrongform/kernel'
 import { requireActiveTenant } from '../tenancy/tenant-management.js'
 import { scimPageQuery, scimTotalCount } from './scim-page-query.js'
+import { synchronizeScimMembershipRoles } from './scim-role-assignment.js'
 import { scimUserId } from './scim-users.js'
 
 export const scimGroupId = v.string().regex(/^scg_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -108,6 +109,7 @@ export async function addScimGroup(tx: SqlExecutor, principal: Scope, input: v.i
     await tx.query(`INSERT INTO core.scim_groups (id,tenant_id,display_name,external_id) VALUES ($1,$2,$3,$4)`, [id, tenantId, displayName, externalId])
   }
   await changeGroupMembers(tx, tenantId, id, [{ operation: 'replace', ids: users }])
+  await synchronizeScimMembershipRoles(tx, tenantId, users)
   await audit(tx, principal, id, previous ? 'scim.group_restored' : 'scim.group_created')
   return readScimGroup(tx, tenantId, id)
 }
@@ -126,6 +128,10 @@ export async function changeScimGroup(tx: SqlExecutor, principal: Scope, rawId: 
   await tx.query(`UPDATE core.scim_groups SET display_name = $3, external_id = $4, updated_at = statement_timestamp(),
     deleted_at = CASE WHEN $5::boolean THEN statement_timestamp() ELSE NULL END WHERE tenant_id = $1 AND id = $2`,
   [tenantId, id, displayName, externalId, close])
+  const resource = close ? null : await readScimGroup(tx, tenantId, id)
+  if (close || patch.members?.length) {
+    await synchronizeScimMembershipRoles(tx, tenantId, [...new Set([...existing.members, ...(resource?.members ?? [])])])
+  }
   await audit(tx, principal, id, close ? 'scim.group_removed' : 'scim.group_updated')
-  return { id, resource: close ? null : await readScimGroup(tx, tenantId, id) }
+  return { id, resource }
 }

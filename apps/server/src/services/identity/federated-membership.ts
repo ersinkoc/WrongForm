@@ -56,7 +56,12 @@ export async function applyFederatedMembership(tx: OutboxTransaction, tenantId: 
   `, [tenantId, userId])
   const membership = present && memberRow.parse(present)
   if (membership && (membership.status !== 'active' || membership.archived)) unavailable()
-  if (membership && !mapping.syncOnLogin) return { membershipId: membership.id, roleId: membership.roleId }
+  if (membership) {
+    const [directory] = await tx.query(`
+      SELECT id FROM core.scim_users WHERE tenant_id = $1 AND user_id = $2 AND deleted_at IS NULL
+    `, [tenantId, userId])
+    if (directory || !mapping.syncOnLogin) return { membershipId: membership.id, roleId: membership.roleId }
+  }
   const [candidate] = await tx.query('SELECT id, key FROM core.roles WHERE tenant_id = $1 AND key = $2 AND archived_at IS NULL FOR SHARE',
     [tenantId, assignment.roleKey])
   if (!candidate) unavailable()

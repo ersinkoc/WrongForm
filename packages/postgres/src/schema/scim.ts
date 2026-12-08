@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { bigint, check, foreignKey, index, jsonb, primaryKey, text, unique } from 'drizzle-orm/pg-core'
+import { bigint, boolean, check, foreignKey, index, jsonb, primaryKey, text, unique } from 'drizzle-orm/pg-core'
 import { citext, core, tenantPolicy, timestamptz } from './common.js'
 import { memberships, tenants } from './identity.js'
 
@@ -38,6 +38,7 @@ export const scimUsers = core.table('scim_users', {
   createdAt: timestamptz('created_at').notNull().default(sql`statement_timestamp()`),
   updatedAt: timestamptz('updated_at').notNull().default(sql`statement_timestamp()`),
   deletedAt: timestamptz('deleted_at'),
+  directoryManagesRole: boolean('directory_manages_role').notNull().default(true),
 }, table => [
   check('scim_users_id_check', sql`${table.id} ~ '^scu_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('scim_users_user_name_check',

@@ -3,11 +3,7 @@ import { WfError } from '@wrongform/kernel'
 import type { FederatedRoleMapping, SqlExecutor } from '@wrongform/kernel'
 import { checkDelegation } from '../tenancy/tenant-management.js'
 
-const organizationControl = new Set(['tenant:manage', 'members:manage', 'roles:manage', 'apikeys:manage'])
-
-export function scimRoleMayBeAssigned(key: string, permissions: readonly string[]) {
-  return key !== 'owner' && permissions.every(permission => !organizationControl.has(permission))
-}
+import { scimRoleMayBeAssigned } from './scim-role-assignment.js'
 
 export async function validateFederatedMapping(tx: SqlExecutor, tenantId: string, allowed: ReadonlySet<string>, mapping: FederatedRoleMapping,
   protocol: 'oidc' | 'saml' | 'scim') {

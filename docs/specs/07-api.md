@@ -190,6 +190,8 @@ OIDC ve SAML, ağ listesini kuruluş giriş başlangıcında ve oturum sağlanı
 
 `GET /api/v1/tenant/scim-role-mapping` kuruluşun sıralı dizin eşleme kurallarını ve ETag'ini döndürür. `PUT` güncel `If-Match` ile kuralları değiştirir. Eşleme sabit grup kimliği, yerel rol ve isteğe bağlı çalışma alanı izinlerini kullanır. Bkz. [ADR 0871](../adr/0871-scim-role-mapping-settings.md).
 
+Dizinle yönetilen etkin üyelikte ilk eşleşen etkin SCIM grubu yerel rolü belirler. Grup üyeliği veya kurallar değiştiğinde rol aynı işlemde güncellenir. Uygulanabilir kural yoksa sistem görüntüleyici rolü kullanılır. Yönetimden açıkça başka rol atanınca üyeliğin rolünü yönetici devralır. Bkz. [ADR 0875](../adr/0875-scim-membership-role-sync.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

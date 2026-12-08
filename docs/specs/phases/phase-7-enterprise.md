@@ -403,6 +403,13 @@ core.legal_holds (
 - Dosyalar: kuruluş eşleme ayarı, migration, Drizzle şeması ve PostgreSQL testi
 - Kabul kriterleri: Yalnız etkin aynı kuruluş grubu ve devredilebilir rol eşlenir. Kuruluş güvenliği, üye, rol ve anahtar yönetimi yetkileri dış dizin atamasına açılmaz. Yazım güncel ETag ister.
 
+### P7-T03q — Dizin grubunu kuruluş üyeliğinin rolüne uygula
+- [x] Durum
+- Bağımlılık: P7-T03o, P7-T03p
+- Referans: §2.1, 03 kimlik modeli, 07 API, ADR 0875
+- Dosyalar: SCIM rol ataması, üye/rol yönetimi, federasyon üyeliği, migration ve PostgreSQL testi
+- Kabul kriterleri: İlk etkin grup kuralı rolü belirler. Grup veya kural değiştiğinde rol aynı işlemde güncellenir. Eşleşme bitince yerel görüntüleyici rolüne dönülür. Elle atanmış rol korunur. İdari izinler dizin atamasına sonradan eklenemez.
+
 ### P7-T04 — `auth-passkey`
 - [x] Durum
 - Bağımlılık: Faz 6

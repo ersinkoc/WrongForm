@@ -4,6 +4,7 @@ import type { SqlExecutor } from '@wrongform/kernel'
 import { memberIdSchema, memberSchema, membersPageSchema, updateMemberSchema } from '../../api/schemas/tenant-members.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
+import { releaseScimRoleControl } from '../identity/scim-role-assignment.js'
 import { page, pagination, paging } from './pagination.js'
 import { checkRevision, etagHeader, ifMatch, revisionColumn, versioned } from './record-revision.js'
 import { checkDelegation, tenantManagement } from './tenant-management.js'
@@ -106,6 +107,7 @@ export function createTenantMemberRoutes({ kernel }: { readonly kernel: TenantMa
       const after = await checkMemberRole(tx, tenantId, roleId, allowed)
       await keepOwner(tx, tenantId, member.body, before)
       await tx.query('UPDATE core.memberships SET role_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, id, roleId])
+      await releaseScimRoleControl(tx, tenantId, member.body.userId)
       await tx.emit('member.updated', { userId: member.body.userId, roleKey: after.key }, { subject: { type: 'membership', id } })
       return loadMember(tx, tenantId, id)
     })

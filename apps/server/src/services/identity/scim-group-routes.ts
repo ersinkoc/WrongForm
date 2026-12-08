@@ -24,6 +24,8 @@ function groupError(error: unknown) {
       return scimProblem(400, error.message, 'invalidValue')
     case 'conflict.scim_group_key':
       return scimProblem(409, error.message, 'uniqueness')
+    case 'conflict.scim_role':
+      return scimProblem(409, 'The organization viewer role is unavailable')
     default:
       throw error
   }
