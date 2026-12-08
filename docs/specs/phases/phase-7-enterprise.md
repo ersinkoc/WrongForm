@@ -202,6 +202,13 @@ core.legal_holds (
 - Dosyalar: yanıt hassas alan projeksiyonu ve birim testleri
 - Kabul kriterleri: Hassas alanlar düz metin nesnesinden çıkar. İç içe tekrarlar ve tanımsız eski değerler güvenli biçimde ayrılır. Yetkili birleştirme yanıtı özgün sırayla üretir.
 
+### P7-T06d — Yanıtın korumalı saklama biçimini doğrula
+- [x] Durum
+- Bağımlılık: P7-T06b, P7-T06c
+- Referans: §2.3 ve ADR 0805
+- Dosyalar: yanıt değer deposu ve PostgreSQL bütünleşme testi
+- Kabul kriterleri: Hassas alanı olan yanıtın açık ve şifreli parçaları aynı veritabanı işleminde yazılabilir. Olay projeksiyonu işaret taşır. Geri alma veya kuruluş ve yanıt kimliği uyuşmazlığı hassas değeri açamaz.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06

@@ -66,6 +66,22 @@ function merge(scope: Scope, plain: FormValues, sensitive: FormValues): FormValu
   return Object.fromEntries(output)
 }
 
+function mask(scope: Scope, sensitive: FormValues): FormValues {
+  return Object.fromEntries(Object.entries(sensitive).map(([key, value]) => {
+    const field = scope.get(key)
+    if (typeof field === 'object') {
+      const items = rows.safeParse(value)
+      if (items.success) return [key, items.data.map(row => mask(field.children, row))]
+    }
+    return [key, '[encrypted]']
+  }))
+}
+
+export function protectedResponseEventValues(schema: FormSchema, plain: FormValues, sensitive: FormValues): FormValues {
+  const scope = scopeFields(schema, schema.pages.flatMap(page => page.children))
+  return merge(scope, plain, mask(scope, sensitive))
+}
+
 export function partitionResponseValues(schema: FormSchema, values: FormValues) {
   return partition(scopeFields(schema, schema.pages.flatMap(page => page.children)), values)
 }
