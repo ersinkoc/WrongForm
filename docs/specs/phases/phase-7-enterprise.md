@@ -1472,6 +1472,13 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Dosyalar: yanıt kopyalama ve doğrulama komutları ile PostgreSQL testi
 - Kabul kriterleri: Yanıt değerleri ve şifreli zarflar kalıcı imleçten veritabanı içinde kopyalanır. Eşzamanlı yazım eski kopya bırakmaz. Salt okunur doğrulama yanıtı, özel kimliği ve varsayılan bölümü karşılaştırır. Çıktı içerik veya kimlik özeti içermez.
 
+### P7-T11hd — Yanıta gelen başvuruları özel kimlik dizininde doğrula
+- [ ] Durum
+- Bağımlılık: P7-T11hc
+- Referans: §2.7, 03 §12, ADR 0945
+- Dosyalar: yanıt başvurusu bakım komutu ile PostgreSQL testi
+- Kabul kriterleri: Beş gelen başvuru ve varsa önceki yanıt olayı tablosu ile ayrılmış varsayılan bölümü kimlik dizinine ayrı ayrı doğrulanır. Mevcut silme kuralı ve kuruluş kapsamı korunur. Başarısız doğrulama tekrar edilebilir. Etkin tablonun mevcut kısıtları korunur.
+
 ### P7-T11i — Webhook teslimatının bölümden bağımsız kimliğini hazırla
 - [x] Durum
 - Bağımlılık: P7-T11a

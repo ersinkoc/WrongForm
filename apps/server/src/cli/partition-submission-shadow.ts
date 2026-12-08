@@ -149,3 +149,9 @@ export async function verifySubmissionShadow(tx: SqlExecutor) {
     ready: state.complete && [defaultPartitionRows, ...Object.values(submissions), ...Object.values(identities)].every(count => count === '0'),
   }
 }
+
+export async function lockCompletedSubmissionCopy(tx: SqlExecutor) {
+  await lockSubmissionPlan(tx)
+  const state = await preparedSubmission(tx, await submissionSource(tx))
+  if (!state?.complete) throw notPrepared()
+}

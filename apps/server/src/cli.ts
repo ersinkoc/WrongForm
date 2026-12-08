@@ -24,6 +24,7 @@ import { backfillOutboxEventKeys } from './cli/partition-outbox-keys.js'
 import { copyOutboxBatch, cutoverOutbox, outboxCutoverComplete, prepareOutboxShadow, verifyOutboxShadow } from './cli/partition-outbox-shadow.js'
 import { backfillSubmissionKeys, partitionSubmissionCursor } from './cli/partition-submission-keys.js'
 import { copySubmissionBatch, prepareSubmissionShadow, verifySubmissionShadow } from './cli/partition-submission-shadow.js'
+import { prepareSubmissionRegistryReference, readSubmissionReferences, validateSubmissionRegistryReference } from './cli/partition-submission-references.js'
 import { backfillWebhookDeliveryKeys, partitionWebhookCursor } from './cli/partition-webhook-keys.js'
 import { copyWebhookBatch, prepareWebhookShadow, verifyWebhookShadow } from './cli/partition-webhook-shadow.js'
 import { rotateResponseKey } from './cli/response-key-rotation.js'
@@ -385,6 +386,24 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       const result = await withDatabase(driver, file,
         pool => platformDatabase(pool).withPlatform('migrations', verifySubmissionShadow),
         error => installationFailure('Could not verify the response partition copy', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('validate-submission-references')
+    .describe('Prepare and validate references to the response identity registry')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .action(async ({ options }) => {
+      const file = connectionOptions.parse(options)['database-url-file']
+      const result = await withDatabase(driver, file, async pool => {
+        const db = platformDatabase(pool)
+        const report = await db.withPlatform('migrations', verifySubmissionShadow)
+        if (!report.ready) throw new WfError('partition.submission_shadow_not_ready', 'Verify the completed response copy before preparing its references')
+        const tables = await db.withPlatform('migrations', readSubmissionReferences)
+        for (const table of tables) {
+          await db.withPlatform('migrations', tx => prepareSubmissionRegistryReference(tx, table))
+          await db.withPlatform('migrations', tx => validateSubmissionRegistryReference(tx, table))
+        }
+        return { validated: tables.length, ready: true }
+      }, error => installationFailure('Could not validate response references', error))
       stdout.write(JSON.stringify(result) + '\n')
     })
   partitions.addCommand('prepare-webhooks')
