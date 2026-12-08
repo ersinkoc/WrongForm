@@ -1408,12 +1408,33 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Dosyalar: denetim kimliği bakım komutu ve PostgreSQL testi
 - Kabul kriterleri: Kimlikler sınırlı işlemlerle kayıt sırasından bağımsız doldurulur. Platform kayıtları ve kaynak olayı olmayan satırlar korunur. Yeniden çalıştırma, denetim ve zincir kaydı eklemez. Çakışan kuruluş, sıra, zaman veya kaynak olayı işlemi geri alır.
 
+### P7-T11gb — Denetim kayıtları için özel aylık kopyayı hazırla
+- [ ] Durum
+- Bağımlılık: P7-T11ga, P7-T11b
+- Referans: §2.4, §2.7, 03 §12, ADR 0935
+- Dosyalar: denetim gölge tablosu hazırlığı, yansıtma migration'ı ve PostgreSQL testi
+- Kabul kriterleri: Yalnız etkin denetim tablosu zincir satırı üretir. Yeni denetim kaydı aynı işlemde gölgeye yansır. Eski kayıtlar için aylar hazırlanır. Gölgeye uygulama erişemez. İkinci hazırlık aynı durumu döndürür.
+
 ### P7-T11h — Yanıtın bölümden bağımsız kimliğini hazırla
 - [ ] Durum
 - Bağımlılık: P7-T11a, P7-T06
 - Referans: §2.7, 03 §12, ADR 0936
 - Dosyalar: çekirdek kimlik migration'ı, Drizzle modeli ve PostgreSQL testi
 - Kabul kriterleri: Yanıt kimliği, kuruluş başvurusu, form numarası ve varsa düzenleme ve takip özetleri tüm aylar için tekildir. Ekleme, ilgili anahtar güncellemeleri ve kaldırma özel dizine işlemsel yansır. İçerik ve teslim bilgisi kimlik tablosuna yazılmaz. Uygulama özel tabloya erişemez.
+
+### P7-T11ha — Geçmiş yanıt kimliklerini küçük gruplarla hazırla
+- [ ] Durum
+- Bağımlılık: P7-T11h
+- Referans: §2.7, 03 §12, ADR 0936
+- Dosyalar: yanıt kimliği bakım komutu ve PostgreSQL testi
+- Kabul kriterleri: İçerik ve dosya okunmadan başvuru, form numarası ve özetler sınırlı işlemlerle doldurulur. Aynı işlem yeniden çalışabilir. Eşzamanlı anahtar değişikliği ve çakışma tutarsız dizin bırakmaz.
+
+### P7-T11i — Webhook teslimatının bölümden bağımsız kimliğini hazırla
+- [ ] Durum
+- Bağımlılık: P7-T11a
+- Referans: §2.7, 03 §12, ADR 0937
+- Dosyalar: çekirdek kimlik migration'ı, Drizzle modeli ve PostgreSQL testi
+- Kabul kriterleri: Teslimat kimliği ve kuruluş başvurusu tüm aylar için tekildir. Aynı uç ve olayın tek özgün teslimatı olur. Yetkili tekrar teslimatları ayrı kimlik alır. Durum veya deneme sayısı güncellemesi dizine yazmaz. Uygulama özel tabloya erişemez.
 
 ### P7-T12 — Read replica
 - [ ] Durum
