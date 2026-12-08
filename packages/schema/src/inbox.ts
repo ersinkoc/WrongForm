@@ -27,7 +27,16 @@ export const submissionQueryFieldSchema = v.strictObject({
 export const submissionListItemSchema = submissionSummarySchema.extend({
   cells: v.record(v.string(), v.unknown()), truncatedColumns: v.array(queryFieldSchema),
 })
+export const inboxWorkflowStatusSchema = v.enum(['running', 'waiting', 'completed', 'cancelled', 'failed'])
+export const inboxWorkflowStepSchema = v.string().regex(/^wfl_[0-9A-HJKMNP-TV-Z]{26}:st_[A-Za-z0-9_]{1,64}$/u)
+const inboxWorkflowOption = v.strictObject({ key: inboxWorkflowStepSchema, name: textSchema, workflow: v.string() })
+export interface WorkflowInboxFilter {
+  readonly status?: v.infer<typeof inboxWorkflowStatusSchema>
+  readonly step?: string
+}
+
 export const submissionsPageSchema = v.strictObject({
+  workflowSteps: v.array(inboxWorkflowOption).exactOptional(),
   items: v.array(submissionListItemSchema), nextCursor: v.string().nullable(), fields: v.array(submissionQueryFieldSchema),
   latestNumber: latestSubmissionNumberSchema,
   form: v.strictObject({

@@ -632,6 +632,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: çalışma ayrıntı rotası, istemci SDK, yanıt kutusu, bütünleşme testi
 - Kabul kriterleri: Yayımlanmış adım adlarıyla tamamlanma ve bekleme zamanı açılır. Başka kuruluş ve çalışma alanındaki çalıştırma okunamaz. Adım girdileri, çıktı verileri ve ham hatalar dönmez.
 
+### P6-T12b — Yanıtları akış durumu ve bekleyen adımla filtrele
+- [x] Durum
+- Bağımlılık: P6-T12a, P6-T09
+- Referans: `phase-3 §2.7` ve ADR 0764
+- Dosyalar: yanıt liste rotası, yönetim SDK ve yanıt kutusu
+- Kabul kriterleri: Etkin kuruluşun aynı formundaki çalıştırmalar durum ve bekleyen adım seçimine uyar. Birlikte seçilen ölçütler aynı çalıştırmada sağlanır. Sonraki sayfa aynı filtreye bağlıdır. Akış yönetim yetkisi olmayan üyeye adım seçenekleri gösterilmez.
+
 ### P6-T13 — Çıkış kapısı E2E senaryosu
 - [ ] Durum
 - Bağımlılık: P6-T01…P6-T12

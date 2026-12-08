@@ -6,3 +6,6 @@ export { aggregateQuerySchema, createAggregateModelQuerySchema } from '@wrongfor
 export type { AggregateQuery } from '@wrongform/schema'
 export { aggregateAnswer, aggregateChartSchema, aggregateTitle, askAggregateInputSchema, askAggregateResponseSchema } from '@wrongform/schema'
 export type { AskAggregateInput, AskAggregateResponse } from '@wrongform/schema'
+
+export { inboxWorkflowStatusSchema, inboxWorkflowStepSchema } from '@wrongform/schema/inbox'
+export type { WorkflowInboxFilter } from '@wrongform/schema/inbox'

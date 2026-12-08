@@ -316,3 +316,45 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
   },
   120_000,
 )
+
+runInPostgres('filters responses by status and waiting step on the same scoped workflow run', async () => {
+  await withInbox(async ({ list, grant, grantWorkspace, pool, tenantId, formId, response }) => {
+    await grant()
+    const matching = [await response(1, {}), await response(2, {})]
+    const splitMatch = await response(3, {})
+    const first = newId('wfl')
+    const second = newId('wfl')
+    const step = 'st_approval'
+    const enteredAt = '2026-03-16T12:15:00Z'
+    for (const [workflow, name] of [[first, 'Purchase review'], [second, 'Travel review']] as const) {
+      const definition = { steps: { [step]: { name: { tr: 'Müdür onayı', en: 'Manager approval' } } } }
+      await pool.query(`INSERT INTO core.workflows (id, tenant_id, form_id, name, draft) VALUES ($1,$2,$3,$4,$5::jsonb)`,
+        [workflow, tenantId, formId, name, definition])
+      await pool.query(`INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by)
+        VALUES ($1,$2,1,$3::jsonb,'fixture')`, [tenantId, workflow, definition])
+    }
+    const waiting = { tokens: [{ stepId: step, status: 'waiting', enteredAt }] }
+    async function run(workflow: string, submission: string, status: string, state: Readonly<Record<string, unknown>>) {
+      await pool.query(`INSERT INTO core.workflow_runs (id, tenant_id, workflow_id, workflow_version, submission_id, trigger_key, status, state)
+        VALUES ($1,$2,$3,1,$4,$4,$5,$6::jsonb)`, [newId('wfr'), tenantId, workflow, submission, status, state])
+    }
+    for (const id of matching) await run(first, id, 'waiting', waiting)
+    await run(first, splitMatch, 'completed', { tokens: [] })
+    await run(second, splitMatch, 'waiting', waiting)
+    const workflowStep = first + ':' + step
+    expect((await list({ workflowStep })).status).toBe(403)
+    expect(await (await list()).json()).not.toHaveProperty('workflowSteps')
+    await grantWorkspace(['workflows:manage'])
+    const firstPage = await list({ workflowStatus: 'waiting', workflowStep, limit: '1' })
+    expect(firstPage.status).toBe(200)
+    const body: unknown = await firstPage.json()
+    expect(body).toMatchObject({ workflowSteps: expect.arrayContaining([{ key: workflowStep,
+      name: { tr: 'Müdür onayı', en: 'Manager approval' }, workflow: 'Purchase review' }]) })
+    const initial = inboxPage.parse(body)
+    const cursor = initial.nextCursor ?? expect.unreachable('Expected another matching response')
+    const next = inboxPage.parse(await (await list({ workflowStatus: 'waiting', workflowStep, cursor })).json())
+    expect([...initial.items, ...next.items].map(item => item.id).sort()).toEqual(matching.sort())
+    expect((await list({ workflowStatus: 'completed', workflowStep, cursor })).status).toBe(422)
+    expect(inboxPage.parse(await (await list({ workflowStatus: 'completed', workflowStep })).json()).items).toEqual([])
+  })
+}, databaseTestTimeoutMs)

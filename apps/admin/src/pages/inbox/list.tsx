@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useResource, useTenantPermissions, useWorkspacePermission } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
+import type { WorkflowInboxFilter } from '@wrongform/sdk'
 import { PageHeading } from '../../page-heading.js'
 import { formDetailsPath, formInboxPattern, formsPath, Link, matchPath, navigate, useRoute } from '../../router.js'
 import { AskPanel } from './ask-panel.js'
@@ -60,6 +61,12 @@ export default function FormInbox() {
     documentBatch={documentBatch} selectBatch={selectBatch} />
 }
 
+const workflowStatuses = {
+  running: 'workflows.runRunning', waiting: 'workflows.runWaiting', completed: 'workflows.runCompleted',
+  cancelled: 'workflows.runCancelled', failed: 'workflows.runFailed',
+} as const
+const workflowStatusKeys = Object.keys(workflowStatuses) as (keyof typeof workflowStatuses)[]
+
 function Inbox({ id, linkedResponseId, closeLinkedResponse, selectedExport, closeExport, documentBatch, selectBatch }: {
   readonly id: string
   readonly linkedResponseId: string | undefined
@@ -75,9 +82,11 @@ function Inbox({ id, linkedResponseId, closeLinkedResponse, selectedExport, clos
   const canAsk = useTenantPermissions().includes('ai:use')
   const canReadForms = useWorkspacePermission('forms:read')
   const [status, setStatus] = useState(allStatuses)
+  const [workflowStatus, setWorkflowStatus] = useState<WorkflowInboxFilter['status']>()
+  const [workflowStep, setWorkflowStep] = useState<{ value: string; label: string }>()
   const [columns, setColumns] = useState<QueryField[]>(defaultColumns)
   const [cursors, setCursors] = useState<(string | null)[]>([null])
-  const [catalog, setCatalog] = useState<Pick<SubmissionsPage, 'fields' | 'form'>>()
+  const [catalog, setCatalog] = useState<Pick<SubmissionsPage, 'fields' | 'form' | 'workflowSteps'>>()
   const canEditResponses = useWorkspacePermission('submissions:edit', catalog?.form.workspaceId)
   const canHideResponses = useWorkspacePermission('submissions:delete', catalog?.form.workspaceId)
   const [removalMessage, setRemovalMessage] = useState('')
@@ -129,9 +138,16 @@ function Inbox({ id, linkedResponseId, closeLinkedResponse, selectedExport, clos
     return advanced ? { and: [quick, advanced] } : quick
   }, [advanced, status])
   const query = useMemo<Query>(() => ({ ...(filter && { filter }), ...(sort && { sort }), columns }), [filter, sort, columns])
+  const workflow = useMemo<WorkflowInboxFilter>(() => ({ ...(workflowStatus && { status: workflowStatus }),
+    ...(workflowStep && { step: workflowStep.value }) }), [workflowStatus, workflowStep])
+  const hasWorkflowFilter = !!(workflow.status || workflow.step)
+  const stepOptions = (catalog?.workflowSteps ?? []).map(({ key, name, workflow }) => ({
+    value: key, label: (name[locale] ?? name[locale.split('-')[0] ?? 'en'] ?? name.en ?? Object.values(name)[0] ?? key) + ' · ' + workflow,
+  })).sort((left, right) => left.label.localeCompare(right.label, locale))
+  if (workflowStep && !stepOptions.some(option => option.value === workflowStep.value)) stepOptions.push(workflowStep)
   const activeView = modified ? undefined : preset?.value.id
   const announce = useCallback((page: SubmissionsPage) => {
-    setCatalog({ fields: page.fields, form: page.form })
+    setCatalog({ fields: page.fields, form: page.form, ...(page.workflowSteps && { workflowSteps: page.workflowSteps }) })
     if (establishBaseline.current) {
       establishBaseline.current = false
       setBaseline(page.latestNumber)
@@ -153,6 +169,8 @@ function Inbox({ id, linkedResponseId, closeLinkedResponse, selectedExport, clos
   }
   function clearFilter() {
     setStatus(allStatuses)
+    setWorkflowStatus(undefined)
+    setWorkflowStep(undefined)
     applyFilter(undefined)
   }
   function applyView(next: Revision<SavedView> | undefined) {
@@ -198,8 +216,8 @@ function Inbox({ id, linkedResponseId, closeLinkedResponse, selectedExport, clos
         <div ref={heading} tabIndex={-1} className={styles.heading}><PageHeading>{t('inbox.title')}</PageHeading></div>
         <div className="flex flex-wrap items-center gap-2">
           {catalog && canAsk && <AskPanel formId={id} />}
-          {catalog && canCreateDocumentBatch && filter && <DocumentBatchAction formId={id} selection={{ filter }} onRequested={selectBatch} />}
-          {catalog && canExport && <ResponseExports key={selectedExport ?? 'response-exports'} formId={id} columns={columns}
+          {catalog && canCreateDocumentBatch && filter && !hasWorkflowFilter && <DocumentBatchAction formId={id} selection={{ filter }} onRequested={selectBatch} />}
+          {catalog && canExport && (!hasWorkflowFilter || selectedExport) && <ResponseExports key={selectedExport ?? 'response-exports'} formId={id} columns={columns}
             {...(filter && { filter })} {...(selectedExport && { selectedExport })} onClose={closeExport} onRequested={watchExport} />}
         </div>
       </div>
@@ -214,6 +232,15 @@ function Inbox({ id, linkedResponseId, closeLinkedResponse, selectedExport, clos
               value: key, label: label[locale] || Object.values(label)[0] || key,
             }))]} />}</Field>
         </div>
+        {catalog && canManageWorkflows && <div className="flex flex-1 flex-wrap items-end gap-3">
+          <Field label={t('inbox.workflowStatus')} className="w-full max-w-48">{control => <Select triggerProps={control}
+            value={workflowStatus ?? 'all'} options={[{ value: 'all', label: t('inbox.all') },
+              ...workflowStatusKeys.map(value => ({ value, label: t(workflowStatuses[value]) }))]}
+            onValueChange={value => { setWorkflowStatus(workflowStatusKeys.find(status => status === value)); setCursors([null]) }} />}</Field>
+          {stepOptions.length > 0 && <Field label={t('inbox.waitingWorkflowStep')} className="w-full max-w-64">{control => <Select triggerProps={control}
+            value={workflowStep?.value ?? 'all'} options={[{ value: 'all', label: t('inbox.anyWaitingStep') }, ...stepOptions]}
+            onValueChange={value => { setWorkflowStep(stepOptions.find(option => option.value === value)); setCursors([null]) }} />}</Field>}
+        </div>}
         {catalog && <div className="flex flex-wrap items-center gap-2">
           <FilterDialog fields={catalog.fields} filter={advanced} label={label} onApply={applyFilter} />
           <SortMenu fields={catalog.fields} sort={sort} onChange={value => { setSort(value); changeQuery() }} />
@@ -233,11 +260,11 @@ function Inbox({ id, linkedResponseId, closeLinkedResponse, selectedExport, clos
       {views.kind === 'error' && <RequestError error={views.error} />}
       <RequestError error={selection.error} />
       {removalMessage && <p className="m-0 rounded-lg bg-(--wf-color-primary)/5 px-3 py-2 text-sm" role="status">{removalMessage}</p>}
-      <ResponsePage key={JSON.stringify([query, cursor, activeView, refreshVersion])} id={id} query={query} cursor={cursor} columns={columns}
+      <ResponsePage key={JSON.stringify([query, workflow, cursor, activeView, refreshVersion])} id={id} query={query} workflow={workflow} cursor={cursor} columns={columns}
         savedViewId={activeView} onLoaded={announce} onOpen={open} pluginActions={bulkActions} onExportRequested={watchExport} onDocumentBatch={selectBatch}
         onRestoreFocus={() => heading.current?.focus()}
         onPrevious={cursors.length > 1 ? () => setCursors(current => current.slice(0, -1)) : undefined}
-        onNext={next => setCursors(current => [...current, next])} onClear={filter ? clearFilter : undefined} />
+        onNext={next => setCursors(current => [...current, next])} onClear={filter || hasWorkflowFilter ? clearFilter : undefined} />
     </div>
     <ExportNotices formId={id} exportIds={watchedExports} onDismiss={dismissExport} />
     <NewResponses count={newResponses} refreshing={refreshing} onRefresh={refreshResponses} />
@@ -324,9 +351,10 @@ function ColumnMenu({ fields, columns, onChange }: {
 
 type OpenRow = (item: SubmissionListItem, trigger: HTMLButtonElement) => void
 
-function ResponsePage({ id, query, cursor, columns, savedViewId, onLoaded, onOpen, onPrevious, onNext, onClear, onRestoreFocus, pluginActions, onExportRequested, onDocumentBatch }: {
+function ResponsePage({ id, query, workflow, cursor, columns, savedViewId, onLoaded, onOpen, onPrevious, onNext, onClear, onRestoreFocus, pluginActions, onExportRequested, onDocumentBatch }: {
   readonly id: string
   readonly query: Query
+  readonly workflow: WorkflowInboxFilter
   readonly cursor: string | null
   readonly savedViewId: string | undefined
   readonly columns: readonly QueryField[]
@@ -343,7 +371,7 @@ function ResponsePage({ id, query, cursor, columns, savedViewId, onLoaded, onOpe
   const { t, locale } = useMessages()
   const client = useApi()
   const label = useFieldLabel()
-  const load = useCallback((signal: AbortSignal) => client.submissions(id, query, cursor, signal, savedViewId), [client, id, query, cursor, savedViewId])
+  const load = useCallback((signal: AbortSignal) => client.submissions(id, { ...query, workflow }, cursor, signal, savedViewId), [client, id, query, workflow, cursor, savedViewId])
   const [state, reload] = useResource(load)
   const page = state.kind === 'ready' ? state.value : undefined
   const canEdit = useWorkspacePermission('submissions:edit', page?.form.workspaceId)

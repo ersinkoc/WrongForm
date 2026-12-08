@@ -335,6 +335,25 @@ try {
     }, { timeout: 15_000 }).toBe(1)
     step = 'open the assigned response from the organization task inbox'
     await page.getByRole('button', { name: 'Close', exact: true }).click()
+    step = 'filter responses by an actual waiting step'
+    await page.reload()
+    const workflowStatus = page.getByRole('combobox', { name: 'Workflow status', exact: true })
+    const waitingStep = page.getByRole('combobox', { name: 'Waiting step', exact: true })
+    const responseRow = page.getByRole('button', { name: 'Response ' + receipt.number, exact: true })
+    await workflowStatus.click()
+    await page.getByRole('option', { name: 'Waiting', exact: true }).click()
+    await waitingStep.click()
+    await page.getByRole('option', { name: 'Approve request · Team approval', exact: true }).click()
+    await expect(responseRow).toBeVisible()
+    await workflowStatus.click()
+    await page.getByRole('option', { name: 'Completed', exact: true }).click()
+    await expect(responseRow).toHaveCount(0)
+    step = 'reset the workflow and waiting step filters'
+    await workflowStatus.click()
+    await page.getByRole('option', { name: 'All statuses', exact: true }).click()
+    await waitingStep.click()
+    await page.getByRole('option', { name: 'Any step', exact: true }).click()
+    await expect(responseRow).toBeVisible()
     step = 'read the assignment notification'
     await expect.poll(async () => {
       const result = await page.request.get(new URL('/api/v1/notifications', origin).href)

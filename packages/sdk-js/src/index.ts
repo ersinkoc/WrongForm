@@ -11,7 +11,7 @@ export type { WorkflowNotifications } from '@wrongform/schema'
 export type { ResponseWorkflows, WorkflowRunTimeline, WorkflowSimulationInput, WorkflowSimulationResult,
   WorkflowStep, WorkflowStepCatalogue, WorkflowTaskDecision, WorkflowTaskList } from '@wrongform/workflow-engine'
 import type { v } from '@oxog/vld'
-import type { SubmissionAssignee, SubmissionsPage } from '@wrongform/schema/inbox'
+import type { SubmissionAssignee, SubmissionsPage, WorkflowInboxFilter } from '@wrongform/schema/inbox'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
 import { aiFormReview, aiRuleProposal, aiTemplateProposal, aiTranslationProposal, aiUsageReportSchema, askAggregateResponseSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, checkStructural,
@@ -54,7 +54,7 @@ export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformPlan, 
 export type { TenantSmtpSettings } from './schemas.js'
 export { webhookEventTypes } from '@wrongform/schema'
 export type { WebhookEventType } from '@wrongform/schema'
-export type { DocumentRevocationInput, RespondentReceiptDocument, ResponseDocument } from '@wrongform/schema/inbox'
+export type { DocumentRevocationInput, RespondentReceiptDocument, ResponseDocument, WorkflowInboxFilter } from '@wrongform/schema/inbox'
 export type { WebhookAttempt, WebhookDelivery, WebhookDeliveryDetail, WebhookInput, WebhookSettings, WebhookUpdate } from './webhook-settings.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant, WrongformFieldIssue } from './schemas.js'
 export type { ReadableFormWorkspace } from './schemas.js'
@@ -567,7 +567,7 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       previewMedia(mediaPath('/forms', formId), fileId, signal),
     askAggregate: (formId: string, input: import('@wrongform/schema').AskAggregateInput, signal?: AbortSignal) =>
       json(send(`${resource('/forms', formId)}/ai/ask`, 'POST', input, signal), askAggregateResponseSchema),
-    async submissions(formId: string, view: Query & { readonly limit?: number } = {},
+    async submissions(formId: string, view: Query & { readonly limit?: number; readonly workflow?: WorkflowInboxFilter } = {},
       cursor?: string | null, signal?: AbortSignal, savedViewId?: string): Promise<SubmissionsPage> {
       const query = new URLSearchParams()
       if (view.filter) query.set('filter', JSON.stringify(view.filter))
@@ -576,6 +576,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       if (view.limit !== undefined) query.set('limit', String(view.limit))
       if (cursor) query.set('cursor', cursor)
       if (savedViewId) query.set('view', savedViewId)
+      if (view.workflow?.status) query.set('workflowStatus', view.workflow.status)
+      if (view.workflow?.step) query.set('workflowStep', view.workflow.step)
       const path = `${resource('/forms', formId)}/submissions${query.size ? '?' + query : ''}`
       const { submissionsPageSchema } = await import('@wrongform/schema/inbox')
       return json(send(path, 'GET', undefined, signal), submissionsPageSchema)

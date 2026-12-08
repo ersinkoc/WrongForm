@@ -736,6 +736,8 @@ Platform kullanım raporu `{ period, total, items, nextCursor }` döndürür. Ay
 
 `POST /api/v1/workflow-runs/{id}/retry` yanıtın çalışma alanında `submissions:read` ve `workflows:manage` ister. `Idempotency-Key` desteklenir. Uygun tek etkin adım aynı çalışma ve yayınla yeni token alır. Bkz. [ADR 0763](../adr/0763-workflow-failed-step-retry.md).
 
+Yanıt listesinde `workflowStatus` ve `workflowStep` geçici akış filtreleridir. `workflowStep` katalogdaki `{workflowId}:{stepId}` anahtarını alır. `workflows:manage` olan okuyucuya `workflowSteps` seçenekleri döner. İki ölçüt de aynı çalıştırmada sağlanır ve cursor bu ölçütleri kapsar. Bkz. [ADR 0764](../adr/0764-inbox-workflow-filters.md).
+
 Akış koleksiyonu cursor ile sayfalanır. POST yalnız ad alır ve boş taslağa 201 ile `ETag` döndürür; `Idempotency-Key` desteklenir. GET ayrıntısı güncel taslak ve `ETag` taşır. PUT `{ name, draft }` ile taslağı değiştirir, `If-Match` zorunludur ve eskimiş etiket 409 döner. Taslak kaydı yayımlanmış sürümü değiştirmez. Bkz. [ADR 0736](../adr/0736-workflow-draft-api.md). Yayın POST isteği güncel taslak ETag’i ile gönderilir. Doğrulama hatasında 422 ve konumlu `issues` döner. Başarı yeni sürümü, görünür durumunu ve yeni ETag’i taşır. Bkz. [ADR 0740](../adr/0740-workflow-immutable-publication.md).
 
 Yanıtın akış sekmesi son 50 çalıştırmayı ve başlatılabilir elle çalıştırma seçeneklerini döndürür. POST `{ workflowId }` alır, `Idempotency-Key` destekler ve aynı kuruluş ve çalışma alanındaki uygun yayın için 202 ile `{ id }` döndürür. Bkz. [ADR 0745](../adr/0745-configured-workflow-runtime.md).
