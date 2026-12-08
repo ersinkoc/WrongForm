@@ -1266,7 +1266,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Kaydedilmiş taslak ve özgün yayın kendi seçilmiş doğrulayıcı sürümünü kullanır. Kaynağa yalnız ilgili form veya yanıtın düzenleme yetkilisi ulaşır. İlk HTML ve betiksiz sayfa kaynak taşımaz.
 
 ### P7-T10w — Yayın sırasında kullanılan kuruluş doğrulayıcılarını sabitle
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10v
 - Referans: §2.6, 03 §9.1, 07 API, ADR 0929 ve ADR 0930
 - Dosyalar: taslak denetimi, yayın işlemi ve PostgreSQL testi
