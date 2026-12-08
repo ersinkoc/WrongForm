@@ -1423,7 +1423,7 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Kabul kriterleri: Kopyalama küçük işlemlerle kalıcı imleçten ilerler. Platform ve kuruluş kayıtlarının zincirleri değişmez. Doğrulama tutarlı görünümde kopyayı, kimlikleri, zincir özetlerini ve varsayılan bölümü karşılaştırır. Çıktıda yalnız durum ve sayılar bulunur.
 
 ### P7-T11gd — Denetim yazımını bölümden bağımsız tekilliğe hazırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11g
 - Referans: §2.4, §2.7, 03 §12, ADR 0941
 - Dosyalar: çekirdek denetim yazımı, migration ve PostgreSQL testi
@@ -1451,7 +1451,7 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Kabul kriterleri: Yeni yanıt, değer ve bölüm zamanı değişiklikleri ile kaldırmalar aynı işlemde gölgeye yansır. Gölgeye uygulama erişemez. Arama indeksleri ve giden yabancı anahtarlar korunur. İkinci hazırlık aynı durumu döndürür.
 
 ### P7-T11hc — Eski yanıtları küçük gruplarla kopyala ve doğrula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11hb
 - Referans: §2.3, §2.7, 03 §12, ADR 0939
 - Dosyalar: yanıt kopyalama ve doğrulama komutları ile PostgreSQL testi
@@ -1472,7 +1472,7 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Kabul kriterleri: Özgün ve tekrar teslimatlar sınırlı işlemlerle hazırlanır. Eşzamanlı kimlik değişikliği ve çakışma tutarsız dizin bırakmaz. Çıktı istek veya hedef bilgisi içermez.
 
 ### P7-T11ib — Webhook teslimatlarını özel aylık kopyaya yansıt
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11ia, P7-T11b
 - Referans: §2.7, 03 §12, ADR 0940
 - Dosyalar: webhook gölge tablosu hazırlığı, yansıtma migration'ı ve PostgreSQL testi
