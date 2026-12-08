@@ -1167,7 +1167,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Taslak denetimi aynı kuruluşun etkin fonksiyonunun imzasını kabul eder. Taslak ve başka kuruluş fonksiyonu hata verir. Denetim kaynak metnini açmaz ve yalnız kullanılan adları yayın işlemi için ayırır.
 
 ### P7-T10p — Betikli formun yetkili yönetim belgelerinde WebAssembly
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10l, P7-T10n, P7-T10o
 - Referans: §2.6, 01 mimari, ADR 0914
 - Kabul kriterleri: Yetkili kullanıcı yalnız ilgili form veya yanıtın kullanılan fonksiyonlarını çalıştırır. Kaynak ilk HTML'de yer almaz. Yetkisiz ve betiksiz belgeler mevcut güvenlik politikasında kalır.
@@ -1194,7 +1194,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yalnız aynı kuruluş ve çalışma alanındaki okunabilir ve düzenlenebilir yanıtın özel belgesi WebAssembly izni alır. Korunan yanıtta hassas okuma yetkisi de gerekir. HTML kaynak veya yanıt değeri taşımaz. Ayrı JSON isteği yalnız yanıtın sabit yayınına ait fonksiyonları alır.
 
 ### P7-T10pd — Sabit fonksiyonları tam sayfa yanıt düzenleyicisinde çalıştır
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10pc
 - Referans: §2.6, 01 mimari, ADR 0914
 - Dosyalar: yanıt düzenleyici bağlantısı, yönetim çalışma sayfası, SDK istemcisi ve Chromium testi
