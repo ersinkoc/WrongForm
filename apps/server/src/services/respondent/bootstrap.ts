@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
 import type { ClientPluginBundle, DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import { respondentBootstrapSchema, runtimePresentationSchema } from '../../api/schemas/respondent.js'
-import type { RespondentDraft, RespondentVerified } from '../../api/schemas/respondent.js'
+import type { RespondentBootstrap, RespondentDraft, RespondentVerified } from '../../api/schemas/respondent.js'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { pluginBundleUrl } from '../../http/import-map.js'
 import { assignedThemeMedia } from '../themes/assigned-media.js'
@@ -55,13 +55,14 @@ export function publishedRemoteValidators({ schema, pluginLock }: PreparedRespon
 }
 
 export async function createRespondentBootstrap({ link, form, session }: PreparedRespondent, {
-  timezone, theme, plugins, kernel, requestId, draft, verified = {},
+  timezone, theme, plugins, kernel, requestId, draft, verified = {}, tenantScripts = [],
 }: Awaited<ReturnType<typeof respondentPresentation>> & {
   readonly plugins: ReturnType<typeof lockedRuntimeBundles>
   readonly kernel: Pick<WrongformKernel, 'hooks' | 'registries'>
   readonly requestId: string
   readonly draft?: RespondentDraft
   readonly verified?: RespondentVerified
+  readonly tenantScripts?: NonNullable<RespondentBootstrap['registry']['tenantScripts']>
 }) {
   const { id, title, versionId, version, schema } = form
   const remoteValidators = publishedRemoteValidators(form, kernel.registries)
@@ -75,11 +76,12 @@ export async function createRespondentBootstrap({ link, form, session }: Prepare
     form: { id, title }, version: { id: versionId, version }, link: { id: link.id, kind: link.kind }, payload: bootstrap,
   }, { tenantId: link.tenantId, requestId })
   const presentation = runtimePresentationSchema.safeParse({ theme: payload.theme ?? theme, messages: payload.messages ?? {} })
-  if (!presentation.success) return bootstrap
+  const registry = tenantScripts.length > 0 ? { ...bootstrap.registry, tenantScripts } : bootstrap.registry
+  if (!presentation.success) return { ...bootstrap, registry }
   const presentedTheme = { ...presentation.data.theme }
   delete presentedTheme.customCss
   delete presentedTheme.media
   if (typeof theme.customCss === 'string') presentedTheme.customCss = theme.customCss
   if (theme.media !== undefined) presentedTheme.media = theme.media
-  return { ...bootstrap, theme: presentedTheme, messages: presentation.data.messages }
+  return { ...bootstrap, registry, theme: presentedTheme, messages: presentation.data.messages }
 }

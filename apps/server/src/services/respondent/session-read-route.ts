@@ -4,6 +4,7 @@ import { respondentBootstrapSchema, respondentLocaleSchema, respondentSessionIdS
 import type { RespondentDraft } from '../../api/schemas/respondent.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
+import { readPublishedTenantSources } from '../scripts/published-functions.js'
 import { createRespondentBootstrap, lockedRuntimeBundles, respondentPresentation } from './bootstrap.js'
 import { readSavedRespondentDraft, withRespondentSession } from './session-access.js'
 import type { StoredRespondent } from './session-access.js'
@@ -20,14 +21,20 @@ const responses = {
   401: { description: 'Missing, expired or invalid form session credential' }, 410: { description: 'Closed form link' },
 }
 
-async function bootstrapResponse({ database, kernel }: RespondentReadDependencies, requestId: string, respondent: StoredRespondent, draft?: RespondentDraft) {
+async function bootstrapResponse({ database, kernel }: RespondentReadDependencies, requestId: string, {
+  respondent, draft, tenantScripts,
+}: {
+  readonly respondent: StoredRespondent
+  readonly draft: RespondentDraft | undefined
+  readonly tenantScripts: Awaited<ReturnType<typeof readPublishedTenantSources>>
+}) {
   const { tenantId } = respondent.link
   const [presentation, bundles] = await Promise.all([
     respondentPresentation(database, tenantId, respondent.form.id), kernel.listClientBundles(tenantId),
   ])
   const plugins = lockedRuntimeBundles(bundles, respondent.form.pluginLock)
   const bootstrap = await createRespondentBootstrap(respondent, { ...presentation, requestId, plugins, kernel,
-    verified: respondent.verified, ...(draft && { draft }) })
+    verified: respondent.verified, tenantScripts, ...(draft && { draft }) })
   return jsonResponse(bootstrap, 200, { 'Cache-Control': 'no-store' })
 }
 
@@ -38,10 +45,11 @@ export function createRespondentReadRoute({ database, kernel }: RespondentReadDe
     async handler({ request, params, requestId, customDomain }) {
       const sessionId = respondentSessionIdSchema.parse(params.id)
       const { now } = kernel.requests.require()
-      const { respondent, draft } = await withRespondentSession(database, sessionId, request.headers.get('authorization'), now, customDomain?.tenantId, async (tx, respondent) => ({
+      const prepared = await withRespondentSession(database, sessionId, request.headers.get('authorization'), now, customDomain?.tenantId, async (tx, respondent) => ({
         respondent, draft: await readSavedRespondentDraft(tx, respondent.link.tenantId, sessionId, now),
+        tenantScripts: await readPublishedTenantSources(tx, respondent.link.tenantId, respondent.scriptLock),
       }))
-      return bootstrapResponse({ database, kernel }, requestId, respondent, draft)
+      return bootstrapResponse({ database, kernel }, requestId, prepared)
     },
   }
 }
@@ -54,7 +62,7 @@ export function createRespondentLocaleRoute({ database, kernel }: RespondentRead
   }, async ({ request, params, requestId, customDomain }, input) => {
     const id = respondentSessionIdSchema.parse(params.id)
     const { now } = kernel.requests.require()
-    const { respondent, draft } = await withRespondentSession(database, id, request.headers.get('authorization'), now, customDomain?.tenantId, async (tx, current) => {
+    const prepared = await withRespondentSession(database, id, request.headers.get('authorization'), now, customDomain?.tenantId, async (tx, current) => {
       const requested = input.locale.toLowerCase()
       const locale = current.form.schema.settings.locales.find(candidate => candidate.toLowerCase() === requested)
       if (!locale) throw new WfError('validation.respondent_locale', 'The language is not part of this published form')
@@ -62,8 +70,12 @@ export function createRespondentLocaleRoute({ database, kernel }: RespondentRead
       if (locale !== current.session.locale) await tx.query(
         'UPDATE core.respondent_sessions SET locale = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, id, locale],
       )
-      return { respondent: { ...current, session: { ...current.session, locale } }, draft: await readSavedRespondentDraft(tx, tenantId, id, now) }
+      return {
+        respondent: { ...current, session: { ...current.session, locale } },
+        draft: await readSavedRespondentDraft(tx, tenantId, id, now),
+        tenantScripts: await readPublishedTenantSources(tx, tenantId, current.scriptLock),
+      }
     })
-    return bootstrapResponse({ database, kernel }, requestId, respondent, draft)
+    return bootstrapResponse({ database, kernel }, requestId, prepared)
   })
 }

@@ -65,7 +65,7 @@ function moduleReference(node: ts.Node): ts.StringLiteralLike | undefined {
   }
 }
 
-function importViolation(root: string, file: string, specifier: string, typeOnly: boolean): string | undefined {
+function importViolation(root: string, file: string, specifier: string, typeOnly: boolean, dynamic: boolean): string | undefined {
   const workspace = workspaceDirectory(file)
   if (!workspace) return
   const [group, name] = workspace.split('/')
@@ -113,6 +113,7 @@ function importViolation(root: string, file: string, specifier: string, typeOnly
   if (group === 'apps' && dependency.startsWith('@wrongform/')) {
     if (name === 'server' && specifier === '@wrongform/renderer/print') return
     if (specifier === '@wrongform/script-sandbox' && file.startsWith('apps/server/src/services/scripts/')) return
+    if (specifier === '@wrongform/script-sandbox' && file === 'apps/runtime/src/published-form.tsx' && dynamic) return
     if (name === 'server' && !allows(['@wrongform/kernel', '@wrongform/builder-core', '@wrongform/engine', '@wrongform/workflow-engine'], dependency)) {
       return 'The server uses public kernel, builder-core, engine, workflow-engine and renderer print APIs. Script services use the isolated public sandbox. Plugins load dynamically.'
     }
@@ -138,7 +139,8 @@ export function architecturePlugin(root: string) {
           function visit(node: ts.Node) {
             const reference = moduleReference(node)
             const typeOnly = ts.isImportDeclaration(node) && node.importClause?.isTypeOnly === true
-            const error = reference && importViolation(root, context.file.path, reference.text, typeOnly)
+            const dynamic = ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword
+            const error = reference && importViolation(root, context.file.path, reference.text, typeOnly, dynamic)
             if (reference && error) findings.push(finding(context, reference, error))
             ts.forEachChild(node, visit)
           }

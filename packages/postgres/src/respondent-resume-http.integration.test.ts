@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import {
@@ -23,6 +24,19 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers a single-use 
       INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
       VALUES ($1,$3,$4,1,$5::jsonb,'older','{}',0,'test'), ($2,$3,$4,2,$6::jsonb,'newer','{}',0,'test')
     `, [older, newer, tenantId, formId, original, base])
+    const scriptId = newId('tsc')
+    const source = 'export default () => "Original published function"'
+    const sourceHash = createHash('sha256').update(source).digest('hex')
+    await pool.query(`
+      INSERT INTO core.tenant_scripts (id, tenant_id, kind, name, created_by)
+      SELECT $1, tenant_id, 'function', 'original_label', created_by FROM core.forms WHERE tenant_id = $2 AND id = $3
+    `, [scriptId, tenantId, formId])
+    await pool.query(`
+      INSERT INTO core.tenant_script_versions (tenant_id, script_id, version, source, source_hash, created_by)
+      SELECT tenant_id, id, 1, $3, $4, created_by FROM core.tenant_scripts WHERE tenant_id = $1 AND id = $2
+    `, [tenantId, scriptId, source, sourceHash])
+    await pool.query('UPDATE core.form_versions SET script_lock = $3::jsonb WHERE tenant_id = $1 AND id = $2',
+      [tenantId, older, { 'tenant.original_label': { id: scriptId, version: 1, sourceHash } }])
     const publish = (version: string) => pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, version])
     const location = await identifyAccessLink(database, { tenantSlug: 'realtime-test', slug: 'realtime-form' }) ?? expect.unreachable('Missing public link')
     async function issue(expectedVersionId: string) {
@@ -97,7 +111,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers a single-use 
       const bootstrap = v.object({ sessionToken: v.string(), bootstrap: v.unknown() }).parse(await redeemed.json())
       expect(bootstrap.sessionToken).not.toBe(started.token)
       expect(bootstrap.bootstrap).toMatchObject({ session: { id, locale: 'tr', nowAnchor: started.session.nowAnchor.toISOString(),
-        expiresAt: started.session.expiresAt.toISOString() }, form: { id: formId, versionId: older, version: 1 }, draft, verified: {} })
+        expiresAt: started.session.expiresAt.toISOString() }, form: { id: formId, versionId: older, version: 1 }, draft, verified: {},
+        registry: { tenantScripts: [{ name: 'original_label', source }] } })
       expect(await stored()).toEqual([{ resume_token_hash: null, token_hash: digestOpaqueToken(bootstrap.sessionToken) }])
       expect((await request(id, 'GET', undefined, started.token)).status).toBe(401)
       expect((await request(id, 'GET', undefined, bootstrap.sessionToken)).status).toBe(200)

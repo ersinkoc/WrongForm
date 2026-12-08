@@ -6,6 +6,7 @@ import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { identifyAccessLink, resolveIdentifiedAccessLink } from '../links/access-link.js'
 import type { AccessLinkResolution } from '../links/access-link.js'
+import { readPublishedTenantSources } from '../scripts/published-functions.js'
 import { createRespondentBootstrap, lockedRuntimeBundles, respondentPresentation } from './bootstrap.js'
 import { expectedRespondentVersion } from './pow-routes.js'
 import { startRespondentSession } from './session-start.js'
@@ -67,8 +68,9 @@ export function createRespondentStartRoute({ database, kernel, proof }: {
     const started = await startRespondentSession({
       database, location, expectedVersionId: open.form.versionId, now, requestedLocale: input.locale ?? null,
       acceptLanguage: event.request.headers.get('accept-language'), urlPrefill: input.prefill ?? {},
-      async prepare(respondent) {
-        bootstrap = await createRespondentBootstrap(respondent, { ...presentation, plugins, kernel, requestId: event.requestId })
+      async prepare(respondent, tx) {
+        const tenantScripts = await readPublishedTenantSources(tx, tenantId, respondent.scriptLock)
+        bootstrap = await createRespondentBootstrap(respondent, { ...presentation, plugins, kernel, requestId: event.requestId, tenantScripts })
       },
     })
     if (started.kind !== 'started') return unavailable(started)

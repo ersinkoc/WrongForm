@@ -10,6 +10,7 @@ const identity = v.strictObject({ tenantId: v.string(), linkId: v.string() })
 const rowSchema = identity.extend({
   formId: v.string(), title: v.string(), kind: accessLinkKindSchema, versionId: v.string().nullable(),
   version: v.number().int().positive().nullable(), schema: v.unknown(), pluginLock: v.record(v.string()).nullable(),
+  scriptLock: v.record(v.string(), v.unknown()).nullable().exactOptional(),
   prefill: v.record(v.json<unknown>()), lockedKeys: v.array(v.string()), availability: v.union([v.literal('open'), closedReason]),
 })
 
@@ -19,6 +20,7 @@ export type AccessLinkResolution =
   | { readonly kind: 'closed'; readonly reason: AccessLinkClosedReason; readonly locale?: string; readonly locales?: readonly string[]; readonly message?: Text }
   | {
     readonly kind: 'open'
+    readonly scriptLock?: Readonly<Record<string, unknown>>
     readonly link: {
       readonly id: string
       readonly tenantId: string
@@ -87,7 +89,7 @@ export async function resolveIdentifiedAccessLink(sql: SqlExecutor, { tenantId, 
   now: Date, lock = false): Promise<AccessLinkResolution> {
   const [found] = await sql.query(`
     SELECT l.tenant_id AS "tenantId", l.id AS "linkId", l.form_id AS "formId", f.title, l.kind,
-      v.id AS "versionId", v.version, v.schema, v.plugin_lock AS "pluginLock", l.prefill, l.locked_keys AS "lockedKeys",
+      v.id AS "versionId", v.version, v.schema, v.plugin_lock AS "pluginLock", v.script_lock AS "scriptLock", l.prefill, l.locked_keys AS "lockedKeys",
       CASE
         WHEN l.status = 'revoked' THEN 'revoked'
         WHEN l.status = 'paused' THEN 'paused'
@@ -118,6 +120,7 @@ export async function resolveIdentifiedAccessLink(sql: SqlExecutor, { tenantId, 
   }
   return {
     kind: 'open',
+    ...(row.scriptLock && Object.keys(row.scriptLock).length > 0 && { scriptLock: row.scriptLock }),
     link: { id: linkId, tenantId, formId: row.formId, kind: row.kind, prefill: row.prefill, lockedKeys: row.lockedKeys },
     form: { id: row.formId, title: row.title, versionId: row.versionId, version: row.version, schema, pluginLock: row.pluginLock },
   }

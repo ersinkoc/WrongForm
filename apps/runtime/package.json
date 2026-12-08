@@ -15,6 +15,7 @@
     "@wrongform/embed": "workspace:*",
     "@wrongform/plugin-sdk": "workspace:*",
     "@wrongform/renderer": "workspace:*",
+    "@wrongform/script-sandbox": "workspace:*",
     "@wrongform/sdk": "workspace:*",
     "@wrongform/ui": "workspace:*",
     "react": "19.3.1",

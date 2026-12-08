@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import type { EvaluationDiagnostic } from '@wrongform/engine'
-import type { DatabasePools } from '@wrongform/kernel'
+import type { DatabasePools, SqlExecutor } from '@wrongform/kernel'
 import { createTenantExpressionFunctions, createTenantScriptEvaluator } from '@wrongform/script-sandbox'
 import { scriptId } from '../../api/schemas/tenant-scripts.js'
 import { unavailableContribution } from '../respondent/published-contributions.js'
@@ -11,22 +11,29 @@ const lock = v.record(v.string().regex(/^tenant\.[a-z][a-z0-9_]{0,62}$/u), v.str
 }))
 const scriptRow = v.strictObject({ name, source: v.string() })
 
-export async function publishedTenantFunctions(database: Pick<DatabasePools, 'withTenant'> | undefined, tenantId: string,
-  input: Readonly<Record<string, unknown>>) {
+export async function readPublishedTenantSources(tx: SqlExecutor, tenantId: string, input?: Readonly<Record<string, unknown>>) {
+  if (!input || Object.keys(input).length === 0) return []
   const versions = lock.safeParse(input)
-  if (!versions.success || !database) return unavailableContribution()
+  if (!versions.success) return unavailableContribution()
   const records = Object.entries(versions.data).map(([key, value]) => ({ name: key.slice('tenant.'.length), ...value }))
-  const rows = await database.withTenant(tenantId, tx => tx.query(`
+  const rows = await tx.query(`
     SELECT s.name, v.source
     FROM jsonb_to_recordset($2::text::jsonb) AS wanted(name text, id text, version int, "sourceHash" text)
     JOIN core.tenant_scripts s ON s.tenant_id = $1 AND s.id = wanted.id AND s.kind = 'function' AND s.name = wanted.name
     JOIN core.tenant_script_versions v ON v.tenant_id = s.tenant_id AND v.script_id = s.id
       AND v.version = wanted.version AND v.source_hash = wanted."sourceHash"
-  `, [tenantId, JSON.stringify(records)]))
+  `, [tenantId, JSON.stringify(records)])
   if (rows.length !== records.length) return unavailableContribution()
+  return rows.map(row => scriptRow.parse(row))
+}
+
+export async function publishedTenantFunctions(database: Pick<DatabasePools, 'withTenant'> | undefined, tenantId: string,
+  input: Readonly<Record<string, unknown>>) {
+  if (!database) return unavailableContribution()
+  const scripts = await database.withTenant(tenantId, tx => readPublishedTenantSources(tx, tenantId, input))
   const evaluate = await createTenantScriptEvaluator()
   let unavailable = false
-  const functions = createTenantExpressionFunctions(rows.map(row => scriptRow.parse(row)), (input, spend) => {
+  const functions = createTenantExpressionFunctions(scripts, (input, spend) => {
     const result = evaluate(input, spend)
     if (!result.ok) unavailable = true
     return result

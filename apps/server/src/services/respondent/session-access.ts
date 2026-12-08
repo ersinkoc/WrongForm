@@ -18,7 +18,6 @@ const rowSchema = v.strictObject({
 })
 export type StoredRespondent = PreparedRespondent & {
   readonly verified: v.infer<typeof respondentVerifiedSchema>
-  readonly scriptLock?: Readonly<Record<string, unknown>>
 }
 
 export function unavailableRespondentSession(): never {

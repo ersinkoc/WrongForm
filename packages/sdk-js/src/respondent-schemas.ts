@@ -19,6 +19,7 @@ export const respondentBootstrap = v.object({
   registry: v.object({
     plugins: v.array(v.object({ id: v.string(), version: v.string(), runtimeUrl: v.string(), integrity: v.string() })),
     remoteValidators: v.array(v.string()).exactOptional(),
+    tenantScripts: v.array(v.strictObject({ name: v.string().regex(/^[a-z][a-z0-9_]{0,62}$/u), source: v.string() })).exactOptional(),
   }),
   theme: v.record(v.json<JsonValue>()), messages: v.record(v.string()),
   initialValues: values, lockedKeys: v.array(v.string()),

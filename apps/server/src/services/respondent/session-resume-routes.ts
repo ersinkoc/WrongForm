@@ -3,6 +3,7 @@ import type { DatabasePools, WrongformKernel, WrongformKernelOptions } from '@wr
 import { redeemRespondentResumeSchema, requestRespondentResumeSchema, respondentSessionIdSchema, startedRespondentSchema } from '../../api/schemas/respondent.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
+import { readPublishedTenantSources } from '../scripts/published-functions.js'
 import { createRespondentBootstrap, lockedRuntimeBundles, respondentPresentation } from './bootstrap.js'
 import { locateRespondentResume, readSavedRespondentDraft, unavailableRespondentSession, withRespondentResume, withRespondentSession } from './session-access.js'
 
@@ -85,8 +86,9 @@ export function createRespondentResumeRoutes({ database, kernel, publicUrl, deli
       const draft = enabled && emailLink ? await readSavedRespondentDraft(tx, tenantId, id, now) : undefined
       if (!draft) return unavailableRespondentSession()
       const plugins = lockedRuntimeBundles(bundles, respondent.form.pluginLock)
+      const tenantScripts = await readPublishedTenantSources(tx, tenantId, respondent.scriptLock)
       const bootstrap = await createRespondentBootstrap(respondent, { ...presentation, requestId, plugins, kernel,
-        verified: respondent.verified, draft })
+        verified: respondent.verified, draft, tenantScripts })
       const sessionToken = id + '.' + createOpaqueToken()
       await tx.query(`
         UPDATE core.respondent_sessions SET token_hash = $3, resume_token_hash = NULL, last_seen_at = GREATEST(last_seen_at, $4)

@@ -1,5 +1,5 @@
 import { createOpaqueToken, digestOpaqueToken, newId } from '@wrongform/kernel'
-import type { DatabasePools } from '@wrongform/kernel'
+import type { DatabasePools, SqlExecutor } from '@wrongform/kernel'
 import type { RespondentLinkContext } from '../../api/schemas/respondent.js'
 import { lockPublishedLinkForm, resolveIdentifiedAccessLink } from '../links/access-link.js'
 import type { AccessLinkLocation, AccessLinkResolution } from '../links/access-link.js'
@@ -14,6 +14,7 @@ type OpenLink = Extract<AccessLinkResolution, { kind: 'open' }>
 export interface PreparedRespondent {
   readonly link: Pick<OpenLink['link'], 'id' | 'tenantId' | 'kind'>
   readonly form: OpenLink['form']
+  readonly scriptLock?: Readonly<Record<string, unknown>>
   readonly session: {
     readonly id: string
     readonly locale: string
@@ -42,7 +43,7 @@ export function startRespondentSession({ database, location, expectedVersionId, 
   readonly requestedLocale: string | null
   readonly acceptLanguage: string | null
   readonly urlPrefill?: Readonly<Record<string, string>>
-  readonly prepare?: (respondent: PreparedRespondent) => Promise<void>
+  readonly prepare?: (respondent: PreparedRespondent, tx: SqlExecutor) => Promise<void>
 }): Promise<RespondentStart> {
   const { tenantId, linkId } = location
   return database.withTenant(tenantId, async tx => {
@@ -57,7 +58,8 @@ export function startRespondentSession({ database, location, expectedVersionId, 
     const values = prepareRespondentValues(form.schema, link.prefill, link.lockedKeys, urlPrefill)
     const id = newId('rs')
     const session = { id, locale, nowAnchor: now, expiresAt, ...values }
-    await prepare?.({ link, form, session })
+    const prepared = { link, form, session, ...(result.scriptLock && { scriptLock: result.scriptLock }) }
+    await prepare?.(prepared, tx)
     const token = id + '.' + createOpaqueToken()
     await tx.query(`
       INSERT INTO core.respondent_sessions
@@ -66,6 +68,6 @@ export function startRespondentSession({ database, location, expectedVersionId, 
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::text::jsonb,$9,$10,$11,$7,$7,$12::text::jsonb)
     `, [id, tenantId, form.id, form.versionId, linkId, digestOpaqueToken(token), now, encodeLinkPrefill(values.initialValues),
       values.lockedKeys, locale, expiresAt, encodeLinkPrefill(values.linkContext)])
-    return { kind: 'started', token, link, form, session }
+    return { kind: 'started', token, ...prepared }
   })
 }
