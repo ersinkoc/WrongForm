@@ -10,6 +10,7 @@ import { ResponseExports } from './exports.js'
 
 const formId = 'frm_0123456789ABCDEFGHJKMNPQRS'
 const exportId = 'exp_0123456789ABCDEFGHJKMNPQRS'
+const transformer = { id: 'tsc_0123456789ABCDEFGHJKMNPQRS', name: 'prepare_billing' }
 const createdAt = '2026-03-16T12:15:00Z'
 const expiresAt = '2030-03-22T12:15:00Z'
 
@@ -37,7 +38,7 @@ test('exports selected responses, follows progress and requests a fresh download
     }
     if (path.endsWith('/exports')) {
       const formats = ['csv', 'json', 'xlsx', 'zip']
-      if (!requested) return Response.json({ items: [], formats, nextCursor: null })
+      if (!requested) return Response.json({ items: [], formats, nextCursor: null, transformers: [transformer] })
       const status = listed++ === 0 ? 'running' : 'ready'
       return Response.json({ items: [{ id: exportId, formId, format: 'zip', status, processedCount: 1,
         rowCount: status === 'ready' ? 1 : null, failureCode: null, createdAt, completedAt: status === 'ready' ? createdAt : null,
@@ -58,12 +59,21 @@ test('exports selected responses, follows progress and requests a fresh download
     await dialog.getByText('Export options', { exact: true }).click()
     await dialog.getByRole('checkbox', { name: 'Include response attachments' }).click()
     await dialog.getByRole('checkbox', { name: 'Use only visible columns' }).click()
+    const selection = dialog.getByRole('combobox', { name: 'Row transformer' })
+    await expect.element(selection).toHaveTextContent('No transformer')
+    await selection.click()
+    await page.getByRole('option', { name: transformer.name }).click()
     await dialog.getByRole('button', { name: 'Create export' }).click()
     await expect.element(dialog.getByText('1 response processed', { exact: true })).toBeVisible()
     await expect.element(dialog.getByText('1 row', { exact: true }), { timeout: 5_000 }).toBeVisible()
+    const create = dialog.getByRole('button', { name: 'Create export' })
+    await expect.element(create).toBeDisabled()
+    await selection.click()
+    await page.getByRole('option', { name: 'No transformer' }).click()
+    await expect.element(create).toBeEnabled()
     await dialog.getByRole('button', { name: 'Download' }).click()
     await expect.poll(() => downloads).toEqual([link])
-    expect(body).toEqual({ format: 'zip', ids, columns: ['number', 'status'], includeFiles: true,
+    expect(body).toEqual({ format: 'zip', ids, columns: ['number', 'status'], includeFiles: true, transformer: transformer.id,
       filter: { field: 'status', op: 'eq', value: 'new' } })
     expect(key).toBeTruthy()
     await dialog.getByRole('button', { name: 'Close' }).click()

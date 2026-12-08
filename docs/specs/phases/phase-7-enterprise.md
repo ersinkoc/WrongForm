@@ -1287,6 +1287,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: tek seferlik dışa aktarım API'si, işçi ve PostgreSQL testi
 - Kabul kriterleri: Yalnız aynı kuruluşun etkin dışa aktarım betiği seçilir. Sonraki etkinleştirme sıradaki işi değiştirmez. Dönüştürücü yalnız hazırlanan sütun ve hücreleri görür. Yapısız, sınırı aşan veya hatalı çıktı özel dosya yayımlamaz.
 
+### P7-T10z — Dışa aktarım ekranında satır dönüştürücüsünü seç
+- [ ] Durum
+- Bağımlılık: P7-T10y
+- Referans: §2.6, Faz 3 §2.9, 07 API, ADR 0943
+- Dosyalar: dışa aktarım kataloğu, yönetim diyaloğu ve Chromium testi
+- Kabul kriterleri: Yetkili kullanıcı yalnız kuruluşunun etkin dışa aktarım betiğini seçebilir. Seçim isteğe bağlıdır. Betik kaynağı yayımlanmaz. Seçilen betik kullanımdan kalkarsa kullanıcı yeni seçim yapar. Hatalı dönüşüm dışa aktarım geçmişinde anlaşılır biçimde görünür.
+
 ### P7-T11 — Partition geçişi
 - [ ] Durum
 - Bağımlılık: Faz 6

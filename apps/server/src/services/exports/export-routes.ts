@@ -21,6 +21,7 @@ import { effectivePluginInstallations } from '../plugins/effective-installations
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { enqueueResponseExport, planResponseExport } from './export-request.js'
+import { activeExportTransformers } from '../scripts/export-row-transformer.js'
 
 const formPath = '/api/v1/forms/{id}/exports'
 const jobPath = '/api/v1/exports/{id}'
@@ -129,7 +130,8 @@ export function createResponseExportRoutes({ kernel, storage, masterKey, publicU
               WHERE p.tenant_id = $1 AND p.form_id = $2 AND p.requested_by = $3 AND p.requested_by_kind = $4 AND p.id = $5))
           ORDER BY e.created_at DESC, e.id DESC LIMIT $6
         `, [tenantId, formId, actor.id, actor.kind, after, limit + 1])
-        return { ...page(collection, rows.map(readExport), limit), formats }
+        const transformers = formats.length ? await activeExportTransformers(tx, tenantId) : []
+        return { ...page(collection, rows.map(readExport), limit), formats, ...(transformers.length > 0 && { transformers }) }
       })
       return jsonResponse(responseExportsPageSchema.parse(result), 200, privateFileHeaders)
     },

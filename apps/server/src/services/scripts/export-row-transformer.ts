@@ -1,4 +1,5 @@
 import { v } from '@oxog/vld'
+import { exportTransformerOption } from '@wrongform/builder-core/query'
 import { WfError } from '@wrongform/kernel'
 import type { ExportColumn, ExportRow, SqlExecutor } from '@wrongform/kernel'
 import { createTenantScriptEvaluator } from '@wrongform/script-sandbox'
@@ -12,6 +13,14 @@ export const exportTransformerLock = v.strictObject({
 export type ExportTransformerLock = v.infer<typeof exportTransformerLock>
 const outputCells = v.array(v.json<ExportRow[string]>())
 const failed = () => new WfError('export.transform_failed', 'The selected export transformer could not complete')
+
+export async function activeExportTransformers(tx: SqlExecutor, tenantId: string) {
+  return v.array(exportTransformerOption).parse(await tx.query(`
+    SELECT id, name FROM core.tenant_scripts
+    WHERE tenant_id = $1 AND kind = 'export' AND status = 'active' AND active_version IS NOT NULL
+    ORDER BY name, id
+  `, [tenantId]))
+}
 
 export async function pinExportTransformer(tx: SqlExecutor, tenantId: string, id: string) {
   const [active] = await tx.query(`

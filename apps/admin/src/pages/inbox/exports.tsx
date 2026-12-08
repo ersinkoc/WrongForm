@@ -1,5 +1,5 @@
 import type { Cond, ExportFormat, QueryField, ResponseExport, ResponseExportRequest, ResponseExportsPage } from '@wrongform/sdk'
-import { Badge, Button, Checkbox, Dialog, IconButton, RadioGroup, Skeleton, Tabs } from '@wrongform/ui'
+import { Badge, Button, Checkbox, Dialog, Field, IconButton, RadioGroup, Select, Skeleton, Tabs } from '@wrongform/ui'
 import { CloseIcon, FileIcon } from '@wrongform/ui/icons'
 import { useEffect, useId, useState } from 'react'
 import { RequestError, useAction, useApi, useCreationKey } from '../../api.js'
@@ -20,6 +20,7 @@ interface ExportOptions {
 const formatTitle = { csv: 'CSV', json: 'JSON', xlsx: 'XLSX', zip: 'ZIP' } as const
 const formatLabels = { csv: 'export.csv', json: 'export.json', xlsx: 'export.xlsx', zip: 'export.zip' } as const satisfies Record<ExportFormat, Message>
 const exportRunning = (job: ResponseExport) => job.status === 'queued' || job.status === 'running'
+const noTransformer = 'none'
 
 export function ResponseExports({ onClose, ...options }: ExportOptions & { readonly onClose?: () => void }) {
   const { t } = useMessages()
@@ -70,6 +71,7 @@ function ExportDialog({ formId, ids, filter, columns, selectedExport, onRequeste
   const [tables, setTables] = useState(false)
   const [files, setFiles] = useState(false)
   const [bom, setBom] = useState(false)
+  const [transformer, setTransformer] = useState(noTransformer)
   const [startNumber, setStartNumber] = useState(0)
   const [cursors, setCursors] = useState<readonly (string | null)[]>([null])
   const [revision, setRevision] = useState(0)
@@ -81,14 +83,17 @@ function ExportDialog({ formId, ids, filter, columns, selectedExport, onRequeste
   const recent = history.kind === 'ready' ? history.value : undefined
   const formats = recent?.formats ?? []
   const format = formats.includes(formatChoice) ? formatChoice : formats[0]
+  const transformers = recent?.transformers ?? []
+  const transformerMissing = transformer !== noTransformer && !transformers.some(({ id }) => id === transformer)
 
   function startExport() {
-    if (!format) return
+    if (!format || transformerMissing) return
     const input: ResponseExportRequest = {
       format, ...(ids && { ids: [...ids] }), ...(filter && { filter }),
       ...(visibleColumns && columns.length && { columns: [...columns] }),
       ...(tables && (format === 'xlsx' || format === 'zip') && { repeat: 'tables' }),
       ...(files && format === 'zip' && { includeFiles: true }), ...(bom && (format === 'csv' || format === 'zip') && { bom: true }),
+      ...(transformer !== noTransformer && { transformer }),
     }
     void action.run(async () => {
       const created = await client.createResponseExport(formId, input, makeKey([startNumber, input]))
@@ -126,10 +131,19 @@ function ExportDialog({ formId, ids, filter, columns, selectedExport, onRequeste
             <Checkbox checked={bom} disabled={action.busy} onCheckedChange={value => setBom(value === true)} />
             {t('export.bom')}
           </label>}
+          {(transformers.length > 0 || transformerMissing) && <Field label={t('export.transformer')}
+            {...(transformerMissing && { error: t('export.transformerUnavailable') })}>{control =>
+              <Select triggerProps={control} disabled={action.busy} value={transformer} onValueChange={setTransformer}
+                options={[{ value: noTransformer, label: t('export.noTransformer') },
+                  ...transformers.map(({ id, name }) => ({ value: id, label: name })),
+                  ...(transformerMissing ? [{ value: transformer, label: t('export.transformerUnavailable'), disabled: true }] : [])]} />
+            }</Field>}
         </div>
       </details>
       <RequestError error={action.error} />
-      <Button className="justify-self-end" type="submit" disabled={action.busy}>{t(action.busy ? 'export.creating' : 'export.create')}</Button>
+      <Button className="justify-self-end" type="submit" disabled={action.busy || transformerMissing}>
+        {t(action.busy ? 'export.creating' : 'export.create')}
+      </Button>
     </form>}
     {recent && formats.length === 0 && <p className="m-0 rounded-xl bg-(--wf-color-background) p-3 text-sm text-(--wf-color-muted)">{t('export.unavailable')}</p>}
     <section aria-labelledby={historyTitle} className="grid min-w-0 gap-2.5">
@@ -205,7 +219,8 @@ function ExportHistoryRow({ job, highlighted }: { readonly job: ResponseExport; 
     </div>
     {job.status === 'running' && <p className="m-0 text-xs text-(--wf-color-muted)" role="status">{t('export.processed', { count: job.processedCount })}</p>}
     {job.status === 'ready' && job.rowCount !== null && <p className="m-0 text-xs text-(--wf-color-muted)" role="status">{t('export.rows', { count: job.rowCount })}</p>}
-    {job.status === 'failed' && <p className="m-0 text-xs text-(--wf-color-muted)">{t(job.failureCode === 'auth.forbidden' ? 'error.forbidden' : 'export.createAgain')}</p>}
+    {job.status === 'failed' && <p className="m-0 text-xs text-(--wf-color-muted)">{t(job.failureCode === 'auth.forbidden' ? 'error.forbidden'
+      : job.failureCode === 'export.transform_failed' ? 'export.transformFailed' : 'export.createAgain')}</p>}
     <RequestError error={download.error} />
   </li>
 }

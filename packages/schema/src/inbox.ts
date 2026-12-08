@@ -368,8 +368,12 @@ export const responseExportSchema = v.strictObject({
   processedCount: exportCount, rowCount: exportCount.nullable(), failureCode: v.string().nullable(),
   createdAt: v.iso.datetime(), completedAt: v.iso.datetime().nullable(), expiresAt: v.iso.datetime().nullable(),
 })
+export const exportTransformerOption = v.strictObject({
+  id: tenantScriptIdSchema, name: v.string().regex(/^[a-z][a-z0-9_]{0,62}$/u),
+})
 export const responseExportsPageSchema = v.strictObject({
   items: v.array(responseExportSchema), nextCursor: v.string().nullable(), formats: v.array(exportFormatSchema),
+  transformers: v.array(exportTransformerOption).exactOptional(),
 })
 export const responseExportLinkSchema = v.strictObject({ url: v.string().regex(/^\/api\/v1\/exports\/exp_[0-9A-HJKMNP-TV-Z]{26}\/download\?/u),
   expiresAt: v.iso.datetime() })

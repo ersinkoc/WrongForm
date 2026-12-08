@@ -227,6 +227,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads 
         [scopeId, script, owner, scriptSource, 'export default () => []'])
         await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 1 WHERE tenant_id = $1 AND id = $2", [scopeId, script])
       }
+      expect(await (await request(collection)).json()).toMatchObject({ transformers: [{ id: transformer, name: 'double_for_report' }] })
       expect((await request(collection, headers, { ...input, transformer: foreignTransformer })).status).toBe(422)
       const transformed = await request(collection, headers, { ...input, transformer }, 'transformed-fixture')
       expect(transformed.status).toBe(202)
