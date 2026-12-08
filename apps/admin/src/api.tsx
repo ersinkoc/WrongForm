@@ -69,6 +69,7 @@ function errorKey(error: unknown): Message {
     case 'rate_limited': return 'error.rate'
     case 'auth.csrf_invalid':
     case 'auth.unauthenticated': return 'error.session'
+    case 'auth.tenant_network_denied': return 'error.tenantNetwork'
     case 'auth.forbidden':
     case 'tenant.suspended': return 'error.forbidden'
     case 'invitation.not_found': return 'error.invitation'

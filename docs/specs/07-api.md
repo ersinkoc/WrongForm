@@ -180,6 +180,8 @@ Kuruluş yöneticisi Genel ayarların Dizin anahtarları bölümünde SCIM belir
 
 `/api/v1/plugins/auth-scim/v2` altında `GET /ServiceProviderConfig`, `GET /ResourceTypes` ve `GET /Schemas` RFC 7644 keşif verilerini döndürür. SCIM hizmet belirteci Bearer başlığıyla iletilir. Yanıt içerik türü `application/scim+json` ve önbellek ilkesi `no-store` olur. Keşif yalnız sunucunun bağladığı kaynakları yayımlar. Bkz. [ADR 0858](../adr/0858-scim-discovery.md).
 
+Kuruluşun ağ listesi boş değilse kimlik gerektiren kuruluş HTTP istekleri ve kuruluş seçimi, güvenilir istemci IP'sinin izin verilen CIDR içinde olmasını ister. Reddedilen istek `403 auth.tenant_network_denied` döndürür. Herkese açık form ve genel hesap erişimi aynı şekilde çalışır. Bkz. [ADR 0865](../adr/0865-tenant-http-network-policy.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

@@ -67,7 +67,7 @@ export interface IdentitySessions {
   profile(userId: string): Promise<AccountProfile | null>
   listOwnSessions(token: string, page: v.infer<typeof ownSessionsPageInput>): Promise<readonly v.infer<typeof ownSessionRow>[]>
   revokeOwnSession(proof: SessionProof, id: string): Promise<void>
-  switchTenant(proof: SessionProof, tenantId: string): Promise<void>
+  switchTenant(proof: SessionProof, tenantId: string, enforceNetwork?: (tx: SqlExecutor) => Promise<void>): Promise<void>
   logout(proof: SessionProof): Promise<void>
   revoke(token: string): Promise<boolean>
 }
@@ -301,11 +301,12 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
         })
       }, true)
     },
-    switchTenant(proof, tenantId) {
+    switchTenant(proof, tenantId, enforceNetwork) {
       return withSessionProof(proof, async (sql, session) => {
         if (session.mfaPending) throw new WfError('auth.unauthenticated', 'Authentication is required')
         if (isFederatedLogin(session.primaryMethod)) {
           if (session.tenantId !== tenantId) throw new WfError('auth.forbidden', 'The target tenant is unavailable')
+          if (enforceNetwork) await database.withTenant(tenantId, enforceNetwork)
           return
         }
         await database.withTenant(tenantId, async tenantSql => {
@@ -315,6 +316,7 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
             FOR SHARE OF m, t
           `, [tenantId, session.userId])
           if (!membership) throw new WfError('auth.forbidden', 'The target tenant is unavailable')
+          await enforceNetwork?.(tenantSql)
           const [updated] = await sql.query(`
             UPDATE core.sessions s SET active_tenant_id = $1
             WHERE s.id = $2 AND s.user_id = $3 AND s.revoked_at IS NULL AND s.expires_at > statement_timestamp()

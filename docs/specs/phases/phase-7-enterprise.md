@@ -433,6 +433,13 @@ core.legal_holds (
 - Dosyalar: çekirdek güvenlik politikası, migration ve PostgreSQL testi
 - Kabul kriterleri: Eski kuruluş nötr varsayım alır. Geçersiz ağ, MFA yöntemi veya platform üst sınırını aşan oturum süresi kabul edilmez. Yazım güncel kuruluş revizyonuyla çalışır ve aynı işlemde denetlenir.
 
+### P7-T05e — Yönetim HTTP erişiminde kuruluş ağ listesini uygula
+- [x] Durum
+- Bağımlılık: P7-T05d
+- Referans: §2.2, 07 API, ADR 0865
+- Dosyalar: HTTP kimlik katmanı, kuruluş seçimi, yönetim hata metni ve PostgreSQL testi
+- Kabul kriterleri: Kuruluş ağı dışından yönetim isteği ve kuruluş seçimi reddedilir. Güvenilmeyen yönlendirme başlığı sonucu değiştirmez. Genel hesap ve herkese açık form yolları açılabilir.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [ ] Durum
 - Bağımlılık: Faz 6

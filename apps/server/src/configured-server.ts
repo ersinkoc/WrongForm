@@ -154,6 +154,7 @@ import { createPasskeyManagementRoutes } from './services/identity/passkey-http.
 import { createPlatformAuthenticator, createSessionAuthenticator } from './services/identity/session-http.js'
 import { createScimDiscoveryRoutes } from './services/identity/scim-discovery.js'
 import { createScimCredentialSettingsRoutes } from './services/identity/scim-credential-settings.js'
+import { createTenantNetworkPolicy } from './services/identity/tenant-network.js'
 import { createSessionManagementRoutes } from './services/identity/session-management.js'
 import { createSetupRoutes } from './services/identity/setup-http.js'
 import { createTotpRoutes, createTotpStatusRoute } from './services/identity/totp-http.js'
@@ -485,13 +486,14 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const submissionGuard = configuredFormSubmissionGuard(kernel, config)
       const endpoint = config.telemetry?.otlpEndpoint
       if (endpoint) telemetry = createHttpTelemetry(endpoint, kernelVersion, () => hookLogger.warn({}, 'HTTP telemetry export failed'))
+      const tenantNetwork = createTenantNetworkPolicy(database, sessionTtlHours)
       const authenticateTenant = createTenantAuthenticator({ database, sessions, resolvePermissions })
       const app = createHttpApp({
         version: kernelVersion, readiness: readiness(database, kernel, config, kernel.migrations), rateLimiter, adminSpa, pluginRoutes: kernel,
         ...(telemetry && { telemetry }),
         security: { requests: kernel.requests, publicUrl: config.publicUrl, trustedProxies,
           ...(runtime && config.domainTls && { customDomains: createCustomDomainRouter(database, new URL(config.publicUrl)) }),
-          authenticate: authenticateTenant, authenticatePlatform: createPlatformAuthenticator({ sessions }) },
+          authenticate: authenticateTenant, enforceTenantNetwork: tenantNetwork.enforce, authenticatePlatform: createPlatformAuthenticator({ sessions }) },
         routes: [shared.route, assets.route, ...runtimeRoutes,
           createWorkflowTrackingRoute(database), ...createWorkflowActionRoutes(database, kernel, masterKey, invokeWorkflowStep),
           ...createRuntimeLinkRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
@@ -527,7 +529,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createPasskeyMfaRoutes({ database, kernel, sessions, publicUrl: config.publicUrl, mfaRequiredForPlatformAdmins }),
           createAuthProvidersRoute(kernel, () => hookLogger.warn({}, 'Sign-in email availability check failed'), config.publicUrl),
           ...createMagicLinkRoutes(kernel, platformNotificationsAvailable),
-          ...createSessionManagementRoutes({ sessions, resolvePermissions }), ...createPlatformTenancyRoutes({
+          ...createSessionManagementRoutes({ sessions, resolvePermissions, tenantNetwork }), ...createPlatformTenancyRoutes({
             database, kernel, ...(platformNotify && { ownerInvitations: {
               secretKeys, ready: async () => activeMagicLinkProvider(kernel) !== null && await platformNotificationsAvailable(),
             } }),

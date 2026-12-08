@@ -7,15 +7,17 @@ import { readUniqueCookie } from '../../http/security.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { clearedSession, sessionProof } from './session-http.js'
 import type { SessionAuthenticatorOptions } from './session-http.js'
+import type { TenantNetworkPolicy } from './tenant-network.js'
 
 interface SessionManagementOptions {
   readonly sessions: Pick<IdentitySessions, 'verify' | 'profile' | 'switchTenant' | 'logout' | 'listOwnSessions' | 'revokeOwnSession'>
   readonly resolvePermissions: SessionAuthenticatorOptions['resolvePermissions']
+  readonly tenantNetwork?: Pick<TenantNetworkPolicy, 'enforceWithin'>
 }
 
 const noStore = { 'Cache-Control': 'no-store' } as const
 
-export function createSessionManagementRoutes({ sessions, resolvePermissions }: SessionManagementOptions): readonly HttpRoute[] {
+export function createSessionManagementRoutes({ sessions, resolvePermissions, tenantNetwork }: SessionManagementOptions): readonly HttpRoute[] {
   return [{
     method: 'get', path: '/api/v1/me', operationId: 'getCurrentUser', summary: 'Get the current account and tenant permissions',
     responses: { 200: { description: 'Current account', schema: meSchema } },
@@ -69,8 +71,8 @@ export function createSessionManagementRoutes({ sessions, resolvePermissions }: 
     method: 'post', path: '/api/v1/session/switch-tenant', operationId: 'switchSessionTenant', summary: 'Select a tenant for this session',
     body: switchTenantSchema, maxBodyBytes: 1_024,
     responses: { 204: { description: 'Tenant selected' } },
-  }, async ({ request }, { tenantId }) => {
-    await sessions.switchTenant(sessionProof(request), tenantId)
+  }, async ({ request, clientIp }, { tenantId }) => {
+    await sessions.switchTenant(sessionProof(request), tenantId, tenantNetwork && (tx => tenantNetwork.enforceWithin(tx, tenantId, clientIp)))
     return new Response(null, { status: 204, headers: noStore })
   }), {
     method: 'post', path: '/api/v1/auth/logout', operationId: 'logout', summary: 'Revoke the current session',

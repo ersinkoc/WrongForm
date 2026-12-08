@@ -962,6 +962,7 @@
   "sessions.method.passkey": "Passkey",
   "sessions.method.oidc": "Work account",
   "sessions.method.saml": "Work account",
+  "error.tenantNetwork": "Connect to an approved network to open this organization.",
   "error.session": "Your session has expired. Sign in again.",
   "error.forbidden": "The action is not available for this account.",
   "error.invitation": "This invitation is invalid, expired or already used.",

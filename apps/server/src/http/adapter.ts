@@ -124,6 +124,9 @@ export function createHttpAdapter(
       if (route.authentication === 'required' && expectedTenant !== null && expectedTenant !== identity.tenantId) {
         throw new WfError('conflict.tenant_changed', 'The active tenant has changed')
       }
+      if (route.authentication === 'required' && identity.kind !== 'respondent' && identity.tenantId) {
+        await security.enforceTenantNetwork?.(identity.tenantId, input.clientIp)
+      }
       return requests.run({
         ...scope,
         tenantId: identity.tenantId,

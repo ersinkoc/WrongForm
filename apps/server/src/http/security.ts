@@ -19,6 +19,7 @@ export interface HttpSecurityOptions {
   readonly requests?: RequestContextStore
   /** Returns a verified credential and its resolved tenant permissions. */
   readonly authenticate?: (request: HttpRequest) => HttpIdentity | null | Promise<HttpIdentity | null>
+  readonly enforceTenantNetwork?: (tenantId: string, clientIp: string | null) => Promise<void>
   /** Uses a globally verified platform session with completed MFA. */
   readonly authenticatePlatform?: (request: HttpRequest) => Extract<HttpIdentity, { kind: 'session' }> | null
     | Promise<Extract<HttpIdentity, { kind: 'session' }> | null>
