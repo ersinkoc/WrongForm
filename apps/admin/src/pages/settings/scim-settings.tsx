@@ -4,6 +4,7 @@ import { Accordion, Badge, Button, Card, Field, Input, Skeleton } from '@wrongfo
 import { useCallback, useRef, useState } from 'react'
 import { collectPages, RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
+import { ScimRoleSettings } from './scim-role-settings.js'
 import { SettingsDialog, SettingsForm, TextField } from './settings-form.js'
 
 const fields = v.strictObject({
@@ -17,6 +18,9 @@ export function ScimSettings() {
     <Accordion.Root type="single" collapsible>
       <Accordion.Item value="keys"><Accordion.Header><Accordion.Trigger>{t('scim.title')}</Accordion.Trigger></Accordion.Header>
         <Accordion.Content><DirectoryKeys /></Accordion.Content>
+      </Accordion.Item>
+      <Accordion.Item value="mapping"><Accordion.Header><Accordion.Trigger>{t('scim.mappingTitle')}</Accordion.Trigger></Accordion.Header>
+        <Accordion.Content><ScimRoleSettings /></Accordion.Content>
       </Accordion.Item>
     </Accordion.Root>
   </Card>

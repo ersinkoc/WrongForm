@@ -424,6 +424,13 @@ core.legal_holds (
 - Dosyalar: kuruluş dizin seçenekleri, SDK, PostgreSQL testi
 - Kabul kriterleri: Yönetici etkin dizin gruplarını ada göre arar ve sayfalar, sabit grup kimliğinin adını okur. Rol seçenekleri yalnız yönetici tarafından devredilebilen etkin rolleri içerir. Oturumsuz, yetkisiz, kapalı ve diğer kuruluş kayıtları erişilemez.
 
+### P7-T03t — Kuruluş ayarlarında dizin grup rol eşlemesini düzenle
+- [x] Durum
+- Bağımlılık: P7-T03r, P7-T03s
+- Referans: §2.1, 07 API, ADR 0881
+- Dosyalar: kuruluş dizin ayarları, yerelleştirme ve Chromium testi
+- Kabul kriterleri: Yönetici grup adı arar, yerel rol seçer, kuralları sıralar ve kaydeder. Mevcut çalışma alanı izinleri rol veya sıra değişiminde korunur. Ekran telefonda ve klavyeyle kullanılabilir.
+
 ### P7-T04 — `auth-passkey`
 - [x] Durum
 - Bağımlılık: Faz 6

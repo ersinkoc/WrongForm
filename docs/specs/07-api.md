@@ -202,6 +202,8 @@ Kuruluşun API anahtarı yaş sınırı etkinse süre belirtilmeyen anahtar olu�
 
 Dizin eşlemesi için `GET /api/v1/tenant/scim-groups?q&cursor&limit` ve `GET /api/v1/tenant/scim-groups/{id}` etkin grubun sabit kimliğini ve adını sunar. `GET /api/v1/tenant/scim-role-options?cursor&limit` etkin, dizine devredilebilir yerel rollerin kimliğini, anahtarını ve adını sayfalar. Üç uç da kuruluş yönetim oturumu gerektirir. Bkz. [ADR 0878](../adr/0878-scim-provisioning-options.md).
 
+Genel kuruluş ayarlarında Dizin rol eşlemesi, ada göre grup seçme, yerel rol değiştirme, öncelik taşıma ve kural kaldırma işlemlerini sunar. Üstteki ilk etkin kural uygulanır. Rol ve sıra düzenlemeleri mevcut çalışma alanı kurallarını korur. Bkz. [ADR 0881](../adr/0881-scim-role-mapping-editor.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |
