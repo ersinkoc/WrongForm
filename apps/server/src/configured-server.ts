@@ -84,6 +84,7 @@ import { createResponseNoticeReader } from './services/submissions/response-noti
 import { createSubmissionDetailRoute } from './services/submissions/detail.js'
 import { createPrivacySubjectHash } from './services/gdpr/request-address.js'
 import { createProtectedResponseValues } from './services/submissions/protected-values.js'
+import { startResponseKeyMaintenance } from './services/submissions/response-key-maintenance.js'
 import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute } from './services/submissions/edit.js'
 import { createSubmissionRemovalRoute } from './services/submissions/removal.js'
 import { createSubmissionNoteMentionsRoute, createSubmissionNoteRoute } from './services/submissions/notes.js'
@@ -300,9 +301,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     if (httpOptions === undefined) throw new WfError('validation.server_http', 'HTTP mode requires the admin and browser distributions')
     const masterKey = Buffer.from(config.masterKey, 'base64')
     const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
-    const responseValues = createProtectedResponseValues(
-      new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }])), createPrivacySubjectHash(masterKey),
-    )
+    const responseKeys = new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }]))
+    const responseValues = createProtectedResponseValues(responseKeys, createPrivacySubjectHash(masterKey))
     const { sessionTtlHours, mfaRequiredForPlatformAdmins, trustedProxies } = config.security
     const sessions = createIdentitySessions(database, { masterKey, sessionTtlHours, mfaRequiredForPlatformAdmins })
     const automaticSmtp = !options.platformNotify && !options.platformNotificationChannel
@@ -414,6 +414,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         report: () => hookLogger.error({}, 'Export schedule transaction failed'),
       }), database),
       startNightlyAudit: () => startNightlyAuditWorker(queue, database),
+      startResponseKeyMaintenance: () => startResponseKeyMaintenance(queue, database, responseKeys,
+        () => hookLogger.error({}, 'Response encryption maintenance failed')),
       startWorkflowDigest: () => startWorkflowDigestWorker(queue, database, outbox,
         () => hookLogger.error({}, 'Workflow digest transaction failed')),
       startWorkflowClassification: () => startWorkflowClassificationWorker(queue, createWorkflowClassificationJob(database, kernel, tenantAi),

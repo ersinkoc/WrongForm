@@ -19,6 +19,7 @@ interface WorkerOptions {
   readonly startExportSchedules?: () => Promise<Stop>
   readonly startWorkflowClassification?: () => Promise<Stop>
   readonly startNightlyAudit?: () => Promise<Stop>
+  readonly startResponseKeyMaintenance?: () => Promise<Stop>
   readonly startWorkflowDigest?: () => Promise<Stop>
   readonly startWorkflowWork?: () => Promise<Stop>
   readonly startResponseExport?: () => Promise<Stop>
@@ -76,6 +77,8 @@ export async function startServer(options: ServerOptions, signal?: AbortSignal):
       if (startWorkflowClassification) cleanup.push(await startWorkflowClassification())
       const startNightlyAudit = options.worker.startNightlyAudit
       if (startNightlyAudit) cleanup.push(await startNightlyAudit())
+      const startResponseKeyMaintenance = options.worker.startResponseKeyMaintenance
+      if (startResponseKeyMaintenance) cleanup.push(await startResponseKeyMaintenance())
       const startWorkflowDigest = options.worker.startWorkflowDigest
       if (startWorkflowDigest) cleanup.push(await startWorkflowDigest())
       const startWorkflowWork = options.worker.startWorkflowWork

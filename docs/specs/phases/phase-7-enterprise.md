@@ -421,6 +421,20 @@ core.legal_holds (
 - Dosyalar: yönetim, katılımcı ve iş akışı düzenleme ortak yazımı, migration ve PostgreSQL testi
 - Kabul kriterleri: Eski hassas yanıt güncel izin ve revizyonla düzenlenince şifrelenir. Hassas e-posta metadata kopyası kaldırılır, doğrulanmış iletişim kanalı korunur. Yalnız etiket, durum veya atama düzenleyen istek hassas değerleri açmaz.
 
+### P7-T06s — Eski yanıt zarflarını yeni veri anahtarına taşı
+- [x] Durum
+- Bağımlılık: P7-T06b, P7-T06q
+- Referans: §2.3 ve ADR 0835
+- Dosyalar: sunucu yanıt zarfı rotasyonu ve PostgreSQL bütünleşme testi
+- Kabul kriterleri: Bir kuruluş işlemi eski sürümdeki en fazla istenen sayıda yanıtı etkin sürüme alır. Eşzamanlı düzenlemenin kilitlediği kayıt sonraki çalıştırmaya kalır. Açık değerler, geçmiş ve e-posta eşleme özeti korunur. Başarısız grup olduğu gibi kalır ve başarılı grup kimliklerle denetlenir.
+
+### P7-T06t — Yanıt anahtarı rotasyonu işçisi
+- [x] Durum
+- Bağımlılık: P7-T06s
+- Referans: §2.3 ve ADR 0836
+- Dosyalar: sunucu rotasyon işçisi, uygulama başlangıcı ve PostgreSQL kuyruk testi
+- Kabul kriterleri: Saatlik iş yalnız eski şifreli zarfı bulunan kuruluşları seçer. Her kuruluş kendi işleminde ve sınırlı gruplarda yenilenir. Bozuk zarf veya eşzamanlı düzenleme diğer kuruluşları durdurmaz. API modunda işçi başlamaz.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06

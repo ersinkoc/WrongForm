@@ -206,3 +206,5 @@ export { createWorkflowClassificationJob, planWorkflowClassification, registerWo
 export { registerWorkflowRespondentStatus } from './services/notify/workflow-respondent-status.js'
 export { createSubmissionTrackingToken } from './services/submissions/submission-edit-token.js'
 export { createProtectedResponseValues } from './services/submissions/protected-values.js'
+export { rewriteProtectedResponseBatch } from './services/submissions/rewrite-protected-values.js'
+export { startResponseKeyMaintenance } from './services/submissions/response-key-maintenance.js'

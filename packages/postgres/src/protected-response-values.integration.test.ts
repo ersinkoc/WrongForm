@@ -1,16 +1,18 @@
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
-import { createHttpApp, createProtectedResponseValues, createSessionAuthenticator, createSubmissionDetailRoute } from '@wrongform/server'
-import { expect, test } from 'vitest'
+import { createHttpApp, createProtectedResponseValues, createSessionAuthenticator, createSubmissionDetailRoute, rewriteProtectedResponseBatch, startResponseKeyMaintenance } from '@wrongform/server'
+import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { PostgresJobQueue } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores protected values atomically, enforces detail permissions and audits sensitive reads', async () => {
-  await withTestDatabase(async ({ pool }) => {
+  await withTestDatabase(async ({ pool, url }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 54)
     const { database, tenantId, formId, roleId, cookie } = await seedRealtimeForm(pool, masterKey)
-    const protector = createProtectedResponseValues(new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }])))
+    const keys = new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }]))
+    const protector = createProtectedResponseValues(keys)
     const versionId = newId('fv')
     const submissionId = newId('sub')
     const address = { tenantId, submissionId }
@@ -84,6 +86,28 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores protected value
       `, [newId('evt'), tenantId, submissionId, { fileId: file.fileId }])
     }
 
+    await database.withTenant(tenantId, async tx => {
+      const { version, key } = await keys.rotate(tx, tenantId)
+      key.fill(0)
+      expect(version).toBe(2)
+    })
+    const rewrite = () => rewriteProtectedResponseBatch(database, keys, tenantId, 1)
+    await database.withTenant(tenantId, async tx => {
+      await tx.query('SELECT id FROM core.submissions WHERE tenant_id = $1 AND id = $2 FOR UPDATE', [tenantId, submissionId])
+      await expect(rewrite()).resolves.toBe(0)
+    })
+    await expect(rewrite()).resolves.toBe(1)
+    await expect(rewrite()).resolves.toBe(0)
+    const [rewritten] = await pool.query(`
+      SELECT values, encrypted_values AS "encryptedValues", key_version AS "keyVersion"
+      FROM core.submissions WHERE tenant_id = $1 AND id = $2
+    `, [tenantId, submissionId])
+    expect(rewritten).toMatchObject({ values: result.values, keyVersion: 2 })
+    expect(rewritten?.encryptedValues).not.toEqual(result.encryptedValues)
+    expect(await pool.query(`
+      SELECT data FROM core.audit_log WHERE tenant_id = $1 AND action = 'submission.encryption_rewritten'
+    `, [tenantId])).toEqual([{ data: { submissionIds: [submissionId], keyVersion: 2 } }])
+
     await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'submissions:read') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
     const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
     try {
@@ -128,6 +152,40 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores protected value
         if (id === submissionId) expect(body).toHaveProperty('files', expect.arrayContaining([expect.objectContaining(privateFile)]))
       }
       expect(await audit()).toEqual([submissionId, legacyId].map(subjectId => ({ action: 'submission.sensitive_read', subjectId, data: {} })))
+      await database.withTenant(tenantId, async tx => {
+        const { key } = await keys.rotate(tx, tenantId)
+        key.fill(0)
+      })
+      const queue = new PostgresJobQueue(url, () => {})
+      try {
+        await queue.start()
+        const report = vi.fn()
+        const stop = await startResponseKeyMaintenance(queue, database, keys, report)
+        try {
+          const workerName = 'core.submission.rewrite-encryption'
+          expect(await pool.query('SELECT cron FROM pgboss.schedule WHERE name = $1', [workerName])).toEqual([{ cron: '17 * * * *' }])
+          expect(await queue.send(workerName, { kind: 'cron' }, { singletonKey: 'fixture' })).not.toBeNull()
+          await vi.waitFor(async () => {
+            expect(await pool.query('SELECT key_version FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId]))
+              .toEqual([{ key_version: 3 }])
+          }, { timeout: 8_000, interval: 50 })
+          expect(report).not.toHaveBeenCalled()
+        } finally { await stop() }
+      } finally { await queue.close() }
+      const damagedId = newId('sub')
+      await pool.query(`
+        INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, values, encrypted_values, key_version, meta)
+        VALUES ($1,$2,$3,$4,3,'{}',$5::bytea,3,'{}')
+      `, [damagedId, tenantId, formId, versionId, result.encryptedValues])
+      await database.withTenant(tenantId, async tx => {
+        const { key } = await keys.rotate(tx, tenantId)
+        key.fill(0)
+      })
+      await expect(rewriteProtectedResponseBatch(database, keys, tenantId, 2))
+        .rejects.toMatchObject({ code: 'encryption.invalid_ciphertext' })
+      expect(await pool.query(`
+        SELECT key_version FROM core.submissions WHERE tenant_id = $1 AND id IN ($2, $3) ORDER BY id
+      `, [tenantId, submissionId, damagedId])).toEqual([{ key_version: 3 }, { key_version: 3 }])
     } finally { await kernel.stop() }
   })
 })
