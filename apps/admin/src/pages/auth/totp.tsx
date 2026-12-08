@@ -9,6 +9,7 @@ import { useMessages } from '../../i18n.js'
 import { homePath, loginPath } from '../../router.js'
 import styles from '../../app.module.css'
 import { PageHeading } from '../../page-heading.js'
+import { AccountSessions } from './account-sessions.js'
 import { PasskeySettings } from './passkeys.js'
 
 function inputCode(event: FormEvent<HTMLFormElement>): string {
@@ -132,6 +133,7 @@ export default function TotpSettings() {
   if (status.kind === 'ready' && status.value.available && !status.value.enrolled) return <>
     <AccountSecurity />
     <PasskeySettings />
+    <AccountSessions />
   </>
   return <>
     <PageHeading>{t('navigation.security')}</PageHeading>
@@ -143,5 +145,6 @@ export default function TotpSettings() {
     {status.kind === 'ready' && <p>{t(status.value.enrolled ? 'auth.totpEnrolled' : 'auth.totpUnavailable')}</p>}
     {status.kind === 'ready' && status.value.removable === true && <RemoveTotpForm />}
     <PasskeySettings />
+    <AccountSessions />
   </>
 }

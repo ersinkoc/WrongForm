@@ -14,6 +14,15 @@ export const profileSchema = v.object({
   memberships: v.array(v.object({ tenantId: v.string(), tenantSlug: v.string(), tenantName: v.string(), roleId: v.string() })),
   activeTenantId: v.string().nullable(), permissions: v.object({ tenant: strings, workspaces: v.record(v.string(), strings) }),
 })
+const accountSessionSchema = v.strictObject({
+  id: v.string().regex(/^ses_[0-9A-HJKMNP-TV-Z]{26}$/u), current: v.boolean(),
+  method: v.enum(['password', 'magic-link', 'passkey', 'oidc', 'saml']).nullable(), ip: v.string().nullable(),
+  userAgent: v.string().max(512).nullable(), createdAt: v.iso.datetime(), expiresAt: v.iso.datetime(),
+})
+export const accountSessionsSchema = v.strictObject({
+  items: v.array(accountSessionSchema), nextCursor: v.string().nullable(),
+})
+export type AccountSession = v.infer<typeof accountSessionSchema>
 export const loginSchema = v.union([
   v.object({ mfaRequired: v.literal(false) }), v.object({ mfaRequired: v.literal(true), challengeId: v.string() }),
 ])

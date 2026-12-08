@@ -174,6 +174,8 @@ Tenant değiştirmek, geçerli bir tenant kimliği ve hedefte aktif üyelik gere
 
 SCIM 2.0 liste istekleri bir tabanlı `startIndex` ve 0–200 sonuç boyutu kullanır. Kullanıcı filtresi `userName eq "<değer>"`; grup filtresi `displayName eq "<değer>"` biçimindedir. İşlem ve alan adı büyük/küçük harfe duyarsızdır. Organizasyonun doğrulanmış e-posta alanına ait `userName` SCIM kullanıcı anahtarıdır. Kullanıcı PATCH, `active`, `displayName` ve `externalId` alanlarını günceller. Grup PATCH, `displayName` ve `members` işlemlerini destekler. Desteklenmeyen ifade ve geçersiz gövde SCIM Error biçimindedir. Bkz. [ADR 0854](../adr/0854-scim-wire-contract.md).
 
+Yönetim uygulaması `/admin/account/security` altında açık oturumları kullanıcı dostu cihaz ve giriş bilgileriyle gösterir. Geçerli oturum işaretlenir. Başka bir oturumu kapatmak için kullanıcı onay verir. Bkz. [ADR 0855](../adr/0855-account-session-ui.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

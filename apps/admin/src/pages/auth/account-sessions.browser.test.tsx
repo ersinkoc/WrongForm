@@ -1,0 +1,59 @@
+import { I18nProvider } from '@oxog/i18n-react'
+import '@wrongform/ui/tokens.css'
+import '../../tailwind.css'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
+import { expect, test, vi } from 'vitest'
+import { page } from 'vitest/browser'
+import { ApiProvider } from '../../api.js'
+import { createAdminI18n } from '../../i18n.js'
+import SecuritySettings from './totp.js'
+
+test('shows open devices and ends another session from account security on a small screen', async () => {
+  await page.viewport(390, 844)
+  const collection = '/api/v1/me/sessions'
+  const active = {
+    id: 'ses_' + '0'.repeat(26), current: true, method: 'password', userAgent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/133.0',
+    ip: '192.0.2.19', createdAt: '2026-03-10T09:00:00Z', expiresAt: '2026-03-10T21:00:00Z',
+  }
+  const remote = {
+    ...active, id: 'ses_' + '1'.repeat(26), current: false, method: 'passkey', userAgent: 'Mozilla/5.0 (X11; Linux) Firefox/130.0',
+    ip: '2001:db8:2001:2001:2001:2001:2001:ff',
+  }
+  let requests = 0
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (url, init) => {
+    if (url === '/api/v1/me/totp?includeRemoval=1') return Response.json({ enrolled: false, available: false })
+    if (url === '/api/v1/me/passkeys') return Response.json({ keys: [], origin: window.location.origin })
+    if (url === collection) return Response.json({ items: requests > 1 ? [active] : [remote, active], nextCursor: null })
+    if (url === `${collection}/${remote.id}` && init?.method === 'DELETE') {
+      requests++
+      return requests === 1 ? Response.json({ code: 'server.unavailable' }, { status: 503 }) : new Response(null, { status: 204 })
+    }
+    return Response.json({}, { status: 404 })
+  }))
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><ApiProvider><SecuritySettings /></ApiProvider></I18nProvider>))
+  try {
+    const devices = page.getByRole('region', { name: 'Signed-in devices' })
+    await expect.element(devices.getByText('This device')).toBeVisible()
+    await expect.element(devices.getByText('Chrome on Windows')).toBeVisible()
+    await expect.element(devices.getByText('Firefox on Linux')).toBeVisible()
+    await expect.element(devices.getByRole('button', { name: 'End session' })).toHaveLength(1)
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
+    await devices.getByRole('button', { name: 'End session' }).click()
+    const dialog = page.getByRole('alertdialog')
+    await expect.element(dialog.getByText(/Firefox on Linux/u)).toBeVisible()
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    expect(requests).toBe(0)
+    await devices.getByRole('button', { name: 'End session' }).click()
+    await dialog.getByRole('button', { name: 'End session' }).click()
+    await expect.element(dialog.getByRole('alert')).toBeVisible()
+    await dialog.getByRole('button', { name: 'End session' }).click()
+    await expect.element(devices.getByText('Session ended.')).toBeVisible()
+    await expect.element(devices.getByText('Firefox on Linux')).not.toBeInTheDocument()
+    await expect.element(devices.getByText('This device')).toBeVisible()
+    expect(requests).toBe(2)
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})

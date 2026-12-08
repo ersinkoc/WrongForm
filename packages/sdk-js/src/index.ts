@@ -1,3 +1,4 @@
+export type { AccountSession } from './schemas.js'
 import {
   responseWorkflowsSchema, workflowDraftSchema, workflowListSchema, workflowRunAcceptedSchema, workflowRunTimelineSchema,
   workflowSimulationInputSchema, workflowSimulationResultSchema, workflowStepCatalogueSchema, workflowTaskDecisionSchema,
@@ -28,7 +29,7 @@ import type { Query } from '@wrongform/schema/query'
 import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, InboxActionDescriptor, InboxActionInput, PatchExportSchedule,
   PatchSavedView, PatchSubmission, PatchSubmissionMetadata, ResponseExportRequest, SubmissionBulkUpdate, SubmissionDetail, SubmissionEditContext, SubmissionMetadata,
   SubmissionNoteReceipt, RespondentEditContext, CreateSubmissionCorrection, SubmissionCorrectionReceipt } from '@wrongform/schema/inbox'
-import { auditSchema, auditVerificationSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
+import { accountSessionsSchema, auditSchema, auditVerificationSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, oidcProviderOptions, oidcProviderSettings, oidcProviderSettingsPage,
   organizationSignInProviders, organizationSignInRedirect, ownerInvitationStatusSchema, setupStatusSchema, samlProviderMetadata, samlProviderSettings, samlProviderSettingsPage, samlSignInProviders, totpStatusSchema } from './schemas.js'
 import { tenantSmtpSchema } from './schemas.js'
@@ -537,6 +538,9 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
 
   return {
     profile: (signal?: AbortSignal) => json(send('/me', 'GET', undefined, signal), profileSchema),
+    accountSessions: (cursor?: string | null, signal?: AbortSignal) =>
+      json(send(withCursor('/me/sessions', cursor), 'GET', undefined, signal), accountSessionsSchema),
+    async revokeAccountSession(id: string) { await send(`/me/sessions/${encodeURIComponent(id)}`, 'DELETE') },
     async setupStatus(signal?: AbortSignal): Promise<v.infer<typeof setupStatusSchema>> {
       const response = await send('/setup?defaults=1', 'GET', undefined, signal, { acceptStatus: 404 })
       return response.status === 404 ? { required: false } : json(Promise.resolve(response), setupStatusSchema)
