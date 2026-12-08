@@ -9,7 +9,7 @@ import {
 import type { DatabasePool, DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import {
   assignWorkflowTask, createHttpApp, createSessionAuthenticator, createWorkflowRuntime, createWorkflowTaskDecisionRoute, createWorkflowTaskListRoute, createWorkflowStepInvocation, registerWorkflowCoreTriggers, registerWorkflowWorkRequests, startWorkflowWorkQueue,
-  sessionCookies, writeWorkflowResponseMetadata,
+  createWorkflowNotificationRoutes, registerWorkflowNotifications, sessionCookies, writeWorkflowResponseMetadata,
 } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -174,7 +174,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
     await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, "values", meta)
       VALUES ($1,$2,$3,$4,1,'{}','{}')`, [submissionId, tenantId, formId, formVersionId])
     for (const [label, mode, users] of [['First', 'any', [first, second]], ['All', 'all', [first, second]],
-      ['Quorum', { quorum: 2 }, [first, second]], ['No assignee', 'any', [newId('usr')]], ['Deadline', 'any', [other]]] as const) {
+      ['Quorum', { quorum: 2 }, [first, second]], ['No assignee', 'any', [newId('usr')]], ['Deadline', 'any', [second]]] as const) {
       const id = newId('wfl')
       const definition = {
         version: 1, start: 'st_approval', trigger: { kind: 'submission.created' },
@@ -206,7 +206,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions: kernel.authorization.resolvePermissions }) },
-        routes: [createWorkflowTaskListRoute(kernel), createWorkflowTaskDecisionRoute(kernel, invoke)],
+        routes: [...createWorkflowNotificationRoutes(kernel), createWorkflowTaskListRoute(kernel), createWorkflowTaskDecisionRoute(kernel, invoke)],
       })
       const auth = async (id: string) => {
         const session = await sessions.issue(id, { mfaSatisfied: false })
@@ -220,6 +220,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
       const list = (headers: typeof left) => app.fetch(new Request('http://127.0.0.1/api/v1/tasks?mine=true&status=open', { headers }))
       const complete = (headers: typeof left, id: string, decision = 'approved') =>
         app.fetch(new Request(`http://127.0.0.1/api/v1/tasks/${id}/complete`, { method: 'POST', headers, body: JSON.stringify({ decision }) }))
+      registerWorkflowNotifications(consumers)
       registerWorkflowCoreTriggers(consumers, kernel.registries)
       registerWorkflowWorkRequests(consumers, queue)
       await queue.start()
@@ -241,6 +242,22 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
               expect(await pool.query("SELECT status, count(*)::int AS count FROM core.workflow_tasks WHERE tenant_id = $1 GROUP BY status ORDER BY status", [tenantId]))
                 .toEqual([{ status: 'expired', count: 1 }, { status: 'open', count: 6 }])
             }, { timeout: 25_000, interval: 50 })
+            const notifications = (headers: typeof left) =>
+              app.fetch(new Request('http://127.0.0.1/api/v1/notifications', { headers }))
+            const inbox = v.object({ items: v.array(v.object({ id: v.string(), kind: v.string() })), unread: v.number() })
+            await vi.waitFor(async () => {
+              const assigned = inbox.parse(await (await notifications(left)).json())
+              expect(assigned.unread).toBe(3)
+              expect(assigned.items.every(item => item.kind === 'task_assigned')).toBe(true)
+            }, { timeout: 12_000, interval: 50 })
+            const id = inbox.parse(await (await notifications(left)).json()).items[0]?.id ?? expect.unreachable('Expected notification')
+            const read = (headers: typeof left) => app.fetch(new Request(`http://127.0.0.1/api/v1/notifications/${id}`, {
+              method: 'PATCH', headers, body: '{"read":true}',
+            }))
+            expect((await read(unauthorized)).status).toBe(404)
+            expect((await read(left)).status).toBe(204)
+            expect(await (await notifications(unauthorized)).json()).toEqual({ items: [], unread: 0 })
+            expect(inbox.parse(await (await notifications(left)).json()).unread).toBe(2)
             const parse = v.object({ items: v.array(v.object({ id: v.string(), name: v.string() })) })
             const l = parse.parse(await (await list(left)).json()).items
             const r = parse.parse(await (await list(right)).json()).items

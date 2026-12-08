@@ -75,7 +75,7 @@ export function checkWorkflowPublication(workflow: WorkflowDefinition, form: For
   const classificationLabels = form.settings.ai?.classify?.labels.map(label => label.key) ?? []
   const steps = new Map(registries.workflowSteps.list({ pluginIds: [...enabled] }).map(value => [value.fullName, value]))
   const triggers = new Map(registries.workflowTriggers.list({ pluginIds: [...enabled] }).map(value => [value.fullName, value]))
-  return validateWorkflowDefinition(workflow, {
+  const validated = validateWorkflowDefinition(workflow, {
     step: (step, definition) => stepInfo(steps.get(step.type), step, definition, classificationLabels),
     expression(source, { expected }) {
       const parsed = parseExpression(source)
@@ -96,4 +96,9 @@ export function checkWorkflowPublication(workflow: WorkflowDefinition, form: For
       return plugin.data.configSchema.safeParse(trigger.config).success ? [] : [{ code: 'workflow.invalid_trigger', path: ['config'] }]
     },
   })
+  const statuses = new Set(form.settings.statuses.map(status => status.key))
+  const diagnostics = Object.entries(workflow.settings.endStatus ?? {}).flatMap(([outcome, status]) =>
+    status === undefined || statuses.has(status) ? [] : [{ code: 'workflow.invalid_end_status', path: ['settings', 'endStatus', outcome] }])
+  if (diagnostics.length === 0) return validated
+  return { success: false as const, error: [...(validated.success ? [] : validated.error), ...diagnostics] }
 }

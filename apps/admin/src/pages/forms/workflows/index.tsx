@@ -17,8 +17,17 @@ type Item = Awaited<ReturnType<Client['formWorkflows']>>['items'][number]
 type Catalogue = Awaited<ReturnType<Client['formWorkflowCatalogue']>>
 type Draft = Entry['value']['draft']
 
+const completionOutcomes = {
+  completed: 'workflows.runCompleted',
+  approved: 'workflows.outcomeApproved',
+  rejected: 'workflows.outcomeRejected',
+  cancelled: 'workflows.runCancelled',
+} as const
+const keepResponseStatus = '__keep_current_status__'
+
 const issueMessages = {
   'workflow.missing_start': 'workflows.issue.workflow.missing_start',
+  'workflow.invalid_end_status': 'workflows.issue.invalidEndStatus',
   'workflow.invalid_step_config': 'workflows.issue.workflow.invalid_step_config',
   'workflow.unhandled_outcome': 'workflows.issue.workflow.unhandled_outcome',
   'workflow.unreachable_step': 'workflows.issue.workflow.unreachable_step',
@@ -126,7 +135,7 @@ function WorkflowEditor({ formId, workflowId, onSaved }: { readonly formId: stri
 function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId, reload, onSaved }: {
   readonly initial: Entry; readonly catalogue: Resource<Catalogue>; retryCatalogue(): void; readonly formId: string; readonly workflowId: string; reload(): void; onSaved(item: Item): void
 }) {
-  const { t } = useMessages()
+  const { t, locale } = useMessages()
   const client = useApi()
   const [record, setRecord] = useState(initial)
   const [name, setName] = useState(initial.value.name)
@@ -193,6 +202,30 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
           setDraft(current => ({ ...current, settings: { ...current.settings, tracking: { ...current.settings.tracking, enabled } } }))
         }} />
       }</Field>
+      {catalogue.kind === 'ready' && catalogue.value.statuses && catalogue.value.statuses.length > 0 &&
+        <details className="rounded-xl border border-(--wf-color-border) p-3">
+          <summary className="cursor-pointer font-medium">{t('workflows.completionStatus')}</summary>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {Object.entries(completionOutcomes).map(([outcome, copy]) => {
+              const key = outcome as keyof typeof completionOutcomes
+              const status = draft.settings.endStatus?.[key]
+              const options = catalogue.value.statuses?.map(({ key, label }) => ({ value: key, label: label[locale] ?? label.en ?? Object.values(label)[0] ?? key, disabled: false })) ?? []
+              if (status && !options.some(option => option.value === status)) options.push({ value: status, label: status, disabled: true })
+              return <Field key={key} label={t(copy)}>{control => <Select triggerProps={control} disabled={!editable || busy}
+                value={status ?? keepResponseStatus} options={[{ value: keepResponseStatus, label: t('workflows.keepResponseStatus') }, ...options]}
+                onValueChange={value => {
+                  setNotice(undefined)
+                  setDraft(current => {
+                    const { endStatus, ...settings } = current.settings
+                    const after = { ...endStatus }
+                    if (value === keepResponseStatus) delete after[key]
+                    else after[key] = value
+                    return { ...current, settings: { ...settings, ...(Object.keys(after).length > 0 && { endStatus: after }) } }
+                  })
+                }} />}</Field>
+            })}
+          </div>
+        </details>}
       {publicationIssues.length > 0 ? <div role="alert" className="grid gap-2 rounded-lg border border-(--wf-color-border) p-3">
         <p className="font-medium">{t('workflows.publicationIssues')}</p>
         <ul className="grid gap-1 text-sm">{publicationIssues.map((issue, index) => {

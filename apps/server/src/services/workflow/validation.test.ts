@@ -32,3 +32,11 @@ test('checks selected definitions, built-in expression scope and result types at
     success: false, error: expect.arrayContaining([{ code: 'workflow.missing_start', path: ['start'] }]),
   })
 })
+
+test('checks that configured outcome statuses exist in the current form publication', () => {
+  const { definition, check } = fixture()
+  expect(check({ ...definition, settings: { ...definition.settings, endStatus: { completed: 'closed' } } }).success).toBe(true)
+  expect(check({ ...definition, settings: { ...definition.settings, endStatus: { completed: 'retired' } } })).toMatchObject({
+    success: false, error: expect.arrayContaining([{ code: 'workflow.invalid_end_status', path: ['settings', 'endStatus', 'completed'] }]),
+  })
+})

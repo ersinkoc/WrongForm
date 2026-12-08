@@ -55,6 +55,8 @@ import { createUploadStagingCleanup, startUploadStagingCleanupWorker } from './s
 import { createFormCommentRoutes } from './services/comments/comment-routes.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
 import { createWorkflowDelegationRoutes } from './services/workflow/delegation.js'
+import { createWorkflowNotificationRoutes } from './services/notifications/routes.js'
+import { registerWorkflowNotifications } from './services/notifications/workflow.js'
 import { createWorkflowTaskDecisionRoute } from './services/workflow/decisions.js'
 import { assignWorkflowTask, createWorkflowTaskListRoute } from './services/workflow/tasks.js'
 import { registerWorkflowWorkRequests, startWorkflowWorkQueue } from './services/workflow/dispatch.js'
@@ -340,6 +342,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       consumers, secretKeys, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail,
     })
     registerWorkflowCoreTriggers(consumers, kernel.registries)
+    registerWorkflowNotifications(consumers)
     registerWorkflowWorkRequests(consumers, queue)
     registerResponseExportRequests(consumers, queue)
     registerDocumentRenderRequests(consumers, queue)
@@ -495,7 +498,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantWebhookRoutes(kernel), ...createWebhookDeliveryRoutes(kernel), ...createThemeRoutes(kernel),
           ...createTenantDomainRoutes(kernel, new URL(config.publicUrl)), ...createDatasetRoutes(kernel), ...createDatasetRowRoutes(kernel), createAuditRoute(kernel),
           ...createFormRoutes(kernel), ...createWorkflowDefinitionRoutes(kernel), createWorkflowCatalogueRoute(kernel), createWorkflowMemberRoute(kernel), ...createResponseWorkflowRoutes(kernel),
-          createWorkflowTaskListRoute(kernel), createWorkflowTaskDecisionRoute(kernel, invokeWorkflowStep), ...createWorkflowDelegationRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database),
+          ...createWorkflowNotificationRoutes(kernel), createWorkflowTaskListRoute(kernel), createWorkflowTaskDecisionRoute(kernel, invokeWorkflowStep), ...createWorkflowDelegationRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database),
           createSubmissionAnalysisPreviewRoute(kernel, tenantAi, storage), createSubmissionInsightsRoute(kernel), createSubmissionExtractionInsightRoute(kernel),
           createSubmissionRemovalRoute(kernel), createSubmissionEditContextRoute(kernel), createSubmissionEditOptionsRoute(kernel), createSubmissionNoteRoute(kernel), createSubmissionNotificationsRoute(kernel),
           ...(runtime ? [createSubmissionCorrectionRoute(kernel, masterKey)] : []),

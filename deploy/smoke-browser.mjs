@@ -263,6 +263,9 @@ try {
     step = 'save the approval workflow'
     await page.getByRole('button', { name: 'Add connection', exact: true }).click()
     await page.getByRole('textbox', { name: 'Result', exact: true }).fill('*')
+    await page.getByText('Response status after the workflow', { exact: true }).click()
+    await page.getByRole('combobox', { name: 'Completed', exact: true }).click()
+    await page.getByRole('option', { name: 'Closed', exact: true }).click()
     await page.getByRole('button', { name: 'Save changes', exact: true }).click()
     await page.getByText('Draft saved', { exact: true }).waitFor()
     await page.reload()
@@ -285,6 +288,20 @@ try {
     }, { timeout: 15_000 }).toBe(1)
     step = 'open the assigned response from the organization task inbox'
     await page.getByRole('button', { name: 'Close', exact: true }).click()
+    step = 'read the assignment notification'
+    await expect.poll(async () => {
+      const result = await page.request.get(new URL('/api/v1/notifications', origin).href)
+      return result.ok() ? (await result.json()).unread : result.status()
+    }, { timeout: 15_000 }).toBe(1)
+    await page.getByRole('button', { name: /^Notifications/u }).click()
+    await page.getByRole('link', { name: 'A workflow task was assigned to you', exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Mark read', exact: true }).click()
+    await expect.poll(async () => {
+      const result = await page.request.get(new URL('/api/v1/notifications', origin).href)
+      return result.ok() ? (await result.json()).unread : result.status()
+    }, { timeout: 15_000 }).toBe(0)
+    await page.keyboard.press('Escape')
+    step = 'open the assigned response from the organization task inbox'
     await page.getByRole('link', { name: 'My tasks', exact: true }).click()
     await page.getByRole('heading', { name: 'My tasks', exact: true }).waitFor()
     await page.getByRole('link', { name: 'Workflow fixture form · Response ' + receipt.number, exact: true }).click()
@@ -300,6 +317,8 @@ try {
       const result = await page.request.get(new URL(responsePath + '/workflow-runs', origin).href)
       return result.ok() ? (await result.json()).runs.find(run => run.name === 'Team approval')?.status : result.status()
     }, { timeout: 15_000 }).toBe('completed')
+    const completedResponse = await (await page.request.get(new URL(responsePath, origin).href)).json()
+    expect(completedResponse.status).toBe('closed')
     step = 'cancel a waiting approval after explicit confirmation'
     await page.getByRole('tab', { name: 'Workflows', exact: true }).click()
     await page.getByRole('combobox', { name: 'Choose a workflow' }).click()

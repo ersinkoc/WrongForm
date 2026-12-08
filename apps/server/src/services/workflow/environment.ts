@@ -11,7 +11,7 @@ import { effectivePluginInstallations } from '../plugins/effective-installations
 const rowSchema = v.strictObject({
   id: v.string(), formId: v.string(), workspaceId: v.string(), versionId: v.string(),
   status: v.string(), number: v.string().regex(/^[1-9][0-9]{0,15}$/u).transform(Number), tags: v.array(v.string()), assigneeId: v.string().nullable(),
-  createdAt: v.date(), updatedAt: v.date(), schema: v.unknown(), values: v.record(v.json<ExprValue>()),
+  createdAt: v.date(), updatedAt: v.date(), schema: v.unknown(), currentStatuses: v.unknown(), values: v.record(v.json<ExprValue>()),
   classification: v.string().nullable(), tenantSettings: v.unknown(),
 })
 export type WorkflowResponse = NonNullable<Awaited<ReturnType<typeof readWorkflowResponse>>>
@@ -21,6 +21,7 @@ export async function readWorkflowResponse(tx: SqlExecutor, tenantId: string, su
     SELECT s.id, s.form_id AS "formId", f.workspace_id AS "workspaceId", s.form_version_id AS "versionId",
       s.status, s.number::text AS number, s.tags, s.assignee_id AS "assigneeId", s.created_at AS "createdAt", s.updated_at AS "updatedAt",
       s."values", v.schema, t.settings AS "tenantSettings",
+      current_version.schema #> '{settings,statuses}' AS "currentStatuses",
       (SELECT i.data ->> 'key' FROM core.submission_insights i WHERE i.tenant_id = s.tenant_id
         AND i.submission_id = s.id AND i.kind = 'classification' AND i.content_revision = s.content_revision
         ORDER BY i.created_at DESC, i.id DESC LIMIT 1) AS classification
@@ -29,14 +30,17 @@ export async function readWorkflowResponse(tx: SqlExecutor, tenantId: string, su
     JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL AND f.status <> 'archived'
     JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
     JOIN core.form_versions v ON v.tenant_id = s.tenant_id AND v.form_id = s.form_id AND v.id = s.form_version_id
+    LEFT JOIN core.form_versions current_version
+      ON current_version.tenant_id = f.tenant_id AND current_version.form_id = f.id AND current_version.id = f.current_version_id
     WHERE s.tenant_id = $1 AND s.id = $2 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
     ${lock ? 'FOR NO KEY UPDATE OF s' : ''}
   `, [tenantId, submissionId])
   if (!raw) return
-  const { schema: source, tenantSettings, ...response } = rowSchema.parse(raw)
+  const { schema: source, tenantSettings, currentStatuses, ...response } = rowSchema.parse(raw)
   const schema = migrateSchema(source)
   if (!schema.success) throw new WfError('db.invalid_form_schema', 'The response publication is unavailable')
-  return { ...response, schema: schema.data, timezone: storedTenantSettings.parse(tenantSettings).timezone }
+  const statuses = v.array(v.object({ key: v.string() })).safeParse(currentStatuses)
+  return { ...response, schema: schema.data, statuses: statuses.success ? statuses.data : schema.data.settings.statuses, timezone: storedTenantSettings.parse(tenantSettings).timezone }
 }
 
 export function workflowEnvironment(response: WorkflowResponse, now: string, functions: ReadonlyMap<string, ExprFunctionDef>): WorkflowEnvironment {

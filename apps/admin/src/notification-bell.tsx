@@ -1,0 +1,49 @@
+import { Badge, Button, Popover } from '@wrongform/ui'
+import { useCallback, useState } from 'react'
+import { RequestError, useAction, useApi, useResource } from './api.js'
+import { useMessages } from './i18n.js'
+import { formResponsePath, Link } from './router.js'
+
+const labels = {
+  task_assigned: 'notifications.assigned',
+  task_reminded: 'notifications.reminded',
+  task_reassigned: 'notifications.reassigned',
+} as const
+
+export function NotificationBell() {
+  const { t, locale } = useMessages()
+  const client = useApi()
+  const [open, setOpen] = useState(false)
+  const load = useCallback((signal: AbortSignal) => client.workflowNotifications(signal), [client])
+  const [record, reload] = useResource(load)
+  const action = useAction()
+  const unread = record.kind === 'ready' ? record.value.unread : 0
+  const formatter = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
+  return <Popover.Root open={open} onOpenChange={state => { setOpen(state); if (state) reload() }}>
+    <Popover.Trigger asChild><Button variant="ghost">
+      {t('notifications.title')}
+      {unread > 0 && <Badge>{unread}</Badge>}
+    </Button></Popover.Trigger>
+    <Popover.Content aria-label={t('notifications.title')} align="end" sideOffset={8} portalContainer={document.body}
+      className="grid max-h-[28rem] w-[min(22rem,calc(100vw_-_2rem))] gap-3 overflow-auto p-3">
+      {record.kind === 'loading' && <p role="status">{t('app.loading')}</p>}
+      {record.kind === 'error' && <div className="grid justify-items-start gap-2">
+        <RequestError error={record.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button>
+      </div>}
+      {record.kind === 'ready' && (record.value.items.length > 0 ? <ul className="m-0 list-none divide-y divide-(--wf-color-border) p-0">
+        {record.value.items.map(item => <li className="flex items-start justify-between gap-3 py-2" key={item.id}>
+          <div className="grid gap-1">
+            <Link href={formResponsePath(item.target.formId, item.target.submissionId)} onClick={() => setOpen(false)}
+              className="font-medium underline underline-offset-2">{t(labels[item.kind])}</Link>
+            <time dateTime={item.createdAt} className="text-xs text-(--wf-color-muted)">{formatter.format(new Date(item.createdAt))}</time>
+          </div>
+          {item.readAt === null && <Button variant="ghost" disabled={action.busy} onClick={() => void action.run(async () => {
+            await client.markWorkflowNotificationRead(item.id)
+            reload()
+          })}>{t('notifications.markRead')}</Button>}
+        </li>)}
+      </ul> : <p className="text-sm text-(--wf-color-muted)">{t('notifications.empty')}</p>)}
+      <RequestError error={action.error} />
+    </Popover.Content>
+  </Popover.Root>
+}

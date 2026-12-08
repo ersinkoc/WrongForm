@@ -724,7 +724,7 @@ Platform kullanım raporu `{ period, total, items, nextCursor }` döndürür. Ay
 | `GET /api/v1/tasks/:id/assignees`, `POST /api/v1/tasks/:id/reassign` | `workflows:manage` veya izinli görev sahibi ve yanıta okuma izni |
 | `GET /api/public/v1/actions/:actionToken`, `POST /api/public/v1/actions/:actionToken` | token |
 | `GET /api/public/v1/tracking/:trackingToken` | token |
-| `GET/PATCH /api/v1/notifications` | oturum |
+| `GET /api/v1/notifications`, `PATCH /api/v1/notifications/:id` | Etkin alıcı oturumu |
 
 Akış koleksiyonu cursor ile sayfalanır. POST yalnız ad alır ve boş taslağa 201 ile `ETag` döndürür; `Idempotency-Key` desteklenir. GET ayrıntısı güncel taslak ve `ETag` taşır. PUT `{ name, draft }` ile taslağı değiştirir, `If-Match` zorunludur ve eskimiş etiket 409 döner. Taslak kaydı yayımlanmış sürümü değiştirmez. Bkz. [ADR 0736](../adr/0736-workflow-draft-api.md). Yayın POST isteği güncel taslak ETag’i ile gönderilir. Doğrulama hatasında 422 ve konumlu `issues` döner. Başarı yeni sürümü, görünür durumunu ve yeni ETag’i taşır. Bkz. [ADR 0740](../adr/0740-workflow-immutable-publication.md).
 
@@ -739,6 +739,8 @@ Akış kataloğu adım ve alanlara ek olarak rol adlarını ve güncel form duru
 Görev yanıtında kaynak form adı ve yanıt numarası yer alır. Kuruluş görev sayfası aynı listeyi form filtresiz kullanır. Kaynağa dönülen bağlantı form ve yanıt eşleşmesini denetler. Bkz. [ADR 0752](../adr/0752-workflow-task-inbox.md).
 
 Görev aktarımı hedef üyeyi `{ userId }` ile seçer ve 204 döndürür. Üye araması `q` ile çalışma alanındaki uygun üyeleri gösterir. Bkz. [ADR 0751](../adr/0751-workflow-task-reassignment.md).
+
+Bildirim listesi en yeni 50 erişilebilir kaydı ve toplam okunmamış sayıyı döndürür. PATCH `{ read: true }` kabul eder ve 204 döndürür. Alıcı dışındaki kullanıcı kayıt kimliğiyle değişiklik yapamaz. Bkz. [ADR 0755](../adr/0755-workflow-in-app-notifications.md).
 
 ### 4.10 Analitik (Faz 8)
 

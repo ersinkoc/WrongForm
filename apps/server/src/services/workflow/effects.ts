@@ -55,7 +55,8 @@ async function cancelToken(tx: OutboxTransaction, scope: EffectScope, tokenId: s
   `, values)
 }
 
-export async function persistWorkflowEffects(tx: OutboxTransaction, scope: EffectScope, effects: readonly Effect[], assignments: (task: TaskSpec) => readonly Assignment[]): Promise<void> {
+export async function persistWorkflowEffects(tx: OutboxTransaction, scope: EffectScope, effects: readonly Effect[], assignments: (task: TaskSpec) => readonly Assignment[],
+  onEnd?: (outcome: Extract<Effect, { kind: 'endRun' }>['outcome']) => Promise<void>): Promise<void> {
   const subject = { type: 'workflow_run', id: scope.runId }
   for (const effect of effects) {
     switch (effect.kind) {
@@ -80,6 +81,7 @@ export async function persistWorkflowEffects(tx: OutboxTransaction, scope: Effec
         }
         break
       case 'endRun':
+        await onEnd?.(effect.outcome)
         await tx.emit('workflow.run.completed', { submissionId: scope.submissionId, outcome: effect.outcome }, { subject })
         break
       case 'failRun':

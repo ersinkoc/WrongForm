@@ -38,3 +38,5 @@ export * from './submission-analysis.js'
 
 export { durationMilliseconds, workflowAssigneeSchema, workflowDurationSchema, workflowSlaSchema, workflowStepIdSchema } from './workflow-primitives.js'
 export type { SlaSpec } from './workflow-primitives.js'
+export { notificationIdSchema, workflowNotificationKindSchema, workflowNotificationSchema, workflowNotificationTargetSchema, workflowNotificationsSchema } from './workflow-notifications.js'
+export type { WorkflowNotifications } from './workflow-notifications.js'

@@ -710,7 +710,8 @@ core.encryption_keys (                 -- Faz 7
 )
 core.notifications (                   -- Faz 6, uygulama içi bildirimler
   id text PK, tenant_id text NOT NULL, user_id text NOT NULL, kind text NOT NULL,
-  data jsonb NOT NULL, read_at timestamptz, created_at timestamptz NOT NULL DEFAULT now()
+  source_event_id text NOT NULL, data jsonb NOT NULL, read_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (tenant_id, user_id, source_event_id)
 )
 ```
 

@@ -7,7 +7,11 @@ import type { MetadataChange } from '../submissions/metadata.js'
 import { readWorkflowResponse } from './environment.js'
 import type { InvokeWorkflowStep } from './runtime.js'
 
-export async function writeWorkflowResponseMetadata({ tx, response, signal, work }: InvokeWorkflowStep,
+type ResponseWriteScope = Pick<InvokeWorkflowStep, 'tx' | 'response' | 'signal'> & {
+  readonly work: { readonly tenantId: string }
+}
+
+export async function writeWorkflowResponseMetadata({ tx, response, signal, work }: ResponseWriteScope,
   submissionId: string, patch: unknown) {
   signal.throwIfAborted()
   const tenantId = work.tenantId
@@ -21,7 +25,7 @@ export async function writeWorkflowResponseMetadata({ tx, response, signal, work
   const { status, tags, assigneeId } = parsed.data
   const changes: MetadataChange[] = []
   if (status !== undefined && status !== current.status) {
-    validateSubmissionStatus(status, current.schema.settings.statuses, errorCode)
+    validateSubmissionStatus(status, current.statuses, errorCode)
     changes.push({ type: 'status_changed', data: { from: current.status, to: status } })
   }
   if (assigneeId !== undefined && assigneeId !== current.assigneeId) {

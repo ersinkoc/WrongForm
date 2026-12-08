@@ -14,6 +14,7 @@ const response: WorkflowResponse = {
   id: 'sub', formId: 'form', workspaceId: 'workspace', versionId: 'version', status: 'new', number: 2, tags: ['tag'],
   assigneeId: null, createdAt: new Date(now), updatedAt: new Date(now), schema: emptySchema('tr'), values: { total: 250 },
   timezone: 'Europe/Istanbul', classification: 'billing',
+  statuses: [{ key: 'new' }],
 }
 const definition: WorkflowDefinition = {
   version: 1, start: 'st_begin', steps: {}, trigger: { kind: 'manual' },

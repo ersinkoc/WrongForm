@@ -390,6 +390,7 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `core.document_bulk_requested` | document_batch | `{}` (belge paketi işçisine özel istek) | 4 |
 | `ai.job.completed` / `ai.job.failed` | ai_job | `{ feature, usage }` | 5 |
 | `workflow.run.started` / `workflow.run.completed` / `workflow.run.failed` | workflow_run | `{ submissionId, outcome }` | 6 |
+| `workflow.run.status_not_applied` | workflow_run | `{ submissionId, status }` | 6 |
 | `workflow.task.created` | workflow_task | `{ runId, stepId }` | 6 |
 | `workflow.task.reassigned` | workflow_task | `{ runId, stepId, userId }` | 6 |
 | `workflow.task.reminded` | workflow_task | `{ runId, stepId, dueAt }` | 6 |

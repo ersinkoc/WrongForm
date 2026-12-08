@@ -6,7 +6,10 @@ import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('cancels a permitted workflow once and rejects a task decision after cancellation is accepted', async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
+  { target: 'closed', status: 'closed' },
+  { target: 'retired', status: 'new' },
+])('cancels a permitted workflow once and handles the $target response status atomically', async ({ target, status }) => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 29)
@@ -26,7 +29,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('cancels a permitted wo
       version: 1, start: 'st_approval', trigger: { kind: 'manual' },
       steps: { st_approval: { id: 'st_approval', type: 'workflow-core-steps/approval', name: { en: 'Approval' }, config: {},
         transitions: [{ on: '*', to: '$end' }] } },
-      settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } },
+      settings: { allowCancel: true, endStatus: { cancelled: target }, tracking: { enabled: false, showSteps: 'none' } },
     }
     await pool.query("INSERT INTO core.workflows (id, tenant_id, form_id, name, draft) VALUES ($1,$2,$3,'Fixture',$4::jsonb)",
       [workflowId, tenantId, formId, definition])
@@ -67,6 +70,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('cancels a permitted wo
         .toEqual([{ status: 'cancelled', history }])
       expect(await pool.query('SELECT status, decision FROM core.workflow_tasks WHERE tenant_id = $1 AND id = $2', [tenantId, taskId]))
         .toEqual([{ status: 'cancelled', decision: null }])
+      expect(await pool.query('SELECT status FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, responseId]))
+        .toEqual([{ status }])
+      expect(await pool.query("SELECT payload -> 'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'workflow.run.status_not_applied'", [tenantId]))
+        .toEqual(target === status ? [] : [{ data: { submissionId: responseId, status: target } }])
       expect((await cancel()).status).toBe(202)
     } finally { await kernel.stop() }
   })

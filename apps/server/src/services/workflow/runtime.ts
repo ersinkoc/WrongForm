@@ -12,6 +12,7 @@ import type { Assign, Assignment } from './effects.js'
 import { readWorkflowResponse, workflowEnvironment, workflowFunctions } from './environment.js'
 import type { WorkflowResponse } from './environment.js'
 import { expireWorkflowTasks, remindWorkflowTask, workflowDeadlineTimer, workflowReminderTask } from './sla.js'
+import { writeWorkflowResponseMetadata } from './response-metadata.js'
 import { recordWorkflowAttempt, retryWorkflowWork, workflowAttemptKey } from './failures.js'
 
 const selectedRun = v.strictObject({ submissionId: v.string(), definition: workflowDefinitionSchema, state: workflowRunStateSchema })
@@ -109,7 +110,18 @@ export function createWorkflowRuntime({ outbox, registries, assign, invoke, now 
             }
             return input
           },
-          persist(_sql, scoped, effects) { return persistWorkflowEffects(tx, scoped, effects, task => assignments.get(task) ?? []) },
+          persist(_sql, scoped, effects) {
+            return persistWorkflowEffects(tx, scoped, effects, task => assignments.get(task) ?? [], async outcome => {
+              const status = current.definition.settings.endStatus?.[outcome]
+              if (status === undefined) return
+              try {
+                await writeWorkflowResponseMetadata({ tx, response, signal, work }, response.id, { status })
+              } catch (error) {
+                if (!(error instanceof WfError) || error.code !== 'validation.submission_metadata') throw error
+                await tx.emit('workflow.run.status_not_applied', { submissionId: response.id, status }, { subject: { type: 'workflow_run', id: runId } })
+              }
+            })
+          },
         })
         return
       }

@@ -17,6 +17,7 @@ import * as submissionInsights from './submission-insights.js'
 import * as submissions from './submissions.js'
 import * as webhooks from './webhooks.js'
 import * as workflow from './workflows.js'
+import { notifications } from './notifications.js'
 
 export * from './access-links.js'
 export * from './ai.js'
@@ -43,4 +44,5 @@ export const phaseTwoTables = { ...builder, ...ai }
 export const phaseThreeTables = { ...accessLinks, ...respondent, ...storage, ...submissions, ...webhooks, ...domains, ...datasets, ...responseExports, ...privacy }
 export const phaseFourTables = { ...documentStorage }
 export const phaseFiveTables = { ...aiThreads, ...aiDigitize, ...submissionInsights }
-export const phaseSixTables = { ...workflow }
+export const phaseSixTables = { ...workflow, notifications }
+export * from './notifications.js'

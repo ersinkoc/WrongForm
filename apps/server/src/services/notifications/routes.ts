@@ -1,0 +1,58 @@
+import { v } from '@oxog/vld'
+import { notificationIdSchema, WfError, workflowNotificationSchema, workflowNotificationsSchema } from '@wrongform/kernel'
+import type { WrongformKernel } from '@wrongform/kernel'
+import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
+import type { HttpRoute } from '../../http/route.js'
+import { allowedFormWorkspaces, withFormScope } from '../forms/form-access.js'
+
+const row = workflowNotificationSchema.extend({ createdAt: v.date(), readAt: v.date().nullable(),
+  unread: v.string().regex(/^[0-9]{1,16}$/u).transform(Number) })
+const noStore = { 'Cache-Control': 'no-store' }
+
+export function createWorkflowNotificationRoutes(kernel: Pick<WrongformKernel, 'events' | 'requests'>): readonly HttpRoute[] {
+  const withScope = withFormScope(kernel)
+  return [{
+    path: '/api/v1/notifications', method: 'get', operationId: 'listMyNotifications', authentication: 'required',
+    summary: 'List recent notifications for the current member',
+    responses: { 200: { description: 'Recent notifications and unread count', schema: workflowNotificationsSchema } },
+    async handler() {
+      const result = await withScope(async (tx, scope) => {
+        if (scope.actor.kind !== 'user') throw new WfError('auth.forbidden', 'A member session is required')
+        const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
+        const rows = await tx.query(`
+          SELECT n.id, n.kind, n.data AS target, n.created_at AS "createdAt", n.read_at AS "readAt",
+            (count(*) FILTER (WHERE n.read_at IS NULL) OVER ())::text AS unread
+          FROM core.notifications n
+          JOIN core.forms f ON f.tenant_id = n.tenant_id AND f.id = n.data ->> 'formId' AND f.deleted_at IS NULL AND f.status <> 'archived'
+          JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
+          JOIN core.submissions response ON response.tenant_id = f.tenant_id AND response.form_id = f.id AND response.id = n.data ->> 'submissionId'
+            AND response.deleted_at IS NULL AND response.anonymized_at IS NULL
+          WHERE n.tenant_id = $1 AND n.user_id = $2 AND ($3::text[] IS NULL OR w.id = ANY($3))
+          ORDER BY n.created_at DESC, n.id DESC LIMIT 50
+        `, [scope.tenantId, scope.actor.id, workspaces])
+        const notifications = rows.map(value => row.parse(value))
+        const items = notifications.map(({ id, kind, target, createdAt, readAt }) =>
+          ({ id, kind, target, createdAt: createdAt.toISOString(), readAt: readAt?.toISOString() ?? null }))
+        return { items, unread: notifications[0]?.unread ?? 0 }
+      })
+      return jsonResponse(workflowNotificationsSchema.parse(result), 200, noStore)
+    },
+  }, jsonBodyRoute({
+    path: '/api/v1/notifications/{id}', method: 'patch', operationId: 'markNotificationRead',
+    authentication: 'required', summary: 'Mark a notification as read for the current member',
+    parameters: [{ in: 'path', name: 'id', required: true, schema: notificationIdSchema }],
+    body: v.strictObject({ read: v.literal(true) }), maxBodyBytes: 32,
+    responses: { 204: { description: 'Notification marked as read' } },
+  }, async ({ params }) => {
+    const id = notificationIdSchema.parse(params.id)
+    await withScope(async (tx, scope) => {
+      if (scope.actor.kind !== 'user') throw new WfError('auth.forbidden', 'A member session is required')
+      const [updated] = await tx.query(`
+        UPDATE core.notifications SET read_at = COALESCE(read_at, statement_timestamp())
+        WHERE tenant_id = $1 AND user_id = $2 AND id = $3 RETURNING id
+      `, [scope.tenantId, scope.actor.id, id])
+      if (!updated) throw new WfError('notification.not_found', 'The notification was not found')
+    })
+    return new Response(null, { status: 204, headers: noStore })
+  })]
+}

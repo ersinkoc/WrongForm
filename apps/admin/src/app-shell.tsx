@@ -7,7 +7,8 @@ import type { ComponentType, ReactNode } from 'react'
 import { RequestError, useAction, useApi } from './api.js'
 import { languageOf, rememberLanguage, useMessages } from './i18n.js'
 import type { Message } from './i18n.js'
-import { homePath, Link, loginPath, matchPath, platformHomePath } from './router.js'
+import { NotificationBell } from './notification-bell.js'
+import { homePath, Link, loginPath, matchPath, myTasksPath, platformHomePath } from './router.js'
 import styles from './app.module.css'
 
 export interface NavigationPage {
@@ -155,6 +156,7 @@ export function AppShell({ profile, pages, pathname, platform, children }: {
         {!platform && profile.memberships.length > 1 && <Field className={styles.tenantSwitcher} label={t('navigation.tenant')}>{control =>
           <Select value={profile.activeTenantId ?? ''} placeholder={t('navigation.chooseTenant')} disabled={busy} triggerProps={control}
             onValueChange={chooseTenant} options={profile.memberships.map(member => ({ value: member.tenantId, label: member.tenantName }))} />}</Field>}
+        {!platform && active && pages.some(page => page.path === myTasksPath) && <NotificationBell key={active.tenantId} />}
         <LanguagePicker />
         <Popover.Root open={accountOpen} onOpenChange={setAccountOpen}>
           <Popover.Trigger asChild><Button className={styles.account} variant="ghost">

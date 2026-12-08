@@ -66,7 +66,7 @@ export function registerWorkflowCoreTriggers(consumers: EventConsumers, registri
           SELECT origin.id, run.workflow_id, origin.payload ->> 'causationId'
           FROM parents parent
           JOIN core.outbox command ON command.tenant_id = $1 AND command.id = parent.cause
-            AND command.type IN ('core.workflow.step_requested', 'core.workflow.timer_requested')
+            AND command.type IN ('core.workflow.step_requested', 'core.workflow.timer_requested', 'core.workflow.advance_requested')
           JOIN core.workflow_runs run ON run.tenant_id = $1 AND run.id = command.payload #>> '{subject,id}'
             AND run.submission_id = $5
           LEFT JOIN core.outbox origin ON origin.tenant_id = $1 AND origin.id = run.trigger_key

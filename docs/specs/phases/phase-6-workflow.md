@@ -406,6 +406,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: çalışma API'si, işçi ve yanıt kutusu
 - Kabul kriterleri: Yayımlanmış izin geçerliyse yetkili kullanıcı iptal girebilir. Yinelenen veya geç kalan karar ve iş etkisiz kalır. İptal sonrası açık görev kapanır ve çalışma geçmişi korunur.
 
+### P6-T03j — Bitiş sonucunu yanıt durumuna uygula
+- [x] Durum
+- Bağımlılık: P6-T03i
+- Referans: §2.3, §2.5 ve ADR 0754
+- Dosyalar: akış doğrulama, durum üstverisi ve tasarımcı
+- Kabul kriterleri: Yayımlanmış hedefi geçerli sonuç değiştirir. Kaynak yanıt denetim izi alır. Kaldırılmış hedef uygulanmaz ve çalışma kapanır.
+
 ### P6-T04 — Görevler ve atama
 - [ ] Durum
 - Bağımlılık: P6-T03
@@ -472,6 +479,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: `apps/server/src/services/notifications/*`, `apps/admin/src/components/notification-bell.tsx`, `apps/admin/src/pages/me/preferences.tsx`, e-posta şablonları
 - İş: uygulama içi bildirimler, realtime, şablonlar, tercihler, günlük özet işi, yorumlarda bahsetme.
 - Kabul kriterleri: Tercihte kapatılan kanal kullanılmaz; özet modu tek e-posta üretir.
+
+### P6-T07a — Görev bildirimini uygulama içinde sakla
+- [x] Durum
+- Bağımlılık: P6-T04b
+- Referans: §2.9, `03 §10` ve ADR 0755
+- Dosyalar: bildirim migration'ı, tüketici ve okuma API'si
+- Kabul kriterleri: Yalnız aktif uygun alıcı görev bildirimini görür. Aynı olay tek bildirim üretir. Alıcı okundu bilgisini değiştirebilir.
 
 ### P6-T08 — Görev kutusu
 - [ ] Durum
