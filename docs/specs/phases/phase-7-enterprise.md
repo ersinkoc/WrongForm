@@ -1264,6 +1264,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: salt okunur kurulum doğrulama komutu ve PostgreSQL testi
 - Kabul kriterleri: Tek veritabanı görünümünde kaynak ve gölge satırları, olay kimlikleri ve varsayılan bölüm karşılaştırılır. Kopyalama tamamlanmadan veya fark varken hazır sonucu çıkmaz. Canlı yazımlar durmaz ve sonuç olay verisi içermez.
 
+### P7-T11dd — Gölge olay tablosunun yanıt başvurusunu doğrula
+- [ ] Durum
+- Bağımlılık: P7-T11dc
+- Referans: §2.7, 03 §12, ADR 0927
+- Dosyalar: kurulum doğrulama komutu ve PostgreSQL testi
+- Kabul kriterleri: Yabancı anahtar ekleme ve var olan satırların denetimi iki ayrı işlemde tamamlanır. Kuruluş dışı yanıt ilişkisi reddedilir. Geçici kilit tekrar çalıştırılabilir. Etkin tablo ve yazma yolu korunur.
+
 ### P7-T12 — Read replica
 - [ ] Durum
 - Bağımlılık: P7-T11
