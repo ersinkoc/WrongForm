@@ -217,4 +217,4 @@ export { rewriteProtectedResponseBatch } from './services/submissions/rewrite-pr
 export { startResponseKeyMaintenance } from './services/submissions/response-key-maintenance.js'
 export { sealLegacyResponseBatch } from './services/submissions/seal-legacy-responses.js'
 
-export { addScimUser, changeScimUser, readScimUser } from './services/identity/scim-users.js'
+export { addScimUser, changeScimUser, listScimUsers, readScimUser } from './services/identity/scim-users.js'

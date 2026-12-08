@@ -58,6 +58,25 @@ export async function readScimUser(tx: SqlExecutor, tenantId: string, id: string
   return record ? item.parse(record) : null
 }
 
+const listInput = v.strictObject({
+  startIndex: v.number().int().min(1).max(999_999_999_999_999),
+  count: v.number().int().min(0).max(200), filter: v.string().max(254).toLowerCase().nullable(),
+})
+const listCount = v.string().regex(/^[0-9]+$/u).transform(Number).pipe(v.number().int().min(0).max(Number.MAX_SAFE_INTEGER))
+
+export async function listScimUsers(tx: SqlExecutor, tenantId: string, input: v.infer<typeof listInput>) {
+  const { startIndex, count, filter } = listInput.parse(input)
+  await requireActiveTenant(tx, tenantIdSchema.parse(tenantId), false)
+  const match = "s.tenant_id = $1 AND s.deleted_at IS NULL AND ($2::text IS NULL OR s.user_name = $2::core.citext)"
+  const [total] = await tx.query(`SELECT count(*)::text AS count ${membership} WHERE ${match}`, [tenantId, filter])
+  const totalResults = listCount.parse(total?.count)
+  const items = count > 0 && startIndex <= totalResults
+    ? v.array(item).parse(await tx.query(`SELECT ${columns} ${membership} WHERE ${match}
+        ORDER BY s.id LIMIT $3 OFFSET $4`, [tenantId, filter, count, startIndex - 1]))
+    : []
+  return { items, totalResults, startIndex }
+}
+
 async function checkExternalId(tx: SqlExecutor, tenantId: string, externalId: string | null, id: string) {
   if (externalId === null) return
   const [used] = await tx.query(`SELECT id FROM core.scim_users WHERE tenant_id = $1 AND external_id = $2 AND id <> $3`,

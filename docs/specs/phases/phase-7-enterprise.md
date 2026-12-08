@@ -354,6 +354,13 @@ core.legal_holds (
 - Dosyalar: çekirdek SCIM belirteç seçimi ve eşzamanlı PostgreSQL testi
 - Kabul kriterleri: Dizin yazımı geçerli belirteç ve kuruluşla tek işlemde doğrulanır. Aynı kuruluşun eşzamanlı yazımı ve anahtar iptali sıraya girer. Geçersiz anahtar kuruluş yazım kilidini almaz.
 
+### P7-T03j — Dizin kullanıcılarını tutarlı biçimde sayfala
+- [x] Durum
+- Bağımlılık: P7-T03g
+- Referans: §2.1, 07 API, ADR 0863
+- Dosyalar: SCIM kullanıcı sorgusu ve PostgreSQL testi
+- Kabul kriterleri: Yalnız aynı kuruluşun açık dizin kayıtları sayılır. Devre dışı kullanıcı etkin değil olarak görünür. Kullanıcı adına eşitlik filtresi, boş sayfa ve yalnız toplam isteği çalışır.
+
 ### P7-T04 — `auth-passkey`
 - [x] Durum
 - Bağımlılık: Faz 6

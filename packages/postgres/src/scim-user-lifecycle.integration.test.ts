@@ -1,5 +1,5 @@
 import { createIdentitySessions, issueScimCredential, newId, runCoreMigrations } from '@wrongform/kernel'
-import { addScimUser, changeScimUser, readScimUser } from '@wrongform/server'
+import { addScimUser, changeScimUser, listScimUsers, readScimUser } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -55,8 +55,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages directory memb
     await pool.query(`INSERT INTO core.api_keys (id,tenant_id,name,prefix,token_hash,created_by,scopes)
       VALUES ($1,$2,'Previous key','wf_live_test',$3,$4,ARRAY['forms:read'])`, [key, tenantId, 'b'.repeat(64), id])
     expect(await database.withTenant(otherTenant, tx => readScimUser(tx, otherTenant, created.id))).toBeNull()
+    const list = (startIndex = 1, count = 200, filter: string | null = null, organization = tenantId) =>
+      database.withTenant(organization, tx => listScimUsers(tx, organization, { startIndex, count, filter }))
+    expect(await list(1, 200, null, otherTenant)).toEqual({ items: [], totalResults: 0, startIndex: 1 })
+    expect(await list(1, 0)).toEqual({ items: [], totalResults: 1, startIndex: 1 })
+    expect(await list(2)).toEqual({ items: [], totalResults: 1, startIndex: 2 })
+    expect(await list(1, 200, 'MEMBER@example.test')).toEqual({ items: [created], totalResults: 1, startIndex: 1 })
+    expect(await list(1, 200, 'someone-else@example.test')).toEqual({ items: [], totalResults: 0, startIndex: 1 })
+
     expect(await change({ displayName: 'Offboarded', active: false })).toMatchObject({ resource: { displayName: 'Offboarded', active: false } })
     expect(await status()).toEqual([{ status: 'removed', role_id: viewer }])
+    expect(await list()).toMatchObject({ items: [{ id: created.id, active: false }], totalResults: 1 })
     expect(await sessions.verify(current.token)).toBeNull()
     expect(await sessions.verify(elsewhere.token)).not.toBeNull()
     expect(await sessions.verify(general.token)).not.toBeNull()
@@ -68,6 +77,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages directory memb
     expect(await change({ active: true })).toMatchObject({ resource: { active: true } })
     expect(await sessions.verify(current.token)).toBeNull()
     expect(await change({}, true)).toEqual({ id: created.id, resource: null })
+    expect(await list()).toEqual({ items: [], totalResults: 0, startIndex: 1 })
     expect(await change({}, true)).toBeNull()
     expect(await add('member@example.test')).toMatchObject({ id: created.id, active: true })
 
@@ -79,5 +89,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages directory memb
     const audit = await pool.query("SELECT data FROM core.audit_log WHERE tenant_id = $1 AND action LIKE 'scim.user_%'", [tenantId])
     expect(audit).toHaveLength(5)
     expect(JSON.stringify(audit)).not.toContain('member@example.test')
+    const second = await add('second@example.test') ?? expect.unreachable('Expected a second user')
+    const firstPage = await list(1, 1)
+    const secondPage = await list(2, 1)
+    expect(firstPage).toMatchObject({ totalResults: 2, startIndex: 1, items: [{ id: created.id }] })
+    expect(secondPage).toMatchObject({ totalResults: 2, startIndex: 2, items: [{ id: second.id }] })
+
   })
 })
