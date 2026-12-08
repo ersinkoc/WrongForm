@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { choicePropsSchema, createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import { createBuilderCatalogRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createSessionAuthenticator } from '@wrongform/server'
@@ -292,6 +293,71 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('rejects foreign, archi
       await configure('code', 'name', 365)
       expect(await (await request('check')).json()).toMatchObject({ valid: true, issues: [] })
       expect((await request('publish')).status).toBe(201)
+    } finally { await kernel.stop() }
+  })
+}, 25_000)
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins only the organization functions used in each publication', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const masterKey = Buffer.alloc(32, 73)
+    const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
+    await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'forms:publish') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+    const other = newId('tnt')
+    await pool.query(`INSERT INTO core.tenants (id, slug, name, plan_id, status) VALUES ($1,'other-publishing','Other','realtime-test','active')`, [other])
+    const used = newId('tsc')
+    const unused = newId('tsc')
+    const foreign = newId('tsc')
+    const first = 'export default () => "First private fixture source"'
+    const second = 'export default () => "Second private fixture source"'
+    const hash = (source: string) => createHash('sha256').update(source).digest('hex')
+    const storeVersion = (tenant: string, id: string, version: number, source: string) => pool.query(`
+      INSERT INTO core.tenant_script_versions (tenant_id, script_id, version, source, source_hash, created_by)
+      SELECT tenant_id, id, $3, $4, $5, created_by FROM core.tenant_scripts WHERE tenant_id = $1 AND id = $2
+    `, [tenant, id, version, source, hash(source)])
+    for (const [tenant, id, name] of [[tenantId, used, 'display'], [tenantId, unused, 'unused'], [other, foreign, 'foreign']] as const) {
+      await pool.query(`INSERT INTO core.tenant_scripts (id, tenant_id, kind, name, created_by)
+        SELECT $3, $4, 'function', $5, created_by FROM core.forms WHERE tenant_id = $1 AND id = $2`, [tenantId, formId, id, tenant, name])
+      await storeVersion(tenant, id, 1, first)
+      await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 1 WHERE tenant_id = $1 AND id = $2", [tenant, id])
+    }
+    await storeVersion(tenantId, used, 2, second)
+    const base = emptySchema('en')
+    const save = (functionName: string) => pool.query(`UPDATE core.forms SET draft_schema = $3 WHERE tenant_id = $1 AND id = $2`, [tenantId, formId, {
+      ...base, variables: [{ name: 'value', value: `tenant.${functionName}()` }],
+    }])
+    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    try {
+      const sessions = createIdentitySessions(database, { masterKey })
+      const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected the organization authorizer')
+      const app = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+        routes: createFormPublicationRoutes(kernel),
+      })
+      const publish = () => app.fetch(new Request(`http://127.0.0.1/api/v1/forms/${formId}/publish`, {
+        method: 'POST', headers: { cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' }, body: '{"expectedDraftRev":0}',
+      }))
+      const locks = () => pool.query('SELECT script_lock AS lock FROM core.form_versions WHERE tenant_id = $1 AND form_id = $2 ORDER BY version', [tenantId, formId])
+      await save('foreign')
+      expect((await publish()).status).toBe(422)
+      expect(await locks()).toEqual([])
+
+      await save('display')
+      const published = await publish()
+      expect(published.status).toBe(201)
+      const receipt = await published.text()
+      expect(receipt).not.toContain(first)
+      expect(receipt).not.toContain(hash(first))
+      const firstLock = { 'tenant.display': { id: used, version: 1, sourceHash: hash(first) } }
+      expect(await locks()).toEqual([{ lock: firstLock }])
+      await pool.query('UPDATE core.tenant_scripts SET active_version = 2 WHERE tenant_id = $1 AND id = $2', [tenantId, used])
+      expect((await publish()).status).toBe(201)
+      const next = { 'tenant.display': { id: used, version: 2, sourceHash: hash(second) } }
+      expect(await locks()).toEqual([{ lock: firstLock }, { lock: next }])
+      const events = await pool.query("SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'form.published'", [tenantId])
+      expect(events).toHaveLength(2)
+      for (const source of [first, second]) expect(JSON.stringify(events)).not.toContain(source)
     } finally { await kernel.stop() }
   })
 }, 25_000)

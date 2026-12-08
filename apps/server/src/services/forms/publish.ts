@@ -10,6 +10,7 @@ import { inspectDatasetBindings } from '../datasets/option-bindings.js'
 import { inspectFormMedia } from '../files/published-form-media.js'
 import { responseRetentionIssues } from '../gdpr/retention-policy.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
+import { activeDraftFunctions } from '../scripts/draft-functions.js'
 import type { FormScope } from './form-access.js'
 import { loadForm } from './form-records.js'
 
@@ -73,7 +74,10 @@ export async function publishForm(tx: OutboxTransaction, scope: FormScope, kerne
   const schema = storedSchema(row?.draft_schema)
   const installations = await effectivePluginInstallations(tx, scope.tenantId)
   const enabled = new Set(installations.keys())
-  const { issues, dependencies } = inspectDraftSchema(schema, kernel.registries, enabled)
+  const functions = await activeDraftFunctions(tx, scope.tenantId)
+  const { issues, dependencies, scripts } = inspectDraftSchema(schema, kernel.registries, enabled, functions)
+  const scriptLock = Object.fromEntries([...functions].flatMap(([name, definition]) =>
+    scripts.has(name) ? [[name, definition.revision] as const] : []))
   issues.push(...responseRetentionIssues(schema, maximumNewRuleDays))
   const pluginLock = resolvePluginLock(schema, dependencies, installations, issues)
   const media = await inspectFormMedia(tx, scope.tenantId, form.workspaceId, schema, true)
@@ -99,11 +103,11 @@ export async function publishForm(tx: OutboxTransaction, scope: FormScope, kerne
   const schemaHash = canonicalJsonHash(schema)
   const notes = input.notes ?? null
   const [stored] = await tx.query(`
-    INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, notes, published_by)
-    SELECT $3, $1, $2, COALESCE(MAX(version), 0) + 1, $4::jsonb, $5, $6::jsonb, $7, $8, $9
+    INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, notes, published_by, script_lock)
+    SELECT $3, $1, $2, COALESCE(MAX(version), 0) + 1, $4::jsonb, $5, $6::jsonb, $7, $8, $9, $10::jsonb
     FROM core.form_versions WHERE tenant_id = $1 AND form_id = $2
     RETURNING version, published_at AS "publishedAt"
-  `, [scope.tenantId, form.id, id, schema, schemaHash, pluginLock, form.draftRev, notes, scope.actor.id])
+  `, [scope.tenantId, form.id, id, schema, schemaHash, pluginLock, form.draftRev, notes, scope.actor.id, scriptLock])
   if (media.fileIds.length) await tx.query(`
     INSERT INTO core.form_version_media (tenant_id, form_id, version_id, file_id)
     SELECT $1, $2, $3, unnest($4::text[])
