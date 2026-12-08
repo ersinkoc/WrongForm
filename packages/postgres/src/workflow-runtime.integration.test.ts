@@ -4,12 +4,12 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import {
-  createIdentitySessions, createOpaqueToken, createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, EventDeliveries, EventProcessor, newId, OutboxDispatcher, runCoreMigrations, startEventWorker,
+  createIdentitySessions, createOpaqueToken, createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, eventEnvelopeSchema, EventDeliveries, EventProcessor, newId, OutboxDispatcher, runCoreMigrations, startEventWorker,
 } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import {
   assignWorkflowTask, createHttpApp, createSessionAuthenticator, createWorkflowRuntime, createWorkflowTaskDecisionRoute, createWorkflowTaskListRoute, createWorkflowStepInvocation, registerWorkflowCoreTriggers, registerWorkflowWorkRequests, startWorkflowWorkQueue,
-  createFormEmailRenderer, createRespondentEditRoutes, createWorkflowNotificationRoutes, createWorkflowReviews, createWorkflowTrackingRoute,
+  createDocumentRenderJob, createLocalStorage, createWorkflowDocumentAction, createFormEmailRenderer, enqueueWorkflowInput, createRespondentEditRoutes, createWorkflowNotificationRoutes, createWorkflowReviews, createWorkflowTrackingRoute,
   registerSubmissionCorrectionDelivery, registerWorkflowNotifications, sessionCookies, writeWorkflowResponseMetadata,
 } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
@@ -455,3 +455,137 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent co
     })
   })
 }, 38_000)
+
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('published workflow resumes its private PDF job after redelivery and checks publisher permissions', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const { database, tenantId, formId, roleId } = await seedRealtimeForm(pool, Buffer.alloc(32, 54))
+    const [member] = await pool.query('SELECT user_id AS id FROM core.memberships WHERE tenant_id = $1 AND role_id = $2', [tenantId, roleId])
+    const publisher = v.object({ id: v.string() }).parse(member).id
+    const permissions = ['submissions:read', 'documents:read', 'documents:generate']
+    const setPermissions = (values: string[]) => pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2',
+      [tenantId, roleId, values])
+    await setPermissions(permissions)
+    const versionId = newId('fv')
+    const workflowId = newId('wfl')
+    await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+      VALUES ($1,$2,$3,1,$4::jsonb,'fixture','{}',0,$5)`, [versionId, tenantId, formId, emptySchema('en'), publisher])
+    await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
+    const publication = {
+      version: 1, start: 'st_pdf', trigger: { kind: 'submission.created' }, steps: {
+        st_pdf: { id: 'st_pdf', type: 'workflow-core-steps/generate-document', name: { en: 'Archive response' },
+          config: { attachToSubmission: true }, transitions: [{ on: 'done', to: '$end' }, { on: 'failed', to: '$end', endOutcome: 'rejected' }] },
+      },
+      settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } },
+    }
+    await pool.query("INSERT INTO core.workflows (id, tenant_id, form_id, name, draft) VALUES ($1,$2,$3,'Archive',$4::jsonb)",
+      [workflowId, tenantId, formId, publication])
+    await pool.query(`INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by, published_at)
+      VALUES ($1,$2,1,$3::jsonb,$4,now() - INTERVAL '1 hour')`, [tenantId, workflowId, publication, publisher])
+    await pool.query("UPDATE core.workflows SET status = 'published', current_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, workflowId])
+    const directory = await mkdtemp(join(tmpdir(), 'wrongform-workflow-document-files-'))
+    try {
+      await withWorkflowKernel(database, pool, tenantId, async core => {
+        await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
+          VALUES ('pdf-chromium','0.1.0','core','{}','installed','fixture-pdf')`)
+        await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-chromium',true)", [tenantId])
+        const kernel = { ...core, isCurrentPlugin: (id: string, digest: string | null) =>
+          id === 'pdf-chromium' ? digest === 'fixture-pdf' : core.isCurrentPlugin?.(id, digest) === true }
+        const bytes = Buffer.from('%PDF-1.7\nSynthetic workflow archive\n%%EOF\n')
+        const render = vi.fn(async () => bytes)
+        kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}), render })
+        const storage = { name: 'local', driver: createLocalStorage(directory) }
+        const { consumers } = kernel.events
+        const outbox = kernel.events.outbox ?? expect.unreachable('Expected the workflow outbox')
+        const processor = new EventProcessor(outbox, consumers)
+        registerWorkflowCoreTriggers(consumers, kernel.registries)
+        const generate = createWorkflowDocumentAction(database, kernel, true)
+        const invoke = createWorkflowStepInvocation(kernel, input => ({
+          resolveAssignees: unused,
+          actions: { notify: unused, classify: unused, generateDocument: request => generate(input, request), postWebhook: unused },
+          services: { notify: { send: unused }, net: { fetch: unused }, documents: { generate: unused }, ai: { chat: unused },
+            secrets: { get: unused }, submissions: { get: unused, list: unused, addNote: unused, update: unused } },
+        }))
+        const newWorker = () => createWorkflowRuntime({ outbox, registries: kernel.registries, assign: unused, invoke })
+        const signal = new AbortController().signal
+        const renderer = createDocumentRenderJob({ database, kernel, storage, publicUrl: 'https://forms.example.test' })
+        async function command(runId: string, kind: 'advance' | 'step', worker: ReturnType<typeof newWorker>) {
+          const [row] = await pool.query(`SELECT payload FROM core.outbox WHERE tenant_id = $1
+            AND payload #>> '{subject,id}' = $2 AND type = $3 ORDER BY occurred_at DESC, id DESC LIMIT 1`,
+          [tenantId, runId, kind === 'advance' ? 'core.workflow.advance_requested' : 'core.workflow.step_requested'])
+          const event = eventEnvelopeSchema.parse(row?.payload)
+          const base = { tenantId, runId, eventId: event.id, occurredAt: event.occurredAt }
+          if (kind === 'advance') {
+            const data = v.object({ inputKey: v.string() }).parse(event.data)
+            await worker({ ...base, ...data, kind }, signal)
+          } else {
+            const data = v.object({ tokenId: v.string(), stepId: v.string() }).parse(event.data)
+            await worker({ ...base, ...data, kind }, signal)
+          }
+        }
+        async function begin(number: number) {
+          const submissionId = newId('sub')
+          await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, "values", meta)
+            VALUES ($1,$2,$3,$4,$5,'{}','{}')`, [submissionId, tenantId, formId, versionId, number])
+          const event = await outbox.transaction({ tenantId, actor: { kind: 'system' }, now: new Date(), requestId: newId('req') }, tx =>
+            tx.emit('submission.created', { formId, versionId, number, values: {}, meta: {} }, { subject: { type: 'submission', id: submissionId } }))
+          expect(await processor.consume('core.workflow-created', event)).toBe('consumed')
+          const [stored] = await pool.query('SELECT id FROM core.workflow_runs WHERE tenant_id = $1 AND submission_id = $2', [tenantId, submissionId])
+          const runId = v.object({ id: v.string() }).parse(stored).id
+          const worker = newWorker()
+          await command(runId, 'advance', worker)
+          await command(runId, 'step', worker)
+          await command(runId, 'step', newWorker())
+          const requests = await pool.query(`SELECT id, status, receipt_public, requested_by FROM core.document_render_jobs
+            WHERE tenant_id = $1 AND workflow_run_id = $2`, [tenantId, runId])
+          expect(requests).toEqual([{ id: expect.any(String), status: 'queued', receipt_public: false, requested_by: publisher }])
+          const documentId = v.object({ id: v.string() }).parse(requests[0]).id
+          return { runId, submissionId, documentId }
+        }
+        const prepared = await begin(1)
+        await renderer.handle({ tenantId, documentId: prepared.documentId }, signal)
+        await renderer.handle({ tenantId, documentId: prepared.documentId }, signal)
+        await command(prepared.runId, 'step', newWorker())
+        await command(prepared.runId, 'advance', newWorker())
+        expect(await pool.query(`SELECT status, state #>> '{history,0,outcome}' AS result FROM core.workflow_runs
+          WHERE tenant_id = $1 AND id = $2`, [tenantId, prepared.runId])).toEqual([{ status: 'completed', result: 'done' }])
+        expect(await pool.query('SELECT id, submission_id FROM core.documents WHERE tenant_id = $1', [tenantId]))
+          .toEqual([{ id: prepared.documentId, submission_id: prepared.submissionId }])
+        expect(render).toHaveBeenCalledOnce()
+
+        const restricted = await begin(2)
+        await setPermissions(['submissions:read', 'documents:read'])
+        await renderer.handle({ tenantId, documentId: restricted.documentId }, signal)
+        await command(restricted.runId, 'step', newWorker())
+        await command(restricted.runId, 'advance', newWorker())
+        expect(await pool.query(`SELECT status, state #>> '{history,0,outcome}' AS result FROM core.workflow_runs
+          WHERE tenant_id = $1 AND id = $2`, [tenantId, restricted.runId])).toEqual([{ status: 'completed', result: 'failed' }])
+        expect(await pool.query('SELECT status FROM core.document_render_jobs WHERE tenant_id = $1 AND id = $2', [tenantId, restricted.documentId]))
+          .toEqual([{ status: 'failed' }])
+        expect(render).toHaveBeenCalledOnce()
+
+        await setPermissions(permissions)
+        const cancelled = await begin(3)
+        render.mockImplementationOnce(async () => {
+          const now = new Date()
+          const actor = { kind: 'user', id: publisher } as const
+          await outbox.transaction({ tenantId, actor, now, requestId: newId('req') }, async tx => {
+            const scope = { tenantId, runId: cancelled.runId }
+            expect(await enqueueWorkflowInput(tx, scope, 'cancel', { occurredAt: now.toISOString(), input: { kind: 'cancel', actor } })).toBe(true)
+            await tx.emit('core.workflow.advance_requested', { inputKey: 'cancel' }, { subject: { type: 'workflow_run', id: cancelled.runId } })
+          })
+          return bytes
+        })
+        await renderer.handle({ tenantId, documentId: cancelled.documentId }, signal)
+        await command(cancelled.runId, 'step', newWorker())
+        await command(cancelled.runId, 'advance', newWorker())
+        expect(await pool.query('SELECT status FROM core.workflow_runs WHERE tenant_id = $1 AND id = $2', [tenantId, cancelled.runId]))
+          .toEqual([{ status: 'cancelled' }])
+        expect(await pool.query('SELECT status FROM core.document_render_jobs WHERE tenant_id = $1 AND id = $2', [tenantId, cancelled.documentId]))
+          .toEqual([{ status: 'failed' }])
+        expect(await pool.query('SELECT id FROM core.documents WHERE tenant_id = $1 AND id = $2', [tenantId, cancelled.documentId])).toEqual([])
+      })
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+}, 25_000)

@@ -6,6 +6,7 @@ import { core, jsonObject, tenantPolicy, timestamptz } from './common.js'
 import { tenants } from './identity.js'
 import { submissions } from './submissions.js'
 import { files } from './uploads.js'
+import { workflowRuns } from './workflows.js'
 
 export const documentTemplates = core.table('document_templates', {
   id: text('id').primaryKey(),
@@ -125,11 +126,23 @@ export const documentRenderJobs = core.table('document_render_jobs', {
   receiptEmailEventId: text('receipt_email_event_id'),
   bulkId: text('bulk_id'),
   bulkPosition: integer('bulk_position'),
+  workflowRunId: text('workflow_run_id'),
+  workflowTokenId: text('workflow_token_id'),
+  workflowStepId: text('workflow_step_id'),
 }, table => [
   check('document_render_jobs_id_check', sql`${table.id} ~ '^doc_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('document_render_jobs_file_id_check', sql`${table.fileId} ~ '^fil_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('document_render_jobs_revision_check', sql`${table.revision} ~ '^[1-9][0-9]{0,18}$'`),
   check('document_render_jobs_requested_by_kind_check', sql`${table.requestedByKind} IN ('user', 'apiKey', 'respondent')`),
+  unique('document_render_jobs_workflow_token_key').on(table.tenantId, table.workflowRunId, table.workflowTokenId),
+  foreignKey({ name: 'document_render_jobs_workflow_fkey', columns: [table.tenantId, table.workflowRunId],
+    foreignColumns: [workflowRuns.tenantId, workflowRuns.id] }),
+  check('document_render_jobs_workflow_scope_check', sql`(
+    ${table.workflowRunId} IS NULL AND ${table.workflowTokenId} IS NULL AND ${table.workflowStepId} IS NULL
+  ) OR (
+    ${table.workflowRunId} IS NOT NULL AND ${table.workflowTokenId} IS NOT NULL AND ${table.workflowStepId} IS NOT NULL
+    AND ${table.requestedByKind} IN ('user','apiKey') AND NOT ${table.receiptPublic} AND ${table.receiptEmailEventId} IS NULL
+  )`),
   check('document_render_jobs_receipt_scope_check', sql`(${table.requestedByKind} = 'respondent') = (${table.receiptPublic} OR ${table.receiptEmailEventId} IS NOT NULL)`),
   check('document_render_jobs_receipt_event_check', sql`${table.receiptEmailEventId} IS NULL OR ${table.receiptEmailEventId} ~ '^evt_[0-9A-HJKMNP-TV-Z]{26}$'`),
   uniqueIndex('document_render_jobs_receipt_idx').on(table.tenantId, table.submissionId).where(sql`${table.requestedByKind} = 'respondent'`),

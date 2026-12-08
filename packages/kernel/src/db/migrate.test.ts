@@ -162,6 +162,7 @@ const coreFiles = [
   '0093_workflow_notifications.sql',
   '0094_submission_tracking_token.sql',
   '0095_workflow_review_corrections.sql',
+  '0096_workflow_document_jobs.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

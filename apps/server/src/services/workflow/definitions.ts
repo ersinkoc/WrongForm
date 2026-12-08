@@ -10,6 +10,7 @@ import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { withFormScope } from '../forms/form-access.js'
+import { requireFormPermission } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { checkWorkflowPublication } from './validation.js'
@@ -194,6 +195,11 @@ export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel & 
       if (!checked.success) throw new WfError('validation.workflow_publication', 'The workflow has publication issues', {
         issues: checked.error.map(issue => ({ ...issue, path: [...issue.path], message: issue.code })),
       })
+      if (Object.values(checked.data.steps).some(step => step.type === 'workflow-core-steps/generate-document')) {
+        requireFormPermission(scope, 'submissions:read', form.workspaceId)
+        requireFormPermission(scope, 'documents:read', form.workspaceId)
+        requireFormPermission(scope, 'documents:generate', form.workspaceId)
+      }
       const version = (current.detail.currentVersion ?? 0) + 1
       await tx.query(`
         INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by)

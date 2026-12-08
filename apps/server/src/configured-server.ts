@@ -62,6 +62,7 @@ import { assignWorkflowTask, createWorkflowTaskListRoute } from './services/work
 import { registerWorkflowWorkRequests, startWorkflowWorkQueue } from './services/workflow/dispatch.js'
 import { internalWorkflowHost } from './services/workflow/host.js'
 import { createResponseWorkflowRoutes } from './services/workflow/runs.js'
+import { createWorkflowDocumentAction } from './services/workflow/document-action.js'
 import { createWorkflowReviews } from './services/workflow/review.js'
 import { createWorkflowRuntime } from './services/workflow/runtime.js'
 import { createWorkflowStepInvocation } from './services/workflow/step-execution.js'
@@ -373,7 +374,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     const stagingCleanup = storage && createUploadStagingCleanup(database, storage)
     const tenantAi = createTenantAi({ database, kernel })
     const documentRenderJob = createDocumentRenderJob({ database, kernel, storage, publicUrl: config.publicUrl })
-    const invokeWorkflowStep = createWorkflowStepInvocation(kernel, internalWorkflowHost)
+    const workflowDocument = createWorkflowDocumentAction(database, kernel, storage !== undefined)
+    const invokeWorkflowStep = createWorkflowStepInvocation(kernel, (input, evaluate) => internalWorkflowHost(input, evaluate, workflowDocument))
     const base = { kernel, closeInfrastructure: close }
     const worker: Extract<ServerOptions, { mode: 'worker' }>['worker'] = {
       events: { consumers, dispatcher: new OutboxDispatcher(database, consumers, queue, local), deliveries, queue, subscribe,

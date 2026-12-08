@@ -3,11 +3,13 @@ import { dataKeySchema, formValuesSchema, WfError } from '@wrongform/kernel'
 import type { WorkflowStepContext } from '@wrongform/kernel'
 import type { AssigneeSpec, WorkflowDefinition } from '@wrongform/workflow-engine'
 import { resolveWorkflowAssignees } from './assignees.js'
+import type { WorkflowDocumentAction } from './document-action.js'
 import type { InvokeWorkflowStep } from './runtime.js'
 import { writeWorkflowResponseMetadata } from './response-metadata.js'
 
 const internalStepTypes = new Set([
   'workflow-core-steps/condition',
+  'workflow-core-steps/generate-document',
   'workflow-core-steps/wait',
   'workflow-core-steps/parallel',
   'workflow-core-steps/join',
@@ -38,11 +40,12 @@ export function unavailableWorkflowCapability(): never {
 type Host = Pick<WorkflowStepContext<unknown>, 'actions' | 'services' | 'resolveAssignees'>
 type Recipient = Awaited<ReturnType<Host['resolveAssignees']>>[number]
 
-export function internalWorkflowHost(input: InvokeWorkflowStep, evaluate: (source: string) => unknown): Host {
+export function internalWorkflowHost(input: InvokeWorkflowStep, evaluate: (source: string) => unknown, document?: WorkflowDocumentAction): Host {
   const { response } = input
   return {
     actions: {
-      notify: unavailableWorkflowCapability, generateDocument: unavailableWorkflowCapability,
+      notify: unavailableWorkflowCapability,
+      generateDocument: request => document ? document(input, request) : unavailableWorkflowCapability(),
       postWebhook: unavailableWorkflowCapability, classify: unavailableWorkflowCapability,
     },
     services: {

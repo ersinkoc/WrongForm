@@ -5,6 +5,7 @@ import { workflowDefinitionSchema, workflowRunStateSchema } from '@wrongform/wor
 import type { RunState, RunToken, StepResult, TaskSpec, WorkflowStep } from '@wrongform/workflow-engine'
 import { advanceWorkflowRun } from './advance-job.js'
 import type { RunScope } from './advance-job.js'
+import { workflowStepDeferred } from './deferred.js'
 import { acceptWorkflowInput } from './dispatch.js'
 import type { WorkflowWork } from './dispatch.js'
 import { persistWorkflowEffects } from './effects.js'
@@ -167,8 +168,12 @@ export function createWorkflowRuntime({ outbox, registries, assign, prepareRevie
           if (result) await acceptWorkflowInput(tx, scope, key, { occurredAt, input: { kind: 'stepResult', tokenId: token.id, result } })
         }
         signal.throwIfAborted()
-      } catch {
+      } catch (error) {
         signal.throwIfAborted()
+        if (error === workflowStepDeferred) {
+          await tx.query('RELEASE SAVEPOINT workflow_step_attempt')
+          return
+        }
         await tx.query('ROLLBACK TO SAVEPOINT workflow_step_attempt')
         await retryWorkflowWork(tx, work, now())
       }

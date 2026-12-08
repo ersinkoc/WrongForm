@@ -544,7 +544,7 @@ Belge kaydı, aynı işlem içinde yanıtı ve dosyayı `FOR SHARE` ile kilitler
 
 Üretim işi, yayım öncesinde etkin çalışma alanı, anonimleştirilmemiş yanıt ve işin hedeflediği yanıt revizyonunu yeniden kilitleyerek doğrular. Aynı işlem özel PDF dosyasının kaydını, belge kaydını ve `document.generated` olayını ekler. Depodaki dosya boyutu doğrulanınca kayıt açılır. İş tekrarı kendine ayrılmış belge ve dosya kimliklerini kullanır. [ADR 0480](../adr/0480-document-output-publication.md).
 
-`core.document_render_jobs` aynı kuruluşta ayrılmış belge ve dosya kimliğini, kaynak yanıt kimliği ve revizyonunu, çalışma alanını, şablon sürümünü, isteyen kimliği, dil ve iş durumunu saklar. İş kaydı ve kuyruk olayı birlikte yazılır. Durum `queued`, `ready` veya `failed` olur. İş kaydının yanıt kimliği, onaylı yanıt saklama işleminin kaynak satırı silebilmesini korumak için başvuru olarak tutulur. İş durumu, kaynak yanıt geçerliyken okunabilir. [ADR 0483](../adr/0483-queued-document-render.md).
+`core.document_render_jobs` aynı kuruluşta ayrılmış belge ve dosya kimliğini, kaynak yanıt kimliği ve revizyonunu, çalışma alanını, şablon sürümünü, isteyen kimliği, dil ve iş durumunu saklar. İş kaydı ve kuyruk olayı birlikte yazılır. Durum `queued`, `ready` veya `failed` olur. İş kaydının yanıt kimliği, onaylı yanıt saklama işleminin kaynak satırı silebilmesini korumak için başvuru olarak tutulur. İş durumu, kaynak yanıt geçerliyken okunabilir. [ADR 0483](../adr/0483-queued-document-render.md). Akış işi `workflow_run_id`, `workflow_token_id` ve `workflow_step_id` ile bağlıdır. Kuruluş ve çalışma kapsamındaki token tek belge işi oluşturabilir. [ADR 0774](../adr/0774-workflow-private-pdf-jobs.md).
 
 ## 8. AI (Faz 2 iskelet, Faz 5)
 
