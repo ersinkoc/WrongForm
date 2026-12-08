@@ -1,15 +1,40 @@
 import { v } from '@oxog/vld'
-import { digestOpaqueToken, opaqueTokenSchema, tenantIdSchema, textSchema, workflowTrackingResponseSchema, WfError } from '@wrongform/kernel'
-import type { DatabasePools } from '@wrongform/kernel'
+import { digestOpaqueToken, opaqueTokenSchema, tenantIdSchema, textSchema, workflowTrackingResponseSchema, workflowTrackingStepSchema, WfError } from '@wrongform/kernel'
+import type { DatabasePools, SqlExecutor } from '@wrongform/kernel'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 
 const record = v.strictObject({
-  number: v.string().regex(/^[1-9][0-9]{0,15}$/u).transform(Number),
+  id: v.string(), number: v.string().regex(/^[1-9][0-9]{0,15}$/u).transform(Number),
   submittedAt: v.date(), status: v.string(), statuses: v.unknown(),
 })
 const statuses = v.array(v.object({ key: v.string(), label: textSchema }))
 const notFound = () => new WfError('workflow.tracking.not_found', 'The tracking link was not found')
+
+async function publicSteps(tx: SqlExecutor, tenantId: string, submissionId: string) {
+  const rows = await tx.query(`
+    WITH recent AS (
+      SELECT r.state, r.id, v.definition FROM core.workflow_runs r JOIN core.workflow_versions v
+        ON v.tenant_id = r.tenant_id AND v.workflow_id = r.workflow_id AND v.version = r.workflow_version
+      WHERE r.tenant_id = $1 AND r.submission_id = $2 AND v.definition #> '{settings,tracking,enabled}' = 'true'::jsonb
+        AND v.definition #>> '{settings,tracking,showSteps}' IN ('public','all')
+      ORDER BY r.started_at DESC, r.id DESC LIMIT 20
+    )
+    SELECT step.details -> 'name' AS name, entry.at, entry.status FROM recent
+    CROSS JOIN LATERAL (
+      SELECT item ->> 'stepId' AS id, item ->> 'at' AS at, 'completed' AS status, ordinal AS position
+      FROM jsonb_array_elements(recent.state -> 'history') WITH ORDINALITY AS history(item, ordinal)
+      UNION ALL
+      SELECT item ->> 'stepId', item ->> 'enteredAt', item ->> 'status', ordinal
+      FROM jsonb_array_elements(recent.state -> 'tokens') WITH ORDINALITY AS token(item, ordinal)
+      WHERE recent.definition #>> '{settings,tracking,showSteps}' = 'all'
+    ) AS entry
+    CROSS JOIN LATERAL (SELECT recent.definition -> 'steps' -> entry.id AS details) AS step
+    WHERE step.details -> 'public' = 'true'::jsonb
+    ORDER BY entry.at::timestamptz DESC, recent.id DESC, entry.position DESC LIMIT 100
+  `, [tenantId, submissionId])
+  return rows.toReversed().map(row => workflowTrackingStepSchema.parse(row))
+}
 
 export function createWorkflowTrackingRoute(database: Pick<DatabasePools, 'withPlatform' | 'withTenant'>): HttpRoute {
   return {
@@ -29,8 +54,9 @@ export function createWorkflowTrackingRoute(database: Pick<DatabasePools, 'withP
       const parsed = tenantIdSchema.safeParse(located?.tenantId)
       if (!parsed.success) throw notFound()
       const tenantId = parsed.data
-      const [raw] = await database.withTenant(tenantId, tx => tx.query(`
-        SELECT s.number::text AS number, s.created_at AS "submittedAt", s.status,
+      const tracking = await database.withTenant(tenantId, async tx => {
+        const [raw] = await tx.query(`
+        SELECT s.id, s.number::text AS number, s.created_at AS "submittedAt", s.status,
           COALESCE(current.schema #> '{settings,statuses}', original.schema #> '{settings,statuses}') AS statuses
         FROM core.submissions s JOIN core.tenants t ON t.id = s.tenant_id AND t.status = 'active'
         JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.status = 'published' AND f.deleted_at IS NULL
@@ -42,11 +68,16 @@ export function createWorkflowTrackingRoute(database: Pick<DatabasePools, 'withP
             ON version.tenant_id = workflow.tenant_id AND version.workflow_id = workflow.id AND version.version = workflow.current_version
             WHERE workflow.tenant_id = s.tenant_id AND workflow.form_id = s.form_id AND workflow.status = 'published'
               AND version.definition #> '{settings,tracking,enabled}' = 'true'::jsonb)
-      `, [tenantId, digest]))
-      if (!raw) throw notFound()
-      const { number, submittedAt, status, statuses: formStatuses } = record.parse(raw)
-      const label = statuses.safeParse(formStatuses).data?.find(candidate => candidate.key === status)?.label ?? { en: status }
-      return jsonResponse(workflowTrackingResponseSchema.parse({ number, submittedAt: submittedAt.toISOString(), status: label }), 200,
+        `, [tenantId, digest])
+        if (!raw) throw notFound()
+        const { id, number, submittedAt, status, statuses: formStatuses } = record.parse(raw)
+        const label = statuses.safeParse(formStatuses).data?.find(candidate => candidate.key === status)?.label ?? { en: status }
+        const steps = await publicSteps(tx, tenantId, id)
+        return workflowTrackingResponseSchema.parse({ number, submittedAt: submittedAt.toISOString(), status: label,
+          ...(steps.length && { steps }),
+        })
+      })
+      return jsonResponse(tracking, 200,
         { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow' })
     },
   }

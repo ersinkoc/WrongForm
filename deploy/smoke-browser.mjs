@@ -174,6 +174,8 @@ try {
     await page.getByRole('link', { name: 'Expense approval, Draft', exact: true }).waitFor()
     await page.getByRole('textbox', { name: 'Workflow name' }).fill('Expense review')
     await page.getByRole('switch', { name: 'Show progress to the respondent' }).click()
+    await page.getByRole('combobox', { name: 'Steps visible to the respondent', exact: true }).click()
+    await page.getByRole('option', { name: 'Completed public steps', exact: true }).click()
     await page.getByRole('button', { name: 'Add step', exact: true }).click()
     const palette = page.getByRole('dialog', { name: 'Add step', exact: true })
     await palette.getByRole('combobox', { name: 'Step type' }).click()
@@ -280,6 +282,7 @@ try {
     step = 'refresh the public tracking status after an actual workflow update'
     await tracking.getByRole('button', { name: 'Refresh status', exact: true }).click()
     await tracking.getByText('In review', { exact: true }).waitFor()
+    await tracking.getByText('Mark reviewed second', { exact: true }).waitFor()
     await tracking.close()
     step = 'complete an approval task from the response inbox'
     await page.goto(new URL('/admin/forms/' + form.id + '/workflows', origin).href)

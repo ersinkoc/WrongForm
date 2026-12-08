@@ -6,15 +6,17 @@ import { useEffect, useState } from 'react'
 
 const messages = {
   en: { title: 'Track response', number: 'Response number', status: 'Current status', submitted: 'Submitted on',
-    loading: 'Loading response status…', missing: 'This tracking link is unavailable.', failed: 'The current status could not be loaded.', refresh: 'Refresh status' },
+    steps: 'Progress', completed: 'Completed', active: 'In progress', waiting: 'Waiting', loading: 'Loading response status…', missing: 'This tracking link is unavailable.', failed: 'The current status could not be loaded.', refresh: 'Refresh status' },
   tr: { title: 'Yanıtı takip et', number: 'Yanıt numarası', status: 'Güncel durum', submitted: 'Gönderim tarihi',
-    loading: 'Yanıt durumu yükleniyor…', missing: 'Bu takip bağlantısı kullanılamıyor.', failed: 'Güncel durum yüklenemedi.', refresh: 'Durumu yenile' },
+    steps: 'İlerleme', completed: 'Tamamlandı', active: 'İşleniyor', waiting: 'Bekliyor', loading: 'Yanıt durumu yükleniyor…', missing: 'Bu takip bağlantısı kullanılamıyor.', failed: 'Güncel durum yüklenemedi.', refresh: 'Durumu yenile' },
 } as const
 
 type Result = { readonly kind: 'loading' | 'missing' | 'error' } | { readonly kind: 'ready'; readonly data: WorkflowTrackingResponse }
 
 export function TrackingPage({ token, language }: { readonly token: string; readonly language: keyof typeof messages }) {
   const copy = messages[language]
+  const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' })
+  const label = (name: Readonly<Record<string, string>>) => name[language] ?? name.en ?? Object.values(name)[0]
   const [result, setResult] = useState<Result>({ kind: 'loading' })
   const [revision, advance] = useState(0)
 
@@ -46,15 +48,27 @@ export function TrackingPage({ token, language }: { readonly token: string; read
         </div>
         <div className="grid gap-1">
           <dt className="text-sm text-(--wf-color-muted)">{copy.status}</dt>
-          <dd className="m-0"><Badge>{result.data.status[language] ?? result.data.status.en ?? Object.values(result.data.status)[0]}</Badge></dd>
+          <dd className="m-0"><Badge>{label(result.data.status)}</Badge></dd>
         </div>
         <div className="grid gap-1 sm:col-span-2">
           <dt className="text-sm text-(--wf-color-muted)">{copy.submitted}</dt>
           <dd className="m-0 font-medium"><time dateTime={result.data.submittedAt}>
-            {new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(result.data.submittedAt))}
+            {date.format(new Date(result.data.submittedAt))}
           </time></dd>
         </div>
       </dl>}
+      {result.kind === 'ready' && !!result.data.steps?.length && <section aria-label={copy.steps} className="grid gap-1 border-t border-(--wf-color-border) pt-4">
+        <h2 className="m-0 text-lg font-semibold">{copy.steps}</h2>
+        <ol className="m-0 list-none divide-y divide-(--wf-color-border) p-0">
+          {result.data.steps.map((step, index) => <li key={`${step.at}/${index}`} className="flex flex-wrap items-center justify-between gap-2 py-3">
+            <div className="grid gap-0.5">
+              <span className="font-medium">{label(step.name)}</span>
+              <time className="text-xs text-(--wf-color-muted)" dateTime={step.at}>{date.format(new Date(step.at))}</time>
+            </div>
+            <Badge>{copy[step.status]}</Badge>
+          </li>)}
+        </ol>
+      </section>}
       {result.kind !== 'loading' && <Button variant="secondary" className="justify-self-start" onClick={() => {
         setResult({ kind: 'loading' })
         advance(current => current + 1)

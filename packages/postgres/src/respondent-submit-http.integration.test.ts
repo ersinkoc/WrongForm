@@ -407,7 +407,12 @@ runInPostgres('issues opt-in tracking on the receipt without storing the raw pub
       const first = receipt.parse(await (await send(body, 'no-tracking')).json())
       expect(first.trackingToken).toBeUndefined()
       const id = newId('wfl')
-      const definition = { settings: { tracking: { enabled: true } } }
+      const steps = {
+        st_public: { name: { en: 'Public review' }, public: true },
+        st_private: { name: { en: 'Internal decision' }, public: false },
+        st_waiting: { name: { en: 'Public wait' }, public: true },
+      }
+      const definition = { settings: { tracking: { enabled: true, showSteps: 'all' } }, steps }
       await pool.query(`INSERT INTO core.workflows (id, tenant_id, form_id, name, draft) VALUES ($1,$2,$3,'Tracking',$4::jsonb)`,
         [id, tenantId, formId, definition])
       await pool.query(`INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by)
@@ -428,6 +433,19 @@ runInPostgres('issues opt-in tracking on the receipt without storing the raw pub
       expect(opened.status).toBe(200)
       expect(opened.headers.get('cache-control')).toBe('no-store')
       expect(await opened.json()).toEqual({ number: 2, status: expect.objectContaining({ en: 'New' }), submittedAt: expect.any(String) })
+      const at = '2026-03-16T12:15:00Z'
+      const state = { history: [
+        { stepId: 'st_public', at, actor: { id: 'secret-user' }, outcome: 'done', data: { privateNote: 'Do not publish' } },
+        { stepId: 'st_private', at, actor: { id: 'secret-user' }, outcome: 'done' },
+      ], tokens: [{ stepId: 'st_waiting', enteredAt: '2026-03-16T13:15:00Z', status: 'waiting' }] }
+      await pool.query(`INSERT INTO core.workflow_runs (id, tenant_id, workflow_id, workflow_version, submission_id, trigger_key, status, state)
+        VALUES ($1,$2,$3,1,$4,'tracking-fixture','waiting',$5::jsonb)`, [newId('wfr'), tenantId, id, tracked.submissionId, state])
+      const timeline: unknown = await (await track()).json()
+      expect(timeline).toMatchObject({ steps: [
+        { name: { en: 'Public review' }, at, status: 'completed' },
+        { name: { en: 'Public wait' }, at: '2026-03-16T13:15:00Z', status: 'waiting' },
+      ] })
+      expect(JSON.stringify(timeline)).not.toMatch(/secret-user|Internal decision|privateNote/u)
       await pool.query("UPDATE core.submissions SET status = 'in_review' WHERE tenant_id = $1 AND id = $2", [tenantId, tracked.submissionId])
       expect(await (await track()).json()).toMatchObject({ status: { en: 'In review' } })
       await pool.query("UPDATE core.workflows SET status = 'archived' WHERE tenant_id = $1 AND id = $2", [tenantId, id])

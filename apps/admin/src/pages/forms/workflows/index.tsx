@@ -228,6 +228,16 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
             })}
           </div>
         </details>}
+      {settings.tracking.enabled && <Field label={t('workflows.trackingSteps')}>{control => <Select triggerProps={control}
+        disabled={!editable || busy} value={settings.tracking.showSteps} options={[
+          { value: 'none', label: t('workflows.trackingStepsNone') },
+          { value: 'public', label: t('workflows.trackingStepsPublic') },
+          { value: 'all', label: t('workflows.trackingStepsActive') },
+        ]} onValueChange={showSteps => {
+          if (showSteps !== 'none' && showSteps !== 'public' && showSteps !== 'all') return
+          setNotice(undefined)
+          setDraft(current => ({ ...current, settings: { ...current.settings, tracking: { ...current.settings.tracking, showSteps } } }))
+        }} />}</Field>}
       {publicationIssues.length > 0 ? <div role="alert" className="grid gap-2 rounded-lg border border-(--wf-color-border) p-3">
         <p className="font-medium">{t('workflows.publicationIssues')}</p>
         <ul className="grid gap-1 text-sm">{publicationIssues.map((issue, index) => {
