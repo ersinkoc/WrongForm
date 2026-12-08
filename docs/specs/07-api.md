@@ -541,6 +541,8 @@ Mevcut oturum `Authorization: Bearer rs_…` ile açılır. Yol kimliği kanıtl
 
 Taslak kaydı aynı oturum kanıtı ve yayımlanan formun devam ayarını ister. Yalnız geçerli sayfa ve düzenlenebilir alanlar kaydedilir. İlk kilitli değerler korunur. Başarılı kayıt `204` döner. Bkz. [ADR 0314](../adr/0314-save-respondent-draft.md).
 
+Hassas alan içeren bir yayının taslak değerleri PostgreSQL'de kuruluş anahtarıyla şifrelenir. Geçerli oturum veya devam bağlantısı aynı taslağı açar. Eski kayıtlar okunabilir ve sonraki kayıtta yeni biçime geçer. Bkz. [ADR 0919](../adr/0919-respondent-draft-encryption.md).
+
 Devam bağlantısı kaydedilmiş taslağı olan, e-posta devamı etkin oturuma gönderilir. Kurulumun yayın adresi kullanılır. Gönderimler IP, oturum ve alıcı başına sınırlıdır. Yeni bağlantı öncekinin yerini alır. Onay isteği geçerli kanıtı tek işlemde tüketir, oturum bearer kanıtını yeniler ve ilk yayındaki taslağı açar. Bkz. [ADR 0320](../adr/0320-respondent-email-resume.md).
 
 Doğrulama isteği yayımlanmış üst düzey alan için e-posta adresi veya E.164 biçiminde telefon alır. İlgili kanal hazırsa başlangıç `204` döner. Başarılı kontrol `{ fieldKey, value, verified }` döndürür ve sonraki taslak yazmaları bu alanı korur. Aynı alan yeniden doğrulanamaz. Beş hatalı kod hakkı oturum boyunca ortaktır. Oturumda hak kalmadığında `429 respondent.verification_attempts_exhausted` döner. Bkz. [ADR 0323](../adr/0323-respondent-verification.md).

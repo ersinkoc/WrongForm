@@ -385,10 +385,12 @@ core.respondent_sessions (
 )
 core.respondent_drafts (
   session_id text PK, tenant_id text NOT NULL,
-  values jsonb NOT NULL, current_page_id text, updated_at timestamptz NOT NULL DEFAULT now(),
+  values jsonb NOT NULL, encrypted_values bytea, key_version int,
+  current_page_id text, updated_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz NOT NULL,
   FOREIGN KEY (tenant_id, session_id) REFERENCES core.respondent_sessions (tenant_id, id)
 )
+-- Hassas yayının yeni taslaklarında values = '{}'. Şifreli alanlar çift olarak bulunur.
 core.respondent_verifications (
   tenant_id text NOT NULL, session_id text NOT NULL, channel text NOT NULL,
   nonce text NOT NULL, code_hash text NOT NULL, recipient_ciphertext bytea NOT NULL, key_version int NOT NULL,

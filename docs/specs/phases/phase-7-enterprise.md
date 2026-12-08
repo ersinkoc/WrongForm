@@ -877,6 +877,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: kurulum şifreleme komutu, yanıt projeksiyonu ve PostgreSQL testi
 - Kabul kriterleri: Salt okunur komut seçilen kuruluşta sınır ve imleçle yanıtları inceler. Açık hassas değer taşıyan mühürsüz ve mühürlü yanıtları ayrı sayar. Yanıt değerleri raporda görünmez. Mühürleme tamamlandığında eski kayıtların sayısı sıfırlanır.
 
+### P7-T06aa — Hassas formun kaydedilen katılımcı taslağını şifrele
+- [ ] Durum
+- Bağımlılık: P7-T06b, P7-T06q
+- Referans: §2.3, 03 yanıt modeli, 07 API, ADR 0919
+- Dosyalar: katılımcı taslak yazma ve okuma yolları, şifreleme zarfı, migration ve PostgreSQL testi
+- Kabul kriterleri: Hassas alanı olan yayının yeni taslak değerleri PostgreSQL'de yalnız bir şifreli zarf olarak bulunur. Doğru katılımcı kimlik kanıtıyla mevcut formu sürdürür. Farklı oturuma veya sürüme kopyalanan zarf açılmaz. Var olan taslak okunabilir ve ilk kayıtta şifreli biçime geçer.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06
