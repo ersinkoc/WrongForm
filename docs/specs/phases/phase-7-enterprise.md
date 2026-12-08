@@ -1173,7 +1173,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Editör kaydedilen taslağı tam sayfada etkileşimli açar. Betikli form yetkili belgede WFX sonucunu hesaplar. Betiksiz form WebAssembly modülü yüklemez. Bekleyen düzenleme varken geçiş engellenir ve önizleme gerçek gönderi oluşturmaz.
 
 ### P7-T10pc — Yanıt düzenleyicisinin belge ve kaynak kapsamını doğrula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10pb, P7-T10n
 - Referans: §2.6, 07 API, ADR 0914
 - Dosyalar: yanıt betik ucu, düzenleme yetkisi, belge politikası ve PostgreSQL testi
