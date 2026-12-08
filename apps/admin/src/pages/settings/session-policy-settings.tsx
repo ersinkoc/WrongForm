@@ -1,4 +1,4 @@
-import type { Revision, TenantSessionIdlePolicy, TenantSessionPolicy } from '@wrongform/sdk'
+import type { Revision, TenantPasswordPolicy, TenantSessionIdlePolicy, TenantSessionPolicy } from '@wrongform/sdk'
 import { Accordion, Button, Card, Field, Input, Skeleton, Switch } from '@wrongform/ui'
 import { useState } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
@@ -16,8 +16,57 @@ export function SessionPolicySettings() {
         <Accordion.Header><Accordion.Trigger>{t('sessionPolicy.idleTitle')}</Accordion.Trigger></Accordion.Header>
         <Accordion.Content><SessionIdleEditor /></Accordion.Content>
       </Accordion.Item>
+      <Accordion.Item value="password">
+        <Accordion.Header><Accordion.Trigger>{t('passwordPolicy.title')}</Accordion.Trigger></Accordion.Header>
+        <Accordion.Content><PasswordPolicyEditor /></Accordion.Content>
+      </Accordion.Item>
     </Accordion.Root>
   </Card>
+}
+
+function PasswordPolicyEditor() {
+  const { t } = useMessages()
+  const client = useApi()
+  const [resource, reload] = useResource(client.tenantPasswordPolicy)
+  const [saved, setSaved] = useState<Revision<TenantPasswordPolicy> | null>(null)
+  if (resource.kind === 'loading') return <Skeleton className="h-20 rounded-xl" />
+  if (resource.kind === 'error') return <div className="grid justify-items-start gap-3">
+    <RequestError error={resource.error} />
+    <Button variant="secondary" onClick={reload}>{t('app.retry')}</Button>
+  </div>
+  const record = saved ?? resource.value
+  return <PasswordPolicyForm key={record.etag} record={record} saved={saved !== null} onSaved={setSaved}
+    reload={() => { setSaved(null); reload() }} />
+}
+
+function PasswordPolicyForm({ record, saved, onSaved, reload }: {
+  readonly record: Revision<TenantPasswordPolicy>
+  readonly saved: boolean
+  readonly onSaved: (value: Revision<TenantPasswordPolicy>) => void
+  readonly reload: () => void
+}) {
+  const { t } = useMessages()
+  const client = useApi()
+  const { busy, error, run } = useAction()
+  const [text, setText] = useState(String(record.value.minLength))
+  const minimum = Number(text)
+  const valid = Number.isSafeInteger(minimum) && minimum >= 1 && minimum <= 1_024
+  const changed = minimum !== record.value.minLength
+  return <form className="grid min-w-0 gap-4" aria-busy={busy} onSubmit={event => {
+    event.preventDefault()
+    if (valid && changed) void run(async () => onSaved(await client.updateTenantPasswordPolicy(minimum, record.etag)))
+  }}>
+    <Field label={t('passwordPolicy.minimum')} description={t('passwordPolicy.timing')} required>{control =>
+      <Input {...control} type="number" min={1} max={1_024} step={1} value={text} className="max-w-40"
+        onChange={event => setText(event.currentTarget.value)} disabled={busy} />}
+    </Field>
+    <RequestError error={error} />
+    {saved && !changed && <p className="m-0 text-sm" role="status">{t('passwordPolicy.saved')}</p>}
+    <div className="flex flex-wrap gap-2">
+      <Button type="submit" disabled={!valid || !changed || busy}>{t('settings.save')}</Button>
+      <Button variant="secondary" disabled={busy} onClick={reload}>{t('settings.reload')}</Button>
+    </div>
+  </form>
 }
 
 function SessionIdleEditor() {

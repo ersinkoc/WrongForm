@@ -89,3 +89,46 @@ test('sets and clears the inactivity limit independently of the session duration
     await expect.element(input).not.toBeInTheDocument()
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })
+
+test('requires a valid length and reloads the current password policy after a concurrent edit', async () => {
+  await page.viewport(390, 844)
+  let minimum = 1
+  let revision = 1
+  const saved: number[] = []
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
+    expect(url).toBe('/api/v1/tenant/password-policy')
+    if (init?.method === 'PUT') {
+      const currentTag = '"' + revision + '"'
+      if (new Headers(init.headers).get('if-match') !== currentTag) return Response.json({ code: 'conflict.stale' }, { status: 409 })
+      minimum = (JSON.parse(String(init.body)) as { minLength: number }).minLength
+      saved.push(minimum)
+      revision += 1
+    }
+    return Response.json({ minLength: minimum }, { headers: { ETag: '"' + revision + '"' } })
+  }))
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><ApiProvider><SessionPolicySettings /></ApiProvider></I18nProvider>))
+  try {
+    await page.getByRole('button', { name: 'Password requirements' }).click()
+    const length = page.getByRole('spinbutton', { name: 'Minimum password length' })
+    const save = page.getByRole('button', { name: 'Save changes' })
+    await expect.element(length).toHaveValue(1)
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
+    await length.fill('1025')
+    await expect.element(save).toBeDisabled()
+    await length.fill('18')
+    minimum = 16
+    revision = 2
+    await save.click()
+    await expect.element(page.getByText(/^This record changed\./u)).toBeVisible()
+    expect(saved).toEqual([])
+    await page.getByRole('button', { name: 'Reload settings' }).click()
+    await expect.element(length).toHaveValue(16)
+    await length.fill('18')
+    await save.click()
+    await expect.element(page.getByText('Password requirements saved.')).toBeVisible()
+    expect(saved).toEqual([18])
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})

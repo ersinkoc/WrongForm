@@ -727,6 +727,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: çekirdek güvenlik politikası, kuruluş API'si ve PostgreSQL testi
 - Kabul kriterleri: Yönetici 1–1.024 karakterlik en az yeni parola uzunluğunu güncel ETag ile ayarlar. Diğer güvenlik alanları ve ihlal denetimi tercihi korunur. Başka kuruluşun revizyonu kullanılamaz. Var olan parola ve oturum geçerliliğini korur. Sonraki parola yenilemesi güncel kuruluş sınırını kullanır.
 
+### P7-T05zd — Genel ayarlardan parola uzunluğu politikasını yönet
+- [ ] Durum
+- Bağımlılık: P7-T05zc, P7-T05y
+- Referans: §2.2, 07 API, ADR 0956
+- Dosyalar: kuruluş güvenlik ayarları, SDK, çeviriler ve Chromium testi
+- Kabul kriterleri: Yetkili kullanıcı yeni parola uzunluğu ayarını Genel sayfasından klavyeyle açar. Geçerli değer ve sonraki parola değişimindeki etkisi görünür. Geçerli değişiklik ETag ile kaydedilir. Eşzamanlı düzenlemede güncel değeri yeniden yükleme eylemi kullanılabilir.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [x] Durum
 - Bağımlılık: Faz 6

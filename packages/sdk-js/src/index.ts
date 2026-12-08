@@ -33,9 +33,9 @@ import { legalHoldDetail, legalHoldPage, legalHoldSummary } from './legal-holds.
 import type { CreateLegalHold, LegalHold, LegalHoldDetail, LegalHoldPage, LegalHoldStatus } from './legal-holds.js'
 export { legalHoldSubjectId } from './legal-holds.js'
 export type { CreateLegalHold, LegalHold, LegalHoldDetail, LegalHoldPage, LegalHoldStatus, LegalHoldSubject } from './legal-holds.js'
-import { draftPreviewFunctionsSchema, submissionEditFunctionsSchema, tenantRetentionPolicy, tenantSessionIdlePolicy, tenantSessionPolicy } from './schemas.js'
-import type { DraftPreviewFunctions, SubmissionEditFunctions, TenantRetentionPolicy, TenantSessionIdlePolicy, TenantSessionPolicy } from './schemas.js'
-export type { TenantRetentionPolicy, TenantSessionIdlePolicy, TenantSessionPolicy } from './schemas.js'
+import { draftPreviewFunctionsSchema, submissionEditFunctionsSchema, tenantPasswordPolicy, tenantRetentionPolicy, tenantSessionIdlePolicy, tenantSessionPolicy } from './schemas.js'
+import type { DraftPreviewFunctions, SubmissionEditFunctions, TenantPasswordPolicy, TenantRetentionPolicy, TenantSessionIdlePolicy, TenantSessionPolicy } from './schemas.js'
+export type { TenantPasswordPolicy, TenantRetentionPolicy, TenantSessionIdlePolicy, TenantSessionPolicy } from './schemas.js'
 import { tenantMfaPolicy, tenantMfaRoleOptions } from './tenant-mfa.js'
 import type { TenantMfaInput, TenantMfaPolicy } from './tenant-mfa.js'
 import { accountPasswordSchema, accountSessionsSchema, memberSessionsSchema, issuedScimCredentialSchema, scimCredentialsSchema, scimGroupOptionSchema, scimGroupOptionsSchema, scimRoleMappingSchema, scimRoleOptionsSchema, auditSchema, auditVerificationSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantApiKeyPolicySchema, tenantNetworkPolicySchema, tenantSsoPolicySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
@@ -565,6 +565,10 @@ function createTenantSecuritySettingsClient(send: ReturnType<typeof createWrongf
       revision(send('/tenant/session-policy/idle', 'GET', undefined, signal), tenantSessionIdlePolicy),
     updateTenantSessionIdlePolicy: (minutes: number | null, etag: string): Promise<Revision<TenantSessionIdlePolicy>> =>
       revision(send('/tenant/session-policy/idle', 'PUT', { minutes }, undefined, { headers: { 'If-Match': etag } }), tenantSessionIdlePolicy),
+    tenantPasswordPolicy: (signal?: AbortSignal): Promise<Revision<TenantPasswordPolicy>> =>
+      revision(send('/tenant/password-policy', 'GET', undefined, signal), tenantPasswordPolicy),
+    updateTenantPasswordPolicy: (minLength: number, etag: string): Promise<Revision<TenantPasswordPolicy>> =>
+      revision(send('/tenant/password-policy', 'PUT', { minLength }, undefined, { headers: { 'If-Match': etag } }), tenantPasswordPolicy),
     tenantNetworkPolicy: (signal?: AbortSignal) =>
       revision(send('/tenant/network-policy', 'GET', undefined, signal), tenantNetworkPolicySchema),
     updateTenantNetworkPolicy: (ipAllowlist: readonly string[], etag: string) =>

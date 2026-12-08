@@ -37,6 +37,8 @@ export const tenantSessionPolicy = v.strictObject({ hours: tenantSessionHours.nu
 export type TenantSessionPolicy = v.infer<typeof tenantSessionPolicy>
 export const tenantSessionIdlePolicy = v.strictObject({ minutes: v.number().int().positive().max(525_600).nullable() })
 export type TenantSessionIdlePolicy = v.infer<typeof tenantSessionIdlePolicy>
+export const tenantPasswordPolicy = v.strictObject({ minLength: v.number().int().min(1).max(1_024) })
+export type TenantPasswordPolicy = v.infer<typeof tenantPasswordPolicy>
 
 export const tenantNetworkPolicySchema = v.strictObject({ ipAllowlist: strings.max(128) })
 export type TenantNetworkPolicy = v.infer<typeof tenantNetworkPolicySchema>
@@ -54,7 +56,7 @@ const accountSessionSchema = v.strictObject({
 export const accountSessionsSchema = v.strictObject({
   items: v.array(accountSessionSchema), nextCursor: v.string().nullable(),
 })
-export const accountPasswordSchema = v.strictObject({ available: v.boolean(), minLength: v.number().int().min(1).max(1_024) })
+export const accountPasswordSchema = tenantPasswordPolicy.extend({ available: v.boolean() })
 const memberSessionSchema = accountSessionSchema.pick({ id: true, method: true, createdAt: true, expiresAt: true })
 export const memberSessionsSchema = v.strictObject({ items: v.array(memberSessionSchema), nextCursor: v.string().nullable() })
 export type TenantMemberSession = v.infer<typeof memberSessionSchema>

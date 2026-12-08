@@ -178,6 +178,8 @@ Hesap güvenliği kullanılabilir yerel parola yöntemi için değiştirme eylem
 
 `GET /api/v1/tenant/password-policy`, `tenant:manage` yetkili kuruluş kullanıcısına `{ minLength }` ve `ETag` döndürür. `PUT` aynı gövdeyi ve güncel `If-Match` başlığını ister. Uzunluk 1–1.024 Unicode kod noktasıdır. Ayar sonraki yerel parola yenilemesine uygulanır. Bkz. [ADR 0955](../adr/0955-tenant-password-minimum.md).
 
+Kuruluşun Genel ayarları, diğer erişim ilkelerinin yanında güncel parola uzunluğunu gösterir. Düzenleyici, eşzamanlı değişiklikte sunucunun yeni değerini tekrar yükler. Bkz. [ADR 0956](../adr/0956-tenant-password-setting.md).
+
 `GET /api/v1/tenant/scim-credentials` yalnız `tenant:manage` izinli kuruluş oturumuna kimlik, ad, ön ek, oluşturan ve zaman alanlarını sayfalar. `POST` ad ve isteğe bağlı sona erme zamanıyla anahtar çıkarır. `201` yanıtı kayıt üstverisi ve tam belirteci içerir. Aynı aktör ve kuruluşun aynı `Idempotency-Key` ile yaptığı 24 saatlik tekrar aynı yanıtı alır. `DELETE /api/v1/tenant/scim-credentials/{id}` anahtarı iptal eder. Bkz. [ADR 0853](../adr/0853-scim-credential-management-api.md).
 
 SCIM 2.0 liste istekleri bir tabanlı `startIndex` ve 0–200 sonuç boyutu kullanır. Kullanıcı filtresi `userName eq "<değer>"`; grup filtresi `displayName eq "<değer>"` biçimindedir. İşlem ve alan adı büyük/küçük harfe duyarsızdır. Organizasyonun doğrulanmış e-posta alanına ait `userName` SCIM kullanıcı anahtarıdır. Kullanıcı PATCH, `active`, `displayName` ve `externalId` alanlarını günceller. Grup PATCH, `displayName` ve `members` işlemlerini destekler. Desteklenmeyen ifade ve geçersiz gövde SCIM Error biçimindedir. Bkz. [ADR 0854](../adr/0854-scim-wire-contract.md).
