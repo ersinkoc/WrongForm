@@ -1394,6 +1394,13 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Dosyalar: kısa kesim işlemi, gönderici ve PostgreSQL testi
 - Kabul kriterleri: Geçiş tek işlemde tamamlanır veya etkin tablo aynı kalır. Dağıtıcı bekleyen olayı normal şekilde işler. Küresel olay kimliği tüm aylarda tekildir. Önceki kopya özel kalır ve yeni yazımları aynı işlemde alır.
 
+### P7-T11g — Denetim kaydının bölümden bağımsız kimliğini hazırla
+- [ ] Durum
+- Bağımlılık: P7-T11a, P7-T08
+- Referans: §2.4, §2.7, 03 §12, ADR 0935
+- Dosyalar: çekirdek kimlik migration'ı, Drizzle modeli ve PostgreSQL testi
+- Kabul kriterleri: Denetim kimliği, varsa kaynak olay ve kuruluş sırası tüm aylar için tekildir. Platform sırası aynı NULL kapsamındadır. Denetim kaydı, kimlik ve zincir aynı işlemde tamamlanır. Uygulama rolü özel kimlik tablosuna erişemez.
+
 ### P7-T12 — Read replica
 - [ ] Durum
 - Bağımlılık: P7-T11
