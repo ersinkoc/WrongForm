@@ -31,7 +31,7 @@ async function requirePrincipal(sql: SqlExecutor, tenantId: string, type: 'user'
 async function loadGrant(sql: SqlExecutor, tenantId: string, workspace: string, id: string, lock = false) {
   const [row] = await sql.query(`
     SELECT ${grantColumns}, ${revisionColumn} FROM core.workspace_grants
-    WHERE tenant_id = $1 AND workspace_id = $2 AND id = $3 AND revoked_at IS NULL ${lock ? 'FOR UPDATE' : ''}
+    WHERE tenant_id = $1 AND workspace_id = $2 AND id = $3 AND revoked_at IS NULL AND NOT scim_managed ${lock ? 'FOR UPDATE' : ''}
   `, [tenantId, workspace, id])
   return versioned('workspace_grant', row, value => workspaceGrantSchema.parse(value))
 }
@@ -51,7 +51,7 @@ export function createWorkspaceGrantRoutes({ read, mutate }: TenantManagement): 
       const rows = await read(async (tx, { tenantId }) => {
         await loadWorkspace(tx, tenantId, id)
         return tx.query(`
-          SELECT ${grantColumns} FROM core.workspace_grants WHERE tenant_id = $1 AND workspace_id = $2 AND revoked_at IS NULL
+          SELECT ${grantColumns} FROM core.workspace_grants WHERE tenant_id = $1 AND workspace_id = $2 AND revoked_at IS NULL AND NOT scim_managed
             AND ($3::text IS NULL OR id > $3) ORDER BY id LIMIT $4
         `, [tenantId, id, after, limit + 1])
       })
@@ -72,7 +72,7 @@ export function createWorkspaceGrantRoutes({ read, mutate }: TenantManagement): 
           await requirePrincipal(tx, tenantId, principalType, principalId)
           const [existing] = await tx.query(`
             SELECT id FROM core.workspace_grants WHERE tenant_id = $1 AND workspace_id = $2
-              AND principal_type = $3 AND principal_id = $4 AND revoked_at IS NULL LIMIT 1
+              AND principal_type = $3 AND principal_id = $4 AND revoked_at IS NULL AND NOT scim_managed LIMIT 1
           `, [tenantId, id, principalType, principalId])
           if (existing) throw new WfError('conflict.workspace_grant', 'The principal already has a grant on this workspace')
           const [row] = await tx.query(`

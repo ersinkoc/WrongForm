@@ -198,6 +198,8 @@ Genel kuruluş ayarlarında Yönetim ağları bölümü adres listesi ve mevcut 
 
 Kuruluşun API anahtarı yaş sınırı etkinse süre belirtilmeyen anahtar oluşturulma anından itibaren bu süreyle sona erer. Bitişin sınırı aşması `422 validation.api_key_expiry` döndürür. Politika mevcut etkin anahtarların bitişini yalnız erkene çeker. Süre daha sonra uzatılsa bile önceki bitiş korunur. Bkz. [ADR 0874](../adr/0874-tenant-api-key-age.md).
 
+İlk geçerli SCIM grup kuralındaki çalışma alanı izinleri kullanıcının mevcut izinlerine eklenir. Kural ya da üyelik değiştiğinde yalnız dizin kaynağından gelen izinler eşitlenir. Doğrudan izin yönetim uçları dizin izinlerini düzenlemez. Bkz. [ADR 0877](../adr/0877-scim-workspace-grants.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

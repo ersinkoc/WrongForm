@@ -410,6 +410,13 @@ core.legal_holds (
 - Dosyalar: SCIM rol ataması, üye/rol yönetimi, federasyon üyeliği, migration ve PostgreSQL testi
 - Kabul kriterleri: İlk etkin grup kuralı rolü belirler. Grup veya kural değiştiğinde rol aynı işlemde güncellenir. Eşleşme bitince yerel görüntüleyici rolüne dönülür. Elle atanmış rol korunur. İdari izinler dizin atamasına sonradan eklenemez.
 
+### P7-T03r — Dizin grubundan çalışma alanı izinlerini uygula
+- [x] Durum
+- Bağımlılık: P7-T03q
+- Referans: §2.1, 03 kimlik modeli, 07 API, ADR 0877
+- Dosyalar: SCIM rol ataması, çalışma alanı izin servisi, migration, Drizzle şeması ve PostgreSQL testi
+- Kabul kriterleri: Etkin kuralın çalışma alanı izinleri gerçek yetki çözümlemesinde görünür. Grup değişikliği yalnız dizin izinlerini kaldırır. Elle atanmış izinler ve diğer giriş sağlayıcılarının izinleri korunur.
+
 ### P7-T04 — `auth-passkey`
 - [x] Durum
 - Bağımlılık: Faz 6

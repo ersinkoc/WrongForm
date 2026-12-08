@@ -139,6 +139,8 @@ SAML oturumunda `primary_method = 'saml'`, kuruluş, sağlayıcı kaydı ve sağ
 
 SCIM kullanıcı kaydındaki `directory_manages_role` etkin dizin üyeliğinin rolünü kimin belirlediğini saklar. Eski özel rol atamaları yönetim sahipliğinde kalır. Normal üye yönetiminde farklı rol seçimi dizin atamasını kapatır. Bkz. [ADR 0875](../adr/0875-scim-membership-role-sync.md).
 
+Çalışma alanı izinlerinde `scim_managed` dizin kaynağını belirtir. Yalnız kullanıcı hedefini destekler. OIDC/SAML ve doğrudan izin atamalarından ayrıdır. Dizin, çalışma alanı ve kullanıcı başına tek etkin dizin izni tutar. Bkz. [ADR 0877](../adr/0877-scim-workspace-grants.md).
+
 SCIM hizmet belirteci kuruluş kimliği, isim, ön ek, belirteç özeti, oluşturma aktörü, son kullanım, son geçerlilik ve iptal zamanlarını saklar. Belirtecin ham değeri kalıcı kayda yazılmaz. Yönetim oturumu ve normal API anahtarı ile aynı sayılmaz. Bkz. [ADR 0849](../adr/0849-scim-organization-credentials.md).
 
 `core.scim_users` ayrı `scu_` kaynak kimliğini kuruluşun `(tenant_id, user_id)` üyeliğine bağlar. `user_name` doğrulanmış kuruluş e-posta adresinin dizin kopyasıdır. Dış kimlik verilirse kuruluşta tekildir. Görünür etkinlik üyelik durumundan hesaplanır. `deleted_at` kaynak erişimini kapatır ve kimlik bağını korur. Bkz. [ADR 0856](../adr/0856-scim-user-storage.md).

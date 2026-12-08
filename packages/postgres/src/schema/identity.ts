@@ -113,7 +113,11 @@ export const workspaceGrants = core.table('workspace_grants', {
   revokedAt: timestamptz('revoked_at'),
   revision: bigint('revision', { mode: 'bigint' }).notNull().default(1n),
   oidcManaged: boolean('oidc_managed').notNull().default(false),
+  scimManaged: boolean('scim_managed').notNull().default(false),
 }, table => [
+  check('workspace_grants_scim_user_check', sql`NOT ${table.scimManaged} OR (${table.principalType} = 'user' AND NOT ${table.oidcManaged})`),
+  uniqueIndex('workspace_grants_scim_active_idx').on(table.tenantId, table.principalId, table.workspaceId)
+    .where(sql`${table.scimManaged} AND ${table.revokedAt} IS NULL`),
   check('workspace_grants_oidc_user_check', sql`NOT ${table.oidcManaged} OR ${table.principalType} = 'user'`),
   uniqueIndex('workspace_grants_oidc_active_idx').on(table.tenantId, table.principalId, table.workspaceId)
     .where(sql`${table.oidcManaged} AND ${table.revokedAt} IS NULL`),

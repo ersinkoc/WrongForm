@@ -203,6 +203,7 @@ const coreFiles = [
   '0134_tenant_security_policy.sql',
   '0135_scim_role_mappings.sql',
   '0136_scim_membership_role_sync.sql',
+  '0137_scim_workspace_grants.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {
