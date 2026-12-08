@@ -5,11 +5,11 @@ import {
 } from '@wrongform/builder-core/query'
 import type { AggregateQuery, AskAggregateResponse, QueryField } from '@wrongform/builder-core/query'
 import { can, resolveText, WfError } from '@wrongform/kernel'
-import type { AiChatRequest, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { AiChatRequest, DatabasePools, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
-import { withFormScope } from '../forms/form-access.js'
+import { readFormData, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 import { submissionAggregateCatalog } from '../submissions/aggregate-catalog.js'
@@ -149,7 +149,7 @@ function columns(query: AggregateQuery, catalog: SubmissionAggregateCatalog, loc
   ]
 }
 
-export function createAskAggregateRoute(kernel: AskKernel, gateway: Gateway): HttpRoute {
+export function createAskAggregateRoute(kernel: AskKernel, gateway: Gateway, database?: Pick<DatabasePools, 'withTenantReplica'>): HttpRoute {
   const withScope = withFormScope(kernel)
   return jsonBodyRoute({
     path: '/api/v1/forms/{id}/ai/ask', method: 'post', operationId: 'askFormAggregate',
@@ -206,7 +206,8 @@ export function createAskAggregateRoute(kernel: AskKernel, gateway: Gateway): Ht
         request.signal.throwIfAborted()
         const currentForm = await authorizedForm(tx, current, formId, form)
         const publication = await publishedCatalog(tx, kernel, currentForm, locale)
-        const result = await readSubmissionAggregate(tx, currentForm, publication.catalog, query)
+        const result = await readFormData(database, tx, current.tenantId,
+          sql => readSubmissionAggregate(sql, currentForm, publication.catalog, query))
         return { ...result, columns: columns(query, publication.catalog, locale, publication.fallback) }
       })
       return { chart, title, table }

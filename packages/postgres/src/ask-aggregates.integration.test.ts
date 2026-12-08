@@ -66,10 +66,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and runs bo
       })
       const sessions = createIdentitySessions(database, { masterKey })
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
+      const replicaSelected = vi.fn()
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-        routes: [createAskAggregateRoute(kernel, createTenantAi({ database, kernel }))],
+        routes: [createAskAggregateRoute(kernel, createTenantAi({ database, kernel }), {
+          async withTenantReplica(tenant, run, options) {
+            replicaSelected(tenant, options?.requireCurrent, Boolean(options?.primary))
+            return { value: await database.withTenant(tenant, run, { snapshot: true }) }
+          },
+        })],
       })
       const path = `https://forms.example.test/api/v1/forms/${formId}/ai/ask`
       const ask = (question = 'How many responses are in each status?') => app.fetch(new Request(path, {
@@ -87,6 +93,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and runs bo
       expect((await ask('   ')).status).toBe(422)
       expect((await ask()).status).toBe(422)
       expect(chat).not.toHaveBeenCalled()
+      expect(replicaSelected).not.toHaveBeenCalled()
       local = true
       const success = await ask()
       expect(success.status).toBe(200)
@@ -96,6 +103,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and runs bo
         columns: [{ key: 'status', role: 'dimension' }, { key: 'total', role: 'metric' }],
       })
       expect(chat).toHaveBeenCalledTimes(2)
+      expect(replicaSelected.mock.calls).toEqual([[tenantId, true, true]])
       const [planning, explaining] = chat.mock.calls.map(([, request]) => request)
       expect(planning).toMatchObject({ feature: 'data.ask', responseFormat: { type: 'json_schema' } })
       expect(explaining).toMatchObject({ feature: 'data.ask', responseFormat: { type: 'json_schema' } })

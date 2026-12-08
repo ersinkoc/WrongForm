@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import { createHttpApp, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionListRoute, createSubmissionRemovalRoute } from '@wrongform/server'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -61,10 +61,17 @@ async function inboxFixture(pool: Parameters<typeof seedRealtimeForm>[0]) {
   kernel.registries.fields.registerForReload(plugin, textField)
   const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
   const sessions = createIdentitySessions(database, { masterKey })
+  const replicaSelected = vi.fn()
+  let replicaAvailable = false
   const app = createHttpApp({
     version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
     security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-    routes: [createSubmissionListRoute({ ...kernel, isCurrentPlugin: id => id === plugin }), createSubmissionDetailRoute(kernel), createSubmissionRemovalRoute(kernel)],
+    routes: [createSubmissionListRoute({ ...kernel, isCurrentPlugin: id => id === plugin }, {
+      async withTenantReplica(tenant, run, options) {
+        replicaSelected(tenant, options?.requireCurrent, Boolean(options?.primary))
+        return replicaAvailable ? { value: await database.withTenant(tenant, run, { snapshot: true }) } : null
+      },
+    }), createSubmissionDetailRoute(kernel), createSubmissionRemovalRoute(kernel)],
   })
   function list(query: Readonly<Record<string, string>> = {}, authorizedCookie: string | null = cookie, form = formId) {
     const url = new URL('/api/v1/forms/' + form + '/submissions', baseUrl)
@@ -97,11 +104,12 @@ async function inboxFixture(pool: Parameters<typeof seedRealtimeForm>[0]) {
     `, [form, tenant, workspace, slug, base])
     return form
   }
-  return { pool, database, tenantId, kernel, formId, versionId, grant, grantWorkspace, anotherForm, list, detail, remove, response }
+  return { pool, database, tenantId, kernel, formId, versionId, grant, grantWorkspace, anotherForm, list, detail, remove, response,
+    replicaSelected, enableReplica() { replicaAvailable = true } }
 }
 
 runInPostgres('lists only authorized live forms, with current publication fields and bounded preview cells', async () => {
-  await withInbox(async ({ list, grantWorkspace, anotherForm, pool, tenantId, formId, response }) => {
+  await withInbox(async ({ list, detail, grantWorkspace, anotherForm, pool, tenantId, formId, response, replicaSelected, enableReplica }) => {
     const first = await response(1, { rank: 2, note: 'Example' })
     const large = await response(2, { rank: 5, note: 'x'.repeat(2_200) })
     await response(3, { rank: 8, note: 'Later' }, 'reviewing')
@@ -113,10 +121,19 @@ runInPostgres('lists only authorized live forms, with current publication fields
       VALUES ($1,'external-inbox','External inbox','active','realtime-test')`, [anotherTenant])
     expect((await list({}, undefined, await anotherForm(tenantId, 'second-workspace'))).status).toBe(403)
     expect((await list({}, undefined, await anotherForm(anotherTenant, 'other-tenant'))).status).toBe(404)
-    const result = await list({ filter: JSON.stringify({ field: 'status', op: 'eq', value: 'new' }), columns: '["values.rank","values.note"]' })
+    expect(replicaSelected).not.toHaveBeenCalled()
+    const filter = { filter: JSON.stringify({ field: 'status', op: 'eq', value: 'new' }), columns: '["values.rank","values.note"]' }
+    const withoutReplica = await list(filter)
+    expect(withoutReplica.status).toBe(200)
+    enableReplica()
+    const result = await list(filter)
     expect(result.status).toBe(200)
     expect(result.headers.get('cache-control')).toBe('no-store')
     const page = inboxPage.parse(await result.json())
+    expect(inboxPage.parse(await withoutReplica.json())).toEqual(page)
+    expect(replicaSelected.mock.calls).toEqual([[tenantId, true, true], [tenantId, true, true]])
+    expect((await detail(first)).status).toBe(200)
+    expect(replicaSelected).toHaveBeenCalledTimes(2)
     expect(page.form).toEqual({ id: formId, title: 'Realtime form' })
     expect(page.fields).toContainEqual({ field: 'values.rank', kind: 'number', label: { en: 'Rating' } })
     expect(page.items).toEqual([

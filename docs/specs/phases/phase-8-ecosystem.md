@@ -21,6 +21,7 @@
 - **Depolama:** eklenti schema'sında `plugin_analytics.events` (aylık partition, 90 gün ham saklama) ve günlük toplamlar (`daily_form`, `daily_page`, `daily_field`), gece işi ile.
 - **Metrikler:** görüntüleme → başlama → tamamlama hunisi; sayfa bazında terk; alan bazında ortalama süre, hata oranı, terk edilen son alan; cihaz ve dil kırılımı; versiyon karşılaştırması; seçimli alanlar için yanıt dağılımları (submissions'tan, toplu ve küçük grup maskeli); zaman serisi.
 - **Workflow analitiği:** adım başına ortalama/medyan süre, SLA ihlal oranı, onay/red oranları, darboğaz adımları (bekleyen görev yaşı dağılımı).
+- **Okuma:** analitik sorguları Faz 7 §2.7'deki replika havuzunu kullanabilir. İzin denetimleri ve yazımlar birincilde yapılır. Yanıt verisi kullanılan sorgular güncel anlık görüntü koşulunu uygular.
 
 ### 2.2 Dashboard'lar
 

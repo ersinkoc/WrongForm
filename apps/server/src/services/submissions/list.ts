@@ -2,14 +2,14 @@ import { v } from '@oxog/vld'
 import { querySchema } from '@wrongform/builder-core/query'
 import type { Query, QueryField } from '@wrongform/builder-core/query'
 import { can, WfError } from '@wrongform/kernel'
-import type { SqlExecutor, SqlParameter, WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePools, SqlExecutor, SqlParameter, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { inboxWorkflowStatusSchema, inboxWorkflowStepSchema, submissionIdSchema, submissionListItemSchema, submissionsPageSchema } from '../../api/schemas/submissions.js'
 import type { WorkflowInboxFilter } from '../../api/schemas/submissions.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { canonicalJsonHash } from '../canonical-json.js'
-import { requireFormPermission, withFormScope } from '../forms/form-access.js'
+import { readFormData, requireFormPermission, withFormScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { compileSubmissionQuery, setSubmissionQueryTimeout } from './query-compiler.js'
@@ -154,7 +154,7 @@ async function workflowOptions(tx: SqlExecutor, tenantId: string, formId: string
   `, [tenantId, formId])
 }
 
-export function createSubmissionListRoute(kernel: InboxKernel): HttpRoute {
+export function createSubmissionListRoute(kernel: InboxKernel, database?: Pick<DatabasePools, 'withTenantReplica'>): HttpRoute {
   const withScope = withFormScope(kernel)
   return {
     path: '/api/v1/forms/{id}/submissions', method: 'get', operationId: 'listFormSubmissions', summary: 'List form responses',
@@ -168,29 +168,32 @@ export function createSubmissionListRoute(kernel: InboxKernel): HttpRoute {
       const status = search.get('workflowStatus')
       const step = search.get('workflowStep')
       const workflow = { ...(status && { status: inboxWorkflowStatusSchema.parse(status) }), ...(step && { step: inboxWorkflowStepSchema.parse(step) }) }
-      const result = await withScope(async (tx, scope) => {
-        await setSubmissionQueryTimeout(tx)
-        const form = await loadForm(tx, scope, id, 'submissions:read')
+      const result = await withScope(async (primary, scope) => {
+        await setSubmissionQueryTimeout(primary)
+        const form = await loadForm(primary, scope, id, 'submissions:read')
         if (status || step) requireFormPermission(scope, 'workflows:manage', form.workspaceId)
-        const preset = selectedView === null ? null : await readSavedView(tx, scope, form.id, savedViewIdSchema.parse(selectedView))
-        const query = { ...preset?.query, ...direct }
-        const hash = canonicalJsonHash({ filter: query.filter ?? null, sort: query.sort ?? [], version: form.currentVersionId,
-          view: preset ? [preset.id, preset.revision] : null, ...(status || step ? { workflow } : {}) })
-        const collection = `submissions/${id}/${hash.slice(0, 32)}`
-        const { limit, after } = pagination(request, collection, submissionIdSchema)
-        const { catalog, statuses, protectedFields } = await currentSubmissionQueryCatalog(tx, kernel, scope.tenantId, form.id, form.currentVersionId)
-        const pageScope = { tenantId: scope.tenantId, formId: form.id, workspaceId: form.workspaceId }
-        const latestNumber = await readLatestSubmissionNumber(tx, pageScope)
-        const rows = await readPage(tx, { ...pageScope, latestNumber }, {
-          query: omitProtectedColumns(query, protectedFields), catalog, after, limit, workflow,
-          includeRespondentEmail: !protectedFields.has('respondentEmail'),
+        return readFormData(database, primary, scope.tenantId, async tx => {
+          if (tx !== primary) await setSubmissionQueryTimeout(tx)
+          const preset = selectedView === null ? null : await readSavedView(tx, scope, form.id, savedViewIdSchema.parse(selectedView))
+          const query = { ...preset?.query, ...direct }
+          const hash = canonicalJsonHash({ filter: query.filter ?? null, sort: query.sort ?? [], version: form.currentVersionId,
+            view: preset ? [preset.id, preset.revision] : null, ...(status || step ? { workflow } : {}) })
+          const collection = `submissions/${id}/${hash.slice(0, 32)}`
+          const { limit, after } = pagination(request, collection, submissionIdSchema)
+          const { catalog, statuses, protectedFields } = await currentSubmissionQueryCatalog(tx, kernel, scope.tenantId, form.id, form.currentVersionId)
+          const pageScope = { tenantId: scope.tenantId, formId: form.id, workspaceId: form.workspaceId }
+          const latestNumber = await readLatestSubmissionNumber(tx, pageScope)
+          const rows = await readPage(tx, { ...pageScope, latestNumber }, {
+            query: omitProtectedColumns(query, protectedFields), catalog, after, limit, workflow,
+            includeRespondentEmail: !protectedFields.has('respondentEmail'),
+          })
+          const fields = [...catalog].map(([field, column]) => ({
+            field, kind: column.kind, ...(column.storage !== 'column' && { label: column.label }),
+          }))
+          const workflowSteps = can(scope.permissions, 'workflows:manage', { workspaceId: form.workspaceId })
+            ? await workflowOptions(tx, scope.tenantId, form.id) : undefined
+          return { ...page(collection, rows, limit), latestNumber, fields, ...(workflowSteps && { workflowSteps }), form: { id: form.id, title: form.title, workspaceId: form.workspaceId, statuses } }
         })
-        const fields = [...catalog].map(([field, column]) => ({
-          field, kind: column.kind, ...(column.storage !== 'column' && { label: column.label }),
-        }))
-        const workflowSteps = can(scope.permissions, 'workflows:manage', { workspaceId: form.workspaceId })
-          ? await workflowOptions(tx, scope.tenantId, form.id) : undefined
-        return { ...page(collection, rows, limit), latestNumber, fields, ...(workflowSteps && { workflowSteps }), form: { id: form.id, title: form.title, workspaceId: form.workspaceId, statuses } }
       })
       return jsonResponse(submissionsPageSchema.parse(result), 200, { 'Cache-Control': 'no-store' })
     },

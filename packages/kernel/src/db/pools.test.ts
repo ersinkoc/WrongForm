@@ -189,7 +189,7 @@ test.each([
     throw Object.assign(new Error('interrupted'), { code: error })
   })
   try {
-    await expect(db.withTenantReplica?.(newId('tnt'), execute, { query })).resolves.toBeNull()
+    await expect(db.withTenantReplica?.(newId('tnt'), execute, { primary: { query } })).resolves.toBeNull()
     expect(execute).toHaveBeenCalledTimes(ready ? 1 : 0)
   } finally { await db.close() }
 })
@@ -212,5 +212,25 @@ test('propagates ordinary replica SQL errors and refuses invalid tenant or datab
       .mockResolvedValueOnce([role('wrongform_app')]).mockResolvedValueOnce([{ ready: true }])
     const issue = Object.assign(new Error('query failed'), { code: '42703' })
     await expect(db.withTenantReplica?.(tenant, async () => { throw issue })).rejects.toBe(issue)
+  } finally { await db.close() }
+})
+
+test.each(['success', 'timeout'] as const)('checks current WAL before the replica snapshot (%s)', async status => {
+  const { app, replica, driver } = fixture()
+  const db = await createDatabasePools({ ...configuration, readUrl }, driver)
+  const tenant = newId('tnt')
+  const run = vi.fn(async () => 'current response')
+  try {
+    app.query.mockResolvedValueOnce([{ cluster: '123', position: 'A/42', sampled_at: '2026-01-01 00:00:00+00' }])
+    replica.transactionQuery.mockResolvedValueOnce([]).mockResolvedValueOnce([{ status }]).mockResolvedValueOnce([])
+      .mockResolvedValueOnce([role('wrongform_app')]).mockResolvedValueOnce([{ ready: true }])
+    expect(await db.withTenantReplica?.(tenant, run, { requireCurrent: true }))
+      .toEqual(status === 'success' ? { value: 'current response' } : null)
+    expect(app.query).toHaveBeenLastCalledWith(expect.stringContaining('pg_current_wal_insert_lsn'))
+    expect(replica.transactionQuery.mock.calls.slice(0, 2)).toEqual([
+      ['SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY', undefined],
+      ["WAIT FOR LSN 'A/42' WITH (TIMEOUT '50ms', NO_THROW)", undefined],
+    ])
+    expect(run).toHaveBeenCalledTimes(status === 'success' ? 1 : 0)
   } finally { await db.close() }
 })

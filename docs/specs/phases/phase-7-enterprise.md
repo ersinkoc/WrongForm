@@ -117,6 +117,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - **Partition (P7-T11):** `03 §12`'deki tablolar aylık range partition'a; geçiş, yeni partition'lı tablo + kopyalama + isim değiştirme ile çevrimiçi (batch'li, kısa kilitli son adım); gelecek ayların partition'larını oluşturan iş.
 - **Read replica:** `db.read` havuzu; inbox listeleri, export'lar, analitik ve `data.ask` sorguları replica'ya; okuma-sonrası-yazma tutarlılığı gereken uçlar (detay sayfası) birincile. Replika gecikmesi > 10 sn ise otomatik birincile düşme.
   - Kurulumda `database.readUrl` veya `WRONGFORM_DATABASE_READ_URL` ile aynı PostgreSQL kümesinin fiziksel replikası seçilir. Yalnız açıkça yönlendirilen tenant okumaları havuzu kullanır. Rol, küme, veritabanı ve WAL durumu denetlenir. Birincil izin denetimleri korunur. Bkz. [ADR 0962](../../adr/0962-optional-read-replica-pool.md).
+  - Yanıt listesi, `data.ask` ve dışa aktarma, birincilde alınan WAL konumuna yetişen replika anlık görüntüsünü kullanır. Böylece önceki bir gizleme veya anonimleştirme kararı geriden gelen sonuçla geçersiz kalmaz. Bkz. [ADR 0963](../../adr/0963-current-response-replica-snapshots.md).
 - **Tenant'a özel DB:** `tenants.db_target = 'shared' | 'dedicated:<ref>'`; `ref` platform config'inde bağlantı tanımı. Kernel havuz yöneticisi tenant'a göre havuz seçer; çekirdek ve eklenti migration'ları tüm hedeflerde koşar; her hedefte ayrı outbox dağıtıcısı. Platform tabloları (users, tenants, plugin_installations...) her zaman ana DB'de. Mevcut tenant'ı paylaşılandan özel DB'ye taşıma aracı (çevrimdışı bakım penceresiyle).
 
 ### 2.8 Dağıtım ve operasyon
@@ -1669,6 +1670,13 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken prova `WRONGFORM_DATABASE_TE
 - Kabul kriterleri: Doğrudan `wrongform_app` rolüyle yalnız aynı küme ve veritabanındaki fiziksel replika kullanılabilir. Tenant kapsamı salt okunur transaction boyunca geçerlidir. Gecikme, erişim veya bağlantı sorunu olduğunda çağıran birincile dönebilir. Eşit WAL konumundaki boşta replika kullanılabilir. Sorgu hataları gizlenmez.
 
 Fiziksel replika provası `bash deploy/smoke-read-replica.sh` ile iki geçici PostgreSQL örneği kurar ve sıra bekleyen WAL'ın birincile dönüşü tetiklediğini sınar.
+
+### P7-T12b — Yanıt listeleri ve `data.ask` için güncel replika anlık görüntüsü
+- [ ] Durum
+- Bağımlılık: P7-T12a
+- Referans: §2.7, 07 API, ADR 0963
+- Dosyalar: çekirdek replika havuzu, yanıt listesi, `data.ask`, birim ve PostgreSQL sınamaları
+- Kabul kriterleri: Kimlik, yetki ve çalışma alanı birincilde denetlenir. Salt okunur anlık görüntü gerekli WAL uygulanmadan açılmaz. Replika hazır değilse sorgu birincilde tamamlanır. Yanıt ayrıntısı birincili kullanır.
 
 ### P7-T13 — Tenant'a özel veritabanı
 - [ ] Durum

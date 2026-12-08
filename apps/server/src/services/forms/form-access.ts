@@ -1,10 +1,16 @@
 import { can, readTenantPermissions, WfError } from '@wrongform/kernel'
-import type { OutboxTransaction, Permission, SqlExecutor } from '@wrongform/kernel'
+import type { DatabasePools, OutboxTransaction, Permission, SqlExecutor } from '@wrongform/kernel'
 import { currentTenantPermissions, requireActiveTenant } from '../tenancy/tenant-management.js'
 import type { ManagementScope, TenantManagementKernel } from '../tenancy/tenant-management.js'
 
 export interface FormScope extends ManagementScope {
   readonly locale: string
+}
+
+export async function readFormData<Value>(database: Pick<DatabasePools, 'withTenantReplica'> | undefined, primary: SqlExecutor,
+  tenantId: string, run: (sql: SqlExecutor) => Promise<Value>): Promise<Value> {
+  const replica = await database?.withTenantReplica?.(tenantId, run, { primary, requireCurrent: true })
+  return replica ? replica.value : run(primary)
 }
 
 export function withFormScope(kernel: TenantManagementKernel) {

@@ -41,10 +41,12 @@ export async function withTenant<Value>(
   tenantId: string,
   run: (sql: SqlExecutor) => Promise<Value>,
   options?: TenantTransactionOptions,
+  beforeSnapshot?: (sql: SqlExecutor) => Promise<void>,
 ): Promise<Value> {
   if (!tenantIdSchema.safeParse(tenantId).success) throw new WfError('validation.tenant_id', 'Invalid tenant ID')
   return scopedTransaction(pool, async sql => {
     if (options?.snapshot) await sql.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+    await beforeSnapshot?.(sql)
     await sql.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId])
     return run(sql)
   })

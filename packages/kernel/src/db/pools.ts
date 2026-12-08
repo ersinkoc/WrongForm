@@ -39,9 +39,14 @@ export interface TenantTransactionOptions {
   readonly snapshot?: true
 }
 
+interface ReplicaReadOptions {
+  readonly primary?: SqlExecutor
+  readonly requireCurrent?: true
+}
+
 export interface DatabasePools {
   withTenant<Value>(tenantId: string, run: (sql: SqlExecutor) => Promise<Value>, options?: TenantTransactionOptions): Promise<Value>
-  withTenantReplica?<Value>(tenantId: string, run: (sql: SqlExecutor) => Promise<Value>, primary?: SqlExecutor): Promise<{ value: Value } | null>
+  withTenantReplica?<Value>(tenantId: string, run: (sql: SqlExecutor) => Promise<Value>, options?: ReplicaReadOptions): Promise<{ value: Value } | null>
   withPlatform<Value>(operation: PlatformOperation, run: (sql: SqlExecutor) => Promise<Value>): Promise<Value>
   close(): Promise<void>
 }
@@ -79,7 +84,7 @@ async function verifyRole(pool: SqlExecutor, roleName: 'wrongform_app' | 'wrongf
   return role.data.database_name
 }
 
-const primaryPosition = v.strictObject({ cluster: v.string(), position: v.string(), sampled_at: v.string() })
+const primaryPosition = v.strictObject({ cluster: v.string(), position: v.string().regex(/^[A-F0-9]{1,8}\/[A-F0-9]{1,8}$/u), sampled_at: v.string() })
 const connectionErrors = new Set([
   'CONNECT_TIMEOUT', 'CONNECTION_CLOSED', 'CONNECTION_DESTROYED', 'CONNECTION_ENDED',
   'ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'EAI_AGAIN', 'EPIPE', 'ETIMEDOUT',
@@ -91,12 +96,14 @@ function interruptedReplica(error: unknown) {
   return error.code.startsWith('08') || connectionErrors.has(error.code)
 }
 
+class ReplicaNotCurrent extends Error {}
+
 function replicaReader(app: DatabasePool, replica: DatabasePool, databaseName: string): NonNullable<DatabasePools['withTenantReplica']> {
-  return async (tenantId, run, primary = app) => {
+  return async (tenantId, run, { primary = app, requireCurrent } = {}) => {
     if (!tenantIdSchema.safeParse(tenantId).success) throw new WfError('validation.tenant_id', 'Invalid tenant ID')
     const [position] = await primary.query(`
       SELECT system_identifier::text AS cluster,
-             CASE WHEN NOT pg_is_in_recovery() THEN pg_current_wal_lsn()::text END AS position,
+             CASE WHEN NOT pg_is_in_recovery() THEN pg_current_wal_insert_lsn()::text END AS position,
              clock_timestamp()::text AS sampled_at
       FROM pg_control_system()
     `)
@@ -117,9 +124,13 @@ function replicaReader(app: DatabasePool, replica: DatabasePool, databaseName: s
           ) AS ready FROM pg_control_system()
         `, [reference.data.cluster, reference.data.position, reference.data.sampled_at])
         return status?.ready === true ? { value: await run(sql) } : null
-      }, { snapshot: true })
+      }, { snapshot: true }, requireCurrent ? async sql => {
+        // WAIT takes a literal. The primary's WAL address has already been validated as a PostgreSQL LSN.
+        const [wait] = await sql.query(`WAIT FOR LSN '${reference.data.position}' WITH (TIMEOUT '50ms', NO_THROW)`)
+        if (wait?.status !== 'success') throw new ReplicaNotCurrent()
+      } : undefined)
     } catch (error) {
-      if (interruptedReplica(error)) return null
+      if (error instanceof ReplicaNotCurrent || interruptedReplica(error)) return null
       throw error
     }
   }
@@ -157,9 +168,9 @@ export async function createDatabasePools(config: DatabasePoolConfig, driver: Da
         requireOpen()
         return withTenant(app, tenantId, run, options)
       },
-      ...(readReplica && { withTenantReplica: async (tenantId, run, primary) => {
+      ...(readReplica && { withTenantReplica: async (tenantId, run, options) => {
         requireOpen()
-        return readReplica(tenantId, run, primary)
+        return readReplica(tenantId, run, options)
       } }),
       async withPlatform(operation, run) {
         requireOpen()

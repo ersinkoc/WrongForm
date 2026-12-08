@@ -23,7 +23,9 @@ test.runIf(process.env.WRONGFORM_PHYSICAL_REPLICA_TEST === '1')('uses a matching
     const select = `SELECT label, pg_is_in_recovery() AS standby,
       current_setting('transaction_read_only') AS read_only FROM public.replica_fixture ORDER BY label`
     const read = () => readReplica(own, tx => tx.query(select))
+    const readCurrent = () => readReplica(own, tx => tx.query(select), { requireCurrent: true })
     await expect.poll(read, { timeout: 5000 }).toEqual({ value: [{ label: 'own', standby: true, read_only: 'on' }] })
+    await expect.poll(readCurrent, { timeout: 5000 }).toEqual({ value: [{ label: 'own', standby: true, read_only: 'on' }] })
     await expect(readReplica(own, tx => tx.query('CREATE TEMP TABLE replica_write_attempt (id int)')))
       .rejects.toMatchObject({ code: '25006' })
 
@@ -32,6 +34,7 @@ test.runIf(process.env.WRONGFORM_PHYSICAL_REPLICA_TEST === '1')('uses a matching
     await expect.poll(() => standby.query('SELECT pg_get_wal_replay_pause_state() AS state'))
       .toEqual([{ state: 'paused' }])
     await primary.query(`INSERT INTO public.replica_fixture (tenant_id, label) VALUES ($1,'new')`, [own])
+    expect(await readCurrent()).toBeNull()
     await expect.poll(read, { timeout: 15000, interval: 200 }).toBeNull()
     expect(await database.withTenant(own, tx => tx.query(select))).toEqual([
       { label: 'new', standby: false, read_only: 'off' }, { label: 'own', standby: false, read_only: 'off' },
@@ -39,7 +42,7 @@ test.runIf(process.env.WRONGFORM_PHYSICAL_REPLICA_TEST === '1')('uses a matching
 
     await standby.query('SELECT pg_wal_replay_resume()')
     paused = false
-    await expect.poll(read, { timeout: 5000 }).toEqual({ value: [
+    await expect.poll(readCurrent, { timeout: 5000 }).toEqual({ value: [
       { label: 'new', standby: true, read_only: 'on' }, { label: 'own', standby: true, read_only: 'on' },
     ] })
   } finally {
