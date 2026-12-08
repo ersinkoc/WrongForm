@@ -1273,7 +1273,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yalnız taslak alanlarının kullandığı etkin kuruluş doğrulayıcıları yayınla aynı işlemde kilitlenir. Etkin olmayan, başka kuruluşa ait veya kurulu eklentiyle çakışan kimlik denetimi geçmez. Yeni sürüm eski yayını değiştirmez. Yayın makbuzu ve denetim olayı kaynak taşımaz.
 
 ### P7-T10x — Form düzenleyicisinde kuruluş doğrulayıcısını seç
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10w
 - Referans: §2.6, 06 UI, 07 API, ADR 0929
 - Dosyalar: yetkili taslak kataloğu, doğrulama kuralı düzenleyicisi ve Chromium testi
@@ -1423,14 +1423,14 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Kabul kriterleri: Yanıt kimliği, kuruluş başvurusu, form numarası ve varsa düzenleme ve takip özetleri tüm aylar için tekildir. Ekleme, ilgili anahtar güncellemeleri ve kaldırma özel dizine işlemsel yansır. İçerik ve teslim bilgisi kimlik tablosuna yazılmaz. Uygulama özel tabloya erişemez.
 
 ### P7-T11ha — Geçmiş yanıt kimliklerini küçük gruplarla hazırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11h
 - Referans: §2.7, 03 §12, ADR 0936
 - Dosyalar: yanıt kimliği bakım komutu ve PostgreSQL testi
 - Kabul kriterleri: İçerik ve dosya okunmadan başvuru, form numarası ve özetler sınırlı işlemlerle doldurulur. Aynı işlem yeniden çalışabilir. Eşzamanlı anahtar değişikliği ve çakışma tutarsız dizin bırakmaz.
 
 ### P7-T11i — Webhook teslimatının bölümden bağımsız kimliğini hazırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11a
 - Referans: §2.7, 03 §12, ADR 0937
 - Dosyalar: çekirdek kimlik migration'ı, Drizzle modeli ve PostgreSQL testi
