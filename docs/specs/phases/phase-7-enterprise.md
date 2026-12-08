@@ -407,6 +407,13 @@ core.legal_holds (
 - Dosyalar: gizlilik arşivi hazırlığı ve indirme, çalışma alanı kapsamı migration ve PostgreSQL testi
 - Kabul kriterleri: Gizlilik arşivi yalnız etkin hassas okuma izniyle korumalı yanıtı açar. Açma, yanıt kimlikleriyle denetlenir. Sonuçta korumalı çalışma alanları saklanır ve indirme izni yeniden doğrulanır.
 
+### P7-T06q — Yeni gönderimlerde korumalı yanıtı şifreli yaz
+- [x] Durum
+- Bağımlılık: P7-T06j, P7-T06k, P7-T06l, P7-T06m, P7-T06n, P7-T06o, P7-T06p
+- Referans: §2.3, 03 yanıt modeli, 07 API, ADR 0833
+- Dosyalar: katılımcı gönderim yazıcısı, kurulum bağlantısı, makbuz yönlendirmesi ve PostgreSQL testi
+- Kabul kriterleri: Gerçek gönderim açık projeksiyonu, şifreli zarfı ve korumalı e-posta özetini tek işlemde yazar. Doğrulama, dosya bağlama, makbuz, olay ve kuruluş erişimi doğru çalışır. Korumalı formun birincil e-posta alanı açık metadata kopyası oluşturmaz.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06

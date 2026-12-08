@@ -8,6 +8,7 @@ import { receiptRecipient } from '../notify/receipt-recipient.js'
 import { canonicalJsonHash } from '../canonical-json.js'
 import { locateRespondentSession, withLocatedRespondentSession } from '../respondent/session-access.js'
 import { idempotencyKey, readTenantCreationResult, replayCreation } from '../tenancy/creation-requests.js'
+import type { createProtectedResponseValues } from './protected-values.js'
 import { createReplayReceiptProtection, replayReceiptSchema } from './replay-receipt.js'
 import type { SubmissionReceipt } from './replay-receipt.js'
 import { discardedSubmissionConfirmation, resolveSubmissionConfirmation } from './submission-confirmation.js'
@@ -30,7 +31,7 @@ function closedLink(): never {
   throw new WfError('link.closed', 'The form is not accepting responses from this link')
 }
 
-export function createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl, guard, rejectedSpam, documentsAvailable = false }: {
+export function createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl, guard, rejectedSpam, documentsAvailable = false, protection }: {
   readonly database: DatabasePools
   readonly kernel: SubmissionKernel
   readonly masterKey: Uint8Array
@@ -38,9 +39,10 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
   readonly guard?: FormSubmissionGuard
   readonly rejectedSpam?: () => void
   readonly documentsAvailable?: boolean
+  readonly protection?: Pick<ReturnType<typeof createProtectedResponseValues>, 'seal'>
 }): HttpRoute {
   const validate = createSubmissionValidation(kernel, guard, database)
-  const write = createSubmissionWriter(kernel, masterKey)
+  const write = createSubmissionWriter(kernel, masterKey, protection)
   const receipts = createReplayReceiptProtection(masterKey)
   const editTokenFor = createSubmissionEditToken(masterKey)
   const trackingTokenFor = createSubmissionTrackingToken(masterKey)

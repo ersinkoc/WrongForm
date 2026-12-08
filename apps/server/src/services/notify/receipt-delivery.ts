@@ -91,13 +91,12 @@ export function registerSubmissionReceiptDelivery({ consumers, send, render, sto
     const stored = await loadSubmissionNotification(transaction, tenantId, submissionId, input)
     if (!stored) return
     const { schema, values, brand } = stored
-    let recipient = receiptRecipient(schema, values, stored.respondentEmail, stored.verifiedEmail)
-    const emailKey = recipient?.settings.emailKey
-    if (!recipient?.address && emailKey !== undefined && values[emailKey] === '[encrypted]') {
-      const address = await receiptContact?.read(transaction, tenantId, submissionId)
-      if (address) recipient = receiptRecipient(schema, { ...values, [emailKey]: address }, stored.respondentEmail, stored.verifiedEmail)
-    }
-    if (!recipient) return
+    const original = receiptRecipient(schema, values, stored.respondentEmail, stored.verifiedEmail)
+    if (!original) return
+    const { emailKey } = original.settings
+    const address = emailKey === undefined || values[emailKey] === '[encrypted]'
+      ? await receiptContact?.read(transaction, tenantId, submissionId) : undefined
+    const recipient = address ? { ...original, address, verified: stored.verifiedEmail?.toLowerCase() === address.toLowerCase() } : original
     const subject = { type: 'submission', id: submissionId }
     if (!recipient.address) {
       await transaction.emit('core.notify_receipt_completed', { outcome: 'skipped' }, { subject })

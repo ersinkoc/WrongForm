@@ -1,10 +1,11 @@
+import { createHmac, hkdfSync } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
-import { createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, EventProcessor, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, EventProcessor, newId, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
 import {
-  createDocumentRenderJob, createFormEmailRenderer, createLocalStorage, createHttpApp,
+  createDocumentRenderJob, createFormEmailRenderer, createLocalStorage, createHttpApp, createProtectedResponseValues,
   createRespondentReceiptDocumentRoutes, createRespondentDraftRoute, createRespondentSubmitRoute, createWorkflowTrackingRoute,
   identifyAccessLink, registerSubmissionReceiptDelivery, startRespondentSession,
 } from '@wrongform/server'
@@ -30,11 +31,12 @@ function requestBody(values: Readonly<Record<string, unknown>>, visitedPages: re
 }
 
 async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: number, maxSubmissions: number | null, {
-  printReceipt = false, mailReceipt = false, protectAnswer = false, receiptStorage,
+  printReceipt = false, mailReceipt = false, protectAnswer = false, protectEmail = false, receiptStorage,
 }: {
   readonly printReceipt?: boolean
   readonly mailReceipt?: boolean
   readonly protectAnswer?: boolean
+  readonly protectEmail?: boolean
   readonly receiptStorage?: Parameters<typeof createRespondentReceiptDocumentRoutes>[0]['storage']
 } = {}) {
   await runCoreMigrations(pool)
@@ -45,12 +47,13 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
     ...base,
     settings: {
       ...base.settings, locales: ['en', 'tr'], saveAndResume: { ...base.settings.saveAndResume, enabled: true },
-      ...(mailReceipt && { notifications: { respondentReceipt: { enabled: true, includeAnswers: false, includePdf: true } } }),
+      ...((mailReceipt || protectEmail) && { notifications: { respondentReceipt: { enabled: true, includeAnswers: false, includePdf: mailReceipt } } }),
     },
     pages: base.pages.map(page => ({ ...page, children: ids })),
     nodes: Object.fromEntries(ids.map((id, index) => [id, {
       id, kind: 'field', type: pluginId + '/text', key: 'answer_' + index, typeVersion: 1, props: {},
-      layout: { span: 12 }, logic: { required: true }, ...(protectAnswer && { sensitive: true }),
+      layout: { span: 12 }, logic: { required: true }, ...((protectAnswer || protectEmail) && { sensitive: true }),
+      ...(protectEmail && { type: 'core-fields/email' }),
     }])),
     submit: { editWindowHours,
       confirmation: { kind: 'message', title: { en: 'Response {{ $submission.number }}' }, body: { en: 'Thanks {{ answer_0 }}' },
@@ -59,10 +62,15 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
   const versionId = newId('fv')
   await pool.query("INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status) VALUES ($1,'1.0.0','core','{}','installed')", [pluginId])
   await pool.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenantId, pluginId])
+  if (protectEmail) {
+    await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
+      VALUES ('core-fields','1.0.0','core','{}','installed','fixture-email')`)
+    await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'core-fields',true)", [tenantId])
+  }
   await pool.query(`
     INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
     VALUES ($1,$2,$3,1,$4::jsonb,'fixture',$5::jsonb,0,'fixture')
-  `, [versionId, tenantId, formId, schema, { [pluginId]: '1.0.0' }])
+  `, [versionId, tenantId, formId, schema, { [pluginId]: '1.0.0', ...(protectEmail && { 'core-fields': '1.0.0' }) }])
   await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
   const location = await identifyAccessLink(database, { tenantSlug: 'realtime-test', slug: 'realtime-form' })
     ?? expect.unreachable('Expected the fixture link')
@@ -77,6 +85,13 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
   const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
   const field = { name: 'text', kind: 'field', version: 1, exprType: 'string', propsSchema: v.strictObject({}), valueSchema: () => v.string() }
   kernel.registries.fields.registerForReload(pluginId, field)
+  if (protectEmail) {
+    const emailField = { ...field, name: 'email', valueSchema: () => v.email() }
+    kernel.registries.fields.registerForReload('core-fields', emailField)
+  }
+  const subjectSecret = Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.gdpr-subject.v1', 32))
+  const emailDigest = (tenantId: string, value: string) => createHmac('sha256', subjectSecret).update(JSON.stringify([tenantId, value])).digest('hex')
+  const protection = createProtectedResponseValues(new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }])), emailDigest)
   const rejectedSpam = vi.fn()
   const pdf = Buffer.from('%PDF-1.7\nPrivate respondent fixture\n%%EOF\n')
   const render = vi.fn(async () => pdf)
@@ -87,9 +102,9 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
     kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}), render })
   }
   const activeKernel = { ...kernel, isCurrentPlugin: (id: string, candidate: string | null) =>
-    id === pluginId || id === 'pdf-chromium' && candidate === 'fixture-pdf' }
+    id === pluginId || id === 'core-fields' && candidate === 'fixture-email' || id === 'pdf-chromium' && candidate === 'fixture-pdf' }
   const route = createRespondentSubmitRoute({ database, kernel: activeKernel, publicUrl, masterKey, documentsAvailable: printReceipt || mailReceipt,
-    guard: input => input.honeypotEnabled && input.honeypotValue ? 'reject' : 'allow', rejectedSpam })
+    guard: input => input.honeypotEnabled && input.honeypotValue ? 'reject' : 'allow', rejectedSpam, protection })
   const app = createHttpApp({
     version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
     security: { requests: kernel.requests, authenticate() { throw new Error('Public forms do not use a management session') } },
@@ -108,7 +123,7 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
       method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + respondent.token },
       body: JSON.stringify({ values: { answer_0: answer }, pageId: null }),
     }))
-  return { send, saveDraft, begin, app, kernel: activeKernel, database, tenantId, formId, first, location, rejectedSpam, render }
+  return { send, saveDraft, begin, app, kernel: activeKernel, database, tenantId, formId, first, location, rejectedSpam, render, emailDigest }
 }
 
 runInPostgres('replays the accepted HTTP receipt after the link reaches its limit, without another event or edit secret in storage', async () => {
@@ -163,6 +178,34 @@ runInPostgres('encrypts the repeat receipt for a sensitive publication and keeps
       expect(await (await send(body, 'protected')).json()).toEqual(accepted)
       expect(await entries()).toEqual(firstStored)
       expect((await send(requestBody({ answer_0: 'Different' }, []), 'protected')).status).toBe(409)
+    } finally { await kernel.stop() }
+  })
+})
+
+runInPostgres('seals a protected email on the public submit route and delivers the private receipt', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    const { send, kernel, tenantId, emailDigest } = await fixture(pool, 1, null, { protectEmail: true })
+    try {
+      const address = 'protected-answer@example.test'
+      const accepted = await send(requestBody({ answer_0: address }, []), 'sealed-email')
+      expect(accepted.status, await accepted.clone().text()).toBe(200)
+      const { submissionId } = receipt.parse(await accepted.json())
+      const [row] = await pool.query(`SELECT "values", encrypted_values, key_version, protected_email_hashes, respondent_email, receipt_recipient
+        FROM core.submissions WHERE tenant_id = $1 AND id = $2`, [tenantId, submissionId])
+      expect(row).toMatchObject({ values: {}, key_version: 1, protected_email_hashes: [emailDigest(tenantId, address)], respondent_email: null })
+      expect(row?.encrypted_values).toBeInstanceOf(Uint8Array)
+      expect(row?.receipt_recipient).toBeInstanceOf(Uint8Array)
+      const [event] = await pool.query(`SELECT payload FROM core.outbox
+        WHERE tenant_id = $1 AND type = 'submission.created' AND payload #>> '{subject,id}' = $2`, [tenantId, submissionId])
+      expect(event).toMatchObject({ payload: { data: { values: { answer_0: '[encrypted]' } } } })
+      const mail = vi.fn()
+      const { consumers, outbox } = kernel.events
+      const consumer = registerSubmissionReceiptDelivery({ consumers, masterKey, render: await createFormEmailRenderer(),
+        async send(_delivery, message) { mail(message) } })
+      const processor = new EventProcessor(outbox ?? expect.unreachable('Expected an outbox'), consumers)
+      await expect(processor.consume(consumer.id, event?.payload)).resolves.toBe('consumed')
+      expect(mail).toHaveBeenCalledOnce()
+      expect(mail.mock.calls[0]?.[0]).toMatchObject({ to: address })
     } finally { await kernel.stop() }
   })
 })

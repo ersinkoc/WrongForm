@@ -8,6 +8,7 @@ import { createProtectedReceiptContact } from '../notify/protected-receipt-conta
 import { receiptRecipient } from '../notify/receipt-recipient.js'
 import type { StoredRespondent } from '../respondent/session-access.js'
 import { createSubmissionEditToken, createSubmissionTrackingToken } from './submission-edit-token.js'
+import type { createProtectedResponseValues } from './protected-values.js'
 import { partitionResponseValues, protectedResponseEventValues } from './sensitive.js'
 import { projectedFields } from './submission-fields.js'
 import { attachSubmissionFiles, lockSubmissionFiles } from './submission-files.js'
@@ -87,7 +88,8 @@ function applyBeforeSave(original: Readonly<Record<string, unknown>>, originalMe
   throw new WfError('hook.invalid_result', 'The submission hook can change only tags and extra metadata')
 }
 
-export function createSubmissionWriter(kernel: Pick<WrongformKernel, 'events' | 'hooks' | 'requests'>, masterKey: Uint8Array) {
+export function createSubmissionWriter(kernel: Pick<WrongformKernel, 'events' | 'hooks' | 'requests'>, masterKey: Uint8Array,
+  protection?: Pick<ReturnType<typeof createProtectedResponseValues>, 'seal'>) {
   const outbox = kernel.events.outbox
   if (!outbox) throw new WfError('server.infrastructure_unavailable', 'Submission storage requires the event outbox')
   const identityKey = Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.submission-identity.v1', 32))
@@ -109,13 +111,17 @@ export function createSubmissionWriter(kernel: Pick<WrongformKernel, 'events' | 
     if (await claimAccessLinkUse(tx, tenantId, link.id, now) === undefined) throw new WfError('link.closed', 'The form is not accepting responses from this link')
 
     const id = newId('sub')
-    const email = respondentEmail(respondent, values)
-    const split = partitionResponseValues(form.schema, formValuesSchema.parse(values))
-    const eventValues = protectedResponseEventValues(form.schema, split.plain, split.sensitive)
+    const canonical = formValuesSchema.parse(values)
+    const protectedResponse = await protection?.seal(tx, { tenantId, submissionId: id }, form.schema, canonical)
+    const stored = protectedResponse?.values ?? canonical
+    const email = respondentEmail(respondent, canonical)
+    const storedEmail = respondentEmail(respondent, stored) === email ? email : null
+    const split = protectedResponse ?? partitionResponseValues(form.schema, canonical)
+    const eventValues = 'eventValues' in split ? split.eventValues : protectedResponseEventValues(form.schema, split.plain, split.sensitive)
     const recipient = receiptRecipient(form.schema, values, email, respondent.verified.email)
     const emailKey = recipient?.settings.emailKey
-    const contact = recipient?.address && emailKey !== undefined && eventValues[emailKey] === '[encrypted]'
-      ? receiptContact.encrypt(tenantId, id, recipient.address) : null
+    const needsPrivateContact = emailKey === undefined ? recipient?.address !== storedEmail : eventValues[emailKey] === '[encrypted]'
+    const contact = recipient?.address && needsPrivateContact ? receiptContact.encrypt(tenantId, id, recipient.address) : null
     const original = { id, tenantId, formId: form.id, versionId: form.versionId, sessionId: session.id, linkId: link.id,
       number, status: 'new', values: eventValues }
     const utm = Object.fromEntries(Object.entries(session.linkContext.url)
@@ -137,10 +143,11 @@ export function createSubmissionWriter(kernel: Pick<WrongformKernel, 'events' | 
     await tx.query(`
       INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, link_id, session_id, values, meta,
         respondent_email, verified_email_hash, verified_phone_hash, tags, created_at, updated_at, edit_token_hash, edit_token_expires_at, tracking_token_hash,
-        receipt_recipient, receipt_recipient_key_version)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12,$13,$14,$14,$15,$16,$17,$18::bytea,$19)
-    `, [id, tenantId, form.id, form.versionId, number, link.id, session.id, values, meta, email, hashes.email, hashes.phone, tags, now, editHash, editExpiry, trackingHash,
-      contact?.ciphertext ?? null, contact?.keyVersion ?? null])
+        receipt_recipient, receipt_recipient_key_version, encrypted_values, key_version, protected_email_hashes)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12,$13,$14,$14,$15,$16,$17,$18::bytea,$19,$20::bytea,$21,$22::text[])
+    `, [id, tenantId, form.id, form.versionId, number, link.id, session.id, stored, meta, storedEmail, hashes.email, hashes.phone, tags, now, editHash, editExpiry, trackingHash,
+      contact?.ciphertext ?? null, contact?.keyVersion ?? null, protectedResponse?.encryptedValues ?? null, protectedResponse?.keyVersion ?? null,
+      protectedResponse?.protectedEmailHashes ?? []])
     await attachSubmissionFiles(tx, tenantId, id, session.id, files)
     await tx.query(`
       INSERT INTO core.submission_events (id, tenant_id, submission_id, type, actor, created_at) VALUES ($1,$2,$3,'created',$4::jsonb,$5)
