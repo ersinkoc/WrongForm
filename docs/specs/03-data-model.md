@@ -851,4 +851,4 @@ Yanıt olayının bölümden bağımsız benzersiz kimliği `core.submission_eve
 
 `wrongform partitions cutover-submission-events --database-url-file <yol>` doğrulanmış gölge kopyayı kısa işlemde etkin tablo adına geçirir. Korunan önceki kopya, yeni olayları ve kaldırmaları etkin tabloyla aynı işlemde alır. Uygulama yalnız etkin tabloya erişir. Bkz. [ADR 0928](../adr/0928-submission-event-atomic-switch.md).
 
-Outbox olay kimliği `core.outbox_event_keys (id PK, tenant_id, occurred_at)` içinde korunur. `tenant_id` platform olaylarında boş kalır. Uygulama bu tabloya doğrudan erişmez. Bkz. [ADR 0932](../adr/0932-outbox-event-identity.md).
+Outbox olay kimliği `core.outbox_event_keys (id PK, tenant_id, occurred_at)` içinde korunur. `tenant_id` platform olaylarında boş kalır. Uygulama bu tabloya doğrudan erişmez. Kurulum operatörü eski kayıtları `wrongform partitions backfill-outbox-keys --database-url-file <yol> [--limit <sayı>] [--after <kimlik>]` ile 1–500 satırlık işlemlerde hazırlar. Çakışan kimlik işlemi geri alır. Bkz. [ADR 0932](../adr/0932-outbox-event-identity.md).
