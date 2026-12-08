@@ -532,6 +532,8 @@ PATCH içindeki `values` üst düzey form alanlarını mevcut yanıtla birleşti
 
 Yanıt notu düz metin kabul eder. Başındaki ve sonundaki boşluklar temizlendikten sonra metin 1 ile 4.000 karakter arasındadır. Yorum izni olan ekip üyesi Geçmiş sekmesinden not ekler. Not, yetkili yanıt okuyucularının zaman çizelgesinde gösterilir. Bkz. [ADR 0452](../adr/0452-response-notes.md).
 
+`GET /api/v1/submissions/:id/notes/mentions?q=` yalnız yanıtı okuyup yorumlayabilen üyenin seçebileceği etkin yanıt okuyucularını listeler. Not gövdesindeki isteğe bağlı `mentionUserIds` en fazla on üyeyi seçer. Geçersiz hedef notla birlikte reddedilir. Uygulama bildirimi `note_mentioned` türüyle form, yanıt ve not kimliği taşır. Bildirim bağlantısı yanıtın Geçmiş sekmesini açar. Bkz. [ADR 0783](../adr/0783-response-note-mentions.md).
+
 Düzenleme bağlamı `{ form, values, session, lockedKeys, linkContext, verified, plugins }` ve `ETag` döndürür. `form` özgün yayını, `session` zaman ve dil bağlamını taşır. Yönetim çekmecesi bu bağlamla yayın bileşenlerini açar ve sunucunun alan hatalarını gösterir. Bkz. [ADR 0454](../adr/0454-response-value-editor.md).
 
 Bildirim özeti `{ receipt, team }` döner. `receipt` tek teslim durumu veya `null`, `team` durum başına `{ status, count }` dizisidir. Durumlar `queued`, `retry_wait`, `sent`, `skipped`, `dead` ve önceki teslimler için `finished` olabilir. Bkz. [ADR 0388](../adr/0388-submission-notification-summary.md).

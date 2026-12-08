@@ -909,6 +909,11 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       return json(send(resource('/submissions', id) + '/request-changes', 'POST', input, signal,
         { headers: { 'If-Match': etag, 'Idempotency-Key': key } }), submissionCorrectionReceiptSchema)
     },
+    async findSubmissionNoteMentions(id: string, search: string, signal?: AbortSignal): Promise<{ items: SubmissionAssignee[] }> {
+      const q = new URLSearchParams({ q: search })
+      const { submissionAssigneesPageSchema } = await import('@wrongform/schema/inbox')
+      return json(send(resource('/submissions', id) + '/notes/mentions?' + q, 'GET', undefined, signal), submissionAssigneesPageSchema.pick({ items: true }))
+    },
     async addSubmissionNote(id: string, input: CreateSubmissionNote, key: string, signal?: AbortSignal): Promise<SubmissionNoteReceipt> {
       const { submissionNoteReceiptSchema } = await import('@wrongform/schema/inbox')
       return create(resource('/submissions', id) + '/notes', submissionNoteReceiptSchema, input, key, signal)

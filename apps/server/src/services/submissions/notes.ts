@@ -1,12 +1,14 @@
-import { createSubmissionNoteSchema, submissionNoteReceiptSchema } from '@wrongform/builder-core/query'
+import { createSubmissionNoteSchema, submissionAssigneesPageSchema, submissionNoteReceiptSchema } from '@wrongform/builder-core/query'
 import { newId, WfError } from '@wrongform/kernel'
 import type { WrongformKernel } from '@wrongform/kernel'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { canonicalJsonHash } from '../canonical-json.js'
-import { allowedFormWorkspaces, withFormScope } from '../forms/form-access.js'
+import { allowedFormWorkspaces, requireFormPermission, withFormScope } from '../forms/form-access.js'
+import { writeInAppNotification } from '../notifications/workflow.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
+import { eligibleSubmissionMembers, memberSearchSchema } from './assignees.js'
 import { setSubmissionQueryTimeout } from './query-compiler.js'
 
 export function createSubmissionNoteRoute(kernel: Pick<WrongformKernel, 'events' | 'requests'>): HttpRoute {
@@ -16,28 +18,83 @@ export function createSubmissionNoteRoute(kernel: Pick<WrongformKernel, 'events'
     authentication: 'required', parameters: [{ in: 'path', name: 'id', required: true, schema: submissionIdSchema }, idempotencyKey],
     body: createSubmissionNoteSchema, maxBodyBytes: 32_768,
     responses: { 201: { description: 'Note receipt', schema: submissionNoteReceiptSchema } },
-  }, async ({ request, params }, { text }) => {
+  }, async ({ request, params }, { text, mentionUserIds }) => {
     const submissionId = submissionIdSchema.parse(params.id)
+    const mentions = [...new Set(mentionUserIds)].sort()
     const receipt = await withScope(async (tx, scope) => {
       await setSubmissionQueryTimeout(tx)
       const { tenantId, actor, now } = scope
       const workspaces = allowedFormWorkspaces(scope, 'submissions:comment')
       const [row] = await tx.query(`
-        SELECT s.id FROM core.submissions s JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
+        SELECT f.id AS "formId", f.workspace_id AS "workspaceId", (s.anonymized_at IS NULL AND f.status <> 'archived') AS "mentionsAllowed"
+        FROM core.submissions s JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
         JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
         WHERE s.tenant_id = $1 AND s.id = $2 AND s.deleted_at IS NULL AND ($3::text[] IS NULL OR w.id = ANY($3))
         FOR SHARE OF s
       `, [tenantId, submissionId, workspaces])
-      if (!row) throw new WfError('submissions.not_found', 'The response was not found')
+      if (!row || typeof row.formId !== 'string' || typeof row.workspaceId !== 'string') {
+        throw new WfError('submissions.not_found', 'The response was not found')
+      }
+      const { formId, workspaceId, mentionsAllowed } = row
       return replayCreation(tx, { tenantId, actorId: actor.id, operation: 'submission.note.create' }, request.headers.get('idempotency-key'),
-        [submissionId, canonicalJsonHash({ text })], submissionNoteReceiptSchema, async () => {
+        [submissionId, canonicalJsonHash({ text, ...(mentions.length > 0 && { mentionUserIds: mentions }) })], submissionNoteReceiptSchema, async () => {
+          if (mentions.length > 0) {
+            if (actor.kind !== 'user' || mentionsAllowed !== true || mentions.includes(actor.id)) throw invalidMentions()
+            requireFormPermission(scope, 'submissions:read', workspaceId)
+            const allowed = await eligibleSubmissionMembers(tx, tenantId, workspaceId, {
+              userIds: mentions, limit: mentions.length, permissions: ['submissions:read'],
+            })
+            if (allowed.length !== mentions.length) throw invalidMentions()
+          }
           const id = newId('evt')
           await tx.query(`INSERT INTO core.submission_events (id, tenant_id, submission_id, type, actor, data, created_at)
             VALUES ($1,$2,$3,'note',$4::jsonb,$5::jsonb,$6)`, [id, tenantId, submissionId, { type: actor.kind, id: actor.id }, { text }, now])
-          await tx.emit('submission.note_added', { noteId: id }, { subject: { type: 'submission', id: submissionId } })
+          const event = await tx.emit('submission.note_added', { noteId: id }, { subject: { type: 'submission', id: submissionId } })
+          if (mentions.length > 0) await writeInAppNotification(tx, {
+            tenantId, source: event.id, occurredAt: event.occurredAt, kind: 'note_mentioned', target: {
+              noteId: id, formId, submissionId,
+            },
+          }, mentions)
           return { id, createdAt: now.toISOString() }
         })
     })
     return jsonResponse(receipt, 201, { 'Cache-Control': 'no-store' })
   })
+}
+
+const invalidMentions = () => new WfError('validation.note_mentions', 'Choose active teammates who can read this response')
+
+export function createSubmissionNoteMentionsRoute(kernel: Pick<WrongformKernel, 'events' | 'requests'>): HttpRoute {
+  const withScope = withFormScope(kernel)
+  const response = submissionAssigneesPageSchema.pick({ items: true })
+  return {
+    path: '/api/v1/submissions/{id}/notes/mentions', method: 'get', operationId: 'findSubmissionNoteMentionMembers',
+    summary: 'Find teammates who can be mentioned in a response note', authentication: 'required',
+    parameters: [{ in: 'path', name: 'id', required: true, schema: submissionIdSchema },
+      { in: 'query', name: 'q', required: false, schema: memberSearchSchema }],
+    responses: { 200: { description: 'Eligible teammates', schema: response } },
+    async handler({ request, params }) {
+      const submissionId = submissionIdSchema.parse(params.id)
+      const search = memberSearchSchema.parse(new URL(request.url).searchParams.get('q') ?? '')
+      const items = await withScope(async (tx, scope) => {
+        if (scope.actor.kind !== 'user') throw new WfError('auth.forbidden', 'A member session is required')
+        await setSubmissionQueryTimeout(tx)
+        const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
+        const [row] = await tx.query(`
+          SELECT f.workspace_id AS "workspaceId" FROM core.submissions s
+          JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL AND f.status <> 'archived'
+          JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
+          WHERE s.tenant_id = $1 AND s.id = $2 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
+            AND ($3::text[] IS NULL OR w.id = ANY($3))
+        `, [scope.tenantId, submissionId, workspaces])
+        if (!row || typeof row.workspaceId !== 'string') throw new WfError('submissions.not_found', 'The response was not found')
+        requireFormPermission(scope, 'submissions:comment', row.workspaceId)
+        const members = await eligibleSubmissionMembers(tx, scope.tenantId, row.workspaceId, {
+          search, limit: 21, permissions: ['submissions:read'],
+        })
+        return members.filter(member => member.id !== scope.actor.id).slice(0, 20)
+      })
+      return jsonResponse(response.parse({ items }), 200, { 'Cache-Control': 'no-store' })
+    },
+  }
 }

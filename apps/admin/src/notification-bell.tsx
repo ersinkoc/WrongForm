@@ -12,6 +12,7 @@ const labels = {
   task_reassigned: 'notifications.reassigned',
   task_escalated: 'notifications.escalated',
   run_failed: 'notifications.workflowFailed',
+  note_mentioned: 'notifications.mentioned',
 } as const
 
 function NotificationPreferences() {
@@ -62,7 +63,7 @@ export function NotificationBell() {
       {record.kind === 'ready' && (record.value.items.length > 0 ? <ul className="m-0 list-none divide-y divide-(--wf-color-border) p-0">
         {record.value.items.map(item => <li className="flex items-start justify-between gap-3 py-2" key={item.id}>
           <div className="grid gap-1">
-            <Link href={formResponsePath(item.target.formId, item.target.submissionId)} onClick={() => setOpen(false)}
+            <Link href={formResponsePath(item.target.formId, item.target.submissionId, item.kind === 'note_mentioned' ? item.target.noteId : undefined)} onClick={() => setOpen(false)}
               className="font-medium underline underline-offset-2">{t(labels[item.kind])}</Link>
             <time dateTime={item.createdAt} className="text-xs text-(--wf-color-muted)">{formatter.format(new Date(item.createdAt))}</time>
           </div>

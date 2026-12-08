@@ -589,6 +589,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: görev eskalasyonu, çekirdek olay kataloğu, bildirim tüketicisi, menü ve bütünleşme testi
 - Kabul kriterleri: Ekleme ve yeniden atama kipinde yeni açık görev, uygun alıcıya tek eskalasyon bildirimi verir. Kanal tercihi korunur. Kaynak görevin üstüne ikinci atama bildirimi yazılmaz.
 
+### P6-T07f — Yanıt notunda seçilen üyeyi bilgilendir
+- [x] Durum
+- Bağımlılık: P6-T07e
+- Referans: §2.9, 07-api §4.6 ve ADR 0783
+- Dosyalar: yanıt notu, üye arama, bildirim, SDK, arayüz ve bütünleşme testi
+- Kabul kriterleri: Yazar aynı çalışma alanında yetkili üyeleri seçer. Tekrarlanan istekte ikinci not veya bildirim yazılmaz. Kanalı kapalı üyeye bildirim gitmez. Not metni bildirimden veya olaydan okunamaz.
+
 ### P6-T08 — Görev kutusu
 - [ ] Durum
 - Bağımlılık: P6-T04

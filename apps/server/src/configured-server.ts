@@ -80,7 +80,7 @@ import { createResponseNoticeReader } from './services/submissions/response-noti
 import { createSubmissionDetailRoute } from './services/submissions/detail.js'
 import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute } from './services/submissions/edit.js'
 import { createSubmissionRemovalRoute } from './services/submissions/removal.js'
-import { createSubmissionNoteRoute } from './services/submissions/notes.js'
+import { createSubmissionNoteMentionsRoute, createSubmissionNoteRoute } from './services/submissions/notes.js'
 import { createPrivacyErasureRoutes } from './services/gdpr/erasure-routes.js'
 import { createPrivacyErasureJob } from './services/gdpr/erasure-job.js'
 import { registerPrivacyErasureRequests, startPrivacyErasureWorker } from './services/gdpr/erasure-worker.js'
@@ -514,7 +514,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createFormRoutes(kernel), ...createWorkflowDefinitionRoutes(kernel), createWorkflowSimulationRoute(kernel), createWorkflowCatalogueRoute(kernel), createWorkflowMemberRoute(kernel), ...createResponseWorkflowRoutes(kernel),
           ...createWorkflowNotificationRoutes(kernel), ...createWorkflowNotificationPreferencesRoutes(database, kernel.requests), createWorkflowTaskListRoute(kernel), createWorkflowTaskDecisionRoute(kernel, invokeWorkflowStep, database), createWorkflowBatchApprovalRoute(kernel, invokeWorkflowStep), ...createWorkflowDelegationRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database),
           createSubmissionAnalysisPreviewRoute(kernel, tenantAi, storage), createSubmissionInsightsRoute(kernel), createSubmissionExtractionInsightRoute(kernel),
-          createSubmissionRemovalRoute(kernel), createSubmissionEditContextRoute(kernel), createSubmissionEditOptionsRoute(kernel), createSubmissionNoteRoute(kernel), createSubmissionNotificationsRoute(kernel),
+          createSubmissionRemovalRoute(kernel), createSubmissionEditContextRoute(kernel), createSubmissionEditOptionsRoute(kernel), createSubmissionNoteRoute(kernel), createSubmissionNoteMentionsRoute(kernel), createSubmissionNotificationsRoute(kernel),
           ...(runtime ? [createSubmissionCorrectionRoute(kernel, masterKey)] : []),
           ...(secrets ? [...createPrivacyRequestRoutes(kernel, masterKey, secrets), ...createPrivacyErasureRoutes(kernel, masterKey, secrets),
             ...createPrivacyDownloadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl })] : []),

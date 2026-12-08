@@ -47,8 +47,10 @@ export const submissionsPageSchema = v.strictObject({
 
 
 export const submissionEventIdSchema = v.string().regex(/^evt_[0-9A-HJKMNP-TV-Z]{1,26}$/u)
+export const submissionAssigneeIdSchema = v.string().regex(/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u)
 export const createSubmissionNoteSchema = v.strictObject({
   text: v.string().trim().min(1).max(4_000).refine(value => !value.includes('\0'), 'Enter a valid note.'),
+  mentionUserIds: v.array(submissionAssigneeIdSchema).max(10).exactOptional(),
 })
 export const submissionNoteReceiptSchema = v.strictObject({ id: submissionEventIdSchema, createdAt: v.iso.datetime() })
 export type CreateSubmissionNote = v.infer<typeof createSubmissionNoteSchema>
@@ -237,7 +239,6 @@ export const submissionNotificationsSchema = v.strictObject({
 export type NotificationDeliveryStatus = v.infer<typeof notificationDeliveryStatusSchema>
 export type SubmissionNotifications = v.infer<typeof submissionNotificationsSchema>
 
-export const submissionAssigneeIdSchema = v.string().regex(/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u)
 export const submissionTagSchema = v.string().trim().min(1).max(64).refine(tag => !tag.includes('\0'), 'Invalid tag.')
 export const submissionTagsSchema = v.array(submissionTagSchema).max(32)
 const metadataPatchFields = {

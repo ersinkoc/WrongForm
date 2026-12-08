@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createInboxActionRoutes, createSessionAuthenticator, createSubmissionAssigneesRoute, createSubmissionBulkRoute, createSubmissionDetailRoute, createSubmissionMetadataRoute, createSubmissionNoteRoute, sessionCookies } from '@wrongform/server'
+import { createHttpApp, createInboxActionRoutes, createSessionAuthenticator, createSubmissionAssigneesRoute, createSubmissionBulkRoute, createSubmissionDetailRoute, createSubmissionMetadataRoute, createSubmissionNoteMentionsRoute, createSubmissionNoteRoute, createWorkflowNotificationRoutes, sessionCookies } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -72,7 +72,8 @@ runInPostgres('applies scoped bulk metadata changes atomically and emits each ti
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
         routes: [createSubmissionBulkRoute(kernel), createSubmissionAssigneesRoute(kernel), createSubmissionDetailRoute(kernel),
-          createSubmissionMetadataRoute(kernel), createSubmissionNoteRoute(kernel), ...createInboxActionRoutes(kernel)],
+          createSubmissionMetadataRoute(kernel), createSubmissionNoteRoute(kernel), createSubmissionNoteMentionsRoute(kernel),
+          ...createWorkflowNotificationRoutes(kernel), ...createInboxActionRoutes(kernel)],
       })
       const send = (input: object) => app.fetch(new Request('https://forms.example.test/api/v1/submissions/bulk', {
         method: 'POST', headers: { cookie, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' },
@@ -217,6 +218,38 @@ runInPostgres('applies scoped bulk metadata changes atomically and emits each ti
       }]) })
       expect(await pool.query(`SELECT payload->'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'submission.note_added'`, [tenantId]))
         .toEqual([{ data: { noteId: receipt.id } }])
+      const mentionsPath = `https://forms.example.test/api/v1/submissions/${ids[0]}/notes`
+      const findMentions = (sessionCookie: string, search: string) => app.fetch(new Request(mentionsPath + '/mentions?q=' + search,
+        { headers: { cookie: sessionCookie } }))
+      expect(await (await findMentions(cookie, 'review')).json()).toEqual({ items: [{ id: ada, name: 'Ada Review' }] })
+      expect((await findMentions(otherWorkspace.cookie, 'review')).status).toBe(404)
+      const mention = (mentionUserIds: string[], key: string, text = 'Private follow-up') => app.fetch(new Request(mentionsPath, {
+        method: 'POST', headers: { cookie, 'x-wf-csrf': csrfToken, 'content-type': 'application/json', 'idempotency-key': key },
+        body: JSON.stringify({ text, mentionUserIds }),
+      }))
+      expect((await mention([ada, beren], 'bad-mention')).status).toBe(422)
+      expect((await mention([assigneeId], 'self-mention')).status).toBe(422)
+      const [mentioned, repeated] = await Promise.all([mention([ada], 'mention'), mention([ada, ada], 'mention')])
+      expect([mentioned.status, repeated.status]).toEqual([201, 201])
+      const mentionReceipt = v.strictObject({ id: v.string(), createdAt: v.string() }).parse(await mentioned.json())
+      expect(await repeated.json()).toEqual(mentionReceipt)
+      const recipient = await sessions.issue(ada, { mfaSatisfied: false })
+      await sessions.switchTenant(recipient, tenantId)
+      const recipientCookie = sessionCookies(recipient).map(value => value.split(';', 1)[0]).join('; ')
+      const notices = (sessionCookie: string) => app.fetch(new Request('https://forms.example.test/api/v1/notifications', {
+        headers: { cookie: sessionCookie },
+      }))
+      expect(await (await notices(recipientCookie)).json()).toMatchObject({ unread: 1, items: [{
+        kind: 'note_mentioned', target: { noteId: mentionReceipt.id, submissionId: ids[0], formId },
+      }] })
+      expect(await (await notices(otherWorkspace.cookie)).json()).toEqual({ items: [], unread: 0 })
+      const [mentionEvent] = await pool.query(`SELECT payload -> 'data' AS data FROM core.outbox
+        WHERE tenant_id = $1 AND type = 'submission.note_added' AND payload #>> '{data,noteId}' = $2`, [tenantId, mentionReceipt.id])
+      expect(mentionEvent?.data).toEqual({ noteId: mentionReceipt.id })
+      await pool.query(`UPDATE core.users SET preferences = '{"workflowInApp":false}' WHERE id = $1`, [ada])
+      expect((await mention([ada], 'muted-mention')).status).toBe(201)
+      expect(await (await notices(recipientCookie)).json()).toMatchObject({ unread: 1 })
+
 
 
     } finally { await kernel.stop() }

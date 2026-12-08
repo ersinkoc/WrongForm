@@ -40,6 +40,7 @@ export default function FormInbox() {
     if (!linkedResponseId) return
     const query = new URLSearchParams(location.search)
     query.delete('response')
+    query.delete('note')
     navigate(pathname + (query.size ? '?' + query : ''), true)
   }
   const batchCandidate = searchParams.get('documentBatch')

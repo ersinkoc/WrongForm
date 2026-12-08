@@ -7,6 +7,7 @@ import '@wrongform/renderer/styles.css'
 import { RequestError, useAction, useApi, useResource, useTenantPermissions, useWorkspacePermission } from '../../api.js'
 import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
+import { useRoute } from '../../router.js'
 import { loadPublicationModules } from '../forms/builder-modules.js'
 import { AiPanel } from './ai-panel.js'
 import { DeliverySummary } from './delivery-summary.js'
@@ -65,6 +66,9 @@ function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses,
   const { t, locale } = useMessages()
   const [revision, setRevision] = useState(0)
   const [message, setMessage] = useState('')
+  const { searchParams } = useRoute()
+  const note = searchParams.get('response') === item.id ? searchParams.get('note') : null
+  const linkedNote = note && /^evt_[0-9A-HJKMNP-TV-Z]{26}$/u.test(note) ? note : undefined
   return <>
     <header className="flex flex-wrap items-start justify-between gap-4 border-b border-(--wf-color-border)/55 px-5 py-5 sm:px-7">
       <div className="grid min-w-0 gap-1">
@@ -89,7 +93,7 @@ function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses,
       </div>
     </header>
     {message && <p className="mx-5 rounded-lg bg-(--wf-color-primary)/5 px-3 py-2 text-sm sm:mx-7" role="status">{message}</p>}
-    <SubmissionContent key={revision} id={item.id} editableStatuses={editableStatuses} canComment={canComment} canReadDocuments={canReadDocuments} canRegenerateDocuments={canRegenerateDocuments} canManageWorkflows={canManageWorkflows}
+    <SubmissionContent key={revision + ':' + (linkedNote ?? '')} id={item.id} linkedNote={linkedNote} editableStatuses={editableStatuses} canComment={canComment} canReadDocuments={canReadDocuments} canRegenerateDocuments={canRegenerateDocuments} canManageWorkflows={canManageWorkflows}
       onHidden={onHidden} onRestoreFocus={() => closeButton.current?.focus()}
       onNoteAdded={() => setMessage(t('inbox.teamNoteAdded'))} onValuesSaved={() => {
         setMessage(t('inbox.responseValuesSaved'))
@@ -101,8 +105,9 @@ function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses,
   </>
 }
 
-function SubmissionContent({ id, editableStatuses, canComment, canReadDocuments, canRegenerateDocuments, canManageWorkflows, onNoteAdded, onMetadataSaved, onValuesSaved, onHidden, onRestoreFocus }: {
+function SubmissionContent({ id, linkedNote, editableStatuses, canComment, canReadDocuments, canRegenerateDocuments, canManageWorkflows, onNoteAdded, onMetadataSaved, onValuesSaved, onHidden, onRestoreFocus }: {
   readonly id: string
+  readonly linkedNote: string | undefined
   readonly editableStatuses: MetadataStatuses | undefined
   readonly canComment: boolean
   readonly canReadDocuments: boolean
@@ -121,7 +126,7 @@ function SubmissionContent({ id, editableStatuses, canComment, canReadDocuments,
   const load = useCallback(async (signal: AbortSignal) => canHide || canAnalyze
     ? client.submissionRevision(id, signal) : { value: await client.submission(id, null, signal), etag: null }, [client, id, canHide, canAnalyze])
   const [resource, reload] = useResource(load)
-  const [tab, setTab] = useState('answers')
+  const [tab, setTab] = useState(linkedNote ? 'events' : 'answers')
   const [review, setReview] = useState<ExtractionReview>()
   const editorTab = useRef<HTMLButtonElement>(null)
   if (resource.kind === 'loading') return <p role="status" className="px-5">{t('app.loading')}</p>
@@ -167,7 +172,7 @@ function SubmissionContent({ id, editableStatuses, canComment, canReadDocuments,
     <Tabs.Content value="work-items"><WorkflowTasks submissionId={id} /></Tabs.Content>
     <Tabs.Content value="events" className="grid gap-3">
       {canComment && <ResponseNote id={id} onAdded={() => { onNoteAdded(); reload() }} />}
-      <Timeline detail={detail} />
+      <Timeline detail={detail} linkedNote={linkedNote} />
     </Tabs.Content>
     {editableStatuses && <Tabs.Content value="edit-values"><ResponseValues id={id} {...(review && { review })} onSaved={() => {
       setReview(undefined)
@@ -273,7 +278,7 @@ const eventLabels = { created: 'inbox.eventCreated', file_rejected: 'inbox.fileR
   tagged: 'inbox.eventTagged', status_changed: 'inbox.eventStatus', note: 'inbox.eventNote', assigned: 'inbox.eventAssigned',
   anonymized: 'inbox.eventAnonymized', correction_requested: 'inbox.eventCorrectionRequested', correction_completed: 'inbox.eventCorrectionCompleted' } as const
 
-function Timeline({ detail }: { readonly detail: SubmissionDetail }) {
+function Timeline({ detail, linkedNote }: { readonly detail: SubmissionDetail; readonly linkedNote: string | undefined }) {
   const { t, locale } = useMessages()
   const client = useApi()
   const action = useAction()
@@ -284,7 +289,9 @@ function Timeline({ detail }: { readonly detail: SubmissionDetail }) {
     {events.length > 0 ? <ol className="m-0 grid list-none gap-2 p-0">
       {events.map(event => {
         const label = Object.hasOwn(eventLabels, event.type) ? eventLabels[event.type as keyof typeof eventLabels] : undefined
-        return <li key={event.id} className="grid gap-1 rounded-xl border border-(--wf-color-border)/70 px-3 py-2.5">
+        const focused = event.type === 'note' && event.id === linkedNote
+        return <li key={event.id} className={'grid gap-1 rounded-xl border px-3 py-2.5 ' +
+          (focused ? 'border-(--wf-color-primary) bg-(--wf-color-primary)/5' : 'border-(--wf-color-border)/70')}>
           <span className="font-medium">{label ? t(label) : event.type}</span>
           {event.type === 'note' && typeof event.data.text === 'string' && <p className="m-0 text-sm wrap-anywhere whitespace-pre-wrap">{event.data.text}</p>}
           <time className="text-sm text-(--wf-color-muted)" dateTime={event.createdAt}>{date.format(new Date(event.createdAt))}</time>

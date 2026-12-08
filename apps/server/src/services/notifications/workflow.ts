@@ -23,7 +23,7 @@ interface Notification {
   readonly target: v.infer<typeof workflowNoticeTargetSchema>
 }
 
-async function notifyMembers(tx: SqlExecutor, { tenantId, kind, source, occurredAt, target }: Notification, ids: readonly string[]) {
+export async function writeInAppNotification(tx: SqlExecutor, { tenantId, kind, source, occurredAt, target }: Notification, ids: readonly string[]) {
   if (ids.length === 0) return
   await tx.query(`
     WITH created AS (
@@ -67,7 +67,7 @@ export function registerWorkflowNotifications(consumers: EventConsumers): void {
           ...(assigneeType === 'user' ? { userIds: [assigneeId] } : { roleId: assigneeId }),
         })
         signal.throwIfAborted()
-        await notifyMembers(transaction, { tenantId, kind: noticeKind, target, source: event.id, occurredAt: event.occurredAt }, members.map(member => member.id))
+        await writeInAppNotification(transaction, { tenantId, kind: noticeKind, target, source: event.id, occurredAt: event.occurredAt }, members.map(member => member.id))
         after = members.length === limit ? members.at(-1)?.id ?? null : null
       } while (after !== null)
     })
@@ -93,6 +93,6 @@ export function registerWorkflowNotifications(consumers: EventConsumers): void {
       userIds: [publisher], permissions: ['submissions:read', 'workflows:manage'], limit: 1,
     })
     signal.throwIfAborted()
-    await notifyMembers(transaction, { tenantId, kind: 'run_failed', target, source: event.id, occurredAt: event.occurredAt }, members.map(member => member.id))
+    await writeInAppNotification(transaction, { tenantId, kind: 'run_failed', target, source: event.id, occurredAt: event.occurredAt }, members.map(member => member.id))
   })
 }

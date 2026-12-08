@@ -62,7 +62,7 @@ export { createDocumentRenderJob, registerDocumentRenderRequests, startDocumentR
 export { publishDocumentOutput } from './services/documents/publish-output.js'
 export { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute } from './services/submissions/edit.js'
 export { createSubmissionRemovalRoute } from './services/submissions/removal.js'
-export { createSubmissionNoteRoute } from './services/submissions/notes.js'
+export { createSubmissionNoteMentionsRoute, createSubmissionNoteRoute } from './services/submissions/notes.js'
 export { createSubmissionCorrectionRoute } from './services/submissions/corrections.js'
 export { createPrivacyDownloadRoutes } from './services/gdpr/download-routes.js'
 export { createPrivacyRequestRoutes } from './services/gdpr/request-routes.js'
