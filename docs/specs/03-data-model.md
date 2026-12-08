@@ -736,6 +736,8 @@ Yeni form yayını, denetim sırasında kullanılan etkin kuruluş fonksiyonlar�
 
 `core.legal_holds` aynı kuruluşta mevcut form ya da gönderi için tek açık saklama kilidi tutar. Bırakma bilgisi aktör ve zamanı birlikte kaydeder. Serbest bırakılmış kayıtlar hedefin gelecekteki yaşam döngüsünden bağımsız geçmişte kalır. Bkz. [ADR 0900](../adr/0900-tenant-legal-hold-storage.md).
 
+Özel veritabanındaki çevrimdışı kopya, bırakılmış bir kilidi kaynağın artık var olmadığı durumda da taşıyabilir. Yalnız platform rolündeki kopya işlemi, doğrulanmış hedef sahibine ait askıdaki hazırlık satırıyla bu geçmişi yazabilir. Açık kilit için aynı kuruluşa ait kaynak denetimi uygulanır. Bkz. [ADR 0987](../adr/0987-copy-dedicated-retention-history.md).
+
 `security_policy` kuruluş satırının RLS ve revizyonunu kullanır. Eski satırdaki boş nesne platform süresini ve kısıtsız kuruluş varsayımını miras alır. Kaydedilen ilk politika tam doğrulanan bir nesnedir. Bkz. [ADR 0862](../adr/0862-tenant-security-policy-storage.md).
 
 ## 10. Event, audit, uyum

@@ -14,6 +14,7 @@ import { copyFormContent } from './tenant-move-forms.js'
 import { compareTenantMoveInventories, readTenantMoveInventory } from './tenant-move-inventory.js'
 import type { TenantMoveRelation } from './tenant-move-inventory.js'
 import { copyResponseContent } from './tenant-move-responses.js'
+import { copyRetentionHistory } from './tenant-move-retention.js'
 import { copyScriptContent } from './tenant-move-scripts.js'
 import { copyWorkflowContent } from './tenant-move-workflows.js'
 import { tenantIdSchema } from './tenant.js'
@@ -253,6 +254,12 @@ export async function copyTenantCollaboration(primary: DatabasePools, tenantId: 
   targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
   return withTenantMoveCopy(primary, tenantId, reference, targets, driver, async ({ source, targetAuthority }) =>
     ({ tenantId, reference, tables: await copyCollaborationState(source, targetAuthority, tenantId) }))
+}
+
+export async function copyTenantRetention(primary: DatabasePools, tenantId: string, reference: string,
+  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
+  return withTenantMoveCopy(primary, tenantId, reference, targets, driver, async ({ source, targetAuthority }) =>
+    ({ tenantId, reference, tables: await copyRetentionHistory(source, targetAuthority, tenantId) }))
 }
 
 export async function withDedicatedDatabaseTarget<T>(primary: DatabasePools, reference: string,

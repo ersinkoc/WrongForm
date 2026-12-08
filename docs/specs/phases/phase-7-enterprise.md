@@ -1840,6 +1840,15 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - PostgreSQL provası 103 yorumu, iki kayıtlı görünümü ve bir kuruluş şablonunu doğruladı. Hedefin ortak şablonu korundu. Başka kuruluşa ait bir şablon ve aynı kuruluşun değişmiş satırı işlemi geri aldı.
 - `pnpm verify --maxWorkers=2` 2.866 testle geçti.
 
+### P7-T13q — Saklama kilitlerini ve çalışma geçmişini özel hedefe kopyala
+- [x] Durum
+- Bağımlılık: P7-T09, P7-T13j, P7-T13m
+- Referans: §2.5, §2.7, `03 §9.1`, ADR 0987
+- Dosyalar: çekirdek saklama kopyası, kilit doğrulama migration'ı, kurulum CLI'ı ve PostgreSQL sınaması
+- Kabul kriterleri: Yalnız seçilen kuruluşun kilitleri ve saklama işlerinin ilerleme kayıtları tek hedef işleminde kopyalanır. Silinmiş kaynağın bırakılmış kilidi korunur. Kaynağı eksik açık kilit reddedilir. Uygulama rolü ve ayrılmamış veritabanı tarihsel ekleme yolunu kullanamaz. Çakışma işlemi geri alır ve tekrar aynı sonucu verir.
+- PostgreSQL provasında açık ve bırakılmış iki kilit ile iki ilerleme kaydı doğrulandı. Kaynağı olmayan açık kilit, ayrılmamış birincilde tarihsel ekleme ve uygulama rolüyle geçmiş yazımı reddedildi. Ek saklama kaydı tüm hedef yazılarını geri aldı.
+- `pnpm verify --maxWorkers=2` 2.867 testle geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

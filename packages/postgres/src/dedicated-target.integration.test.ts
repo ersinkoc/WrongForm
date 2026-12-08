@@ -218,6 +218,28 @@ async function seedCollaborationCopy(source: DatabasePool, tenant: string, other
     ('source-system-template',NULL,'Source catalog','forms','en','{}')`, [tenant, other])
 }
 
+async function seedRetentionCopy(source: DatabasePool, tenant: string, other: string) {
+  const [active, released, unstaged, actor] = [newId('lhd'), newId('lhd'), newId('lhd'), newId('usr')]
+  await source.transaction(async tx => {
+    await tx.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by) VALUES
+      ('move-departed-form',$1,'move-root','departed-form','Historical form','draft','{}',$2),
+      ('move-unstaged-form',$1,'move-root','unstaged-form','Unstaged form','draft','{}',$2)`, [tenant, actor])
+    await tx.query(`INSERT INTO core.legal_holds (id,tenant_id,subject_type,subject_id,reason,created_by) VALUES
+      ($2,$1,'form','move-form','Keep the current form',$5),
+      ($3,$1,'form','move-departed-form','Keep the historical form',$5),
+      ($4,$1,'form','move-unstaged-form','Keep the unstaged form',$5)`, [tenant, active, released, unstaged, actor])
+    await tx.query('UPDATE core.legal_holds SET released_at = statement_timestamp(), released_by = $3 WHERE tenant_id = $1 AND id = $2',
+      [tenant, released, actor])
+    await tx.query("DELETE FROM core.access_links WHERE tenant_id = $1 AND form_id = 'move-departed-form'", [tenant])
+    await tx.query("DELETE FROM core.forms WHERE tenant_id = $1 AND id = 'move-departed-form'", [tenant])
+    await tx.query(`INSERT INTO core.submission_retention_runs (tenant_id,submission_id,form_id,publication_id,action,after_days,file_cursor,completed_at)
+      VALUES ($1,'kept-for-anonymize','move-form','move-version','anonymize',9007199254740991,$3,NULL),
+             ($1,'deleted-in-the-past','move-form','move-version','delete',30,NULL,clock_timestamp()),
+             ($2,'other-record','other-form','other-version','delete',30,NULL,clock_timestamp())`, [tenant, other, newId('fil')])
+  })
+  return { unstaged, actor }
+}
+
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores only one physical database owner and keeps the record private to the platform role', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
@@ -784,6 +806,49 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       }
       expect(await dedicatedInstaller.query('SELECT id FROM core.templates WHERE tenant_id IS NULL'))
         .toEqual([{ id: 'target-system-template' }])
+
+      const { unstaged, actor } = await seedRetentionCopy(installer, winner, other)
+      const copyRetention = () => targetCommand('copy-retention', winner, 'tenant-a', '--offline')
+      const missingSubject = await copyRetention()
+      expect(missingSubject.code).not.toBe(0)
+      expect(await dedicatedInstaller.query('SELECT id FROM core.legal_holds')).toEqual([])
+      await installer.query('DELETE FROM core.legal_holds WHERE tenant_id = $1 AND id = $2', [winner, unstaged])
+
+      const insertHistory = `INSERT INTO core.legal_holds
+        (id,tenant_id,subject_type,subject_id,reason,created_by,released_at,released_by)
+        VALUES ($2,$1,'form','missing-form','Historical probe',$3,statement_timestamp(),$3)`
+      await expect(primary.withPlatform('tenancy', async tx => {
+        await tx.query("SET LOCAL app.tenant_move_retention = 'on'")
+        await tx.query(insertHistory, [winner, newId('lhd'), actor])
+      })).rejects.toMatchObject({ code: '23503' })
+      await expect(identityDatabase(dedicatedInstaller).withTenant(winner, async tx => {
+        await tx.query("SET LOCAL app.tenant_move_retention = 'on'")
+        await tx.query(insertHistory, [winner, newId('lhd'), actor])
+      })).rejects.toMatchObject({ code: '42501' })
+
+      await dedicatedInstaller.query(`INSERT INTO core.submission_retention_runs (tenant_id,submission_id,form_id,publication_id,action,after_days)
+        VALUES ($1,'unexpected-retention','move-form','move-version','delete',30)`, [winner])
+      const conflictingRetention = await copyRetention()
+      expect(conflictingRetention.code).not.toBe(0)
+      expect(conflictingRetention.stderr).toContain('db.tenant_move_target_data_conflict')
+      expect(await dedicatedInstaller.query('SELECT id FROM core.legal_holds')).toEqual([])
+      await dedicatedInstaller.query("DELETE FROM core.submission_retention_runs WHERE tenant_id = $1 AND submission_id = 'unexpected-retention'", [winner])
+
+      const retention = await copyRetention()
+      expect(retention.code, retention.stderr).toBe(0)
+      const retentionTables = { legal_holds: 2, submission_retention_runs: 2 }
+      expect(JSON.parse(retention.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a', tables: retentionTables })
+      expect((await copyRetention()).stdout).toBe(retention.stdout)
+      for (const table of Object.keys(retentionTables)) {
+        const sql = `SELECT row::text FROM core.${table} AS row WHERE tenant_id = $1 ORDER BY 1`
+        expect(await dedicatedInstaller.query(sql, [winner])).toEqual(await installer.query(sql, [winner]))
+        expect(await dedicatedInstaller.query(`SELECT 1 FROM core.${table} WHERE tenant_id <> $1`, [winner])).toEqual([])
+      }
+      const newHold = newId('lhd')
+      await expect(identityDatabase(dedicatedInstaller).withTenant(winner, tx => tx.query(`INSERT INTO core.legal_holds
+        (id,tenant_id,subject_type,subject_id,reason,created_by)
+        VALUES ($2,$1,'submission','sub_00000000000000000000000001','Keep this response',$3) RETURNING id`,
+      [winner, newHold, actor]))).resolves.toEqual([{ id: newHold }])
     } finally { await primary.close() }
   } finally {
     await Promise.all([installer.close(), dedicatedInstaller.close(), rm(directory, { recursive: true, force: true })])
