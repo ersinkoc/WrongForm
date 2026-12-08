@@ -103,6 +103,39 @@ async function seedWorkflowCopy(source: DatabasePool, tenant: string, other: str
   [tenant, newId('cor')])
 }
 
+async function seedEventCopy(source: DatabasePool, tenant: string, other: string) {
+  const [session] = await source.query("SELECT id FROM core.respondent_sessions WHERE tenant_id = $1 AND form_id = 'move-form'", [tenant])
+  const occurredAt = '2026-12-08T19:45:00.123456Z'
+  const deliveryStates = ['queued', 'retry_wait', 'dead', 'finished'] as const
+  for (const [position, scope] of [tenant, tenant, tenant, tenant, tenant, other, null].entries()) {
+    const id = newId('evt')
+    const event = {
+      id, tenantId: scope, occurredAt, type: 'submission.created', version: 1,
+      actor: { type: 'respondent', id: session?.id },
+      subject: { type: 'submission', id: 'sub_00000000000000000000000001' },
+      data: { formId: 'move-form', versionId: 'move-version', number: 1, values: { field: null }, meta: {} },
+      correlationId: 'fixture-event',
+    }
+    const status = deliveryStates[position - 1]
+    await source.query(`INSERT INTO core.outbox (id,tenant_id,type,version,payload,occurred_at,dispatched_at)
+      VALUES ($1,$2,'submission.created',1,$3::text::jsonb,$4,$5)`, [
+      id, scope, JSON.stringify(event), occurredAt, status ? occurredAt : null,
+    ])
+    if (status) {
+      await source.query(`INSERT INTO core.event_deliveries
+        (id,tenant_id,consumer,event_id,generation,attempt,status,next_attempt_at,event)
+        VALUES ($1,$2,'fixture.consumer',$3,2,$4,$5,$6,$7::text::jsonb)`, [
+        newId('job'), scope, id, position + 1, status, status === 'retry_wait' ? '2026-12-08T19:48:00.654321Z' : null,
+        status === 'finished' ? null : JSON.stringify(event),
+      ])
+    }
+    if (status === 'finished' || scope !== tenant) {
+      await source.query(`INSERT INTO core.event_consumptions (tenant_id,consumer,event_id,processed_at)
+        VALUES ($1,'fixture.consumer',$2,$3)`, [scope, id, occurredAt])
+    }
+  }
+}
+
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores only one physical database owner and keeps the record private to the platform role', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
@@ -406,19 +439,20 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       expect(await dedicatedInstaller.query('SELECT id FROM core.respondent_sessions WHERE tenant_id = $1', [other])).toEqual([])
       expect(await installer.query('SELECT db_target FROM core.tenants WHERE id = $1', [winner])).toEqual([{ db_target: 'shared' }])
 
-      const partitionResponses = async (label: string, databaseUrl: string) => {
+      const partitionSteps = async (label: string, databaseUrl: string, steps: readonly (readonly [string, ...string[]])[]) => {
         const urlFile = join(directory, `${label}.url`)
         await writeFile(urlFile, databaseUrl, { mode: 0o600 })
-        for (const [command, ...flags] of [
-          ['prepare-submission-events'], ['copy-submission-events'], ['validate-submission-event-reference'],
-          ['cutover-submission-events'], ['prepare-submissions'], ['copy-submissions', '--all'],
-          ['validate-submission-references'], ['cutover-submissions'],
-        ] as const) {
+        for (const [command, ...flags] of steps) {
           const result = await runInstallationCli(['partitions', command, '--database-url-file', urlFile, ...flags], undefined, environment)
           expect(result.code, `${label} ${command}: ${result.stderr}`).toBe(0)
         }
       }
-      await Promise.all([partitionResponses('source', primaryUrl), partitionResponses('target', dedicatedUrl)])
+      const responsePartitions = [
+        ['prepare-submission-events'], ['copy-submission-events'], ['validate-submission-event-reference'],
+        ['cutover-submission-events'], ['prepare-submissions'], ['copy-submissions', '--all'],
+        ['validate-submission-references'], ['cutover-submissions'],
+      ] as const
+      await Promise.all([partitionSteps('source', primaryUrl, responsePartitions), partitionSteps('target', dedicatedUrl, responsePartitions)])
       for (const pool of [installer, dedicatedInstaller]) {
         expect(await pool.query(`SELECT relname, relkind FROM pg_catalog.pg_class WHERE oid IN
           ('core.submissions'::regclass, 'core.submission_events'::regclass) ORDER BY relname`))
@@ -477,6 +511,45 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       expect(laterReplay.code, laterReplay.stderr).toBe(0)
       expect(await dedicatedInstaller.query(`INSERT INTO core.workflow_run_inputs (tenant_id,run_id,input_key,input)
         VALUES ($1,'move-run','later','{}') RETURNING ordinal::text`, [winner])).toEqual([{ ordinal: '9007199254740995' }])
+
+      await seedEventCopy(installer, winner, other)
+      const copyEvents = () => targetCommand('copy-events', winner, 'tenant-a', '--offline')
+      const extraConsumption = newId('evt')
+      await dedicatedInstaller.query(`INSERT INTO core.event_consumptions (tenant_id,consumer,event_id)
+        VALUES ($1,'fixture.consumer',$2)`, [winner, extraConsumption])
+      const conflictingEvents = await copyEvents()
+      expect(conflictingEvents.code).not.toBe(0)
+      expect(conflictingEvents.stderr).toContain('db.tenant_move_target_data_conflict')
+      expect(await dedicatedInstaller.query('SELECT id FROM core.outbox')).toEqual([])
+      expect(await dedicatedInstaller.query('SELECT id FROM core.outbox_event_keys')).toEqual([])
+      await dedicatedInstaller.query('DELETE FROM core.event_consumptions WHERE tenant_id = $1 AND event_id = $2', [winner, extraConsumption])
+      const events = await copyEvents()
+      expect(events.code, events.stderr).toBe(0)
+      const eventTables = { outbox: 5, event_deliveries: 4, event_consumptions: 1 }
+      expect(JSON.parse(events.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a', tables: eventTables })
+      const eventsReplay = await copyEvents()
+      expect(eventsReplay.code, eventsReplay.stderr).toBe(0)
+      expect(eventsReplay.stdout).toBe(events.stdout)
+      for (const table of [...Object.keys(eventTables), 'outbox_event_keys']) {
+        const sql = `SELECT row::text FROM core.${table} AS row WHERE tenant_id = $1 ORDER BY 1`
+        expect(await dedicatedInstaller.query(sql, [winner])).toEqual(await installer.query(sql, [winner]))
+      }
+      expect(await dedicatedInstaller.query('SELECT id FROM core.outbox WHERE tenant_id IS DISTINCT FROM $1', [winner])).toEqual([])
+      expect(await dedicatedInstaller.query('SELECT count(*)::int AS count FROM core.respondent_drafts WHERE tenant_id = $1', [winner]))
+        .toEqual([{ count: 1 }])
+
+      const outboxPartitions = [['prepare-outbox'], ['copy-outbox'], ['cutover-outbox']] as const
+      await Promise.all([partitionSteps('source', primaryUrl, outboxPartitions), partitionSteps('target', dedicatedUrl, outboxPartitions)])
+      await dedicatedInstaller.transaction(async tx => {
+        for (const table of ['event_consumptions', 'event_deliveries', 'outbox']) {
+          await tx.query(`DELETE FROM core.${table} WHERE tenant_id = $1`, [winner])
+        }
+      })
+      const partitionedEvents = await copyEvents()
+      expect(partitionedEvents.code, partitionedEvents.stderr).toBe(0)
+      expect(partitionedEvents.stdout).toBe(events.stdout)
+      expect(await dedicatedInstaller.query('SELECT count(*)::int AS count FROM core.outbox_previous WHERE tenant_id = $1', [winner]))
+        .toEqual([{ count: 5 }])
     } finally { await primary.close() }
   } finally {
     await Promise.all([installer.close(), dedicatedInstaller.close(), rm(directory, { recursive: true, force: true })])

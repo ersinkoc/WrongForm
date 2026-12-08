@@ -6,6 +6,7 @@ import { pluginDatabaseNames } from '../plugins/database-names.js'
 import { createDatabasePools } from './pools.js'
 import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor } from './pools.js'
 import { copyPluginStorageTable } from './tenant-move-copy.js'
+import { copyEventState } from './tenant-move-events.js'
 import { copyFormContent } from './tenant-move-forms.js'
 import { compareTenantMoveInventories, readTenantMoveInventory } from './tenant-move-inventory.js'
 import type { TenantMoveRelation } from './tenant-move-inventory.js'
@@ -218,6 +219,12 @@ export async function copyTenantWorkflows(primary: DatabasePools, tenantId: stri
   targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
   return withTenantMoveCopy(primary, tenantId, reference, targets, driver, async ({ source, targetAuthority }) =>
     ({ tenantId, reference, tables: await copyWorkflowContent(source, targetAuthority, tenantId) }))
+}
+
+export async function copyTenantEvents(primary: DatabasePools, tenantId: string, reference: string,
+  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
+  return withTenantMoveCopy(primary, tenantId, reference, targets, driver, async ({ source, targetAuthority }) =>
+    ({ tenantId, reference, tables: await copyEventState(source, targetAuthority, tenantId) }))
 }
 
 export async function withDedicatedDatabaseTarget<T>(primary: DatabasePools, reference: string,

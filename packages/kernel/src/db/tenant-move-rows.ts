@@ -27,6 +27,17 @@ export function tenantMoveTargetConflict(table: string): WfError {
   return new WfError('db.tenant_move_target_data_conflict', `The target ${table} differs from the selected tenant snapshot`)
 }
 
+export async function verifyTenantMoveIndex(target: SqlExecutor, tenantId: string, table: string, index: string, columns: string) {
+  const [check] = await target.query(`
+    WITH expected AS (SELECT ${columns} FROM core.${table} WHERE tenant_id = $1),
+         actual AS (SELECT ${columns} FROM core.${index} WHERE tenant_id = $1)
+    SELECT (
+      EXISTS (SELECT FROM core.${index} WHERE tenant_id IS DISTINCT FROM $1)
+      OR EXISTS (SELECT FROM expected FULL JOIN actual ON expected.id = actual.id WHERE expected IS DISTINCT FROM actual)
+    ) AS mismatch`, [tenantId])
+  if (check?.mismatch !== false) throw tenantMoveTargetConflict(`core.${index}`)
+}
+
 export function tenantMovePageRecords(table: string): string {
   // PostgreSQL composite text retains SQL NULL and JSON null separately.
   return `WITH page AS (

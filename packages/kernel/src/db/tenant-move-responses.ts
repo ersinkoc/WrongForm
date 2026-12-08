@@ -1,5 +1,5 @@
 import type { SqlExecutor } from './pools.js'
-import { copyTenantTable, tenantMoveSerializationSettings, tenantMoveTargetConflict } from './tenant-move-rows.js'
+import { copyTenantTable, tenantMoveSerializationSettings, verifyTenantMoveIndex } from './tenant-move-rows.js'
 
 const tables = [
   ['respondent_sessions', ['id']], ['respondent_drafts', ['session_id']], ['respondent_verifications', ['session_id', 'channel']],
@@ -16,15 +16,6 @@ export async function copyResponseContent(source: SqlExecutor, target: SqlExecut
   for (const [, index] of indexes) await target.query(`LOCK TABLE core.${index} IN SHARE ROW EXCLUSIVE MODE`)
   const counts: [string, number][] = []
   for (const [name, keys] of tables) counts.push([name, await copyTenantTable(source, target, tenantId, { name, keys })])
-  for (const [table, index, columns] of indexes) {
-    const [check] = await target.query(`
-      WITH expected AS (SELECT ${columns} FROM core.${table} WHERE tenant_id = $1),
-           actual AS (SELECT ${columns} FROM core.${index} WHERE tenant_id = $1)
-      SELECT (
-        EXISTS (SELECT FROM core.${index} WHERE tenant_id IS DISTINCT FROM $1)
-        OR EXISTS (SELECT FROM expected FULL JOIN actual ON expected.id = actual.id WHERE expected IS DISTINCT FROM actual)
-      ) AS mismatch`, [tenantId])
-    if (check?.mismatch !== false) throw tenantMoveTargetConflict(`core.${index}`)
-  }
+  for (const [table, index, columns] of indexes) await verifyTenantMoveIndex(target, tenantId, table, index, columns)
   return Object.fromEntries(counts)
 }

@@ -1795,6 +1795,15 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerine 102 yanı
 
 Derlenmiş CLI yayımlanmış iş akışı ve bağlı kayıtlarını iki PostgreSQL veritabanı arasında taşıdı. Son tablodaki bir çakışma bütün kopyayı geri aldı. Girdi kimlikleri ve 9007199254740993 sonrasındaki otomatik sıra korundu. Kind yükseltmesinde migration uygulandı ve 334 istek hatasız tamamlandı.
 
+### P7-T13l — Kuruluşun outbox ve teslimat durumunu özel hedefe kopyala
+- [x] Durum
+- Bağımlılık: P7-T13k
+- Referans: §2.7, 03 §10 ve §12, ADR 0981
+- Dosyalar: çekirdek olay kopyası, kurulum CLI'ı ve PostgreSQL sınaması
+- Kabul kriterleri: Yalnız seçilen kuruluşun olayları, teslimat durumları ve tüketim kayıtları tek hedef işleminde kopyalanır. Olay kimliği, teslimat girişimi, yeniden deneme zamanı ve gönderim işareti korunur. Hedefin olay kimlik dizini canlı satırlarla eşleşir. Platform ve diğer kuruluş kayıtları kaynakta kalır. Çakışma kopyayı geri alır ve tekrar aynı sonucu verir.
+
+Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 4 teslimat durumu ve tüketim işaretini doğruladı. Ek bir tüketim satırı kopyayı geri aldı. Tekrar aynı sonucu verdi. Platform ve başka kuruluş satırları hedefe yazılmadı.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12
