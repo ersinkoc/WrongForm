@@ -218,3 +218,4 @@ export { startResponseKeyMaintenance } from './services/submissions/response-key
 export { sealLegacyResponseBatch } from './services/submissions/seal-legacy-responses.js'
 
 export { addScimUser, changeScimUser, listScimUsers, readScimUser } from './services/identity/scim-users.js'
+export { addScimGroup, changeScimGroup, readScimGroup } from './services/identity/scim-groups.js'

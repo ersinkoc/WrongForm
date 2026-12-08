@@ -159,6 +159,9 @@ export async function changeScimUser(tx: SqlExecutor, scope: Scope, rawId: strin
   const externalId = patch.externalId === undefined ? row.externalId : patch.externalId
   await checkExternalId(tx, tenantId, externalId, id)
   if (active !== undefined) await changeAccess(tx, tenantId, row, active)
+  if (close) await tx.query(`UPDATE core.scim_group_members SET removed_at = statement_timestamp()
+    WHERE tenant_id = $1 AND directory_user_id = $2 AND removed_at IS NULL`, [tenantId, id])
+
   await tx.query(`UPDATE core.scim_users SET display_name = $3, external_id = $4, updated_at = statement_timestamp(),
     deleted_at = CASE WHEN $5::boolean THEN statement_timestamp() ELSE NULL END WHERE tenant_id = $1 AND id = $2`,
   [tenantId, id, displayName, externalId, close])

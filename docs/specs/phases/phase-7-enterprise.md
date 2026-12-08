@@ -368,6 +368,13 @@ core.legal_holds (
 - Dosyalar: eklenti SDK'sı ve SCIM kullanıcı protokolü
 - Kabul kriterleri: Eklenti kullanıcı girdisini, PATCH ve liste seçeneğini doğrulanmış tip olarak verir. Kullanıcı kaydı ve sayfa RFC 7643/7644 zarfı, konum ve tarih alanlarıyla oluşturulur. Geçersiz girdi yapılandırılmış SCIM hatası döndürür.
 
+### P7-T03m — SCIM gruplarını ve kullanıcı bağlarını yönet
+- [x] Durum
+- Bağımlılık: P7-T03h, P7-T03g
+- Referans: §2.1, 03 kimlik modeli, ADR 0866
+- Dosyalar: sunucu dizin grup servisi ve PostgreSQL testi
+- Kabul kriterleri: Grup oluşturulur, adı güncellenir, üyeleri eklenir veya çıkarılır. Yabancı ya da kapanmış kullanıcı reddedilir. Kapanan grup eski üyeleri otomatik yeniden açmaz. Dizin kullanıcısı kapatılırsa ilgili grup bağları da kapanır.
+
 ### P7-T04 — `auth-passkey`
 - [x] Durum
 - Bağımlılık: Faz 6
