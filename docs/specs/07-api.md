@@ -164,6 +164,8 @@ Tenant değiştirmek, geçerli bir tenant kimliği ve hedefte aktif üyelik gere
 
 `GET /api/v1/auth/saml/providers?tenant=<slug>` etkin sağlayıcıları listeler. `GET /api/v1/auth/saml/{id}/metadata?tenant=<slug>` uygulamanın SP kimliğini ve ACS adresini XML döndürür. `POST /api/v1/auth/saml/{id}/start` kuruluş ve güvenli yönetim dönüş adresiyle giriş denemesi oluşturur. `POST /api/v1/auth/saml/{id}/acs` form kodlu `SAMLResponse` ve `RelayState` alanlarını kabul eder. İmzalı assertion, tek kullanımlık tarayıcı kanıtı, doğrulanmış kuruluş alan adı ve yerel rol eşlemesiyle kuruluş oturumu açılır. Bkz. [ADR 0844](../adr/0844-saml-organization-sign-in.md).
 
+`GET /api/v1/tenant/saml-providers` ve `GET /api/v1/tenant/saml-providers/{id}` kuruluşun SAML bağlantılarını döndürür. `POST` yeni bağlantıyı kapalı oluşturur. `PATCH` güncel `If-Match` ister. Kayıt etkin imza sertifikalarını, giriş adresini, SAML özniteliklerini ve yerel rol eşlemesini içerir. SP kimliği, ACS adresi ve metadata bağlantısı sağlayıcı ayrıntısından okunabilir. Bkz. [ADR 0845](../adr/0845-saml-provider-management.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

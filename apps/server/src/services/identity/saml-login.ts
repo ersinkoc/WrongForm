@@ -8,9 +8,10 @@ import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { readUniqueCookie } from '../../http/security.js'
 import { invalidFederatedIdentity, linkFederatedAccount, lockFederatedTenant } from './federated-account.js'
 import { applyFederatedMembership } from './federated-membership.js'
+import { samlPublicPath, samlServiceProvider } from './saml-addresses.js'
 import { sessionCookies } from './session-http.js'
 
-const base = '/api/v1/auth/saml'
+const base = samlPublicPath
 const idParameter = { in: 'path', name: 'id', required: true, schema: samlProviderIdSchema } as const
 const tenantParameter = { in: 'query', name: 'tenant', required: true, schema: slugSchema } as const
 const listedProvider = v.strictObject({ id: samlProviderIdSchema, name: v.string() })
@@ -93,10 +94,6 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions }:
     return tenantIdSchema.safeParse(row?.id)
   }
 
-  function serviceProvider(tenantId: string, id: string) {
-    return { entityId: `urn:wrongform:saml:${tenantId}:${id}`, callbackUrl: new URL(`${base}/${id}/acs`, canonical).href }
-  }
-
   function loadConfiguration(tenantId: string, id: string) {
     return database.withTenant(tenantId, async tx => {
       const [row] = await tx.query(`
@@ -109,7 +106,7 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions }:
       if (!row) invalidState()
       const { providerRevision, claimMapping, tenantSlug, emailAttribute, nameAttribute, idpEntityId, entryPoint, certificates } = storedProvider.parse(row)
       return { binding: { tenantId, providerId: id, providerRevision }, claimMapping, tenantSlug, emailAttribute, nameAttribute,
-        client: { ...serviceProvider(tenantId, id), identityProviderId: idpEntityId, entryPoint, certificates } }
+        client: { ...samlServiceProvider(canonical, tenantId, id), identityProviderId: idpEntityId, entryPoint, certificates } }
     })
   }
 
@@ -163,7 +160,7 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions }:
         SELECT id FROM core.saml_providers WHERE tenant_id = $1 AND id = $2
       `, [tenant.data, id])).length === 1)
       if (!tenant.success || !available) throw new WfError('saml_provider.not_found', 'The SAML provider was not found')
-      return new Response(provider.metadata(serviceProvider(tenant.data, id)), { headers: { ...noStore, 'Content-Type': 'application/samlmetadata+xml' } })
+      return new Response(provider.metadata(samlServiceProvider(canonical, tenant.data, id)), { headers: { ...noStore, 'Content-Type': 'application/samlmetadata+xml' } })
     },
   }, jsonBodyRoute({
     method: 'post', path: `${base}/{id}/start`, operationId: 'startSamlSignIn', summary: 'Start organization SAML sign-in',

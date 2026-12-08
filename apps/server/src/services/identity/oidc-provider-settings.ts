@@ -1,13 +1,14 @@
 import { v } from '@oxog/vld'
 import { appendAudit, federatedRoleMappingSchema, newId, WfError } from '@wrongform/kernel'
-import type { FederatedRoleMapping, SecretStore, SqlExecutor } from '@wrongform/kernel'
+import type { SecretStore, SqlExecutor } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { canonicalJsonHash } from '../canonical-json.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { checkRevision, etagHeader, ifMatch, recordTag, revisionColumn } from '../tenancy/record-revision.js'
-import { checkDelegation, tenantManagement } from '../tenancy/tenant-management.js'
+import { tenantManagement } from '../tenancy/tenant-management.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
+import { validateFederatedMapping } from './federated-provider-settings.js'
 
 const collection = '/api/v1/tenant/oidc-providers'
 const item = `${collection}/{id}` as const
@@ -46,21 +47,6 @@ function readProvider(raw: unknown) {
   const { revision, createdAt, updatedAt, ...rest } = stored.parse(raw)
   const body = { ...rest, createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString() }
   return { body, etag: recordTag(['oidc-provider', body.id, revision]) }
-}
-
-async function validateMapping(tx: SqlExecutor, tenantId: string, allowed: ReadonlySet<string>, mapping: FederatedRoleMapping) {
-  const roles = [...new Set([...mapping.rules.map(rule => rule.roleKey), ...(mapping.defaultRoleKey ? [mapping.defaultRoleKey] : [])])]
-  const grants = mapping.rules.flatMap(rule => rule.workspaceGrants ?? [])
-  const workspaces = [...new Set(grants.map(grant => grant.workspaceId))]
-  const localRoles = await tx.query('SELECT permissions FROM core.roles WHERE tenant_id = $1 AND key = ANY($2::text[]) AND archived_at IS NULL',
-    [tenantId, roles])
-  const localWorkspaces = await tx.query('SELECT id FROM core.workspaces WHERE tenant_id = $1 AND id = ANY($2::text[]) AND archived_at IS NULL',
-    [tenantId, workspaces])
-  if (localRoles.length !== roles.length || localWorkspaces.length !== workspaces.length) {
-    throw new WfError('validation.oidc_mapping', 'Choose active roles and workspaces in this organization')
-  }
-  checkDelegation(allowed, [...localRoles.flatMap(role => v.array(v.string()).parse(role.permissions)),
-    ...grants.flatMap(grant => grant.permissions)])
 }
 
 async function validateUnique(tx: SqlExecutor, tenantId: string, normalizedIssuer: string, clientId: string, existingId: string | null = null) {
@@ -117,7 +103,7 @@ export function createOidcProviderSettingsRoutes(kernel: TenantManagementKernel,
       const { tenantId } = scope
       const providerId = newId('oid')
       const normalizedIssuer = new URL(input.issuer).href
-      await validateMapping(tx, tenantId, allowed, input.claimMapping)
+      await validateFederatedMapping(tx, tenantId, allowed, input.claimMapping, 'oidc')
       await validateUnique(tx, tenantId, normalizedIssuer, input.clientId)
       const [row] = await tx.query(`
         INSERT INTO core.oidc_providers (id, tenant_id, name, issuer, client_id, scopes, trusted_origins, claim_mapping)
@@ -153,7 +139,7 @@ export function createOidcProviderSettingsRoutes(kernel: TenantManagementKernel,
         claimMapping: input.claimMapping ?? previous.claimMapping, enabled: input.enabled ?? previous.enabled,
       }
       if (clientSecret === undefined && canonicalJsonHash(next) === canonicalJsonHash(previous)) return current
-      if (input.claimMapping !== undefined || input.enabled === true) await validateMapping(tx, tenantId, allowed, next.claimMapping)
+      if (input.claimMapping !== undefined || input.enabled === true) await validateFederatedMapping(tx, tenantId, allowed, next.claimMapping, 'oidc')
       await validateUnique(tx, tenantId, next.issuer, next.clientId, providerId)
       const [updated] = await tx.query(`
         UPDATE core.oidc_providers SET name = $3, issuer = $4, client_id = $5, scopes = $6::text[],

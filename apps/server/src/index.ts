@@ -52,6 +52,7 @@ export { applyFederatedMembership as applyOidcMembership } from './services/iden
 export { createOidcLoginRoutes } from './services/identity/oidc-login.js'
 export { createSamlLoginRoutes } from './services/identity/saml-login.js'
 export { createOidcProviderSettingsRoutes } from './services/identity/oidc-provider-settings.js'
+export { createSamlProviderSettingsRoutes } from './services/identity/saml-provider-settings.js'
 export { loadDocumentPrintModel } from './services/documents/print-model.js'
 export { createDocumentDraftPreviewRoute, createPublishedTemplatePreviewRoute } from './services/documents/draft-preview.js'
 export { createDocumentDraftTemplateOptionsRoute } from './services/documents/draft-template-options.js'

@@ -249,6 +249,13 @@ core.legal_holds (
 - Dosyalar: SP metadata, giriş başlangıcı ve ACS uçları, kuruluş kimlik eşleme, uygulama kurulumu ve PostgreSQL bütünleşme testi
 - Kabul kriterleri: Etkin sağlayıcının imzalı yanıtı doğrulanmış kuruluş e-posta alanındaki kullanıcıyı role ve oturuma bağlar. Yanlış tarayıcı, tekrar istek ve doğrulanmamış alan reddedilir. Metadata yapılandırma sırasında okunur.
 
+### P7-T02e — Kuruluş SAML sağlayıcısı yönetim API'si
+- [x] Durum
+- Bağımlılık: P7-T02b, P7-T02c
+- Referans: §2.1, 03 kimlik modeli, 07 API ve ADR 0845
+- Dosyalar: kuruluş ayar uçları, imza sertifikası doğrulaması ve PostgreSQL bütünleşme testi
+- Kabul kriterleri: Yönetici sağlayıcıyı kapalı oluşturur ve güncel ETag ile ayarları değiştirir. Geçersiz sertifika, başka kuruluş kaydı ve aktörün devredemediği rol reddedilir. Metadata adresleri yapılandırmayla tutarlıdır.
+
 ### P7-T03 — `auth-scim`
 - [ ] Durum
 - Bağımlılık: P7-T01
