@@ -1257,6 +1257,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: bölüm kopyalama komutu ve PostgreSQL testi
 - Kabul kriterleri: Her komut 1–500 olayı kopyalar. Satırlar ve kuruluş anahtarları ile imleç aynı transaction içinde ilerler. Kilit zaman aşımında imleç ilerlemez. Canlı güncelleme ve silme sonuçları korunur. Tamamlanmış tarama yeniden satır işlemez.
 
+### P7-T11dc — Yanıt olaylarının gölge kopyasını doğrula
+- [ ] Durum
+- Bağımlılık: P7-T11db
+- Referans: §2.7, 03 §12, ADR 0925
+- Dosyalar: salt okunur kurulum doğrulama komutu ve PostgreSQL testi
+- Kabul kriterleri: Tek veritabanı görünümünde kaynak ve gölge satırları, olay kimlikleri ve varsayılan bölüm karşılaştırılır. Kopyalama tamamlanmadan veya fark varken hazır sonucu çıkmaz. Canlı yazımlar durmaz ve sonuç olay verisi içermez.
+
 ### P7-T12 — Read replica
 - [ ] Durum
 - Bağımlılık: P7-T11
