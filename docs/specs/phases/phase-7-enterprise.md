@@ -927,7 +927,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: GDPR yönetim oturumu kilitleri sayfalar, yerel hedefe gerekçeli kilit açar ve güncel ETag ile bırakır. Tekrar aynı hedefte ikinci açık kayıt oluşturmaz. Geçmiş ve bırakma kaydı korunur. Gerekçe yalnız tek kaydın yetkili ayrıntısında döner.
 
 ### P7-T09f — Gizlilik ayarlarında kuruluş saklama kilidini yönet
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T09e
 - Referans: §2.5, 07 API, ADR 0907
 - Dosyalar: SDK saklama kilidi istemcisi, yönetim gizlilik ayarları, TR/EN metinler ve tarayıcı testi
@@ -1019,7 +1019,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Kaynak yalnız geçerli form oturumunun JSON yanıtındaki sabit fonksiyonları kapsar. Eski belge, başka kuruluş ve taslak betik kaynağı görünmez. Klasik form WASM indirmeden açılır. Bağlı form aynı WFX sonucunu tarayıcıda alır.
 
 ### P7-T10l — Betikli açık form belgesinde WebAssembly izni
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10j
 - Referans: §2.6, 01 mimari, ADR 0909
 - Dosyalar: yayımlanmış form belge yanıtı, HTTP güvenlik başlığı, PostgreSQL ve Chromium doğrulaması
