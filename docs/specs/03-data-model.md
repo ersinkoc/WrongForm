@@ -851,6 +851,8 @@ Yanıt olayının bölümden bağımsız benzersiz kimliği `core.submission_eve
 
 `wrongform partitions cutover-submission-events --database-url-file <yol>` doğrulanmış gölge kopyayı kısa işlemde etkin tablo adına geçirir. Korunan önceki kopya, yeni olayları ve kaldırmaları etkin tabloyla aynı işlemde alır. Uygulama yalnız etkin tabloya erişir. Bkz. [ADR 0928](../adr/0928-submission-event-atomic-switch.md).
 
+Denetim kaydı kimliği `core.audit_log_event_keys` tablosunda korunur. Kayıt kimliği ile varsa kaynak olay kimliği küresel olarak tekildir. Platform kayıtları boş kuruluş kapsamındaki sıra anahtarını paylaşır. Yeni kimlik ve denetim zinciri aynı işlemde tamamlanır. Bkz. [ADR 0935](../adr/0935-audit-partition-identities.md).
+
 Outbox olay kimliği `core.outbox_event_keys (id PK, tenant_id, occurred_at)` içinde korunur. `tenant_id` platform olaylarında boş kalır. Uygulama bu tabloya doğrudan erişmez. Kurulum operatörü eski kayıtları `wrongform partitions backfill-outbox-keys --database-url-file <yol> [--limit <sayı>] [--after <kimlik>]` ile 1–500 satırlık işlemlerde hazırlar. Çakışan kimlik işlemi geri alır. Bkz. [ADR 0932](../adr/0932-outbox-event-identity.md).
 
 `wrongform partitions prepare-outbox --database-url-file <yol>` aylık özel gölge tabloyu hazırlar. Yeni olaylar, gönderim işaretleri ve satır güncellemeleri aynı işlemde gölgeye yansır. `wrongform partitions copy-outbox --database-url-file <yol> [--limit <sayı>]` 1–500 satırı kalıcı imleçten kopyalar. `wrongform partitions verify-outbox --database-url-file <yol>` tamamlanmış kopyanın satır, teslim ve kimlik eşliğini salt okunur anlık görünümde sayar. Varsayılan bölüm boş olmalıdır. Bkz. [ADR 0934](../adr/0934-online-outbox-partition-copy.md).
