@@ -158,6 +158,13 @@ core.legal_holds (
 - İş: kayıt/giriş, çoklu anahtar, MFA olarak kullanım.
 - Kabul kriterleri: Playwright sanal kimlik doğrulayıcısı ile E2E.
 
+### P7-T04a — Geçiş anahtarı doğrulamasını kurulum ve oturuma bağla
+- [x] Durum
+- Bağımlılık: Faz 6 çıkış kapısı
+- Referans: §2.1, 07 §4.1 ve ADR 0804
+- Dosyalar: çekirdek WebAuthn kanıt deposu, migration ve PostgreSQL testi
+- Kabul kriterleri: Kayıt ve ikinci faktör kanıtı doğru oturum ve kurulum kökenine bağlıdır. Geçersiz doğrulama aynı kanıtı yeniden denemeye izin verir. Başarılı işlemden sonra tekrar, yanlış amaç ve süre dolumu reddedilir.
+
 ### P7-T05 — Güvenlik politikaları ve oturum yönetimi
 - [ ] Durum
 - Bağımlılık: P7-T01

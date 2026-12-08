@@ -99,6 +99,8 @@ export { createFirstPlatformAdmin, createFirstPlatformAdminInDatabase, firstPlat
 export { resolveInstallationPublicUrl } from './config/installation-public-url.js'
 export * from './identity/magic-links.js'
 export { createOpaqueToken, digestOpaqueToken, opaqueTokenSchema } from './identity/session-tokens.js'
+export { createPasskeyChallenges } from './identity/passkey-challenges.js'
+export type { PasskeyChallengeScope } from './identity/passkey-challenges.js'
 export { createApiKeyToken, readApiKeyToken } from './identity/api-key-tokens.js'
 export * from './identity/invitation-tokens.js'
 export { createIdentityTotp } from './identity/totp.js'

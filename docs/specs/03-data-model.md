@@ -151,6 +151,8 @@ TOTP, `auth_identities` satırında `provider = 'totp'` ve `subject = user_id` k
 
 `0006_magic_login_tokens.sql`, platform kimlik işlemlerine ait `core.magic_login_tokens` tablosunu ekler. `token_hash` tekil SHA-256 özetidir. `user_id`, `expires_at` ve `consumed_at` bağlantının sahibini ve geçerliliğini belirler. Tüketim ve `core.sessions` insert'i aynı transaction'da gerçekleşir.
 
+Geçiş anahtarı doğrulama kanıtı kurulumun `core.passkey_challenges` tablosunda tutulur. Kayıt amaç, origin, isteğe bağlı kullanıcı ve oturum, challenge özeti, oluşturma, sona erme ve tüketim zamanlarını taşır. Hesaba bağlı doğrulamalar etkin oturum koşulunu yeniden denetler. [ADR 0804](../adr/0804-passkey-ceremony-binding.md).
+
 Oturumun `active_tenant_id` seçimi yalnız aktif hedef tenant ve isteği yapan kullanıcıya ait aktif üyelik doğrulandığında yazılır. Tenant ve üyelik, hedef tenant'ın RLS kapsamındaki transaction'da okunur ve oturum güncellemesi boyunca paylaşımlı satır kilidi tutulur. Kendi üyeliklerini listeleme, doğrulanmış kullanıcı kimliğine göre daraltılan platform kimlik işlemidir. `0007_identity_memberships.sql` bu sorgu için aktif üyelikleri kullanıcı kimliğiyle indeksler.
 
 ## 4. Eklentiler, sırlar, konfigürasyon (Faz 1)

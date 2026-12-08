@@ -172,3 +172,24 @@ export const apiKeys = core.table('api_keys', {
   index('api_keys_live_owner_idx').on(table.tenantId, table.createdBy).where(sql`${table.revokedAt} IS NULL`),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
+
+export const passkeyChallenges = core.table('passkey_challenges', {
+  challengeHash: text('challenge_hash').primaryKey(),
+  purpose: text('purpose', { enum: ['registration', 'authentication', 'mfa'] }).notNull(),
+  origin: text('origin').notNull(),
+  userId: text('user_id').references(() => users.id),
+  sessionId: text('session_id').references(() => sessions.id),
+  createdAt: timestamptz('created_at').notNull().default(sql`statement_timestamp()`),
+  expiresAt: timestamptz('expires_at').notNull(),
+  consumedAt: timestamptz('consumed_at'),
+}, table => [
+  check('passkey_challenges_challenge_hash_check', sql`${table.challengeHash} ~ '^[0-9a-f]{64}$'`),
+  check('passkey_challenges_purpose_check', sql`${table.purpose} IN ('registration', 'authentication', 'mfa')`),
+  check('passkey_challenges_origin_check', sql`length(${table.origin}) BETWEEN 1 AND 2048`),
+  check('passkey_challenges_scope_check', sql`
+    (${table.purpose} = 'authentication' AND ${table.userId} IS NULL AND ${table.sessionId} IS NULL) OR
+    (${table.purpose} <> 'authentication' AND ${table.userId} IS NOT NULL AND ${table.sessionId} IS NOT NULL)
+  `),
+  check('passkey_challenges_window_check', sql`${table.expiresAt} > ${table.createdAt} AND
+    (${table.consumedAt} IS NULL OR (${table.consumedAt} >= ${table.createdAt} AND ${table.consumedAt} < ${table.expiresAt}))`),
+])

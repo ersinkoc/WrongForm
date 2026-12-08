@@ -7,6 +7,7 @@ import type { AccountProfile } from './account-profile.js'
 import { writeIdentityAudit } from './audit.js'
 import type { LoginMethod } from './audit.js'
 import { createSessionTokens } from './session-tokens.js'
+import { hasActiveTotp } from './session-policy.js'
 
 export const sessionTtlSchema = v.number().int().positive().max(Number.MAX_SAFE_INTEGER)
 const sessionRow = v.strictObject({
@@ -61,8 +62,6 @@ export interface IdentitySessionOptions {
 
 const resultColumns = `s.id, s.user_id, s.active_tenant_id, s.mfa_verified_at, s.expires_at,
                        u.locale, u.is_platform_admin, u.mfa_required`
-const hasTotp = `EXISTS (SELECT 1 FROM core.auth_identities a WHERE a.user_id = u.id AND a.provider = 'totp'
-                          AND COALESCE(a.data->>'state', 'active') = 'active')`
 const factorStatus = v.strictObject({ enrolled: v.boolean() })
 
 function readSession(row: unknown, csrfToken: string): AdminSession {
@@ -91,7 +90,7 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
     if (!account) throw new WfError('auth.unauthenticated', 'Authentication is required')
     const [row] = await sql.query(`
       WITH subject AS MATERIALIZED (
-        SELECT u.id, u.locale, u.is_platform_admin, (($7::boolean AND u.is_platform_admin) OR ${hasTotp}) AS mfa_required
+        SELECT u.id, u.locale, u.is_platform_admin, (($7::boolean AND u.is_platform_admin) OR ${hasActiveTotp}) AS mfa_required
         FROM core.users u WHERE u.id = $2 AND u.status = 'active'
       ), issued AS (
         INSERT INTO core.sessions (id, user_id, token_hash, mfa_verified_at, ip, user_agent, expires_at)
@@ -122,7 +121,7 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
     // Read the clock and user state in a new statement after any lock wait.
     const [row] = await sql.query(`
       WITH db_time AS MATERIALIZED (SELECT statement_timestamp() AS at), subject AS MATERIALIZED (
-        SELECT u.id, u.locale, u.is_platform_admin, (($3::boolean AND u.is_platform_admin) OR ${hasTotp}) AS mfa_required
+        SELECT u.id, u.locale, u.is_platform_admin, (($3::boolean AND u.is_platform_admin) OR ${hasActiveTotp}) AS mfa_required
         FROM core.users u JOIN core.sessions current_session ON current_session.user_id = u.id
         WHERE current_session.id = $1 AND u.status = 'active'
       )
@@ -160,7 +159,7 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
       const session = await verifyInTransaction(sql, token)
       if (!session || session.mfaPending) return null
       const [row] = await sql.query(`
-        SELECT ${hasTotp} AS enrolled FROM core.users u WHERE u.id = $1 AND u.status = 'active'
+        SELECT ${hasActiveTotp} AS enrolled FROM core.users u WHERE u.id = $1 AND u.status = 'active'
       `, [session.userId])
       if (!row) return null
       const { enrolled } = factorStatus.parse(row)
