@@ -4,6 +4,7 @@ import { partitionTargets } from './partition-targets.js'
 
 const name = 'core.partitions.prepare-months'
 const cronPayload = v.strictObject({ kind: v.literal('cron') })
+export const corePartitionName = v.string().regex(/^[a-z][a-z0-9_]{0,62}$/u)
 type Target = typeof partitionTargets[number]
 type Queue = Pick<PluginJobQueue, 'configureCron' | 'work'> & Pick<WorkerJobQueue, 'ensureQueue'>
 type Database = Pick<DatabasePools, 'withPlatform'>
@@ -13,13 +14,19 @@ function monthStart(now: Date, offset: number) {
 }
 
 export async function protectPartition(tx: SqlExecutor, table: string) {
-  const relation = 'core.' + v.string().regex(/^[a-z][a-z0-9_]{0,62}$/u).parse(table)
+  const relation = 'core.' + corePartitionName.parse(table)
   await tx.query(`REVOKE ALL ON TABLE ${relation} FROM PUBLIC, wrongform_app`)
   await tx.query(`ALTER TABLE ${relation} ENABLE ROW LEVEL SECURITY`)
   await tx.query(`ALTER TABLE ${relation} FORCE ROW LEVEL SECURITY`)
   await tx.query(`CREATE POLICY tenant_isolation ON ${relation}
     USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), ''))
     WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), ''))`)
+}
+
+export async function protectAuditPartitionChanges(tx: SqlExecutor, table: string) {
+  const relation = 'core.' + corePartitionName.parse(table)
+  await tx.query(`CREATE TRIGGER audit_partition_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON ${relation}
+    FOR EACH STATEMENT EXECUTE FUNCTION core.reject_audit_change()`)
 }
 
 async function prepareTable(tx: SqlExecutor, { table, column }: Target, now: Date) {
@@ -62,6 +69,7 @@ async function prepareTable(tx: SqlExecutor, { table, column }: Target, now: Dat
     await tx.query(`CREATE TABLE core.${child} (LIKE core.${table} INCLUDING DEFAULTS INCLUDING CONSTRAINTS
       INCLUDING GENERATED INCLUDING STORAGE, CHECK (${column} >= TIMESTAMPTZ '${start}' AND ${column} < TIMESTAMPTZ '${end}'))`)
     await protectPartition(tx, child)
+    if (table === 'audit_log') await protectAuditPartitionChanges(tx, child)
     await tx.query(`ALTER TABLE core.${table} ATTACH PARTITION core.${child} FOR VALUES FROM ('${start}') TO ('${end}')`)
     created += 1
   }

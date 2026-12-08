@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { appendAudit, newId, runCoreMigrations } from '@wrongform/kernel'
+import { maintainMonthlyPartitions } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
@@ -211,5 +212,84 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('resumes historical aud
       })
       expect(await output('verify-audit')).toMatchObject({ chainProblems: '1', ready: false })
     } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+})
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('switches audit tables atomically with intact proof output and guarded child partitions', { timeout: 45_000 }, async () => {
+  await withTestDatabase(async ({ pool, url }) => {
+    await runCoreMigrations(pool)
+    const database = identityDatabase(pool, ['migrations', 'jobs'])
+    const tenantId = newId('tnt')
+    const record = {
+      tenantId, occurredAt: '2024-01-02T03:04:05.123456Z', actor: { type: 'system', id: null },
+      subject: { type: 'tenant', id: tenantId }, action: 'fixture.cutover', data: { note: 'geçiş' },
+      sourceEventId: newId('evt'),
+    }
+    await database.withTenant(tenantId, tx => appendAudit(tx, record))
+    await database.withPlatform('migrations', tx => appendAudit(tx, { ...record, tenantId: null, sourceEventId: newId('evt') }))
+    const stem = await mkdtemp(join(tmpdir(), 'wf-audit-cutover-'))
+    const databaseFile = join(stem, 'connection')
+    const proofFile = join(stem, 'proof.jsonl')
+    const partition = (name: string) => runInstallationCli(['partitions', name, '--database-url-file', databaseFile])
+    const proof = async (tenant: string) => {
+      const exported = await runInstallationCli(['audit', 'export', '--database-url-file', databaseFile, '--tenant', tenant])
+      expect(exported.code, exported.stderr).toBe(0)
+      return exported.stdout
+    }
+    const active = () => pool.query("SELECT relkind FROM pg_class WHERE oid = 'core.audit_log'::regclass")
+    try {
+      await writeFile(databaseFile, url, { mode: 0o600 })
+      expect((await partition('prepare-audit')).code).toBe(0)
+      expect((await partition('cutover-audit')).code).not.toBe(0)
+      expect(await active()).toEqual([{ relkind: 'r' }])
+      expect((await partition('copy-audit')).code).toBe(0)
+      const before = await proof(tenantId)
+      const platformBefore = await proof('platform')
+      await database.withPlatform('migrations', async tx => {
+        await tx.query('LOCK TABLE ONLY core.audit_log IN ROW EXCLUSIVE MODE')
+        expect((await partition('cutover-audit')).code).not.toBe(0)
+      })
+      expect(await active()).toEqual([{ relkind: 'r' }])
+      const switched = await partition('cutover-audit')
+      expect(switched.code, switched.stderr).toBe(0)
+      expect(JSON.parse(switched.stdout)).toEqual({ switched: true })
+      expect(await active()).toEqual([{ relkind: 'p' }])
+      expect(JSON.parse((await partition('cutover-audit')).stdout)).toEqual({ switched: false })
+      expect(await pool.query('SELECT core.audit_chain_first_problem($1) AS problem', [tenantId])).toEqual([{ problem: null }])
+      expect(await proof(tenantId)).toBe(before)
+      expect(await proof('platform')).toBe(platformBefore)
+      await database.withTenant(tenantId, tx => appendAudit(tx, { ...record, occurredAt: new Date().toISOString() }))
+      await database.withTenant(tenantId, tx => appendAudit(tx, { ...record, occurredAt: new Date().toISOString(), sourceEventId: newId('evt') }))
+      await database.withPlatform('migrations', tx => appendAudit(tx, { ...record, tenantId: null, sourceEventId: newId('evt') }))
+      expect(await pool.query('SELECT count(*)::int AS count FROM core.audit_chain')).toEqual([{ count: 4 }])
+      expect(await pool.query(`
+        SELECT count(*)::int AS count FROM core.audit_log active JOIN core.audit_log_previous previous USING (id)
+        WHERE to_jsonb(active) = to_jsonb(previous)
+      `)).toEqual([{ count: 4 }])
+      expect(await database.withTenant(tenantId, tx => tx.query('SELECT core.audit_chain_first_problem($1) AS problem', [tenantId])))
+        .toEqual([{ problem: null }])
+      expect(await database.withTenant(tenantId, tx => tx.query('SELECT core.audit_chain_first_problem($1, 2, 2) AS problem', [tenantId])))
+        .toEqual([{ problem: null }])
+      await expect(database.withTenant(tenantId, tx => tx.query(`
+        INSERT INTO core.audit_log (id, tenant_id, seq, occurred_at, actor, action, subject_type)
+        SELECT id, tenant_id, 10, clock_timestamp(), actor, action, subject_type
+        FROM core.audit_log WHERE tenant_id = $1 AND seq = 1
+      `, [tenantId]))).rejects.toMatchObject({ code: '23505', constraint_name: 'audit_log_event_keys_pkey' })
+      await writeFile(proofFile, await proof(tenantId), { mode: 0o600 })
+      const verified = await runInstallationCli(['audit', 'verify', proofFile])
+      expect(verified.code, verified.stderr).toBe(0)
+      expect(JSON.parse(verified.stdout)).toMatchObject({ count: '2' })
+      await expect(database.withTenant(tenantId, tx => tx.query('SELECT id FROM core.audit_log_previous'))).rejects.toMatchObject({ code: '42501' })
+      await expect(pool.query("UPDATE core.audit_log_next_2024_01 SET action = 'fixture.invalid'")).rejects.toMatchObject({ code: '55000' })
+      await expect(pool.query('TRUNCATE core.audit_log_next_2024_01')).rejects.toMatchObject({ code: '55000' })
+      const [future] = await pool.query(`SELECT to_char((statement_timestamp() AT TIME ZONE 'UTC') + interval '3 months', 'YYYY_MM') AS suffix`)
+      const suffix = future?.suffix
+      if (typeof suffix !== 'string' || !/^\d{4}_\d{2}$/u.test(suffix)) throw new Error('Missing fixture UTC month')
+      await pool.query(`ALTER TABLE core.audit_log DETACH PARTITION core.audit_log_next_${suffix}`)
+      expect(await maintainMonthlyPartitions(database, new AbortController().signal, name => {
+        throw new Error('Could not maintain fixture partitions: ' + name)
+      })).toBe(1)
+      await expect(pool.query(`TRUNCATE core.audit_log_${suffix}`)).rejects.toMatchObject({ code: '55000' })
+    } finally { await rm(stem, { recursive: true, force: true }) }
   })
 })

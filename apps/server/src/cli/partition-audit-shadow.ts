@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
-import { protectPartition } from '../jobs/partitions.js'
+import { corePartitionName, protectAuditPartitionChanges, protectPartition } from '../jobs/partitions.js'
 import { partitionEventBatchLimit } from './partition-event-shadow.js'
 
 const monthsSchema = v.array(v.strictObject({ month: v.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/u) })).max(1_200)
@@ -71,9 +71,11 @@ export async function prepareAuditShadow(tx: SqlExecutor) {
     await tx.query(`CREATE TABLE core.${child} PARTITION OF core.audit_log_next FOR VALUES
       FROM ('${start.toISOString()}') TO ('${end.toISOString()}')`)
     await protectPartition(tx, child)
+    await protectAuditPartitionChanges(tx, child)
   }
   await tx.query('CREATE TABLE core.audit_log_next_other PARTITION OF core.audit_log_next DEFAULT')
   await protectPartition(tx, 'audit_log_next_other')
+  await protectAuditPartitionChanges(tx, 'audit_log_next_other')
   await tx.query(`INSERT INTO core.audit_partition_state (singleton, source_oid, shadow_oid)
     VALUES (true, $1, 'core.audit_log_next'::regclass::oid::text)`, [sourceOid])
   await tx.query('LOCK TABLE ONLY core.audit_log IN SHARE ROW EXCLUSIVE MODE')
@@ -162,4 +164,31 @@ export async function verifyAuditShadow(tx: SqlExecutor) {
     copyComplete: state.complete, audits, identities, chainProblems, defaultPartitionRows,
     ready: state.complete && [chainProblems, defaultPartitionRows, ...Object.values(audits), ...Object.values(identities)].every(count => count === '0'),
   }
+}
+
+export async function protectAuditShadowChildren(tx: SqlExecutor) {
+  await lockAuditPlan(tx)
+  const state = await preparedAudit(tx, await auditSource(tx))
+  if (!state?.complete) throw notPrepared()
+  const children = v.array(v.strictObject({ name: corePartitionName })).parse(await tx.query(`
+    SELECT c.relname AS name FROM pg_catalog.pg_inherits i
+    JOIN pg_catalog.pg_class c ON c.oid = i.inhrelid
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'core'
+    WHERE i.inhparent = 'core.audit_log_next'::regclass AND NOT EXISTS (
+      SELECT FROM pg_catalog.pg_trigger guard WHERE guard.tgrelid = c.oid AND guard.tgname = 'audit_partition_append_only'
+    )
+  `))
+  for (const { name } of children) await protectAuditPartitionChanges(tx, name)
+}
+
+export async function auditCutoverComplete(tx: SqlExecutor) {
+  const [row] = await tx.query('SELECT core.audit_cutover_complete() AS complete')
+  return row?.complete === true
+}
+
+export async function cutoverAudit(tx: SqlExecutor) {
+  await tx.query("SET LOCAL lock_timeout = '250ms'")
+  await tx.query("SET LOCAL statement_timeout = '1500ms'")
+  const [row] = await tx.query('SELECT core.cutover_audit() AS switched')
+  return v.strictObject({ switched: v.boolean() }).parse(row)
 }

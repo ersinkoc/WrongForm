@@ -18,7 +18,7 @@ import { backfillPartitionEventKeys, partitionEventCursor } from './cli/partitio
 import { copySubmissionEventBatch, cutoverSubmissionEvents, partitionEventBatchLimit, prepareSubmissionEventReference, prepareSubmissionEventShadow,
   submissionEventCutoverComplete, validateSubmissionEventReference, verifySubmissionEventShadow } from './cli/partition-event-shadow.js'
 import { inspectPartitionTargets } from './cli/partition-inspect.js'
-import { copyAuditBatch, prepareAuditShadow, verifyAuditShadow } from './cli/partition-audit-shadow.js'
+import { auditCutoverComplete, copyAuditBatch, cutoverAudit, prepareAuditShadow, protectAuditShadowChildren, verifyAuditShadow } from './cli/partition-audit-shadow.js'
 import { backfillAuditEventKeys } from './cli/partition-audit-keys.js'
 import { backfillOutboxEventKeys } from './cli/partition-outbox-keys.js'
 import { copyOutboxBatch, cutoverOutbox, outboxCutoverComplete, prepareOutboxShadow, verifyOutboxShadow } from './cli/partition-outbox-shadow.js'
@@ -337,6 +337,21 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       const result = await withDatabase(driver, file,
         pool => platformDatabase(pool).withPlatform('migrations', verifyAuditShadow),
         error => installationFailure('Could not verify the audit partition copy', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('cutover-audit')
+    .describe('Switch to the verified audit partitions and maintain the previous copy')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .action(async ({ options }) => {
+      const file = connectionOptions.parse(options)['database-url-file']
+      const result = await withDatabase(driver, file, async pool => {
+        const db = platformDatabase(pool)
+        if (await db.withPlatform('migrations', auditCutoverComplete)) return { switched: false }
+        const report = await db.withPlatform('migrations', verifyAuditShadow)
+        if (!report.ready) throw new WfError('partition.audit_shadow_not_ready', 'Verify the completed audit copy before switching')
+        await db.withPlatform('migrations', protectAuditShadowChildren)
+        return db.withPlatform('migrations', cutoverAudit)
+      }, error => installationFailure('Could not switch audit partitions', error))
       stdout.write(JSON.stringify(result) + '\n')
     })
   partitions.addCommand('prepare-submissions')

@@ -1429,6 +1429,13 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Dosyalar: çekirdek denetim yazımı, migration ve PostgreSQL testi
 - Kabul kriterleri: Eski tekil kısıt varken ve kaynak olay tekilliğini özel dizin sağlarken aynı olay yalnız bir kez yazılır. Diğer yazma hataları işlemden döner. Uygulama mevcut kuruluş bağlamıyla yazmayı sürdürür.
 
+### P7-T11ge — Doğrulanan aylık denetim bölümlerini etkinleştir
+- [ ] Durum
+- Bağımlılık: P7-T11gc, P7-T11gd
+- Referans: §2.4, §2.7, 03 §12, ADR 0944
+- Dosyalar: denetim geçiş yordamı, aylık bakım ve PostgreSQL testi
+- Kabul kriterleri: Tek işlemde kısa kilitle geçilir. Kilit veya doğrulama sorunu etkin tabloyu değiştirmez. Kuruluş ve platform zincirleri ile JSONL kanıtı geçişten sonra geçerlidir. Eski özel tablo yazımları aynı işlemde alır. Aylık alt tablolar değiştirilemez.
+
 ### P7-T11h — Yanıtın bölümden bağımsız kimliğini hazırla
 - [x] Durum
 - Bağımlılık: P7-T11a, P7-T06
