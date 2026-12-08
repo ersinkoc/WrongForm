@@ -602,14 +602,14 @@ core.legal_holds (
 - Kabul kriterleri: Yönetici güncel revizyonla kuralı değiştirir. Etkinleştirme doğrulanmış alan ve hazır sağlayıcı ister. Kapsanan yerel oturumdan etkinleştirme reddedilir. Ağ ve diğer politika alanları korunur.
 
 ### P7-T05p — Genel ayarlarda kuruluş SSO kuralını yönet
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T05n, P7-T05o
 - Referans: §2.2, 07 API, ADR 0889
 - Dosyalar: kuruluş ayarı, SDK, i18n ve Chromium testleri
 - Kabul kriterleri: Yönetici kuralı ve eksik önkoşulları telefonda görür. Hazır olmayan durumda etkinleştirme kapalıdır. İş hesabı gerekiyorsa aynı kuruluşa ve ayarlara dönüş veren bağlantı görünür. Başarı güncel durumu gösterir.
 
 ### P7-T05q — Oturumda doğrulanmış ikinci faktör yöntemini sakla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T04f, P7-T05d
 - Referans: §2.2, 03 kimlik modeli, ADR 0890
 - Dosyalar: çekirdek oturum, TOTP ve passkey doğrulaması, migration ve PostgreSQL testleri
@@ -879,7 +879,7 @@ core.legal_holds (
 - Kabul kriterleri: Aynı modül iki ortamda aynı JSON çıktısını verir. Sonsuz döngü CPU sınırında kesilir. Konuk tarih, rastgele sayı, dinamik kod ve I/O API'sine erişemez. Her çağrı yeni bellek ve çalışma zamanı kullanır.
 
 ### P7-T10b — Betik kimliğini, değişmez sürümü ve yayın kilidini sakla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10a
 - Referans: §2.6, 03 §4 ve §9.1, ADR 0888
 - Dosyalar: çekirdek migration, Drizzle şeması ve PostgreSQL testi
