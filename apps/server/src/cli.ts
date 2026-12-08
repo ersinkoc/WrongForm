@@ -10,6 +10,7 @@ import type { DatabaseDriver, DatabasePool, DatabasePools } from '@wrongform/ker
 import { pluginInstallationsPage } from './api/schemas/platform-plugins.js'
 import { exportAuditProof } from './cli/audit-export.js'
 import { auditProofHead, verifyAuditProof } from './cli/audit-verify.js'
+import { createBackup } from './cli/backup/create.js'
 import { inspectPartitionTargets } from './cli/partition-inspect.js'
 import { rotateResponseKey } from './cli/response-key-rotation.js'
 import { firstPartyCorePackages } from './core-packages.js'
@@ -24,6 +25,7 @@ import { seedDemo } from './services/tenancy/demo-seed.js'
 
 const maxPasswordBytes = 4 * 1_024 + 2
 const connectionOptions = v.object({ 'database-url-file': v.string().min(1) })
+const backupOptions = connectionOptions.extend({ output: v.string().min(1) })
 const auditExportOptions = connectionOptions.extend({ tenant: v.union([tenantIdSchema, v.literal('platform')]) })
 const responseEncryptionOptions = v.object({ 'config-file': v.string().min(1), tenant: tenantIdSchema })
 const responseRotationOptions = responseEncryptionOptions.extend({
@@ -88,13 +90,13 @@ function provisioningError(error: unknown): CLIError {
   return new CLIError('Could not create the platform administrator. Check database access and migrations.', 'PLATFORM_ADMIN_FAILED')
 }
 
-async function withDatabase<T>(driver: DatabaseDriver, path: string, run: (pool: DatabasePool) => Promise<T>,
+async function withDatabase<T>(driver: DatabaseDriver, path: string, run: (pool: DatabasePool, url: string) => Promise<T>,
   describeError: (error: unknown) => CLIError): Promise<T> {
   const url = await readDatabaseUrl(path)
   let pool: DatabasePool | undefined
   try {
     pool = driver({ url, max: 1 })
-    return await run(pool)
+    return await run(pool, url)
   } catch (error) {
     throw error instanceof CLIError ? error : describeError(error)
   } finally {
@@ -274,6 +276,19 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       } catch (error) {
         throw installationFailure('Could not seal legacy sensitive responses', error)
       }
+    })
+  cli.command('backup').describe('Create an installation backup')
+    .addCommand('create')
+    .describe('Write a PostgreSQL archive and storage inventory to a new directory')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .option('--output <directory>', 'New private backup directory', { required: true })
+    .action(async ({ options }) => {
+      const parsed = backupOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('A database URL file and new backup directory are required', 'INVALID_OPTIONS')
+      const { 'database-url-file': file, output } = parsed.data
+      const result = await withDatabase(driver, file, (pool, url) => createBackup(pool, url, output),
+        error => installationFailure('Could not create an installation backup', error))
+      stdout.write(JSON.stringify(result) + '\n')
     })
   const audit = cli.command('audit').describe('Export or verify an audit chain')
   audit.addCommand('export')

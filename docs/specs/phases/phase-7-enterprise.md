@@ -118,7 +118,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 
 - **Helm chart:** `api`, `worker`, `renderer` Deployment'ları; HPA (CPU + kuyruk derinliği metriği), PDB, NetworkPolicy (renderer sadece worker'dan erişilebilir), harici Postgres ve depolama, Secret'lar, ServiceMonitor.
 - **Sıfır kesintili güncelleme politikası:** migration'lar genişlet/daralt (expand/contract) kuralına uyar: bir sürüm N, N−1 koduyla uyumlu şema bırakmalıdır. `tooling/migration-lint`: kolon silme/yeniden adlandırma, NOT NULL ekleme (varsayılansız), tip daraltma içeren migration'ları "contract" etiketi olmadan reddeder.
-- **Yedekleme:** `wrongform backup create` (pg_dump özel format + depolama nesne listesi manifest'i + sürüm bilgisi), `backup restore` (boş hedefe), `backup verify` (geçici veritabanına geri yükleyip sayım ve audit zinciri doğrulaması).
+- **Yedekleme:** `wrongform backup create` (pg_dump özel format + depolama nesne listesi manifest'i + sürüm bilgisi), `backup restore` (boş hedefe), `backup verify` (geçici veritabanına geri yükleyip sayım ve audit zinciri doğrulaması). Oluşturma komutu `wrongform backup create --database-url-file <yol> --output <yeni-dizin>` biçimindedir. Bkz. [ADR 0916](../../adr/0916-postgresql-backup-snapshot.md).
 
 ### 2.9 Güvenlik sertleştirmesi
 
@@ -1133,6 +1133,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: `apps/server/src/cli/backup/*`
 - İş: create, restore, verify komutları, dokümantasyon.
 - Kabul kriterleri: Yedekten geri yüklenen kurulumda E2E paketinin okuma testleri geçer ve audit zinciri doğrulanır.
+
+### P7-T15a — Kurulum yedeğini tutarlı PostgreSQL anlık görüntüsünden üret
+- [ ] Durum
+- Bağımlılık: P7-T08
+- Referans: §2.8, ADR 0916
+- Dosyalar: kurulum yedekleme komutu, nesne bildirimi ve PostgreSQL testi
+- Kabul kriterleri: Yedek arşivi ve depolama nesne listesi aynı anlık görüntüyü kullanır. Manifest sürüm, sayaç ve arşiv özetini içerir. İşlem mevcut dizinin üzerine yazmaz. Başarısız komut tamamlanmış bir yedek bırakmaz.
 
 ### P7-T16 — Güvenlik test paketi (çıkış kapısı)
 - [ ] Durum

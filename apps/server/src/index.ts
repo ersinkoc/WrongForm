@@ -1,3 +1,4 @@
+export { createBackup } from './cli/backup/create.js'
 export { createHttpApp } from './http/app.js'
 export type { HttpAppOptions } from './http/app.js'
 export type { HttpApp } from './http/adapter.js'
