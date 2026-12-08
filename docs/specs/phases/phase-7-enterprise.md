@@ -1235,6 +1235,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: yayımlanmış betik kilidi çözümleyicisi ve PostgreSQL testi
 - Kabul kriterleri: Aynı adın fonksiyon ve doğrulayıcısı kendi kilitli sürümünden okunur. Yanlış tür, kuruluş, sürüm veya özet kaynak vermez. Eski fonksiyon kilitleri aynı kalır.
 
+### P7-T10t — Yanıtı kilitli kuruluş doğrulayıcısıyla denetle
+- [ ] Durum
+- Bağımlılık: P7-T10s
+- Referans: §2.6, 07 API, ADR 0929 ve ADR 0930
+- Dosyalar: sunucu gönderim ve düzenleme motoru, sabit katkı yükleyicisi ve PostgreSQL testi
+- Kabul kriterleri: Sunucu yeni ve düzenlenen yanıtı özgün yayındaki kuruluş doğrulayıcısıyla denetler. Etkin sürüm değişse bile eski yayın aynı sonucu alır. Uygun olmayan değer kaydedilmez. Katkı yoksa ya da çalışmazsa yanıt değeri veya kaynak hata çıktısına girmez.
+
 ### P7-T11 — Partition geçişi
 - [ ] Durum
 - Bağımlılık: Faz 6
