@@ -1685,6 +1685,13 @@ Fiziksel replika provası `bash deploy/smoke-read-replica.sh` ile iki geçici Po
 - Dosyalar: Docker Compose ve dağıtım sınaması
 - Kabul kriterleri: İsteğe bağlı `WRONGFORM_DATABASE_READ_URL` uygulama sürecine ulaşır. Replika kapalıyken kurulum hazır olur ve yanıt kutusu birincilden çalışır. Ayar verilmediğinde varsayılan kurulum birincili kullanır.
 
+### P7-T12d — Yanıt dışa aktarımını güncel replikadan hazırla
+- [ ] Durum
+- Bağımlılık: P7-T12b
+- Referans: §2.7, Faz 3 §2.9, ADR 0963
+- Dosyalar: yanıt dışa aktarma hazırlama ve PostgreSQL sınaması
+- Kabul kriterleri: İzin, iş kaydı, anonimleştirme kontrolü ve yayın birincilde sürer. Replika kesilirse önceki geçici çıktı atılır ve birincilde yeni çıktı hazırlanır. İlerleme gerilemez. Kökeni ne olursa olsun özel depoya yalnız tamamlanmış bir çıktı yazılır.
+
 ### P7-T13 — Tenant'a özel veritabanı
 - [ ] Durum
 - Bağımlılık: P7-T12

@@ -1,5 +1,5 @@
 import { WfError } from '@wrongform/kernel'
-import type { DatabasePools, ExportRow, WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePools, ExportRow, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { storeCanonicalFile } from '../files/canonical-file.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
@@ -33,10 +33,14 @@ interface ExportRenderInput extends SelectionInput {
   readonly transform?: ExportTransformerLock
 }
 
-export function renderResponseExport(database: Pick<DatabasePools, 'withTenant'>, kernel: ExportKernel, storage: UploadStorageSelection, input: ExportRenderInput) {
+class ReplicaExportInterrupted extends Error {}
+
+export function renderResponseExport(database: Pick<DatabasePools, 'withTenant' | 'withTenantReplica'>, kernel: ExportKernel,
+  storage: UploadStorageSelection, input: ExportRenderInput) {
   const { signal, tenantId, storageKey, locale } = input
   if (input.includeFiles && input.format !== 'zip') throw new WfError('validation.export_files', 'Choose ZIP to include attachments')
-  return stageExport(signal, out => database.withTenant(tenantId, async tx => {
+  let lastReported = -1
+  async function render(tx: SqlExecutor, out: WritableStream<Uint8Array>) {
     const installations = await effectivePluginInstallations(tx, tenantId)
     const format = resolveExportFormat(kernel, installations, input.format)
     let processedCount = 0
@@ -45,7 +49,10 @@ export function renderResponseExport(database: Pick<DatabasePools, 'withTenant'>
       async onPage(count) {
         signal.throwIfAborted()
         processedCount = count
-        await input.onPage?.(count)
+        if (count > lastReported) {
+          await input.onPage?.(count)
+          lastReported = count
+        }
       },
     })
     const hooks = kernel.hooks
@@ -66,10 +73,26 @@ export function renderResponseExport(database: Pick<DatabasePools, 'withTenant'>
       ...output, ...(selection.files && { files: selection.files }), rows: countRows(), locale, options: { bom: input.bom === true },
     }, out)
     return { rowCount, processedCount, mime: format.mime, extension: format.extension }
-  }, { snapshot: true }), async ({ body, size, result }) => {
-    const sha256 = await storeCanonicalFile(storage.driver, { storageKey, size, mime: result.mime }, body)
-    if ((await storage.driver.head(storageKey))?.size !== size) throw new Error('The complete export is unavailable in private storage')
-    signal.throwIfAborted()
-    return { ...result, size, sha256 }
+  }
+
+  type Rendered = Awaited<ReturnType<typeof render>>
+  function stage(read: (run: (sql: SqlExecutor) => Promise<Rendered>) => Promise<Rendered>) {
+    return stageExport(signal, out => read(tx => render(tx, out)), async ({ body, size, result }) => {
+      const sha256 = await storeCanonicalFile(storage.driver, { storageKey, size, mime: result.mime }, body)
+      if ((await storage.driver.head(storageKey))?.size !== size) throw new Error('The complete export is unavailable in private storage')
+      signal.throwIfAborted()
+      return { ...result, size, sha256 }
+    })
+  }
+
+  const stageOnPrimary = () => stage(run => database.withTenant(tenantId, run, { snapshot: true }))
+  if (!database.withTenantReplica) return stageOnPrimary()
+  return stage(async run => {
+    const replica = await database.withTenantReplica?.(tenantId, run, { requireCurrent: true })
+    if (!replica) throw new ReplicaExportInterrupted()
+    return replica.value
+  }).catch((error: unknown) => {
+    if (error instanceof ReplicaExportInterrupted) return stageOnPrimary()
+    throw error
   })
 }

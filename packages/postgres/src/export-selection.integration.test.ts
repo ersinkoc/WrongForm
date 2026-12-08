@@ -89,15 +89,19 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exports repeatable res
     const root = await mkdtemp(join(tmpdir(), 'wrongform-export-pg-test-'))
     try {
       let snapshotOpen = false
+      let primaryReads = 0
       const measuredDatabase: Pick<DatabasePools, 'withTenant'> = {
         async withTenant(id, run, options) {
+          primaryReads++
           snapshotOpen = true
           try { return await database.withTenant(id, run, options) } finally { snapshotOpen = false }
         },
       }
       const privateStorage = createLocalStorage(root)
+      let storedFiles = 0
       const driver = { ...privateStorage, put: (...args: Parameters<typeof privateStorage.put>) => {
         expect(snapshotOpen).toBe(false)
+        storedFiles++
         return privateStorage.put(...args)
       } }
       kernel.registries.exports.register('exports-core', {
@@ -122,6 +126,38 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exports repeatable res
         size: Buffer.byteLength(csv), sha256: createHash('sha256').update(csv).digest('hex'), rowCount: 1, processedCount: 1, mime: 'text/csv', extension: 'csv',
       })
       expect(await new Response(await driver.get(options.storageKey)).text()).toBe(csv)
+
+      let replicaReads = 0
+      let interruptReplica = false
+      const replicaDatabase: Pick<DatabasePools, 'withTenant' | 'withTenantReplica'> = {
+        ...measuredDatabase,
+        async withTenantReplica(id, run, settings) {
+          expect(settings?.requireCurrent).toBe(true)
+          replicaReads++
+          snapshotOpen = true
+          try {
+            const value = await database.withTenant(id, run, { snapshot: true })
+            if (!interruptReplica) return { value }
+            await pool.query(`UPDATE core.submissions SET "values" = jsonb_set("values", '{former_title}', '"Primary title"')
+              WHERE tenant_id = $1 AND form_id = $2 AND number = 1`, [tenantId, formId])
+            return null
+          } finally { snapshotOpen = false }
+        },
+      }
+      const replicaKey = `t/${tenantId}/2026/12/${newId('fil')}`
+      await renderResponseExport(replicaDatabase, kernel, { name: 'local', driver }, { ...options, storageKey: replicaKey })
+      expect(await new Response(await driver.get(replicaKey)).text()).toBe(csv)
+      expect({ primaryReads, replicaReads, storedFiles }).toEqual({ primaryReads: 2, replicaReads: 1, storedFiles: 2 })
+
+      interruptReplica = true
+      const fallbackKey = `t/${tenantId}/2026/12/${newId('fil')}`
+      const progress: number[] = []
+      await renderResponseExport(replicaDatabase, kernel, { name: 'local', driver }, {
+        ...options, storageKey: fallbackKey, async onPage(count) { progress.push(count) },
+      })
+      expect(await new Response(await driver.get(fallbackKey)).text()).toBe('1,Primary title\r\n')
+      expect({ primaryReads, replicaReads, storedFiles }).toEqual({ primaryReads: 3, replicaReads: 2, storedFiles: 3 })
+      expect(progress).toEqual([1])
     } finally { await rm(root, { recursive: true, force: true }) }
   })
 })
