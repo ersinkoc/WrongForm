@@ -285,14 +285,14 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yalnız etkin sağlayıcı ve açık ayar için, geçerli imzalı kısa ömürlü yanıt bir kez giriş onayına çevrilir. Tarayıcıda hesap ve kuruluş gösterilir. Onaydan önce üyelik ve oturum değişmez. Onay aynı tarayıcıda bir kez kullanılır; MFA politikası uygulanır.
 
 ### P7-T02ia — SAML portal ayarını ve tek kullanımlık onay kaydını sakla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T02d, P7-T02e
 - Referans: §2.1, 03 kimlik modeli, ADR 0850
 - Dosyalar: çekirdek migration, PostgreSQL bütünleşme testi
 - Kabul kriterleri: Eski ve yeni bağlantı portal başlangıcına kapalıdır. Onay kaydı kuruluş ve sağlayıcı kapsamındadır. Aynı imzalı assertion özeti sağlayıcıya bir kez eklenir ve kayıtta claim değeri bulunmaz.
 
 ### P7-T02ib — SAML portal yanıtını protokol eklentisinde doğrula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T02a
 - Referans: §2.1, ADR 0850
 - Dosyalar: SAML sağlayıcı sözleşmesi, protokol eklentisi, imzalı yanıt testleri
@@ -1047,21 +1047,21 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Uygun yayımlanmış formun HTML politikası WebAssembly derlemeye izin verir. Betiksiz form ve yönetim belgelerinde izin yoktur. Yayın sürümü değiştiğinde form yeniden açılır.
 
 ### P7-T10m — Yanıtın sabit betiklerini PDF üretiminde kullan
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10j
 - Referans: §2.6, Faz 4 §2.1, ADR 0910
 - Dosyalar: PDF yanıt modeli, tasarlanmış belge ve kaplama, belge testi
 - Kabul kriterleri: Hesaplanan alan ve şablon aynı yayın sürümüne bağlanır. Kaynak veya çalışma hatası geçersiz PDF üretmez. Betiksiz belgeler mevcut akışı sürdürür.
 
 ### P7-T10n — Yanıt düzenleme ve seçenek isteklerinde sabit betik kullan
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10j, P7-T10k
 - Referans: §2.6, 07 API, ADR 0911
 - Dosyalar: katılımcı düzenleme sayfası ve API, seçenek çözümü, SDK ve Chromium/PostgreSQL testleri
 - Kabul kriterleri: Yalnız geçerli düzenleme bağlantısı sabit fonksiyon kaynağını açar. Düzenleme motoru ve seçenek istekleri aynı yayın kilidini kullanır. Betik hatası yanlış sonuç kaydetmez.
 
 ### P7-T10o — Taslak denetiminde kuruluşun etkin fonksiyonlarını tanı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10f, P7-T10i
 - Referans: §2.6, 07 API, ADR 0912
 - Dosyalar: kuruluş betik künyesi, taslak denetimi ve PostgreSQL testi
