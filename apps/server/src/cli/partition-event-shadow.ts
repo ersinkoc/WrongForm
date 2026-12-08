@@ -2,25 +2,45 @@ import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
 import { protectPartition } from '../jobs/partitions.js'
+import { ensurePartitionEventKeys, lockPartitionEventBatch, partitionEventCursor } from './partition-event-keys.js'
 
 const monthSchema = v.array(v.strictObject({ month: v.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/u) })).max(1_200)
 const layoutError = () => new WfError('partition.event_shadow_layout', 'The submission event layout does not match the prepared partition plan')
 
-export async function prepareSubmissionEventShadow(tx: SqlExecutor) {
+const storedState = v.strictObject({ checked: v.boolean(), lastEventId: partitionEventCursor.nullable(), complete: v.boolean() })
+export const partitionEventBatchLimit = v.number().int().min(1).max(500)
+
+async function lockSubmissionEventPlan(tx: SqlExecutor) {
   const [lock] = await tx.query("SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('wrongform:submission-event-shadow', 0)) AS acquired")
-  if (lock?.acquired !== true) throw new WfError('partition.event_shadow_busy', 'Another submission event preparation is running')
+  if (lock?.acquired !== true) throw new WfError('partition.event_shadow_busy', 'Another submission event partition operation is running')
   await tx.query("SET LOCAL lock_timeout = '500ms'")
-  const [source] = await tx.query(`SELECT oid::text AS oid FROM pg_catalog.pg_class WHERE oid = 'core.submission_events'::regclass
+}
+
+async function preparation(tx: SqlExecutor, sourceOid: string) {
+  const [row] = await tx.query(`SELECT (
+      source_oid = $1 AND shadow_oid = pg_catalog.to_regclass('core.submission_events_next')::oid::text
+      AND EXISTS (SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid = $1::oid
+        AND tgname = 'submission_event_partition_copy' AND tgenabled = 'O'
+        AND tgfoid = 'core.sync_submission_event_partition()'::regprocedure)
+    ) IS TRUE AS checked, last_event_id AS "lastEventId", copy_complete AS complete
+    FROM core.submission_event_partition_state WHERE singleton`, [sourceOid])
+  if (!row) return null
+  const state = storedState.parse(row)
+  if (!state.checked) throw layoutError()
+  return state
+}
+
+async function eventSource(tx: SqlExecutor) {
+  const [source] = await tx.query(`SELECT oid::text AS oid FROM pg_catalog.pg_class WHERE oid = pg_catalog.to_regclass('core.submission_events')
     AND relkind = 'r' AND relrowsecurity AND relforcerowsecurity`)
   if (typeof source?.oid !== 'string') throw layoutError()
-  const [state] = await tx.query(`SELECT source_oid AS "sourceOid", shadow_oid AS "shadowOid", pg_catalog.to_regclass('core.submission_events_next')::oid::text AS actual,
-    EXISTS (SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid = 'core.submission_events'::regclass
-      AND tgname = 'submission_event_partition_copy' AND tgenabled = 'O') AS copying
-    FROM core.submission_event_partition_state WHERE singleton`)
-  if (state) {
-    if (state.sourceOid !== source.oid || state.shadowOid !== state.actual || state.copying !== true) throw layoutError()
-    return { prepared: false, state: 'prepared' as const }
-  }
+  return source.oid
+}
+
+export async function prepareSubmissionEventShadow(tx: SqlExecutor) {
+  await lockSubmissionEventPlan(tx)
+  const sourceOid = await eventSource(tx)
+  if (await preparation(tx, sourceOid)) return { prepared: false, state: 'prepared' as const }
   const months = monthSchema.parse(await tx.query(`
     SELECT DISTINCT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM') AS month FROM core.submission_events
     UNION
@@ -47,11 +67,34 @@ export async function prepareSubmissionEventShadow(tx: SqlExecutor) {
   await tx.query('CREATE TABLE core.submission_events_next_other PARTITION OF core.submission_events_next DEFAULT')
   await protectPartition(tx, 'submission_events_next_other')
   await tx.query(`INSERT INTO core.submission_event_partition_state (singleton, source_oid, shadow_oid)
-    VALUES (true, $1, 'core.submission_events_next'::regclass::oid::text)`, [source.oid])
+    VALUES (true, $1, 'core.submission_events_next'::regclass::oid::text)`, [sourceOid])
   await tx.query('LOCK TABLE ONLY core.submission_events IN SHARE ROW EXCLUSIVE MODE')
   const [lockedSource] = await tx.query("SELECT pg_catalog.to_regclass('core.submission_events')::oid::text AS oid")
-  if (lockedSource?.oid !== source.oid) throw layoutError()
+  if (lockedSource?.oid !== sourceOid) throw layoutError()
   await tx.query(`CREATE TRIGGER submission_event_partition_copy AFTER INSERT OR UPDATE OR DELETE ON core.submission_events
     FOR EACH ROW EXECUTE FUNCTION core.sync_submission_event_partition()`)
   return { prepared: true, state: 'prepared' as const }
+}
+
+export async function copySubmissionEventBatch(tx: SqlExecutor, limit: number) {
+  const batchSize = partitionEventBatchLimit.parse(limit)
+  await lockSubmissionEventPlan(tx)
+  const sourceOid = await eventSource(tx)
+  const state = await preparation(tx, sourceOid)
+  if (!state) throw new WfError('partition.event_shadow_not_prepared', 'Prepare submission event partitions before copying')
+  if (state.complete) return { copied: 0, complete: true }
+
+  const ids = await lockPartitionEventBatch(tx, batchSize, state.lastEventId ?? undefined)
+  if (ids.length > 0) {
+    await ensurePartitionEventKeys(tx, ids)
+    await tx.query(`INSERT INTO core.submission_events_next (id, tenant_id, submission_id, type, actor, data, created_at)
+      SELECT id, tenant_id, submission_id, type, actor, data, created_at FROM core.submission_events
+      WHERE id = ANY($1::text[]) ORDER BY id
+      ON CONFLICT (id, created_at) DO UPDATE SET tenant_id = EXCLUDED.tenant_id, submission_id = EXCLUDED.submission_id,
+        type = EXCLUDED.type, actor = EXCLUDED.actor, data = EXCLUDED.data`, [ids])
+  }
+  const complete = ids.length < batchSize
+  await tx.query('UPDATE core.submission_event_partition_state SET last_event_id = $1, copy_complete = $2 WHERE singleton',
+    [ids.at(-1) ?? state.lastEventId, complete])
+  return { copied: ids.length, complete }
 }

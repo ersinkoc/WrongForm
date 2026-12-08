@@ -15,7 +15,7 @@ import { normalizeBackupConnection } from './cli/backup/postgres.js'
 import { restoreBackup } from './cli/backup/restore.js'
 import { verifyBackup } from './cli/backup/verify.js'
 import { backfillPartitionEventKeys, partitionEventCursor } from './cli/partition-event-keys.js'
-import { prepareSubmissionEventShadow } from './cli/partition-event-shadow.js'
+import { copySubmissionEventBatch, partitionEventBatchLimit, prepareSubmissionEventShadow } from './cli/partition-event-shadow.js'
 import { inspectPartitionTargets } from './cli/partition-inspect.js'
 import { rotateResponseKey } from './cli/response-key-rotation.js'
 import { firstPartyCorePackages } from './core-packages.js'
@@ -32,8 +32,10 @@ const maxPasswordBytes = 4 * 1_024 + 2
 const connectionOptions = v.object({ 'database-url-file': v.string().min(1) })
 const backupCreateOptions = connectionOptions.extend({ output: v.string().min(1) })
 const backupRestoreOptions = connectionOptions.extend({ input: v.string().min(1) })
-const partitionEventOptions = connectionOptions.extend({
-  limit: v.string().regex(/^[1-9][0-9]{0,2}$/u).transform(Number).refine(limit => limit <= 500).exactOptional(),
+const partitionCopyOptions = connectionOptions.extend({
+  limit: v.string().regex(/^[1-9][0-9]{0,2}$/u).transform(Number).pipe(partitionEventBatchLimit).exactOptional(),
+})
+const partitionEventOptions = partitionCopyOptions.extend({
   after: partitionEventCursor.exactOptional(),
 })
 const auditExportOptions = connectionOptions.extend({ tenant: v.union([tenantIdSchema, v.literal('platform')]) })
@@ -245,6 +247,19 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       const result = await withDatabase(driver, parsed.data['database-url-file'],
         pool => platformDatabase(pool).withPlatform('migrations', prepareSubmissionEventShadow),
         error => installationFailure('Could not prepare submission event partitions', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('copy-submission-events')
+    .describe('Copy one bounded batch from the active submission events to the prepared partitions')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .option('--limit <count>', 'Maximum events to copy, 1–500 (default 100)')
+    .action(async ({ options }) => {
+      const parsed = partitionCopyOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('A database URL file and a valid optional batch size are required', 'INVALID_OPTIONS')
+      const { 'database-url-file': file, limit = 100 } = parsed.data
+      const result = await withDatabase(driver, file,
+        pool => platformDatabase(pool).withPlatform('migrations', tx => copySubmissionEventBatch(tx, limit)),
+        error => installationFailure('Could not copy submission events to prepared partitions', error))
       stdout.write(JSON.stringify(result) + '\n')
     })
   cli.command('plugins').describe('Inspect the plugin installation inventory')
