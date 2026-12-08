@@ -9,7 +9,7 @@ import {
 import type { DatabasePool, DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import {
   assignWorkflowTask, createHttpApp, createSessionAuthenticator, createWorkflowRuntime, createWorkflowTaskDecisionRoute, createWorkflowTaskListRoute, createWorkflowStepInvocation, registerWorkflowCoreTriggers, registerWorkflowWorkRequests, startWorkflowWorkQueue,
-  createDocumentRenderJob, createLocalStorage, createWorkflowDocumentAction, createFormEmailRenderer, enqueueWorkflowInput, createRespondentEditRoutes, createWorkflowNotificationRoutes, createWorkflowReviews, createWorkflowTrackingRoute,
+  createDocumentRenderJob, createLocalStorage, createWorkflowDocumentAction, createFormEmailRenderer, enqueueWorkflowInput, createRespondentEditRoutes, createWorkflowNotificationPreferencesRoutes, createWorkflowNotificationRoutes, createWorkflowReviews, createWorkflowTrackingRoute,
   registerSubmissionCorrectionDelivery, registerWorkflowNotifications, sessionCookies, writeWorkflowResponseMetadata,
 } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
@@ -216,7 +216,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions: kernel.authorization.resolvePermissions }) },
-        routes: [...createWorkflowNotificationRoutes(kernel), createWorkflowTaskListRoute(kernel), createWorkflowTaskDecisionRoute(kernel, invoke)],
+        routes: [...createWorkflowNotificationRoutes(kernel), ...createWorkflowNotificationPreferencesRoutes(database, kernel.requests),
+          createWorkflowTaskListRoute(kernel), createWorkflowTaskDecisionRoute(kernel, invoke)],
       })
       const auth = async (id: string) => {
         const session = await sessions.issue(id, { mfaSatisfied: false })
@@ -227,6 +228,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
       const left = { cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' }
       const right = await auth(second)
       const unauthorized = await auth(other)
+      const preference = (headers: typeof left, inApp?: boolean) => app.fetch(new Request('http://127.0.0.1/api/v1/me/notification-preferences', {
+        headers, ...(inApp !== undefined && { method: 'PATCH', body: JSON.stringify({ inApp }) }),
+      }))
+      expect(await (await preference(left)).json()).toEqual({ inApp: true })
+      const disabled = await preference(right, false)
+      expect(disabled.status).toBe(200)
+      expect(await disabled.json()).toEqual({ inApp: false })
+      expect(await (await preference(left)).json()).toEqual({ inApp: true })
       const list = (headers: typeof left, filters = 'status=open') =>
         app.fetch(new Request('http://127.0.0.1/api/v1/tasks?mine=true&' + filters, { headers }))
       const complete = (headers: typeof left, id: string, decision = 'approved') =>
@@ -269,6 +278,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
             expect((await read(left)).status).toBe(204)
             expect(await (await notifications(unauthorized)).json()).toEqual({ items: [], unread: 0 })
             expect(inbox.parse(await (await notifications(left)).json()).unread).toBe(2)
+            expect(await (await notifications(right)).json()).toEqual({ items: [], unread: 0 })
+            expect(await (await preference(right)).json()).toEqual({ inApp: false })
+            expect(await (await preference(right, true)).json()).toEqual({ inApp: true })
             const parse = v.object({ items: v.array(v.object({ id: v.string(), name: v.string() })) })
             const l = parse.parse(await (await list(left)).json()).items
             const r = parse.parse(await (await list(right)).json()).items
@@ -279,6 +291,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
             expect(parse.parse(await (await list(left, 'status=open&formId=' + newId('frm'))).json()).items).toEqual([])
             expect((await list(left, 'status=unknown')).status).toBe(422)
             const index = (items: typeof l, name: string) => items.find(entry => entry.name === name)?.id ?? expect.unreachable('Expected approval task')
+            const reminderId = index(r, 'All')
+            const [reminderTarget] = await pool.query('SELECT run_id AS "runId", step_id AS "stepId" FROM core.workflow_tasks WHERE tenant_id = $1 AND id = $2',
+              [tenantId, reminderId])
+            const reminder = v.strictObject({ runId: v.string(), stepId: v.string() }).parse(reminderTarget)
+            await outbox.transaction({ tenantId, actor: { kind: 'system' }, now: new Date(), requestId: newId('req') }, tx =>
+              tx.emit('workflow.task.reminded', { ...reminder, dueAt: new Date(Date.now() + 3600_000).toISOString() }, { subject: { type: 'workflow_task', id: reminderId } }))
+            await vi.waitFor(async () => {
+              const enabled = inbox.parse(await (await notifications(right)).json())
+              expect(enabled.items.map(item => item.kind)).toEqual(['task_reminded'])
+            }, { timeout: 10_000, interval: 50 })
             expect((await complete(unauthorized, index(l, 'First'))).status).toBe(404)
             expect((await complete(left, index(l, 'All'), 'rejected')).status).toBe(422)
             const outcomes = await Promise.all(['First', 'All', 'Quorum'].map(async name => {

@@ -36,7 +36,10 @@ export const users = core.table('users', {
   status: text('status', { enum: ['active', 'disabled'] }).notNull().default('active'),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
   lastLoginAt: timestamptz('last_login_at'),
-})
+  preferences: jsonObject('preferences').notNull().default({}),
+}, table => [
+  check('users_preferences_object_check', sql`jsonb_typeof(${table.preferences}) = 'object'`),
+])
 
 export const roles = core.table('roles', {
   id: text('id').primaryKey(),

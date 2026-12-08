@@ -80,7 +80,8 @@ core.users (
   password_hash text, locale text NOT NULL DEFAULT 'en',
   is_platform_admin boolean NOT NULL DEFAULT false,
   status text NOT NULL DEFAULT 'active',   -- active|disabled
-  created_at timestamptz NOT NULL DEFAULT now(), last_login_at timestamptz
+  created_at timestamptz NOT NULL DEFAULT now(), last_login_at timestamptz,
+  preferences jsonb NOT NULL DEFAULT '{}'  -- global account settings
 )  -- RLS yok; erişim kernel identity servisi üzerinden
 core.roles (
   id text PK, tenant_id text NOT NULL, key text NOT NULL, name text NOT NULL,

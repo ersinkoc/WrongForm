@@ -45,6 +45,8 @@ export function registerWorkflowNotifications(consumers: EventConsumers): void {
             INSERT INTO core.notifications (id, tenant_id, user_id, kind, source_event_id, data, created_at)
             SELECT recipient.id, $1, recipient.user_id, $2, $3, $4::jsonb, $5::timestamptz
             FROM unnest($6::text[], $7::text[]) AS recipient(id, user_id)
+            JOIN core.tenant_member_directory member
+              ON member.tenant_id = $1 AND member.user_id = recipient.user_id AND member.workflow_in_app
             ON CONFLICT (tenant_id, user_id, source_event_id) DO NOTHING
             RETURNING tenant_id, user_id
           )

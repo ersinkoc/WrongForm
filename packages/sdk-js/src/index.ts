@@ -9,7 +9,7 @@ import type {
 } from '@wrongform/workflow-engine'
 import { workflowTrackingResponseSchema } from '@wrongform/schema'
 import type { WorkflowTrackingResponse } from '@wrongform/schema'
-export type { WorkflowNotifications, WorkflowTrackingResponse } from '@wrongform/schema'
+export type { WorkflowNotificationPreferences, WorkflowNotifications, WorkflowTrackingResponse } from '@wrongform/schema'
 export type { ResponseWorkflows, WorkflowRunTimeline, WorkflowSimulationInput, WorkflowSimulationResult,
   WorkflowStep, WorkflowStepCatalogue, WorkflowTaskDecision, WorkflowTaskFilters, WorkflowTaskList } from '@wrongform/workflow-engine'
 import type { v } from '@oxog/vld'
@@ -18,8 +18,8 @@ import { completedRespondentValidation, respondentBootstrap, respondentOptions, 
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
 import { aiFormReview, aiRuleProposal, aiTemplateProposal, aiTranslationProposal, aiUsageReportSchema, askAggregateResponseSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, checkStructural,
   digitizeJobAccepted, digitizeJobStatus, formVersionDiffSchema, migrateSchema, notificationNoticeSchema, platformAiUsageReportSchema, responseNoticeSchema } from '@wrongform/schema'
-import { workflowNotificationsSchema, submissionAnalysisPreviewRequestSchema, submissionAnalysisPreviewSchema, submissionDocumentInsightQuerySchema, submissionDocumentInsightSchema, submissionTextInsightsSchema } from '@wrongform/schema'
-import type { WorkflowNotifications, SubmissionAnalysisPreview, SubmissionAnalysisPreviewRequest, SubmissionDocumentInsight, SubmissionTextInsights } from '@wrongform/schema'
+import { workflowNotificationPreferencesSchema, workflowNotificationsSchema, submissionAnalysisPreviewRequestSchema, submissionAnalysisPreviewSchema, submissionDocumentInsightQuerySchema, submissionDocumentInsightSchema, submissionTextInsightsSchema } from '@wrongform/schema'
+import type { WorkflowNotificationPreferences, WorkflowNotifications, SubmissionAnalysisPreview, SubmissionAnalysisPreviewRequest, SubmissionDocumentInsight, SubmissionTextInsights } from '@wrongform/schema'
 import { privacyErasureScopeSchema, privacyExportLinkSchema, privacyRequestPageSchema, privacyRequestSchema } from '@wrongform/schema'
 import type { AiFormReviewRequest, AiRuleRequest, AiTemplateRequest, AiTranslationGlossary, AiTranslationRequest, AiUsageGroup, BlockFragment, CreatePrivacyRequest, FormSchema, NodeId, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
@@ -792,6 +792,10 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     hideSubmission(id: string, etag: string, signal?: AbortSignal) {
       return remove(resource('/submissions', id), etag, signal)
     },
+    workflowNotificationPreferences: (signal?: AbortSignal): Promise<WorkflowNotificationPreferences> =>
+      json(send('/me/notification-preferences', 'GET', undefined, signal), workflowNotificationPreferencesSchema),
+    setWorkflowNotificationPreferences: (preferences: WorkflowNotificationPreferences, signal?: AbortSignal): Promise<WorkflowNotificationPreferences> =>
+      json(send('/me/notification-preferences', 'PATCH', preferences, signal), workflowNotificationPreferencesSchema),
     workflowNotifications: (signal?: AbortSignal): Promise<WorkflowNotifications> =>
       json(send('/notifications', 'GET', undefined, signal), workflowNotificationsSchema),
     async markWorkflowNotificationRead(id: string, signal?: AbortSignal) {

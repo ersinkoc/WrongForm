@@ -390,6 +390,14 @@ try {
     await expect(page.getByRole('button', { name: /^Notifications\s+1$/u })).toBeVisible({ timeout: 15_000 })
     await page.getByRole('button', { name: /^Notifications/u }).click()
     await page.getByRole('link', { name: 'A workflow task was assigned to you', exact: true }).waitFor()
+    step = 'change account notification preferences'
+    const channel = page.getByRole('switch', { name: 'In-app task notifications', exact: true })
+    await expect(channel).toBeChecked()
+    await channel.click()
+    await expect(channel).not.toBeChecked()
+    await channel.click()
+    await expect(channel).toBeChecked()
+
     await page.getByRole('button', { name: 'Mark read', exact: true }).click()
     await expect.poll(async () => {
       const result = await page.request.get(new URL('/api/v1/notifications', origin).href)

@@ -540,6 +540,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: bildirim yazıcısı, realtime geçidi, bildirim menüsü ve tarayıcı testi
 - Kabul kriterleri: Atama ve okuma değişiklikleri aynı üyenin açık sekmelerini yeniler. Başka üye veya kuruluş geçiş sinyalini almaz. Bağlantı yeniden kurulduğunda menü güncellenir.
 
+### P6-T07c — Uygulama içi görev bildirimleri tercihini yönet
+- [x] Durum
+- Bağımlılık: P6-T07a, P6-T07b
+- Referans: §2.9, 07-api §4.9 ve ADR 0775
+- Dosyalar: hesap tercihi, bildirim menüsü ve yazıcısı, migration, SDK ve bütünleşme testi
+- Kabul kriterleri: Hesap sahibi uygulama içi yeni görev bildirimlerini kapatabilir ve yeniden açabilir. Önceden kaydedilen bildirimler okunabilir. Kapalı kanalda yeni bildirim oluşmaz. API anahtarı başka hesabın tercihine erişemez.
+
 ### P6-T08 — Görev kutusu
 - [ ] Durum
 - Bağımlılık: P6-T04

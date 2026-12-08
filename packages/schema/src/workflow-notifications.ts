@@ -16,3 +16,6 @@ export const workflowNotificationsSchema = v.strictObject({
   unread: v.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
 })
 export type WorkflowNotifications = v.infer<typeof workflowNotificationsSchema>
+
+export const workflowNotificationPreferencesSchema = v.strictObject({ inApp: v.boolean() })
+export type WorkflowNotificationPreferences = v.infer<typeof workflowNotificationPreferencesSchema>

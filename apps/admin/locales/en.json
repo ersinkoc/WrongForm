@@ -2187,6 +2187,7 @@
   "notifications.assigned": "A workflow task was assigned to you",
   "notifications.reminded": "Workflow task reminder",
   "notifications.reassigned": "A workflow task was transferred to you",
+  "notifications.inApp": "In-app task notifications",
   "notifications.markRead": "Mark read",
   "notifications.empty": "No notifications.",
   "workflows.retryStep": "Retry failed step",

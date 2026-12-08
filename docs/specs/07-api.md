@@ -752,6 +752,8 @@ Akış kataloğu adım ve alanlara ek olarak rol adlarını ve güncel form duru
 
 Görev listesi `status=open|completed`, `formId` ve `deadline=soon|none` alır. Varsayılan açık görevlerdir. `soon` önümüzdeki 24 saatteki son tarihleri seçer. Tamamlananda yalnız kararı veren etkin üyenin erişebildiği kaynaklar görünür. Kuruluş görünümünün `forms` seçenekleri, bu durumdaki erişilebilir görevlerden gelir. Bkz. [ADR 0769](../adr/0769-my-task-filters.md).
 
+Hesap sahibi `GET /api/v1/me/notification-preferences` ve `PATCH /api/v1/me/notification-preferences` ile `{ inApp: boolean }` uygulama bildirim tercihini okur ve değiştirir. Oturum zorunludur. Kapalı kanal sonraki görev bildirimlerini atlar. Bkz. [ADR 0775](../adr/0775-workflow-notification-preferences.md).
+
 Açık bildirim menüsü realtime bağlantısında `{ t: "watchNotifications" }` ile yenileme sinyaline abone olur. Sunucu aynı kuruluş ve etkin üyeye `{ t: "notificationsChanged" }` gönderir. Menü, veriyi mevcut yetkilendirilmiş okuma ucundan yeniden alır. Bkz. [ADR 0770](../adr/0770-live-workflow-notifications.md).
 
 Görev yanıtında kaynak form adı ve yanıt numarası yer alır. Kuruluş görev sayfası aynı listeyi form filtresiz kullanır. Kaynağa dönülen bağlantı form ve yanıt eşleşmesini denetler. Bkz. [ADR 0752](../adr/0752-workflow-task-inbox.md).

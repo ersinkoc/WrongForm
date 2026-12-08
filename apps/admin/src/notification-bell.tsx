@@ -1,5 +1,5 @@
 import { parseNotificationNotice } from '@wrongform/sdk'
-import { Badge, Button, Popover } from '@wrongform/ui'
+import { Badge, Button, Field, Popover, Switch } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
 import { RequestError, useAction, useApi, useResource } from './api.js'
 import { useMessages } from './i18n.js'
@@ -11,6 +11,26 @@ const labels = {
   task_reminded: 'notifications.reminded',
   task_reassigned: 'notifications.reassigned',
 } as const
+
+function NotificationPreferences() {
+  const { t } = useMessages()
+  const client = useApi()
+  const [record, reload] = useResource(useCallback((signal: AbortSignal) =>
+    client.workflowNotificationPreferences(signal), [client]), { keepPrevious: true })
+  const action = useAction()
+  if (record.kind === 'loading') return null
+  return <section className="grid gap-2 border-t border-(--wf-color-border) pt-3">
+    {record.kind === 'ready' ? <Field label={t('notifications.inApp')}>{control => <Switch {...control}
+      checked={record.value.inApp} disabled={action.busy} onCheckedChange={inApp => void action.run(async () => {
+        await client.setWorkflowNotificationPreferences({ inApp })
+        reload()
+      })} />}</Field> : <>
+      <RequestError error={record.error} />
+      <Button variant="secondary" className="justify-self-start" onClick={reload}>{t('app.retry')}</Button>
+    </>}
+    <RequestError error={action.error} />
+  </section>
+}
 
 export function NotificationBell() {
   const { t, locale } = useMessages()
@@ -51,6 +71,7 @@ export function NotificationBell() {
         </li>)}
       </ul> : <p className="text-sm text-(--wf-color-muted)">{t('notifications.empty')}</p>)}
       <RequestError error={action.error} />
+      <NotificationPreferences />
     </Popover.Content>
   </Popover.Root>
 }
