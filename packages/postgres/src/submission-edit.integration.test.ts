@@ -2,6 +2,7 @@ import { v } from '@oxog/vld'
 import { createIdentitySessions, createOpaqueToken, createRateLimiter, digestOpaqueToken, createWrongformKernel, emptySchema, newId, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
 import { createHttpApp, createProtectedResponseValues, createRespondentEditRoutes, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute,
   identifyAccessLink, startRespondentSession } from '@wrongform/server'
+import fc from 'fast-check'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -82,7 +83,7 @@ runInPostgres('revalidates edited values against their original publication and 
           createSubmissionEditContextRoute(kernel, protection), createSubmissionEditOptionsRoute(kernel, protection),
           ...createRespondentEditRoutes(database, kernel, undefined, undefined, protection)] })
       const path = `https://forms.example.test/api/v1/submissions/${id}`
-      const read = () => app.fetch(new Request(path, { headers: { cookie } }))
+      const read = (limit?: number) => app.fetch(new Request(limit === undefined ? path : `${path}?limit=${limit}`, { headers: { cookie } }))
       const readContext = () => app.fetch(new Request(path + '/edit-context', { headers: { cookie } }))
       const patch = (tag: string, values: object, status = 'in_review') => app.fetch(new Request(path, {
         method: 'PATCH', headers: { 'content-type': 'application/json', 'if-match': tag, cookie, 'x-wf-csrf': csrfToken },
@@ -211,13 +212,13 @@ runInPostgres('revalidates edited values against their original publication and 
         method: 'POST', headers: { 'content-type': 'application/json', 'if-match': sealedTag, cookie, 'x-wf-csrf': csrfToken },
         body: JSON.stringify({ path: ['original'], q: '', values: {} }),
       }))
-      const verifyMasked = async () => {
-        const detail = await read()
+      const verifyMasked = async (limit?: number, candidate = 'forbidden') => {
+        const detail = await read(limit)
         const content = await detail.text()
         expect(detail.status).toBe(200)
         expect(JSON.parse(content)).toMatchObject({ sensitiveValuesHidden: true, values: { locked: 'Original lock' } })
         expect(content).not.toContain('private respondent')
-        for (const result of await Promise.all([readContext(), sealedChoices(), patch(sealedTag, { secret: 'forbidden' })])) {
+        for (const result of await Promise.all([readContext(), sealedChoices(), patch(sealedTag, { original: candidate, secret: candidate })])) {
           expect(result.status).toBe(403)
           expect(await result.text()).not.toContain('private respondent')
         }
@@ -229,7 +230,8 @@ runInPostgres('revalidates edited values against their original publication and 
       expect(authorized.status).toBe(200)
       expect(await authorized.json()).toMatchObject({ values: { secret: 'private respondent' } })
       await pool.query(`UPDATE core.workspace_grants SET workspace_id = $3 WHERE tenant_id = $1 AND id = $2`, [tenantId, sensitiveGrant, sibling])
-      await verifyMasked()
+      await fc.assert(fc.asyncProperty(fc.integer({ min: 1, max: 30 }), fc.string({ minLength: 1, maxLength: 120 }), verifyMasked),
+        { numRuns: 20, seed: 706 })
       const tagged = await app.fetch(new Request(path, {
         method: 'PATCH', headers: { 'content-type': 'application/json', 'if-match': sealedTag, cookie, 'x-wf-csrf': csrfToken },
         body: JSON.stringify({ tags: ['sealed'] }),
