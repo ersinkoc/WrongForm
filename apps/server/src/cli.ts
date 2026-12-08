@@ -15,7 +15,7 @@ import { normalizeBackupConnection } from './cli/backup/postgres.js'
 import { restoreBackup } from './cli/backup/restore.js'
 import { verifyBackup } from './cli/backup/verify.js'
 import { backfillPartitionEventKeys, partitionEventCursor } from './cli/partition-event-keys.js'
-import { copySubmissionEventBatch, partitionEventBatchLimit, prepareSubmissionEventShadow, verifySubmissionEventShadow } from './cli/partition-event-shadow.js'
+import { copySubmissionEventBatch, partitionEventBatchLimit, prepareSubmissionEventReference, prepareSubmissionEventShadow, validateSubmissionEventReference, verifySubmissionEventShadow } from './cli/partition-event-shadow.js'
 import { inspectPartitionTargets } from './cli/partition-inspect.js'
 import { rotateResponseKey } from './cli/response-key-rotation.js'
 import { firstPartyCorePackages } from './core-packages.js'
@@ -271,6 +271,20 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       const result = await withDatabase(driver, parsed.data['database-url-file'],
         pool => platformDatabase(pool).withPlatform('migrations', verifySubmissionEventShadow),
         error => installationFailure('Could not verify the submission event copy', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('validate-submission-event-reference')
+    .describe('Install and validate the submission reference on the prepared partitions')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .action(async ({ options }) => {
+      const parsed = connectionOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('A database URL file is required', 'INVALID_OPTIONS')
+      const result = await withDatabase(driver, parsed.data['database-url-file'], async pool => {
+        const database = platformDatabase(pool)
+        const added = await database.withPlatform('migrations', prepareSubmissionEventReference)
+        await database.withPlatform('migrations', validateSubmissionEventReference)
+        return { added, validated: true }
+      }, error => installationFailure('Could not validate the submission event reference', error))
       stdout.write(JSON.stringify(result) + '\n')
     })
   cli.command('plugins').describe('Inspect the plugin installation inventory')

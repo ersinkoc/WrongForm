@@ -63,6 +63,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills event identi
       expect(await keys()).toEqual([{ id: legacy }])
       const copy = (...options: string[]) => runInstallationCli(['partitions', 'copy-submission-events', '--database-url-file', file, ...options])
       const verify = () => runInstallationCli(['partitions', 'verify-submission-events', '--database-url-file', file])
+      const reference = () => runInstallationCli(['partitions', 'validate-submission-event-reference', '--database-url-file', file])
       expect((await copy()).code).not.toBe(0)
       const oldId = newId('evt')
       await database.withPlatform('migrations', async tx => {
@@ -126,6 +127,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills event identi
       const incomplete = await verify()
       expect(incomplete.code, incomplete.stderr).toBe(0)
       expect(JSON.parse(incomplete.stdout)).toMatchObject({ copyComplete: false, ready: false })
+      expect((await reference()).code).not.toBe(0)
       await database.withPlatform('migrations', tx => tx.query(
         'UPDATE core.submission_events SET data = $3::jsonb WHERE tenant_id = $1 AND id = $2', [tenantId, firstPending, { detail: 'Updated between batches' }]))
       const rest = await copy()
@@ -149,6 +151,31 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills event identi
         expect(result.code, result.stderr).toBe(0)
         expect(JSON.parse(result.stdout)).toEqual(ready)
       })
+      const foreign = newId('tnt')
+      await pool.query(`INSERT INTO core.tenants (id, slug, name, plan_id, status) VALUES ($1,'other-event-reference','Other','realtime-test','active')`, [foreign])
+      const orphan = newId('evt')
+      const orphanWrite = () => database.withPlatform('migrations', tx => tx.query(`
+        INSERT INTO core.submission_events_next (id, tenant_id, submission_id, type, actor)
+        VALUES ($1,$2,$3,'fixture.foreign','{}')`, [orphan, foreign, submissionId]))
+      const referenceState = () => pool.query(`SELECT convalidated AS validated FROM pg_catalog.pg_constraint
+        WHERE conrelid = 'core.submission_events_next'::regclass AND conname = 'submission_events_next_submission_fkey'`)
+      await database.withPlatform('migrations', async tx => {
+        await tx.query('LOCK TABLE ONLY core.submissions IN ROW EXCLUSIVE MODE')
+        expect((await reference()).code).not.toBe(0)
+      })
+      expect(await referenceState()).toEqual([])
+      await orphanWrite()
+      expect((await reference()).code).not.toBe(0)
+      expect(await referenceState()).toEqual([{ validated: false }])
+      await database.withPlatform('migrations', tx => tx.query('DELETE FROM core.submission_events_next WHERE tenant_id = $1 AND id = $2', [foreign, orphan]))
+      const verified = await reference()
+      expect(verified.code, verified.stderr).toBe(0)
+      expect(JSON.parse(verified.stdout)).toEqual({ added: false, validated: true })
+      expect(await referenceState()).toEqual([{ validated: true }])
+      await expect(orphanWrite()).rejects.toMatchObject({ code: '23503' })
+      const repeatedReference = await reference()
+      expect(repeatedReference.code, repeatedReference.stderr).toBe(0)
+      expect(JSON.parse(repeatedReference.stdout)).toEqual({ added: false, validated: true })
       const discrepancy = 'Private synthetic discrepancy'
       await database.withPlatform('migrations', tx => tx.query(
         'UPDATE core.submission_events_next SET data = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, legacy, { detail: discrepancy }]))

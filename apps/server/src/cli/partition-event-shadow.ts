@@ -134,3 +134,45 @@ export async function verifySubmissionEventShadow(tx: SqlExecutor) {
     && Object.values(events).every(count => count === '0') && Object.values(identities).every(count => count === '0')
   return { copyComplete: state.complete, events, identities, defaultPartitionRows, ready }
 }
+
+async function requireCompletedEventCopy(tx: SqlExecutor) {
+  const state = await preparation(tx, await eventSource(tx))
+  if (!state?.complete) throw new WfError('partition.event_shadow_incomplete', 'Copy the submission event history before validating its reference')
+}
+
+async function shadowResponseReference(tx: SqlExecutor) {
+  const [row] = await tx.query(`SELECT convalidated AS validated,
+    confrelid = 'core.submissions'::regclass AND contype = 'f' AND NOT condeferrable
+      AND confupdtype = 'a' AND confdeltype = 'a' AND confmatchtype = 's'
+      AND ARRAY(SELECT attribute.attname FROM unnest(conkey) WITH ORDINALITY AS key(number, position)
+        JOIN pg_catalog.pg_attribute attribute ON attribute.attrelid = conrelid AND attribute.attnum = key.number ORDER BY key.position)
+        = ARRAY['tenant_id', 'submission_id']::name[]
+      AND ARRAY(SELECT attribute.attname FROM unnest(confkey) WITH ORDINALITY AS key(number, position)
+        JOIN pg_catalog.pg_attribute attribute ON attribute.attrelid = confrelid AND attribute.attnum = key.number ORDER BY key.position)
+        = ARRAY['tenant_id', 'id']::name[] AS matches
+    FROM pg_catalog.pg_constraint WHERE conrelid = 'core.submission_events_next'::regclass
+      AND conname = 'submission_events_next_submission_fkey'`)
+  if (!row) return null
+  if (row.matches !== true || typeof row.validated !== 'boolean') throw layoutError()
+  return { validated: row.validated }
+}
+
+export async function prepareSubmissionEventReference(tx: SqlExecutor) {
+  await lockSubmissionEventPlan(tx)
+  await tx.query("SET LOCAL statement_timeout = '2s'")
+  await requireCompletedEventCopy(tx)
+  if (await shadowResponseReference(tx)) return false
+  await tx.query(`ALTER TABLE core.submission_events_next ADD CONSTRAINT submission_events_next_submission_fkey
+    FOREIGN KEY (tenant_id, submission_id) REFERENCES core.submissions (tenant_id, id) NOT VALID`)
+  return true
+}
+
+export async function validateSubmissionEventReference(tx: SqlExecutor) {
+  await lockSubmissionEventPlan(tx)
+  await tx.query("SET LOCAL statement_timeout = '5min'")
+  await requireCompletedEventCopy(tx)
+  const reference = await shadowResponseReference(tx)
+  if (!reference) throw layoutError()
+  if (reference.validated) return
+  await tx.query('ALTER TABLE core.submission_events_next VALIDATE CONSTRAINT submission_events_next_submission_fkey')
+}
