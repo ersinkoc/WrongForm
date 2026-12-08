@@ -8,6 +8,13 @@ export const setupStatusSchema = v.strictObject({
   smtpSetupAvailable: v.boolean().exactOptional(),
 })
 
+export const runtimeScriptSourceSchema = v.strictObject({ name: v.string().regex(/^[a-z][a-z0-9_]{0,62}$/u), source: v.string() })
+export const draftPreviewFunctionsSchema = v.strictObject({
+  rev: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER), scripts: v.array(runtimeScriptSourceSchema),
+})
+
+export type DraftPreviewFunctions = v.infer<typeof draftPreviewFunctionsSchema>
+
 const strings = v.array(v.string())
 export const tenantApiKeyPolicySchema = v.strictObject({ maxDays: v.number().int().positive().max(36_500).nullable() })
 export type TenantApiKeyPolicy = v.infer<typeof tenantApiKeyPolicySchema>

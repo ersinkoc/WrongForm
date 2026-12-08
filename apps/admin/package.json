@@ -20,6 +20,7 @@
     "@wrongform/plugin-sdk": "workspace:*",
     "@wrongform/renderer": "workspace:*",
     "@wrongform/sdk": "workspace:*",
+    "@wrongform/script-sandbox": "workspace:*",
     "@wrongform/ui": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1"

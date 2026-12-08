@@ -1,5 +1,7 @@
 export { Builder } from './builder.js'
 export type { BuilderProps } from './builder.js'
+export { PreviewFlow } from './preview-flow.js'
+export { createPreviewUploads } from './preview-uploads.js'
 export { MediaPicker } from './media-picker.js'
 export type { BuilderMediaLibrary } from './media-picker.js'
 export { createHttpBuilderTransport, createWebSocketBuilderTransport, parseBuilderField, parseBuilderValidator, previewScenarioScope, previewScenarios, resolveNodeVersion } from '@wrongform/builder-core'

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
@@ -3323,6 +3324,71 @@ async function checkBulkSharing(page: Page, origin: string) {
   await browserExpect(dialog.getByText('third@example.test')).toBeVisible()
 }
 
+async function checkFullPreview(page: Page, pool: DatabasePool, origin: string, tenantId: string, formId: string, mode: 'production' | 'vite') {
+  const builder = `/admin/forms/${formId}/builder`
+  const preview = builder + '/preview'
+  const sandboxRequests: string[] = []
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.endsWith('.wasm')) sandboxRequests.push(request.url())
+  })
+  const open = async () => {
+    await page.goto(origin + builder)
+    await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+    const link = page.getByRole('link', { name: 'Open full preview', exact: true })
+    await browserExpect(link).toHaveAttribute('href', preview)
+    const [document] = await Promise.all([page.waitForNavigation(), link.click()])
+    expect(new URL(page.url()).pathname).toBe(preview)
+    return document?.headers()['content-security-policy']
+  }
+  const plain = await open()
+  await browserExpect(page.getByRole('heading', { name: 'Realtime form', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Test submission', exact: true }).click()
+  await browserExpect(page.getByText('Test submission passed.', { exact: true })).toBeVisible()
+  expect(sandboxRequests).toEqual([])
+  if (mode === 'production') expect(plain).not.toContain('wasm-unsafe-eval')
+
+  await page.routeWebSocket('**/api/v1/realtime', socket => socket.close())
+  const ops = '**/api/v1/forms/' + formId + '/ops'
+  let releaseSave = () => {}
+  const holdSave = new Promise<void>(resolve => { releaseSave = resolve })
+  await page.route(ops, async route => {
+    if (route.request().method() === 'POST') await holdSave
+    await route.continue()
+  })
+  try {
+    await page.goto(origin + builder)
+    await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
+    await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+    await browserExpect(page.getByRole('button', { name: 'Open full preview', exact: true })).toBeDisabled()
+    releaseSave()
+    await browserExpect(page.getByRole('link', { name: 'Open full preview', exact: true })).toBeVisible()
+  } finally {
+    releaseSave()
+    await page.unroute(ops)
+  }
+
+  const scriptId = newId('tsc')
+  const source = 'export default function (args) { return args[0] + args[1] === 42 }'
+  await pool.query(`INSERT INTO core.tenant_scripts (id, tenant_id, kind, name, created_by)
+    SELECT $3, tenant_id, 'function', 'preview_visible', created_by FROM core.forms WHERE tenant_id = $1 AND id = $2`,
+  [tenantId, formId, scriptId])
+  await pool.query(`INSERT INTO core.tenant_script_versions (tenant_id, script_id, version, source, source_hash, created_by)
+    SELECT tenant_id, id, 1, $3, $4, created_by FROM core.tenant_scripts WHERE tenant_id = $1 AND id = $2`,
+  [tenantId, scriptId, source, createHash('sha256').update(source).digest('hex')])
+  await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, scriptId])
+  const blank = emptySchema('en')
+  await pool.query('UPDATE core.forms SET draft_schema = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, {
+    ...blank, pages: blank.pages.map(item => ({ ...item, title: { en: 'Script enabled this page' }, visible: 'tenant.preview_visible(20, 22) == true' })),
+  }])
+  const scripted = await open()
+  if (mode === 'production') expect(scripted).toContain("'wasm-unsafe-eval'")
+  await browserExpect(page.getByRole('heading', { name: 'Script enabled this page', exact: true })).toBeVisible()
+  expect(sandboxRequests.length).toBeGreaterThan(0)
+  await page.getByRole('button', { name: 'Test submission', exact: true }).click()
+  await browserExpect(page.getByText('Test submission passed.', { exact: true })).toBeVisible()
+  expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1 AND form_id = $2', [tenantId, formId])).toEqual([])
+}
+
 const editorCases = [
   ['production', 'editor load recovery'],
   ['production', 'print layout'], ['production', 'print raster'],
@@ -3367,6 +3433,7 @@ const editorCases = [
   ['production', 'pdf digitization'], ['vite', 'pdf digitization'],
   ['production', 'scan digitization'], ['vite', 'scan digitization'],
   ['production', 'docx digitization'], ['vite', 'docx digitization'],
+  ['production', 'full preview'], ['vite', 'full preview'],
 ] as const
 
 const partition = process.env.WRONGFORM_DB_EDITOR_PARTITION
@@ -3473,6 +3540,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           } catch (error) {
             const state = await page.locator('body').innerText({ timeout: 3000 })
             throw new Error([new URL(page.url()).pathname, state, ...errors, ...startupFailures].join('\n'), { cause: error })
+          }
+          if (scenario === 'full preview') {
+            await checkFullPreview(page, pool, origin, tenantId, formId, mode)
+            expect(errors).toEqual([])
+            return
           }
           if (scenario === 'bulk sharing') {
             await checkBulkSharing(page, origin)

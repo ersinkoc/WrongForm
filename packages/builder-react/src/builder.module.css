@@ -301,6 +301,8 @@
   .resizeHandle { display: inline-flex; }
 }
 .previewTools { align-items: center; }
+.fullPreviewLink { padding: .5rem .75rem; border-radius: .55rem; font-size: .875rem; font-weight: 600; }
+.fullPreviewLink:hover { background: var(--editor-raised); }
 .previewPaper { transition: max-inline-size 180ms ease-out; }
 .flowStep { color: var(--wf-color-muted); font-size: .85rem; font-weight: 600; }
 .flowActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .55rem; margin-block-start: .5rem; }

@@ -33,8 +33,8 @@ import { legalHoldDetail, legalHoldPage, legalHoldSummary } from './legal-holds.
 import type { CreateLegalHold, LegalHold, LegalHoldDetail, LegalHoldPage, LegalHoldStatus } from './legal-holds.js'
 export { legalHoldSubjectId } from './legal-holds.js'
 export type { CreateLegalHold, LegalHold, LegalHoldDetail, LegalHoldPage, LegalHoldStatus, LegalHoldSubject } from './legal-holds.js'
-import { tenantSessionIdlePolicy, tenantSessionPolicy } from './schemas.js'
-import type { TenantSessionIdlePolicy, TenantSessionPolicy } from './schemas.js'
+import { draftPreviewFunctionsSchema, tenantSessionIdlePolicy, tenantSessionPolicy } from './schemas.js'
+import type { DraftPreviewFunctions, TenantSessionIdlePolicy, TenantSessionPolicy } from './schemas.js'
 export type { TenantSessionIdlePolicy, TenantSessionPolicy } from './schemas.js'
 import { tenantMfaPolicy, tenantMfaRoleOptions } from './tenant-mfa.js'
 import type { TenantMfaInput, TenantMfaPolicy } from './tenant-mfa.js'
@@ -593,6 +593,18 @@ function createLegalHoldClient(send: ReturnType<typeof createWrongformRequest>) 
   }
 }
 
+function createDraftPreviewClient(send: ReturnType<typeof createWrongformRequest>) {
+  const formPath = (id: string) => '/forms/' + encodeURIComponent(id)
+  return {
+    draftPreviewFunctions: (formId: string, rev: number, signal?: AbortSignal): Promise<DraftPreviewFunctions> =>
+      json(send(`${formPath(formId)}/draft/preview-functions?rev=${rev}`, 'GET', undefined, signal), draftPreviewFunctionsSchema),
+    async draftPrintPreview(formId: string, input: import('@wrongform/schema/inbox').DraftPrintPreviewInput, signal?: AbortSignal) {
+      const { draftPrintPreviewResult } = await import('@wrongform/schema/inbox')
+      return json(send(`${formPath(formId)}/draft/print-preview`, 'POST', input, signal), draftPrintPreviewResult)
+    },
+  }
+}
+
 function createManagementClient(options: WrongformClientOptions, send: ReturnType<typeof createWrongformRequest>) {
 
   function create<T>(path: string, schema: v.Schema<T, unknown, unknown>, input: object, key?: string, signal?: AbortSignal) {
@@ -795,10 +807,6 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
     async responseExports(formId: string, cursor?: string | null, signal?: AbortSignal) {
       const { responseExportsPageSchema } = await import('@wrongform/schema/inbox')
       return json(send(withCursor(formExports(formId), cursor), 'GET', undefined, signal), responseExportsPageSchema)
-    },
-    async draftPrintPreview(formId: string, input: import('@wrongform/schema/inbox').DraftPrintPreviewInput, signal?: AbortSignal) {
-      const { draftPrintPreviewResult } = await import('@wrongform/schema/inbox')
-      return json(send(`${resource('/forms', formId)}/draft/print-preview`, 'POST', input, signal), draftPrintPreviewResult)
     },
     async draftPrintTemplates(formId: string, cursor?: string | null, signal?: AbortSignal) {
       const { draftPrintTemplatesPage } = await import('@wrongform/schema/inbox')
@@ -1335,9 +1343,9 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
   }
 }
 
-export type WrongformClient = ReturnType<typeof createManagementClient> & ReturnType<typeof createPasskeyClient> & ReturnType<typeof createOidcManagementClient> & ReturnType<typeof createSamlManagementClient> & ReturnType<typeof createScimManagementClient> & ReturnType<typeof createTenantSecuritySettingsClient> & ReturnType<typeof createTenantScriptClient> & ReturnType<typeof createLegalHoldClient>
+export type WrongformClient = ReturnType<typeof createManagementClient> & ReturnType<typeof createPasskeyClient> & ReturnType<typeof createOidcManagementClient> & ReturnType<typeof createSamlManagementClient> & ReturnType<typeof createScimManagementClient> & ReturnType<typeof createTenantSecuritySettingsClient> & ReturnType<typeof createTenantScriptClient> & ReturnType<typeof createLegalHoldClient> & ReturnType<typeof createDraftPreviewClient>
 
 export function createWrongformClient(options: WrongformClientOptions = {}): WrongformClient {
   const send = createWrongformRequest(options)
-  return Object.assign(createManagementClient(options, send), createPasskeyClient(send), createOidcManagementClient(send), createSamlManagementClient(send), createScimManagementClient(send), createTenantSecuritySettingsClient(send), createTenantScriptClient(send), createLegalHoldClient(send))
+  return Object.assign(createManagementClient(options, send), createPasskeyClient(send), createOidcManagementClient(send), createSamlManagementClient(send), createScimManagementClient(send), createTenantSecuritySettingsClient(send), createTenantScriptClient(send), createLegalHoldClient(send), createDraftPreviewClient(send))
 }

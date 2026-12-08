@@ -12,7 +12,7 @@ import { ApiProvider, hasPermission, RequestError, TenantScope, useApi, useResou
 import { AppShell, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
-import { accountSecurityPath, afterLogin, datasetsPath, domainsPath, formBuilderPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formsPath, formWorkflowsPattern, homePath, Link, loginPath, matchPath, myTasksPath, navigate, platformHomePath, renewalSignIn, scriptsPath, setupPath, themesPath, useRoute, verificationSignIn, webhooksPath, workAccountTenant } from './router.js'
+import { accountSecurityPath, afterLogin, datasetsPath, domainsPath, formBuilderPattern, formBuilderPreviewPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formsPath, formWorkflowsPattern, homePath, Link, loginPath, matchPath, myTasksPath, navigate, platformHomePath, renewalSignIn, scriptsPath, setupPath, themesPath, useRoute, verificationSignIn, webhooksPath, workAccountTenant } from './router.js'
 import { PageHeading } from './page-heading.js'
 import { EditorLoading } from './pages/forms/editor-loading.js'
 import { EditorBoundary, editorStep } from './pages/forms/editor-recovery.js'
@@ -28,6 +28,7 @@ const FormDocuments = lazy(() => import('./pages/forms/documents/designer.js'))
 const MyTasks = lazy(() => import('./pages/inbox/my-tasks.js'))
 const FormInbox = lazy(() => import('./pages/inbox/list.js'))
 const FormBuilder = lazy(() => editorStep('files', import('./pages/forms/builder.js')))
+const FormBuilderPreview = lazy(() => import('./pages/forms/builder-preview.js'))
 const Setup = lazy(() => import('./pages/setup/setup.js'))
 const Invitation = lazy(() => import('./pages/auth/invitation.js'))
 const Security = lazy(() => import('./pages/auth/totp.js'))
@@ -72,6 +73,8 @@ const pages: readonly ProtectedPage[] = [
     permission: 'workflows:manage', allowWorkspace: true, navigation: false },
   { path: formDocumentsPattern, label: 'navigation.forms', icon: FileIcon, component: FormDocuments,
     permission: 'documents:manage', allowWorkspace: true, navigation: false, fullscreen: true },
+  { path: formBuilderPreviewPattern, label: 'builder.preview', icon: FileIcon, component: FormBuilderPreview,
+    permission: 'forms:edit', allowWorkspace: true, navigation: false, fullscreen: true },
   { path: formBuilderPattern, label: 'navigation.forms', icon: FileIcon, component: FormBuilder, permission: 'forms:read', allowWorkspace: true, navigation: false, fullscreen: true },
   { path: '/admin/settings/general', label: 'navigation.general', component: Organization, group: 'organization', icon: BuildingIcon, permission: 'tenant:read' },
   { path: '/admin/settings/notifications', label: 'navigation.notifications', component: Notifications, group: 'organization', icon: MailIcon, permission: 'plugins:manage' },

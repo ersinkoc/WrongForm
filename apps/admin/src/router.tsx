@@ -24,6 +24,7 @@ export const formInboxPattern = `${formDetailsPattern}/submissions`
 export const formDocumentsPattern = `${formDetailsPattern}/documents`
 export const formWorkflowsPattern = `${formDetailsPattern}/workflows`
 export const formBuilderPattern = `${formDetailsPattern}/builder`
+export const formBuilderPreviewPattern = `${formBuilderPattern}/preview`
 export function formDetailsPath(formId: string) { return `${formsPath}/${encodeURIComponent(formId)}` }
 export function formSharePath(formId: string) { return `${formDetailsPath(formId)}?share=1` }
 export function formInboxPath(formId: string) { return `${formDetailsPath(formId)}/submissions` }
@@ -34,6 +35,7 @@ export function formExportPath(formId: string, exportId: string) { return formIn
 export function formDocumentsPath(formId: string) { return `${formDetailsPath(formId)}/documents` }
 export function formWorkflowsPath(formId: string) { return `${formDetailsPath(formId)}/workflows` }
 export function formBuilderPath(formId: string) { return `${formDetailsPath(formId)}/builder` }
+export function formBuilderPreviewPath(formId: string) { return `${formBuilderPath(formId)}/preview` }
 export const platformHomePath = '/admin/platform'
 export const setupPath = '/admin/setup'
 

@@ -37,6 +37,7 @@ import type { BuilderMediaLibrary } from './media-picker.js'
 import { PageSettings } from './page-settings.js'
 import { PageStrip } from './page-strip.js'
 import { PreviewFlow } from './preview-flow.js'
+import { createPreviewUploads } from './preview-uploads.js'
 import { PreviewScenarios } from './preview-scenarios.js'
 import { PreviewVisibility } from './preview-visibility.js'
 import { Publication } from './publication.js'
@@ -82,21 +83,9 @@ export interface BuilderProps {
   readonly loadPrintPreview?: LoadDraftPrintPreview
   readonly loadPrintTemplates?: LoadPrintTemplates
   readonly printDesignerHref?: string
+  readonly draftPreviewHref?: string
 }
 
-function createPreviewUploads(): FormViewProps['uploads'] {
-  const images = new Map<string, Blob>()
-  return {
-    async upload(file, options) {
-      options?.signal?.throwIfAborted()
-      const fileId = `preview-${crypto.randomUUID()}`
-      if (options?.retainLocalPreview) images.set(fileId, file)
-      return { fileId, name: file.name, size: file.size, mime: file.type || 'application/octet-stream' }
-    },
-    localPreview: id => images.get(id),
-    discardLocalPreview: id => { images.delete(id) },
-  }
-}
 const noData = async () => []
 const compactQuery = '(max-width: 62rem)'
 const dockedPanel = 'sticky top-(--editor-toolbar-height) h-[calc(100dvh-var(--editor-toolbar-height))] self-start overflow-auto overscroll-contain [scrollbar-width:thin]'
@@ -127,7 +116,7 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
   })
 }
 
-export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, media, loadNotificationDirectory, loadDatasets, loadSuggestions, requestAiFormReview, scenarioScope, canEdit, requestAiTranslations, requestAiRule, requestAiEdit, requestAiChat, loadAiConversation, aiConversations, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview, loadPrintPreview, loadPrintTemplates, printDesignerHref }: BuilderProps) {
+export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, media, loadNotificationDirectory, loadDatasets, loadSuggestions, requestAiFormReview, scenarioScope, canEdit, requestAiTranslations, requestAiRule, requestAiEdit, requestAiChat, loadAiConversation, aiConversations, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview, loadPrintPreview, loadPrintTemplates, printDesignerHref, draftPreviewHref }: BuilderProps) {
   const [notice, setNotice] = useState<'rejected' | 'history' | null>(null)
   const [failure, setFailure] = useState<TransportFailure | null>(null)
   const [publishedDuringSession, setPublishedDuringSession] = useState(false)
@@ -812,6 +801,9 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
             {engine && schema.pages.some(item => item.children.length > 0) && <PreviewVisibility schema={schema} engine={engine}
               registry={fieldRegistry} selected={selected?.id} t={t} />}
             <Button variant="ghost" onClick={() => restartPreview()}>{t('builder.resetPreview')}</Button>
+            {draftPreviewHref && (draftBlocked
+              ? <Button variant="secondary" disabled>{t('builder.openFullPreview')}</Button>
+              : <a className={styles.fullPreviewLink} href={draftPreviewHref}>{t('builder.openFullPreview')}</a>)}
           </div>
           <div className={styles.paper + ' ' + styles.previewPaper} style={{ maxInlineSize: previewWidths[previewWidth] }}>
             {!engine && <p role="alert">{t('builder.previewFailed')}</p>}

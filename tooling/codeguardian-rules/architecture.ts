@@ -113,7 +113,8 @@ function importViolation(root: string, file: string, specifier: string, typeOnly
   if (group === 'apps' && dependency.startsWith('@wrongform/')) {
     if (name === 'server' && specifier === '@wrongform/renderer/print') return
     if (specifier === '@wrongform/script-sandbox' && file.startsWith('apps/server/src/services/scripts/')) return
-    if (specifier === '@wrongform/script-sandbox' && file === 'apps/runtime/src/published-form.tsx' && dynamic) return
+    if (specifier === '@wrongform/script-sandbox' && dynamic &&
+      ['apps/runtime/src/published-form.tsx', 'apps/admin/src/pages/forms/admin-preview-scripts.ts'].includes(file)) return
     if (name === 'server' && !allows(['@wrongform/kernel', '@wrongform/builder-core', '@wrongform/engine', '@wrongform/workflow-engine'], dependency)) {
       return 'The server uses public kernel, builder-core, engine, workflow-engine and renderer print APIs. Script services use the isolated public sandbox. Plugins load dynamically.'
     }

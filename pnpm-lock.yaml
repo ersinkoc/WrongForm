@@ -311,6 +311,9 @@ importers:
       '@wrongform/renderer':
         specifier: workspace:*
         version: link:../../packages/renderer
+      '@wrongform/script-sandbox':
+        specifier: workspace:*
+        version: link:../../packages/script-sandbox
       '@wrongform/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk-js
