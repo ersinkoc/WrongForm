@@ -3,7 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -17,6 +19,7 @@
   },
   "dependencies": {
     "@oxog/vld": "3.3.3",
+    "@wrongform/engine": "workspace:*",
     "quickjs-emscripten": "0.32.0"
   }
 }

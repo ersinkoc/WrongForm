@@ -351,3 +351,7 @@ interface NodeState {
 Sunucu gönderimini başlatan `@wrongform/engine/submission` girişi, `createSubmissionFormEngine` üzerinden aynı motoru gönderim modunda açar ve `getPendingSubmissionContribution()` işlevini ekler. `evaluateInline(path)` yayında derlenmiş gönderim kuralını veya yönlendirme ifadesini değerlendirir. Tarayıcı ana girişi ağ isteği seçimini taşımaz.
 
 Engine'in tarayıcı paketi < 25 KB gzip olmalıdır. CI, `pnpm build` sonrasında `pnpm size:engine` ile küçültülmüş ESM'i ölçer. Standart kütüphane bu pakete dahildir. Paylaşılan schema ve vld modülleri ile alan tipi eklentileri ayrı yüklenir.
+
+## 12. Kuruluş fonksiyonu bağdaştırıcısı (Faz 7)
+
+`tenant.<ad>(...)` fonksiyonunun ilk betik argümanı WFX argümanlarının JSON dizisidir. İkinci argüman doğrulanmış `locale` ve saf yardımcıları taşır. Dönen JSON ifade değeri olarak yorumlanır. Kaynak çalıştırılamazsa ifade `null` ve genel betik tanısı döndürür. Her çağrı motor bütçesinden 1.000 adım, QuickJS kesme yoklaması 100 adım kullanır. Betiğin 50 ms sınırı ayrıca uygulanır. Bkz. [ADR 0902](../adr/0902-tenant-expression-functions.md).

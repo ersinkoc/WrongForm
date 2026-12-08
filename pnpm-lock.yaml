@@ -830,6 +830,9 @@ importers:
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3
+      '@wrongform/engine':
+        specifier: workspace:*
+        version: link:../engine
       quickjs-emscripten:
         specifier: 0.32.0
         version: 0.32.0

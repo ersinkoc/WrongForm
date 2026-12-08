@@ -964,6 +964,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: betik çalıştırıcısının hazır değerlendirme giriş noktası, Node ve Chromium testleri
 - Kabul kriterleri: WASM yüklemesi tamamlandıktan sonra çağrı eşzamanlı JSON sonucu verir. Aynı adaptör art arda çağrılarda konuk durumu paylaşmaz. Mevcut eşzamansız deneme ve kaynak kontrolü aynı sınırları kullanır.
 
+### P7-T10i — Hazır betiği ifade motorunun fonksiyonuna dönüştür
+- [ ] Durum
+- Bağımlılık: P7-T10h
+- Referans: §2.6, 05 ifade dili, ADR 0902
+- Dosyalar: betik ve ifade bağdaştırıcısı, Node ve Chromium testleri
+- Kabul kriterleri: `tenant.<ad>(...)` fonksiyonu WFX argüman dizisini ve dili QuickJS'e verir. Sonuç JSON ifade değeridir. Geçersiz sonuç ya da zaman aşımı sabit tanısal kodla döner. Konuk çalışması motorun adım bütçesini de kullanır.
+
 ### P7-T11 — Partition geçişi
 - [ ] Durum
 - Bağımlılık: Faz 6

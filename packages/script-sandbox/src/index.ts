@@ -33,7 +33,8 @@ interface PreparedScript {
 }
 
 type SandboxModule = Awaited<ReturnType<typeof getQuickJS>>
-export type TenantScriptEvaluator = (input: TenantScriptInput) => TenantScriptResult
+type Spend = (steps: number) => boolean
+export type TenantScriptEvaluator = (input: TenantScriptInput, spend?: Spend) => TenantScriptResult
 
 async function loadSandbox(): Promise<SandboxModule | null> {
   try {
@@ -43,32 +44,38 @@ async function loadSandbox(): Promise<SandboxModule | null> {
   }
 }
 
-function inSandbox<Result>(wasm: SandboxModule | null, source: string, run: (script: PreparedScript) => Result): Result | Failure {
+function inSandbox<Result>(wasm: SandboxModule | null, source: string, run: (script: PreparedScript) => Result,
+  spend?: Spend): Result | Failure {
   if (!wasm) return failure('sandbox_unavailable')
 
   let deadline = Number.POSITIVE_INFINITY
-  const timedOut = () => performance.now() >= deadline
+  let exhaustedBudget = false
+  const interrupted = () => exhaustedBudget || performance.now() >= deadline
   try {
     return Scope.withScope(scope => {
       const runtime = scope.manage(wasm.newRuntime())
       runtime.setMemoryLimit(memoryLimit)
       runtime.setMaxStackSize(256 * 1_024)
-      runtime.setInterruptHandler(timedOut)
+      runtime.setInterruptHandler(() => {
+        if (interrupted()) return true
+        if (deadline !== Number.POSITIVE_INFINITY && spend?.(100) === false) exhaustedBudget = true
+        return exhaustedBudget
+      })
       const context = scope.manage(runtime.newContext())
       const bootstrap = scope.manage(context.evalCode(guestBootstrap, 'sandbox-bootstrap.js', { type: 'global' }))
       if (bootstrap.error) return failure('sandbox_unavailable')
 
       deadline = performance.now() + timeLimitMs
       const module = scope.manage(context.evalCode(source, 'tenant-script.mjs', { type: 'module' }))
-      if (timedOut()) return failure('timeout')
+      if (interrupted()) return failure('timeout')
       if (module.error) return failure('invalid_script')
       const entry = scope.manage(context.getProp(module.value, 'default'))
       if (context.typeof(entry) !== 'function') return failure('invalid_script')
       const result = run({ scope, context, bootstrap: bootstrap.value, entry })
-      return timedOut() ? failure('timeout') : result
+      return interrupted() ? failure('timeout') : result
     })
   } catch {
-    return failure(timedOut() ? 'timeout' : 'execution_failed')
+    return failure(interrupted() ? 'timeout' : 'execution_failed')
   }
 }
 
@@ -92,7 +99,7 @@ function parseInput(input: TenantScriptInput): TenantScriptInput | null {
   }
 }
 
-function evaluate(loaded: SandboxModule | null, { source, inputJson, locale }: TenantScriptInput): TenantScriptResult {
+function evaluate(loaded: SandboxModule | null, { source, inputJson, locale }: TenantScriptInput, spend?: Spend): TenantScriptResult {
   return inSandbox(loaded, source, ({ scope, context, bootstrap, entry }) => {
     const json = scope.manage(context.newString(inputJson))
     const language = scope.manage(context.newString(locale))
@@ -103,14 +110,14 @@ function evaluate(loaded: SandboxModule | null, { source, inputJson, locale }: T
     const outputJson = context.getString(result.value)
     if (utf8.encode(outputJson).length > maxJsonBytes) return failure('invalid_result')
     return { ok: true as const, outputJson }
-  })
+  }, spend)
 }
 
 export async function createTenantScriptEvaluator(): Promise<TenantScriptEvaluator> {
   const loaded = await loadSandbox()
-  return input => {
+  return (input, spend) => {
     const script = parseInput(input)
-    return script ? evaluate(loaded, script) : failure('invalid_input')
+    return script ? evaluate(loaded, script, spend) : failure('invalid_input')
   }
 }
 
@@ -118,3 +125,6 @@ export async function runTenantScript(input: TenantScriptInput): Promise<TenantS
   const script = parseInput(input)
   return script ? evaluate(await loadSandbox(), script) : failure('invalid_input')
 }
+
+export { createTenantExpressionFunctions, tenantExpressionSignature } from './functions.js'
+export type { TenantExpressionScript } from './functions.js'
