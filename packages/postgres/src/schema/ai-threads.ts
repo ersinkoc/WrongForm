@@ -1,12 +1,13 @@
 import { sql } from 'drizzle-orm'
-import { bigint, check, index, jsonb, text } from 'drizzle-orm/pg-core'
+import { bigint, check, foreignKey, index, jsonb, text } from 'drizzle-orm/pg-core'
 import { core, tenantPolicy, timestamptz } from './common.js'
-import { tenants, users } from './identity.js'
+import { tenants } from './identity.js'
+import { tenantUserReferences } from './tenant-user-references.js'
 
 export const aiThreads = core.table('ai_threads', {
   id: text('id').primaryKey(),
   tenantId: text('tenant_id').notNull().references(() => tenants.id),
-  userId: text('user_id').notNull().references(() => users.id),
+  userId: text('user_id').notNull(),
   subjectType: text('subject_type', { enum: ['form', 'submission', 'dataset'] }).notNull(),
   subjectId: text('subject_id').notNull(),
   feature: text('feature').notNull(),
@@ -15,6 +16,8 @@ export const aiThreads = core.table('ai_threads', {
   createdAt: timestamptz('created_at').notNull().defaultNow(),
   updatedAt: timestamptz('updated_at').notNull().defaultNow(),
 }, table => [
+  foreignKey({ name: 'ai_threads_recipient_fkey', columns: [table.tenantId, table.userId],
+    foreignColumns: [tenantUserReferences.tenantId, tenantUserReferences.userId] }),
   check('ai_threads_id_check', sql`${table.id} ~ '^ath_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('ai_threads_subject_type_check', sql`${table.subjectType} IN ('form', 'submission', 'dataset')`),
   check('ai_threads_subject_id_check', sql`char_length(${table.subjectId}) BETWEEN 1 AND 128`),

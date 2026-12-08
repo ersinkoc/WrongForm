@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { stdin, stdout } from 'node:process'
 import { CLIError, CLIImplementation } from '@oxog/cli'
 import { v } from '@oxog/vld'
-import { copyTenantArchives, copyTenantCollaboration, copyTenantDatasets, copyTenantDigitization, copyTenantEvents, copyTenantFiles, copyTenantForms, copyTenantPluginStorage, copyTenantResponses, copyTenantRetention, copyTenantScripts, copyTenantWebhooks, copyTenantWorkflows, createDatabasePools, createFirstPlatformAdmin, databaseTargetRefSchema, inspectTenantDatabaseTarget, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, preflightTenantDatabaseMove, readLockedPluginInstallations, reserveTenantDatabaseTarget, ResponseKeyRing, runCoreMigrations, tenantIdSchema, TenantResponseKeyStore, WfError, withDedicatedDatabaseTarget } from '@wrongform/kernel'
+import { copyTenantArchives, copyTenantCollaboration, copyTenantDatasets, copyTenantDigitization, copyTenantEvents, copyTenantFiles, copyTenantForms, copyTenantPluginStorage, copyTenantRecipientState, copyTenantResponses, copyTenantRetention, copyTenantScripts, copyTenantWebhooks, copyTenantWorkflows, createDatabasePools, createFirstPlatformAdmin, databaseTargetRefSchema, inspectTenantDatabaseTarget, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, preflightTenantDatabaseMove, readLockedPluginInstallations, reserveTenantDatabaseTarget, ResponseKeyRing, runCoreMigrations, tenantIdSchema, TenantResponseKeyStore, WfError, withDedicatedDatabaseTarget } from '@wrongform/kernel'
 import type { DatabaseDriver, DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
 import { pluginInstallationsPage } from './api/schemas/platform-plugins.js'
 import { exportAuditProof } from './cli/audit-export.js'
@@ -718,6 +718,7 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
     ['copy-files', 'Copy one tenant’s file metadata during an offline maintenance window', copyTenantFiles],
     ['copy-archives', 'Copy one tenant’s document, export and privacy records during an offline maintenance window', copyTenantArchives],
     ['copy-digitization', 'Copy one tenant’s digitization jobs and page references during an offline maintenance window', copyTenantDigitization],
+    ['copy-recipient-state', 'Copy one tenant’s threads, notifications and digests during an offline maintenance window', copyTenantRecipientState],
   ] as const) {
     tenantDatabase.addCommand(command)
       .describe(description)

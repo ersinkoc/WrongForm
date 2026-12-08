@@ -16,6 +16,7 @@ import { copyWebhookState } from './tenant-move-webhooks.js'
 import { copyFormContent } from './tenant-move-forms.js'
 import { compareTenantMoveInventories, readTenantMoveInventory } from './tenant-move-inventory.js'
 import type { TenantMoveRelation } from './tenant-move-inventory.js'
+import { copyRecipientState } from './tenant-move-recipients.js'
 import { copyResponseContent } from './tenant-move-responses.js'
 import { copyRetentionHistory } from './tenant-move-retention.js'
 import { copyScriptContent } from './tenant-move-scripts.js'
@@ -281,6 +282,12 @@ export async function copyTenantDigitization(primary: DatabasePools, tenantId: s
   targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
   return withTenantMoveCopy(primary, tenantId, reference, targets, driver, async ({ source, targetAuthority }) =>
     ({ tenantId, reference, tables: await copyDigitizationState(source, targetAuthority, tenantId) }))
+}
+
+export async function copyTenantRecipientState(primary: DatabasePools, tenantId: string, reference: string,
+  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
+  return withTenantMoveCopy(primary, tenantId, reference, targets, driver, async ({ source, targetAuthority }) =>
+    ({ tenantId, reference, tables: await copyRecipientState(source, targetAuthority, tenantId) }))
 }
 
 export async function withDedicatedDatabaseTarget<T>(primary: DatabasePools, reference: string,

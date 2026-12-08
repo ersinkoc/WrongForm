@@ -1874,6 +1874,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Yalnız seçilen kuruluşun iş durumu, revizyonu, dosya ve form ilişkileri ile görsel sayfa sırası tek hedef işleminde kopyalanır. Sağlayıcı denemesi, kullanım makbuzu ve kota sayacı birincilde kalır. Çakışma kopyayı geri alır. Tekrar aynı sonucu verir.
 - İki PostgreSQL veritabanında sıralı iki görsel, hazır PDF işi, kaynak ilişkileri ve kopyanın geri alınması doğrulandı. Sağlayıcı, kullanım ve kota satırları birincilde kaldı.
 
+### P7-T13u — Sohbet ve bildirim alıcılarını hesap taşımadan hazırla
+- [x] Durum
+- Bağımlılık: P7-T13k, P7-T13l, P7-T13p
+- Referans: §2.7, `03 §8–9.1`, Faz 5 §2.3, ADR 0991
+- Dosyalar: çekirdek migration, Drizzle şeması, alıcı durumu kopyası, kurulum CLI'ı ve PostgreSQL sınamaları
+- Kabul kriterleri: Yükseltme eski hesap ilişkilerini ve normal yazım denetimini korur. Kopya yalnız ayrılmış hedefe doğru kuruluşun kimlik başvurularını, AI sohbetlerini, bildirimlerini, iş akışı e-posta özet ve öğelerini yazar. Hedefte kullanıcı hesabı oluşturulmaz. Uygulama rolü bir hazırlık başvurusunu hesap olarak kullanamaz. Çakışma tüm kopyayı geri alır ve tekrar aynı satırları doğrular.
+- PostgreSQL provası beş hedef tablosunu doğruladı. Normal uygulama yazımı, geçmiş ilişkiler ve hesap erişimi regresyon sınamalarından geçti. `pnpm verify --maxWorkers=2` 2.874 testle geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

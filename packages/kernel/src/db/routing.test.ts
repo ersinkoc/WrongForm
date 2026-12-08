@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { newId } from '../ids.js'
 import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor } from './pools.js'
-import { copyTenantDigitization, copyTenantPluginStorage, inspectTenantDatabaseTarget, preflightTenantDatabaseMove, reserveTenantDatabaseTarget } from './routing.js'
+import { copyTenantArchives, copyTenantDigitization, copyTenantPluginStorage, copyTenantRecipientState, inspectTenantDatabaseTarget, preflightTenantDatabaseMove, reserveTenantDatabaseTarget } from './routing.js'
 
 const tenantId = newId('tnt')
 
@@ -205,4 +205,15 @@ test('copies digitization through the reservation and reports both scoped tables
   await expect(copyTenantDigitization(primary, tenantId, 'tenant-a', targets, driver)).resolves.toEqual({
     tenantId, reference: 'tenant-a', tables: { ai_digitize_jobs: 0, ai_digitize_image_pages: 0 },
   })
+})
+
+test.each([
+  { copy: copyTenantRecipientState, tables: { tenant_user_references: 0, ai_threads: 0, notifications: 0, workflow_email_digests: 0, workflow_email_digest_items: 0 } },
+  { copy: copyTenantArchives, tables: { document_templates: 0, document_template_versions: 0, document_bulk_jobs: 0, document_render_jobs: 0,
+    documents: 0, export_schedules: 0, exports: 0, gdpr_requests: 0, gdpr_erase_targets: 0 } },
+])('copies $copy.name through the reservation and reports every scoped table', async ({ copy, tables }) => {
+  const targets = { 'tenant-a': connection('dedicated') }
+  const { primary, driver } = fixture({ db_target: 'shared' }, true)
+  await reserveTenantDatabaseTarget(primary, tenantId, 'tenant-a', targets, driver)
+  await expect(copy(primary, tenantId, 'tenant-a', targets, driver)).resolves.toEqual({ tenantId, reference: 'tenant-a', tables })
 })

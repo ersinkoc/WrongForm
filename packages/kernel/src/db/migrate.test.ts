@@ -238,6 +238,7 @@ const coreFiles = [
   '0170_file_key_references.sql',
   '0171_file_key_reference_truncate_guard.sql',
   '0172_restore_staged_revoked_documents.sql',
+  '0173_dedicated_recipient_references.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

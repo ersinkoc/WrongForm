@@ -12,7 +12,7 @@ const tenantTables = new Set([
   'respondent_drafts', 'respondent_sessions', 'respondent_verifications', 'saved_views',
   'submission_correction_requests', 'submission_event_keys', 'submission_events', 'submission_insights',
   'submission_keys', 'submission_retention_runs', 'submissions', 'templates', 'tenant_script_versions',
-  'tenant_scripts', 'themes', 'uploads', 'webhook_deliveries', 'webhook_delivery_attempts', 'webhook_delivery_keys',
+  'tenant_scripts', 'tenant_user_references', 'themes', 'uploads', 'webhook_deliveries', 'webhook_delivery_attempts', 'webhook_delivery_keys',
   'webhooks', 'workflow_classification_requests', 'workflow_email_digest_items', 'workflow_email_digests',
   'workflow_run_inputs', 'workflow_runs', 'workflow_tasks', 'workflow_versions', 'workflow_waits',
   'workflow_webhook_requests', 'workflows', 'workspaces',

@@ -336,6 +336,28 @@ async function seedDigitizationCopy(source: DatabasePool, tenant: string, other:
   return { images, pdf, first, second, providerJob }
 }
 
+async function seedRecipientCopy(source: DatabasePool, tenant: string, other: string) {
+  const [owner, member, outsider] = [newId('usr'), newId('usr'), newId('usr')]
+  const [thread, digest, digestItem] = [newId('ath'), newId('dg'), newId('evt')]
+  await source.transaction(async tx => {
+    await tx.query(`INSERT INTO core.users (id,email,name) VALUES
+      ($1,'move-owner@example.test','Owner'),($2,'move-member@example.test','Member'),($3,'move-outsider@example.test','Outsider')`,
+    [owner, member, outsider])
+    await tx.query(`INSERT INTO core.ai_threads (id,tenant_id,user_id,subject_type,subject_id,feature,messages,revision) VALUES
+      ($2,$1,$3,'form','move-form','builder.generate','[{"role":"assistant","content":"Saved draft"}]',4),
+      ($5,$4,$6,'form','move-other-form','builder.generate','[]',1)`, [tenant, thread, owner, other, newId('ath'), outsider])
+    await tx.query(`INSERT INTO core.notifications (id,tenant_id,user_id,kind,source_event_id,data,read_at) VALUES
+      ($2,$1,$3,'task_assigned',$4,'{"taskId":"move-task"}',statement_timestamp()),
+      ($5,$1,$6,'task_reminded',$7,'{"taskId":"move-task"}',NULL)`,
+    [tenant, newId('ntf'), owner, newId('evt'), newId('ntf'), member, newId('evt')])
+    await tx.query(`INSERT INTO core.workflow_email_digests (id,tenant_id,user_id,due_at)
+      VALUES ($2,$1,$3,statement_timestamp()+interval '1 day')`, [tenant, digest, member])
+    await tx.query(`INSERT INTO core.workflow_email_digest_items (source_event_id,tenant_id,digest_id,notice,subject_id)
+      VALUES ($2,$1,$3,'task_assigned','move-task'),($4,$1,$3,'task_reminded','move-task')`, [tenant, digestItem, digest, newId('evt')])
+  })
+  return { owner, member, thread, digestItem }
+}
+
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores only one physical database owner and keeps the record private to the platform role', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
@@ -1047,6 +1069,40 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       for (const table of Object.keys(digitizationTables)) {
         const sql = `SELECT row::text FROM core.${table} AS row WHERE tenant_id = $1 ORDER BY 1`
         expect(await dedicatedInstaller.query(sql, [winner])).toEqual(await installer.query(sql, [winner]))
+        expect(await dedicatedInstaller.query(`SELECT 1 FROM core.${table} WHERE tenant_id <> $1`, [winner])).toEqual([])
+      }
+
+      const recipients = await seedRecipientCopy(installer, winner, other)
+      const copyRecipients = () => targetCommand('copy-recipient-state', winner, 'tenant-a', '--offline')
+      const copiedRecipients = await copyRecipients()
+      expect(copiedRecipients.code, copiedRecipients.stderr).toBe(0)
+      const recipientTables = { tenant_user_references: 2, ai_threads: 1, notifications: 2, workflow_email_digests: 1, workflow_email_digest_items: 2 }
+      expect(JSON.parse(copiedRecipients.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a', tables: recipientTables })
+      expect(await dedicatedInstaller.query('SELECT id FROM core.users')).toEqual([])
+      expect(await dedicatedInstaller.query('SELECT id FROM core.memberships')).toEqual([])
+      expect(await dedicatedInstaller.query('SELECT user_id, primary_user_id FROM core.tenant_user_references WHERE tenant_id = $1 ORDER BY user_id', [winner]))
+        .toEqual([recipients.owner, recipients.member].sort().map(user_id => ({ user_id, primary_user_id: null })))
+      await expect(identityDatabase(dedicatedInstaller).withTenant(winner, async tx => {
+        await tx.query("SET LOCAL app.tenant_move_recipients = 'on'")
+        return tx.query(`INSERT INTO core.notifications (id,tenant_id,user_id,kind,source_event_id,data)
+          VALUES ($2,$1,$3,'task_assigned',$4,'{}')`, [winner, newId('ntf'), recipients.owner, newId('evt')])
+      })).rejects.toMatchObject({ code: '23503' })
+
+      await dedicatedInstaller.transaction(async tx => {
+        await tx.query('DELETE FROM core.ai_threads WHERE tenant_id = $1 AND id = $2', [winner, recipients.thread])
+        await tx.query("UPDATE core.workflow_email_digest_items SET notice = 'task_reassigned' WHERE tenant_id = $1 AND source_event_id = $2", [winner, recipients.digestItem])
+      })
+      const conflictingRecipients = await copyRecipients()
+      expect(conflictingRecipients.code).not.toBe(0)
+      expect(conflictingRecipients.stderr).toContain('db.tenant_move_target_data_conflict')
+      expect(await dedicatedInstaller.query('SELECT id FROM core.ai_threads WHERE tenant_id = $1', [winner])).toEqual([])
+      await dedicatedInstaller.query("UPDATE core.workflow_email_digest_items SET notice = 'task_assigned' WHERE tenant_id = $1 AND source_event_id = $2", [winner, recipients.digestItem])
+      expect((await copyRecipients()).stdout).toBe(copiedRecipients.stdout)
+      for (const table of ['ai_threads', 'notifications', 'workflow_email_digests', 'workflow_email_digest_items']) {
+        const sql = `SELECT row::text FROM core.${table} AS row WHERE tenant_id = $1 ORDER BY 1`
+        expect(await dedicatedInstaller.query(sql, [winner])).toEqual(await installer.query(sql, [winner]))
+      }
+      for (const table of Object.keys(recipientTables)) {
         expect(await dedicatedInstaller.query(`SELECT 1 FROM core.${table} WHERE tenant_id <> $1`, [winner])).toEqual([])
       }
     } finally { await primary.close() }

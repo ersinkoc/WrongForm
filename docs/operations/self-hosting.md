@@ -113,6 +113,6 @@ wrongform partitions inspect --database-url-file /run/secrets/wrongform-installa
 
 Define the separate PostgreSQL database in `databaseTargets`. Run `wrongform tenant-database migrate` for that target, then `reserve` it for the organization. Use `preflight` to check ownership and migration checksums, and `inventory` to compare the live tables and their foreign keys.
 
-Stop source writers and pass `--offline` to copy a supported group. Run `copy-plugin-storage`, `copy-forms`, `copy-responses`, `copy-workflows`, `copy-events`, `copy-webhooks`, `copy-datasets`, `copy-scripts`, `copy-collaboration`, `copy-retention`, `copy-files`, `copy-archives`, and `copy-digitization` in that order. Each command reports verified row counts. Repeating a copy with the same snapshot verifies the existing rows, while a conflict rolls back that copy.
+Stop source writers and pass `--offline` to copy a supported group. Run `copy-plugin-storage`, `copy-forms`, `copy-responses`, `copy-workflows`, `copy-events`, `copy-webhooks`, `copy-datasets`, `copy-scripts`, `copy-collaboration`, `copy-retention`, `copy-files`, `copy-archives`, `copy-digitization`, and `copy-recipient-state` in that order. Each command reports verified row counts. Repeating a copy with the same snapshot verifies the existing rows, while a conflict rolls back that copy.
 
 The primary database remains authoritative during staging. Live routing and cutover are tracked in Phase 7. [Installation CLI reference](../../docs/specs/01-architecture.md) · [Phase 7 plan](../../docs/specs/phases/phase-7-enterprise.md)
