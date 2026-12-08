@@ -59,6 +59,12 @@ export const outbox = core.table('outbox', {
   tenantPolicy(table.tenantId),
 ]).enableRLS()
 
+export const outboxEventKeys = core.table('outbox_event_keys', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id'),
+  occurredAt: timestamptz('occurred_at').notNull(),
+}, table => [tenantPolicy(table.tenantId)]).enableRLS()
+
 export const eventConsumptions = core.table('event_consumptions', {
   consumer: text('consumer').notNull(),
   eventId: text('event_id').notNull(),
