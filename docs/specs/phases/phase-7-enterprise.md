@@ -1679,7 +1679,7 @@ Fiziksel replika provası `bash deploy/smoke-read-replica.sh` ile iki geçici Po
 - Kabul kriterleri: Kimlik, yetki ve çalışma alanı birincilde denetlenir. Salt okunur anlık görüntü gerekli WAL uygulanmadan açılmaz. Replika hazır değilse sorgu birincilde tamamlanır. Yanıt ayrıntısı birincili kullanır.
 
 ### P7-T12c — Compose kurulumunda replika bağlantısını geçir
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T12a
 - Referans: §2.7, Faz 1 §2.2, ADR 0962
 - Dosyalar: Docker Compose ve dağıtım sınaması
