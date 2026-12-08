@@ -16,6 +16,7 @@ const apiKeyAge = v.number().int().positive().max(36_500)
 export const tenantApiKeyAgeSchema = apiKeyAge.nullable()
 const idleMinutes = v.number().int().positive().max(525_600)
 export const tenantSessionIdleSchema = idleMinutes.nullable()
+export const tenantPasswordMinimumSchema = v.number().int().min(1).max(1_024)
 export const tenantSecurityPolicySchema = v.strictObject({
   enforceSso: v.boolean(),
   mfa: v.union([v.enum(['optional', 'required']), v.strictObject({ requiredForRoles: roles })]),
@@ -25,7 +26,7 @@ export const tenantSecurityPolicySchema = v.strictObject({
   sessionTtlInherited: v.literal(true).exactOptional(),
   idleTimeoutMinutes: idleMinutes.exactOptional(),
   apiKeyMaxDays: apiKeyAge.exactOptional(),
-  passwordPolicy: v.strictObject({ minLength: v.number().int().min(1).max(1_024), disallowBreached: v.boolean() }),
+  passwordPolicy: v.strictObject({ minLength: tenantPasswordMinimumSchema, disallowBreached: v.boolean() }),
 })
 type Policy = v.infer<typeof tenantSecurityPolicySchema>
 const revision = v.string().regex(/^[1-9][0-9]{0,18}$/u).refine(value => BigInt(value) <= 9_223_372_036_854_775_807n)
@@ -99,6 +100,15 @@ export function writeTenantNetworkPolicy(tx: SqlExecutor, scope: v.infer<typeof 
   return updatePolicy(tx, scope, expectedRevision, platformTtlHours, current => ({
     ...('sessionTtlHours' in current ? current : defaultTenantSecurityPolicy(platformTtlHours)), ipAllowlist,
   }))
+}
+
+export function writeTenantPasswordMinimum(tx: SqlExecutor, scope: v.infer<typeof actor>, expectedRevision: string,
+  minLength: number, platformTtlHours: number) {
+  const minimum = tenantPasswordMinimumSchema.parse(minLength)
+  return updatePolicy(tx, scope, expectedRevision, platformTtlHours, current => {
+    const policy = 'sessionTtlHours' in current ? current : defaultTenantSecurityPolicy(platformTtlHours)
+    return { ...policy, passwordPolicy: { ...policy.passwordPolicy, minLength: minimum } }
+  })
 }
 
 export function writeTenantApiKeyAge(tx: SqlExecutor, scope: v.infer<typeof actor>, expectedRevision: string,

@@ -720,6 +720,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: yönetim SDK'sı, hesap güvenliği bileşeni, çeviriler, Chromium ve Docker dağıtım testi
 - Kabul kriterleri: Yerel parolası olan kullanıcı klavyeyle açılan bir iletişim kutusundan güncel parolasını ve yeni parolasını onaylar. Geçerli asgari uzunluk görünür. Uyuşmayan yeni parola istemci tarafında bildirilir. Sunucu hatası düzenleme alanlarını açık tutar. Başarıda alanlar kapanır ve aynı sayfada onay görünür. Hesapta kullanılabilir parola yöntemi yoksa değiştirme eylemi görünmez.
 
+### P7-T05zc — Kuruluşun yeni parola uzunluğunu ayarla
+- [ ] Durum
+- Bağımlılık: P7-T05d, P7-T05z
+- Referans: §2.2, 07 API, ADR 0862, ADR 0955
+- Dosyalar: çekirdek güvenlik politikası, kuruluş API'si ve PostgreSQL testi
+- Kabul kriterleri: Yönetici 1–1.024 karakterlik en az yeni parola uzunluğunu güncel ETag ile ayarlar. Diğer güvenlik alanları ve ihlal denetimi tercihi korunur. Başka kuruluşun revizyonu kullanılamaz. Var olan parola ve oturum geçerliliğini korur. Sonraki parola yenilemesi güncel kuruluş sınırını kullanır.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [x] Durum
 - Bağımlılık: Faz 6

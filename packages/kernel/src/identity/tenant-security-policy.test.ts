@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import type { SqlExecutor } from '../db/pools.js'
 import { newId } from '../ids.js'
-import { defaultTenantSecurityPolicy, readTenantSecurityPolicy, tenantSecurityPolicySchema, writeTenantMfaPolicy, writeTenantSecurityPolicy, writeTenantSessionIdle, writeTenantSessionTtl } from './tenant-security-policy.js'
+import { defaultTenantSecurityPolicy, readTenantSecurityPolicy, tenantSecurityPolicySchema, writeTenantMfaPolicy, writeTenantPasswordMinimum, writeTenantSecurityPolicy, writeTenantSessionIdle, writeTenantSessionTtl } from './tenant-security-policy.js'
 
 const tenantId = newId('tnt')
 const actorId = newId('usr')
@@ -88,4 +88,19 @@ test('enables and clears organization inactivity without changing a session dura
     .mockResolvedValueOnce([{ policy, revision: '3' }]).mockResolvedValueOnce([])
   await expect(writeTenantSessionIdle({ query }, scope, '2', null, 12)).resolves.toEqual({ policy, revision: '3' })
   expect(query.mock.calls[4]?.[1]).toEqual([tenantId, policy])
+})
+
+test('updates only the organization password minimum and retains the breach requirement', async () => {
+  const scope = { tenantId, actorId }
+  const policy = { ...defaultTenantSecurityPolicy(12), idleTimeoutMinutes: 45,
+    passwordPolicy: { minLength: 12, disallowBreached: true } }
+  const updated = { ...policy, passwordPolicy: { ...policy.passwordPolicy, minLength: 24 } }
+  const query = vi.fn<SqlExecutor['query']>()
+  expect(() => writeTenantPasswordMinimum({ query }, scope, '1', 1_025, 12)).toThrow()
+  expect(query).not.toHaveBeenCalled()
+  query.mockResolvedValueOnce([{ policy, revision: '1' }])
+    .mockResolvedValueOnce([{ policy: updated, revision: '2' }]).mockResolvedValueOnce([])
+  await expect(writeTenantPasswordMinimum({ query }, scope, '1', 24, 12)).resolves.toEqual({ policy: updated, revision: '2' })
+  expect(query.mock.calls[1]?.[1]).toEqual([tenantId, updated])
+  expect(query.mock.lastCall?.[1]).toContain('tenant.security_policy_updated')
 })
