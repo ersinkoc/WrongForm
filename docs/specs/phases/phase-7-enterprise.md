@@ -1013,7 +1013,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yöneticiler açık veya bırakılmış kilitleri görür, form veya yanıt kimliğiyle gerekçe yazar ve ayrıntıdan güncel ETag ile kilidi bırakır. Form araması mevcut form okuma iznini kullanır. Gerekçe yalnız ayrıntı açıldığında yüklenir.
 
 ### P7-T09g — Kuruluş asgari yanıt saklama süresini uygula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T09d, P7-T09f
 - Referans: §2.5, ADR 0924
 - Kabul kriterleri: Otomatik işlem yayımdaki süreyle kuruluş süresinin uzun olanını bekler. Kurulum üst sınırı yeni kuralları doğrular. Etkin kilit ve başlatılmış işlemlerin tutarlılığı korunur.
@@ -1033,7 +1033,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Üst sınırı aşan yeni kural taslak denetiminde görünür ve yayımlanamaz. Sınır içinde yayımlanan eski kural, kurulum sınırı düşürülünce otomatik olarak daha erken uygulanmaz.
 
 ### P7-T09gc — Kuruluş saklama tabanını genel ayarlarda yönet
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T09ga, P7-T09gb
 - Referans: §2.5, 03 veri modeli, 07 API, ADR 0924
 - Dosyalar: kuruluş ayarı rotası, SDK, genel ayarlar kartı ve PostgreSQL/Chromium testleri
@@ -1202,7 +1202,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yanıt olayı kimliği kuruluş ve zaman bilgisiyle yine tekil kalır. Canlı ekleme ve kaldırma aynı işlemde kimlik dizinini günceller. Eski kayıtlar kesilebilir ve tekrar çalışabilir küçük gruplarla hazırlanır. Uygulama rolü dizini doğrudan yazamaz.
 
 ### P7-T11d — Yanıt olaylarını bölümlenmiş gölge tabloda hazırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11b, P7-T11c
 - Referans: §2.7, 03 §12, ADR 0925
 - Dosyalar: kurulum bölüm hazırlama komutları, çekirdek ilerleme kaydı ve PostgreSQL testi
@@ -1216,7 +1216,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: İşletmeci hazırlığı bir kez kurar. Yeni ve değişen olaylar gölgeye aynı işlemde yazılır. Geri alınan işlem iki tabloda da kalmaz. Eski olaylar ilk hazırlıkta etkin tabloda kalır. Uygulama rolü gölgeyi doğrudan okuyamaz.
 
 ### P7-T11db — Eski yanıt olaylarını kalıcı imleçten kopyala
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11da
 - Referans: §2.7, 03 §12, ADR 0925
 - Dosyalar: bölüm kopyalama komutu ve PostgreSQL testi
