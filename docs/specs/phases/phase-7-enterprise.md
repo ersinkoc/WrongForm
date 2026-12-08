@@ -942,6 +942,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - İş: üç sağlayıcı, tenant BYOK ayar ekranı, anahtar erişim testi.
 - Kabul kriterleri: Vault dev container'ı ile E2E; anahtar iptalinde okuma `kms.unavailable` döner ve uygulama çökmez.
 
+### P7-T07a — Yanıt anahtarı koruyucusunu eşzamansız sağlayıcıya hazırla
+- [ ] Durum
+- Bağımlılık: P7-T06
+- Referans: §2.3, 03 §10, ADR 0931
+- Dosyalar: yanıt anahtar deposu sözleşmesi, yerel uyumluluk ve PostgreSQL testi
+- Kabul kriterleri: Anahtar sarma ve açma aynı kuruluş işleminin kapsamı ile çağrılır. Yerel anahtar referansları ve önceki yanıtlar korunur. Başarısız sağlayıcı veriyi açmaz. Başarısız rotasyon etkin anahtarı değiştirmez.
+
 ### P7-T08 — Audit hash zinciri ve yerel JSONL doğrulaması
 - [x] Durum
 - Bağımlılık: Faz 6
