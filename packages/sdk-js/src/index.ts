@@ -17,7 +17,7 @@ import type { SubmissionAssignee, SubmissionsPage, WorkflowInboxFilter } from '@
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
 import { aiFormReview, aiRuleProposal, aiTemplateProposal, aiTranslationProposal, aiUsageReportSchema, askAggregateResponseSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, checkStructural,
-  digitizeJobAccepted, digitizeJobStatus, formVersionDiffSchema, migrateSchema, platformAiUsageReportSchema, responseNoticeSchema } from '@wrongform/schema'
+  digitizeJobAccepted, digitizeJobStatus, formVersionDiffSchema, migrateSchema, notificationNoticeSchema, platformAiUsageReportSchema, responseNoticeSchema } from '@wrongform/schema'
 import { workflowNotificationsSchema, submissionAnalysisPreviewRequestSchema, submissionAnalysisPreviewSchema, submissionDocumentInsightQuerySchema, submissionDocumentInsightSchema, submissionTextInsightsSchema } from '@wrongform/schema'
 import type { WorkflowNotifications, SubmissionAnalysisPreview, SubmissionAnalysisPreviewRequest, SubmissionDocumentInsight, SubmissionTextInsights } from '@wrongform/schema'
 import { privacyErasureScopeSchema, privacyExportLinkSchema, privacyRequestPageSchema, privacyRequestSchema } from '@wrongform/schema'
@@ -100,11 +100,19 @@ export async function parseSubmissionFilter(input: unknown) {
   return conditionSchema.safeParse(input).data
 }
 
-export function parseResponseNotice(frame: unknown) {
+export type { RealtimeNoticeSubscription } from '@wrongform/schema'
+
+function readNotice(frame: unknown): unknown {
   if (typeof frame !== 'string' || frame.length > 256) return
-  let value: unknown
-  try { value = JSON.parse(frame) } catch { return }
-  return responseNoticeSchema.safeParse(value).data
+  try { return JSON.parse(frame) } catch { return }
+}
+
+export function parseResponseNotice(frame: unknown) {
+  return responseNoticeSchema.safeParse(readNotice(frame)).data
+}
+
+export function parseNotificationNotice(frame: unknown): boolean {
+  return notificationNoticeSchema.safeParse(readNotice(frame)).success
 }
 
 export function readFormJson(source: string): FormSchema | undefined {

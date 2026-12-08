@@ -41,10 +41,14 @@ export function registerWorkflowNotifications(consumers: EventConsumers): void {
         })
         signal.throwIfAborted()
         if (members.length > 0) await transaction.query(`
-          INSERT INTO core.notifications (id, tenant_id, user_id, kind, source_event_id, data, created_at)
-          SELECT recipient.id, $1, recipient.user_id, $2, $3, $4::jsonb, $5::timestamptz
-          FROM unnest($6::text[], $7::text[]) AS recipient(id, user_id)
-          ON CONFLICT (tenant_id, user_id, source_event_id) DO NOTHING
+          WITH created AS (
+            INSERT INTO core.notifications (id, tenant_id, user_id, kind, source_event_id, data, created_at)
+            SELECT recipient.id, $1, recipient.user_id, $2, $3, $4::jsonb, $5::timestamptz
+            FROM unnest($6::text[], $7::text[]) AS recipient(id, user_id)
+            ON CONFLICT (tenant_id, user_id, source_event_id) DO NOTHING
+            RETURNING tenant_id, user_id
+          )
+          SELECT pg_catalog.pg_notify('wf_notifications', tenant_id || ':' || user_id) FROM created
         `, [tenantId, kind, event.id, target, event.occurredAt, members.map(() => newId('ntf')), members.map(member => member.id)])
         after = members.length === limit ? members.at(-1)?.id ?? null : null
       } while (after !== null)

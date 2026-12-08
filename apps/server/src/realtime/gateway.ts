@@ -4,7 +4,7 @@ import {
   commentIdSchema, encodeRealtimeFrame, formIdSchema, MAX_REALTIME_MESSAGE_BYTES, parseRealtimeClientFrame, revisionQuerySchema,
 } from '@wrongform/builder-core'
 import type { PresenceMember, RealtimeClientMessage, RealtimeServerMessage } from '@wrongform/builder-core'
-import { newId, WfError } from '@wrongform/kernel'
+import { newId, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { RequestContextStore, SecretKeyRing } from '@wrongform/kernel'
 import { WebSocket, WebSocketServer } from 'ws'
 import type { RawData } from 'ws'
@@ -27,6 +27,7 @@ interface GatewayOptions {
   readonly latestSubmissionNumber: (formId: string) => Promise<number>
   readonly subscribeDrafts: SubscribeRealtime
   readonly subscribePresence: SubscribeRealtime
+  readonly subscribeNotifications?: SubscribeRealtime
   readonly publishPresence: (payloads: readonly string[]) => Promise<void>
   readonly secretKeys: SecretKeyRing
 }
@@ -73,6 +74,8 @@ class DraftConnection {
   #pendingBytes = 0
   #watch: { readonly formId: string; readonly latestNumber: number | undefined } | undefined
   #responsesPending = false
+  #watchNotifications = false
+  #notificationsPending = false
   #running: Promise<void> | undefined
   readonly #idle: NodeJS.Timeout
 
@@ -146,6 +149,12 @@ class DraftConnection {
     this.#schedule()
   }
 
+  wakeNotifications(tenantId?: string, userId?: string) {
+    if (!this.#watchNotifications || (tenantId !== undefined && (tenantId !== this.identity.tenantId || userId !== this.identity.id))) return
+    this.#notificationsPending = true
+    this.#schedule()
+  }
+
   async stop() {
     for (const formId of this.#forms.keys()) this.#leave(formId)
     this.socket.terminate()
@@ -163,7 +172,7 @@ class DraftConnection {
   #schedule() {
     this.#running ??= this.#drain().catch(() => this.socket.close(1011, 'Realtime unavailable')).finally(() => {
       this.#running = undefined
-      if (this.socket.readyState === WebSocket.OPEN && (this.#messages.length || this.#dirty.size || this.#responsesPending)) this.#schedule()
+      if (this.socket.readyState === WebSocket.OPEN && (this.#messages.length || this.#dirty.size || this.#responsesPending || this.#notificationsPending)) this.#schedule()
     })
   }
 
@@ -172,7 +181,7 @@ class DraftConnection {
       const pending = this.#messages.shift()
       if (pending) this.#pendingBytes -= pending.bytes
       const formId = this.#dirty.values().next().value
-      if (!pending && !formId && !this.#responsesPending) return
+      if (!pending && !formId && !this.#responsesPending && !this.#notificationsPending) return
       const session = await this.options.authenticate(this.request)
       if (this.socket.readyState !== WebSocket.OPEN) return
       if (!isSession(session) || session.id !== this.identity.id || session.tenantId !== this.identity.tenantId) {
@@ -187,7 +196,11 @@ class DraftConnection {
         else if (formId) {
           this.#dirty.delete(formId)
           await this.#history(formId)
-        } else await this.#responseNotice()
+        } else if (this.#responsesPending) await this.#responseNotice()
+        else {
+          this.#notificationsPending = false
+          send(this.socket, { t: 'notificationsChanged' })
+        }
       })
     }
   }
@@ -269,6 +282,10 @@ class DraftConnection {
         this.wake()
         this.wakeResponses()
         return
+      case 'watchNotifications':
+        this.#watchNotifications = true
+        send(this.socket, { t: 'notificationsChanged' })
+        return
       case 'watchResponses':
         this.#watch = { formId: message.formId, latestNumber: undefined }
         await this.#responseNotice()
@@ -344,7 +361,13 @@ export function createDraftGateway(options: GatewayOptions) {
       }
     }), options.subscribePresence(payload => presence.receive(payload), () => {
       for (const peer of peers) peer.refreshPresence()
-    })])
+    }), ...(options.subscribeNotifications ? [options.subscribeNotifications(payload => {
+      const [tenantId, userId, remainder] = payload.split(':')
+      if (remainder !== undefined || !tenantIdSchema.safeParse(tenantId).success || !userId || !/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u.test(userId)) return
+      for (const peer of peers) peer.wakeNotifications(tenantId, userId)
+    }, () => {
+      for (const peer of peers) peer.wakeNotifications()
+    })] : [])])
     const unsubscribe = subscriptions.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])
     if (unsubscribe.length !== subscriptions.length) {
       const stopped = await Promise.allSettled(unsubscribe.map(stop => stop()))

@@ -1,7 +1,9 @@
+import { parseNotificationNotice } from '@wrongform/sdk'
 import { Badge, Button, Popover } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
 import { RequestError, useAction, useApi, useResource } from './api.js'
 import { useMessages } from './i18n.js'
+import { useRealtimeNotice } from './realtime-notice.js'
 import { formResponsePath, Link } from './router.js'
 
 const labels = {
@@ -15,7 +17,12 @@ export function NotificationBell() {
   const client = useApi()
   const [open, setOpen] = useState(false)
   const load = useCallback((signal: AbortSignal) => client.workflowNotifications(signal), [client])
-  const [record, reload] = useResource(load)
+  const [record, reload] = useResource(load, { keepPrevious: true })
+  useRealtimeNotice({ t: 'watchNotifications' }, true, data => {
+    if (!parseNotificationNotice(data)) return false
+    reload()
+    return true
+  })
   const action = useAction()
   const unread = record.kind === 'ready' ? record.value.unread : 0
   const formatter = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })

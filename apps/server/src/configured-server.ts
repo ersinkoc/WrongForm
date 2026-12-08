@@ -180,6 +180,7 @@ export interface ConfiguredServerOptions {
   readonly realtime?: {
     readonly drafts: SubscribeRealtime
     readonly presence: SubscribeRealtime
+    readonly notifications?: SubscribeRealtime
   }
   readonly closeInfrastructure: () => Promise<void>
   readonly hookLogger: HookLogger
@@ -522,6 +523,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         latestSubmissionNumber: createResponseNoticeReader(kernel),
         authenticate: request => authenticate({ request }), displayName: async userId => (await sessions.profile(userId))?.user.name,
         subscribeDrafts: options.realtime.drafts, subscribePresence: options.realtime.presence, secretKeys,
+        ...(options.realtime.notifications && { subscribeNotifications: options.realtime.notifications }),
         publishPresence: payloads => database.withPlatform('outbox', async tx => {
           await tx.query(`
             SELECT pg_catalog.pg_notify('wf_presence', payload)

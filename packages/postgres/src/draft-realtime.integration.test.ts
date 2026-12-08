@@ -1,9 +1,9 @@
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
 import { createHttpBuilderTransport, createWebSocketBuilderTransport, MAX_REALTIME_MESSAGE_BYTES, parseRealtimeServerFrame } from '@wrongform/builder-core'
-import { emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { identifyAccessLink, startConfiguredServer, startRespondentSession } from '@wrongform/server'
-import { expect, test } from 'vitest'
+import { createIdentitySessions, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { identifyAccessLink, sessionCookies, startConfiguredServer, startRespondentSession } from '@wrongform/server'
+import { expect, test, vi } from 'vitest'
 import { connectRealtime, seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
@@ -218,3 +218,67 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('notifies authorized in
     } finally { await first.stop() }
   })
 }, 25_000)
+
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('committed notification invalidations only reach the subscribed tenant and member', async () => {
+  await withTestDatabase(async ({ pool, url }) => {
+    await runCoreMigrations(pool)
+    const key = Buffer.alloc(32, 58)
+    const { database, tenantId, roleId, cookie } = await seedRealtimeForm(pool, key)
+    const [target] = await pool.query('SELECT user_id AS id FROM core.memberships WHERE tenant_id = $1 AND role_id = $2', [tenantId, roleId])
+    if (typeof target?.id !== 'string') expect.unreachable('Expected the notification recipient')
+    const userId = target.id
+    const otherMember = newId('usr')
+    const otherTenant = newId('tnt')
+    const otherRole = newId('rol')
+    await pool.query("INSERT INTO core.users (id, email, name) VALUES ($1,'other@example.test','Other member')", [otherMember])
+    await pool.query("INSERT INTO core.tenants (id, slug, name, status, plan_id) VALUES ($1,'other-tenant','Other tenant','active','realtime-test')", [otherTenant])
+    await pool.query("INSERT INTO core.roles (id, tenant_id, key, name, permissions) VALUES ($1,$2,'editor','Editor', ARRAY['forms:read'])", [otherRole, otherTenant])
+    await pool.query("INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status) VALUES ($1,$2,$3,$4,'active'), ($5,$6,$7,$8,'active')",
+      [newId('mem'), tenantId, otherMember, roleId, newId('mem'), otherTenant, userId, otherRole])
+    const sessions = createIdentitySessions(database, { masterKey: key })
+    async function sessionCookie(id: string, selectedTenant: string) {
+      const session = await sessions.issue(id, { mfaSatisfied: false })
+      await sessions.switchTenant(session, selectedTenant)
+      return sessionCookies(session).map(value => value.split(';', 1)[0]).join('; ')
+    }
+    const server = await startGateway(pool, url, database, key)
+    try {
+      const port = server.address?.port ?? expect.unreachable('Expected realtime listener')
+      const otherCookie = await sessionCookie(otherMember, tenantId)
+      const otherTenantCookie = await sessionCookie(userId, otherTenant)
+      const connections = [
+        connectRealtime(port, cookie, origin),
+        connectRealtime(port, cookie, origin),
+        connectRealtime(port, otherCookie, origin),
+        connectRealtime(port, otherTenantCookie, origin),
+      ]
+      const [recipient, secondTab, differentMember, differentTenant] = connections
+      if (!recipient || !secondTab || !differentMember || !differentTenant) expect.unreachable('Expected four realtime connections')
+      try {
+        await Promise.all(connections.map(connection => connection.open()))
+        const received = connections.map(() => vi.fn())
+        for (const [index, connection] of connections.entries()) {
+          connection.socket.addEventListener('message', ({ data }) => {
+            const frame = parseRealtimeServerFrame(data)
+            if (frame.success && frame.data.t === 'notificationsChanged') received[index]?.(frame.data)
+          })
+          connection.send({ t: 'watchNotifications' })
+        }
+        await Promise.all(connections.map(connection => connection.receive('notificationsChanged').toEqual({ t: 'notificationsChanged' })))
+        await database.withTenant(tenantId, async tx => {
+          await tx.query("SELECT pg_catalog.pg_notify('wf_notifications', $1)", [tenantId + ':' + userId])
+          recipient.send({ t: 'ping' })
+          await recipient.receive('pong').toEqual({ t: 'pong' })
+          expect(received[0]).toHaveBeenCalledTimes(1)
+        })
+        await vi.waitFor(() => {
+          expect(received[0]).toHaveBeenCalledTimes(2)
+          expect(received[1]).toHaveBeenCalledTimes(2)
+        })
+        expect(received[2]).toHaveBeenCalledTimes(1)
+        expect(received[3]).toHaveBeenCalledTimes(1)
+      } finally { for (const connection of connections) connection.socket.close() }
+    } finally { await server.stop() }
+  })
+}, 20_000)

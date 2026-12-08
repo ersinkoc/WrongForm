@@ -108,10 +108,11 @@ export function postgresOutboxSubscriber(url: string): SubscribeOutbox {
 }
 
 export function postgresRealtimeSubscriber(url: string) {
-  return { drafts: postgresSubscriber(url, 'wf_form'), presence: postgresSubscriber(url, 'wf_presence') }
+  return { drafts: postgresSubscriber(url, 'wf_form'), presence: postgresSubscriber(url, 'wf_presence'),
+    notifications: postgresSubscriber(url, 'wf_notifications') }
 }
 
-function postgresSubscriber(url: string, channel: 'wf_outbox' | 'wf_form' | 'wf_presence') {
+function postgresSubscriber(url: string, channel: 'wf_outbox' | 'wf_form' | 'wf_presence' | 'wf_notifications') {
   return async (receive: (payload: string) => void, reconnect: () => void) => {
     const listener = postgres(url, { max: 1 })
     try {

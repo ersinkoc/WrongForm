@@ -1,7 +1,7 @@
 import { Err, Ok, v } from '@oxog/vld'
 import { commentIdSchema } from './comment-protocol.js'
 import type { Result } from '@oxog/vld'
-import { nodeIdSchema, pageIdSchema, responseNoticeSchema } from '@wrongform/schema'
+import { nodeIdSchema, notificationNoticeSchema, pageIdSchema, responseNoticeSchema, watchNotificationsSchema, watchResponsesSchema } from '@wrongform/schema'
 import {
   draftIdentifierSchema, draftReceiptSchema, draftRequestSchema, formIdSchema, revisionedDraftOpSchema, revisionSchema,
 } from './draft-protocol.js'
@@ -29,7 +29,8 @@ const clientMessages = v.discriminatedUnion('t', [
   draftRequestSchema.extend({ t: v.literal('tx'), formId: formIdSchema }),
   presence.extend({ t: v.literal('presence'), formId: formIdSchema }),
   v.strictObject({ t: v.literal('leave'), formId: formIdSchema }),
-  v.strictObject({ t: v.literal('watchResponses'), formId: formIdSchema }),
+  watchResponsesSchema,
+  watchNotificationsSchema,
   v.strictObject({ t: v.literal('ping') }),
 ])
 export type RealtimeClientMessage = v.infer<typeof clientMessages>
@@ -48,6 +49,7 @@ const serverMessages = v.discriminatedUnion('t', [
   v.strictObject({ t: v.literal('presence'), formId: formIdSchema, members }),
   v.strictObject({ t: v.literal('comment'), formId: formIdSchema, commentId: commentIdSchema }),
   responseNoticeSchema,
+  notificationNoticeSchema,
   v.strictObject({ t: v.literal('resync'), formId: formIdSchema }),
   v.strictObject({ t: v.literal('error'), code: errorCode, formId: formIdSchema.exactOptional() }),
   v.strictObject({ t: v.literal('pong') }),

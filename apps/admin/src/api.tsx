@@ -161,7 +161,7 @@ export async function collectPages<T>(load: (cursor?: string | null, signal?: Ab
 
 export type Resource<T> = { readonly kind: 'loading' } | { readonly kind: 'error'; readonly error: unknown } | { readonly kind: 'ready'; readonly value: T }
 
-export function useResource<T>(load: (signal: AbortSignal) => Promise<T>): [Resource<T>, () => void] {
+export function useResource<T>(load: (signal: AbortSignal) => Promise<T>, { keepPrevious = false }: { readonly keepPrevious?: boolean } = {}): [Resource<T>, () => void] {
   const [version, changeVersion] = useState(0)
   const [result, setResult] = useState<Resource<T>>({ kind: 'loading' })
   useEffect(() => {
@@ -173,5 +173,8 @@ export function useResource<T>(load: (signal: AbortSignal) => Promise<T>): [Reso
     })
     return () => controller.abort()
   }, [load, version])
-  return [result, () => { setResult({ kind: 'loading' }); changeVersion(previous => previous + 1) }]
+  return [result, () => {
+    if (!keepPrevious) setResult({ kind: 'loading' })
+    changeVersion(previous => previous + 1)
+  }]
 }

@@ -52,6 +52,7 @@ export function createWorkflowNotificationRoutes(kernel: Pick<WrongformKernel, '
         WHERE tenant_id = $1 AND user_id = $2 AND id = $3 RETURNING id
       `, [scope.tenantId, scope.actor.id, id])
       if (!updated) throw new WfError('notification.not_found', 'The notification was not found')
+      await tx.query("SELECT pg_catalog.pg_notify('wf_notifications', $1)", [scope.tenantId + ':' + scope.actor.id])
     })
     return new Response(null, { status: 204, headers: noStore })
   })]

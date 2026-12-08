@@ -386,6 +386,8 @@ try {
       const result = await page.request.get(new URL('/api/v1/notifications', origin).href)
       return result.ok() ? (await result.json()).unread : result.status()
     }, { timeout: 15_000 }).toBe(1)
+    step = 'receive the unread badge without refreshing the page'
+    await expect(page.getByRole('button', { name: /^Notifications\s+1$/u })).toBeVisible({ timeout: 15_000 })
     await page.getByRole('button', { name: /^Notifications/u }).click()
     await page.getByRole('link', { name: 'A workflow task was assigned to you', exact: true }).waitFor()
     await page.getByRole('button', { name: 'Mark read', exact: true }).click()

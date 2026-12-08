@@ -21,6 +21,7 @@ test('shares the HTTP draft input and accepts each client message', () => {
     { t: 'presence', formId, selection: ['nd_01'], view: 'preview', pageId: 'pg_01' },
     { t: 'leave', formId },
     { t: 'watchResponses', formId },
+    { t: 'watchNotifications' },
     { t: 'ping' },
   ]
   for (const message of messages) {
@@ -46,6 +47,7 @@ test('round-trips history, presence and authoritative receipts including rejecti
     { t: 'presence', formId, members: [] },
     { t: 'comment', formId, commentId: 'cmt_00000000000000000000000001' },
     { t: 'responsesChanged', formId, latestNumber: 12 },
+    { t: 'notificationsChanged' },
     { t: 'resync', formId },
     { t: 'error', code: 'validation.failed' },
     { t: 'pong' },
