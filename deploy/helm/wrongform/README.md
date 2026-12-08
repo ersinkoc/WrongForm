@@ -1,8 +1,18 @@
-# WrongForm Helm chart
+# Deploy WrongForm with Helm
 
-The chart uses an existing PostgreSQL database and either private object storage or a persistent volume claim. Provision the database with the WrongForm installation, application and platform roles before installing the release.
+The chart runs separate API and worker deployments. It uses a PostgreSQL database you provision and can also deploy the PDF renderer.
 
-Create the Secret named by `installation.existingSecret` in the release namespace. Include `config.json` for the deployment settings and `installation-url` for the installation connection. When `api.browserSetup` is enabled, include the `setup-key` file. Set the public URL in `config.json` to the address used by the ingress or reverse proxy.
+## Install a release
+
+Provision the WrongForm installation, application, and platform database roles. Create the release namespace, then create the Kubernetes Secret named by `installation.existingSecret` with these files.
+
+| Secret key | Contents |
+| --- | --- |
+| `config.json` | Deployment settings, including the public URL served by your ingress or reverse proxy |
+| `installation-url` | The installation PostgreSQL connection URL used for migrations |
+| `setup-key` | The first-run key when `api.browserSetup` is enabled |
+
+Set `image` to the WrongForm image you want to run. This example installs the release in the `forms` namespace.
 
 ```sh
 helm upgrade --install wrongform deploy/helm/wrongform \
@@ -12,20 +22,24 @@ helm upgrade --install wrongform deploy/helm/wrongform \
   --wait
 ```
 
-The API service listens on port 3000. Use the `wrongform-api` service for an ingress or reverse proxy. The worker has no public service.
+Route browser traffic through your ingress or reverse proxy to `wrongform-api` on port 3000. The worker runs as an internal deployment. [Self-hosting guide](../../../docs/operations/self-hosting.md)
 
-The worker's readiness probe uses the Linux socket provided by current WrongForm images. Set `worker.readinessSocket=false` when running an earlier image that lacks the CLI option.
+## Storage and PDF rendering
 
-Current API images close reused HTTP connections during the Helm pre-stop interval. Set `api.gracefulDrain=false` when running an earlier image that lacks the `SIGUSR2` handler.
+For local file storage, set `storage.existingClaim` to a persistent volume claim that accepts simultaneous access from API and worker pods. Set the local storage root to `/var/lib/wrongform-files`. For private object storage, configure the storage adapter in `config.json`.
 
-For filesystem storage, set `storage.existingClaim` to an existing claim and configure `/var/lib/wrongform-files` as the local storage root. The claim must support simultaneous access from the API and worker pods. Otherwise, configure a private object storage adapter in `config.json`.
+To deploy the PDF renderer, set `renderer.enabled`, `renderer.image`, and `renderer.existingSecret`. Store the shared bearer token under the `token` key in that Secret. The chart provisions the `renderer` Service for worker requests. Use a Kubernetes network plugin that enforces the renderer's worker-only ingress policy.
 
-To enable the renderer, set `renderer.enabled`, `renderer.image` and `renderer.existingSecret`. The renderer Secret contains a `token` file used by the renderer and worker. Each namespace has a single `renderer` Service at the origin allowed by WrongForm. Use a Kubernetes network plugin that enforces NetworkPolicy for the renderer's worker-only ingress rules.
+## Roll out an update
 
-Before a rolling upgrade, run `pnpm migration:lint` with the SQL files in the release delta. Use additive migrations for releases that overlap the previous version. The first nonblank line `-- wrongform:migration contract` marks a separate contract migration. Apply those migrations after all pods using the previous schema have drained.
+Check the release's SQL files with `pnpm migration:lint` before an upgrade. Use additive migrations for a release that overlaps the previous version. A separate migration can start with `-- wrongform:migration contract` on its first nonblank line. Apply a contract migration after the previous pods have drained.
 
-Enable `api.autoscaling.enabled` or `worker.autoscaling.enabled` for CPU-based scaling. The cluster needs the Kubernetes resource metrics API. To let the worker scale on queue depth, also enable `worker.autoscaling.queueMetric.enabled` and configure the external metrics adapter with the named queue metric. The adapter should return the total number of ready jobs for this installation. The HPA targets `queueMetric.averageValue` jobs per worker.
+The API uses a pre-stop drain period, and the worker reports readiness through a Linux socket. For older images, set `api.gracefulDrain=false` if the API lacks the `SIGUSR2` handler and `worker.readinessSocket=false` if the worker lacks the readiness socket option.
 
-The API disruption budget protects one ready pod by default. Configure `worker.disruptionBudget.enabled` or `renderer.disruptionBudget.enabled` to protect those workloads during voluntary eviction. Set their replica counts to allow the desired disruption.
+The default API disruption budget protects one ready pod. Set `worker.disruptionBudget.enabled` or `renderer.disruptionBudget.enabled` to protect those deployments during voluntary eviction. Choose replica counts that allow the required availability during maintenance.
 
-For a private queue-depth scrape, enable `metrics.enabled`. The Secret named by `metrics.existingSecret` must contain a `token` key with a random 32-byte Base64URL token. Set `metrics.monitorNamespace` and `metrics.monitorPodLabels` to the scraper's namespace and pod labels. Then enable `metrics.serviceMonitor.enabled` if the cluster has the Prometheus Operator CRD. The metric adapter should take the maximum `wrongform_jobs_ready` value across API pods of the same installation.
+## Scale and monitor the release
+
+Enable `api.autoscaling.enabled` or `worker.autoscaling.enabled` to scale on CPU usage. The cluster must provide the Kubernetes resource metrics API. To scale workers on pending jobs, enable `worker.autoscaling.queueMetric.enabled` and configure the external metrics adapter to return the total ready job count for this installation. The HPA targets `queueMetric.averageValue` jobs per worker.
+
+For authenticated collection of queue metrics, enable `metrics.enabled`. The Secret named by `metrics.existingSecret` must provide a random 32-byte Base64URL token under `token`. Set `metrics.monitorNamespace` and `metrics.monitorPodLabels` to the scraper's namespace and pod labels. Enable `metrics.serviceMonitor.enabled` when the Prometheus Operator CRD is installed. Aggregate `wrongform_jobs_ready` across API pods of the same installation using the maximum value.
