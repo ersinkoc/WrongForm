@@ -266,6 +266,50 @@ async function seedFileCopy(source: DatabasePool, tenant: string, other: string)
   return { protectedFile, upload }
 }
 
+async function seedArchiveCopy(source: DatabasePool, tenant: string, other: string) {
+  const [activeDoc, revokedDoc, job] = [newId('doc'), newId('doc'), newId('doc')]
+  const [activePdf, revokedPdf, workbook, privateZip, jobFile, bulkFile] = [
+    newId('fil'), newId('fil'), newId('fil'), newId('fil'), newId('fil'), newId('fil'),
+  ]
+  const [template, bulk, exported, schedule] = [newId('dt'), newId('dbt'), newId('exp'), newId('esc')]
+  const [privacyExport, privacyErase, otherPrivacy, actor] = [newId('gdr'), newId('gdr'), newId('gdr'), newId('usr')]
+  const first = 'sub_00000000000000000000000001'
+  const second = 'sub_00000000000000000000000002'
+  await source.transaction(async tx => {
+    await tx.query(`INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id)
+      SELECT id,$1,'storage-local','t/' || $1 || '/2026/12/' || id,'Archive fixture',mime,100,repeat(hash,64),'clean',owner_type,owner_id
+      FROM (VALUES ($2::text,'application/pdf','a','document',$3::text),($4,'application/pdf','b','document',$5),
+        ($6,'text/csv','c','export',$7),($8,'application/zip','d','gdpr',$9)) AS fixture(id,mime,hash,owner_type,owner_id)`,
+    [tenant, activePdf, activeDoc, revokedPdf, revokedDoc, workbook, exported, privateZip, privacyExport])
+    await tx.query(`INSERT INTO core.document_templates (id,tenant_id,form_id,name,kind,current_version)
+      VALUES ($2,$1,'move-form','Archive fixture','designed',2)`, [tenant, template])
+    await tx.query(`INSERT INTO core.document_template_versions (tenant_id,template_id,version,definition)
+      VALUES ($1,$2,1,'{"revision":1}'),($1,$2,2,'{"revision":2}')`, [tenant, template])
+    await tx.query(`INSERT INTO core.documents (id,tenant_id,submission_id,template_id,template_version,file_id,sha256,verify_code)
+      VALUES ($2,$1,$3,$4,2,$5,repeat('a',64),'0000000001'),($6,$1,$7,$4,1,$8,repeat('b',64),'0000000002')`,
+    [tenant, activeDoc, first, template, activePdf, revokedDoc, second, revokedPdf])
+    await tx.query('UPDATE core.submissions SET deleted_at = statement_timestamp() WHERE tenant_id = $1 AND id = $2', [tenant, second])
+    await tx.query("UPDATE core.files SET status = 'deleted', name = 'document', sha256 = NULL WHERE tenant_id = $1 AND id = $2", [tenant, revokedPdf])
+    await tx.query('UPDATE core.documents SET revoked_at = statement_timestamp() WHERE tenant_id = $1 AND id = $2', [tenant, revokedDoc])
+    await tx.query(`INSERT INTO core.document_bulk_jobs (id,tenant_id,form_id,workspace_id,requested_by,requested_by_kind,requested_at,merge,total,file_id)
+      VALUES ($2,$1,'move-form','move-root',$3,'user',clock_timestamp(),false,1,$4)`, [tenant, bulk, actor, bulkFile])
+    await tx.query(`INSERT INTO core.document_render_jobs (id,tenant_id,submission_id,workspace_id,revision,template_id,template_version,file_id,requested_by,requested_by_kind,locale,requested_at,bulk_id,bulk_position)
+      VALUES ($2,$1,$3,'move-root','1',$4,2,$5,$6,'user','en',clock_timestamp(),$7,1)`, [tenant, job, first, template, jobFile, actor, bulk])
+    await tx.query(`INSERT INTO core.export_schedules (id,tenant_id,form_id,created_by,name,cron,time_zone,format,query,recipient_ids,next_at)
+      VALUES ($2,$1,'move-form',$3,'Scheduled archive','0 8 * * 1','Europe/Tallinn','csv','{}',ARRAY[$3::text],clock_timestamp()+interval '1 day')`,
+    [tenant, schedule, actor])
+    await tx.query(`INSERT INTO core.exports (id,tenant_id,form_id,form_version_id,format,locale,query,latest_number,requested_by,requested_by_kind,status,file_id,row_count,completed_at)
+      VALUES ($2,$1,'move-form','move-version','csv','en','{}',102,$3,'user','ready',$4,2,clock_timestamp())`, [tenant, exported, actor, workbook])
+    await tx.query(`INSERT INTO core.gdpr_requests (id,tenant_id,kind,subject_email_hash,status,result_file_id,requested_by,requested_by_kind,completed_at,erase_event_id)
+      VALUES ($2,$1,'export',repeat('a',64),'completed',$3,$4,'user',clock_timestamp(),NULL),
+        ($5,$1,'erase',repeat('b',64),'processing',NULL,$4,'user',NULL,$6),
+        ($8,$7,'export',repeat('c',64),'recorded',NULL,$4,'user',NULL,NULL)`,
+    [tenant, privacyExport, privateZip, actor, privacyErase, newId('evt'), other, otherPrivacy])
+    await tx.query('INSERT INTO core.gdpr_erase_targets (tenant_id,request_id,submission_id,revision) VALUES ($1,$2,$3,1)', [tenant, privacyErase, first])
+  })
+  return { job, privacyErase, template, second, revokedPdf }
+}
+
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores only one physical database owner and keeps the record private to the platform role', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
@@ -546,6 +590,7 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       await dedicatedInstaller.query("UPDATE core.access_links SET status = 'paused' WHERE tenant_id = $1 AND id = 'lnk_public_move-form'", [winner])
 
       await seedResponseCopy(installer, winner, other)
+      const archive = await seedArchiveCopy(installer, winner, other)
       const copyResponses = () => targetCommand('copy-responses', winner, 'tenant-a', '--offline')
       const extraKey = newId('evt')
       await dedicatedInstaller.query('INSERT INTO core.submission_event_keys (id,tenant_id,created_at) VALUES ($2,$1,now())', [winner, extraKey])
@@ -889,7 +934,7 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       const copyFiles = () => targetCommand('copy-files', winner, 'tenant-a', '--offline')
       const files = await copyFiles()
       expect(files.code, files.stderr).toBe(0)
-      const fileTables = { file_key_references: 2, files: 3, uploads: 1, form_version_media: 1 }
+      const fileTables = { file_key_references: 2, files: 7, uploads: 1, form_version_media: 1 }
       expect(JSON.parse(files.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a', tables: fileTables })
       expect(await dedicatedInstaller.query('SELECT tenant_id FROM core.encryption_keys')).toEqual([])
 
@@ -914,6 +959,35 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       await dedicatedInstaller.query('DELETE FROM core.form_version_media WHERE tenant_id = $1 AND file_id = $2', [winner, protectedFile])
       expect((await copyFiles()).stdout).toBe(files.stdout)
       for (const table of Object.keys(fileTables)) {
+        const sql = `SELECT row::text FROM core.${table} AS row WHERE tenant_id = $1 ORDER BY 1`
+        expect(await dedicatedInstaller.query(sql, [winner])).toEqual(await installer.query(sql, [winner]))
+        expect(await dedicatedInstaller.query(`SELECT 1 FROM core.${table} WHERE tenant_id <> $1`, [winner])).toEqual([])
+      }
+
+      const copyArchives = () => targetCommand('copy-archives', winner, 'tenant-a', '--offline')
+      const archives = await copyArchives()
+      expect(archives.code, archives.stderr).toBe(0)
+      const archiveTables = { document_templates: 1, document_template_versions: 2, document_bulk_jobs: 1,
+        document_render_jobs: 1, documents: 2, export_schedules: 1, exports: 1, gdpr_requests: 2, gdpr_erase_targets: 1 }
+      expect(JSON.parse(archives.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a', tables: archiveTables })
+      await expect(identityDatabase(dedicatedInstaller).withTenant(winner, async tx => {
+        await tx.query("SET LOCAL app.tenant_move_archives = 'on'")
+        return tx.query(`INSERT INTO core.documents (id,tenant_id,submission_id,template_id,template_version,file_id,sha256,verify_code,revoked_at)
+          VALUES ($2,$1,$3,$4,1,$5,repeat('b',64),'0000000003',statement_timestamp())`,
+        [winner, newId('doc'), archive.second, archive.template, archive.revokedPdf])
+      })).rejects.toMatchObject({ code: '23503' })
+
+      await dedicatedInstaller.transaction(async tx => {
+        await tx.query('DELETE FROM core.document_render_jobs WHERE tenant_id = $1 AND id = $2', [winner, archive.job])
+        await tx.query('UPDATE core.gdpr_erase_targets SET revision = 2 WHERE tenant_id = $1 AND request_id = $2', [winner, archive.privacyErase])
+      })
+      const conflictingArchives = await copyArchives()
+      expect(conflictingArchives.code).not.toBe(0)
+      expect(conflictingArchives.stderr).toContain('db.tenant_move_target_data_conflict')
+      expect(await dedicatedInstaller.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1', [winner])).toEqual([])
+      await dedicatedInstaller.query('UPDATE core.gdpr_erase_targets SET revision = 1 WHERE tenant_id = $1 AND request_id = $2', [winner, archive.privacyErase])
+      expect((await copyArchives()).stdout).toBe(archives.stdout)
+      for (const table of Object.keys(archiveTables)) {
         const sql = `SELECT row::text FROM core.${table} AS row WHERE tenant_id = $1 ORDER BY 1`
         expect(await dedicatedInstaller.query(sql, [winner])).toEqual(await installer.query(sql, [winner]))
         expect(await dedicatedInstaller.query(`SELECT 1 FROM core.${table} WHERE tenant_id <> $1`, [winner])).toEqual([])

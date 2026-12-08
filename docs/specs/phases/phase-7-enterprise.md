@@ -1858,6 +1858,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - PostgreSQL provası iki anahtar referansını, üç dosyayı, kısmi yüklemeyi ve yayımlanmış medya ilişkisini doğruladı. Hedefte anahtar zarfı bulunmadı. Kaynakta kullanılan anahtarın silinmesi, anahtar tablosunun boşaltılması ve hedefte uygulama rolüyle şifreli yazım reddedildi. Son Kind yükseltmesi 398 isteği hatasız tamamladı.
 - `pnpm verify --maxWorkers=2` 2.868 testle geçti.
 
+### P7-T13s — Belge, dışa aktarma ve gizlilik kayıtlarını özel hedefe kopyala
+- [x] Durum
+- Bağımlılık: P7-T13k, P7-T13q, P7-T13r
+- Referans: §2.5, §2.7, `03 §6–7`, ADR 0989
+- Dosyalar: çekirdek arşiv kopyası, belge kaynak denetimi migration'ı, kurulum CLI'ı ve PostgreSQL sınaması
+- Kabul kriterleri: Yalnız seçilen kuruluşun belge şablonları, sürümleri, belgeleri, üretim işleri, dışa aktarma kayıtları ve gizlilik durumu tek hedef işleminde kopyalanır. Erişimi kapatılmış yanıt ve baytları silinmiş dosya üstverisiyle ilişkilendirilen iptal kaydı korunur. Güncel belge için etkin yanıt ve doğrulanmış PDF denetimi uygulanır. Son yazım çakışması bütün kopyayı geri alır. Tekrar aynı sonucu verir.
+- PostgreSQL provası dokuz tabloda kaynak ve hedefi karşılaştırdı. Normal uygulama rolü iptal edilmiş belgeyi yeniden yazamadı. Silme hedefindeki çakışma daha önce yazılan belge işini geri aldı. Tekrar aynı satırları doğruladı. `pnpm verify --maxWorkers=2` 2.869 testle geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12
