@@ -18,6 +18,7 @@ test('imports provider metadata into a reviewable draft before creating the SAML
   const record = {
     id, name: 'Example Work Account', idpEntityId: 'urn:fixture:idp', entryPoint: 'https://identity.example.test/saml', certificates: [certificates],
     emailAttribute: 'email', nameAttribute: null, enabled: false, entityId: 'urn:wrongform:saml:fixture', callbackUrl: base + '/acs',
+    portalLoginEnabled: false, portalCallbackUrl: base + '/portal',
     metadataUrl: base + '/metadata?tenant=example', createdAt: '2026-04-04T02:15:00Z', updatedAt: '2026-04-04T02:15:00Z',
     claimMapping: { source: 'group', attribute: 'groups', rules: [], syncOnLogin: true },
   }
@@ -34,6 +35,12 @@ test('imports provider metadata into a reviewable draft before creating the SAML
     if (url === collection && init?.method === 'POST') {
       writes.push(JSON.parse(String(init.body)))
       return Response.json(record, { status: 201, headers: { ETag: '"fixture"' } })
+    }
+    if (url === `${collection}/${id}` && init?.method === 'PATCH') {
+      const body: unknown = JSON.parse(String(init.body))
+      expect(new Headers(init.headers).get('if-match')).toBe('"fixture"')
+      writes.push(body)
+      return Response.json({ ...record, portalLoginEnabled: true }, { headers: { ETag: '"changed"' } })
     }
     if (url === `${collection}/${id}`) return Response.json(record, { headers: { ETag: '"fixture"' } })
     if (url === collection) return Response.json({ items: writes.length ? [record] : [], nextCursor: null })
@@ -68,6 +75,12 @@ test('imports provider metadata into a reviewable draft before creating the SAML
     await expect.element(dialog.getByLabelText('Service provider metadata URL')).toHaveValue(record.metadataUrl)
     expect(writes).toEqual([{ name: record.name, idpEntityId: record.idpEntityId, entryPoint: record.entryPoint,
       certificates: [certificates], emailAttribute: 'email', nameAttribute: null, claimMapping: record.claimMapping }])
+    const portal = dialog.getByRole('switch', { name: 'Allow sign-in from the identity provider portal' })
+    await expect.element(portal).toHaveAttribute('aria-checked', 'false')
+    await expect.element(dialog.getByLabelText('Portal callback URL')).toHaveValue(record.portalCallbackUrl)
+    await portal.click()
+    await dialog.getByRole('button', { name: 'Save changes', exact: true }).click()
+    await expect.poll(() => writes[1]).toMatchObject({ portalLoginEnabled: true })
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })

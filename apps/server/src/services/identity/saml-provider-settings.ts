@@ -8,8 +8,9 @@ import { page, pagination, paging } from '../tenancy/pagination.js'
 import { checkRevision, etagHeader, ifMatch, recordTag, revisionColumn } from '../tenancy/record-revision.js'
 import { tenantManagement } from '../tenancy/tenant-management.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
+import { supportsFederatedSignIn } from './federated-origin.js'
 import { validateFederatedMapping } from './federated-provider-settings.js'
-import { samlMetadataUrl, samlServiceProvider } from './saml-addresses.js'
+import { samlMetadataUrl, samlPortalPath, samlServiceProvider } from './saml-addresses.js'
 import { normalizeSamlCertificates, samlCertificates, samlEntryPoint, samlIdentifier } from './saml-provider-fields.js'
 
 const collection = '/api/v1/tenant/saml-providers'
@@ -22,14 +23,14 @@ const shape = {
   emailAttribute: samlIdentifier, nameAttribute: samlIdentifier.nullable(), claimMapping: federatedRoleMappingSchema,
 }
 const createProvider = v.strictObject(shape)
-const updateProvider = createProvider.extend({ enabled: v.boolean() }).partial()
+const updateProvider = createProvider.extend({ enabled: v.boolean(), portalLoginEnabled: v.boolean() }).partial()
   .refine(value => Object.keys(value).length > 0, 'Choose at least one provider setting to update.')
-const provider = v.strictObject({ id, ...shape, enabled: v.boolean(), createdAt: v.iso.datetime(), updatedAt: v.iso.datetime(),
-  entityId: v.string(), callbackUrl: v.string(), metadataUrl: v.string() })
-const stored = createProvider.extend({ id, enabled: v.boolean(), createdAt: v.date(), updatedAt: v.date(),
+const provider = v.strictObject({ id, ...shape, enabled: v.boolean(), portalLoginEnabled: v.boolean(), createdAt: v.iso.datetime(), updatedAt: v.iso.datetime(),
+  entityId: v.string(), callbackUrl: v.string(), metadataUrl: v.string(), portalCallbackUrl: v.string() })
+const stored = createProvider.extend({ id, enabled: v.boolean(), portalLoginEnabled: v.boolean(), createdAt: v.date(), updatedAt: v.date(),
   revision: v.string().regex(/^[1-9][0-9]{0,18}$/u) })
 const columns = `id, name, idp_entity_id AS "idpEntityId", entry_point AS "entryPoint", certificates,
-  email_attribute AS "emailAttribute", name_attribute AS "nameAttribute", claim_mapping AS "claimMapping", enabled,
+  email_attribute AS "emailAttribute", name_attribute AS "nameAttribute", claim_mapping AS "claimMapping", enabled, portal_login_enabled AS "portalLoginEnabled",
   created_at AS "createdAt", updated_at AS "updatedAt", ${revisionColumn}`
 const providerResponse = { description: 'SAML provider settings', schema: provider, headers: etagHeader }
 
@@ -55,7 +56,8 @@ export function createSamlProviderSettingsRoutes(kernel: TenantManagementKernel,
   }
 
   function details(tenantId: string, slug: string, { body }: ReturnType<typeof readProvider>) {
-    return { ...body, ...samlServiceProvider(canonical, tenantId, body.id), metadataUrl: samlMetadataUrl(canonical, slug, body.id) }
+    return { ...body, ...samlServiceProvider(canonical, tenantId, body.id), metadataUrl: samlMetadataUrl(canonical, slug, body.id),
+      portalCallbackUrl: new URL(samlPortalPath(body.id), canonical).href }
   }
 
   return [{
@@ -122,17 +124,23 @@ export function createSamlProviderSettingsRoutes(kernel: TenantManagementKernel,
         idpEntityId: input.idpEntityId ?? previous.idpEntityId, emailAttribute: input.emailAttribute ?? previous.emailAttribute,
         nameAttribute: input.nameAttribute === undefined ? previous.nameAttribute : input.nameAttribute,
         claimMapping: input.claimMapping ?? previous.claimMapping, enabled: input.enabled ?? previous.enabled,
+        portalLoginEnabled: input.portalLoginEnabled ?? previous.portalLoginEnabled,
       }
       if (canonicalJsonHash(next) === canonicalJsonHash(previous)) return { body: details(tenantId, await tenantSlug(tx, tenantId), current), etag: current.etag }
-      if (input.enabled === true) normalizeSamlCertificates(next.certificates, scope.now)
+      if (input.portalLoginEnabled === true && !supportsFederatedSignIn(canonical)) {
+        throw new WfError('validation.saml_portal_origin', 'SAML portal sign-in requires a supported public installation URL')
+      }
+      if (input.enabled === true || input.portalLoginEnabled === true) normalizeSamlCertificates(next.certificates, scope.now)
       if (input.claimMapping !== undefined || input.enabled === true) await validateFederatedMapping(tx, tenantId, allowed, next.claimMapping, 'saml')
       await validateUnique(tx, tenantId, next.idpEntityId, providerId)
       const [row] = await tx.query(`UPDATE core.saml_providers SET name = $3, idp_entity_id = $4, entry_point = $5,
-        certificates = $6::text[], email_attribute = $7, name_attribute = $8, claim_mapping = $9::jsonb, enabled = $10,
+        certificates = $6::text[], email_attribute = $7, name_attribute = $8, claim_mapping = $9::jsonb, enabled = $10, portal_login_enabled = $11,
         revision = revision + 1, updated_at = statement_timestamp() WHERE tenant_id = $1 AND id = $2 RETURNING ${columns}`,
-      [tenantId, providerId, next.name, next.idpEntityId, next.entryPoint, next.certificates, next.emailAttribute, next.nameAttribute, next.claimMapping, next.enabled])
+      [tenantId, providerId, next.name, next.idpEntityId, next.entryPoint, next.certificates, next.emailAttribute, next.nameAttribute, next.claimMapping, next.enabled, next.portalLoginEnabled])
       await appendAudit(tx, { tenantId, actor: { type: scope.actor.kind, id: scope.actor.id }, action: 'saml_provider.updated',
-        subject: { type: 'saml_provider', id: providerId }, data: {}, occurredAt: scope.now.toISOString() })
+        subject: { type: 'saml_provider', id: providerId },
+        data: previous.portalLoginEnabled === next.portalLoginEnabled ? {} : { portalLoginEnabled: next.portalLoginEnabled },
+        occurredAt: scope.now.toISOString() })
       const changed = readProvider(row)
       return { body: details(tenantId, await tenantSlug(tx, tenantId), changed), etag: changed.etag }
     })

@@ -2,9 +2,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
-import { chromium } from '@playwright/test'
-import { createIdentitySessions, defaultTenantSecurityPolicy, createRateLimiter, createWrongformKernel, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createTenantNetworkPolicy, createSamlLoginRoutes, createSessionAuthenticator, createSessionManagementRoutes, startServer } from '@wrongform/server'
+import { chromium, expect as browserExpect } from '@playwright/test'
+import { createIdentitySessions, defaultTenantSecurityPolicy, createRateLimiter, createWrongformKernel, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
+import { createHttpApp, createTenantNetworkPolicy, createSamlLoginRoutes, createSessionAuthenticator, createSessionManagementRoutes, createTenantSessionPolicy, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { installAuthPlugins, samlInstallation } from './identity-test-fixture.js'
@@ -17,7 +17,7 @@ const authorization = v.object({ authorizationUrl: v.string() })
 const managementToken = v.object({ access_token: v.string() })
 const realmKeys = v.object({ active: v.object({ RS256: v.string() }), keys: v.array(v.object({ kid: v.string(), certificate: v.string().optional() })) })
 
-async function configureServiceProvider(clientId: string, callback: string) {
+async function configureServiceProvider(clientId: string, callback: string, portal?: { readonly name: string; readonly callback: string }) {
   const login = await fetch(keycloak + '/realms/master/protocol/openid-connect/token', {
     method: 'POST', body: new URLSearchParams({ client_id: 'admin-cli', grant_type: 'password',
       username: 'fixture-manager', password: 'synthetic-keycloak-manager-password' }),
@@ -28,10 +28,11 @@ async function configureServiceProvider(clientId: string, callback: string) {
   const base = keycloak + '/admin/realms/wrongform'
   const created = await fetch(base + '/clients', {
     method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ clientId, enabled: true, protocol: 'saml', redirectUris: [callback],
+    body: JSON.stringify({ clientId, enabled: true, protocol: 'saml', redirectUris: [callback, ...(portal ? [portal.callback] : [])],
       attributes: {
         'saml.assertion.signature': 'true', 'saml.server.signature': 'true', 'saml.client.signature': 'false',
-        'saml.force.post.binding': 'true', 'saml.signature.algorithm': 'RSA_SHA256', saml_assertion_consumer_url_post: callback,
+        'saml.force.post.binding': 'true', 'saml.signature.algorithm': 'RSA_SHA256', saml_assertion_consumer_url_post: portal?.callback ?? callback,
+        ...(portal && { saml_idp_initiated_sso_url_name: portal.name }),
       },
       protocolMappers: [{ name: 'Work email', protocol: 'saml', protocolMapper: 'saml-user-property-mapper',
         config: { 'user.attribute': 'email', 'attribute.name': 'mail', 'attribute.nameformat': 'Basic' } }],
@@ -53,7 +54,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
       const route = `/api/v1/auth/saml/${providerId}`
       const callback = publicUrl + route + '/acs'
       const clientId = `urn:wrongform:saml:${tenantId}:${providerId}`
-      const certificate = await configureServiceProvider(clientId, callback)
+      const portalName = 'wf-portal-' + providerId.toLowerCase()
+      const portalPath = route + '/portal'
+      const certificate = await configureServiceProvider(clientId, callback, { name: portalName, callback: publicUrl + portalPath })
       const directory = await mkdtemp(join(tmpdir(), 'wf-keycloak-saml-'))
       try {
         await installAuthPlugins(directory, [samlInstallation])
@@ -61,13 +64,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
           corePackages: new Map([[samlInstallation.id, samlInstallation.package]]), hookLogger: { warn() {}, error() {} } })
         const sessions = createIdentitySessions(database, { masterKey })
         const tenantNetwork = createTenantNetworkPolicy(database, 12)
+        const tenantSso = createTenantSessionPolicy(database)
+        const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
         const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected tenant authorization')
         const app = createHttpApp({
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           rateLimiter: createRateLimiter(database, { secret: masterKey }),
           security: { requests: kernel.requests, publicUrl, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
           routes: [
-            ...createSamlLoginRoutes({ publicUrl, database, kernel, sessions, tenantNetwork }), ...createSessionManagementRoutes({ sessions, resolvePermissions }), {
+            ...createSamlLoginRoutes({ publicUrl, database, kernel, sessions, tenantNetwork, tenantSso, secretKeys }), ...createSessionManagementRoutes({ sessions, resolvePermissions }), {
               method: 'get', path: '/admin/forms', operationId: 'samlManagementFixture', summary: 'Check the management session', authentication: 'required',
               responses: { 200: { description: 'Accepted' } }, handler: () => Response.json({ tenantId: kernel.requests.require().tenantId }),
             },
@@ -122,6 +127,28 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
                 if (success) expect(await response.json()).toMatchObject({ activeTenantId: tenantId, memberships: [{ tenantId, roleId }] })
               } finally { await context.close() }
             }
+            await pool.query('UPDATE core.saml_providers SET portal_login_enabled = true WHERE tenant_id = $1 AND id = $2', [tenantId, providerId])
+            const portalContext = await browser.newContext({ ignoreHTTPSErrors: true })
+            try {
+              const page = await portalContext.newPage()
+              await page.goto(issuer + '/protocol/saml/clients/' + portalName)
+              await page.locator('#username').fill('oidc-fixture')
+              await page.locator('#password').fill('synthetic-keycloak-fixture-password')
+              const receive = page.waitForResponse(response => response.url() === publicUrl + portalPath && response.request().method() === 'POST')
+              await page.locator('#kc-login').click()
+              const received = await receive
+              expect(received.status(), received.status() === 303 ? '' : await received.text()).toBe(303)
+              await page.waitForURL(publicUrl + portalPath + '/confirm')
+              await browserExpect(page.getByRole('heading', { name: 'Confirm organization sign-in' })).toBeVisible()
+              await browserExpect(page.getByText('keycloak-user@example.test')).toBeVisible()
+              expect((await page.request.get(publicUrl + '/api/v1/me')).status()).toBe(401)
+              const approval = page.waitForResponse(response => response.url() === publicUrl + portalPath + '/confirm' && response.request().method() === 'POST')
+              await page.getByRole('button', { name: 'Sign in' }).click()
+              expect((await approval).status()).toBe(303)
+              const me = await page.request.get(publicUrl + '/api/v1/me')
+              expect(me.status()).toBe(200)
+              expect(await me.json()).toMatchObject({ activeTenantId: tenantId, memberships: [{ tenantId, roleId }] })
+            } finally { await portalContext.close() }
           } finally { await browser.close() }
           const identity = await pool.query("SELECT data, subject FROM core.auth_identities WHERE provider = 'saml'")
           expect(identity).toEqual([{ data: {}, subject: expect.stringMatching(/^[a-f0-9]{64}$/u) }])

@@ -24,7 +24,7 @@ const settings = v.strictObject({
   rules: v.array(v.strictObject({ equals: v.string().min(1), roleKey: v.string().min(1),
     workspaceGrants: v.array(v.strictObject({ workspaceId: v.string(), permissions: v.array(v.string()) })).exactOptional() }))
     .refine(rules => new Set(rules.map(rule => rule.equals)).size === rules.length, 'Choose distinct matching values.'),
-  syncOnLogin: v.boolean(), enabled: v.boolean(),
+  syncOnLogin: v.boolean(), enabled: v.boolean(), portalLoginEnabled: v.boolean(),
 })
 
 function AddressField({ label, value }: { readonly label: string; readonly value: string }) {
@@ -88,11 +88,11 @@ function ProviderEditor({ roles, initial, onSave }: {
     name: value?.name ?? '', idpEntityId: value?.idpEntityId ?? '', entryPoint: value?.entryPoint ?? '',
     certificates: value?.certificates.join('\n\n') ?? '', emailAttribute: value?.emailAttribute ?? 'email', nameAttribute: value?.nameAttribute ?? '',
     defaultRoleKey: mapping?.defaultRoleKey ?? noDefaultRole, source: mapping?.source ?? 'group', attribute: mapping?.attribute ?? 'groups',
-    rules: mapping?.rules ?? [], syncOnLogin: mapping?.syncOnLogin ?? true, enabled: value?.enabled ?? false,
+    rules: mapping?.rules ?? [], syncOnLogin: mapping?.syncOnLogin ?? true, enabled: value?.enabled ?? false, portalLoginEnabled: value?.portalLoginEnabled ?? false,
   }
-  return <SettingsForm initial={initialValues} schema={settings} save={async ({ enabled, defaultRoleKey, source, attribute, rules, syncOnLogin, ...fields }) => {
+  return <SettingsForm initial={initialValues} schema={settings} save={async ({ enabled, portalLoginEnabled, defaultRoleKey, source, attribute, rules, syncOnLogin, ...fields }) => {
     const claimMapping = { source, attribute, rules, syncOnLogin, ...(defaultRoleKey !== noDefaultRole && { defaultRoleKey }) }
-    const saved = initial ? await client.updateSamlProvider(initial.value.id, { ...fields, claimMapping, enabled }, initial.etag)
+    const saved = initial ? await client.updateSamlProvider(initial.value.id, { ...fields, claimMapping, enabled, ...(value?.portalCallbackUrl && { portalLoginEnabled }) }, initial.etag)
       : await client.createSamlProvider({ ...fields, claimMapping })
     onSave(saved.value.id, !initial)
   }}>
@@ -105,6 +105,7 @@ function ProviderEditor({ roles, initial, onSave }: {
               <AddressField label={t('saml.entityId')} value={value.entityId} />
               <AddressField label={t('saml.callback')} value={value.callbackUrl} />
               <AddressField label={t('saml.metadata')} value={value.metadataUrl} />
+              {value.portalCallbackUrl && <AddressField label={t('saml.portalCallback')} value={value.portalCallbackUrl} />}
             </Accordion.Content>
           </Accordion.Item>
         </Accordion.Root>}
@@ -123,6 +124,9 @@ function ProviderEditor({ roles, initial, onSave }: {
         </div>
         {initial && <Field label={t('oidc.enabled')} className="!flex items-center justify-between gap-3">
           {control => <Switch {...control} defaultChecked={initial.value.enabled} onCheckedChange={enabled => form.setValue('enabled', enabled)} />}
+        </Field>}
+        {value?.portalCallbackUrl && <Field label={t('saml.portalLogin')} description={t('saml.portalHelp')} className="!flex items-center justify-between gap-3">
+          {control => <Switch {...control} defaultChecked={value.portalLoginEnabled} onCheckedChange={enabled => form.setValue('portalLoginEnabled', enabled)} />}
         </Field>}
         <ChoiceField form={form} name="defaultRoleKey" label={t('oidc.defaultRole')}
           options={[{ value: noDefaultRole, label: t('oidc.requireRule') }, ...roles]} />

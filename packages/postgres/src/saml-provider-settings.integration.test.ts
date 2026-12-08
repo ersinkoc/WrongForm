@@ -85,8 +85,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages disabled-by-de
       const providerId = typeof row?.id === 'string' ? row.id : expect.unreachable('Expected a persisted provider')
       const base = `${origin}/api/v1/auth/saml/${providerId}`
       expect(await created.json()).toMatchObject({
-        ...input, id: providerId, enabled: false, entityId: `urn:wrongform:saml:${tenantId}:${providerId}`,
-        callbackUrl: base + '/acs', metadataUrl: base + '/metadata?tenant=realtime-test',
+        ...input, id: providerId, enabled: false, portalLoginEnabled: false, entityId: `urn:wrongform:saml:${tenantId}:${providerId}`,
+        callbackUrl: base + '/acs', portalCallbackUrl: base + '/portal', metadataUrl: base + '/metadata?tenant=realtime-test',
       })
       expect((await write(url, 'POST', input)).status).toBe(409)
       expect(await (await listing()).json()).toMatchObject({ items: [{ id: providerId }], nextCursor: null })
@@ -97,6 +97,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages disabled-by-de
       expect(await enabled.json()).toMatchObject({ enabled: true, nameAttribute: null })
       expect(enabled.headers.get('etag')).not.toBe(etag)
       expect((await write(provider, 'PATCH', { enabled: false }, etag)).status).toBe(409)
+      const portal = await write(provider, 'PATCH', { portalLoginEnabled: true }, enabled.headers.get('etag') ?? expect.unreachable('Expected revision'))
+      expect(portal.status).toBe(200)
+      expect(await portal.json()).toMatchObject({ portalLoginEnabled: true, enabled: true })
+
       const otherTenant = newId('tnt')
       const otherProvider = newId('sam')
       await pool.query("INSERT INTO core.tenants (id,slug,name,status,plan_id) VALUES ($1,'other-saml','Other','active','realtime-test')", [otherTenant])
@@ -104,7 +108,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages disabled-by-de
         VALUES ($1,$2,'Other','urn:other','https://other.example.test/saml',$3::text[],'mail','{}')`, [otherProvider, otherTenant, [certificate]])
       expect((await app.fetch(new Request(url + '/' + otherProvider, { headers: { cookie } }))).status).toBe(404)
       expect(await pool.query('SELECT action, data FROM core.audit_log WHERE tenant_id = $1 AND subject_id = $2 ORDER BY seq', [tenantId, providerId]))
-        .toEqual([{ action: 'saml_provider.created', data: {} }, { action: 'saml_provider.updated', data: {} }])
+        .toEqual([{ action: 'saml_provider.created', data: {} }, { action: 'saml_provider.updated', data: {} },
+          { action: 'saml_provider.updated', data: { portalLoginEnabled: true } }])
     } finally { vi.useRealTimers(); await kernel.stop() }
   })
 })

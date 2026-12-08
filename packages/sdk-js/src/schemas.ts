@@ -98,8 +98,8 @@ export type ScimRoleMapping = v.infer<typeof scimRoleMappingSchema>
 export type OidcRoleMapping = v.infer<typeof oidcMapping>
 export const samlProviderSettings = v.strictObject({
   id: v.string(), name: v.string(), idpEntityId: v.string(), entryPoint: v.string(), certificates: strings,
-  emailAttribute: v.string(), nameAttribute: v.string().nullable(), claimMapping: oidcMapping, enabled: v.boolean(),
-  createdAt: v.iso.datetime(), updatedAt: v.iso.datetime(), entityId: v.string(), callbackUrl: v.string(), metadataUrl: v.string(),
+  emailAttribute: v.string(), nameAttribute: v.string().nullable(), claimMapping: oidcMapping, enabled: v.boolean(), portalLoginEnabled: v.boolean().default(false),
+  createdAt: v.iso.datetime(), updatedAt: v.iso.datetime(), entityId: v.string(), callbackUrl: v.string(), metadataUrl: v.string(), portalCallbackUrl: v.string().exactOptional(),
 })
 export const samlProviderMetadata = v.strictObject({ idpEntityId: v.string(), entryPoint: v.string(), certificates: strings })
 export const samlProviderSettingsPage = v.strictObject({ items: v.array(samlProviderSettings), nextCursor: v.string().nullable() })

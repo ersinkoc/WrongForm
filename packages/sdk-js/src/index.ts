@@ -478,7 +478,7 @@ function createSamlManagementClient(send: ReturnType<typeof createWrongformReque
       revision(send(item(id), 'GET', undefined, signal), samlProviderSettings),
     createSamlProvider: (input: SamlProviderInput) =>
       revision(send(collection, 'POST', input), samlProviderSettings),
-    updateSamlProvider: (id: string, input: Partial<SamlProviderInput> & { readonly enabled?: boolean }, etag: string) =>
+    updateSamlProvider: (id: string, input: Partial<SamlProviderInput> & { readonly enabled?: boolean; readonly portalLoginEnabled?: boolean }, etag: string) =>
       revision(send(item(id), 'PATCH', input, undefined, { headers: { 'If-Match': etag } }), samlProviderSettings),
     samlSignInProviders: (tenant: string, signal?: AbortSignal) =>
       json(send('/auth/saml/providers?' + new URLSearchParams({ tenant }), 'GET', undefined, signal), samlSignInProviders),

@@ -7,6 +7,8 @@ export function samlServiceProvider(canonical: URL, tenantId: string, providerId
   }
 }
 
+export function samlPortalPath(providerId: string) { return `${samlPublicPath}/${providerId}/portal` }
+
 export function samlMetadataUrl(canonical: URL, tenantSlug: string, providerId: string): string {
   const endpoint = new URL(`${samlPublicPath}/${providerId}/metadata`, canonical)
   endpoint.searchParams.set('tenant', tenantSlug)
