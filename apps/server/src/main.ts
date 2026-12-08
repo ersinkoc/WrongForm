@@ -17,6 +17,7 @@ interface WorkerOptions {
   readonly startOrphanUploadCleanup?: () => Promise<Stop>
   readonly startExpiredExportCleanup?: () => Promise<Stop>
   readonly startExportSchedules?: () => Promise<Stop>
+  readonly startWorkflowClassification?: () => Promise<Stop>
   readonly startWorkflowDigest?: () => Promise<Stop>
   readonly startWorkflowWork?: () => Promise<Stop>
   readonly startResponseExport?: () => Promise<Stop>
@@ -70,6 +71,8 @@ export async function startServer(options: ServerOptions, signal?: AbortSignal):
     if (options.mode !== 'api') {
       await options.kernel.jobs.startWorker(options.worker.reportJobFailure)
       signal?.throwIfAborted()
+      const startWorkflowClassification = options.worker.startWorkflowClassification
+      if (startWorkflowClassification) cleanup.push(await startWorkflowClassification())
       const startWorkflowDigest = options.worker.startWorkflowDigest
       if (startWorkflowDigest) cleanup.push(await startWorkflowDigest())
       const startWorkflowWork = options.worker.startWorkflowWork

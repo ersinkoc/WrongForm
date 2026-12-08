@@ -8,9 +8,11 @@ import type { InvokeWorkflowStep } from './runtime.js'
 import { writeWorkflowResponseMetadata } from './response-metadata.js'
 import { planWorkflowWebhook, registeredWebhookConfig } from './webhook-action.js'
 import { notifyWorkflowMembers, workflowInAppNotifyConfig } from './notify-action.js'
+import { planWorkflowClassification } from './classification-action.js'
 
 const internalStepTypes = new Set([
   'workflow-core-steps/condition',
+  'workflow-core-steps/ai-classify',
   'workflow-core-steps/generate-document',
   'workflow-core-steps/wait',
   'workflow-core-steps/parallel',
@@ -51,7 +53,7 @@ export function internalWorkflowHost(input: InvokeWorkflowStep, evaluate: (sourc
     actions: {
       notify: request => notifyWorkflowMembers(input, evaluate, request),
       generateDocument: request => document ? document(input, request) : unavailableWorkflowCapability(),
-      postWebhook: request => planWorkflowWebhook(input, request), classify: unavailableWorkflowCapability,
+      postWebhook: request => planWorkflowWebhook(input, request), classify: () => planWorkflowClassification(input),
     },
     services: {
       notify: { send: unavailableWorkflowCapability },

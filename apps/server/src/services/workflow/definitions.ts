@@ -202,6 +202,10 @@ export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel & 
         requireFormPermission(scope, 'documents:read', form.workspaceId)
         requireFormPermission(scope, 'documents:generate', form.workspaceId)
       }
+      if (Object.values(checked.data.steps).some(step => step.type === 'workflow-core-steps/ai-classify')) {
+        requireFormPermission(scope, 'submissions:read', form.workspaceId)
+        if (!can(scope.permissions, 'ai:use')) throw new WfError('auth.forbidden', 'AI permission is required in this organization')
+      }
       for (const step of Object.values(checked.data.steps)) {
         if (step.type !== 'workflow-core-steps/webhook') continue
         requireFormPermission(scope, 'submissions:read', form.workspaceId)

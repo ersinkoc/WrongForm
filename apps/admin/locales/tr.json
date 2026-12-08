@@ -2188,6 +2188,7 @@
   "workflows.outcomeRejected": "Reddedildi",
   "workflows.completionStatus": "Akış bitince yanıt durumu",
   "workflows.keepResponseStatus": "Mevcut durumu koru",
+  "workflows.issue.classificationLabelsRequired": "Önce bu form için sınıflandırma etiketlerini yayımlayın.",
   "workflows.issue.inAppRecipientsRequired": "Uygulama bildirimi için kuruluş üyelerini seçin.",
   "workflows.issue.webhookFieldUnavailable": "Webhook için kullanılabilir, hassas olmayan alanları seçin.",
   "workflows.issue.registeredWebhookRequired": "Bu form için kayıtlı etkin bir webhook seçin.",

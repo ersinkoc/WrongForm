@@ -103,6 +103,9 @@ export function checkWorkflowPublication(workflow: WorkflowDefinition, form: For
     status === undefined || statuses.has(status) ? [] : [{ code: 'workflow.invalid_end_status', path: ['settings', 'endStatus', outcome] }])
   const summaries = workflowSummaryFields(form)
   for (const step of Object.values(workflow.steps)) {
+    if (step.type === 'workflow-core-steps/ai-classify' && !classificationLabels.length) {
+      diagnostics.push({ code: 'workflow.classification_labels_required', path: ['steps', step.id, 'config'] })
+    }
     if (step.type === 'workflow-core-steps/notify' && !workflowInAppNotifyConfig.safeParse(step.config).success) {
       diagnostics.push({ code: 'workflow.in_app_recipients_required', path: ['steps', step.id, 'config', 'recipients'] })
     }

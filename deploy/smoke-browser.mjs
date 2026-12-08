@@ -695,6 +695,22 @@ try {
     }, { timeout: 15_000 }).toBe(true)
     await page.getByRole('button', { name: /^Notifications/u }).click()
     await expect(page.getByRole('link', { name: 'A workflow shared a response with you', exact: true })).toBeVisible()
+    step = 'validate that classification uses published form labels'
+    const classificationWorkflow = await post('/api/v1/forms/' + form.id + '/workflows', { name: 'Classification label validation' })
+    const classificationPath = '/api/v1/forms/' + form.id + '/workflows/' + classificationWorkflow.id
+    const savedClassification = await page.request.get(new URL(classificationPath, origin).href)
+    const updatedClassification = await page.request.put(new URL(classificationPath, origin).href, {
+      data: { name: 'Classification label validation', draft: {
+        version: 1, start: 'st_classify', trigger: { kind: 'manual' },
+        steps: { st_classify: { id: 'st_classify', name: { en: 'Classify' }, type: 'workflow-core-steps/ai-classify',
+          config: {}, transitions: [{ on: '*', to: '$end' }] } }, settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } },
+      } }, headers: { 'X-WF-CSRF': csrf, 'If-Match': savedClassification.headers().etag },
+    })
+    expect(updatedClassification.status()).toBe(200)
+    const missingLabels = await page.request.post(new URL(classificationPath + '/publish', origin).href, { data: {},
+      headers: { 'X-WF-CSRF': csrf, 'If-Match': updatedClassification.headers().etag } })
+    expect(missingLabels.status()).toBe(422)
+    expect(await missingLabels.json()).toMatchObject({ issues: expect.arrayContaining([expect.objectContaining({ code: 'workflow.classification_labels_required' })]) })
     step = 'open a response link while a different organization is selected'
     const alternate = await post('/api/platform/v1/tenants', {
       slug: 'alternate-workflow-smoke', name: 'Alternate organization', planId: 'workflow-smoke', ownerUserId: profile.user.id,

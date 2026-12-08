@@ -60,6 +60,7 @@ import { createWorkflowNotificationPreferencesRoutes } from './services/notifica
 import { registerWorkflowNotifications } from './services/notifications/workflow.js'
 import { createWorkflowBatchApprovalRoute, createWorkflowTaskDecisionRoute } from './services/workflow/decisions.js'
 import { assignWorkflowTask, createWorkflowTaskListRoute } from './services/workflow/tasks.js'
+import { createWorkflowClassificationJob, registerWorkflowClassificationRequests, startWorkflowClassificationWorker } from './services/workflow/classification-action.js'
 import { registerWorkflowWorkRequests, startWorkflowWorkQueue } from './services/workflow/dispatch.js'
 import { internalWorkflowHost } from './services/workflow/host.js'
 import { createResponseWorkflowRoutes } from './services/workflow/runs.js'
@@ -359,6 +360,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     registerWorkflowCoreTriggers(consumers, kernel.registries)
     registerWorkflowWebhookDelivery({ database, kernel, consumers })
     registerWorkflowNotifications(consumers, true)
+    registerWorkflowClassificationRequests(consumers, queue)
     registerWorkflowWorkRequests(consumers, queue)
     registerResponseExportRequests(consumers, queue)
     registerDocumentRenderRequests(consumers, queue)
@@ -399,6 +401,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       }), database),
       startWorkflowDigest: () => startWorkflowDigestWorker(queue, database, outbox,
         () => hookLogger.error({}, 'Workflow digest transaction failed')),
+      startWorkflowClassification: () => startWorkflowClassificationWorker(queue, createWorkflowClassificationJob(database, kernel, tenantAi),
+        () => hookLogger.error({}, 'Workflow classification worker operation failed')),
       startWorkflowWork: () => startWorkflowWorkQueue(queue, createWorkflowRuntime({
         outbox, registries: kernel.registries, assign: assignWorkflowTask, invoke: invokeWorkflowStep,
         prepareReview: createWorkflowReviews(kernel, masterKey), issueExternalAction: createWorkflowActionIssuer(masterKey),

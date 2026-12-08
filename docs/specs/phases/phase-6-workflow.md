@@ -459,6 +459,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: iş akışı konağı, tasarımcı, kaynak projeksiyonu ve bütünleşme testi
 - Kabul kriterleri: Yalnız seçilmiş hassas olmayan alanların skaler değerleri kayıtlı hedefe gider. Hassasiyet veya içerik revizyonu değişirse iş akışı veri göndermeden başarısız olur. Kalıcı istek ve olay alan değerlerini taşımaz.
 
+### P6-T03q — Formun mevcut AI ayarlarıyla akış yanıtını sınıflandır
+- [x] Durum
+- Bağımlılık: P6-T03h, P6-T03m
+- Referans: §2.2, §2.5, phase-5 §2 ve ADR 0790
+- Dosyalar: iş akışı konağı, sınıflandırma işçisi ve bütünleşme testi
+- Kabul kriterleri: Yalnız geçerli yayın etiketi akış sonucuna girer. Güncel sınıf tekrar model çağrısı yapmaz. İş sırasında kaynak değişir veya token kapanırsa eski sonuç uygulanmaz. Model hatası güvenli başarısızlık verir.
+
 ### P6-T04 — Görevler ve atama
 - [ ] Durum
 - Bağımlılık: P6-T03

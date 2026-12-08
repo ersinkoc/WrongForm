@@ -776,6 +776,8 @@ Akış kataloğu, webhook yönetimi yetkisi olan üyeye bu formu kapsayan etkin 
 
 Akış bildirimi adımı, uygulama içi kanaldaki etkin yanıt okuyucularına `workflow_notice` bildirimi verir. Hedef form, yanıt ve çalışma kimliğini taşır. Bkz. [ADR 0787](../adr/0787-workflow-in-app-notify-step.md).
 
+Akış sınıflandırma adımı, yanıtın yayımlanmış AI ayarlarını ve güncel içerik revizyonunu kullanır. İş akışına yalnız izinli etiket anahtarı aktarılır. Bkz. [ADR 0790](../adr/0790-workflow-response-classification.md).
+
 ### 4.10 Analitik (Faz 8)
 
 | Metot ve yol | İzin |

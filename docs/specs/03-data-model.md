@@ -641,6 +641,11 @@ core.workflow_webhook_requests (
   webhook_id text NOT NULL, target_hash text NOT NULL, created_at timestamptz NOT NULL, content_revision bigint,
   UNIQUE (tenant_id, run_id, token_id)
 )
+core.workflow_classification_requests (
+  id text PK, tenant_id text NOT NULL, run_id text NOT NULL, token_id text NOT NULL,
+  content_revision bigint NOT NULL, created_at timestamptz NOT NULL,
+  UNIQUE (tenant_id, run_id, token_id)
+)
 ALTER TABLE core.users ADD COLUMN preferences jsonb NOT NULL DEFAULT '{}'; -- Faz 6, bildirim tercihleri
 ```
 

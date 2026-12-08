@@ -150,3 +150,17 @@ export const workflowWebhookRequests = core.table('workflow_webhook_requests', {
   foreignKey({ name: 'workflow_webhook_requests_tenant_id_run_id_fkey', columns: [table.tenantId, table.runId], foreignColumns: [workflowRuns.tenantId, workflowRuns.id] }),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
+
+export const workflowClassificationRequests = core.table('workflow_classification_requests', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull(),
+  runId: text('run_id').notNull(),
+  tokenId: text('token_id').notNull(),
+  contentRevision: bigint('content_revision', { mode: 'bigint' }).notNull(),
+  createdAt: timestamptz('created_at').notNull().default(sql`statement_timestamp()`),
+}, table => [
+  unique().on(table.tenantId, table.runId, table.tokenId),
+  check('workflow_classification_requests_content_revision_check', sql`${table.contentRevision} > 0`),
+  foreignKey({ name: 'workflow_classification_requests_tenant_id_run_id_fkey', columns: [table.tenantId, table.runId], foreignColumns: [workflowRuns.tenantId, workflowRuns.id] }),
+  tenantPolicy(table.tenantId),
+]).enableRLS()

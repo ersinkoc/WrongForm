@@ -196,3 +196,4 @@ export { createWorkflowTrackingRoute } from './services/workflow/tracking.js'
 
 export { planWorkflowWebhook, registerWorkflowWebhookDelivery } from './services/workflow/webhook-action.js'
 export { notifyWorkflowMembers } from './services/workflow/notify-action.js'
+export { createWorkflowClassificationJob, planWorkflowClassification, registerWorkflowClassificationRequests } from './services/workflow/classification-action.js'
