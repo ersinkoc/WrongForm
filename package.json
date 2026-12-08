@@ -42,6 +42,7 @@
     "test:collab-ai": "node tooling/db-tests/run.ts && turbo run build --filter=@wrongform/testing --filter=@wrongform/server --filter=@wrongform/admin --filter=@wrongform/plugin-core-fields --filter=@wrongform/plugin-locale-en && WRONGFORM_DATABASE_TESTS=1 WRONGFORM_COLLAB_AI_E2E=full vitest run --project node packages/postgres/src/builder-collab.integration.test.ts --maxWorkers=1 --bail=1 --reporter=verbose",
     "test:spikes": "vitest run tooling/spikes",
     "codeguardian": "node tooling/codeguardian-rules/run.ts",
+    "migration:lint": "node tooling/migration-lint/cli.ts",
     "verify": "pnpm typecheck && pnpm lint && pnpm codeguardian && pnpm test:engine-timing && pnpm test:renderer-timing && pnpm test",
     "dev:services": "docker compose -f docker-compose.dev.yml up -d --wait"
   },

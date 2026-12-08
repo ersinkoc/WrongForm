@@ -21,3 +21,5 @@ Current API images close reused HTTP connections during the Helm pre-stop interv
 For filesystem storage, set `storage.existingClaim` to an existing claim and configure `/var/lib/wrongform-files` as the local storage root. The claim must support simultaneous access from the API and worker pods. Otherwise, configure a private object storage adapter in `config.json`.
 
 To enable the renderer, set `renderer.enabled`, `renderer.image` and `renderer.existingSecret`. The renderer Secret contains a `token` file used by the renderer and worker. Each namespace has a single `renderer` Service at the origin allowed by WrongForm. Use a Kubernetes network plugin that enforces NetworkPolicy for the renderer's worker-only ingress rules.
+
+Before a rolling upgrade, run `pnpm migration:lint` with the SQL files in the release delta. Use additive migrations for releases that overlap the previous version. The first nonblank line `-- wrongform:migration contract` marks a separate contract migration. Apply those migrations after all pods using the previous schema have drained.

@@ -1734,11 +1734,20 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yerel hazırlık soketi kuyruk ve işçiler başladıktan sonra açılır. Durdurmada işçi kapanışından önce kapanır. Helm hazır olmayan podu hazır saymaz. Worker TCP servisi açmaz.
 
 ### P7-T14c — API yükseltmesinde açık HTTP bağlantılarını boşalt
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T14a
 - Referans: §2.8, 01 §6, ADR 0967
 - Dosyalar: HTTP dinleyicisi, süreç sinyalleri, Helm kapanış kancası ve Kind yük doğrulaması
 - Kabul kriterleri: Kapanış kancası yeni yanıtların bağlantıyı kapatmasını sağlar ve servis uçlarının güncellenmesini bekler. Bu geçişte uygulama istekleri yanıtlanır. Sonrasında normal kapanış etkin istekleri bitirir. Kind yükseltmesinde devam eden HTTP yükü hata almaz.
+
+İki API podunun döndüğü Kind provasında 374 `/readyz` ve yönetim giriş sayfası isteği başarılı oldu. Bağlantı hatası olmadı.
+
+### P7-T14d — Dağıtım farkındaki SQL değişikliklerini denetle
+- [ ] Durum
+- Bağımlılık: P7-T14a
+- Referans: §2.8, ADR 0968
+- Dosyalar: `tooling/migration-lint/*`, kök komut ve Helm yükseltme notu
+- Kabul kriterleri: Açıkça verilen SQL dosyalarındaki sütun silme ve yeniden adlandırma, yerinde tip değiştirme ve varsayılansız zorunlu sütun ekleme işlemleri raporlanır. Doğrudan güvenli eklemeler, SQL yorumları ve metin değerleri hatalı sonuç üretmez. Üst satırda açık `contract` işareti olan dosyalar daraltma aşamasına ayrılır.
 
 ### P7-T15 — Yedekleme ve geri yükleme
 - [x] Durum
