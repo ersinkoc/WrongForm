@@ -103,7 +103,9 @@ Yönetim dağıtımı açıkken kurulum adresinin `GET /` yolu herkese açık an
 | `GET /api/v1/me/totp` | yönetim oturumu | `{ enrolled: boolean, available: boolean }` |
 | `POST /api/v1/me/totp` | yönetim oturumu + CSRF | Kullanıcının kendi TOTP kaydını başlatır |
 | `DELETE /api/v1/me/totp` | MFA doğrulanmış yönetim oturumu + CSRF | `{ code }` → `204` ve sona erdirilen yönetim cookie'leri |
-| `GET/POST/DELETE /api/v1/me/passkeys` | oturum | Faz 7 |
+| `GET /api/v1/me/passkeys` | yönetim oturumu | Hazır WebAuthn origin'i ve hesabın anahtar özetleri |
+| `POST /api/v1/me/passkeys/options`, `POST /api/v1/me/passkeys` | yakın zamanda doğrulanmış yönetim oturumu ve CSRF | Kayıt seçenekleri ve tarayıcı kanıtıyla onay |
+| `DELETE /api/v1/me/passkeys/:id` | yönetim oturumu ve CSRF | Hesaba ait anahtarı iptal eder |
 
 `/api/v1/setup` uçları yalnız kurulum anahtarı dosyası verilen HTTP süreçlerinde kayıtlıdır ve yanıtları önbelleğe alınmaz. GET, `defaults=1` seçildiğinde ve ilk yönetici gerekiyorsa sihirbazda önceden doldurulacak dağıtım origin'ini de verir. POST anahtarı başlıktan doğrular, JSON gövdesini 16 KiB ile sınırlar ve oturum cookie'si üretmez. İstekte `Origin` varsa istek URL'sinin veya dağıtım public URL'sinin origin'iyle eşleşir. Geçersiz origin veya anahtar `403 auth.invalid_setup_key`, var olan yönetici `409 conflict.platform_admin_exists`, başka bir hesaba ait e-posta `409 conflict.platform_admin_email` döner. CLI ile yapılan kurulum da GET sonucunu hemen kapatır.
 
@@ -120,6 +122,8 @@ Sihirbaz POST'ta `publicUrl` alanını gönderir. Değer mutlak bir HTTP(S) orig
 `POST /api/v1/auth/mfa/verify`, `totp` yönteminde şifreyle açılmış oturum ve CSRF kontrolünden sonra altı haneli TOTP veya kurtarma kodu kabul eder. `challengeId` cookie'nin oturumuyla eşleşir. Başarı `200 { mfaRequired: false }` ve yeni oturum cookie'leri döndürür. Geçersiz veya kullanılmış kod `401 auth.invalid_mfa` döner.
 
 Geçerli yönetim oturumu `POST /api/v1/me/totp` ile de kayıt başlatabilir. Aynı oturum etkin kurulum süresi içinde yeniden istek gönderirse aynı sırrı alır.
+
+Geçiş anahtarı kayıt başlangıcı `{ challenge, options }`, onay ise `{ challenge, label, response }` alır ve `201` ile kayıt özetini döndürür. Listeleme `{ origin, keys }` döndürür. WebAuthn kullanılamadığında `origin` null olur. Anahtar özetinde `id, label, createdAt, lastUsedAt` vardır. Yanıtlar önbelleğe alınmaz. Kayıt ve iptal işlemleri kurulumun WebAuthn origin'ini ve bir hesap kotasını gerektirir. Bkz. [ADR 0809](../adr/0809-passkey-registration-management.md).
 
 Her iki TOTP kurulum ucu yeni veya değiştirilen bekleyen faktörle aynı işlemde `auth.mfa.enrollment_started` platform denetim kaydını yazar. Mevcut bekleyen kurulumun aynı oturuma yeniden verilmesi kayıt sayısını artırmaz.
 

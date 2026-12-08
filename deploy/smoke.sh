@@ -6,10 +6,16 @@ project="wrongform-smoke-$(date +%s)-$$"
 export WRONGFORM_PORT=0 WRONGFORM_MAILPIT_PORT=0
 mode=${1:-}
 case "$mode" in
-  ''|--browser|--browser-smtp|--browser-smtp-pdf) ;;
-  *) printf 'Usage: %s [--browser|--browser-smtp|--browser-smtp-pdf]\n' "$0" >&2; exit 2 ;;
+  ''|--browser|--browser-smtp|--browser-smtp-pdf|--browser-passkey) ;;
+  *) printf 'Usage: %s [--browser|--browser-smtp|--browser-smtp-pdf|--browser-passkey]\n' "$0" >&2; exit 2 ;;
 esac
 state=$(mktemp -d)
+
+if [ "$mode" = "--browser-passkey" ]; then
+  # Keep the relying-party origin stable when the container restarts.
+  WRONGFORM_PORT=$(node -e 'const s = require("node:net").createServer(); s.listen(0, "127.0.0.1", () => { process.stdout.write(String(s.address().port)); s.close() })')
+  export WRONGFORM_PORT WRONGFORM_PUBLIC_URL="http://localhost:$WRONGFORM_PORT"
+fi
 
 if [ "$mode" = "--browser-smtp-pdf" ]; then
   export WRONGFORM_RENDERER_TOKEN_PATH="$state/renderer-token"
@@ -35,6 +41,7 @@ trap 'exit 1' INT TERM
 started=$(date +%s)
 compose up -d --build --wait --wait-timeout 90
 app="http://$(compose port app 3000)"
+if [ "$mode" = "--browser-passkey" ]; then app="$WRONGFORM_PUBLIC_URL"; fi
 mail="http://$(compose port mailpit 8025)"
 curl --fail --silent --show-error "$app/readyz" | node -e 'if (JSON.parse(require("node:fs").readFileSync(0)).status !== "ready") process.exitCode = 1'
 curl --fail --silent --show-error --header 'Accept: text/html' "$app/admin/" | grep -q 'id="root"'
@@ -149,6 +156,7 @@ installation_state >"$state/before"
 compose stop
 compose up -d --wait --wait-timeout 90
 app="http://$(compose port app 3000)"
+if [ "$mode" = "--browser-passkey" ]; then app="$WRONGFORM_PUBLIC_URL"; fi
 if [ "$mode" = "--browser-smtp" ] || [ "$mode" = "--browser-smtp-pdf" ]; then smtp_mailbox="http://$(compose port mailpit 8025)"; fi
 installation_state >"$state/after"
 cmp -s "$state/before" "$state/after"

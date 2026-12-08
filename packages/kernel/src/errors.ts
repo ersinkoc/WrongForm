@@ -40,10 +40,12 @@ function problemStatus(code: ErrorCode): readonly [number, string] {
   if (code === 'http.unsupported_media_type') return [415, 'Unsupported Media Type']
   if (code === 'link.closed' || code === 'upload.expired') return [410, 'Gone']
   if (code.endsWith('.not_found')) return [404, 'Not Found']
-  if (code === 'auth.unauthenticated' || code === 'auth.invalid_credentials' || code === 'auth.invalid_mfa' || code === 'auth.invalid_magic_link') {
+  if (code === 'auth.unauthenticated' || code === 'auth.invalid_credentials' || code === 'auth.invalid_mfa' ||
+      code === 'auth.invalid_magic_link' || code === 'auth.invalid_passkey_challenge') {
     return [401, 'Unauthorized']
   }
-  if (code === 'auth.forbidden' || code === 'auth.csrf_invalid' || code === 'auth.invalid_setup_key' || code === 'tenant.suspended') return [403, 'Forbidden']
+  if (code === 'auth.forbidden' || code === 'auth.csrf_invalid' || code === 'auth.invalid_setup_key' ||
+      code === 'auth.passkey_reauthentication_required' || code === 'tenant.suspended') return [403, 'Forbidden']
   if (code.startsWith('validation.')) return [422, 'Validation failed']
   if (code.startsWith('conflict.')) return [409, 'Conflict']
   if (code === 'rate_limited' || code === 'respondent.verification_attempts_exhausted') return [429, 'Too Many Requests']

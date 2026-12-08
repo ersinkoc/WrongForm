@@ -8,6 +8,7 @@ import { useMessages } from '../../i18n.js'
 import { homePath, loginPath } from '../../router.js'
 import styles from '../../app.module.css'
 import { PageHeading } from '../../page-heading.js'
+import { PasskeySettings } from './passkeys.js'
 
 function inputCode(event: FormEvent<HTMLFormElement>): string {
   event.preventDefault()
@@ -116,7 +117,10 @@ export default function TotpSettings() {
   const { t } = useMessages()
   const client = useApi()
   const [status, retry] = useResource(client.totpStatus)
-  if (status.kind === 'ready' && status.value.available && !status.value.enrolled) return <AccountSecurity />
+  if (status.kind === 'ready' && status.value.available && !status.value.enrolled) return <>
+    <AccountSecurity />
+    <PasskeySettings />
+  </>
   return <>
     <PageHeading>{t('navigation.security')}</PageHeading>
     {status.kind === 'loading' && <p role="status">{t('app.loading')}</p>}
@@ -126,5 +130,6 @@ export default function TotpSettings() {
     </>}
     {status.kind === 'ready' && <p>{t(status.value.enrolled ? 'auth.totpEnrolled' : 'auth.totpUnavailable')}</p>}
     {status.kind === 'ready' && status.value.removable === true && <RemoveTotpForm />}
+    <PasskeySettings />
   </>
 }

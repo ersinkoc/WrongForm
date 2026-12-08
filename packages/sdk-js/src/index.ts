@@ -8,6 +8,8 @@ import type {
   WorkflowSimulationResult, WorkflowStepCatalogue, WorkflowBatchApproval, WorkflowTaskDecision, WorkflowTaskFilters, WorkflowTaskList, WorkflowVersionDetail, WorkflowVersionList,
 } from '@wrongform/workflow-engine'
 import { workflowActionContextSchema, workflowTrackingResponseSchema } from '@wrongform/schema'
+import { passkeyListSchema, passkeyRegistrationOptionsSchema, passkeySummarySchema } from '@wrongform/schema'
+import type { PasskeyList, PasskeyRegistrationOptions, PasskeySummary } from '@wrongform/schema'
 import type { WorkflowActionContext, WorkflowActionInput, WorkflowTrackingResponse } from '@wrongform/schema'
 export type { WorkflowActionContext, WorkflowActionInput, WorkflowNotificationPreferences, WorkflowNotificationPreferencesPatch, WorkflowNotifications, WorkflowTrackingResponse } from '@wrongform/schema'
 export type { ResponseWorkflows, WorkflowRunTimeline, WorkflowSimulationInput, WorkflowSimulationResult,
@@ -499,6 +501,11 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     beginTotp: () => json(send('/auth/mfa/totp/setup', 'POST'), totpSchema),
     confirmTotp: (code: string) => json(send('/auth/mfa/totp/confirm', 'POST', { code }), recoverySchema),
     async removeTotp(code: string) { await send('/me/totp', 'DELETE', { code }) },
+    listPasskeys: (signal?: AbortSignal): Promise<PasskeyList> => json(send('/me/passkeys', 'GET', undefined, signal), passkeyListSchema),
+    beginPasskeyRegistration: (): Promise<PasskeyRegistrationOptions> => json(send('/me/passkeys/options', 'POST'), passkeyRegistrationOptionsSchema),
+    registerPasskey: (input: { readonly challenge: string; readonly label: string; readonly response: object }): Promise<PasskeySummary> =>
+      json(send('/me/passkeys', 'POST', input), passkeySummarySchema),
+    async revokePasskey(id: string) { await send(`/me/passkeys/${encodeURIComponent(id)}`, 'DELETE') },
     async requestMagicLink(email: string) { await send('/auth/magic-link', 'POST', { email }) },
     async acceptInvitation(token: string) { await send(`/invitations/${encodeURIComponent(token)}/accept`, 'POST') },
     async selectTenant(tenantId: string) { await send('/session/switch-tenant', 'POST', { tenantId }) },

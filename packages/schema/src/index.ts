@@ -45,3 +45,6 @@ export { workflowActionContextSchema, workflowActionDecisionSchema, workflowActi
 export type { WorkflowActionContext, WorkflowActionInput } from './workflow-actions.js'
 export { workflowTrackingResponseSchema, workflowTrackingStepSchema } from './workflow-tracking.js'
 export type { WorkflowTrackingResponse } from './workflow-tracking.js'
+export { passkeyChallengeSchema, passkeyIdSchema, passkeyLabelSchema, passkeyListSchema, passkeyRegistrationOptionsSchema,
+  passkeySummarySchema } from './passkey.js'
+export type { PasskeyList, PasskeyRegistrationOptions, PasskeySummary } from './passkey.js'

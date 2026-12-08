@@ -783,6 +783,42 @@ try {
     await page.goto(new URL(platformPath, origin).href)
     await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
   }
+  if (mode === '--browser-passkey' && saved) {
+    step = 'reject registration from another origin'
+    const csrf = (await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_csrf')?.value
+    const denied = await page.request.post(new URL('/api/v1/me/passkeys/options', origin).href,
+      { headers: { Origin: 'https://other.example.test', 'X-WF-CSRF': csrf } })
+    expect(denied.status()).toBe(403)
+
+    await page.goto(new URL('/admin/account/security', origin).href)
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('WebAuthn.enable')
+    step = 'add two passkeys from the account security page'
+    for (const [label, transport] of [['Work laptop', 'internal'], ['Backup key', 'usb']]) {
+      const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+        options: { protocol: 'ctap2', transport, hasResidentKey: true, hasUserVerification: true,
+          isUserVerified: true, automaticPresenceSimulation: true },
+      })
+      await page.getByRole('textbox', { name: 'Passkey name' }).fill(label)
+      await page.getByRole('button', { name: 'Add passkey' }).click()
+      await expect(page.getByText(label, { exact: true })).toBeVisible()
+      expect((await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials).toHaveLength(1)
+      await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId })
+    }
+
+    step = 'revoke only the selected account passkey'
+    await page.getByRole('listitem').filter({ hasText: 'Work laptop' }).getByRole('button', { name: 'Revoke passkey' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke passkey' }).click()
+    await expect(page.getByText('Work laptop', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('Backup key', { exact: true })).toBeVisible()
+    const listed = await page.request.get(new URL('/api/v1/me/passkeys', origin).href)
+    expect(listed.status()).toBe(200)
+    expect(listed.headers()['cache-control']).toBe('no-store')
+    const inventory = await listed.json()
+    expect(inventory.origin).toBe(origin)
+    expect(inventory.keys).toEqual([{ id: expect.stringMatching(/^pky_/), label: 'Backup key', createdAt: expect.any(String), lastUsedAt: null }])
+    await cdp.detach()
+  }
   if (mailbox && !saved) {
     step = 'sign out and verify session revocation'
     const session = (await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_session')

@@ -46,5 +46,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('binds passkey verifica
     const revoked = await challenges.issue(factor)
     await pool.query('UPDATE core.sessions SET revoked_at = statement_timestamp() WHERE id = $1', [pending.id])
     await expect(challenges.consume(factor, revoked, verifier)).rejects.toMatchObject(denied)
+    await pool.query(`
+      UPDATE core.sessions SET created_at = statement_timestamp() - INTERVAL '15 minutes',
+        mfa_verified_at = statement_timestamp() - INTERVAL '15 minutes'
+      WHERE id = $1 AND user_id = $2
+    `, [registered.id, userId])
+    await expect(challenges.issue(registration)).rejects.toMatchObject({ code: 'auth.passkey_reauthentication_required' })
   })
 })

@@ -21,7 +21,7 @@ function store(query: SqlExecutor['query']) {
 
 test('issues a scoped hashed WebAuthn challenge and rejects an invalid or unavailable scope', async () => {
   const query = vi.fn<SqlExecutor['query']>().mockResolvedValueOnce([{ id: registration.userId }])
-    .mockResolvedValueOnce([{ id: registration.sessionId }])
+    .mockResolvedValueOnce([{ id: registration.sessionId, recent: true }])
     .mockResolvedValueOnce([]).mockResolvedValueOnce([])
   const challenges = store(query)
   const proof = await challenges.issue(registration)
@@ -29,6 +29,13 @@ test('issues a scoped hashed WebAuthn challenge and rejects an invalid or unavai
   await expect(challenges.issue(registration)).rejects.toMatchObject(invalid)
   await expect(challenges.issue({ ...authentication, origin: 'http://forms.example.test' })).rejects.toMatchObject(invalid)
   await expect(challenges.consume(authentication, 'invalid', async () => ({ verified: false }))).rejects.toMatchObject(invalid)
+})
+
+test('requires a recently established session or second factor before authorizing a registration', async () => {
+  const query = vi.fn<SqlExecutor['query']>().mockResolvedValueOnce([{ id: registration.userId }])
+    .mockResolvedValueOnce([{ id: registration.sessionId, recent: false }])
+  await expect(store(query).issue(registration)).rejects.toMatchObject({ code: 'auth.passkey_reauthentication_required' })
+  expect(query).toHaveBeenCalledTimes(2)
 })
 
 test('returns a successful verifier outcome and rejects missing and invalid assertions', async () => {

@@ -35,7 +35,8 @@ async function currentSession(tx: SqlExecutor, scope: PasskeyChallengeScope, mfa
   const [account] = await tx.query("SELECT id FROM core.users WHERE id = $1 AND status = 'active' FOR KEY SHARE", [scope.userId])
   if (!account) throw unavailable()
   const [present] = await tx.query(`
-    SELECT s.id FROM core.sessions s
+    SELECT s.id, GREATEST(s.created_at, s.mfa_verified_at) > statement_timestamp() - INTERVAL '10 minutes' AS recent
+    FROM core.sessions s
     JOIN core.users u ON u.id = s.user_id AND u.status = 'active'
     CROSS JOIN LATERAL (SELECT ($4::boolean AND u.is_platform_admin) OR ${hasActiveTotp} AS mfa_required) policy
     WHERE s.id = $1 AND s.user_id = $2 AND s.revoked_at IS NULL AND s.expires_at > statement_timestamp()
@@ -44,6 +45,9 @@ async function currentSession(tx: SqlExecutor, scope: PasskeyChallengeScope, mfa
     FOR UPDATE OF s
   `, [scope.sessionId, scope.userId, scope.purpose, mfaRequiredForPlatformAdmins])
   if (!present) throw unavailable()
+  if (scope.purpose === 'registration' && present.recent !== true) {
+    throw new WfError('auth.passkey_reauthentication_required', 'Sign in again before adding a passkey')
+  }
 }
 
 function session(scope: PasskeyChallengeScope) {

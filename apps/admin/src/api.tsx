@@ -60,6 +60,9 @@ function errorKey(error: unknown): Message {
     case 'validation.setup_smtp_incomplete': return 'setup.smtpIncomplete'
     case 'validation.setup_smtp': return 'setup.smtpInvalid'
     case 'auth.invalid_mfa': return 'error.factor'
+    case 'auth.invalid_passkey_challenge': return 'auth.passkeyTryAgain'
+    case 'auth.passkey_reauthentication_required': return 'auth.passkeyRecentSignIn'
+    case 'conflict.passkey_registered': return 'auth.passkeyAlreadyRegistered'
     case 'rate_limited': return 'error.rate'
     case 'auth.csrf_invalid':
     case 'auth.unauthenticated': return 'error.session'

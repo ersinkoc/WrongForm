@@ -179,6 +179,13 @@ core.legal_holds (
 - Dosyalar: çekirdek kimlik doğrulayıcı deposu, migration ve PostgreSQL testi
 - Kabul kriterleri: Hesapta birden fazla anahtar bulunabilir. Çapraz hesap iptali ve yanlış RP doğrulaması reddedilir. Eşzamanlı imza sayacı güncellemelerinden eski değeri taşıyan işlem reddedilir. İptal edilen anahtar tekrar doğrulanamaz.
 
+### P7-T04d — Hesap güvenliğinde geçiş anahtarı kaydı
+- [x] Durum
+- Bağımlılık: P7-T04c
+- Referans: §2.1, 07 §4.1 ve ADR 0809
+- Dosyalar: hesap kimlik uçları, yönetim hesap güvenliği, istemci ve tarayıcı bütünleşme testi
+- Kabul kriterleri: Hesap sahibi tarayıcıda sanal doğrulayıcıyla iki anahtar kaydedebilir, listeleyebilir ve iptal edebilir. Eski, MFA bekleyen veya başka origin'deki yönetim isteği anahtar kaydedemez.
+
 ### P7-T05 — Güvenlik politikaları ve oturum yönetimi
 - [ ] Durum
 - Bağımlılık: P7-T01

@@ -140,6 +140,7 @@ import { createTenantAuthenticator } from './services/identity/api-key-http.js'
 import { createInstallationSmtp, installationSmtpSchema, smtpChannelName, smtpPluginId } from './services/identity/installation-smtp.js'
 import { activeMagicLinkProvider, createMagicLinkRoutes } from './services/identity/magic-link-http.js'
 import { createPasswordLoginRoute } from './services/identity/password-login.js'
+import { createPasskeyManagementRoutes } from './services/identity/passkey-http.js'
 import { createPlatformAuthenticator, createSessionAuthenticator } from './services/identity/session-http.js'
 import { createSessionManagementRoutes } from './services/identity/session-management.js'
 import { createSetupRoutes } from './services/identity/setup-http.js'
@@ -505,6 +506,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           } }),
           createRespondentDraftRoute({ database, requests: kernel.requests }), ...setupRoutes, createPasswordLoginRoute({ kernel, sessions }), ...createTotpRoutes(kernel),
           createTotpStatusRoute(kernel, sessions),
+          ...createPasskeyManagementRoutes({ database, kernel, sessions, publicUrl: config.publicUrl, mfaRequiredForPlatformAdmins }),
           createAuthProvidersRoute(kernel, () => hookLogger.warn({}, 'Sign-in email availability check failed')),
           ...createMagicLinkRoutes(kernel, platformNotificationsAvailable),
           ...createSessionManagementRoutes({ sessions, resolvePermissions }), ...createPlatformTenancyRoutes({
