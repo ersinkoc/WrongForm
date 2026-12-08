@@ -900,6 +900,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: çekirdek migration, Drizzle şeması ve PostgreSQL testi
 - Kabul kriterleri: Kilit, aynı kuruluşta var olan form veya gönderiyi tanımlar. Aynı hedefte tek açık kayıt olur. Bırakma zamanı ve aktörü bir kez kaydedilebilir. Kuruluş dışı erişim ve kayıt silme uygulama rolüne kapalıdır.
 
+### P7-T09b — Saklama kilidinde elle kaldırmayı engelle
+- [ ] Durum
+- Bağımlılık: P7-T09a
+- Referans: §2.5, 07 API, ADR 0903
+- Dosyalar: form ve gönderi kaldırma uçları, saklama kilidi sorgusu ve PostgreSQL testi
+- Kabul kriterleri: Açık form kilidi formu ve gönderilerini korur. Açık gönderi kilidi kendisini ve ait olduğu formun kaldırılmasını engeller. Yetki ve revizyon doğrulandıktan sonra ret audit'e yazılır. Bırakılmış veya başka hedefteki kilit engel olmaz.
+
 ### P7-T10 — Tenant script'leri
 - [ ] Durum
 - Bağımlılık: Faz 6

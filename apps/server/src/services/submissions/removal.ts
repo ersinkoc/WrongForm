@@ -4,6 +4,7 @@ import { formIdSchema } from '../../api/schemas/forms.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import type { HttpRoute } from '../../http/route.js'
 import { allowedFormWorkspaces, withFormScope } from '../forms/form-access.js'
+import { blocksManualRemoval, legalHoldConflict } from '../legal-hold/manual-removal.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
 import { checkRevision, ifMatch } from '../tenancy/record-revision.js'
 import { submissionRevisionSchema, submissionTag } from './metadata.js'
@@ -19,7 +20,7 @@ export function createSubmissionRemovalRoute(kernel: TenantManagementKernel): Ht
     responses: { 204: { description: 'Response hidden' } },
     async handler({ request, params }) {
       const id = submissionIdSchema.parse(params.id)
-      await withScope(async (tx, scope) => {
+      const blocked = await withScope(async (tx, scope) => {
         await setSubmissionQueryTimeout(tx)
         const workspaces = allowedFormWorkspaces(scope, 'submissions:delete')
         const [stored] = await tx.query(`
@@ -32,6 +33,7 @@ export function createSubmissionRemovalRoute(kernel: TenantManagementKernel): Ht
         if (!stored) throw new WfError('submissions.not_found', 'The response was not found')
         const { formId, revision } = lockedResponse.parse(stored)
         checkRevision(request, submissionTag({ id, revision }))
+        if (await blocksManualRemoval(tx, scope, formId, id)) return true
         await tx.query(`
           WITH hidden AS (
             UPDATE core.submissions SET deleted_at = statement_timestamp(), updated_at = statement_timestamp()
@@ -44,7 +46,9 @@ export function createSubmissionRemovalRoute(kernel: TenantManagementKernel): Ht
         const event = await tx.emit('submission.deleted', { formId }, { subject: { type: 'submission', id } })
         await appendAudit(tx, { tenantId: scope.tenantId, actor: event.actor, subject: event.subject, action: event.type,
           data: {}, occurredAt: event.occurredAt, sourceEventId: event.id })
+        return false
       })
+      if (blocked) throw legalHoldConflict()
       return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
     },
   }

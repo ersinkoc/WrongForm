@@ -17,6 +17,7 @@ import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
+import { blocksManualRemoval, legalHoldConflict } from '../legal-hold/manual-removal.js'
 import { allowedFormWorkspaces, requireFormWorkspace, withFormScope } from './form-access.js'
 import { formColumns, formTag, insertForm, insertNamedDraft, loadForm, readForm, updateForm } from './form-records.js'
 
@@ -193,15 +194,18 @@ export function createFormRoutes(kernel: FormKernel): readonly HttpRoute[] {
     authentication: 'required', parameters: [formId, ifMatch], responses: { 204: { description: 'Form archived' } },
     async handler({ request, params }) {
       const id = formIdSchema.parse(params.id)
-      await withScope(async (tx, scope) => {
+      const blocked = await withScope(async (tx, scope) => {
         const current = await loadForm(tx, scope, id, 'forms:delete', true)
         checkRevision(request, formTag(current))
+        if (await blocksManualRemoval(tx, scope, id)) return true
         await tx.query(`
           UPDATE core.forms SET status = 'archived', deleted_at = statement_timestamp(), updated_at = statement_timestamp()
           WHERE tenant_id = $1 AND id = $2
         `, [scope.tenantId, id])
         await tx.emit('form.deleted', { title: current.title, workspaceId: current.workspaceId }, { subject: { type: 'form', id } })
+        return false
       })
+      if (blocked) throw legalHoldConflict()
       return new Response(null, { status: 204, headers: noStore })
     },
   }]

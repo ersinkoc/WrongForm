@@ -236,6 +236,8 @@ Betik editörü oluşturulan son taslak ve etkin sürüm numaralarını birlikte
 
 `GET /api/v1/tenant/mfa-role-options?cursor&limit` yönetim oturumuna etkin kuruluş rollerinin anahtarı ve görünen adını sayfalar. Genel ayarlar, kuruluş kapsamı ve hazır doğrulama yöntemlerini seçtirir. Kaydeden yönetici yeniden doğrulama isterse aynı kuruluşa ve ayarlara dönüş bağlantısı görünür. Bkz. [ADR 0901](../adr/0901-tenant-mfa-policy-ui.md).
 
+Form veya gönderi kaldırma, ilgili açık saklama kilidinde `409 conflict.legal_hold` döndürür. Form kilidi altındaki gönderileri kapsar. Açık gönderi kilidi ilgili formun da kaldırılmasını engeller. Ret, yetki ve güncel revizyon denetiminden sonra hedef kimliğiyle denetlenir. Bkz. [ADR 0903](../adr/0903-legal-hold-manual-removal.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |
