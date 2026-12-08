@@ -172,7 +172,7 @@ tooling/
 | `renderer` | `schema`, `engine`, `ui`, `plugin-sdk` (runtime tipleri), React |
 | `builder-react` | `builder-core`, `renderer`, `ui`, `plugin-sdk`, React, Radix, `@oxog/dragkit` |
 | `plugins/*` | sadece `plugin-sdk`, `ui`, `@oxog/*` ve kendi manifest'inde bildirdiği dış bağımlılıklar |
-| `apps/server` | `kernel`, saf taslak işlemleri için `builder-core`, form analizi için `engine`, kalıcı akış girdilerini değerlendirmek için `workflow-engine` ve statik PDF HTML'i için `@wrongform/renderer/print` girişi. Eklentileri dinamik yükler. |
+| `apps/server` | `kernel`, saf taslak işlemleri için `builder-core`, form analizi için `engine`, kalıcı akış girdilerini değerlendirmek için `workflow-engine` ve statik PDF HTML'i için `@wrongform/renderer/print` girişi. `services/scripts` yalıtılmış çalıştırıcıya `@wrongform/script-sandbox` public girişiyle erişir. Eklentileri dinamik yükler. |
 | `apps/admin`, `apps/runtime` | `builder-react`, `renderer`, `ui`, `sdk-js`, `plugin-sdk` |
 
 Tablodaki WrongForm paketleri çalışma alanının iç bağımlılıklarıdır. Saf paketlerin harici çalışma zamanı bağımlılıkları bu tabloda izin verilen @oxog paketleriyle sınırlıdır. Eklenti dış bağımlılıkları eklentinin `package.json` dosyasında bildirilir. CodeGuardian, paket sınırını aşan göreli import'ları ve `src`/ `dist` altına doğrudan erişimi de denetler.
