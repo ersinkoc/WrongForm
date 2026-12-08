@@ -1732,6 +1732,15 @@ Fiziksel replika provası `bash deploy/smoke-read-replica.sh` ile iki geçici Po
 - Dosyalar: çekirdek migration, Drizzle şeması ve PostgreSQL izin sınaması
 - Kabul kriterleri: Bir veritabanındaki sahiplik kaydı yalnız tek bir kuruluşa ve hedef adına izin verir. Paylaşılan veritabanı boş kayıtla çalışır. Kuruluş işlem rolü bu tabloya erişemez.
 
+### P7-T13e — Hazır özel hedefi kuruluş için ayır
+- [x] Durum
+- Bağımlılık: P7-T13c, P7-T13d
+- Referans: §2.7, 01 §6, ADR 0974
+- Dosyalar: çekirdek hedef rezervasyonu, kurulum CLI'ı ve PostgreSQL sınaması
+- Kabul kriterleri: Hazırlanmamış hedef reddedilir. Aynı kuruluş aynı hedefi tekrar ayırabilir. Başka kuruluş veya başka ad aynı fiziksel hedefi ayıramaz. Birincildeki kuruluş yönlendirmesi değişmez.
+
+İki PostgreSQL veritabanı ve derlenmiş CLI ile eşzamanlı rezervasyon sınandı. Tek kuruluş kazandı. Yeniden deneme aynı kaydı döndürdü. Başka ad üzerinden rezervasyon reddedildi. Birincildeki hedef `shared` kaldı.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

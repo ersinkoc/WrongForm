@@ -101,7 +101,7 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
     const primary = await createDatabasePools({ url, platformUrl, poolSize }, postgresDriver)
     try {
       const { installationUrl, ...runtime } = setup(dedicatedUrl)
-      const targets = { 'tenant-a': { installationUrl, ...runtime } }
+      const targets = { 'tenant-a': { installationUrl, ...runtime }, 'tenant-b': { installationUrl, ...runtime } }
       await expect(inspectTenantDatabaseTarget(primary, shared, undefined, postgresDriver))
         .resolves.toEqual({ tenantId: shared, target: 'shared' })
       await expect(inspectTenantDatabaseTarget(primary, separate, undefined, postgresDriver))
@@ -130,6 +130,12 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       expect(result.stderr).toBe('')
       expect(JSON.parse(result.stdout)).toEqual(expected)
 
+      const reserve = (id: string, reference: string) => runInstallationCli(
+        ['tenant-database', 'reserve', '--config-file', file, '--tenant', id, '--target', reference], undefined, environment)
+      const unprepared = await reserve(shared, 'tenant-a')
+      expect(unprepared.code).not.toBe(0)
+      expect(unprepared.stderr).toContain('db.tenant_target_unprepared')
+
       const requested = await runInstallationCli(['tenant-database', 'migrate', '--config-file', file, '--target', 'tenant-a'], undefined, environment)
       expect(requested.code, requested.stderr).toBe(0)
       expect(JSON.parse(requested.stdout)).toMatchObject({ 'tenant-a': {
@@ -137,14 +143,33 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       } })
       const repeated = await runInstallationCli(['tenant-database', 'migrate', '--config-file', file], undefined, environment)
       expect(repeated.code, repeated.stderr).toBe(0)
-      expect(JSON.parse(repeated.stdout)).toMatchObject({ 'tenant-a': {
+      const skipped = {
         core: { applied: [], skipped: expect.arrayContaining(['0001_core.sql']) },
         plugins: { antiabuse: { applied: [], skipped: ['kernel:kv-v1'] } }, blocked: [],
-      } })
+      }
+      expect(JSON.parse(repeated.stdout)).toMatchObject({ 'tenant-a': skipped, 'tenant-b': skipped })
       expect(await dedicatedInstaller.query("SELECT owner FROM core.schema_migrations WHERE name = 'kernel:kv-v1'"))
         .toEqual([{ owner: 'antiabuse' }])
       expect(await installer.query("SELECT owner FROM core.schema_migrations WHERE name = 'kernel:kv-v1'")).toEqual([])
       await expect(inspectTenantDatabaseTarget(primary, separate, targets, postgresDriver)).resolves.toEqual(expected)
+
+      const [first, competitor] = await Promise.all([reserve(shared, 'tenant-a'), reserve(separate, 'tenant-a')])
+      expect([first.code, competitor.code].filter(code => code === 0)).toHaveLength(1)
+      const [winner, loser, rejection] = first.code === 0 ? [shared, separate, competitor] : [separate, shared, first]
+      expect(rejection.stderr).toContain('db.tenant_target_conflict')
+      const retry = await reserve(winner, 'tenant-a')
+      expect(retry.code, retry.stderr).toBe(0)
+      expect(JSON.parse(retry.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a' })
+      const alias = await reserve(shared, 'tenant-b')
+      expect(alias.code).not.toBe(0)
+      expect(alias.stderr).toContain('db.tenant_target_conflict')
+      expect(await dedicatedInstaller.query('SELECT tenant_id, target_ref FROM core.dedicated_database_owner'))
+        .toEqual([{ tenant_id: winner, target_ref: 'tenant-a' }])
+      expect(await installer.query('SELECT db_target FROM core.tenants WHERE id = $1', [shared])).toEqual([{ db_target: 'shared' }])
+      if (loser === separate) {
+        await expect(inspectTenantDatabaseTarget(primary, separate, targets, postgresDriver))
+          .rejects.toMatchObject({ code: 'db.tenant_target_conflict' })
+      }
     } finally { await primary.close() }
   } finally {
     await Promise.all([installer.close(), dedicatedInstaller.close(), rm(directory, { recursive: true, force: true })])

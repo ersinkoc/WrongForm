@@ -28,6 +28,18 @@ export async function verifyDatabaseTarget(installation: DatabasePool, runtime: 
   }))
 }
 
+async function hasDedicatedDatabaseOwnerTable(sql: SqlExecutor) {
+  const [record] = await sql.query("SELECT pg_catalog.to_regclass('core.dedicated_database_owner') IS NOT NULL AS present")
+  return record?.present === true
+}
+
+async function checkDedicatedDatabaseOwner(sql: SqlExecutor, tenantId: string, reference: string) {
+  const [owner] = await sql.query('SELECT tenant_id, target_ref FROM core.dedicated_database_owner')
+  if (owner && (owner.tenant_id !== tenantId || owner.target_ref !== reference)) {
+    throw new WfError('db.tenant_target_conflict', 'The dedicated database is reserved for a different tenant or target')
+  }
+}
+
 export async function inspectTenantDatabaseTarget(primary: DatabasePools, tenantId: string,
   targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
   if (!tenantIdSchema.safeParse(tenantId).success) throw new WfError('validation.tenant_id', 'Invalid tenant ID')
@@ -42,8 +54,35 @@ export async function inspectTenantDatabaseTarget(primary: DatabasePools, tenant
     throw new WfError('db.tenant_target_invalid', 'The tenant database target is invalid')
   }
   const reference = target.slice(dedicatedPrefix.length)
-  return withDedicatedDatabaseTarget(primary, reference, targets, driver,
-    async () => ({ tenantId, target: 'dedicated', reference }) as const)
+  return withDedicatedDatabaseTarget(primary, reference, targets, driver, async (_installation, database) => {
+    await database.withPlatform('tenancy', async tx => {
+      if (await hasDedicatedDatabaseOwnerTable(tx)) await checkDedicatedDatabaseOwner(tx, tenantId, reference)
+    })
+    return { tenantId, target: 'dedicated', reference } as const
+  })
+}
+
+export async function reserveTenantDatabaseTarget(primary: DatabasePools, tenantId: string, reference: string,
+  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
+  if (!tenantIdSchema.safeParse(tenantId).success) throw new WfError('validation.tenant_id', 'Invalid tenant ID')
+  return withDedicatedDatabaseTarget(primary, reference, targets, driver, (_installation, database) =>
+    primary.withPlatform('tenancy', async source => {
+      const [tenant] = await source.query("SELECT db_target FROM core.tenants WHERE id = $1 AND status <> 'deleted' FOR SHARE", [tenantId])
+      if (!tenant) throw new WfError('tenant.not_found', 'The tenant was not found')
+      if (tenant.db_target !== 'shared' && tenant.db_target !== dedicatedPrefix + reference) {
+        throw new WfError('db.tenant_target_conflict', 'The tenant is assigned to a different dedicated database target')
+      }
+      await database.withPlatform('tenancy', async target => {
+        await target.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED')
+        if (!await hasDedicatedDatabaseOwnerTable(target)) {
+          throw new WfError('db.tenant_target_unprepared', 'The dedicated database migrations must be applied before reservation')
+        }
+        await target.query(`INSERT INTO core.dedicated_database_owner (tenant_id, target_ref)
+          VALUES ($1, $2) ON CONFLICT (singleton) DO NOTHING`, [tenantId, reference])
+        await checkDedicatedDatabaseOwner(target, tenantId, reference)
+      })
+      return { tenantId, reference }
+    }))
 }
 
 export async function withDedicatedDatabaseTarget<T>(primary: DatabasePools, reference: string,

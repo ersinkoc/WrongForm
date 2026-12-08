@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { stdin, stdout } from 'node:process'
 import { CLIError, CLIImplementation } from '@oxog/cli'
 import { v } from '@oxog/vld'
-import { createDatabasePools, createFirstPlatformAdmin, databaseTargetRefSchema, inspectTenantDatabaseTarget, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, readLockedPluginInstallations, ResponseKeyRing, runCoreMigrations, tenantIdSchema, TenantResponseKeyStore, WfError, withDedicatedDatabaseTarget } from '@wrongform/kernel'
+import { createDatabasePools, createFirstPlatformAdmin, databaseTargetRefSchema, inspectTenantDatabaseTarget, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, readLockedPluginInstallations, reserveTenantDatabaseTarget, ResponseKeyRing, runCoreMigrations, tenantIdSchema, TenantResponseKeyStore, WfError, withDedicatedDatabaseTarget } from '@wrongform/kernel'
 import type { DatabaseDriver, DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
 import { pluginInstallationsPage } from './api/schemas/platform-plugins.js'
 import { exportAuditProof } from './cli/audit-export.js'
@@ -57,6 +57,7 @@ const auditExportOptions = connectionOptions.extend({ tenant: v.union([tenantIdS
 const responseEncryptionOptions = v.object({ 'config-file': v.string().min(1), tenant: tenantIdSchema })
 const tenantDatabaseConfigOptions = v.strictObject({ 'config-file': v.string().min(1) })
 const tenantDatabaseOptions = tenantDatabaseConfigOptions.extend({ tenant: tenantIdSchema })
+const tenantDatabaseReservationOptions = tenantDatabaseOptions.extend({ target: databaseTargetRefSchema })
 const tenantDatabaseMigrationOptions = tenantDatabaseConfigOptions.extend({
   target: databaseTargetRefSchema.exactOptional(), directory: v.string().min(1).exactOptional(),
 })
@@ -677,6 +678,22 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
         })
         stdout.write(`${JSON.stringify(reports)}\n`)
       } catch (error) { throw installationFailure('Could not migrate the tenant database', error) }
+    })
+
+  tenantDatabase.addCommand('reserve')
+    .describe('Reserve a prepared dedicated database for one tenant')
+    .option('--config-file <path>', 'Configuration file used by the running installation', { required: true })
+    .option('--tenant <id>', 'Tenant ID', { required: true })
+    .option('--target <ref>', 'Dedicated database target to reserve', { required: true })
+    .action(async ({ options }) => {
+      const parsed = tenantDatabaseReservationOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('Invalid tenant database reservation options', 'INVALID_OPTIONS')
+      const { 'config-file': file, tenant, target } = parsed.data
+      try {
+        const result = await withTenantDatabaseConfig(driver, file, (primary, config) =>
+          reserveTenantDatabaseTarget(primary, tenant, target, config.databaseTargets, driver))
+        stdout.write(`${JSON.stringify(result)}\n`)
+      } catch (error) { throw installationFailure('Could not reserve the tenant database', error) }
     })
 
   const encryption = cli.command('encryption').describe('Manage response encryption and keys')

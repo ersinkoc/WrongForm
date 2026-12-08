@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { newId } from '../ids.js'
 import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor } from './pools.js'
-import { inspectTenantDatabaseTarget } from './routing.js'
+import { inspectTenantDatabaseTarget, reserveTenantDatabaseTarget } from './routing.js'
 
 const tenantId = newId('tnt')
 
@@ -14,11 +14,17 @@ function connection(database: string) {
   }
 }
 
-function fixture(row: { db_target: unknown } | null = { db_target: 'dedicated:tenant-a' }) {
+function fixture(row: { db_target: unknown } | null = { db_target: 'dedicated:tenant-a' }, prepared = false) {
   let locked: string | undefined
+  let owner: { tenant_id: unknown; target_ref: unknown } | undefined
   function transaction(database: string): SqlExecutor {
-    return { async query(statement) {
+    return { async query(statement, parameters) {
       if (statement.includes('SELECT db_target')) return row ? [row] : []
+      if (statement.includes('to_regclass')) return [{ present: prepared }]
+      if (statement.includes('INSERT INTO core.dedicated_database_owner')) {
+        owner ??= { tenant_id: parameters?.[0], target_ref: parameters?.[1] }
+      }
+      if (statement.includes('SELECT tenant_id, target_ref')) return owner ? [owner] : []
       if (statement.includes('pg_try_advisory_xact_lock')) return [{ matches: locked === database }]
       if (statement.includes('pg_advisory_xact_lock')) locked = database
       return []
@@ -79,4 +85,39 @@ test('closes the destination pools when the reference points to the primary data
     'tenant-a': { ...connection('dedicated'), installationUrl: connection('primary').installationUrl },
   }, mismatched.driver)).rejects.toMatchObject({ code: 'db.database_mismatch' })
   expect(mismatched.closed).toHaveLength(3)
+})
+
+test('requires a prepared target and an eligible canonical tenant before reserving it', async () => {
+  const targets = { 'tenant-a': connection('dedicated') }
+  const unprepared = fixture({ db_target: 'shared' })
+  await expect(reserveTenantDatabaseTarget(unprepared.primary, '', 'tenant-a', targets, unprepared.driver))
+    .rejects.toMatchObject({ code: 'validation.tenant_id' })
+  expect(unprepared.driver).not.toHaveBeenCalled()
+  await expect(reserveTenantDatabaseTarget(unprepared.primary, tenantId, 'tenant-a', targets, unprepared.driver))
+    .rejects.toMatchObject({ code: 'db.tenant_target_unprepared' })
+  const missing = fixture(null, true)
+  await expect(reserveTenantDatabaseTarget(missing.primary, tenantId, 'tenant-a', targets, missing.driver))
+    .rejects.toMatchObject({ code: 'tenant.not_found' })
+  const assigned = fixture({ db_target: 'dedicated:elsewhere' }, true)
+  await expect(reserveTenantDatabaseTarget(assigned.primary, tenantId, 'tenant-a', targets, assigned.driver))
+    .rejects.toMatchObject({ code: 'db.tenant_target_conflict' })
+})
+
+test('allows an identical reservation and rejects different owners or aliases on the physical database', async () => {
+  const targets = { 'tenant-a': connection('dedicated'), 'tenant-b': connection('dedicated') }
+  const record = { db_target: 'shared' }
+  const { primary, driver } = fixture(record, true)
+  const reserve = (id: string, reference: string) => reserveTenantDatabaseTarget(primary, id, reference, targets, driver)
+  const expected = { tenantId, reference: 'tenant-a' }
+  await expect(reserve(tenantId, 'tenant-a')).resolves.toEqual(expected)
+  expect(record.db_target).toBe('shared')
+  record.db_target = 'dedicated:tenant-a'
+  await expect(reserve(tenantId, 'tenant-a')).resolves.toEqual(expected)
+  await expect(inspectTenantDatabaseTarget(primary, tenantId, targets, driver))
+    .resolves.toEqual({ ...expected, target: 'dedicated' })
+  await expect(inspectTenantDatabaseTarget(primary, newId('tnt'), targets, driver))
+    .rejects.toMatchObject({ code: 'db.tenant_target_conflict' })
+  record.db_target = 'shared'
+  await expect(reserve(newId('tnt'), 'tenant-a')).rejects.toMatchObject({ code: 'db.tenant_target_conflict' })
+  await expect(reserve(tenantId, 'tenant-b')).rejects.toMatchObject({ code: 'db.tenant_target_conflict' })
 })
