@@ -284,7 +284,7 @@ core.legal_holds (
 - Kabul kriterleri: Yalnız etkin sağlayıcı ve açık ayar için, geçerli imzalı kısa ömürlü yanıt bir kez giriş onayına çevrilir. Tarayıcıda hesap ve kuruluş gösterilir. Onaydan önce üyelik ve oturum değişmez. Onay aynı tarayıcıda bir kez kullanılır; MFA politikası uygulanır.
 
 ### P7-T03 — `auth-scim`
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T01
 - Referans: §2.1
 - Dosyalar: `plugins/auth-scim/*`
@@ -430,6 +430,13 @@ core.legal_holds (
 - Referans: §2.1, 07 API, ADR 0881
 - Dosyalar: kuruluş dizin ayarları, yerelleştirme ve Chromium testi
 - Kabul kriterleri: Yönetici grup adı arar, yerel rol seçer, kuralları sıralar ve kaydeder. Mevcut çalışma alanı izinleri rol veya sıra değişiminde korunur. Ekran telefonda ve klavyeyle kullanılabilir.
+
+### P7-T03u — Dizin eşleme ve oturum iptalini uçtan uca doğrula
+- [x] Durum
+- Bağımlılık: P7-T03l, P7-T03o, P7-T03r, P7-T03s
+- Referans: §2.1, 07 API, ADR 0875 ve ADR 0877
+- Dosyalar: gerçek SCIM eklentisi, yönetim oturumu ve PostgreSQL bütünleşme testi
+- Kabul kriterleri: Yönetim oturumu, SCIM belirteciyle oluşturulan grubu yerel rol ve çalışma alanı iznine bağlar. Grup değişikliği çalışan hesabın etkin izinlerine yansır. SCIM devre dışı bırakma üyeliği kaldırır ve kurulmuş oturumun erişimini kapatır.
 
 ### P7-T04 — `auth-passkey`
 - [x] Durum

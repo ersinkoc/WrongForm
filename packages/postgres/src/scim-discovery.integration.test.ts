@@ -2,18 +2,18 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createIdentitySessions, createRateLimiter, createWrongformKernel, issueScimCredential, newId, revokeScimCredential, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createScimDiscoveryRoutes, createScimGroupRoutes, createScimUserRoutes } from '@wrongform/server'
+import { createHttpApp, createScimDiscoveryRoutes, createScimGroupRoutes, createScimRoleSettingsRoutes, createScimUserRoutes, createSessionAuthenticator } from '@wrongform/server'
 import { v } from '@oxog/vld'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { installAuthPlugins, scimInstallation } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses organization bearer credentials for SCIM discovery and the user and group lifecycles', async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('provisions users and groups through the directory token and applies managed roles and workspace grants', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 54)
-    const { database, tenantId, cookie } = await seedRealtimeForm(pool, masterKey)
+    const { database, tenantId, cookie, csrfToken, roleId } = await seedRealtimeForm(pool, masterKey)
     const [user] = await pool.query("SELECT id FROM core.users WHERE email = 'editor@example.test'")
     const actorId = typeof user?.id === 'string' ? user.id : expect.unreachable('Expected an account')
     const credential = await database.withTenant(tenantId, tx => issueScimCredential(tx, { tenantId, actorId, expiresAt: null, name: 'Directory' }))
@@ -23,6 +23,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses organization bear
     await pool.query(`
       INSERT INTO core.roles (id,tenant_id,key,name,permissions,is_system) VALUES ($1,$2,'viewer','Viewer','{}',true)
     `, [newId('rol'), tenantId])
+    const workspaceId = newId('ws')
+    await pool.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Provisioning')", [workspaceId, tenantId])
+    await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'tenant:manage') WHERE tenant_id = $1 AND id = $2",
+      [tenantId, roleId])
+    await pool.query(`INSERT INTO core.roles (id,tenant_id,key,name,permissions) VALUES ($1,$2,'builder','Builder',ARRAY['forms:edit'])`,
+      [newId('rol'), tenantId])
     await pool.query(`
       INSERT INTO core.tenant_domains (id,tenant_id,hostname,verification_token_hash,verified_at)
       VALUES ($1,$2,'example.test',$3,statement_timestamp())
@@ -35,12 +41,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses organization bear
       try {
         expect(kernel.plugins.status(scimInstallation.id)?.state).toBe('ready')
         const publicUrl = 'https://forms.example.test'
+        const sessions = createIdentitySessions(database, { masterKey })
+        const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
         const app = createHttpApp({
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           rateLimiter: createRateLimiter(database, { secret: masterKey }),
-          security: { requests: kernel.requests, publicUrl },
+          security: { requests: kernel.requests, publicUrl, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
           routes: [...createScimDiscoveryRoutes({ publicUrl, database, kernel }), ...createScimUserRoutes({ publicUrl, database, kernel }),
-            ...createScimGroupRoutes({ publicUrl, database, kernel })],
+            ...createScimGroupRoutes({ publicUrl, database, kernel }), ...createScimRoleSettingsRoutes(kernel)],
         })
         const base = publicUrl + '/api/v1/plugins/auth-scim/v2'
         const read = (path: string, token?: string) => app.fetch(new Request(base + path, {
@@ -114,22 +122,39 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses organization bear
         expect(badMember.status).toBe(400)
         expect(await badMember.json()).toMatchObject({ scimType: 'invalidValue' })
         expect(await (await read(groupPath, credential.token)).json()).toMatchObject({ displayName: 'Builders', members: assigned })
+        const [account] = await pool.query("SELECT id FROM core.users WHERE email = 'member@example.test'")
+        const userId = typeof account?.id === 'string' ? account.id : expect.unreachable('Expected a directory account')
+        const permissions = () => resolvePermissions(userId, tenantId)
+        const mappingUrl = publicUrl + '/api/v1/tenant/scim-role-mapping'
+        const original = await app.fetch(new Request(mappingUrl, { headers: { cookie } }))
+        const etag = original.headers.get('etag') ?? expect.unreachable('Expected an organization revision')
+        const linked = await app.fetch(new Request(mappingUrl, {
+          method: 'PUT', headers: { cookie, 'x-wf-csrf': csrfToken, 'if-match': etag, 'content-type': 'application/json' },
+          body: JSON.stringify({ rules: [{ equals: directoryGroup.id, roleKey: 'builder', workspaceGrants: [{ workspaceId, permissions: ['forms:read'] }] }] }),
+        }))
+        expect(linked.status, await linked.clone().text()).toBe(200)
+        expect((await permissions())?.tenant).toEqual(new Set(['forms:edit']))
+        expect((await permissions())?.workspaces.get(workspaceId)).toEqual(new Set(['forms:read']))
         const replacedGroup = await write('PUT', groupPath, { ...groupInput, displayName: 'Editors', members: [] })
         expect(await replacedGroup.json()).toMatchObject({ displayName: 'Editors', members: [] })
+        expect((await permissions())?.tenant.size).toBe(0)
+        expect((await permissions())?.workspaces.size).toBe(0)
         const regrouped = await write('PATCH', groupPath, {
           schemas: [patchUrn], Operations: [{ op: 'add', path: 'members', value: groupInput.members }],
         })
         expect(await regrouped.json()).toMatchObject({ members: assigned })
 
-        const [account] = await pool.query("SELECT id FROM core.users WHERE email = 'member@example.test'")
-        const userId = typeof account?.id === 'string' ? account.id : expect.unreachable('Expected a directory account')
-        const sessions = createIdentitySessions(database, { masterKey })
+        expect((await permissions())?.tenant).toEqual(new Set(['forms:edit']))
+        expect((await permissions())?.workspaces.get(workspaceId)).toEqual(new Set(['forms:read']))
         const managementSession = await sessions.issue(userId, { mfaSatisfied: false, method: 'password' })
         await sessions.switchTenant(managementSession, tenantId)
         const disabled = await write('PATCH', userPath, { schemas: [patchUrn], Operations: [{ op: 'replace', path: 'active', value: false }] })
         expect(disabled.status, await disabled.clone().text()).toBe(200)
         expect(await disabled.json()).toMatchObject({ id: response.id, active: false })
         expect(await sessions.verify(managementSession.token)).toBeNull()
+        const [membership] = await pool.query('SELECT status FROM core.memberships WHERE tenant_id = $1 AND user_id = $2', [tenantId, userId])
+        expect(membership?.status).toBe('removed')
+        expect(await permissions()).toBeNull()
         expect((await write('DELETE', userPath)).status).toBe(204)
         expect((await read(userPath, credential.token)).status).toBe(404)
         expect(await (await read(groupPath, credential.token)).json()).toMatchObject({ members: [] })
