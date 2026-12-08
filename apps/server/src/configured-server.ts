@@ -238,6 +238,7 @@ export interface ConfiguredServerOptions {
   readonly respondentPhoneVerification?: VerificationDelivery
   readonly platformNotificationChannel?: NonNullable<WrongformKernelOptions['platformNotificationChannel']>
   readonly development?: boolean
+  readonly workerReadinessSocket?: string
   readonly http?: {
     readonly hostname: string
     readonly port: number
@@ -490,7 +491,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         () => hookLogger.warn({}, 'Orphan upload cleanup failed')),
       rateLimitCleanup: { limiter: rateLimiter, reportFailure: () => hookLogger.error({}, 'Rate limit cleanup failed') },
     }
-    if (httpOptions === null) processOptions = { ...base, mode: 'worker', worker }
+    if (httpOptions === null) processOptions = { ...base, mode: 'worker', worker,
+      ...(options.workerReadinessSocket && { workerReadinessSocket: options.workerReadinessSocket }) }
     else {
       await database.withPlatform('tenancy', seedSystemTemplates)
       const shared = await loadBrowserAssets(httpOptions.browserDirectory)

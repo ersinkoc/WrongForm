@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { createConnection } from 'node:net'
 import { EventConsumers } from '@wrongform/kernel'
 import { expect, test, vi } from 'vitest'
 import { createHttpApp } from './http/app.js'
@@ -86,6 +89,33 @@ test('worker mode runs jobs, outbox and rate limit cleanup without acquiring an 
     await Promise.all([server.stop(), server.stop()])
   }
   expect(setup.order).toEqual(['jobs.start', 'events.start', 'rate-limit.prune', 'events.stop', 'kernel.stop', 'infrastructure.close'])
+})
+
+test.runIf(process.platform === 'linux')('worker readiness starts after job initialization and closes before worker cleanup', async () => {
+  const setup = fixture()
+  const name = 'wrongform-worker-' + randomUUID()
+  const initialized = latch()
+  setup.kernel.jobs.startWorker.mockImplementationOnce(() => initialized.promise)
+  async function connectToWorker() {
+    const connection = createConnection('\0' + name)
+    try { await once(connection, 'connect') } finally { connection.destroy() }
+  }
+  const draining = vi.fn(async () => {
+    await expect(connectToWorker()).rejects.toMatchObject({ code: 'ECONNREFUSED' })
+  })
+  const starting = startServer({ ...setup, mode: 'worker', workerReadinessSocket: name,
+    worker: { ...setup.worker, async startWebhookDelivery() { return draining } } })
+  try {
+    await expect(connectToWorker()).rejects.toMatchObject({ code: 'ECONNREFUSED' })
+    initialized.release()
+    const server = await starting
+    expect(server.address).toBeNull()
+    await expect(connectToWorker()).resolves.toBeUndefined()
+  } finally {
+    initialized.release()
+    await (await starting).stop()
+  }
+  expect(draining).toHaveBeenCalledOnce()
 })
 
 test('all mode drains active HTTP before stopping the worker, kernel and infrastructure', async () => {

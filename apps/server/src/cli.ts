@@ -73,6 +73,7 @@ const serveOptions = migrateOptions.extend({
   host: v.string().min(1), port: v.number().int().min(0).max(65_535),
   'admin-directory': v.string().min(1).exactOptional(), 'browser-directory': v.string().min(1).exactOptional(),
   'runtime-directory': v.string().min(1).exactOptional(), 'setup-key-file': v.string().min(1).exactOptional(),
+  'worker-readiness-socket': v.string().regex(/^[a-z][a-z0-9-]{0,62}$/u).exactOptional(),
 })
 const connectionFlag = '--database-url-file <path>'
 const connectionDescription = 'File containing the PostgreSQL installation connection URL'
@@ -177,6 +178,7 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
     .option('--runtime-directory <path>', 'Respondent application distribution directory')
     .option('--browser-directory <path>', 'Override the shared browser distribution directory')
     .option('--setup-key-file <path>', 'Enable browser setup using the key stored in this file')
+    .option('--worker-readiness-socket <name>', 'Open an abstract Unix readiness socket for a Linux worker')
     .action(async ({ options }) => {
       const parsed = serveOptions.safeParse(options)
       if (!parsed.success) throw new CLIError('Invalid serve options', 'INVALID_OPTIONS')

@@ -27,6 +27,7 @@ interface ServeOptions {
   readonly 'runtime-directory'?: string
   readonly 'browser-directory'?: string
   readonly 'setup-key-file'?: string
+  readonly 'worker-readiness-socket'?: string
 }
 
 const probeTenant = 'tnt_00000000000000000000000000'
@@ -67,7 +68,7 @@ async function listener(options: ServeOptions, mode: WrongformConfig['mode']): P
 }
 
 async function start(infrastructure: CliInfrastructure, installationUrl: string, config: WrongformConfig, directory: string,
-  http: ConfiguredServerOptions['http'], signal: AbortSignal) {
+  http: ConfiguredServerOptions['http'], signal: AbortSignal, workerReadinessSocket?: string) {
   const platformUrl = config.database.platformUrl
   if (!platformUrl) throw new WfError('validation.server_platform_database', 'The platform role connection is required')
   signal.throwIfAborted()
@@ -93,6 +94,7 @@ async function start(infrastructure: CliInfrastructure, installationUrl: string,
   return startConfiguredServer({ config, directory, database, installationPool, queue, subscribe,
     ...(http && infrastructure.realtime && { realtime: infrastructure.realtime(platformUrl) }),
     ...(http && { http }), corePackages: firstPartyCorePackages(),
+    ...(workerReadinessSocket && { workerReadinessSocket }),
     closeInfrastructure: async () => { try { await queue.close() } finally { await close() } },
     logWriter, hookLogger: logWriter,
   }, signal)
@@ -106,7 +108,11 @@ export async function serveFromCli(infrastructure: CliInfrastructure, options: S
     const loaded = await loadWrongformConfig({ directory, ...(file !== undefined && { file }) })
     const config = options.mode === undefined ? loaded : { ...loaded, mode: options.mode }
     mode = config.mode
+    const workerReadinessSocket = options['worker-readiness-socket']
+    if (workerReadinessSocket !== undefined && (mode !== 'worker' || process.platform !== 'linux')) {
+      throw new WfError('validation.worker_readiness_socket', 'A readiness socket requires a Linux worker process')
+    }
     const http = await listener(options, config.mode)
-    return start(infrastructure, await installationUrl(), config, directory, http, signal)
+    return start(infrastructure, await installationUrl(), config, directory, http, signal, workerReadinessSocket)
   }, server => stdout.write(`${JSON.stringify({ mode, port: server.address?.port ?? null })}\n`))
 }

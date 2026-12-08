@@ -18,3 +18,15 @@ readOnlyRootFilesystem: true
 capabilities:
   drop: [ALL]
 {{- end -}}
+
+{{- define "wrongform.workerProbe" -}}
+exec:
+  command:
+    - node
+    - -e
+    - |
+      const socket = require('node:net').createConnection('\0wrongform-worker-ready')
+      socket.on('connect', () => socket.destroy())
+      socket.on('error', () => { process.exitCode = 1 })
+periodSeconds: 2
+{{- end -}}

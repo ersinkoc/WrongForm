@@ -62,6 +62,9 @@ spec:
             - --setup-key-file
             - /var/lib/wrongform/setup-key
             {{- end }}
+            {{- else if $settings.readinessSocket }}
+            - --worker-readiness-socket
+            - wrongform-worker-ready
             {{- end }}
           resources:
             {{- toYaml $settings.resources | nindent 12 }}
@@ -79,6 +82,12 @@ spec:
           livenessProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 10
+          {{- else if $settings.readinessSocket }}
+          startupProbe:
+            {{- include "wrongform.workerProbe" $ | nindent 12 }}
+            failureThreshold: 60
+          readinessProbe:
+            {{- include "wrongform.workerProbe" $ | nindent 12 }}
           {{- end }}
           {{- if $render }}
           env:

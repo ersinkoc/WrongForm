@@ -1726,6 +1726,13 @@ Fiziksel replika provası `bash deploy/smoke-read-replica.sh` ile iki geçici Po
 
 Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu. Worker yetkili istekle geçerli PDF aldı. API podunun aynı servise ağ bağlantısı engellendi.
 
+### P7-T14b — Worker hazır olmadan yükseltmede eski podu kapatma
+- [ ] Durum
+- Bağımlılık: P7-T14a
+- Referans: §2.8, 01 §6, ADR 0966
+- Dosyalar: işçi başlatma ve durdurma, CLI, Helm işçi hazırlık sondası
+- Kabul kriterleri: Yerel hazırlık soketi kuyruk ve işçiler başladıktan sonra açılır. Durdurmada işçi kapanışından önce kapanır. Helm hazır olmayan podu hazır saymaz. Worker TCP servisi açmaz.
+
 ### P7-T15 — Yedekleme ve geri yükleme
 - [x] Durum
 - Bağımlılık: P7-T08

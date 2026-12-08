@@ -1,4 +1,5 @@
 import { once } from 'node:events'
+import { createServer } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { startEventWorker, startRateLimitCleanup } from '@wrongform/kernel'
 import type { EventWorkerOptions, RateLimiter, WrongformKernel } from '@wrongform/kernel'
@@ -48,7 +49,7 @@ export type ServerOptions = {
   readonly closeInfrastructure: Stop
 } & (
   | ({ readonly mode: 'api' } & ApiListeners)
-  | { readonly mode: 'worker'; readonly worker: WorkerOptions }
+  | { readonly mode: 'worker'; readonly worker: WorkerOptions; readonly workerReadinessSocket?: string }
   | ({ readonly mode: 'all'; readonly worker: WorkerOptions } & ApiListeners)
 )
 
@@ -56,6 +57,16 @@ export interface RunningServer {
   readonly address: AddressInfo | null
   readonly tlsPermissionAddress?: AddressInfo
   stop(): Promise<void>
+}
+
+async function listenWorkerReadiness(name: string): Promise<Stop> {
+  const listener = createServer(connection => connection.destroy())
+  const listening = once(listener, 'listening')
+  listener.listen('\0' + name)
+  await listening
+  return () => new Promise((resolve, reject) => {
+    listener.close(error => error ? reject(error) : resolve())
+  })
 }
 
 export async function startServer(options: ServerOptions, signal?: AbortSignal): Promise<RunningServer> {
@@ -131,7 +142,11 @@ export async function startServer(options: ServerOptions, signal?: AbortSignal):
       if (startWebhookDelivery) cleanup.push(await startWebhookDelivery())
       signal?.throwIfAborted()
     }
-    if (options.mode === 'worker') return { address: null, stop }
+    if (options.mode === 'worker') {
+      if (options.workerReadinessSocket) cleanup.push(await listenWorkerReadiness(options.workerReadinessSocket))
+      signal?.throwIfAborted()
+      return { address: null, stop }
+    }
     const tlsPermission = options.tlsPermission && await startHttpListener(options.tlsPermission)
     if (tlsPermission) cleanup.push(tlsPermission.stop)
     signal?.throwIfAborted()
