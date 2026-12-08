@@ -1710,7 +1710,7 @@ Fiziksel replika provası `bash deploy/smoke-read-replica.sh` ile iki geçici Po
 - Kabul kriterleri: Eski ve yeni kuruluşlar `shared` ile başlar. Bir özel hedef bir kuruluşa ayrılır. Kuruluş veritabanı rolü kendi hedefini değiştiremez. Var olan kuruluş güncellemeleri çalışır.
 
 ### P7-T13b — Özel hedef bağlantılarını kurulumda doğrula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T13a
 - Referans: §2.7, Faz 1 §2.2, ADR 0971
 - Dosyalar: çekirdek hedef yapılandırması ve doğrulama, kurulum CLI'ı, PostgreSQL sınaması
