@@ -230,7 +230,8 @@ runInPostgres('revalidates edited values against their original publication and 
       expect(authorized.status).toBe(200)
       expect(await authorized.json()).toMatchObject({ values: { secret: 'private respondent' } })
       await pool.query(`UPDATE core.workspace_grants SET workspace_id = $3 WHERE tenant_id = $1 AND id = $2`, [tenantId, sensitiveGrant, sibling])
-      await fc.assert(fc.asyncProperty(fc.integer({ min: 1, max: 30 }), fc.string({ minLength: 1, maxLength: 120 }), verifyMasked),
+      await fc.assert(fc.asyncProperty(fc.integer({ min: 1, max: 30 }), fc.string({ minLength: 1, maxLength: 120 }),
+        (limit, candidate) => verifyMasked(limit, candidate)),
         { numRuns: 20, seed: 706 })
       const tagged = await app.fetch(new Request(path, {
         method: 'PATCH', headers: { 'content-type': 'application/json', 'if-match': sealedTag, cookie, 'x-wf-csrf': csrfToken },
