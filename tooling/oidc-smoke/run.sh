@@ -24,7 +24,7 @@ container=$(docker run -d -m 900m -p 127.0.0.1:7443:8443 \
   -v "$fixture/localhost.crt:/tmp/localhost.crt:ro" -v "$fixture/localhost.key:/tmp/localhost.key:ro" \
   quay.io/keycloak/keycloak:26.8.2 start-dev --hostname=https://localhost:7443 \
   --https-certificate-file=/tmp/localhost.crt --https-certificate-key-file=/tmp/localhost.key --import-realm)
-if ! curl --silent --fail --retry 30 --retry-all-errors --retry-max-time 55 --retry-delay 1 --max-time 2 --cacert "$fixture/localhost.crt" \
+if ! curl --silent --fail --retry 90 --retry-all-errors --retry-max-time 110 --retry-delay 1 --max-time 2 --cacert "$fixture/localhost.crt" \
   https://localhost:7443/realms/wrongform/.well-known/openid-configuration >/dev/null; then
   docker logs --tail 40 "$container" >&2
   exit 1

@@ -1815,7 +1815,9 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
-- [ ] Alan şifreleme taraması (P7-T06) temiz.
-- [ ] Audit zinciri kurcalama testi (P7-T08) yeşil.
-- [ ] OIDC, SAML ve SCIM E2E'leri yeşil.
-- [ ] Helm yükseltme testi (P7-T14) yeşil.
+- [x] Alan şifreleme taraması (P7-T06) temiz.
+- [x] Audit zinciri kurcalama testi (P7-T08) yeşil.
+- [x] OIDC, SAML ve SCIM E2E'leri yeşil.
+- [x] Helm yükseltme testi (P7-T14) yeşil.
+
+Çıkış provasında sentetik hassas veriler için PostgreSQL dökümü tarandı, denetim zincirindeki değişiklik saptandı, OIDC ve SAML akışları gerçek Keycloak ile ve SCIM yaşam döngüsü gerçek HTTP/PostgreSQL ile doğrulandı.
