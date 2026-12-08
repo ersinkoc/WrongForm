@@ -70,6 +70,8 @@ Yanıt verileri için **Ayarlar → AI → Yanıt gizliliği** bölümünde hass
 
 HTTP izlerini ve istek süresi histogramını OpenTelemetry Collector'a göndermek için API sürecine `WRONGFORM_TELEMETRY_OTLP_ENDPOINT` verin. Compose'ta bu değişkeni `app` servisinin ortamına ekleyin. Değer, örneğin `http://otel-collector:4318` gibi bir OTLP/HTTP taban adresidir.
 
+Kurulum yöneticisi denetim zincirini `wrongform audit export --database-url-file /run/secrets/wrongform-installation-url --tenant <tenant-id>` ile JSONL biçiminde yerel bir dosyaya yönlendirebilir. Dosyayı `wrongform audit verify audit.jsonl` ile bağlantısız doğrulayabilir. Ayrı saklanmış güvenilir bir zincir başı varsa `--expected-head <sha256>` ile karşılaştırabilirsiniz.
+
 ## Geliştirme
 
 `.nvmrc` dosyasındaki Node.js sürümü ve `package.json` dosyasındaki pnpm sürümüyle:

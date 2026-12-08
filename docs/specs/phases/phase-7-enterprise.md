@@ -204,6 +204,13 @@ core.legal_holds (
 - Dosyalar: denetim API, SDK, yönetim denetim sayfası ve kapsam testi
 - Kabul kriterleri: Denetim okuma izni olan etkin kuruluş, isteğe bağlı dahil sıra aralığıyla ilk bozuk sırayı bulur. Yönetim ekranı sonucu etkin kuruluşa bağlar. Oturumsuz ve izinsiz erişim reddedilir.
 
+### P7-T08c — Denetim zincirini JSONL dosyasıyla taşı
+- [x] Durum
+- Bağımlılık: P7-T08a, P7-T08b
+- Referans: §2.4 ve ADR 0798
+- Dosyalar: kurulum CLI, denetim kanıtı şeması ve bütünleşme testi
+- Kabul kriterleri: Kurulum yöneticisi seçilen kuruluşun zincirini JSONL olarak dışa aktarır. Çevrimdışı komut geçerli dosyayı doğrular ve değişen, eksik, sırasız veya farklı kapsamdaki ilk kaydı bildirir. Kurulum bağlantısı çevrimdışı komut için gerekmez.
+
 ### P7-T09 — Legal hold ve retention genişlemesi
 - [ ] Durum
 - Bağımlılık: P7-T08

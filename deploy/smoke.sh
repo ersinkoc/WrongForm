@@ -157,4 +157,7 @@ else
   check_login
 fi
 check_setup false
+compose exec -T app wrongform audit export --database-url-file "$installation" --tenant platform >"$state/audit-proof.jsonl"
+compose exec -T app wrongform audit verify /dev/stdin <"$state/audit-proof.jsonl" |
+  node -e 'const proof = JSON.parse(require("node:fs").readFileSync(0)); if (proof.tenantId !== null || BigInt(proof.count) < 1n) process.exitCode = 1'
 printf '%s\n' 'Docker Compose deployment smoke test passed.'

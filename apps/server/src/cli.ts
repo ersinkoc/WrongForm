@@ -1,10 +1,14 @@
+import { createReadStream } from 'node:fs'
+import { createInterface } from 'node:readline'
 import { readFile } from 'node:fs/promises'
 import { stdin, stdout } from 'node:process'
 import { CLIError, CLIImplementation } from '@oxog/cli'
 import { v } from '@oxog/vld'
-import { createFirstPlatformAdmin, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, readLockedPluginInstallations, runCoreMigrations, WfError } from '@wrongform/kernel'
+import { createFirstPlatformAdmin, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, readLockedPluginInstallations, runCoreMigrations, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { DatabaseDriver, DatabasePool, DatabasePools } from '@wrongform/kernel'
 import { pluginInstallationsPage } from './api/schemas/platform-plugins.js'
+import { exportAuditProof } from './cli/audit-export.js'
+import { auditProofHead, verifyAuditProof } from './cli/audit-verify.js'
 import { firstPartyCorePackages } from './core-packages.js'
 import { serveFromCli } from './serve-cli.js'
 import type { CliInfrastructure } from './serve-cli.js'
@@ -12,6 +16,8 @@ import { seedDemo } from './services/tenancy/demo-seed.js'
 
 const maxPasswordBytes = 4 * 1_024 + 2
 const connectionOptions = v.object({ 'database-url-file': v.string().min(1) })
+const auditExportOptions = connectionOptions.extend({ tenant: v.union([tenantIdSchema, v.literal('platform')]) })
+const auditVerifyOptions = v.object({ 'expected-head': auditProofHead.exactOptional() })
 const adminOptions = connectionOptions.extend({ email: v.string().min(1), name: v.string().min(1) })
 const demoOptions = connectionOptions.extend({ 'owner-email': magicLinkRequestSchema.shape.email.exactOptional() })
 const migrateOptions = connectionOptions.extend({ directory: v.string().min(1).exactOptional() })
@@ -173,6 +179,41 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
         return pluginInstallationsPage.shape.items.parse(await inventory.list(null))
       }, error => installationFailure('Could not read the plugin inventory', error))
       stdout.write(`${JSON.stringify(records)}\n`)
+    })
+  const audit = cli.command('audit').describe('Export or verify an audit chain')
+  audit.addCommand('export')
+    .describe('Write the chosen audit chain as JSON Lines')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .option('--tenant <id>', 'Tenant ID or platform', { required: true })
+    .action(async ({ options }) => {
+      const parsed = auditExportOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('A database URL file and tenant ID are required', 'INVALID_OPTIONS')
+      const { 'database-url-file': path, tenant } = parsed.data
+      await withDatabase(driver, path, pool => platformDatabase(pool).withPlatform('tenancy', sql =>
+        exportAuditProof(sql, tenant === 'platform' ? null : tenant, chunk => new Promise((resolve, reject) => {
+          stdout.write(chunk, 'utf8', error => error ? reject(error) : resolve())
+        }))), error => error instanceof WfError ? new CLIError(error.message, error.code)
+        : installationFailure('Could not export the audit chain', error))
+    })
+  audit.addCommand('verify')
+    .describe('Verify an audit proof file offline')
+    .argument('<file>', 'Audit proof JSON Lines file')
+    .option('--expected-head <sha256>', 'Known audit chain head')
+    .action(async ({ args, options }) => {
+      const path = v.string().min(1).safeParse(args.file)
+      const parsed = auditVerifyOptions.safeParse(options)
+      if (!path.success || !parsed.success) throw new CLIError('A proof file and a valid optional SHA-256 head are required', 'INVALID_OPTIONS')
+      const input = createReadStream(path.data, { encoding: 'utf8' })
+      const lines = createInterface({ input, crlfDelay: Infinity })
+      try {
+        const verified = await verifyAuditProof(lines, parsed.data['expected-head'])
+        stdout.write(JSON.stringify(verified) + '\n')
+      } catch (error) {
+        throw error instanceof WfError ? new CLIError(error.message, error.code) : new CLIError('Could not read the audit proof file', 'AUDIT_FILE')
+      } finally {
+        lines.close()
+        input.destroy()
+      }
     })
   await cli.runAsync(args.includes('--help') || args.includes('-h') ? [] : args)
 }
