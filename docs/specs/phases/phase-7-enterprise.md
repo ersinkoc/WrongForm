@@ -696,7 +696,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yetkili yönetici 1–525.600 dakika aralığındaki süreyi güncel ETag ile ayarlar veya kapatır. Toplam oturum süresi ve diğer kuruluş politikaları korunur. Arayüz varsayılan kapalı durumu ve etkin dakikayı gösterir.
 
 ### P7-T06 — Alan şifreleme çekirdeği
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: Faz 6
 - Referans: §2.3, `03 §10` (encryption_keys)
 - Dosyalar: `packages/kernel/src/security/envelope.ts`, `apps/server/src/services/submissions/sensitive.ts`, `apps/server/src/services/files/encrypted-stream.ts`, migration
@@ -928,7 +928,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Sürümü ve güncel ayarı bildirimleri açan etkin akış, güncel yanıt durumunu gönderim sırasında doğrulanan şifreli alıcıya iletir. Yanıt veya doğrulama özeti uyuşmazsa teslim yapılmaz. Düzeltme ve durum olayları adres taşımaz.
 
 ### P7-T06ae — Hassas yanıt erişimini ve depolamayı çıkışta yeniden doğrula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T06aa, P7-T06ab, P7-T06ac, P7-T06ad
 - Referans: §2.3, 03 §10, 07 API, ADR 0926
 - Dosyalar: gerçek PostgreSQL yanıt yetki matrisi ve mevcut düz metin dökümü sınamaları
@@ -1222,7 +1222,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yalnız kaydedilen taslağın kullandığı etkin fonksiyonların kimlik, sürüm ve kaynak özeti yayınla aynı işlemde `script_lock` alanına yazılır. Kullanılmayan veya başka kuruluşa ait betikler kilide girmez. Yeni etkin sürüm eski yayını değiştirmez. Yayın makbuzu ve olay kaynak kodu taşımaz.
 
 ### P7-T10r — Kuruluş alan doğrulayıcısını eşzamanlı motora bağla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10i, P7-T10q
 - Referans: §2.6, ADR 0929
 - Dosyalar: betik doğrulayıcı bağdaştırıcısı, Node ve Chromium testleri
@@ -1293,7 +1293,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Tek veritabanı görünümünde kaynak ve gölge satırları, olay kimlikleri ve varsayılan bölüm karşılaştırılır. Kopyalama tamamlanmadan veya fark varken hazır sonucu çıkmaz. Canlı yazımlar durmaz ve sonuç olay verisi içermez.
 
 ### P7-T11dd — Gölge olay tablosunun yanıt başvurusunu doğrula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11dc
 - Referans: §2.7, 03 §12, ADR 0927
 - Dosyalar: kurulum doğrulama komutu ve PostgreSQL testi
