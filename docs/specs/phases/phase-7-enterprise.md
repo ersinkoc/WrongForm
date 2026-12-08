@@ -927,6 +927,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: iş akışı durum teslimi ve PostgreSQL testi
 - Kabul kriterleri: Sürümü ve güncel ayarı bildirimleri açan etkin akış, güncel yanıt durumunu gönderim sırasında doğrulanan şifreli alıcıya iletir. Yanıt veya doğrulama özeti uyuşmazsa teslim yapılmaz. Düzeltme ve durum olayları adres taşımaz.
 
+### P7-T06ae — Hassas yanıt erişimini ve depolamayı çıkışta yeniden doğrula
+- [ ] Durum
+- Bağımlılık: P7-T06aa, P7-T06ab, P7-T06ac, P7-T06ad
+- Referans: §2.3, 03 §10, 07 API, ADR 0926
+- Dosyalar: gerçek PostgreSQL yanıt yetki matrisi ve mevcut düz metin dökümü sınamaları
+- Kabul kriterleri: Aynı kuruluşta normal okuma ve düzenleme izinleri korunan değeri açmaz. Hassas yetki eklenince yalnız ilgili çalışma alanı erişir. Katılımcı düzenleme kanıtı yalnız bağlı yanıtı açar. Yetkisiz ve maskeli yanıtlar, denetim ve iş akışı kayıtları hassas örnek değeri taşımaz. PostgreSQL dökümü yeni yanıtı, taslağı ve doğrulanmış alıcıyı açık olarak içermez.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06
