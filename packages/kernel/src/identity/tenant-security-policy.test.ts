@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import type { SqlExecutor } from '../db/pools.js'
 import { newId } from '../ids.js'
-import { defaultTenantSecurityPolicy, readTenantSecurityPolicy, tenantSecurityPolicySchema, writeTenantSecurityPolicy } from './tenant-security-policy.js'
+import { defaultTenantSecurityPolicy, readTenantSecurityPolicy, tenantSecurityPolicySchema, writeTenantMfaPolicy, writeTenantSecurityPolicy } from './tenant-security-policy.js'
 
 const tenantId = newId('tnt')
 const actorId = newId('usr')
@@ -40,4 +40,14 @@ test('enforces the live platform limit, rejects stale writes and audits effectiv
   query.mockResolvedValueOnce([{ policy, revision: '4' }]).mockResolvedValueOnce([{ policy: changed, revision: '5' }]).mockResolvedValueOnce([])
   await expect(writeTenantSecurityPolicy({ query }, scope, '4', changed, 12)).resolves.toEqual({ revision: '5', policy: changed })
   expect(query.mock.lastCall?.[1]).toContain('tenant.security_policy_updated')
+})
+
+test('updates MFA without changing independent organization policies', async () => {
+  const policy = { ...defaultTenantSecurityPolicy(12), enforceSso: true, ipAllowlist: ['192.0.2.0/24'], apiKeyMaxDays: 10 }
+  const changed = { ...policy, mfa: { requiredForRoles: ['owner'] }, allowedMfaMethods: ['totp'] as ['totp'] }
+  const query = vi.fn<SqlExecutor['query']>().mockResolvedValueOnce([{ policy, revision: '4' }])
+    .mockResolvedValueOnce([{ policy: changed, revision: '5' }]).mockResolvedValueOnce([]).mockResolvedValueOnce([])
+  await expect(writeTenantMfaPolicy({ query }, { actorId, tenantId }, '4', changed.mfa, changed.allowedMfaMethods, 12))
+    .resolves.toEqual({ policy: changed, revision: '5' })
+  expect(query.mock.calls[1]?.[1]).toEqual([tenantId, changed])
 })

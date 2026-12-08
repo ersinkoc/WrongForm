@@ -16,7 +16,7 @@ const verifiedSchema = v.strictObject({ mfaRequired: v.literal(false) })
 const statusSchema = v.strictObject({ enrolled: v.boolean(), available: v.boolean(), removable: v.boolean().exactOptional() })
 type TotpHost = Pick<WrongformKernel, 'plugins' | 'registries'>
 
-function activeTotpProvider(kernel: TotpHost) {
+export function activeTotpProvider(kernel: TotpHost) {
   const provider = kernel.registries.authProviders.get('auth-totp/totp')
   return provider?.totp && kernel.plugins.status(provider.pluginId)?.state === 'ready' ? provider.totp : null
 }

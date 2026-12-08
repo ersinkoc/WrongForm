@@ -62,6 +62,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('requires a ready provi
 
         await pool.query("UPDATE core.tenant_domains SET hostname = 'directory.example.test' WHERE tenant_id = $1 AND id = $2", [tenantId, domain])
         await pool.query('UPDATE core.tenants SET security_policy = $2::jsonb WHERE id = $1',
+          [tenantId, { ...defaultTenantSecurityPolicy(12), mfa: 'required', allowedMfaMethods: ['passkey'] }])
+        const incompatible = await write(true, await revision())
+        expect(incompatible.status).toBe(422)
+        expect(await incompatible.json()).toMatchObject({ code: 'validation.tenant_mfa_sso_method' })
+        await pool.query('UPDATE core.tenants SET security_policy = $2::jsonb WHERE id = $1',
           [tenantId, { ...defaultTenantSecurityPolicy(12), ipAllowlist: ['192.0.2.0/24'] }])
         const tag = await revision()
         const enabled = await write(true, tag)

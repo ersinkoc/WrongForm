@@ -2,6 +2,7 @@ import { v } from '@oxog/vld'
 import { isFederatedLogin, tenantSecurityPolicySchema, WfError } from '@wrongform/kernel'
 import type { AdminSession, DatabasePools, SqlExecutor } from '@wrongform/kernel'
 import { ownsVerifiedEmailDomain } from './federated-account.js'
+import { tenantMfaSatisfied, tenantRequiresMfa } from './tenant-mfa-policy.js'
 
 type Session = Pick<AdminSession, 'userId' | 'primaryMethod'> & Partial<Pick<AdminSession, 'mfaMethod'>>
 const accessPolicyRow = v.strictObject({
@@ -30,8 +31,7 @@ export function createTenantSessionPolicy(database: Pick<DatabasePools, 'withPla
     if (local && requiresSso && await ownsVerifiedEmailDomain(tx, tenantId, email)) {
       throw new WfError('auth.tenant_sso_required', 'Sign in with your organization’s work account')
     }
-    const covered = requirement === 'required' || (typeof requirement === 'object' && requirement.requiredForRoles.includes(role))
-    if (covered && !methods.some(method => method === session.mfaMethod || (method === 'passkey' && session.primaryMethod === 'passkey'))) {
+    if (tenantRequiresMfa(requirement, role) && !tenantMfaSatisfied(methods, session)) {
       throw new WfError('auth.tenant_mfa_required', 'Verify with a sign-in method allowed by your organization')
     }
   }

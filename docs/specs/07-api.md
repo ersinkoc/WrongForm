@@ -230,6 +230,8 @@ Kuruluş seçimi `auth.tenant_mfa_required` döndürürse kullanıcı, genel otu
 
 `POST /api/v1/tenant/scripts/{id}/activation` seçili kuruluşta `tenant:manage` yetkili kullanıcı oturumu, güncel `If-Match` ve `{ version }` kabul eder. Etkinleştirilen değişmez sürüm özetin `activeVersion` alanında görünür. Kaynak yalıtılmış çalışma zamanında varsayılan bir fonksiyon sunmalıdır. Denetim fonksiyon gövdesini çağırmaz. Deneme ve doğrulama ortak hız sınırını kullanır. Daha yeni taslak, etkin sürümü korur. Bkz. [ADR 0896](../adr/0896-active-tenant-script-version.md).
 
+`GET /api/v1/tenant/mfa-policy` yönetim oturumuna `{ requirement, methods, availableMethods }` ve ETag döndürür. `PUT` güncel `If-Match` ile `{ requirement, methods }` kabul eder. Etkin kural seçili etkin rol anahtarlarını ve hazır doğrulama yöntemlerini gerektirir. Kapsanan yöneticinin oturumu yeni kuralı karşılamalıdır. Etkin SSO kuralı varken zorunlu MFA TOTP'ye izin verir. SSO etkinleştirilirken de aynı koşul aranır. Bkz. [ADR 0897](../adr/0897-tenant-mfa-settings.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

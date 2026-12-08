@@ -629,6 +629,13 @@ core.legal_holds (
 - Dosyalar: kuruluş seçimi, giriş görünümü, i18n ve Chromium testleri
 - Kabul kriterleri: Kuruluş MFA kuralı reddederse giriş bağlantısı aynı kuruluşu ve yönetim hedefini korur. Genel oturum açıkken açıkça istenen yeniden giriş görünür. Yerel giriş, geçiş anahtarı ve iş hesabı mevcut sağlayıcı yeteneklerine göre sunulur. Güvenlik ayarları genel hesaptan açılabilir.
 
+### P7-T05t — Kuruluş MFA kuralını güncel oturumla yapılandır
+- [ ] Durum
+- Bağımlılık: P7-T05r, P7-T05s
+- Referans: §2.2, 07 API, ADR 0897
+- Dosyalar: kuruluş MFA ayar API'si, politika yazımı ve PostgreSQL testi
+- Kabul kriterleri: Yönetici isteğe bağlı, tüm üyeler ve seçili roller seçeneklerini güncel ETag ile kaydeder. Gerekli yöntemlerin sağlayıcıları hazırdır. Kapsanan yönetici kendi oturum yöntemini doğrular. SSO ile birlikte etkin kural TOTP'ye izin verir. Diğer güvenlik alanları korunur.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [ ] Durum
 - Bağımlılık: Faz 6

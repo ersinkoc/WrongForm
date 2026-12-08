@@ -80,6 +80,15 @@ export function writeTenantApiKeyAge(tx: SqlExecutor, scope: v.infer<typeof acto
   })
 }
 
+export function writeTenantMfaPolicy(tx: SqlExecutor, scope: v.infer<typeof actor>, expectedRevision: string,
+  requirement: Policy['mfa'], methods: Policy['allowedMfaMethods'], platformTtlHours: number) {
+  const mfa = tenantSecurityPolicySchema.shape.mfa.parse(requirement)
+  const allowedMfaMethods = factors.parse(methods)
+  return updatePolicy(tx, scope, expectedRevision, platformTtlHours, current => ({
+    ...('sessionTtlHours' in current ? current : defaultTenantSecurityPolicy(platformTtlHours)), mfa, allowedMfaMethods,
+  }))
+}
+
 export function writeTenantSsoRequirement(tx: SqlExecutor, scope: v.infer<typeof actor>, expectedRevision: string,
   input: boolean, platformTtlHours: number) {
   const enforceSso = tenantSecurityPolicySchema.shape.enforceSso.parse(input)

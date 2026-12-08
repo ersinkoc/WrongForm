@@ -162,6 +162,7 @@ import { createScimCredentialSettingsRoutes } from './services/identity/scim-cre
 import { createTenantApiKeyPolicyRoutes } from './services/identity/tenant-api-key-policy.js'
 import { createTenantNetworkSettingsRoutes } from './services/identity/tenant-network-settings.js'
 import { createTenantSsoSettingsRoutes } from './services/identity/tenant-sso-settings.js'
+import { createTenantMfaSettingsRoutes } from './services/identity/tenant-mfa-settings.js'
 import { createTenantSessionPolicy } from './services/identity/tenant-sso-policy.js'
 import { createTenantNetworkPolicy } from './services/identity/tenant-network.js'
 import { createTenantMemberSessionRoutes } from './services/identity/tenant-member-sessions.js'
@@ -566,6 +567,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createScimGroupRoutes({ publicUrl: config.publicUrl, kernel, database }),
           ...createScimUserRoutes({ publicUrl: config.publicUrl, kernel, database }),
           ...createTenantSsoSettingsRoutes({ kernel, sessions, publicUrl: config.publicUrl, platformTtlHours: sessionTtlHours }),
+          ...createTenantMfaSettingsRoutes({ kernel, sessions, publicUrl: config.publicUrl, platformTtlHours: sessionTtlHours }),
           ...createOidcProviderSettingsRoutes(kernel, new SecretStore(database, secretKeys), config.publicUrl),
           ...createSamlProviderSettingsRoutes(kernel, config.publicUrl), createSamlProviderMetadataRoute(kernel),
           ...createOidcLoginRoutes({ publicUrl: config.publicUrl, database, kernel, secretKeys,

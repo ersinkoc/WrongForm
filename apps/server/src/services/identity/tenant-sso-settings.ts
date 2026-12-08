@@ -11,6 +11,7 @@ import { supportsFederatedSignIn } from './federated-origin.js'
 import { activeOidcProvider } from './oidc-login.js'
 import { activeSamlProvider } from './saml-login.js'
 import { clientMatchesNetwork } from './tenant-network.js'
+import { tenantMfaSupportsSso } from './tenant-mfa-policy.js'
 
 const path = '/api/v1/tenant/sso-policy'
 const input = v.strictObject({ required: v.boolean() })
@@ -40,7 +41,7 @@ export function createTenantSsoSettingsRoutes({ kernel, sessions, publicUrl, pla
           WHERE p.tenant_id = $1 AND p.enabled
         )) OR ($3::boolean AND EXISTS (SELECT 1 FROM core.saml_providers WHERE tenant_id = $1 AND enabled))) AS "hasProvider"
     `, [tenantId, usableOrigin && Boolean(activeOidcProvider(kernel)), usableOrigin && Boolean(activeSamlProvider(kernel))])
-    return { ...readiness.parse(available), required: settings.policy.enforceSso, revision: settings.revision }
+    return { ...readiness.parse(available), required: settings.policy.enforceSso, supportsSso: tenantMfaSupportsSso(settings.policy), revision: settings.revision }
   }
   function tag(tenantId: string, value: Awaited<ReturnType<typeof current>>) {
     return recordTag(['tenant-sso-policy', tenantId, value.revision, value.hasVerifiedDomain, value.hasProvider])
@@ -69,6 +70,7 @@ export function createTenantSsoSettingsRoutes({ kernel, sessions, publicUrl, pla
       checkRevision(request, tag(tenantId, settings))
       if (required === settings.required) return render(tenantId, settings)
       if (required) {
+        if (!settings.supportsSso) throw new WfError('validation.tenant_mfa_sso_method', 'Allow an authenticator app before combining organization SSO and required MFA')
         if (!settings.hasVerifiedDomain) throw new WfError('validation.tenant_sso_domain_required', 'Verify an organization domain before requiring SSO')
         if (!settings.hasProvider) throw new WfError('validation.tenant_sso_provider_required', 'Configure an active work account provider before requiring SSO')
         if (!isFederatedLogin(session.primaryMethod) && (!email || await ownsVerifiedEmailDomain(tx, tenantId, email))) {
