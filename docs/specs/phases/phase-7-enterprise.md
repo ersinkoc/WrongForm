@@ -887,7 +887,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Hold altındaki submission retention, GDPR erase ve elle silmeden korunur (üç test).
 
 ### P7-T09a — Kuruluş saklama kilidini ve bırakma kaydını sakla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T08a
 - Referans: §2.5, 03 §9.1 ve §10, ADR 0900
 - Dosyalar: çekirdek migration, Drizzle şeması ve PostgreSQL testi
@@ -951,7 +951,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yönetici etkin sürümü son taslaktan ayırır. Son kaydı veya geçmişteki sürümü açık onayla etkinleştirir. Etkinleştirme düzenlenen metne dokunmaz. Aynı işlem güncel ETag ve erişilebilir diyalog kullanır.
 
 ### P7-T10h — Betik adaptörünü eşzamanlı motor çağrılarına hazırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10a, P7-T10f
 - Referans: §2.6, ADR 0899
 - Dosyalar: betik çalıştırıcısının hazır değerlendirme giriş noktası, Node ve Chromium testleri
