@@ -6,7 +6,9 @@ import { pluginDatabaseNames } from '../plugins/database-names.js'
 import { createDatabasePools } from './pools.js'
 import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor } from './pools.js'
 import { copyPluginStorageTable } from './tenant-move-copy.js'
+import { copyFormContent } from './tenant-move-forms.js'
 import { compareTenantMoveInventories, readTenantMoveInventory } from './tenant-move-inventory.js'
+import type { TenantMoveRelation } from './tenant-move-inventory.js'
 import { tenantIdSchema } from './tenant.js'
 
 export const databaseTargetRefSchema = v.string().regex(/^[a-z][a-z0-9-]{0,62}$/u)
@@ -149,8 +151,16 @@ export async function preflightTenantDatabaseMove(primary: DatabasePools, tenant
   })
 }
 
-export async function copyTenantPluginStorage(primary: DatabasePools, tenantId: string, reference: string,
-  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
+interface TenantCopyContext {
+  readonly source: SqlExecutor
+  readonly targetAuthority: SqlExecutor
+  readonly database: DatabasePools
+  readonly ledger: v.infer<typeof migrationLedgerSchema>
+  readonly inventory: readonly TenantMoveRelation[]
+}
+
+async function withTenantMoveCopy<T>(primary: DatabasePools, tenantId: string, reference: string,
+  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver, copy: (context: TenantCopyContext) => Promise<T>) {
   if (!tenantIdSchema.safeParse(tenantId).success) throw new WfError('validation.tenant_id', 'Invalid tenant ID')
   return withDedicatedDatabaseTarget(primary, reference, targets, driver, (_installation, database) =>
     primary.withPlatform('tenancy', async sourceAuthority => {
@@ -167,20 +177,33 @@ export async function copyTenantPluginStorage(primary: DatabasePools, tenantId: 
         await requireDedicatedDatabaseOwner(targetAuthority, tenantId, reference, { lock: true })
         compareMigrationLedgers(sourceLedger, await readMigrationLedger(targetAuthority))
         compareTenantMoveInventories(sourceInventory, await readTenantMoveInventory(targetAuthority))
-        const owners = sourceLedger.filter(({ owner, name }) => owner !== 'core' && name === 'kernel:kv-v1')
-        return primary.withTenant(tenantId, source => database.withTenant(tenantId, async target => {
-          const counts: [string, number][] = []
-          for (const { owner } of owners) {
-            const { schema } = pluginDatabaseNames(owner)
-            if (!sourceInventory.some(relation => relation.schema === schema && relation.name === 'kv' && relation.scope === 'tenant')) {
-              throw new WfError('db.tenant_move_inventory_mismatch', 'A recorded plugin storage table is missing from the tenant move catalog')
-            }
-            counts.push([owner, await copyPluginStorageTable(source, target, targetAuthority, tenantId, owner)])
-          }
-          return { tenantId, reference, plugins: Object.fromEntries(counts) }
-        }), { snapshot: true })
+        return primary.withTenant(tenantId, source =>
+          copy({ source, targetAuthority, database, ledger: sourceLedger, inventory: sourceInventory }), { snapshot: true })
       })
     }))
+}
+
+export async function copyTenantPluginStorage(primary: DatabasePools, tenantId: string, reference: string,
+  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
+  return withTenantMoveCopy(primary, tenantId, reference, targets, driver, ({ source, targetAuthority, database, ledger, inventory }) =>
+    database.withTenant(tenantId, async target => {
+      const owners = ledger.filter(({ owner, name }) => owner !== 'core' && name === 'kernel:kv-v1')
+      const counts: [string, number][] = []
+      for (const { owner } of owners) {
+        const { schema } = pluginDatabaseNames(owner)
+        if (!inventory.some(relation => relation.schema === schema && relation.name === 'kv' && relation.scope === 'tenant')) {
+          throw new WfError('db.tenant_move_inventory_mismatch', 'A recorded plugin storage table is missing from the tenant move catalog')
+        }
+        counts.push([owner, await copyPluginStorageTable(source, target, targetAuthority, tenantId, owner)])
+      }
+      return { tenantId, reference, plugins: Object.fromEntries(counts) }
+    }))
+}
+
+export async function copyTenantForms(primary: DatabasePools, tenantId: string, reference: string,
+  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
+  return withTenantMoveCopy(primary, tenantId, reference, targets, driver, async ({ source, targetAuthority }) =>
+    ({ tenantId, reference, tables: await copyFormContent(source, targetAuthority, tenantId) }))
 }
 
 export async function withDedicatedDatabaseTarget<T>(primary: DatabasePools, reference: string,

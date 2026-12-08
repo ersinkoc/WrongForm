@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { copyTenantPluginStorage, createDatabasePools, inspectTenantDatabaseTarget, newId, runCoreMigrations, runMigrations } from '@wrongform/kernel'
+import type { DatabasePool } from '@wrongform/kernel'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
@@ -12,6 +13,36 @@ import { withTestDatabase } from './test-database.js'
 
 const migrations = fileURLToPath(new URL('../../kernel/migrations/', import.meta.url))
 const targetMigration = '0165_tenant_database_target.sql'
+
+async function seedFormCopy(source: DatabasePool, tenant: string, other: string) {
+  await source.query(`INSERT INTO core.workspaces (id, tenant_id, name) VALUES
+    ('move-root',$1,'Parent'),('move-other',$2,'Other tenant')`, [tenant, other])
+  await source.query(`INSERT INTO core.workspaces (id, tenant_id, parent_id, name)
+    SELECT 'move-child-' || id, $1, 'move-root', 'Child' FROM generate_series(1, 100) AS id`, [tenant])
+  await source.query(`INSERT INTO core.workspaces (id, tenant_id, parent_id, name)
+    VALUES ('move-leaf',$1,'move-child-1','Leaf')`, [tenant])
+  await source.query(`INSERT INTO core.themes (id, tenant_id, name, tokens, created_at)
+    VALUES ('move-theme',$1,'Theme','{"large":9007199254740993,"noValue":null}','2026-12-08 19:45:00.123456+00')`, [tenant])
+  await source.query(`INSERT INTO core.blocks (id,tenant_id,name,description,current_version)
+    VALUES ('move-block',$1,'Block','Two revisions',2)`, [tenant])
+  await source.query(`INSERT INTO core.block_versions (block_id,version,tenant_id,fragment) VALUES
+    ('move-block',1,$1,'{"number":1}'),('move-block',2,$1,'{"number":2}')`, [tenant])
+  await source.query(`INSERT INTO core.forms
+    (id, tenant_id, workspace_id, slug, title, status, draft_schema, draft_rev, current_version_id, theme_id, created_by)
+    VALUES ('move-form',$1,'move-leaf','copy-fixture','Form','published','{"draft":true}',1,'move-version','move-theme','fixture-actor')`, [tenant])
+  await source.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+    VALUES ('move-version',$1,'move-form',1,'{"published":true}','fixture-hash','{}',1,'fixture-actor')`, [tenant])
+  await source.query(`INSERT INTO core.form_transactions (tenant_id,form_id,tx_id,actor_kind,actor_id,request_hash,response)
+    VALUES ($1,'move-form','tx','user','fixture-actor','request','{}')`, [tenant])
+  await source.query(`INSERT INTO core.form_ops (form_id,rev,tenant_id,op_id,tx_id,source,kind,payload,inverse)
+    VALUES ('move-form',1,$1,'op','tx','user','set','{"draft":true}','{}')`, [tenant])
+  await source.query(`INSERT INTO core.form_pruned_op_ids (tenant_id,form_id,op_id) VALUES ($1,'move-form','old-op')`, [tenant])
+  await source.query(`UPDATE core.access_links SET status = 'paused', prefill = '{"known":"preserved"}',
+    locked_keys = ARRAY['known'], updated_at = '2026-12-08 19:45:00.789123+00'
+    WHERE tenant_id = $1 AND form_id = 'move-form' AND kind = 'public'`, [tenant])
+  await source.query(`INSERT INTO core.access_links (id,tenant_id,form_id,kind,token_hash,max_submissions,created_by)
+    VALUES ('move-single',$1,'move-form','single_use',repeat('a',64),1,'fixture-actor')`, [tenant])
+}
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores only one physical database owner and keeps the record private to the platform role', async () => {
   await withTestDatabase(async ({ pool }) => {
@@ -259,6 +290,36 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       expect(await copiedRows(dedicatedInstaller)).toEqual(await copiedRows(installer))
       expect(await dedicatedInstaller.query('SELECT tenant_id FROM plugin_antiabuse.kv WHERE tenant_id <> $1', [winner])).toEqual([])
       expect(await installer.query('SELECT db_target FROM core.tenants WHERE id = $1', [winner])).toEqual([{ db_target: 'shared' }])
+
+      await seedFormCopy(installer, winner, other)
+      const copyForms = () => targetCommand('copy-forms', winner, 'tenant-a', '--offline')
+      await dedicatedInstaller.query("INSERT INTO core.themes (id,tenant_id,name,tokens) VALUES ('move-theme',$1,'Conflict','{}')", [winner])
+      const failedForms = await copyForms()
+      expect(failedForms.code).not.toBe(0)
+      expect(failedForms.stderr).toContain('db.tenant_move_target_data_conflict')
+      expect(await dedicatedInstaller.query('SELECT id FROM core.workspaces')).toEqual([])
+      await dedicatedInstaller.query("DELETE FROM core.themes WHERE tenant_id = $1 AND id = 'move-theme'", [winner])
+      const forms = await copyForms()
+      expect(forms.code, forms.stderr).toBe(0)
+      const expectedTables = {
+        workspaces: 102, themes: 1, blocks: 1, block_versions: 2, forms: 1, form_versions: 1,
+        form_transactions: 1, form_ops: 1, form_pruned_op_ids: 1, access_links: 2,
+      }
+      expect(JSON.parse(forms.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a', tables: expectedTables })
+      const formsReplay = await copyForms()
+      expect(formsReplay.code, formsReplay.stderr).toBe(0)
+      expect(formsReplay.stdout).toBe(forms.stdout)
+      for (const table of Object.keys(expectedTables)) {
+        const sql = `SELECT row::text FROM core.${table} AS row WHERE tenant_id = $1 ORDER BY 1`
+        expect(await dedicatedInstaller.query(sql, [winner])).toEqual(await installer.query(sql, [winner]))
+      }
+      expect(await dedicatedInstaller.query('SELECT id FROM core.workspaces WHERE tenant_id = $1', [other])).toEqual([])
+      await dedicatedInstaller.query("UPDATE core.access_links SET status = 'revoked' WHERE tenant_id = $1 AND id = 'lnk_public_move-form'", [winner])
+      const conflictingReplay = await copyForms()
+      expect(conflictingReplay.code).not.toBe(0)
+      expect(conflictingReplay.stderr).toContain('db.tenant_move_target_data_conflict')
+      expect(await dedicatedInstaller.query("SELECT status FROM core.access_links WHERE tenant_id = $1 AND id = 'lnk_public_move-form'", [winner]))
+        .toEqual([{ status: 'revoked' }])
     } finally { await primary.close() }
   } finally {
     await Promise.all([installer.close(), dedicatedInstaller.close(), rm(directory, { recursive: true, force: true })])

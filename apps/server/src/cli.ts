@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { stdin, stdout } from 'node:process'
 import { CLIError, CLIImplementation } from '@oxog/cli'
 import { v } from '@oxog/vld'
-import { copyTenantPluginStorage, createDatabasePools, createFirstPlatformAdmin, databaseTargetRefSchema, inspectTenantDatabaseTarget, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, preflightTenantDatabaseMove, readLockedPluginInstallations, reserveTenantDatabaseTarget, ResponseKeyRing, runCoreMigrations, tenantIdSchema, TenantResponseKeyStore, WfError, withDedicatedDatabaseTarget } from '@wrongform/kernel'
+import { copyTenantForms, copyTenantPluginStorage, createDatabasePools, createFirstPlatformAdmin, databaseTargetRefSchema, inspectTenantDatabaseTarget, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, preflightTenantDatabaseMove, readLockedPluginInstallations, reserveTenantDatabaseTarget, ResponseKeyRing, runCoreMigrations, tenantIdSchema, TenantResponseKeyStore, WfError, withDedicatedDatabaseTarget } from '@wrongform/kernel'
 import type { DatabaseDriver, DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
 import { pluginInstallationsPage } from './api/schemas/platform-plugins.js'
 import { exportAuditProof } from './cli/audit-export.js'
@@ -704,22 +704,27 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       })
   }
 
-  tenantDatabase.addCommand('copy-plugin-storage')
-    .describe('Copy one tenant’s plugin storage during an offline maintenance window')
-    .option('--config-file <path>', 'Configuration file used by the running installation', { required: true })
-    .option('--tenant <id>', 'Tenant ID', { required: true })
-    .option('--target <ref>', 'Dedicated database target', { required: true })
-    .option('--offline', 'Confirm all source writers are stopped')
-    .action(async ({ options }) => {
-      const parsed = tenantDatabaseCopyOptions.safeParse(options)
-      if (!parsed.success) throw new CLIError('A configuration file, tenant ID, target and --offline are required', 'INVALID_OPTIONS')
-      const { 'config-file': file, tenant, target } = parsed.data
-      try {
-        const result = await withTenantDatabaseConfig(driver, file, (primary, config) =>
-          copyTenantPluginStorage(primary, tenant, target, config.databaseTargets, driver))
-        stdout.write(`${JSON.stringify(result)}\n`)
-      } catch (error) { throw installationFailure('Could not copy the tenant plugin storage', error) }
-    })
+  for (const [command, description, handle] of [
+    ['copy-plugin-storage', 'Copy one tenant’s plugin storage during an offline maintenance window', copyTenantPluginStorage],
+    ['copy-forms', 'Copy one tenant’s form content during an offline maintenance window', copyTenantForms],
+  ] as const) {
+    tenantDatabase.addCommand(command)
+      .describe(description)
+      .option('--config-file <path>', 'Configuration file used by the running installation', { required: true })
+      .option('--tenant <id>', 'Tenant ID', { required: true })
+      .option('--target <ref>', 'Dedicated database target', { required: true })
+      .option('--offline', 'Confirm all source writers are stopped')
+      .action(async ({ options }) => {
+        const parsed = tenantDatabaseCopyOptions.safeParse(options)
+        if (!parsed.success) throw new CLIError('A configuration file, tenant ID, target and --offline are required', 'INVALID_OPTIONS')
+        const { 'config-file': file, tenant, target } = parsed.data
+        try {
+          const result = await withTenantDatabaseConfig<Awaited<ReturnType<typeof handle>>>(driver, file, (primary, config) =>
+            handle(primary, tenant, target, config.databaseTargets, driver))
+          stdout.write(`${JSON.stringify(result)}\n`)
+        } catch (error) { throw installationFailure(`Tenant database ${command} failed`, error) }
+      })
+  }
 
   const encryption = cli.command('encryption').describe('Manage response encryption and keys')
   encryption.addCommand('rotate')

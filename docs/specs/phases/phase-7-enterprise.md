@@ -1768,6 +1768,15 @@ Derlenmiş CLI iki PostgreSQL veritabanında farklı eklenti tablo kapsamını r
 
 Derlenmiş CLI iki PostgreSQL veritabanı arasında 102 kayıt kopyaladı. JSON `null`, büyük sayı ve mikrosaniye hassasiyeti aynı kaldı. İkinci grupta bir çakışma ilk grubu da geri aldı. Hedefte başka kuruluş saptandığında işlem durdu. Aynı kopya yeniden çalıştı ve kaynak hedefi `shared` kaldı.
 
+### P7-T13i — Düzenleyici verisini ve form bağlantılarını özel hedefe kopyala
+- [x] Durum
+- Bağımlılık: P7-T13h
+- Referans: §2.7, 03 §5 ve §6, 04 §11 ve §12, ADR 0978
+- Dosyalar: çekirdek form kopyası, kurulum CLI'ı ve PostgreSQL sınaması
+- Kabul kriterleri: Seçilen kuruluşun çalışma alanı ağacı, temaları, blok sürümleri, form taslakları, yayınları, düzenleme geçmişi ve erişim bağlantıları tek hedef işleminde kopyalanır. Çalışma alanı üstleri önce gelir. Yeni formun tetikleyiciyle oluşturulan varsayılan bağlantısı kaynaktaki durumuyla doldurulur. Daha önce hedefte olan farklı satırların üzerine yazılmaz. Tekrar aynı sonucu verir. Çakışma bütün hedef işlemini geri alır.
+
+Derlenmiş CLI ile 102 çalışma alanı ve bağımlı form içeriği iki PostgreSQL veritabanı arasında aktarıldı. Varsayılan bağlantının kaynak durumu, kilitli alanları ve zaman damgası korundu. Tema çakışması önceki çalışma alanı eklemelerini geri aldı. Tekrar çalıştırma aynı sonucu verdi ve sonradan değiştirilmiş bir hedef bağlantısını korudu.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12
