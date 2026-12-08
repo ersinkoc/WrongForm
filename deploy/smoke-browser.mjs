@@ -880,6 +880,44 @@ try {
     expect(verifiedCookie).toBeTruthy()
     expect(verifiedCookie).not.toBe(pendingCookie)
 
+    step = 'sign in from a second browser context'
+    if (!backupDevice) throw new Error('Missing backup device')
+    const { credentials: [backupCredential] } = await cdp.send('WebAuthn.getCredentials', { authenticatorId: backupDevice })
+    if (!backupCredential) throw new Error('Missing backup credential')
+    const second = await browser.newContext({ locale: 'en-US', userAgent: 'Mozilla/5.0 (Android 13) Firefox/130.0' })
+    try {
+      const secondPage = await second.newPage()
+      secondPage.setDefaultTimeout(15_000)
+      const secondCdp = await second.newCDPSession(secondPage)
+      await secondCdp.send('WebAuthn.enable')
+      const { authenticatorId } = await secondCdp.send('WebAuthn.addVirtualAuthenticator', {
+        options: { protocol: 'ctap2', transport: 'usb', hasResidentKey: true, hasUserVerification: true,
+          isUserVerified: true, automaticPresenceSimulation: true },
+      })
+      await secondCdp.send('WebAuthn.addCredential', { authenticatorId, credential: backupCredential })
+      await secondPage.goto(signInPage)
+      await secondPage.getByLabel('Email address').fill(email)
+      await secondPage.getByLabel(/^Password\b/u).fill(password)
+      await secondPage.getByRole('button', { name: 'Sign in', exact: true }).click()
+      await expect(secondPage.getByRole('heading', { name: 'Verify your identity' })).toBeVisible()
+      await secondPage.getByRole('button', { name: 'Verify with a passkey' }).click()
+      await expect(secondPage.getByRole('heading', { name: 'Platform tenants', exact: true })).toBeVisible()
+      const profile = new URL('/api/v1/me', origin).href
+      expect((await secondPage.request.get(profile)).status()).toBe(200)
+      step = 'close the second browser session from account security'
+      await page.goto(new URL('/admin/account/security', origin).href)
+      const devices = page.getByRole('region', { name: 'Signed-in devices' })
+      await expect(devices.getByText('This device')).toBeVisible()
+      const secondarySession = devices.getByRole('listitem').filter({ hasText: 'Firefox on Android' })
+      await secondarySession.getByRole('button', { name: 'End session' }).click()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'End session' }).click()
+      await expect(devices.getByText('Session ended.')).toBeVisible()
+      await expect(secondarySession).toHaveCount(0)
+      expect((await secondPage.request.get(profile)).status()).toBe(401)
+      expect((await page.request.get(profile)).status()).toBe(200)
+      process.stdout.write('Account session revocation from a second browser context passed.\n')
+    } finally { await second.close() }
+
     step = 'deny sign-in with the revoked passkey'
     if (!backupDevice || !revokedDeviceCredential) throw new Error('Missing virtual devices')
     await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: backupDevice })

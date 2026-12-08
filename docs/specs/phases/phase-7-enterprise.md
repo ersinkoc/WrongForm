@@ -384,6 +384,13 @@ core.legal_holds (
 - Dosyalar: yönetim SDK'sı, hesap güvenliği arayüzü ve Chromium testi
 - Kabul kriterleri: Hesap güvenliğinde geçerli cihaz ayrı görünür. Kullanıcı başka bir oturumu onaylayarak kapatır. Ekran küçük görünümde ve iptal hatasında kullanılabilir.
 
+### P7-T05c — İki gerçek tarayıcı oturumu arasında uzaktan çıkışı doğrula
+- [x] Durum
+- Bağımlılık: P7-T05b
+- Referans: §2.2, ADR 0855
+- Dosyalar: Docker Compose Chromium dağıtım testi
+- Kabul kriterleri: Ayrı tarayıcı bağlamları parola ve ikinci faktörle aynı test hesabına girer. Yönetim arayüzünden kapatılan cihazın oturumu artık doğrulanamaz. İşlemi yapan cihaz çalışmayı sürdürür.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [ ] Durum
 - Bağımlılık: Faz 6
