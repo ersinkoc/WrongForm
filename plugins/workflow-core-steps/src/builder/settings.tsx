@@ -204,13 +204,14 @@ export const settings = {
   'generate-document': inspector(({ config }, t, edit) =>
     <TextField label={t('Document template ID (optional)', 'Belge şablonu kimliği (isteğe bağlı)')} value={config.templateId}
       change={value => edit('templateId', value || undefined)} />),
-  webhook: inspector(({ config }, t, edit) => <>
-    <TextField label={t('Destination URL', 'Hedef adres')} value={config.url} change={value => edit('url', value)} />
-    <TextField label={t('Secret reference (optional)', 'Sır referansı (isteğe bağlı)')} value={config.secretRef}
-      change={value => edit('secretRef', value || undefined)} />
-    <ExpressionMap label={t('Data to send', 'Gönderilecek veri')} value={config.payload}
-      change={value => edit('payload', Object.keys(object(value)).length ? value : undefined)} t={t} />
-  </>),
+  webhook: inspector(({ config, webhooks, onChange }, t) => {
+    const endpoints = webhooks ?? []
+    const selected = endpoints.some(endpoint => endpoint.value === config.url) ? config.url : undefined
+    return endpoints.length > 0 ? <ChoiceField label={t('Webhook destination', 'Webhook hedefi')}
+      value={selected} options={endpoints} placeholder={t('Choose a registered webhook', 'Kayıtlı webhook seçin')}
+      change={url => onChange({ url })} /> : <p className="text-sm text-[var(--wf-muted-foreground)]">
+      {t('Register an active webhook for this form in organization settings.', 'Kuruluş ayarlarında bu form için etkin bir webhook kaydedin.')}</p>
+  }),
   'ai-classify': inspector((_props, t) => <p className="text-sm text-[var(--wf-muted-foreground)]">
     {t('Uses the classification labels configured for this form.', 'Bu formun sınıflandırma etiketlerini kullanır.')}</p>),
 }

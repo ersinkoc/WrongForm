@@ -438,6 +438,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: gerçek PostgreSQL süreç testi
 - Kabul kriterleri: Ayrı çalışma işlemi bir akış efekti yazdıktan sonra commit öncesi öldürülür. Etki ve ilerleme işareti kaydedilmez. Yeni işçi aynı girdiyi tamamlar ve etkinin bir kopyasını yazar.
 
+### P6-T03n — Kayıtlı hedefe kalıcı webhook sinyali gönder
+- [x] Durum
+- Bağımlılık: P6-T03h, P6-T03m
+- Referans: §2.2, §2.5, 07-api §5 ve ADR 0785
+- Dosyalar: iş akışı konağı, webhook taşıması, migration ve bütünleşme testi
+- Kabul kriterleri: Yayımlanmış adım, yönetilen etkin hedefe yanıt kimliğini imzalı gönderir. Kapsam ve yayın sahibinin izinleri gönderim öncesi tekrar denetlenir. Kapanan adım veya değişen hedef için eski iş ağ erişimi yapmaz. Geçerli sonuç akışı ilerletir.
+
 ### P6-T04 — Görevler ve atama
 - [ ] Durum
 - Bağımlılık: P6-T03

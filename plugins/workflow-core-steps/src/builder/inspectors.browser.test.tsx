@@ -56,3 +56,31 @@ test('uses labelled Radix controls to select branches and change the join mode',
     host.remove()
   }
 })
+
+test('picks an approved webhook by name and replaces unsupported draft options', async () => {
+  const component = components.get('webhook')
+  if (!component) return expect.unreachable()
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const registered = 'https://receiver.example.test/workflow'
+  function Fixture() {
+    const [config, onChange] = useState<WorkflowInspectorProps['config']>({
+      url: 'https://old.example.test', secretRef: 'legacy', payload: { count: '$submission.count' },
+    })
+    const props = { config, onChange, locale: 'en', fields: [], steps: [], webhooks: [{ value: registered, label: 'Finance callback' }] }
+    return <><output>{JSON.stringify(config)}</output>{createElement(component as (input: WorkflowInspectorProps) => React.ReactNode, props)}</>
+  }
+  try {
+    root.render(<Fixture />)
+    const endpoint = page.getByRole('combobox', { name: 'Webhook destination' })
+    await expect.element(endpoint).toBeVisible()
+    const control = endpoint.element()
+    if (!(control instanceof HTMLElement)) return expect.unreachable()
+    control.focus()
+    await userEvent.keyboard('{ArrowDown}')
+    await expect.element(page.getByRole('option', { name: 'Finance callback', exact: true })).toBeVisible()
+    await userEvent.keyboard('{Enter}')
+    await expect.poll(() => JSON.parse(host.querySelector('output')?.textContent ?? '{}')).toEqual({ url: registered })
+  } finally { root.unmount(); host.remove() }
+})

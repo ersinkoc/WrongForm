@@ -64,6 +64,7 @@ import { registerWorkflowWorkRequests, startWorkflowWorkQueue } from './services
 import { internalWorkflowHost } from './services/workflow/host.js'
 import { createResponseWorkflowRoutes } from './services/workflow/runs.js'
 import { createWorkflowDocumentAction } from './services/workflow/document-action.js'
+import { registerWorkflowWebhookDelivery } from './services/workflow/webhook-action.js'
 import { createWorkflowReviews } from './services/workflow/review.js'
 import { createWorkflowRuntime } from './services/workflow/runtime.js'
 import { createWorkflowStepInvocation } from './services/workflow/step-execution.js'
@@ -355,6 +356,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     registerWorkflowActionDelivery({ consumers, masterKey, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
     registerWorkflowMemberEmail({ consumers, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
     registerWorkflowCoreTriggers(consumers, kernel.registries)
+    registerWorkflowWebhookDelivery({ database, kernel, consumers })
     registerWorkflowNotifications(consumers, true)
     registerWorkflowWorkRequests(consumers, queue)
     registerResponseExportRequests(consumers, queue)

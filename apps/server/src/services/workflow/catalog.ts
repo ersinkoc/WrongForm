@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { migrateSchema, runtimeConfigSchema } from '@wrongform/kernel'
+import { can, migrateSchema, runtimeConfigSchema } from '@wrongform/kernel'
 import type { WrongformKernel } from '@wrongform/kernel'
 import { ruleFields, ruleReferences } from '@wrongform/builder-core'
 import type { EngineRegistry } from '@wrongform/engine'
@@ -75,10 +75,15 @@ export function createWorkflowCatalogueRoute(kernel: TenantManagementKernel & Pi
           SELECT key, name FROM core.roles WHERE tenant_id = $1 AND archived_at IS NULL ORDER BY name, key
         `, [scope.tenantId])
         const members = await eligibleSubmissionMembers(tx, scope.tenantId, workspaceId, { permissions: ['submissions:read'], limit: 25 })
+        const webhooks = can(scope.permissions, 'webhooks:manage') ? await tx.query(`
+          SELECT DISTINCT ON (url) url, name FROM core.webhooks
+          WHERE tenant_id = $1 AND status = 'active' AND (form_ids IS NULL OR $2 = ANY(form_ids))
+          ORDER BY url, id
+        `, [scope.tenantId, id]) : undefined
         const enabled = new Set(installed.keys())
         const fields = engineFields(enabledFields(kernel.registries, enabled))
         const functions = new Map([...enabledFunctions(kernel.registries, enabled)].map(([name, entry]) => [name, entry.signature]))
-        return workflowStepCatalogueSchema.parse({ ...workflowPalette(steps, row?.schema, { fields, functions }), roles, members })
+        return workflowStepCatalogueSchema.parse({ ...workflowPalette(steps, row?.schema, { fields, functions }), roles, members, ...(webhooks && { webhooks }) })
       })
       return jsonResponse(result, 200, { 'Cache-Control': 'no-store' })
     },

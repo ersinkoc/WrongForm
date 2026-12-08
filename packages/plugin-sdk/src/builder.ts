@@ -146,6 +146,7 @@ export interface WorkflowInspectorProps {
   readonly steps: readonly WorkflowInspectorOption[]
   readonly fields: readonly WorkflowInspectorOption[]
   readonly summaryFields?: readonly WorkflowInspectorOption[]
+  readonly webhooks?: readonly WorkflowInspectorOption[]
   readonly statuses?: readonly WorkflowInspectorOption[]
   readonly roles?: readonly WorkflowInspectorOption[]
   readonly members?: readonly WorkflowInspectorOption[]

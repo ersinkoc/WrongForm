@@ -169,6 +169,7 @@ const coreFiles = [
   '0100_workflow_escalation_notices.sql',
   '0101_response_note_mentions.sql',
   '0102_workflow_member_email_preferences.sql',
+  '0103_workflow_webhook_requests.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

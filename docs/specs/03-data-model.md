@@ -636,10 +636,15 @@ core.workflow_run_inputs (
   PRIMARY KEY (tenant_id, run_id, input_key)
 )
 core.workflow_waits ( ... )            -- tanım: phases/phase-6-workflow.md §2.5
+core.workflow_webhook_requests (
+  id text PK, tenant_id text NOT NULL, run_id text NOT NULL, token_id text NOT NULL,
+  webhook_id text NOT NULL, target_hash text NOT NULL, created_at timestamptz NOT NULL,
+  UNIQUE (tenant_id, run_id, token_id)
+)
 ALTER TABLE core.users ADD COLUMN preferences jsonb NOT NULL DEFAULT '{}'; -- Faz 6, bildirim tercihleri
 ```
 
-Tanım, sürüm, çalıştırma, görev, bekleme ve girdi tabloları kuruluş kapsamında zorunlu RLS kullanır. Yayın sürümü değişmezdir ve çalıştırma aynı kuruluşun sabit sürümüne bağlanır. Aynı çalıştırma için girdi anahtarı tekildir; içerik değişmez. Yanıt ilişkisinin FK denetimi sonraki bölümlemeyi engellememek için uygulama sorgularında sağlanır. Takip token alanı takip sayfasıyla birlikte eklenir. Bkz. [ADR 0732](../adr/0732-workflow-tenant-storage-and-inputs.md).
+Tanım, sürüm, çalıştırma, görev, bekleme, webhook isteği ve girdi tabloları kuruluş kapsamında zorunlu RLS kullanır. Yayın sürümü değişmezdir ve çalıştırma aynı kuruluşun sabit sürümüne bağlanır. Aynı çalıştırma için girdi anahtarı tekildir; içerik değişmez. Yanıt ilişkisinin FK denetimi sonraki bölümlemeyi engellememek için uygulama sorgularında sağlanır. Takip token alanı takip sayfasıyla birlikte eklenir. Bkz. [ADR 0732](../adr/0732-workflow-tenant-storage-and-inputs.md).
 
 Takipli akış bulunan formun yeni yanıtında `core.submissions.tracking_token_hash` isteğe bağlı benzersiz SHA-256 özetidir. Makbuz anahtarın kendisini saklamaz. Bkz. [ADR 0765](../adr/0765-respondent-tracking-link.md).
 

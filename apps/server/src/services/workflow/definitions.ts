@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { migrateSchema, newId, WfError } from '@wrongform/kernel'
+import { can, migrateSchema, newId, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import {
   workflowDefinitionSchema, workflowDraftSchema as detail, workflowIdSchema, workflowListSchema as listing,
@@ -14,6 +14,7 @@ import { requireFormPermission } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { checkWorkflowPublication } from './validation.js'
+import { activeWorkflowWebhook, registeredWebhookConfig } from './webhook-action.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { checkRevision, etagHeader, ifMatch, recordTag } from '../tenancy/record-revision.js'
@@ -199,6 +200,18 @@ export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel & 
         requireFormPermission(scope, 'submissions:read', form.workspaceId)
         requireFormPermission(scope, 'documents:read', form.workspaceId)
         requireFormPermission(scope, 'documents:generate', form.workspaceId)
+      }
+      for (const step of Object.values(checked.data.steps)) {
+        if (step.type !== 'workflow-core-steps/webhook') continue
+        requireFormPermission(scope, 'submissions:read', form.workspaceId)
+        if (!can(scope.permissions, 'webhooks:manage')) throw new WfError('auth.forbidden', 'Webhook management permission is required')
+        const webhook = registeredWebhookConfig.safeParse(step.config).data
+        if (!webhook || !await activeWorkflowWebhook(tx, scope.tenantId, id, webhook.url)) {
+          throw new WfError('validation.workflow_publication', 'Choose an active registered webhook for this form', {
+            issues: [{ code: 'workflow.registered_webhook_required', path: ['steps', step.id, 'config', 'url'],
+              message: 'Choose an active registered webhook for this form' }],
+          })
+        }
       }
       const version = (current.detail.currentVersion ?? 0) + 1
       await tx.query(`

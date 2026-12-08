@@ -14,13 +14,14 @@ interface Props {
   readonly steps: readonly WorkflowStep[]
   readonly fields: WorkflowStepCatalogue['fields']
   readonly summaryFields: WorkflowStepCatalogue['summaryFields']
+  readonly webhooks: WorkflowStepCatalogue['webhooks']
   readonly statuses: WorkflowStepCatalogue['statuses']
   readonly roles: WorkflowStepCatalogue['roles']
   readonly members: WorkflowStepCatalogue['members']
   change(step: WorkflowStep): void
 }
 
-export function WorkflowStepSettings({ formId, step, steps, fields, summaryFields, statuses, roles, members, change }: Props) {
+export function WorkflowStepSettings({ formId, step, steps, fields, summaryFields, webhooks, statuses, roles, members, change }: Props) {
   const { t, locale } = useMessages()
   const client = useApi()
   const findMembers = useCallback(async (query: string, selected: string, signal: AbortSignal) =>
@@ -48,6 +49,7 @@ export function WorkflowStepSettings({ formId, step, steps, fields, summaryField
       steps={steps.filter(target => target.id !== step.id).map(target => ({ value: target.id, label: label(target.name) || target.id }))}
       fields={fields.map(field => ({ value: field.key, label: label(field.label) || field.key }))}
       {...(summaryFields && { summaryFields: summaryFields.map(field => ({ value: field.key, label: label(field.label) || field.key })) })}
+      {...(webhooks && { webhooks: webhooks.map(endpoint => ({ value: endpoint.url, label: endpoint.name })) })}
       {...(statuses && { statuses: statuses.map(status => ({ value: status.key, label: label(status.label) || status.key })) })}
       {...(roles && { roles: roles.map(role => ({ value: role.key, label: role.name })) })}
       {...(members && { members: members.map(member => ({ value: member.id, label: member.name })) })}

@@ -639,6 +639,31 @@ try {
       },
     })
     expect(simulatedWebhook).toMatchObject({ outcome: 'completed', effects: [{ kind: 'webhook', stepId: 'st_callback' }] })
+    step = 'choose a registered webhook in the packaged designer'
+    const { webhook } = await post('/api/v1/webhooks', { name: 'Workflow fixture callback',
+      url: 'https://workflow-simulation.invalid/callback', events: ['file.rejected'], formIds: [form.id] })
+    const webhookPath = new URL('/api/v1/webhooks/' + webhook.id, origin).href
+    const savedWebhook = await page.request.get(webhookPath)
+    const enabled = await page.request.patch(webhookPath, { data: { status: 'active' },
+      headers: { 'X-WF-CSRF': csrf, 'If-Match': savedWebhook.headers().etag } })
+    expect(enabled.status()).toBe(200)
+    await page.goto(new URL('/admin/forms/' + form.id + '/workflows', origin).href)
+    await page.getByRole('button', { name: 'New workflow', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Workflow name' }).fill('Registered callback')
+    await page.getByRole('button', { name: 'Create draft', exact: true }).click()
+    await page.getByRole('link', { name: 'Registered callback, Draft', exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Add step', exact: true }).click()
+    await palette.getByRole('combobox', { name: 'Step type' }).click()
+    await page.getByRole('option', { name: 'Send webhook', exact: true }).click()
+    await palette.getByRole('button', { name: 'Add step', exact: true }).click()
+    await page.getByRole('combobox', { name: 'Webhook destination', exact: true }).click()
+    await page.getByRole('option', { name: 'Workflow fixture callback', exact: true }).click()
+    await page.getByRole('button', { name: 'Add connection', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Result', exact: true }).fill('*')
+    await page.getByRole('button', { name: 'Save changes', exact: true }).click()
+    await page.getByText('Draft saved', { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Publish workflow', exact: true }).click()
+    await page.getByText('Version 1 published', { exact: true }).waitFor()
     await page.goto(new URL(platformPath, origin).href)
     await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
   }

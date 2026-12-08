@@ -193,3 +193,5 @@ export { createWorkflowActionIssuer } from './services/workflow/action-token.js'
 export { registerWorkflowActionDelivery } from './services/notify/workflow-action-delivery.js'
 export { createWorkflowActionRoutes } from './services/workflow/action-links.js'
 export { createWorkflowTrackingRoute } from './services/workflow/tracking.js'
+
+export { planWorkflowWebhook, registerWorkflowWebhookDelivery } from './services/workflow/webhook-action.js'

@@ -134,3 +134,18 @@ export const workflowRunInputs = core.table('workflow_run_inputs', {
   index('workflow_inputs_pending_idx').on(table.tenantId, table.runId, table.ordinal).where(sql`${table.processedAt} IS NULL`),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
+
+export const workflowWebhookRequests = core.table('workflow_webhook_requests', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull(),
+  runId: text('run_id').notNull(),
+  tokenId: text('token_id').notNull(),
+  webhookId: text('webhook_id').notNull(),
+  targetHash: text('target_hash').notNull(),
+  createdAt: timestamptz('created_at').notNull().default(sql`statement_timestamp()`),
+}, table => [
+  unique().on(table.tenantId, table.runId, table.tokenId),
+  check('workflow_webhook_requests_target_hash_check', sql`${table.targetHash} ~ '^[0-9a-f]{64}$'`),
+  foreignKey({ name: 'workflow_webhook_requests_tenant_id_run_id_fkey', columns: [table.tenantId, table.runId], foreignColumns: [workflowRuns.tenantId, workflowRuns.id] }),
+  tenantPolicy(table.tenantId),
+]).enableRLS()

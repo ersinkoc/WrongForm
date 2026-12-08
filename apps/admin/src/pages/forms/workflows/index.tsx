@@ -29,6 +29,7 @@ const keepResponseStatus = '__keep_current_status__'
 
 const issueMessages = {
   'workflow.missing_start': 'workflows.issue.workflow.missing_start',
+  'workflow.registered_webhook_required': 'workflows.issue.registeredWebhookRequired',
   'workflow.invalid_end_status': 'workflows.issue.invalidEndStatus',
   'workflow.invalid_step_config': 'workflows.issue.workflow.invalid_step_config',
   'workflow.unhandled_outcome': 'workflows.issue.workflow.unhandled_outcome',
@@ -305,6 +306,7 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
         <WorkflowStepSettings key={currentStep.id} formId={formId} step={currentStep} steps={steps}
           fields={catalogue.kind === 'ready' ? catalogue.value.fields : []}
           summaryFields={catalogue.kind === 'ready' ? catalogue.value.summaryFields : undefined}
+          webhooks={catalogue.kind === 'ready' ? catalogue.value.webhooks : undefined}
           statuses={catalogue.kind === 'ready' ? catalogue.value.statuses : undefined}
           members={catalogue.kind === 'ready' ? catalogue.value.members : undefined}
           roles={catalogue.kind === 'ready' ? catalogue.value.roles : undefined} change={updateStep} />
