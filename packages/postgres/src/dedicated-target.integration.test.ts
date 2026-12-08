@@ -3,7 +3,7 @@ import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createDatabasePools, inspectTenantDatabaseTarget, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createDatabasePools, inspectTenantDatabaseTarget, newId, runCoreMigrations, runMigrations } from '@wrongform/kernel'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
@@ -92,11 +92,13 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
   try {
     await runCoreMigrations(installer)
     const shared = newId('tnt')
+    const challenger = newId('tnt')
     const separate = newId('tnt')
     await installer.query(`INSERT INTO core.plans (id, name, limits) VALUES ('target-fixture', 'Fixture', '{}')`)
     await installer.query(`INSERT INTO core.tenants (id, slug, name, plan_id, status, db_target) VALUES
       ($1,'shared-fixture','Shared','target-fixture','active','shared'),
-      ($2,'separate-fixture','Separate','target-fixture','active','dedicated:tenant-a')`, [shared, separate])
+      ($2,'challenger-fixture','Challenger','target-fixture','active','shared'),
+      ($3,'separate-fixture','Separate','target-fixture','active','dedicated:tenant-a')`, [shared, challenger, separate])
     const { url, platformUrl, poolSize } = setup(primaryUrl)
     const primary = await createDatabasePools({ url, platformUrl, poolSize }, postgresDriver)
     try {
@@ -114,9 +116,10 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       await expect(inspectTenantDatabaseTarget(primary, separate, targets, postgresDriver)).resolves.toEqual(expected)
       const file = join(directory, 'configuration.json')
       const antiabuse = { package: '@wrongform/plugin-antiabuse', version: '0.1.0', trust: 'core' }
+      const antiabuseDirectory = fileURLToPath(new URL('../../../plugins/antiabuse/', import.meta.url))
       const dependencies = join(directory, 'node_modules', '@wrongform')
       await mkdir(dependencies, { recursive: true })
-      await symlink(fileURLToPath(new URL('../../../plugins/antiabuse/', import.meta.url)), join(dependencies, 'plugin-antiabuse'), 'junction')
+      await symlink(antiabuseDirectory, join(dependencies, 'plugin-antiabuse'), 'junction')
       await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1,
         plugins: { antiabuse: { ...antiabuse, permissions: ['storage:own'] } },
       }))
@@ -130,9 +133,9 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       expect(result.stderr).toBe('')
       expect(JSON.parse(result.stdout)).toEqual(expected)
 
-      const reserve = (id: string, reference: string) => runInstallationCli(
-        ['tenant-database', 'reserve', '--config-file', file, '--tenant', id, '--target', reference], undefined, environment)
-      const unprepared = await reserve(shared, 'tenant-a')
+      const targetCommand = (command: string, id: string, reference: string) => runInstallationCli(
+        ['tenant-database', command, '--config-file', file, '--tenant', id, '--target', reference], undefined, environment)
+      const unprepared = await targetCommand('reserve', shared, 'tenant-a')
       expect(unprepared.code).not.toBe(0)
       expect(unprepared.stderr).toContain('db.tenant_target_unprepared')
 
@@ -153,25 +156,40 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       expect(await installer.query("SELECT owner FROM core.schema_migrations WHERE name = 'kernel:kv-v1'")).toEqual([])
       await expect(inspectTenantDatabaseTarget(primary, separate, targets, postgresDriver)).resolves.toEqual(expected)
 
-      const [first, competitor] = await Promise.all([reserve(shared, 'tenant-a'), reserve(separate, 'tenant-a')])
+      const unreserved = await targetCommand('preflight', shared, 'tenant-a')
+      expect(unreserved.code).not.toBe(0)
+      expect(unreserved.stderr).toContain('db.tenant_target_unreserved')
+
+      const [first, competitor] = await Promise.all([
+        targetCommand('reserve', shared, 'tenant-a'), targetCommand('reserve', challenger, 'tenant-a'),
+      ])
       expect([first.code, competitor.code].filter(code => code === 0)).toHaveLength(1)
-      const [winner, loser, rejection] = first.code === 0 ? [shared, separate, competitor] : [separate, shared, first]
+      const [winner, rejection] = first.code === 0 ? [shared, competitor] : [challenger, first]
       expect(rejection.stderr).toContain('db.tenant_target_conflict')
-      const retry = await reserve(winner, 'tenant-a')
+      const retry = await targetCommand('reserve', winner, 'tenant-a')
       expect(retry.code, retry.stderr).toBe(0)
       expect(JSON.parse(retry.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a' })
-      const alias = await reserve(shared, 'tenant-b')
+      const alias = await targetCommand('reserve', winner, 'tenant-b')
       expect(alias.code).not.toBe(0)
       expect(alias.stderr).toContain('db.tenant_target_conflict')
       expect(await dedicatedInstaller.query('SELECT tenant_id, target_ref FROM core.dedicated_database_owner'))
         .toEqual([{ tenant_id: winner, target_ref: 'tenant-a' }])
-      expect(await installer.query('SELECT db_target FROM core.tenants WHERE id = $1', [shared])).toEqual([{ db_target: 'shared' }])
-      if (loser === separate) {
-        await expect(inspectTenantDatabaseTarget(primary, separate, targets, postgresDriver))
-          .rejects.toMatchObject({ code: 'db.tenant_target_conflict' })
-      }
+      await expect(inspectTenantDatabaseTarget(primary, separate, targets, postgresDriver))
+        .rejects.toMatchObject({ code: 'db.tenant_target_conflict' })
+
+      const missing = await targetCommand('preflight', winner, 'tenant-a')
+      expect(missing.code).not.toBe(0)
+      expect(missing.stderr).toContain('db.tenant_target_migrations_mismatch')
+      await runMigrations(installer, { plugins: [{ packageDirectory: antiabuseDirectory,
+        manifest: { id: 'antiabuse', version: antiabuse.version, dependsOn: {}, permissions: ['storage:own'] },
+      }] })
+      const [ledger] = await installer.query('SELECT count(*)::integer AS count FROM core.schema_migrations')
+      const ready = await targetCommand('preflight', winner, 'tenant-a')
+      expect(ready.code, ready.stderr).toBe(0)
+      expect(JSON.parse(ready.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a', migrations: ledger?.count })
+      expect(await installer.query('SELECT db_target FROM core.tenants WHERE id = $1', [winner])).toEqual([{ db_target: 'shared' }])
     } finally { await primary.close() }
   } finally {
     await Promise.all([installer.close(), dedicatedInstaller.close(), rm(directory, { recursive: true, force: true })])
   }
-}, 25_000)
+}, 35_000)

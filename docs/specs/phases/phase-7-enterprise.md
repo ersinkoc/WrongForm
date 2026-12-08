@@ -1741,6 +1741,15 @@ Fiziksel replika provası `bash deploy/smoke-read-replica.sh` ile iki geçici Po
 
 İki PostgreSQL veritabanı ve derlenmiş CLI ile eşzamanlı rezervasyon sınandı. Tek kuruluş kazandı. Yeniden deneme aynı kaydı döndürdü. Başka ad üzerinden rezervasyon reddedildi. Birincildeki hedef `shared` kaldı.
 
+### P7-T13f — Taşıma öncesinde hedefin sahipliğini ve migration kayıtlarını denetle
+- [x] Durum
+- Bağımlılık: P7-T13e
+- Referans: §2.7, 03 §1 ve §9.1, ADR 0975
+- Dosyalar: çekirdek hedef hazırlık denetimi, kurulum CLI'ı ve PostgreSQL sınaması
+- Kabul kriterleri: Yalnız paylaşılan veritabanındaki geçerli kuruluş ve aynı kuruluşa ayrılmış özel hedef geçer. Her iki tarafta çekirdek ve eklenti migration kayıtları özetleriyle aynı olmalıdır. CLI yalnız kuruluş kimliğini, hedef adını ve eşleşen migration sayısını bildirir. Her iki veritabanı salt okunur işlemlerle denetlenir.
+
+Derlenmiş CLI ayrılmamış hedefi ve tek tarafta bulunan eklenti migration'ını reddetti. İki PostgreSQL kaydı eşleştiğinde denetim geçti ve kuruluşun kaynak hedefi `shared` kaldı.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

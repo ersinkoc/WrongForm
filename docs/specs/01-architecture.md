@@ -60,6 +60,8 @@ Kurulum binarisi `tooling/wrongform-cli` içinden sunucu komutlarını Postgres 
 
 `wrongform tenant-database reserve --config-file <yol> --tenant <kimlik> --target <ref>` hazırlanan hedefin sahipliğini kaydeder. Komut birincildeki yönlendirmeyi değiştirmez. Bkz. [ADR 0974](../adr/0974-reserve-dedicated-tenant-database.md).
 
+`wrongform tenant-database preflight --config-file <yol> --tenant <kimlik> --target <ref>` paylaşılan kaynakta kuruluşu, ayrılmış hedefte sahipliği ve her iki tarafta migration kayıtlarını salt okunur denetler. Başarılı sonuçta yanıt kuruluş kimliğini, hedef adını ve eşleşen migration sayısını içerir. Bkz. [ADR 0975](../adr/0975-dedicated-tenant-move-preflight.md).
+
 `wrongform plugins list --database-url-file <yol>` PostgreSQL'deki platform eklenti envanterini kimliğe göre sıralı JSON olarak okur. Kayıtlar kurulum durumu, aday özeti ve izin üstverisini içerir. `pnpm db:migrate` migration komutuna aynı seçenekleri geçirir.
 
 `wrongform serve --database-url-file <yol>` çalışma ayarlarını Faz 1 §2.2'deki dosya ve ortam kaynaklarından yükler. `--config-file` açık JSON veya TypeScript dağıtım dosyasını seçer. Açık yol verilmediğinde eklenti dizinindeki `wrongform.config.ts` isteğe bağlıdır. `--mode` doğrulanmış ayardaki modu geçersiz kılar. Eklenti kurulum dizini varsayılan olarak açık ayar dosyasının dizini veya çalışma dizinidir ve `--directory` ile değiştirilebilir. HTTP modları `--admin-directory` ile yönetim derlemesini alır. Ortak tarayıcı dağıtımı sunucu paketinden gelir ve `--browser-directory` ile değiştirilebilir. HTTP varsayılanı `127.0.0.1:3000` olur ve `--host` ile `--port` seçenekleri kabul edilir. Hazır süreç mod ve bağlı HTTP portunu JSON olarak bildirir. Worker için port `null` olur.

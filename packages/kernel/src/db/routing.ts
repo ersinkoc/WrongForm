@@ -9,6 +9,9 @@ import { tenantIdSchema } from './tenant.js'
 export const databaseTargetRefSchema = v.string().regex(/^[a-z][a-z0-9-]{0,62}$/u)
 const dedicatedPrefix = 'dedicated:'
 const probeTenant = 'tnt_00000000000000000000000000'
+const migrationLedgerSchema = v.array(v.strictObject({
+  owner: v.string(), name: v.string(), checksum: v.string(),
+}))
 
 async function databaseIdentity<T>(locked: SqlExecutor, verify: (matches: (sql: SqlExecutor) => Promise<boolean>) => Promise<T>): Promise<T> {
   // Advisory transaction locks are scoped to a PostgreSQL database, independent of how each host was addressed.
@@ -33,11 +36,29 @@ async function hasDedicatedDatabaseOwnerTable(sql: SqlExecutor) {
   return record?.present === true
 }
 
+async function requireDedicatedDatabaseOwnerTable(sql: SqlExecutor) {
+  if (!await hasDedicatedDatabaseOwnerTable(sql)) {
+    throw new WfError('db.tenant_target_unprepared', 'The dedicated database migrations must be applied first')
+  }
+}
+
 async function checkDedicatedDatabaseOwner(sql: SqlExecutor, tenantId: string, reference: string) {
   const [owner] = await sql.query('SELECT tenant_id, target_ref FROM core.dedicated_database_owner')
   if (owner && (owner.tenant_id !== tenantId || owner.target_ref !== reference)) {
     throw new WfError('db.tenant_target_conflict', 'The dedicated database is reserved for a different tenant or target')
   }
+  return owner !== undefined
+}
+
+async function requireDedicatedDatabaseOwner(sql: SqlExecutor, tenantId: string, reference: string) {
+  if (!await checkDedicatedDatabaseOwner(sql, tenantId, reference)) {
+    throw new WfError('db.tenant_target_unreserved', 'The dedicated database must be reserved for this tenant')
+  }
+}
+
+async function readMigrationLedger(sql: SqlExecutor) {
+  return migrationLedgerSchema.parse(await sql.query(`SELECT owner, name, checksum FROM core.schema_migrations
+    ORDER BY owner COLLATE "C", name COLLATE "C"`))
 }
 
 export async function inspectTenantDatabaseTarget(primary: DatabasePools, tenantId: string,
@@ -74,15 +95,41 @@ export async function reserveTenantDatabaseTarget(primary: DatabasePools, tenant
       }
       await database.withPlatform('tenancy', async target => {
         await target.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED')
-        if (!await hasDedicatedDatabaseOwnerTable(target)) {
-          throw new WfError('db.tenant_target_unprepared', 'The dedicated database migrations must be applied before reservation')
-        }
+        await requireDedicatedDatabaseOwnerTable(target)
         await target.query(`INSERT INTO core.dedicated_database_owner (tenant_id, target_ref)
           VALUES ($1, $2) ON CONFLICT (singleton) DO NOTHING`, [tenantId, reference])
-        await checkDedicatedDatabaseOwner(target, tenantId, reference)
+        await requireDedicatedDatabaseOwner(target, tenantId, reference)
       })
       return { tenantId, reference }
     }))
+}
+
+export async function preflightTenantDatabaseMove(primary: DatabasePools, tenantId: string, reference: string,
+  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
+  if (!tenantIdSchema.safeParse(tenantId).success) throw new WfError('validation.tenant_id', 'Invalid tenant ID')
+  const sourceLedger = await primary.withPlatform('tenancy', async source => {
+    await source.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+    const [tenant] = await source.query("SELECT db_target FROM core.tenants WHERE id = $1 AND status <> 'deleted'", [tenantId])
+    if (!tenant) throw new WfError('tenant.not_found', 'The tenant was not found')
+    if (tenant.db_target !== 'shared') {
+      throw new WfError('db.tenant_target_conflict', 'Only a tenant on shared storage can be moved to a dedicated target')
+    }
+    return readMigrationLedger(source)
+  })
+  return withDedicatedDatabaseTarget(primary, reference, targets, driver, async (_installation, database) => {
+    const targetLedger = await database.withPlatform('tenancy', async target => {
+      await target.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+      await requireDedicatedDatabaseOwnerTable(target)
+      await requireDedicatedDatabaseOwner(target, tenantId, reference)
+      return readMigrationLedger(target)
+    })
+    const sourceMigrations = new Map(sourceLedger.map(({ owner, name, checksum }) => [`${owner}/${name}`, checksum]))
+    if (sourceLedger.length !== targetLedger.length ||
+        targetLedger.some(({ owner, name, checksum }) => sourceMigrations.get(`${owner}/${name}`) !== checksum)) {
+      throw new WfError('db.tenant_target_migrations_mismatch', 'The source and target migration ledgers must match')
+    }
+    return { tenantId, reference, migrations: sourceLedger.length }
+  })
 }
 
 export async function withDedicatedDatabaseTarget<T>(primary: DatabasePools, reference: string,

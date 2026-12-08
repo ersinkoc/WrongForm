@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { newId } from '../ids.js'
 import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor } from './pools.js'
-import { inspectTenantDatabaseTarget, reserveTenantDatabaseTarget } from './routing.js'
+import { inspectTenantDatabaseTarget, preflightTenantDatabaseMove, reserveTenantDatabaseTarget } from './routing.js'
 
 const tenantId = newId('tnt')
 
@@ -14,7 +14,11 @@ function connection(database: string) {
   }
 }
 
-function fixture(row: { db_target: unknown } | null = { db_target: 'dedicated:tenant-a' }, prepared = false) {
+const coreMigration = { owner: 'core', name: '0166_dedicated_database_owner.sql', checksum: 'a'.repeat(64) }
+const pluginMigration = { owner: 'antiabuse', name: 'kernel:kv-v1', checksum: 'b'.repeat(64) }
+
+function fixture(row: { db_target: unknown } | null = { db_target: 'dedicated:tenant-a' }, prepared = false,
+  ledgers = { primary: [coreMigration, pluginMigration], dedicated: [pluginMigration, coreMigration] }) {
   let locked: string | undefined
   let owner: { tenant_id: unknown; target_ref: unknown } | undefined
   function transaction(database: string): SqlExecutor {
@@ -25,6 +29,7 @@ function fixture(row: { db_target: unknown } | null = { db_target: 'dedicated:te
         owner ??= { tenant_id: parameters?.[0], target_ref: parameters?.[1] }
       }
       if (statement.includes('SELECT tenant_id, target_ref')) return owner ? [owner] : []
+      if (statement.includes('FROM core.schema_migrations')) return database === 'primary' ? ledgers.primary : ledgers.dedicated
       if (statement.includes('pg_try_advisory_xact_lock')) return [{ matches: locked === database }]
       if (statement.includes('pg_advisory_xact_lock')) locked = database
       return []
@@ -120,4 +125,40 @@ test('allows an identical reservation and rejects different owners or aliases on
   record.db_target = 'shared'
   await expect(reserve(newId('tnt'), 'tenant-a')).rejects.toMatchObject({ code: 'db.tenant_target_conflict' })
   await expect(reserve(tenantId, 'tenant-b')).rejects.toMatchObject({ code: 'db.tenant_target_conflict' })
+})
+
+test('requires a shared tenant and an exact destination reservation before comparing migration ledgers', async () => {
+  const targets = { 'tenant-a': connection('dedicated') }
+  const missing = fixture(null, true)
+  await expect(preflightTenantDatabaseMove(missing.primary, tenantId, 'tenant-a', targets, missing.driver))
+    .rejects.toMatchObject({ code: 'tenant.not_found' })
+  expect(missing.driver).not.toHaveBeenCalled()
+  const record = { db_target: 'dedicated:tenant-a' }
+  const { primary, driver } = fixture(record, true)
+  const preflight = (id: string) => preflightTenantDatabaseMove(primary, id, 'tenant-a', targets, driver)
+  await expect(preflight('')).rejects.toMatchObject({ code: 'validation.tenant_id' })
+  await expect(preflight(tenantId)).rejects.toMatchObject({ code: 'db.tenant_target_conflict' })
+  record.db_target = 'shared'
+  await expect(preflight(tenantId)).rejects.toMatchObject({ code: 'db.tenant_target_unreserved' })
+  await reserveTenantDatabaseTarget(primary, tenantId, 'tenant-a', targets, driver)
+  await expect(preflight(newId('tnt'))).rejects.toMatchObject({ code: 'db.tenant_target_conflict' })
+  await expect(preflight(tenantId)).resolves.toEqual({ tenantId, reference: 'tenant-a', migrations: 2 })
+  expect(record.db_target).toBe('shared')
+  const unprepared = fixture({ db_target: 'shared' })
+  await expect(preflightTenantDatabaseMove(unprepared.primary, tenantId, 'tenant-a', targets, unprepared.driver))
+    .rejects.toMatchObject({ code: 'db.tenant_target_unprepared' })
+})
+
+test.each([
+  { reason: 'missing', entries: [coreMigration] },
+  { reason: 'different', entries: [coreMigration, { ...pluginMigration, checksum: 'c'.repeat(64) }] },
+  { reason: 'extra', entries: [coreMigration, pluginMigration, { ...pluginMigration, name: '0002_extra.sql' }] },
+])('rejects a $reason migration despite a valid reservation', async ({ entries }) => {
+  const targets = { 'tenant-a': connection('dedicated') }
+  const { primary, driver } = fixture({ db_target: 'shared' }, true, {
+    primary: [coreMigration, pluginMigration], dedicated: entries,
+  })
+  await reserveTenantDatabaseTarget(primary, tenantId, 'tenant-a', targets, driver)
+  await expect(preflightTenantDatabaseMove(primary, tenantId, 'tenant-a', targets, driver))
+    .rejects.toMatchObject({ code: 'db.tenant_target_migrations_mismatch' })
 })
