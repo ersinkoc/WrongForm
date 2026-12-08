@@ -52,16 +52,19 @@ export async function writeSubmissionChanges(tx: OutboxTransaction, scope: Submi
       case 'tagged': tags = [...tags.filter(tag => !change.data.removed.includes(tag)), ...change.data.added]; break
     }
   }
+  const protectedEmailHashes = edit?.storage?.protectedEmailHashes
   const [updated] = await tx.query(`
     UPDATE core.submissions SET status = $4, assignee_id = $5, tags = $6::text[], updated_at = clock_timestamp()
       ${edit ? ', "values" = $7::text::jsonb' : ''}
       ${edit?.storage ? ', encrypted_values = $8::bytea, key_version = $9' : ''}
+      ${protectedEmailHashes ? ', protected_email_hashes = $10::text[]' : ''}
     WHERE tenant_id = $1 AND form_id = $2 AND id = $3 AND deleted_at IS NULL
       ${edit && !edit.storage ? 'AND encrypted_values IS NULL' : ''}
     RETURNING updated_at, revision::text AS revision
   `, [scope.tenantId, formId, row.id, status, assigneeId, tags,
     ...(edit ? [JSON.stringify(edit.storage?.values ?? edit.values)] : []),
     ...(edit?.storage ? [edit.storage.encryptedValues, edit.storage.keyVersion] : []),
+    ...(protectedEmailHashes ? [protectedEmailHashes] : []),
   ])
   if (!updated) throw new WfError('submissions.not_found', 'The response was not found')
   const updatedAt = v.date().parse(updated.updated_at)

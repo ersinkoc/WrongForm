@@ -47,8 +47,8 @@ export function createPrivacySubmissionReader(database: Pick<DatabasePools, 'wit
     const { signal } = options
     return database.withTenant(tenantId, async tx => {
       signal?.throwIfAborted()
-      const { kind, email } = await readPrivacySubject(tx, secrets, subjectHash, tenantId, requestId, ['recorded', 'processing'])
-      return read({ tx, kind, pages: () => matchingPages(tx, tenantId, email, limit, signal) })
+      const { kind, email, hash } = await readPrivacySubject(tx, secrets, subjectHash, tenantId, requestId, ['recorded', 'processing'])
+      return read({ tx, kind, pages: () => matchingPages(tx, tenantId, email, hash, limit, signal) })
     }, { snapshot: true })
   }
 }
@@ -64,7 +64,7 @@ export async function readPrivacySubject(tx: SqlExecutor, secrets: Pick<SecretSt
   if (!address.success || hash !== subjectHash(tenantId, address.data)) {
     throw new WfError('gdpr.subject_unavailable', 'The subject of the personal data request is unavailable')
   }
-  return { kind, email: address.data }
+  return { kind, email: address.data, hash }
 }
 
 export function createPrivacySubmissionMatcher(database: Pick<DatabasePools, 'withTenant'>, secrets: Pick<SecretStore, 'getWithin'>,
@@ -76,7 +76,7 @@ export function createPrivacySubmissionMatcher(database: Pick<DatabasePools, 'wi
   }, options)
 }
 
-export async function* matchingPages(tx: SqlExecutor, tenantId: string, email: string, limit: number, signal?: AbortSignal) {
+export async function* matchingPages(tx: SqlExecutor, tenantId: string, email: string, emailHash: string, limit: number, signal?: AbortSignal) {
   let after: string | null = null
   for (;;) {
     signal?.throwIfAborted()
@@ -94,15 +94,15 @@ export async function* matchingPages(tx: SqlExecutor, tenantId: string, email: s
         throw new WfError('gdpr.invalid_publication', 'A stored privacy publication is invalid')
       }
       const paths = [...emailPaths(parsed.data, parsed.data.pages.flatMap(page => page.children), '$')]
-      yield* matchingVersion(tx, { tenantId, formId, versionId, email, paths, limit }, signal)
+      yield* matchingVersion(tx, { tenantId, formId, versionId, email, emailHash, paths, limit }, signal)
       after = versionId
     }
     if (versions.length < publicationBatchSize) return
   }
 }
 
-async function* matchingVersion(tx: SqlExecutor, { tenantId, formId, versionId, email, paths, limit }: {
-  readonly tenantId: string; readonly formId: string; readonly versionId: string; readonly email: string
+async function* matchingVersion(tx: SqlExecutor, { tenantId, formId, versionId, email, emailHash, paths, limit }: {
+  readonly tenantId: string; readonly formId: string; readonly versionId: string; readonly email: string; readonly emailHash: string
   readonly paths: readonly string[]; readonly limit: number
 }, signal?: AbortSignal) {
   let after: string | null = null
@@ -113,13 +113,13 @@ async function* matchingVersion(tx: SqlExecutor, { tenantId, formId, versionId, 
       FROM core.submissions s
       WHERE s.tenant_id = $1 AND s.form_id = $2 AND s.form_version_id = $3 AND s.anonymized_at IS NULL
         AND ($4::text IS NULL OR s.id > $4)
-        AND (s.respondent_email = $5::core.citext OR EXISTS (
+        AND (s.respondent_email = $5::core.citext OR s.protected_email_hashes @> ARRAY[$8::text] OR EXISTS (
           SELECT 1 FROM unnest($6::text[]) AS target(path)
           CROSS JOIN LATERAL jsonb_path_query(s."values", target.path::jsonpath, '{}'::jsonb, true) AS candidate(value)
           WHERE jsonb_typeof(candidate.value) = 'string' AND lower(btrim(candidate.value #>> '{}')) = $5::text
         ))
       ORDER BY s.id LIMIT $7
-    `, [tenantId, formId, versionId, after, email, paths, limit])
+    `, [tenantId, formId, versionId, after, email, paths, limit, emailHash])
     if (!rows.length) return
     const matches = rows.map(row => revisionedMatch.parse(row))
     signal?.throwIfAborted()

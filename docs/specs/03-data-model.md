@@ -367,6 +367,7 @@ core.submissions (
   status text NOT NULL DEFAULT 'new',  -- 'new' | form'un tanımladığı durumlar | workflow durumları
   values jsonb NOT NULL, encrypted_values bytea, key_version int,
   receipt_recipient bytea, receipt_recipient_key_version int, -- hassas makbuz adresi
+  protected_email_hashes text[] NOT NULL, -- korumalı e-posta alanlarının kuruluş kapsamlı HMAC özeti
   meta jsonb NOT NULL,                 -- {locale, durationMs, country, device, utm, source:'web'|'api'|'import'}
   respondent_email citext, tags text[] NOT NULL DEFAULT '{}', assignee_id text,
   edit_token_hash text, edit_token_expires_at timestamptz,

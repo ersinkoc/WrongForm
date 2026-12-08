@@ -531,6 +531,8 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 | `GET /api/v1/datasets/{id}/rows` | `datasets:manage` — etkin sürümün `{ version, items, nextCursor }` sayfası |
 | `PUT /api/v1/datasets/{id}/rows?mode=replace\|upsert` | `datasets:manage` — `If-Match` ile CSV veya JSON etkin satır sürümünü güncelle |
 
+Kapsam hesabı korumalı e-posta alanlarını kuruluş anahtarına bağlı HMAC özetiyle eşler. Bu adımda alan değerleri açılmaz. Anonimleştirme hem şifreli değeri hem eşleme özetini temizler. Bkz. [ADR 0831](../adr/0831-protected-email-privacy-matching.md).
+
 Kişisel veri talep kaydı `id`, `kind`, `status`, `createdAt` ve `completedAt` taşır. İlk durum `recorded` değeridir. E-posta ve şifreli değer yönetim yanıtı veya olay yüküne girmez. Aynı idempotency anahtarı aynı normalleştirilmiş adres ve tür için aynı kaydı döndürür.
 
 Tamamlanan erişim paketinin indirme adresi API ile aynı origin’de ve yalnız ilgili talebin rotasındadır. Her indirme güncel kuruluş yetkisini, özel dosya ilişkisini, imzayı ve tamamlanmadan başlayan yedi günlük erişim penceresini denetler. Geçersiz veya süresi bitmiş paket `404` döner. İndirme ve bağlantı yanıtları özel ve önbelleksizdir. Bkz. [ADR 0465](../adr/0465-authorized-privacy-download.md).

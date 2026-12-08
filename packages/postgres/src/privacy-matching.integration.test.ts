@@ -1,6 +1,6 @@
 import { createHmac, hkdfSync } from 'node:crypto'
-import { createWrongformKernel, emptySchema, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
-import { createPrivacySubmissionMatcher } from '@wrongform/server'
+import { createWrongformKernel, emptySchema, migrateSchema, newId, ResponseKeyRing, runCoreMigrations, SecretKeyRing, TenantResponseKeyStore } from '@wrongform/kernel'
+import { createPrivacySubmissionMatcher, createProtectedResponseValues } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -22,7 +22,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('matches stored typed e
       ...base, pages: base.pages.map(page => ({ ...page, children: [root, details, notes] })), nodes: {
         [root]: { ...field, id: root, key: 'root_email' }, [notes]: { ...field, id: notes, key: 'notes', type: 'core-fields/text' },
         [details]: { ...field, id: details, key: 'details', kind: 'repeat', type: 'core-fields/repeat', props: { max: 4 }, children: [inner] },
-        [inner]: { ...field, id: inner, key: 'email' },
+        [inner]: { ...field, id: inner, key: 'email', sensitive: true },
       },
     }
     const newest = { ...fixture, nodes: { ...fixture.nodes, [root]: { ...field, id: root, key: 'root_email', type: 'core-fields/text' } } }
@@ -70,7 +70,26 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('matches stored typed e
       const secrets = kernel.secrets ?? expect.unreachable('Expected the tenant secret store')
       const requestId = newId('gdr')
       const subject = Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.gdpr-subject.v1', 32))
-      const hash = createHmac('sha256', subject).update(JSON.stringify([tenantId, email])).digest('hex')
+      const emailHash = (tenantId: string, value: string) => createHmac('sha256', subject).update(JSON.stringify([tenantId, value])).digest('hex')
+      const hash = emailHash(tenantId, email)
+      const publication = migrateSchema(fixture)
+      if (!publication.success) expect.unreachable('Expected the publication')
+      const protection = createProtectedResponseValues(new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }])), emailHash)
+      const sealedId = await record({}, old)
+      const erasedId = await record({}, old)
+      for (const id of [sealedId, erasedId]) {
+        await database.withTenant(tenantId, async tx => {
+          const storage = await protection.seal(tx, { tenantId, submissionId: id }, publication.data, { details: [{ email: ' SUBJECT@Example.test ' }] })
+          expect(storage).toMatchObject({ values: { details: [{}] }, protectedEmailHashes: [hash] })
+          await tx.query(`UPDATE core.submissions SET "values" = $3::jsonb, encrypted_values = $4::bytea, key_version = $5,
+            protected_email_hashes = $6::text[] WHERE tenant_id = $1 AND id = $2`,
+          [tenantId, id, storage.values, storage.encryptedValues, storage.keyVersion, storage.protectedEmailHashes ?? []])
+        })
+      }
+      await pool.query('UPDATE core.submissions SET anonymized_at = statement_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, erasedId])
+      expect(await pool.query('SELECT protected_email_hashes FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, erasedId]))
+        .toEqual([{ protected_email_hashes: [] }])
+      expected.add(sealedId)
       await pool.query(`INSERT INTO core.gdpr_requests (id,tenant_id,kind,subject_email_hash,requested_by,requested_by_kind)
         VALUES ($1,$2,'export',$3,'test','user')`, [requestId, tenantId, hash])
       await secrets.put({ tenantId, owner: 'core-gdpr', name: requestId }, email)

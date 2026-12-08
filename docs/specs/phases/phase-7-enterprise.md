@@ -393,6 +393,13 @@ core.legal_holds (
 - Dosyalar: gönderim makbuzu kodlayıcısı, katılımcı gönderim ucu ve PostgreSQL testi
 - Kabul kriterleri: Hassas alanı olan yayının kalıcı tekrar makbuzu açık onay metni veya adres saklamaz. Aynı katılımcı ve istek özgün makbuzu alır. Eski makbuzlar okunabilir ve farklı anahtar kapsamı zarfı açamaz.
 
+### P7-T06o — Korumalı e-posta alanlarını gizlilik kapsamına al
+- [x] Durum
+- Bağımlılık: P7-T06i
+- Referans: §2.3, 03 kimlik ve yanıt modeli, 07 API, ADR 0831
+- Dosyalar: korumalı yanıt bağlamı, gizlilik eşlemesi, migration ve PostgreSQL testi
+- Kabul kriterleri: Anahtar kapsamına bağlı e-posta özeti, iç içe hassas form alanını gizlilik isteğiyle eşler. Eşleme değer şifresini açmaz. Düzenleme dizini günceller ve anonimleştirme dizini temizler.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06

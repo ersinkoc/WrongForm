@@ -44,11 +44,11 @@ export function createPrivacyErasureRoutes(kernel: TenantManagementKernel, maste
       `, [tenantId, id])
       return { etag: recordTag(['privacy-erasure-resume', id, current.eventId]), count: storageCount.parse(row?.count), resume: true }
     }
-    const { email } = await readPrivacySubject(tx, secrets, subjectHash, tenantId, id, ['recorded', 'failed'])
+    const { email, hash: emailHash } = await readPrivacySubject(tx, secrets, subjectHash, tenantId, id, ['recorded', 'failed'])
     const hash = createHash('sha256').update(JSON.stringify(['privacy-erasure', id, current.eventId]))
     let count = 0
     if (retain) await tx.query('DELETE FROM core.gdpr_erase_targets WHERE tenant_id = $1 AND request_id = $2', [tenantId, id])
-    for await (const matches of matchingPages(tx, tenantId, email, matchingBatchSize, signal)) {
+    for await (const matches of matchingPages(tx, tenantId, email, emailHash, matchingBatchSize, signal)) {
       for (const { id: submissionId, revision } of matches) hash.update(JSON.stringify([submissionId, revision]))
       count += matches.length
       if (retain) await tx.query(`
