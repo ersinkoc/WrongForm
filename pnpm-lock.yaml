@@ -467,6 +467,9 @@ importers:
       '@wrongform/renderer':
         specifier: workspace:*
         version: link:../../packages/renderer
+      '@wrongform/script-sandbox':
+        specifier: workspace:*
+        version: link:../../packages/script-sandbox
       '@wrongform/workflow-engine':
         specifier: workspace:*
         version: link:../../packages/workflow-engine

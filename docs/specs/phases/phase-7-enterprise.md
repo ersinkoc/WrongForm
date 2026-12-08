@@ -906,6 +906,13 @@ core.legal_holds (
 - Dosyalar: SDK, kuruluş betik sayfası, Codeshine, i18n ve Chromium testleri
 - Kabul kriterleri: Yönetici telefonda ve masaüstünde yeni betik oluşturur, sözdizimi vurgulu taslağı düzenler ve eski kaynağı açar. Eşzamanlı düzenleme hatası yerel metni korur. Sürüm seçimi taslağa yazmaz.
 
+### P7-T10e — Betik editöründe geçici test girdisini çalıştır
+- [ ] Durum
+- Bağımlılık: P7-T10a, P7-T10d
+- Referans: §2.6, 07 API, ADR 0894
+- Dosyalar: betik deneme HTTP ucu, SDK, editör test diyaloğu, PostgreSQL ve Chromium testleri
+- Kabul kriterleri: Yönetici düzenlediği kaynağı el ile verdiği JSON ve arayüz diliyle dener. Sonuç veya sabit hata gösterilir. Çalıştırma kaynak sürümü yaratmaz ve girdiyi saklamaz. Kuruluş dışı oturum ve istek sınırını aşan kullanım çalıştırılmaz.
+
 ### P7-T11 — Partition geçişi
 - [ ] Durum
 - Bağımlılık: Faz 6

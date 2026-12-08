@@ -7,6 +7,7 @@ import { useMessages } from '../../../i18n.js'
 import { PageHeading } from '../../../page-heading.js'
 import { Link, scriptsPath } from '../../../router.js'
 import { ScriptHistory } from './history.js'
+import { ScriptPreview } from './preview.js'
 import { ScriptSourceEditor } from './source-editor.js'
 
 function Editor({ initial }: { readonly initial: Revision<TenantScriptDetail> }) {
@@ -54,7 +55,10 @@ function Editor({ initial }: { readonly initial: Revision<TenantScriptDetail> })
             <span className="text-sm text-(--wf-color-muted)">{t('scripts.version', { number: latestVersion })}</span>
           </div>
         </div>
-        {editing && <Button disabled={busy || !dirty || stale || oversized || byteCount === 0} onClick={save}>{t('scripts.save')}</Button>}
+        {editing && <div className="flex flex-wrap items-center gap-2">
+          <ScriptPreview source={source} disabled={busy || oversized || byteCount === 0} />
+          <Button disabled={busy || !dirty || stale || oversized || byteCount === 0} onClick={save}>{t('scripts.save')}</Button>
+        </div>}
       </div>
     </header>
     <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">

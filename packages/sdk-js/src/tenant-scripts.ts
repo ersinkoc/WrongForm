@@ -25,3 +25,20 @@ export interface TenantScriptInput {
   readonly name: string
   readonly source: string
 }
+
+const previewErrorCodes = ['invalid_input', 'invalid_script', 'invalid_result', 'timeout', 'execution_failed', 'sandbox_unavailable'] as const
+
+export const tenantScriptPreviewResult = v.union([
+  v.strictObject({ ok: v.literal(true), outputJson: v.string().min(1).max(65_536) }),
+  v.strictObject({
+    ok: v.literal(false),
+    code: v.enum(previewErrorCodes),
+  }),
+])
+export type TenantScriptPreviewResult = { readonly ok: true; readonly outputJson: string }
+  | { readonly ok: false; readonly code: typeof previewErrorCodes[number] }
+export interface TenantScriptPreview {
+  readonly source: string
+  readonly inputJson: string
+  readonly locale: string
+}

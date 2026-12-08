@@ -45,6 +45,10 @@ test('creates a script, preserves source after a stale save, and opens an earlie
       script = { id, kind: 'function', name: 'round_price', status: 'draft', createdAt, updatedAt: createdAt, latestVersion: 1 }
       return reply(script, 201)
     }
+    if (pathname === base + '/preview') {
+      expect(JSON.parse(String(init?.body))).toEqual({ source: draft, inputJson: '9.987', locale: 'en' })
+      return reply({ ok: true, outputJson: '9.99' })
+    }
     if (!script) throw new Error('Expected a script draft')
     if (pathname === base + '/' + id) return reply({ script, latest: version(script.latestVersion, source) })
     if (pathname === base + '/' + id + '/versions/1') return reply(version(1, original))
@@ -76,6 +80,12 @@ test('creates a script, preserves source after a stale save, and opens an earlie
     await expect.element(page.getByRole('heading', { name: 'round_price' })).toBeVisible()
     const editor = page.getByRole('textbox', { name: 'JavaScript source' })
     await editor.fill(draft)
+    await page.getByRole('button', { name: 'Test script' }).click()
+    const preview = page.getByRole('dialog', { name: 'Test script' })
+    await preview.getByRole('textbox', { name: 'JSON input' }).fill('9.987')
+    await preview.getByRole('button', { name: 'Run test' }).click()
+    await expect.element(preview.getByText('9.99', { exact: true })).toBeVisible()
+    await preview.getByRole('button', { name: 'Close' }).click()
     await page.getByRole('button', { name: 'Save new version' }).click()
     await expect.element(page.getByRole('button', { name: 'Load latest version' })).toBeVisible()
     await expect.element(editor).toHaveValue(draft)

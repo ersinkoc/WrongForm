@@ -2549,5 +2549,18 @@
   "scripts.tooLarge": "Kaynağı 32 KiB sınırında tutun.",
   "scripts.staleHelp": "Son sürümü yüklediğinizde düzenlediğiniz kaynak korunur.",
   "scripts.loadLatest": "Son sürümü yükle",
-  "scripts.nameInUse": "Bu betik türü için başka bir ad seçin."
+  "scripts.nameInUse": "Bu betik türü için başka bir ad seçin.",
+  "scripts.preview": "Betiği dene",
+  "scripts.previewDescription": "Düzenlediğiniz kaynağı örnek JSON ile çalıştırın.",
+  "scripts.testInput": "JSON girdisi",
+  "scripts.output": "JSON sonucu",
+  "scripts.inputTooLarge": "Girdiyi 64 KiB sınırında tutun.",
+  "scripts.run": "Testi çalıştır",
+  "scripts.running": "Test çalışıyor…",
+  "scripts.previewError.invalid_input": "Geçerli JSON girip testi yeniden çalıştırın.",
+  "scripts.previewError.invalid_script": "JavaScript sözdizimini ve varsayılan fonksiyonu kontrol edin.",
+  "scripts.previewError.invalid_result": "64 KiB sınırında bir JSON değeri döndürün.",
+  "scripts.previewError.timeout": "Betik 50 ms süre sınırını aştı.",
+  "scripts.previewError.execution_failed": "Betik JavaScript hatasıyla durdu.",
+  "scripts.previewError.sandbox_unavailable": "Test çalıştırıcısı şu anda kullanılamıyor."
 }

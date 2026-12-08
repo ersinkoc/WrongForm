@@ -105,5 +105,7 @@ function ScriptLibrary() {
 export default function Scripts() {
   const tenant = useActiveTenantId()
   const id = useRoute().searchParams.get('script')
-  return id ? <ScriptDraft key={tenant + '/' + id} id={id} /> : <ScriptLibrary key={tenant} />
+  return <section className="grid w-full min-w-0 max-w-[86rem] gap-5 justify-self-stretch">
+    {id ? <ScriptDraft key={tenant + '/' + id} id={id} /> : <ScriptLibrary key={tenant} />}
+  </section>
 }

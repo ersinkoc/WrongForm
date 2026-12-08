@@ -43,8 +43,8 @@ import type { AuditEntry, FormStatus, JsonValue, PlatformPlan, PlatformTenant, W
 import { formThemeOptions, scopedThemeCss, themePage, themeRecord } from './themes.js'
 import type { ThemeInput, ThemeUpdate } from './themes.js'
 import { domainDetail, domainPage, domainRecord } from './domains.js'
-import { tenantScriptDetail, tenantScriptSummary, tenantScriptVersion, tenantScriptVersionsPage, tenantScriptsPage } from './tenant-scripts.js'
-import type { TenantScriptInput } from './tenant-scripts.js'
+import { tenantScriptDetail, tenantScriptPreviewResult, tenantScriptSummary, tenantScriptVersion, tenantScriptVersionsPage, tenantScriptsPage } from './tenant-scripts.js'
+import type { TenantScriptInput, TenantScriptPreview, TenantScriptPreviewResult } from './tenant-scripts.js'
 import { datasetPage, datasetRecord, datasetRowsPage } from './datasets.js'
 import type { DatasetCreate, DatasetImportFormat, DatasetImportMode, DatasetUpdate } from './datasets.js'
 import type { DomainVerificationMethod } from './domains.js'
@@ -90,7 +90,7 @@ export type { FormThemeOptions, ThemeInput, ThemeRecord, ThemeSummary, ThemeUpda
 export type { DomainRecord, DomainDetail, DomainVerificationMethod } from './domains.js'
 export type { AccountSession, ScimCredential, ScimGroupOption, ScimRoleMapping, ScimRoleOption, TenantApiKeyPolicy, TenantMemberSession, TenantNetworkPolicy, TenantSsoPolicy } from './schemas.js'
 export { tenantScriptKinds } from './tenant-scripts.js'
-export type { TenantScriptDetail, TenantScriptInput, TenantScriptKind, TenantScriptSummary, TenantScriptVersion, TenantScriptVersionSummary } from './tenant-scripts.js'
+export type { TenantScriptDetail, TenantScriptInput, TenantScriptKind, TenantScriptPreview, TenantScriptPreviewResult, TenantScriptSummary, TenantScriptVersion, TenantScriptVersionSummary } from './tenant-scripts.js'
 export type { DatasetColumn, DatasetCreate, DatasetImportFormat, DatasetImportMode, DatasetRecord, DatasetRow, DatasetRowsPage, DatasetUpdate } from './datasets.js'
 
 export type { CreatePrivacyRequest, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
@@ -510,6 +510,8 @@ function createTenantScriptClient(send: ReturnType<typeof createWrongformRequest
       json(send(withCursor(collection, cursor), 'GET', undefined, signal), tenantScriptsPage),
     tenantScript: (id: string, signal?: AbortSignal) =>
       revision(send(item(id), 'GET', undefined, signal), tenantScriptDetail),
+    previewTenantScript: (input: TenantScriptPreview): Promise<TenantScriptPreviewResult> =>
+      json(send(collection + '/preview', 'POST', input), tenantScriptPreviewResult),
     createTenantScript: (input: TenantScriptInput, key: string) =>
       revision(send(collection, 'POST', input, undefined, { headers: { 'Idempotency-Key': key } }), tenantScriptSummary),
     tenantScriptVersions: (id: string, cursor?: string | null, signal?: AbortSignal) =>

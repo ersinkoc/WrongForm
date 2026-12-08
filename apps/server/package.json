@@ -33,6 +33,7 @@
     "@wrongform/engine": "workspace:*",
     "@wrongform/kernel": "workspace:*",
     "@wrongform/renderer": "workspace:*",
+    "@wrongform/script-sandbox": "workspace:*",
     "@wrongform/workflow-engine": "workspace:*",
     "@xmldom/xmldom": "0.9.12",
     "hono": "4.13.23",

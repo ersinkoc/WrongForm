@@ -24,3 +24,16 @@ export const scriptVersion = scriptVersionSummary.extend({ source })
 export const scriptDetail = v.strictObject({ script: scriptSummary, latest: scriptVersion })
 export const scriptPage = v.strictObject({ items: v.array(scriptSummary), nextCursor: v.string().nullable() })
 export const scriptVersionsPage = v.strictObject({ items: v.array(scriptVersionSummary), nextCursor: v.string().nullable() })
+
+export const previewTenantScript = v.strictObject({
+  source,
+  inputJson: v.string().min(1).refine(value => Buffer.byteLength(value, 'utf8') <= 65_536, 'Use up to 64 KiB of JSON.'),
+  locale: v.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,62}$/u),
+})
+export const tenantScriptPreviewResult = v.union([
+  v.strictObject({ ok: v.literal(true), outputJson: v.string().min(1).max(65_536) }),
+  v.strictObject({
+    ok: v.literal(false),
+    code: v.enum(['invalid_input', 'invalid_script', 'invalid_result', 'timeout', 'execution_failed', 'sandbox_unavailable']),
+  }),
+])

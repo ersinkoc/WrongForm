@@ -31,7 +31,7 @@ export function ScriptSourceEditor({ value, onChange, disabled, invalid }: {
       </pre>
       <textarea id={id} value={value} readOnly={!onChange} disabled={disabled} aria-invalid={invalid} wrap="off"
         spellCheck={false} autoCapitalize="off" autoCorrect="off"
-        className={`relative m-0 block min-h-72 w-full resize-y overflow-auto rounded-xl bg-transparent caret-slate-100 outline-none selection:bg-sky-900/80 forced-colors:text-[CanvasText] ${editorText} ${showHighlights ? 'text-transparent' : 'text-slate-100'}`}
+        className={`relative m-0 block min-h-72 w-full resize-y lg:min-h-96 overflow-auto rounded-xl bg-transparent caret-slate-100 outline-none selection:bg-sky-900/80 forced-colors:text-[CanvasText] ${editorText} ${showHighlights ? 'text-transparent' : 'text-slate-100'}`}
         onChange={event => onChange?.(event.currentTarget.value)}
         onScroll={event => {
           if (!highlight.current) return

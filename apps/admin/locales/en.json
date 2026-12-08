@@ -2549,5 +2549,18 @@
   "scripts.tooLarge": "Keep the source within 32 KiB.",
   "scripts.staleHelp": "Loading the latest version keeps the source you are editing.",
   "scripts.loadLatest": "Load latest version",
-  "scripts.nameInUse": "Choose another name for this script type."
+  "scripts.nameInUse": "Choose another name for this script type.",
+  "scripts.preview": "Test script",
+  "scripts.previewDescription": "Run the current source with sample JSON.",
+  "scripts.testInput": "JSON input",
+  "scripts.output": "JSON result",
+  "scripts.inputTooLarge": "Keep the input within 64 KiB.",
+  "scripts.run": "Run test",
+  "scripts.running": "Running test…",
+  "scripts.previewError.invalid_input": "Enter valid JSON and run the test again.",
+  "scripts.previewError.invalid_script": "Check the JavaScript syntax and default function.",
+  "scripts.previewError.invalid_result": "Return a JSON value within 64 KiB.",
+  "scripts.previewError.timeout": "The script exceeded its 50 ms limit.",
+  "scripts.previewError.execution_failed": "The script stopped with a JavaScript error.",
+  "scripts.previewError.sandbox_unavailable": "The test runner is temporarily unavailable."
 }
