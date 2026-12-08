@@ -215,7 +215,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: `pnpm test:oidc:keycloak` gerçek Keycloak konteynerine Chromium ile giriş yapar. Kuruluş rolü ilk girişte hesaplanır ve grup üyeliği değiştiğinde sonraki girişte güncellenir.
 
 ### P7-T02 — `auth-saml`
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T01
 - Referans: §2.1
 - Dosyalar: `plugins/auth-saml/*`
@@ -279,7 +279,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: URL veya XML seçimi sağlayıcı ayar alanlarını doldurur. İncelenen taslak açık kaydetme işlemiyle yazılır. Başarısız aktarım önceki alanları korur.
 
 ### P7-T02i — Sağlayıcı portalından başlatılan isteğe bağlı SAML girişi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T02d, P7-T02e
 - Referans: §2.1, ADR 0850
 - Kabul kriterleri: Yalnız etkin sağlayıcı ve açık ayar için, geçerli imzalı kısa ömürlü yanıt bir kez giriş onayına çevrilir. Tarayıcıda hesap ve kuruluş gösterilir. Onaydan önce üyelik ve oturum değişmez. Onay aynı tarayıcıda bir kez kullanılır; MFA politikası uygulanır.
@@ -299,7 +299,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yalnız istemcinin başlatmadığı, doğru portal alıcısına ait, çift imzalı, kısa ömürlü ve geçerli kitleye sahip yanıt doğrulanır. Mevcut SP doğrulaması aynı istek kimliğini gerektirir.
 
 ### P7-T02ic — SAML portal taslağını aynı tarayıcıda onayla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T02ia, P7-T02ib
 - Referans: §2.1, 07 API, ADR 0850
 - Dosyalar: portal uçları, kuruluş SAML ayarları, giriş onayı ve Chromium/PostgreSQL testleri
