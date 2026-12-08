@@ -871,6 +871,13 @@ core.legal_holds (
 - Dosyalar: `packages/script-sandbox` ve Node/Chromium testleri
 - Kabul kriterleri: Aynı modül iki ortamda aynı JSON çıktısını verir. Sonsuz döngü CPU sınırında kesilir. Konuk tarih, rastgele sayı, dinamik kod ve I/O API'sine erişemez. Her çağrı yeni bellek ve çalışma zamanı kullanır.
 
+### P7-T10b — Betik kimliğini, değişmez sürümü ve yayın kilidini sakla
+- [ ] Durum
+- Bağımlılık: P7-T10a
+- Referans: §2.6, 03 §4 ve §9.1, ADR 0888
+- Dosyalar: çekirdek migration, Drizzle şeması ve PostgreSQL testi
+- Kabul kriterleri: Betik adı tür ve kuruluş içinde tekildir. Kaynak sürümleri kuruluş içinde değişmezdir ve SHA-256 özeti doğrulanır. Çapraz kuruluş sürüm bağlantısı reddedilir. Eski form yayınları boş betik kilidi alır.
+
 ### P7-T11 — Partition geçişi
 - [ ] Durum
 - Bağımlılık: Faz 6

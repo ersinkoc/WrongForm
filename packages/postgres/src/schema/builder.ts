@@ -111,7 +111,9 @@ export const formVersions = core.table('form_versions', {
   notes: text('notes'),
   publishedBy: text('published_by').notNull(),
   publishedAt: timestamptz('published_at').notNull().defaultNow(),
+  scriptLock: jsonObject('script_lock').notNull().default(sql`'{}'::jsonb`),
 }, table => [
+  check('form_versions_script_lock_check', sql`jsonb_typeof(${table.scriptLock}) = 'object'`),
   unique('form_versions_form_id_version_key').on(table.formId, table.version),
   unique('form_versions_scope_id_key').on(table.tenantId, table.formId, table.id),
   foreignKey({ name: 'form_versions_tenant_id_form_id_fkey', columns: [table.tenantId, table.formId], foreignColumns: [forms.tenantId, forms.id] }),

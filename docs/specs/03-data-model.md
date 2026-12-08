@@ -224,10 +224,20 @@ core.audit_seq (                       -- tenant başına audit sıra sayacı (t
 )
 core.tenant_scripts (                    -- Faz 7
   id text PK, tenant_id text NOT NULL, kind text NOT NULL CHECK (kind IN ('function','validator','export','condition')),
-  name text NOT NULL, source text NOT NULL, version int NOT NULL, status text NOT NULL,
-  created_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (tenant_id, kind, name)
+  name text NOT NULL, status text NOT NULL CHECK (status IN ('draft','active','archived')),
+  created_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(), revision bigint NOT NULL,
+  UNIQUE (tenant_id, kind, name), UNIQUE (tenant_id, id)
+)
+core.tenant_script_versions (
+  tenant_id text NOT NULL, script_id text NOT NULL, version int NOT NULL,
+  source text NOT NULL, source_hash text NOT NULL, created_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, script_id, version),
+  FOREIGN KEY (tenant_id, script_id) REFERENCES core.tenant_scripts (tenant_id, id)
 )
 ```
+
+Betik adı küçük ASCII harfle başlar ve küçük harf, rakam, alt çizgi ile en çok 63 karakter olur. Kaynağın UTF-8 boyutu 1–32.768 bayttır ve SHA-256 özeti içeriğiyle birlikte denetlenir. Uygulama rolü sürüm satırlarını okur ve ekler. Betik başlığı arşivlenebilir ve adını rezerve tutar. Bkz. [ADR 0888](../adr/0888-immutable-tenant-script-versions.md).
 
 `0015_plugin_installation_approvals.sql` paket kimliğini, kalıcı izin onaylarını ve doğrulanmış aday manifest özetini ekler. Önceden paket kimliği bulunmayan kayıtlar yeni onay gerektirir. Açılış eşlemesi PostgreSQL danışma kilidiyle sıralanır. Konfigürasyondan kaldırılan kayıt ve tenant bağlantıları korunur. Uygulama rolü platform kayıtlarına doğrudan erişemez.
 
@@ -695,7 +705,7 @@ Takipli akış bulunan formun yeni yanıtında `core.submissions.tracking_token_
 core.legal_holds ( ... )               -- tanım: phases/phase-7-enterprise.md §2.5
 ALTER TABLE core.tenants ADD COLUMN db_target text NOT NULL DEFAULT 'shared';   -- 'shared' | 'dedicated:<ref>'
 ALTER TABLE core.tenants ADD COLUMN security_policy jsonb NOT NULL DEFAULT '{}';
-ALTER TABLE core.form_versions ADD COLUMN script_lock jsonb NOT NULL DEFAULT '{}';   -- tenant script adı → sürüm
+ALTER TABLE core.form_versions ADD COLUMN script_lock jsonb NOT NULL DEFAULT '{}';   -- sabit betik kimliği → sürüm
 ```
 
 `security_policy` kuruluş satırının RLS ve revizyonunu kullanır. Eski satırdaki boş nesne platform süresini ve kısıtsız kuruluş varsayımını miras alır. Kaydedilen ilk politika tam doğrulanan bir nesnedir. Bkz. [ADR 0862](../adr/0862-tenant-security-policy-storage.md).
