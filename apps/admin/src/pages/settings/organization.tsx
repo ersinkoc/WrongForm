@@ -74,13 +74,13 @@ export default function Organization() {
       <Button variant="secondary" onClick={() => { setSaved(null); retry() }}>{t('settings.reload')}</Button>
       <OidcSettings tenant={tenant.slug} />
       <SamlSettings />
-      <SsoPolicySettings key={tenant.id} tenant={tenant.slug} />
-      <MfaPolicySettings key={tenant.id} organization={{ tenantId: tenant.id, tenantSlug: tenant.slug }} />
+      <SsoPolicySettings key={'sso-policy:' + tenant.id} tenant={tenant.slug} />
+      <MfaPolicySettings key={'mfa-policy:' + tenant.id} organization={{ tenantId: tenant.id, tenantSlug: tenant.slug }} />
       <SessionPolicySettings key={'session-policy:' + tenant.id} />
-      <NetworkSettings key={tenant.id} />
+      <NetworkSettings key={'network:' + tenant.id} />
       <ResponseEncryptionSettings key={'response-encryption:' + tenant.id} />
       <RetentionPolicySettings key={'retention:' + tenant.id} />
-      <ScimSettings key={tenant.id} />
+      <ScimSettings key={'scim:' + tenant.id} />
     </> : <Card>
       <dl className={styles.details}>
         <div><dt>{t('tenant.locale')}</dt><dd>{tenant.settings.locale}</dd></div>

@@ -41,7 +41,7 @@ test('shows the automatic PDF default and saves the organization preference with
     await expect.element(setting).not.toBeChecked()
     await setting.click()
     await page.getByRole('button', { name: 'Save changes', exact: true }).click()
-    await expect.element(page.getByRole('status')).toHaveTextContent('Changes saved.')
+    await expect.element(page.getByRole('status').filter({ hasText: 'Changes saved.' })).toBeVisible()
     await expect.element(setting).toBeChecked()
   } finally {
     root.unmount()
