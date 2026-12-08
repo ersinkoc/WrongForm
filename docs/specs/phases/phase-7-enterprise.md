@@ -265,6 +265,13 @@ core.legal_holds (
 - Dosyalar: gelen kutusu sorgu kataloğu, kaydedilmiş görünümler, dışa aktarma seçimi ve PostgreSQL bütünleşme testi
 - Kabul kriterleri: Anahtar yeni yayında açık olsa bile eski hassas değer sorgulanamaz veya hücreye eklenemez. Türetilmiş hassas e-posta toplu sonuçta görünmez. Genel kolon ve filtreler çalışır.
 
+### P7-T06h — Hassas yanıtın değer düzenleyicisinde erişimi doğrula
+- [x] Durum
+- Bağımlılık: P7-T06e
+- Referans: §2.3, 07 API ve ADR 0814
+- Dosyalar: yanıt değer düzenleme uçları, ekip görevi düzenleme ve yönetim yanıt ayrıntısı
+- Kabul kriterleri: Hassas alanlı yanıtın değer düzenleyicisi ve seçenekleri ek izin ister. İzin kaldırıldığında güncelleme reddedilir. Metadata düzenleme ve olağan yanıt düzenleme çalışır. Korumalı saklama satırının yazımı geçiş tamamlanana kadar güvenli biçimde reddedilir.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06

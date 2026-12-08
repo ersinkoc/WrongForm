@@ -140,9 +140,11 @@ function SubmissionContent({ id, linkedNote, linkedTask, editableStatuses, canCo
   const { value: detail, etag } = resource.value
   const ai = detail.publication.schema.settings.ai
   const showAnalysis = canAnalyze && Boolean(ai?.summarize || ai?.classify || ai?.extract?.length)
+  const canEditValues = editableStatuses !== undefined && !detail.sensitiveValuesHidden
   const notifications = detail.publication.schema.settings.notifications
   const showNotifications = notifications?.respondentReceipt?.enabled === true || (notifications?.team?.recipients.length ?? 0) > 0
-  return <Tabs.Root value={tab === 'analysis' && !showAnalysis ? 'answers' : tab} onValueChange={next => {
+  const activeTab = (tab === 'analysis' && !showAnalysis) || (tab === 'edit-values' && !canEditValues) ? 'answers' : tab
+  return <Tabs.Root value={activeTab} onValueChange={next => {
     if (next !== 'edit-values') setReview(undefined)
     setTab(next)
   }} className="min-w-0 px-5 pb-5 sm:px-7">
@@ -155,7 +157,7 @@ function SubmissionContent({ id, linkedNote, linkedTask, editableStatuses, canCo
         {canManageWorkflows && <Tabs.Trigger value="workflows">{t('workflows.responseWorkflows')}</Tabs.Trigger>}
         <Tabs.Trigger value="work-items">{t('workflows.myTasks')}</Tabs.Trigger>
         <Tabs.Trigger value="events">{t('inbox.timeline')}</Tabs.Trigger>
-        {editableStatuses && <Tabs.Trigger ref={editorTab} value="edit-values">{t('inbox.editResponseValues')}</Tabs.Trigger>}
+        {canEditValues && <Tabs.Trigger ref={editorTab} value="edit-values">{t('inbox.editResponseValues')}</Tabs.Trigger>}
         {editableStatuses && <Tabs.Trigger value="metadata">{t('inbox.responseMetadata')}</Tabs.Trigger>}
         {showNotifications && <Tabs.Trigger value="notifications">{t('inbox.notifications')}</Tabs.Trigger>}
       </Tabs.List>
@@ -166,7 +168,7 @@ function SubmissionContent({ id, linkedNote, linkedTask, editableStatuses, canCo
     <Tabs.Content value="answers"><SnapshotAnswers detail={detail} /></Tabs.Content>
     <Tabs.Content value="files"><Attachments files={detail.files} /></Tabs.Content>
     {showAnalysis && etag && <Tabs.Content value="analysis"><AiPanel key={etag} detail={detail} etag={etag} onReload={reload}
-      {...(editableStatuses && { onReview: (selection: ExtractionReview) => {
+      {...(canEditValues && { onReview: (selection: ExtractionReview) => {
         setReview(selection)
         setTab('edit-values')
         editorTab.current?.focus()
@@ -178,7 +180,7 @@ function SubmissionContent({ id, linkedNote, linkedTask, editableStatuses, canCo
       {canComment && <ResponseNote id={id} onAdded={() => { onNoteAdded(); reload() }} />}
       <Timeline detail={detail} linkedNote={linkedNote} />
     </Tabs.Content>
-    {editableStatuses && <Tabs.Content value="edit-values"><ResponseValues id={id} {...(review && { review })} onSaved={() => {
+    {canEditValues && <Tabs.Content value="edit-values"><ResponseValues id={id} {...(review && { review })} onSaved={() => {
       setReview(undefined)
       setTab('answers')
       onValuesSaved()

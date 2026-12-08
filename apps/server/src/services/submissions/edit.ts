@@ -12,7 +12,7 @@ import type { FormScope } from '../forms/form-access.js'
 import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
 import { correctionFields } from './corrections.js'
 import { prepareSubmissionEditOptions, resolveSubmissionEditOptions } from './edit-options.js'
-import { buildSubmissionEditContext, readSubmissionEditScope, validateSubmissionEdit } from './edit-scope.js'
+import { buildSubmissionEditContext, readManagedSubmissionEditScope, validateSubmissionEdit } from './edit-scope.js'
 import {
   submissionMetadataColumns, submissionTag, validateSubmissionAssignee, validateSubmissionStatus, versionedSubmissionMetadataRow, writeSubmissionChanges,
 } from './metadata.js'
@@ -55,16 +55,16 @@ export function createSubmissionMetadataRoute(kernel: Pick<WrongformKernel, 'eve
     const id = submissionIdSchema.parse(params.id)
     const values = input.values
     const prepared = values && await withScope(async (tx, scope) => {
-      const { formId, current } = await loadEditable(tx, scope, id, false)
+      const { formId, workspaceId, current } = await loadEditable(tx, scope, id, false)
       checkRevision(request, submissionTag(current))
-      return { ...await readSubmissionEditScope(tx, scope.tenantId, formId, id, kernel), actor: scope.actor }
+      return { ...await readManagedSubmissionEditScope(tx, scope, { formId, workspaceId, id }, kernel), actor: scope.actor }
     })
     const edit = prepared && values ? await validateSubmissionEdit(validate, prepared, values, prepared.actor, request.signal) : undefined
     const result = await withScope(async (tx, scope) => {
       const { formId, workspaceId, versionId, current } = await loadEditable(tx, scope, id, true)
       checkRevision(request, submissionTag(current))
       if (prepared) {
-        const latest = await readSubmissionEditScope(tx, scope.tenantId, formId, id, kernel)
+        const latest = await readManagedSubmissionEditScope(tx, scope, { formId, workspaceId, id }, kernel, { audit: false })
         if (latest.stamp !== prepared.stamp) throw new WfError('conflict.stale', 'The response context has changed')
       }
       const changes: MetadataChange[] = []
@@ -102,7 +102,7 @@ export function createSubmissionEditContextRoute(kernel: Pick<WrongformKernel, '
       const { record, current } = await withScope(async (tx, scope) => {
         const { formId, workspaceId, current } = await loadEditable(tx, scope, id, false)
         requireFormPermission(scope, 'submissions:read', workspaceId)
-        return { record: await readSubmissionEditScope(tx, scope.tenantId, formId, id, kernel), current }
+        return { record: await readManagedSubmissionEditScope(tx, scope, { formId, workspaceId, id }, kernel), current }
       })
       const body = await buildSubmissionEditContext(record, kernel)
       const fields = [...correctionFields(record)].map(([key, label]) => ({ key, label }))
@@ -130,7 +130,7 @@ export function createSubmissionEditOptionsRoute(kernel: Pick<WrongformKernel, '
       const { formId, workspaceId, current } = await loadEditable(tx, scope, id, false)
       requireFormPermission(scope, 'submissions:read', workspaceId)
       checkRevision(request, submissionTag(current))
-      const record = await readSubmissionEditScope(tx, scope.tenantId, formId, id, kernel)
+      const record = await readManagedSubmissionEditScope(tx, scope, { formId, workspaceId, id }, kernel)
       const options = await prepareSubmissionEditOptions(tx, kernel.registries, record, input, signal)
       return { options, actor: scope.actor }
     })

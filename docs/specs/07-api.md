@@ -555,6 +555,8 @@ Gelen kutusunun yanıt ayrıntısındaki Yanıt ayarları sekmesi çalışma ala
 
 PATCH içindeki `values` üst düzey form alanlarını mevcut yanıtla birleştirir. Sunucu gönderinin yayın sürümüne göre doğrular. Başarıda metadata ve güncel `ETag` döner. Alan değişiklikleri geçmişe yazılır. Hassas alanların önceki ve sonraki değerleri maskelenir. Bkz. [ADR 0453](../adr/0453-admin-response-value-edit.md).
 
+Özgün yayın hassas alan içeriyorsa yönetim düzenleme bağlamı, düzenleme seçenekleri, `values` yaması ve ekip görevinden değer değiştirme ayrıca `submissions:read_sensitive` ister. İzin güncel çalışma alanında denetlenir. Durum, atama ve etiketler mevcut metadata yoluyla düzenlenir. Bkz. [ADR 0814](../adr/0814-protected-response-edit-access.md).
+
 Yanıt notu düz metin kabul eder. Başındaki ve sonundaki boşluklar temizlendikten sonra metin 1 ile 4.000 karakter arasındadır. Yorum izni olan ekip üyesi Geçmiş sekmesinden not ekler. Not, yetkili yanıt okuyucularının zaman çizelgesinde gösterilir. Bkz. [ADR 0452](../adr/0452-response-notes.md).
 
 `GET /api/v1/submissions/:id/notes/mentions?q=` yalnız yanıtı okuyup yorumlayabilen üyenin seçebileceği etkin yanıt okuyucularını listeler. Not gövdesindeki isteğe bağlı `mentionUserIds` en fazla on üyeyi seçer. Geçersiz hedef notla birlikte reddedilir. Uygulama bildirimi `note_mentioned` türüyle form, yanıt ve not kimliği taşır. Bildirim bağlantısı yanıtın Geçmiş sekmesini açar. Bkz. [ADR 0783](../adr/0783-response-note-mentions.md).

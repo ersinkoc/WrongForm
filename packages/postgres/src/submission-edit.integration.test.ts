@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createOpaqueToken, createRateLimiter, digestOpaqueToken, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createRespondentEditRoutes, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionEditContextRoute, createSubmissionMetadataRoute,
+import { createHttpApp, createRespondentEditRoutes, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute,
   identifyAccessLink, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -44,6 +44,11 @@ runInPostgres('revalidates edited values against their original publication and 
       VALUES ($1,$2,$3,$4,1,$5,$6,'{"original":"Before","secret":"private before","locked":"Original lock"}','{"locale":"en"}')`,
     [id, tenantId, formId, oldVersion, started.session.id, started.link.id])
     await pool.query("UPDATE core.roles SET permissions = ARRAY['submissions:read','submissions:edit'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+    const changeSensitivePermission = async (allowed: boolean) => pool.query(`
+      UPDATE core.roles SET permissions = CASE WHEN $3::boolean THEN array_append(permissions, 'submissions:read_sensitive')
+        ELSE array_remove(permissions, 'submissions:read_sensitive') END
+      WHERE tenant_id = $1 AND id = $2
+    `, [tenantId, roleId, allowed])
     await pool.query(`INSERT INTO core.plugin_installations (plugin_id,version,trust,manifest,status,candidate_digest)
       VALUES ($1,'0.1.0','core','{}','installed','edit-fixture')`, [plugin])
     await pool.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenantId, plugin])
@@ -56,11 +61,13 @@ runInPostgres('revalidates edited values against their original publication and 
       const paramsSchema = v.strictObject({ candidate: v.string(), proof: v.literal('Original lock'), region: v.literal('TR') })
       const checked: { candidate: string; actor: unknown }[] = []
       let probeForWriteLock = true
+      let revokeSensitivePermissionDuringValidation = false
       const validator = {
         name: 'eligible', paramsSchema, timeoutMs: 1000, cacheTtlSeconds: 0,
         async run({ candidate }: v.infer<typeof paramsSchema>) {
           checked.push({ candidate, actor: kernel.requests.require().actor })
           if (probeForWriteLock) await pool.query('SELECT id FROM core.submissions WHERE id = $1 FOR UPDATE NOWAIT', [id])
+          if (revokeSensitivePermissionDuringValidation) await changeSensitivePermission(false)
           return { valid: candidate !== 'Declined' }
         },
       }
@@ -71,19 +78,42 @@ runInPostgres('revalidates edited values against their original publication and 
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
         routes: [createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database), createSubmissionEditContextRoute(kernel),
+          createSubmissionEditOptionsRoute(kernel),
           ...createRespondentEditRoutes(database, kernel)] })
       const path = `https://forms.example.test/api/v1/submissions/${id}`
       const read = () => app.fetch(new Request(path, { headers: { cookie } }))
+      const readContext = () => app.fetch(new Request(path + '/edit-context', { headers: { cookie } }))
       const patch = (tag: string, values: object, status = 'in_review') => app.fetch(new Request(path, {
         method: 'PATCH', headers: { 'content-type': 'application/json', 'if-match': tag, cookie, 'x-wf-csrf': csrfToken },
         body: JSON.stringify({ values, status }),
       }))
-      const tag = (await read()).headers.get('etag') ?? expect.unreachable('Missing fixture revision')
-      const context = await app.fetch(new Request(path + '/edit-context', { headers: { cookie } }))
+      const firstTag = (await read()).headers.get('etag') ?? expect.unreachable('Missing fixture revision')
+      expect((await readContext()).status).toBe(403)
+      expect((await patch(firstTag, { original: 'Denied' })).status).toBe(403)
+      const choices = await app.fetch(new Request(path + '/edit-options', {
+        method: 'POST', headers: { 'content-type': 'application/json', 'if-match': firstTag, cookie, 'x-wf-csrf': csrfToken },
+        body: JSON.stringify({ path: ['original'], q: '', values: {} }),
+      }))
+      expect(choices.status).toBe(403)
+      const metadata = await app.fetch(new Request(path, {
+        method: 'PATCH', headers: { 'content-type': 'application/json', 'if-match': firstTag, cookie, 'x-wf-csrf': csrfToken },
+        body: JSON.stringify({ tags: ['triaged'] }),
+      }))
+      expect(metadata.status).toBe(200)
+      const tag = metadata.headers.get('etag') ?? expect.unreachable('Missing metadata revision')
+      await changeSensitivePermission(true)
+      const context = await readContext()
       expect(context.status).toBe(200)
       expect(context.headers.get('etag')).toBe(tag)
       expect(await context.json()).toMatchObject({ form: { id: formId, versionId: oldVersion }, lockedKeys: ['locked'],
         session: { locale: 'en', nowAnchor: '2026-03-16T12:15:00.000Z' }, values: { original: 'Before' } })
+      await expect(pool.query(`
+        SELECT data FROM core.audit_log WHERE tenant_id = $1 AND subject_id = $2 AND action = 'submission.sensitive_read'
+      `, [tenantId, id])).resolves.toEqual([{ data: {} }])
+      revokeSensitivePermissionDuringValidation = true
+      expect((await patch(tag, { original: 'Permission changed' })).status).toBe(403)
+      revokeSensitivePermissionDuringValidation = false
+      await changeSensitivePermission(true)
       expect((await patch(tag, { original: null })).status).toBe(422)
       expect(await (await read()).json()).toMatchObject({ status: 'new', values: { original: 'Before' } })
       const update = await patch(tag, { original: '  After  ', secret: 'private after', locked: 'client overwrite', hidden: 'client hidden',
@@ -161,6 +191,9 @@ runInPostgres('revalidates edited values against their original publication and 
       expect((await app.fetch(new Request(editPath))).status).toBe(401)
       expect((await save({ values: { original: 'Expired' } })).status).toBe(401)
       expect((await validate(remote)).status).toBe(401)
+      await pool.query('UPDATE core.submissions SET encrypted_values = $3::bytea, key_version = 1 WHERE tenant_id = $1 AND id = $2',
+        [tenantId, id, new Uint8Array([5, 6, 7])])
+      expect((await readContext()).status).toBe(409)
     } finally { await realKernel.stop() }
   })
 })

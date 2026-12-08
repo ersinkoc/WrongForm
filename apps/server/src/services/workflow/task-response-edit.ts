@@ -4,7 +4,7 @@ import { requireFormPermission } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { correctionFields } from '../submissions/corrections.js'
 import { loadEditable } from '../submissions/edit.js'
-import { readSubmissionEditScope, validateSubmissionEdit } from '../submissions/edit-scope.js'
+import { readManagedSubmissionEditScope, validateSubmissionEdit } from '../submissions/edit-scope.js'
 import type { EditScope } from '../submissions/edit-scope.js'
 import { submissionTag, writeSubmissionChanges } from '../submissions/metadata.js'
 import type { SubmissionValueEdit } from '../submissions/metadata.js'
@@ -34,7 +34,7 @@ export function createWorkflowResponseEdits(kernel: Pick<WrongformKernel, 'reque
       requireFormPermission(scope, 'submissions:edit', response.workspaceId)
       const { current } = await loadEditable(tx, scope, response.id, false)
       checkRevision(request, submissionTag(current))
-      const record = await readSubmissionEditScope(tx, scope.tenantId, response.formId, response.id, kernel)
+      const record = await readManagedSubmissionEditScope(tx, scope, response, kernel)
       const available = correctionFields(record)
       const allowed = new Set(configured.filter(key => available.has(key)))
       checkFields(keys, allowed)
@@ -49,7 +49,7 @@ export function createWorkflowResponseEdits(kernel: Pick<WrongformKernel, 'reque
       edit: SubmissionValueEdit | undefined, request: Request): Promise<WorkflowResponse> {
       const { current } = await loadEditable(tx, scope, response.id, true)
       checkRevision(request, submissionTag(current))
-      const latest = await readSubmissionEditScope(tx, scope.tenantId, response.formId, response.id, kernel)
+      const latest = await readManagedSubmissionEditScope(tx, scope, response, kernel, { audit: false })
       if (latest.stamp !== prepared.record.stamp) throw new WfError('conflict.stale', 'The response context has changed')
       if (!edit) return response
       await writeSubmissionChanges(tx, scope, response.formId, current, [], edit)
