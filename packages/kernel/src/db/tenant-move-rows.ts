@@ -24,7 +24,7 @@ async function readRowLayout(sql: SqlExecutor, table: string) {
 }
 
 export function tenantMoveTargetConflict(table: string): WfError {
-  return new WfError('db.tenant_move_target_data_conflict', `The target ${table} differs from the selected tenant snapshot`)
+  return new WfError('db.tenant_move_target_data_conflict', `The target ${table} differs from the selected tenant snapshot`, { table })
 }
 
 export async function verifyTenantMoveIndex(target: SqlExecutor, tenantId: string, table: string, index: string, columns: string) {

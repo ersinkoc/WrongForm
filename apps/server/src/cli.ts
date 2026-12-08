@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { stdin, stdout } from 'node:process'
 import { CLIError, CLIImplementation } from '@oxog/cli'
 import { v } from '@oxog/vld'
-import { copyTenantArchives, copyTenantCollaboration, copyTenantDatasets, copyTenantDigitization, copyTenantEvents, copyTenantFiles, copyTenantForms, copyTenantPluginStorage, copyTenantRecipientState, copyTenantResponses, copyTenantRetention, copyTenantScripts, copyTenantWebhooks, copyTenantWorkflows, createDatabasePools, createFirstPlatformAdmin, databaseTargetRefSchema, inspectTenantDatabaseTarget, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, preflightTenantDatabaseMove, readLockedPluginInstallations, reserveTenantDatabaseTarget, ResponseKeyRing, runCoreMigrations, tenantIdSchema, TenantResponseKeyStore, WfError, withDedicatedDatabaseTarget } from '@wrongform/kernel'
+import { copyTenantArchives, copyTenantCollaboration, copyTenantDatasets, copyTenantDigitization, copyTenantEvents, copyTenantFiles, copyTenantForms, copyTenantPluginStorage, copyTenantRecipientState, copyTenantResponses, copyTenantRetention, copyTenantScripts, copyTenantWebhooks, copyTenantWorkflows, createDatabasePools, createFirstPlatformAdmin, databaseTargetRefSchema, inspectTenantDatabaseTarget, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, preflightTenantDatabaseMove, readLockedPluginInstallations, reserveTenantDatabaseTarget, ResponseKeyRing, runCoreMigrations, tenantIdSchema, TenantResponseKeyStore, verifyTenantDatabaseCopy, WfError, withDedicatedDatabaseTarget } from '@wrongform/kernel'
 import type { DatabaseDriver, DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
 import { pluginInstallationsPage } from './api/schemas/platform-plugins.js'
 import { exportAuditProof } from './cli/audit-export.js'
@@ -719,13 +719,14 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
     ['copy-archives', 'Copy one tenant’s document, export and privacy records during an offline maintenance window', copyTenantArchives],
     ['copy-digitization', 'Copy one tenant’s digitization jobs and page references during an offline maintenance window', copyTenantDigitization],
     ['copy-recipient-state', 'Copy one tenant’s threads, notifications and digests during an offline maintenance window', copyTenantRecipientState],
+    ['verify-copy', 'Verify all of one tenant’s copied records during an offline maintenance window', verifyTenantDatabaseCopy],
   ] as const) {
     tenantDatabase.addCommand(command)
       .describe(description)
       .option('--config-file <path>', 'Configuration file used by the running installation', { required: true })
       .option('--tenant <id>', 'Tenant ID', { required: true })
       .option('--target <ref>', 'Dedicated database target', { required: true })
-      .option('--offline', 'Confirm all source writers are stopped')
+      .option('--offline', command === 'verify-copy' ? 'Confirm source and target writers are stopped' : 'Confirm all source writers are stopped')
       .action(async ({ options }) => {
         const parsed = tenantDatabaseCopyOptions.safeParse(options)
         if (!parsed.success) throw new CLIError('A configuration file, tenant ID, target and --offline are required', 'INVALID_OPTIONS')
@@ -734,7 +735,11 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
           const result = await withTenantDatabaseConfig<Awaited<ReturnType<typeof handle>>>(driver, file, (primary, config) =>
             handle(primary, tenant, target, config.databaseTargets, driver))
           stdout.write(`${JSON.stringify(result)}\n`)
-        } catch (error) { throw installationFailure(`Tenant database ${command} failed`, error) }
+        } catch (error) {
+          const table = error instanceof WfError ? error.details?.table : undefined
+          const relation = typeof table === 'string' ? ` at ${JSON.stringify(table)}` : ''
+          throw installationFailure(`Tenant database ${command} failed${relation}`, error)
+        }
       })
   }
 

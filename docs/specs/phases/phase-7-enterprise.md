@@ -1882,6 +1882,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Yükseltme eski hesap ilişkilerini ve normal yazım denetimini korur. Kopya yalnız ayrılmış hedefe doğru kuruluşun kimlik başvurularını, AI sohbetlerini, bildirimlerini, iş akışı e-posta özet ve öğelerini yazar. Hedefte kullanıcı hesabı oluşturulmaz. Uygulama rolü bir hazırlık başvurusunu hesap olarak kullanamaz. Çakışma tüm kopyayı geri alır ve tekrar aynı satırları doğrular.
 - PostgreSQL provası beş hedef tablosunu doğruladı. Normal uygulama yazımı, geçmiş ilişkiler ve hesap erişimi regresyon sınamalarından geçti. `pnpm verify --maxWorkers=2` 2.874 testle geçti.
 
+### P7-T13v — Hazırlanan veritabanındaki bütün kuruluş kayıtlarını doğrula
+- [x] Durum
+- Bağımlılık: P7-T13g, P7-T13s, P7-T13t, P7-T13u
+- Referans: §2.7, `03 §9.1`, ADR 0992
+- Dosyalar: çekirdek salt okunur doğrulama, kurulum CLI'ı ve PostgreSQL sınaması
+- Kabul kriterleri: Yalnız hazırlanmış ve doğrulanmış hedefte, aynı migration kayıtlarıyla salt okunur anlık görüntüler karşılaştırılır. Bütün çekirdek ve eklenti kuruluş tabloları sınırlı sayfalarda denetlenir. Çıktı satır sayılarını gösterir. Okunamayan tablo, eksik satır, aynı sayıda değişik içerik ve hedefte başka kuruluş verisi başarısız olur. Hazırlanmış hedefin kimlik başvuruları hesap bağlantısı olmadan karşılaştırılır.
+- PostgreSQL provası 67 çekirdek ve iki eklenti tablosunu eşleştirdi. Okunamayan tablo, eksik veya değişik satır ve yabancı kuruluş verisi doğru tablo adıyla bildirildi. `pnpm verify --maxWorkers=2` 2.880 testle geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

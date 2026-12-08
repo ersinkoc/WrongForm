@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { newId } from '../ids.js'
 import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor } from './pools.js'
-import { copyTenantArchives, copyTenantDigitization, copyTenantPluginStorage, copyTenantRecipientState, inspectTenantDatabaseTarget, preflightTenantDatabaseMove, reserveTenantDatabaseTarget } from './routing.js'
+import { copyTenantArchives, copyTenantDigitization, copyTenantPluginStorage, copyTenantRecipientState, inspectTenantDatabaseTarget, preflightTenantDatabaseMove, reserveTenantDatabaseTarget, verifyTenantDatabaseCopy } from './routing.js'
 
 const tenantId = newId('tnt')
 
@@ -21,8 +21,10 @@ function fixture(row: { db_target: unknown } | null = { db_target: 'dedicated:te
   ledgers = { primary: [coreMigration, pluginMigration], dedicated: [pluginMigration, coreMigration] }, pluginStorage = false) {
   let locked: string | undefined
   let owner: { tenant_id: unknown; target_ref: unknown } | undefined
+  const statements: { database: string; statement: string }[] = []
   function transaction(database: string): SqlExecutor {
     return { async query(statement, parameters) {
+      statements.push({ database, statement })
       if (statement.includes('SELECT db_target')) return row ? [row] : []
       if (statement.includes('to_regclass')) return [{ present: prepared }]
       if (statement.includes('INSERT INTO core.dedicated_database_owner')) {
@@ -35,6 +37,7 @@ function fixture(row: { db_target: unknown } | null = { db_target: 'dedicated:te
         return [{ schema: 'core', name: 'forms', tenantPolicy: true, foreignKeys: [] }]
       }
       if (statement.includes('AS foreign')) return [{ foreign: false }]
+      if (statement.includes('AS readable')) return [{ readable: true }]
       if (statement.includes('AS "lastKey"')) return [{ payload: '[]', lastKey: null, size: 0 }]
       if (statement.includes('SELECT count(*)::text')) return [{ count: '0' }]
       if (statement.includes('pg_try_advisory_xact_lock')) return [{ matches: locked === database }]
@@ -63,7 +66,7 @@ function fixture(row: { db_target: unknown } | null = { db_target: 'dedicated:te
     }
     return pool
   })
-  return { primary, driver, closed }
+  return { primary, driver, closed, statements }
 }
 
 test('validates the tenant and its stored target before opening any dedicated pools', async () => {
@@ -216,4 +219,21 @@ test.each([
   const { primary, driver } = fixture({ db_target: 'shared' }, true)
   await reserveTenantDatabaseTarget(primary, tenantId, 'tenant-a', targets, driver)
   await expect(copy(primary, tenantId, 'tenant-a', targets, driver)).resolves.toEqual({ tenantId, reference: 'tenant-a', tables })
+})
+
+test('verifies a reserved copy using read-only snapshots and reports no row contents', async () => {
+  const targets = { 'tenant-a': connection('dedicated') }
+  const { primary, driver, statements } = fixture({ db_target: 'shared' }, true)
+  await expect(verifyTenantDatabaseCopy(primary, '', 'tenant-a', targets, driver)).rejects.toMatchObject({ code: 'validation.tenant_id' })
+  await expect(verifyTenantDatabaseCopy(primary, tenantId, 'tenant-a', targets, driver)).rejects.toMatchObject({ code: 'db.tenant_target_unreserved' })
+  await reserveTenantDatabaseTarget(primary, tenantId, 'tenant-a', targets, driver)
+  statements.length = 0
+  await expect(verifyTenantDatabaseCopy(primary, tenantId, 'tenant-a', targets, driver)).resolves.toEqual({
+    tenantId, reference: 'tenant-a', tables: { 'core.forms': 0 },
+  })
+  expect(statements.filter(({ statement }) => statement.startsWith('SET TRANSACTION'))).toEqual([
+    { database: 'primary', statement: 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY' },
+    { database: 'dedicated', statement: 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY' },
+  ])
+  expect(statements.some(({ statement }) => /^(?:INSERT|UPDATE|DELETE)/u.test(statement))).toBe(false)
 })

@@ -1105,6 +1105,54 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       for (const table of Object.keys(recipientTables)) {
         expect(await dedicatedInstaller.query(`SELECT 1 FROM core.${table} WHERE tenant_id <> $1`, [winner])).toEqual([])
       }
+
+      await dedicatedInstaller.query("DELETE FROM core.workflow_run_inputs WHERE tenant_id = $1 AND run_id = 'move-run' AND input_key = 'later'", [winner])
+      await dedicatedInstaller.query('DELETE FROM core.legal_holds WHERE tenant_id = $1 AND id = $2', [winner, newHold])
+      const onlineVerification = await targetCommand('verify-copy', winner, 'tenant-a')
+      expect(onlineVerification.code).not.toBe(0)
+      expect(onlineVerification.stderr).toContain('--offline')
+      const verifyCopy = () => targetCommand('verify-copy', winner, 'tenant-a', '--offline')
+      const missingForm = await verifyCopy()
+      expect(missingForm.code).not.toBe(0)
+      expect(missingForm.stderr).toContain('"core.access_links"')
+      const restagedForms = await copyForms()
+      expect(restagedForms.code, restagedForms.stderr).toBe(0)
+      const unreadablePlugin = await verifyCopy()
+      expect(unreadablePlugin.code).not.toBe(0)
+      expect(unreadablePlugin.stderr).toContain('"plugin_antiabuse.move_fixture" (db.tenant_move_relation_unreadable)')
+      const readPlugin = 'GRANT SELECT ON plugin_antiabuse.move_fixture TO wrongform_platform'
+      await Promise.all([installer.query(readPlugin), dedicatedInstaller.query(readPlugin)])
+      const missingPluginRow = await verifyCopy()
+      expect(missingPluginRow.code).not.toBe(0)
+      expect(missingPluginRow.stderr).toContain('"plugin_antiabuse.move_fixture"')
+      expect(missingPluginRow.stderr).toContain('db.tenant_move_target_data_conflict')
+      expect(missingPluginRow.stderr).not.toContain('inventory-row-must-stay-private')
+
+      await dedicatedInstaller.query('CREATE TABLE plugin_antiabuse.move_fixture_default PARTITION OF plugin_antiabuse.move_fixture DEFAULT')
+      await dedicatedInstaller.query('INSERT INTO plugin_antiabuse.move_fixture VALUES ($1, $2)', [winner, 'inventory-row-must-stay-private'])
+      const verified = await verifyCopy()
+      expect(verified.code, verified.stderr).toBe(0)
+      expect(JSON.parse(verified.stdout)).toMatchObject({ tenantId: winner, reference: 'tenant-a', tables: {
+        'core.submissions': 102, 'core.workspaces': 102, 'core.tenant_user_references': 2, 'core.ai_threads': 1,
+        'core.file_key_references': 2, 'core.templates': 1, 'plugin_antiabuse.move_fixture': 1,
+      } })
+      const report = JSON.parse(verified.stdout) as { tables: Record<string, number> }
+      const listed = JSON.parse(inventory.stdout) as { inventory: { source: Array<{ schema: string; name: string; scope: string }> } }
+      expect(Object.keys(report.tables)).toEqual(listed.inventory.source.filter(relation => relation.scope === 'tenant')
+        .map(({ schema, name }) => `${schema}.${name}`))
+
+      await dedicatedInstaller.query("UPDATE plugin_antiabuse.move_fixture SET content = 'different private value' WHERE tenant_id = $1", [winner])
+      const modified = await verifyCopy()
+      expect(modified.code).not.toBe(0)
+      expect(modified.stderr).toContain('"plugin_antiabuse.move_fixture"')
+      expect(modified.stderr).not.toContain('different private value')
+      await dedicatedInstaller.query('UPDATE plugin_antiabuse.move_fixture SET content = $2 WHERE tenant_id = $1', [winner, 'inventory-row-must-stay-private'])
+      await dedicatedInstaller.query('INSERT INTO plugin_antiabuse.move_fixture VALUES ($1, $2)', [other, 'Other organization'])
+      const foreignVerification = await verifyCopy()
+      expect(foreignVerification.code).not.toBe(0)
+      expect(foreignVerification.stderr).toContain('"plugin_antiabuse.move_fixture"')
+      await dedicatedInstaller.query('DELETE FROM plugin_antiabuse.move_fixture WHERE tenant_id = $1', [other])
+      expect((await verifyCopy()).stdout).toBe(verified.stdout)
     } finally { await primary.close() }
   } finally {
     await Promise.all([installer.close(), dedicatedInstaller.close(), rm(directory, { recursive: true, force: true })])

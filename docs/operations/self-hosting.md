@@ -115,4 +115,6 @@ Define the separate PostgreSQL database in `databaseTargets`. Run `wrongform ten
 
 Stop source writers and pass `--offline` to copy a supported group. Run `copy-plugin-storage`, `copy-forms`, `copy-responses`, `copy-workflows`, `copy-events`, `copy-webhooks`, `copy-datasets`, `copy-scripts`, `copy-collaboration`, `copy-retention`, `copy-files`, `copy-archives`, `copy-digitization`, and `copy-recipient-state` in that order. Each command reports verified row counts. Repeating a copy with the same snapshot verifies the existing rows, while a conflict rolls back that copy.
 
+Keep writers stopped on both databases and run `wrongform tenant-database verify-copy --offline` with the same configuration, tenant, and target options. It compares all organization records, including installed plugin tables, and reports a verified row count for each table. Custom plugin tables require read access for the installation's platform database role. If verification encounters an unreadable table, it reports its name and stops.
+
 The primary database remains authoritative during staging. Live routing and cutover are tracked in Phase 7. [Installation CLI reference](../../docs/specs/01-architecture.md) · [Phase 7 plan](../../docs/specs/phases/phase-7-enterprise.md)

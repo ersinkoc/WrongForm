@@ -20,6 +20,7 @@ import { copyRecipientState } from './tenant-move-recipients.js'
 import { copyResponseContent } from './tenant-move-responses.js'
 import { copyRetentionHistory } from './tenant-move-retention.js'
 import { copyScriptContent } from './tenant-move-scripts.js'
+import { verifyTenantMoveRows } from './tenant-move-verify.js'
 import { copyWorkflowContent } from './tenant-move-workflows.js'
 import { tenantIdSchema } from './tenant.js'
 
@@ -288,6 +289,26 @@ export async function copyTenantRecipientState(primary: DatabasePools, tenantId:
   targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
   return withTenantMoveCopy(primary, tenantId, reference, targets, driver, async ({ source, targetAuthority }) =>
     ({ tenantId, reference, tables: await copyRecipientState(source, targetAuthority, tenantId) }))
+}
+
+export async function verifyTenantDatabaseCopy(primary: DatabasePools, tenantId: string, reference: string,
+  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
+  if (!tenantIdSchema.safeParse(tenantId).success) throw new WfError('validation.tenant_id', 'Invalid tenant ID')
+  return withDedicatedDatabaseTarget(primary, reference, targets, driver, (_installation, database) =>
+    primary.withPlatform('tenancy', async source => {
+      await source.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+      await requireSharedTenant(source, tenantId)
+      const sourceLedger = await readMigrationLedger(source)
+      const inventory = await readTenantMoveInventory(source)
+      return database.withPlatform('tenancy', async target => {
+        await target.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+        await requireDedicatedDatabaseOwnerTable(target)
+        await requireDedicatedDatabaseOwner(target, tenantId, reference)
+        compareMigrationLedgers(sourceLedger, await readMigrationLedger(target))
+        compareTenantMoveInventories(inventory, await readTenantMoveInventory(target))
+        return { tenantId, reference, tables: await verifyTenantMoveRows(source, target, tenantId, inventory) }
+      })
+    }))
 }
 
 export async function withDedicatedDatabaseTarget<T>(primary: DatabasePools, reference: string,
