@@ -365,6 +365,13 @@ core.legal_holds (
 - Dosyalar: katılımcı düzenleme uçları, sunucunun yanıt deposu bağlantısı ve PostgreSQL testi
 - Kabul kriterleri: Yalnız geçerli düzenleme kanıtı orijinal yanıtı açar. Açma olayı değersiz denetim izi üretir. Süresi bitmiş kanıt ve eski revizyon yazamaz. Hassas düzenleme aynı işlemde şifreli saklanır ve zaman çizelgesi değeri maskeler.
 
+### P7-T06k — Düzeltme taleplerinde yalnız yayın bağlamını oku
+- [x] Durum
+- Bağımlılık: P7-T06i
+- Referans: §2.3, 07 API, ADR 0827
+- Dosyalar: katılımcı düzeltme alan seçimi, iş akışı inceleme hazırlığı ve PostgreSQL testi
+- Kabul kriterleri: Yönetim ve iş akışı doğrulanmış alıcıya düzeltme isterken yalnız özgün yayındaki düzenlenebilir alanları okur. Şifreli değer veya anahtar yüklenmez. Korumalı yanıt için alan kapsamı ve ETag denetimi sürer.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06

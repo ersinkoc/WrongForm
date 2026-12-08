@@ -16,12 +16,14 @@ import { publishedValidationScope } from './submission-scope.js'
 import type { createSubmissionValueValidation } from './submission-validation.js'
 import { submissionValueChanges } from './value-changes.js'
 
-const storedEdit = v.strictObject({
-  values: rawRespondentValuesSchema, title: v.string(), versionId: v.string(), version: v.number().int().positive(), schema: v.unknown(),
+const storedPublication = v.strictObject({
+  title: v.string(), versionId: v.string(), version: v.number().int().positive(), schema: v.unknown(),
   pluginLock: v.record(v.string()), sessionId: v.string(), linkId: v.string(), kind: accessLinkKindSchema, locale: v.string().nullable(),
   nowAnchor: v.date(), expiresAt: v.date(), initialValues: rawRespondentValuesSchema, lockedKeys: v.array(v.string()),
   linkContext: respondentLinkContextSchema, verified: respondentVerifiedSchema, verifiedRecipient: v.boolean(),
-  encryptedValues: v.instanceof(Uint8Array).nullable(), keyVersion: v.number().int().positive().nullable(),
+})
+const storedEdit = storedPublication.extend({
+  values: rawRespondentValuesSchema, encryptedValues: v.instanceof(Uint8Array).nullable(), keyVersion: v.number().int().positive().nullable(),
 })
 
 type Reader = Pick<ReturnType<typeof createProtectedResponseValues>, 'open'>
@@ -30,17 +32,16 @@ interface EditAccess {
   readonly authorize?: (schema: FormSchema, protectedStorage: boolean) => Promise<void>
 }
 
-export async function readSubmissionEditScope(tx: SqlExecutor, tenantId: string, formId: string, id: string,
-  kernel: Pick<WrongformKernel, 'isCurrentPlugin'>, access: EditAccess = {}) {
+async function selectPublication(tx: SqlExecutor, tenantId: string, formId: string, id: string, withValues: boolean) {
   const [record] = await tx.query(`
-    SELECT s."values", f.title, fv.id AS "versionId", fv.version, fv.schema, fv.plugin_lock AS "pluginLock",
+    SELECT ${withValues ? 's."values", s.encrypted_values AS "encryptedValues", s.key_version AS "keyVersion",' : ''}
+      f.title, fv.id AS "versionId", fv.version, fv.schema, fv.plugin_lock AS "pluginLock",
       COALESCE(rs.id, s.id) AS "sessionId", COALESCE(s.link_id, s.id) AS "linkId", COALESCE(l.kind, 'public') AS kind,
       COALESCE(rs.locale, s.meta->>'locale') AS locale, COALESCE(rs.now_anchor, s.created_at) AS "nowAnchor",
       COALESCE(rs.expires_at, s.created_at) AS "expiresAt", COALESCE(rs.initial_values, '{}'::jsonb) AS "initialValues",
       COALESCE(rs.locked_keys, '{}'::text[]) AS "lockedKeys", COALESCE(rs.link_context, '{"prefill":{},"url":{}}'::jsonb) AS "linkContext",
       COALESCE(rs.verified, '{}'::jsonb) AS verified,
-      s.verified_email_hash IS NOT NULL AND s.respondent_email IS NOT NULL AS "verifiedRecipient",
-      s.encrypted_values AS "encryptedValues", s.key_version AS "keyVersion"
+      s.verified_email_hash IS NOT NULL AND s.respondent_email IS NOT NULL AS "verifiedRecipient"
     FROM core.submissions s JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
     JOIN core.form_versions fv ON fv.tenant_id = s.tenant_id AND fv.form_id = s.form_id AND fv.id = s.form_version_id
     LEFT JOIN core.respondent_sessions rs ON rs.tenant_id = s.tenant_id AND rs.form_id = s.form_id AND rs.id = s.session_id
@@ -49,26 +50,43 @@ export async function readSubmissionEditScope(tx: SqlExecutor, tenantId: string,
     WHERE s.tenant_id = $1 AND s.form_id = $2 AND s.id = $3 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
   `, [tenantId, formId, id])
   if (!record) throw new WfError('submissions.not_found', 'The response was not found')
-  const row = storedEdit.parse(record)
+  return record
+}
+
+function respondentFromPublication(row: v.infer<typeof storedPublication>, tenantId: string, formId: string): StoredRespondent {
   const schema = migrateSchema(row.schema)
   if (!schema.success) throw new WfError('db.invalid_form_schema', 'The stored form schema is invalid')
-  const protectedStorage = row.encryptedValues !== null || row.keyVersion !== null
-  await access.authorize?.(schema.data, protectedStorage)
-  let originalValues = row.values
-  if (protectedStorage) {
-    if (!access.reader) throw new WfError('conflict.protected_response_edit', 'This protected response cannot be changed here')
-    originalValues = await access.reader.open(tx, { tenantId, submissionId: id }, schema.data, {
-      values: formValuesSchema.parse(row.values), encryptedValues: row.encryptedValues, keyVersion: row.keyVersion,
-    })
-  }
   const locale = row.locale && schema.data.settings.locales.includes(row.locale) ? row.locale : schema.data.settings.defaultLocale
   const verifiedValues = verifiedFieldValues(schema.data, row.verified)
-  const respondent: StoredRespondent = {
+  return {
     form: { id: formId, title: row.title, versionId: row.versionId, version: row.version, schema: schema.data, pluginLock: row.pluginLock },
     link: { tenantId, id: row.linkId, kind: row.kind },
     session: { id: row.sessionId, locale, nowAnchor: row.nowAnchor, expiresAt: row.expiresAt, linkContext: row.linkContext,
       initialValues: { ...row.initialValues, ...verifiedValues }, lockedKeys: [...new Set([...row.lockedKeys, ...Object.keys(verifiedValues)])] },
     verified: row.verified,
+  }
+}
+
+export async function readSubmissionCorrectionScope(tx: SqlExecutor, tenantId: string, formId: string, id: string,
+  kernel: Pick<WrongformKernel, 'isCurrentPlugin'>) {
+  const row = storedPublication.parse(await selectPublication(tx, tenantId, formId, id, false))
+  const { respondent } = await publishedValidationScope(tx, respondentFromPublication(row, tenantId, formId), kernel)
+  return { respondent }
+}
+
+export async function readSubmissionEditScope(tx: SqlExecutor, tenantId: string, formId: string, id: string,
+  kernel: Pick<WrongformKernel, 'isCurrentPlugin'>, access: EditAccess = {}) {
+  const row = storedEdit.parse(await selectPublication(tx, tenantId, formId, id, true))
+  const respondent = respondentFromPublication(row, tenantId, formId)
+  const schema = respondent.form.schema
+  const protectedStorage = row.encryptedValues !== null || row.keyVersion !== null
+  await access.authorize?.(schema, protectedStorage)
+  let originalValues = row.values
+  if (protectedStorage) {
+    if (!access.reader) throw new WfError('conflict.protected_response_edit', 'This protected response cannot be changed here')
+    originalValues = await access.reader.open(tx, { tenantId, submissionId: id }, schema, {
+      values: formValuesSchema.parse(row.values), encryptedValues: row.encryptedValues, keyVersion: row.keyVersion,
+    })
   }
   return { ...await publishedValidationScope(tx, respondent, kernel), originalValues, verifiedRecipient: row.verifiedRecipient, protectedStorage }
 }

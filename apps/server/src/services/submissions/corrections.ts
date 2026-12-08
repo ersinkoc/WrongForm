@@ -12,7 +12,7 @@ import { canonicalJsonHash } from '../canonical-json.js'
 import { allowedFormWorkspaces, withFormScope } from '../forms/form-access.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { checkRevision, ifMatch } from '../tenancy/record-revision.js'
-import { readSubmissionEditScope } from './edit-scope.js'
+import { readSubmissionCorrectionScope } from './edit-scope.js'
 import type { EditScope } from './edit-scope.js'
 import { submissionTag } from './metadata.js'
 import { setSubmissionQueryTimeout } from './query-compiler.js'
@@ -35,7 +35,7 @@ export const openCorrectionWorkflowReview = `EXISTS (
           AND i.input_key IN ('cancel', 'task:' || wt.token_id))
   )`
 
-export function correctionFields({ respondent }: EditScope) {
+export function correctionFields({ respondent }: Pick<EditScope, 'respondent'>) {
   const { schema } = respondent.form
   const locked = new Set(respondent.session.lockedKeys)
   const fields = new Map<string, Text>()
@@ -112,7 +112,7 @@ export function createSubmissionCorrectionRoute(kernel: Pick<WrongformKernel, 'e
         [submissionId, canonicalJsonHash(input)], submissionCorrectionReceiptSchema, async () => {
           checkRevision(request, submissionTag({ id: submissionId, revision }))
           if (!email.safeParse(recipient).success) throw new WfError('conflict.correction_recipient', 'This response has no verified email address')
-          const record = await readSubmissionEditScope(tx, tenantId, formId, submissionId, kernel)
+          const record = await readSubmissionCorrectionScope(tx, tenantId, formId, submissionId, kernel)
           const keys = correctionFields(record)
           if (keys.size === 0 || input.fieldKeys?.some(field => !keys.has(field))) {
             throw new WfError('validation.correction_fields', 'Choose editable fields from the original publication')

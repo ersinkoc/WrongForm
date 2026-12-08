@@ -154,6 +154,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates one private co
       await pool.query(`UPDATE core.submission_correction_requests SET created_at = now() - interval '8 days', expires_at = now() - interval '1 day'
         WHERE tenant_id = $1 AND id = $2`, [tenantId, selected])
       expect((await app.fetch(new Request(publicEdit + proof(selected)))).status).toBe(401)
+      // Correction setup must not access the sealed values, even when their key is unavailable.
+      await pool.query(`UPDATE core.submissions SET encrypted_values = decode('a1', 'hex'), key_version = 99
+        WHERE tenant_id = $1 AND id = $2`, [tenantId, id])
+      const protectedTag = await revision(id)
+      expect((await send(id, input, 'protected-stale', latest)).status).toBe(409)
+      expect((await send(id, { ...input, fieldKeys: ['new_field'] }, 'protected-invalid', protectedTag)).status).toBe(422)
+      const protectedRequest = await send(id, input, 'protected-correction', protectedTag)
+      expect(protectedRequest.status, await protectedRequest.clone().text()).toBe(201)
+      await expect(pool.query(`SELECT action FROM core.audit_log WHERE tenant_id = $1 AND subject_id = $2
+        AND action = 'submission.sensitive_read'`, [tenantId, id])).resolves.toEqual([])
     } finally { await kernel.stop() }
   })
 }, 25_000)

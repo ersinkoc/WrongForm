@@ -3,7 +3,7 @@ import { resolveText, WfError } from '@wrongform/kernel'
 import type { OutboxTransaction, WrongformKernel } from '@wrongform/kernel'
 import type { TaskSpec } from '@wrongform/workflow-engine'
 import { correctionFields, createSubmissionCorrectionWriter } from '../submissions/corrections.js'
-import { readSubmissionEditScope } from '../submissions/edit-scope.js'
+import { readSubmissionCorrectionScope } from '../submissions/edit-scope.js'
 import type { Assignment } from './effects.js'
 import type { WorkflowResponse } from './environment.js'
 import { workflowTaskDueAt } from './sla.js'
@@ -23,7 +23,7 @@ export function createWorkflowReviews(kernel: Pick<WrongformKernel, 'isCurrentPl
     `, [tenantId, response.id])
     const verified = recipient.safeParse(row)
     if (!verified.success) return
-    const scope = await readSubmissionEditScope(tx, tenantId, response.formId, response.id, kernel)
+    const scope = await readSubmissionCorrectionScope(tx, tenantId, response.formId, response.id, kernel)
     const fields = correctionFields(scope)
     const keys = task.form?.editableKeys
     if (!fields.size || (keys && (!keys.length || keys.length > 200 || new Set(keys).size !== keys.length || keys.some(key => !fields.has(key))))) {
