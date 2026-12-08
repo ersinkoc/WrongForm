@@ -170,6 +170,8 @@ Tenant değiştirmek, geçerli bir tenant kimliği ve hedefte aktif üyelik gere
 
 `GET /api/v1/me/sessions` hesabın geçerli oturumlarını sayfalar. Kayıtlar kimlik, yöntem, ilk bağlantı IP'si, kısaltılmış tarayıcı bilgisi, başlangıç, bitiş ve geçerli oturum işaretini taşır. `DELETE /api/v1/me/sessions/{id}` aynı hesabın başka bir oturumunu CSRF denetimiyle iptal eder. Bulunmayan, kapanmış veya başka hesaba ait kayıt için aynı 204 yanıtı verilir. Geçerli oturumu kapatmak için çıkış ucu kullanılır. OIDC ve SAML oturumları yalnız aynı kuruluş, sağlayıcı ve sağlayıcı revizyonundaki kayıtları yönetir. Bkz. [ADR 0852](../adr/0852-account-session-management.md).
 
+`GET /api/v1/tenant/scim-credentials` yalnız `tenant:manage` izinli kuruluş oturumuna kimlik, ad, ön ek, oluşturan ve zaman alanlarını sayfalar. `POST` ad ve isteğe bağlı sona erme zamanıyla anahtar çıkarır. `201` yanıtı kayıt üstverisi ve tam belirteci içerir. Aynı aktör ve kuruluşun aynı `Idempotency-Key` ile yaptığı 24 saatlik tekrar aynı yanıtı alır. `DELETE /api/v1/tenant/scim-credentials/{id}` anahtarı iptal eder. Bkz. [ADR 0853](../adr/0853-scim-credential-management-api.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

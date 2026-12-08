@@ -298,6 +298,13 @@ core.legal_holds (
 - Dosyalar: çekirdek migration, SCIM belirteç biçimi ve PostgreSQL bütünleşme testi
 - Kabul kriterleri: Yalnız etkin kuruluş ve iptal edilmemiş, süresi dolmamış belirteç kabul edilir. Farklı kuruluş kanıtı geçersizdir. Kalıcı kayıt düz belirteç içermez.
 
+### P7-T03b — Kuruluş yöneticisine SCIM hizmet anahtarı yönetimi ver
+- [x] Durum
+- Bağımlılık: P7-T03a
+- Referans: §2.1, 07 API, ADR 0853
+- Dosyalar: kuruluş ayar uçları, OpenAPI şeması ve PostgreSQL testi
+- Kabul kriterleri: Yalnız yetkili kuruluş oturumu anahtar çıkarır, listeler ve iptal eder. Yeniden deneme yeni anahtar oluşturmaz. Liste ve denetim tam anahtarı taşımaz; başka kuruluş kayıtları okunamaz veya iptal edilemez.
+
 ### P7-T04 — `auth-passkey`
 - [x] Durum
 - Bağımlılık: Faz 6

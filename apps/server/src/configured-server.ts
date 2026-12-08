@@ -152,6 +152,7 @@ import { activeMagicLinkProvider, createMagicLinkRoutes } from './services/ident
 import { createPasswordLoginRoute } from './services/identity/password-login.js'
 import { createPasskeyManagementRoutes } from './services/identity/passkey-http.js'
 import { createPlatformAuthenticator, createSessionAuthenticator } from './services/identity/session-http.js'
+import { createScimCredentialSettingsRoutes } from './services/identity/scim-credential-settings.js'
 import { createSessionManagementRoutes } from './services/identity/session-management.js'
 import { createSetupRoutes } from './services/identity/setup-http.js'
 import { createTotpRoutes, createTotpStatusRoute } from './services/identity/totp-http.js'
@@ -545,6 +546,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createAiSettingsRoutes(kernel), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }),
+          ...createScimCredentialSettingsRoutes(kernel, secretKeys),
           ...createOidcProviderSettingsRoutes(kernel, new SecretStore(database, secretKeys), config.publicUrl),
           ...createSamlProviderSettingsRoutes(kernel, config.publicUrl), createSamlProviderMetadataRoute(kernel),
           ...createOidcLoginRoutes({ publicUrl: config.publicUrl, database, kernel, secretKeys,
