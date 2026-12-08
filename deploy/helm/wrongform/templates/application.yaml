@@ -1,5 +1,6 @@
 {{- range $component := list "api" "worker" }}
 {{- $settings := index $.Values $component }}
+{{- $scaling := $settings.autoscaling | default dict }}
 {{- $api := eq $component "api" }}
 {{- $render := and (not $api) $.Values.renderer.enabled }}
 ---
@@ -11,7 +12,9 @@ metadata:
     {{- include "wrongform.labels" $ | nindent 4 }}
     app.kubernetes.io/component: {{ $component }}
 spec:
+  {{- if not $scaling.enabled }}
   replicas: {{ $settings.replicas }}
+  {{- end }}
   strategy:
     type: RollingUpdate
     rollingUpdate:

@@ -12,6 +12,14 @@ api:
   replicas: 2
   browserSetup: false
   gracefulDrain: true
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 6
+    cpuUtilization: 70
+  disruptionBudget:
+    enabled: true
+    minAvailable: 1
   resources:
     requests:
       cpu: 100m
@@ -20,6 +28,18 @@ api:
 worker:
   replicas: 1
   readinessSocket: true
+  autoscaling:
+    enabled: false
+    minReplicas: 1
+    maxReplicas: 6
+    cpuUtilization: 70
+    queueMetric:
+      enabled: false
+      name: wrongform_jobs_ready
+      averageValue: "20"
+  disruptionBudget:
+    enabled: false
+    minAvailable: 1
   resources:
     requests:
       cpu: 100m
@@ -30,6 +50,9 @@ renderer:
   image: wrongform-renderer:local
   existingSecret: wrongform-renderer
   replicas: 1
+  disruptionBudget:
+    enabled: false
+    minAvailable: 1
   resources:
     requests:
       cpu: 250m

@@ -1,0 +1,20 @@
+{{- range $component := list "api" "worker" "renderer" }}
+{{- $settings := index $.Values $component }}
+{{- $budget := $settings.disruptionBudget | default dict }}
+{{- if and $budget.enabled (or (ne $component "renderer") $settings.enabled) }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $.Release.Name }}-{{ $component }}
+  labels:
+    {{- include "wrongform.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  minAvailable: {{ $budget.minAvailable | toYaml }}
+  selector:
+    matchLabels:
+      {{- include "wrongform.labels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $component }}
+{{- end }}
+{{- end }}

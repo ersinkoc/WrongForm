@@ -1,0 +1,41 @@
+{{- range $component := list "api" "worker" }}
+{{- $scaling := (index $.Values $component).autoscaling | default dict }}
+{{- $queueMetric := $scaling.queueMetric | default dict }}
+{{- if $scaling.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $.Release.Name }}-{{ $component }}
+  labels:
+    {{- include "wrongform.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $.Release.Name }}-{{ $component }}
+  minReplicas: {{ $scaling.minReplicas }}
+  maxReplicas: {{ $scaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ $scaling.cpuUtilization }}
+    {{- if and (eq $component "worker") $queueMetric.enabled }}
+    - type: External
+      external:
+        metric:
+          name: {{ required "worker.autoscaling.queueMetric.name is required" $queueMetric.name | quote }}
+          {{- with $queueMetric.selector }}
+          selector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        target:
+          type: AverageValue
+          averageValue: {{ $queueMetric.averageValue | quote }}
+    {{- end }}
+{{- end }}
+{{- end }}

@@ -22,7 +22,7 @@ test('ignores comments, data, constraints, and safe additive schema changes', ()
 CREATE TABLE core.fixture (id text NOT NULL);
 ALTER TABLE core.forms ADD CONSTRAINT available CHECK (text IS NOT NULL),
   ADD optional text, DROP CONSTRAINT old_check;
-ALTER TABLE core.forms ADD COLUMN title text DEFAULT 'comma, NOT NULL;\'\'quoted' NOT NULL;
+ALTER TABLE core.forms ADD COLUMN title text DEFAULT 'comma, NOT NULL;''quoted' NOT NULL;
 INSERT INTO core.forms (title) VALUES ('ALTER TABLE core.forms DROP id;');
 SELECT $embedded$ALTER TABLE core.forms DROP id;$embedded$;
 ALTER TABLE core.forms RENAME TO forms_archived;

@@ -1749,6 +1749,13 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `tooling/migration-lint/*`, kök komut ve Helm yükseltme notu
 - Kabul kriterleri: Açıkça verilen SQL dosyalarındaki sütun silme ve yeniden adlandırma, yerinde tip değiştirme ve varsayılansız zorunlu sütun ekleme işlemleri raporlanır. Doğrudan güvenli eklemeler, SQL yorumları ve metin değerleri hatalı sonuç üretmez. Üst satırda açık `contract` işareti olan dosyalar daraltma aşamasına ayrılır.
 
+### P7-T14e — Helm iş yükü ölçekleme ve kesinti bütçeleri
+- [ ] Durum
+- Bağımlılık: P7-T14a
+- Referans: §2.8, ADR 0969
+- Dosyalar: Helm değerleri, HPA ve PDB şablonları
+- Kabul kriterleri: API ve worker isteğe bağlı CPU hedefiyle ölçeklenir. Worker ayrıca kurulumun Kubernetes metrik bağdaştırıcısından kuyruk derinliğini kullanabilir. HPA etkinse chart tekrar uygulandığında replika sayısını sabitlemez. Kesinti bütçeleri yalnız ilgili iş yükünü seçer.
+
 ### P7-T15 — Yedekleme ve geri yükleme
 - [x] Durum
 - Bağımlılık: P7-T08
