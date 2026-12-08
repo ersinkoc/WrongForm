@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import type { SqlExecutor } from '../db/pools.js'
 import { newId } from '../ids.js'
-import { defaultTenantSecurityPolicy, readTenantSecurityPolicy, tenantSecurityPolicySchema, writeTenantMfaPolicy, writeTenantSecurityPolicy } from './tenant-security-policy.js'
+import { defaultTenantSecurityPolicy, readTenantSecurityPolicy, tenantSecurityPolicySchema, writeTenantMfaPolicy, writeTenantSecurityPolicy, writeTenantSessionTtl } from './tenant-security-policy.js'
 
 const tenantId = newId('tnt')
 const actorId = newId('usr')
@@ -50,4 +50,26 @@ test('updates MFA without changing independent organization policies', async () 
   await expect(writeTenantMfaPolicy({ query }, { actorId, tenantId }, '4', changed.mfa, changed.allowedMfaMethods, 12))
     .resolves.toEqual({ policy: changed, revision: '5' })
   expect(query.mock.calls[1]?.[1]).toEqual([tenantId, changed])
+})
+
+test('stores an organization session override and restores the evolving installation default', async () => {
+  const scope = { tenantId, actorId }
+  const policy = { ...defaultTenantSecurityPolicy(12), enforceSso: true }
+  const overridden = { ...policy, sessionTtlHours: 3 }
+  const inherited = { ...policy, sessionTtlInherited: true }
+  const query = vi.fn<SqlExecutor['query']>()
+  await expect(writeTenantSessionTtl({ query }, scope, '1', 13, 12)).rejects.toMatchObject({ code: 'validation.tenant_policy_ttl' })
+  expect(query).not.toHaveBeenCalled()
+
+  query.mockResolvedValueOnce([{ policy: inherited, revision: '1' }])
+    .mockResolvedValueOnce([{ policy: overridden, revision: '2' }]).mockResolvedValueOnce([])
+  await expect(writeTenantSessionTtl({ query }, scope, '1', 3, 12)).resolves.toEqual({ policy: overridden, revision: '2' })
+  expect(query.mock.calls[1]?.[1]).toEqual([tenantId, overridden])
+
+  query.mockResolvedValueOnce([{ policy: overridden, revision: '2' }])
+    .mockResolvedValueOnce([{ policy: inherited, revision: '3' }]).mockResolvedValueOnce([])
+  await expect(writeTenantSessionTtl({ query }, scope, '2', null, 12)).resolves.toEqual({ policy: inherited, revision: '3' })
+  query.mockResolvedValueOnce([{ policy: inherited, revision: '3' }])
+  await expect(readTenantSecurityPolicy({ query }, tenantId, 24))
+    .resolves.toEqual({ revision: '3', policy: { ...inherited, sessionTtlHours: 24 } })
 })
