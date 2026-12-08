@@ -623,7 +623,7 @@ core.legal_holds (
 - Kabul kriterleri: Tümü veya seçili rolleri kapsayan politika güncel üyelikle uygulanır. İzinli doğrulanmış faktör veya kullanıcı doğrulamalı birincil geçiş anahtarı kabul edilir. Kapsanan parola, bilinmeyen eski faktör ve kurtarma kodu kuruluşu açamaz. Genel oturum, isteğe bağlı kuruluşlar ve API belirteçleri mevcut davranışı korur.
 
 ### P7-T05s — Kuruluş doğrulamasını mevcut hesapla yeniden başlat
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T05r
 - Referans: §2.2, 07 API, ADR 0895
 - Dosyalar: kuruluş seçimi, giriş görünümü, i18n ve Chromium testleri
@@ -914,7 +914,7 @@ core.legal_holds (
 - Kabul kriterleri: Yönetici telefonda ve masaüstünde yeni betik oluşturur, sözdizimi vurgulu taslağı düzenler ve eski kaynağı açar. Eşzamanlı düzenleme hatası yerel metni korur. Sürüm seçimi taslağa yazmaz.
 
 ### P7-T10e — Betik editöründe geçici test girdisini çalıştır
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10a, P7-T10d
 - Referans: §2.6, 07 API, ADR 0894
 - Dosyalar: betik deneme HTTP ucu, SDK, editör test diyaloğu, PostgreSQL ve Chromium testleri
