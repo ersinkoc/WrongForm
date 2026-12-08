@@ -907,7 +907,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Hassas iletişim alanı doğrulanabilir ve geçerli katılımcı kanıtıyla kullanılabilir. PostgreSQL oturum kaydında değer açık bulunmaz. Yanıt düzenleyicisinin yetki denetimi sürer. Başka oturum, kanal veya kuruluş aynı zarfı açamaz.
 
 ### P7-T06ad — Hassas doğrulanmış alıcıya iş akışı ve düzeltme bildirimini gönder
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T06ac, P7-T06k
 - Referans: §2.3, Faz 6 ve ADR 0926
 - Dosyalar: doğrulanmış alıcının arka plan teslimi ve PostgreSQL testi
@@ -921,7 +921,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yönetim ve iş akışı, doğrulanmış alıcı varlığını kaynak değeri açmadan tanır. Teslim işçisi yalnız aynı yanıtın kuruluş, yayın ve oturum kapsamındaki e-postayı açar ve yanıt kimlik özetiyle doğrular. Geçerli düzeltme bağlantısı açılır. Adres API, kuyruk ve denetim kayıtlarında görünmez.
 
 ### P7-T06adb — Şifreli doğrulanmış alıcıya iş akışı durumunu bildir
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T06ada
 - Referans: §2.3, Faz 6 P6-T11, ADR 0926
 - Dosyalar: iş akışı durum teslimi ve PostgreSQL testi
@@ -1258,7 +1258,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Her komut 1–500 olayı kopyalar. Satırlar ve kuruluş anahtarları ile imleç aynı transaction içinde ilerler. Kilit zaman aşımında imleç ilerlemez. Canlı güncelleme ve silme sonuçları korunur. Tamamlanmış tarama yeniden satır işlemez.
 
 ### P7-T11dc — Yanıt olaylarının gölge kopyasını doğrula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11db
 - Referans: §2.7, 03 §12, ADR 0925
 - Dosyalar: salt okunur kurulum doğrulama komutu ve PostgreSQL testi
