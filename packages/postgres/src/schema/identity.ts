@@ -33,6 +33,18 @@ export const tenants = core.table('tenants', {
   tenantPolicy(table.id),
 ]).enableRLS()
 
+export const dedicatedDatabaseOwner = core.table('dedicated_database_owner', {
+  singleton: boolean('singleton').primaryKey().default(true),
+  tenantId: text('tenant_id').notNull(),
+  targetRef: text('target_ref').notNull(),
+  reservedAt: timestamptz('reserved_at').notNull().default(sql`clock_timestamp()`),
+}, table => [
+  check('dedicated_database_owner_singleton_check', sql`${table.singleton}`),
+  check('dedicated_database_owner_tenant_id_check', sql`${table.tenantId} ~ '^tnt_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('dedicated_database_owner_target_ref_check', sql`${table.targetRef} ~ '^[a-z][a-z0-9-]{0,62}$'`),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
 export const users = core.table('users', {
   id: text('id').primaryKey(),
   email: citext('email').unique('users_email_key').notNull(),

@@ -13,6 +13,26 @@ import { withTestDatabase } from './test-database.js'
 const migrations = fileURLToPath(new URL('../../kernel/migrations/', import.meta.url))
 const targetMigration = '0165_tenant_database_target.sql'
 
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores only one physical database owner and keeps the record private to the platform role', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const tenantId = newId('tnt')
+    const otherTenant = newId('tnt')
+    const database = identityDatabase(pool, ['tenancy'])
+    const record = () => database.withPlatform('tenancy',
+      tx => tx.query('SELECT tenant_id, target_ref FROM core.dedicated_database_owner'))
+    const reserve = (id: string, reference: string) => database.withPlatform('tenancy', tx => tx.query(`
+      INSERT INTO core.dedicated_database_owner (tenant_id, target_ref) VALUES ($1, $2)`, [id, reference]))
+    expect(await record()).toEqual([])
+    await expect(reserve(tenantId, 'Invalid')).rejects.toMatchObject({ code: '23514' })
+    await reserve(tenantId, 'tenant-first')
+    await expect(reserve(otherTenant, 'different-alias')).rejects.toMatchObject({ code: '23505' })
+    await expect(database.withTenant(tenantId, tx => tx.query('SELECT tenant_id FROM core.dedicated_database_owner')))
+      .rejects.toMatchObject({ code: '42501' })
+    expect(await record()).toEqual([{ tenant_id: tenantId, target_ref: 'tenant-first' }])
+  })
+}, 20_000)
+
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps old and new tenants on shared storage and reserves dedicated targets for platform operations', async () => {
   await withTestDatabase(async ({ pool }) => {
     const prior = await mkdtemp(join(tmpdir(), 'wrongform-before-tenant-target-'))
@@ -28,7 +48,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps old and new tena
     const create = (id: string, slug: string) => pool.query(`INSERT INTO core.tenants (id, slug, name, plan_id, status)
       VALUES ($1, $2, 'Fixture', 'fixture', 'active')`, [id, slug])
     await create(existing, 'prior-tenant')
-    expect(await runCoreMigrations(pool)).toMatchObject({ applied: [targetMigration] })
+    expect((await runCoreMigrations(pool)).applied).toContain(targetMigration)
     await create(newer, 'new-tenant')
 
     const tenant = identityDatabase(pool)

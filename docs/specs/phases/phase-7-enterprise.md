@@ -1725,6 +1725,13 @@ Fiziksel replika provası `bash deploy/smoke-read-replica.sh` ile iki geçici Po
 - Dosyalar: kurulum CLI'ı, çekirdek hedef havuzu, PostgreSQL sınaması
 - Kabul kriterleri: Kurulum seçilen bir özel hedefi veya tüm tanımlı hedefleri hazırlayabilir. Birincile bağlanan hedefe migration uygulanmaz. Eklenti onayı denetimi sürer. Tekrar aynı hedeflerin migration kayıtlarını kullanır ve kuruluşun yönlendirmesini değiştirmez.
 
+### P7-T13d — Özel veritabanının kuruluş sahibini tekilleştir
+- [ ] Durum
+- Bağımlılık: P7-T13a
+- Referans: §2.7, 03 §9.1, ADR 0973
+- Dosyalar: çekirdek migration, Drizzle şeması ve PostgreSQL izin sınaması
+- Kabul kriterleri: Bir veritabanındaki sahiplik kaydı yalnız tek bir kuruluşa ve hedef adına izin verir. Paylaşılan veritabanı boş kayıtla çalışır. Kuruluş işlem rolü bu tabloya erişemez.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12
