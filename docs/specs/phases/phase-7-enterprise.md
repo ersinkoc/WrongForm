@@ -992,6 +992,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: betik ve ifade bağdaştırıcısı, Node ve Chromium testleri
 - Kabul kriterleri: `tenant.<ad>(...)` fonksiyonu WFX argüman dizisini ve dili QuickJS'e verir. Sonuç JSON ifade değeridir. Geçersiz sonuç ya da zaman aşımı sabit tanısal kodla döner. Konuk çalışması motorun adım bütçesini de kullanır.
 
+### P7-T10j — Sunucu gönderiminde yayımlanmış betik sürümünü çöz
+- [ ] Durum
+- Bağımlılık: P7-T10i
+- Referans: §2.6, 03 §5, 07 API, ADR 0906
+- Dosyalar: sürüm kilidi çözümleyici, gönderim doğrulaması, onay yanıtı ve PostgreSQL testi
+- Kabul kriterleri: Yayımlanmış formun kilidi aynı kuruluş, fonksiyon adı, betik kimliği, sürüm ve kaynak özetini doğrular. Gönderim ve onay aynı betik sürümünü kullanır. Etkin sürüm değişse bile eski yayın sonuçları korunur. Boş kilitli yayınların akışı çalışır ve eksik kaynak açık hata verir.
+
 ### P7-T11 — Partition geçişi
 - [ ] Durum
 - Bağımlılık: Faz 6

@@ -711,7 +711,8 @@ Takipli akış bulunan formun yeni yanıtında `core.submissions.tracking_token_
 core.legal_holds ( ... )               -- tanım: phases/phase-7-enterprise.md §2.5
 ALTER TABLE core.tenants ADD COLUMN db_target text NOT NULL DEFAULT 'shared';   -- 'shared' | 'dedicated:<ref>'
 ALTER TABLE core.tenants ADD COLUMN security_policy jsonb NOT NULL DEFAULT '{}';
-ALTER TABLE core.form_versions ADD COLUMN script_lock jsonb NOT NULL DEFAULT '{}';   -- sabit betik kimliği → sürüm
+ALTER TABLE core.form_versions ADD COLUMN script_lock jsonb NOT NULL DEFAULT '{}';   -- değişmez betik sürümleri
+  -- tenant.<ad> anahtarı { id, version, sourceHash } ile değişmez fonksiyon sürümünü işaretler
 ```
 
 `core.legal_holds` aynı kuruluşta mevcut form ya da gönderi için tek açık saklama kilidi tutar. Bırakma bilgisi aktör ve zamanı birlikte kaydeder. Serbest bırakılmış kayıtlar hedefin gelecekteki yaşam döngüsünden bağımsız geçmişte kalır. Bkz. [ADR 0900](../adr/0900-tenant-legal-hold-storage.md).

@@ -1,4 +1,4 @@
-import { createHmac, hkdfSync } from 'node:crypto'
+import { createHash, createHmac, hkdfSync } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -531,6 +531,47 @@ runInPostgres('issues opt-in tracking on the receipt without storing the raw pub
       await pool.query("UPDATE core.workflows SET status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, id])
       await pool.query('UPDATE core.submissions SET anonymized_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, tracked.submissionId])
       expect((await track()).status).toBe(404)
+    } finally { await kernel.stop() }
+  })
+})
+
+runInPostgres('uses an immutable organization function during live submission and confirmation', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    const { send, kernel, tenantId, formId, first } = await fixture(pool, 1, null)
+    try {
+      const script = newId('tsc')
+      const sources = ['export default ([name]) => "Old " + name', 'export default ([name]) => "New " + name',
+        'export default () => { throw new Error("private fixture") }']
+      const hashes = sources.map(source => createHash('sha256').update(source).digest('hex'))
+      await pool.query(`
+        INSERT INTO core.tenant_scripts (id,tenant_id,kind,name,created_by)
+        SELECT $1, tenant_id, 'function', 'greeting', created_by FROM core.forms WHERE tenant_id = $2 AND id = $3
+      `, [script, tenantId, formId])
+      for (const [index, source] of sources.entries()) {
+        await pool.query(`
+          INSERT INTO core.tenant_script_versions (tenant_id, script_id, version, source, source_hash, created_by)
+          SELECT tenant_id, id, $3, $4, $5, created_by FROM core.tenant_scripts WHERE tenant_id = $1 AND id = $2
+        `, [tenantId, script, index + 1, source, hashes[index] ?? expect.unreachable('Expected a source hash')])
+      }
+      await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 2 WHERE tenant_id = $1 AND id = $2", [tenantId, script])
+      const lock = (sourceHash: string, version = 1) => ({ 'tenant.greeting': { id: script, version, sourceHash } })
+      await pool.query(`
+        UPDATE core.form_versions SET script_lock = $3::jsonb,
+          schema = jsonb_set(schema, '{submit,confirmation,body,en}', to_jsonb($4::text))
+        WHERE tenant_id = $1 AND id = $2
+      `, [tenantId, first.form.versionId, lock(hashes[0] ?? expect.unreachable('Expected the original source hash')), 'Thanks {{ tenant.greeting(answer_0) }}'])
+      const accepted = await send(requestBody({ answer_0: 'Ada' }, []), 'script-pinned-receipt')
+      expect(accepted.status, await accepted.clone().text()).toBe(200)
+      expect(await accepted.json()).toMatchObject({ confirmation: { kind: 'message', body: 'Thanks Old Ada' } })
+      await pool.query('UPDATE core.form_versions SET script_lock = $3::jsonb WHERE tenant_id = $1 AND id = $2',
+        [tenantId, first.form.versionId, lock(hashes[2] ?? expect.unreachable('Expected the failing version hash'), 3)])
+      const failing = await send(requestBody({ answer_0: 'Ada' }, []), 'script-execution-failed')
+      expect(failing.status).toBe(503)
+      await pool.query('UPDATE core.form_versions SET script_lock = $3::jsonb WHERE tenant_id = $1 AND id = $2',
+        [tenantId, first.form.versionId, lock('0'.repeat(64))])
+      const unavailable = await send(requestBody({ answer_0: 'Ada' }, []), 'script-missing-hash')
+      expect(unavailable.status).toBe(503)
+      expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])).toHaveLength(1)
     } finally { await kernel.stop() }
   })
 })

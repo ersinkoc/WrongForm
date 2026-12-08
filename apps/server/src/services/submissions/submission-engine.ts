@@ -25,6 +25,7 @@ interface SubmissionEngineContext {
   readonly form: Pick<StoredRespondent['form'], 'id' | 'version' | 'title' | 'schema'>
   readonly session: Pick<StoredRespondent['session'], 'id' | 'locale' | 'nowAnchor' | 'linkContext' | 'lockedKeys' | 'initialValues'>
   readonly verified: StoredRespondent['verified']
+  readonly tenantFunctions?: ReadonlyMap<string, ExprFunctionDef>
 }
 
 export async function pinnedSubmissionPlugins(tx: SqlExecutor, { link, form }: SubmissionPublication, kernel: Pick<WrongformKernel, 'isCurrentPlugin'>) {
@@ -49,8 +50,13 @@ export function submissionFunctions(registries: WrongformKernel['registries'], e
   return functions
 }
 
-function submissionRegistry(registries: WrongformKernel['registries'], enabled: ReadonlySet<string>, fieldData?: FieldData): EngineRegistry {
+function submissionRegistry(registries: WrongformKernel['registries'], enabled: ReadonlySet<string>, fieldData?: FieldData,
+  tenantFunctions?: ReadonlyMap<string, ExprFunctionDef>): EngineRegistry {
   const functions = submissionFunctions(registries, enabled)
+  for (const [name, definition] of tenantFunctions ?? []) {
+    if (functions.has(name)) return unavailableContribution()
+    functions.set(name, definition)
+  }
   const validators = new Map<string, EngineValidator>()
   const remoteValidators = new Set<string>()
   for (const [id, { entry, kind, paramsSchema, scope, expressions }] of enabledValidators(registries, enabled)) {
@@ -67,10 +73,10 @@ function submissionRegistry(registries: WrongformKernel['registries'], enabled: 
     fieldData: fieldData ?? enabledLocaleFieldData(registries, enabled) }
 }
 
-export function createSubmissionEngine({ form, session, verified }: SubmissionEngineContext, registries: WrongformKernel['registries'],
+export function createSubmissionEngine({ form, session, verified, tenantFunctions }: SubmissionEngineContext, registries: WrongformKernel['registries'],
   enabled: ReadonlySet<string>, timezone: string, values: Readonly<Record<string, unknown>>, submission?: ExprRecord, fieldData?: FieldData) {
   const { schema } = form
-  const registry = submissionRegistry(registries, enabled, fieldData)
+  const registry = submissionRegistry(registries, enabled, fieldData, tenantFunctions)
   const analysis = analyzeForm(schema, registry)
   if (!analysis.success || analysis.data.diagnostics.some(issue => issue.severity === 'error')) return unavailableContribution()
   const locked = Object.fromEntries(session.lockedKeys.map(key => [

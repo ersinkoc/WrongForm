@@ -105,7 +105,8 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
       const stored = await replayCreation(tx, scope, key, replayInput, replayReceiptSchema, async () => {
         const saved = await write(tx, respondent, { values: result.values, elapsedMs: result.elapsedMs, now: commitTime, ...(device && { device }) })
         const confirmation = resolveSubmissionConfirmation({ respondent, registries: kernel.registries,
-          enabled: current.enabled, timezone: current.timezone, saved, publicUrl, values: result.values, restoreContributions: result.restoreContributions })
+          enabled: current.enabled, timezone: current.timezone, saved, publicUrl, values: result.values,
+          restoreContributions: result.restoreContributions, ...(result.pinned && { pinned: result.pinned }) })
         const publicDownload = confirmation.kind === 'message' && confirmation.showPdfDownload
         const recipient = documentsAvailable && receiptRecipient(respondent.form.schema, result.values, saved.respondentEmail, respondent.verified.email)
         const emailEventId = recipient && recipient.verified && recipient.settings.includePdf ? saved.eventId : undefined

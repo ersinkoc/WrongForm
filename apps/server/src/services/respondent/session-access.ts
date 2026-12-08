@@ -11,11 +11,15 @@ import { verifiedFieldValues } from './verification-fields.js'
 const rowSchema = v.strictObject({
   id: respondentSessionIdSchema, tenantId: v.string(), formId: formIdSchema, versionId: v.string(), title: v.string(),
   version: v.number().int().positive(), schema: v.unknown(), pluginLock: v.record(v.string()),
+  scriptLock: v.record(v.string(), v.unknown()).exactOptional(),
   linkId: v.string(), kind: accessLinkKindSchema, activeLink: v.boolean(), linkAtLimit: v.boolean(),
   locale: v.string(), nowAnchor: v.date(), expiresAt: v.date(), initialValues: respondentBootstrapSchema.shape.initialValues,
   lockedKeys: respondentBootstrapSchema.shape.lockedKeys, linkContext: respondentLinkContextSchema, verified: respondentVerifiedSchema,
 })
-export type StoredRespondent = PreparedRespondent & { readonly verified: v.infer<typeof respondentVerifiedSchema> }
+export type StoredRespondent = PreparedRespondent & {
+  readonly verified: v.infer<typeof respondentVerifiedSchema>
+  readonly scriptLock?: Readonly<Record<string, unknown>>
+}
 
 export function unavailableRespondentSession(): never {
   throw new WfError('auth.unauthenticated', 'The form session is not available')
@@ -80,7 +84,7 @@ function withStoredRespondent<Result>(database: DatabasePools, { id, tenantId }:
   return database.withTenant(tenantId, async tx => {
     const [found] = await tx.query(`
       SELECT s.id, s.tenant_id AS "tenantId", s.form_id AS "formId", f.title, v.id AS "versionId", v.version, v.schema,
-        v.plugin_lock AS "pluginLock", s.link_id AS "linkId", l.kind,
+        v.plugin_lock AS "pluginLock", v.script_lock AS "scriptLock", s.link_id AS "linkId", l.kind,
         s.locale, s.now_anchor AS "nowAnchor", s.expires_at AS "expiresAt", s.initial_values AS "initialValues",
         s.locked_keys AS "lockedKeys", s.link_context AS "linkContext", s.verified,
         (f.status = 'published' AND l.status = 'active' AND (l.opens_at IS NULL OR l.opens_at <= $4)
@@ -113,6 +117,7 @@ function withStoredRespondent<Result>(database: DatabasePools, { id, tenantId }:
       session: { id, locale: row.locale, nowAnchor: row.nowAnchor, expiresAt, initialValues: { ...row.initialValues, ...verifiedValues },
         linkContext: row.linkContext, lockedKeys: [...new Set([...row.lockedKeys, ...Object.keys(verifiedValues)])] },
       verified: row.verified,
+      ...(row.scriptLock && Object.keys(row.scriptLock).length > 0 && { scriptLock: row.scriptLock }),
     }, row.linkAtLimit)
   })
 }

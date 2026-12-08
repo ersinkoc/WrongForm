@@ -240,6 +240,8 @@ Form veya gönderi kaldırma, ilgili açık saklama kilidinde `409 conflict.lega
 
 Kişisel veri silme onayında herhangi bir hedefin veya ait olduğu formun açık saklama kilidi varsa `POST /api/v1/gdpr-requests/{id}/erase` `409 conflict.legal_hold` döndürür ve ret denetlenir. İşçi anonimleştirme ve her özel dosya adımından önce aynı engeli yeniden denetler. Geç gelen kilitte istek başarısız olarak işaretlenir ve bırakmadan sonraki güncel onayla devam edebilir. Bkz. [ADR 0905](../adr/0905-legal-hold-privacy-erasure.md).
 
+Sunucu gönderim doğrulaması ve onay çıktısı, yayımlanmış formun betik kilidindeki kuruluş fonksiyonlarını kullanır. Kilit fonksiyon adı, kimlik, tamsayı sürüm ve SHA-256 özeti içerir. Kaynak eşleşmezse gönderim `503` döndürür. Bkz. [ADR 0906](../adr/0906-pinned-tenant-functions-on-submit.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

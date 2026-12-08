@@ -14,6 +14,6 @@ export async function publishedValidationScope(tx: SqlExecutor, respondent: Stor
   const { verified, session, form } = respondent
   const datasets = await publishedDatasetRevisions(tx, respondent.link.tenantId, form.schema)
   const stamp = canonicalJsonHash({ datasets, timezone, verified, locale: session.locale, nowAnchor: session.nowAnchor,
-    lock: form.pluginLock, versionId: form.versionId, title: form.title, values: session.initialValues, lockedKeys: session.lockedKeys, context: session.linkContext })
+    lock: form.pluginLock, scripts: respondent.scriptLock ?? {}, versionId: form.versionId, title: form.title, values: session.initialValues, lockedKeys: session.lockedKeys, context: session.linkContext })
   return { respondent, timezone, enabled, stamp, datasets }
 }

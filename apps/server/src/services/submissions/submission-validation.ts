@@ -7,6 +7,7 @@ import type { RespondentSubmission } from '../../api/schemas/respondent.js'
 import type { DatasetRevision } from '../datasets/respondent-options.js'
 import { unavailableContribution } from '../respondent/published-contributions.js'
 import type { StoredRespondent } from '../respondent/session-access.js'
+import { publishedTenantFunctions } from '../scripts/published-functions.js'
 import { createSubmissionContributionResolver } from './submission-contributions.js'
 import { createSubmissionEngine } from './submission-engine.js'
 
@@ -86,9 +87,13 @@ export function createSubmissionValueValidation(kernel: ValidationKernel, databa
     return kernel.requests.run({ ...current, tenantId, locale, actor }, async () => {
       const prepared = await kernel.hooks.run('submission.beforeValidate', { schema, session: hookSession, values: source }, invocation)
       const values = prepared.values === source ? source : changedValues(prepared.values)
-      const engine = createSubmissionEngine(respondent, kernel.registries, enabled, timezone, values)
+      const pinned = respondent.scriptLock && await publishedTenantFunctions(database, tenantId, respondent.scriptLock)
+      const engine = createSubmissionEngine({ ...respondent, ...(pinned && { tenantFunctions: pinned.functions }) },
+        kernel.registries, enabled, timezone, values)
+      pinned?.assertAvailable(engine.getState().diagnostics)
       const restoreContributions = await resolveContributions(engine, respondent, enabled, signal, datasetRevisions, actor)
       const projected = engine.collectSubmission()
+      pinned?.assertAvailable(engine.getState().diagnostics)
       const required = requiredVerificationIssues(respondent)
       if (!projected.success) return rejectIssues([...projected.error, ...required], locale, schema.settings.defaultLocale)
       if (required.length) return rejectIssues(required, locale, schema.settings.defaultLocale)
@@ -100,7 +105,7 @@ export function createSubmissionValueValidation(kernel: ValidationKernel, databa
         .map(({ code, path, message, messageKey }) => ({ code, path, message: message ?? messageKey ?? code }))
       if (errors.length) return rejectIssues(errors, locale, schema.settings.defaultLocale)
       if (signal.aborted) return unavailableContribution()
-      return { kind: 'validated', values: projected.data, elapsedMs, restoreContributions } as const
+      return { kind: 'validated', values: projected.data, elapsedMs, restoreContributions, ...(pinned && { pinned }) } as const
     })
   }
 }
