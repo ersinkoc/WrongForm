@@ -3,8 +3,8 @@ import { WfError } from '@wrongform/kernel'
 import type { ExportColumn, ExportRow, SqlExecutor } from '@wrongform/kernel'
 import { createTenantScriptEvaluator } from '@wrongform/script-sandbox'
 import { scriptId } from '../../api/schemas/tenant-scripts.js'
-import type { ExportTables } from './repeat.js'
-import { mapExportRows } from './row-hook.js'
+import type { ExportTables } from '../exports/repeat.js'
+import { mapExportRows } from '../exports/row-hook.js'
 
 export const exportTransformerLock = v.strictObject({
   id: scriptId, version: v.number().int().min(1).max(2_147_483_647), sourceHash: v.string().regex(/^[0-9a-f]{64}$/u),

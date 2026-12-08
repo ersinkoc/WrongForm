@@ -8,7 +8,7 @@ import { exportFormatSchema, exportJobPayload, exportQuerySchema, exportRetentio
 import type { ExportJobPayload } from './export-query.js'
 import { requireExportJobAccess } from './job-access.js'
 import { renderResponseExport } from './render-output.js'
-import { exportTransformerLock } from './row-transformer.js'
+import { exportTransformerLock } from '../scripts/export-row-transformer.js'
 
 type JobKernel = Pick<WrongformKernel, 'events' | 'registries' | 'isCurrentPlugin' | 'requests'>
 interface ExportJobOptions {

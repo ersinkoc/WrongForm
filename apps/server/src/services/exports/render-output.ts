@@ -5,8 +5,8 @@ import type { UploadStorageSelection } from '../files/upload-records.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { prepareExportSelection } from './response-selection.js'
 import { applyExportRowHook } from './row-hook.js'
-import { applyExportTransformer } from './row-transformer.js'
-import type { ExportTransformerLock } from './row-transformer.js'
+import { applyExportTransformer } from '../scripts/export-row-transformer.js'
+import type { ExportTransformerLock } from '../scripts/export-row-transformer.js'
 import { stageExport } from './staging.js'
 
 type FormatKernel = Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>

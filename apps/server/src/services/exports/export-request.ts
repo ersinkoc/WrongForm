@@ -7,7 +7,7 @@ import { effectivePluginInstallations } from '../plugins/effective-installations
 import { readLatestSubmissionNumber } from '../submissions/response-notices.js'
 import { resolveExportFormat } from './render-output.js'
 import { prepareExportSelection } from './response-selection.js'
-import { pinExportTransformer } from './row-transformer.js'
+import { pinExportTransformer } from '../scripts/export-row-transformer.js'
 
 type RequestKernel = Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>
 type RequestForm = Pick<Awaited<ReturnType<typeof loadForm>>, 'id' | 'workspaceId' | 'currentVersionId'>
