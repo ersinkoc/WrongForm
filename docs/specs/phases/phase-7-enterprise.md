@@ -1946,6 +1946,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Güncelleme mevcut yetkileri korur ve yalnız atanmış formu günceller. Ortak kuruluş aynı işlemi birincilde yapar. Hedef kapalıysa 503, başka kuruluş ise 404 ve eski ETag varsa 409 döner. İki eşzamanlı aynı ETag isteğinden yalnız biri yazar. Birincildeki özel kuruluşun kaynak kopyası korunur.
 - İki PostgreSQL veritabanındaki HTTP provasında eşzamanlı güncellemelerden biri başarılı oldu ve diğeri `409` döndü. Birincilde arşivlenen çalışma alanı, yanlış kuruluş ve geçersiz hedef reddedildi. Ortak form sınaması ve `pnpm verify --maxWorkers=2` ile 2.895 test geçti.
 
+### P7-T13ad — Yayımlanmış bağlantıyı atanan veritabanından aç
+- [x] Durum
+- Bağımlılık: P7-T13i, P7-T13o, P7-T13w, P7-T13ac
+- Referans: §2.7, `01 §3`, Faz 3 §2.1, ADR 1001
+- Dosyalar: bağlantı çözümleme, ziyaretçi HTML ucu, sunucu bağlantıları ve PostgreSQL HTTP sınaması
+- Kabul kriterleri: Kuruluş ve özel alan kapsamı birincilde denetlenir. Slug, bağlantı durumu ve yayın sürümü atanan hedefe aittir. Eski token hedefte yeniden doğrulanır. Özel hedefteki slug değişimi yeni adreste görünür. Kapalı ve bilinmeyen bağlantılar 410 ve 404, doğrulanamayan hedef 503 döner.
+- PostgreSQL provasında yeni hedef adresi açıldı ve eski adres, değiştirilmiş token ve yanlış kuruluş reddedildi. Hedef kesintisi ve kapalı bağlantı yanıtları ile ortak bağlantının dört sınaması geçti. `pnpm verify --maxWorkers=2` 2.895 testle geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

@@ -102,6 +102,8 @@ Form düzenleyicisinin taslak, işlem geçmişi ve yayımlanmış sürüm okumal
 
 Form üstverisi güncellenirken birincil kuruluş ataması yazma bitene kadar kilitlenir. Çalışma alanının etkinliği birincilde doğrulanır. Özel veritabanındaki form ve ilgili çalışma alanı ile tema aynı kuruluş işleminde denetlenir. Bkz. [ADR 1000](../adr/1000-route-form-metadata-updates.md).
 
+Yayımlanmış ziyaretçi bağlantısının kuruluşu birincilde belirlenir. Bağlantı, yayın sürümü ve sabitlenmiş betikler kuruluşun atandığı veritabanından okunur. Eski token bağlantısının özeti atanan hedefte yeniden doğrulanır. Bkz. [ADR 1001](../adr/1001-route-published-link-reads.md).
+
 Birincil outbox dağıtıcısı platform ve kuruluş yönetimi olaylarını, ortak atamalarda içerik olaylarını alır. Özel veritabanı dağıtıcısı yalnız doğrulanmış sahibinin içerik olaylarını alır. Abonelik izinleri birincilden okunur. Dağıtım işaretleri ve kuyruk kayıtları ilgili veritabanındaki aynı işlemde yazılır. Bkz. [ADR 0996](../adr/0996-scope-outbox-dispatch-by-storage.md).
 
 Otomatik olay tekrarları ve bekleyen teslimat işleri aynı veritabanı sahipliğini uygular. Hedef dışındaki eski kuyruk işi etki oluşturmadan kapanır. Bir veritabanının platform iş görünümü yalnız o veritabanının sahip olduğu ölü teslimatları gösterir ve zamanlar. Bkz. [ADR 0997](../adr/0997-keep-event-retries-on-the-owning-database.md).

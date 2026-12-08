@@ -26,6 +26,8 @@ Oturum motoruna verilen `$link.prefill` ve `$link.url` bağlamları güvenilir l
 
 Link kontrolleri: `status = 'active'`, `opens_at ≤ now < closes_at`, `max_submissions` dolmamış, formun `current_version_id`'si var ve form `published`. Bağlantı bilinmiyorsa, tenant etkin değilse veya form arşivlenmişse 404 döner. Bilinen bağlantı kapalı gerekçesiyle 410 döner. Bu durumda runtime yalnız yayınlanmış şemanın `limits.closedMessage` metnini veya genel kapalı sayfayı kullanır. Erişim sayacı gönderim transaction'ında koşullu artırılır. Bkz. [ADR 0303](../../adr/0303-resolve-and-claim-access-link.md).
 
+Ziyaretçi sayfası açık bağlantıyı atanmış veritabanında kuruluş ve slug ile bulur. Token yolunda birincilde bulunan kimliğin token özeti hedefte yeniden denetlenir. Özel hedef kullanılamadığında 503 döner. Bkz. [ADR 1001](../../adr/1001-route-published-link-reads.md).
+
 ### 2.2 Respondent oturumu
 
 `POST /api/public/v1/sessions`:

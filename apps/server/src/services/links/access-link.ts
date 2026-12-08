@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { v } from '@oxog/vld'
 import type { FormSchema, Text } from '@wrongform/builder-core'
 import { migrateSchema, WfError } from '@wrongform/kernel'
-import type { DatabasePools, SqlExecutor } from '@wrongform/kernel'
+import type { DatabasePools, SqlExecutor, TenantContentReader } from '@wrongform/kernel'
 import { accessLinkKindSchema, accessLinkLocatorSchema } from '../../api/schemas/access-links.js'
 
 const closedReason = v.enum(['form_closed', 'paused', 'revoked', 'not_open', 'expired', 'limit_reached'])
@@ -79,14 +79,43 @@ function publishedSchema(value: unknown): FormSchema {
   return parsed.data
 }
 
-export async function resolveAccessLink(database: DatabasePools, input: unknown, now: Date, tenantScope?: string): Promise<AccessLinkResolution> {
+export function readRuntimeContent<Value>(database: DatabasePools, tenantId: string, router: Pick<TenantContentReader, 'read'> | undefined,
+  run: (sql: SqlExecutor) => Promise<Value>): Promise<Value> {
+  return database.withTenant(tenantId, primary => router ? router.read(tenantId, primary, run) : run(primary))
+}
+
+export async function resolveAccessLink(database: DatabasePools, input: unknown, now: Date, tenantScope?: string,
+  router?: Pick<TenantContentReader, 'read'>): Promise<AccessLinkResolution> {
+  if (router) {
+    const parsed = accessLinkLocatorSchema.safeParse(input)
+    if (!parsed.success) return { kind: 'not_found' }
+    const locator = parsed.data
+    if ('tenantSlug' in locator) {
+      const [tenant] = await database.withPlatform('tenancy', sql => sql.query(`
+        SELECT id FROM core.tenants WHERE slug = $1 AND status = 'active' AND ($2::text IS NULL OR id = $2)
+      `, [locator.tenantSlug, tenantScope ?? null]))
+      if (!tenant) return { kind: 'not_found' }
+      const tenantId = v.string().parse(tenant.id)
+      return readRuntimeContent(database, tenantId, router, async sql => {
+        const [link] = await sql.query(`
+          SELECT id FROM core.access_links WHERE tenant_id = $1 AND kind = 'public' AND slug = $2
+        `, [tenantId, locator.slug])
+        if (!link) return { kind: 'not_found' }
+        return resolveIdentifiedAccessLink(sql, { tenantId, linkId: v.string().parse(link.id), publicPath: locator }, now, false, { verifiedTenantSlug: true })
+      })
+    }
+    const location = await identifyAccessLink(database, locator, tenantScope)
+    if (!location) return { kind: 'not_found' }
+    return readRuntimeContent(database, location.tenantId, router, sql =>
+      resolveIdentifiedAccessLink(sql, location, now, false, { tokenHash: digest(locator.token) }))
+  }
   const location = await identifyAccessLink(database, input, tenantScope)
   if (!location) return { kind: 'not_found' }
   return database.withTenant(location.tenantId, sql => resolveIdentifiedAccessLink(sql, location, now))
 }
 
 export async function resolveIdentifiedAccessLink(sql: SqlExecutor, { tenantId, linkId, publicPath }: AccessLinkLocation,
-  now: Date, lock = false): Promise<AccessLinkResolution> {
+  now: Date, lock = false, proof?: { readonly verifiedTenantSlug?: true; readonly tokenHash?: string }): Promise<AccessLinkResolution> {
   const [found] = await sql.query(`
     SELECT l.tenant_id AS "tenantId", l.id AS "linkId", l.form_id AS "formId", f.title, l.kind,
       v.id AS "versionId", v.version, v.schema, v.plugin_lock AS "pluginLock", v.script_lock AS "scriptLock", l.prefill, l.locked_keys AS "lockedKeys",
@@ -103,9 +132,12 @@ export async function resolveIdentifiedAccessLink(sql: SqlExecutor, { tenantId, 
     JOIN core.tenants t ON t.id = l.tenant_id AND t.status = 'active'
     JOIN core.forms f ON f.tenant_id = l.tenant_id AND f.id = l.form_id AND f.deleted_at IS NULL
     LEFT JOIN core.form_versions v ON v.tenant_id = f.tenant_id AND v.form_id = f.id AND v.id = f.current_version_id
-    WHERE l.tenant_id = $1 AND l.id = $2 AND ($4::text IS NULL OR (t.slug = $4 AND l.slug = $5))
+    WHERE l.tenant_id = $1 AND l.id = $2
+      AND ($4::text IS NULL OR (l.kind = 'public' AND l.slug = $5 AND ($6::boolean OR t.slug = $4)))
+      AND ($7::text IS NULL OR l.token_hash = $7)
     ${lock ? 'FOR SHARE OF l' : ''}
-  `, [tenantId, linkId, now, publicPath?.tenantSlug ?? null, publicPath?.slug ?? null])
+  `, [tenantId, linkId, now, publicPath?.tenantSlug ?? null, publicPath?.slug ?? null,
+    proof?.verifiedTenantSlug ?? false, proof?.tokenHash ?? null])
   if (!found) return { kind: 'not_found' }
 
   const row = rowSchema.parse(found)

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, createIdentitySessions, createTenantContentReader, createWrongformKernel, emptySchema, inspectTenantDatabaseTarget, newId, runCoreMigrations, runMigrations } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
-import { createDraftRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createSessionAuthenticator, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
+import { createDraftRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createRuntimeLinkRoutes, createSessionAuthenticator, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
@@ -376,6 +376,17 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
   await insertForm(source, tenant, workspace, form, 'Routing fixture source')
   await insertForm(source, shared, sharedWorkspace, sharedForm, 'Routing fixture shared')
   await insertForm(target, tenant, workspace, form, 'Routing fixture dedicated')
+  const [organization] = await source.query('SELECT slug FROM core.tenants WHERE id = $1', [tenant])
+  const [sharedOrganization] = await source.query('SELECT slug FROM core.tenants WHERE id = $1', [shared])
+  const publicPath = `/f/${String(organization?.slug)}/routing-fixture`
+  const linkToken = randomBytes(32).toString('base64url')
+  const legacyTokenPath = '/l/' + linkToken
+  const legacyLink = newId('lnk')
+  const tokenHash = createHash('sha256').update(linkToken).digest('hex')
+  for (const pool of [source, target]) {
+    await pool.query(`INSERT INTO core.access_links (id,tenant_id,form_id,kind,token_hash,max_submissions,created_by)
+      VALUES ($2,$1,$3,'single_use',$4,1,$5)`, [tenant, legacyLink, form, tokenHash, actor])
+  }
   const [firstVersion, secondVersion] = [newId('fv'), newId('fv')]
   const baseDraft = emptySchema('en')
   const updatedDraft = { ...baseDraft, print: { ...baseDraft.print, showQr: true } }
@@ -406,10 +417,14 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
       security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
       routes: [...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
-        ...createFormPublicationRoutes(kernel, undefined, contentReader)],
+        ...createFormPublicationRoutes(kernel, undefined, contentReader),
+        ...createRuntimeLinkRoutes({ database: primary, requests: kernel.requests, content: contentReader })],
     })
     const app = application(reader)
     const get = (path: string, session = cookie, server = app) => server.fetch(new Request('https://wrongform.example.test' + path, { headers: { cookie: session } }))
+    const visit = (path: string, server = app) => server.fetch(new Request('https://wrongform.example.test' + path, {
+      headers: { Accept: 'text/html' },
+    }))
     const changeTitle = (path: string, title: string, etag: string, session = cookie, server = app) => {
       const csrf = session.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
       return server.fetch(new Request('https://wrongform.example.test' + path, {
@@ -423,6 +438,8 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(await primaryRecord.json()).toMatchObject({ title: 'Routing fixture source' })
     expect(await (await get(path + '/draft')).json()).toMatchObject({ rev: 0 })
     expect(await (await get(path + '/versions')).json()).toEqual({ items: [], nextCursor: null })
+    expect((await visit(publicPath)).status).toBe(410)
+    expect((await visit(legacyTokenPath)).status).toBe(410)
 
     // Both databases are disposable. Live assignment is exercised here with an explicit fixture update.
     await source.query("UPDATE core.tenants SET db_target = 'dedicated:tenant-a' WHERE id = $1", [tenant])
@@ -430,9 +447,24 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(staged.status).toBe(503)
     expect(await staged.json()).toMatchObject({ code: 'db.tenant_target_unavailable' })
     expect((await get(path + '/draft')).status).toBe(503)
+    expect((await visit(publicPath)).status).toBe(503)
     expect((await changeTitle(path, 'Unavailable target', sourceTag)).status).toBe(503)
     await target.query("UPDATE core.tenants SET status = 'active' WHERE id = $1", [tenant])
     expect(await (await get(path)).json()).toMatchObject({ title: 'Routing fixture dedicated' })
+    const publishedLink = await visit(publicPath)
+    expect(publishedLink.status).toBe(200)
+    expect(await publishedLink.text()).toContain('<title>Routing fixture dedicated</title>')
+    expect((await visit(legacyTokenPath)).status).toBe(200)
+    expect((await visit(publicPath, application(missingTarget))).status).toBe(503)
+    await target.query("UPDATE core.access_links SET token_hash = repeat('e',64) WHERE tenant_id = $1 AND id = $2", [tenant, legacyLink])
+    expect((await visit(legacyTokenPath)).status).toBe(404)
+    await target.query("UPDATE core.forms SET slug = 'target-only-link' WHERE tenant_id = $1 AND id = $2", [tenant, form])
+    const targetPath = `/f/${String(organization?.slug)}/target-only-link`
+    expect((await visit(publicPath)).status).toBe(404)
+    expect((await visit(targetPath)).status).toBe(200)
+    expect((await visit(`/f/${String(sharedOrganization?.slug)}/target-only-link`)).status).toBe(404)
+    await target.query("UPDATE core.access_links SET status = 'paused' WHERE tenant_id = $1 AND form_id = $2 AND kind = 'public'", [tenant, form])
+    expect((await visit(targetPath)).status).toBe(410)
     expect(await (await get('/api/v1/forms?q=Routing%20fixture')).json()).toMatchObject({ items: [{ id: form, title: 'Routing fixture dedicated' }] })
     expect(await (await get('/api/v1/forms/' + sharedForm, sharedCookie)).json()).toMatchObject({ title: 'Routing fixture shared' })
     expect(await (await get('/api/v1/forms/' + sharedForm + '/draft', sharedCookie)).json()).toMatchObject({ rev: 0 })
