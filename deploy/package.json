@@ -27,6 +27,7 @@
     "@wrongform/plugin-core-lints": "workspace:*",
     "@wrongform/plugin-core-validators": "workspace:*",
     "@wrongform/plugin-exports-core": "workspace:*",
+    "@wrongform/plugin-kms-local": "workspace:*",
     "@wrongform/plugin-locale-en": "workspace:*",
     "@wrongform/plugin-locale-tr": "workspace:*",
     "@wrongform/plugin-notify-sms-netgsm": "workspace:*",

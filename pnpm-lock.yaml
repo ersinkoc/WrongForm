@@ -585,6 +585,9 @@ importers:
       '@wrongform/plugin-exports-core':
         specifier: workspace:*
         version: link:../plugins/exports-core
+      '@wrongform/plugin-kms-local':
+        specifier: workspace:*
+        version: link:../plugins/kms-local
       '@wrongform/plugin-locale-en':
         specifier: workspace:*
         version: link:../plugins/locale-en

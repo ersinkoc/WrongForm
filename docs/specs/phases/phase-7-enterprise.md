@@ -77,7 +77,7 @@ interface KmsProviderDef {
 
 Çözülmüş DEK'ler süreç belleğinde en fazla 5 dk tutulur; BYOK anahtarı iptal edilirse tenant verisi okunamaz hale gelir (kasıtlı davranış, dokümante edilir).
 
-Yerel eklentinin `local` sağlayıcısı ana makine tarafından türetilen 32 baytlık KEK ile sürümlü AES-GCM zarfı oluşturur. Zarf, tam anahtar başvurusunu doğrular. Önceki `master:vN` biçimini kurulum anahtar halkası açmaya devam eder. Bkz. [ADR 0933](../../adr/0933-local-kms-provider-envelope.md).
+Yerel eklentinin `local` sağlayıcısı ana makine tarafından türetilen 32 baytlık KEK ile sürümlü AES-GCM zarfı oluşturur. Zarf, tam anahtar başvurusunu doğrular. Önceki `master:vN` biçimini kurulum anahtar halkası açmaya devam eder. Bkz. [ADR 0933](../../adr/0933-local-kms-provider-envelope.md). Varsayılan Docker dağıtımı bu sağlayıcıyı çekirdek eklenti olarak paketler. Bkz. [ADR 0953](../../adr/0953-local-kms-distribution.md).
 
 ### 2.4 Değiştirilemez audit
 
@@ -980,6 +980,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Referans: §2.3, ADR 0952
 - Dosyalar: seçilen KMS eklentileri, kurulum sınırı ve sağlayıcı sınamaları
 - Kabul kriterleri: Yapılandırılan kuruluş yalnız onaylı anahtar ve bağlantıyı kullanır. Keyfi uç adresi ve kimlik bilgisi kullanımı reddedilir. Sağlayıcı hatası sırları açıklamadan döner.
+
+### P7-T07d — Yerel KMS sağlayıcısını varsayılan Docker dağıtımına ekle
+- [ ] Durum
+- Bağımlılık: P7-T07b
+- Referans: §2.3, ADR 0933, ADR 0953
+- Dosyalar: dağıtım bağımlılıkları, kurulum kilidi, çekirdek eklenti listesi ve paket sınamaları
+- Kabul kriterleri: Standart üretim paketi `kms-local` eklentisini getirir. Temiz kurulum `kms-local` eklentisini ek izin olmadan kaydeder. Eski anahtar biçimiyle şifrelenmiş yanıtlar açılmaya devam eder.
 
 ### P7-T08 — Audit hash zinciri ve yerel JSONL doğrulaması
 - [x] Durum
