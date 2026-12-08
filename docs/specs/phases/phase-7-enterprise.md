@@ -221,6 +221,13 @@ core.legal_holds (
 - İş: SP metadata, ACS, imza ve zaman denetimleri, IdP metadata içe aktarma, rol eşleme.
 - Kabul kriterleri: Keycloak SAML ile E2E; imzasız ve tekrar oynatılan assertion reddedilir.
 
+### P7-T02a — SAML hizmet sağlayıcısı protokol eklentisi
+- [x] Durum
+- Bağımlılık: P7-T01
+- Referans: §2.1, 06 SDK ve ADR 0841
+- Dosyalar: `plugins/auth-saml/*`, SDK kimlik sağlayıcı tanımı ve çekirdek eklenti kaydı
+- Kabul kriterleri: Eklenti SP metadata ve yönlendirme isteği üretir. Yanıt ve assertion imzası, sağlayıcı kimliği ve aynı giriş isteği denetlenir. Çekirdek dışındaki eklenti SAML sağlayıcısı kaydedemez.
+
 ### P7-T03 — `auth-scim`
 - [ ] Durum
 - Bağımlılık: P7-T01

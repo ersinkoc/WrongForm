@@ -623,6 +623,8 @@ Yönlendirme varsayılan olarak en çok beş kez izlenir. `manual` ara cevabı d
 
 `AuthProviderDef.passkey`, `authProviders` katkısı ve onaylı `identity:passkeys` izni olan doğrulanmış çekirdek eklentilerine açıktır. Sağlayıcı WebAuthn kayıt ve giriş seçeneklerini üretir, kullanıcı doğrulamasıyla imzalı yanıtı denetler ve çekirdeğe açık anahtar veya doğrulama sayacı verir. Bkz. [ADR 0806](../adr/0806-passkey-provider-verification.md).
 
+`AuthProviderDef.saml`, onaylı `identity:saml` iznine ve `authProviders` katkısına sahip doğrulanmış birincil çekirdek sağlayıcısı içindir. SP metadata, giriş yönlendirmesi, istek kimliği ve imzalı assertion sonucunu sağlar. Giriş durumunu ve oturumu sunucu yönetir. Bkz. [ADR 0841](../adr/0841-saml-sp-protocol-provider.md).
+
 `AuthProviderDef.oidc`, onaylı `identity:oidc` izni olan birincil çekirdek sağlayıcısına açılır. Çekirdek sağlayıcı yapılandırmasını ve kapsamlı HTTP taşımasını verir. Eklenti yetkilendirme URL'si üretir ve imzalı kimlik iddialarını doğrular. Bkz. [ADR 0817](../adr/0817-oidc-signed-identity.md).
 
 Sunucu bileşimi bir çekirdek eklentisinin `notifyChannels` katkısını `platformNotificationChannel` seçeneğinde `eklenti/kanal` tam adı ve ayar nesnesiyle seçebilir. Kernel açılışta katkının hazır olduğunu ve ayar şemasını doğrular. Her teslimde seçili katkı alıcı ve ayar şemalarını uygular. Sağlayıcı platform kapsamını ve iptal sinyalini alır. Dil belirtilmezse `en` kullanılır. Çağrı kanal belirtiyorsa aynı tam adı kullanır.

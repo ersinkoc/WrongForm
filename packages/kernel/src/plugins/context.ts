@@ -236,6 +236,7 @@ export function createServerContext(
   const magicSource = options.magicLinks
   const passkeyAllowed = manifest.contributes.includes('authProviders') && allows('identity:passkeys')
   const oidcAllowed = manifest.contributes.includes('authProviders') && allows('identity:oidc')
+  const samlAllowed = manifest.contributes.includes('authProviders') && allows('identity:saml')
   const magicAllowed = manifest.contributes.includes('authProviders') && allows('identity:magic-links')
   const magicLinks = magicSource && magicAllowed && requests ? Object.freeze<MagicLinkIdentity>({
     async issue(email) {
@@ -571,6 +572,13 @@ export function createServerContext(
             if (definition.kind !== 'primary' || typeof definition.oidc?.authorizationUrl !== 'function' ||
               typeof definition.oidc.verifyCallback !== 'function') {
               throw new WfError('plugin.invalid_auth_provider', 'Expected a primary OIDC provider')
+            }
+          }
+          if (definition.saml !== undefined) {
+            if (!samlAllowed) throw new WfError('plugin.permission_denied', 'SAML authentication requires an approved core provider')
+            if (definition.kind !== 'primary' || typeof definition.saml?.metadata !== 'function' ||
+              typeof definition.saml.start !== 'function' || typeof definition.saml.verify !== 'function') {
+              throw new WfError('plugin.invalid_auth_provider', 'Expected a primary SAML provider')
             }
           }
           if (definition.passkey !== undefined) {

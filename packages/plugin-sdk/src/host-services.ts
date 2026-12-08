@@ -137,6 +137,31 @@ export interface OidcProvider {
     fetch: OidcTransport): Promise<VerifiedOidcIdentity | null>
 }
 
+export interface SamlServiceProvider {
+  readonly entityId: string
+  readonly callbackUrl: string
+}
+
+export interface SamlClientConfiguration extends SamlServiceProvider {
+  readonly identityProviderId: string
+  readonly entryPoint: string
+  readonly certificates: readonly string[]
+}
+
+export interface VerifiedSamlIdentity {
+  readonly issuer: string
+  readonly subject: string
+  readonly attributes: Readonly<Record<string, string | readonly string[]>>
+}
+
+export interface SamlProvider {
+  metadata(config: SamlServiceProvider): string
+  start(config: SamlClientConfiguration, relayState: string): Promise<{ readonly url: string; readonly requestId: string }>
+  verify(config: SamlClientConfiguration, proof: {
+    readonly response: string; readonly requestId: string; readonly startedAt: Date
+  }): Promise<VerifiedSamlIdentity | null>
+}
+
 export interface AuthProviderDef<Config = unknown> {
   readonly name: string
   readonly kind: 'primary' | 'mfa'
@@ -147,6 +172,7 @@ export interface AuthProviderDef<Config = unknown> {
   readonly magicLink?: MagicLinkProvider
   readonly passkey?: PasskeyProvider
   readonly oidc?: OidcProvider
+  readonly saml?: SamlProvider
   readonly loginUi?: string
 }
 
