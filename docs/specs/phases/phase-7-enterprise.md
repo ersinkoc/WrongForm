@@ -216,7 +216,13 @@ core.legal_holds (
 - Bağımlılık: P7-T08a, P7-T08b
 - Referans: §2.4 ve ADR 0799
 - Dosyalar: işçi zamanlaması, son doğrulama tablosu ve platform İşler sayfası
-- Kabul kriterleri: Gece işçisi platform ve kuruluş zincirlerini doğrular. Sonuçta yalnız sıra ve kapsam saklanır. Tekrar ve geciken iş güncel sonucu korur. Sorun platform yöneticisine görünür.
+- Kabul kriterleri: Gece işçisi platform ve kuruluş zincirlerini doğrular. Sonuç zamanı, kapsam ve varsa ilk bozuk sıra saklanır. Tekrar ve geciken iş güncel sonucu korur. Sorun platform yöneticisine görünür.
+
+### P7-T08e — Yapılandırılmış dış denetim hedefi
+- [?] Durum
+- Bağımlılık: P7-T08c, P7-T08d
+- Referans: §2.4 ve ADR 0801 (önerildi)
+- Beklenen karar: Kurulum sahibi yerel denetim ve JSONL ile devamı veya yönetici tarafından seçilen HTTPS ya da TLS syslog hedefine redaksiyonlu teslimi onaylar.
 
 ### P7-T09 — Legal hold ve retention genişlemesi
 - [ ] Durum
