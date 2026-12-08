@@ -46,17 +46,21 @@ export async function revokeScimCredential(tx: SqlExecutor, scope: v.infer<typeo
   return true
 }
 
-export async function claimScimCredential(tx: SqlExecutor, token: string) {
+export async function claimScimCredential(tx: SqlExecutor, token: string, operation: 'read' | 'write' = 'read') {
   const tenantId = scimCredentialTenant(token)
   if (!tenantId) return null
-  const [tenant] = await tx.query(
-    "SELECT id FROM core.tenants WHERE id = $1 AND status = 'active' FOR SHARE", [tenantId],
-  )
+  const hash = digestOpaqueToken(token)
+  const [tenant] = await tx.query(`
+    SELECT t.id FROM core.tenants t WHERE t.id = $1 AND t.status = 'active' AND EXISTS (
+      SELECT 1 FROM core.scim_credentials c WHERE c.tenant_id = t.id AND c.token_hash = $2 AND c.revoked_at IS NULL
+        AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())
+    ) ${operation === 'write' ? 'FOR NO KEY UPDATE OF t' : 'FOR SHARE OF t'}
+  `, [tenantId, hash])
   if (!tenant) return null
   const [claimed] = await tx.query(`
     UPDATE core.scim_credentials c SET last_used_at = clock_timestamp()
     WHERE c.tenant_id = $1 AND c.token_hash = $2 AND c.revoked_at IS NULL
       AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp()) RETURNING c.id
-  `, [tenantId, digestOpaqueToken(token)])
+  `, [tenantId, hash])
   return claimed ? { tenantId, id: scimCredentialId.parse(claimed.id) } : null
 }

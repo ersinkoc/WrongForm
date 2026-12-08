@@ -45,6 +45,35 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('issues and revokes SCI
     await expect(issue('Suspended organization', null)).rejects.toMatchObject({ code: 'validation.scim_credential' })
     await pool.query("UPDATE core.tenants SET status = 'active' WHERE id = $1", [tenantId])
 
+    const secondary = await issue('Second directory', null)
+    type Claim = Awaited<ReturnType<typeof claimScimCredential>>
+    let recordClaim: (claim: Claim) => void = () => {}
+    let release = () => {}
+    const acquired = new Promise<Claim>(resolve => { recordClaim = resolve })
+    const held = new Promise<void>(resolve => { release = resolve })
+    const provision = database.withTenant(tenantId, async tx => {
+      recordClaim(await claimScimCredential(tx, created.token, 'write'))
+      await held
+    })
+    try {
+      expect(await Promise.race([acquired, provision.then(() => null)])).toEqual({ tenantId, id: created.id })
+      const tryWrite = (token: string) => database.withTenant(tenantId, async tx => {
+        await tx.query("SET LOCAL lock_timeout = '150ms'")
+        return claimScimCredential(tx, token, 'write')
+      })
+      const unknownSecret = 'A'.repeat(43)
+      const unknown = `wf_scim_${unknownSecret}.${tenantId}`
+      expect(await tryWrite(unknown)).toBeNull()
+      await expect(tryWrite(secondary.token)).rejects.toMatchObject({ code: '55P03' })
+      await expect(database.withTenant(tenantId, async tx => {
+        await tx.query("SET LOCAL lock_timeout = '150ms'")
+        return revokeScimCredential(tx, scoped, created.id)
+      })).rejects.toMatchObject({ code: '55P03' })
+    } finally {
+      release()
+      await provision
+    }
+
     const revoke = (scope: string) => database.withTenant(scope, tx =>
       revokeScimCredential(tx, { tenantId: scope, actorId }, created.id))
     expect(await revoke(otherTenant)).toBe(false)
@@ -55,7 +84,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('issues and revokes SCI
       SELECT action, data FROM core.audit_log WHERE tenant_id = $1
         AND action LIKE 'scim.credential_%' ORDER BY id
     `, [tenantId])
-    expect(audit).toHaveLength(3)
+    expect(audit).toHaveLength(4)
     expect(audit).toContainEqual({ action: 'scim.credential_revoked', data: {} })
     expect(JSON.stringify(audit)).not.toContain(created.token)
   })

@@ -347,6 +347,13 @@ core.legal_holds (
 - Dosyalar: çekirdek migration, Drizzle şeması ve PostgreSQL testi
 - Kabul kriterleri: Grup ve dizin kullanıcısı aynı kuruluşun kaydı olmalıdır. Grup adı kuruluş içinde tekildir. Üye bağlantısı kapatılabilir ve yeniden açılabilir. Başka kuruluş kayıtları uygulama rolüne görünmez.
 
+### P7-T03i — Dizin yazımlarını anahtar iptaliyle sırala
+- [x] Durum
+- Bağımlılık: P7-T03a
+- Referans: §2.1, ADR 0861
+- Dosyalar: çekirdek SCIM belirteç seçimi ve eşzamanlı PostgreSQL testi
+- Kabul kriterleri: Dizin yazımı geçerli belirteç ve kuruluşla tek işlemde doğrulanır. Aynı kuruluşun eşzamanlı yazımı ve anahtar iptali sıraya girer. Geçersiz anahtar kuruluş yazım kilidini almaz.
+
 ### P7-T04 — `auth-passkey`
 - [x] Durum
 - Bağımlılık: Faz 6
