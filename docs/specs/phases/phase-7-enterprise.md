@@ -1221,6 +1221,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: betik doğrulayıcı bağdaştırıcısı, Node ve Chromium testleri
 - Kabul kriterleri: `tenant/<ad>` alan doğrulayıcısı JSON değer ve parametrelerle eşzamanlı çalışır. `true` alanı kabul eder, `false` sabit doğrulama reddi verir. Geçersiz sonuç ya da hata, alan değeri ve betik çıktısı taşımayan çalışma hatası verir.
 
+### P7-T10s — Yayın kilidinde fonksiyon ve doğrulayıcı türünü ayır
+- [ ] Durum
+- Bağımlılık: P7-T10q, P7-T10r
+- Referans: §2.6, 03 §9.1, ADR 0930
+- Dosyalar: yayımlanmış betik kilidi çözümleyicisi ve PostgreSQL testi
+- Kabul kriterleri: Aynı adın fonksiyon ve doğrulayıcısı kendi kilitli sürümünden okunur. Yanlış tür, kuruluş, sürüm veya özet kaynak vermez. Eski fonksiyon kilitleri aynı kalır.
+
 ### P7-T11 — Partition geçişi
 - [ ] Durum
 - Bağımlılık: Faz 6
