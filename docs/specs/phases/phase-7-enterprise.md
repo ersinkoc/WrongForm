@@ -908,14 +908,14 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Açık form kilidi formu ve gönderilerini korur. Açık gönderi kilidi kendisini ve ait olduğu formun kaldırılmasını engeller. Yetki ve revizyon doğrulandıktan sonra ret audit'e yazılır. Bırakılmış veya başka hedefteki kilit engel olmaz.
 
 ### P7-T09c — Saklama kilidinde otomatik gönderi temizliğini beklet
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T09a
 - Referans: §2.5, 03 §9.1, ADR 0904
 - Dosyalar: gönderi saklama işçisi, saklama kilidi sorgusu, PostgreSQL testi
 - Kabul kriterleri: Açık form veya gönderi kilidi yeni anonimleştirmeyi ve silmeyi bekletir. Temizlik başladıktan sonra gelen kilit sonraki özel dosyayı ve veritabanı kaydını korur. Ret denetlenir. Kilit bırakılınca bekleyen iş aynı yerden devam eder.
 
 ### P7-T09d — Saklama kilidinde kişisel veri silme isteğini beklet
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T09a
 - Referans: §2.5, 07 API, ADR 0905
 - Dosyalar: GDPR onay ucu, işçi, saklama kilidi sorgusu ve PostgreSQL testi
