@@ -94,6 +94,7 @@ import { createPrivacyErasureJob } from './services/gdpr/erasure-job.js'
 import { registerPrivacyErasureRequests, startPrivacyErasureWorker } from './services/gdpr/erasure-worker.js'
 import { createPrivacyDownloadRoutes } from './services/gdpr/download-routes.js'
 import { createPrivacyRequestRoutes } from './services/gdpr/request-routes.js'
+import { createLegalHoldManagementRoutes } from './services/legal-hold/management-routes.js'
 import { createPrivacyExportJob } from './services/gdpr/export-job.js'
 import { registerPrivacyExportRequests, startPrivacyExportWorker } from './services/gdpr/export-worker.js'
 import { createSubmissionCorrectionRoute } from './services/submissions/corrections.js'
@@ -580,6 +581,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           createSubmissionAnalysisPreviewRoute(kernel, tenantAi, storage), createSubmissionInsightsRoute(kernel), createSubmissionExtractionInsightRoute(kernel),
           createSubmissionRemovalRoute(kernel), createSubmissionEditContextRoute(kernel, responseValues), createSubmissionEditOptionsRoute(kernel, responseValues), createSubmissionNoteRoute(kernel), createSubmissionNoteMentionsRoute(kernel), createSubmissionNotificationsRoute(kernel),
           ...(runtime ? [createSubmissionCorrectionRoute(kernel, masterKey)] : []),
+          ...createLegalHoldManagementRoutes(kernel),
           ...(secrets ? [...createPrivacyRequestRoutes(kernel, masterKey, secrets), ...createPrivacyErasureRoutes(kernel, masterKey, secrets),
             ...createPrivacyDownloadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl })] : []),
           createSubmissionBulkRoute(kernel), createSubmissionAssigneesRoute(kernel), ...createInboxActionRoutes(kernel),

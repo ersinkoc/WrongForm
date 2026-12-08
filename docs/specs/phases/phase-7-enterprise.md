@@ -921,6 +921,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: GDPR onay ucu, işçi, saklama kilidi sorgusu ve PostgreSQL testi
 - Kabul kriterleri: İncelenen isteğin herhangi bir hedefi açık kilitliyse onay tamamlanmaz ve ret denetlenir. Kuyruğa alındıktan sonra gelen kilit işçinin anonimleştirme ve özel dosya işlerini başlatmasını veya sürdürmesini engeller. Bırakma sonrası güncel onayla devam edilir.
 
+### P7-T09e — Kuruluş saklama kilidini yönetim API'sinden aç ve bırak
+- [ ] Durum
+- Bağımlılık: P7-T09b, P7-T09c, P7-T09d
+- Referans: §2.5, 07 API, ADR 0907
+- Dosyalar: saklama kilidi yönetim uçları, VLD şemaları, PostgreSQL testi
+- Kabul kriterleri: GDPR yönetim oturumu kilitleri sayfalar, yerel hedefe gerekçeli kilit açar ve güncel ETag ile bırakır. Tekrar aynı hedefte ikinci açık kayıt oluşturmaz. Geçmiş ve bırakma kaydı korunur. Gerekçe yalnız tek kaydın yetkili ayrıntısında döner.
+
 ### P7-T10 — Tenant script'leri
 - [ ] Durum
 - Bağımlılık: Faz 6

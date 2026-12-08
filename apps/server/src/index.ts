@@ -88,6 +88,7 @@ export { createSubmissionNoteMentionsRoute, createSubmissionNoteRoute } from './
 export { createSubmissionCorrectionRoute } from './services/submissions/corrections.js'
 export { createPrivacyDownloadRoutes } from './services/gdpr/download-routes.js'
 export { createPrivacyRequestRoutes } from './services/gdpr/request-routes.js'
+export { createLegalHoldManagementRoutes } from './services/legal-hold/management-routes.js'
 export { createPrivacySubmissionMatcher } from './services/gdpr/matching.js'
 export { renderPrivacyExport } from './services/gdpr/render-archive.js'
 export { createPrivacyErasureRoutes } from './services/gdpr/erasure-routes.js'
