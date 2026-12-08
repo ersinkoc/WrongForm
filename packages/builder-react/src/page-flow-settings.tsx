@@ -1,7 +1,7 @@
 import { pageFlow, ruleSyntaxIssue, samePageFlow } from '@wrongform/builder-core'
 import type { FormSchema, PageFlowDraft, PageFlowError } from '@wrongform/builder-core'
 import { AddIcon, Button, Field, Select, TrashIcon } from '@wrongform/ui'
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { PageVisualCondition } from './page-visual-condition.js'
 import type { PageVisualConditionOptions } from './page-visual-condition.js'
 import { WfxField } from './wfx-field.js'
@@ -30,6 +30,14 @@ export function PageFlowSettings({ page, pages, apply, fields, emptyChecks, ...r
   const [error, setError] = useState<PageFlowError | null>(null)
   const form = useRef<HTMLFormElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
+  const pendingFocus = useRef<{ readonly branchId: string | undefined } | null>(null)
+  useLayoutEffect(() => {
+    const focus = pendingFocus.current
+    if (!focus) return
+    pendingFocus.current = null
+    if (focus.branchId === undefined) addButton.current?.focus()
+    else form.current?.querySelector<HTMLTextAreaElement>(`[data-branch="${CSS.escape(focus.branchId)}"] textarea`)?.focus()
+  }, [branches])
   const draft = { visible: visible.trim() ? visible : '', next: branches.map(({ rule }) => rule) }
   const stale = error?.error === 'conflict' || !samePageFlow(pageFlow(page), original)
   const invalid = (draft.visible && ruleSyntaxIssue(draft.visible))
@@ -46,13 +54,6 @@ export function PageFlowSettings({ page, pages, apply, fields, emptyChecks, ...r
     setError(null)
   }
 
-  function focusBranch(id?: string) {
-    requestAnimationFrame(() => {
-      if (id === undefined) addButton.current?.focus()
-      else form.current?.querySelector<HTMLTextAreaElement>(`[data-branch="${CSS.escape(id)}"] textarea`)?.focus()
-    })
-  }
-
   function setRows(rows: BranchRow[]) {
     setBranches(rows)
     setError(null)
@@ -60,8 +61,8 @@ export function PageFlowSettings({ page, pages, apply, fields, emptyChecks, ...r
 
   function add() {
     const id = crypto.randomUUID()
+    pendingFocus.current = { branchId: id }
     setRows([...branches, { id, rule: { when: 'true', goto: '$submit' } }])
-    focusBranch(id)
   }
 
   function change(index: number, patch: Partial<Branch>) {
@@ -73,15 +74,15 @@ export function PageFlowSettings({ page, pages, apply, fields, emptyChecks, ...r
     const row = branches[index]
     const destination = branches[index + direction]
     if (row && destination) {
+      pendingFocus.current = { branchId: row.id }
       setRows(branches.with(index, destination).with(index + direction, row))
-      focusBranch(row.id)
     }
   }
 
   function remove(index: number) {
     const remaining = branches.toSpliced(index, 1)
+    pendingFocus.current = { branchId: (remaining[index] ?? remaining.at(-1))?.id }
     setRows(remaining)
-    focusBranch((remaining[index] ?? remaining.at(-1))?.id)
   }
 
   return <form ref={form} className="grid min-w-0 gap-4" onSubmit={event => {
@@ -126,10 +127,10 @@ export function PageFlowSettings({ page, pages, apply, fields, emptyChecks, ...r
       <p role="alert" className="text-sm">{t('builder.pageFlowConflict')}</p>
       <Button type="button" variant="secondary" onClick={() => {
         const latest = pageFlow(page)
+        pendingFocus.current = { branchId: undefined }
         setOriginal(latest)
         setVisible(latest.visible)
         setRows(branchRows(latest))
-        focusBranch()
       }}>{t('builder.pageFlowReload')}</Button>
     </div>}
     <Button className="justify-self-start" type="submit" disabled={Boolean(invalid) || stale || samePageFlow(original, draft)}>

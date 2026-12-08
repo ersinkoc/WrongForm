@@ -1457,6 +1457,14 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - Kabul kriterleri: Hatalı veya boolean olmayan ifade kaydolmaz. Geçerli akış tek geçmiş adımında saklanır ve geri alınır. İlk eşleşen kural önizlemede uygulanır. Kural olmadığında sonraki görünür sayfa kullanılır. Klavyeyle sıralanabilir. Eşzamanlı kayıt düzenleme sırasında görünür ve korunur.
 - Doğrulama: 16 hedef test, iki Chromium senaryosu ve `pnpm verify --maxWorkers=2` ile 1.521 test geçti. Üretim ve Vite düzenleyici koşuları tip hatasını, eşzamanlı akışın yeniden yüklenmesini, WFX başvurusunu, klavyeyle dal sıralamayı, tek adımda geri almayı ve gerçek motor önizlemesini doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
+### P2-T10m1 — Dal odağını akış güncellemesiyle tamamla
+- [x] Durum
+- Bağımlılık: P2-T10m
+- Referans: §2.7, `04 §5`, ADR 0998
+- Dosyalar: builder-react sayfa akış ayarları ve Chromium düzenleyici senaryosu
+- Kabul kriterleri: Dal ekleme, sıralama, kaldırma ve kayıtlı akışı yükleme odağı liste güncellenirken bir kez taşır. İlk dal koşulu odaklanır ve hemen ardından hedef seçici klavyeyle açık kalıp sayfa seçimine izin verir.
+- Chromium üretim ve Vite provalarında dal koşulu yeni çizim beklemeden odaklandı ve hedef klavyeyle seçildi. Eski derleme aynı odak denetiminde başarısız oldu. `pnpm verify --maxWorkers=2` 2.893 testle geçti.
+
 ### P2-T10n — Görsel sayfa koşulları
 - [x] Durum
 - Bağımlılık: P2-T10m, P2-T10l

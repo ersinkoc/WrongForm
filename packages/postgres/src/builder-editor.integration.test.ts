@@ -4948,12 +4948,23 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           await browserExpect(pageVisibility).toHaveValue('not false')
           await pageVisibility.fill('true')
           const addBranch = pageSettingsDialog.getByRole('button', { name: 'Add branch', exact: true })
-          await addBranch.press('Enter')
+          await addBranch.evaluate(button => {
+            // Focus must be ready even if the browser has not drawn another frame.
+            if (!('click' in button) || typeof button.click !== 'function') throw new Error('Expected the Add branch button')
+            const browser = globalThis as typeof globalThis & { requestAnimationFrame(callback: (time: number) => void): number }
+            const requestFrame = browser.requestAnimationFrame
+            browser.requestAnimationFrame = () => 0
+            try { button.click() } finally { browser.requestAnimationFrame = requestFrame }
+          })
           const firstBranch = pageSettingsDialog.getByRole('group', { name: 'Branch 1', exact: true })
-          await firstBranch.getByRole('textbox', { name: 'Branch condition', exact: true }).fill('false')
+          const firstBranchCondition = firstBranch.getByRole('textbox', { name: 'Branch condition', exact: true })
+          await browserExpect(firstBranchCondition).toBeFocused()
+          await firstBranchCondition.fill('false')
           const firstDestination = firstBranch.getByRole('combobox', { name: 'Continue to', exact: true })
           await firstDestination.press('Enter')
-          await page.getByRole('option', { name: 'Page 2', exact: true }).press('Enter')
+          const secondPageOption = page.getByRole('option', { name: 'Page 2', exact: true })
+          await browserExpect(secondPageOption).toBeVisible()
+          await secondPageOption.press('Enter')
           await browserExpect(firstDestination).toBeFocused()
           await addBranch.press('Enter')
           const secondBranch = pageSettingsDialog.getByRole('group', { name: 'Branch 2', exact: true })
