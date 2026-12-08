@@ -116,7 +116,7 @@ test('only confirms the pending factor for its session and rotates the accepted 
   expect(confirmed.recoveryCodes).toHaveLength(10)
   expect(confirmed.token).not.toBe(proof.token)
   expect(confirmed.csrfToken).toBe(tokens.csrf(confirmed.token))
-  expect(query.mock.calls.at(-2)?.[1]).toEqual([id, userId, tokens.digest(confirmed.token), 12])
+  expect(query.mock.calls.at(-2)?.[1]).toEqual([id, userId, tokens.digest(confirmed.token), 12, 'totp'])
   expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([null, null, null, { type: 'user', id: userId }, 'auth.mfa.enrolled', 'session', id, { method: 'totp' }])
 })
 
