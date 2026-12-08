@@ -8,7 +8,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills event identities and mirrors live writes to a private partitioned copy', { timeout: 35_000 }, async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills event identities and mirrors live writes to a private partitioned copy', { timeout: 45_000 }, async () => {
   await withTestDatabase(async ({ pool, url }) => {
     await runCoreMigrations(pool)
     const { database, tenantId, formId } = await seedRealtimeForm(pool, Buffer.alloc(32, 219))
@@ -62,6 +62,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills event identi
       await database.withPlatform('migrations', tx => tx.query('DELETE FROM core.submission_events WHERE tenant_id = $1 AND id = $2', [tenantId, live]))
       expect(await keys()).toEqual([{ id: legacy }])
       const copy = (...options: string[]) => runInstallationCli(['partitions', 'copy-submission-events', '--database-url-file', file, ...options])
+      const verify = () => runInstallationCli(['partitions', 'verify-submission-events', '--database-url-file', file])
       expect((await copy()).code).not.toBe(0)
       const oldId = newId('evt')
       await database.withPlatform('migrations', async tx => {
@@ -122,6 +123,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills event identi
       expect(firstBatch.code, firstBatch.stderr).toBe(0)
       expect(JSON.parse(firstBatch.stdout)).toEqual({ copied: 1, complete: false })
       expect(await progress()).toEqual([{ cursor: firstPending, complete: false }])
+      const incomplete = await verify()
+      expect(incomplete.code, incomplete.stderr).toBe(0)
+      expect(JSON.parse(incomplete.stdout)).toMatchObject({ copyComplete: false, ready: false })
       await database.withPlatform('migrations', tx => tx.query(
         'UPDATE core.submission_events SET data = $3::jsonb WHERE tenant_id = $1 AND id = $2', [tenantId, firstPending, { detail: 'Updated between batches' }]))
       const rest = await copy()
@@ -133,6 +137,26 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills event identi
       const finished = await copy()
       expect(finished.code, finished.stderr).toBe(0)
       expect(JSON.parse(finished.stdout)).toEqual({ copied: 0, complete: true })
+      const empty = { missing: '0', unexpected: '0', different: '0' }
+      const pending = await verify()
+      expect(pending.code, pending.stderr).toBe(0)
+      expect(JSON.parse(pending.stdout)).toEqual({ copyComplete: true, events: empty, identities: empty, defaultPartitionRows: '1', ready: false })
+      await database.withPlatform('migrations', tx => tx.query('DELETE FROM core.submission_events WHERE tenant_id = $1 AND id = $2', [tenantId, historical]))
+      const ready = { copyComplete: true, events: empty, identities: empty, defaultPartitionRows: '0', ready: true }
+      await database.withPlatform('migrations', async tx => {
+        await tx.query('UPDATE core.submission_events SET data = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, legacy, { detail: 'Concurrent writer' }])
+        const result = await verify()
+        expect(result.code, result.stderr).toBe(0)
+        expect(JSON.parse(result.stdout)).toEqual(ready)
+      })
+      const discrepancy = 'Private synthetic discrepancy'
+      await database.withPlatform('migrations', tx => tx.query(
+        'UPDATE core.submission_events_next SET data = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, legacy, { detail: discrepancy }]))
+      const drift = await verify()
+      expect(drift.code, drift.stderr).toBe(0)
+      expect(JSON.parse(drift.stdout)).toEqual({ ...ready, events: { ...empty, different: '1' }, ready: false })
+      expect(drift.stdout).not.toContain(discrepancy)
+
 
     } finally { await rm(directory, { recursive: true, force: true }) }
   })

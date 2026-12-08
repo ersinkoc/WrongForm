@@ -98,3 +98,39 @@ export async function copySubmissionEventBatch(tx: SqlExecutor, limit: number) {
     [ids.at(-1) ?? state.lastEventId, complete])
   return { copied: ids.length, complete }
 }
+
+const rowCount = v.string().regex(/^(0|[1-9][0-9]*)$/u)
+const differences = v.strictObject({ missing: rowCount, unexpected: rowCount, different: rowCount })
+const defaultRows = v.strictObject({ count: rowCount })
+
+export async function verifySubmissionEventShadow(tx: SqlExecutor) {
+  await tx.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+  await lockSubmissionEventPlan(tx)
+  await tx.query("SET LOCAL statement_timeout = '5min'")
+  const sourceOid = await eventSource(tx)
+  const state = await preparation(tx, sourceOid)
+  if (!state) throw new WfError('partition.event_shadow_not_prepared', 'Prepare submission event partitions before verification')
+
+  const [eventRow] = await tx.query(`
+    SELECT count(*) FILTER (WHERE shadow.id IS NULL)::text AS missing,
+      count(*) FILTER (WHERE active.id IS NULL)::text AS unexpected,
+      count(*) FILTER (WHERE active.id IS NOT NULL AND shadow.id IS NOT NULL
+        AND (active.tenant_id, active.submission_id, active.type, active.actor, active.data)
+          IS DISTINCT FROM (shadow.tenant_id, shadow.submission_id, shadow.type, shadow.actor, shadow.data))::text AS different
+    FROM core.submission_events active FULL JOIN core.submission_events_next shadow USING (id, created_at)
+  `)
+  const [identityRow] = await tx.query(`
+    SELECT count(*) FILTER (WHERE recorded.id IS NULL)::text AS missing,
+      count(*) FILTER (WHERE active.id IS NULL)::text AS unexpected,
+      count(*) FILTER (WHERE active.id IS NOT NULL AND recorded.id IS NOT NULL AND
+        (active.tenant_id, active.created_at) IS DISTINCT FROM (recorded.tenant_id, recorded.created_at))::text AS different
+    FROM core.submission_events active FULL JOIN core.submission_event_keys recorded USING (id)
+  `)
+  const [defaultRow] = await tx.query('SELECT count(*)::text AS count FROM core.submission_events_next_other')
+  const events = differences.parse(eventRow)
+  const identities = differences.parse(identityRow)
+  const { count: defaultPartitionRows } = defaultRows.parse(defaultRow)
+  const ready = state.complete && defaultPartitionRows === '0'
+    && Object.values(events).every(count => count === '0') && Object.values(identities).every(count => count === '0')
+  return { copyComplete: state.complete, events, identities, defaultPartitionRows, ready }
+}

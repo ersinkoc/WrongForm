@@ -15,7 +15,7 @@ import { normalizeBackupConnection } from './cli/backup/postgres.js'
 import { restoreBackup } from './cli/backup/restore.js'
 import { verifyBackup } from './cli/backup/verify.js'
 import { backfillPartitionEventKeys, partitionEventCursor } from './cli/partition-event-keys.js'
-import { copySubmissionEventBatch, partitionEventBatchLimit, prepareSubmissionEventShadow } from './cli/partition-event-shadow.js'
+import { copySubmissionEventBatch, partitionEventBatchLimit, prepareSubmissionEventShadow, verifySubmissionEventShadow } from './cli/partition-event-shadow.js'
 import { inspectPartitionTargets } from './cli/partition-inspect.js'
 import { rotateResponseKey } from './cli/response-key-rotation.js'
 import { firstPartyCorePackages } from './core-packages.js'
@@ -260,6 +260,17 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       const result = await withDatabase(driver, file,
         pool => platformDatabase(pool).withPlatform('migrations', tx => copySubmissionEventBatch(tx, limit)),
         error => installationFailure('Could not copy submission events to prepared partitions', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('verify-submission-events')
+    .describe('Compare the prepared submission event rows, identities and default partition without writes')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .action(async ({ options }) => {
+      const parsed = connectionOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('A database URL file is required', 'INVALID_OPTIONS')
+      const result = await withDatabase(driver, parsed.data['database-url-file'],
+        pool => platformDatabase(pool).withPlatform('migrations', verifySubmissionEventShadow),
+        error => installationFailure('Could not verify the submission event copy', error))
       stdout.write(JSON.stringify(result) + '\n')
     })
   cli.command('plugins').describe('Inspect the plugin installation inventory')
