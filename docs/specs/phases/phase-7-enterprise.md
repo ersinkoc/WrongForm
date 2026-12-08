@@ -1381,7 +1381,7 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Kabul kriterleri: Tarihsel UTC ayları, gelecek aylar ve geçici varsayılan bölüm hazırlanır. Canlı olay ekleme, teslim işareti ve kaldırma aynı işlemde gölgeye yansır. Platform olayları korunur. Hazırlık tekrar edilebilir ve uygulama rolü gölgeye erişemez.
 
 ### P7-T11fc — Outbox geçmişini küçük işlemlerle kopyala ve doğrula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11fb
 - Referans: §2.7, 03 §12, ADR 0934
 - Dosyalar: kopyalama ve doğrulama komutları, PostgreSQL testi
