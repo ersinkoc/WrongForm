@@ -174,6 +174,13 @@ core.legal_holds (
 - İş: DEK yönetimi, yazma/okuma yolları, izin ve audit, inbox/export/event/AI davranışları, şifreli dosya akışı, rotasyon işi.
 - Kabul kriterleri: DB dökümünde sensitive değerlerin hiçbiri düz metin değil (otomatik tarama); izinsiz kullanıcı değeri hiçbir uçtan alamaz (fuzz).
 
+### P7-T06a — Hassas yanıt şifreleme zarfı
+- [x] Durum
+- Bağımlılık: Faz 6 çıkış kapısı
+- Referans: §2.3 ve ADR 0800
+- Dosyalar: `packages/kernel/src/security/envelope.ts` ve kriptografi birim testleri
+- Kabul kriterleri: Değerler kuruluş, yanıt ve anahtar sürümü kapsamında şifrelenir. Etiket değişikliği ve başka kapsamdaki açma reddedilir. Önceki master sürümüyle sarılmış veri anahtarı açılıp güncel sürümle tekrar sarılabilir.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06

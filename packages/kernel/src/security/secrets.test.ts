@@ -117,3 +117,10 @@ test('reads an explicitly scoped secret within the caller transaction', async ()
   expect(withTenant).not.toHaveBeenCalled()
   expect(withPlatform).not.toHaveBeenCalled()
 })
+
+test('opens a stored version-one secret after sharing the AES-GCM codec', () => {
+  const ring = new SecretKeyRing(1, [{ version: 1, key: Buffer.alloc(32, 74) }])
+  const scope = { tenantId: 'tnt_01ARZ3NDEKTSV4RRFFQ69G5FAV', owner: 'fixture', name: 'migration-vector' }
+  const encrypted = Buffer.from('0148131038d2ad23257ad68bd0f038e19e0568641a16426028b14029ce0bd0a81c07d4e1b117274e3d652d15e3c25df86d', 'hex')
+  expect(ring.decrypt(scope, encrypted, 1)).toBe('legacy örnek değer')
+})

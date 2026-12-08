@@ -1,0 +1,109 @@
+import { createSecretKey, hkdfSync, randomBytes } from 'node:crypto'
+import type { KeyObject } from 'node:crypto'
+import { v } from '@oxog/vld'
+import { formValuesSchema } from '@wrongform/schema'
+import type { FormValues } from '@wrongform/schema'
+import { tenantIdSchema } from '../db/tenant.js'
+import { WfError } from '../errors.js'
+import { aesGcmFormat, aesGcmKeySize, decryptAesGcm, encryptAesGcm, isAesGcmCiphertext } from './authenticated-bytes.js'
+import type { MasterKey } from './secrets.js'
+
+const version = v.number().int().min(1).max(2_147_483_647)
+const keyScope = v.object({ tenantId: tenantIdSchema, version })
+const responseScope = keyScope.extend({ submissionId: v.string().regex(/^sub_[0-9A-HJKMNP-TV-Z]{1,26}$/u) })
+const masterRef = /^master:v([1-9][0-9]{0,9})$/u
+
+export interface WrappedResponseKey {
+  readonly kekRef: string
+  readonly wrappedKey: Uint8Array
+}
+
+type DataKeyScope = v.infer<typeof keyScope>
+type ResponseScope = v.infer<typeof responseScope>
+
+function checkedScope<Scope>(schema: v.Schema<Scope, unknown, unknown>, input: unknown): Scope {
+  const parsed = schema.safeParse(input)
+  if (!parsed.success) throw new WfError('encryption.invalid_scope', 'The response encryption scope is invalid')
+  return parsed.data
+}
+
+function checkDataKey(input: Uint8Array): void {
+  if (!(input instanceof Uint8Array) || input.length !== aesGcmKeySize) {
+    throw new WfError('encryption.invalid_key', 'The response data key must contain 32 bytes')
+  }
+}
+
+function dataKey(input: Uint8Array): KeyObject {
+  checkDataKey(input)
+  return createSecretKey(input)
+}
+
+function open(key: KeyObject, aad: Uint8Array, ciphertext: Uint8Array): Buffer {
+  const invalid = new WfError('encryption.invalid_ciphertext', 'The response ciphertext cannot be authenticated')
+  if (!isAesGcmCiphertext(ciphertext)) throw invalid
+  try { return decryptAesGcm(key, aad, ciphertext) }
+  catch { throw invalid }
+}
+
+function keyAad(scope: DataKeyScope, masterVersion: number): Buffer {
+  return Buffer.from(JSON.stringify(['wrongform.response-data-key', aesGcmFormat, scope.tenantId, scope.version, masterVersion]))
+}
+
+function responseAad(address: ResponseScope): Buffer {
+  const { tenantId, submissionId, version } = checkedScope(responseScope, address)
+  return Buffer.from(JSON.stringify(['wrongform.response-values', aesGcmFormat, tenantId, submissionId, version]))
+}
+
+export function generateResponseDataKey(): Uint8Array { return randomBytes(aesGcmKeySize) }
+
+export class ResponseKeyRing {
+  readonly #keys = new Map<number, KeyObject>()
+  readonly #active: KeyObject
+
+  constructor(private readonly activeVersion: number, input: readonly MasterKey[]) {
+    for (const master of input) {
+      if (!version.safeParse(master.version).success || !(master.key instanceof Uint8Array)
+        || master.key.length !== aesGcmKeySize || this.#keys.has(master.version)) {
+        throw new WfError('encryption.invalid_key_ring', 'Master keys must have distinct versions and contain 32 bytes')
+      }
+      const derived = hkdfSync('sha256', master.key, 'wrongform', `wrongform.response-key-wrap.v${master.version}`, aesGcmKeySize)
+      this.#keys.set(master.version, createSecretKey(Buffer.from(derived)))
+    }
+    const active = this.#keys.get(activeVersion)
+    if (!active) throw new WfError('encryption.invalid_key_ring', 'The active response key encryption version is missing')
+    this.#active = active
+  }
+
+  wrap(scope: DataKeyScope, key: Uint8Array): WrappedResponseKey {
+    checkDataKey(key)
+    const address = checkedScope(keyScope, scope)
+    return { kekRef: `master:v${this.activeVersion}`, wrappedKey: encryptAesGcm(this.#active, keyAad(address, this.activeVersion), key) }
+  }
+
+  unwrap(scope: DataKeyScope, wrapped: WrappedResponseKey): Uint8Array {
+    const address = checkedScope(keyScope, scope)
+    const revision = Number(masterRef.exec(wrapped.kekRef)?.[1])
+    const key = this.#keys.get(revision)
+    if (!key) throw new WfError('encryption.key_unavailable', 'The response key encryption version is unavailable')
+    const decoded = open(key, keyAad(address, revision), wrapped.wrappedKey)
+    checkDataKey(decoded)
+    return decoded
+  }
+}
+
+export function encryptResponseValues(key: Uint8Array, address: ResponseScope, values: FormValues): Uint8Array {
+  const checked = formValuesSchema.safeParse(values)
+  if (!checked.success) throw new WfError('encryption.invalid_values', 'The sensitive response values are invalid')
+  return encryptAesGcm(dataKey(key), responseAad(address), Buffer.from(JSON.stringify(checked.data)))
+}
+
+export function decryptResponseValues(key: Uint8Array, address: ResponseScope, ciphertext: Uint8Array): FormValues {
+  const decoded = open(dataKey(key), responseAad(address), ciphertext)
+  let value: unknown
+  try { value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(decoded)) }
+  catch { throw new WfError('encryption.invalid_values', 'The sensitive response values are invalid') }
+  finally { decoded.fill(0) }
+  const checked = formValuesSchema.safeParse(value)
+  if (!checked.success) throw new WfError('encryption.invalid_values', 'The sensitive response values are invalid')
+  return checked.data
+}

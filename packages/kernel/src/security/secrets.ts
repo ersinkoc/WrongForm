@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createSecretKey, hkdfSync, randomBytes } from 'node:crypto'
+import { createSecretKey, hkdfSync } from 'node:crypto'
 import type { KeyObject } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { pluginIdSchema } from '@wrongform/schema'
@@ -6,12 +6,8 @@ import type { DatabasePools, SqlExecutor } from '../db/pools.js'
 import { WfError } from '../errors.js'
 import { newId } from '../ids.js'
 
-const FORMAT = 1
-const NONCE_SIZE = 12
-const TAG_SIZE = 16
-const HEADER_SIZE = 1 + NONCE_SIZE + TAG_SIZE
-const KEY_SIZE = 32
-const algorithm = 'aes-256-gcm'
+import { aesGcmFormat, aesGcmKeySize, decryptAesGcm, encryptAesGcm, isAesGcmCiphertext } from './authenticated-bytes.js'
+
 const versionSchema = v.number().int().min(1).max(2_147_483_647)
 const addressSchema = v.strictObject({
   tenantId: v.string().regex(/^tnt_[0-9A-HJKMNP-TV-Z]{26}$/).nullable(),
@@ -29,7 +25,7 @@ export interface MasterKey {
 }
 
 function authenticationData(address: SecretAddress, version: number): Buffer {
-  return Buffer.from(JSON.stringify([FORMAT, version, address.tenantId, address.owner, address.name]))
+  return Buffer.from(JSON.stringify([aesGcmFormat, version, address.tenantId, address.owner, address.name]))
 }
 
 export class SecretKeyRing {
@@ -39,10 +35,10 @@ export class SecretKeyRing {
   constructor(private readonly activeVersion: number, input: readonly MasterKey[]) {
     for (const { version, key } of input) {
       if (!versionSchema.safeParse(version).success || !(key instanceof Uint8Array) ||
-          key.byteLength !== KEY_SIZE || this.#keys.has(version)) {
+          key.byteLength !== aesGcmKeySize || this.#keys.has(version)) {
         throw new WfError('secret.invalid_key_ring', 'Master keys must have distinct versions and contain 32 bytes')
       }
-      const derived = hkdfSync('sha256', key, 'wrongform', `wrongform.secrets.v${version}`, KEY_SIZE)
+      const derived = hkdfSync('sha256', key, 'wrongform', `wrongform.secrets.v${version}`, aesGcmKeySize)
       this.#keys.set(version, createSecretKey(Buffer.from(derived)))
     }
     const active = this.#keys.get(activeVersion)
@@ -51,29 +47,20 @@ export class SecretKeyRing {
   }
 
   encrypt(address: SecretAddress, value: string): { readonly ciphertext: Uint8Array; readonly keyVersion: number } {
-    const nonce = randomBytes(NONCE_SIZE)
-    const cipher = createCipheriv(algorithm, this.#active, nonce, { authTagLength: TAG_SIZE })
-    cipher.setAAD(authenticationData(address, this.activeVersion))
-    const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()])
     return {
       keyVersion: this.activeVersion,
-      ciphertext: Buffer.concat([Buffer.of(FORMAT), nonce, cipher.getAuthTag(), encrypted]),
+      ciphertext: encryptAesGcm(this.#active, authenticationData(address, this.activeVersion), Buffer.from(value, 'utf8')),
     }
   }
 
   decrypt(address: SecretAddress, ciphertext: Uint8Array, version: number): string {
     const key = this.#keys.get(version)
     if (!key) throw new WfError('secret.key_unavailable', 'The master key version is unavailable')
-    if (ciphertext.length < HEADER_SIZE || ciphertext[0] !== FORMAT) {
+    if (!isAesGcmCiphertext(ciphertext)) {
       throw new WfError('secret.invalid_ciphertext', 'The secret ciphertext has an invalid format')
     }
-    const nonce = ciphertext.subarray(1, 1 + NONCE_SIZE)
-    const tag = ciphertext.subarray(1 + NONCE_SIZE, HEADER_SIZE)
     try {
-      const decipher = createDecipheriv(algorithm, key, nonce, { authTagLength: TAG_SIZE })
-      decipher.setAAD(authenticationData(address, version))
-      decipher.setAuthTag(tag)
-      return Buffer.concat([decipher.update(ciphertext.subarray(HEADER_SIZE)), decipher.final()]).toString('utf8')
+      return decryptAesGcm(key, authenticationData(address, version), ciphertext).toString('utf8')
     } catch {
       throw new WfError('secret.invalid_ciphertext', 'The secret ciphertext cannot be authenticated')
     }

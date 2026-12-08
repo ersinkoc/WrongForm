@@ -1,0 +1,48 @@
+import { expect, test } from 'vitest'
+import { newId } from '../ids.js'
+import { decryptResponseValues, encryptResponseValues, generateResponseDataKey, ResponseKeyRing } from './envelope.js'
+
+const address = { tenantId: newId('tnt'), submissionId: newId('sub'), version: 3 }
+const values = { name: 'İş akışı', answers: ['one', 'two'], amount: 0 }
+const first = { version: 1, key: Buffer.alloc(32, 74) }
+const second = { version: 2, key: Buffer.alloc(32, 90) }
+
+test('protects UTF-8 response values with a fresh nonce and authenticated scope', () => {
+  const key = generateResponseDataKey()
+  expect(key).toHaveLength(32)
+  expect(generateResponseDataKey()).not.toEqual(key)
+  const encrypted = encryptResponseValues(key, address, values)
+  expect(Buffer.from(encrypted).includes(Buffer.from(values.name))).toBe(false)
+  expect(encryptResponseValues(key, address, values)).not.toEqual(encrypted)
+  expect(decryptResponseValues(key, address, encrypted)).toEqual(values)
+  expect(decryptResponseValues(key, address, encryptResponseValues(key, address, {}))).toEqual({})
+  for (const mismatch of [{ ...address, tenantId: newId('tnt') }, { ...address, submissionId: newId('sub') }, { ...address, version: 4 }]) {
+    expect(() => decryptResponseValues(key, mismatch, encrypted)).toThrow(expect.objectContaining({ code: 'encryption.invalid_ciphertext' }))
+  }
+  expect(() => decryptResponseValues(generateResponseDataKey(), address, encrypted)).toThrow(expect.objectContaining({ code: 'encryption.invalid_ciphertext' }))
+  const changed = Buffer.from(encrypted)
+  changed.fill(0, 13, 29)
+  expect(() => decryptResponseValues(key, address, changed)).toThrow(expect.objectContaining({ code: 'encryption.invalid_ciphertext' }))
+  expect(() => decryptResponseValues(key, address, encrypted.subarray(0, 12))).toThrow(expect.objectContaining({ code: 'encryption.invalid_ciphertext' }))
+  expect(() => encryptResponseValues(new Uint8Array(1), address, values)).toThrow(expect.objectContaining({ code: 'encryption.invalid_key' }))
+  expect(() => encryptResponseValues(key, { ...address, version: 0 }, values)).toThrow(expect.objectContaining({ code: 'encryption.invalid_scope' }))
+  expect(() => encryptResponseValues(key, address, { invalid: NaN })).toThrow(expect.objectContaining({ code: 'encryption.invalid_values' }))
+})
+
+test('loads older decorated keys, rotates their wrapping and enforces the wrapping scope', () => {
+  const key = generateResponseDataKey()
+  const keyScope = { tenantId: address.tenantId, version: address.version }
+  const old = new ResponseKeyRing(1, [first]).wrap(keyScope, key)
+  expect(old.kekRef).toBe('master:v1')
+  const rotated = new ResponseKeyRing(2, [first, second])
+  expect(rotated.unwrap(keyScope, old)).toEqual(key)
+  const after = rotated.wrap(keyScope, rotated.unwrap(keyScope, old))
+  expect(after.kekRef).toBe('master:v2')
+  expect(new ResponseKeyRing(2, [second]).unwrap(keyScope, after)).toEqual(key)
+  expect(() => new ResponseKeyRing(2, [second]).unwrap(keyScope, old)).toThrow(expect.objectContaining({ code: 'encryption.key_unavailable' }))
+  expect(() => rotated.unwrap({ ...keyScope, version: 4 }, after)).toThrow(expect.objectContaining({ code: 'encryption.invalid_ciphertext' }))
+  expect(() => rotated.unwrap({ ...keyScope, tenantId: newId('tnt') }, after)).toThrow(expect.objectContaining({ code: 'encryption.invalid_ciphertext' }))
+  expect(() => rotated.unwrap(keyScope, { ...after, kekRef: 'byok:unconfigured' })).toThrow(expect.objectContaining({ code: 'encryption.key_unavailable' }))
+  expect(() => new ResponseKeyRing(2, [first])).toThrow(expect.objectContaining({ code: 'encryption.invalid_key_ring' }))
+  expect(() => new ResponseKeyRing(1, [first, first])).toThrow(expect.objectContaining({ code: 'encryption.invalid_key_ring' }))
+})
