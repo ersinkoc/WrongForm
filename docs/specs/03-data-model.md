@@ -868,7 +868,7 @@ Yanıtın kimliği, kuruluş başvurusu, form numarası ile varsa düzenleme ve 
 
 `wrongform partitions prepare-submissions --database-url-file <yol>` özel aylık yanıt kopyasını kurar. Canlı satır değişiklikleri aynı işlemde kopyaya yansır. Arama indeksleri ve yanıtın yayımlanmış sürüm, erişim bağlantısı ve oturum başvuruları korunur. Bkz. [ADR 0939](../adr/0939-private-submission-partition-copy.md).
 
-`wrongform partitions copy-submissions --database-url-file <yol> [--limit <sayı>]` kalıcı imleçten 1–500 kaydı veritabanı içinde kilitleyerek inceler. Öntanımlı sınır 100'dür. `copied` eklenen kopyaları sayar ve `complete` taramanın sonunu belirtir. `wrongform partitions verify-submissions --database-url-file <yol>` salt okunur görünümde kopyayı, kimlik dizinini ve varsayılan bölümü sayılarla bildirir.
+`wrongform partitions copy-submissions --database-url-file <yol> [--limit <sayı>] [--all]` kalıcı imleçten 1–500 kaydı veritabanı içinde kilitleyerek inceler. Öntanımlı sınır 100'dür. `--all` her grubu kendi işleminde tamamlayarak taramayı sürdürür. `copied` komutun eklediği kopyaları sayar ve `complete` taramanın sonunu belirtir. `wrongform partitions verify-submissions --database-url-file <yol>` salt okunur görünümde kopyayı, kimlik dizinini ve varsayılan bölümü sayılarla bildirir.
 
 `wrongform partitions validate-submission-references --database-url-file <yol>` doğrulanmış kopya için gelen başvuruları kuruluş ve yanıt kimliğiyle özel dizinde doğrular. Her kısıt ayrı hazırlanır ve doğrulanır. Kaynağın mevcut kısıtları kesime kadar sürer. Bkz. [ADR 0945](../adr/0945-validate-submission-registry-references.md).
 

@@ -26,9 +26,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('validates incoming ref
     })
     const directory = await mkdtemp(join(tmpdir(), 'wf-submission-references-'))
     const file = join(directory, 'connection')
-    const command = (name: string) => runInstallationCli(['partitions', name, '--database-url-file', file])
-    const ok = async (name: string) => {
-      const result = await command(name)
+    const command = (name: string, ...args: string[]) => runInstallationCli(['partitions', name, '--database-url-file', file, ...args])
+    const ok = async (name: string, ...args: string[]) => {
+      const result = await command(name, ...args)
       expect(result.code, result.stderr).toBe(0)
       return JSON.parse(result.stdout) as unknown
     }
@@ -44,7 +44,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('validates incoming ref
       await ok('validate-submission-event-reference')
       await ok('cutover-submission-events')
       await ok('prepare-submissions')
-      await ok('copy-submissions')
+      expect(await ok('copy-submissions', '--limit', '1')).toEqual({ copied: 1, complete: false })
+      expect(await ok('copy-submissions', '--limit', '1', '--all')).toEqual({ copied: 1, complete: true })
+      expect(await ok('copy-submissions', '--limit', '1', '--all')).toEqual({ copied: 0, complete: true })
       const previous = await targets('core.submissions')
       expect(previous.map(row => row.name)).toEqual([
         'documents', 'gdpr_erase_targets', 'submission_correction_requests', 'submission_events',

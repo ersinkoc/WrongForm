@@ -50,6 +50,7 @@ const partitionEventOptions = partitionCopyOptions.extend({
   after: partitionEventCursor.exactOptional(),
 })
 const submissionKeyOptions = partitionCopyOptions.extend({ after: partitionSubmissionCursor.exactOptional() })
+const submissionCopyOptions = partitionCopyOptions.extend({ all: v.boolean().exactOptional() })
 const webhookKeyOptions = partitionCopyOptions.extend({ after: partitionWebhookCursor.exactOptional() })
 const partitionTextCursorOptions = partitionCopyOptions.extend({ after: v.string().exactOptional() })
 const auditExportOptions = connectionOptions.extend({ tenant: v.union([tenantIdSchema, v.literal('platform')]) })
@@ -370,13 +371,22 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
     .describe('Copy one bounded batch from active responses to the prepared partitions')
     .option(connectionFlag, connectionDescription, { required: true })
     .option('--limit <count>', 'Maximum records to copy, 1–500 (default 100)')
+    .option('--all', 'Continue across separate batch transactions until the scan finishes')
     .action(async ({ options }) => {
-      const parsed = partitionCopyOptions.safeParse(options)
+      const parsed = submissionCopyOptions.safeParse(options)
       if (!parsed.success) throw new CLIError('A database URL file and a valid optional batch are required', 'INVALID_OPTIONS')
-      const { 'database-url-file': file, limit = 100 } = parsed.data
-      const result = await withDatabase(driver, file,
-        pool => platformDatabase(pool).withPlatform('migrations', tx => copySubmissionBatch(tx, limit)),
-        error => installationFailure('Could not copy responses to prepared partitions', error))
+      const { 'database-url-file': file, limit = 100, all } = parsed.data
+      const result = await withDatabase(driver, file, async pool => {
+        const db = platformDatabase(pool)
+        const copy = () => db.withPlatform('migrations', tx => copySubmissionBatch(tx, limit))
+        let batch = await copy()
+        let copied = batch.copied
+        while (all && !batch.complete) {
+          batch = await copy()
+          copied += batch.copied
+        }
+        return { copied, complete: batch.complete }
+      }, error => installationFailure('Could not copy responses to prepared partitions', error))
       stdout.write(JSON.stringify(result) + '\n')
     })
   partitions.addCommand('verify-submissions')
