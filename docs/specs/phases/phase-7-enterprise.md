@@ -1416,7 +1416,7 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Kabul kriterleri: Yalnız etkin denetim tablosu zincir satırı üretir. Yeni denetim kaydı aynı işlemde gölgeye yansır. Eski kayıtlar için aylar hazırlanır. Gölgeye uygulama erişemez. İkinci hazırlık aynı durumu döndürür.
 
 ### P7-T11gc — Eski denetim kayıtlarını kopyala ve zinciri doğrula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11gb
 - Referans: §2.4, §2.7, 03 §12, ADR 0938
 - Dosyalar: denetim kopyalama ve doğrulama komutları ile PostgreSQL testi
@@ -1437,7 +1437,7 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Kabul kriterleri: İçerik ve dosya okunmadan başvuru, form numarası ve özetler sınırlı işlemlerle doldurulur. Aynı işlem yeniden çalışabilir. Eşzamanlı anahtar değişikliği ve çakışma tutarsız dizin bırakmaz.
 
 ### P7-T11hb — Yanıtları özel aylık kopyaya yansıt
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11ha, P7-T11b
 - Referans: §2.7, 03 §12, ADR 0939
 - Dosyalar: yanıt gölge tablosu hazırlığı, yansıtma migration'ı ve PostgreSQL testi
