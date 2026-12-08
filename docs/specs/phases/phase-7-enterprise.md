@@ -150,6 +150,13 @@ core.legal_holds (
 - Dosyalar: çekirdek kimlik kanıtı, PostgreSQL migration ve kapsam testi
 - Kabul kriterleri: State, nonce ve PKCE her girişte yeniden üretilir. Yalnız aynı tarayıcı, kuruluş ve sağlayıcı revizyonu doğru kanıtı bir kez tüketebilir. Süresi dolan kanıt ve harici dönüş yolu reddedilir.
 
+### P7-T01c — OIDC kod akışında imzalı kimliği doğrula
+- [x] Durum
+- Bağımlılık: P7-T01b
+- Referans: §2.1, 06 SDK ve ADR 0817
+- Dosyalar: `plugins/auth-oidc`, SDK sağlayıcı sözleşmesi ve imzalı test sağlayıcısı
+- Kabul kriterleri: Yönlendirme PKCE S256 ve nonce taşır. Yanlış issuer, nonce, imza veya geri çağrı reddedilir. İzin verilmeyen hedefe kimlik bilgisi gönderilmez.
+
 ### P7-T02 — `auth-saml`
 - [ ] Durum
 - Bağımlılık: P7-T01

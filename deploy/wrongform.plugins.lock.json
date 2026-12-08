@@ -49,6 +49,12 @@
       "trust": "core",
       "permissions": ["identity:magic-links", "jobs", "notify:send"]
     },
+    "auth-oidc": {
+      "package": "@wrongform/plugin-auth-oidc",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": ["identity:oidc"]
+    },
     "auth-passkey": {
       "package": "@wrongform/plugin-auth-passkey",
       "version": "0.1.0",

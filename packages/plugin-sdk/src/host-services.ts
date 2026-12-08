@@ -109,6 +109,34 @@ export interface PasskeyProvider {
   verifyAuthentication(input: PasskeyVerification & { readonly credential: PasskeyCredential }): Promise<number | null>
 }
 
+export interface OidcClientConfiguration {
+  readonly issuer: string
+  readonly clientId: string
+  readonly clientSecret: string
+  readonly redirectUri: string
+  readonly scopes: readonly string[]
+  readonly trustedOrigins?: readonly string[]
+}
+
+export interface OidcProof {
+  readonly state: string
+  readonly nonce: string
+}
+
+export interface VerifiedOidcIdentity {
+  readonly issuer: string
+  readonly subject: string
+  readonly claims: Readonly<Record<string, unknown>>
+}
+
+export type OidcTransport = (target: URL, init: RequestInit) => Promise<Response>
+
+export interface OidcProvider {
+  authorizationUrl(config: OidcClientConfiguration, proof: OidcProof & { readonly codeChallenge: string }, fetch: OidcTransport): Promise<string>
+  verifyCallback(config: OidcClientConfiguration, proof: OidcProof & { readonly codeVerifier: string; readonly callbackUrl: string },
+    fetch: OidcTransport): Promise<VerifiedOidcIdentity | null>
+}
+
 export interface AuthProviderDef<Config = unknown> {
   readonly name: string
   readonly kind: 'primary' | 'mfa'
@@ -118,6 +146,7 @@ export interface AuthProviderDef<Config = unknown> {
   readonly totp?: TotpProvider
   readonly magicLink?: MagicLinkProvider
   readonly passkey?: PasskeyProvider
+  readonly oidc?: OidcProvider
   readonly loginUi?: string
 }
 

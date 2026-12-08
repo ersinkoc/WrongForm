@@ -15,6 +15,7 @@
     "@wrongform/plugin-antivirus-clamav": "workspace:*",
     "@wrongform/plugin-audit": "workspace:*",
     "@wrongform/plugin-auth-magic-link": "workspace:*",
+    "@wrongform/plugin-auth-oidc": "workspace:*",
     "@wrongform/plugin-auth-passkey": "workspace:*",
     "@wrongform/plugin-auth-password": "workspace:*",
     "@wrongform/plugin-auth-totp": "workspace:*",

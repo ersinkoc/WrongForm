@@ -235,6 +235,7 @@ export function createServerContext(
   const totpAllowed = manifest.contributes.includes('authProviders') && allows('identity:totp')
   const magicSource = options.magicLinks
   const passkeyAllowed = manifest.contributes.includes('authProviders') && allows('identity:passkeys')
+  const oidcAllowed = manifest.contributes.includes('authProviders') && allows('identity:oidc')
   const magicAllowed = manifest.contributes.includes('authProviders') && allows('identity:magic-links')
   const magicLinks = magicSource && magicAllowed && requests ? Object.freeze<MagicLinkIdentity>({
     async issue(email) {
@@ -563,6 +564,13 @@ export function createServerContext(
             if (!magicAllowed) throw new WfError('plugin.permission_denied', 'Magic link authentication requires an approved core provider')
             if (definition.kind !== 'primary' || typeof definition.magicLink?.request !== 'function' || typeof definition.magicLink.redeem !== 'function') {
               throw new WfError('plugin.invalid_auth_provider', 'Expected a primary magic link provider')
+            }
+          }
+          if (definition.oidc !== undefined) {
+            if (!oidcAllowed) throw new WfError('plugin.permission_denied', 'OIDC authentication requires an approved core provider')
+            if (definition.kind !== 'primary' || typeof definition.oidc?.authorizationUrl !== 'function' ||
+              typeof definition.oidc.verifyCallback !== 'function') {
+              throw new WfError('plugin.invalid_auth_provider', 'Expected a primary OIDC provider')
             }
           }
           if (definition.passkey !== undefined) {

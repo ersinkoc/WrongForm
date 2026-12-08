@@ -623,6 +623,8 @@ Yönlendirme varsayılan olarak en çok beş kez izlenir. `manual` ara cevabı d
 
 `AuthProviderDef.passkey`, `authProviders` katkısı ve onaylı `identity:passkeys` izni olan doğrulanmış çekirdek eklentilerine açıktır. Sağlayıcı WebAuthn kayıt ve giriş seçeneklerini üretir, kullanıcı doğrulamasıyla imzalı yanıtı denetler ve çekirdeğe açık anahtar veya doğrulama sayacı verir. Bkz. [ADR 0806](../adr/0806-passkey-provider-verification.md).
 
+`AuthProviderDef.oidc`, onaylı `identity:oidc` izni olan birincil çekirdek sağlayıcısına açılır. Çekirdek sağlayıcı yapılandırmasını ve kapsamlı HTTP taşımasını verir. Eklenti yetkilendirme URL'si üretir ve imzalı kimlik iddialarını doğrular. Bkz. [ADR 0817](../adr/0817-oidc-signed-identity.md).
+
 Sunucu bileşimi bir çekirdek eklentisinin `notifyChannels` katkısını `platformNotificationChannel` seçeneğinde `eklenti/kanal` tam adı ve ayar nesnesiyle seçebilir. Kernel açılışta katkının hazır olduğunu ve ayar şemasını doğrular. Her teslimde seçili katkı alıcı ve ayar şemalarını uygular. Sağlayıcı platform kapsamını ve iptal sinyalini alır. Dil belirtilmezse `en` kullanılır. Çağrı kanal belirtiyorsa aynı tam adı kullanır.
 
 Sunucuya SMTP ayarı verildiğinde varsayılan seçim `notify-smtp/email` katkısıdır. Eklenti SMTP bağlantısını ve `magic-link`, `invite` ve `form-link` metinlerini yönetir. `export-ready` ve `form-correction` içeriklerini sunucudan hazır alır. Düzeltme şablonu `notify-smtp` 0.7.0 sürümüyle sağlanır.
