@@ -714,14 +714,14 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Etkin kural, paketlenmiş 100.000 kayda karşı yeni parolayı çevrimdışı denetler. Geçersiz katalog etkinleştirilemez. Kaynak ve kullanım koşulları dağıtımda belirtilir.
 
 ### P7-T05zb — Hesap güvenliğinden parola değiştir
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T05z
 - Referans: §2.2, 07 API, ADR 0950, ADR 0954
 - Dosyalar: yönetim SDK'sı, hesap güvenliği bileşeni, çeviriler, Chromium ve Docker dağıtım testi
 - Kabul kriterleri: Yerel parolası olan kullanıcı klavyeyle açılan bir iletişim kutusundan güncel parolasını ve yeni parolasını onaylar. Geçerli asgari uzunluk görünür. Uyuşmayan yeni parola istemci tarafında bildirilir. Sunucu hatası düzenleme alanlarını açık tutar. Başarıda alanlar kapanır ve aynı sayfada onay görünür. Hesapta kullanılabilir parola yöntemi yoksa değiştirme eylemi görünmez.
 
 ### P7-T05zc — Kuruluşun yeni parola uzunluğunu ayarla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T05d, P7-T05z
 - Referans: §2.2, 07 API, ADR 0862, ADR 0955
 - Dosyalar: çekirdek güvenlik politikası, kuruluş API'si ve PostgreSQL testi
@@ -996,7 +996,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yapılandırılan kuruluş yalnız onaylı anahtar ve bağlantıyı kullanır. Keyfi uç adresi ve kimlik bilgisi kullanımı reddedilir. Sağlayıcı hatası sırları açıklamadan döner.
 
 ### P7-T07d — Yerel KMS sağlayıcısını varsayılan Docker dağıtımına ekle
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T07b
 - Referans: §2.3, ADR 0933, ADR 0953
 - Dosyalar: dağıtım bağımlılıkları, kurulum kilidi, çekirdek eklenti listesi ve paket sınamaları
