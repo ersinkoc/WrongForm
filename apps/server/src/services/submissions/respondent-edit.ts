@@ -2,6 +2,7 @@ import { v } from '@oxog/vld'
 import { respondentEditContextSchema, respondentEditSavedSchema, submissionCorrectionIdSchema } from '@wrongform/builder-core/query'
 import { digestOpaqueToken, newId, opaqueTokenSchema, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { StepResult } from '@wrongform/workflow-engine'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { completedRemoteValidationSchema, maxRespondentSubmissionBytes, rawRespondentValuesSchema, respondentDatasetSchema,
   respondentEditRemoteValidationSchema, respondentOptionsSchema } from '../../api/schemas/respondent.js'
@@ -14,7 +15,9 @@ import { publishedRemoteValidators } from '../respondent/bootstrap.js'
 import { executeRemoteValidator, remoteValidatorDefinition } from '../respondent/contribution-executors.js'
 import { respondentContributionIpLimit, respondentContributionSessionLimit, unavailableContribution } from '../respondent/published-contributions.js'
 import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
-import { correctionFields } from './corrections.js'
+import { completeWorkflowReview, lockWorkflowReview } from '../workflow/review-completion.js'
+import type { InvokeWorkflowStep } from '../workflow/runtime.js'
+import { correctionFields, openCorrectionWorkflowReview } from './corrections.js'
 import { prepareSubmissionEditOptions, resolveSubmissionEditOptions } from './edit-options.js'
 import { buildSubmissionEditContext, readSubmissionEditScope, validateSubmissionEdit } from './edit-scope.js'
 import { submissionMetadataColumns, submissionTag, versionedSubmissionMetadataRow, writeSubmissionChanges } from './metadata.js'
@@ -72,7 +75,8 @@ async function loadEditable(tx: SqlExecutor, { tenantId, id, digest, correctionI
     WHERE s.tenant_id = $1 AND s.id = $2 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
       AND (($4::text IS NULL AND s.edit_token_hash = $3 AND s.edit_token_expires_at > statement_timestamp())
         OR (c.token_digest = $3 AND c.completed_at IS NULL AND c.expires_at > statement_timestamp()
-          AND s.verified_email_hash IS NOT NULL AND s.respondent_email IS NOT NULL))
+          AND s.verified_email_hash IS NOT NULL AND s.respondent_email IS NOT NULL
+          AND (c.workflow_task_id IS NULL OR (f.status <> 'archived' AND ${openCorrectionWorkflowReview}))))
     ${lock ? 'FOR UPDATE OF s' : ''}
   `, [tenantId, id, digest, correctionId])
   if (!row) return unavailable()
@@ -109,7 +113,7 @@ function editHeaders(etag: string) {
 }
 
 export function createRespondentEditRoutes(database: DatabasePools, kernel: EditKernel,
-  runtime?: Pick<RuntimeSpa, 'renderEdit'>): readonly HttpRoute[] {
+  runtime?: Pick<RuntimeSpa, 'renderEdit'>, invokeWorkflow?: (input: InvokeWorkflowStep) => Promise<StepResult | undefined>): readonly HttpRoute[] {
   const outbox = kernel.events.outbox
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Response editing requires a transactional outbox')
   const validate = createSubmissionValueValidation(kernel, database)
@@ -159,6 +163,8 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
     }
     const { requestId, now } = kernel.requests.require()
     const result = await outbox.transaction({ tenantId, actor, requestId, now }, async tx => {
+      const review = proof.correctionId && await lockWorkflowReview(tx, tenantId, id, proof.correctionId)
+      if (review && !invokeWorkflow) return unavailable()
       const { formId, current, expiresAt } = await loadEditable(tx, proof, true)
       checkRevision(request, submissionTag(current))
       const latest = await readSubmissionEditScope(tx, tenantId, formId, id, kernel)
@@ -169,6 +175,7 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
       if (!edit) return current
       const result = await writeSubmissionChanges(tx, { tenantId, actor }, formId, current, [], edit)
       await finishCorrection(tx, proof, actor.id)
+      if (review && invokeWorkflow) await completeWorkflowReview(tx, review, id, actor.id, now, request.signal, invokeWorkflow)
       return result
     })
     return jsonResponse(respondentEditSavedSchema.parse({ updatedAt: result.updatedAt }), 200, editHeaders(submissionTag(result)))

@@ -62,6 +62,7 @@ import { assignWorkflowTask, createWorkflowTaskListRoute } from './services/work
 import { registerWorkflowWorkRequests, startWorkflowWorkQueue } from './services/workflow/dispatch.js'
 import { internalWorkflowHost } from './services/workflow/host.js'
 import { createResponseWorkflowRoutes } from './services/workflow/runs.js'
+import { createWorkflowReviews } from './services/workflow/review.js'
 import { createWorkflowRuntime } from './services/workflow/runtime.js'
 import { createWorkflowStepInvocation } from './services/workflow/step-execution.js'
 import { registerWorkflowCoreTriggers } from './services/workflow/triggers.js'
@@ -385,6 +386,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       }), database),
       startWorkflowWork: () => startWorkflowWorkQueue(queue, createWorkflowRuntime({
         outbox, registries: kernel.registries, assign: assignWorkflowTask, invoke: invokeWorkflowStep,
+        prepareReview: createWorkflowReviews(kernel, masterKey),
       }), () => hookLogger.error({}, 'Workflow worker operation failed')),
       startResponseExport: () => startResponseExportWorker(queue, createResponseExportJob({ database, kernel, storage,
         progress: config.database.poolSize > 1, report: stage => hookLogger.warn({ stage }, 'Export cleanup failed') }),
@@ -468,7 +470,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           createRespondentRemoteValidatorRoute({ database, kernel }), createRespondentDatasetRoute({ database, kernel }), createRespondentDataSourceRoute({ database, kernel }),
           createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl: new URL(config.publicUrl), documentsAvailable: storage !== undefined,
             ...(submissionGuard && { guard: submissionGuard }), ...(telemetry && { rejectedSpam: telemetry.rejectSubmissionSpam }) }),
-          ...createRespondentEditRoutes(database, kernel, runtime || undefined),
+          ...createRespondentEditRoutes(database, kernel, runtime || undefined, invokeWorkflowStep),
           ...createRespondentResumeRoutes({ database, kernel, publicUrl: config.publicUrl,
             ...(platformNotify && { delivery: { notify: platformNotify, ready: platformNotificationsAvailable } }) }),
           ...createRespondentVerificationRoutes({ database, requests: kernel.requests, secretKeys, masterKey, delivery: {

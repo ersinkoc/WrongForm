@@ -379,7 +379,9 @@ core.submission_correction_requests (
   note text NOT NULL, field_keys text[], -- null: yayımdaki düzenlenebilir alanlar
   token_digest text NOT NULL UNIQUE,
   created_at timestamptz NOT NULL, expires_at timestamptz NOT NULL, completed_at timestamptz,
-  FOREIGN KEY (tenant_id, submission_id) REFERENCES core.submissions (tenant_id, id)
+  workflow_task_id text UNIQUE,
+  FOREIGN KEY (tenant_id, submission_id) REFERENCES core.submissions (tenant_id, id),
+  FOREIGN KEY (tenant_id, workflow_task_id) REFERENCES core.workflow_tasks (tenant_id, id)
 )
 -- RLS tenantı zorunlu kılar. E-posta özgün doğrulanmış yanıttan okunur ve yeniden saklanmaz.
 core.saved_views (

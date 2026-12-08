@@ -4,12 +4,13 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import {
-  createIdentitySessions, createWrongformKernel, emptySchema, EventDeliveries, EventProcessor, newId, OutboxDispatcher, runCoreMigrations, startEventWorker,
+  createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, EventDeliveries, EventProcessor, newId, OutboxDispatcher, runCoreMigrations, startEventWorker,
 } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import {
   assignWorkflowTask, createHttpApp, createSessionAuthenticator, createWorkflowRuntime, createWorkflowTaskDecisionRoute, createWorkflowTaskListRoute, createWorkflowStepInvocation, registerWorkflowCoreTriggers, registerWorkflowWorkRequests, startWorkflowWorkQueue,
-  createWorkflowNotificationRoutes, registerWorkflowNotifications, sessionCookies, writeWorkflowResponseMetadata,
+  createFormEmailRenderer, createRespondentEditRoutes, createWorkflowNotificationRoutes, createWorkflowReviews,
+  registerSubmissionCorrectionDelivery, registerWorkflowNotifications, sessionCookies, writeWorkflowResponseMetadata,
 } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -297,3 +298,130 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
     })
   })
 }, 80_000)
+
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verified respondent correction closes its workflow task exactly once', async () => {
+  await withTestDatabase(async ({ pool, url }) => {
+    await runCoreMigrations(pool)
+    const masterKey = Buffer.alloc(32, 49)
+    const { database, tenantId, formId } = await seedRealtimeForm(pool, masterKey)
+    const versionId = newId('fv')
+    const submissionId = newId('sub')
+    const unverified = newId('sub')
+    const workflowId = newId('wfl')
+    const address = 'verified@example.test'
+    const note = 'Please correct the contact name.'
+    const digest = '2'.repeat(64)
+    const base = emptySchema('en')
+    const fields = ['name', 'code'].map(key => ({
+      id: newId('nd'), key, kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 },
+    }))
+    const schema = { ...base, pages: base.pages.map(page => ({ ...page, children: fields.map(node => node.id) })),
+      nodes: Object.fromEntries(fields.map(node => [node.id, node])) }
+    await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+      VALUES ($1,$2,$3,1,$4::jsonb,'fixture','{"core-fields":"1.0.0"}',0,'test')`, [versionId, tenantId, formId, schema])
+    await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
+    await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, "values", meta, respondent_email, verified_email_hash)
+      VALUES ($1,$3,$4,$5,1,'{"name":"Before","code":"unchanged"}','{}',$6,$7),
+        ($2,$3,$4,$5,2,'{"name":"Unverified"}','{}',$6,NULL)`, [submissionId, unverified, tenantId, formId, versionId, address, digest])
+    const publication = {
+      version: 1, start: 'st_review', trigger: { kind: 'submission.created' },
+      steps: { st_review: { id: 'st_review', type: 'workflow-core-steps/review', name: { en: 'Review name' },
+        config: { keys: ['name'], message: { en: note } }, transitions: [{ on: 'resubmitted', to: '$end' }] } },
+      settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } },
+    }
+    await pool.query("INSERT INTO core.workflows (id, tenant_id, form_id, name, draft) VALUES ($1,$2,$3,'Review',$4::jsonb)",
+      [workflowId, tenantId, formId, publication])
+    await pool.query(`INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by, published_at)
+      VALUES ($1,$2,1,$3::jsonb,'test',now() - INTERVAL '1 hour')`, [tenantId, workflowId, publication])
+    await pool.query("UPDATE core.workflows SET status = 'published', current_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, workflowId])
+    await withWorkflowKernel(database, pool, tenantId, async kernel => {
+      await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status)
+        VALUES ('core-fields','1.0.0','core','{}','installed')
+        ON CONFLICT (plugin_id) DO UPDATE SET status = 'installed'`)
+      await pool.query("INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,'core-fields',true)", [tenantId])
+      const current = { ...kernel, isCurrentPlugin: (id: string, version: string) => id === 'core-fields' || kernel.isCurrentPlugin?.(id, version) === true }
+      const text = { name: 'text', kind: 'field', version: 1, propsSchema: v.strictObject({}), valueSchema: () => v.string().nullable(), exprType: 'string' }
+      kernel.registries.fields.registerForReload('core-fields', text)
+      const { consumers, local } = kernel.events
+      const outbox = kernel.events.outbox ?? expect.unreachable('Expected the workflow outbox')
+      const report = vi.fn()
+      const queue = new PostgresJobQueue(url, report)
+      const invoke = createWorkflowStepInvocation(kernel, () => ({
+        resolveAssignees: unused,
+        actions: { notify: unused, classify: unused, generateDocument: unused, postWebhook: unused },
+        services: { notify: { send: unused }, net: { fetch: unused }, documents: { generate: unused }, ai: { chat: unused },
+          secrets: { get: unused }, submissions: { get: unused, list: unused, addNote: unused, update: unused } },
+      }))
+      const mail = vi.fn<Parameters<typeof registerSubmissionCorrectionDelivery>[0]['send']>().mockResolvedValue(undefined)
+      registerSubmissionCorrectionDelivery({ consumers, masterKey, send: mail, publicUrl: 'https://forms.example.test',
+        render: await createFormEmailRenderer() })
+      const app = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: masterKey }),
+        routes: createRespondentEditRoutes(database, current, undefined, invoke),
+      })
+      registerWorkflowCoreTriggers(consumers, kernel.registries)
+      registerWorkflowWorkRequests(consumers, queue)
+      await queue.start()
+      try {
+        await pool.query('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA pgboss TO wrongform_platform')
+        const work = createWorkflowRuntime({ outbox, registries: kernel.registries, assign: assignWorkflowTask, invoke,
+          prepareReview: createWorkflowReviews(current, masterKey) })
+        const failure = vi.fn<(error: unknown) => void>()
+        const stopWork = await startWorkflowWorkQueue(queue, async (job, signal) => {
+          try {
+            await work(job, signal)
+          } catch (error) {
+            failure(error)
+            throw error
+          }
+        }, report)
+        try {
+          const processor = new EventProcessor(outbox, consumers)
+          const stopEvents = await startEventWorker({ consumers, queue, report, subscribe: postgresOutboxSubscriber(url),
+            dispatcher: new OutboxDispatcher(database, consumers, queue, local), deliveries: new EventDeliveries(database, processor, queue),
+          })
+          try {
+            for (const [id, number] of [[submissionId, 1], [unverified, 2]] as const) {
+              await outbox.transaction({ tenantId, actor: { kind: 'system' }, now: new Date(), requestId: newId('req') }, tx =>
+                tx.emit('submission.created', { formId, versionId, number, values: {}, meta: {} },
+                  { subject: { type: 'submission', id } }))
+            }
+            await vi.waitFor(() => {
+              expect(failure).not.toHaveBeenCalled()
+              expect(report).not.toHaveBeenCalled()
+              expect(mail).toHaveBeenCalledTimes(1)
+            }, { timeout: 15_000, interval: 50 })
+            const message = mail.mock.calls[0]?.[1]
+            expect(message).toMatchObject({ to: address, data: {} })
+            const token = message?.content?.text.match(/\/e\/([A-Za-z0-9_-]{43})/u)?.[1] ?? expect.unreachable('Expected the private correction link')
+            const url = 'https://forms.example.test/api/public/v1/edit/' + token
+            const opened = await app.fetch(new Request(url))
+            expect(opened.status).toBe(200)
+            expect(await opened.json()).toMatchObject({ correction: { note, fieldKeys: ['name'] } })
+            const tag = opened.headers.get('etag') ?? expect.unreachable('Expected revision')
+            const save = (values: object) => app.fetch(new Request(url, { method: 'PUT',
+              headers: { 'if-match': tag, 'content-type': 'application/json' }, body: JSON.stringify({ values }) }))
+            expect((await save({ code: 'blocked' })).status).toBe(422)
+            expect((await save({ name: 'Corrected' })).status).toBe(200)
+            expect((await save({ name: 'Replay' })).status).toBe(401)
+            await vi.waitFor(async () => {
+              expect(await pool.query(`SELECT submission_id, status, state->>'failure' AS failure FROM core.workflow_runs
+                WHERE tenant_id = $1 ORDER BY submission_id`, [tenantId])).toEqual(expect.arrayContaining([
+                expect.objectContaining({ submission_id: submissionId, status: 'completed' }),
+                expect.objectContaining({ submission_id: unverified, status: 'failed' }),
+              ]))
+            }, { timeout: 10_000, interval: 50 })
+            expect(await pool.query(`SELECT task.status, task.decision, task.assignee_id, c.completed_at IS NOT NULL AS finished
+              FROM core.workflow_tasks task JOIN core.submission_correction_requests c
+                ON c.tenant_id = task.tenant_id AND c.workflow_task_id = task.id
+              WHERE task.tenant_id = $1`, [tenantId])).toEqual([{ status: 'completed', decision: 'resubmitted', assignee_id: digest, finished: true }])
+            expect(await pool.query('SELECT "values" FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId]))
+              .toEqual([{ values: { name: 'Corrected', code: 'unchanged' } }])
+          } finally { await stopEvents() }
+        } finally { await stopWork() }
+      } finally { await queue.close() }
+    })
+  })
+}, 38_000)

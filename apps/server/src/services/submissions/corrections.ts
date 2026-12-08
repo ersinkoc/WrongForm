@@ -3,7 +3,7 @@ import { nodesInScope } from '@wrongform/builder-core'
 import type { Text } from '@wrongform/builder-core'
 import { createSubmissionCorrectionSchema, submissionCorrectionReceiptSchema } from '@wrongform/builder-core/query'
 import { digestOpaqueToken, newId, WfError } from '@wrongform/kernel'
-import type { WrongformKernel } from '@wrongform/kernel'
+import type { OutboxTransaction, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -23,6 +23,18 @@ const correctionWindowMs = 7 * 86_400_000
 const original = v.strictObject({ formId: formIdSchema, revision: v.string(), recipient: v.string().nullable() })
 const email = v.email()
 
+export const openCorrectionWorkflowReview = `EXISTS (
+    SELECT 1 FROM core.workflow_tasks wt JOIN core.workflow_runs wr
+      ON wr.tenant_id = wt.tenant_id AND wr.id = wt.run_id
+    WHERE wt.tenant_id = c.tenant_id AND wt.id = c.workflow_task_id AND wt.kind = 'review' AND wt.status = 'open'
+      AND wt.assignee_type = 'email' AND wt.assignee_id = s.verified_email_hash
+      AND wr.submission_id = c.submission_id AND wr.status IN ('running', 'waiting')
+      AND (wt.due_at IS NULL OR wt.due_at > statement_timestamp())
+      AND NOT EXISTS (SELECT 1 FROM core.workflow_run_inputs i
+        WHERE i.tenant_id = wr.tenant_id AND i.run_id = wr.id
+          AND i.input_key IN ('cancel', 'task:' || wt.token_id))
+  )`
+
 export function correctionFields({ respondent }: EditScope) {
   const { schema } = respondent.form
   const locked = new Set(respondent.session.lockedKeys)
@@ -36,10 +48,39 @@ export function correctionFields({ respondent }: EditScope) {
   return fields
 }
 
+interface NewCorrection {
+  readonly tenantId: string
+  readonly submissionId: string
+  readonly note: string
+  readonly fieldKeys: readonly string[] | null
+  readonly now: Date
+  readonly actor: { readonly type: string, readonly id?: string }
+  readonly workflowTaskId?: string
+  readonly dueAt?: string
+}
+
+export function createSubmissionCorrectionWriter(masterKey: Uint8Array) {
+  const createToken = createSubmissionCorrectionToken(masterKey)
+  return async (tx: OutboxTransaction, input: NewCorrection) => {
+    const { tenantId, submissionId, now, note, fieldKeys, actor, workflowTaskId, dueAt } = input
+    const id = newId('cor')
+    const expiresAt = new Date(Math.min(now.getTime() + correctionWindowMs, dueAt ? Date.parse(dueAt) : Infinity))
+    const digest = digestOpaqueToken(createToken(tenantId, submissionId, id))
+    await tx.query(`INSERT INTO core.submission_correction_requests
+      (id, tenant_id, submission_id, note, field_keys, token_digest, created_at, expires_at, workflow_task_id)
+      VALUES ($1,$2,$3,$4,$5::text[],$6,$7,$8,$9)`, [id, tenantId, submissionId, note, fieldKeys, digest, now, expiresAt, workflowTaskId ?? null])
+    await tx.query(`INSERT INTO core.submission_events (id, tenant_id, submission_id, type, actor, data, created_at)
+      VALUES ($1,$2,$3,'correction_requested',$4::jsonb,$5::jsonb,$6)`,
+    [newId('evt'), tenantId, submissionId, actor, { correctionId: id }, now])
+    await tx.emit('core.notify_correction_requested', { correctionId: id }, { subject: { type: 'submission', id: submissionId } })
+    return { id, createdAt: now.toISOString(), expiresAt: expiresAt.toISOString() }
+  }
+}
+
 export function createSubmissionCorrectionRoute(kernel: Pick<WrongformKernel, 'events' | 'requests' | 'isCurrentPlugin'>,
   masterKey: Uint8Array): HttpRoute {
   const withScope = withFormScope(kernel)
-  const createToken = createSubmissionCorrectionToken(masterKey)
+  const writeCorrection = createSubmissionCorrectionWriter(masterKey)
   return jsonBodyRoute({
     path: '/api/v1/submissions/{id}/request-changes', method: 'post', operationId: 'requestSubmissionCorrection',
     summary: 'Request changes from the original verified respondent', authentication: 'required',
@@ -76,16 +117,8 @@ export function createSubmissionCorrectionRoute(kernel: Pick<WrongformKernel, 'e
           if (keys.size === 0 || input.fieldKeys?.some(field => !keys.has(field))) {
             throw new WfError('validation.correction_fields', 'Choose editable fields from the original publication')
           }
-          const id = newId('cor')
-          const expiresAt = new Date(now.getTime() + correctionWindowMs)
-          const digest = digestOpaqueToken(createToken(tenantId, submissionId, id))
-          await tx.query(`INSERT INTO core.submission_correction_requests (id, tenant_id, submission_id, note, field_keys, token_digest, created_at, expires_at)
-            VALUES ($1,$2,$3,$4,$5::text[],$6,$7,$8)`, [id, tenantId, submissionId, input.note, input.fieldKeys, digest, now, expiresAt])
-          await tx.query(`INSERT INTO core.submission_events (id, tenant_id, submission_id, type, actor, data, created_at)
-            VALUES ($1,$2,$3,'correction_requested',$4::jsonb,$5::jsonb,$6)`,
-          [newId('evt'), tenantId, submissionId, { type: actor.kind, id: actor.id }, { correctionId: id }, now])
-          await tx.emit('core.notify_correction_requested', { correctionId: id }, { subject: { type: 'submission', id: submissionId } })
-          return { id, createdAt: now.toISOString(), expiresAt: expiresAt.toISOString() }
+          return writeCorrection(tx, { tenantId, submissionId, now, note: input.note, fieldKeys: input.fieldKeys,
+            actor: { type: actor.kind, id: actor.id } })
         })
     })
     return jsonResponse(receipt, 201, { 'Cache-Control': 'no-store' })

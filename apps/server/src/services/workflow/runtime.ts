@@ -13,6 +13,7 @@ import { readWorkflowResponse, workflowEnvironment, workflowFunctions } from './
 import type { WorkflowResponse } from './environment.js'
 import { escalateWorkflowTask, workflowEscalationTask } from './escalation.js'
 import { expireWorkflowTasks, remindWorkflowTask, workflowDeadlineTimer, workflowReminderTask } from './sla.js'
+import type { PrepareWorkflowReview } from './review.js'
 import { writeWorkflowResponseMetadata } from './response-metadata.js'
 import { recordWorkflowAttempt, retryWorkflowWork, workflowAttemptKey } from './failures.js'
 
@@ -41,6 +42,7 @@ interface Operations {
   readonly outbox: Pick<Outbox, 'transaction'>
   readonly registries: WrongformKernel['registries']
   readonly assign: Assign
+  readonly prepareReview?: PrepareWorkflowReview
   readonly now?: () => Date
   invoke(context: InvokeWorkflowStep): Promise<StepResult | undefined>
 }
@@ -71,7 +73,7 @@ export async function resultAlreadyQueued(tx: OutboxTransaction, scope: RunScope
   return Boolean(existing)
 }
 
-export function createWorkflowRuntime({ outbox, registries, assign, invoke, now = () => new Date() }: Operations) {
+export function createWorkflowRuntime({ outbox, registries, assign, prepareReview, invoke, now = () => new Date() }: Operations) {
   return async (work: WorkflowWork, signal: AbortSignal): Promise<void> => {
     const { tenantId, runId } = work
     const scope = { tenantId, runId }
@@ -86,6 +88,7 @@ export function createWorkflowRuntime({ outbox, registries, assign, invoke, now 
         if (!response) return
         const functions = await workflowFunctions(tx, tenantId, registries)
         const assignments = new Map<TaskSpec, readonly Assignment[]>()
+        const reviews = new Map<TaskSpec, NonNullable<Awaited<ReturnType<PrepareWorkflowReview>>>>()
         await advanceWorkflowRun(tx, scope, {
           evaluate(source, state, _scope, time) { return workflowEnvironment(response, time, functions).evaluate(source, state) },
           async prepare(input, state, scoped, time) {
@@ -96,6 +99,13 @@ export function createWorkflowRuntime({ outbox, registries, assign, invoke, now 
             const seen = new Set<string>()
             try {
               for (const task of input.result.wait.tasks) {
+                if (task.kind === 'review') {
+                  const review = await prepareReview?.(tx, tenantId, response, task, token.stepId, token.enteredAt)
+                  if (!review) return { kind: 'stepFailed', tokenId: token.id, reason: 'workflow.no_assignees' }
+                  assignments.set(task, [review.assignment])
+                  reviews.set(task, review)
+                  continue
+                }
                 const assigned = await assign(tx, { ...scoped, workspaceId: response.workspaceId }, task, token.stepId, source => env.evaluate(source, state), token.enteredAt)
                 if (assigned.length === 0) return { kind: 'stepFailed', tokenId: token.id, reason: 'workflow.no_assignees' }
                 assignments.set(task, assigned.filter(({ type, id }) => {
@@ -106,8 +116,8 @@ export function createWorkflowRuntime({ outbox, registries, assign, invoke, now 
                 }))
               }
             } catch (error) {
-              if (!(error instanceof WfError) || error.code !== 'workflow.calendar_unavailable') throw error
-              return { kind: 'stepFailed', tokenId: token.id, reason: 'workflow.calendar_unavailable' }
+              if (!(error instanceof WfError) || (error.code !== 'workflow.calendar_unavailable' && error.code !== 'workflow.no_editable_fields')) throw error
+              return { kind: 'stepFailed', tokenId: token.id, reason: error.code }
             }
             return input
           },
@@ -121,6 +131,8 @@ export function createWorkflowRuntime({ outbox, registries, assign, invoke, now 
                 if (!(error instanceof WfError) || error.code !== 'validation.submission_metadata') throw error
                 await tx.emit('workflow.run.status_not_applied', { submissionId: response.id, status }, { subject: { type: 'workflow_run', id: runId } })
               }
+            }, async (taskId, task) => {
+              await reviews.get(task)?.persist(taskId)
             })
           },
         })

@@ -111,7 +111,7 @@ Dış etkili adımlar token’a bağlı konak işlerini çağırır. Webhook gö
 | Tip | Kategori | Config (özet) | Sonuçlar |
 | --- | --- | --- | --- |
 | `approval` | human | `assignees: AssigneeSpec[]`, `mode: 'any' \| 'all' \| { quorum: number }`, `editableKeys`, `requireComment`, `sla?: SlaSpec`, `allowDelegate` | `approved`, `rejected`, `changes_requested`, `timeout` |
-| `review` | human | Dolduran kişiye düzeltme isteği: `keys?: DataKey[]`, `message: Text`, `sla?` | `resubmitted`, `timeout` |
+| `review` | human | Özgün doğrulanmış e-posta alıcısına düzeltme isteği: `keys?: DataKey[]`, `message: Text`, `sla?` | `resubmitted`, `timeout` |
 | `task` | human | `assignee`, `checklist: Text[]`, `sla?` | `done`, `timeout` |
 | `condition` | control | — (dallar `transitions[].when` ile) | `true`, `false` |
 | `parallel` | control | `branches: StepId[]` | — (dalları başlatır) |
@@ -125,6 +125,8 @@ Dış etkili adımlar token’a bağlı konak işlerini çağırır. Webhook gö
 | `generate-document` | automatic | `templateId?`, `attachToSubmission: true` | `done`, `failed` |
 | `webhook` | automatic | `url`, `payload?: Record<string, Expr>`, `secretRef?` | `ok`, `failed` |
 | `ai-classify` | automatic | Form AI sınıflandırmasını çalıştırır | sınıf etiketleri + `failed` |
+
+İnceleme isteği mevcut tek kullanımlık düzenleme bağlantısını kullanır. Seçim boş bırakıldığında özgün yayındaki düzenlenebilir alanlar kapsama alınır. Bağlantının en uzun geçerliliği yedi gündür. Daha erken görev son tarihi ve çalışma iptali erişimi kapatır. E-posta, kurulumda seçilmiş form bildirim kanalıyla teslim edilir.
 
 ```ts
 interface SlaSpec {
@@ -455,6 +457,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Referans: §2.6 ve ADR 0759
 - Dosyalar: görev listesi ve karar rotası, mevcut yanıt düzenleyicisi, SDK ve bütünleşme testleri
 - Kabul kriterleri: Yalnız üyeye atanmış açık görevde seçili alanlar düzenlenir. Güncel yanıt revizyonu ve yayımlanmış doğrulama kuralları uygulanır. Hatalı veya eskimiş düzenlemede ne karar ne yanıt değişikliği yazılır.
+
+### P6-T04e — Doğrulanmış yanıt sahibinden akış içinde düzeltme iste
+- [x] Durum
+- Bağımlılık: P6-T03h, P6-T04b
+- Referans: §2.4, §2.5, 07-api §4 ve ADR 0768
+- Dosyalar: işçi, yanıt düzenleme, düzeltme bildirimi, migration ve bütünleşme testi
+- Kabul kriterleri: İnceleme görevi özgün doğrulanmış alıcıya mevcut düzeltme rotasını gönderir. Saklanan alan kapsamı ve görev, yayınla eşleşir. Geçerli düzeltme aynı işlemde görevi tamamlar ve `resubmitted` girdisini kaydeder. Süresi bitmiş veya iptal edilmiş görev tekrar açılmaz. Doğrulanmış alıcı veya uygun alan yoksa çalışma ürün hata koduyla durur.
 
 ### P6-T05 — SLA, hatırlatma, eskalasyon
 - [ ] Durum

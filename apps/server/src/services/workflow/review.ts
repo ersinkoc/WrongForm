@@ -1,0 +1,50 @@
+import { v } from '@oxog/vld'
+import { resolveText, WfError } from '@wrongform/kernel'
+import type { OutboxTransaction, WrongformKernel } from '@wrongform/kernel'
+import type { TaskSpec } from '@wrongform/workflow-engine'
+import { correctionFields, createSubmissionCorrectionWriter } from '../submissions/corrections.js'
+import { readSubmissionEditScope } from '../submissions/edit-scope.js'
+import type { Assignment } from './effects.js'
+import type { WorkflowResponse } from './environment.js'
+import { workflowTaskDueAt } from './sla.js'
+
+const recipient = v.strictObject({ address: v.email(), digest: v.string().regex(/^[0-9a-f]{64}$/u) })
+const note = v.string().trim().min(1).max(2000)
+type PersistReview = (taskId: string) => Promise<unknown>
+
+export function createWorkflowReviews(kernel: Pick<WrongformKernel, 'isCurrentPlugin'>, masterKey: Uint8Array, now: () => Date = () => new Date()) {
+  const writeCorrection = createSubmissionCorrectionWriter(masterKey)
+  return async (tx: OutboxTransaction, tenantId: string, response: WorkflowResponse, task: TaskSpec, stepId: string,
+    enteredAt: string): Promise<{ assignment: Assignment, persist: PersistReview } | undefined> => {
+    const [row] = await tx.query(`
+      SELECT respondent_email::text AS address, verified_email_hash AS digest
+      FROM core.submissions WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL AND anonymized_at IS NULL
+      FOR SHARE
+    `, [tenantId, response.id])
+    const verified = recipient.safeParse(row)
+    if (!verified.success) return
+    const scope = await readSubmissionEditScope(tx, tenantId, response.formId, response.id, kernel)
+    const fields = correctionFields(scope)
+    const keys = task.form?.editableKeys
+    if (!fields.size || (keys && (!keys.length || keys.length > 200 || new Set(keys).size !== keys.length || keys.some(key => !fields.has(key))))) {
+      throw new WfError('workflow.no_editable_fields', 'The original publication has no matching editable fields')
+    }
+    const { locale } = scope.respondent.session
+    const fallback = scope.respondent.form.schema.settings.defaultLocale
+    const message = note.safeParse(resolveText(task.instructions ?? {}, locale, fallback))
+    if (!message.success) throw new WfError('workflow.no_editable_fields', 'The review instructions are unavailable')
+    const dueAt = await workflowTaskDueAt(tx, tenantId, task, enteredAt)
+    const createdAt = now()
+    const assignment: Assignment = { stepId, type: 'email', id: verified.data.digest, ...(dueAt !== undefined && { dueAt }) }
+    return {
+      assignment,
+      async persist(workflowTaskId) {
+        if (dueAt && Date.parse(dueAt) <= createdAt.getTime()) return
+        await writeCorrection(tx, { tenantId, submissionId: response.id, note: message.data, fieldKeys: keys ?? null,
+          now: createdAt, actor: { type: 'system' }, workflowTaskId, ...(dueAt !== undefined && { dueAt }) })
+      },
+    }
+  }
+}
+
+export type PrepareWorkflowReview = ReturnType<typeof createWorkflowReviews>

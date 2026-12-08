@@ -4,6 +4,7 @@ import { accessLinks } from './access-links.js'
 import { forms, formVersions } from './builder.js'
 import { bytea, citext, core, jsonObject, tenantPolicy, timestamptz } from './common.js'
 import { respondentSessions } from './respondent.js'
+import { workflowTasks } from './workflows.js'
 
 export const submissions = core.table('submissions', {
   id: text('id').primaryKey(),
@@ -134,6 +135,7 @@ export const submissionCorrectionRequests = core.table('submission_correction_re
   createdAt: timestamptz('created_at').notNull(),
   expiresAt: timestamptz('expires_at').notNull(),
   completedAt: timestamptz('completed_at'),
+  workflowTaskId: text('workflow_task_id').unique(),
 }, table => [
   check('submission_correction_requests_id_check', sql`${table.id} ~ '^cor_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('submission_correction_requests_note_check', sql`char_length(btrim(${table.note})) BETWEEN 1 AND 2000`),
@@ -143,6 +145,8 @@ export const submissionCorrectionRequests = core.table('submission_correction_re
     (${table.completedAt} IS NULL OR (${table.completedAt} >= ${table.createdAt} AND ${table.completedAt} < ${table.expiresAt}))`),
   foreignKey({ name: 'correction_requests_submission_fkey', columns: [table.tenantId, table.submissionId],
     foreignColumns: [submissions.tenantId, submissions.id] }),
+  foreignKey({ name: 'correction_requests_workflow_task_fkey', columns: [table.tenantId, table.workflowTaskId],
+    foreignColumns: [workflowTasks.tenantId, workflowTasks.id] }),
   index('correction_requests_submission_idx').on(table.tenantId, table.submissionId, table.createdAt.desc(), table.id),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

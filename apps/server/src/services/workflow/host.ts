@@ -19,11 +19,13 @@ const internalStepTypes = new Set([
 const memberAssignee = v.object({ kind: v.enum(['user', 'role']) })
 const basicSla = v.object({ escalate: v.object({ to: memberAssignee }).exactOptional() }).exactOptional()
 const memberApproval = v.object({ assignees: v.array(memberAssignee).min(1), editableKeys: v.array(dataKeySchema).exactOptional(), sla: basicSla })
+const verifiedReview = v.object({ sla: v.object({ escalate: v.never().exactOptional() }).exactOptional() })
 const memberTask = v.object({ assignee: memberAssignee, sla: basicSla })
 
 export function canRunWorkflow(definition: WorkflowDefinition): boolean {
   return Object.values(definition.steps).every(step => {
     if (step.type === 'workflow-core-steps/approval') return memberApproval.safeParse(step.config).success
+    if (step.type === 'workflow-core-steps/review') return verifiedReview.safeParse(step.config).success
     if (step.type === 'workflow-core-steps/task') return memberTask.safeParse(step.config).success
     return internalStepTypes.has(step.type)
   })

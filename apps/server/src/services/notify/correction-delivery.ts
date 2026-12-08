@@ -4,6 +4,7 @@ import { digestOpaqueToken, resolveInstallationPublicUrl } from '@wrongform/kern
 import type { EventConsumers } from '@wrongform/kernel'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
+import { openCorrectionWorkflowReview } from '../submissions/corrections.js'
 import { createSubmissionCorrectionToken } from '../submissions/submission-edit-token.js'
 import type { FormEmailSender } from './form-email-delivery.js'
 import type { createFormEmailRenderer } from './form-email.js'
@@ -41,6 +42,7 @@ export function registerSubmissionCorrectionDelivery({ consumers, masterKey, sen
       JOIN core.form_versions fv ON fv.tenant_id = s.tenant_id AND fv.form_id = s.form_id AND fv.id = s.form_version_id
       WHERE c.tenant_id = $1 AND c.submission_id = $2 AND c.id = $3 AND c.completed_at IS NULL AND c.expires_at > statement_timestamp()
         AND s.deleted_at IS NULL AND s.anonymized_at IS NULL AND s.verified_email_hash IS NOT NULL AND s.respondent_email IS NOT NULL
+        AND (c.workflow_task_id IS NULL OR (f.status <> 'archived' AND ${openCorrectionWorkflowReview}))
       FOR SHARE OF c
     `, [tenantId, id, correctionId])
     const token = createToken(tenantId, id, correctionId)

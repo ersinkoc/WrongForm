@@ -13,10 +13,12 @@ export interface Assignment {
   readonly escalationAt?: string
 }
 
+type TaskCreated = (taskId: string, task: TaskSpec) => Promise<void>
+
 export type Assign = (tx: OutboxTransaction, scope: EffectScope & { readonly workspaceId: string }, task: TaskSpec, stepId: string, evaluate: (source: string) => unknown, enteredAt: string) => Promise<readonly Assignment[]>
 
 async function createTasks(tx: OutboxTransaction, scope: EffectScope,
-  effect: Extract<Effect, { kind: 'createTasks' }>, assign: (task: TaskSpec) => readonly Assignment[]): Promise<void> {
+  effect: Extract<Effect, { kind: 'createTasks' }>, assign: (task: TaskSpec) => readonly Assignment[], onTaskCreated?: TaskCreated): Promise<void> {
   const deadlines = new Set<string>()
   for (const task of effect.tasks) {
     const assignments = assign(task)
@@ -28,6 +30,7 @@ async function createTasks(tx: OutboxTransaction, scope: EffectScope,
         INSERT INTO core.workflow_tasks (id, tenant_id, run_id, token_id, step_id, kind, assignee_type, assignee_id, spec, due_at)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::timestamptz)
       `, [taskId, scope.tenantId, scope.runId, effect.tokenId, entry.stepId, task.kind, entry.type, entry.id, { ...task }, dueAt ?? null])
+      await onTaskCreated?.(taskId, task)
       await tx.emit('workflow.task.created', { runId: scope.runId, stepId: entry.stepId }, { subject: { type: 'workflow_task', id: taskId } })
       if (dueAt && task.sla?.remind) {
         for (const reminder of workflowReminderTimers(taskId, dueAt, task.sla.remind)) {
@@ -63,7 +66,7 @@ async function cancelToken(tx: OutboxTransaction, scope: EffectScope, tokenId: s
 }
 
 export async function persistWorkflowEffects(tx: OutboxTransaction, scope: EffectScope, effects: readonly Effect[], assignments: (task: TaskSpec) => readonly Assignment[],
-  onEnd?: (outcome: Extract<Effect, { kind: 'endRun' }>['outcome']) => Promise<void>): Promise<void> {
+  onEnd?: (outcome: Extract<Effect, { kind: 'endRun' }>['outcome']) => Promise<void>, onTaskCreated?: TaskCreated): Promise<void> {
   const subject = { type: 'workflow_run', id: scope.runId }
   for (const effect of effects) {
     switch (effect.kind) {
@@ -77,7 +80,7 @@ export async function persistWorkflowEffects(tx: OutboxTransaction, scope: Effec
         await tx.emit('core.workflow.timer_requested', { tokenId, name, at }, { subject })
         break
       }
-      case 'createTasks': await createTasks(tx, scope, effect, assignments); break
+      case 'createTasks': await createTasks(tx, scope, effect, assignments, onTaskCreated); break
       case 'cancelTasks': await cancelToken(tx, scope, effect.tokenId); break
       case 'subscribe':
         for (const event of effect.events) {

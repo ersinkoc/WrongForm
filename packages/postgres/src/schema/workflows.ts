@@ -87,6 +87,7 @@ export const workflowTasks = core.table('workflow_tasks', {
   completedAt: timestamptz('completed_at'),
   createdAt: timestamptz('created_at').notNull().default(sql`statement_timestamp()`),
 }, table => [
+  unique('workflow_tasks_tenant_id_id_key').on(table.tenantId, table.id),
   check('workflow_tasks_kind_check', sql`${table.kind} IN ('approval', 'review', 'task')`),
   check('workflow_tasks_assignee_type_check', sql`${table.assigneeType} IN ('user', 'role', 'email')`),
   check('workflow_tasks_status_check', sql`${table.status} IN ('open', 'completed', 'cancelled', 'expired', 'escalated')`),
