@@ -1655,12 +1655,14 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken prova `WRONGFORM_DATABASE_TE
 - Kabul kriterleri: Kilit veya doğrulama sorunu tabloyu değiştirmez. Özgün teslimat ve tekrarın tekilliği ile deneme ilişkisi korunur. Ay değiştiren teslimat kimliği silinmez. Önceki tablo ve sütun izinleri özel kalır, her canlı değişiklik aynı işlemde yansır.
 
 ### P7-T12 — Read replica
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11
 - Referans: §2.7
 - Dosyalar: `packages/kernel/src/db/pools.ts`, sorgu yönlendirme işaretleri
 - İş: `db.read` havuzu, uç bazında yönlendirme, gecikme denetimi ve geri düşme.
 - Kabul kriterleri: Replica kapatıldığında uçlar hatasız birincile düşer.
+
+Fiziksel PostgreSQL replikasıyla güncel yanıt okuması ve gecikmede birincile dönüş doğrulandı. Ulaşılamayan replika ayarıyla Docker kurulumunda yönetim girişi ve yanıt kutusu çalıştı. Analitik uçları Faz 8'de geldiğinde bu havuzu kullanır.
 
 ### P7-T12a — İsteğe bağlı salt okunur replika havuzu
 - [x] Durum
@@ -1686,7 +1688,7 @@ Fiziksel replika provası `bash deploy/smoke-read-replica.sh` ile iki geçici Po
 - Kabul kriterleri: İsteğe bağlı `WRONGFORM_DATABASE_READ_URL` uygulama sürecine ulaşır. Replika kapalıyken kurulum hazır olur ve yanıt kutusu birincilden çalışır. Ayar verilmediğinde varsayılan kurulum birincili kullanır.
 
 ### P7-T12d — Yanıt dışa aktarımını güncel replikadan hazırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T12b
 - Referans: §2.7, Faz 3 §2.9, ADR 0963
 - Dosyalar: yanıt dışa aktarma hazırlama ve PostgreSQL sınaması
