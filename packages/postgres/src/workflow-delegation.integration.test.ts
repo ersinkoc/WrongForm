@@ -1,5 +1,6 @@
-import { createIdentitySessions, createWrongformKernel, emptySchema, EventProcessor, newId, runCoreMigrations } from '@wrongform/kernel'
-import { assignWorkflowTask, createHttpApp, createSessionAuthenticator, createWorkflowDelegationRoutes, createWorkflowNotificationRoutes, createWorkflowRuntime, createWorkflowTaskDecisionRoute, registerWorkflowNotifications, sessionCookies } from '@wrongform/server'
+import { v } from '@oxog/vld'
+import { createIdentitySessions, createWrongformKernel, emptySchema, EventProcessor, migrateSchema, newId, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
+import { assignWorkflowTask, createHttpApp, createProtectedResponseValues, createSessionAuthenticator, createSubmissionDetailRoute, createWorkflowDelegationRoutes, createWorkflowNotificationRoutes, createWorkflowRuntime, createWorkflowTaskDecisionRoute, registerWorkflowNotifications, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -13,7 +14,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('transfers a task only 
     if (typeof member?.id !== 'string') expect.unreachable('Expected fixture member')
     const eligible = newId('usr')
     const restricted = newId('usr')
-    await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'submissions:read') WHERE tenant_id = $1 AND id = $2",
+    await pool.query("UPDATE core.roles SET permissions = permissions || ARRAY['submissions:read','submissions:edit'] WHERE tenant_id = $1 AND id = $2",
       [tenantId, roleId])
     await pool.query("INSERT INTO core.users (id, name, email) VALUES ($1,'Eligible target','eligible@example.test'), ($2,'Other tenant','other@example.test')",
       [eligible, restricted])
@@ -24,10 +25,23 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('transfers a task only 
     const workflowId = newId('wfl')
     const runId = newId('wfr')
     const taskId = newId('wft')
+    const field = { id: newId('nd'), key: 'secret', kind: 'field', type: 'core-fields/text', typeVersion: 1,
+      props: {}, layout: { span: 12 }, sensitive: true }
+    const base = emptySchema('en')
+    const parsed = migrateSchema({ ...base, pages: base.pages.map(page => ({ ...page, children: [field.id] })), nodes: { [field.id]: field } })
+    if (!parsed.success) expect.unreachable('Expected fixture form schema')
+    await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
+      VALUES ('core-fields','1.0.0','core','{}','installed','workflow-test')`)
+    await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'core-fields',true)", [tenantId])
     await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
-      VALUES ($1,$2,$3,1,$4::jsonb,'fixture','{}',0,'test')`, [versionId, tenantId, formId, emptySchema('en')])
-    await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, "values", meta)
-      VALUES ($1,$2,$3,$4,1,'{}','{}')`, [responseId, tenantId, formId, versionId])
+      VALUES ($1,$2,$3,1,$4::jsonb,'fixture','{"core-fields":"1.0.0"}',0,'test')`, [versionId, tenantId, formId, parsed.data])
+    const protection = createProtectedResponseValues(new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }])))
+    const initial = await database.withTenant(tenantId, async tx => {
+      const storage = await protection.seal(tx, { tenantId, submissionId: responseId }, parsed.data, { secret: 'private original answer' })
+      await tx.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, "values", meta, encrypted_values, key_version)
+        VALUES ($1,$2,$3,$4,1,$5::jsonb,'{}',$6::bytea,$7)`, [responseId, tenantId, formId, versionId, storage.values, storage.encryptedValues, storage.keyVersion])
+      return storage
+    })
     const definition = {
       version: 1, start: 'st_approval', trigger: { kind: 'manual' },
       steps: { st_approval: { id: 'st_approval', type: 'workflow-core-steps/approval', name: { en: 'Approval' }, config: {},
@@ -45,8 +59,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('transfers a task only 
       VALUES ($1,$2,$3,1,$4,'fixture','waiting',$5::jsonb)`, [runId, tenantId, workflowId, responseId, runState])
     await pool.query(`INSERT INTO core.workflow_tasks (id, tenant_id, run_id, token_id, step_id, kind, assignee_type, assignee_id, spec, due_at)
       VALUES ($1,$2,$3,'tok_1','st_approval','approval','user',$4,$5::jsonb,$6)`, [taskId, tenantId, runId, member.id,
-      { title: { en: 'Approval' }, allowedDecisions: ['approved'], allowDelegate: true }, dueAt])
-    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+      { title: { en: 'Approval' }, allowedDecisions: ['approved'], allowDelegate: true, form: { editableKeys: ['secret'] } }, dueAt])
+    const originalKernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    const kernel = { ...originalKernel, isCurrentPlugin: (id: string, candidate: string | null) => id === 'core-fields' && candidate === 'workflow-test' }
+    const text = { name: 'text', kind: 'field', version: 1, exprType: 'string', propsSchema: v.strictObject({}), valueSchema: () => v.string().nullable() }
+    kernel.registries.fields.registerForReload('core-fields', text)
     try {
       const authorization = kernel.authorization ?? expect.unreachable('Expected tenant authorization')
       const sessions = createIdentitySessions(database, { masterKey })
@@ -55,8 +72,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('transfers a task only 
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions: authorization.resolvePermissions }) },
-        routes: [...createWorkflowNotificationRoutes(kernel), ...createWorkflowDelegationRoutes(kernel), createWorkflowTaskDecisionRoute(kernel,
-          async () => ({ complete: { outcome: 'approved' } }))],
+        routes: [...createWorkflowNotificationRoutes(kernel), ...createWorkflowDelegationRoutes(kernel), createSubmissionDetailRoute(kernel, protection), createWorkflowTaskDecisionRoute(kernel,
+          async ({ response }) => {
+            expect(response.values).not.toHaveProperty('secret')
+            return { complete: { outcome: 'approved' } }
+          }, database, protection)],
       })
       const holderHeaders = { cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' }
       const targetHeaders = { cookie: sessionCookies(target).map(value => value.split(';', 1)[0]).join('; '),
@@ -74,7 +94,20 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('transfers a task only 
       expect(await pool.query('SELECT assignee_id AS assignee, due_at AS due FROM core.workflow_tasks WHERE tenant_id = $1 AND id = $2', [tenantId, taskId]))
         .toEqual([{ assignee: eligible, due: dueAt }])
       expect((await decide(holderHeaders)).status).toBe(404)
-      expect((await decide(targetHeaders)).status).toBe(204)
+      const details = () => app.fetch(new Request(`http://127.0.0.1/api/v1/submissions/${responseId}`, { headers: targetHeaders }))
+      const revision = (await details()).headers.get('etag') ?? expect.unreachable('Expected a response revision')
+      const edit = () => app.fetch(new Request(task + '/complete', { method: 'POST', headers: { ...targetHeaders, 'If-Match': revision },
+        body: JSON.stringify({ decision: 'approved', values: { secret: 'private edited answer' } }) }))
+      expect((await edit()).status).toBe(403)
+      await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'submissions:read_sensitive') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      const approved = await edit()
+      expect(approved.status, await approved.clone().text()).toBe(204)
+      expect(await (await details()).json()).toMatchObject({ values: { secret: 'private edited answer' } })
+      const [sealed] = await pool.query('SELECT "values", encrypted_values, key_version FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, responseId])
+      expect(sealed).toMatchObject({ values: {}, key_version: 1 })
+      expect(sealed?.encrypted_values).not.toEqual(initial.encryptedValues)
+      const [timeline] = await pool.query(`SELECT data FROM core.submission_events WHERE tenant_id = $1 AND submission_id = $2 AND type = 'edited'`, [tenantId, responseId])
+      expect(timeline?.data).toEqual({ changes: [{ key: 'secret', from: '[REDACTED]', to: '[REDACTED]' }] })
       expect(await pool.query("SELECT payload -> 'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'workflow.task.reassigned'", [tenantId]))
         .toEqual([{ data: { runId, stepId: 'st_approval', userId: eligible } }])
 

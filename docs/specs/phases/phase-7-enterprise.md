@@ -372,6 +372,13 @@ core.legal_holds (
 - Dosyalar: katılımcı düzeltme alan seçimi, iş akışı inceleme hazırlığı ve PostgreSQL testi
 - Kabul kriterleri: Yönetim ve iş akışı doğrulanmış alıcıya düzeltme isterken yalnız özgün yayındaki düzenlenebilir alanları okur. Şifreli değer veya anahtar yüklenmez. Korumalı yanıt için alan kapsamı ve ETag denetimi sürer.
 
+### P7-T06l — İş akışı görevinde korumalı yanıt düzenlemesini tamamla
+- [x] Durum
+- Bağımlılık: P7-T06i
+- Referans: §2.3, 07 API, ADR 0828
+- Dosyalar: iş akışı görev tamamlama, yanıt düzenleme ve PostgreSQL testi
+- Kabul kriterleri: Atanmış üye geçerli revizyon ve hassas okuma izniyle görevde izin verilen alanları düzenler. Yeni değer aynı işlemde şifreli saklanır. Adım girdisi ve zaman çizelgesi açık hassas değer taşımaz.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06

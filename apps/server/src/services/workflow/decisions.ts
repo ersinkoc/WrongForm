@@ -10,6 +10,7 @@ import { requireFormPermission, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { ifMatch } from '../tenancy/record-revision.js'
 import { eligibleSubmissionMembers } from '../submissions/assignees.js'
+import type { createProtectedResponseValues } from '../submissions/protected-values.js'
 import { acceptWorkflowInput } from './dispatch.js'
 import { readWorkflowResponse } from './environment.js'
 import type { InvokeWorkflowStep } from './runtime.js'
@@ -99,9 +100,9 @@ async function saveDecision(tx: OutboxTransaction, { actor, now, runScope, run, 
 }
 
 export function createWorkflowTaskDecisionRoute(kernel: Pick<WrongformKernel, 'requests' | 'events' | 'registries' | 'hooks' | 'isCurrentPlugin'>,
-  invoke: Invoke, database?: Pick<DatabasePools, 'withTenant'>): HttpRoute {
+  invoke: Invoke, database?: Pick<DatabasePools, 'withTenant'>, protection?: ReturnType<typeof createProtectedResponseValues>): HttpRoute {
   const withScope = withFormScope(kernel)
-  const edits = createWorkflowResponseEdits(kernel, database)
+  const edits = createWorkflowResponseEdits(kernel, database, protection)
   return jsonBodyRoute({
     path: '/api/v1/tasks/{id}/complete', method: 'post', operationId: 'completeWorkflowTask', summary: 'Complete an open task assigned to the current member',
     authentication: 'required', parameters: [

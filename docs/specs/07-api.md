@@ -771,6 +771,8 @@ Platform kullanım raporu `{ period, total, items, nextCursor }` döndürür. Ay
 | `GET /api/public/v1/tracking/:trackingToken` | token |
 | `GET /api/v1/notifications`, `PATCH /api/v1/notifications/:id` | Etkin alıcı oturumu |
 
+Görev tamamlamasında korumalı değer düzenlemesi, görev atamasını, izin verilen alanları, güncel revizyonu ve `submissions:read_sensitive` iznini doğrular. Güncelleme ve görev kararı aynı işlemde yazılır. Adım girdisi yalnız yanıtın açık değer projeksiyonunu kullanır. Bkz. [ADR 0828](../adr/0828-protected-workflow-task-edits.md).
+
 `GET /api/v1/forms/{id}/workflows/{workflowId}/versions` ve aynı yolun `/{version}` ayrıntısı `workflows:manage` ister. Liste `version`, `publishedAt` ve `nextCursor` ile en yeniden eskiye sayfalanır. Ayrıntı bu sürümün değişmez `definition` alanını ekler. Bkz. [ADR 0757](../adr/0757-workflow-version-history.md).
 
 `POST /api/v1/tasks/{id}/complete` çağrısına isteğe bağlı `values` eklenebilir. Dolu düzenleme için yanıtın `If-Match` etiketi ve `submissions:edit` izni gerekir. Görevde seçilen alanlar özgün yayın kurallarıyla doğrulanır ve yanıt düzenlemesi kararla aynı işlemde kaydedilir. Görev listesi düzenleme izni olan üyeye `editableKeys` verir. Bkz. [ADR 0759](../adr/0759-workflow-task-response-values.md).
