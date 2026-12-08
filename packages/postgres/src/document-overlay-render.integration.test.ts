@@ -183,11 +183,29 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders a frozen overl
         const draftProof = await preview(draftPreviewPath, { rev: 0, sampleValues: { name: 'Taslak başvuru' } })
         expect(draftProof.status).toBe(200)
         expect(await draftProof.json()).toMatchObject({ rev: 0, pages: [{ page: 1, png: png.toString('base64') }] })
+        const script = newId('tsc')
+        const archived = 'export default () => "Yayımlanmış düzen"'
+        const newer = 'export default () => "Yeni düzen"'
+        const hash = (source: string) => createHash('sha256').update(source).digest('hex')
+        await pool.query(`
+          INSERT INTO core.tenant_scripts (id, tenant_id, kind, name, created_by)
+          SELECT $1, tenant_id, 'function', 'print_title', created_by FROM core.forms WHERE tenant_id = $2 AND id = $3
+        `, [script, tenantId, formId])
+        await pool.query(`
+          INSERT INTO core.tenant_script_versions (tenant_id, script_id, version, source, source_hash, created_by)
+          SELECT tenant_id, id, 1, $3, $4, created_by FROM core.tenant_scripts WHERE tenant_id = $1 AND id = $2
+          UNION ALL
+          SELECT tenant_id, id, 2, $5, $6, created_by FROM core.tenant_scripts WHERE tenant_id = $1 AND id = $2
+        `, [tenantId, script, archived, hash(archived), newer, hash(newer)])
+        await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 2 WHERE tenant_id = $1 AND id = $2", [tenantId, script])
+        const lock = (sourceHash: string) => pool.query('UPDATE core.form_versions SET script_lock = $3::jsonb WHERE tenant_id = $1 AND id = $2',
+          [tenantId, version, { 'tenant.print_title': { id: script, version: 1, sourceHash } }])
+        await lock(hash(archived))
         const prepared = { ...definition, acroForm: { mapping: {} }, placements: [{ id: 'preview-expression', page: 0,
-          rect: { xPt: 25, yPt: 300, widthPt: 300, heightPt: 30 }, binding: { kind: 'expr', expr: '"Yayımlanmamış yerleşim"' },
+          rect: { xPt: 25, yPt: 300, widthPt: 300, heightPt: 30 }, binding: { kind: 'expr', expr: 'tenant.print_title()' },
           align: 'left', fit: 'shrink',
         }] }
-        expectedPreview = 'Yayımlanmamış yerleşim'
+        expectedPreview = 'Yayımlanmış düzen'
         expect((await preview(draftPreviewPath, { rev: 0, layout: 'overlay' })).status).toBe(422)
         const inline = { rev: 0, layout: 'overlay', definition: prepared }
         expect((await preview(draftPreviewPath, { ...inline, definition: { ...prepared, baseFileId: newId('fil') } })).status).toBe(404)
@@ -198,6 +216,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders a frozen overl
         const inlineProof = await preview(draftPreviewPath, { ...inline, submissionId: submission })
         expect(inlineProof.status).toBe(200)
         expect(await inlineProof.json()).toMatchObject({ rev: 0, pages: [{ page: 1, png: png.toString('base64') }] })
+        await lock('a'.repeat(64))
+        expect((await preview(draftPreviewPath, { ...inline, submissionId: submission })).status).toBe(503)
+        await lock(hash(archived))
         expect(await pool.query('SELECT version FROM core.document_template_versions WHERE tenant_id = $1 AND template_id = $2 ORDER BY version',
           [tenantId, template])).toEqual([{ version: 1 }, { version: 2 }])
 

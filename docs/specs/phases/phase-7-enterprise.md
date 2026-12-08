@@ -1046,6 +1046,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: yayımlanmış form belge yanıtı, HTTP güvenlik başlığı, PostgreSQL ve Chromium doğrulaması
 - Kabul kriterleri: Uygun yayımlanmış formun HTML politikası WebAssembly derlemeye izin verir. Betiksiz form ve yönetim belgelerinde izin yoktur. Yayın sürümü değiştiğinde form yeniden açılır.
 
+### P7-T10m — Yanıtın sabit betiklerini PDF üretiminde kullan
+- [ ] Durum
+- Bağımlılık: P7-T10j
+- Referans: §2.6, Faz 4 §2.1, ADR 0910
+- Dosyalar: PDF yanıt modeli, tasarlanmış belge ve kaplama, belge testi
+- Kabul kriterleri: Hesaplanan alan ve şablon aynı yayın sürümüne bağlanır. Kaynak veya çalışma hatası geçersiz PDF üretmez. Betiksiz belgeler mevcut akışı sürdürür.
+
 ### P7-T11 — Partition geçişi
 - [ ] Durum
 - Bağımlılık: Faz 6

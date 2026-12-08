@@ -12,7 +12,7 @@ import type { readDocumentImages } from './print-assets.js'
 import type { loadDocumentPrintSource } from './print-model.js'
 import { projectDocumentPrintScope } from './print-projection.js'
 
-type PrintSource = Pick<Awaited<ReturnType<typeof loadDocumentPrintSource>>, 'context' | 'functions' | 'fieldDefinitions'>
+type PrintSource = Pick<Awaited<ReturnType<typeof loadDocumentPrintSource>>, 'context' | 'functions' | 'fieldDefinitions' | 'assertScriptAvailable'>
 type Template = Pick<Extract<Awaited<ReturnType<typeof readDocumentTemplate>>, { kind: 'overlay' }>, 'definition' | 'overlay' | 'plan'>
 type ImageRecord = Awaited<ReturnType<typeof readDocumentImages>>[number]
 
@@ -42,7 +42,7 @@ export async function renderOverlayDocument(template: Template, model: PrintMode
   }
   const imagesById = new Map(allowedImages.map(image => [image.fileId, image]))
   const { verificationUrl } = options
-  return template.overlay.render(template.definition, {
+  const bytes = await template.overlay.render(template.definition, {
     ...scope, functions: source.functions, source: base, fonts: { [fontFamily]: font }, locale: model.form.locale,
     signal, encodeQr: createQrMatrix, ...(verificationUrl && { verificationUrl }),
     display(key) {
@@ -58,4 +58,6 @@ export async function renderOverlayDocument(template: Template, model: PrintMode
       }
     },
   })
+  source.assertScriptAvailable?.()
+  return bytes
 }

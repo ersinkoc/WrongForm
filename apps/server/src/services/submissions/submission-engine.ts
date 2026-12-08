@@ -39,7 +39,8 @@ export async function pinnedSubmissionPlugins(tx: SqlExecutor, { link, form }: S
   return enabled
 }
 
-export function submissionFunctions(registries: WrongformKernel['registries'], enabled: ReadonlySet<string>) {
+export function submissionFunctions(registries: WrongformKernel['registries'], enabled: ReadonlySet<string>,
+  tenantFunctions?: ReadonlyMap<string, ExprFunctionDef>) {
   const functions = new Map<string, ExprFunctionDef>()
   for (const [name, { entry, signature }] of enabledFunctions(registries, enabled)) {
     const definition = runtimeFunction.safeParse(entry)
@@ -47,16 +48,16 @@ export function submissionFunctions(registries: WrongformKernel['registries'], e
     const { impl, lazy, lazyRest } = definition.data
     functions.set(name, { name, signature, impl, ...(lazy && { lazy }), ...(lazyRest !== undefined && { lazyRest }) })
   }
+  for (const [name, definition] of tenantFunctions ?? []) {
+    if (functions.has(name)) return unavailableContribution()
+    functions.set(name, definition)
+  }
   return functions
 }
 
 function submissionRegistry(registries: WrongformKernel['registries'], enabled: ReadonlySet<string>, fieldData?: FieldData,
   tenantFunctions?: ReadonlyMap<string, ExprFunctionDef>): EngineRegistry {
-  const functions = submissionFunctions(registries, enabled)
-  for (const [name, definition] of tenantFunctions ?? []) {
-    if (functions.has(name)) return unavailableContribution()
-    functions.set(name, definition)
-  }
+  const functions = submissionFunctions(registries, enabled, tenantFunctions)
   const validators = new Map<string, EngineValidator>()
   const remoteValidators = new Set<string>()
   for (const [id, { entry, kind, paramsSchema, scope, expressions }] of enabledValidators(registries, enabled)) {

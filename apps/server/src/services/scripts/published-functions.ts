@@ -31,6 +31,10 @@ export async function publishedTenantFunctions(database: Pick<DatabasePools, 'wi
   input: Readonly<Record<string, unknown>>) {
   if (!database) return unavailableContribution()
   const scripts = await database.withTenant(tenantId, tx => readPublishedTenantSources(tx, tenantId, input))
+  return preparePublishedTenantFunctions(scripts)
+}
+
+export async function preparePublishedTenantFunctions(scripts: Awaited<ReturnType<typeof readPublishedTenantSources>>) {
   const evaluate = await createTenantScriptEvaluator()
   let unavailable = false
   const functions = createTenantExpressionFunctions(scripts, (input, spend) => {

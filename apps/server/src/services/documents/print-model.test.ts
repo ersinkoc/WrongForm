@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { createRegistryCatalog, emptySchema } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
 import { expect, test, vi } from 'vitest'
-import { loadDocumentPrintModel } from './print-model.js'
+import { loadDocumentPrintModel, loadDocumentPrintSource } from './print-model.js'
 
 const tenantId = 'tnt_' + 'A'.repeat(26)
 const formId = 'frm_' + 'A'.repeat(26)
@@ -37,11 +37,12 @@ const stored = {
   },
 }
 
-function fixture(row: typeof stored | null = stored, version = '1.0.0') {
+function fixture(row: (typeof stored & { readonly scriptLock?: Readonly<Record<string, unknown>> }) | null = stored, version = '1.0.0',
+  scripts: Awaited<ReturnType<SqlExecutor['query']>> = []) {
   const query = vi.fn<SqlExecutor['query']>()
   query.mockImplementation(async sql => sql.includes('effective_tenant_plugins')
     ? [{ id: pluginId, version, candidate: 'fixture-a', dependsOn: [] }]
-    : row ? [row] : [])
+    : sql.includes('tenant_script_versions') ? scripts : row ? [row] : [])
   const registries = createRegistryCatalog(() => new Set([pluginId]))
   const definition = {
     name: 'text', kind: 'field', version: 1, exprType: 'string', propsSchema: v.strictObject({}), valueSchema: () => v.string().nullable(),
@@ -84,4 +85,23 @@ test('requires a printable response and its locked plugin version', async () => 
   expect(missing.query.mock.calls[0]?.[0]).toContain('s.deleted_at IS NULL AND s.anonymized_at IS NULL')
   const upgraded = fixture(stored, '2.0.0')
   await expect(loadDocumentPrintModel({ query: upgraded.query }, upgraded.kernel, scope)).rejects.toMatchObject({ code: 'plugin.unavailable' })
+})
+
+test('replays a published script for PDF data and shares it with the document template', async () => {
+  const script = { id: 'tsc_' + '1'.repeat(26), version: 1, sourceHash: 'a'.repeat(64) }
+  const input = {
+    ...stored, scriptLock: { 'tenant.show': script }, schema: {
+      ...stored.schema, nodes: { ...stored.schema.nodes, nd_03: { ...stored.schema.nodes.nd_03, logic: { visible: 'tenant.show()' } } },
+    },
+  }
+  const { query, kernel } = fixture(input, '1.0.0', [{ name: 'show', source: 'export default () => true' }])
+  const source = await loadDocumentPrintSource({ query }, kernel, scope)
+  expect(source.model.state.nodes.get('nd_03')?.visible).toBe(true)
+  expect(source.functions.has('tenant.show')).toBe(true)
+  expect(query).toHaveBeenNthCalledWith(3, expect.stringContaining('v.version = wanted.version'), [tenantId, JSON.stringify([{ name: 'show', ...script }])])
+
+  const missing = fixture(input)
+  await expect(loadDocumentPrintSource({ query: missing.query }, missing.kernel, scope)).rejects.toMatchObject({ code: 'plugin.unavailable' })
+  const failed = fixture(input, '1.0.0', [{ name: 'show', source: 'export default () => { throw new Error("private") }' }])
+  await expect(loadDocumentPrintSource({ query: failed.query }, failed.kernel, scope)).rejects.toMatchObject({ code: 'plugin.unavailable' })
 })

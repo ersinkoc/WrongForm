@@ -47,6 +47,8 @@ Yanıtın modelinde bağlı yayın sürümü ve o sürümün eklenti kilidi kull
 
 Belge işçisi kuruluş bağlamında `document.beforeRender` ile baskı seçeneklerini ve `document.afterRender` ile PDF baytlarını işler. İlk hook yayın şemasına, yanıt değerlerine ve motor durumuna erişmez. Geçersiz sonuç belge kaydına dönüşmez. Dosya, belge ve olay özeti son hook'tan çıkan baytları kullanır. Bkz. [ADR 0484](../../adr/0484-document-render-hooks.md).
 
+Yanıttan üretilen PDF ve yanıtla şablon önizlemesi, yanıtın bağlı olduğu yayının sabit fonksiyonlarını kullanır. Eksik veya başarısız betik belge üretimini durdurur. Bkz. [ADR 0910](../../adr/0910-published-functions-in-response-documents.md).
+
 ### 2.2 Renderer sidecar (`apps/renderer`)
 
 Kendi küçük servisimiz; ayrı Docker imajı: Chromium (Playwright'ın sabitlenmiş sürümü), `poppler-utils` (`pdftoppm`), fontlar (Noto Sans, Noto Serif, Noto Sans Mono, Noto Sans Arabic, Noto Sans Hebrew, Noto Sans CJK opsiyonel katman), Node.

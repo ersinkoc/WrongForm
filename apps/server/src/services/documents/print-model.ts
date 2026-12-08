@@ -7,6 +7,7 @@ import { respondentLinkContextSchema, respondentVerifiedSchema } from '../../api
 import { submissionSummarySchema } from '../../api/schemas/submissions.js'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { enabledFields, enabledLocaleFieldData } from '../builder-catalog/contributions.js'
+import { preparePublishedTenantFunctions, readPublishedTenantSources } from '../scripts/published-functions.js'
 import { createSubmissionEngine, pinnedSubmissionPlugins, submissionFunctions } from '../submissions/submission-engine.js'
 
 const summary = submissionSummarySchema.shape
@@ -14,7 +15,7 @@ const printSource = v.strictObject({
   id: summary.id, formId: summary.formId, versionId: summary.versionId, version: summary.version,
   number: summary.number, status: summary.status, tags: summary.tags, createdAt: v.date(), values: formValuesSchema,
   title: v.string(), tenantName: v.string(), tenantSettings: storedTenantSettings,
-  schema: v.unknown(), pluginLock: formVersionDetailSchema.shape.pluginLock,
+  schema: v.unknown(), pluginLock: formVersionDetailSchema.shape.pluginLock, scriptLock: v.record(v.string(), v.unknown()).exactOptional(),
   sessionId: v.string(), locale: v.string().nullable(), nowAnchor: v.date(),
   linkContext: respondentLinkContextSchema, verified: respondentVerifiedSchema,
 })
@@ -30,7 +31,7 @@ export async function loadDocumentPrintSource(tx: SqlExecutor, kernel: Pick<Wron
   const [stored] = await tx.query(`
     SELECT s.id, s.form_id AS "formId", s.form_version_id AS "versionId", s.number::float8 AS number,
       s.status, s.tags, s.created_at AS "createdAt", s."values", f.title, t.name AS "tenantName", t.settings AS "tenantSettings",
-      fv.version, fv.schema, fv.plugin_lock AS "pluginLock", COALESCE(rs.id, s.id) AS "sessionId",
+      fv.version, fv.schema, fv.plugin_lock AS "pluginLock", fv.script_lock AS "scriptLock", COALESCE(rs.id, s.id) AS "sessionId",
       COALESCE(rs.locale, s.meta->>'locale') AS locale, COALESCE(rs.now_anchor, s.created_at) AS "nowAnchor",
       COALESCE(rs.link_context, '{"prefill":{},"url":{}}'::jsonb) AS "linkContext", COALESCE(rs.verified, '{}'::jsonb) AS verified
     FROM core.submissions s
@@ -55,9 +56,14 @@ export async function loadDocumentPrintSource(tx: SqlExecutor, kernel: Pick<Wron
   const fieldData = enabledLocaleFieldData(kernel.registries, enabled)
   const createdAt = row.createdAt.toISOString()
   const submission = { number: String(row.number), status: row.status, tags: row.tags, createdAt }
-  const engine = createSubmissionEngine({ form, session, verified: row.verified }, kernel.registries, enabled, row.tenantSettings.timezone, row.values,
+  const scripts = await readPublishedTenantSources(tx, tenantId, row.scriptLock)
+  const pinned = scripts.length > 0 ? await preparePublishedTenantFunctions(scripts) : undefined
+  const tenantFunctions = pinned?.functions
+  const engine = createSubmissionEngine({ form, session, verified: row.verified, ...(tenantFunctions && { tenantFunctions }) },
+    kernel.registries, enabled, row.tenantSettings.timezone, row.values,
     submission, fieldData)
   const state = documentPrintState(engine, mode)
+  pinned?.assertAvailable(state.diagnostics)
   const label = statuses.find(status => status.key === row.status)?.label
   const { paper, orientation, marginsMm, showEmpty } = schema.print
   const model: PrintModel = {
@@ -65,7 +71,8 @@ export async function loadDocumentPrintSource(tx: SqlExecutor, kernel: Pick<Wron
     submission: { id: row.id, number: row.number, status: row.status, statusLabel: (label && resolveText(label, locale, defaultLocale)) || row.status, createdAt },
     schema, values: row.values, state, fieldData, options: { paper, orientation, marginsMm, showEmpty },
   }
-  return { model, functions: submissionFunctions(kernel.registries, enabled),
+  return { model, functions: submissionFunctions(kernel.registries, enabled, tenantFunctions),
+    ...(pinned && { assertScriptAvailable: () => pinned.assertAvailable(state.diagnostics) }),
     context: { now: session.nowAnchor.toISOString(), submission, form: { id: row.formId, title: form.title, version: row.version, locale } },
     fieldDefinitions: enabledFields(kernel.registries, enabled), publication: { formId: row.formId, versionId: row.versionId, workspaceId } }
 }
