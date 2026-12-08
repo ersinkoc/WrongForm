@@ -1,6 +1,6 @@
 # ADR 0850 — Sağlayıcı portalından başlatılan SAML girişi
 
-Durum: Önerildi
+Durum: Kabul edildi
 
 ## Bağlam
 

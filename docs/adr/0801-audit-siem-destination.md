@@ -1,6 +1,6 @@
 # ADR 0801 — Dış denetim hedefi
 
-Durum: Önerildi
+Durum: Kabul edildi
 
 ## Bağlam
 
@@ -8,8 +8,8 @@ Kurulumlar denetim zincirini kendi operasyon ekranında doğrulayabilir ve JSONL
 
 ## Karar
 
-Kurulum sahibi yerel denetim ve JSONL ile devam etmeyi veya kurulum yöneticisinin açıkça yapılandırdığı bir HTTPS ya da TLS syslog hedefine redaksiyonlu akışa izin vermeyi seçer.
+Kurulum sahibi denetim zincirini, zamanlanmış yerel doğrulamayı ve JSONL dışa aktarımını seçti. Uzak hedeflere otomatik denetim teslimi bu fazın kapsamı dışındadır.
 
 ## Sonuçlar
 
-Onay ve yapılandırma, dış denetim hedefini etkinleştirmek için önkoşuldur. Yerel denetim, gece kontrolü ve JSONL doğrulaması çalışır.
+Denetim kayıtları kurulumda kalır. Kurulum yöneticisi seçilen kuruluşun zincirini JSONL olarak alabilir ve dosyayı çevrimdışı doğrulayabilir.

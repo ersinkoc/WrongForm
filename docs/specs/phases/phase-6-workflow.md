@@ -224,7 +224,7 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 
 - Dış onay görevinin tek kullanımlık `action_token` bağlantısı görev son tarihine kadar ve en çok yedi gün geçerlidir. E-postada karar düğmeleri `/a/:token?d=approved` gibi linkler. Bkz. [ADR 0779](../../adr/0779-external-approval-email.md).
 - **GET asla işlem yapmaz:** sayfa submission özetini (akış adımında `summaryKeys` ile seçilen alanlar; sensitive alanlar gösterilmez), karar seçimini ve yorum kutusunu gösterir; işlem `POST` ile (CSRF token'lı form). Bu, e-posta güvenlik tarayıcılarının linkleri otomatik ziyaret etmesine karşı zorunludur.
-- Dış onaycı (`email`) göreve bu bağlantıyla erişir. Üye e-postası etkin oturumu, kuruluş üyeliğini ve görev kapsamını doğrulayan karar alanını açar. Üyeye oturumsuz bağlantı seçeneği P6-T06f güvenlik kararına bağlıdır. Bkz. [ADR 0794](../../adr/0794-workflow-exit-approval-scope.md).
+- Dış onaycı (`email`) göreve bu bağlantıyla erişir. Üye e-postası etkin oturumu, kuruluş üyeliğini ve görev kapsamını doğrulayan karar alanını açar. Üye onayı için oturum zorunludur. Bkz. [ADR 0795](../../adr/0795-workflow-member-approval-policy.md). Bkz. [ADR 0794](../../adr/0794-workflow-exit-approval-scope.md).
 
 ### 2.9 Bildirimler
 
@@ -599,10 +599,10 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Kabul kriterleri: Üye bildirimindeki bağlantı doğru yanıtın görev sekmesini açar. Yetkili açık görev varsa karar alanı odaklanır. Eski görev bağlantısı başka görevde karar üretmez.
 
 ### P6-T06f — Üye onayında oturum kanıtı
-- [?] Durum
+- [x] Durum
 - Bağımlılık: P6-T06e
-- Referans: §2.8 ve ADR 0795 (önerildi)
-- Beklenen karar: Üye onayında mevcut oturum zorunluluğu korunur veya kuruluş yöneticisi kısa ömürlü tek kullanımlık bağlantıyı açıkça etkinleştirebilir. Mevcut uygulama üye oturumunu ve görev kapsamını denetler.
+- Referans: §2.8 ve ADR 0795
+- Kabul kriterleri: Üye oturumu, güncel kuruluş üyeliği ve açık görev kapsamı mevcut bildirim akışında doğrulanır.
 
 ### P6-T07 — Bildirimler ve tercihler
 - [x] Durum

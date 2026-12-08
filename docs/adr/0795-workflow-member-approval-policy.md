@@ -1,6 +1,6 @@
 # ADR 0795 — Üye e-postasında onay kimliği
 
-Durum: Önerildi
+Durum: Kabul edildi
 
 ## Bağlam
 
@@ -8,11 +8,8 @@ Dış onay bağlantısı tek göreve verilen bir yetkidir. Üyeye gönderilen ba
 
 ## Karar
 
-Kuruluş üyesinin e-posta bağlantısından karar vermesinde hangi kimlik kanıtının gerekeceği kurulum sahibinin kararına bağlıdır.
-
-1. Üye bağlantısı oturum ve güncel üyelik denetimini her zaman kullanır.
-2. Kuruluş yöneticisi isterse belirli üye onayları için kısa ömürlü tek kullanımlık bağlantıya izin verir. Seçenek varsayılan kapalıdır.
+Kuruluş üyesinin e-posta bağlantısından karar vermesi, etkin oturum, güncel kuruluş üyeliği ve açık göreve yetki gerektirir. Kurulum sahibi bu mevcut kimlik doğrulama yolunu seçti.
 
 ## Sonuçlar
 
-Karar verilene kadar üye bağlantıları mevcut oturumlu görev sayfasını kullanır. Dış onaycıya yayımlanmış adreste tek görev bağlantısı gönderilir.
+Üye bağlantısı doğru görev sayfasını açar. Dış onaycının göreve özgü tek kullanımlık bağlantısı mevcut kurallarını izler.

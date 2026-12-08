@@ -8,7 +8,7 @@ Kurumsal satın alma listelerindeki maddeleri karşılamak: SSO (OIDC, SAML), SC
 
 ## 1. Kapsam
 
-**Dahil:** `auth-oidc`, `auth-saml`, `auth-scim`, `auth-passkey`, güvenlik politikaları, alan şifreleme + `kmsProviders` (`kms-local`, `kms-aws`, `kms-vault`), audit hash zinciri + `audit-stream`, legal hold, tenant script'leri (QuickJS-WASM), partition, read replica, tenant'a özel DB, Helm chart, migration politikası, yedekleme/geri yükleme, güvenlik test paketi, SBOM ve imaj imzalama.
+**Dahil:** `auth-oidc`, `auth-saml`, `auth-scim`, `auth-passkey`, güvenlik politikaları, alan şifreleme + `kmsProviders` (`kms-local`, `kms-aws`, `kms-vault`), audit hash zinciri + yerel JSONL, legal hold, tenant script'leri (QuickJS-WASM), partition, read replica, tenant'a özel DB, Helm chart, migration politikası, yedekleme/geri yükleme, güvenlik test paketi, SBOM ve imaj imzalama.
 
 **Hariç:** sertifikasyon süreçleri (ISO 27001, SOC 2) — sadece teknik kontrol listesi dokümantasyonu.
 
@@ -83,8 +83,7 @@ interface KmsProviderDef {
 - Yazım tek noktadan (`audit` eklentisi), tenant başına sıralı (`seq` için advisory lock). PostgreSQL, eklenen her denetim satırının zincir özetini aynı işlemde `core.audit_chain` tablosuna yazar. Arşivdeki mevcut kayıtların özeti yükseltmede ayrı tabloya hesaplanır. Bkz. [ADR 0796](../../adr/0796-audit-chain-storage.md).
 - Doğrulama: `GET /api/v1/audit/verify?from&to` ve gece işi; kırılma tespitinde platform admin'e alarm.
 - Dışa aktarma: JSONL (zincir bilgisiyle) + doğrulama aracı (`wrongform audit verify file.jsonl`).
-- `audit-stream` eklentisi: syslog (RFC 5424, TCP+TLS) ve HTTP (JSON, HMAC) hedeflerine gerçek zamanlı akış; teslim retry'lı.
-- `audit.redact` hook'u: tenant politikasıyla audit `data` içindeki belirli alanların hash'lenmesi.
+- Kurulum sahibinin kararı yerel denetim ve JSONL doğrulamadır. Bkz. [ADR 0801](../../adr/0801-audit-siem-destination.md).
 
 ### 2.5 Yasal saklama ve retention genişlemesi
 
@@ -280,7 +279,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: URL veya XML seçimi sağlayıcı ayar alanlarını doldurur. İncelenen taslak açık kaydetme işlemiyle yazılır. Başarısız aktarım önceki alanları korur.
 
 ### P7-T02i — Sağlayıcı portalından başlatılan isteğe bağlı SAML girişi
-- [?] Durum
+- [ ] Durum
 - Bağımlılık: P7-T02d, P7-T02e
 - Referans: §2.1, ADR 0850
 - Kabul kriterleri: Yalnız etkin sağlayıcı ve açık ayar için, geçerli imzalı kısa ömürlü yanıt bir kez giriş onayına çevrilir. Tarayıcıda hesap ve kuruluş gösterilir. Onaydan önce üyelik ve oturum değişmez. Onay aynı tarayıcıda bir kez kullanılır; MFA politikası uygulanır.
@@ -843,12 +842,11 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - İş: üç sağlayıcı, tenant BYOK ayar ekranı, anahtar erişim testi.
 - Kabul kriterleri: Vault dev container'ı ile E2E; anahtar iptalinde okuma `kms.unavailable` döner ve uygulama çökmez.
 
-### P7-T08 — Audit hash zinciri ve `audit-stream`
-- [ ] Durum
+### P7-T08 — Audit hash zinciri ve yerel JSONL doğrulaması
+- [x] Durum
 - Bağımlılık: Faz 6
-- Referans: §2.4
-- Dosyalar: `plugins/audit/src/chain.ts`, `apps/server/src/cli/audit-verify.ts`, `plugins/audit-stream/*`
-- İş: zincir, doğrulama ucu ve işi, JSONL export ve CLI doğrulayıcı, syslog/HTTP akışı, redaksiyon hook'u.
+- Referans: §2.4, ADR 0801
+- İş: zincir, doğrulama ucu ve zamanlanmış iş, JSONL dışa aktarımı ve çevrimdışı CLI doğrulayıcı.
 - Kabul kriterleri: DB'de bir audit satırı elle değiştirildiğinde doğrulama tam o `seq`'i raporlar.
 
 ### P7-T08a — Denetim kayıtlarının kuruluş zincirini sakla
@@ -879,11 +877,11 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: işçi zamanlaması, son doğrulama tablosu ve platform İşler sayfası
 - Kabul kriterleri: Gece işçisi platform ve kuruluş zincirlerini doğrular. Sonuç zamanı, kapsam ve varsa ilk bozuk sıra saklanır. Tekrar ve geciken iş güncel sonucu korur. Sorun platform yöneticisine görünür.
 
-### P7-T08e — Yapılandırılmış dış denetim hedefi
-- [?] Durum
+### P7-T08e — Denetim teslimi kapsamı
+- [x] Durum
 - Bağımlılık: P7-T08c, P7-T08d
-- Referans: §2.4 ve ADR 0801 (önerildi)
-- Beklenen karar: Kurulum sahibi yerel denetim ve JSONL ile devamı veya yönetici tarafından seçilen HTTPS ya da TLS syslog hedefine redaksiyonlu teslimi onaylar.
+- Referans: §2.4 ve ADR 0801
+- Karar: Kurulum sahibi yerel denetim ve JSONL doğrulamasını seçti.
 
 ### P7-T09 — Legal hold ve retention genişlemesi
 - [ ] Durum
@@ -1014,17 +1012,18 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yayımlanmış formun kilidi aynı kuruluş, fonksiyon adı, betik kimliği, sürüm ve kaynak özetini doğrular. Gönderim ve onay aynı betik sürümünü kullanır. Etkin sürüm değişse bile eski yayın sonuçları korunur. Boş kilitli yayınların akışı çalışır ve eksik kaynak açık hata verir.
 
 ### P7-T10k — Tarayıcıda açık form oturumunun sabit betiklerini çalıştır
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10j
 - Referans: §2.6, 01 mimari, 07 API, ADR 0908
 - Dosyalar: form oturumu başlangıcı ve devamı, SDK, runtime WASM, PostgreSQL ve Chromium testleri
 - Kabul kriterleri: Kaynak yalnız geçerli form oturumunun JSON yanıtındaki sabit fonksiyonları kapsar. Eski belge, başka kuruluş ve taslak betik kaynağı görünmez. Klasik form WASM indirmeden açılır. Bağlı form aynı WFX sonucunu tarayıcıda alır.
 
 ### P7-T10l — Betikli açık form belgesinde WebAssembly izni
-- [?] Durum
+- [ ] Durum
 - Bağımlılık: P7-T10j
-- Referans: §2.6, 01 mimari, ADR 0909 (önerildi)
-- Beklenen karar: Doğrulanan yayımlanmış form betik kilidine bağlı belgeye `wasm-unsafe-eval` iznini kapsamlı biçimde açma onayı.
+- Referans: §2.6, 01 mimari, ADR 0909
+- Dosyalar: yayımlanmış form belge yanıtı, HTTP güvenlik başlığı, PostgreSQL ve Chromium doğrulaması
+- Kabul kriterleri: Uygun yayımlanmış formun HTML politikası WebAssembly derlemeye izin verir. Betiksiz form ve yönetim belgelerinde izin yoktur. Yayın sürümü değiştiğinde form yeniden açılır.
 
 ### P7-T11 — Partition geçişi
 - [ ] Durum
