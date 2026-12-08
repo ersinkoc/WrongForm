@@ -79,6 +79,36 @@ export interface MagicLinkProvider extends Pick<MagicLinkIdentity, 'redeem'> {
   request(email: string): Promise<void>
 }
 
+export interface PasskeyScope {
+  readonly challenge: string
+  readonly rpId: string
+}
+
+export interface PasskeyRegistration extends PasskeyScope {
+  readonly userId: string
+  readonly userName: string
+  readonly displayName: string
+  readonly excludedCredentials: readonly string[]
+}
+
+export interface PasskeyCredential {
+  readonly id: string
+  readonly publicKey: Uint8Array
+  readonly counter: number
+}
+
+export interface PasskeyVerification extends PasskeyScope {
+  readonly origin: string
+  readonly response: unknown
+}
+
+export interface PasskeyProvider {
+  registrationOptions(input: PasskeyRegistration): Promise<Readonly<Record<string, unknown>>>
+  verifyRegistration(input: PasskeyVerification): Promise<PasskeyCredential | null>
+  authenticationOptions(input: PasskeyScope): Promise<Readonly<Record<string, unknown>>>
+  verifyAuthentication(input: PasskeyVerification & { readonly credential: PasskeyCredential }): Promise<number | null>
+}
+
 export interface AuthProviderDef<Config = unknown> {
   readonly name: string
   readonly kind: 'primary' | 'mfa'
@@ -87,6 +117,7 @@ export interface AuthProviderDef<Config = unknown> {
   readonly password?: PasswordVerifier
   readonly totp?: TotpProvider
   readonly magicLink?: MagicLinkProvider
+  readonly passkey?: PasskeyProvider
   readonly loginUi?: string
 }
 

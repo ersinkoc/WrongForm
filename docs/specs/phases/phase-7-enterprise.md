@@ -165,6 +165,13 @@ core.legal_holds (
 - Dosyalar: çekirdek WebAuthn kanıt deposu, migration ve PostgreSQL testi
 - Kabul kriterleri: Kayıt ve ikinci faktör kanıtı doğru oturum ve kurulum kökenine bağlıdır. Geçersiz doğrulama aynı kanıtı yeniden denemeye izin verir. Başarılı işlemden sonra tekrar, yanlış amaç ve süre dolumu reddedilir.
 
+### P7-T04b — Geçiş anahtarı doğrulayıcısını eklentiye bağla
+- [ ] Durum
+- Bağımlılık: P7-T04a
+- Referans: §2.1, 06-plugin-sdk ve ADR 0806
+- Dosyalar: `plugins/auth-passkey/*`, sağlayıcı sözleşmesi ve kurulum paketi
+- Kabul kriterleri: Yalnız yetkili çekirdek eklentisi WebAuthn sağlayıcısı kaydeder. Kayıt keşfedilebilir kimlik ve kullanıcı doğrulaması ister. İmzalı yanıt için köken, challenge ve doğrulama koşulu birlikte uygulanır.
+
 ### P7-T05 — Güvenlik politikaları ve oturum yönetimi
 - [ ] Durum
 - Bağımlılık: P7-T01

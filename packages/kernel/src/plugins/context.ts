@@ -234,6 +234,7 @@ export function createServerContext(
   const removeTotp = totpSource?.remove?.bind(totpSource)
   const totpAllowed = manifest.contributes.includes('authProviders') && allows('identity:totp')
   const magicSource = options.magicLinks
+  const passkeyAllowed = manifest.contributes.includes('authProviders') && allows('identity:passkeys')
   const magicAllowed = manifest.contributes.includes('authProviders') && allows('identity:magic-links')
   const magicLinks = magicSource && magicAllowed && requests ? Object.freeze<MagicLinkIdentity>({
     async issue(email) {
@@ -562,6 +563,14 @@ export function createServerContext(
             if (!magicAllowed) throw new WfError('plugin.permission_denied', 'Magic link authentication requires an approved core provider')
             if (definition.kind !== 'primary' || typeof definition.magicLink?.request !== 'function' || typeof definition.magicLink.redeem !== 'function') {
               throw new WfError('plugin.invalid_auth_provider', 'Expected a primary magic link provider')
+            }
+          }
+          if (definition.passkey !== undefined) {
+            if (!passkeyAllowed) throw new WfError('plugin.permission_denied', 'Passkey authentication requires an approved core provider')
+            if (definition.kind !== 'primary' || typeof definition.passkey?.registrationOptions !== 'function' ||
+              typeof definition.passkey.verifyRegistration !== 'function' || typeof definition.passkey.authenticationOptions !== 'function' ||
+              typeof definition.passkey.verifyAuthentication !== 'function') {
+              throw new WfError('plugin.invalid_auth_provider', 'Expected a WebAuthn passkey provider')
             }
           }
           if (reloading) registries.authProviders.registerForReload(id, definition)

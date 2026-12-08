@@ -49,6 +49,12 @@
       "trust": "core",
       "permissions": ["identity:magic-links", "jobs", "notify:send"]
     },
+    "auth-passkey": {
+      "package": "@wrongform/plugin-auth-passkey",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": ["identity:passkeys"]
+    },
     "auth-password": {
       "package": "@wrongform/plugin-auth-password",
       "version": "0.1.0",

@@ -72,6 +72,7 @@ compose exec -T app wrongform plugins list --database-url-file "$installation" |
     ["antivirus-clamav", []],
     ["audit", ["audit:capture"]],
     ["auth-magic-link", ["identity:magic-links", "jobs", "notify:send"]],
+    ["auth-passkey", ["identity:passkeys"]],
     ["auth-password", ["identity:passwords"]],
     ["auth-totp", ["identity:totp"]],
     ["core-display", []],
