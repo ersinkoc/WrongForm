@@ -31,7 +31,7 @@ export class PluginEvents {
   }
 
   captureAudit(owner: EventConsumerOwner): void {
-    this.consumers.registerCoreExtension(owner, 'audit-core-events', (event, { transaction }) => appendAudit(transaction, {
+    this.consumers.registerCoreExtension(owner, 'audit-core-events', (event, { transaction, auditTransaction }) => appendAudit(auditTransaction ?? transaction, {
       tenantId: event.tenantId, occurredAt: event.occurredAt, actor: event.actor, action: event.type,
       subject: event.subject, sourceEventId: event.id, data: {},
     }), type => this.catalog.isCoreEvent(type))

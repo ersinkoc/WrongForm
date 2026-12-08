@@ -1,5 +1,5 @@
-import { createDatabasePools, EventCatalog, EventConsumers, EventDeliveries, EventProcessor, newId, Outbox, OutboxDispatcher, runCoreMigrations } from '@wrongform/kernel'
-import type { DatabasePool } from '@wrongform/kernel'
+import { createDatabasePools, EventCatalog, EventConsumers, EventDeliveries, eventEnvelopeSchema, EventProcessor, newId, Outbox, OutboxDispatcher, PluginEvents, RequestContextStore, runCoreMigrations } from '@wrongform/kernel'
+import type { DatabasePool, DatabasePools } from '@wrongform/kernel'
 import { expect, test } from 'vitest'
 import { PostgresJobQueue } from './pg-boss.js'
 import { postgresDriver } from './runtime.js'
@@ -19,11 +19,67 @@ async function seedEvent(db: DatabasePool, id: string, tenantId: string | null, 
   }, occurredAt])
 }
 
+async function exercisePrimaryAuthority(primary: { readonly pool: DatabasePool; readonly database: DatabasePools },
+  target: { readonly pool: DatabasePool; readonly database: DatabasePools }, owner: string, content: string, management: string) {
+  const readEvent = async (id: string) => {
+    const [row] = await target.pool.query('SELECT payload FROM core.outbox WHERE tenant_id = $1 AND id = $2', [owner, id])
+    return eventEnvelopeSchema.parse(row?.payload)
+  }
+  const [contentEvent, managementEvent] = await Promise.all([readEvent(content), readEvent(management)])
+  const events = new PluginEvents(new RequestContextStore(), target.database)
+  const targetOutbox = events.outbox ?? expect.unreachable('Expected the target outbox')
+  const processor = new EventProcessor(targetOutbox, events.consumers, undefined, primary.database)
+  let markStarted!: () => void
+  let releaseHandler!: () => void
+  const started = new Promise<void>(resolve => { markStarted = resolve })
+  const finish = new Promise<void>(resolve => { releaseHandler = resolve })
+  const plugin = events.consumers.register({ id: 'content-fixture', trust: 'core' }, 'form.*', 'authority', async () => {
+    markStarted()
+    await finish
+  })
+  const consumption = processor.consume(plugin.id, contentEvent)
+  let disable: Promise<unknown> | undefined
+  try {
+    await Promise.race([started, consumption.then(result => { throw new Error(`The handler did not start: ${result}`) })])
+    disable = primary.pool.query(`UPDATE core.tenant_plugins SET enabled = false
+      WHERE tenant_id = $1 AND plugin_id = 'content-fixture' /* wf-fixture-preference-lock */`, [owner])
+    await expect.poll(async () => (await primary.pool.query(`SELECT EXISTS (
+      SELECT FROM pg_catalog.pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE $1
+    ) AS waiting`, ['%wf-fixture-preference-lock%']))[0]?.waiting, { timeout: 5_000 }).toBe(true)
+  } finally { releaseHandler() }
+  await expect(consumption).resolves.toBe('consumed')
+  await disable
+  expect(await processor.consume(plugin.id, { ...contentEvent, id: newId('evt') })).toBe('inactive')
+  const consumedBy = (pool: DatabasePool, consumer: string) => pool.query(
+    'SELECT event_id FROM core.event_consumptions WHERE tenant_id = $1 AND consumer = $2', [owner, consumer])
+  expect(await consumedBy(primary.pool, plugin.id)).toEqual([])
+  expect(await consumedBy(target.pool, plugin.id)).toEqual([{ event_id: content }])
+
+  events.captureAudit({ id: 'audit-fixture', trust: 'core' })
+  const audit = 'audit-fixture.audit-core-events'
+  const primaryProcessor = new EventProcessor(new Outbox(primary.database, events.catalog), events.consumers)
+  expect(await primaryProcessor.consume(audit, managementEvent)).toBe('consumed')
+  const rollback = new Error('Cancel target after primary audit')
+  await expect(target.database.withTenant(owner, async sql => {
+    expect(await processor.consumeWithin(audit, contentEvent, sql, new AbortController().signal)).toBe('consumed')
+    throw rollback
+  })).rejects.toBe(rollback)
+  expect(await consumedBy(target.pool, audit)).toEqual([])
+  expect(await processor.consume(audit, contentEvent)).toBe('consumed')
+  expect(await consumedBy(target.pool, audit)).toEqual([{ event_id: content }])
+  expect(await target.pool.query('SELECT id FROM core.audit_log WHERE tenant_id = $1', [owner])).toEqual([])
+  expect(await primary.pool.query('SELECT source_event_id FROM core.audit_log WHERE tenant_id = $1 ORDER BY seq', [owner]))
+    .toEqual([{ source_event_id: management }, { source_event_id: content }])
+  const chain = await primary.pool.query('SELECT hash, previous_hash FROM core.audit_chain WHERE tenant_id = $1 ORDER BY seq', [owner])
+  expect(chain).toHaveLength(2)
+  expect(chain[1]?.previous_hash).toBe(chain[0]?.hash)
+}
+
 test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('dispatches each event only from its owning database', async () => {
   const primaryUrl = process.env.WRONGFORM_TEST_PRIMARY_EVENTS_DATABASE
   const targetUrl = process.env.WRONGFORM_TEST_DEDICATED_EVENTS_DATABASE
   if (!primaryUrl || !targetUrl) expect.unreachable('Two disposable dispatch fixture databases are required')
-  const source = postgresDriver({ url: primaryUrl, max: 1 })
+  const source = postgresDriver({ url: primaryUrl, max: 2 })
   const target = postgresDriver({ url: targetUrl, max: 1 })
   const primaryQueue = new PostgresJobQueue(roleUrl(primaryUrl, 'wrongform_platform'), () => {})
   const targetQueue = new PostgresJobQueue(roleUrl(targetUrl, 'wrongform_platform'), () => {})
@@ -132,7 +188,8 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('dispatches ea
         const waiting = `SELECT id, generation, attempt FROM core.event_deliveries WHERE tenant_id = $1 AND status = 'retry_wait'`
         expect(await source.query(waiting, [owner])).toEqual([{ id: contentDelivery, generation: 2, attempt: 10 }])
         expect(await target.query(waiting, [owner])).toEqual([{ id: managementDelivery, generation: 2, attempt: 10 }])
+        await exercisePrimaryAuthority({ pool: source, database: primary }, { pool: target, database: dedicated }, owner, content, management)
       } finally { await dedicated.close() }
     } finally { await primary.close() }
   } finally { await Promise.all([targetQueue.close(), primaryQueue.close(), source.close(), target.close()]) }
-}, 25_000)
+}, 35_000)

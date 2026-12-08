@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import type { SqlExecutor } from '../db/pools.js'
+import type { DatabasePools, SqlExecutor } from '../db/pools.js'
 import { EventCatalog } from './catalog.js'
 import { EventConsumers } from './consumers.js'
 import { Outbox } from './outbox.js'
@@ -15,7 +15,7 @@ const event = {
 const owner = { id: 'example-plugin', trust: 'platform' } as const
 const time = new Date('2026-11-30T01:00:00Z')
 
-function fixture() {
+function fixture(primary?: Pick<DatabasePools, 'withTenant'>) {
   const consumers = new EventConsumers()
   const query = vi.fn<SqlExecutor['query']>(async () => [{ event_id: event.id }])
   const platform = vi.fn()
@@ -25,7 +25,7 @@ function fixture() {
     withPlatform(operation, run) { platform(operation); return run({ query }) },
     async close() {},
   }, new EventCatalog())
-  const processor = new EventProcessor(outbox, consumers, () => time)
+  const processor = new EventProcessor(outbox, consumers, () => time, primary)
   return { consumers, processor, tenant, platform, query }
 }
 
@@ -49,6 +49,32 @@ test('reserves a tenant consumption before running the handler and preserves cau
   expect(await processor.consume(id, event)).toBe('consumed')
   expect(tenant).toHaveBeenCalledWith(tenantId)
   expect(platform).toHaveBeenCalledTimes(0)
+})
+
+test('holds the primary subscription permission while writing the target consumption', async () => {
+  const primaryQuery = vi.fn<SqlExecutor['query']>(async () => [{}])
+  const primaryTransaction = { query: primaryQuery }
+  const closed = vi.fn()
+  const { consumers, processor, query } = fixture({
+    async withTenant(id, run) {
+      expect(id).toBe(tenantId)
+      try { return await run(primaryTransaction) } finally { closed() }
+    },
+  })
+  const handler = vi.fn((_event: unknown, { auditTransaction }: { readonly auditTransaction?: SqlExecutor }) => {
+    expect(auditTransaction).toBe(primaryTransaction)
+    expect(closed).not.toHaveBeenCalled()
+  })
+  const { id } = consumers.register(owner, 'tenant.*', 'handle', handler)
+  expect(await processor.consume(id, event)).toBe('consumed')
+  expect(primaryQuery).toHaveBeenCalledWith(expect.stringContaining('FOR SHARE OF preference'), [tenantId, owner.id])
+  expect(query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO core.event_consumptions'), [id, event.id, tenantId])
+  expect(query).toHaveBeenCalledTimes(1)
+  expect(handler).toHaveBeenCalledTimes(1)
+  expect(closed).toHaveBeenCalledTimes(1)
+  primaryQuery.mockResolvedValueOnce([])
+  expect(await processor.consume(id, event)).toBe('inactive')
+  expect(handler).toHaveBeenCalledTimes(1)
 })
 
 test('skips inactive or mismatched consumers, revoked subscriptions and duplicate deliveries', async () => {

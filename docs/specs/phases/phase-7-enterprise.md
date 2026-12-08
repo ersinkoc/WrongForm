@@ -1930,6 +1930,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Yalnız hedef sahibi gecikmiş tekrar için iş yazar, güncel iş zarfını işler ve ölü teslimatı döndürür veya zamanlar. Geçersiz iş türü ya da kuruluş başka bir teslimatı işleyemez. Eski kaynak kopyasındaki teslimat ve zamanlama kaydı korunur. Sıra ve gecikme sözleşmesi devam eder.
 - İki PostgreSQL veritabanındaki prova yönetim ve içerik tekrarlarını ayırdı. Doğru işçiler birer etki uyguladı ve eski kopyaların zamanlama, nesil ve deneme sayıları korundu. `pnpm verify --maxWorkers=2` 2.893 testle geçti.
 
+### P7-T13ab — Özel hedef olayında birincil eklenti ve denetim yetkisini kullan
+- [x] Durum
+- Bağımlılık: P7-T08, P7-T13aa
+- Referans: §2.4, §2.7, `01 §3`, Faz 1 §2.6 ve §2.7, ADR 0999
+- Dosyalar: çekirdek olay işleyicisi, çekirdek denetim katmanı ve PostgreSQL sınaması
+- Kabul kriterleri: Yalnız birincilde etkin eklenti özel hedef olayını işler. Eldeki işlem kilidi eklenti kapatmayı işleyici bitene kadar bekletir. İçerik ve tüketim kaydı hedefte, olay denetimi birincilde olur. Birincil yazıdan sonraki hedef geri alımı aynı olay için ikinci denetim satırı üretmez.
+- PostgreSQL provasında eklentiyi kapatan işlem birincil iznin kilidi açılana kadar bekledi. Hedef geri alındıktan sonraki tekrar birincil denetim zincirine ikinci kayıt eklemedi. `pnpm verify --maxWorkers=2` 2.894 testle geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12
