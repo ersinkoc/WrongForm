@@ -10,6 +10,7 @@ import * as documentStorage from './documents.js'
 import * as encryption from './encryption.js'
 import * as responseExports from './exports.js'
 import * as identity from './identity.js'
+import * as legalHolds from './legal-holds.js'
 import * as plugins from './plugins.js'
 import * as operations from './operations.js'
 import * as privacy from './privacy.js'
@@ -35,6 +36,7 @@ export * from './documents.js'
 export * from './encryption.js'
 export * from './exports.js'
 export * from './identity.js'
+export * from './legal-holds.js'
 export * from './plugins.js'
 export * from './operations.js'
 export * from './privacy.js'
@@ -52,6 +54,6 @@ export const phaseTwoTables = { ...builder, ...ai }
 export const phaseThreeTables = { ...accessLinks, ...respondent, ...storage, ...submissions, ...webhooks, ...domains, ...datasets, ...responseExports, ...privacy }
 export const phaseFourTables = { ...documentStorage }
 export const phaseFiveTables = { ...aiThreads, ...aiDigitize, ...submissionInsights }
-export const phaseSevenTables = { ...auditTrail, ...encryption, ...scim, ...scripts }
+export const phaseSevenTables = { ...auditTrail, ...encryption, ...legalHolds, ...scim, ...scripts }
 export const phaseSixTables = { ...workflow, notifications, workflowEmailDigests, workflowEmailDigestItems }
 export * from './notifications.js'

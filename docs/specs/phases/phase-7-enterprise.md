@@ -99,6 +99,8 @@ core.legal_holds (
 )
 ```
 
+Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en çok 4.096 UTF-8 baytıdır. Oluşturma sırasında hedefin varlığı kilit altında doğrulanır. Bırakma kaydı bir kez yazılır ve geçmiş korunur. Bkz. [ADR 0900](../../adr/0900-tenant-legal-hold-storage.md).
+
 ### 2.6 Tenant script'leri
 
 - Türler: `function` (ifade dilinde `tenant.<ad>(...)`), `validator`, `export` (satır dönüştürücü), `condition` (workflow koşulu).
@@ -883,6 +885,13 @@ core.legal_holds (
 - Dosyalar: `apps/server/src/services/legal-hold/*`, retention ve GDPR servislerinde kontroller, migration
 - İş: hold CRUD, tüm silme yollarında denetim, minimum saklama süreleri.
 - Kabul kriterleri: Hold altındaki submission retention, GDPR erase ve elle silmeden korunur (üç test).
+
+### P7-T09a — Kuruluş saklama kilidini ve bırakma kaydını sakla
+- [ ] Durum
+- Bağımlılık: P7-T08a
+- Referans: §2.5, 03 §9.1 ve §10, ADR 0900
+- Dosyalar: çekirdek migration, Drizzle şeması ve PostgreSQL testi
+- Kabul kriterleri: Kilit, aynı kuruluşta var olan form veya gönderiyi tanımlar. Aynı hedefte tek açık kayıt olur. Bırakma zamanı ve aktörü bir kez kaydedilebilir. Kuruluş dışı erişim ve kayıt silme uygulama rolüne kapalıdır.
 
 ### P7-T10 — Tenant script'leri
 - [ ] Durum
