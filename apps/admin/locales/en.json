@@ -2260,6 +2260,7 @@
   "workflows.outcome": "Result",
   "workflows.outcomeWildcard": "Use * for any result.",
   "workflows.target": "Continue to",
+  "workflows.conditionNever": "Never match",
   "workflows.condition": "Condition (optional)",
   "workflows.endOutcome": "Final result",
   "workflows.outcome.completed": "Completed",

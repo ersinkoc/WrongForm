@@ -2260,6 +2260,7 @@
   "workflows.outcome": "Sonuç",
   "workflows.outcomeWildcard": "Tüm sonuçlar için * kullanın.",
   "workflows.target": "Sonraki adım",
+  "workflows.conditionNever": "Hiçbir zaman eşleşmesin",
   "workflows.condition": "Koşul (isteğe bağlı)",
   "workflows.endOutcome": "Akış sonucu",
   "workflows.outcome.completed": "Tamamlandı",

@@ -22,3 +22,22 @@ test('projects valid tenant step defaults and only form field labels', () => {
     statuses: draft.settings.statuses.map(({ key, label }) => ({ key, label })),
   })
 })
+
+
+test('offers only typed field labels and active WFX references for transition conditions', () => {
+  const draft = emptySchema('en')
+  const fieldId = newId('nd')
+  const page = draft.pages[0] ?? expect.unreachable()
+  const form = { ...draft, pages: [{ ...page, children: [fieldId] }],
+    nodes: { [fieldId]: { id: fieldId, key: 'amount', kind: 'field', type: 'core-fields/number', typeVersion: 1,
+      props: { prefix: 'Internal content' }, label: { en: 'Amount' }, layout: { span: 12 } } } }
+  const catalogue = workflowPalette([], form, {
+    fields: new Map([['core-fields/number', { exprType: 'number' }]]),
+    functions: new Map([['isFilled', { params: [{ type: 'unknown' }], returns: 'boolean' }]]),
+  })
+  expect(catalogue.conditionFields).toEqual([{ node: { key: 'amount', label: { en: 'Amount' } }, type: 'number' }])
+  expect(catalogue.conditionReferences).toEqual([
+    { kind: 'field', name: 'amount', nodeId: fieldId, label: { en: 'Amount' } },
+    { kind: 'function', name: 'isFilled', signature: '(unknown) → boolean', takesArguments: true },
+  ])
+})

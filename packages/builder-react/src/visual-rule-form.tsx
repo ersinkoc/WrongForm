@@ -36,12 +36,18 @@ interface DraftGroup {
 
 type DraftTerm = DraftCondition | DraftGroup
 
-function comparisons(field: RuleField) {
+export interface VisualRuleField {
+  readonly node: Pick<RuleField['node'], 'key' | 'label'>
+  readonly type: RuleField['type']
+  readonly options?: RuleField['options']
+}
+
+function comparisons(field: VisualRuleField) {
   if (field.type === 'list') return membershipOperators
   return field.type === 'number' ? comparisonOperators : equalityOperators
 }
 
-export function canEditVisualRule(rule: VisualRuleTree, fields: readonly RuleField[], emptyChecks: EmptyChecks): boolean {
+export function canEditVisualRule(rule: VisualRuleTree, fields: readonly VisualRuleField[], emptyChecks: EmptyChecks): boolean {
   if ('rules' in rule) return rule.rules.every(child => canEditVisualRule(child, fields, emptyChecks))
   const field = fields.find(item => item.node.key === rule.field)
   return Boolean(field && ('value' in rule
@@ -73,7 +79,7 @@ function compactGroup(group: DraftGroup): DraftTerm {
   return first && !second ? { ...first, negated: first.negated !== group.negated } : group
 }
 
-function completeCondition({ reference, operator, value, original }: DraftCondition, fields: readonly RuleField[]): VisualRule | undefined {
+function completeCondition({ reference, operator, value, original }: DraftCondition, fields: readonly VisualRuleField[]): VisualRule | undefined {
   const field = fields.find(item => item.node.key === reference)
   if (!field) return
   const empty = emptyOperators.find(check => check === operator)
@@ -89,7 +95,7 @@ function completeCondition({ reference, operator, value, original }: DraftCondit
   return { field: reference, operator: comparison, value: scalar }
 }
 
-function completeTree(term: DraftTerm, fields: readonly RuleField[]): VisualRuleTree | undefined {
+function completeTree(term: DraftTerm, fields: readonly VisualRuleField[]): VisualRuleTree | undefined {
   if (term.kind === 'condition') {
     const rule = completeCondition(term, fields)
     if (rule) return term.negated ? { ...rule, negated: true } : rule
@@ -114,7 +120,7 @@ function conditionToFocus(term: DraftTerm): string | undefined {
 }
 
 interface Controls {
-  readonly fields: readonly RuleField[]
+  readonly fields: readonly VisualRuleField[]
   readonly emptyChecks: EmptyChecks
   readonly fieldOptions: readonly ChoiceOption[]
   readonly locale: string

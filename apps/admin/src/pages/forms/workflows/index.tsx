@@ -295,7 +295,8 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
           statuses={catalogue.kind === 'ready' ? catalogue.value.statuses : undefined}
           members={catalogue.kind === 'ready' ? catalogue.value.members : undefined}
           roles={catalogue.kind === 'ready' ? catalogue.value.roles : undefined} change={updateStep} />
-        <WorkflowConnections step={currentStep} steps={steps} change={updateStep} />
+        <WorkflowConnections step={currentStep} steps={steps} catalogue={catalogue.kind === 'ready' ? catalogue.value : undefined}
+          variables={draft.variables?.map(variable => variable.name) ?? []} change={updateStep} />
       </>}
     </section>
   </Card>

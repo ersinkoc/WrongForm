@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { textSchema } from '@wrongform/schema'
+import { dataKeySchema, nodeIdSchema, optionSchema, textSchema } from '@wrongform/schema'
 import { workflowDefinitionSchema, workflowStepSchema } from './definition.js'
 
 export const workflowIdSchema = v.string().regex(/^wfl_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -31,8 +31,18 @@ export const workflowStepCatalogueEntrySchema = v.strictObject({
   category: v.enum(['human', 'automatic', 'control']),
   defaultConfig: v.record(v.json<unknown>()),
 })
+const conditionField = v.strictObject({
+  node: v.strictObject({ key: dataKeySchema, label: textSchema.exactOptional() }),
+  type: v.enum(['string', 'number', 'boolean', 'list']), options: v.array(optionSchema).exactOptional(),
+})
+const conditionReference = v.discriminatedUnion('kind', [
+  v.strictObject({ kind: v.literal('field'), name: dataKeySchema, nodeId: nodeIdSchema, label: textSchema.exactOptional() }),
+  v.strictObject({ kind: v.literal('function'), name: v.string(), signature: v.string(), takesArguments: v.boolean() }),
+])
 export const workflowStepCatalogueSchema = v.strictObject({
   steps: v.array(workflowStepCatalogueEntrySchema),
+  conditionFields: v.array(conditionField).exactOptional(),
+  conditionReferences: v.array(conditionReference).exactOptional(),
   fields: v.array(v.strictObject({ key: v.string().min(1), label: textSchema })),
   statuses: v.array(v.strictObject({ key: v.string().min(1), label: textSchema })).exactOptional(),
   members: v.array(v.strictObject({ id: v.string().min(1), name: v.string() })).exactOptional(),

@@ -10,3 +10,6 @@ export { graphNodeHeight, graphNodeWidth, layoutLogicGraph } from './logic-graph
 export type { LogicGraphLayout } from './logic-graph/layout.js'
 export { GraphLines } from './logic-graph/graph-lines.js'
 export type { GraphLine } from './logic-graph/graph-lines.js'
+
+export { PageVisualCondition } from './page-visual-condition.js'
+export { WfxField } from './wfx-field.js'

@@ -1,13 +1,14 @@
 import { readRuleConstant, readVisualRuleTree } from '@wrongform/builder-core'
-import type { emptyOperators, RuleField } from '@wrongform/builder-core'
+import type { emptyOperators } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Button, CloseIcon, Dialog, IconButton } from '@wrongform/ui'
 import { useState } from 'react'
 import styles from './builder.module.css'
 import { canEditVisualRule, VisualRuleForm } from './visual-rule-form.js'
+import type { VisualRuleField } from './visual-rule-form.js'
 
 export interface PageVisualConditionOptions {
-  readonly fields: readonly RuleField[]
+  readonly fields: readonly VisualRuleField[]
   readonly emptyChecks: readonly (typeof emptyOperators)[number][]
   readonly locale: string
   readonly t: FormViewProps['t']
@@ -18,7 +19,7 @@ export function PageVisualCondition({ value, allowEmpty, title, change, labels, 
   readonly allowEmpty?: boolean
   readonly title: string
   readonly change: (value: string) => void
-  readonly labels?: Pick<Parameters<typeof VisualRuleForm>[0]['panel'], 'modeLabel' | 'inactive'>
+  readonly labels?: Partial<Pick<Parameters<typeof VisualRuleForm>[0]['panel'], 'modeLabel' | 'inactive'>>
 }) {
   const { fields, emptyChecks, t } = options
   const [open, setOpen] = useState(false)

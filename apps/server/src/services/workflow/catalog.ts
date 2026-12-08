@@ -1,12 +1,15 @@
 import { v } from '@oxog/vld'
 import { migrateSchema, runtimeConfigSchema } from '@wrongform/kernel'
 import type { WrongformKernel } from '@wrongform/kernel'
+import { ruleFields, ruleReferences } from '@wrongform/builder-core'
+import type { EngineRegistry } from '@wrongform/engine'
 import { submissionAssigneeIdSchema, submissionAssigneeSchema } from '@wrongform/builder-core/query'
 import { workflowStepCatalogueEntrySchema, workflowStepCatalogueSchema } from '@wrongform/workflow-engine'
 import type { WorkflowStepCatalogue } from '@wrongform/workflow-engine'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
+import { enabledFields, enabledFunctions, engineFields } from '../builder-catalog/contributions.js'
 import { withFormScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
@@ -20,7 +23,7 @@ const registeredStep = v.object({
   enter: v.custom<(context: unknown) => unknown>(candidate => typeof candidate === 'function'),
 })
 
-export function workflowPalette(contributions: readonly unknown[], rawForm: unknown): WorkflowStepCatalogue {
+export function workflowPalette(contributions: readonly unknown[], rawForm: unknown, engine?: EngineRegistry): WorkflowStepCatalogue {
   const steps: WorkflowStepCatalogue['steps'] = []
   for (const contribution of contributions) {
     const maybe = registeredStep.safeParse(contribution)
@@ -38,7 +41,13 @@ export function workflowPalette(contributions: readonly unknown[], rawForm: unkn
       if (node.kind === 'field') fields.push({ key: node.key, label: node.label ?? { [form.data.settings.defaultLocale]: node.key } })
     }
   }
-  return { steps: steps.sort((left, right) => left.type.localeCompare(right.type, 'en')), fields,
+  const conditions = form.success && engine ? {
+    conditionFields: ruleFields(form.data, undefined, engine)?.map(({ node, type, options }) => ({
+      type, ...(options && { options: [...options] }), node: { key: node.key, ...(node.label && { label: node.label }) },
+    })) ?? [],
+    conditionReferences: ruleReferences(form.data, undefined, engine).filter(item => item.kind !== 'context'),
+  } : {}
+  return { ...conditions, steps: steps.sort((left, right) => left.type.localeCompare(right.type, 'en')), fields,
     ...(form.success && { statuses: form.data.settings.statuses.map(({ key, label }) => ({ key, label })) }) }
 }
 
@@ -64,7 +73,10 @@ export function createWorkflowCatalogueRoute(kernel: TenantManagementKernel & Pi
           SELECT key, name FROM core.roles WHERE tenant_id = $1 AND archived_at IS NULL ORDER BY name, key
         `, [scope.tenantId])
         const members = await eligibleSubmissionMembers(tx, scope.tenantId, workspaceId, { permissions: ['submissions:read'], limit: 25 })
-        return workflowStepCatalogueSchema.parse({ ...workflowPalette(steps, row?.schema), roles, members })
+        const enabled = new Set(installed.keys())
+        const fields = engineFields(enabledFields(kernel.registries, enabled))
+        const functions = new Map([...enabledFunctions(kernel.registries, enabled)].map(([name, entry]) => [name, entry.signature]))
+        return workflowStepCatalogueSchema.parse({ ...workflowPalette(steps, row?.schema, { fields, functions }), roles, members })
       })
       return jsonResponse(result, 200, { 'Cache-Control': 'no-store' })
     },

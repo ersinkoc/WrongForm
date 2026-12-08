@@ -12,7 +12,7 @@ import { WfxReferenceMenu } from './wfx-reference-menu.js'
 export interface WfxReferenceProps {
   readonly locale: string
   readonly references: () => readonly RuleReference[]
-  readonly highlightReference: (nodeId: NodeId | undefined) => void
+  readonly highlightReference?: ((nodeId: NodeId | undefined) => void) | undefined
   readonly t: FormViewProps['t']
 }
 
@@ -30,7 +30,7 @@ export function WfxField({ value, label, description, error, rows = 4, allowEmpt
   const [completion, setCompletion] = useState<{ range: CompletionRange; choices: readonly RuleReference[] } | null>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const returnSelection = useRef<{ start: number; end: number } | null>(null)
-  useEffect(() => () => highlightReference(undefined), [highlightReference])
+  useEffect(() => () => highlightReference?.(undefined), [highlightReference])
   const issue = allowEmpty && !value.trim() ? undefined : ruleSyntaxIssue(value)
   let feedback: string | undefined
   if (issue) {
@@ -78,9 +78,9 @@ export function WfxField({ value, label, description, error, rows = 4, allowEmpt
       <WfxReferenceMenu open={completion !== null} references={completion?.choices ?? []} locale={locale} t={t}
         onOpenChange={open => {
           if (open) showReferences(false)
-          else { setCompletion(null); highlightReference(undefined) }
+          else { setCompletion(null); highlightReference?.(undefined) }
         }}
-        onChoose={chooseReference} onHighlight={highlightReference} onCloseAutoFocus={restoreCaret} />
+        onChoose={chooseReference} onHighlight={node => highlightReference?.(node)} onCloseAutoFocus={restoreCaret} />
     </div>
   </div>
 }

@@ -236,7 +236,7 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 ### 2.11 Akış tasarımcısı
 
 - Grafik editör: Faz 2'deki katmanlı yerleşim ve SVG bileşenleri yeniden kullanılır; düğümler adımlar, kenarlar etiketli geçişler; adım paleti (kategori grupları, eklenti adımları); sürükleyerek konumlama (`position` kaydı) veya "otomatik düzenle".
-- Inspector: adım tipinin builder bileşeni veya `configSchema`'dan otomatik form; atama seçici (kullanıcı, rol, ifade, dataset, e-posta, dolduran); SLA editörü; geçiş koşulları için Faz 2 kural editörü.
+- Inspector: adım tipinin builder bileşeni veya `configSchema`'dan otomatik form; atama seçici (kullanıcı, rol, ifade, dataset, e-posta, dolduran); SLA editörü; geçiş koşulları için Faz 2 kural editörü. Görsel düzenleyici formun desteklenen yayın alanlarını gösterir. WFX düzenleyicisi alan, etkin işlev ve akış bağlamı başvurularını ekler. Bkz. [ADR 0758](../../adr/0758-workflow-condition-editor.md).
 - Taslak/yayın, sürüm geçmişi, yayın öncesi denetim paneli. Akış yönetebilen üye, yalnız aynı formun yayımlanmış sürümlerini yeniden eskiye listeler ve seçili sürümün grafiğini salt okunur açar. Devam eden taslak editörde kalır. Bkz. [ADR 0757](../../adr/0757-workflow-version-history.md).
 - **Simülasyon:** örnek submission seçilir veya değerler girilir; insan adımlarında karar elle seçilir veya "otomatik onayla"; sahte saatle SLA ileri sarılır; efektler yan etkisiz kaydedilir (e-posta/webhook gönderilmez) ve zaman çizelgesi gösterilir.
 
@@ -565,6 +565,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Referans: §2.11 ve ADR 0757
 - Dosyalar: akış tanım rotaları, istemci SDK, akış tasarımcısı ve bütünleşme testleri
 - Kabul kriterleri: Yayımlanmış sürümler yeniden eskiye sayfalanır. Seçili sürümün grafiği taslaktan bağımsız görüntülenir. Form ve yönetim yetkisi denetlenir.
+
+### P6-T09h — Geçiş koşullarını form alanlarıyla oluştur
+- [x] Durum
+- Bağımlılık: P6-T09d, P6-T09f
+- Referans: §2.11 ve ADR 0758
+- Dosyalar: akış kataloğu, ortak ifade editörleri, bağlantı düzenleyicisi
+- Kabul kriterleri: Etkin yayın alanı ve işlevleri ifade menüsünden seçilir. Karşılaştırma görsel editörden oluşturulur ve taslağa kaydedilir. WFX ifadesi elle düzenlenebilir, yayın denetimi değişmez.
 
 ### P6-T10 — Simülasyon
 - [ ] Durum

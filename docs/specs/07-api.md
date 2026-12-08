@@ -734,7 +734,7 @@ Yanıtın akış sekmesi son 50 çalıştırmayı ve başlatılabilir elle çal�
 
 Görev listesi son 50 açık üye görevini verir ve isteğe bağlı `submissionId` filtresini kabul eder. Karar isteği `{ decision, comment? }` ile 204 döndürür; karar veya yorum kuralı ihlalinde 422 verir. Kapanan adım yeni karar kabul etmez. Yanıt alanı düzenleme desteği ayrı görevde bağlanır. Bkz. [ADR 0747](../adr/0747-workflow-member-decisions.md).
 
-Akış kataloğu adım ve alanlara ek olarak rol adlarını ve güncel form durumlarını verir. Üye araması `q` ve isteğe bağlı `selected` alır, yanıta erişebilen etkin üyelerin adlarını ve kimliklerini döndürür. Bkz. [ADR 0748](../adr/0748-workflow-authoring-directory.md).
+Akış kataloğu adım ve alanlara ek olarak rol adlarını ve güncel form durumlarını verir. `conditionFields` görsel koşul için alan anahtarı, etiket, tür ve varsa statik seçenekleri taşır. `conditionReferences` WFX alan ve etkin işlev başvurularını döndürür. Üye araması `q` ve isteğe bağlı `selected` alır, yanıta erişebilen etkin üyelerin adlarını ve kimliklerini döndürür. Bkz. [ADR 0748](../adr/0748-workflow-authoring-directory.md).
 
 Çalıştırma iptali 202 ile çalışma kimliğini döndürür; yayın iptale izin vermiyorsa 409 verir. Aynı çalıştırmaya ikinci iptal yeni girdi oluşturmaz. Bkz. [ADR 0750](../adr/0750-workflow-run-cancellation.md).
 
