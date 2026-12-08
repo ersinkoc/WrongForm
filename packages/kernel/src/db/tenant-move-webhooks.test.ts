@@ -33,7 +33,8 @@ test('prepares the local organization reference and copies webhook deliveries in
   const cursors = source.mock.calls.filter(([sql]) => sql.includes('DECLARE '))
   expect(cursors.map(([sql]) => sql.match(/FROM core\.([a-z_]+)/u)?.[1]))
     .toEqual(['webhooks', 'webhook_deliveries', 'webhook_delivery_attempts'])
-  expect(cursors[1]?.[0]).toContain('ORDER BY replay_tree.depth, delivery.id')
+  expect(cursors[1]?.[0]).toContain('child.replay_of = tree.id')
+  expect(cursors[1]?.[0]).toContain('ORDER BY tree.depth, tree.id')
   expect(cursors.map(([, params]) => params)).toEqual([[tenant], [tenant], [tenant]])
 })
 

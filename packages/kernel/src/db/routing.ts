@@ -5,6 +5,7 @@ import { WfError } from '../errors.js'
 import { pluginDatabaseNames } from '../plugins/database-names.js'
 import { createDatabasePools } from './pools.js'
 import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor } from './pools.js'
+import { copyCollaborationState } from './tenant-move-collaboration.js'
 import { copyPluginStorageTable } from './tenant-move-copy.js'
 import { copyDatasetContent } from './tenant-move-datasets.js'
 import { copyEventState } from './tenant-move-events.js'
@@ -246,6 +247,12 @@ export async function copyTenantScripts(primary: DatabasePools, tenantId: string
   targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
   return withTenantMoveCopy(primary, tenantId, reference, targets, driver, async ({ source, targetAuthority }) =>
     ({ tenantId, reference, tables: await copyScriptContent(source, targetAuthority, tenantId) }))
+}
+
+export async function copyTenantCollaboration(primary: DatabasePools, tenantId: string, reference: string,
+  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
+  return withTenantMoveCopy(primary, tenantId, reference, targets, driver, async ({ source, targetAuthority }) =>
+    ({ tenantId, reference, tables: await copyCollaborationState(source, targetAuthority, tenantId) }))
 }
 
 export async function withDedicatedDatabaseTarget<T>(primary: DatabasePools, reference: string,

@@ -1831,6 +1831,15 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - PostgreSQL provası üç betiği ve dört sürümü doğruladı. Kopyalanan yayının eski sürüm kilidi aynı kaynağı çözdü. Geçersiz etkin sürüm reddedildi. Kind yükseltmesinde 384 HTTP isteği başarılı oldu ve migration'ın anlık varsayılanı doğrulandı.
 - `pnpm verify --maxWorkers=2` 2.865 testle geçti.
 
+### P7-T13p — Yorumları, görünümleri ve şablonları özel hedefe kopyala
+- [x] Durum
+- Bağımlılık: P7-T13j
+- Referans: §2.7, `03 §5–6`, ADR 0986
+- Dosyalar: çekirdek yorum, kayıtlı görünüm ve şablon kopyası, kurulum CLI'ı ve PostgreSQL sınaması
+- Kabul kriterleri: Yalnız seçilen kuruluşun yorumları, kişisel ve paylaşılan görünümleri ve kuruluş şablonları tek hedef işleminde kopyalanır. Yanıt yorumları üst yorumlarından sonra yazılır. Hedefin ortak şablonları korunur. Başka kuruluşun satırı veya seçilen kuruluşun farklı satırı işlemi geri alır. Tekrar aynı sonucu verir.
+- PostgreSQL provası 103 yorumu, iki kayıtlı görünümü ve bir kuruluş şablonunu doğruladı. Hedefin ortak şablonu korundu. Başka kuruluşa ait bir şablon ve aynı kuruluşun değişmiş satırı işlemi geri aldı.
+- `pnpm verify --maxWorkers=2` 2.866 testle geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

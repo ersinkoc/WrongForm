@@ -46,17 +46,33 @@ export function tenantMovePageRecords(table: string): string {
   )`
 }
 
+const tenantParentKeys = { workspaces: 'parent_id', comments: 'parent_id', webhook_deliveries: 'replay_of' } as const
+
+export function tenantMoveTreeSelection(table: keyof typeof tenantParentKeys): string {
+  const parentKey = tenantParentKeys[table]
+  return `WITH RECURSIVE tree(id, depth) AS (
+    SELECT id, 0 FROM core.${table} WHERE tenant_id = $1 AND ${parentKey} IS NULL
+    UNION ALL
+    SELECT child.id, tree.depth + 1 FROM tree
+    JOIN core.${table} AS child ON child.tenant_id = $1 AND child.${parentKey} = tree.id
+  )
+  SELECT row::text AS payload FROM tree
+  JOIN core.${table} AS row ON row.tenant_id = $1 AND row.id = tree.id
+  ORDER BY tree.depth, tree.id`
+}
+
 interface TenantTableCopy {
   readonly name: string
   readonly keys: readonly string[]
   readonly identity?: 'ordinal'
   readonly selection?: string
   readonly targetLocked?: true
+  readonly allowPlatformRows?: true
   readonly afterInsert?: (ids: readonly string[]) => Promise<void>
 }
 
 export async function copyTenantTable(source: SqlExecutor, target: SqlExecutor, tenantId: string, definition: TenantTableCopy) {
-  const { name, keys, selection, targetLocked, afterInsert, identity } = definition
+  const { name, keys, selection, targetLocked, allowPlatformRows, afterInsert, identity } = definition
   const table = `core.${name}`
   if (!targetLocked) await target.query(`LOCK TABLE ${table} IN SHARE ROW EXCLUSIVE MODE`)
   const sourceLayout = await readRowLayout(source, table)
@@ -69,7 +85,8 @@ export async function copyTenantTable(source: SqlExecutor, target: SqlExecutor, 
       JSON.stringify(sourceLayout) !== JSON.stringify(targetLayout)) {
     throw new WfError('db.tenant_move_inventory_mismatch', `The column layout for ${table} must match`)
   }
-  const [other] = await target.query(`SELECT EXISTS (SELECT FROM ${table} WHERE tenant_id IS DISTINCT FROM $1) AS foreign`, [tenantId])
+  const foreignTenant = allowPlatformRows ? 'tenant_id <> $1' : 'tenant_id IS DISTINCT FROM $1'
+  const [other] = await target.query(`SELECT EXISTS (SELECT FROM ${table} WHERE ${foreignTenant}) AS foreign`, [tenantId])
   if (other?.foreign !== false) throw tenantMoveTargetConflict(table)
   const readRows = selection ??
     `SELECT row::text AS payload FROM ${table} AS row WHERE tenant_id = $1 ORDER BY ${keys.join(', ')}`

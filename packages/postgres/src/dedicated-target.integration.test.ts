@@ -201,6 +201,23 @@ async function seedScriptCopy(source: DatabasePool, tenant: string, other: strin
   return { active, previous, lock: { 'tenant.region': { id: active, version: 1, sourceHash: createHash('sha256').update(previous).digest('hex') } } }
 }
 
+async function seedCollaborationCopy(source: DatabasePool, tenant: string, other: string) {
+  const author = newId('usr')
+  await source.query(`INSERT INTO core.comments (id,tenant_id,subject_type,subject_id,anchor,body,author_id,resolved_at) VALUES
+    ('move-thread',$1,'form','move-form','{"page":1}','Review the form',$3,'2026-12-01T10:00:00.123456Z'),
+    ('move-submission-note',$1,'submission','sub_00000000000000000000000001',NULL,'Reviewed',$3,NULL),
+    ('other-note',$2,'form','move-other',NULL,'Other organization',$3,NULL)`, [tenant, other, author])
+  await source.query(`INSERT INTO core.comments (id,tenant_id,subject_type,subject_id,parent_id,body,author_id)
+    SELECT 'move-reply-' || n,$1,'form','move-form','move-thread','Reply ' || n,$2 FROM generate_series(1,101) AS n`, [tenant, author])
+  await source.query(`INSERT INTO core.saved_views (id,tenant_id,form_id,owner_id,name,query,revision)
+    VALUES ($2,$1,'move-form',NULL,'Shared view','{"filters":[]}',3),
+           ($3,$1,'move-form',$4,'Personal view','{"columns":["number"]}',5)`, [tenant, newId('svw'), newId('svw'), author])
+  await source.query(`INSERT INTO core.templates (id,tenant_id,name,category,locale,schema) VALUES
+    ('move-tenant-template',$1,'Organization template','forms','tr','{"label":"İzmir"}'),
+    ('other-template',$2,'Other organization','forms','en','{}'),
+    ('source-system-template',NULL,'Source catalog','forms','en','{}')`, [tenant, other])
+}
+
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores only one physical database owner and keeps the record private to the platform role', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
@@ -732,6 +749,41 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
         expect(await dedicatedInstaller.query(sql, [winner])).toEqual(await installer.query(sql, [winner]))
         expect(await dedicatedInstaller.query(`SELECT 1 FROM core.${table} WHERE tenant_id <> $1`, [winner])).toEqual([])
       }
+
+      await seedCollaborationCopy(installer, winner, other)
+      await dedicatedInstaller.query(`INSERT INTO core.templates (id,tenant_id,name,category,locale,schema) VALUES
+        ('target-system-template',NULL,'Target catalog','forms','en','{}'),
+        ('unexpected-local-template',$1,'Other organization','forms','en','{}')`, [other])
+      const copyCollaboration = () => targetCommand('copy-collaboration', winner, 'tenant-a', '--offline')
+      const foreignCollaboration = await copyCollaboration()
+      expect(foreignCollaboration.code).not.toBe(0)
+      expect(foreignCollaboration.stderr).toContain('db.tenant_move_target_data_conflict')
+      expect(await dedicatedInstaller.query('SELECT id FROM core.comments')).toEqual([])
+      await dedicatedInstaller.query("DELETE FROM core.templates WHERE tenant_id = $1 AND id = 'unexpected-local-template'", [other])
+
+      const collaboration = await copyCollaboration()
+      expect(collaboration.code, collaboration.stderr).toBe(0)
+      const collaborationTables = { comments: 103, saved_views: 2, templates: 1 }
+      expect(JSON.parse(collaboration.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a', tables: collaborationTables })
+      await dedicatedInstaller.transaction(async tx => {
+        await tx.query("DELETE FROM core.comments WHERE tenant_id = $1 AND id = 'move-reply-101'", [winner])
+        await tx.query(`UPDATE core.templates SET name = 'Conflicting organization template'
+          WHERE tenant_id = $1 AND id = 'move-tenant-template'`, [winner])
+      })
+      const conflictingCollaboration = await copyCollaboration()
+      expect(conflictingCollaboration.code).not.toBe(0)
+      expect(conflictingCollaboration.stderr).toContain('db.tenant_move_target_data_conflict')
+      expect(await dedicatedInstaller.query("SELECT id FROM core.comments WHERE tenant_id = $1 AND id = 'move-reply-101'", [winner])).toEqual([])
+      await dedicatedInstaller.query(`UPDATE core.templates SET name = 'Organization template'
+        WHERE tenant_id = $1 AND id = 'move-tenant-template'`, [winner])
+      expect((await copyCollaboration()).stdout).toBe(collaboration.stdout)
+      for (const table of Object.keys(collaborationTables)) {
+        const sql = `SELECT row::text FROM core.${table} AS row WHERE tenant_id = $1 ORDER BY 1`
+        expect(await dedicatedInstaller.query(sql, [winner])).toEqual(await installer.query(sql, [winner]))
+        expect(await dedicatedInstaller.query(`SELECT 1 FROM core.${table} WHERE tenant_id <> $1`, [winner])).toEqual([])
+      }
+      expect(await dedicatedInstaller.query('SELECT id FROM core.templates WHERE tenant_id IS NULL'))
+        .toEqual([{ id: 'target-system-template' }])
     } finally { await primary.close() }
   } finally {
     await Promise.all([installer.close(), dedicatedInstaller.close(), rm(directory, { recursive: true, force: true })])
