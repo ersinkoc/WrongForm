@@ -178,6 +178,13 @@ core.legal_holds (
 - Dosyalar: çekirdek oturum ve MFA hizmetleri, yönetim kimlik uçları, PostgreSQL migration ve oturum testi
 - Kabul kriterleri: Yalnız etkin sağlayıcı ve üyelikle oturum üretilir. Başka kuruluş seçilemez ve diğer üyelikler yanıtla dönmez. Sağlayıcı revizyonu, üyeliğin kaldırılması ve kuruluşun askıya alınması oturumu geçersiz kılar. Oturum global faktörleri yönetemez ve mevcut MFA denetimini korur.
 
+### P7-T01g — OIDC üyeliğini, rolünü ve çalışma alanı kapsamını eşle
+- [x] Durum
+- Bağımlılık: P7-T01a, P7-T01d, P7-T01e
+- Referans: §2.1, 03 kimlik modeli, ADR 0822
+- Dosyalar: kuruluş üyelik eşlemesi, workspace grant migration ve PostgreSQL testi
+- Kabul kriterleri: İlk kabul boş koltuk gerektirir. Bekleyen davet ve kaldırılmış üyelik SSO ile etkinleştirilmez. Senkronizasyon açıkken yerel rol ve OIDC çalışma alanı izinleri yenilenir. Elle verilen izinler ve son etkin sahip korunur.
+
 ### P7-T02 — `auth-saml`
 - [ ] Durum
 - Bağımlılık: P7-T01

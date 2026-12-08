@@ -187,6 +187,7 @@ const coreFiles = [
   '0118_oidc_provider_configurations.sql',
   '0119_protected_submission_value_updates.sql',
   '0120_tenant_bound_oidc_sessions.sql',
+  '0121_oidc_workspace_grants.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

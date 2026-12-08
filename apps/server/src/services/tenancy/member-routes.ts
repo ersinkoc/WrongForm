@@ -51,7 +51,8 @@ export async function checkMemberGrants(sql: SqlExecutor, tenantId: string, user
   for (const row of rows) checkDelegation(allowed, grantsRow.parse(row).permissions)
 }
 
-async function keepOwner(sql: SqlExecutor, tenantId: string, member: Member, role: Role) {
+export async function keepOwner(sql: SqlExecutor, tenantId: string, member: Pick<Member, 'id' | 'status' | 'roleId'>,
+  role: Pick<Role, 'key' | 'isSystem'>) {
   if (member.status !== 'active' || role.key !== 'owner' || !role.isSystem) return
   const [other] = await sql.query(`
     SELECT 1 FROM core.memberships WHERE tenant_id = $1 AND role_id = $2 AND status = 'active' AND id <> $3 LIMIT 1

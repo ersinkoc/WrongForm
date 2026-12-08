@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { bigint, boolean, check, foreignKey, index, inet, integer, text, unique } from 'drizzle-orm/pg-core'
+import { bigint, boolean, check, foreignKey, index, inet, integer, text, unique, uniqueIndex } from 'drizzle-orm/pg-core'
 import { bytea, citext, core, jsonObject, tenantPolicy, timestamptz } from './common.js'
 
 export const plans = core.table('plans', {
@@ -110,7 +110,11 @@ export const workspaceGrants = core.table('workspace_grants', {
   permissions: text('permissions').array().notNull(),
   revokedAt: timestamptz('revoked_at'),
   revision: bigint('revision', { mode: 'bigint' }).notNull().default(1n),
+  oidcManaged: boolean('oidc_managed').notNull().default(false),
 }, table => [
+  check('workspace_grants_oidc_user_check', sql`NOT ${table.oidcManaged} OR ${table.principalType} = 'user'`),
+  uniqueIndex('workspace_grants_oidc_active_idx').on(table.tenantId, table.principalId, table.workspaceId)
+    .where(sql`${table.oidcManaged} AND ${table.revokedAt} IS NULL`),
   check('workspace_grants_principal_type_check', sql`${table.principalType} IN ('user', 'role')`),
   index('workspace_grants_tenant_principal_idx').on(table.tenantId, table.principalType, table.principalId),
   index('workspace_grants_live_workspace_idx').on(table.tenantId, table.workspaceId, table.id).where(sql`${table.revokedAt} IS NULL`),

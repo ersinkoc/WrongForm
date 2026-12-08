@@ -48,6 +48,7 @@ export { createSubmissionAssigneesRoute } from './services/submissions/assignees
 export { createSubmissionDetailRoute } from './services/submissions/detail.js'
 export { createPasskeyManagementRoutes } from './services/identity/passkey-http.js'
 export { associateOidcAccount } from './services/identity/oidc-account.js'
+export { applyOidcMembership } from './services/identity/oidc-membership.js'
 export { createOidcProviderSettingsRoutes } from './services/identity/oidc-provider-settings.js'
 export { loadDocumentPrintModel } from './services/documents/print-model.js'
 export { createDocumentDraftPreviewRoute, createPublishedTemplatePreviewRoute } from './services/documents/draft-preview.js'

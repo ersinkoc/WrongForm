@@ -127,6 +127,8 @@ core.api_keys (
 )
 ```
 
+OIDC çalışma alanı izinleri `core.workspace_grants.oidc_managed = true` ile işaretlenir ve kullanıcı kapsamında tutulur. Her kuruluş, çalışma alanı ve kullanıcı birleşiminde tek etkin OIDC izni bulunur. Senkronizasyon yalnız bu işaretli izinleri yeniler. Üyelik kaldırıldığında diğer kullanıcı izinleriyle birlikte iptal edilir.
+
 OIDC kimlik kaydı `provider = 'oidc'` kullanır. `subject`, kuruluş, sağlayıcı kaydı, issuer, OAuth istemci kimliği ve doğrulanmış `sub` birleşiminin SHA-256 özetidir. E-posta ve claim değerleri `data` alanına yazılmaz. İlk eşleme yalnız doğrulanmış e-postayla yapılır. Mevcut hesabı ilk kez eşlemek için e-posta alan adı aynı kuruluşta doğrulanmış ve arşivlenmemiş olmalıdır. Yeni hesap eşlemesi, üyelik ve oturum açma işlemi aynı veritabanı işlemi içinde tamamlanır.
 
 OIDC oturumunda `primary_method = 'oidc'`, `active_tenant_id` ve sağlayıcı kaydı ile revizyonu birlikte bulunur. Oturum doğrulaması etkin kullanıcı, kuruluş, üyelik, rol ve aynı etkin sağlayıcı revizyonunu arar. OIDC ile açılan oturumda kuruluş kapsamı değiştirilemez.
