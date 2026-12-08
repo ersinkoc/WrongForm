@@ -673,6 +673,8 @@
   "installation.archive": "PDF arşivi",
   "auth.workspace": "Formlar ve onaylar",
   "workspaceEntry.title": "Çalışma alanını seç",
+  "workspaceEntry.openOrganization": "Bu kuruluşu aç",
+  "workspaceEntry.linkUnavailable": "Kuruluş bağlantısı açılamadı",
   "workspaceEntry.opening": "Çalışma alanın açılıyor…",
   "auth.signIn": "Giriş yap",
   "auth.noProviders": "Şu anda kullanılabilir bir giriş yöntemi yok.",

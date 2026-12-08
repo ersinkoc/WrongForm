@@ -177,7 +177,12 @@ function Admin() {
   if (current?.path === homePath && !profile.memberships.length && profile.user.isPlatformAdmin) {
     return <PublicFrame><Redirect path={platformHomePath} /></PublicFrame>
   }
-  if ((current?.path === homePath || current?.permission) && !profile.activeTenantId && profile.memberships.length) {
+  const organizationRoute = current?.group !== 'platform' && (current?.path === homePath || current?.permission)
+  const organization = url.searchParams.get('organization')
+  if (organizationRoute && organization && /^tnt_[0-9A-HJKMNP-TV-Z]{26}$/u.test(organization) && profile.activeTenantId !== organization) {
+    return <PublicFrame><WorkspaceEntry profile={profile} organization={organization} destination={pathname + url.search + url.hash} /></PublicFrame>
+  }
+  if (organizationRoute && !profile.activeTenantId && profile.memberships.length) {
     return <PublicFrame><WorkspaceEntry profile={profile} destination={pathname + url.search + url.hash} /></PublicFrame>
   }
   const accessible = pages.filter(page => allowed(profile, page) && (page.group === 'account' || (page.group === 'platform') === platform))

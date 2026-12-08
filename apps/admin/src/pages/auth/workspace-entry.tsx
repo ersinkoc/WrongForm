@@ -4,14 +4,19 @@ import { useEffect, useRef } from 'react'
 import { RequestError, useAction, useApi } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
-import { Link, platformHomePath } from '../../router.js'
+import { homePath, Link, platformHomePath } from '../../router.js'
 import styles from '../../app.module.css'
 
-export function WorkspaceEntry({ profile, destination }: { readonly profile: AccountProfile; readonly destination: string }) {
+export function WorkspaceEntry({ profile, destination, organization }: {
+  readonly profile: AccountProfile
+  readonly destination: string
+  readonly organization?: string
+}) {
   const { t } = useMessages()
   const client = useApi()
   const { busy, error, run } = useAction()
-  const sole = profile.memberships.length === 1 ? profile.memberships[0] : undefined
+  const requested = organization === undefined ? undefined : profile.memberships.find(member => member.tenantId === organization)
+  const sole = organization === undefined && profile.memberships.length === 1 ? profile.memberships[0] : undefined
   const attempted = useRef<string | null>(null)
 
   function enter(tenantId: string) {
@@ -28,6 +33,17 @@ export function WorkspaceEntry({ profile, destination }: { readonly profile: Acc
     }
   })
 
+  if (organization !== undefined && !requested) return <>
+    <PageHeading>{t('workspaceEntry.linkUnavailable')}</PageHeading>
+    <Link className={styles.secondaryLink} href={homePath}>{t('app.backHome')}</Link>
+  </>
+  if (requested) return <>
+    <PageHeading>{requested.tenantName}</PageHeading>
+    <Button className="justify-self-start" disabled={busy} onClick={() => enter(requested.tenantId)}>
+      {t('workspaceEntry.openOrganization')}
+    </Button>
+    <RequestError error={error} />
+  </>
   if (sole) return <>
     <PageHeading>{sole.tenantName}</PageHeading>
     {error ? <><RequestError error={error} /><Button onClick={() => enter(sole.tenantId)}>{t('app.retry')}</Button></>

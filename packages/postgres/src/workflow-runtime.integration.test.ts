@@ -285,7 +285,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
               ])
             }, { timeout: 12_000, interval: 50 })
             for (const [, message] of memberMail.mock.calls) {
-              expect(message.content?.text).toContain('https://forms.example.test/admin/forms/' + formId + '/submissions?response=' + submissionId)
+              expect(message.content?.text).toContain('https://forms.example.test/admin/forms/' + formId + '/submissions?response=' + submissionId + '&organization=' + tenantId)
               expect(message.template).toBe('workflow-member')
               expect(message.data).toEqual({})
             }
@@ -312,7 +312,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
               const message = digestMail.mock.calls[0]?.[1]
               expect(message).toMatchObject({ to: 'second@example.test', template: 'workflow-digest', data: {} })
               expect(message?.content?.text).toContain('You have 3 workflow updates.')
-              expect(message?.content?.text).toContain('https://forms.example.test/admin/')
+              expect(message?.content?.text).toContain('https://forms.example.test/admin/?organization=' + tenantId)
             }, { timeout: 12_000, interval: 50 })
             expect(await pool.query("SELECT count(*)::int AS count FROM core.outbox WHERE tenant_id = $1 AND type = 'core.workflow.member_digest_requested'",
               [tenantId])).toEqual([{ count: 1 }])

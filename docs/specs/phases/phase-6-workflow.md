@@ -560,6 +560,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: onay adımı ayarları, yayın denetimi, aksiyon sorgusu ve katılımcı arayüzü
 - Kabul kriterleri: Yayımlanmış onay adımında seçilen alanlar özet olarak görünür. Hassas, dosya, tekrarlı veya yayımdan çıkarılmış alanlar verilmez. E-posta ve kalıcı olaylar özet değerlerini taşımaz.
 
+### P6-T06d — Üye e-postasında doğru kuruluşu aç
+- [x] Durum
+- Bağımlılık: P6-T07g, P6-T07h
+- Referans: §2.8, 07-api §4.9 ve ADR 0788
+- Dosyalar: üye e-posta bağlantısı, uygulama yönlendirmesi, kuruluş seçimi ve tarayıcı testi
+- Kabul kriterleri: Hedef zaten etkinse bağlantı doğrudan yanıtı açar. Başka kuruluş seçiliyse etkin üyeye tek geçiş düğmesi gösterilir. Üye olmayan veya oturumu olmayan kişi kuruluş içeriğine erişemez.
+
 ### P6-T07 — Bildirimler ve tercihler
 - [ ] Durum
 - Bağımlılık: P6-T04

@@ -673,6 +673,8 @@
   "installation.archive": "PDF archive",
   "auth.workspace": "Forms and approvals",
   "workspaceEntry.title": "Choose a workspace",
+  "workspaceEntry.openOrganization": "Open this organization",
+  "workspaceEntry.linkUnavailable": "Organization link unavailable",
   "workspaceEntry.opening": "Opening your workspace…",
   "auth.signIn": "Sign in",
   "auth.noProviders": "No sign-in method is currently available.",

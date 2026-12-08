@@ -1,0 +1,54 @@
+import { I18nProvider } from '@oxog/i18n-react'
+import type { AccountProfile } from '@wrongform/sdk'
+import { createRoot } from 'react-dom/client'
+import { expect, test, vi } from 'vitest'
+import { page } from 'vitest/browser'
+import { ApiProvider } from '../../api.js'
+import { createAdminI18n } from '../../i18n.js'
+import { WorkspaceEntry } from './workspace-entry.js'
+
+const selected = 'tnt_' + '1'.repeat(26)
+const target = 'tnt_' + '2'.repeat(26)
+const profile: AccountProfile = {
+  user: { id: 'editor', email: 'editor@example.test', name: 'Editor', locale: 'en', isPlatformAdmin: false },
+  activeTenantId: selected, permissions: { tenant: [], workspaces: {} },
+  memberships: [
+    { tenantId: selected, tenantName: 'Current organization', tenantSlug: 'current', roleId: 'member' },
+    { tenantId: target, tenantName: 'Target organization', tenantSlug: 'target', roleId: 'member' },
+  ],
+}
+
+function mount(organization: string) {
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  root.render(<I18nProvider i18n={createAdminI18n('en')}><ApiProvider>
+    <WorkspaceEntry profile={profile} organization={organization} destination="/admin/tasks" />
+  </ApiProvider></I18nProvider>)
+  return () => { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+}
+
+test('asks before switching to the organization named in an email link', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ code: 'conflict.stale' }, { status: 409 }))
+  vi.stubGlobal('fetch', fetch)
+  const dispose = mount(target)
+  try {
+    await expect.element(page.getByRole('heading', { name: 'Target organization', exact: true })).toBeVisible()
+    expect(fetch).not.toHaveBeenCalled()
+    await page.getByRole('button', { name: 'Open this organization', exact: true }).click()
+    await expect.element(page.getByRole('alert')).toBeVisible()
+    expect(fetch.mock.calls.map(([url, init]) => [String(url), init?.method, JSON.parse(String(init?.body))]))
+      .toEqual([['/api/v1/session/switch-tenant', 'POST', { tenantId: target }]])
+  } finally { dispose() }
+})
+
+test('does not disclose or request an organization outside the active profile memberships', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>()
+  vi.stubGlobal('fetch', fetch)
+  const dispose = mount('tnt_' + '3'.repeat(26))
+  try {
+    await expect.element(page.getByRole('heading', { name: 'Organization link unavailable', exact: true })).toBeVisible()
+    await expect.element(page.getByRole('button', { name: 'Open this organization', exact: true })).not.toBeInTheDocument()
+    expect(fetch).not.toHaveBeenCalled()
+  } finally { dispose() }
+})

@@ -42,6 +42,7 @@ export function registerWorkflowMemberEmail({ consumers, publicUrl, render, send
     const origin = await resolveInstallationPublicUrl(transaction, base)
     const inbox = new URL('/admin/forms/' + encodeURIComponent(formId) + '/submissions', origin)
     inbox.searchParams.set('response', submissionId)
+    inbox.searchParams.set('organization', tenantId)
     const content = render({ template: 'workflow-member', formTitle: brandName, inboxUrl: inbox.href, brand, locale, notice })
     signal.throwIfAborted()
     await send({ transaction, tenantId, signal }, { template: 'workflow-member', locale, to: recipient, data: {}, content })
@@ -135,8 +136,9 @@ export function registerWorkflowDigestDelivery({ consumers, publicUrl, render, s
     const { branding } = storedTenantSettings.parse(settings)
     const brand = { name: brandName, ...(branding.primary && { primary: branding.primary }) }
     const origin = await resolveInstallationPublicUrl(transaction, base)
-    const content = render({ template: 'workflow-digest', formTitle: brandName, count, brand, locale,
-      inboxUrl: new URL('/admin/', origin).href })
+    const inbox = new URL('/admin/', origin)
+    inbox.searchParams.set('organization', tenantId)
+    const content = render({ template: 'workflow-digest', formTitle: brandName, count, brand, locale, inboxUrl: inbox.href })
     signal.throwIfAborted()
     await send({ transaction, tenantId, signal }, { template: 'workflow-digest', locale, to: recipient.recipient, data: {}, content })
   })

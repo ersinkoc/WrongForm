@@ -143,7 +143,7 @@ try {
 
   step = 'open the platform after MFA'
   if (mailbox && saved) {
-    await page.getByRole('heading', { name: 'Overview', exact: true }).waitFor()
+    await page.getByRole('heading', { name: /^(Overview|Choose a workspace)$/u }).waitFor()
     await page.goto(new URL(platformPath, origin).href)
   }
   await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
@@ -392,7 +392,7 @@ try {
         if (!assigned) return false
         const { Text } = await (await fetch(new URL('/api/v1/message/' + encodeURIComponent(assigned.ID), mailbox), { signal: AbortSignal.timeout(3_000) })).json()
         expect(Text).not.toContain('Fixture response')
-        return Text.includes('/admin/forms/' + form.id + '/submissions?response=')
+        return Text.includes('/admin/forms/' + form.id + '/submissions?response=') && Text.includes('&organization=' + tenant.id)
       }, { timeout: 20_000 }).toBe(true)
     }
     step = 'open the assigned response from the organization task inbox'
@@ -692,6 +692,19 @@ try {
     }, { timeout: 15_000 }).toBe(true)
     await page.getByRole('button', { name: /^Notifications/u }).click()
     await expect(page.getByRole('link', { name: 'A workflow shared a response with you', exact: true })).toBeVisible()
+    step = 'open a response link while a different organization is selected'
+    const alternate = await post('/api/platform/v1/tenants', {
+      slug: 'alternate-workflow-smoke', name: 'Alternate organization', planId: 'workflow-smoke', ownerUserId: profile.user.id,
+    })
+    await post('/api/v1/session/switch-tenant', { tenantId: alternate.id })
+    const destination = new URL('/admin/forms/' + form.id + '/submissions', origin)
+    destination.searchParams.set('response', receipt.submissionId)
+    destination.searchParams.set('organization', tenant.id)
+    await page.goto(destination.href)
+    await expect(page.getByRole('heading', { name: 'Workflow test organization', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Open this organization', exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Open this organization', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: 'Response ' + receipt.number, exact: true })).toBeVisible()
     await page.goto(new URL(platformPath, origin).href)
     await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
   }
