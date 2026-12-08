@@ -1,7 +1,7 @@
 import { appendAudit } from '../db/audit.js'
 import type { SqlExecutor } from '../db/pools.js'
 
-export type LoginMethod = 'password' | 'magic-link' | 'passkey' | 'oidc'
+export type LoginMethod = 'password' | 'magic-link' | 'passkey' | 'oidc' | 'saml'
 export type MfaStage = 'enrollment' | 'verification' | 'removal'
 
 interface AuditData {

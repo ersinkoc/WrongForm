@@ -248,31 +248,37 @@ test.runIf(databaseTests)('serializes independent identity writes and rolls back
   })
 }, 20_000)
 
-test.runIf(databaseTests)('limits an OIDC session to one active tenant and a current provider revision', async () => {
+test.runIf(databaseTests).each(['oidc', 'saml'] as const)('limits a %s session to one active tenant and a current provider revision', async method => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const userId = await addUser(pool)
-    const providerId = newId('oid')
+    const providerId = newId(method === 'oidc' ? 'oid' : 'sam')
     const first = newId('tnt')
     const second = newId('tnt')
-    await pool.query(`INSERT INTO core.plans (id, name, limits) VALUES ('oidc-scope', 'OIDC Scope', '{}')`)
+    await pool.query(`INSERT INTO core.plans (id, name, limits) VALUES ('federated-scope', 'Federated Scope', '{}')`)
     for (const [slug, tenantId] of Object.entries({ first, second })) {
       const roleId = newId('rol')
-      await pool.query(`INSERT INTO core.tenants (id, slug, name, status, plan_id) VALUES ($1, $2, $2, 'active', 'oidc-scope')`, [tenantId, slug])
+      await pool.query(`INSERT INTO core.tenants (id, slug, name, status, plan_id) VALUES ($1, $2, $2, 'active', 'federated-scope')`, [tenantId, slug])
       await pool.query(`INSERT INTO core.roles (id, tenant_id, key, name, permissions) VALUES ($1, $2, 'viewer', 'Viewer', '{}')`, [roleId, tenantId])
       await pool.query(`INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status) VALUES ($1, $2, $3, $4, 'active')`,
         [newId('mem'), tenantId, userId, roleId])
     }
-    await pool.query(`INSERT INTO core.oidc_providers (id, tenant_id, name, issuer, client_id, scopes, trusted_origins, claim_mapping, enabled)
-      VALUES ($1, $2, 'SSO', 'https://identity.example.test/', 'wrongform', '{}', '{}', '{}', true)`, [providerId, first])
+    if (method === 'oidc') {
+      await pool.query(`INSERT INTO core.oidc_providers (id, tenant_id, name, issuer, client_id, scopes, trusted_origins, claim_mapping, enabled)
+        VALUES ($1, $2, 'SSO', 'https://identity.example.test/', 'wrongform', '{}', '{}', '{}', true)`, [providerId, first])
+    } else {
+      await pool.query(`INSERT INTO core.saml_providers (id, tenant_id, name, idp_entity_id, entry_point, certificates, email_attribute, claim_mapping, enabled)
+        VALUES ($1, $2, 'SSO', 'urn:fixture:idp', 'https://fixture.example.test/saml', ARRAY['fixture certificate'], 'mail', '{}', true)`, [providerId, first])
+    }
     const database = identityDatabase(pool)
     const sessions = createIdentitySessions(database, { masterKey })
-    const issue = (tenantId: string, revision = '1') => database.withPlatform('identity', tx => sessions.issueAfterOidc(tx, userId, {
+    const issueProvider = method === 'oidc' ? sessions.issueAfterOidc : sessions.issueAfterSaml
+    const issue = (tenantId: string, revision = '1') => database.withPlatform('identity', tx => issueProvider(tx, userId, {
       tenantId, providerId, providerRevision: revision,
     }, {}))
     await expect(issue(second)).rejects.toMatchObject({ code: 'auth.unauthenticated' })
     const scoped = await issue(first)
-    expect(await sessions.verify(scoped.token)).toMatchObject({ tenantId: first, primaryMethod: 'oidc', mfaPending: false })
+    expect(await sessions.verify(scoped.token)).toMatchObject({ tenantId: first, primaryMethod: method, mfaPending: false })
     await expect(sessions.switchTenant(scoped, second)).rejects.toMatchObject({ code: 'auth.forbidden' })
     await expect(sessions.switchTenant(scoped, first)).resolves.toBeUndefined()
     expect(await sessions.totpStatus(scoped.token)).toBeNull()
@@ -290,7 +296,8 @@ test.runIf(databaseTests)('limits an OIDC session to one active tenant and a cur
     await pool.query('UPDATE core.memberships SET status = $3 WHERE tenant_id = $1 AND user_id = $2', [first, userId, 'removed'])
     await expect(sessions.verify(scoped.token)).resolves.toBeNull()
     await pool.query('UPDATE core.memberships SET status = $3 WHERE tenant_id = $1 AND user_id = $2', [first, userId, 'active'])
-    await pool.query('UPDATE core.oidc_providers SET revision = 2 WHERE tenant_id = $1 AND id = $2', [first, providerId])
+    const table = method === 'oidc' ? 'core.oidc_providers' : 'core.saml_providers'
+    await pool.query(`UPDATE ${table} SET revision = 2 WHERE tenant_id = $1 AND id = $2`, [first, providerId])
     await expect(sessions.verify(scoped.token)).resolves.toBeNull()
     await expect(issue(first)).rejects.toMatchObject({ code: 'auth.unauthenticated' })
     const replacement = await issue(first, '2')
@@ -303,10 +310,10 @@ test.runIf(databaseTests)('limits an OIDC session to one active tenant and a cur
     const enrolled = await totp.confirm(local, authenticatorCode(setup.secret, Math.floor(Date.now() / 30_000)))
     const code = enrolled.recoveryCodes[0] ?? expect.unreachable('Expected a recovery code')
     const pending = await issue(first, '2')
-    expect(pending).toMatchObject({ tenantId: first, primaryMethod: 'oidc', mfaPending: true })
+    expect(pending).toMatchObject({ tenantId: first, primaryMethod: method, mfaPending: true })
     const rotated = await totp.verify(pending, pending.id, code)
     await expect(sessions.verify(pending.token)).resolves.toBeNull()
-    await expect(sessions.verify(rotated.token)).resolves.toMatchObject({ tenantId: first, primaryMethod: 'oidc', mfaPending: false })
+    await expect(sessions.verify(rotated.token)).resolves.toMatchObject({ tenantId: first, primaryMethod: method, mfaPending: false })
     const remove = totp.remove ?? expect.unreachable('Expected TOTP removal support')
     await expect(remove(rotated, '123456')).rejects.toMatchObject({ code: 'auth.unauthenticated' })
   })

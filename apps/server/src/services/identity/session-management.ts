@@ -1,4 +1,4 @@
-import { WfError } from '@wrongform/kernel'
+import { isFederatedLogin, WfError } from '@wrongform/kernel'
 import type { IdentitySessions, PermissionSet } from '@wrongform/kernel'
 import { meSchema, switchTenantSchema } from '../../api/schemas/identity.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -25,7 +25,7 @@ export function createSessionManagementRoutes({ sessions, resolvePermissions }: 
       const profile = await sessions.profile(session.userId)
       if (!profile) throw new WfError('auth.unauthenticated', 'Authentication is required')
       const { tenantId } = session
-      let memberships = session.primaryMethod === 'oidc' ? profile.memberships.filter(membership => membership.tenantId === tenantId) : profile.memberships
+      let memberships = isFederatedLogin(session.primaryMethod) ? profile.memberships.filter(membership => membership.tenantId === tenantId) : profile.memberships
       let permissions: PermissionSet | null = null
       if (tenantId && memberships.some(membership => membership.tenantId === tenantId)) {
         try {

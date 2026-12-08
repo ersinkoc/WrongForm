@@ -235,6 +235,13 @@ core.legal_holds (
 - Dosyalar: çekirdek migration, SAML durum deposu ve PostgreSQL bütünleşme testi
 - Kabul kriterleri: Aynı sağlayıcı, revizyon, RelayState ve tarayıcı kanıtıyla istek tek kez tüketilir. Başka kuruluş, eski ayar sürümü ve yanlış kanıt reddedilir.
 
+### P7-T02c — SAML oturumunu tek kuruluşla sınırla
+- [x] Durum
+- Bağımlılık: P7-T02b
+- Referans: §2.1, 03 kimlik modeli ve ADR 0843
+- Dosyalar: çekirdek yönetim oturumu ve MFA, oturum özeti ucu, PostgreSQL migration ve bütünleşme testi
+- Kabul kriterleri: Yalnız etkin rol, üyelik, kuruluş ve sağlayıcı sürümüyle SAML oturumu açılır. Farklı kuruluş seçilemez, genel hesap faktörü değiştirilemez ve sağlayıcı devre dışı kalınca oturum erişimi sonlanır.
+
 ### P7-T03 — `auth-scim`
 - [ ] Durum
 - Bağımlılık: P7-T01

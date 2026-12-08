@@ -135,6 +135,8 @@ OIDC oturumunda `primary_method = 'oidc'`, `active_tenant_id` ve sağlayıcı ka
 
 SAML sağlayıcısının kaydı etkin imza sertifikalarını, HTTPS giriş adresini ve rol eşleme ayarlarını saklar. Kuruluş giriş durumu yalnız RelayState ve tarayıcı kanıtının özetlerini, istek kimliğini, sağlayıcı revizyonunu ve güvenli dönüş yolunu içerir. Süresi dolan veya daha önce tüketilen durum oturum açamaz. Bkz. [ADR 0842](../adr/0842-saml-login-state.md).
 
+SAML oturumunda `primary_method = 'saml'`, kuruluş, sağlayıcı kaydı ve sağlayıcı revizyonu birlikte bulunur. Oturum kapsamı OIDC ile aynı kuruluş ve etkin üyelik sınırlarını kullanır. Sağlayıcı sürümü veya etkinliği değiştiğinde oturum doğrulaması başarısız olur. Bkz. [ADR 0843](../adr/0843-tenant-bound-saml-sessions.md).
+
 `0005_identity_lookup.sql`, oturum doğrulamasında kullanıcıya ait MFA kaydını aramak için `auth_identities (user_id, provider)` indeksini ekler. Oturum token özeti mevcut tekil indeksle bulunur.
 
 Yeni tenant kurulumu, ilgili satırları ve `tenant.created` ile ilk `member.joined` event'lerini `withPlatform('tenancy')` transaction'ında hedef tenant kimliğiyle yazar. `core.platform_creation_requests` platform oluşturma işlemlerinin idempotency kayıtlarını aktör, eylem ve anahtar özetiyle ayırır. Başarılı yanıt ve sona erme zamanı aynı transaction'da saklanır. Yeni oluşturma isteklerinde süresi dolan kayıtlar sınırlı gruplar halinde temizlenir. Uygulama rolüne tablo izni verilmez.

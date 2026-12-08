@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { v } from '@oxog/vld'
 import type { TotpProvider, TotpSessionProof } from '@wrongform/plugin-sdk'
 import type { DatabasePools, SqlExecutor } from '../db/pools.js'
-import { activeOidcSessionScope } from './oidc-session-scope.js'
+import { activeFederatedSessionScope, unscopedLoginMethod } from './federated-session-scope.js'
 import { WfError } from '../errors.js'
 import { newId } from '../ids.js'
 import type { SecretKeyRing } from '../security/secrets.js'
@@ -114,7 +114,7 @@ export function createIdentityTotp(db: Pick<DatabasePools, 'withPlatform'>, {
       const [locked] = await sql.query(`
         SELECT expires_at, mfa_verified_at FROM core.sessions s
         WHERE id = $1 AND user_id = $2 AND token_hash = $3 AND revoked_at IS NULL
-          AND (s.primary_method IS DISTINCT FROM 'oidc' OR $4::boolean AND ${activeOidcSessionScope}) FOR UPDATE
+          AND (${unscopedLoginMethod} OR $4::boolean AND ${activeFederatedSessionScope}) FOR UPDATE
       `, [id, userId, digest, challengeId !== undefined && !account.data.is_platform_admin])
       const session = sessionSchema.safeParse(locked)
       if (!session.success) requireSession()

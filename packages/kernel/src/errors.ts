@@ -41,7 +41,7 @@ function problemStatus(code: ErrorCode): readonly [number, string] {
   if (code === 'link.closed' || code === 'upload.expired') return [410, 'Gone']
   if (code.endsWith('.not_found')) return [404, 'Not Found']
   if (code === 'auth.unauthenticated' || code === 'auth.invalid_credentials' || code === 'auth.invalid_mfa' ||
-      code === 'auth.invalid_magic_link' || code === 'auth.invalid_passkey_challenge' || code === 'auth.invalid_oidc_state') {
+      code === 'auth.invalid_magic_link' || code === 'auth.invalid_passkey_challenge' || code === 'auth.invalid_oidc_state' || code === 'auth.invalid_saml_state') {
     return [401, 'Unauthorized']
   }
   if (code === 'auth.forbidden' || code === 'auth.csrf_invalid' || code === 'auth.invalid_setup_key' ||

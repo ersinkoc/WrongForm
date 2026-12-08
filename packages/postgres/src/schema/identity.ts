@@ -148,11 +148,20 @@ export const sessions = core.table('sessions', {
   createdAt: timestamptz('created_at').notNull().defaultNow(),
   expiresAt: timestamptz('expires_at').notNull(),
   revokedAt: timestamptz('revoked_at'),
-  primaryMethod: text('primary_method', { enum: ['password', 'magic-link', 'passkey', 'oidc'] }),
+  primaryMethod: text('primary_method', { enum: ['password', 'magic-link', 'passkey', 'oidc', 'saml'] }),
   oidcProviderId: text('oidc_provider_id').references(() => oidcProviders.id),
   oidcProviderRevision: bigint('oidc_provider_revision', { mode: 'bigint' }),
+  samlProviderId: text('saml_provider_id'),
+  samlProviderRevision: bigint('saml_provider_revision', { mode: 'bigint' }),
 }, table => [
-  check('sessions_primary_method_check', sql`${table.primaryMethod} IN ('password','magic-link','passkey','oidc')`),
+  check('sessions_primary_method_check', sql`${table.primaryMethod} IN ('password','magic-link','passkey','oidc','saml')`),
+  foreignKey({ name: 'sessions_saml_provider_fkey', columns: [table.activeTenantId, table.samlProviderId],
+    foreignColumns: [samlProviders.tenantId, samlProviders.id] }),
+  check('sessions_saml_scope_check', sql`
+    (${table.primaryMethod} IS NOT DISTINCT FROM 'saml' AND ${table.activeTenantId} IS NOT NULL AND ${table.samlProviderId} IS NOT NULL
+      AND ${table.samlProviderRevision} IS NOT NULL AND ${table.samlProviderRevision} > 0) OR
+    (${table.primaryMethod} IS DISTINCT FROM 'saml' AND ${table.samlProviderId} IS NULL AND ${table.samlProviderRevision} IS NULL)
+  `),
   check('sessions_oidc_scope_check', sql`
     (${table.primaryMethod} IS NOT DISTINCT FROM 'oidc' AND ${table.activeTenantId} IS NOT NULL AND ${table.oidcProviderId} IS NOT NULL
       AND ${table.oidcProviderRevision} IS NOT NULL AND ${table.oidcProviderRevision} > 0) OR

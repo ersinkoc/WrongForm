@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { createPasskeyChallenges, listPasskeyAuthenticatorIds, listPasskeyCredentials, opaqueTokenSchema, passkeyIdSchema,
+import { createPasskeyChallenges, isFederatedLogin, listPasskeyAuthenticatorIds, listPasskeyCredentials, opaqueTokenSchema, passkeyIdSchema,
   passkeyLabelSchema, passkeyListSchema, passkeyRegistrationOptionsSchema, passkeySummarySchema, registerPasskeyCredential,
   revokePasskeyCredential, WfError } from '@wrongform/kernel'
 import type { DatabasePools, IdentitySessions, WrongformKernel } from '@wrongform/kernel'
@@ -42,7 +42,7 @@ export function createPasskeyManagementRoutes({ database, kernel, sessions, publ
 
   async function requireAccount(token: string | undefined) {
     const account = token ? await sessions.verify(token) : null
-    if (!account || account.mfaPending || account.primaryMethod === 'oidc') throw new WfError('auth.unauthenticated', 'Authentication is required')
+    if (!account || account.mfaPending || isFederatedLogin(account.primaryMethod)) throw new WfError('auth.unauthenticated', 'Authentication is required')
     return account
   }
 
