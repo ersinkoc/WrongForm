@@ -277,6 +277,12 @@ core.legal_holds (
 - Dosyalar: yönetim SDK'sı, SAML bağlantı formu ve Chromium testi
 - Kabul kriterleri: URL veya XML seçimi sağlayıcı ayar alanlarını doldurur. İncelenen taslak açık kaydetme işlemiyle yazılır. Başarısız aktarım önceki alanları korur.
 
+### P7-T02i — Sağlayıcı portalından başlatılan isteğe bağlı SAML girişi
+- [?] Durum
+- Bağımlılık: P7-T02d, P7-T02e
+- Referans: §2.1, ADR 0850
+- Kabul kriterleri: Yalnız etkin sağlayıcı ve açık ayar için, geçerli imzalı kısa ömürlü yanıt bir kez giriş onayına çevrilir. Tarayıcıda hesap ve kuruluş gösterilir. Onaydan önce üyelik ve oturum değişmez. Onay aynı tarayıcıda bir kez kullanılır; MFA politikası uygulanır.
+
 ### P7-T03 — `auth-scim`
 - [ ] Durum
 - Bağımlılık: P7-T01
