@@ -1151,6 +1151,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: yetkili taslak fonksiyon ucu, önizleme belge politikası ve PostgreSQL testi
 - Kabul kriterleri: Tarayıcı oturumu ilgili taslağı düzenleyebiliyorsa özel belge için dar CSP izni alır. Yalnız kaydedilen taslağın kullandığı etkin kaynaklar aynı kökenli JSON ucunda ve revizyonuyla döner. İlk HTML, betiksiz form, başka kuruluş, API anahtarı ve okuyucu kaynak vermez.
 
+### P7-T10pb — Kaydedilen formu tam sayfa yönetim önizlemesinde çalıştır
+- [ ] Durum
+- Bağımlılık: P7-T10pa
+- Referans: §2.6, 01 mimari, ADR 0914
+- Dosyalar: yönetim önizleme sayfası, SDK istemcisi, editör önizleme bağlantısı ve Chromium testi
+- Kabul kriterleri: Editör kaydedilen taslağı tam sayfada etkileşimli açar. Betikli form yetkili belgede WFX sonucunu hesaplar. Betiksiz form WebAssembly modülü yüklemez. Bekleyen düzenleme varken geçiş engellenir ve önizleme gerçek gönderi oluşturmaz.
+
 ### P7-T11 — Partition geçişi
 - [ ] Durum
 - Bağımlılık: Faz 6
