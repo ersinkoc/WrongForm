@@ -53,7 +53,7 @@ export { previewScenarioScope, previewScenarios, savePreviewScenario } from './c
 export type { PreviewScenario } from './client/preview-scenarios.js'
 export type { BuilderField } from './client/palette.js'
 export type { BuilderProperty } from './client/catalog-properties.js'
-export { invalidValidatorExpressions, parseBuilderValidator, validatorsForField } from './client/validators.js'
+export { invalidValidatorExpressions, parseBuilderValidator, parseRuleParameters, validatorsForField } from './client/validators.js'
 export type { AvailableValidator, BuilderValidator } from './client/validators.js'
 export { choiceListSchema, cropRatioSchema } from './client/catalog-properties.js'
 export { formSettingsSchema, hasLocale, localeSchema, nodeIdSchema, textSchema } from '@wrongform/schema'

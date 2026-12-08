@@ -1650,6 +1650,8 @@
   "builder.editValidation": "Edit {rule}",
   "builder.removeValidation": "Remove {rule}",
   "builder.saveValidation": "Save rule",
+  "builder.validationParameters": "Parameters (JSON)",
+  "builder.invalidValidationParameters": "Enter a JSON object for the rule parameters.",
   "builder.validationMessage": "Custom error message",
   "builder.validationCondition": "Validation condition",
   "builder.validationWhen": "Run only when",

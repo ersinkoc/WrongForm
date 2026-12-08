@@ -1,3 +1,4 @@
+import { parseRuleParameters } from '@wrongform/builder-core'
 import type { AvailableValidator, FieldNode, ValidationRef } from '@wrongform/builder-core'
 import { Accordion, AddIcon, Badge, Button, Dialog, DropdownMenu, Field, IconButton, ShieldIcon, Switch, Textarea, TrashIcon } from '@wrongform/ui'
 import { useRef, useState } from 'react'
@@ -22,7 +23,8 @@ interface Selection {
   readonly index?: number
 }
 
-function ruleName(id: string, t: WfxReferenceProps['t']): string {
+function ruleName(id: string, t: WfxReferenceProps['t'], source?: 'tenant'): string {
+  if (source === 'tenant') return id.slice('tenant/'.length)
   if (!id.startsWith('core-validators/')) return id
   const key = `builder.validator.${id.slice('core-validators/'.length)}`
   const translated = t(key)
@@ -50,9 +52,9 @@ export function ValidationSettings({ node, validators, save, visual, checkExpres
     {rules.length > 0 && <ul className="m-0 list-none divide-y divide-(--wf-color-border) rounded-xl border border-(--wf-color-border) p-0">
       {rules.map((rule, index) => {
         const validator = validators.find(item => item.id === rule.id)
-        const name = ruleName(rule.id, t)
+        const name = ruleName(rule.id, t, validator?.source)
         const expressions = Object.entries(rule.params ?? {}).filter(([, value]) => expressionSource(value) !== undefined)
-        const editable = validator && expressions.every(([name]) => name === validator.expressionParam?.name)
+        const editable = validator && (validator.source === 'tenant' || expressions.every(([name]) => name === validator.expressionParam?.name))
         const parameters = Object.values(rule.params ?? {}).filter(value => typeof value === 'number' || typeof value === 'string').join(' · ')
         return <li key={`${rule.id}-${index}`} className="flex min-w-0 flex-wrap items-center justify-between gap-2 p-2.5">
           <div className="min-w-0 flex-1">
@@ -93,7 +95,7 @@ export function ValidationSettings({ node, validators, save, visual, checkExpres
         {validators.map(validator => <DropdownMenu.Item key={validator.id} onSelect={() => {
           focusReturn.current = addButton.current
           open(validator)
-        }}>{ruleName(validator.id, t)}</DropdownMenu.Item>)}
+        }}>{ruleName(validator.id, t, validator.source)}</DropdownMenu.Item>)}
       </DropdownMenu.Content>
     </DropdownMenu.Root>}
     {selection && <Dialog.Root open onOpenChange={open => { if (!open) setSelection(undefined) }}>
@@ -120,6 +122,8 @@ function RuleEditor({ selection: { validator, previous, index }, save, close, vi
   const { locale, t } = control
   const rule = index === undefined ? undefined : previous[index]
   const params = rule?.params ?? {}
+  const tenantScript = validator.source === 'tenant'
+  const [parameters, setParameters] = useState(() => tenantScript ? JSON.stringify(params, null, 2) : '')
   const expressionParam = validator.expressionParam
   const savedFormula = expressionParam && expressionSource(params[expressionParam.name])
   const [values, setValues] = useState<Record<string, Edit>>({})
@@ -133,7 +137,7 @@ function RuleEditor({ selection: { validator, previous, index }, save, close, vi
   const [invalidCondition, setInvalidCondition] = useState(false)
   const [invalidFormula, setInvalidFormula] = useState(false)
   const [error, setError] = useState<string>()
-  const name = ruleName(validator.id, t)
+  const name = ruleName(validator.id, t, validator.source)
 
   function valueOf(field: AvailableValidator['properties'][number]): Edit {
     return Object.hasOwn(values, field.name) ? values[field.name]! : initialValue(field, params)
@@ -162,7 +166,11 @@ function RuleEditor({ selection: { validator, previous, index }, save, close, vi
         return
       }
     }
-    const nextParams = Object.fromEntries(updated)
+    const nextParams = tenantScript ? parseRuleParameters(parameters) : Object.fromEntries(updated)
+    if (!nextParams) {
+      setError(t('builder.invalidValidationParameters'))
+      return
+    }
     if (!useFormula && !validator.paramsSchema.safeParse(nextParams).success) {
       setError(t('builder.invalidValidation'))
       return
@@ -214,6 +222,9 @@ function RuleEditor({ selection: { validator, previous, index }, save, close, vi
             setValues(current => ({ ...current, [field.name]: value }))
             setError(undefined)
           }} {...control} />)}
+      {tenantScript && <Field label={t('builder.validationParameters')}>{props => <Textarea {...props} rows={4}
+        className="font-mono text-sm" spellCheck={false} value={parameters}
+        onChange={event => { setParameters(event.currentTarget.value); setError(undefined) }} />}</Field>}
       <Field label={t('builder.validationMessage')}>{props => <Textarea {...props} rows={2}
         value={message} onChange={event => { setMessage(event.currentTarget.value); setError(undefined) }} />}</Field>
       <Accordion.Root type="single" collapsible value={conditionOpen ? 'condition' : ''} onValueChange={value => setConditionOpen(value === 'condition')}>

@@ -3407,6 +3407,51 @@ async function checkFullPreview(page: Page, pool: DatabasePool, origin: string, 
   expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1 AND form_id = $2', [tenantId, formId])).toEqual([])
 }
 
+async function checkTenantValidatorAuthoring(page: Page, pool: DatabasePool, origin: string, tenantId: string, formId: string) {
+  page.setDefaultTimeout(10_000)
+  const scriptId = newId('tsc')
+  const validatorSource = 'export default ({ value, params }) => value === params.allowed'
+  await pool.query(`INSERT INTO core.tenant_scripts (id, tenant_id, kind, name, created_by)
+    SELECT $3, tenant_id, 'validator', 'answer_guard', created_by FROM core.forms WHERE tenant_id = $1 AND id = $2`, [tenantId, formId, scriptId])
+  await pool.query(`INSERT INTO core.tenant_script_versions (tenant_id, script_id, version, source, source_hash, created_by)
+    SELECT tenant_id, id, 1, $3, $4, created_by FROM core.tenant_scripts WHERE tenant_id = $1 AND id = $2`,
+  [tenantId, scriptId, validatorSource, createHash('sha256').update(validatorSource).digest('hex')])
+  await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, scriptId])
+  const builder = `/admin/forms/${formId}/builder`
+  await page.goto(origin + builder)
+  await page.getByRole('tab', { name: 'Design', exact: true }).click()
+  await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
+  await page.getByRole('tab', { name: 'Validation', exact: true }).click()
+  await page.getByRole('button', { name: 'Add rule', exact: true }).press('Enter')
+  await page.getByRole('menuitem', { name: 'answer_guard', exact: true }).press('Enter')
+  const rule = page.getByRole('dialog', { name: 'answer_guard', exact: true })
+  const parameters = rule.getByRole('textbox', { name: 'Parameters (JSON)', exact: true })
+  await parameters.fill('["invalid"]')
+  await rule.getByRole('button', { name: 'Save rule', exact: true }).click()
+  await browserExpect(rule.getByRole('alert')).toHaveText('Enter a JSON object for the rule parameters.')
+  await parameters.fill('{"allowed":"Accepted"}')
+  await rule.getByRole('textbox', { name: 'Custom error message', exact: true }).fill('Enter the accepted answer.')
+  await rule.getByRole('button', { name: 'Save rule', exact: true }).click()
+  await browserExpect(rule).toHaveCount(0)
+  await expect.poll(() => pool.query(`
+    SELECT node.value->'validations' AS rules FROM core.forms f, jsonb_each(f.draft_schema->'nodes') node
+    WHERE f.tenant_id = $1 AND f.id = $2 AND node.value->>'kind' = 'field'
+  `, [tenantId, formId])).toEqual([{ rules: [
+    { id: 'tenant/answer_guard', params: { allowed: 'Accepted' }, message: { en: 'Enter the accepted answer.' } },
+  ] }])
+  await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+  await page.getByRole('link', { name: 'Open full preview', exact: true }).click()
+  await page.waitForURL(origin + builder + '/preview')
+  const answer = page.getByRole('textbox', { name: 'Short text', exact: true })
+  const testSubmission = page.getByRole('button', { name: 'Test submission', exact: true })
+  await answer.fill('Rejected')
+  await testSubmission.click()
+  await browserExpect(page.getByText('Enter the accepted answer.', { exact: true })).toBeVisible()
+  await answer.fill('Accepted')
+  await testSubmission.click()
+  await browserExpect(page.getByText('Test submission passed.', { exact: true })).toBeVisible()
+}
+
 async function checkScriptedResponseEditor(page: Page, pool: DatabasePool, origin: string, tenantId: string, formId: string, mode: 'production' | 'vite') {
   const id = newId('sub')
   const version = newId('fv')
@@ -3517,6 +3562,7 @@ const editorCases = [
   ['production', 'scan digitization'], ['vite', 'scan digitization'],
   ['production', 'docx digitization'], ['vite', 'docx digitization'],
   ['production', 'full preview'], ['vite', 'full preview'],
+  ['production', 'tenant validator'], ['vite', 'tenant validator'],
   ['production', 'scripted response'], ['vite', 'scripted response'],
 ] as const
 
@@ -3628,6 +3674,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'scripted response') {
             await checkScriptedResponseEditor(page, pool, origin, tenantId, formId, mode)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'tenant validator') {
+            await checkTenantValidatorAuthoring(page, pool, origin, tenantId, formId)
             expect(errors).toEqual([])
             return
           }

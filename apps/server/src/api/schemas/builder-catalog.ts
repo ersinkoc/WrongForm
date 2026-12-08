@@ -13,6 +13,7 @@ const fields = v.strictObject({
 })
 const validators = v.strictObject({
   id, kind: v.enum(['local', 'remote']), paramsSchema: jsonObjectSchema, messageKey: v.string().exactOptional(),
+  source: v.literal('tenant').exactOptional(),
 })
 const functions = v.strictObject({ id, name: v.string(), signature: jsonObjectSchema })
 const blocks = v.strictObject({

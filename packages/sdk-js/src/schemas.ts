@@ -209,7 +209,7 @@ const builderField = v.object({
 })
 const builderValidator = v.object({
   id: v.string().min(1), kind: v.enum(['local', 'remote']), paramsSchema: v.record(v.unknown()),
-  messageKey: v.string().exactOptional(),
+  messageKey: v.string().exactOptional(), source: v.literal('tenant').exactOptional(),
 })
 const blockEntry = { id: v.string().min(1), label: textSchema, fragment: blockFragmentSchema, description: v.string().exactOptional(),
   category: v.string().exactOptional() }

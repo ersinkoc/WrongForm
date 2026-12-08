@@ -1,13 +1,14 @@
 import { v } from '@oxog/vld'
 import { analyzeForm, compatible } from '@wrongform/engine'
 import type { EngineRegistry, EngineValidator, ExprType } from '@wrongform/engine'
-import { nodeTypeSchema } from '@wrongform/schema'
+import { nodeTypeSchema, validationRefSchema } from '@wrongform/schema'
 import type { FieldNode, FormSchema, NodeId, ValidationRef } from '@wrongform/schema'
 import { catalogProperties } from './catalog-properties.js'
 import type { BuilderProperty } from './catalog-properties.js'
 
 export interface BuilderValidator {
   readonly id: ValidationRef['id']
+  readonly source?: 'tenant'
   readonly properties: readonly BuilderProperty[]
 }
 
@@ -18,10 +19,24 @@ export interface AvailableValidator extends BuilderValidator {
 
 const fieldProps = v.record(v.unknown())
 
-export function parseBuilderValidator(entry: { readonly id: string; readonly kind: string; readonly paramsSchema: unknown }): BuilderValidator | undefined {
+export function parseBuilderValidator(entry: {
+  readonly id: string
+  readonly kind: string
+  readonly paramsSchema: unknown
+  readonly source?: 'tenant' | undefined
+}): BuilderValidator | undefined {
   if (entry.kind !== 'local') return
   const id = nodeTypeSchema.safeParse(entry.id)
-  if (id.success) return { id: id.data, properties: catalogProperties(entry.paramsSchema) }
+  if (id.success) return { id: id.data, properties: catalogProperties(entry.paramsSchema), ...(entry.source && { source: entry.source }) }
+}
+
+export function parseRuleParameters(json: string): ValidationRef['params'] {
+  try {
+    const input: unknown = JSON.parse(json)
+    return validationRefSchema.shape.params.safeParse(input).data
+  } catch {
+    return undefined
+  }
 }
 
 function answerType(node: FieldNode, registry: EngineRegistry): ExprType | undefined {
@@ -42,6 +57,7 @@ export function validatorsForField(node: FieldNode, catalog: readonly BuilderVal
   const type = answerType(node, registry)
   if (!type) return []
   return catalog.flatMap((entry): AvailableValidator[] => {
+    if (entry.source === 'tenant') return [{ ...entry, paramsSchema: validationRefSchema.shape.params }]
     const validator = registry.validators?.get(entry.id)
     if (!validator || validator.scope === 'repeat' && !inRepeat) return []
     const { appliesTo, paramsSchema, expressions } = validator

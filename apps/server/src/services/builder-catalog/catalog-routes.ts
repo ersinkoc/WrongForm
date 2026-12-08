@@ -12,7 +12,7 @@ import { requireFormWorkspace, withFormScope } from '../forms/form-access.js'
 import { responseRetentionIssues } from '../gdpr/retention-policy.js'
 import { enabledFields, enabledFunctions, enabledValidators } from './contributions.js'
 import { inspectFormMedia } from '../files/published-form-media.js'
-import { activeDraftFunctions, activeDraftValidators, referencedDraftValidators } from '../scripts/draft-functions.js'
+import { activeDraftFunctions, activeDraftValidators, referencedDraftValidators, tenantValidatorParamsSchema } from '../scripts/draft-functions.js'
 import { checkDraftSchema } from './draft-check.js'
 
 type CatalogKernel = Pick<WrongformKernel, 'requests' | 'events' | 'registries' | 'enabledTenantPlugins' | 'builderLintPlugins'>
@@ -58,10 +58,15 @@ async function catalog(tx: SqlExecutor, registries: CatalogKernel['registries'],
       ...(pii !== undefined && { pii }),
       propsSchema: jsonObjectSchema.parse(propsSchema.toJSONSchema()), ai: { description, ...(propsHint !== undefined && { propsHint }) } })
   }
-  const validators = [...enabledValidators(registries, enabled).values()].map(({ entry, kind, paramsSchema }) => ({
+  const installedValidators = enabledValidators(registries, enabled)
+  const validators: Catalog['validators'] = [...installedValidators.values()].map(({ entry, kind, paramsSchema }) => ({
     id: entry.fullName, kind, paramsSchema: jsonObjectSchema.parse(paramsSchema.toJSONSchema()),
     ...('messageKey' in entry && typeof entry.messageKey === 'string' && { messageKey: entry.messageKey }),
   }))
+  const tenantParams = jsonObjectSchema.parse(tenantValidatorParamsSchema.toJSONSchema())
+  for (const id of (await activeDraftValidators(tx, tenantId)).keys()) {
+    if (!installedValidators.has(id)) validators.push({ id, kind: 'local', source: 'tenant', paramsSchema: tenantParams })
+  }
   const functions = [...enabledFunctions(registries, enabled)].map(([name, { id, signature }]) => ({
     id, name, signature: jsonObjectSchema.parse({ ...signature, returns: typeof signature.returns === 'function' ? 'unknown' : signature.returns }),
   }))

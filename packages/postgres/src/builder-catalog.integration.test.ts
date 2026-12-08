@@ -201,6 +201,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exposes scoped builder
           [owner, script, validatorSource, validatorHash, actor])
         await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 1 WHERE tenant_id = $1 AND id = $2", [owner, script])
       }
+      const listed = await read(await request('/registry?workspaceId=' + workspace))
+      expect(listed).toMatchObject({ validators: expect.arrayContaining([
+        expect.objectContaining({ id: 'tenant/positive', kind: 'local', source: 'tenant' }),
+        expect.objectContaining({ id: 'tenant/unused_check', kind: 'local', source: 'tenant' }),
+      ]) })
+      expect(JSON.stringify(listed)).not.toContain('foreign_check')
+      expect(JSON.stringify(listed)).not.toContain(validatorSource)
       const validatorDraft = (id: string) => ({ ...validDraft, nodes: { [first]: { ...number, validations: [{ id }] } } })
       await pool.query('UPDATE core.forms SET draft_schema = $3 WHERE tenant_id = $1 AND id = $2',
         [tenant, form, validatorDraft('tenant/positive')])

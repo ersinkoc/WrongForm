@@ -1650,6 +1650,8 @@
   "builder.editValidation": "{rule} kuralını düzenle",
   "builder.removeValidation": "{rule} kuralını kaldır",
   "builder.saveValidation": "Kuralı kaydet",
+  "builder.validationParameters": "Parametreler (JSON)",
+  "builder.invalidValidationParameters": "Kural parametrelerini bir JSON nesnesi olarak girin.",
   "builder.validationMessage": "Özel hata mesajı",
   "builder.validationCondition": "Doğrulama koşulu",
   "builder.validationWhen": "Yalnızca şu durumda çalıştır",
