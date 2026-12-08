@@ -181,6 +181,13 @@ core.legal_holds (
 - Dosyalar: `packages/kernel/src/security/envelope.ts` ve kriptografi birim testleri
 - Kabul kriterleri: Değerler kuruluş, yanıt ve anahtar sürümü kapsamında şifrelenir. Etiket değişikliği ve başka kapsamdaki açma reddedilir. Önceki master sürümüyle sarılmış veri anahtarı açılıp güncel sürümle tekrar sarılabilir.
 
+### P7-T06c — Hassas yanıt alanlarını yayın şemasına göre ayır
+- [x] Durum
+- Bağımlılık: P7-T06a
+- Referans: §2.3 ve ADR 0803
+- Dosyalar: yanıt hassas alan projeksiyonu ve birim testleri
+- Kabul kriterleri: Hassas alanlar düz metin nesnesinden çıkar. İç içe tekrarlar ve tanımsız eski değerler güvenli biçimde ayrılır. Yetkili birleştirme yanıtı özgün sırayla üretir.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06
