@@ -1,5 +1,5 @@
 import { createIdentitySessions, createWrongformKernel, emptySchema, EventProcessor, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createSessionAuthenticator, createWorkflowDelegationRoutes, createWorkflowNotificationRoutes, createWorkflowTaskDecisionRoute, escalateWorkflowTask, registerWorkflowNotifications, sessionCookies } from '@wrongform/server'
+import { assignWorkflowTask, createHttpApp, createSessionAuthenticator, createWorkflowDelegationRoutes, createWorkflowNotificationRoutes, createWorkflowRuntime, createWorkflowTaskDecisionRoute, registerWorkflowNotifications, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -39,7 +39,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('transfers a task only 
       VALUES ($1,$2,1,$3::jsonb,'test')`, [tenantId, workflowId, definition])
     const enteredAt = new Date().toISOString()
     const dueAt = new Date(Date.parse(enteredAt) + 60_000)
-    const runState = { tokens: [{ id: 'tok_1', stepId: 'st_approval', status: 'waiting', enteredAt }], history: [], forks: [], vars: {}, entries: 1 }
+    const waitingToken = { id: 'tok_1', stepId: 'st_approval', status: 'waiting' }
+    const runState = { tokens: [{ ...waitingToken, enteredAt }], history: [], forks: [], vars: {}, entries: 1 }
     await pool.query(`INSERT INTO core.workflow_runs (id, tenant_id, workflow_id, workflow_version, submission_id, trigger_key, status, state)
       VALUES ($1,$2,$3,1,$4,'fixture','waiting',$5::jsonb)`, [runId, tenantId, workflowId, responseId, runState])
     await pool.query(`INSERT INTO core.workflow_tasks (id, tenant_id, run_id, token_id, step_id, kind, assignee_type, assignee_id, spec, due_at)
@@ -81,27 +82,37 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('transfers a task only 
       registerWorkflowNotifications(kernel.events.consumers)
       const processor = new EventProcessor(outbox, kernel.events.consumers)
       await pool.query("UPDATE core.workflows SET status = 'published', current_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, workflowId])
+      const started = '2099-01-02T15:00:00.000Z'
+      const escalates = '2099-01-05T13:00:00.000Z'
+      const deadline = '2099-01-05T15:00:00.000Z'
+      const [form] = await pool.query('SELECT workspace_id AS id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
+      if (typeof form?.id !== 'string') expect.unreachable('Expected fixture workspace')
+      const runtime = createWorkflowRuntime({ outbox, registries: kernel.registries, assign: assignWorkflowTask,
+        now: () => new Date(escalates), async invoke() { return expect.unreachable('Escalation does not invoke a plugin step') } })
+      const signal = new AbortController().signal
       for (const [mode, originalStatus] of [['add', 'open'], ['reassign', 'escalated']] as const) {
         const runId = newId('wfr')
         const taskId = newId('wft')
         await pool.query(`INSERT INTO core.workflow_runs (id, tenant_id, workflow_id, workflow_version, submission_id, trigger_key, status, state)
-          VALUES ($1,$2,$3,1,$4,$5,'waiting',$6::jsonb)`, [runId, tenantId, workflowId, responseId, mode, runState])
-        const assignee = { kind: 'user', userId: member.id }
-        const spec = { kind: 'approval', title: { en: 'Approval' }, allowedDecisions: ['approved'], allowDelegate: true, assignee,
-          sla: { dueIn: 'PT1M', onTimeout: 'none', escalate: { after: 'PT1S', to: { kind: 'user', userId: eligible }, mode } } }
+          VALUES ($1,$2,$3,1,$4,$5,'waiting',$6::jsonb)`, [runId, tenantId, workflowId, responseId, mode,
+          { ...runState, tokens: [{ ...waitingToken, enteredAt: started }] }])
+        const scope = { tenantId, runId, workflowId, workspaceId: form.id, submissionId: responseId }
+        const assignee = { kind: 'user', userId: member.id } as const
+        const spec = { kind: 'approval' as const, title: { en: 'Approval' }, allowedDecisions: ['approved'], allowDelegate: true, assignee,
+          sla: { dueIn: 'PT8H', onTimeout: 'none' as const, businessHours: { timezone: 'UTC', days: [1, 2, 3, 4, 5], from: '09:00', to: '17:00' },
+            escalate: { after: 'PT6H', to: { kind: 'user' as const, userId: eligible }, mode } } }
+        const assignment = await outbox.transaction({ tenantId, actor: { kind: 'system' }, now: new Date(started), requestId: newId('req') },
+          tx => assignWorkflowTask(tx, scope, spec, 'st_approval', () => null, started))
+        expect(assignment).toEqual([{ type: 'user', id: member.id, stepId: 'st_approval', dueAt: deadline, escalationAt: escalates }])
         await pool.query(`INSERT INTO core.workflow_tasks (id, tenant_id, run_id, token_id, step_id, kind, assignee_type, assignee_id, spec, due_at)
-          VALUES ($1,$2,$3,'tok_1','st_approval','approval','user',$4,$5::jsonb,$6)`, [taskId, tenantId, runId, member.id, spec, dueAt])
-        const [form] = await pool.query('SELECT workspace_id AS id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
-        if (typeof form?.id !== 'string') expect.unreachable('Expected fixture workspace')
-        const scope = { tenantId, runId, workspaceId: form.id, submissionId: responseId, evaluate: () => null }
-        const now = new Date()
-        const fire = () => outbox.transaction({ tenantId, actor: { kind: 'system' }, now, requestId: newId('req') }, tx =>
-          escalateWorkflowTask(tx, scope, 'tok_1', taskId, now.toISOString()))
-        await fire()
-        await fire()
+          VALUES ($1,$2,$3,'tok_1','st_approval','approval','user',$4,$5::jsonb,$6)`, [taskId, tenantId, runId, member.id, spec, deadline])
+        const job = { kind: 'timer' as const, eventId: newId('evt'), tenantId, runId, tokenId: 'tok_1',
+          name: 'core.workflow.task_escalation:' + taskId, at: escalates, occurredAt: started }
+        await runtime(job, signal)
+        await runtime(job, signal)
         expect(await pool.query(`SELECT assignee_id AS assignee, status, due_at AS due
           FROM core.workflow_tasks WHERE tenant_id = $1 AND run_id = $2 ORDER BY created_at, id`, [tenantId, runId]))
-          .toEqual([{ assignee: member.id, status: originalStatus, due: dueAt }, { assignee: eligible, status: 'open', due: dueAt }])
+          .toEqual([{ assignee: member.id, status: originalStatus, due: new Date(deadline) }, { assignee: eligible, status: 'open', due: new Date(deadline) }])
         expect(await pool.query("SELECT payload -> 'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'workflow.task.escalated' AND payload #>> '{subject,id}' = $2",
           [tenantId, taskId])).toEqual([{ data: { runId, stepId: 'st_approval', decision: mode } }])
         const [created] = await pool.query(`

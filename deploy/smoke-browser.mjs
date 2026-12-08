@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { chromium, expect } from '@playwright/test'
+import { exercisePurchaseWorkflow } from '../apps/admin/test/e2e/workflow.e2e.ts'
 import { totpCode } from '../packages/kernel/src/identity/totp-code.ts'
 
 const [phase, origin, totpFile, mailbox] = process.argv.slice(2)
@@ -749,6 +750,12 @@ try {
       headers: { 'X-WF-CSRF': csrf, 'If-Match': updatedClassification.headers().etag } })
     expect(missingLabels.status()).toBe(422)
     expect(await missingLabels.json()).toMatchObject({ issues: expect.arrayContaining([expect.objectContaining({ code: 'workflow.classification_labels_required' })]) })
+    if (mailbox) {
+      step = 'verify ten purchase requests with threshold routing and outside approval'
+      await exercisePurchaseWorkflow({ page, browser, origin, mailbox, csrf, workspaceId: items[0].id, userId: profile.user.id,
+        markStep: label => { step = label },
+      })
+    }
     step = 'open a response link while a different organization is selected'
     const alternate = await post('/api/platform/v1/tenants', {
       slug: 'alternate-workflow-smoke', name: 'Alternate organization', planId: 'workflow-smoke', ownerUserId: profile.user.id,

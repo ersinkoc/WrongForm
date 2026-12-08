@@ -860,6 +860,20 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - İş: "Satın alma talebi" akışı: tutar > 10.000 ise paralel (finans + departman yöneticisi — dataset'ten), değilse tek onay; finans "düzeltme iste" → dolduran düzeltir (review adımı) → yeniden onay; departman yöneticisi dış e-posta onaycısı (aksiyon linki); 8 iş saatlik SLA, sahte saatle eskalasyon; onay sonunda belge üretimi ve `set-status`; dolduran takip sayfasında süreci izler.
 - Kabul kriterleri: Senaryo 10 koşuda kararlı.
 
+### P6-T13a — Satın alma tutarı, paralel onay ve takip
+- [x] Durum
+- Bağımlılık: P6-T03, P6-T04, P6-T05, P6-T06b, P6-T08, P6-T11
+- Referans: §2.3, §2.6, §2.9 ve P6-T13
+- Dosyalar: `apps/admin/test/e2e/workflow.e2e.ts`, `deploy/smoke-browser.mjs`
+- Kabul kriterleri: 10 gönderimde 10.000 ve altı tek onaya, 10.000 üstü veri setinden çözülen üye ve yayımlanmış dış adresle paralel onaya gider. Her iki karar gelene kadar yüksek tutar bekler. Ziyaretçinin bağlantıyı açması karar üretmez. Onaydan sonra yanıt kapanır ve takip sayfası yeni durumu gösterir.
+
+### P6-T13b — Sekiz iş saati ve eskalasyon
+- [x] Durum
+- Bağımlılık: P6-T05c
+- Referans: §2.7 ve P6-T13
+- Dosyalar: `packages/postgres/src/workflow-delegation.integration.test.ts`
+- Kabul kriterleri: Cuma başlayan onay için sekiz iş saatlik son tarih pazartesiye geçer. Sahte saatte zamanlayıcı, asıl son tarihi koruyarak uygun yedek üyeye bir kez görev açar. Ekleme ve yeniden atama kipleri özgün görevi beklenen durumda bırakır.
+
 ## 4. Çıkış kapısı
 
 - [ ] P6-T13 senaryosu yeşil.
