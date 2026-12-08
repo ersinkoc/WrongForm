@@ -1,6 +1,7 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
-import type { SqlExecutor } from '@wrongform/kernel'
+import type { DatabasePools, SqlExecutor } from '@wrongform/kernel'
 import { protectPartition } from '../jobs/partitions.js'
 import { partitionEventBatchLimit } from './partition-event-shadow.js'
 import { partitionSubmissionCursor } from './partition-submission-keys.js'
@@ -161,9 +162,24 @@ export async function submissionCutoverComplete(tx: SqlExecutor) {
   return row?.complete === true
 }
 
-export async function cutoverSubmissions(tx: SqlExecutor) {
+async function cutoverSubmissions(tx: SqlExecutor) {
   await tx.query("SET LOCAL lock_timeout = '250ms'")
   await tx.query("SET LOCAL statement_timeout = '1500ms'")
   const [row] = await tx.query('SELECT core.cutover_submissions() AS switched')
   return v.strictObject({ switched: v.boolean() }).parse(row)
+}
+
+export async function switchPreparedSubmissions(database: Pick<DatabasePools, 'withPlatform'>) {
+  const deadline = performance.now() + 900
+  for (let attempt = 1; ; attempt++) {
+    try { return await database.withPlatform('migrations', cutoverSubmissions) }
+    catch (error) {
+      if (typeof error !== 'object' || error === null || !('code' in error) || error.code !== '55P03') throw error
+      const pause = 29 + attempt * 11
+      if (attempt === 8 || performance.now() + pause >= deadline) {
+        throw new WfError('partition.submission_cutover_busy', 'The response partition switch could not acquire its table locks')
+      }
+      await delay(pause)
+    }
+  }
 }

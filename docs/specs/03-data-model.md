@@ -874,6 +874,8 @@ Yanıtın kimliği, kuruluş başvurusu, form numarası ile varsa düzenleme ve 
 
 `wrongform partitions cutover-submissions --database-url-file <yol>` doğrulanmış aylık tabloları etkinleştirir ve mevcut başvuruların doğrulanmış kimlik dizini karşılıklarını kullanır. Yanıt revizyonu ve anonimleştirme etkin tabloda sürer. Önceki özel kopya yeni yazımları ve kaldırmaları aynı işlemde alır. Bkz. [ADR 0949](../adr/0949-switch-partitioned-submissions.md).
 
+Komut, son geçişte PostgreSQL `55P03` verirse kısa bekleme sonrasında ayrı işlem açar. Süren kilit `partition.submission_cutover_busy` döndürür. Bkz. [ADR 0958](../adr/0958-retry-contended-submission-switch.md).
+
 Denetim kaydı kimliği `core.audit_log_event_keys` tablosunda korunur. Kayıt kimliği ile varsa kaynak olay kimliği küresel olarak tekildir. Platform kayıtları boş kuruluş kapsamındaki sıra anahtarını paylaşır. Yeni kimlik ve denetim zinciri aynı işlemde tamamlanır. Kurulum operatörü eski kayıtları `wrongform partitions backfill-audit-keys --database-url-file <yol> [--limit <sayı>] [--after <kimlik>]` ile 1–500 satırlık işlemlerde hazırlar. İşlem denetim satırlarına ve zincire yazmaz. Bkz. [ADR 0935](../adr/0935-audit-partition-identities.md).
 
 Çekirdek denetim yazımı `core.write_audit_record` yordamını çağırır. Yordam çağıranın kuruluş kapsamı ve izinleriyle işlem yapar. Kaynak olayın eski veya yeni tekillik kısıtı tekrar kaydını engeller. Bkz. [ADR 0941](../adr/0941-audit-writes-across-partition-layouts.md).

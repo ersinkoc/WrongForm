@@ -1566,12 +1566,19 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 
 ### P7-T11hg — On milyon kayıtla gerçek yanıt geçişini ölç
 - [ ] Durum
-- Bağımlılık: P7-T11he, P7-T11hf
-- Referans: §2.7, 03 §12, ADR 0949
+- Bağımlılık: P7-T11he, P7-T11hf, P7-T11hh
+- Referans: §2.7, 03 §12, ADR 0949, ADR 0958
 - Dosyalar: isteğe bağlı PostgreSQL ölçek provası
 - Kabul kriterleri: 10 milyon sentetik yanıtın bulunduğu veritabanında canlı yanıt ve olay yazımı sürer. En uzun yazım aralığı iki saniyenin altında kalır. Etkin yanıt, önceki kopya ve özel dizin aynı kayıt sayısını taşır.
 
 Geliştirme PostgreSQL'i ve CLI derlemesi hazırken prova `WRONGFORM_DATABASE_TESTS=1 WRONGFORM_PARTITION_SCALE=1 pnpm exec vitest run --project node --maxWorkers=1 packages/postgres/src/partition-submission-scale.integration.test.ts` ile çalışır. Kendi geçici veritabanına yalnız sentetik kayıtlar yazar.
+
+### P7-T11hh — Canlı yazımla çakışan yanıt tablo geçişini yeniden dene
+- [ ] Durum
+- Bağımlılık: P7-T11hf
+- Referans: §2.7, 03 §12, ADR 0949, ADR 0958
+- Dosyalar: yanıt geçiş CLI işlemi, birim ve PostgreSQL sınamaları
+- Kabul kriterleri: Doğrulama bir kez çalışır. Son adım PostgreSQL `55P03` döndürürse işlem geri alınır. Komut kilit tutmadan kısa aralıklarla, en fazla sekiz kez dener. Kalıcı kilit belirgin bir hata verir ve aktif tabloyu korur. Diğer hatalar doğrudan döner.
 
 ### P7-T11i — Webhook teslimatının bölümden bağımsız kimliğini hazırla
 - [x] Durum

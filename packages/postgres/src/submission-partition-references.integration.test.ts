@@ -73,7 +73,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('validates incoming ref
       await pool.query('DROP TABLE core.fixture_unmanaged_reference')
       await database.withPlatform('migrations', async tx => {
         await tx.query('LOCK TABLE ONLY core.submissions IN ROW EXCLUSIVE MODE')
-        expect((await command('cutover-submissions')).code).not.toBe(0)
+        const busy = await command('cutover-submissions')
+        expect(busy.code).not.toBe(0)
+        expect(busy.stderr).toContain('partition.submission_cutover_busy')
       })
       expect(await active()).toEqual([{ relkind: 'r' }])
       expect(await ok('cutover-submissions')).toEqual({ switched: true })
