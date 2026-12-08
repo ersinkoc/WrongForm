@@ -6,7 +6,7 @@ import { scriptSummary, scriptVersion, scriptVersionSummary } from '../../api/sc
 import { recordTag } from '../tenancy/record-revision.js'
 import type { ManagementScope } from '../tenancy/tenant-management.js'
 
-export const scriptColumns = `s.id, s.kind, s.name, s.status, s.created_at AS "createdAt", s.updated_at AS "updatedAt",
+export const scriptColumns = `s.id, s.kind, s.name, s.status, s.active_version AS "activeVersion", s.created_at AS "createdAt", s.updated_at AS "updatedAt",
   (SELECT max(v.version) FROM core.tenant_script_versions v WHERE v.tenant_id = s.tenant_id AND v.script_id = s.id) AS "latestVersion"`
 export const versionColumns = 'version, source_hash AS "sourceHash", created_at AS "createdAt"'
 const headRevision = v.string().regex(/^[1-9][0-9]{0,18}$/u)

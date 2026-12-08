@@ -227,10 +227,12 @@ core.audit_seq (                       -- tenant başına audit sıra sayacı (t
 core.tenant_scripts (                    -- Faz 7
   id text PK, tenant_id text NOT NULL, kind text NOT NULL CHECK (kind IN ('function','validator','export','condition')),
   name text NOT NULL, status text NOT NULL CHECK (status IN ('draft','active','archived')),
+  active_version int,                    -- NULL yalnız taslak veya arşiv durumunda
   created_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(), revision bigint NOT NULL,
   UNIQUE (tenant_id, kind, name), UNIQUE (tenant_id, id)
 )
+
 core.tenant_script_versions (
   tenant_id text NOT NULL, script_id text NOT NULL, version int NOT NULL,
   source text NOT NULL, source_hash text NOT NULL, created_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
@@ -240,6 +242,8 @@ core.tenant_script_versions (
 ```
 
 Betik adı küçük ASCII harfle başlar ve küçük harf, rakam, alt çizgi ile en çok 63 karakter olur. Kaynağın UTF-8 boyutu 1–32.768 bayttır ve SHA-256 özeti içeriğiyle birlikte denetlenir. Uygulama rolü sürüm satırlarını okur ve ekler. Betik başlığı arşivlenebilir ve adını rezerve tutar. Bkz. [ADR 0888](../adr/0888-immutable-tenant-script-versions.md).
+
+Etkin betik başlığındaki `active_version` aynı kuruluş ve betiğin değişmez sürümüne bağlanır. Taslak ve arşiv bu işaretçiyi boş tutar. Bkz. [ADR 0896](../adr/0896-active-tenant-script-version.md).
 
 `0015_plugin_installation_approvals.sql` paket kimliğini, kalıcı izin onaylarını ve doğrulanmış aday manifest özetini ekler. Önceden paket kimliği bulunmayan kayıtlar yeni onay gerektirir. Açılış eşlemesi PostgreSQL danışma kilidiyle sıralanır. Konfigürasyondan kaldırılan kayıt ve tenant bağlantıları korunur. Uygulama rolü platform kayıtlarına doğrudan erişemez.
 

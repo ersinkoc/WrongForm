@@ -13,9 +13,10 @@ const source = v.string().min(1).refine(value => (
 
 export const createScriptSchema = v.strictObject({ kind, name, source })
 export const addScriptVersionSchema = v.strictObject({ source })
+export const activateScriptVersionSchema = v.strictObject({ version })
 export const scriptSummary = v.strictObject({
   id: scriptId, kind, name, status: v.enum(['draft', 'active', 'archived']),
-  latestVersion: version, createdAt: timestamp, updatedAt: timestamp,
+  latestVersion: version, activeVersion: version.nullable(), createdAt: timestamp, updatedAt: timestamp,
 })
 export const scriptVersionSummary = v.strictObject({
   version, sourceHash: v.string().regex(/^[0-9a-f]{64}$/u), createdAt: timestamp,

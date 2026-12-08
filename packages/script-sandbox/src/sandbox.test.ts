@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { arithmeticInput, arithmeticResult } from './fixtures.js'
-import { runTenantScript } from './index.js'
+import { checkTenantScript, runTenantScript } from './index.js'
 
 test('runs a deterministic module on the server', async () => {
   await expect(runTenantScript(arithmeticInput)).resolves.toEqual(arithmeticResult)
@@ -37,4 +37,15 @@ test('rejects malformed or oversized JSON at the sandbox boundary', async () => 
   await expect(runTenantScript({ ...arithmeticInput, source: 'é'.repeat(20_000) })).resolves.toEqual({ ok: false, code: 'invalid_input' })
   await expect(runTenantScript({ ...arithmeticInput, source: 'export default () => "x".repeat(70000)' }))
     .resolves.toEqual({ ok: false, code: 'invalid_result' })
+})
+
+test('checks a module entry point without calling its default function', async () => {
+  await expect(checkTenantScript('export default () => { throw new Error("body only") }')).resolves.toEqual({ ok: true })
+  await expect(checkTenantScript('export const answer = 42')).resolves.toEqual({ ok: false, code: 'invalid_script' })
+  await expect(checkTenantScript('export default async () => 1')).resolves.toEqual({ ok: false, code: 'invalid_script' })
+  await expect(checkTenantScript('export default function* () { yield 1 }')).resolves.toEqual({ ok: false, code: 'invalid_script' })
+  await expect(checkTenantScript('export default class Placeholder {}')).resolves.toEqual({ ok: false, code: 'invalid_script' })
+  await expect(checkTenantScript('throw new Error("module error"); export default () => 1')).resolves.toEqual({ ok: false, code: 'invalid_script' })
+  await expect(checkTenantScript('while (true) {} export default () => 1')).resolves.toEqual({ ok: false, code: 'timeout' })
+  await expect(checkTenantScript('ş'.repeat(16_385))).resolves.toEqual({ ok: false, code: 'invalid_input' })
 })

@@ -7,7 +7,7 @@ const version = v.number().int().min(1).max(2_147_483_647)
 export const tenantScriptSummary = v.strictObject({
   id: v.string().regex(/^tsc_[0-9A-HJKMNP-TV-Z]{26}$/u),
   kind, name: v.string().regex(/^[a-z][a-z0-9_]{0,62}$/u), status: v.enum(['draft', 'active', 'archived']),
-  latestVersion: version, createdAt: timestamp, updatedAt: timestamp,
+  latestVersion: version, activeVersion: version.nullable().exactOptional(), createdAt: timestamp, updatedAt: timestamp,
 })
 const tenantScriptVersionSummary = v.strictObject({ version, sourceHash: v.string().regex(/^[0-9a-f]{64}$/u), createdAt: timestamp })
 export const tenantScriptVersion = tenantScriptVersionSummary.extend({ source: v.string().min(1).max(32_768) })

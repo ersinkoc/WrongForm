@@ -920,6 +920,13 @@ core.legal_holds (
 - Dosyalar: betik deneme HTTP ucu, SDK, editör test diyaloğu, PostgreSQL ve Chromium testleri
 - Kabul kriterleri: Yönetici düzenlediği kaynağı el ile verdiği JSON ve arayüz diliyle dener. Sonuç veya sabit hata gösterilir. Çalıştırma kaynak sürümü yaratmaz ve girdiyi saklamaz. Kuruluş dışı oturum ve istek sınırını aşan kullanım çalıştırılmaz.
 
+### P7-T10f — Doğrulanan değişmez betik sürümünü etkinleştir
+- [ ] Durum
+- Bağımlılık: P7-T10a, P7-T10b, P7-T10c
+- Referans: §2.6, 03 §4, 07 API, ADR 0896
+- Dosyalar: QuickJS kaynak denetimi, etkin sürüm migration'ı, kuruluş betik HTTP ucu ve PostgreSQL testi
+- Kabul kriterleri: Yönetici güncel ETag ile tek bir değişmez sürümü etkinleştirir. Kaynak yalıtılmış ortamda varsayılan fonksiyon içermelidir. Taslak eklemek etkin sürümü ilerletmez. Başka betiğe veya kuruluşa ait veya bulunamayan sürüm etkinleştirilemez. Etkin sürüm değişikliği denetlenir.
+
 ### P7-T11 — Partition geçişi
 - [ ] Durum
 - Bağımlılık: Faz 6

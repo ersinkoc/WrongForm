@@ -13,6 +13,7 @@ import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
 import {
   insertScriptVersion, loadScript, loadScriptVersion, readScript, readVersionSummary, scriptColumns, scriptTag, versionColumns,
 } from './draft-records.js'
+import { createTenantScriptActivationRoute } from './activation-route.js'
 import { createTenantScriptPreviewRoute } from './preview-route.js'
 
 const collection = 'tenant-scripts'
@@ -31,8 +32,9 @@ function versionedHeaders(etag: string, location?: string) {
 }
 
 export function createTenantScriptRoutes(kernel: TenantManagementKernel): readonly HttpRoute[] {
-  const { read, mutate } = tenantManagement(kernel, 'tenant:manage', 'session')
-  return [createTenantScriptPreviewRoute(read), {
+  const management = tenantManagement(kernel, 'tenant:manage', 'session')
+  const { read, mutate } = management
+  return [createTenantScriptPreviewRoute(read), createTenantScriptActivationRoute(management), {
     path, method: 'get', operationId: 'listTenantScripts', summary: 'List organization scripts',
     authentication: 'required', parameters: paging,
     responses: { 200: { description: 'Script metadata page', schema: scriptPage } },

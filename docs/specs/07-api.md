@@ -228,6 +228,8 @@ Yönetim arayüzündeki Betikler sayfası tür ve adla taslak oluşturur, JavaSc
 
 Kuruluş seçimi `auth.tenant_mfa_required` döndürürse kullanıcı, genel oturumu açıkken aynı kuruluş ve yönetim hedefine bağlı yeni giriş başlatabilir. Yönetim arayüzü hazır giriş yöntemlerini ve genel hesap güvenlik ayarlarını sunar. Bu bağlantı kuruluş erişimini yalnız sunucunun doğruladığı oturumla tamamlar. Bkz. [ADR 0895](../adr/0895-tenant-mfa-sign-in-entry.md).
 
+`POST /api/v1/tenant/scripts/{id}/activation` seçili kuruluşta `tenant:manage` yetkili kullanıcı oturumu, güncel `If-Match` ve `{ version }` kabul eder. Etkinleştirilen değişmez sürüm özetin `activeVersion` alanında görünür. Kaynak yalıtılmış çalışma zamanında varsayılan bir fonksiyon sunmalıdır. Denetim fonksiyon gövdesini çağırmaz. Deneme ve doğrulama ortak hız sınırını kullanır. Daha yeni taslak, etkin sürümü korur. Bkz. [ADR 0896](../adr/0896-active-tenant-script-version.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |
