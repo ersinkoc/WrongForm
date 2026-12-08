@@ -674,14 +674,14 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Kurulumdan kısa kuruluş süresi ilk oturum açılışından ölçülür. Etkinlik süreyi uzatmaz. Genel hesap ve diğer kuruluşlar çalışır; yeniden giriş aynı hedefe döner.
 
 ### P7-T05w — Kuruluş oturum süresini ayarlardan yönet
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T05v
 - Referans: §2.2, 07 API, ADR 0915
 - Dosyalar: kuruluş politikası API ve SDK, Genel ayarlar ve Chromium/PostgreSQL testleri
 - Kabul kriterleri: Yönetici kurulum varsayılanını veya daha kısa süreyi güncel ETag ile seçer. Üst sınır aşılmaz ve diğer güvenlik alanları korunur. Genel ayarlar kurulum değerini ve daha kısa değeri gösterir.
 
 ### P7-T05x — Kuruluş oturumunun hareketsizlik sınırını uygula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T05d, P7-T05v
 - Referans: §2.2, 03 kimlik modeli, 07 API, ADR 0917
 - Dosyalar: kuruluş oturum etkinliği migration ve Drizzle modeli, oturum denetimi ve PostgreSQL testi
@@ -1150,7 +1150,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Yedekten geri yüklenen kurulumda E2E paketinin okuma testleri geçer ve audit zinciri doğrulanır.
 
 ### P7-T15a — Kurulum yedeğini tutarlı PostgreSQL anlık görüntüsünden üret
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T08
 - Referans: §2.8, ADR 0916
 - Dosyalar: kurulum yedekleme komutu, nesne bildirimi ve PostgreSQL testi
