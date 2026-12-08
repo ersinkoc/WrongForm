@@ -174,13 +174,22 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
     await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, formVersionId])
     await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, "values", meta)
       VALUES ($1,$2,$3,$4,1,'{}','{}')`, [submissionId, tenantId, formId, formVersionId])
+    const directory = newId('ds')
+    await pool.query(`INSERT INTO core.datasets (id, tenant_id, key, name, columns, row_key_column, active_version, row_count)
+      VALUES ($1,$2,'reviewers','Reviewers','[]','team',1,1)`, [directory, tenantId])
+    await pool.query('INSERT INTO core.dataset_versions (tenant_id, dataset_id, version, row_count) VALUES ($1,$2,1,1)', [tenantId, directory])
+    await pool.query(`INSERT INTO core.dataset_rows (tenant_id, dataset_id, version, row_key, data)
+      VALUES ($1,$2,1,'finance',$3::jsonb)`, [tenantId, directory, { manager: 'second@example.test' }])
     for (const [label, mode, users] of [['First', 'any', [first, second]], ['All', 'all', [first, second]],
       ['Quorum', { quorum: 2 }, [first, second]], ['No assignee', 'any', [newId('usr')]], ['Deadline', 'any', [second]]] as const) {
       const id = newId('wfl')
+      const assignees = label === 'First'
+        ? [{ kind: 'expr', expr: JSON.stringify(first) }, { kind: 'dataset', datasetKey: 'reviewers', keyExpr: '"finance"', column: 'manager' }]
+        : label === 'No assignee' ? [{ kind: 'expr', expr: '"outside@example.test"' }] : users.map(userId => ({ kind: 'user', userId }))
       const definition = {
         version: 1, start: 'st_approval', trigger: { kind: 'submission.created' },
         steps: { st_approval: { id: 'st_approval', type: 'workflow-core-steps/approval', name: { en: label },
-          config: { mode, allowDelegate: false, requireComment: 'onReject', assignees: users.map(userId => ({ kind: 'user', userId })),
+          config: { mode, allowDelegate: false, requireComment: 'onReject', assignees,
             ...(label === 'Deadline' && { sla: { dueIn: 'PT1S', onTimeout: 'outcome' } }) },
           transitions: [{ on: '*', to: '$end' }] } },
         settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } },

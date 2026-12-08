@@ -16,7 +16,7 @@ const internalStepTypes = new Set([
   'workflow-core-steps/assign',
 ])
 
-const memberAssignee = v.object({ kind: v.enum(['user', 'role']) })
+const memberAssignee = v.object({ kind: v.enum(['user', 'role', 'expr', 'dataset']) })
 const basicSla = v.object({ escalate: v.object({ to: memberAssignee }).exactOptional() }).exactOptional()
 const memberApproval = v.object({ assignees: v.array(memberAssignee).min(1), editableKeys: v.array(dataKeySchema).exactOptional(), sla: basicSla })
 const verifiedReview = v.object({ sla: v.object({ escalate: v.never().exactOptional() }).exactOptional() })

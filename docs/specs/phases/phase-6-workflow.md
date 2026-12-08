@@ -210,6 +210,8 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Devretme: görev sahibi `allowDelegate` ise başka kullanıcıya devreder (olay kaydı); `workflows:manage` izni olan herkes yeniden atayabilir.
 - Görev kararında `editableKeys` doluysa `submissions:edit` izni olan etkin görev sahibi izin verilen alanları düzenleyebilir. Özgün yayındaki kilitler ve güncel yanıt revizyonu doğrulanır. Yanıt düzenlemesi ve karar aynı işlemde kaydedilir. Bkz. [ADR 0759](../../adr/0759-workflow-task-response-values.md).
 
+Üye onayı ve görevi, ifade sonucundan veya etkin veri kümesi satırından çalışma alanını okuyabilen üye bulabilir. Üye olmayan sonuç için üye görevi oluşmaz ve çalıştırma `workflow.no_assignees` kodunu saklar. Bkz. [ADR 0773](../../adr/0773-workflow-dynamic-member-assignments.md).
+
 ### 2.7 SLA ve eskalasyon
 
 - `due_at` iş takvimine göre hesaplanır (`businessHours`, tatiller dataset'i: `date` kolonu). Süre sabit hafta, gün, saat, dakika ve milisaniye hassasiyetinde saniye birimleri kullanır. İş aralıkları yerel IANA saat dilimine, ISO hafta günlerine (Pazartesi 1) ve yerel tatil tarihlerine göre açılır. Aralık içinde gerçek geçen süre sayılır. Yaz saati geçişi ve hesaplama sınırı için bkz. [ADR 0727](../../adr/0727-workflow-elapsed-and-business-time.md).
@@ -464,6 +466,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Referans: §2.4, §2.5, 07-api §4 ve ADR 0768
 - Dosyalar: işçi, yanıt düzenleme, düzeltme bildirimi, migration ve bütünleşme testi
 - Kabul kriterleri: İnceleme görevi özgün doğrulanmış alıcıya mevcut düzeltme rotasını gönderir. Saklanan alan kapsamı ve görev, yayınla eşleşir. Geçerli düzeltme aynı işlemde görevi tamamlar ve `resubmitted` girdisini kaydeder. Süresi bitmiş veya iptal edilmiş görev tekrar açılmaz. Doğrulanmış alıcı veya uygun alan yoksa çalışma ürün hata koduyla durur.
+
+### P6-T04f — İfade ve veri kümesinden kuruluş üyesine görev ata
+- [x] Durum
+- Bağımlılık: P6-T04a, P6-T04b
+- Referans: §2.6 ve ADR 0773
+- Dosyalar: işçi, alıcı çözümleme ve iş akışı bütünleşme testi
+- Kabul kriterleri: Yayımlanmış onay veya görev, ifadeden ya da etkin veri kümesi satırından uygun üyeyi bulur. Kayıt üye kimliğiyle saklanır. Üye olmayan veya çalışma alanına erişemeyen hedefle görev açılamaz ve güvenli hata kaydı oluşur.
 
 ### P6-T05 — SLA, hatırlatma, eskalasyon
 - [ ] Durum
