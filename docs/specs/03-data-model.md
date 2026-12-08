@@ -915,3 +915,5 @@ Outbox olay kimliği `core.outbox_event_keys (id PK, tenant_id, occurred_at)` i�
 `wrongform partitions cutover-outbox --database-url-file <yol>` doğrulanmış outbox kopyasını kısa işlemle etkinleştirir. Platform ve kuruluş olayları aynı dağıtım yolunda kalır. Önceki özel kopya yeni olayları, teslim güncellemelerini ve kaldırmaları etkin tabloyla aynı işlemde alır.
 
 Kuruluşun özel atamasında outbox sahipliği işlem türüne göre belirlenir. Platform olayları, tenant ve üye yönetimi, rol ve çalışma alanı yönetimi, domain, API anahtarı, eklenti yaşam döngüsü, plan, AI fiyatlandırma ve platform iş tekrarı birincilde dağıtılır. Özel hedef yalnız kendi kuruluşunun içerik olaylarını dağıtır. Hazırlık kopyaları ve kayıt kimlikleri korunur. Bkz. [ADR 0996](../adr/0996-scope-outbox-dispatch-by-storage.md).
+
+`event_deliveries` zamanlama, okuma ve tekrar işleme sırasında aynı olay ve kuruluş sahipliğini uygulamaya devam eder. İş zarfı, kilitlenen teslimatın olay türü ve kimliği ile kuruluş kimliğini karşılamalıdır. Taşınan olayın önceki hedefindeki kayıtlar ve tekrar durumu korunur. Bkz. [ADR 0997](../adr/0997-keep-event-retries-on-the-owning-database.md).

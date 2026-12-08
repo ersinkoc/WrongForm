@@ -4,6 +4,7 @@ import { EventCatalog } from './catalog.js'
 import { EventConsumers } from './consumers.js'
 import { EventDeliveries } from './deliveries.js'
 import { Outbox } from './outbox.js'
+import type { EventStoragePlacement } from './placement.js'
 import { EventProcessor } from './processor.js'
 
 const now = new Date('2026-11-30T03:00:00Z')
@@ -18,7 +19,7 @@ const id = 'job_fixture'
 const consumer = 'audit-core.test'
 const queued = { id, generation: 0, attempt: 1, status: 'queued', event }
 
-function fixture() {
+function fixture(placement?: EventStoragePlacement) {
   const query = vi.fn<SqlExecutor['query']>()
   const tx: SqlExecutor = { query, savepoint: run => run({ query }) }
   const withTenant = vi.fn()
@@ -33,7 +34,7 @@ function fixture() {
   consumers.register({ id: 'audit-core', trust: 'core' }, 'tenant.*', 'test', handler)
   const processor = new EventProcessor(new Outbox(db, new EventCatalog()), consumers, () => now)
   const enqueueBatch = vi.fn(async () => {})
-  const deliveries = new EventDeliveries(db, processor, { enqueueBatch }, () => now)
+  const deliveries = new EventDeliveries(db, processor, { enqueueBatch }, () => now, placement)
   return { deliveries, handler, consumers, withTenant, withPlatform, query, enqueueBatch, tx }
 }
 
@@ -118,4 +119,37 @@ test('enqueues due deliveries in one transaction and validates each scoped state
   expect(query.mock.lastCall?.[1]).toEqual([tenantId, [id]])
   query.mockResolvedValueOnce([row]).mockResolvedValueOnce([])
   await expect(deliveries.enqueueDue()).rejects.toMatchObject({ code: 'event.delivery_incomplete' })
+})
+
+test('limits queued jobs and dead or due deliveries to their owning database', async () => {
+  const primary = fixture({ kind: 'primary' })
+  const dedicated = fixture({ kind: 'dedicated', tenantId })
+  const content = { ...event, type: 'form.created' }
+  primary.query.mockResolvedValueOnce([{ db_target: 'dedicated:tenant-a' }])
+    .mockResolvedValueOnce([{ db_target: 'shared' }]).mockResolvedValueOnce([])
+  expect(await primary.deliveries.handle(consumer, { event: content })).toBe('stale')
+  expect(primary.query.mock.calls).toHaveLength(1)
+  expect(await primary.deliveries.handle(consumer, { event: content, generation: 1, attempt: 2 })).toBe('stale')
+  expect(primary.query.mock.calls[2]?.[0]).toContain('FROM core.event_deliveries')
+  expect(await dedicated.deliveries.handle(consumer, { event })).toBe('stale')
+  expect(await dedicated.deliveries.handle(consumer, { event: { ...content, tenantId: 'tnt_00000000000000000000000002' } })).toBe('stale')
+  expect(dedicated.query).not.toHaveBeenCalled()
+
+  dedicated.query.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([])
+  expect(await dedicated.deliveries.enqueueDue()).toBe(0)
+  expect(await dedicated.deliveries.listDead()).toEqual([])
+  expect(await dedicated.deliveries.retryDead(id)).toBe(false)
+  expect(dedicated.query.mock.calls).toEqual([
+    [expect.stringContaining("candidate.tenant_id = $3 AND COALESCE(candidate.event->>'type', '') <> ALL($2::text[])"),
+      [now.toISOString(), expect.arrayContaining(['member.updated']), tenantId]],
+    [expect.stringContaining('candidate.tenant_id = $4'), [null, 100, expect.arrayContaining(['member.updated']), tenantId]],
+    [expect.stringContaining('candidate.tenant_id = $4'), [id, now.toISOString(), expect.arrayContaining(['member.updated']), tenantId]],
+  ])
+})
+
+test('rejects a job when the stored delivery has a different event type', async () => {
+  const { deliveries, query, handler } = fixture()
+  query.mockResolvedValueOnce([{ ...queued, generation: 1, event: { ...event, type: 'tenant.updated' } }])
+  await expect(deliveries.handle(consumer, { event, generation: 1, attempt: 1 })).rejects.toMatchObject({ code: 'event.delivery_mismatch' })
+  expect(handler).not.toHaveBeenCalled()
 })

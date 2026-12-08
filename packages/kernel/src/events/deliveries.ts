@@ -4,6 +4,8 @@ import { WfError } from '../errors.js'
 import { newId } from '../ids.js'
 import type { JobPayload, TransactionalJobQueue } from '../jobs/queue.js'
 import { eventEnvelopeSchema } from './catalog.js'
+import { isPrimaryEventType, restrictEventStorage } from './placement.js'
+import type { EventStoragePlacement } from './placement.js'
 import { EventAttemptFailed, EventSubscriptionChanged } from './processor.js'
 import type { EventConsumption, EventProcessor } from './processor.js'
 
@@ -38,13 +40,20 @@ export class EventDeliveries {
     private readonly processor: EventProcessor,
     private readonly queue: TransactionalJobQueue,
     private readonly now: () => Date = () => new Date(),
+    private readonly placement?: EventStoragePlacement,
   ) {}
 
   async handle(consumer: string, input: unknown, signal: AbortSignal = new AbortController().signal): Promise<EventDeliveryResult> {
     signal.throwIfAborted()
     const { event, attempt, generation } = deliveryJob.parse(input)
+    if (this.placement?.kind === 'dedicated' &&
+        (event.tenantId !== this.placement.tenantId || isPrimaryEventType(event.type))) return 'stale'
     const run = async (tx: SqlExecutor): Promise<EventDeliveryResult> => {
       const tenant = event.tenantId
+      if (this.placement?.kind === 'primary' && tenant !== null && !isPrimaryEventType(event.type)) {
+        const [placement] = await tx.query('SELECT db_target FROM core.tenants WHERE id = $1 FOR SHARE', [tenant])
+        if (placement?.db_target !== 'shared') return 'stale'
+      }
       const submissionEvent = tenant !== null && event.subject.type === 'submission'
       if (submissionEvent) {
         // Serialize delivery with erasure of the corresponding response.
@@ -70,7 +79,7 @@ export class EventDeliveries {
       const delivery = deliveryState.parse(raw)
       if (delivery.status !== 'queued' || delivery.attempt !== attempt || delivery.generation !== generation) return 'stale'
       const stored = eventEnvelopeSchema.parse(delivery.event)
-      if (stored.id !== event.id || stored.tenantId !== tenant) {
+      if (stored.id !== event.id || stored.tenantId !== tenant || stored.type !== event.type) {
         throw new WfError('event.delivery_mismatch', 'Stored event does not match the delivery identity')
       }
       if (!tx.savepoint) throw new WfError('db.savepoint_unavailable', 'The database adapter does not support savepoints')
@@ -108,12 +117,13 @@ export class EventDeliveries {
 
   enqueueDue(): Promise<number> {
     return this.db.withPlatform('outbox', async tx => {
+      const { filter, values } = restrictEventStorage(this.placement, 'delivery', [this.now().toISOString()])
       const rows = await tx.query(`
         SELECT id, event_id, tenant_id, consumer, event, generation, attempt
-        FROM core.event_deliveries
-        WHERE status = 'retry_wait' AND next_attempt_at <= $1::timestamptz
-        ORDER BY next_attempt_at, id LIMIT 500 FOR UPDATE SKIP LOCKED
-      `, [this.now().toISOString()])
+        FROM core.event_deliveries AS candidate
+        WHERE status = 'retry_wait' AND next_attempt_at <= $1::timestamptz ${filter}
+        ORDER BY next_attempt_at, id LIMIT 500 FOR UPDATE OF candidate SKIP LOCKED
+      `, values)
       const jobs = new Map<string, JobPayload[]>()
       const ids = new Map<string | null, string[]>()
       for (const row of rows) {
@@ -144,20 +154,22 @@ export class EventDeliveries {
   }
 
   listDead(beforeId: string | null = null, limit = 100): Promise<readonly DeadEventDelivery[]> {
+    const { filter, values } = restrictEventStorage(this.placement, 'delivery', [beforeId, limit])
     return this.db.withPlatform('jobs', async tx => v.array(deadDelivery).parse(await tx.query(`
       SELECT id, consumer, event_id AS "eventId", tenant_id AS "tenantId", attempt
-      FROM core.event_deliveries WHERE status = 'dead' AND ($1::text IS NULL OR id < $1)
+      FROM core.event_deliveries AS candidate WHERE status = 'dead' AND ($1::text IS NULL OR id < $1) ${filter}
       ORDER BY id DESC LIMIT $2
-    `, [beforeId, limit])))
+    `, values)))
   }
 
   retryDead(id: string, recordRetry?: (tx: SqlExecutor) => Promise<void>): Promise<boolean> {
     return this.db.withPlatform('jobs', async tx => {
+      const { filter, values } = restrictEventStorage(this.placement, 'delivery', [id, this.now().toISOString()])
       const rows = await tx.query(`
-        UPDATE core.event_deliveries
+        UPDATE core.event_deliveries AS candidate
         SET status = 'retry_wait', generation = generation + 1, attempt = 1, next_attempt_at = $2::timestamptz
-        WHERE id = $1 AND status = 'dead' RETURNING id
-      `, [id, this.now().toISOString()])
+        WHERE id = $1 AND status = 'dead' ${filter} RETURNING id
+      `, values)
       if (rows.length === 0) return false
       await recordRetry?.(tx)
       return true

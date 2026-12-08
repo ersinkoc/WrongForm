@@ -1922,6 +1922,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Birincil süreç ortak kuruluşun içerik olayını ve özel atamalı kuruluşun yönetim olayını dağıtır. Özel hedef yalnız sahibinin içerik olayını alır ve eklenti erişimini birincilden denetler. Bir olayın iki kopyasından yalnız sahibi kuyruk kaydı yazar. Kuyruk hatası dağıtım işaretini geri alır. Kaynak kayıtları korunur.
 - İki PostgreSQL veritabanındaki pg-boss provası kuyruk sahipliğini, birincildeki eklenti etkinliğinin kullanılmasını ve kuyruk hatasında atomik geri almayı doğruladı. `pnpm verify --maxWorkers=2` 2.891 testle geçti.
 
+### P7-T13aa — Olay teslim ve tekrarlarını sahip veritabanına bağla
+- [x] Durum
+- Bağımlılık: P7-T13z
+- Referans: §2.7, `01 §3`, `03 §12`, Faz 1 §2.6, ADR 0997
+- Dosyalar: çekirdek olay sahipliği, teslimat ve tekrar seçimi, birincil kayıtlar ve PostgreSQL işçi sınaması
+- Kabul kriterleri: Yalnız hedef sahibi gecikmiş tekrar için iş yazar, güncel iş zarfını işler ve ölü teslimatı döndürür veya zamanlar. Geçersiz iş türü ya da kuruluş başka bir teslimatı işleyemez. Eski kaynak kopyasındaki teslimat ve zamanlama kaydı korunur. Sıra ve gecikme sözleşmesi devam eder.
+- İki PostgreSQL veritabanındaki prova yönetim ve içerik tekrarlarını ayırdı. Doğru işçiler birer etki uyguladı ve eski kopyaların zamanlama, nesil ve deneme sayıları korundu. `pnpm verify --maxWorkers=2` 2.893 testle geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

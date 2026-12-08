@@ -84,8 +84,8 @@ test('restricts primary claims to management or shared content and resolves dedi
   dedicated.consumers.register({ id: 'content-plugin', trust: 'platform' }, 'form.*', 'collect')
   expect(await dedicated.dispatcher.runOnce()).toBe(1)
   expect(dedicated.query.mock.calls[0]).toEqual([
-    expect.stringContaining('candidate.tenant_id = $1 AND candidate.type <> ALL($2::text[])'),
-    [tenantId, expect.arrayContaining(['member.updated', 'tenant.suspended'])],
+    expect.stringContaining('candidate.tenant_id = $2 AND candidate.type <> ALL($1::text[])'),
+    [expect.arrayContaining(['member.updated', 'tenant.suspended']), tenantId],
   ])
   expect(dedicated.query.mock.calls.some(([sql]) => sql.includes('core.effective_tenant_plugins'))).toBe(false)
   expect(readEnabledPlugins).toHaveBeenCalledExactlyOnceWith(tenantId)
