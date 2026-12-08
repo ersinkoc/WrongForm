@@ -129,7 +129,7 @@ core.legal_holds (
 ## 3. Görevler
 
 ### P7-T01 — `auth-oidc` ve rol eşleme
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: Faz 6
 - Referans: §2.1, `07 §4.1`
 - Dosyalar: `plugins/auth-oidc/*`, `apps/server/src/services/identity/{jit,role-mapping}.ts`
@@ -205,6 +205,13 @@ core.legal_holds (
 - Referans: §2.1, 07 API, ADR 0825
 - Dosyalar: kuruluş ayarları, SDK istemcisi, Türkçe ve İngilizce metinler, tarayıcı testi
 - Kabul kriterleri: Kuruluş yöneticisi sağlayıcı oluşturur ve geri çağrı adresini görür. Düzenleme ETag ile kaydedilir. İstemci sırrı okuma yanıtından forma yüklenmez. Kuruluş giriş bağlantısı paylaşılabilir. Rol kuralları koşullara göre düzenlenebilir.
+
+### P7-T01k — Keycloak ile tarayıcıdan kuruluş girişini doğrula
+- [x] Durum
+- Bağımlılık: P7-T01h
+- Referans: §2.1, ADR 0823
+- Dosyalar: `tooling/oidc-smoke/`, `packages/postgres/src/oidc-keycloak.integration.test.ts`
+- Kabul kriterleri: `pnpm test:oidc:keycloak` gerçek Keycloak konteynerine Chromium ile giriş yapar. Kuruluş rolü ilk girişte hesaplanır ve grup üyeliği değiştiğinde sonraki girişte güncellenir.
 
 ### P7-T02 — `auth-saml`
 - [ ] Durum

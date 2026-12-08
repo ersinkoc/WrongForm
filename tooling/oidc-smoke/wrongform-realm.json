@@ -1,0 +1,22 @@
+{
+  "realm": "wrongform",
+  "enabled": true,
+  "registrationAllowed": false,
+  "sslRequired": "external",
+  "groups": [{ "name": "edit" }],
+  "users": [{
+    "username": "oidc-fixture", "enabled": true, "emailVerified": true,
+    "email": "keycloak-user@example.test", "firstName": "Test", "lastName": "User", "groups": ["edit"],
+    "credentials": [{ "type": "password", "value": "synthetic-keycloak-fixture-password", "temporary": false }]
+  }],
+  "clients": [{
+    "clientId": "wrongform-fixture", "secret": "synthetic-keycloak-client-secret", "enabled": true,
+    "protocol": "openid-connect", "publicClient": false, "standardFlowEnabled": true, "directAccessGrantsEnabled": false,
+    "redirectUris": ["http://localhost:7479/api/v1/auth/oidc/oid_00000000000000000000000000/callback"],
+    "attributes": {"pkce.code.challenge.method": "S256", "id.token.signed.response.alg": "RS256"},
+    "protocolMappers": [{
+      "name": "group claims", "protocol": "openid-connect", "protocolMapper": "oidc-group-membership-mapper",
+      "consentRequired": false, "config": {"full.path": "false", "claim.name": "groups", "id.token.claim": "true", "access.token.claim": "false"}
+    }]
+  }]
+}
