@@ -216,6 +216,8 @@ Kuruluş seçimi `auth.tenant_sso_required` ile reddedilirse yönetim arayüzü 
 
 Kuruluş yönetim oturumu `GET /api/v1/tenant/sso-policy` ile `{ required, hasVerifiedDomain, hasProvider }` ve ETag alır. `PUT` güncel `If-Match` ile `{ required }` kaydeder. Etkinleştirme doğrulanmış alan ve kullanılabilir hazır OIDC/SAML sağlayıcısı ister. Kurala girecek yerel oturum önce kuruluş sağlayıcısıyla giriş yapmalıdır. Bkz. [ADR 0887](../adr/0887-tenant-sso-policy-settings.md).
 
+Genel ayarlardaki İş hesabı politikası kartı, doğrulanmış alan ve hazır sağlayıcı eksiklerini gösterir. Kurala girecek yerel yöneticiye aynı kuruluş ve ayar ekranına dönen iş hesabı bağlantısı sunar. Bkz. [ADR 0889](../adr/0889-tenant-sso-policy-ui.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

@@ -601,6 +601,13 @@ core.legal_holds (
 - Dosyalar: kuruluş SSO ayarı, sağlayıcı hazır olma denetimi ve PostgreSQL testi
 - Kabul kriterleri: Yönetici güncel revizyonla kuralı değiştirir. Etkinleştirme doğrulanmış alan ve hazır sağlayıcı ister. Kapsanan yerel oturumdan etkinleştirme reddedilir. Ağ ve diğer politika alanları korunur.
 
+### P7-T05p — Genel ayarlarda kuruluş SSO kuralını yönet
+- [ ] Durum
+- Bağımlılık: P7-T05n, P7-T05o
+- Referans: §2.2, 07 API, ADR 0889
+- Dosyalar: kuruluş ayarı, SDK, i18n ve Chromium testleri
+- Kabul kriterleri: Yönetici kuralı ve eksik önkoşulları telefonda görür. Hazır olmayan durumda etkinleştirme kapalıdır. İş hesabı gerekiyorsa aynı kuruluşa ve ayarlara dönüş veren bağlantı görünür. Başarı güncel durumu gösterir.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [ ] Durum
 - Bağımlılık: Faz 6

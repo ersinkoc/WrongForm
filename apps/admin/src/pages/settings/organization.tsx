@@ -10,6 +10,7 @@ import management from './settings.module.css'
 import { PageHeading } from '../../page-heading.js'
 import { OidcSettings } from './oidc-settings.js'
 import { SamlSettings } from './saml-settings.js'
+import { SsoPolicySettings } from './sso-policy-settings.js'
 import { NetworkSettings } from './network-settings.js'
 import { ScimSettings } from './scim-settings.js'
 
@@ -69,6 +70,7 @@ export default function Organization() {
       <Button variant="secondary" onClick={() => { setSaved(null); retry() }}>{t('settings.reload')}</Button>
       <OidcSettings tenant={tenant.slug} />
       <SamlSettings />
+      <SsoPolicySettings key={tenant.id} tenant={tenant.slug} />
       <NetworkSettings key={tenant.id} />
       <ScimSettings key={tenant.id} />
     </> : <Card>
