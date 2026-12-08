@@ -386,6 +386,13 @@ core.legal_holds (
 - Dosyalar: gönderim yazıcısı, SDK kanca ve olay sözleşmesi, PostgreSQL testi
 - Kabul kriterleri: Hassas alanın içeriği `submission.beforeSave` ve `submission.created` içinde görünmez. Kancanın izin verilen metadata güncellemeleri ve dosya bağlama denetimi sürer. Açık alan ve tekrar yapısı korunur.
 
+### P7-T06n — Hassas formun tekrar makbuzunu şifrele
+- [x] Durum
+- Bağımlılık: P7-T06a
+- Referans: §2.3, 07 API, ADR 0830
+- Dosyalar: gönderim makbuzu kodlayıcısı, katılımcı gönderim ucu ve PostgreSQL testi
+- Kabul kriterleri: Hassas alanı olan yayının kalıcı tekrar makbuzu açık onay metni veya adres saklamaz. Aynı katılımcı ve istek özgün makbuzu alır. Eski makbuzlar okunabilir ve farklı anahtar kapsamı zarfı açamaz.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06

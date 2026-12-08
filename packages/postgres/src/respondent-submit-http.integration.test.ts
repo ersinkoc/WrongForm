@@ -30,10 +30,11 @@ function requestBody(values: Readonly<Record<string, unknown>>, visitedPages: re
 }
 
 async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: number, maxSubmissions: number | null, {
-  printReceipt = false, mailReceipt = false, receiptStorage,
+  printReceipt = false, mailReceipt = false, protectAnswer = false, receiptStorage,
 }: {
   readonly printReceipt?: boolean
   readonly mailReceipt?: boolean
+  readonly protectAnswer?: boolean
   readonly receiptStorage?: Parameters<typeof createRespondentReceiptDocumentRoutes>[0]['storage']
 } = {}) {
   await runCoreMigrations(pool)
@@ -49,7 +50,7 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
     pages: base.pages.map(page => ({ ...page, children: ids })),
     nodes: Object.fromEntries(ids.map((id, index) => [id, {
       id, kind: 'field', type: pluginId + '/text', key: 'answer_' + index, typeVersion: 1, props: {},
-      layout: { span: 12 }, logic: { required: true },
+      layout: { span: 12 }, logic: { required: true }, ...(protectAnswer && { sensitive: true }),
     }])),
     submit: { editWindowHours,
       confirmation: { kind: 'message', title: { en: 'Response {{ $submission.number }}' }, body: { en: 'Thanks {{ answer_0 }}' },
@@ -141,6 +142,27 @@ runInPostgres('replays the accepted HTTP receipt after the link reaches its limi
       expect(await pool.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1', [tenantId])).toEqual([])
       expect(stored).toHaveLength(1)
       expect(JSON.stringify(stored)).not.toContain(accepted.editToken)
+    } finally { await kernel.stop() }
+  })
+})
+
+runInPostgres('encrypts the repeat receipt for a sensitive publication and keeps the original response', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    const { send, kernel, tenantId } = await fixture(pool, 1, null, { protectAnswer: true })
+    try {
+      const body = requestBody({ answer_0: 'Private confirmation value' }, [])
+      const first = await send(body, 'protected')
+      expect(first.status).toBe(200)
+      const accepted = receipt.parse(await first.json())
+      expect(accepted.confirmation).toMatchObject({ body: 'Thanks Private confirmation value' })
+      const entries = () => pool.query("SELECT response FROM core.tenant_creation_requests WHERE tenant_id = $1 AND operation = 'submission.create'", [tenantId])
+      const firstStored = await entries()
+      expect(firstStored).toMatchObject([{ response: { keyVersion: 1, ciphertext: expect.any(String) } }])
+      expect(JSON.stringify(firstStored)).not.toContain('Private confirmation value')
+      expect(JSON.stringify(firstStored)).not.toContain(accepted.submissionId)
+      expect(await (await send(body, 'protected')).json()).toEqual(accepted)
+      expect(await entries()).toEqual(firstStored)
+      expect((await send(requestBody({ answer_0: 'Different' }, []), 'protected')).status).toBe(409)
     } finally { await kernel.stop() }
   })
 })
