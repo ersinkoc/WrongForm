@@ -11,7 +11,7 @@ export type { WorkflowNotifications } from '@wrongform/schema'
 export type { ResponseWorkflows, WorkflowRunTimeline, WorkflowSimulationInput, WorkflowSimulationResult,
   WorkflowStep, WorkflowStepCatalogue, WorkflowTaskDecision, WorkflowTaskList } from '@wrongform/workflow-engine'
 import type { v } from '@oxog/vld'
-import type { SubmissionAssignee } from '@wrongform/schema/inbox'
+import type { SubmissionAssignee, SubmissionsPage } from '@wrongform/schema/inbox'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
 import { aiFormReview, aiRuleProposal, aiTemplateProposal, aiTranslationProposal, aiUsageReportSchema, askAggregateResponseSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, checkStructural,
@@ -567,7 +567,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       previewMedia(mediaPath('/forms', formId), fileId, signal),
     askAggregate: (formId: string, input: import('@wrongform/schema').AskAggregateInput, signal?: AbortSignal) =>
       json(send(`${resource('/forms', formId)}/ai/ask`, 'POST', input, signal), askAggregateResponseSchema),
-    async submissions(formId: string, view: Query & { readonly limit?: number } = {}, cursor?: string | null, signal?: AbortSignal, savedViewId?: string) {
+    async submissions(formId: string, view: Query & { readonly limit?: number } = {},
+      cursor?: string | null, signal?: AbortSignal, savedViewId?: string): Promise<SubmissionsPage> {
       const query = new URLSearchParams()
       if (view.filter) query.set('filter', JSON.stringify(view.filter))
       if (view.sort) query.set('sort', JSON.stringify(view.sort))
@@ -803,6 +804,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     startResponseWorkflow: (id: string, workflowId: string, key: string, signal?: AbortSignal) =>
       json(send(resource('/submissions', id) + '/workflow-runs', 'POST', { workflowId }, signal,
         { headers: { 'Idempotency-Key': key } }), workflowRunAcceptedSchema),
+    retryWorkflowStep: (id: string, key: string, signal?: AbortSignal): Promise<{ id: string }> =>
+      json(send(resource('/workflow-runs', id) + '/retry', 'POST', {}, signal, { headers: { 'Idempotency-Key': key } }), workflowRunAcceptedSchema),
     cancelWorkflowRun: (id: string, signal?: AbortSignal) =>
       json(send(resource('/workflow-runs', id) + '/cancel', 'POST', {}, signal), workflowRunAcceptedSchema),
     async submission(id: string, eventsCursor?: string | null, signal?: AbortSignal): Promise<SubmissionDetail> {

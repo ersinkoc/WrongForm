@@ -68,6 +68,7 @@ function errorKey(error: unknown): Message {
     case 'invitation.not_found': return 'error.invitation'
     case 'conflict.totp_enrolled': return 'error.enrolled'
     case 'plugin.unavailable': return 'error.unavailable'
+    case 'conflict.workflow_retry_unavailable': return 'workflows.retryUnavailable'
     case 'conflict.stale': return 'error.stale'
     case 'conflict.plan_id': return 'error.duplicatePlan'
     case 'conflict.tenant_slug': return 'error.duplicateSlug'

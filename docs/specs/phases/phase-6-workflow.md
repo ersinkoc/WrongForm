@@ -189,7 +189,7 @@ function reduce(def: WorkflowDefinition, state: RunState, input: RunInput, env: 
 - Oluşturma ve durum değişikliği olayları, olay zamanında yayımlanmış kuruluş ve form eşleşmelerinden çalıştırma başlatır. Olay anahtarı aynı çalışma sürümünü tekrar başlatmaz. Koşul kontrolünün sonucu, çalışma girdisi ve olay zamanı aynı işlemde kaydedilir. Bkz. [ADR 0742](../../adr/0742-workflow-trigger-run-snapshots.md).
 - Her yeni girdi ve motor efekti aynı işlemde outbox'a komut yazar. pg-boss olay kimliğinden deterministik iş kimliği kullanır ve zamanlayıcıyı hedef anda çalıştırır. İşçi kuruluş ve çalışma satırını kilitler, sıradaki girdiyi saf motora verir ve efektleri aynı işlemde yazar. Bkz. [ADR 0741](../../adr/0741-workflow-durable-job-dispatch.md).
 - İç adımlar yalnız etkin token ile, zamanlayıcılar yalnız bekleyen token ile eşleşince eklenti katkısı çağrılır. Sonuç kabul edildiyse iş tekrarı mevcut kaydı kullanır. Yanıt üstverisi değişikliği yalnız kaynak yanıta uygulanır, izin verilen hedefler doğrulanır ve yanıt denetim iziyle birlikte kaydedilir. Dış çağrı yapan adımlar kendi işlerine ayrılır ve sonuçları yeni girdi olarak gelir. Bkz. [ADR 0743](../../adr/0743-workflow-token-work-execution.md).
-- Hata: adım `enter` exception'ı → 3 kalıcı yeniden deneme (1 dk, 5 dk, 30 dk, bkz. [ADR 0744](../../adr/0744-workflow-step-attempts.md)) → run `failed`, akış sahiplerine bildirim, inbox'ta "yeniden dene" (o adımdan).
+- Hata: adım `enter` exception'ı → 3 kalıcı yeniden deneme (1 dk, 5 dk, 30 dk, bkz. [ADR 0744](../../adr/0744-workflow-step-attempts.md)) → run `failed`, akış sahiplerine bildirim, inbox'ta "yeniden dene" (o adımdan). Tek etkin adımda kalıcı iş istisnasından sonra yeni token ile yeniden girilir. Bkz. [ADR 0763](../../adr/0763-workflow-failed-step-retry.md).
 - Akış versiyonu: run başladığı versiyonla biter; yeni versiyon sadece yeni run'ları etkiler.
 
 ```sql
@@ -412,6 +412,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Referans: §2.3, §2.5 ve ADR 0754
 - Dosyalar: akış doğrulama, durum üstverisi ve tasarımcı
 - Kabul kriterleri: Yayımlanmış hedefi geçerli sonuç değiştirir. Kaynak yanıt denetim izi alır. Kaldırılmış hedef uygulanmaz ve çalışma kapanır.
+
+### P6-T03k — Başarısız iç adımdan yeniden dene
+- [x] Durum
+- Bağımlılık: P6-T03g, P6-T03h
+- Referans: §2.5 ve ADR 0763
+- Dosyalar: işçi durumu, yeniden deneme rotası, yanıt kutusu, testler
+- Kabul kriterleri: Tek etkin iç adım dört başarısız denemeden sonra işaretlenir. Yönetici aynı çalışma ve yayında yeni token ile yeniden dener. Önceki adımlar ve kayıtlar yeniden çalışmaz. Eşzamanlı tekrarlar tek iş üretir.
 
 ### P6-T04 — Görevler ve atama
 - [ ] Durum

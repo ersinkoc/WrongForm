@@ -29,7 +29,7 @@ const stateShape = v.strictObject({
   history: v.array(history).max(maxWorkflowEntries),
   vars: jsonRecord, entries: v.number().int().min(0).max(maxWorkflowEntries),
   outcome: runOutcomeSchema.exactOptional(),
-  failure: v.strictObject({ code: failureCode, stepId: stepIdSchema }).exactOptional(),
+  failure: v.strictObject({ code: failureCode, stepId: stepIdSchema, retryable: v.literal(true).exactOptional() }).exactOptional(),
 })
 const task = v.strictObject({
   kind: v.enum(['approval', 'review', 'task']), assignee: workflowAssigneeSchema,

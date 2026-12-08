@@ -1,7 +1,7 @@
 import { assert, integer, property } from 'fast-check'
 import { expect, test } from 'vitest'
 import type { WorkflowDefinition, WorkflowStep } from './definition.js'
-import { initialRunState, reduce } from './reduce.js'
+import { initialRunState, reduce, retryFailedStep } from './reduce.js'
 import type { RunInput, RunState, WorkflowEnvironment } from './reduce.js'
 
 const now = '2026-03-16T12:15:00Z'
@@ -98,6 +98,24 @@ test('ignores a failed delivery for an older token and records the last failure 
   const active = send(definition, start.state, { kind: 'stepResult', tokenId: 'tok_1', result: { complete: { outcome: 'done' } } })
   expect(send(definition, active.state, { kind: 'stepFailed', tokenId: 'tok_1' })).toEqual({ state: active.state, effects: [] })
   const failed = send(definition, active.state, { kind: 'stepFailed', tokenId: 'tok_2' })
-  expect(failed.state.failure).toEqual({ code: 'workflow.step_failed', stepId: 'st_b' })
+  expect(failed.state.failure).toEqual({ code: 'workflow.step_failed', stepId: 'st_b', retryable: true })
   expect(failed.effects).toEqual([{ kind: 'failRun', code: 'workflow.step_failed', stepId: 'st_b' }])
+})
+
+
+test('re-enters only a retryable failed step with a new token and preserves previous outputs', () => {
+  const definition = form({ st_a: step('st_a', 'st_b'), st_b: step('st_b', '$end') })
+  const start = send(definition, initialRunState(), { kind: 'start' })
+  const next = send(definition, start.state, { kind: 'stepResult', tokenId: 'tok_1', result: { complete: { outcome: 'done' } } })
+  const failed = send(definition, next.state, { kind: 'stepFailed', tokenId: 'tok_2' })
+  expect(retryFailedStep(definition, next.state, now)).toBeUndefined()
+  expect(retryFailedStep(definition, { ...failed.state, entries: 500 }, now)).toBeUndefined()
+  const resumed = retryFailedStep(definition, failed.state, now) ?? expect.unreachable('Expected a retryable failure')
+  expect(resumed.effects).toEqual([{ kind: 'enterStep', stepId: 'st_b', tokenId: 'tok_3' }])
+  expect(resumed.state.history).toEqual(next.state.history)
+  expect(resumed.state.failure).toBeUndefined()
+  expect(send(definition, resumed.state, { kind: 'stepFailed', tokenId: 'tok_2' })).toEqual({ state: resumed.state, effects: [] })
+  const timer = send(definition, next.state, { kind: 'stepResult', tokenId: 'tok_2', result: { wait: { timers: [{ at: now, name: 'resume' }] } } })
+  const failedTimer = send(definition, timer.state, { kind: 'stepFailed', tokenId: 'tok_2' })
+  expect(retryFailedStep(definition, failedTimer.state, now)).toBeUndefined()
 })

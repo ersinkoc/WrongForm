@@ -152,6 +152,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'workflow.run.status_not_applied': v.strictObject({ submissionId: nonEmpty, status: nonEmpty }),
   'workflow.run.started': v.strictObject({ submissionId: nonEmpty }),
   'workflow.run.completed': v.strictObject({ submissionId: nonEmpty, outcome: v.enum(['completed', 'approved', 'rejected', 'cancelled']) }),
+  'workflow.run.retried': v.strictObject({ submissionId: nonEmpty, stepId: nonEmpty }),
   'workflow.run.failed': v.strictObject({ submissionId: nonEmpty, outcome: nonEmpty }),
 }
 

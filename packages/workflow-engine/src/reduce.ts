@@ -50,6 +50,7 @@ type FailureCode = 'workflow.missing_step' | 'workflow.no_transition' | 'workflo
 interface RunFailure {
   readonly code: FailureCode
   readonly stepId: StepId
+  readonly retryable?: true
 }
 interface HistoryEntry {
   readonly stepId: StepId
@@ -94,9 +95,9 @@ function cancelWaits(tokens: readonly RunToken[]): Effect[] {
   return tokens.flatMap(token => token.status === 'waiting' && !token.join ? [{ kind: 'cancelTasks', tokenId: token.id }] : [])
 }
 
-function fail(state: RunState, code: FailureCode, stepId: StepId): Reduction {
-  const failure = { code, stepId }
-  return { state: { ...state, tokens: [], forks: [], failure }, effects: [...cancelWaits(state.tokens), { kind: 'failRun', ...failure }] }
+function fail(state: RunState, code: FailureCode, stepId: StepId, retryable = false): Reduction {
+  const failure: RunFailure = { code, stepId, ...(retryable && { retryable: true }) }
+  return { state: { ...state, tokens: [], forks: [], failure }, effects: [...cancelWaits(state.tokens), { kind: 'failRun', code, stepId }] }
 }
 
 function finish(state: RunState, outcome: RunOutcome): Reduction {
@@ -230,9 +231,18 @@ export function reduce(definition: WorkflowDefinition, state: RunState, input: R
   }
   const token = state.tokens.find(current => current.id === input.tokenId)
   if (!token || token.join) return { state, effects: [] }
-  if (input.kind === 'stepFailed') return fail(state, input.reason ?? 'workflow.step_failed', token.stepId)
+  if (input.kind === 'stepFailed') {
+    const retryable = input.reason === undefined && token.status === 'active' && state.tokens.length === 1 && state.forks.length === 0
+      && state.entries < maxWorkflowEntries
+    return fail(state, input.reason ?? 'workflow.step_failed', token.stepId, retryable)
+  }
   if ('fork' in input.result) return fork(definition, state, token, input.result.fork.branches, env, input.actor)
   if ('join' in input.result) return join(definition, state, token, input.result.join, env, input.actor)
   return 'wait' in input.result ? enterWait(state, token, input.result.wait)
     : complete(definition, state, token, input.result.complete, env, input.actor)
+}
+
+export function retryFailedStep(definition: WorkflowDefinition, { failure, ...state }: RunState, now: string): Reduction | undefined {
+  if (!failure?.retryable || state.entries >= maxWorkflowEntries || state.tokens.length || state.forks.length) return
+  return enter(definition, state, failure.stepId, now)
 }

@@ -1,7 +1,7 @@
 import type { ResponseWorkflows } from '@wrongform/sdk'
 import { Badge, Button, Dialog, Field, Select, Skeleton } from '@wrongform/ui'
 import { useCallback, useRef, useState } from 'react'
-import { RequestError, useAction, useApi, useResource } from '../../api.js'
+import { RequestError, useAction, useApi, useCreationKey, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { WorkflowTimeline } from './workflow-timeline.js'
 
@@ -23,6 +23,9 @@ export function WorkflowRuns({ submissionId }: { readonly submissionId: string }
   const [cancelRun, setCancelRun] = useState<ResponseWorkflows['runs'][number]>()
   const [cancellationAccepted, setCancellationAccepted] = useState(false)
   const cancellation = useAction()
+  const retry = useAction()
+  const retryKey = useCreationKey()
+  const [retryAccepted, setRetryAccepted] = useState(false)
   const pendingRequest = useRef<{ workflow: string; key: string } | null>(null)
   const action = useAction()
   if (record.kind === 'loading') return <div role="status" aria-label={t('app.loading')}><Skeleton className="h-28 rounded-2xl" /></div>
@@ -54,6 +57,8 @@ export function WorkflowRuns({ submissionId }: { readonly submissionId: string }
       <Button type="submit" disabled={!selection || action.busy}>{t('workflows.startRun')}</Button>
     </form>}
     <RequestError error={action.error} />
+    <RequestError error={retry.error} />
+    {retryAccepted && <p role="status" className="text-sm text-(--wf-color-muted)">{t('workflows.retryAccepted')}</p>}
     {cancellationAccepted && <p role="status" className="text-sm text-(--wf-color-muted)">{t('workflows.cancelAccepted')}</p>}
     {started && <p role="status" className="text-sm text-(--wf-color-muted)">{t('workflows.runAccepted')}</p>}
     <div className="flex items-center justify-between gap-3">
@@ -69,6 +74,14 @@ export function WorkflowRuns({ submissionId }: { readonly submissionId: string }
         <div className="flex items-center gap-2">
           <Badge>{t(statusLabels[run.status])}</Badge>
           <WorkflowTimeline id={run.id} name={run.name} />
+          {run.retryable && <Button variant="secondary" disabled={retry.busy} onClick={() => {
+            setRetryAccepted(false)
+            void retry.run(async () => {
+              await client.retryWorkflowStep(run.id, retryKey(run.id, run.completedAt ?? run.id))
+              setRetryAccepted(true)
+              reload()
+            })
+          }}>{t('workflows.retryStep')}</Button>}
           {run.cancellable && <Button variant="ghost" onClick={() => setCancelRun(run)}>{t('workflows.cancelRun')}</Button>}
         </div>
       </li>)}

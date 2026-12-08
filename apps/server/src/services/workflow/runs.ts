@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { newId, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import {
-  responseWorkflowsSchema, workflowDefinitionSchema, workflowIdSchema, workflowNameSchema, workflowRunAcceptedSchema, workflowRunIdSchema, workflowRunStateSchema, workflowRunSummarySchema, workflowRunTimelineSchema,
+  responseWorkflowsSchema, retryFailedStep, workflowDefinitionSchema, workflowIdSchema, workflowNameSchema, workflowRunAcceptedSchema, workflowRunIdSchema, workflowRunStateSchema, workflowRunSummarySchema, workflowRunTimelineSchema,
 } from '@wrongform/workflow-engine'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -14,7 +14,7 @@ import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
 import { acceptWorkflowInput } from './dispatch.js'
 import { readWorkflowResponse } from './environment.js'
 import { canRunWorkflow } from './host.js'
-import { currentWorkflowRun } from './runtime.js'
+import { currentWorkflowRun, resultAlreadyQueued } from './runtime.js'
 import { startWorkflowRun } from './triggers.js'
 
 const path = '/api/v1/submissions/{id}/workflow-runs'
@@ -24,6 +24,8 @@ const idParameter = { in: 'path', name: 'id', required: true, schema: submission
 const noStore = { 'Cache-Control': 'no-store' }
 const publication = v.strictObject({ id: workflowIdSchema, name: workflowNameSchema, version: v.number().int().positive(),
   definition: workflowDefinitionSchema })
+const recovery = v.strictObject({ status: workflowRunSummarySchema.shape.status, submissionId: submissionIdSchema,
+  state: workflowRunStateSchema, definition: workflowDefinitionSchema })
 const runRow = workflowRunSummarySchema.extend({ startedAt: v.date(), completedAt: v.date().nullable() })
 
 async function readScopedResponse(tx: SqlExecutor, scope: FormScope, submissionId: string) {
@@ -58,6 +60,9 @@ export function createResponseWorkflowRoutes(kernel: TenantManagementKernel & Pi
         const { formId } = await readScopedResponse(tx, scope, submissionId)
         const rows = await tx.query(`
           SELECT r.id, w.id AS "workflowId", w.name, r.workflow_version AS version, r.status, r.started_at AS "startedAt", r.completed_at AS "completedAt",
+            r.status = 'failed' AND COALESCE(r.state #>> '{failure,retryable}' = 'true', false)
+              AND NOT EXISTS (SELECT 1 FROM core.workflow_run_inputs i
+                WHERE i.tenant_id = r.tenant_id AND i.run_id = r.id AND i.input_key = 'cancel') AS retryable,
             r.status IN ('running','waiting') AND COALESCE((v.definition #>> '{settings,allowCancel}')::boolean, false)
               AND NOT EXISTS (SELECT 1 FROM core.workflow_run_inputs i
                 WHERE i.tenant_id = r.tenant_id AND i.run_id = r.id AND i.input_key = 'cancel') AS cancellable
@@ -122,6 +127,46 @@ export function createResponseWorkflowRoutes(kernel: TenantManagementKernel & Pi
       return jsonResponse(workflowRunTimelineSchema.parse(timeline), 200, noStore)
     },
   }, jsonBodyRoute({
+    path: `${runPath}/retry`, method: 'post', operationId: 'retryWorkflowStep', summary: 'Retry the failed step of a workflow run',
+    authentication: 'required', parameters: [runIdParameter, idempotencyKey],
+    body: v.strictObject({}), maxBodyBytes: 16,
+    responses: { 202: { description: 'Step retry accepted', schema: workflowRunAcceptedSchema } },
+  }, async ({ request, params }) => {
+    const runId = workflowRunIdSchema.parse(params.id)
+    const accepted = await withScope(async (tx, scope) => {
+      const { tenantId, actor, now } = scope
+      const [reference] = await tx.query(`SELECT submission_id AS "submissionId" FROM core.workflow_runs
+        WHERE tenant_id = $1 AND id = $2`, [tenantId, runId])
+      if (typeof reference?.submissionId !== 'string') throw new WfError('workflow.run.not_found', 'The workflow run was not found')
+      const submissionId = reference.submissionId
+      await readScopedResponse(tx, scope, submissionId)
+      return replayCreation(tx, { tenantId, actorId: actor.id, operation: 'workflow.run.retry' },
+        request.headers.get('idempotency-key'), [runId], workflowRunAcceptedSchema, async () => {
+          const [row] = await tx.query(`SELECT r.status, r.submission_id AS "submissionId", r.state, v.definition
+            FROM core.workflow_runs r JOIN core.workflow_versions v
+              ON v.tenant_id = r.tenant_id AND v.workflow_id = r.workflow_id AND v.version = r.workflow_version
+            WHERE r.tenant_id = $1 AND r.id = $2 FOR UPDATE OF r`, [tenantId, runId])
+          if (!row) throw new WfError('workflow.run.not_found', 'The workflow run was not found')
+          const { state, definition, status } = recovery.parse(row)
+          const runScope = { tenantId, runId }
+          const resume = status === 'failed' && canRunWorkflow(definition) ? retryFailedStep(definition, state, now.toISOString()) : undefined
+          const next = resume?.effects[0]
+          if (!resume || next?.kind !== 'enterStep' || await resultAlreadyQueued(tx, runScope, 'cancel')) {
+            throw new WfError('conflict.workflow_retry_unavailable', 'This workflow step is not available for retry')
+          }
+          request.signal.throwIfAborted()
+          await tx.query(`UPDATE core.workflow_run_inputs SET processed_at = statement_timestamp()
+            WHERE tenant_id = $1 AND run_id = $2 AND processed_at IS NULL`, [tenantId, runId])
+          await tx.query(`UPDATE core.workflow_runs SET status = 'running', state = $3::jsonb, completed_at = NULL
+            WHERE tenant_id = $1 AND id = $2`, [tenantId, runId, { ...workflowRunStateSchema.parse(resume.state) }])
+          const subject = { type: 'workflow_run', id: runId }
+          await tx.emit('core.workflow.step_requested', { tokenId: next.tokenId, stepId: next.stepId }, { subject })
+          await tx.emit('workflow.run.retried', { submissionId, stepId: next.stepId }, { subject })
+          return { id: runId }
+        })
+    })
+    return jsonResponse(accepted, 202, noStore)
+  }), jsonBodyRoute({
     path: `${runPath}/cancel`, method: 'post', operationId: 'cancelWorkflowRun',
     summary: 'Cancel an active workflow run', authentication: 'required',
     parameters: [runIdParameter],
