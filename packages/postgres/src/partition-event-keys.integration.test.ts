@@ -1,0 +1,66 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import type { SqlExecutor } from '@wrongform/kernel'
+import { expect, test } from 'vitest'
+import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { runInstallationCli } from './installation-cli-test-fixture.js'
+import { withTestDatabase } from './test-database.js'
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills legacy event identities while mirroring new event writes transactionally', { timeout: 25_000 }, async () => {
+  await withTestDatabase(async ({ pool, url }) => {
+    await runCoreMigrations(pool)
+    const { database, tenantId, formId } = await seedRealtimeForm(pool, Buffer.alloc(32, 219))
+    const versionId = newId('fv')
+    const submissionId = newId('sub')
+    await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+      VALUES ($1,$2,$3,1,$4::jsonb,'fixture','{}',0,'test')`, [versionId, tenantId, formId, emptySchema('en')])
+    await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, values, meta)
+      VALUES ($1,$2,$3,$4,1,'{}','{}')`, [submissionId, tenantId, formId, versionId])
+    const create = (tx: SqlExecutor, id: string) => tx.query(`
+      INSERT INTO core.submission_events (id, tenant_id, submission_id, type, actor)
+      VALUES ($1,$2,$3,'fixture.created','{"type":"system","id":null}')
+    `, [id, tenantId, submissionId])
+    const legacy = newId('evt')
+    const live = newId('evt')
+    const aborted = newId('evt')
+    await database.withPlatform('migrations', async tx => {
+      await tx.query('ALTER TABLE core.submission_events DISABLE TRIGGER submission_event_identity')
+      await create(tx, legacy)
+      await tx.query('ALTER TABLE core.submission_events ENABLE TRIGGER submission_event_identity')
+    })
+    await database.withTenant(tenantId, tx => create(tx, live))
+    await expect(database.withTenant(tenantId, async tx => {
+      await create(tx, aborted)
+      throw new Error('Cancel the event')
+    })).rejects.toThrow('Cancel the event')
+    const keys = () => pool.query('SELECT id FROM core.submission_event_keys WHERE tenant_id = $1 ORDER BY id', [tenantId])
+    expect(await keys()).toEqual([{ id: live }])
+    await expect(database.withTenant(tenantId, tx => tx.query('SELECT id FROM core.submission_event_keys WHERE tenant_id = $1', [tenantId])))
+      .rejects.toMatchObject({ code: '42501' })
+    const directory = await mkdtemp(join(tmpdir(), 'wf-partition-event-keys-'))
+    try {
+      const file = join(directory, 'connection')
+      await writeFile(file, url, { mode: 0o600 })
+      const command = (...options: string[]) => runInstallationCli(['partitions', 'backfill-event-keys', '--database-url-file', file, ...options])
+      const [first, second] = [legacy, live].sort()
+      const result = await command('--limit', '1')
+      expect(result.code, result.stderr).toBe(0)
+      expect(JSON.parse(result.stdout)).toEqual({ inspected: 1, inserted: first === legacy ? 1 : 0, next: first })
+      const continued = await command('--after', first ?? expect.unreachable('Expected fixture event ID'))
+      expect(continued.code, continued.stderr).toBe(0)
+      expect(JSON.parse(continued.stdout)).toEqual({ inspected: 1, inserted: second === legacy ? 1 : 0, next: null })
+      const repeated = await command()
+      expect(JSON.parse(repeated.stdout)).toEqual({ inspected: 2, inserted: 0, next: null })
+      const location = await pool.query(`
+        SELECT e.id FROM core.submission_events e JOIN core.submission_event_keys k
+          ON k.tenant_id = e.tenant_id AND k.id = e.id AND k.created_at = e.created_at
+        WHERE e.tenant_id = $1 ORDER BY e.id
+      `, [tenantId])
+      expect(location).toEqual([{ id: first }, { id: second }])
+      await database.withPlatform('migrations', tx => tx.query('DELETE FROM core.submission_events WHERE tenant_id = $1 AND id = $2', [tenantId, live]))
+      expect(await keys()).toEqual([{ id: legacy }])
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+})

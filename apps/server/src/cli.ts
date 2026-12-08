@@ -14,6 +14,7 @@ import { createBackup } from './cli/backup/create.js'
 import { normalizeBackupConnection } from './cli/backup/postgres.js'
 import { restoreBackup } from './cli/backup/restore.js'
 import { verifyBackup } from './cli/backup/verify.js'
+import { backfillPartitionEventKeys, partitionEventCursor } from './cli/partition-event-keys.js'
 import { inspectPartitionTargets } from './cli/partition-inspect.js'
 import { rotateResponseKey } from './cli/response-key-rotation.js'
 import { firstPartyCorePackages } from './core-packages.js'
@@ -30,6 +31,10 @@ const maxPasswordBytes = 4 * 1_024 + 2
 const connectionOptions = v.object({ 'database-url-file': v.string().min(1) })
 const backupCreateOptions = connectionOptions.extend({ output: v.string().min(1) })
 const backupRestoreOptions = connectionOptions.extend({ input: v.string().min(1) })
+const partitionEventOptions = connectionOptions.extend({
+  limit: v.string().regex(/^[1-9][0-9]{0,2}$/u).transform(Number).refine(limit => limit <= 500).exactOptional(),
+  after: partitionEventCursor.exactOptional(),
+})
 const auditExportOptions = connectionOptions.extend({ tenant: v.union([tenantIdSchema, v.literal('platform')]) })
 const responseEncryptionOptions = v.object({ 'config-file': v.string().min(1), tenant: tenantIdSchema })
 const responseRotationOptions = responseEncryptionOptions.extend({
@@ -205,8 +210,8 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       }, error => installationFailure('Could not apply database migrations', error))
       stdout.write(`${JSON.stringify(result)}\n`)
     })
-  cli.command('partitions').describe('Inspect large-table partition preparation')
-    .addCommand('inspect')
+  const partitions = cli.command('partitions').describe('Prepare large-table partitioning')
+  partitions.addCommand('inspect')
     .describe('Read table, foreign-key and unique-index information as JSON')
     .option(connectionFlag, connectionDescription, { required: true })
     .action(async ({ options }) => {
@@ -214,6 +219,20 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       if (!parsed.success) throw new CLIError('A database URL file is required', 'INVALID_OPTIONS')
       const result = await withDatabase(driver, parsed.data['database-url-file'], inspectPartitionTargets,
         error => installationFailure('Could not inspect partition targets', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('backfill-event-keys')
+    .describe('Populate one bounded batch of legacy submission event identities')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .option('--limit <count>', 'Maximum events to inspect, 1–500 (default 100)')
+    .option('--after <id>', 'Resume after the event ID returned as next')
+    .action(async ({ options }) => {
+      const parsed = partitionEventOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('A database URL file and a valid optional batch and cursor are required', 'INVALID_OPTIONS')
+      const { 'database-url-file': file, limit = 100, after } = parsed.data
+      const result = await withDatabase(driver, file,
+        pool => platformDatabase(pool).withPlatform('migrations', tx => backfillPartitionEventKeys(tx, limit, after)),
+        error => installationFailure('Could not backfill submission event keys', error))
       stdout.write(JSON.stringify(result) + '\n')
     })
   cli.command('plugins').describe('Inspect the plugin installation inventory')

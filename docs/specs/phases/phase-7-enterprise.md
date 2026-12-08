@@ -1132,6 +1132,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: bölüm bakım işi, worker başlangıcı ve PostgreSQL testi
 - Kabul kriterleri: Yalnız desteklenen, zaten bölümlenmiş tabloda mevcut ve üç sonraki UTC ayı tamamlanır. Sıradan tablolar kalır. Yeniden çalıştırma ve eşzamanlı iş aynı aralığı tekrar oluşturmaz. Yeni bölümlere doğrudan uygulama rolüyle erişilemez. Kilitli veya beklenmeyen bölüm düzeni mevcut tabloyu değiştirmez.
 
+### P7-T11c — Yanıt olayının bölümden bağımsız kimliğini hazırla
+- [ ] Durum
+- Bağımlılık: P7-T11a
+- Referans: §2.7, 03 §12, ADR 0923
+- Dosyalar: çekirdek migration, Drizzle modeli, kurulum bakım komutu ve PostgreSQL testi
+- Kabul kriterleri: Yanıt olayı kimliği kuruluş ve zaman bilgisiyle yine tekil kalır. Canlı ekleme ve kaldırma aynı işlemde kimlik dizinini günceller. Eski kayıtlar kesilebilir ve tekrar çalışabilir küçük gruplarla hazırlanır. Uygulama rolü dizini doğrudan yazamaz.
+
 ### P7-T12 — Read replica
 - [ ] Durum
 - Bağımlılık: P7-T11
