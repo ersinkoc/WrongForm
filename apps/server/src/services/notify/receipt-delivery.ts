@@ -11,6 +11,7 @@ import { createSubmissionTrackingToken } from '../submissions/submission-edit-to
 import type { FormEmailSender } from './form-email-delivery.js'
 import type { createFormEmailRenderer } from './form-email.js'
 import { loadSubmissionNotification, notificationAnswers } from './notification-source.js'
+import { createProtectedReceiptContact } from './protected-receipt-contact.js'
 import { receiptRecipient } from './receipt-recipient.js'
 
 const pdfRequest = v.strictObject({ documentId: responseDocumentIdSchema })
@@ -54,13 +55,15 @@ async function loadReceiptPdf(storage: UploadStorageSelection, { transaction, si
   }
 }
 
-export function registerSubmissionReceiptDelivery({ consumers, send, render, storage, tracking }: {
+export function registerSubmissionReceiptDelivery({ consumers, send, render, storage, tracking, masterKey = tracking?.masterKey }: {
   readonly consumers: EventConsumers
   readonly send: FormEmailSender
   readonly render: Awaited<ReturnType<typeof createFormEmailRenderer>>
   readonly storage?: UploadStorageSelection
+  readonly masterKey?: Uint8Array
   readonly tracking?: { readonly masterKey: Uint8Array; readonly publicUrl: string }
 }) {
+  const receiptContact = masterKey && createProtectedReceiptContact(masterKey)
   const trackingTokenFor = tracking && createSubmissionTrackingToken(tracking.masterKey)
   const trackingOrigin = tracking && new URL(tracking.publicUrl)
 
@@ -88,7 +91,12 @@ export function registerSubmissionReceiptDelivery({ consumers, send, render, sto
     const stored = await loadSubmissionNotification(transaction, tenantId, submissionId, input)
     if (!stored) return
     const { schema, values, brand } = stored
-    const recipient = receiptRecipient(schema, values, stored.respondentEmail, stored.verifiedEmail)
+    let recipient = receiptRecipient(schema, values, stored.respondentEmail, stored.verifiedEmail)
+    const emailKey = recipient?.settings.emailKey
+    if (!recipient?.address && emailKey !== undefined && values[emailKey] === '[encrypted]') {
+      const address = await receiptContact?.read(transaction, tenantId, submissionId)
+      if (address) recipient = receiptRecipient(schema, { ...values, [emailKey]: address }, stored.respondentEmail, stored.verifiedEmail)
+    }
     if (!recipient) return
     const subject = { type: 'submission', id: submissionId }
     if (!recipient.address) {

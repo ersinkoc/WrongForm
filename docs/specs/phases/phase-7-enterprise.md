@@ -379,6 +379,13 @@ core.legal_holds (
 - Dosyalar: iş akışı görev tamamlama, yanıt düzenleme ve PostgreSQL testi
 - Kabul kriterleri: Atanmış üye geçerli revizyon ve hassas okuma izniyle görevde izin verilen alanları düzenler. Yeni değer aynı işlemde şifreli saklanır. Adım girdisi ve zaman çizelgesi açık hassas değer taşımaz.
 
+### P7-T06m — Gönderimin kanca ve olay projeksiyonunu koru
+- [x] Durum
+- Bağımlılık: P7-T06c
+- Referans: §2.3, 06 SDK, 07 API, ADR 0829
+- Dosyalar: gönderim yazıcısı, SDK kanca ve olay sözleşmesi, PostgreSQL testi
+- Kabul kriterleri: Hassas alanın içeriği `submission.beforeSave` ve `submission.created` içinde görünmez. Kancanın izin verilen metadata güncellemeleri ve dosya bağlama denetimi sürer. Açık alan ve tekrar yapısı korunur.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06

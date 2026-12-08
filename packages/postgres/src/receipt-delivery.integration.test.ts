@@ -54,7 +54,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends one receipt from
         `https://forms.example.test/api/v1/submissions/${id}/notifications`, { headers: { cookie } },
       ))
       const notify = { send: vi.fn<NonNullable<WrongformKernelOptions['platformNotify']>['send']>(async () => ({ providerId: 'fixture' })) }
-      const consumer = registerSubmissionReceiptDelivery({ consumers, render: await createFormEmailRenderer(),
+      const consumer = registerSubmissionReceiptDelivery({ consumers, masterKey, render: await createFormEmailRenderer(),
         send: async (_, message) => { await notify.send(message) } })
       const processor = new EventProcessor(outbox ?? expect.unreachable('Expected an outbox'), consumers)
       const write = createSubmissionWriter(kernel, masterKey)
@@ -82,6 +82,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends one receipt from
       const firstVersion = await publish(1, true)
       const firstEvent = await submit(firstVersion, 'verified@example.test', 'VERIFIED@example.test')
       const secondEvent = await submit(firstVersion, 'alternate@example.test', 'verified@example.test')
+      expect(JSON.stringify(firstEvent.event)).not.toContain('verified@example.test')
+      expect(JSON.stringify(secondEvent.event)).not.toContain('alternate@example.test')
+      await pool.query(`UPDATE core.submissions SET "values" = jsonb_set("values", '{output_email}', '"changed@example.test"', true)
+        WHERE tenant_id = $1 AND id = $2`, [tenantId, secondEvent.id])
       const secondVersion = await publish(2, false)
       const disabledEvent = await submit(secondVersion, 'disabled@example.test')
       expect(await (await notifications(firstEvent.id)).json()).toEqual({ receipt: 'queued', team: [] })
@@ -93,6 +97,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends one receipt from
       expect(await (await notifications(secondEvent.id)).json()).toEqual({ receipt: 'sent', team: [] })
       expect(await (await notifications(disabledEvent.id)).json()).toEqual({ receipt: null, team: [] })
       expect(notify.send).toHaveBeenCalledTimes(2)
+      await expect(pool.query(`SELECT subject_id FROM core.audit_log WHERE tenant_id = $1
+        AND action = 'submission.sensitive_read' ORDER BY seq`, [tenantId])).resolves.toEqual([
+        { subject_id: firstEvent.id }, { subject_id: secondEvent.id },
+      ])
       const first = notify.send.mock.calls[0]?.[0]
       const second = notify.send.mock.calls[1]?.[0]
       expect(first).toMatchObject({ to: 'verified@example.test', locale: 'tr', template: 'form-receipt',
@@ -103,6 +111,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends one receipt from
       expect(first?.content?.text).not.toContain('Gizli yanıt')
       expect(second).toMatchObject({ to: 'alternate@example.test', locale: 'tr' })
       expect(second?.content?.text).not.toContain('Teslim edilebilir not')
+      await pool.query('UPDATE core.submissions SET anonymized_at = statement_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, secondEvent.id])
+      await expect(pool.query('SELECT receipt_recipient, receipt_recipient_key_version FROM core.submissions WHERE tenant_id = $1 AND id = $2',
+        [tenantId, secondEvent.id])).resolves.toEqual([{ receipt_recipient: null, receipt_recipient_key_version: null }])
       expect(await pool.query('SELECT event_id FROM core.event_consumptions WHERE tenant_id = $1 AND consumer = $2', [tenantId, consumer.id]))
         .toHaveLength(3)
     } finally { await kernel.stop() }

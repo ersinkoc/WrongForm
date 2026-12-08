@@ -408,7 +408,7 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 
 `ctx.audit.captureCoreEvents()` setup sırasında çekirdek kataloğu için kalıcı denetim tüketicisi kaydeder. Tenant eklenti etkinliğinden bağımsız çalışır ve eklentinin kendi tanımladığı olayları almaz. Kernel yalnız zarf üstverisini yazar. Cephe eklentiye olay yükü, SQL veya ayrı yazım yetkisi açmaz.
 
-`submission.created` payload'ı değerleri içerir; `sensitive` alanlar Faz 7'den itibaren payload'da `"[encrypted]"` olarak yer alır.
+`submission.created` payload'ı değerleri içerir; `sensitive` alanlar Faz 7'den itibaren payload'da `"[encrypted]"` olarak yer alır. `submission.beforeSave` kancasının `submission.values` alanı da aynı güvenli projeksiyonu kullanır. Kanca açık alanları, koruma işaretlerini ve tekrar sırasını görür.
 
 ## 7. Sunucu bağlamı (`defineServer`)
 

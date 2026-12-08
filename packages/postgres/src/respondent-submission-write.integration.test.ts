@@ -14,13 +14,17 @@ runInPostgres('commits only one response per verified address and binds the acce
     const { database, tenantId, formId } = await seedRealtimeForm(pool, masterKey)
     const base = emptySchema('en')
     const field = newId('nd')
+    const category = newId('nd')
     const versionId = newId('fv')
     const schema = {
       ...base,
       settings: { ...base.settings, limits: { onePer: 'verifiedEmail', maxSubmissions: 4 } },
-      pages: base.pages.map(page => ({ ...page, children: [field] })),
-      nodes: { [field]: { id: field, kind: 'field', type: 'core-fields/file', key: 'attachment', props: { maxSizeMb: 1, maxFiles: 1, accept: ['.txt'] },
-        typeVersion: 1, layout: { span: 12 } } },
+      pages: base.pages.map(page => ({ ...page, children: [field, category] })),
+      nodes: {
+        [field]: { id: field, kind: 'field', type: 'core-fields/file', key: 'attachment', props: { maxSizeMb: 1, maxFiles: 1, accept: ['.txt'] },
+          typeVersion: 1, layout: { span: 12 }, sensitive: true },
+        [category]: { id: category, kind: 'field', type: 'core-fields/text', key: 'category', props: {}, typeVersion: 1, layout: { span: 12 } },
+      },
     }
     await pool.query(`
       INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
@@ -61,9 +65,13 @@ runInPostgres('commits only one response per verified address and binds the acce
     const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
     try {
       const hooks = new HookPipeline(() => new Set(['fixture-policy']), { warn() {}, error() {} })
-      hooks.on({ id: 'fixture-policy', trust: 'core' }, 'submission.beforeSave', ({ submission }) => ({
-        submission: { ...submission, tags: ['review'], meta: { source: 'web', locale: 'en', durationMs: 2000, extra: { received: true } } },
-      }))
+      hooks.on({ id: 'fixture-policy', trust: 'core' }, 'submission.beforeSave', ({ submission }) => {
+        const values = JSON.stringify(submission.values)
+        expect(values).not.toContain(validThird.fileId)
+        expect(values).not.toContain(attachment.fileId)
+        if (values.includes('category')) expect(submission.values).toEqual({ attachment: '[encrypted]', category: 'Ordinary label' })
+        return { submission: { ...submission, tags: ['review'], meta: { source: 'web', locale: 'en', durationMs: 2000, extra: { received: true } } } }
+      })
       const write = createSubmissionWriter({ ...kernel, hooks }, masterKey)
       const save = (respondent: typeof first, values: Readonly<Record<string, unknown>>, rollback = false) => kernel.requests.run({
         requestId: 'req_fixture', actor: { kind: 'respondent', id: respondent.session.id }, tenantId, locale: 'en', now,
@@ -103,8 +111,11 @@ runInPostgres('commits only one response per verified address and binds the acce
       expect(await pool.query('SELECT used_count FROM core.access_links WHERE id = $1', [location.linkId])).toEqual([{ used_count: 1 }])
       expect(await pool.query('SELECT submission_id, type FROM core.submission_events')).toEqual([{ submission_id: row?.id, type: 'created' }])
       expect(await pool.query("SELECT payload->'subject'->>'id' AS id FROM core.outbox WHERE type = 'submission.created'")).toEqual([{ id: row?.id }])
-      const thirdSaved = await save(third, { attachment: [validThird] })
+      const thirdSaved = await save(third, { attachment: [validThird], category: 'Ordinary label' })
       expect(thirdSaved.number).toBe(2)
+      await expect(pool.query(`SELECT payload #> '{data,values}' AS values FROM core.outbox
+        WHERE tenant_id = $1 AND type = 'submission.created' AND payload #>> '{subject,id}' = $2`, [tenantId, thirdSaved.id]))
+        .resolves.toEqual([{ values: { attachment: '[encrypted]', category: 'Ordinary label' } }])
       expect(await pool.query('SELECT session_id FROM core.respondent_drafts WHERE tenant_id = $1 AND session_id = $2', [tenantId, third.session.id]))
         .toEqual([])
       expect(await pool.query('SELECT owner_type, owner_id, expires_at FROM core.files WHERE id = $1', [validThird.fileId]))

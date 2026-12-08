@@ -33,6 +33,8 @@ export const submissions = core.table('submissions', {
   revision: bigint('revision', { mode: 'bigint' }).notNull().default(1n),
   contentRevision: bigint('content_revision', { mode: 'bigint' }).notNull().default(1n),
   trackingTokenHash: text('tracking_token_hash'),
+  receiptRecipient: bytea('receipt_recipient'),
+  receiptRecipientKeyVersion: integer('receipt_recipient_key_version'),
 }, table => [
   check('submissions_id_check', sql`${table.id} ~ '^sub_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('submissions_number_check', sql`${table.number} BETWEEN 1 AND 9007199254740991`),
@@ -48,6 +50,9 @@ export const submissions = core.table('submissions', {
   check('submissions_edit_token_check', sql`(${table.editTokenHash} IS NULL) = (${table.editTokenExpiresAt} IS NULL)`),
   check('submissions_encryption_check', sql`(${table.encryptedValues} IS NULL) = (${table.keyVersion} IS NULL)
     AND (${table.keyVersion} IS NULL OR ${table.keyVersion} > 0)`),
+  check('submissions_receipt_recipient_check', sql`(${table.receiptRecipient} IS NULL) = (${table.receiptRecipientKeyVersion} IS NULL)
+    AND (${table.receiptRecipientKeyVersion} IS NULL OR ${table.receiptRecipientKeyVersion} > 0)
+    AND (${table.anonymizedAt} IS NULL OR ${table.receiptRecipient} IS NULL)`),
   unique('submissions_form_id_number_key').on(table.formId, table.number),
   unique('submissions_tenant_id_id_key').on(table.tenantId, table.id),
   unique('submissions_edit_token_hash_key').on(table.editTokenHash),
