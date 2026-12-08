@@ -1938,6 +1938,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Yalnız birincilde etkin eklenti özel hedef olayını işler. Eldeki işlem kilidi eklenti kapatmayı işleyici bitene kadar bekletir. İçerik ve tüketim kaydı hedefte, olay denetimi birincilde olur. Birincil yazıdan sonraki hedef geri alımı aynı olay için ikinci denetim satırı üretmez.
 - PostgreSQL provasında eklentiyi kapatan işlem birincil iznin kilidi açılana kadar bekledi. Hedef geri alındıktan sonraki tekrar birincil denetim zincirine ikinci kayıt eklemedi. `pnpm verify --maxWorkers=2` 2.894 testle geçti.
 
+### P7-T13ac — Form üstverisi güncellemesini atanmış veritabanında yap
+- [x] Durum
+- Bağımlılık: P7-T13w, P7-T13y
+- Referans: §2.7, `01 §3`, `07 §4.4`, ADR 1000
+- Dosyalar: çekirdek içerik yönlendirmesi, form kapsamı ve üstveri ucu, PostgreSQL HTTP sınaması
+- Kabul kriterleri: Güncelleme mevcut yetkileri korur ve yalnız atanmış formu günceller. Ortak kuruluş aynı işlemi birincilde yapar. Hedef kapalıysa 503, başka kuruluş ise 404 ve eski ETag varsa 409 döner. İki eşzamanlı aynı ETag isteğinden yalnız biri yazar. Birincildeki özel kuruluşun kaynak kopyası korunur.
+- İki PostgreSQL veritabanındaki HTTP provasında eşzamanlı güncellemelerden biri başarılı oldu ve diğeri `409` döndü. Birincilde arşivlenen çalışma alanı, yanlış kuruluş ve geçersiz hedef reddedildi. Ortak form sınaması ve `pnpm verify --maxWorkers=2` ile 2.895 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

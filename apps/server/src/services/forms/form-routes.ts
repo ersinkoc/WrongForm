@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { can, WfError } from '@wrongform/kernel'
-import type { TenantContentReader, WrongformKernel } from '@wrongform/kernel'
+import type { SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import {
   createFormSchema, duplicateFormSchema, formIdSchema, formListRecordSchema, formMetadataSchema, formStatusSchema, formsPageSchema, formWorkspaceOptionSchema,
   formWorkspaceOptionsSchema, readableFormWorkspaceSchema, readableFormWorkspacesSchema, updateFormSchema,
@@ -36,9 +36,9 @@ const noStore = { 'Cache-Control': 'no-store' }
 
 type FormKernel = TenantManagementKernel & Pick<WrongformKernel, 'hooks' | 'registries' | 'enabledTenantPlugins'>
 
-export function createFormRoutes(kernel: FormKernel, reader?: Pick<TenantContentReader, 'read'>): readonly HttpRoute[] {
+export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
-  const read = withFormReadScope(kernel, reader)
+  const read = withFormReadScope(kernel, router)
   return [{
     path: collectionPath, method: 'get', operationId: 'listForms', summary: 'List readable forms',
     authentication: 'required', parameters: filters, responses: { 200: { description: 'Forms page', schema: formsPageSchema } },
@@ -184,10 +184,19 @@ export function createFormRoutes(kernel: FormKernel, reader?: Pick<TenantContent
   }, async ({ request, params }, input) => {
     if (Object.keys(input).length === 0) throw new WfError('validation.failed', 'Choose at least one form field to update')
     const id = formIdSchema.parse(params.id)
-    const form = await withScope(async (tx, scope) => {
-      const current = await loadForm(tx, scope, id, 'forms:edit', true)
-      checkRevision(request, formTag(current))
-      return updateForm(tx, scope, current, input)
+    const form = await withScope((primary, scope) => {
+      const update = async (tx: SqlExecutor) => {
+        const current = await loadForm(tx, scope, id, 'forms:edit', true)
+        checkRevision(request, formTag(current))
+        if (tx !== primary) {
+          await requireFormWorkspace(primary, scope, 'forms:edit', current.workspaceId)
+          if (input.workspaceId && input.workspaceId !== current.workspaceId) {
+            await requireFormWorkspace(primary, scope, 'forms:edit', input.workspaceId)
+          }
+        }
+        return updateForm(tx, scope, current, input)
+      }
+      return router ? router.write(scope.tenantId, primary, update) : update(primary)
     })
     return jsonResponse(form, 200, { ...noStore, ETag: formTag(form) })
   }), {

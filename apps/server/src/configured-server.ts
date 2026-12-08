@@ -6,7 +6,7 @@ import {
 } from '@wrongform/kernel'
 import type {
   ClamAvScan, CronScheduleClock, DatabasePool, DatabasePools, FormProofFactory, FormSubmissionGuard, HookLogger, InspectableJobQueue, MigrationResult, PluginJobQueue, SubscribeOutbox,
-  TenantContentReader, TransactionalJobQueue, WorkerJobQueue, WrongformConfig, WrongformKernel, WrongformKernelOptions,
+  TenantContentRouter, TransactionalJobQueue, WorkerJobQueue, WrongformConfig, WrongformKernel, WrongformKernelOptions,
 } from '@wrongform/kernel'
 import { createAuditRoute, createAuditVerificationRoute } from './api/audit.js'
 import { createAuditChecksRoute, startNightlyAuditWorker } from './services/audit/nightly.js'
@@ -222,7 +222,7 @@ export interface ConfiguredServerOptions {
   readonly config: unknown
   readonly directory: string
   readonly database: DatabasePools
-  readonly tenantContent?: TenantContentReader
+  readonly tenantContent?: TenantContentRouter
   readonly installationPool: DatabasePool
   readonly queue: ConfiguredQueue
   readonly subscribe: SubscribeOutbox

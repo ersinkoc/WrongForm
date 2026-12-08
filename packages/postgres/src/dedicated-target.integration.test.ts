@@ -369,7 +369,8 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
   }
   await source.query("INSERT INTO core.users (id,email,name) VALUES ($1,'routed-form-reader@example.test','Route reader')", [actor])
   await source.query(`INSERT INTO core.roles (id,tenant_id,key,name,permissions) VALUES
-    ($2,$1,'route-reader','Route reader',ARRAY['forms:read']),($4,$3,'route-reader','Route reader',ARRAY['forms:read'])`, [tenant, role, shared, sharedRole])
+    ($2,$1,'route-reader','Route reader',ARRAY['forms:read','forms:edit']),
+    ($4,$3,'route-reader','Route reader',ARRAY['forms:read','forms:edit'])`, [tenant, role, shared, sharedRole])
   await source.query(`INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES
     ($2,$1,$3,$4,'active'),($6,$5,$3,$7,'active')`, [tenant, newId('mem'), actor, role, shared, newId('mem'), sharedRole])
   await insertForm(source, tenant, workspace, form, 'Routing fixture source')
@@ -409,8 +410,17 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     })
     const app = application(reader)
     const get = (path: string, session = cookie, server = app) => server.fetch(new Request('https://wrongform.example.test' + path, { headers: { cookie: session } }))
+    const changeTitle = (path: string, title: string, etag: string, session = cookie, server = app) => {
+      const csrf = session.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+      return server.fetch(new Request('https://wrongform.example.test' + path, {
+        method: 'PATCH', headers: { cookie: session, 'x-wf-csrf': csrf, 'If-Match': etag, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title }),
+      }))
+    }
     const path = '/api/v1/forms/' + form
-    expect(await (await get(path)).json()).toMatchObject({ title: 'Routing fixture source' })
+    const primaryRecord = await get(path)
+    const sourceTag = primaryRecord.headers.get('etag') ?? expect.unreachable('Expected a source form revision')
+    expect(await primaryRecord.json()).toMatchObject({ title: 'Routing fixture source' })
     expect(await (await get(path + '/draft')).json()).toMatchObject({ rev: 0 })
     expect(await (await get(path + '/versions')).json()).toEqual({ items: [], nextCursor: null })
 
@@ -420,6 +430,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(staged.status).toBe(503)
     expect(await staged.json()).toMatchObject({ code: 'db.tenant_target_unavailable' })
     expect((await get(path + '/draft')).status).toBe(503)
+    expect((await changeTitle(path, 'Unavailable target', sourceTag)).status).toBe(503)
     await target.query("UPDATE core.tenants SET status = 'active' WHERE id = $1", [tenant])
     expect(await (await get(path)).json()).toMatchObject({ title: 'Routing fixture dedicated' })
     expect(await (await get('/api/v1/forms?q=Routing%20fixture')).json()).toMatchObject({ items: [{ id: form, title: 'Routing fixture dedicated' }] })
@@ -439,9 +450,37 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect((await get(path, sharedCookie)).status).toBe(404)
     expect((await get(path + '/versions', sharedCookie)).status).toBe(404)
     expect((await get(path, cookie, application(missingTarget))).status).toBe(503)
+    const targetTag = (await get(path)).headers.get('etag') ?? expect.unreachable('Expected a target form revision')
+    expect((await changeTitle(path, 'Cross-tenant update', targetTag, sharedCookie)).status).toBe(404)
+    expect((await changeTitle(path, 'Unavailable target', targetTag, cookie, application(missingTarget))).status).toBe(503)
+    const writes = await Promise.all(['Dedicated edit one', 'Dedicated edit two'].map(title => changeTitle(path, title, targetTag)))
+    expect(writes.map(response => response.status).sort()).toEqual([200, 409])
+    const written = writes.find(response => response.status === 200) ?? expect.unreachable('Expected a successful update')
+    const stale = writes.find(response => response.status === 409) ?? expect.unreachable('Expected a stale update')
+    expect(await stale.json()).toMatchObject({ code: 'conflict.stale' })
+    const [targetForm] = await target.query('SELECT title FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenant, form])
+    expect(['Dedicated edit one', 'Dedicated edit two']).toContain(targetForm?.title)
+    expect(await written.json()).toMatchObject({ title: targetForm?.title })
+    const updatedTag = written.headers.get('etag') ?? expect.unreachable('Expected the updated form revision')
+    expect(updatedTag).not.toBe(targetTag)
+    expect(await source.query('SELECT title FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenant, form]))
+      .toEqual([{ title: 'Routing fixture source' }])
+
+    const sharedPath = '/api/v1/forms/' + sharedForm
+    const sharedTag = (await get(sharedPath, sharedCookie)).headers.get('etag') ?? expect.unreachable('Expected a shared form revision')
+    const sharedEdit = await changeTitle(sharedPath, 'Edited on the primary', sharedTag, sharedCookie)
+    expect(sharedEdit.status).toBe(200)
+    expect(await source.query('SELECT title FROM core.forms WHERE tenant_id = $1 AND id = $2', [shared, sharedForm]))
+      .toEqual([{ title: 'Edited on the primary' }])
+    await source.query('UPDATE core.workspaces SET archived_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+    const archivedWorkspace = await changeTitle(path, 'Inactive workspace update', updatedTag)
+    expect(archivedWorkspace.status).toBe(404)
+    expect(await archivedWorkspace.json()).toMatchObject({ code: 'workspace.not_found' })
+    await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
     await source.query("UPDATE core.roles SET permissions = '{}' WHERE tenant_id = $1 AND id = $2", [tenant, role])
     expect((await get(path)).status).toBe(403)
     expect((await get(path + '/draft')).status).toBe(403)
+    expect((await changeTitle(path, 'Forbidden update', updatedTag)).status).toBe(403)
   } finally {
     await Promise.all([reader.close(), missingTarget.close(), kernel.stop()])
   }
@@ -1278,7 +1317,12 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       await installer.query("DELETE FROM core.tenant_creation_requests WHERE tenant_id = $1 AND key_hash = repeat('e',64)", [winner])
       expect((await verifyCopy()).stdout).toBe(verified.stdout)
       await installer.query("UPDATE core.tenants SET db_target = 'shared' WHERE id = $1 AND db_target = 'dedicated:tenant-a'", [separate])
-      await exerciseRoutedFormReads(primary, installer, dedicatedInstaller, winner, other, targets)
+      const concurrentPrimary = await createDatabasePools({ url, platformUrl, poolSize: 2 }, postgresDriver)
+      try {
+        await exerciseRoutedFormReads(concurrentPrimary, installer, dedicatedInstaller, winner, other, {
+          ...targets, 'tenant-a': { ...targets['tenant-a'], poolSize: 2 },
+        })
+      } finally { await concurrentPrimary.close() }
     } finally { await primary.close() }
   } finally {
     await Promise.all([installer.close(), dedicatedInstaller.close(), rm(directory, { recursive: true, force: true })])

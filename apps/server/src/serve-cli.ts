@@ -4,7 +4,7 @@ import { dirname, resolve } from 'node:path'
 import { stdout } from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { createDatabasePools, createJsonLogWriter, createTenantContentReader, loadWrongformConfig, opaqueTokenSchema, verifyDatabaseTarget, WfError } from '@wrongform/kernel'
-import type { DatabaseDriver, DatabasePools, SubscribeOutbox, TenantContentReader, WrongformConfig } from '@wrongform/kernel'
+import type { DatabaseDriver, DatabasePools, SubscribeOutbox, TenantContentRouter, WrongformConfig } from '@wrongform/kernel'
 import { startConfiguredServer } from './configured-server.js'
 import type { ConfiguredServerOptions } from './configured-server.js'
 import { firstPartyCorePackages } from './core-packages.js'
@@ -72,7 +72,7 @@ async function start(infrastructure: CliInfrastructure, installationUrl: string,
   const logWriter = createJsonLogWriter()
   const installationPool = infrastructure.driver({ url: installationUrl, max: 1 })
   let database: DatabasePools | undefined
-  let tenantContent: TenantContentReader | undefined
+  let tenantContent: TenantContentRouter | undefined
   let queue: ReturnType<CliInfrastructure['queue']>
   let subscribe: SubscribeOutbox
   const close = async () => {

@@ -9,12 +9,16 @@ export interface TenantContentReader {
   close(): Promise<void>
 }
 
+export interface TenantContentRouter extends TenantContentReader {
+  write<Value>(tenantId: string, authority: SqlExecutor, run: (sql: SqlExecutor) => Promise<Value>): Promise<Value>
+}
+
 function unavailable(cause?: unknown): WfError {
   return new WfError('db.tenant_target_unavailable', 'The organization’s database is temporarily unavailable', undefined, cause)
 }
 
 export function createTenantContentReader(primary: DatabasePools, targets: WrongformConfig['databaseTargets'],
-  driver: DatabaseDriver): TenantContentReader {
+  driver: DatabaseDriver): TenantContentRouter {
   const opened = new Map<string, Promise<DatabasePools>>()
   let closed: Promise<void> | undefined
 
@@ -36,33 +40,38 @@ export function createTenantContentReader(primary: DatabasePools, targets: Wrong
     return pending
   }
 
+  async function access<Value>(operation: 'read' | 'write', tenantId: string, authority: SqlExecutor,
+    run: (sql: SqlExecutor) => Promise<Value>): Promise<Value> {
+    if (closed) throw unavailable()
+    if (!tenantIdSchema.safeParse(tenantId).success) throw new WfError('validation.tenant_id', 'Invalid tenant ID')
+    const lock = operation === 'write' ? ' FOR SHARE' : ''
+    const [tenant] = await authority.query(`SELECT db_target FROM core.tenants WHERE id = $1 AND status = 'active'${lock}`, [tenantId])
+    if (!tenant) throw new WfError('tenant.not_found', 'The tenant was not found')
+    if (tenant.db_target === 'shared') return run(authority)
+    if (typeof tenant.db_target !== 'string' || !tenant.db_target.startsWith(dedicatedPrefix)) throw unavailable()
+    const reference = tenant.db_target.slice(dedicatedPrefix.length)
+    let running = false
+    try {
+      const dedicated = await pool(reference)
+      await dedicated.withPlatform('tenancy', async sql => {
+        await requireDedicatedDatabaseOwnerTable(sql)
+        await requireDedicatedDatabaseOwner(sql, tenantId, reference)
+      })
+      return await dedicated.withTenant(tenantId, async sql => {
+        const [target] = await sql.query(`SELECT status FROM core.tenants WHERE id = $1${lock}`, [tenantId])
+        if (target?.status !== 'active') throw unavailable()
+        running = true
+        return run(sql)
+      }, operation === 'read' ? { snapshot: true } : undefined)
+    } catch (error) {
+      if (running || error instanceof WfError && error.code === 'db.tenant_target_unavailable') throw error
+      throw unavailable(error)
+    }
+  }
+
   return {
-    async read(tenantId, authority, run) {
-      if (closed) throw unavailable()
-      if (!tenantIdSchema.safeParse(tenantId).success) throw new WfError('validation.tenant_id', 'Invalid tenant ID')
-      const [tenant] = await authority.query("SELECT db_target FROM core.tenants WHERE id = $1 AND status = 'active'", [tenantId])
-      if (!tenant) throw new WfError('tenant.not_found', 'The tenant was not found')
-      if (tenant.db_target === 'shared') return run(authority)
-      if (typeof tenant.db_target !== 'string' || !tenant.db_target.startsWith(dedicatedPrefix)) throw unavailable()
-      const reference = tenant.db_target.slice(dedicatedPrefix.length)
-      let reading = false
-      try {
-        const dedicated = await pool(reference)
-        await dedicated.withPlatform('tenancy', async sql => {
-          await requireDedicatedDatabaseOwnerTable(sql)
-          await requireDedicatedDatabaseOwner(sql, tenantId, reference)
-        })
-        return await dedicated.withTenant(tenantId, async sql => {
-          const [target] = await sql.query('SELECT status FROM core.tenants WHERE id = $1', [tenantId])
-          if (target?.status !== 'active') throw unavailable()
-          reading = true
-          return run(sql)
-        }, { snapshot: true })
-      } catch (error) {
-        if (reading || error instanceof WfError && error.code === 'db.tenant_target_unavailable') throw error
-        throw unavailable(error)
-      }
-    },
+    read: (tenantId, authority, run) => access('read', tenantId, authority, run),
+    write: (tenantId, authority, run) => access('write', tenantId, authority, run),
     close() {
       return closed ??= (async () => {
         const results = await Promise.allSettled([...opened.values()].map(pending => pending.then(database => database.close(), () => undefined)))

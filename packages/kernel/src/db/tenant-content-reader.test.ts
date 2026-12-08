@@ -16,7 +16,7 @@ const authority = (dbTarget: string): SqlExecutor => ({ query: async () => [{ db
 function fixture(owner = tenant, status = 'active') {
   const close = vi.fn(async () => {})
   const closeInstaller = vi.fn(async () => {})
-  const sql: SqlExecutor = { query: async () => [{ status }] }
+  const sql = { query: vi.fn<SqlExecutor['query']>(async () => [{ status }]) }
   const snapshot = vi.fn()
   const database: DatabasePools = {
     withTenant: async (id, run, options) => {
@@ -54,6 +54,19 @@ test('coalesces target pool startup and checks each read in a tenant snapshot', 
   await Promise.all([router.close(), router.close()])
   expect(close).toHaveBeenCalledOnce()
   await expect(read()).rejects.toMatchObject({ code: 'db.tenant_target_unavailable' })
+})
+
+test('locks the two placement records and opens a writable tenant transaction', async () => {
+  const { database, sql, snapshot } = fixture()
+  const router = createTenantContentReader(database, undefined, driver)
+  const primary = { query: vi.fn<SqlExecutor['query']>(async () => [{ db_target: 'dedicated:tenant-a' }]) }
+  const update = vi.fn(async (tx: SqlExecutor) => tx === sql)
+  expect(await router.write(tenant, primary, update)).toBe(true)
+  expect(primary.query).toHaveBeenCalledWith(expect.stringContaining("status = 'active' FOR SHARE"), [tenant])
+  expect(sql.query).toHaveBeenCalledWith('SELECT status FROM core.tenants WHERE id = $1 FOR SHARE', [tenant])
+  expect(snapshot).toHaveBeenCalledWith(tenant, undefined)
+  expect(update).toHaveBeenCalledExactlyOnceWith(sql)
+  await router.close()
 })
 
 test.each([{ owner: other, status: 'active' }, { owner: tenant, status: 'suspended' }])(

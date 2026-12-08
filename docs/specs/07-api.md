@@ -429,6 +429,8 @@ Birincil iş görünümü platform ve kuruluş yönetimi teslimatlarını ve ort
 
 Form listesi, form üstverisi ve çalışma alanı ile tema seçenekleri birincildeki yetki denetiminden sonra kuruluşun atanmış veritabanından okunur. Özel veritabanının doğrulaması başarısız olursa istek `503 db.tenant_target_unavailable` döner. Bkz. [ADR 0993](../adr/0993-route-tenant-content-by-canonical-placement.md).
 
+`PATCH /api/v1/forms/:id` yetkiyi ve çalışma alanının etkinliğini birincilde, `If-Match` etiketini ve güncellenen başvuruları atanmış veritabanında denetler. Başarılı istek yeni ETag döndürür. Eski etiket `409 conflict.stale`, doğrulanamayan özel hedef `503 db.tenant_target_unavailable` döner. Bkz. [ADR 1000](../adr/1000-route-form-metadata-updates.md).
+
 `GET` taslak, işlem geçmişi, yayımlanmış sürüm listesi, sürüm ayrıntısı ve sürüm farkı aynı kuruluş atamasını kullanır. Çalışma alanı yetkisi her form için uygulanır. İşlem geçmişinde boşluk varsa tam taslağı yeniden istemek için `409 conflict.resync_required` döner. Bkz. [ADR 0995](../adr/0995-route-builder-history-reads.md).
 
 `GET /api/v1/forms/:id/comments` ilgili formun kök yorumlarını sayfalar. `parentId` verilirse yalnız o kökün yanıtları döner. `POST` `{ body, anchor?: { nodeId } | { pageId } | null }` veya `{ body, parentId }` alır. Metin kırpıldıktan sonra 1–8.000 karakterdir. Form erişimi ve `forms:comment` yetkisi birlikte denetlenir. Kökün bağlamı canlı taslakta bulunmalıdır. Yanıt kökün kayıtlı bağlamını alır. Oluşturma `Idempotency-Key` destekler.

@@ -100,6 +100,8 @@ HTTP süreci form okumalarında birincildeki kuruluş atamasını ve yetkiyi den
 
 Form düzenleyicisinin taslak, işlem geçmişi ve yayımlanmış sürüm okumaları da doğrulanmış hedefi kullanır. İşlem geçmişi ve güncel taslak revizyonu aynı hedef anlık görüntüsünden okunur. Bkz. [ADR 0995](../adr/0995-route-builder-history-reads.md).
 
+Form üstverisi güncellenirken birincil kuruluş ataması yazma bitene kadar kilitlenir. Çalışma alanının etkinliği birincilde doğrulanır. Özel veritabanındaki form ve ilgili çalışma alanı ile tema aynı kuruluş işleminde denetlenir. Bkz. [ADR 1000](../adr/1000-route-form-metadata-updates.md).
+
 Birincil outbox dağıtıcısı platform ve kuruluş yönetimi olaylarını, ortak atamalarda içerik olaylarını alır. Özel veritabanı dağıtıcısı yalnız doğrulanmış sahibinin içerik olaylarını alır. Abonelik izinleri birincilden okunur. Dağıtım işaretleri ve kuyruk kayıtları ilgili veritabanındaki aynı işlemde yazılır. Bkz. [ADR 0996](../adr/0996-scope-outbox-dispatch-by-storage.md).
 
 Otomatik olay tekrarları ve bekleyen teslimat işleri aynı veritabanı sahipliğini uygular. Hedef dışındaki eski kuyruk işi etki oluşturmadan kapanır. Bir veritabanının platform iş görünümü yalnız o veritabanının sahip olduğu ölü teslimatları gösterir ve zamanlar. Bkz. [ADR 0997](../adr/0997-keep-event-retries-on-the-owning-database.md).
