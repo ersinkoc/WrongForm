@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { patchSubmissionSchema, submissionEditContextSchema, submissionMetadataSchema } from '@wrongform/builder-core/query'
-import { formValuesSchema, WfError } from '@wrongform/kernel'
+import { WfError } from '@wrongform/kernel'
 import type { DatabasePools, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { maxRespondentSubmissionBytes, respondentDatasetSchema, respondentOptionsSchema } from '../../api/schemas/respondent.js'
@@ -12,7 +12,7 @@ import type { FormScope } from '../forms/form-access.js'
 import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
 import { correctionFields } from './corrections.js'
 import { prepareSubmissionEditOptions, resolveSubmissionEditOptions } from './edit-options.js'
-import { buildSubmissionEditContext, readManagedSubmissionEditScope, validateSubmissionEdit } from './edit-scope.js'
+import { buildSubmissionEditContext, protectSubmissionEdit, readManagedSubmissionEditScope, validateSubmissionEdit } from './edit-scope.js'
 import {
   submissionMetadataColumns, submissionTag, validateSubmissionAssignee, validateSubmissionStatus, versionedSubmissionMetadataRow, writeSubmissionChanges,
 } from './metadata.js'
@@ -70,10 +70,7 @@ export function createSubmissionMetadataRoute(kernel: Pick<WrongformKernel, 'eve
       if (prepared) {
         const latest = await readManagedSubmissionEditScope(tx, scope, { formId, workspaceId, id }, kernel, { ...access, audit: false })
         if (latest.stamp !== prepared.stamp) throw new WfError('conflict.stale', 'The response context has changed')
-        if (edit && latest.protectedStorage && protection) {
-          preparedEdit = { ...edit, storage: await protection.seal(tx, { tenantId: scope.tenantId, submissionId: id },
-            latest.respondent.form.schema, formValuesSchema.parse(edit.values)) }
-        }
+        if (edit) preparedEdit = await protectSubmissionEdit(tx, id, latest, edit, protection)
       }
       const changes: MetadataChange[] = []
       if (input.status !== undefined && input.status !== current.status) {

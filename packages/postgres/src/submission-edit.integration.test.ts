@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createOpaqueToken, createRateLimiter, digestOpaqueToken, createWrongformKernel, emptySchema, formValuesSchema, migrateSchema, newId, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
+import { createIdentitySessions, createOpaqueToken, createRateLimiter, digestOpaqueToken, createWrongformKernel, emptySchema, newId, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
 import { createHttpApp, createProtectedResponseValues, createRespondentEditRoutes, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute,
   identifyAccessLink, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
@@ -124,7 +124,7 @@ runInPostgres('revalidates edited values against their original publication and 
       expect(await (await read()).json()).toMatchObject({ status: 'in_review', versionId: oldVersion,
         values: { original: 'After', secret: 'private after', locked: 'Original lock' } })
       const [stored] = await pool.query('SELECT "values" FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, id])
-      expect(stored?.values).toEqual({ original: 'After', secret: 'private after', locked: 'Original lock' })
+      expect(stored?.values).toEqual({ original: 'After', locked: 'Original lock' })
       const events = await pool.query("SELECT data FROM core.submission_events WHERE tenant_id = $1 AND submission_id = $2 AND type = 'edited'", [tenantId, id])
       expect(events).toEqual([{ data: { changes: [{ key: 'original', from: 'Before', to: 'After' },
         { key: 'secret', from: '[REDACTED]', to: '[REDACTED]' }] } }])
@@ -192,19 +192,11 @@ runInPostgres('revalidates edited values against their original publication and 
       expect((await app.fetch(new Request(editPath))).status).toBe(401)
       expect((await save({ values: { original: 'Expired' } })).status).toBe(401)
       expect((await validate(remote)).status).toBe(401)
-      const sealed = await database.withTenant(tenantId, async tx => {
-        const [raw] = await tx.query(`
-          SELECT s.values, fv.schema FROM core.submissions s JOIN core.form_versions fv
-            ON fv.tenant_id = s.tenant_id AND fv.form_id = s.form_id AND fv.id = s.form_version_id
-          WHERE s.tenant_id = $1 AND s.id = $2
-        `, [tenantId, id])
-        const publication = migrateSchema(raw?.schema)
-        if (!publication.success) return expect.unreachable('Expected the original publication')
-        const storage = await protection.seal(tx, { tenantId, submissionId: id }, publication.data, formValuesSchema.parse(raw?.values))
-        await tx.query('UPDATE core.submissions SET values = $3::jsonb, encrypted_values = $4::bytea, key_version = $5 WHERE tenant_id = $1 AND id = $2',
-          [tenantId, id, storage.values, storage.encryptedValues, storage.keyVersion])
-        return storage
-      })
+      const persisted = () => pool.query('SELECT values, encrypted_values, key_version FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, id])
+      const [sealed] = await persisted()
+      if (!sealed) expect.unreachable('Expected the sealed response')
+      expect(sealed).toMatchObject({ values: { locked: 'Original lock' }, key_version: 1 })
+      expect(sealed.encrypted_values).toBeInstanceOf(Uint8Array)
       const sealedContext = await readContext()
       expect(sealedContext.status).toBe(200)
       expect(await sealedContext.json()).toMatchObject({ values: { secret: 'private respondent' } })
@@ -217,19 +209,19 @@ runInPostgres('revalidates edited values against their original publication and 
         body: JSON.stringify({ tags: ['sealed'] }),
       }))
       expect(tagged.status).toBe(200)
-      const persisted = () => pool.query('SELECT values, encrypted_values, key_version FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, id])
-      expect(await persisted()).toEqual([{ values: sealed.values, encrypted_values: sealed.encryptedValues, key_version: 1 }])
+      expect(await persisted()).toEqual([{ values: sealed.values, encrypted_values: sealed.encrypted_values, key_version: 1 }])
       await changeSensitivePermission(true)
       expect((await patch(tagged.headers.get('etag') ?? expect.unreachable('Expected metadata revision'), { secret: 'sealed edit' })).status).toBe(200)
       expect(await (await read()).json()).toMatchObject({ values: { secret: 'sealed edit' } })
       const [sealedEdit] = await persisted()
       expect(sealedEdit).toMatchObject({ values: sealed.values, key_version: 1 })
       expect(sealedEdit?.values).not.toHaveProperty('secret')
-      expect(sealedEdit?.encrypted_values).not.toEqual(sealed.encryptedValues)
+      expect(sealedEdit?.encrypted_values).not.toEqual(sealed.encrypted_values)
       const sensitiveReads = () => pool.query(`SELECT actor, data FROM core.audit_log WHERE tenant_id = $1 AND subject_id = $2
         AND action = 'submission.sensitive_read' AND actor->>'type' = 'respondent' ORDER BY seq`, [tenantId, id])
+      const earlierReads = await sensitiveReads()
       expect((await app.fetch(new Request(editPath))).status).toBe(401)
-      await expect(sensitiveReads()).resolves.toEqual([])
+      await expect(sensitiveReads()).resolves.toEqual(earlierReads)
       await pool.query(`UPDATE core.submissions SET edit_token_expires_at = now() + interval '1 hour' WHERE tenant_id = $1 AND id = $2`, [tenantId, id])
       expect((await app.fetch(new Request(publicEdit + createOpaqueToken()))).status).toBe(401)
       const protectedEdit = await app.fetch(new Request(editPath))
@@ -242,7 +234,7 @@ runInPostgres('revalidates edited values against their original publication and 
       expect(sealedRespondent).toMatchObject({ values: sealed.values, key_version: 1 })
       expect(sealedRespondent?.encrypted_values).not.toEqual(sealedEdit?.encrypted_values)
       expect(await (await read()).json()).toMatchObject({ values: { secret: 'sealed respondent edit' } })
-      await expect(sensitiveReads()).resolves.toEqual(Array.from({ length: 3 }, () => ({ actor: { type: 'respondent', id: started.session.id }, data: {} })))
+      expect((await sensitiveReads()).slice(earlierReads.length)).toEqual(Array.from({ length: 3 }, () => ({ actor: { type: 'respondent', id: started.session.id }, data: {} })))
       const [timeline] = await pool.query(`SELECT data FROM core.submission_events WHERE tenant_id = $1 AND submission_id = $2
         AND actor->>'type' = 'respondent' AND type = 'edited' ORDER BY created_at DESC LIMIT 1`, [tenantId, id])
       expect(timeline?.data).toEqual({ changes: [{ key: 'secret', from: '[REDACTED]', to: '[REDACTED]' }] })

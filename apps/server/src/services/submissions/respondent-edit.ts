@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { respondentEditContextSchema, respondentEditSavedSchema, submissionCorrectionIdSchema } from '@wrongform/builder-core/query'
-import { appendAudit, digestOpaqueToken, formValuesSchema, newId, opaqueTokenSchema, tenantIdSchema, WfError } from '@wrongform/kernel'
+import { appendAudit, digestOpaqueToken, newId, opaqueTokenSchema, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import type { StepResult } from '@wrongform/workflow-engine'
 import { formIdSchema } from '../../api/schemas/forms.js'
@@ -19,7 +19,7 @@ import { completeWorkflowReview, lockWorkflowReview } from '../workflow/review-c
 import type { InvokeWorkflowStep } from '../workflow/runtime.js'
 import { correctionFields, openCorrectionWorkflowReview } from './corrections.js'
 import { prepareSubmissionEditOptions, resolveSubmissionEditOptions } from './edit-options.js'
-import { buildSubmissionEditContext, readSubmissionEditScope, validateSubmissionEdit } from './edit-scope.js'
+import { buildSubmissionEditContext, protectSubmissionEdit, readSubmissionEditScope, validateSubmissionEdit } from './edit-scope.js'
 import { submissionMetadataColumns, submissionTag, versionedSubmissionMetadataRow, writeSubmissionChanges } from './metadata.js'
 import type { createProtectedResponseValues } from './protected-values.js'
 import { createSubmissionEngine } from './submission-engine.js'
@@ -187,8 +187,7 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
       if (latest.stamp !== prepared.stamp) throw new WfError('conflict.stale', 'The response context has changed')
       request.signal.throwIfAborted()
       if (!edit) return current
-      const preparedEdit = latest.protectedStorage && protection ? { ...edit, storage: await protection.seal(tx, { tenantId, submissionId: id },
-        latest.respondent.form.schema, formValuesSchema.parse(edit.values)) } : edit
+      const preparedEdit = await protectSubmissionEdit(tx, id, latest, edit, protection)
       const result = await writeSubmissionChanges(tx, { tenantId, actor }, formId, current, [], preparedEdit)
       await finishCorrection(tx, proof, actor.id)
       if (review && invokeWorkflow) await completeWorkflowReview(tx, review, id, actor.id, now, request.signal, invokeWorkflow)

@@ -11,6 +11,7 @@ import { verifiedFieldValues } from '../respondent/verification-fields.js'
 import type { StoredRespondent } from '../respondent/session-access.js'
 import type { SubmissionValueEdit } from './metadata.js'
 import type { createProtectedResponseValues } from './protected-values.js'
+import { projectedFields } from './submission-fields.js'
 import { validateEditedSubmissionFiles } from './submission-files.js'
 import { publishedValidationScope } from './submission-scope.js'
 import type { createSubmissionValueValidation } from './submission-validation.js'
@@ -92,6 +93,25 @@ export async function readSubmissionEditScope(tx: SqlExecutor, tenantId: string,
 }
 
 export type EditScope = Awaited<ReturnType<typeof readSubmissionEditScope>>
+
+function primaryEmail(schema: FormSchema, values: Readonly<Record<string, unknown>>) {
+  for (const { node, value } of projectedFields(schema, values)) {
+    if (node.type === 'core-fields/email') return v.email().safeParse(value).data ?? null
+  }
+  return null
+}
+
+export async function protectSubmissionEdit(tx: SqlExecutor, submissionId: string, scope: EditScope, edit: SubmissionValueEdit,
+  protection?: Pick<ReturnType<typeof createProtectedResponseValues>, 'seal'>): Promise<SubmissionValueEdit> {
+  const { form, link } = scope.respondent
+  const sensitive = Object.values(form.schema.nodes).filter(node => node.kind === 'field' && node.sensitive)
+  if (!protection || (!scope.protectedStorage && sensitive.length === 0)) return edit
+  const values = formValuesSchema.parse(edit.values)
+  const storage = await protection.seal(tx, { tenantId: link.tenantId, submissionId }, form.schema, values)
+  if (!sensitive.some(node => node.type === 'core-fields/email')) return { ...edit, storage }
+  const email = primaryEmail(form.schema, values)
+  return { ...edit, storage, respondentEmail: email === primaryEmail(form.schema, storage.values) ? email : null }
+}
 
 export async function readManagedSubmissionEditScope(tx: SqlExecutor, scope: FormScope,
   { formId, workspaceId, id }: { readonly formId: string; readonly workspaceId: string; readonly id: string },

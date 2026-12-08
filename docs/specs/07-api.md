@@ -401,6 +401,8 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 
 Düzenleme bağlamı yayına sabit uzak doğrulayıcı kimliklerini `remoteValidators` alanında taşır. Sunucu alan yolunu, kilitleri, güncel değerleri ve yayın ifadelerini kullanarak doğrulayıcının girdisini hesaplar. Düzenleme ucu özgün katılımcı oturumunun kanıtını istemez. Geçersiz düzenleme kanıtı `401`, eski revizyon `409`, etkin olmayan veya eşleşmeyen kural `404` döndürür.
 
+Eski bir yayının hassas cevapları değer düzenlemesinde yeniden kaydedildiğinde etkin kuruluş anahtarıyla mühürlenir. Açık projeksiyonda bulunmayan, alıcı kanıtı olmayan e-posta liste metadata'sına yazılmaz. Yönetim, iş akışı ve katılımcı düzenlemeleri aynı mühürleme adımını kullanır. Bkz. [ADR 0834](../adr/0834-seal-legacy-response-edits.md).
+
 Şifreli yanıtı düzenleme bağlantısı kullanıldığında sunucu geçerli bağlantıyı ve varsa revizyonu doğruladıktan sonra özgün yayındaki değerleri açar. Her açma, aktör ve yanıt kimliğiyle denetim kaydı üretir. Düzenlenen hassas alanlar aynı işlemde etkin veri anahtarıyla şifrelenir. Değişiklik zaman çizelgesi hassas değerleri maskeler. Bkz. [ADR 0826](../adr/0826-protected-respondent-edits.md).
 
 Düzeltme talebi oluşturulurken yönetim ve iş akışı özgün yayın şemasını ve kilitli alanları okur. Şifreli yanıt değerlerini açma gereksinimi, bağlantının geçerli kanıtla kullanıldığı aşamada başlar. Bkz. [ADR 0827](../adr/0827-correction-publication-scope.md).

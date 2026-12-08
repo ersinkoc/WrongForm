@@ -414,6 +414,13 @@ core.legal_holds (
 - Dosyalar: katılımcı gönderim yazıcısı, kurulum bağlantısı, makbuz yönlendirmesi ve PostgreSQL testi
 - Kabul kriterleri: Gerçek gönderim açık projeksiyonu, şifreli zarfı ve korumalı e-posta özetini tek işlemde yazar. Doğrulama, dosya bağlama, makbuz, olay ve kuruluş erişimi doğru çalışır. Korumalı formun birincil e-posta alanı açık metadata kopyası oluşturmaz.
 
+### P7-T06r — Eski hassas yanıtı ilk değer düzenlemesinde mühürle
+- [x] Durum
+- Bağımlılık: P7-T06j, P7-T06l, P7-T06o
+- Referans: §2.3, 07 API, ADR 0834
+- Dosyalar: yönetim, katılımcı ve iş akışı düzenleme ortak yazımı, migration ve PostgreSQL testi
+- Kabul kriterleri: Eski hassas yanıt güncel izin ve revizyonla düzenlenince şifrelenir. Hassas e-posta metadata kopyası kaldırılır, doğrulanmış iletişim kanalı korunur. Yalnız etiket, durum veya atama düzenleyen istek hassas değerleri açmaz.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06

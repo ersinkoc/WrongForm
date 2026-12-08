@@ -1,10 +1,10 @@
-import { formValuesSchema, WfError } from '@wrongform/kernel'
+import { WfError } from '@wrongform/kernel'
 import type { DatabasePools, OutboxTransaction, WrongformKernel } from '@wrongform/kernel'
 import { requireFormPermission } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { correctionFields } from '../submissions/corrections.js'
 import { loadEditable } from '../submissions/edit.js'
-import { readManagedSubmissionEditScope, validateSubmissionEdit } from '../submissions/edit-scope.js'
+import { protectSubmissionEdit, readManagedSubmissionEditScope, validateSubmissionEdit } from '../submissions/edit-scope.js'
 import type { EditScope } from '../submissions/edit-scope.js'
 import { submissionTag, writeSubmissionChanges } from '../submissions/metadata.js'
 import type { SubmissionValueEdit } from '../submissions/metadata.js'
@@ -54,8 +54,7 @@ export function createWorkflowResponseEdits(kernel: Pick<WrongformKernel, 'reque
       const latest = await readManagedSubmissionEditScope(tx, scope, response, kernel, { ...access, audit: false })
       if (latest.stamp !== prepared.record.stamp) throw new WfError('conflict.stale', 'The response context has changed')
       if (!edit) return response
-      const preparedEdit = latest.protectedStorage && protection ? { ...edit, storage: await protection.seal(tx, { tenantId: scope.tenantId, submissionId: response.id },
-        latest.respondent.form.schema, formValuesSchema.parse(edit.values)) } : edit
+      const preparedEdit = await protectSubmissionEdit(tx, response.id, latest, edit, protection)
       await writeSubmissionChanges(tx, scope, response.formId, current, [], preparedEdit)
       const updated = await readWorkflowResponse(tx, scope.tenantId, response.id)
       if (!updated) throw new WfError('submissions.not_found', 'The response was not found')
