@@ -581,12 +581,26 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Kabul kriterleri: Etkin yayın alanı ve işlevleri ifade menüsünden seçilir. Karşılaştırma görsel editörden oluşturulur ve taslağa kaydedilir. WFX ifadesi elle düzenlenebilir, yayın denetimi değişmez.
 
 ### P6-T10 — Simülasyon
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P6-T09
 - Referans: §2.11
-- Dosyalar: `packages/builder-react/src/workflow/simulator/*`, `apps/server/src/services/workflow/simulate.ts`
+- Dosyalar: `packages/workflow-engine/src/simulate.ts`, akış editörü ve `apps/server/src/services/workflow/simulate.ts`
 - İş: yan etkisiz efekt yürütücüsü, karar seçimi, sahte saat, zaman çizelgesi.
 - Kabul kriterleri: Simülasyon sırasında hiçbir e-posta, webhook veya DB yazımı (run tabloları dahil) olmaz.
+
+### P6-T10a — Akış motoru için yan etkisiz simülasyon çekirdeği
+- [x] Durum
+- Bağımlılık: P6-T09
+- Referans: §2.11 ve ADR 0761
+- Dosyalar: `packages/workflow-engine/src/simulate.ts` ve koşum testleri
+- Kabul kriterleri: Aynı tanım, kararlar, saat ve girdiler aynı zaman çizelgesini üretir. Paralel dallar normal motor ile birleşir. Test saati gelmeden zamanlayıcı çalışmaz. Simülasyon motoru kalıcı işlem ve sağlayıcı bağımlılığı almaz.
+
+### P6-T10b — Akış taslağını örnek veriyle dene
+- [x] Durum
+- Bağımlılık: P6-T10a
+- Referans: §2.11 ve ADR 0762
+- Dosyalar: `apps/server/src/services/workflow/simulate.ts`, akış editörü ve SDK
+- Kabul kriterleri: Yönetici elle veya aynı forma ait örnek yanıttan simülasyon başlatır. İnsan adımı için bekletme veya otomatik onay seçer. Saati ileri alıp adım zamanlarını ve örnek efektleri görür. Simülasyonda çalışan iş veya gönderim oluşmaz.
 
 ### P6-T11 — Takip sayfası
 - [ ] Durum

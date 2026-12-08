@@ -452,7 +452,7 @@ try {
     await connection('done', 'Finish review')
     await selectStep('Finish review')
     await page.getByRole('combobox', { name: 'New response status', exact: true }).click()
-    await page.getByRole('option', { name: 'Closed', exact: true }).click()
+    await page.getByRole('option', { name: 'In review', exact: true }).click()
     await connection('done', 'Finish')
     await page.getByRole('button', { name: 'Save changes', exact: true }).click()
     await page.getByRole('button', { name: 'Publish workflow', exact: true }).click()
@@ -462,6 +462,29 @@ try {
       .getByRole('region', { name: 'Workflow graph', exact: true })
     await expect(publishedGraph.getByRole('button')).toHaveCount(6)
     await page.keyboard.press('Escape')
+    step = 'simulate the published graph with a test clock'
+    await page.getByRole('button', { name: 'Simulate workflow', exact: true }).click()
+    const simulator = page.getByRole('dialog', { name: 'Simulate workflow', exact: true })
+    await simulator.getByRole('combobox', { name: 'Sample response', exact: true }).click()
+    await page.getByRole('option', { name: 'Response ' + receipt.number, exact: true }).click()
+    await simulator.getByRole('button', { name: 'Run simulation', exact: true }).click()
+    await expect(simulator.getByText('Wait for finance', { exact: true })).toBeVisible()
+    await simulator.getByRole('button', { name: 'Advance to next event', exact: true }).click()
+    await expect(simulator.getByText('Simulated response update · Finish review', { exact: true })).toBeVisible()
+    const actualRuns = await (await page.request.get(new URL(responsePath + '/workflow-runs', origin).href)).json()
+    expect(actualRuns.runs.some(run => run.name === 'Parallel intake')).toBe(false)
+    await simulator.getByRole('button', { name: 'Close', exact: true }).click()
+    step = 'simulate a webhook and verify no live workflow starts'
+    const testClock = '2026-03-20T08:00:00.000Z'
+    const simulatedWebhook = await post('/api/v1/forms/' + form.id + '/workflow-simulation', {
+      values: {}, startedAt: testClock, until: testClock, autoApprove: false,
+      definition: { version: 1, start: 'st_callback', trigger: { kind: 'manual' },
+        settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } },
+        steps: { st_callback: { id: 'st_callback', name: { en: 'Callback' }, type: 'workflow-core-steps/webhook',
+          config: { url: 'https://workflow-simulation.invalid/callback' }, transitions: [{ on: '*', to: '$end' }] } },
+      },
+    })
+    expect(simulatedWebhook).toMatchObject({ outcome: 'completed', effects: [{ kind: 'webhook', stepId: 'st_callback' }] })
     await page.goto(new URL(platformPath, origin).href)
     await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
   }

@@ -21,3 +21,7 @@ export { workflowVersionDetailSchema, workflowVersionListSchema, workflowVersion
 export type { WorkflowVersionDetail, WorkflowVersionList } from './draft-record.js'
 export { workflowRunTimelineSchema } from './run-record.js'
 export type { WorkflowRunTimeline } from './run-record.js'
+export { simulateWorkflow } from './simulate.js'
+export type { SimulationPlan, WorkflowScenario } from './simulate.js'
+export { workflowSimulationInputSchema, workflowSimulationResultSchema } from './simulation-record.js'
+export type { WorkflowSimulationInput, WorkflowSimulationResult } from './simulation-record.js'

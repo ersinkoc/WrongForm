@@ -1,7 +1,15 @@
-import { responseWorkflowsSchema, workflowRunAcceptedSchema, workflowRunTimelineSchema, workflowTaskDecisionSchema, workflowTaskListSchema, workflowDraftSchema, workflowListSchema, workflowStepCatalogueSchema, workflowVersionDetailSchema, workflowVersionListSchema } from '@wrongform/workflow-engine'
-import type { ResponseWorkflows, WorkflowTaskDecision, WorkflowTaskList, WorkflowRunTimeline, WorkflowDefinition, WorkflowDraft, WorkflowList, WorkflowStepCatalogue, WorkflowVersionDetail, WorkflowVersionList } from '@wrongform/workflow-engine'
+import {
+  responseWorkflowsSchema, workflowDraftSchema, workflowListSchema, workflowRunAcceptedSchema, workflowRunTimelineSchema,
+  workflowSimulationInputSchema, workflowSimulationResultSchema, workflowStepCatalogueSchema, workflowTaskDecisionSchema,
+  workflowTaskListSchema, workflowVersionDetailSchema, workflowVersionListSchema,
+} from '@wrongform/workflow-engine'
+import type {
+  ResponseWorkflows, WorkflowDefinition, WorkflowDraft, WorkflowList, WorkflowRunTimeline, WorkflowSimulationInput,
+  WorkflowSimulationResult, WorkflowStepCatalogue, WorkflowTaskDecision, WorkflowTaskList, WorkflowVersionDetail, WorkflowVersionList,
+} from '@wrongform/workflow-engine'
 export type { WorkflowNotifications } from '@wrongform/schema'
-export type { ResponseWorkflows, WorkflowRunTimeline, WorkflowTaskDecision, WorkflowTaskList, WorkflowStep, WorkflowStepCatalogue } from '@wrongform/workflow-engine'
+export type { ResponseWorkflows, WorkflowRunTimeline, WorkflowSimulationInput, WorkflowSimulationResult,
+  WorkflowStep, WorkflowStepCatalogue, WorkflowTaskDecision, WorkflowTaskList } from '@wrongform/workflow-engine'
 import type { v } from '@oxog/vld'
 import type { SubmissionAssignee } from '@wrongform/schema/inbox'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
@@ -532,6 +540,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       json(send(withCursor(workflowVersions(formId, workflowId), cursor), 'GET', undefined, signal), workflowVersionListSchema),
     formWorkflowVersion: (formId: string, workflowId: string, version: number, signal?: AbortSignal): Promise<WorkflowVersionDetail> =>
       json(send(resource(workflowVersions(formId, workflowId), String(version)), 'GET', undefined, signal), workflowVersionDetailSchema),
+    simulateFormWorkflow: (formId: string, input: WorkflowSimulationInput, signal?: AbortSignal): Promise<WorkflowSimulationResult> =>
+      json(send(resource('/forms', formId) + '/workflow-simulation', 'POST', workflowSimulationInputSchema.parse(input), signal), workflowSimulationResultSchema),
     createFormWorkflow: (formId: string, name: string, key: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>
       revision(send(formWorkflows(formId), 'POST', { name }, signal, { headers: { 'Idempotency-Key': key } }), workflowDraftSchema),
     publishFormWorkflow: (formId: string, workflowId: string, etag: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>

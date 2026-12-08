@@ -8,6 +8,7 @@ import { PageHeading } from '../../../page-heading.js'
 import { WorkflowConnections } from './connections.js'
 import { WorkflowGraph } from './graph.js'
 import { WorkflowHistory } from './history.js'
+import { WorkflowSimulation } from './simulation.js'
 import { WorkflowStepSettings } from './step-settings.js'
 import { WorkflowPalette } from './palette.js'
 import { formDetailsPath, formWorkflowsPath, formWorkflowsPattern, Link, matchPath, navigate, useRoute } from '../../../router.js'
@@ -244,6 +245,7 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
         {notice && <span role="status" className="text-sm text-(--wf-color-muted)">
           {t(notice === 'saved' ? 'workflows.saved' : 'workflows.versionPublished', { version: record.value.currentVersion ?? 0 })}
         </span>}
+        {!!steps.length && <WorkflowSimulation formId={formId} definition={draft} catalogue={catalogue.kind === 'ready' ? catalogue.value : undefined} />}
         {record.value.currentVersion !== null && <WorkflowHistory formId={formId} workflowId={workflowId} current={record.value.currentVersion} />}
         {stale ? <Button variant="secondary" onClick={reload}>{t('forms.reload')}</Button> : <>
           <Button type="submit" variant={changed ? 'primary' : 'secondary'} disabled={!editable || busy || !changed || !name.trim()}>
