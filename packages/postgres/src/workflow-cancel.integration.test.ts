@@ -36,7 +36,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
     await pool.query(`INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by)
       VALUES ($1,$2,1,$3::jsonb,'test')`, [tenantId, workflowId, definition])
     const enteredAt = new Date().toISOString()
-    const history = [{ stepId: 'st_previous', tokenId: 'tok_1', outcome: 'done', at: enteredAt }]
+    const history = [{ stepId: 'st_previous', tokenId: 'tok_1', outcome: 'done', at: enteredAt,
+      data: { privateNote: 'Do not show' }, actor: { kind: 'user', id: member.id } }]
     const runState = { tokens: [{ id: 'tok_2', stepId: 'st_approval', status: 'waiting', enteredAt }], history, forks: [], vars: {}, entries: 2 }
     await pool.query(`INSERT INTO core.workflow_runs (id, tenant_id, workflow_id, workflow_version, submission_id, trigger_key, status, state)
       VALUES ($1,$2,$3,1,$4,'fixture','waiting',$5::jsonb)`, [runId, tenantId, workflowId, responseId, runState])
@@ -57,8 +58,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
       const post = (path: string, body: object) => app.fetch(new Request('http://127.0.0.1' + path, { method: 'POST',
         headers: { cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }))
       const cancel = () => post(`/api/v1/workflow-runs/${runId}/cancel`, {})
+      const timeline = () => app.fetch(new Request(`http://127.0.0.1/api/v1/workflow-runs/${runId}`, { headers: { cookie } }))
+      expect((await timeline()).status).toBe(403)
       expect((await cancel()).status).toBe(403)
       await pool.query("UPDATE core.roles SET permissions = ARRAY['submissions:read','workflows:manage'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      expect(await (await timeline()).json()).toEqual({
+        history: [{ stepId: 'st_previous', tokenId: 'tok_1', outcome: 'done', at: enteredAt, name: { en: 'st_previous' } }],
+        active: [{ stepId: 'st_approval', tokenId: 'tok_2', status: 'waiting', at: enteredAt, name: { en: 'Approval' } }],
+      })
       const attempts = await Promise.all([cancel(), cancel()])
       expect(attempts.map(result => result.status)).toEqual([202, 202])
       expect((await post(`/api/v1/tasks/${taskId}/complete`, { decision: 'approved' })).status).toBe(409)

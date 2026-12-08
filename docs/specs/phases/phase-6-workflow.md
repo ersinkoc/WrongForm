@@ -604,6 +604,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - İş: submission detayında run zaman çizelgesi, aktif görevler, iptal, elle başlatma, adımdan yeniden deneme; inbox filtrelerine "akış durumu" ve "bekleyen adım".
 - Kabul kriterleri: Filtre "Bekleyen adım = Müdür onayı" doğru sonuç verir.
 
+### P6-T12a — Yanıtta çalıştırma zaman çizelgesini göster
+- [x] Durum
+- Bağımlılık: P6-T03h, P6-T03i
+- Referans: §2.5, `phase-3 §2.7` ve ADR 0760
+- Dosyalar: çalışma ayrıntı rotası, istemci SDK, yanıt kutusu, bütünleşme testi
+- Kabul kriterleri: Yayımlanmış adım adlarıyla tamamlanma ve bekleme zamanı açılır. Başka kuruluş ve çalışma alanındaki çalıştırma okunamaz. Adım girdileri, çıktı verileri ve ham hatalar dönmez.
+
 ### P6-T13 — Çıkış kapısı E2E senaryosu
 - [ ] Durum
 - Bağımlılık: P6-T01…P6-T12

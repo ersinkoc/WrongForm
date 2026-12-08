@@ -19,3 +19,5 @@ export { workflowTaskDecisionSchema, workflowTaskIdSchema, workflowTaskListSchem
 export type { WorkflowTaskDecision, WorkflowTaskList } from './run-record.js'
 export { workflowVersionDetailSchema, workflowVersionListSchema, workflowVersionSummarySchema } from './draft-record.js'
 export type { WorkflowVersionDetail, WorkflowVersionList } from './draft-record.js'
+export { workflowRunTimelineSchema } from './run-record.js'
+export type { WorkflowRunTimeline } from './run-record.js'

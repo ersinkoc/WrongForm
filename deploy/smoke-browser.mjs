@@ -381,6 +381,13 @@ try {
     const completedResponse = await (await page.request.get(new URL(responsePath, origin).href)).json()
     expect(completedResponse.status).toBe('closed')
     expect(completedResponse.values).toMatchObject({ request_title: 'Fixture response', reply_note: 'Reviewed note' })
+    step = 'read the completed approval timeline'
+    await page.getByRole('tab', { name: 'Workflows', exact: true }).click()
+    const runRow = page.getByRole('listitem').filter({ hasText: 'Team approval' })
+    await runRow.getByRole('button', { name: 'Timeline', exact: true }).click()
+    const timeline = page.getByRole('dialog', { name: 'Team approval timeline', exact: true })
+    await expect(timeline.getByText('Approve request', { exact: true })).toBeVisible()
+    await timeline.getByRole('button', { name: 'Close', exact: true }).click()
     step = 'cancel a waiting approval after explicit confirmation'
     await page.getByRole('tab', { name: 'Workflows', exact: true }).click()
     await page.getByRole('combobox', { name: 'Choose a workflow' }).click()

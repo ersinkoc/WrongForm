@@ -1,8 +1,9 @@
-import { responseWorkflowsSchema, workflowRunAcceptedSchema, workflowTaskDecisionSchema, workflowTaskListSchema, workflowDraftSchema, workflowListSchema, workflowStepCatalogueSchema, workflowVersionDetailSchema, workflowVersionListSchema } from '@wrongform/workflow-engine'
-import type { ResponseWorkflows, WorkflowTaskDecision, WorkflowTaskList, WorkflowDefinition, WorkflowDraft, WorkflowList, WorkflowStepCatalogue, WorkflowVersionDetail, WorkflowVersionList } from '@wrongform/workflow-engine'
+import { responseWorkflowsSchema, workflowRunAcceptedSchema, workflowRunTimelineSchema, workflowTaskDecisionSchema, workflowTaskListSchema, workflowDraftSchema, workflowListSchema, workflowStepCatalogueSchema, workflowVersionDetailSchema, workflowVersionListSchema } from '@wrongform/workflow-engine'
+import type { ResponseWorkflows, WorkflowTaskDecision, WorkflowTaskList, WorkflowRunTimeline, WorkflowDefinition, WorkflowDraft, WorkflowList, WorkflowStepCatalogue, WorkflowVersionDetail, WorkflowVersionList } from '@wrongform/workflow-engine'
 export type { WorkflowNotifications } from '@wrongform/schema'
-export type { ResponseWorkflows, WorkflowTaskDecision, WorkflowTaskList, WorkflowStep, WorkflowStepCatalogue } from '@wrongform/workflow-engine'
+export type { ResponseWorkflows, WorkflowRunTimeline, WorkflowTaskDecision, WorkflowTaskList, WorkflowStep, WorkflowStepCatalogue } from '@wrongform/workflow-engine'
 import type { v } from '@oxog/vld'
+import type { SubmissionAssignee } from '@wrongform/schema/inbox'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
 import { aiFormReview, aiRuleProposal, aiTemplateProposal, aiTranslationProposal, aiUsageReportSchema, askAggregateResponseSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, checkStructural,
@@ -516,7 +517,7 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     form: (id: string, signal?: AbortSignal) => revision(send(resource('/forms', id), 'GET', undefined, signal), formMetadata),
     formWorkflowCatalogue: (formId: string, signal?: AbortSignal): Promise<WorkflowStepCatalogue> =>
       json(send(resource('/forms', formId) + '/workflow-steps', 'GET', undefined, signal), workflowStepCatalogueSchema),
-    async findWorkflowMembers(formId: string, query: string, selected: string, signal?: AbortSignal) {
+    async findWorkflowMembers(formId: string, query: string, selected: string, signal?: AbortSignal): Promise<{ items: SubmissionAssignee[] }> {
       const params = new URLSearchParams({ q: query.trim().slice(0, 120) })
       if (/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u.test(selected)) params.set('selected', selected)
       const { submissionAssigneesPageSchema } = await import('@wrongform/schema/inbox')
@@ -772,7 +773,7 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     },
     myWorkflowTasks: (submissionId?: string, signal?: AbortSignal): Promise<WorkflowTaskList> =>
       json(send('/tasks?' + new URLSearchParams({ mine: 'true', status: 'open', ...(submissionId && { submissionId }) }), 'GET', undefined, signal), workflowTaskListSchema),
-    async workflowTaskAssignees(id: string, search: string, signal?: AbortSignal) {
+    async workflowTaskAssignees(id: string, search: string, signal?: AbortSignal): Promise<{ items: SubmissionAssignee[] }> {
       const { submissionAssigneesPageSchema } = await import('@wrongform/schema/inbox')
       const query = new URLSearchParams({ q: search.trim().slice(0, 120) })
       return json(send(resource('/tasks', id) + '/assignees?' + query, 'GET', undefined, signal),
@@ -787,6 +788,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     },
     responseWorkflows: (id: string, signal?: AbortSignal): Promise<ResponseWorkflows> =>
       json(send(resource('/submissions', id) + '/workflow-runs', 'GET', undefined, signal), responseWorkflowsSchema),
+    workflowRunTimeline: (id: string, signal?: AbortSignal): Promise<WorkflowRunTimeline> =>
+      json(send(resource('/workflow-runs', id), 'GET', undefined, signal), workflowRunTimelineSchema),
     startResponseWorkflow: (id: string, workflowId: string, key: string, signal?: AbortSignal) =>
       json(send(resource('/submissions', id) + '/workflow-runs', 'POST', { workflowId }, signal,
         { headers: { 'Idempotency-Key': key } }), workflowRunAcceptedSchema),

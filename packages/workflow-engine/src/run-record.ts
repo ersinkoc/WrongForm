@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { dataKeySchema } from '@wrongform/schema'
+import { dataKeySchema, textSchema, workflowStepIdSchema } from '@wrongform/schema'
 import { workflowIdSchema, workflowNameSchema } from './draft-record.js'
 
 export const workflowRunIdSchema = v.string().regex(/^wfr_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -15,6 +15,14 @@ export const responseWorkflowsSchema = v.strictObject({
   available: v.array(v.strictObject({ id: workflowIdSchema, name: workflowNameSchema })),
 })
 export type ResponseWorkflows = v.infer<typeof responseWorkflowsSchema>
+
+const timelineStep = v.strictObject({ name: textSchema, stepId: workflowStepIdSchema, tokenId: v.string(), at: v.iso.datetime({ offset: true }) })
+export const workflowRunTimelineSchema = v.strictObject({
+  history: v.array(timelineStep.extend({ outcome: v.string() })).max(500),
+  active: v.array(timelineStep.extend({ status: v.enum(['active', 'waiting']) })).max(500),
+  failure: v.strictObject({ name: textSchema, code: v.string() }).exactOptional(),
+})
+export type WorkflowRunTimeline = v.infer<typeof workflowRunTimelineSchema>
 
 export const workflowTaskIdSchema = v.string().regex(/^wft_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const taskDecisions = v.enum(['approved', 'rejected', 'changes_requested', 'done', 'resubmitted'])

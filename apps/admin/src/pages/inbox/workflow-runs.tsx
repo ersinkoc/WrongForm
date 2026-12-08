@@ -3,6 +3,7 @@ import { Badge, Button, Dialog, Field, Select, Skeleton } from '@wrongform/ui'
 import { useCallback, useRef, useState } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
+import { WorkflowTimeline } from './workflow-timeline.js'
 
 const statusLabels = {
   running: 'workflows.runRunning',
@@ -67,6 +68,7 @@ export function WorkflowRuns({ submissionId }: { readonly submissionId: string }
         </div>
         <div className="flex items-center gap-2">
           <Badge>{t(statusLabels[run.status])}</Badge>
+          <WorkflowTimeline id={run.id} name={run.name} />
           {run.cancellable && <Button variant="ghost" onClick={() => setCancelRun(run)}>{t('workflows.cancelRun')}</Button>}
         </div>
       </li>)}

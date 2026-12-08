@@ -730,6 +730,8 @@ Platform kullanım raporu `{ period, total, items, nextCursor }` döndürür. Ay
 
 `POST /api/v1/tasks/{id}/complete` çağrısına isteğe bağlı `values` eklenebilir. Dolu düzenleme için yanıtın `If-Match` etiketi ve `submissions:edit` izni gerekir. Görevde seçilen alanlar özgün yayın kurallarıyla doğrulanır ve yanıt düzenlemesi kararla aynı işlemde kaydedilir. Görev listesi düzenleme izni olan üyeye `editableKeys` verir. Bkz. [ADR 0759](../adr/0759-workflow-task-response-values.md).
 
+`GET /api/v1/workflow-runs/{id}` kaynak yanıttaki `submissions:read` ve `workflows:manage` izinleriyle tamamlanan ve etkin adımların zaman çizelgesini getirir. Adım adı çalıştırmanın sabit yayınından okunur. Yanıt yalnız adım, zaman, sonuç ve varsa ürün hata kodunu içerir. Bkz. [ADR 0760](../adr/0760-workflow-run-timeline.md).
+
 Akış koleksiyonu cursor ile sayfalanır. POST yalnız ad alır ve boş taslağa 201 ile `ETag` döndürür; `Idempotency-Key` desteklenir. GET ayrıntısı güncel taslak ve `ETag` taşır. PUT `{ name, draft }` ile taslağı değiştirir, `If-Match` zorunludur ve eskimiş etiket 409 döner. Taslak kaydı yayımlanmış sürümü değiştirmez. Bkz. [ADR 0736](../adr/0736-workflow-draft-api.md). Yayın POST isteği güncel taslak ETag’i ile gönderilir. Doğrulama hatasında 422 ve konumlu `issues` döner. Başarı yeni sürümü, görünür durumunu ve yeni ETag’i taşır. Bkz. [ADR 0740](../adr/0740-workflow-immutable-publication.md).
 
 Yanıtın akış sekmesi son 50 çalıştırmayı ve başlatılabilir elle çalıştırma seçeneklerini döndürür. POST `{ workflowId }` alır, `Idempotency-Key` destekler ve aynı kuruluş ve çalışma alanındaki uygun yayın için 202 ile `{ id }` döndürür. Bkz. [ADR 0745](../adr/0745-configured-workflow-runtime.md).

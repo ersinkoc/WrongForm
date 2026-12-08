@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { newId, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import {
-  responseWorkflowsSchema, workflowDefinitionSchema, workflowIdSchema, workflowNameSchema, workflowRunAcceptedSchema, workflowRunIdSchema, workflowRunSummarySchema,
+  responseWorkflowsSchema, workflowDefinitionSchema, workflowIdSchema, workflowNameSchema, workflowRunAcceptedSchema, workflowRunIdSchema, workflowRunStateSchema, workflowRunSummarySchema, workflowRunTimelineSchema,
 } from '@wrongform/workflow-engine'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -18,6 +18,8 @@ import { currentWorkflowRun } from './runtime.js'
 import { startWorkflowRun } from './triggers.js'
 
 const path = '/api/v1/submissions/{id}/workflow-runs'
+const runPath = '/api/v1/workflow-runs/{id}'
+const runIdParameter = { in: 'path', name: 'id', required: true, schema: workflowRunIdSchema } as const satisfies HttpParameter
 const idParameter = { in: 'path', name: 'id', required: true, schema: submissionIdSchema } as const satisfies HttpParameter
 const noStore = { 'Cache-Control': 'no-store' }
 const publication = v.strictObject({ id: workflowIdSchema, name: workflowNameSchema, version: v.number().int().positive(),
@@ -93,10 +95,36 @@ export function createResponseWorkflowRoutes(kernel: TenantManagementKernel & Pi
         })
     })
     return jsonResponse(result, 202, noStore)
-  }), jsonBodyRoute({
-    path: '/api/v1/workflow-runs/{id}/cancel', method: 'post', operationId: 'cancelWorkflowRun',
+  }), {
+    path: runPath, method: 'get', operationId: 'getWorkflowRunTimeline', summary: 'Read a workflow run’s timeline',
+    authentication: 'required', parameters: [runIdParameter],
+    responses: { 200: { description: 'Completed and active workflow steps', schema: workflowRunTimelineSchema } },
+    async handler({ params }) {
+      const runId = workflowRunIdSchema.parse(params.id)
+      const timeline = await withScope(async (tx, scope) => {
+        const [raw] = await tx.query(`
+          SELECT r.submission_id AS "submissionId", r.state, v.definition
+          FROM core.workflow_runs r JOIN core.workflow_versions v
+            ON v.tenant_id = r.tenant_id AND v.workflow_id = r.workflow_id AND v.version = r.workflow_version
+          WHERE r.tenant_id = $1 AND r.id = $2
+        `, [scope.tenantId, runId])
+        if (typeof raw?.submissionId !== 'string') throw new WfError('workflow.run.not_found', 'The workflow run was not found')
+        await readScopedResponse(tx, scope, raw.submissionId)
+        const state = workflowRunStateSchema.parse(raw.state)
+        const definition = workflowDefinitionSchema.parse(raw.definition)
+        const name = (id: string) => definition.steps[id]?.name ?? { en: id }
+        return {
+          history: state.history.map(({ stepId, tokenId, outcome, at }) => ({ name: name(stepId), stepId, tokenId, outcome, at })),
+          active: state.tokens.map(({ stepId, id, status, enteredAt }) => ({ name: name(stepId), stepId, tokenId: id, status, at: enteredAt })),
+          ...(state.failure && { failure: { name: name(state.failure.stepId), code: state.failure.code } }),
+        }
+      })
+      return jsonResponse(workflowRunTimelineSchema.parse(timeline), 200, noStore)
+    },
+  }, jsonBodyRoute({
+    path: `${runPath}/cancel`, method: 'post', operationId: 'cancelWorkflowRun',
     summary: 'Cancel an active workflow run', authentication: 'required',
-    parameters: [{ in: 'path', name: 'id', required: true, schema: workflowRunIdSchema }],
+    parameters: [runIdParameter],
     body: v.strictObject({}), maxBodyBytes: 16,
     responses: { 202: { description: 'Cancellation accepted', schema: workflowRunAcceptedSchema } },
   }, async ({ request, params }) => {
