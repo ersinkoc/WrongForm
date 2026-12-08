@@ -726,7 +726,9 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
     beginTotp: () => json(send('/auth/mfa/totp/setup', 'POST'), totpSchema),
     confirmTotp: (code: string) => json(send('/auth/mfa/totp/confirm', 'POST', { code }), recoverySchema),
     async removeTotp(code: string) { await send('/me/totp', 'DELETE', { code }) },
-    async requestMagicLink(email: string) { await send('/auth/magic-link', 'POST', { email }) },
+    async requestMagicLink(email: string, destination?: 'organization' | 'platform') {
+      await send('/auth/magic-link', 'POST', { email, ...(destination && { destination }) })
+    },
     async acceptInvitation(token: string) { await send(`/invitations/${encodeURIComponent(token)}/accept`, 'POST') },
     async selectTenant(tenantId: string) { await send('/session/switch-tenant', 'POST', { tenantId }) },
     async logout() { await send('/auth/logout', 'POST') },

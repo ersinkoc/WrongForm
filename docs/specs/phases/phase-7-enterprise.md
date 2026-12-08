@@ -734,6 +734,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: kuruluş güvenlik ayarları, SDK, çeviriler ve Chromium testi
 - Kabul kriterleri: Yetkili kullanıcı yeni parola uzunluğu ayarını Genel sayfasından klavyeyle açar. Geçerli değer ve sonraki parola değişimindeki etkisi görünür. Geçerli değişiklik ETag ile kaydedilir. Eşzamanlı düzenlemede güncel değeri yeniden yükleme eylemi kullanılabilir.
 
+### P7-T05ze — E-posta girişinde yönetim hedefini koru
+- [ ] Durum
+- Bağımlılık: P7-T05a, P1-T17d
+- Referans: §2.2, 03 §3, 07 API, ADR 0084, ADR 0959
+- Dosyalar: e-posta bağlantısı sağlayıcısı, kimlik deposu, HTTP ve SDK, giriş arayüzü, PostgreSQL, Chromium ve Mailpit sınamaları
+- Kabul kriterleri: E-posta istek ekranı kurulum yönetimi hedefini belirtir. Kurulum yönetiminden istenen tek kullanımlık bağlantı, tarayıcı onayı ve gereken MFA sonrasında kurulum yönetimine döner. Kuruluş girişindeki bağlantı çalışma alanına döner. Hedef, token kaydına bağlanır. Dış adres kabul edilmez. Eski bağlantılar ve e-posta işleri kuruluş girişine devam eder.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [x] Durum
 - Bağımlılık: Faz 6

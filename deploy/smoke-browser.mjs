@@ -83,7 +83,7 @@ try {
   if (mailbox && saved) {
     step = 'request an administrator sign-in link'
     await page.getByRole('link', { name: 'Sign in with an email link' }).click()
-    await expect(page).toHaveTitle('Request a sign-in link | WrongForm')
+    await expect(page).toHaveTitle('Platform administration by email | WrongForm')
     await page.getByLabel('Email address').fill(email)
     await page.getByRole('button', { name: 'Send link' }).click()
     step = 'read the administrator sign-in link from Mailpit'
@@ -144,10 +144,6 @@ try {
   }
 
   step = 'open the platform after MFA'
-  if (mailbox && saved) {
-    await page.getByRole('heading', { name: /^(Overview|Choose a workspace)$/u }).waitFor()
-    await page.goto(new URL(platformPath, origin).href)
-  }
   await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
   await expect(page).toHaveTitle('Platform tenants | WrongForm')
   if (!saved) writeFileSync(totpFile + '.first-login', String(Math.floor(Date.now() / 1000)), { flag: 'wx', mode: 0o600 })

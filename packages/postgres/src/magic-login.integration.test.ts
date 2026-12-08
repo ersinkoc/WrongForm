@@ -70,20 +70,25 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues requests, confi
         const server = await startServer({ mode: 'api', http: { app, hostname: '127.0.0.1', port: 0 }, kernel, async closeInfrastructure() {} })
         try {
           const origin = `http://127.0.0.1:${server.address?.port ?? expect.unreachable('Expected a listening server')}`
-          async function requestLink(email: string) {
+          async function requestLink(email: string, destination?: 'platform') {
             const response = await fetch(origin + requestPath, {
-              method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }),
+              method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, destination }),
             })
             expect(response.status).toBe(202)
             expect(await response.text()).toBe('')
             expect(response.headers.getSetCookie()).toEqual([])
           }
-          for (const email of [' Person@Example.test ', 'missing@example.test', 'disabled@example.test', 'admin@example.test']) {
-            await requestLink(email)
-          }
+          const invalidDestination = await fetch(origin + requestPath, {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ email: 'admin@example.test', destination: 'https://other.example.test' }),
+          })
+          expect(invalidDestination.status).toBe(422)
+          for (const email of [' Person@Example.test ', 'missing@example.test', 'disabled@example.test']) await requestLink(email)
+          await requestLink('admin@example.test', 'platform')
           await vi.waitFor(async () => {
-            const [row] = await pool.query(`SELECT count(*)::int AS count FROM pgboss.job WHERE name = 'auth-magic-link.send' AND state = 'completed'`)
-            expect(row?.count).toBe(4)
+            expect(await pool.query(`SELECT name, count(*)::int AS count FROM pgboss.job
+              WHERE name IN ('auth-magic-link.send', 'auth-magic-link.send-platform') AND state = 'completed' GROUP BY name ORDER BY name`))
+              .toEqual([{ name: 'auth-magic-link.send', count: 3 }, { name: 'auth-magic-link.send-platform', count: 1 }])
           }, { timeout: 12_000, interval: 100 })
           expect(sent.map(delivery => delivery.to).sort()).toEqual(['Person@EXAMPLE.test', 'admin@example.test'].sort())
           const memberPath = sent.find(delivery => delivery.to.startsWith('Person'))?.path ?? expect.unreachable('Expected a member link')
@@ -127,7 +132,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues requests, confi
           const attempts = await Promise.all([confirm(adminPath, confirmation), confirm(adminPath, confirmation)])
           expect(attempts.map(attempt => attempt.status).sort()).toEqual([303, 401])
           const admitted = attempts.find(attempt => attempt.status === 303) ?? expect.unreachable('Expected a single session')
-          expect(admitted.headers.get('location')).toMatch(/^\/admin\/login\?challengeId=ses_/u)
+          const challenge = new URL(admitted.headers.get('location') ?? '', origin)
+          expect(challenge.pathname).toBe('/admin/login')
+          expect(challenge.searchParams.get('challengeId')).toMatch(/^ses_/u)
+          expect(challenge.searchParams.get('returnTo')).toBe('/admin/platform')
           const pending = readIdentityCookies(admitted)
           expect((await fetch(origin + '/admin/', { headers: { cookie: pending.cookie } })).status).toBe(401)
           expect(await pool.query('SELECT count(*)::int AS count FROM core.sessions WHERE user_id = $1', [admin])).toEqual([{ count: 1 }])

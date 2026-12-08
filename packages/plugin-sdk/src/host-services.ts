@@ -60,6 +60,8 @@ export interface TotpProvider {
   remove?(proof: TotpSessionProof, code: string): Promise<void>
 }
 
+export type MagicLinkDestination = 'organization' | 'platform'
+
 export interface MagicLinkOrigin {
   readonly ip?: string | null
   readonly userAgent?: string | null
@@ -68,15 +70,16 @@ export interface MagicLinkOrigin {
 export interface MagicLinkSession extends TotpSessionProof {
   readonly id: string
   readonly mfaPending: boolean
+  readonly destination?: MagicLinkDestination
 }
 
 export interface MagicLinkIdentity {
-  issue(email: string): Promise<{ readonly recipient: string; readonly locale: string; readonly url: string } | null>
+  issue(email: string, destination?: MagicLinkDestination): Promise<{ readonly recipient: string; readonly locale: string; readonly url: string } | null>
   redeem(token: string, origin: MagicLinkOrigin): Promise<MagicLinkSession | null>
 }
 
 export interface MagicLinkProvider extends Pick<MagicLinkIdentity, 'redeem'> {
-  request(email: string): Promise<void>
+  request(email: string, destination?: MagicLinkDestination): Promise<void>
 }
 
 export interface PasskeyScope {

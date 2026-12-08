@@ -840,6 +840,7 @@
   "auth.hidePasswordAction": "Hide",
   "auth.useLink": "Sign in with an email link",
   "auth.requestLink": "Request a sign-in link",
+  "auth.platformEmailSignIn": "Platform administration by email",
   "auth.sendLink": "Send link",
   "auth.linkSent": "If an account exists for this address, a sign-in link will arrive by email.",
   "auth.verify": "Verify your identity",

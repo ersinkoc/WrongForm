@@ -62,7 +62,7 @@ export function createMagicLinkRoutes(kernel: Pick<WrongformKernel, 'plugins' | 
     await event.consumeRateLimit({ namespace: 'magic', subject: input.email, limit: 10, windowMs })
     const provider = findMagicLink()
     if (!await deliveryAvailable()) throw new WfError('plugin.unavailable', 'Sign-in link delivery is not configured')
-    await provider.request(input.email)
+    await provider.request(input.email, input.destination)
     return new Response(null, { status: 202, headers: { 'Cache-Control': 'no-store' } })
   }), {
     method: 'get', path: `${basePath}/{token}`, operationId: 'showMagicLinkConfirmation', summary: 'Show the sign-in confirmation form',
@@ -87,7 +87,9 @@ export function createMagicLinkRoutes(kernel: Pick<WrongformKernel, 'plugins' | 
       await checkConfirmation(event.request, token)
       const session = await findMagicLink().redeem(token, { ip: event.clientIp, userAgent: event.request.headers.get('user-agent') })
       if (!session) throw new WfError('auth.invalid_magic_link', 'The sign-in link is invalid or expired')
-      const location = session.mfaPending ? `/admin/login?challengeId=${encodeURIComponent(session.id)}` : '/admin/'
+      const platform = session.destination === 'platform'
+      const challenge = new URLSearchParams({ challengeId: session.id, ...(platform && { returnTo: '/admin/platform' }) })
+      const location = session.mfaPending ? `/admin/login?${challenge}` : platform ? '/admin/platform' : '/admin/'
       const headers = new Headers({ Location: location, 'Cache-Control': 'no-store' })
       for (const cookie of sessionCookies(session)) headers.append('Set-Cookie', cookie)
       headers.append('Set-Cookie', `${confirmationCookie}=; Max-Age=0; ${cookieFlags}`)

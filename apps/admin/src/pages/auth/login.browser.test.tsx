@@ -62,6 +62,24 @@ test('preserves the platform destination when switching to the email method', as
   } finally { dispose() }
 })
 
+test('requests an email link for the selected platform sign-in', async () => {
+  const requests: unknown[] = []
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (url, init) => {
+    if (url === '/api/v1/auth/providers') return Response.json({ providers: ['password', 'magic-link'] })
+    expect(url).toBe('/api/v1/auth/magic-link')
+    requests.push(JSON.parse(String(init?.body)) as unknown)
+    return new Response(null, { status: 202 })
+  }))
+  const dispose = mount('/admin/login?mode=magic&returnTo=%2Fadmin%2Fplatform')
+  try {
+    await expect.element(page.getByRole('heading', { name: 'Platform administration by email' })).toBeVisible()
+    await page.getByRole('textbox', { name: 'Email address' }).fill('admin@example.test')
+    await page.getByRole('button', { name: 'Send link' }).click()
+    await expect.element(page.getByRole('status')).toBeVisible()
+    expect(requests).toEqual([{ email: 'admin@example.test', destination: 'platform' }])
+  } finally { dispose() }
+})
+
 test.each([['oidc', 'oid'], ['saml', 'sam']] as const)('starts the selected %s work account provider with the requested destination', async (method, prefix) => {
   await page.viewport(390, 844)
   const id = `${prefix}_` + '0'.repeat(26)

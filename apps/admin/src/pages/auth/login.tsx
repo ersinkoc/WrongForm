@@ -80,7 +80,7 @@ function SignInForm({ destination, preferMagic, tenant, ssoError, verification, 
     void run(async () => {
       const email = String(data.get('email') ?? '')
       if (magic) {
-        await client.requestMagicLink(email)
+        await client.requestMagicLink(email, platform ? 'platform' : undefined)
         setSent(true)
       } else {
         redirect(await client.login(email, String(data.get('password') ?? '')))
@@ -89,7 +89,7 @@ function SignInForm({ destination, preferMagic, tenant, ssoError, verification, 
   }
 
   return <>
-    <PageHeading>{magic && !verification ? t('auth.requestLink') : title}</PageHeading>
+    <PageHeading>{magic && !verification ? t(platform ? 'auth.platformEmailSignIn' : 'auth.requestLink') : title}</PageHeading>
     {(password || emailLink) && <form className={styles.form} onSubmit={submit} aria-busy={busy}>
       <Field label={t('auth.email')} required>{control => <Input {...control} name="email" type="email" defaultValue={verification ? prefilledEmail : undefined} autoComplete="username" maxLength={254} />}</Field>
       {!magic && <Field label={t('auth.password')} required>{control => <div className={styles.passwordControl}>

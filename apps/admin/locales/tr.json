@@ -840,6 +840,7 @@
   "auth.hidePasswordAction": "Gizle",
   "auth.useLink": "E-posta bağlantısıyla giriş yap",
   "auth.requestLink": "Giriş bağlantısı iste",
+  "auth.platformEmailSignIn": "Platform yönetimine e-postayla giriş",
   "auth.sendLink": "Bağlantı gönder",
   "auth.linkSent": "Bu adrese bağlı bir hesap varsa giriş bağlantısı e-posta ile gönderilir.",
   "auth.verify": "Kimliğinizi doğrulayın",

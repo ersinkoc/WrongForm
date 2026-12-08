@@ -240,13 +240,13 @@ export function createServerContext(
   const scimAllowed = manifest.contributes.includes('authProviders') && allows('identity:scim')
   const magicAllowed = manifest.contributes.includes('authProviders') && allows('identity:magic-links')
   const magicLinks = magicSource && magicAllowed && requests ? Object.freeze<MagicLinkIdentity>({
-    async issue(email) {
+    async issue(email, destination) {
       requireActive()
       const scope = requests.require()
       if (scope.tenantId !== null || scope.actor?.kind !== 'plugin' || scope.actor.id !== id) {
         throw new WfError('plugin.permission_denied', 'Magic link issuance requires the provider job')
       }
-      return magicSource.issue(email)
+      return magicSource.issue(email, destination)
     },
     async redeem(token, origin) {
       requireActive()

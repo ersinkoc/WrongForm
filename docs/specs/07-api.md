@@ -93,7 +93,7 @@ Yönetim dağıtımı açıkken kurulum adresinin `GET /` yolu herkese açık an
 | `POST /api/v1/auth/mfa/verify` | MFA bekleyen hesap cookie'si + CSRF | `{ challengeId, method: 'totp', response }` |
 | `POST /api/v1/auth/mfa/totp/setup` | şifreyle açılmış oturum + CSRF | `{ secret, uri, expiresAt }` |
 | `POST /api/v1/auth/mfa/totp/confirm` | kurulumu başlatan oturum + CSRF | `{ code }` → `{ recoveryCodes }` ve yenilenen oturum |
-| `POST /api/v1/auth/magic-link` | — | `{ email }` → e-posta teslimi hazırsa hesap durumundan bağımsız 202, teslim kullanılamıyorsa 503 |
+| `POST /api/v1/auth/magic-link` | — | `{ email, destination?: "organization" \| "platform" }` → e-posta teslimi hazırsa hesap durumundan bağımsız 202, teslim kullanılamıyorsa 503 |
 | `GET /api/v1/auth/magic-link/:token` | — | Tarayıcı giriş onay formu |
 | `POST /api/v1/auth/magic-link/:token` | form kanıtı + cookie | Tek kullanımlık doğrulama, oturum ve 303 yönlendirmesi |
 | `POST /api/v1/auth/logout` | oturum + CSRF | Oturumu iptal eder, iki cookie'yi siler ve 204 döner |
@@ -115,6 +115,8 @@ Yönetim dağıtımı açıkken kurulum adresinin `GET /` yolu herkese açık an
 | `GET /api/v1/me/passkeys` | yönetim oturumu | Hazır WebAuthn origin'i ve hesabın anahtar özetleri |
 | `POST /api/v1/me/passkeys/options`, `POST /api/v1/me/passkeys` | yakın zamanda doğrulanmış yönetim oturumu ve CSRF | Kayıt seçenekleri ve tarayıcı kanıtıyla onay |
 | `DELETE /api/v1/me/passkeys/:id` | yönetim oturumu ve CSRF | Hesaba ait anahtarı iptal eder |
+
+E-posta bağlantısı kurulum yönetimine veya kuruluş çalışma alanına dönebilir. Hedef bağlantının sunucu kaydından okunur ve gerektiğinde MFA adımında korunur. Bkz. [ADR 0959](../adr/0959-email-sign-in-destination.md).
 
 `/api/v1/setup` uçları yalnız kurulum anahtarı dosyası verilen HTTP süreçlerinde kayıtlıdır ve yanıtları önbelleğe alınmaz. GET, `defaults=1` seçildiğinde ve ilk yönetici gerekiyorsa sihirbazda önceden doldurulacak dağıtım origin'ini de verir. POST anahtarı başlıktan doğrular, JSON gövdesini 16 KiB ile sınırlar ve oturum cookie'si üretmez. İstekte `Origin` varsa istek URL'sinin veya dağıtım public URL'sinin origin'iyle eşleşir. Geçersiz origin veya anahtar `403 auth.invalid_setup_key`, var olan yönetici `409 conflict.platform_admin_exists`, başka bir hesaba ait e-posta `409 conflict.platform_admin_email` döner. CLI ile yapılan kurulum da GET sonucunu hemen kapatır.
 
