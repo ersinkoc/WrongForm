@@ -851,13 +851,15 @@ Yanıt olayının bölümden bağımsız benzersiz kimliği `core.submission_eve
 
 `wrongform partitions cutover-submission-events --database-url-file <yol>` doğrulanmış gölge kopyayı kısa işlemde etkin tablo adına geçirir. Korunan önceki kopya, yeni olayları ve kaldırmaları etkin tabloyla aynı işlemde alır. Uygulama yalnız etkin tabloya erişir. Bkz. [ADR 0928](../adr/0928-submission-event-atomic-switch.md).
 
-Webhook teslimat kimliği ve kuruluş başvurusu `core.webhook_delivery_keys` tablosunda korunur. Uç ve olay başına yalnız ilk teslimat tekildir. Yeniden teslimatlar ayrı kimlik alır ve teslim durumu dizine yazılmaz. Bkz. [ADR 0937](../adr/0937-webhook-delivery-partition-identities.md).
+Webhook teslimat kimliği ve kuruluş başvurusu `core.webhook_delivery_keys` tablosunda korunur. Uç ve olay başına yalnız ilk teslimat tekildir. Yeniden teslimatlar ayrı kimlik alır ve teslim durumu dizine yazılmaz. `wrongform partitions backfill-webhook-keys --database-url-file <yol> [--limit <sayı>] [--after <kimlik>]` 1–500 kaydı kimlik sırasıyla doldurur. Öntanımlı sınır 100'dür. Çakışma işlemi geri alır. Komut hedef adresi, istek gövdesi ve kimlik bilgilerini okumaz. Bkz. [ADR 0937](../adr/0937-webhook-delivery-partition-identities.md).
 
 Yanıtın kimliği, kuruluş başvurusu, form numarası ile varsa düzenleme ve takip özetleri `core.submission_keys` tablosunda tekil saklanır. Kimlik güncellemeleri ve kaldırmalar yanıtla aynı işlemde yansır. Kurulum operatörü eski kayıtların kimliklerini `wrongform partitions backfill-submission-keys --database-url-file <yol> [--limit <sayı>] [--after <kimlik>]` ile 1–500 satırlık işlemlerde doldurur. Komut yanıt içeriğini okumaz. Bkz. [ADR 0936](../adr/0936-submission-partition-identities.md).
 
 Denetim kaydı kimliği `core.audit_log_event_keys` tablosunda korunur. Kayıt kimliği ile varsa kaynak olay kimliği küresel olarak tekildir. Platform kayıtları boş kuruluş kapsamındaki sıra anahtarını paylaşır. Yeni kimlik ve denetim zinciri aynı işlemde tamamlanır. Kurulum operatörü eski kayıtları `wrongform partitions backfill-audit-keys --database-url-file <yol> [--limit <sayı>] [--after <kimlik>]` ile 1–500 satırlık işlemlerde hazırlar. İşlem denetim satırlarına ve zincire yazmaz. Bkz. [ADR 0935](../adr/0935-audit-partition-identities.md).
 
 `wrongform partitions prepare-audit --database-url-file <yol>` aylık özel denetim kopyasını kurar. Yeni satır aynı işlemde gölgeye yansır. Denetim zincirini etkin tablonun mevcut tetikleyicisi yazar.
+
+`wrongform partitions copy-audit --database-url-file <yol> [--limit <sayı>]` kalıcı imleçten 1–500 kaydı kopyalar. Öntanımlı sınır 100'dür. `wrongform partitions verify-audit --database-url-file <yol>` aynı salt okunur görünümde kopya satırlarının, kimlik dizininin ve zincir özetlerinin tutarlılığını ve varsayılan bölümdeki satır sayısını bildirir. Bkz. [ADR 0938](../adr/0938-verify-audit-partition-copy.md).
 
 Outbox olay kimliği `core.outbox_event_keys (id PK, tenant_id, occurred_at)` içinde korunur. `tenant_id` platform olaylarında boş kalır. Uygulama bu tabloya doğrudan erişmez. Kurulum operatörü eski kayıtları `wrongform partitions backfill-outbox-keys --database-url-file <yol> [--limit <sayı>] [--after <kimlik>]` ile 1–500 satırlık işlemlerde hazırlar. Çakışan kimlik işlemi geri alır. Bkz. [ADR 0932](../adr/0932-outbox-event-identity.md).
 

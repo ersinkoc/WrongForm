@@ -1,7 +1,11 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { newId, runCoreMigrations } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { runInstallationCli } from './installation-cli-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps one original webhook identity and separate replays independent of delivery state', { timeout: 20_000 }, async () => {
@@ -56,5 +60,57 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps one original web
     await database.withPlatform('migrations', tx => tx.query('DELETE FROM core.webhook_deliveries WHERE tenant_id = $1 AND id = $2', [tenantId, replay]))
     expect(await key(replay)).toEqual([])
     expect(await key(initial)).toEqual(originalKey)
+  })
+})
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills historical webhook delivery identities without exposing request data', { timeout: 45_000 }, async () => {
+  await withTestDatabase(async ({ pool, url }) => {
+    await runCoreMigrations(pool)
+    const { database, tenantId } = await seedRealtimeForm(pool, Buffer.alloc(32, 219))
+    const webhook = newId('whk')
+    const event = newId('evt')
+    const original = 'dlv_' + '0'.repeat(25) + '1'
+    const replay = 'dlv_' + '0'.repeat(25) + '2'
+    const target = 'https://private-fixture.example.test'
+    const payload = { value: 'private synthetic webhook content' }
+    const changedAt = new Date('2024-06-14T05:06:07Z')
+    await database.withPlatform('migrations', async tx => {
+      await tx.query(`INSERT INTO core.webhooks (id, tenant_id, name, url, events)
+        VALUES ($1,$2,'Fixture',$3,ARRAY['fixture.created'])`, [webhook, tenantId, target])
+      await tx.query('ALTER TABLE core.webhook_deliveries DISABLE TRIGGER webhook_delivery_identity')
+      await tx.query(`INSERT INTO core.webhook_deliveries
+        (id, tenant_id, webhook_id, event_id, event_type, target_hash, payload, created_at, replay_of)
+        VALUES ($1,$3,$4,$5,'fixture.created',$6,$7,'2024-02-13T04:05:06Z',NULL),
+          ($2,$3,$4,$5,'fixture.created',$6,$7,'2024-03-13T04:05:06Z',$1)`,
+      [original, replay, tenantId, webhook, event, 'a'.repeat(64), payload])
+      await tx.query('ALTER TABLE core.webhook_deliveries ENABLE TRIGGER webhook_delivery_identity')
+    })
+    const keys = () => pool.query(`SELECT id, created_at AS "createdAt", replay_of AS "replayOf"
+      FROM core.webhook_delivery_keys WHERE tenant_id = $1 ORDER BY id`, [tenantId])
+    const folder = await mkdtemp(join(tmpdir(), 'wf-webhook-key-backfill-'))
+    const file = join(folder, 'connection')
+    const command = (...options: string[]) => runInstallationCli(['partitions', 'backfill-webhook-keys', '--database-url-file', file, ...options])
+    try {
+      await writeFile(file, url, { mode: 0o600 })
+      await database.withPlatform('migrations', async tx => {
+        await tx.query('UPDATE core.webhook_deliveries SET created_at = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, replay, changedAt])
+        expect((await command()).code).not.toBe(0)
+      })
+      expect(await keys()).toEqual([{ id: replay, createdAt: changedAt, replayOf: original }])
+      const start = await command('--limit', '1')
+      expect(start.code, start.stderr).toBe(0)
+      expect(JSON.parse(start.stdout)).toEqual({ inspected: 1, inserted: 1, next: original })
+      const rest = await command('--after', original)
+      expect(rest.code, rest.stderr).toBe(0)
+      expect(JSON.parse(rest.stdout)).toEqual({ inspected: 1, inserted: 0, next: null })
+      expect(rest.stdout + rest.stderr).not.toContain(target)
+      expect(rest.stdout + rest.stderr).not.toContain(payload.value)
+      expect(await keys()).toEqual([{ id: original, createdAt: new Date('2024-02-13T04:05:06Z'), replayOf: null },
+        { id: replay, createdAt: changedAt, replayOf: original }])
+      await pool.query(`UPDATE core.webhook_delivery_keys SET created_at = '2000-01-01T00:00:00Z' WHERE id = $1`, [replay])
+      const conflict = await command('--after', original)
+      expect(conflict.code).not.toBe(0)
+      expect(conflict.stderr).toContain('partition.webhook_key_conflict')
+    } finally { await rm(folder, { recursive: true, force: true }) }
   })
 })

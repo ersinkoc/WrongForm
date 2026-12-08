@@ -1415,6 +1415,13 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Dosyalar: denetim gölge tablosu hazırlığı, yansıtma migration'ı ve PostgreSQL testi
 - Kabul kriterleri: Yalnız etkin denetim tablosu zincir satırı üretir. Yeni denetim kaydı aynı işlemde gölgeye yansır. Eski kayıtlar için aylar hazırlanır. Gölgeye uygulama erişemez. İkinci hazırlık aynı durumu döndürür.
 
+### P7-T11gc — Eski denetim kayıtlarını kopyala ve zinciri doğrula
+- [ ] Durum
+- Bağımlılık: P7-T11gb
+- Referans: §2.4, §2.7, 03 §12, ADR 0938
+- Dosyalar: denetim kopyalama ve doğrulama komutları ile PostgreSQL testi
+- Kabul kriterleri: Kopyalama küçük işlemlerle kalıcı imleçten ilerler. Platform ve kuruluş kayıtlarının zincirleri değişmez. Doğrulama tutarlı görünümde kopyayı, kimlikleri, zincir özetlerini ve varsayılan bölümü karşılaştırır. Çıktıda yalnız durum ve sayılar bulunur.
+
 ### P7-T11h — Yanıtın bölümden bağımsız kimliğini hazırla
 - [x] Durum
 - Bağımlılık: P7-T11a, P7-T06
@@ -1435,6 +1442,13 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Referans: §2.7, 03 §12, ADR 0937
 - Dosyalar: çekirdek kimlik migration'ı, Drizzle modeli ve PostgreSQL testi
 - Kabul kriterleri: Teslimat kimliği ve kuruluş başvurusu tüm aylar için tekildir. Aynı uç ve olayın tek özgün teslimatı olur. Yetkili tekrar teslimatları ayrı kimlik alır. Durum veya deneme sayısı güncellemesi dizine yazmaz. Uygulama özel tabloya erişemez.
+
+### P7-T11ia — Geçmiş webhook teslimat kimliklerini hazırla
+- [ ] Durum
+- Bağımlılık: P7-T11i
+- Referans: §2.7, 03 §12, ADR 0937
+- Dosyalar: webhook kimliği bakım komutu ve PostgreSQL testi
+- Kabul kriterleri: Özgün ve tekrar teslimatlar sınırlı işlemlerle hazırlanır. Eşzamanlı kimlik değişikliği ve çakışma tutarsız dizin bırakmaz. Çıktı istek veya hedef bilgisi içermez.
 
 ### P7-T12 — Read replica
 - [ ] Durum

@@ -23,6 +23,7 @@ import { backfillAuditEventKeys } from './cli/partition-audit-keys.js'
 import { backfillOutboxEventKeys } from './cli/partition-outbox-keys.js'
 import { copyOutboxBatch, cutoverOutbox, outboxCutoverComplete, prepareOutboxShadow, verifyOutboxShadow } from './cli/partition-outbox-shadow.js'
 import { backfillSubmissionKeys, partitionSubmissionCursor } from './cli/partition-submission-keys.js'
+import { backfillWebhookDeliveryKeys, partitionWebhookCursor } from './cli/partition-webhook-keys.js'
 import { rotateResponseKey } from './cli/response-key-rotation.js'
 import { firstPartyCorePackages } from './core-packages.js'
 import { serveFromCli } from './serve-cli.js'
@@ -45,6 +46,7 @@ const partitionEventOptions = partitionCopyOptions.extend({
   after: partitionEventCursor.exactOptional(),
 })
 const submissionKeyOptions = partitionCopyOptions.extend({ after: partitionSubmissionCursor.exactOptional() })
+const webhookKeyOptions = partitionCopyOptions.extend({ after: partitionWebhookCursor.exactOptional() })
 const partitionTextCursorOptions = partitionCopyOptions.extend({ after: v.string().exactOptional() })
 const auditExportOptions = connectionOptions.extend({ tenant: v.union([tenantIdSchema, v.literal('platform')]) })
 const responseEncryptionOptions = v.object({ 'config-file': v.string().min(1), tenant: tenantIdSchema })
@@ -296,6 +298,20 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       const result = await withDatabase(driver, file,
         pool => platformDatabase(pool).withPlatform('migrations', prepareAuditShadow),
         error => installationFailure('Could not prepare audit partitions', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('backfill-webhook-keys')
+    .describe('Populate one bounded batch of legacy webhook delivery identities')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .option('--limit <count>', 'Maximum records to inspect, 1–500 (default 100)')
+    .option('--after <id>', 'Resume after the delivery ID returned as next')
+    .action(async ({ options }) => {
+      const parsed = webhookKeyOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('A database URL file and a valid optional batch and cursor are required', 'INVALID_OPTIONS')
+      const { 'database-url-file': file, limit = 100, after } = parsed.data
+      const result = await withDatabase(driver, file,
+        pool => platformDatabase(pool).withPlatform('migrations', tx => backfillWebhookDeliveryKeys(tx, limit, after)),
+        error => installationFailure('Could not backfill webhook delivery identities', error))
       stdout.write(JSON.stringify(result) + '\n')
     })
   partitions.addCommand('prepare-outbox')
