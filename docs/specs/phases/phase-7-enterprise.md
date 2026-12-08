@@ -1019,18 +1019,25 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Otomatik işlem yayımdaki süreyle kuruluş süresinin uzun olanını bekler. Kurulum üst sınırı yeni kuralları doğrular. Etkin kilit ve başlatılmış işlemlerin tutarlılığı korunur.
 
 ### P7-T09ga — Otomatik saklama işinde kuruluş tabanını uygula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T09d, P7-T09f
 - Referans: §2.5, 03 veri modeli, ADR 0924
 - Dosyalar: kuruluş saklama tabanı migration ve Drizzle modeli, otomatik yanıt saklama işçisi ve PostgreSQL testleri
 - Kabul kriterleri: Henüz başlamamış işlem form ve kuruluş sürelerinden uzun olanını bekler. Kuruluşlar ayrı davranır. Taban düşse bile form süresinden önce işlem başlamaz ve devam eden işlem özgün süreyi korur.
 
 ### P7-T09gb — Yeni yayın kurallarında kurulum saklama üst sınırını doğrula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T09f
 - Referans: §2.5, 02 yapılandırma, 07 API, ADR 0924
 - Dosyalar: kurulum yapılandırması, taslak denetimi ve yayın işlemi ile PostgreSQL testi
 - Kabul kriterleri: Üst sınırı aşan yeni kural taslak denetiminde görünür ve yayımlanamaz. Sınır içinde yayımlanan eski kural, kurulum sınırı düşürülünce otomatik olarak daha erken uygulanmaz.
+
+### P7-T09gc — Kuruluş saklama tabanını genel ayarlarda yönet
+- [ ] Durum
+- Bağımlılık: P7-T09ga, P7-T09gb
+- Referans: §2.5, 03 veri modeli, 07 API, ADR 0924
+- Dosyalar: kuruluş ayarı rotası, SDK, genel ayarlar kartı ve PostgreSQL/Chromium testleri
+- Kabul kriterleri: Kuruluş yöneticisi geçerli ETag ile sınır içinde pozitif gün sayısı kaydeder veya ayarı kapatır. Eşzamanlı düzenleme mevcut değeri korur. Denetim kaydı önceki ve yeni sayıyı taşır. Mobil ekranda ayar, gün sınırı ve kayıt durumu okunabilir.
 
 ### P7-T10 — Tenant script'leri
 - [ ] Durum
@@ -1159,7 +1166,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Tarayıcı oturumu ilgili taslağı düzenleyebiliyorsa özel belge için dar CSP izni alır. Yalnız kaydedilen taslağın kullandığı etkin kaynaklar aynı kökenli JSON ucunda ve revizyonuyla döner. İlk HTML, betiksiz form, başka kuruluş, API anahtarı ve okuyucu kaynak vermez.
 
 ### P7-T10pb — Kaydedilen formu tam sayfa yönetim önizlemesinde çalıştır
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10pa
 - Referans: §2.6, 01 mimari, ADR 0914
 - Dosyalar: yönetim önizleme sayfası, SDK istemcisi, editör önizleme bağlantısı ve Chromium testi

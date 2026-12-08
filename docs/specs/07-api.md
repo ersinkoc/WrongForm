@@ -216,6 +216,8 @@ Kurulumun genel oturum süresinden kısa kuruluş süresi, ilk oturum açılış
 
 Kuruluş yöneticisi `GET /api/v1/tenant/session-policy` ile `{ hours, installationHours }` ve ETag alır. `PUT` güncel `If-Match` ile daha kısa bir saat sayısını veya kurulum varsayılanı için `hours: null` kaydeder. Bkz. [ADR 0915](../adr/0915-organization-session-duration-settings.md).
 
+Kuruluş genel ayarları, `tenant:manage` yetkili kullanıcı oturumu için `GET /api/v1/tenant/retention-policy` üzerinden `{ minimumDays, maximumNewRuleDays }` ve ETag döndürür. Aynı uçta `PUT`, güncel `If-Match` ile `{ minimumDays }` kaydeder. `null`, formun kendi süresinin tek başına uygulanmasını sağlar. Pozitif tam sayı, varsa kurulum üst sınırını aşamaz. Aynı değer tekrar gönderildiğinde ayar ve denetim kaydı değişmez. Bkz. [ADR 0924](../adr/0924-tenant-response-retention-floor.md).
+
 Kuruluş yöneticisi `GET /api/v1/tenant/session-policy/idle` ile `{ minutes }` ve ETag alır. Aynı uçta `PUT`, güncel `If-Match` ile 1–525.600 dakika veya kapalı durum için `minutes: null` kaydeder. Toplam süre kendi ucundan yönetilir. Bkz. [ADR 0920](../adr/0920-organization-idle-timeout-setting.md).
 
 Kuruluşta hareketsizlik süresi ayarlanmışsa son yetkili yönetim etkinliği o kuruluş ve oturum için süreyi uzatır. Süre dolunca aynı yeniden giriş akışı devreye girer. Bkz. [ADR 0917](../adr/0917-tenant-session-idle-timeout.md).
