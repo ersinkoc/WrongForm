@@ -305,6 +305,13 @@ core.legal_holds (
 - Dosyalar: kuruluş ayar uçları, OpenAPI şeması ve PostgreSQL testi
 - Kabul kriterleri: Yalnız yetkili kuruluş oturumu anahtar çıkarır, listeler ve iptal eder. Yeniden deneme yeni anahtar oluşturmaz. Liste ve denetim tam anahtarı taşımaz; başka kuruluş kayıtları okunamaz veya iptal edilemez.
 
+### P7-T03c — SCIM 2.0 istek ve yanıt sözleşmesini doğrula
+- [x] Durum
+- Bağımlılık: P7-T03a
+- Referans: §2.1, 06 SDK, 07 API, ADR 0854
+- Dosyalar: `plugins/auth-scim/*` protokol şemaları ve sözleşme testleri
+- Kabul kriterleri: Kullanıcı ve grup nesneleri, güvenli eşitlik filtresi, sayfa ve PATCH işlemleri doğrulanmış tipler üretir. Desteklenmeyen filtre veya mutasyon SCIM hata şemasına çevrilir.
+
 ### P7-T04 — `auth-passkey`
 - [x] Durum
 - Bağımlılık: Faz 6

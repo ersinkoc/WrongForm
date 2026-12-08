@@ -1125,6 +1125,12 @@ importers:
         specifier: workspace:*
         version: link:../../tooling/create-wrongform-plugin
 
+  plugins/auth-scim:
+    dependencies:
+      '@oxog/vld':
+        specifier: 3.3.3
+        version: 3.3.3
+
   plugins/auth-totp:
     dependencies:
       '@wrongform/plugin-sdk':
