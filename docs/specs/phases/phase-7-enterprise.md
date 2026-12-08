@@ -1060,6 +1060,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: katılımcı düzenleme sayfası ve API, seçenek çözümü, SDK ve Chromium/PostgreSQL testleri
 - Kabul kriterleri: Yalnız geçerli düzenleme bağlantısı sabit fonksiyon kaynağını açar. Düzenleme motoru ve seçenek istekleri aynı yayın kilidini kullanır. Betik hatası yanlış sonuç kaydetmez.
 
+### P7-T10o — Taslak denetiminde kuruluşun etkin fonksiyonlarını tanı
+- [ ] Durum
+- Bağımlılık: P7-T10f, P7-T10i
+- Referans: §2.6, 07 API, ADR 0912
+- Dosyalar: kuruluş betik künyesi, taslak denetimi ve PostgreSQL testi
+- Kabul kriterleri: Taslak denetimi aynı kuruluşun etkin fonksiyonunun imzasını kabul eder. Taslak ve başka kuruluş fonksiyonu hata verir. Denetim kaynak metnini açmaz ve yalnız kullanılan adları yayın işlemi için ayırır.
+
 ### P7-T11 — Partition geçişi
 - [ ] Durum
 - Bağımlılık: Faz 6

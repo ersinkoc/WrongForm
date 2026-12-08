@@ -244,7 +244,11 @@ Sunucu gönderim doğrulaması ve onay çıktısı, yayımlanmış formun betik 
 
 `GET /api/v1/tenant/legal-holds?status&cursor&limit` seçili kuruluşun açık veya bırakılmış kilit özetlerini sayfalar. `POST` `{ subjectType, subjectId, reason }` ile kilit açar, ETag ve `Location` döndürür ve `Idempotency-Key` destekler. `GET /api/v1/tenant/legal-holds/{id}` korumalı gerekçe ve ETag döndürür. `POST /api/v1/tenant/legal-holds/{id}/release` güncel `If-Match` ile aktör ve zamanı bir kez kaydeder. Tüm uçlar `gdpr:manage` yetkili kuruluş kullanıcı oturumu ister. Denetim ve tekrar kaydı gerekçeyi içermez. Yönetim arayüzü bu uçları Gizlilik ayarlarında kullanır; liste gerekçeyi istemez ve bırakma işlemi ayrıntı ekranındaki güncel ETag ile onaylanır. Bkz. [ADR 0907](../adr/0907-tenant-legal-hold-management.md).
 
-Geçerli form oturumunun başlangıç, yeniden açma, dil değiştirme ve devam JSON'u, kilit boş değilse `registry.tenantScripts` altında yalnız bağlanan fonksiyon adını ve kaynak metnini taşır. İlk HTML ve genel yayın künyesi bu kaynağı içermez. Bootstrap eklenti hook'u kaynak demetinden ayrı çalışır. QuickJS-WASM yalnız bu demeti alan formda yüklenir. Bkz. [ADR 0908](../adr/0908-pinned-tenant-functions-in-runtime.md). Geçerli yanıt düzenleme bağlantısı da aynı kapsamla `tenantScripts` alır. Betik kullanan yayınların seçenek ve düzenleme değerlendirmesi sunucuda aynı kilitten çalışır. Bkz. [ADR 0911](../adr/0911-published-functions-in-response-edit.md).
+Geçerli form oturumunun başlangıç, yeniden açma, dil değiştirme ve devam JSON'u, kilit boş değilse `registry.tenantScripts` altında yalnız bağlanan fonksiyon adını ve kaynak metnini taşır. İlk HTML ve genel yayın künyesi bu kaynağı içermez. Bootstrap eklenti hook'u kaynak demetinden ayrı çalışır. QuickJS-WASM yalnız bu demeti alan formda yüklenir. Bkz. [ADR 0908](../adr/0908-pinned-tenant-functions-in-runtime.md).
+
+Geçerli yanıt düzenleme bağlantısı da aynı kapsamla `tenantScripts` alır. Betik kullanan yayınların seçenek ve düzenleme değerlendirmesi sunucuda aynı kilitten çalışır. Bkz. [ADR 0911](../adr/0911-published-functions-in-response-edit.md).
+
+Yönetim taslak denetimi `POST /api/v1/forms/{id}/check` aynı kuruluşun etkin fonksiyon imzalarını kabul eder. Denetim yanıtı kaynak metni içermez. Bkz. [ADR 0912](../adr/0912-active-script-signatures-in-draft-check.md).
 
 ### 4.2 Tenant yönetimi (Faz 1)
 

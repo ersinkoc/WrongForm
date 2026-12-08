@@ -5,6 +5,7 @@ import type { AnalysisIssue } from '@wrongform/engine'
 import type { formSchema, WrongformKernel } from '@wrongform/kernel'
 import { pluginIdSchema } from '@wrongform/kernel'
 import { checkIssueSchema } from '../../api/schemas/builder-catalog.js'
+import type { activeDraftFunctions } from '../scripts/draft-functions.js'
 import { dataSourceDefinition, enabledFields, enabledFunctions, enabledLocaleFieldData, enabledValidators, engineFields, fieldDataSource } from './contributions.js'
 
 type Draft = v.infer<typeof formSchema>
@@ -23,22 +24,28 @@ function diagnostic({ code, severity, path, message, start, end, cycle }: Analys
     ...(start !== undefined && { start }), ...(end !== undefined && { end }), ...(cycle !== undefined && { cycle: [...cycle] }) }
 }
 
-export function checkDraftSchema(draft: Draft, registries: WrongformKernel['registries'], enabled: ReadonlySet<string>): CheckIssue[] {
-  return inspectDraftSchema(draft, registries, enabled).issues
+export function checkDraftSchema(draft: Draft, registries: WrongformKernel['registries'], enabled: ReadonlySet<string>,
+  tenantFunctions?: Awaited<ReturnType<typeof activeDraftFunctions>>): CheckIssue[] {
+  return inspectDraftSchema(draft, registries, enabled, tenantFunctions).issues
 }
 
-export function inspectDraftSchema(draft: Draft, registries: WrongformKernel['registries'], enabled: ReadonlySet<string>) {
+export function inspectDraftSchema(draft: Draft, registries: WrongformKernel['registries'], enabled: ReadonlySet<string>,
+  tenantFunctions?: Awaited<ReturnType<typeof activeDraftFunctions>>) {
   const schema = structuredClone(draft)
   freezeSchema(schema)
   const fields = enabledFields(registries, enabled)
   const definitions = new Map(fields.map(field => [field.entry.fullName, field]))
   const contributions = enabledFunctions(registries, enabled)
   const functions = new Map([...contributions].map(([name, item]) => [name, item.signature]))
+  for (const [name, functionVersion] of tenantFunctions ?? []) {
+    if (!functions.has(name)) functions.set(name, functionVersion.signature)
+  }
   const validators = enabledValidators(registries, enabled)
   const fieldData = enabledLocaleFieldData(registries, enabled)
   const analysis = analyzeForm(schema, { fields: engineFields(fields), functions, validators, fieldData })
   const issues = (analysis.success ? analysis.data.diagnostics : analysis.error).map(diagnostic)
   const dependencies = new Set(Object.keys(schema.plugins))
+  const scripts = new Set<string>()
   const repeated = repeatedFields(schema)
   if (analysis.success) for (const expression of [...analysis.data.cells.values(), ...analysis.data.inline]) {
     const stack = expression.ast ? [expression.ast] : []
@@ -46,6 +53,11 @@ export function inspectDraftSchema(draft: Draft, registries: WrongformKernel['re
       if (ast.kind === 'call') {
         const owner = contributions.get(ast.name)?.pluginId
         if (owner) dependencies.add(owner)
+        if (tenantFunctions?.has(ast.name)) {
+          if (owner) issues.push({ code: 'expr.tenant_script_conflict', severity: 'error', path: [...expression.path],
+            message: 'A form function and an installed plugin use the same name.' })
+          else scripts.add(ast.name)
+        }
       }
       stack.push(...expressionChildren(ast))
     }
@@ -94,5 +106,5 @@ export function inspectDraftSchema(draft: Draft, registries: WrongformKernel['re
       }
     }
   }
-  return { issues, dependencies }
+  return { issues, dependencies, scripts }
 }

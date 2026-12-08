@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import { createBuilderCatalogRoutes, createHttpApp, createSessionAuthenticator, sessionCookies } from '@wrongform/server'
@@ -131,6 +132,32 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exposes scoped builder
       expect(await read(await request(`/forms/${form}/check`, 'POST'))).toEqual({
         rev: 5, valid: true, issues: [{ code: 'fixture.check', severity: 'warning', path: ['nodes', first, 'props'] }],
       })
+      const source = 'export default () => "private fixture source"'
+      const hash = createHash('sha256').update(source).digest('hex')
+      for (const [owner, scriptName, active] of [[tenant, 'ready', true], [tenant, 'draft_only', false], [other, 'foreign_only', true]] as const) {
+        const script = newId('tsc')
+        await pool.query(`
+          INSERT INTO core.tenant_scripts (id, tenant_id, kind, name, created_by)
+          VALUES ($1,$2,'function',$3,$4)
+        `, [script, owner, scriptName, actor])
+        await pool.query(`
+          INSERT INTO core.tenant_script_versions (tenant_id, script_id, version, source, source_hash, created_by)
+          VALUES ($1,$2,1,$3,$4,$5)
+        `, [owner, script, source, hash, actor])
+        if (active) await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 1 WHERE tenant_id = $1 AND id = $2", [owner, script])
+      }
+      const checkFunction = async (value: string) => {
+        await pool.query('UPDATE core.forms SET draft_schema = $3::jsonb WHERE tenant_id = $1 AND id = $2',
+          [tenant, form, { ...validDraft, variables: [{ name: 'enabled', value }] }])
+        return read(await request(`/forms/${form}/check`, 'POST'))
+      }
+      const known = await checkFunction('tenant.ready()')
+      expect(known).toMatchObject({ valid: true })
+      expect(JSON.stringify(known)).not.toContain(source)
+      for (const name of ['draft_only', 'foreign_only']) {
+        const unavailable = await checkFunction(`tenant.${name}()`)
+        expect(unavailable).toMatchObject({ valid: false, issues: expect.arrayContaining([expect.objectContaining({ severity: 'error' })]) })
+      }
       expect(publishHooks).toBe(0)
       expect(await pool.query('SELECT draft_rev::text AS rev, status FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenant, form]))
         .toEqual([{ rev: '5', status: 'draft' }])

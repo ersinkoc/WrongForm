@@ -11,6 +11,7 @@ import { loadDraft } from '../drafts/draft-history.js'
 import { requireFormWorkspace, withFormScope } from '../forms/form-access.js'
 import { enabledFields, enabledFunctions, enabledValidators } from './contributions.js'
 import { inspectFormMedia } from '../files/published-form-media.js'
+import { activeDraftFunctions } from '../scripts/draft-functions.js'
 import { checkDraftSchema } from './draft-check.js'
 
 type CatalogKernel = Pick<WrongformKernel, 'requests' | 'events' | 'registries' | 'enabledTenantPlugins' | 'builderLintPlugins'>
@@ -101,7 +102,8 @@ export function createBuilderCatalogRoutes(kernel: CatalogKernel): readonly Http
         const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
         const media = await inspectFormMedia(tx, scope.tenantId, workspaceId, schema)
         const datasets = await inspectDatasetBindings(tx, scope.tenantId, schema)
-        const issues = [...checkDraftSchema(schema, kernel.registries, enabled), ...media.issues, ...datasets]
+        const functions = await activeDraftFunctions(tx, scope.tenantId)
+        const issues = [...checkDraftSchema(schema, kernel.registries, enabled, functions), ...media.issues, ...datasets]
         return { rev, valid: !issues.some(issue => issue.severity === 'error'), issues }
       })
       return jsonResponse(result, 200, noStore)
