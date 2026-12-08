@@ -1,5 +1,5 @@
-import { createIdentitySessions, createWrongformKernel, defaultTenantSecurityPolicy, newId, runCoreMigrations, writeTenantSecurityPolicy } from '@wrongform/kernel'
-import { createHttpApp, createSessionAuthenticator, createSessionManagementRoutes, createTenantSessionPolicy, sessionCookies } from '@wrongform/server'
+import { createIdentitySessions, createWrongformKernel, defaultTenantSecurityPolicy, newId, readTenantSecurityPolicy, runCoreMigrations, writeTenantSecurityPolicy } from '@wrongform/kernel'
+import { createHttpApp, createSessionAuthenticator, createSessionManagementRoutes, createTenantSessionPolicy, createTenantSessionSettingsRoutes, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -33,7 +33,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('requires an allowed fa
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions, tenantSso }) },
-        routes: [...createSessionManagementRoutes({ sessions, resolvePermissions, tenantSso }), {
+        routes: [...createSessionManagementRoutes({ sessions, resolvePermissions, tenantSso }), ...createTenantSessionSettingsRoutes(kernel, 12), {
           path: '/api/v1/test-organization', method: 'get', operationId: 'testFactorOrganization', summary: 'Test organization access',
           authentication: 'required', responses: { 200: { description: 'Organization access' } },
           handler: () => Response.json({ tenantId: kernel.requests.require().tenantId }),
@@ -83,6 +83,23 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('requires an allowed fa
       const renewed = await issue()
       expect((await request(renewed, 'session/switch-tenant', tenantId)).status).toBe(204)
       expect(await (await request(renewed, 'test-organization')).json()).toEqual({ tenantId })
+      expect((await request(renewed, 'tenant/session-policy')).status).toBe(403)
+      await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'tenant:manage') WHERE tenant_id = $1 AND key = 'editor'", [tenantId])
+      const currentPolicy = await request(renewed, 'tenant/session-policy')
+      expect(await currentPolicy.json()).toEqual({ hours: 1, installationHours: 12 })
+      const etag = currentPolicy.headers.get('etag') ?? expect.unreachable('Expected current organization revision')
+      const save = (hours: number | null) => app.fetch(new Request('https://forms.example.test/api/v1/tenant/session-policy', {
+        method: 'PUT', headers: { cookie: sessionCookies(renewed).map(value => value.split(';', 1)[0]).join('; '),
+          'x-wf-csrf': renewed.csrfToken, 'content-type': 'application/json', 'if-match': etag }, body: JSON.stringify({ hours }),
+      }))
+      expect((await save(13)).status).toBe(422)
+      const inherited = await save(null)
+      expect(await inherited.json()).toEqual({ hours: null, installationHours: 12 })
+      expect(inherited.headers.get('etag')).not.toBe(etag)
+      expect((await save(2)).status).toBe(409)
+      const afterInstallationChange = await database.withTenant(tenantId, tx => readTenantSecurityPolicy(tx, tenantId, 24))
+      expect(afterInstallationChange?.policy).toMatchObject({ sessionTtlHours: 24, sessionTtlInherited: true, mfa: 'optional' })
+
     } finally { await kernel.stop() }
   })
 })

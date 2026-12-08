@@ -12,6 +12,7 @@ import { OidcSettings } from './oidc-settings.js'
 import { SamlSettings } from './saml-settings.js'
 import { SsoPolicySettings } from './sso-policy-settings.js'
 import { MfaPolicySettings } from './mfa-policy-settings.js'
+import { SessionPolicySettings } from './session-policy-settings.js'
 import { NetworkSettings } from './network-settings.js'
 import { ScimSettings } from './scim-settings.js'
 
@@ -73,6 +74,7 @@ export default function Organization() {
       <SamlSettings />
       <SsoPolicySettings key={tenant.id} tenant={tenant.slug} />
       <MfaPolicySettings key={tenant.id} organization={{ tenantId: tenant.id, tenantSlug: tenant.slug }} />
+      <SessionPolicySettings key={'session-policy:' + tenant.id} />
       <NetworkSettings key={tenant.id} />
       <ScimSettings key={tenant.id} />
     </> : <Card>

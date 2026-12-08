@@ -20,6 +20,7 @@ export const tenantSecurityPolicySchema = v.strictObject({
   allowedMfaMethods: factors,
   ipAllowlist: tenantIpAllowlistSchema.exactOptional(),
   sessionTtlHours: sessionTtlSchema,
+  sessionTtlInherited: v.literal(true).exactOptional(),
   idleTimeoutMinutes: v.number().int().positive().max(525_600).exactOptional(),
   apiKeyMaxDays: apiKeyAge.exactOptional(),
   passwordPolicy: v.strictObject({ minLength: v.number().int().min(1).max(1_024), disallowBreached: v.boolean() }),
@@ -40,7 +41,8 @@ function effectivePolicy(row: unknown, platformTtlHours: number) {
   const parsed = policyRow.parse(row)
   const platformTtl = sessionTtlSchema.parse(platformTtlHours)
   const current = parsed.policy
-  const policy = 'sessionTtlHours' in current ? { ...current, sessionTtlHours: Math.min(current.sessionTtlHours, platformTtl) }
+  const policy = 'sessionTtlHours' in current
+    ? { ...current, sessionTtlHours: current.sessionTtlInherited ? platformTtl : Math.min(current.sessionTtlHours, platformTtl) }
     : defaultTenantSecurityPolicy(platformTtl)
   return { revision: parsed.revision, policy }
 }
@@ -59,6 +61,21 @@ export async function writeTenantSecurityPolicy(tx: SqlExecutor, scope: v.infer<
     throw new WfError('validation.tenant_policy_ttl', 'The organization session duration exceeds the installation limit')
   }
   return updatePolicy(tx, scope, expectedRevision, platformTtlHours, () => policy)
+}
+
+export function writeTenantSessionTtl(tx: SqlExecutor, scope: v.infer<typeof actor>, expectedRevision: string,
+  hours: number | null, platformTtlHours: number) {
+  const installation = sessionTtlSchema.parse(platformTtlHours)
+  const requested = sessionTtlSchema.nullable().parse(hours)
+  if (requested !== null && requested > installation) {
+    throw new WfError('validation.tenant_policy_ttl', 'The organization session duration exceeds the installation limit')
+  }
+  return updatePolicy(tx, scope, expectedRevision, installation, current => {
+    const { sessionTtlInherited: _sessionTtlInherited, ...policy } = 'sessionTtlHours' in current ? current : defaultTenantSecurityPolicy(installation)
+    return requested === null || requested === installation
+      ? { ...policy, sessionTtlHours: installation, sessionTtlInherited: true }
+      : { ...policy, sessionTtlHours: requested }
+  })
 }
 
 export function writeTenantNetworkPolicy(tx: SqlExecutor, scope: v.infer<typeof actor>, expectedRevision: string,

@@ -33,6 +33,9 @@ import { legalHoldDetail, legalHoldPage, legalHoldSummary } from './legal-holds.
 import type { CreateLegalHold, LegalHold, LegalHoldDetail, LegalHoldPage, LegalHoldStatus } from './legal-holds.js'
 export { legalHoldSubjectId } from './legal-holds.js'
 export type { CreateLegalHold, LegalHold, LegalHoldDetail, LegalHoldPage, LegalHoldStatus, LegalHoldSubject } from './legal-holds.js'
+import { tenantSessionPolicy } from './schemas.js'
+import type { TenantSessionPolicy } from './schemas.js'
+export type { TenantSessionPolicy } from './schemas.js'
 import { tenantMfaPolicy, tenantMfaRoleOptions } from './tenant-mfa.js'
 import type { TenantMfaInput, TenantMfaPolicy } from './tenant-mfa.js'
 import { accountSessionsSchema, memberSessionsSchema, issuedScimCredentialSchema, scimCredentialsSchema, scimGroupOptionSchema, scimGroupOptionsSchema, scimRoleMappingSchema, scimRoleOptionsSchema, auditSchema, auditVerificationSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantApiKeyPolicySchema, tenantNetworkPolicySchema, tenantSsoPolicySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
@@ -554,6 +557,10 @@ function createTenantSecuritySettingsClient(send: ReturnType<typeof createWrongf
       revision(send('/tenant/mfa-policy', 'PUT', value, undefined, { headers: { 'If-Match': etag } }), tenantMfaPolicy),
     tenantMfaRoleOptions: (cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor('/tenant/mfa-role-options', cursor), 'GET', undefined, signal), tenantMfaRoleOptions),
+    tenantSessionPolicy: (signal?: AbortSignal): Promise<Revision<TenantSessionPolicy>> =>
+      revision(send('/tenant/session-policy', 'GET', undefined, signal), tenantSessionPolicy),
+    updateTenantSessionPolicy: (hours: number | null, etag: string): Promise<Revision<TenantSessionPolicy>> =>
+      revision(send('/tenant/session-policy', 'PUT', { hours }, undefined, { headers: { 'If-Match': etag } }), tenantSessionPolicy),
     tenantNetworkPolicy: (signal?: AbortSignal) =>
       revision(send('/tenant/network-policy', 'GET', undefined, signal), tenantNetworkPolicySchema),
     updateTenantNetworkPolicy: (ipAllowlist: readonly string[], etag: string) =>

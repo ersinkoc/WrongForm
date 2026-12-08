@@ -28,7 +28,8 @@ export function createTenantSessionPolicy(database: Pick<DatabasePools, 'withPla
       FROM core.tenants t JOIN core.memberships m ON m.tenant_id = t.id
       JOIN core.users u ON u.id = m.user_id JOIN core.roles r ON r.tenant_id = m.tenant_id AND r.id = m.role_id
       LEFT JOIN core.sessions s ON s.id = $4 AND s.user_id = u.id
-      CROSS JOIN LATERAL (SELECT CASE WHEN jsonb_typeof(t.security_policy->'sessionTtlHours') = 'number'
+      CROSS JOIN LATERAL (SELECT CASE WHEN t.security_policy->'sessionTtlInherited' IS DISTINCT FROM 'true'::jsonb
+        AND jsonb_typeof(t.security_policy->'sessionTtlHours') = 'number'
         THEN (t.security_policy->>'sessionTtlHours')::numeric END AS hours) duration
       WHERE t.id = $1 AND m.user_id = $2 AND t.status = 'active' AND m.status = 'active' AND u.status = 'active'
         AND r.archived_at IS NULL
