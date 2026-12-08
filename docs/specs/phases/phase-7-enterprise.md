@@ -1031,7 +1031,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Kuruluş yöneticisi geçerli oturumla yalnız kendi etkin veri anahtarını sınar. Henüz anahtar yoksa oluşturulmaz. Açılan geçici anahtar temizlenir. Yanıt ve denetim kaydı yalnız durum ve başarılıysa sürüm taşır. Bozuk zarf veya ulaşılamayan sağlayıcı yönetim yüzeyini durdurmadan bildirilir.
 
 ### P7-T07g — Anahtar sınamasını kuruluş ayarlarında göster
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T07f
 - Referans: §2.3, 07 API, ADR 0961
 - Dosyalar: kuruluş ayarları, SDK, i18n, Chromium ve Docker dağıtım sınaması
