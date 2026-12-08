@@ -5,7 +5,8 @@ import { promisify } from 'node:util'
 import { v } from '@oxog/vld'
 import { kernelVersion, WfError } from '@wrongform/kernel'
 import type { DatabasePool } from '@wrongform/kernel'
-import { backupCounts, backupDumpName, backupLedger, backupManifestName, backupObject, hashBackupDump } from './manifest.js'
+import { readBackupCounts, readBackupLedger } from './database.js'
+import { backupDumpName, backupManifestName, backupObject, hashBackupDump } from './manifest.js'
 import { postgresEnvironment } from './postgres.js'
 const snapshotInfo = v.strictObject({
   snapshot: v.string().regex(/^[0-9A-Fa-f]+-[0-9A-Fa-f]+-[0-9]+$/u),
@@ -36,22 +37,18 @@ export async function createBackup(pool: DatabasePool, connection: string, outpu
   try {
     const backup = await pool.transaction(async tx => {
       await tx.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+      await tx.query('SET LOCAL row_security = off')
       const [raw] = await tx.query(`
         SELECT pg_export_snapshot() AS snapshot, current_setting('server_version') AS "postgresVersion", transaction_timestamp() AS "createdAt"
       `)
       const { snapshot, postgresVersion, createdAt } = snapshotInfo.parse(raw)
-      const [summary] = await tx.query(`
-        SELECT (SELECT count(*)::text FROM core.tenants) AS tenants, (SELECT count(*)::text FROM core.forms) AS forms,
-          (SELECT count(*)::text FROM core.submissions) AS submissions, (SELECT count(*)::text FROM core.files WHERE status <> 'deleted') AS files,
-          (SELECT count(*)::text FROM core.audit_chain) AS "auditEntries"
-      `)
-      const migrations = backupLedger.parse(await tx.query('SELECT owner, name, checksum FROM core.schema_migrations ORDER BY owner, name'))
+      const totals = await readBackupCounts(tx)
+      const migrations = await readBackupLedger(tx)
       const dumpPath = join(directory, backupDumpName)
       const target = await open(dumpPath, 'wx', 0o600)
       await target.close()
       await dump(connection, snapshot, dumpPath)
       const archive = { name: backupDumpName, sha256: await hashBackupDump(dumpPath) }
-      const totals = backupCounts.parse(summary)
       const manifest = await open(manifestPath, 'wx', 0o600)
       try {
         await manifest.writeFile(JSON.stringify({ kind: 'backup', version: 1, kernelVersion, postgresVersion,

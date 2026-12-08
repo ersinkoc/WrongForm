@@ -79,9 +79,12 @@ Kurulum yöneticisi denetim zincirini `wrongform audit export --database-url-fil
 ```sh
 wrongform backup create --database-url-file /run/secrets/wrongform-installation-url --output ./wrongform-snapshot
 wrongform backup restore --database-url-file /run/secrets/wrongform-restore-url --input ./wrongform-snapshot
+wrongform backup verify --database-url-file /run/secrets/wrongform-maintenance-url --input ./wrongform-snapshot
 ```
 
 Yedek dizini PostgreSQL arşivini ve özel depolama nesne envanterini içerir. Özel dosya baytlarını, kurulum anahtarlarını ve PostgreSQL rollerini ayrıca yedekleyin. Geri yüklemeden önce uygulamaya bağlanmamış boş bir veritabanı hazırlayın ve gerekli rolleri oluşturun. Komut, güvenilir kaynak arşivinin özetini doğrular ve veritabanını tek işlemde yükler. Geçici arşiv kopyası için yeterli disk alanı ayırın.
+
+`backup verify` bakım bağlantısının sunucusunda kendi geçici veritabanını açar, arşivi geri yükler ve sayaçları, migration özetlerini ve denetim zincirlerini doğrular. Bakım hesabının geçici veritabanını oluşturup geri yükleyecek yetkileri olmalıdır. Prova sonunda komutun açtığı veritabanı kaldırılır.
 
 
 Kuruluşun yanıt veri anahtarını yenilemek için çalışan kurulumun yapılandırma dosyasını ve etkin sürümünü kullanın. İlk yanıt anahtarı sürüm 1 ile başlar. Komut yeni sürümü yazar ve denetim kaydı oluşturur. Saatlik işçi eski yanıt zarflarını yeni sürüme aktarır. Önceki sürümler mevcut zarfların okunması için saklanır.

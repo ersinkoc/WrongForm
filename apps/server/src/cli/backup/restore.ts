@@ -25,7 +25,13 @@ async function restorePostgres(connection: string, archive: string) {
   }
 }
 
-export async function restoreBackup(pool: DatabasePool, connection: string, input: string) {
+interface VerifiedArchive {
+  readonly directory: string
+  readonly path: string
+  readonly manifest: Awaited<ReturnType<typeof readBackupManifest>>
+}
+
+export async function withVerifiedBackup<Value>(input: string, run: (backup: VerifiedArchive) => Promise<Value>): Promise<Value> {
   const directory = resolve(input)
   const manifestPath = join(directory, backupManifestName)
   const archivePath = join(directory, backupDumpName)
@@ -38,24 +44,32 @@ export async function restoreBackup(pool: DatabasePool, connection: string, inpu
     if (await hashBackupDump(verifiedArchive) !== manifest.archive.sha256) {
       throw new WfError('backup.dump_checksum', 'The PostgreSQL archive checksum does not match the manifest')
     }
-    await pool.transaction(async tx => {
-      const [lock] = await tx.query("SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('wrongform:backup-restore', 0)) AS acquired")
-      if (lock?.acquired !== true) throw new WfError('backup.restore_busy', 'Another WrongForm restore is running on the target database')
-      const [target] = await tx.query(`
-        SELECT NOT (
-          EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname NOT IN ('pg_catalog', 'information_schema', 'public') AND nspname !~ '^pg_')
-          OR EXISTS (SELECT 1 FROM pg_catalog.pg_depend WHERE refclassid = 'pg_catalog.pg_namespace'::pg_catalog.regclass
-            AND refobjid = (SELECT oid FROM pg_catalog.pg_namespace WHERE nspname = 'public'))
-          OR EXISTS (SELECT 1 FROM pg_catalog.pg_extension WHERE extname <> 'plpgsql')
-          OR EXISTS (SELECT 1 FROM pg_catalog.pg_event_trigger)
-          OR EXISTS (SELECT 1 FROM pg_catalog.pg_foreign_server)
-          OR EXISTS (SELECT 1 FROM pg_catalog.pg_publication)
-          OR EXISTS (SELECT 1 FROM pg_catalog.pg_largeobject_metadata)
-        ) AS empty
-      `)
-      if (target?.empty !== true) throw new WfError('backup.target_not_empty', 'Choose an empty PostgreSQL database for the restore')
-      await restorePostgres(connection, verifiedArchive)
-    })
-    return { directory, archive: manifest.archive, totals: manifest.totals }
+    return await run({ directory, path: verifiedArchive, manifest })
   } finally { await rm(workingDirectory, { recursive: true, force: true }) }
+}
+
+export async function restoreVerifiedBackup(pool: DatabasePool, connection: string, backup: VerifiedArchive) {
+  await pool.transaction(async tx => {
+    const [lock] = await tx.query("SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('wrongform:backup-restore', 0)) AS acquired")
+    if (lock?.acquired !== true) throw new WfError('backup.restore_busy', 'Another WrongForm restore is running on the target database')
+    const [target] = await tx.query(`
+      SELECT NOT (
+        EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname NOT IN ('pg_catalog', 'information_schema', 'public') AND nspname !~ '^pg_')
+        OR EXISTS (SELECT 1 FROM pg_catalog.pg_depend WHERE refclassid = 'pg_catalog.pg_namespace'::pg_catalog.regclass
+          AND refobjid = (SELECT oid FROM pg_catalog.pg_namespace WHERE nspname = 'public'))
+        OR EXISTS (SELECT 1 FROM pg_catalog.pg_extension WHERE extname <> 'plpgsql')
+        OR EXISTS (SELECT 1 FROM pg_catalog.pg_event_trigger)
+        OR EXISTS (SELECT 1 FROM pg_catalog.pg_foreign_server)
+        OR EXISTS (SELECT 1 FROM pg_catalog.pg_publication)
+        OR EXISTS (SELECT 1 FROM pg_catalog.pg_largeobject_metadata)
+      ) AS empty
+    `)
+    if (target?.empty !== true) throw new WfError('backup.target_not_empty', 'Choose an empty PostgreSQL database for the restore')
+    await restorePostgres(connection, backup.path)
+  })
+  return { directory: backup.directory, archive: backup.manifest.archive, totals: backup.manifest.totals }
+}
+
+export function restoreBackup(pool: DatabasePool, connection: string, input: string) {
+  return withVerifiedBackup(input, backup => restoreVerifiedBackup(pool, connection, backup))
 }

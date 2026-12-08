@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { newId, runCoreMigrations } from '@wrongform/kernel'
+import { appendAudit, newId, runCoreMigrations } from '@wrongform/kernel'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
@@ -90,5 +90,58 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
             .toEqual([{ schema: null, probe: null }])
         })
       } finally { await rm(work, { recursive: true, force: true }) }
+    })
+  })
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM_PGDUMP_TESTS === '1')(
+  'rehearses a restore and removes its temporary database after successful and failed verification', { timeout: 60_000 }, async () => {
+    await withTestDatabase(async ({ pool, url }) => {
+      await runCoreMigrations(pool)
+      const { tenantId, formId } = await seedRealtimeForm(pool, Buffer.alloc(32, 219))
+      for (const scope of [null, tenantId]) {
+        await appendAudit(pool, { tenantId: scope, actor: { type: 'system', id: null }, action: 'backup.fixture',
+          subject: { type: 'form', id: formId }, data: { marker: 'audit integrity fixture' } })
+      }
+      const [audit] = await pool.query('SELECT count(*)::text AS count FROM core.audit_chain')
+      expect(Number(audit?.count)).toBeGreaterThanOrEqual(2)
+      const directory = await mkdtemp(join(tmpdir(), 'wf-backup-verify-test-'))
+      try {
+        const maintenance = join(directory, 'connection')
+        const archive = join(directory, 'snapshot')
+        await writeFile(maintenance, url, { mode: 0o600 })
+        const create = (output: string) => runInstallationCli(['backup', 'create', '--database-url-file', maintenance, '--output', output])
+        const verify = (input: string) => runInstallationCli(['backup', 'verify', '--database-url-file', maintenance, '--input', input])
+        const temporaryDatabases = () => pool.query("SELECT datname FROM pg_database WHERE datname ~ '^wrongform_verify_[0-9a-f]{32}$' ORDER BY datname")
+        const baseline = await temporaryDatabases()
+        const created = await create(archive)
+        expect(created.code, created.stderr).toBe(0)
+        const success = await verify(archive)
+        expect(success.code, success.stderr).toBe(0)
+        expect(success.stdout).not.toContain('audit integrity fixture')
+        expect(JSON.parse(success.stdout)).toMatchObject({
+          verified: true, auditChains: '2', totals: { tenants: '1', forms: '1', auditEntries: audit?.count },
+        })
+        expect(await temporaryDatabases()).toEqual(baseline)
+        const manifest = join(archive, 'manifest.jsonl')
+        const original = await readFile(manifest, 'utf8')
+        await writeFile(manifest, original.replace(/"forms":"1"/u, '"forms":"2"'))
+        const countMismatch = await verify(archive)
+        expect(countMismatch.code).not.toBe(0)
+        expect(countMismatch.stderr).toContain('backup.verify_counts')
+        expect(await temporaryDatabases()).toEqual(baseline)
+
+        await pool.transaction(async tx => {
+          await tx.query('SET LOCAL session_replication_role = replica')
+          await tx.query("UPDATE core.audit_log SET data = '{}' WHERE tenant_id = $1 AND action = 'backup.fixture'", [tenantId])
+        })
+        const inconsistentArchive = join(directory, 'inconsistent')
+        const inconsistent = await create(inconsistentArchive)
+        expect(inconsistent.code, inconsistent.stderr).toBe(0)
+        const auditMismatch = await verify(inconsistentArchive)
+        expect(auditMismatch.code).not.toBe(0)
+        expect(auditMismatch.stderr).toContain('backup.verify_audit')
+        expect(await temporaryDatabases()).toEqual(baseline)
+        expect(await pool.query('SELECT id FROM core.forms WHERE tenant_id = $1', [tenantId])).toEqual([{ id: formId }])
+      } finally { await rm(directory, { recursive: true, force: true }) }
     })
   })

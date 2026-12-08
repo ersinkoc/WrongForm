@@ -13,6 +13,7 @@ import { auditProofHead, verifyAuditProof } from './cli/audit-verify.js'
 import { createBackup } from './cli/backup/create.js'
 import { normalizeBackupConnection } from './cli/backup/postgres.js'
 import { restoreBackup } from './cli/backup/restore.js'
+import { verifyBackup } from './cli/backup/verify.js'
 import { inspectPartitionTargets } from './cli/partition-inspect.js'
 import { rotateResponseKey } from './cli/response-key-rotation.js'
 import { firstPartyCorePackages } from './core-packages.js'
@@ -281,7 +282,7 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
         throw installationFailure('Could not seal legacy sensitive responses', error)
       }
     })
-  const backup = cli.command('backup').describe('Create or restore an installation backup')
+  const backup = cli.command('backup').describe('Create, restore or verify an installation backup')
   backup.addCommand('create')
     .describe('Write a PostgreSQL archive and storage inventory to a new directory')
     .option(connectionFlag, connectionDescription, { required: true })
@@ -304,6 +305,18 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       const { 'database-url-file': file, input } = parsed.data
       const result = await withDatabase(driver, file, (pool, url) => restoreBackup(pool, url, input),
         error => installationFailure('Could not restore the installation backup', error), normalizeBackupConnection)
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  backup.addCommand('verify')
+    .describe('Rehearse the restore and verify database counts, migrations and audit chains')
+    .option(connectionFlag, 'File containing the PostgreSQL maintenance connection URL', { required: true })
+    .option('--input <directory>', 'Trusted backup directory with its manifest and PostgreSQL archive', { required: true })
+    .action(async ({ options }) => {
+      const parsed = backupRestoreOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('A maintenance database URL file and backup directory are required', 'INVALID_OPTIONS')
+      const { 'database-url-file': file, input } = parsed.data
+      const result = await withDatabase(driver, file, (pool, url) => verifyBackup(pool, driver, url, input),
+        error => installationFailure('Could not verify the installation backup', error), normalizeBackupConnection)
       stdout.write(JSON.stringify(result) + '\n')
     })
   const audit = cli.command('audit').describe('Export or verify an audit chain')
