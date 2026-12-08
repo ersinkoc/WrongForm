@@ -1,6 +1,6 @@
 import type { WorkflowTaskDecision, WorkflowTaskFilters, WorkflowTaskList } from '@wrongform/sdk'
 import { Badge, Button, Card, Field, Select, Skeleton, Textarea } from '@wrongform/ui'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { formResponsePath, Link } from '../../router.js'
@@ -54,6 +54,12 @@ function TaskDecisionForm({ task, showResponse, onDecision, onTransferred }: {
   const [comment, setComment] = useState('')
   const [editing, setEditing] = useState(false)
   const action = useAction()
+  const submittedFrom = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    if (!action.error || action.busy) return
+    const previous = submittedFrom.current
+    if (previous?.isConnected && document.activeElement === document.body) previous.focus()
+  }, [action.busy, action.error])
   const requiresComment = task.requireComment === 'always' || (task.requireComment === 'onReject' && decision === 'rejected')
   const title = taskTitle(task, locale)
   const canSubmit = !!decision && (!requiresComment || !!comment.trim())
@@ -63,13 +69,22 @@ function TaskDecisionForm({ task, showResponse, onDecision, onTransferred }: {
       ...(values && Object.keys(values).length && { values }) }, undefined, etag)
   }
   const controls = (busy: boolean) => <>
-    <Field label={t('workflows.taskDecision')}>{control => <Select triggerProps={control} disabled={busy} value={decision ?? ''}
+    <Field data-task-decision label={t('workflows.taskDecision')}>{control => <Select triggerProps={control} disabled={busy} value={decision ?? ''}
       placeholder={t('workflows.chooseDecision')} options={task.allowedDecisions.map(value => ({ value, label: t(decisionLabels[value]) }))}
       onValueChange={value => choose(task.allowedDecisions.find(option => option === value))} />}</Field>
     <Field label={t('workflows.taskComment')} required={requiresComment}>{control => <Textarea {...control} rows={2} maxLength={4000}
-      value={comment} disabled={busy} onChange={event => setComment(event.currentTarget.value)} />}</Field>
+      value={comment} readOnly={busy} onChange={event => setComment(event.currentTarget.value)} />}</Field>
   </>
-  return <Card className="grid gap-3">
+  return <Card className="grid gap-3" data-task-id={task.id} onKeyDown={event => {
+    if (!showResponse || event.defaultPrevented || event.repeat || event.nativeEvent.isComposing
+      || event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return
+    const form = event.target instanceof HTMLElement ? event.target.closest('form') : null
+    if (!form || !event.currentTarget.contains(form)) return
+    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]:enabled')
+    if (!button) return
+    event.preventDefault()
+    form.requestSubmit(button)
+  }}>
     <div className="grid gap-1">
       <h3 className="font-semibold">{title}</h3>
       {task.name !== title && <p className="m-0 text-sm text-(--wf-color-muted)">{task.name}</p>}
@@ -86,14 +101,16 @@ function TaskDecisionForm({ task, showResponse, onDecision, onTransferred }: {
     {editing && task.editableKeys ? <ResponseValues id={task.submissionId} onSaved={onDecision}
       task={{ editableKeys: task.editableKeys, controls, canSubmit, submit }} /> : <form className="grid gap-3" onSubmit={event => {
       event.preventDefault()
-      if (!canSubmit) return
+      if (!canSubmit || action.busy) return
+      const focused = document.activeElement
+      submittedFrom.current = focused instanceof HTMLElement && event.currentTarget.contains(focused) ? focused : null
       void action.run(async () => { await submit(); onDecision() })
     }}>
       {controls(action.busy)}
       <RequestError error={action.error} />
       <div className="flex flex-wrap justify-end gap-2">
         {task.canDelegate && <TaskDelegation id={task.id} onTransferred={onTransferred} />}
-        <Button type="submit" disabled={action.busy || !canSubmit}>{t('workflows.confirmDecision')}</Button>
+        <Button type="submit" aria-keyshortcuts={showResponse ? 'Control+Enter Meta+Enter' : undefined} disabled={action.busy || !canSubmit}>{t('workflows.confirmDecision')}</Button>
       </div>
     </form>}
   </Card>
@@ -108,6 +125,16 @@ export function WorkflowTasks({ submissionId }: { readonly submissionId?: string
   const load = useCallback((signal: AbortSignal) =>
     client.myWorkflowTasks(submissionId, signal, submissionId === undefined ? filters : undefined), [client, submissionId, filters])
   const [record, reload] = useResource(load)
+  const section = useRef<HTMLElement>(null)
+  const focusTask = useRef<string | null | undefined>(undefined)
+  useEffect(() => {
+    if (record.kind !== 'ready' || focusTask.current === undefined) return
+    const next = focusTask.current
+    focusTask.current = undefined
+    const nextControl = next && section.current?.querySelector<HTMLElement>('[data-task-id="' + next + '"] [data-task-decision] [role="combobox"]')
+    if (nextControl) nextControl.focus()
+    else section.current?.querySelector<HTMLElement>('[data-task-status]')?.focus()
+  }, [record])
   const status = filters.status ?? 'open'
   const formOptions = record.kind === 'ready' ? (record.value.forms ?? []).map(form => ({ value: form.id, label: form.title })) : []
   if (selectedForm && !formOptions.some(option => option.value === selectedForm.value)) formOptions.push(selectedForm)
@@ -117,11 +144,11 @@ export function WorkflowTasks({ submissionId }: { readonly submissionId?: string
     setNotice(undefined)
     reload()
   }
-  return <section className="grid gap-4">
+  return <section ref={section} className="grid gap-4">
     <div className="flex flex-wrap items-end justify-between gap-3">
       {submissionId ? <h3 className="font-semibold">{t('workflows.myTasks')}</h3> : <>
         <div className="inline-flex items-center gap-1 rounded-xl border border-(--wf-color-border) p-1" role="group" aria-label={t('workflows.taskStatus')}>
-          {(['open', 'completed'] as const).map(value => <Button key={value} type="button" aria-pressed={status === value}
+          {(['open', 'completed'] as const).map(value => <Button key={value} type="button" data-task-status={status === value || undefined} aria-pressed={status === value}
             variant={status === value ? 'secondary' : 'ghost'} onClick={() => {
               if (value === status) return
               setSelectedForm(undefined)
@@ -146,6 +173,8 @@ export function WorkflowTasks({ submissionId }: { readonly submissionId?: string
       </>}
       <Button variant="secondary" onClick={reload}>{t('workflows.refreshTasks')}</Button>
     </div>
+    {!submissionId && status === 'open' && record.kind === 'ready' && record.value.items.length > 0
+      && <p className="m-0 text-sm text-(--wf-color-muted)">{t('workflows.taskKeyboardShortcut')}</p>}
     {notice && <p role="status" className="text-sm text-(--wf-color-muted)">
       {t(notice === 'decision' ? 'workflows.decisionSaved' : 'workflows.delegated')}
     </p>}
@@ -154,8 +183,12 @@ export function WorkflowTasks({ submissionId }: { readonly submissionId?: string
       <RequestError error={record.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button>
     </div>}
     {record.kind === 'ready' && (record.value.items.length > 0
-      ? record.value.items.map(task => task.completion ? <CompletedTask key={task.id} task={task} />
-        : <TaskDecisionForm key={task.id} task={task} showResponse={submissionId === undefined} onDecision={() => { setNotice('decision'); reload() }}
+      ? record.value.items.map((task, index, tasks) => task.completion ? <CompletedTask key={task.id} task={task} />
+        : <TaskDecisionForm key={task.id} task={task} showResponse={submissionId === undefined} onDecision={() => {
+          if (submissionId === undefined) focusTask.current = tasks[index + 1]?.id ?? tasks[index - 1]?.id ?? null
+          setNotice('decision')
+          reload()
+        }}
           onTransferred={() => { setNotice('transfer'); reload() }} />)
       : <p className="text-sm text-(--wf-color-muted)">{t(submissionId ? 'workflows.noTasks' : filtered ? 'workflows.noMatchingTasks'
         : status === 'completed' ? 'workflows.noCompletedTasks' : 'workflows.noOrganizationTasks')}</p>)}

@@ -2211,6 +2211,7 @@
   "workflows.decisionChanges": "Düzeltme iste",
   "workflows.decisionDone": "Tamamlandı olarak işaretle",
   "workflows.decisionResubmitted": "Yeniden gönderildi olarak işaretle",
+  "workflows.taskKeyboardShortcut": "Kararı seçtikten sonra kaydetmek için Ctrl veya Command ile Enter tuşuna basın.",
   "workflows.taskStatus": "Görev durumu",
   "workflows.openTasks": "Açık",
   "workflows.completedTasks": "Tamamlanan",

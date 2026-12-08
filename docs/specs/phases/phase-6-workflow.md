@@ -546,6 +546,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: kuruluş görev sayfası, görev API'si ve SDK
 - Kabul kriterleri: Kuruluş görev sayfası açık görevleri ve üyenin tamamladığı görevleri gösterir. Form ve süre süzgeçleri sunucuda sonuç sınırından önce çalışır. Kapanan görevin geçmiş satırı yeni karar denetimleri göstermez.
 
+### P6-T08c — Görev kararlarını klavyeyle sırayla kaydet
+- [x] Durum
+- Bağımlılık: P6-T08b
+- Referans: §2.6 ve ADR 0772
+- Dosyalar: kuruluş görev kutusu ve tarayıcı testi
+- Kabul kriterleri: Karar kontrolüne odaklanan kullanıcı gerekli kararı ve yorumu klavye ile girer ve Ctrl veya Command ile Enter tuşuna basarak kaydeder. Başarıdan sonra odak sıradaki açık göreve geçer. Sunucu hatasında odak ve girdi korunur. Yirmi görev klavye ile ardışık tamamlanır.
+
 ### P6-T09 — Akış tasarımcısı
 - [x] Durum
 - Bağımlılık: P6-T02

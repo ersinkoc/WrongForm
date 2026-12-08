@@ -2211,6 +2211,7 @@
   "workflows.decisionChanges": "Request changes",
   "workflows.decisionDone": "Mark done",
   "workflows.decisionResubmitted": "Mark resubmitted",
+  "workflows.taskKeyboardShortcut": "With a decision selected, press Ctrl or Command + Enter to submit.",
   "workflows.taskStatus": "Task status",
   "workflows.openTasks": "Open",
   "workflows.completedTasks": "Completed",
