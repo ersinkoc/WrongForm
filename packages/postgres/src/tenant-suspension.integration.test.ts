@@ -129,9 +129,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('blocks tenant manageme
           ['/api/v1/audit', '/api/v1/audit', { get: true }],
         ] satisfies readonly (readonly [string, string, Readonly<Record<string, object | true>>])[]
         const { paths } = openApi.parse(await (await request('/api/v1/openapi.json')).json())
-        expect(Object.fromEntries(Object.entries(paths).filter(([path]) => managementPath.test(path))
-          .map(([path, verbs]) => [path, Object.keys(verbs).sort()])))
-          .toEqual(Object.fromEntries(operations.map(([template, , verbs]) => [template, Object.keys(verbs).sort()])))
+        const fixtureOperations = new Set(operations.flatMap(([template, , verbs]) => Object.keys(verbs).map(method => {
+          expect(paths[template], `${method.toUpperCase()} ${template}`).toHaveProperty(method)
+          return `${method} ${template}`
+        })))
+        // The SCIM directory uses a separate directory token and has its own integration suite.
+        const remainingOperations = Object.entries(paths).flatMap(([template, verbs]) => {
+          if (!managementPath.test(template) || template.startsWith('/api/v1/plugins/auth-scim/v2/')) return []
+          return Object.keys(verbs).filter(method => !fixtureOperations.has(`${method} ${template}`))
+            .map(method => ({ path: template.replace(/\{version\}/gu, '1').replace(/\{[^}]+\}/gu, 'test-fixture'), method }))
+        })
 
         const tags = new Map<string, string>()
         for (const [, path, verbs] of operations) {
@@ -163,6 +170,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('blocks tenant manageme
           for (const [method, body] of Object.entries(verbs)) {
             await expectSuspended(await request(path, method.toUpperCase(), body === true ? undefined : body, headers), `${method} ${path}`)
           }
+        }
+        for (const { path, method } of remainingOperations) {
+          await expectSuspended(await request(path, method.toUpperCase()), `${method.toUpperCase()} ${path}`)
         }
         await expectSuspended(await request(tenant, 'GET', undefined, bearer), 'tenant bearer request')
         await expectSuspended(await request(pluginRoute), 'authenticated plugin route')

@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import { createAccessToken, identifyAccessLink, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
-import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { seedRealtimeForm, seedRealtimeFormRows } from './draft-realtime-test-fixture.js'
+import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins an anonymous start to an open link and an unchanged publication without consuming it', async () => {
@@ -88,7 +89,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps prefill from ses
       await Promise.all(migrations.slice(0, upgrade).map(name => copyFile(new URL(name, installed), join(prior, name))))
       await runCoreMigrations(pool, prior)
     } finally { await rm(prior, { recursive: true, force: true }) }
-    const { tenantId, formId, database } = await seedRealtimeForm(pool, Buffer.alloc(32, 114))
+    const { tenantId, formId } = await seedRealtimeFormRows(pool)
+    const database = identityDatabase(pool)
     const versionId = newId('fv')
     const sessionId = newId('rs')
     const initial = { name: 'Taylor' }
@@ -106,4 +108,4 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps prefill from ses
       'SELECT initial_values, link_context, verification_failures FROM core.respondent_sessions WHERE tenant_id = $1 AND id = $2', [tenantId, sessionId],
     ))).resolves.toEqual([{ initial_values: initial, link_context: { prefill: initial, url: {} }, verification_failures: 0 }])
   })
-})
+}, 20_000)

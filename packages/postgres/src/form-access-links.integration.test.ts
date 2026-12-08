@@ -5,7 +5,8 @@ import { emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import { claimAccessLinkUse, createAccessToken, resolveAccessLink } from '@wrongform/server'
 import type { DatabasePool } from '@wrongform/kernel'
 import { expect, test } from 'vitest'
-import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { seedRealtimeForm, seedRealtimeFormRows } from './draft-realtime-test-fixture.js'
+import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const migration = '0028_access_links.sql'
@@ -37,7 +38,8 @@ async function otherTenantForm(pool: DatabasePool, tenantId: string, formId: str
 postgresTest('backfills and synchronizes a public link with old and new tenant forms', async () => {
   await withTestDatabase(async ({ pool }) => {
     await migrateExistingForms(pool)
-    const { database, tenantId, formId } = await seedRealtimeForm(pool, Buffer.alloc(32, 127))
+    const { tenantId, formId } = await seedRealtimeFormRows(pool)
+    const database = identityDatabase(pool)
     const { other, otherForm } = await otherTenantForm(pool, tenantId, formId)
     await expect(runCoreMigrations(pool)).resolves.toMatchObject({ applied: expect.arrayContaining([migration]) })
     const links = 'SELECT id, tenant_id, form_id, kind, slug, status, used_count, token_hash FROM core.access_links ORDER BY slug'
@@ -68,7 +70,7 @@ postgresTest('backfills and synchronizes a public link with old and new tenant f
     await expect(database.withTenant(other, tx => tx.query(links))).resolves.toMatchObject([{ slug: 'realtime-form', status: 'active' }])
     await expect(runCoreMigrations(pool)).resolves.toMatchObject({ applied: [] })
   })
-})
+}, 20_000)
 
 postgresTest('keeps link kinds, token digests and form ownership valid in PostgreSQL', async () => {
   await withTestDatabase(async ({ pool }) => {

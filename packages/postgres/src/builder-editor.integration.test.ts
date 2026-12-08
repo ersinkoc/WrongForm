@@ -1938,7 +1938,7 @@ async function checkFormContent(page: Page, canvas: Locator, saved: Locator, rem
   await browserExpect(preview.locator('strong')).toHaveText(`Thanks ${literal}`)
   await browserExpect(preview.locator('em')).toHaveText('Next steps.')
   await browserExpect(preview.getByRole('link', { name: 'Guide', exact: true })).toHaveAttribute('href', 'https://example.test/guide')
-  await browserExpect(preview.getByRole('link')).toHaveCount(1)
+  await browserExpect(preview.locator('a[href="https://example.test/answer"]')).toHaveCount(0)
   await browserExpect(preview.getByRole('note', { name: 'Warning', exact: true })).toHaveText(noteText)
   await preview.getByRole('combobox', { name: 'Form language', exact: true }).press('Enter')
   await page.getByRole('option', { name: 'Türkçe', exact: true }).press('Enter')

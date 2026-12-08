@@ -24,7 +24,7 @@ export function connectRealtime(port: number, cookie: string, origin: string) {
   }
 }
 
-export async function seedRealtimeForm(pool: DatabasePool, masterKey: Buffer) {
+export async function seedRealtimeFormRows(pool: DatabasePool) {
   const tenantId = newId('tnt')
   const workspaceId = newId('ws')
   const roleId = newId('rol')
@@ -40,6 +40,11 @@ export async function seedRealtimeForm(pool: DatabasePool, masterKey: Buffer) {
     INSERT INTO core.forms (id, tenant_id, workspace_id, title, slug, status, draft_schema, created_by)
     VALUES ($1, $2, $3, 'Realtime form', 'realtime-form', 'draft', $4::jsonb, $5)
   `, [formId, tenantId, workspaceId, emptySchema('en'), userId])
+  return { tenantId, formId, roleId, userId }
+}
+
+export async function seedRealtimeForm(pool: DatabasePool, masterKey: Buffer) {
+  const { tenantId, formId, roleId, userId } = await seedRealtimeFormRows(pool)
   const database = identityDatabase(pool, ['jobs', 'outbox', 'migrations', 'plugins', 'tenancy'])
   const sessions = createIdentitySessions(database, { masterKey })
   const session = await sessions.issue(userId, { mfaSatisfied: false })

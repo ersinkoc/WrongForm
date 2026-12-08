@@ -1182,7 +1182,7 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Dosyalar: `plugins/audit/*`, `apps/server/src/api/audit.ts`, `packages/postgres/src/{admin.integration.test,admin-audit-test-fixture}.ts`
 - İş: audit eklentisi, kimlik olayları, `GET /api/v1/audit` (filtre: aktör, eylem, tarih, subject).
 - Kabul kriterleri: Faz 1'deki her yönetim eylemi bir audit satırı üretir (test listesi); audit satırı güncellenemez.
-- Kabul listesi tenant ve platform yazma işlemleri için canlı OpenAPI envanteriyle eşleşir. Üretim yönetim derlemesinden başarılı değişiklikler kaynak istek kimliğiyle outbox ve audit satırına kadar izlenir. Bir işlem iki yönetim olayı ürettiğinde her kaynak ayrı satıra bağlanır. Reddedilen değişiklik ve idempotent tekrar yeni kayıt üretmez. Kimlik sonuçları ayrı platform denetim testlerinde doğrulanır.
+- Kabul listesindeki Faz 1 tenant ve platform yazma işlemlerinin her biri canlı OpenAPI envanterinde doğrulanır. Sonraki fazların işlemleri kendi denetim senaryolarında izlenir. Üretim yönetim derlemesinden başarılı değişiklikler kaynak istek kimliğiyle outbox ve audit satırına kadar izlenir. Bir işlem iki yönetim olayı ürettiğinde her kaynak ayrı satıra bağlanır. Reddedilen değişiklik ve idempotent tekrar yeni kayıt üretmez. Kimlik sonuçları ayrı platform denetim testlerinde doğrulanır.
 - Doğrulama: Canlı OpenAPI’deki 25 yazma ucu ve bunların 30 olay birleşimi derlenmiş yönetim uygulaması, Chromium, PostgreSQL ve pg-boss ile doğrulandı. Kaynak olay kimliği aktörü, kapsamı, özneyi ve zamanı korudu. Tenant askıdayken denetim kaydının yazılması, reddedilen işlemler ve idempotent tekrar sınandı. Kimlik denetimi ve `UPDATE`/`DELETE`/`TRUNCATE` koruması PostgreSQL testlerinde geçti. Yerel provada altı npm sürümüne geçici yayın yaşı istisnasıyla `pnpm verify --maxWorkers=1` 1.270, `pnpm test:db --maxWorkers=2` 51 testle geçti.
 
 ### P1-T21a — `@wrongform/ui` token ve tema temeli
@@ -1616,6 +1616,15 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: 5.000 rastgele senaryoda sıfır sapma; CI süresi < 15 dk.
 - Yerel doğrulama: `22e79dc` arşivinde kaynak ve paket kontrolleri 78, üç tarayıcıdaki motor karşılaştırması 39, PostgreSQL 61, iki Compose provası toplam 102 saniyede geçti. Node 26.13.1 ile kaynak doğrulamasında 1.270, PostgreSQL'de 51 test geçti. Üretim derlemesi, SDK API raporu ve 23.881 bayt gzip motor çıktısı doğrulandı. Playwright 1.65.1'in Noble imajında Chromium, Firefox ve WebKit'in her birinde 5.000 senaryo Node ile eşleşti. Altı npm sürümünün geçici yayın yaşı istisnası prova arşivinde kullanıldı. Ölçümler yerel komut süreleridir.
 - Barındırılan doğrulama: Kaynak, üç tarayıcıyla izomorfik motor, PostgreSQL, üretim Compose ve birleşik `verify` kontrolü geçti. Başlangıçtan son işin bitişine 4 dakika 27 saniye. [Taslak PR #1](https://github.com/ersinkoc/WrongForm/pull/1)
+
+### P1-T25e — PostgreSQL ve Chromium CI fikstürlerini güncelle
+
+- [x] Durum
+- Bağımlılık: P1-T25
+- Referans: `02 §9`
+- Dosyalar: `package.json`, `tooling/db-tests/run.ts`, `packages/postgres/src` entegrasyon testleri
+- Kabul kriterleri: Veritabanı test hazırlığı kurulu geliştirme veritabanıyla birlikte çalışır ve tüm birinci parti eklentileri derler. Tarihsel migration testleri sonradan eklenen kimlik servislerine ihtiyaç duymaz. Askıya alma sınaması canlı yönetim uçlarını denetler. Editör önizlemesi katılımcı girdisinden ek bağlantı üretmez.
+- Doğrulama: `pnpm test:db:prepare` 55 derleme görevini tamamladı ve geçici veritabanını kaldırdı. Tarihsel yükseltme, yönetim, askıya alma, SCIM, iş akışı ve iki editör tarayıcı senaryosu yerelde doğrulandı. `pnpm verify` 2.858 testle geçti.
 
 ## 4. Çıkış kapısı
 

@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
@@ -14,14 +15,21 @@ const schemaStart = baseline.indexOf('CREATE SCHEMA core AUTHORIZATION')
 if (schemaStart < 0) throw new Error('Missing core schema boundary in the baseline migration')
 const roles = baseline.slice(0, schemaStart)
 const checks = readFileSync(new URL('phase-1-rls.sql', import.meta.url), 'utf8')
-const result = spawnSync('docker', [
-  'compose', '-f', 'docker-compose.dev.yml', 'exec', '-T', 'postgres',
-  'psql', '-X', '--quiet', '--set=ON_ERROR_STOP=1', '--username=wrongform', '--dbname=wrongform',
-], {
-  cwd: fileURLToPath(root),
-  input: `BEGIN;\n${roles}\nCOMMIT;\nBEGIN;\n${migrations}\n${expectedTables}\n${checks}\nROLLBACK;\n`,
-  stdio: ['pipe', 'inherit', 'inherit'],
-})
-if (result.error) throw result.error
-if (result.status !== 0) process.exitCode = result.status ?? 1
-else process.stdout.write('PostgreSQL core migration and tenant isolation checks passed.\n')
+const database = `wf_preflight_${randomUUID().replaceAll('-', '')}`
+
+function execute(databaseName: string, input: string) {
+  const result = spawnSync('docker', [
+    'compose', '-f', 'docker-compose.dev.yml', 'exec', '-T', 'postgres',
+    'psql', '-X', '--quiet', '--set=ON_ERROR_STOP=1', '--username=wrongform', `--dbname=${databaseName}`,
+  ], { cwd: fileURLToPath(root), input, stdio: ['pipe', 'inherit', 'inherit'] })
+  if (result.error) throw result.error
+  if (result.status !== 0) throw new Error(`PostgreSQL test preparation exited with ${result.status ?? result.signal}`)
+}
+
+execute('postgres', `CREATE DATABASE ${database} TEMPLATE template0;`)
+try {
+  execute(database, `BEGIN;\n${roles}\nCOMMIT;\nBEGIN;\n${migrations}\n${expectedTables}\n${checks}\nROLLBACK;\n`)
+} finally {
+  execute('postgres', `DROP DATABASE ${database};`)
+}
+process.stdout.write('PostgreSQL core migration and tenant isolation checks passed.\n')

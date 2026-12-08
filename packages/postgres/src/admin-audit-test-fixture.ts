@@ -53,7 +53,7 @@ export async function createManagementAuditProbe(base: string, pool: DatabasePoo
     return Object.entries(verbs).filter(([method]) => writes.has(method)).map(([method, details]) => ({
       method, parts: path.split('/'), operationId: operationSchema.parse(details).operationId,
     }))
-  })
+  }).filter(({ operationId }) => Object.hasOwn(signatures, operationId))
   expect(operations.map(operation => operation.operationId).sort()).toEqual(Object.keys(signatures).sort())
   const observed: ObservedWrite[] = []
 
