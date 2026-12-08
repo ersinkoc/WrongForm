@@ -1574,7 +1574,7 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 Geliştirme PostgreSQL'i ve CLI derlemesi hazırken prova `WRONGFORM_DATABASE_TESTS=1 WRONGFORM_PARTITION_SCALE=1 pnpm exec vitest run --project node --maxWorkers=1 packages/postgres/src/partition-submission-scale.integration.test.ts` ile çalışır. Kendi geçici veritabanına yalnız sentetik kayıtlar yazar.
 
 ### P7-T11hh — Canlı yazımla çakışan yanıt tablo geçişini yeniden dene
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11hf
 - Referans: §2.7, 03 §12, ADR 0949, ADR 0958
 - Dosyalar: yanıt geçiş CLI işlemi, birim ve PostgreSQL sınamaları
