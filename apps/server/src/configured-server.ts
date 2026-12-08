@@ -12,6 +12,8 @@ import { createAuditRoute, createAuditVerificationRoute } from './api/audit.js'
 import { createAuditChecksRoute, startNightlyAuditWorker } from './services/audit/nightly.js'
 import { startMonthlyPartitionMaintenance } from './jobs/partitions.js'
 import { loadAdminSpa } from './http/admin-spa.js'
+import type { AdminSpa } from './http/admin-spa.js'
+import { createAdminSubmissionScriptEdit } from './services/scripts/admin-submission-edit.js'
 import { createAdminDraftScriptPreview } from './services/scripts/admin-draft-preview.js'
 import { loadRuntimeSpa } from './http/runtime-spa.js'
 import { createHttpApp } from './http/app.js'
@@ -488,7 +490,11 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const assets = createPluginAssets({ kernel, development: options.development ?? false, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
       const responseRetentionMaxDays = config.maintenance?.responseRetentionMaxDays
       const previewScripts = createAdminDraftScriptPreview(kernel)
-      const adminSpa = { ...await loadAdminSpa(httpOptions.adminDirectory, assets), canRunTenantScripts: previewScripts.canRun }
+      const editScripts = createAdminSubmissionScriptEdit(kernel)
+      const adminSpa: AdminSpa = {
+        ...await loadAdminSpa(httpOptions.adminDirectory, assets),
+        async canRunTenantScripts(request) { return await previewScripts.canRun(request) || await editScripts.canRun(request) },
+      }
       const runtime = httpOptions.runtimeDirectory && await loadRuntimeSpa(httpOptions.runtimeDirectory, assets)
       const runtimeRoutes = runtime ? [runtime.route, runtime.verificationRoute, runtime.trackingRoute, runtime.actionRoute, await loadEmbedScript()] : []
       const smtpSetup = installationSmtp && {
@@ -515,7 +521,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         security: { requests: kernel.requests, publicUrl: config.publicUrl, trustedProxies,
           ...(runtime && config.domainTls && { customDomains: createCustomDomainRouter(database, new URL(config.publicUrl)) }),
           authenticate: authenticateTenant, enforceTenantNetwork: tenantNetwork.enforce, authenticatePlatform: createPlatformAuthenticator({ sessions }) },
-        routes: [shared.route, assets.route, previewScripts.route, ...runtimeRoutes,
+        routes: [shared.route, assets.route, previewScripts.route, editScripts.route, ...runtimeRoutes,
           createWorkflowTrackingRoute(database), ...createWorkflowActionRoutes(database, kernel, masterKey, invokeWorkflowStep),
           ...createRuntimeLinkRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
           ...createRuntimeResumeRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),

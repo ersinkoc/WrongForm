@@ -2,6 +2,7 @@ import { lstat, readFile, realpath } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { WfError } from '@wrongform/kernel'
 import { formIdSchema } from '../api/schemas/forms.js'
+import { submissionIdSchema } from '../api/schemas/submissions.js'
 import type { PluginAssets } from './plugin-assets.js'
 import type { HttpRequest } from './route.js'
 import { readStaticFiles, serveStaticFile } from './static-web-files.js'
@@ -10,6 +11,7 @@ import type { StaticFile } from './static-web-files.js'
 const prefix = '/admin/'
 const importMapMarker = '<!-- wrongform:import-map -->'
 const runtimeDocument = /^\/admin\/forms(?:\/([^/]+)\/builder(?:\/preview)?)?\/?$/u
+export const submissionEditDocument = /^\/admin\/forms\/([^/]+)\/submissions\/([^/]+)\/edit\/?$/u
 
 export interface AdminSpa {
   /** Returns undefined for a document navigation. */
@@ -66,14 +68,18 @@ export async function loadAdminSpa(directory: string, plugins: Pick<PluginAssets
         throw missingAsset()
       },
       async render({ request, cspNonce }, tenantId, scriptAuthorized) {
-        const preview = runtimeDocument.exec(new URL(request.url).pathname)
+        const pathname = new URL(request.url).pathname
+        const submission = submissionEditDocument.exec(pathname)
+        const preview = runtimeDocument.exec(pathname) ?? submission
         const importMap = await plugins.importMap(tenantId, { entry: preview ? ['builder', 'runtime'] : 'builder' })
         const loadedForm = formIdSchema.safeParse(preview?.[1])
         const provenance = tenantId && loadedForm.success
           ? ` data-wf-editor-form="${loadedForm.data}" data-wf-editor-tenant="${encodeURIComponent(tenantId)}"` : ''
         const json = JSON.stringify(importMap).replaceAll('<', '\\u003c')
+        const response = submissionIdSchema.safeParse(submission?.[2])
+        const editedSubmission = provenance && response.success ? ` data-wf-editor-submission="${response.data}"` : ''
         const scripts = scriptAuthorized ? ' data-wf-admin-wasm="authorized"' : ''
-        const html = `${head}<script type="importmap" nonce="${cspNonce}"${provenance}${scripts}>${json}</script>${tail}`
+        const html = `${head}<script type="importmap" nonce="${cspNonce}"${provenance}${editedSubmission}${scripts}>${json}</script>${tail}`
         return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
       },
     }

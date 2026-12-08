@@ -6,6 +6,7 @@ import type { Actor, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { accessLinkKindSchema } from '../../api/schemas/access-links.js'
 import { rawRespondentValuesSchema, respondentLinkContextSchema } from '../../api/schemas/respondent.js'
 import type { RespondentVerified } from '../../api/schemas/respondent.js'
+import { requireFormPermission } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { lockedRuntimeBundles } from '../respondent/bootstrap.js'
 import { verifiedFieldValues } from '../respondent/verification-fields.js'
@@ -124,6 +125,35 @@ export async function protectSubmissionEdit(tx: SqlExecutor, submissionId: strin
   return { ...edit, storage, respondentEmail: email === primaryEmail(form.schema, storage.values) ? email : null }
 }
 
+function requireSensitiveEditPermission(scope: FormScope, workspaceId: string, schema: FormSchema, protectedStorage: boolean) {
+  const sensitive = protectedStorage || Object.values(schema.nodes).some(node => node.kind === 'field' && node.sensitive)
+  if (sensitive && !can(scope.permissions, 'submissions:read_sensitive', { workspaceId })) {
+    throw new WfError('auth.forbidden', 'This response contains protected answers')
+  }
+  return sensitive
+}
+
+const editScriptScope = storedPublication.pick({ versionId: true, schema: true, scriptLock: true }).extend({
+  workspaceId: v.string(), protectedStorage: v.boolean(),
+})
+
+export async function readSubmissionEditScriptScope(tx: SqlExecutor, scope: FormScope, formId: string, id: string) {
+  const [record] = await tx.query(`
+    SELECT f.workspace_id AS "workspaceId", fv.id AS "versionId", fv.schema, fv.script_lock AS "scriptLock",
+      (s.encrypted_values IS NOT NULL OR s.key_version IS NOT NULL) AS "protectedStorage"
+    FROM core.submissions s JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
+    JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
+    JOIN core.form_versions fv ON fv.tenant_id = s.tenant_id AND fv.form_id = s.form_id AND fv.id = s.form_version_id
+    WHERE s.tenant_id = $1 AND s.form_id = $2 AND s.id = $3 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
+  `, [scope.tenantId, formId, id])
+  if (!record) throw new WfError('submissions.not_found', 'The response was not found')
+  const { workspaceId, versionId, schema, scriptLock, protectedStorage } = editScriptScope.parse(record)
+  requireFormPermission(scope, 'submissions:read', workspaceId)
+  requireFormPermission(scope, 'submissions:edit', workspaceId)
+  requireSensitiveEditPermission(scope, workspaceId, publishedSchema(schema), protectedStorage)
+  return { versionId, scriptLock }
+}
+
 export async function readManagedSubmissionEditScope(tx: SqlExecutor, scope: FormScope,
   { formId, workspaceId, id }: { readonly formId: string; readonly workspaceId: string; readonly id: string },
   kernel: Pick<WrongformKernel, 'isCurrentPlugin'>, { audit = true, reader }: {
@@ -133,10 +163,7 @@ export async function readManagedSubmissionEditScope(tx: SqlExecutor, scope: For
   return readSubmissionEditScope(tx, scope.tenantId, formId, id, kernel, {
     ...(reader && { reader }),
     async authorize(schema, protectedStorage) {
-      if (!protectedStorage && !Object.values(schema.nodes).some(node => node.kind === 'field' && node.sensitive)) return
-      if (!can(scope.permissions, 'submissions:read_sensitive', { workspaceId })) {
-        throw new WfError('auth.forbidden', 'This response contains protected answers')
-      }
+      if (!requireSensitiveEditPermission(scope, workspaceId, schema, protectedStorage)) return
       if (audit || protectedStorage) {
         await appendAudit(tx, {
           tenantId: scope.tenantId, actor: { type: scope.actor.kind, id: scope.actor.id }, action: 'submission.sensitive_read',
