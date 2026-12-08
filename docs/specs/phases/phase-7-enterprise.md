@@ -103,7 +103,7 @@ core.legal_holds (
 
 - Türler: `function` (ifade dilinde `tenant.<ad>(...)`), `validator`, `export` (satır dönüştürücü), `condition` (workflow koşulu).
 - Dil: JavaScript (ES2020 alt kümesi); script `export default function (args, ctx) { ... }` biçiminde. `ctx` sadece `locale` ve saf yardımcılar (`ctx.round`, `ctx.dateDiff`) içerir.
-- Çalıştırma: `quickjs-emscripten`; her çağrıda temiz bağlam veya önceden derlenmiş bytecode ile havuz; CPU 50 ms (interrupt handler), bellek 16 MB, `Date`, `Math.random`, `eval`, `Function` kaldırılmış; ağ ve I/O yok.
+- Çalıştırma: Çekirdekten ayrı `packages/script-sandbox` adaptöründe `quickjs-emscripten`; her çağrıda temiz bağlam veya önceden derlenmiş bytecode ile havuz; CPU 50 ms (interrupt handler), bellek 16 MB, `Date`, `Math.random`, `eval`, `Function` kaldırılmış; ağ ve I/O yok. Sınırda kaynak en fazla 32 KiB, JSON girdi ve çıktı ayrı ayrı en fazla 64 KiB UTF-8 olur. Tarih farkı UTC takvim tarihleriyle gün cinsinden hesaplanır. Yalnız eşzamanlı varsayılan fonksiyon çalışır. Bkz. [ADR 0885](../../adr/0885-quickjs-isolated-script-host.md).
 - **İzomorfizm:** `function` ve `validator` script'leri runtime'da da çalışır (QuickJS-WASM tarayıcıda, sadece form bu script'leri kullanıyorsa tembel yüklenir) — engine'in deterministik olma garantisi korunur.
 - Admin'de script editörü: `@oxog/codeshine` ile renklendirme, test girdileri ve çıktıları, sürüm geçmişi; script değişikliği bağlı formlarda yeniden yayın gerektirir (form versiyonu script sürümünü `plugin_lock` benzeri `script_lock` ile kilitler).
 
@@ -839,9 +839,16 @@ core.legal_holds (
 - [ ] Durum
 - Bağımlılık: Faz 6
 - Referans: §2.6, `01 §9`, `03 §4` (tenant_scripts)
-- Dosyalar: `packages/kernel/src/sandbox/*`, `apps/runtime/src/sandbox-loader.ts`, `apps/admin/src/pages/settings/scripts/*`, engine ve workflow entegrasyonu
+- Dosyalar: `packages/script-sandbox/*`, `apps/runtime/src/sandbox-loader.ts`, `apps/admin/src/pages/settings/scripts/*`, engine ve workflow entegrasyonu
 - İş: sandbox (sunucu + tarayıcı), dört tür, editör ve test koşucusu, `script_lock`, limitler.
 - Kabul kriterleri: Sonsuz döngü 50 ms'de kesilir; `Date.now()` çağrısı hata verir; aynı script sunucu ve tarayıcıda aynı sonucu verir (izomorfik test genişletmesi).
+
+### P7-T10a — Sunucu ve tarayıcı için sınırlı QuickJS-WASM çalıştırıcısı
+- [x] Durum
+- Bağımlılık: Faz 6 çıkış kapısı
+- Referans: §2.6, 01 §9, ADR 0885
+- Dosyalar: `packages/script-sandbox` ve Node/Chromium testleri
+- Kabul kriterleri: Aynı modül iki ortamda aynı JSON çıktısını verir. Sonsuz döngü CPU sınırında kesilir. Konuk tarih, rastgele sayı, dinamik kod ve I/O API'sine erişemez. Her çağrı yeni bellek ve çalışma zamanı kullanır.
 
 ### P7-T11 — Partition geçişi
 - [ ] Durum

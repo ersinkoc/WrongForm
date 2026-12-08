@@ -205,7 +205,7 @@ Tablodaki WrongForm paketleri çalışma alanının iç bağımlılıklarıdır.
 | --- | --- | --- | --- |
 | Çekirdek eklenti (`trust: core`) | WrongForm projesi | Süreç içi | Tüm SDK yetenekleri |
 | Platform eklentisi (`trust: platform`) | Platform admin | Süreç içi | Sadece manifest `permissions` |
-| Tenant script'i | Tenant editörü | QuickJS-WASM sandbox | Saf fonksiyon; CPU 50 ms, bellek 16 MB; ağ yok |
+| Tenant script'i | Tenant editörü | `@wrongform/script-sandbox` QuickJS-WASM adaptörü | Saf fonksiyon, CPU 50 ms, bellek 16 MB, ağ yok |
 
 Tenant script'leri sadece şu contribution türlerinde kullanılabilir: expression fonksiyonu (`tenant.<ad>`), validator, export satır dönüştürücüsü, workflow koşulu. Script'ler senkron ve saf olmalıdır; aynı script istemcide de (QuickJS-WASM) çalışır.
 
