@@ -6,6 +6,8 @@ const name = v.string().regex(/^[a-z][a-z0-9_]{0,62}$/u)
 const timestamp = v.iso.datetime()
 const maxVersion = 2_147_483_647
 const version = v.number().int().min(1).max(maxVersion)
+const sourceHash = v.string().regex(/^[0-9a-f]{64}$/u)
+export const tenantScriptRevision = v.strictObject({ id: scriptId, version, sourceHash })
 export const versionNumber = v.string().regex(/^[1-9][0-9]{0,9}$/u).refine(value => Number(value) <= maxVersion)
 const source = v.string().min(1).refine(value => (
   Buffer.byteLength(value, 'utf8') <= 32_768 && !value.includes('\0') && !/[\uD800-\uDFFF]/u.test(value)
@@ -20,7 +22,7 @@ export const scriptSummary = v.strictObject({
   latestVersion: version, activeVersion: version.nullable(), createdAt: timestamp, updatedAt: timestamp,
 })
 export const scriptVersionSummary = v.strictObject({
-  version, sourceHash: v.string().regex(/^[0-9a-f]{64}$/u), createdAt: timestamp,
+  version, sourceHash, createdAt: timestamp,
 })
 export const scriptVersion = scriptVersionSummary.extend({ source })
 export const scriptDetail = v.strictObject({ script: scriptSummary, latest: scriptVersion })

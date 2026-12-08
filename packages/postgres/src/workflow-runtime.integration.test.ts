@@ -10,6 +10,7 @@ import type { DatabasePool, DatabasePools, WrongformKernel } from '@wrongform/ke
 import {
   assignWorkflowTask, createHttpApp, createWorkflowActionIssuer, createWorkflowActionRoutes, createWorkflowBatchApprovalRoute, createSessionAuthenticator, createWorkflowRuntime, createWorkflowTaskDecisionRoute, createWorkflowTaskListRoute, createWorkflowStepInvocation, registerWorkflowCoreTriggers, registerWorkflowWorkRequests, startWorkflowWorkQueue,
   createDocumentRenderJob, createLocalStorage, createSubmissionTrackingToken, createWorkflowDocumentAction, createFormEmailRenderer, enqueueWorkflowInput, createRespondentEditRoutes, createWorkflowNotificationPreferencesRoutes, createWorkflowNotificationRoutes, createWorkflowReviews, createWorkflowTrackingRoute,
+  createResponseWorkflowRoutes, createWorkflowDefinitionRoutes,
   registerSubmissionCorrectionDelivery, registerWorkflowActionDelivery, createWorkflowDigestDispatcher, registerWorkflowDigestDelivery, registerWorkflowMemberEmail, registerWorkflowNotifications, registerWorkflowRespondentStatus, sessionCookies, writeWorkflowResponseMetadata,
 } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
@@ -39,6 +40,83 @@ async function withWorkflowKernel(database: DatabasePools, pool: DatabasePool, t
     } finally { await kernel.stop() }
   } finally { await rm(directory, { recursive: true, force: true }) }
 }
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins and runs the published workflow condition after the active script changes', { timeout: 25_000 }, async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const masterKey = Buffer.alloc(32, 53)
+    const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
+    const formVersionId = newId('fv')
+    const allowed = newId('sub')
+    const denied = newId('sub')
+    const workflowId = newId('wfl')
+    const script = newId('tsc')
+    const editor = newId('usr')
+    await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+      VALUES ($1,$2,$3,1,$4,'fixture','{}',0,'test')`, [formVersionId, tenantId, formId, emptySchema('en')])
+    await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, formVersionId])
+    await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, "values", meta)
+      VALUES ($1,$3,$4,$5,1,'{}','{}'),($2,$3,$4,$5,2,'{}','{}')`, [allowed, denied, tenantId, formId, formVersionId])
+    await pool.query(`UPDATE core.roles SET permissions = ARRAY['forms:read','workflows:manage','submissions:read']
+      WHERE tenant_id = $1 AND id = $2`, [tenantId, roleId])
+    const expression = 'tenant.meets_limit($submission.number)'
+    const draft = { version: 1, start: 'st_condition', trigger: { kind: 'manual' }, condition: expression,
+      steps: { st_condition: { id: 'st_condition', type: 'workflow-core-steps/condition', name: { en: 'Check' }, config: {},
+        transitions: [{ on: 'true', when: expression, to: '$end' }, { on: 'false', to: '$end' }] } },
+      settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } } }
+    await pool.query("INSERT INTO core.workflows (id, tenant_id, form_id, name, draft) VALUES ($1,$2,$3,'Fixture',$4)",
+      [workflowId, tenantId, formId, draft])
+    await withWorkflowKernel(database, pool, tenantId, async kernel => {
+      const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Missing fixture authorizer')
+      const sessions = createIdentitySessions(database, { masterKey })
+      const app = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+        routes: [...createWorkflowDefinitionRoutes(kernel), ...createResponseWorkflowRoutes(kernel)],
+      })
+      const headers = { cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' }
+      const target = `http://127.0.0.1/api/v1/forms/${formId}/workflows/${workflowId}`
+      const opened = await app.fetch(new Request(target, { headers }))
+      const tag = opened.headers.get('etag') ?? expect.unreachable('Missing workflow draft revision')
+      const publish = () => app.fetch(new Request(target + '/publish', { method: 'POST', headers: { ...headers, 'If-Match': tag }, body: '{}' }))
+      expect((await publish()).status).toBe(422)
+      await pool.query(`INSERT INTO core.tenant_scripts (tenant_id, id, kind, name, created_by)
+        VALUES ($1,$2,'condition','meets_limit',$3)`, [tenantId, script, editor])
+      const source = 'export default ([number]) => number === 1'
+      await pool.query(`INSERT INTO core.tenant_script_versions (tenant_id, script_id, version, source, source_hash, created_by)
+        VALUES ($1,$2,1,$3,encode(sha256(convert_to($3,'UTF8')),'hex'),$5),
+          ($1,$2,2,$4,encode(sha256(convert_to($4,'UTF8')),'hex'),$5)`, [tenantId, script, source, 'export default () => false', editor])
+      await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, script])
+      const result = await publish()
+      expect(result.status, await result.text()).toBe(201)
+      expect(await pool.query('SELECT script_lock FROM core.workflow_versions WHERE tenant_id = $1 AND workflow_id = $2', [tenantId, workflowId]))
+        .toEqual([{ script_lock: { 'tenant.meets_limit': { id: script, version: 1, sourceHash: expect.stringMatching(/^[0-9a-f]{64}$/u) } } }])
+      await pool.query('UPDATE core.tenant_scripts SET active_version = 2 WHERE tenant_id = $1 AND id = $2', [tenantId, script])
+      const start = (submission: string) => app.fetch(new Request(`http://127.0.0.1/api/v1/submissions/${submission}/workflow-runs`,
+        { method: 'POST', headers, body: JSON.stringify({ workflowId }) }))
+      const run = await start(allowed)
+      expect(run.status, await run.clone().text()).toBe(202)
+      expect((await start(denied)).status).toBe(422)
+      expect(await pool.query('SELECT workflow_version AS version FROM core.workflow_runs WHERE tenant_id = $1', [tenantId])).toEqual([{ version: 1 }])
+      const { id: runId } = v.object({ id: v.string() }).parse(await run.json())
+      const outbox = kernel.events.outbox ?? expect.unreachable('Missing workflow outbox')
+      const invoke = createWorkflowStepInvocation(kernel, () => ({
+        resolveAssignees: unused,
+        actions: { notify: unused, classify: unused, generateDocument: unused, postWebhook: unused },
+        services: { notify: { send: unused }, net: { fetch: unused }, documents: { generate: unused }, ai: { chat: unused },
+          secrets: { get: unused }, submissions: { get: unused, list: unused, update: unused, addNote: unused } },
+      }))
+      const execute = createWorkflowRuntime({ outbox, registries: kernel.registries, invoke, assign: unused })
+      const scope = { tenantId, runId, occurredAt: new Date().toISOString() }
+      const signal = new AbortController().signal
+      await execute({ ...scope, kind: 'advance', eventId: newId('evt'), inputKey: 'start' }, signal)
+      await execute({ ...scope, kind: 'step', eventId: newId('evt'), tokenId: 'tok_1', stepId: 'st_condition' }, signal)
+      await execute({ ...scope, kind: 'advance', eventId: newId('evt'), inputKey: 'enter:tok_1' }, signal)
+      expect(await pool.query(`SELECT status, state #>> '{history,0,outcome}' AS outcome FROM core.workflow_runs
+        WHERE tenant_id = $1 AND id = $2`, [tenantId, runId])).toEqual([{ status: 'completed', outcome: 'true' }])
+    })
+  })
+})
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs a published response workflow through the outbox, pg-boss and builtin step', async () => {
   await withTestDatabase(async ({ pool, url }) => {

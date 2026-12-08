@@ -5,6 +5,7 @@ import { durationMilliseconds } from '@wrongform/workflow-engine'
 import type { StepResult } from '@wrongform/workflow-engine'
 
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
+import { workflowConditionFunctions, workflowConditionLock } from '../scripts/workflow-conditions.js'
 import { submissionFunctions } from '../submissions/submission-engine.js'
 import { workflowEnvironment } from './environment.js'
 import type { WorkflowResponse } from './environment.js'
@@ -67,13 +68,16 @@ export function createWorkflowStepInvocation(kernel: Pick<WrongformKernel, 'regi
     if (work.kind === 'timer' && !registered.data.onTimer) return
 
     const now = timeFor(work, token)
-    const functions = submissionFunctions(kernel.registries, new Set(installed.keys()))
-    const environment = workflowEnvironment(response, now, functions)
     const [run] = await tx.query(`
-      SELECT workflow_id AS "workflowId", workflow_version AS "workflowVersion" FROM core.workflow_runs
-      WHERE tenant_id = $1 AND id = $2
+      SELECT r.workflow_id AS "workflowId", r.workflow_version AS "workflowVersion", v.script_lock AS "scriptLock"
+      FROM core.workflow_runs r JOIN core.workflow_versions v
+        ON v.tenant_id = r.tenant_id AND v.workflow_id = r.workflow_id AND v.version = r.workflow_version
+      WHERE r.tenant_id = $1 AND r.id = $2
     `, [work.tenantId, work.runId])
-    const identity = v.strictObject({ workflowId: v.string(), workflowVersion: v.number().int().positive() }).parse(run)
+    const { scriptLock, ...identity } = v.strictObject({ workflowId: v.string(), workflowVersion: v.number().int().positive(),
+      scriptLock: workflowConditionLock.exactOptional() }).parse(run)
+    const functions = await workflowConditionFunctions(tx, work.tenantId, submissionFunctions(kernel.registries, new Set(installed.keys())), scriptLock)
+    const environment = workflowEnvironment(response, now, functions)
     const evaluate: Context['evaluate'] = source => environment.evaluate(source, state)
     const bindings = await host(input, evaluate)
     const context = workflowInvocationContext({ tenantId: work.tenantId, step, config: config.data, now, signal, response, evaluate, bindings,

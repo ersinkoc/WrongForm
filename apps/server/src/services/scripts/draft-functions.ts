@@ -2,17 +2,13 @@ import { v } from '@oxog/vld'
 import type { SqlExecutor } from '@wrongform/kernel'
 import type { FormSchema } from '@wrongform/builder-core'
 import { tenantExpressionSignature } from '@wrongform/script-sandbox'
-import { scriptId } from '../../api/schemas/tenant-scripts.js'
+import { tenantScriptRevision } from '../../api/schemas/tenant-scripts.js'
 
 export { tenantValidatorParamsSchema } from '@wrongform/script-sandbox'
 
-const row = v.strictObject({
-  id: scriptId, name: v.string().regex(/^[a-z][a-z0-9_]{0,62}$/u),
-  version: v.number().int().min(1).max(2_147_483_647),
-  sourceHash: v.string().regex(/^[0-9a-f]{64}$/u),
-})
+const row = tenantScriptRevision.extend({ name: v.string().regex(/^[a-z][a-z0-9_]{0,62}$/u) })
 
-async function activeVersions(tx: SqlExecutor, tenantId: string, kind: 'function' | 'validator') {
+export async function activeScriptVersions(tx: SqlExecutor, tenantId: string, kind: 'function' | 'validator' | 'condition') {
   const versions = await tx.query(`
     SELECT s.id, s.name, v.version, v.source_hash AS "sourceHash"
     FROM core.tenant_scripts s
@@ -23,7 +19,7 @@ async function activeVersions(tx: SqlExecutor, tenantId: string, kind: 'function
 }
 
 export async function activeDraftFunctions(tx: SqlExecutor, tenantId: string) {
-  const versions = await activeVersions(tx, tenantId, 'function')
+  const versions = await activeScriptVersions(tx, tenantId, 'function')
   return new Map(versions.map(({ name, ...revision }) => {
     return ['tenant.' + name, { signature: tenantExpressionSignature, revision }] as const
   }))
@@ -39,6 +35,6 @@ export function referencedDraftValidators(schema: FormSchema): ReadonlySet<strin
 }
 
 export async function activeDraftValidators(tx: SqlExecutor, tenantId: string) {
-  const versions = await activeVersions(tx, tenantId, 'validator')
+  const versions = await activeScriptVersions(tx, tenantId, 'validator')
   return new Map(versions.map(({ name, ...revision }) => ['tenant/' + name, revision] as const))
 }

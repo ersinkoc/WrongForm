@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import type { ExprValue } from '@wrongform/engine'
+import type { ExprFunctionDef, ExprValue } from '@wrongform/engine'
 import { formValuesSchema, migrateSchema, WfError } from '@wrongform/kernel'
 import type { WorkflowStepContext, WrongformKernel } from '@wrongform/kernel'
 import { simulateWorkflow, workflowSimulationInputSchema, workflowSimulationResultSchema } from '@wrongform/workflow-engine'
@@ -11,6 +11,7 @@ import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import { requireFormPermission, withFormScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
+import { activeWorkflowConditions, workflowConditionFunctions } from '../scripts/workflow-conditions.js'
 import { submissionFunctions } from '../submissions/submission-engine.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
 import { readWorkflowResponse, workflowEnvironment } from './environment.js'
@@ -35,11 +36,10 @@ function unavailable(): never {
 }
 
 async function runScenario(input: WorkflowSimulationInput, tenantId: string, initial: WorkflowResponse,
-  registries: WrongformKernel['registries'], enabled: ReadonlySet<string>, signal: AbortSignal,
+  registries: WrongformKernel['registries'], functions: ReadonlyMap<string, ExprFunctionDef>, signal: AbortSignal,
   deadline: (task: TaskSpec, start: string) => Promise<string | undefined>) {
   let response = initial
   const effects: Effect[] = []
-  const functions = submissionFunctions(registries, new Set([...enabled].filter(id => id === 'core-functions')))
   const { definition: draft, startedAt, until, decisions, autoApprove } = input
   const simulation = await simulateWorkflow(draft, {
     startedAt, until,
@@ -135,7 +135,8 @@ export function createWorkflowSimulationRoute(kernel: TenantManagementKernel & P
       const core = installed.get('workflow-core-steps')
       if (!core || !kernel.isCurrentPlugin?.(core.id, core.candidate) || Object.values(input.definition.steps)
         .some(step => kernel.registries.workflowSteps.get(step.type)?.pluginId !== 'workflow-core-steps')) return unavailable()
-      const checked = checkWorkflowPublication(input.definition, source.data, kernel.registries, enabled)
+      const conditions = await activeWorkflowConditions(tx, scope.tenantId)
+      const checked = checkWorkflowPublication(input.definition, source.data, kernel.registries, enabled, conditions)
       if (!checked.success) throw new WfError('validation.workflow_publication', 'The workflow has publication issues', {
         issues: checked.error.map(issue => ({ ...issue, path: [...issue.path], message: issue.code })),
       })
@@ -151,7 +152,9 @@ export function createWorkflowSimulationRoute(kernel: TenantManagementKernel & P
         createdAt: timestamp, updatedAt: timestamp, classification: null, statuses: source.data.settings.statuses, schema: source.data,
         timezone: v.string().parse(row?.timezone), values: {},
       }), values: { ...sample?.values, ...responseValues.parse(input.values) } }
-      return runScenario(input, scope.tenantId, initial, kernel.registries, enabled, request.signal,
+      const builtins = submissionFunctions(kernel.registries, new Set([...enabled].filter(id => id === 'core-functions')))
+      const functions = await workflowConditionFunctions(tx, scope.tenantId, builtins, checked.scriptLock)
+      return runScenario(input, scope.tenantId, initial, kernel.registries, functions, request.signal,
         (task, start) => workflowTaskDueAt(tx, scope.tenantId, task, start))
     })
     return jsonResponse(simulation, 200,

@@ -35,9 +35,11 @@ export const workflowVersions = core.table('workflow_versions', {
   definition: jsonObject('definition').notNull(),
   publishedBy: text('published_by').notNull(),
   publishedAt: timestamptz('published_at').notNull().default(sql`statement_timestamp()`),
+  scriptLock: jsonObject('script_lock').notNull().default({}),
 }, (table): PgTableExtraConfigValue[] => [
   check('workflow_versions_version_check', sql`${table.version} > 0`),
   check('workflow_versions_definition_check', sql`jsonb_typeof(${table.definition}) = 'object'`),
+  check('workflow_versions_script_lock_check', sql`jsonb_typeof(${table.scriptLock}) = 'object'`),
   primaryKey({ columns: [table.tenantId, table.workflowId, table.version] }),
   foreignKey({ name: 'workflow_versions_tenant_id_workflow_id_fkey', columns: [table.tenantId, table.workflowId],
     foreignColumns: [workflows.tenantId, workflows.id] }),

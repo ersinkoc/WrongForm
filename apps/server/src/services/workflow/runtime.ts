@@ -3,6 +3,7 @@ import { newId, WfError } from '@wrongform/kernel'
 import type { Outbox, OutboxTransaction, WorkflowTaskRecord, WrongformKernel } from '@wrongform/kernel'
 import { workflowDefinitionSchema, workflowRunStateSchema } from '@wrongform/workflow-engine'
 import type { RunState, RunToken, StepResult, TaskSpec, WorkflowStep } from '@wrongform/workflow-engine'
+import { workflowConditionLock } from '../scripts/workflow-conditions.js'
 import type { IssueWorkflowAction } from './action-token.js'
 import { advanceWorkflowRun } from './advance-job.js'
 import type { RunScope } from './advance-job.js'
@@ -19,7 +20,8 @@ import type { PrepareWorkflowReview } from './review.js'
 import { writeWorkflowResponseMetadata } from './response-metadata.js'
 import { recordWorkflowAttempt, retryWorkflowWork, workflowAttemptKey } from './failures.js'
 
-const selectedRun = v.strictObject({ submissionId: v.string(), definition: workflowDefinitionSchema, state: workflowRunStateSchema })
+const selectedRun = v.strictObject({ submissionId: v.string(), definition: workflowDefinitionSchema, state: workflowRunStateSchema,
+  scriptLock: workflowConditionLock.exactOptional() })
 
 interface WorkflowTaskWork {
   readonly kind: 'task'
@@ -52,7 +54,7 @@ interface Operations {
 
 export async function currentWorkflowRun(tx: OutboxTransaction, scope: RunScope) {
   const [record] = await tx.query(`
-    SELECT r.submission_id AS "submissionId", r.state, v.definition
+    SELECT r.submission_id AS "submissionId", r.state, v.definition, v.script_lock AS "scriptLock"
     FROM core.workflow_runs r JOIN core.workflow_versions v
       ON v.tenant_id = r.tenant_id AND v.workflow_id = r.workflow_id AND v.version = r.workflow_version
     WHERE r.tenant_id = $1 AND r.id = $2 AND r.status IN ('running', 'waiting')
@@ -89,7 +91,7 @@ export function createWorkflowRuntime({ outbox, registries, assign, prepareRevie
       if (work.kind === 'advance') {
         const response = await readWorkflowResponse(tx, tenantId, current.submissionId)
         if (!response) return
-        const functions = await workflowFunctions(tx, tenantId, registries)
+        const functions = await workflowFunctions(tx, tenantId, registries, current.scriptLock)
         const assignments = new Map<TaskSpec, readonly Assignment[]>()
         const reviews = new Map<TaskSpec, NonNullable<Awaited<ReturnType<PrepareWorkflowReview>>>>()
         await advanceWorkflowRun(tx, scope, {
@@ -158,7 +160,7 @@ export function createWorkflowRuntime({ outbox, registries, assign, prepareRevie
       await tx.query('SAVEPOINT workflow_step_attempt')
       try {
         if (escalation && work.kind === 'timer') {
-          const functions = await workflowFunctions(tx, tenantId, registries)
+          const functions = await workflowFunctions(tx, tenantId, registries, current.scriptLock)
           const environment = workflowEnvironment(response, work.at, functions)
           await escalateWorkflowTask(tx, { ...scope, workspaceId: response.workspaceId, submissionId: response.id,
             evaluate: source => environment.evaluate(source, current.state) }, token.id, escalation, work.at)

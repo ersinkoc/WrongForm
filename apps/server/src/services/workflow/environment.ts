@@ -7,6 +7,8 @@ import type { WorkflowEnvironment } from '@wrongform/workflow-engine'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { submissionFunctions } from '../submissions/submission-engine.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
+import { workflowConditionFunctions } from '../scripts/workflow-conditions.js'
+import type { WorkflowConditionLock } from '../scripts/workflow-conditions.js'
 
 const rowSchema = v.strictObject({
   id: v.string(), formId: v.string(), workspaceId: v.string(), versionId: v.string(),
@@ -71,7 +73,7 @@ export function workflowEnvironment(response: WorkflowResponse, now: string, fun
   }
 }
 
-export async function workflowFunctions(tx: SqlExecutor, tenantId: string, registries: WrongformKernel['registries']) {
+export async function workflowFunctions(tx: SqlExecutor, tenantId: string, registries: WrongformKernel['registries'], scriptLock?: WorkflowConditionLock) {
   const installed = await effectivePluginInstallations(tx, tenantId)
-  return submissionFunctions(registries, new Set(installed.keys()))
+  return workflowConditionFunctions(tx, tenantId, submissionFunctions(registries, new Set(installed.keys())), scriptLock)
 }

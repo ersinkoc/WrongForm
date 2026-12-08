@@ -3,12 +3,15 @@ import { newId } from '@wrongform/kernel'
 import type { EventConsumers, OutboxTransaction, WrongformKernel } from '@wrongform/kernel'
 import { initialRunState, workflowDefinitionSchema } from '@wrongform/workflow-engine'
 import type { WorkflowDefinition } from '@wrongform/workflow-engine'
+import { workflowConditionLock } from '../scripts/workflow-conditions.js'
+import type { WorkflowConditionLock } from '../scripts/workflow-conditions.js'
 import { acceptWorkflowInput } from './dispatch.js'
 import { canRunWorkflow } from './host.js'
 import { readWorkflowResponse, workflowEnvironment, workflowFunctions } from './environment.js'
 import type { WorkflowResponse } from './environment.js'
 
-const publicationRow = v.strictObject({ id: v.string(), version: v.number().int().positive(), definition: workflowDefinitionSchema })
+const publicationRow = v.strictObject({ id: v.string(), version: v.number().int().positive(), definition: workflowDefinitionSchema,
+  scriptLock: workflowConditionLock.exactOptional() })
 const changedStatus = v.object({ to: v.string() })
 
 export function matchesCoreWorkflowTrigger(trigger: WorkflowDefinition['trigger'], event: { readonly type: string; readonly data: unknown }) {
@@ -22,6 +25,7 @@ interface Publication {
   readonly id: string
   readonly version: number
   readonly definition: WorkflowDefinition
+  readonly scriptLock?: WorkflowConditionLock | undefined
 }
 
 export async function startWorkflowRun(tx: OutboxTransaction, tenantId: string, response: WorkflowResponse,
@@ -35,7 +39,7 @@ export async function startWorkflowRun(tx: OutboxTransaction, tenantId: string, 
   const state = initialRunState()
   const condition = publication.definition.condition
   if (condition !== undefined) {
-    const functions = await workflowFunctions(tx, tenantId, registries)
+    const functions = await workflowFunctions(tx, tenantId, registries, publication.scriptLock)
     if (workflowEnvironment(response, occurredAt, functions).evaluate(condition, state) !== true) return priorRun()
   }
   const id = newId('wfr')
@@ -71,9 +75,9 @@ export function registerWorkflowCoreTriggers(consumers: EventConsumers, registri
             AND run.submission_id = $5
           LEFT JOIN core.outbox origin ON origin.tenant_id = $1 AND origin.id = run.trigger_key
         )
-        SELECT w.id, v.version, v.definition FROM core.workflows w
+        SELECT w.id, v.version, v.definition, v.script_lock AS "scriptLock" FROM core.workflows w
         JOIN LATERAL (
-          SELECT version, definition FROM core.workflow_versions
+          SELECT version, definition, script_lock FROM core.workflow_versions
           WHERE tenant_id = w.tenant_id AND workflow_id = w.id AND version <= w.current_version
             AND published_at <= $3::timestamptz
           ORDER BY version DESC LIMIT 1

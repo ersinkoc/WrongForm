@@ -126,6 +126,6 @@ export async function runTenantScript(input: TenantScriptInput): Promise<TenantS
   return script ? evaluate(await loadSandbox(), script) : failure('invalid_input')
 }
 
-export { createTenantExpressionFunctions, tenantExpressionSignature } from './functions.js'
+export { createTenantExpressionFunctions, tenantConditionExpressionSignature, tenantExpressionSignature } from './functions.js'
 export type { TenantScriptSource, TenantScriptSource as TenantExpressionScript } from './functions.js'
 export { createTenantValidators, tenantValidatorParamsSchema } from './validators.js'

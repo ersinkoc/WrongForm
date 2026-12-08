@@ -40,6 +40,19 @@ test('rejects duplicate declarations and invalid tenant identifiers', async () =
   expect(() => createTenantExpressionFunctions([{ ...script, name: 'x.y' }], evaluate)).toThrow()
 })
 
+test('requires a boolean result for organization workflow conditions', async () => {
+  const evaluate = await createTenantScriptEvaluator()
+  const functions = createTenantExpressionFunctions([
+    { name: 'allowed', source: 'export default ([number]) => number === 1' },
+    { name: 'malformed', source: 'export default () => "true"' },
+  ], evaluate, 'condition')
+  const context = { values: {}, context: {}, locale: 'en', functions }
+  expect(evaluateExpression(expression('tenant.allowed(2)'), context)).toEqual({ value: false, diagnostics: [] })
+  expect(evaluateExpression(expression('tenant.malformed()'), context)).toMatchObject({
+    value: null, diagnostics: [{ code: 'expr.tenant_script_failure', function: 'tenant.malformed' }],
+  })
+})
+
 test('lets evaluation budgets stop guest work before its wall-clock deadline', async () => {
   const evaluate = await createTenantScriptEvaluator()
   const spend = vi.fn(() => false)

@@ -671,6 +671,7 @@ core.workflows (
 core.workflow_versions (
   workflow_id text NOT NULL REFERENCES core.workflows, version int NOT NULL, tenant_id text NOT NULL,
   definition jsonb NOT NULL, published_by text NOT NULL, published_at timestamptz NOT NULL DEFAULT now(),
+  script_lock jsonb NOT NULL DEFAULT '{}',
   PRIMARY KEY (workflow_id, version)
 )
 core.workflow_runs (

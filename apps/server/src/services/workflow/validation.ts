@@ -1,11 +1,13 @@
 import { v } from '@oxog/vld'
-import { analyzeForm, expectedType, inspectExpression, parseExpression } from '@wrongform/engine'
+import { analyzeForm, expectedType, expressionChildren, inspectExpression, parseExpression } from '@wrongform/engine'
 import type { ExprBinding, ExpressionScope } from '@wrongform/engine'
 import { runtimeConfigSchema, workflowActionSummaryKeysSchema } from '@wrongform/kernel'
 import type { formSchema, WrongformKernel } from '@wrongform/kernel'
 import { validateWorkflowDefinition } from '@wrongform/workflow-engine'
 import type { WorkflowDefinition, WorkflowIssue, WorkflowStep, WorkflowStepAnalysis } from '@wrongform/workflow-engine'
 import { enabledFields, enabledFunctions, engineFields } from '../builder-catalog/contributions.js'
+import { tenantConditionExpressionSignature } from '../scripts/workflow-conditions.js'
+import type { WorkflowConditionLock } from '../scripts/workflow-conditions.js'
 import { workflowSummaryFields } from './action-summary.js'
 import { workflowMemberNotifyConfig } from './notify-action.js'
 
@@ -72,8 +74,14 @@ function expressionScope(form: Form, workflow: WorkflowDefinition, registries: W
   return { roots, context, functions }
 }
 
-export function checkWorkflowPublication(workflow: WorkflowDefinition, form: Form, registries: WrongformKernel['registries'], enabled: ReadonlySet<string>) {
+export function checkWorkflowPublication(workflow: WorkflowDefinition, form: Form, registries: WrongformKernel['registries'], enabled: ReadonlySet<string>,
+  conditions: WorkflowConditionLock = {}) {
   const scope = expressionScope(form, workflow, registries, enabled)
+  const conditionFunctions = new Map(scope.functions)
+  for (const name of Object.keys(conditions)) {
+    if (!conditionFunctions.has(name)) conditionFunctions.set(name, tenantConditionExpressionSignature)
+  }
+  const scriptLock: WorkflowConditionLock = {}
   const classificationLabels = form.settings.ai?.classify?.labels.map(label => label.key) ?? []
   const steps = new Map(registries.workflowSteps.list({ pluginIds: [...enabled] }).map(value => [value.fullName, value]))
   const triggers = new Map(registries.workflowTriggers.list({ pluginIds: [...enabled] }).map(value => [value.fullName, value]))
@@ -83,7 +91,18 @@ export function checkWorkflowPublication(workflow: WorkflowDefinition, form: For
       const parsed = parseExpression(source)
       if (!parsed.success) return parsed.error.map(issue => ({ code: issue.code, path: [] }))
       const diagnostics: WorkflowIssue[] = []
-      const { binding } = inspectExpression(parsed.data, scope, issue => {
+      if (expected === 'boolean') {
+        const nodes = [parsed.data]
+        for (let node = nodes.pop(); node; node = nodes.pop()) {
+          if (node.kind === 'call' && Object.hasOwn(conditions, node.name)) {
+            const revision = conditions[node.name]
+            if (scope.functions?.has(node.name)) diagnostics.push({ code: 'expr.tenant_script_conflict', path: [] })
+            else if (revision) scriptLock[node.name] = revision
+          }
+          nodes.push(...expressionChildren(node))
+        }
+      }
+      const { binding } = inspectExpression(parsed.data, expected === 'boolean' ? { ...scope, functions: conditionFunctions } : scope, issue => {
         if (issue.severity === 'error') diagnostics.push({ code: issue.code, path: [] })
       })
       if (expected === 'boolean' && expectedType(binding.type, 'boolean')?.severity === 'error') {
@@ -115,6 +134,6 @@ export function checkWorkflowPublication(workflow: WorkflowDefinition, form: For
       if (!summaries.has(key)) diagnostics.push({ code: 'workflow.summary_field_unavailable', path: ['steps', step.id, 'config', 'summaryKeys', index] })
     })
   }
-  if (diagnostics.length === 0) return validated
+  if (diagnostics.length === 0) return validated.success ? { ...validated, scriptLock } : validated
   return { success: false as const, error: [...(validated.success ? [] : validated.error), ...diagnostics] }
 }

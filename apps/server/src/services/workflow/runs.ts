@@ -9,6 +9,7 @@ import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { requireFormPermission, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
+import { workflowConditionLock } from '../scripts/workflow-conditions.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
 import { acceptWorkflowInput } from './dispatch.js'
@@ -23,7 +24,7 @@ const runIdParameter = { in: 'path', name: 'id', required: true, schema: workflo
 const idParameter = { in: 'path', name: 'id', required: true, schema: submissionIdSchema } as const satisfies HttpParameter
 const noStore = { 'Cache-Control': 'no-store' }
 const publication = v.strictObject({ id: workflowIdSchema, name: workflowNameSchema, version: v.number().int().positive(),
-  definition: workflowDefinitionSchema })
+  definition: workflowDefinitionSchema, scriptLock: workflowConditionLock.exactOptional() })
 const recovery = v.strictObject({ status: workflowRunSummarySchema.shape.status, submissionId: submissionIdSchema,
   state: workflowRunStateSchema, definition: workflowDefinitionSchema })
 const runRow = workflowRunSummarySchema.extend({ startedAt: v.date(), completedAt: v.date().nullable() })
@@ -38,7 +39,7 @@ async function readScopedResponse(tx: SqlExecutor, scope: FormScope, submissionI
 
 async function manualPublications(tx: SqlExecutor, tenantId: string, formId: string, id?: string) {
   const rows = await tx.query(`
-    SELECT w.id, w.name, v.version, v.definition
+    SELECT w.id, w.name, v.version, v.definition, v.script_lock AS "scriptLock"
     FROM core.workflows w JOIN core.workflow_versions v
       ON v.tenant_id = w.tenant_id AND v.workflow_id = w.id AND v.version = w.current_version
     WHERE w.tenant_id = $1 AND w.form_id = $2 AND w.status = 'published'

@@ -13,6 +13,7 @@ import { withFormScope } from '../forms/form-access.js'
 import { requireFormPermission } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
+import { activeWorkflowConditions } from '../scripts/workflow-conditions.js'
 import { checkWorkflowPublication } from './validation.js'
 import { activeWorkflowWebhook, registeredWebhookConfig } from './webhook-action.js'
 import { workflowSummaryFields } from './action-summary.js'
@@ -193,7 +194,8 @@ export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel & 
       const parsed = migrateSchema(source?.schema)
       if (!parsed.success) throw new WfError('db.invalid_form_schema', 'The form schema is not available')
       const installed = await effectivePluginInstallations(tx, scope.tenantId)
-      const checked = checkWorkflowPublication(current.detail.draft, parsed.data, kernel.registries, new Set(installed.keys()))
+      const conditions = await activeWorkflowConditions(tx, scope.tenantId)
+      const checked = checkWorkflowPublication(current.detail.draft, parsed.data, kernel.registries, new Set(installed.keys()), conditions)
       if (!checked.success) throw new WfError('validation.workflow_publication', 'The workflow has publication issues', {
         issues: checked.error.map(issue => ({ ...issue, path: [...issue.path], message: issue.code })),
       })
@@ -232,9 +234,9 @@ export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel & 
       }
       const version = (current.detail.currentVersion ?? 0) + 1
       await tx.query(`
-        INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by)
-        VALUES ($1,$2,$3,$4::jsonb,$5)
-      `, [scope.tenantId, target, version, { ...checked.data }, scope.actor.id])
+        INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by, script_lock)
+        VALUES ($1,$2,$3,$4::jsonb,$5,$6::jsonb)
+      `, [scope.tenantId, target, version, { ...checked.data }, scope.actor.id, checked.scriptLock])
       const [value] = await tx.query(`
         UPDATE core.workflows SET status = 'published', current_version = $4, revision = revision + 1
         WHERE tenant_id = $1 AND form_id = $2 AND id = $3 RETURNING ${detailColumns}

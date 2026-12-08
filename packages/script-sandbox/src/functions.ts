@@ -9,6 +9,7 @@ const json: v.Schema<ExprValue, unknown, unknown> = v.lazy(() => v.union([
 export const tenantExpressionSignature: ExprFunctionSignature = {
   params: [{ type: 'unknown', optional: true }], returns: 'unknown', variadic: true,
 }
+export const tenantConditionExpressionSignature: ExprFunctionSignature = { ...tenantExpressionSignature, returns: 'boolean' }
 
 export interface TenantScriptSource {
   readonly name: string
@@ -16,20 +17,22 @@ export interface TenantScriptSource {
 }
 
 export function createTenantExpressionFunctions(scripts: readonly TenantScriptSource[],
-  evaluate: TenantScriptEvaluator): ReadonlyMap<string, ExprFunctionDef> {
+  evaluate: TenantScriptEvaluator, kind: 'function' | 'condition' = 'function'): ReadonlyMap<string, ExprFunctionDef> {
   const functions = new Map<string, ExprFunctionDef>()
+  const signature = kind === 'condition' ? tenantConditionExpressionSignature : tenantExpressionSignature
+  const response = kind === 'condition' ? v.boolean() : json
   for (const script of scripts) {
     const key = 'tenant.' + tenantScriptName.parse(script.name)
     if (functions.has(key)) throw new Error('Duplicate organization expression function')
     const source = script.source
     functions.set(key, {
-      name: key, signature: tenantExpressionSignature,
+      name: key, signature,
       impl(args, context) {
         if (context.spend?.(1_000) === false) return null
         const result = evaluate({ source, inputJson: JSON.stringify(args), locale: context.locale }, context.spend)
         if (result.ok) {
           const output: unknown = JSON.parse(result.outputJson)
-          const parsed = json.safeParse(output)
+          const parsed = response.safeParse(output)
           if (parsed.success) return parsed.data
         }
         context.diagnose('expr.tenant_script_failure')

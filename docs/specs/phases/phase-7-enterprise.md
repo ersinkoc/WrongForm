@@ -110,6 +110,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - **İzomorfizm:** `function` ve `validator` script'leri runtime'da da çalışır (QuickJS-WASM tarayıcıda, sadece form bu script'leri kullanıyorsa tembel yüklenir) — engine'in deterministik olma garantisi korunur. WASM yüklendikten sonra bağdaştırıcı her çağrıda yeni çalışma zamanı açan eşzamanlı bir değerlendirme sağlar. Bkz. [ADR 0899](../../adr/0899-synchronous-tenant-script-evaluation.md).
 - Admin'de script editörü: `@oxog/codeshine` ile renklendirme, test girdileri ve çıktıları, sürüm geçmişi; script değişikliği bağlı formlarda yeniden yayın gerektirir (form versiyonu script sürümünü `plugin_lock` benzeri `script_lock` ile kilitler).
 - Tek seferlik bir yanıt dışa aktarımı isteğe bağlı `transformer` kimliğini kabul eder. İş, aynı kuruluşun etkin `export` betiğinin sürümünü ve kaynak özetini sabitler. İşçi programı her çıktı satırında sunucuda çalıştırır. Betik `{ columns: string[], row: Json[] }` alır ve aynı sayıda JSON hücresi döndürür. Yalnız dışa aktarım için seçilmiş ve izinli hücreler verilir. Hatalı çıktı dosya yayımlanmadan işi sonlandırır. Bkz. [ADR 0943](../../adr/0943-pinned-export-row-transform.md).
+- İş akışının başlatma ve geçiş koşullarında etkin `condition` betiği `tenant.<ad>(...)` olarak çağrılır. Yayın kullanılan sürümleri ve kaynak özetlerini sabitler. Betik sunucuda yalnız açıkça verilen ifade argümanlarını alır ve bir boolean döndürür. Simülasyon etkin taslak seçeneklerini kullanır. Bkz. [ADR 0947](../../adr/0947-pinned-workflow-condition-scripts.md).
 
 ### 2.7 Ölçek
 
@@ -1293,6 +1294,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Referans: §2.6, Faz 3 §2.9, 07 API, ADR 0943
 - Dosyalar: dışa aktarım kataloğu, yönetim diyaloğu ve Chromium testi
 - Kabul kriterleri: Yetkili kullanıcı yalnız kuruluşunun etkin dışa aktarım betiğini seçebilir. Seçim isteğe bağlıdır. Betik kaynağı yayımlanmaz. Seçilen betik kullanımdan kalkarsa kullanıcı yeni seçim yapar. Hatalı dönüşüm dışa aktarım geçmişinde anlaşılır biçimde görünür.
+
+### P7-T10za — İş akışı koşulunda sabit kuruluş betiğini çalıştır
+- [ ] Durum
+- Bağımlılık: P7-T10f, Faz 6 çıkış kapısı
+- Referans: §2.6, Faz 6 iş akışı, 03 iş akışı modeli, ADR 0947
+- Dosyalar: iş akışı yayını, koşul çalışma ortamı, migration ve PostgreSQL testi
+- Kabul kriterleri: Koşul yalnız aynı kuruluşun etkin koşul betiğini seçebilir. Yayın anahtarı kaynak taşımaz ve sıradaki çalışma sürüm değişikliğinden etkilenmez. Sonuç boolean olmalıdır. Hata, koşulu başarıyla geçmiş gibi ilerletmez.
 
 ### P7-T11 — Partition geçişi
 - [ ] Durum
