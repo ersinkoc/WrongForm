@@ -1,0 +1,112 @@
+# Self-hosting WrongForm
+
+This guide covers the Docker Compose installation and the day-to-day operations of a self-hosted deployment. The [project README](../../README.md#get-started-with-docker-compose) walks through the first installation. For Kubernetes, use the [Helm chart guide](../../deploy/helm/wrongform/README.md).
+
+## Installation and access
+
+Run Compose commands from the repository root. Set `WRONGFORM_PORT` to change the local host port and `WRONGFORM_PUBLIC_URL` to set the initial external address. The setup wizard can save the public URL used by sign-in, invitation, and form links. Configure HTTPS on the reverse proxy before publishing forms.
+
+The setup key and database credentials are generated into Docker volumes. Uploaded files use private storage, and PostgreSQL stays on the Compose network. Keep the volumes when upgrading or restarting the installation.
+
+You can create the first platform administrator from a local password file using standard input.
+
+```sh
+docker compose -f deploy/docker-compose.yml exec -T app wrongform create-platform-admin \
+  --database-url-file /var/lib/wrongform/installation-url \
+  --email admin@example.test --name "Platform Administrator" \
+  < /run/secrets/wrongform-admin-password
+```
+
+The password file is read by the shell running Docker Compose. The setup key expires when the first administrator is created. Complete authenticator enrollment as prompted by the installation policy.
+
+For a separate deployment, build the CLI and supply the installation database URL as a file and the runtime settings as JSON or a TypeScript default export. Give the app and platform pools direct connections using their respective PostgreSQL roles. Supported environment variables can override configuration fields. [Configuration and roles](../../docs/specs/phases/phase-1-core.md#22-konfigürasyon) · [Architecture](../../docs/specs/01-architecture.md)
+
+```sh
+pnpm exec turbo run build --filter=@wrongform/cli
+pnpm db:migrate --database-url-file /run/secrets/wrongform-installation-url
+node tooling/wrongform-cli/dist/cli.js serve \
+  --config-file /run/secrets/wrongform-config.json \
+  --database-url-file /run/secrets/wrongform-installation-url \
+  --admin-directory apps/admin/dist
+```
+
+Use `--directory <installation-directory>` with migration and serve commands when the installation has a separate plugin directory and `wrongform.plugins.lock.json`. Use `--mode=api` or `--mode=worker` to run a single process role. To enable browser setup outside Compose, supply `--setup-key-file` with a protected file containing 32 random bytes encoded as unpadded Base64URL.
+
+## Email, SMS, and webhooks
+
+Configure SMTP during setup or through deployment configuration to send invitations and one-time sign-in links. For local testing, add `--profile mail` to Compose, set the SMTP URL to `smtp://mailpit:1025`, and use a sender such as `wrongform@example.test`. [Mailpit inbox](http://localhost:8025/)
+
+For form phone verification, configure the `sms` object or `WRONGFORM_SMS`. Supported channel identifiers include `notify-sms-twilio/sms` and `notify-sms-netgsm/sms`. Set provider credentials through a protected configuration file or secret injection. [SMS configuration](../../docs/specs/phases/phase-1-core.md#22-konfigürasyon)
+
+For a private webhook receiver, configure `security.webhookPrivateTargets` or `WRONGFORM_SECURITY_WEBHOOK_PRIVATE_TARGETS` on the worker. Use an explicit HTTPS origin and the permitted IP addresses. The certificate must match the origin, and the receiver's DNS records must resolve to permitted addresses. [Webhook delivery and network policy](../../docs/specs/phases/phase-6-workflow.md)
+
+## Private file storage and PDF rendering
+
+Filesystem storage is enabled by default in Compose. For a separate deployment, set `storage.localRoot` or `WRONGFORM_STORAGE_LOCAL_ROOT` to an absolute path that the app can access. New uploads can use a private S3 or Azure container.
+
+| Storage backend | Configure |
+| --- | --- |
+| S3 | `WRONGFORM_STORAGE_DEFAULT=s3`, `WRONGFORM_STORAGE_S3_BUCKET`, and `WRONGFORM_STORAGE_S3_REGION` |
+| S3-compatible service | The S3 settings plus `WRONGFORM_STORAGE_S3_ENDPOINT` and, if required, `WRONGFORM_STORAGE_S3_FORCE_PATH_STYLE=true` |
+| Azure | `WRONGFORM_STORAGE_DEFAULT=azure`, `WRONGFORM_STORAGE_AZURE_CONTAINER`, and the protected `WRONGFORM_STORAGE_AZURE_CONNECTION_STRING` |
+
+S3 authentication uses the AWS SDK credential chain. Retain the storage configuration used by existing files and in-flight uploads when changing the default backend.
+
+For ClamAV scanning, enable the `scan` profile and configure the scanner address. Uploaded files stay in quarantine until the scan result is available.
+
+```sh
+WRONGFORM_ANTIVIRUS_HOST=clamav \
+  docker compose -f deploy/docker-compose.yml --profile scan up -d --build --wait
+```
+
+For PDF rendering, create a protected token file and set `WRONGFORM_RENDERER_TOKEN_PATH` to its path. Run the renderer on a private network with Chromium sandbox support.
+
+```sh
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.pdf.yml \
+  --profile pdf up -d --build --wait
+```
+
+For a separate renderer, supply `WRONGFORM_PDF_RENDERER_ORIGIN` and `WRONGFORM_PDF_RENDERER_TOKEN_FILE`. Existing organizations can enable the Chromium PDF plugin from their plugin settings.
+
+## AI providers
+
+For a local Ollama installation, start Ollama with `OLLAMA_NO_CLOUD=1` and set `WRONGFORM_OLLAMA_CLOUD_DISABLED=true`. Configure `WRONGFORM_OLLAMA_ORIGIN` and `WRONGFORM_OLLAMA_ADDRESS`. Use loopback when both processes share the same network namespace, or a private HTTPS endpoint with a certificate for that origin. Enable Ollama in the organization and select the model in AI settings. For response data, configure masking or blocking for sensitive fields in the organization's AI privacy settings. [AI provider and privacy settings](../../docs/specs/phases/phase-5-ai.md)
+
+## Backup, restore, and audit
+
+Use PostgreSQL-compatible `pg_dump` and `pg_restore` on the machine that runs the CLI. Keep connection files readable by the installation operator only.
+
+```sh
+wrongform backup create --database-url-file /run/secrets/wrongform-installation-url --output ./wrongform-snapshot
+wrongform backup restore --database-url-file /run/secrets/wrongform-restore-url --input ./wrongform-snapshot
+wrongform backup verify --database-url-file /run/secrets/wrongform-maintenance-url --input ./wrongform-snapshot
+```
+
+The backup includes a PostgreSQL archive and an inventory of private objects. Back up the object bytes, installation keys, and PostgreSQL role definitions separately. Restore into an empty database with the required roles before attaching the app. Verification uses a disposable database on the maintenance connection and checks row counts, migration digests, and audit chains. [Backup and restore behavior](../../docs/specs/phases/phase-7-enterprise.md#28-dağıtım-ve-operasyon)
+
+Export a tenant audit chain to a file and verify it locally.
+
+```sh
+wrongform audit export --database-url-file /run/secrets/wrongform-installation-url --tenant <tenant-id> > audit.jsonl
+wrongform audit verify audit.jsonl
+```
+
+When a trusted chain head is saved separately, pass it with `--expected-head <sha256>`. For HTTP traces and latency metrics, configure `WRONGFORM_TELEMETRY_OTLP_ENDPOINT` with the collector's OTLP/HTTP base address.
+
+## Maintenance and data placement
+
+| Environment variable | Purpose |
+| --- | --- |
+| `WRONGFORM_MAINTENANCE_PRUNE_ORPHAN_UPLOADS=1` | Enables the scheduled cleanup of unclaimed uploads after both the upload and respondent session have expired for at least 24 hours. |
+| `WRONGFORM_MAINTENANCE_PRUNE_EXPIRED_EXPORTS=1` | Enables scheduled removal of expired export file bytes while retaining job and file metadata. |
+| `WRONGFORM_MAINTENANCE_RESPONSE_RETENTION_MAX_DAYS` | Sets an optional upper bound for response retention rules in newly published forms. |
+
+Rotate a tenant's response data key using the current key version. The worker rewraps older envelopes, and previous versions remain available for existing data. To encrypt legacy sensitive values, run `seal-legacy` in batches and pass the reported `next` value to `--after` until `next` is null.
+
+```sh
+wrongform encryption rotate --config-file /var/lib/wrongform/config.json --tenant <tenant-id> --current-version <version>
+wrongform encryption seal-legacy --config-file /var/lib/wrongform/config.json --tenant <tenant-id> --limit 100
+wrongform partitions inspect --database-url-file /run/secrets/wrongform-installation-url
+```
+
+The `tenant-database` commands prepare reserved database targets and copy supported data groups during an offline maintenance window. Live placement and migration readiness are tracked in Phase 7. [Installation CLI reference](../../docs/specs/01-architecture.md) · [Phase 7 plan](../../docs/specs/phases/phase-7-enterprise.md)
