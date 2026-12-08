@@ -1703,7 +1703,7 @@ Fiziksel replika provası `bash deploy/smoke-read-replica.sh` ile iki geçici Po
 - Kabul kriterleri: Özel DB'deki tenant ile paylaşılan DB'deki tenant aynı kurulumda tam E2E paketini geçer.
 
 ### P7-T13a — Kuruluşun veritabanı hedefini birincilde sakla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T12
 - Referans: §2.7, 03 §9.1, ADR 0964
 - Dosyalar: çekirdek migration, Drizzle şeması, PostgreSQL yükseltme ve izin sınaması
@@ -1718,11 +1718,13 @@ Fiziksel replika provası `bash deploy/smoke-read-replica.sh` ile iki geçici Po
 - Kabul kriterleri: kind (Kubernetes in Docker) üzerinde N−1 → N yükseltmesi sırasında sürekli yük testi hata oranı %0.
 
 ### P7-T14a — Helm ile API, worker ve belge servisini kur
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T12
 - Referans: §2.8, 01 §6, ADR 0965
 - Dosyalar: `deploy/helm/wrongform/*`
 - Kabul kriterleri: Chart ayrı API ve worker dağıtımları oluşturur. İsteğe bağlı belge servisine yalnız worker ağdan erişir. Kurulum bağlantıları mevcut Secret'tan okunur ve şablonlara değer olarak yazılmaz. Temiz kind kurulumunda API hazır olur ve worker kuyruğa bağlanır.
+
+Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu. Worker yetkili istekle geçerli PDF aldı. API podunun aynı servise ağ bağlantısı engellendi.
 
 ### P7-T15 — Yedekleme ve geri yükleme
 - [x] Durum
