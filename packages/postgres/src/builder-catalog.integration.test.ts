@@ -191,6 +191,27 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exposes scoped builder
       await checkFunction('sample.ready()')
       expect(wasm(await document())).not.toContain('wasm-unsafe-eval')
       expect(await read(await request(path + '?rev=5'))).toEqual({ rev: 5, scripts: [] })
+      const validatorSource = 'export default ({ value }) => value > 0'
+      const validatorHash = createHash('sha256').update(validatorSource).digest('hex')
+      for (const [owner, scriptName] of [[tenant, 'positive'], [tenant, 'unused_check'], [other, 'foreign_check']] as const) {
+        const script = newId('tsc')
+        await pool.query("INSERT INTO core.tenant_scripts (id, tenant_id, kind, name, created_by) VALUES ($1,$2,'validator',$3,$4)",
+          [script, owner, scriptName, actor])
+        await pool.query("INSERT INTO core.tenant_script_versions (tenant_id, script_id, version, source, source_hash, created_by) VALUES ($1,$2,1,$3,$4,$5)",
+          [owner, script, validatorSource, validatorHash, actor])
+        await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 1 WHERE tenant_id = $1 AND id = $2", [owner, script])
+      }
+      const validatorDraft = (id: string) => ({ ...validDraft, nodes: { [first]: { ...number, validations: [{ id }] } } })
+      await pool.query('UPDATE core.forms SET draft_schema = $3 WHERE tenant_id = $1 AND id = $2',
+        [tenant, form, validatorDraft('tenant/positive')])
+      const validatedDocument = await document()
+      expect(wasm(validatedDocument)).toContain("'wasm-unsafe-eval'")
+      expect(await validatedDocument.text()).not.toContain(validatorSource)
+      expect(await read(await request(path + '?rev=5'))).toEqual({ rev: 5, scripts: [], validatorScripts: [{ name: 'positive', source: validatorSource }] })
+      await pool.query('UPDATE core.forms SET draft_schema = $3 WHERE tenant_id = $1 AND id = $2',
+        [tenant, form, validatorDraft('tenant/foreign_check')])
+      expect(wasm(await document())).not.toContain('wasm-unsafe-eval')
+      expect(await read(await request(path + '?rev=5'))).toEqual({ rev: 5, scripts: [] })
       for (const name of ['draft_only', 'foreign_only']) {
         const unavailable = await checkFunction(`tenant.${name}()`)
         expect(unavailable).toMatchObject({ valid: false, issues: expect.arrayContaining([expect.objectContaining({ severity: 'error' })]) })

@@ -11,10 +11,12 @@ export const setupStatusSchema = v.strictObject({
 export const runtimeScriptSourceSchema = v.strictObject({ name: v.string().regex(/^[a-z][a-z0-9_]{0,62}$/u), source: v.string() })
 export const draftPreviewFunctionsSchema = v.strictObject({
   rev: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER), scripts: v.array(runtimeScriptSourceSchema),
+  validatorScripts: v.array(runtimeScriptSourceSchema).exactOptional(),
 })
 
 export const submissionEditFunctionsSchema = v.strictObject({
   versionId: v.string().regex(/^fv_[0-9A-HJKMNP-TV-Z]{26}$/u), scripts: v.array(runtimeScriptSourceSchema),
+  validatorScripts: v.array(runtimeScriptSourceSchema).exactOptional(),
 })
 export type SubmissionEditFunctions = v.infer<typeof submissionEditFunctionsSchema>
 

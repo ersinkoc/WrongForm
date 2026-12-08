@@ -9,7 +9,7 @@ import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { formResponseEditPath } from '../../router.js'
-import { registerAdminDocumentFunctions, ScriptDocumentChanged } from '../forms/admin-preview-scripts.js'
+import { registerAdminDocumentScripts, ScriptDocumentChanged } from '../forms/admin-preview-scripts.js'
 import type { ScriptDocumentScope } from '../forms/admin-preview-scripts.js'
 import { loadSubmissionRuntime } from '../forms/builder-modules.js'
 
@@ -41,9 +41,9 @@ export function ResponseValues({ id, onSaved, review, task, documentScope }: {
     if (usesTenantScripts && (!formId || !tenantId)) return { kind: 'dedicated' as const, formId: form.id }
     const runtime = await loadSubmissionRuntime(signal, record.value.plugins)
     if (!usesTenantScripts || !formId || !tenantId) return { kind: 'ready' as const, record, runtime }
-    const { versionId, scripts } = await client.submissionEditFunctions(formId, id, form.versionId, signal)
-    if (versionId !== form.versionId || !scripts.length) throw new ScriptDocumentChanged()
-    const engineRegistry = await registerAdminDocumentFunctions(runtime.engineRegistry, scripts, { formId, tenantId, responseId: id }, signal)
+    const sources = await client.submissionEditFunctions(formId, id, form.versionId, signal)
+    if (sources.versionId !== form.versionId || (!sources.scripts.length && !sources.validatorScripts?.length)) throw new ScriptDocumentChanged()
+    const engineRegistry = await registerAdminDocumentScripts(runtime.engineRegistry, sources, { formId, tenantId, responseId: id }, signal)
     return { kind: 'ready' as const, record, runtime: { ...runtime, engineRegistry } }
   }, [client, id, formId, tenantId])
   const [resource, reload] = useResource(read)

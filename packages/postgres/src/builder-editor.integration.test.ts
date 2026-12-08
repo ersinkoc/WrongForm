@@ -3376,15 +3376,33 @@ async function checkFullPreview(page: Page, pool: DatabasePool, origin: string, 
     SELECT tenant_id, id, 1, $3, $4, created_by FROM core.tenant_scripts WHERE tenant_id = $1 AND id = $2`,
   [tenantId, scriptId, source, createHash('sha256').update(source).digest('hex')])
   await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, scriptId])
+  const validator = newId('tsc')
+  const validatorSource = 'export default ({ value }) => value === "Accepted"'
+  await pool.query(`INSERT INTO core.tenant_scripts (id, tenant_id, kind, name, created_by)
+    SELECT $3, tenant_id, 'validator', 'preview_visible', created_by FROM core.forms WHERE tenant_id = $1 AND id = $2`, [tenantId, formId, validator])
+  await pool.query(`INSERT INTO core.tenant_script_versions (tenant_id, script_id, version, source, source_hash, created_by)
+    SELECT tenant_id, id, 1, $3, $4, created_by FROM core.tenant_scripts WHERE tenant_id = $1 AND id = $2`,
+  [tenantId, validator, validatorSource, createHash('sha256').update(validatorSource).digest('hex')])
+  await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, validator])
   const blank = emptySchema('en')
+  const node = newId('nd')
   await pool.query('UPDATE core.forms SET draft_schema = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, {
-    ...blank, pages: blank.pages.map(item => ({ ...item, title: { en: 'Script enabled this page' }, visible: 'tenant.preview_visible(20, 22) == true' })),
+    ...blank, pages: blank.pages.map(item => ({ ...item, title: { en: 'Script enabled this page' },
+      visible: 'tenant.preview_visible(20, 22) == true', children: [node] })),
+    nodes: { [node]: { id: node, kind: 'field', key: 'preview_answer', type: 'core-fields/text', typeVersion: 1, props: {},
+      layout: { span: 12 }, label: { en: 'Preview answer' }, validations: [{ id: 'tenant/preview_visible', message: { en: 'Enter the accepted answer.' } }] } },
   }])
   const scripted = await open()
   if (mode === 'production') expect(scripted).toContain("'wasm-unsafe-eval'")
   await browserExpect(page.getByRole('heading', { name: 'Script enabled this page', exact: true })).toBeVisible()
   expect(sandboxRequests.length).toBeGreaterThan(0)
-  await page.getByRole('button', { name: 'Test submission', exact: true }).click()
+  const answer = page.getByRole('textbox', { name: 'Preview answer', exact: true })
+  const testSubmission = page.getByRole('button', { name: 'Test submission', exact: true })
+  await answer.fill('Rejected')
+  await testSubmission.click()
+  await browserExpect(page.getByText('Enter the accepted answer.', { exact: true })).toBeVisible()
+  await answer.fill('Accepted')
+  await testSubmission.click()
   await browserExpect(page.getByText('Test submission passed.', { exact: true })).toBeVisible()
   expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1 AND form_id = $2', [tenantId, formId])).toEqual([])
 }
@@ -3403,15 +3421,29 @@ async function checkScriptedResponseEditor(page: Page, pool: DatabasePool, origi
     UNION ALL SELECT tenant_id, id, 2, 'export default () => false', $5, created_by FROM core.tenant_scripts WHERE tenant_id = $1 AND id = $2`,
   [tenantId, script, source, ...hashes])
   await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 2 WHERE tenant_id = $1 AND id = $2", [tenantId, script])
+  const validator = newId('tsc')
+  const validatorSource = 'export default ({ value }) => value !== "Rejected"'
+  const validatorHashes = [validatorSource, 'export default () => false'].map(value => createHash('sha256').update(value).digest('hex'))
+  await pool.query(`INSERT INTO core.tenant_scripts (id, tenant_id, kind, name, created_by)
+    SELECT $3, tenant_id, 'validator', 'answer_visible', created_by FROM core.forms WHERE tenant_id = $1 AND id = $2`, [tenantId, formId, validator])
+  await pool.query(`INSERT INTO core.tenant_script_versions (tenant_id, script_id, version, source, source_hash, created_by)
+    SELECT tenant_id, id, 1, $3, $4, created_by FROM core.tenant_scripts WHERE tenant_id = $1 AND id = $2
+    UNION ALL SELECT tenant_id, id, 2, 'export default () => false', $5, created_by FROM core.tenant_scripts WHERE tenant_id = $1 AND id = $2`,
+  [tenantId, validator, validatorSource, ...validatorHashes])
+  await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 2 WHERE tenant_id = $1 AND id = $2", [tenantId, validator])
   const blank = emptySchema('en')
   const node = newId('nd')
   const schema = { ...blank, pages: blank.pages.map(item => ({ ...item, children: [node] })), nodes: {
     [node]: { id: node, kind: 'field', key: 'note', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 },
-      label: { en: 'Original answer' }, logic: { visible: 'tenant.answer_visible() == true' } },
+      label: { en: 'Original answer' }, logic: { visible: 'tenant.answer_visible() == true' },
+      validations: [{ id: 'tenant/answer_visible', message: { en: 'Enter a permitted answer.' } }] },
   } }
   await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, script_lock, draft_rev, published_by)
     VALUES ($3,$1,$2,1,$4,'first',$5,$6,0,'test'), ($7,$1,$2,2,$8,'second','{}','{}',0,'test')`,
-  [tenantId, formId, version, schema, { 'core-fields': fields.version }, { 'tenant.answer_visible': { id: script, version: 1, sourceHash: hashes[0] } }, newer, blank])
+  [tenantId, formId, version, schema, { 'core-fields': fields.version }, {
+    'tenant.answer_visible': { id: script, version: 1, sourceHash: hashes[0] },
+    'tenant/answer_visible': { id: validator, version: 1, sourceHash: validatorHashes[0] },
+  }, newer, blank])
   await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, newer])
   await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, values, meta)
     VALUES ($3,$1,$2,$4,1,'{"note":"Before"}','{}')`, [tenantId, formId, id, version])
@@ -3427,6 +3459,9 @@ async function checkScriptedResponseEditor(page: Page, pool: DatabasePool, origi
   if (mode === 'production') expect(document?.headers()['content-security-policy']).toContain("'wasm-unsafe-eval'")
   const answer = page.getByRole('textbox', { name: 'Original answer', exact: true })
   await browserExpect(answer).toHaveValue('Before')
+  await answer.fill('Rejected')
+  await answer.press('Tab')
+  await browserExpect(page.getByText('Enter a permitted answer.', { exact: true })).toBeVisible()
   await answer.fill('After')
   const changed = page.waitForResponse(result => new URL(result.url()).pathname === '/api/v1/submissions/' + id
     && result.request().method() === 'PATCH')

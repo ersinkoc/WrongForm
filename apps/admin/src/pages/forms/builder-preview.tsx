@@ -9,7 +9,7 @@ import { RequestError, useActiveTenantId, useApi, useResource } from '../../api.
 import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { formBuilderPath, formBuilderPreviewPattern, matchPath, useRoute } from '../../router.js'
-import { ScriptDocumentChanged, registerAdminDocumentFunctions } from './admin-preview-scripts.js'
+import { ScriptDocumentChanged, registerAdminDocumentScripts } from './admin-preview-scripts.js'
 import { loadBuilderModules } from './builder-modules.js'
 import { EditorLoading } from './editor-loading.js'
 import { EditorRecovery, EditorStartupError, editorStep } from './editor-recovery.js'
@@ -32,7 +32,7 @@ async function loadPreview(client: ReturnType<typeof useApi>, id: string, tenant
   const result = await client.draftPreviewFunctions(id, rev, signal)
   if (result.rev !== rev) throw new ScriptDocumentChanged()
   signal.throwIfAborted()
-  const engineRegistry = await registerAdminDocumentFunctions(modules.engineRegistry, result.scripts, { formId: id, tenantId }, signal)
+  const engineRegistry = await registerAdminDocumentScripts(modules.engineRegistry, result, { formId: id, tenantId }, signal)
   return { schema, title: form.value.title, modules, engineRegistry }
 }
 

@@ -10,6 +10,7 @@ import { withTestDatabase } from './test-database.js'
 
 const original = 'export default () => "Original calculation"'
 const replacement = 'export default () => "Different calculation"'
+const validatorSource = 'export default ({ value }) => value !== "Rejected fixture value"'
 const hash = (source: string) => createHash('sha256').update(source).digest('hex')
 
 const testAdminEdit = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')
@@ -42,7 +43,16 @@ testAdminEdit('authorizes only the original script of an editable response and k
     await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 2 WHERE tenant_id = $1 AND id = $2", [tenantId, script])
     const blank = emptySchema('en')
     const oldSchema = { ...blank, pages: blank.pages.map(page => ({ ...page, title: { en: '{{ tenant.original() }}' } })) }
-    const lock = { 'tenant.original': { id: script, version: 1, sourceHash: hash(original) } }
+    const validator = newId('tsc')
+    await pool.query(`INSERT INTO core.tenant_scripts (id, tenant_id, kind, name, created_by)
+      SELECT $3, tenant_id, 'validator', 'original', created_by FROM core.forms WHERE tenant_id = $1 AND id = $2`, [tenantId, formId, validator])
+    await pool.query(`INSERT INTO core.tenant_script_versions (tenant_id, script_id, version, source, source_hash, created_by)
+      SELECT tenant_id, id, 1, $3, $4, created_by FROM core.tenant_scripts WHERE tenant_id = $1 AND id = $2`,
+    [tenantId, validator, validatorSource, hash(validatorSource)])
+    const lock = {
+      'tenant.original': { id: script, version: 1, sourceHash: hash(original) },
+      'tenant/original': { id: validator, version: 1, sourceHash: hash(validatorSource) },
+    }
     await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, script_lock, draft_rev, published_by)
       VALUES ($3,$1,$2,1,$4,'first','{}',$5,0,'test'), ($6,$1,$2,2,$7,'second','{}','{}',0,'test')`,
     [tenantId, formId, version, oldSchema, lock, newer, blank])
@@ -81,13 +91,15 @@ testAdminEdit('authorizes only the original script of an editable response and k
       const html = await allowed.text()
       expect(html).toContain(`data-wf-editor-submission="${scripted}"`)
       expect(html).not.toContain(original)
+      expect(html).not.toContain(validatorSource)
       expect(html).not.toContain(privateValue)
       expect((await read(scripted, newer)).status).toBe(409)
       expect((await read(newId('sub'), version)).status).toBe(404)
       expect((await read(scripted, version, { 'Sec-Fetch-Site': 'same-site' })).status).toBe(403)
       const locked = await read()
       expect(locked.headers.get('cache-control')).toBe('no-store')
-      expect(await locked.json()).toEqual({ versionId: version, scripts: [{ name: 'original', source: original }] })
+      expect(await locked.json()).toEqual({ versionId: version, scripts: [{ name: 'original', source: original }],
+        validatorScripts: [{ name: 'original', source: validatorSource }] })
       expect(csp(await document(base + '/' + ordinary + '/edit'))).not.toContain('wasm-unsafe-eval')
       expect(await (await read(ordinary, newer)).json()).toEqual({ versionId: newer, scripts: [] })
       await pool.query('UPDATE core.submissions SET encrypted_values = $3, key_version = 1 WHERE tenant_id = $1 AND id = $2',

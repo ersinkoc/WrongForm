@@ -43,10 +43,6 @@ export function hasPublishedTenantScripts(scripts: PublishedTenantScriptSources)
   return scripts.functions.length > 0 || scripts.validators.length > 0
 }
 
-export async function readPublishedTenantSources(tx: SqlExecutor, tenantId: string, input?: Readonly<Record<string, unknown>>) {
-  return (await readPublishedTenantScripts(tx, tenantId, input)).functions
-}
-
 export async function readPublishedTenantContributions(tx: SqlExecutor, tenantId: string, input?: Readonly<Record<string, unknown>>) {
   const scripts = await readPublishedTenantScripts(tx, tenantId, input)
   return hasPublishedTenantScripts(scripts) ? preparePublishedTenantContributions(scripts) : undefined

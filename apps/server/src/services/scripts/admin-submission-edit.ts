@@ -9,10 +9,13 @@ import { jsonResponse } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { withFormScope } from '../forms/form-access.js'
 import { readSubmissionEditScriptScope } from '../submissions/edit-scope.js'
-import { readPublishedTenantSources } from './published-functions.js'
+import { readPublishedTenantScripts } from './published-functions.js'
 
 const versionIdSchema = v.string().regex(/^fv_[0-9A-HJKMNP-TV-Z]{26}$/u)
-const response = v.strictObject({ versionId: versionIdSchema, scripts: v.array(runtimeScriptSourceSchema) })
+const response = v.strictObject({
+  versionId: versionIdSchema,
+  scripts: v.array(runtimeScriptSourceSchema), validatorScripts: v.array(runtimeScriptSourceSchema).exactOptional(),
+})
 
 export function createAdminSubmissionScriptEdit(kernel: Pick<WrongformKernel, 'events' | 'requests'>) {
   const withScope = withFormScope(kernel)
@@ -21,9 +24,9 @@ export function createAdminSubmissionScriptEdit(kernel: Pick<WrongformKernel, 'e
     if (kernel.requests.require().actor?.kind !== 'user') throw new WfError('auth.forbidden', 'A user session is required for response editing')
     return withScope(async (tx, scope) => {
       const { scriptLock, versionId } = await readSubmissionEditScriptScope(tx, scope, formId, id)
-      if (expectedVersion === undefined) return { versionId, enabled: Boolean(scriptLock && Object.keys(scriptLock).length), scripts: [] }
+      if (expectedVersion === undefined) return { versionId, enabled: Boolean(scriptLock && Object.keys(scriptLock).length), sources: { functions: [], validators: [] } }
       if (versionId !== expectedVersion) throw new WfError('conflict.stale', 'The response publication has changed')
-      return { versionId, enabled: false, scripts: await readPublishedTenantSources(tx, scope.tenantId, scriptLock) }
+      return { versionId, enabled: false, sources: await readPublishedTenantScripts(tx, scope.tenantId, scriptLock) }
     })
   }
 
@@ -37,8 +40,9 @@ export function createAdminSubmissionScriptEdit(kernel: Pick<WrongformKernel, 'e
       const fetchSite = request.headers.get('sec-fetch-site')
       if (fetchSite === 'cross-site' || fetchSite === 'same-site') throw new WfError('auth.forbidden', 'The request must use the application origin')
       const expectedVersion = versionIdSchema.parse(new URL(request.url).searchParams.get('version'))
-      const { versionId, scripts } = await resolve(formIdSchema.parse(params.formId), submissionIdSchema.parse(params.id), expectedVersion)
-      return jsonResponse({ versionId, scripts }, 200, { 'Cache-Control': 'no-store' })
+      const { versionId, sources } = await resolve(formIdSchema.parse(params.formId), submissionIdSchema.parse(params.id), expectedVersion)
+      return jsonResponse({ versionId, scripts: sources.functions,
+        ...(sources.validators.length > 0 && { validatorScripts: sources.validators }) }, 200, { 'Cache-Control': 'no-store' })
     },
   }
   return {

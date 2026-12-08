@@ -9,9 +9,13 @@ export interface ScriptDocumentScope {
   readonly responseId?: string
 }
 
-export async function registerAdminDocumentFunctions(registry: Parameters<typeof createDesignEngine>[1],
-  scripts: readonly { readonly name: string; readonly source: string }[], scope: ScriptDocumentScope, signal: AbortSignal) {
-  if (!scripts.length) return registry
+type ScriptSources = readonly { readonly name: string; readonly source: string }[]
+
+export async function registerAdminDocumentScripts(registry: Parameters<typeof createDesignEngine>[1], { scripts, validatorScripts = [] }: {
+  readonly scripts: ScriptSources
+  readonly validatorScripts?: ScriptSources | undefined
+}, scope: ScriptDocumentScope, signal: AbortSignal) {
+  if (scripts.length === 0 && validatorScripts.length === 0) return registry
   const { formId, tenantId, responseId } = scope
   const authorized = (page: Document) => {
     const map = page.querySelector<HTMLScriptElement>('script[type="importmap"][data-wf-admin-wasm="authorized"]')
@@ -26,12 +30,17 @@ export async function registerAdminDocumentFunctions(registry: Parameters<typeof
   }
   signal.throwIfAborted()
 
-  const { createTenantExpressionFunctions, createTenantScriptEvaluator } = await import('@wrongform/script-sandbox')
-  const selected = createTenantExpressionFunctions(scripts, await createTenantScriptEvaluator())
+  const { createTenantExpressionFunctions, createTenantScriptEvaluator, createTenantValidators } = await import('@wrongform/script-sandbox')
+  const evaluate = await createTenantScriptEvaluator()
   const functions = new Map(registry.functions)
-  for (const [name, definition] of selected) {
+  for (const [name, definition] of createTenantExpressionFunctions(scripts, evaluate)) {
     if (functions.has(name)) throw new Error('The publication has duplicate functions')
     functions.set(name, definition)
   }
-  return { ...registry, functions }
+  const validators = new Map(registry.validators)
+  for (const [id, validator] of createTenantValidators(validatorScripts, evaluate)) {
+    if (validators.has(id)) throw new Error('The publication has duplicate validators')
+    validators.set(id, validator)
+  }
+  return { ...registry, functions, validators }
 }

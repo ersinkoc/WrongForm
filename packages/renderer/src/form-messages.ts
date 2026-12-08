@@ -1,5 +1,7 @@
 export const formMessages = {
   "en": {
+    "tenant.validator_invalid": "Check the value of this field.",
+    "tenant.validator_unavailable": "This field could not be validated.",
     "options.pending": "Loading options…",
     "options.failed": "Options could not be loaded.",
     "options.cleared": "Your previous selection is no longer available.",
@@ -142,6 +144,8 @@ export const formMessages = {
     "form.repeatRow": "Row"
   },
   "tr": {
+    "tenant.validator_invalid": "Bu alandaki değeri kontrol edin.",
+    "tenant.validator_unavailable": "Bu alan doğrulanamadı.",
     "options.pending": "Seçenekler yükleniyor…",
     "options.failed": "Seçenekler yüklenemedi.",
     "options.cleared": "Önceki seçiminiz artık kullanılamıyor.",

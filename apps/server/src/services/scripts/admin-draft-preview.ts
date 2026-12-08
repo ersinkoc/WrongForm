@@ -9,12 +9,15 @@ import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { inspectDraftSchema } from '../builder-catalog/draft-check.js'
 import { loadDraft } from '../drafts/draft-history.js'
 import { requireFormPermission, withFormScope } from '../forms/form-access.js'
-import { activeDraftFunctions } from './draft-functions.js'
-import { readPublishedTenantSources } from './published-functions.js'
+import { activeDraftFunctions, activeDraftValidators, referencedDraftValidators } from './draft-functions.js'
+import { readPublishedTenantScripts } from './published-functions.js'
 
 type PreviewKernel = Pick<WrongformKernel, 'requests' | 'events' | 'registries' | 'enabledTenantPlugins'>
 const previewDocument = /^\/admin\/forms\/([^/]+)\/builder\/preview\/?$/u
-const response = v.strictObject({ rev: revisionSchema, scripts: v.array(runtimeScriptSourceSchema) })
+const response = v.strictObject({
+  rev: revisionSchema,
+  scripts: v.array(runtimeScriptSourceSchema), validatorScripts: v.array(runtimeScriptSourceSchema).exactOptional(),
+})
 
 export function createAdminDraftScriptPreview(kernel: PreviewKernel) {
   const withScope = withFormScope(kernel)
@@ -35,8 +38,16 @@ export function createAdminDraftScriptPreview(kernel: PreviewKernel) {
           if (entry) selected[name] = entry.revision
         }
       }
-      if (expectedRev === undefined) return { rev, enabled: Object.keys(selected).length > 0, scripts: [] }
-      return { rev, enabled: false, scripts: await readPublishedTenantSources(tx, scope.tenantId, selected) }
+      const referenced = referencedDraftValidators(schema)
+      if (referenced.size > 0) {
+        const validators = await activeDraftValidators(tx, scope.tenantId)
+        for (const id of referenced) {
+          const revision = validators.get(id)
+          if (revision) selected[id] = revision
+        }
+      }
+      if (expectedRev === undefined) return { rev, enabled: Object.keys(selected).length > 0, sources: { functions: [], validators: [] } }
+      return { rev, enabled: false, sources: await readPublishedTenantScripts(tx, scope.tenantId, selected) }
     })
   }
 
@@ -50,8 +61,9 @@ export function createAdminDraftScriptPreview(kernel: PreviewKernel) {
       const fetchSite = request.headers.get('sec-fetch-site')
       if (fetchSite === 'cross-site' || fetchSite === 'same-site') throw new WfError('auth.forbidden', 'The request must use the application origin')
       const expectedRev = Number(revisionQuerySchema.parse(new URL(request.url).searchParams.get('rev')))
-      const { rev, scripts } = await resolve(formIdSchema.parse(params.id), expectedRev)
-      return jsonResponse({ rev, scripts }, 200, { 'Cache-Control': 'no-store' })
+      const { rev, sources } = await resolve(formIdSchema.parse(params.id), expectedRev)
+      return jsonResponse({ rev, scripts: sources.functions,
+        ...(sources.validators.length > 0 && { validatorScripts: sources.validators }) }, 200, { 'Cache-Control': 'no-store' })
     },
   }
   return {
