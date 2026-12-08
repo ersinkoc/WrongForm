@@ -1,4 +1,3 @@
-import { X509Certificate } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { appendAudit, federatedRoleMappingSchema, newId, samlProviderIdSchema, WfError } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
@@ -11,23 +10,16 @@ import { tenantManagement } from '../tenancy/tenant-management.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
 import { validateFederatedMapping } from './federated-provider-settings.js'
 import { samlMetadataUrl, samlServiceProvider } from './saml-addresses.js'
+import { normalizeSamlCertificates, samlCertificates, samlEntryPoint, samlIdentifier } from './saml-provider-fields.js'
 
 const collection = '/api/v1/tenant/saml-providers'
 const item = `${collection}/{id}` as const
 const noStore = { 'Cache-Control': 'no-store' }
 const id = samlProviderIdSchema
 const providerId = { in: 'path', name: 'id', required: true, schema: id } as const
-const identifier = v.string().min(1).max(1024).regex(/^[^\s\p{Cc}]+$/u)
-const entryPoint = v.string().max(2048).refine(value => {
-  const address = URL.parse(value)
-  return address?.protocol === 'https:' && !address.username && !address.password && !address.hash &&
-    !address.searchParams.has('SAMLRequest') && !address.searchParams.has('RelayState')
-}, 'Expected an HTTPS SAML sign-in URL.')
-const pem = v.string().trim().min(1).max(16_384).regex(/^-----BEGIN CERTIFICATE-----\r?\n(?:[A-Za-z0-9+/]+={0,2}\r?\n)+-----END CERTIFICATE-----$/u)
-const certificates = v.array(pem).min(1).max(5)
 const shape = {
-  name: v.string().trim().min(1).max(120), idpEntityId: identifier, entryPoint, certificates,
-  emailAttribute: identifier, nameAttribute: identifier.nullable(), claimMapping: federatedRoleMappingSchema,
+  name: v.string().trim().min(1).max(120), idpEntityId: samlIdentifier, entryPoint: samlEntryPoint, certificates: samlCertificates,
+  emailAttribute: samlIdentifier, nameAttribute: samlIdentifier.nullable(), claimMapping: federatedRoleMappingSchema,
 }
 const createProvider = v.strictObject(shape)
 const updateProvider = createProvider.extend({ enabled: v.boolean() }).partial()
@@ -40,23 +32,6 @@ const columns = `id, name, idp_entity_id AS "idpEntityId", entry_point AS "entry
   email_attribute AS "emailAttribute", name_attribute AS "nameAttribute", claim_mapping AS "claimMapping", enabled,
   created_at AS "createdAt", updated_at AS "updatedAt", ${revisionColumn}`
 const providerResponse = { description: 'SAML provider settings', schema: provider, headers: etagHeader }
-
-function normalizeCertificates(values: readonly string[], now: Date): string[] {
-  const time = now.getTime()
-  const seen = new Set<string>()
-  const normalized: string[] = []
-  for (const value of values) {
-    try {
-      const certificate = new X509Certificate(value)
-      if (certificate.validFromDate.getTime() > time || certificate.validToDate.getTime() <= time || seen.has(certificate.fingerprint256)) {
-        throw new Error('Invalid SAML certificate')
-      }
-      normalized.push(certificate.toString().trim())
-      seen.add(certificate.fingerprint256)
-    } catch { throw new WfError('validation.saml_certificate', 'Choose distinct, currently valid SAML signing certificates') }
-  }
-  return normalized
-}
 
 async function validateUnique(tx: SqlExecutor, tenantId: string, entityId: string, existingId: string | null = null) {
   const [duplicate] = await tx.query(`SELECT id FROM core.saml_providers
@@ -116,7 +91,7 @@ export function createSamlProviderSettingsRoutes(kernel: TenantManagementKernel,
     const result = await mutate(async (tx, scope, allowed) => {
       const { tenantId } = scope
       const providerId = newId('sam')
-      const signing = normalizeCertificates(input.certificates, scope.now)
+      const signing = normalizeSamlCertificates(input.certificates, scope.now)
       await validateFederatedMapping(tx, tenantId, allowed, input.claimMapping, 'saml')
       await validateUnique(tx, tenantId, input.idpEntityId)
       const [row] = await tx.query(`INSERT INTO core.saml_providers
@@ -143,13 +118,13 @@ export function createSamlProviderSettingsRoutes(kernel: TenantManagementKernel,
       const previous = current.body
       const next = {
         ...previous, name: input.name ?? previous.name, entryPoint: new URL(input.entryPoint ?? previous.entryPoint).href,
-        certificates: input.certificates ? normalizeCertificates(input.certificates, scope.now) : previous.certificates,
+        certificates: input.certificates ? normalizeSamlCertificates(input.certificates, scope.now) : previous.certificates,
         idpEntityId: input.idpEntityId ?? previous.idpEntityId, emailAttribute: input.emailAttribute ?? previous.emailAttribute,
         nameAttribute: input.nameAttribute === undefined ? previous.nameAttribute : input.nameAttribute,
         claimMapping: input.claimMapping ?? previous.claimMapping, enabled: input.enabled ?? previous.enabled,
       }
       if (canonicalJsonHash(next) === canonicalJsonHash(previous)) return { body: details(tenantId, await tenantSlug(tx, tenantId), current), etag: current.etag }
-      if (input.enabled === true) normalizeCertificates(next.certificates, scope.now)
+      if (input.enabled === true) normalizeSamlCertificates(next.certificates, scope.now)
       if (input.claimMapping !== undefined || input.enabled === true) await validateFederatedMapping(tx, tenantId, allowed, next.claimMapping, 'saml')
       await validateUnique(tx, tenantId, next.idpEntityId, providerId)
       const [row] = await tx.query(`UPDATE core.saml_providers SET name = $3, idp_entity_id = $4, entry_point = $5,

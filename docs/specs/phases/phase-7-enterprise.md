@@ -263,6 +263,13 @@ core.legal_holds (
 - Dosyalar: yönetim SDK'sı, kuruluş ayarları, iş hesabı girişi ve Chromium testleri
 - Kabul kriterleri: Yönetici bağlantıyı açıp düzenler ve SP adreslerini görür. Üye mevcut kuruluş girişinde etkin SAML seçeneğini seçer. OIDC seçeneği ve hatadan dönüş aynı ekranda çalışır.
 
+### P7-T02g — SAML kimlik sağlayıcı metadata'sını içe aktar
+- [x] Durum
+- Bağımlılık: P7-T02e
+- Referans: §2.1, 07 API ve ADR 0847
+- Dosyalar: kuruluş metadata API'si, sınırlı XML okuyucu ve bütünleşme testleri
+- Kabul kriterleri: Tek kimlik sağlayıcı XML veya HTTPS kaynağından bulunduğunda giriş adresi ve geçerli imza sertifikaları alınır. Çoklu tanım, belge türü veya erişilemeyen adres reddedilir. Ayarlar ancak sonraki yönetim yazımıyla değişir.
+
 ### P7-T03 — `auth-scim`
 - [ ] Durum
 - Bağımlılık: P7-T01

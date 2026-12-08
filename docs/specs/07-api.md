@@ -166,6 +166,8 @@ Tenant değiştirmek, geçerli bir tenant kimliği ve hedefte aktif üyelik gere
 
 `GET /api/v1/tenant/saml-providers` ve `GET /api/v1/tenant/saml-providers/{id}` kuruluşun SAML bağlantılarını döndürür. `POST` yeni bağlantıyı kapalı oluşturur. `PATCH` güncel `If-Match` ister. Kayıt etkin imza sertifikalarını, giriş adresini, SAML özniteliklerini ve yerel rol eşlemesini içerir. SP kimliği, ACS adresi ve metadata bağlantısı sağlayıcı ayrıntısından okunabilir. Bkz. [ADR 0845](../adr/0845-saml-provider-management.md).
 
+`POST /api/v1/tenant/saml-provider-metadata` bir `{ source: "xml", xml }` ya da `{ source: "url", url }` isteğinden sağlayıcı ayarı taslağı üretir. Uzak kaynak genel HTTPS adresiyle, yönlendirme izlemeden ve en çok 512 KiB içerikle okunur. Yanıtta `idpEntityId`, `entryPoint` ve `certificates` bulunur. Bkz. [ADR 0847](../adr/0847-saml-identity-provider-metadata.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

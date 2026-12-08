@@ -143,6 +143,7 @@ import { createOidcLoginRoutes } from './services/identity/oidc-login.js'
 import { createSamlLoginRoutes } from './services/identity/saml-login.js'
 import { createOidcProviderSettingsRoutes } from './services/identity/oidc-provider-settings.js'
 import { createSamlProviderSettingsRoutes } from './services/identity/saml-provider-settings.js'
+import { createSamlProviderMetadataRoute } from './services/identity/saml-provider-metadata.js'
 import { createPasskeyLoginRoutes } from './services/identity/passkey-login.js'
 import { createPasskeyMfaRoutes } from './services/identity/passkey-mfa.js'
 import { createTenantAuthenticator } from './services/identity/api-key-http.js'
@@ -545,7 +546,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }),
           ...createOidcProviderSettingsRoutes(kernel, new SecretStore(database, secretKeys), config.publicUrl),
-          ...createSamlProviderSettingsRoutes(kernel, config.publicUrl),
+          ...createSamlProviderSettingsRoutes(kernel, config.publicUrl), createSamlProviderMetadataRoute(kernel),
           ...createOidcLoginRoutes({ publicUrl: config.publicUrl, database, kernel, secretKeys,
             secrets: new SecretStore(database, secretKeys), sessions }),
           ...createSamlLoginRoutes({ publicUrl: config.publicUrl, database, kernel, sessions }),

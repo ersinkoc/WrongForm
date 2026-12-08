@@ -1,7 +1,7 @@
 import { X509Certificate } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createIdentitySessions, createWrongformKernel, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createSamlProviderSettingsRoutes, createSessionAuthenticator } from '@wrongform/server'
+import { createHttpApp, createSamlProviderMetadataRoute, createSamlProviderSettingsRoutes, createSessionAuthenticator } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -17,10 +17,26 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages disabled-by-de
     try {
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
       const origin = 'https://forms.example.test'
+      const metadataAddress = 'https://public-identity.example.test/saml/metadata'
+      const namespace = 'urn:oasis:names:tc:SAML:2.0:metadata'
+      const encodedCertificate = certificate.split('\n').filter(line => !line.startsWith('-----')).join('')
+      const registration = `<EntityDescriptor xmlns="${namespace}" entityID="urn:fixture:identity">
+        <IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">
+          <KeyDescriptor use="signing"><KeyInfo xmlns="http://www.w3.org/2000/09/xmldsig#"><X509Data><X509Certificate>${encodedCertificate}</X509Certificate></X509Data></KeyInfo></KeyDescriptor>
+          <SingleSignOnService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect" Location="https://identity.example.test/saml"/>
+        </IDPSSODescriptor>
+      </EntityDescriptor>`
+      const transport = vi.fn((hosts: readonly string[], options: { maximumBytes?: number } | undefined) => async (target: string, init?: RequestInit) => {
+        expect(hosts).toEqual(['public-identity.example.test'])
+        expect(options?.maximumBytes).toBe(512 * 1024)
+        expect(target).toBe(metadataAddress)
+        expect(init?.redirect).toBe('error')
+        return new Response(registration, { headers: { 'Content-Type': 'application/xml' } })
+      })
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-        routes: createSamlProviderSettingsRoutes(kernel, origin),
+        routes: [...createSamlProviderSettingsRoutes(kernel, origin), createSamlProviderMetadataRoute(kernel, transport)],
       })
       const url = origin + '/api/v1/tenant/saml-providers'
       const input = {
@@ -32,7 +48,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages disabled-by-de
         method, headers: { cookie, 'x-wf-csrf': csrfToken, 'content-type': 'application/json', ...(tag && { 'if-match': tag }) }, body: JSON.stringify(body),
       }))
       const listing = () => app.fetch(new Request(url, { headers: { cookie } }))
+      const metadata = origin + '/api/v1/tenant/saml-provider-metadata'
       expect((await listing()).status).toBe(403)
+      expect((await write(metadata, 'POST', { source: 'url', url: metadataAddress })).status).toBe(403)
+      expect(transport).not.toHaveBeenCalled()
       await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'tenant:manage') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
       await pool.query("INSERT INTO core.roles (id, tenant_id, key, name, permissions) VALUES ($1,$2,'restricted','Restricted',ARRAY['workspace:manage'])",
         [newId('rol'), tenantId])
@@ -41,6 +60,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages disabled-by-de
       const validFrom = new X509Certificate(certificate).validFromDate.getTime()
       vi.useFakeTimers({ toFake: ['Date'] })
       vi.setSystemTime(new Date(validFrom + 3600_000))
+      const draft = { idpEntityId: input.idpEntityId, entryPoint: input.entryPoint, certificates: [certificate] }
+      for (const source of [{ source: 'xml', xml: registration }, { source: 'url', url: metadataAddress }]) {
+        const imported = await write(metadata, 'POST', source)
+        expect(imported.status, await imported.clone().text()).toBe(200)
+        expect(await imported.json()).toEqual(draft)
+      }
+      expect(transport).toHaveBeenCalledTimes(1)
+      const wrongDocuments = [
+        '<!DOCTYPE EntityDescriptor>' + registration,
+        `<EntitiesDescriptor xmlns="${namespace}">${registration}${registration}</EntitiesDescriptor>`,
+        registration.replace('HTTP-Redirect', 'HTTP-POST'),
+      ]
+      for (const xml of wrongDocuments) expect((await write(metadata, 'POST', { source: 'xml', xml })).status).toBe(422)
+      expect((await write(metadata, 'POST', { source: 'url', url: 'http://public-identity.example.test/metadata' })).status).toBe(422)
+      expect(await (await listing()).json()).toEqual({ items: [], nextCursor: null })
       expect((await write(url, 'POST', { ...input, certificates: [certificate, certificate] })).status).toBe(422)
       const forbidden = await write(url, 'POST', { ...input, claimMapping: { ...input.claimMapping, defaultRoleKey: 'restricted' } })
       expect(forbidden.status).toBe(403)
