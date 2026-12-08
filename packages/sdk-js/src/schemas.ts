@@ -16,6 +16,9 @@ export const draftPreviewFunctionsSchema = v.strictObject({
 export type DraftPreviewFunctions = v.infer<typeof draftPreviewFunctionsSchema>
 
 const strings = v.array(v.string())
+const responseRetentionDays = v.number().int().positive().max(Number.MAX_SAFE_INTEGER).nullable()
+export const tenantRetentionPolicy = v.strictObject({ minimumDays: responseRetentionDays, maximumNewRuleDays: responseRetentionDays })
+export type TenantRetentionPolicy = v.infer<typeof tenantRetentionPolicy>
 export const tenantApiKeyPolicySchema = v.strictObject({ maxDays: v.number().int().positive().max(36_500).nullable() })
 export type TenantApiKeyPolicy = v.infer<typeof tenantApiKeyPolicySchema>
 export const tenantSsoPolicySchema = v.strictObject({

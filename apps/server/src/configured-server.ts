@@ -95,6 +95,7 @@ import { createPrivacyErasureRoutes } from './services/gdpr/erasure-routes.js'
 import { createPrivacyErasureJob } from './services/gdpr/erasure-job.js'
 import { registerPrivacyErasureRequests, startPrivacyErasureWorker } from './services/gdpr/erasure-worker.js'
 import { createPrivacyDownloadRoutes } from './services/gdpr/download-routes.js'
+import { createTenantRetentionPolicyRoutes } from './services/gdpr/tenant-retention-policy.js'
 import { createPrivacyRequestRoutes } from './services/gdpr/request-routes.js'
 import { createLegalHoldManagementRoutes } from './services/legal-hold/management-routes.js'
 import { createPrivacyExportJob } from './services/gdpr/export-job.js'
@@ -565,6 +566,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createDocumentBatchRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
           ...createDocumentVerifyRoutes(database, storage && { storage, masterKey, requests: kernel.requests }),
           ...createExportScheduleRoutes({ kernel, clock: queue, storageAvailable: storage !== undefined }),
+          ...createTenantRetentionPolicyRoutes(kernel, responseRetentionMaxDays),
           ...createTenantSettingsRoutes({ kernel }), ...createTenantNetworkSettingsRoutes(kernel, sessionTtlHours), ...createTenantApiKeyPolicyRoutes(kernel, sessionTtlHours), ...createTenantSessionSettingsRoutes(kernel, sessionTtlHours), ...createTenantSmtpRoutes(kernel, requireSmtpRelay),
           ...createDigitizeJobRoutes({ kernel, authenticate: authenticateTenant, storageAvailable: storage !== undefined }),
           ...createAiSettingsRoutes(kernel), ...createTenantMemberRoutes({ kernel }),
