@@ -1,7 +1,7 @@
 import { emptySchema } from '@wrongform/kernel'
 import type { FormSchema } from '@wrongform/builder-core'
 import { expect, test } from 'vitest'
-import { mergeProtectedResponseValues, partitionResponseValues } from './sensitive.js'
+import { mergeProtectedResponseValues, partitionResponseValues, redactResponseValues } from './sensitive.js'
 
 const base = { typeVersion: 1, props: {}, layout: { span: 12 } } as const
 const schema = {
@@ -36,6 +36,18 @@ test('partitions nested repeated rows by the immutable publication and reconstru
     { contacts: [{ phone: '+1234567890' }, {}] }, {},
   ] })
   expect(mergeProtectedResponseValues(schema, plain, sensitive)).toEqual(values)
+  expect(redactResponseValues(schema, plain, values, false)).toEqual({
+    title: 'Order', email: '••••', orders: [
+      { item: 'First', contacts: [{ contact: 'Review', phone: '••••' }, { contact: 'Approver' }] },
+      { item: 'Second', contacts: [] },
+    ],
+  })
+  expect(redactResponseValues(schema, plain, plain, true)).toEqual({
+    title: 'Order', email: '••••', orders: [
+      { item: 'First', contacts: [{ contact: 'Review', phone: '••••' }, { contact: 'Approver', phone: '••••' }] },
+      { item: 'Second', contacts: [] },
+    ],
+  })
 })
 
 test('preserves public-only rows and sends malformed historical repeat values into the protected part', () => {

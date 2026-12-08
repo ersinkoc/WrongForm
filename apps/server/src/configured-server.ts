@@ -1,7 +1,8 @@
 import { hkdfSync } from 'node:crypto'
 import {
   createIdentityMagicLinks, createIdentitySessions, createIdentityTotp, createOllamaTransport, createPdfRendererTransport, createRateLimiter, createWrongformKernel,
-  EventDeliveries, EventProcessor, kernelVersion, OutboxDispatcher, parseWrongformConfig, SecretKeyRing, SecretStore, WfError,
+  EventDeliveries, EventProcessor, kernelVersion, OutboxDispatcher, parseWrongformConfig, ResponseKeyRing, SecretKeyRing, SecretStore,
+  TenantResponseKeyStore, WfError,
 } from '@wrongform/kernel'
 import type {
   ClamAvScan, CronScheduleClock, DatabasePool, DatabasePools, FormProofFactory, FormSubmissionGuard, HookLogger, InspectableJobQueue, MigrationResult, PluginJobQueue, SubscribeOutbox,
@@ -81,6 +82,7 @@ import { createSubmissionBulkRoute } from './services/submissions/bulk.js'
 import { createSubmissionAssigneesRoute } from './services/submissions/assignees.js'
 import { createResponseNoticeReader } from './services/submissions/response-notices.js'
 import { createSubmissionDetailRoute } from './services/submissions/detail.js'
+import { createProtectedResponseValues } from './services/submissions/protected-values.js'
 import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute } from './services/submissions/edit.js'
 import { createSubmissionRemovalRoute } from './services/submissions/removal.js'
 import { createSubmissionNoteMentionsRoute, createSubmissionNoteRoute } from './services/submissions/notes.js'
@@ -292,6 +294,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     if (httpOptions === undefined) throw new WfError('validation.server_http', 'HTTP mode requires the admin and browser distributions')
     const masterKey = Buffer.from(config.masterKey, 'base64')
     const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
+    const responseValues = createProtectedResponseValues(new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }])))
     const { sessionTtlHours, mfaRequiredForPlatformAdmins, trustedProxies } = config.security
     const sessions = createIdentitySessions(database, { masterKey, sessionTtlHours, mfaRequiredForPlatformAdmins })
     const automaticSmtp = !options.platformNotify && !options.platformNotificationChannel
@@ -527,7 +530,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantWebhookRoutes(kernel), ...createWebhookDeliveryRoutes(kernel), ...createThemeRoutes(kernel),
           ...createTenantDomainRoutes(kernel, new URL(config.publicUrl)), ...createDatasetRoutes(kernel), ...createDatasetRowRoutes(kernel), createAuditRoute(kernel), createAuditVerificationRoute(kernel), createAuditChecksRoute(database),
           ...createFormRoutes(kernel), ...createWorkflowDefinitionRoutes(kernel), createWorkflowSimulationRoute(kernel), createWorkflowCatalogueRoute(kernel), createWorkflowMemberRoute(kernel), ...createResponseWorkflowRoutes(kernel),
-          ...createWorkflowNotificationRoutes(kernel), ...createWorkflowNotificationPreferencesRoutes(database, kernel.requests), createWorkflowTaskListRoute(kernel), createWorkflowTaskDecisionRoute(kernel, invokeWorkflowStep, database), createWorkflowBatchApprovalRoute(kernel, invokeWorkflowStep), ...createWorkflowDelegationRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database),
+          ...createWorkflowNotificationRoutes(kernel), ...createWorkflowNotificationPreferencesRoutes(database, kernel.requests), createWorkflowTaskListRoute(kernel), createWorkflowTaskDecisionRoute(kernel, invokeWorkflowStep, database), createWorkflowBatchApprovalRoute(kernel, invokeWorkflowStep), ...createWorkflowDelegationRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel, responseValues), createSubmissionMetadataRoute(kernel, database),
           createSubmissionAnalysisPreviewRoute(kernel, tenantAi, storage), createSubmissionInsightsRoute(kernel), createSubmissionExtractionInsightRoute(kernel),
           createSubmissionRemovalRoute(kernel), createSubmissionEditContextRoute(kernel), createSubmissionEditOptionsRoute(kernel), createSubmissionNoteRoute(kernel), createSubmissionNoteMentionsRoute(kernel), createSubmissionNotificationsRoute(kernel),
           ...(runtime ? [createSubmissionCorrectionRoute(kernel, masterKey)] : []),

@@ -68,6 +68,7 @@ const publication = v.strictObject({
 })
 export const submissionDetailSchema = submissionSummarySchema.extend({
   values: responseRecord, meta: responseRecord, publication, files: v.array(submissionAttachmentSchema),
+  sensitiveValuesHidden: v.boolean().exactOptional(),
   events: v.array(submissionEventSchema), nextEventCursor: v.string().nullable(),
 })
 

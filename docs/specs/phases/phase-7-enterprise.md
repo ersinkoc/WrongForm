@@ -216,6 +216,13 @@ core.legal_holds (
 - Dosyalar: yanıt değer deposu ve PostgreSQL bütünleşme testi
 - Kabul kriterleri: Hassas alanı olan yanıtın açık ve şifreli parçaları aynı veritabanı işleminde yazılabilir. Olay projeksiyonu işaret taşır. Geri alma veya kuruluş ve yanıt kimliği uyuşmazlığı hassas değeri açamaz.
 
+### P7-T06e — Yönetim yanıt ayrıntısında hassas değerleri koru
+- [x] Durum
+- Bağımlılık: P7-T06d
+- Referans: §2.3, 07 API ve ADR 0807
+- Dosyalar: yanıt ayrıntısı ucu, sunucu bağlantısı ve PostgreSQL bütünleşme testi
+- Kabul kriterleri: Eski ve korumalı satırlar izinsiz erişimde açık değerleri döndürür. Güncel izin ve doğru kuruluş anahtarıyla hassas değerler yeniden birleşir ve denetim kaydı üretilir.
+
 ### P7-T07 — KMS eklentileri
 - [ ] Durum
 - Bağımlılık: P7-T06

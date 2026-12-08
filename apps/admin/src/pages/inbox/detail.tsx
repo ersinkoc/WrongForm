@@ -196,7 +196,7 @@ const readonlyUploads: FormViewProps['uploads'] = { async upload() { throw new E
 const noDataSource: FormViewProps['dataSource'] = async () => []
 
 function SnapshotAnswers({ detail }: { readonly detail: SubmissionDetail }) {
-  const canReadForms = useWorkspacePermission('forms:read')
+  const canReadForms = useWorkspacePermission('forms:read') && !detail.sensitiveValuesHidden
   const { t } = useMessages()
   const schema = detail.publication.schema
   const load = useCallback((signal: AbortSignal) =>

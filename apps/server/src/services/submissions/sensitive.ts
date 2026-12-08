@@ -86,6 +86,23 @@ export function partitionResponseValues(schema: FormSchema, values: FormValues) 
   return partition(scopeFields(schema, schema.pages.flatMap(page => page.children)), values)
 }
 
+function redact(scope: Scope, plain: FormValues, stored: FormValues, sealed: boolean): FormValues {
+  const entries = new Map(Object.entries(plain))
+  for (const [key, field] of scope) {
+    if (field === 'sensitive' && (sealed || Object.hasOwn(stored, key))) entries.set(key, '••••')
+    if (typeof field !== 'object') continue
+    const publicRows = rows.safeParse(plain[key])
+    const storedRows = rows.safeParse(stored[key])
+    if (!publicRows.success || !storedRows.success) continue
+    entries.set(key, publicRows.data.map((row, index) => redact(field.children, row, storedRows.data[index] ?? {}, sealed)))
+  }
+  return Object.fromEntries(entries)
+}
+
+export function redactResponseValues(schema: FormSchema, plain: FormValues, stored: FormValues, sealed: boolean): FormValues {
+  return redact(scopeFields(schema, schema.pages.flatMap(page => page.children)), plain, stored, sealed)
+}
+
 export function mergeProtectedResponseValues(schema: FormSchema, plain: FormValues, sensitive: FormValues): FormValues {
   return merge(scopeFields(schema, schema.pages.flatMap(page => page.children)), plain, sensitive)
 }
