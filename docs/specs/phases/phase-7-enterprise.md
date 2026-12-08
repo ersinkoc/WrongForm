@@ -4,7 +4,7 @@
 
 ## 0. Hedef
 
-Kurumsal satın alma listelerindeki maddeleri karşılamak: SSO (OIDC, SAML), SCIM, passkey, tenant güvenlik politikaları, alan bazında şifreleme ve BYOK, değiştirilemez audit ve SIEM akışı, yasal saklama, tenant script sandbox'ı, ölçek (partition, read replica, tenant'a özel DB), Helm ve sıfır kesintili güncelleme, yedekleme ve güvenlik sertleştirmesi.
+Kurumsal satın alma listelerindeki maddeleri karşılamak: SSO (OIDC, SAML), SCIM, passkey, tenant güvenlik politikaları, alan bazında şifreleme ve BYOK, değiştirilemez audit ve yerel JSONL dışa aktarımı, yasal saklama, tenant script sandbox'ı, ölçek (partition, read replica, tenant'a özel DB), Helm ve sıfır kesintili güncelleme, yedekleme ve güvenlik sertleştirmesi.
 
 ## 1. Kapsam
 
@@ -119,6 +119,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - **Helm chart:** `api`, `worker`, `renderer` Deployment'ları; HPA (CPU + kuyruk derinliği metriği), PDB, NetworkPolicy (renderer sadece worker'dan erişilebilir), harici Postgres ve depolama, Secret'lar, ServiceMonitor.
 - **Sıfır kesintili güncelleme politikası:** migration'lar genişlet/daralt (expand/contract) kuralına uyar: bir sürüm N, N−1 koduyla uyumlu şema bırakmalıdır. `tooling/migration-lint`: kolon silme/yeniden adlandırma, NOT NULL ekleme (varsayılansız), tip daraltma içeren migration'ları "contract" etiketi olmadan reddeder.
 - **Yedekleme:** `wrongform backup create` (pg_dump özel format + depolama nesne listesi manifest'i + sürüm bilgisi), `backup restore` (boş hedefe), `backup verify` (geçici veritabanına geri yükleyip sayım ve audit zinciri doğrulaması). Oluşturma komutu `wrongform backup create --database-url-file <yol> --output <yeni-dizin>` biçimindedir. Bkz. [ADR 0916](../../adr/0916-postgresql-backup-snapshot.md).
+- **Geri yükleme:** `wrongform backup restore --database-url-file <hedef-url-dosyası> --input <yedek-dizini>` güvenilir kurulum arşivini tek işlemde önceden hazırlanmış boş hedefe yükler. Arşiv ve bildirim doğrulaması yazımdan önce tamamlanır. Gerekli PostgreSQL rolleri, kurulum anahtarları ve özel nesne depolama içeriği ayrı olarak sağlanır. Bkz. [ADR 0918](../../adr/0918-atomic-backup-restore.md).
 
 ### 2.9 Güvenlik sertleştirmesi
 
@@ -1147,6 +1148,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Referans: §2.8, ADR 0916
 - Dosyalar: kurulum yedekleme komutu, nesne bildirimi ve PostgreSQL testi
 - Kabul kriterleri: Yedek arşivi ve depolama nesne listesi aynı anlık görüntüyü kullanır. Manifest sürüm, sayaç ve arşiv özetini içerir. İşlem mevcut dizinin üzerine yazmaz. Başarısız komut tamamlanmış bir yedek bırakmaz.
+
+### P7-T15b — Güvenilir kurulum yedeğini tek işlemde boş hedefe yükle
+- [ ] Durum
+- Bağımlılık: P7-T15a
+- Referans: §2.8, ADR 0916, ADR 0918
+- Dosyalar: kurulum yedeği geri yükleme komutu, bildirim okuma ve PostgreSQL testi
+- Kabul kriterleri: Boş hedefte çekirdek verileri, ilişkiler ve rollerin erişim izinleri geri gelir. Bozuk arşiv ve dolu hedef değişiklik yapılmadan reddedilir. PostgreSQL yükleme hatası hedefte yarım şema bırakmaz. Aynı hedefe aynı anda iki geri yükleme başlamaz.
 
 ### P7-T16 — Güvenlik test paketi (çıkış kapısı)
 - [ ] Durum
