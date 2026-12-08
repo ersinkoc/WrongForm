@@ -54,6 +54,7 @@ const accountSessionSchema = v.strictObject({
 export const accountSessionsSchema = v.strictObject({
   items: v.array(accountSessionSchema), nextCursor: v.string().nullable(),
 })
+export const accountPasswordSchema = v.strictObject({ available: v.boolean(), minLength: v.number().int().min(1).max(1_024) })
 const memberSessionSchema = accountSessionSchema.pick({ id: true, method: true, createdAt: true, expiresAt: true })
 export const memberSessionsSchema = v.strictObject({ items: v.array(memberSessionSchema), nextCursor: v.string().nullable() })
 export type TenantMemberSession = v.infer<typeof memberSessionSchema>

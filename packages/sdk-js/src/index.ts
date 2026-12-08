@@ -38,7 +38,7 @@ import type { DraftPreviewFunctions, SubmissionEditFunctions, TenantRetentionPol
 export type { TenantRetentionPolicy, TenantSessionIdlePolicy, TenantSessionPolicy } from './schemas.js'
 import { tenantMfaPolicy, tenantMfaRoleOptions } from './tenant-mfa.js'
 import type { TenantMfaInput, TenantMfaPolicy } from './tenant-mfa.js'
-import { accountSessionsSchema, memberSessionsSchema, issuedScimCredentialSchema, scimCredentialsSchema, scimGroupOptionSchema, scimGroupOptionsSchema, scimRoleMappingSchema, scimRoleOptionsSchema, auditSchema, auditVerificationSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantApiKeyPolicySchema, tenantNetworkPolicySchema, tenantSsoPolicySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
+import { accountPasswordSchema, accountSessionsSchema, memberSessionsSchema, issuedScimCredentialSchema, scimCredentialsSchema, scimGroupOptionSchema, scimGroupOptionsSchema, scimRoleMappingSchema, scimRoleOptionsSchema, auditSchema, auditVerificationSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantApiKeyPolicySchema, tenantNetworkPolicySchema, tenantSsoPolicySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, oidcProviderOptions, oidcProviderSettings, oidcProviderSettingsPage,
   organizationSignInProviders, organizationSignInRedirect, ownerInvitationStatusSchema, setupStatusSchema, samlProviderMetadata, samlProviderSettings, samlProviderSettingsPage, samlSignInProviders, totpStatusSchema } from './schemas.js'
 import { tenantSmtpSchema } from './schemas.js'
@@ -621,6 +621,18 @@ function createFormEditorClient(send: ReturnType<typeof createWrongformRequest>)
   }
 }
 
+function createAccountSecurityClient(send: ReturnType<typeof createWrongformRequest>) {
+  return {
+    accountPassword: (signal?: AbortSignal) => json(send('/me/password', 'GET', undefined, signal), accountPasswordSchema),
+    async changeAccountPassword(currentPassword: string, newPassword: string) {
+      await send('/me/password', 'POST', { currentPassword, newPassword })
+    },
+    accountSessions: (cursor?: string | null, signal?: AbortSignal) =>
+      json(send(withCursor('/me/sessions', cursor), 'GET', undefined, signal), accountSessionsSchema),
+    async revokeAccountSession(id: string) { await send(`/me/sessions/${encodeURIComponent(id)}`, 'DELETE') },
+  }
+}
+
 function createManagementClient(options: WrongformClientOptions, send: ReturnType<typeof createWrongformRequest>) {
 
   function create<T>(path: string, schema: v.Schema<T, unknown, unknown>, input: object, key?: string, signal?: AbortSignal) {
@@ -685,9 +697,6 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
 
   return {
     profile: (signal?: AbortSignal) => json(send('/me', 'GET', undefined, signal), profileSchema),
-    accountSessions: (cursor?: string | null, signal?: AbortSignal) =>
-      json(send(withCursor('/me/sessions', cursor), 'GET', undefined, signal), accountSessionsSchema),
-    async revokeAccountSession(id: string) { await send(`/me/sessions/${encodeURIComponent(id)}`, 'DELETE') },
     async setupStatus(signal?: AbortSignal): Promise<v.infer<typeof setupStatusSchema>> {
       const response = await send('/setup?defaults=1', 'GET', undefined, signal, { acceptStatus: 404 })
       return response.status === 404 ? { required: false } : json(Promise.resolve(response), setupStatusSchema)
@@ -1360,9 +1369,14 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
   }
 }
 
-export type WrongformClient = ReturnType<typeof createManagementClient> & ReturnType<typeof createPasskeyClient> & ReturnType<typeof createOidcManagementClient> & ReturnType<typeof createSamlManagementClient> & ReturnType<typeof createScimManagementClient> & ReturnType<typeof createTenantSecuritySettingsClient> & ReturnType<typeof createTenantScriptClient> & ReturnType<typeof createLegalHoldClient> & ReturnType<typeof createFormEditorClient> & ReturnType<typeof createTenantRetentionPolicyClient>
+export type WrongformClient = ReturnType<typeof createManagementClient> & ReturnType<typeof createAccountSecurityClient>
+  & ReturnType<typeof createPasskeyClient> & ReturnType<typeof createOidcManagementClient> & ReturnType<typeof createSamlManagementClient>
+  & ReturnType<typeof createScimManagementClient> & ReturnType<typeof createTenantSecuritySettingsClient> & ReturnType<typeof createTenantScriptClient>
+  & ReturnType<typeof createLegalHoldClient> & ReturnType<typeof createFormEditorClient> & ReturnType<typeof createTenantRetentionPolicyClient>
 
 export function createWrongformClient(options: WrongformClientOptions = {}): WrongformClient {
   const send = createWrongformRequest(options)
-  return Object.assign(createManagementClient(options, send), createPasskeyClient(send), createOidcManagementClient(send), createSamlManagementClient(send), createScimManagementClient(send), createTenantSecuritySettingsClient(send), createTenantScriptClient(send), createLegalHoldClient(send), createFormEditorClient(send), createTenantRetentionPolicyClient(send))
+  return Object.assign(createManagementClient(options, send), createAccountSecurityClient(send), createPasskeyClient(send),
+    createOidcManagementClient(send), createSamlManagementClient(send), createScimManagementClient(send), createTenantSecuritySettingsClient(send),
+    createTenantScriptClient(send), createLegalHoldClient(send), createFormEditorClient(send), createTenantRetentionPolicyClient(send))
 }

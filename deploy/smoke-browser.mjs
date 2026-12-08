@@ -9,7 +9,7 @@ if ((phase !== 'setup' && phase !== 'login') || !origin || !totpFile) {
 }
 
 const email = 'browser-packaging@example.test'
-const password = 'WrongForm browser packaging fixture password'
+let password = 'WrongForm browser packaging fixture password'
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 const platformPath = '/admin/platform/tenants'
 
@@ -162,6 +162,28 @@ try {
   await page.getByText('Your authenticator is active.', { exact: true }).waitFor()
   await expect(page).toHaveTitle('Account security | WrongForm')
   await expect(page.getByRole('button', { name: 'Set up an authenticator', exact: true })).toHaveCount(0)
+  if (mode === '--browser-passkey' && saved) {
+    step = 'change the local password from account security'
+    const previous = password
+    const next = 'WrongForm browser packaging replacement fixture password'
+    const session = (await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_session')?.value
+    await page.getByRole('button', { name: 'Change password', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Change password', exact: true })
+    await dialog.getByLabel(/^Current password\b/u).fill(previous)
+    await dialog.getByLabel(/^New password\b/u).fill(next)
+    await dialog.getByLabel(/^Confirm new password\b/u).fill(next)
+    await dialog.getByRole('button', { name: 'Save password', exact: true }).click()
+    await expect(page.getByText('Password updated.', { exact: true })).toBeVisible()
+    expect(session).toBeTruthy()
+    expect((await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_session')?.value).toBe(session)
+    const anonymous = await browser.newContext()
+    try {
+      const login = new URL('/api/v1/auth/login', origin).href
+      expect((await anonymous.request.post(login, { data: { email, password: previous } })).status()).toBe(401)
+    } finally { await anonymous.close() }
+    password = next
+    process.stdout.write('Account password change and previous password rejection passed.\n')
+  }
   await page.goBack()
   await expect(page).toHaveTitle('Platform tenants | WrongForm')
   if (!saved) {

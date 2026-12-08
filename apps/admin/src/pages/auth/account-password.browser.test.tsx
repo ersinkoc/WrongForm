@@ -1,0 +1,88 @@
+import { I18nProvider } from '@oxog/i18n-react'
+import '@wrongform/ui/tokens.css'
+import '../../tailwind.css'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
+import { expect, test, vi } from 'vitest'
+import { page, userEvent } from 'vitest/browser'
+import { ApiProvider } from '../../api.js'
+import { createAdminI18n } from '../../i18n.js'
+import SecuritySettings from './totp.js'
+
+const path = '/api/v1/me/password'
+
+function renderSecurity(account: typeof fetch) {
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
+    if (url === path) return account(url, init)
+    if (url === '/api/v1/me/totp?includeRemoval=1') return Response.json({ enrolled: false, available: false })
+    if (url === '/api/v1/me/passkeys') return Response.json({ keys: [], origin: window.location.origin })
+    if (url === '/api/v1/me/sessions') return Response.json({ items: [], nextCursor: null })
+    return Response.json({}, { status: 404 })
+  }))
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><ApiProvider><SecuritySettings /></ApiProvider></I18nProvider>))
+  return () => { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+}
+
+test('changes a local password from account security with keyboard access and clear feedback', async () => {
+  await page.viewport(390, 844)
+  const token = 'k'.repeat(43)
+  document.cookie = `wf_csrf=${token}; path=/`
+  const previous = 'Fixture current password'
+  const next = 'Fixture replacement password'
+  const requests: unknown[] = []
+  const cleanup = renderSecurity(async (_url, init) => {
+    if (init?.method === 'GET') return Response.json({ available: true, minLength: 18 })
+    expect(init?.method).toBe('POST')
+    expect(new Headers(init?.headers).get('x-wf-csrf')).toBe(token)
+    requests.push(JSON.parse(String(init?.body)) as unknown)
+    return requests.length === 1 ? Response.json({ code: 'validation.current_password' }, { status: 422 }) : new Response(null, { status: 204 })
+  })
+  try {
+    const control = page.getByRole('button', { name: 'Change password' })
+    await expect.element(control).toBeVisible()
+    control.element().focus()
+    await userEvent.keyboard('{Enter}')
+    const dialog = page.getByRole('dialog', { name: 'Change password' })
+    const current = dialog.getByLabelText(/^Current password\b/u)
+    const replacement = dialog.getByLabelText(/^New password\b/u)
+    const confirmation = dialog.getByLabelText(/^Confirm new password\b/u)
+    await expect.element(current).toHaveFocus()
+    await expect.element(current).toHaveAttribute('autocomplete', 'current-password')
+    await expect.element(replacement).toHaveAttribute('autocomplete', 'new-password')
+    await expect.element(dialog.getByText('Use at least 18 characters.')).toBeVisible()
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
+    await current.fill(previous)
+    await replacement.fill(next)
+    await confirmation.fill('Different replacement password')
+    const save = dialog.getByRole('button', { name: 'Save password' })
+    await save.click()
+    await expect.element(dialog.getByText('Enter the same new password in both fields.')).toBeVisible()
+    expect(requests).toEqual([])
+    await confirmation.fill(next)
+    await save.click()
+    await expect.element(dialog.getByText('The current password is incorrect.')).toBeVisible()
+    await save.click()
+    await expect.element(page.getByText('Password updated.')).toBeVisible()
+    await expect.element(dialog).not.toBeInTheDocument()
+    await expect.element(control).toHaveFocus()
+    expect(requests).toEqual(Array.from({ length: 2 }, () => ({ currentPassword: previous, newPassword: next })))
+    await control.click()
+    await expect.element(current).toHaveValue('')
+    await expect.element(replacement).toHaveValue('')
+    await userEvent.keyboard('{Escape}')
+    await expect.element(dialog).not.toBeInTheDocument()
+  } finally { cleanup(); document.cookie = 'wf_csrf=; Max-Age=0; path=/' }
+})
+
+test('hides password actions when local password changes are unavailable', async () => {
+  const read = vi.fn<typeof fetch>(async () => Response.json({ available: false, minLength: 1 }))
+  const cleanup = renderSecurity(read)
+  try {
+    await expect.poll(() => read.mock.calls.length).toBe(1)
+    await expect.element(page.getByRole('button', { name: 'Change password' })).not.toBeInTheDocument()
+    await expect.element(page.getByRole('region', { name: 'Signed-in devices' })).toBeVisible()
+  } finally { cleanup() }
+})
