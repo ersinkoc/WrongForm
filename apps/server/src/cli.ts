@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { stdin, stdout } from 'node:process'
 import { CLIError, CLIImplementation } from '@oxog/cli'
 import { v } from '@oxog/vld'
-import { copyTenantEvents, copyTenantForms, copyTenantPluginStorage, copyTenantResponses, copyTenantWebhooks, copyTenantWorkflows, createDatabasePools, createFirstPlatformAdmin, databaseTargetRefSchema, inspectTenantDatabaseTarget, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, preflightTenantDatabaseMove, readLockedPluginInstallations, reserveTenantDatabaseTarget, ResponseKeyRing, runCoreMigrations, tenantIdSchema, TenantResponseKeyStore, WfError, withDedicatedDatabaseTarget } from '@wrongform/kernel'
+import { copyTenantDatasets, copyTenantEvents, copyTenantForms, copyTenantPluginStorage, copyTenantResponses, copyTenantWebhooks, copyTenantWorkflows, createDatabasePools, createFirstPlatformAdmin, databaseTargetRefSchema, inspectTenantDatabaseTarget, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, preflightTenantDatabaseMove, readLockedPluginInstallations, reserveTenantDatabaseTarget, ResponseKeyRing, runCoreMigrations, tenantIdSchema, TenantResponseKeyStore, WfError, withDedicatedDatabaseTarget } from '@wrongform/kernel'
 import type { DatabaseDriver, DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
 import { pluginInstallationsPage } from './api/schemas/platform-plugins.js'
 import { exportAuditProof } from './cli/audit-export.js'
@@ -711,6 +711,7 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
     ['copy-workflows', 'Copy one tenant’s workflows during an offline maintenance window', copyTenantWorkflows],
     ['copy-events', 'Copy one tenant’s event state during an offline maintenance window', copyTenantEvents],
     ['copy-webhooks', 'Copy one tenant’s webhook state during an offline maintenance window', copyTenantWebhooks],
+    ['copy-datasets', 'Copy one tenant’s datasets during an offline maintenance window', copyTenantDatasets],
   ] as const) {
     tenantDatabase.addCommand(command)
       .describe(description)

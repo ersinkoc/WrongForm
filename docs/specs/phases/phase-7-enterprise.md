@@ -1813,6 +1813,15 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - PostgreSQL provası: Derlenmiş CLI bölümsüz ve aylık bölümlü hedeflerde 102 teslimatı ve iki denemeyi doğruladı. Yanlış kuruluş reddedildi. Ek deneme satırı yeniden teslim kopyasını ve kimlik dizini yazılarını geri aldı. Tekrar aynı sonucu verdi.
 - `pnpm verify` 2.863 testle geçti.
 
+### P7-T13n — Kuruluş dataset'lerini özel hedefe kopyala
+- [x] Durum
+- Bağımlılık: P7-T13m
+- Referans: §2.7, `03 §6`, Faz 3 §2.15, ADR 0984
+- Dosyalar: çekirdek dataset kopyası, kurulum CLI'ı ve PostgreSQL sınaması
+- Kabul kriterleri: Etkin ve eski sürümler, arşivli kayıtlar, satırlar ve arama kayıtları yalnız seçilen kuruluş için tek hedef işleminde kopyalanır. Birden çok sayfalı veri ve arama sonuçları kaynakla eşleşir. Geç arama çakışması önceki satır yazılarını geri alır. Aynı çalıştırma aynı sonucu verir.
+- PostgreSQL provası: İki dataset kaydı, iki sürüm, 103 veri satırı ve 103 arama kaydı kopyalandı. Etkin sürümün önek araması 102 satır döndürdü. Çakışma daha önce eksik bırakılan satırın yazımını geri aldı ve sonraki kopya kaynakla eşleşti.
+- `pnpm verify` 2.864 testle geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

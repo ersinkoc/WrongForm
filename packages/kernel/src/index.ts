@@ -57,7 +57,7 @@ export type { ClientPluginBundle, PluginDiscovery, PluginDiscoveryOptions } from
 export * from './hooks/catalog.js'
 export * from './hooks/pipeline.js'
 export * from './db/pools.js'
-export { copyTenantEvents, copyTenantForms, copyTenantPluginStorage, copyTenantResponses, copyTenantWebhooks, copyTenantWorkflows, databaseTargetRefSchema, inspectTenantDatabaseTarget, preflightTenantDatabaseMove, reserveTenantDatabaseTarget, verifyDatabaseTarget, withDedicatedDatabaseTarget } from './db/routing.js'
+export { copyTenantDatasets, copyTenantEvents, copyTenantForms, copyTenantPluginStorage, copyTenantResponses, copyTenantWebhooks, copyTenantWorkflows, databaseTargetRefSchema, inspectTenantDatabaseTarget, preflightTenantDatabaseMove, reserveTenantDatabaseTarget, verifyDatabaseTarget, withDedicatedDatabaseTarget } from './db/routing.js'
 export type { TenantMoveRelation } from './db/tenant-move-inventory.js'
 export { appendAudit } from './db/audit.js'
 export * from './db/migrate.js'

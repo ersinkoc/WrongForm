@@ -6,6 +6,7 @@ import { pluginDatabaseNames } from '../plugins/database-names.js'
 import { createDatabasePools } from './pools.js'
 import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor } from './pools.js'
 import { copyPluginStorageTable } from './tenant-move-copy.js'
+import { copyDatasetContent } from './tenant-move-datasets.js'
 import { copyEventState } from './tenant-move-events.js'
 import { copyWebhookState } from './tenant-move-webhooks.js'
 import { copyFormContent } from './tenant-move-forms.js'
@@ -232,6 +233,12 @@ export async function copyTenantWebhooks(primary: DatabasePools, tenantId: strin
   targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
   return withTenantMoveCopy(primary, tenantId, reference, targets, driver, async ({ source, targetAuthority }) =>
     ({ tenantId, reference, tables: await copyWebhookState(source, targetAuthority, tenantId) }))
+}
+
+export async function copyTenantDatasets(primary: DatabasePools, tenantId: string, reference: string,
+  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
+  return withTenantMoveCopy(primary, tenantId, reference, targets, driver, async ({ source, targetAuthority }) =>
+    ({ tenantId, reference, tables: await copyDatasetContent(source, targetAuthority, tenantId) }))
 }
 
 export async function withDedicatedDatabaseTarget<T>(primary: DatabasePools, reference: string,

@@ -165,6 +165,24 @@ async function seedWebhookCopy(source: DatabasePool, tenant: string, other: stri
   return root
 }
 
+async function seedDatasetCopy(source: DatabasePool, tenant: string, other: string) {
+  const [active, archived, unrelated] = [newId('ds'), newId('ds'), newId('ds')]
+  await source.query(`INSERT INTO core.datasets (id,tenant_id,key,name,columns,row_key_column,active_version,row_count,revision,archived_at)
+    VALUES ($2,$1,'locations','Locations','[{"key":"label","type":"string"}]','label',2,102,7,NULL),
+           ($3,$1,'archived','Historical locations','[]','label',0,0,2,'2026-12-01T10:00:00.123456Z'),
+           ($5,$4,'locations','Other organization','[]','label',0,0,1,NULL)`, [tenant, active, archived, other, unrelated])
+  await source.query(`INSERT INTO core.dataset_versions (tenant_id,dataset_id,version,row_count) VALUES ($1,$2,1,1),($1,$2,2,102)`, [tenant, active])
+  await source.query(`INSERT INTO core.dataset_rows (tenant_id,dataset_id,version,row_key,data)
+    VALUES ($1,$2,1,'legacy','{"label":"Legacy","precision":9007199254740993}')`, [tenant, active])
+  await source.query(`INSERT INTO core.dataset_rows (tenant_id,dataset_id,version,row_key,data)
+    SELECT $1,$2,2,'row-' || n,jsonb_build_object('label','İzmir ' || n,'optional',NULL)
+    FROM generate_series(1,102) AS n`, [tenant, active])
+  await source.query(`INSERT INTO core.dataset_search (tenant_id,dataset_id,version,column_key,row_key,search_text)
+    SELECT tenant_id,dataset_id,version,'label',row_key,lower(data->>'label')
+    FROM core.dataset_rows WHERE tenant_id = $1 AND dataset_id = $2`, [tenant, active])
+  return active
+}
+
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores only one physical database owner and keeps the record private to the platform role', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
@@ -631,6 +649,35 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       await assertWebhookSnapshot()
       expect(await dedicatedInstaller.query('SELECT count(*)::int AS count FROM core.webhook_deliveries_previous WHERE tenant_id = $1', [winner]))
         .toEqual([{ count: 102 }])
+
+      const datasetId = await seedDatasetCopy(installer, winner, other)
+      const copyDatasets = () => targetCommand('copy-datasets', winner, 'tenant-a', '--offline')
+      const datasets = await copyDatasets()
+      expect(datasets.code, datasets.stderr).toBe(0)
+      const datasetTables = { datasets: 2, dataset_versions: 2, dataset_rows: 103, dataset_search: 103 }
+      expect(JSON.parse(datasets.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a', tables: datasetTables })
+      const prefix = `SELECT row_key FROM core.dataset_search WHERE tenant_id = $1 AND dataset_id = $2
+        AND version = 2 AND column_key = 'label' AND search_text LIKE lower('İzm') || '%' ORDER BY row_key`
+      expect(await dedicatedInstaller.query(prefix, [winner, datasetId])).toHaveLength(102)
+
+      await dedicatedInstaller.transaction(async tx => {
+        await tx.query(`DELETE FROM core.dataset_search WHERE tenant_id = $1 AND dataset_id = $2 AND row_key = 'row-102'`, [winner, datasetId])
+        await tx.query(`DELETE FROM core.dataset_rows WHERE tenant_id = $1 AND dataset_id = $2 AND row_key = 'row-102'`, [winner, datasetId])
+        await tx.query(`INSERT INTO core.dataset_search (tenant_id,dataset_id,version,column_key,row_key,search_text)
+          VALUES ($1,$2,1,'unexpected','legacy','conflict')`, [winner, datasetId])
+      })
+      const conflictingDatasets = await copyDatasets()
+      expect(conflictingDatasets.code).not.toBe(0)
+      expect(conflictingDatasets.stderr).toContain('db.tenant_move_target_data_conflict')
+      expect(await dedicatedInstaller.query(`SELECT row_key FROM core.dataset_rows
+        WHERE tenant_id = $1 AND dataset_id = $2 AND row_key = 'row-102'`, [winner, datasetId])).toEqual([])
+      await dedicatedInstaller.query(`DELETE FROM core.dataset_search WHERE tenant_id = $1 AND dataset_id = $2 AND column_key = 'unexpected'`, [winner, datasetId])
+      expect((await copyDatasets()).stdout).toBe(datasets.stdout)
+      for (const table of Object.keys(datasetTables)) {
+        const sql = `SELECT row::text FROM core.${table} AS row WHERE tenant_id = $1 ORDER BY 1`
+        expect(await dedicatedInstaller.query(sql, [winner])).toEqual(await installer.query(sql, [winner]))
+        expect(await dedicatedInstaller.query(`SELECT 1 FROM core.${table} WHERE tenant_id <> $1`, [winner])).toEqual([])
+      }
     } finally { await primary.close() }
   } finally {
     await Promise.all([installer.close(), dedicatedInstaller.close(), rm(directory, { recursive: true, force: true })])
