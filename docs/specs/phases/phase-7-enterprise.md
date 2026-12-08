@@ -630,7 +630,7 @@ core.legal_holds (
 - Kabul kriterleri: Kuruluş MFA kuralı reddederse giriş bağlantısı aynı kuruluşu ve yönetim hedefini korur. Genel oturum açıkken açıkça istenen yeniden giriş görünür. Yerel giriş, geçiş anahtarı ve iş hesabı mevcut sağlayıcı yeteneklerine göre sunulur. Güvenlik ayarları genel hesaptan açılabilir.
 
 ### P7-T05t — Kuruluş MFA kuralını güncel oturumla yapılandır
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T05r, P7-T05s
 - Referans: §2.2, 07 API, ADR 0897
 - Dosyalar: kuruluş MFA ayar API'si, politika yazımı ve PostgreSQL testi
@@ -935,7 +935,7 @@ core.legal_holds (
 - Kabul kriterleri: Yönetici güncel ETag ile tek bir değişmez sürümü etkinleştirir. Kaynak yalıtılmış ortamda varsayılan fonksiyon içermelidir. Taslak eklemek etkin sürümü ilerletmez. Başka betiğe veya kuruluşa ait veya bulunamayan sürüm etkinleştirilemez. Etkin sürüm değişikliği denetlenir.
 
 ### P7-T10g — Editörde etkin ve taslak betik sürümlerini yönet
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10d, P7-T10f
 - Referans: §2.6, 07 API, ADR 0898
 - Dosyalar: betik editörü, SDK, i18n ve Chromium testleri
