@@ -164,6 +164,13 @@ core.legal_holds (
 - Dosyalar: kuruluş sağlayıcı ayar uçları, migration ve PostgreSQL bütünleşme testi
 - Kabul kriterleri: Yalnız kuruluş yöneticisi kayıtları görür veya günceller. Sır şifreli saklanır ve yanıtla dönmez. Yerel rol ve çalışma alanı kapsamı ile bayat revizyon denetlenir.
 
+### P7-T01e — Doğrulanmış OIDC hesabını eşle
+- [x] Durum
+- Bağımlılık: P7-T01d
+- Referans: §2.1, 03 kimlik modeli, ADR 0820
+- Dosyalar: `apps/server/src/services/identity/oidc-account.ts`, PostgreSQL kimlik eşleme testi
+- Kabul kriterleri: İmzası doğrulanan sağlayıcı öznesi, aynı yapılandırma kapsamındaki hesaba yeniden bağlanır. İlk bağlantıda mevcut e-posta için doğrulanmış kuruluş alan adı gerekir. Yeni hesapta doğrulanmış e-posta gerekir. Platform yöneticisi, pasif hesap ve değişmiş sağlayıcı revizyonu reddedilir.
+
 ### P7-T02 — `auth-saml`
 - [ ] Durum
 - Bağımlılık: P7-T01

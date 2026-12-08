@@ -127,6 +127,8 @@ core.api_keys (
 )
 ```
 
+OIDC kimlik kaydı `provider = 'oidc'` kullanır. `subject`, kuruluş, sağlayıcı kaydı, issuer, OAuth istemci kimliği ve doğrulanmış `sub` birleşiminin SHA-256 özetidir. E-posta ve claim değerleri `data` alanına yazılmaz. İlk eşleme yalnız doğrulanmış e-postayla yapılır. Mevcut hesabı ilk kez eşlemek için e-posta alan adı aynı kuruluşta doğrulanmış ve arşivlenmemiş olmalıdır. Yeni hesap eşlemesi, üyelik ve oturum açma işlemi aynı veritabanı işlemi içinde tamamlanır.
+
 `0005_identity_lookup.sql`, oturum doğrulamasında kullanıcıya ait MFA kaydını aramak için `auth_identities (user_id, provider)` indeksini ekler. Oturum token özeti mevcut tekil indeksle bulunur.
 
 Yeni tenant kurulumu, ilgili satırları ve `tenant.created` ile ilk `member.joined` event'lerini `withPlatform('tenancy')` transaction'ında hedef tenant kimliğiyle yazar. `core.platform_creation_requests` platform oluşturma işlemlerinin idempotency kayıtlarını aktör, eylem ve anahtar özetiyle ayırır. Başarılı yanıt ve sona erme zamanı aynı transaction'da saklanır. Yeni oluşturma isteklerinde süresi dolan kayıtlar sınırlı gruplar halinde temizlenir. Uygulama rolüne tablo izni verilmez.
