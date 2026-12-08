@@ -4,8 +4,9 @@ import { createFormEmailRenderer, registerSubmissionCorrectionDelivery } from '@
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
+import { protectVerifiedResponseEmail } from './verified-response-test-fixture.js'
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('retries the same correction email and skips closed requests without copying private data to events', async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['ordinary', 'encrypted'] as const)('retries the same correction email for an %s recipient and skips closed requests', async protection => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 127)
@@ -18,6 +19,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('retries the same corre
       VALUES ($1,$2,$3,1,$4::jsonb,'fixture','{}',0,'test')`, [versionId, tenantId, formId, emptySchema('tr')])
     await pool.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,"values",meta,respondent_email,verified_email_hash)
       VALUES ($1,$2,$3,$4,1,'{}','{}',$5,$6)`, [id, tenantId, formId, versionId, address, 'a'.repeat(64)])
+    const contactKeys = protection === 'encrypted' && await protectVerifiedResponseEmail(database, masterKey, { tenantId, formId, versionId, submissionId: id, address })
     await pool.query("INSERT INTO core.installation_settings (public_url) VALUES ('https://forms.example.test')")
     const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
     try {
@@ -27,7 +29,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('retries the same corre
       const send = vi.fn<Parameters<typeof registerSubmissionCorrectionDelivery>[0]['send']>()
         .mockRejectedValueOnce(new Error('SMTP transient failure')).mockResolvedValue(undefined)
       const consumer = registerSubmissionCorrectionDelivery({ consumers, masterKey, send, publicUrl: 'https://fallback.example.test',
-        render: await createFormEmailRenderer() })
+        render: await createFormEmailRenderer(), ...(contactKeys && { contactKeys }) })
       const key = Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.submission-correction.v1', 32))
       const now = new Date()
       async function queue(createdAt: Date, expiresAt: Date, completedAt: Date | null = null) {
@@ -51,6 +53,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('retries the same corre
       expect(await processor.consume(consumer.id, open.payload)).toBe('duplicate')
       expect(await processor.consume(consumer.id, expired.payload)).toBe('consumed')
       expect(await processor.consume(consumer.id, closed.payload)).toBe('consumed')
+      if (protection === 'encrypted') {
+        await pool.query('UPDATE core.submissions SET verified_email_hash = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, id, '0'.repeat(64)])
+        const changed = await queue(start, deadline)
+        expect(await processor.consume(consumer.id, changed.payload)).toBe('consumed')
+        expect(await pool.query(`SELECT payload->'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'core.notify_correction_completed'
+          AND payload->'data'->>'correctionId' = $2`, [tenantId, changed.correctionId])).toEqual([{ data: { correctionId: changed.correctionId, outcome: 'skipped' } }])
+      }
       expect(send).toHaveBeenCalledTimes(2)
       const first = send.mock.calls[0]?.[1]
       expect(send.mock.calls[1]?.[1]).toEqual(first)
@@ -59,7 +68,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('retries the same corre
       expect(first?.content?.text).toContain('https://forms.example.test/e/' + open.token)
       expect(first?.content?.text).not.toContain(privateNote)
       const completed = await pool.query("SELECT payload->'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'core.notify_correction_completed'", [tenantId])
-      expect(completed).toHaveLength(3)
+      expect(completed).toHaveLength(protection === 'encrypted' ? 4 : 3)
+      expect(JSON.stringify(completed)).not.toContain(address)
       expect(completed).toEqual(expect.arrayContaining([
         { data: { correctionId: open.correctionId, outcome: 'sent' } },
         { data: { correctionId: expired.correctionId, outcome: 'skipped' } },

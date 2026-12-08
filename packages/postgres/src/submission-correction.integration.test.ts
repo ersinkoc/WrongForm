@@ -5,8 +5,9 @@ import { createHttpApp, createRespondentEditRoutes, createSessionAuthenticator, 
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
+import { protectVerifiedResponseEmail } from './verified-response-test-fixture.js'
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates one private correction request for the original verified recipient', async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['ordinary', 'encrypted'] as const)('creates one private correction request for the original %s recipient', async protection => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 99)
@@ -34,6 +35,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates one private co
       VALUES ($1,$3,$4,$5,1,'{"original":"Before","outside":"Keep","dependent":"Keep"}','{}','verified@example.test',$6,$7,now() + interval '1 hour'),
         ($2,$3,$4,$5,2,'{"original":"Unknown"}','{}','unverified@example.test',NULL,NULL,NULL)`,
     [id, unverified, tenantId, formId, original, 'a'.repeat(64), digestOpaqueToken(receiptToken)])
+    if (protection === 'encrypted') await protectVerifiedResponseEmail(database, masterKey, { tenantId, formId, versionId: original, submissionId: id, address: 'verified@example.test' })
     await pool.query("UPDATE core.roles SET permissions = ARRAY['submissions:read'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
     await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status)
       VALUES ('core-fields','1.0.0','core','{}','installed')`)

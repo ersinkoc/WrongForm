@@ -12,6 +12,7 @@ import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { renderRuntimeEditUnavailable } from '../../http/runtime-html.js'
 import type { RuntimeSpa } from '../../http/runtime-spa.js'
 import { publishedRemoteValidators } from '../respondent/bootstrap.js'
+import { hasVerifiedResponseEmail } from './verified-email.js'
 import { executeRemoteValidator, remoteValidatorDefinition } from '../respondent/contribution-executors.js'
 import { respondentContributionIpLimit, respondentContributionSessionLimit, unavailableContribution } from '../respondent/published-contributions.js'
 import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
@@ -57,7 +58,7 @@ async function locate(database: DatabasePools, token: unknown, customDomain?: st
     JOIN core.submissions s ON s.tenant_id = matches.tenant_id AND s.id = matches.submission_id
     JOIN core.tenants t ON t.id = s.tenant_id AND t.status = 'active'
     WHERE s.deleted_at IS NULL AND s.anonymized_at IS NULL AND ($2::text IS NULL OR s.tenant_id = $2)
-      AND (matches.correction_id IS NULL OR (s.verified_email_hash IS NOT NULL AND s.respondent_email IS NOT NULL))
+      AND (matches.correction_id IS NULL OR (${hasVerifiedResponseEmail}))
   `, [digest, customDomain ?? null]))
   if (!owner) return unavailable()
   return { ...tokenOwner.parse(owner), digest }
@@ -77,7 +78,7 @@ async function loadEditable(tx: SqlExecutor, { tenantId, id, digest, correctionI
     WHERE s.tenant_id = $1 AND s.id = $2 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
       AND (($4::text IS NULL AND s.edit_token_hash = $3 AND s.edit_token_expires_at > statement_timestamp())
         OR (c.token_digest = $3 AND c.completed_at IS NULL AND c.expires_at > statement_timestamp()
-          AND s.verified_email_hash IS NOT NULL AND s.respondent_email IS NOT NULL
+          AND ${hasVerifiedResponseEmail}
           AND (c.workflow_task_id IS NULL OR (f.status <> 'archived' AND ${openCorrectionWorkflowReview}))))
     ${lock ? 'FOR UPDATE OF s' : ''}
   `, [tenantId, id, digest, correctionId])

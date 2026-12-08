@@ -5,8 +5,8 @@ import type { RespondentVerified, VerificationChannel } from '../../api/schemas/
 import type { PreparedRespondent } from './session-start.js'
 
 const ciphertext = v.strictObject({ keyVersion: v.number().int().positive(), ciphertext: v.string().regex(/^[A-Za-z0-9_-]+$/u) })
-const contact = v.union([v.string(), ciphertext])
-export const storedVerifiedContacts = v.object({ email: contact.exactOptional(), phone: contact.exactOptional() })
+export const verifiedContactValue = v.union([v.string(), ciphertext])
+export const storedVerifiedContacts = v.object({ email: verifiedContactValue.exactOptional(), phone: verifiedContactValue.exactOptional() })
 export type StoredVerifiedContacts = v.infer<typeof storedVerifiedContacts>
 export type ContactKeys = Pick<TenantResponseKeyStore, 'current' | 'forVersion'>
 export type VerifiedContactScope = { readonly tenantId: string; readonly sessionId: string; readonly formVersionId: string }
@@ -40,20 +40,21 @@ export async function sealVerifiedContact(tx: SqlExecutor, scope: VerifiedContac
   } finally { key.fill(0) }
 }
 
+export async function openVerifiedContact(tx: SqlExecutor, scope: VerifiedContactScope, channel: VerificationChannel,
+  stored: StoredVerifiedContacts[VerificationChannel], keys?: Pick<ContactKeys, 'forVersion'>) {
+  if (stored === undefined || typeof stored === 'string') return stored
+  if (!keys) throw new WfError('encryption.key_unavailable', 'The verified contact encryption key is unavailable')
+  const { key } = await keys.forVersion(tx, scope.tenantId, stored.keyVersion)
+  try { return decryptVerifiedRespondentContact(key, { ...scope, channel, version: stored.keyVersion }, Buffer.from(stored.ciphertext, 'base64url')) }
+  finally { key.fill(0) }
+}
+
 export async function openVerifiedContacts(tx: SqlExecutor, scope: VerifiedContactScope, contacts: StoredVerifiedContacts,
   keys?: Pick<ContactKeys, 'forVersion'>): Promise<RespondentVerified> {
   const result: Partial<Record<VerificationChannel, string>> = {}
   for (const channel of channels) {
-    const stored = contacts[channel]
-    if (stored === undefined) continue
-    if (typeof stored === 'string') {
-      result[channel] = stored
-      continue
-    }
-    if (!keys) throw new WfError('encryption.key_unavailable', 'The verified contact encryption key is unavailable')
-    const { key } = await keys.forVersion(tx, scope.tenantId, stored.keyVersion)
-    try { result[channel] = decryptVerifiedRespondentContact(key, { ...scope, channel, version: stored.keyVersion }, Buffer.from(stored.ciphertext, 'base64url')) }
-    finally { key.fill(0) }
+    const value = await openVerifiedContact(tx, scope, channel, contacts[channel], keys)
+    if (value !== undefined) result[channel] = value
   }
   return result
 }

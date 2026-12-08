@@ -18,10 +18,10 @@ import { submissionTag } from './metadata.js'
 import { setSubmissionQueryTimeout } from './query-compiler.js'
 import { createSubmissionCorrectionToken } from './submission-edit-token.js'
 import { isSubmissionFileField } from './submission-files.js'
+import { hasVerifiedResponseEmail } from './verified-email.js'
 
 const correctionWindowMs = 7 * 86_400_000
-const original = v.strictObject({ formId: formIdSchema, revision: v.string(), recipient: v.string().nullable() })
-const email = v.email()
+const original = v.strictObject({ formId: formIdSchema, revision: v.string(), verifiedRecipient: v.boolean() })
 
 export const openCorrectionWorkflowReview = `EXISTS (
     SELECT 1 FROM core.workflow_tasks wt JOIN core.workflow_runs wr
@@ -99,7 +99,7 @@ export function createSubmissionCorrectionRoute(kernel: Pick<WrongformKernel, 'e
       const workspaces = allowedFormWorkspaces(scope, 'submissions:edit')
       const [row] = await tx.query(`
         SELECT s.form_id AS "formId", s.revision::text AS revision,
-          CASE WHEN s.verified_email_hash IS NOT NULL THEN s.respondent_email::text END AS recipient
+          (${hasVerifiedResponseEmail}) AS "verifiedRecipient"
         FROM core.submissions s JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
         JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
         WHERE s.tenant_id = $1 AND s.id = $2 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
@@ -107,11 +107,11 @@ export function createSubmissionCorrectionRoute(kernel: Pick<WrongformKernel, 'e
         FOR SHARE OF s
       `, [tenantId, submissionId, workspaces])
       if (!row) throw new WfError('submissions.not_found', 'The response was not found')
-      const { formId, revision, recipient } = original.parse(row)
+      const { formId, revision, verifiedRecipient } = original.parse(row)
       return replayCreation(tx, { tenantId, actorId: actor.id, operation: 'submission.correction.create' }, key.data,
         [submissionId, canonicalJsonHash(input)], submissionCorrectionReceiptSchema, async () => {
           checkRevision(request, submissionTag({ id: submissionId, revision }))
-          if (!email.safeParse(recipient).success) throw new WfError('conflict.correction_recipient', 'This response has no verified email address')
+          if (!verifiedRecipient) throw new WfError('conflict.correction_recipient', 'This response has no verified email address')
           const record = await readSubmissionCorrectionScope(tx, tenantId, formId, submissionId, kernel)
           const keys = correctionFields(record)
           if (keys.size === 0 || input.fieldKeys?.some(field => !keys.has(field))) {

@@ -1,4 +1,3 @@
-import { createHmac, hkdfSync } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { digestOpaqueToken, formValuesSchema, newId, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
@@ -13,15 +12,15 @@ import type { createProtectedResponseValues } from './protected-values.js'
 import { partitionResponseValues, protectedResponseEventValues } from './sensitive.js'
 import { projectedFields } from './submission-fields.js'
 import { attachSubmissionFiles, lockSubmissionFiles } from './submission-files.js'
+import { createSubmissionIdentityDigest } from './verified-email.js'
 
 const safePositiveInteger = v.number().int().positive().max(Number.MAX_SAFE_INTEGER)
 const emailAddress = v.email()
 const extraMetadata = v.record(v.json<unknown>())
 const tagList = v.array(v.string().trim().min(1).max(64)).max(32)
 
-function verifiedHashes({ link, form, verified }: StoredRespondent, key: Uint8Array) {
-  const make = (channel: string, value: string | undefined) => value === undefined ? null
-    : createHmac('sha256', key).update(JSON.stringify([link.tenantId, form.id, channel, value])).digest('hex')
+function verifiedHashes({ link, form, verified }: StoredRespondent, digest: ReturnType<typeof createSubmissionIdentityDigest>) {
+  const make = (channel: 'email' | 'phone', value: string | undefined) => value === undefined ? null : digest(link.tenantId, form.id, channel, value)
   return { email: make('email', verified.email?.toLowerCase()), phone: make('phone', verified.phone) }
 }
 
@@ -93,7 +92,7 @@ export function createSubmissionWriter(kernel: Pick<WrongformKernel, 'events' | 
   protection?: Pick<ReturnType<typeof createProtectedResponseValues>, 'seal'>) {
   const outbox = kernel.events.outbox
   if (!outbox) throw new WfError('server.infrastructure_unavailable', 'Submission storage requires the event outbox')
-  const identityKey = Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.submission-identity.v1', 32))
+  const identityDigest = createSubmissionIdentityDigest(masterKey)
 
   const editTokenFor = createSubmissionEditToken(masterKey)
   const trackingTokenFor = createSubmissionTrackingToken(masterKey)
@@ -105,7 +104,7 @@ export function createSubmissionWriter(kernel: Pick<WrongformKernel, 'events' | 
     const { tenantId } = link
     const actor = { kind: 'respondent', id: session.id } as const
     const request = kernel.requests.require()
-    const hashes = verifiedHashes(respondent, identityKey)
+    const hashes = verifiedHashes(respondent, identityDigest)
     await lockFormAndCheckIdentity(tx, respondent, now, hashes)
     const files = await lockSubmissionFiles(tx, respondent, values)
     const number = await assignNumber(tx, respondent)

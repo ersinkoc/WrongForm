@@ -19,6 +19,7 @@ import { validateEditedSubmissionFiles } from './submission-files.js'
 import { publishedValidationScope } from './submission-scope.js'
 import type { createSubmissionValueValidation } from './submission-validation.js'
 import { submissionValueChanges } from './value-changes.js'
+import { hasVerifiedResponseEmail } from './verified-email.js'
 
 const storedPublication = v.strictObject({
   title: v.string(), versionId: v.string(), version: v.number().int().positive(), schema: v.unknown(),
@@ -46,7 +47,7 @@ async function selectPublication(tx: SqlExecutor, tenantId: string, formId: stri
       COALESCE(rs.expires_at, s.created_at) AS "expiresAt", COALESCE(rs.initial_values, '{}'::jsonb) AS "initialValues",
       COALESCE(rs.locked_keys, '{}'::text[]) AS "lockedKeys", COALESCE(rs.link_context, '{"prefill":{},"url":{}}'::jsonb) AS "linkContext",
       COALESCE(rs.verified, '{}'::jsonb) AS verified,
-      s.verified_email_hash IS NOT NULL AND s.respondent_email IS NOT NULL AS "verifiedRecipient"
+      (${hasVerifiedResponseEmail}) AS "verifiedRecipient"
     FROM core.submissions s JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
     JOIN core.form_versions fv ON fv.tenant_id = s.tenant_id AND fv.form_id = s.form_id AND fv.id = s.form_version_id
     LEFT JOIN core.respondent_sessions rs ON rs.tenant_id = s.tenant_id AND rs.form_id = s.form_id AND rs.id = s.session_id

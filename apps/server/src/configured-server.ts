@@ -388,7 +388,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     })
     registerSubmissionReceiptDelivery({ consumers, render: renderFormEmail, send: sendFormEmail,
       tracking: { masterKey, publicUrl: config.publicUrl }, ...(storage && { storage }) })
-    registerSubmissionCorrectionDelivery({ consumers, masterKey, publicUrl: config.publicUrl,
+    registerSubmissionCorrectionDelivery({ consumers, masterKey, publicUrl: config.publicUrl, contactKeys: responseKeys,
       render: renderFormEmail, send: sendFormEmail })
     registerTeamNotificationDelivery({
       consumers, secretKeys, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail,

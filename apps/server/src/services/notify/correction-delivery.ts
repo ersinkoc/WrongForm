@@ -3,35 +3,41 @@ import { submissionCorrectionIdSchema } from '@wrongform/builder-core/query'
 import { digestOpaqueToken, resolveInstallationPublicUrl } from '@wrongform/kernel'
 import type { EventConsumers } from '@wrongform/kernel'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
+import type { ContactKeys } from '../respondent/verified-contact.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { openCorrectionWorkflowReview } from '../submissions/corrections.js'
 import { createSubmissionCorrectionToken } from '../submissions/submission-edit-token.js'
+import { hasVerifiedResponseEmail } from '../submissions/verified-email.js'
+import { createVerifiedResponseRecipient, verifiedResponseRecipientColumns } from './verified-response-recipient.js'
 import type { FormEmailSender } from './form-email-delivery.js'
 import type { createFormEmailRenderer } from './form-email.js'
 
 const requested = 'core.notify_correction_requested'
 const completed = 'core.notify_correction_completed'
 const request = v.strictObject({ correctionId: submissionCorrectionIdSchema })
-const delivery = v.strictObject({ recipient: v.email(), digest: v.string(), number: v.number().int().positive(),
+const delivery = verifiedResponseRecipientColumns.extend({ digest: v.string(), number: v.number().int().positive(),
   formTitle: v.string(), brandName: v.string(), settings: v.unknown(), locale: v.string(),
 })
 
-export function registerSubmissionCorrectionDelivery({ consumers, masterKey, send, render, publicUrl }: {
+export function registerSubmissionCorrectionDelivery({ consumers, masterKey, send, render, publicUrl, contactKeys }: {
   readonly consumers: EventConsumers
   readonly masterKey: Uint8Array
   readonly send: FormEmailSender
   readonly render: Awaited<ReturnType<typeof createFormEmailRenderer>>
   readonly publicUrl: string
+  readonly contactKeys?: Pick<ContactKeys, 'forVersion'>
 }) {
   const base = new URL(publicUrl)
   const createToken = createSubmissionCorrectionToken(masterKey)
+  const resolveRecipient = createVerifiedResponseRecipient(masterKey, contactKeys)
   return consumers.registerCore(requested, 'send-submission-correction', async (event, { transaction, signal }) => {
     const { tenantId, subject } = event
     if (!tenantId || subject.type !== 'submission') return
     const id = submissionIdSchema.parse(subject.id)
     const { correctionId } = request.parse(event.data)
     const [row] = await transaction.query(`
-      SELECT s.respondent_email::text AS recipient, c.token_digest AS digest, s.number::float8 AS number,
+      SELECT s.respondent_email::text AS recipient, s.verified_email_hash AS "verifiedEmailHash", original.verified->'email' AS "verifiedEmail",
+        s.form_id AS "formId", s.form_version_id AS "versionId", s.session_id AS "sessionId", c.token_digest AS digest, s.number::float8 AS number,
         f.title AS "formTitle", t.name AS "brandName", t.settings,
         COALESCE(s.meta->>'locale', fv.schema #>> '{settings,defaultLocale}') AS locale
       FROM core.submission_correction_requests c
@@ -40,8 +46,10 @@ export function registerSubmissionCorrectionDelivery({ consumers, masterKey, sen
       JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
       JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
       JOIN core.form_versions fv ON fv.tenant_id = s.tenant_id AND fv.form_id = s.form_id AND fv.id = s.form_version_id
+      LEFT JOIN core.respondent_sessions original ON original.tenant_id = s.tenant_id AND original.form_id = s.form_id
+        AND original.form_version_id = s.form_version_id AND original.id = s.session_id
       WHERE c.tenant_id = $1 AND c.submission_id = $2 AND c.id = $3 AND c.completed_at IS NULL AND c.expires_at > statement_timestamp()
-        AND s.deleted_at IS NULL AND s.anonymized_at IS NULL AND s.verified_email_hash IS NOT NULL AND s.respondent_email IS NOT NULL
+        AND s.deleted_at IS NULL AND s.anonymized_at IS NULL AND (${hasVerifiedResponseEmail})
         AND (c.workflow_task_id IS NULL OR (f.status <> 'archived' AND ${openCorrectionWorkflowReview}))
       FOR SHARE OF c
     `, [tenantId, id, correctionId])
@@ -50,7 +58,13 @@ export function registerSubmissionCorrectionDelivery({ consumers, masterKey, sen
       await transaction.emit(completed, { correctionId, outcome: 'skipped' }, { subject })
       return
     }
-    const { recipient, formTitle, brandName, settings, number, locale } = delivery.parse(row)
+    const record = delivery.parse(row)
+    const recipient = await resolveRecipient(transaction, tenantId, record)
+    if (!recipient) {
+      await transaction.emit(completed, { correctionId, outcome: 'skipped' }, { subject })
+      return
+    }
+    const { formTitle, brandName, settings, number, locale } = record
     const { branding } = storedTenantSettings.parse(settings)
     const brand = { name: brandName, ...(branding.primary && { primary: branding.primary }) }
     const origin = await resolveInstallationPublicUrl(transaction, base)

@@ -4,11 +4,12 @@ import type { OutboxTransaction, WrongformKernel } from '@wrongform/kernel'
 import type { TaskSpec } from '@wrongform/workflow-engine'
 import { correctionFields, createSubmissionCorrectionWriter } from '../submissions/corrections.js'
 import { readSubmissionCorrectionScope } from '../submissions/edit-scope.js'
+import { hasVerifiedResponseEmail } from '../submissions/verified-email.js'
 import type { Assignment } from './effects.js'
 import type { WorkflowResponse } from './environment.js'
 import { workflowTaskDueAt } from './sla.js'
 
-const recipient = v.strictObject({ address: v.email(), digest: v.string().regex(/^[0-9a-f]{64}$/u) })
+const recipient = v.strictObject({ digest: v.string().regex(/^[0-9a-f]{64}$/u) })
 const note = v.string().trim().min(1).max(2000)
 type PersistReview = (taskId: string) => Promise<unknown>
 
@@ -17,8 +18,9 @@ export function createWorkflowReviews(kernel: Pick<WrongformKernel, 'isCurrentPl
   return async (tx: OutboxTransaction, tenantId: string, response: WorkflowResponse, task: TaskSpec, stepId: string,
     enteredAt: string): Promise<{ assignment: Assignment, persist: PersistReview } | undefined> => {
     const [row] = await tx.query(`
-      SELECT respondent_email::text AS address, verified_email_hash AS digest
-      FROM core.submissions WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL AND anonymized_at IS NULL
+      SELECT s.verified_email_hash AS digest
+      FROM core.submissions s WHERE s.tenant_id = $1 AND s.id = $2 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
+        AND ${hasVerifiedResponseEmail}
       FOR SHARE
     `, [tenantId, response.id])
     const verified = recipient.safeParse(row)
