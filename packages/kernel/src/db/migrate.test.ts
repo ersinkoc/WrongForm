@@ -219,6 +219,7 @@ const coreFiles = [
   '0150_outbox_partition_state.sql',
   '0151_audit_log_event_keys.sql',
   '0152_outbox_partition_switch.sql',
+  '0153_submission_partition_keys.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {
