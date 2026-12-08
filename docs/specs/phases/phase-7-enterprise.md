@@ -1214,6 +1214,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: form yayın işlemi ve PostgreSQL testi
 - Kabul kriterleri: Yalnız kaydedilen taslağın kullandığı etkin fonksiyonların kimlik, sürüm ve kaynak özeti yayınla aynı işlemde `script_lock` alanına yazılır. Kullanılmayan veya başka kuruluşa ait betikler kilide girmez. Yeni etkin sürüm eski yayını değiştirmez. Yayın makbuzu ve olay kaynak kodu taşımaz.
 
+### P7-T10r — Kuruluş alan doğrulayıcısını eşzamanlı motora bağla
+- [ ] Durum
+- Bağımlılık: P7-T10i, P7-T10q
+- Referans: §2.6, ADR 0929
+- Dosyalar: betik doğrulayıcı bağdaştırıcısı, Node ve Chromium testleri
+- Kabul kriterleri: `tenant/<ad>` alan doğrulayıcısı JSON değer ve parametrelerle eşzamanlı çalışır. `true` alanı kabul eder, `false` sabit doğrulama reddi verir. Geçersiz sonuç ya da hata, alan değeri ve betik çıktısı taşımayan çalışma hatası verir.
+
 ### P7-T11 — Partition geçişi
 - [ ] Durum
 - Bağımlılık: Faz 6
