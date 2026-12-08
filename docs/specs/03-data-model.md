@@ -815,6 +815,8 @@ core.notifications (                   -- Faz 6, uygulama içi bildirimler
 
 `core.notifications.kind` görev atama, hatırlatma, devir, eskalasyon, not bahsetmesi, akış bildirimi ve akış hatası türlerini kapsar. Akış hatası kaydı yalnız form, yanıt ve akış çalıştırması kimliklerini taşır. Günlük e-posta özetinde `core.workflow_email_digests` kuruluş, üye ve gönderim zamanı başına tek gruptur. `core.workflow_email_digest_items` tür, kaynak olay ve görev veya çalışma kimliğini saklar. Bkz. [ADR 0786](../adr/0786-workflow-daily-digest.md).
 
+Yanıt anahtar deposu anahtar korumasına kuruluş kimliği, anahtar sürümü ve mevcut transaction'ı verir. Yerel `master:vN` anahtar referansı aynı zarf biçimini korur. Yeni anahtar başarıyla sarıldıktan sonra önceki etkin anahtar emekliye ayrılır. Bkz. [ADR 0931](../adr/0931-response-key-protector-transaction.md).
+
 `wrongform encryption inspect --database-url-file <dosya> --tenant <id>` bir kuruluşun yanıt değerlerini özgün yayın şemasına göre en fazla 200 kayıtlık grupta inceler. Rapor mühür bekleyen açık hassas yanıtı ve mührü olduğu hâlde açık hassas değer taşıyan yanıtı ayrı sayar. Değerleri ya da dosya adlarını yazmaz. `next` ile sonraki grup okunur. Bkz. [ADR 0882](../adr/0882-response-encryption-inspection.md).
 
 ## 11. Temel indeksler

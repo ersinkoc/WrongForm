@@ -36,11 +36,11 @@ test('creates a new wrapped key and supports an exact historical read', async ()
 test('fails closed on missing or invalid keys and sequence exhaustion', async () => {
   const store = new TenantResponseKeyStore(keys)
   const query = vi.fn<SqlExecutor['query']>().mockResolvedValueOnce([]).mockResolvedValueOnce([{ version: -1 }])
-    .mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([{ latest: 2_147_483_647 }])
+    .mockResolvedValueOnce([]).mockResolvedValueOnce([{ latest: 2_147_483_647 }])
   await expect(store.forVersion({ query }, tenantId, 1)).rejects.toMatchObject({ code: 'encryption.key_unavailable' })
   await expect(store.current({ query }, tenantId)).rejects.toMatchObject({ code: 'encryption.key_unavailable' })
   await expect(store.rotate({ query }, tenantId)).rejects.toMatchObject({ code: 'encryption.version_exhausted' })
-  expect(query.mock.calls[3]?.[0]).toContain('SET retired_at')
+  expect(query.mock.calls.map(([statement]) => statement).join(' ')).not.toContain('SET retired_at')
 })
 
 test('validates the expected active key before changing any rotation state', async () => {
@@ -59,11 +59,11 @@ test('validates the expected active key before changing any rotation state', asy
   expect(different).toHaveBeenCalledTimes(2)
 
   const query = vi.fn<SqlExecutor['query']>().mockResolvedValueOnce([]).mockResolvedValueOnce([row])
-    .mockResolvedValueOnce([]).mockResolvedValueOnce([{ latest: 1 }]).mockResolvedValueOnce([])
+    .mockResolvedValueOnce([{ latest: 1 }]).mockResolvedValueOnce([]).mockResolvedValueOnce([])
   const rotated = await store.rotate({ query }, tenantId, 1)
   expect(rotated.version).toBe(2)
   expect(query.mock.calls[0]?.[0]).toContain('pg_advisory_xact_lock')
-  expect(query.mock.calls[2]?.[0]).toContain('SET retired_at')
+  expect(query.mock.calls[3]?.[0]).toContain('SET retired_at')
   expect(query.mock.calls[4]?.[1]).toEqual([tenantId, 2, expect.any(Uint8Array), 'master:v1'])
   rotated.key.fill(0)
 })

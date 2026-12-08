@@ -25,7 +25,7 @@ export interface WrappedResponseKey {
   readonly wrappedKey: Uint8Array
 }
 
-type DataKeyScope = v.infer<typeof keyScope>
+export type DataKeyScope = v.infer<typeof keyScope>
 type ResponseScope = v.infer<typeof responseScope>
 type DraftScope = v.infer<typeof draftScope>
 type ContactScope = v.infer<typeof verifiedContactScope>
@@ -36,7 +36,7 @@ function checkedScope<Scope>(schema: v.Schema<Scope, unknown, unknown>, input: u
   return parsed.data
 }
 
-function checkDataKey(input: Uint8Array): void {
+export function checkDataKey(input: Uint8Array): void {
   if (!(input instanceof Uint8Array) || input.length !== aesGcmKeySize) {
     throw new WfError('encryption.invalid_key', 'The response data key must contain 32 bytes')
   }
