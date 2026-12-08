@@ -2,6 +2,7 @@ import { v } from '@oxog/vld'
 import { appendAudit, newId, scimCredentialId, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
 import { requireActiveTenant } from '../tenancy/tenant-management.js'
+import { scimPageQuery, scimTotalCount } from './scim-page-query.js'
 import { scimUserId } from './scim-users.js'
 
 const scimGroupId = v.string().regex(/^scg_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -65,17 +66,30 @@ async function audit(tx: SqlExecutor, { tenantId, credentialId }: Scope, id: str
   })
 }
 
+const groupColumns = `g.id, g.display_name::text AS "displayName", g.external_id AS "externalId",
+  g.created_at AS "createdAt", g.updated_at AS "updatedAt",
+  ARRAY(SELECT m.directory_user_id FROM core.scim_group_members m
+    JOIN core.scim_users u ON u.tenant_id = m.tenant_id AND u.id = m.directory_user_id AND u.deleted_at IS NULL
+    WHERE m.tenant_id = g.tenant_id AND m.group_id = g.id AND m.removed_at IS NULL
+    ORDER BY m.directory_user_id) AS members`
+
 export async function readScimGroup(tx: SqlExecutor, tenantId: string, id: string) {
-  const [record] = await tx.query(`
-    SELECT g.id, g.display_name::text AS "displayName", g.external_id AS "externalId",
-      g.created_at AS "createdAt", g.updated_at AS "updatedAt",
-      ARRAY(SELECT m.directory_user_id FROM core.scim_group_members m
-        JOIN core.scim_users u ON u.tenant_id = m.tenant_id AND u.id = m.directory_user_id AND u.deleted_at IS NULL
-        WHERE m.tenant_id = g.tenant_id AND m.group_id = g.id AND m.removed_at IS NULL
-        ORDER BY m.directory_user_id) AS members
-    FROM core.scim_groups g WHERE g.tenant_id = $1 AND g.id = $2 AND g.deleted_at IS NULL
-  `, [tenantIdSchema.parse(tenantId), scimGroupId.parse(id)])
+  const [record] = await tx.query(`SELECT ${groupColumns} FROM core.scim_groups g
+    WHERE g.tenant_id = $1 AND g.id = $2 AND g.deleted_at IS NULL`, [tenantIdSchema.parse(tenantId), scimGroupId.parse(id)])
   return record ? group.parse(record) : null
+}
+
+export async function listScimGroups(tx: SqlExecutor, tenantId: string, input: v.infer<typeof scimPageQuery>) {
+  const { startIndex, count, filter } = scimPageQuery.parse(input)
+  await requireActiveTenant(tx, tenantIdSchema.parse(tenantId), false)
+  const match = "g.tenant_id = $1 AND g.deleted_at IS NULL AND ($2::text IS NULL OR lower(g.display_name::text) = $2)"
+  const [total] = await tx.query(`SELECT count(*)::text AS count FROM core.scim_groups g WHERE ${match}`, [tenantId, filter])
+  const totalResults = scimTotalCount.parse(total?.count)
+  const items = count > 0 && startIndex <= totalResults
+    ? v.array(group).parse(await tx.query(`SELECT ${groupColumns} FROM core.scim_groups g WHERE ${match}
+        ORDER BY g.id LIMIT $3 OFFSET $4`, [tenantId, filter, count, startIndex - 1]))
+    : []
+  return { items, totalResults, startIndex }
 }
 
 export async function addScimGroup(tx: SqlExecutor, principal: Scope, input: v.infer<typeof createInput>) {

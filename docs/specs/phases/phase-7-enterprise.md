@@ -382,6 +382,13 @@ core.legal_holds (
 - Dosyalar: sunucu dizin grup servisi ve PostgreSQL testi
 - Kabul kriterleri: Grup oluşturulur, adı güncellenir, üyeleri eklenir veya çıkarılır. Yabancı ya da kapanmış kullanıcı reddedilir. Kapanan grup eski üyeleri otomatik yeniden açmaz. Dizin kullanıcısı kapatılırsa ilgili grup bağları da kapanır.
 
+### P7-T03n — SCIM grup sayfası ve eklenti protokolünü hazırla
+- [x] Durum
+- Bağımlılık: P7-T03h, P7-T03k, P7-T03m
+- Referans: §2.1, 06 SDK, 07 API, ADR 0870
+- Dosyalar: grup sayfalaması, SCIM SDK ve eklenti testleri
+- Kabul kriterleri: Grup sayfası kuruluş ve ad filtresini korur. Eklenti grup girdisi ve PATCH'i doğrular. Çıktıda yalnız dizin kullanıcı kimliği ve kanonik SCIM bağlantısı bulunur.
+
 ### P7-T04 — `auth-passkey`
 - [x] Durum
 - Bağımlılık: Faz 6

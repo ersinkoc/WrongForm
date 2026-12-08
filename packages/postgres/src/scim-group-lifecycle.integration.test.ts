@@ -1,5 +1,5 @@
 import { issueScimCredential, newId, runCoreMigrations } from '@wrongform/kernel'
-import { addScimGroup, addScimUser, changeScimGroup, changeScimUser, readScimGroup } from '@wrongform/server'
+import { addScimGroup, addScimUser, changeScimGroup, changeScimUser, listScimGroups, readScimGroup } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -28,6 +28,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('changes directory grou
     expect(created).toMatchObject({ displayName: 'Operations', members: [first.id] })
     await expect(insertGroup('OPERATIONS', [])).rejects.toMatchObject({ code: 'conflict.scim_group_key' })
     const read = () => database.withTenant(tenantId, tx => readScimGroup(tx, tenantId, created.id))
+    const page = (filter: string | null = null, count = 200, startIndex = 1) =>
+      database.withTenant(tenantId, tx => listScimGroups(tx, tenantId, { filter, count, startIndex }))
+    expect(await page('OPERATIONS')).toEqual({ items: [created], totalResults: 1, startIndex: 1 })
+    expect(await page('Unknown')).toEqual({ items: [], totalResults: 0, startIndex: 1 })
+    expect(await page(null, 0)).toEqual({ items: [], totalResults: 1, startIndex: 1 })
+    expect(await page(null, 200, 2)).toEqual({ items: [], totalResults: 1, startIndex: 2 })
+
     const modify = (operation: 'add' | 'replace' | 'remove', ids: string[], displayName?: string) =>
       database.withTenant(tenantId, tx => changeScimGroup(tx, scope, created.id, {
         ...(displayName !== undefined && { displayName }), members: [{ operation, ids }],
@@ -45,6 +52,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('changes directory grou
     const close = () => database.withTenant(tenantId, tx => changeScimGroup(tx, scope, created.id, {}, true))
     expect(await close()).toEqual({ id: created.id, resource: null })
     expect(await read()).toBeNull()
+    expect(await page()).toEqual({ items: [], totalResults: 0, startIndex: 1 })
     expect(await close()).toBeNull()
     expect(await insertGroup('TEAM', [])).toMatchObject({ id: created.id, members: [] })
     expect(await modify('replace', [first.id])).toMatchObject({ resource: { members: [first.id] } })

@@ -1,14 +1,5 @@
-import type { ScimInput, ScimUserProtocol, ScimUserRecord } from '@wrongform/plugin-sdk'
-import { parseScimList, parseScimUser, parseScimUserPatch, scimList, ScimRequestError, scimUrns } from './protocol.js'
-
-function input<Value>(read: () => Value): ScimInput<Value> {
-  try {
-    return { ok: true, value: read() }
-  } catch (error) {
-    if (!(error instanceof ScimRequestError)) throw error
-    return { ok: false, type: error.scimType, detail: error.message }
-  }
-}
+import type { ScimUserProtocol, ScimUserRecord } from '@wrongform/plugin-sdk'
+import { parseScimList, parseScimUser, parseScimUserPatch, scimInput, scimList, scimUrns } from './protocol.js'
 
 function user(record: ScimUserRecord, base: string) {
   return {
@@ -23,12 +14,12 @@ function user(record: ScimUserRecord, base: string) {
 }
 
 export const scimUsers: ScimUserProtocol = {
-  readList: parameters => input(() => parseScimList(parameters, 'userName')),
-  readUser: body => input(() => {
+  readList: parameters => scimInput(() => parseScimList(parameters, 'userName')),
+  readUser: body => scimInput(() => {
     const { userName, displayName, externalId, active } = parseScimUser(body)
     return { userName, active, ...(displayName !== undefined && { displayName }), ...(externalId !== undefined && { externalId }) }
   }),
-  readPatch: body => input(() => parseScimUserPatch(body)),
+  readPatch: body => scimInput(() => parseScimUserPatch(body)),
   writeUser: user,
   writeList: ({ items, totalResults, startIndex }, base) => scimList(items.map(record => user(record, base)), totalResults, startIndex),
 }

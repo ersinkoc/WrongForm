@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 
-import type { ScimInputError, ScimUserChange } from '@wrongform/plugin-sdk'
+import type { ScimGroupChange, ScimInput, ScimInputError, ScimUserChange } from '@wrongform/plugin-sdk'
 
 export const scimUrns = {
   user: 'urn:ietf:params:scim:schemas:core:2.0:User',
@@ -17,6 +17,15 @@ export class ScimRequestError extends Error {
 
   toResponseBody() {
     return { schemas: [scimUrns.error], status: '400', scimType: this.scimType, detail: this.message }
+  }
+}
+
+export function scimInput<Value>(read: () => Value): ScimInput<Value> {
+  try {
+    return { ok: true, value: read() }
+  } catch (error) {
+    if (!(error instanceof ScimRequestError)) throw error
+    return { ok: false, type: error.scimType, detail: error.message }
   }
 }
 
@@ -119,13 +128,11 @@ export function parseScimUserPatch(input: unknown): readonly ScimUserChange[] {
   return validated(patchSchema, input).Operations.flatMap(userChange)
 }
 
-type GroupChange = { readonly field: 'displayName'; readonly value: string } |
-  { readonly field: 'members'; readonly operation: 'add' | 'replace' | 'remove'; readonly ids: readonly string[] }
 const memberIds = (items: readonly v.infer<typeof member>[]) => items.map(item => item.value)
 const groupChanges = v.strictObject({ displayName: display.exactOptional(), members: members.exactOptional() })
 const memberPath = /^members\[\s*value\s+eq\s+"(scu_[0-9A-HJKMNP-TV-Z]{26})"\s*\]$/iu
 
-function groupChange({ op, path, value }: PatchInput): GroupChange[] {
+function groupChange({ op, path, value }: PatchInput): ScimGroupChange[] {
   switch (path?.toLowerCase()) {
     case 'displayname':
       if (op === 'remove') throw new ScimRequestError('mutability', 'Group display name is required')
@@ -136,7 +143,7 @@ function groupChange({ op, path, value }: PatchInput): GroupChange[] {
     case undefined: {
       if (op === 'remove') throw new ScimRequestError('noTarget', 'A remove operation requires a path')
       const data = validated(groupChanges, value)
-      const changes: GroupChange[] = []
+      const changes: ScimGroupChange[] = []
       if (data.displayName !== undefined) changes.push({ field: 'displayName', value: data.displayName })
       if (data.members !== undefined) changes.push({ field: 'members', operation: op, ids: memberIds(data.members) })
       if (!changes.length) throw new ScimRequestError('invalidValue', 'Provide at least one group field')
@@ -152,6 +159,6 @@ function groupChange({ op, path, value }: PatchInput): GroupChange[] {
   }
 }
 
-export function parseScimGroupPatch(input: unknown): readonly GroupChange[] {
+export function parseScimGroupPatch(input: unknown): readonly ScimGroupChange[] {
   return validated(patchSchema, input).Operations.flatMap(groupChange)
 }

@@ -204,8 +204,36 @@ export interface ScimUserProtocol {
     base: string): Readonly<Record<string, unknown>>
 }
 
+export interface ScimGroupInput {
+  readonly displayName: string
+  readonly externalId?: string
+  readonly members: readonly string[]
+}
+
+export type ScimGroupChange = { readonly field: 'displayName'; readonly value: string }
+  | { readonly field: 'members'; readonly operation: 'add' | 'replace' | 'remove'; readonly ids: readonly string[] }
+
+export interface ScimGroupRecord {
+  readonly id: string
+  readonly displayName: string
+  readonly externalId: string | null
+  readonly members: readonly string[]
+  readonly createdAt: Date
+  readonly updatedAt: Date
+}
+
+export interface ScimGroupProtocol {
+  readList(parameters: URLSearchParams): ScimInput<ScimPageQuery>
+  readGroup(input: unknown): ScimInput<ScimGroupInput>
+  readPatch(input: unknown): ScimInput<readonly ScimGroupChange[]>
+  writeGroup(record: ScimGroupRecord, base: string): Readonly<Record<string, unknown>>
+  writeList(page: { readonly items: readonly ScimGroupRecord[]; readonly totalResults: number; readonly startIndex: number },
+    base: string): Readonly<Record<string, unknown>>
+}
+
 export interface ScimDiscovery {
   readonly users?: ScimUserProtocol
+  readonly groups?: ScimGroupProtocol
   read(options: {
     readonly base: string
     readonly collection: ScimDiscoveryCollection
