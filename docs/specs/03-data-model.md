@@ -728,6 +728,8 @@ ALTER TABLE core.form_versions ADD COLUMN script_lock jsonb NOT NULL DEFAULT '{}
 
 `core.dedicated_database_owner` ayrı veritabanında tek satırla `tenant_id` ve `target_ref` eşlemesini tutar. Paylaşılan veritabanında kayıt boş kalır. Sahiplik tablosu platform rolüne özeldir. Bkz. [ADR 0973](../adr/0973-dedicated-database-ownership.md).
 
+Özel veritabanı taşıma kataloğu canlı kuruluş içeriğini `tenant`, birincil kimlik ve yönetim tablolarını `primary`, bölümleme durumu ve geçici bölüm köklerini `maintenance` olarak sınıflandırır. `tenant` tablolarında metin `tenant_id`, zorunlu RLS ve `tenant_isolation` politikası aranır. Outbox gibi boş kapsamlı satırları da olan tablolarda kuruluş verisi ancak kesin kuruluş eşitliğiyle seçilebilir. Eklenti tabloları aynı kapsam şartlarına tabidir. Yabancı anahtarların birincildeki hedefleri ayrıca görünür. Bkz. [ADR 0976](../adr/0976-dedicated-tenant-move-inventory.md).
+
 Yeni form yayını, denetim sırasında kullanılan etkin kuruluş fonksiyonlarının `tenant.<ad>` → `{ id, version, sourceHash }` eşlemesini `script_lock` içinde saklar. Etkin sürüm daha sonra değişse de önceki yayının eşlemesi korunur. Kuruluş alan doğrulayıcısı aynı kilitte `tenant/<ad>` anahtarını kullanır. Kaynağın türü kimlik, sürüm, kuruluş ve özetle birlikte doğrulanır. Bkz. [ADR 0930](../adr/0930-published-tenant-validator-lock.md).
 
 `core.legal_holds` aynı kuruluşta mevcut form ya da gönderi için tek açık saklama kilidi tutar. Bırakma bilgisi aktör ve zamanı birlikte kaydeder. Serbest bırakılmış kayıtlar hedefin gelecekteki yaşam döngüsünden bağımsız geçmişte kalır. Bkz. [ADR 0900](../adr/0900-tenant-legal-hold-storage.md).

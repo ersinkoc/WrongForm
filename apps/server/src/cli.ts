@@ -683,6 +683,8 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
   for (const [command, description, handle] of [
     ['reserve', 'Reserve a prepared dedicated database for one tenant', reserveTenantDatabaseTarget],
     ['preflight', 'Check the destination before moving a tenant to a dedicated database', preflightTenantDatabaseMove],
+    ['inventory', 'Compare database table scopes and dependencies for a tenant move',
+      (...args: Parameters<typeof reserveTenantDatabaseTarget>) => preflightTenantDatabaseMove(...args, { inventory: true })],
   ] as const) {
     tenantDatabase.addCommand(command)
       .describe(description)

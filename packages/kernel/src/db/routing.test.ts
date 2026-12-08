@@ -30,6 +30,9 @@ function fixture(row: { db_target: unknown } | null = { db_target: 'dedicated:te
       }
       if (statement.includes('SELECT tenant_id, target_ref')) return owner ? [owner] : []
       if (statement.includes('FROM core.schema_migrations')) return database === 'primary' ? ledgers.primary : ledgers.dedicated
+      if (statement.includes('FROM pg_catalog.pg_class AS relation')) {
+        return [{ schema: 'core', name: 'forms', tenantPolicy: true, foreignKeys: [] }]
+      }
       if (statement.includes('pg_try_advisory_xact_lock')) return [{ matches: locked === database }]
       if (statement.includes('pg_advisory_xact_lock')) locked = database
       return []
@@ -143,6 +146,9 @@ test('requires a shared tenant and an exact destination reservation before compa
   await reserveTenantDatabaseTarget(primary, tenantId, 'tenant-a', targets, driver)
   await expect(preflight(newId('tnt'))).rejects.toMatchObject({ code: 'db.tenant_target_conflict' })
   await expect(preflight(tenantId)).resolves.toEqual({ tenantId, reference: 'tenant-a', migrations: 2 })
+  const inventory = [{ schema: 'core', name: 'forms', scope: 'tenant', foreignKeys: [] }]
+  await expect(preflightTenantDatabaseMove(primary, tenantId, 'tenant-a', targets, driver, { inventory: true }))
+    .resolves.toEqual({ tenantId, reference: 'tenant-a', migrations: 2, inventory: { source: inventory, target: inventory } })
   expect(record.db_target).toBe('shared')
   const unprepared = fixture({ db_target: 'shared' })
   await expect(preflightTenantDatabaseMove(unprepared.primary, tenantId, 'tenant-a', targets, unprepared.driver))

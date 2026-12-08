@@ -1750,6 +1750,15 @@ Fiziksel replika provası `bash deploy/smoke-read-replica.sh` ile iki geçici Po
 
 Derlenmiş CLI ayrılmamış hedefi ve tek tarafta bulunan eklenti migration'ını reddetti. İki PostgreSQL kaydı eşleştiğinde denetim geçti ve kuruluşun kaynak hedefi `shared` kaldı.
 
+### P7-T13g — Çevrimdışı taşımanın tablo kapsamını doğrula
+- [x] Durum
+- Bağımlılık: P7-T13f
+- Referans: §2.7, 03 §2 ve §9.1, ADR 0976
+- Dosyalar: çekirdek taşıma kataloğu, kurulum CLI'ı ve PostgreSQL sınaması
+- Kabul kriterleri: Kaynak ve hedef katalogları kuruluş verisi, birincil kayıtlar ve bakım tablolarını ayırır. Bölümlerde yalnız mantıksal kökler görünür. Kuruluş verisi satır kapsamı ve zorunlu RLS ile doğrulanır. Bilinmeyen çekirdek tablo, kapsamı belirsiz eklenti tablosu veya farklı taşıma ilişkisi çalışmayı durdurur. Komut satır içeriği okumaz.
+
+Derlenmiş CLI iki PostgreSQL veritabanında farklı eklenti tablo kapsamını reddetti. Eşleşen bölüm kökleriyle envanter geçti. Kaynağa özgü alt bölüm ve içindeki sınama değeri çıktı dışında kaldı.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

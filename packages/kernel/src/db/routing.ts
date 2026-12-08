@@ -4,6 +4,7 @@ import type { WrongformConfig } from '../config/schema.js'
 import { WfError } from '../errors.js'
 import { createDatabasePools } from './pools.js'
 import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor } from './pools.js'
+import { compareTenantMoveInventories, readTenantMoveInventory } from './tenant-move-inventory.js'
 import { tenantIdSchema } from './tenant.js'
 
 export const databaseTargetRefSchema = v.string().regex(/^[a-z][a-z0-9-]{0,62}$/u)
@@ -105,30 +106,35 @@ export async function reserveTenantDatabaseTarget(primary: DatabasePools, tenant
 }
 
 export async function preflightTenantDatabaseMove(primary: DatabasePools, tenantId: string, reference: string,
-  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
+  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver, options?: { readonly inventory: true }) {
   if (!tenantIdSchema.safeParse(tenantId).success) throw new WfError('validation.tenant_id', 'Invalid tenant ID')
-  const sourceLedger = await primary.withPlatform('tenancy', async source => {
-    await source.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
-    const [tenant] = await source.query("SELECT db_target FROM core.tenants WHERE id = $1 AND status <> 'deleted'", [tenantId])
+  const source = await primary.withPlatform('tenancy', async sql => {
+    await sql.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+    const [tenant] = await sql.query("SELECT db_target FROM core.tenants WHERE id = $1 AND status <> 'deleted'", [tenantId])
     if (!tenant) throw new WfError('tenant.not_found', 'The tenant was not found')
     if (tenant.db_target !== 'shared') {
       throw new WfError('db.tenant_target_conflict', 'Only a tenant on shared storage can be moved to a dedicated target')
     }
-    return readMigrationLedger(source)
+    return { ledger: await readMigrationLedger(sql), inventory: options && await readTenantMoveInventory(sql) }
   })
   return withDedicatedDatabaseTarget(primary, reference, targets, driver, async (_installation, database) => {
-    const targetLedger = await database.withPlatform('tenancy', async target => {
-      await target.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
-      await requireDedicatedDatabaseOwnerTable(target)
-      await requireDedicatedDatabaseOwner(target, tenantId, reference)
-      return readMigrationLedger(target)
+    const target = await database.withPlatform('tenancy', async sql => {
+      await sql.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+      await requireDedicatedDatabaseOwnerTable(sql)
+      await requireDedicatedDatabaseOwner(sql, tenantId, reference)
+      return { ledger: await readMigrationLedger(sql), inventory: options && await readTenantMoveInventory(sql) }
     })
-    const sourceMigrations = new Map(sourceLedger.map(({ owner, name, checksum }) => [`${owner}/${name}`, checksum]))
-    if (sourceLedger.length !== targetLedger.length ||
-        targetLedger.some(({ owner, name, checksum }) => sourceMigrations.get(`${owner}/${name}`) !== checksum)) {
+    const sourceMigrations = new Map(source.ledger.map(({ owner, name, checksum }) => [`${owner}/${name}`, checksum]))
+    if (source.ledger.length !== target.ledger.length ||
+        target.ledger.some(({ owner, name, checksum }) => sourceMigrations.get(`${owner}/${name}`) !== checksum)) {
       throw new WfError('db.tenant_target_migrations_mismatch', 'The source and target migration ledgers must match')
     }
-    return { tenantId, reference, migrations: sourceLedger.length }
+    const report = { tenantId, reference, migrations: source.ledger.length }
+    if (source.inventory && target.inventory) {
+      compareTenantMoveInventories(source.inventory, target.inventory)
+      return { ...report, inventory: { source: source.inventory, target: target.inventory } }
+    }
+    return report
   })
 }
 

@@ -188,8 +188,39 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       expect(ready.code, ready.stderr).toBe(0)
       expect(JSON.parse(ready.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a', migrations: ledger?.count })
       expect(await installer.query('SELECT db_target FROM core.tenants WHERE id = $1', [winner])).toEqual([{ db_target: 'shared' }])
+
+      const createPartitionedFixture = `
+        CREATE TABLE plugin_antiabuse.move_fixture (tenant_id text NOT NULL, content text) PARTITION BY LIST (tenant_id);
+        ALTER TABLE plugin_antiabuse.move_fixture ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE plugin_antiabuse.move_fixture FORCE ROW LEVEL SECURITY;
+        CREATE POLICY tenant_isolation ON plugin_antiabuse.move_fixture
+          USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), ''));
+      `
+      await installer.query(createPartitionedFixture)
+      const drift = await targetCommand('inventory', winner, 'tenant-a')
+      expect(drift.code).not.toBe(0)
+      expect(drift.stderr).toContain('db.tenant_move_inventory_mismatch')
+      await dedicatedInstaller.query(createPartitionedFixture)
+      await installer.query('CREATE TABLE plugin_antiabuse.move_fixture_default PARTITION OF plugin_antiabuse.move_fixture DEFAULT')
+      await installer.query('INSERT INTO plugin_antiabuse.move_fixture VALUES ($1, $2)', [winner, 'inventory-row-must-stay-private'])
+      const inventory = await targetCommand('inventory', winner, 'tenant-a')
+      expect(inventory.code, inventory.stderr).toBe(0)
+      expect(inventory.stdout).not.toContain('inventory-row-must-stay-private')
+      expect(inventory.stdout).not.toContain('move_fixture_default')
+      const expectedInventory = expect.arrayContaining([
+        { schema: 'core', name: 'users', scope: 'primary', foreignKeys: [] },
+        { schema: 'core', name: 'memberships', scope: 'primary', foreignKeys: ['core.roles', 'core.users'] },
+        { schema: 'core', name: 'forms', scope: 'tenant', foreignKeys: ['core.themes', 'core.workspaces'] },
+        { schema: 'core', name: 'outbox', scope: 'tenant', foreignKeys: [] },
+        { schema: 'core', name: 'submission_partition_state', scope: 'maintenance', foreignKeys: [] },
+        { schema: 'plugin_antiabuse', name: 'kv', scope: 'tenant', foreignKeys: [] },
+        { schema: 'plugin_antiabuse', name: 'move_fixture', scope: 'tenant', foreignKeys: [] },
+      ])
+      expect(JSON.parse(inventory.stdout)).toMatchObject({
+        tenantId: winner, reference: 'tenant-a', inventory: { source: expectedInventory, target: expectedInventory },
+      })
     } finally { await primary.close() }
   } finally {
     await Promise.all([installer.close(), dedicatedInstaller.close(), rm(directory, { recursive: true, force: true })])
   }
-}, 35_000)
+}, 45_000)
