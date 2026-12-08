@@ -135,6 +135,8 @@ OIDC oturumunda `primary_method = 'oidc'`, `active_tenant_id` ve sağlayıcı ka
 
 SAML sağlayıcısının kaydı etkin imza sertifikalarını, HTTPS giriş adresini ve rol eşleme ayarlarını saklar. Kuruluş giriş durumu yalnız RelayState ve tarayıcı kanıtının özetlerini, istek kimliğini, sağlayıcı revizyonunu ve güvenli dönüş yolunu içerir. Süresi dolan veya daha önce tüketilen durum oturum açamaz. Bkz. [ADR 0842](../adr/0842-saml-login-state.md).
 
+Sağlayıcının `portal_login_enabled` alanı varsayılan kapalıdır. `core.saml_portal_approvals` kuruluş ve sağlayıcı kapsamında imzalı assertion, onay kanıtı ve tarayıcı bağının yalnız özetlerini, sağlayıcı revizyonunu ve en çok beş dakikalık onay zaman aralığını saklar. Şifreli kimlik taslağı tarayıcının `HttpOnly` çerezine bağlanır. Onay tablosu kimlik veya claim değeri taşımaz. Sağlayıcı aynı assertion özetini ikinci kez kaydedemez. Bkz. [ADR 0850](../adr/0850-saml-identity-provider-initiated-login.md).
+
 SAML oturumunda `primary_method = 'saml'`, kuruluş, sağlayıcı kaydı ve sağlayıcı revizyonu birlikte bulunur. Oturum kapsamı OIDC ile aynı kuruluş ve etkin üyelik sınırlarını kullanır. Sağlayıcı sürümü veya etkinliği değiştiğinde oturum doğrulaması başarısız olur. Bkz. [ADR 0843](../adr/0843-tenant-bound-saml-sessions.md).
 
 SCIM kullanıcı kaydındaki `directory_manages_role` etkin dizin üyeliğinin rolünü kimin belirlediğini saklar. Eski özel rol atamaları yönetim sahipliğinde kalır. Normal üye yönetiminde farklı rol seçimi dizin atamasını kapatır. Bkz. [ADR 0875](../adr/0875-scim-membership-role-sync.md).

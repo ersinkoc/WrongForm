@@ -284,6 +284,27 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Referans: §2.1, ADR 0850
 - Kabul kriterleri: Yalnız etkin sağlayıcı ve açık ayar için, geçerli imzalı kısa ömürlü yanıt bir kez giriş onayına çevrilir. Tarayıcıda hesap ve kuruluş gösterilir. Onaydan önce üyelik ve oturum değişmez. Onay aynı tarayıcıda bir kez kullanılır; MFA politikası uygulanır.
 
+### P7-T02ia — SAML portal ayarını ve tek kullanımlık onay kaydını sakla
+- [ ] Durum
+- Bağımlılık: P7-T02d, P7-T02e
+- Referans: §2.1, 03 kimlik modeli, ADR 0850
+- Dosyalar: çekirdek migration, PostgreSQL bütünleşme testi
+- Kabul kriterleri: Eski ve yeni bağlantı portal başlangıcına kapalıdır. Onay kaydı kuruluş ve sağlayıcı kapsamındadır. Aynı imzalı assertion özeti sağlayıcıya bir kez eklenir ve kayıtta claim değeri bulunmaz.
+
+### P7-T02ib — SAML portal yanıtını protokol eklentisinde doğrula
+- [ ] Durum
+- Bağımlılık: P7-T02a
+- Referans: §2.1, ADR 0850
+- Dosyalar: SAML sağlayıcı sözleşmesi, protokol eklentisi, imzalı yanıt testleri
+- Kabul kriterleri: Yalnız istemcinin başlatmadığı, doğru portal alıcısına ait, çift imzalı, kısa ömürlü ve geçerli kitleye sahip yanıt doğrulanır. Mevcut SP doğrulaması aynı istek kimliğini gerektirir.
+
+### P7-T02ic — SAML portal taslağını aynı tarayıcıda onayla
+- [ ] Durum
+- Bağımlılık: P7-T02ia, P7-T02ib
+- Referans: §2.1, 07 API, ADR 0850
+- Dosyalar: portal uçları, kuruluş SAML ayarları, giriş onayı ve Chromium/PostgreSQL testleri
+- Kabul kriterleri: Varsayılan kapalı, sağlayıcı başına etkinleştirme ve tek tarayıcı onayı çalışır. Onaydan önce kullanıcı, üyelik ve oturum değişmez. Sağlayıcı ayarı ve ağ, alan, rol ve MFA politikası oturum açılırken doğrulanır.
+
 ### P7-T03 — `auth-scim`
 - [x] Durum
 - Bağımlılık: P7-T01
