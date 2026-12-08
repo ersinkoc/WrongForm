@@ -134,7 +134,7 @@ jobs:
   deployment:
     name: Docker Compose deployment
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       WRONGFORM_IMAGE: wrongform:ci-deployment
     steps:
@@ -142,7 +142,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
-      - run: pnpm exec playwright install --with-deps chromium
+      - name: Install Chromium and check runner libraries
+        run: |
+          pnpm exec playwright install chromium
+          if ! node --input-type=module -e 'import { chromium } from "@playwright/test"; await (await chromium.launch()).close()'; then
+            pnpm exec playwright install-deps chromium
+            node --input-type=module -e 'import { chromium } from "@playwright/test"; await (await chromium.launch()).close()'
+          fi
       - run: deploy/smoke.sh --browser
       - run: deploy/smoke.sh --browser-smtp
       - run: pnpm exec turbo run build --filter=@wrongform/sdk

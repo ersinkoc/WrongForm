@@ -1568,6 +1568,7 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Temiz makinede `docker compose up` → sihirbaz → giriş 5 dakikadan kısa sürede.
 - Yerel doğrulama: `22e79dc` arşivinde altı npm sürümüne geçici yayın yaşı istisnasıyla temiz Compose kurulumlarında ilk tarayıcı girişi SMTP atlandığında 52, Mailpit kullanıldığında 20 saniye sürdü. Her iki kurulumda yeniden başlatma sonrası giriş geçti. Paketlenmiş CLI ile ilk yönetici oluşturma ve yeniden başlatma provası 26 saniyede geçti.
 - Varsayılan doğrulama: `d469de5` temiz arşivinde `pnpm install --frozen-lockfile` 445 kilit girdisini doğruladı. Temiz Compose kurulumunda ilk Chromium girişi SMTP atlandığında 44, Mailpit kullanıldığında 17 saniye sürdü. Her iki prova yeniden başlatma sonrası girişi tamamladı.
+- GitHub dağıtım işi Playwright Chromium'u kurup önce çalıştırmayı dener. GitHub imajındaki sistem kitaplıkları yetmezse Playwright'ın sistem bağımlılıklarını kurar. İş zaman sınırı bu ağ adımını, iki temiz Compose kurulumunu ve 10 teslimat provasını kapsar. Temiz kurulumdan ilk girişe kadar olan beş dakikalık kabul ölçümü uygulanır.
 
 ### P1-T25a — Node ve tarayıcılarda izomorfik doğrulama
 - [x] Durum
