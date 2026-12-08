@@ -23,7 +23,7 @@ export default defineConfig({
       '/files/': apiOrigin,
       '/_plugins/': apiOrigin,
       '/_modules/': apiOrigin,
-      '^/admin/__editor-document/forms(?:/frm_[0-9A-HJKMNP-TV-Z]{26}/(?:builder(?:/preview)?|documents))?/?$': {
+      '^/admin/__editor-document/forms(?:/frm_[0-9A-HJKMNP-TV-Z]{26}/(?:builder(?:/preview)?|documents|submissions/sub_[0-9A-HJKMNP-TV-Z]{26}/edit))?/?$': {
         target: apiOrigin, rewrite: path => path.replace('/__editor-document', ''),
       },
     },

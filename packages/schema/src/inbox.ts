@@ -266,7 +266,7 @@ const submissionEditContextFields = {
   plugins: v.array(submissionEditPluginSchema),
 }
 export const submissionEditContextSchema = v.strictObject({
-  ...submissionEditContextFields,
+  ...submissionEditContextFields, usesTenantScripts: v.literal(true).exactOptional(),
   correction: v.strictObject({ verifiedRecipient: v.boolean(), fields: v.array(v.strictObject({ key: dataKeySchema, label: textSchema })) }).exactOptional(),
 })
 export type SubmissionEditContext = v.infer<typeof submissionEditContextSchema>

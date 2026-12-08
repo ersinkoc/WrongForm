@@ -33,8 +33,8 @@ import { legalHoldDetail, legalHoldPage, legalHoldSummary } from './legal-holds.
 import type { CreateLegalHold, LegalHold, LegalHoldDetail, LegalHoldPage, LegalHoldStatus } from './legal-holds.js'
 export { legalHoldSubjectId } from './legal-holds.js'
 export type { CreateLegalHold, LegalHold, LegalHoldDetail, LegalHoldPage, LegalHoldStatus, LegalHoldSubject } from './legal-holds.js'
-import { draftPreviewFunctionsSchema, tenantRetentionPolicy, tenantSessionIdlePolicy, tenantSessionPolicy } from './schemas.js'
-import type { DraftPreviewFunctions, TenantRetentionPolicy, TenantSessionIdlePolicy, TenantSessionPolicy } from './schemas.js'
+import { draftPreviewFunctionsSchema, submissionEditFunctionsSchema, tenantRetentionPolicy, tenantSessionIdlePolicy, tenantSessionPolicy } from './schemas.js'
+import type { DraftPreviewFunctions, SubmissionEditFunctions, TenantRetentionPolicy, TenantSessionIdlePolicy, TenantSessionPolicy } from './schemas.js'
 export type { TenantRetentionPolicy, TenantSessionIdlePolicy, TenantSessionPolicy } from './schemas.js'
 import { tenantMfaPolicy, tenantMfaRoleOptions } from './tenant-mfa.js'
 import type { TenantMfaInput, TenantMfaPolicy } from './tenant-mfa.js'
@@ -605,11 +605,15 @@ function createTenantRetentionPolicyClient(send: ReturnType<typeof createWrongfo
   }
 }
 
-function createDraftPreviewClient(send: ReturnType<typeof createWrongformRequest>) {
+function createFormEditorClient(send: ReturnType<typeof createWrongformRequest>) {
   const formPath = (id: string) => '/forms/' + encodeURIComponent(id)
   return {
     draftPreviewFunctions: (formId: string, rev: number, signal?: AbortSignal): Promise<DraftPreviewFunctions> =>
       json(send(`${formPath(formId)}/draft/preview-functions?rev=${rev}`, 'GET', undefined, signal), draftPreviewFunctionsSchema),
+    submissionEditFunctions(formId: string, id: string, versionId: string, signal?: AbortSignal): Promise<SubmissionEditFunctions> {
+      const path = `${formPath(formId)}/submissions/${encodeURIComponent(id)}/edit-functions?version=${encodeURIComponent(versionId)}`
+      return json(send(path, 'GET', undefined, signal), submissionEditFunctionsSchema)
+    },
     async draftPrintPreview(formId: string, input: import('@wrongform/schema/inbox').DraftPrintPreviewInput, signal?: AbortSignal) {
       const { draftPrintPreviewResult } = await import('@wrongform/schema/inbox')
       return json(send(`${formPath(formId)}/draft/print-preview`, 'POST', input, signal), draftPrintPreviewResult)
@@ -1069,9 +1073,10 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
       return json(send(resource('/submissions', id) + '/ai/extraction?' + query, 'GET', undefined, signal,
         { headers: { 'If-Match': etag } }), submissionDocumentInsightSchema)
     },
-    async submissionEditContext(id: string, signal?: AbortSignal): Promise<Revision<SubmissionEditContext>> {
+    async submissionEditContext(id: string, signal?: AbortSignal, options?: { readonly scriptStatus?: true }): Promise<Revision<SubmissionEditContext>> {
       const { submissionEditContextSchema } = await import('@wrongform/schema/inbox')
-      return revision(send(resource('/submissions', id) + '/edit-context', 'GET', undefined, signal), submissionEditContextSchema)
+      const path = resource('/submissions', id) + '/edit-context' + (options?.scriptStatus ? '?scriptStatus=1' : '')
+      return revision(send(path, 'GET', undefined, signal), submissionEditContextSchema)
     },
     submissionEditOptions(id: string, input: {
       readonly path: readonly (string | number)[]
@@ -1355,9 +1360,9 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
   }
 }
 
-export type WrongformClient = ReturnType<typeof createManagementClient> & ReturnType<typeof createPasskeyClient> & ReturnType<typeof createOidcManagementClient> & ReturnType<typeof createSamlManagementClient> & ReturnType<typeof createScimManagementClient> & ReturnType<typeof createTenantSecuritySettingsClient> & ReturnType<typeof createTenantScriptClient> & ReturnType<typeof createLegalHoldClient> & ReturnType<typeof createDraftPreviewClient> & ReturnType<typeof createTenantRetentionPolicyClient>
+export type WrongformClient = ReturnType<typeof createManagementClient> & ReturnType<typeof createPasskeyClient> & ReturnType<typeof createOidcManagementClient> & ReturnType<typeof createSamlManagementClient> & ReturnType<typeof createScimManagementClient> & ReturnType<typeof createTenantSecuritySettingsClient> & ReturnType<typeof createTenantScriptClient> & ReturnType<typeof createLegalHoldClient> & ReturnType<typeof createFormEditorClient> & ReturnType<typeof createTenantRetentionPolicyClient>
 
 export function createWrongformClient(options: WrongformClientOptions = {}): WrongformClient {
   const send = createWrongformRequest(options)
-  return Object.assign(createManagementClient(options, send), createPasskeyClient(send), createOidcManagementClient(send), createSamlManagementClient(send), createScimManagementClient(send), createTenantSecuritySettingsClient(send), createTenantScriptClient(send), createLegalHoldClient(send), createDraftPreviewClient(send), createTenantRetentionPolicyClient(send))
+  return Object.assign(createManagementClient(options, send), createPasskeyClient(send), createOidcManagementClient(send), createSamlManagementClient(send), createScimManagementClient(send), createTenantSecuritySettingsClient(send), createTenantScriptClient(send), createLegalHoldClient(send), createFormEditorClient(send), createTenantRetentionPolicyClient(send))
 }

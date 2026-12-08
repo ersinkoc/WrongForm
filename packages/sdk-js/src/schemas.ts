@@ -13,6 +13,11 @@ export const draftPreviewFunctionsSchema = v.strictObject({
   rev: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER), scripts: v.array(runtimeScriptSourceSchema),
 })
 
+export const submissionEditFunctionsSchema = v.strictObject({
+  versionId: v.string().regex(/^fv_[0-9A-HJKMNP-TV-Z]{26}$/u), scripts: v.array(runtimeScriptSourceSchema),
+})
+export type SubmissionEditFunctions = v.infer<typeof submissionEditFunctionsSchema>
+
 export type DraftPreviewFunctions = v.infer<typeof draftPreviewFunctionsSchema>
 
 const strings = v.array(v.string())

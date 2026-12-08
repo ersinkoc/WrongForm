@@ -8,6 +8,9 @@ import type { ReactNode } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
+import { formResponseEditPath } from '../../router.js'
+import { registerAdminDocumentFunctions, ScriptDocumentChanged } from '../forms/admin-preview-scripts.js'
+import type { ScriptDocumentScope } from '../forms/admin-preview-scripts.js'
 import { loadSubmissionRuntime } from '../forms/builder-modules.js'
 
 const uploads: FormViewProps['uploads'] = { async upload() { throw new Error('Submitted attachments are read only') } }
@@ -23,20 +26,37 @@ export interface TaskResponseDecision {
 
 type EditorRuntime = Awaited<ReturnType<typeof loadSubmissionRuntime>>
 
-export function ResponseValues({ id, onSaved, review, task }: {
+export function ResponseValues({ id, onSaved, review, task, documentScope }: {
   readonly id: string; readonly onSaved: () => void; readonly review?: ExtractionReview; readonly task?: TaskResponseDecision
+  readonly documentScope?: Pick<ScriptDocumentScope, 'formId' | 'tenantId'>
 }) {
   const { t } = useMessages()
   const client = useApi()
+  const formId = documentScope?.formId
+  const tenantId = documentScope?.tenantId
   const read = useCallback(async (signal: AbortSignal) => {
-    const record = await client.submissionEditContext(id, signal)
-    return { record, runtime: await loadSubmissionRuntime(signal, record.value.plugins) }
-  }, [client, id])
+    const record = await client.submissionEditContext(id, signal, { scriptStatus: true })
+    const { usesTenantScripts, form } = record.value
+    if (formId && form.id !== formId) throw new WrongformApiError(404, 'submissions.not_found')
+    if (usesTenantScripts && (!formId || !tenantId)) return { kind: 'dedicated' as const, formId: form.id }
+    const runtime = await loadSubmissionRuntime(signal, record.value.plugins)
+    if (!usesTenantScripts || !formId || !tenantId) return { kind: 'ready' as const, record, runtime }
+    const { versionId, scripts } = await client.submissionEditFunctions(formId, id, form.versionId, signal)
+    if (versionId !== form.versionId || !scripts.length) throw new ScriptDocumentChanged()
+    const engineRegistry = await registerAdminDocumentFunctions(runtime.engineRegistry, scripts, { formId, tenantId, responseId: id }, signal)
+    return { kind: 'ready' as const, record, runtime: { ...runtime, engineRegistry } }
+  }, [client, id, formId, tenantId])
   const [resource, reload] = useResource(read)
   if (resource.kind === 'loading') return <div role="status" aria-label={t('app.loading')}><Skeleton className="h-28 rounded-2xl" /></div>
-  if (resource.kind === 'error') return <div className="grid justify-items-start gap-2">
-    <RequestError error={resource.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button>
-  </div>
+  if (resource.kind === 'error') {
+    const changed = resource.error instanceof ScriptDocumentChanged || (formId && resource.error instanceof WrongformApiError && resource.error.status === 409)
+    return <div className="grid justify-items-start gap-2">
+      {changed ? <p role="alert">{t('inbox.reloadResponseEditor')}</p> : <RequestError error={resource.error} />}
+      <Button variant="secondary" onClick={changed ? () => window.location.reload() : reload}>{t('app.retry')}</Button>
+    </div>
+  }
+  if (resource.value.kind === 'dedicated') return task ? <p role="status">{t('inbox.responseFieldsUnavailable')}</p>
+    : <a className="text-sm font-semibold" href={formResponseEditPath(resource.value.formId, id)}>{t('inbox.openResponseEditor')}</a>
   const { record, runtime } = resource.value
   return <PublishedEdit key={record.etag} id={id} record={record} runtime={runtime} onSaved={onSaved} onReload={reload} {...(review && { review })} {...(task && { task })} />
 }

@@ -101,9 +101,10 @@ export function createSubmissionEditContextRoute(kernel: Pick<WrongformKernel, '
   return {
     path: '/api/v1/submissions/{id}/edit-context', method: 'get', operationId: 'getSubmissionEditContext',
     summary: 'Load the original publication and its response editor context', authentication: 'required',
-    parameters: [{ in: 'path', name: 'id', required: true, schema: submissionIdSchema }],
+    parameters: [{ in: 'path', name: 'id', required: true, schema: submissionIdSchema },
+      { in: 'query', name: 'scriptStatus', schema: v.literal('1') }],
     responses: { 200: { description: 'Original publication and context', schema: submissionEditContextSchema, headers: etagHeader } },
-    async handler({ params }) {
+    async handler({ request, params }) {
       const id = submissionIdSchema.parse(params.id)
       const { record, current } = await withScope(async (tx, scope) => {
         const { formId, workspaceId, current } = await loadEditable(tx, scope, id, false)
@@ -113,7 +114,8 @@ export function createSubmissionEditContextRoute(kernel: Pick<WrongformKernel, '
       const body = await buildSubmissionEditContext(record, kernel)
       const fields = [...correctionFields(record)].map(([key, label]) => ({ key, label }))
       const correction = { verifiedRecipient: record.verifiedRecipient, fields }
-      return jsonResponse(submissionEditContextSchema.parse({ ...body, correction }), 200,
+      const usesTenantScripts = new URL(request.url).searchParams.get('scriptStatus') === '1' && record.respondent.scriptLock !== undefined
+      return jsonResponse(submissionEditContextSchema.parse({ ...body, correction, ...(usesTenantScripts && { usesTenantScripts: true }) }), 200,
         { 'Cache-Control': 'no-store', ETag: submissionTag(current) })
     },
   }

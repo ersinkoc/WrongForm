@@ -9,7 +9,7 @@ import { RequestError, useActiveTenantId, useApi, useResource } from '../../api.
 import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { formBuilderPath, formBuilderPreviewPattern, matchPath, useRoute } from '../../router.js'
-import { PreviewDocumentChanged, registerAdminPreviewFunctions } from './admin-preview-scripts.js'
+import { ScriptDocumentChanged, registerAdminDocumentFunctions } from './admin-preview-scripts.js'
 import { loadBuilderModules } from './builder-modules.js'
 import { EditorLoading } from './editor-loading.js'
 import { EditorRecovery, EditorStartupError, editorStep } from './editor-recovery.js'
@@ -30,9 +30,9 @@ async function loadPreview(client: ReturnType<typeof useApi>, id: string, tenant
   }
   const { schema, rev } = draft.data
   const result = await client.draftPreviewFunctions(id, rev, signal)
-  if (result.rev !== rev) throw new PreviewDocumentChanged()
+  if (result.rev !== rev) throw new ScriptDocumentChanged()
   signal.throwIfAborted()
-  const engineRegistry = await registerAdminPreviewFunctions(modules.engineRegistry, result.scripts, id, tenantId, signal)
+  const engineRegistry = await registerAdminDocumentFunctions(modules.engineRegistry, result.scripts, { formId: id, tenantId }, signal)
   return { schema, title: form.value.title, modules, engineRegistry }
 }
 
@@ -51,7 +51,7 @@ function PreviewRoute({ id, tenantId }: { readonly id: string; readonly tenantId
   if (state.kind === 'loading') return <EditorLoading formId={id} />
   if (state.kind === 'ready') return <PreviewForm id={id} preview={state.value} />
   const error = state.error
-  const changed = error instanceof PreviewDocumentChanged || (error instanceof WrongformApiError && error.status === 409)
+  const changed = error instanceof ScriptDocumentChanged || (error instanceof WrongformApiError && error.status === 409)
   if (!changed && !(error instanceof WrongformApiError)) return <EditorRecovery formId={id} error={error} />
   return <main className="mx-auto grid min-h-dvh max-w-lg content-center px-4 py-8">
     <Card className="grid gap-4">

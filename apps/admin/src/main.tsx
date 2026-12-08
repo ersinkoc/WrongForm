@@ -12,7 +12,7 @@ import { ApiProvider, hasPermission, RequestError, TenantScope, useApi, useResou
 import { AppShell, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
-import { accountSecurityPath, afterLogin, datasetsPath, domainsPath, formBuilderPattern, formBuilderPreviewPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formsPath, formWorkflowsPattern, homePath, Link, loginPath, matchPath, myTasksPath, navigate, platformHomePath, renewalSignIn, scriptsPath, setupPath, themesPath, useRoute, verificationSignIn, webhooksPath, workAccountTenant } from './router.js'
+import { accountSecurityPath, afterLogin, datasetsPath, domainsPath, formBuilderPattern, formBuilderPreviewPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formResponseEditPattern, formsPath, formWorkflowsPattern, homePath, Link, loginPath, matchPath, myTasksPath, navigate, platformHomePath, renewalSignIn, scriptsPath, setupPath, themesPath, useRoute, verificationSignIn, webhooksPath, workAccountTenant } from './router.js'
 import { PageHeading } from './page-heading.js'
 import { EditorLoading } from './pages/forms/editor-loading.js'
 import { EditorBoundary, editorStep } from './pages/forms/editor-recovery.js'
@@ -27,6 +27,7 @@ const FormWorkflows = lazy(() => import('./pages/forms/workflows/index.js'))
 const FormDocuments = lazy(() => import('./pages/forms/documents/designer.js'))
 const MyTasks = lazy(() => import('./pages/inbox/my-tasks.js'))
 const FormInbox = lazy(() => import('./pages/inbox/list.js'))
+const FormResponseEdit = lazy(() => import('./pages/inbox/response-editor.js'))
 const FormBuilder = lazy(() => editorStep('files', import('./pages/forms/builder.js')))
 const FormBuilderPreview = lazy(() => import('./pages/forms/builder-preview.js'))
 const Setup = lazy(() => import('./pages/setup/setup.js'))
@@ -68,6 +69,8 @@ const pages: readonly ProtectedPage[] = [
   { path: myTasksPath, label: 'workflows.myTasks', icon: CheckIcon, component: MyTasks, permission: 'submissions:read', allowWorkspace: true },
   { path: formsPath, label: 'navigation.forms', icon: FileIcon, component: FormList, permission: ['forms:read', 'forms:create'], allowWorkspace: true, activeFor: formDetailsPattern },
   { path: formDetailsPattern, label: 'navigation.forms', icon: FileIcon, component: FormDetails, permission: 'forms:read', allowWorkspace: true, navigation: false },
+  { path: formResponseEditPattern, label: 'inbox.editResponseValues', icon: FileIcon, component: FormResponseEdit,
+    permission: 'submissions:edit', allowWorkspace: true, navigation: false, fullscreen: true },
   { path: formInboxPattern, label: 'inbox.title', icon: FileIcon, component: FormInbox, permission: 'submissions:read', allowWorkspace: true, navigation: false },
   { path: formWorkflowsPattern, label: 'workflows.title', icon: FileIcon, component: FormWorkflows,
     permission: 'workflows:manage', allowWorkspace: true, navigation: false },

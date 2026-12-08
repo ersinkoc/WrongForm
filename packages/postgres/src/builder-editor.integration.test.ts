@@ -3389,6 +3389,54 @@ async function checkFullPreview(page: Page, pool: DatabasePool, origin: string, 
   expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1 AND form_id = $2', [tenantId, formId])).toEqual([])
 }
 
+async function checkScriptedResponseEditor(page: Page, pool: DatabasePool, origin: string, tenantId: string, formId: string, mode: 'production' | 'vite') {
+  const id = newId('sub')
+  const version = newId('fv')
+  const newer = newId('fv')
+  const script = newId('tsc')
+  const source = 'export default () => true'
+  const hashes = [source, 'export default () => false'].map(value => createHash('sha256').update(value).digest('hex'))
+  await pool.query(`INSERT INTO core.tenant_scripts (id, tenant_id, kind, name, created_by)
+    SELECT $3, tenant_id, 'function', 'answer_visible', created_by FROM core.forms WHERE tenant_id = $1 AND id = $2`, [tenantId, formId, script])
+  await pool.query(`INSERT INTO core.tenant_script_versions (tenant_id, script_id, version, source, source_hash, created_by)
+    SELECT tenant_id, id, 1, $3, $4, created_by FROM core.tenant_scripts WHERE tenant_id = $1 AND id = $2
+    UNION ALL SELECT tenant_id, id, 2, 'export default () => false', $5, created_by FROM core.tenant_scripts WHERE tenant_id = $1 AND id = $2`,
+  [tenantId, script, source, ...hashes])
+  await pool.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 2 WHERE tenant_id = $1 AND id = $2", [tenantId, script])
+  const blank = emptySchema('en')
+  const node = newId('nd')
+  const schema = { ...blank, pages: blank.pages.map(item => ({ ...item, children: [node] })), nodes: {
+    [node]: { id: node, kind: 'field', key: 'note', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 },
+      label: { en: 'Original answer' }, logic: { visible: 'tenant.answer_visible() == true' } },
+  } }
+  await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, script_lock, draft_rev, published_by)
+    VALUES ($3,$1,$2,1,$4,'first',$5,$6,0,'test'), ($7,$1,$2,2,$8,'second','{}','{}',0,'test')`,
+  [tenantId, formId, version, schema, { 'core-fields': fields.version }, { 'tenant.answer_visible': { id: script, version: 1, sourceHash: hashes[0] } }, newer, blank])
+  await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, newer])
+  await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, values, meta)
+    VALUES ($3,$1,$2,$4,1,'{"note":"Before"}','{}')`, [tenantId, formId, id, version])
+
+  const inbox = `/admin/forms/${formId}/submissions`
+  const back = `${origin}${inbox}?response=${id}`
+  await page.goto(back)
+  const drawer = page.getByRole('dialog', { name: 'Response 1', exact: true })
+  await drawer.getByRole('tab', { name: 'Edit response', exact: true }).click()
+  const link = drawer.getByRole('link', { name: 'Open response editor', exact: true })
+  await browserExpect(link).toHaveAttribute('href', `${inbox}/${id}/edit`)
+  const [document] = await Promise.all([page.waitForNavigation(), link.click()])
+  if (mode === 'production') expect(document?.headers()['content-security-policy']).toContain("'wasm-unsafe-eval'")
+  const answer = page.getByRole('textbox', { name: 'Original answer', exact: true })
+  await browserExpect(answer).toHaveValue('Before')
+  await answer.fill('After')
+  const changed = page.waitForResponse(result => new URL(result.url()).pathname === '/api/v1/submissions/' + id
+    && result.request().method() === 'PATCH')
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click()
+  expect((await changed).status()).toBe(200)
+  await page.waitForURL(back)
+  expect(await pool.query('SELECT values, form_version_id AS version FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, id]))
+    .toEqual([{ values: { note: 'After' }, version }])
+}
+
 const editorCases = [
   ['production', 'editor load recovery'],
   ['production', 'print layout'], ['production', 'print raster'],
@@ -3434,6 +3482,7 @@ const editorCases = [
   ['production', 'scan digitization'], ['vite', 'scan digitization'],
   ['production', 'docx digitization'], ['vite', 'docx digitization'],
   ['production', 'full preview'], ['vite', 'full preview'],
+  ['production', 'scripted response'], ['vite', 'scripted response'],
 ] as const
 
 const partition = process.env.WRONGFORM_DB_EDITOR_PARTITION
@@ -3501,6 +3550,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
         const permissions = ['forms:read', 'forms:edit', 'forms:publish', 'forms:comment']
         if (scenario === 'template gallery' || scenario === 'ai generation' || digitizes) permissions.push('forms:create')
         if (scenario === 'form sharing' || scenario === 'bulk sharing') permissions.push('links:manage')
+        if (scenario === 'scripted response') permissions.push('submissions:read', 'submissions:edit')
         await pool.query(`INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
           SELECT $3, tenant_id, workspace_id, 'role', $4, $5 FROM core.forms WHERE tenant_id = $1 AND id = $2`,
         [tenantId, formId, grantId, roleId, permissions])
@@ -3540,6 +3590,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           } catch (error) {
             const state = await page.locator('body').innerText({ timeout: 3000 })
             throw new Error([new URL(page.url()).pathname, state, ...errors, ...startupFailures].join('\n'), { cause: error })
+          }
+          if (scenario === 'scripted response') {
+            await checkScriptedResponseEditor(page, pool, origin, tenantId, formId, mode)
+            expect(errors).toEqual([])
+            return
           }
           if (scenario === 'full preview') {
             await checkFullPreview(page, pool, origin, tenantId, formId, mode)

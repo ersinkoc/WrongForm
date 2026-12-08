@@ -590,7 +590,7 @@ test.each([false, true])('previews authorized analysis with the current revision
   const editContext = vi.fn()
   const baseFile = { mime: 'application/pdf', size: 800 }
   const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
-    if (url === address + '/edit-context') {
+    if (url === address + '/edit-context?scriptStatus=1') {
       editContext()
       return Response.json({ code: 'plugin.unavailable' }, { status: 503 })
     }
