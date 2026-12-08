@@ -5,7 +5,7 @@ import { EventConsumers } from '@wrongform/kernel'
 import { expect, test, vi } from 'vitest'
 import { createHttpApp } from './http/app.js'
 import type { HttpRoute } from './http/route.js'
-import { runServer, startServer } from './main.js'
+import { runServer, runServerProcess, startServer } from './main.js'
 import type { RunningServer } from './main.js'
 
 function fixture(routes: readonly HttpRoute[] = []) {
@@ -204,6 +204,40 @@ test.each(['SIGINT', 'SIGTERM'] as const)('the process runner drains on %s and r
   }
   expect(process.listeners(signal)).toEqual(previous)
   expect(setup.order).toEqual(['jobs.start', 'events.start', 'events.stop', 'kernel.stop', 'infrastructure.close'])
+})
+
+test('SIGUSR2 closes reused HTTP connections without interrupting responses before SIGTERM', async () => {
+  const previous = process.listeners('SIGUSR2')
+  const previousStop = process.listeners('SIGTERM')
+  const ready = latch()
+  let server: RunningServer | undefined
+  const running = runServerProcess(signal => startServer({ mode: 'api', ...fixture() }, signal), started => {
+    server = started
+    ready.release()
+  })
+  try {
+    await ready.promise
+    const active = server ?? expect.unreachable('Expected the API listener')
+    const url = `${origin(active)}/healthz`
+    const before = await fetch(url)
+    expect(await before.json()).toEqual({ status: 'ok' })
+    expect(before.headers.get('connection')).toBe('keep-alive')
+
+    const drain = process.listeners('SIGUSR2').find(candidate => !previous.includes(candidate))
+    expect(drain).toBeDefined()
+    drain?.('SIGUSR2')
+    const during = await fetch(url)
+    expect(during.status).toBe(200)
+    expect(during.headers.get('connection')).toBe('close')
+    expect(await during.json()).toEqual({ status: 'ok' })
+    const next = await fetch(url)
+    expect(await next.json()).toEqual({ status: 'ok' })
+  } finally {
+    const stop = process.listeners('SIGTERM').find(candidate => !previousStop.includes(candidate))
+    stop?.('SIGTERM')
+    await running
+  }
+  expect(process.listeners('SIGUSR2')).toEqual(previous)
 })
 
 test('a signal during worker startup skips the remaining startup stages and still closes resources', async () => {

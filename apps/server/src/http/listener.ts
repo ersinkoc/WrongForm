@@ -16,10 +16,18 @@ export async function startHttpListener({ app, hostname, port, drainTimeoutMs = 
   if (!Number.isInteger(drainTimeoutMs) || drainTimeoutMs < 1 || drainTimeoutMs > 2_147_483_647) {
     throw new RangeError('HTTP drain timeout must be a positive timer duration')
   }
-  const server = createServer(getRequestListener(
+  let draining = false
+  const handleRequest = getRequestListener(
     (request, { incoming }) => app.fetch(request, incoming.socket.remoteAddress),
     { overrideGlobalObjects: false },
-  ))
+  )
+  const server = createServer((incoming, outgoing) => {
+    if (draining) {
+      outgoing.shouldKeepAlive = false
+      outgoing.setHeader('connection', 'close')
+    }
+    return handleRequest(incoming, outgoing)
+  })
   const stopRealtime = await realtime?.(server)
   try {
     server.listen(port, hostname)
@@ -38,6 +46,7 @@ export async function startHttpListener({ app, hostname, port, drainTimeoutMs = 
   }
   return {
     address,
+    beginDrain() { draining = true },
     async stop() {
       const timer = setTimeout(() => server.closeAllConnections(), drainTimeoutMs).unref()
       try {

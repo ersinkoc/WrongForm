@@ -11,6 +11,7 @@ storage:
 api:
   replicas: 2
   browserSetup: false
+  gracefulDrain: true
   resources:
     requests:
       cpu: 100m

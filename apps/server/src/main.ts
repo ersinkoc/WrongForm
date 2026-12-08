@@ -56,6 +56,7 @@ export type ServerOptions = {
 export interface RunningServer {
   readonly address: AddressInfo | null
   readonly tlsPermissionAddress?: AddressInfo
+  beginDrain?(): void
   stop(): Promise<void>
 }
 
@@ -153,7 +154,13 @@ export async function startServer(options: ServerOptions, signal?: AbortSignal):
     const listener = await startHttpListener(options.http)
     cleanup.push(listener.stop)
     signal?.throwIfAborted()
-    return { address: listener.address, stop, ...(tlsPermission && { tlsPermissionAddress: tlsPermission.address }) }
+    return {
+      address: listener.address, stop, ...(tlsPermission && { tlsPermissionAddress: tlsPermission.address }),
+      beginDrain() {
+        listener.beginDrain()
+        tlsPermission?.beginDrain()
+      },
+    }
   } catch (error) {
     try { await stop() } catch (cleanupError) {
       throw new AggregateError([error, cleanupError], 'Server startup and cleanup failed', { cause: cleanupError })
@@ -167,11 +174,19 @@ export async function runServerProcess(start: (signal: AbortSignal) => Promise<R
   const controller = new AbortController()
   const { signal } = controller
   const shutdown = () => controller.abort()
+  let server: RunningServer | undefined
+  let draining = false
+  const beginDrain = () => {
+    draining = true
+    server?.beginDrain?.()
+  }
   process.on('SIGINT', shutdown)
   process.on('SIGTERM', shutdown)
+  process.on('SIGUSR2', beginDrain)
   try {
-    const server = await start(signal)
+    server = await start(signal)
     try {
+      if (draining) server.beginDrain?.()
       if (!signal.aborted) onReady?.(server)
       if (!signal.aborted) await once(signal, 'abort')
     } finally {
@@ -182,6 +197,7 @@ export async function runServerProcess(start: (signal: AbortSignal) => Promise<R
   } finally {
     process.off('SIGINT', shutdown)
     process.off('SIGTERM', shutdown)
+    process.off('SIGUSR2', beginDrain)
   }
 }
 

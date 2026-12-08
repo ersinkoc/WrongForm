@@ -16,6 +16,8 @@ The API service listens on port 3000. Use the `wrongform-api` service for an ing
 
 The worker's readiness probe uses the Linux socket provided by current WrongForm images. Set `worker.readinessSocket=false` when running an earlier image that lacks the CLI option.
 
+Current API images close reused HTTP connections during the Helm pre-stop interval. Set `api.gracefulDrain=false` when running an earlier image that lacks the `SIGUSR2` handler.
+
 For filesystem storage, set `storage.existingClaim` to an existing claim and configure `/var/lib/wrongform-files` as the local storage root. The claim must support simultaneous access from the API and worker pods. Otherwise, configure a private object storage adapter in `config.json`.
 
 To enable the renderer, set `renderer.enabled`, `renderer.image` and `renderer.existingSecret`. The renderer Secret contains a `token` file used by the renderer and worker. Each namespace has a single `renderer` Service at the origin allowed by WrongForm. Use a Kubernetes network plugin that enforces NetworkPolicy for the renderer's worker-only ingress rules.

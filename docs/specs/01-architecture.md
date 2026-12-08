@@ -62,6 +62,8 @@ Kurulum binarisi `tooling/wrongform-cli` içinden sunucu komutlarını Postgres 
 
 Linux'ta `--mode worker --worker-readiness-socket <ad>` ile pod içinden erişilen isteğe bağlı hazırlık soketi açılır. Soket kuyruk ve işçi başlatması tamamlandıktan sonra dinler, kapanış başladığında kapanır. Bkz. [ADR 0966](../adr/0966-worker-local-readiness-socket.md).
 
+API süreci `SIGUSR2` sonrasında HTTP isteklerini yanıtlamayı sürdürür ve yeni yanıtların bağlantılarını kapatır. Helm yükseltmesi bu adımı normal `SIGTERM` kapanışından önce kullanır. Bkz. [ADR 0967](../adr/0967-http-connection-drain-before-rollout.md).
+
 Kurulum URL'si migration yetkisi taşıyan bağlantıdır. Çalışma zamanı `database.url` ve `database.platformUrl` üzerinden doğrudan `wrongform_app` ve `wrongform_platform` rolleriyle bağlanır. Açılış üç bağlantının aynı veritabanına ait olduğunu migration öncesi denetler. pg-boss ve outbox dinleyicisi platform rolünü kullanır. `wrongform.config.ts` ve `WRONGFORM_*` yükleme kuralları P1-T07g kapsamındadır.
 
 HTTP modlarında `--setup-key-file <yol>` tarayıcı kurulumunu etkinleştirir. Dosya 32 rastgele baytın dolgusuz kanonik Base64URL karşılığını içerir. Sunucu başlangıçta anahtarı okur ve bellekte özetini tutar. Compose bu dosyayı kurulum volume'unda `/var/lib/wrongform/setup-key` yolunda 0600 izinleriyle hazırlar. Operatör anahtarı kurulum ortamından alır. HTTP kurulumu çalışma zamanı platform rolünü ve CLI ile aynı transaction kilidini kullanır.

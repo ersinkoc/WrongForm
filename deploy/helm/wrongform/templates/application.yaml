@@ -82,6 +82,17 @@ spec:
           livenessProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 10
+          {{- if $settings.gracefulDrain }}
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - node
+                  - -e
+                  - |
+                    process.kill(1, 'SIGUSR2')
+                    setTimeout(() => {}, 8000)
+          {{- end }}
           {{- else if $settings.readinessSocket }}
           startupProbe:
             {{- include "wrongform.workerProbe" $ | nindent 12 }}
