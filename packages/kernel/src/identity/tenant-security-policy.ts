@@ -71,10 +71,12 @@ export function writeTenantSessionTtl(tx: SqlExecutor, scope: v.infer<typeof act
     throw new WfError('validation.tenant_policy_ttl', 'The organization session duration exceeds the installation limit')
   }
   return updatePolicy(tx, scope, expectedRevision, installation, current => {
-    const { sessionTtlInherited: _sessionTtlInherited, ...policy } = 'sessionTtlHours' in current ? current : defaultTenantSecurityPolicy(installation)
-    return requested === null || requested === installation
-      ? { ...policy, sessionTtlHours: installation, sessionTtlInherited: true }
-      : { ...policy, sessionTtlHours: requested }
+    const policy = { ...('sessionTtlHours' in current ? current : defaultTenantSecurityPolicy(installation)) }
+    if (requested === null || requested === installation) {
+      return { ...policy, sessionTtlHours: installation, sessionTtlInherited: true }
+    }
+    delete policy.sessionTtlInherited
+    return { ...policy, sessionTtlHours: requested }
   })
 }
 
