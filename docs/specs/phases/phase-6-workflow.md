@@ -205,7 +205,7 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 
 ### 2.6 Görevler ve atama
 
-- `AssigneeSpec` çözümü görev oluşturma anında yapılır; [ADR 0746](../../adr/0746-workflow-assignee-resolution.md) uygulanır ve `role` + `each` her aktif üyeye ayrı görev üretir; `expr`/`dataset` sonucu bir kullanıcının e-postasıyla eşleşirse kullanıcı görevi, eşleşmezse `email` görevi (dış onaycı).
+- `AssigneeSpec` çözümü görev oluşturma anında yapılır; [ADR 0746](../../adr/0746-workflow-assignee-resolution.md) uygulanır ve `role` + `each` her aktif üyeye ayrı görev üretir. İfade ve veri kümesi iç atamada etkin üyeyi seçer. Dış onay için adımda açıkça `email` alıcısı belirlenir.
 - `approval` için ilk karar kipi ilk kararı kullanır. Tüm kararlar kipinde her etkin görev onaylamalıdır; ilk red adımı bitirir. Nisap kipinde gereken sayıda onay beklenir ve bu sayı artık mümkün değilse adım reddedilir. Düzeltme isteği adımı kapatır. İptal edilmiş, süresi dolmuş veya eskale edilmiş görevler sayılmaz. Bkz. [ADR 0729](../../adr/0729-workflow-human-step-decisions.md).
 - Devretme: görev sahibi `allowDelegate` ise başka kullanıcıya devreder (olay kaydı); `workflows:manage` izni olan herkes yeniden atayabilir.
 - Görev kararında `editableKeys` doluysa `submissions:edit` izni olan etkin görev sahibi izin verilen alanları düzenleyebilir. Özgün yayındaki kilitler ve güncel yanıt revizyonu doğrulanır. Yanıt düzenlemesi ve karar aynı işlemde kaydedilir. Bkz. [ADR 0759](../../adr/0759-workflow-task-response-values.md).
@@ -340,12 +340,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Doğrulama: 15 bileşen kaydı, klavye ile birleşme kipi ve adla paralel dal seçimi Chromium’da geçti.
 
 ### P6-T03 — Sunucu çalışma zamanı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P6-T02
 - Referans: §2.5, `03 §9`
 - Dosyalar: `apps/server/src/services/workflow/{triggers,runtime,effects,advance-job,failures}.ts`, migration (workflows, workflow_versions, workflow_runs, workflow_tasks, workflow_waits, submissions.tracking_token_hash)
 - İş: tetikleme, advance işi, efekt uygulama, dış çağrılı adımların iş bölünmesi, hata ve retry, adımdan yeniden deneme.
 - Kabul kriterleri: Aynı run için eş zamanlı iki advance işi veri bozmaz (kilit testi); süreç ortasında çökme sonrası run kaldığı yerden devam eder (worker öldürme testi).
+- Doğrulama: İşçi çökme ve eşzamanlı girdi testleri gerçek PostgreSQL ile geçti. Belge, kayıtlı webhook, sınıflandırma ve bildirim işçileri ayrı bütünleşme testlerinden geçti.
 
 ### P6-T03a — Akış tablolarını ve kalıcı girdi kuyruğunu ekle
 - [x] Durum
@@ -474,12 +475,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Kabul kriterleri: Yalnız etkin ve uygun üyenin açık e-posta kanalı işi alır. İş kabulü ve adım sonucu atomiktir. İşçi güncel kapsamı doğrular. E-posta giriş gerektiren bağlantı taşır.
 
 ### P6-T04 — Görevler ve atama
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P6-T03
 - Referans: §2.6
 - Dosyalar: `apps/server/src/services/workflow/{assignees,tasks,decisions,delegation}.ts`
 - İş: atama çözümü (6 tür), karar modları, düzenlenebilir alanlar, devretme ve yeniden atama.
 - Kabul kriterleri: `quorum: 2` / `all` / `any` senaryoları; dataset'ten yönetici bulma senaryosu.
+- Doğrulama: Nisap, tümü, ilk karar ve veri kümesi üye çözümü gerçek PostgreSQL işçisiyle geçti. Dış e-posta onayı ve doğrulanmış yanıt sahibi incelemesi kendi senaryolarında doğrulandı.
 
 ### P6-T04a — Atama hedefini kuruluş ve çalışma alanında çöz
 - [x] Durum
@@ -524,12 +526,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Kabul kriterleri: Yayımlanmış onay veya görev, ifadeden ya da etkin veri kümesi satırından uygun üyeyi bulur. Kayıt üye kimliğiyle saklanır. Üye olmayan veya çalışma alanına erişemeyen hedefle görev açılamaz ve güvenli hata kaydı oluşur.
 
 ### P6-T05 — SLA, hatırlatma, eskalasyon
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P6-T04
 - Referans: §2.7
 - Dosyalar: `apps/server/src/services/workflow/sla.ts`, `packages/kernel/src/clock.ts`
 - İş: due hesaplama (iş saatleri ve tatiller), SLA işi, eskalasyon modları, sahte saat.
 - Kabul kriterleri: Cuma 17:30'da 8 iş saatlik SLA, Pazartesi doğru saatte dolar (saat dilimi ve tatil testleri).
+- Doğrulama: İş takvimi testi, Tallinn saatinde Cuma 17.30 başlangıcının Pazartesi 16.30 sonucunu ve Pazartesi tatilde Salı 16.30 sonucunu doğruladı. Gerçek işçi son süre ve hatırlatma senaryolarını geçti.
 
 ### P6-T05a — Görev son zamanını işlet
 - [x] Durum
@@ -660,12 +663,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Kabul kriterleri: Etkin özet, aynı kuruluş ve üyeye aynı UTC günü için tek e-posta verir. Kapanan görevler ve erişilemeyen kaynaklar özetten çıkarılır. E-posta kapatılırsa teslim atlanır. Zil anında güncellenir.
 
 ### P6-T08 — Görev kutusu
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P6-T04
 - Referans: `07 §4.9`
 - Dosyalar: `apps/admin/src/pages/tasks/*`
 - İş: "Görevlerim" listesi (filtre: durum, form, süre), görev detayı (submission görünümü + karar formu + düzenlenebilir alanlar), izin verilen adımlarda toplu onay.
 - Kabul kriterleri: Klavyeyle 20 görev ardışık karara bağlanabilir (kısayollar).
+- Doğrulama: Chromium 20 klavye kararını ve hata sonrası odağı doğruladı. PostgreSQL filtre ve atomik toplu onay senaryolarını geçti.
 
 ### P6-T08a — Görevleri kuruluş gezinmesinde birleştir
 - [x] Durum
@@ -782,12 +786,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Kabul kriterleri: Yönetici elle veya aynı forma ait örnek yanıttan simülasyon başlatır. İnsan adımı için bekletme veya otomatik onay seçer. Saati ileri alıp adım zamanlarını ve örnek efektleri görür. Simülasyonda çalışan iş veya gönderim oluşmaz.
 
 ### P6-T11 — Takip sayfası
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P6-T03
 - Referans: §2.10
 - Dosyalar: `apps/runtime/src/tracking/*`, `apps/server/src/services/workflow/tracking.ts`
 - İş: token üretimi, sayfa, `showSteps` davranışları, düzeltme linki.
 - Kabul kriterleri: `public: false` adımlar ve onaycı adları sayfada görünmez.
+- Doğrulama: Gönderim makbuzu, e-posta bağlantısı, görünür adımlar ve özel düzeltme yönlendirmesi bütünleşme ve tarayıcı testlerinde geçti.
 
 ### P6-T11a — Yanıt sahibine kapsamlı takip bağlantısı ver
 - [x] Durum
@@ -818,12 +823,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Kabul kriterleri: Yalnız açık ve yayınında görünür izinli inceleme görevi olan yanıt, e-postadaki bağlantıya yönlendirir. Onaycı, alıcı, not ve düzenleme anahtarı takip sonucuna eklenmez. Görev tamamlanınca veya iptal edilince yönlendirme kaldırılır.
 
 ### P6-T12 — Inbox entegrasyonu
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P6-T03
 - Referans: `phase-3 §2.7`
 - Dosyalar: `apps/admin/src/pages/inbox/workflow-tab.tsx`
 - İş: submission detayında run zaman çizelgesi, aktif görevler, iptal, elle başlatma, adımdan yeniden deneme; inbox filtrelerine "akış durumu" ve "bekleyen adım".
 - Kabul kriterleri: Filtre "Bekleyen adım = Müdür onayı" doğru sonuç verir.
+- Doğrulama: Paketlenmiş Chromium senaryosu bekleyen adım filtresini doğruladı. Çalıştırma zaman çizelgesi, iptal ve yeniden deneme için kapsam testleri geçti.
 
 ### P6-T12a — Yanıtta çalıştırma zaman çizelgesini göster
 - [x] Durum
