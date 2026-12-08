@@ -1242,6 +1242,20 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: sunucu gönderim ve düzenleme motoru, sabit katkı yükleyicisi ve PostgreSQL testi
 - Kabul kriterleri: Sunucu yeni ve düzenlenen yanıtı özgün yayındaki kuruluş doğrulayıcısıyla denetler. Etkin sürüm değişse bile eski yayın aynı sonucu alır. Uygun olmayan değer kaydedilmez. Katkı yoksa ya da çalışmazsa yanıt değeri veya kaynak hata çıktısına girmez.
 
+### P7-T10u — Katılımcı tarayıcısında sabit kuruluş doğrulayıcısını çalıştır
+- [ ] Durum
+- Bağımlılık: P7-T10k, P7-T10n, P7-T10t
+- Referans: §2.6, 07 API, ADR 0909, ADR 0929 ve ADR 0930
+- Dosyalar: katılımcı oturum ve düzenleme JSON'u, SDK, runtime kaydı ve Chromium testleri
+- Kabul kriterleri: Yalnız yetkili form oturumunun veya düzenleme bağlantısının özgün yayındaki sabit doğrulayıcıları taşınır. Tarayıcı sonucu sunucuyla aynıdır. İlk HTML kaynak taşımaz. Betiksiz form veya başka kuruluşa ait kaynak için WASM izni açılmaz.
+
+### P7-T10v — Yönetim önizlemesinde kuruluş doğrulayıcısını çalıştır
+- [ ] Durum
+- Bağımlılık: P7-T10pd, P7-T10u
+- Referans: §2.6, 07 API, ADR 0914, ADR 0929 ve ADR 0930
+- Dosyalar: yetkili önizleme ve düzenleme kaynak uçları, yönetim runtime kaydı ve Chromium testleri
+- Kabul kriterleri: Kaydedilmiş taslak ve özgün yayın kendi seçilmiş doğrulayıcı sürümünü kullanır. Kaynağa yalnız ilgili form veya yanıtın düzenleme yetkilisi ulaşır. İlk HTML ve betiksiz sayfa kaynak taşımaz.
+
 ### P7-T11 — Partition geçişi
 - [ ] Durum
 - Bağımlılık: Faz 6
@@ -1326,6 +1340,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Referans: §2.7, 03 §12, ADR 0932
 - Dosyalar: çekirdek kimlik migration'ı, Drizzle modeli ve PostgreSQL testi
 - Kabul kriterleri: Kuruluş ve platform olayları aynı kimlik alanını kullanır. Ekleme, kimlik veya zaman değişikliği ve satırın kaldırılması dizine işlemsel yansır. Teslim durumu güncellemesi kimlik kaydını değiştirmez. Uygulama rolü dizini okuyup yazamaz.
+
+### P7-T11fa — Var olan outbox kimliklerini küçük gruplarla hazırla
+- [ ] Durum
+- Bağımlılık: P7-T11f
+- Referans: §2.7, 03 §12, ADR 0932
+- Dosyalar: outbox bakım komutu ve PostgreSQL testi
+- Kabul kriterleri: Platform ve kuruluş olayları aynı sıralı taramada yer alır. Komut bir kısa işlemde sınırlı sayıda satırı işler. Aynı çalıştırma ek satır üretmez. Çakışan kimlik reddedilir. Eşzamanlı yazma, kaldırma ve teslim değişiklikleri kayıp veya eski kimlik kaydı bırakmaz.
 
 ### P7-T12 — Read replica
 - [ ] Durum
