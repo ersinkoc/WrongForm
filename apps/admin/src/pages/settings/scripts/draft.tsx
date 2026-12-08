@@ -6,6 +6,7 @@ import { RequestError, useAction, useApi, useResource } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
 import { PageHeading } from '../../../page-heading.js'
 import { Link, scriptsPath } from '../../../router.js'
+import { ActivateScriptVersion } from './activate.js'
 import { ScriptHistory } from './history.js'
 import { ScriptPreview } from './preview.js'
 import { ScriptSourceEditor } from './source-editor.js'
@@ -17,8 +18,8 @@ function Editor({ initial }: { readonly initial: Revision<TenantScriptDetail> })
   const [record, setRecord] = useState({ value: initial.value.script, etag: initial.etag })
   const [baseline, setBaseline] = useState(initial.value.latest.source)
   const [source, setSource] = useState(baseline)
-  const [saved, setSaved] = useState<number | null>(null)
-  const { id, name, kind, status, latestVersion } = record.value
+  const [notice, setNotice] = useState<{ readonly event: 'saved' | 'activated'; readonly version: number } | null>(null)
+  const { id, name, kind, status, latestVersion, activeVersion } = record.value
   const editing = status !== 'archived'
   const dirty = editing && source !== baseline
   const stale = error instanceof WrongformApiError && error.code === 'conflict.stale'
@@ -34,12 +35,21 @@ function Editor({ initial }: { readonly initial: Revision<TenantScriptDetail> })
   }, [dirty])
 
   function save() {
-    setSaved(null)
+    setNotice(null)
     void run(async () => {
       const updated = await client.appendTenantScriptVersion(id, source, record.etag)
       setRecord(updated)
       setBaseline(source)
-      setSaved(updated.value.latestVersion)
+      setNotice({ event: 'saved', version: updated.value.latestVersion })
+    })
+  }
+
+  function activate(version: number) {
+    setNotice(null)
+    void run(async () => {
+      const updated = await client.activateTenantScriptVersion(id, version, record.etag)
+      setRecord(updated)
+      setNotice({ event: 'activated', version })
     })
   }
 
@@ -51,12 +61,13 @@ function Editor({ initial }: { readonly initial: Revision<TenantScriptDetail> })
           <PageHeading>{name}</PageHeading>
           <div className="flex flex-wrap items-center gap-2">
             <Badge>{t(`scripts.kind.${kind}`)}</Badge>
-            <Badge>{t(`scripts.status.${status}`)}</Badge>
-            <span className="text-sm text-(--wf-color-muted)">{t('scripts.version', { number: latestVersion })}</span>
+            <Badge>{activeVersion == null ? t(`scripts.status.${status}`) : t('scripts.activeVersion', { number: activeVersion })}</Badge>
+            <span className="text-sm text-(--wf-color-muted)">{t('scripts.draftVersion', { number: latestVersion })}</span>
           </div>
         </div>
         {editing && <div className="flex flex-wrap items-center gap-2">
           <ScriptPreview source={source} disabled={busy || oversized || byteCount === 0} />
+          {activeVersion !== latestVersion && <ActivateScriptVersion version={latestVersion} activate={activate} disabled={busy || stale} />}
           <Button disabled={busy || !dirty || stale || oversized || byteCount === 0} onClick={save}>{t('scripts.save')}</Button>
         </div>}
       </div>
@@ -64,10 +75,10 @@ function Editor({ initial }: { readonly initial: Revision<TenantScriptDetail> })
     <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
       <Card className="grid min-w-0 gap-3">
         <ScriptSourceEditor value={source} disabled={busy} invalid={oversized}
-          {...(editing && { onChange: (value: string) => { setSource(value); setSaved(null) } })} />
+          {...(editing && { onChange: (value: string) => { setSource(value); setNotice(null) } })} />
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-sm text-(--wf-color-muted)">
           <span>{t('scripts.sourceSize', { used: number.format(byteCount), max: number.format(32_768) })}</span>
-          {saved !== null && <span role="status">{t('scripts.saved', { number: saved })}</span>}
+          {notice && <span role="status">{t(`scripts.${notice.event}`, { number: notice.version })}</span>}
           {dirty && <span>{t('scripts.unsaved')}</span>}
         </div>
         {oversized && <p className="m-0 text-sm" role="alert">{t('scripts.tooLarge')}</p>}
@@ -82,7 +93,8 @@ function Editor({ initial }: { readonly initial: Revision<TenantScriptDetail> })
           })}>{t('scripts.loadLatest')}</Button>
         </div>}
       </Card>
-      <ScriptHistory key={latestVersion} id={id} />
+      <ScriptHistory key={latestVersion} id={id} activeVersion={activeVersion ?? null}
+        disabled={busy || stale} {...(editing && { activate })} />
     </div>
   </>
 }

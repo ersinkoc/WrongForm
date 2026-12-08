@@ -52,6 +52,13 @@ test('creates a script, preserves source after a stale save, and opens an earlie
     if (!script) throw new Error('Expected a script draft')
     if (pathname === base + '/' + id) return reply({ script, latest: version(script.latestVersion, source) })
     if (pathname === base + '/' + id + '/versions/1') return reply(version(1, original))
+    if (pathname === base + '/' + id + '/activation') {
+      expect(headers.get('If-Match')).toBe('"saved"')
+      expect(JSON.parse(String(init?.body))).toEqual({ version: 1 })
+      script = { ...script, status: 'active', activeVersion: 1 }
+      tag = '"activated"'
+      return reply(script)
+    }
     if (pathname === base + '/' + id + '/versions') {
       if (init?.method !== 'POST') return Response.json({ items: script.latestVersion === 1 ? [version(1)] : [version(script.latestVersion), version(1)], nextCursor: null })
       expect(JSON.parse(String(init.body))).toEqual({ source: draft })
@@ -94,12 +101,19 @@ test('creates a script, preserves source after a stale save, and opens an earlie
     await expect.element(editor).toHaveValue(draft)
     await page.getByRole('button', { name: 'Save new version' }).click()
     await expect.element(page.getByText('Version 3 saved.')).toBeVisible()
+    const localWork = draft + '// unsaved work'
+    await editor.fill(localWork)
     await page.getByRole('button', { name: 'Version 1' }).click()
     const version = page.getByRole('dialog', { name: 'Version 1' })
     await expect.element(version.getByRole('textbox', { name: 'JavaScript source' })).toHaveValue(original)
     await expect.element(version.getByRole('textbox', { name: 'JavaScript source' })).toHaveAttribute('readonly')
+    await version.getByRole('button', { name: 'Activate version 1' }).click()
+    const confirm = page.getByRole('alertdialog', { name: 'Activate version 1?' })
+    await confirm.getByRole('button', { name: 'Activate', exact: true }).click()
     await version.getByRole('button', { name: 'Close' }).click()
-    await expect.element(editor).toHaveValue(draft)
+    await expect.element(page.getByText('Active version 1', { exact: true })).toBeVisible()
+    await expect.element(page.getByText('Draft version 3', { exact: true })).toBeVisible()
+    await expect.element(editor).toHaveValue(localWork)
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals(); history.replaceState(null, '', current) }
 })

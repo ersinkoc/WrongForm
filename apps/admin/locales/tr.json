@@ -2564,5 +2564,13 @@
   "scripts.previewError.invalid_result": "64 KiB sınırında bir JSON değeri döndürün.",
   "scripts.previewError.timeout": "Betik 50 ms süre sınırını aştı.",
   "scripts.previewError.execution_failed": "Betik JavaScript hatasıyla durdu.",
-  "scripts.previewError.sandbox_unavailable": "Test çalıştırıcısı şu anda kullanılamıyor."
+  "scripts.previewError.sandbox_unavailable": "Test çalıştırıcısı şu anda kullanılamıyor.",
+  "scripts.activate": "Etkinleştir",
+  "scripts.activateVersion": "Sürüm {number}’ü etkinleştir",
+  "scripts.confirmActivation": "Sürüm {number} etkinleştirilsin mi?",
+  "scripts.activationDescription": "Bu kayıtlı sürümü kuruluşun etkin betiği olarak kullanın.",
+  "scripts.activeVersion": "Etkin sürüm {number}",
+  "scripts.draftVersion": "Taslak sürüm {number}",
+  "scripts.activated": "Sürüm {number} etkinleştirildi.",
+  "scripts.invalidActivationSource": "Bu sürümü etkinleştirmek için eşzamanlı bir varsayılan fonksiyon dışa aktarılmalı."
 }

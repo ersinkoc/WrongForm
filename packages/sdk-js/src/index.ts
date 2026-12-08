@@ -520,6 +520,8 @@ function createTenantScriptClient(send: ReturnType<typeof createWrongformRequest
       json(send(versions(id) + '/' + encodeURIComponent(version), 'GET', undefined, signal), tenantScriptVersion),
     appendTenantScriptVersion: (id: string, source: string, etag: string) =>
       revision(send(versions(id), 'POST', { source }, undefined, { headers: { 'If-Match': etag } }), tenantScriptSummary),
+    activateTenantScriptVersion: (id: string, version: number, etag: string) =>
+      revision(send(item(id) + '/activation', 'POST', { version }, undefined, { headers: { 'If-Match': etag } }), tenantScriptSummary),
   }
 }
 

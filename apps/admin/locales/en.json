@@ -2564,5 +2564,13 @@
   "scripts.previewError.invalid_result": "Return a JSON value within 64 KiB.",
   "scripts.previewError.timeout": "The script exceeded its 50 ms limit.",
   "scripts.previewError.execution_failed": "The script stopped with a JavaScript error.",
-  "scripts.previewError.sandbox_unavailable": "The test runner is temporarily unavailable."
+  "scripts.previewError.sandbox_unavailable": "The test runner is temporarily unavailable.",
+  "scripts.activate": "Activate",
+  "scripts.activateVersion": "Activate version {number}",
+  "scripts.confirmActivation": "Activate version {number}?",
+  "scripts.activationDescription": "Use this saved version as the organization's active script.",
+  "scripts.activeVersion": "Active version {number}",
+  "scripts.draftVersion": "Draft version {number}",
+  "scripts.activated": "Version {number} activated.",
+  "scripts.invalidActivationSource": "This version must export a synchronous default function before it can be activated."
 }

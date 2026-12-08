@@ -934,6 +934,13 @@ core.legal_holds (
 - Dosyalar: QuickJS kaynak denetimi, etkin sürüm migration'ı, kuruluş betik HTTP ucu ve PostgreSQL testi
 - Kabul kriterleri: Yönetici güncel ETag ile tek bir değişmez sürümü etkinleştirir. Kaynak yalıtılmış ortamda varsayılan fonksiyon içermelidir. Taslak eklemek etkin sürümü ilerletmez. Başka betiğe veya kuruluşa ait veya bulunamayan sürüm etkinleştirilemez. Etkin sürüm değişikliği denetlenir.
 
+### P7-T10g — Editörde etkin ve taslak betik sürümlerini yönet
+- [ ] Durum
+- Bağımlılık: P7-T10d, P7-T10f
+- Referans: §2.6, 07 API, ADR 0898
+- Dosyalar: betik editörü, SDK, i18n ve Chromium testleri
+- Kabul kriterleri: Yönetici etkin sürümü son taslaktan ayırır. Son kaydı veya geçmişteki sürümü açık onayla etkinleştirir. Etkinleştirme düzenlenen metne dokunmaz. Aynı işlem güncel ETag ve erişilebilir diyalog kullanır.
+
 ### P7-T11 — Partition geçişi
 - [ ] Durum
 - Bağımlılık: Faz 6
