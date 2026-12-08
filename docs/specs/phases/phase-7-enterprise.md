@@ -725,6 +725,13 @@ core.legal_holds (
 - İş: çevrimiçi geçiş aracı, FK'lerin kaldırılması ve tutarlılık işi, gelecek partition'ları oluşturan iş.
 - Kabul kriterleri: 10M submission'lı test DB'sinde geçiş sırasında yazma kesintisi < 2 sn.
 
+### P7-T11a — Bölümleme öncesi salt okunur tablo envanteri al
+- [x] Durum
+- Bağımlılık: Faz 6 çıkış kapısı
+- Referans: §2.7, 03 §12, ADR 0867
+- Dosyalar: kurulum komutu, katalog sorgusu ve PostgreSQL testi
+- Kabul kriterleri: Beş tablonun gerçek zaman sütunu, mevcut bölüm durumu, gelen FK ve tekil indeksleri okunur. Zaman anahtarı içermeyen indeksler görünür. İşlem veritabanına yazmaz.
+
 ### P7-T12 — Read replica
 - [ ] Durum
 - Bağımlılık: P7-T11

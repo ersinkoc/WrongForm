@@ -87,6 +87,12 @@ wrongform encryption seal-legacy --config-file /var/lib/wrongform/config.json \
   --tenant <tenant-id> --limit 100
 ```
 
+Büyük tabloları bölümlemeye hazırlarken mevcut tablo durumunu, gelen yabancı anahtarları ve tekil indeksleri salt okunur olarak inceleyebilirsiniz.
+
+```sh
+wrongform partitions inspect --database-url-file /run/secrets/wrongform-installation-url
+```
+
 ## Geliştirme
 
 `.nvmrc` dosyasındaki Node.js sürümü ve `package.json` dosyasındaki pnpm sürümüyle:

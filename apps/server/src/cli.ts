@@ -10,6 +10,7 @@ import type { DatabaseDriver, DatabasePool, DatabasePools } from '@wrongform/ker
 import { pluginInstallationsPage } from './api/schemas/platform-plugins.js'
 import { exportAuditProof } from './cli/audit-export.js'
 import { auditProofHead, verifyAuditProof } from './cli/audit-verify.js'
+import { inspectPartitionTargets } from './cli/partition-inspect.js'
 import { rotateResponseKey } from './cli/response-key-rotation.js'
 import { firstPartyCorePackages } from './core-packages.js'
 import { serveFromCli } from './serve-cli.js'
@@ -193,6 +194,17 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
           installationPool: pool, database: platformDatabase(pool) })
       }, error => installationFailure('Could not apply database migrations', error))
       stdout.write(`${JSON.stringify(result)}\n`)
+    })
+  cli.command('partitions').describe('Inspect large-table partition preparation')
+    .addCommand('inspect')
+    .describe('Read table, foreign-key and unique-index information as JSON')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .action(async ({ options }) => {
+      const parsed = connectionOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('A database URL file is required', 'INVALID_OPTIONS')
+      const result = await withDatabase(driver, parsed.data['database-url-file'], inspectPartitionTargets,
+        error => installationFailure('Could not inspect partition targets', error))
+      stdout.write(JSON.stringify(result) + '\n')
     })
   cli.command('plugins').describe('Inspect the plugin installation inventory')
     .addCommand('list')
