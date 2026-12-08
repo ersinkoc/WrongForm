@@ -723,6 +723,8 @@ ALTER TABLE core.form_versions ADD COLUMN script_lock jsonb NOT NULL DEFAULT '{}
   -- tenant.<ad> anahtarı { id, version, sourceHash } ile değişmez fonksiyon sürümünü işaretler
 ```
 
+Yeni form yayını, denetim sırasında kullanılan etkin kuruluş fonksiyonlarının `tenant.<ad>` → `{ id, version, sourceHash }` eşlemesini `script_lock` içinde saklar. Etkin sürüm daha sonra değişse de önceki yayının eşlemesi korunur.
+
 `core.legal_holds` aynı kuruluşta mevcut form ya da gönderi için tek açık saklama kilidi tutar. Bırakma bilgisi aktör ve zamanı birlikte kaydeder. Serbest bırakılmış kayıtlar hedefin gelecekteki yaşam döngüsünden bağımsız geçmişte kalır. Bkz. [ADR 0900](../adr/0900-tenant-legal-hold-storage.md).
 
 `security_policy` kuruluş satırının RLS ve revizyonunu kullanır. Eski satırdaki boş nesne platform süresini ve kısıtsız kuruluş varsayımını miras alır. Kaydedilen ilk politika tam doğrulanan bir nesnedir. Bkz. [ADR 0862](../adr/0862-tenant-security-policy-storage.md).
