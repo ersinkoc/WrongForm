@@ -13,6 +13,8 @@ interface AuditData {
   'auth.mfa.verified': { method: 'totp' | 'recovery-code' }
   'auth.mfa.removed': { method: 'totp'; revokedSessions: number }
   'auth.mfa.failed': { stage: MfaStage }
+  'auth.passkey.registered': Record<string, never>
+  'auth.passkey.revoked': Record<string, never>
   'auth.session.revoked': { reason: 'logout' | 'system' }
   'auth.sessions.revoked': { reason: 'mfa-enrollment'; count: number }
   'auth.session.tenant_selected': { tenantId: string }
@@ -22,7 +24,7 @@ type IdentityAudit = {
   [Action in keyof AuditData]: { readonly action: Action; readonly data: AuditData[Action] }
 }[keyof AuditData] & {
   readonly actorUserId?: string
-  readonly subject: { readonly type: 'session' | 'user'; readonly id: string | null }
+  readonly subject: { readonly type: 'session' | 'user' | 'passkey'; readonly id: string | null }
 }
 
 export async function writeIdentityAudit(sql: SqlExecutor, { actorUserId, subject, action, data }: IdentityAudit): Promise<void> {

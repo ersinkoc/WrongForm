@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { bigint, boolean, check, foreignKey, index, inet, text, unique } from 'drizzle-orm/pg-core'
-import { citext, core, jsonObject, tenantPolicy, timestamptz } from './common.js'
+import { bytea, citext, core, jsonObject, tenantPolicy, timestamptz } from './common.js'
 
 export const plans = core.table('plans', {
   id: text('id').primaryKey(),
@@ -192,4 +192,26 @@ export const passkeyChallenges = core.table('passkey_challenges', {
   `),
   check('passkey_challenges_window_check', sql`${table.expiresAt} > ${table.createdAt} AND
     (${table.consumedAt} IS NULL OR (${table.consumedAt} >= ${table.createdAt} AND ${table.consumedAt} < ${table.expiresAt}))`),
+])
+
+export const passkeyCredentials = core.table('passkey_credentials', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id),
+  rpId: text('rp_id').notNull(),
+  credentialId: text('credential_id').notNull(),
+  publicKey: bytea('public_key').notNull(),
+  counter: bigint('counter', { mode: 'number' }).notNull(),
+  label: text('label').notNull(),
+  createdAt: timestamptz('created_at').notNull().default(sql`statement_timestamp()`),
+  lastUsedAt: timestamptz('last_used_at'),
+  revokedAt: timestamptz('revoked_at'),
+}, table => [
+  check('passkey_credentials_id_check', sql`${table.id} ~ '^pky_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('passkey_credentials_rp_id_check', sql`length(${table.rpId}) BETWEEN 1 AND 253`),
+  check('passkey_credentials_credential_id_check', sql`length(${table.credentialId}) BETWEEN 1 AND 1368 AND ${table.credentialId} ~ '^[A-Za-z0-9_-]+$'`),
+  check('passkey_credentials_public_key_check', sql`octet_length(${table.publicKey}) BETWEEN 1 AND 8192`),
+  check('passkey_credentials_counter_check', sql`${table.counter} BETWEEN 0 AND 4294967295`),
+  check('passkey_credentials_label_check', sql`length(${table.label}) BETWEEN 1 AND 80`),
+  unique('passkey_credentials_rp_credential_key').on(table.rpId, table.credentialId),
+  index('passkey_credentials_live_owner_idx').on(table.userId, table.rpId, table.createdAt, table.id).where(sql`${table.revokedAt} IS NULL`),
 ])

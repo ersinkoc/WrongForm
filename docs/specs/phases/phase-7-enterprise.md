@@ -172,6 +172,13 @@ core.legal_holds (
 - Dosyalar: `plugins/auth-passkey/*`, sağlayıcı sözleşmesi ve kurulum paketi
 - Kabul kriterleri: Yalnız yetkili çekirdek eklentisi WebAuthn sağlayıcısı kaydeder. Kayıt keşfedilebilir kimlik ve kullanıcı doğrulaması ister. İmzalı yanıt için köken, challenge ve doğrulama koşulu birlikte uygulanır.
 
+### P7-T04c — Hesap geçiş anahtarı kayıtlarını yönet
+- [x] Durum
+- Bağımlılık: P7-T04a, P7-T04b
+- Referans: §2.1, 03 kimlik modeli ve ADR 0808
+- Dosyalar: çekirdek kimlik doğrulayıcı deposu, migration ve PostgreSQL testi
+- Kabul kriterleri: Hesapta birden fazla anahtar bulunabilir. Çapraz hesap iptali ve yanlış RP doğrulaması reddedilir. Eşzamanlı imza sayacı güncellemelerinden eski değeri taşıyan işlem reddedilir. İptal edilen anahtar tekrar doğrulanamaz.
+
 ### P7-T05 — Güvenlik politikaları ve oturum yönetimi
 - [ ] Durum
 - Bağımlılık: P7-T01

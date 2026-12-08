@@ -153,6 +153,8 @@ TOTP, `auth_identities` satırında `provider = 'totp'` ve `subject = user_id` k
 
 Geçiş anahtarı doğrulama kanıtı kurulumun `core.passkey_challenges` tablosunda tutulur. Kayıt amaç, origin, isteğe bağlı kullanıcı ve oturum, challenge özeti, oluşturma, sona erme ve tüketim zamanlarını taşır. Hesaba bağlı doğrulamalar etkin oturum koşulunu yeniden denetler. [ADR 0804](../adr/0804-passkey-ceremony-binding.md).
 
+`core.passkey_credentials` etkin ve iptal edilmiş hesap geçiş anahtarlarını saklar. `(rp_id, credential_id)` benzersizdir. Açık anahtar ve 32 bit imza sayacı platform kimlik işlemlerine açıktır. Sahip görünümü yalnız yerel kimliği, etiketi ve zamanları alır. [ADR 0808](../adr/0808-passkey-credential-lifecycle.md).
+
 Oturumun `active_tenant_id` seçimi yalnız aktif hedef tenant ve isteği yapan kullanıcıya ait aktif üyelik doğrulandığında yazılır. Tenant ve üyelik, hedef tenant'ın RLS kapsamındaki transaction'da okunur ve oturum güncellemesi boyunca paylaşımlı satır kilidi tutulur. Kendi üyeliklerini listeleme, doğrulanmış kullanıcı kimliğine göre daraltılan platform kimlik işlemidir. `0007_identity_memberships.sql` bu sorgu için aktif üyelikleri kullanıcı kimliğiyle indeksler.
 
 ## 4. Eklentiler, sırlar, konfigürasyon (Faz 1)
