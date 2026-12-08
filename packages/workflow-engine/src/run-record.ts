@@ -31,6 +31,18 @@ export const workflowTaskDecisionSchema = v.strictObject({
   decision: taskDecisions, comment: v.string().trim().max(4_000).exactOptional(),
   values: v.record(v.json<unknown>()).exactOptional(),
 })
+export const workflowTaskFilterFields = {
+  status: v.enum(['open', 'completed']),
+  formId: v.string().regex(/^frm_[0-9A-HJKMNP-TV-Z]{26}$/u),
+  deadline: v.enum(['soon', 'none']),
+} as const
+export const workflowTaskFiltersSchema = v.strictObject({
+  status: workflowTaskFilterFields.status.exactOptional(),
+  formId: workflowTaskFilterFields.formId.exactOptional(),
+  deadline: workflowTaskFilterFields.deadline.exactOptional(),
+})
+export type WorkflowTaskFilters = v.infer<typeof workflowTaskFiltersSchema>
+
 export const workflowTaskListSchema = v.strictObject({
   items: v.array(v.strictObject({
     id: workflowTaskIdSchema, runId: workflowRunIdSchema, submissionId: v.string(), formId: v.string(), name: workflowNameSchema,
@@ -38,10 +50,12 @@ export const workflowTaskListSchema = v.strictObject({
     responseNumber: v.number().int().positive().max(Number.MAX_SAFE_INTEGER).exactOptional(), allowedDecisions: v.array(taskDecisions),
     requireComment: v.enum(['never', 'onReject', 'always']), createdAt: v.iso.datetime({ offset: true }),
     canDelegate: v.boolean().exactOptional(),
+    completion: v.strictObject({ decision: taskDecisions, at: v.iso.datetime({ offset: true }) }).exactOptional(),
     editableKeys: v.array(dataKeySchema).exactOptional(),
     remindedAt: v.iso.datetime({ offset: true }).nullable().exactOptional(),
     dueAt: v.iso.datetime({ offset: true }).nullable().exactOptional(),
   })),
+  forms: v.array(v.strictObject({ id: v.string(), title: v.string() })).max(200).exactOptional(),
 })
 export type WorkflowTaskList = v.infer<typeof workflowTaskListSchema>
 export type WorkflowTaskDecision = v.infer<typeof workflowTaskDecisionSchema>

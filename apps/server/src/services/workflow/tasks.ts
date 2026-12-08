@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
-import { can, dataKeySchema } from '@wrongform/kernel'
+import { can, dataKeySchema, WfError } from '@wrongform/kernel'
 import type { WorkflowTaskRecord, WrongformKernel } from '@wrongform/kernel'
-import { workflowTaskIdSchema, workflowTaskListSchema } from '@wrongform/workflow-engine'
+import { workflowTaskFilterFields, workflowTaskFiltersSchema, workflowTaskIdSchema, workflowTaskListSchema } from '@wrongform/workflow-engine'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
@@ -40,60 +40,87 @@ const listRow = v.strictObject({
   formTitle: v.string(), workspaceId: v.string(),
   responseNumber: v.string().regex(/^[1-9][0-9]{0,15}$/u).transform(Number),
   spec: taskSettings, delegable: v.boolean(), createdAt: v.date(), dueAt: v.date().nullable(), remindedAt: v.date().nullable(),
+  decision: v.string().nullable(), completedAt: v.date().nullable(),
 })
+
+const eligibleTasks = `
+  SELECT task.id, task.run_id AS "runId", r.submission_id AS "submissionId", f.id AS "formId", f.title AS "formTitle",
+    w.id AS "workspaceId", response.number::text AS "responseNumber", definition.name, task.spec, task.decision,
+    task.action_token_hash IS NULL AS delegable, task.created_at AS "createdAt", task.due_at AS "dueAt",
+    task.reminded_at AS "remindedAt", task.completed_at AS "completedAt"
+  FROM core.workflow_tasks task
+  JOIN core.workflow_runs r ON r.tenant_id = task.tenant_id AND r.id = task.run_id
+  JOIN core.workflows definition ON definition.tenant_id = r.tenant_id AND definition.id = r.workflow_id
+  JOIN core.submissions response ON response.tenant_id = r.tenant_id AND response.id = r.submission_id
+    AND response.deleted_at IS NULL AND response.anonymized_at IS NULL
+  JOIN core.forms f ON f.tenant_id = response.tenant_id AND f.id = response.form_id AND f.deleted_at IS NULL AND f.status <> 'archived'
+  JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
+  JOIN core.tenant_member_directory member ON member.tenant_id = r.tenant_id AND member.user_id = $2
+    AND member.status = 'active' AND member.user_active
+  WHERE task.tenant_id = $1 AND ($3::text[] IS NULL OR w.id = ANY($3)) AND ($4::text IS NULL OR response.id = $4)
+    AND (($5 = 'open' AND task.status = 'open' AND r.status IN ('running','waiting')
+      AND (task.due_at IS NULL OR task.due_at > now())
+      AND NOT EXISTS (
+        SELECT 1 FROM core.workflow_run_inputs complete WHERE complete.tenant_id = task.tenant_id
+          AND complete.run_id = task.run_id AND complete.input_key IN ('task:' || task.token_id, 'cancel')
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM core.workflow_tasks decided WHERE decided.tenant_id = task.tenant_id AND decided.run_id = task.run_id
+          AND decided.token_id = task.token_id AND decided.status = 'completed' AND decided.completed_by = member.user_id
+      )
+      AND ((task.assignee_type = 'user' AND task.assignee_id = member.user_id)
+        OR (task.assignee_type = 'role' AND task.assignee_id = member.role_id)))
+    OR ($5 = 'completed' AND task.status = 'completed' AND task.completed_by = member.user_id))
+`
 
 export function createWorkflowTaskListRoute(kernel: Pick<WrongformKernel, 'requests' | 'events'>): HttpRoute {
   const withScope = withFormScope(kernel)
   return {
-    path: '/api/v1/tasks', method: 'get', operationId: 'listMyWorkflowTasks', summary: 'List the current member’s open workflow tasks',
-    authentication: 'required', parameters: [
+    path: '/api/v1/tasks', method: 'get', operationId: 'listMyWorkflowTasks', summary: 'List the current member’s workflow tasks',
+    authentication: 'required',
+    parameters: [
       { in: 'query', name: 'mine', required: false, schema: v.literal('true') },
-      { in: 'query', name: 'status', required: false, schema: v.literal('open') },
+      { in: 'query', name: 'status', required: false, schema: workflowTaskFilterFields.status },
       { in: 'query', name: 'submissionId', required: false, schema: submissionIdSchema },
+      { in: 'query', name: 'formId', required: false, schema: workflowTaskFilterFields.formId },
+      { in: 'query', name: 'deadline', required: false, schema: workflowTaskFilterFields.deadline },
     ],
-    responses: { 200: { description: 'Open workflow tasks', schema: workflowTaskListSchema } },
+    responses: { 200: { description: 'Tasks for the active member', schema: workflowTaskListSchema } },
     async handler({ request }) {
-      const id = new URL(request.url).searchParams.get('submissionId')
-      const items = await withScope(async (tx, scope) => {
-        if (scope.actor.kind !== 'user') return []
+      const params = new URL(request.url).searchParams
+      const id = params.get('submissionId')
+      const parsed = workflowTaskFiltersSchema.safeParse(Object.fromEntries(
+        [...params].filter(([key]) => key === 'status' || key === 'formId' || key === 'deadline'),
+      ))
+      if (!parsed.success) throw new WfError('validation.workflow_task_filters', 'The task filters are invalid')
+      const { status = 'open', formId, deadline } = parsed.data
+      const result = await withScope(async (tx, scope) => {
+        if (scope.actor.kind !== 'user') return { items: [] }
         const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
-        const rows = await tx.query(`
-          SELECT task.id, task.run_id AS "runId", r.submission_id AS "submissionId", f.id AS "formId", f.title AS "formTitle", w.id AS "workspaceId", response.number::text AS "responseNumber", definition.name,
-            task.spec, task.action_token_hash IS NULL AS delegable, task.created_at AS "createdAt", task.due_at AS "dueAt", task.reminded_at AS "remindedAt"
-          FROM core.workflow_tasks task
-          JOIN core.workflow_runs r ON r.tenant_id = task.tenant_id AND r.id = task.run_id AND r.status IN ('running','waiting')
-          JOIN core.workflows definition ON definition.tenant_id = r.tenant_id AND definition.id = r.workflow_id
-          JOIN core.submissions response ON response.tenant_id = r.tenant_id AND response.id = r.submission_id
-            AND response.deleted_at IS NULL AND response.anonymized_at IS NULL
-          JOIN core.forms f ON f.tenant_id = response.tenant_id AND f.id = response.form_id AND f.deleted_at IS NULL AND f.status <> 'archived'
-          JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
-          JOIN core.tenant_member_directory member ON member.tenant_id = r.tenant_id AND member.user_id = $2
-            AND member.status = 'active' AND member.user_active
-          WHERE task.tenant_id = $1 AND task.status = 'open' AND (task.due_at IS NULL OR task.due_at > now())
-            AND NOT EXISTS (
-              SELECT 1 FROM core.workflow_run_inputs complete WHERE complete.tenant_id = task.tenant_id
-                AND complete.run_id = task.run_id AND complete.input_key IN ('task:' || task.token_id, 'cancel')
-            )
-            AND NOT EXISTS (
-              SELECT 1 FROM core.workflow_tasks decided WHERE decided.tenant_id = task.tenant_id AND decided.run_id = task.run_id
-                AND decided.token_id = task.token_id AND decided.status = 'completed' AND decided.completed_by = member.user_id
-            )
-            AND ($3::text[] IS NULL OR w.id = ANY($3)) AND ($4::text IS NULL OR response.id = $4)
-            AND ((task.assignee_type = 'user' AND task.assignee_id = member.user_id)
-              OR (task.assignee_type = 'role' AND task.assignee_id = member.role_id))
-          ORDER BY task.created_at DESC, task.id DESC LIMIT 50
-        `, [scope.tenantId, scope.actor.id, workspaces, id])
-        return rows.map(raw => {
-          const { spec, createdAt, dueAt, remindedAt, delegable, workspaceId, ...row } = listRow.parse(raw)
-          const editableKeys = can(scope.permissions, 'submissions:edit', { workspaceId })
+        const bindings = [scope.tenantId, scope.actor.id, workspaces, id, status]
+        const rows = await tx.query(`SELECT * FROM (${eligibleTasks}) eligible
+          WHERE ($6::text IS NULL OR "formId" = $6)
+            AND ($7::text IS NULL OR ($7 = 'none' AND "dueAt" IS NULL)
+              OR ($7 = 'soon' AND "dueAt" > now() AND "dueAt" <= now() + interval '24 hours'))
+          ORDER BY COALESCE("completedAt", "createdAt") DESC, id DESC LIMIT 50`, [...bindings, formId ?? null, deadline ?? null])
+        const forms = id === null ? await tx.query(`
+          SELECT DISTINCT "formId" AS id, "formTitle" AS title FROM (${eligibleTasks}) eligible
+          ORDER BY title, id LIMIT 200
+        `, bindings) : undefined
+        const items = rows.map(raw => {
+          const { spec, createdAt, dueAt, remindedAt, completedAt, decision, delegable, workspaceId, ...row } = listRow.parse(raw)
+          const isOpen = status === 'open'
+          const editableKeys = isOpen && can(scope.permissions, 'submissions:edit', { workspaceId })
             ? spec.form?.editableKeys?.filter(key => dataKeySchema.safeParse(key).success) : undefined
           return { ...row, title: spec.title, allowedDecisions: spec.allowedDecisions, createdAt: createdAt.toISOString(), dueAt: dueAt?.toISOString() ?? null,
             remindedAt: remindedAt?.toISOString() ?? null,
+            ...(completedAt && decision && { completion: { decision, at: completedAt.toISOString() } }),
             ...(editableKeys?.length && { editableKeys }),
-            canDelegate: delegable && spec.allowDelegate === true, requireComment: spec.form?.requireComment ?? 'never' }
+            canDelegate: isOpen && delegable && spec.allowDelegate === true, requireComment: spec.form?.requireComment ?? 'never' }
         })
+        return { items, ...(forms && { forms }) }
       })
-      return jsonResponse(workflowTaskListSchema.parse({ items }), 200, { 'Cache-Control': 'no-store' })
+      return jsonResponse(workflowTaskListSchema.parse(result), 200, { 'Cache-Control': 'no-store' })
     },
   }
 }

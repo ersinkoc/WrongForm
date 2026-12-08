@@ -5,13 +5,13 @@ import {
 } from '@wrongform/workflow-engine'
 import type {
   ResponseWorkflows, WorkflowDefinition, WorkflowDraft, WorkflowList, WorkflowRunTimeline, WorkflowSimulationInput,
-  WorkflowSimulationResult, WorkflowStepCatalogue, WorkflowTaskDecision, WorkflowTaskList, WorkflowVersionDetail, WorkflowVersionList,
+  WorkflowSimulationResult, WorkflowStepCatalogue, WorkflowTaskDecision, WorkflowTaskFilters, WorkflowTaskList, WorkflowVersionDetail, WorkflowVersionList,
 } from '@wrongform/workflow-engine'
 import { workflowTrackingResponseSchema } from '@wrongform/schema'
 import type { WorkflowTrackingResponse } from '@wrongform/schema'
 export type { WorkflowNotifications, WorkflowTrackingResponse } from '@wrongform/schema'
 export type { ResponseWorkflows, WorkflowRunTimeline, WorkflowSimulationInput, WorkflowSimulationResult,
-  WorkflowStep, WorkflowStepCatalogue, WorkflowTaskDecision, WorkflowTaskList } from '@wrongform/workflow-engine'
+  WorkflowStep, WorkflowStepCatalogue, WorkflowTaskDecision, WorkflowTaskFilters, WorkflowTaskList } from '@wrongform/workflow-engine'
 import type { v } from '@oxog/vld'
 import type { SubmissionAssignee, SubmissionsPage, WorkflowInboxFilter } from '@wrongform/schema/inbox'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
@@ -789,8 +789,13 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     async markWorkflowNotificationRead(id: string, signal?: AbortSignal) {
       await send(resource('/notifications', id), 'PATCH', { read: true }, signal)
     },
-    myWorkflowTasks: (submissionId?: string, signal?: AbortSignal): Promise<WorkflowTaskList> =>
-      json(send('/tasks?' + new URLSearchParams({ mine: 'true', status: 'open', ...(submissionId && { submissionId }) }), 'GET', undefined, signal), workflowTaskListSchema),
+    myWorkflowTasks(submissionId?: string, signal?: AbortSignal, filters?: WorkflowTaskFilters): Promise<WorkflowTaskList> {
+      const query = new URLSearchParams({ mine: 'true', status: filters?.status ?? 'open' })
+      if (submissionId) query.set('submissionId', submissionId)
+      if (filters?.formId) query.set('formId', filters.formId)
+      if (filters?.deadline) query.set('deadline', filters.deadline)
+      return json(send('/tasks?' + query, 'GET', undefined, signal), workflowTaskListSchema)
+    },
     async workflowTaskAssignees(id: string, search: string, signal?: AbortSignal): Promise<{ items: SubmissionAssignee[] }> {
       const { submissionAssigneesPageSchema } = await import('@wrongform/schema/inbox')
       const query = new URLSearchParams({ q: search.trim().slice(0, 120) })

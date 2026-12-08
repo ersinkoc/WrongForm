@@ -532,6 +532,13 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: kuruluş görev sayfası, yanıt kutusu ve görev liste API'si
 - Kabul kriterleri: Kullanıcı kuruluşun farklı formlarındaki kendi görevlerine tek sayfadan ulaşır. Kaynak yanıt bağlantısı gerçek yanıta açılır. Başka forma ait kimlik gösterilmez.
 
+### P6-T08b — Görevleri duruma, forma ve son tarihe göre süz
+- [x] Durum
+- Bağımlılık: P6-T08a
+- Referans: §2.6, 07-api §4.9 ve ADR 0769
+- Dosyalar: kuruluş görev sayfası, görev API'si ve SDK
+- Kabul kriterleri: Kuruluş görev sayfası açık görevleri ve üyenin tamamladığı görevleri gösterir. Form ve süre süzgeçleri sunucuda sonuç sınırından önce çalışır. Kapanan görevin geçmiş satırı yeni karar denetimleri göstermez.
+
 ### P6-T09 — Akış tasarımcısı
 - [x] Durum
 - Bağımlılık: P6-T02

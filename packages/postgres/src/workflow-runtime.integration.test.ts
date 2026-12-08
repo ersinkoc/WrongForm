@@ -218,7 +218,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
       const left = { cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' }
       const right = await auth(second)
       const unauthorized = await auth(other)
-      const list = (headers: typeof left) => app.fetch(new Request('http://127.0.0.1/api/v1/tasks?mine=true&status=open', { headers }))
+      const list = (headers: typeof left, filters = 'status=open') =>
+        app.fetch(new Request('http://127.0.0.1/api/v1/tasks?mine=true&' + filters, { headers }))
       const complete = (headers: typeof left, id: string, decision = 'approved') =>
         app.fetch(new Request(`http://127.0.0.1/api/v1/tasks/${id}/complete`, { method: 'POST', headers, body: JSON.stringify({ decision }) }))
       registerWorkflowNotifications(consumers)
@@ -263,6 +264,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
             const l = parse.parse(await (await list(left)).json()).items
             const r = parse.parse(await (await list(right)).json()).items
             expect(parse.parse(await (await list(unauthorized)).json()).items).toEqual([])
+            const byForm = await list(left, 'status=open&deadline=none&formId=' + formId)
+            expect(await byForm.json()).toMatchObject({ items: l.map(({ id }) => ({ id })), forms: [{ id: formId, title: 'Realtime form' }] })
+            expect(parse.parse(await (await list(left, 'status=open&deadline=soon')).json()).items).toEqual([])
+            expect(parse.parse(await (await list(left, 'status=open&formId=' + newId('frm'))).json()).items).toEqual([])
+            expect((await list(left, 'status=unknown')).status).toBe(422)
             const index = (items: typeof l, name: string) => items.find(entry => entry.name === name)?.id ?? expect.unreachable('Expected approval task')
             expect((await complete(unauthorized, index(l, 'First'))).status).toBe(404)
             expect((await complete(left, index(l, 'All'), 'rejected')).status).toBe(422)
@@ -283,6 +289,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
                 { name: 'No assignee', status: 'failed', failure: 'workflow.no_assignees' }, { name: 'Quorum', status: 'completed', failure: null },
               ])
             }, { timeout: 12_000, interval: 50 })
+            const historyParser = v.object({ items: v.array(v.object({ id: v.string(), canDelegate: v.boolean(),
+              completion: v.object({ decision: v.string(), at: v.iso.datetime() }),
+            })) })
+            const history = historyParser.parse(await (await list(left, 'status=completed&formId=' + formId)).json()).items
+            expect(history.map(task => task.id)).toEqual(expect.arrayContaining([index(l, 'All'), index(l, 'Quorum')]))
+            expect(history.every(task => !task.canDelegate && task.completion.decision === 'approved' && l.some(open => open.id === task.id))).toBe(true)
+            expect(historyParser.parse(await (await list(unauthorized, 'status=completed')).json()).items).toEqual([])
             expect(await pool.query("SELECT count(*)::int AS count FROM core.workflow_run_inputs WHERE tenant_id = $1 AND input_key LIKE 'task:%'", [tenantId]))
               .toEqual([{ count: 3 }])
             expect(await pool.query(`

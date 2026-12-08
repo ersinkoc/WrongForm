@@ -1,5 +1,5 @@
-import type { WorkflowTaskDecision, WorkflowTaskList } from '@wrongform/sdk'
-import { Button, Card, Field, Select, Skeleton, Textarea } from '@wrongform/ui'
+import type { WorkflowTaskDecision, WorkflowTaskFilters, WorkflowTaskList } from '@wrongform/sdk'
+import { Badge, Button, Card, Field, Select, Skeleton, Textarea } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
@@ -16,6 +16,35 @@ const decisionLabels = {
   resubmitted: 'workflows.decisionResubmitted',
 } as const
 
+function taskTitle(task: Task, locale: string) {
+  return task.title[locale] ?? task.title.en ?? Object.values(task.title)[0] ?? task.name
+}
+
+function TaskResponseLink({ task }: { readonly task: Task }) {
+  const { t } = useMessages()
+  return <Link className="w-fit text-sm font-medium underline underline-offset-2" href={formResponsePath(task.formId, task.submissionId)}>
+    {task.formTitle && <>{task.formTitle} · </>}
+    {task.responseNumber === undefined ? t('workflows.openTaskResponse') : t('inbox.row', { number: task.responseNumber })}
+  </Link>
+}
+
+function CompletedTask({ task }: { readonly task: Task }) {
+  const { t, locale } = useMessages()
+  const completion = task.completion
+  if (!completion) return null
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(completion.at))
+  return <Card className="flex flex-wrap items-start justify-between gap-3">
+    <div className="grid gap-1">
+      <h3 className="font-semibold">{taskTitle(task, locale)}</h3>
+      <TaskResponseLink task={task} />
+    </div>
+    <div className="flex flex-wrap items-center gap-2">
+      <Badge>{t(decisionLabels[completion.decision])}</Badge>
+      <time dateTime={completion.at} className="text-sm text-(--wf-color-muted)">{date}</time>
+    </div>
+  </Card>
+}
+
 function TaskDecisionForm({ task, showResponse, onDecision, onTransferred }: {
   readonly task: Task; readonly showResponse: boolean; readonly onDecision: () => void; readonly onTransferred: () => void
 }) {
@@ -26,7 +55,7 @@ function TaskDecisionForm({ task, showResponse, onDecision, onTransferred }: {
   const [editing, setEditing] = useState(false)
   const action = useAction()
   const requiresComment = task.requireComment === 'always' || (task.requireComment === 'onReject' && decision === 'rejected')
-  const title = task.title[locale] ?? task.title.en ?? Object.values(task.title)[0] ?? task.name
+  const title = taskTitle(task, locale)
   const canSubmit = !!decision && (!requiresComment || !!comment.trim())
   async function submit(values?: Record<string, unknown>, etag?: string) {
     if (!decision || !canSubmit) return
@@ -44,10 +73,7 @@ function TaskDecisionForm({ task, showResponse, onDecision, onTransferred }: {
     <div className="grid gap-1">
       <h3 className="font-semibold">{title}</h3>
       {task.name !== title && <p className="m-0 text-sm text-(--wf-color-muted)">{task.name}</p>}
-      {showResponse && <Link className="w-fit text-sm font-medium underline underline-offset-2" href={formResponsePath(task.formId, task.submissionId)}>
-        {task.formTitle && <>{task.formTitle} · </>}
-        {task.responseNumber === undefined ? t('workflows.openTaskResponse') : t('inbox.row', { number: task.responseNumber })}
-      </Link>}
+      {showResponse && <TaskResponseLink task={task} />}
       {task.remindedAt && <p className="m-0 text-sm text-(--wf-color-muted)">{t('workflows.taskReminder', {
         date: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(task.remindedAt)),
       })}</p>}
@@ -77,21 +103,61 @@ export function WorkflowTasks({ submissionId }: { readonly submissionId?: string
   const client = useApi()
   const { t } = useMessages()
   const [notice, setNotice] = useState<'decision' | 'transfer'>()
-  const load = useCallback((signal: AbortSignal) => client.myWorkflowTasks(submissionId, signal), [client, submissionId])
+  const [filters, setFilters] = useState<WorkflowTaskFilters>({})
+  const [selectedForm, setSelectedForm] = useState<{ value: string; label: string }>()
+  const load = useCallback((signal: AbortSignal) =>
+    client.myWorkflowTasks(submissionId, signal, submissionId === undefined ? filters : undefined), [client, submissionId, filters])
   const [record, reload] = useResource(load)
-  if (record.kind === 'loading') return <div role="status" aria-label={t('app.loading')}><Skeleton className="h-28 rounded-2xl" /></div>
-  if (record.kind === 'error') return <div className="grid justify-items-start gap-2">
-    <RequestError error={record.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button>
-  </div>
-  return <section className="grid gap-3">
-    <div className="flex items-center justify-between gap-3">
-      {submissionId && <h3 className="font-semibold">{t('workflows.myTasks')}</h3>}
+  const status = filters.status ?? 'open'
+  const formOptions = record.kind === 'ready' ? (record.value.forms ?? []).map(form => ({ value: form.id, label: form.title })) : []
+  if (selectedForm && !formOptions.some(option => option.value === selectedForm.value)) formOptions.push(selectedForm)
+  const filtered = filters.formId !== undefined || filters.deadline !== undefined
+  function applyFilters(next: WorkflowTaskFilters) {
+    setFilters(next)
+    setNotice(undefined)
+    reload()
+  }
+  return <section className="grid gap-4">
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      {submissionId ? <h3 className="font-semibold">{t('workflows.myTasks')}</h3> : <>
+        <div className="inline-flex items-center gap-1 rounded-xl border border-(--wf-color-border) p-1" role="group" aria-label={t('workflows.taskStatus')}>
+          {(['open', 'completed'] as const).map(value => <Button key={value} type="button" aria-pressed={status === value}
+            variant={status === value ? 'secondary' : 'ghost'} onClick={() => {
+              if (value === status) return
+              setSelectedForm(undefined)
+              applyFilters({ status: value })
+            }}>{t(value === 'open' ? 'workflows.openTasks' : 'workflows.completedTasks')}</Button>)}
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label={t('workflows.taskForm')}>{control => <Select triggerProps={control} value={filters.formId ?? 'all'}
+            options={[{ value: 'all', label: t('workflows.allTaskForms') }, ...formOptions]} onValueChange={value => {
+              setSelectedForm(formOptions.find(option => option.value === value))
+              applyFilters({ status, ...(value !== 'all' && { formId: value }), ...(filters.deadline && { deadline: filters.deadline }) })
+            }} />}</Field>
+          {status === 'open' && <Field label={t('workflows.taskDeadline')}>{control => <Select triggerProps={control}
+            value={filters.deadline ?? 'any'} options={[
+              { value: 'any', label: t('workflows.anyTaskDeadline') }, { value: 'soon', label: t('workflows.taskDeadlineSoon') },
+              { value: 'none', label: t('workflows.noTaskDeadline') },
+            ]} onValueChange={value => {
+              applyFilters({ status, ...(filters.formId && { formId: filters.formId }),
+                ...((value === 'soon' || value === 'none') && { deadline: value }) })
+            }} />}</Field>}
+        </div>
+      </>}
       <Button variant="secondary" onClick={reload}>{t('workflows.refreshTasks')}</Button>
     </div>
     {notice && <p role="status" className="text-sm text-(--wf-color-muted)">
       {t(notice === 'decision' ? 'workflows.decisionSaved' : 'workflows.delegated')}
     </p>}
-    {record.value.items.length > 0 ? record.value.items.map(task => <TaskDecisionForm key={task.id} task={task} showResponse={submissionId === undefined} onDecision={() => { setNotice('decision'); reload() }}
-      onTransferred={() => { setNotice('transfer'); reload() }} />) : <p className="text-sm text-(--wf-color-muted)">{t(submissionId ? 'workflows.noTasks' : 'workflows.noOrganizationTasks')}</p>}
+    {record.kind === 'loading' && <div role="status" aria-label={t('app.loading')}><Skeleton className="h-28 rounded-2xl" /></div>}
+    {record.kind === 'error' && <div className="grid justify-items-start gap-2">
+      <RequestError error={record.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button>
+    </div>}
+    {record.kind === 'ready' && (record.value.items.length > 0
+      ? record.value.items.map(task => task.completion ? <CompletedTask key={task.id} task={task} />
+        : <TaskDecisionForm key={task.id} task={task} showResponse={submissionId === undefined} onDecision={() => { setNotice('decision'); reload() }}
+          onTransferred={() => { setNotice('transfer'); reload() }} />)
+      : <p className="text-sm text-(--wf-color-muted)">{t(submissionId ? 'workflows.noTasks' : filtered ? 'workflows.noMatchingTasks'
+        : status === 'completed' ? 'workflows.noCompletedTasks' : 'workflows.noOrganizationTasks')}</p>)}
   </section>
 }

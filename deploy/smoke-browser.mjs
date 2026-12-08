@@ -397,6 +397,17 @@ try {
     step = 'open the assigned response from the organization task inbox'
     await page.getByRole('link', { name: 'My tasks', exact: true }).click()
     await page.getByRole('heading', { name: 'My tasks', exact: true }).waitFor()
+    await page.getByRole('link', { name: 'Workflow fixture form · Response ' + receipt.number, exact: true }).waitFor()
+    await page.getByRole('combobox', { name: 'Form', exact: true }).click()
+    await page.getByRole('option', { name: 'Workflow fixture form', exact: true }).click()
+    const taskDeadline = page.getByRole('combobox', { name: 'Deadline', exact: true })
+    await taskDeadline.click()
+    await page.getByRole('option', { name: 'No deadline', exact: true }).click()
+    step = 'confirm the deadline filter excludes a scheduled task'
+    await page.getByText('No tasks match these filters.', { exact: true }).waitFor()
+    await taskDeadline.click()
+    step = 'find the scheduled task within the next 24 hours'
+    await page.getByRole('option', { name: 'Next 24 hours', exact: true }).click()
     await page.getByRole('link', { name: 'Workflow fixture form · Response ' + receipt.number, exact: true }).click()
     await page.getByRole('dialog', { name: 'Response ' + receipt.number, exact: true }).waitFor()
     step = 'complete the member task'
@@ -453,6 +464,12 @@ try {
     }, { timeout: 15_000 }).toBe('cancelled')
     await page.getByRole('button', { name: 'Refresh runs', exact: true }).click()
     await page.getByText('Cancelled', { exact: true }).waitFor()
+    step = 'read the completed task in the organization history'
+    await page.goto(new URL('/admin/tasks', origin).href)
+    await page.getByRole('button', { name: 'Completed', exact: true }).click()
+    await page.getByRole('heading', { name: 'Approve request', exact: true }).waitFor()
+    await expect(page.getByRole('button', { name: 'Submit decision', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Workflow fixture form · Response ' + receipt.number, exact: true })).toBeVisible()
     step = 'publish a six-step parallel workflow using the designer'
     await page.goto(new URL('/admin/forms/' + form.id + '/workflows', origin).href)
     await page.getByRole('button', { name: 'New workflow', exact: true }).click()

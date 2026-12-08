@@ -750,6 +750,8 @@ Akış kataloğu adım ve alanlara ek olarak rol adlarını ve güncel form duru
 
 Çalıştırma iptali 202 ile çalışma kimliğini döndürür; yayın iptale izin vermiyorsa 409 verir. Aynı çalıştırmaya ikinci iptal yeni girdi oluşturmaz. Bkz. [ADR 0750](../adr/0750-workflow-run-cancellation.md).
 
+Görev listesi `status=open|completed`, `formId` ve `deadline=soon|none` alır. Varsayılan açık görevlerdir. `soon` önümüzdeki 24 saatteki son tarihleri seçer. Tamamlananda yalnız kararı veren etkin üyenin erişebildiği kaynaklar görünür. Kuruluş görünümünün `forms` seçenekleri, bu durumdaki erişilebilir görevlerden gelir. Bkz. [ADR 0769](../adr/0769-my-task-filters.md).
+
 Görev yanıtında kaynak form adı ve yanıt numarası yer alır. Kuruluş görev sayfası aynı listeyi form filtresiz kullanır. Kaynağa dönülen bağlantı form ve yanıt eşleşmesini denetler. Bkz. [ADR 0752](../adr/0752-workflow-task-inbox.md).
 
 Görev aktarımı hedef üyeyi `{ userId }` ile seçer ve 204 döndürür. Üye araması `q` ile çalışma alanındaki uygun üyeleri gösterir. Bkz. [ADR 0751](../adr/0751-workflow-task-reassignment.md).
