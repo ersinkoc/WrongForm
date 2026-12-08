@@ -1678,6 +1678,13 @@ Fiziksel replika provası `bash deploy/smoke-read-replica.sh` ile iki geçici Po
 - Dosyalar: çekirdek replika havuzu, yanıt listesi, `data.ask`, birim ve PostgreSQL sınamaları
 - Kabul kriterleri: Kimlik, yetki ve çalışma alanı birincilde denetlenir. Salt okunur anlık görüntü gerekli WAL uygulanmadan açılmaz. Replika hazır değilse sorgu birincilde tamamlanır. Yanıt ayrıntısı birincili kullanır.
 
+### P7-T12c — Compose kurulumunda replika bağlantısını geçir
+- [ ] Durum
+- Bağımlılık: P7-T12a
+- Referans: §2.7, Faz 1 §2.2, ADR 0962
+- Dosyalar: Docker Compose ve dağıtım sınaması
+- Kabul kriterleri: İsteğe bağlı `WRONGFORM_DATABASE_READ_URL` uygulama sürecine ulaşır. Replika kapalıyken kurulum hazır olur ve yanıt kutusu birincilden çalışır. Ayar verilmediğinde varsayılan kurulum birincili kullanır.
+
 ### P7-T13 — Tenant'a özel veritabanı
 - [ ] Durum
 - Bağımlılık: P7-T12

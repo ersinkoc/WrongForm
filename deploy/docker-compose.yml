@@ -47,6 +47,7 @@ services:
   app:
     <<: *wrongform
     environment:
+      WRONGFORM_DATABASE_READ_URL:
       WRONGFORM_STORAGE_DEFAULT:
       WRONGFORM_STORAGE_LOCAL_ROOT: /var/lib/wrongform-files
       WRONGFORM_STORAGE_S3_BUCKET:
