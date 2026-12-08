@@ -1662,7 +1662,7 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken prova `WRONGFORM_DATABASE_TE
 - Kabul kriterleri: Replica kapatıldığında uçlar hatasız birincile düşer.
 
 ### P7-T12a — İsteğe bağlı salt okunur replika havuzu
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11
 - Referans: §2.7, Faz 1 §2.2, ADR 0962
 - Dosyalar: çekirdek havuz ve yapılandırma, PostgreSQL sürücüsü, birim ve PostgreSQL sınamaları
