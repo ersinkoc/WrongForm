@@ -14,7 +14,7 @@ export function organizationSlug(value: string) {
   return validSlug.test(slug) ? slug : ''
 }
 
-function ProviderList({ tenant, destination }: { readonly tenant: string; readonly destination: string }) {
+export function WorkAccountProviders({ tenant, destination }: { readonly tenant: string; readonly destination: string }) {
   const client = useApi()
   const { t } = useMessages()
   const load = useCallback(async (signal: AbortSignal) => {
@@ -67,7 +67,7 @@ export function OrganizationSignIn({ destination, tenant, failed }: {
             onChange={event => setDraft(event.currentTarget.value.toLowerCase())} />}</Field>
           <Button type="submit" variant="secondary">{t('auth.organizationFindProviders')}</Button>
         </form>
-        {submitted && submitted === organizationSlug(draft) && <ProviderList key={submitted} tenant={submitted} destination={destination} />}
+        {submitted && submitted === organizationSlug(draft) && <WorkAccountProviders key={submitted} tenant={submitted} destination={destination} />}
       </Accordion.Content>
     </Accordion.Item>
   </Accordion.Root>

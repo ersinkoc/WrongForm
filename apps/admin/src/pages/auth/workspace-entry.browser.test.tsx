@@ -52,3 +52,13 @@ test('does not disclose or request an organization outside the active profile me
     expect(fetch).not.toHaveBeenCalled()
   } finally { dispose() }
 })
+
+test('links a required work sign-in to the chosen organization and original destination', async () => {
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async () => Response.json({ code: 'auth.tenant_sso_required' }, { status: 403 })))
+  const dispose = mount(target)
+  try {
+    await page.getByRole('button', { name: 'Open this organization', exact: true }).click()
+    await expect.element(page.getByRole('link', { name: 'Sign in with work account' }))
+      .toHaveAttribute('href', '/admin/login?mode=work&tenant=target&returnTo=%2Fadmin%2Ftasks')
+  } finally { dispose() }
+})

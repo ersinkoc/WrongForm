@@ -8,7 +8,7 @@ import { RequestError, useAction, useApi } from './api.js'
 import { languageOf, rememberLanguage, useMessages } from './i18n.js'
 import type { Message } from './i18n.js'
 import { NotificationBell } from './notification-bell.js'
-import { homePath, Link, loginPath, matchPath, myTasksPath, platformHomePath } from './router.js'
+import { homePath, Link, loginPath, matchPath, myTasksPath, platformHomePath, workAccountLoginPath } from './router.js'
 import styles from './app.module.css'
 
 export interface NavigationPage {
@@ -102,6 +102,7 @@ export function AppShell({ profile, pages, pathname, platform, children }: {
   const { busy, error, run } = useAction()
   const [menuOpen, setMenuOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
+  const [workSignIn, setWorkSignIn] = useState<string | null>(null)
   const main = useRef<HTMLElement>(null)
   useEffect(() => main.current?.focus(), [pathname])
   const current = pages.find(page => isActive(page, pathname))
@@ -116,7 +117,17 @@ export function AppShell({ profile, pages, pathname, platform, children }: {
   </Link>
 
   function chooseTenant(tenantId: string) {
-    void run(async () => { await client.selectTenant(tenantId); window.location.reload() })
+    setWorkSignIn(null)
+    void run(async () => {
+      try { await client.selectTenant(tenantId) } catch (failure) {
+        const member = profile.memberships.find(candidate => candidate.tenantId === tenantId)
+        if (member && failure instanceof WrongformApiError && failure.code === 'auth.tenant_sso_required') {
+          setWorkSignIn(workAccountLoginPath(member.tenantSlug, pathname + window.location.search + window.location.hash))
+        }
+        throw failure
+      }
+      window.location.reload()
+    })
   }
 
   function signOut() {
@@ -175,6 +186,7 @@ export function AppShell({ profile, pages, pathname, platform, children }: {
       </header>
       <main className={styles.content} id="content" ref={main} tabIndex={-1}>
         <RequestError error={error} />
+        {workSignIn && <Link className={styles.secondaryLink} href={workSignIn}>{t('workspaceEntry.workSignIn')}</Link>}
         {children}
       </main>
     </div>

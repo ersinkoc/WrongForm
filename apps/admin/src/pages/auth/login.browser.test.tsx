@@ -86,3 +86,20 @@ test.each([['oidc', 'oid'], ['saml', 'sam']] as const)('starts the selected %s w
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
   } finally { dispose() }
 })
+
+test('continues directly to work account providers without requesting a password', async () => {
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async url => {
+    if (url === '/api/v1/auth/oidc/providers?tenant=target') return Response.json({
+      providers: [{ id: 'oid_' + '0'.repeat(26), name: 'Example work account' }],
+    })
+    if (url === '/api/v1/auth/saml/providers?tenant=target') return Response.json({ providers: [] })
+    return Response.json({ code: 'unexpected.request' }, { status: 400 })
+  }))
+  const dispose = mount('/admin/login?mode=work&tenant=target&returnTo=%2Fadmin%2Ftasks')
+  try {
+    await expect.element(page.getByRole('heading', { name: 'Sign in with work account' })).toBeVisible()
+    await expect.element(page.getByRole('button', { name: 'Example work account' })).toBeVisible()
+    await expect.element(page.getByLabelText(/^Password\b/u)).not.toBeInTheDocument()
+    await expect.element(page.getByRole('link', { name: 'Back to overview' })).toHaveAttribute('href', '/admin/')
+  } finally { dispose() }
+})

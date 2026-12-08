@@ -5,11 +5,11 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
-import { afterLogin, Link, loginPath, navigate, platformHomePath } from '../../router.js'
+import { afterLogin, homePath, Link, loginPath, navigate, platformHomePath, workAccountTenant } from '../../router.js'
 import styles from '../../app.module.css'
 import { TotpChallenge } from './totp.js'
 import { PageHeading } from '../../page-heading.js'
-import { OrganizationSignIn, organizationSlug } from './organization-sign-in.js'
+import { OrganizationSignIn, organizationSlug, WorkAccountProviders } from './organization-sign-in.js'
 
 export default function Login({ url }: { readonly url: URL }) {
   const challenge = url.searchParams.get('challengeId')
@@ -17,8 +17,23 @@ export default function Login({ url }: { readonly url: URL }) {
   if (challenge && /^ses_[0-9A-HJKMNP-TV-Z]{26}$/u.test(challenge)) {
     return <TotpChallenge challengeId={challenge} destination={destination} />
   }
+  const failed = url.searchParams.get('oidcError') === '1' || url.searchParams.get('samlError') === '1'
+  const workTenant = workAccountTenant(url)
+  if (workTenant) return <WorkAccountEntry tenant={workTenant} destination={destination} failed={failed} />
   return <SignInForm destination={destination} preferMagic={url.searchParams.get('mode') === 'magic'}
-    tenant={organizationSlug(url.searchParams.get('tenant') ?? '')} ssoError={url.searchParams.get('oidcError') === '1' || url.searchParams.get('samlError') === '1'} />
+    tenant={organizationSlug(url.searchParams.get('tenant') ?? '')} ssoError={failed} />
+}
+
+function WorkAccountEntry({ tenant, destination, failed }: {
+  readonly tenant: string; readonly destination: string; readonly failed: boolean
+}) {
+  const { t } = useMessages()
+  return <>
+    <PageHeading>{t('workspaceEntry.workSignIn')}</PageHeading>
+    {failed && <p className={styles.error} role="alert">{t('auth.organizationSignInFailed')}</p>}
+    <WorkAccountProviders tenant={tenant} destination={destination} />
+    <Link className={styles.secondaryLink} href={homePath}>{t('app.backHome')}</Link>
+  </>
 }
 
 function SignInForm({ destination, preferMagic, tenant, ssoError }: {

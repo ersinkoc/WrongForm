@@ -672,6 +672,7 @@
   "installation.review": "Ekip incelemesi",
   "installation.archive": "PDF arşivi",
   "auth.workspace": "Formlar ve onaylar",
+  "workspaceEntry.workSignIn": "İş hesabıyla giriş yap",
   "workspaceEntry.title": "Çalışma alanını seç",
   "workspaceEntry.openOrganization": "Bu kuruluşu aç",
   "workspaceEntry.linkUnavailable": "Kuruluş bağlantısı açılamadı",

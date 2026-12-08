@@ -12,7 +12,7 @@ import { ApiProvider, hasPermission, RequestError, TenantScope, useApi, useResou
 import { AppShell, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
-import { afterLogin, datasetsPath, domainsPath, formBuilderPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formsPath, formWorkflowsPattern, homePath, Link, loginPath, matchPath, myTasksPath, navigate, platformHomePath, setupPath, themesPath, useRoute, webhooksPath } from './router.js'
+import { afterLogin, datasetsPath, domainsPath, formBuilderPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formsPath, formWorkflowsPattern, homePath, Link, loginPath, matchPath, myTasksPath, navigate, platformHomePath, setupPath, themesPath, useRoute, webhooksPath, workAccountTenant } from './router.js'
 import { PageHeading } from './page-heading.js'
 import { EditorLoading } from './pages/forms/editor-loading.js'
 import { EditorBoundary, editorStep } from './pages/forms/editor-recovery.js'
@@ -159,7 +159,7 @@ function Admin() {
   const login = matchPath('/admin/login', pathname)
   const atSetup = matchPath(setupPath, pathname) !== null
   if (login || atSetup) {
-    if (profile) return <PublicFrame><Redirect path={afterLogin(url)} reloadDocument /></PublicFrame>
+    if (profile && !(login && workAccountTenant(url))) return <PublicFrame><Redirect path={afterLogin(url)} reloadDocument /></PublicFrame>
     return <PublicFrame><Suspense fallback={<Loading />}>
       {login && url.searchParams.has('challengeId') ? <Login key={url.search} url={url} /> : <SignInEntry url={url} atSetup={atSetup} />}
     </Suspense></PublicFrame>

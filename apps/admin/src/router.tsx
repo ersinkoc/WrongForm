@@ -84,6 +84,18 @@ export function loginPath(returnTo: string = homePath, options?: Readonly<Record
   return `/admin/login${query.size ? `?${query}` : ''}`
 }
 
+export function workAccountLoginPath(tenant: string, returnTo: string) {
+  return loginPath(returnTo, { mode: 'work', tenant })
+}
+
+export function workAccountTenant(url: URL) {
+  const tenant = url.searchParams.get('tenant') ?? ''
+  const target = new URL(afterLogin(url), url.origin).pathname
+  if (target === platformHomePath || target.startsWith(platformHomePath + '/')) return ''
+  const work = url.searchParams.get('mode') === 'work' || url.searchParams.get('oidcError') === '1' || url.searchParams.get('samlError') === '1'
+  return work && /^[a-z0-9][a-z0-9-]{1,47}$/u.test(tenant) ? tenant : ''
+}
+
 export function afterLogin(url: URL): string {
   const safe = adminPath(url.searchParams.get('returnTo'))
   const path = new URL(safe, url.origin).pathname

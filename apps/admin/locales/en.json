@@ -672,6 +672,7 @@
   "installation.review": "Team review",
   "installation.archive": "PDF archive",
   "auth.workspace": "Forms and approvals",
+  "workspaceEntry.workSignIn": "Sign in with work account",
   "workspaceEntry.title": "Choose a workspace",
   "workspaceEntry.openOrganization": "Open this organization",
   "workspaceEntry.linkUnavailable": "Organization link unavailable",
