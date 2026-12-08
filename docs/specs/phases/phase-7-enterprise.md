@@ -181,6 +181,13 @@ core.legal_holds (
 - Dosyalar: `packages/kernel/src/security/envelope.ts` ve kriptografi birim testleri
 - Kabul kriterleri: Değerler kuruluş, yanıt ve anahtar sürümü kapsamında şifrelenir. Etiket değişikliği ve başka kapsamdaki açma reddedilir. Önceki master sürümüyle sarılmış veri anahtarı açılıp güncel sürümle tekrar sarılabilir.
 
+### P7-T06b — Sürümlü kuruluş veri anahtarlarını sakla
+- [x] Durum
+- Bağımlılık: P7-T06a
+- Referans: §2.3, 03 §10 ve ADR 0802
+- Dosyalar: çekirdek veri anahtarı deposu, PostgreSQL migration ve bütünleşme testi
+- Kabul kriterleri: Eşzamanlı ilk erişim aynı etkin sürümü alır. Rotasyon yeni sürümü etkinleştirir ve önceki sürüm kullanılabilir kalır. Geri alınan işlem ve farklı kuruluş sorgusu kapsamında anahtar elde edilmez.
+
 ### P7-T06c — Hassas yanıt alanlarını yayın şemasına göre ayır
 - [x] Durum
 - Bağımlılık: P7-T06a

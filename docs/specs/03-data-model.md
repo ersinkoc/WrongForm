@@ -737,7 +737,7 @@ core.encryption_keys (                 -- Faz 7
   tenant_id text NOT NULL, version int NOT NULL, wrapped_dek bytea NOT NULL,
   kek_ref text NOT NULL,               -- 'master:v1' | 'byok:<plugin>:<keyId>'
   created_at timestamptz NOT NULL DEFAULT now(), retired_at timestamptz, PRIMARY KEY (tenant_id, version)
-)
+)  -- FORCE RLS, retired_at NULL olan tek etkin sürüm
 core.notifications (                   -- Faz 6, uygulama içi bildirimler
   id text PK, tenant_id text NOT NULL, user_id text NOT NULL, kind text NOT NULL,
   source_event_id text NOT NULL, data jsonb NOT NULL, read_at timestamptz,

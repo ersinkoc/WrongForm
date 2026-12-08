@@ -7,6 +7,7 @@ import * as builder from './builder.js'
 import * as domains from './domains.js'
 import * as datasets from './datasets.js'
 import * as documentStorage from './documents.js'
+import * as encryption from './encryption.js'
 import * as responseExports from './exports.js'
 import * as identity from './identity.js'
 import * as plugins from './plugins.js'
@@ -29,6 +30,7 @@ export * from './builder.js'
 export * from './domains.js'
 export * from './datasets.js'
 export * from './documents.js'
+export * from './encryption.js'
 export * from './exports.js'
 export * from './identity.js'
 export * from './plugins.js'
@@ -46,6 +48,6 @@ export const phaseTwoTables = { ...builder, ...ai }
 export const phaseThreeTables = { ...accessLinks, ...respondent, ...storage, ...submissions, ...webhooks, ...domains, ...datasets, ...responseExports, ...privacy }
 export const phaseFourTables = { ...documentStorage }
 export const phaseFiveTables = { ...aiThreads, ...aiDigitize, ...submissionInsights }
-export const phaseSevenTables = { ...auditTrail }
+export const phaseSevenTables = { ...auditTrail, ...encryption }
 export const phaseSixTables = { ...workflow, notifications, workflowEmailDigests, workflowEmailDigestItems }
 export * from './notifications.js'
