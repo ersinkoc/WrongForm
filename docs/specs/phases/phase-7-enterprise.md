@@ -1719,7 +1719,7 @@ Fiziksel replika provası `bash deploy/smoke-read-replica.sh` ile iki geçici Po
 `bash deploy/smoke-database-targets.sh` gerçek PostgreSQL bağlantıları ve derlenmiş CLI ile ayrı hedef, birincile işaret eden hedef ve karışık kurulum bağlantısı senaryolarını sınar.
 
 ### P7-T13c — Ayrı hedeflerde çekirdek ve eklenti migration'larını uygula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T13b
 - Referans: §2.7, 01 §6, ADR 0972
 - Dosyalar: kurulum CLI'ı, çekirdek hedef havuzu, PostgreSQL sınaması
