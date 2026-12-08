@@ -650,6 +650,8 @@ Dijitalleştirme işi ve yalnız iş kimliği taşıyan kuyruk olayı aynı tran
 
 Kota ayrımı sağlayıcı denemesini `core.ai_jobs` tablosuna ekler. `ai_usage.job_id` aynı kuruluşta denemeye başvurur. Önceki kullanım kayıtlarının boş başvurusu korunur. `reserved` başlayan deneme son kullanım durumuyla aynı işlemde `completed`, `failed` veya `cancelled` olur. Süre iki zaman damgasından hesaplanır. Yedek model yeni deneme satırı alır. Bkz. [ADR 0607](../adr/0607-ai-provider-attempt-records.md).
 
+Ayrı kuruluş veritabanı hazırlanırken dijitalleştirme iş ve sayfa tabloları form ve dosya verisiyle taşınır. Sağlayıcı denemeleri, kullanım makbuzları ve kota sayaçları birlikte birincilde saklanır. Bkz. [ADR 0990](../adr/0990-copy-dedicated-digitization.md).
+
 `ai_tokens` sayacı kullanım ve açık tutulan token bütçesini birlikte taşır. Yeni çağrı UTC ayındaki plan sınırıyla atomik rezervasyon alır. Kullanım bildirildiğinde makbuz sayacı gerçek toplamla uzlaştırır. Kullanım bilinmiyorsa rezervasyon kotada kalır. Makbuza model, durum ve sayılar yazılır. `priced` işareti maliyetin ölçülen kullanım ve model fiyatıyla hesaplandığını gösterir. Bkz. [ADR 0273](../adr/0273-ai-token-reservations.md).
 
 `ai_usage.uses_tenant_key` sağlayıcı denemesine kuruluş için şifreli saklanan anahtarın verildiğini gösterir. `quota_exempt` o deneme için plan muafiyetini saklar. Eski makbuzlarda iki değer de false olur. Kota muafiyeti token ve maliyetin makbuza yazılmasını korur. Bkz. [ADR 0595](../adr/0595-ai-byok-quota.md).

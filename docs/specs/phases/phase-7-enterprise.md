@@ -1866,6 +1866,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Yalnız seçilen kuruluşun belge şablonları, sürümleri, belgeleri, üretim işleri, dışa aktarma kayıtları ve gizlilik durumu tek hedef işleminde kopyalanır. Erişimi kapatılmış yanıt ve baytları silinmiş dosya üstverisiyle ilişkilendirilen iptal kaydı korunur. Güncel belge için etkin yanıt ve doğrulanmış PDF denetimi uygulanır. Son yazım çakışması bütün kopyayı geri alır. Tekrar aynı sonucu verir.
 - PostgreSQL provası dokuz tabloda kaynak ve hedefi karşılaştırdı. Normal uygulama rolü iptal edilmiş belgeyi yeniden yazamadı. Silme hedefindeki çakışma daha önce yazılan belge işini geri aldı. Tekrar aynı satırları doğruladı. `pnpm verify --maxWorkers=2` 2.869 testle geçti.
 
+### P7-T13t — Dijitalleştirme işlerini ve sayfa ilişkilerini özel hedefe kopyala
+- [x] Durum
+- Bağımlılık: P7-T13i, P7-T13l, P7-T13r
+- Referans: §2.7, `03 §8`, Faz 5 §2.4 ve §2.5, ADR 0990
+- Dosyalar: çekirdek dijitalleştirme kopyası ve kapsam kataloğu, kurulum CLI'ı ve PostgreSQL sınaması
+- Kabul kriterleri: Yalnız seçilen kuruluşun iş durumu, revizyonu, dosya ve form ilişkileri ile görsel sayfa sırası tek hedef işleminde kopyalanır. Sağlayıcı denemesi, kullanım makbuzu ve kota sayacı birincilde kalır. Çakışma kopyayı geri alır. Tekrar aynı sonucu verir.
+- İki PostgreSQL veritabanında sıralı iki görsel, hazır PDF işi, kaynak ilişkileri ve kopyanın geri alınması doğrulandı. Sağlayıcı, kullanım ve kota satırları birincilde kaldı.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

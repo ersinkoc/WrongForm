@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { newId } from '../ids.js'
 import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor } from './pools.js'
-import { copyTenantPluginStorage, inspectTenantDatabaseTarget, preflightTenantDatabaseMove, reserveTenantDatabaseTarget } from './routing.js'
+import { copyTenantDigitization, copyTenantPluginStorage, inspectTenantDatabaseTarget, preflightTenantDatabaseMove, reserveTenantDatabaseTarget } from './routing.js'
 
 const tenantId = newId('tnt')
 
@@ -39,6 +39,8 @@ function fixture(row: { db_target: unknown } | null = { db_target: 'dedicated:te
       if (statement.includes('SELECT count(*)::text')) return [{ count: '0' }]
       if (statement.includes('pg_try_advisory_xact_lock')) return [{ matches: locked === database }]
       if (statement.includes('pg_advisory_xact_lock')) locked = database
+      if (statement.includes('FROM pg_catalog.pg_attribute')) return [{ name: 'id', type: 'text', generated: '', identity: '' }]
+      if (statement.includes(' AS matches')) return [{ matches: true }]
       return []
     } }
   }
@@ -192,4 +194,15 @@ test('only copies reserved plugin storage tables that are present in both verifi
   await reserveTenantDatabaseTarget(primary, tenantId, 'tenant-a', targets, driver)
   await expect(copyTenantPluginStorage(primary, tenantId, 'tenant-a', targets, driver))
     .resolves.toEqual({ tenantId, reference: 'tenant-a', plugins: { antiabuse: 0 } })
+})
+
+test('copies digitization through the reservation and reports both scoped tables', async () => {
+  const targets = { 'tenant-a': connection('dedicated') }
+  const { primary, driver } = fixture({ db_target: 'shared' }, true)
+  await expect(copyTenantDigitization(primary, tenantId, 'tenant-a', targets, driver))
+    .rejects.toMatchObject({ code: 'db.tenant_target_unreserved' })
+  await reserveTenantDatabaseTarget(primary, tenantId, 'tenant-a', targets, driver)
+  await expect(copyTenantDigitization(primary, tenantId, 'tenant-a', targets, driver)).resolves.toEqual({
+    tenantId, reference: 'tenant-a', tables: { ai_digitize_jobs: 0, ai_digitize_image_pages: 0 },
+  })
 })

@@ -310,6 +310,32 @@ async function seedArchiveCopy(source: DatabasePool, tenant: string, other: stri
   return { job, privacyErase, template, second, revokedPdf }
 }
 
+async function seedDigitizationCopy(source: DatabasePool, tenant: string, other: string) {
+  const [images, pdf, providerJob, actor] = [newId('aij'), newId('aij'), newId('aij'), newId('usr')]
+  const [first, second, original, overlay] = [newId('fil'), newId('fil'), newId('fil'), newId('fil')]
+  await source.transaction(async tx => {
+    await tx.query(`INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id)
+      SELECT id,$1,'storage-local','t/' || $1 || '/2026/12/' || id,'Digitization fixture',mime,100,repeat(hash,64),'clean',owner_type,owner_id
+      FROM (VALUES ($2::text,'image/png','a','ai','move-root'),($3,'image/jpeg','b','ai','move-root'),
+        ($4,'application/pdf','c','ai','move-root'),($5,'application/pdf','d','template','move-form')) AS fixture(id,mime,hash,owner_type,owner_id)`,
+    [tenant, first, second, original, overlay])
+    await tx.query(`INSERT INTO core.ai_digitize_jobs (id,tenant_id,workspace_id,file_id,requested_by,requested_by_kind,locale,mode,created_at,source_kind,
+      status,revision,processed_pages,total_pages,result,completed_at,applied_form_id,overlay_file_id)
+      VALUES ($2,$1,'move-root',$3,$4,'user','en','single',clock_timestamp(),'images','queued',1,0,NULL,NULL,NULL,NULL,NULL),
+        ($5,$1,'move-root',$6,$4,'user','en','wizard',clock_timestamp(),'pdf','ready',5,1,1,'{"draft":true}',clock_timestamp(),'move-form',$7)`,
+    [tenant, images, first, actor, pdf, original, overlay])
+    await tx.query(`INSERT INTO core.ai_digitize_image_pages (tenant_id,job_id,position,file_id)
+      VALUES ($1,$2,1,$3),($1,$2,2,$4)`, [tenant, images, first, second])
+    await tx.query(`INSERT INTO core.ai_jobs (id,tenant_id,feature,request_id,provider,model)
+      VALUES ($2,$1,'digitize',$3,'ai-test/fixture','fixture'),($5,$4,'digitize','other-request','ai-test/fixture','fixture')`,
+    [tenant, providerJob, pdf, other, newId('aij')])
+    await tx.query(`INSERT INTO core.ai_usage (id,tenant_id,job_id,feature,provider,model,request_id,period,reserved_input_tokens,reserved_output_tokens)
+      VALUES ($2,$1,$3,'digitize','ai-test/fixture','fixture',$4,'2026-12',75,25)`, [tenant, newId('aiu'), providerJob, pdf])
+    await tx.query("INSERT INTO core.usage_counters (tenant_id,period,metric,value) VALUES ($1,'2026-12','ai_tokens',100)", [tenant])
+  })
+  return { images, pdf, first, second, providerJob }
+}
+
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores only one physical database owner and keeps the record private to the platform role', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
@@ -509,6 +535,8 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
         { schema: 'core', name: 'memberships', scope: 'primary', foreignKeys: ['core.roles', 'core.users'] },
         { schema: 'core', name: 'forms', scope: 'tenant', foreignKeys: ['core.themes', 'core.workspaces'] },
         { schema: 'core', name: 'outbox', scope: 'tenant', foreignKeys: [] },
+        { schema: 'core', name: 'ai_jobs', scope: 'primary', foreignKeys: ['core.tenants'] },
+        { schema: 'core', name: 'ai_usage', scope: 'primary', foreignKeys: ['core.ai_jobs', 'core.tenants'] },
         { schema: 'core', name: 'submission_partition_state', scope: 'maintenance', foreignKeys: [] },
         { schema: 'plugin_antiabuse', name: 'kv', scope: 'tenant', foreignKeys: [] },
         { schema: 'plugin_antiabuse', name: 'move_fixture', scope: 'tenant', foreignKeys: [] },
@@ -922,6 +950,7 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       [winner, newHold, actor]))).resolves.toEqual([{ id: newHold }])
 
       const { protectedFile, upload } = await seedFileCopy(installer, winner, other)
+      const digitization = await seedDigitizationCopy(installer, winner, other)
       await primary.withTenant(winner, async tx => {
         const changeKey = (version: number) => tx.query(`UPDATE core.files SET content_key_version = $3
           WHERE tenant_id = $1 AND id = $2 RETURNING content_key_version`, [winner, protectedFile, version])
@@ -934,7 +963,7 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       const copyFiles = () => targetCommand('copy-files', winner, 'tenant-a', '--offline')
       const files = await copyFiles()
       expect(files.code, files.stderr).toBe(0)
-      const fileTables = { file_key_references: 2, files: 7, uploads: 1, form_version_media: 1 }
+      const fileTables = { file_key_references: 2, files: 11, uploads: 1, form_version_media: 1 }
       expect(JSON.parse(files.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a', tables: fileTables })
       expect(await dedicatedInstaller.query('SELECT tenant_id FROM core.encryption_keys')).toEqual([])
 
@@ -988,6 +1017,34 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       await dedicatedInstaller.query('UPDATE core.gdpr_erase_targets SET revision = 1 WHERE tenant_id = $1 AND request_id = $2', [winner, archive.privacyErase])
       expect((await copyArchives()).stdout).toBe(archives.stdout)
       for (const table of Object.keys(archiveTables)) {
+        const sql = `SELECT row::text FROM core.${table} AS row WHERE tenant_id = $1 ORDER BY 1`
+        expect(await dedicatedInstaller.query(sql, [winner])).toEqual(await installer.query(sql, [winner]))
+        expect(await dedicatedInstaller.query(`SELECT 1 FROM core.${table} WHERE tenant_id <> $1`, [winner])).toEqual([])
+      }
+
+      const copyDigitization = () => targetCommand('copy-digitization', winner, 'tenant-a', '--offline')
+      const digitized = await copyDigitization()
+      expect(digitized.code, digitized.stderr).toBe(0)
+      const digitizationTables = { ai_digitize_jobs: 2, ai_digitize_image_pages: 2 }
+      expect(JSON.parse(digitized.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a', tables: digitizationTables })
+      expect(await dedicatedInstaller.query(`SELECT file_id FROM core.ai_digitize_image_pages WHERE tenant_id = $1 AND job_id = $2 ORDER BY position`,
+        [winner, digitization.images])).toEqual([{ file_id: digitization.first }, { file_id: digitization.second }])
+      expect(await installer.query('SELECT job_id FROM core.ai_usage WHERE tenant_id = $1', [winner])).toEqual([{ job_id: digitization.providerJob }])
+      expect(await installer.query('SELECT value::text AS value FROM core.usage_counters WHERE tenant_id = $1', [winner])).toEqual([{ value: '100' }])
+      for (const table of ['ai_jobs', 'ai_usage', 'usage_counters']) {
+        expect(await dedicatedInstaller.query(`SELECT 1 FROM core.${table}`)).toEqual([])
+      }
+      await dedicatedInstaller.transaction(async tx => {
+        await tx.query('DELETE FROM core.ai_digitize_jobs WHERE tenant_id = $1 AND id = $2', [winner, digitization.pdf])
+        await tx.query('UPDATE core.ai_digitize_image_pages SET position = 3 WHERE tenant_id = $1 AND job_id = $2 AND position = 2', [winner, digitization.images])
+      })
+      const conflictingDigitization = await copyDigitization()
+      expect(conflictingDigitization.code).not.toBe(0)
+      expect(conflictingDigitization.stderr).toContain('db.tenant_move_target_data_conflict')
+      expect(await dedicatedInstaller.query('SELECT id FROM core.ai_digitize_jobs WHERE tenant_id = $1 AND id = $2', [winner, digitization.pdf])).toEqual([])
+      await dedicatedInstaller.query('UPDATE core.ai_digitize_image_pages SET position = 2 WHERE tenant_id = $1 AND job_id = $2 AND position = 3', [winner, digitization.images])
+      expect((await copyDigitization()).stdout).toBe(digitized.stdout)
+      for (const table of Object.keys(digitizationTables)) {
         const sql = `SELECT row::text FROM core.${table} AS row WHERE tenant_id = $1 ORDER BY 1`
         expect(await dedicatedInstaller.query(sql, [winner])).toEqual(await installer.query(sql, [winner]))
         expect(await dedicatedInstaller.query(`SELECT 1 FROM core.${table} WHERE tenant_id <> $1`, [winner])).toEqual([])

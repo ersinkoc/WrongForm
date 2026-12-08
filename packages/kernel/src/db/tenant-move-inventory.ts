@@ -3,7 +3,7 @@ import { WfError } from '../errors.js'
 import type { SqlExecutor } from './pools.js'
 
 const tenantTables = new Set([
-  'access_links', 'ai_digitize_image_pages', 'ai_digitize_jobs', 'ai_jobs', 'ai_threads', 'ai_usage',
+  'access_links', 'ai_digitize_image_pages', 'ai_digitize_jobs', 'ai_threads',
   'block_versions', 'blocks', 'comments', 'dataset_rows', 'dataset_search', 'dataset_versions', 'datasets',
   'document_bulk_jobs', 'document_render_jobs', 'document_template_versions', 'document_templates', 'documents',
   'event_consumptions', 'event_deliveries', 'export_schedules', 'exports', 'file_key_references', 'files', 'form_ops', 'form_pruned_op_ids',
@@ -19,7 +19,7 @@ const tenantTables = new Set([
 ])
 
 const primaryTables = new Set([
-  'ai_pricing', 'api_keys', 'audit_chain', 'audit_chain_check_runs', 'audit_chain_checks', 'audit_log',
+  'ai_jobs', 'ai_pricing', 'ai_usage', 'api_keys', 'audit_chain', 'audit_chain_check_runs', 'audit_chain_checks', 'audit_log',
   'audit_log_event_keys', 'audit_seq', 'auth_identities', 'dedicated_database_owner', 'encryption_keys',
   'installation_settings', 'magic_login_tokens', 'memberships', 'oidc_login_states', 'oidc_providers',
   'passkey_challenges', 'passkey_credentials', 'plans', 'platform_creation_requests', 'plugin_installations',
