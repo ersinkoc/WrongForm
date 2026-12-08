@@ -19,7 +19,7 @@ type Session = Extract<HttpIdentity, { kind: 'session' }> & { readonly tenantId:
 type Drafts = Pick<ReturnType<typeof createDraftService>, 'getOps' | 'submitTransaction'>
 
 interface GatewayOptions {
-  readonly origin: string
+  readonly resolveOrigin: () => Promise<URL>
   readonly requireOriginHostname?: boolean
   readonly trustedProxies?: readonly string[]
   readonly enforceTenantNetwork?: (tenantId: string, clientIp: string | null) => Promise<void>
@@ -345,7 +345,6 @@ function rejectUpgrade(socket: Duplex, status: string) {
 
 export function createDraftGateway(options: GatewayOptions) {
   const resolveClientIp = createClientIpResolver(options.trustedProxies ?? [])
-  const expectedHostname = options.requireOriginHostname ? new URL(options.origin).hostname : undefined
   return async (server: Server): Promise<() => Promise<void>> => {
     const peers = new Set<DraftConnection>()
     const upgrades = new Map<Duplex, Promise<void>>()
@@ -396,13 +395,15 @@ export function createDraftGateway(options: GatewayOptions) {
 
     async function upgrade(incoming: IncomingMessage, socket: Duplex, head: Buffer) {
       if (incoming.url !== route || incoming.method !== 'GET') return rejectUpgrade(socket, '404 Not Found')
-      if (expectedHostname && URL.parse('https://' + incoming.headers.host)?.hostname !== expectedHostname) {
+      if (peers.size + upgrades.size >= connectionLimit) return rejectUpgrade(socket, '503 Service Unavailable')
+      const origin = await options.resolveOrigin()
+      if (stopping || socket.destroyed) return
+      if (options.requireOriginHostname && URL.parse('https://' + incoming.headers.host)?.hostname !== origin.hostname) {
         return rejectUpgrade(socket, '404 Not Found')
       }
-      if (incoming.headers.origin !== options.origin) return rejectUpgrade(socket, '403 Forbidden')
-      if (peers.size + upgrades.size >= connectionLimit) return rejectUpgrade(socket, '503 Service Unavailable')
+      if (incoming.headers.origin !== origin.origin) return rejectUpgrade(socket, '403 Forbidden')
       const cookie = incoming.headers.cookie
-      const request = new Request(options.origin + route, cookie ? { headers: { cookie } } : {})
+      const request = new Request(new URL(route, origin), cookie ? { headers: { cookie } } : {})
       const forwarded = incoming.headers['x-forwarded-for']
       const clientIp = resolveClientIp(incoming.socket.remoteAddress, Array.isArray(forwarded) ? forwarded.join(',') : forwarded ?? null)
       const session = await authenticate(options, request, clientIp)

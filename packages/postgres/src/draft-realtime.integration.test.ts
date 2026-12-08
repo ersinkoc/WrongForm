@@ -25,6 +25,34 @@ function startGateway(pool: Parameters<typeof seedRealtimeForm>[0], url: string,
   })
 }
 
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the saved installation origin for new realtime connections without a restart', async () => {
+  await withTestDatabase(async ({ pool, url }) => {
+    await runCoreMigrations(pool)
+    const secret = Buffer.alloc(32, 57)
+    const { database, cookie } = await seedRealtimeForm(pool, secret)
+    const gateway = await startGateway(pool, url, database, secret)
+    try {
+      const port = gateway.address?.port ?? expect.unreachable('API listener missing')
+      const bootstrap = connectRealtime(port, cookie, origin)
+      await bootstrap.open()
+      bootstrap.socket.close()
+
+      const installedOrigin = 'https://installed.example.test'
+      await pool.query('INSERT INTO core.installation_settings (public_url) VALUES ($1)', [installedOrigin])
+      const installed = connectRealtime(port, cookie, installedOrigin)
+      await installed.open()
+      installed.send({ t: 'watchNotifications' })
+      await installed.receive('notificationsChanged').toEqual({ t: 'notificationsChanged' })
+      installed.socket.close()
+
+      for (const rejectedOrigin of [origin, 'https://other.example.test']) {
+        const rejected = connectRealtime(port, cookie, rejectedOrigin)
+        await once(rejected.socket, 'error', { signal: AbortSignal.timeout(5_000) })
+      }
+    } finally { await gateway.stop() }
+  })
+}, 25_000)
+
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers committed draft revisions between independent API gateways', async () => {
   await withTestDatabase(async ({ pool, url }) => {
     await runCoreMigrations(pool)

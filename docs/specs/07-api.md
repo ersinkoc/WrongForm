@@ -10,7 +10,7 @@
 | `/api/v1/plugins/<pluginId>/...` | Eklenti route'ları | Route tanımındaki `auth` |
 | `/api/v1/realtime` | Admin arayüzü | WebSocket, oturum cookie'si |
 
-Realtime bağlantısı yapılandırılan public URL'nin origin'iyle ve etkin kuruluşlu yönetim oturumuyla açılır. Bağlantı kuruluş değişince yeniden kurulur. Taslak okuma ve yazma izinleri HTTP uçlarıyla aynıdır.
+Realtime bağlantısı, kurulumda kaydedilen dış erişim adresinin origin'iyle ve etkin kuruluşlu yönetim oturumuyla açılır. Kurulum kaydı yoksa dağıtımın `publicUrl` ayarı kullanılır. Origin her yeni bağlantıda tam eşleşmelidir. Bağlantı kuruluş değişince yeniden kurulur. Taslak okuma ve yazma izinleri HTTP uçlarıyla aynıdır.
 
 Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtarının tenant'ı. Kullanıcı birden çok tenant'a üyeyse `POST /api/v1/session/switch-tenant` ile değiştirir.
 

@@ -413,7 +413,24 @@ try {
     step = 'publish the approved configuration'
     await page.getByRole('button', { name: 'Publish workflow', exact: true }).click()
     await page.getByText('Version 1 published', { exact: true }).waitFor()
+    step = 'subscribe to live notifications on the installation URL'
+    let notificationSubscriptionReady = false
+    const watchNotificationSubscription = socket => {
+      if (new URL(socket.url()).pathname !== '/api/v1/realtime') return
+      let watchingNotifications = false
+      socket.on('framesent', ({ payload }) => {
+        if (typeof payload === 'string' && JSON.parse(payload).t === 'watchNotifications') watchingNotifications = true
+      })
+      socket.on('framereceived', ({ payload }) => {
+        if (watchingNotifications && typeof payload === 'string' && JSON.parse(payload).t === 'notificationsChanged') {
+          notificationSubscriptionReady = true
+        }
+      })
+    }
+    page.on('websocket', watchNotificationSubscription)
     await page.goto(new URL('/admin/forms/' + form.id + '/submissions', origin).href)
+    await expect.poll(() => notificationSubscriptionReady, { timeout: 15_000 }).toBe(true)
+    page.off('websocket', watchNotificationSubscription)
     await page.getByRole('button', { name: 'Response ' + receipt.number, exact: true }).click()
     await page.getByRole('tab', { name: 'Workflows', exact: true }).click()
     step = 'launch the approval workflow'
@@ -424,6 +441,10 @@ try {
       const tasks = await page.request.get(new URL('/api/v1/tasks?mine=true&status=open', origin).href)
       return tasks.ok() ? (await tasks.json()).items.length : tasks.status()
     }, { timeout: 15_000 }).toBe(1)
+    await page.getByRole('dialog', { name: 'Response ' + receipt.number, exact: true })
+      .getByRole('button', { name: 'Close', exact: true }).click()
+    step = 'receive the unread badge without refreshing the page'
+    await expect(page.getByRole('button', { name: /^Notifications\s+1$/u })).toBeVisible({ timeout: 15_000 })
     if (mailbox) {
       step = 'receive the opted-in member notification over SMTP'
       let emailedTask
@@ -445,9 +466,8 @@ try {
       const taskDialog = page.getByRole('dialog', { name: 'Response ' + receipt.number, exact: true })
       await expect(taskDialog.getByRole('tab', { name: 'My tasks', exact: true })).toHaveAttribute('aria-selected', 'true')
       await expect(taskDialog.getByRole('combobox', { name: 'Decision', exact: true })).toBeFocused()
+      await taskDialog.getByRole('button', { name: 'Close', exact: true }).click()
     }
-    step = 'open the assigned response from the organization task inbox'
-    await page.getByRole('button', { name: 'Close', exact: true }).click()
     step = 'filter responses by an actual waiting step'
     await page.reload()
     const workflowStatus = page.getByRole('combobox', { name: 'Workflow status', exact: true })
@@ -472,8 +492,6 @@ try {
       const result = await page.request.get(new URL('/api/v1/notifications', origin).href)
       return result.ok() ? (await result.json()).unread : result.status()
     }, { timeout: 15_000 }).toBe(1)
-    step = 'receive the unread badge without refreshing the page'
-    await expect(page.getByRole('button', { name: /^Notifications\s+1$/u })).toBeVisible({ timeout: 15_000 })
     await page.getByRole('button', { name: /^Notifications/u }).click()
     await page.getByRole('link', { name: 'A workflow task was assigned to you', exact: true }).waitFor()
     step = 'change account notification preferences'

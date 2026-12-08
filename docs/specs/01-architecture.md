@@ -88,7 +88,7 @@ Kurulum URL'si migration yetkisi taşıyan bağlantıdır. Çalışma zamanı `d
 
 HTTP modlarında `--setup-key-file <yol>` tarayıcı kurulumunu etkinleştirir. Dosya 32 rastgele baytın dolgusuz kanonik Base64URL karşılığını içerir. Sunucu başlangıçta anahtarı okur ve bellekte özetini tutar. Compose bu dosyayı kurulum volume'unda `/var/lib/wrongform/setup-key` yolunda 0600 izinleriyle hazırlar. Operatör anahtarı kurulum ortamından alır. HTTP kurulumu çalışma zamanı platform rolünü ve CLI ile aynı transaction kilidini kullanır.
 
-Kurulum sihirbazındaki dış erişim adresi, ilk hesapla birlikte Postgres'e yazılan HTTP(S) origin'idir. Giriş ve davet bağlantıları oluşturulurken bu adres okunur. Kayıt yoksa dağıtımın `publicUrl` ayarı kullanılır. Ayar ayrı API ve worker süreçlerinde ve yeniden başlatma sonrası geçerlidir. HTTP dinleme adresi, TLS, HSTS ve güvenilen proxy ayarları dağıtım tarafından yönetilir.
+Kurulum sihirbazındaki dış erişim adresi, ilk hesapla birlikte Postgres'e yazılan HTTP(S) origin'idir. Giriş ve davet bağlantıları oluşturulurken ve yeni realtime bağlantıları doğrulanırken bu adres okunur. Kayıt yoksa dağıtımın `publicUrl` ayarı kullanılır. Ayar ayrı API ve worker süreçlerinde ve yeniden başlatma sonrası geçerlidir. HTTP dinleme adresi, TLS, HSTS ve güvenilen proxy ayarları dağıtım tarafından yönetilir.
 
 P1-T24h kapsamında sihirbaz SMTP sunucusu ve gönderici adresini isteğe bağlı alır. Dağıtım `smtp` ayarı veriyorsa öncelik onundur. Sihirbaz girdisi ilk yöneticiyle aynı transaction'da platform sırrı olarak kaydedilir. API e-posta kullanılabilirliğini ve worker teslim ayarını çalışma zamanında çözer. İlk SMTP bağlantısı davet veya giriş e-postası teslim edilirken açılır.
 

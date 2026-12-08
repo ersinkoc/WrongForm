@@ -1,7 +1,7 @@
 import { hkdfSync } from 'node:crypto'
 import {
   createIdentityMagicLinks, createIdentitySessions, createIdentityTotp, createOllamaTransport, createPdfRendererTransport, createRateLimiter, createWrongformKernel,
-  EventDeliveries, EventProcessor, kernelVersion, OutboxDispatcher, parseWrongformConfig, ResponseKeyRing, SecretKeyRing, SecretStore,
+  EventDeliveries, EventProcessor, kernelVersion, OutboxDispatcher, parseWrongformConfig, resolveInstallationPublicUrl, ResponseKeyRing, SecretKeyRing, SecretStore,
   TenantResponseKeyStore, WfError,
 } from '@wrongform/kernel'
 import type {
@@ -620,8 +620,10 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createBuilderCatalogRoutes(kernel, responseRetentionMaxDays), ...createFormPublicationRoutes(kernel, responseRetentionMaxDays), ...createBlockRoutes(kernel), ...createTemplateRoutes(kernel)],
       })
       const authenticate = createSessionAuthenticator({ sessions, resolvePermissions, tenantSso })
+      const fallbackPublicUrl = new URL(config.publicUrl)
       const realtime = options.realtime && createDraftGateway({
-        origin: new URL(config.publicUrl).origin, requests: kernel.requests, drafts: createDraftService(kernel),
+        resolveOrigin: () => database.withPlatform('identity', tx => resolveInstallationPublicUrl(tx, fallbackPublicUrl)),
+        requests: kernel.requests, drafts: createDraftService(kernel),
         requireOriginHostname: config.domainTls !== undefined, trustedProxies, enforceTenantNetwork: tenantNetwork.enforce,
         latestSubmissionNumber: createResponseNoticeReader(kernel),
         authenticate: request => authenticate({ request }), displayName: async userId => (await sessions.profile(userId))?.user.name,

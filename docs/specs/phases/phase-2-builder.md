@@ -430,6 +430,15 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - Kabul kriterleri: İki API dinleyicisinde işlem ve makbuz teslim edilir. Yeniden bağlanan istemci eksik revizyonu alır. İzin geri alındığında veri aktarımı kesilir. 1 MiB mesaj sınırı uygulanır.
 - Doğrulama: İki bağımsız API dinleyicisinin PostgreSQL üzerinden teslimi, yeniden katılım, origin ve oturum kontrolü, izin değişimi ve 1 MiB sınırı entegrasyon testinden geçti. `pnpm verify --maxWorkers=2` 1.402 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
+### P2-T04bb — Realtime bağlantısında kurulum adresi
+- [x] Durum
+- Bağımlılık: P2-T04ba
+- Referans: §2.4, `01 §3`, `07 §1`, ADR 0982
+- Dosyalar: `apps/server/src/configured-server.ts`, `apps/server/src/realtime/gateway.ts`, `packages/postgres/src/draft-realtime.integration.test.ts`, `deploy/smoke-browser.mjs`
+- İş: Yeni realtime bağlantısını kurulumda kaydedilen dış erişim adresine göre doğrula.
+- Kabul kriterleri: Kurulum kaydı öncesi dağıtım adresiyle bağlantı açılır. Kayıt sonrası yeniden başlatmadan kayıtlı adreste canlı bildirim alınır. Eski dağıtım adresi ve yabancı origin reddedilir.
+- Doğrulama: Dört PostgreSQL realtime entegrasyon testi ve üretim Docker imajındaki Chromium kurulum akışı geçti. Tarayıcı canlı aboneliği ve sayfayı yenilemeden bildirim sayacını doğruladı. `pnpm verify` 2.858 testle geçti.
+
 ### P2-T05a — İyimser düzenleme, senkronizasyon ve seçim
 - [x] Durum
 - Bağımlılık: P2-T02
