@@ -28,7 +28,7 @@ import type { Query } from '@wrongform/schema/query'
 import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, InboxActionDescriptor, InboxActionInput, PatchExportSchedule,
   PatchSavedView, PatchSubmission, PatchSubmissionMetadata, ResponseExportRequest, SubmissionBulkUpdate, SubmissionDetail, SubmissionEditContext, SubmissionMetadata,
   SubmissionNoteReceipt, RespondentEditContext, CreateSubmissionCorrection, SubmissionCorrectionReceipt } from '@wrongform/schema/inbox'
-import { accountSessionsSchema, issuedScimCredentialSchema, scimCredentialsSchema, auditSchema, auditVerificationSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
+import { accountSessionsSchema, issuedScimCredentialSchema, scimCredentialsSchema, auditSchema, auditVerificationSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantNetworkPolicySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, oidcProviderOptions, oidcProviderSettings, oidcProviderSettingsPage,
   organizationSignInProviders, organizationSignInRedirect, ownerInvitationStatusSchema, setupStatusSchema, samlProviderMetadata, samlProviderSettings, samlProviderSettingsPage, samlSignInProviders, totpStatusSchema } from './schemas.js'
 import { tenantSmtpSchema } from './schemas.js'
@@ -85,7 +85,7 @@ export { themeTokensSchema } from '@wrongform/schema'
 export type { ThemeTokens } from '@wrongform/schema'
 export type { FormThemeOptions, ThemeInput, ThemeRecord, ThemeSummary, ThemeUpdate } from './themes.js'
 export type { DomainRecord, DomainDetail, DomainVerificationMethod } from './domains.js'
-export type { AccountSession, ScimCredential } from './schemas.js'
+export type { AccountSession, ScimCredential, TenantNetworkPolicy } from './schemas.js'
 export type { DatasetColumn, DatasetCreate, DatasetImportFormat, DatasetImportMode, DatasetRecord, DatasetRow, DatasetRowsPage, DatasetUpdate } from './datasets.js'
 
 export type { CreatePrivacyRequest, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
@@ -482,6 +482,15 @@ function createScimManagementClient(send: ReturnType<typeof createWrongformReque
     createScimCredential: (input: { readonly name: string; readonly expiresAt?: string }, key: string) =>
       json(send(collection, 'POST', input, undefined, { headers: { 'Idempotency-Key': key } }), issuedScimCredentialSchema),
     async revokeScimCredential(id: string) { await send(`${collection}/${encodeURIComponent(id)}`, 'DELETE') },
+  }
+}
+
+function createTenantNetworkClient(send: ReturnType<typeof createWrongformRequest>) {
+  return {
+    tenantNetworkPolicy: (signal?: AbortSignal) =>
+      revision(send('/tenant/network-policy', 'GET', undefined, signal), tenantNetworkPolicySchema),
+    updateTenantNetworkPolicy: (ipAllowlist: readonly string[], etag: string) =>
+      revision(send('/tenant/network-policy', 'PUT', { ipAllowlist }, undefined, { headers: { 'If-Match': etag } }), tenantNetworkPolicySchema),
   }
 }
 
@@ -1227,9 +1236,9 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
   }
 }
 
-export type WrongformClient = ReturnType<typeof createManagementClient> & ReturnType<typeof createPasskeyClient> & ReturnType<typeof createOidcManagementClient> & ReturnType<typeof createSamlManagementClient> & ReturnType<typeof createScimManagementClient>
+export type WrongformClient = ReturnType<typeof createManagementClient> & ReturnType<typeof createPasskeyClient> & ReturnType<typeof createOidcManagementClient> & ReturnType<typeof createSamlManagementClient> & ReturnType<typeof createScimManagementClient> & ReturnType<typeof createTenantNetworkClient>
 
 export function createWrongformClient(options: WrongformClientOptions = {}): WrongformClient {
   const send = createWrongformRequest(options)
-  return Object.assign(createManagementClient(options, send), createPasskeyClient(send), createOidcManagementClient(send), createSamlManagementClient(send), createScimManagementClient(send))
+  return Object.assign(createManagementClient(options, send), createPasskeyClient(send), createOidcManagementClient(send), createSamlManagementClient(send), createScimManagementClient(send), createTenantNetworkClient(send))
 }

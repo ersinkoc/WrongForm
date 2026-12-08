@@ -517,6 +517,13 @@ core.legal_holds (
 - Dosyalar: kuruluş ağ ayar uçları, CIDR şeması ve PostgreSQL bütünleşme testi
 - Kabul kriterleri: Yalnız kuruluş yönetim oturumu politikayı okuyup güncel ETag ile kaydedebilir. Kaydeden yönetici kendi doğrulanmış IP'sini kapsam dışına alamaz. CIDR listesi dışında kalan politika alanları korunur. Başarılı değişiklik anında erişime yansır.
 
+### P7-T05h — Kuruluş ayarlarında yönetim ağlarını göster
+- [x] Durum
+- Bağımlılık: P7-T05g
+- Referans: §2.2, 07 API, ADR 0876
+- Dosyalar: yönetim Genel ayarlar, SDK, İngilizce/Türkçe metin ve Chromium testi
+- Kabul kriterleri: Yönetici IPv4/IPv6 CIDR listesini mobilde düzenleyip kaydedebilir. Kendi ağını dışlayan bir kayıtta açıklama gösterilir ve yazdığı liste korunur. Başka kuruluşa geçince önceki taslak gösterilmez.
+
 ### P7-T05i — Kuruluş API anahtarı yaş sınırını uygula
 - [x] Durum
 - Bağımlılık: P7-T05d

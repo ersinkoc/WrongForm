@@ -70,6 +70,7 @@ function errorKey(error: unknown): Message {
     case 'auth.csrf_invalid':
     case 'auth.unauthenticated': return 'error.session'
     case 'auth.tenant_network_denied': return 'error.tenantNetwork'
+    case 'validation.tenant_network_self_lockout': return 'network.selfLockout'
     case 'auth.forbidden':
     case 'tenant.suspended': return 'error.forbidden'
     case 'invitation.not_found': return 'error.invitation'

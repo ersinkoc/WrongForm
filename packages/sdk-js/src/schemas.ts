@@ -9,6 +9,9 @@ export const setupStatusSchema = v.strictObject({
 })
 
 const strings = v.array(v.string())
+export const tenantNetworkPolicySchema = v.strictObject({ ipAllowlist: strings.max(128) })
+export type TenantNetworkPolicy = v.infer<typeof tenantNetworkPolicySchema>
+
 export const profileSchema = v.object({
   user: v.object({ id: v.string(), email: v.string(), name: v.string(), locale: v.string(), isPlatformAdmin: v.boolean() }),
   memberships: v.array(v.object({ tenantId: v.string(), tenantSlug: v.string(), tenantName: v.string(), roleId: v.string() })),

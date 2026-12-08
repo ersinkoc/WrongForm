@@ -194,6 +194,8 @@ Dizinle yönetilen etkin üyelikte ilk eşleşen etkin SCIM grubu yerel rolü be
 
 `GET /api/v1/tenant/network-policy` güncel etkin `{ ipAllowlist }` ve ETag döndürür. `PUT` aynı gövdeyi ve güncel `If-Match` kabul eder. İki uç da `tenant:manage` yetkili kullanıcı oturumu gerektirir. Boş liste ağ kısıtını kaldırır. Dolu liste isteğin güvenilir istemci IP'sini kapsamıyorsa yazım `422 validation.tenant_network_self_lockout` ile reddedilir. Ağ dışındaki diğer politika alanları korunur. Bkz. [ADR 0873](../adr/0873-tenant-network-settings.md).
 
+Genel kuruluş ayarlarında Yönetim ağları bölümü adres listesi ve mevcut erişim durumunu gösterir. Düzenleme bir satırda bir IPv4 veya IPv6 CIDR alır. Yönetici kendi ağını içermeyen listenin kaydedilemediğini düzenlediği metinle birlikte görür. Bkz. [ADR 0876](../adr/0876-tenant-network-settings-ui.md).
+
 Kuruluşun API anahtarı yaş sınırı etkinse süre belirtilmeyen anahtar oluşturulma anından itibaren bu süreyle sona erer. Bitişin sınırı aşması `422 validation.api_key_expiry` döndürür. Politika mevcut etkin anahtarların bitişini yalnız erkene çeker. Süre daha sonra uzatılsa bile önceki bitiş korunur. Bkz. [ADR 0874](../adr/0874-tenant-api-key-age.md).
 
 ### 4.2 Tenant yönetimi (Faz 1)
