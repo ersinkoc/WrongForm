@@ -10,13 +10,13 @@ const roles = v.array(v.string().regex(/^[a-z0-9][a-z0-9-]{1,47}$/u)).min(1).max
   .refine(items => new Set(items).size === items.length, 'Choose each role once.')
 const factors = v.array(v.enum(['totp', 'passkey'])).min(1).max(2)
   .refine(items => new Set(items).size === items.length, 'Choose each multi-factor method once.')
-const addresses = v.array(trustedProxySchema.refine(address => address.includes('/'), 'Use CIDR notation.')).max(128)
+export const tenantIpAllowlistSchema = v.array(trustedProxySchema.refine(address => address.includes('/'), 'Use CIDR notation.')).max(128)
   .refine(items => new Set(items).size === items.length, 'Choose each network once.')
 export const tenantSecurityPolicySchema = v.strictObject({
   enforceSso: v.boolean(),
   mfa: v.union([v.enum(['optional', 'required']), v.strictObject({ requiredForRoles: roles })]),
   allowedMfaMethods: factors,
-  ipAllowlist: addresses.exactOptional(),
+  ipAllowlist: tenantIpAllowlistSchema.exactOptional(),
   sessionTtlHours: sessionTtlSchema,
   idleTimeoutMinutes: v.number().int().positive().max(525_600).exactOptional(),
   apiKeyMaxDays: v.number().int().positive().max(36_500).exactOptional(),
@@ -52,15 +52,29 @@ export async function readTenantSecurityPolicy(tx: SqlExecutor, tenantId: string
 
 export async function writeTenantSecurityPolicy(tx: SqlExecutor, scope: v.infer<typeof actor>, expectedRevision: string,
   input: Policy, platformTtlHours: number) {
-  const { tenantId, actorId } = actor.parse(scope)
-  const expected = revision.parse(expectedRevision)
   const policy = tenantSecurityPolicySchema.parse(input)
   if (policy.sessionTtlHours > sessionTtlSchema.parse(platformTtlHours)) {
     throw new WfError('validation.tenant_policy_ttl', 'The organization session duration exceeds the installation limit')
   }
+  return updatePolicy(tx, scope, expectedRevision, platformTtlHours, () => policy)
+}
+
+export function writeTenantNetworkPolicy(tx: SqlExecutor, scope: v.infer<typeof actor>, expectedRevision: string,
+  ranges: readonly string[], platformTtlHours: number) {
+  const ipAllowlist = tenantIpAllowlistSchema.parse(ranges)
+  return updatePolicy(tx, scope, expectedRevision, platformTtlHours, current => ({
+    ...('sessionTtlHours' in current ? current : defaultTenantSecurityPolicy(platformTtlHours)), ipAllowlist,
+  }))
+}
+
+async function updatePolicy(tx: SqlExecutor, scope: v.infer<typeof actor>, expectedRevision: string,
+  platformTtlHours: number, change: (current: v.infer<typeof policyRow>['policy']) => Policy) {
+  const { tenantId, actorId } = actor.parse(scope)
+  const expected = revision.parse(expectedRevision)
   const [current] = await tx.query(`SELECT ${policyColumns} FROM core.tenants WHERE id = $1 AND status = 'active' FOR NO KEY UPDATE`, [tenantId])
   if (!current) throw new WfError('tenant.not_found', 'The tenant was not found')
   if (current.revision !== expected) throw new WfError('conflict.stale', 'The organization settings changed')
+  const policy = change(policyRow.parse(current).policy)
   const [updated] = await tx.query(`
     UPDATE core.tenants SET security_policy = $2::jsonb, updated_at = clock_timestamp()
     WHERE id = $1 AND security_policy IS DISTINCT FROM $2::jsonb RETURNING ${policyColumns}

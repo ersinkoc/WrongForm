@@ -192,6 +192,8 @@ OIDC ve SAML, ağ listesini kuruluş giriş başlangıcında ve oturum sağlanı
 
 Dizinle yönetilen etkin üyelikte ilk eşleşen etkin SCIM grubu yerel rolü belirler. Grup üyeliği veya kurallar değiştiğinde rol aynı işlemde güncellenir. Uygulanabilir kural yoksa sistem görüntüleyici rolü kullanılır. Yönetimden açıkça başka rol atanınca üyeliğin rolünü yönetici devralır. Bkz. [ADR 0875](../adr/0875-scim-membership-role-sync.md).
 
+`GET /api/v1/tenant/network-policy` güncel etkin `{ ipAllowlist }` ve ETag döndürür. `PUT` aynı gövdeyi ve güncel `If-Match` kabul eder. İki uç da `tenant:manage` yetkili kullanıcı oturumu gerektirir. Boş liste ağ kısıtını kaldırır. Dolu liste isteğin güvenilir istemci IP'sini kapsamıyorsa yazım `422 validation.tenant_network_self_lockout` ile reddedilir. Ağ dışındaki diğer politika alanları korunur. Bkz. [ADR 0873](../adr/0873-tenant-network-settings.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

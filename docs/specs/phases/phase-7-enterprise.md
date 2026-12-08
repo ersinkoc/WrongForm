@@ -510,6 +510,13 @@ core.legal_holds (
 - Dosyalar: SAML ve OIDC oturum başlangıcı/geri çağırımı, gerçek zaman geçidi ve bütünleşme testleri
 - Kabul kriterleri: Ağ dışında sağlayıcı girişi başlatılamaz. Geri çağırımda değişen ağ üyelik ve oturum sağlamaz. Ağ listesi değiştiğinde gerçek zaman bağlantısı bir sonraki işlenmek üzere olan mesajda kapanır.
 
+### P7-T05g — Kuruluş ağ listesini API üzerinden yönet
+- [x] Durum
+- Bağımlılık: P7-T05f
+- Referans: §2.2, 07 API, ADR 0873
+- Dosyalar: kuruluş ağ ayar uçları, CIDR şeması ve PostgreSQL bütünleşme testi
+- Kabul kriterleri: Yalnız kuruluş yönetim oturumu politikayı okuyup güncel ETag ile kaydedebilir. Kaydeden yönetici kendi doğrulanmış IP'sini kapsam dışına alamaz. CIDR listesi dışında kalan politika alanları korunur. Başarılı değişiklik anında erişime yansır.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [ ] Durum
 - Bağımlılık: Faz 6
