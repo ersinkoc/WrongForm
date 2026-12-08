@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { arithmeticInput, arithmeticResult } from './fixtures.js'
-import { checkTenantScript, runTenantScript } from './index.js'
+import { checkTenantScript, createTenantScriptEvaluator, runTenantScript } from './index.js'
 
 test('runs a deterministic module on the server', async () => {
   await expect(runTenantScript(arithmeticInput)).resolves.toEqual(arithmeticResult)
@@ -48,4 +48,13 @@ test('checks a module entry point without calling its default function', async (
   await expect(checkTenantScript('throw new Error("module error"); export default () => 1')).resolves.toEqual({ ok: false, code: 'invalid_script' })
   await expect(checkTenantScript('while (true) {} export default () => 1')).resolves.toEqual({ ok: false, code: 'timeout' })
   await expect(checkTenantScript('ş'.repeat(16_385))).resolves.toEqual({ ok: false, code: 'invalid_input' })
+})
+
+test('evaluates synchronously after loading WASM and keeps each guest independent', async () => {
+  const evaluate = await createTenantScriptEvaluator()
+  expect(evaluate(arithmeticInput)).toEqual(arithmeticResult)
+  const source = 'export default () => { globalThis.counter = (globalThis.counter || 0) + 1; return counter }'
+  expect(evaluate({ ...arithmeticInput, source })).toEqual({ ok: true, outputJson: '1' })
+  expect(evaluate({ ...arithmeticInput, source })).toEqual({ ok: true, outputJson: '1' })
+  expect(evaluate({ ...arithmeticInput, inputJson: '{' })).toEqual({ ok: false, code: 'invalid_input' })
 })

@@ -32,13 +32,19 @@ interface PreparedScript {
   readonly entry: QuickJSHandle
 }
 
-async function prepareScript<Result>(source: string, run: (script: PreparedScript) => Result): Promise<Result | Failure> {
-  let wasm: Awaited<ReturnType<typeof getQuickJS>>
+type SandboxModule = Awaited<ReturnType<typeof getQuickJS>>
+export type TenantScriptEvaluator = (input: TenantScriptInput) => TenantScriptResult
+
+async function loadSandbox(): Promise<SandboxModule | null> {
   try {
-    wasm = await getQuickJS()
+    return await getQuickJS()
   } catch {
-    return failure('sandbox_unavailable')
+    return null
   }
+}
+
+function inSandbox<Result>(wasm: SandboxModule | null, source: string, run: (script: PreparedScript) => Result): Result | Failure {
+  if (!wasm) return failure('sandbox_unavailable')
 
   let deadline = Number.POSITIVE_INFINITY
   const timedOut = () => performance.now() >= deadline
@@ -68,25 +74,26 @@ async function prepareScript<Result>(source: string, run: (script: PreparedScrip
 
 export async function checkTenantScript(source: string): Promise<TenantScriptCheckResult> {
   if (!sourceSchema.safeParse(source).success) return failure('invalid_input')
-  return prepareScript(source, ({ scope, context, bootstrap, entry }) => {
+  return inSandbox(await loadSandbox(), source, ({ scope, context, bootstrap, entry }) => {
     const check = scope.manage(context.getProp(bootstrap, 'check'))
     const result = scope.manage(context.callFunction(check, context.undefined, entry))
     return !result.error && context.eq(result.value, context.true) ? { ok: true as const } : failure('invalid_script')
   })
 }
 
-export async function runTenantScript(input: TenantScriptInput): Promise<TenantScriptResult> {
+function parseInput(input: TenantScriptInput): TenantScriptInput | null {
   const parsed = request.safeParse(input)
-  if (!parsed.success) return failure('invalid_input')
-  const { source, inputJson, locale } = parsed.data
-  if (utf8.encode(inputJson).length > maxJsonBytes) return failure('invalid_input')
+  if (!parsed.success || utf8.encode(parsed.data.inputJson).length > maxJsonBytes) return null
   try {
-    JSON.parse(inputJson)
+    JSON.parse(parsed.data.inputJson)
+    return parsed.data
   } catch {
-    return failure('invalid_input')
+    return null
   }
+}
 
-  return prepareScript(source, ({ scope, context, bootstrap, entry }) => {
+function evaluate(loaded: SandboxModule | null, { source, inputJson, locale }: TenantScriptInput): TenantScriptResult {
+  return inSandbox(loaded, source, ({ scope, context, bootstrap, entry }) => {
     const json = scope.manage(context.newString(inputJson))
     const language = scope.manage(context.newString(locale))
     const run = scope.manage(context.getProp(bootstrap, 'run'))
@@ -97,4 +104,17 @@ export async function runTenantScript(input: TenantScriptInput): Promise<TenantS
     if (utf8.encode(outputJson).length > maxJsonBytes) return failure('invalid_result')
     return { ok: true as const, outputJson }
   })
+}
+
+export async function createTenantScriptEvaluator(): Promise<TenantScriptEvaluator> {
+  const loaded = await loadSandbox()
+  return input => {
+    const script = parseInput(input)
+    return script ? evaluate(loaded, script) : failure('invalid_input')
+  }
+}
+
+export async function runTenantScript(input: TenantScriptInput): Promise<TenantScriptResult> {
+  const script = parseInput(input)
+  return script ? evaluate(await loadSandbox(), script) : failure('invalid_input')
 }

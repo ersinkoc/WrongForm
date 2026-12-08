@@ -104,7 +104,7 @@ core.legal_holds (
 - Türler: `function` (ifade dilinde `tenant.<ad>(...)`), `validator`, `export` (satır dönüştürücü), `condition` (workflow koşulu).
 - Dil: JavaScript (ES2020 alt kümesi); script `export default function (args, ctx) { ... }` biçiminde. `ctx` sadece `locale` ve saf yardımcılar (`ctx.round`, `ctx.dateDiff`) içerir.
 - Çalıştırma: Çekirdekten ayrı `packages/script-sandbox` adaptöründe `quickjs-emscripten`; her çağrıda temiz bağlam veya önceden derlenmiş bytecode ile havuz; CPU 50 ms (interrupt handler), bellek 16 MB, `Date`, `Math.random`, `eval`, `Function` kaldırılmış; ağ ve I/O yok. Sınırda kaynak en fazla 32 KiB, JSON girdi ve çıktı ayrı ayrı en fazla 64 KiB UTF-8 olur. Tarih farkı UTC takvim tarihleriyle gün cinsinden hesaplanır. Yalnız eşzamanlı varsayılan fonksiyon çalışır. Bkz. [ADR 0885](../../adr/0885-quickjs-isolated-script-host.md).
-- **İzomorfizm:** `function` ve `validator` script'leri runtime'da da çalışır (QuickJS-WASM tarayıcıda, sadece form bu script'leri kullanıyorsa tembel yüklenir) — engine'in deterministik olma garantisi korunur.
+- **İzomorfizm:** `function` ve `validator` script'leri runtime'da da çalışır (QuickJS-WASM tarayıcıda, sadece form bu script'leri kullanıyorsa tembel yüklenir) — engine'in deterministik olma garantisi korunur. WASM yüklendikten sonra bağdaştırıcı her çağrıda yeni çalışma zamanı açan eşzamanlı bir değerlendirme sağlar. Bkz. [ADR 0899](../../adr/0899-synchronous-tenant-script-evaluation.md).
 - Admin'de script editörü: `@oxog/codeshine` ile renklendirme, test girdileri ve çıktıları, sürüm geçmişi; script değişikliği bağlı formlarda yeniden yayın gerektirir (form versiyonu script sürümünü `plugin_lock` benzeri `script_lock` ile kilitler).
 
 ### 2.7 Ölçek
@@ -940,6 +940,13 @@ core.legal_holds (
 - Referans: §2.6, 07 API, ADR 0898
 - Dosyalar: betik editörü, SDK, i18n ve Chromium testleri
 - Kabul kriterleri: Yönetici etkin sürümü son taslaktan ayırır. Son kaydı veya geçmişteki sürümü açık onayla etkinleştirir. Etkinleştirme düzenlenen metne dokunmaz. Aynı işlem güncel ETag ve erişilebilir diyalog kullanır.
+
+### P7-T10h — Betik adaptörünü eşzamanlı motor çağrılarına hazırla
+- [ ] Durum
+- Bağımlılık: P7-T10a, P7-T10f
+- Referans: §2.6, ADR 0899
+- Dosyalar: betik çalıştırıcısının hazır değerlendirme giriş noktası, Node ve Chromium testleri
+- Kabul kriterleri: WASM yüklemesi tamamlandıktan sonra çağrı eşzamanlı JSON sonucu verir. Aynı adaptör art arda çağrılarda konuk durumu paylaşmaz. Mevcut eşzamansız deneme ve kaynak kontrolü aynı sınırları kullanır.
 
 ### P7-T11 — Partition geçişi
 - [ ] Durum
