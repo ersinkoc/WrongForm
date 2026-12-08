@@ -227,6 +227,7 @@ const coreFiles = [
   '0158_audit_record_writer.sql',
   '0159_webhook_delivery_plan_writer.sql',
   '0160_audit_partition_cutover.sql',
+  '0162_webhook_partition_cutover.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

@@ -26,7 +26,7 @@ import { backfillSubmissionKeys, partitionSubmissionCursor } from './cli/partiti
 import { copySubmissionBatch, prepareSubmissionShadow, verifySubmissionShadow } from './cli/partition-submission-shadow.js'
 import { prepareSubmissionRegistryReference, readSubmissionReferences, validateSubmissionRegistryReference } from './cli/partition-submission-references.js'
 import { backfillWebhookDeliveryKeys, partitionWebhookCursor } from './cli/partition-webhook-keys.js'
-import { copyWebhookBatch, prepareWebhookShadow, verifyWebhookShadow } from './cli/partition-webhook-shadow.js'
+import { copyWebhookBatch, cutoverWebhooks, prepareWebhookShadow, verifyWebhookShadow, webhookCutoverComplete } from './cli/partition-webhook-shadow.js'
 import { prepareWebhookRegistryReference, validateWebhookRegistryReference, webhookRegistryReferences } from './cli/partition-webhook-references.js'
 import { rotateResponseKey } from './cli/response-key-rotation.js'
 import { firstPartyCorePackages } from './core-packages.js'
@@ -455,6 +455,20 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
         }
         return { validated: webhookRegistryReferences.length, ready: true }
       }, error => installationFailure('Could not validate webhook delivery references', error))
+      stdout.write(JSON.stringify(result) + '\n')
+    })
+  partitions.addCommand('cutover-webhooks')
+    .describe('Switch to the verified webhook delivery partitions and maintain the previous copy')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .action(async ({ options }) => {
+      const file = connectionOptions.parse(options)['database-url-file']
+      const result = await withDatabase(driver, file, async pool => {
+        const db = platformDatabase(pool)
+        if (await db.withPlatform('migrations', webhookCutoverComplete)) return { switched: false }
+        const report = await db.withPlatform('migrations', verifyWebhookShadow)
+        if (!report.ready) throw new WfError('partition.webhook_shadow_not_ready', 'Verify the completed delivery copy before switching')
+        return db.withPlatform('migrations', cutoverWebhooks)
+      }, error => installationFailure('Could not switch webhook delivery partitions', error))
       stdout.write(JSON.stringify(result) + '\n')
     })
   partitions.addCommand('prepare-outbox')

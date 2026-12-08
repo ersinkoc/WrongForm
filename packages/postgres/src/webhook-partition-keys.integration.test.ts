@@ -217,3 +217,71 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps new deliveries a
     } finally { await rm(directory, { recursive: true, force: true }) }
   })
 })
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('switches webhook deliveries with retries and stable references across a month change', { timeout: 45_000 }, async () => {
+  await withTestDatabase(async ({ pool, url }) => {
+    await runCoreMigrations(pool)
+    const { database, tenantId } = await seedRealtimeForm(pool, Buffer.alloc(32, 219))
+    const webhook = newId('whk')
+    const event = newId('evt')
+    const original = newId('dlv')
+    const replay = newId('dlv')
+    const createdAt = '2024-02-13T04:05:06Z'
+    const hash = 'a'.repeat(64)
+    await database.withTenant(tenantId, async tx => {
+      await tx.query(`INSERT INTO core.webhooks (id, tenant_id, name, url, events)
+        VALUES ($1,$2,'Fixture','https://fixture.example.test',ARRAY['fixture.created'])`, [webhook, tenantId])
+      await tx.query(`INSERT INTO core.webhook_deliveries (id, tenant_id, webhook_id, event_id, event_type, target_hash, payload, created_at)
+        VALUES ($1,$2,$3,$4,'fixture.created',$5,'{}',$6)`, [original, tenantId, webhook, event, hash, createdAt])
+      await tx.query(`INSERT INTO core.webhook_delivery_attempts (tenant_id, delivery_id, attempt, outcome, status_code, elapsed_ms, started_at)
+        VALUES ($1,$2,1,'http_error',503,1,now())`, [tenantId, original])
+    })
+    const directory = await mkdtemp(join(tmpdir(), 'wf-webhook-cutover-'))
+    const file = join(directory, 'connection')
+    const command = (name: string) => runInstallationCli(['partitions', name, '--database-url-file', file])
+    const ok = async (name: string) => {
+      const result = await command(name)
+      expect(result.code, result.stderr).toBe(0)
+      return JSON.parse(result.stdout) as unknown
+    }
+    const active = () => pool.query("SELECT relkind FROM pg_class WHERE oid = 'core.webhook_deliveries'::regclass")
+    try {
+      await writeFile(file, url, { mode: 0o600 })
+      await ok('prepare-webhooks')
+      await ok('copy-webhooks')
+      expect((await command('cutover-webhooks')).code).not.toBe(0)
+      expect(await active()).toEqual([{ relkind: 'r' }])
+      await ok('validate-webhook-references')
+      await database.withPlatform('migrations', async tx => {
+        await tx.query('LOCK TABLE ONLY core.webhook_deliveries IN ROW EXCLUSIVE MODE')
+        expect((await command('cutover-webhooks')).code).not.toBe(0)
+      })
+      expect(await active()).toEqual([{ relkind: 'r' }])
+      expect(await ok('cutover-webhooks')).toEqual({ switched: true })
+      expect(await active()).toEqual([{ relkind: 'p' }])
+      expect(await ok('cutover-webhooks')).toEqual({ switched: false })
+      await database.withTenant(tenantId, async tx => {
+        await tx.query(`SELECT core.write_webhook_delivery_plan($1,$2,$3,$4,'fixture.created',NULL,$5,'{}')`,
+          [newId('dlv'), tenantId, webhook, event, hash])
+        await tx.query(`INSERT INTO core.webhook_deliveries (id, tenant_id, webhook_id, event_id, event_type, target_hash, payload, replay_of)
+          VALUES ($1,$2,$3,$4,'fixture.created',$5,'{}',$6)`, [replay, tenantId, webhook, event, hash, original])
+        await tx.query(`UPDATE core.webhook_deliveries SET attempt_count = 1, status = 'failed' WHERE tenant_id = $1 AND id = $2`, [tenantId, original])
+      })
+      await database.withPlatform('migrations', tx => tx.query(`UPDATE core.webhook_deliveries SET created_at = clock_timestamp()
+        WHERE tenant_id = $1 AND id = $2`, [tenantId, original]))
+      expect(await pool.query('SELECT delivery_id FROM core.webhook_delivery_attempts WHERE tenant_id = $1', [tenantId])).toEqual([{ delivery_id: original }])
+      expect(await pool.query('SELECT replay_of FROM core.webhook_delivery_keys WHERE tenant_id = $1 AND id = $2', [tenantId, replay]))
+        .toEqual([{ replay_of: original }])
+      expect(await pool.query(`
+        SELECT count(*)::int AS count FROM core.webhook_deliveries active
+        JOIN core.webhook_deliveries_previous previous USING (id) WHERE to_jsonb(active) = to_jsonb(previous)
+      `)).toEqual([{ count: 2 }])
+      expect(await pool.query(`SELECT has_column_privilege('wrongform_app', 'core.webhook_deliveries_previous', 'status', 'UPDATE') AS writable`))
+        .toEqual([{ writable: false }])
+      await expect(database.withTenant(tenantId, tx => tx.query('SELECT id FROM core.webhook_deliveries_previous')))
+        .rejects.toMatchObject({ code: '42501' })
+      await database.withPlatform('migrations', tx => tx.query('DELETE FROM core.webhook_deliveries WHERE tenant_id = $1 AND id = $2', [tenantId, replay]))
+      expect(await pool.query('SELECT id FROM core.webhook_deliveries_previous WHERE id = $1', [replay])).toEqual([])
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+})

@@ -1528,6 +1528,13 @@ Geliştirme PostgreSQL'i ve CLI derlemesi hazırken sınama `WRONGFORM_DATABASE_
 - Dosyalar: webhook başvurusu bakım komutu ile PostgreSQL testi
 - Kabul kriterleri: Denemeler ve yeniden teslimatın kaynak kimliği aynı kuruluşa ait teslimat dizinine başvurur. Her kısıt ayrı hazırlanır ve doğrulanır. Mevcut kısıtlar kesime kadar sürer ve uygulama dizine doğrudan erişemez.
 
+### P7-T11if — Doğrulanan aylık webhook bölümlerini etkinleştir
+- [ ] Durum
+- Bağımlılık: P7-T11ic, P7-T11id, P7-T11ie
+- Referans: §2.7, 03 §12, ADR 0948
+- Dosyalar: webhook geçiş yordamı, komut ve PostgreSQL testi
+- Kabul kriterleri: Kilit veya doğrulama sorunu tabloyu değiştirmez. Özgün teslimat ve tekrarın tekilliği ile deneme ilişkisi korunur. Ay değiştiren teslimat kimliği silinmez. Önceki tablo ve sütun izinleri özel kalır, her canlı değişiklik aynı işlemde yansır.
+
 ### P7-T12 — Read replica
 - [ ] Durum
 - Bağımlılık: P7-T11
