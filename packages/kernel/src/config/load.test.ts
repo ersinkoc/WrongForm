@@ -73,6 +73,23 @@ test('supports an environment-only installation', async () => {
   })
 })
 
+test('validates dedicated database connections by reference and keeps them separate from the primary pool', async () => {
+  const dedicated = {
+    installationUrl: 'postgres://installer@db.example.test/isolated',
+    url: 'postgres://wrongform_app@db.example.test/isolated',
+    platformUrl: 'postgres://wrongform_platform@db.example.test/isolated',
+  }
+  const env = { ...minimumEnv, WRONGFORM_DATABASE_TARGETS: JSON.stringify({ 'tenant-a': dedicated }) }
+  await expect(loadWrongformConfig({ directory, env })).resolves.toMatchObject({
+    database: { ...config.database, poolSize: 10 }, databaseTargets: { 'tenant-a': { ...dedicated, poolSize: 10 } },
+  })
+  await expect(loadWrongformConfig({ directory, env: { ...env, WRONGFORM_DATABASE_TARGETS: JSON.stringify({ 'Tenant-A': dedicated }) } }))
+    .rejects.toMatchObject({ code: 'validation.wrongform_config' })
+  await expect(loadWrongformConfig({ directory, env: { ...env,
+    WRONGFORM_DATABASE_TARGETS: JSON.stringify({ 'tenant-a': { ...dedicated, url: 'https://db.example.test/isolated' } }) } }))
+    .rejects.toMatchObject({ code: 'validation.wrongform_config' })
+})
+
 test('replaces the full SMS selection when an environment switches providers', async () => {
   const file = join(directory, 'configuration.json')
   const previous = { channel: 'notify-sms-twilio/sms', config: { apiKeySecret: 'fixture-key', from: '+15005550006' } }

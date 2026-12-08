@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { stdin, stdout } from 'node:process'
 import { CLIError, CLIImplementation } from '@oxog/cli'
 import { v } from '@oxog/vld'
-import { createDatabasePools, createFirstPlatformAdmin, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, readLockedPluginInstallations, ResponseKeyRing, runCoreMigrations, tenantIdSchema, TenantResponseKeyStore, WfError } from '@wrongform/kernel'
+import { createDatabasePools, createFirstPlatformAdmin, inspectTenantDatabaseTarget, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, readLockedPluginInstallations, ResponseKeyRing, runCoreMigrations, tenantIdSchema, TenantResponseKeyStore, WfError } from '@wrongform/kernel'
 import type { DatabaseDriver, DatabasePool, DatabasePools } from '@wrongform/kernel'
 import { pluginInstallationsPage } from './api/schemas/platform-plugins.js'
 import { exportAuditProof } from './cli/audit-export.js'
@@ -55,6 +55,7 @@ const webhookKeyOptions = partitionCopyOptions.extend({ after: partitionWebhookC
 const partitionTextCursorOptions = partitionCopyOptions.extend({ after: v.string().exactOptional() })
 const auditExportOptions = connectionOptions.extend({ tenant: v.union([tenantIdSchema, v.literal('platform')]) })
 const responseEncryptionOptions = v.object({ 'config-file': v.string().min(1), tenant: tenantIdSchema })
+const tenantDatabaseOptions = v.strictObject({ 'config-file': v.string().min(1), tenant: tenantIdSchema })
 const responseRotationOptions = responseEncryptionOptions.extend({
   'current-version': v.string().regex(/^[1-9][0-9]{0,9}$/u).transform(Number).refine(version => version <= 2_147_483_647),
 })
@@ -625,6 +626,26 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       }, error => installationFailure('Could not read the plugin inventory', error))
       stdout.write(`${JSON.stringify(records)}\n`)
     })
+  cli.command('tenant-database').describe('Inspect a tenant database target').command('inspect')
+    .describe('Verify the configured database connections for a tenant')
+    .option('--config-file <path>', 'Configuration file used by the running installation', { required: true })
+    .option('--tenant <id>', 'Tenant ID', { required: true })
+    .action(async ({ options }) => {
+      const parsed = tenantDatabaseOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('Invalid tenant database options', 'INVALID_OPTIONS')
+      const file = resolve(parsed.data['config-file'])
+      let primary: DatabasePools | undefined
+      try {
+        const config = await loadWrongformConfig({ directory: dirname(file), file })
+        const { url, platformUrl } = config.database
+        if (!platformUrl) throw new WfError('validation.server_platform_database', 'The platform role connection is required')
+        primary = await createDatabasePools({ url, platformUrl, poolSize: 1 }, driver)
+        const result = await inspectTenantDatabaseTarget(primary, parsed.data.tenant, config.databaseTargets, driver)
+        stdout.write(`${JSON.stringify(result)}\n`)
+      } catch (error) { throw installationFailure('Could not inspect the tenant database', error) }
+      finally { await primary?.close() }
+    })
+
   const encryption = cli.command('encryption').describe('Manage response encryption and keys')
   encryption.addCommand('rotate')
     .describe('Activate a new response data key for one organization')

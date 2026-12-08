@@ -1,10 +1,13 @@
-import { copyFile, mkdtemp, readdir, rm } from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
+import { copyFile, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { newId, runCoreMigrations } from '@wrongform/kernel'
+import { createDatabasePools, inspectTenantDatabaseTarget, newId, runCoreMigrations } from '@wrongform/kernel'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
+import { runInstallationCli } from './installation-cli-test-fixture.js'
+import { postgresDriver } from './runtime.js'
 import { withTestDatabase } from './test-database.js'
 
 const migrations = fileURLToPath(new URL('../../kernel/migrations/', import.meta.url))
@@ -47,3 +50,60 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps old and new tena
     expect(await readTarget(newer)).toEqual([{ id: newer, db_target: 'shared' }])
   })
 }, 20_000)
+
+test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the configured separate database and prints only its reference from the CLI', async () => {
+  const primaryUrl = process.env.WRONGFORM_TEST_PRIMARY_DATABASE
+  const dedicatedUrl = process.env.WRONGFORM_TEST_DEDICATED_DATABASE
+  if (!primaryUrl || !dedicatedUrl) expect.unreachable('The two disposable database connection URLs are required')
+  function roleUrl(connection: string, role: string) {
+    const url = new URL(connection)
+    url.username = role
+    return url.href
+  }
+  function setup(installationUrl: string) {
+    return {
+      installationUrl, url: roleUrl(installationUrl, 'wrongform_app'),
+      platformUrl: roleUrl(installationUrl, 'wrongform_platform'), poolSize: 1,
+    }
+  }
+  const installer = postgresDriver({ url: primaryUrl, max: 1 })
+  const dedicatedInstaller = postgresDriver({ url: dedicatedUrl, max: 1 })
+  const directory = await mkdtemp(join(tmpdir(), 'wrongform-target-config-'))
+  try {
+    await runCoreMigrations(installer)
+    await runCoreMigrations(dedicatedInstaller)
+    const shared = newId('tnt')
+    const separate = newId('tnt')
+    await installer.query(`INSERT INTO core.plans (id, name, limits) VALUES ('target-fixture', 'Fixture', '{}')`)
+    await installer.query(`INSERT INTO core.tenants (id, slug, name, plan_id, status, db_target) VALUES
+      ($1,'shared-fixture','Shared','target-fixture','active','shared'),
+      ($2,'separate-fixture','Separate','target-fixture','active','dedicated:tenant-a')`, [shared, separate])
+    const { url, platformUrl, poolSize } = setup(primaryUrl)
+    const primary = await createDatabasePools({ url, platformUrl, poolSize }, postgresDriver)
+    try {
+      const { installationUrl, ...runtime } = setup(dedicatedUrl)
+      const targets = { 'tenant-a': { installationUrl, ...runtime } }
+      await expect(inspectTenantDatabaseTarget(primary, shared, undefined, postgresDriver))
+        .resolves.toEqual({ tenantId: shared, target: 'shared' })
+      await expect(inspectTenantDatabaseTarget(primary, separate, undefined, postgresDriver))
+        .rejects.toMatchObject({ code: 'db.tenant_target_unconfigured' })
+      await expect(inspectTenantDatabaseTarget(primary, separate, { 'tenant-a': setup(primaryUrl) }, postgresDriver))
+        .rejects.toMatchObject({ code: 'db.tenant_target_shared' })
+      await expect(inspectTenantDatabaseTarget(primary, separate, { 'tenant-a': { installationUrl: primaryUrl, ...runtime } }, postgresDriver))
+        .rejects.toMatchObject({ code: 'db.database_mismatch' })
+      const expected = { tenantId: separate, target: 'dedicated', reference: 'tenant-a' }
+      await expect(inspectTenantDatabaseTarget(primary, separate, targets, postgresDriver)).resolves.toEqual(expected)
+      const file = join(directory, 'configuration.json')
+      await writeFile(file, JSON.stringify({ publicUrl: 'http://localhost:3000', masterKey: randomBytes(32).toString('base64'),
+        database: { url, platformUrl, poolSize }, databaseTargets: targets, storage: { default: 'local' },
+      }), { mode: 0o600 })
+      const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('WRONGFORM_')))
+      const result = await runInstallationCli(['tenant-database', 'inspect', '--config-file', file, '--tenant', separate], undefined, environment)
+      expect(result.code, result.stderr).toBe(0)
+      expect(result.stderr).toBe('')
+      expect(JSON.parse(result.stdout)).toEqual(expected)
+    } finally { await primary.close() }
+  } finally {
+    await Promise.all([installer.close(), dedicatedInstaller.close(), rm(directory, { recursive: true, force: true })])
+  }
+}, 25_000)

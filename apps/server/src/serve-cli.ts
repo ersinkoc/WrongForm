@@ -1,10 +1,10 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { stdout } from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { createDatabasePools, createJsonLogWriter, loadWrongformConfig, opaqueTokenSchema, WfError } from '@wrongform/kernel'
-import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor, SubscribeOutbox, WrongformConfig } from '@wrongform/kernel'
+import { createDatabasePools, createJsonLogWriter, loadWrongformConfig, opaqueTokenSchema, verifyDatabaseTarget, WfError } from '@wrongform/kernel'
+import type { DatabaseDriver, DatabasePool, DatabasePools, SubscribeOutbox, WrongformConfig } from '@wrongform/kernel'
 import { startConfiguredServer } from './configured-server.js'
 import type { ConfiguredServerOptions } from './configured-server.js'
 import { firstPartyCorePackages } from './core-packages.js'
@@ -30,23 +30,6 @@ interface ServeOptions {
   readonly 'worker-readiness-socket'?: string
   readonly 'metrics-port'?: number
   readonly 'metrics-token-file'?: string
-}
-
-const probeTenant = 'tnt_00000000000000000000000000'
-
-async function verifyDatabaseTarget(installer: DatabasePool, runtime: DatabasePools): Promise<void> {
-  // PostgreSQL advisory locks are local to one database, even when connection hostnames differ.
-  const key = randomBytes(8).readBigInt64BE()
-  await installer.transaction(async tx => {
-    await tx.query('SELECT pg_catalog.pg_advisory_xact_lock($1::bigint)', [key])
-    const sameDatabase = async (sql: SqlExecutor) => {
-      const [row] = await sql.query('SELECT NOT pg_catalog.pg_try_advisory_xact_lock($1::bigint) AS matches', [key])
-      return row?.matches === true
-    }
-    if (!await runtime.withPlatform('migrations', sameDatabase) || !await runtime.withTenant(probeTenant, sameDatabase)) {
-      throw new WfError('db.database_mismatch', 'The installation, application and platform connections must use the same database')
-    }
-  })
 }
 
 async function readKeyDigest(path: string, invalid: WfError): Promise<Uint8Array> {

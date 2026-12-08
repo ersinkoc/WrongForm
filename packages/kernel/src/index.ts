@@ -57,6 +57,7 @@ export type { ClientPluginBundle, PluginDiscovery, PluginDiscoveryOptions } from
 export * from './hooks/catalog.js'
 export * from './hooks/pipeline.js'
 export * from './db/pools.js'
+export { inspectTenantDatabaseTarget, verifyDatabaseTarget } from './db/routing.js'
 export { appendAudit } from './db/audit.js'
 export * from './db/migrate.js'
 export * from './events/catalog.js'

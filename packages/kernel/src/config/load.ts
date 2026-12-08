@@ -20,6 +20,7 @@ const environmentFields = Object.entries({
   DATABASE_PLATFORM_URL: ['database.platformUrl', 'string'],
   DATABASE_READ_URL: ['database.readUrl', 'string'],
   DATABASE_POOL_SIZE: ['database.poolSize', 'integer'],
+  DATABASE_TARGETS: ['databaseTargets', 'json'],
   PLUGINS: ['plugins', 'json'],
   STORAGE_DEFAULT: ['storage.default', 'string'],
   STORAGE_LOCAL_ROOT: ['storage.localRoot', 'string'],

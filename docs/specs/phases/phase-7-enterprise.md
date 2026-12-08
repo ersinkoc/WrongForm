@@ -1709,6 +1709,15 @@ Fiziksel replika provası `bash deploy/smoke-read-replica.sh` ile iki geçici Po
 - Dosyalar: çekirdek migration, Drizzle şeması, PostgreSQL yükseltme ve izin sınaması
 - Kabul kriterleri: Eski ve yeni kuruluşlar `shared` ile başlar. Bir özel hedef bir kuruluşa ayrılır. Kuruluş veritabanı rolü kendi hedefini değiştiremez. Var olan kuruluş güncellemeleri çalışır.
 
+### P7-T13b — Özel hedef bağlantılarını kurulumda doğrula
+- [ ] Durum
+- Bağımlılık: P7-T13a
+- Referans: §2.7, Faz 1 §2.2, ADR 0971
+- Dosyalar: çekirdek hedef yapılandırması ve doğrulama, kurulum CLI'ı, PostgreSQL sınaması
+- Kabul kriterleri: Kurulum yalnız tanımlı özel hedefi inceler. Hedefin kurulum, uygulama ve platform bağlantıları aynı veritabanına gider. Hedef birincil veritabanından ayrıdır. Komut hedef adını bildirir ve bağlantı sırlarını yazmaz.
+
+`bash deploy/smoke-database-targets.sh` gerçek PostgreSQL bağlantıları ve derlenmiş CLI ile ayrı hedef, birincile işaret eden hedef ve karışık kurulum bağlantısı senaryolarını sınar.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

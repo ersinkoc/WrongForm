@@ -2,6 +2,7 @@ import { isIP } from 'node:net'
 import { isAbsolute } from 'node:path'
 import { v } from '@oxog/vld'
 import { databasePoolSchema } from '../db/pools.js'
+import { databaseTargetRefSchema } from '../db/routing.js'
 import { WfError } from '../errors.js'
 import { pluginInstallationSchema } from '../plugins/loader.js'
 import { pdfRendererConfiguration } from '../security/pdf-renderer-transport.js'
@@ -59,6 +60,12 @@ export const wrongformConfigSchema = v.strictObject({
     readUrl: postgres.exactOptional(),
     poolSize: databasePoolSchema.shape.poolSize.default(10),
   }),
+  databaseTargets: v.record(databaseTargetRefSchema, v.strictObject({
+    installationUrl: postgres,
+    url: postgres,
+    platformUrl: postgres,
+    poolSize: databasePoolSchema.shape.poolSize.default(10),
+  })).exactOptional(),
   masterKey,
   mode: v.enum(['all', 'api', 'worker']).default('all'),
   domainTls: v.strictObject({
