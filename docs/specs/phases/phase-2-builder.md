@@ -1675,6 +1675,7 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - Referans: `04 §11`, `07 §4.4`
 - İş: Seçimle kitaplıkta yeni sürüm yayımla. Düzenleyici bağlı örnekte güncel sürümü gösterir ve onaylı farkı uygular.
 - Kabul kriterleri: Güncelleme tek taslak düzenlemesidir. Aynı örneğin devam eden alanları, kapsama bağlı başvurular ve ayrılmış örnekler korunur.
+- Tarayıcı sınaması, sürüm seçiminin blok adını doldurduğunu ve yeni sürüm isteğinin başarılı olduğunu doğrular. Ardından kitaplıkta gösterilen kayıt mesajını ve bağlı örneğe uygulanmasını denetler.
 
 ### P2-T14c2a — Onaylanan taslak revizyonunu koru
 - [x] Durum

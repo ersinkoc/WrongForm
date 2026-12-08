@@ -1615,7 +1615,12 @@ async function checkBlockUpdates(page: Page, canvas: Locator, saved: Locator, re
   await library.getByRole('tab', { name: 'Save selection', exact: true }).press('Enter')
   await library.getByRole('combobox', { name: 'Save as', exact: true }).press('Space')
   await page.getByRole('option', { name: 'Reference block · Version 1', exact: true }).click()
-  await library.getByRole('button', { name: 'Save new version', exact: true }).press('Enter')
+  await browserExpect(library.getByRole('textbox', { name: 'Block name', exact: true })).toHaveValue('Reference block')
+  const [blockSaved] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'PATCH' && /^\/api\/v1\/blocks\/[^/]+$/u.test(new URL(response.url()).pathname)),
+    library.getByRole('button', { name: 'Save new version', exact: true }).press('Enter'),
+  ])
+  expect(blockSaved.status()).toBe(200)
   await browserExpect(library.getByText('Reference block version 2 saved.', { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
 
