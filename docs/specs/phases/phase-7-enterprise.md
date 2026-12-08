@@ -1357,6 +1357,27 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: outbox bakım komutu ve PostgreSQL testi
 - Kabul kriterleri: Platform ve kuruluş olayları aynı sıralı taramada yer alır. Komut bir kısa işlemde sınırlı sayıda satırı işler. Aynı çalıştırma ek satır üretmez. Çakışan kimlik reddedilir. Eşzamanlı yazma, kaldırma ve teslim değişiklikleri kayıp veya eski kimlik kaydı bırakmaz.
 
+### P7-T11fb — Outbox olaylarını özel bölümlü tabloda hazırla
+- [ ] Durum
+- Bağımlılık: P7-T11fa, P7-T11b
+- Referans: §2.7, 03 §12, ADR 0934
+- Dosyalar: gölge tablo hazırlığı, yansıtma migration'ı ve PostgreSQL testi
+- Kabul kriterleri: Tarihsel UTC ayları, gelecek aylar ve geçici varsayılan bölüm hazırlanır. Canlı olay ekleme, teslim işareti ve kaldırma aynı işlemde gölgeye yansır. Platform olayları korunur. Hazırlık tekrar edilebilir ve uygulama rolü gölgeye erişemez.
+
+### P7-T11fc — Outbox geçmişini küçük işlemlerle kopyala ve doğrula
+- [ ] Durum
+- Bağımlılık: P7-T11fb
+- Referans: §2.7, 03 §12, ADR 0934
+- Dosyalar: kopyalama ve doğrulama komutları, PostgreSQL testi
+- Kabul kriterleri: Kopya kalıcı imleçten devam eder. Satır, teslim durumu, kimlik veya varsayılan bölüm farklıysa geçişe hazır sayılmaz. Tanılama yalnız sayıları döndürür.
+
+### P7-T11fd — Outbox'ı doğrulanmış bölümlere geçir
+- [ ] Durum
+- Bağımlılık: P7-T11fc
+- Referans: §2.7, 03 §12, ADR 0934
+- Dosyalar: kısa kesim işlemi, gönderici ve PostgreSQL testi
+- Kabul kriterleri: Geçiş tek işlemde tamamlanır veya etkin tablo aynı kalır. Dağıtıcı bekleyen olayı normal şekilde işler. Küresel olay kimliği tüm aylarda tekildir. Önceki kopya özel kalır ve yeni yazımları aynı işlemde alır.
+
 ### P7-T12 — Read replica
 - [ ] Durum
 - Bağımlılık: P7-T11
