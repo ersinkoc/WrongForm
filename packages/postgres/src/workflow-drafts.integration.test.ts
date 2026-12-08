@@ -57,14 +57,32 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('workflow drafts are sc
       await pool.query(`UPDATE core.workflows SET status = 'published', current_version = 1, revision = revision + 1
         WHERE tenant_id = $1 AND id = $2`, [tenantId, draft.id])
       const target = `${path}/${draft.id}`
+      const history = `${target}/versions`
+      const newer = { ...draft.draft, condition: '$amount > 10' }
+      await pool.query(`INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by)
+        VALUES ($1,$2,2,$3::jsonb,'system')`, [tenantId, draft.id, newer])
+      const first = await request(history + '?limit=1', 'GET')
+      expect(first.status).toBe(200)
+      const versions = v.object({ items: v.array(v.object({ version: v.number(), publishedAt: v.iso.datetime() })), nextCursor: v.string() })
+      const firstPage = versions.parse(await first.json())
+      expect(firstPage.items.map(item => item.version)).toEqual([2])
+      expect(await (await request(history + '?cursor=' + firstPage.nextCursor, 'GET')).json()).toMatchObject({
+        items: [{ version: 1 }], nextCursor: null,
+      })
+      expect((await request(`/api/v1/forms/${otherForm}/workflows/${draft.id}/versions/1`, 'GET')).status).toBe(404)
+      expect((await request(history + '/3', 'GET')).status).toBe(404)
+      expect((await request(history + '/2147483648', 'GET')).status).toBe(422)
       const opened = await request(target, 'GET')
       const tag = opened.headers.get('etag') ?? expect.unreachable('Expected the draft revision')
       const change = { name: 'Expense approval updated', draft: { ...draft.draft, condition: '$amount > 100' } }
       const attempts = await Promise.all([request(target, 'PUT', change, { 'If-Match': tag }), request(target, 'PUT', change, { 'If-Match': tag })])
       expect(attempts.map(result => result.status).sort()).toEqual([200, 409])
       expect(await (await request(target, 'GET')).json()).toMatchObject({ ...change, status: 'published', currentVersion: 1 })
-      expect(await pool.query('SELECT definition FROM core.workflow_versions WHERE tenant_id = $1 AND workflow_id = $2', [tenantId, draft.id]))
-        .toEqual([{ definition: draft.draft }])
+      expect(await (await request(history + '/1', 'GET')).json()).toMatchObject({ version: 1, definition: draft.draft })
+      expect(await (await request(history + '/2', 'GET')).json()).toMatchObject({ version: 2, definition: newer })
+      await pool.query("UPDATE core.roles SET permissions = ARRAY['forms:read'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      expect((await request(history, 'GET')).status).toBe(403)
+      expect((await request(history + '/1', 'GET')).status).toBe(403)
     } finally { await kernel.stop() }
   })
 })

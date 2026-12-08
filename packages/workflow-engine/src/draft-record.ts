@@ -11,6 +11,15 @@ export const workflowSummarySchema = v.strictObject({
 export const workflowDraftSchema = workflowSummarySchema.extend({ draft: workflowDefinitionSchema })
 export const workflowListSchema = v.strictObject({ items: v.array(workflowSummarySchema), nextCursor: v.string().nullable() })
 
+export const workflowVersionSummarySchema = v.strictObject({
+  version: v.number().int().positive().max(2_147_483_647), publishedAt: v.iso.datetime({ offset: true }),
+})
+export const workflowVersionDetailSchema = workflowVersionSummarySchema.extend({ definition: workflowDefinitionSchema })
+export const workflowVersionListSchema = v.strictObject({ items: v.array(workflowVersionSummarySchema), nextCursor: v.string().nullable() })
+
+export type WorkflowVersionDetail = v.infer<typeof workflowVersionDetailSchema>
+export type WorkflowVersionList = v.infer<typeof workflowVersionListSchema>
+
 export type WorkflowSummary = v.infer<typeof workflowSummarySchema>
 export type WorkflowDraft = v.infer<typeof workflowDraftSchema>
 export type WorkflowList = v.infer<typeof workflowListSchema>

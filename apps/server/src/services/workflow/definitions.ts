@@ -4,6 +4,7 @@ import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import {
   workflowDefinitionSchema, workflowDraftSchema as detail, workflowIdSchema, workflowListSchema as listing,
   workflowNameSchema as name, workflowSummarySchema as summary,
+  workflowVersionDetailSchema, workflowVersionListSchema, workflowVersionSummarySchema,
 } from '@wrongform/workflow-engine'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -19,6 +20,16 @@ import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
 
 const collection = '/api/v1/forms/{id}/workflows'
 const item = `${collection}/{workflowId}` as const
+const history = `${item}/versions` as const
+const historyVersion = v.string().regex(/^[1-9][0-9]{0,9}$/u)
+  .refine(value => Number(value) <= 2_147_483_647, 'Invalid workflow version')
+const versionRow = workflowVersionSummarySchema.extend({ publishedAt: v.date() })
+const versionDetailRow = workflowVersionDetailSchema.extend({ publishedAt: v.date() })
+const versionColumns = 'v.version, v.published_at AS "publishedAt"'
+const versionScope = `
+  FROM core.workflow_versions v JOIN core.workflows w ON w.tenant_id = v.tenant_id AND w.id = v.workflow_id
+  WHERE v.tenant_id = $1 AND w.form_id = $2 AND v.workflow_id = $3
+`
 const create = v.strictObject({ name })
 const update = v.strictObject({ name, draft: workflowDefinitionSchema })
 const row = detail.extend({ revision: v.string().regex(/^[1-9][0-9]{0,18}$/u) })
@@ -116,7 +127,47 @@ export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel & 
       return read(value)
     })
     return jsonResponse(result.detail, 200, { ...noStore, ETag: result.etag })
-  }), jsonBodyRoute({
+  }), {
+    path: history, method: 'get', operationId: 'listFormWorkflowVersions', summary: 'List published workflow versions',
+    authentication: 'required', parameters: [formId, workflowId, ...paging],
+    responses: { 200: { description: 'Published workflow version summaries', schema: workflowVersionListSchema } },
+    async handler({ request, params }) {
+      const id = formIdSchema.parse(params.id)
+      const target = workflowIdSchema.parse(params.workflowId)
+      const collection = `workflow-versions/${id}/${target}`
+      const { limit, after } = pagination(request, collection, historyVersion)
+      const versions = await withScope(async (tx, scope) => {
+        await loadForm(tx, scope, id, 'workflows:manage')
+        await loadWorkflow(tx, scope.tenantId, id, target)
+        return tx.query(`SELECT ${versionColumns} ${versionScope}
+          AND ($4::integer IS NULL OR v.version < $4) ORDER BY v.version DESC LIMIT $5
+        `, [scope.tenantId, id, target, after, limit + 1])
+      })
+      const records = versions.map(row => {
+        const { version, publishedAt } = versionRow.parse(row)
+        return { id: String(version), value: { version, publishedAt: publishedAt.toISOString() } }
+      })
+      const { items, nextCursor } = page(collection, records, limit)
+      return jsonResponse({ items: items.map(item => item.value), nextCursor }, 200, noStore)
+    },
+  }, {
+    path: `${history}/{version}`, method: 'get', operationId: 'getFormWorkflowVersion', summary: 'Read an immutable workflow version',
+    authentication: 'required', parameters: [formId, workflowId, { in: 'path', name: 'version', required: true, schema: historyVersion }],
+    responses: { 200: { description: 'Published workflow definition', schema: workflowVersionDetailSchema } },
+    async handler({ params }) {
+      const id = formIdSchema.parse(params.id)
+      const target = workflowIdSchema.parse(params.workflowId)
+      const version = Number(historyVersion.parse(params.version))
+      const stored = await withScope(async (tx, scope) => {
+        await loadForm(tx, scope, id, 'workflows:manage')
+        const [row] = await tx.query(`SELECT ${versionColumns}, v.definition ${versionScope} AND v.version = $4`,
+          [scope.tenantId, id, target, version])
+        if (!row) throw new WfError('workflow.not_found', 'The published workflow version was not found')
+        return versionDetailRow.parse(row)
+      })
+      return jsonResponse({ ...stored, publishedAt: stored.publishedAt.toISOString() }, 200, noStore)
+    },
+  }, jsonBodyRoute({
     path: `${item}/publish`, method: 'post', operationId: 'publishFormWorkflow', summary: 'Publish an immutable workflow version',
     authentication: 'required', parameters: [formId, workflowId, ifMatch], body: v.strictObject({}), maxBodyBytes: 1_024,
     responses: { 201: { description: 'Workflow version published', schema: detail, headers: etagHeader } },

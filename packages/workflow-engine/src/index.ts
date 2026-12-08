@@ -17,3 +17,5 @@ export { responseWorkflowsSchema, workflowRunAcceptedSchema, workflowRunIdSchema
 export type { ResponseWorkflows } from './run-record.js'
 export { workflowTaskDecisionSchema, workflowTaskIdSchema, workflowTaskListSchema } from './run-record.js'
 export type { WorkflowTaskDecision, WorkflowTaskList } from './run-record.js'
+export { workflowVersionDetailSchema, workflowVersionListSchema, workflowVersionSummarySchema } from './draft-record.js'
+export type { WorkflowVersionDetail, WorkflowVersionList } from './draft-record.js'

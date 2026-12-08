@@ -2275,6 +2275,8 @@
   "workflows.moveInstructions": "Bir adımı sürükleyin veya Alt ve yön tuşlarıyla taşıyın.",
   "workflows.autoLayout": "Otomatik yerleşim",
   "workflows.publish": "Akışı yayımla",
+  "workflows.history": "Akış sürüm geçmişi",
+  "workflows.historyDescription": "Her yayında kaydedilen grafiği inceleyin.",
   "workflows.versionPublished": "{version}. sürüm yayımlandı",
   "workflows.publicationIssues": "Yayımlamadan önce akışı düzeltin.",
   "workflows.issue.workflow.missing_start": "Bir başlangıç adımı seçin.",

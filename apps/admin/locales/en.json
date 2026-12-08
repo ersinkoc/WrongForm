@@ -2275,6 +2275,8 @@
   "workflows.moveInstructions": "Drag a step or use Alt + arrow keys to move it.",
   "workflows.autoLayout": "Automatic layout",
   "workflows.publish": "Publish workflow",
+  "workflows.history": "Workflow version history",
+  "workflows.historyDescription": "View the graph saved with each publication.",
   "workflows.versionPublished": "Version {version} published",
   "workflows.publicationIssues": "Correct the workflow before publishing.",
   "workflows.issue.workflow.missing_start": "Choose a starting step.",

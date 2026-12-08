@@ -1,5 +1,5 @@
-import { responseWorkflowsSchema, workflowRunAcceptedSchema, workflowTaskDecisionSchema, workflowTaskListSchema, workflowDraftSchema, workflowListSchema, workflowStepCatalogueSchema } from '@wrongform/workflow-engine'
-import type { ResponseWorkflows, WorkflowTaskDecision, WorkflowTaskList, WorkflowDefinition, WorkflowDraft, WorkflowList, WorkflowStepCatalogue } from '@wrongform/workflow-engine'
+import { responseWorkflowsSchema, workflowRunAcceptedSchema, workflowTaskDecisionSchema, workflowTaskListSchema, workflowDraftSchema, workflowListSchema, workflowStepCatalogueSchema, workflowVersionDetailSchema, workflowVersionListSchema } from '@wrongform/workflow-engine'
+import type { ResponseWorkflows, WorkflowTaskDecision, WorkflowTaskList, WorkflowDefinition, WorkflowDraft, WorkflowList, WorkflowStepCatalogue, WorkflowVersionDetail, WorkflowVersionList } from '@wrongform/workflow-engine'
 export type { WorkflowNotifications } from '@wrongform/schema'
 export type { ResponseWorkflows, WorkflowTaskDecision, WorkflowTaskList, WorkflowStep, WorkflowStepCatalogue } from '@wrongform/workflow-engine'
 import type { v } from '@oxog/vld'
@@ -427,6 +427,7 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     send(url.slice('/api/v1'.length), 'GET', undefined, signal, { headers: { Accept: 'application/octet-stream' } })
   const inboxActions = (formId: string) => `${resource('/forms', formId)}/inbox-actions`
   const formWorkflows = (formId: string) => `${resource('/forms', formId)}/workflows`
+  const workflowVersions = (formId: string, workflowId: string) => `${resource(formWorkflows(formId), workflowId)}/versions`
   const formLinks = (formId: string) => `${resource('/forms', formId)}/links`
   const webhookDeliveries = (id: string) => `${resource('/webhooks', id)}/deliveries`
   const digitizeSources = (workspaceId: string) => `${resource('/workspaces', workspaceId)}/ai/digitize/sources`
@@ -526,6 +527,10 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       json(send(withCursor(formWorkflows(formId), cursor), 'GET', undefined, signal), workflowListSchema),
     formWorkflow: (formId: string, workflowId: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>
       revision(send(resource(formWorkflows(formId), workflowId), 'GET', undefined, signal), workflowDraftSchema),
+    formWorkflowVersions: (formId: string, workflowId: string, cursor?: string | null, signal?: AbortSignal): Promise<WorkflowVersionList> =>
+      json(send(withCursor(workflowVersions(formId, workflowId), cursor), 'GET', undefined, signal), workflowVersionListSchema),
+    formWorkflowVersion: (formId: string, workflowId: string, version: number, signal?: AbortSignal): Promise<WorkflowVersionDetail> =>
+      json(send(resource(workflowVersions(formId, workflowId), String(version)), 'GET', undefined, signal), workflowVersionDetailSchema),
     createFormWorkflow: (formId: string, name: string, key: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>
       revision(send(formWorkflows(formId), 'POST', { name }, signal, { headers: { 'Idempotency-Key': key } }), workflowDraftSchema),
     publishFormWorkflow: (formId: string, workflowId: string, etag: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>

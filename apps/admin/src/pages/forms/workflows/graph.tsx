@@ -15,8 +15,8 @@ interface Props {
   readonly selected: string | undefined
   readonly editable: boolean
   select(stepId: string): void
-  place(stepId: string, position: Point): void
-  reset(): void
+  place?(stepId: string, position: Point): void
+  reset?(): void
 }
 
 const end = '$end'
@@ -48,7 +48,7 @@ export function WorkflowGraph({ steps, start, selected, editable, select, place,
     const delta = event.altKey && arrows.get(event.key)
     if (!editable || !delta) return
     event.preventDefault()
-    place(stepId, point(position.x + delta.x, position.y + delta.y))
+    place?.(stepId, point(position.x + delta.x, position.y + delta.y))
   }
   function pointerDown(event: PointerEvent<HTMLButtonElement>, stepId: string, position: Point) {
     if (!editable || event.button !== 0) return
@@ -64,7 +64,7 @@ export function WorkflowGraph({ steps, start, selected, editable, select, place,
     setPreview({ ...start, ...point(start.x + x, start.y + y) })
   }
   function pointerEnd() {
-    if (preview) place(preview.node, point(preview.x, preview.y))
+    if (preview) place?.(preview.node, point(preview.x, preview.y))
     pointerCancel()
   }
   function pointerCancel() {

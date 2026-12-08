@@ -204,6 +204,21 @@ try {
     await page.getByRole('button', { name: 'Save changes', exact: true }).click()
     await page.getByRole('button', { name: 'Publish workflow', exact: true }).click()
     await page.getByText('Version 1 published', { exact: true }).waitFor()
+    step = 'inspect the immutable versions without replacing unsaved draft edits'
+    await page.getByRole('textbox', { name: 'Step name' }).fill('Mark reviewed second')
+    await page.getByRole('button', { name: 'Save changes', exact: true }).click()
+    await page.getByRole('button', { name: 'Publish workflow', exact: true }).click()
+    await page.getByText('Version 2 published', { exact: true }).waitFor()
+    await page.getByRole('textbox', { name: 'Step name' }).fill('Unsaved name')
+    await page.getByRole('button', { name: 'Version history', exact: true }).click()
+    const history = page.getByRole('dialog', { name: 'Workflow version history', exact: true })
+    await expect(history.getByRole('button', { name: /Mark reviewed second/u })).toBeVisible()
+    await history.getByRole('combobox', { name: 'Version', exact: true }).click()
+    await page.getByRole('option', { name: /Version 1 ·/u }).click()
+    await expect(history.getByRole('button', { name: /Mark reviewed Start/u })).toBeVisible()
+    await expect(history.getByRole('button', { name: 'Automatic layout', exact: true })).toHaveCount(0)
+    await history.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(page.getByRole('textbox', { name: 'Step name' })).toHaveValue('Unsaved name')
     step = 'publish the workflow fixture form and submit a response'
     const formPath = '/api/v1/forms/' + form.id
     const draftResponse = await page.request.get(new URL(formPath + '/draft', origin).href)
