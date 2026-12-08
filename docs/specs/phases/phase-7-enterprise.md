@@ -885,6 +885,13 @@ core.legal_holds (
 - Dosyalar: çekirdek migration, Drizzle şeması ve PostgreSQL testi
 - Kabul kriterleri: Betik adı tür ve kuruluş içinde tekildir. Kaynak sürümleri kuruluş içinde değişmezdir ve SHA-256 özeti doğrulanır. Çapraz kuruluş sürüm bağlantısı reddedilir. Eski form yayınları boş betik kilidi alır.
 
+### P7-T10c — Kuruluş yönetiminde betik taslaklarını sürümle
+- [ ] Durum
+- Bağımlılık: P7-T10b
+- Referans: §2.6, 07 API, ADR 0891
+- Dosyalar: betik taslak API şemaları, kuruluş yönetim yolları ve PostgreSQL testi
+- Kabul kriterleri: Yönetici taslağı oluşturur, sürüm geçmişini sayfalar ve seçili kaynağı açar. Eşzamanlı düzenlemede yalnız güncel ETag yazabilir. Kaynak baytları yalnız yetkili sürüm ve ayrıntı yanıtlarında görünür. Kuruluş dışı erişim ve kuruluş yönetimi olmayan oturum reddedilir.
+
 ### P7-T11 — Partition geçişi
 - [ ] Durum
 - Bağımlılık: Faz 6

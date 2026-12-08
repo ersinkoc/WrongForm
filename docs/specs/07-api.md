@@ -218,6 +218,8 @@ Kuruluş yönetim oturumu `GET /api/v1/tenant/sso-policy` ile `{ required, hasVe
 
 Genel ayarlardaki İş hesabı politikası kartı, doğrulanmış alan ve hazır sağlayıcı eksiklerini gösterir. Kurala girecek yerel yöneticiye aynı kuruluş ve ayar ekranına dönen iş hesabı bağlantısı sunar. Bkz. [ADR 0889](../adr/0889-tenant-sso-policy-ui.md).
 
+Betik taslakları seçili kuruluşta `tenant:manage` yetkili kullanıcı oturumu ister. `GET /api/v1/tenant/scripts?cursor&limit` kaynak içermeyen betik özetlerini sayfalar. `POST /api/v1/tenant/scripts` `{ kind, name, source }` ile taslağı ve birinci sürümü oluşturur, özet, ETag ve `Location` döndürür ve `Idempotency-Key` destekler. `GET /api/v1/tenant/scripts/{id}` özet, en yeni kaynak sürümü ve ETag döndürür. Aynı betiğin `/versions?cursor&limit` yolu kaynak içermeyen geçmişi yeni sürümden eskiye sayfalar. `/versions/{version}` ilgili kaynağı döndürür. `POST /versions` güncel `If-Match` ve `{ source }` ile yeni sürüm ekler, özet, ETag ve `Location` döndürür. En yeni kaynakla aynı içerik yeni sürüm oluşturmaz. Arşivli betik düzenlenemez. Kaynak geçerli Unicode olup en fazla 32 KiB UTF-8 içerir. Yanıtlar önbelleğe alınmaz ve denetim olayında kaynak saklanmaz. Bkz. [ADR 0891](../adr/0891-tenant-script-draft-api.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |
