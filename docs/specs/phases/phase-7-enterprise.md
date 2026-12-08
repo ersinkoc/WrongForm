@@ -1252,7 +1252,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Sunucu yeni ve düzenlenen yanıtı özgün yayındaki kuruluş doğrulayıcısıyla denetler. Etkin sürüm değişse bile eski yayın aynı sonucu alır. Uygun olmayan değer kaydedilmez. Katkı yoksa ya da çalışmazsa yanıt değeri veya kaynak hata çıktısına girmez.
 
 ### P7-T10u — Katılımcı tarayıcısında sabit kuruluş doğrulayıcısını çalıştır
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T10k, P7-T10n, P7-T10t
 - Referans: §2.6, 07 API, ADR 0909, ADR 0929 ve ADR 0930
 - Dosyalar: katılımcı oturum ve düzenleme JSON'u, SDK, runtime kaydı ve Chromium testleri
@@ -1351,7 +1351,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Kuruluş ve platform olayları aynı kimlik alanını kullanır. Ekleme, kimlik veya zaman değişikliği ve satırın kaldırılması dizine işlemsel yansır. Teslim durumu güncellemesi kimlik kaydını değiştirmez. Uygulama rolü dizini okuyup yazamaz.
 
 ### P7-T11fa — Var olan outbox kimliklerini küçük gruplarla hazırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11f
 - Referans: §2.7, 03 §12, ADR 0932
 - Dosyalar: outbox bakım komutu ve PostgreSQL testi
