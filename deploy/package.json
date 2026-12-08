@@ -19,6 +19,7 @@
     "@wrongform/plugin-auth-passkey": "workspace:*",
     "@wrongform/plugin-auth-password": "workspace:*",
     "@wrongform/plugin-auth-saml": "workspace:*",
+    "@wrongform/plugin-auth-scim": "workspace:*",
     "@wrongform/plugin-auth-totp": "workspace:*",
     "@wrongform/plugin-core-display": "workspace:*",
     "@wrongform/plugin-core-fields": "workspace:*",

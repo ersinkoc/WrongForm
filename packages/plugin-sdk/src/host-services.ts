@@ -162,9 +162,21 @@ export interface SamlProvider {
   }): Promise<VerifiedSamlIdentity | null>
 }
 
+export type ScimResource = 'User' | 'Group'
+export type ScimDiscoveryCollection = 'ServiceProviderConfig' | 'ResourceTypes' | 'Schemas'
+
+export interface ScimDiscovery {
+  read(options: {
+    readonly base: string
+    readonly collection: ScimDiscoveryCollection
+    readonly resources: readonly ScimResource[]
+    readonly id?: string
+  }): Readonly<Record<string, unknown>> | null
+}
+
 export interface AuthProviderDef<Config = unknown> {
   readonly name: string
-  readonly kind: 'primary' | 'mfa'
+  readonly kind: 'primary' | 'mfa' | 'provisioning'
   readonly configSchema?: VldSchema<Config>
   readonly routes?: (registrar: AuthRouteRegistrar) => void
   readonly password?: PasswordVerifier
@@ -173,6 +185,7 @@ export interface AuthProviderDef<Config = unknown> {
   readonly passkey?: PasskeyProvider
   readonly oidc?: OidcProvider
   readonly saml?: SamlProvider
+  readonly scim?: ScimDiscovery
   readonly loginUi?: string
 }
 

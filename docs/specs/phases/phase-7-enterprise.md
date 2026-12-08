@@ -326,6 +326,13 @@ core.legal_holds (
 - Dosyalar: yönetim SDK'sı, kuruluş ayar ekranı ve Chromium testi
 - Kabul kriterleri: Yönetici anahtar oluşturur, değerini kopyalar ve onayla iptal eder. Liste yalnız ön eki gösterir. Başka kuruluşa geçince önceki anahtarın düz metni ekranda kalmaz.
 
+### P7-T03f — SCIM sağlayıcısını ve keşif uçlarını bağla
+- [x] Durum
+- Bağımlılık: P7-T03a, P7-T03c
+- Referans: §2.1, 06 SDK, 07 API, ADR 0858
+- Dosyalar: eklenti SDK yetkisi, çekirdek sağlayıcı kaydı, kurulum paketi ve PostgreSQL testi
+- Kabul kriterleri: Yalnız onaylı çekirdek SCIM sağlayıcısı bağlanır. Geçerli kuruluş belirteci RFC 7644 keşif uçlarını çağırır. İptal edilmiş belirteç, kullanıcı oturumu ve normal API anahtarı SCIM kimliği sayılmaz.
+
 ### P7-T03g — SCIM ile yönetilen kuruluş üyeliğini sağla ve kapat
 - [x] Durum
 - Bağımlılık: P7-T03c, P7-T03d

@@ -718,3 +718,5 @@ export default defineServer(ctx => {
   ctx.blocks.register(kvkkConsentBlock)
 })
 ```
+
+SCIM dizin sağlayıcısı `kind: 'provisioning'` kullanır. Sağlayıcı kaydı yalnız `identity:scim` yetkisi onaylanmış çekirdek eklentilerde açılır. Keşif, sunucunun etkin kaynak kümesini alır. Kullanıcı ve kuruluş verilerine doğrudan erişim vermez. Bkz. [ADR 0858](../adr/0858-scim-discovery.md).

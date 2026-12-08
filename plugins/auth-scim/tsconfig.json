@@ -1,4 +1,4 @@
 {
   "extends": "../../tooling/tsconfig/browser.json",
-  "include": ["src"]
+  "include": ["src", "wrongform.plugin.ts"]
 }

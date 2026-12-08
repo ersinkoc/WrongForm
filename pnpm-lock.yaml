@@ -549,6 +549,9 @@ importers:
       '@wrongform/plugin-auth-saml':
         specifier: workspace:*
         version: link:../plugins/auth-saml
+      '@wrongform/plugin-auth-scim':
+        specifier: workspace:*
+        version: link:../plugins/auth-scim
       '@wrongform/plugin-auth-totp':
         specifier: workspace:*
         version: link:../plugins/auth-totp
@@ -1130,6 +1133,13 @@ importers:
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3
+      '@wrongform/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+    devDependencies:
+      '@wrongform/create-wrongform-plugin':
+        specifier: workspace:*
+        version: link:../../tooling/create-wrongform-plugin
 
   plugins/auth-totp:
     dependencies:

@@ -178,6 +178,8 @@ Yönetim uygulaması `/admin/account/security` altında açık oturumları kulla
 
 Kuruluş yöneticisi Genel ayarların Dizin anahtarları bölümünde SCIM belirteçlerini yönetir. Oluşturma penceresinde tam değer kopyalanabilir. Liste yalnız ön ek ve durum bilgisi gösterir. Bkz. [ADR 0857](../adr/0857-scim-credential-management-ui.md).
 
+`/api/v1/plugins/auth-scim/v2` altında `GET /ServiceProviderConfig`, `GET /ResourceTypes` ve `GET /Schemas` RFC 7644 keşif verilerini döndürür. SCIM hizmet belirteci Bearer başlığıyla iletilir. Yanıt içerik türü `application/scim+json` ve önbellek ilkesi `no-store` olur. Keşif yalnız sunucunun bağladığı kaynakları yayımlar. Bkz. [ADR 0858](../adr/0858-scim-discovery.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

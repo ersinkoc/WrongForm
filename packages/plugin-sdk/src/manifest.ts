@@ -16,7 +16,7 @@ export type PluginPermission =
   | 'storage:own' | 'forms:read' | 'submissions:read' | 'submissions:write'
   | 'files:read' | 'files:write' | 'documents:generate' | 'notify:send' | 'ai:invoke'
   | 'http:routes' | 'jobs' | 'secrets' | 'tenants:iterate' | 'audit:capture' | 'webhooks:deliver'
-  | 'identity:passwords' | 'identity:totp' | 'identity:magic-links' | 'identity:passkeys' | 'identity:oidc' | 'identity:saml'
+  | 'identity:passwords' | 'identity:totp' | 'identity:magic-links' | 'identity:passkeys' | 'identity:oidc' | 'identity:saml' | 'identity:scim'
 
 export interface PluginSecretDefinition {
   readonly name: string

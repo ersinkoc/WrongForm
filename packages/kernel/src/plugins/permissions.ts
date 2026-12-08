@@ -4,7 +4,7 @@ const fixedPermissions = v.enum([
   'storage:own', 'forms:read', 'submissions:read', 'submissions:write',
   'files:read', 'files:write', 'documents:generate', 'notify:send',
   'ai:invoke', 'http:routes', 'jobs', 'secrets', 'tenants:iterate', 'identity:passwords', 'identity:totp', 'identity:magic-links', 'identity:passkeys',
-  'identity:oidc', 'identity:saml', 'audit:capture', 'webhooks:deliver',
+  'identity:oidc', 'identity:saml', 'identity:scim', 'audit:capture', 'webhooks:deliver',
 ])
 
 const hookPermission = v.string().regex(/^hooks:[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)+$/)
@@ -35,6 +35,7 @@ export function createPermissionCheck(
     permissions.delete('identity:passkeys')
     permissions.delete('identity:oidc')
     permissions.delete('identity:saml')
+    permissions.delete('identity:scim')
     permissions.delete('audit:capture')
     permissions.delete('webhooks:deliver')
   }

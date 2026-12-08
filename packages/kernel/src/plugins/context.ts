@@ -237,6 +237,7 @@ export function createServerContext(
   const passkeyAllowed = manifest.contributes.includes('authProviders') && allows('identity:passkeys')
   const oidcAllowed = manifest.contributes.includes('authProviders') && allows('identity:oidc')
   const samlAllowed = manifest.contributes.includes('authProviders') && allows('identity:saml')
+  const scimAllowed = manifest.contributes.includes('authProviders') && allows('identity:scim')
   const magicAllowed = manifest.contributes.includes('authProviders') && allows('identity:magic-links')
   const magicLinks = magicSource && magicAllowed && requests ? Object.freeze<MagicLinkIdentity>({
     async issue(email) {
@@ -579,6 +580,12 @@ export function createServerContext(
             if (definition.kind !== 'primary' || typeof definition.saml?.metadata !== 'function' ||
               typeof definition.saml.start !== 'function' || typeof definition.saml.verify !== 'function') {
               throw new WfError('plugin.invalid_auth_provider', 'Expected a primary SAML provider')
+            }
+          }
+          if (definition.scim !== undefined || definition.kind === 'provisioning') {
+            if (!scimAllowed) throw new WfError('plugin.permission_denied', 'SCIM requires an approved core provider')
+            if (definition.kind !== 'provisioning' || typeof definition.scim?.read !== 'function') {
+              throw new WfError('plugin.invalid_auth_provider', 'Expected a SCIM provisioning provider')
             }
           }
           if (definition.passkey !== undefined) {

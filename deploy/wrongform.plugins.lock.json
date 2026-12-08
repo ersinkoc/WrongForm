@@ -73,6 +73,12 @@
       "trust": "core",
       "permissions": ["identity:saml"]
     },
+    "auth-scim": {
+      "package": "@wrongform/plugin-auth-scim",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": ["identity:scim"]
+    },
     "auth-totp": {
       "package": "@wrongform/plugin-auth-totp",
       "version": "0.1.0",

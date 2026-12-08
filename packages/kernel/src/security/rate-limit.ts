@@ -9,7 +9,7 @@ const MAX_POSTGRES_INT = 2_147_483_647
 const positiveInt = v.number().int().positive().max(MAX_POSTGRES_INT)
 const ruleSchema = v.strictObject({
   namespace: v.enum([
-    'api', 'login', 'login-ip', 'oidc-providers-ip', 'oidc-start-ip', 'oidc-callback-ip', 'saml-providers-ip', 'saml-metadata-ip', 'saml-start-ip', 'saml-acs-ip', 'magic', 'magic-ip', 'mfa', 'mfa-ip', 'passkey-management', 'passkey-auth-ip', 'invitation-ip', 'domain-verify',
+    'api', 'login', 'login-ip', 'oidc-providers-ip', 'oidc-start-ip', 'oidc-callback-ip', 'saml-providers-ip', 'saml-metadata-ip', 'saml-start-ip', 'saml-acs-ip', 'scim-discovery-ip', 'magic', 'magic-ip', 'mfa', 'mfa-ip', 'passkey-management', 'passkey-auth-ip', 'invitation-ip', 'domain-verify',
     'respondent-start-ip', 'respondent-start-link', 'respondent-proof-ip', 'respondent-proof-link', 'respondent-resume-mail-ip', 'respondent-resume-mail-session',
     'respondent-resume-mail-recipient', 'respondent-resume-redeem-ip',
     'respondent-verify-start-ip', 'respondent-verify-check-ip', 'respondent-verify-channel',
