@@ -291,6 +291,13 @@ core.legal_holds (
 - İş: Users ve Groups uçları, filtre alt kümesi, patch, token yönetimi.
 - Kabul kriterleri: Kullanıcı devre dışı bırakılınca oturumları iptal olur ve üyeliği `removed`.
 
+### P7-T03a — Kuruluş SCIM hizmet belirtecini sakla ve doğrula
+- [x] Durum
+- Bağımlılık: P7-T01
+- Referans: §2.1, 03 kimlik modeli, RFC 7644 ve ADR 0849
+- Dosyalar: çekirdek migration, SCIM belirteç biçimi ve PostgreSQL bütünleşme testi
+- Kabul kriterleri: Yalnız etkin kuruluş ve iptal edilmemiş, süresi dolmamış belirteç kabul edilir. Farklı kuruluş kanıtı geçersizdir. Kalıcı kayıt düz belirteç içermez.
+
 ### P7-T04 — `auth-passkey`
 - [x] Durum
 - Bağımlılık: Faz 6

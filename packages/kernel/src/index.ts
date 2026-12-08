@@ -111,6 +111,7 @@ export { findPasskeyCredential, listPasskeyAuthenticatorIds, listPasskeyCredenti
 export { passkeyAuthenticationOptionsSchema, passkeyIdSchema, passkeyLabelSchema, passkeyListSchema, passkeyMfaAvailabilitySchema, passkeyRegistrationOptionsSchema,
   passkeySummarySchema } from '@wrongform/schema'
 export { createApiKeyToken, readApiKeyToken } from './identity/api-key-tokens.js'
+export { claimScimCredential, issueScimCredential, revokeScimCredential, scimCredentialId, scimCredentialTenant } from './identity/scim-credentials.js'
 export * from './identity/invitation-tokens.js'
 export { createIdentityTotp } from './identity/totp.js'
 export type { IdentityTotpOptions } from './identity/totp.js'
