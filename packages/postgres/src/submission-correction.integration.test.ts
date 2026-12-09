@@ -142,34 +142,69 @@ async function exerciseCorrection(pool: DatabasePool, source: DatabasePool, prot
 
     const tokenKey = Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.submission-correction.v1', 32))
     const proof = (correctionId: string) => createHmac('sha256', tokenKey).update(JSON.stringify([tenantId, id, correctionId])).digest('base64url')
-    const token = proof(receipt.id)
+    const locatorToken = proof(receipt.id)
     if (assigned) {
-      const locator = createHash('sha256').update('wrongform.response.edit-route.v1:' + token).digest('hex')
+      const locator = createHash('sha256').update('wrongform.response.edit-route.v1:' + locatorToken).digest('hex')
       expect(await source.query('SELECT route_digest FROM core.response_edit_locations WHERE tenant_id = $1', [tenantId]))
         .toEqual([{ route_digest: locator }])
       expect(await source.query('SELECT id FROM core.submission_correction_requests WHERE tenant_id = $1', [tenantId])).toEqual([])
       await source.query('DELETE FROM core.response_edit_locations WHERE tenant_id = $1 AND route_digest = $2', [tenantId, locator])
-      await source.query("INSERT INTO core.installation_settings (public_url) VALUES ('https://forms.example.test')")
-      const sendCorrection = vi.fn<Parameters<typeof registerSubmissionCorrectionDelivery>[0]['send']>().mockResolvedValue(undefined)
-      const consumer = registerSubmissionCorrectionDelivery({ consumers: kernel.events.consumers, masterKey,
-        send: sendCorrection, publicUrl: 'https://fallback.example.test', render: await createFormEmailRenderer(), ...(contactKeys && { contactKeys }) })
-      const [event] = await pool.query("SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'core.notify_correction_requested'", [tenantId])
-      const processor = new EventProcessor(new Outbox(database, kernel.events.catalog), kernel.events.consumers, undefined, primary)
+    }
+    await source.query("INSERT INTO core.installation_settings (public_url) VALUES ('https://forms.example.test')")
+    const sendCorrection = vi.fn<Parameters<typeof registerSubmissionCorrectionDelivery>[0]['send']>().mockResolvedValue(undefined)
+    const consumer = registerSubmissionCorrectionDelivery({ consumers: kernel.events.consumers, masterKey,
+      send: sendCorrection, publicUrl: 'https://fallback.example.test', render: await createFormEmailRenderer(), ...(contactKeys && { contactKeys }) })
+    const processor = new EventProcessor(new Outbox(database, kernel.events.catalog), kernel.events.consumers, undefined, primary)
+    const delivered = async (correctionId: string) => {
+      const [event] = await pool.query(`
+        SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'core.notify_correction_requested'
+          AND payload->'data'->>'correctionId' = $2 ORDER BY occurred_at DESC, id DESC LIMIT 1
+      `, [tenantId, correctionId])
+      const calls = sendCorrection.mock.calls.length
       expect(await processor.consume(consumer.id, event?.payload)).toBe('consumed')
       expect(await processor.consume(consumer.id, event?.payload)).toBe('duplicate')
-      expect(sendCorrection).toHaveBeenCalledTimes(1)
-      const message = sendCorrection.mock.calls[0]?.[1]
+      expect(sendCorrection).toHaveBeenCalledTimes(calls + 1)
+      const message = sendCorrection.mock.calls.at(-1)?.[1]
       expect(message).toMatchObject({ to: 'verified@example.test', data: {}, template: 'form-correction' })
-      expect(message?.content?.text).toContain('https://forms.example.test/e/' + token)
       expect(message?.content?.text).not.toContain(input.note)
+      expect(message?.content?.text).toContain('https://forms.example.test/e/' + proof(correctionId) + '.')
+      return message?.content?.text.match(/\/e\/([A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})/u)?.[1]
+        ?? expect.unreachable('Expected an emailed authorization proof')
     }
     const publicEdit = 'https://forms.example.test/api/public/v1/edit/'
+    const request = (value: string, operation: string) => app.fetch(new Request(publicEdit + value + '/' + operation, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+    }))
+    const authorize = async (emailProof: string) => {
+      const opened = await request(emailProof, 'authorize')
+      expect(opened.status).toBe(200)
+      return v.object({ editToken: v.string() }).parse(await opened.json()).editToken
+    }
+    const initialProof = await delivered(receipt.id)
     expect((await app.fetch(new Request(publicEdit + createOpaqueToken()))).status).toBe(401)
+    expect((await app.fetch(new Request(publicEdit + locatorToken))).status).toBe(401)
+    expect((await app.fetch(new Request(publicEdit + initialProof))).status).toBe(401)
+    expect((await request(locatorToken, 'authorize')).status).toBe(401)
+    const [window] = await pool.query(`SELECT extract(epoch FROM authorization_expires_at - clock_timestamp())::float8 AS remaining
+      FROM core.submission_correction_requests WHERE tenant_id = $1 AND id = $2`, [tenantId, receipt.id])
+    expect(window?.remaining).toBeGreaterThan(580)
+    expect(window?.remaining).toBeLessThanOrEqual(600)
+    await pool.query(`UPDATE core.submission_correction_requests SET authorization_expires_at = clock_timestamp() - interval '1 second'
+      WHERE tenant_id = $1 AND id = $2`, [tenantId, receipt.id])
+    expect((await request(initialProof, 'authorize')).status).toBe(401)
+    expect((await request(locatorToken, 'refresh')).status).toBe(204)
+    const freshProof = await delivered(receipt.id)
+    expect(freshProof).not.toBe(initialProof)
+    const exchanges = await Promise.all([request(freshProof, 'authorize'), request(freshProof, 'authorize')])
+    expect(exchanges.map(response => response.status).sort()).toEqual([200, 401])
+    const authorization = exchanges.find(response => response.ok) ?? expect.unreachable('Expected an authorized editor')
+    const { editToken: token } = v.object({ editToken: v.string() }).parse(await authorization.json())
     const opened = await app.fetch(new Request(publicEdit + token))
     expect(opened.status).toBe(200)
     expect(opened.headers.get('etag')).toBe(tag)
-    expect(await opened.json()).toMatchObject({ form: { versionId: original },
-      correction: { note: input.note, fieldKeys: ['original'] }, expiresAt: receipt.expiresAt })
+    const view = v.object({ expiresAt: v.string() }).parse(await opened.clone().json())
+    expect(Date.parse(view.expiresAt)).toBeLessThan(Date.parse(receipt.expiresAt))
+    expect(await opened.json()).toMatchObject({ form: { versionId: original }, correction: { note: input.note, fieldKeys: ['original'] } })
     const sendEdit = (values: object, url = '', method = 'PUT') => app.fetch(new Request(publicEdit + token + url, {
       method, headers: { 'content-type': 'application/json', 'if-match': tag }, body: JSON.stringify(values),
     }))
@@ -201,19 +236,21 @@ async function exerciseCorrection(pool: DatabasePool, source: DatabasePool, prot
     }
     const selected = await ask(['outside'], 'one-field')
     const all = await ask(null, 'all-fields')
-    const saveOutside = (correctionId: string) => app.fetch(new Request(publicEdit + proof(correctionId), {
+    const selectedEditor = await authorize(await delivered(selected))
+    const allEditor = await authorize(await delivered(all))
+    const saveOutside = (editor: string) => app.fetch(new Request(publicEdit + editor, {
       method: 'PUT', headers: { 'content-type': 'application/json', 'if-match': latest }, body: JSON.stringify({ values: { outside: 'Changed' } }),
     }))
-    const derived = await saveOutside(selected)
+    const derived = await saveOutside(selectedEditor)
     expect(derived.status).toBe(422)
     expect(await derived.json()).toMatchObject({ code: 'validation.correction_scope', issues: [{ path: ['dependent'] }] })
-    expect((await app.fetch(new Request(publicEdit + proof(selected)))).status).toBe(200)
-    expect((await saveOutside(all)).status).toBe(200)
+    expect((await app.fetch(new Request(publicEdit + selectedEditor))).status).toBe(200)
+    expect((await saveOutside(allEditor)).status).toBe(200)
     const [updated] = await pool.query('SELECT "values" FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, id])
     expect(updated?.values).toMatchObject({ outside: 'Changed', dependent: 'Changed' })
-    await pool.query(`UPDATE core.submission_correction_requests SET created_at = now() - interval '8 days', expires_at = now() - interval '1 day'
+    await pool.query(`UPDATE core.submission_correction_requests SET created_at = now() - interval '8 days', expires_at = now() - interval '1 day', authorization_expires_at = now() - interval '1 day'
       WHERE tenant_id = $1 AND id = $2`, [tenantId, selected])
-    expect((await app.fetch(new Request(publicEdit + proof(selected)))).status).toBe(401)
+    expect((await app.fetch(new Request(publicEdit + selectedEditor))).status).toBe(401)
     // Correction setup must not access the sealed values, even when their key is unavailable.
     await pool.query(`UPDATE core.submissions SET encrypted_values = decode('a1', 'hex'), key_version = 99
       WHERE tenant_id = $1 AND id = $2`, [tenantId, id])

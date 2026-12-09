@@ -1,13 +1,13 @@
 import { v } from '@oxog/vld'
 import { submissionCorrectionIdSchema } from '@wrongform/builder-core/query'
-import { digestOpaqueToken, resolveInstallationPublicUrl } from '@wrongform/kernel'
+import { createOpaqueToken, digestOpaqueToken, resolveInstallationPublicUrl } from '@wrongform/kernel'
 import type { EventConsumers } from '@wrongform/kernel'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import type { ContactKeys } from '../respondent/verified-contact.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { openCorrectionWorkflowReview } from '../submissions/corrections.js'
 import { registerEditLocation } from '../submissions/edit-location.js'
-import { createSubmissionCorrectionToken } from '../submissions/submission-edit-token.js'
+import { createSubmissionCorrectionProof, createSubmissionCorrectionToken } from '../submissions/submission-edit-token.js'
 import { hasVerifiedResponseEmail } from '../submissions/verified-email.js'
 import { createVerifiedResponseRecipient, verifiedResponseRecipientColumns } from './verified-response-recipient.js'
 import type { FormEmailSender } from './form-email-delivery.js'
@@ -30,6 +30,7 @@ export function registerSubmissionCorrectionDelivery({ consumers, masterKey, sen
 }) {
   const base = new URL(publicUrl)
   const createToken = createSubmissionCorrectionToken(masterKey)
+  const createProof = createSubmissionCorrectionProof(masterKey)
   const resolveRecipient = createVerifiedResponseRecipient(masterKey, contactKeys)
   return consumers.registerCore(requested, 'send-submission-correction', async (event, { transaction, signal, auditTransaction: authority = transaction }) => {
     const { tenantId, subject } = event
@@ -52,7 +53,7 @@ export function registerSubmissionCorrectionDelivery({ consumers, masterKey, sen
       WHERE c.tenant_id = $1 AND c.submission_id = $2 AND c.id = $3 AND c.completed_at IS NULL AND c.expires_at > statement_timestamp()
         AND s.deleted_at IS NULL AND s.anonymized_at IS NULL AND (${hasVerifiedResponseEmail})
         AND (c.workflow_task_id IS NULL OR (f.status <> 'archived' AND ${openCorrectionWorkflowReview}))
-      FOR SHARE OF c
+      FOR UPDATE OF c
     `, [tenantId, id, correctionId])
     const token = createToken(tenantId, id, correctionId)
     if (!row || row.digest !== digestOpaqueToken(token)) {
@@ -73,8 +74,34 @@ export function registerSubmissionCorrectionDelivery({ consumers, masterKey, sen
     const { branding } = storedTenantSettings.parse(settings)
     const brand = { name, ...(branding.primary && { primary: branding.primary }) }
     const origin = await resolveInstallationPublicUrl(authority, base)
+    const [active] = await transaction.query(`
+      SELECT authorization_nonce AS nonce, editor_digest AS editor,
+        COALESCE(authorization_expires_at > clock_timestamp(), false) AS active
+      FROM core.submission_correction_requests
+      WHERE tenant_id = $1 AND id = $2 AND expires_at > clock_timestamp()
+    `, [tenantId, correctionId])
+    if (!active || (active.active === true && active.editor !== null)) {
+      await transaction.emit(completed, { correctionId, outcome: 'skipped' }, { subject })
+      return
+    }
+    const reuse = active.active === true && typeof active.nonce === 'string'
+    const nonce = reuse ? v.string().parse(active.nonce) : createOpaqueToken()
+    const emailToken = token + '.' + createProof(token, nonce)
+    if (!reuse) {
+      const [issued] = await transaction.query(`
+        UPDATE core.submission_correction_requests
+        SET authorization_nonce = $3, authorization_digest = $4, editor_digest = NULL,
+          authorization_expires_at = LEAST(expires_at, clock_timestamp() + interval '10 minutes')
+        WHERE tenant_id = $1 AND id = $2 AND completed_at IS NULL AND expires_at > clock_timestamp()
+        RETURNING id
+      `, [tenantId, correctionId, nonce, digestOpaqueToken(emailToken)])
+      if (!issued) {
+        await transaction.emit(completed, { correctionId, outcome: 'skipped' }, { subject })
+        return
+      }
+    }
     if (transaction !== authority) await registerEditLocation(authority, tenantId, token)
-    const editUrl = new URL('/e/' + token, origin).href
+    const editUrl = new URL('/e/' + emailToken, origin).href
     const content = render({ template: 'form-correction', formTitle, locale, number, brand, editUrl })
     signal.throwIfAborted()
     await send({ transaction: authority, tenantId, signal }, { template: 'form-correction', locale, to: recipient, data: {}, content })

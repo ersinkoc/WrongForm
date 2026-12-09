@@ -3115,11 +3115,12 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Doğrulama: Üretim ve Vite modunda iki öneri senaryosu geçti. Düzeltme ve dış onayın mevcut davranışı 7 PostgreSQL testinde doğrulandı.
 
 ### P7-T16ae — E-posta düzeltme yetkisini on dakikayla sınırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16ad, P3-T09c
 - Referans: Faz 3 düzeltme, 07 katılımcı düzenleme uçları, ADR 0460 ve ADR 1134
 - Dosyalar: düzeltme kaydı, bildirim işçisi, public düzenleme uçları, runtime kurtarma ve PostgreSQL testleri
 - Kabul kriterleri: Açık düzeltme isteğinin mevcut görev süresi korunur. Yalnız kısa e-posta kanıtı açık onaydan sonra mevcut alan kapsamına erişim verir. Tarama, önizleme ve eski bağlantı yanıt değerlerini açmaz. Açık kurtarma isteği yalnız özgün doğrulanmış alıcıya yeni kanıt yollar. Yetki kapanışı ve yanıt kaydı eşzamanlı tekrarları önler. Paylaşımlı ve atanmış veritabanı aynı davranır.
+- Doğrulama: PostgreSQL eski bağlantı, yetki süresi, eşzamanlı kanıt takası, özgün alıcıya yenileme ve alan kapsamını denetledi. Chromium ve Docker kurulum provaları geçti.
 
 ### P7-T16af — Dış onay e-posta yetkisini on dakikayla sınırla
 - [ ] Durum

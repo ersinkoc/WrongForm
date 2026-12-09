@@ -444,6 +444,8 @@ core.submission_correction_requests (
   FOREIGN KEY (tenant_id, workflow_task_id) REFERENCES core.workflow_tasks (tenant_id, id)
 )
 -- RLS tenantı zorunlu kılar. E-posta özgün doğrulanmış yanıttan okunur ve yeniden saklanmaz.
+-- 0188: token_digest kurtarma tanıtıcısını taşır. authorization_nonce ve authorization_digest e-posta kanıtını bağlar.
+-- Tek kullanımlık değişim editor_digest alanını doldurur. authorization_expires_at her iki kanıtı da sınırlar.
 core.saved_views (
   id text PK, tenant_id text NOT NULL, form_id text NOT NULL, owner_id text,  -- NULL = paylaşılan
   name text NOT NULL, query jsonb NOT NULL, revision bigint NOT NULL DEFAULT 1,

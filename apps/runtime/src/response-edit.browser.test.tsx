@@ -1,5 +1,6 @@
 import { v } from '@oxog/vld'
 import { createRuntimeRegistry } from '@wrongform/renderer'
+import { createRespondentClient } from '@wrongform/sdk'
 import { Input } from '@wrongform/ui'
 import '@wrongform/ui/tokens.css'
 import { flushSync } from 'react-dom'
@@ -7,7 +8,7 @@ import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { registerPublishedRuntime } from './published-form.js'
-import { beginResponseEdit, ResponseEditShell } from './response-edit.js'
+import { beginResponseEdit, ResponseCorrectionAccess, ResponseEditShell } from './response-edit.js'
 
 vi.mock('./published-form.js', () => ({ registerPublishedRuntime: vi.fn() }))
 
@@ -189,4 +190,37 @@ test('shows the request note, locks other answers and keeps skipped steps out of
     await expect.element(page.getByRole('button', { name: 'Save changes', exact: true })).not.toBeInTheDocument()
     expect(writes).toEqual([{ values: { title: 'After' } }])
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})
+
+test('offers recovery after an expired email proof and requests it with the locator alone', async () => {
+  const locator = 'a'.repeat(42) + 'A'
+  const token = locator + '.' + 'b'.repeat(42) + 'A'
+  const attempted: string[] = []
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async url => {
+    const path = new URL(String(url), window.location.origin).pathname
+    attempted.push(path)
+    if (path.endsWith('/authorize')) return Response.json({ code: 'auth.unauthenticated' }, { status: 401 })
+    return new Response(null, { status: 204 })
+  }))
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    flushSync(() => root.render(<ResponseCorrectionAccess token={token} mode="authorize" />))
+    await expect.element(page.getByRole('heading', { name: 'Correct your response' })).toBeVisible()
+    expect(attempted).toEqual([])
+    await page.getByRole('button', { name: 'Open editor' }).click()
+    await page.getByRole('button', { name: 'Send new link' }).click()
+    await expect.element(page.getByRole('status')).toHaveTextContent('If the request is still open, check your email for a new link.')
+    expect(attempted).toEqual(['/api/public/v1/edit/' + token + '/authorize', '/api/public/v1/edit/' + locator + '/refresh'])
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})
+
+test('accepts the replacement editor credential from the email exchange', async () => {
+  const locator = 'a'.repeat(42) + 'A'
+  const proof = locator + '.' + 'b'.repeat(42) + 'A'
+  const editToken = locator + '.' + 'c'.repeat(42) + 'A'
+  const fetcher = vi.fn<typeof globalThis.fetch>(async () => Response.json({ editToken }))
+  await expect(createRespondentClient({ fetch: fetcher }).authorizeCorrection(proof)).resolves.toBe(editToken)
+  expect(fetcher.mock.calls[0]?.[0]).toBe('/api/public/v1/edit/' + proof + '/authorize')
 })

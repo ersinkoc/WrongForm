@@ -25,6 +25,7 @@ export interface RuntimeSpa {
   render(request: HttpRequest, link: OpenLink, embedParent?: string): Promise<Response>
   renderResume(request: HttpRequest, respondent: PreparedRespondent): Promise<Response>
   renderResumeRecovery(request: HttpRequest): Promise<Response>
+  renderCorrectionAccess(request: HttpRequest, canAuthorize: boolean): Promise<Response>
   renderEdit(request: HttpRequest, respondent: PreparedRespondent): Promise<Response>
 }
 
@@ -140,6 +141,12 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
       async renderResumeRecovery(event) {
         const response = await renderStandalone(event, { en: 'Get a new link', tr: 'Yeni bağlantı alın' },
           '<meta name="wrongform-resume-recovery" content="true">')
+        response.headers.set('Referrer-Policy', 'no-referrer')
+        return response
+      },
+      async renderCorrectionAccess(event, canAuthorize) {
+        const response = await renderStandalone(event, { en: 'Response correction', tr: 'Yanıt düzeltme' },
+          '<meta name="wrongform-correction-access" content="' + (canAuthorize ? 'authorize' : 'recover') + '">')
         response.headers.set('Referrer-Policy', 'no-referrer')
         return response
       },

@@ -6,7 +6,7 @@ import '@wrongform/ui/styles.css'
 import '@wrongform/renderer/styles.css'
 import './tailwind.css'
 import { observeEmbeddedDocument } from './embed-events.js'
-import { beginResponseEdit, readResponseEditToken, ResponseEditShell } from './response-edit.js'
+import { beginResponseEdit, readResponseEditToken, ResponseCorrectionAccess, ResponseEditShell } from './response-edit.js'
 import { beginForm, OpeningForm, readResumeToken, ResumeForm, SessionShell } from './session-shell.js'
 import { readVerificationCode } from './verify/api.js'
 
@@ -24,6 +24,7 @@ if (root) {
   const actionToken = /^\/a\/([^/]+)\/?$/u.exec(location.pathname)?.[1]
   const trackingToken = /^\/s\/([^/]+)\/?$/u.exec(location.pathname)?.[1]
   const editToken = readResponseEditToken(location.pathname)
+  const correctionAccess = document.querySelector<HTMLMetaElement>('meta[name="wrongform-correction-access"]')?.content
   const resumeToken = readResumeToken(location.pathname)
   const content = verifyCode ? <Suspense fallback={null}><VerificationPage code={verifyCode}
     language={document.documentElement.lang === 'tr' ? 'tr' : 'en'} /></Suspense>
@@ -31,6 +32,7 @@ if (root) {
       language={document.documentElement.lang === 'tr' ? 'tr' : 'en'} /></Suspense>
     : trackingToken ? <Suspense fallback={null}><TrackingPage token={trackingToken}
       language={document.documentElement.lang === 'tr' ? 'tr' : 'en'} /></Suspense>
+    : editToken && correctionAccess ? <ResponseCorrectionAccess token={editToken} mode={correctionAccess} />
     : editToken ? <ResponseEditShell token={editToken} started={beginResponseEdit(editToken)} />
     : resumeToken ? <ResumeForm token={resumeToken} /> :
     <Suspense fallback={<OpeningForm />}><SessionShell started={beginForm(location)} /></Suspense>

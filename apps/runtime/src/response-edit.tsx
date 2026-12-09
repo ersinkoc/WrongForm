@@ -12,7 +12,7 @@ import { createRuntimeTranslation } from './runtime-messages.js'
 const uploads: FormViewProps['uploads'] = { async upload() { throw new Error('Submitted attachments are read only') } }
 
 export function readResponseEditToken(path: string) {
-  return /^\/e\/([A-Za-z0-9_-]{43})$/u.exec(path)?.[1]
+  return /^\/e\/([A-Za-z0-9_-]{43}(?:\.[A-Za-z0-9_-]{43})?)$/u.exec(path)?.[1]
 }
 
 const client = createRespondentClient()
@@ -42,6 +42,40 @@ type Edited = Extract<Awaited<ReturnType<typeof beginResponseEdit>>, { kind: 're
 type Start = ReturnType<typeof beginResponseEdit>
 const shellClass = 'mx-auto box-border grid min-h-dvh w-full max-w-3xl content-start gap-5 px-4 py-8 sm:px-8 sm:py-12'
 const cardClass = 'grid min-w-0 gap-4 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-5 shadow-sm sm:p-8'
+
+export function ResponseCorrectionAccess({ token, mode }: { readonly token: string; readonly mode: string }) {
+  const [state, setState] = useState<'pending' | 'sent' | 'failed'>()
+  const [recover, setRecover] = useState(mode !== 'authorize')
+  const tr = document.documentElement.lang === 'tr'
+  const title = tr ? 'Yanıtınızı düzeltin' : 'Correct your response'
+  const action = recover ? (tr ? 'Yeni bağlantı gönder' : 'Send new link') : (tr ? 'Düzenleyiciyi aç' : 'Open editor')
+  const detail = recover
+    ? (tr ? 'Daha önce doğrulanan adrese yeni bir bağlantı isteyin.' : 'Request a new link at the address already verified for this response.')
+    : (tr ? 'Düzeltme isteğini açmak için devam edin.' : 'Continue to open the correction request.')
+  async function submit() {
+    setState('pending')
+    try {
+      if (!recover) {
+        const editor = await client.authorizeCorrection(token)
+        window.location.replace('/e/' + encodeURIComponent(editor))
+        return
+      }
+      const locator = token.split('.', 1)[0] ?? token
+      await client.refreshCorrection(locator)
+      setState('sent')
+    } catch (error) {
+      if (!recover && error instanceof WrongformApiError && error.status === 401) setRecover(true)
+      setState('failed')
+    }
+  }
+  return <main className={shellClass}><section className={cardClass}>
+    <h1 className="m-0 text-2xl font-semibold">{title}</h1>
+    <p className="m-0 text-(--wf-color-muted)">{detail}</p>
+    {state === 'sent' ? <p role="status">{tr ? 'İstek açıksa yeni bağlantı için e-postanızı kontrol edin.' : 'If the request is still open, check your email for a new link.'}</p>
+      : <Button className="justify-self-start" disabled={state === 'pending'} onClick={() => { void submit() }}>{action}</Button>}
+    {state === 'failed' && <p role="alert">{tr ? 'İstek tamamlanamadı.' : 'The request could not be completed.'}</p>}
+  </section></main>
+}
 
 export function ResponseEditShell({ token, started }: { readonly token: string; readonly started: Start }) {
   const [request, setRequest] = useState(started)

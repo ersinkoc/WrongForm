@@ -6,7 +6,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 import { protectVerifiedResponseEmail } from './verified-response-test-fixture.js'
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['ordinary', 'encrypted'] as const)('retries the same correction email for an %s recipient and skips closed requests', async protection => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['ordinary', 'encrypted'] as const)('retries correction authorization delivery for an %s recipient and skips closed requests', async protection => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 127)
@@ -62,7 +62,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['ordinary', 'encr
       }
       expect(send).toHaveBeenCalledTimes(2)
       const first = send.mock.calls[0]?.[1]
-      expect(send.mock.calls[1]?.[1]).toEqual(first)
+      const delivered = send.mock.calls[1]?.[1]
+      expect(delivered?.content?.text).toContain('https://forms.example.test/e/' + open.token + '.')
+      const firstProof = first?.content?.text.match(/\/e\/([A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})/u)?.[1]
+      const deliveredProof = delivered?.content?.text.match(/\/e\/([A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})/u)?.[1]
+      if (!firstProof || !deliveredProof) expect.unreachable('Expected the emailed proofs')
+      expect(firstProof).not.toBe(deliveredProof)
+      expect(await pool.query('SELECT authorization_digest FROM core.submission_correction_requests WHERE id = $1', [open.correctionId]))
+        .toEqual([{ authorization_digest: digestOpaqueToken(deliveredProof) }])
       expect(first).toMatchObject({ template: 'form-correction', to: address, locale: 'tr', data: {},
         content: { subject: 'Realtime form · Yanıtınız için düzeltme istendi' } })
       expect(first?.content?.text).toContain('https://forms.example.test/e/' + open.token)

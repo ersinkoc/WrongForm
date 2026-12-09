@@ -14,7 +14,7 @@ import type { WorkflowActionContext, WorkflowActionInput, WorkflowTrackingRespon
 export type { WorkflowActionContext, WorkflowActionInput, WorkflowNotificationPreferences, WorkflowNotificationPreferencesPatch, WorkflowNotifications, WorkflowTrackingResponse } from '@wrongform/schema'
 export type { ResponseWorkflows, WorkflowRunTimeline, WorkflowSimulationInput, WorkflowSimulationResult,
   WorkflowStep, WorkflowStepCatalogue, WorkflowTaskDecision, WorkflowTaskFilters, WorkflowTaskList } from '@wrongform/workflow-engine'
-import type { v } from '@oxog/vld'
+import { v } from '@oxog/vld'
 import type { SubmissionAssignee, SubmissionsPage, WorkflowInboxFilter } from '@wrongform/schema/inbox'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
@@ -322,6 +322,13 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
     },
     tracking(token: string, signal?: AbortSignal): Promise<WorkflowTrackingResponse> {
       return json(send(`/api/public/v1/tracking/${encodeURIComponent(token)}`, 'GET', undefined, signal), workflowTrackingResponseSchema)
+    },
+    async authorizeCorrection(token: string, signal?: AbortSignal): Promise<string> {
+      const result = await send('/api/public/v1/edit/' + encodeURIComponent(token) + '/authorize', 'POST', {}, signal)
+      return v.strictObject({ editToken: v.string().regex(/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/u) }).parse(await result.json()).editToken
+    },
+    async refreshCorrection(locator: string, signal?: AbortSignal): Promise<void> {
+      await send('/api/public/v1/edit/' + encodeURIComponent(locator) + '/refresh', 'POST', {}, signal)
     },
     async readEdit(token: string, signal?: AbortSignal): Promise<Revision<RespondentEditContext>> {
       const { respondentEditContextSchema } = await import('@wrongform/schema/inbox')

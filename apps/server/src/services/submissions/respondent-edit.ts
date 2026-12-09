@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { respondentEditContextSchema, respondentEditSavedSchema, submissionCorrectionIdSchema } from '@wrongform/builder-core/query'
-import { appendAudit, digestOpaqueToken, newId, opaqueTokenSchema, WfError } from '@wrongform/kernel'
+import { appendAudit, createOpaqueToken, digestOpaqueToken, newId, opaqueTokenSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import type { StepResult } from '@wrongform/workflow-engine'
 import { formIdSchema } from '../../api/schemas/forms.js'
@@ -33,6 +33,9 @@ import { createSubmissionValueValidation } from './submission-validation.js'
 const path = '/api/public/v1/edit/{editToken}'
 const tokenParameter = { in: 'path', name: 'editToken', required: true, schema: v.string() } as const
 const tokenOwner = v.strictObject({ id: submissionIdSchema, correctionId: submissionCorrectionIdSchema.nullable() })
+const correctionOwner = v.strictObject({ id: submissionIdSchema, correctionId: submissionCorrectionIdSchema, recipient: v.string(),
+  authorizationDigest: v.string().nullable(), canAuthorize: v.boolean() })
+const compoundEditToken = v.string().regex(/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/u)
 const tokenResponse = v.strictObject({ ...versionedSubmissionMetadataRow.shape, formId: formIdSchema, workspaceId: v.string(), expiresAt: v.date(),
   correctionNote: v.string().nullable(), correctionFields: v.array(v.string()).nullable(),
 })
@@ -47,22 +50,51 @@ function unavailable(): never {
 
 type EditProof = EditPlacement & { readonly digest: string } & v.infer<typeof tokenOwner>
 
-async function resolveProof(tx: SqlExecutor, placement: EditPlacement, digest: string): Promise<EditProof> {
-  const candidates = await tx.query(`
+function editTokenParts(raw: unknown) {
+  const ordinary = opaqueTokenSchema.safeParse(raw)
+  if (ordinary.success) return { token: ordinary.data, locator: ordinary.data, compound: false }
+  const combined = compoundEditToken.safeParse(raw)
+  if (!combined.success) return unavailable()
+  const locator = opaqueTokenSchema.safeParse(combined.data.slice(0, 43))
+  if (!locator.success) return unavailable()
+  return { token: combined.data, locator: locator.data, compound: true }
+}
+
+async function resolveProof(tx: SqlExecutor, placement: EditPlacement, digest: string, locatorDigest: string, compound: boolean): Promise<EditProof> {
+  const candidates = compound ? await tx.query(`
+    SELECT submission_id AS id, id AS "correctionId" FROM core.submission_correction_requests
+    WHERE tenant_id = $1 AND token_digest = $2 AND editor_digest = $3
+      AND completed_at IS NULL AND expires_at > clock_timestamp() AND authorization_expires_at > clock_timestamp()
+  `, [placement.tenantId, locatorDigest, digest]) : await tx.query(`
     SELECT id, NULL::text AS "correctionId" FROM core.submissions
     WHERE tenant_id = $1 AND edit_token_hash = $2 AND edit_token_expires_at > statement_timestamp()
-    UNION ALL
-    SELECT submission_id AS id, id AS "correctionId" FROM core.submission_correction_requests
-    WHERE tenant_id = $1 AND token_digest = $2 AND completed_at IS NULL AND expires_at > statement_timestamp()
   `, [placement.tenantId, digest])
   if (candidates.length !== 1) return unavailable()
   return { ...placement, ...tokenOwner.parse(candidates[0]), digest }
 }
 
+async function findCorrection(tx: SqlExecutor, tenantId: string, locatorDigest: string, lock: boolean) {
+  const [row] = await tx.query(`
+    SELECT s.id, c.id AS "correctionId", s.verified_email_hash AS recipient,
+      c.authorization_digest AS "authorizationDigest",
+      COALESCE(c.authorization_expires_at > clock_timestamp(), false) AS "canAuthorize"
+    FROM core.submission_correction_requests c
+    JOIN core.submissions s ON s.tenant_id = c.tenant_id AND s.id = c.submission_id
+    JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
+    JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
+    WHERE c.tenant_id = $1 AND c.token_digest = $2 AND c.completed_at IS NULL AND c.expires_at > clock_timestamp()
+      AND s.deleted_at IS NULL AND s.anonymized_at IS NULL AND (${hasVerifiedResponseEmail})
+      AND (c.workflow_task_id IS NULL OR (f.status <> 'archived' AND ${openCorrectionWorkflowReview}))
+    ${lock ? 'FOR UPDATE OF c' : ''}
+  `, [tenantId, locatorDigest])
+  if (!row) return unavailable()
+  return correctionOwner.parse(row)
+}
+
 async function loadEditable(tx: SqlExecutor, { tenantId, id, digest, correctionId }: EditProof, lock: boolean, authority: SqlExecutor) {
   const [row] = await tx.query(`
     SELECT ${submissionMetadataColumns}, s.updated_at AS "updatedAt", s.revision::text AS revision,
-      s.form_id AS "formId", f.workspace_id AS "workspaceId", COALESCE(c.expires_at, s.edit_token_expires_at) AS "expiresAt",
+      s.form_id AS "formId", f.workspace_id AS "workspaceId", CASE WHEN c.id IS NULL THEN s.edit_token_expires_at ELSE LEAST(c.expires_at, c.authorization_expires_at) END AS "expiresAt",
       c.note AS "correctionNote", c.field_keys AS "correctionFields"
     FROM core.submissions s
     JOIN core.tenants t ON t.id = s.tenant_id AND t.status = 'active'
@@ -71,7 +103,8 @@ async function loadEditable(tx: SqlExecutor, { tenantId, id, digest, correctionI
     LEFT JOIN core.submission_correction_requests c ON c.tenant_id = s.tenant_id AND c.submission_id = s.id AND c.id = $4
     WHERE s.tenant_id = $1 AND s.id = $2 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
       AND (($4::text IS NULL AND s.edit_token_hash = $3 AND s.edit_token_expires_at > statement_timestamp())
-        OR (c.token_digest = $3 AND c.completed_at IS NULL AND c.expires_at > statement_timestamp()
+        OR (c.editor_digest = $3 AND c.completed_at IS NULL AND c.expires_at > clock_timestamp()
+          AND c.authorization_expires_at > clock_timestamp()
           AND ${hasVerifiedResponseEmail}
           AND (c.workflow_task_id IS NULL OR (f.status <> 'archived' AND ${openCorrectionWorkflowReview}))))
     ${lock ? 'FOR UPDATE OF s' : ''}
@@ -97,13 +130,14 @@ function requireCorrectionKeys(allowed: ReadonlySet<string> | undefined, keys: r
   throw new WfError(code, message, { issues: rejected.map(key => ({ code, message, path: key === undefined ? [] : [key] })) })
 }
 
-async function finishCorrection(tx: SqlExecutor, { tenantId, id, correctionId }: EditProof, actorId: string) {
+async function finishCorrection(tx: SqlExecutor, { tenantId, id, correctionId, digest }: EditProof, actorId: string) {
   if (correctionId === null) return
   const [completed] = await tx.query(`UPDATE core.submission_correction_requests
     SET completed_at = statement_timestamp()
     WHERE tenant_id = $1 AND submission_id = $2 AND id = $3
-      AND completed_at IS NULL AND expires_at > statement_timestamp()
-    RETURNING completed_at`, [tenantId, id, correctionId])
+      AND completed_at IS NULL AND expires_at > clock_timestamp()
+      AND editor_digest = $4 AND authorization_expires_at > clock_timestamp()
+    RETURNING completed_at`, [tenantId, id, correctionId, digest])
   if (!completed) return unavailable()
   await tx.query(`INSERT INTO core.submission_events (id, tenant_id, submission_id, type, actor, data, created_at)
     VALUES ($1,$2,$3,'correction_completed',$4::jsonb,$5::jsonb,statement_timestamp())`,
@@ -115,7 +149,7 @@ function editHeaders(etag: string) {
 }
 
 export function createRespondentEditRoutes(database: DatabasePools, kernel: EditKernel,
-  runtime?: Pick<RuntimeSpa, 'renderEdit'>, invokeWorkflow?: (input: InvokeWorkflowStep) => Promise<StepResult | undefined>,
+  runtime?: Pick<RuntimeSpa, 'renderEdit' | 'renderCorrectionAccess'>, invokeWorkflow?: (input: InvokeWorkflowStep) => Promise<StepResult | undefined>,
   protection?: ReturnType<typeof createProtectedResponseValues>,
   content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
   const outbox = kernel.events.outbox
@@ -133,16 +167,22 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
     return content ? content.write(tenantId, authority, tx => run(tx, authority)) : run(authority, authority)
   }
 
-  async function withToken<Result>(token: unknown, tenantScope: string | undefined,
-    run: (tx: SqlExecutor, authority: SqlExecutor, proof: EditProof) => Promise<Result>) {
-    const parsed = opaqueTokenSchema.safeParse(token)
-    if (!parsed.success) return unavailable()
-    const digest = digestOpaqueToken(parsed.data)
+  async function withLocator<Result>(locator: string, tenantScope: string | undefined,
+    run: (tx: SqlExecutor, authority: SqlExecutor, placement: EditPlacement, locatorDigest: string) => Promise<Result>) {
+    const locatorDigest = digestOpaqueToken(locator)
     const placement = await database.withPlatform('tenancy', sql =>
-      locateEditPlacement(sql, parsed.data, digest, tenantScope ?? null, content !== undefined))
+      locateEditPlacement(sql, locator, locatorDigest, tenantScope ?? null, content !== undefined))
     if (!placement) return unavailable()
-    return database.withTenant(placement.tenantId, authority => withPlacement(authority, placement, async (tx, current) =>
-      run(tx, current, await resolveProof(tx, placement, digest))))
+    return database.withTenant(placement.tenantId, authority => withPlacement(authority, placement,
+      (tx, current) => run(tx, current, placement, locatorDigest)))
+  }
+
+  async function withToken<Result>(raw: unknown, tenantScope: string | undefined,
+    run: (tx: SqlExecutor, authority: SqlExecutor, proof: EditProof) => Promise<Result>) {
+    const { token, locator, compound } = editTokenParts(raw)
+    const digest = digestOpaqueToken(token)
+    return withLocator(locator, tenantScope, async (tx, authority, placement, locatorDigest) =>
+      run(tx, authority, await resolveProof(tx, placement, digest, locatorDigest, compound)))
   }
 
   async function readRecord(tx: SqlExecutor, { tenantId, id }: EditProof, formId: string, authority: SqlExecutor) {
@@ -190,6 +230,48 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
         ...(correction && { correction: { note: correction.note, fieldKeys: [...correction.allowed] } }) }), 200, editHeaders(etag))
     },
   }, jsonBodyRoute({
+    path: '/api/public/v1/edit/{editToken}/authorize', method: 'post', operationId: 'authorizeEmailedCorrection',
+    summary: 'Exchange the emailed response correction proof', parameters: [tokenParameter], rateLimit,
+    maxBodyBytes: 512, body: v.strictObject({}),
+    responses: { 200: { description: 'Short-lived editing credential', schema: v.strictObject({ editToken: compoundEditToken }) },
+      401: { description: 'Correction proof unavailable' } },
+  }, async ({ params, customDomain }) => {
+    const { token, locator, compound } = editTokenParts(params.editToken)
+    if (!compound) return unavailable()
+    const editToken = locator + '.' + createOpaqueToken()
+    await withLocator(locator, customDomain?.tenantId, async (tx, _authority, { tenantId }, locatorDigest) => {
+      const current = await findCorrection(tx, tenantId, locatorDigest, true)
+      const [exchanged] = await tx.query(`
+        UPDATE core.submission_correction_requests SET authorization_digest = NULL, editor_digest = $4
+        WHERE tenant_id = $1 AND id = $2 AND authorization_digest = $3 AND completed_at IS NULL
+          AND expires_at > clock_timestamp() AND authorization_expires_at > clock_timestamp()
+        RETURNING id
+      `, [tenantId, current.correctionId, digestOpaqueToken(token), digestOpaqueToken(editToken)])
+      if (!exchanged) return unavailable()
+    })
+    return jsonResponse({ editToken }, 200, { 'Cache-Control': 'no-store' })
+  }), jsonBodyRoute({
+    path: '/api/public/v1/edit/{editToken}/refresh', method: 'post', operationId: 'refreshEmailedCorrection',
+    summary: 'Request another authorization for an open correction', parameters: [tokenParameter],
+    rateLimit: ({ clientIp }) => ({ namespace: 'correction-recovery-ip', subject: clientIp ?? 'unavailable', limit: 30, windowMs: 3_600_000 }),
+    maxBodyBytes: 512, body: v.strictObject({}),
+    responses: { 204: { description: 'Recovery request accepted' }, 429: { description: 'Too many recovery requests' } },
+  }, async ({ params, customDomain, consumeRateLimit, requestId }) => {
+    const locator = opaqueTokenSchema.safeParse(params.editToken)
+    if (locator.success) {
+      await withLocator(locator.data, customDomain?.tenantId, async (tx, _authority, { tenantId }, locatorDigest) => {
+        const { id, correctionId, recipient } = await findCorrection(tx, tenantId, locatorDigest, true)
+        const windowMs = 3_600_000
+        await consumeRateLimit({ namespace: 'correction-recovery-task', subject: correctionId, limit: 3, windowMs })
+        await consumeRateLimit({ namespace: 'correction-recovery-recipient', subject: recipient, limit: 3, windowMs })
+        const events = outbox.bind(tx, { tenantId, requestId, now: kernel.requests.require().now, actor: { kind: 'system' } })
+        await events.emit('core.notify_correction_requested', { correctionId }, { subject: { type: 'submission', id } })
+      }).catch((error: unknown) => {
+        if (!(error instanceof WfError) || error.code !== 'auth.unauthenticated') throw error
+      })
+    }
+    return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
+  }), jsonBodyRoute({
     path, method: 'put', operationId: 'saveRespondentEdit', summary: 'Save a response using its editing link',
     parameters: [tokenParameter, ifMatch], rateLimit, maxBodyBytes: maxRespondentSubmissionBytes,
     body: v.strictObject({ values: rawRespondentValuesSchema }),
@@ -291,8 +373,19 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
         if (hasPublishedTenantScripts(scripts)) event.allowPublishedWasm?.()
         return runtime.renderEdit(event, record.respondent)
       } catch (error) {
-        if (error instanceof WfError && error.code === 'auth.unauthenticated') return renderRuntimeEditUnavailable(event, 404)
-        throw error
+        if (!(error instanceof WfError) || error.code !== 'auth.unauthenticated') throw error
+        try {
+          const { token, locator, compound } = editTokenParts(event.params.editToken)
+          const canAuthorize = await withLocator(locator, event.customDomain?.tenantId,
+            async (tx, _authority, { tenantId }, digest) => {
+              const correction = await findCorrection(tx, tenantId, digest, false)
+              return compound && correction.canAuthorize && correction.authorizationDigest === digestOpaqueToken(token)
+            })
+          return runtime ? runtime.renderCorrectionAccess(event, canAuthorize) : renderRuntimeEditUnavailable(event, 503)
+        } catch (recoveryError) {
+          if (recoveryError instanceof WfError && recoveryError.code === 'auth.unauthenticated') return renderRuntimeEditUnavailable(event, 404)
+          throw recoveryError
+        }
       }
     },
   }]

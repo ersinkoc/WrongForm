@@ -593,14 +593,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['ordinary', 'encr
             }, { timeout: 15_000, interval: 50 })
             const message = mail.mock.calls[0]?.[1]
             expect(message).toMatchObject({ to: address, data: {} })
-            const token = message?.content?.text.match(/\/e\/([A-Za-z0-9_-]{43})/u)?.[1] ?? expect.unreachable('Expected the private correction link')
+            const token = message?.content?.text.match(/\/e\/([A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})/u)?.[1] ?? expect.unreachable('Expected the private correction link')
             const track = () => app.fetch(new Request('https://forms.example.test/api/public/v1/tracking/' + trackingToken))
             const progress = await track()
             expect(progress.status).toBe(200)
             const displayed = await progress.text()
             expect(JSON.parse(displayed)).toMatchObject({ correctionPending: true, steps: [{ name: { en: 'Review name' }, status: 'waiting' }] })
             for (const secret of [token, address, note, 'fieldKeys']) expect(displayed).not.toContain(secret)
-            const url = 'https://forms.example.test/api/public/v1/edit/' + token
+            const editPath = 'https://forms.example.test/api/public/v1/edit/'
+            expect((await app.fetch(new Request(editPath + token))).status).toBe(401)
+            const exchanged = await app.fetch(new Request(editPath + token + '/authorize', {
+              method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+            }))
+            expect(exchanged.status).toBe(200)
+            const { editToken } = v.object({ editToken: v.string() }).parse(await exchanged.json())
+            const url = editPath + editToken
             const opened = await app.fetch(new Request(url))
             expect(opened.status).toBe(200)
             expect(await opened.json()).toMatchObject({ correction: { note, fieldKeys: ['name'] } })
