@@ -1045,6 +1045,14 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: kuruluş ayarları, SDK, i18n, Chromium ve Docker dağıtım sınaması
 - Kabul kriterleri: Yetkili kullanıcı Genel ayarlarda anahtar sınamasını klavyeyle başlatır. Hazır, henüz oluşturulmamış ve açılamayan durumlar anlaşılabilir metinle gösterilir. İstek sürerken tekrar çağrı ve eski sonuç görünmez. Sonuç etkin kuruluşa aittir.
 
+### P7-T07h — İlk yerel yanıt anahtarını kuruluş ayarlarından hazırla
+- [x] Durum
+- Bağımlılık: P7-T07, P7-T07f, P7-T07g, P7-T13ao
+- Referans: §2.3, `07 §4.1`, ADR 0960, ADR 1012 ve ADR 1098
+- Dosyalar: yerel yanıt anahtarı deposu, kuruluş API ve SDK'sı, ayarlar ve PostgreSQL/Chromium sınamaları
+- Kabul kriterleri: Yalnız yetkili kuruluş yöneticisi ilk anahtarı birincilde oluşturabilir. Eşzamanlı tekrar aynı sürümü verir ve tek denetim kaydı yazar. Okuma sınaması anahtar oluşturmaz. Bozuk mevcut zarf yerinde kalır.
+- İki PostgreSQL sınaması ve genel doğrulamada 2.903 test geçti.
+
 ### P7-T08 — Audit hash zinciri ve yerel JSONL doğrulaması
 - [x] Durum
 - Bağımlılık: Faz 6

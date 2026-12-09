@@ -38,6 +38,15 @@ export class TenantResponseKeyStore {
     return created ? this.#open(tx, scope, created) : this.#create(tx, scope)
   }
 
+  async initialize(tx: SqlExecutor, tenantId: string) {
+    const scope = tenantIdSchema.parse(tenantId)
+    await this.#lock(tx, scope)
+    const active = await this.#activeKey(tx, scope)
+    const { version, key } = active ? await this.#open(tx, scope, active) : await this.#create(tx, scope)
+    key.fill(0)
+    return { version, created: !active }
+  }
+
   async checkCurrent(tx: SqlExecutor, tenantId: string): Promise<v.infer<typeof responseKeyCheckSchema>> {
     const scope = tenantIdSchema.parse(tenantId)
     const active = await this.#activeKey(tx, scope)

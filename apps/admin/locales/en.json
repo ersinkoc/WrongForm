@@ -704,6 +704,7 @@
   "responseKey.title": "Response encryption",
   "responseKey.description": "Check whether your organization can open its active encryption key.",
   "responseKey.check": "Check key access",
+  "responseKey.initialize": "Prepare response key",
   "responseKey.ready": "Key version {version} is available.",
   "responseKey.uninitialized": "No response key has been created yet.",
   "responseKey.unavailable": "The active response key could not be opened.",

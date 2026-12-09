@@ -41,3 +41,28 @@ test('reports the active response key status only after a check and clears old r
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })
+
+test('prepares the local response key after the organization manager checks its status', async () => {
+  const request = vi.fn<typeof fetch>(async (url, init) => {
+    expect(init?.method).toBe('POST')
+    if (url === '/api/v1/tenant/response-encryption/check') return Response.json({ status: 'uninitialized' })
+    expect(url).toBe('/api/v1/tenant/response-encryption/initialize')
+    return Response.json({ status: 'ready', version: 1 })
+  })
+  vi.stubGlobal('fetch', request)
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><ApiProvider><ResponseEncryptionSettings /></ApiProvider></I18nProvider>))
+  try {
+    const region = page.getByRole('region', { name: 'Response encryption' })
+    const prepare = region.getByRole('button', { name: 'Prepare response key' })
+    await expect.element(prepare).not.toBeInTheDocument()
+    await region.getByRole('button', { name: 'Check key access' }).click()
+    await expect.element(region.getByRole('status')).toHaveTextContent('No response key has been created yet.')
+    await prepare.click()
+    await expect.element(region.getByRole('status')).toHaveTextContent('Key version 1 is available.')
+    await expect.element(prepare).not.toBeInTheDocument()
+    expect(request).toHaveBeenCalledTimes(2)
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})

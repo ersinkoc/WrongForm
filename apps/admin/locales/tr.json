@@ -704,6 +704,7 @@
   "responseKey.title": "Yanıt şifreleme",
   "responseKey.description": "Kuruluşunuzun etkin şifreleme anahtarını açabildiğini denetleyin.",
   "responseKey.check": "Anahtar erişimini denetle",
+  "responseKey.initialize": "Yanıt anahtarını hazırla",
   "responseKey.ready": "Anahtarın {version}. sürümü kullanılabilir.",
   "responseKey.uninitialized": "Henüz bir yanıt anahtarı oluşturulmadı.",
   "responseKey.unavailable": "Etkin yanıt anahtarı açılamadı.",

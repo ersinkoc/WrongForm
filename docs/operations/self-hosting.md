@@ -107,7 +107,7 @@ An upgraded installation may show a legacy breach-list requirement in this secti
 | `WRONGFORM_MAINTENANCE_PRUNE_EXPIRED_EXPORTS=1` | Enables scheduled removal of expired export file bytes from the current database placement while retaining job and file metadata. |
 | `WRONGFORM_MAINTENANCE_RESPONSE_RETENTION_MAX_DAYS` | Sets an optional upper bound for response retention rules in newly published forms. |
 
-WrongForm uses the bundled local key provider to protect organization response keys. Back up the installation master key with the database and keep both backups in protected storage. Organization managers can open **Settings → General → Response encryption** to check whether their active key can be opened. The check leaves the key and response data untouched.
+WrongForm uses the bundled local key provider to protect organization response keys. Back up the installation master key with the database and keep both backups in protected storage. Organization managers can open **Settings → General → Response encryption** to check whether their active key can be opened. The check leaves the key and response data untouched. If the check reports that no key exists, select **Prepare response key** before collecting sensitive responses in an assigned organization.
 
 Rotate a tenant's response data key using the current key version. The scheduled worker rewrites older response envelopes on the organization’s current storage placement. The primary database retains wrapped key versions for encrypted data that still uses them. To encrypt legacy sensitive values, run `seal-legacy` in batches and pass the reported `next` value to `--after` until `next` is null.
 

@@ -572,6 +572,8 @@ function createTenantSecuritySettingsClient(send: ReturnType<typeof createWrongf
         undefined, { headers: { 'If-Match': etag } }), tenantPasswordPolicy),
     checkTenantResponseKey: (): Promise<TenantResponseKeyCheck> =>
       json(send('/tenant/response-encryption/check', 'POST'), tenantResponseKeyCheck),
+    initializeTenantResponseKey: (): Promise<TenantResponseKeyCheck> =>
+      json(send('/tenant/response-encryption/initialize', 'POST'), tenantResponseKeyCheck),
     tenantNetworkPolicy: (signal?: AbortSignal) =>
       revision(send('/tenant/network-policy', 'GET', undefined, signal), tenantNetworkPolicySchema),
     updateTenantNetworkPolicy: (ipAllowlist: readonly string[], etag: string) =>

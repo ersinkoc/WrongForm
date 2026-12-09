@@ -189,6 +189,8 @@ Eski ihlal şartı bulunduğunda politika yanıtında `legacyBreachRequirement: 
 
 `POST /api/v1/tenant/response-encryption/check` yalnız `tenant:manage` izinli kuruluş oturumuna açıktır ve CSRF kanıtı ister. Yalnız etkin veri anahtarının açılabildiğini sınar. `{ status: "ready", version }`, `{ status: "uninitialized" }` veya `{ status: "unavailable" }` döndürür ve sonucu kuruluş denetimine yazar. Bkz. [ADR 0960](../adr/0960-check-active-response-key.md).
 
+`POST /api/v1/tenant/response-encryption/initialize` aynı yönetici izni ve CSRF kanıtıyla ilk anahtarı birincilde hazırlar. Yanıt `{ status: "ready", version }` biçimindedir. Etkin anahtar zaten varsa aynı sürüm döner. İlk oluşturma denetim kaydı yazar. Bkz. [ADR 1098](../adr/1098-initialize-the-local-response-key.md).
+
 Kuruluşun Genel ayarları bu sınamayı açık bir kullanıcı eylemiyle başlatır ve sonucu ilgili kuruluşun ekranında gösterir. Bkz. [ADR 0961](../adr/0961-response-key-check-setting.md).
 
 `GET /api/v1/tenant/scim-credentials` yalnız `tenant:manage` izinli kuruluş oturumuna kimlik, ad, ön ek, oluşturan ve zaman alanlarını sayfalar. `POST` ad ve isteğe bağlı sona erme zamanıyla anahtar çıkarır. `201` yanıtı kayıt üstverisi ve tam belirteci içerir. Aynı aktör ve kuruluşun aynı `Idempotency-Key` ile yaptığı 24 saatlik tekrar aynı yanıtı alır. `DELETE /api/v1/tenant/scim-credentials/{id}` anahtarı iptal eder. Bkz. [ADR 0853](../adr/0853-scim-credential-management-api.md).

@@ -17,10 +17,15 @@ export function ResponseEncryptionSettings() {
         <h2 id={heading} className="m-0 text-lg font-semibold">{t('responseKey.title')}</h2>
         <p className="m-0 text-sm text-(--wf-color-muted)">{t('responseKey.description')}</p>
       </div>
-      <Button variant="secondary" className="justify-self-start" disabled={busy} onClick={() => void run(async () => {
-        setResult(null)
-        setResult(await client.checkTenantResponseKey())
-      })}>{t('responseKey.check')}</Button>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" disabled={busy} onClick={() => void run(async () => {
+          setResult(null)
+          setResult(await client.checkTenantResponseKey())
+        })}>{t('responseKey.check')}</Button>
+        {result?.status === 'uninitialized' && <Button disabled={busy} onClick={() => void run(async () => {
+          setResult(await client.initializeTenantResponseKey())
+        })}>{t('responseKey.initialize')}</Button>}
+      </div>
       <div className="text-sm sm:col-span-2" aria-busy={busy}>
         <RequestError error={error} />
         <div role="status">{result && <p className="m-0">{result.status === 'ready'
