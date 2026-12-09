@@ -2188,6 +2188,15 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - Kabul kriterleri: Gerçek PostgreSQL ve HTTP'de sayfa gecikmesi < 300 ms. Sayfalar aynı yetki ve sorgu filtrelerini korur.
 - Doğrulama: 1.000 etkin form ve gerçek PostgreSQL ile 21 HTTP sayfası ölçüldü. En yavaş sayfa 59,3 ms sürdü. Erişim, filtreler ve tekrarsız cursor sırası geçti. `pnpm verify --maxWorkers=2` ile 1.650 test ve SDK API denetimi geçti.
 
+### P2-T18j1 — Filtreli form sayfasının çalışma alanı sorgusunu azalt
+- [x] Durum
+- Bağımlılık: P2-T18j, P7-T13w
+- Referans: `07 §4.4`, ADR 0277 ve ADR 1026
+- Dosyalar: form liste rotası ve PostgreSQL HTTP kabul testi
+- Kabul kriterleri: Birincilde sonuç veren filtre, çalışma alanını tek içerik sorgusunda doğrular. Boş filtre 200, bulunmayan veya arşivli çalışma alanı 404, yetkisiz çalışma alanı 403 döner. Özel veritabanında çalışma alanı etkinliği birincilde doğrulanır. 300 ms sayfa bütçesi korunur.
+- CI aynı 300 ms eşiğini ayrı ve tek işçili PostgreSQL adımında ölçer.
+- Altı PostgreSQL koşusunda her biri 22 HTTP sayfası ölçüldü. En yavaş sayfa 48,5 ms sürdü. Ayrı veritabanı provası birincilde arşivlenen çalışma alanını reddetti. `pnpm verify --maxWorkers=2` ile 2.899 test ve `actionlint` geçti.
+
 ### P2-T18k — Form kütüphanesinin geniş ve dar yerleşimini düzelt
 - [x] Durum
 - Bağımlılık: P2-T18h, P2-T18i

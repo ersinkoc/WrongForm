@@ -10,7 +10,9 @@ const page = v.object({
   nextCursor: v.string().nullable(),
 })
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('serves a thousand-form library through real HTTP within the page budget', async ({ annotate }) => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('serves a thousand-form library through real HTTP within the page budget', {
+  tags: ['form-library-timing'], timeout: 25_000,
+}, async ({ annotate }) => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 71)
@@ -18,6 +20,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('serves a thousand-form
     const [existing] = await pool.query('SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
     const visible = v.string().parse(existing?.workspace_id)
     const hidden = newId('ws')
+    const inactiveWorkspace = newId('ws')
     const archived = newId('frm')
     const other = newId('tnt')
     const otherWorkspace = newId('ws')
@@ -26,6 +29,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('serves a thousand-form
     await pool.query("INSERT INTO core.tenants (id, slug, name, status, plan_id) VALUES ($1, 'other-library', 'Other', 'active', 'realtime-test')", [other])
     await pool.query('INSERT INTO core.workspaces (id, tenant_id, name) VALUES ($1, $2, $3), ($4, $5, $6)',
       [hidden, tenantId, 'Restricted', otherWorkspace, other, 'Other workspace'])
+    await pool.query("INSERT INTO core.workspaces (id, tenant_id, name, archived_at) VALUES ($1, $2, 'Archived', statement_timestamp())",
+      [inactiveWorkspace, tenantId])
     const fixtures = Array.from({ length: 999 }, (_, offset) => {
       const index = offset + 1
       return {
@@ -89,6 +94,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('serves a thousand-form
       await warmup.arrayBuffer()
       expect(await readPages('', { limit: '137' })).toEqual([formId, ...fixtures.map(item => item.id)].sort())
       expect(await readPages('/readable-workspaces', { limit: '1' })).toEqual([visible, hidden].sort())
+      expect(await readPages('', { workspaceId: visible, q: 'a query with no matching forms' })).toEqual([])
+      expect((await get('?workspaceId=' + inactiveWorkspace)).status).toBe(404)
+      expect((await get('?workspaceId=' + otherWorkspace)).status).toBe(404)
       await pool.query("UPDATE core.roles SET permissions = '{}' WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
       await pool.query(`INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
         VALUES ($1, $2, $3, 'role', $4, ARRAY['forms:read'])`, [newId('wsg'), tenantId, visible, roleId])
@@ -100,4 +108,4 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('serves a thousand-form
       await annotate(`${durations.length} HTTP pages, maximum ${Math.max(...durations).toFixed(1)} ms`, 'notice')
     } finally { await server.stop() }
   })
-}, 25_000)
+})

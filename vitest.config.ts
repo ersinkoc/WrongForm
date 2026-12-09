@@ -7,6 +7,7 @@ export default defineConfig({
       { name: 'engine-timing', description: 'Engine timing on an uninstrumented runtime' },
       { name: 'renderer-timing', description: 'React render timing on an uninstrumented browser' },
       { name: 'respondent-timing', description: 'HTTP submission timing against PostgreSQL' },
+      { name: 'form-library-timing', description: 'HTTP form library timing against PostgreSQL' },
     ],
     // Leave CPU headroom for the measured Node and Chromium form-engine tests.
     maxWorkers: 4,

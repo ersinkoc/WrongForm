@@ -599,6 +599,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect((await get(assignedDetail, cookie, application(missingTarget))).status).toBe(503)
     await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
     expect((await get(gallery)).status).toBe(404)
+    expect((await get('/api/v1/forms?workspaceId=' + workspace)).status).toBe(404)
     await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
     const publishedLink = await visit(publicPath)
     expect(publishedLink.status).toBe(200)

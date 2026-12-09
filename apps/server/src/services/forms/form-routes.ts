@@ -18,7 +18,7 @@ import { page, pagination, paging } from '../tenancy/pagination.js'
 import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
 import { blocksManualRemoval, legalHoldConflict } from '../legal-hold/removal.js'
-import { allowedFormWorkspaces, requireFormWorkspace, withFormReadScope, withFormScope } from './form-access.js'
+import { allowedFormWorkspaces, requireFormPermission, requireFormWorkspace, withFormReadScope, withFormScope } from './form-access.js'
 import { formColumns, formTag, insertForm, insertNamedDraft, loadForm, readForm, updateForm } from './form-records.js'
 
 const collectionPath = '/api/v1/forms'
@@ -49,9 +49,12 @@ export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContent
       const workspaceId = searchParams.get('workspaceId')
       const status = searchParams.get('status')
       const query = searchParams.get('q')?.trim() || null
-      const rows = await read(async (tx, scope) => {
-        if (workspaceId !== null) await requireFormWorkspace(tx, scope, 'forms:read', workspaceId)
-        return tx.query(`
+      const rows = await read(async (tx, scope, authority) => {
+        if (workspaceId !== null) {
+          if (tx === authority) requireFormPermission(scope, 'forms:read', workspaceId)
+          else await requireFormWorkspace(authority, scope, 'forms:read', workspaceId)
+        }
+        const pageRows = await tx.query(`
           SELECT ${formColumns}, v.version AS "currentVersion" FROM core.forms f
           JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
           LEFT JOIN core.form_versions v ON v.tenant_id = f.tenant_id AND v.form_id = f.id AND v.id = f.current_version_id
@@ -63,6 +66,8 @@ export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContent
             AND ($6::text IS NULL OR f.id > $6)
           ORDER BY f.id LIMIT $7
         `, [scope.tenantId, allowedFormWorkspaces(scope, 'forms:read'), workspaceId, status, query, after, limit + 1])
+        if (workspaceId !== null && pageRows.length === 0) await requireFormWorkspace(tx, scope, 'forms:read', workspaceId)
+        return pageRows
       })
       const forms = rows.map(({ currentVersion, ...row }) => formListRecordSchema.parse({ ...readForm(row), currentVersion }))
       return jsonResponse(page('forms', forms, limit), 200, noStore)
