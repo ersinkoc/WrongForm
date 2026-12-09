@@ -1,5 +1,6 @@
-import { can, createIdentitySessions, createWrongformKernel, newId, runCoreMigrations, systemRolePermissions } from '@wrongform/kernel'
-import { createHttpApp, createSessionAuthenticator, createSessionManagementRoutes, sessionCookies } from '@wrongform/server'
+import { can, createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations, systemRolePermissions } from '@wrongform/kernel'
+import { createFormRoutes, createHttpApp, createSessionAuthenticator, createSessionManagementRoutes, createTenantMemberRoutes,
+  createTenantRoleRoutes, createTenantSettingsRoutes, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -122,3 +123,74 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces tenant and wo
     } finally { await kernel.stop() }
   })
 }, 20_000)
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces the documented management reads for every default role in both organizations', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    await pool.query("INSERT INTO core.plans (id, name, limits) VALUES ('role-contract', 'Role contract', '{}')")
+    const roles = [
+      { key: 'owner', manage: 200, create: 200 },
+      { key: 'admin', manage: 200, create: 200 },
+      { key: 'editor', manage: 403, create: 200 },
+      { key: 'reviewer', manage: 403, create: 403 },
+      { key: 'viewer', manage: 403, create: 403 },
+    ] as const
+    const accounts = roles.map(role => ({ ...role, userId: newId('usr') }))
+    for (const { key, userId } of accounts) {
+      await pool.query('INSERT INTO core.users (id, name, email) VALUES ($1, $2, $3)', [userId, key, key + '@example.test'])
+    }
+    const owner = accounts[0]?.userId ?? expect.unreachable('Expected the organization owner')
+    async function seedOrganization(slug: string) {
+      const tenantId = newId('tnt')
+      const workspaceId = newId('ws')
+      const formId = newId('frm')
+      await pool.query("INSERT INTO core.tenants (id, slug, name, status, plan_id) VALUES ($1,$2,$2,'active','role-contract')", [tenantId, slug])
+      await pool.query("INSERT INTO core.workspaces (id, tenant_id, name) VALUES ($1,$2,'Forms workspace')", [workspaceId, tenantId])
+      await pool.query(`INSERT INTO core.forms (id, tenant_id, workspace_id, title, slug, status, draft_schema, created_by)
+        VALUES ($1,$2,$3,'Fixture form','fixture','draft',$4::jsonb,$5)`, [formId, tenantId, workspaceId, emptySchema('en'), owner])
+      for (const { key, userId } of accounts) {
+        const roleId = newId('rol')
+        await pool.query('INSERT INTO core.roles (id, tenant_id, key, name, permissions, is_system) VALUES ($1,$2,$3,$3,$4,true)',
+          [roleId, tenantId, key, systemRolePermissions[key]])
+        await pool.query("INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status) VALUES ($1,$2,$3,$4,'active')",
+          [newId('mem'), tenantId, userId, roleId])
+      }
+      return { tenantId, formId }
+    }
+    const north = await seedOrganization('north-contract')
+    const south = await seedOrganization('south-contract')
+    const database = identityDatabase(pool)
+    const kernel = await createWrongformKernel({
+      directory: process.cwd(), database, plugins: [], enabledPluginIds: () => new Set(), hookLogger: { warn() {}, error() {} },
+    })
+    try {
+      const authz = kernel.authorization ?? expect.unreachable('Expected PostgreSQL authorization')
+      const sessions = createIdentitySessions(database, { masterKey: new Uint8Array(32).fill(93) })
+      const app = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions: authz.resolvePermissions }) },
+        routes: [...createFormRoutes(kernel), ...createTenantSettingsRoutes({ kernel }),
+          ...createTenantMemberRoutes({ kernel }), ...createTenantRoleRoutes({ kernel })],
+      })
+      for (const account of accounts) {
+        for (const [current, other] of [[north, south], [south, north]] as const) {
+          const session = await sessions.issue(account.userId, { mfaSatisfied: false })
+          await sessions.switchTenant(session, current.tenantId)
+          const cookie = sessionCookies(session).map(value => value.split(';', 1)[0]).join('; ')
+          const request = (path: string) => app.fetch(new Request('https://wrongform.test/api/v1' + path, { headers: { cookie } }))
+          const visibleForm = await request('/forms/' + current.formId)
+          expect(visibleForm.status, account.key).toBe(200)
+          expect(await visibleForm.json()).toMatchObject({ id: current.formId })
+          for (const [path, status] of [
+            ['/forms/' + other.formId, 404], ['/forms/workspace-options', account.create],
+            ['/tenant', account.manage], ['/members', account.manage], ['/roles', account.manage],
+          ] as const) {
+            const response = await request(path)
+            expect(response.status, account.key + ' ' + path).toBe(status)
+            await response.body?.cancel()
+          }
+        }
+      }
+    } finally { await kernel.stop() }
+  })
+}, 25_000)

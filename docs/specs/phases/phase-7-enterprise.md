@@ -2945,6 +2945,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Katalog denetimi tenant anahtarlı bölüm ebeveynlerini de kapsar. Yeni aylık alt tablolar zorunlu tenant politikasını taşır. Uygulama rolü alt tabloda doğrudan tablo yetkisi almaz ve üst tablodan yalnız etkin kuruluşun satırlarını görür.
 - Migration RLS ön kontrolü, aylık bölüm bakımı ve atomik outbox geçişi PostgreSQL’de geçti.
 
+### P7-T16j — Varsayılan rolleri yönetim uçlarında doğrula
+- [x] Durum
+- Bağımlılık: P7-T16c, P7-T16i
+- Referans: §2.9, Faz 1 §2.5, 07 §4.2, 07 §4.4 ve ADR 1115
+- Dosyalar: PostgreSQL yetki entegrasyonu ve ASVS kanıtı
+- Kabul kriterleri: Beş varsayılan rol, iki kuruluşta form ayrıntısı, form kurulum seçenekleri, kuruluş bilgisi, üye ve rol listelerinde kendi yetkisiyle beklenen HTTP durumunu alır. Kendi formu görünür ve diğer kuruluşun formu 404 döner.
+- PostgreSQL ve HTTP provalarında iki kuruluş, beş rol ve 60 beklenen HTTP yanıtı doğrulandı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
