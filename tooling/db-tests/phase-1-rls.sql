@@ -10,7 +10,7 @@ BEGIN
     SELECT FROM pg_catalog.pg_class c
     JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
     JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
-    WHERE n.nspname = 'core' AND c.relkind = 'r' AND a.attname = 'tenant_id' AND NOT a.attisdropped
+    WHERE n.nspname = 'core' AND c.relkind IN ('r', 'p') AND a.attname = 'tenant_id' AND NOT a.attisdropped
       AND NOT (
         c.relrowsecurity AND c.relforcerowsecurity
         AND EXISTS (SELECT FROM pg_catalog.pg_policy p WHERE p.polrelid = c.oid AND p.polname = 'tenant_isolation')

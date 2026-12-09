@@ -28,7 +28,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('prepares four UTC mont
     })
     const children = () => pool.query(`
       SELECT c.relname AS name, c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
-        pg_catalog.has_table_privilege('wrongform_app', c.oid, 'SELECT') AS direct
+        EXISTS (SELECT 1 FROM pg_catalog.pg_policy p WHERE p.polrelid = c.oid AND p.polname = 'tenant_isolation') AS policy,
+        pg_catalog.has_table_privilege('wrongform_app', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN') AS direct
       FROM pg_catalog.pg_inherits i JOIN pg_catalog.pg_class c ON c.oid = i.inhrelid
       WHERE i.inhparent = 'core.submissions'::regclass ORDER BY c.relname
     `)
@@ -45,7 +46,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('prepares four UTC mont
     expect(created.sort()).toEqual([0, 4])
     const attached = await children()
     expect(attached).toHaveLength(4)
-    for (const child of attached) expect(child).toMatchObject({ name: expect.stringMatching(/^submissions_\d{4}_\d{2}$/u), rls: true, forced: true, direct: false })
+    for (const child of attached) {
+      expect(child).toMatchObject({ name: expect.stringMatching(/^submissions_\d{4}_\d{2}$/u), rls: true, forced: true, policy: true, direct: false })
+    }
     await expect(run()).resolves.toBe(0)
     expect(await children()).toEqual(attached)
     expect(report).not.toHaveBeenCalled()

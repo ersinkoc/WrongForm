@@ -2937,6 +2937,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: İki yerleşimde de geçerli cookie'lere rağmen başlığı eksik yayın isteği `403 auth.csrf_invalid` döndürür. Aynı tekrar anahtarıyla SDK üzerinden gerekli kanıtı taşıyan istek yayımlar ve form yanıt alır.
 - İki paketlenmiş yerleşimde de eksik başlık reddedildi. Ardından aynı anahtarla yayımlanan formlar ikişer yanıt aldı.
 
+### P7-T16i — PostgreSQL bölüm politikalarını doğrula
+- [x] Durum
+- Bağımlılık: P7-T11b
+- Referans: §2.9, 03 §9.1 ve ADR 1114
+- Dosyalar: migration RLS ön kontrolü, aylık bölüm entegrasyon testi ve ASVS kanıtı
+- Kabul kriterleri: Katalog denetimi tenant anahtarlı bölüm ebeveynlerini de kapsar. Yeni aylık alt tablolar zorunlu tenant politikasını taşır. Uygulama rolü alt tabloda doğrudan tablo yetkisi almaz ve üst tablodan yalnız etkin kuruluşun satırlarını görür.
+- Migration RLS ön kontrolü, aylık bölüm bakımı ve atomik outbox geçişi PostgreSQL’de geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
