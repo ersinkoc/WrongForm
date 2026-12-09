@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { digitizedOverlayAvailability, digitizedOverlayDraft } from '@wrongform/builder-core/query'
 import { can, digitizeJobId, digitizeJobResult, formSchema, WfError } from '@wrongform/kernel'
-import type { WrongformKernel } from '@wrongform/kernel'
+import type { TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../../http/route.js'
@@ -11,7 +11,7 @@ import { storeOwnedUpload } from '../../files/owned-upload.js'
 import { privateFileHeaders } from '../../files/private-file-links.js'
 import { respondentFileIdSchema } from '../../files/tus-protocol.js'
 import type { UploadStorageSelection } from '../../files/upload-records.js'
-import { requireFormPermission, withFormScope } from '../../forms/form-access.js'
+import { requireFormPermission, requireFormWorkspace, withFormReadScope, withFormScope } from '../../forms/form-access.js'
 import type { FormScope } from '../../forms/form-access.js'
 import { loadForm } from '../../forms/form-records.js'
 import { requireCleanDigitizeSource } from './jobs.js'
@@ -29,20 +29,23 @@ function canOpenOverlay(scope: FormScope, workspaceId: string) {
     can(scope.permissions, 'documents:manage', { workspaceId })
 }
 
-export function createDigitizedOverlayRoutes({ kernel, storage, scanFiles }: {
+export function createDigitizedOverlayRoutes({ kernel, storage, scanFiles, content }: {
   readonly kernel: Pick<WrongformKernel, 'events' | 'hooks' | 'requests' | 'registries' | 'isCurrentPlugin'>
   readonly storage: UploadStorageSelection
   readonly scanFiles: boolean
+  readonly content?: Pick<TenantContentRouter, 'read' | 'write'> | undefined
 }): readonly HttpRoute[] {
-  const withScope = withFormScope(kernel)
+  const readScope = withFormReadScope(kernel, content)
+  const writeScope = withFormScope(kernel, content)
   return [{
     path, method: 'get', operationId: 'digitizedOverlayAvailability', summary: 'Check whether the form has an authorized digitized PDF layout',
     authentication: 'required', parameters: [formParameter],
     responses: { 200: { description: 'Digitized layout availability', schema: digitizedOverlayAvailability } },
     async handler({ params }) {
       const formId = formIdSchema.parse(params.id)
-      const available = await withScope(async (tx, scope) => {
+      const available = await readScope(async (tx, scope, authority) => {
         const { workspaceId } = await loadForm(tx, scope, formId, 'forms:read')
+        if (authority !== tx) await requireFormWorkspace(authority, scope, 'forms:read', workspaceId)
         if (!canOpenOverlay(scope, workspaceId)) return false
         const { tenantId, actor } = scope
         const [record] = await tx.query(`
@@ -52,7 +55,7 @@ export function createDigitizedOverlayRoutes({ kernel, storage, scanFiles }: {
             AND j.requested_by = $4 AND j.requested_by_kind = $5 AND j.status = 'ready' AND j.source_kind = 'pdf'
             AND f.status = 'clean' AND f.sha256 IS NOT NULL AND (f.expires_at IS NULL OR f.expires_at > transaction_timestamp())
         `, [tenantId, formId, workspaceId, actor.id, actor.kind])
-        return !!record && !!await findPdfOverlay(tx, kernel, tenantId)
+        return !!record && !!await findPdfOverlay(authority, kernel, tenantId)
       })
       return jsonResponse({ available }, 200, privateFileHeaders)
     },
@@ -65,10 +68,11 @@ export function createDigitizedOverlayRoutes({ kernel, storage, scanFiles }: {
     responses: { 200: { description: 'Private source and suggested positions', schema: digitizedOverlayDraft } },
   }, async ({ request, params }, { rev }) => {
     const formId = formIdSchema.parse(params.id)
-    const result = await withScope(async (tx, scope) => {
+    const result = await writeScope(async (tx, scope, authority) => {
       const { tenantId, actor } = scope
       const draft = await loadDraft(tx, scope, formId)
-      requireFormPermission(scope, 'documents:manage', draft.workspaceId)
+      if (authority === tx) requireFormPermission(scope, 'documents:manage', draft.workspaceId)
+      else await requireFormWorkspace(authority, scope, 'documents:manage', draft.workspaceId, true)
       if (!canOpenOverlay(scope, draft.workspaceId)) throw new WfError('auth.forbidden', 'AI and form creation permissions are required')
       if (draft.rev !== rev) throw new WfError('conflict.stale', 'The form draft has changed')
       const [record] = await tx.query(`
@@ -80,7 +84,7 @@ export function createDigitizedOverlayRoutes({ kernel, storage, scanFiles }: {
       const { id, fileId, overlayFileId, result } = storedJob.parse(record)
       const originalSource = await requireCleanDigitizeSource(tx, scope, draft.workspaceId, fileId)
       const bytes = await readDigitizeSourceBytes(storage, originalSource, request.signal)
-      const provider = await resolvePdfOverlay(tx, kernel, tenantId)
+      const provider = await resolvePdfOverlay(authority, kernel, tenantId)
       const inspection = await inspectPdfSource(provider, bytes, [], request.signal)
       const originalForm = formSchema.parse(result.proposal.preview)
       const { placements, skipped } = prepareDigitizedOverlayPlacements(originalForm, draft.schema, result.extraction, inspection.pages,

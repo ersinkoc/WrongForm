@@ -657,7 +657,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
               ...(options.tenantContent && { content: options.tenantContent }) }),
             ...createPdfOverlaySourceRoutes({ kernel, storage, scanFiles: scan !== undefined,
               ...(options.tenantContent && { content: options.tenantContent }) }),
-            ...createDigitizedOverlayRoutes({ kernel, storage, scanFiles: scan !== undefined }),
+            ...createDigitizedOverlayRoutes({ kernel, storage, scanFiles: scan !== undefined, content: options.tenantContent }),
             ...createDigitizeSourceRoutes({ kernel, storage, scanFiles: scan !== undefined, content: options.tenantContent }),
             ...createDigitizeImageRoutes({ kernel, storage, scanFiles: scan !== undefined, content: options.tenantContent }),
             ...createThemeMediaRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl, scanFiles: scan !== undefined,

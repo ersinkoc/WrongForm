@@ -883,6 +883,8 @@ Tasarım şablonu yayımlanırken etkin yerleşim eklentisinin tanım şeması u
 
 PDF dijitalleştirme kaynağı yalnız işin açtığı form ve güncel çalışma alanı için belge taslağına alınır. `GET` işlemin kullanılabilirliğini döndürür. `POST` güncel taslak revizyonunu doğrular, aynı özel PDF kopyasını tekrar kullanır ve kutuları fiziksel sayfa ölçüleriyle verir. Belge şablonu yayımlanmaz. Bkz. [ADR 0648](../adr/0648-private-digitized-overlay-draft.md).
 
+Atanmış formda iş ve özel PDF kopyası güncel içerik hedefinde kalır. Çalışma alanı erişimi ve yerleşim sağlayıcısı birincilden çözülür. Bkz. [ADR 1094](../adr/1094-open-digitized-overlays-on-assigned-databases.md).
+
 Form baskı önizlemesi taslağın güncel sürümünü ve örnek yanıtın basılabilir kapsamını kullanır. Formda seçilen şablon uygulanır. Gönderilen tasarım çalışma kopyası için belge yönetim yetkisi ayrıca doğrulanır. Örnek değerler en fazla 32.768 bayt, istek gövdesi en fazla 1 MiB olabilir. Önizleme belge ve yanıt kaydı yazmaz. Bkz. [ADR 0521](../adr/0521-designed-draft-preview.md).
 
 PDF kaynak listesi ve yükleme `fileId`, ad, boyut, tür ve temiz / karantina / reddedilme durumuyla çalışır. Kaynağın ayrıntısında `inspection` yalnız temiz dosyada ve saklanan özet doğrulandığında döner. Alan önerileri form taslağındaki basılabilir kök alanlardan çıkarılır. Kaynağın ham PDF baytları bu uçlarla sunulmaz. Bkz. [ADR 0544](../adr/0544-private-pdf-overlay-source-files.md).

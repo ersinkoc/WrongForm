@@ -2680,6 +2680,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: PDF, DOCX ve görüntü kaynakları güncel içerik hedefinde aynı idempotency ve tarama kurallarıyla saklanır. Kaynak durumu ve olaylar hedefte kalır. Birincilde arşivlenen çalışma alanına erişim kapanır.
 - İki PostgreSQL sınaması ve genel doğrulamada 2.901 test geçti.
 
+### P7-T13dq — Dijitalleştirilmiş özel PDF yerleşimini atanmış formda aç
+- [x] Durum
+- Bağımlılık: P7-T13aj, P7-T13t, P5-T05l2
+- Referans: §2.7, `07 §4.7`, Faz 5 §2.4 ve ADR 1094
+- Dosyalar: dijitalleştirme yerleşim rotası, yapılandırılmış sunucu ve PostgreSQL sınamaları
+- Kabul kriterleri: Yalnız yetkili kaynak sahibi güncel taslakla yerleşimi açar. Sağlayıcı ve çalışma alanı birincilde doğrulanır. Eşzamanlı çağrılar hedefte tek özel kaynak ve tarama olayı bırakır. Kuruluş çalışma alanı kapandığında erişim kesilir.
+- İki PostgreSQL sınaması ve genel doğrulamada 2.901 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12
