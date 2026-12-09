@@ -16,6 +16,15 @@ export const responseTrackingLocations = core.table('response_tracking_locations
   tenantPolicy(table.tenantId),
 ]).enableRLS()
 
+export const responseEditLocations = core.table('response_edit_locations', {
+  routeDigest: text('route_digest').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+}, table => [
+  check('response_edit_locations_route_digest_check', sql`${table.routeDigest} ~ '^[0-9a-f]{64}$'`),
+  index('response_edit_locations_tenant_idx').on(table.tenantId),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
 export const submissions = core.table('submissions', {
   id: text('id').primaryKey(),
   tenantId: text('tenant_id').notNull(),

@@ -750,6 +750,8 @@ Yeni form yayını, denetim sırasında kullanılan etkin kuruluş fonksiyonlar�
 
 `security_policy` kuruluş satırının RLS ve revizyonunu kullanır. Eski satırdaki boş nesne platform süresini ve kısıtsız kuruluş varsayımını miras alır. Kaydedilen ilk politika tam doğrulanan bir nesnedir. Bkz. [ADR 0862](../adr/0862-tenant-security-policy-storage.md).
 
+`response_edit_locations` birincilde yeni atanmış düzenleme bağlantısının alan ayrımlı özetini ve kuruluşunu saklar. Yetki yalnız özgün kanıtın güncel içerik hedefinde doğrulanmasıyla verilir. Bkz. [ADR 1083](../adr/1083-edit-responses-on-the-assigned-target.md).
+
 ## 10. Event, audit, uyum
 
 Global kimlik işlemleri `tenant_id = NULL` ve `audit_seq.tenant_key = ''` ile platform denetim kaydı üretir. Tek SQL ifadesi sırayı `INSERT ... ON CONFLICT ... DO UPDATE ... RETURNING` ile ayırır ve `audit_log` satırını yazar. Bu yazım, varsa ilgili kimlik değişikliğiyle aynı transaction'a katılır. Tenant rolleri platform denetim kayıtlarını okuyamaz.

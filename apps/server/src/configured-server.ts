@@ -658,7 +658,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           createRespondentSubmitRoute({ database, kernel, masterKey, protection: responseValues, contactKeys: responseKeys, publicUrl: new URL(config.publicUrl), documentsAvailable: storage !== undefined,
             ...(submissionGuard && { guard: submissionGuard }), ...(telemetry && { rejectedSpam: telemetry.rejectSubmissionSpam }),
             ...(options.tenantContent && { content: options.tenantContent }) }),
-          ...createRespondentEditRoutes(database, kernel, runtime || undefined, invokeWorkflowStep, responseValues),
+          ...createRespondentEditRoutes(database, kernel, runtime || undefined, invokeWorkflowStep, responseValues, options.tenantContent),
           ...createRespondentResumeRoutes({ database, kernel, publicUrl: config.publicUrl, draftKeys: responseKeys,
             ...(options.tenantContent && { content: options.tenantContent }),
             ...(platformNotify && { delivery: { notify: platformNotify, ready: platformNotificationsAvailable } }) }),

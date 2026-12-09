@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { choicePropsSchema, copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, createIdentitySessions, EventCatalog, EventConsumers, EventProcessor, Outbox, createRateLimiter, createTenantContentReader, createWrongformKernel, emptySchema, inspectTenantDatabaseTarget, newId, ResponseKeyRing, runCoreMigrations, runMigrations, SecretKeyRing, TenantResponseKeyStore, withDedicatedDatabaseTarget } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
-import { createDraftRoutes, createFileAccessRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createLocalStorage, createProtectedFileContent, createProtectedResponseValues, createRespondentDataSourceRoute, createRespondentDatasetRoute, createRespondentDraftRoute, createRespondentMediaRoute, createRespondentReadRoute, createRespondentRemoteValidatorRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentSubmitRoute, createRespondentUploadRoutes, createRespondentVerificationRoutes, createRuntimeLinkRoutes, createRuntimeResumeRoutes, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionListRoute, createUploadStagingCleanup, loadRuntimeSpa, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
+import { createDraftRoutes, createFileAccessRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createLocalStorage, createProtectedFileContent, createProtectedResponseValues, createRespondentDataSourceRoute, createRespondentDatasetRoute, createRespondentDraftRoute, createRespondentEditRoutes, createRespondentMediaRoute, createRespondentReadRoute, createRespondentRemoteValidatorRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentSubmitRoute, createRespondentUploadRoutes, createRespondentVerificationRoutes, createRuntimeLinkRoutes, createRuntimeResumeRoutes, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionListRoute, createUploadStagingCleanup, loadRuntimeSpa, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
@@ -541,6 +541,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
           content: contentReader }),
         createRespondentMediaRoute({ database: primary, kernel, storage, masterKey: fileMaster, publicUrl: fileOrigin, content: contentReader }),
         createRespondentReadRoute({ database: primary, kernel, content: contentReader, draftKeys }),
+        ...createRespondentEditRoutes(primary, submissionKernel, runtime, undefined, responseProtection, contentReader),
         createRespondentDraftRoute({ database: primary, requests: kernel.requests, content: contentReader, draftKeys }),
         ...createRuntimeResumeRoutes({ database: primary, requests: kernel.requests, runtime, content: contentReader }),
         ...createRespondentResumeRoutes({ database: primary, kernel, draftKeys, delivery, publicUrl: 'https://wrongform.example.test',
@@ -772,7 +773,8 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       .toEqual([{ resume_token_hash: legacyResumeHash }])
 
     const [submissionForm, submissionVersion, validator] = [newId('frm'), newId('fv'), newId('tsc')]
-    const submissionSchema = { ...baseDraft, settings: { ...baseDraft.settings, antiAbuse: { ...blank.settings.antiAbuse, honeypot: false } },
+    const submissionSchema = { ...baseDraft, submit: { ...baseDraft.submit, editWindowHours: 24 },
+      settings: { ...baseDraft.settings, antiAbuse: { ...blank.settings.antiAbuse, honeypot: false } },
       nodes: { [field.id]: { ...field, type: fieldPlugin + '/text', validations: [{ id: 'tenant/eligibility', params: { prefix: 'Allowed ' } }] } } }
     const submissionPage = submissionSchema.pages[0]?.id ?? expect.unreachable('Expected the submission page')
     const validatorSource = 'export default ({ value, params }) => value.startsWith(params.prefix)'
@@ -821,7 +823,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(await target.query('SELECT session_id FROM core.respondent_drafts WHERE tenant_id = $1 AND session_id = $2', [tenant, submitSession]))
       .toEqual([{ session_id: submitSession }])
     const posted = await submit()
-    const receipt = await posted.json() as { submissionId: string; number: number; trackingToken: string }
+    const receipt = await posted.json() as { submissionId: string; number: number; trackingToken: string; editToken: string }
     expect({ status: posted.status, receipt }).toMatchObject({ status: 200, receipt: { submissionId: expect.any(String), number: 1 } })
     expect(await (await submit()).json()).toEqual(receipt)
     expect(receipt.trackingToken).toMatch(/^[A-Za-z0-9_-]{43}$/u)
@@ -896,6 +898,53 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(await protectedDetail.json()).toMatchObject({ values: { request: 'Allowed synthetic response' }, sensitiveValuesHidden: false })
     expect(await reads(source)).toEqual([{ action: 'submission.sensitive_read' }])
     expect(await reads(target)).toEqual([])
+
+    expect(receipt.editToken).toMatch(/^[A-Za-z0-9_-]{43}$/u)
+    const editPath = '/api/public/v1/edit/' + receipt.editToken
+    const editContext = await get(editPath)
+    expect(editContext.status).toBe(200)
+    expect(await editContext.json()).toMatchObject({ form: { versionId: submissionVersion }, values: { request: 'Allowed synthetic response' } })
+    const editRevision = editContext.headers.get('etag') ?? expect.unreachable('Expected an edit revision')
+    expect((await get(editPath, cookie, application(missingTarget))).status).toBe(503)
+    expect((await get(editPath, cookie, application(reader, shared))).status).toBe(401)
+    const editDigest = createHash('sha256').update('wrongform.response.edit-route.v1:' + receipt.editToken).digest('hex')
+    expect(await source.query('SELECT route_digest FROM core.response_edit_locations WHERE tenant_id = $1', [tenant]))
+      .toEqual([{ route_digest: editDigest }])
+    expect(await target.query('SELECT route_digest FROM core.response_edit_locations WHERE tenant_id = $1', [tenant])).toEqual([])
+    await source.query('DELETE FROM core.response_edit_locations WHERE tenant_id = $1 AND route_digest = $2', [tenant, editDigest])
+    expect((await get(editPath)).status).toBe(401)
+    expect(await (await submit()).json()).toEqual(receipt)
+    const page = await visit('/e/' + receipt.editToken)
+    expect(page.status).toBe(200)
+    expect(page.headers.get('content-security-policy')).toContain("'wasm-unsafe-eval'")
+    await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+    expect((await get(editPath)).status).toBe(401)
+    await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+    const updateResponse = (request: string, revision = editRevision) => app.fetch(new Request(fileOrigin + editPath, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json', 'If-Match': revision }, body: JSON.stringify({ values: { request } }),
+    }))
+    expect((await updateResponse('Rejected by the pinned validator')).status).toBe(422)
+    expect((await updateResponse('Allowed edited synthetic response')).status).toBe(200)
+    expect((await updateResponse('Allowed stale update')).status).toBe(409)
+    expect(await (await get(editPath)).json()).toMatchObject({ values: { request: 'Allowed edited synthetic response' } })
+    expect(await source.query(`SELECT id FROM core.submission_events WHERE tenant_id = $1 AND submission_id = $2 AND type = 'edited'`,
+      [tenant, receipt.submissionId])).toEqual([])
+    expect(await target.query(`SELECT id FROM core.submission_events WHERE tenant_id = $1 AND submission_id = $2 AND type = 'edited'`,
+      [tenant, receipt.submissionId])).toHaveLength(1)
+    const legacyEdit = randomBytes(32).toString('base64url')
+    const legacyEditDigest = createHash('sha256').update(legacyEdit).digest('hex')
+    const originalEditDigest = createHash('sha256').update(receipt.editToken).digest('hex')
+    const legacyEditPath = '/api/public/v1/edit/' + legacyEdit
+    for (const pool of [source, target]) {
+      await pool.query(`UPDATE core.submissions SET edit_token_hash = $3, edit_token_expires_at = now() + interval '1 hour'
+        WHERE tenant_id = $1 AND id = $2`, [tenant, receipt.submissionId, legacyEditDigest])
+    }
+    expect(await (await get(legacyEditPath)).json()).toMatchObject({ values: { request: 'Allowed edited synthetic response' } })
+    await target.query("UPDATE core.submissions SET edit_token_expires_at = now() - interval '1 minute' WHERE tenant_id = $1 AND id = $2",
+      [tenant, receipt.submissionId])
+    expect((await get(legacyEditPath)).status).toBe(401)
+    await target.query(`UPDATE core.submissions SET edit_token_hash = $3, edit_token_expires_at = now() + interval '1 hour'
+      WHERE tenant_id = $1 AND id = $2`, [tenant, receipt.submissionId, originalEditDigest])
 
     const builderForm = '/api/v1/forms/' + submissionForm
     const previewFunctions = builderForm + '/draft/preview-functions?rev=0'
@@ -1047,7 +1096,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     const managedContext = await get(detailPath + '/edit-context?scriptStatus=1')
     expect(managedContext.status).toBe(200)
     expect(await managedContext.json()).toMatchObject({ form: { versionId: submissionVersion }, usesTenantScripts: true,
-      values: { request: 'Allowed synthetic response' } })
+      values: { request: 'Allowed edited synthetic response' } })
     const beforeEdit = managedContext.headers.get('etag') ?? expect.unreachable('Expected the response revision')
     const responseCsrf = cookie.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
     const patchResponse = (body: object, etag = beforeEdit) => app.fetch(new Request(fileOrigin + detailPath, {
@@ -1069,7 +1118,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(await source.query('SELECT values, status, assignee_id, tags FROM core.submissions WHERE tenant_id = $1 AND id = $2',
       [tenant, receipt.submissionId])).toEqual([{ values: {}, status: 'new', assignee_id: null, tags: [] }])
     const editEvents = await target.query("SELECT type FROM core.outbox WHERE tenant_id = $1 AND payload #>> '{subject,id}' = $2 ORDER BY type", [tenant, receipt.submissionId])
-    expect(editEvents).toEqual(['assigned', 'created', 'status_changed', 'tagged', 'updated'].map(type => ({ type: 'submission.' + type })))
+    expect(editEvents).toEqual(['assigned', 'created', 'status_changed', 'tagged', 'updated', 'updated'].map(type => ({ type: 'submission.' + type })))
     expect(await reads(target)).toEqual([])
 
     const teammate = newId('usr')

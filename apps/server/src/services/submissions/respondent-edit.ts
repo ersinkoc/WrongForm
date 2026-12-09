@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { respondentEditContextSchema, respondentEditSavedSchema, submissionCorrectionIdSchema } from '@wrongform/builder-core/query'
-import { appendAudit, digestOpaqueToken, newId, opaqueTokenSchema, tenantIdSchema, WfError } from '@wrongform/kernel'
-import type { DatabasePools, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import { appendAudit, digestOpaqueToken, newId, opaqueTokenSchema, WfError } from '@wrongform/kernel'
+import type { DatabasePools, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import type { StepResult } from '@wrongform/workflow-engine'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { completedRemoteValidationSchema, maxRespondentSubmissionBytes, rawRespondentValuesSchema, respondentDatasetSchema,
@@ -11,6 +11,7 @@ import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { renderRuntimeEditUnavailable } from '../../http/runtime-html.js'
 import type { RuntimeSpa } from '../../http/runtime-spa.js'
+import { readRuntimeContent } from '../links/access-link.js'
 import { publishedRemoteValidators } from '../respondent/bootstrap.js'
 import { hasVerifiedResponseEmail } from './verified-email.js'
 import { executeRemoteValidator, remoteValidatorDefinition } from '../respondent/contribution-executors.js'
@@ -20,6 +21,8 @@ import { completeWorkflowReview, lockWorkflowReview } from '../workflow/review-c
 import type { InvokeWorkflowStep } from '../workflow/runtime.js'
 import { correctionFields, openCorrectionWorkflowReview } from './corrections.js'
 import { prepareSubmissionEditOptions, resolveSubmissionEditOptions } from './edit-options.js'
+import { locateEditPlacement } from './edit-location.js'
+import type { EditPlacement } from './edit-location.js'
 import { buildSubmissionEditContext, protectSubmissionEdit, readSubmissionEditScope, validateSubmissionEdit } from './edit-scope.js'
 import { submissionMetadataColumns, submissionTag, versionedSubmissionMetadataRow, writeSubmissionChanges } from './metadata.js'
 import type { createProtectedResponseValues } from './protected-values.js'
@@ -29,8 +32,8 @@ import { createSubmissionValueValidation } from './submission-validation.js'
 
 const path = '/api/public/v1/edit/{editToken}'
 const tokenParameter = { in: 'path', name: 'editToken', required: true, schema: v.string() } as const
-const tokenOwner = v.strictObject({ tenantId: tenantIdSchema, id: submissionIdSchema, correctionId: submissionCorrectionIdSchema.nullable() })
-const tokenResponse = v.strictObject({ ...versionedSubmissionMetadataRow.shape, formId: formIdSchema, expiresAt: v.date(),
+const tokenOwner = v.strictObject({ id: submissionIdSchema, correctionId: submissionCorrectionIdSchema.nullable() })
+const tokenResponse = v.strictObject({ ...versionedSubmissionMetadataRow.shape, formId: formIdSchema, workspaceId: v.string(), expiresAt: v.date(),
   correctionNote: v.string().nullable(), correctionFields: v.array(v.string()).nullable(),
 })
 const rateLimit: NonNullable<HttpRoute['rateLimit']> = ({ clientIp }) => ({
@@ -42,33 +45,24 @@ function unavailable(): never {
   throw new WfError('auth.unauthenticated', 'The response editing link is not available')
 }
 
-async function locate(database: DatabasePools, token: unknown, customDomain?: string) {
-  const parsed = opaqueTokenSchema.safeParse(token)
-  if (!parsed.success) return unavailable()
-  const digest = digestOpaqueToken(parsed.data)
-  const [owner] = await database.withPlatform('tenancy', tx => tx.query(`
-    WITH matches AS (
-      SELECT tenant_id, id AS submission_id, NULL::text AS correction_id FROM core.submissions
-      WHERE edit_token_hash = $1 AND edit_token_expires_at > statement_timestamp()
-      UNION ALL
-      SELECT tenant_id, submission_id, id FROM core.submission_correction_requests
-      WHERE token_digest = $1 AND completed_at IS NULL AND expires_at > statement_timestamp()
-    )
-    SELECT s.tenant_id AS "tenantId", s.id, matches.correction_id AS "correctionId" FROM matches
-    JOIN core.submissions s ON s.tenant_id = matches.tenant_id AND s.id = matches.submission_id
-    JOIN core.tenants t ON t.id = s.tenant_id AND t.status = 'active'
-    WHERE s.deleted_at IS NULL AND s.anonymized_at IS NULL AND ($2::text IS NULL OR s.tenant_id = $2)
-      AND (matches.correction_id IS NULL OR (${hasVerifiedResponseEmail}))
-  `, [digest, customDomain ?? null]))
-  if (!owner) return unavailable()
-  return { ...tokenOwner.parse(owner), digest }
-}
-type EditProof = Awaited<ReturnType<typeof locate>>
+type EditProof = EditPlacement & { readonly digest: string } & v.infer<typeof tokenOwner>
 
-async function loadEditable(tx: SqlExecutor, { tenantId, id, digest, correctionId }: EditProof, lock: boolean) {
+async function resolveProof(tx: SqlExecutor, placement: EditPlacement, digest: string): Promise<EditProof> {
+  const candidates = await tx.query(`
+    SELECT id, NULL::text AS "correctionId" FROM core.submissions
+    WHERE tenant_id = $1 AND edit_token_hash = $2 AND edit_token_expires_at > statement_timestamp()
+    UNION ALL
+    SELECT submission_id AS id, id AS "correctionId" FROM core.submission_correction_requests
+    WHERE tenant_id = $1 AND token_digest = $2 AND completed_at IS NULL AND expires_at > statement_timestamp()
+  `, [placement.tenantId, digest])
+  if (candidates.length !== 1) return unavailable()
+  return { ...placement, ...tokenOwner.parse(candidates[0]), digest }
+}
+
+async function loadEditable(tx: SqlExecutor, { tenantId, id, digest, correctionId }: EditProof, lock: boolean, authority: SqlExecutor) {
   const [row] = await tx.query(`
     SELECT ${submissionMetadataColumns}, s.updated_at AS "updatedAt", s.revision::text AS revision,
-      s.form_id AS "formId", COALESCE(c.expires_at, s.edit_token_expires_at) AS "expiresAt",
+      s.form_id AS "formId", f.workspace_id AS "workspaceId", COALESCE(c.expires_at, s.edit_token_expires_at) AS "expiresAt",
       c.note AS "correctionNote", c.field_keys AS "correctionFields"
     FROM core.submissions s
     JOIN core.tenants t ON t.id = s.tenant_id AND t.status = 'active'
@@ -83,7 +77,12 @@ async function loadEditable(tx: SqlExecutor, { tenantId, id, digest, correctionI
     ${lock ? 'FOR UPDATE OF s' : ''}
   `, [tenantId, id, digest, correctionId])
   if (!row) return unavailable()
-  const { formId, expiresAt, updatedAt, correctionNote, correctionFields, ...metadata } = tokenResponse.parse(row)
+  const { formId, workspaceId, expiresAt, updatedAt, correctionNote, correctionFields, ...metadata } = tokenResponse.parse(row)
+  if (tx !== authority) {
+    const [workspace] = await authority.query(`SELECT id FROM core.workspaces
+      WHERE tenant_id = $1 AND id = $2 AND archived_at IS NULL FOR SHARE`, [tenantId, workspaceId])
+    if (!workspace) return unavailable()
+  }
   const correction = correctionId !== null && correctionNote !== null
     ? { note: correctionNote, selected: correctionFields } : undefined
   return { formId, expiresAt, correction, current: { ...metadata, updatedAt: updatedAt.toISOString() } }
@@ -117,36 +116,60 @@ function editHeaders(etag: string) {
 
 export function createRespondentEditRoutes(database: DatabasePools, kernel: EditKernel,
   runtime?: Pick<RuntimeSpa, 'renderEdit'>, invokeWorkflow?: (input: InvokeWorkflowStep) => Promise<StepResult | undefined>,
-  protection?: ReturnType<typeof createProtectedResponseValues>): readonly HttpRoute[] {
+  protection?: ReturnType<typeof createProtectedResponseValues>,
+  content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
   const outbox = kernel.events.outbox
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Response editing requires a transactional outbox')
-  const validate = createSubmissionValueValidation(kernel, database)
-  async function readRecord(tx: SqlExecutor, { tenantId, id }: EditProof, formId: string) {
-    const record = await readSubmissionEditScope(tx, tenantId, formId, id, kernel, protection ? { reader: protection } : {})
+  const validationDatabase: Pick<DatabasePools, 'withTenant'> = content
+    ? { withTenant: (tenantId, run) => readRuntimeContent(database, tenantId, content, run) }
+    : database
+  const validate = createSubmissionValueValidation(kernel, validationDatabase)
+
+  async function withPlacement<Result>(authority: SqlExecutor, { tenantId, target }: EditPlacement,
+    run: (tx: SqlExecutor, authority: SqlExecutor) => Promise<Result>) {
+    const [current] = await authority.query(`SELECT db_target FROM core.tenants
+      WHERE id = $1 AND status = 'active' FOR SHARE`, [tenantId])
+    if (current?.db_target !== target) return unavailable()
+    return content ? content.write(tenantId, authority, tx => run(tx, authority)) : run(authority, authority)
+  }
+
+  async function withToken<Result>(token: unknown, tenantScope: string | undefined,
+    run: (tx: SqlExecutor, authority: SqlExecutor, proof: EditProof) => Promise<Result>) {
+    const parsed = opaqueTokenSchema.safeParse(token)
+    if (!parsed.success) return unavailable()
+    const digest = digestOpaqueToken(parsed.data)
+    const placement = await database.withPlatform('tenancy', sql =>
+      locateEditPlacement(sql, parsed.data, digest, tenantScope ?? null, content !== undefined))
+    if (!placement) return unavailable()
+    return database.withTenant(placement.tenantId, authority => withPlacement(authority, placement, async (tx, current) =>
+      run(tx, current, await resolveProof(tx, placement, digest))))
+  }
+
+  async function readRecord(tx: SqlExecutor, { tenantId, id }: EditProof, formId: string, authority: SqlExecutor) {
+    const record = await readSubmissionEditScope(tx, tenantId, formId, id, kernel, { authority, ...(protection && { reader: protection }) })
     if (record.protectedStorage) {
-      await appendAudit(tx, { tenantId, actor: { type: 'respondent', id: record.respondent.session.id },
+      await appendAudit(authority, { tenantId, actor: { type: 'respondent', id: record.respondent.session.id },
         action: 'submission.sensitive_read', subject: { type: 'submission', id }, data: {}, occurredAt: kernel.requests.require().now.toISOString() })
     }
     return record
   }
-  async function scope(tx: SqlExecutor, proof: EditProof, revision?: Request) {
-    const { formId, current, expiresAt, correction } = await loadEditable(tx, proof, protection !== undefined)
+  async function scope(tx: SqlExecutor, authority: SqlExecutor, proof: EditProof, revision?: Request) {
+    const { formId, current, expiresAt, correction } = await loadEditable(tx, proof, protection !== undefined, authority)
     const etag = submissionTag(current)
     if (revision) checkRevision(revision, etag)
     if (protection) {
       const [window] = await tx.query('SELECT clock_timestamp() < $1 AS open', [expiresAt])
       if (window?.open !== true) return unavailable()
     }
-    const record = await readRecord(tx, proof, formId)
+    const record = await readRecord(tx, proof, formId, authority)
     if (!correction) return { record, expiresAt, etag, correction: undefined }
     const published = correctionFields(record)
     const allowed = new Set(correction.selected?.filter(key => published.has(key)) ?? published.keys())
     return { record, expiresAt, etag, correction: { note: correction.note, allowed, limited: correction.selected !== null } }
   }
   async function read({ params, customDomain }: HttpRequest) {
-    const proof = await locate(database, params.editToken, customDomain?.tenantId)
-    return database.withTenant(proof.tenantId, async tx => {
-      const current = await scope(tx, proof)
+    return withToken(params.editToken, customDomain?.tenantId, async (tx, authority, proof) => {
+      const current = await scope(tx, authority, proof)
       const scripts = await readPublishedTenantScripts(tx, proof.tenantId, current.record.respondent.scriptLock)
       return { ...current, scripts }
     })
@@ -173,9 +196,9 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
     responses: { 200: { description: 'Updated response revision', schema: respondentEditSavedSchema, headers: etagHeader },
       401: { description: 'Unavailable response editing link' }, 409: { description: 'Stale response revision' } },
   }, async ({ request, params, customDomain }, { values }) => {
-    const proof = await locate(database, params.editToken, customDomain?.tenantId)
+    const { proof, record: prepared, correction } = await withToken(params.editToken, customDomain?.tenantId, async (tx, authority, proof) =>
+      ({ proof, ...await scope(tx, authority, proof, request) }))
     const { tenantId, id } = proof
-    const { record: prepared, correction } = await database.withTenant(tenantId, tx => scope(tx, proof, request))
     requireCorrectionKeys(correction?.allowed, Object.keys(values))
     const actor = { kind: 'respondent', id: prepared.respondent.session.id } as const
     const edit = await validateSubmissionEdit(validate, prepared, values, actor, request.signal)
@@ -184,23 +207,25 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
       if (correction.limited) requireCorrectionKeys(correction.allowed, edit.changes.map(change => change.key))
     }
     const { requestId, now } = kernel.requests.require()
-    const result = await outbox.transaction({ tenantId, actor, requestId, now }, async tx => {
+    const origin = { tenantId, actor, requestId, now }
+    const result = await outbox.transaction(origin, primary => withPlacement(primary, proof, async (content, authority) => {
+      const tx = content === primary ? primary : outbox.bind(content, origin)
       const review = proof.correctionId && await lockWorkflowReview(tx, tenantId, id, proof.correctionId)
       if (review && !invokeWorkflow) return unavailable()
-      const { formId, current, expiresAt } = await loadEditable(tx, proof, true)
+      const { formId, current, expiresAt } = await loadEditable(tx, proof, true, authority)
       checkRevision(request, submissionTag(current))
       const [window] = await tx.query('SELECT clock_timestamp() < $1 AS open', [expiresAt])
       if (window?.open !== true) return unavailable()
-      const latest = await readRecord(tx, proof, formId)
+      const latest = await readRecord(tx, proof, formId, authority)
       if (latest.stamp !== prepared.stamp) throw new WfError('conflict.stale', 'The response context has changed')
       request.signal.throwIfAborted()
       if (!edit) return current
-      const preparedEdit = await protectSubmissionEdit(tx, id, latest, edit, protection)
+      const preparedEdit = await protectSubmissionEdit(tx, id, latest, edit, protection, authority)
       const result = await writeSubmissionChanges(tx, { tenantId, actor }, formId, current, [], preparedEdit)
       await finishCorrection(tx, proof, actor.id)
       if (review && invokeWorkflow) await completeWorkflowReview(tx, review, id, actor.id, now, request.signal, invokeWorkflow)
       return result
-    })
+    }))
     return jsonResponse(respondentEditSavedSchema.parse({ updatedAt: result.updatedAt }), 200, editHeaders(submissionTag(result)))
   }), jsonBodyRoute({
     path: '/api/public/v1/edit/{editToken}/options', method: 'post', operationId: 'readRespondentEditOptions',
@@ -210,10 +235,9 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
     responses: { 200: { description: 'Options available in the original publication', schema: respondentOptionsSchema },
       401: { description: 'Unavailable response editing link' }, 409: { description: 'Stale response revision' } },
   }, async ({ request, params, customDomain }, input) => {
-    const proof = await locate(database, params.editToken, customDomain?.tenantId)
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5_000)])
-    const prepared = await database.withTenant(proof.tenantId, async tx => {
-      const { record, correction } = await scope(tx, proof, request)
+    const prepared = await withToken(params.editToken, customDomain?.tenantId, async (tx, authority, proof) => {
+      const { record, correction } = await scope(tx, authority, proof, request)
       requireCorrectionKeys(correction?.allowed, [input.path[0], ...Object.keys(input.values)])
       const actor = { kind: 'respondent', id: record.respondent.session.id } as const
       return { options: await prepareSubmissionEditOptions(tx, kernel.registries, record, input, signal), actor }
@@ -230,14 +254,13 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
       409: { description: 'Stale response revision' }, 422: { description: 'Invalid contribution parameters' },
       429: { description: 'Too many requests' }, 503: { description: 'The published validator is unavailable' } },
   }, async ({ request, params, customDomain, consumeRateLimit }, { path, validatorId, values }) => {
-    const proof = await locate(database, params.editToken, customDomain?.tenantId)
-    const { tenantId } = proof
-    const { record, correction } = await database.withTenant(tenantId, tx => scope(tx, proof, request))
+    const { tenantId, record, correction } = await withToken(params.editToken, customDomain?.tenantId, async (tx, authority, proof) =>
+      ({ tenantId: proof.tenantId, ...await scope(tx, authority, proof, request) }))
     requireCorrectionKeys(correction?.allowed, [path[0], ...Object.keys(values)])
     const { respondent, enabled, timezone, originalValues } = record
     const { session } = respondent
     await consumeRateLimit(respondentContributionSessionLimit(session.id))
-    const pinned = respondent.scriptLock && await publishedTenantContributions(database, tenantId, respondent.scriptLock)
+    const pinned = respondent.scriptLock && await publishedTenantContributions(validationDatabase, tenantId, respondent.scriptLock)
     const engine = createSubmissionEngine({ ...respondent, ...(pinned && { tenantScripts: pinned }) },
       kernel.registries, enabled, timezone, { ...originalValues, ...values })
     const remote = engine.getRemoteRequest(validatorId, path)
