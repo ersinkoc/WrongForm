@@ -13,6 +13,10 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-3.4.5 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts) | Each response uses `Referrer-Policy: no-referrer`. |
 | v5.0.0-3.4.6 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts), [published form embed policy](../specs/07-api.md) | The sampled routes deny framing. Embedded forms have an explicit published policy. |
 | v5.0.0-3.5.1 | [Packaged publish session proof](../../apps/admin/test/e2e/company-delivery.e2e.ts), [router CSRF checks](../../apps/server/src/http/security.test.ts) | Form publication requires the session-bound request header in both database placements. The authorized publication uses the header and cookie through the SDK. |
+| v5.0.0-6.2.2 | [Local password change](../../packages/postgres/src/account-password.integration.test.ts) | An authenticated account changes its password and signs in with the updated credential. |
+| v5.0.0-6.2.3 | [Local password change](../../packages/postgres/src/account-password.integration.test.ts) | The endpoint requires the current and new passwords. An incorrect current password leaves the credential intact. |
+| v5.0.0-6.2.8 | [Local password change](../../packages/postgres/src/account-password.integration.test.ts), [password hashing](../../packages/kernel/src/identity/passwords.test.ts) | Verification preserves surrounding spaces and distinguishes two passwords with the same long prefix. |
+| v5.0.0-6.2.9 | [Local password change](../../packages/postgres/src/account-password.integration.test.ts) | A new password longer than 64 characters is accepted and verifies with its full input. |
 | v5.0.0-7.2.4 | [Packaged second-factor sign-in](../../deploy/smoke-browser.mjs) | Completing authenticator verification changes the session and CSRF values in the browser, including on sign-in after the installation restarts. |
 | v5.0.0-7.4.1 | [Packaged sign-out check](../../deploy/smoke-browser.mjs), [session storage tests](../../packages/postgres/src/identity-sessions.integration.test.ts) | Signing out of the platform makes the previous session unusable. PostgreSQL tests cover expiry. |
 | v5.0.0-8.2.1 | [Default role API contracts](../../packages/postgres/src/permissions.integration.test.ts) | The owner, admin, editor, reviewer, and viewer get the documented results for form reads, creation options, organization details, and member and role lists. |
@@ -21,6 +25,8 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-13.4.1 | [Runtime package check](../../deploy/check-runtime-package.mjs), [application smoke](../../deploy/smoke.sh), [renderer smoke](../../deploy/renderer-smoke.sh) | The runtime package directories are checked recursively for source control metadata. |
 | v5.0.0-14.3.2 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts), [admin shell tests](../../apps/server/src/http/admin-spa.test.ts) | Sign-in and the ordinary published form use `Cache-Control: no-store`. The admin shell tests cover authenticated HTML. |
 | v5.0.0-15.1.2 | [Runtime inventory](../operations/self-hosting.md), [source CI](../../.github/workflows/ci.yml) | CI publishes a CycloneDX inventory for the npm production dependencies of the deployment, administration frontend, form runtime, and PDF renderer. |
+| v5.0.0-16.4.1 | [Audit archive encoding](../../packages/postgres/src/audit-partition-keys.integration.test.ts) | The local JSONL export keeps a multiline Unicode value in one record and preserves it when decoded. The archive still verifies after PostgreSQL partition cutover. |
+| v5.0.0-16.5.1 | [HTTP problem response tests](../../apps/server/src/http/app.test.ts) | Generic, non-cacheable API problem bodies contain only documented fields for unexpected and typed server errors. Readiness reports the dependency outcome through its status response. |
 
 Run the packaged checks from the workspace with the deployment image and Playwright installed.
 
@@ -32,3 +38,11 @@ WRONGFORM_IMAGE=wrongform:ci-deployment node apps/admin/test/e2e/company-deliver
 [CI](../../.github/workflows/ci.yml) runs the command with the image built by the deployment smoke test.
 
 The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/smoke.sh --browser-smtp`. The SMTP smoke test also verifies session revocation after sign-out.
+
+
+## Open password catalogue requirements
+
+| Requirement | Release status |
+| --- | --- |
+| v5.0.0-6.2.4 | Open. The current policy uses the organization minimum. The common-password catalogue check remains pending. [ADR 0951](../adr/0951-offline-compromised-password-list.md) |
+| v5.0.0-6.2.12 | Open. The breach catalogue was deferred by the installation owner's local-policy decision. [ADR 0951](../adr/0951-offline-compromised-password-list.md) |

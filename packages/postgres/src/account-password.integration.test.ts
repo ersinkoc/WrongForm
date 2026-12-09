@@ -11,7 +11,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('changes an existing pa
     const { database, tenantId, roleId } = await seedRealtimeForm(pool, masterKey)
     const email = 'password-owner@example.test'
     const previous = 'Synthetic previous password!'
-    const candidates = ['Adequately long synthetic next password!', 'Another long synthetic next password!'] as const
+    const passwordPrefix = ' Güçlü yerel parola '.repeat(4)
+    const candidates = [passwordPrefix + 'A ', passwordPrefix + 'B '] as const
     const { id } = await createFirstPlatformAdmin(pool, { email, name: 'Password test', password: previous })
     await pool.query(`INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status)
       VALUES ($1,$2,$3,$4,'active')`, [newId('mem'), tenantId, id, roleId])
@@ -50,7 +51,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('changes an existing pa
     const login = createPasswordVerifier(database)
     expect(await login.verify({ email, password: previous })).toBeNull()
     expect(await login.verify({ email, password: rejected })).toBeNull()
+    expect(next.length).toBeGreaterThan(64)
     expect(await login.verify({ email, password: next })).toBe(id)
+    expect(await login.verify({ email, password: next.trim() })).toBeNull()
     const [existing] = await pool.query(`UPDATE core.users u SET password_hash = (
       SELECT password_hash FROM core.users WHERE id = $1
     ) WHERE u.email = 'editor@example.test' RETURNING u.id`, [id])

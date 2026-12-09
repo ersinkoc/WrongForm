@@ -108,6 +108,30 @@ describe('system HTTP application', () => {
     })
   })
 
+  it.each([
+    [500, new Error('Private handler failure', { cause: new Error('Private dependency details') }), 'internal.unexpected', 'Internal Server Error'],
+    [503, new WfError('db.tenant_target_unavailable', 'Private storage failure', { source: 'Private dependency details' }), 'db.tenant_target_unavailable', 'Service Unavailable'],
+  ] as const)('returns a generic problem for an internal failure with status %s', async (status, failure, code, title) => {
+    const app = createHttpApp({
+      version: '0.4.0',
+      readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+      routes: [{
+        method: 'get', path: '/api/v1/failure', operationId: 'readFailure', summary: 'Synthetic service failure',
+        responses: { [status]: { description: title } },
+        async handler() { throw failure },
+      }],
+    })
+    const reply = await app.fetch(makeRequest('/api/v1/failure'))
+    const requestId = reply.headers.get('x-request-id')
+    expect(requestId).toMatch(/^req_[0-9A-Z]{26}$/)
+    expect(reply.status).toBe(status)
+    expect(reply.headers.get('content-type')).toContain('application/problem+json')
+    expect(reply.headers.get('cache-control')).toBe('no-store')
+    expect(await reply.json()).toEqual({
+      type: 'https://wrongform.dev/errors/' + code, status, title, detail: title, code, requestId,
+    })
+  })
+
   it('validates route parameters before calling the handler', async () => {
     const { app } = setup()
     const reply = await app.fetch(makeRequest('/api/v1/fixtures/x', {

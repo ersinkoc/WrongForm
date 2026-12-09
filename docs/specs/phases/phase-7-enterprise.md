@@ -2961,6 +2961,30 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Uygulama ve PDF çalışma dizinlerinde Git, Mercurial ve Subversion metadata'sı bulunmaz. Paket denetimi bu öğelerden birini içeren örneği reddeder.
 - Uygulama ve PDF imajları denetimden geçti. Git, Mercurial ve Subversion örneklerinin üçü de reddedildi.
 
+### P7-T16l — HTTP hata yanıtlarında iç ayrıntıları koru
+- [x] Durum
+- Bağımlılık: P7-T16b
+- Referans: §2.9, 02 §4, 07 §2 ve ADR 1117
+- Dosyalar: HTTP uygulaması testleri ve ASVS kanıtı
+- Kabul kriterleri: Beklenmedik hata ve bağımlılık hatası yalnız belgelenen genel yanıt alanlarını içerir. HTTP durumuyla problem durumu, başlıktaki istek kimliğiyle gövdedeki kimlik eşleşir. Yanıt önbelleğe alınmaz.
+- HTTP tarafında 18 odaklı test ve genel doğrulamada 2.918 test geçti.
+
+### P7-T16m — Yerel parola davranışını ve açık ASVS maddelerini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16d
+- Referans: §2.9, 07 §4.1 ve ADR 0950, 0951, 1118
+- Dosyalar: parola yenileme PostgreSQL testi ve ASVS kanıtı
+- Kabul kriterleri: 64 karakteri aşan yeni parola kabul edilir. Girişte parolanın baş ve son boşlukları ile ortak uzun önekten sonraki karakterler korunur. ADR 0951 kararıyla açık kalan ASVS parola kataloğu maddeleri belgelenir.
+- Parola yenileme, giriş ve HTTP davranışı için 22 odaklı test geçti.
+
+### P7-T16n — Yerel denetim JSONL kayıt sınırını doğrula
+- [x] Durum
+- Bağımlılık: P7-T08c, P7-T11ge
+- Referans: §2.4, §2.9 ve ADR 0798, 0801, 1119
+- Dosyalar: denetim bölümü PostgreSQL ve CLI testi, ASVS kanıtı
+- Kabul kriterleri: Çok satırlı Unicode denetim değeri tek JSONL kayıt satırında kalır. Çözülen değer özgün metinle eşleşir. Bölüm geçişinden sonra aynı kanıt dışa aktarılır ve çevrimdışı doğrulayıcı çalışır.
+- Denetim bölümü için beş PostgreSQL ve CLI entegrasyon testi geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

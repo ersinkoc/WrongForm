@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { v } from '@oxog/vld'
 import { appendAudit, newId, runCoreMigrations } from '@wrongform/kernel'
 import { maintainMonthlyPartitions } from '@wrongform/server'
 import { expect, test } from 'vitest'
@@ -222,7 +223,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('switches audit tables 
     const tenantId = newId('tnt')
     const record = {
       tenantId, occurredAt: '2024-01-02T03:04:05.123456Z', actor: { type: 'system', id: null },
-      subject: { type: 'tenant', id: tenantId }, action: 'fixture.cutover', data: { note: 'geçiş' },
+      subject: { type: 'tenant', id: tenantId }, action: 'fixture.cutover', data: { note: 'Geçiş tamamlandı\nİkinci satır\tKontrol edildi' },
       sourceEventId: newId('evt'),
     }
     await database.withTenant(tenantId, tx => appendAudit(tx, record))
@@ -244,6 +245,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('switches audit tables 
       expect(await active()).toEqual([{ relkind: 'r' }])
       expect((await partition('copy-audit')).code).toBe(0)
       const before = await proof(tenantId)
+      const lines = before.trimEnd().split('\n')
+      expect(lines).toHaveLength(2)
+      const entry = v.object({ payload: v.string() }).parse(JSON.parse(lines[1] ?? ''))
+      expect(JSON.parse(entry.payload)).toEqual(expect.arrayContaining([record.data]))
       const platformBefore = await proof('platform')
       await database.withPlatform('migrations', async tx => {
         await tx.query('LOCK TABLE ONLY core.audit_log IN ROW EXCLUSIVE MODE')
