@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
-import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -41,16 +40,6 @@ interface BrowserClipboard {
   }) => { readonly defaultPrevented: boolean }
 }
 
-async function localPort() {
-  const listener = createServer().listen(0, '127.0.0.1')
-  try {
-    await once(listener, 'listening')
-    const address = listener.address()
-    if (!address || typeof address === 'string') throw new Error('Expected an available local TCP port')
-    return address.port
-  } finally { await listener[Symbol.asyncDispose]() }
-}
-
 async function pressHistoryButton(page: Page, name: 'Undo' | 'Redo') {
   const button = page.getByRole('button', { name, exact: true })
   await browserExpect(button).toBeEnabled()
@@ -63,11 +52,11 @@ async function center(locator: Locator) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
-async function viteServer(backend: number, port: number, cacheDir: string) {
+async function viteServer(backend: number, cacheDir: string) {
   const previous = process.env.WRONGFORM_DEV_API_PORT
   process.env.WRONGFORM_DEV_API_PORT = String(backend)
   try {
-    return await createViteServer({ root: fileURLToPath(new URL('../../../apps/admin/', import.meta.url)), cacheDir, server: { port } })
+    return await createViteServer({ root: fileURLToPath(new URL('../../../apps/admin/', import.meta.url)), cacheDir, server: { port: 0 } })
   } finally {
     if (previous === undefined) delete process.env.WRONGFORM_DEV_API_PORT
     else process.env.WRONGFORM_DEV_API_PORT = previous
@@ -3615,17 +3604,14 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
         SELECT $3, tenant_id, workspace_id, 'clipboard', 'Clipboard form', 'draft', draft_schema, created_by
         FROM core.forms WHERE tenant_id = $1 AND id = $2
       `, [tenantId, formId, receivingForm])
-      const port = await localPort()
-      const frontPort = mode === 'vite' ? await localPort() : port
-      const origin = `http://127.0.0.1:${frontPort}`
       const queue = new PostgresJobQueue(url, () => {})
       const server = await startConfiguredServer({
         directory, database, installationPool: pool, queue, subscribe: postgresOutboxSubscriber(url), realtime: postgresRealtimeSubscriber(url),
         closeInfrastructure: () => queue.close(), hookLogger: { warn() {}, error() {} }, corePackages: new Map(plugins.map(plugin => [plugin.id, plugin.package])),
-        config: { publicUrl: origin, mode: 'api', database: { url },
+        config: { publicUrl: 'http://127.0.0.1', mode: 'api', database: { url },
           storage: { default: 'local', ...(needsMedia && { localRoot: join(directory, 'files') }) }, masterKey: masterKey.toString('base64'), plugins },
         http: {
-          hostname: '127.0.0.1', port,
+          hostname: '127.0.0.1', port: 0,
           adminDirectory: fileURLToPath(new URL('../../../apps/admin/dist/', import.meta.url)),
           ...(needsMedia && { runtimeDirectory: fileURLToPath(new URL('../../../apps/runtime/dist/', import.meta.url)) }),
           browserDirectory: fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)),
@@ -3633,10 +3619,21 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
       })
       let vite: ViteDevServer | undefined
       try {
+        const backend = server.address ?? expect.unreachable('Expected the API listener address')
+        let frontPort = backend.port
         if (mode === 'vite') {
-          vite = await viteServer(port, frontPort, join(directory, 'vite-cache'))
-          await vite.listen()
+          vite = await viteServer(backend.port, join(directory, 'vite-cache'))
+          const listener = vite.httpServer ?? expect.unreachable('Expected a Vite HTTP listener')
+          // Bind the Node listener directly to avoid Vite probing and releasing a port before binding.
+          const listening = once(listener, 'listening')
+          listener.listen(0, '127.0.0.1')
+          await listening
+          const address = listener.address()
+          if (!address || typeof address === 'string') expect.unreachable('Expected a Vite TCP address')
+          frontPort = address.port
         }
+        const origin = `http://127.0.0.1:${frontPort}`
+        await pool.query('INSERT INTO core.installation_settings (public_url) VALUES ($1)', [origin])
         await pool.query(`
           INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled)
           SELECT $1, id, true FROM unnest($2::text[]) AS plugin(id)

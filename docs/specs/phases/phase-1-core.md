@@ -1630,6 +1630,15 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Veritabanı test hazırlığı kurulu geliştirme veritabanıyla birlikte çalışır ve tüm birinci parti eklentileri derler. Tarihsel migration testleri sonradan eklenen kimlik servislerine ihtiyaç duymaz. Askıya alma sınaması canlı yönetim uçlarını denetler. Editör önizlemesi katılımcı girdisinden ek bağlantı üretmez.
 - Doğrulama: `pnpm test:db:prepare` 55 derleme görevini tamamladı ve geçici veritabanını kaldırdı. Tarihsel yükseltme, yönetim, askıya alma, SCIM, iş akışı ve iki editör tarayıcı senaryosu yerelde doğrulandı. `pnpm verify` 2.858 testle geçti.
 
+### P1-T25f — Editör tarayıcı fikstüründe dinleyici portlarını işletim sistemi seçsin
+
+- [x] Durum
+- Bağımlılık: P1-T25d, P1-T25e
+- Referans: `02 §9`, ADR 1053
+- Dosyalar: gerçek editör entegrasyon sınaması
+- Kabul kriterleri: API ve Vite, geçici portu kendi dinleyicisine ayırır. Tarayıcı, bildirim soketi ve yayımlanan bağlantılar gerçek dinleyici adreslerini kullanır. Vite ve üretim senaryoları mevcut süre eşikleriyle geçer.
+- Doğrulama: GitHub ile aynı editör test dilimindeki 24 tarayıcı senaryosu geçti. Bütünleşik yerel doğrulamada 2.900 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [x] `pnpm verify` ve tüm E2E testleri yeşil; kapsam eşikleri sağlanıyor (`22e79dc` yerel provası, P1-T25).
