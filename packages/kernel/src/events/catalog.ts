@@ -157,6 +157,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'core.workflow.webhook_requested': v.strictObject({ runId: nonEmpty, tokenId: nonEmpty }),
   'core.workflow.classification_requested': v.strictObject({ runId: nonEmpty, tokenId: nonEmpty }),
   'core.workflow.member_digest_requested': v.strictObject({}),
+  'core.workflow.member_in_app_requested': v.strictObject({ userId: v.string().regex(/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u) }),
   'core.workflow.member_email_requested': v.strictObject({ userId: nonEmpty,
     notice: v.enum(['task_assigned', 'task_reminded', 'task_reassigned', 'task_escalated', 'run_failed', 'workflow_notice']) }),
   'core.workflow.step_requested': v.strictObject({ tokenId: nonEmpty, stepId: nonEmpty, retry: workflowWorkRetrySchema.exactOptional() }),

@@ -1709,12 +1709,13 @@ Fiziksel replika provası `bash deploy/smoke-read-replica.sh` ile iki geçici Po
 - Kabul kriterleri: İzin, iş kaydı, anonimleştirme kontrolü ve yayın birincilde sürer. Replika kesilirse önceki geçici çıktı atılır ve birincilde yeni çıktı hazırlanır. İlerleme gerilemez. Kökeni ne olursa olsun özel depoya yalnız tamamlanmış bir çıktı yazılır.
 
 ### P7-T13 — Tenant'a özel veritabanı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T12
 - Referans: §2.7
 - Dosyalar: `packages/kernel/src/db/routing.ts`, `apps/server/src/cli/tenant-move.ts`
 - İş: hedef yönlendirme, çoklu hedef migration, hedef başına dağıtıcı, taşıma aracı.
 - Kabul kriterleri: Özel DB'deki tenant ile paylaşılan DB'deki tenant aynı kurulumda tam E2E paketini geçer.
+- Paketlenmiş kurulumda iki yerleşimde de editör, masaüstü ve mobil başvuru, imzalı webhook, e-posta, gelen kutusu ve XLSX indirme doğrulandı. Her yerleşimde iki yanıt işlendi.
 
 ### P7-T13a — Kuruluşun veritabanı hedefini birincilde sakla
 - [x] Durum
@@ -2767,6 +2768,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Dosyalar: iş akışı posta ve özet işçisi, çekirdek atanmış alıcı işlemi, yapılandırılmış sunucu ve PostgreSQL provası
 - Kabul kriterleri: Atanmış görev ve çalıştırma için doğru üye posta veya özet tercihine göre bildirilir. Yanıt, görev ve özet hedefte kalır. Etkin yetkiler, üyelik, çalışma alanı ve SMTP birincilde yeniden doğrulanır. Özet bir kez gönderilir ve eski konumda kalan kayıt teslim edilmez.
 - Ortak PostgreSQL’de 7, fiziksel hedeflerde 4 ve genel doğrulamada 2.915 test geçti.
+
+### P7-T13ec — Atanmış hedefte özel bildirim adımını çalıştır
+- [x] Durum
+- Bağımlılık: P7-T13eb, P7-T13dy, P6-T03o, P6-T03r
+- Referans: §2.7, Faz 6 §2.9, ADR 0787, ADR 0792 ve ADR 1106
+- Dosyalar: iş akışı bildirim adımı ve tüketicisi, çekirdek olay kataloğu, yapılandırılmış işçi ve PostgreSQL provası
+- Kabul kriterleri: Atanmış adım, etkin ve uygun üyeler için seçilen kanalda tek teslim isteği ve adım sonucu bırakır. İşçi güncel kapsamı ve kanal tercihini denetler. Tekrar bildirim üretmez. Ham yanıt ve alıcı adresi olay verisinde bulunmaz.
+- Ortak bildirim provası, fiziksel hedeflerde 4 test ve genel doğrulamada 2.916 test geçti.
 
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum

@@ -262,6 +262,7 @@ const assignedConsumerIds: readonly string[] = [
   'audit.audit-core-events', 'core.queue-workflow-advance', 'core.queue-workflow-step', 'core.queue-workflow-timer',
   'core.workflow-created', 'core.workflow-status', 'core.notify-task-assigned', 'core.notify-task-reminded',
   'core.notify-task-reassigned', 'core.notify-run-failed', 'core.send-workflow-member-email', 'core.send-workflow-digest', 'core.queue-team-notifications', 'core.send-team-notification',
+  'core.deliver-workflow-step-inbox',
   'core.queue-submission-document-analysis', 'core.queue-clean-submission-document-analysis',
   'core.send-submission-receipt', 'core.send-submission-receipt-pdf', 'core.send-submission-correction', 'core.send-workflow-approval', 'core.send-workflow-respondent-status', 'core.scan-file',
   'core.plan-webhook-deliveries', 'core.plan-webhook-owner-notices', 'core.send-webhook-owner-notice', 'core.request-document',

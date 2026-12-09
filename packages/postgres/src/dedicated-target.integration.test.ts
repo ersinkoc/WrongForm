@@ -11,7 +11,7 @@ import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, cre
 import { createAdminDraftScriptPreview, createAdminSubmissionScriptEdit, createBuilderCatalogRoutes, loadAdminSpa } from '@wrongform/server'
 import { createFormLinkRoutes } from '@wrongform/server'
 import { assignWorkflowTask, createWorkflowCatalogueRoute, createWorkflowDefinitionRoutes, createWorkflowDelegationRoutes, createWorkflowMemberRoute, createWorkflowSimulationRoute, createWorkflowTaskListRoute } from '@wrongform/server'
-import { createFormEmailRenderer, createWorkflowDigestDispatcher, registerWorkflowDigestDelivery, registerWorkflowMemberEmail, createWorkflowNotificationRoutes, createWorkflowBatchApprovalRoute, createWorkflowTaskDecisionRoute, createResponseWorkflowRoutes, createSubmissionNotificationsRoute, createWorkflowTrackingRoute, createWorkflowRuntime, registerWorkflowCoreTriggers } from '@wrongform/server'
+import { createFormEmailRenderer, createWorkflowDigestDispatcher, registerWorkflowDigestDelivery, registerWorkflowMemberEmail, registerWorkflowNotifications, notifyWorkflowMembers, createWorkflowNotificationRoutes, createWorkflowBatchApprovalRoute, createWorkflowTaskDecisionRoute, createResponseWorkflowRoutes, createSubmissionNotificationsRoute, createWorkflowTrackingRoute, createWorkflowRuntime, registerWorkflowCoreTriggers } from '@wrongform/server'
 import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -1671,6 +1671,75 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       } finally {
         await source.query("UPDATE core.users SET preferences = preferences - ARRAY['workflowEmail','workflowDailyDigest'] WHERE id = $1", [teammate])
       }
+      const stepNotices = (db: DatabasePool, runId: string) => db.query(`SELECT user_id AS recipient, kind, data FROM core.notifications
+        WHERE tenant_id = $1 AND data ->> 'runId' = $2`, [tenant, runId])
+      const exerciseStepNotices = async (stepOutbox: Outbox) => {
+        const stepProcessor = new EventProcessor(stepOutbox, mailConsumers, undefined, primary)
+        registerWorkflowNotifications(mailConsumers, true, reader)
+        const notifyWorkflow = newId('wfl')
+        const notifyDefinition = { ...taskDefinition, start: 'st_notify',
+          steps: { st_notify: { ...taskDefinition.steps.st_review, id: 'st_notify', type: 'workflow-core-steps/notify', config: {} } } }
+        await target.query("INSERT INTO core.workflows (id,tenant_id,form_id,name,draft) VALUES ($1,$2,$3,'Notify team',$4::jsonb)",
+          [notifyWorkflow, tenant, submissionForm, notifyDefinition])
+        await target.query('INSERT INTO core.workflow_versions (tenant_id,workflow_id,version,definition,published_by) VALUES ($1,$2,1,$3::jsonb,$4)',
+          [tenant, notifyWorkflow, notifyDefinition, actor])
+        const runNoticeStep = async (channel: 'email' | 'in-app', expected = 'sent') => {
+          const runId = newId('wfr')
+          const state = { tokens: [{ id: 'tok_1', stepId: 'st_notify', status: 'active', enteredAt: assignmentAt }],
+            forks: [], vars: {}, entries: 1, history: [] }
+          await target.query(`INSERT INTO core.workflow_runs (id,tenant_id,workflow_id,workflow_version,submission_id,trigger_key,status,state)
+            VALUES ($1,$2,$3,1,$4,$1,'running',$5::jsonb)`, [runId, tenant, notifyWorkflow, receipt.submissionId, state])
+          const runtime = createWorkflowRuntime({ outbox: stepOutbox, registries: kernel.registries,
+            requiredAssignment: { tenantId: tenant, reference: workflowReference, primary }, assign: assignWorkflowTask,
+            async invoke(input) {
+              const accepted = await notifyWorkflowMembers(input, () => undefined, {
+                channel, template: 'workflow', recipients: [{ kind: 'user', userId: teammate }, { kind: 'user', userId: teammate }],
+              })
+              return { complete: { outcome: accepted ? 'sent' : 'failed' } }
+            },
+          })
+          const work = { kind: 'step', tenantId: tenant, runId, eventId: newId('evt'), occurredAt: assignmentAt,
+            tokenId: 'tok_1', stepId: 'st_notify' } as const
+          const signal = AbortSignal.timeout(10_000)
+          await runtime(work, signal)
+          await runtime(work, signal)
+          expect(await target.query(`SELECT input #>> '{input,result,complete,outcome}' AS result
+            FROM core.workflow_run_inputs WHERE tenant_id = $1 AND run_id = $2 AND input_key = 'enter:tok_1'`,
+          [tenant, runId])).toEqual([{ result: expected }])
+          return runId
+        }
+        const requestsFor = (runId: string, type: string) => target.query(`SELECT payload FROM core.outbox
+          WHERE tenant_id = $1 AND type = $2 AND payload #>> '{subject,id}' = $3`, [tenant, type, runId])
+        const inboxType = 'core.workflow.member_in_app_requested'
+        const inboxConsumer = 'core.deliver-workflow-step-inbox'
+        const inboxRun = await runNoticeStep('in-app')
+        const inboxRequests = await requestsFor(inboxRun, inboxType)
+        expect(inboxRequests).toHaveLength(1)
+        expect(v.object({ data: v.unknown() }).parse(inboxRequests[0]?.payload).data).toEqual({ userId: teammate })
+        await source.query("UPDATE core.users SET preferences = jsonb_build_object('workflowEmail', true) WHERE id = $1", [teammate])
+        expect(await stepProcessor.consume(inboxConsumer, inboxRequests[0]?.payload)).toBe('consumed')
+        expect(await stepProcessor.consume(inboxConsumer, inboxRequests[0]?.payload)).toBe('duplicate')
+        expect(await requestsFor(inboxRun, 'core.workflow.member_email_requested')).toEqual([])
+        expect(await stepNotices(target, inboxRun)).toEqual([{ recipient: teammate, kind: 'workflow_notice',
+          data: { runId: inboxRun, formId: submissionForm, submissionId: receipt.submissionId } }])
+        expect(await stepNotices(source, inboxRun)).toEqual([])
+        const mutedRun = await runNoticeStep('in-app')
+        await source.query("UPDATE core.users SET preferences = jsonb_build_object('workflowInApp', false, 'workflowEmail', true) WHERE id = $1", [teammate])
+        try {
+          expect(await stepProcessor.consume(inboxConsumer, (await requestsFor(mutedRun, inboxType))[0]?.payload)).toBe('consumed')
+          expect(await stepNotices(target, mutedRun)).toEqual([])
+          expect(await requestsFor(await runNoticeStep('in-app', 'failed'), inboxType)).toEqual([])
+          const emailRun = await runNoticeStep('email')
+          const emailRequests = await requestsFor(emailRun, 'core.workflow.member_email_requested')
+          expect(emailRequests).toMatchObject([{ payload: { data: { userId: teammate, notice: 'workflow_notice' } } }])
+          expect(await stepProcessor.consume(memberMail.id, emailRequests[0]?.payload)).toBe('consumed')
+          expect(delivered.at(-1)).toMatchObject({ template: 'workflow-member', to: 'inbox-teammate@example.test',
+            text: expect.stringContaining('/submissions?response=' + receipt.submissionId) })
+        } finally {
+          await source.query("UPDATE core.users SET preferences = preferences - ARRAY['workflowInApp','workflowEmail'] WHERE id = $1", [teammate])
+        }
+      }
+
       const staleRun = await prepareAssignment()
       try {
         await source.query("UPDATE core.tenants SET db_target = 'shared' WHERE id = $1", [tenant])
@@ -1972,8 +2041,20 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
             expect(opened).toBe(1)
             await source.query('UPDATE core.tenants SET db_target = $2 WHERE id = $1', [tenant, 'dedicated:' + workflowReference])
             await expect.poll(jobState, { timeout: 7_000 }).toBe('completed')
+            await primary.withTenant(tenant, authority => reader.write(tenant, authority, async tx => {
+              await automaticOutbox.bind(tx, { tenantId: tenant, actor: { kind: 'system' }, requestId: 'target-step-notice-worker', now: new Date() })
+                .emit('core.workflow.member_in_app_requested', { userId: teammate }, { subject: { type: 'workflow_run', id: liveRun } })
+            }))
+            await expect.poll(() => stepNotices(target, liveRun), { timeout: 10_000 }).toEqual([
+              { recipient: teammate, kind: 'workflow_notice',
+                data: { runId: liveRun, formId: submissionForm, submissionId: receipt.submissionId } },
+            ])
+            expect(await stepNotices(source, liveRun)).toEqual([])
           } finally { await server.stop() }
           expect(closed).toBe(opened)
+          await withDedicatedDatabaseTarget(primary, workflowReference, targets, postgresDriver, async (_installation, database) => {
+            await exerciseStepNotices(new Outbox(database, new EventCatalog()))
+          })
         } finally { await Promise.all([assignedQueue.close(), primaryQueue.close()]) }
       }
     })

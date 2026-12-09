@@ -230,6 +230,7 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 
 - Uygulama içi bildirimler (`core.notifications`): görev atandı, hatırlatma, eskalasyon, bahsetme (yorumlarda `@`), run başarısız. Realtime `tenant` kanalından anlık; zil menüsü.
 - Atanmış hedefin görev ve çalıştırma bildirimleri hedefteki içerikten hesaplanır. Etkin çalışma alanı, alıcı ve uygulama kanalı tercihi birincilde doğrulanır. Bildirim ve hesap içermeyen alıcı referansı hedefte tekrar güvenli biçimde kaydedilir. Yenileme sinyali birincilden yayımlanır. Bkz. [ADR 1102](../../adr/1102-deliver-assigned-workflow-inbox-notices.md).
+- Atanmış hedefte özel bildirim adımı, alıcıyı birincilde doğrular ve adım sonucunu teslim isteğiyle aynı hedef işleminde kaydeder. İşçi güncel kapsamı ve kanal tercihini denetler. Bkz. [ADR 1106](../../adr/1106-route-assigned-workflow-step-notices.md).
 - E-posta şablonları: `task-assigned`, `task-reminder`, `task-escalated`, `run-failed`, `respondent-status-changed`, `respondent-changes-requested`.
 - Atanmış hedef, üye postası için görev veya çalıştırma durumunu ve günlük özet maddelerini sağlar. Etkin üyelik, çalışma alanı, alıcı tercihi, kimlik ve SMTP ayarı birincilde doğrulanır. Günlük özeti yalnız güncel hedefin işçisi açar. Bkz. [ADR 1104](../../adr/1104-route-workflow-member-email-and-digests.md).
 - Kullanıcı tercihleri: kanal bazında aç/kapa, günlük özet modu (`users` → `preferences` jsonb kolonu eklenir).
