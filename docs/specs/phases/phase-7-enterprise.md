@@ -3514,6 +3514,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Uygulanmayan her ölçüt, listedeki tek kaydını ve gerekçesiyle yerel kanıt bağlantısını korur. Yinelenen veya kanıtsız karar reddedilir. İlk kararlar paketlenmiş HTTP, WebSocket ve OIDC rollerine dayanır.
 - Doğrulama: 253 kimlik sabit katalogla eşleşti. 24 uygulanabilirlik kararı kaydedildi. Dört kontrol listesi testi, dört PostgreSQL gerçek zaman testi ve kapsam koşusundaki 2.983 test geçti.
 
+### P7-T16bz — CI PDF bağımlılıklarını ilgili işlerde kur
+- [x] Durum
+- Bağımlılık: P7-T16by
+- Referans: `02 §9` ve ADR 1172
+- Dosyalar: CI entegrasyon matrisi ve test konvansiyonları
+- Kabul kriterleri: Altı entegrasyon işi korunur. İki genel PostgreSQL parçası Noto ve Poppler paketlerini Ubuntu arşivinden kurar. Dört Builder parçası bu paket kurulumuna gerek duymadan başlar.
+- Doğrulama: İş akışı `actionlint` denetiminden geçti. Ubuntu 26.04 konteynerinde ilgisiz bir depo ekliyken üç paket kuruldu ve Poppler araçları bulundu. Dördüncü Builder parçasının 22 testi yerelde geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

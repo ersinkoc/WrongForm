@@ -84,9 +84,15 @@ jobs:
       - uses: ./.github/actions/setup-playwright
       - run: docker compose -f docker-compose.dev.yml up -d --wait postgres
       - name: Install PDF worker fonts and inspection tools
+        if: matrix.shard
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fonts-noto-core fonts-noto-mono poppler-utils
+          apt_options=(
+            -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
+            -o Dir::Etc::sourceparts=-
+            -o Acquire::Retries=3
+          )
+          sudo apt-get "${apt_options[@]}" update
+          sudo apt-get "${apt_options[@]}" install -y --no-install-recommends fonts-noto-core fonts-noto-mono poppler-utils
       - if: matrix.shard
         env:
           WRONGFORM_DB_SKIP_EDITOR: '1'
