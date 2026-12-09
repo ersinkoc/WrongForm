@@ -2752,6 +2752,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış işçinin üye ataması, hatırlatması, eskalasyonu ve hata bildirimi doğru yanıta ve birincilde izinli alıcıya bağlanır. Tercih kapalıysa yazılmaz. Tekrar aynı bildirimi çoğaltmaz. Hedefte kullanıcı hesabı oluşturulmaz ve birincilde yalnız yenileme sinyali yayımlanır.
 - Atanmış ve ortak PostgreSQL provaları geçti. Genel doğrulamada 2.913 test geçti.
 
+### P7-T13ea — Yanıt notunu ve bahsetmeleri aynı atanmış hedefe yaz
+- [x] Durum
+- Bağımlılık: P3-T09d, P7-T13aj, P7-T13dx, P7-T13dy
+- Referans: §2.7, `07 §4.6`, ADR 0783 ve ADR 1103
+- Dosyalar: yanıt notu rotası, atanmış alıcı işlemi ve PostgreSQL provası
+- Kabul kriterleri: Etkin çalışma alanı ve yorum izni birincilde doğrulanır. Not, tekrar kaydı, olay ve gönderilecek uygulama bildirimleri güncel hedefte aynı işlemde kalır. Aynı istek yalnız bir kayıt üretir. Yetkisiz ve geçersiz bahsetmeler yazılmaz. Not metni ve alıcı adresi olay verisinde bulunmaz.
+- Ortak PostgreSQL sınaması, fiziksel hedefte geri alma provası ve genel doğrulamada 2.914 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

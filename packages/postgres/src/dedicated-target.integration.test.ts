@@ -4,7 +4,7 @@ import { createFormCommentRoutes } from '@wrongform/server'
 import { createBlockRoutes, createBuilderAiRoutes } from '@wrongform/server'
 import { createTemplateRoutes, seedSystemTemplates } from '@wrongform/server'
 import { createDatasetRoutes, createDatasetRowRoutes } from '@wrongform/server'
-import { createSavedViewRoutes, createSubmissionAssigneesRoute, createSubmissionNoteMentionsRoute, startConfiguredServer } from '@wrongform/server'
+import { createSavedViewRoutes, createSubmissionAssigneesRoute, createSubmissionNoteMentionsRoute, createSubmissionNoteRoute, startConfiguredServer } from '@wrongform/server'
 import { createFormMediaRoutes } from '@wrongform/server'
 import { createTenantScriptRoutes } from '@wrongform/server'
 import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute } from '@wrongform/server'
@@ -522,6 +522,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
         ...createTemplateRoutes(kernel, contentReader),
         ...createDatasetRoutes(kernel, contentReader), ...createDatasetRowRoutes(kernel, contentReader),
         createSubmissionAssigneesRoute(kernel, contentReader), createSubmissionNoteMentionsRoute(kernel, contentReader),
+        createSubmissionNoteRoute(kernel, contentReader),
         ...createSavedViewRoutes(submissionKernel, contentReader),
         ...createFormMediaRoutes({ kernel, storage, masterKey: fileMaster, publicUrl: fileOrigin, content: contentReader }),
         ...createTenantScriptRoutes(kernel, contentReader),
@@ -1340,6 +1341,60 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
     expect(await (await noticeList()).json()).toEqual({ unread: 0, items: [] })
     await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+
+    const notePath = detailPath + '/notes'
+    const noteText = 'Coordinate the assigned response.'
+    const addNote = (key: string, mentionUserIds: string[], session = cookie) => {
+      const csrf = session.split('; ').find(part => part.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+      return app.fetch(new Request(fileOrigin + notePath, { method: 'POST', headers: {
+        cookie: session, 'x-wf-csrf': csrf, 'Idempotency-Key': key, 'Content-Type': 'application/json',
+      }, body: JSON.stringify({ text: noteText, mentionUserIds }) }))
+    }
+    const noteRows = (storage: DatabasePool) => storage.query(`SELECT id, data AS note FROM core.submission_events
+      WHERE tenant_id = $1 AND submission_id = $2 AND type = 'note' AND data ->> 'text' = $3 ORDER BY id`,
+    [tenant, receipt.submissionId, noteText])
+    const noticeForNote = (storage: DatabasePool, id: string) => storage.query(`SELECT user_id AS recipient, kind, data FROM core.notifications
+      WHERE tenant_id = $1 AND data ->> 'noteId' = $2`, [tenant, id])
+    const noteUpdates: string[] = []
+    const unsubscribeNotes = await postgresRealtimeSubscriber(primaryNoticeUrl).notifications(payload => noteUpdates.push(payload), () => {})
+    try {
+      const notes = await Promise.all([addNote('assigned-team-note', [teammate]), addNote('assigned-team-note', [teammate])])
+      expect(notes.map(response => response.status)).toEqual([201, 201])
+      const [savedNote, replayedNote] = await Promise.all(notes.map(response => response.json()))
+      expect(replayedNote).toEqual(savedNote)
+      const noteId = v.object({ id: v.string() }).parse(savedNote).id
+      expect(await noteRows(target)).toEqual([{ id: noteId, note: { text: noteText } }])
+      expect(await noteRows(source)).toEqual([])
+      expect(await noticeForNote(target, noteId)).toEqual([{ recipient: teammate, kind: 'note_mentioned',
+        data: { formId: submissionForm, submissionId: receipt.submissionId, noteId } }])
+      expect(await noticeForNote(source, noteId)).toEqual([])
+      expect(await target.query("SELECT payload -> 'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'submission.note_added' AND payload #>> '{data,noteId}' = $2",
+        [tenant, noteId])).toEqual([{ data: { noteId } }])
+      await expect.poll(() => noteUpdates).toEqual([tenant + ':' + teammate])
+      expect((await addNote('invalid-team-note', [newId('usr')])).status).toBe(422)
+      expect((await addNote('other-team-note', [], sharedCookie)).status).toBe(403)
+      await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+      try { expect((await addNote('archived-team-note', [])).status).toBe(404) } finally {
+        await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+      }
+      expect(await noteRows(target)).toHaveLength(1)
+      expect((await addNote('assigned-plain-note', [])).status).toBe(201)
+      expect(await noteRows(target)).toHaveLength(2)
+      expect(await noteRows(source)).toEqual([])
+      await target.query(`CREATE FUNCTION core.fixture_veto_note_notice() RETURNS trigger LANGUAGE plpgsql
+        AS $$ BEGIN RAISE EXCEPTION 'Synthetic notice write failed'; END; $$`)
+      await target.query(`CREATE TRIGGER fixture_veto_note_notice BEFORE INSERT ON core.notifications FOR EACH ROW
+        WHEN (NEW.kind = 'note_mentioned') EXECUTE FUNCTION core.fixture_veto_note_notice()`)
+      try {
+        expect((await addNote('rollback-team-note', [teammate])).status).toBe(500)
+        expect(await noteRows(target)).toHaveLength(2)
+      } finally {
+        await target.query('DROP TRIGGER fixture_veto_note_notice ON core.notifications')
+        await target.query('DROP FUNCTION core.fixture_veto_note_notice()')
+      }
+      expect((await addNote('rollback-team-note', [teammate])).status).toBe(201)
+      expect(await noteRows(target)).toHaveLength(3)
+    } finally { await unsubscribeNotes() }
 
     const taskWorkflow = newId('wfl')
     const taskRun = newId('wfr')

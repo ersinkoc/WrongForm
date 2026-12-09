@@ -224,3 +224,32 @@ test('declines shared placement or a suspended target and skips an empty opted-i
   expect(platform.query).not.toHaveBeenCalledWith(expect.stringContaining('INSERT INTO core.notifications'), expect.anything())
   await router.close()
 })
+
+test('binds note mentions to the same assigned transaction and refreshes the eligible recipients', async () => {
+  const { database, platform } = fixture()
+  const router = createTenantContentReader(database, undefined, driver)
+  const author = 'usr_00000000000000000000000000'
+  const member = 'usr_00000000000000000000000001'
+  const notice = { target: { noteId: 'evt', submissionId: 'sub', formId: 'frm' },
+    source: 'event', occurredAt: '2026-12-09T08:30:00Z' } as const
+  const primary = { query: vi.fn<SqlExecutor['query']>(async statement => {
+    if (statement.includes('SELECT user_id')) return [{ user_id: member }]
+    return [{ db_target: 'dedicated:tenant-a' }]
+  }) }
+  const receipt = await router.writeSubmissionNote(tenant, primary, author, async (sql, notify) => {
+    expect(sql).toBe(platform)
+    await notify?.(notice, [member])
+    return notice.target.noteId
+  })
+  expect(receipt).toBe(notice.target.noteId)
+  expect(platform.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO core.notifications'),
+    [tenant, 'note_mentioned', notice.source, notice.target, notice.occurredAt, [expect.stringMatching(/^ntf_/u)], [member]])
+  expect(primary.query).toHaveBeenCalledWith(expect.stringContaining('wf_notifications'), [tenant, [member]])
+  const shared = authority('shared')
+  await expect(router.writeSubmissionNote(tenant, shared, author, async (sql, notify) => sql === shared && notify === undefined))
+    .resolves.toBe(true)
+  primary.query.mockImplementation(async statement => statement.includes('SELECT user_id') ? [] : [{ db_target: 'dedicated:tenant-a' }])
+  await router.writeSubmissionNote(tenant, primary, author, async (_sql, notify) => notify?.(notice, [member]))
+  expect(primary.query.mock.calls.filter(([statement]) => statement.includes('wf_notifications'))).toHaveLength(1)
+  await router.close()
+})

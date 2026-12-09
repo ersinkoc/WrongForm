@@ -752,7 +752,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           createSubmissionAnalysisPreviewRoute(kernel, tenantAi, storage, options.tenantContent),
           createSubmissionInsightsRoute(kernel, options.tenantContent), createSubmissionExtractionInsightRoute(kernel, options.tenantContent),
           createSubmissionRemovalRoute(kernel, options.tenantContent), createSubmissionEditContextRoute(kernel, responseValues, options.tenantContent),
-          createSubmissionEditOptionsRoute(kernel, responseValues, options.tenantContent), createSubmissionNoteRoute(kernel), createSubmissionNoteMentionsRoute(kernel, options.tenantContent), createSubmissionNotificationsRoute(kernel, options.tenantContent),
+          createSubmissionEditOptionsRoute(kernel, responseValues, options.tenantContent), createSubmissionNoteRoute(kernel, options.tenantContent), createSubmissionNoteMentionsRoute(kernel, options.tenantContent), createSubmissionNotificationsRoute(kernel, options.tenantContent),
           ...(runtime ? [createSubmissionCorrectionRoute(kernel, masterKey, options.tenantContent)] : []),
           ...createLegalHoldManagementRoutes(kernel, options.tenantContent),
           ...(secrets ? [...createPrivacyRequestRoutes(kernel, masterKey, secrets, options.tenantContent), ...createPrivacyErasureRoutes(kernel, masterKey, secrets, options.tenantContent),
