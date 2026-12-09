@@ -1,0 +1,34 @@
+{{- range $component := list "api" "worker" }}
+{{- $egress := (index $.Values $component).egress | default dict }}
+{{- if $egress.enabled }}
+{{- $renderer := and (eq $component "worker") $.Values.renderer.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $.Release.Name }}-{{ $component }}-egress
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "wrongform.labels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $component }}
+  policyTypes: [Egress]
+  {{- if or $egress.rules $renderer }}
+  egress:
+    {{- if $egress.rules }}
+    {{- toYaml $egress.rules | nindent 4 }}
+    {{- end }}
+    {{- if $renderer }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "wrongform.labels" $ | nindent 14 }}
+              app.kubernetes.io/component: renderer
+      ports:
+        - { protocol: TCP, port: 3000 }
+    {{- end }}
+  {{- else }}
+  egress: []
+  {{- end }}
+{{- end }}
+{{- end }}

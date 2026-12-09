@@ -53,4 +53,4 @@ The kernel checks these named host permissions for plugin HTTP requests. Additio
 | `notify-sms-netgsm` | `network:ext-api.netgsm.com.tr` | Netgsm message delivery. |
 | `notify-sms-twilio` | `network:api.twilio.com` | Twilio message delivery. |
 
-Use the enabled rows to set deployment firewall rules. The chart's renderer and metrics policies cover their own pod selectors. Installation-specific egress rules cover the API, worker, proxy and auxiliary services. Allow package and image registry connections for the build or provisioning machines when they need to fetch dependencies or images. [Self-hosting guide](self-hosting.md)
+Use the enabled rows to set deployment firewall rules. Helm can enforce separate API and worker egress rules, including a scoped worker exception to the release renderer. Installation-specific rules cover Compose, the proxy and auxiliary services. Allow package and image registry connections for the build or provisioning machines when they need to fetch dependencies or images. [Helm egress guide](../../deploy/helm/wrongform/README.md#restrict-api-and-worker-egress) · [Self-hosting guide](self-hosting.md)

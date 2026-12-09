@@ -34,6 +34,40 @@ For local file storage, set `storage.existingClaim` to a persistent volume claim
 
 To deploy the PDF renderer, set `renderer.enabled`, `renderer.image`, and `renderer.existingSecret`. Store the shared bearer token under the `token` key in that Secret. The chart provisions the `renderer` Service for worker requests. Use a Kubernetes network plugin that enforces the renderer's worker-only ingress policy.
 
+## Restrict API and worker egress
+
+Set `api.egress.enabled` and `worker.egress.enabled` independently. An enabled role can reach peers and ports in its `egress.rules`. When the chart's renderer is enabled, the worker can also reach the renderer in the same release on TCP 3000. An enabled role with an empty list and no automatic renderer connection denies egress by default.
+
+This example permits cluster DNS and a PostgreSQL host for both application roles. Replace the DNS labels and example address with those of your deployment. Add rules for enabled integrations before upgrading a live release. [Network connection inventory](../../../docs/operations/network-connections.md)
+
+```yaml
+api:
+  egress:
+    enabled: true
+    rules: &database-and-dns
+      - to:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: kube-system
+            podSelector:
+              matchLabels:
+                k8s-app: kube-dns
+        ports:
+          - { protocol: UDP, port: 53 }
+          - { protocol: TCP, port: 53 }
+      - to:
+          - ipBlock:
+              cidr: 192.0.2.10/32
+        ports:
+          - { protocol: TCP, port: 5432 }
+worker:
+  egress:
+    enabled: true
+    rules: *database-and-dns
+```
+
+Use a cluster network plugin that supports Kubernetes NetworkPolicy. Policies are additive. Review any other policy selecting the application pods, and verify DNS and service paths on the deployed cluster. For dynamic provider addresses, use your deployment's egress gateway or DNS-aware network policy. [Kubernetes NetworkPolicy behavior](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+
 ## Roll out an update
 
 Check the release's SQL files with `pnpm migration:lint` before an upgrade. Use additive migrations for a release that overlaps the previous version. A separate migration can start with `-- wrongform:migration contract` on its first nonblank line. Apply a contract migration after the previous pods have drained.

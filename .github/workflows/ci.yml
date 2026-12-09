@@ -162,6 +162,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
       - uses: ./.github/actions/setup-playwright
+      - run: sh deploy/helm/check-egress.sh
       - run: deploy/smoke.sh --browser
       - run: deploy/smoke.sh --browser-smtp
       - run: deploy/caddy/smoke-hsts.sh

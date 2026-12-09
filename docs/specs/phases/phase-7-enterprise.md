@@ -140,6 +140,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Üretim bağımlılığı bildirimleri kod değişikliklerinde ve varsayılan dalda günlük takvimle denetlenir. Bakım politikası her önem düzeyi için inceleme ve düzeltme sürelerini belirler. Bkz. [ADR 1149](../../adr/1149-track-production-advisory-remediation.md).
 - OWASP ASVS L2 kontrol listesi `docs/security/asvs.md` olarak, her madde kanıt bağlantısıyla.
 - Paketlenen dağıtımın gelen bağlantıları, iç servisleri ve yapılandırılabilir dış hedefleri ağ envanterinde yer alır. Eklenti ağ izinleri dağıtım kilidiyle doğrulanır. [Ağ envanteri](../../operations/network-connections.md) · [ADR 1153](../../adr/1153-document-deployment-network-boundaries.md)
+- Helm kurulumunda API ve işçi için ayrı giden bağlantı izin listeleri etkinleştirilebilir. Seçim sürüm ve bileşen etiketleriyle yapılır. [ADR 1154](../../adr/1154-limit-helm-application-egress.md)
 - Paketlenen Caddy dağıtımı, ana HTTPS hostunun alt alanlarına HSTS yayılımını kurulum yöneticisinin açık ayarıyla etkinleştirir. Ayar yalnız HTTPS üzerinden hizmet veren alt alan ağacında kullanılır. Bkz. [ADR 1125](../../adr/1125-verify-primary-host-hsts-inheritance.md).
 
 ## 3. Görevler
@@ -3348,6 +3349,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: işletim ağ envanteri, kurulum kılavuzu, ASVS kanıtı ve kilit karşılaştırma testi
 - Kabul kriterleri: Gelen bağlantılar, gerekli ve isteğe bağlı servisler ile kuruluş veya kurulum ayarının seçebildiği hedefler protokol ve erişim kuralıyla belgelenir. Test, paketlenen her `network:` izninin sahibini ve hedefini belgedeki kayıtla karşılaştırır.
 - Doğrulama: Compose portları, Helm metrik ve renderer politikaları ve yedi eklenti ağ izni doğrulandı. Genel doğrulamanın kapsam koşusundaki 2.966 test geçti.
+
+### P7-T16bg — Helm API ve işçi çıkışına izin listesi ekle
+- [x] Durum
+- Bağımlılık: P7-T14a, P7-T16bf
+- Referans: §2.8, §2.9 ve ADR 1154
+- Dosyalar: Helm değerleri, egress şablonu, CI provası, işletim kılavuzu ve ASVS kanıtı
+- Kabul kriterleri: Her rol ayrı etkinleştirilir. Etkin boş liste giden bağlantıları varsayılan olarak reddeder. Kurallar port ve hedef ister. Etkin renderer'a yalnız aynı sürümün işçisinin mevcut erişimi korunur. İzinli ve izinsiz bağlantılar yalıtılmış Kubernetes provasında ayrışır.
+- Doğrulama: Kind provasında API'nin veritabanına ve işçinin kendi sürümüne ait renderer'a erişimi çalıştı. API'nin renderer'a ve işçinin veritabanı ile diğer sürümün renderer'ına erişimi reddedildi. Helm paket ve şablon denetimleri, actionlint ve genel doğrulamanın kapsam koşusundaki 2.966 test geçti.
 
 ## 4. Çıkış kapısı
 

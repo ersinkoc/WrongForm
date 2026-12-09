@@ -23,6 +23,9 @@ api:
   replicas: 2
   browserSetup: false
   gracefulDrain: true
+  egress:
+    enabled: false
+    rules: []
   autoscaling:
     enabled: false
     minReplicas: 2
@@ -39,6 +42,9 @@ api:
 worker:
   replicas: 1
   readinessSocket: true
+  egress:
+    enabled: false
+    rules: []
   autoscaling:
     enabled: false
     minReplicas: 1
