@@ -15,7 +15,7 @@ export function createProtectedReceiptContact(masterKey: Uint8Array) {
     encrypt(tenantId: string, submissionId: string, recipient: string) {
       return keys.encrypt(address(tenantId, submissionId), recipient)
     },
-    async read(tx: SqlExecutor, tenantId: string, submissionId: string) {
+    async read(tx: SqlExecutor, tenantId: string, submissionId: string, authority = tx) {
       const [row] = await tx.query(`
         SELECT receipt_recipient AS ciphertext, receipt_recipient_key_version AS "keyVersion"
         FROM core.submissions WHERE tenant_id = $1 AND id = $2 AND receipt_recipient IS NOT NULL
@@ -24,7 +24,7 @@ export function createProtectedReceiptContact(masterKey: Uint8Array) {
       if (!row) return
       const { ciphertext, keyVersion } = storedContact.parse(row)
       const recipient = email.parse(keys.decrypt(address(tenantId, submissionId), ciphertext, keyVersion))
-      await appendAudit(tx, { tenantId, actor: { type: 'system', id: null }, action: 'submission.sensitive_read',
+      await appendAudit(authority, { tenantId, actor: { type: 'system', id: null }, action: 'submission.sensitive_read',
         subject: { type: 'submission', id: submissionId }, data: {}, occurredAt: new Date().toISOString() })
       return recipient
     },

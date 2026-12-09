@@ -756,6 +756,8 @@ Atanmış kuruluşun bildirim özeti, yanıtın bulunduğu veritabanındaki olay
 
 Atanmış kuruluşun ekip e-postası, yayımlanmış alıcı ayarını ve yanıtı içerik veritabanından okur. Teslimde etkin üyelik, yanıt yetkisi, çalışma alanı ve SMTP ayarı birincilden doğrulanır. Kuyruk ve teslim olayları içerik veritabanında kalır. Bkz. [ADR 1039](../adr/1039-use-primary-authority-for-team-email.md).
 
+Atanmış kuruluşun alındı e-postası, korumalı alıcıyı ve özgün yayını içerik veritabanından okur. Alıcı okuma denetimi, etkin çalışma alanı, marka, kurulum adresi ve SMTP ayarı birincil veritabanını kullanır. Bkz. [ADR 1041](../adr/1041-use-primary-authority-for-response-receipts.md).
+
 Bildirim özeti `{ receipt, team }` döner. `receipt` tek teslim durumu veya `null`, `team` durum başına `{ status, count }` dizisidir. Durumlar `queued`, `retry_wait`, `sent`, `skipped`, `dead` ve önceki teslimler için `finished` olabilir. Bkz. [ADR 0388](../adr/0388-submission-notification-summary.md).
 
 SMTP ayarı GET yanıtında `{ mode, relay, from, username, hasPassword }` ve `ETag` döner. PATCH güncel `If-Match` ile `{ mode: 'platform' }` veya `{ mode: 'tenant', relay, from, username?, password? }` kabul eder. Parola SMTP adresi ve kullanıcı adına bağlanır. Bkz. [ADR 0389](../adr/0389-tenant-smtp-routing.md).

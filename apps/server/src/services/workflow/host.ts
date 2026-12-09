@@ -76,7 +76,7 @@ export function internalWorkflowHost(input: InvokeWorkflowStep, evaluate: (sourc
       const explicit = assignee.kind === 'role' ? { ...assignee, mode: 'each' as const } : assignee
       const recipients = await resolveWorkflowAssignees(input.tx, {
         tenantId: input.work.tenantId, workspaceId: response.workspaceId, submissionId: response.id, evaluate,
-      }, explicit)
+      }, explicit, input.authority)
       return recipients.flatMap<Recipient>(recipient => {
         if (recipient.type === 'user') return [{ kind: 'user' as const, userId: recipient.id }]
         if (recipient.type === 'email') return [{ kind: 'email' as const, email: recipient.id }]

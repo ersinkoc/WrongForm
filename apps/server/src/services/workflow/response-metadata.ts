@@ -7,11 +7,11 @@ import type { MetadataChange } from '../submissions/metadata.js'
 import { readWorkflowResponse } from './environment.js'
 import type { InvokeWorkflowStep } from './runtime.js'
 
-type ResponseWriteScope = Pick<InvokeWorkflowStep, 'tx' | 'response' | 'signal'> & {
+type ResponseWriteScope = Pick<InvokeWorkflowStep, 'tx' | 'authority' | 'response' | 'signal'> & {
   readonly work: { readonly tenantId: string; readonly runId: string }
 }
 
-export async function writeWorkflowResponseMetadata({ tx, response, signal, work }: ResponseWriteScope,
+export async function writeWorkflowResponseMetadata({ tx, authority = tx, response, signal, work }: ResponseWriteScope,
   submissionId: string, patch: unknown) {
   signal.throwIfAborted()
   const tenantId = work.tenantId
@@ -19,7 +19,7 @@ export async function writeWorkflowResponseMetadata({ tx, response, signal, work
   const parsed = patchSubmissionSchema.safeParse(patch)
   if (submissionId !== response.id) throw new WfError('submissions.not_found', 'The response was not found')
   if (!parsed.success || parsed.data.values !== undefined) throw new WfError(errorCode, 'Choose valid response metadata')
-  const current = await readWorkflowResponse(tx, tenantId, submissionId, true)
+  const current = await readWorkflowResponse(tx, tenantId, submissionId, true, authority)
   if (!current) throw new WfError('submissions.not_found', 'The response was not found')
 
   const { status, tags, assigneeId } = parsed.data
@@ -29,7 +29,7 @@ export async function writeWorkflowResponseMetadata({ tx, response, signal, work
     changes.push({ type: 'status_changed', data: { from: current.status, to: status } })
   }
   if (assigneeId !== undefined && assigneeId !== current.assigneeId) {
-    await validateSubmissionAssignee(tx, tenantId, current.workspaceId, assigneeId, errorCode)
+    await validateSubmissionAssignee(authority, tenantId, current.workspaceId, assigneeId, errorCode)
     changes.push({ type: 'assigned', data: { assigneeId } })
   }
   if (tags) {

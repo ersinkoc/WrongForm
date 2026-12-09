@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { newId } from '@wrongform/kernel'
-import type { OutboxTransaction } from '@wrongform/kernel'
+import type { OutboxTransaction, SqlExecutor } from '@wrongform/kernel'
 import { workflowTaskIdSchema, workflowTaskSpecSchema } from '@wrongform/workflow-engine'
 import type { RunScope } from './advance-job.js'
 import { resolveWorkflowAssignees } from './assignees.js'
@@ -19,7 +19,7 @@ const stored = v.strictObject({
 
 export async function escalateWorkflowTask(tx: OutboxTransaction, scope: RunScope & {
   readonly workspaceId: string; readonly submissionId: string; evaluate(source: string): unknown
-}, tokenId: string, id: string, at: string) {
+}, tokenId: string, id: string, at: string, authority: SqlExecutor = tx) {
   const values = [scope.tenantId, scope.runId, tokenId] as const
   const [record] = await tx.query(`
     SELECT t.step_id AS "stepId", t.spec, t.due_at AS "dueAt"
@@ -32,7 +32,7 @@ export async function escalateWorkflowTask(tx: OutboxTransaction, scope: RunScop
   const { stepId, spec, dueAt } = stored.parse(record)
   if (!spec.sla?.escalate) return
   const { escalate: { to, mode }, ...sla } = spec.sla
-  const recipients = await resolveWorkflowAssignees(tx, scope, to)
+  const recipients = await resolveWorkflowAssignees(tx, scope, to, authority)
   const prior = await tx.query(`
     SELECT assignee_type AS "assigneeType", assignee_id AS "assigneeId", status, completed_by AS "completedBy"
     FROM core.workflow_tasks WHERE tenant_id = $1 AND run_id = $2 AND token_id = $3 AND status IN ('open','completed')

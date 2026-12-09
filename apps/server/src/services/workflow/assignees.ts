@@ -61,15 +61,15 @@ function outsideAddress(candidate: unknown): Recipient[] {
   return address.success ? [{ type: 'email', id: address.data }] : []
 }
 
-export async function resolveWorkflowAssignees(tx: SqlExecutor, scope: Scope, assignee: AssigneeSpec): Promise<readonly Recipient[]> {
+export async function resolveWorkflowAssignees(tx: SqlExecutor, scope: Scope, assignee: AssigneeSpec, authority = tx): Promise<readonly Recipient[]> {
   switch (assignee.kind) {
     case 'user': {
       const identity = userId.safeParse(assignee.userId)
-      return identity.success ? lookupUser(tx, scope, identity.data) : []
+      return identity.success ? lookupUser(authority, scope, identity.data) : []
     }
     case 'email': return outsideAddress(assignee.email)
-    case 'role': return resolveRole(tx, scope, assignee)
-    case 'expr': return lookupUser(tx, scope, scope.evaluate(assignee.expr))
+    case 'role': return resolveRole(authority, scope, assignee)
+    case 'expr': return lookupUser(authority, scope, scope.evaluate(assignee.expr))
     case 'dataset': {
       const raw = scope.evaluate(assignee.keyExpr)
       const key = rowKey.safeParse(typeof raw === 'number' ? String(raw) : raw)
@@ -82,7 +82,7 @@ export async function resolveWorkflowAssignees(tx: SqlExecutor, scope: Scope, as
             SELECT 1 FROM core.submissions WHERE tenant_id = $1 AND id = $4 AND deleted_at IS NULL AND anonymized_at IS NULL
           )
       `, [scope.tenantId, assignee.datasetKey, key.data, scope.submissionId, assignee.column])
-      return lookupUser(tx, scope, row?.value)
+      return lookupUser(authority, scope, row?.value)
     }
     case 'submitter': {
       const [row] = await tx.query(`

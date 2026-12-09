@@ -81,9 +81,9 @@ function respondentFromPublication(row: v.infer<typeof storedPublication>, tenan
 }
 
 export async function readSubmissionCorrectionScope(tx: SqlExecutor, tenantId: string, formId: string, id: string,
-  kernel: Pick<WrongformKernel, 'isCurrentPlugin'>) {
+  kernel: Pick<WrongformKernel, 'isCurrentPlugin'>, authority = tx) {
   const row = storedPublication.parse(await selectPublication(tx, tenantId, formId, id, false))
-  const { respondent } = await publishedValidationScope(tx, respondentFromPublication(row, tenantId, formId, publishedSchema(row.schema)), kernel)
+  const { respondent } = await publishedValidationScope(tx, respondentFromPublication(row, tenantId, formId, publishedSchema(row.schema)), kernel, authority)
   return { respondent }
 }
 

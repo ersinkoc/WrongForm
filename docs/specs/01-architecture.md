@@ -116,6 +116,8 @@ Otomatik olay tekrarları ve bekleyen teslimat işleri aynı veritabanı sahipli
 
 Birincil veritabanındaki iş akışı işçisi, başlamadan önce kuruluşun etkin ve ortak depoda olduğunu kilit altında doğrular. Atama değişmişse kuyrukta kalmış iş kaynak kopyaya etki etmez. Bkz. [ADR 1036](../adr/1036-skip-stale-primary-workflow-jobs.md).
 
+Atanmış iş akışı çalıştırıcısı, iş boyunca birincildeki veri atamasını doğrular. Çalıştırma durumu ve zamanlayıcı etkileri hedefte kalır. Eklenti, üye, rol ve çalışma alanı kararı birincilden gelir. Bkz. [ADR 1040](../adr/1040-run-assigned-workflows-with-primary-authority.md).
+
 Özel hedefin olay tüketicisi eklenti etkinliğini birincildeki kuruluş işleminden kilit altında doğrular. İçerik yazıları ve tüketim kaydı hedefte tamamlanır. Çekirdek denetim eklentisi aynı birincil kuruluş işleminde olay üstverisini tek zincire ekler. Bkz. [ADR 0999](../adr/0999-use-primary-authority-for-dedicated-event-consumers.md).
 
 Atanmış içerik olayından iş akışı başlatılırken yanıt ve sabit yayın hedefte okunur. Etkin çalışma alanı, saat dilimi ve eklenti seçimi birincilden doğrulanır. Bkz. [ADR 1038](../adr/1038-use-primary-authority-for-automatic-workflows.md).

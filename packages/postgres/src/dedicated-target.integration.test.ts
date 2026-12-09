@@ -10,14 +10,14 @@ import { createTenantScriptRoutes } from '@wrongform/server'
 import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute } from '@wrongform/server'
 import { createAdminDraftScriptPreview, createAdminSubmissionScriptEdit, createBuilderCatalogRoutes, loadAdminSpa } from '@wrongform/server'
 import { createFormLinkRoutes } from '@wrongform/server'
-import { createWorkflowCatalogueRoute, createWorkflowDefinitionRoutes, createWorkflowDelegationRoutes, createWorkflowMemberRoute, createWorkflowSimulationRoute, createWorkflowTaskListRoute } from '@wrongform/server'
+import { assignWorkflowTask, createWorkflowCatalogueRoute, createWorkflowDefinitionRoutes, createWorkflowDelegationRoutes, createWorkflowMemberRoute, createWorkflowSimulationRoute, createWorkflowTaskListRoute } from '@wrongform/server'
 import { createWorkflowBatchApprovalRoute, createWorkflowTaskDecisionRoute, createResponseWorkflowRoutes, createSubmissionNotificationsRoute, createWorkflowTrackingRoute, createWorkflowRuntime, registerWorkflowCoreTriggers } from '@wrongform/server'
 import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
-import { choicePropsSchema, copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, createIdentitySessions, EventCatalog, EventConsumers, EventProcessor, Outbox, createRateLimiter, createTenantContentReader, createWrongformKernel, emptySchema, inspectTenantDatabaseTarget, newId, ResponseKeyRing, runCoreMigrations, runMigrations, SecretKeyRing, TenantResponseKeyStore } from '@wrongform/kernel'
+import { choicePropsSchema, copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, createIdentitySessions, EventCatalog, EventConsumers, EventProcessor, Outbox, createRateLimiter, createTenantContentReader, createWrongformKernel, emptySchema, inspectTenantDatabaseTarget, newId, ResponseKeyRing, runCoreMigrations, runMigrations, SecretKeyRing, TenantResponseKeyStore, withDedicatedDatabaseTarget } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
 import { createDraftRoutes, createFileAccessRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createLocalStorage, createProtectedFileContent, createProtectedResponseValues, createRespondentDataSourceRoute, createRespondentDatasetRoute, createRespondentDraftRoute, createRespondentMediaRoute, createRespondentReadRoute, createRespondentRemoteValidatorRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentSubmitRoute, createRespondentUploadRoutes, createRespondentVerificationRoutes, createRuntimeLinkRoutes, createRuntimeResumeRoutes, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionListRoute, createUploadStagingCleanup, loadRuntimeSpa, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
@@ -1355,6 +1355,42 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       }
       expect(await automaticRuns(target)).toEqual([{ event: eventId }])
     } finally { await Promise.all([restorePrimaryAutoZone(), restoreAssignedAutoZone()]) }
+
+    const [workflowOwner] = await source.query('SELECT db_target AS assignment FROM core.tenants WHERE id = $1', [tenant])
+    const workflowReference = v.string().parse(workflowOwner?.assignment).slice('dedicated:'.length)
+    await withDedicatedDatabaseTarget(primary, workflowReference, targets, postgresDriver, async (_installation, assigned) => {
+      const assignmentAt = new Date().toISOString()
+      const workflowRuntime = createWorkflowRuntime({ outbox: new Outbox(assigned, new EventCatalog()), registries: kernel.registries,
+        requiredAssignment: { tenantId: tenant, reference: workflowReference, primary }, assign: assignWorkflowTask, invoke: async () => undefined })
+      const prepareAssignment = async () => {
+        const runId = newId('wfr')
+        const state = { tokens: [{ id: 'tok_1', stepId: 'st_review', status: 'active', enteredAt: assignmentAt }],
+          forks: [], vars: {}, entries: 1, history: [] }
+        await target.query(`INSERT INTO core.workflow_runs (id,tenant_id,workflow_id,workflow_version,submission_id,trigger_key,status,state)
+          VALUES ($1,$2,$3,1,$4,$1,'running',$5::jsonb)`, [runId, tenant, taskWorkflow, receipt.submissionId, state])
+        await target.query(`INSERT INTO core.workflow_run_inputs (tenant_id,run_id,input_key,input) VALUES ($1,$2,'enter:tok_1',$3::jsonb)`,
+          [tenant, runId, { occurredAt: assignmentAt, input: { kind: 'stepResult', tokenId: 'tok_1', result: { wait: { tasks: [{ kind: 'approval',
+            assignee: { kind: 'user', userId: teammate }, title: { en: 'Assigned review' }, allowedDecisions: ['approved'], allowDelegate: false }] } } } }])
+        return runId
+      }
+      const runAssignment = (runId: string) => workflowRuntime({ kind: 'advance', tenantId: tenant, runId,
+        inputKey: 'enter:tok_1', eventId: newId('evt'), occurredAt: assignmentAt }, AbortSignal.timeout(10_000))
+      const liveRun = await prepareAssignment()
+      await runAssignment(liveRun)
+      const workflowTasks = (storage: DatabasePool, runId: string) => storage.query(`SELECT assignee_type AS kind, assignee_id AS assignee, status
+        FROM core.workflow_tasks WHERE tenant_id = $1 AND run_id = $2`, [tenant, runId])
+      expect(await workflowTasks(target, liveRun)).toEqual([{ kind: 'user', assignee: teammate, status: 'open' }])
+      expect(await workflowTasks(source, liveRun)).toEqual([])
+      expect(await target.query('SELECT status FROM core.workflow_runs WHERE tenant_id = $1 AND id = $2', [tenant, liveRun])).toEqual([{ status: 'waiting' }])
+      const staleRun = await prepareAssignment()
+      try {
+        await source.query("UPDATE core.tenants SET db_target = 'shared' WHERE id = $1", [tenant])
+        await runAssignment(staleRun)
+        expect(await workflowTasks(target, staleRun)).toEqual([])
+        expect(await target.query('SELECT processed_at FROM core.workflow_run_inputs WHERE tenant_id = $1 AND run_id = $2', [tenant, staleRun]))
+          .toEqual([{ processed_at: null }])
+      } finally { await source.query('UPDATE core.tenants SET db_target = $2 WHERE id = $1', [tenant, 'dedicated:' + workflowReference]) }
+    })
 
     const [optionVersion, dataset, choice, providerField] = [newId('fv'), newId('ds'), newId('nd'), newId('nd')]
     const optionsSchema = {

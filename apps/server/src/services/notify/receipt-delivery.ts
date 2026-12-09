@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { responseDocumentIdSchema } from '@wrongform/builder-core/query'
 import { digestOpaqueToken, eventEnvelopeSchema, maxEmailPdfBytes, resolveInstallationPublicUrl, WfError } from '@wrongform/kernel'
-import type { EventConsumers, TransactionalEventHandler } from '@wrongform/kernel'
+import type { EventConsumers, SqlExecutor, TransactionalEventHandler } from '@wrongform/kernel'
 import { isDocumentPdf } from '../documents/pdf-bytes.js'
 import { verifyAttachment } from '../exports/attachments.js'
 import { respondentFileIdSchema } from '../files/tus-protocol.js'
@@ -67,7 +67,7 @@ export function registerSubmissionReceiptDelivery({ consumers, send, render, sto
   const trackingTokenFor = tracking && createSubmissionTrackingToken(tracking.masterKey)
   const trackingOrigin = tracking && new URL(tracking.publicUrl)
 
-  async function trackingLink(tx: Delivery['transaction'], tenantId: string, submissionId: string, formId: string) {
+  async function trackingLink(tx: Delivery['transaction'], tenantId: string, submissionId: string, formId: string, authority: SqlExecutor) {
     if (!trackingTokenFor || !trackingOrigin) return
     const [tracked] = await tx.query(`SELECT s.session_id AS "sessionId", s.tracking_token_hash AS digest FROM core.submissions s
       JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.status = 'published' AND f.deleted_at IS NULL
@@ -81,21 +81,21 @@ export function registerSubmissionReceiptDelivery({ consumers, send, render, sto
     const { sessionId, digest } = trackingSource.parse(tracked)
     const token = trackingTokenFor(tenantId, sessionId, submissionId)
     if (digestOpaqueToken(token) !== digest) return
-    const origin = await resolveInstallationPublicUrl(tx, trackingOrigin)
+    const origin = await resolveInstallationPublicUrl(authority, trackingOrigin)
     return new URL('/s/' + token, origin).href
   }
 
   async function deliver(origin: Origin, input: unknown, delivery: Delivery, documentId?: string) {
-    const { transaction, signal } = delivery
+    const { transaction, signal, auditTransaction: authority = transaction } = delivery
     const { tenantId, submissionId, eventId } = origin
-    const stored = await loadSubmissionNotification(transaction, tenantId, submissionId, input)
+    const stored = await loadSubmissionNotification(transaction, tenantId, submissionId, input, authority)
     if (!stored) return
     const { schema, values, brand } = stored
     const original = receiptRecipient(schema, values, stored.respondentEmail, stored.verifiedEmail)
     if (!original) return
     const { emailKey } = original.settings
     const address = emailKey === undefined || values[emailKey] === '[encrypted]'
-      ? await receiptContact?.read(transaction, tenantId, submissionId) : undefined
+      ? await receiptContact?.read(transaction, tenantId, submissionId, authority) : undefined
     const recipient = address ? { ...original, address, verified: stored.verifiedEmail?.toLowerCase() === address.toLowerCase() } : original
     const subject = { type: 'submission', id: submissionId }
     if (!recipient.address) {
@@ -112,11 +112,11 @@ export function registerSubmissionReceiptDelivery({ consumers, send, render, sto
     const answers = recipient.settings.includeAnswers && recipient.verified ? notificationAnswers(schema, values, locale) : []
     const attachment = documentId && storage && recipient.verified && recipient.settings.includePdf
       ? await loadReceiptPdf(storage, delivery, origin, documentId, recipient.address) : undefined
-    const trackingUrl = recipient.verified ? await trackingLink(transaction, tenantId, submissionId, stored.formId) : undefined
+    const trackingUrl = recipient.verified ? await trackingLink(transaction, tenantId, submissionId, stored.formId, authority) : undefined
     const content = render({ template: 'form-receipt', formTitle: stored.formTitle, number: stored.number, locale, brand, answers,
       ...(trackingUrl && { trackingUrl }) })
     signal.throwIfAborted()
-    await send({ transaction, tenantId, signal }, { template: 'form-receipt', locale, to: recipient.address, data: {}, content,
+    await send({ transaction: authority, tenantId, signal }, { template: 'form-receipt', locale, to: recipient.address, data: {}, content,
       ...(attachment && { attachments: [attachment] }) })
     await transaction.emit('core.notify_receipt_completed', { outcome: 'sent' }, { subject })
   }

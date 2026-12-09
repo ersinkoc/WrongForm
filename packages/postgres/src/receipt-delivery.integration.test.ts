@@ -1,4 +1,4 @@
-import { createIdentitySessions, createWrongformKernel, emptySchema, EventProcessor, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createIdentitySessions, createWrongformKernel, emptySchema, EventCatalog, EventConsumers, EventProcessor, newId, Outbox, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
 import type { WrongformKernelOptions } from '@wrongform/kernel'
 import {
   createFormEmailRenderer, createHttpApp, createSessionAuthenticator, createSubmissionNotificationsRoute, createSubmissionWriter,
@@ -6,6 +6,7 @@ import {
 } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends one receipt from the original publication and includes answers only at the verified destination', async () => {
@@ -117,5 +118,61 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends one receipt from
       expect(await pool.query('SELECT event_id FROM core.event_consumptions WHERE tenant_id = $1 AND consumer = $2', [tenantId, consumer.id]))
         .toHaveLength(3)
     } finally { await kernel.stop() }
+  })
+}, 25_000)
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses primary delivery settings and audit for a protected receipt from an assigned database', async () => {
+  await withTestDatabase(async ({ pool: source }) => {
+    await withTestDatabase(async ({ pool: assigned }) => {
+      await runCoreMigrations(source)
+      await runCoreMigrations(assigned)
+      const [tenantId, workspaceId, formId, versionId, submissionId] = [newId('tnt'), newId('ws'), newId('frm'), newId('fv'), newId('sub')]
+      for (const [pool, brand] of [[source, 'Current receipt brand'], [assigned, 'Retained receipt brand']] as const) {
+        await pool.query("INSERT INTO core.plans (id,name,limits) VALUES ('assigned-receipts','Assigned receipts','{}')")
+        await pool.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'assigned-receipts',$2,'assigned-receipts','active')", [tenantId, brand])
+        await pool.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Receipt workspace')", [workspaceId, tenantId])
+      }
+      const blank = emptySchema('en')
+      const schema = { ...blank, settings: { ...blank.settings, notifications: { respondentReceipt: {
+        enabled: true, includeAnswers: false, includePdf: false,
+      } } } }
+      await assigned.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+        VALUES ($1,$2,$3,'assigned-receipt','Receipt form','published',$4::jsonb,'fixture')`, [formId, tenantId, workspaceId, schema])
+      await assigned.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+        VALUES ($1,$2,$3,1,$4::jsonb,'current','{}',0,'fixture')`, [versionId, tenantId, formId, schema])
+      const masterKey = Buffer.alloc(32, 75)
+      const email = 'receipt-fixture@example.test'
+      const keyring = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
+      const sealed = keyring.encrypt({ tenantId, owner: 'core-receipt-contact', name: submissionId }, email)
+      await assigned.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,"values",meta,receipt_recipient,receipt_recipient_key_version)
+        VALUES ($1,$2,$3,$4,1,'{}','{}',$5,$6)`, [submissionId, tenantId, formId, versionId, sealed.ciphertext, sealed.keyVersion])
+      const outbox = new Outbox(identityDatabase(assigned), new EventCatalog())
+      const consumers = new EventConsumers()
+      const delivered: { to: unknown, tenantName: unknown }[] = []
+      const delivery = registerSubmissionReceiptDelivery({ consumers, masterKey, render: await createFormEmailRenderer(),
+        async send({ transaction }, message) {
+          const [tenant] = await transaction.query('SELECT name FROM core.tenants WHERE id = $1', [tenantId])
+          expect(message.content?.text).toContain('Current receipt brand')
+          delivered.push({ to: message.to, tenantName: tenant?.name })
+        },
+      })
+      const processor = new EventProcessor(outbox, consumers, undefined, identityDatabase(source))
+      const emit = () => outbox.transaction({ tenantId, actor: { kind: 'system' }, requestId: 'assigned-receipt', now: new Date() }, tx =>
+        tx.emit('submission.created', { formId, versionId, number: 1, values: {}, meta: {} }, { subject: { type: 'submission', id: submissionId } }))
+      const event = await emit()
+      expect(await processor.consume(delivery.id, event)).toBe('consumed')
+      expect(await processor.consume(delivery.id, event)).toBe('duplicate')
+      expect(delivered).toEqual([{ to: email, tenantName: 'Current receipt brand' }])
+      const audits = (pool: typeof source) => pool.query(`SELECT action FROM core.audit_log
+        WHERE tenant_id = $1 AND subject_id = $2 AND action = 'submission.sensitive_read'`, [tenantId, submissionId])
+      expect(await audits(source)).toEqual([{ action: 'submission.sensitive_read' }])
+      expect(await audits(assigned)).toEqual([])
+      const outcomes = () => assigned.query("SELECT payload #>> '{data,outcome}' AS outcome FROM core.outbox WHERE tenant_id = $1 AND type = 'core.notify_receipt_completed'", [tenantId])
+      expect(await outcomes()).toEqual([{ outcome: 'sent' }])
+      await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenantId, workspaceId])
+      expect(await processor.consume(delivery.id, await emit())).toBe('consumed')
+      expect(delivered).toHaveLength(1)
+      expect(await outcomes()).toEqual([{ outcome: 'sent' }])
+    })
   })
 }, 25_000)

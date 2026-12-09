@@ -10,8 +10,8 @@ import { resolveWorkflowAssignees } from './assignees.js'
 import type { Assign } from './effects.js'
 import { workflowSlaAt, workflowTaskDueAt } from './sla.js'
 
-export const assignWorkflowTask: Assign = async (tx, scope, task, stepId, evaluate, enteredAt) => {
-  const recipients = (await resolveWorkflowAssignees(tx, { ...scope, evaluate }, task.assignee))
+export const assignWorkflowTask: Assign = async (tx, scope, task, stepId, evaluate, enteredAt, authority = tx) => {
+  const recipients = (await resolveWorkflowAssignees(tx, { ...scope, evaluate }, task.assignee, authority))
     .filter(recipient => recipient.type !== 'email' || (task.kind === 'approval' && task.assignee.kind === 'email'))
   const dueAt = await workflowTaskDueAt(tx, scope.tenantId, task, enteredAt)
   const { sla } = task

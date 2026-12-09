@@ -1,5 +1,5 @@
 import { newId } from '@wrongform/kernel'
-import type { OutboxTransaction } from '@wrongform/kernel'
+import type { OutboxTransaction, SqlExecutor } from '@wrongform/kernel'
 import type { Effect, TaskSpec } from '@wrongform/workflow-engine'
 import type { IssueWorkflowAction } from './action-token.js'
 import type { EffectScope } from './advance-job.js'
@@ -16,7 +16,7 @@ export interface Assignment {
 
 type TaskCreated = (taskId: string, task: TaskSpec) => Promise<void>
 
-export type Assign = (tx: OutboxTransaction, scope: EffectScope & { readonly workspaceId: string }, task: TaskSpec, stepId: string, evaluate: (source: string) => unknown, enteredAt: string) => Promise<readonly Assignment[]>
+export type Assign = (tx: OutboxTransaction, scope: EffectScope & { readonly workspaceId: string }, task: TaskSpec, stepId: string, evaluate: (source: string) => unknown, enteredAt: string, authority?: SqlExecutor) => Promise<readonly Assignment[]>
 
 async function createTasks(tx: OutboxTransaction, scope: EffectScope,
   effect: Extract<Effect, { kind: 'createTasks' }>, assign: (task: TaskSpec) => readonly Assignment[], onTaskCreated?: TaskCreated,

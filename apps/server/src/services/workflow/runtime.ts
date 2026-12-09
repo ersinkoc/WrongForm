@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { newId, WfError } from '@wrongform/kernel'
-import type { Outbox, OutboxTransaction, SqlExecutor, WorkflowTaskRecord, WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePools, Outbox, OutboxTransaction, SqlExecutor, WorkflowTaskRecord, WrongformKernel } from '@wrongform/kernel'
 import { workflowDefinitionSchema, workflowRunStateSchema } from '@wrongform/workflow-engine'
 import type { RunState, RunToken, StepResult, TaskSpec, WorkflowStep } from '@wrongform/workflow-engine'
 import { workflowConditionLock } from '../scripts/workflow-conditions.js'
@@ -43,6 +43,12 @@ export interface InvokeWorkflowStep {
   readonly signal: AbortSignal
 }
 
+interface AssignedWorkflowDatabase {
+  readonly tenantId: string
+  readonly reference: string
+  readonly primary: Pick<DatabasePools, 'withTenant'>
+}
+
 interface Operations {
   readonly outbox: Pick<Outbox, 'transaction'>
   readonly registries: WrongformKernel['registries']
@@ -50,7 +56,7 @@ interface Operations {
   readonly prepareReview?: PrepareWorkflowReview
   readonly issueExternalAction?: IssueWorkflowAction
   readonly now?: () => Date
-  readonly requiredAssignment?: 'shared'
+  readonly requiredAssignment?: 'shared' | AssignedWorkflowDatabase
   invoke(context: InvokeWorkflowStep): Promise<StepResult | undefined>
 }
 
@@ -88,18 +94,26 @@ export function createWorkflowRuntime({ outbox, registries, assign, prepareRevie
     const occurredAt = work.kind === 'advance' ? work.occurredAt : work.retry?.at ?? (work.kind === 'timer' ? work.at : work.occurredAt)
     signal.throwIfAborted()
     const requestId = newId('req')
-    await outbox.transaction({ tenantId, actor: { kind: 'system' }, requestId, now: new Date(occurredAt) }, async tx => {
-      if (requiredAssignment) {
+    const transact = (primary?: SqlExecutor) => outbox.transaction({ tenantId, actor: { kind: 'system' }, requestId, now: new Date(occurredAt) }, async tx => {
+      if (requiredAssignment === 'shared') {
         const [tenant] = await tx.query(`SELECT id FROM core.tenants
           WHERE id = $1 AND db_target = $2 AND status = 'active' FOR SHARE`, [tenantId, requiredAssignment])
         if (!tenant) return
       }
       const current = await currentWorkflowRun(tx, scope)
       if (!current) return
+      const authority = primary ?? tx
+      const readResponse = async (lock = false) => {
+        const response = await readWorkflowResponse(tx, tenantId, current.submissionId, lock, authority)
+        if (!response || authority === tx) return response
+        const [workspace] = await authority.query(`SELECT id FROM core.workspaces
+          WHERE tenant_id = $1 AND id = $2 AND archived_at IS NULL FOR SHARE`, [tenantId, response.workspaceId])
+        return workspace ? response : undefined
+      }
       if (work.kind === 'advance') {
-        const response = await readWorkflowResponse(tx, tenantId, current.submissionId)
+        const response = await readResponse()
         if (!response) return
-        const functions = await workflowFunctions(tx, tenantId, registries, current.scriptLock)
+        const functions = await workflowFunctions(tx, tenantId, registries, current.scriptLock, authority)
         const assignments = new Map<TaskSpec, readonly Assignment[]>()
         const reviews = new Map<TaskSpec, NonNullable<Awaited<ReturnType<PrepareWorkflowReview>>>>()
         await advanceWorkflowRun(tx, scope, {
@@ -113,13 +127,13 @@ export function createWorkflowRuntime({ outbox, registries, assign, prepareRevie
             try {
               for (const task of input.result.wait.tasks) {
                 if (task.kind === 'review') {
-                  const review = await prepareReview?.(tx, tenantId, response, task, token.stepId, token.enteredAt)
+                  const review = await prepareReview?.(tx, tenantId, response, task, token.stepId, token.enteredAt, authority)
                   if (!review) return { kind: 'stepFailed', tokenId: token.id, reason: 'workflow.no_assignees' }
                   assignments.set(task, [review.assignment])
                   reviews.set(task, review)
                   continue
                 }
-                const resolved = await assign(tx, { ...scoped, workspaceId: response.workspaceId }, task, token.stepId, source => env.evaluate(source, state), token.enteredAt)
+                const resolved = await assign(tx, { ...scoped, workspaceId: response.workspaceId }, task, token.stepId, source => env.evaluate(source, state), token.enteredAt, authority)
                 const assigned = resolved.filter(recipient => recipient.type !== 'email' || (task.kind === 'approval' && issueExternalAction))
                 if (assigned.length === 0) return { kind: 'stepFailed', tokenId: token.id, reason: 'workflow.no_assignees' }
                 assignments.set(task, assigned.filter(({ type, id }) => {
@@ -140,7 +154,7 @@ export function createWorkflowRuntime({ outbox, registries, assign, prepareRevie
               const status = current.definition.settings.endStatus?.[outcome]
               if (status === undefined) return
               try {
-                await writeWorkflowResponseMetadata({ tx, response, signal, work }, response.id, { status })
+                await writeWorkflowResponseMetadata({ tx, authority, response, signal, work }, response.id, { status })
               } catch (error) {
                 if (!(error instanceof WfError) || error.code !== 'validation.submission_metadata') throw error
                 await tx.emit('workflow.run.status_not_applied', { submissionId: response.id, status }, { subject: { type: 'workflow_run', id: runId } })
@@ -163,21 +177,21 @@ export function createWorkflowRuntime({ outbox, registries, assign, prepareRevie
       const reminder = work.kind === 'timer' && workflowReminderTask(work.name)
       const deadline = work.kind === 'timer' && work.name === workflowDeadlineTimer
       if ((deadline || reminder || escalation) && await resultAlreadyQueued(tx, scope, 'task:' + token.id)) return
-      const response = await readWorkflowResponse(tx, tenantId, current.submissionId, true)
+      const response = await readResponse(true)
       if (!response) return
       await tx.query('SAVEPOINT workflow_step_attempt')
       try {
         if (escalation && work.kind === 'timer') {
-          const functions = await workflowFunctions(tx, tenantId, registries, current.scriptLock)
+          const functions = await workflowFunctions(tx, tenantId, registries, current.scriptLock, authority)
           const environment = workflowEnvironment(response, work.at, functions)
           await escalateWorkflowTask(tx, { ...scope, workspaceId: response.workspaceId, submissionId: response.id,
-            evaluate: source => environment.evaluate(source, current.state) }, token.id, escalation, work.at)
+            evaluate: source => environment.evaluate(source, current.state) }, token.id, escalation, work.at, authority)
         } else if (reminder && work.kind === 'timer') {
           await remindWorkflowTask(tx, scope, token.id, reminder, work.at)
         } else {
           const active = !deadline || await expireWorkflowTasks(tx, scope, token.id, work.at)
           const invocation = deadline ? { ...work, name: 'timeout' } : work
-          const result = active ? await invoke({ tx, work: invocation, state: current.state, step, token, response, signal }) : undefined
+          const result = active ? await invoke({ tx, ...(authority !== tx && { authority }), work: invocation, state: current.state, step, token, response, signal }) : undefined
           if (result) await acceptWorkflowInput(tx, scope, key, { occurredAt, input: { kind: 'stepResult', tokenId: token.id, result } })
         }
         signal.throwIfAborted()
@@ -193,5 +207,15 @@ export function createWorkflowRuntime({ outbox, registries, assign, prepareRevie
       await tx.query('RELEASE SAVEPOINT workflow_step_attempt')
       await recordWorkflowAttempt(tx, work)
     }, { id: work.eventId, correlationId: requestId })
+    if (!requiredAssignment || requiredAssignment === 'shared') {
+      await transact()
+      return
+    }
+    if (requiredAssignment.tenantId !== tenantId) return
+    await requiredAssignment.primary.withTenant(tenantId, async authority => {
+      const [current] = await authority.query(`SELECT id FROM core.tenants
+        WHERE id = $1 AND db_target = $2 AND status = 'active' FOR SHARE`, [tenantId, 'dedicated:' + requiredAssignment.reference])
+      if (current) await transact(authority)
+    })
   }
 }
