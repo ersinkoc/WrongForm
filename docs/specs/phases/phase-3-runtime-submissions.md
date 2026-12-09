@@ -63,6 +63,8 @@ interface RuntimeBootstrap {
 
 **Draft ve devam:** Devam ayarı etkin formlarda `PUT /sessions/:id/draft` (istemci 2 sn debounce, sayfa geçişinde hemen). E-posta devam bağlantısı hem taslak hem e-posta seçeneği etkinken ve kaydedilmiş taslak varken gönderilir. Sunucu kurulum adresinde `/r/:resumeToken` oluşturur. Bağlantı açıldığında onay ekranı görülür. Açık onay isteği aynı taslağın kilitli yayın sürümünü döndürür ve oturum kanıtını atomik yeniler. Bağlantının açılması ya da önizlenmesi tek başına durumu değiştirmez. Bkz. [ADR 0320](../../adr/0320-respondent-email-resume.md).
 
+Özel veritabanı atamasında aynı URL biçimi korunur. Birincil yalnız rotayı bulur. Hedef taslağı, süreyi ve kanıtı denetler. Tek kullanımlık değişim ve teslim hatası aynı hedefteki eşleşen kanıtı geçersiz kılar. Bkz. [ADR 1005](../../adr/1005-route-respondent-email-continuation.md).
+
 **OTP doğrulama:** `verify/:channel/start` yayımlanan alana ait adresi alır ve hazır kanaldan 6 haneli kod gönderir. Kod en çok 10 dk ve oturumun kalan süresi kadar geçerlidir. Oturumda iki kanal ve yeniden gönderimler toplamında en çok 5 hatalı kod denenebilir. Bir oturumda aynı kanal için saatte 3 gönderim yapılır. Başarıda doğrulanan değer oturuma eklenir ve form alanı bu değere kilitlenir. Bkz. [ADR 0323](../../adr/0323-respondent-verification.md).
 
 ### 2.3 Runtime uygulaması (`apps/runtime`)

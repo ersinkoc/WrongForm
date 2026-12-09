@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { choicePropsSchema, copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, createIdentitySessions, createRateLimiter, createTenantContentReader, createWrongformKernel, emptySchema, inspectTenantDatabaseTarget, newId, ResponseKeyRing, runCoreMigrations, runMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
-import { createDraftRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createProtectedResponseValues, createRespondentDataSourceRoute, createRespondentDatasetRoute, createRespondentDraftRoute, createRespondentReadRoute, createRespondentRemoteValidatorRoute, createRespondentStartRoute, createRespondentSubmitRoute, createRuntimeLinkRoutes, createSessionAuthenticator, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
+import { createDraftRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createProtectedResponseValues, createRespondentDataSourceRoute, createRespondentDatasetRoute, createRespondentDraftRoute, createRespondentReadRoute, createRespondentRemoteValidatorRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentSubmitRoute, createRuntimeLinkRoutes, createRuntimeResumeRoutes, createSessionAuthenticator, loadRuntimeSpa, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
@@ -392,7 +392,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
   const blank = emptySchema('en')
   const field = { id: newId('nd'), key: 'request', kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 }, sensitive: true }
   const baseDraft = {
-    ...blank, settings: { ...blank.settings, saveAndResume: { ...blank.settings.saveAndResume, enabled: true } },
+    ...blank, settings: { ...blank.settings, saveAndResume: { ...blank.settings.saveAndResume, enabled: true, emailLink: true } },
     nodes: { [field.id]: field }, pages: blank.pages.map(page => ({ ...page, children: [field.id] })),
   }
   const updatedDraft = { ...baseDraft, print: { ...baseDraft.print, showQr: true } }
@@ -427,7 +427,20 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
   const submissionKernel = { ...kernel, isCurrentPlugin: (id: string, candidate: string | null) => id === fieldPlugin && candidate === fieldCandidate }
   const reader = createTenantContentReader(primary, targets, postgresDriver)
   const missingTarget = createTenantContentReader(primary, {}, postgresDriver)
+  const runtimeDirectory = await mkdtemp(join(tmpdir(), 'wrongform-routed-resume-'))
   try {
+    await writeFile(join(runtimeDirectory, 'index.html'), '<html lang="en"><head><title>WrongForm</title><!-- wrongform:import-map --></head><body><div id="wf-root"></div></body></html>')
+    const runtime = await loadRuntimeSpa(runtimeDirectory, { importMap: async () => ({ imports: {}, integrity: {} }) })
+    const deliveredLinks: URL[] = []
+    let deliveryFails = false
+    const delivery: NonNullable<Parameters<typeof createRespondentResumeRoutes>[0]['delivery']> = {
+      ready: async () => true,
+      notify: { async send(message) {
+        deliveredLinks.push(new URL(v.object({ url: v.string() }).parse(message.data).url))
+        if (deliveryFails) throw new Error('Synthetic send failure')
+        return { providerId: 'dedicated-resume-fixture' }
+      } },
+    }
     const sessions = createIdentitySessions(primary, { masterKey: randomBytes(32) })
     const sessionCookie = async (tenantId: string) => {
       const session = await sessions.issue(actor, { mfaSatisfied: false })
@@ -447,6 +460,9 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
         createRespondentStartRoute({ database: primary, kernel, content: contentReader }),
         createRespondentReadRoute({ database: primary, kernel, content: contentReader, draftKeys }),
         createRespondentDraftRoute({ database: primary, requests: kernel.requests, content: contentReader, draftKeys }),
+        ...createRuntimeResumeRoutes({ database: primary, requests: kernel.requests, runtime, content: contentReader }),
+        ...createRespondentResumeRoutes({ database: primary, kernel, draftKeys, delivery, publicUrl: 'https://wrongform.example.test',
+          content: contentReader }),
         createRespondentDatasetRoute({ database: primary, kernel: submissionKernel, content: contentReader }),
         createRespondentDataSourceRoute({ database: primary, kernel: submissionKernel, content: contentReader }),
         createRespondentRemoteValidatorRoute({ database: primary, kernel: submissionKernel, content: contentReader }),
@@ -527,21 +543,52 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(await target.query('SELECT tenant_id FROM core.encryption_keys WHERE tenant_id = $1', [tenant])).toEqual([])
     expect(await source.query('SELECT session_id FROM core.respondent_drafts WHERE tenant_id = $1 AND session_id = $2', [tenant, sessionId])).toEqual([])
     expect((await reopen(sessionId, sessionId + '.' + randomBytes(32).toString('base64url'))).status).toBe(401)
-    expect(await source.query('SELECT * FROM core.respondent_session_locations WHERE tenant_id = $1 AND session_id = $2', [tenant, sessionId]))
+    expect(await source.query('SELECT tenant_id, session_id FROM core.respondent_session_locations WHERE tenant_id = $1 AND session_id = $2', [tenant, sessionId]))
       .toEqual([{ tenant_id: tenant, session_id: sessionId }])
     expect(await source.query('SELECT id FROM core.respondent_sessions WHERE tenant_id = $1 AND id = $2', [tenant, sessionId])).toEqual([])
     expect(await target.query('SELECT id FROM core.respondent_sessions WHERE tenant_id = $1 AND id = $2', [tenant, sessionId])).toEqual([{ id: sessionId }])
     expect(await primary.withTenant(shared, sql => sql.query('SELECT session_id FROM core.respondent_session_locations WHERE session_id = $1', [sessionId])))
       .toEqual([])
+    const sendResume = (id: string, token: string) => app.fetch(new Request(publicSessions + '/' + id + '/resume-link', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'resume-fixture@example.test' }),
+    }))
+    const redeem = (url: URL) => app.fetch(new Request(publicSessions + '/resume', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: url.pathname.slice(3) }),
+    }))
+    const resumeSent = await sendResume(sessionId, sessionToken)
+    expect(await resumeSent.json().catch(() => undefined) ?? resumeSent.status).toBe(204)
+    const resumeUrl = deliveredLinks[0] ?? expect.unreachable('Expected the dedicated resume email')
+    const resumePreview = await visit(resumeUrl.pathname)
+    expect(resumePreview.status).toBe(200)
+    expect(await resumePreview.text()).toContain(secondVersion)
+    expect((await reopen(sessionId, sessionToken)).status).toBe(200)
+    const redemptions = await Promise.all([redeem(resumeUrl), redeem(resumeUrl)])
+    expect(redemptions.map(result => result.status).sort()).toEqual([200, 401])
+    const redemption = redemptions.find(result => result.ok) ?? expect.unreachable('Expected exactly one resume exchange')
+    const continued = await redemption.json() as { sessionToken: string; bootstrap: unknown }
+    expect(continued.bootstrap).toMatchObject({ form: { versionId: secondVersion },
+      draft: { values: { request: 'Synthetic protected draft content' }, pageId } })
+    expect((await reopen(sessionId, sessionToken)).status).toBe(401)
+    expect((await reopen(sessionId, continued.sessionToken)).status).toBe(200)
+    expect((await visit(resumeUrl.pathname)).status).toBe(404)
+    deliveryFails = true
+    expect((await sendResume(sessionId, continued.sessionToken)).status).toBe(503)
+    const failedResume = deliveredLinks[1] ?? expect.unreachable('Expected the failed dedicated email')
+    expect((await redeem(failedResume)).status).toBe(401)
+    expect(await target.query('SELECT resume_token_hash FROM core.respondent_sessions WHERE tenant_id = $1 AND id = $2', [tenant, sessionId]))
+      .toEqual([{ resume_token_hash: null }])
     await target.query("UPDATE core.respondent_sessions SET started_at = now() - interval '2 hours', expires_at = now() - interval '1 hour' WHERE tenant_id = $1 AND id = $2",
       [tenant, sessionId])
-    expect((await reopen(sessionId, sessionToken)).status).toBe(401)
+    expect((await reopen(sessionId, continued.sessionToken)).status).toBe(401)
 
     // A migrated session has an original row on the primary and a current expiry on the target.
     await source.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
       VALUES ($3,$1,$2,1,$4::jsonb,repeat('a',64),'{}',0,$5)`, [tenant, form, firstVersion, baseDraft, actor])
     const legacySession = newId('rs')
     const legacyCredential = legacySession + '.' + randomBytes(32).toString('base64url')
+    const legacyResume = new URL('/r/' + randomBytes(32).toString('base64url'), 'https://wrongform.example.test')
+    const legacyResumeHash = createHash('sha256').update(legacyResume.pathname.slice(3)).digest('hex')
     for (const [pool, live] of [[source, false], [target, true]] as const) {
       await pool.query(`INSERT INTO core.respondent_sessions (id,tenant_id,form_id,form_version_id,link_id,token_hash,locale,now_anchor,expires_at,started_at)
         VALUES ($2,$1,$3,$4,$5,$6,'en',now() - interval '2 hours',
@@ -549,6 +596,23 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       [tenant, legacySession, form, firstVersion, 'lnk_public_' + form, createHash('sha256').update(legacyCredential).digest('hex'), live])
     }
     expect(await (await reopen(legacySession, legacyCredential)).json()).toMatchObject({ form: { versionId: firstVersion } })
+    for (const pool of [source, target]) {
+      await pool.query('UPDATE core.respondent_sessions SET resume_token_hash = $3 WHERE tenant_id = $1 AND id = $2', [tenant, legacySession, legacyResumeHash])
+    }
+    const legacyDraft = { values: {}, pageId }
+    expect((await app.fetch(new Request(publicSessions + '/' + legacySession + '/draft', {
+      method: 'PUT', headers: { Authorization: 'Bearer ' + legacyCredential, 'Content-Type': 'application/json' },
+      body: JSON.stringify(legacyDraft),
+    }))).status).toBe(204)
+    expect((await visit(legacyResume.pathname)).status).toBe(200)
+    const movedResume = await redeem(legacyResume)
+    expect(movedResume.status).toBe(200)
+    const moved = await movedResume.json() as { sessionToken: string; bootstrap: unknown }
+    expect(moved.bootstrap).toMatchObject({ form: { versionId: firstVersion }, draft: legacyDraft })
+    expect((await reopen(legacySession, moved.sessionToken)).status).toBe(200)
+    expect((await redeem(legacyResume)).status).toBe(401)
+    expect(await source.query('SELECT resume_token_hash FROM core.respondent_sessions WHERE tenant_id = $1 AND id = $2', [tenant, legacySession]))
+      .toEqual([{ resume_token_hash: legacyResumeHash }])
 
     const [submissionForm, submissionVersion, validator] = [newId('frm'), newId('fv'), newId('tsc')]
     const submissionSchema = { ...baseDraft, settings: { ...baseDraft.settings, antiAbuse: { ...blank.settings.antiAbuse, honeypot: false } },
@@ -714,7 +778,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect((await get(path + '/draft')).status).toBe(403)
     expect((await changeTitle(path, 'Forbidden update', updatedTag)).status).toBe(403)
   } finally {
-    await Promise.all([reader.close(), missingTarget.close(), kernel.stop()])
+    await Promise.all([reader.close(), missingTarget.close(), kernel.stop(), rm(runtimeDirectory, { recursive: true, force: true })])
   }
 }
 

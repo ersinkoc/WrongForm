@@ -1,11 +1,12 @@
 import { createOpaqueToken, digestOpaqueToken, resolveInstallationPublicUrl, WfError } from '@wrongform/kernel'
-import type { DatabasePools, WrongformKernel, WrongformKernelOptions } from '@wrongform/kernel'
+import type { DatabasePools, SqlExecutor, TenantContentRouter, WrongformKernel, WrongformKernelOptions } from '@wrongform/kernel'
 import { redeemRespondentResumeSchema, requestRespondentResumeSchema, respondentSessionIdSchema, startedRespondentSchema } from '../../api/schemas/respondent.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { readPublishedTenantScripts } from '../scripts/published-functions.js'
-import { createRespondentBootstrap, lockedRuntimeBundles, respondentPresentation } from './bootstrap.js'
-import { locateRespondentResume, unavailableRespondentSession, withRespondentResume, withRespondentSession } from './session-access.js'
+import { createRespondentBootstrap, lockedRuntimeBundles, readRespondentPresentation } from './bootstrap.js'
+import { clearRespondentResumeLocation, locateRespondentResume, respondentResumeRouteDigest, unavailableRespondentSession,
+  withRespondentResume, withRespondentSession, writeRespondentResumeLocation } from './session-access.js'
 import { hasSavedRespondentDraft, readSavedRespondentDraft } from './session-draft-storage.js'
 import type { DraftKeys } from './session-draft-storage.js'
 
@@ -17,12 +18,13 @@ interface ResumeDelivery {
   ready(): Promise<boolean>
 }
 
-export function createRespondentResumeRoutes({ database, kernel, publicUrl, delivery, draftKeys }: {
+export function createRespondentResumeRoutes({ database, kernel, publicUrl, delivery, draftKeys, content }: {
   readonly database: DatabasePools
   readonly kernel: Pick<WrongformKernel, 'hooks' | 'listClientBundles' | 'registries' | 'requests'>
   readonly publicUrl: string
   readonly delivery?: ResumeDelivery
   readonly draftKeys?: DraftKeys
+  readonly content?: Pick<TenantContentRouter, 'write'>
 }): readonly HttpRoute[] {
   const fallbackOrigin = new URL(publicUrl)
   return [jsonBodyRoute({
@@ -40,8 +42,9 @@ export function createRespondentResumeRoutes({ database, kernel, publicUrl, deli
     const { now } = kernel.requests.require()
     const token = createOpaqueToken()
     const digest = digestOpaqueToken(token)
+    const routeDigest = respondentResumeRouteDigest(token)
     const deliveryUnavailable = () => new WfError('plugin.unavailable', 'Resume email delivery is unavailable')
-    const { tenantId, message, notify } = await withRespondentSession(database, id, request.headers.get('authorization'), now, customDomain?.tenantId, async (tx, respondent) => {
+    const { tenantId, message, notify } = await withRespondentSession(database, id, request.headers.get('authorization'), now, customDomain?.tenantId, async (tx, respondent, _linkAtLimit, authority) => {
       const { enabled, emailLink } = respondent.form.schema.settings.saveAndResume
       if (!enabled || !emailLink) throw new WfError('validation.respondent_resume_disabled', 'Email continuation is disabled for this form')
       const { tenantId } = respondent.link
@@ -51,18 +54,25 @@ export function createRespondentResumeRoutes({ database, kernel, publicUrl, deli
       if (!delivery || !await delivery.ready()) throw deliveryUnavailable()
       await consumeRateLimit({ namespace: 'respondent-resume-mail-session', subject: id, limit: 3, windowMs: hourMs })
       await consumeRateLimit({ namespace: 'respondent-resume-mail-recipient', subject: email.toLowerCase(), limit: 3, windowMs: hourMs })
-      const origin = await resolveInstallationPublicUrl(tx, fallbackOrigin)
+      const origin = await resolveInstallationPublicUrl(authority, fallbackOrigin)
       const url = new URL('/r/' + token, origin).href
       await tx.query('UPDATE core.respondent_sessions SET resume_token_hash = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, id, digest])
+      if (tx !== authority) await writeRespondentResumeLocation(authority, { id, tenantId }, routeDigest)
       return { tenantId, notify: delivery.notify, message: { to: email, locale: respondent.session.locale, template: 'form-resume', data: { url } } }
-    }, { includeContacts: false })
+    }, { includeContacts: false, ...(content && { content }) })
     try {
       await notify.send(message)
     } catch {
-      await database.withTenant(tenantId, tx => tx.query(`
+      const clearFailedDelivery = async (tx: SqlExecutor, authority: SqlExecutor) => {
+        await tx.query(`
         UPDATE core.respondent_sessions SET resume_token_hash = NULL
         WHERE tenant_id = $1 AND id = $2 AND resume_token_hash = $3
-      `, [tenantId, id, digest]))
+        `, [tenantId, id, digest])
+        if (tx !== authority) await clearRespondentResumeLocation(authority, { id, tenantId }, routeDigest)
+      }
+      await database.withTenant(tenantId, authority => content
+        ? content.write(tenantId, authority, tx => clearFailedDelivery(tx, authority))
+        : clearFailedDelivery(authority, authority))
       throw deliveryUnavailable()
     }
     return new Response(null, { status: 204, headers: noStore })
@@ -77,17 +87,15 @@ export function createRespondentResumeRoutes({ database, kernel, publicUrl, deli
     },
   }, async ({ requestId }, { token }) => {
     const { now } = kernel.requests.require()
-    const digest = digestOpaqueToken(token)
-    const identity = await locateRespondentResume(database, digest, now)
-    if (!identity) return unavailableRespondentSession()
-    const { tenantId, formId, id } = identity
-    const [presentation, bundles] = await Promise.all([
-      respondentPresentation(database, tenantId, formId), kernel.listClientBundles(tenantId),
-    ])
-    const response = await withRespondentResume(database, identity, digest, now, async (tx, respondent) => {
+    const proof = await locateRespondentResume(database, token, now, content !== undefined)
+    if (!proof) return unavailableRespondentSession()
+    const { tenantId, id } = proof
+    const bundles = await kernel.listClientBundles(tenantId)
+    const response = await withRespondentResume(database, proof, now, async (tx, respondent, authority) => {
       const { enabled, emailLink } = respondent.form.schema.settings.saveAndResume
-      const draft = enabled && emailLink ? await readSavedRespondentDraft(tx, respondent, now, draftKeys) : undefined
+      const draft = enabled && emailLink ? await readSavedRespondentDraft(tx, respondent, now, draftKeys, authority) : undefined
       if (!draft) return unavailableRespondentSession()
+      const presentation = await readRespondentPresentation(tx, authority, tenantId, respondent.form.id)
       const plugins = lockedRuntimeBundles(bundles, respondent.form.pluginLock)
       const scripts = await readPublishedTenantScripts(tx, tenantId, respondent.scriptLock)
       const bootstrap = await createRespondentBootstrap(respondent, { ...presentation, requestId, plugins, kernel,
@@ -97,8 +105,12 @@ export function createRespondentResumeRoutes({ database, kernel, publicUrl, deli
         UPDATE core.respondent_sessions SET token_hash = $3, resume_token_hash = NULL, last_seen_at = GREATEST(last_seen_at, $4)
         WHERE tenant_id = $1 AND id = $2
       `, [tenantId, id, digestOpaqueToken(sessionToken), now])
+      if (tx !== authority) {
+        await authority.query('INSERT INTO core.respondent_session_locations (session_id, tenant_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [id, tenantId])
+        await clearRespondentResumeLocation(authority, proof, proof.routeDigest)
+      }
       return { sessionToken, bootstrap }
-    }, draftKeys && { contactKeys: draftKeys })
+    }, { ...(draftKeys && { contactKeys: draftKeys }), ...(content && { content }) })
     return jsonResponse(response, 200, noStore)
   })]
 }

@@ -13,24 +13,24 @@ import { verifiedFieldValues } from './verification-fields.js'
 
 export async function respondentPresentation(database: DatabasePools, tenantId: string, formId: string,
   content?: Pick<TenantContentReader, 'read'>) {
-  const load = async (tx: SqlExecutor, authority: SqlExecutor) => {
-    const [row] = await tx.query(`
-      SELECT t.settings, theme.id AS theme_id, theme.tokens, theme.custom_css
-      FROM core.forms f
-      JOIN core.tenants t ON t.id = f.tenant_id AND t.status = 'active'
-      LEFT JOIN core.themes theme ON theme.tenant_id = f.tenant_id AND theme.id = f.theme_id
-      WHERE f.tenant_id = $1 AND f.id = $2 AND f.deleted_at IS NULL
-    `, [tenantId, formId])
-    if (!row) throw new WfError('forms.not_found', 'The form was not found')
-    const images = typeof row.theme_id === 'string' ? await assignedThemeMedia(tx, tenantId, formId, { themeId: row.theme_id }) : []
-    const settings = tx === authority ? row.settings : (await authority.query(
-      'SELECT settings FROM core.tenants WHERE id = $1', [tenantId],
-    ))[0]?.settings
-    return { row, images, settings }
-  }
-  const { row, images, settings } = await database.withTenant(tenantId, authority => content
-    ? content.read(tenantId, authority, tx => load(tx, authority))
-    : load(authority, authority))
+  return database.withTenant(tenantId, authority => content
+    ? content.read(tenantId, authority, tx => readRespondentPresentation(tx, authority, tenantId, formId))
+    : readRespondentPresentation(authority, authority, tenantId, formId))
+}
+
+export async function readRespondentPresentation(tx: SqlExecutor, authority: SqlExecutor, tenantId: string, formId: string) {
+  const [row] = await tx.query(`
+    SELECT t.settings, theme.id AS theme_id, theme.tokens, theme.custom_css
+    FROM core.forms f
+    JOIN core.tenants t ON t.id = f.tenant_id AND t.status = 'active'
+    LEFT JOIN core.themes theme ON theme.tenant_id = f.tenant_id AND theme.id = f.theme_id
+    WHERE f.tenant_id = $1 AND f.id = $2 AND f.deleted_at IS NULL
+  `, [tenantId, formId])
+  if (!row) throw new WfError('forms.not_found', 'The form was not found')
+  const images = typeof row.theme_id === 'string' ? await assignedThemeMedia(tx, tenantId, formId, { themeId: row.theme_id }) : []
+  const settings = tx === authority ? row.settings : (await authority.query(
+    'SELECT settings FROM core.tenants WHERE id = $1', [tenantId],
+  ))[0]?.settings
   const { timezone, branding } = storedTenantSettings.parse(settings)
   const { primary, primaryContrast } = branding
   const tokens = row.tokens === null ? {} : v.record(v.json<unknown>()).parse(row.tokens)

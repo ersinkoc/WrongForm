@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
-import { digestOpaqueToken, opaqueTokenSchema, WfError } from '@wrongform/kernel'
-import type { DatabasePools, RequestContextStore } from '@wrongform/kernel'
+import { opaqueTokenSchema, WfError } from '@wrongform/kernel'
+import type { DatabasePools, RequestContextStore, TenantContentRouter } from '@wrongform/kernel'
 import { renderRuntimeResumeUnavailable } from '../../http/runtime-html.js'
 import type { RuntimeSpa } from '../../http/runtime-spa.js'
 import type { HttpRoute } from '../../http/route.js'
@@ -8,10 +8,11 @@ import { hasPublishedTenantScripts, readPublishedTenantScripts } from '../script
 import { locateRespondentResume, withRespondentResume } from './session-access.js'
 import { hasSavedRespondentDraft } from './session-draft-storage.js'
 
-export function createRuntimeResumeRoutes({ database, requests, runtime }: {
+export function createRuntimeResumeRoutes({ database, requests, runtime, content }: {
   readonly database: DatabasePools
   readonly requests: RequestContextStore
   readonly runtime?: RuntimeSpa
+  readonly content?: Pick<TenantContentRouter, 'write'>
 }): readonly HttpRoute[] {
   return [{
     path: '/r/{token}', method: 'get', operationId: 'openRespondentResumeLink', summary: 'Show the draft resume confirmation page',
@@ -25,17 +26,16 @@ export function createRuntimeResumeRoutes({ database, requests, runtime }: {
       const token = opaqueTokenSchema.safeParse(event.params.token)
       if (!token.success) return renderRuntimeResumeUnavailable(event, 404)
       const now = requests.require().now
-      const digest = digestOpaqueToken(token.data)
-      const identity = await locateRespondentResume(database, digest, now)
-      if (!identity) return renderRuntimeResumeUnavailable(event, 404)
+      const proof = await locateRespondentResume(database, token.data, now, content !== undefined)
+      if (!proof) return renderRuntimeResumeUnavailable(event, 404)
       try {
-        const prepared = await withRespondentResume(database, identity, digest, now, async (tx, respondent) => {
+        const prepared = await withRespondentResume(database, proof, now, async (tx, respondent) => {
           const { enabled, emailLink } = respondent.form.schema.settings.saveAndResume
           if (!enabled || !emailLink || !await hasSavedRespondentDraft(tx, respondent, now)) return
           const scripts = runtime && event.allowPublishedWasm
-            ? await readPublishedTenantScripts(tx, identity.tenantId, respondent.scriptLock) : undefined
+            ? await readPublishedTenantScripts(tx, proof.tenantId, respondent.scriptLock) : undefined
           return { respondent, hasScripts: scripts !== undefined && hasPublishedTenantScripts(scripts) }
-        }, { includeContacts: false })
+        }, { includeContacts: false, ...(content && { content }) })
         if (!prepared) return renderRuntimeResumeUnavailable(event, 404)
         if (!runtime) return renderRuntimeResumeUnavailable(event, 503)
         if (prepared.hasScripts) event.allowPublishedWasm?.()

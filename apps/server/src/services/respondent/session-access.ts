@@ -81,24 +81,52 @@ export async function withRespondentSession<Result>(database: DatabasePools, id:
   return withLocatedRespondentSession(database, proof, now, run, options)
 }
 
-const resumeIdentitySchema = v.strictObject({ id: respondentSessionIdSchema, tenantId: v.string(), formId: formIdSchema })
+const resumeIdentitySchema = v.strictObject({ id: respondentSessionIdSchema, tenantId: v.string() })
 type ResumeIdentity = v.infer<typeof resumeIdentitySchema>
+type ResumeProof = ResumeIdentity & { readonly digest: string; readonly routeDigest: string }
 
-export async function locateRespondentResume(database: DatabasePools, digest: string, now: Date): Promise<ResumeIdentity | undefined> {
-  const [identity] = await database.withPlatform('tenancy', tx => tx.query(`
-    SELECT s.id, s.tenant_id AS "tenantId", s.form_id AS "formId" FROM core.respondent_sessions s
+export function respondentResumeRouteDigest(token: string): string {
+  return digestOpaqueToken('wrongform.respondent.resume-route.v1:' + token)
+}
+
+export async function locateRespondentResume(database: DatabasePools, token: string, now: Date, routed = false): Promise<ResumeProof | undefined> {
+  const digest = digestOpaqueToken(token)
+  const routeDigest = respondentResumeRouteDigest(token)
+  const rows = await database.withPlatform('tenancy', tx => routed ? tx.query(`
+    SELECT location.session_id AS id, location.tenant_id AS "tenantId" FROM core.respondent_session_locations location
+    JOIN core.tenants t ON t.id = location.tenant_id AND t.status = 'active' AND t.db_target <> 'shared'
+    WHERE location.resume_route_digest = $3
+    UNION
+    SELECT s.id, s.tenant_id AS "tenantId" FROM core.respondent_sessions s
+    JOIN core.tenants t ON t.id = s.tenant_id AND t.status = 'active'
+    WHERE s.resume_token_hash = $1 AND (t.db_target <> 'shared' OR s.expires_at > $2)
+  `, [digest, now, routeDigest]) : tx.query(`
+    SELECT s.id, s.tenant_id AS "tenantId" FROM core.respondent_sessions s
     JOIN core.tenants t ON t.id = s.tenant_id AND t.status = 'active'
     WHERE s.resume_token_hash = $1 AND s.expires_at > $2
   `, [digest, now]))
-  return identity && resumeIdentitySchema.parse(identity)
+  const [identity] = rows
+  if (identity && rows.length === 1) return { ...resumeIdentitySchema.parse(identity), digest, routeDigest }
 }
 
-export function withRespondentResume<Result>(database: DatabasePools, identity: ResumeIdentity, digest: string, now: Date,
-  run: (tx: SqlExecutor, respondent: StoredRespondent) => Promise<Result>, options?: SessionOptions): Promise<Result> {
-  return withStoredRespondent(database, identity, { kind: 'resume', digest }, now, run, options)
+export function withRespondentResume<Result>(database: DatabasePools, proof: ResumeProof, now: Date,
+  run: (tx: SqlExecutor, respondent: StoredRespondent, authority: SqlExecutor) => Promise<Result>, options?: SessionOptions): Promise<Result> {
+  return withStoredRespondent(database, proof, { kind: 'resume', digest: proof.digest }, now,
+    (tx, respondent, _linkAtLimit, authority) => run(tx, respondent, authority), options)
 }
 
-function withStoredRespondent<Result>(database: DatabasePools, { id, tenantId }: Pick<ResumeIdentity, 'id' | 'tenantId'>,
+export async function writeRespondentResumeLocation(authority: SqlExecutor, { id, tenantId }: ResumeIdentity, routeDigest: string) {
+  await authority.query(`INSERT INTO core.respondent_session_locations (session_id, tenant_id, resume_route_digest)
+    VALUES ($1, $2, $3) ON CONFLICT (session_id) DO UPDATE SET resume_route_digest = EXCLUDED.resume_route_digest
+    WHERE core.respondent_session_locations.tenant_id = EXCLUDED.tenant_id`, [id, tenantId, routeDigest])
+}
+
+export async function clearRespondentResumeLocation(authority: SqlExecutor, { id, tenantId }: ResumeIdentity, routeDigest: string) {
+  await authority.query(`UPDATE core.respondent_session_locations SET resume_route_digest = NULL
+    WHERE tenant_id = $1 AND session_id = $2 AND resume_route_digest = $3`, [tenantId, id, routeDigest])
+}
+
+function withStoredRespondent<Result>(database: DatabasePools, { id, tenantId }: ResumeIdentity,
   proof: { readonly kind: 'session' | 'resume'; readonly digest: string }, now: Date,
   run: (tx: SqlExecutor, respondent: StoredRespondent, linkAtLimit: boolean, authority: SqlExecutor) => Promise<Result>,
   { allowReceiptReplay = false, includeContacts = true, contactKeys, content }: SessionOptions = {}): Promise<Result> {

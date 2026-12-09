@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { check, foreignKey, index, integer, primaryKey, text, unique } from 'drizzle-orm/pg-core'
+import { check, foreignKey, index, integer, primaryKey, text, unique, uniqueIndex } from 'drizzle-orm/pg-core'
 import { accessLinks } from './access-links.js'
 import { formVersions } from './builder.js'
 import { bytea, core, jsonObject, tenantPolicy, timestamptz } from './common.js'
@@ -8,9 +8,12 @@ import { tenants } from './identity.js'
 export const respondentSessionLocations = core.table('respondent_session_locations', {
   sessionId: text('session_id').primaryKey(),
   tenantId: text('tenant_id').notNull().references(() => tenants.id),
+  resumeRouteDigest: text('resume_route_digest'),
 }, table => [
   check('respondent_session_locations_session_id_check', sql`${table.sessionId} ~ '^rs_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('respondent_session_locations_resume_route_check', sql`${table.resumeRouteDigest} ~ '^[0-9a-f]{64}$'`),
   index('respondent_session_locations_tenant_idx').on(table.tenantId),
+  uniqueIndex('respondent_session_locations_resume_route_idx').on(table.resumeRouteDigest),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
 

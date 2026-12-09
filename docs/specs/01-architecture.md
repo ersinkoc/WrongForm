@@ -108,6 +108,8 @@ Yayımlanmış ziyaretçi bağlantısının kuruluşu birincilde belirlenir. Ba�
 
 Katılımcı yanıtı ve tekrar kaydı oturumun atandığı veritabanındaki aynı işlemde yazılır. Yerel form girdileri hedefte, eklenti ve anahtar yetkisi birincilde doğrulanır. Bkz. [ADR 1003](../adr/1003-commit-responses-on-the-assigned-database.md).
 
+Özel hedefin e-posta devam bağlantısı birincilde oturum adresine bağlı ve ayrı amaçlı bir özetle bulunur. Devam kanıtı ve tek kullanımlık değişim atanmış hedefe aittir. Bkz. [ADR 1005](../adr/1005-route-respondent-email-continuation.md).
+
 Birincil outbox dağıtıcısı platform ve kuruluş yönetimi olaylarını, ortak atamalarda içerik olaylarını alır. Özel veritabanı dağıtıcısı yalnız doğrulanmış sahibinin içerik olaylarını alır. Abonelik izinleri birincilden okunur. Dağıtım işaretleri ve kuyruk kayıtları ilgili veritabanındaki aynı işlemde yazılır. Bkz. [ADR 0996](../adr/0996-scope-outbox-dispatch-by-storage.md).
 
 Otomatik olay tekrarları ve bekleyen teslimat işleri aynı veritabanı sahipliğini uygular. Hedef dışındaki eski kuyruk işi etki oluşturmadan kapanır. Bir veritabanının platform iş görünümü yalnız o veritabanının sahip olduğu ölü teslimatları gösterir ve zamanlar. Bkz. [ADR 0997](../adr/0997-keep-event-retries-on-the-owning-database.md).

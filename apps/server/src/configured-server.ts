@@ -537,7 +537,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           createWorkflowTrackingRoute(database), ...createWorkflowActionRoutes(database, kernel, masterKey, invokeWorkflowStep),
           ...createRuntimeLinkRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }),
             ...(options.tenantContent && { content: options.tenantContent }) }),
-          ...createRuntimeResumeRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
+          ...createRuntimeResumeRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }),
+            ...(options.tenantContent && { content: options.tenantContent }) }),
           createRespondentStartRoute({ database, kernel, ...(proof && { proof }), ...(options.tenantContent && { content: options.tenantContent }) }), ...uploadRoutes,
           ...(proof ? [createRespondentProofRoute({ database, requests: kernel.requests, proof,
             ...(options.tenantContent && { content: options.tenantContent }) })] : []),
@@ -562,6 +563,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             ...(options.tenantContent && { content: options.tenantContent }) }),
           ...createRespondentEditRoutes(database, kernel, runtime || undefined, invokeWorkflowStep, responseValues),
           ...createRespondentResumeRoutes({ database, kernel, publicUrl: config.publicUrl, draftKeys: responseKeys,
+            ...(options.tenantContent && { content: options.tenantContent }),
             ...(platformNotify && { delivery: { notify: platformNotify, ready: platformNotificationsAvailable } }) }),
           ...createRespondentVerificationRoutes({ database, requests: kernel.requests, secretKeys, masterKey, contactKeys: responseKeys, delivery: {
             ...(platformNotify && { email: { notify: platformNotify, ready: platformNotificationsAvailable } }),

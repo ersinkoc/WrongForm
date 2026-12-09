@@ -1978,6 +1978,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış hedefin sabit sürümü ve verileri kullanılır. Eklenti durumu ile kuruluş ayarları birincilden okunur. Yanlış oturum reddedilir. Aynı kurulumda ortak kuruluş önceki sözleşmeyle çalışır.
 - İki veritabanlı HTTP provasında hedefe özel veri kümesi etiketi, eklenti seçeneği ve uzak doğrulama sonucu döndü. Yanlış katılımcı kanıtı reddedildi. Birincildeki eklenti devre dışı bırakılınca üç uç `503` döndürdü. Altı ortak PostgreSQL sınaması ve `pnpm verify --maxWorkers=2` ile 2.896 test geçti.
 
+### P7-T13ah — E-postayla devamı atanan oturumda tamamla
+- [x] Durum
+- Bağımlılık: P7-T13ae, P7-T13af
+- Referans: §2.7, `03 §12`, Faz 3 §2.2, ADR 0320, ADR 1005
+- Dosyalar: katılımcı devam ve HTML uçları, oturum adresi migration'ı, PostgreSQL HTTP sınaması
+- Kabul kriterleri: Hedef taslağı özgün yayında açılır. Önizleme kanıtı tüketmez. İki onaydan yalnız biri döner, önceki oturum kanıtı bırakılır ve tekrar kullanılamaz. Eski kaynak bağlantısı hedefte aynen doğrulanır. Teslim hatası yalnız eşleşen yeni kanıtı kaldırır. Ortak kuruluşun URL biçimi ve sözleşmesi devam eder.
+- İki veritabanlı HTTP provasında ikinci onay reddedildi, ilk onay şifreli taslağı özgün yayında açtı ve hedefteki oturum kanıtını yeniledi. Taşınmış eski bağlantı, önceki kaynak kaydına yazmadan çalıştı. Teslim hatasından sonra kanıt reddedildi. Altı ortak PostgreSQL sınaması ve `pnpm verify --maxWorkers=2` ile 2.896 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

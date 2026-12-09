@@ -919,3 +919,5 @@ Kuruluşun özel atamasında outbox sahipliği işlem türüne göre belirlenir.
 `event_deliveries` zamanlama, okuma ve tekrar işleme sırasında aynı olay ve kuruluş sahipliğini uygulamaya devam eder. İş zarfı, kilitlenen teslimatın olay türü ve kimliği ile kuruluş kimliğini karşılamalıdır. Taşınan olayın önceki hedefindeki kayıtlar ve tekrar durumu korunur. Bkz. [ADR 0997](../adr/0997-keep-event-retries-on-the-owning-database.md).
 
 Birincildeki `core.respondent_session_locations (session_id PK, tenant_id NOT NULL)` kuruluş yalıtımına tabidir. Yalnız özel veritabanında açılan katılımcı oturumunun adresini tutar. Kanıt özeti, sona erme zamanı ve form verisi hedefin `respondent_sessions` tablosunda kalır. Bkz. [ADR 1002](../adr/1002-route-respondent-session-start-and-reopen.md).
+
+Özel hedefte e-posta bağlantısı oluşturulunca bu adres satırında yalnız yönlendirme amacına ayrılmış `resume_route_digest` bulunur. Katılımcı oturumunun kabul ettiği kanıt özeti ve süresi hedefte kalır. Bkz. [ADR 1005](../adr/1005-route-respondent-email-continuation.md).
