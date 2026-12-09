@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { appendAudit, newId, WfError } from '@wrongform/kernel'
-import type { SqlExecutor, SqlRow, TenantContentRouter } from '@wrongform/kernel'
+import type { OutboxTransaction, SqlExecutor, SqlRow, TenantContentRouter } from '@wrongform/kernel'
 import { createLegalHold, legalHoldDetail, legalHoldId, legalHoldPage, legalHoldStatus, legalHoldSummary } from '../../api/schemas/legal-holds.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
@@ -8,7 +8,7 @@ import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { checkRevision, etagHeader, ifMatch, recordTag } from '../tenancy/record-revision.js'
 import { tenantManagement } from '../tenancy/tenant-management.js'
-import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
+import type { ManagementScope, TenantManagementKernel } from '../tenancy/tenant-management.js'
 
 const collection = 'tenant-legal-holds'
 const path = '/api/v1/tenant/legal-holds'
@@ -36,9 +36,17 @@ async function currentHold(tx: SqlExecutor, tenantId: string, id: string) {
   return { hold: summary(fields), reason }
 }
 
+async function auditHold(tx: OutboxTransaction, authority: SqlExecutor, { tenantId, actor }: ManagementScope,
+  action: 'legal_hold.created' | 'legal_hold.released', id: string, data: Pick<Hold, 'subjectId' | 'subjectType'>) {
+  const subject = { type: 'legal_hold', id }
+  const event = tx === authority ? undefined : await tx.emit(action, data, { subject })
+  await appendAudit(authority, { tenantId, actor: { type: actor.kind, id: actor.id }, action, subject, data,
+    ...(event && { occurredAt: event.occurredAt, sourceEventId: event.id }) })
+}
+
 export function createLegalHoldManagementRoutes(kernel: TenantManagementKernel,
-  content?: Pick<TenantContentRouter, 'read'>): readonly HttpRoute[] {
-  const { read, mutate } = tenantManagement(kernel, 'gdpr:manage', 'session', content && { read: content.read })
+  content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
+  const { read, mutate } = tenantManagement(kernel, 'gdpr:manage', 'session', content)
   return [{
     path, method: 'get', operationId: 'listTenantLegalHolds', summary: 'List organization legal holds',
     authentication: 'required', parameters: [...paging, { name: 'status', in: 'query', required: false, schema: legalHoldStatus }],
@@ -59,12 +67,18 @@ export function createLegalHoldManagementRoutes(kernel: TenantManagementKernel,
     authentication: 'required', parameters: [idempotencyKey], body: createLegalHold, maxBodyBytes: 26 * 1_024,
     responses: { 201: summaryResponse },
   }, async ({ request }, { subjectType, subjectId, reason }) => {
-    const body = await mutate((tx, { tenantId, actor }) => replayCreation(
-      tx, { tenantId, actorId: actor.id, operation: 'legal_hold.create' }, request.headers.get('idempotency-key'),
+    const body = await mutate((tx, scope, _, authority) => replayCreation(
+      tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'legal_hold.create' }, request.headers.get('idempotency-key'),
       [subjectType, subjectId, reason], legalHoldSummary, async () => {
+        const { tenantId, actor } = scope
         const id = newId('lhd')
         let created: SqlRow | undefined
         try {
+          if (subjectType === 'submission') {
+            // A response hold also prevents its form from being archived.
+            await tx.query(`SELECT f.id FROM core.forms f JOIN core.submissions s
+              ON s.tenant_id = f.tenant_id AND s.form_id = f.id WHERE s.tenant_id = $1 AND s.id = $2 FOR KEY SHARE OF f`, [tenantId, subjectId])
+          }
           [created] = await tx.query(`
             INSERT INTO core.legal_holds (id,tenant_id,subject_type,subject_id,created_by,reason) VALUES ($1,$2,$3,$4,$5,$6)
             ON CONFLICT (tenant_id, subject_type, subject_id) WHERE released_at IS NULL DO NOTHING RETURNING ${columns}
@@ -76,10 +90,7 @@ export function createLegalHoldManagementRoutes(kernel: TenantManagementKernel,
           throw error
         }
         if (!created) throw new WfError('conflict.legal_hold_active', 'An active hold already covers this subject')
-        await appendAudit(tx, {
-          tenantId, actor: { type: actor.kind, id: actor.id }, action: 'legal_hold.created',
-          subject: { type: 'legal_hold', id }, data: { subjectType, subjectId },
-        })
+        await auditHold(tx, authority, scope, 'legal_hold.created', id, { subjectType, subjectId })
         return summary(created)
       },
     ))
@@ -98,7 +109,8 @@ export function createLegalHoldManagementRoutes(kernel: TenantManagementKernel,
     authentication: 'required', parameters: [holdParam, ifMatch], responses: { 200: summaryResponse },
     async handler({ request, params }) {
       const id = legalHoldId.parse(params.id)
-      const saved = await mutate(async (tx, { tenantId, actor }) => {
+      const saved = await mutate(async (tx, scope, _, authority) => {
+        const { tenantId, actor } = scope
         const { hold } = await currentHold(tx, tenantId, id)
         checkRevision(request, holdHeaders(hold).ETag)
         if (hold.releasedAt !== null) return hold
@@ -107,10 +119,7 @@ export function createLegalHoldManagementRoutes(kernel: TenantManagementKernel,
           WHERE tenant_id = $1 AND id = $2 AND released_at IS NULL RETURNING ${columns}
         `, [tenantId, id, actor.id])
         if (!released) throw new WfError('conflict.stale', 'The organization legal hold changed')
-        await appendAudit(tx, {
-          tenantId, actor: { type: actor.kind, id: actor.id }, action: 'legal_hold.released',
-          subject: { type: 'legal_hold', id }, data: { subjectType: hold.subjectType, subjectId: hold.subjectId },
-        })
+        await auditHold(tx, authority, scope, 'legal_hold.released', id, { subjectType: hold.subjectType, subjectId: hold.subjectId })
         return summary(released)
       })
       return jsonResponse(saved, 200, holdHeaders(saved))

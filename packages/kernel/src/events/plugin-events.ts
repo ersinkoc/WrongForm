@@ -4,7 +4,7 @@ import type { RequestContextStore } from '../context/request-context.js'
 import { appendAudit } from '../db/audit.js'
 import type { DatabasePools } from '../db/pools.js'
 import { WfError } from '../errors.js'
-import { EventCatalog } from './catalog.js'
+import { EventCatalog, legalHoldEventData } from './catalog.js'
 import { EventConsumers } from './consumers.js'
 import type { EventConsumerOwner } from './consumers.js'
 import { LocalEventNotifications } from './local.js'
@@ -33,7 +33,8 @@ export class PluginEvents {
   captureAudit(owner: EventConsumerOwner): void {
     this.consumers.registerCoreExtension(owner, 'audit-core-events', (event, { transaction, auditTransaction }) => appendAudit(auditTransaction ?? transaction, {
       tenantId: event.tenantId, occurredAt: event.occurredAt, actor: event.actor, action: event.type,
-      subject: event.subject, sourceEventId: event.id, data: {},
+      subject: event.subject, sourceEventId: event.id,
+      data: event.type === 'legal_hold.created' || event.type === 'legal_hold.released' ? legalHoldEventData.parse(event.data) : {},
     }), type => this.catalog.isCoreEvent(type))
   }
 

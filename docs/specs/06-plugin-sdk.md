@@ -401,12 +401,13 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `core.gdpr.export_requested` | gdpr_request | `{}` (özel çıktı kuyruğu) | 3 |
 | `core.gdpr.erase_requested` | gdpr_request | `{}` (onaylanan anonimleştirme kuyruğu) | 3 |
 | `gdpr.request.completed` | gdpr_request | `{ kind }` | 3 |
+| `legal_hold.created` / `legal_hold.released` | legal_hold | `{ subjectType, subjectId }` (atanmış hedefin denetim olayları) | 7 |
 
 `member.removed`, üyelikle birlikte kaldırılan doğrudan workspace grant'lerini ve iptal edilen tenant API anahtarlarını da temsil eder.
 
 Çekirdek bildirim tüketicisi `member.invited` olayından davet teslimini başlatır. Tüketici çekirdek tarafından kaydedilir ve eklenti etkinliğine bağlanmaz. Eklentilerin abonelik yetkileri normal şekilde denetlenir. Olay, bildirim kuyruğu ve audit yükleri e-posta adresi veya davet bağlantısı taşımaz.
 
-`ctx.audit.captureCoreEvents()` setup sırasında çekirdek kataloğu için kalıcı denetim tüketicisi kaydeder. Tenant eklenti etkinliğinden bağımsız çalışır ve eklentinin kendi tanımladığı olayları almaz. Kernel yalnız zarf üstverisini yazar. Cephe eklentiye olay yükü, SQL veya ayrı yazım yetkisi açmaz.
+`ctx.audit.captureCoreEvents()` setup sırasında çekirdek kataloğu için kalıcı denetim tüketicisi kaydeder. Tenant eklenti etkinliğinden bağımsız çalışır ve eklentinin kendi tanımladığı olayları almaz. Kernel zarf üstverisini yazar. Saklama kilidi değişikliklerinde şemayla doğrulanmış hedef türü ve kimliği de denetime eklenir. Cephe eklentiye olay yükü, SQL veya ayrı yazım yetkisi açmaz.
 
 `submission.created` payload'ı değerleri içerir; `sensitive` alanlar Faz 7'den itibaren payload'da `"[encrypted]"` olarak yer alır. `submission.beforeSave` kancasının `submission.values` alanı da aynı güvenli projeksiyonu kullanır. Kanca açık alanları, koruma işaretlerini ve tekrar sırasını görür.
 

@@ -40,6 +40,7 @@ const workspace = v.strictObject({ workspaceId: nonEmpty })
 const form = v.strictObject({ title: nonEmpty, workspaceId: nonEmpty })
 const accessLink = v.strictObject({ formId: nonEmpty, kind: v.enum(['public', 'single_use', 'personal', 'expiring']) })
 const file = v.strictObject({ ownerType: nonEmpty, ownerId: nonEmpty, mime: nonEmpty, size: v.number().int().min(0) })
+export const legalHoldEventData = v.strictObject({ subjectType: v.enum(['form', 'submission']), subjectId: nonEmpty })
 const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'tenant.created': tenant,
   'tenant.updated': tenant,
@@ -128,6 +129,8 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'core.gdpr.export_requested': v.strictObject({}),
   'core.gdpr.erase_requested': v.strictObject({}),
   'gdpr.request.completed': v.strictObject({ kind: v.enum(['export', 'erase']) }),
+  'legal_hold.created': legalHoldEventData,
+  'legal_hold.released': legalHoldEventData,
   'core.ai_digitize_requested': v.strictObject({}),
   'core.export_requested': v.strictObject({}),
   'export.schedule_created': v.strictObject({ enabled: v.boolean() }),
