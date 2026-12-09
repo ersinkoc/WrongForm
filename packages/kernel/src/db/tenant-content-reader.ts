@@ -1,5 +1,8 @@
+import { v } from '@oxog/vld'
+import type { WorkflowNotifications } from '@wrongform/schema'
 import type { WrongformConfig } from '../config/schema.js'
 import { WfError } from '../errors.js'
+import { newId } from '../ids.js'
 import type { DatabaseDriver, DatabasePools, SqlExecutor } from './pools.js'
 import { dedicatedPrefix, openDedicatedDatabaseTarget, requireDedicatedDatabaseOwner, requireDedicatedDatabaseOwnerTable } from './routing.js'
 import { tenantIdSchema } from './tenant.js'
@@ -9,9 +12,15 @@ export interface TenantContentReader {
   close(): Promise<void>
 }
 
+type WorkflowNoticeWrite = Pick<WorkflowNotifications['items'][number], 'kind' | 'target'> & {
+  readonly source: string
+  readonly occurredAt: string
+}
+
 export interface TenantContentRouter extends TenantContentReader {
   write<Value>(tenantId: string, authority: SqlExecutor, run: (sql: SqlExecutor) => Promise<Value>): Promise<Value>
   referenceFileKey(tenantId: string, authority: SqlExecutor, version: number): Promise<void>
+  writeAssignedWorkflowNotice(tenantId: string, authority: SqlExecutor, notice: WorkflowNoticeWrite, userIds: readonly string[]): Promise<void>
   writeBuilderThread<Value>(tenantId: string, authority: SqlExecutor, userId: string, run: (sql: SqlExecutor) => Promise<Value>): Promise<Value>
 }
 
@@ -102,6 +111,40 @@ export function createTenantContentReader(primary: DatabasePools, targets: Wrong
         if (running || error instanceof WfError && error.code === 'db.tenant_target_unavailable') throw error
         throw unavailable(error)
       }
+    },
+    async writeAssignedWorkflowNotice(tenantId, authority, notice, userIds) {
+      if (userIds.length === 0) return
+      if (closed) throw unavailable()
+      const [tenant] = await authority.query(`SELECT db_target FROM core.tenants
+        WHERE id = $1 AND status = 'active' FOR SHARE`, [tenantIdSchema.parse(tenantId)])
+      if (typeof tenant?.db_target !== 'string' || !tenant.db_target.startsWith(dedicatedPrefix)) throw unavailable()
+      const recipients = await authority.query(`SELECT user_id FROM core.tenant_member_directory
+        WHERE tenant_id = $1 AND user_id = ANY($2::text[]) AND status = 'active' AND user_active AND workflow_in_app`, [tenantId, userIds])
+      const ids = recipients.map(row => v.string().parse(row.user_id))
+      if (ids.length === 0) return
+      const reference = tenant.db_target.slice(dedicatedPrefix.length)
+      try {
+        const dedicated = await pool(reference)
+        await dedicated.withPlatform('tenancy', async sql => {
+          await requireDedicatedDatabaseOwnerTable(sql)
+          await requireDedicatedDatabaseOwner(sql, tenantId, reference, { lock: true })
+          const [active] = await sql.query("SELECT id FROM core.tenants WHERE id = $1 AND status = 'active' FOR SHARE", [tenantId])
+          if (!active) throw unavailable()
+          await sql.query(`INSERT INTO core.tenant_user_references (tenant_id, user_id)
+            SELECT $1, user_id FROM unnest($2::text[]) AS recipient(user_id) ON CONFLICT DO NOTHING`, [tenantId, ids])
+          await sql.query("SELECT set_config('app.assigned_workflow_notices', $1, true)", [tenantId])
+          await sql.query(`INSERT INTO core.notifications (id, tenant_id, user_id, kind, source_event_id, data, created_at)
+            SELECT recipient.id, $1, recipient.user_id, $2, $3, $4::jsonb, $5::timestamptz
+            FROM unnest($6::text[], $7::text[]) AS recipient(id, user_id)
+            ON CONFLICT (tenant_id, user_id, source_event_id) DO NOTHING`,
+          [tenantId, notice.kind, notice.source, notice.target, notice.occurredAt, ids.map(() => newId('ntf')), ids])
+        })
+      } catch (error) {
+        if (error instanceof WfError && error.code === 'db.tenant_target_unavailable') throw error
+        throw unavailable(error)
+      }
+      await authority.query(`SELECT pg_catalog.pg_notify('wf_notifications', $1 || ':' || recipient.user_id)
+        FROM unnest($2::text[]) AS recipient(user_id)`, [tenantId, ids])
     },
     async referenceFileKey(tenantId, authority, version) {
       if (closed) throw unavailable()

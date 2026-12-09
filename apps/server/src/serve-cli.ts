@@ -85,7 +85,7 @@ async function start(infrastructure: CliInfrastructure, installationUrl: string,
     signal.throwIfAborted()
     await verifyDatabaseTarget(installationPool, database)
     signal.throwIfAborted()
-    if (http) tenantContent = createTenantContentReader(database, config.databaseTargets, infrastructure.driver)
+    if (http || config.databaseTargets) tenantContent = createTenantContentReader(database, config.databaseTargets, infrastructure.driver)
     subscribe = infrastructure.subscribe(platformUrl)
     queue = infrastructure.queue(platformUrl, () => logWriter.error({}, 'WrongForm PostgreSQL queue error'))
   } catch (error) {

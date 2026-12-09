@@ -2744,6 +2744,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Yalnız etkin alıcı güncel hedefteki erişilebilir bildirimleri listeler ve okundu olarak işaretler. Birincilde arşivlenen çalışma alanı listede görünmez. Kayıt değişikliği kaynak kopyaya dokunmaz ve birincilde yenileme sinyali oluşturur.
 - Ortak iş akışı, bildirim listesi ve birincil okundu sinyali ayrı PostgreSQL kurulumlarında doğrulandı.
 
+### P7-T13dy — Atanmış görev ve çalıştırma bildirimlerini üret
+- [x] Durum
+- Bağımlılık: P7-T13u, P7-T13dx, P6-T07
+- Referans: §2.7, Faz 6 §2.9, ADR 1101 ve ADR 1102
+- Dosyalar: iş akışı bildirimi, hedef alıcı yazarı, çekirdek migration, yapılandırılmış işçi ve PostgreSQL provası
+- Kabul kriterleri: Atanmış işçinin üye ataması, hatırlatması, eskalasyonu ve hata bildirimi doğru yanıta ve birincilde izinli alıcıya bağlanır. Tercih kapalıysa yazılmaz. Tekrar aynı bildirimi çoğaltmaz. Hedefte kullanıcı hesabı oluşturulmaz ve birincilde yalnız yenileme sinyali yayımlanır.
+- Atanmış ve ortak PostgreSQL provaları geçti. Genel doğrulamada 2.913 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

@@ -260,7 +260,8 @@ export interface ConfiguredServerOptions {
 const readinessTenant = 'tnt_00000000000000000000000000'
 const assignedConsumerIds: readonly string[] = [
   'audit.audit-core-events', 'core.queue-workflow-advance', 'core.queue-workflow-step', 'core.queue-workflow-timer',
-  'core.workflow-created', 'core.workflow-status', 'core.queue-team-notifications', 'core.send-team-notification',
+  'core.workflow-created', 'core.workflow-status', 'core.notify-task-assigned', 'core.notify-task-reminded',
+  'core.notify-task-reassigned', 'core.notify-run-failed', 'core.queue-team-notifications', 'core.send-team-notification',
   'core.queue-submission-document-analysis', 'core.queue-clean-submission-document-analysis',
   'core.send-submission-receipt', 'core.send-submission-receipt-pdf', 'core.send-submission-correction', 'core.send-workflow-approval', 'core.send-workflow-respondent-status', 'core.scan-file',
   'core.plan-webhook-deliveries', 'core.plan-webhook-owner-notices', 'core.send-webhook-owner-notice', 'core.request-document',
@@ -424,7 +425,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     registerWorkflowDigestDelivery({ consumers, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
     registerWorkflowCoreTriggers(consumers, kernel.registries)
     registerWorkflowWebhookDelivery({ database, kernel, consumers })
-    registerWorkflowNotifications(consumers, true)
+    registerWorkflowNotifications(consumers, true, options.tenantContent)
     registerWorkflowClassificationRequests(consumers, queue)
     registerWorkflowWorkRequests(consumers, queue)
     registerResponseExportRequests(consumers, queue)

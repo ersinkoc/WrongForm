@@ -249,6 +249,7 @@ const coreFiles = [
   '0181_assigned_privacy_erasure.sql',
   '0182_workflow_action_locations.sql',
   '0183_assigned_builder_thread_references.sql',
+  '0184_assigned_workflow_notice_references.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

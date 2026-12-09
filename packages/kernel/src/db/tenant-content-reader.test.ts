@@ -180,3 +180,47 @@ test('closes the newly opened runtime pool if releasing the installation connect
   await router.close()
   expect(close).toHaveBeenCalledOnce()
 })
+
+test('writes assigned workflow notices only for primary members with the inbox channel enabled', async () => {
+  const { database, platform, sql } = fixture()
+  const router = createTenantContentReader(database, undefined, driver)
+  const member = 'usr_00000000000000000000000000'
+  const muted = 'usr_00000000000000000000000001'
+  const notice = { kind: 'task_assigned', target: { taskId: 'wft', submissionId: 'sub', formId: 'frm' },
+    source: 'evt', occurredAt: '2026-12-09T08:30:00Z' } as const
+  const primary = { query: vi.fn<SqlExecutor['query']>(async statement => {
+    if (statement.includes('core.tenant_member_directory')) return [{ user_id: member }]
+    return [{ db_target: 'dedicated:tenant-a' }]
+  }) }
+  await router.writeAssignedWorkflowNotice(tenant, primary, notice, [])
+  expect(primary.query).not.toHaveBeenCalled()
+  await router.writeAssignedWorkflowNotice(tenant, primary, notice, [member, muted])
+  expect(primary.query).toHaveBeenCalledWith(expect.stringContaining('AND workflow_in_app'), [tenant, [member, muted]])
+  expect(platform.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO core.tenant_user_references'), [tenant, [member]])
+  expect(platform.query).toHaveBeenCalledWith(expect.stringContaining('app.assigned_workflow_notices'), [tenant])
+  expect(platform.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO core.notifications'),
+    [tenant, notice.kind, notice.source, notice.target, notice.occurredAt, [expect.stringMatching(/^ntf_/u)], [member]])
+  expect(primary.query).toHaveBeenCalledWith(expect.stringContaining('wf_notifications'), [tenant, [member]])
+  expect(sql.query).not.toHaveBeenCalled()
+  await router.close()
+  await expect(router.writeAssignedWorkflowNotice(tenant, primary, notice, [member]))
+    .rejects.toMatchObject({ code: 'db.tenant_target_unavailable' })
+})
+
+test('declines shared placement or a suspended target and skips an empty opted-in recipient set', async () => {
+  const { database, platform } = fixture(tenant, 'suspended')
+  const router = createTenantContentReader(database, undefined, driver)
+  const member = 'usr_00000000000000000000000000'
+  const notice = { kind: 'task_assigned', target: { taskId: 'wft', submissionId: 'sub', formId: 'frm' },
+    source: 'evt', occurredAt: '2026-12-09T08:30:00Z' } as const
+  await expect(router.writeAssignedWorkflowNotice(tenant, authority('shared'), notice, [member]))
+    .rejects.toMatchObject({ code: 'db.tenant_target_unavailable' })
+  const primary = (eligible: boolean) => ({ query: vi.fn<SqlExecutor['query']>(async statement =>
+    statement.includes('core.tenant_member_directory') ? (eligible ? [{ user_id: member }] : []) : [{ db_target: 'dedicated:tenant-a' }]) })
+  await expect(router.writeAssignedWorkflowNotice(tenant, primary(false), notice, [member])).resolves.toBeUndefined()
+  expect(platform.query).not.toHaveBeenCalled()
+  await expect(router.writeAssignedWorkflowNotice(tenant, primary(true), notice, [member]))
+    .rejects.toMatchObject({ code: 'db.tenant_target_unavailable' })
+  expect(platform.query).not.toHaveBeenCalledWith(expect.stringContaining('INSERT INTO core.notifications'), expect.anything())
+  await router.close()
+})

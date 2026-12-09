@@ -1673,7 +1673,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
               databaseTargets: { ...targets, 'wrong-owner': targetConfig },
               storage: { default: 'local', localRoot: storageRoot }, masterKey: randomBytes(32).toString('base64'), plugins: [storagePlugin],
               maintenance: { pruneDraftHistory: true, pruneRespondentRecords: true, pruneOrphanUploads: true } },
-            directory: runtimeDirectory, database: primary, installationPool: source, queue: primaryQueue,
+            directory: runtimeDirectory, database: primary, installationPool: source, queue: primaryQueue, tenantContent: reader,
             corePackages: new Map([[storagePlugin.id, storagePlugin.package]]),
             subscribe: postgresOutboxSubscriber(platform.href), closeInfrastructure: () => primaryQueue.close(),
             assignedQueues: { driver: postgresDriver, subscribe: postgresOutboxSubscriber, queue(url) {
@@ -1690,12 +1690,83 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
             } },
           })
           try {
-            await expect.poll(async () => ({
-              stages: [...workerStages], opened, tasks: await workflowTasks(target, queued),
-              dispatched: (await target.query('SELECT dispatched_at IS NOT NULL AS ready FROM core.outbox WHERE tenant_id = $1 AND id = $2',
-                [tenant, workflowEvent.id]))[0]?.ready,
-              jobs: await target.query("SELECT name,state::text FROM pgboss.job WHERE data #>> '{event,id}' = $1 OR data->>'eventId' = $1 ORDER BY name", [workflowEvent.id]),
-            }), { timeout: 12_000 }).toMatchObject({ dispatched: true, tasks: [{ kind: 'user', assignee: teammate, status: 'open' }] })
+            await source.query("UPDATE core.roles SET permissions = array_append(permissions, 'workflows:manage') WHERE tenant_id = $1 AND id = $2", [tenant, role])
+            try {
+              await expect.poll(async () => ({
+                stages: [...workerStages], opened, tasks: await workflowTasks(target, queued),
+                dispatched: (await target.query('SELECT dispatched_at IS NOT NULL AS ready FROM core.outbox WHERE tenant_id = $1 AND id = $2',
+                  [tenant, workflowEvent.id]))[0]?.ready,
+                jobs: await target.query("SELECT name,state::text FROM pgboss.job WHERE data #>> '{event,id}' = $1 OR data->>'eventId' = $1 ORDER BY name", [workflowEvent.id]),
+              }), { timeout: 12_000 }).toMatchObject({ dispatched: true, tasks: [{ kind: 'user', assignee: teammate, status: 'open' }] })
+              const noticesForRun = (db: DatabasePool, runId: string) => db.query(`
+                SELECT n.user_id AS recipient, n.kind, n.data ->> 'submissionId' AS response
+                FROM core.notifications n JOIN core.workflow_tasks task
+                  ON task.tenant_id = n.tenant_id AND task.id = n.data ->> 'taskId'
+                WHERE n.tenant_id = $1 AND task.run_id = $2 ORDER BY n.kind`, [tenant, runId])
+              await expect.poll(() => noticesForRun(target, queued), { timeout: 10_000 }).toEqual([
+                { recipient: teammate, kind: 'task_assigned', response: receipt.submissionId },
+              ])
+              expect(await source.query(`SELECT n.id FROM core.notifications n
+                JOIN core.outbox event ON event.tenant_id = n.tenant_id AND event.id = n.source_event_id
+                WHERE n.tenant_id = $1 AND event.payload #>> '{data,runId}' = $2`, [tenant, queued])).toEqual([])
+              expect(await target.query('SELECT id FROM core.users WHERE id = $1', [teammate])).toEqual([])
+              const [newTask] = await target.query("SELECT id FROM core.workflow_tasks WHERE tenant_id = $1 AND run_id = $2", [tenant, queued])
+              const noticeTask = v.string().parse(newTask?.id)
+              const remind = async () => primary.withTenant(tenant, authority => reader.write(tenant, authority, async tx => {
+                const outbox = automaticOutbox.bind(tx, { tenantId: tenant, actor: { kind: 'system' }, requestId: 'target-member-notice', now: new Date() })
+                const event = await outbox.emit('workflow.task.reminded', { runId: queued, stepId: 'st_review', dueAt: new Date().toISOString() },
+                  { subject: { type: 'workflow_task', id: noticeTask } })
+                return event.id
+              }))
+              const consumedNotice = (eventId: string) => target.query(`SELECT status FROM core.event_deliveries
+                WHERE tenant_id = $1 AND event_id = $2 AND consumer = 'core.notify-task-reminded'`, [tenant, eventId])
+              const refreshSignals: string[] = []
+              const unsubscribeNotices = await postgresRealtimeSubscriber(platform.href).notifications(payload => refreshSignals.push(payload), () => {})
+              try {
+                const reminder = await remind()
+                await expect.poll(() => consumedNotice(reminder), { timeout: 10_000 }).toEqual([{ status: 'finished' }])
+                await expect.poll(() => refreshSignals).toContain(tenant + ':' + teammate)
+                await source.query("UPDATE core.users SET preferences = jsonb_build_object('workflowInApp', false) WHERE id = $1", [teammate])
+                try {
+                  const silent = await remind()
+                  await expect.poll(() => consumedNotice(silent), { timeout: 10_000 }).toEqual([{ status: 'finished' }])
+                  expect(await target.query('SELECT id FROM core.notifications WHERE tenant_id = $1 AND source_event_id = $2', [tenant, silent])).toEqual([])
+                } finally {
+                  await source.query("UPDATE core.users SET preferences = preferences - 'workflowInApp' WHERE id = $1", [teammate])
+                }
+                expect(await noticesForRun(target, queued)).toEqual([
+                  { recipient: teammate, kind: 'task_assigned', response: receipt.submissionId },
+                  { recipient: teammate, kind: 'task_reminded', response: receipt.submissionId },
+                ])
+              } finally { await unsubscribeNotices() }
+              const extraNoticeEvents = await primary.withTenant(tenant, authority => reader.write(tenant, authority, async tx => {
+                const outbox = automaticOutbox.bind(tx, { tenantId: tenant, actor: { kind: 'system' }, requestId: 'target-escalation-notice', now: new Date() })
+                const failedNoticeRun = newId('wfr')
+                await tx.query(`INSERT INTO core.workflow_runs (id,tenant_id,workflow_id,workflow_version,submission_id,trigger_key,status,state)
+                  VALUES ($1,$2,$3,1,$4,'assigned-failed-notice','failed','{}')`, [failedNoticeRun, tenant, taskWorkflow, receipt.submissionId])
+                return [
+                  await outbox.emit('workflow.task.created', { runId: queued, stepId: 'st_review', reason: 'escalation' },
+                    { subject: { type: 'workflow_task', id: noticeTask } }),
+                  await outbox.emit('workflow.run.failed', { submissionId: receipt.submissionId, outcome: 'workflow.step_failed' },
+                    { subject: { type: 'workflow_run', id: failedNoticeRun } }),
+                ]
+              }))
+              const extraNotices = (db: DatabasePool) => db.query(`SELECT kind, user_id AS recipient FROM core.notifications
+                WHERE tenant_id = $1 AND source_event_id = ANY($2::text[]) ORDER BY kind`, [tenant, extraNoticeEvents.map(event => event.id)])
+              await expect.poll(() => extraNotices(target), { timeout: 10_000 }).toEqual([
+                { kind: 'run_failed', recipient: actor }, { kind: 'task_escalated', recipient: teammate },
+              ])
+              expect(await extraNotices(source)).toEqual([])
+              await withDedicatedDatabaseTarget(primary, workflowReference, targets, postgresDriver, async (_installation, database) => {
+                await expect(database.withTenant(tenant, async tx => {
+                  await tx.query("SELECT set_config('app.assigned_workflow_notices', $1, true)", [tenant])
+                  await tx.query(`INSERT INTO core.notifications (id,tenant_id,user_id,kind,source_event_id,data)
+                    VALUES ($1,$2,$3,'task_assigned',$4,'{}')`, [newId('ntf'), tenant, teammate, newId('evt')])
+                })).rejects.toMatchObject({ code: '23503' })
+              })
+            } finally {
+              await source.query("UPDATE core.roles SET permissions = array_remove(permissions, 'workflows:manage') WHERE tenant_id = $1 AND id = $2", [tenant, role])
+            }
             const maintenance = ['core.respondents.retention', 'core.retention.run']
             const scheduled = (db: DatabasePool) => db.query(`SELECT name, cron, timezone FROM pgboss.schedule
               WHERE name = ANY($1::text[]) ORDER BY name`, [maintenance])

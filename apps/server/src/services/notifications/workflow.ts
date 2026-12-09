@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
-import { newId, workflowFailureNoticeTargetSchema, workflowNotificationTargetSchema } from '@wrongform/kernel'
-import type { EventConsumers, OutboxTransaction, SqlExecutor, workflowNoticeTargetSchema, workflowNotificationKindSchema } from '@wrongform/kernel'
+import { newId, WfError, workflowFailureNoticeTargetSchema, workflowNotificationTargetSchema } from '@wrongform/kernel'
+import type { EventConsumers, OutboxTransaction, SqlExecutor, TenantContentRouter, workflowNoticeTargetSchema, workflowNotificationKindSchema } from '@wrongform/kernel'
 import { eligibleSubmissionMembers } from '../submissions/assignees.js'
 
 const assignment = workflowNotificationTargetSchema.extend({
@@ -56,14 +56,29 @@ export async function queueWorkflowMemberEmail(tx: OutboxTransaction, { tenantId
   return recipients.length
 }
 
-async function writeWorkflowNotification(tx: OutboxTransaction, notification: Notification, ids: readonly string[], includeMail: boolean) {
-  await writeInAppNotification(tx, notification, ids)
-  if (includeMail) await queueWorkflowMemberEmail(tx, notification, ids)
+async function assignedWorkspaceActive(authority: SqlExecutor | undefined, tenantId: string, workspaceId: string) {
+  if (!authority) return true
+  const [workspace] = await authority.query(`SELECT workspace.id FROM core.workspaces workspace
+    JOIN core.tenants tenant ON tenant.id = workspace.tenant_id AND tenant.status = 'active'
+    WHERE workspace.tenant_id = $1 AND workspace.id = $2 AND workspace.archived_at IS NULL
+    FOR SHARE OF workspace, tenant`, [tenantId, workspaceId])
+  return Boolean(workspace)
 }
 
-export function registerWorkflowNotifications(consumers: EventConsumers, includeMail = false): void {
+export function registerWorkflowNotifications(consumers: EventConsumers, includeMail = false,
+  content?: Pick<TenantContentRouter, 'writeAssignedWorkflowNotice'>): void {
+  async function writeWorkflowNotification(tx: OutboxTransaction, authority: SqlExecutor | undefined,
+    notification: Notification, ids: readonly string[]) {
+    if (authority) {
+      if (!content) throw new WfError('db.tenant_target_unavailable', 'The organization’s database is temporarily unavailable')
+      await content.writeAssignedWorkflowNotice(notification.tenantId, authority, notification, ids)
+    } else {
+      await writeInAppNotification(tx, notification, ids)
+      if (includeMail) await queueWorkflowMemberEmail(tx, notification, ids)
+    }
+  }
   for (const [pattern, kind] of notificationEvents) {
-    consumers.registerCore(pattern, 'notify-' + kind.replaceAll('_', '-'), async (event, { signal, transaction }) => {
+    consumers.registerCore(pattern, 'notify-' + kind.replaceAll('_', '-'), async (event, { signal, transaction, auditTransaction }) => {
       const tenantId = event.tenantId
       if (!tenantId || event.subject.type !== 'workflow_task') return
       const [row] = await transaction.query(`
@@ -78,43 +93,46 @@ export function registerWorkflowNotifications(consumers: EventConsumers, include
       `, [tenantId, event.subject.id])
       if (!row) return
       const { workspaceId, assigneeType, assigneeId, ...target } = assignment.parse(row)
-      if (assigneeType === 'email') return
+      if (assigneeType === 'email' || !await assignedWorkspaceActive(auditTransaction, tenantId, workspaceId)) return
       if (kind === 'task_reassigned' && (assigneeType !== 'user' || reassign.safeParse(event.data).data?.userId !== assigneeId)) return
       const noticeKind = kind === 'task_assigned' && escalatedTask.safeParse(event.data).success ? 'task_escalated' : kind
       const limit = 250
       let after: string | null = null
       do {
-        const members = await eligibleSubmissionMembers(transaction, tenantId, workspaceId, {
+        const members = await eligibleSubmissionMembers(auditTransaction ?? transaction, tenantId, workspaceId, {
           permissions: ['submissions:read'], limit, after,
           ...(assigneeType === 'user' ? { userIds: [assigneeId] } : { roleId: assigneeId }),
         })
         signal.throwIfAborted()
-        await writeWorkflowNotification(transaction, { tenantId, kind: noticeKind, target, source: event.id, occurredAt: event.occurredAt }, members.map(member => member.id), includeMail)
+        await writeWorkflowNotification(transaction, auditTransaction, { tenantId, kind: noticeKind, target, source: event.id, occurredAt: event.occurredAt }, members.map(member => member.id))
         after = members.length === limit ? members.at(-1)?.id ?? null : null
       } while (after !== null)
     })
   }
-  consumers.registerCore('workflow.run.failed', 'notify-run-failed', async (event, { signal, transaction }) => {
+  consumers.registerCore('workflow.run.failed', 'notify-run-failed', async (event, { signal, transaction, auditTransaction }) => {
     const tenantId = event.tenantId
     if (!tenantId || event.subject.type !== 'workflow_run') return
     const [row] = await transaction.query(`
       SELECT r.id AS "runId", response.id AS "submissionId", f.id AS "formId", f.workspace_id AS "workspaceId",
-        COALESCE(key.created_by, version.published_by) AS publisher
+        version.published_by AS publisher
       FROM core.workflow_runs r
       JOIN core.workflow_versions version ON version.tenant_id = r.tenant_id AND version.workflow_id = r.workflow_id AND version.version = r.workflow_version
       JOIN core.submissions response ON response.tenant_id = r.tenant_id AND response.id = r.submission_id
         AND response.deleted_at IS NULL AND response.anonymized_at IS NULL
       JOIN core.forms f ON f.tenant_id = response.tenant_id AND f.id = response.form_id AND f.deleted_at IS NULL AND f.status <> 'archived'
-      LEFT JOIN core.api_keys key ON key.tenant_id = r.tenant_id AND key.id = version.published_by AND key.revoked_at IS NULL
-        AND (key.expires_at IS NULL OR key.expires_at > statement_timestamp())
       WHERE r.tenant_id = $1 AND r.id = $2 AND r.status = 'failed'
     `, [tenantId, event.subject.id])
     if (!row) return
     const { workspaceId, publisher, ...target } = failure.parse(row)
-    const members = await eligibleSubmissionMembers(transaction, tenantId, workspaceId, {
-      userIds: [publisher], permissions: ['submissions:read', 'workflows:manage'], limit: 1,
+    if (!await assignedWorkspaceActive(auditTransaction, tenantId, workspaceId)) return
+    const authority = auditTransaction ?? transaction
+    const [key] = await authority.query(`SELECT created_by FROM core.api_keys WHERE tenant_id = $1 AND id = $2
+      AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > statement_timestamp())`, [tenantId, publisher])
+    const recipient = key ? v.string().parse(key.created_by) : publisher
+    const members = await eligibleSubmissionMembers(authority, tenantId, workspaceId, {
+      userIds: [recipient], permissions: ['submissions:read', 'workflows:manage'], limit: 1,
     })
     signal.throwIfAborted()
-    await writeWorkflowNotification(transaction, { tenantId, kind: 'run_failed', target, source: event.id, occurredAt: event.occurredAt }, members.map(member => member.id), includeMail)
+    await writeWorkflowNotification(transaction, auditTransaction, { tenantId, kind: 'run_failed', target, source: event.id, occurredAt: event.occurredAt }, members.map(member => member.id))
   })
 }
