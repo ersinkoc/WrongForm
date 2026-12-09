@@ -11,6 +11,7 @@
   "setup.invalidKey": "The installation key could not be verified.",
   "setup.emailInUse": "A user already has this email address.",
   "setup.passwordMismatch": "Enter the same password in both fields.",
+  "setup.passwordTooShort": "Enter a password with at least eight characters.",
   "setup.smtp": "SMTP (optional)",
   "setup.smtpUrl": "SMTP server URL",
   "setup.smtpFrom": "SMTP sender",

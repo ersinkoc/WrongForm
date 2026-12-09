@@ -303,7 +303,7 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
         const { minLength, requiresBreachList } = await readAccountPasswordPolicy(sql, session.userId)
         if (requiresBreachList) throw new WfError('validation.password_policy_unavailable', 'The required local password list is unavailable')
         if ([...newPassword].length < minLength) {
-          throw new WfError('validation.password_too_short', 'The new password is shorter than the organization minimum')
+          throw new WfError('validation.password_too_short', 'The new password is shorter than the required minimum')
         }
         await sql.query("UPDATE core.users SET password_hash = $2 WHERE id = $1 AND status = 'active'", [session.userId, await hashPassword(newPassword)])
         await writeIdentityAudit(sql, { actorUserId: session.userId, subject: { type: 'user', id: session.userId },

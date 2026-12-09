@@ -4,6 +4,7 @@ import { appendAudit } from '../db/audit.js'
 import type { SqlExecutor } from '../db/pools.js'
 import { tenantIdSchema } from '../db/tenant.js'
 import { WfError } from '../errors.js'
+import { minimumLocalPasswordLength } from './passwords.js'
 import { sessionTtlSchema } from './sessions.js'
 
 const roles = v.array(v.string().regex(/^[a-z0-9][a-z0-9-]{1,47}$/u)).min(1).max(200)
@@ -16,7 +17,8 @@ const apiKeyAge = v.number().int().positive().max(36_500)
 export const tenantApiKeyAgeSchema = apiKeyAge.nullable()
 const idleMinutes = v.number().int().positive().max(525_600)
 export const tenantSessionIdleSchema = idleMinutes.nullable()
-export const tenantPasswordMinimumSchema = v.number().int().min(1).max(1_024)
+const storedPasswordMinimumSchema = v.number().int().min(1).max(1_024)
+export const tenantPasswordMinimumSchema = v.number().int().min(minimumLocalPasswordLength).max(1_024)
 export const tenantSecurityPolicySchema = v.strictObject({
   enforceSso: v.boolean(),
   mfa: v.union([v.enum(['optional', 'required']), v.strictObject({ requiredForRoles: roles })]),
@@ -26,7 +28,7 @@ export const tenantSecurityPolicySchema = v.strictObject({
   sessionTtlInherited: v.literal(true).exactOptional(),
   idleTimeoutMinutes: idleMinutes.exactOptional(),
   apiKeyMaxDays: apiKeyAge.exactOptional(),
-  passwordPolicy: v.strictObject({ minLength: tenantPasswordMinimumSchema, disallowBreached: v.boolean() }),
+  passwordPolicy: v.strictObject({ minLength: storedPasswordMinimumSchema, disallowBreached: v.boolean() }),
 })
 type Policy = v.infer<typeof tenantSecurityPolicySchema>
 const revision = v.string().regex(/^[1-9][0-9]{0,18}$/u).refine(value => BigInt(value) <= 9_223_372_036_854_775_807n)
@@ -36,7 +38,8 @@ const actor = v.strictObject({ tenantId: tenantIdSchema, actorId: v.string().reg
 export function defaultTenantSecurityPolicy(platformTtlHours: number): Policy {
   return {
     enforceSso: false, mfa: 'optional', allowedMfaMethods: ['totp', 'passkey'],
-    sessionTtlHours: sessionTtlSchema.parse(platformTtlHours), passwordPolicy: { minLength: 1, disallowBreached: false },
+    sessionTtlHours: sessionTtlSchema.parse(platformTtlHours),
+    passwordPolicy: { minLength: minimumLocalPasswordLength, disallowBreached: false },
   }
 }
 
@@ -45,7 +48,14 @@ function effectivePolicy(row: unknown, platformTtlHours: number) {
   const platformTtl = sessionTtlSchema.parse(platformTtlHours)
   const current = parsed.policy
   const policy = 'sessionTtlHours' in current
-    ? { ...current, sessionTtlHours: current.sessionTtlInherited ? platformTtl : Math.min(current.sessionTtlHours, platformTtl) }
+    ? {
+      ...current,
+      sessionTtlHours: current.sessionTtlInherited ? platformTtl : Math.min(current.sessionTtlHours, platformTtl),
+      passwordPolicy: {
+        ...current.passwordPolicy,
+        minLength: Math.max(minimumLocalPasswordLength, current.passwordPolicy.minLength),
+      },
+    }
     : defaultTenantSecurityPolicy(platformTtl)
   return { revision: parsed.revision, policy }
 }

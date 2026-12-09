@@ -182,7 +182,7 @@ Sağlayıcı ayrıntısı varsayılan kapalı `portalLoginEnabled` ayarını ve 
 
 Hesap güvenliği kullanılabilir yerel parola yöntemi için değiştirme eylemi açar. Asgari uzunluk güncel hesap durumundan okunur. Sınırlar Unicode kod noktası sayısıyla ölçülür. Onay alanı uygulama arayüzünde değerlendirilir. Başarılı kayıttan sonra kullanıcı aynı sayfada kalır. Bkz. [ADR 0954](../adr/0954-account-password-dialog.md).
 
-`GET /api/v1/tenant/password-policy`, `tenant:manage` yetkili kuruluş kullanıcısına `{ minLength }` ve `ETag` döndürür. `PUT` aynı gövdeyi ve güncel `If-Match` başlığını ister. Uzunluk 1–1.024 Unicode kod noktasıdır. Ayar sonraki yerel parola yenilemesine uygulanır. Bkz. [ADR 0955](../adr/0955-tenant-password-minimum.md).
+`GET /api/v1/tenant/password-policy`, `tenant:manage` yetkili kuruluş kullanıcısına `{ minLength }` ve `ETag` döndürür. `PUT` aynı gövdeyi ve güncel `If-Match` başlığını ister. Yeni asgari değer 8–1.024 Unicode kod noktasıdır. Daha düşük kayıtlı değerler 8 olarak uygulanır. Kurulum sihirbazı ve CLI ilk yerel yönetici için en az 8 kod noktası ister. Parola yenilemede 8 ile etkin kuruluşların asgari değerlerinin en yükseği uygulanır. Bu kural daha önce kaydedilmiş parolanın doğrulanmasını etkilemez. Bkz. [ADR 0955](../adr/0955-tenant-password-minimum.md) ve [ADR 1126](../adr/1126-enforce-new-local-password-floor.md).
 
 Kuruluşun Genel ayarları, diğer erişim ilkelerinin yanında güncel parola uzunluğunu gösterir. Düzenleyici, eşzamanlı değişiklikte sunucunun yeni değerini tekrar yükler. Bkz. [ADR 0956](../adr/0956-tenant-password-setting.md).
 

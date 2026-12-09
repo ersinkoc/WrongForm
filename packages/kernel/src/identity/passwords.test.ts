@@ -2,6 +2,7 @@ import { scryptSync } from 'node:crypto'
 import { expect, test, vi } from 'vitest'
 import type { DatabasePools, SqlExecutor } from '../db/pools.js'
 import { createPasswordVerifier, hashPassword, passwordCredentialsSchema, verifyPasswordHash } from './passwords.js'
+import { firstPlatformAdminSchema, firstPlatformAdminSetupSchema } from './platform-admin.js'
 
 test('retains a serializable email contract for OpenAPI while normalizing the runtime value', () => {
   expect(passwordCredentialsSchema.toJSONSchema()).toMatchObject({
@@ -9,6 +10,16 @@ test('retains a serializable email contract for OpenAPI while normalizing the ru
   })
   expect(passwordCredentialsSchema.parse({ email: ' Person@EXAMPLE.test ', password: ' q ' }))
     .toEqual({ email: 'person@example.test', password: ' q ' })
+})
+
+test('requires eight Unicode code points when provisioning an administrator', () => {
+  const account = { email: 'person@example.test', name: 'Test administrator' }
+  for (const schema of [firstPlatformAdminSchema, firstPlatformAdminSetupSchema]) {
+    expect(schema.safeParse({ ...account, password: 'a'.repeat(7) }).success).toBe(false)
+    expect(schema.safeParse({ ...account, password: '🌿'.repeat(7) }).success).toBe(false)
+    expect(schema.safeParse({ ...account, password: '🌿'.repeat(8) }).success).toBe(true)
+    expect(schema.toJSONSchema()).toMatchObject({ properties: { password: { minLength: 8 } } })
+  }
 })
 
 test('derives canonical salted keys at the configured scrypt cost and preserves password bytes', async () => {

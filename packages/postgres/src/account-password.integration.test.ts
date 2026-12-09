@@ -1,4 +1,4 @@
-import { createFirstPlatformAdmin, createIdentitySessions, createPasswordVerifier, createRateLimiter, defaultTenantSecurityPolicy, newId, RequestContextStore, runCoreMigrations } from '@wrongform/kernel'
+import { createFirstPlatformAdmin, createIdentitySessions, createPasswordVerifier, createRateLimiter, defaultTenantSecurityPolicy, hashPassword, newId, readAccountPasswordPolicy, RequestContextStore, runCoreMigrations } from '@wrongform/kernel'
 import { createAccountPasswordRoutes, createHttpApp, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -10,10 +10,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('changes an existing pa
     const masterKey = Buffer.alloc(32, 54)
     const { database, tenantId, roleId } = await seedRealtimeForm(pool, masterKey)
     const email = 'password-owner@example.test'
-    const previous = 'Synthetic previous password!'
+    const previous = 'old'
     const passwordPrefix = ' Güçlü yerel parola '.repeat(4)
     const candidates = [passwordPrefix + 'A ', passwordPrefix + 'B '] as const
-    const { id } = await createFirstPlatformAdmin(pool, { email, name: 'Password test', password: previous })
+    const { id } = await createFirstPlatformAdmin(pool, { email, name: 'Password test', password: 'Synthetic initial password!' })
+    await pool.query('UPDATE core.users SET password_hash = $2 WHERE id = $1', [id, await hashPassword(previous)])
+    await expect(database.withPlatform('identity', sql => readAccountPasswordPolicy(sql, id)))
+      .resolves.toEqual({ minLength: 8, requiresBreachList: false })
     await pool.query(`INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status)
       VALUES ($1,$2,$3,$4,'active')`, [newId('mem'), tenantId, id, roleId])
     const policy = { ...defaultTenantSecurityPolicy(12), passwordPolicy: { minLength: 20, disallowBreached: false } }
@@ -39,6 +42,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('changes an existing pa
     const change = (currentPassword: string, newPassword: string, csrfToken = session.csrfToken) =>
       app.fetch(new Request(address, { method: 'POST', headers: { cookie, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' },
         body: JSON.stringify({ currentPassword, newPassword }) }))
+    const login = createPasswordVerifier(database)
+    expect(await login.verify({ email, password: previous })).toBe(id)
+    await pool.query('UPDATE core.tenants SET security_policy = $3 WHERE id IN ($1, $2)',
+      [tenantId, additionalTenant, { ...policy, passwordPolicy: { minLength: 1, disallowBreached: false } }])
+    expect(await (await get()).json()).toEqual({ available: true, minLength: 8 })
+    expect((await change(previous, '🌿'.repeat(7))).status).toBe(422)
+    await pool.query('UPDATE core.tenants SET security_policy = $2 WHERE id = $1', [tenantId, policy])
     expect(await (await get()).json()).toEqual({ available: true, minLength: 20 })
     expect((await change(previous, candidates[0], 'invalid')).status).toBe(403)
     expect((await change('wrong synthetic password', candidates[0])).status).toBe(422)
@@ -48,7 +58,6 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('changes an existing pa
     const next = candidates[first.status === 204 ? 0 : 1]
     const rejected = candidates[first.status === 204 ? 1 : 0]
     expect(await sessions.verify(session.token)).toMatchObject({ id: session.id, userId: id })
-    const login = createPasswordVerifier(database)
     expect(await login.verify({ email, password: previous })).toBeNull()
     expect(await login.verify({ email, password: rejected })).toBeNull()
     expect(next.length).toBeGreaterThan(64)

@@ -15,12 +15,14 @@ export default function Setup({ destination, publicUrl, smtpSetupAvailable }: {
   const client = useApi()
   const { t } = useMessages()
   const { busy, error, run } = useAction()
+  const minLength = 8
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     void run(async () => {
       const password = String(form.get('password') ?? '')
+      if ([...password].length < minLength) throw new WrongformApiError(422, 'validation.setup_password_too_short')
       if (password !== form.get('confirmation')) throw new WrongformApiError(422, 'validation.setup_password_mismatch')
       const smtpUrl = String(form.get('smtpUrl') ?? '').trim()
       const smtpFrom = String(form.get('smtpFrom') ?? '').trim()
@@ -51,8 +53,8 @@ export default function Setup({ destination, publicUrl, smtpSetupAvailable }: {
       <Field label={t('setup.name')} required>{control => <Input {...control} name="name" autoComplete="name" maxLength={160} />}</Field>
       <Field label={t('auth.email')} required>{control =>
         <Input {...control} name="email" type="email" autoComplete="username" maxLength={254} />}</Field>
-      <Field label={t('auth.password')} required>{control =>
-        <Input {...control} name="password" type="password" autoComplete="new-password" maxLength={1_024} />}</Field>
+      <Field label={t('auth.password')} description={t('auth.newPasswordMinimum', { minLength })} required>{control =>
+        <Input {...control} name="password" type="password" autoComplete="new-password" minLength={minLength} maxLength={1_024} />}</Field>
       <Field label={t('setup.confirmPassword')} required>{control =>
         <Input {...control} name="confirmation" type="password" autoComplete="new-password" maxLength={1_024} />}</Field>
       {smtpSetupAvailable && <fieldset className={styles.form}>

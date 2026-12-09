@@ -11,6 +11,7 @@
   "setup.invalidKey": "Kurulum anahtarı doğrulanamadı.",
   "setup.emailInUse": "Bu e-posta adresi zaten bir kullanıcıya ait.",
   "setup.passwordMismatch": "İki alana da aynı parolayı girin.",
+  "setup.passwordTooShort": "En az sekiz karakterlik bir parola girin.",
   "setup.smtp": "SMTP (isteğe bağlı)",
   "setup.smtpUrl": "SMTP sunucu adresi",
   "setup.smtpFrom": "SMTP göndericisi",

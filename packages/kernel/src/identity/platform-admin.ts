@@ -6,9 +6,11 @@ import { WfError } from '../errors.js'
 import { newId } from '../ids.js'
 import type { SecretStore } from '../security/secrets.js'
 import { writeIdentityAudit } from './audit.js'
-import { hashPassword, passwordCredentialsSchema } from './passwords.js'
+import { hashPassword, newLocalPasswordSchema, passwordCredentialsSchema } from './passwords.js'
 
-const platformAdminFields = { ...passwordCredentialsSchema.shape, name: v.string().trim().min(1).max(160) }
+const platformAdminFields = {
+  email: passwordCredentialsSchema.shape.email, password: newLocalPasswordSchema, name: v.string().trim().min(1).max(160),
+}
 export const firstPlatformAdminSchema = v.strictObject(platformAdminFields)
 export const firstPlatformAdminSetupSchema = v.strictObject({ ...platformAdminFields, publicUrl: installationPublicUrlSchema.exactOptional() })
 const initialAdminLock = 0x57464144

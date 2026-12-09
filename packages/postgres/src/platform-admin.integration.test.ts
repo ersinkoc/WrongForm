@@ -28,6 +28,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('provisions one platfor
       expect(await pool.query('SELECT is_platform_admin, password_hash FROM core.users WHERE id = $1', [existing]))
         .toEqual([{ is_platform_admin: false, password_hash: null }])
       expect((await createAdmin(file, 'first@example.test', 'first\nsecond\n')).code).toBe(1)
+      expect((await createAdmin(file, 'first@example.test', '🌿'.repeat(7) + '\n')).code).toBe(1)
+      expect(await pool.query('SELECT id FROM core.users WHERE is_platform_admin')).toEqual([])
       await pool.query("ALTER TABLE core.audit_log ADD CONSTRAINT fixture_setup_rollback CHECK (action <> 'auth.platform_admin.created') NOT VALID")
       const failed = await createAdmin(file, 'first@example.test')
       expect(failed.code).toBe(1)

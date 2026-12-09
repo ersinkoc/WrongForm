@@ -11,7 +11,16 @@ test('keeps current installations open until they add an explicit policy', async
   const inherited = await readTenantSecurityPolicy({ query }, tenantId, 12)
   expect(inherited).toEqual({ revision: '1', policy: defaultTenantSecurityPolicy(12) })
   expect(inherited?.policy).toMatchObject({ enforceSso: false, allowedMfaMethods: ['totp', 'passkey'], mfa: 'optional', sessionTtlHours: 12 })
+  expect(inherited?.policy.passwordPolicy.minLength).toBe(8)
   await expect(readTenantSecurityPolicy({ query }, tenantId, 12)).resolves.toBeNull()
+})
+
+test('reads legacy low password minimums without rewriting the stored policy', async () => {
+  const stored = { ...defaultTenantSecurityPolicy(12), passwordPolicy: { minLength: 1, disallowBreached: true } }
+  const query = vi.fn<SqlExecutor['query']>().mockResolvedValueOnce([{ policy: stored, revision: '4' }])
+  await expect(readTenantSecurityPolicy({ query }, tenantId, 12))
+    .resolves.toMatchObject({ revision: '4', policy: { passwordPolicy: { minLength: 8, disallowBreached: true } } })
+  expect(query).toHaveBeenCalledTimes(1)
 })
 
 test('normalizes bounded settings and rejects malformed network or MFA policy', () => {
@@ -96,6 +105,7 @@ test('updates only the organization password minimum and retains the breach requ
     passwordPolicy: { minLength: 12, disallowBreached: true } }
   const updated = { ...policy, passwordPolicy: { ...policy.passwordPolicy, minLength: 24 } }
   const query = vi.fn<SqlExecutor['query']>()
+  expect(() => writeTenantPasswordMinimum({ query }, scope, '1', 7, 12)).toThrow()
   expect(() => writeTenantPasswordMinimum({ query }, scope, '1', 1_025, 12)).toThrow()
   expect(query).not.toHaveBeenCalled()
   query.mockResolvedValueOnce([{ policy, revision: '1' }])

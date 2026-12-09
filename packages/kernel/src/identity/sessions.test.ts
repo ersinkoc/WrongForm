@@ -222,7 +222,7 @@ test('reports password settings only for a verified general session and follows 
   query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row])
     .mockResolvedValueOnce([{ hasPassword: true }]).mockResolvedValueOnce([{ minLength: 12, requiresBreachList: true }])
   await expect(sessions.passwordStatus(token)).resolves.toEqual({ available: false, minLength: 12 })
-  expect(query.mock.lastCall?.[1]).toEqual([userId])
+  expect(query.mock.lastCall?.[1]).toEqual([userId, 8])
   query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row])
     .mockResolvedValueOnce([{ hasPassword: true }]).mockResolvedValueOnce([{ minLength: 18, requiresBreachList: false }])
   await expect(sessions.passwordStatus(token)).resolves.toEqual({ available: true, minLength: 18 })

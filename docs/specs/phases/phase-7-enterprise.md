@@ -3034,6 +3034,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Ana hostta ayar kapalıyken HSTS yalnız host için bir yıl geçerlidir. Ayar açıldığında hem başarılı HTTPS yanıtı hem uygulama hata yanıtı alt alanları kapsayan tek HSTS başlığı taşır. HTTP yönlendirmesi HSTS taşımaz.
 - Doğrulama: Yerel Caddy CA ile paketlenmiş kurulumda ayar kapalı ve açıkken HTTPS başlıkları doğrulandı. 404 yanıtı ve HTTP yönlendirmesi beklenen politikayı uyguladı.
 
+### P7-T16u — Yeni yerel parola için asgari uzunluğu uygula
+- [x] Durum
+- Bağımlılık: P7-T16m, P7-T16r
+- Referans: §2.9, 07 yerel parola uçları ve ADR 1126
+- Dosyalar: çekirdek kimlik, yönetim kurulumu ve parola ilkesi, PostgreSQL testleri ve ASVS kanıtı
+- Kabul kriterleri: Kurulum ve parola yenileme, Unicode kod noktası olarak sekizden kısa yeni parola kabul etmez. Daha yüksek etkin kuruluş sınırı korunur. Eski düşük politika değerleri okunur ve sekiz olarak uygulanır. Mevcut kısa parola giriş ve değişiklik doğrulamasında çalışır.
+- Doğrulama: Kurulum şeması ve CLI kısa yeni parolayı reddetti. PostgreSQL prova hesabı eski kısa parolayla giriş yaptı. Hesap değişikliği kuruluş üyeliği olmadan ve düşük kayıtlı değerlerle tabanı, daha yüksek kuruluş değeriyle ilgili sınırı uyguladı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
