@@ -17,6 +17,7 @@
     "@wrongform/plugin-sdk": "workspace:*"
   },
   "devDependencies": {
-    "@wrongform/create-wrongform-plugin": "workspace:*"
+    "@wrongform/create-wrongform-plugin": "workspace:*",
+    "@wrongform/testing": "workspace:*"
   }
 }

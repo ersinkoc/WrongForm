@@ -1524,6 +1524,9 @@ importers:
       '@wrongform/create-wrongform-plugin':
         specifier: workspace:*
         version: link:../../tooling/create-wrongform-plugin
+      '@wrongform/testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
 
   plugins/storage-local:
     dependencies:

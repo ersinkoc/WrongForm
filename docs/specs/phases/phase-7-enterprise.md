@@ -147,6 +147,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Statik JavaScript dosyaları kendi adreslerinde sunulur. Yönetim, yanıt ve eklenti varlıklarının dizin adresleri 404 döndürür. Bu davranış paketli uygulama ve Caddy provasında doğrulanır. [ADR 1158](../../adr/1158-verify-static-directory-refusals.md)
 - Ortak HTTP yanıt politikası CORS izin başlıklarını uygulama sınırında kaldırır. Yayımlanmış formlar izinli sitelerde iframe olarak açılabilir. [ADR 1159](../../adr/1159-own-browser-cors-policy.md)
 - Ortak dış HTTP taşıması yönlendirmeyi varsayılan olarak reddeder. İsteyen çağıran her adımda ağ onayları uygulanan `follow` kipini seçer. [ADR 1160](../../adr/1160-require-explicit-outbound-redirects.md)
+- Azure Blob sürücüsü, bağlantı dizesindeki uç noktadan gelen yönlendirmeleri takip etmez. Geçici hatalar için SDK'nın yeniden deneme ayarı uygulanır. [ADR 1161](../../adr/1161-disable-azure-blob-redirects.md)
 
 ## 3. Görevler
 
@@ -3410,6 +3411,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: çekirdek HTTP taşıması, ağ envanteri, SDK sözleşmesi ve ASVS kanıtı
 - Kabul kriterleri: Varsayılan ve `error` kipi bir yönlendirme geldiğinde ikinci bir bağlantı açmadan durur. `manual` yönlendirme yanıtını döndürür. `follow` her adresi doğrular, farklı origin'e çağıran başlıklarını taşımaz ve en fazla beş yönlendirme izler. Paketli çağıranların açık yönlendirme ayarları çalışır.
 - Doğrulama: Varsayılan ve açık ret, elle inceleme, adres denetimi ve beş adım sınırı test edildi. İlgili 67 test ve genel doğrulamanın kapsam koşusundaki 2.974 test geçti.
+
+### P7-T16bn — Azure Blob bağlantısını yapılandırılmış uçta tut
+- [x] Durum
+- Bağımlılık: P7-T16bm, P3-T05b2e3
+- Referans: §2.9, ADR 0354 ve ADR 1161
+- Dosyalar: Azure sürücü kaydı, gerçek HTTP testi, işletim ağ envanteri ve ASVS kanıtı
+- Kabul kriterleri: Hesap anahtarı ve SAS bağlantı dizelerinde normal blob isteği çalışır ve 307 yanıtı başka istek açmadan depolama hatası olarak döner. Mevcut geçici hata yeniden deneme bütçesi korunur.
+- Doğrulama: Her iki bağlantı dizesi için yerel HTTP provasında blob üstverisi ve baytları okundu, 503 tekrarlandı ve 307 için yalnız bir istek gönderildi. Altı eklenti testi, eklenti uygunluğu ve genel doğrulamanın kapsam koşusundaki 2.976 test geçti.
 
 ## 4. Çıkış kapısı
 
