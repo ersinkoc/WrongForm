@@ -2074,6 +2074,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Katalog atanmış blok ve doğrulayıcıları kaynaksız listeler. Taslak denetimi atanmış taslak ve bileşenlerini bulur. Yetkili önizleme güncel taslak sürümünü, yetkili yanıt düzenleyicisi özgün yayın kilidini kullanır. Eski revizyon, başka kuruluş, arşivli çalışma alanı ve köken dışı istek reddedilir. Hedef erişilemezken betik çalışma izni verilmez.
 - İki veritabanlı HTTP provasında taslakta etkin doğrulayıcı, yanıt düzenleyicisinde özgün sürüm ve katalogda güncel blok görüldü. İlk HTML kaynak taşımadı. Eski revizyon, farklı kuruluş, köken dışı istek ve erişilemeyen hedef doğrulandı. Üç ortak PostgreSQL sınaması ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13at — Yönetilen yanıt düzenlemelerini atanmış veritabanına kaydet
+- [x] Durum
+- Bağımlılık: P7-T13af, P7-T13am
+- Referans: §2.3, `07 §4.6`, ADR 1017
+- Dosyalar: yanıt düzenleme bağlamı, seçenekleri, üstveri rotası ve PostgreSQL HTTP sınaması
+- Kabul kriterleri: Düzenleyici atanmış özgün yanıtı açar. Yetkili kullanıcı yeni değer ve üstveriyi doğru ETag ile kaydeder. Sabit doğrulayıcı değişen etkin betiğe rağmen çalışır. Anahtar ve hassas okuma denetimi birincilde kalır. Atama yalnız etkin yetkili üyeye yapılır. Hatalı, yetkisiz ve eski revizyonlar hedef kaydını değiştirmez.
+- İki veritabanlı HTTP provasında korunan yanıt özgün yayınından açıldı. Değer, durum, etiket ve atama hedefte güncellendi. Kodun sabit doğrulayıcısı, şifreleme, revizyon ve kuruluş yalıtımı doğrulandı. İki ortak PostgreSQL sınaması ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

@@ -36,6 +36,7 @@ type Reader = Pick<ProtectedReader, 'open'> & Partial<Pick<ProtectedReader, 'ope
 interface EditAccess {
   readonly reader?: Reader
   readonly authorize?: (schema: FormSchema, protectedStorage: boolean) => Promise<void>
+  readonly authority?: SqlExecutor
 }
 
 async function selectPublication(tx: SqlExecutor, tenantId: string, formId: string, id: string, withValues: boolean) {
@@ -90,19 +91,20 @@ export async function readSubmissionEditScope(tx: SqlExecutor, tenantId: string,
   kernel: Pick<WrongformKernel, 'isCurrentPlugin'>, access: EditAccess = {}) {
   const row = storedEdit.parse(await selectPublication(tx, tenantId, formId, id, true))
   const schema = publishedSchema(row.schema)
+  const authority = access.authority ?? tx
   const protectedStorage = row.encryptedValues !== null || row.keyVersion !== null
   await access.authorize?.(schema, protectedStorage)
   let originalValues = row.values
   if (protectedStorage) {
     if (!access.reader) throw new WfError('conflict.protected_response_edit', 'This protected response cannot be changed here')
-    originalValues = await access.reader.open(tx, { tenantId, submissionId: id }, schema, {
+    originalValues = await access.reader.open(authority, { tenantId, submissionId: id }, schema, {
       values: formValuesSchema.parse(row.values), encryptedValues: row.encryptedValues, keyVersion: row.keyVersion,
     })
   }
-  const verified: RespondentVerified | undefined = await access.reader?.openVerifiedContacts?.(tx,
+  const verified: RespondentVerified | undefined = await access.reader?.openVerifiedContacts?.(authority,
     { tenantId, sessionId: row.sessionId, formVersionId: row.versionId }, row.verified)
   const respondent = respondentFromPublication(row, tenantId, formId, schema, verified)
-  return { ...await publishedValidationScope(tx, respondent, kernel), originalValues, verifiedRecipient: row.verifiedRecipient, protectedStorage }
+  return { ...await publishedValidationScope(tx, respondent, kernel, authority), originalValues, verifiedRecipient: row.verifiedRecipient, protectedStorage }
 }
 
 export type EditScope = Awaited<ReturnType<typeof readSubmissionEditScope>>
@@ -115,12 +117,13 @@ function primaryEmail(schema: FormSchema, values: Readonly<Record<string, unknow
 }
 
 export async function protectSubmissionEdit(tx: SqlExecutor, submissionId: string, scope: EditScope, edit: SubmissionValueEdit,
-  protection?: Pick<ReturnType<typeof createProtectedResponseValues>, 'seal'>): Promise<SubmissionValueEdit> {
+  protection?: Pick<ReturnType<typeof createProtectedResponseValues>, 'seal'>, authority = tx): Promise<SubmissionValueEdit> {
   const { form, link } = scope.respondent
   const sensitive = Object.values(form.schema.nodes).filter(node => node.kind === 'field' && node.sensitive)
   if (!protection || (!scope.protectedStorage && sensitive.length === 0)) return edit
   const values = formValuesSchema.parse(edit.values)
-  const storage = await protection.seal(tx, { tenantId: link.tenantId, submissionId }, form.schema, values)
+  const storage = await protection.seal(authority, { tenantId: link.tenantId, submissionId }, form.schema, values,
+    tx === authority ? undefined : { create: false })
   if (!sensitive.some(node => node.type === 'core-fields/email')) return { ...edit, storage }
   const email = primaryEmail(form.schema, values)
   return { ...edit, storage, respondentEmail: email === primaryEmail(form.schema, storage.values) ? email : null }
@@ -158,16 +161,18 @@ export async function readSubmissionEditScriptScope(tx: SqlExecutor, scope: Form
 
 export async function readManagedSubmissionEditScope(tx: SqlExecutor, scope: FormScope,
   { formId, workspaceId, id }: { readonly formId: string; readonly workspaceId: string; readonly id: string },
-  kernel: Pick<WrongformKernel, 'isCurrentPlugin'>, { audit = true, reader }: {
+  kernel: Pick<WrongformKernel, 'isCurrentPlugin'>, { audit = true, reader, authority = tx }: {
     readonly audit?: boolean
     readonly reader?: Reader
+    readonly authority?: SqlExecutor
   } = {}): Promise<EditScope> {
   return readSubmissionEditScope(tx, scope.tenantId, formId, id, kernel, {
+    authority,
     ...(reader && { reader }),
     async authorize(schema, protectedStorage) {
       if (!requireSensitiveEditPermission(scope, workspaceId, schema, protectedStorage)) return
       if (audit || protectedStorage) {
-        await appendAudit(tx, {
+        await appendAudit(authority, {
           tenantId: scope.tenantId, actor: { type: scope.actor.kind, id: scope.actor.id }, action: 'submission.sensitive_read',
           subject: { type: 'submission', id }, data: {}, occurredAt: scope.now.toISOString(),
         })

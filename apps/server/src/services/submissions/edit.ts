@@ -1,13 +1,13 @@
 import { v } from '@oxog/vld'
 import { patchSubmissionSchema, submissionEditContextSchema, submissionMetadataSchema } from '@wrongform/builder-core/query'
 import { WfError } from '@wrongform/kernel'
-import type { DatabasePools, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePools, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { maxRespondentSubmissionBytes, respondentDatasetSchema, respondentOptionsSchema } from '../../api/schemas/respondent.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
-import { allowedFormWorkspaces, requireFormPermission, withFormScope } from '../forms/form-access.js'
+import { allowedFormWorkspaces, requireFormPermission, requireFormWorkspace, withFormReadScope, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
 import { correctionFields } from './corrections.js'
@@ -26,7 +26,7 @@ const currentRow = versionedSubmissionMetadataRow.extend({ formId: formIdSchema,
 const invalid = 'validation.submission_metadata'
 type Protection = ReturnType<typeof createProtectedResponseValues>
 
-export async function loadEditable(tx: SqlExecutor, scope: FormScope, id: string, lock: boolean) {
+export async function loadEditable(tx: SqlExecutor, scope: FormScope, id: string, lock: boolean, authority = tx) {
   await setSubmissionQueryTimeout(tx)
   const workspaces = allowedFormWorkspaces(scope, 'submissions:edit')
   const [stored] = await tx.query(`
@@ -40,14 +40,19 @@ export async function loadEditable(tx: SqlExecutor, scope: FormScope, id: string
   `, [scope.tenantId, id, workspaces])
   if (!stored) throw new WfError('submissions.not_found', 'The response was not found')
   const { formId, workspaceId, versionId, updatedAt, ...metadata } = currentRow.parse(stored)
+  if (tx !== authority) await requireFormWorkspace(authority, scope, 'submissions:edit', workspaceId)
   const current = { ...metadata, updatedAt: updatedAt.toISOString() }
   return { formId, workspaceId, versionId, current }
 }
 
 export function createSubmissionMetadataRoute(kernel: Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin' | 'hooks'>,
-  database?: Pick<DatabasePools, 'withTenant'>, protection?: Protection): HttpRoute {
-  const withScope = withFormScope(kernel)
-  const validate = createSubmissionValueValidation(kernel, database)
+  database?: Pick<DatabasePools, 'withTenant'>, protection?: Protection, content?: Pick<TenantContentRouter, 'read' | 'write'>): HttpRoute {
+  const withScope = withFormScope(kernel, content)
+  const readScope = withFormReadScope(kernel, content)
+  const validationDatabase: typeof database = database && content ? {
+    withTenant: (tenantId, run) => database.withTenant(tenantId, authority => content.read(tenantId, authority, run)),
+  } : database
+  const validate = createSubmissionValueValidation(kernel, validationDatabase)
   const access = protection ? { reader: protection } : {}
   return jsonBodyRoute({
     path: '/api/v1/submissions/{id}', method: 'patch', operationId: 'updateSubmissionMetadata', summary: 'Update a response’s values and metadata',
@@ -57,29 +62,29 @@ export function createSubmissionMetadataRoute(kernel: Pick<WrongformKernel, 'eve
   }, async ({ request, params }, input) => {
     const id = submissionIdSchema.parse(params.id)
     const values = input.values
-    const prepared = values && await withScope(async (tx, scope) => {
-      const { formId, workspaceId, current } = await loadEditable(tx, scope, id, false)
+    const prepared = values && await readScope(async (tx, scope, authority) => {
+      const { formId, workspaceId, current } = await loadEditable(tx, scope, id, false, authority)
       checkRevision(request, submissionTag(current))
-      return { ...await readManagedSubmissionEditScope(tx, scope, { formId, workspaceId, id }, kernel, access), actor: scope.actor }
+      return { ...await readManagedSubmissionEditScope(tx, scope, { formId, workspaceId, id }, kernel, { ...access, authority }), actor: scope.actor }
     })
     const edit = prepared && values ? await validateSubmissionEdit(validate, prepared, values, prepared.actor, request.signal) : undefined
-    const result = await withScope(async (tx, scope) => {
-      const { formId, workspaceId, versionId, current } = await loadEditable(tx, scope, id, true)
+    const result = await withScope(async (tx, scope, authority) => {
+      const { formId, workspaceId, versionId, current } = await loadEditable(tx, scope, id, true, authority)
       checkRevision(request, submissionTag(current))
       let preparedEdit = edit
       if (prepared) {
-        const latest = await readManagedSubmissionEditScope(tx, scope, { formId, workspaceId, id }, kernel, { ...access, audit: false })
+        const latest = await readManagedSubmissionEditScope(tx, scope, { formId, workspaceId, id }, kernel, { ...access, audit: false, authority })
         if (latest.stamp !== prepared.stamp) throw new WfError('conflict.stale', 'The response context has changed')
-        if (edit) preparedEdit = await protectSubmissionEdit(tx, id, latest, edit, protection)
+        if (edit) preparedEdit = await protectSubmissionEdit(tx, id, latest, edit, protection, authority)
       }
       const changes: MetadataChange[] = []
       if (input.status !== undefined && input.status !== current.status) {
-        const { statuses } = await currentSubmissionQueryCatalog(tx, kernel, scope.tenantId, formId, versionId)
+        const { statuses } = await currentSubmissionQueryCatalog(tx, kernel, scope.tenantId, formId, versionId, authority)
         validateSubmissionStatus(input.status, statuses, invalid)
         changes.push({ type: 'status_changed', data: { from: current.status, to: input.status } })
       }
       if (input.assigneeId !== undefined && input.assigneeId !== current.assigneeId) {
-        await validateSubmissionAssignee(tx, scope.tenantId, workspaceId, input.assigneeId, invalid)
+        await validateSubmissionAssignee(authority, scope.tenantId, workspaceId, input.assigneeId, invalid)
         changes.push({ type: 'assigned', data: { assigneeId: input.assigneeId } })
       }
       if (input.tags) {
@@ -96,8 +101,8 @@ export function createSubmissionMetadataRoute(kernel: Pick<WrongformKernel, 'eve
 }
 
 export function createSubmissionEditContextRoute(kernel: Pick<WrongformKernel, 'events' | 'requests' | 'isCurrentPlugin' | 'listClientBundles'>,
-  reader?: Pick<Protection, 'open'>): HttpRoute {
-  const withScope = withFormScope(kernel)
+  reader?: Pick<Protection, 'open'>, content?: Pick<TenantContentRouter, 'read'>): HttpRoute {
+  const withScope = withFormReadScope(kernel, content)
   return {
     path: '/api/v1/submissions/{id}/edit-context', method: 'get', operationId: 'getSubmissionEditContext',
     summary: 'Load the original publication and its response editor context', authentication: 'required',
@@ -106,10 +111,10 @@ export function createSubmissionEditContextRoute(kernel: Pick<WrongformKernel, '
     responses: { 200: { description: 'Original publication and context', schema: submissionEditContextSchema, headers: etagHeader } },
     async handler({ request, params }) {
       const id = submissionIdSchema.parse(params.id)
-      const { record, current } = await withScope(async (tx, scope) => {
-        const { formId, workspaceId, current } = await loadEditable(tx, scope, id, false)
+      const { record, current } = await withScope(async (tx, scope, authority) => {
+        const { formId, workspaceId, current } = await loadEditable(tx, scope, id, false, authority)
         requireFormPermission(scope, 'submissions:read', workspaceId)
-        return { record: await readManagedSubmissionEditScope(tx, scope, { formId, workspaceId, id }, kernel, reader ? { reader } : {}), current }
+        return { record: await readManagedSubmissionEditScope(tx, scope, { formId, workspaceId, id }, kernel, { authority, ...(reader && { reader }) }), current }
       })
       const body = await buildSubmissionEditContext(record, kernel)
       const fields = [...correctionFields(record)].map(([key, label]) => ({ key, label }))
@@ -122,8 +127,8 @@ export function createSubmissionEditContextRoute(kernel: Pick<WrongformKernel, '
 }
 
 export function createSubmissionEditOptionsRoute(kernel: Pick<WrongformKernel, 'events' | 'requests' | 'isCurrentPlugin' | 'registries'>,
-  reader?: Pick<Protection, 'open'>): HttpRoute {
-  const withScope = withFormScope(kernel)
+  reader?: Pick<Protection, 'open'>, content?: Pick<TenantContentRouter, 'read'>): HttpRoute {
+  const withScope = withFormReadScope(kernel, content)
   return jsonBodyRoute({
     path: '/api/v1/submissions/{id}/edit-options', method: 'post', operationId: 'readSubmissionEditOptions',
     summary: 'Load options for an active field in the original publication', authentication: 'required',
@@ -135,11 +140,11 @@ export function createSubmissionEditOptionsRoute(kernel: Pick<WrongformKernel, '
   }, async ({ request, params }, input) => {
     const id = submissionIdSchema.parse(params.id)
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5_000)])
-    const prepared = await withScope(async (tx, scope) => {
-      const { formId, workspaceId, current } = await loadEditable(tx, scope, id, false)
+    const prepared = await withScope(async (tx, scope, authority) => {
+      const { formId, workspaceId, current } = await loadEditable(tx, scope, id, false, authority)
       requireFormPermission(scope, 'submissions:read', workspaceId)
       checkRevision(request, submissionTag(current))
-      const record = await readManagedSubmissionEditScope(tx, scope, { formId, workspaceId, id }, kernel, reader ? { reader } : {})
+      const record = await readManagedSubmissionEditScope(tx, scope, { formId, workspaceId, id }, kernel, { authority, ...(reader && { reader }) })
       const options = await prepareSubmissionEditOptions(tx, kernel.registries, record, input, signal)
       return { options, actor: scope.actor }
     })

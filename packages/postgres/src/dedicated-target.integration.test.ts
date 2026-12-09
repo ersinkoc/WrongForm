@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute } from '@wrongform/server'
 import { createAdminDraftScriptPreview, createAdminSubmissionScriptEdit, createBuilderCatalogRoutes, loadAdminSpa } from '@wrongform/server'
 import { createFormLinkRoutes } from '@wrongform/server'
 import { createWorkflowCatalogueRoute, createWorkflowDefinitionRoutes, createWorkflowMemberRoute, createWorkflowSimulationRoute } from '@wrongform/server'
@@ -495,6 +496,9 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }),
         ...(domainTenant && { customDomains: async (request: Request) => ({ request, customDomain: { origin: fileOrigin, tenantId: domainTenant } }) }) },
       routes: [createWorkflowTrackingRoute(primary, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
+        createSubmissionEditContextRoute(submissionKernel, responseProtection, contentReader),
+        createSubmissionEditOptionsRoute(submissionKernel, responseProtection, contentReader),
+        createSubmissionMetadataRoute(submissionKernel, primary, responseProtection, contentReader),
         ...createBuilderCatalogRoutes(kernel, undefined, contentReader), createAdminDraftScriptPreview(kernel, contentReader).route,
         createAdminSubmissionScriptEdit(kernel, contentReader).route,
         ...createFormLinkRoutes(kernel, fileOrigin, undefined, contentReader),
@@ -833,6 +837,34 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect((await get(previewFunctions)).status).toBe(404)
     expect((await get(editFunctions)).status).toBe(404)
     await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+
+    const managedContext = await get(detailPath + '/edit-context?scriptStatus=1')
+    expect(managedContext.status).toBe(200)
+    expect(await managedContext.json()).toMatchObject({ form: { versionId: submissionVersion }, usesTenantScripts: true,
+      values: { request: 'Allowed synthetic response' } })
+    const beforeEdit = managedContext.headers.get('etag') ?? expect.unreachable('Expected the response revision')
+    const responseCsrf = cookie.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+    const patchResponse = (body: object, etag = beforeEdit) => app.fetch(new Request(fileOrigin + detailPath, {
+      method: 'PATCH', headers: { cookie, 'x-wf-csrf': responseCsrf, 'If-Match': etag, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }))
+    expect((await patchResponse({ values: { request: 'Blocked by original validator' } })).status).toBe(422)
+    expect((await patchResponse({ assigneeId: newId('usr') })).status).toBe(422)
+    const editedResponse = await patchResponse({ status: 'closed', tags: ['reviewed'], assigneeId: actor,
+      values: { request: 'Allowed synthetic managed edit' } })
+    expect(await editedResponse.clone().json()).toMatchObject({ status: 'closed', assigneeId: actor, tags: ['reviewed'] })
+    expect(editedResponse.status).toBe(200)
+    expect((await patchResponse({ tags: ['stale'] })).status).toBe(409)
+    expect(await (await get(detailPath)).json()).toMatchObject({ values: { request: 'Allowed synthetic managed edit' }, status: 'closed' })
+    await source.query("UPDATE core.roles SET permissions = array_append(permissions, 'submissions:edit') WHERE tenant_id = $1 AND id = $2", [shared, sharedRole])
+    expect((await get(detailPath + '/edit-context', sharedCookie)).status).toBe(404)
+    expect((await get(detailPath + '/edit-context', cookie, application(missingTarget))).status).toBe(503)
+    expect(await target.query('SELECT values, encrypted_values, key_version FROM core.submissions WHERE tenant_id = $1 AND id = $2',
+      [tenant, receipt.submissionId])).toEqual([{ values: {}, encrypted_values: expect.any(Uint8Array), key_version: keyVersion }])
+    expect(await source.query('SELECT values, status, assignee_id, tags FROM core.submissions WHERE tenant_id = $1 AND id = $2',
+      [tenant, receipt.submissionId])).toEqual([{ values: {}, status: 'new', assignee_id: null, tags: [] }])
+    const editEvents = await target.query("SELECT type FROM core.outbox WHERE tenant_id = $1 AND payload #>> '{subject,id}' = $2 ORDER BY type", [tenant, receipt.submissionId])
+    expect(editEvents).toEqual(['assigned', 'created', 'status_changed', 'tagged', 'updated'].map(type => ({ type: 'submission.' + type })))
+    expect(await reads(target)).toEqual([])
 
     const [optionVersion, dataset, choice, providerField] = [newId('fv'), newId('ds'), newId('nd'), newId('nd')]
     const optionsSchema = {

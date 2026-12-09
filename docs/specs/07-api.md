@@ -629,6 +629,8 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 
 ### 4.6 Submission'lar (Faz 3)
 
+Yanıt düzenleyicisi atanmış özgün yayımı, yanıt değerlerini ve sabit veri seçeneklerini kullanır. Durum, atama, etiket, değer ve zaman çizelgesi aynı hedef işleminde yazılır. Atanacak üyeler, etkin eklentiler, şifreleme ve hassas okuma denetimi birincilden çözülür. Bkz. [ADR 1017](../adr/1017-route-managed-response-edits.md).
+
 | Metot ve yol | İzin |
 | --- | --- |
 | `GET /api/v1/forms/:id/submissions` | `submissions:read` — `?filter&sort&cursor&view` |
