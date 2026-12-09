@@ -11,7 +11,7 @@ import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, cre
 import { createAdminDraftScriptPreview, createAdminSubmissionScriptEdit, createBuilderCatalogRoutes, loadAdminSpa } from '@wrongform/server'
 import { createFormLinkRoutes } from '@wrongform/server'
 import { assignWorkflowTask, createWorkflowCatalogueRoute, createWorkflowDefinitionRoutes, createWorkflowDelegationRoutes, createWorkflowMemberRoute, createWorkflowSimulationRoute, createWorkflowTaskListRoute } from '@wrongform/server'
-import { createWorkflowBatchApprovalRoute, createWorkflowTaskDecisionRoute, createResponseWorkflowRoutes, createSubmissionNotificationsRoute, createWorkflowTrackingRoute, createWorkflowRuntime, registerWorkflowCoreTriggers } from '@wrongform/server'
+import { createWorkflowNotificationRoutes, createWorkflowBatchApprovalRoute, createWorkflowTaskDecisionRoute, createResponseWorkflowRoutes, createSubmissionNotificationsRoute, createWorkflowTrackingRoute, createWorkflowRuntime, registerWorkflowCoreTriggers } from '@wrongform/server'
 import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,7 +23,7 @@ import { createDraftRoutes, createFileAccessRoutes, createFormPublicationRoutes,
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
-import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
+import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { postgresDriver } from './runtime.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -515,7 +515,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
         if (moveDuringBuilderChat) await source.query("UPDATE core.tenants SET db_target = 'dedicated:moved' WHERE id = $1", [tenant])
         yield { type: 'text', delta: 'An answer for the assigned form.' }
         yield { type: 'done' }
-      } }, contentReader), createWorkflowTrackingRoute(primary, contentReader), createWorkflowTaskListRoute(kernel, contentReader), createSubmissionNotificationsRoute(kernel, contentReader), ...createResponseWorkflowRoutes(kernel, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
+      } }, contentReader), ...createWorkflowNotificationRoutes(kernel, contentReader), createWorkflowTrackingRoute(primary, contentReader), createWorkflowTaskListRoute(kernel, contentReader), createSubmissionNotificationsRoute(kernel, contentReader), ...createResponseWorkflowRoutes(kernel, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
         ...createTenantWorkspaceRoutes({ kernel, content: contentReader }),
         ...createBlockRoutes(kernel, contentReader),
         ...createFormCommentRoutes(kernel, contentReader),
@@ -1295,6 +1295,50 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect((await get(deliveryPath, cookie, application(missingTarget))).status).toBe(503)
     await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
     expect((await get(deliveryPath)).status).toBe(404)
+    await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+
+    const notificationPath = '/api/v1/notifications'
+    const [ownNotice, foreignNotice, sourceNotice] = [newId('ntf'), newId('ntf'), newId('ntf')]
+    const [noticeEvent, foreignNoticeEvent, sourceNoticeEvent] = [newId('evt'), newId('evt'), newId('evt')]
+    const targetNotice = { formId: submissionForm, submissionId: receipt.submissionId, taskId: newId('wft') }
+    const foreignUser = newId('usr')
+    await target.transaction(async tx => {
+      // The physical fixture seeds a copied inbox without provisioning user accounts on the target.
+      await tx.query("SET LOCAL session_replication_role = 'replica'")
+      await tx.query(`INSERT INTO core.tenant_user_references (tenant_id, user_id) VALUES ($1,$2),($1,$3)
+        ON CONFLICT DO NOTHING`, [tenant, actor, foreignUser])
+      await tx.query(`INSERT INTO core.notifications (id, tenant_id, user_id, kind, source_event_id, data)
+        VALUES ($2,$1,$3,'task_assigned',$4,$5::jsonb),($6,$1,$7,'task_reminded',$8,$5::jsonb)`,
+      [tenant, ownNotice, actor, noticeEvent, targetNotice, foreignNotice, foreignUser, foreignNoticeEvent])
+    })
+    await source.query(`INSERT INTO core.notifications (id, tenant_id, user_id, kind, source_event_id, data)
+      VALUES ($2,$1,$3,'task_assigned',$4,$5::jsonb)`, [tenant, sourceNotice, actor, sourceNoticeEvent, { ...targetNotice, formId: form }])
+    const noticeList = () => get(notificationPath)
+    const markNotice = (id: string, session = cookie) => {
+      const csrf = session.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+      return app.fetch(new Request('https://wrongform.example.test' + notificationPath + '/' + id, {
+        method: 'PATCH', headers: { cookie: session, 'x-wf-csrf': csrf, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ read: true }),
+      }))
+    }
+    const initialNotifications = await noticeList()
+    expect(initialNotifications.status).toBe(200)
+    expect(await initialNotifications.json()).toMatchObject({ unread: 1, items: [{ id: ownNotice, readAt: null }] })
+    expect((await markNotice(foreignNotice)).status).toBe(404)
+    expect((await markNotice(ownNotice, sharedCookie)).status).toBe(404)
+    const primaryNoticeUrl = process.env.WRONGFORM_TEST_PRIMARY_DATABASE ?? expect.unreachable('Expected the primary fixture URL')
+    const refreshSignals: string[] = []
+    const unsubscribeNotifications = await postgresRealtimeSubscriber(primaryNoticeUrl).notifications(
+      payload => refreshSignals.push(payload), () => {},
+    )
+    try {
+      expect((await markNotice(ownNotice)).status).toBe(204)
+      await expect.poll(() => refreshSignals).toEqual([tenant + ':' + actor])
+    } finally { await unsubscribeNotifications() }
+    expect(await (await noticeList()).json()).toMatchObject({ unread: 0, items: [{ id: ownNotice, readAt: expect.any(String) }] })
+    expect(await source.query('SELECT read_at FROM core.notifications WHERE tenant_id = $1 AND id = $2', [tenant, sourceNotice])).toEqual([{ read_at: null }])
+    await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+    expect(await (await noticeList()).json()).toEqual({ unread: 0, items: [] })
     await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
 
     const taskWorkflow = newId('wfl')

@@ -1,24 +1,30 @@
 import { v } from '@oxog/vld'
 import { can, notificationIdSchema, WfError, workflowNoticeTargetSchema, workflowNotificationKindSchema, workflowNotificationsSchema } from '@wrongform/kernel'
-import type { WrongformKernel } from '@wrongform/kernel'
+import type { TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
-import { allowedFormWorkspaces, withFormScope } from '../forms/form-access.js'
+import { allowedFormWorkspaces, withFormReadScope, withFormScope } from '../forms/form-access.js'
 
 const row = v.strictObject({ id: notificationIdSchema, kind: workflowNotificationKindSchema, target: workflowNoticeTargetSchema, createdAt: v.date(), readAt: v.date().nullable(),
   unread: v.string().regex(/^[0-9]{1,16}$/u).transform(Number) })
 const noStore = { 'Cache-Control': 'no-store' }
 
-export function createWorkflowNotificationRoutes(kernel: Pick<WrongformKernel, 'events' | 'requests'>): readonly HttpRoute[] {
-  const withScope = withFormScope(kernel)
+export function createWorkflowNotificationRoutes(kernel: Pick<WrongformKernel, 'events' | 'requests'>,
+  content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
+  const withReadScope = withFormReadScope(kernel, content)
+  const withWriteScope = withFormScope(kernel, content)
   return [{
     path: '/api/v1/notifications', method: 'get', operationId: 'listMyNotifications', authentication: 'required',
     summary: 'List recent notifications for the current member',
     responses: { 200: { description: 'Recent notifications and unread count', schema: workflowNotificationsSchema } },
     async handler() {
-      const result = await withScope(async (tx, scope) => {
+      const result = await withReadScope(async (tx, scope, authority) => {
         if (scope.actor.kind !== 'user') throw new WfError('auth.forbidden', 'A member session is required')
         const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
+        const activeWorkspaces = tx === authority ? workspaces : (await authority.query(`
+          SELECT id FROM core.workspaces WHERE tenant_id = $1 AND archived_at IS NULL
+            AND ($2::text[] IS NULL OR id = ANY($2))
+        `, [scope.tenantId, workspaces])).map(value => v.string().parse(value.id))
         const workflowWorkspaces = can(scope.permissions, 'workflows:manage') ? null :
           [...scope.permissions.workspaces].filter(([, grants]) => grants.has('workflows:manage')).map(([id]) => id)
         const rows = await tx.query(`
@@ -32,7 +38,7 @@ export function createWorkflowNotificationRoutes(kernel: Pick<WrongformKernel, '
           WHERE n.tenant_id = $1 AND n.user_id = $2 AND ($3::text[] IS NULL OR w.id = ANY($3))
             AND (n.kind <> 'run_failed' OR $4::text[] IS NULL OR w.id = ANY($4))
           ORDER BY n.created_at DESC, n.id DESC LIMIT 50
-        `, [scope.tenantId, scope.actor.id, workspaces, workflowWorkspaces])
+        `, [scope.tenantId, scope.actor.id, activeWorkspaces, workflowWorkspaces])
         const notifications = rows.map(value => row.parse(value))
         const items = notifications.map(({ id, kind, target, createdAt, readAt }) =>
           ({ id, kind, target, createdAt: createdAt.toISOString(), readAt: readAt?.toISOString() ?? null }))
@@ -48,14 +54,14 @@ export function createWorkflowNotificationRoutes(kernel: Pick<WrongformKernel, '
     responses: { 204: { description: 'Notification marked as read' } },
   }, async ({ params }) => {
     const id = notificationIdSchema.parse(params.id)
-    await withScope(async (tx, scope) => {
+    await withWriteScope(async (tx, scope, authority) => {
       if (scope.actor.kind !== 'user') throw new WfError('auth.forbidden', 'A member session is required')
       const [updated] = await tx.query(`
         UPDATE core.notifications SET read_at = COALESCE(read_at, statement_timestamp())
         WHERE tenant_id = $1 AND user_id = $2 AND id = $3 RETURNING id
       `, [scope.tenantId, scope.actor.id, id])
       if (!updated) throw new WfError('notification.not_found', 'The notification was not found')
-      await tx.query("SELECT pg_catalog.pg_notify('wf_notifications', $1)", [scope.tenantId + ':' + scope.actor.id])
+      await authority.query("SELECT pg_catalog.pg_notify('wf_notifications', $1)", [scope.tenantId + ':' + scope.actor.id])
     })
     return new Response(null, { status: 204, headers: noStore })
   })]

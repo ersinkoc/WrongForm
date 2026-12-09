@@ -2736,6 +2736,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Yalnız etkin üye kendi form sohbetini güncel hedefte okuyup kaydedebilir. Hesap birincilde kalır ve eklenti/uygulama rolü bir hedef başvurusunu hesap olarak kullanamaz. ETag ve taslak ya da atama değişikliği eski cevabın yazılmasını engeller.
 - Ortak ve fiziksel PostgreSQL doğrulaması ile birleşik genel doğrulamada 2.913 test geçti.
 
+### P7-T13dx — Bildirim kutusunu atanmış içerikten aç
+- [x] Durum
+- Bağımlılık: P7-T13u, P7-T13bi
+- Referans: §2.7, `07 §4.9`, ADR 0755 ve ADR 1101
+- Dosyalar: bildirim rotaları, yapılandırılmış sunucu ve fiziksel PostgreSQL provası
+- Kabul kriterleri: Yalnız etkin alıcı güncel hedefteki erişilebilir bildirimleri listeler ve okundu olarak işaretler. Birincilde arşivlenen çalışma alanı listede görünmez. Kayıt değişikliği kaynak kopyaya dokunmaz ve birincilde yenileme sinyali oluşturur.
+- Ortak iş akışı, bildirim listesi ve birincil okundu sinyali ayrı PostgreSQL kurulumlarında doğrulandı.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

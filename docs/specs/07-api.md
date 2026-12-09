@@ -1094,7 +1094,7 @@ Başarısız akış bildirimi `run_failed` türündedir ve `target` geçerli kay
 
 SLA ile oluşturulan görevin alıcısı, kanal açıksa aynı atama olayından `task_escalated` uygulama bildirimini alır. Hedef kaynak form, yanıt ve yeni görev kimliğidir. Bkz. [ADR 0782](../adr/0782-workflow-escalation-notices.md).
 
-Bildirim listesi en yeni 50 erişilebilir kaydı ve toplam okunmamış sayıyı döndürür. PATCH `{ read: true }` kabul eder ve 204 döndürür. Alıcı dışındaki kullanıcı kayıt kimliğiyle değişiklik yapamaz. Bkz. [ADR 0755](../adr/0755-workflow-in-app-notifications.md).
+Bildirim listesi en yeni 50 erişilebilir kaydı ve toplam okunmamış sayıyı döndürür. PATCH `{ read: true }` kabul eder ve 204 döndürür. Alıcı dışındaki kullanıcı kayıt kimliğiyle değişiklik yapamaz. Bkz. [ADR 0755](../adr/0755-workflow-in-app-notifications.md). Ayrı veritabanına atanan kuruluşta liste ve okundu kaydı güncel içerik hedefindedir. Etkin üyelik ve arşivlenmemiş çalışma alanı birincilde doğrulanır. Okundu sinyali birincilden yayımlanır. Bkz. [ADR 1101](../adr/1101-list-assigned-workflow-notifications.md).
 
 Akış kataloğu, webhook yönetimi yetkisi olan üyeye bu formu kapsayan etkin kayıtlı hedefleri gösterir. Webhook adımı varsayılan gövdede yalnız kaynak yanıt kimliğini yollar. Ağ isteği mevcut imzalı webhook taşımasını kullanır. Bkz. [ADR 0785](../adr/0785-workflow-registered-webhook.md). Yayımlanmış adım alan seçerse, yalnız özgün ve güncel form yayınındaki hassas olmayan tekil alanları aktarır. Bkz. [ADR 0789](../adr/0789-workflow-webhook-selected-fields.md).
 
