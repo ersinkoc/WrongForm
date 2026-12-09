@@ -642,7 +642,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             platformNotify && { notify: platformNotify, ready: platformNotificationsAvailable }, options.tenantContent),
           ...createBuilderAiRoutes(kernel, tenantAi), createAskAggregateRoute(kernel, tenantAi, database), ...createFormCommentRoutes(kernel), ...createDraftRoutes(kernel, options.tenantContent),
           ...createBuilderCatalogRoutes(kernel, responseRetentionMaxDays, options.tenantContent),
-          ...createFormPublicationRoutes(kernel, responseRetentionMaxDays, options.tenantContent), ...createBlockRoutes(kernel), ...createTemplateRoutes(kernel)],
+          ...createFormPublicationRoutes(kernel, responseRetentionMaxDays, options.tenantContent), ...createBlockRoutes(kernel), ...createTemplateRoutes(kernel, options.tenantContent)],
       })
       const authenticate = createSessionAuthenticator({ sessions, resolvePermissions, tenantSso })
       const fallbackPublicUrl = new URL(config.publicUrl)

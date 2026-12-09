@@ -449,6 +449,8 @@ Blok listesi etkin kayıtları kimliğe göre sayfalar. `POST` `{ name, descript
 
 Şablon listesi kimliğe göre sayfalıdır. `locale` verilirse sistem şablonunun dili bu tercihten seçilir. Varsayılan, oturum dilinin birincil dilidir. Türkçe dışındaki sistem dili tercihlerinde İngilizce kullanılır. Tenant şablonları kendi diliyle görünür. `workspaceId` ile o etkin çalışma alanında `forms:read`, verilmezse okunabilir en az bir etkin çalışma alanı veya tenant düzeyinde `forms:read` gerekir. Ayrıntı aynı erişim kuralıyla şemayı döndürür. Sistem dışındaki şablon başka tenant'a aitse 404 döner. Bkz. [ADR 0265](../adr/0265-system-template-gallery.md).
 
+Kuruluş şablonları atanmış veritabanından, sistem şablonları ve çalışma alanı yetkisi birincilden okunur. Galeri, iki kaynağı kimliğe göre tek bir sayfa ve devam işaretiyle sunar. Bkz. [ADR 1023](../adr/1023-route-form-template-gallery.md).
+
 Geri yükleme yetkili sürümün farkını tek taslak işlemi olarak yazar. `expectedDraftRev` güncel değilse `409 conflict.stale` döner. İstek `Idempotency-Key` destekler. Aynı şemaya dönüş `restored: false` üretir. Mevcut yayın değişmez. Bkz. [ADR 0261](../adr/0261-atomic-version-restore.md).
 
 Yönetim sürüm karşılaştırması iki yetkili sürüm ayrıntısından salt okunur önizleme oluşturur. Sağ ve sol görünüm kendi kayıtlı şemasını ve sayfa seçimini kullanır. Bkz. [ADR 0259](../adr/0259-readonly-version-previews.md).

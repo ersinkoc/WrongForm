@@ -2122,6 +2122,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış hedefin veri kümeleri ve satırları listelenir. Oluşturma, CSV içe aktarma, arşivleme ve geri açma orada çalışır. İstek tekrarı ek sürüm oluşturmaz, eski revizyon reddedilir. Birincil kuruluş üyeliğini ve iznini denetler. Kaynak veri ve olaylar korunur.
 - İki ayrı PostgreSQL veritabanıyla yönlendirme provası ve iki ortak veritabanı sınaması geçti. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13az — Form şablonu galerisini atanmış kaynağa bağla
+- [x] Durum
+- Bağımlılık: P2-T14d1, P7-T13al
+- Referans: §2.7, `07 §4.4`, ADR 0265 ve ADR 1023
+- Dosyalar: form şablonu liste ve ayrıntı uçları, yapılandırılmış sunucu ve PostgreSQL sınaması
+- Kabul kriterleri: Galeri atanmış kuruluş şablonunu ve birincil sistem şablonlarını aynı listede, dil tercihi ve kararlı devam işaretiyle gösterir. Ayrıntı aynı kaynağa ulaşır. Eski kaynak kopyası görünmez. Birincil kuruluş üyeliğini ve çalışma alanını doğrular.
+- İki ayrı PostgreSQL veritabanıyla yönlendirme provası ve ortak veritabanı sınaması geçti. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

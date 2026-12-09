@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { createTemplateRoutes, seedSystemTemplates } from '@wrongform/server'
 import { createDatasetRoutes, createDatasetRowRoutes } from '@wrongform/server'
 import { createSubmissionAssigneesRoute, createSubmissionNoteMentionsRoute } from '@wrongform/server'
 import { createFormMediaRoutes } from '@wrongform/server'
@@ -501,6 +502,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }),
         ...(domainTenant && { customDomains: async (request: Request) => ({ request, customDomain: { origin: fileOrigin, tenantId: domainTenant } }) }) },
       routes: [createWorkflowTrackingRoute(primary, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
+        ...createTemplateRoutes(kernel, contentReader),
         ...createDatasetRoutes(kernel, contentReader), ...createDatasetRowRoutes(kernel, contentReader),
         createSubmissionAssigneesRoute(kernel, contentReader), createSubmissionNoteMentionsRoute(kernel, contentReader),
         ...createFormMediaRoutes({ kernel, storage, masterKey: fileMaster, publicUrl: fileOrigin, content: contentReader }),
@@ -568,6 +570,36 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect((await changeTitle(path, 'Unavailable target', sourceTag)).status).toBe(503)
     await target.query("UPDATE core.tenants SET status = 'active' WHERE id = $1", [tenant])
     expect(await (await get(path)).json()).toMatchObject({ title: 'Routing fixture dedicated' })
+    const assignedTemplate = newId('tpl')
+    const templateSchema = emptySchema('en')
+    await primary.withPlatform('tenancy', seedSystemTemplates)
+    for (const [pool, title] of [[source, 'Retained template'], [target, 'Assigned template']] as const) {
+      await pool.query(`INSERT INTO core.templates (id,tenant_id,name,category,locale,schema)
+        VALUES ($2,$1,$3,'operations','en',$4::text::jsonb)`, [tenant, assignedTemplate, title, JSON.stringify(templateSchema)])
+    }
+    const templatePath = '/api/v1/templates'
+    const gallery = templatePath + '?locale=tr&workspaceId=' + workspace
+    const firstTemplatePage = await get(gallery + '&limit=2')
+    expect(firstTemplatePage.status).toBe(200)
+    const templatePage = v.object({ items: v.array(v.object({ id: v.string(), name: v.string(), source: v.string(), locale: v.string() })),
+      nextCursor: v.string().nullable() })
+    const firstTemplates = templatePage.parse(await firstTemplatePage.json())
+    expect(firstTemplates.items.map(row => row.id)).toEqual(['move-tenant-template', assignedTemplate])
+    expect(firstTemplates.items.at(-1)).toMatchObject({ id: assignedTemplate, name: 'Assigned template', source: 'tenant', locale: 'en' })
+    const nextTemplatePage = await get(gallery + '&cursor=' + encodeURIComponent(firstTemplates.nextCursor ?? expect.unreachable('Expected a template cursor')))
+    expect(nextTemplatePage.status).toBe(200)
+    const nextTemplates = templatePage.parse(await nextTemplatePage.json())
+    expect(nextTemplates.items).toHaveLength(10)
+    expect(nextTemplates.items.every(row => row.source === 'system' && row.locale === 'tr')).toBe(true)
+    const assignedDetail = templatePath + '/' + assignedTemplate
+    expect(await (await get(assignedDetail)).json()).toMatchObject({ name: 'Assigned template', schema: templateSchema })
+    const systemGalleryTemplate = 'tpl_system_expense-report_en'
+    expect(await (await get(templatePath + '/' + systemGalleryTemplate)).json()).toMatchObject({ id: systemGalleryTemplate, source: 'system', locale: 'en' })
+    expect((await get(assignedDetail, sharedCookie)).status).toBe(404)
+    expect((await get(assignedDetail, cookie, application(missingTarget))).status).toBe(503)
+    await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+    expect((await get(gallery)).status).toBe(404)
+    await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
     const publishedLink = await visit(publicPath)
     expect(publishedLink.status).toBe(200)
     expect(await publishedLink.text()).toContain('<title>Routing fixture dedicated</title>')
