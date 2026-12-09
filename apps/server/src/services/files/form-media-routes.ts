@@ -1,8 +1,8 @@
-import type { WrongformKernel } from '@wrongform/kernel'
+import type { TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
-import { withFormScope } from '../forms/form-access.js'
+import { withFormReadScope, withFormScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
@@ -19,14 +19,16 @@ const visibleMedia = `tenant_id = $1 AND media_workspace_id = $2 AND adapter = A
 
 type MediaKernel = Pick<WrongformKernel, 'requests' | 'events' | 'hooks'>
 
-export function createFormMediaRoutes({ kernel, storage, masterKey, publicUrl, scanFiles = false }: {
+export function createFormMediaRoutes({ kernel, storage, masterKey, publicUrl, scanFiles = false, content }: {
   readonly kernel: MediaKernel
   readonly storage: UploadStorageSelection
   readonly masterKey: Uint8Array
   readonly publicUrl: string
   readonly scanFiles?: boolean
+  readonly content?: Pick<TenantContentRouter, 'read' | 'write'>
 }): readonly HttpRoute[] {
-  const withScope = withFormScope(kernel)
+  const readScope = withFormReadScope(kernel, content)
+  const writeScope = withFormScope(kernel, content)
   const links = createPrivateFileLinks(storage, masterKey, publicUrl)
   const adapters = uploadStorageNames(storage)
   return [{
@@ -35,8 +37,8 @@ export function createFormMediaRoutes({ kernel, storage, masterKey, publicUrl, s
     async handler({ request, params }) {
       const formId = formIdSchema.parse(params.id)
       const { limit, after } = pagination(request, collection, respondentFileIdSchema)
-      const rows = await withScope(async (tx, scope) => {
-        const { workspaceId } = await loadForm(tx, scope, formId, 'forms:read')
+      const rows = await readScope(async (tx, scope, authority) => {
+        const { workspaceId } = await loadForm(tx, scope, formId, 'forms:read', false, authority)
         return tx.query(`
           SELECT id, name, mime, size::float8 AS size FROM core.files WHERE ${visibleMedia}
           AND ($4::text IS NULL OR id > $4) ORDER BY id LIMIT $5
@@ -51,8 +53,8 @@ export function createFormMediaRoutes({ kernel, storage, masterKey, publicUrl, s
     async handler({ request, params }) {
       const formId = formIdSchema.parse(params.id)
       const input = await readImageUpload(request)
-      const result = await withScope(async (tx, scope) => {
-        const { workspaceId } = await loadForm(tx, scope, formId, 'forms:edit', true)
+      const result = await writeScope(async (tx, scope, authority) => {
+        const { workspaceId } = await loadForm(tx, scope, formId, 'forms:edit', true, authority)
         return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'form.media.upload' },
           request.headers.get('idempotency-key'), [formId, workspaceId, input.name, input.mime, input.requestHash], uploadedMedia,
           () => storeImageUpload(tx, scope, kernel, storage, { type: 'form_media', id: workspaceId }, input, scanFiles))
@@ -66,12 +68,12 @@ export function createFormMediaRoutes({ kernel, storage, masterKey, publicUrl, s
     async handler({ params }) {
       const formId = formIdSchema.parse(params.id)
       const fileId = respondentFileIdSchema.parse(params.fileId)
-      return withScope(async (tx, scope) => {
-        const { workspaceId } = await loadForm(tx, scope, formId, 'forms:read')
+      return readScope(async (tx, scope, authority) => {
+        const { workspaceId } = await loadForm(tx, scope, formId, 'forms:read', false, authority)
         const [file] = await tx.query(`
           SELECT adapter, storage_key AS "storageKey", name, mime FROM core.files WHERE ${visibleMedia} AND id = $4
         `, [scope.tenantId, workspaceId, adapters, fileId])
-        return links.issue(tx, file, { tenantId: scope.tenantId, fileId }, 'inline', scope.now)
+        return links.issue(authority, file, { tenantId: scope.tenantId, fileId }, 'inline', scope.now)
       })
     },
   }]

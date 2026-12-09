@@ -550,7 +550,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...(storage ? [
             ...createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl: config.publicUrl, protection: protectedFiles,
               ...(options.tenantContent && { content: options.tenantContent }) }),
-            ...createFormMediaRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl, scanFiles: scan !== undefined }),
+            ...createFormMediaRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl, scanFiles: scan !== undefined,
+              ...(options.tenantContent && { content: options.tenantContent }) }),
             ...createPdfOverlaySourceRoutes({ kernel, storage, scanFiles: scan !== undefined }),
             ...createDigitizedOverlayRoutes({ kernel, storage, scanFiles: scan !== undefined }),
             ...createDigitizeSourceRoutes({ kernel, storage, scanFiles: scan !== undefined }),

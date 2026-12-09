@@ -2098,6 +2098,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış hedefte liste, taslak, yeni sürüm ve etkinleştirme çalışır. Yetki ve denetim birincildedir. İstek tekrarı ikinci betik veya denetim kaydı üretmez. Eski ETag, yanlış kuruluş ve yetkisiz oturum kaynağa erişemez. Denetim betik kaynağı taşımaz.
 - İki ayrı PostgreSQL veritabanıyla yönlendirme provası ve üç ortak veritabanı sınaması geçti. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13aw — Form düzenleyicisinin özel görsellerini atanmış veritabanına kaydet
+- [x] Durum
+- Bağımlılık: P3-T05b2d3a, P7-T13ak, P7-T13an
+- Referans: §2.3, `07 §4.4`, Faz 3 ve ADR 1020
+- Dosyalar: çalışma alanı medya uçları, özel dosya bağlantısı, yapılandırılmış sunucu ve PostgreSQL sınaması
+- Kabul kriterleri: Atanmış formda görsel yüklenir, listelenir ve özel imzalı bağlantıyla açılır. Tekrar ikinci dosya veya olay üretmez. Yetki, arşivli çalışma alanı ve kuruluş sınırı korunur. Birincil kaynak kopyasına yazılmaz.
+- İki ayrı PostgreSQL veritabanıyla yönlendirme provası ve iki ortak veritabanı sınaması geçti. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

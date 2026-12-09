@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { createFormMediaRoutes } from '@wrongform/server'
 import { createTenantScriptRoutes } from '@wrongform/server'
 import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute } from '@wrongform/server'
 import { createAdminDraftScriptPreview, createAdminSubmissionScriptEdit, createBuilderCatalogRoutes, loadAdminSpa } from '@wrongform/server'
@@ -497,6 +498,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }),
         ...(domainTenant && { customDomains: async (request: Request) => ({ request, customDomain: { origin: fileOrigin, tenantId: domainTenant } }) }) },
       routes: [createWorkflowTrackingRoute(primary, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
+        ...createFormMediaRoutes({ kernel, storage, masterKey: fileMaster, publicUrl: fileOrigin, content: contentReader }),
         ...createTenantScriptRoutes(kernel, contentReader),
         createSubmissionEditContextRoute(submissionKernel, responseProtection, contentReader),
         createSubmissionEditOptionsRoute(submissionKernel, responseProtection, contentReader),
@@ -1262,6 +1264,40 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     }))
     expect(onNewPublication.status).toBe(201)
     expect(await onNewPublication.json()).toMatchObject({ bootstrap: { form: { versionId: publication.id } } })
+
+    const editorMediaPath = '/api/v1/forms/' + formToPublish + '/media'
+    const editorPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC', 'base64')
+    const mediaCsrf = cookie.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+    const uploadEditorMedia = () => app.fetch(new Request(fileOrigin + editorMediaPath, { method: 'POST',
+      headers: { cookie, 'x-wf-csrf': mediaCsrf, 'Content-Type': 'image/png', 'X-WF-Filename': 'editor-fixture.png', 'Idempotency-Key': 'assigned-editor-media' },
+      body: new Uint8Array(editorPng),
+    }))
+    const editorUpload = await uploadEditorMedia()
+    expect(editorUpload.status).toBe(201)
+    const uploadedEditorMedia = v.object({ status: v.literal('clean'), file: v.object({ fileId: v.string(), name: v.string(), mime: v.string(), size: v.number() }) })
+      .parse(await editorUpload.json())
+    const editorFile = uploadedEditorMedia.file
+    expect(editorFile).toMatchObject({ name: 'editor-fixture.png', mime: 'image/png', size: editorPng.length })
+    expect(await (await uploadEditorMedia()).json()).toEqual(uploadedEditorMedia)
+    expect(await (await get(editorMediaPath)).json()).toMatchObject({ items: expect.arrayContaining([editorFile]) })
+    const editorPreviewPath = editorMediaPath + '/' + editorFile.fileId + '/url'
+    const editorPreview = await get(editorPreviewPath)
+    expect(editorPreview.status).toBe(200)
+    const editorPreviewLink = v.object({ url: v.string() }).parse(await editorPreview.json())
+    const editorDownload = await app.fetch(new Request(editorPreviewLink.url))
+    expect(editorDownload.status).toBe(200)
+    expect(editorDownload.headers.get('Content-Disposition')).toMatch(/^inline;/u)
+    expect(Buffer.from(await editorDownload.arrayBuffer())).toEqual(editorPng)
+    expect((await get(editorPreviewPath, sharedCookie)).status).toBe(404)
+    expect((await get(editorPreviewPath, cookie, application(missingTarget))).status).toBe(503)
+    await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+    expect((await get(editorPreviewPath)).status).toBe(404)
+    await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+    expect(await source.query('SELECT id FROM core.files WHERE tenant_id = $1 AND id = $2', [tenant, editorFile.fileId])).toEqual([])
+    expect(await target.query('SELECT media_workspace_id, sha256 FROM core.files WHERE tenant_id = $1 AND id = $2', [tenant, editorFile.fileId]))
+      .toEqual([{ media_workspace_id: workspace, sha256: createHash('sha256').update(editorPng).digest('hex') }])
+    expect(await target.query(`SELECT type FROM core.outbox WHERE tenant_id = $1 AND payload #>> '{subject,id}' = $2 ORDER BY type`, [tenant, editorFile.fileId]))
+      .toEqual([{ type: 'file.accepted' }, { type: 'file.uploaded' }])
 
     const managedLinks = '/api/v1/forms/' + formToPublish + '/links'
     const linkCsrf = cookie.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
