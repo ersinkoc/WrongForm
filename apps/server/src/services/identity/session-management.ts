@@ -11,7 +11,7 @@ import type { TenantNetworkPolicy } from './tenant-network.js'
 import type { TenantSessionPolicy } from './tenant-sso-policy.js'
 
 interface SessionManagementOptions {
-  readonly sessions: Pick<IdentitySessions, 'verify' | 'profile' | 'switchTenant' | 'logout' | 'listOwnSessions' | 'revokeOwnSession'>
+  readonly sessions: Pick<IdentitySessions, 'verify' | 'profile' | 'switchTenant' | 'logout' | 'listOwnSessions' | 'revokeOwnSession' | 'revokeOwnSessions'>
   readonly resolvePermissions: SessionAuthenticatorOptions['resolvePermissions']
   readonly tenantNetwork?: Pick<TenantNetworkPolicy, 'enforceWithin'>
   readonly tenantSso?: TenantSessionPolicy
@@ -63,9 +63,16 @@ export function createSessionManagementRoutes({ sessions, resolvePermissions, te
       return jsonResponse(page('account-sessions', items, options.limit), 200, noStore)
     },
   }, {
+    method: 'delete', path: '/api/v1/me/sessions', operationId: 'revokeAccountSessions', summary: 'End all active sessions for the current account',
+    responses: { 204: { description: 'All active account sessions are closed' }, 403: { description: 'Recent general sign-in is required' } },
+    async handler({ request }) {
+      await sessions.revokeOwnSessions(sessionProof(request))
+      return clearedSession()
+    },
+  }, {
     method: 'delete', path: '/api/v1/me/sessions/{id}', operationId: 'revokeAccountSession', summary: 'Revoke another session for the current account',
     parameters: [{ name: 'id', in: 'path', required: true, schema: accountSessionId }],
-    responses: { 204: { description: 'The other session is closed' } },
+    responses: { 204: { description: 'The other session is closed' }, 403: { description: 'The session proof or recent authentication is missing' } },
     async handler({ request, params }) {
       await sessions.revokeOwnSession(sessionProof(request), accountSessionId.parse(params.id))
       return new Response(null, { status: 204, headers: noStore })

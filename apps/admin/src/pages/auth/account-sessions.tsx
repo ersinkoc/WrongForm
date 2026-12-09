@@ -1,7 +1,9 @@
+import { WrongformApiError } from '@wrongform/sdk'
 import { AlertDialog, Badge, Button, Skeleton } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
 import { collectPages, RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
+import { accountSecurityPath, loginPath } from '../../router.js'
 
 function device(agent: string | null) {
   const value = agent ?? ''
@@ -19,8 +21,19 @@ export function AccountSessions() {
   const [resource, reload] = useResource(load)
   const [ended, setEnded] = useState(false)
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
+  const current = resource.kind === 'ready' ? resource.value.find(session => session.current) : undefined
+  const canEndAll = current && current.method !== 'oidc' && current.method !== 'saml'
+  async function signInAgain() {
+    await client.logout()
+    window.location.replace(loginPath(accountSecurityPath))
+  }
   return <section aria-labelledby="account-sessions-title" className="grid gap-4 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-5 sm:p-6">
-    <h2 id="account-sessions-title" className="m-0 text-lg font-semibold">{t('sessions.title')}</h2>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 id="account-sessions-title" className="m-0 text-lg font-semibold">{t('sessions.title')}</h2>
+      {canEndAll && <EndSessionControl label={t('sessions.endAll')} end={client.revokeAccountSessions}
+        description={t('sessions.confirmAll')} signInAgain={signInAgain}
+        onEnded={() => window.location.replace(loginPath())} />}
+    </div>
     {resource.kind === 'loading' && <Skeleton className="h-16 rounded-xl" />}
     {resource.kind === 'error' && <div>
       <RequestError error={resource.error} />
@@ -42,7 +55,8 @@ export function AccountSessions() {
             </p>
           </div>
           {!session.current && <EndSessionControl end={() => client.revokeAccountSession(session.id)}
-            description={t('sessions.confirm', { device: label, date: started })} onEnded={() => { setEnded(true); reload() }} />}
+            description={t('sessions.confirm', { device: label, date: started })} signInAgain={signInAgain}
+            onEnded={() => { setEnded(true); reload() }} />}
         </li>
       })}
     </ul> : <p className="m-0 text-sm text-(--wf-color-muted)">{t('sessions.empty')}</p>)}
@@ -50,31 +64,38 @@ export function AccountSessions() {
   </section>
 }
 
-export function EndSessionControl({ end, description, onEnded }: {
+export function EndSessionControl({ end, description, onEnded, label, signInAgain }: {
   readonly end: () => Promise<void>; readonly description: string; readonly onEnded: () => void
+  readonly label?: string; readonly signInAgain?: (() => Promise<void>) | undefined
 }) {
   const { t } = useMessages()
   const [open, setOpen] = useState(false)
+  const actionLabel = label ?? t('sessions.end')
   return <AlertDialog.Root open={open} onOpenChange={setOpen}>
-    <AlertDialog.Trigger asChild><Button variant="secondary" className="justify-self-start">{t('sessions.end')}</Button></AlertDialog.Trigger>
-    {open && <EndSessionDialog end={end} done={() => { setOpen(false); onEnded() }} description={description} />}
+    <AlertDialog.Trigger asChild><Button variant="secondary" className="justify-self-start">{actionLabel}</Button></AlertDialog.Trigger>
+    {open && <EndSessionDialog end={end} done={() => { setOpen(false); onEnded() }} description={description}
+      label={actionLabel} signInAgain={signInAgain} />}
   </AlertDialog.Root>
 }
 
-function EndSessionDialog({ end, done, description }: {
-  readonly end: () => Promise<void>; readonly done: () => void; readonly description: string
+function EndSessionDialog({ end, done, description, label, signInAgain }: {
+  readonly end: () => Promise<void>; readonly done: () => void; readonly description: string; readonly label: string
+  readonly signInAgain: (() => Promise<void>) | undefined
 }) {
   const { t } = useMessages()
   const action = useAction()
+  const needsSignIn = action.error instanceof WrongformApiError && action.error.code === 'auth.session_reauthentication_required'
   return <AlertDialog.Content className="grid gap-4" aria-busy={action.busy} onEscapeKeyDown={event => {
     if (action.busy) event.preventDefault()
   }}>
-    <AlertDialog.Title>{t('sessions.end')}</AlertDialog.Title>
+    <AlertDialog.Title>{label}</AlertDialog.Title>
     <AlertDialog.Description>{description}</AlertDialog.Description>
-    <RequestError error={action.error} />
+    {needsSignIn ? <p role="alert" className="m-0">{t('sessions.signInAgainHelp')}</p> : <RequestError error={action.error} />}
     <div className="flex flex-wrap justify-end gap-2">
       <AlertDialog.Cancel asChild><Button variant="secondary" disabled={action.busy}>{t('settings.cancel')}</Button></AlertDialog.Cancel>
-      <Button variant="danger" disabled={action.busy} onClick={() => void action.run(async () => { await end(); done() })}>{t('sessions.end')}</Button>
+      {needsSignIn && signInAgain
+        ? <Button disabled={action.busy} onClick={() => void action.run(signInAgain)}>{t('sessions.signInAgain')}</Button>
+        : <Button variant="danger" disabled={action.busy} onClick={() => void action.run(async () => { await end(); done() })}>{label}</Button>}
     </div>
   </AlertDialog.Content>
 }

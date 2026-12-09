@@ -657,6 +657,7 @@ function createAccountSecurityClient(send: ReturnType<typeof createWrongformRequ
     accountSessions: (cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor('/me/sessions', cursor), 'GET', undefined, signal), accountSessionsSchema),
     async revokeAccountSession(id: string) { await send(`/me/sessions/${encodeURIComponent(id)}`, 'DELETE') },
+    async revokeAccountSessions() { await send('/me/sessions', 'DELETE') },
   }
 }
 

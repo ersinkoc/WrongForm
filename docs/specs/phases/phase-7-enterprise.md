@@ -3202,6 +3202,20 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Kuruluş ve sağlayıcı seçeneklerinin gösterilmesi giriş başlatmaz. Kullanıcı bir iş hesabı sağlayıcısı seçtiğinde OIDC veya SAML başlangıç isteği gönderilir. Sağlayıcıyla giriş tamamlanana kadar uygulama oturumu yoktur. SAML portalından gelen geçerli kimlikle de WrongForm onay ekranındaki açık kullanıcı adımı oturum için gereklidir.
 - Doğrulama: Yedi Chromium giriş testi, gerçek Keycloak ile OIDC ve SAML provaları, ASVS katalog denetimi ve genel doğrulamada 2.942 test geçti.
 
+### P7-T16ap — Genel hesap oturumlarını kapatmadan önce yeniden doğrulama
+- [x] Durum
+- Bağımlılık: P7-T16an, P7-T16ao
+- Referans: §2.2, 07 hesap oturumları, ADR 0852, ADR 1130, ADR 1139 ve ASVS V7.5.2
+- Dosyalar: çekirdek oturum yönetimi, HTTP, SDK, hesap güvenliği, çeviriler ve oturum testleri
+- Kabul kriterleri: Genel oturum başka oturumu veya tüm etkin oturumlarını kapatmadan önce son on dakika içinde doğrulanmış olmalıdır. Toplu iptal çağıran oturumu da kapatır, başka hesabı etkilemez ve tek denetim kaydı üretir. Eski oturum yeniden giriş bağlantısı görür. İptal edilen onay isteği oturumu kapatmaz.
+- Doğrulama: 14 hedefli çekirdek ve PostgreSQL testi, mobil Chromium hesabı ekranı, iki tarayıcıyla Docker Compose provası ve genel doğrulamada 2.943 test geçti.
+
+### P7-T16aq — Kuruluş sağlayıcısının oturum işlemlerinde yeniden doğrulama
+- [ ] Durum
+- Bağımlılık: P7-T16ap
+- Referans: §2.1, §2.2, ADR 0852 ve ASVS V7.5.2
+- Kabul kriterleri: Kuruluş sağlayıcısı oturumunda yenilenen kimlik doğrulama, yalnız aynı kuruluş, sağlayıcı ve revizyondaki tekil veya tüm oturumları kapatmaya izin verir. Sağlayıcıyla yeniden giriş yapıldıysa güncel kullanıcı doğrulamasının kanıtı denetlenir.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

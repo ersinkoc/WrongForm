@@ -21,9 +21,14 @@ test('shows open devices and ends another session from account security on a sma
     ip: '2001:db8:2001:2001:2001:2001:2001:ff',
   }
   let requests = 0
+  let bulkRequests = 0
   vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (url, init) => {
     if (url === '/api/v1/me/totp?includeRemoval=1') return Response.json({ enrolled: false, available: false })
     if (url === '/api/v1/me/passkeys') return Response.json({ keys: [], origin: window.location.origin })
+    if (url === collection && init?.method === 'DELETE') {
+      bulkRequests++
+      return Response.json({ code: 'auth.session_reauthentication_required' }, { status: 403 })
+    }
     if (url === collection) return Response.json({ items: requests > 1 ? [active] : [remote, active], nextCursor: null })
     if (url === `${collection}/${remote.id}` && init?.method === 'DELETE') {
       requests++
@@ -55,5 +60,17 @@ test('shows open devices and ends another session from account security on a sma
     await expect.element(devices.getByText('Firefox on Linux')).not.toBeInTheDocument()
     await expect.element(devices.getByText('This device')).toBeVisible()
     expect(requests).toBe(2)
+    const endAll = devices.getByRole('button', { name: 'Sign out everywhere' })
+    await endAll.click()
+    await expect.element(dialog.getByText('Sign out on every device, including this one?')).toBeVisible()
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    expect(bulkRequests).toBe(0)
+    await endAll.click()
+    await dialog.getByRole('button', { name: 'Sign out everywhere' }).click()
+    await expect.element(dialog.getByRole('button', { name: 'Sign in again' })).toBeVisible()
+    await expect.element(dialog.getByRole('alert')).toHaveTextContent('Sign in again to confirm this change.')
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect.element(devices.getByText('This device')).toBeVisible()
+    expect(bulkRequests).toBe(1)
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })

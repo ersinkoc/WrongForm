@@ -45,7 +45,7 @@ function problemStatus(code: ErrorCode): readonly [number, string] {
     return [401, 'Unauthorized']
   }
   if (code === 'auth.forbidden' || code === 'auth.tenant_network_denied' || code === 'auth.tenant_sso_required' || code === 'auth.tenant_mfa_required' || code === 'auth.tenant_session_expired' || code === 'auth.csrf_invalid' || code === 'auth.invalid_setup_key' ||
-      code === 'auth.passkey_reauthentication_required' || code === 'tenant.suspended') return [403, 'Forbidden']
+      code === 'auth.passkey_reauthentication_required' || code === 'auth.session_reauthentication_required' || code === 'tenant.suspended') return [403, 'Forbidden']
   if (code.startsWith('validation.')) return [422, 'Validation failed']
   if (code.startsWith('conflict.')) return [409, 'Conflict']
   if (code === 'rate_limited' || code === 'respondent.verification_attempts_exhausted') return [429, 'Too Many Requests']

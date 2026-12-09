@@ -10,7 +10,8 @@ import type { LoginMethod } from './audit.js'
 import { createSessionTokens } from './session-tokens.js'
 import { activeFederatedSessionScope, isFederatedLogin, unscopedLoginMethod } from './federated-session-scope.js'
 import type { FederatedLoginMethod } from './federated-session-scope.js'
-import { accountSessionId, ownSessionRow, ownSessionScope, ownSessionsPageInput, revokeAccountSessions } from './own-sessions.js'
+import { accountSessionId, ownSessionRow, ownSessionScope, ownSessionsPageInput, requireRecentAccountAuthentication, revokeAccountSessions,
+  revokeActiveOwnSessions } from './own-sessions.js'
 import { accountPasswordStatusSchema, changePasswordSchema, hashPassword, readAccountPasswordPolicy, verifyPasswordHash } from './passwords.js'
 import { hasActiveTotp } from './session-policy.js'
 import { managementSessionDeadline, managementSessionExpiry, maximumManagementSessionHours } from './session-expiry.js'
@@ -75,6 +76,7 @@ export interface IdentitySessions {
   changePassword(proof: SessionProof, input: v.infer<typeof changePasswordSchema>): Promise<void>
   listOwnSessions(token: string, page: v.infer<typeof ownSessionsPageInput>): Promise<readonly v.infer<typeof ownSessionRow>[]>
   revokeOwnSession(proof: SessionProof, id: string): Promise<void>
+  revokeOwnSessions(proof: SessionProof): Promise<void>
   switchTenant(proof: SessionProof, tenantId: string, enforcePolicy?: (tenantTx: SqlExecutor, session: AdminSession, identityTx: SqlExecutor) => Promise<void>): Promise<void>
   logout(proof: SessionProof): Promise<void>
   revoke(token: string): Promise<boolean>
@@ -340,6 +342,7 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
       return withSessionProof(proof, async (sql, session) => {
         if (session.mfaPending) throw new WfError('auth.unauthenticated', 'Authentication is required')
         if (session.id === target) throw new WfError('conflict.current_session', 'Sign out to close the current session')
+        if (!isFederatedLogin(session.primaryMethod)) await requireRecentAccountAuthentication(sql, session.id)
         const [revoked] = await sql.query(`
           UPDATE core.sessions s SET revoked_at = clock_timestamp()
           WHERE ${ownSessionScope} AND s.id = $3 RETURNING s.id
@@ -347,6 +350,18 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
         if (revoked) await writeIdentityAudit(sql, {
           actorUserId: session.userId, subject: { type: 'session', id: target },
           action: 'auth.session.revoked', data: { reason: 'account' },
+        })
+      }, true)
+    },
+    revokeOwnSessions(proof) {
+      return withSessionProof(proof, async (sql, session) => {
+        if (session.mfaPending) throw new WfError('auth.unauthenticated', 'Authentication is required')
+        if (isFederatedLogin(session.primaryMethod)) throw new WfError('auth.forbidden', 'Use a general sign-in to end all account sessions')
+        await requireRecentAccountAuthentication(sql, session.id)
+        const count = await revokeActiveOwnSessions(sql, session.userId, session.id)
+        await writeIdentityAudit(sql, {
+          actorUserId: session.userId, subject: { type: 'user', id: session.userId },
+          action: 'auth.sessions.revoked', data: { reason: 'account', count },
         })
       }, true)
     },

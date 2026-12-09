@@ -1017,6 +1017,25 @@ try {
       expect((await secondPage.request.get(profile)).status()).toBe(401)
       expect((await page.request.get(profile)).status()).toBe(200)
       process.stdout.write('Account session revocation from a second browser context passed.\n')
+
+      step = 'sign out everywhere from account security'
+      await secondPage.goto(signInPage)
+      await secondPage.getByLabel('Email address').fill(email)
+      await secondPage.getByLabel(/^Password\b/u).fill(password)
+      await secondPage.getByRole('button', { name: 'Sign in', exact: true }).click()
+      await secondPage.getByRole('button', { name: 'Verify with a passkey' }).click()
+      await expect(secondPage.getByRole('heading', { name: 'Platform tenants', exact: true })).toBeVisible()
+      expect((await secondPage.request.get(profile)).status()).toBe(200)
+      await page.reload()
+      const endAll = devices.getByRole('button', { name: 'Sign out everywhere' })
+      await endAll.click()
+      await Promise.all([
+        page.waitForURL(url => url.pathname === '/admin/login'),
+        page.getByRole('alertdialog').getByRole('button', { name: 'Sign out everywhere' }).click(),
+      ])
+      expect((await page.request.get(profile)).status()).toBe(401)
+      expect((await secondPage.request.get(profile)).status()).toBe(401)
+      process.stdout.write('Signing out of every browser context from account security passed.\n')
     } finally { await second.close() }
 
     step = 'deny sign-in with the revoked passkey'
@@ -1024,7 +1043,7 @@ try {
     await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: backupDevice })
     const revokedDevice = await addDevice('internal')
     await cdp.send('WebAuthn.addCredential', { authenticatorId: revokedDevice, credential: revokedDeviceCredential })
-    await signOutAndOpen(signInPage)
+    await page.goto(signInPage)
     const rejectedSignIn = page.waitForResponse(response => response.request().method() === 'POST' &&
       new URL(response.url()).pathname === '/api/v1/auth/passkey')
     await page.getByRole('button', { name: 'Sign in with a passkey' }).click()

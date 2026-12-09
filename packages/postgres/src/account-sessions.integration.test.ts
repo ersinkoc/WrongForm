@@ -45,6 +45,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages only active se
     const list = (session: typeof general, query = '') => app.fetch(new Request(url + query, { headers: { cookie: header(session) } }))
     const revoke = (session: typeof general, id: string, csrfToken = session.csrfToken) =>
       app.fetch(new Request(`${url}/${id}`, { method: 'DELETE', headers: { cookie: header(session), 'x-wf-csrf': csrfToken } }))
+    const revokeAll = (session: typeof general, csrfToken = session.csrfToken) =>
+      app.fetch(new Request(url, { method: 'DELETE', headers: { cookie: header(session), 'x-wf-csrf': csrfToken } }))
 
     expect((await app.fetch(new Request(url))).status).toBe(401)
     const all = await list(general)
@@ -75,6 +77,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages only active se
     expect(await sessions.verify(other.token)).not.toBeNull()
     expect((await revoke(general, general.id)).status).toBe(409)
     expect((await revoke(general, remote.id, 'invalid')).status).toBe(403)
+    await pool.query("UPDATE core.sessions SET created_at = statement_timestamp() - interval '11 minutes' WHERE id = $1", [general.id])
+    const stale = await revoke(general, remote.id)
+    expect(stale.status).toBe(403)
+    expect(await stale.json()).toMatchObject({ code: 'auth.session_reauthentication_required' })
+    expect((await revokeAll(general)).status).toBe(403)
+    expect(await sessions.verify(remote.token)).not.toBeNull()
+    // Completing a local factor makes an otherwise old session eligible again.
+    await pool.query("UPDATE core.sessions SET mfa_verified_at = statement_timestamp(), mfa_method = 'totp' WHERE id = $1", [general.id])
     expect((await revoke(general, remote.id)).status).toBe(204)
     expect((await revoke(general, remote.id)).status).toBe(204)
     expect(await sessions.verify(remote.token)).toBeNull()
@@ -87,5 +97,25 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages only active se
     expect(audit).toHaveLength(2)
     expect(audit).toContainEqual({ subject_id: remote.id })
     expect(audit).toContainEqual({ subject_id: primaryPeer.id })
+
+    expect((await revokeAll(primary)).status).toBe(403)
+    expect(await sessions.verify(primary.token)).not.toBeNull()
+    expect((await revokeAll(general, 'invalid')).status).toBe(403)
+    const remaining = sessionPage.parse(await (await list(general)).json()).items.map(session => session.id)
+    expect(remaining).toHaveLength(4)
+    await pool.query("ALTER TABLE core.audit_log ADD CONSTRAINT fixture_account_revocation CHECK (action <> 'auth.sessions.revoked') NOT VALID")
+    expect((await revokeAll(general)).status).toBe(500)
+    expect(sessionPage.parse(await (await list(general)).json()).items.map(session => session.id)).toEqual(remaining)
+    await pool.query('ALTER TABLE core.audit_log DROP CONSTRAINT fixture_account_revocation')
+    const closed = await revokeAll(general)
+    expect(closed.status).toBe(204)
+    expect(closed.headers.getSetCookie()).toHaveLength(2)
+    expect(closed.headers.getSetCookie().every(cookie => cookie.includes('Max-Age=0'))).toBe(true)
+    for (const expired of [general, primary, secondary]) expect(await sessions.verify(expired.token)).toBeNull()
+    expect(await sessions.verify(other.token)).not.toBeNull()
+    expect(await pool.query('SELECT id FROM core.sessions WHERE id = ANY($1::text[]) AND revoked_at IS NULL', [remaining])).toEqual([])
+    expect(await pool.query(`
+      SELECT subject_id, data FROM core.audit_log WHERE action = 'auth.sessions.revoked' AND data->>'reason' = 'account'
+    `)).toEqual([{ subject_id: userId, data: { reason: 'account', count: remaining.length } }])
   })
 })

@@ -202,12 +202,31 @@ test('locks the account before remotely revoking a session and audits only a sta
   await expect(sessions.revokeOwnSession(session, sessionId)).rejects.toMatchObject({ code: 'conflict.current_session' })
   expect(query.mock.calls[2]?.[0]).toContain('FOR UPDATE OF u')
   query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row])
-    .mockResolvedValueOnce([{ id }]).mockResolvedValueOnce([])
+    .mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([{ id }]).mockResolvedValueOnce([])
   await expect(sessions.revokeOwnSession(session, id)).resolves.toBeUndefined()
   expect(query.mock.lastCall?.[1]).toContain('auth.session.revoked')
-  query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row]).mockResolvedValueOnce([])
+  query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([])
   await expect(sessions.revokeOwnSession(session, id)).resolves.toBeUndefined()
   expect(query.mock.lastCall?.[1]).toEqual([userId, sessionId, id])
+})
+
+test('requires recent authentication before ending the current account’s active sessions', async () => {
+  const { sessions, query } = fixture()
+  const token = randomBytes(32).toString('base64url')
+  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row])
+  const verified = await sessions.verify(token)
+  const proof = { token, csrfToken: verified?.csrfToken ?? expect.unreachable('Expected a verified session') }
+  query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row]).mockResolvedValueOnce([])
+  await expect(sessions.revokeOwnSessions(proof)).rejects.toMatchObject({ code: 'auth.session_reauthentication_required' })
+  expect(query.mock.lastCall?.[1]).toEqual([sessionId])
+  query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([{ count: 2 }]).mockResolvedValueOnce([])
+  await expect(sessions.revokeOwnSessions(proof)).resolves.toBeUndefined()
+  expect(query.mock.calls.at(-2)?.[1]).toEqual([userId, sessionId])
+  expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([
+    null, null, null, { type: 'user', id: userId }, 'auth.sessions.revoked', 'user', userId, { reason: 'account', count: 2 },
+  ])
 })
 
 test('reports password settings only for a verified general session and follows the current account policy', async () => {
