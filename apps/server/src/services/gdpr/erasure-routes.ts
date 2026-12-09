@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { privacyErasureScopeSchema, privacyRequestIdSchema, privacyRequestSchema } from '@wrongform/builder-core'
 import { WfError } from '@wrongform/kernel'
-import type { SecretStore, SqlExecutor } from '@wrongform/kernel'
+import type { SecretStore, SqlExecutor, TenantContentRouter } from '@wrongform/kernel'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { hasPrivacyErasureHold, recordPrivacyErasureHold } from '../legal-hold/erasure.js'
@@ -33,11 +33,11 @@ async function loadErasure(tx: SqlExecutor, tenantId: string, id: string, lock =
 }
 
 export function createPrivacyErasureRoutes(kernel: TenantManagementKernel, masterKey: Uint8Array,
-  secrets: Pick<SecretStore, 'getWithin'>): readonly HttpRoute[] {
-  const management = tenantManagement(kernel, 'gdpr:manage', 'session')
+  secrets: Pick<SecretStore, 'getWithin'>, content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
+  const management = tenantManagement(kernel, 'gdpr:manage', 'session', content)
   const subjectHash = createPrivacySubjectHash(masterKey)
 
-  async function review(tx: SqlExecutor, tenantId: string, id: string, current: Awaited<ReturnType<typeof loadErasure>>,
+  async function review(tx: SqlExecutor, authority: SqlExecutor, tenantId: string, id: string, current: Awaited<ReturnType<typeof loadErasure>>,
     signal: AbortSignal, retain = false) {
     if (current.resume) {
       const [row] = await tx.query(`
@@ -45,7 +45,7 @@ export function createPrivacyErasureRoutes(kernel: TenantManagementKernel, maste
       `, [tenantId, id])
       return { etag: recordTag(['privacy-erasure-resume', id, current.eventId]), count: storageCount.parse(row?.count), resume: true }
     }
-    const { email, hash: emailHash } = await readPrivacySubject(tx, secrets, subjectHash, tenantId, id, ['recorded', 'failed'])
+    const { email, hash: emailHash } = await readPrivacySubject(tx, secrets, subjectHash, tenantId, id, ['recorded', 'failed'], authority)
     const hash = createHash('sha256').update(JSON.stringify(['privacy-erasure', id, current.eventId]))
     let count = 0
     if (retain) await tx.query('DELETE FROM core.gdpr_erase_targets WHERE tenant_id = $1 AND request_id = $2', [tenantId, id])
@@ -67,12 +67,12 @@ export function createPrivacyErasureRoutes(kernel: TenantManagementKernel, maste
     responses: { 200: { description: 'Erasure scope and confirmation revision', schema: privacyErasureScopeSchema, headers: etagHeader } },
     async handler({ request, params }) {
       const id = privacyRequestIdSchema.parse(params.id)
-      const { etag, ...scope } = await management.read(async (tx, { tenantId }) => {
+      const { etag, ...scope } = await management.read(async (tx, { tenantId }, _, authority) => {
         const current = await loadErasure(tx, tenantId, id)
         if (current.record.status === 'processing' || current.record.status === 'completed') {
           throw new WfError('conflict.gdpr_erasure_scope', 'This erasure is already processing or completed')
         }
-        return review(tx, tenantId, id, current, request.signal)
+        return review(tx, authority, tenantId, id, current, request.signal)
       })
       return jsonResponse(privacyErasureScopeSchema.parse(scope), 200, { ...headers, ETag: etag })
     },
@@ -83,16 +83,16 @@ export function createPrivacyErasureRoutes(kernel: TenantManagementKernel, maste
       409: { description: 'The reviewed scope changed or an active hold prevents erasure' } },
     async handler({ request, params }) {
       const id = privacyRequestIdSchema.parse(params.id)
-      const result = await management.mutate(async (tx, { tenantId, actor }) => {
+      const result = await management.mutate(async (tx, { tenantId, actor }, _, authority) => {
         const current = await loadErasure(tx, tenantId, id, true)
         if (current.record.status === 'processing' || current.record.status === 'completed') return current.record
         await tx.query('SAVEPOINT privacy_erasure_review')
-        const { etag } = await review(tx, tenantId, id, current, request.signal, true)
+        const { etag } = await review(tx, authority, tenantId, id, current, request.signal, true)
         checkRevision(request, etag)
         if (await hasPrivacyErasureHold(tx, tenantId, id)) {
           await tx.query('ROLLBACK TO SAVEPOINT privacy_erasure_review')
           await tx.query('RELEASE SAVEPOINT privacy_erasure_review')
-          await recordPrivacyErasureHold(tx, tenantId, id, actor.id)
+          await recordPrivacyErasureHold(authority, tenantId, id, actor.id)
           return { blocked: true } as const
         }
         await tx.query('RELEASE SAVEPOINT privacy_erasure_review')

@@ -1,12 +1,14 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { DatabasePools, TenantContentRouter } from '@wrongform/kernel'
 import { createIdentitySessions, createWrongformKernel, emptySchema, EventDeliveries, EventProcessor, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
 import { createFileAccessRoutes, createHttpApp, createLocalStorage, createPrivacyErasureJob, createPrivacyErasureRoutes,
   createPrivacyRequestRoutes, createSessionAuthenticator } from '@wrongform/server'
 import { privacyErasureScopeSchema, privacyRequestSchema } from '@wrongform/builder-core'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { identityDatabase } from './identity-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -300,3 +302,133 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms, anonymizes, 
     }
   })
 }, 30_000)
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('anonymizes only the authorized scope of an assigned response database',
+  { timeout: 35_000 }, async () => {
+    await withTestDatabase(async ({ pool: source }) => withTestDatabase(async ({ pool: target }) => {
+      await Promise.all([runCoreMigrations(source), runCoreMigrations(target)])
+      const masterKey = Buffer.alloc(32, 138)
+      const { database: primary, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(source, masterKey)
+      const [form] = await source.query('SELECT workspace_id, created_by FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
+      const workspace = typeof form?.workspace_id === 'string' ? form.workspace_id : expect.unreachable('Expected fixture workspace')
+      const actor = typeof form?.created_by === 'string' ? form.created_by : expect.unreachable('Expected fixture owner')
+      const reference = 'privacy-erasure'
+      const assign = (next: string) => source.query('UPDATE core.tenants SET db_target = $2 WHERE id = $1', [tenantId, next])
+      await assign('dedicated:' + reference)
+      await source.query("UPDATE core.roles SET permissions = ARRAY['gdpr:manage'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      await target.query("INSERT INTO core.plans (id,name,limits) VALUES ('realtime-test','Assigned','{}')")
+      await target.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'assigned','Assigned','realtime-test','active')", [tenantId])
+      await target.query('INSERT INTO core.dedicated_database_owner (tenant_id, target_ref) VALUES ($1,$2)', [tenantId, reference])
+      await target.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Assigned')", [workspace, tenantId])
+      const base = emptySchema('en')
+      const node = newId('nd')
+      const schema = { ...base, pages: base.pages.map(page => ({ ...page, children: [node] })),
+        nodes: { [node]: { id: node, kind: 'field', type: 'core-fields/email', key: 'contact', typeVersion: 1, props: {}, layout: { span: 12 } } } }
+      await target.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+        VALUES ($1,$2,$3,'assigned-form','Assigned form','published',$4,$5)`, [formId, tenantId, workspace, schema, actor])
+      const [version, selected, unaffected] = [newId('fv'), newId('sub'), newId('sub')]
+      for (const pool of [source, target]) {
+        await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+          VALUES ($1,$2,$3,1,$4,'fixture','{}',0,$5)`, [version, tenantId, formId, schema, actor])
+        await pool.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,values,meta)
+          VALUES ($5,$1,$2,$3,1,$4,'{}'), ($6,$1,$2,$3,2,'{"contact":"other@example.test"}','{}')`,
+        [tenantId, formId, version, { contact: email }, selected, unaffected])
+      }
+      const directory = await mkdtemp(join(tmpdir(), 'wrongform-assigned-erasure-'))
+      const kernel = await createWrongformKernel({ directory, database: primary, plugins: [],
+        secretKeys: new SecretKeyRing(1, [{ version: 1, key: masterKey }]), hookLogger: { warn() {}, error() {} } })
+      try {
+        const database = identityDatabase(target, ['jobs'])
+        const content: Pick<TenantContentRouter, 'read' | 'write'> = {
+          read: (id, _, run) => database.withTenant(id, run, { snapshot: true }),
+          write: (id, _, run) => database.withTenant(id, run),
+        }
+        const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
+        const secrets = kernel.secrets ?? expect.unreachable('Expected an encrypted address store')
+        const sessions = createIdentitySessions(primary, { masterKey })
+        const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+          security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+          routes: [...createPrivacyRequestRoutes(kernel, masterKey, secrets, content), ...createPrivacyErasureRoutes(kernel, masterKey, secrets, content)] })
+        const call = (path: string, method = 'GET', headers: Record<string, string> = {}, body?: object) =>
+          app.fetch(new Request(origin + path, { method, headers: { cookie, 'x-wf-csrf': csrfToken, ...headers },
+            ...(body && { body: JSON.stringify(body) }) }))
+        const recorded = await call(path, 'POST', { 'content-type': 'application/json', 'idempotency-key': 'assigned-erasure' }, { kind: 'erase', email })
+        expect(recorded.status).toBe(201)
+        const { id: requestId } = privacyRequestSchema.parse(await recorded.json())
+        const review = path + '/' + requestId + '/erase-scope'
+        const approve = path + '/' + requestId + '/erase'
+        const scope = await call(review)
+        expect(scope.status).toBe(200)
+        expect(await scope.json()).toMatchObject({ count: 1, resume: false })
+        const etag = scope.headers.get('etag') ?? expect.unreachable('Expected an erasure scope tag')
+        const hold = newId('lhd')
+        await target.query(`INSERT INTO core.legal_holds (id,tenant_id,subject_type,subject_id,created_by,reason)
+          VALUES ($1,$2,'submission',$3,$4,'Synthetic legal hold')`, [hold, tenantId, selected, actor])
+        expect((await call(approve, 'POST', { 'if-match': etag })).status).toBe(409)
+        expect(await source.query("SELECT action FROM core.audit_log WHERE tenant_id = $1 AND subject_id = $2", [tenantId, requestId]))
+          .toEqual([{ action: 'legal_hold.removal_blocked' }])
+        await target.query('UPDATE core.legal_holds SET released_at = now(), released_by = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, hold, actor])
+        expect((await call(approve, 'POST', { 'if-match': etag })).status).toBe(202)
+        const [event] = await target.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'core.gdpr.erase_requested'", [tenantId])
+        const eventId = typeof event?.id === 'string' ? event.id : expect.unreachable('Expected erasure event')
+        const address = { tenantId, owner: 'core-gdpr', name: requestId }
+        expect(await secrets.get(address)).toBe(email)
+        const fileId = newId('fil')
+        const storageKey = `t/${tenantId}/2026/12/${fileId}`
+        const local = createLocalStorage(directory)
+        const bytes = new TextEncoder().encode(answer)
+        await local.put(storageKey, new Response(bytes).body ?? expect.unreachable('Expected file bytes'), { size: bytes.length, mime: 'text/plain' })
+        await target.query(`INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id)
+          VALUES ($1,$2,'local',$3,'details.txt','text/plain',$4,repeat('a',64),'clean','submission',$5)`,
+        [fileId, tenantId, storageKey, bytes.length, selected])
+        const remove = vi.fn<(key: string) => Promise<void>>().mockRejectedValueOnce(new Error('Synthetic object-store interruption'))
+          .mockImplementation(key => local.delete(key))
+        let addressStoreAvailable = false
+        const canonical: DatabasePools = {
+          ...primary,
+          withTenant: (id, run, options) => primary.withTenant(id, tx => run({
+            async query(statement, parameters) {
+              if (!addressStoreAvailable && statement.includes('DELETE FROM core.secrets')) throw new Error('Synthetic address-store interruption')
+              return tx.query(statement, parameters)
+            },
+          }), options),
+        }
+        const job = createPrivacyErasureJob({ database, kernel, storage: { name: 'local', driver: { ...local, delete: remove } },
+          assignment: { primary: canonical, tenantId, reference } })
+        const handle = () => job.handle({ tenantId, requestId, eventId }, signal)
+        await expect(database.withTenant(tenantId, tx => tx.query('SELECT core.apply_assigned_privacy_erasure($1,$2,$3,$4,$5)',
+          [tenantId, requestId, eventId, reference, actor]))).rejects.toMatchObject({ code: '42501' })
+        const values = (pool: typeof source, id: string) => pool.query('SELECT values FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, id])
+        await assign('shared')
+        await handle()
+        expect(await values(target, selected)).toEqual([{ values: { contact: email } }])
+        expect(await secrets.get(address)).toBe(email)
+        await assign('dedicated:' + reference)
+        await expect(handle()).rejects.toThrow('Synthetic address-store interruption')
+        expect(await values(target, selected)).toEqual([{ values: { contact: null } }])
+        expect(await secrets.get(address)).toBe(email)
+        expect(remove).not.toHaveBeenCalled()
+        addressStoreAvailable = true
+        await expect(handle()).rejects.toThrow('Synthetic object-store interruption')
+        expect(await values(target, selected)).toEqual([{ values: { contact: null } }])
+        expect(await local.head(storageKey)).not.toBeNull()
+        expect(await secrets.get(address)).toBeNull()
+        await handle()
+        await handle()
+        expect(remove).toHaveBeenCalledTimes(2)
+        expect(await local.head(storageKey)).toBeNull()
+        expect(await values(target, unaffected)).toEqual([{ values: { contact: 'other@example.test' } }])
+        expect(await values(source, selected)).toEqual([{ values: { contact: email } }])
+        expect(await target.query('SELECT status FROM core.gdpr_requests WHERE tenant_id = $1 AND id = $2', [tenantId, requestId]))
+          .toEqual([{ status: 'completed' }])
+        expect(await target.query("SELECT payload->'actor' AS actor FROM core.outbox WHERE tenant_id = $1 AND type = 'gdpr.request.completed'", [tenantId]))
+          .toEqual([{ actor: { type: 'user', id: actor } }])
+        const replay = await call(path, 'POST', { 'content-type': 'application/json', 'idempotency-key': 'assigned-erasure' }, { kind: 'erase', email })
+        expect(replay.status).toBe(201)
+        expect(await replay.json()).toMatchObject({ id: requestId })
+        expect(await secrets.get(address)).toBeNull()
+      } finally {
+        try { await kernel.stop() } finally { await rm(directory, { recursive: true, force: true }) }
+      }
+    }))
+  })

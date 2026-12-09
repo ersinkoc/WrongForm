@@ -72,6 +72,9 @@ export function createPrivacyRequestRoutes(kernel: Pick<WrongformKernel, 'events
     })
     if (dedicated) await management.mutate(async (tx, scope, _, authority) => {
       if (tx === authority) throw new WfError('db.tenant_target_unavailable', 'The organization’s database assignment changed')
+      const [existing] = await tx.query(`SELECT id FROM core.gdpr_requests
+        WHERE tenant_id = $1 AND id = $2 AND subject_email_hash = $3 AND kind = $4`, [scope.tenantId, record.id, hash, record.kind])
+      if (existing) return
       const storedAddress = await secrets.getWithin(authority, privacyRequestAddress(scope.tenantId, record.id))
       if (storedAddress !== email) throw new WfError('gdpr.subject_unavailable', 'The subject of the personal data request is unavailable')
       await recordRequest(tx, scope, record, hash)

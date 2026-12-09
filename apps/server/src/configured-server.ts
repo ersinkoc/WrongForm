@@ -264,7 +264,7 @@ const assignedConsumerIds: readonly string[] = [
   'core.queue-submission-document-analysis', 'core.queue-clean-submission-document-analysis',
   'core.send-submission-receipt', 'core.send-submission-receipt-pdf', 'core.send-submission-correction', 'core.scan-file',
   'core.plan-webhook-deliveries', 'core.plan-webhook-owner-notices', 'core.send-webhook-owner-notice', 'core.request-document',
-  'core.request-document-batch', 'core.request-export', 'core.request-privacy-export', 'core.deliver-workflow-webhook', 'core.notify-export-ready',
+  'core.request-document-batch', 'core.request-export', 'core.request-privacy-export', 'core.request-privacy-erasure', 'core.deliver-workflow-webhook', 'core.notify-export-ready',
   'core.queue-submission-text-analysis',
 ]
 
@@ -532,9 +532,14 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
               workers.push(await startSubmissionDocumentAnalysisWorker(targetQueue, createSubmissionDocumentAnalysisJob({
                 database: target, kernel, gateway: tenantAi, storage, assignment: placement,
               }), () => hookLogger.error({}, 'Assigned submission document analysis worker operation failed')))
-              if (secrets) workers.push(await startPrivacyExportWorker(targetQueue,
-                createPrivacyExportJob({ database: target, kernel, masterKey, secrets, storage, assignment: placement }),
-                stage => hookLogger.error({ stage }, 'Assigned privacy export worker operation failed')))
+              if (secrets) {
+                workers.push(await startPrivacyExportWorker(targetQueue,
+                  createPrivacyExportJob({ database: target, kernel, masterKey, secrets, storage, assignment: placement }),
+                  stage => hookLogger.error({ stage }, 'Assigned privacy export worker operation failed')))
+                workers.push(await startPrivacyErasureWorker(targetQueue,
+                  createPrivacyErasureJob({ database: target, kernel, storage, assignment: placement }),
+                  stage => hookLogger.error({ stage }, 'Assigned privacy erasure worker operation failed')))
+              }
               const processor = new EventProcessor(targetOutbox, consumers, undefined, database, targetQueue)
               workers.push(await startEventWorker({ consumers, queue: targetQueue, subscribe: targetSubscribe,
                 dispatcher: new OutboxDispatcher(target, consumers, targetQueue, local, placement),
@@ -731,7 +736,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           createSubmissionEditOptionsRoute(kernel, responseValues, options.tenantContent), createSubmissionNoteRoute(kernel), createSubmissionNoteMentionsRoute(kernel, options.tenantContent), createSubmissionNotificationsRoute(kernel, options.tenantContent),
           ...(runtime ? [createSubmissionCorrectionRoute(kernel, masterKey, options.tenantContent)] : []),
           ...createLegalHoldManagementRoutes(kernel, options.tenantContent),
-          ...(secrets ? [...createPrivacyRequestRoutes(kernel, masterKey, secrets, options.tenantContent), ...createPrivacyErasureRoutes(kernel, masterKey, secrets),
+          ...(secrets ? [...createPrivacyRequestRoutes(kernel, masterKey, secrets, options.tenantContent), ...createPrivacyErasureRoutes(kernel, masterKey, secrets, options.tenantContent),
             ...createPrivacyDownloadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl,
               ...(options.tenantContent && { content: options.tenantContent }) })] : []),
           createSubmissionBulkRoute(kernel, options.tenantContent), createSubmissionAssigneesRoute(kernel, options.tenantContent), ...createInboxActionRoutes(kernel, options.tenantContent),
