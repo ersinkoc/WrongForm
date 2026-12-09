@@ -99,6 +99,12 @@ Organization managers set the minimum for new local passwords in **Settings → 
 
 An upgraded installation may show a legacy breach-list requirement in this section. A manager can select **Remove the legacy breach-list requirement** and save to let members change their passwords under the local length rules.
 
+### Upgrade the password hash format
+
+For a deployment running a revision older than `f3a4ce02`, first roll out the reader image built from that commit to every API replica. Then roll out the v2 writer image. Use the same database throughout the rollout. Keep the reader image as the rollback baseline. It reads both password formats. [Password profile rollout decision](../adr/1122-prepare-scrypt-profile-upgrade.md)
+
+New local passwords use the v2 scrypt profile. After successful password verification, an older hash is replaced with a fresh v2 hash. The existing password and sessions remain valid. [Password profile activation](../adr/1123-activate-scrypt-v2.md)
+
 ## Runtime dependencies
 
 Find the `wrongform-runtime-sbom` artifact in the CI run for the commit you deploy. The CycloneDX JSON file lists the direct and transitive application dependencies for the deployment, administration frontend, form runtime, and PDF renderer.

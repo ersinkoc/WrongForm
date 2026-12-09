@@ -18,10 +18,10 @@ test.runIf(databaseTests)('runs the installed password provider, HTTP admission 
     await withTestDatabase(async ({ pool }) => {
       await runCoreMigrations(pool)
       const password = ' Örnek yönetim parolası '
-      const hashed = await hashPassword(password)
+      const stronger = await hashPassword(password)
       const salt = Buffer.alloc(16, 20)
-      const key = scryptSync(password, salt, 32, { N: 32_768, r: 8, p: 3, maxmem: 64 * 1024 ** 2 })
-      const stronger = 'scrypt$v2$' + salt.toString('base64url') + '$' + key.toString('base64url')
+      const key = scryptSync(password, salt, 32, { N: 32_768, r: 8, p: 1, maxmem: 64 * 1024 ** 2 })
+      const legacy = 'scrypt$v1$' + salt.toString('base64url') + '$' + key.toString('base64url')
       const person = newId('usr')
       const admin = newId('usr')
       await pool.query(`
@@ -29,7 +29,7 @@ test.runIf(databaseTests)('runs the installed password provider, HTTP admission 
           ($1, 'Person', 'Person@EXAMPLE.test', $5, 'active', false),
           ($2, 'Admin', 'admin@example.test', $4, 'active', true),
           ($3, 'Disabled', 'disabled@example.test', $4, 'disabled', false)
-      `, [person, admin, newId('usr'), hashed, stronger])
+      `, [person, admin, newId('usr'), legacy, stronger])
       const db = identityDatabase(pool)
       const kernel = await createWrongformKernel({
         directory, database: db, plugins: [installation], corePackages: new Map([[installation.id, installation.package]]),
@@ -76,6 +76,8 @@ test.runIf(databaseTests)('runs the installed password provider, HTTP admission 
         expect(pending.status).toBe(200)
         expect(await pending.json()).toMatchObject({ mfaRequired: true, challengeId: expect.stringMatching(/^ses_/) })
         expect((await protectedRoute(readCookies(pending))).status).toBe(401)
+        expect(await pool.query('SELECT password_hash FROM core.users WHERE id = $1', [admin]))
+          .toEqual([{ password_hash: expect.stringMatching(/^scrypt\$v2\$/u) }])
         expect((await post(' '.repeat(16_385))).status).toBe(413)
 
         for (let count = 0; count < 10; count++) {

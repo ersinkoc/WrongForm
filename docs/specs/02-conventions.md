@@ -199,7 +199,7 @@ Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşa
 ## 11. Güvenlik konvansiyonları
 
 - Parolalar: Node `crypto.scrypt` (N=2^15, r=8), 16 bayt salt.
-- Şifre özetinde `scrypt$v1$<salt>$<key>` ve `scrypt$v2$<salt>$<key>` okunabilir. v1 için p=1, v2 için p=3 kullanılır. Her iki biçim 16 bayt salt ve 32 bayt türetilmiş anahtar taşır. Değerler dolgusuz Base64url olarak yazılır. Okuyucu yükseltmesinde yeni özetler v1 biçiminde yazılır. Bkz. [ADR 1122](../adr/1122-prepare-scrypt-profile-upgrade.md).
+- Şifre özetinde `scrypt$v1$<salt>$<key>` ve `scrypt$v2$<salt>$<key>` okunabilir. v1 için p=1, v2 için p=3 kullanılır. Her iki biçim 16 bayt salt ve 32 bayt türetilmiş anahtar taşır. Değerler dolgusuz Base64url olarak yazılır. Yeni özetler v2 biçiminde yazılır. Başarıyla doğrulanan v1 özeti, kayıt aynı kaldıysa yeni salt ile v2 biçimine yükselir. Eşzamanlı değişiklikte güncel özet yeniden doğrulanır. Geçiş ve geri alma sırası için bkz. [ADR 1122](../adr/1122-prepare-scrypt-profile-upgrade.md) ve [ADR 1123](../adr/1123-activate-scrypt-v2.md).
 - Token'lar (resume, tek kullanımlık link, e-posta onayı): 32 bayt rastgele, DB'de sadece SHA-256 hash'i saklanır.
 - Yönetim oturumu aynı 32 bayt kuralını kullanır ve token'ı dolgusuz Base64url olarak taşır. CSRF değeri, kurulum anahtarından `wrongform/session-csrf/v1` HKDF-SHA-256 amacıyla türetilen anahtarla HMAC-SHA-256 kullanılarak token'a bağlanır.
 - Gizli değerler (`secrets` tablosu): AES-256-GCM, anahtar `WRONGFORM_MASTER_KEY`'den HKDF ile türetilir.

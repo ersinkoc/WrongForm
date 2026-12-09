@@ -3010,11 +3010,12 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Çekirdek testleri, gerçek PostgreSQL giriş ve parola yenileme, paketlenmiş Compose kurulumu ve genel doğrulama geçti.
 
 ### P7-T16r — Güçlü parola yazımını etkinleştir
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16q
-- Referans: §2.8, §2.9, 02 §11 ve ADR 1122
+- Referans: §2.8, §2.9, 02 §11 ve ADR 1122, 1123
 - Dosyalar: çekirdek parola biçimi ve doğrulayıcısı, yükseltme provası, işletim kılavuzu
 - Kabul kriterleri: Yeni özetler v2 biçiminde yazılır. Başarıyla doğrulanan v1 kayıtları parola değişikliğiyle yarıştığında güncel değeri korur ve uygun durumda v2 biçimine yükselir. Önceki okuyucu, yeni yazılan v2 özetleriyle giriş yapabilir. Geçişi ve geri alma tabanını doğrulayan prova geçer.
+- Doğrulama: İki imaj da diğerinin ürettiği parola özetini doğruladı. Aynı PostgreSQL veritabanında ileri geçişten sonra giriş v1 kaydını v2 biçimine yükseltti. Okuyucu imajına dönüldüğünde yeni parola ve ikinci faktörle tarayıcı girişi başarılı oldu.
 
 ## 4. Çıkış kapısı
 

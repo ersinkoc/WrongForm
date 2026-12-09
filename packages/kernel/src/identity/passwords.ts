@@ -15,7 +15,7 @@ const policyRow = v.strictObject({ minLength: accountPasswordStatusSchema.shape.
 const passwordHash = /^scrypt\$(v[12])\$([A-Za-z0-9_-]{21}[AQgw])\$([A-Za-z0-9_-]{42}[AEIMQUYcgkosw048])$/u
 const parameters = Object.freeze({ N: 32_768, r: 8, maxmem: 64 * 1024 ** 2 })
 
-function deriveKey(password: string, salt: Uint8Array, parallelism: 1 | 3 = 1): Promise<Buffer> {
+function deriveKey(password: string, salt: Uint8Array, parallelism: 1 | 2 | 3): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     scrypt(password, salt, 32, { ...parameters, p: parallelism }, (error, key) => {
       if (error) reject(error)
@@ -27,8 +27,8 @@ function deriveKey(password: string, salt: Uint8Array, parallelism: 1 | 3 = 1): 
 export async function hashPassword(password: string): Promise<string> {
   if (!passwordSchema.safeParse(password).success) throw new WfError('validation.password', 'Invalid password length')
   const salt = randomBytes(16)
-  const key = await deriveKey(password, salt)
-  return `scrypt$v1$${salt.toString('base64url')}$${key.toString('base64url')}`
+  const key = await deriveKey(password, salt, 3)
+  return `scrypt$v2$${salt.toString('base64url')}$${key.toString('base64url')}`
 }
 
 export async function verifyPasswordHash(password: string, encoded: string | null): Promise<boolean> {
@@ -37,7 +37,9 @@ export async function verifyPasswordHash(password: string, encoded: string | nul
   const [, version, encodedSalt, encodedKey] = match ?? []
   const salt = encodedSalt ? Buffer.from(encodedSalt, 'base64url') : Buffer.alloc(16)
   const expected = encodedKey ? Buffer.from(encodedKey, 'base64url') : Buffer.alloc(32)
-  const equal = timingSafeEqual(await deriveKey(password, salt, version === 'v2' ? 3 : 1), expected)
+  const actual = await deriveKey(password, salt, version === 'v1' ? 1 : 3)
+  if (version === 'v1') await deriveKey(password, salt, 2)
+  const equal = timingSafeEqual(actual, expected)
   return match !== null && equal
 }
 
@@ -65,7 +67,22 @@ export function createPasswordVerifier(db: Pick<DatabasePools, 'withPlatform'>):
       })
       const stored = typeof row?.password_hash === 'string' ? row.password_hash : null
       const matches = await verifyPasswordHash(password, stored)
-      return matches && typeof row?.id === 'string' ? row.id : null
+      if (!matches || stored === null || typeof row?.id !== 'string') return null
+      const { id } = row
+      if (!stored.startsWith('scrypt$v1$')) return id
+      const upgraded = await hashPassword(password)
+      const current = await db.withPlatform('identity', async sql => {
+        const [updated] = await sql.query(`
+          UPDATE core.users SET password_hash = $3 WHERE id = $1 AND status = 'active' AND password_hash = $2
+          RETURNING password_hash
+        `, [id, stored, upgraded])
+        if (updated) return updated.password_hash
+        const [latest] = await sql.query("SELECT password_hash FROM core.users WHERE id = $1 AND status = 'active'", [id])
+        return latest?.password_hash
+      })
+      if (current === upgraded) return id
+      const currentMatches = await verifyPasswordHash(password, typeof current === 'string' ? current : null)
+      return currentMatches ? id : null
     },
   }
 }

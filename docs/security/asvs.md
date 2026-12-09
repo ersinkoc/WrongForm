@@ -48,4 +48,4 @@ The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/
 | --- | --- |
 | v5.0.0-6.2.4 | Open. The current policy uses the organization minimum. The common-password catalogue check remains pending. [ADR 0951](../adr/0951-offline-compromised-password-list.md) |
 | v5.0.0-6.2.12 | Open. The breach catalogue was deferred by the installation owner's local-policy decision. [ADR 0951](../adr/0951-offline-compromised-password-list.md) |
-| v5.0.0-11.4.2 | Open. The password verifier reads the stronger scrypt profile. New password hashes use v1 during the reader rollout. [ADR 1122](../adr/1122-prepare-scrypt-profile-upgrade.md) |
+| v5.0.0-11.4.2 | Open for legacy passwords awaiting their next successful verification. New and updated passwords use scrypt v2. [ADR 1123](../adr/1123-activate-scrypt-v2.md) |
