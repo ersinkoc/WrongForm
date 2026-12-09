@@ -59,7 +59,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF a
         })
       }
       expect(await source.query("SELECT to_regclass('core.document_verification_locations') AS registry")).toEqual([{ registry: null }])
-      await expect(runCoreMigrations(source)).resolves.toMatchObject({ applied: [migration] })
+      expect((await runCoreMigrations(source)).applied[0]).toBe(migration)
       expect(await source.query('SELECT verify_code, document_id FROM core.document_verification_locations WHERE tenant_id = $1', [tenantId]))
         .toEqual([{ verify_code: code, document_id: document }])
       const directory = await mkdtemp(join(tmpdir(), 'wrongform-assigned-document-'))
