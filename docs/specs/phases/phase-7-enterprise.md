@@ -2628,6 +2628,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Yalnız geçerli atanmış görev ve güncel çalışma alanı dış onayı kabul eder. GET görevi tüketmez. Süre, kuruluş alan adı, aynı kaynak kökeni ve POST kanıtı korunur. İki eşzamanlı karar tek sonuç bırakır. Posta ve birincil yönlendirme kaydı yanıt değerlerini taşımaz.
 - 2 PostgreSQL sınaması ve genel doğrulamada 2.900 test geçti.
 
+### P7-T13dk — Katılımcıya atanmış iş akışı durumunu bildir
+- [x] Durum
+- Bağımlılık: P7-T13bx, P7-T13dg, P6-T06c
+- Referans: §2.7, `07 §4.9`, ADR 0767 ve ADR 1088
+- Dosyalar: iş akışı durum posta tüketicisi, yapılandırılmış sunucu ve PostgreSQL sınaması
+- Kabul kriterleri: Atanmış hedefin güncel ve bildirim açık yayınından yalnız özgün doğrulanmış alıcıya posta gider. Anahtar, çalışma alanı ve SMTP ayarı birincilden çözülür. Eski revizyon ya da kapalı çalışma alanı posta üretmez. Takip bağlantısı mevcut kanıtı kullanır.
+- 1 PostgreSQL sınaması ve genel doğrulamada 2.900 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

@@ -5,6 +5,7 @@ import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import type { ContactKeys } from '../respondent/verified-contact.js'
 import { submissionRevisionSchema } from '../submissions/metadata.js'
 import { createSubmissionTrackingToken } from '../submissions/submission-edit-token.js'
+import { registerTrackingLocation } from '../workflow/tracking-location.js'
 import type { createFormEmailRenderer } from './form-email.js'
 import type { FormEmailSender } from './form-email-delivery.js'
 import { createVerifiedResponseRecipient, verifiedResponseRecipientColumns } from './verified-response-recipient.js'
@@ -13,7 +14,7 @@ const request = v.strictObject({ runId: v.string(), status: v.string(), revision
 const receipt = verifiedResponseRecipientColumns.extend({
   sessionId: v.string(), digest: v.string(), locale: v.string(),
   formTitle: v.string(), number: v.string().regex(/^[1-9][0-9]{0,15}$/u).transform(Number),
-  settings: v.unknown(), brandName: v.string(),
+  workspaceId: v.string(),
 })
 
 export function registerWorkflowRespondentStatus({ consumers, masterKey, publicUrl, render, send, contactKeys }: {
@@ -27,14 +28,14 @@ export function registerWorkflowRespondentStatus({ consumers, masterKey, publicU
   const base = new URL(publicUrl)
   const createToken = createSubmissionTrackingToken(masterKey)
   const resolveRecipient = createVerifiedResponseRecipient(masterKey, contactKeys)
-  return consumers.registerCore('core.workflow.respondent_status_requested', 'send-workflow-respondent-status', async (event, { transaction, signal }) => {
+  return consumers.registerCore('core.workflow.respondent_status_requested', 'send-workflow-respondent-status', async (event, { transaction, signal, auditTransaction: authority = transaction }) => {
     const { tenantId, subject } = event
     if (!tenantId || subject.type !== 'submission') return
     const { runId, status, revision } = request.parse(event.data)
     const [record] = await transaction.query(`
       SELECT response.respondent_email::text AS recipient, response.verified_email_hash AS "verifiedEmailHash", session.verified->'email' AS "verifiedEmail",
         response.form_id AS "formId", response.form_version_id AS "versionId", response.session_id AS "sessionId", response.tracking_token_hash AS digest,
-        response.number::text AS number, form.title AS "formTitle", session.locale, tenant.settings, tenant.name AS "brandName"
+        response.number::text AS number, form.title AS "formTitle", session.locale, form.workspace_id AS "workspaceId"
       FROM core.submissions response
       JOIN core.tenants tenant ON tenant.id = response.tenant_id AND tenant.status = 'active'
       JOIN core.forms form ON form.tenant_id = response.tenant_id AND form.id = response.form_id AND form.deleted_at IS NULL AND form.status = 'published'
@@ -60,17 +61,23 @@ export function registerWorkflowRespondentStatus({ consumers, masterKey, publicU
     `, [tenantId, subject.id, runId, status, revision])
     if (!record) return
     const stored = receipt.parse(record)
-    const { sessionId, digest, locale, formTitle, number, settings, brandName } = stored
+    const { sessionId, digest, locale, formTitle, number, workspaceId } = stored
     const token = createToken(tenantId, sessionId, subject.id)
     if (digestOpaqueToken(token) !== digest) return
-    const recipient = await resolveRecipient(transaction, tenantId, stored)
+    const [organization] = await authority.query(`SELECT t.name, t.settings FROM core.tenants t
+      JOIN core.workspaces w ON w.tenant_id = t.id AND w.id = $2 AND w.archived_at IS NULL
+      WHERE t.id = $1 AND t.status = 'active' FOR SHARE OF t, w`, [tenantId, workspaceId])
+    if (!organization) return
+    const recipient = await resolveRecipient(authority, tenantId, stored)
     if (!recipient) return
+    const { name, settings } = v.strictObject({ name: v.string(), settings: v.unknown() }).parse(organization)
     const { branding } = storedTenantSettings.parse(settings)
-    const brand = { name: brandName, ...(branding.primary && { primary: branding.primary }) }
-    const origin = await resolveInstallationPublicUrl(transaction, base)
+    const brand = { name, ...(branding.primary && { primary: branding.primary }) }
+    const origin = await resolveInstallationPublicUrl(authority, base)
+    if (transaction !== authority) await registerTrackingLocation(authority, tenantId, token)
     const content = render({ template: 'workflow-respondent-status', formTitle, number, locale, brand,
       trackingUrl: new URL('/s/' + token, origin).href })
     signal.throwIfAborted()
-    await send({ transaction, tenantId, signal }, { template: 'workflow-respondent-status', locale, to: recipient, data: {}, content })
+    await send({ transaction: authority, tenantId, signal }, { template: 'workflow-respondent-status', locale, to: recipient, data: {}, content })
   })
 }
