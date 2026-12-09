@@ -71,11 +71,11 @@ async function beforeApply(kernel: DraftKernel, scope: FormScope, formId: string
 }
 
 export async function initializeAiDraft(kernel: DraftKernel, tx: SqlExecutor, scope: FormScope, formId: string,
-  draft: Draft, input: Transaction): Promise<void> {
+  draft: Draft, input: Transaction, authority = tx): Promise<void> {
   if (input.ops.some(({ op }) => op.kind === 'form.restore')) {
     throw new WfError('validation.form_restore_route', 'The version restore route is required for this operation')
   }
-  const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
+  const enabled = await kernel.enabledTenantPlugins(scope.tenantId, authority)
   const registry = draftNodeRegistry(kernel.registries, enabled)
   let commit: ReturnType<typeof prepareCommit>
   try {

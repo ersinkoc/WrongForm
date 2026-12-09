@@ -370,7 +370,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
   }
   await source.query("INSERT INTO core.users (id,email,name) VALUES ($1,'routed-form-reader@example.test','Route reader')", [actor])
   await source.query(`INSERT INTO core.roles (id,tenant_id,key,name,permissions) VALUES
-    ($2,$1,'route-reader','Route reader',ARRAY['forms:read','forms:edit','forms:publish']),
+    ($2,$1,'route-reader','Route reader',ARRAY['forms:read','forms:edit','forms:publish','forms:create']),
     ($4,$3,'route-reader','Route reader',ARRAY['forms:read','forms:edit'])`, [tenant, role, shared, sharedRole])
   await source.query(`INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES
     ($2,$1,$3,$4,'active'),($6,$5,$3,$7,'active')`, [tenant, newId('mem'), actor, role, shared, newId('mem'), sharedRole])
@@ -798,6 +798,52 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(await (await get('/api/v1/forms?q=Routing%20fixture')).json()).toMatchObject({ items: [{ id: form, title: 'Routing fixture dedicated' }] })
     expect(await (await get('/api/v1/forms/' + sharedForm, sharedCookie)).json()).toMatchObject({ title: 'Routing fixture shared' })
     expect(await (await get('/api/v1/forms/' + sharedForm + '/draft', sharedCookie)).json()).toMatchObject({ rev: 0 })
+    const createEditorForm = (url: string, title: string, key: string, from?: object, server = app) => {
+      const csrf = cookie.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+      return server.fetch(new Request('https://wrongform.example.test' + url, {
+        method: 'POST', headers: { cookie, 'x-wf-csrf': csrf, 'Idempotency-Key': key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, workspaceId: workspace, ...(from && { from }) }),
+      }))
+    }
+    const createOnTarget = () => createEditorForm('/api/v1/forms', 'Dedicated blank form', 'dedicated-create-blank')
+    const blanks = await Promise.all([createOnTarget(), createOnTarget()])
+    const blankRecords: unknown[] = await Promise.all(blanks.map(result => result.json()))
+    expect(blanks.map(result => result.status)).toEqual([201, 201])
+    expect(blankRecords[0]).toEqual(blankRecords[1])
+    const blankRecord = v.object({ id: v.string() }).parse(blankRecords[0])
+    const newDraftPath = (id: string) => '/api/v1/forms/' + id + '/draft'
+    const blankRead = await get(newDraftPath(blankRecord.id))
+    expect({ status: blankRead.status, draft: await blankRead.json() }).toMatchObject({ status: 200, draft: { rev: 0 } })
+    const systemTemplate = 'tpl_system_routing_proof_en'
+    const tenantTemplate = 'tpl_routing_proof'
+    const systemSchema = { ...blank, print: { ...blank.print, showQr: true } }
+    const tenantSchema = emptySchema('tr')
+    await source.query(`INSERT INTO core.templates (id,tenant_id,name,category,locale,schema)
+      VALUES ($1,NULL,'Installation fixture','general','en',$3::jsonb),($2,$4,'Source fixture','general','en',$5::jsonb)`,
+    [systemTemplate, tenantTemplate, systemSchema, tenant, blank])
+    await target.query(`INSERT INTO core.templates (id,tenant_id,name,category,locale,schema)
+      VALUES ($1,$2,'Dedicated fixture','general','tr',$3::jsonb)`, [tenantTemplate, tenant, tenantSchema])
+    const fromTemplate = async (id: string, key: string) => {
+      const response = await createEditorForm('/api/v1/forms', 'Dedicated template form', key, { templateId: id })
+      expect(response.status).toBe(201)
+      return v.object({ id: v.string() }).parse(await response.json()).id
+    }
+    const [systemForm, tenantForm] = [
+      await fromTemplate(systemTemplate, 'dedicated-create-system-template'),
+      await fromTemplate(tenantTemplate, 'dedicated-create-tenant-template'),
+    ]
+    expect(await (await get(newDraftPath(systemForm))).json()).toMatchObject({ rev: 0, schema: systemSchema })
+    expect(await (await get(newDraftPath(tenantForm))).json()).toMatchObject({ rev: 0, schema: tenantSchema })
+    const duplicate = await createEditorForm(path + '/duplicate', 'Dedicated duplicated form', 'dedicated-create-duplicate')
+    expect(duplicate.status).toBe(201)
+    const duplicateId = v.object({ id: v.string() }).parse(await duplicate.json()).id
+    expect(await (await get(newDraftPath(duplicateId))).json()).toMatchObject({ rev: 0, schema: updatedDraft })
+    const createdIds = [blankRecord.id, systemForm, tenantForm, duplicateId]
+    expect(await source.query('SELECT id FROM core.forms WHERE tenant_id = $1 AND id = ANY($2::text[])', [tenant, createdIds])).toEqual([])
+    expect(await target.query(`SELECT count(*)::int AS count FROM core.outbox WHERE tenant_id = $1 AND type = 'form.created'
+      AND payload #>> '{subject,id}' = ANY($2::text[])`, [tenant, createdIds])).toEqual([{ count: createdIds.length }])
+    expect((await createEditorForm('/api/v1/forms', 'Missing placement', 'dedicated-create-unavailable', undefined, application(missingTarget))).status).toBe(503)
+
     expect(await (await get(path + '/draft')).json()).toMatchObject({ rev: 1, schema: { print: { showQr: true } } })
     expect(await (await get(path + '/ops?sinceRev=0')).json()).toMatchObject({ rev: 1, items: [{ rev: 1, opId: operationId, op: operation }] })
     const resync = await get(path + '/ops?sinceRev=2')

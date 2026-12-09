@@ -43,9 +43,9 @@ export async function loadForm(tx: SqlExecutor, scope: FormScope, id: string, pe
   return form
 }
 
-async function initialSchema(tx: SqlExecutor, scope: FormScope, source: InitialFormSource) {
+async function initialSchema(tx: SqlExecutor, scope: FormScope, source: InitialFormSource, authority: SqlExecutor) {
   if (!source || 'blank' in source) return emptySchema(localeSchema.safeParse(scope.locale).success ? scope.locale : 'en')
-  const initial = 'templateId' in source ? (await loadTemplate(tx, scope.tenantId, source.templateId)).schema : source.importSchema
+  const initial = 'templateId' in source ? (await loadTemplate(tx, scope.tenantId, source.templateId, authority)).schema : source.importSchema
   const parsed = migrateSchema(initial)
   const issues = parsed.success ? checkStructural(parsed.data) : parsed.error
   if (!parsed.success || issues.length > 0) throw new WfError('validation.failed', 'The initial form schema is invalid', {
@@ -54,8 +54,8 @@ async function initialSchema(tx: SqlExecutor, scope: FormScope, source: InitialF
   return parsed.data
 }
 
-export async function insertForm(tx: SqlExecutor, scope: FormScope, input: Pick<FormCreation, 'title' | 'workspaceId'>, source: InitialFormSource) {
-  const draft = await initialSchema(tx, scope, source)
+export async function insertForm(tx: SqlExecutor, scope: FormScope, input: Pick<FormCreation, 'title' | 'workspaceId'>, source: InitialFormSource, authority = tx) {
+  const draft = await initialSchema(tx, scope, source, authority)
   return insertNamedDraft(tx, scope, input, draft)
 }
 

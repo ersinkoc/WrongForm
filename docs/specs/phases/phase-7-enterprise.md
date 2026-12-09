@@ -2010,6 +2010,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Taslak ve içerik bağımlılıkları atanmış hedefte, çalışma alanı ve etkin eklentiler birincilde doğrulanır. Değişmez sürüm, geçerli sürüm ve olay aynı hedef işleminde yazılır. Tekrarlama yeni sürüm yaratmaz. Yeni bağlantı hedef sürümünü gösterir.
 - İki veritabanlı HTTP provasında birincilde kapalı eklenti yayını engelledi. Eklenti etkinleşince iki eşzamanlı istek hedefte tek sürüm ve olay üretti. Yayımlanan bağlantı yeni sürümle oturum açtı. Beş ortak PostgreSQL sınaması ve `pnpm verify --maxWorkers=2` ile 2.896 test geçti.
 
+### P7-T13al — Yeni ve kopyalanan formları atanmış veritabanında oluştur
+- [x] Durum
+- Bağımlılık: P7-T13i, P7-T13x, P7-T13aj
+- Referans: §2.7, `07 §4.4`, ADR 1009
+- Dosyalar: form oluşturma ve kopyalama uçları, şablon ve AI taslak kapsamı, PostgreSQL HTTP sınaması
+- Kabul kriterleri: Boş form ve kopya hedefte açılır ve tekrar makbuzu aynı kimliği döndürür. Kurulum şablonu birincilden ve kuruluş şablonu hedeften okunur. Kaynak form ve başka tenant verileri korunur. Üyelik, çalışma alanı ve etkin eklentiler birincilden denetlenir.
+- İki veritabanlı HTTP provasında boş form, kurulum şablonu, hedef kuruluş şablonu ve kaynak taslak kopyası hedefte açıldı. Eşzamanlı boş form istekleri bir kimlik döndürdü. Dört kayıt ve dört olay hedefte yazıldı. Üç ortak PostgreSQL sınaması ve `pnpm verify --maxWorkers=2` ile 2.896 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

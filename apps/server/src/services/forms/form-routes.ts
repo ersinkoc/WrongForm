@@ -38,6 +38,7 @@ type FormKernel = TenantManagementKernel & Pick<WrongformKernel, 'hooks' | 'regi
 
 export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
+  const write = withFormScope(kernel, router)
   const read = withFormReadScope(kernel, router)
   return [{
     path: collectionPath, method: 'get', operationId: 'listForms', summary: 'List readable forms',
@@ -100,7 +101,8 @@ export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContent
     authentication: 'required', parameters: [idempotencyKey], body: createFormSchema, maxBodyBytes: 1_048_576,
     responses: { 201: { description: 'Form created', schema: formMetadataSchema, headers: etagHeader } },
   }, async ({ request }, input) => {
-    const form = await withScope(async (tx, scope) => {
+    const form = await write(async (tx, scope, authority) => {
+      if (tx !== authority) await requireFormWorkspace(authority, scope, 'forms:create', input.workspaceId)
       await requireFormWorkspace(tx, scope, 'forms:create', input.workspaceId)
       const from = input.from
       if (from && ('aiProposal' in from || 'digitizeJobId' in from) && !can(scope.permissions, 'ai:use')) {
@@ -121,10 +123,10 @@ export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContent
             const { base, transaction } = proposal
             const schema = createAiGenerationDraft(base.locale, base.mode, base.pageId)
             const form = await insertNamedDraft(tx, scope, input, schema)
-            await initializeAiDraft(kernel, tx, scope, form.id, { schema, rev: 0, workspaceId: form.workspaceId, title: form.title }, transaction)
+            await initializeAiDraft(kernel, tx, scope, form.id, { schema, rev: 0, workspaceId: form.workspaceId, title: form.title }, transaction, authority)
             if ('digitizeJobId' in from) await linkDigitizedForm(tx, scope, { id: from.digitizeJobId, formId: form.id })
             created = await loadForm(tx, scope, form.id, 'forms:create')
-          } else created = await insertForm(tx, scope, input, from)
+          } else created = await insertForm(tx, scope, input, from, authority)
           await tx.emit('form.created', { title: created.title, workspaceId: created.workspaceId }, { subject: { type: 'form', id: created.id } })
           return created
         })
@@ -136,9 +138,11 @@ export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContent
     responses: { 201: { description: 'Form copied', schema: formMetadataSchema, headers: etagHeader } },
   }, async ({ request, params }, input) => {
     const id = formIdSchema.parse(params.id)
-    const form = await withScope(async (tx, scope) => {
+    const form = await write(async (tx, scope, authority) => {
+      if (tx !== authority) await requireFormWorkspace(authority, scope, 'forms:create', input.workspaceId)
       await requireFormWorkspace(tx, scope, 'forms:create', input.workspaceId)
-      const { schema } = await loadDraft(tx, scope, id)
+      const { schema, workspaceId } = await loadDraft(tx, scope, id)
+      if (tx !== authority) await requireFormWorkspace(authority, scope, 'forms:read', workspaceId)
       return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'form.duplicate' },
         request.headers.get('idempotency-key'), [id, input.title, input.workspaceId], formMetadataSchema, async () => {
           const created = await insertNamedDraft(tx, scope, input, schema)
