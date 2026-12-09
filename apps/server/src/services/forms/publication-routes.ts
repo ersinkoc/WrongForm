@@ -6,14 +6,14 @@ import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { createDraftService } from '../drafts/draft-service.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
-import { withFormScope } from './form-access.js'
+import { requireFormWorkspace, withFormScope } from './form-access.js'
 import { loadForm } from './form-records.js'
 import { publishForm } from './publish.js'
 import { createFormVersionRoutes } from './version-routes.js'
 
 export function createFormPublicationRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events' | 'hooks' | 'registries' | 'enabledTenantPlugins'>,
   maximumNewRuleDays?: number, router?: Pick<TenantContentRouter, 'read'> & Partial<Pick<TenantContentRouter, 'write'>>): readonly HttpRoute[] {
-  const withScope = withFormScope(kernel)
+  const withScope = withFormScope(kernel, router)
   const drafts = createDraftService(kernel, router)
   return [jsonBodyRoute({
     path: '/api/v1/forms/{id}/publish', method: 'post', operationId: 'publishForm', summary: 'Publish an immutable version of the saved draft',
@@ -24,11 +24,14 @@ export function createFormPublicationRoutes(kernel: Pick<WrongformKernel, 'reque
   }, async ({ request, params }, input) => {
     const formId = formIdSchema.parse(params.id)
     const key = request.headers.get('idempotency-key')
-    const result = await withScope(async (tx, scope) => {
-      if (key !== null) await loadForm(tx, scope, formId, 'forms:publish')
+    const result = await withScope(async (tx, scope, authority) => {
+      if (key !== null) {
+        const form = await loadForm(tx, scope, formId, 'forms:publish')
+        if (tx !== authority) await requireFormWorkspace(authority, scope, 'forms:publish', form.workspaceId)
+      }
       return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'form.publish' },
         key, [formId, input.expectedDraftRev ?? null, input.notes ?? null], formPublicationSchema,
-        () => publishForm(tx, scope, kernel, formId, input, maximumNewRuleDays))
+        () => publishForm(tx, scope, kernel, formId, input, maximumNewRuleDays, authority))
     })
     return jsonResponse(result, 201, { 'Cache-Control': 'no-store' })
   }), jsonBodyRoute({

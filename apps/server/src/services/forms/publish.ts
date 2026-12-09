@@ -11,6 +11,7 @@ import { inspectFormMedia } from '../files/published-form-media.js'
 import { responseRetentionIssues } from '../gdpr/retention-policy.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { activeDraftFunctions, activeDraftValidators, referencedDraftValidators } from '../scripts/draft-functions.js'
+import { requireFormWorkspace } from './form-access.js'
 import type { FormScope } from './form-access.js'
 import { loadForm } from './form-records.js'
 
@@ -62,8 +63,9 @@ async function changedKeys(tx: SqlExecutor, tenantId: string, formId: string, ve
 }
 
 export async function publishForm(tx: OutboxTransaction, scope: FormScope, kernel: PublishKernel, formId: string, input: FormPublicationInput,
-  maximumNewRuleDays?: number) {
+  maximumNewRuleDays?: number, authority: SqlExecutor = tx) {
   const form = await loadForm(tx, scope, formId, 'forms:publish', true)
+  if (tx !== authority) await requireFormWorkspace(authority, scope, 'forms:publish', form.workspaceId)
   if (form.status !== 'draft' && form.status !== 'published') {
     throw new WfError('conflict.form_not_publishable', 'The form is not open for publication')
   }
@@ -72,7 +74,7 @@ export async function publishForm(tx: OutboxTransaction, scope: FormScope, kerne
   }
   const [row] = await tx.query('SELECT draft_schema FROM core.forms WHERE tenant_id = $1 AND id = $2', [scope.tenantId, form.id])
   const schema = storedSchema(row?.draft_schema)
-  const installations = await effectivePluginInstallations(tx, scope.tenantId)
+  const installations = await effectivePluginInstallations(authority, scope.tenantId)
   const enabled = new Set(installations.keys())
   const functions = await activeDraftFunctions(tx, scope.tenantId)
   const validators = referencedDraftValidators(schema).size > 0 ? await activeDraftValidators(tx, scope.tenantId) : undefined

@@ -2002,6 +2002,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Kaydetme ve geri yükleme atanmış taslağı değiştirir. Üyelik, çalışma alanı ve etkin eklentiler birincilden denetlenir. Operasyon, tekrar makbuzu ve geri yükleme olayı aynı hedef işlemindedir. Hedef kapalıysa 503 döner. Ortak düzenleyici sözleşmesi devam eder.
 - İki veritabanlı HTTP provasında düzenleme ve geri yükleme yeni hedef revizyonları oluşturdu. Tekrar aynı makbuzu döndürdü. Başka kuruluş, arşivlenmiş çalışma alanı, eski revizyon ve kesik hedef reddedildi. Birincil kaynak taslağı korundu. Beş ortak PostgreSQL sınaması ve `pnpm verify --maxWorkers=2` ile 2.896 test geçti.
 
+### P7-T13ak — Kaydedilmiş taslağı atanan veritabanında yayımla
+- [x] Durum
+- Bağımlılık: P7-T13ad, P7-T13aj
+- Referans: §2.7, `07 §4.4`, ADR 1008
+- Dosyalar: form yayınlama ucu, yayın bağımlılıkları ve PostgreSQL HTTP sınaması
+- Kabul kriterleri: Taslak ve içerik bağımlılıkları atanmış hedefte, çalışma alanı ve etkin eklentiler birincilde doğrulanır. Değişmez sürüm, geçerli sürüm ve olay aynı hedef işleminde yazılır. Tekrarlama yeni sürüm yaratmaz. Yeni bağlantı hedef sürümünü gösterir.
+- İki veritabanlı HTTP provasında birincilde kapalı eklenti yayını engelledi. Eklenti etkinleşince iki eşzamanlı istek hedefte tek sürüm ve olay üretti. Yayımlanan bağlantı yeni sürümle oturum açtı. Beş ortak PostgreSQL sınaması ve `pnpm verify --maxWorkers=2` ile 2.896 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

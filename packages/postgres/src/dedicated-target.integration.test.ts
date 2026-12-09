@@ -370,7 +370,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
   }
   await source.query("INSERT INTO core.users (id,email,name) VALUES ($1,'routed-form-reader@example.test','Route reader')", [actor])
   await source.query(`INSERT INTO core.roles (id,tenant_id,key,name,permissions) VALUES
-    ($2,$1,'route-reader','Route reader',ARRAY['forms:read','forms:edit']),
+    ($2,$1,'route-reader','Route reader',ARRAY['forms:read','forms:edit','forms:publish']),
     ($4,$3,'route-reader','Route reader',ARRAY['forms:read','forms:edit'])`, [tenant, role, shared, sharedRole])
   await source.query(`INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES
     ($2,$1,$3,$4,'active'),($6,$5,$3,$7,'active')`, [tenant, newId('mem'), actor, role, shared, newId('mem'), sharedRole])
@@ -839,6 +839,48 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       .toEqual([{ rev: 1 }, { rev: 2 }, { rev: 3 }])
     expect(await target.query(`SELECT type FROM core.outbox WHERE tenant_id = $1 AND type = 'form.version_restored'
       AND payload #>> '{subject,id}' = $2`, [tenant, form])).toEqual([{ type: 'form.version_restored' }])
+
+    const formToPublish = newId('frm')
+    const publishDraft = { ...blank, pages: blank.pages.map(page => ({ ...page, children: [choice] })), nodes: {
+      [choice]: { ...field, id: choice, key: 'city', type: fieldPlugin + '/choice', sensitive: false, props: {
+        optionsSource: { kind: 'dataset', datasetKey: 'fixture_cities', valueColumn: 'code', labelColumn: 'label' },
+      } },
+    } }
+    await target.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+      VALUES ($2,$1,$3,'target-only-publication','Dedicated publication','draft',$4::jsonb,$5)`,
+    [tenant, formToPublish, workspace, publishDraft, actor])
+    const publishPath = `/f/${String(organization?.slug)}/target-only-publication`
+    expect((await visit(publishPath)).status).toBe(410)
+    const publishDraftRequest = () => {
+      const csrf = cookie.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+      return app.fetch(new Request('https://wrongform.example.test/api/v1/forms/' + formToPublish + '/publish', {
+        method: 'POST', headers: { cookie, 'x-wf-csrf': csrf, 'Idempotency-Key': 'dedicated-editor-publication', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expectedDraftRev: 0 }),
+      }))
+    }
+    const disabledPublication = await publishDraftRequest()
+    expect(disabledPublication.status).toBe(422)
+    await source.query('UPDATE core.tenant_plugins SET enabled = true WHERE tenant_id = $1 AND plugin_id = $2', [tenant, fieldPlugin])
+    const published = await Promise.all([publishDraftRequest(), publishDraftRequest()])
+    const records: unknown[] = await Promise.all(published.map(record => record.json()))
+    expect({ statuses: published.map(record => record.status), records }).toMatchObject({
+      statuses: [201, 201], records: [{ formId: formToPublish, version: 1, pluginLock: { [fieldPlugin]: '1.0.0' } },
+        { formId: formToPublish, version: 1 }],
+    })
+    expect(records[0]).toEqual(records[1])
+    const publication = v.object({ id: v.string() }).parse(records[0])
+    const publicationRows = (pool: DatabasePool) => pool.query('SELECT id FROM core.form_versions WHERE tenant_id = $1 AND form_id = $2', [tenant, formToPublish])
+    expect(await publicationRows(source)).toEqual([])
+    expect(await publicationRows(target)).toEqual([{ id: publication.id }])
+    expect(await target.query(`SELECT type FROM core.outbox WHERE tenant_id = $1 AND type = 'form.published'
+      AND payload #>> '{subject,id}' = $2`, [tenant, formToPublish])).toEqual([{ type: 'form.published' }])
+    expect((await visit(publishPath)).status).toBe(200)
+    const onNewPublication = await app.fetch(new Request(publicSessions, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-WF-Form-Version': publication.id },
+      body: JSON.stringify({ link: { tenantSlug: organization?.slug, slug: 'target-only-publication' } }),
+    }))
+    expect(onNewPublication.status).toBe(201)
+    expect(await onNewPublication.json()).toMatchObject({ bootstrap: { form: { versionId: publication.id } } })
 
     expect((await get(path, sharedCookie)).status).toBe(404)
     expect((await get(path + '/versions', sharedCookie)).status).toBe(404)
