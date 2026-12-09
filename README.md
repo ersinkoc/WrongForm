@@ -72,7 +72,9 @@ WrongForm is a TypeScript monorepo. The kernel manages plugins, permissions, and
 | Kubernetes | [Helm chart](deploy/helm/wrongform/README.md) |
 | Core architecture and tenancy | [Architecture](docs/specs/01-architecture.md) · [Data model](docs/specs/03-data-model.md) |
 | Form schema and rules | [Form schema](docs/specs/04-form-schema.md) · [Expression language](docs/specs/05-expression-language.md) |
-| Plugins and integrations | [Plugin SDK](docs/specs/06-plugin-sdk.md) · [HTTP API](docs/specs/07-api.md) |
+| Publishing and sharing | [Embed a form](apps/docs/content/form-embedding.md) · [Custom domains](apps/docs/content/deploy/custom-domains.md) |
+| Integrations | [TypeScript SDK](apps/docs/content/api/sdk.md) · [OpenAPI type generation](apps/docs/content/api/openapi.md) · [Webhooks](apps/docs/content/api/webhooks.md) |
+| Plugin development and API reference | [Plugin SDK](docs/specs/06-plugin-sdk.md) · [HTTP API](docs/specs/07-api.md) |
 | Implementation status | [Project overview](docs/specs/00-overview.md) · [Phase plans](docs/specs/phases/) |
 
 A running installation serves its OpenAPI document at [`/api/v1/openapi.json`](http://localhost:3000/api/v1/openapi.json).

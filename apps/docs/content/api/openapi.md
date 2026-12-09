@@ -1,13 +1,13 @@
-# Kurulumun API tiplerini üret
+# Generate TypeScript types from OpenAPI
 
-WrongForm kaynak çalışma alanında, hedef kurulumun OpenAPI belgesinden TypeScript deklarasyonunu üret.
+From the WrongForm repository, download the OpenAPI document from your installation and generate its TypeScript declarations. The example uses the default Compose port.
 
 ```sh
-curl -fsS http://127.0.0.1:4187/api/v1/openapi.json -o wrongform.openapi.json
+curl -fsS http://127.0.0.1:3000/api/v1/openapi.json -o wrongform.openapi.json
 pnpm sdk:types wrongform.openapi.json wrongform-api.d.ts
 ```
 
-Aynı belge aynı çıktıyı üretir. `OpenApiOperations` ile işlem kimliğini, `OpenApiPaths` ile metot ve yolu, `OpenApiComponents` ile ortak şemayı seçebilirsin. `responses` içinde HTTP durumuna ve medya türüne göre yanıt tipi bulunur.
+The generator produces the same declarations for the same document. Use `OpenApiOperations` to look up an operation by ID, `OpenApiPaths` to look it up by HTTP method and path, and `OpenApiComponents` to find a reusable schema. Response types are indexed by status code and media type.
 
 ```ts
 import type { OpenApiOperations, OpenApiPaths } from './wrongform-api.js'
@@ -22,8 +22,8 @@ const pending: Responses['parameters']['query'] = {
   limit: '20',
 }
 const review: Update['requestBody']['content']['application/json'] = {
-  formId: 'frm_<form kimliği>',
-  ids: ['sub_<yanıt kimliği>'],
+  formId: 'frm_<form-id>',
+  ids: ['sub_<response-id>'],
   action: 'setStatus',
   params: { status: 'in_review' },
 }
@@ -31,6 +31,6 @@ type FormPage = Forms['responses'][200]['content']['application/json']
 type UpdateError = Update['responses']['default']['content']['application/problem+json']
 ```
 
-Sorgu tipleri, HTTP üzerinden taşınan metin değerlerini kullanır. SDK, uygulamadaki form filtresini ve sayfa boyutunu HTTP biçimine çevirir. Sayfalama ve durum güncellemesini [tenant SDK örneğinde](./sdk.md) çalıştırabilirsin.
+Query parameters use their HTTP string representation. The SDK converts application-level filters and page sizes for you. [SDK examples](./sdk.md)
 
-Tip üretici nesne alanlarını, birlikleri, demetleri ve yerel şema referanslarını işler. Uzunluk, desen ve benzeri değer kuralları sunucuda denetlenir. Bir kurulum güncellemesinden sonra o kurulumun belgesini yeniden indirip tipleri derle.
+The generator supports object properties, unions, tuples, and local schema references. WrongForm validates constraints such as lengths and patterns when it receives a request. After upgrading your installation, download its updated API document, regenerate the declarations, and type-check your client.

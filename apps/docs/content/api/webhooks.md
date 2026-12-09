@@ -1,23 +1,23 @@
-# Yanıt webhook’larını al
+# Receive new responses with webhooks
 
-`webhooks:manage` izniyle bir webhook oluştur. Aşağıdaki gövde `POST /api/v1/webhooks` için bir formun yeni yanıt olaylarını seçer. Aynı oluşturma isteği tekrarlandığında aynı `Idempotency-Key` değerini kullan.
+With the `webhooks:manage` permission, send this body to `POST /api/v1/webhooks` to subscribe to new responses for a single form. Reuse the same `Idempotency-Key` if you retry the creation request.
 
 ```ts
 import type { OpenApiOperations } from './wrongform-api.js'
 
 type Create = OpenApiOperations['createTenantWebhook']
 const webhook: Create['requestBody']['content']['application/json'] = {
-  name: 'Yeni başvurular',
+  name: 'New applications',
   url: 'https://receiver.example.com/wrongform',
   events: ['submission.created'],
-  formIds: ['frm_<form kimliği>'],
+  formIds: ['frm_<form-id>'],
 }
 type Created = Create['responses'][201]['content']['application/json']
 ```
 
-İlk yanıt `webhook`, imza anahtarı `secret` ve `ETag` başlığı taşır. İmza anahtarını alıcının gizli yapılandırmasına kaydet. Alıcı hazır olduğunda `PATCH /api/v1/webhooks/{id}` ile `{ "status": "active" }` gönder ve `If-Match` başlığında güncel `ETag` değerini kullan.
+The creation response contains the `webhook`, its signing `secret`, and an `ETag` header. Store the signing secret in the receiver’s private configuration. When the receiver is ready, send `{ "status": "active" }` to `PATCH /api/v1/webhooks/{id}`, with the current ETag in the `If-Match` header.
 
-Alıcı ham gövdeyi `verifyWebhook` ile doğrular ve imzalanan olay kimliğine göre kalıcı olarak tekilleştirir. Tekrarlanan teslim için de 2xx döndürür. Teslim zaman aşımı 10 saniyedir.
+Verify the signature against the raw request body before decoding JSON. Record the signed event ID in durable storage so retries cannot start the same work twice. Return a 2xx response for an event you have already accepted. WrongForm waits up to 10 seconds for the receiver.
 
 ```ts
 import { v } from '@oxog/vld'
@@ -52,4 +52,4 @@ export async function receive(
 }
 ```
 
-`enqueueOnce` aynı `event.id` için ikinci bir işlem başlatmadan tamamlanır. Teslim durumlarını yönetim panelinden veya `GET /api/v1/webhooks/{id}/deliveries` üzerinden takip edebilirsin. [Tip üretme kılavuzu](./openapi.md)
+Implement `enqueueOnce` with a durable uniqueness constraint on `event.id`. Review delivery attempts in the admin console or through `GET /api/v1/webhooks/{id}/deliveries`. [OpenAPI type generation](./openapi.md)
