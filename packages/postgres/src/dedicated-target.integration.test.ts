@@ -1052,7 +1052,12 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       config: {}, transitions: [{ on: 'done', to: '$end' }] }
     const originalWorkflow = { version: 1, start: step.id, trigger: { kind: 'manual' }, steps: { [step.id]: step },
       settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } } }
-    const latestWorkflow = { ...originalWorkflow, steps: { [step.id]: { ...step, name: { en: 'Updated review step' } } } }
+    const zone = 'Pacific/Kiritimati'
+    const day = new Intl.DateTimeFormat('sv-SE', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' })
+    const nowForControl = Date.now()
+    const days = new Set([day.format(nowForControl), day.format(nowForControl + 5 * 60_000)])
+    const condition = [...days].map(date => `$today == "${date}"`).join(' || ')
+    const latestWorkflow = { ...originalWorkflow, condition, steps: { [step.id]: { ...step, name: { en: 'Updated review step' } } } }
     await target.query(`INSERT INTO core.workflows (id,tenant_id,form_id,name,draft)
       VALUES ($1,$2,$3,'Assigned response review',$4::jsonb)`, [runWorkflow, tenant, submissionForm, latestWorkflow])
     await target.query(`INSERT INTO core.workflow_versions (tenant_id,workflow_id,version,definition,published_by)
@@ -1078,8 +1083,49 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect((await get(runListPath)).status).toBe(404)
     expect((await get(timelinePath)).status).toBe(404)
     await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+    const runControl = (path: string, payload: object, key: string) => app.fetch(new Request(fileOrigin + path, {
+      method: 'POST', headers: { cookie, 'x-wf-csrf': responseCsrf, 'Content-Type': 'application/json', 'Idempotency-Key': key },
+      body: JSON.stringify(payload),
+    }))
+    const startRun = () => runControl(runListPath, { workflowId: runWorkflow }, 'assigned-start')
+    const setZone = async (storage: DatabasePool, timeZone: string) => {
+      const [previous] = await storage.query('SELECT settings::text AS settings FROM core.tenants WHERE id = $1', [tenant])
+      const settings = v.string().parse(previous?.settings)
+      await storage.query("UPDATE core.tenants SET settings = jsonb_set(settings, '{timezone}', to_jsonb($2::text)) WHERE id = $1", [tenant, timeZone])
+      return () => storage.query('UPDATE core.tenants SET settings = $2::text::jsonb WHERE id = $1', [tenant, settings])
+    }
+    const [restorePrimaryZone, restoreAssignedZone] = await Promise.all([setZone(source, zone), setZone(target, 'Etc/GMT+12')])
+    const starts = await Promise.all([startRun(), startRun()])
+    await Promise.all([restorePrimaryZone(), restoreAssignedZone()])
+    expect(starts.map(response => response.status)).toEqual([202, 202])
+    const [startReceipt, replay] = await Promise.all(starts.map(response => response.json()))
+    expect(startReceipt).toMatchObject({ id: expect.any(String) })
+    expect(replay).toEqual(startReceipt)
+    const startedId = v.object({ id: v.string() }).parse(startReceipt).id
+    const cancelPath = '/api/v1/workflow-runs/' + startedId + '/cancel'
+    expect((await runControl(cancelPath, {}, 'assigned-cancel')).status).toBe(202)
+    expect((await runControl(cancelPath, {}, 'assigned-cancel')).status).toBe(202)
+    const failedRun = newId('wfr')
+    await target.query(`INSERT INTO core.workflow_runs (id,tenant_id,workflow_id,workflow_version,submission_id,trigger_key,status,state)
+      VALUES ($1,$2,$3,1,$4,'assigned-retry','failed',$5::jsonb)`, [failedRun, tenant, runWorkflow, receipt.submissionId, {
+      tokens: [], forks: [], vars: {}, entries: 1, history: [], failure: { code: 'workflow.step_failed', stepId: step.id, retryable: true },
+    }])
+    const retryPath = '/api/v1/workflow-runs/' + failedRun + '/retry'
+    const retries = await Promise.all([runControl(retryPath, {}, 'assigned-retry'), runControl(retryPath, {}, 'assigned-retry')])
+    expect(retries.map(response => response.status)).toEqual([202, 202])
+    expect((await runControl(retryPath, {}, 'assigned-second-retry')).status).toBe(409)
+    const runRecords = (storage: DatabasePool) => storage.query(`SELECT id, workflow_version AS version, status FROM core.workflow_runs
+      WHERE tenant_id = $1 AND id = ANY($2::text[]) ORDER BY id`, [tenant, [startedId, failedRun]])
+    expect(await runRecords(source)).toEqual([])
+    expect(await runRecords(target)).toEqual(expect.arrayContaining([{ id: startedId, version: 2, status: 'running' },
+      { id: failedRun, version: 1, status: 'running' }]))
+    expect(await target.query(`SELECT input_key AS key FROM core.workflow_run_inputs WHERE tenant_id = $1 AND run_id = $2 ORDER BY input_key`,
+      [tenant, startedId])).toEqual([{ key: 'cancel' }, { key: 'start' }])
+    expect(await target.query(`SELECT type FROM core.outbox WHERE tenant_id = $1 AND payload #>> '{subject,id}' = $2 ORDER BY type`,
+      [tenant, failedRun])).toEqual([{ type: 'core.workflow.step_requested' }, { type: 'workflow.run.retried' }])
     await source.query("UPDATE core.roles SET permissions = array_remove(permissions, 'workflows:manage') WHERE tenant_id = $1 AND id = $2", [tenant, role])
     expect((await get(timelinePath)).status).toBe(403)
+    expect((await startRun()).status).toBe(403)
 
     const completionStatus = async (storage: DatabasePool, outcome: 'sent' | 'skipped') => {
       const requestId = newId('evt')

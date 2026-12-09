@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { newId } from '@wrongform/kernel'
-import type { EventConsumers, OutboxTransaction, WrongformKernel } from '@wrongform/kernel'
+import type { EventConsumers, OutboxTransaction, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { initialRunState, workflowDefinitionSchema } from '@wrongform/workflow-engine'
 import type { WorkflowDefinition } from '@wrongform/workflow-engine'
 import { workflowConditionLock } from '../scripts/workflow-conditions.js'
@@ -29,7 +29,8 @@ interface Publication {
 }
 
 export async function startWorkflowRun(tx: OutboxTransaction, tenantId: string, response: WorkflowResponse,
-  publication: Publication, triggerKey: string, occurredAt: string, registries: WrongformKernel['registries']): Promise<string | undefined> {
+  publication: Publication, triggerKey: string, occurredAt: string, registries: WrongformKernel['registries'],
+  authority: SqlExecutor = tx): Promise<string | undefined> {
   const priorRun = async () => {
     const [existing] = await tx.query(`
       SELECT id FROM core.workflow_runs WHERE tenant_id = $1 AND workflow_id = $2 AND trigger_key = $3 AND submission_id = $4
@@ -39,7 +40,7 @@ export async function startWorkflowRun(tx: OutboxTransaction, tenantId: string, 
   const state = initialRunState()
   const condition = publication.definition.condition
   if (condition !== undefined) {
-    const functions = await workflowFunctions(tx, tenantId, registries, publication.scriptLock)
+    const functions = await workflowFunctions(tx, tenantId, registries, publication.scriptLock, authority)
     if (workflowEnvironment(response, occurredAt, functions).evaluate(condition, state) !== true) return priorRun()
   }
   const id = newId('wfr')

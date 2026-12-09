@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { newId, WfError } from '@wrongform/kernel'
-import type { SqlExecutor, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
+import type { SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import {
   responseWorkflowsSchema, retryFailedStep, workflowDefinitionSchema, workflowIdSchema, workflowNameSchema, workflowRunAcceptedSchema, workflowRunIdSchema, workflowRunStateSchema, workflowRunSummarySchema, workflowRunTimelineSchema,
 } from '@wrongform/workflow-engine'
@@ -29,12 +29,12 @@ const recovery = v.strictObject({ status: workflowRunSummarySchema.shape.status,
   state: workflowRunStateSchema, definition: workflowDefinitionSchema })
 const runRow = workflowRunSummarySchema.extend({ startedAt: v.date(), completedAt: v.date().nullable() })
 
-async function readScopedResponse(tx: SqlExecutor, scope: FormScope, submissionId: string, authority = tx) {
-  const response = await readWorkflowResponse(tx, scope.tenantId, submissionId)
+async function readScopedResponse(tx: SqlExecutor, scope: FormScope, submissionId: string, authority: SqlExecutor, lockWorkspace = false) {
+  const response = await readWorkflowResponse(tx, scope.tenantId, submissionId, false, authority)
   if (!response) throw new WfError('submissions.not_found', 'The response was not found')
   requireFormPermission(scope, 'submissions:read', response.workspaceId)
   requireFormPermission(scope, 'workflows:manage', response.workspaceId)
-  if (authority !== tx) await requireFormWorkspace(authority, scope, 'submissions:read', response.workspaceId)
+  if (authority !== tx) await requireFormWorkspace(authority, scope, 'submissions:read', response.workspaceId, lockWorkspace)
   return response
 }
 
@@ -51,8 +51,8 @@ async function manualPublications(tx: SqlExecutor, tenantId: string, formId: str
 }
 
 export function createResponseWorkflowRoutes(kernel: TenantManagementKernel & Pick<WrongformKernel, 'registries'>,
-  content?: Pick<TenantContentReader, 'read'>): readonly HttpRoute[] {
-  const withScope = withFormScope(kernel)
+  content?: Pick<TenantContentRouter, 'read'> & Partial<Pick<TenantContentRouter, 'write'>>): readonly HttpRoute[] {
+  const withScope = withFormScope(kernel, content)
   const read = withFormReadScope(kernel, content)
   return [{
     path, method: 'get', operationId: 'listResponseWorkflows', summary: 'List recent workflows and available manual workflows for a response',
@@ -91,14 +91,14 @@ export function createResponseWorkflowRoutes(kernel: TenantManagementKernel & Pi
     responses: { 202: { description: 'Workflow start accepted', schema: workflowRunAcceptedSchema } },
   }, async ({ request, params }, { workflowId }) => {
     const submissionId = submissionIdSchema.parse(params.id)
-    const result = await withScope(async (tx, scope) => {
-      const response = await readScopedResponse(tx, scope, submissionId)
+    const result = await withScope(async (tx, scope, authority) => {
+      const response = await readScopedResponse(tx, scope, submissionId, authority, true)
       return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'workflow.run.create' },
         request.headers.get('idempotency-key'), [submissionId, workflowId], workflowRunAcceptedSchema, async () => {
           const [current] = await manualPublications(tx, scope.tenantId, response.formId, workflowId)
           if (!current) throw new WfError('workflow.not_found', 'A published manual workflow was not found')
           if (!canRunWorkflow(current.definition)) throw new WfError('validation.workflow_unavailable', 'This workflow uses an unavailable step')
-          const id = await startWorkflowRun(tx, scope.tenantId, response, current, newId('req'), scope.now.toISOString(), kernel.registries)
+          const id = await startWorkflowRun(tx, scope.tenantId, response, current, newId('req'), scope.now.toISOString(), kernel.registries, authority)
           if (!id) throw new WfError('validation.workflow_condition', 'This response does not match the workflow condition')
           return { id }
         })
@@ -137,13 +137,13 @@ export function createResponseWorkflowRoutes(kernel: TenantManagementKernel & Pi
     responses: { 202: { description: 'Step retry accepted', schema: workflowRunAcceptedSchema } },
   }, async ({ request, params }) => {
     const runId = workflowRunIdSchema.parse(params.id)
-    const accepted = await withScope(async (tx, scope) => {
+    const accepted = await withScope(async (tx, scope, authority) => {
       const { tenantId, actor, now } = scope
       const [reference] = await tx.query(`SELECT submission_id AS "submissionId" FROM core.workflow_runs
         WHERE tenant_id = $1 AND id = $2`, [tenantId, runId])
       if (typeof reference?.submissionId !== 'string') throw new WfError('workflow.run.not_found', 'The workflow run was not found')
       const submissionId = reference.submissionId
-      await readScopedResponse(tx, scope, submissionId)
+      await readScopedResponse(tx, scope, submissionId, authority, true)
       return replayCreation(tx, { tenantId, actorId: actor.id, operation: 'workflow.run.retry' },
         request.headers.get('idempotency-key'), [runId], workflowRunAcceptedSchema, async () => {
           const [row] = await tx.query(`SELECT r.status, r.submission_id AS "submissionId", r.state, v.definition
@@ -178,13 +178,13 @@ export function createResponseWorkflowRoutes(kernel: TenantManagementKernel & Pi
     responses: { 202: { description: 'Cancellation accepted', schema: workflowRunAcceptedSchema } },
   }, async ({ request, params }) => {
     const runId = workflowRunIdSchema.parse(params.id)
-    await withScope(async (tx, scope) => {
+    await withScope(async (tx, scope, authority) => {
       const { tenantId, actor, now } = scope
       const [reference] = await tx.query(`
         SELECT submission_id AS "submissionId" FROM core.workflow_runs WHERE tenant_id = $1 AND id = $2
       `, [tenantId, runId])
       if (typeof reference?.submissionId !== 'string') throw new WfError('workflow.run.not_found', 'The workflow run was not found')
-      await readScopedResponse(tx, scope, reference.submissionId)
+      await readScopedResponse(tx, scope, reference.submissionId, authority, true)
       const runScope = { tenantId, runId }
       const run = await currentWorkflowRun(tx, runScope)
       if (!run) {

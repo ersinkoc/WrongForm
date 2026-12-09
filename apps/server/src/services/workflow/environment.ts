@@ -18,7 +18,7 @@ const rowSchema = v.strictObject({
 })
 export type WorkflowResponse = NonNullable<Awaited<ReturnType<typeof readWorkflowResponse>>>
 
-export async function readWorkflowResponse(tx: SqlExecutor, tenantId: string, submissionId: string, lock = false) {
+export async function readWorkflowResponse(tx: SqlExecutor, tenantId: string, submissionId: string, lock = false, authority = tx) {
   const [raw] = await tx.query(`
     SELECT s.id, s.form_id AS "formId", f.workspace_id AS "workspaceId", s.form_version_id AS "versionId",
       s.status, s.number::text AS number, s.tags, s.assignee_id AS "assigneeId", s.created_at AS "createdAt", s.updated_at AS "updatedAt",
@@ -42,7 +42,12 @@ export async function readWorkflowResponse(tx: SqlExecutor, tenantId: string, su
   const schema = migrateSchema(source)
   if (!schema.success) throw new WfError('db.invalid_form_schema', 'The response publication is unavailable')
   const statuses = v.array(v.object({ key: v.string() })).safeParse(currentStatuses)
-  return { ...response, schema: schema.data, statuses: statuses.success ? statuses.data : schema.data.settings.statuses, timezone: storedTenantSettings.parse(tenantSettings).timezone }
+  const settings = authority === tx ? tenantSettings : (await authority.query(
+    "SELECT settings FROM core.tenants WHERE id = $1 AND status = 'active'", [tenantId],
+  ))[0]?.settings
+  if (settings === undefined) return
+  return { ...response, schema: schema.data, statuses: statuses.success ? statuses.data : schema.data.settings.statuses,
+    timezone: storedTenantSettings.parse(settings).timezone }
 }
 
 export function workflowEnvironment(response: WorkflowResponse, now: string, functions: ReadonlyMap<string, ExprFunctionDef>): WorkflowEnvironment {
@@ -73,7 +78,8 @@ export function workflowEnvironment(response: WorkflowResponse, now: string, fun
   }
 }
 
-export async function workflowFunctions(tx: SqlExecutor, tenantId: string, registries: WrongformKernel['registries'], scriptLock?: WorkflowConditionLock) {
-  const installed = await effectivePluginInstallations(tx, tenantId)
+export async function workflowFunctions(tx: SqlExecutor, tenantId: string, registries: WrongformKernel['registries'],
+  scriptLock?: WorkflowConditionLock, authority = tx) {
+  const installed = await effectivePluginInstallations(authority, tenantId)
   return workflowConditionFunctions(tx, tenantId, submissionFunctions(registries, new Set(installed.keys())), scriptLock)
 }

@@ -960,6 +960,8 @@ Atanmış kuruluş için yanıt çalıştırmaları, elle başlatılabilir yayı
 
 `POST /api/v1/forms/{id}/workflow-simulation` gövdede taslak `definition`, örnek `values`, `startedAt`, `until`, `autoApprove` ve isteğe bağlı `submissionId` ile `decisions` alır. `workflows:manage` gerekir. Örnek yanıt aynı forma ait olmalı ve `submissions:read` ile açılmalıdır. Yanıt tamamlanan ve bekleyen adımları, en yakın sanal zamanı ve kaydedilmiş simülasyon efektlerini döndürür. Bkz. [ADR 0762](../adr/0762-workflow-draft-simulation.md).
 
+Atanmış kuruluşta elle başlatma, iptal ve yeniden deneme, çalıştırma ve olay kayıtlarını yanıtın veritabanına yazar. Başlatma koşulu kuruluş saat dilimini ve etkin eklentileri birincilden, sabit betik sürümlerini atanmış hedeften alır. Bkz. [ADR 1034](../adr/1034-queue-manual-workflow-controls-at-their-source.md).
+
 `POST /api/v1/workflow-runs/{id}/retry` yanıtın çalışma alanında `submissions:read` ve `workflows:manage` ister. `Idempotency-Key` desteklenir. Uygun tek etkin adım aynı çalışma ve yayınla yeni token alır. Bkz. [ADR 0763](../adr/0763-workflow-failed-step-retry.md).
 
 Yanıt listesinde `workflowStatus` ve `workflowStep` geçici akış filtreleridir. `workflowStep` katalogdaki `{workflowId}:{stepId}` anahtarını alır. `workflows:manage` olan okuyucuya `workflowSteps` seçenekleri döner. İki ölçüt de aynı çalıştırmada sağlanır ve cursor bu ölçütleri kapsar. Bkz. [ADR 0764](../adr/0764-inbox-workflow-filters.md).

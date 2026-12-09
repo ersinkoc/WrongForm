@@ -2202,6 +2202,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış hedefin açık ve tamamlanan görevleri geçerli çalışma alanı, üye, rol ve yanıt izniyle listelenir. Birincilde rol değiştiğinde eski gruba ait açık görev görünmez. Arşivli çalışma alanı ve başka kuruluş görünmez. Yanıt ve form filtreleri korunur.
 - İki ayrı PostgreSQL veritabanında üç sınama, ortak kullanımda bir sınama ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13bj — İş akışı başlatma, iptal ve yeniden denemeyi atanmış hedefe yaz
+- [x] Durum
+- Bağımlılık: P6-T03h, P6-T03i, P6-T12, P7-T13bf, P7-T13bg
+- Referans: §2.7, `07 §4.9`, ADR 0750, ADR 0763 ve ADR 1034
+- Dosyalar: iş akışı çalıştırma uçları, yayımlanmış koşul ortamı ve PostgreSQL sınaması
+- Kabul kriterleri: Atanmış hedefteki yanıttan elle başlatma, açık çalıştırmayı iptal ve aynı yayımdaki adımı yeniden deneme doğru hedefte kayıt ve olay üretir. Tekrar aynı işi üretmez. Güncel kuruluş, çalışma alanı, izin ve koşul ayarları birincilde doğrulanır.
+- İki ayrı PostgreSQL veritabanında üç sınama, ortak kullanımda üç sınama ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti. Atanmış hedefin farklı saat dilimi, ortak yetkiyle başlatılan koşulu değiştirmedi.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12
