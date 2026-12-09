@@ -57,3 +57,28 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('associates only verifi
     }
   })
 })
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps OIDC account associations separate across providers with the same subject', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const { database, tenantId } = await seedRealtimeForm(pool, Buffer.alloc(32, 157))
+    const providers = [
+      { providerId: newId('oid'), issuer: 'https://first.example.test/', email: 'first@example.test' },
+      { providerId: newId('oid'), issuer: 'https://second.example.test/', email: 'second@example.test' },
+    ] as const
+    for (const { providerId, issuer } of providers) {
+      await pool.query(`INSERT INTO core.oidc_providers (id, tenant_id, name, issuer, client_id, scopes, trusted_origins, claim_mapping, enabled)
+        VALUES ($1, $2, $3, $3, 'wrongform', ARRAY['email'], ARRAY[]::text[], '{}', true)`, [providerId, tenantId, issuer])
+    }
+    const login = ({ providerId, issuer }: typeof providers[number], claims: Readonly<Record<string, unknown>>) =>
+      database.withPlatform('identity', tx => associateOidcAccount(tx, { tenantId, providerId, providerRevision: '1' },
+        { issuer, subject: 'directory-member-42', claims }))
+    const first = await login(providers[0], { email: providers[0].email, email_verified: true })
+    const second = await login(providers[1], { email: providers[1].email, email_verified: true })
+    expect(second.id).not.toBe(first.id)
+    expect(await login(providers[0], {})).toMatchObject({ id: first.id, linked: false })
+    expect(await login(providers[1], {})).toMatchObject({ id: second.id, linked: false })
+    expect(await pool.query("SELECT count(DISTINCT subject)::int AS count FROM core.auth_identities WHERE provider = 'oidc'"))
+      .toEqual([{ count: 2 }])
+  })
+})

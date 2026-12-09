@@ -35,6 +35,7 @@ test('correlates a signed provider response with its request and signed recipien
     await expect(samlProvider.verify(config, proof)).resolves.toEqual({
       issuer: identityProviderId, subject: 'worker', attributes: { groups: ['editor', 'staff'] },
     })
+    await expect(samlProvider.verify({ ...config, certificates: [samlPortalFixture.certificate] }, proof)).resolves.toBeNull()
     const wrongRequest = await samlProvider.start(config, state)
     await expect(samlProvider.verify(config, { ...proof, requestId: wrongRequest.requestId })).resolves.toBeNull()
     await expect(samlProvider.verify(config, { ...proof, response: wrongRecipient })).resolves.toBeNull()

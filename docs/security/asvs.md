@@ -28,6 +28,10 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-6.5.3 | [Authenticator implementation](../../packages/kernel/src/identity/totp.ts) | Node's cryptographic random generator supplies authenticator seeds and recovery codes. |
 | v5.0.0-6.5.4 | [Recovery code generator](../../packages/kernel/src/identity/totp.ts) | Each recovery code is encoded from 16 random bytes. This evidence covers recovery codes. |
 | v5.0.0-6.5.5 | [Management email sign-in](../../packages/postgres/src/magic-login.integration.test.ts), [authenticator time window](../../packages/kernel/src/identity/totp-code.test.ts), [respondent verification](../../packages/postgres/src/respondent-verification-http.integration.test.ts), [saved drafts](../../packages/postgres/src/respondent-resume-http.integration.test.ts), [response corrections](../../packages/postgres/src/submission-correction.integration.test.ts), [external approvals](../../packages/postgres/src/workflow-actions.integration.test.ts), [tracking receipts](../../packages/postgres/src/respondent-submit-http.integration.test.ts), [assigned tracking](../../packages/postgres/src/assigned-workflow-status.integration.test.ts) | Email and SMS authorization lasts at most ten minutes. Authenticator codes apply only to the current 30-second step. Durable recovery URLs only request another proof at the recorded verified address. Browser tracking receipts have a separate proof issued directly to the respondent. [Invitation activation](../adr/1135-invitation-activation-is-separate-from-sign-in.md) changes the named membership and issues no sign-in session. |
+| v5.0.0-6.8.1 | [OIDC account association](../../packages/postgres/src/oidc-account.integration.test.ts), [SAML portal sign-in](../../packages/postgres/src/saml-portal-login.integration.test.ts) | Separate providers establish separate account associations for the same provider subject string. OIDC repeat sign-in resolves the original account in the provider namespace. Existing account association by verified email follows the tenant verified-domain rule. |
+| v5.0.0-6.8.2 | [OIDC signature configuration](../../plugins/auth-oidc/src/protocol.ts), [OIDC sign-in](../../packages/postgres/src/oidc-login.integration.test.ts), [SAML signature configuration](../../plugins/auth-saml/src/protocol.ts), [SAML protocol checks](../../plugins/auth-saml/src/protocol.test.ts) | OIDC requires a signed identity token and checks the published verification key. SAML requires signed assertions and responses. The tests accept the configured signer and reject a mismatched key or certificate. |
+| v5.0.0-6.8.3 | [SAML protocol checks](../../plugins/auth-saml/src/protocol.test.ts), [SAML request state](../../packages/postgres/src/saml-login-states.integration.test.ts), [SAML portal replay records](../../packages/postgres/src/saml-portal-approvals.integration.test.ts), [SAML portal sign-in](../../packages/postgres/src/saml-portal-login.integration.test.ts) | The signed SP response is bound to the exact request, whose database state is consumed once. The portal records a unique assertion digest per provider and accepts the corresponding approval once in the originating browser. |
+| v5.0.0-6.8.4 | [Federated session policy](../specs/07-api.md), [OIDC sign-in](../../packages/postgres/src/oidc-login.integration.test.ts), [SAML portal sign-in](../../packages/postgres/src/saml-portal-login.integration.test.ts) | Both providers establish primary authentication. WrongForm measures strength and recency locally. A signed OIDC token reporting MFA grants zero organization permissions under a required local MFA policy. SAML portal sign-in also enforces that policy. |
 | v5.0.0-7.1.1 | [Self-hosting session policy](../operations/self-hosting.md), [session lifetime decision](../adr/1128-cap-management-session-lifetime.md) | The installation and organization inactivity behavior, total lifetime and its rationale are documented. |
 | v5.0.0-7.2.1 | [Server session authentication](../../apps/server/src/services/identity/session-http.test.ts), [PostgreSQL session verification](../../packages/postgres/src/identity-sessions.integration.test.ts) | The server resolves session tokens and checks revocation, account status and expiry in PostgreSQL. |
 | v5.0.0-7.2.2 | [Session issuance tests](../../packages/kernel/src/identity/sessions.test.ts), [PostgreSQL token storage](../../packages/postgres/src/identity-sessions.integration.test.ts) | Each sign-in produces a fresh reference token. PostgreSQL stores its SHA-256 digest. |
@@ -64,8 +68,6 @@ WRONGFORM_IMAGE=wrongform:ci-deployment node apps/admin/test/e2e/company-deliver
 The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/smoke.sh --browser-smtp`. The SMTP smoke test also verifies session revocation after sign-out.
 
 
-The V6.8.1 review identified provider-scoped subjects in both OIDC and SAML. The existing PostgreSQL account test covers tenant scope and verified-domain linking for OIDC. A direct same-subject test across separate providers remains pending before mapping the requirement. [OIDC subject scope](../../apps/server/src/services/identity/oidc-account.ts) · [SAML subject scope](../../apps/server/src/services/identity/saml-login.ts) · [OIDC account test](../../packages/postgres/src/oidc-account.integration.test.ts)
-
 ## Known open requirements
 
 | Requirement | Release status |
@@ -82,7 +84,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**47 mapped, 3 tracked open, 203 awaiting assessment**
+**51 mapped, 3 tracked open, 199 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Awaiting assessment |
 | --- | --- | --- | --- |
@@ -91,7 +93,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V3 | 3.3.1, 3.3.2, 3.3.4, 3.4.1, 3.4.3, 3.4.4, 3.4.5, 3.4.6, 3.5.1 | — | 3.2.1, 3.2.2, 3.3.3, 3.4.2, 3.5.2, 3.5.3, 3.5.4, 3.5.5, 3.7.1, 3.7.2 |
 | V4 | — | — | 4.1.1, 4.1.2, 4.1.3, 4.2.1, 4.3.1, 4.3.2, 4.4.1, 4.4.2, 4.4.3, 4.4.4 |
 | V5 | — | — | 5.1.1, 5.2.1, 5.2.2, 5.2.3, 5.3.1, 5.3.2, 5.4.1, 5.4.2, 5.4.3 |
-| V6 | 6.2.1, 6.2.2, 6.2.3, 6.2.5, 6.2.6, 6.2.7, 6.2.8, 6.2.9, 6.2.10, 6.3.2, 6.5.1, 6.5.2, 6.5.3, 6.5.4, 6.5.5 | 6.2.4, 6.2.12 | 6.1.1, 6.1.2, 6.1.3, 6.2.11, 6.3.1, 6.3.3, 6.3.4, 6.4.1, 6.4.2, 6.4.3, 6.4.4, 6.6.1, 6.6.2, 6.6.3, 6.8.1, 6.8.2, 6.8.3, 6.8.4 |
+| V6 | 6.2.1, 6.2.2, 6.2.3, 6.2.5, 6.2.6, 6.2.7, 6.2.8, 6.2.9, 6.2.10, 6.3.2, 6.5.1, 6.5.2, 6.5.3, 6.5.4, 6.5.5, 6.8.1, 6.8.2, 6.8.3, 6.8.4 | 6.2.4, 6.2.12 | 6.1.1, 6.1.2, 6.1.3, 6.2.11, 6.3.1, 6.3.3, 6.3.4, 6.4.1, 6.4.2, 6.4.3, 6.4.4, 6.6.1, 6.6.2, 6.6.3 |
 | V7 | 7.1.1, 7.2.1, 7.2.2, 7.2.3, 7.2.4, 7.3.1, 7.3.2, 7.4.1, 7.4.3, 7.5.1 | — | 7.1.2, 7.1.3, 7.4.2, 7.4.4, 7.4.5, 7.5.2, 7.6.1, 7.6.2 |
 | V8 | 8.2.1, 8.2.2, 8.3.1, 8.4.1 | — | 8.1.1, 8.1.2, 8.2.3 |
 | V9 | — | — | 9.1.1, 9.1.2, 9.1.3, 9.2.1, 9.2.2, 9.2.3, 9.2.4 |

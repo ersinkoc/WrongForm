@@ -3146,6 +3146,30 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Tarayıcı makbuzu devamlı takip yetkisi taşır. Alındı ve durum e-postaları ayrı ve en çok on dakikalık takip yetkisi taşır. E-posta kanıtı geçersizse eski bağlantı, yalnız uygun yanıtın özgün doğrulanmış alıcısına yenileme isteyebilir. Doğrulanmış adresi bulunmayan eski makbuzlar çalışır. Kapsam, özel alan adı, idempotency ve atanmış veritabanı kuralları doğrulanır.
 - Doğrulama: Paylaşımlı ve atanmış PostgreSQL akışları, özel alan adı, Chromium yenileme arayüzü, fiziksel hedef dağıtım provası ve SMTP'li Docker Compose provası geçti. Genel doğrulamada 2.937 test geçti.
 
+### P7-T16ai — Federasyon kimliğinin sağlayıcı kapsamını doğrula
+- [x] Durum
+- Bağımlılık: P7-T16ah, P7-T01, P7-T02
+- Referans: §2.1, §2.9, 03 kimlik kayıtları ve ASVS V6.8.1
+- Dosyalar: OIDC hesap eşleme testi, SAML giriş testi ve ASVS kanıtı
+- Kabul kriterleri: Ayrı sağlayıcılardaki iki geçerli hesabın aynı kullanıcı tanımlayıcısı farklı kimlik kayıtlarına gider. Her OIDC sağlayıcısı sonraki girişte kendi hesabını bulur ve SAML oturumları ayrı hesaplarla çalışır. Doğrulanmış alan adındaki mevcut hesap eşlemesi ayrı kural olarak korunur.
+- Doğrulama: OIDC hesap eşleme ve Chromium SAML sağlayıcı senaryoları geçti.
+
+### P7-T16aj — Federasyon girişinde yerel MFA politikasını doğrula
+- [x] Durum
+- Bağımlılık: P7-T01, P7-T02, P7-T05
+- Referans: §2.1, §2.9, 07 oturum politikası, ADR 0821, ADR 0843 ve ASVS V6.8.4
+- Dosyalar: OIDC giriş ve SAML tarayıcı testleri, ASVS kanıtı
+- Kabul kriterleri: Sağlayıcı girişi yerel MFA doğrulaması sayılmaz. İmzalı OIDC MFA iddiası ve geçerli SAML kimliği, kuruluşun yerel MFA gereksinimini karşılamaz.
+- Doğrulama: OIDC kuruluş yetkisi verilmedi ve SAML portalı yerel MFA şartını uyguladı.
+
+### P7-T16ak — Federasyon imzasını ve SAML girişinin tek kullanımını doğrula
+- [x] Durum
+- Bağımlılık: P7-T01, P7-T02
+- Referans: §2.1, §2.9, ADR 0817, ADR 0841, ADR 0842, ADR 0850 ve ASVS V6.8.2–3
+- Dosyalar: OIDC giriş testi, SAML protokol ve giriş testleri, ASVS kanıtı
+- Kabul kriterleri: OIDC ve SAML, imzalanmış kimliği yapılandırılan doğrulama anahtarı eşleştiğinde kabul eder. SP başlatmalı SAML girişinde imzalı yanıt doğru tek kullanımlık isteğe bağlanır. Portal başlatmalı SAML girişinde imzalı assertion yalnız bir kez kabul edilir.
+- Doğrulama: Hedefli federasyon paketinde 10 test ve genel doğrulamada 2.937 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

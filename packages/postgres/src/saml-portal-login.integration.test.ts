@@ -15,6 +15,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms an opted-in S
     const confirm = portal + '/confirm'
     const issuer = 'urn:fixture:portal'
     const email = 'portal-member@example.test'
+    const secondProvider = newId('sam')
+    const secondPortal = `/api/v1/auth/saml/${secondProvider}/portal`
+    const secondConfirm = secondPortal + '/confirm'
+    const secondIssuer = 'urn:fixture:second-portal'
+    const secondEmail = 'second-portal-member@example.test'
     let assertionId = '_signed-fixture'
     const rule = { source: 'group', attribute: 'groups', rules: [], defaultRoleKey: 'editor', syncOnLogin: true }
     await pool.query(`
@@ -22,9 +27,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms an opted-in S
       VALUES ($1,$2,'example.test',$3,statement_timestamp())
     `, [newId('dom'), tenantId, 'a'.repeat(64)])
     await pool.query(`
-      INSERT INTO core.saml_providers (id, tenant_id, name, idp_entity_id, entry_point, certificates, email_attribute, claim_mapping, enabled)
-      VALUES ($1,$2,'Portal',$3,'https://identity.example.test/saml',ARRAY['fixture certificate'],'mail',$4::jsonb,true)
-    `, [providerId, tenantId, issuer, rule])
+      INSERT INTO core.saml_providers (id, tenant_id, name, idp_entity_id, entry_point, certificates, email_attribute, claim_mapping, enabled, portal_login_enabled)
+      VALUES ($1,$2,'Portal',$3,'https://identity.example.test/saml',ARRAY['fixture certificate'],'mail',$4::jsonb,true,false),
+        ($5,$2,'Second portal',$6,'https://second.example.test/saml',ARRAY['second fixture certificate'],'mail',$4::jsonb,true,true)
+    `, [providerId, tenantId, issuer, rule, secondProvider, secondIssuer])
 
     const core = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
     let app: ReturnType<typeof createHttpApp> | undefined
@@ -40,11 +46,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms an opted-in S
       core.registries.authProviders.registerForReload('auth-saml', { name: 'saml', kind: 'primary', saml: {
         metadata: () => '', async start() { return expect.unreachable('Expected portal sign-in') }, async verify() { return null },
         async verifyPortal(input, response) {
-          expect(input.callbackUrl).toBe(origin + portal)
-          expect(input.identityProviderId).toBe(issuer)
           if (response !== 'verified-portal-fixture') return null
-          return { issuer, subject: 'portal-worker', assertionId, validUntil: new Date(Date.now() + 120_000),
-            attributes: { mail: email, groups: ['staff'] } }
+          const second = input.identityProviderId === secondIssuer
+          const configuredIssuer = second ? secondIssuer : issuer
+          expect(input.callbackUrl).toBe(origin + (second ? secondPortal : portal))
+          expect(input.identityProviderId).toBe(configuredIssuer)
+          return { issuer: configuredIssuer, subject: 'portal-worker', assertionId: second ? '_second-provider-fixture' : assertionId,
+            validUntil: new Date(Date.now() + 120_000), attributes: { mail: second ? secondEmail : email, groups: ['staff'] } }
         },
       } })
       const status = core.plugins.status.bind(core.plugins)
@@ -95,6 +103,26 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms an opted-in S
       expect((await context.request.post(origin + confirm, { form: { approval }, headers: { Origin: origin } })).status()).toBe(410)
       expect(await pool.query('SELECT consumed_at FROM core.saml_portal_approvals WHERE tenant_id = $1 AND provider_id = $2', [tenantId, providerId]))
         .toEqual([{ consumed_at: expect.any(Date) }])
+
+      const separate = await browser.newContext()
+      try {
+        expect((await separate.request.post(origin + secondPortal, {
+          form: { SAMLResponse: 'verified-portal-fixture' }, maxRedirects: 0,
+        })).status()).toBe(303)
+        const secondPage = await separate.newPage()
+        expect((await secondPage.goto(origin + secondConfirm))?.status()).toBe(200)
+        await browserExpect(secondPage.getByText(secondEmail)).toBeVisible()
+        const separateApproval = await secondPage.locator('input[name="approval"]').inputValue()
+        expect((await separate.request.post(origin + secondConfirm, {
+          form: { approval: separateApproval }, headers: { Origin: origin }, maxRedirects: 0,
+        })).status()).toBe(303)
+        expect(await (await separate.request.get(origin + '/api/v1/me')).json()).toMatchObject({
+          activeTenantId: tenantId, user: { email: secondEmail },
+        })
+        expect(await (await context.request.get(origin + '/api/v1/me')).json()).toMatchObject({ user: { email } })
+        expect(await pool.query("SELECT count(DISTINCT subject)::int AS count FROM core.auth_identities WHERE provider = 'saml'"))
+          .toEqual([{ count: 2 }])
+      } finally { await separate.close() }
 
       await pool.query('UPDATE core.tenants SET security_policy = $2::jsonb WHERE id = $1',
         [tenantId, { ...defaultTenantSecurityPolicy(12), mfa: 'required', allowedMfaMethods: ['totp'] }])

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, defaultTenantSecurityPolicy, createRateLimiter, createWrongformKernel, newId, runCoreMigrations, SecretKeyRing, SecretStore } from '@wrongform/kernel'
-import { createHttpApp, createTenantNetworkPolicy, createOidcLoginRoutes, createSessionManagementRoutes, createTenantSsoPolicy } from '@wrongform/server'
+import { createHttpApp, createTenantNetworkPolicy, createOidcLoginRoutes, createSessionAuthenticator, createSessionManagementRoutes, createTenantSsoPolicy } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { installAuthPlugins, oidcInstallation, readIdentityCookies } from './identity-test-fixture.js'
@@ -21,6 +21,8 @@ const metadata = {
 
 function signedProvider() {
   const keys = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const alternate = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey
+  let published = keys.publicKey
   const codes = new Map<string, { nonce: string; challenge: string; groups: string[] }>()
   function code(authorization: URL, groups: string[]) {
     const value = newId('req')
@@ -32,7 +34,7 @@ function signedProvider() {
   async function fetch(url: string, init?: RequestInit) {
     expect(init?.redirect).toBe('error')
     if (url === issuer + '/.well-known/openid-configuration') return Response.json(metadata)
-    if (url === issuer + '/jwks') return Response.json({ keys: [{ ...keys.publicKey.export({ format: 'jwk' }), kid: 'fixture', alg: 'RS256' }] })
+    if (url === issuer + '/jwks') return Response.json({ keys: [{ ...published.export({ format: 'jwk' }), kid: 'fixture', alg: 'RS256' }] })
     if (url === issuer + '/token') {
       expect(new Headers(init?.headers).get('authorization')).toBe('Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64'))
       const body = new URLSearchParams(init?.body?.toString())
@@ -41,13 +43,14 @@ function signedProvider() {
       expect(createHash('sha256').update(verifier).digest('base64url')).toBe(ticket.challenge)
       const now = Math.floor(Date.now() / 1000)
       const claims = { iss: issuer, sub: 'provider-user', aud: clientId, iat: now, exp: now + 60,
-        nonce: ticket.nonce, email: 'oidc-new@example.org', email_verified: true, name: 'SSO member', groups: ticket.groups }
+        nonce: ticket.nonce, email: 'oidc-new@example.org', email_verified: true, name: 'SSO member', groups: ticket.groups,
+        amr: ['pwd', 'otp', 'mfa'], acr: 'urn:fixture:assurance:mfa', auth_time: now }
       const jwt = [{ alg: 'RS256', kid: 'fixture' }, claims].map(value => Buffer.from(JSON.stringify(value)).toString('base64url')).join('.')
       return Response.json({ access_token: 'fixture-access', id_token: jwt + '.' + sign('sha256', Buffer.from(jwt), keys.privateKey).toString('base64url'), token_type: 'Bearer' })
     }
     return expect.unreachable('Unexpected identity provider request')
   }
-  return { code, fetch }
+  return { code, fetch, publishMatchingKey(matches: boolean) { published = matches ? keys.publicKey : alternate } }
 }
 
 const authorizationLink = v.strictObject({ authorizationUrl: v.string() })
@@ -122,6 +125,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into an organiza
         expect(blockedCallback.status).toBe(303)
         expect(blockedCallback.headers.get('location')).toContain('oidcError=1')
         expect(await pool.query("SELECT id FROM core.auth_identities WHERE provider = 'oidc'")).toEqual([])
+        fixture.publishMatchingKey(false)
+        const unmatched = await (await authorization(['edit']))()
+        fixture.publishMatchingKey(true)
+        expect(unmatched.status).toBe(303)
+        expect(unmatched.headers.get('location')).toContain('oidcError=1')
+        expect(await pool.query("SELECT id FROM core.auth_identities WHERE provider = 'oidc'")).toEqual([])
         const finish = await authorization(['edit'])
         expect((await finish('')).status).toBe(401)
         const first = await finish()
@@ -137,6 +146,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into an organiza
         const secondSession = readIdentityCookies(next)
         const updated = await app.fetch(new Request(publicUrl + '/api/v1/me', { headers: { cookie: secondSession.cookie } }))
         expect(await updated.json()).toMatchObject({ activeTenantId: tenantId, memberships: [{ tenantId, roleId: viewerId }] })
+        await pool.query(`UPDATE core.tenants SET security_policy = jsonb_set(security_policy, '{mfa}', '"required"')
+          WHERE id = $1`, [tenantId])
+        const federated = await (await authorization(['edit']))()
+        expect(federated.headers.get('location')).toBe('/admin/forms')
+        const request = new Request(publicUrl + '/api/v1/me', { headers: { cookie: readIdentityCookies(federated).cookie } })
+        const restricted = await app.fetch(request)
+        expect(await restricted.json()).toMatchObject({ activeTenantId: null, permissions: { tenant: [], workspaces: {} } })
+        const authenticate = createSessionAuthenticator({ sessions, resolvePermissions, tenantSso })
+        await expect(authenticate({ request })).rejects.toMatchObject({ code: 'auth.tenant_mfa_required' })
         const stale = await authorization(['edit'])
         await pool.query('UPDATE core.oidc_providers SET revision = revision + 1 WHERE tenant_id = $1 AND id = $2', [tenantId, providerId])
         expect((await stale()).status).toBe(401)

@@ -260,6 +260,8 @@ Betik yönetimi, kaynak sürümleri ve etkin sürüm işaretini kuruluşun atanm
 
 Etkin MFA politikası, tüm üyeler veya güncel sabit rol anahtarı listesinde bulunan üyeler için izin verilen doğrulanmış yöntemi ister. Birincil kullanıcı doğrulamalı geçiş anahtarı geçiş anahtarı yöntemi olarak kabul edilir. Kurtarma kodu ve yöntemi bilinmeyen eski doğrulama kuruluş kuralını karşılamaz. Kuruluş seçimi ve kapsamlı yönetim istekleri `403 auth.tenant_mfa_required` döndürür, gerçek zaman erişimi kapanır ve genel hesap kullanılabilir kalır. Kurulum varsayılanı isteğe bağlıdır. Bkz. [ADR 0892](../adr/0892-tenant-session-mfa-policy.md).
 
+OIDC ve SAML girişleri başlangıçta tek faktör olarak değerlendirilir. Sağlayıcının beyan ettiği doğrulama yöntemi, gücü veya zamanı yerel MFA kanıtı sağlamaz. Kuruluş gerektiğinde yerel yöntemi ister. Bkz. [ADR 0821](../adr/0821-tenant-bound-oidc-sessions.md) ve [ADR 0843](../adr/0843-tenant-bound-saml-sessions.md).
+
 Yönetim arayüzündeki Betikler sayfası tür ve adla taslak oluşturur, JavaScript kaynağını Codeshine ile vurgular ve geçmiş sürümleri salt okunur gösterir. Dolaylı eşzamanlılık hatasından sonra yönetici sunucudaki son sürümü yükleyip kendi metnini düzenlemeye devam edebilir. Bkz. [ADR 0893](../adr/0893-tenant-script-editor.md).
 
 `POST /api/v1/tenant/scripts/preview` seçili kuruluşta `tenant:manage` yetkili kullanıcı oturumu ister. Gövde `{ source, inputJson, locale }` taşır. Kaynak 32 KiB, JSON girdisi 64 KiB ile sınırlıdır. Yanıt `{ ok: true, outputJson }` veya `{ ok: false, code }` biçimindedir. Girdi, kaynak ve çıktı denetim ya da depolamaya yazılmaz. Yönetici dakikada 10, kuruluş dakikada toplam 30 deneme çalıştırabilir. Bkz. [ADR 0894](../adr/0894-tenant-script-test-input.md).
