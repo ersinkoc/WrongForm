@@ -15,6 +15,17 @@ const minimumEnv = {
 }
 
 let directory: string
+test('requires both HTTPS listener files and absolute paths', async () => {
+  const certificateFile = join(directory, 'server.crt')
+  const keyFile = join(directory, 'server.key')
+  const env = { ...minimumEnv, WRONGFORM_HTTP_TLS_CERTIFICATE_FILE: certificateFile }
+  await expect(loadWrongformConfig({ directory, env })).rejects.toMatchObject({ code: 'validation.wrongform_config' })
+  await expect(loadWrongformConfig({ directory, env: { ...env, WRONGFORM_HTTP_TLS_KEY_FILE: 'server.key' } }))
+    .rejects.toMatchObject({ code: 'validation.wrongform_config' })
+  await expect(loadWrongformConfig({ directory, env: { ...env, WRONGFORM_HTTP_TLS_KEY_FILE: keyFile } }))
+    .resolves.toMatchObject({ httpTls: { certificateFile, keyFile } })
+})
+
 test('loads the configured renderer token from a private file', async () => {
   const path = join(directory, 'renderer-token')
   const token = 'synthetic-only-renderer-config-token'

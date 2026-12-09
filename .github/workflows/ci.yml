@@ -170,6 +170,7 @@ jobs:
       - run: deploy/smoke.sh --browser
       - run: deploy/smoke.sh --browser-smtp
       - run: deploy/caddy/smoke-hsts.sh
+      - run: deploy/caddy/smoke-hsts.sh --upstream-tls
       - run: pnpm exec turbo run build --filter=@wrongform/sdk
       - name: Verify the company application delivery chain
         run: node apps/admin/test/e2e/company-delivery.e2e.ts 10

@@ -1,0 +1,6 @@
+http://127.0.0.1:3010 {
+	bind 127.0.0.1
+	reverse_proxy https://app:3001 {
+		import /etc/caddy/transport/upstream.caddy
+	}
+}

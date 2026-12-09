@@ -1,0 +1,38 @@
+services:
+  app:
+    environment:
+      WRONGFORM_HTTP_TLS_CERTIFICATE_FILE: /run/secrets/wrongform-upstream-cert
+      WRONGFORM_HTTP_TLS_KEY_FILE: /run/secrets/wrongform-upstream-key
+    secrets:
+      - wrongform-upstream-ca
+      - wrongform-upstream-cert
+      - wrongform-upstream-key
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          const https = require('node:https'), fs = require('node:fs');
+          https.get({host:'127.0.0.1', port:3000, path:'/readyz', servername:'app',
+          ca:fs.readFileSync('/run/secrets/wrongform-upstream-ca')}, response =>
+          { response.resume(); if (response.statusCode !== 200) process.exitCode = 1; })
+          .on('error', () => { process.exitCode = 1; });
+
+  caddy:
+    environment:
+      WRONGFORM_CADDY_UPSTREAM: https://app:3000
+      WRONGFORM_CADDY_TLS_PERMISSION_URL: http://127.0.0.1:3010/api/internal/tls/allowed
+    secrets:
+      - wrongform-upstream-ca
+    volumes:
+      - ./caddy/upstream-transport.caddy:/etc/caddy/transport/upstream.caddy:ro
+      - ./caddy/upstream-permission.caddy:/etc/caddy/sites/permission.caddy:ro
+
+secrets:
+  wrongform-upstream-ca:
+    file: ${WRONGFORM_UPSTREAM_CA_FILE:?Set the upstream CA certificate path}
+  wrongform-upstream-cert:
+    file: ${WRONGFORM_UPSTREAM_CERT_FILE:?Set the app certificate path}
+  wrongform-upstream-key:
+    file: ${WRONGFORM_UPSTREAM_KEY_FILE:?Set the app private key path}

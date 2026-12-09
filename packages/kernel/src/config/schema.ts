@@ -68,6 +68,10 @@ export const wrongformConfigSchema = v.strictObject({
   })).exactOptional(),
   masterKey,
   mode: v.enum(['all', 'api', 'worker']).default('all'),
+  httpTls: v.strictObject({
+    certificateFile: v.string().refine(value => isAbsolute(value) && !value.includes('\0'), 'Expected an absolute certificate file path.'),
+    keyFile: v.string().refine(value => isAbsolute(value) && !value.includes('\0'), 'Expected an absolute private key file path.'),
+  }).exactOptional(),
   domainTls: v.strictObject({
     host: v.string().refine(value => isIP(value) !== 0 && !value.includes('%'), 'Expected an IP address.').default('127.0.0.1'),
     port: v.number().int().min(1).max(65_535),

@@ -1,18 +1,41 @@
 import { once } from 'node:events'
+import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
-import type { Server } from 'node:http'
+import type { RequestListener, Server } from 'node:http'
+import { createServer as createHttpsServer } from 'node:https'
+import { createSecureContext } from 'node:tls'
 import { getRequestListener } from '@hono/node-server'
+import { WfError } from '@wrongform/kernel'
+import type { WrongformConfig } from '@wrongform/kernel'
 import type { HttpApp } from './adapter.js'
+
+interface ListenerTls {
+  readonly cert: Buffer
+  readonly key: Buffer
+  readonly minVersion: 'TLSv1.2'
+}
+
+export async function loadHttpListenerTls({ certificateFile, keyFile }: NonNullable<WrongformConfig['httpTls']>): Promise<ListenerTls> {
+  try {
+    const [cert, key] = await Promise.all([readFile(certificateFile), readFile(keyFile)])
+    const settings = { cert, key, minVersion: 'TLSv1.2' } as const
+    createSecureContext(settings)
+    return settings
+  } catch {
+    throw new WfError('validation.wrongform_http_tls', 'The HTTPS listener requires a readable certificate and matching private key')
+  }
+}
 
 export interface HttpListenerOptions {
   readonly app: HttpApp
   readonly hostname: string
   readonly port: number
   readonly drainTimeoutMs?: number
+  readonly tls?: ListenerTls
   readonly realtime?: (server: Server) => Promise<() => Promise<void>>
 }
 
-export async function startHttpListener({ app, hostname, port, drainTimeoutMs = 30_000, realtime }: HttpListenerOptions) {
+export async function startHttpListener({ app, hostname, port, drainTimeoutMs = 30_000, realtime, tls }: HttpListenerOptions) {
   if (!Number.isInteger(drainTimeoutMs) || drainTimeoutMs < 1 || drainTimeoutMs > 2_147_483_647) {
     throw new RangeError('HTTP drain timeout must be a positive timer duration')
   }
@@ -21,7 +44,7 @@ export async function startHttpListener({ app, hostname, port, drainTimeoutMs = 
     (request, { incoming }) => app.fetch(request, incoming.socket.remoteAddress),
     { overrideGlobalObjects: false },
   )
-  const server = createServer((incoming, outgoing) => {
+  const dispatch: RequestListener = (incoming, outgoing) => {
     if (draining) {
       outgoing.shouldKeepAlive = false
       outgoing.setHeader('connection', 'close')
@@ -32,7 +55,8 @@ export async function startHttpListener({ app, hostname, port, drainTimeoutMs = 
       return
     }
     return handleRequest(incoming, outgoing)
-  })
+  }
+  const server = tls ? createHttpsServer(tls, dispatch) : createServer(dispatch)
   const stopRealtime = await realtime?.(server)
   try {
     server.listen(port, hostname)

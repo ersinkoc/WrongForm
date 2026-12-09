@@ -21,9 +21,25 @@ Caddy manages the main hostname’s certificate directly. For a custom hostname,
 
 For local testing, set `WRONGFORM_CADDY_TLS_ISSUER=internal` to use Caddy’s local certificate authority. The production default is `acme`. [Caddy TLS issuers](https://caddyserver.com/docs/caddyfile/directives/tls)
 
-The bundled proxy uses Caddy's TLS defaults. The deployment smoke checks TLS 1.2 and TLS 1.3, verifies the certificate name with the fixture CA, and confirms that HTTP redirects to the matching HTTPS resource. After deploying, check the certificate and redirect on the primary hostname and each enabled form hostname using a client that trusts your production issuer. The bundled Compose proxy sends upstream requests to the app over the private container network using HTTP. [Caddy TLS defaults](https://caddyserver.com/docs/caddyfile/directives/tls)
+The bundled proxy uses Caddy's TLS defaults. The deployment smoke checks TLS 1.2 and TLS 1.3, verifies the certificate name with the fixture CA, and confirms that HTTP redirects to the matching HTTPS resource. After deploying, check the certificate and redirect on the primary hostname and each enabled form hostname using a client that trusts your production issuer. [Caddy TLS defaults](https://caddyserver.com/docs/caddyfile/directives/tls)
 
 Set `WRONGFORM_CADDY_HSTS_INCLUDE_SUBDOMAINS=1` before starting Compose if every subdomain below the primary hostname can use HTTPS for the next year. This applies the primary hostname’s HSTS policy to its subdomains. Check the public HTTPS response for a single `Strict-Transport-Security: max-age=31536000; includeSubDomains` header. Configure HSTS separately for form hostnames outside that domain tree. [HSTS directive reference](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Strict-Transport-Security)
+
+### Encrypt the Caddy upstream connections
+
+The base Compose deployment uses HTTP on the private container network. To use HTTPS on both the application and certificate-permission connections, issue a PEM server certificate with DNS subject alternative name `app` from your private CA. Provide the serving certificate and any intermediate certificates in one PEM file, the matching unencrypted PEM key in a separate protected file, and the trusted CA certificate in a third file. Make the key readable to the app process, which runs as UID 1000 in the bundled image.
+
+Use the same Compose files for startup and future updates.
+
+```sh
+export WRONGFORM_UPSTREAM_CA_FILE=/path/to/private-ca.crt
+export WRONGFORM_UPSTREAM_CERT_FILE=/path/to/app-chain.crt
+export WRONGFORM_UPSTREAM_KEY_FILE=/path/to/app.key
+docker compose -f deploy/docker-compose.yml \
+  -f deploy/caddy/docker-compose.yml -f deploy/caddy/upstream-tls.yml up -d --wait
+```
+
+Caddy verifies the private CA and the name `app` before forwarding either request. Public certificates still use the configured Caddy issuer. Replace the mounted files and recreate the app and Caddy containers when rotating the certificate or CA. [Caddy upstream TLS](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#the-http-transport)
 
 ## Configure Nginx
 

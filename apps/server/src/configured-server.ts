@@ -18,6 +18,7 @@ import { createAdminDraftScriptPreview } from './services/scripts/admin-draft-pr
 import { loadRuntimeSpa } from './http/runtime-spa.js'
 import { createHttpApp } from './http/app.js'
 import { loadBrowserAssets } from './http/browser-assets.js'
+import { loadHttpListenerTls } from './http/listener.js'
 import { createPluginAssets } from './http/plugin-assets.js'
 import { startServer } from './main.js'
 import type { ServerOptions } from './main.js'
@@ -348,6 +349,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     const config = parseWrongformConfig(options.config)
     const httpOptions = config.mode === 'worker' ? null : http
     if (httpOptions === undefined) throw new WfError('validation.server_http', 'HTTP mode requires the admin and browser distributions')
+    const tls = httpOptions && config.httpTls ? await loadHttpListenerTls(config.httpTls) : undefined
     const masterKey = Buffer.from(config.masterKey, 'base64')
     const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
     const { sessionTtlHours, mfaRequiredForPlatformAdmins, trustedProxies } = config.security
@@ -793,12 +795,12 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           `, [JSON.stringify(payloads)])
         }),
       })
-      const listener = { app, hostname: httpOptions.hostname, port: httpOptions.port, ...(realtime && { realtime }) }
+      const listener = { app, hostname: httpOptions.hostname, port: httpOptions.port, ...(realtime && { realtime }), ...(tls && { tls }) }
       const { metrics } = options
       const listeners = {
         http: listener,
         ...(config.domainTls && { tlsPermission: {
-          app: createTlsPermissionApp(database), hostname: config.domainTls.host, port: config.domainTls.port,
+          app: createTlsPermissionApp(database), hostname: config.domainTls.host, port: config.domainTls.port, ...(tls && { tls }),
         } }),
         ...(metrics && { metrics: { app: createQueueMetrics(queue, metrics.tokenDigest), hostname: metrics.hostname, port: metrics.port } }),
       }

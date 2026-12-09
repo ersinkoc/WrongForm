@@ -3,7 +3,14 @@
 		strict_sni_host on
 	}
 	on_demand_tls {
-		ask http://app:3001/api/internal/tls/allowed
+		ask {$WRONGFORM_CADDY_TLS_PERMISSION_URL:http://app:3001/api/internal/tls/allowed}
+	}
+}
+
+(wrongform_app) {
+	reverse_proxy {$WRONGFORM_CADDY_UPSTREAM:app:3000} {
+		header_up Host {hostport}
+		import /etc/caddy/transport/*.caddy
 	}
 }
 
@@ -16,7 +23,7 @@
 		expression `{env.WRONGFORM_CADDY_HSTS_INCLUDE_SUBDOMAINS} == "1"`
 	}
 	header @hsts_subdomains >Strict-Transport-Security "max-age=31536000; includeSubDomains"
-	reverse_proxy app:3000
+	import wrongform_app
 }
 
 https:// {
@@ -24,5 +31,7 @@ https:// {
 		issuer {$WRONGFORM_CADDY_TLS_ISSUER:acme}
 		on_demand
 	}
-	reverse_proxy app:3000
+	import wrongform_app
 }
+
+import /etc/caddy/sites/*.caddy

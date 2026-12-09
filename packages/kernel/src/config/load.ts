@@ -12,6 +12,8 @@ import type { WrongformConfig } from './schema.js'
 const prefix = 'WRONGFORM_'
 const environmentFields = Object.entries({
   PUBLIC_URL: ['publicUrl', 'string'],
+  HTTP_TLS_CERTIFICATE_FILE: ['httpTls.certificateFile', 'string'],
+  HTTP_TLS_KEY_FILE: ['httpTls.keyFile', 'string'],
   DOMAIN_TLS_HOST: ['domainTls.host', 'string'],
   DOMAIN_TLS_PORT: ['domainTls.port', 'integer'],
   MASTER_KEY: ['masterKey', 'string'],

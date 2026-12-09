@@ -1,9 +1,12 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { request as nodeRequest } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { RequestContextStore, WfError } from '@wrongform/kernel'
 import { expect, test, vi } from 'vitest'
 import { startServer } from '../main.js'
 import { createHttpApp } from './app.js'
-import { startHttpListener } from './listener.js'
+import { loadHttpListenerTls, startHttpListener } from './listener.js'
 import type { HttpRoute } from './route.js'
 import type { HttpIdentity, HttpSecurityOptions } from './security.js'
 
@@ -80,6 +83,18 @@ test('rejects TRACE at the Node listener before dispatch', async () => {
     expect(result).toEqual({ status: 501, cacheControl: 'no-store', body: '' })
     expect(fetch).not.toHaveBeenCalled()
   } finally { await listener.stop() }
+})
+
+test('refuses missing or invalid HTTPS listener files before opening a listener', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'wrongform-http-tls-'))
+  const certificateFile = join(directory, 'server.crt')
+  const keyFile = join(directory, 'server.key')
+  const options = { certificateFile, keyFile }
+  try {
+    await expect(loadHttpListenerTls(options)).rejects.toMatchObject({ code: 'validation.wrongform_http_tls' })
+    await Promise.all([writeFile(certificateFile, 'invalid certificate'), writeFile(keyFile, 'invalid key')])
+    await expect(loadHttpListenerTls(options)).rejects.toMatchObject({ code: 'validation.wrongform_http_tls' })
+  } finally { await rm(directory, { recursive: true, force: true }) }
 })
 
 test('confines authenticated identity and tenant permissions to the matching async request', async () => {
