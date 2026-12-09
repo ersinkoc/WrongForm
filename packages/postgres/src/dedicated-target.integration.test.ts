@@ -11,7 +11,7 @@ import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, cre
 import { createAdminDraftScriptPreview, createAdminSubmissionScriptEdit, createBuilderCatalogRoutes, loadAdminSpa } from '@wrongform/server'
 import { createFormLinkRoutes } from '@wrongform/server'
 import { createWorkflowCatalogueRoute, createWorkflowDefinitionRoutes, createWorkflowMemberRoute, createWorkflowSimulationRoute, createWorkflowTaskListRoute } from '@wrongform/server'
-import { createResponseWorkflowRoutes, createSubmissionNotificationsRoute, createWorkflowTrackingRoute } from '@wrongform/server'
+import { createWorkflowBatchApprovalRoute, createWorkflowTaskDecisionRoute, createResponseWorkflowRoutes, createSubmissionNotificationsRoute, createWorkflowTrackingRoute } from '@wrongform/server'
 import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -497,6 +497,10 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
         return { providerId: 'target-verification-fixture' }
       } },
     } }
+    const invokeDecision: Parameters<typeof createWorkflowTaskDecisionRoute>[1] = async ({ response }) => {
+      expect(response.values).not.toHaveProperty('request')
+      return { complete: { outcome: 'approved' } }
+    }
     const application = (contentReader: typeof reader, domainTenant?: string) => createHttpApp({
       version: '1.0.0', rateLimiter, readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
       adminSpa: { ...adminSpa, async canRunTenantScripts(request) {
@@ -517,6 +521,8 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
         createSubmissionEditContextRoute(submissionKernel, responseProtection, contentReader),
         createSubmissionEditOptionsRoute(submissionKernel, responseProtection, contentReader),
         createSubmissionMetadataRoute(submissionKernel, primary, responseProtection, contentReader),
+        createWorkflowTaskDecisionRoute(submissionKernel, invokeDecision, primary, responseProtection, contentReader),
+        createWorkflowBatchApprovalRoute(submissionKernel, invokeDecision, contentReader),
         ...createBuilderCatalogRoutes(kernel, undefined, contentReader), createAdminDraftScriptPreview(kernel, contentReader).route,
         createAdminSubmissionScriptEdit(kernel, contentReader).route,
         ...createFormLinkRoutes(kernel, fileOrigin, undefined, contentReader),
@@ -1190,6 +1196,53 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
     expect(await (await get(taskList)).json()).toEqual({ items: [], forms: [] })
     await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+
+    const decisionWorkflow = newId('wfl')
+    const decisionSpec = { title: { en: 'Review protected request' }, allowedDecisions: ['approved', 'rejected'],
+      allowBulk: true, form: { editableKeys: ['request'] } }
+    const decisionDefinition = { version: 1, start: 'st_review', trigger: { kind: 'manual' },
+      steps: { st_review: { id: 'st_review', name: decisionSpec.title, type: 'workflow-core-steps/approval',
+        config: { assignees: [{ kind: 'role', id: role }] }, transitions: [{ on: 'approved', to: '$end' }] } },
+      settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } } }
+    await target.query("INSERT INTO core.workflows (id,tenant_id,form_id,name,draft) VALUES ($1,$2,$3,'Protected review',$4::jsonb)",
+      [decisionWorkflow, tenant, submissionForm, decisionDefinition])
+    await target.query('INSERT INTO core.workflow_versions (tenant_id,workflow_id,version,definition,published_by) VALUES ($1,$2,1,$3::jsonb,$4)',
+      [tenant, decisionWorkflow, decisionDefinition, actor])
+    const addDecision = async () => {
+      const taskId = newId('wft')
+      const runId = newId('wfr')
+      const state = { tokens: [{ id: 'tok_1', stepId: 'st_review', status: 'waiting', enteredAt: new Date().toISOString() }],
+        forks: [], vars: {}, entries: 1, history: [] }
+      await target.query(`INSERT INTO core.workflow_runs (id,tenant_id,workflow_id,workflow_version,submission_id,trigger_key,status,state)
+        VALUES ($1,$2,$3,1,$4,$1,'waiting',$5::jsonb)`, [runId, tenant, decisionWorkflow, receipt.submissionId, state])
+      await target.query(`INSERT INTO core.workflow_tasks (id,tenant_id,run_id,token_id,step_id,kind,assignee_type,assignee_id,spec)
+        VALUES ($1,$2,$3,'tok_1','st_review','approval','role',$4,$5::jsonb)`, [taskId, tenant, runId, role, decisionSpec])
+      return { taskId, runId }
+    }
+    const singleDecision = await addDecision()
+    const batchDecision = await addDecision()
+    const submitDecision = (path: string, payload: object, tag?: string, session = cookie) => {
+      const csrf = session.split('; ').find(part => part.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+      return app.fetch(new Request(fileOrigin + path, { method: 'POST', headers: { cookie: session, 'x-wf-csrf': csrf,
+        'Content-Type': 'application/json', ...(tag && { 'If-Match': tag }) }, body: JSON.stringify(payload) }))
+    }
+    const completePath = '/api/v1/tasks/' + singleDecision.taskId + '/complete'
+    const batchPath = '/api/v1/tasks/approve-batch'
+    const taskEditRevision = (await get(detailPath + '/edit-context')).headers.get('etag') ?? expect.unreachable('Expected the edit revision')
+    expect((await submitDecision(completePath, { decision: 'approved' }, undefined, sharedCookie)).status).toBe(404)
+    expect((await submitDecision(completePath, { decision: 'approved', values: { request: 'Allowed synthetic task edit' } }, beforeEdit)).status).toBe(409)
+    expect((await submitDecision(completePath, { decision: 'approved', values: { request: 'Rejected by original validator' } }, taskEditRevision)).status).toBe(422)
+    expect((await submitDecision(completePath, { decision: 'approved', values: { request: 'Allowed synthetic task edit' } }, taskEditRevision)).status).toBe(204)
+    expect((await submitDecision(completePath, { decision: 'approved' })).status).toBe(409)
+    expect((await submitDecision(batchPath, { taskIds: [batchDecision.taskId, newId('wft')] })).status).toBe(404)
+    expect((await submitDecision(batchPath, { taskIds: [batchDecision.taskId] })).status).toBe(204)
+    expect(await (await get(detailPath)).json()).toMatchObject({ values: { request: 'Allowed synthetic task edit' } })
+    const taskDecisions = (storage: DatabasePool) => storage.query(`SELECT status, decision, completed_by FROM core.workflow_tasks
+      WHERE tenant_id = $1 AND id = ANY($2::text[]) ORDER BY id`, [tenant, [singleDecision.taskId, batchDecision.taskId]])
+    expect(await taskDecisions(source)).toEqual([])
+    expect(await taskDecisions(target)).toEqual(Array.from({ length: 2 }, () => ({ status: 'completed', decision: 'approved', completed_by: actor })))
+    expect(await target.query(`SELECT count(*)::int AS count FROM core.workflow_run_inputs WHERE tenant_id = $1
+      AND run_id = ANY($2::text[]) AND input_key = 'task:tok_1'`, [tenant, [singleDecision.runId, batchDecision.runId]])).toEqual([{ count: 2 }])
 
     const [optionVersion, dataset, choice, providerField] = [newId('fv'), newId('ds'), newId('nd'), newId('nd')]
     const optionsSchema = {

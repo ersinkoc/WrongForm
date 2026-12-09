@@ -2210,6 +2210,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış hedefteki yanıttan elle başlatma, açık çalıştırmayı iptal ve aynı yayımdaki adımı yeniden deneme doğru hedefte kayıt ve olay üretir. Tekrar aynı işi üretmez. Güncel kuruluş, çalışma alanı, izin ve koşul ayarları birincilde doğrulanır.
 - İki ayrı PostgreSQL veritabanında üç sınama, ortak kullanımda üç sınama ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti. Atanmış hedefin farklı saat dilimi, ortak yetkiyle başlatılan koşulu değiştirmedi.
 
+### P7-T13bk — Üye görev kararlarını atanmış veritabanına kaydet
+- [x] Durum
+- Bağımlılık: P6-T04b, P6-T04d, P7-T13at, P7-T13bf
+- Referans: §2.7, `07 §4.9`, ADR 0747, ADR 0828 ve ADR 1035
+- Dosyalar: tek ve toplu görev kararı, yanıt düzenleme, adım çağrısı, yapılandırılmış sunucu ve PostgreSQL sınaması
+- Kabul kriterleri: Atanmış hedefteki açık görevde karar ve izinli korumalı yanıt düzenlemesi aynı işlemde gerçekleşir. Etkin üyelik, rol, çalışma alanı, izin ve anahtar yetkisi birincilde doğrulanır. Geçersiz düzenleme ve izinsiz görev yazılmaz. Toplu karar kendi hedefinde tüm istekle birlikte tamamlanır.
+- İki ayrı PostgreSQL veritabanında üç sınama, ortak kullanımda üç sınama ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti. Atanmış hedefin korumalı düzenlemesinde değer ve karar birlikte kaydedildi.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

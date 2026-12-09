@@ -1,5 +1,5 @@
 import { WfError } from '@wrongform/kernel'
-import type { DatabasePools, OutboxTransaction, WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePools, OutboxTransaction, SqlExecutor, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { requireFormPermission } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { correctionFields } from '../submissions/corrections.js'
@@ -27,16 +27,20 @@ function checkFields(keys: readonly string[], allowed: ReadonlySet<string>) {
 }
 
 export function createWorkflowResponseEdits(kernel: Pick<WrongformKernel, 'requests' | 'registries' | 'hooks' | 'isCurrentPlugin'>,
-  database?: Pick<DatabasePools, 'withTenant'>, protection?: ReturnType<typeof createProtectedResponseValues>) {
-  const validate = createSubmissionValueValidation(kernel, database)
+  database?: Pick<DatabasePools, 'withTenant'>, protection?: ReturnType<typeof createProtectedResponseValues>,
+  content?: Pick<TenantContentReader, 'read'>) {
+  const validationDatabase: typeof database = database && content ? {
+    withTenant: (tenantId, run) => database.withTenant(tenantId, authority => content.read(tenantId, authority, run)),
+  } : database
+  const validate = createSubmissionValueValidation(kernel, validationDatabase)
   const access = protection ? { reader: protection } : {}
   return {
     async prepare(tx: OutboxTransaction, scope: FormScope, response: WorkflowResponse, configured: readonly string[],
-      keys: readonly string[], request: Request): Promise<PreparedEdit> {
+      keys: readonly string[], request: Request, authority: SqlExecutor): Promise<PreparedEdit> {
       requireFormPermission(scope, 'submissions:edit', response.workspaceId)
-      const { current } = await loadEditable(tx, scope, response.id, false)
+      const { current } = await loadEditable(tx, scope, response.id, false, authority)
       checkRevision(request, submissionTag(current))
-      const record = await readManagedSubmissionEditScope(tx, scope, response, kernel, access)
+      const record = await readManagedSubmissionEditScope(tx, scope, response, kernel, { ...access, authority })
       const available = correctionFields(record)
       const allowed = new Set(configured.filter(key => available.has(key)))
       checkFields(keys, allowed)
@@ -48,15 +52,15 @@ export function createWorkflowResponseEdits(kernel: Pick<WrongformKernel, 'reque
       return edit
     },
     async apply(tx: OutboxTransaction, scope: FormScope, response: WorkflowResponse, prepared: PreparedEdit,
-      edit: SubmissionValueEdit | undefined, request: Request): Promise<WorkflowResponse> {
-      const { current } = await loadEditable(tx, scope, response.id, true)
+      edit: SubmissionValueEdit | undefined, request: Request, authority: SqlExecutor): Promise<WorkflowResponse> {
+      const { current } = await loadEditable(tx, scope, response.id, true, authority)
       checkRevision(request, submissionTag(current))
-      const latest = await readManagedSubmissionEditScope(tx, scope, response, kernel, { ...access, audit: false })
+      const latest = await readManagedSubmissionEditScope(tx, scope, response, kernel, { ...access, audit: false, authority })
       if (latest.stamp !== prepared.record.stamp) throw new WfError('conflict.stale', 'The response context has changed')
       if (!edit) return response
-      const preparedEdit = await protectSubmissionEdit(tx, response.id, latest, edit, protection)
+      const preparedEdit = await protectSubmissionEdit(tx, response.id, latest, edit, protection, authority)
       await writeSubmissionChanges(tx, scope, response.formId, current, [], preparedEdit)
-      const updated = await readWorkflowResponse(tx, scope.tenantId, response.id)
+      const updated = await readWorkflowResponse(tx, scope.tenantId, response.id, false, authority)
       if (!updated) throw new WfError('submissions.not_found', 'The response was not found')
       return updated
     },

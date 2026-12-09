@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { newId, WfError } from '@wrongform/kernel'
-import type { Outbox, OutboxTransaction, WorkflowTaskRecord, WrongformKernel } from '@wrongform/kernel'
+import type { Outbox, OutboxTransaction, SqlExecutor, WorkflowTaskRecord, WrongformKernel } from '@wrongform/kernel'
 import { workflowDefinitionSchema, workflowRunStateSchema } from '@wrongform/workflow-engine'
 import type { RunState, RunToken, StepResult, TaskSpec, WorkflowStep } from '@wrongform/workflow-engine'
 import { workflowConditionLock } from '../scripts/workflow-conditions.js'
@@ -34,6 +34,7 @@ interface WorkflowTaskWork {
 
 export interface InvokeWorkflowStep {
   readonly tx: OutboxTransaction
+  readonly authority?: SqlExecutor
   readonly work: Action | WorkflowTaskWork
   readonly state: RunState
   readonly step: WorkflowStep

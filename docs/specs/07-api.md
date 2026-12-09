@@ -948,6 +948,8 @@ Platform kullanım raporu `{ period, total, items, nextCursor }` döndürür. Ay
 
 `GET /api/v1/tasks` atanmış veritabanının görevlerini, yanıtlarını ve form adlarını okur. Etkin üye, rol, çalışma alanı ve `submissions:read` birincilde doğrulanır. Filtreler uygulandıktan sonra en yeni 50 görev döner. Uygun form seçenekleri aynı üye kapsamından gelir. Bkz. [ADR 1033](../adr/1033-read-task-inboxes-from-the-assigned-database.md).
 
+Atanmış kuruluşta tek ve toplu görev kararları, varsa izinli yanıt düzenlemesi ve çalışma girdisi yanıtın veritabanındaki aynı işlemde yazılır. Etkin üye, rol, çalışma alanı, eklenti ve korumalı değer yetkileri birincil veritabanından doğrulanır. Bkz. [ADR 1035](../adr/1035-save-member-task-decisions-at-their-source.md).
+
 Görev tamamlamasında korumalı değer düzenlemesi, görev atamasını, izin verilen alanları, güncel revizyonu ve `submissions:read_sensitive` iznini doğrular. Güncelleme ve görev kararı aynı işlemde yazılır. Adım girdisi yalnız yanıtın açık değer projeksiyonunu kullanır. Bkz. [ADR 0828](../adr/0828-protected-workflow-task-edits.md).
 
 `GET /api/v1/forms/{id}/workflows/{workflowId}/versions` ve aynı yolun `/{version}` ayrıntısı `workflows:manage` ister. Liste `version`, `publishedAt` ve `nextCursor` ile en yeniden eskiye sayfalanır. Ayrıntı bu sürümün değişmez `definition` alanını ekler. Bkz. [ADR 0757](../adr/0757-workflow-version-history.md).

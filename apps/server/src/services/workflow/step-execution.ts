@@ -55,8 +55,8 @@ function timeFor(work: InvokeWorkflowStep['work'], token: InvokeWorkflowStep['to
 
 export function createWorkflowStepInvocation(kernel: Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>, host: (input: InvokeWorkflowStep, evaluate: Context['evaluate']) => Host | Promise<Host>) {
   return async (input: InvokeWorkflowStep): Promise<StepResult | undefined> => {
-    const { tx, work, state, step, token, response, signal } = input
-    const installed = await effectivePluginInstallations(tx, work.tenantId)
+    const { tx, authority = tx, work, state, step, token, response, signal } = input
+    const installed = await effectivePluginInstallations(authority, work.tenantId)
     const definition = kernel.registries.workflowSteps.get(step.type)
     const plugin = definition && installed.get(definition.pluginId)
     const registered = workflowStepHandlers.safeParse(definition)
