@@ -447,6 +447,8 @@ Blok listesi etkin kayıtları kimliğe göre sayfalar. `POST` `{ name, descript
 
 `PATCH` en az bir `name`, `description` veya `fragment` alanı alır, güncel `If-Match` ile yeni sürüm yazar. `DELETE` güncel `If-Match` ile arşivler ve 204 döner. Eski ETag `409 conflict.stale` döndürür. Arşivlenen blok kimlik üzerinden okunabilir. Ekleme kataloğu ve etkin liste arşivlenen kayıtları içermez. Bkz. [ADR 0263](../adr/0263-versioned-tenant-blocks.md).
 
+Blok kitaplığı, sürümler ve oluşturma istekleri form düzenleyicisinin kullandığı atanmış veritabanındadır. Birincil kuruluş üyeliğini ve `blocks:manage` iznini doğrular. Bkz. [ADR 1025](../adr/1025-route-reusable-form-blocks.md).
+
 Şablon listesi kimliğe göre sayfalıdır. `locale` verilirse sistem şablonunun dili bu tercihten seçilir. Varsayılan, oturum dilinin birincil dilidir. Türkçe dışındaki sistem dili tercihlerinde İngilizce kullanılır. Tenant şablonları kendi diliyle görünür. `workspaceId` ile o etkin çalışma alanında `forms:read`, verilmezse okunabilir en az bir etkin çalışma alanı veya tenant düzeyinde `forms:read` gerekir. Ayrıntı aynı erişim kuralıyla şemayı döndürür. Sistem dışındaki şablon başka tenant'a aitse 404 döner. Bkz. [ADR 0265](../adr/0265-system-template-gallery.md).
 
 Kuruluş şablonları atanmış veritabanından, sistem şablonları ve çalışma alanı yetkisi birincilden okunur. Galeri, iki kaynağı kimliğe göre tek bir sayfa ve devam işaretiyle sunar. Bkz. [ADR 1023](../adr/1023-route-form-template-gallery.md).

@@ -2138,6 +2138,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Özel hedefin dağıtım, işleme ve tekrar işlemleri birincilde eşleşen atamayı doğrular. Atama kilidi hedef işlemi boyunca tutulur. Atama kalkınca eski işçi yeni işi kabul etmez ve hedefteki kalıntıları değiştirmez. Denetim ve eklenti yetkisi birincilde kalır.
 - İki ayrı PostgreSQL veritabanındaki prova, eski işçinin teslimi uygulamadığını ve güncel atamanın hedef işlemi boyunca kilitli kaldığını doğruladı. 18 çekirdek sınaması ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13bb — Yeniden kullanılabilir blokları atanmış veritabanında yönet
+- [x] Durum
+- Bağımlılık: P2-T14a, P7-T13as, P7-T13av
+- Referans: §2.7, `07 §4.4`, ADR 0263 ve ADR 1025
+- Dosyalar: blok kitaplığı rotaları, yapılandırılmış sunucu ve PostgreSQL sınaması
+- Kabul kriterleri: Atanmış hedefin blokları ve sürümleri listelenir. Oluşturma, yeni sürüm ve arşivleme hedefte gerçekleşir. Eski revizyon reddedilir, istek tekrarı ikinci blok oluşturmaz. Birincil üyelik ve izin denetlenir. Kaynak kopyası korunur.
+- İki ayrı PostgreSQL veritabanıyla yönlendirme provası ve ortak veritabanı sınaması geçti. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

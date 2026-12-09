@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { createBlockRoutes } from '@wrongform/server'
 import { createTemplateRoutes, seedSystemTemplates } from '@wrongform/server'
 import { createDatasetRoutes, createDatasetRowRoutes } from '@wrongform/server'
 import { createSubmissionAssigneesRoute, createSubmissionNoteMentionsRoute } from '@wrongform/server'
@@ -25,6 +26,7 @@ import { withTestDatabase } from './test-database.js'
 
 const migrations = fileURLToPath(new URL('../../kernel/migrations/', import.meta.url))
 const targetMigration = '0165_tenant_database_target.sql'
+const copiedBlock = 'blk_00000000000000000000000001'
 
 async function seedFormCopy(source: DatabasePool, tenant: string, other: string, scriptLock: Readonly<Record<string, unknown>>) {
   await source.query(`INSERT INTO core.workspaces (id, tenant_id, name) VALUES
@@ -36,10 +38,10 @@ async function seedFormCopy(source: DatabasePool, tenant: string, other: string,
   await source.query(`INSERT INTO core.themes (id, tenant_id, name, tokens, created_at)
     VALUES ('move-theme',$1,'Theme','{"large":9007199254740993,"noValue":null}','2026-12-08 19:45:00.123456+00')`, [tenant])
   await source.query(`INSERT INTO core.blocks (id,tenant_id,name,description,current_version)
-    VALUES ('move-block',$1,'Block','Two revisions',2)`, [tenant])
+    VALUES ($2,$1,'Block','Two revisions',2)`, [tenant, copiedBlock])
   await source.query(`INSERT INTO core.block_versions (block_id,version,tenant_id,fragment) VALUES
-    ('move-block',1,$1,'{"rootIds":[],"nodes":{},"variables":[{"name":"revision","value":"1"}]}'),
-    ('move-block',2,$1,'{"rootIds":[],"nodes":{},"variables":[{"name":"revision","value":"2"}]}')`, [tenant])
+    ($2,1,$1,'{"rootIds":[],"nodes":{},"variables":[{"name":"revision","value":"1"}]}'),
+    ($2,2,$1,'{"rootIds":[],"nodes":{},"variables":[{"name":"revision","value":"2"}]}')`, [tenant, copiedBlock])
   await source.query(`INSERT INTO core.forms
     (id, tenant_id, workspace_id, slug, title, status, draft_schema, draft_rev, current_version_id, theme_id, created_by)
     VALUES ('move-form',$1,'move-leaf','copy-fixture','Form','published','{"draft":true}',1,'move-version','move-theme','fixture-actor')`, [tenant])
@@ -502,6 +504,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }),
         ...(domainTenant && { customDomains: async (request: Request) => ({ request, customDomain: { origin: fileOrigin, tenantId: domainTenant } }) }) },
       routes: [createWorkflowTrackingRoute(primary, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
+        ...createBlockRoutes(kernel, contentReader),
         ...createTemplateRoutes(kernel, contentReader),
         ...createDatasetRoutes(kernel, contentReader), ...createDatasetRowRoutes(kernel, contentReader),
         createSubmissionAssigneesRoute(kernel, contentReader), createSubmissionNoteMentionsRoute(kernel, contentReader),
@@ -859,9 +862,44 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     const registry = await get('/api/v1/registry?workspaceId=' + workspace)
     const catalogue: unknown = await registry.json()
     expect(catalogue).toMatchObject({ validators: expect.arrayContaining([expect.objectContaining({ id: 'tenant/eligibility', source: 'tenant' })]),
-      blocks: expect.arrayContaining([expect.objectContaining({ id: 'move-block', source: 'tenant', version: 2 })]) })
+      blocks: expect.arrayContaining([expect.objectContaining({ id: copiedBlock, source: 'tenant', version: 2 })]) })
     expect(JSON.stringify(catalogue)).not.toContain(newerSource)
     const builderCsrf = cookie.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+    const blocksPath = '/api/v1/blocks'
+    expect((await get(blocksPath)).status).toBe(403)
+    await source.query("UPDATE core.roles SET permissions = array_append(permissions, 'blocks:manage') WHERE tenant_id = $1 AND id = $2", [tenant, role])
+    await target.query("UPDATE core.blocks SET name = 'Assigned block' WHERE tenant_id = $1 AND id = $2", [tenant, copiedBlock])
+    const library = await get(blocksPath)
+    expect(library.status).toBe(200)
+    expect(await library.json()).toMatchObject({ items: [expect.objectContaining({ id: copiedBlock, name: 'Assigned block', currentVersion: 2 })] })
+    expect(await (await get(blocksPath + '/' + copiedBlock + '?version=1')).json())
+      .toMatchObject({ version: 1, currentVersion: 2, fragment: { variables: [{ name: 'revision', value: '1' }] } })
+    const blockField = newId('nd')
+    const newBlock = { name: 'Fixture contact', fragment: { rootIds: [blockField], nodes: { [blockField]: {
+      id: blockField, kind: 'field', type: 'core-fields/text', typeVersion: 1, key: 'name', label: { en: 'Name' }, layout: { span: 12 }, props: {},
+    } } } }
+    const writeBlock = (path: string, method: string, body?: object, headers?: Record<string, string>) =>
+      app.fetch(new Request(fileOrigin + path, { method, headers: { cookie, 'x-wf-csrf': builderCsrf, ...headers,
+        ...(body && { 'Content-Type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }) }))
+    const createBlock = () => writeBlock(blocksPath, 'POST', newBlock, { 'Idempotency-Key': 'assigned-block-create' })
+    const createdBlock = await createBlock()
+    expect(createdBlock.status).toBe(201)
+    const blockId = v.object({ id: v.string() }).parse(await createdBlock.json()).id
+    expect(await (await createBlock()).json()).toMatchObject({ id: blockId })
+    const blockPath = blocksPath + '/' + blockId
+    const blockTag = (response: Response) => response.headers.get('etag') ?? expect.unreachable('Expected the block revision')
+    const updateBlock = () => writeBlock(blockPath, 'PATCH', { name: 'Fixture contact revised' }, { 'If-Match': blockTag(createdBlock) })
+    const updatedBlock = await updateBlock()
+    expect(updatedBlock.status).toBe(200)
+    expect(await updatedBlock.json()).toMatchObject({ currentVersion: 2 })
+    expect((await updateBlock()).status).toBe(409)
+    expect((await writeBlock(blockPath, 'DELETE', undefined, { 'If-Match': blockTag(updatedBlock) })).status).toBe(204)
+    expect(await (await get(blockPath + '?version=1')).json()).toMatchObject({ currentVersion: 2, version: 1, archivedAt: expect.any(String), fragment: newBlock.fragment })
+    expect((await get(blockPath, sharedCookie)).status).toBe(403)
+    expect((await get(blockPath, cookie, application(missingTarget))).status).toBe(503)
+    expect(await source.query('SELECT id FROM core.blocks WHERE tenant_id = $1 AND id = $2', [tenant, blockId])).toEqual([])
+    expect(await target.query('SELECT version FROM core.block_versions WHERE tenant_id = $1 AND block_id = $2 ORDER BY version', [tenant, blockId]))
+      .toEqual([{ version: 1 }, { version: 2 }])
     const checkedDraft = await app.fetch(new Request(fileOrigin + builderForm + '/check', { method: 'POST', headers: { cookie, 'x-wf-csrf': builderCsrf } }))
     expect(checkedDraft.status).toBe(200)
     expect(await checkedDraft.json()).toMatchObject({ rev: 0, issues: expect.any(Array) })
