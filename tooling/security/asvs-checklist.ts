@@ -6,49 +6,56 @@ const sourceSha256 = '8201b20eec2908c3380ac600c91c8ba746346fbb808859366abb232027
 const start = '<!-- asvs-level-2:start -->'
 const end = '<!-- asvs-level-2:end -->'
 const openHeading = '\n## Known open requirements\n'
+const notApplicableHeading = '\n## Not applicable to the bundled distribution\n'
 const sourceSchema = v.object({ requirements: v.array(v.object({
   req_id: v.string().regex(/^V[1-9]\d*\.[1-9]\d*\.[1-9]\d*$/u),
   L: v.enum(['1', '2', '3']),
 })) })
 
-type Status = 'mapped' | 'open' | 'pending'
+type Status = 'mapped' | 'open' | 'notApplicable' | 'pending'
 type ChecklistRow = Record<Status, string[]>
 
 async function setEvidence(
-  text: string, status: 'mapped' | 'open', statuses: Map<string, Status>, document: URL,
+  text: string, status: Exclude<Status, 'pending'>, statuses: Map<string, Status>, document: URL,
 ) {
   for (const [, version, id, body] of text.matchAll(/^\| (v\d+\.\d+\.\d+)-([\d.]+) \| (.+)$/gmu)) {
     if (version !== 'v5.0.0' || !id || !body) throw new Error('Invalid ASVS evidence row')
     const current = statuses.get(id)
     if (current === undefined) throw new Error(`Evidence for ASVS identifier outside the target levels: ${id}`)
     if (current !== 'pending') throw new Error(`Duplicate evidence for ASVS identifier: ${id}`)
-    const links = [...body.matchAll(/\[[^\]]+\]\(([^)]+)\)/gu)]
+    const [reason, sources] = status === 'notApplicable' ? body.split(' | ', 2) : [undefined, body]
+    if (status === 'notApplicable' && !reason?.trim()) throw new Error(`ASVS applicability decision requires a reason: ${id}`)
+    const links = [...(sources ?? '').matchAll(/\[[^\]]+\]\(([^)]+)\)/gu)]
     if (!links.length) throw new Error(`ASVS evidence requires a link: ${id}`)
+    let hasLocalEvidence = false
     for (const [, href] of links) {
       if (!href) throw new Error(`Empty ASVS evidence link: ${id}`)
       const target = new URL(href, document)
       if (target.protocol === 'file:') {
         await access(target).catch(() => { throw new Error(`Missing local evidence for ${id}: ${href}`) })
+        hasLocalEvidence = true
       }
     }
+    if (status === 'notApplicable' && !hasLocalEvidence) throw new Error(`ASVS applicability decision requires local evidence: ${id}`)
     statuses.set(id, status)
   }
 }
 
 function renderChecklist(rows: ReadonlyMap<string, ChecklistRow>) {
-  const counts = { mapped: 0, open: 0, pending: 0 }
+  const counts = { mapped: 0, open: 0, notApplicable: 0, pending: 0 }
   const format = (ids: readonly string[]) => ids.length ? ids.join(', ') : '—'
   const lines = [...rows].map(([chapter, row]) => {
     counts.mapped += row.mapped.length
     counts.open += row.open.length
+    counts.notApplicable += row.notApplicable.length
     counts.pending += row.pending.length
-    return `| V${chapter} | ${format(row.mapped)} | ${format(row.open)} | ${format(row.pending)} |`
+    return `| V${chapter} | ${format(row.mapped)} | ${format(row.open)} | ${format(row.notApplicable)} | ${format(row.pending)} |`
   })
   return [
-    `**${counts.mapped} mapped, ${counts.open} tracked open, ${counts.pending} awaiting assessment**`,
+    `**${counts.mapped} mapped, ${counts.open} tracked open, ${counts.notApplicable} not applicable, ${counts.pending} awaiting assessment**`,
     '',
-    '| Chapter | Mapped evidence | Tracked open | Awaiting assessment |',
-    '| --- | --- | --- | --- |',
+    '| Chapter | Mapped evidence | Tracked open | Not applicable | Awaiting assessment |',
+    '| --- | --- | --- | --- | --- |',
     ...lines,
   ].join('\n')
 }
@@ -65,15 +72,18 @@ export async function updateAsvsChecklist(input: unknown, markdown: string, docu
   const [before, generated, ...extraStarts] = markdown.split(start)
   const after = generated?.split(end)
   if (before === undefined || extraStarts.length || after?.length !== 2) throw new Error('Expected one ASVS checklist marker pair')
-  const [mapped, open, ...extraOpen] = before.split(openHeading)
+  const [applicable, notApplicable, ...extraNotApplicable] = before.split(notApplicableHeading)
+  if (applicable === undefined || notApplicable === undefined || extraNotApplicable.length) throw new Error('Expected one applicability decisions section')
+  const [mapped, open, ...extraOpen] = applicable.split(openHeading)
   if (mapped === undefined || open === undefined || extraOpen.length) throw new Error('Expected one known-open requirements section')
   await setEvidence(mapped, 'mapped', statuses, document)
   await setEvidence(open, 'open', statuses, document)
+  await setEvidence(notApplicable, 'notApplicable', statuses, document)
 
   const rows = new Map<string, ChecklistRow>()
   for (const [id, status] of statuses) {
     const chapter = id.slice(0, id.indexOf('.'))
-    const row = rows.get(chapter) ?? { mapped: [], open: [], pending: [] }
+    const row = rows.get(chapter) ?? { mapped: [], open: [], notApplicable: [], pending: [] }
     row[status].push(id)
     rows.set(chapter, row)
   }

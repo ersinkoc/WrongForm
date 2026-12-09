@@ -10,24 +10,37 @@ const catalogue = {
     { req_id: 'V1.2.1', L: '2' },
     { req_id: 'V1.2.2', L: '3' },
     { req_id: 'V2.1.1', L: '2' },
+    { req_id: 'V2.1.2', L: '2' },
   ],
 }
 const markers = '<!-- asvs-level-2:start -->\n<!-- asvs-level-2:end -->'
 const evidence = '| v5.0.0-1.1.1 | [Evidence](../../AGENTS.md) | Fixture scope |'
 const open = '| v5.0.0-1.2.1 | Open. [Decision](../../AGENTS.md) |'
-const documentWith = (mapped = evidence, tracked = open) =>
-  `# ASVS\n\n${mapped}\n\n## Known open requirements\n\n${tracked}\n\n${markers}\n`
+const notApplicable = '| v5.0.0-2.1.1 | Fixture excludes this protocol. | [Architecture](../../AGENTS.md) |'
+const documentWith = (mapped = evidence, tracked = open, excluded = notApplicable) =>
+  `# ASVS\n\n${mapped}\n\n## Known open requirements\n\n${tracked}\n\n## Not applicable to the bundled distribution\n\n${excluded}\n\n${markers}\n`
 
 test('accounts for the target levels once and retains the authored evidence', async () => {
   const markdown = documentWith()
   const result = await updateAsvsChecklist(catalogue, markdown, document)
   expect(result).toContain(evidence)
   expect(result).toContain(open)
-  expect(result).toContain('1 mapped, 1 tracked open, 1 awaiting assessment')
-  expect(result).toContain('| V1 | 1.1.1 | 1.2.1 | — |')
-  expect(result).toContain('| V2 | — | — | 2.1.1 |')
+  expect(result).toContain(notApplicable)
+  expect(result).toContain('1 mapped, 1 tracked open, 1 not applicable, 1 awaiting assessment')
+  expect(result).toContain('| V1 | 1.1.1 | 1.2.1 | — | — |')
+  expect(result).toContain('| V2 | — | — | 2.1.1 | 2.1.2 |')
   expect(result).not.toContain('1.2.2')
   expect(await updateAsvsChecklist(catalogue, result, document)).toBe(result)
+})
+
+test('requires a separate reason and local evidence for each applicability decision', async () => {
+  const reason = 'Fixture excludes this protocol.'
+  await expect(updateAsvsChecklist(catalogue, documentWith(evidence, open, notApplicable.replace(reason, '')), document))
+    .rejects.toThrow('requires a reason')
+  await expect(updateAsvsChecklist(catalogue, documentWith(evidence, open, notApplicable.replace('../../AGENTS.md', 'https://example.test/architecture')), document))
+    .rejects.toThrow('requires local evidence')
+  await expect(updateAsvsChecklist(catalogue, documentWith(evidence, open, notApplicable.replace('2.1.1', '1.2.1')), document))
+    .rejects.toThrow('Duplicate evidence')
 })
 
 test('rejects duplicate, unknown and unsupported evidence records', async () => {

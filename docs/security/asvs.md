@@ -16,6 +16,7 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-3.5.1 | [Packaged publish session proof](../../apps/admin/test/e2e/company-delivery.e2e.ts), [router CSRF checks](../../apps/server/src/http/security.test.ts) | Form publication requires the session-bound request header in both database placements. The authorized publication uses the header and cookie through the SDK. |
 | v5.0.0-4.1.2 | [Caddy port 80 policy](../../deploy/caddy/Caddyfile), [packaged HTTPS smoke](../../deploy/caddy/smoke-hsts.sh) | The bundled Caddy listener redirects HTML document GET and HEAD requests. Cleartext requests for APIs, health, assets and downloads receive a 400 without `Location`, including on a custom hostname. |
 | v5.0.0-4.1.3 | [Client address tests](../../apps/server/src/http/security.test.ts), [packaged Caddy smoke](../../deploy/caddy/smoke-hsts.sh) | The application reads forwarded addresses from configured proxy peers. A supplied `X-Forwarded-For` value does not change the rate-limit budget through bundled Caddy. Other intermediaries need equivalent forwarding rules. |
+| v5.0.0-4.4.2 | [Realtime integration test](../../packages/postgres/src/draft-realtime.integration.test.ts), [handshake implementation](../../apps/server/src/realtime/gateway.ts) | The gateway accepts the saved installation origin. The integration test changes that origin and verifies that the old origin and an unrelated origin are refused on a new handshake. |
 | v5.0.0-5.1.1 | [File upload policy](file-uploads.md), [typed upload tests](../../apps/server/src/services/files/sniff.test.ts) | The first-party upload inventory specifies formats, suffixes, input and extraction limits, quarantine and download handling. |
 | v5.0.0-5.2.1 | [Respondent upload limits](../../packages/postgres/src/respondent-upload-http.integration.test.ts), [PostgreSQL upload bounds](../../packages/postgres/src/upload-storage.integration.test.ts) | Resumable respondent uploads enforce the field byte and file-count limits before completing an upload. Oversized requests and invalid offsets are rejected, and an invalid chunk does not advance the recorded offset. |
 | v5.0.0-5.2.3 | [DOCX boundary tests](../../apps/server/src/services/ai/digitize/docx-text.test.ts), [upload policy](file-uploads.md) | Typed DOCX uploads check entry count and declared expanded XML size before storage. The extractor reapplies the limits, opens only the main XML and bounds actual output. General respondent archives remain opaque to the application. ClamAV's independent extraction depends on the deployed scan policy. |
@@ -137,34 +138,65 @@ The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/
 | v5.0.0-15.3.7 | Declared scalar query parameters reject duplicates before dispatch. The HTTP test checks that query and header names remain separate. The signed export test checks that duplicate signatures still produce the private-file refusal. Other request sources and routes without declared query parameters need separate assessment. [HTTP router tests](../../apps/server/src/http/app.test.ts) · [Signed export route test](../../packages/postgres/src/export-api.integration.test.ts) |
 | v5.0.0-16.4.3 | Open. The installation owner selected local audit verification and JSONL export. The packaged deployment has no automatic audit delivery to a separate analysis system. [ADR 0801](../adr/0801-audit-siem-destination.md) |
 
+## Not applicable to the bundled distribution
+
+These decisions describe the protocols and roles shipped by WrongForm. Review them when adding a bundled protocol, changing federation roles or assessing an operator-installed component. [ADR 1171](../adr/1171-record-asvs-applicability.md)
+
+| Requirement | Reason | Evidence |
+| --- | --- | --- |
+| v5.0.0-4.3.2 | The bundled HTTP API has no GraphQL schema or introspection endpoint. | [HTTP surfaces](../specs/07-api.md#1-yüzeyler) |
+| v5.0.0-4.4.3 | The realtime handshake can reuse the standard management session cookie, so it needs no dedicated WebSocket authentication token. | [Realtime gateway](../../apps/server/src/realtime/gateway.ts) · [Session contract](../specs/01-architecture.md#10-ortak-düzenleme-kanalı) |
+| v5.0.0-4.4.4 | The browser opens realtime with the existing management cookie and has no separate WebSocket token exchange. | [Realtime gateway](../../apps/server/src/realtime/gateway.ts) |
+| v5.0.0-10.3.1 | The tenant API authenticates local reference keys. It has no OAuth access-token audience or introspection. | [Tenant authenticator](../../apps/server/src/services/identity/api-key-http.ts) · [OIDC login routes](../../apps/server/src/services/identity/oidc-login.ts) |
+| v5.0.0-10.3.2 | The tenant API derives authorization from the stored key and membership. It has no OAuth access-token claims. | [Tenant authenticator](../../apps/server/src/services/identity/api-key-http.ts) · [OIDC login routes](../../apps/server/src/services/identity/oidc-login.ts) |
+| v5.0.0-10.3.3 | The tenant API resolves the owner of the verified local key from PostgreSQL. It has no OAuth access-token subject. | [Tenant authenticator](../../apps/server/src/services/identity/api-key-http.ts) · [OIDC login routes](../../apps/server/src/services/identity/oidc-login.ts) |
+| v5.0.0-10.3.4 | Federated authentication establishes a local session. The tenant API does not use OIDC claims on bearer requests to establish authentication strength. | [Tenant authenticator](../../apps/server/src/services/identity/api-key-http.ts) · [OIDC login routes](../../apps/server/src/services/identity/oidc-login.ts) |
+| v5.0.0-10.4.1 | OAuth redirect URI registration belongs to the external provider. | [OIDC client](../../plugins/auth-oidc/src/protocol.ts) · [SSO design](../specs/phases/phase-7-enterprise.md#21-sso-ve-dizin) |
+| v5.0.0-10.4.2 | The external provider issues and redeems OAuth authorization codes. | [OIDC client](../../plugins/auth-oidc/src/protocol.ts) · [SSO design](../specs/phases/phase-7-enterprise.md#21-sso-ve-dizin) |
+| v5.0.0-10.4.3 | The external provider sets authorization code lifetimes. | [OIDC client](../../plugins/auth-oidc/src/protocol.ts) · [SSO design](../specs/phases/phase-7-enterprise.md#21-sso-ve-dizin) |
+| v5.0.0-10.4.4 | The external provider owns the client grant configuration. | [OIDC client](../../plugins/auth-oidc/src/protocol.ts) · [SSO design](../specs/phases/phase-7-enterprise.md#21-sso-ve-dizin) |
+| v5.0.0-10.4.5 | The external provider manages public-client refresh tokens. | [OIDC client](../../plugins/auth-oidc/src/protocol.ts) · [SSO design](../specs/phases/phase-7-enterprise.md#21-sso-ve-dizin) |
+| v5.0.0-10.4.6 | The external provider validates the client's PKCE proof. WrongForm implements the client side. | [OIDC client](../../plugins/auth-oidc/src/protocol.ts) · [SSO design](../specs/phases/phase-7-enterprise.md#21-sso-ve-dizin) |
+| v5.0.0-10.4.7 | WrongForm configures a client of an existing provider and does not offer a dynamic OAuth client registration endpoint. | [OIDC client](../../plugins/auth-oidc/src/protocol.ts) · [SSO design](../specs/phases/phase-7-enterprise.md#21-sso-ve-dizin) |
+| v5.0.0-10.4.8 | The external provider owns refresh token expiration. | [OIDC client](../../plugins/auth-oidc/src/protocol.ts) · [SSO design](../specs/phases/phase-7-enterprise.md#21-sso-ve-dizin) |
+| v5.0.0-10.4.9 | The external provider owns OAuth token revocation and its user interface. | [OIDC client](../../plugins/auth-oidc/src/protocol.ts) · [SSO design](../specs/phases/phase-7-enterprise.md#21-sso-ve-dizin) |
+| v5.0.0-10.4.10 | WrongForm authenticates to the external provider as a confidential client. It does not authenticate other OAuth clients at an authorization server. | [OIDC client](../../plugins/auth-oidc/src/protocol.ts) · [SSO design](../specs/phases/phase-7-enterprise.md#21-sso-ve-dizin) |
+| v5.0.0-10.4.11 | The external provider assigns the allowed OAuth scopes. WrongForm requests its configured scopes. | [OIDC client](../../plugins/auth-oidc/src/protocol.ts) · [SSO design](../specs/phases/phase-7-enterprise.md#21-sso-ve-dizin) |
+| v5.0.0-10.5.5 | OIDC sign-in creates a WrongForm session. Logout is local and the bundled routes expose no OIDC back-channel logout endpoint. | [Federated session and API contract](../specs/07-api.md#41-oturum-ve-kimlik-faz-1-faz-7) · [OIDC login routes](../../apps/server/src/services/identity/oidc-login.ts) |
+| v5.0.0-10.6.1 | WrongForm is the OpenID relying party. The external provider selects and serves response modes. | [OIDC client](../../plugins/auth-oidc/src/protocol.ts) |
+| v5.0.0-10.6.2 | WrongForm implements local session logout and does not provide an OpenID Provider logout endpoint. | [Session management routes](../../apps/server/src/services/identity/session-management.ts) · [OIDC login routes](../../apps/server/src/services/identity/oidc-login.ts) |
+| v5.0.0-10.7.1 | The external authorization server prompts for consent to OAuth requests. | [OIDC login routes](../../apps/server/src/services/identity/oidc-login.ts) · [SSO design](../specs/phases/phase-7-enterprise.md#21-sso-ve-dizin) |
+| v5.0.0-10.7.2 | The external authorization server renders and explains any requested OAuth consent. | [OIDC login routes](../../apps/server/src/services/identity/oidc-login.ts) · [SSO design](../specs/phases/phase-7-enterprise.md#21-sso-ve-dizin) |
+| v5.0.0-10.7.3 | The external authorization server owns OAuth grants and user consent management. | [OIDC login routes](../../apps/server/src/services/identity/oidc-login.ts) · [SSO design](../specs/phases/phase-7-enterprise.md#21-sso-ve-dizin) |
+
 ## Level 2 checklist
 
-Mapped evidence has the scope described above. Tracked open requirements have a known gap. Requirements awaiting assessment need an applicability decision or evidence before release.
+Mapped evidence has the scope described above. Tracked open requirements have a known gap. The inventory includes each applicability decision separately. Requirements awaiting assessment need a decision or evidence before release.
 
 Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` with the versioned catalogue linked above. Add `--check` to validate the current table and its local evidence links. The regular test suite also checks the identifier set and table consistency offline.
 
 <!-- asvs-level-2:start -->
 
-**95 mapped, 20 tracked open, 138 awaiting assessment**
+**96 mapped, 20 tracked open, 24 not applicable, 113 awaiting assessment**
 
-| Chapter | Mapped evidence | Tracked open | Awaiting assessment |
-| --- | --- | --- | --- |
-| V1 | — | 1.1.1 | 1.1.2, 1.2.1, 1.2.2, 1.2.3, 1.2.4, 1.2.5, 1.2.6, 1.2.7, 1.2.8, 1.2.9, 1.3.1, 1.3.2, 1.3.3, 1.3.4, 1.3.5, 1.3.6, 1.3.7, 1.3.8, 1.3.9, 1.3.10, 1.3.11, 1.4.1, 1.4.2, 1.4.3, 1.5.1, 1.5.2 |
-| V2 | — | — | 2.1.1, 2.1.2, 2.1.3, 2.2.1, 2.2.2, 2.2.3, 2.3.1, 2.3.2, 2.3.3, 2.3.4, 2.4.1 |
-| V3 | 3.3.1, 3.3.2, 3.3.4, 3.4.1, 3.4.2, 3.4.3, 3.4.4, 3.4.5, 3.4.6, 3.5.1 | — | 3.2.1, 3.2.2, 3.3.3, 3.5.2, 3.5.3, 3.5.4, 3.5.5, 3.7.1, 3.7.2 |
-| V4 | 4.1.2, 4.1.3 | 4.1.1 | 4.2.1, 4.3.1, 4.3.2, 4.4.1, 4.4.2, 4.4.3, 4.4.4 |
-| V5 | 5.1.1, 5.2.1, 5.2.3, 5.3.1, 5.3.2, 5.4.1, 5.4.2 | 5.2.2, 5.4.3 | — |
-| V6 | 6.2.1, 6.2.2, 6.2.3, 6.2.5, 6.2.6, 6.2.7, 6.2.8, 6.2.9, 6.2.10, 6.3.2, 6.5.1, 6.5.2, 6.5.3, 6.5.4, 6.5.5, 6.8.1, 6.8.2, 6.8.3, 6.8.4 | 6.2.4, 6.2.12 | 6.1.1, 6.1.2, 6.1.3, 6.2.11, 6.3.1, 6.3.3, 6.3.4, 6.4.1, 6.4.2, 6.4.3, 6.4.4, 6.6.1, 6.6.2, 6.6.3 |
-| V7 | 7.1.1, 7.1.2, 7.1.3, 7.2.1, 7.2.2, 7.2.3, 7.2.4, 7.3.1, 7.3.2, 7.4.1, 7.4.2, 7.4.3, 7.4.4, 7.5.1, 7.5.2, 7.6.1, 7.6.2 | 7.4.5 | — |
-| V8 | 8.1.1, 8.1.2, 8.2.1, 8.2.2, 8.2.3, 8.3.1, 8.4.1 | — | — |
-| V9 | 9.1.1, 9.1.2, 9.1.3, 9.2.1, 9.2.2 | — | 9.2.3, 9.2.4 |
-| V10 | — | — | 10.1.1, 10.1.2, 10.2.1, 10.2.2, 10.3.1, 10.3.2, 10.3.3, 10.3.4, 10.4.1, 10.4.2, 10.4.3, 10.4.4, 10.4.5, 10.4.6, 10.4.7, 10.4.8, 10.4.9, 10.4.10, 10.4.11, 10.5.1, 10.5.2, 10.5.3, 10.5.4, 10.5.5, 10.6.1, 10.6.2, 10.7.1, 10.7.2, 10.7.3 |
-| V11 | 11.3.2, 11.3.3 | 11.4.2 | 11.1.1, 11.1.2, 11.2.1, 11.2.2, 11.2.3, 11.3.1, 11.4.1, 11.4.3, 11.4.4, 11.5.1, 11.6.1 |
-| V12 | 12.1.1, 12.1.2, 12.2.1, 12.3.2, 12.3.4 | 12.3.1, 12.3.3 | 12.1.3, 12.2.2 |
-| V13 | 13.1.1, 13.4.1, 13.4.3, 13.4.4, 13.4.5 | 13.2.4, 13.4.2 | 13.2.1, 13.2.2, 13.2.3, 13.2.5, 13.3.1, 13.3.2 |
-| V14 | 14.3.2 | 14.3.1 | 14.1.1, 14.1.2, 14.2.1, 14.2.2, 14.2.3, 14.2.4, 14.3.3 |
-| V15 | 15.1.1, 15.1.2, 15.2.3 | 15.2.1, 15.3.1, 15.3.2, 15.3.3, 15.3.4, 15.3.7 | 15.1.3, 15.2.2, 15.3.5, 15.3.6 |
-| V16 | 16.1.1, 16.2.1, 16.2.3, 16.2.4, 16.2.5, 16.3.1, 16.3.2, 16.3.4, 16.4.1, 16.4.2, 16.5.1, 16.5.3 | 16.4.3 | 16.2.2, 16.3.3, 16.5.2 |
-| V17 | — | — | 17.1.1, 17.2.1, 17.2.2, 17.2.3, 17.2.4, 17.3.1, 17.3.2 |
+| Chapter | Mapped evidence | Tracked open | Not applicable | Awaiting assessment |
+| --- | --- | --- | --- | --- |
+| V1 | — | 1.1.1 | — | 1.1.2, 1.2.1, 1.2.2, 1.2.3, 1.2.4, 1.2.5, 1.2.6, 1.2.7, 1.2.8, 1.2.9, 1.3.1, 1.3.2, 1.3.3, 1.3.4, 1.3.5, 1.3.6, 1.3.7, 1.3.8, 1.3.9, 1.3.10, 1.3.11, 1.4.1, 1.4.2, 1.4.3, 1.5.1, 1.5.2 |
+| V2 | — | — | — | 2.1.1, 2.1.2, 2.1.3, 2.2.1, 2.2.2, 2.2.3, 2.3.1, 2.3.2, 2.3.3, 2.3.4, 2.4.1 |
+| V3 | 3.3.1, 3.3.2, 3.3.4, 3.4.1, 3.4.2, 3.4.3, 3.4.4, 3.4.5, 3.4.6, 3.5.1 | — | — | 3.2.1, 3.2.2, 3.3.3, 3.5.2, 3.5.3, 3.5.4, 3.5.5, 3.7.1, 3.7.2 |
+| V4 | 4.1.2, 4.1.3, 4.4.2 | 4.1.1 | 4.3.2, 4.4.3, 4.4.4 | 4.2.1, 4.3.1, 4.4.1 |
+| V5 | 5.1.1, 5.2.1, 5.2.3, 5.3.1, 5.3.2, 5.4.1, 5.4.2 | 5.2.2, 5.4.3 | — | — |
+| V6 | 6.2.1, 6.2.2, 6.2.3, 6.2.5, 6.2.6, 6.2.7, 6.2.8, 6.2.9, 6.2.10, 6.3.2, 6.5.1, 6.5.2, 6.5.3, 6.5.4, 6.5.5, 6.8.1, 6.8.2, 6.8.3, 6.8.4 | 6.2.4, 6.2.12 | — | 6.1.1, 6.1.2, 6.1.3, 6.2.11, 6.3.1, 6.3.3, 6.3.4, 6.4.1, 6.4.2, 6.4.3, 6.4.4, 6.6.1, 6.6.2, 6.6.3 |
+| V7 | 7.1.1, 7.1.2, 7.1.3, 7.2.1, 7.2.2, 7.2.3, 7.2.4, 7.3.1, 7.3.2, 7.4.1, 7.4.2, 7.4.3, 7.4.4, 7.5.1, 7.5.2, 7.6.1, 7.6.2 | 7.4.5 | — | — |
+| V8 | 8.1.1, 8.1.2, 8.2.1, 8.2.2, 8.2.3, 8.3.1, 8.4.1 | — | — | — |
+| V9 | 9.1.1, 9.1.2, 9.1.3, 9.2.1, 9.2.2 | — | — | 9.2.3, 9.2.4 |
+| V10 | — | — | 10.3.1, 10.3.2, 10.3.3, 10.3.4, 10.4.1, 10.4.2, 10.4.3, 10.4.4, 10.4.5, 10.4.6, 10.4.7, 10.4.8, 10.4.9, 10.4.10, 10.4.11, 10.5.5, 10.6.1, 10.6.2, 10.7.1, 10.7.2, 10.7.3 | 10.1.1, 10.1.2, 10.2.1, 10.2.2, 10.5.1, 10.5.2, 10.5.3, 10.5.4 |
+| V11 | 11.3.2, 11.3.3 | 11.4.2 | — | 11.1.1, 11.1.2, 11.2.1, 11.2.2, 11.2.3, 11.3.1, 11.4.1, 11.4.3, 11.4.4, 11.5.1, 11.6.1 |
+| V12 | 12.1.1, 12.1.2, 12.2.1, 12.3.2, 12.3.4 | 12.3.1, 12.3.3 | — | 12.1.3, 12.2.2 |
+| V13 | 13.1.1, 13.4.1, 13.4.3, 13.4.4, 13.4.5 | 13.2.4, 13.4.2 | — | 13.2.1, 13.2.2, 13.2.3, 13.2.5, 13.3.1, 13.3.2 |
+| V14 | 14.3.2 | 14.3.1 | — | 14.1.1, 14.1.2, 14.2.1, 14.2.2, 14.2.3, 14.2.4, 14.3.3 |
+| V15 | 15.1.1, 15.1.2, 15.2.3 | 15.2.1, 15.3.1, 15.3.2, 15.3.3, 15.3.4, 15.3.7 | — | 15.1.3, 15.2.2, 15.3.5, 15.3.6 |
+| V16 | 16.1.1, 16.2.1, 16.2.3, 16.2.4, 16.2.5, 16.3.1, 16.3.2, 16.3.4, 16.4.1, 16.4.2, 16.5.1, 16.5.3 | 16.4.3 | — | 16.2.2, 16.3.3, 16.5.2 |
+| V17 | — | — | — | 17.1.1, 17.2.1, 17.2.2, 17.2.3, 17.2.4, 17.3.1, 17.3.2 |
 
 <!-- asvs-level-2:end -->
