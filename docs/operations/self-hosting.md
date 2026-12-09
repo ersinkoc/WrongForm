@@ -99,7 +99,22 @@ wrongform audit export --database-url-file /run/secrets/wrongform-installation-u
 wrongform audit verify audit.jsonl
 ```
 
-When a trusted chain head is saved separately, pass it with `--expected-head <sha256>`. For HTTP traces and latency metrics, configure `WRONGFORM_TELEMETRY_OTLP_ENDPOINT` with the collector's OTLP/HTTP base address.
+When a trusted chain head is saved separately, pass it with `--expected-head <sha256>`.
+
+## Logging and telemetry
+
+The installation operator controls access to the infrastructure logs and their retention. Keep the clocks of the app, worker, database, renderer, proxy and collectors synchronized so records from different services can be compared.
+
+| Source | Records and destination | Access and retention |
+| --- | --- | --- |
+| API, worker and plugins | WrongForm writes structured operational records to stderr. Messages cover startup and service failures, background work and plugin diagnostics. Plugin records can include the plugin, tenant and request identifiers from the active context. | Docker, Kubernetes or the process supervisor controls capture, access and rotation. WrongForm has no separate operational log store. |
+| Organization and platform audit | PostgreSQL holds append-only audit entries and their hash chains. Records identify the time, scope, actor, action and affected resource. Where available, the source event identifier connects the audit entry to the originating event. | Organization readers need `audit:read` in the active organization. The installation operator runs CLI exports with the installation database credential. Audit entries persist in PostgreSQL across restarts. Configure retention for database backups and exported copies separately. |
+| Audit export | The CLI writes JSON Lines for the selected scope to stdout. The caller chooses where to save it. A local verifier checks the chain. | Store exports and any trusted chain heads in restricted storage. Retention and deletion of exports are controlled by the operator. |
+| PDF renderer, PostgreSQL, reverse proxy and optional ClamAV | Each service produces its own operational diagnostics. The bundled Caddy configuration leaves request access logging disabled. | Service and infrastructure configuration controls access, logging levels and retention. Use restrictive settings for database statements and proxy request metadata. |
+| Browser | Admin and runtime code execute in the user's browser. Browser console output is local to the browser or tools attached to it. | Browser console capture is controlled by the user or the test runner. |
+| Optional OTLP | Set `WRONGFORM_TELEMETRY_OTLP_ENDPOINT` to the collector's OTLP/HTTP base address. WrongForm sends HTTP traces and latency metrics using route templates, methods, status codes and timings. | The operator controls the collector and its retention. Audit storage and verification remain local. |
+
+Use the audit timeline for administrative changes and security events. Use the operational stream for service errors and diagnostics. Audit times are exported in UTC. The JSON stream also includes timestamps. Plugin fields such as credentials, session tokens and values marked sensitive are masked before the writer emits a record. Review any independent proxy, database or container forwarding before including those records in a central store.
 
 ## Local password requirements
 

@@ -72,7 +72,13 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-13.4.5 | [Compose smoke](../../deploy/smoke.sh), [platform browser session](../../deploy/smoke-browser.mjs), [API contract](../specs/07-api.md) | The default public listener serves readiness and public OpenAPI. Detailed health requires platform access after MFA. The public listener has no metrics route. |
 | v5.0.0-14.3.2 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts), [admin shell tests](../../apps/server/src/http/admin-spa.test.ts) | Sign-in and the ordinary published form use `Cache-Control: no-store`. The admin shell tests cover authenticated HTML. |
 | v5.0.0-15.1.2 | [Runtime inventory](../operations/self-hosting.md), [source CI](../../.github/workflows/ci.yml) | CI publishes a CycloneDX inventory for the npm production dependencies of the deployment, administration frontend, form runtime, and PDF renderer. |
-| v5.0.0-16.4.1 | [Audit archive encoding](../../packages/postgres/src/audit-partition-keys.integration.test.ts) | The local JSONL export keeps a multiline Unicode value in one record and preserves it when decoded. The archive still verifies after PostgreSQL partition cutover. |
+| v5.0.0-16.1.1 | [Self-hosted logging inventory](../operations/self-hosting.md#logging-and-telemetry) | The inventory records the sources, formats, destinations, access and retention responsibilities for the bundled deployment. Operator-configured external infrastructure needs its own inventory. |
+| v5.0.0-16.2.1 | [Audit API integration](../../packages/postgres/src/audit.integration.test.ts), [plugin logging context](../../packages/kernel/src/logging/plugin-logger.test.ts) | The audit API exposes event time, actor, action, subject and source event identifier within the selected organization. Plugin records carry the active request and tenant identifiers when available. |
+| v5.0.0-16.2.3 | [Logging inventory](../operations/self-hosting.md#logging-and-telemetry), [JSON stream setup](../../packages/kernel/src/logging/json-log-writer.ts), [HTTP-only OTLP test](../../apps/server/src/telemetry/http-telemetry.test.ts) | Packaged operational logs go to stderr. Organization and platform audit records are stored in PostgreSQL, and explicit CLI export goes to stdout. The optional OTLP transport sends traces and metrics. |
+| v5.0.0-16.2.4 | [Audit API integration](../../packages/postgres/src/audit.integration.test.ts), [audit partition export](../../packages/postgres/src/audit-partition-keys.integration.test.ts) | The audit API can correlate an entry with its source event. The local verifier reads exported JSON Lines after the database partition cutover. |
+| v5.0.0-16.2.5 | [Plugin masking](../../packages/kernel/src/logging/plugin-logger.test.ts), [audit event masking](../../packages/postgres/src/audit.integration.test.ts) | Plugin diagnostics mask credential fields, protected values and personal identifiers in the tested shapes. The audit event projection drops the synthetic private name from a role event. |
+| v5.0.0-16.4.1 | [Operational JSON stream](../../packages/kernel/src/logging/json-log-writer.test.ts), [audit archive encoding](../../packages/postgres/src/audit-partition-keys.integration.test.ts) | Both the structured operational stream and local audit export preserve multiline Unicode content inside one JSON record. The audit archive still verifies after PostgreSQL partition cutover. |
+| v5.0.0-16.4.2 | [Audit access integration](../../packages/postgres/src/audit.integration.test.ts), [audit chain integration](../../packages/postgres/src/audit-chain.integration.test.ts) | Unauthenticated and unauthorized organization readers are denied. PostgreSQL restricts scope and rejects updates to audit entries. The chain verifier reports the first affected sequence if maintenance privileges bypass the append-only restriction. Infrastructure diagnostics depend on the operator's access controls. |
 | v5.0.0-16.5.1 | [HTTP problem response tests](../../apps/server/src/http/app.test.ts) | Generic, non-cacheable API problem bodies contain only documented fields for unexpected and typed server errors. Readiness reports the dependency outcome through its status response. |
 | v5.0.0-16.5.3 | [Response edit authorization](../../packages/postgres/src/submission-edit.integration.test.ts) | When the sensitive-read permission is revoked during an in-flight administration edit, the response data and revisions, submission timeline and update outbox remain unchanged. |
 
@@ -98,6 +104,7 @@ The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/
 | v5.0.0-6.2.12 | Open. The breach catalogue was deferred by the installation owner's local-policy decision. [ADR 0951](../adr/0951-offline-compromised-password-list.md) |
 | v5.0.0-7.4.5 | Open for installation-wide administration. An active organization owner can close a single member session, all sessions of a selected member, or the active sessions of all other members in that organization. The database test checks organization scope and audit rollback. [Organization session integration](../../packages/postgres/src/tenant-member-sessions.integration.test.ts) · [ADR 1142](../adr/1142-end-active-organization-member-sessions.md) |
 | v5.0.0-11.4.2 | Open for legacy passwords awaiting their next successful verification. New and updated passwords use scrypt v2. [ADR 1123](../adr/1123-activate-scrypt-v2.md) |
+| v5.0.0-16.4.3 | Open. The installation owner selected local audit verification and JSONL export. The packaged deployment has no automatic audit delivery to a separate analysis system. [ADR 0801](../adr/0801-audit-siem-destination.md) |
 
 ## Level 2 checklist
 
@@ -107,7 +114,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**71 mapped, 6 tracked open, 176 awaiting assessment**
+**77 mapped, 7 tracked open, 169 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Awaiting assessment |
 | --- | --- | --- | --- |
@@ -126,7 +133,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V13 | 13.4.1, 13.4.4, 13.4.5 | — | 13.1.1, 13.2.1, 13.2.2, 13.2.3, 13.2.4, 13.2.5, 13.3.1, 13.3.2, 13.4.2, 13.4.3 |
 | V14 | 14.3.2 | — | 14.1.1, 14.1.2, 14.2.1, 14.2.2, 14.2.3, 14.2.4, 14.3.1, 14.3.3 |
 | V15 | 15.1.2 | — | 15.1.1, 15.1.3, 15.2.1, 15.2.2, 15.2.3, 15.3.1, 15.3.2, 15.3.3, 15.3.4, 15.3.5, 15.3.6, 15.3.7 |
-| V16 | 16.4.1, 16.5.1, 16.5.3 | — | 16.1.1, 16.2.1, 16.2.2, 16.2.3, 16.2.4, 16.2.5, 16.3.1, 16.3.2, 16.3.3, 16.3.4, 16.4.2, 16.4.3, 16.5.2 |
+| V16 | 16.1.1, 16.2.1, 16.2.3, 16.2.4, 16.2.5, 16.4.1, 16.4.2, 16.5.1, 16.5.3 | 16.4.3 | 16.2.2, 16.3.1, 16.3.2, 16.3.3, 16.3.4, 16.5.2 |
 | V17 | — | — | 17.1.1, 17.2.1, 17.2.2, 17.2.3, 17.2.4, 17.3.1, 17.3.2 |
 
 <!-- asvs-level-2:end -->

@@ -3250,6 +3250,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Belgelenen kuruluş ve çalışma alanı kapsamı ile hassas yanıt okuma ve yazma kuralları ASVS kanıtına bağlanır. Doğrulama sırasında hassas okuma izni geri alınınca yazma reddedilir. Yanıtın içeriği ve revizyonu, geçmişi ve güncelleme olayları aynı kalır.
 - Doğrulama: Dört dosyadaki altı PostgreSQL testi, üç ASVS envanter testi ve genel doğrulamanın kapsam koşusundaki 2.952 test geçti.
 
+### P7-T16au — İşletim ve denetim kayıtlarının envanterini doğrula
+- [x] Durum
+- Bağımlılık: P7-T08e, P7-T16n
+- Referans: §2.4, §2.9, ADR 0796, ADR 0798 ve ADR 0801
+- Dosyalar: kurulum kılavuzu, JSON günlük testi ve ASVS kanıtı
+- Kabul kriterleri: Kılavuz dağıtım katmanlarının olay türünü, kayıt biçimini, saklama yerini, erişimini ve saklama sorumluluğunu belirtir. Yapılandırılmış günlükte çok satırlı Unicode mesaj tek JSON satırında kalır. Kuruluş zincirinin yerel dışa aktarımı ve erişim kuralları doğrulanır. Uzak denetim teslimi ASVS listesinde açık kalır.
+- Doğrulama: Sekiz dosyadaki 18 odaklı test ve genel doğrulamanın kapsam koşusundaki 2.952 test geçti. ASVS envanteri sabit kaynak katalogla doğrulandı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
