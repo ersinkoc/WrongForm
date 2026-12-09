@@ -2460,6 +2460,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Yayımlanmış onaya bağlı PDF işi yanıtla aynı hedefe yazılır. Sağlayıcı ve kuruluş PDF/A ayarı birincilde çözülür. Tekrar aynı yanıtı ve işi kullanır. İş tamamlanınca aynı oturum özel PDF'yi indirir.
 - Atanmış hedefin katılımcı HTTP gönderimi aynı yanıtı ve işi döndürdü. PDF üretimi ve imzalı oturum indirmesi PostgreSQL sınamasında geçti. Bütünleşik yerel doğrulamada 2.900 test geçti.
 
+### P7-T13cp — Atanmış iş akışının PDF adımını üret
+- [x] Durum
+- Bağımlılık: P7-T13bp, P7-T13cl
+- Referans: §2.7, `07 §4.7`, Faz 4 iş akışı belgesi ve ADR 1067
+- Dosyalar: iş akışı PDF adımı ve PostgreSQL sınaması
+- Kabul kriterleri: Yayımlayan kimliğin güncel izni ve PDF sağlayıcısı birincilde çözülür. İş, yanıt ve akışla aynı hedefe yazılır. Adım tekrarında ikinci belge işi oluşmaz. Yetki iptalinde veya akış kapandığında çıktı yayımlanmaz.
+- Paylaşılan ve atanmış PostgreSQL hedeflerinin ikisinde de üretim, tekrar ve sonradan kaldırılan yetki sınamaları geçti. Bütünleşik yerel doğrulamada 2.900 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

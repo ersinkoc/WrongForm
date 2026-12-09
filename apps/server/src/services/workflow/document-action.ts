@@ -14,7 +14,7 @@ const cannotRender = new Set(['auth.forbidden', 'submissions.not_found', 'tenant
 
 export function createWorkflowDocumentAction(database: DatabasePools,
   kernel: Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>, storageAvailable: boolean) {
-  return async ({ tx, signal, work, token, step, response }: InvokeWorkflowStep, input: DocumentInput): Promise<boolean> => {
+  return async ({ tx, authority = tx, signal, work, token, step, response }: InvokeWorkflowStep, input: DocumentInput): Promise<boolean> => {
     const { tenantId, runId } = work
     const [existing] = await tx.query(`
       SELECT status FROM core.document_render_jobs WHERE tenant_id = $1 AND workflow_run_id = $2 AND workflow_token_id = $3
@@ -36,12 +36,12 @@ export function createWorkflowDocumentAction(database: DatabasePools,
     const actor = { kind: publisher.startsWith('usr_') ? 'user' : 'apiKey', id: publisher } as const
     const origin = { tenantId, actor, locale: response.schema.settings.defaultLocale, now: new Date(token.enteredAt), requestId: work.runId }
     try {
-      const permitted = await requireDocumentJobScope(database, tx, origin)
-      const source = await requireDocumentSource(tx, permitted, response.id, true)
+      const permitted = await requireDocumentJobScope(database, authority, origin)
+      const source = await requireDocumentSource(tx, permitted, response.id, true, authority)
       const preferred = input.templateId ?? source.defaultTemplateId
-      const renderer = () => resolveDocumentProvider(tx, kernel, tenantId)
+      const renderer = () => resolveDocumentProvider(authority, kernel, tenantId)
       if (!preferred && !await renderer()) return false
-      const template = await chooseDocumentTemplate(tx, kernel, tenantId, source.formId, preferred, source.formLocale)
+      const template = await chooseDocumentTemplate(tx, kernel, tenantId, source.formId, preferred, source.formLocale, authority)
       if (preferred && template.kind !== 'overlay' && !await renderer()) return false
       signal.throwIfAborted()
       await enqueueDocumentRender(tx, { ...source, submissionId: response.id,

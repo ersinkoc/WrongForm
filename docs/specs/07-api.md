@@ -837,6 +837,8 @@ Atanmış kuruluşun belge listesi, ayrıntısı, arşiv önizlemesi ve imzalı 
 
 Atanmış kuruluşun üretim ve yeniden üretim uçları işi ve idempotency kaydını güncel hedefte açar. İsteyen, durumunu aynı hedeften okur. Etkin sağlayıcı, çalışma alanı, izin ve kuruluş PDF/A ayarı birincilde doğrulanır. Belge listesi bu üretim olanağını bildirir. Bkz. [ADR 1065](../adr/1065-request-pdfs-on-assigned-databases.md).
 
+Atanmış iş akışının PDF adımı belgeyi aynı hedefte kuyruğa alır. Yayımlayan hesabın izinleri ve etkin sağlayıcı birincilde kontrol edilir. Adım, iş sonucunu hedefte okur ve tekrarında aynı belge işine döner. Bkz. [ADR 1067](../adr/1067-queue-assigned-workflow-pdfs.md).
+
 Atanmış katılımcı oturumunun alındı PDF durumu ve özel indirmesi güncel veri hedefini kullanır. Hedefte aynı oturum özeti, süresi, yanıt kapsamı ve iptal edilmemiş dosya kaydı aranır. Birincil kuruluş ve çalışma alanı etkin olmalıdır. Bkz. [ADR 1059](../adr/1059-read-assigned-receipt-pdfs.md).
 
 Atanmış formun katılımcı yanıtı, yayımlanmış alındı PDF seçeneği etkinse işi ve olayı yanıtla aynı veritabanı işleminde açar. Sağlayıcı ve kuruluşun PDF/A ayarı birincilden çözülür. Aynı gönderimin tekrarı mevcut alındı işini kullanır. Bkz. [ADR 1066](../adr/1066-queue-assigned-respondent-receipt-pdfs.md).
