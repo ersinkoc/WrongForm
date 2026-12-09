@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createTenantWorkspaceRoutes } from '@wrongform/server'
 import { createFormCommentRoutes } from '@wrongform/server'
-import { createBlockRoutes } from '@wrongform/server'
+import { createBlockRoutes, createBuilderAiRoutes } from '@wrongform/server'
 import { createTemplateRoutes, seedSystemTemplates } from '@wrongform/server'
 import { createDatasetRoutes, createDatasetRowRoutes } from '@wrongform/server'
 import { createSavedViewRoutes, createSubmissionAssigneesRoute, createSubmissionNoteMentionsRoute, startConfiguredServer } from '@wrongform/server'
@@ -387,7 +387,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
   }
   await source.query("INSERT INTO core.users (id,email,name) VALUES ($1,'routed-form-reader@example.test','Route reader')", [actor])
   await source.query(`INSERT INTO core.roles (id,tenant_id,key,name,permissions) VALUES
-    ($2,$1,'route-reader','Route reader',ARRAY['forms:read','forms:edit','forms:publish','forms:create','submissions:read']),
+    ($2,$1,'route-reader','Route reader',ARRAY['forms:read','forms:edit','forms:publish','forms:create','submissions:read','ai:use']),
     ($4,$3,'route-reader','Route reader',ARRAY['forms:read','forms:edit','submissions:read'])`, [tenant, role, shared, sharedRole])
   await source.query(`INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES
     ($2,$1,$3,$4,'active'),($6,$5,$3,$7,'active')`, [tenant, newId('mem'), actor, role, shared, newId('mem'), sharedRole])
@@ -502,6 +502,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       expect(response.values).not.toHaveProperty('request')
       return { complete: { outcome: 'approved' } }
     }
+    let moveDuringBuilderChat = false
     const application = (contentReader: typeof reader, domainTenant?: string) => createHttpApp({
       version: '1.0.0', rateLimiter, readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
       adminSpa: { ...adminSpa, async canRunTenantScripts(request) {
@@ -510,7 +511,11 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       } },
       security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }),
         ...(domainTenant && { customDomains: async (request: Request) => ({ request, customDomain: { origin: fileOrigin, tenantId: domainTenant } }) }) },
-      routes: [createWorkflowTrackingRoute(primary, contentReader), createWorkflowTaskListRoute(kernel, contentReader), createSubmissionNotificationsRoute(kernel, contentReader), ...createResponseWorkflowRoutes(kernel, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
+      routes: [...createBuilderAiRoutes(kernel, { async *chat() {
+        if (moveDuringBuilderChat) await source.query("UPDATE core.tenants SET db_target = 'dedicated:moved' WHERE id = $1", [tenant])
+        yield { type: 'text', delta: 'An answer for the assigned form.' }
+        yield { type: 'done' }
+      } }, contentReader), createWorkflowTrackingRoute(primary, contentReader), createWorkflowTaskListRoute(kernel, contentReader), createSubmissionNotificationsRoute(kernel, contentReader), ...createResponseWorkflowRoutes(kernel, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
         ...createTenantWorkspaceRoutes({ kernel, content: contentReader }),
         ...createBlockRoutes(kernel, contentReader),
         ...createFormCommentRoutes(kernel, contentReader),
@@ -587,6 +592,49 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect((await changeTitle(path, 'Unavailable target', sourceTag)).status).toBe(503)
     await target.query("UPDATE core.tenants SET status = 'active' WHERE id = $1", [tenant])
     expect(await (await get(path)).json()).toMatchObject({ title: 'Routing fixture dedicated' })
+    const chatPath = path + '/ai/chat'
+    const chatCsrf = cookie.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+    const createConversation = () => app.fetch(new Request('https://wrongform.example.test' + chatPath + '/threads', {
+      method: 'POST', headers: { cookie, 'X-WF-CSRF': chatCsrf },
+    }))
+    const opened = await createConversation()
+    expect(opened.status, await opened.clone().text()).toBe(200)
+    const chatThread = v.object({ id: v.string() }).parse(await opened.json())
+    expect(await (await createConversation()).json()).toMatchObject(chatThread)
+    const transcripts = (database: DatabasePool) => database.query(`SELECT messages FROM core.ai_threads
+      WHERE tenant_id = $1 AND user_id = $2 AND subject_id = $3 AND id = $4`, [tenant, actor, form, chatThread.id])
+    expect(await transcripts(target)).toEqual([{ messages: [] }])
+    expect(await transcripts(source)).toEqual([])
+    expect(await target.query('SELECT id FROM core.users WHERE id = $1', [actor])).toEqual([])
+    expect((await get(chatPath + '?thread=' + chatThread.id, sharedCookie)).status).toBe(403)
+    const conversation = chatPath + '?thread=' + chatThread.id
+    const chatReply = async (prompt: string) => {
+      const current = await get(conversation)
+      const etag = current.headers.get('etag') ?? expect.unreachable('Expected the conversation revision')
+      return app.fetch(new Request('https://wrongform.example.test' + conversation, {
+        method: 'POST', headers: { cookie, 'X-WF-CSRF': chatCsrf, 'If-Match': etag, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: prompt }),
+      }))
+    }
+    const prompt = 'What does this form collect?'
+    const transcript = [{ role: 'user', content: prompt }, { role: 'assistant', content: 'An answer for the assigned form.' }]
+    expect(await (await chatReply(prompt)).text()).toContain('event: done')
+    expect(await (await get(conversation)).json()).toEqual({ messages: transcript })
+    moveDuringBuilderChat = true
+    try {
+      expect(await (await chatReply('Answer after a move.')).text()).toContain('conflict.stale')
+    } finally {
+      moveDuringBuilderChat = false
+      await source.query("UPDATE core.tenants SET db_target = 'dedicated:tenant-a' WHERE id = $1", [tenant])
+    }
+    expect(await transcripts(target)).toEqual([{ messages: transcript }])
+    expect(await transcripts(source)).toEqual([])
+    await withDedicatedDatabaseTarget(primary, 'tenant-a', targets, postgresDriver, async (_installation, assigned) => {
+      await expect(assigned.withTenant(tenant, tx => tx.query(`INSERT INTO core.ai_threads
+        (id,tenant_id,user_id,subject_id,subject_type,feature) VALUES ($1,$2,$3,$4,'form','builder.chat')`,
+      [newId('ath'), tenant, actor, form]))).rejects.toMatchObject({ code: '23503' })
+    })
+
     const [retainedView, assignedView] = [newId('svw'), newId('svw')]
     for (const [pool, id, name] of [[source, retainedView, 'Retained view'], [target, assignedView, 'Assigned view']] as const) {
       await pool.query(`INSERT INTO core.saved_views (id,tenant_id,form_id,name,query)

@@ -12,6 +12,7 @@ export interface TenantContentReader {
 export interface TenantContentRouter extends TenantContentReader {
   write<Value>(tenantId: string, authority: SqlExecutor, run: (sql: SqlExecutor) => Promise<Value>): Promise<Value>
   referenceFileKey(tenantId: string, authority: SqlExecutor, version: number): Promise<void>
+  writeBuilderThread<Value>(tenantId: string, authority: SqlExecutor, userId: string, run: (sql: SqlExecutor) => Promise<Value>): Promise<Value>
 }
 
 function unavailable(cause?: unknown): WfError {
@@ -73,6 +74,35 @@ export function createTenantContentReader(primary: DatabasePools, targets: Wrong
   return {
     read: (tenantId, authority, run) => access('read', tenantId, authority, run),
     write: (tenantId, authority, run) => access('write', tenantId, authority, run),
+    async writeBuilderThread(tenantId, authority, userId, run) {
+      if (closed) throw unavailable()
+      const [tenant] = await authority.query(`SELECT t.db_target FROM core.tenants t
+        JOIN core.tenant_member_directory member ON member.tenant_id = t.id
+        WHERE t.id = $1 AND t.status = 'active' AND member.user_id = $2 AND member.status = 'active' AND member.user_active
+        FOR SHARE OF t`, [tenantIdSchema.parse(tenantId), userId])
+      if (!tenant) throw new WfError('auth.forbidden', 'An active organization membership is required')
+      if (tenant.db_target === 'shared') return run(authority)
+      if (typeof tenant.db_target !== 'string' || !tenant.db_target.startsWith(dedicatedPrefix)) throw unavailable()
+      const reference = tenant.db_target.slice(dedicatedPrefix.length)
+      let running = false
+      try {
+        const dedicated = await pool(reference)
+        return await dedicated.withPlatform('tenancy', async sql => {
+          await requireDedicatedDatabaseOwnerTable(sql)
+          await requireDedicatedDatabaseOwner(sql, tenantId, reference, { lock: true })
+          const [active] = await sql.query("SELECT id FROM core.tenants WHERE id = $1 AND status = 'active' FOR SHARE", [tenantId])
+          if (!active) throw unavailable()
+          await sql.query(`INSERT INTO core.tenant_user_references (tenant_id, user_id)
+            VALUES ($1, $2) ON CONFLICT DO NOTHING`, [tenantId, userId])
+          await sql.query("SELECT set_config('app.assigned_builder_owner', $1, true)", [tenantId + ':' + userId])
+          running = true
+          return run(sql)
+        })
+      } catch (error) {
+        if (running || error instanceof WfError && error.code === 'db.tenant_target_unavailable') throw error
+        throw unavailable(error)
+      }
+    },
     async referenceFileKey(tenantId, authority, version) {
       if (closed) throw unavailable()
       const [key] = await authority.query(`SELECT t.db_target FROM core.tenants t

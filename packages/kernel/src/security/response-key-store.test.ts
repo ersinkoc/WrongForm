@@ -98,3 +98,22 @@ test('returns a safe unavailable status for encryption errors and propagates oth
   const broken = new TenantResponseKeyStore({ wrap: () => wrapped, unwrap() { throw unexpected } })
   await expect(broken.checkCurrent({ query }, tenantId)).rejects.toBe(unexpected)
 })
+
+test('initializes the first key through the tenant lock and clears key bytes on either result', async () => {
+  const decoded = new Uint8Array(32).fill(84)
+  let newKey: Uint8Array | undefined
+  const store = new TenantResponseKeyStore({
+    wrap(_address, key) { newKey = key; return wrapped },
+    unwrap: () => decoded,
+  })
+  const query = vi.fn<SqlExecutor['query']>().mockResolvedValueOnce([]).mockResolvedValueOnce([])
+    .mockResolvedValueOnce([{ latest: 0 }]).mockResolvedValueOnce([])
+    .mockResolvedValueOnce([]).mockResolvedValueOnce([row])
+  await expect(store.initialize({ query }, tenantId)).resolves.toEqual({ version: 1, created: true })
+  expect(Array.from(newKey ?? [])).toEqual(Array.from(new Uint8Array(32)))
+  await expect(store.initialize({ query }, tenantId)).resolves.toEqual({ version: 1, created: false })
+  expect(decoded).toEqual(new Uint8Array(32))
+  expect(query.mock.calls[0]?.[0]).toContain('pg_advisory_xact_lock')
+  expect(query.mock.calls[4]?.[0]).toContain('pg_advisory_xact_lock')
+  expect(query.mock.calls.filter(([statement]) => statement.includes('INSERT INTO core.encryption_keys'))).toHaveLength(1)
+})

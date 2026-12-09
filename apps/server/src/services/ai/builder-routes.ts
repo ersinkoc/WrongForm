@@ -3,7 +3,7 @@ import { builderChatThreadIdSchema, builderChatThreadPageSchema, builderChatThre
 import { catalogProperties, collectTranslationSources } from '@wrongform/builder-core/ai'
 import { aiFormReview, aiFormReviewRequest, aiRuleProposal, aiRuleRequest, aiTemplateProposal, aiTemplateRequest, aiTranslationGlossarySchema, aiTranslationProposal, aiTranslationRequest, can, localeSchema,
   maxAiTranslationRows, maxAiTranslationSources, nodeTypeSchema, WfError } from '@wrongform/kernel'
-import type { AiTranslationProposal, SqlExecutor, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
+import type { AiTranslationProposal, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { workspaceIdSchema } from '../../api/schemas/tenant-workspaces.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -122,17 +122,36 @@ function aiResponse(request: Request, loop: Loop, scope: { tenantId: string; req
   }), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' } })
 }
 
-export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway, content?: Pick<TenantContentReader, 'read'>): readonly HttpRoute[] {
+export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway,
+  content?: Pick<TenantContentRouter, 'read'> & Partial<Pick<TenantContentRouter, 'writeBuilderThread'>>): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
-  const withDraft = <Result>(run: (tx: SqlExecutor, scope: FormScope, authority: SqlExecutor, placement: string) => Promise<Result>,
+  const withPlacement = <Result>(run: (authority: SqlExecutor, scope: FormScope, placement: string) => Promise<Result>,
     expected?: string) => withScope(async (authority, scope) => {
     const [tenant] = await authority.query('SELECT db_target FROM core.tenants WHERE id = $1 FOR SHARE', [scope.tenantId])
     const placement = v.string().parse(tenant?.db_target)
     if (expected !== undefined && placement !== expected) throw new WfError('conflict.stale', 'The organization’s database assignment has changed')
-    return content
-      ? content.read(scope.tenantId, authority, tx => run(tx, scope, authority, placement))
-      : run(authority, scope, authority, placement)
+    return run(authority, scope, placement)
   })
+  const withDraft = <Result>(run: (tx: SqlExecutor, scope: FormScope, authority: SqlExecutor, placement: string) => Promise<Result>,
+    expected?: string) => withPlacement((authority, scope, placement) => {
+    if (placement === 'shared') return run(authority, scope, authority, placement)
+    if (!content) throw new WfError('db.tenant_target_unavailable', 'The organization’s database is temporarily unavailable')
+    return content.read(scope.tenantId, authority, tx => run(tx, scope, authority, placement))
+  }, expected)
+  const writeThread = <Result>(formId: string, run: (tx: SqlExecutor, scope: FormScope, authority: SqlExecutor) => Promise<Result>,
+    expected?: string) =>
+    withPlacement((authority, scope, placement) => {
+      if (placement === 'shared') return run(authority, scope, authority)
+      const writer = content?.writeBuilderThread
+      if (!writer) throw new WfError('db.tenant_target_unavailable', 'The organization’s database is temporarily unavailable')
+      const [, userId] = builderThreadOwner(scope, formId)
+      return writer(scope.tenantId, authority, userId, tx => run(tx, scope, authority))
+    }, expected)
+  const requireConversationForm = async (tx: SqlExecutor, scope: FormScope, authority: SqlExecutor, formId: string) => {
+    requireAi(scope)
+    const { workspaceId } = await loadForm(tx, scope, formId, 'forms:read')
+    if (authority !== tx) await requireFormWorkspace(authority, scope, 'forms:read', workspaceId)
+  }
   const checkDraft = (formId: string, { draft, placement }: { draft: Awaited<ReturnType<typeof readAiDraft>>; placement: string },
     permission: DraftPermission = 'forms:edit') => withDraft(async (tx, scope, authority) => {
     const latest = await readAiDraft(tx, scope, formId, draft.rev, authority, permission)
@@ -305,10 +324,9 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway,
       async handler({ request, params }) {
         const formId = formIdSchema.parse(params.id)
         const selected = new URL(request.url).searchParams.get('thread') ?? undefined
-        return withScope(async (tx, scope) => {
-          requireAi(scope)
+        return withDraft(async (tx, scope, authority) => {
           const owner = builderThreadOwner(scope, formId)
-          await loadForm(tx, scope, formId, 'forms:read')
+          await requireConversationForm(tx, scope, authority, formId)
           const thread = await readBuilderThread(tx, owner, selected)
           return jsonResponse({ messages: thread?.messages ?? [] }, 200, { ...noStore, ETag: builderThreadTag(owner, thread) })
         })
@@ -320,9 +338,8 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway,
       async handler({ request, params }) {
         const formId = formIdSchema.parse(params.id)
         const { after, limit } = pagination(request, threads, builderChatThreadIdSchema)
-        const result = await withScope(async (tx, scope) => {
-          requireAi(scope)
-          await loadForm(tx, scope, formId, 'forms:read')
+        const result = await withDraft(async (tx, scope, authority) => {
+          await requireConversationForm(tx, scope, authority, formId)
           return listBuilderThreads(tx, builderThreadOwner(scope, formId), threads, after, limit)
         })
         return jsonResponse(result, 200, noStore)
@@ -333,9 +350,8 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway,
       responses: { 200: { description: 'The current empty conversation', schema: builderChatThreadSchema } },
       async handler({ params }) {
         const formId = formIdSchema.parse(params.id)
-        const result = await withScope(async (tx, scope) => {
-          requireAi(scope)
-          await loadForm(tx, scope, formId, 'forms:read')
+        const result = await writeThread(formId, async (tx, scope, authority) => {
+          await requireConversationForm(tx, scope, authority, formId)
           return startBuilderThread(tx, builderThreadOwner(scope, formId))
         })
         return jsonResponse(result, 200, noStore)
@@ -350,7 +366,7 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway,
       if (selected && !persistent) throw new WfError('validation.failed', 'A saved conversation revision is required')
       const formId = formIdSchema.parse(params.id)
       const context = kernel.requests.require()
-      const prepare = async (tx: SqlExecutor, scope: FormScope, authority = tx, placement?: string) => {
+      const prepare = async (tx: SqlExecutor, scope: FormScope, authority: SqlExecutor, placement: string) => {
         const draft = await readAiDraft(tx, scope, formId, undefined, authority, 'forms:read')
         let contextHistory: BuilderAiInput['history'] = history
         if (persistent) {
@@ -363,19 +379,18 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway,
         const enabled = await kernel.enabledTenantPlugins(scope.tenantId, authority)
         return { scope, draft, enabled, contextHistory, placement, toolFormId: can(scope.permissions, 'forms:edit', { workspaceId: draft.workspaceId }) ? formId : undefined }
       }
-      const prepared = persistent ? await withScope(prepare) : await withDraft(prepare)
-      const { placement } = prepared
-      const check = placement === undefined ? undefined : () => kernel.requests.run(context,
-        () => checkDraft(formId, { draft: prepared.draft, placement }, 'forms:read'))
-      const save: SaveChatReply | undefined = persistent ? (answer, signal) => kernel.requests.run(context, () => withScope(async (tx, scope) => {
+      const prepared = await withDraft(prepare)
+      const { placement, draft } = prepared
+      const check = () => kernel.requests.run(context, () => checkDraft(formId, { draft, placement }, 'forms:read'))
+      const save: SaveChatReply | undefined = persistent ? (answer, signal) => kernel.requests.run(context, () => writeThread(formId, async (tx, scope, authority) => {
         signal.throwIfAborted()
-        requireAi(scope)
-        await loadForm(tx, scope, formId, 'forms:read')
+        const current = await readAiDraft(tx, scope, formId, draft.rev, authority, 'forms:read')
+        if (current.workspaceId !== draft.workspaceId) throw new WfError('conflict.stale', 'The form workspace has changed')
         await appendBuilderThread(tx, builderThreadOwner(scope, formId), request, message, answer, signal, selected)
-      })) : undefined
+      }, placement)) : undefined
       return aiResponse(request, loop, prepared.scope, { feature: 'builder.chat', instruction: message, locale: prepared.scope.locale,
         draft: prepared.draft, enabled: prepared.enabled, ...(prepared.contextHistory && { history: prepared.contextHistory }),
-        ...(prepared.toolFormId && { toolFormId: prepared.toolFormId }) }, { ...(save && { save }), ...(check && { check }) })
+        ...(prepared.toolFormId && { toolFormId: prepared.toolFormId }) }, { ...(save && { save }), check })
     }),
   ]
 }

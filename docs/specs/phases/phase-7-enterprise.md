@@ -2728,6 +2728,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Yalnız çevrimdışı komut hazırlanmış ve doğrulanmış tek hedefi etkinleştirir. Uyumsuz içerik veya hedef sahipliği yönlendirmeyi değiştirmez. Hedef etkinleşmeden birincil kayıt güncellenmez. Tekrar kullanımdaki hedefe dokunmadan sonucunu verir ve ek denetim kaydı oluşturmaz.
 - Çevrimdışı PostgreSQL provası ve genel doğrulamada 2.902 test geçti.
 
+### P7-T13dw — Düzenleyici sohbetini atanmış formda sakla
+- [x] Durum
+- Bağımlılık: P7-T13u, P7-T13dl, P5-T06b
+- Referans: §2.7, `07 §4.8`, ADR 0598, ADR 0991 ve ADR 1100
+- Dosyalar: çekirdek atanmış alıcı yazımı, sohbet rotası ve PostgreSQL sınamaları
+- Kabul kriterleri: Yalnız etkin üye kendi form sohbetini güncel hedefte okuyup kaydedebilir. Hesap birincilde kalır ve eklenti/uygulama rolü bir hedef başvurusunu hesap olarak kullanamaz. ETag ve taslak ya da atama değişikliği eski cevabın yazılmasını engeller.
+- Ortak ve fiziksel PostgreSQL doğrulaması ile birleşik genel doğrulamada 2.913 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

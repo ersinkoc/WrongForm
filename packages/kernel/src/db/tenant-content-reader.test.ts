@@ -134,3 +134,49 @@ test.each([{ owner: other, status: 'active' }, { owner: tenant, status: 'suspend
     await router.close()
   },
 )
+
+test('writes a builder conversation through the verified platform connection for the current member', async () => {
+  const { database, platform, sql } = fixture()
+  const router = createTenantContentReader(database, undefined, driver)
+  const user = 'usr_00000000000000000000000000'
+  const primary = { query: vi.fn<SqlExecutor['query']>(async () => [{ db_target: 'dedicated:tenant-a' }]) }
+  const save = vi.fn(async (tx: SqlExecutor) => tx === platform)
+  await expect(router.writeBuilderThread(tenant, primary, user, save)).resolves.toBe(true)
+  expect(primary.query).toHaveBeenCalledWith(expect.stringContaining("member.status = 'active' AND member.user_active"), [tenant, user])
+  expect(platform.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO core.tenant_user_references'), [tenant, user])
+  expect(platform.query).toHaveBeenCalledWith(expect.stringContaining('app.assigned_builder_owner'), [tenant + ':' + user])
+  expect(sql.query).not.toHaveBeenCalled()
+  const error = new Error('Rejected conversation edit')
+  await expect(router.writeBuilderThread(tenant, primary, user, async () => { throw error })).rejects.toBe(error)
+  const shared = authority('shared')
+  await expect(router.writeBuilderThread(tenant, shared, user, async tx => tx === shared)).resolves.toBe(true)
+  await expect(router.writeBuilderThread(tenant, { query: async () => [] }, user, save)).rejects.toMatchObject({ code: 'auth.forbidden' })
+  await expect(router.writeBuilderThread(tenant, authority('unknown'), user, save)).rejects.toMatchObject({ code: 'db.tenant_target_unavailable' })
+  await router.close()
+  await expect(router.writeBuilderThread(tenant, primary, user, save)).rejects.toMatchObject({ code: 'db.tenant_target_unavailable' })
+})
+
+test.each([{ owner: other, status: 'active' }, { owner: tenant, status: 'suspended' }])(
+  'refuses a builder conversation write on another owner or suspended target', async ({ owner, status }) => {
+    const { database, platform } = fixture(owner, status)
+    const router = createTenantContentReader(database, undefined, driver)
+    const save = vi.fn()
+    await expect(router.writeBuilderThread(tenant, authority('dedicated:tenant-a'), 'usr_00000000000000000000000000', save))
+      .rejects.toMatchObject({ code: 'db.tenant_target_unavailable' })
+    expect(platform.query).not.toHaveBeenCalledWith(expect.stringContaining('INSERT INTO core.tenant_user_references'), expect.anything())
+    expect(save).not.toHaveBeenCalled()
+    await router.close()
+  },
+)
+
+test('closes the newly opened runtime pool if releasing the installation connection fails', async () => {
+  const { database, close, closeInstaller } = fixture()
+  closeInstaller.mockRejectedValueOnce(new Error('Installation connection teardown failed'))
+  const router = createTenantContentReader(database, undefined, driver)
+  const read = vi.fn()
+  await expect(router.read(tenant, authority('dedicated:tenant-a'), read)).rejects.toMatchObject({ code: 'db.tenant_target_unavailable' })
+  expect(close).toHaveBeenCalledOnce()
+  expect(read).not.toHaveBeenCalled()
+  await router.close()
+  expect(close).toHaveBeenCalledOnce()
+})

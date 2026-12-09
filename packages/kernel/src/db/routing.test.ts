@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { newId } from '../ids.js'
 import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor } from './pools.js'
-import { copyTenantArchives, copyTenantCreationRequests, copyTenantDigitization, copyTenantPluginStorage, copyTenantRecipientState, inspectTenantDatabaseTarget, preflightTenantDatabaseMove, reserveTenantDatabaseTarget, verifyTenantDatabaseCopy } from './routing.js'
+import { activateTenantDatabaseTarget, copyTenantArchives, copyTenantCreationRequests, copyTenantDigitization, copyTenantPluginStorage, copyTenantRecipientState, inspectTenantDatabaseTarget, preflightTenantDatabaseMove, reserveTenantDatabaseTarget, verifyTenantDatabaseCopy } from './routing.js'
 
 const tenantId = newId('tnt')
 
@@ -19,6 +19,7 @@ const pluginMigration = { owner: 'antiabuse', name: 'kernel:kv-v1', checksum: 'b
 
 function fixture(row: { db_target: unknown } | null = { db_target: 'dedicated:tenant-a' }, prepared = false,
   ledgers = { primary: [coreMigration, pluginMigration], dedicated: [pluginMigration, coreMigration] }, pluginStorage = false) {
+  let targetStatus: string | undefined
   let locked: string | undefined
   let owner: { tenant_id: unknown; target_ref: unknown } | undefined
   const statements: { database: string; statement: string }[] = []
@@ -26,6 +27,9 @@ function fixture(row: { db_target: unknown } | null = { db_target: 'dedicated:te
     return { async query(statement, parameters) {
       statements.push({ database, statement })
       if (statement.includes('SELECT db_target')) return row ? [row] : []
+      if (statement.includes('SELECT t.status FROM core.tenants')) return targetStatus ? [{ status: targetStatus }] : []
+      if (statement.includes("UPDATE core.tenants SET status = 'active'")) targetStatus = 'active'
+      if (statement.includes('UPDATE core.tenants SET db_target') && row) row.db_target = parameters?.[1]
       if (statement.includes('to_regclass')) return [{ present: prepared }]
       if (statement.includes('INSERT INTO core.dedicated_database_owner')) {
         owner ??= { tenant_id: parameters?.[0], target_ref: parameters?.[1] }
@@ -67,7 +71,7 @@ function fixture(row: { db_target: unknown } | null = { db_target: 'dedicated:te
     }
     return pool
   })
-  return { primary, driver, closed, statements }
+  return { primary, driver, closed, statements, setTargetStatus: (value: string) => { targetStatus = value } }
 }
 
 test('validates the tenant and its stored target before opening any dedicated pools', async () => {
@@ -238,4 +242,49 @@ test('verifies a reserved copy using read-only snapshots and reports no row cont
     { database: 'dedicated', statement: 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY' },
   ])
   expect(statements.some(({ statement }) => /^(?:INSERT|UPDATE|DELETE)/u.test(statement))).toBe(false)
+})
+
+test('activates the staged target before assigning the tenant and safely replays an active assignment', async () => {
+  const targets = { 'tenant-a': connection('dedicated') }
+  const metadata = { db_target: 'shared' }
+  const { primary, driver, statements, setTargetStatus } = fixture(metadata, true)
+  await reserveTenantDatabaseTarget(primary, tenantId, 'tenant-a', targets, driver)
+  setTargetStatus('suspended')
+  const activate = () => activateTenantDatabaseTarget(primary, tenantId, 'tenant-a', targets, driver)
+  await expect(activate()).resolves.toEqual({ tenantId, reference: 'tenant-a', changed: true })
+  await expect(activate()).resolves.toEqual({ tenantId, reference: 'tenant-a', changed: false })
+  expect(statements.filter(({ statement }) => statement.includes('UPDATE core.tenants SET') ||
+    statement.includes('core.write_audit_record')).map(({ database }) => database)).toEqual(['dedicated', 'primary', 'primary'])
+  setTargetStatus('suspended')
+  await expect(activate()).rejects.toMatchObject({ code: 'db.tenant_target_unavailable' })
+})
+
+test('keeps canonical placement when the activation target does not match the reserved staged data', async () => {
+  const targets = { 'tenant-a': connection('dedicated') }
+  const metadata = { db_target: 'shared' }
+  const { primary, driver, setTargetStatus, statements } = fixture(metadata, true)
+  await reserveTenantDatabaseTarget(primary, tenantId, 'tenant-a', targets, driver)
+  setTargetStatus('archived')
+  await expect(activateTenantDatabaseTarget(primary, tenantId, 'tenant-a', targets, driver))
+    .rejects.toMatchObject({ code: 'db.tenant_move_target_data_conflict' })
+  expect(metadata.db_target).toBe('shared')
+  expect(statements.some(({ statement }) => statement.includes('core.write_audit_record'))).toBe(false)
+})
+
+test('rejects invalid activation requests and canonical sources before changing either database', async () => {
+  const targets = { 'tenant-a': connection('dedicated') }
+  const missing = fixture(null, true)
+  await expect(activateTenantDatabaseTarget(missing.primary, '', 'tenant-a', targets, missing.driver))
+    .rejects.toMatchObject({ code: 'validation.tenant_id' })
+  expect(missing.driver).not.toHaveBeenCalled()
+  await expect(activateTenantDatabaseTarget(missing.primary, tenantId, 'tenant-a', targets, missing.driver))
+    .rejects.toMatchObject({ code: 'tenant.not_found' })
+  const elsewhere = fixture({ db_target: 'dedicated:elsewhere' }, true)
+  await expect(activateTenantDatabaseTarget(elsewhere.primary, tenantId, 'tenant-a', targets, elsewhere.driver))
+    .rejects.toMatchObject({ code: 'db.tenant_target_conflict' })
+  const mismatched = { ...elsewhere.primary, withTenant: async <Result>(_id: string, run: (sql: SqlExecutor) => Promise<Result>) =>
+    run({ query: async () => [{ matches: false }] }) }
+  await expect(activateTenantDatabaseTarget(mismatched, tenantId, 'tenant-a', targets, elsewhere.driver))
+    .rejects.toMatchObject({ code: 'db.database_mismatch' })
+  expect([...missing.statements, ...elsewhere.statements].some(({ statement }) => statement.includes('UPDATE core.tenants SET'))).toBe(false)
 })
