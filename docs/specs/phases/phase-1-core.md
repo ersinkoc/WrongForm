@@ -147,7 +147,7 @@ EnvGuard metin, tam sayı, boolean ve JSON girdilerini okur. Eşleşmeyen ortam 
 - **Şifre:** scrypt (`02-conventions.md §11`). Giriş denemesi limitleri e-posta başına 10/15 dk ve IP başına 50/15 dk. IP güvenilir istek bağlamından okunur. Geçersiz kimlik hatası her durumda `auth.invalid_credentials` olur.
 - **Magic link:** 32 bayt token, 15 dk geçerli, tek kullanımlık; e-posta `notify-smtp` ile.
 - Magic link isteği hesap sorgulamadan kuyruğa alınır. Token işçi belleğinde üretilir, veritabanında yalnız özeti saklanır. GET onay formunu açar. Kullanıcı formu gönderdiğinde token ile oturum aynı transaction'da işlenir.
-- **TOTP:** RFC 6238, 30 sn, 6 hane, ±1 pencere; kurtarma kodları 10 adet, hash'li saklanır (`auth_identities.data`).
+- **TOTP:** RFC 6238, 30 sn, 6 hane, yalnız PostgreSQL saatinin güncel adımı (ADR 1131); kurtarma kodları 10 adet, hash'li saklanır (`auth_identities.data`).
 - İlk TOTP kaydı oturum ve CSRF ile başlatılır. İlk kod doğrulaması faktörü etkinleştirir, diğer oturumları iptal eder ve mevcut oturum token'ını yeniler. Giriş doğrulamasında TOTP sayacı veya kurtarma kodu, oturum rotasyonuyla aynı transaction'da tüketilir.
 - **Oturum:** `wf_session` cookie (HttpOnly, Secure, SameSite=Lax), sunucu tarafında `sessions` tablosu, kayan hareketsizlik süresi (varsayılan 12 sa) ve ilk açılıştan itibaren 168 saatlik üst sınır. MFA zorunluysa `mfa_verified_at` olmadan sadece `/auth/mfa/*` ve `/auth/logout` uçları açık.
 - Oturum deposu süre kontrolünü satır kilidini aldıktan sonra Postgres saatiyle yapar. Yeni oturum tenant seçilmeden oluşturulur. Etkin TOTP kaydı veya platform MFA kuralı uygulanıyorsa doğrulama bekleyen oturumun süresi ilk oluşturulduğu değerde kalır. Genel HTTP kimliği yalnız doğrulaması tamamlanmış oturumdan üretilir.

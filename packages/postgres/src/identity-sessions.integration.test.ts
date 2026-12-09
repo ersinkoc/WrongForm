@@ -3,7 +3,7 @@ import { createIdentitySessions, createIdentityTotp, createPasskeyChallenges, ne
 import type { DatabasePool, PermissionSet } from '@wrongform/kernel'
 import { createHttpApp, createSessionManagementRoutes, sessionCookies } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
-import { authenticatorCode, identityDatabase } from './identity-test-fixture.js'
+import { authenticatorCode, freshAuthenticatorCounter, identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const databaseTests = process.env.WRONGFORM_DATABASE_TESTS === '1'
@@ -98,7 +98,7 @@ test.runIf(databaseTests)('caps active sessions and second-factor rotation at se
     const totpPending = await sessions.issue(adminId, { mfaSatisfied: false, method: 'password' })
     const totpDeadline = await ageSession(totpPending.id, 167)
     const setup = await totp.setup(totpPending)
-    const confirmed = await totp.confirm(totpPending, authenticatorCode(setup.secret, Math.floor(Date.now() / 30_000)))
+    const confirmed = await totp.confirm(totpPending, authenticatorCode(setup.secret, await freshAuthenticatorCounter()))
     expect(await pool.query('SELECT expires_at FROM core.sessions WHERE id = $1', [totpPending.id]))
       .toEqual([{ expires_at: totpDeadline }])
     expect(await sessions.verify(confirmed.token)).toMatchObject({ expiresAt: totpDeadline, mfaMethod: 'totp' })
@@ -366,7 +366,7 @@ test.runIf(databaseTests).each(['oidc', 'saml'] as const)('limits a %s session t
     await expect(sessions.switchTenant(local, second)).resolves.toBeUndefined()
     await pool.query("UPDATE core.tenants SET status = 'active' WHERE id = $1", [first])
     const setup = await totp.setup(local)
-    const enrolled = await totp.confirm(local, authenticatorCode(setup.secret, Math.floor(Date.now() / 30_000)))
+    const enrolled = await totp.confirm(local, authenticatorCode(setup.secret, await freshAuthenticatorCounter()))
     const code = enrolled.recoveryCodes[0] ?? expect.unreachable('Expected a recovery code')
     const pending = await issue(first, '2')
     expect(pending).toMatchObject({ tenantId: first, primaryMethod: method, mfaPending: true })

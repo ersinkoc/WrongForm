@@ -9,14 +9,19 @@ test.each([[59, '287082'], [1_111_111_109, '081804'], [1_111_111_111, '050471'],
   },
 )
 
-test('only accepts the current step or one adjacent step newer than the recorded counter', () => {
-  const time = 59_000
-  expect(matchTotpCounter(seed, '287082', time, 0)).toBe(1)
-  expect(matchTotpCounter(seed, '287082', time, 1)).toBeUndefined()
-  expect(matchTotpCounter(seed, totpCode(seed, 0), time, -1)).toBe(0)
-  expect(matchTotpCounter(seed, totpCode(seed, 2), time, -1)).toBe(2)
-  expect(matchTotpCounter(seed, totpCode(seed, 3), time, -1)).toBeUndefined()
-  expect(matchTotpCounter(seed, 'kurtarma', time, -1)).toBeUndefined()
+test('accepts a code only during its own 30-second step', () => {
+  expect(matchTotpCounter(seed, '287082', 29_999, -1)).toBeUndefined()
+  expect(matchTotpCounter(seed, '287082', 30_000, 0)).toBe(1)
+  expect(matchTotpCounter(seed, '287082', 59_999, 0)).toBe(1)
+  expect(matchTotpCounter(seed, '287082', 60_000, -1)).toBeUndefined()
+  expect(matchTotpCounter(seed, totpCode(seed, 0), -1, -1)).toBeUndefined()
+  expect(matchTotpCounter(seed, totpCode(seed, 0), 0, -1)).toBe(0)
+})
+
+test('rejects a used step and malformed codes in the current step', () => {
+  expect(matchTotpCounter(seed, '287082', 59_000, 1)).toBeUndefined()
+  expect(matchTotpCounter(seed, '287082', 59_000, 2)).toBeUndefined()
+  expect(matchTotpCounter(seed, 'kurtarma', 59_000, -1)).toBeUndefined()
 })
 
 test('encodes authenticator seeds using unpadded Base32', () => {

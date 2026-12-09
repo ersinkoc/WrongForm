@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { createIdentitySessions, createIdentityTotp, createRateLimiter, createWrongformKernel, hashPassword, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
 import { createHttpApp, createPasswordLoginRoute, createSessionAuthenticator, createTotpRoutes, createTotpStatusRoute, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
-import { authenticatorCode, identityDatabase, installAuthPlugins, passwordInstallation, readIdentityCookies, totpInstallation } from './identity-test-fixture.js'
+import { authenticatorCode, identityDatabase, installAuthPlugins, passwordInstallation, readIdentityCookies, testAuthenticatorClock, totpInstallation } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const databaseTests = process.env.WRONGFORM_DATABASE_TESTS === '1'
@@ -26,10 +26,11 @@ test.runIf(databaseTests)('enrolls the installed provider and verifies codes onl
         ($1, $2, 'Operator', $3, true), ($4, 'person@example.test', 'Person', $3, false)`,
       [userId, email, await hashPassword(password), personId])
       const db = identityDatabase(pool)
+      const clock = testAuthenticatorClock(db)
       const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
       const sessions = createIdentitySessions(db, { masterKey })
       const kernel = await createWrongformKernel({
-        directory, database: db, plugins, totp: createIdentityTotp(db, { masterKey, secretKeys }),
+        directory, database: db, plugins, totp: createIdentityTotp(clock.database, { masterKey, secretKeys }),
         corePackages: new Map(plugins.map(plugin => [plugin.id, plugin.package])),
         enabledPluginIds: () => new Set(), hookLogger: { warn() {}, error() {} },
       })
@@ -115,7 +116,7 @@ test.runIf(databaseTests)('enrolls the installed provider and verifies codes onl
         expect(concurrent.status).toBe(200)
         expect(await concurrent.json()).toEqual(data)
         expect(data.secret).not.toBe(previousFactor.secret)
-        const counter = Math.floor(Date.now() / 30_000)
+        const counter = clock.counter()
         const initialCode = authenticatorCode(data.secret, counter)
         expect((await post(confirmPath, { code: initialCode }, other.auth)).status).toBe(401)
         const confirmed = await post(confirmPath, { code: initialCode }, first.auth)
@@ -144,7 +145,8 @@ test.runIf(databaseTests)('enrolls the installed provider and verifies codes onl
         const right = await pending()
         expect((await post(verifyPath, { challengeId: right.challengeId, method: 'totp', response: recoveryCode }, left.auth)).status).toBe(401)
         expect((await attempt(left, initialCode)).status).toBe(401)
-        const nextCode = authenticatorCode(data.secret, counter + 1)
+        clock.advanceStep()
+        const nextCode = authenticatorCode(data.secret, clock.counter())
         await pool.query(`ALTER TABLE core.audit_log ADD CONSTRAINT audit_fixture_failure CHECK (action <> 'auth.mfa.verified') NOT VALID`)
         expect((await attempt(left, nextCode)).status).toBe(500)
         expect(await pool.query(`SELECT data FROM core.auth_identities WHERE user_id = $1 AND provider = 'totp'`, [userId])).toEqual([before])
@@ -162,7 +164,7 @@ test.runIf(databaseTests)('enrolls the installed provider and verifies codes onl
         expect(await pool.query('SELECT mfa_method FROM core.sessions WHERE id = $1', [recovered.challengeId]))
           .toEqual([{ mfa_method: 'recovery-code' }])
         const [after] = await pool.query(`SELECT data FROM core.auth_identities WHERE user_id = $1 AND provider = 'totp'`, [userId])
-        expect(after?.data).toMatchObject({ lastCounter: counter + 1, recovery: Array.from({ length: 9 }, () => expect.stringMatching(/^[a-f0-9]{64}$/u)) })
+        expect(after?.data).toMatchObject({ lastCounter: clock.counter(), recovery: Array.from({ length: 9 }, () => expect.stringMatching(/^[a-f0-9]{64}$/u)) })
 
         const limited = await pending()
         for (let index = 0; index < 10; index++) {

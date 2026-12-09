@@ -7,7 +7,7 @@ import { chromium, expect as browserExpect } from '@playwright/test'
 import { hashPassword, newId } from '@wrongform/kernel'
 import { startConfiguredServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
-import { authenticatorCode, identityDatabase, installAuthPlugins, passwordInstallation, readIdentityCookies, totpInstallation } from './identity-test-fixture.js'
+import { authenticatorCode, identityDatabase, installAuthPlugins, passwordInstallation, readIdentityCookies, testAuthenticatorClock, totpInstallation } from './identity-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -23,9 +23,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('removes optional TOTP 
     await installAuthPlugins(directory, plugins)
     await withTestDatabase(async ({ pool, url }) => {
       const database = identityDatabase(pool, ['migrations', 'outbox', 'jobs', 'tenancy', 'plugins'])
+      const clock = testAuthenticatorClock(database)
       const queue = new PostgresJobQueue(url, () => {})
       const server = await startConfiguredServer({
-        directory, database, installationPool: pool, queue, subscribe: postgresOutboxSubscriber(url), closeInfrastructure: () => queue.close(),
+        directory, database: clock.database, installationPool: pool, queue, subscribe: postgresOutboxSubscriber(url), closeInfrastructure: () => queue.close(),
         corePackages: new Map(plugins.map(plugin => [plugin.id, plugin.package])), hookLogger: { warn() {}, error() {} },
         config: { publicUrl: 'http://127.0.0.1', database: { url, platformUrl: url }, masterKey: Buffer.alloc(32, 71).toString('base64'),
           storage: { default: 'local' }, plugins },
@@ -59,13 +60,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('removes optional TOTP 
           const enrollment = await send('POST', '/api/v1/auth/mfa/totp/setup', undefined, initial)
           expect(enrollment.status).toBe(200)
           const { secret } = v.object({ secret: v.string() }).parse(await enrollment.json())
-          const counter = Math.floor(Date.now() / 30_000)
+          const counter = clock.counter()
           const used = authenticatorCode(secret, counter)
           const confirmation = await send('POST', '/api/v1/auth/mfa/totp/confirm', { code: used }, initial)
           expect(confirmation.status).toBe(200)
           const { recoveryCodes } = v.object({ recoveryCodes: v.array(v.string()).length(10) }).parse(await confirmation.json())
           const recovery = recoveryCodes[0] ?? expect.unreachable('Expected recovery codes')
-          return { auth: readIdentityCookies(confirmation), used, recovery, fresh: () => authenticatorCode(secret, Math.max(counter + 1, Math.floor(Date.now() / 30_000))) }
+          return { auth: readIdentityCookies(confirmation), used, recovery, fresh: () => authenticatorCode(secret, clock.counter()) }
         }
 
         const required = await enroll('operator@example.test')
@@ -84,6 +85,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('removes optional TOTP 
         expect(replay.status).toBe(401)
         expect(await replay.json()).toMatchObject({ code: 'auth.invalid_mfa' })
 
+        clock.advanceStep()
         const originalFactor = await factor(member)
         const originalSessions = await liveSessions(member)
         expect(originalSessions).toHaveLength(2)

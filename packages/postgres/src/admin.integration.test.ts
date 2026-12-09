@@ -10,7 +10,7 @@ import type { DatabasePool, DatabasePools } from '@wrongform/kernel'
 import { startConfiguredServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { createManagementAuditProbe } from './admin-audit-test-fixture.js'
-import { authenticatorCode, identityDatabase, installAuthPlugins, magicInstallation, passwordInstallation, totpInstallation } from './identity-test-fixture.js'
+import { authenticatorCode, freshAuthenticatorCounter, identityDatabase, installAuthPlugins, magicInstallation, passwordInstallation, totpInstallation } from './identity-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
 import { approvalPluginId, consumer, installations, secretValue, writeApprovalRelease, writeDistribution } from './plugin-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -531,7 +531,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await browserExpect(heading(operator, 'Verify your identity')).toBeVisible()
           await operator.getByRole('button', { name: 'Set up an authenticator' }).click()
           const key = await operator.getByLabel('Setup key').inputValue()
-          await operator.getByLabel('Verification code').fill(authenticatorCode(key, Math.floor(Date.now() / 30_000)))
+          await operator.getByLabel('Verification code').fill(authenticatorCode(key, await freshAuthenticatorCounter()))
           await operator.getByRole('button', { name: 'Confirm setup' }).click()
           await browserExpect(heading(operator, 'Recovery codes')).toBeVisible()
           const recovery = await operator.locator('main code').first().innerText()

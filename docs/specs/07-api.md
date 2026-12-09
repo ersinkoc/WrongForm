@@ -136,7 +136,7 @@ Sihirbaz POST'ta `publicUrl` alanını gönderir. Değer mutlak bir HTTP(S) orig
 
 `POST /api/v1/auth/passkey/options` hesap tanıtıcısı almadan `{ challenge, options }` döner. `POST /api/v1/auth/passkey` aynı origin'den `{ challenge, response }` alır. Doğrulanan giriş parola girişinin oturum yanıtını ve cookie'lerini kullanır. Hatalı, süresi dolan veya tekrar kullanılan kanıt `401 auth.invalid_credentials` döndürür. Bkz. [ADR 0811](../adr/0811-passkey-primary-sign-in.md).
 
-`POST /api/v1/auth/mfa/verify`, `totp` yönteminde şifreyle açılmış oturum ve CSRF kontrolünden sonra altı haneli TOTP veya kurtarma kodu kabul eder. `challengeId` cookie'nin oturumuyla eşleşir. Başarı `200 { mfaRequired: false }` ve yeni oturum cookie'leri döndürür. Geçersiz veya kullanılmış kod `401 auth.invalid_mfa` döner.
+`POST /api/v1/auth/mfa/verify`, `totp` yönteminde şifreyle açılmış oturum ve CSRF kontrolünden sonra altı haneli TOTP veya kurtarma kodu kabul eder. `challengeId` cookie'nin oturumuyla eşleşir. Başarı `200 { mfaRequired: false }` ve yeni oturum cookie'leri döndürür. Geçersiz, adımı dolmuş veya kullanılmış kod `401 auth.invalid_mfa` döner. TOTP kurulumunda, ikinci faktör doğrulamasında ve faktör kaldırmada yalnız PostgreSQL saatinin güncel 30 saniyelik adımı kabul edilir. Kabul edilen adım tekrar kullanılamaz (ADR 1131).
 
 `POST /api/v1/auth/mfa/passkey/options` gövdesinde `{ challengeId }` alır. Geçiş anahtarı onayı `{ challengeId, challenge, response }` alır. Başarı oturumu yeniler ve `{ mfaRequired: false }` döndürür. MFA bekleyen oturumun birincil yöntemi geçiş anahtarıysa ikinci faktör geçiş anahtarı kullanılamaz. Bkz. [ADR 0812](../adr/0812-passkey-second-factor.md).
 

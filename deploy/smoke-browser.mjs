@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { chromium, expect } from '@playwright/test'
 import { exercisePurchaseWorkflow } from '../apps/admin/test/e2e/workflow.e2e.ts'
@@ -128,7 +129,15 @@ try {
   const pendingCookies = await readSignInCookies(page.context())
 
   step = 'verify the authenticator'
-  const currentCounter = () => Math.floor(Date.now() / 30_000)
+  async function freshCounter(after = -1) {
+    const now = Date.now()
+    const current = Math.floor(now / 30_000)
+    const remaining = 30_000 - (now % 30_000)
+    const earliest = remaining < 5_000 ? current + 1 : current
+    const target = Math.max(earliest, after + 1)
+    if (target > current) await delay(target * 30_000 - now + 50)
+    return Math.floor(Date.now() / 30_000)
+  }
   if (!saved) {
     await page.getByRole('button', { name: 'Set up an authenticator', exact: true }).click()
     const secret = await page.getByLabel('Setup key').inputValue()
@@ -142,7 +151,7 @@ try {
       const [finder] = context.getImageData(16, 16, 1, 1).data
       return edge === 255 && opacity === 255 && finder === 0
     })).toBe(true)
-    const counter = currentCounter()
+    const counter = await freshCounter()
     await page.getByLabel('Verification code').fill(verificationCode(secret, counter))
     await page.getByRole('button', { name: 'Confirm setup', exact: true }).click()
     await page.getByRole('heading', { name: 'Recovery codes', exact: true }).waitFor()
@@ -154,7 +163,7 @@ try {
   } else {
     const { secret, counter } = saved
     // A fresh login can happen within the enrollment code's validity window.
-    const next = Math.max(currentCounter(), counter + 1)
+    const next = await freshCounter(counter)
     await page.getByLabel('Verification code').fill(verificationCode(secret, next))
     await page.getByRole('button', { name: 'Verify', exact: true }).click()
   }

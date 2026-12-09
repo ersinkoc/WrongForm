@@ -29,9 +29,7 @@ export function totpCode(seed: Uint8Array, counter: number): string {
 
 export function matchTotpCounter(seed: Uint8Array, code: string, nowMs: number, lastCounter: number): number | undefined {
   if (!/^\d{6}$/u.test(code)) return
-  const candidate = Buffer.from(code)
-  const current = Math.floor(nowMs / 30_000)
-  for (const counter of [current, current - 1, current + 1]) {
-    if (counter >= 0 && counter > lastCounter && timingSafeEqual(candidate, Buffer.from(totpCode(seed, counter)))) return counter
-  }
+  const counter = Math.floor(nowMs / 30_000)
+  if (counter < 0 || counter <= lastCounter) return
+  if (timingSafeEqual(Buffer.from(code), Buffer.from(totpCode(seed, counter)))) return counter
 }

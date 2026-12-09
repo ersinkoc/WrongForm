@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import type { DatabasePool, DatabasePools, PlatformOperation } from '@wrongform/kernel'
 import { expect } from 'vitest'
@@ -21,6 +22,39 @@ export function authenticatorCode(secret: string, counter: number): string {
   const hash = createHmac('sha1', Buffer.from(bytes)).update(input).digest()
   return String((hash.readUInt32BE((hash.at(-1) ?? 0) & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0')
 }
+
+export async function freshAuthenticatorCounter(): Promise<number> {
+  const remaining = 30_000 - (Date.now() % 30_000)
+  if (remaining < 3_000) await delay(remaining + 50)
+  return Math.floor(Date.now() / 30_000)
+}
+
+export function testAuthenticatorClock(database: DatabasePools) {
+  let counter = Math.floor(Date.now() / 30_000)
+  const timedDatabase: DatabasePools = {
+    ...database,
+    withPlatform(operation, run) {
+      return database.withPlatform(operation, sql => {
+        if (operation !== 'identity') return run(sql)
+        return run({
+          ...sql,
+          query(statement, parameters) {
+            if (statement === 'SELECT clock_timestamp() AS now') {
+              return sql.query('SELECT $1::timestamptz AS now', [new Date(counter * 30_000).toISOString()])
+            }
+            return sql.query(statement, parameters)
+          },
+        })
+      })
+    },
+  }
+  return {
+    database: timedDatabase,
+    counter: () => counter,
+    advanceStep() { counter += 1 },
+  }
+}
+
 const approvals = {
   'auth-oidc': ['identity:oidc'], 'auth-saml': ['identity:saml'], 'auth-scim': ['identity:scim'],
   'auth-password': ['identity:passwords'], 'auth-totp': ['identity:totp'], 'auth-magic-link': ['identity:magic-links', 'jobs', 'notify:send'],

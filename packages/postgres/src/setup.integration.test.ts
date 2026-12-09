@@ -8,7 +8,7 @@ import { createFirstPlatformAdmin, createFirstPlatformAdminInDatabase, runCoreMi
 import type { DatabasePool } from '@wrongform/kernel'
 import { startConfiguredServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
-import { authenticatorCode, identityDatabase, installAuthPlugins, passwordInstallation, totpInstallation } from './identity-test-fixture.js'
+import { authenticatorCode, freshAuthenticatorCounter, identityDatabase, installAuthPlugins, passwordInstallation, totpInstallation } from './identity-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
 import { writeNotificationFixture } from './plugin-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -163,7 +163,7 @@ dbTest('sets up the first administrator in Chromium and reaches the platform thr
       await browserExpect(page.getByRole('heading', { name: 'Verify your identity' })).toBeVisible()
       await page.getByRole('button', { name: 'Set up an authenticator' }).click()
       const secret = await page.getByLabel('Setup key').inputValue()
-      await page.getByLabel('Verification code').fill(authenticatorCode(secret, Math.floor(Date.now() / 30_000)))
+      await page.getByLabel('Verification code').fill(authenticatorCode(secret, await freshAuthenticatorCounter()))
       await page.getByRole('button', { name: 'Confirm setup' }).click()
       await browserExpect(page.getByRole('heading', { name: 'Recovery codes' })).toBeVisible()
       await page.getByRole('button', { name: 'Continue' }).click()

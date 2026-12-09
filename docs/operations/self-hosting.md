@@ -17,7 +17,7 @@ docker compose -f deploy/docker-compose.yml exec -T app wrongform create-platfor
   < /run/secrets/wrongform-admin-password
 ```
 
-The password file is read by the shell running Docker Compose. The setup key expires when the first administrator is created. The default installation prompts the first platform administrator to enroll an authenticator. Scan the QR code or enter the displayed secret manually, confirm the six-digit code, and store the recovery codes securely.
+The password file is read by the shell running Docker Compose. The setup key expires when the first administrator is created. The default installation prompts the first platform administrator to enroll an authenticator. Scan the QR code or enter the displayed secret manually, confirm the six-digit code, and store the recovery codes securely. Use the current code displayed by your authenticator. If it is about to roll over, wait for the next code. If verification keeps failing, check that automatic time synchronization is enabled on the authenticator device and the server.
 
 Management sessions expire after 12 hours of inactivity by default. Activity can extend that window up to seven days from the original sign-in. A full workday fits within the default inactivity window, and weekly reauthentication limits how long a retained credential can be used. The same deadline applies after second-factor verification and to sessions that were open before an upgrade. Shorter organization limits can require earlier reauthentication. [Session lifetime decision](../adr/1128-cap-management-session-lifetime.md)
 

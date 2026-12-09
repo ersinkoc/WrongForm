@@ -3074,6 +3074,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Eski giriş anahtarı listeleyebilir ama iptal edemez. Yeni giriş yalnız kendi anahtarını iptal edebilir. İptalden önceki transaction içinde oturum belirteci ve yakın tarihli giriş kanıtı yeniden doğrulanır. Arayüz girişten sonra hesap güvenliğine döner.
 - Doğrulama: PostgreSQL eski giriş ve değişen belirteçle iptali reddetti. Yeni girişle iptal ve denetim kaydı başarılı oldu. Paketlenmiş tarayıcı provasında kayıt, birincil giriş, ikinci faktör ve iptal çalıştı.
 
+### P7-T16z — Doğrulama uygulaması kodunu güncel adımla sınırla
+- [x] Durum
+- Bağımlılık: P7-T16d, P7-T16x, P7-T16y
+- Referans: §2.9, Faz 1 §2, 07 MFA uçları ve ADR 1131
+- Dosyalar: çekirdek TOTP eşlemesi, PostgreSQL kimlik testleri, paketlenmiş tarayıcı provası ve işletim kılavuzu
+- Kabul kriterleri: Kurulum, MFA girişi ve kaldırma yalnız sunucu saatinin güncel 30 saniyelik adımını kabul eder. Bir önceki ve sonraki adım reddedilir. Kullanılmış adım tekrar kabul edilmez. Kayıtlı uygulamalar ve kurtarma kodları çalışır.
+- Doğrulama: Birim testleri adımın iki sınırını ve tekrar kullanımını denetledi. 19 PostgreSQL testinde kurulum, eşzamanlı doğrulama, kurtarma kodu, oturumlar ve kaldırma geçti. Paketlenmiş tarayıcı provasında kayıt ve yeniden başlatma sonrası giriş tamamlandı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
