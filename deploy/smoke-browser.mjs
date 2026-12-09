@@ -169,6 +169,12 @@ try {
   step = 'verify session rotation after the authenticator'
   const verifiedCookies = await readSignInCookies(page.context())
   expect(verifiedCookies.session !== pendingCookies.session && verifiedCookies.csrf !== pendingCookies.csrf).toBe(true)
+  step = 'read detailed platform readiness after MFA'
+  const platformHealth = await page.request.get(new URL('/api/platform/v1/health', origin).href)
+  expect(platformHealth.status()).toBe(200)
+  expect(await platformHealth.json()).toEqual({
+    status: 'ready', checks: { postgres: 'ready', migrations: 'ready', criticalPlugins: 'ready' },
+  })
   if (!saved) writeFileSync(totpFile + '.first-login', String(Math.floor(Date.now() / 1000)), { flag: 'wx', mode: 0o600 })
   step = 'read the platform audit integrity card'
   await page.goto(new URL('/admin/platform/jobs', origin).href)

@@ -26,6 +26,11 @@ export async function startHttpListener({ app, hostname, port, drainTimeoutMs = 
       outgoing.shouldKeepAlive = false
       outgoing.setHeader('connection', 'close')
     }
+    if (incoming.method === 'TRACE') {
+      outgoing.writeHead(501, { 'Cache-Control': 'no-store', 'Content-Length': '0' })
+      outgoing.end()
+      return
+    }
     return handleRequest(incoming, outgoing)
   })
   const stopRealtime = await realtime?.(server)

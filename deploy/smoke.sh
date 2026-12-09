@@ -43,7 +43,17 @@ compose up -d --build --wait --wait-timeout 90
 app="http://$(compose port app 3000)"
 if [ "$mode" = "--browser-passkey" ]; then app="$WRONGFORM_PUBLIC_URL"; fi
 mail="http://$(compose port mailpit 8025)"
-curl --fail --silent --show-error "$app/readyz" | node -e 'if (JSON.parse(require("node:fs").readFileSync(0)).status !== "ready") process.exitCode = 1'
+curl --fail --silent --show-error "$app/readyz" | node -e '
+  require("node:assert/strict").deepEqual(JSON.parse(require("node:fs").readFileSync(0)), { status: "ready" })
+'
+curl --fail --silent --show-error "$app/api/v1/openapi.json" | node -e '
+  require("node:assert/strict").match(JSON.parse(require("node:fs").readFileSync(0)).openapi, /^3[.]1[.]/)
+'
+test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$app/api/platform/v1/health")" = 401
+test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$app/metrics")" = 404
+trace_status=$(curl --silent --show-error --request TRACE --output "$state/trace" --write-out '%{http_code}' "$app/healthz")
+test "$trace_status" = 501
+test ! -s "$state/trace"
 curl --fail --silent --show-error --header 'Accept: text/html' "$app/admin/" | grep -q 'id="root"'
 curl --fail --silent --show-error --output /dev/null "$mail/"
 docker inspect --format '{{json .HostConfig.PortBindings}}' "$(compose ps -q postgres)" |

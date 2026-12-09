@@ -2985,6 +2985,22 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Çok satırlı Unicode denetim değeri tek JSONL kayıt satırında kalır. Çözülen değer özgün metinle eşleşir. Bölüm geçişinden sonra aynı kanıt dışa aktarılır ve çevrimdışı doğrulayıcı çalışır.
 - Denetim bölümü için beş PostgreSQL ve CLI entegrasyon testi geçti.
 
+### P7-T16o — HTTP TRACE metodunu dinleyicide reddet
+- [x] Durum
+- Bağımlılık: P7-T16b, P7-T16l
+- Referans: §2.9, 07 §2 ve ADR 1120
+- Dosyalar: Node HTTP dinleyicisi, HTTP testi, Compose provası ve ASVS kanıtı
+- Kabul kriterleri: TRACE, Fetch adaptöründen önce boş ve önbelleksiz 501 yanıtı alır. Uygulama rotası çağrılmaz. Paketlenmiş Compose kurulumunda davranış doğrulanır.
+- HTTP tarafında 19 odaklı test, paketlenmiş Compose provası ve genel doğrulamada 2.919 test geçti.
+
+### P7-T16p — Paketlenmiş izleme yüzeylerinin erişimini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16b, P7-T14a
+- Referans: §2.9, 07 §2, 07 §4.3 ve ADR 1121
+- Dosyalar: Compose ve tarayıcı dağıtım provaları, ASVS kanıtı
+- Kabul kriterleri: Varsayılan Compose kurulumunda genel hazır olma yanıtı yalnız durumu içerir. OpenAPI yayımlanır. Ayrıntılı izleme oturumsuz isteği reddeder ve MFA tamamlayan platform yöneticisine açılır. Genel dinleyici metrik ucu sunmaz.
+- Paketlenmiş tarayıcı provasında kurulum ve yeniden başlatma sonrası giriş ile genel ve yöneticili sağlık kontrolleri geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

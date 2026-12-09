@@ -1,7 +1,9 @@
+import { request as nodeRequest } from 'node:http'
 import { RequestContextStore, WfError } from '@wrongform/kernel'
 import { expect, test, vi } from 'vitest'
 import { startServer } from '../main.js'
 import { createHttpApp } from './app.js'
+import { startHttpListener } from './listener.js'
 import type { HttpRoute } from './route.js'
 import type { HttpIdentity, HttpSecurityOptions } from './security.js'
 
@@ -58,6 +60,26 @@ test('the Node HTTP listener supplies the peer address to the request scope', as
   } finally {
     await server.stop()
   }
+})
+
+test('rejects TRACE at the Node listener before dispatch', async () => {
+  const fetch = vi.fn(async () => new Response('Application reached'))
+  const listener = await startHttpListener({ app: { fetch }, hostname: '127.0.0.1', port: 0 })
+  try {
+    const result = await new Promise<{ status: number | undefined; cacheControl: string | undefined; body: string }>((resolve, reject) => {
+      const probe = nodeRequest({ host: '127.0.0.1', port: listener.address.port, path: '/healthz', method: 'TRACE' }, async response => {
+        try {
+          response.setEncoding('utf8')
+          let body = ''
+          for await (const chunk of response) body += String(chunk)
+          resolve({ status: response.statusCode, cacheControl: response.headers['cache-control'], body })
+        } catch (error) { reject(error) }
+      })
+      probe.on('error', reject).end()
+    })
+    expect(result).toEqual({ status: 501, cacheControl: 'no-store', body: '' })
+    expect(fetch).not.toHaveBeenCalled()
+  } finally { await listener.stop() }
 })
 
 test('confines authenticated identity and tenant permissions to the matching async request', async () => {
