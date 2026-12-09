@@ -3090,6 +3090,21 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yeni bağlantı üretimden itibaren en çok on dakika geçerlidir. Yükseltmeden önceki kayıtlar da on dakikayla sınırlıdır. GET üretim tarihini değiştirmez. Süresi biten bağlantı oturum oluşturmaz. Geçerli bağlantı yalnız bir kez kullanılır.
 - Doğrulama: PostgreSQL yeni kaydın 600 saniyelik süresini, eski kayıtların on dakikada reddedilmesini ve geçerli bağlantının tek kullanımını doğruladı. Paketlenmiş tarayıcı provasında SMTP bağlantısı ve ikinci faktörle giriş tamamlandı.
 
+### P7-T16ab — Kurulum ve parola girişinin tarayıcı kanıtını genişlet
+- [x] Durum
+- Bağımlılık: P7-T16aa
+- Referans: §2.9, Faz 1 kurulum ve ADR 1133
+- Dosyalar: ASVS kanıtı, kurulum rehberi ve PostgreSQL tarayıcı testi
+- Kabul kriterleri: Boş kurulumda kullanılabilir hesap yoktur. Chromium'da yapıştırılan mevcut parola normal giriş ve MFA akışına ulaşır. Hesabın eski olması parolayı zaman aşımına uğratmaz. Taslak e-postasının oturum kanıtı verme davranışı ASVS 6.5.5 kapsamına alınır.
+- Doğrulama: 10 PostgreSQL testinde temiz kurulum, iki yıllık hesapla Chromium üzerinden gerçek pano yapıştırma, MFA ve parola değişikliği denetlendi. ASVS tablosu sabit katalogla doğrulandı.
+
+### P7-T16ac — Taslak bağlantısının yetkisini on dakikayla sınırla
+- [ ] Durum
+- Bağımlılık: P7-T16ab, P3-T02d
+- Referans: Faz 3 taslak ve devam, 07 public oturum uçları ve ADR 1133
+- Dosyalar: taslak devam API'si, SQL migration, yetki ve yönlendirme sorguları, runtime devam ekranı ve PostgreSQL testleri
+- Kabul kriterleri: Yeni bağlantı yetkisi en çok on dakika ve tek kullanımlıdır. Süresi biten bağlantı taslak içeriği veya oturum kanıtı döndürmez. Süresi geçen yeni nesil bağlantı, tarayıcıdaki açık onaydan sonra yalnız kayıtlı alıcıya ayrı bir erişim kanıtı gönderebilir. Yeniden gönderim alıcıyı göstermez ve ziyaret tek başına e-posta göndermez. Yükseltme öncesi bağlantılar için özgün tarayıcı oturumu yeni bağlantı isteyebilir. Kuruluş, yayın sürümü, taslak, şifreleme anahtarı ve süre sınırları korunur. Paylaşımlı ve atanmış veritabanı yerleşimleri aynı davranır.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

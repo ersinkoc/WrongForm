@@ -99,6 +99,7 @@ dbTest('keeps deployment SMTP authoritative when the setup route receives a pair
 
 dbTest('sets up the first administrator in Chromium and reaches the platform through normal MFA', async () => {
   await withSetupServer(async (base, pool) => {
+    expect(await pool.query('SELECT id FROM core.users')).toEqual([])
     const status = await fetch(`${base}/api/v1/setup`)
     expect(status.headers.get('cache-control')).toBe('no-store')
     expect(await status.json()).toEqual({ required: true })
@@ -126,7 +127,7 @@ dbTest('sets up the first administrator in Chromium and reaches the platform thr
 
     const browser = await chromium.launch()
     try {
-      const page = await browser.newPage({ locale: 'en-US' })
+      const page = await browser.newPage({ locale: 'en-US', permissions: ['clipboard-read', 'clipboard-write'] })
       const errors: Error[] = []
       page.on('pageerror', error => errors.push(error))
       await page.goto(`${base}/admin/platform/tenants`)
@@ -157,8 +158,24 @@ dbTest('sets up the first administrator in Chromium and reaches the platform thr
       expect(await pool.query('SELECT public_url FROM core.installation_settings')).toEqual([{ public_url: installedUrl }])
       expect((await submit(base, { 'X-WF-Setup-Key': key })).status).toBe(409)
 
-      await page.getByLabel('Email address').fill(account.email)
-      await page.getByLabel(/^Password\b/u).fill(account.password)
+      await pool.query(`
+        UPDATE core.users SET created_at = statement_timestamp() - interval '2 years'
+        WHERE email = $1
+      `, [account.email])
+      const email = page.getByLabel('Email address')
+      const password = page.getByLabel(/^Password\b/u)
+      await browserExpect(email).toHaveAttribute('autocomplete', 'username')
+      await browserExpect(password).toHaveAttribute('autocomplete', 'current-password')
+      await email.fill(account.email)
+      await page.evaluate(async value => {
+        const clipboard = 'clipboard' in navigator ? navigator.clipboard : undefined
+        if (!clipboard || typeof clipboard !== 'object' || !('writeText' in clipboard) || typeof clipboard.writeText !== 'function') {
+          throw new Error('The browser clipboard is unavailable')
+        }
+        await clipboard.writeText(value)
+      }, account.password)
+      await password.press('Control+V')
+      await browserExpect(password).toHaveValue(account.password)
       await page.getByRole('button', { name: 'Sign in', exact: true }).click()
       await browserExpect(page.getByRole('heading', { name: 'Verify your identity' })).toBeVisible()
       await page.getByRole('button', { name: 'Set up an authenticator' }).click()

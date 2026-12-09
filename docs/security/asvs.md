@@ -18,8 +18,11 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-6.2.3 | [Local password change](../../packages/postgres/src/account-password.integration.test.ts) | The endpoint requires the current and new passwords. An incorrect current password leaves the credential intact. |
 | v5.0.0-6.2.5 | [Provisioning validation](../../packages/kernel/src/identity/passwords.test.ts), [account-security dialog](../../apps/admin/src/pages/auth/account-password.browser.test.tsx) | Tests accept new local passwords made entirely of Unicode symbols. The dialog submits the input without a character-class rule. |
 | v5.0.0-6.2.6 | [Organization login](../../apps/admin/src/pages/auth/login.browser.test.tsx), [account-security dialog](../../apps/admin/src/pages/auth/account-password.tsx), [installation setup](../../apps/admin/src/pages/setup/setup.tsx) | The login test checks masking and the reveal control. Setup and account security declare password inputs. |
+| v5.0.0-6.2.7 | [Browser setup and sign-in](../../packages/postgres/src/setup.integration.test.ts), [account-security dialog](../../apps/admin/src/pages/auth/account-password.browser.test.tsx) | Chromium signs in using a pasted password. The sign-in and password-change fields declare standard autocomplete hints for browser and external password tools. |
 | v5.0.0-6.2.8 | [Local password change](../../packages/postgres/src/account-password.integration.test.ts), [password hashing](../../packages/kernel/src/identity/passwords.test.ts) | Verification preserves surrounding spaces and distinguishes two passwords with the same long prefix. |
 | v5.0.0-6.2.9 | [Local password change](../../packages/postgres/src/account-password.integration.test.ts) | A new password longer than 64 characters is accepted and verifies with its full input. |
+| v5.0.0-6.2.10 | [Local password verification](../../packages/kernel/src/identity/passwords.ts), [aged account browser sign-in](../../packages/postgres/src/setup.integration.test.ts), [local password change](../../packages/postgres/src/account-password.integration.test.ts) | The browser signs in after the account creation time is moved two years back. Voluntary password change invalidates the previous credential. |
+| v5.0.0-6.3.2 | [Fresh installation and administrator setup](../../packages/postgres/src/setup.integration.test.ts), [CLI provisioning](../../packages/postgres/src/platform-admin.integration.test.ts) | A migrated installation starts with no user accounts. Setup and the CLI create the first administrator only through explicit provisioning. |
 | v5.0.0-6.5.1 | [Authenticator and recovery codes](../../packages/postgres/src/totp.integration.test.ts) | Concurrent attempts to use the same TOTP code or recovery code result in one successful session. |
 | v5.0.0-6.5.2 | [Recovery code generation and storage](../../packages/kernel/src/identity/totp.ts), [PostgreSQL storage](../../packages/postgres/src/totp.integration.test.ts) | The stored lookup secrets are SHA-256 digests of codes generated from 128 random bits. The database test checks that the plaintext codes are absent. |
 | v5.0.0-6.5.3 | [Authenticator implementation](../../packages/kernel/src/identity/totp.ts) | Node's cryptographic random generator supplies authenticator seeds and recovery codes. |
@@ -60,13 +63,15 @@ WRONGFORM_IMAGE=wrongform:ci-deployment node apps/admin/test/e2e/company-deliver
 The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/smoke.sh --browser-smtp`. The SMTP smoke test also verifies session revocation after sign-out.
 
 
+The V6.8.1 review identified provider-scoped subjects in both OIDC and SAML. The existing PostgreSQL account test covers tenant scope and verified-domain linking for OIDC. A direct same-subject test across separate providers remains pending before mapping the requirement. [OIDC subject scope](../../apps/server/src/services/identity/oidc-account.ts) · [SAML subject scope](../../apps/server/src/services/identity/saml-login.ts) · [OIDC account test](../../packages/postgres/src/oidc-account.integration.test.ts)
+
 ## Known open requirements
 
 | Requirement | Release status |
 | --- | --- |
 | v5.0.0-6.2.4 | Open. The current policy uses the organization minimum. The common-password catalogue check remains pending. [ADR 0951](../adr/0951-offline-compromised-password-list.md) |
 | v5.0.0-6.2.12 | Open. The breach catalogue was deferred by the installation owner's local-policy decision. [ADR 0951](../adr/0951-offline-compromised-password-list.md) |
-| v5.0.0-6.5.5 | Open. Management email sign-in links expire in ten minutes, including links issued before the upgrade. Authenticator codes are valid only in the current 30-second step. Public saved-draft email links still follow the respondent session lifetime and need a separate applicability decision. [Authenticator time window tests](../../packages/kernel/src/identity/totp-code.test.ts) · [Email sign-in link expiry](../../packages/postgres/src/magic-login.integration.test.ts) · [Draft resume](../../apps/server/src/services/respondent/session-resume-routes.ts) |
+| v5.0.0-6.5.5 | Open. Management email sign-in links expire in ten minutes, including links issued before the upgrade. Authenticator codes are valid only in the current 30-second step. A public saved-draft email link issues a new respondent credential in a fresh browser and therefore counts as out-of-band authorization. The current link follows the longer respondent session lifetime. [Draft recovery decision](../adr/1133-expire-respondent-email-authorization.md) [Authenticator time window tests](../../packages/kernel/src/identity/totp-code.test.ts) · [Email sign-in link expiry](../../packages/postgres/src/magic-login.integration.test.ts) · [Draft resume](../../apps/server/src/services/respondent/session-resume-routes.ts) |
 | v5.0.0-11.4.2 | Open for legacy passwords awaiting their next successful verification. New and updated passwords use scrypt v2. [ADR 1123](../adr/1123-activate-scrypt-v2.md) |
 
 ## Level 2 checklist
@@ -77,7 +82,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**43 mapped, 4 tracked open, 206 awaiting assessment**
+**46 mapped, 4 tracked open, 203 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Awaiting assessment |
 | --- | --- | --- | --- |
@@ -86,7 +91,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V3 | 3.3.1, 3.3.2, 3.3.4, 3.4.1, 3.4.3, 3.4.4, 3.4.5, 3.4.6, 3.5.1 | — | 3.2.1, 3.2.2, 3.3.3, 3.4.2, 3.5.2, 3.5.3, 3.5.4, 3.5.5, 3.7.1, 3.7.2 |
 | V4 | — | — | 4.1.1, 4.1.2, 4.1.3, 4.2.1, 4.3.1, 4.3.2, 4.4.1, 4.4.2, 4.4.3, 4.4.4 |
 | V5 | — | — | 5.1.1, 5.2.1, 5.2.2, 5.2.3, 5.3.1, 5.3.2, 5.4.1, 5.4.2, 5.4.3 |
-| V6 | 6.2.1, 6.2.2, 6.2.3, 6.2.5, 6.2.6, 6.2.8, 6.2.9, 6.5.1, 6.5.2, 6.5.3, 6.5.4 | 6.2.4, 6.2.12, 6.5.5 | 6.1.1, 6.1.2, 6.1.3, 6.2.7, 6.2.10, 6.2.11, 6.3.1, 6.3.2, 6.3.3, 6.3.4, 6.4.1, 6.4.2, 6.4.3, 6.4.4, 6.6.1, 6.6.2, 6.6.3, 6.8.1, 6.8.2, 6.8.3, 6.8.4 |
+| V6 | 6.2.1, 6.2.2, 6.2.3, 6.2.5, 6.2.6, 6.2.7, 6.2.8, 6.2.9, 6.2.10, 6.3.2, 6.5.1, 6.5.2, 6.5.3, 6.5.4 | 6.2.4, 6.2.12, 6.5.5 | 6.1.1, 6.1.2, 6.1.3, 6.2.11, 6.3.1, 6.3.3, 6.3.4, 6.4.1, 6.4.2, 6.4.3, 6.4.4, 6.6.1, 6.6.2, 6.6.3, 6.8.1, 6.8.2, 6.8.3, 6.8.4 |
 | V7 | 7.1.1, 7.2.1, 7.2.2, 7.2.3, 7.2.4, 7.3.1, 7.3.2, 7.4.1, 7.4.3, 7.5.1 | — | 7.1.2, 7.1.3, 7.4.2, 7.4.4, 7.4.5, 7.5.2, 7.6.1, 7.6.2 |
 | V8 | 8.2.1, 8.2.2, 8.3.1, 8.4.1 | — | 8.1.1, 8.1.2, 8.2.3 |
 | V9 | — | — | 9.1.1, 9.1.2, 9.1.3, 9.2.1, 9.2.2, 9.2.3, 9.2.4 |
