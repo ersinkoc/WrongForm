@@ -3429,6 +3429,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Normal imzalı S3 isteği yapılandırılmış bucket, bölge ve uçla çalışır. Bölge başlıklı 301 ve `Location` taşıyan 307 depolama hatası olarak döner. İkinci hedefe istek gönderilmez ve SDK'nın geçici hata yeniden deneme ayarları korunur.
 - Doğrulama: Yerel HTTP provasında imzalı HEAD ve GET çalıştı, 301 ve 307 tek istekle sonlandı ve 503 aynı uçta yeniden denendi. Altı eklenti testi, eklenti uygunluğu ve genel doğrulamanın kapsam koşusundaki 2.977 test geçti.
 
+### P7-T16bp — AWS container ve IMDSv2 kimlik bilgisi HTTP davranışını doğrula
+- [x] Durum
+- Bağımlılık: P7-T16bo
+- Referans: §2.9, ADR 0353 ve ADR 1163
+- Dosyalar: S3 eklentisi HTTP provası, işletim ağ envanteri ve ASVS kanıtı
+- Kabul kriterleri: S3 eklentisinin kayıt yolunda container kimlik bilgisi sorgusu yönlendirme yanıtı alırsa yapılandırılmış adreste tekrarlanır. IMDSv1 geri dönüşü kapalıyken IMDSv2 token isteği yönlendirmeyle sonlanır. Her iki sağlayıcının normal akışında dönen geçici kimlik bilgisiyle imzalı nesne okuması başarılı olur.
+- Doğrulama: Container servisinde 307 sonrasında aynı uçtan kimlik bilgisi alındı. IMDSv2 token isteği 307 ile sonlandı ve normal akışta geçici kimlik bilgisiyle S3 okuması yapıldı. Sekiz S3 testi ve genel doğrulamanın kapsam koşusundaki 2.979 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
