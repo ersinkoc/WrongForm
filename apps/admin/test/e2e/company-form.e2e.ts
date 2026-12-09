@@ -132,7 +132,7 @@ async function fillOnMobile(browser: Browser, form: URL, mailpit: URL) {
     await dialog.getByRole('button', { name: 'Bağlantıyı gönder' }).click()
     await expect(dialog.getByText('Devam bağlantısı e-posta adresinize gönderildi.')).toBeVisible()
     const message = await receiveMessage(mailpit, person.email, 'Forma devam bağlantınız')
-    const link = message.match(/https?:\/\/[^\s]+\/r\/[A-Za-z0-9_-]{43}/u)?.[0]
+    const link = message.match(/https?:\/\/[^\s]+\/r\/[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}(?=\s|$)/u)?.[0]
     if (!link) throw new Error('The resume message contained no form link')
     resumeUrl = new URL(link)
     expect(resumeUrl.origin).toBe(form.origin)
