@@ -72,6 +72,7 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-11.3.2 | [Response envelope encryption](../../packages/kernel/src/security/envelope.test.ts), [secret storage](../../packages/kernel/src/security/secrets.test.ts) | The selected at-rest envelopes use AES-GCM for response data, drafts and installation secrets. |
 | v5.0.0-11.3.3 | [Authenticated envelope tests](../../packages/kernel/src/security/envelope.test.ts) | The envelope tests check integrity and enforce associated tenant, record and key-version scope. |
 | v5.0.0-12.1.1 | [Packaged Caddy smoke](../../deploy/caddy/smoke-hsts.sh), [HTTPS deployment decision](../adr/1145-verify-bundled-https-transport.md) | The primary hostname requires TLS 1.2 or 1.3. A client with both versions negotiates 1.3. Handshakes offering only TLS 1.0 or 1.1 receive a protocol version alert. |
+| v5.0.0-12.1.2 | [Packaged Caddy smoke](../../deploy/caddy/smoke-hsts.sh), [Cipher policy](../adr/1157-verify-caddy-cipher-suites.md) | The primary and on-demand hostnames accept authenticated encryption in TLS 1.2 and 1.3, prefer TLS 1.3 and reject CBC-only TLS 1.2 offers. The fixture uses ECDSA certificates. The pinned Caddy defaults also restrict RSA-authenticated TLS 1.2 suites to ECDHE and authenticated encryption. |
 | v5.0.0-12.2.1 | [Packaged Caddy smoke](../../deploy/caddy/smoke-hsts.sh) | Browser document requests on port 80 receive a 308 preserving the hostname, resource path and query. The cleartext listener does not proxy to the application. The TLS listener denies an HTTP Host that disagrees with the verified TLS name. |
 | v5.0.0-12.3.2 | [Caddy upstream TLS smoke](../../deploy/caddy/smoke-hsts.sh), [PostgreSQL TLS smoke](../../deploy/smoke-database-tls.sh), [renderer TLS smoke](../../deploy/smoke-renderer-tls.sh) | Caddy verifies its app connections. PostgreSQL pools, the job queue and subscriptions reject both an incorrect certificate hostname and an unrelated CA. The libpq backup utility rejects an unrelated CA. The renderer worker verifies the CA and original HTTPS hostname for PDF and raster requests. |
 | v5.0.0-12.3.4 | [Caddy upstream TLS overlay](../../deploy/caddy/upstream-tls.yml), [PostgreSQL transport decision](../adr/1147-require-verified-postgres-transport.md), [renderer TLS overlay](../../deploy/docker-compose.pdf-tls.yml) | The opt-in configurations use operator-provided trust files. The renderer's trust bundle applies only to its pinned transport. The renderer keeps Bearer authentication on the private network. |
@@ -133,7 +134,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**91 mapped, 12 tracked open, 150 awaiting assessment**
+**92 mapped, 12 tracked open, 149 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Awaiting assessment |
 | --- | --- | --- | --- |
@@ -148,7 +149,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V9 | 9.1.1, 9.1.2, 9.1.3, 9.2.1, 9.2.2 | — | 9.2.3, 9.2.4 |
 | V10 | — | — | 10.1.1, 10.1.2, 10.2.1, 10.2.2, 10.3.1, 10.3.2, 10.3.3, 10.3.4, 10.4.1, 10.4.2, 10.4.3, 10.4.4, 10.4.5, 10.4.6, 10.4.7, 10.4.8, 10.4.9, 10.4.10, 10.4.11, 10.5.1, 10.5.2, 10.5.3, 10.5.4, 10.5.5, 10.6.1, 10.6.2, 10.7.1, 10.7.2, 10.7.3 |
 | V11 | 11.3.2, 11.3.3 | 11.4.2 | 11.1.1, 11.1.2, 11.2.1, 11.2.2, 11.2.3, 11.3.1, 11.4.1, 11.4.3, 11.4.4, 11.5.1, 11.6.1 |
-| V12 | 12.1.1, 12.2.1, 12.3.2, 12.3.4 | 12.3.1, 12.3.3 | 12.1.2, 12.1.3, 12.2.2 |
+| V12 | 12.1.1, 12.1.2, 12.2.1, 12.3.2, 12.3.4 | 12.3.1, 12.3.3 | 12.1.3, 12.2.2 |
 | V13 | 13.1.1, 13.4.1, 13.4.4, 13.4.5 | 13.2.4 | 13.2.1, 13.2.2, 13.2.3, 13.2.5, 13.3.1, 13.3.2, 13.4.2, 13.4.3 |
 | V14 | 14.3.2 | 14.3.1 | 14.1.1, 14.1.2, 14.2.1, 14.2.2, 14.2.3, 14.2.4, 14.3.3 |
 | V15 | 15.1.1, 15.1.2, 15.2.3 | 15.2.1 | 15.1.3, 15.2.2, 15.3.1, 15.3.2, 15.3.3, 15.3.4, 15.3.5, 15.3.6, 15.3.7 |

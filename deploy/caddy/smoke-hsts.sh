@@ -86,17 +86,19 @@ check_https /readyz 200 'max-age=31536000'
 endpoint=$(compose port caddy 443)
 https_port=${endpoint##*:}
 tls_handshake() {
-  verified_host=$1
-  shift
+  tls_sni=$1
+  verified_host=$2
+  shift 2
   LC_ALL=C timeout 10s openssl s_client -connect "127.0.0.1:$https_port" \
-    -servername "$WRONGFORM_CADDY_SITE" -no-CApath -no-CAstore \
+    -servername "$tls_sni" -no-CApath -no-CAstore \
     -verify_hostname "$verified_host" -verify_return_error -brief "$@" < /dev/null > "$state/tls" 2>&1
 }
 
 check_protocol() {
-  protocol=$1
-  shift
-  if ! tls_handshake "$WRONGFORM_CADDY_SITE" -CAfile "$state/ca.crt" "$@"; then
+  tls_hostname=$1
+  protocol=$2
+  shift 2
+  if ! tls_handshake "$tls_hostname" "$tls_hostname" -CAfile "$state/ca.crt" "$@"; then
     cat "$state/tls" >&2
     exit 1
   fi
@@ -104,22 +106,39 @@ check_protocol() {
   grep -Fxq 'Verification: OK' "$state/tls"
 }
 
-check_protocol TLSv1.2 -tls1_2
-check_protocol TLSv1.3 -tls1_3
-check_protocol TLSv1.3
+check_cipher_suites() {
+  cipher_hostname=$1
+  for cipher in ECDHE-ECDSA-AES128-GCM-SHA256 ECDHE-ECDSA-AES256-GCM-SHA384 ECDHE-ECDSA-CHACHA20-POLY1305; do
+    check_protocol "$cipher_hostname" TLSv1.2 -tls1_2 -cipher "$cipher"
+    grep -Fxq "Ciphersuite: $cipher" "$state/tls"
+  done
+  for cipher in TLS_AES_128_GCM_SHA256 TLS_AES_256_GCM_SHA384 TLS_CHACHA20_POLY1305_SHA256; do
+    check_protocol "$cipher_hostname" TLSv1.3 -tls1_3 -ciphersuites "$cipher"
+    grep -Fxq "Ciphersuite: $cipher" "$state/tls"
+  done
+  check_protocol "$cipher_hostname" TLSv1.3
+  if tls_handshake "$cipher_hostname" "$cipher_hostname" -CAfile "$state/ca.crt" \
+    -tls1_2 -cipher 'ECDHE-ECDSA-AES128-SHA:ECDHE-ECDSA-AES256-SHA'; then
+    printf 'Caddy accepted a CBC-only TLS 1.2 client for %s\n' "$cipher_hostname" >&2
+    exit 1
+  fi
+  grep -Fiq 'alert handshake failure' "$state/tls"
+}
+
+check_cipher_suites "$WRONGFORM_CADDY_SITE"
 for legacy in -tls1 -tls1_1; do
-  if tls_handshake "$WRONGFORM_CADDY_SITE" -CAfile "$state/ca.crt" "$legacy" -cipher 'DEFAULT:@SECLEVEL=0'; then
+  if tls_handshake "$WRONGFORM_CADDY_SITE" "$WRONGFORM_CADDY_SITE" -CAfile "$state/ca.crt" "$legacy" -cipher 'DEFAULT:@SECLEVEL=0'; then
     printf 'Caddy unexpectedly accepted %s\n' "$legacy" >&2
     exit 1
   fi
   grep -Fiq 'alert protocol version' "$state/tls"
 done
-if tls_handshake other.example.test -CAfile "$state/ca.crt"; then
+if tls_handshake "$WRONGFORM_CADDY_SITE" other.example.test -CAfile "$state/ca.crt"; then
   printf '%s\n' 'The fixture unexpectedly verified a different certificate name.' >&2
   exit 1
 fi
 grep -Fiq 'hostname mismatch' "$state/tls"
-if tls_handshake "$WRONGFORM_CADDY_SITE" -no-CAfile; then
+if tls_handshake "$WRONGFORM_CADDY_SITE" "$WRONGFORM_CADDY_SITE" -no-CAfile; then
   printf '%s\n' 'The fixture unexpectedly verified without a trusted root.' >&2
   exit 1
 fi
@@ -183,6 +202,7 @@ SQL
     "https://tenant.example.test:$https_port/admin/")
   test "$status" = 303
   test "$(read_header location)" = "https://$WRONGFORM_CADDY_SITE/admin/"
+  check_cipher_suites tenant.example.test
 
   endpoint=$(compose port app 3000)
   app_port=${endpoint##*:}

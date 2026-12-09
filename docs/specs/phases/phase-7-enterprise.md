@@ -143,6 +143,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Helm kurulumunda API ve işçi için ayrı giden bağlantı izin listeleri etkinleştirilebilir. Seçim sürüm ve bileşen etiketleriyle yapılır. [ADR 1154](../../adr/1154-limit-helm-application-egress.md)
 - Paketlenen Caddy dağıtımı, ana HTTPS hostunun alt alanlarına HSTS yayılımını kurulum yöneticisinin açık ayarıyla etkinleştirir. Ayar yalnız HTTPS üzerinden hizmet veren alt alan ağacında kullanılır. Bkz. [ADR 1125](../../adr/1125-verify-primary-host-hsts-inheritance.md).
 - Paketlenen Caddy, açık HTTP bağlantılarında yalnız GET/HEAD HTML belge yollarını HTTPS'ye yönlendirir. Diğer istekler uygulamaya iletilmeden reddedilir. [ADR 1156](../../adr/1156-reject-cleartext-api-at-caddy.md)
+- Paketlenen Caddy, TLS 1.2'de ECDHE ile yalnız doğrulamalı şifreleme takımlarını kabul eder ve iki sürüm sunulduğunda TLS 1.3'ü seçer. Ana ve özel form alanları paket provasında doğrulanır. [ADR 1157](../../adr/1157-verify-caddy-cipher-suites.md)
 
 ## 3. Görevler
 
@@ -3374,6 +3375,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: Caddy yapılandırması, paket provası, özel alan adı kılavuzu ve ASVS kanıtı
 - Kabul kriterleri: Ana ve özel form alanlarında HTML kabul eden belge GET/HEAD istekleri aynı hedefe 308 alır. API, sağlık, varlık, indirme ve değişiklik istekleri `Location` başlığı olmadan reddedilir. HTTPS trafiği ve TLS sertifika otomasyonu çalışmaya devam eder.
 - Doğrulama: Eski Caddy yapılandırmasında HTTP API isteği 308 aldı. Yeni yapılandırma hem HTTP hem HTTPS upstream provasında belge yönlendirmelerini korudu ve makine isteklerini `Location` olmadan 400 ile reddetti. Yerel sertifika üretimi, varsayılan ACME yapılandırması, dokümantasyon derlemesi ve genel doğrulamanın kapsam koşusundaki 2.972 test geçti.
+
+### P7-T16bj — Paketli Caddy şifre takımlarını doğrula
+- [x] Durum
+- Bağımlılık: P7-T16ax, P7-T16ay
+- Referans: §2.8, §2.9 ve ADR 1157
+- Dosyalar: Caddy paket provası ve ASVS kanıtı
+- Kabul kriterleri: Ana ve isteğe bağlı özel form alanı, geçerli ECDSA sertifikasıyla TLS 1.2'de ECDHE ve doğrulamalı şifreleme takımlarını, TLS 1.3'te Go'nun doğrulamalı şifreleme takımlarını kabul eder. Yalnız CBC sunan TLS 1.2 reddedilir. Sürüm seçimi TLS 1.3'ü tercih eder. RSA kapsamı sabitlenmiş Caddy kaynak koduyla belgelenir.
+- Doğrulama: Her iki alanda üç TLS 1.2 ve üç TLS 1.3 şifre takımıyla bağlantı kuruldu. Serbest sürüm seçimi TLS 1.3'ü tercih etti, yalnız CBC sunan istemci reddedildi. İki Compose provası ve genel doğrulamanın kapsam koşusundaki 2.972 test geçti.
 
 ## 4. Çıkış kapısı
 
