@@ -9,6 +9,7 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-3.4.4 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts) | Each response uses `X-Content-Type-Options: nosniff`. |
 | v5.0.0-3.4.5 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts) | Each response uses `Referrer-Policy: no-referrer`. |
 | v5.0.0-3.4.6 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts), [published form embed policy](../specs/07-api.md) | The sampled routes deny framing. Embedded forms have an explicit published policy. |
+| v5.0.0-8.4.1 | [Packaged organization scope check](../../apps/admin/test/e2e/company-delivery.e2e.ts) | An account with membership in both organizations can read the form and response in its selected organization. Each resource returns 404 under the session scoped to the other organization. The test covers shared and assigned database placements. |
 | v5.0.0-14.3.2 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts), [admin shell tests](../../apps/server/src/http/admin-spa.test.ts) | Sign-in and the ordinary published form use `Cache-Control: no-store`. The admin shell tests cover authenticated HTML. |
 
 Run the packaged checks from the workspace with the deployment image and Playwright installed.

@@ -15,6 +15,7 @@ import { verifyPackagedHttpPolicy } from './http-policy.e2e.ts'
 
 type Applicants = Awaited<ReturnType<typeof fillCompanyApplication>>
 type Installation = Parameters<Parameters<typeof withCompanyInstallation>[0]>[0]
+type OrganizationRecords = { client: WrongformClient; formId: string; responseId: string }
 const delivery = v.object({ body: v.string(), timestamp: v.string(), signature: v.string(), webhook: v.string() })
 const event = v.object({ type: v.string(), subject: v.object({ type: v.string(), id: v.string() }) })
 
@@ -115,9 +116,20 @@ async function confirmEditor(fixture: Installation) {
   } finally { await browser.close() }
 }
 
+async function confirmOrganizationScope(selected: OrganizationRecords, other: OrganizationRecords) {
+  const { client, formId, responseId } = selected
+  await Promise.all([
+    expect(client.form(formId)).resolves.toMatchObject({ value: { id: formId } }),
+    expect(client.submission(responseId)).resolves.toMatchObject({ id: responseId }),
+    expect(client.form(other.formId)).rejects.toMatchObject({ status: 404 }),
+    expect(client.submission(other.responseId)).rejects.toMatchObject({ status: 404 }),
+  ])
+}
+
 const runs = Number(process.argv[2] ?? '1')
 const bothPlacements = process.argv[3] === '--placements'
 if (!Number.isSafeInteger(runs) || runs < 1) throw new RangeError('Expected a positive number of company application runs')
+let sharedRecords: OrganizationRecords | undefined
 await withCompanyInstallation(async fixture => {
   if (bothPlacements) await confirmEditor(fixture)
   const form = await fixture.client.createImportedForm({ title: companyApplicationTitle, workspaceId: fixture.workspaceId, schema: companyApplication },
@@ -143,6 +155,15 @@ await withCompanyInstallation(async fixture => {
       }),
     ])
     fixture.verifyStoredResponses(form.id, responses.map(response => response.submissionId))
+    if (bothPlacements) {
+      const records = { client: fixture.client, formId: form.id, responseId: applicants.desktop.submissionId }
+      if (fixture.placement === 'shared') sharedRecords = records
+      else {
+        if (!sharedRecords) throw new Error('Expected the shared organization fixture')
+        await confirmOrganizationScope(sharedRecords, records)
+        await confirmOrganizationScope(records, sharedRecords)
+      }
+    }
     process.stdout.write(JSON.stringify({ run, responses: 2, webhook: 2, receipts: 2, xlsx: 2,
       ...(bothPlacements && { placement: fixture.placement }) }) + '\n')
   }

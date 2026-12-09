@@ -2889,6 +2889,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Giriş belgesi, olağan yayımlanmış form ve anonim hesap hatası iki veritabanı düzeninde CSP, nosniff ve referrer politikalarını taşır. HTML önbelleğe alınmaz ve belge nonce değeri başlıktakiyle eşleşir. ASVS 5.0.0 kanıtları kapsadıkları yüzeyi ve HTTPS kurulum koşulunu belirtir.
 - Paketlenmiş tarayıcı provasında üç HTTP yüzeyi hem ortak hem atanmış hedefte doğrulandı. İlgili sekiz sunucu testi geçti.
 
+### P7-T16c — Paketlenmiş kurulumda seçili kuruluş kapsamını doğrula
+- [x] Durum
+- Bağımlılık: P7-T13, P7-T16b
+- Referans: §2.7, §2.9, 07 §4.4, 07 §4.6 ve ADR 1108
+- Dosyalar: paketlenmiş şirket başvuru provası ve ASVS kanıtı
+- Kabul kriterleri: İki kuruluşta da üye olan hesap, ilgili oturumla kuruluşa ait formu ve yanıtı okuyabilir. Aynı uç noktalar diğer seçili kuruluştan her iki yönde de 404 döndürür.
+- Paketlenmiş kurulumda dört yetkili okuma başarılı oldu ve karşı kuruluşun dört okuması 404 döndü.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
