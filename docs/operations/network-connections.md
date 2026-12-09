@@ -1,0 +1,56 @@
+# Network connections
+
+This inventory covers the first-party Compose and Helm deployments. A basic installation needs a browser path to the API and a private PostgreSQL connection. Optional features add the connections listed below. Use the actual hostnames and ports from your installation when applying network rules.
+
+TCKN checks and local KMS run in the application process. Audit records use PostgreSQL and support local JSONL export.
+
+## Inbound
+
+| Listener | Who connects | Exposure |
+| --- | --- | --- |
+| WrongForm API and web application · TCP 3000 | Browsers including embedded forms, API clients, OIDC/SAML callbacks and, when enabled, SCIM clients. The editor's WebSocket also uses this listener. | Compose publishes the host port on loopback. The Helm chart exposes a cluster service for the installation's ingress. Terminate public TLS at the ingress or Caddy. |
+| Caddy edge · TCP 80 and 443 | Browsers, API clients and ACME validation when configured. | The Caddy overlay binds host ports to `WRONGFORM_CADDY_BIND`, which defaults to loopback. The HTTPS listener forwards the application and WebSocket traffic. |
+| Queue metrics · TCP 9091 | Prometheus when Helm metrics are enabled. | Separate listener and cluster service. The chart's network policy restricts this port to the configured monitor namespace and pod labels. |
+| Mailpit UI · TCP 8025 | Developers using the optional `mail` profile. | Loopback only in Compose. The SMTP listener is reached on the development container network. |
+
+OIDC discovery and token exchange are server-initiated. SAML sign-on redirects and assertion posts travel through the browser, with signing certificates provisioned in the organization. SCIM provisioning clients call the WrongForm API with an organization token. [Federation and provisioning](../specs/phases/phase-7-enterprise.md)
+
+## Internal services
+
+| Source and destination | Feature and transport |
+| --- | --- |
+| Installation CLI, API and worker → PostgreSQL · TCP 5432 by default | Installation, application and platform roles use configured connection URLs. The same rules apply to optional read replicas and assigned databases. The database handles durable jobs and event subscriptions. Use the verified transport option for certificate and hostname checks. [Database TLS](self-hosting.md#require-verified-postgresql-tls) |
+| Caddy → application · TCP 3000 and 3001 | The API uses port 3000. The private certificate-permission callback uses 3001 and checks verified custom domains. The upstream TLS overlay verifies the app certificate for both. Its relay on 3010 is local to Caddy. [Caddy configuration](../../deploy/caddy/Caddyfile) · [Upstream TLS](../../apps/docs/content/deploy/custom-domains.md) |
+| PDF worker → renderer · TCP 3000 by default | The bundled renderer resides on a private network. The worker sends a Bearer token and uses only `/pdf` and `/rasterize`. The optional TLS overlay verifies the configured origin using the renderer CA. Helm restricts renderer ingress to the worker and denies renderer egress. [Renderer TLS](self-hosting.md#authenticate-the-pdf-renderer-over-https) |
+| File scanning worker → ClamAV · TCP 3310 by default | Optional `INSTREAM` connection to the scanner selected by the installation. Keep clamd on a private network. Scans that cannot finish leave files quarantined. [Scanner setup](self-hosting.md#private-file-storage-and-pdf-rendering) |
+| API and worker → Ollama · loopback TCP 11434 or configured private HTTPS | The installation selects one origin and address. The transport uses only `/api/tags`, `/api/show` and `/api/chat`, and requires the cloud-disabled setting. [Ollama setup](self-hosting.md#ai-providers) |
+
+## Outbound destinations
+
+| Feature | Destination and selection |
+| --- | --- |
+| DNS | The system resolver serves host lookups. Custom-domain verification reads TXT from `_wrongform-verify.<hostname>`. The hostname comes from the organization's domain settings. |
+| HTTP domain proof | Optional verification uses the selected public hostname on TCP 80 and reads only `/.well-known/wrongform-verify/<proof>`. The client checks the resolved address and rejects redirects. |
+| Certificate issuance | Caddy connects to its configured ACME issuer when certificate issuance is enabled. The local test issuer operates inside Caddy. |
+| OIDC | Organization settings select the issuer and any additional trusted origins. The server uses HTTPS for discovery, token exchange and signing keys. The server restricts these requests to the configured origins and disallows redirects. |
+| SMTP | The installation can configure its mail relay. Organization-specific mail credentials can use destinations authorized by the installation relay list. Set `smtps://` for implicit TLS. Local Mailpit uses `smtp://mailpit:1025`. |
+| Webhooks | Organization workflows choose an HTTPS receiver. Public addresses are permitted by default; private addresses require an installation-configured HTTPS origin and matching allowed IPs. Delivery uses signed requests and rejects redirects. |
+| Object storage | Optional S3 or Azure connects to the configured private bucket/container endpoint. S3-compatible installations can supply a specific endpoint. The AWS credential chain may also need its configured identity service. A presigned download can direct an authorized browser to the storage endpoint. |
+| Antivirus definitions | When the ClamAV profile is active, FreshClam retrieves definitions through its configured update source. The upload bytes go to clamd. |
+| HTTP telemetry | `telemetry.otlpEndpoint` selects an optional HTTP(S) collector. The API posts to `/v1/traces` and `/v1/metrics` under that endpoint. The OTLP exporter rejects redirects. This is separate from scraping the private Helm metrics port. |
+
+### Packaged plugin grants
+
+The kernel checks these named host permissions for plugin HTTP requests. Additional installed plugins need their approved destinations recorded for the specific deployment. [Deployment lockfile](../../deploy/wrongform.plugins.lock.json)
+
+| Plugin | Grant | Use |
+| --- | --- | --- |
+| `ai-anthropic` | `network:api.anthropic.com` | Anthropic model requests. |
+| `ai-openai` | `network:api.openai.com` | OpenAI model requests. |
+| `ai-openai` | `network:openrouter.ai` | OpenRouter model requests. |
+| `ai-openai` | `network:api.deepseek.com` | DeepSeek model requests. |
+| `ai-openai` | `network:api.z.ai` | Z.ai model requests. |
+| `notify-sms-netgsm` | `network:ext-api.netgsm.com.tr` | Netgsm message delivery. |
+| `notify-sms-twilio` | `network:api.twilio.com` | Twilio message delivery. |
+
+Use the enabled rows to set deployment firewall rules. The chart's renderer and metrics policies cover their own pod selectors. Installation-specific egress rules cover the API, worker, proxy and auxiliary services. Allow package and image registry connections for the build or provisioning machines when they need to fetch dependencies or images. [Self-hosting guide](self-hosting.md)

@@ -139,6 +139,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - SBOM (CycloneDX, dev aracı), bağımlılık denetimi, imaj imzalama (cosign), sürüm notlarında güvenlik bölümü. Uygulama SBOM çıktısı sabit pnpm sürümüyle üretim kilit grafiğinden çıkarılır. Bkz. [ADR 1105](../../adr/1105-build-a-runtime-dependency-sbom-in-ci.md).
 - Üretim bağımlılığı bildirimleri kod değişikliklerinde ve varsayılan dalda günlük takvimle denetlenir. Bakım politikası her önem düzeyi için inceleme ve düzeltme sürelerini belirler. Bkz. [ADR 1149](../../adr/1149-track-production-advisory-remediation.md).
 - OWASP ASVS L2 kontrol listesi `docs/security/asvs.md` olarak, her madde kanıt bağlantısıyla.
+- Paketlenen dağıtımın gelen bağlantıları, iç servisleri ve yapılandırılabilir dış hedefleri ağ envanterinde yer alır. Eklenti ağ izinleri dağıtım kilidiyle doğrulanır. [Ağ envanteri](../../operations/network-connections.md) · [ADR 1153](../../adr/1153-document-deployment-network-boundaries.md)
 - Paketlenen Caddy dağıtımı, ana HTTPS hostunun alt alanlarına HSTS yayılımını kurulum yöneticisinin açık ayarıyla etkinleştirir. Ayar yalnız HTTPS üzerinden hizmet veren alt alan ağacında kullanılır. Bkz. [ADR 1125](../../adr/1125-verify-primary-host-hsts-inheritance.md).
 
 ## 3. Görevler
@@ -3339,6 +3340,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: ZIP dizin okuyucusu, DOCX arşiv denetimi ve metin çıkarıcı, yükleme ve ASVS kanıtı
 - Kabul kriterleri: DOCX yükleme ve işçi, en fazla 10.000 girdi ve 4 MiB merkez dizin ile tek ana XML girdisi kabul eder. Ana XML dizinde bildirilen 2 MiB sınırını aşınca özel yükleme reddedilir. İşçi açılan bayt sınırını ve CRC denetimini korur. Genel ek ZIP dosyalarının kabul sözleşmesi korunur.
 - Doğrulama: Tam 2 MiB ana XML ve 10.000 girdi hem yüklemede hem metin çıkarmada kabul edildi. Sınırları bir birim aşan dosyalar reddedildi. 25 odaklı test, dört PostgreSQL testi ve genel doğrulamanın kapsam koşusundaki 2.965 test geçti.
+
+### P7-T16bf — Kurulum ağ bağlantılarını belgele
+- [x] Durum
+- Bağımlılık: P7-T16x, P7-T16ba
+- Referans: §2.8, §2.9 ve ADR 1153
+- Dosyalar: işletim ağ envanteri, kurulum kılavuzu, ASVS kanıtı ve kilit karşılaştırma testi
+- Kabul kriterleri: Gelen bağlantılar, gerekli ve isteğe bağlı servisler ile kuruluş veya kurulum ayarının seçebildiği hedefler protokol ve erişim kuralıyla belgelenir. Test, paketlenen her `network:` izninin sahibini ve hedefini belgedeki kayıtla karşılaştırır.
+- Doğrulama: Compose portları, Helm metrik ve renderer politikaları ve yedi eklenti ağ izni doğrulandı. Genel doğrulamanın kapsam koşusundaki 2.966 test geçti.
 
 ## 4. Çıkış kapısı
 

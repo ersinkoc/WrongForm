@@ -44,6 +44,8 @@ Use `--directory <installation-directory>` with migration and serve commands whe
 
 For deployments with a TLS-enabled PostgreSQL server, set `WRONGFORM_DATABASE_TLS_REQUIRED=true` on the API, worker and any WrongForm CLI used for migrations or maintenance. Every PostgreSQL URL used by those processes must include `sslmode=verify-full` and an absolute `sslrootcert` path to a mounted CA bundle. This covers the installation connection, application and platform pools, and any read replicas or assigned databases. The URL hostname must match the server certificate. For backup and restore, make the same CA file readable by the process running the PostgreSQL tools. [PostgreSQL certificate verification](https://www.postgresql.org/docs/current/libpq-ssl.html) · [Helm setup](../../deploy/helm/wrongform/README.md#require-verified-postgresql-tls)
 
+Use the [network connections inventory](network-connections.md) to review required listeners and outbound destinations for the features you enable.
+
 ## Email, SMS, and webhooks
 
 Configure SMTP during setup or through deployment configuration to send invitations and one-time sign-in links. Sign-in links expire ten minutes after issuance. Request a new link if the previous one expired. For local testing, add `--profile mail` to Compose, set the SMTP URL to `smtp://mailpit:1025`, and use a sender such as `wrongform@example.test`. [Mailpit inbox](http://localhost:8025/)
