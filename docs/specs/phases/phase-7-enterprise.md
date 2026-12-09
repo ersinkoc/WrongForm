@@ -2672,6 +2672,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış işçi doğrulanmış kalıcı özel kopyayı korur ve yalnız geçici kopyayı temizler. İsteğe bağlı sahipsiz yükleme işi yalnız iki eşik ve sahiplik kuralı sağlandığında çalışır. Birincil kopyalar ve ataması değişmiş hedefler özel nesneye erişmez.
 - Fiziksel hedefte üç, paylaşılan PostgreSQL’de üç ve genel doğrulamada 2.901 test geçti.
 
+### P7-T13dp — Dijitalleştirme kaynaklarını atanmış çalışma alanına yükle
+- [x] Durum
+- Bağımlılık: P7-T13an, P7-T13bx, P5-T05f, P5-T05n1, P5-T05o2
+- Referans: §2.7, `07 §4.8`, Faz 5 §2.4 ve ADR 1093
+- Dosyalar: özel dijitalleştirme kaynak rotaları, yapılandırılmış sunucu ve PostgreSQL sınamaları
+- Kabul kriterleri: PDF, DOCX ve görüntü kaynakları güncel içerik hedefinde aynı idempotency ve tarama kurallarıyla saklanır. Kaynak durumu ve olaylar hedefte kalır. Birincilde arşivlenen çalışma alanına erişim kapanır.
+- İki PostgreSQL sınaması ve genel doğrulamada 2.901 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12
