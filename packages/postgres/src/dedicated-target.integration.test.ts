@@ -1502,6 +1502,33 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
           const cleanupQueue = 'core.exports.removeExpired'
           await assignedQueue.ensureQueue(cleanupQueue)
           await assignedQueue.configureCron(cleanupQueue, '0 5 * * *', 'core')
+          const cleanupForm = newId('frm')
+          const cleanupVersion = newId('fv')
+          const oldSession = newId('rs')
+          const liveSession = newId('rs')
+          const cleanupSchema = emptySchema('en')
+          for (const pool of [source, target]) {
+            await pool.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by,draft_rev)
+              VALUES ($1,$2,$3,'maintenance-fixture','Maintenance fixture','draft',$4,$5,1005)`,
+            [cleanupForm, tenant, workspace, cleanupSchema, actor])
+            await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+              VALUES ($1,$2,$3,1,$4,'fixture','{}',3,$5)`, [cleanupVersion, tenant, cleanupForm, cleanupSchema, actor])
+            await pool.query(`INSERT INTO core.form_ops (form_id,tenant_id,rev,op_id,tx_id,source,kind,payload,inverse,created_at)
+              SELECT $1,$2,n,'cleanup-' || n, 'batch-' || CEIL(n / 2.0),'system','form.set','{}','[]',
+                CASE WHEN n = 3 THEN now() ELSE now() - interval '31 days' END
+              FROM generate_series(1,4) n`, [cleanupForm, tenant])
+            await pool.query(`INSERT INTO core.respondent_sessions (id,tenant_id,form_id,form_version_id,link_id,token_hash,now_anchor,locale,started_at,expires_at)
+              VALUES ($1,$3,$4,$5,$6,repeat('e',64),now() - interval '60 days','en',now() - interval '60 days',now() - interval '31 days'),
+                ($2,$3,$4,$5,$6,repeat('f',64),now() - interval '60 days','en',now() - interval '60 days',now() + interval '1 day')`,
+            [oldSession, liveSession, tenant, cleanupForm, cleanupVersion, 'lnk_public_' + cleanupForm])
+            await pool.query(`INSERT INTO core.respondent_drafts (session_id,tenant_id,values,expires_at)
+              VALUES ($1,$3,'{}',now() - interval '31 days'), ($2,$3,'{}',now() - interval '31 days')`, [oldSession, liveSession, tenant])
+            await pool.query(`INSERT INTO core.respondent_verifications
+              (session_id,tenant_id,channel,nonce,code_hash,recipient_ciphertext,key_version,issued_at,expires_at)
+              SELECT session_id,tenant_id,'email',repeat('A',43),repeat('a',64),decode(repeat('00',40),'hex'),1,
+                now() - interval '31 days 5 minutes',now() - interval '31 days'
+              FROM core.respondent_drafts WHERE tenant_id = $1 AND session_id = ANY($2::text[])`, [tenant, [oldSession, liveSession]])
+          }
           const queued = await prepareAssignment()
           const endpoint = newId('whk')
           await target.query(`INSERT INTO core.webhooks (id,tenant_id,name,url,events,form_ids,status)
@@ -1523,7 +1550,8 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
           const server = await startConfiguredServer({
             config: { publicUrl: fileOrigin, mode: 'worker', database: { url: primaryUrl },
               databaseTargets: { ...targets, 'wrong-owner': targetConfig },
-              storage: { default: 'local' }, masterKey: randomBytes(32).toString('base64') },
+              storage: { default: 'local' }, masterKey: randomBytes(32).toString('base64'),
+              maintenance: { pruneDraftHistory: true, pruneRespondentRecords: true } },
             directory: runtimeDirectory, database: primary, installationPool: source, queue: primaryQueue,
             subscribe: postgresOutboxSubscriber(platform.href), closeInfrastructure: () => primaryQueue.close(),
             assignedQueues: { driver: postgresDriver, subscribe: postgresOutboxSubscriber, queue(url) {
@@ -1546,6 +1574,32 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
                 [tenant, workflowEvent.id]))[0]?.ready,
               jobs: await target.query("SELECT name,state::text FROM pgboss.job WHERE data #>> '{event,id}' = $1 OR data->>'eventId' = $1 ORDER BY name", [workflowEvent.id]),
             }), { timeout: 12_000 }).toMatchObject({ dispatched: true, tasks: [{ kind: 'user', assignee: teammate, status: 'open' }] })
+            const maintenance = ['core.respondents.retention', 'core.retention.run']
+            const scheduled = (db: DatabasePool) => db.query(`SELECT name, cron, timezone FROM pgboss.schedule
+              WHERE name = ANY($1::text[]) ORDER BY name`, [maintenance])
+            const schedules = maintenance.map((name, index) => ({ name, cron: index === 0 ? '0 4 * * *' : '0 3 * * *', timezone: 'UTC' }))
+            expect(await scheduled(source)).toEqual(schedules)
+            expect(await scheduled(target)).toEqual(schedules)
+            const tickMaintenance = async (queue: PostgresJobQueue, db: DatabasePool, name: string) => {
+              const id = await queue.send(name, { kind: 'cron' }, { singletonKey: 'fixture-' + name, retryLimit: 0 })
+              expect(id).toBeTruthy()
+              await expect.poll(async () => (await db.query('SELECT state FROM pgboss.job WHERE name = $1 AND id = $2', [name, id]))[0]?.state,
+                { timeout: 8_000 }).toBe('completed')
+            }
+            for (const name of maintenance) await tickMaintenance(primaryQueue, source, name)
+            for (const name of maintenance) await tickMaintenance(assignedQueue, target, name)
+            const ops = (db: DatabasePool) => db.query('SELECT rev::int FROM core.form_ops WHERE tenant_id = $1 AND form_id = $2 ORDER BY rev', [tenant, cleanupForm])
+            expect(await ops(source)).toEqual([1, 2, 3, 4].map(rev => ({ rev })))
+            expect(await ops(target)).toEqual([3, 4].map(rev => ({ rev })))
+            expect(await target.query('SELECT op_id FROM core.form_pruned_op_ids WHERE tenant_id = $1 AND form_id = $2 ORDER BY op_id', [tenant, cleanupForm]))
+              .toEqual(['cleanup-1', 'cleanup-2'].map(op_id => ({ op_id })))
+            for (const table of ['core.respondent_drafts', 'core.respondent_verifications'] as const) {
+              const remaining = (db: DatabasePool) => db.query(`SELECT session_id FROM ${table} WHERE tenant_id = $1 AND session_id = ANY($2::text[]) ORDER BY session_id`,
+                [tenant, [oldSession, liveSession]])
+              expect(await remaining(source)).toEqual([oldSession, liveSession].sort().map(session_id => ({ session_id })))
+              expect(await remaining(target)).toEqual([{ session_id: liveSession }])
+            }
+            expect(await target.query('SELECT id FROM core.respondent_sessions WHERE tenant_id = $1 AND id = $2', [tenant, oldSession])).toEqual([{ id: oldSession }])
             const planned = (db: DatabasePool) => db.query(`SELECT status FROM core.webhook_deliveries
               WHERE tenant_id = $1 AND webhook_id = $2 AND event_id = $3`, [tenant, endpoint, webhookEvent.id])
             await expect.poll(() => planned(target), { timeout: 7_000 }).toEqual([{ status: 'pending' }])

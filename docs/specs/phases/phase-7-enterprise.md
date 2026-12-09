@@ -2653,6 +2653,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış olay yalnız kendi kuyruğuna gider. Yayın, yanıt ve güncel sınıf hedefte okunur. Yayınlayan aktör, çalışma alanı ve etkin sağlayıcı birincilden çözülür. Değişen atama ya da kapanan akış önceki sonucu kullanmaz.
 - İki PostgreSQL sınaması ve genel doğrulamada 2.901 test geçti.
 
+### P7-T13dn — İsteğe bağlı kayıt temizliğini güncel veritabanına bağla
+- [x] Durum
+- Bağımlılık: P7-T13au, P7-T13bx, P7-T13dh
+- Referans: §2.7, Faz 1 bakım ayarları, ADR 0139, ADR 0324 ve ADR 1091
+- Dosyalar: geçmiş ve oturum kaydı temizliği işçileri, atanmış platform bağlantısı, yapılandırılmış sunucu ve PostgreSQL sınamaları
+- Kabul kriterleri: Kurulum onayı kapalıyken işler çalışmaz. Açıldığında birincil işçi yalnız ortak kuruluşu, atanmış işçi yalnız güncel hedefi işler. Geçmişin yayın ve işlem sınırı ile kayıt ve oturumun birlikte dolması korunur. Başka atama, güncel kayıt veya kuruluş işlenmez.
+- Fiziksel hedefte üç, paylaşılan PostgreSQL’de 2 ve genel doğrulamada 2.901 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12
