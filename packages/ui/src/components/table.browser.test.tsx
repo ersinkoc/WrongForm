@@ -2,7 +2,7 @@ import axe from 'axe-core'
 import { StrictMode } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { Button, EmptyState, Table, themeAttributes } from '../index.js'
 import type { TableColumn } from '../index.js'
@@ -44,21 +44,25 @@ test.each(['ltr', 'rtl'] as const)('virtualizes 10,000 rows and retains keyboard
     await userEvent.tab()
     await expect.element(viewport).toHaveFocus()
     const container = viewport.element()
+    const keyboardScroll = new Promise<void>(resolve => container.addEventListener('scrollend', () => resolve(), { once: true }))
     await userEvent.keyboard('{PageDown}')
-    await vi.waitFor(() => expect(container.scrollTop).toBeGreaterThan(0))
-    container.scrollTop = 0
+    await keyboardScroll
+    expect(container.scrollTop).toBeGreaterThan(0)
+    container.scrollTo({ top: 0, behavior: 'instant' })
     await expect.element(first).toBeVisible()
     await userEvent.tab()
     await expect.element(first).toHaveFocus()
     const initialHeaderPosition = header.getBoundingClientRect().top
-    container.scrollTop = 400 * 58
+    container.scrollTo({ top: 398 * 58, behavior: 'instant' })
     const distant = page.getByRole('rowheader', { name: 'Form 401', exact: true })
+    const distantAction = page.getByRole('button', { name: 'Open form 401', exact: true })
     await expect.element(distant).toBeInTheDocument()
     await expect.element(first).toHaveFocus()
     expect(distant.element().closest('tr')?.getAttribute('aria-rowindex')).toBe('402')
     expect(header.getBoundingClientRect().top).toBeCloseTo(initialHeaderPosition, 0)
     expect(table.element().querySelectorAll('tbody tr:not([aria-hidden])').length).toBeLessThan(16)
-    await page.getByRole('button', { name: 'Open form 401', exact: true }).click()
+    await expect.element(distantAction).toBeVisible()
+    await distantAction.click()
     await expect.element(first).not.toBeInTheDocument()
     if (dir === 'rtl') expect({
       direction: getComputedStyle(container).direction,
