@@ -99,6 +99,8 @@ async function start(infrastructure: CliInfrastructure, installationUrl: string,
   }
   return startConfiguredServer({ config, directory, database, installationPool, queue, subscribe,
     ...(realtime && { realtime }),
+    ...(config.databaseTargets && { assignedQueues: { driver: infrastructure.driver,
+      queue: url => infrastructure.queue(url, () => logWriter.error({}, 'Assigned PostgreSQL queue error')) } }),
     ...(http && { http }), corePackages: firstPartyCorePackages(),
     ...(tenantContent && { tenantContent }),
     ...extra,

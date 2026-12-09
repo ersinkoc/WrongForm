@@ -212,10 +212,10 @@ export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContent
     authentication: 'required', parameters: [formId, ifMatch], responses: { 204: { description: 'Form archived' } },
     async handler({ request, params }) {
       const id = formIdSchema.parse(params.id)
-      const blocked = await withScope(async (tx, scope) => {
-        const current = await loadForm(tx, scope, id, 'forms:delete', true)
+      const blocked = await write(async (tx, scope, authority) => {
+        const current = await loadForm(tx, scope, id, 'forms:delete', true, authority)
         checkRevision(request, formTag(current))
-        if (await blocksManualRemoval(tx, scope, id)) return true
+        if (await blocksManualRemoval(tx, authority, scope, id)) return true
         await tx.query(`
           UPDATE core.forms SET status = 'archived', deleted_at = statement_timestamp(), updated_at = statement_timestamp()
           WHERE tenant_id = $1 AND id = $2

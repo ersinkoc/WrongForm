@@ -120,6 +120,8 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
   - Yanıt listesi, `data.ask` ve dışa aktarma, birincilde alınan WAL konumuna yetişen replika anlık görüntüsünü kullanır. Böylece önceki bir gizleme veya anonimleştirme kararı geriden gelen sonuçla geçersiz kalmaz. Bkz. [ADR 0963](../../adr/0963-current-response-replica-snapshots.md).
 - **Tenant'a özel DB:** `tenants.db_target = 'shared' | 'dedicated:<ref>'`; `ref` platform config'inde bağlantı tanımı. Kernel havuz yöneticisi tenant'a göre havuz seçer; çekirdek ve eklenti migration'ları tüm hedeflerde koşar; her hedefte ayrı outbox dağıtıcısı. Platform tabloları (users, tenants, plugin_installations...) her zaman ana DB'de. Mevcut tenant'ı paylaşılandan özel DB'ye taşıma aracı (çevrimdışı bakım penceresiyle).
 
+  - İşçi süreci birincilde etkin ve yapılandırılmış hedef atamalarını izler. Hedefin fiziksel ayrılığını, sahipliğini ve etkin kuruluşunu doğruladıktan sonra o hedefin iş akışı kuyruğunu başlatır. Atama durduğunda işçi ve havuzları kapatır. Bkz. [ADR 1044](../../adr/1044-supervise-workflow-workers-on-assigned-databases.md).
+
 ### 2.8 Dağıtım ve operasyon
 
 - **Helm chart:** `api`, `worker`, `renderer` Deployment'ları; HPA (CPU + kuyruk derinliği metriği), PDB, NetworkPolicy (renderer sadece worker'dan erişilebilir), harici Postgres ve depolama, Secret'lar, ServiceMonitor.
@@ -2281,6 +2283,30 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Dosyalar: kayıtlı görünüm yönetimi, yapılandırılmış sunucu ve PostgreSQL sınaması
 - Kabul kriterleri: Liste, ayrıntı ve değişiklikler atanmış form ve görünüm kayıtlarını kullanır. Birincil kuruluş üyeliğini, çalışma alanını, yetkileri ve etkin eklentileri doğrular. Kişisel görünümler sahibine bağlı kalır. Oluşturma tekrarları, güncel ETag denetimi ve kaldırma denetimi korunur.
 - Atanmış hedefte liste, özel görünüm oluşturma ve tekrar, düzenleme, kaldırma ve birincil denetim doğrulandı. Üç ayrı hedef sınaması, bir ortak kullanım sınaması ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
+### P7-T13bt — Atanmış hedefin iş akışı kuyruğunu işçi sürecinde yönet
+- [x] Durum
+- Bağımlılık: P7-T13b, P7-T13d, P7-T13bp
+- Referans: §2.7, `01 §3`, ADR 1040 ve ADR 1044
+- Dosyalar: işçi süreci, hedef bağlantısı ve PostgreSQL sınaması
+- Kabul kriterleri: Standart işçi süreci birincilde etkin atanan hedefin sahipliğini doğrular ve o hedefteki kuyruktan iş akışı girdisini işler. Hedefi değişen veya askıya alınan kuruluş için etki üretmez. Eksik ya da başka kuruluşa ait hedef işlenmez. Kapanış tüm işçi ve bağlantıları durdurur.
+- PostgreSQL provasında normal işçi hedef kuyruğundan görev açtı. Yanlış hedef ataması kuyruğu kapattı, bekleyen iş doğru atama dönünce işlendi. Üç ayrı hedef sınaması ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
+### P7-T13bu — Eski ortak gizlilik işini atama değişikliğinde durdur
+- [x] Durum
+- Bağımlılık: P7-T09d, P7-T13a, P7-T13ba
+- Referans: §2.5, §2.7, `07 §4.1`, ADR 0905 ve ADR 1045
+- Dosyalar: gizlilik silme işçisi ve PostgreSQL sınaması
+- Kabul kriterleri: Birincilde bekleyen silme işi kuruluşun artık ortak veritabanında olmadığını gördüğünde yanıt, dosya, ilerleme veya denetimi değiştirmez. Devam adımı ve en son hata kaydı da yerleşimi yeniden doğrular. Dosya işlemi bitene kadar atama kilitli kalır. Ortak kuruluşun onaylı işi, saklama kilidine uyarak devam eder.
+- PostgreSQL provasında ayrı atamadan sonra yeni ve yarım kalmış iş dosya kaldırmadı. Ortak iş özel dosyaya erişirken eşzamanlı atama kilidi reddedildi. Üç silme ve saklama kilidi sınaması ile `pnpm verify --maxWorkers=2` 2.899 testle geçti.
+
+### P7-T13bv — Elle form arşivleme ve yanıt gizlemede atanmış kilitleri uygula
+- [x] Durum
+- Bağımlılık: P7-T09b, P7-T13am, P7-T13br
+- Referans: §2.5, §2.7, `07 §4.1` ve `07 §4.6`, ADR 0903 ve ADR 1046
+- Dosyalar: form ve yanıt kaldırma uçları, saklama kilidi denetimi ve PostgreSQL sınaması
+- Kabul kriterleri: Atanmış form ve yanıt için güncel çalışma alanı yetkisi ve revizyon gerekir. Hedefteki etkin form veya yanıt kilidi kaldırmayı engeller ve ret birincilde denetlenir. Kilit bırakıldığında form arşivlenir, yanıt gizlenir ve atanmış hedefteki olay kaydedilir.
+- Ortak ve ayrı veritabanı sınamalarında açık kilit engeli ve birincil denetim doğrulandı. Bırakma sonrası hedefte bir arşivleme ve iki gizleme olayı yazıldı. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum

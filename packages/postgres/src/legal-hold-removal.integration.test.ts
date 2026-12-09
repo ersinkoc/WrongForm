@@ -1,26 +1,48 @@
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import type { DatabasePool } from '@wrongform/kernel'
 import { createFormRoutes, createHttpApp, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionRemovalRoute } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('blocks and audits manual removal covered by a form or response hold', async () => {
-  await withTestDatabase(async ({ pool }) => {
-    await runCoreMigrations(pool)
+function withPlacement(placement: string, run: (source: DatabasePool, content: DatabasePool) => Promise<void>) {
+  return withTestDatabase(({ pool: source }) => placement === 'assigned'
+    ? withTestDatabase(({ pool }) => run(source, pool))
+    : run(source, source))
+}
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['shared', 'assigned'])('blocks and audits manual removal covered by a %s form or response hold', async placement => {
+  await withPlacement(placement, async (source, pool) => {
+    await runCoreMigrations(source)
     const masterKey = Buffer.alloc(32, 54)
-    const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
+    const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(source, masterKey)
+    const [manager] = await source.query("SELECT id FROM core.users WHERE email = 'editor@example.test'")
+    const actor = typeof manager?.id === 'string' ? manager.id : expect.unreachable('Expected a manager')
+    const [storedForm] = await source.query('SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
+    const workspace = typeof storedForm?.workspace_id === 'string' ? storedForm.workspace_id : expect.unreachable('Expected the workspace')
+    if (source !== pool) {
+      await runCoreMigrations(pool)
+      await pool.query("INSERT INTO core.plans (id,name,limits) VALUES ('assigned-removal','Assigned removal','{}')")
+      await pool.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'assigned-removal','Assigned removal','assigned-removal','active')", [tenantId])
+      await pool.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Assigned')", [workspace, tenantId])
+      await pool.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+        VALUES ($1,$2,$3,'assigned-form','Assigned form','draft',$4::jsonb,$5)`, [formId, tenantId, workspace, emptySchema('en'), actor])
+    }
     const sessions = createIdentitySessions(database, { masterKey })
     const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
     try {
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
+      const target = identityDatabase(pool)
+      const router: Parameters<typeof createFormRoutes>[1] = source === pool ? undefined : {
+        read: (tenantId, _, run) => target.withTenant(tenantId, run), write: (tenantId, _, run) => target.withTenant(tenantId, run),
+      }
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-        routes: [...createFormRoutes(kernel), createSubmissionDetailRoute(kernel), createSubmissionRemovalRoute(kernel)],
+        routes: [...createFormRoutes(kernel, router), createSubmissionDetailRoute(kernel, undefined, router), createSubmissionRemovalRoute(kernel, router)],
       })
-      await pool.query("UPDATE core.roles SET permissions = permissions || ARRAY['forms:delete','submissions:read','submissions:delete'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
-      const [manager] = await pool.query("SELECT id FROM core.users WHERE email = 'editor@example.test'")
-      const actor = typeof manager?.id === 'string' ? manager.id : expect.unreachable('Expected a manager')
+      await source.query("UPDATE core.roles SET permissions = permissions || ARRAY['forms:delete','submissions:read','submissions:delete'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
       const version = newId('fv')
       const protectedResponse = newId('sub')
       const unrelatedResponse = newId('sub')
@@ -69,11 +91,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('blocks and audits manu
       await release(submissionHold)
       expect((await remove(protectedPath)).status).toBe(204)
       expect((await remove(form)).status).toBe(204)
-      expect(await pool.query(`
+      expect(await source.query(`
         SELECT subject_id, data FROM core.audit_log WHERE tenant_id = $1 AND action = 'legal_hold.removal_blocked' ORDER BY seq
       `, [tenantId])).toEqual([formId, protectedResponse, formId, protectedResponse].map(subject_id => ({
         subject_id, data: { operation: 'manual_removal' },
       })))
+      if (source !== pool) {
+        expect(await source.query('SELECT deleted_at FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])).toEqual([{ deleted_at: null }])
+        expect(await pool.query('SELECT deleted_at FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])).toEqual([{ deleted_at: expect.any(Date) }])
+        expect(await pool.query('SELECT type FROM core.outbox WHERE tenant_id = $1 ORDER BY type', [tenantId]))
+          .toEqual([{ type: 'form.deleted' }, { type: 'submission.deleted' }, { type: 'submission.deleted' }])
+      }
     } finally { await kernel.stop() }
   })
-})
+}, 25_000)

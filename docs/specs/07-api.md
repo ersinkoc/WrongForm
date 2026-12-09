@@ -269,7 +269,11 @@ Betik editörü oluşturulan son taslak ve etkin sürüm numaralarını birlikte
 
 Form veya gönderi kaldırma, ilgili açık saklama kilidinde `409 conflict.legal_hold` döndürür. Form kilidi altındaki gönderileri kapsar. Açık gönderi kilidi ilgili formun da kaldırılmasını engeller. Ret, yetki ve güncel revizyon denetiminden sonra hedef kimliğiyle denetlenir. Bkz. [ADR 0903](../adr/0903-legal-hold-manual-removal.md).
 
+Atanmış bir form veya yanıtın arşivleme veya gizleme işlemi güncel kaydı, revizyonu ve açık kilidi atanmış veritabanında değerlendirir. Üyelik, çalışma alanı yetkileri ve ret denetimi birincilde kalır. Bkz. [ADR 1046](../adr/1046-honor-assigned-legal-holds-during-manual-removal.md).
+
 Kişisel veri silme onayında herhangi bir hedefin veya ait olduğu formun açık saklama kilidi varsa `POST /api/v1/gdpr-requests/{id}/erase` `409 conflict.legal_hold` döndürür ve ret denetlenir. İşçi anonimleştirme ve her özel dosya adımından önce aynı engeli yeniden denetler. Geç gelen kilitte istek başarısız olarak işaretlenir ve bırakmadan sonraki güncel onayla devam edebilir. Bkz. [ADR 0905](../adr/0905-legal-hold-privacy-erasure.md).
+
+Birincildeki gizlilik silme işçisi, anonimleştirme, özel dosya yazımı ve başarısızlık kaydı sırasında kuruluşun ortak veritabanında olduğunu doğrular. Ayrı veritabanına geçmiş bir kuruluş için birincilde kalmış iş dosyaya veya kayda dokunmaz. Bkz. [ADR 1045](../adr/1045-stop-retained-privacy-erasure-jobs-after-assignment.md).
 
 Sunucu gönderim doğrulaması ve onay çıktısı, yayımlanmış formun betik kilidindeki kuruluş fonksiyonlarını kullanır. Kilit fonksiyon adı, kimlik, tamsayı sürüm ve SHA-256 özeti içerir. Kaynak eşleşmezse gönderim `503` döndürür. Bkz. [ADR 0906](../adr/0906-pinned-tenant-functions-on-submit.md).
 

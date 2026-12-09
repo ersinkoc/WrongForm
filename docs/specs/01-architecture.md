@@ -142,6 +142,8 @@ P1-T24h kapsamında sihirbaz SMTP sunucusu ve gönderici adresini isteğe bağl�
 
 `pnpm dev`, Faz 1 için API ve worker'ı yerel 3000 portunda, Vite yönetim arayüzünü 5173 portunda açar. Yönetim arayüzü aynı origin'den API ve eklenti dosyalarına proxy yapar. Vite arayüzü izler ve Turborepo, sunucu bağımlılıklarını yeniden derleyip API ve worker sürecini yeniler. Geliştirme çalıştırıcısı ayrı bir PostgreSQL Compose projesini 5433 portunda kullanır. Yerel kurulum dosyalarını `~/.local/state/wrongform/workspace` altında tutar. Test ve Mailpit servisleri `pnpm dev:services` ile açılır. Runtime uygulaması kendi fazında geliştirme iş akışına eklenir.
 
+İşçi süreci, birincilde etkin ve yapılandırılmış ayrı veritabanı atamalarını izler. Her atanmış iş akışı kuyruğu fiziksel hedefi ve kuruluş sahipliğini doğrular. Atama durduğunda işçi ve havuzları kapanır. Bkz. [ADR 1044](../adr/1044-supervise-workflow-workers-on-assigned-databases.md).
+
 ## 4. Kernel açılış sırası
 
 1. Konfigürasyonu yükle (`@oxog/config` + `@oxog/envguard`); `WRONGFORM_*` ortam değişkenleri ve `wrongform.config.ts`.

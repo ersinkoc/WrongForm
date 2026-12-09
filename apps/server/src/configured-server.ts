@@ -1,7 +1,7 @@
 import { hkdfSync } from 'node:crypto'
 import {
   createIdentityMagicLinks, createIdentitySessions, createIdentityTotp, createOllamaTransport, createPdfRendererTransport, createRateLimiter, createWrongformKernel,
-  EventDeliveries, EventProcessor, kernelVersion, OutboxDispatcher, parseWrongformConfig, resolveInstallationPublicUrl, ResponseKeyRing, SecretKeyRing, SecretStore,
+  EventDeliveries, EventProcessor, kernelVersion, Outbox, OutboxDispatcher, parseWrongformConfig, resolveInstallationPublicUrl, ResponseKeyRing, SecretKeyRing, SecretStore,
   TenantResponseKeyStore, WfError,
 } from '@wrongform/kernel'
 import type {
@@ -70,6 +70,8 @@ import { createWorkflowBatchApprovalRoute, createWorkflowTaskDecisionRoute } fro
 import { assignWorkflowTask, createWorkflowTaskListRoute } from './services/workflow/tasks.js'
 import { createWorkflowClassificationJob, registerWorkflowClassificationRequests, startWorkflowClassificationWorker } from './services/workflow/classification-action.js'
 import { registerWorkflowWorkRequests, startWorkflowWorkQueue } from './services/workflow/dispatch.js'
+import { startAssignedWorkflowWorkers } from './services/workflow/assigned-workers.js'
+import type { AssignedWorkflowQueues } from './services/workflow/assigned-workers.js'
 import { internalWorkflowHost } from './services/workflow/host.js'
 import { createResponseWorkflowRoutes } from './services/workflow/runs.js'
 import { createWorkflowDocumentAction } from './services/workflow/document-action.js'
@@ -226,6 +228,7 @@ export interface ConfiguredServerOptions {
   readonly tenantContent?: TenantContentRouter
   readonly installationPool: DatabasePool
   readonly queue: ConfiguredQueue
+  readonly assignedQueues?: AssignedWorkflowQueues
   readonly subscribe: SubscribeOutbox
   readonly realtime?: {
     readonly drafts: SubscribeRealtime
@@ -446,6 +449,10 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     const documentRenderJob = createDocumentRenderJob({ database, kernel, storage, publicUrl: config.publicUrl })
     const workflowDocument = createWorkflowDocumentAction(database, kernel, storage !== undefined)
     const invokeWorkflowStep = createWorkflowStepInvocation(kernel, (input, evaluate) => internalWorkflowHost(input, evaluate, workflowDocument))
+    const workflowRuntime = {
+      registries: kernel.registries, assign: assignWorkflowTask, invoke: invokeWorkflowStep,
+      prepareReview: createWorkflowReviews(kernel, masterKey), issueExternalAction: createWorkflowActionIssuer(masterKey),
+    }
     const base = { kernel, closeInfrastructure: close }
     const worker: Extract<ServerOptions, { mode: 'worker' }>['worker'] = {
       events: { consumers, dispatcher: new OutboxDispatcher(database, consumers, queue, local, { kind: 'primary' }), deliveries, queue, subscribe,
@@ -466,11 +473,19 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         () => hookLogger.error({}, 'Workflow digest transaction failed')),
       startWorkflowClassification: () => startWorkflowClassificationWorker(queue, createWorkflowClassificationJob(database, kernel, tenantAi),
         () => hookLogger.error({}, 'Workflow classification worker operation failed')),
-      startWorkflowWork: () => startWorkflowWorkQueue(queue, createWorkflowRuntime({
-        outbox, registries: kernel.registries, assign: assignWorkflowTask, invoke: invokeWorkflowStep,
-        requiredAssignment: 'shared',
-        prepareReview: createWorkflowReviews(kernel, masterKey), issueExternalAction: createWorkflowActionIssuer(masterKey),
-      }), () => hookLogger.error({}, 'Workflow worker operation failed')),
+      async startWorkflowWork() {
+        const stopPrimary = await startWorkflowWorkQueue(queue, createWorkflowRuntime({
+          ...workflowRuntime, outbox, requiredAssignment: 'shared',
+        }), () => hookLogger.error({}, 'Workflow worker operation failed'))
+        const { databaseTargets } = config
+        const { assignedQueues } = options
+        if (!assignedQueues || !databaseTargets || !Object.keys(databaseTargets).length) return stopPrimary
+        const stopAssigned = startAssignedWorkflowWorkers(database, databaseTargets, assignedQueues,
+          (target, assignment) => createWorkflowRuntime({ ...workflowRuntime, outbox: new Outbox(target, kernel.events.catalog),
+            requiredAssignment: { ...assignment, primary: database } }),
+          stage => hookLogger.error({ stage }, 'Assigned workflow worker operation failed'))
+        return async () => { try { await stopAssigned() } finally { await stopPrimary() } }
+      },
       startResponseExport: () => startResponseExportWorker(queue, createResponseExportJob({ database, kernel, storage,
         progress: config.database.poolSize > 1, report: stage => hookLogger.warn({ stage }, 'Export cleanup failed') }),
       stage => hookLogger.error({ stage }, 'Export worker operation failed')),
@@ -636,7 +651,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createWorkflowNotificationRoutes(kernel), ...createWorkflowNotificationPreferencesRoutes(database, kernel.requests), createWorkflowTaskListRoute(kernel, options.tenantContent), createWorkflowTaskDecisionRoute(kernel, invokeWorkflowStep, database, responseValues, options.tenantContent), createWorkflowBatchApprovalRoute(kernel, invokeWorkflowStep, options.tenantContent), ...createWorkflowDelegationRoutes(kernel, options.tenantContent), createSubmissionListRoute(kernel, database, options.tenantContent),
           createSubmissionDetailRoute(kernel, responseValues, options.tenantContent), createSubmissionMetadataRoute(kernel, database, responseValues, options.tenantContent),
           createSubmissionAnalysisPreviewRoute(kernel, tenantAi, storage), createSubmissionInsightsRoute(kernel), createSubmissionExtractionInsightRoute(kernel),
-          createSubmissionRemovalRoute(kernel), createSubmissionEditContextRoute(kernel, responseValues, options.tenantContent),
+          createSubmissionRemovalRoute(kernel, options.tenantContent), createSubmissionEditContextRoute(kernel, responseValues, options.tenantContent),
           createSubmissionEditOptionsRoute(kernel, responseValues, options.tenantContent), createSubmissionNoteRoute(kernel), createSubmissionNoteMentionsRoute(kernel, options.tenantContent), createSubmissionNotificationsRoute(kernel, options.tenantContent),
           ...(runtime ? [createSubmissionCorrectionRoute(kernel, masterKey)] : []),
           ...createLegalHoldManagementRoutes(kernel, options.tenantContent),

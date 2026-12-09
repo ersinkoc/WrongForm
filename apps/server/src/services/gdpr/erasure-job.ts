@@ -22,6 +22,11 @@ const redactedResponse = v.strictObject({ id: v.string(), formId: v.string() })
 const permissions = { tenant: new Set(['gdpr:manage']), workspaces: new Map() }
 const accessFailures = new Set(['auth.forbidden', 'tenant.suspended', 'tenant.not_found'])
 
+async function stillShared(tx: SqlExecutor, tenantId: string, write = false): Promise<boolean> {
+  const [tenant] = await tx.query(`SELECT db_target FROM core.tenants WHERE id = $1 FOR ${write ? 'NO KEY UPDATE' : 'SHARE'}`, [tenantId])
+  return tenant?.db_target === 'shared'
+}
+
 async function lockedRequest(tx: SqlExecutor, { tenantId, requestId, eventId }: Job) {
   const [stored] = await tx.query(`
     SELECT prepared_by AS "userId", erase_applied_at IS NOT NULL AS applied, erase_file_cursor AS cursor
@@ -83,6 +88,12 @@ export function createPrivacyErasureJob({ database, kernel, storage }: {
     }
   }
 
+  function failShared(job: Job) {
+    return database.withTenant(job.tenantId, async tx => {
+      if (await stillShared(tx, job.tenantId)) await fail(tx, job)
+    })
+  }
+
   return {
     async handle(input: unknown, signal: AbortSignal) {
       const job = privacyErasurePayload.parse(input)
@@ -91,6 +102,7 @@ export function createPrivacyErasureJob({ database, kernel, storage }: {
       try {
         signal.throwIfAborted()
         const applied = await outbox.transaction(system, async tx => {
+          if (!await stillShared(tx, tenantId, true)) return false
           await requireActiveTenant(tx, tenantId, true)
           const current = await lockedRequest(tx, job)
           if (!current) return false
@@ -109,6 +121,7 @@ export function createPrivacyErasureJob({ database, kernel, storage }: {
         for (;;) {
           signal.throwIfAborted()
           const more = await outbox.transaction(system, async tx => {
+            if (!await stillShared(tx, tenantId)) return false
             await requireActiveTenant(tx, tenantId, false)
             const current = await lockedRequest(tx, job)
             if (!current?.applied) return false
@@ -153,12 +166,11 @@ export function createPrivacyErasureJob({ database, kernel, storage }: {
         }
       } catch (error) {
         if (signal.aborted || !(error instanceof WfError) || !accessFailures.has(error.code)) throw error
-        await database.withTenant(tenantId, tx => fail(tx, job))
+        await failShared(job)
       }
     },
     markExhausted(input: unknown) {
-      const job = privacyErasurePayload.parse(input)
-      return database.withTenant(job.tenantId, tx => fail(tx, job))
+      return failShared(privacyErasurePayload.parse(input))
     },
   }
 }

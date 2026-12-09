@@ -353,3 +353,22 @@ export async function withDedicatedDatabaseTarget<T>(primary: DatabasePools, ref
     try { await database.close() } finally { await installation.close() }
   }
 }
+
+export async function connectAssignedTenantDatabase(primary: DatabasePools, tenantId: string, reference: string,
+  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver): Promise<DatabasePools> {
+  const { installation, database } = await openDedicatedDatabaseTarget(primary, reference, targets, driver)
+  try {
+    try {
+      await database.withPlatform('tenancy', async sql => {
+        await requireDedicatedDatabaseOwnerTable(sql)
+        await requireDedicatedDatabaseOwner(sql, tenantId, reference)
+        const [tenant] = await sql.query('SELECT id FROM core.tenants WHERE id = $1 AND status = \'active\'', [tenantId])
+        if (!tenant) throw new WfError('db.tenant_target_unavailable', 'The organization’s database is temporarily unavailable')
+      })
+    } finally { await installation.close() }
+    return database
+  } catch (error) {
+    await database.close()
+    throw error
+  }
+}

@@ -4,7 +4,7 @@ import { createFormCommentRoutes } from '@wrongform/server'
 import { createBlockRoutes } from '@wrongform/server'
 import { createTemplateRoutes, seedSystemTemplates } from '@wrongform/server'
 import { createDatasetRoutes, createDatasetRowRoutes } from '@wrongform/server'
-import { createSavedViewRoutes, createSubmissionAssigneesRoute, createSubmissionNoteMentionsRoute } from '@wrongform/server'
+import { createSavedViewRoutes, createSubmissionAssigneesRoute, createSubmissionNoteMentionsRoute, startConfiguredServer } from '@wrongform/server'
 import { createFormMediaRoutes } from '@wrongform/server'
 import { createTenantScriptRoutes } from '@wrongform/server'
 import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute } from '@wrongform/server'
@@ -23,6 +23,7 @@ import { createDraftRoutes, createFileAccessRoutes, createFormPublicationRoutes,
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
+import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
 import { postgresDriver } from './runtime.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -1399,7 +1400,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
 
     const [workflowOwner] = await source.query('SELECT db_target AS assignment FROM core.tenants WHERE id = $1', [tenant])
     const workflowReference = v.string().parse(workflowOwner?.assignment).slice('dedicated:'.length)
-    await withDedicatedDatabaseTarget(primary, workflowReference, targets, postgresDriver, async (_installation, assigned) => {
+    const exerciseConfiguredWorker = await withDedicatedDatabaseTarget(primary, workflowReference, targets, postgresDriver, async (_installation, assigned) => {
       const assignmentAt = new Date().toISOString()
       const workflowRuntime = createWorkflowRuntime({ outbox: new Outbox(assigned, new EventCatalog()), registries: kernel.registries,
         requiredAssignment: { tenantId: tenant, reference: workflowReference, primary }, assign: assignWorkflowTask, invoke: async () => undefined })
@@ -1431,6 +1432,58 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
         expect(await target.query('SELECT processed_at FROM core.workflow_run_inputs WHERE tenant_id = $1 AND run_id = $2', [tenant, staleRun]))
           .toEqual([{ processed_at: null }])
       } finally { await source.query('UPDATE core.tenants SET db_target = $2 WHERE id = $1', [tenant, 'dedicated:' + workflowReference]) }
+
+      return async () => {
+        const targetConfig = targets?.[workflowReference] ?? expect.unreachable('Expected the target configuration')
+        const assignedQueue = new PostgresJobQueue(targetConfig.platformUrl, () => {})
+        const primaryUrl = process.env.WRONGFORM_TEST_PRIMARY_DATABASE ?? expect.unreachable('Expected the primary fixture URL')
+        const platform = new URL(primaryUrl)
+        platform.username = 'wrongform_platform'
+        const primaryQueue = new PostgresJobQueue(platform.href, () => {})
+        const workQueue = 'core.workflow.work'
+        const startInput = async (id: string) => assignedQueue.send(workQueue, { kind: 'advance', tenantId: tenant, runId: id,
+          inputKey: 'enter:tok_1', eventId: newId('evt'), occurredAt: assignmentAt }, { singletonKey: id })
+        let opened = 0
+        let closed = 0
+        let rejectedTargets = 0
+        try {
+          await assignedQueue.start()
+          await assignedQueue.ensureQueue(workQueue)
+          const queued = await prepareAssignment()
+          await startInput(queued)
+          const server = await startConfiguredServer({
+            config: { publicUrl: fileOrigin, mode: 'worker', database: { url: primaryUrl },
+              databaseTargets: { ...targets, 'wrong-owner': targetConfig },
+              storage: { default: 'local' }, masterKey: randomBytes(32).toString('base64') },
+            directory: runtimeDirectory, database: primary, installationPool: source, queue: primaryQueue,
+            subscribe: postgresOutboxSubscriber(platform.href), closeInfrastructure: () => primaryQueue.close(),
+            assignedQueues: { driver: postgresDriver, queue(url) {
+              const queue = new PostgresJobQueue(url, () => {})
+              opened++
+              return { ensureQueue: name => queue.ensureQueue(name), work: (name, handler) => queue.work(name, handler),
+                start: () => queue.start(), async close() { await queue.close(); closed++ } }
+            } },
+            hookLogger: { warn() {}, error(fields, message) {
+              if (message === 'Assigned workflow worker operation failed' && fields.stage === 'open') rejectedTargets++
+            } },
+          })
+          try {
+            await expect.poll(() => workflowTasks(target, queued), { timeout: 7_000 })
+              .toEqual([{ kind: 'user', assignee: teammate, status: 'open' }])
+            expect(await workflowTasks(source, queued)).toEqual([])
+            await source.query("UPDATE core.tenants SET db_target = 'dedicated:wrong-owner' WHERE id = $1", [tenant])
+            await expect.poll(() => closed, { timeout: 5_000 }).toBe(1)
+            const heldJob = await startInput(await prepareAssignment())
+            const jobState = async () => (await target.query('SELECT state::text FROM pgboss.job WHERE name = $1 AND id = $2', [workQueue, heldJob]))[0]?.state
+            await expect.poll(() => rejectedTargets, { timeout: 5_000 }).toBeGreaterThan(0)
+            expect(await jobState()).toBe('created')
+            expect(opened).toBe(1)
+            await source.query('UPDATE core.tenants SET db_target = $2 WHERE id = $1', [tenant, 'dedicated:' + workflowReference])
+            await expect.poll(jobState, { timeout: 7_000 }).toBe('completed')
+          } finally { await server.stop() }
+          expect(closed).toBe(opened)
+        } finally { await Promise.all([assignedQueue.close(), primaryQueue.close()]) }
+      }
     })
 
     const [optionVersion, dataset, choice, providerField] = [newId('fv'), newId('ds'), newId('nd'), newId('nd')]
@@ -2052,6 +2105,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(await archivedWorkspace.json()).toMatchObject({ code: 'workspace.not_found' })
     expect((await editDraft('/ops', draftEdit, 'dedicated-editor-command')).status).toBe(404)
     await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+    await exerciseConfiguredWorker()
     await source.query("UPDATE core.roles SET permissions = '{}' WHERE tenant_id = $1 AND id = $2", [tenant, role])
     expect((await get(path)).status).toBe(403)
     expect((await get(path + '/draft')).status).toBe(403)

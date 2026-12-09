@@ -129,9 +129,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms, anonymizes, 
       const [removedFirst, stopAt] = orderedFiles
       if (!removedFirst || !stopAt) expect.unreachable('Expected two approved files')
       let available = false
+      let verifiedPlacementLock = false
+      let checkPlacementLock = false
       const deleted: string[] = []
       const storage = { name: 'local', driver: { ...local, async delete(object: string) {
         if (!available && object === stopAt.storageKey) throw new Error('Temporary object store failure')
+        if (checkPlacementLock && object === stopAt.storageKey) {
+          await expect(pool.transaction(tx => tx.query('SELECT id FROM core.tenants WHERE id = $1 FOR UPDATE NOWAIT', [tenantId])))
+            .rejects.toMatchObject({ code: '55P03' })
+          verifiedPlacementLock = true
+        }
         deleted.push(object)
         await local.delete(object)
       } } }
@@ -180,6 +187,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms, anonymizes, 
         const [row] = await pool.query('SELECT erase_event_id FROM core.gdpr_requests WHERE tenant_id = $1 AND id = $2', [tenantId, id])
         return { tenantId, requestId: id, eventId: row?.erase_event_id }
       }
+      const placeTenant = (placement: string) => pool.query('UPDATE core.tenants SET db_target = $2 WHERE id = $1', [tenantId, placement])
+      const requestState = () => pool.query('SELECT status, erase_applied_at FROM core.gdpr_requests WHERE tenant_id = $1 AND id = $2', [tenantId, id])
       const approvalHold = await hold('submission', selected)
       const heldApproval = await approve(currentTag)
       expect(heldApproval.status).toBe(409)
@@ -209,6 +218,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms, anonymizes, 
       await job.handle(revokedJob, signal)
       const late = await submit(4, email, shared)
       const active = await currentJob()
+      await placeTenant('dedicated:privacy-fixture')
+      try {
+        await job.handle(active, signal)
+        await job.markExhausted(active)
+        expect(await requestState()).toEqual([{ status: 'processing', erase_applied_at: null }])
+        expect(deleted).toEqual([])
+      } finally { await placeTenant('shared') }
       expect(await database.withTenant(newId('tnt'), tx => tx.query('SELECT core.apply_privacy_erasure($1,$2,$3) AS applied',
         [tenantId, id, typeof active.eventId === 'string' ? active.eventId : expect.unreachable('Expected the erasure event')]))).toEqual([{ applied: false }])
       await expect(job.handle(active, signal)).rejects.toThrow('Temporary object store failure')
@@ -216,6 +232,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms, anonymizes, 
         .toEqual([{ submission_id: retained }])
       expect(await local.head(removedFirst.storageKey)).toBeNull()
       expect(await local.head(stopAt.storageKey)).not.toBeNull()
+      await placeTenant('dedicated:privacy-fixture')
+      try {
+        available = true
+        await job.handle(active, signal)
+        await job.markExhausted(active)
+        expect(await local.head(stopAt.storageKey)).not.toBeNull()
+        expect(await requestState()).toEqual([{ status: 'processing', erase_applied_at: expect.any(Date) }])
+      } finally { await placeTenant('shared') }
       expect((await request(`/api/v1/files/${stopAt.id}/url`)).status).toBe(404)
       expect(await secrets.get({ tenantId, owner: 'core-gdpr', name: id })).toBeNull()
       const rows = await pool.query(`
@@ -256,7 +280,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms, anonymizes, 
       expect(await pool.query('SELECT status FROM core.gdpr_requests WHERE tenant_id = $1 AND id = $2', [tenantId, id])).toEqual([{ status: 'failed' }])
       await release(resumeHold)
       expect((await approve(await preview(2, true))).status).toBe(202)
+      checkPlacementLock = true
       await job.handle(await currentJob(), signal)
+      expect(verifiedPlacementLock).toBe(true)
       expect(deleted.filter(object => object === removedFirst.storageKey)).toHaveLength(1)
       expect(await local.head(stopAt.storageKey)).toBeNull()
       if (firstFile.stagedKey) expect(await local.head(firstFile.stagedKey)).toBeNull()
