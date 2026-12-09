@@ -75,7 +75,7 @@ export function registerWorkflowWebhookDelivery({ database, kernel, consumers }:
   readonly kernel: WebhookWorker
   readonly consumers: EventConsumers
 }) {
-  return consumers.registerCore('core.workflow.webhook_requested', 'deliver-workflow-webhook', async (event, { transaction, signal, now }) => {
+  return consumers.registerCore('core.workflow.webhook_requested', 'deliver-workflow-webhook', async (event, { transaction, signal, now, auditTransaction: authority = transaction }) => {
     const { tenantId, subject } = event
     if (!tenantId || subject.type !== 'workflow_webhook_request') return
     const { runId, tokenId } = webhookRequest.parse(event.data)
@@ -85,8 +85,13 @@ export function registerWorkflowWebhookDelivery({ database, kernel, consumers }:
     const step = token && current?.definition.steps[token.stepId]
     if (!current || !token || step?.type !== 'workflow-core-steps/webhook'
       || await resultAlreadyQueued(transaction, scope, 'cancel') || await resultAlreadyQueued(transaction, scope, 'enter:' + tokenId)) return
-    const response = await readWorkflowResponse(transaction, tenantId, current.submissionId, true)
+    const response = await readWorkflowResponse(transaction, tenantId, current.submissionId, true, authority)
     if (!response) return
+    if (authority !== transaction) {
+      const [workspace] = await authority.query(`SELECT id FROM core.workspaces
+        WHERE tenant_id = $1 AND id = $2 AND archived_at IS NULL FOR SHARE`, [tenantId, response.workspaceId])
+      if (!workspace) return
+    }
     const { url: stepUrl, payload } = registeredWebhookConfig.parse(step.config)
     const [endpoint] = await transaction.query(`
       SELECT w.id, w.url, version.published_by AS publisher, request.content_revision::text AS "contentRevision"
@@ -104,7 +109,7 @@ export function registerWorkflowWebhookDelivery({ database, kernel, consumers }:
     let delivered = false
     if (publisher && registered?.url === stepUrl) {
       const actor = { kind: publisher.startsWith('usr_') ? 'user' : 'apiKey', id: publisher } as const
-      const permissions = await requireTenantJobPermissions(database, transaction,
+      const permissions = await requireTenantJobPermissions(database, authority,
         { tenantId, actor, requestId: event.id, now }, workflowPermissions).catch((error: unknown) => {
         if (error instanceof WfError && ['auth.forbidden', 'tenant.not_found', 'tenant.suspended'].includes(error.code)) return undefined
         throw error
@@ -115,7 +120,7 @@ export function registerWorkflowWebhookDelivery({ database, kernel, consumers }:
         const body = payload ? (pinnedRevision && await readWorkflowWebhookFields(
           transaction, tenantId, response.id, pinnedRevision, Object.keys(payload),
         )) : { submissionId: response.id }
-        if (body) delivered = await sendWorkflowWebhook(kernel, transaction, {
+        if (body) delivered = await sendWorkflowWebhook(kernel, authority, {
           tenantId, endpoint: registered, deliveryId: subject.id, body, now, signal,
         })
       }

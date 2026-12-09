@@ -2492,6 +2492,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış isteğin işi, olayı ve çıktısı aynı hedefte kalır. Çalışma alanı, güncel yetki ve etkin biçimler birincilden çözülür. İstek tekrarında aynı iş döner. İzin iptali veya çıktı süresinin dolması indirmeyi engeller. Ataması değişen deneme çıktı yayımlamaz.
 - Dört PostgreSQL senaryosu, üç fiziksel hedef sınaması ve genel doğrulamada 2.900 test geçti. Ataması değişen deneme çıktı yayımlamadı.
 
+### P7-T13ct — Atanmış iş akışının webhook adımını teslim et
+- [x] Durum
+- Bağımlılık: P7-T13bp, P7-T13cf
+- Referans: §2.7, `07 §4.8`, ADR 0785, ADR 0789 ve ADR 1071
+- Dosyalar: iş akışı webhook teslimi ve PostgreSQL sınamaları
+- Kabul kriterleri: Atanmış kuyruk kayıtlı hedefi, yanıtı ve sürümlü adımı yükler. Güncel çalışma alanı, yayımlayan hesap ve imzalama sırrı birincilde doğrulanır. Geçersiz hedef, kaynak veya yetki teslim üretmez. Tekrar aynı sonucu kullanır.
+- Paylaşılan ve atanmış PostgreSQL sınamaları, üç fiziksel hedef senaryosu ve genel doğrulamada 2.900 test geçti. Atanmış istek birincildeki imzalama sırrını kullandı.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

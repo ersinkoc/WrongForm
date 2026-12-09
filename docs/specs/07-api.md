@@ -1052,6 +1052,8 @@ Bildirim listesi en yeni 50 erişilebilir kaydı ve toplam okunmamış sayıyı 
 
 Akış kataloğu, webhook yönetimi yetkisi olan üyeye bu formu kapsayan etkin kayıtlı hedefleri gösterir. Webhook adımı varsayılan gövdede yalnız kaynak yanıt kimliğini yollar. Ağ isteği mevcut imzalı webhook taşımasını kullanır. Bkz. [ADR 0785](../adr/0785-workflow-registered-webhook.md). Yayımlanmış adım alan seçerse, yalnız özgün ve güncel form yayınındaki hassas olmayan tekil alanları aktarır. Bkz. [ADR 0789](../adr/0789-workflow-webhook-selected-fields.md).
 
+Atanmış iş akışının webhook isteği, etkin adımı, kayıtlı hedefi ve seçili yanıt alanlarını içerik veritabanından okur. Etkin çalışma alanı, yayımlayan hesabın izinleri ve imzalama sırrı birincilden çözülür. İşçi adım sonucunu aynı atamaya yazar. Bkz. [ADR 1071](../adr/1071-deliver-assigned-workflow-webhooks.md).
+
 Akış bildirimi adımı, uygulama içi kanaldaki etkin yanıt okuyucularına `workflow_notice` bildirimi verir. Hedef form, yanıt ve çalışma kimliğini taşır. Bkz. [ADR 0787](../adr/0787-workflow-in-app-notify-step.md). E-posta seçildiğinde uygun üyeler için mevcut SMTP işine giriş gerektiren yanıt bağlantısı çıkarılır. Bkz. [ADR 0792](../adr/0792-workflow-member-email-step.md).
 
 Akış sınıflandırma adımı, yanıtın yayımlanmış AI ayarlarını ve güncel içerik revizyonunu kullanır. İş akışına yalnız izinli etiket anahtarı aktarılır. Bkz. [ADR 0790](../adr/0790-workflow-response-classification.md).

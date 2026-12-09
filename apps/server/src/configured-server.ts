@@ -263,7 +263,7 @@ const assignedConsumerIds: readonly string[] = [
   'core.workflow-created', 'core.workflow-status', 'core.queue-team-notifications', 'core.send-team-notification',
   'core.send-submission-receipt', 'core.send-submission-receipt-pdf', 'core.scan-file',
   'core.plan-webhook-deliveries', 'core.plan-webhook-owner-notices', 'core.send-webhook-owner-notice', 'core.request-document',
-  'core.request-document-batch', 'core.request-export',
+  'core.request-document-batch', 'core.request-export', 'core.deliver-workflow-webhook',
 ]
 
 function readiness(database: DatabasePools, kernel: WrongformKernel, config: WrongformConfig, migrations: MigrationResult) {
