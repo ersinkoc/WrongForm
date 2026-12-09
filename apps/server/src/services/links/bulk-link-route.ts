@@ -13,6 +13,7 @@ import { loadForm } from '../forms/form-records.js'
 import { readCsvRecords } from '../imports/csv.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { insertTokenLink, linkAddress, linkColumns, readLink, readTenantSlug } from './link-records.js'
+import { registerAccessLinkLocations } from './link-locations.js'
 
 type Recipient = v.infer<typeof linkRecipientSchema>
 type Issued = Pick<v.infer<typeof issuedBulkAccessLinksSchema>['items'][number], 'link' | 'url'>
@@ -66,17 +67,17 @@ export function createBulkLinkRoute(withScope: ReturnType<typeof withFormScope>,
     },
   }, async ({ request, params }, input) => {
     const formId = formIdSchema.parse(params.id)
-    const { items, title, locale } = await withScope(async (tx, scope) => {
+    const { items, title, locale } = await withScope(async (tx, scope, authority) => {
       const { tenantId, actor, locale } = scope
-      const { title } = await loadForm(tx, scope, formId, 'links:manage', true)
+      const { title } = await loadForm(tx, scope, formId, 'links:manage', true, authority)
       const recipients: readonly Recipient[] = 'csv' in input ? csvRecipients(input.csv) : input.recipients
       if (recipients.length === 0 || new Set(recipients.map(({ email }) => email)).size !== recipients.length) {
         throw new WfError('validation.link_bulk_recipients', 'Add at least one recipient and use each email once')
       }
       const { sendEmail = false, opensAt = null, closesAt = null, maxSubmissions = null } = input
       if (sendEmail && recipients.length > emailLinkLimit) throw new WfError('validation.link_email_limit', 'Too many email recipients')
-      const origin = await resolveInstallationPublicUrl(tx, fallbackOrigin)
-      const slug = await readTenantSlug(tx, tenantId)
+      const origin = await resolveInstallationPublicUrl(authority, fallbackOrigin)
+      const slug = await readTenantSlug(authority, tenantId)
       const addresses = new Map<string, string>()
       const { ids } = await replayCreation(tx, { tenantId, actorId: actor.id, operation: 'form.link.bulk' },
         request.headers.get('idempotency-key'), [formId, canonicalJsonHash({ recipients, sendEmail, opensAt, closesAt, maxSubmissions })], receipt, async () => {
@@ -89,6 +90,7 @@ export function createBulkLinkRoute(withScope: ReturnType<typeof withFormScope>,
           }
           return { ids }
         })
+      await registerAccessLinkLocations(tx, authority, tenantId, formId, ids)
       const rows = await tx.query(`
         SELECT ${linkColumns} FROM core.access_links WHERE tenant_id = $1 AND form_id = $2 AND id = ANY($3)
       `, [tenantId, formId, ids])

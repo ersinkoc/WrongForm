@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { createFormLinkRoutes } from '@wrongform/server'
 import { createWorkflowCatalogueRoute, createWorkflowDefinitionRoutes, createWorkflowMemberRoute, createWorkflowSimulationRoute } from '@wrongform/server'
 import { createWorkflowTrackingRoute } from '@wrongform/server'
 import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
@@ -487,6 +488,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }),
         ...(domainTenant && { customDomains: async (request: Request) => ({ request, customDomain: { origin: fileOrigin, tenantId: domainTenant } }) }) },
       routes: [createWorkflowTrackingRoute(primary, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
+        ...createFormLinkRoutes(kernel, fileOrigin, undefined, contentReader),
         ...createWorkflowDefinitionRoutes(kernel, contentReader), createWorkflowCatalogueRoute(kernel, contentReader),
         createWorkflowMemberRoute(kernel, contentReader), createWorkflowSimulationRoute(submissionKernel, contentReader),
         ...createFormPublicationRoutes(kernel, undefined, contentReader),
@@ -1137,6 +1139,56 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     }))
     expect(onNewPublication.status).toBe(201)
     expect(await onNewPublication.json()).toMatchObject({ bootstrap: { form: { versionId: publication.id } } })
+
+    const managedLinks = '/api/v1/forms/' + formToPublish + '/links'
+    const linkCsrf = cookie.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+    const changeLink = (path: string, method: 'POST' | 'PATCH' | 'DELETE', body?: object, headers?: Readonly<Record<string, string>>) =>
+      app.fetch(new Request(fileOrigin + path, { method, headers: { cookie, 'x-wf-csrf': linkCsrf, 'Content-Type': 'application/json', ...headers },
+        ...(body && { body: JSON.stringify(body) }) }))
+    expect((await changeLink(managedLinks, 'POST', { kind: 'single_use' })).status).toBe(403)
+    await source.query("UPDATE core.roles SET permissions = array_append(permissions, 'links:manage') WHERE tenant_id = $1 AND id = $2", [tenant, role])
+    const createManagedLink = () => changeLink(managedLinks, 'POST', { kind: 'single_use' }, { 'Idempotency-Key': 'assigned-link-create' })
+    const createdLink = await createManagedLink()
+    expect(await createdLink.clone().json()).toMatchObject({ link: { kind: 'single_use' } })
+    expect(createdLink.status).toBe(201)
+    const linkEntry = v.object({ id: v.string(), etag: v.string() })
+    const issued = v.object({ link: linkEntry, url: v.string() }).parse(await createdLink.json())
+    const issuedPath = new URL(issued.url).pathname
+    expect((await visit(issuedPath)).status).toBe(200)
+    const accessToken = issuedPath.slice(3)
+    const accessTokenHash = createHash('sha256').update(accessToken).digest('hex')
+    const routeDigest = createHash('sha256').update('wrongform.access-link.route.v1:' + accessTokenHash).digest('hex')
+    expect(await source.query('SELECT route_digest FROM core.access_link_locations WHERE tenant_id = $1 AND link_id = $2', [tenant, issued.link.id]))
+      .toEqual([{ route_digest: routeDigest }])
+    expect(await source.query('SELECT id FROM core.access_links WHERE tenant_id = $1 AND id = $2', [tenant, issued.link.id])).toEqual([])
+    expect(await target.query('SELECT token_hash FROM core.access_links WHERE tenant_id = $1 AND id = $2', [tenant, issued.link.id]))
+      .toEqual([{ token_hash: accessTokenHash }])
+    await source.query('DELETE FROM core.access_link_locations WHERE tenant_id = $1 AND link_id = $2', [tenant, issued.link.id])
+    expect((await visit(issuedPath)).status).toBe(404)
+    expect(await (await createManagedLink()).json()).toMatchObject({ link: { id: issued.link.id }, url: null })
+    expect((await visit(issuedPath)).status).toBe(200)
+    const tokenStart = await app.fetch(new Request(publicSessions, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ link: { token: accessToken } }) }))
+    expect(tokenStart.status).toBe(201)
+    expect(await tokenStart.json()).toMatchObject({ bootstrap: { form: { versionId: publication.id } } })
+    const managedEntry = managedLinks + '/' + issued.link.id
+    const paused = await changeLink(managedEntry, 'PATCH', { status: 'paused' }, { 'If-Match': issued.link.etag })
+    expect(paused.status).toBe(200)
+    const pausedEntry = linkEntry.parse(await paused.json())
+    expect((await visit(issuedPath)).status).toBe(410)
+    expect((await changeLink(managedEntry, 'DELETE', undefined, { 'If-Match': issued.link.etag })).status).toBe(409)
+    expect((await changeLink(managedEntry, 'DELETE', undefined, { 'If-Match': pausedEntry.etag })).status).toBe(200)
+    expect((await visit(issuedPath)).status).toBe(410)
+    expect(await (await get(managedLinks)).json()).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ id: issued.link.id, status: 'revoked' })]) })
+    expect((await get(managedLinks, sharedCookie)).status).toBe(404)
+    const bulkLinks = () => changeLink(managedLinks + '/bulk', 'POST', { recipients: [{ email: 'link-a@example.test' }, { email: 'link-b@example.test' }] },
+      { 'Idempotency-Key': 'assigned-link-bulk' })
+    const bulk = await bulkLinks()
+    expect(bulk.status).toBe(201)
+    const { items: bulkIssued } = v.object({ items: v.array(v.object({ link: linkEntry, url: v.string() })) }).parse(await bulk.json())
+    expect(bulkIssued).toHaveLength(2)
+    for (const { url } of bulkIssued) expect((await visit(new URL(url).pathname)).status).toBe(200)
+    expect(await (await bulkLinks()).json()).toMatchObject({ items: bulkIssued.map(({ link }) => ({ link: { id: link.id }, url: null })) })
 
     const workflowForm = '/api/v1/forms/' + formToPublish
     const workflowCollection = workflowForm + '/workflows'

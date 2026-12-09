@@ -19,6 +19,7 @@ const tenantTables = new Set([
 ])
 
 const primaryTables = new Set([
+  'access_link_locations',
   'ai_jobs', 'ai_pricing', 'ai_usage', 'api_keys', 'audit_chain', 'audit_chain_check_runs', 'audit_chain_checks', 'audit_log',
   'audit_log_event_keys', 'audit_seq', 'auth_identities', 'dedicated_database_owner', 'encryption_keys',
   'installation_settings', 'magic_login_tokens', 'memberships', 'oidc_login_states', 'oidc_providers',

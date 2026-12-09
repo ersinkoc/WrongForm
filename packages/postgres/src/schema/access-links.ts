@@ -1,7 +1,19 @@
 import { sql } from 'drizzle-orm'
-import { check, foreignKey, integer, text, unique, uniqueIndex } from 'drizzle-orm/pg-core'
+import { check, foreignKey, index, integer, text, unique, uniqueIndex } from 'drizzle-orm/pg-core'
 import { forms } from './builder.js'
 import { core, jsonObject, tenantPolicy, timestamptz } from './common.js'
+import { tenants } from './identity.js'
+
+export const accessLinkLocations = core.table('access_link_locations', {
+  routeDigest: text('route_digest').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+  linkId: text('link_id').notNull(),
+}, table => [
+  check('access_link_locations_route_digest_check', sql`${table.routeDigest} ~ '^[0-9a-f]{64}$'`),
+  check('access_link_locations_link_id_check', sql`${table.linkId} ~ '^lnk_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  index('access_link_locations_tenant_idx').on(table.tenantId, table.linkId),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
 
 export const accessLinks = core.table('access_links', {
   id: text('id').primaryKey(),

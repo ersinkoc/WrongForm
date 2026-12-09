@@ -4,6 +4,7 @@ import type { FormSchema, Text } from '@wrongform/builder-core'
 import { migrateSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, SqlExecutor, TenantContentReader } from '@wrongform/kernel'
 import { accessLinkKindSchema, accessLinkLocatorSchema } from '../../api/schemas/access-links.js'
+import { accessLinkRouteDigest } from './link-locations.js'
 
 const closedReason = v.enum(['form_closed', 'paused', 'revoked', 'not_open', 'expired', 'limit_reached'])
 const identity = v.strictObject({ tenantId: v.string(), linkId: v.string() })
@@ -75,6 +76,21 @@ export async function identifyAccessLink(database: DatabasePools, input: unknown
       return link && { tenantId, linkId: v.string().parse(link.id), publicPath: locator, verifiedTenantSlug: true }
     })
   }
+  if (router && 'token' in locator) {
+    const tokenHash = digest(locator.token)
+    const rows = await database.withPlatform('tenancy', sql => sql.query(`
+      SELECT l.tenant_id AS "tenantId", l.link_id AS "linkId"
+      FROM core.access_link_locations l
+      JOIN core.tenants t ON t.id = l.tenant_id AND t.status = 'active' AND t.db_target <> 'shared'
+      WHERE l.route_digest = $2
+      UNION
+      SELECT l.tenant_id AS "tenantId", l.id AS "linkId"
+      FROM core.access_links l JOIN core.tenants t ON t.id = l.tenant_id AND t.status = 'active'
+      WHERE l.token_hash = $1
+    `, [tokenHash, accessLinkRouteDigest(tokenHash)]))
+    if (rows.length === 1) return { ...identity.parse(rows[0]), publicPath: null, tokenHash }
+    return
+  }
   const tokenHash = 'token' in locator ? digest(locator.token) : undefined
   const [row] = await database.withPlatform('tenancy', sql => 'token' in locator
     ? sql.query(`
@@ -87,7 +103,7 @@ export async function identifyAccessLink(database: DatabasePools, input: unknown
       FROM core.tenants t JOIN core.access_links l ON l.tenant_id = t.id
       WHERE t.slug = $1 AND t.status = 'active' AND l.kind = 'public' AND l.slug = $2 AND ($3::text IS NULL OR t.id = $3)
     `, [locator.tenantSlug, locator.slug, tenantScope ?? null]))
-  return row ? { ...identity.parse(row), publicPath: 'token' in locator ? null : locator, ...(tokenHash && router && { tokenHash }) } : undefined
+  return row ? { ...identity.parse(row), publicPath: 'token' in locator ? null : locator } : undefined
 }
 
 function publishedSchema(value: unknown): FormSchema {

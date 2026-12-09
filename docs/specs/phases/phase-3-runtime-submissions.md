@@ -28,6 +28,8 @@ Link kontrolleri: `status = 'active'`, `opens_at ≤ now < closes_at`, `max_subm
 
 Ziyaretçi sayfası açık bağlantıyı atanmış veritabanında kuruluş ve slug ile bulur. Token yolunda birincilde bulunan kimliğin token özeti hedefte yeniden denetlenir. Özel hedef kullanılamadığında 503 döner. Bkz. [ADR 1001](../../adr/1001-route-published-link-reads.md).
 
+Bağlantı yönetimi ve toplu oluşturma formun atanmış veritabanını kullanır. Birincil kurulum adresini, kuruluş kodunu ve token bağlantısının yönlendirme özetini taşır. İlk yanıt ham adresi verir. İstek tekrarında başlangıç adresi yeniden verilmez ve eksik yönlendirme kaydı hedefte saklanan özetten onarılır. Bkz. [ADR 1015](../../adr/1015-route-managed-form-links.md).
+
 ### 2.2 Respondent oturumu
 
 `POST /api/public/v1/sessions`:

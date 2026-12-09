@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { resolveInstallationPublicUrl, WfError } from '@wrongform/kernel'
-import type { SqlExecutor } from '@wrongform/kernel'
+import type { SqlExecutor, TenantContentRouter } from '@wrongform/kernel'
 import {
   accessLinkIdSchema, accessLinkRecordSchema, accessLinksPageSchema, createAccessLinkSchema, issuedAccessLinkSchema, updateAccessLinkSchema,
 } from '../../api/schemas/access-links.js'
@@ -8,7 +8,7 @@ import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { canonicalJsonHash } from '../canonical-json.js'
-import { withFormScope } from '../forms/form-access.js'
+import { withFormReadScope, withFormScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
@@ -17,6 +17,7 @@ import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
 import { createBulkLinkRoute } from './bulk-link-route.js'
 import type { BulkLinkDelivery } from './bulk-link-route.js'
 import { checkLinkConstraints, encodeLinkPrefill, insertTokenLink, linkAddress, linkColumns, readLink, readTenantSlug } from './link-records.js'
+import { registerAccessLinkLocations } from './link-locations.js'
 
 const linksPath = '/api/v1/forms/{id}/links'
 const linkPath = `${linksPath}/{lid}` as const
@@ -40,8 +41,10 @@ async function selectLink(sql: SqlExecutor, tenantId: string, formId: string, id
   return row
 }
 
-export function createFormLinkRoutes(kernel: TenantManagementKernel, publicUrl: string, delivery?: BulkLinkDelivery): readonly HttpRoute[] {
-  const withScope = withFormScope(kernel)
+export function createFormLinkRoutes(kernel: TenantManagementKernel, publicUrl: string, delivery?: BulkLinkDelivery,
+  content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
+  const withScope = withFormScope(kernel, content)
+  const readScope = withFormReadScope(kernel, content)
   const fallbackOrigin = new URL(publicUrl)
   return [createBulkLinkRoute(withScope, fallbackOrigin, delivery), {
     path: linksPath, method: 'get', operationId: 'listFormAccessLinks', summary: 'List links for a form',
@@ -50,10 +53,10 @@ export function createFormLinkRoutes(kernel: TenantManagementKernel, publicUrl: 
     async handler({ request, params }) {
       const formId = formIdSchema.parse(params.id)
       const { limit, after } = pagination(request, collection, accessLinkIdSchema)
-      return withScope(async (tx, scope) => {
-        await loadForm(tx, scope, formId, 'links:manage')
-        const slug = await readTenantSlug(tx, scope.tenantId)
-        const origin = await resolveInstallationPublicUrl(tx, fallbackOrigin)
+      return readScope(async (tx, scope, authority) => {
+        await loadForm(tx, scope, formId, 'links:manage', false, authority)
+        const slug = await readTenantSlug(authority, scope.tenantId)
+        const origin = await resolveInstallationPublicUrl(authority, fallbackOrigin)
         const rows = await tx.query(`
           SELECT ${linkColumns} FROM core.access_links
           WHERE tenant_id = $1 AND form_id = $2 AND ($3::text IS NULL OR id < $3)
@@ -68,11 +71,11 @@ export function createFormLinkRoutes(kernel: TenantManagementKernel, publicUrl: 
     responses: { 201: { description: 'Link metadata and first issuance address', schema: issuedAccessLinkSchema } },
   }, async ({ request, params }, input) => {
     const formId = formIdSchema.parse(params.id)
-    return withScope(async (tx, scope) => {
+    return withScope(async (tx, scope, authority) => {
       const { tenantId, actor } = scope
-      await loadForm(tx, scope, formId, 'links:manage', true)
-      const slug = await readTenantSlug(tx, tenantId)
-      const origin = await resolveInstallationPublicUrl(tx, fallbackOrigin)
+      await loadForm(tx, scope, formId, 'links:manage', true, authority)
+      const slug = await readTenantSlug(authority, tenantId)
+      const origin = await resolveInstallationPublicUrl(authority, fallbackOrigin)
       let url: string | null = null
       const { id } = await replayCreation(tx, { tenantId, actorId: actor.id, operation: 'form.link.create' },
         request.headers.get('idempotency-key'), [formId, canonicalJsonHash(input)], receipt, async () => {
@@ -80,6 +83,7 @@ export function createFormLinkRoutes(kernel: TenantManagementKernel, publicUrl: 
           url = linkAddress(origin, '/l/' + token)
           return { id }
         })
+      await registerAccessLinkLocations(tx, authority, tenantId, formId, [id])
       const link = readLink(await selectLink(tx, tenantId, formId, id), slug, origin)
       return jsonResponse({ link, url }, 201, noStore)
     })
@@ -90,11 +94,11 @@ export function createFormLinkRoutes(kernel: TenantManagementKernel, publicUrl: 
   }, async ({ request, params }, input) => {
     const formId = formIdSchema.parse(params.id)
     const id = accessLinkIdSchema.parse(params.lid)
-    return withScope(async (tx, scope) => {
+    return withScope(async (tx, scope, authority) => {
       const { tenantId } = scope
-      await loadForm(tx, scope, formId, 'links:manage', true)
-      const slug = await readTenantSlug(tx, tenantId)
-      const origin = await resolveInstallationPublicUrl(tx, fallbackOrigin)
+      await loadForm(tx, scope, formId, 'links:manage', true, authority)
+      const slug = await readTenantSlug(authority, tenantId)
+      const origin = await resolveInstallationPublicUrl(authority, fallbackOrigin)
       const current = readLink(await selectLink(tx, tenantId, formId, id, true), slug, origin)
       checkRevision(request, current.etag)
       if (current.status === 'revoked') throw new WfError('conflict.link_revoked', 'A revoked link cannot be changed')
@@ -116,11 +120,11 @@ export function createFormLinkRoutes(kernel: TenantManagementKernel, publicUrl: 
     async handler({ request, params }) {
       const formId = formIdSchema.parse(params.id)
       const id = accessLinkIdSchema.parse(params.lid)
-      return withScope(async (tx, scope) => {
+      return withScope(async (tx, scope, authority) => {
         const { tenantId } = scope
-        await loadForm(tx, scope, formId, 'links:manage', true)
-        const slug = await readTenantSlug(tx, tenantId)
-        const origin = await resolveInstallationPublicUrl(tx, fallbackOrigin)
+        await loadForm(tx, scope, formId, 'links:manage', true, authority)
+        const slug = await readTenantSlug(authority, tenantId)
+        const origin = await resolveInstallationPublicUrl(authority, fallbackOrigin)
         const current = readLink(await selectLink(tx, tenantId, formId, id, true), slug, origin)
         checkRevision(request, current.etag)
         if (current.kind === 'public') throw new WfError('validation.public_link_pause', 'The public link can be paused')

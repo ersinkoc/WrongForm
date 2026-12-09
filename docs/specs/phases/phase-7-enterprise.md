@@ -2058,6 +2058,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış formda akış oluşturulur, kaydedilir, yayımlanır ve geçmiş okunur. ETag ve aynı istek tekrarı çalışır. Yetki, aday eklentiler ve üyeler birincilde denetlenir. Katalog ve simülasyon hedef içeriğini kullanır. Yayın olayı hedefe yazılır; birincil kaynak kopyasına yazılmaz.
 - İki veritabanlı HTTP provasında oluşturma tekrarı, eski ETag, birincildeki eklenti anahtarı, geçmiş, üye seçimi, kayıt bırakmayan simülasyon ve hedefte yayın olayı doğrulandı. Dokuz ortak sınama ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13ar — Form bağlantısı yönetimini atanmış veritabanına yönlendir
+- [x] Durum
+- Bağımlılık: P3-T01c, P7-T13ad, P7-T13al
+- Referans: §2.3, `07 §4.5`, Faz 3 §2.1 ve ADR 1015
+- Dosyalar: bağlantı yönetimi ve toplu oluşturma, takip tablosu, link çözümleme ve PostgreSQL HTTP sınaması
+- Kabul kriterleri: Tekil ve toplu bağlantılar atanmış hedefte oluşur ve açılır. Birincilde yalnız yönlendirme özeti kalır. İstek tekrarı ham adresi açıklamadan eksik yönlendirme kaydını onarır. İptal ve değişiklikler hedefte kalır. Kuruluş dışı erişim, duraklatılmış ve iptal edilmiş bağlantılar mevcut kurallarla reddedilir.
+- İki veritabanlı HTTP provasında tekil bağlantı, oturum açılışı, toplu bağlantılar, tekrar onarımı, duraklatma, iptal ve kuruluş yalıtımı doğrulandı. Yedi ortak PostgreSQL ve şema sınaması ile `pnpm verify --maxWorkers=2` kapsamında 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12
