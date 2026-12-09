@@ -137,6 +137,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Tüm yüzeylerde nonce tabanlı sıkı CSP; `http.csp` hook'uyla genişletme.
 - Otomatik güvenlik paketi (`P7-T16`): OWASP ZAP baseline taraması (CI), **yetki matrisi fuzz'ı** (iki tenant, her rol, OpenAPI'deki her uç; başka tenant'ın id'leriyle istekler → hepsi 403/404), RLS testi, oturum sabitleme, CSRF, IDOR, dosya erişimi, SSRF senaryoları.
 - SBOM (CycloneDX, dev aracı), bağımlılık denetimi, imaj imzalama (cosign), sürüm notlarında güvenlik bölümü. Uygulama SBOM çıktısı sabit pnpm sürümüyle üretim kilit grafiğinden çıkarılır. Bkz. [ADR 1105](../../adr/1105-build-a-runtime-dependency-sbom-in-ci.md).
+- Üretim bağımlılığı bildirimleri kod değişikliklerinde ve varsayılan dalda günlük takvimle denetlenir. Bakım politikası her önem düzeyi için inceleme ve düzeltme sürelerini belirler. Bkz. [ADR 1149](../../adr/1149-track-production-advisory-remediation.md).
 - OWASP ASVS L2 kontrol listesi `docs/security/asvs.md` olarak, her madde kanıt bağlantısıyla.
 - Paketlenen Caddy dağıtımı, ana HTTPS hostunun alt alanlarına HSTS yayılımını kurulum yöneticisinin açık ayarıyla etkinleştirir. Ayar yalnız HTTPS üzerinden hizmet veren alt alan ağacında kullanılır. Bkz. [ADR 1125](../../adr/1125-verify-primary-host-hsts-inheritance.md).
 
@@ -3305,6 +3306,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: PDF taşıması, renderer dinleyicisi, Compose katmanı ve paket provası
 - Kabul kriterleri: Renderer sertifika ve anahtarla HTTPS dinler. İşçi yalnız yapılandırılmış origin için verilen CA'yı kullanır. İki izinli uç doğrulanmış TLS ve Bearer kanıtıyla çalışır. İlgisiz CA, yanlış sertifika adı ve şifresiz erişim reddedilir. CA dosyası HTTP origin ile kabul edilmez.
 - Doğrulama: Üretim imajlarıyla Docker 29.10 amd64 üzerinde ve ADR 0476'daki geçici prova profiliyle PDF ile PNG üretildi. İlgisiz CA, yanlış sertifika adı, yanlış Bearer ve şifresiz istek reddedildi. Genel doğrulamanın kapsam koşusundaki 2.961 test geçti.
+
+### P7-T16bb — Üretim bağımlılığı bildirimlerini düzenli izle
+- [x] Durum
+- Bağımlılık: P7-T16f, P7-T16x
+- Referans: §2.9 ve ADR 1149
+- Dosyalar: CI, zamanlanmış denetim, bağımlılık bakım politikası ve ASVS kanıtı
+- Kabul kriterleri: Push ve PR mevcut orta önem eşiğini korur. Günlük ve elle başlatılan denetim varsayılan dalın üretim grafiğinde düşük veya daha yüksek düzeyde başarısız olur. Her iki koşu denetim raporunu başarısızlıkta da saklar. Politika düzeltme sürelerini ve aylık güncelleme incelemesini tanımlar.
+- Doğrulama: Kurulumsuz temiz kopyada Node 26.13.1 ve pnpm 12.23.0 ile iki eşik sıfır bildirim döndürdü. Başarısızlık ve zaman aşımı benzetimleri rapor dosyasını ve başarısız çıkışı doğruladı. actionlint ve genel doğrulamanın kapsam koşusundaki 2.961 test geçti.
 
 ## 4. Çıkış kapısı
 

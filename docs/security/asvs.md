@@ -75,6 +75,7 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-13.4.4 | [Listener test](../../apps/server/src/http/security.test.ts), [Compose smoke](../../deploy/smoke.sh) | The Node listener responds to TRACE with an empty 501 before application dispatch. |
 | v5.0.0-13.4.5 | [Compose smoke](../../deploy/smoke.sh), [platform browser session](../../deploy/smoke-browser.mjs), [API contract](../specs/07-api.md) | The default public listener serves readiness and public OpenAPI. Detailed health requires platform access after MFA. The public listener has no metrics route. |
 | v5.0.0-14.3.2 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts), [admin shell tests](../../apps/server/src/http/admin-spa.test.ts) | Sign-in and the ordinary published form use `Cache-Control: no-store`. The admin shell tests cover authenticated HTML. |
+| v5.0.0-15.1.1 | [Dependency maintenance policy](dependency-maintenance.md), [advisory workflow](../../.github/workflows/production-advisories.yml) | The policy specifies severity-based triage and remediation windows and monthly review. The daily workflow checks the current production package lockfile between releases. |
 | v5.0.0-15.1.2 | [Runtime inventory](../operations/self-hosting.md), [source CI](../../.github/workflows/ci.yml) | CI publishes a CycloneDX inventory for the npm production dependencies of the deployment, administration frontend, form runtime, and PDF renderer. |
 | v5.0.0-16.1.1 | [Self-hosted logging inventory](../operations/self-hosting.md#logging-and-telemetry) | The inventory records the sources, formats, destinations, access and retention responsibilities for the bundled deployment. Operator-configured external infrastructure needs its own inventory. |
 | v5.0.0-16.2.1 | [Audit API integration](../../packages/postgres/src/audit.integration.test.ts), [plugin logging context](../../packages/kernel/src/logging/plugin-logger.test.ts) | The audit API exposes event time, actor, action, subject and source event identifier within the selected organization. Plugin records carry the active request and tenant identifiers when available. |
@@ -113,6 +114,7 @@ The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/
 | v5.0.0-11.4.2 | Open for legacy passwords awaiting their next successful verification. New and updated passwords use scrypt v2. [ADR 1123](../adr/1123-activate-scrypt-v2.md) |
 | v5.0.0-12.3.1 | Open for deployments using unencrypted service connections. Optional settings protect the Caddy upstream connections and require verified PostgreSQL TLS. Other service connections and base deployment defaults require separate assessment. [HTTPS deployment guide](../../apps/docs/content/deploy/custom-domains.md) · [Database TLS guide](../operations/self-hosting.md#require-verified-postgresql-tls) |
 | v5.0.0-12.3.3 | Open for the base deployment and other internal HTTP services. Optional overlays protect Caddy application and certificate-permission traffic and PDF worker access to the renderer. [Caddy upstream TLS overlay](../../deploy/caddy/upstream-tls.yml) · [PDF renderer TLS overlay](../../deploy/docker-compose.pdf-tls.yml) |
+| v5.0.0-15.2.1 | Open for older supported builds and components outside the npm production lockfile. The default-branch audit reports current package advisories. Evidence of adherence to remediation deadlines across supported builds requires release inventories and maintenance records. [Dependency maintenance policy](dependency-maintenance.md) |
 | v5.0.0-16.4.3 | Open. The installation owner selected local audit verification and JSONL export. The packaged deployment has no automatic audit delivery to a separate analysis system. [ADR 0801](../adr/0801-audit-siem-destination.md) |
 
 ## Level 2 checklist
@@ -123,7 +125,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**84 mapped, 9 tracked open, 160 awaiting assessment**
+**85 mapped, 10 tracked open, 158 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Awaiting assessment |
 | --- | --- | --- | --- |
@@ -141,7 +143,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V12 | 12.1.1, 12.2.1, 12.3.2, 12.3.4 | 12.3.1, 12.3.3 | 12.1.2, 12.1.3, 12.2.2 |
 | V13 | 13.4.1, 13.4.4, 13.4.5 | — | 13.1.1, 13.2.1, 13.2.2, 13.2.3, 13.2.4, 13.2.5, 13.3.1, 13.3.2, 13.4.2, 13.4.3 |
 | V14 | 14.3.2 | — | 14.1.1, 14.1.2, 14.2.1, 14.2.2, 14.2.3, 14.2.4, 14.3.1, 14.3.3 |
-| V15 | 15.1.2 | — | 15.1.1, 15.1.3, 15.2.1, 15.2.2, 15.2.3, 15.3.1, 15.3.2, 15.3.3, 15.3.4, 15.3.5, 15.3.6, 15.3.7 |
+| V15 | 15.1.1, 15.1.2 | 15.2.1 | 15.1.3, 15.2.2, 15.2.3, 15.3.1, 15.3.2, 15.3.3, 15.3.4, 15.3.5, 15.3.6, 15.3.7 |
 | V16 | 16.1.1, 16.2.1, 16.2.3, 16.2.4, 16.2.5, 16.3.1, 16.3.2, 16.3.4, 16.4.1, 16.4.2, 16.5.1, 16.5.3 | 16.4.3 | 16.2.2, 16.3.3, 16.5.2 |
 | V17 | — | — | 17.1.1, 17.2.1, 17.2.2, 17.2.3, 17.2.4, 17.3.1, 17.3.2 |
 
