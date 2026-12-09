@@ -949,6 +949,8 @@ Builder üretim, düzenleme ve sohbet uçları izin ve gövde kontrolünden sonr
 
 `GET /api/v1/submissions/{id}/ai/insights` aynı AI ve çalışma alanı yetkilerini ve güncel yanıtın `If-Match` değerini ister. Yanıtın güncel içerik revizyonundaki son otomatik özet ve sınıflandırma, `{ kind, data }` dizisi olarak `no-store` döner. Başka revizyonların ve revizyonu bilinmeyen kayıtların içeriği sunulmaz. Bkz. [ADR 0717](../adr/0717-current-submission-analysis-results.md).
 
+Atanmış yanıtın otomatik özet ve sınıflandırma işi kendi kuyruğunda çalışır. İçerik ve varsa etiket aynı hedefe yazılır. İşçi güncel atamayı, çalışma alanını, etkin alanları ve birincildeki model işini doğrular. Bkz. [ADR 1080](../adr/1080-analyze-assigned-response-text.md).
+
 `GET /api/v1/submissions/{id}/ai/extraction?name={plan}&fileId={id}` güncel yanıtın `If-Match` değerini, AI ve çalışma alanı okuma yetkilerini ister. Yalnız seçili temiz ek ve yayın planı için aynı içerik revizyonuna bağlı otomatik öneriyi `no-store` JSON olarak döndürür. Sonuç henüz yoksa gövde `null` olur. Bkz. [ADR 0719](../adr/0719-review-stored-document-suggestion.md).
 
 Atanmış yanıtta analiz önizlemesi ve saklanan öneriler özgün yayını, güncel yanıtı ve eki içerik hedefinden alır. Çalışma alanı, izin ve etkin sağlayıcılar birincilden çözülür. Önizleme ile cevap arasında atama veya revizyon değişirse önceki sonuç sunulmaz. Bkz. [ADR 1079](../adr/1079-read-assigned-response-analysis.md).

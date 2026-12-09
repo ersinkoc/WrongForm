@@ -5,6 +5,8 @@ import { submissionIdSchema, submissionTagsSchema } from '@wrongform/builder-cor
 import type { UploadStorageSelection } from '../../files/upload-records.js'
 import { submissionMetadataRow, submissionRevisionSchema, writeSubmissionChanges } from '../../submissions/metadata.js'
 import { pinnedSubmissionPlugins } from '../../submissions/submission-engine.js'
+import { withTenantJobPlacement } from '../../tenancy/job-placement.js'
+import type { TenantJobAssignment } from '../../tenancy/job-placement.js'
 import type { createTenantAi } from '../tenant-ai.js'
 import { completedAnalysisAttempt, startAutomaticAnalysisWorker } from './automatic-worker.js'
 import { analyzeSubmissionText } from './text.js'
@@ -62,7 +64,7 @@ export function registerSubmissionTextAnalysisRequests(consumers: EventConsumers
   })
 }
 
-async function currentResponse(tx: SqlExecutor, job: Job, insightId: string, lock = false) {
+async function currentResponse(tx: SqlExecutor, authority: SqlExecutor, job: Job, insightId: string, lock = false) {
   const { tenantId, submissionId, eventId, revision, contentRevision, kind } = job
   const [raw] = await tx.query(`
     SELECT fv.schema, s."values", fv.plugin_lock AS "pluginLock", s.form_id AS "formId", s.content_revision::text AS "contentRevision",
@@ -75,6 +77,11 @@ async function currentResponse(tx: SqlExecutor, job: Job, insightId: string, loc
   `, [tenantId, submissionId, eventId, revision, insightId, contentRevision ?? null])
   if (!raw) return
   const { schema: source, ...current } = response.parse(raw)
+  if (tx !== authority) {
+    const [workspace] = await authority.query(`SELECT id FROM core.workspaces
+      WHERE tenant_id = $1 AND id = $2 AND archived_at IS NULL FOR SHARE`, [tenantId, current.workspaceId])
+    if (!workspace) return
+  }
   const publication = migrateSchema(source)
   if (!publication.success) return
   const schema = publication.data
@@ -89,11 +96,12 @@ const skipped = new Set([
   'validation.ai_model_local_required', 'ai.provider_unavailable',
 ])
 
-export function createSubmissionTextAnalysisJob({ database, kernel, gateway, storage }: {
+export function createSubmissionTextAnalysisJob({ database, kernel, gateway, storage, assignment }: {
   readonly database: Pick<DatabasePools, 'withTenant'>
   readonly kernel: Kernel
   readonly gateway: Gateway
   readonly storage?: UploadStorageSelection
+  readonly assignment?: TenantJobAssignment
 }) {
   const outbox = kernel.events.outbox
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Automatic submission analysis requires a transactional outbox')
@@ -103,10 +111,10 @@ export function createSubmissionTextAnalysisJob({ database, kernel, gateway, sto
     const insightId = stableJobId('submission-insight', tenantId, eventId, kind)
     const requestId = newId('req')
     signal.throwIfAborted()
-    const load = () => database.withTenant(tenantId, async tx => {
-      const current = await currentResponse(tx, job, insightId)
+    const load = () => withTenantJobPlacement(database, assignment, tenantId, async (tx, authority) => {
+      const current = await currentResponse(tx, authority, job, insightId)
       if (!current) return
-      const enabled = await pinnedSubmissionPlugins(tx, { link: { tenantId }, form: { pluginLock: current.pluginLock } }, kernel)
+      const enabled = await pinnedSubmissionPlugins(authority, { link: { tenantId }, form: { pluginLock: current.pluginLock } }, kernel)
       const documents = kind === 'summary'
         ? await summaryDocumentSources(tx, { ...current, tenantId, submissionId }, current.schema, current.values, kernel.registries, enabled)
         : []
@@ -132,17 +140,17 @@ export function createSubmissionTextAnalysisJob({ database, kernel, gateway, sto
       const result = await kernel.requests.run(origin, () => analyzeSubmissionText(guarded, kernel.registries,
         { tenantId, requestId }, { kind, schema, values, enabled, locale, documentText, signal }))
       signal.throwIfAborted()
-      await database.withTenant(tenantId, async tx => {
-        const current = await currentResponse(tx, job, insightId, true)
+      await withTenantJobPlacement(database, assignment, tenantId, async (tx, authority) => {
+        const current = await currentResponse(tx, authority, job, insightId, true)
         if (!current) return
-        const stillEnabled = await pinnedSubmissionPlugins(tx, { link: { tenantId }, form: { pluginLock: current.pluginLock } }, kernel)
+        const stillEnabled = await pinnedSubmissionPlugins(authority, { link: { tenantId }, form: { pluginLock: current.pluginLock } }, kernel)
         if (kind === 'summary') {
           const attached = await summaryDocumentSources(tx, { ...current, tenantId, submissionId },
             current.schema, current.values, kernel.registries, stillEnabled, true)
           if (!sameSummaryDocumentSources(documents, attached)) return
         }
         const feature = kind === 'summary' ? 'submission.summarize' : 'submission.classify'
-        const receipt = await completedAnalysisAttempt(tx, tenantId, requestId, feature)
+        const receipt = await completedAnalysisAttempt(authority, tenantId, requestId, feature)
         signal.throwIfAborted()
         const { metadata } = current
         const tag = result.kind === 'classification' && current.schema.settings.ai?.classify?.applyAsTag ? result.data.key : undefined

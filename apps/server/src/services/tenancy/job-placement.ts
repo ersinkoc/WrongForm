@@ -6,7 +6,7 @@ export interface TenantJobAssignment {
   readonly reference: string
 }
 
-export function withTenantJobPlacement<Result>(database: DatabasePools, assignment: TenantJobAssignment | undefined,
+export function withTenantJobPlacement<Result>(database: Pick<DatabasePools, 'withTenant'>, assignment: TenantJobAssignment | undefined,
   tenantId: string, run: (tx: SqlExecutor, authority: SqlExecutor) => Promise<Result>): Promise<Result | undefined> {
   if (!assignment) return database.withTenant(tenantId, async tx => {
     const [tenant] = await tx.query("SELECT id FROM core.tenants WHERE id = $1 AND db_target = 'shared' FOR SHARE", [tenantId])

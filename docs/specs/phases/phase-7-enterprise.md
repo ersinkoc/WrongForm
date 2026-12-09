@@ -2564,6 +2564,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış yanıt ve güncel öneriler kendi hedefinden okunur. Üye, çalışma alanı ve etkin sağlayıcı birincilden çözülür. Değişen atama, revizyon veya izin önceki sonucu kapatır.
 - 8 PostgreSQL sınaması ve genel doğrulamada 2.900 test geçti.
 
+### P7-T13dc — Atanmış yanıtın otomatik metin analizini çalıştır
+- [x] Durum
+- Bağımlılık: P7-T13af, P7-T13bx, P5-T10q
+- Referans: §2.7, `07 §4.8`, ADR 0716, ADR 1080
+- Dosyalar: otomatik yanıt metni işçisi ve PostgreSQL sınamaları
+- Kabul kriterleri: Atanmış yanıtın işi kendi kuyruğunda oluşur. Güncel kapsam, eklentiler ve model iş kaydı birincilde doğrulanır. Saklanan özet, sınıflandırma ve etkin etiket aynı hedefe yazılır. Ataması değişen iş sonucu yayımlayamaz.
+- 5 PostgreSQL sınaması ve genel doğrulamada 2.900 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

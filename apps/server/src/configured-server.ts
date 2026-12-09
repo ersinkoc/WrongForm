@@ -264,6 +264,7 @@ const assignedConsumerIds: readonly string[] = [
   'core.send-submission-receipt', 'core.send-submission-receipt-pdf', 'core.scan-file',
   'core.plan-webhook-deliveries', 'core.plan-webhook-owner-notices', 'core.send-webhook-owner-notice', 'core.request-document',
   'core.request-document-batch', 'core.request-export', 'core.deliver-workflow-webhook', 'core.notify-export-ready',
+  'core.queue-submission-text-analysis',
 ]
 
 function readiness(database: DatabasePools, kernel: WrongformKernel, config: WrongformConfig, migrations: MigrationResult) {
@@ -524,6 +525,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
                 database: target, kernel, clock: queue, storageAvailable: storage !== undefined, assignment: placement,
                 report: () => hookLogger.error({}, 'Assigned export schedule transaction failed'),
               }), target))
+              workers.push(await startSubmissionTextAnalysisWorker(targetQueue, createSubmissionTextAnalysisJob({
+                database: target, kernel, gateway: tenantAi, ...(storage && { storage }), assignment: placement,
+              }), () => hookLogger.error({}, 'Assigned submission text analysis worker operation failed')))
               const processor = new EventProcessor(targetOutbox, consumers, undefined, database, targetQueue)
               workers.push(await startEventWorker({ consumers, queue: targetQueue, subscribe: targetSubscribe,
                 dispatcher: new OutboxDispatcher(target, consumers, targetQueue, local, placement),
