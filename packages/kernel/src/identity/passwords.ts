@@ -12,12 +12,12 @@ export const passwordCredentialsSchema = v.strictObject({
 export const changePasswordSchema = v.strictObject({ currentPassword: passwordSchema, newPassword: passwordSchema })
 export const accountPasswordStatusSchema = v.strictObject({ available: v.boolean(), minLength: v.number().int().min(1).max(1_024) })
 const policyRow = v.strictObject({ minLength: accountPasswordStatusSchema.shape.minLength, requiresBreachList: v.boolean() })
-const passwordHash = /^scrypt\$v1\$([A-Za-z0-9_-]{21}[AQgw])\$([A-Za-z0-9_-]{42}[AEIMQUYcgkosw048])$/u
-const parameters = Object.freeze({ N: 32_768, r: 8, p: 1, maxmem: 64 * 1024 ** 2 })
+const passwordHash = /^scrypt\$(v[12])\$([A-Za-z0-9_-]{21}[AQgw])\$([A-Za-z0-9_-]{42}[AEIMQUYcgkosw048])$/u
+const parameters = Object.freeze({ N: 32_768, r: 8, maxmem: 64 * 1024 ** 2 })
 
-function deriveKey(password: string, salt: Uint8Array): Promise<Buffer> {
+function deriveKey(password: string, salt: Uint8Array, parallelism: 1 | 3 = 1): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    scrypt(password, salt, 32, parameters, (error, key) => {
+    scrypt(password, salt, 32, { ...parameters, p: parallelism }, (error, key) => {
       if (error) reject(error)
       else resolve(key)
     })
@@ -34,9 +34,10 @@ export async function hashPassword(password: string): Promise<string> {
 export async function verifyPasswordHash(password: string, encoded: string | null): Promise<boolean> {
   if (!passwordSchema.safeParse(password).success) return false
   const match = encoded === null ? null : passwordHash.exec(encoded)
-  const salt = match?.[1] ? Buffer.from(match[1], 'base64url') : Buffer.alloc(16)
-  const expected = match?.[2] ? Buffer.from(match[2], 'base64url') : Buffer.alloc(32)
-  const equal = timingSafeEqual(await deriveKey(password, salt), expected)
+  const [, version, encodedSalt, encodedKey] = match ?? []
+  const salt = encodedSalt ? Buffer.from(encodedSalt, 'base64url') : Buffer.alloc(16)
+  const expected = encodedKey ? Buffer.from(encodedKey, 'base64url') : Buffer.alloc(32)
+  const equal = timingSafeEqual(await deriveKey(password, salt, version === 'v2' ? 3 : 1), expected)
   return match !== null && equal
 }
 

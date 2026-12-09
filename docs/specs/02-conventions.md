@@ -198,8 +198,8 @@ Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşa
 
 ## 11. Güvenlik konvansiyonları
 
-- Parolalar: Node `crypto.scrypt` (N=2^15, r=8, p=1), 16 bayt salt.
-- Şifre özeti `scrypt$v1$<salt>$<key>` biçimini kullanır. Salt ve 32 bayt türetilmiş anahtar dolgusuz Base64url değerleridir.
+- Parolalar: Node `crypto.scrypt` (N=2^15, r=8), 16 bayt salt.
+- Şifre özetinde `scrypt$v1$<salt>$<key>` ve `scrypt$v2$<salt>$<key>` okunabilir. v1 için p=1, v2 için p=3 kullanılır. Her iki biçim 16 bayt salt ve 32 bayt türetilmiş anahtar taşır. Değerler dolgusuz Base64url olarak yazılır. Okuyucu yükseltmesinde yeni özetler v1 biçiminde yazılır. Bkz. [ADR 1122](../adr/1122-prepare-scrypt-profile-upgrade.md).
 - Token'lar (resume, tek kullanımlık link, e-posta onayı): 32 bayt rastgele, DB'de sadece SHA-256 hash'i saklanır.
 - Yönetim oturumu aynı 32 bayt kuralını kullanır ve token'ı dolgusuz Base64url olarak taşır. CSRF değeri, kurulum anahtarından `wrongform/session-csrf/v1` HKDF-SHA-256 amacıyla türetilen anahtarla HMAC-SHA-256 kullanılarak token'a bağlanır.
 - Gizli değerler (`secrets` tablosu): AES-256-GCM, anahtar `WRONGFORM_MASTER_KEY`'den HKDF ile türetilir.

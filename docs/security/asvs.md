@@ -42,9 +42,10 @@ WRONGFORM_IMAGE=wrongform:ci-deployment node apps/admin/test/e2e/company-deliver
 The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/smoke.sh --browser-smtp`. The SMTP smoke test also verifies session revocation after sign-out.
 
 
-## Open password catalogue requirements
+## Open password requirements
 
 | Requirement | Release status |
 | --- | --- |
 | v5.0.0-6.2.4 | Open. The current policy uses the organization minimum. The common-password catalogue check remains pending. [ADR 0951](../adr/0951-offline-compromised-password-list.md) |
 | v5.0.0-6.2.12 | Open. The breach catalogue was deferred by the installation owner's local-policy decision. [ADR 0951](../adr/0951-offline-compromised-password-list.md) |
+| v5.0.0-11.4.2 | Open. The password verifier reads the stronger scrypt profile. New password hashes use v1 during the reader rollout. [ADR 1122](../adr/1122-prepare-scrypt-profile-upgrade.md) |

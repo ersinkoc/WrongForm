@@ -3001,6 +3001,21 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Varsayılan Compose kurulumunda genel hazır olma yanıtı yalnız durumu içerir. OpenAPI yayımlanır. Ayrıntılı izleme oturumsuz isteği reddeder ve MFA tamamlayan platform yöneticisine açılır. Genel dinleyici metrik ucu sunmaz.
 - Paketlenmiş tarayıcı provasında kurulum ve yeniden başlatma sonrası giriş ile genel ve yöneticili sağlık kontrolleri geçti.
 
+### P7-T16q — Güçlü parola biçimini okuyacak geçiş sürümünü hazırla
+- [x] Durum
+- Bağımlılık: P7-T14, P7-T16m
+- Referans: §2.8, §2.9, 02 §11 ve ADR 0081, 1122
+- Dosyalar: çekirdek parola biçimi, gerçek PostgreSQL ve HTTP giriş testi, ASVS kanıtı
+- Kabul kriterleri: Aynı sunucu v1 ve v2 kayıtlarını doğru parolayla doğrular. Bilinmeyen biçim reddedilir. Yeni kayıtlar okuyucu geçişinde v1 kalır.
+- Çekirdek testleri, gerçek PostgreSQL giriş ve parola yenileme, paketlenmiş Compose kurulumu ve genel doğrulama geçti.
+
+### P7-T16r — Güçlü parola yazımını etkinleştir
+- [ ] Durum
+- Bağımlılık: P7-T16q
+- Referans: §2.8, §2.9, 02 §11 ve ADR 1122
+- Dosyalar: çekirdek parola biçimi ve doğrulayıcısı, yükseltme provası, işletim kılavuzu
+- Kabul kriterleri: Yeni özetler v2 biçiminde yazılır. Başarıyla doğrulanan v1 kayıtları parola değişikliğiyle yarıştığında güncel değeri korur ve uygun durumda v2 biçimine yükselir. Önceki okuyucu, yeni yazılan v2 özetleriyle giriş yapabilir. Geçişi ve geri alma tabanını doğrulayan prova geçer.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

@@ -27,6 +27,17 @@ test('derives canonical salted keys at the configured scrypt cost and preserves 
   await expect(hashPassword('')).rejects.toMatchObject({ code: 'validation.password' })
 })
 
+test('reads the stronger scrypt profile without changing the existing writer', async () => {
+  const password = 'Synthetic stronger profile password'
+  const salt = Buffer.alloc(16, 13)
+  const key = scryptSync(password, salt, 32, { N: 32_768, r: 8, p: 3, maxmem: 64 * 1024 ** 2 })
+  const encoded = salt.toString('base64url') + '$' + key.toString('base64url')
+  await expect(verifyPasswordHash(password, 'scrypt$v2$' + encoded)).resolves.toBe(true)
+  await expect(verifyPasswordHash(password + ' ', 'scrypt$v2$' + encoded)).resolves.toBe(false)
+  await expect(verifyPasswordHash(password, 'scrypt$v3$' + encoded)).resolves.toBe(false)
+  await expect(hashPassword(password)).resolves.toMatch(/^scrypt\$v1\$/u)
+})
+
 test('resolves only a matching active identity and avoids an identity database query for invalid input', async () => {
   const query = vi.fn<SqlExecutor['query']>()
   const db: Pick<DatabasePools, 'withPlatform'> = { withPlatform(operation, run) {

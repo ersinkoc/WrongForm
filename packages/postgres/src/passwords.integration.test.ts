@@ -1,3 +1,4 @@
+import { scryptSync } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,14 +19,17 @@ test.runIf(databaseTests)('runs the installed password provider, HTTP admission 
       await runCoreMigrations(pool)
       const password = ' Örnek yönetim parolası '
       const hashed = await hashPassword(password)
+      const salt = Buffer.alloc(16, 20)
+      const key = scryptSync(password, salt, 32, { N: 32_768, r: 8, p: 3, maxmem: 64 * 1024 ** 2 })
+      const stronger = 'scrypt$v2$' + salt.toString('base64url') + '$' + key.toString('base64url')
       const person = newId('usr')
       const admin = newId('usr')
       await pool.query(`
         INSERT INTO core.users (id, name, email, password_hash, status, is_platform_admin) VALUES
-          ($1, 'Person', 'Person@EXAMPLE.test', $4, 'active', false),
+          ($1, 'Person', 'Person@EXAMPLE.test', $5, 'active', false),
           ($2, 'Admin', 'admin@example.test', $4, 'active', true),
           ($3, 'Disabled', 'disabled@example.test', $4, 'disabled', false)
-      `, [person, admin, newId('usr'), hashed])
+      `, [person, admin, newId('usr'), hashed, stronger])
       const db = identityDatabase(pool)
       const kernel = await createWrongformKernel({
         directory, database: db, plugins: [installation], corePackages: new Map([[installation.id, installation.package]]),
