@@ -37,8 +37,8 @@ async function readDigitizeImages(tx: SqlExecutor, scope: FormScope, workspaceId
   return rows.map(row => storedImage.parse(row))
 }
 
-export async function requireCleanDigitizeImages(tx: SqlExecutor, scope: FormScope, workspaceId: string, ids: readonly string[]) {
-  const images = await readDigitizeImages(tx, scope, workspaceId, ids)
+export async function requireCleanDigitizeImages(tx: SqlExecutor, scope: FormScope, workspaceId: string, ids: readonly string[], authority = tx) {
+  const images = await readDigitizeImages(tx, scope, workspaceId, ids, authority)
   if (images.some(({ status }) => status !== 'clean')) {
     throw new WfError('conflict.digitize_source_not_clean', 'All source images must pass the file scan')
   }

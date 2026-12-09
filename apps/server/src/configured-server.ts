@@ -265,7 +265,7 @@ const assignedConsumerIds: readonly string[] = [
   'core.send-submission-receipt', 'core.send-submission-receipt-pdf', 'core.send-submission-correction', 'core.send-workflow-approval', 'core.send-workflow-respondent-status', 'core.scan-file',
   'core.plan-webhook-deliveries', 'core.plan-webhook-owner-notices', 'core.send-webhook-owner-notice', 'core.request-document',
   'core.request-document-batch', 'core.request-export', 'core.request-privacy-export', 'core.request-privacy-erasure', 'core.deliver-workflow-webhook', 'core.notify-export-ready',
-  'core.queue-submission-text-analysis', 'core.queue-workflow-classification',
+  'core.queue-submission-text-analysis', 'core.queue-workflow-classification', 'core.request-digitize',
 ]
 
 function readiness(database: DatabasePools, kernel: WrongformKernel, config: WrongformConfig, migrations: MigrationResult) {
@@ -554,6 +554,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
                 () => hookLogger.warn({}, 'Assigned expired upload cleanup failed'), placement))
               workers.push(await startResponseKeyMaintenance(targetQueue, target, responseKeys,
                 () => hookLogger.error({}, 'Assigned response encryption maintenance failed'), { assignment: placement, catalog: kernel.events.catalog }))
+              workers.push(await startDigitizeWorker(targetQueue, createDigitizeJobWorker({
+                database: target, kernel, storage, gateway: tenantAi, assignment: placement,
+              }), stage => hookLogger.error({ stage }, 'Assigned digitization worker operation failed')))
               const processor = new EventProcessor(targetOutbox, consumers, undefined, database, targetQueue)
               workers.push(await startEventWorker({ consumers, queue: targetQueue, subscribe: targetSubscribe,
                 dispatcher: new OutboxDispatcher(target, consumers, targetQueue, local, placement),
@@ -719,7 +722,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantRetentionPolicyRoutes(kernel, responseRetentionMaxDays),
           ...createTenantSettingsRoutes({ kernel }), ...createTenantNetworkSettingsRoutes(kernel, sessionTtlHours), ...createTenantApiKeyPolicyRoutes(kernel, sessionTtlHours), ...createTenantSessionSettingsRoutes(kernel, sessionTtlHours),
           ...createTenantPasswordPolicyRoutes(kernel, sessionTtlHours), createResponseKeyCheckRoute(kernel, responseKeys), ...createTenantSmtpRoutes(kernel, requireSmtpRelay),
-          ...createDigitizeJobRoutes({ kernel, authenticate: authenticateTenant, storageAvailable: storage !== undefined }),
+          ...createDigitizeJobRoutes({ kernel, authenticate: authenticateTenant, storageAvailable: storage !== undefined, content: options.tenantContent }),
           ...createAiSettingsRoutes(kernel), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel, ...(options.tenantContent && { content: options.tenantContent }) }),

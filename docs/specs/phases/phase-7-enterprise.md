@@ -2688,6 +2688,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Yalnız yetkili kaynak sahibi güncel taslakla yerleşimi açar. Sağlayıcı ve çalışma alanı birincilde doğrulanır. Eşzamanlı çağrılar hedefte tek özel kaynak ve tarama olayı bırakır. Kuruluş çalışma alanı kapandığında erişim kesilir.
 - İki PostgreSQL sınaması ve genel doğrulamada 2.901 test geçti.
 
+### P7-T13dr — Dijitalleştirme işini güncel içerik hedefinde çalıştır
+- [x] Durum
+- Bağımlılık: P7-T13dp, P7-T13t, P7-T13bx, P5-T05h, P5-T05o2
+- Referans: §2.7, `07 §4.8`, Faz 5 §2.4 ve ADR 1097
+- Dosyalar: dijitalleştirme iş rotası, işçi, kaynak erişimi, yapılandırılmış sunucu ve PostgreSQL sınamaları
+- Kabul kriterleri: PDF, sıralı görüntü ve DOCX işi hedefte açılır ve hedef kuyruğunda çalışır. İlerleme ve öneri aynı hedefte okunur. Hesap, çalışma alanı ve sağlayıcı birincilde doğrulanır. Eski atama veya kaynak sonuç yayımlayamaz. Onaylı öneri hedefte tek form açar.
+- İki PostgreSQL sınaması ve genel doğrulamada 2.902 test geçti.
+
 ### P7-T13ds — Atanmış yanıt zarflarını birincil anahtarla yenile
 - [x] Durum
 - Bağımlılık: P7-T06t, P7-T06x, P7-T07, P7-T13ao, P7-T13bx, P7-T13dn

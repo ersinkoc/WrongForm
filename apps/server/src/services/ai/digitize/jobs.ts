@@ -26,25 +26,25 @@ const workInput = v.strictObject({ workspaceId: workspaceIdSchema, ...sourceFiel
 const imagePage = v.strictObject({ fileId: respondentFileIdSchema, position: v.number().int().min(1).max(digitizeImageMaxPages) })
 export type DigitizeJobKey = { readonly tenantId: string; readonly id: string }
 
-export async function requireCleanDigitizeSource(tx: SqlExecutor, scope: FormScope, workspaceId: string, fileId: string) {
-  const source = await readDigitizeSource(tx, scope, workspaceId, fileId)
+export async function requireCleanDigitizeSource(tx: SqlExecutor, scope: FormScope, workspaceId: string, fileId: string, authority = tx) {
+  const source = await readDigitizeSource(tx, scope, workspaceId, fileId, authority)
   if (source.status !== 'clean') throw new WfError('conflict.digitize_source_not_clean', 'The source PDF must pass its file scan')
   return source
 }
 
-async function requireCleanDocxSource(tx: SqlExecutor, scope: FormScope, workspaceId: string, fileId: string) {
-  const source = await readDigitizeDocxSource(tx, scope, workspaceId, fileId)
+async function requireCleanDocxSource(tx: SqlExecutor, scope: FormScope, workspaceId: string, fileId: string, authority = tx) {
+  const source = await readDigitizeDocxSource(tx, scope, workspaceId, fileId, authority)
   if (source.status !== 'clean') throw new WfError('conflict.digitize_source_not_clean', 'The source DOCX must pass its file scan')
   return source
 }
 
 export async function requireDigitizeJobSources(tx: SqlExecutor, scope: FormScope, workspaceId: string, id: string,
-  job: { fileId: string; sourceKind: v.infer<typeof sourceKind> }) {
+  job: { fileId: string; sourceKind: v.infer<typeof sourceKind> }, authority = tx) {
   if (job.sourceKind === 'pdf') {
-    return { kind: 'pdf' as const, file: await requireCleanDigitizeSource(tx, scope, workspaceId, job.fileId) }
+    return { kind: 'pdf' as const, file: await requireCleanDigitizeSource(tx, scope, workspaceId, job.fileId, authority) }
   }
   if (job.sourceKind === 'docx') {
-    return { kind: 'docx' as const, file: await requireCleanDocxSource(tx, scope, workspaceId, job.fileId) }
+    return { kind: 'docx' as const, file: await requireCleanDocxSource(tx, scope, workspaceId, job.fileId, authority) }
   }
   const rows = await tx.query(`SELECT file_id AS "fileId", position FROM core.ai_digitize_image_pages
     WHERE tenant_id = $1 AND job_id = $2 ORDER BY position`, [scope.tenantId, id])
@@ -52,18 +52,18 @@ export async function requireDigitizeJobSources(tx: SqlExecutor, scope: FormScop
   if (pages[0]?.fileId !== job.fileId || pages.some(({ position }, index) => position !== index + 1)) {
     throw new WfError('documents.not_found', 'The ordered digitization sources were not found')
   }
-  return { kind: 'images' as const, files: await requireCleanDigitizeImages(tx, scope, workspaceId, pages.map(({ fileId }) => fileId)) }
+  return { kind: 'images' as const, files: await requireCleanDigitizeImages(tx, scope, workspaceId, pages.map(({ fileId }) => fileId), authority) }
 }
 
-export async function enqueueDigitizeJob(tx: OutboxTransaction, scope: FormScope, input: v.infer<typeof digitizeJobInput>) {
+export async function enqueueDigitizeJob(tx: OutboxTransaction, scope: FormScope, input: v.infer<typeof digitizeJobInput>, authority: SqlExecutor = tx) {
   const { workspaceId, mode, locale } = input
   const scans = 'imageIds' in input ? input.imageIds : undefined
   const kind = 'docxId' in input ? 'docx' : scans ? 'images' : 'pdf'
   const fileId = 'docxId' in input ? input.docxId : 'fileId' in input ? input.fileId : scans?.[0]
   if (!fileId) throw new WfError('validation.digitize_source', 'Select a PDF or at least one scanned page')
-  if (scans) await requireCleanDigitizeImages(tx, scope, workspaceId, scans)
-  else if (kind === 'docx') await requireCleanDocxSource(tx, scope, workspaceId, fileId)
-  else await requireCleanDigitizeSource(tx, scope, workspaceId, fileId)
+  if (scans) await requireCleanDigitizeImages(tx, scope, workspaceId, scans, authority)
+  else if (kind === 'docx') await requireCleanDocxSource(tx, scope, workspaceId, fileId, authority)
+  else await requireCleanDigitizeSource(tx, scope, workspaceId, fileId, authority)
   const { tenantId, actor, now } = scope
   const id = newId('aij')
   await tx.query(`
@@ -78,7 +78,7 @@ export async function enqueueDigitizeJob(tx: OutboxTransaction, scope: FormScope
   return { id, status: 'queued' as const }
 }
 
-export async function readDigitizeJob(tx: SqlExecutor, scope: FormScope, id: string, includeResult = true) {
+export async function readDigitizeJob(tx: SqlExecutor, scope: FormScope, id: string, includeResult = true, authority = tx) {
   const { tenantId, actor } = scope
   const [record] = await tx.query(`
     SELECT id, workspace_id AS "workspaceId", file_id AS "fileId", source_kind AS "sourceKind", status, revision::float8 AS revision,
@@ -87,7 +87,7 @@ export async function readDigitizeJob(tx: SqlExecutor, scope: FormScope, id: str
   `, [tenantId, id, actor.id, actor.kind, includeResult])
   if (!record) throw new WfError('ai.not_found', 'The digitization job was not found')
   const { workspaceId, fileId, sourceKind, ...job } = storedJob.parse(record)
-  await requireDigitizeJobSources(tx, scope, workspaceId, id, { fileId, sourceKind })
+  await requireDigitizeJobSources(tx, scope, workspaceId, id, { fileId, sourceKind }, authority)
   return job
 }
 

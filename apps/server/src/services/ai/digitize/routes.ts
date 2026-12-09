@@ -1,13 +1,13 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import { v } from '@oxog/vld'
 import { digitizeJobAccepted, digitizeJobId, digitizeJobStatus, WfError } from '@wrongform/kernel'
-import type { RateLimitRule, RequestContext, WrongformKernel } from '@wrongform/kernel'
+import type { RateLimitRule, RequestContext, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../../http/route.js'
 import type { HttpSecurityOptions } from '../../../http/security.js'
 import { resolveDocumentProvider } from '../../documents/render-jobs.js'
 import { privateFileHeaders } from '../../files/private-file-links.js'
-import { withFormScope } from '../../forms/form-access.js'
+import { withFormReadScope, withFormScope } from '../../forms/form-access.js'
 import { idempotencyKey, replayCreation } from '../../tenancy/creation-requests.js'
 import { digitizeJobInput, enqueueDigitizeJob, readDigitizeJob } from './jobs.js'
 import { requireDigitizeWorkspace } from './sources.js'
@@ -67,12 +67,14 @@ function streamProgress(request: Request, first: Progress, refresh: () => Promis
   }), { headers: { ...privateFileHeaders, 'Content-Type': 'text/event-stream; charset=utf-8', 'X-Accel-Buffering': 'no' } })
 }
 
-export function createDigitizeJobRoutes({ kernel, authenticate, storageAvailable }: {
+export function createDigitizeJobRoutes({ kernel, authenticate, storageAvailable, content }: {
   readonly kernel: Pick<WrongformKernel, 'requests' | 'events' | 'registries' | 'isCurrentPlugin'>
   readonly authenticate: Authenticate
   readonly storageAvailable: boolean
+  readonly content?: Pick<TenantContentRouter, 'read' | 'write'> | undefined
 }): readonly HttpRoute[] {
-  const withScope = withFormScope(kernel)
+  const readScope = withFormReadScope(kernel, content)
+  const writeScope = withFormScope(kernel, content)
   return [jsonBodyRoute({
     path: collection, method: 'post', operationId: 'startDigitizeJob', summary: 'Queue an unapplied form proposal from a private document or scanned pages',
     authentication: 'required', parameters: [idempotencyKey], rateLimit: digitizeRate('digitize-job', 30),
@@ -81,15 +83,15 @@ export function createDigitizeJobRoutes({ kernel, authenticate, storageAvailable
   }, async ({ request }, input) => {
     const { workspaceId, locale, mode } = input
     const source = 'fileId' in input ? input.fileId : 'docxId' in input ? ['docx', input.docxId] : input.imageIds
-    const accepted = await withScope(async (tx, scope) => {
-      await requireDigitizeWorkspace(tx, scope, workspaceId)
+    const accepted = await writeScope(async (tx, scope, authority) => {
+      await requireDigitizeWorkspace(tx, scope, workspaceId, authority)
       return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'ai.digitize.job' },
         request.headers.get('idempotency-key'), [workspaceId, source, locale, mode], digitizeJobAccepted, async () => {
           if (!storageAvailable) throw new WfError('plugin.unavailable', 'Private storage is required for digitization')
-          if ('fileId' in input && !(await resolveDocumentProvider(tx, kernel, scope.tenantId))?.rasterize) {
+          if ('fileId' in input && !(await resolveDocumentProvider(authority, kernel, scope.tenantId))?.rasterize) {
             throw new WfError('plugin.unavailable', 'A private PDF renderer is required for PDF digitization')
           }
-          return enqueueDigitizeJob(tx, scope, input)
+          return enqueueDigitizeJob(tx, scope, input, authority)
         })
     })
     return jsonResponse(accepted, 202, { ...privateFileHeaders, Location: `${collection}/${accepted.id}` })
@@ -99,7 +101,7 @@ export function createDigitizeJobRoutes({ kernel, authenticate, storageAvailable
     responses: { 200: { description: 'Private digitization job', schema: digitizeJobStatus } },
     async handler({ params }) {
       const id = digitizeJobId.parse(params.id)
-      const result = await withScope((tx, scope) => readDigitizeJob(tx, scope, id))
+      const result = await readScope((tx, scope, authority) => readDigitizeJob(tx, scope, id, true, authority))
       return jsonResponse(digitizeJobStatus.parse(result), 200, privateFileHeaders)
     },
   }, {
@@ -109,8 +111,8 @@ export function createDigitizeJobRoutes({ kernel, authenticate, storageAvailable
     async handler(event) {
       const id = digitizeJobId.parse(event.params.id)
       const context = kernel.requests.require()
-      const progress = () => withScope(async (tx, scope) => {
-        const { status, revision, processedPages, totalPages, failureCode } = await readDigitizeJob(tx, scope, id, false)
+      const progress = () => readScope(async (tx, scope, authority) => {
+        const { status, revision, processedPages, totalPages, failureCode } = await readDigitizeJob(tx, scope, id, false, authority)
         return { id, status, revision, processedPages, totalPages, failureCode }
       })
       const first = await progress()
