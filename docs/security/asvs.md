@@ -78,6 +78,7 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-12.3.4 | [Caddy upstream TLS overlay](../../deploy/caddy/upstream-tls.yml), [PostgreSQL transport decision](../adr/1147-require-verified-postgres-transport.md), [renderer TLS overlay](../../deploy/docker-compose.pdf-tls.yml) | The opt-in configurations use operator-provided trust files. The renderer's trust bundle applies only to its pinned transport. The renderer keeps Bearer authentication on the private network. |
 | v5.0.0-13.1.1 | [Network connection inventory](../operations/network-connections.md), [plugin grant consistency test](../../tooling/security/network-inventory.test.ts) | The first-party deployment documents incoming and outgoing connections, destination selection and the scope of supplied network policies. The regular test suite checks the published host grants against the deployed plugin lockfile. |
 | v5.0.0-13.4.1 | [Runtime package check](../../deploy/check-runtime-package.mjs), [application smoke](../../deploy/smoke.sh), [renderer smoke](../../deploy/renderer-smoke.sh) | The runtime package directories are checked recursively for source control metadata. |
+| v5.0.0-13.4.3 | [Packaged asset delivery](../../apps/admin/test/e2e/http-policy.e2e.ts), [Caddy HTTPS smoke](../../deploy/caddy/smoke-hsts.sh) | The entry points referenced by the sign-in and published form documents serve JavaScript. Requests for the administration, respondent and plugin asset directories receive 404 even with a trailing slash and an HTML Accept header. The bundled HTTPS proxy preserves that behavior. |
 | v5.0.0-13.4.4 | [Listener test](../../apps/server/src/http/security.test.ts), [Compose smoke](../../deploy/smoke.sh) | The Node listener responds to TRACE with an empty 501 before application dispatch. |
 | v5.0.0-13.4.5 | [Compose smoke](../../deploy/smoke.sh), [platform browser session](../../deploy/smoke-browser.mjs), [API contract](../specs/07-api.md) | The default public listener serves readiness and public OpenAPI. Detailed health requires platform access after MFA. The public listener has no metrics route. |
 | v5.0.0-14.3.2 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts), [admin shell tests](../../apps/server/src/http/admin-spa.test.ts) | Sign-in and the ordinary published form use `Cache-Control: no-store`. The admin shell tests cover authenticated HTML. |
@@ -134,7 +135,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**92 mapped, 12 tracked open, 149 awaiting assessment**
+**93 mapped, 12 tracked open, 148 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Awaiting assessment |
 | --- | --- | --- | --- |
@@ -150,7 +151,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V10 | — | — | 10.1.1, 10.1.2, 10.2.1, 10.2.2, 10.3.1, 10.3.2, 10.3.3, 10.3.4, 10.4.1, 10.4.2, 10.4.3, 10.4.4, 10.4.5, 10.4.6, 10.4.7, 10.4.8, 10.4.9, 10.4.10, 10.4.11, 10.5.1, 10.5.2, 10.5.3, 10.5.4, 10.5.5, 10.6.1, 10.6.2, 10.7.1, 10.7.2, 10.7.3 |
 | V11 | 11.3.2, 11.3.3 | 11.4.2 | 11.1.1, 11.1.2, 11.2.1, 11.2.2, 11.2.3, 11.3.1, 11.4.1, 11.4.3, 11.4.4, 11.5.1, 11.6.1 |
 | V12 | 12.1.1, 12.1.2, 12.2.1, 12.3.2, 12.3.4 | 12.3.1, 12.3.3 | 12.1.3, 12.2.2 |
-| V13 | 13.1.1, 13.4.1, 13.4.4, 13.4.5 | 13.2.4 | 13.2.1, 13.2.2, 13.2.3, 13.2.5, 13.3.1, 13.3.2, 13.4.2, 13.4.3 |
+| V13 | 13.1.1, 13.4.1, 13.4.3, 13.4.4, 13.4.5 | 13.2.4 | 13.2.1, 13.2.2, 13.2.3, 13.2.5, 13.3.1, 13.3.2, 13.4.2 |
 | V14 | 14.3.2 | 14.3.1 | 14.1.1, 14.1.2, 14.2.1, 14.2.2, 14.2.3, 14.2.4, 14.3.3 |
 | V15 | 15.1.1, 15.1.2, 15.2.3 | 15.2.1 | 15.1.3, 15.2.2, 15.3.1, 15.3.2, 15.3.3, 15.3.4, 15.3.5, 15.3.6, 15.3.7 |
 | V16 | 16.1.1, 16.2.1, 16.2.3, 16.2.4, 16.2.5, 16.3.1, 16.3.2, 16.3.4, 16.4.1, 16.4.2, 16.5.1, 16.5.3 | 16.4.3 | 16.2.2, 16.3.3, 16.5.2 |

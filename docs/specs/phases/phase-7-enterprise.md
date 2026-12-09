@@ -144,6 +144,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Paketlenen Caddy dağıtımı, ana HTTPS hostunun alt alanlarına HSTS yayılımını kurulum yöneticisinin açık ayarıyla etkinleştirir. Ayar yalnız HTTPS üzerinden hizmet veren alt alan ağacında kullanılır. Bkz. [ADR 1125](../../adr/1125-verify-primary-host-hsts-inheritance.md).
 - Paketlenen Caddy, açık HTTP bağlantılarında yalnız GET/HEAD HTML belge yollarını HTTPS'ye yönlendirir. Diğer istekler uygulamaya iletilmeden reddedilir. [ADR 1156](../../adr/1156-reject-cleartext-api-at-caddy.md)
 - Paketlenen Caddy, TLS 1.2'de ECDHE ile yalnız doğrulamalı şifreleme takımlarını kabul eder ve iki sürüm sunulduğunda TLS 1.3'ü seçer. Ana ve özel form alanları paket provasında doğrulanır. [ADR 1157](../../adr/1157-verify-caddy-cipher-suites.md)
+- Statik JavaScript dosyaları kendi adreslerinde sunulur. Yönetim, yanıt ve eklenti varlıklarının dizin adresleri 404 döndürür. Bu davranış paketli uygulama ve Caddy provasında doğrulanır. [ADR 1158](../../adr/1158-verify-static-directory-refusals.md)
 
 ## 3. Görevler
 
@@ -3383,6 +3384,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: Caddy paket provası ve ASVS kanıtı
 - Kabul kriterleri: Ana ve isteğe bağlı özel form alanı, geçerli ECDSA sertifikasıyla TLS 1.2'de ECDHE ve doğrulamalı şifreleme takımlarını, TLS 1.3'te Go'nun doğrulamalı şifreleme takımlarını kabul eder. Yalnız CBC sunan TLS 1.2 reddedilir. Sürüm seçimi TLS 1.3'ü tercih eder. RSA kapsamı sabitlenmiş Caddy kaynak koduyla belgelenir.
 - Doğrulama: Her iki alanda üç TLS 1.2 ve üç TLS 1.3 şifre takımıyla bağlantı kuruldu. Serbest sürüm seçimi TLS 1.3'ü tercih etti, yalnız CBC sunan istemci reddedildi. İki Compose provası ve genel doğrulamanın kapsam koşusundaki 2.972 test geçti.
+
+### P7-T16bk — Paketli statik dosya dizinlerinin listelenmediğini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16b, P7-T16ax
+- Referans: §2.9 ve ADR 1158
+- Dosyalar: paketlenmiş HTTP politikası ve Caddy provası, ASVS kanıtı
+- Kabul kriterleri: Yönetim ve yayımlanmış form belge girişleri gerçek JavaScript dosyalarına ulaşır. Statik varlık ve eklenti dizin yolları, sondaki eğik çizgiyle veya çizgisiz HTML isterken 404 döndürür. Paketli Caddy aynı davranışı HTTPS üzerinden gösterir.
+- Doğrulama: Ortak ve atanmış veritabanı kurulumlarında iki JavaScript girişi açıldı, altı dizin isteği 404 aldı. İki Caddy Compose provasında aynı dizin yanıtları ve genel doğrulamanın kapsam koşusundaki 2.972 test geçti.
 
 ## 4. Çıkış kapısı
 

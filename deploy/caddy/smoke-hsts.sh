@@ -71,6 +71,7 @@ check_https() {
   port=${endpoint##*:}
   status=$(curl --silent --show-error --noproxy '*' --cacert "$state/ca.crt" --retry 4 --retry-connrefused \
     --connect-timeout 4 --max-time 10 --resolve "$WRONGFORM_CADDY_SITE:$port:127.0.0.1" \
+    --header 'Accept: text/html' \
     --dump-header "$state/headers" --output /dev/null --write-out '%{http_code}' \
     "https://$WRONGFORM_CADDY_SITE:$port$1")
   test "$status" = "$2"
@@ -82,6 +83,10 @@ check_https() {
 }
 
 check_https /readyz 200 'max-age=31536000'
+for path in /admin/assets /_runtime/assets /_plugins; do
+  check_https "$path" 404 'max-age=31536000'
+  check_https "$path/" 404 'max-age=31536000'
+done
 
 endpoint=$(compose port caddy 443)
 https_port=${endpoint##*:}

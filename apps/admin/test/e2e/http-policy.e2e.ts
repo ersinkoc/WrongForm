@@ -1,15 +1,26 @@
 import { expect } from '@playwright/test'
 
+async function verifyPackagedAsset(origin: URL, document: string, directory: string) {
+  const scripts = document.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)
+  const path = Array.from(scripts, match => match[1]).find(src => src?.startsWith(`${directory}/`))
+  if (!path) throw new Error('Missing JavaScript entry under ' + directory)
+
+  const asset = await fetch(new URL(path, origin), { redirect: 'manual' })
+  expect(asset.status, path).toBe(200)
+  expect(asset.headers.get('content-type')).toContain('javascript')
+  expect((await asset.arrayBuffer()).byteLength).toBeGreaterThan(0)
+}
+
 export async function verifyPackagedHttpPolicy(origin: URL, publicForm: URL) {
   const cases = [
-    { url: new URL('/admin/login', origin), status: 200, document: true },
-    { url: publicForm, status: 200, document: true },
-    { url: new URL('/api/v1/me', origin), status: 401, document: false },
+    { url: new URL('/admin/login', origin), status: 200, assetDirectory: '/admin/assets' },
+    { url: publicForm, status: 200, assetDirectory: '/_runtime/assets' },
+    { url: new URL('/api/v1/me', origin), status: 401 },
   ]
   const nonces = new Set<string>()
-  for (const { url, status, document } of cases) {
+  for (const { url, status, assetDirectory } of cases) {
     const response = await fetch(url, {
-      headers: { Accept: document ? 'text/html' : 'application/json' },
+      headers: { Accept: assetDirectory ? 'text/html' : 'application/json' },
       redirect: 'manual',
     })
     expect(response.status, url.pathname).toBe(status)
@@ -24,12 +35,23 @@ export async function verifyPackagedHttpPolicy(origin: URL, publicForm: URL) {
     if (!nonce) throw new Error('Missing script nonce for ' + url.pathname)
     expect(nonces.has(nonce)).toBe(false)
     nonces.add(nonce)
-    if (document) {
+    if (assetDirectory) {
       expect(response.headers.get('content-type')).toContain('text/html')
       expect(response.headers.get('cache-control')).toBe('no-store')
-      expect(await response.text()).toContain(`nonce="${nonce}"`)
+      const document = await response.text()
+      expect(document).toContain(`nonce="${nonce}"`)
+      await verifyPackagedAsset(origin, document, assetDirectory)
     } else {
       expect(response.headers.get('content-type')).toContain('application/problem+json')
+      await response.body?.cancel()
+    }
+  }
+  for (const path of ['/admin/assets', '/_runtime/assets', '/_plugins']) {
+    for (const directory of [path, `${path}/`]) {
+      const response = await fetch(new URL(directory, origin), {
+        headers: { Accept: 'text/html' }, redirect: 'manual',
+      })
+      expect(response.status, directory).toBe(404)
       await response.body?.cancel()
     }
   }
