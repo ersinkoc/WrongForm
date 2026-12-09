@@ -1,12 +1,12 @@
 import { v } from '@oxog/vld'
 import { inboxActionModeSchema, inboxActionParamsSchema, inboxActionResultSchema, inboxActionsSchema } from '@wrongform/builder-core/query'
 import { can, inboxActionNameSchema, pluginIdSchema, WfError } from '@wrongform/kernel'
-import type { WrongformKernel } from '@wrongform/kernel'
+import type { TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { submissionIdsSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
-import { requireFormPermission, withFormScope } from '../forms/form-access.js'
+import { requireFormPermission, withFormReadScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 import { setSubmissionQueryTimeout } from './query-compiler.js'
 
@@ -24,18 +24,18 @@ function describeParams(describe: (() => unknown) | undefined) {
   try { return inboxActionParamsSchema.safeParse(describe()).data } catch { return }
 }
 
-export function createInboxActionRoutes(kernel: ActionKernel): readonly HttpRoute[] {
-  const withScope = withFormScope(kernel)
+export function createInboxActionRoutes(kernel: ActionKernel, content?: Pick<TenantContentReader, 'read'>): readonly HttpRoute[] {
+  const withScope = withFormReadScope(kernel, content)
   return [{
     path: base, method: 'get', operationId: 'listInboxActions', summary: 'List available response actions',
     authentication: 'required', parameters: [formParameter],
     responses: { 200: { description: 'Permitted inbox actions', schema: inboxActionsSchema } },
     async handler({ params }) {
       const id = formIdSchema.parse(params.id)
-      const list = await withScope(async (tx, current) => {
+      const list = await withScope(async (tx, current, authority) => {
         await setSubmissionQueryTimeout(tx)
-        const form = await loadForm(tx, current, id, 'submissions:read')
-        const pluginIds = [...await kernel.enabledTenantPlugins(current.tenantId, tx)]
+        const form = await loadForm(tx, current, id, 'submissions:read', false, authority)
+        const pluginIds = [...await kernel.enabledTenantPlugins(current.tenantId, authority)]
         return kernel.registries.inboxActions.list({ pluginIds })
           .filter(action => can(current.permissions, action.permission, { workspaceId: form.workspaceId }))
       })
@@ -56,10 +56,10 @@ export function createInboxActionRoutes(kernel: ActionKernel): readonly HttpRout
     const id = formIdSchema.parse(params.id)
     const plugin = pluginIdSchema.parse(params.pluginId)
     const name = inboxActionNameSchema.parse(params.actionName)
-    const prepared = await withScope(async (tx, current) => {
+    const prepared = await withScope(async (tx, current, authority) => {
       await setSubmissionQueryTimeout(tx)
-      const form = await loadForm(tx, current, id, 'submissions:read')
-      const enabled = await kernel.enabledTenantPlugins(current.tenantId, tx)
+      const form = await loadForm(tx, current, id, 'submissions:read', false, authority)
+      const enabled = await kernel.enabledTenantPlugins(current.tenantId, authority)
       const action = enabled.has(plugin) ? kernel.registries.inboxActions.get(`${plugin}/${name}`) : undefined
       if (!action) throw new WfError('inbox_actions.not_found', 'The inbox action was not found')
       requireFormPermission(current, action.permission, form.workspaceId)

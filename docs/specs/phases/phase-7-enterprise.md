@@ -2524,6 +2524,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Kimlik veya filtre aynı hedefteki yanıtları seçer. Durum, etiket ve atama değişikliği geçmişle birlikte kaydedilir. Yetkiler ve atanabilir üyeler birincilde doğrulanır. Geçersiz seçim hiçbir yanıtı değiştirmez. Tekrar ikinci olay bırakmaz.
 - İki PostgreSQL sınaması ve genel doğrulamada 2.900 test geçti.
 
+### P7-T13cz — Atanmış gelen kutusu eklenti eylemlerini çalıştır
+- [x] Durum
+- Bağımlılık: P7-T13am, P3-T08d3
+- Referans: §2.7, `07 §4.6`, ADR 0379, ADR 0384 ve ADR 1077
+- Dosyalar: gelen kutusu eylem uçları ve PostgreSQL sınamaları
+- Kabul kriterleri: Etkin eklenti ve izin birincilden, form ve seçili yanıtlar atanan içerikten çözülür. Eski yanıt kopyası, kapalı eklenti ve yetkisiz üye çağrı üretmez.
+- İki PostgreSQL sınaması ve genel doğrulamada 2.900 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

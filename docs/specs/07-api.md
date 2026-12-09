@@ -792,6 +792,8 @@ Atanabilir üyeler uç noktası, formun çalışma alanında yanıt okuyabilen e
 
 Eklenti eylem kataloğu `pluginId`, `name`, yerelleştirilmiş `label`, `icon`, `scope` ve varsa `paramsSchema` döndürür. Arayüz kapsamı uygun eylemleri seçim çubuğunda ve ayrıntı çekmecesinde sunar. Çalıştırma sonucu isteğe bağlı yerelleştirilmiş `message` taşır. Bkz. [ADR 0384](../adr/0384-inbox-plugin-action-controls.md).
 
+Atanmış formun gelen kutusu eklenti eylemi, seçili yanıtların güncel içerik hedefindeki form kapsamını doğrular. Çalışma alanı, izin ve etkin eklenti birincilden okunur. Bkz. [ADR 1077](../adr/1077-run-assigned-inbox-actions.md).
+
 Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel `If-Match` ile değişen alanları gönderir. Yanıt listesinde `view` görünümün sorgusunu kullanır. İstekle gönderilen `filter`, `sort` veya `columns` aynı ayarın görünüm değerini değiştirir. Bkz. [ADR 0376](../adr/0376-inbox-saved-views.md).
 
 ### 4.7 Belgeler (Faz 4)
