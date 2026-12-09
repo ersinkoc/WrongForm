@@ -1,11 +1,11 @@
 import { v } from '@oxog/vld'
 import { submissionAssigneeIdSchema, submissionAssigneeSchema } from '@wrongform/builder-core/query'
 import { can, WfError } from '@wrongform/kernel'
-import type { OutboxTransaction, WrongformKernel } from '@wrongform/kernel'
+import type { OutboxTransaction, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { workflowTaskIdSchema } from '@wrongform/workflow-engine'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
-import { requireFormPermission, withFormScope } from '../forms/form-access.js'
+import { requireFormPermission, requireFormWorkspace, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { eligibleSubmissionMembers, memberSearchSchema } from '../submissions/assignees.js'
 import { readWorkflowResponse } from './environment.js'
@@ -25,17 +25,18 @@ function unavailable(): never {
   throw new WfError('workflow.task.not_found', 'The task was not found')
 }
 
-async function taskToReassign(tx: OutboxTransaction, scope: FormScope, id: string) {
+async function taskToReassign(tx: OutboxTransaction, scope: FormScope, id: string, authority: SqlExecutor) {
   const { tenantId, actor, now } = scope
   const [reference] = await tx.query('SELECT run_id AS "runId" FROM core.workflow_tasks WHERE tenant_id = $1 AND id = $2', [tenantId, id])
   if (typeof reference?.runId !== 'string') return unavailable()
   const runScope = { tenantId, runId: reference.runId }
   const run = await currentWorkflowRun(tx, runScope)
   if (!run) return unavailable()
-  const response = await readWorkflowResponse(tx, tenantId, run.submissionId)
+  const response = await readWorkflowResponse(tx, tenantId, run.submissionId, false, authority)
   if (!response) return unavailable()
   const { workspaceId } = response
-  requireFormPermission(scope, 'submissions:read', workspaceId)
+  if (authority === tx) requireFormPermission(scope, 'submissions:read', workspaceId)
+  else await requireFormWorkspace(authority, scope, 'submissions:read', workspaceId, true)
   const [value] = await tx.query(`
     SELECT token_id AS "tokenId", step_id AS "stepId", status, assignee_type AS "assigneeType", assignee_id AS "assigneeId", due_at AS "dueAt", action_token_hash IS NOT NULL AS "hasPublicAction", spec
     FROM core.workflow_tasks WHERE tenant_id = $1 AND run_id = $2 AND id = $3 FOR UPDATE
@@ -46,7 +47,7 @@ async function taskToReassign(tx: OutboxTransaction, scope: FormScope, id: strin
   if (!manager) {
     if (!task.spec.allowDelegate || actor.kind !== 'user' || task.assigneeType === 'email') return unavailable()
     if (task.assigneeType === 'user' && task.assigneeId !== actor.id) return unavailable()
-    const [holder] = await eligibleSubmissionMembers(tx, tenantId, workspaceId, {
+    const [holder] = await eligibleSubmissionMembers(authority, tenantId, workspaceId, {
       ...eligible, limit: 1, userIds: [actor.id], ...(task.assigneeType === 'role' && { roleId: task.assigneeId }),
     })
     if (!holder) return unavailable()
@@ -60,8 +61,9 @@ async function taskToReassign(tx: OutboxTransaction, scope: FormScope, id: strin
   return { ...runScope, workspaceId, ...task }
 }
 
-export function createWorkflowDelegationRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events'>): readonly HttpRoute[] {
-  const withScope = withFormScope(kernel)
+export function createWorkflowDelegationRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events'>,
+  content?: Pick<TenantContentRouter, 'write'>): readonly HttpRoute[] {
+  const withScope = withFormScope(kernel, content)
   return [{
     path: '/api/v1/tasks/{id}/assignees', method: 'get', operationId: 'findWorkflowTaskAssignees', authentication: 'required',
     summary: 'Find available members for task reassignment',
@@ -70,9 +72,9 @@ export function createWorkflowDelegationRoutes(kernel: Pick<WrongformKernel, 're
     async handler({ request, params }) {
       const id = workflowTaskIdSchema.parse(params.id)
       const search = memberSearchSchema.parse(new URL(request.url).searchParams.get('q') ?? '')
-      const items = await withScope(async (tx, scope) => {
-        const { workspaceId } = await taskToReassign(tx, scope, id)
-        return eligibleSubmissionMembers(tx, scope.tenantId, workspaceId, { ...eligible, search })
+      const items = await withScope(async (tx, scope, authority) => {
+        const { workspaceId } = await taskToReassign(tx, scope, id, authority)
+        return eligibleSubmissionMembers(authority, scope.tenantId, workspaceId, { ...eligible, search })
       })
       return jsonResponse(directory.parse({ items }), 200, { 'Cache-Control': 'no-store' })
     },
@@ -83,10 +85,10 @@ export function createWorkflowDelegationRoutes(kernel: Pick<WrongformKernel, 're
     responses: { 204: { description: 'Task reassigned' } },
   }, async ({ request, params }, { userId }) => {
     const id = workflowTaskIdSchema.parse(params.id)
-    await withScope(async (tx, scope) => {
-      const { tenantId, runId, workspaceId, stepId, tokenId, assigneeType, assigneeId } = await taskToReassign(tx, scope, id)
+    await withScope(async (tx, scope, authority) => {
+      const { tenantId, runId, workspaceId, stepId, tokenId, assigneeType, assigneeId } = await taskToReassign(tx, scope, id, authority)
       if (assigneeType === 'user' && assigneeId === userId) return
-      const [recipient] = await eligibleSubmissionMembers(tx, tenantId, workspaceId, { ...eligible, limit: 1, userIds: [userId] })
+      const [recipient] = await eligibleSubmissionMembers(authority, tenantId, workspaceId, { ...eligible, limit: 1, userIds: [userId] })
       if (!recipient) throw new WfError('validation.workflow_assignee', 'Choose an eligible member')
       const [duplicate] = await tx.query(`
         SELECT id FROM core.workflow_tasks WHERE tenant_id = $1 AND run_id = $2 AND token_id = $3

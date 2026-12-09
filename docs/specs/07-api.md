@@ -992,6 +992,8 @@ Dış onay bağlantısının GET ucu geçerli görevde başlık, form ve yanıt 
 
 Görev yanıtında kaynak form adı ve yanıt numarası yer alır. Kuruluş görev sayfası aynı listeyi form filtresiz kullanır. Kaynağa dönülen bağlantı form ve yanıt eşleşmesini denetler. Bkz. [ADR 0752](../adr/0752-workflow-task-inbox.md).
 
+Atanmış kuruluşta görev devri ve olay, çalıştırmanın veritabanına yazılır. Görevi devreden kişi ve aday üye için geçerli üyelik, rol ve çalışma alanı izni birincilde denetlenir. Bkz. [ADR 1037](../adr/1037-reassign-workflow-tasks-at-their-source.md).
+
 Görev aktarımı hedef üyeyi `{ userId }` ile seçer ve 204 döndürür. Üye araması `q` ile çalışma alanındaki uygun üyeleri gösterir. Bkz. [ADR 0751](../adr/0751-workflow-task-reassignment.md).
 
 Başarısız akış bildirimi `run_failed` türündedir ve `target` geçerli kaynak form, yanıt ve çalışma kimliğini taşır. Oluşturma sırasında etkin yayın sahibinin kaynak çalışma alanı izinleri ve uygulama kanalı tercihi denetlenir. Bkz. [ADR 0781](../adr/0781-workflow-run-failure-notice.md).

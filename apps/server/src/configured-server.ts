@@ -468,6 +468,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         () => hookLogger.error({}, 'Workflow classification worker operation failed')),
       startWorkflowWork: () => startWorkflowWorkQueue(queue, createWorkflowRuntime({
         outbox, registries: kernel.registries, assign: assignWorkflowTask, invoke: invokeWorkflowStep,
+        requiredAssignment: 'shared',
         prepareReview: createWorkflowReviews(kernel, masterKey), issueExternalAction: createWorkflowActionIssuer(masterKey),
       }), () => hookLogger.error({}, 'Workflow worker operation failed')),
       startResponseExport: () => startResponseExportWorker(queue, createResponseExportJob({ database, kernel, storage,
@@ -632,7 +633,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createFormRoutes(kernel, options.tenantContent), ...createWorkflowDefinitionRoutes(kernel, options.tenantContent),
           createWorkflowSimulationRoute(kernel, options.tenantContent), createWorkflowCatalogueRoute(kernel, options.tenantContent),
           createWorkflowMemberRoute(kernel, options.tenantContent), ...createResponseWorkflowRoutes(kernel, options.tenantContent),
-          ...createWorkflowNotificationRoutes(kernel), ...createWorkflowNotificationPreferencesRoutes(database, kernel.requests), createWorkflowTaskListRoute(kernel, options.tenantContent), createWorkflowTaskDecisionRoute(kernel, invokeWorkflowStep, database, responseValues, options.tenantContent), createWorkflowBatchApprovalRoute(kernel, invokeWorkflowStep, options.tenantContent), ...createWorkflowDelegationRoutes(kernel), createSubmissionListRoute(kernel, database, options.tenantContent),
+          ...createWorkflowNotificationRoutes(kernel), ...createWorkflowNotificationPreferencesRoutes(database, kernel.requests), createWorkflowTaskListRoute(kernel, options.tenantContent), createWorkflowTaskDecisionRoute(kernel, invokeWorkflowStep, database, responseValues, options.tenantContent), createWorkflowBatchApprovalRoute(kernel, invokeWorkflowStep, options.tenantContent), ...createWorkflowDelegationRoutes(kernel, options.tenantContent), createSubmissionListRoute(kernel, database, options.tenantContent),
           createSubmissionDetailRoute(kernel, responseValues, options.tenantContent), createSubmissionMetadataRoute(kernel, database, responseValues, options.tenantContent),
           createSubmissionAnalysisPreviewRoute(kernel, tenantAi, storage), createSubmissionInsightsRoute(kernel), createSubmissionExtractionInsightRoute(kernel),
           createSubmissionRemovalRoute(kernel), createSubmissionEditContextRoute(kernel, responseValues, options.tenantContent),

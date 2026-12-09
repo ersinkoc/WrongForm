@@ -10,14 +10,14 @@ import { createTenantScriptRoutes } from '@wrongform/server'
 import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute } from '@wrongform/server'
 import { createAdminDraftScriptPreview, createAdminSubmissionScriptEdit, createBuilderCatalogRoutes, loadAdminSpa } from '@wrongform/server'
 import { createFormLinkRoutes } from '@wrongform/server'
-import { createWorkflowCatalogueRoute, createWorkflowDefinitionRoutes, createWorkflowMemberRoute, createWorkflowSimulationRoute, createWorkflowTaskListRoute } from '@wrongform/server'
-import { createWorkflowBatchApprovalRoute, createWorkflowTaskDecisionRoute, createResponseWorkflowRoutes, createSubmissionNotificationsRoute, createWorkflowTrackingRoute } from '@wrongform/server'
+import { createWorkflowCatalogueRoute, createWorkflowDefinitionRoutes, createWorkflowDelegationRoutes, createWorkflowMemberRoute, createWorkflowSimulationRoute, createWorkflowTaskListRoute } from '@wrongform/server'
+import { createWorkflowBatchApprovalRoute, createWorkflowTaskDecisionRoute, createResponseWorkflowRoutes, createSubmissionNotificationsRoute, createWorkflowTrackingRoute, createWorkflowRuntime } from '@wrongform/server'
 import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
-import { choicePropsSchema, copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, createIdentitySessions, createRateLimiter, createTenantContentReader, createWrongformKernel, emptySchema, inspectTenantDatabaseTarget, newId, ResponseKeyRing, runCoreMigrations, runMigrations, SecretKeyRing, TenantResponseKeyStore } from '@wrongform/kernel'
+import { choicePropsSchema, copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, createIdentitySessions, EventCatalog, Outbox, createRateLimiter, createTenantContentReader, createWrongformKernel, emptySchema, inspectTenantDatabaseTarget, newId, ResponseKeyRing, runCoreMigrations, runMigrations, SecretKeyRing, TenantResponseKeyStore } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
 import { createDraftRoutes, createFileAccessRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createLocalStorage, createProtectedFileContent, createProtectedResponseValues, createRespondentDataSourceRoute, createRespondentDatasetRoute, createRespondentDraftRoute, createRespondentMediaRoute, createRespondentReadRoute, createRespondentRemoteValidatorRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentSubmitRoute, createRespondentUploadRoutes, createRespondentVerificationRoutes, createRuntimeLinkRoutes, createRuntimeResumeRoutes, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionListRoute, createUploadStagingCleanup, loadRuntimeSpa, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
@@ -528,6 +528,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
         ...createFormLinkRoutes(kernel, fileOrigin, undefined, contentReader),
         ...createWorkflowDefinitionRoutes(kernel, contentReader), createWorkflowCatalogueRoute(kernel, contentReader),
         createWorkflowMemberRoute(kernel, contentReader), createWorkflowSimulationRoute(submissionKernel, contentReader),
+        ...createWorkflowDelegationRoutes(kernel, contentReader),
         ...createFormPublicationRoutes(kernel, undefined, contentReader),
         ...createRuntimeLinkRoutes({ database: primary, requests: kernel.requests, content: contentReader }),
         createRespondentStartRoute({ database: primary, kernel, content: contentReader }),
@@ -1161,7 +1162,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     const taskRun = newId('wfr')
     const openTask = newId('wft')
     const completedTask = newId('wft')
-    const spec = { title: { en: 'Review equipment' }, allowedDecisions: ['approved', 'rejected'], allowBulk: true }
+    const spec = { title: { en: 'Review equipment' }, allowedDecisions: ['approved', 'rejected'], allowBulk: true, allowDelegate: true }
     const taskDefinition = { version: 1, start: 'st_review', trigger: { kind: 'manual' },
       steps: { st_review: { id: 'st_review', name: spec.title, type: 'workflow-core-steps/approval',
         config: { assignees: [{ kind: 'role', id: role }] }, transitions: [{ on: 'approved', to: '$end' }] } },
@@ -1171,7 +1172,9 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     await target.query("INSERT INTO core.workflow_versions (tenant_id,workflow_id,version,definition,published_by) VALUES ($1,$2,1,$3::jsonb,$4)",
       [tenant, taskWorkflow, taskDefinition, actor])
     await target.query(`INSERT INTO core.workflow_runs (id,tenant_id,workflow_id,workflow_version,submission_id,trigger_key,status,state)
-      VALUES ($1,$2,$3,1,$4,'assigned-task-inbox','waiting','{}')`, [taskRun, tenant, taskWorkflow, receipt.submissionId])
+      VALUES ($1,$2,$3,1,$4,'assigned-task-inbox','waiting',$5::jsonb)`, [taskRun, tenant, taskWorkflow, receipt.submissionId, {
+      tokens: [{ id: 'tok_2', stepId: 'st_review', status: 'waiting', enteredAt: new Date().toISOString() }], forks: [], vars: {}, entries: 2, history: [],
+    }])
     await target.query(`INSERT INTO core.workflow_tasks (id,tenant_id,run_id,token_id,step_id,kind,assignee_type,assignee_id,status,spec,decision,completed_by,completed_at)
       VALUES ($1,$3,$4,'tok_2','st_review','approval','role',$5,'open',$6::jsonb,NULL,NULL,NULL),
              ($2,$3,$4,'tok_1','st_review','approval','role',$5,'completed',$6::jsonb,'approved',$7,now())`,
@@ -1243,6 +1246,80 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(await taskDecisions(target)).toEqual(Array.from({ length: 2 }, () => ({ status: 'completed', decision: 'approved', completed_by: actor })))
     expect(await target.query(`SELECT count(*)::int AS count FROM core.workflow_run_inputs WHERE tenant_id = $1
       AND run_id = ANY($2::text[]) AND input_key = 'task:tok_1'`, [tenant, [singleDecision.runId, batchDecision.runId]])).toEqual([{ count: 2 }])
+
+    const guardWorkflow = newId('wfl')
+    const guardRun = newId('wfr')
+    const guardAt = new Date().toISOString()
+    await source.query("INSERT INTO core.workflows (id,tenant_id,form_id,name,draft) VALUES ($1,$2,$3,'Primary workflow copy',$4::jsonb)",
+      [guardWorkflow, tenant, form, originalWorkflow])
+    await source.query('INSERT INTO core.workflow_versions (tenant_id,workflow_id,version,definition,published_by) VALUES ($1,$2,1,$3::jsonb,$4)',
+      [tenant, guardWorkflow, originalWorkflow, actor])
+    await source.query(`INSERT INTO core.workflow_runs (id,tenant_id,workflow_id,workflow_version,submission_id,trigger_key,status,state)
+      VALUES ($1,$2,$3,1,$4,'old-primary-work','running',$5::jsonb)`, [guardRun, tenant, guardWorkflow, receipt.submissionId, {
+      tokens: [{ id: 'tok_1', stepId: step.id, status: 'active', enteredAt: guardAt }], forks: [], vars: {}, entries: 1, history: [],
+    }])
+    let afterGuard: (() => Promise<void>) | undefined
+    const guardedRuntime = createWorkflowRuntime({ outbox: new Outbox(primary, new EventCatalog()), registries: kernel.registries,
+      requiredAssignment: 'shared', assign: async () => [], async invoke() {
+        await afterGuard?.()
+        return { complete: { outcome: 'done' } }
+      } })
+    const processOldWork = () => guardedRuntime({ kind: 'step', tenantId: tenant, runId: guardRun, tokenId: 'tok_1', stepId: step.id,
+      eventId: newId('evt'), occurredAt: guardAt }, AbortSignal.timeout(10_000))
+    const guardInputs = () => source.query('SELECT input_key AS key FROM core.workflow_run_inputs WHERE tenant_id = $1 AND run_id = $2 ORDER BY key',
+      [tenant, guardRun])
+    const guardEvents = () => source.query("SELECT type FROM core.outbox WHERE tenant_id = $1 AND payload #>> '{subject,id}' = $2", [tenant, guardRun])
+    await processOldWork()
+    expect(await guardInputs()).toEqual([])
+    expect(await guardEvents()).toEqual([])
+    const [originalGuardPlacement] = await source.query('SELECT db_target AS assignment FROM core.tenants WHERE id = $1', [tenant])
+    const guardPlacement = v.string().parse(originalGuardPlacement?.assignment)
+    try {
+      await source.query("UPDATE core.tenants SET db_target = 'shared' WHERE id = $1", [tenant])
+      let markEntered!: () => void
+      let resume!: () => void
+      const entered = new Promise<void>(resolve => { markEntered = resolve })
+      const proceed = new Promise<void>(resolve => { resume = resolve })
+      afterGuard = async () => { markEntered(); await proceed }
+      const work = processOldWork()
+      try {
+        await Promise.race([entered, work.then(() => expect.unreachable('Expected the shared workflow step'))])
+        await expect(source.query('SELECT id FROM core.tenants WHERE id = $1 FOR UPDATE NOWAIT', [tenant]))
+          .rejects.toMatchObject({ code: '55P03' })
+      } finally { resume(); await work }
+      expect(await guardInputs()).toContainEqual({ key: 'enter:tok_1' })
+      expect(await guardEvents()).toContainEqual({ type: 'core.workflow.advance_requested' })
+    } finally { await source.query('UPDATE core.tenants SET db_target = $2 WHERE id = $1', [tenant, guardPlacement]) }
+
+    const delegationPath = '/api/v1/tasks/' + openTask
+    const delegationDirectory = delegationPath + '/assignees?q=Routing%20Teammate'
+    const candidates = await get(delegationDirectory)
+    expect(candidates.status).toBe(200)
+    expect(await candidates.json()).toEqual({ items: [{ id: teammate, name: 'Routing Teammate' }] })
+    expect((await get(delegationDirectory, sharedCookie)).status).toBe(404)
+    expect((await get(delegationDirectory, cookie, application(missingTarget))).status).toBe(503)
+    await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+    try { expect((await get(delegationDirectory)).status).toBe(404) } finally {
+      await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+    }
+    const transfer = (userId: string, session = cookie) => {
+      const csrf = session.split('; ').find(part => part.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+      return app.fetch(new Request(fileOrigin + delegationPath + '/reassign', { method: 'POST', headers: { cookie: session,
+        'x-wf-csrf': csrf, 'Content-Type': 'application/json' }, body: JSON.stringify({ userId }) }))
+    }
+    expect((await transfer(newId('usr'))).status).toBe(422)
+    expect((await transfer(teammate)).status).toBe(204)
+    expect((await get(delegationDirectory)).status).toBe(404)
+    expect(await (await get(taskList + filters)).json()).toEqual({ items: [] })
+    const recipientSession = await sessions.issue(teammate, { mfaSatisfied: false })
+    await sessions.switchTenant(recipientSession, tenant)
+    const recipientCookie = sessionCookies(recipientSession).map(value => value.split(';', 1)[0]).join('; ')
+    expect(await (await get(taskList + filters, recipientCookie)).json()).toMatchObject({ items: [{ id: openTask }] })
+    expect((await transfer(teammate, recipientCookie)).status).toBe(204)
+    expect(await source.query('SELECT id FROM core.workflow_tasks WHERE tenant_id = $1 AND id = $2', [tenant, openTask])).toEqual([])
+    expect(await target.query(`SELECT payload #>> '{data,userId}' AS recipient FROM core.outbox
+      WHERE tenant_id = $1 AND payload #>> '{subject,id}' = $2 AND type = 'workflow.task.reassigned'`, [tenant, openTask]))
+      .toEqual([{ recipient: teammate }])
 
     const [optionVersion, dataset, choice, providerField] = [newId('fv'), newId('ds'), newId('nd'), newId('nd')]
     const optionsSchema = {

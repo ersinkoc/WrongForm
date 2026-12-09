@@ -50,6 +50,7 @@ interface Operations {
   readonly prepareReview?: PrepareWorkflowReview
   readonly issueExternalAction?: IssueWorkflowAction
   readonly now?: () => Date
+  readonly requiredAssignment?: 'shared'
   invoke(context: InvokeWorkflowStep): Promise<StepResult | undefined>
 }
 
@@ -79,7 +80,8 @@ export async function resultAlreadyQueued(tx: OutboxTransaction, scope: RunScope
   return Boolean(existing)
 }
 
-export function createWorkflowRuntime({ outbox, registries, assign, prepareReview, issueExternalAction, invoke, now = () => new Date() }: Operations) {
+export function createWorkflowRuntime({ outbox, registries, assign, prepareReview, issueExternalAction, invoke, requiredAssignment,
+  now = () => new Date() }: Operations) {
   return async (work: WorkflowWork, signal: AbortSignal): Promise<void> => {
     const { tenantId, runId } = work
     const scope = { tenantId, runId }
@@ -87,6 +89,11 @@ export function createWorkflowRuntime({ outbox, registries, assign, prepareRevie
     signal.throwIfAborted()
     const requestId = newId('req')
     await outbox.transaction({ tenantId, actor: { kind: 'system' }, requestId, now: new Date(occurredAt) }, async tx => {
+      if (requiredAssignment) {
+        const [tenant] = await tx.query(`SELECT id FROM core.tenants
+          WHERE id = $1 AND db_target = $2 AND status = 'active' FOR SHARE`, [tenantId, requiredAssignment])
+        if (!tenant) return
+      }
       const current = await currentWorkflowRun(tx, scope)
       if (!current) return
       if (work.kind === 'advance') {

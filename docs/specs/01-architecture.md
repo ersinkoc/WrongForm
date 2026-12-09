@@ -114,6 +114,8 @@ Birincil outbox dağıtıcısı platform ve kuruluş yönetimi olaylarını, ort
 
 Otomatik olay tekrarları ve bekleyen teslimat işleri aynı veritabanı sahipliğini uygular. Hedef dışındaki eski kuyruk işi etki oluşturmadan kapanır. Bir veritabanının platform iş görünümü yalnız o veritabanının sahip olduğu ölü teslimatları gösterir ve zamanlar. Bkz. [ADR 0997](../adr/0997-keep-event-retries-on-the-owning-database.md).
 
+Birincil veritabanındaki iş akışı işçisi, başlamadan önce kuruluşun etkin ve ortak depoda olduğunu kilit altında doğrular. Atama değişmişse kuyrukta kalmış iş kaynak kopyaya etki etmez. Bkz. [ADR 1036](../adr/1036-skip-stale-primary-workflow-jobs.md).
+
 Özel hedefin olay tüketicisi eklenti etkinliğini birincildeki kuruluş işleminden kilit altında doğrular. İçerik yazıları ve tüketim kaydı hedefte tamamlanır. Çekirdek denetim eklentisi aynı birincil kuruluş işleminde olay üstverisini tek zincire ekler. Bkz. [ADR 0999](../adr/0999-use-primary-authority-for-dedicated-event-consumers.md).
 
 `wrongform plugins list --database-url-file <yol>` PostgreSQL'deki platform eklenti envanterini kimliğe göre sıralı JSON olarak okur. Kayıtlar kurulum durumu, aday özeti ve izin üstverisini içerir. `pnpm db:migrate` migration komutuna aynı seçenekleri geçirir.

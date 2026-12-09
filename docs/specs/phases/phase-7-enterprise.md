@@ -2218,6 +2218,22 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış hedefteki açık görevde karar ve izinli korumalı yanıt düzenlemesi aynı işlemde gerçekleşir. Etkin üyelik, rol, çalışma alanı, izin ve anahtar yetkisi birincilde doğrulanır. Geçersiz düzenleme ve izinsiz görev yazılmaz. Toplu karar kendi hedefinde tüm istekle birlikte tamamlanır.
 - İki ayrı PostgreSQL veritabanında üç sınama, ortak kullanımda üç sınama ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti. Atanmış hedefin korumalı düzenlemesinde değer ve karar birlikte kaydedildi.
 
+### P7-T13bl — Eski birincil akış işini güncel atamayla sınırla
+- [x] Durum
+- Bağımlılık: P6-T03h, P7-T13ba, P7-T13bf
+- Referans: §2.7, `01 §3`, ADR 0997 ve ADR 1036
+- Dosyalar: iş akışı işçisi, yapılandırılmış sunucu ve PostgreSQL sınaması
+- Kabul kriterleri: Birincil kuyrukta kalmış adım, zamanlayıcı veya ilerleme işi, kuruluş atanmış hedefe geçtiğinde kaynak çalıştırmayı ve olayları değiştirmez. Etkin ortak kuruluşun işi çalışır. Atama işlem sonuna kadar kilit altında doğrulanır.
+- İki ayrı PostgreSQL veritabanında eski işin atlandığı ve etkin ortak işin bitene kadar atamayı kilitlediği doğrulandı. Birleşik üç PostgreSQL sınaması, ortak kullanımda üç sınama ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
+### P7-T13bm — Üye görevinin devrini atanmış veritabanına kaydet
+- [x] Durum
+- Bağımlılık: P6-T04c, P7-T13ay, P7-T13bi
+- Referans: §2.7, `07 §4.9`, ADR 0751 ve ADR 1037
+- Dosyalar: iş akışı görev devri, yapılandırılmış sunucu ve PostgreSQL sınaması
+- Kabul kriterleri: Atanmış hedefin açık görevi, birincilde etkin ve yanıta yetkili üyeye devredilir. Görev ve olay tek hedef işleminde yazılır. İlk görev sahibi erişimini kaybeder. Başka kuruluş ve arşivli çalışma alanı reddedilir, aynı hedef ikinci olay üretmez.
+- İki ayrı PostgreSQL veritabanında uygun alıcı, devir, yetki kaybı ve tek olay doğrulandı. Birleşik üç PostgreSQL sınaması, ortak kullanımda üç sınama ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12
