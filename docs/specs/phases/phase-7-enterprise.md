@@ -2452,6 +2452,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Belgeler listesindeki üretim durumu etkin sağlayıcıyı birincilde doğrular. Oluşturma, yeniden üretim ve iş durumu güncel hedefi kullanır. Aynı istek yine aynı işi döndürür. PDF/A kuruluş ayarı ve istek yapanın güncel izinleri birincilden okunur.
 - Ortak ve atanmış PDF oluşturma, tekrar, iş durumu, yeniden üretim ve PDF/A seçimi PostgreSQL sınamasında geçti. Bütünleşik yerel doğrulamada 2.900 test geçti.
 
+### P7-T13co — Atanmış katılımcı yanıtından alındı PDF işi oluştur
+- [x] Durum
+- Bağımlılık: P7-T13ae, P7-T13ch, P7-T13cl
+- Referans: §2.7, `07 §4.7`, Faz 4 alındı PDF'si ve ADR 1066
+- Dosyalar: katılımcı gönderimi, alındı PDF işi ve PostgreSQL sınaması
+- Kabul kriterleri: Yayımlanmış onaya bağlı PDF işi yanıtla aynı hedefe yazılır. Sağlayıcı ve kuruluş PDF/A ayarı birincilde çözülür. Tekrar aynı yanıtı ve işi kullanır. İş tamamlanınca aynı oturum özel PDF'yi indirir.
+- Atanmış hedefin katılımcı HTTP gönderimi aynı yanıtı ve işi döndürdü. PDF üretimi ve imzalı oturum indirmesi PostgreSQL sınamasında geçti. Bütünleşik yerel doğrulamada 2.900 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

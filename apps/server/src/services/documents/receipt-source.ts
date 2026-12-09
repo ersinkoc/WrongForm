@@ -15,7 +15,7 @@ export interface ReceiptPurpose {
   readonly emailEventId?: string
 }
 
-export async function requireReceiptDocumentSource(tx: SqlExecutor, tenantId: string, sessionId: string, submissionId: string, now: Date, purpose: ReceiptPurpose) {
+export async function requireReceiptDocumentSource(tx: SqlExecutor, tenantId: string, sessionId: string, submissionId: string, now: Date, purpose: ReceiptPurpose, authority = tx) {
   const [stored] = await tx.query(`
     SELECT f.id AS "formId", w.id AS "workspaceId", s.revision::text AS revision,
       fv.schema #>> '{settings,defaultLocale}' AS "formLocale", fv.schema #>> '{print,defaultTemplateId}' AS "defaultTemplateId",
@@ -35,5 +35,7 @@ export async function requireReceiptDocumentSource(tx: SqlExecutor, tenantId: st
     FOR SHARE OF s, r, f, w, t
   `, [tenantId, submissionId, sessionId, now, purpose.publicDownload, purpose.emailEventId !== undefined])
   if (!stored) throw new WfError('submissions.not_found', 'The response receipt was not found')
-  return receiptSource.parse(stored)
+  const [policy] = authority === tx ? [] : await authority.query(`SELECT settings->'pdfa' AS "tenantPdfa"
+    FROM core.tenants WHERE id = $1`, [tenantId])
+  return receiptSource.parse({ ...stored, ...policy })
 }

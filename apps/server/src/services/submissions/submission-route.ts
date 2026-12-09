@@ -126,7 +126,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
         const recipient = documentsAvailable && receiptRecipient(respondent.form.schema, result.values, saved.respondentEmail, respondent.verified.email)
         const emailEventId = recipient && recipient.verified && recipient.settings.includePdf ? saved.eventId : undefined
         const queued = documentsAvailable && (publicDownload || emailEventId !== undefined) && await queueRespondentReceiptDocument({
-          tx, kernel, respondent, submissionId: saved.id, now: commitTime,
+          tx, authority, kernel, respondent, submissionId: saved.id, now: commitTime,
           purpose: { publicDownload, ...(emailEventId && { emailEventId }) },
         })
         const renderedReceipt = { submissionId: saved.id, number: saved.number, confirmation, editable: saved.editable,

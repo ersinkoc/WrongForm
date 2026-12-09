@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
 import { createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, EventProcessor, newId, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
-import type { TenantContentReader } from '@wrongform/kernel'
+import type { TenantContentRouter } from '@wrongform/kernel'
 import {
   createDocumentRenderJob, createFormEmailRenderer, createLocalStorage, createHttpApp, createProtectedResponseValues,
   createRespondentReceiptDocumentRoutes, createRespondentDraftRoute, createRespondentEditRoutes, createRespondentSubmitRoute, createWorkflowTrackingRoute,
@@ -412,7 +412,7 @@ runInPostgres('serves an assigned receipt only while its session and primary wor
     await withTestDatabase(async ({ pool: target }) => {
       const directory = await mkdtemp(join(tmpdir(), 'wrongform-assigned-receipt-'))
       const storage = { name: 'local', driver: createLocalStorage(directory) }
-      const { send, kernel, database: assigned, tenantId, formId, first } = await fixture(target, 1, null, { printReceipt: true })
+      const { kernel, database: assigned, tenantId, formId, first } = await fixture(target, 1, null, { printReceipt: true })
       try {
         await runCoreMigrations(source)
         const workspace = (await target.query('SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId]))[0]
@@ -422,17 +422,37 @@ runInPostgres('serves an assigned receipt only while its session and primary wor
           VALUES ($1,'assigned','Assigned','assigned','active','dedicated:receipt-fixture')`, [tenantId])
         await source.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Assigned')", [workspaceId, tenantId])
         await source.query('INSERT INTO core.respondent_session_locations (session_id,tenant_id) VALUES ($1,$2)', [first.session.id, tenantId])
-        const accepted = await send(requestBody({ answer_0: 'Private receipt' }, []), 'assigned-receipt')
-        expect(accepted.status).toBe(200)
-        const { submissionId } = receipt.parse(await accepted.json())
+        await source.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
+          VALUES ($1,'1.0.0','core','{}','installed',NULL), ('pdf-chromium','0.1.0','core','{}','installed','fixture-pdf')`, [pluginId])
+        await source.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true), ($1,'pdf-chromium',true)",
+          [tenantId, pluginId])
+        await target.query("UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = 'pdf-chromium'", [tenantId])
+        await target.query("UPDATE core.tenants SET settings = settings || jsonb_build_object('pdfa', true) WHERE id = $1", [tenantId])
         const database = identityDatabase(source, ['tenancy'])
-        const content: Pick<TenantContentReader, 'read'> = { read: (id, _, run) => assigned.withTenant(id, run, { snapshot: true }) }
+        const content: Pick<TenantContentRouter, 'read' | 'write'> = {
+          read: (id, _, run) => assigned.withTenant(id, run, { snapshot: true }),
+          write: (id, _, run) => assigned.withTenant(id, run),
+        }
         const options = { database, requests: kernel.requests, masterKey, publicUrl: publicUrl.href, storage, content }
         const app = createHttpApp({
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           security: { requests: kernel.requests, authenticate() { throw new Error('Public forms do not use a management session') } },
-          rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: createRespondentReceiptDocumentRoutes(options),
+          rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: [
+            ...createRespondentReceiptDocumentRoutes(options),
+            createRespondentSubmitRoute({ database, kernel, publicUrl, masterKey, documentsAvailable: true, content, guard: () => 'allow' }),
+          ],
         })
+        const submit = () => app.fetch(new Request(new URL(`/api/public/v1/sessions/${first.session.id}/submit`, publicUrl), {
+          method: 'POST', headers: { authorization: 'Bearer ' + first.token, 'content-type': 'application/json', 'idempotency-key': 'assigned-receipt' },
+          body: JSON.stringify(requestBody({ answer_0: 'Private receipt' }, [])),
+        }))
+        const accepted = await submit()
+        expect(accepted.status).toBe(200)
+        const result = receipt.parse(await accepted.json())
+        expect(result.receiptPdf).toBe(true)
+        expect(await (await submit()).json()).toMatchObject(result)
+        const { submissionId } = result
+        expect(await source.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1', [tenantId])).toEqual([])
         const status = `/api/public/v1/sessions/${first.session.id}/receipts/${submissionId}/document`
         const request = (path: string, token: string | null = first.token) => app.fetch(new Request(new URL(path, publicUrl), {
           headers: token ? { Authorization: 'Bearer ' + token } : {},
@@ -443,9 +463,11 @@ runInPostgres('serves an assigned receipt only while its session and primary wor
           return response.status
         }
         expect(await (await request(status)).json()).toEqual({ status: 'queued' })
-        const [job] = await target.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1 AND submission_id = $2', [tenantId, submissionId])
+        const [job] = await target.query('SELECT id, pdfa FROM core.document_render_jobs WHERE tenant_id = $1 AND submission_id = $2', [tenantId, submissionId])
+        expect(job?.pdfa).toBe(false)
         const documentId = v.string().parse(job?.id)
-        const worker = createDocumentRenderJob({ database: assigned, kernel, storage, publicUrl: publicUrl.href })
+        const worker = createDocumentRenderJob({ database: assigned, kernel, storage, publicUrl: publicUrl.href,
+          assignment: { primary: database, tenantId, reference: 'receipt-fixture' } })
         await worker.handle({ tenantId, documentId }, new AbortController().signal)
         const { url } = v.object({ status: v.literal('ready'), url: v.string() }).parse(await (await request(status)).json())
         expect(await checkStatus(url, null)).toBe(401)

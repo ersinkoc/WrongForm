@@ -839,6 +839,8 @@ Atanmış kuruluşun üretim ve yeniden üretim uçları işi ve idempotency kay
 
 Atanmış katılımcı oturumunun alındı PDF durumu ve özel indirmesi güncel veri hedefini kullanır. Hedefte aynı oturum özeti, süresi, yanıt kapsamı ve iptal edilmemiş dosya kaydı aranır. Birincil kuruluş ve çalışma alanı etkin olmalıdır. Bkz. [ADR 1059](../adr/1059-read-assigned-receipt-pdfs.md).
 
+Atanmış formun katılımcı yanıtı, yayımlanmış alındı PDF seçeneği etkinse işi ve olayı yanıtla aynı veritabanı işleminde açar. Sağlayıcı ve kuruluşun PDF/A ayarı birincilden çözülür. Aynı gönderimin tekrarı mevcut alındı işini kullanır. Bkz. [ADR 1066](../adr/1066-queue-assigned-respondent-receipt-pdfs.md).
+
 Atanmış formun baskı şablonu seçicisi formu ve şablonları güncel içerik hedefinden listeler. Çalışma alanı, izinler ve etkin baskı eklentileri birincil veritabanından denetlenir. Bkz. [ADR 1060](../adr/1060-list-assigned-print-template-options.md).
 
 Atanmış taslağın baskı provası, yayımlanmış şablon provası ve PDF öğesi seçicisi güncel içerik hedefini kullanır. Erişim, çalışma alanı, kuruluş adı ve etkin sağlayıcılar birincilde doğrulanır. Bkz. [ADR 1061](../adr/1061-preview-assigned-form-documents.md).

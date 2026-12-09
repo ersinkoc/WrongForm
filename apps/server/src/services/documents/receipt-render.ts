@@ -6,8 +6,9 @@ import type { ReceiptPurpose } from './receipt-source.js'
 import { resolveDocumentProvider } from './render-jobs.js'
 import { chooseDocumentTemplate, enqueueDocumentRender } from './render-request.js'
 
-export async function queueRespondentReceiptDocument({ tx, kernel, respondent, submissionId, now, purpose }: {
+export async function queueRespondentReceiptDocument({ tx, authority = tx, kernel, respondent, submissionId, now, purpose }: {
   readonly tx: SqlExecutor
+  readonly authority?: SqlExecutor
   readonly kernel: Pick<WrongformKernel, 'events' | 'registries' | 'isCurrentPlugin' | 'requests'>
   readonly respondent: StoredRespondent
   readonly submissionId: string
@@ -16,11 +17,11 @@ export async function queueRespondentReceiptDocument({ tx, kernel, respondent, s
 }) {
   const { tenantId } = respondent.link
   const { id, locale } = respondent.session
-  const source = await requireReceiptDocumentSource(tx, tenantId, id, submissionId, now, purpose)
+  const source = await requireReceiptDocumentSource(tx, tenantId, id, submissionId, now, purpose, authority)
   try {
-    const renderer = () => resolveDocumentProvider(tx, kernel, tenantId)
+    const renderer = () => resolveDocumentProvider(authority, kernel, tenantId)
     if (!source.defaultTemplateId && !await renderer()) return false
-    const template = await chooseDocumentTemplate(tx, kernel, tenantId, source.formId, source.defaultTemplateId, source.formLocale)
+    const template = await chooseDocumentTemplate(tx, kernel, tenantId, source.formId, source.defaultTemplateId, source.formLocale, authority)
     if (source.defaultTemplateId && template.kind !== 'overlay' && !await renderer()) return false
     const outbox = kernel.events.outbox
     if (!outbox) throw new WfError('event.outbox_unavailable', 'Documents require a transactional outbox')
