@@ -3332,6 +3332,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: PNG, JPEG, WebP, PDF ve DOCX özel uçlarında uzantı, başlık ve baytlar eşleşir. Bilinmeyen veya eksik uzantı ve DOCX'in `.zip` olarak adlandırılması reddedilir. Genel yanıt ekleri mevcut biçim ve form politikalarını korur. Yükleme politikası sınırları, tarama ve indirmeyi belgeler.
 - Doğrulama: Tür saptama ve okuyucuların 20 testi, 18 PostgreSQL testi ve genel doğrulamanın kapsam koşusundaki 2.963 test geçti. Kimlik doğrulamalı PDF, DOCX ve görsel denemelerinde geçersiz adlar 422 döndü ve dosya kaydı oluşmadı.
 
+### P7-T16be — DOCX arşiv sınırlarını yükleme ve açma öncesi denetle
+- [x] Durum
+- Bağımlılık: P5-T05o1, P7-T16bd
+- Referans: §2.9, `07 §4.8`, ADR 0653 ve ADR 1152
+- Dosyalar: ZIP dizin okuyucusu, DOCX arşiv denetimi ve metin çıkarıcı, yükleme ve ASVS kanıtı
+- Kabul kriterleri: DOCX yükleme ve işçi, en fazla 10.000 girdi ve 4 MiB merkez dizin ile tek ana XML girdisi kabul eder. Ana XML dizinde bildirilen 2 MiB sınırını aşınca özel yükleme reddedilir. İşçi açılan bayt sınırını ve CRC denetimini korur. Genel ek ZIP dosyalarının kabul sözleşmesi korunur.
+- Doğrulama: Tam 2 MiB ana XML ve 10.000 girdi hem yüklemede hem metin çıkarmada kabul edildi. Sınırları bir birim aşan dosyalar reddedildi. 25 odaklı test, dört PostgreSQL testi ve genel doğrulamanın kapsam koşusundaki 2.965 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

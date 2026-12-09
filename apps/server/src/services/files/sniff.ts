@@ -1,3 +1,4 @@
+import { boundedDocxMainEntry, docxMainPart } from './docx-directory.js'
 import { readStoredRange } from './stored-range.js'
 import type { StoredFileSource } from './stored-range.js'
 import { readZipDirectory } from './zip-directory.js'
@@ -9,7 +10,7 @@ interface UploadMediaClaim {
   readonly name: string
   readonly declaredMime: string
   readonly imageOnly?: boolean
-  readonly requireMatchingExtension?: boolean
+  readonly fixedFormat?: boolean
 }
 
 export class UploadMediaMismatch extends Error {
@@ -39,7 +40,7 @@ const mimeAliases = new Map([
   ['video/x-m4v', 'video/mp4']
 ])
 const officeMimeByEntry = new Map([
-  ['word/document.xml', wordMime], ['xl/workbook.xml', excelMime], ['ppt/presentation.xml', powerpointMime]
+  [docxMainPart, wordMime], ['xl/workbook.xml', excelMime], ['ppt/presentation.xml', powerpointMime]
 ])
 const knownMimes = new Set(mimeByExtension.values())
 const officeMimes = new Set(officeMimeByEntry.values())
@@ -86,7 +87,7 @@ function looksLikeSvg(prefix: Uint8Array): boolean {
   return /^<svg(?:\s|\/?>)/u.test(opening)
 }
 
-async function zipType(source: StoredFileSource): Promise<string> {
+async function zipType(source: StoredFileSource, fixedFormat: boolean): Promise<string> {
   const directory = await readZipDirectory(source)
   if (!directory) return zipMime
   let contentTypes = false
@@ -99,10 +100,12 @@ async function zipType(source: StoredFileSource): Promise<string> {
       documentType = type
     }
   }
-  return contentTypes && documentType !== undefined ? documentType : zipMime
+  if (!contentTypes || documentType === undefined) return zipMime
+  if (documentType === wordMime && fixedFormat && !boundedDocxMainEntry(directory)) throw new UploadMediaMismatch()
+  return documentType
 }
 
-async function sniff(source: StoredFileSource): Promise<string> {
+async function sniff(source: StoredFileSource, fixedFormat: boolean): Promise<string> {
   const prefix = await readStoredRange(source, 0, Math.min(source.size, maxPrefix))
   if (matches(prefix, 0, '\xff\xd8\xff')) return 'image/jpeg'
   if (pngSignature.every((byte, index) => prefix[index] === byte)) return 'image/png'
@@ -111,7 +114,7 @@ async function sniff(source: StoredFileSource): Promise<string> {
     return 'image/webp'
   }
   if (matches(prefix, 0, '%PDF-')) return 'application/pdf'
-  if (matches(prefix, 0, 'PK\x03\x04') || matches(prefix, 0, 'PK\x05\x06')) return zipType(source)
+  if (matches(prefix, 0, 'PK\x03\x04') || matches(prefix, 0, 'PK\x05\x06')) return zipType(source, fixedFormat)
   return isoMediaType(prefix) ?? (looksLikeSvg(prefix) ? svgMime : genericMime)
 }
 
@@ -123,12 +126,12 @@ function compatibleMime(claim: string, detected: string): boolean {
 
 export async function identifyUpload(source: StoredFileSource, claim: UploadMediaClaim): Promise<string> {
   if (!Number.isSafeInteger(source.size) || source.size < 0) throw new RangeError('Invalid stored file size')
-  const detected = await sniff(source)
+  const detected = await sniff(source, claim.fixedFormat === true)
   const suffix = /\.([^.]+)$/u.exec(claim.name)?.[1]?.toLowerCase()
   const expected = mimeByExtension.get(suffix ?? '') ?? ''
   const declared = claim.declaredMime.trim().toLowerCase().split(';', 1)[0]?.trim() ?? ''
   const canonical = mimeAliases.get(declared) ?? declared
-  if (claim.requireMatchingExtension && expected !== detected) throw new UploadMediaMismatch()
+  if (claim.fixedFormat && expected !== detected) throw new UploadMediaMismatch()
   if (!compatibleMime(expected, detected) || !compatibleMime(canonical, detected) || (claim.imageOnly === true && !rasterMimes.has(detected))) {
     throw new UploadMediaMismatch()
   }

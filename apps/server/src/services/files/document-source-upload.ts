@@ -32,11 +32,13 @@ export async function readPrivateDocumentUpload(request: Request, { mime, maxByt
   }
   try {
     const detected = await identifyUpload({ size: bytes.length, read: async (start, size) => bytes.subarray(start, start + size) },
-      { name, declaredMime: mime, requireMatchingExtension: true })
+      { name, declaredMime: mime, fixedFormat: true })
     if (detected !== mime) throw new UploadMediaMismatch()
   } catch (error) {
     if (!(error instanceof UploadMediaMismatch)) throw error
-    throw new WfError('validation.upload_type', `Choose a ${label} with a matching .${label.toLowerCase()} filename`)
+    const message = label === 'DOCX' ? 'Choose a readable .docx file with up to 2 MiB of main document XML'
+      : 'Choose a PDF with a matching .pdf filename'
+    throw new WfError('validation.upload_type', message)
   }
   return {
     name, mime, bytes, size: bytes.length, requestHash: createHash('sha256').update(bytes).digest('hex'),

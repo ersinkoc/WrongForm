@@ -15,6 +15,7 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-3.5.1 | [Packaged publish session proof](../../apps/admin/test/e2e/company-delivery.e2e.ts), [router CSRF checks](../../apps/server/src/http/security.test.ts) | Form publication requires the session-bound request header in both database placements. The authorized publication uses the header and cookie through the SDK. |
 | v5.0.0-5.1.1 | [File upload policy](file-uploads.md), [typed upload tests](../../apps/server/src/services/files/sniff.test.ts) | The first-party upload inventory specifies formats, suffixes, input and extraction limits, quarantine and download handling. |
 | v5.0.0-5.2.1 | [Respondent upload limits](../../packages/postgres/src/respondent-upload-http.integration.test.ts), [PostgreSQL upload bounds](../../packages/postgres/src/upload-storage.integration.test.ts) | Resumable respondent uploads enforce the field byte and file-count limits before completing an upload. Oversized requests and invalid offsets are rejected, and an invalid chunk does not advance the recorded offset. |
+| v5.0.0-5.2.3 | [DOCX boundary tests](../../apps/server/src/services/ai/digitize/docx-text.test.ts), [upload policy](file-uploads.md) | Typed DOCX uploads check entry count and declared expanded XML size before storage. The extractor reapplies the limits, opens only the main XML and bounds actual output. General respondent archives remain opaque to the application. ClamAV's independent extraction depends on the deployed scan policy. |
 | v5.0.0-5.3.1 | [Upload storage policy](file-uploads.md), [private file route](../../apps/server/src/services/files/file-access-routes.ts), [attachment access tests](../../packages/postgres/src/respondent-upload-completion.integration.test.ts) | The bundled application stores uploads outside the static web directories. The protected file route serves authorized bytes as data. The attachment tests verify signed access and keep pending files private. |
 | v5.0.0-5.3.2 | [Storage key contract](../adr/0331-private-upload-records.md), [local storage checks](../../apps/server/src/services/files/local-driver.test.ts), [PostgreSQL upload bounds](../../packages/postgres/src/upload-storage.integration.test.ts) | Respondent uploads use generated keys with tenant and file identifiers. The display name is separate. PostgreSQL rejects mismatched tenant keys and the local driver enforces the key structure and rejects symlinks. |
 | v5.0.0-5.4.1 | [Respondent file download](../../packages/postgres/src/respondent-upload-completion.integration.test.ts), [application file response](../../apps/server/src/services/files/private-file-response.ts) | The application-served attachment route derives the disposition filename from stored metadata and emits a sanitized fallback and a UTF-8 encoded filename. Inline mode requires an allowed media type. |
@@ -128,7 +129,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**88 mapped, 10 tracked open, 155 awaiting assessment**
+**89 mapped, 10 tracked open, 154 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Awaiting assessment |
 | --- | --- | --- | --- |
@@ -136,7 +137,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V2 | — | — | 2.1.1, 2.1.2, 2.1.3, 2.2.1, 2.2.2, 2.2.3, 2.3.1, 2.3.2, 2.3.3, 2.3.4, 2.4.1 |
 | V3 | 3.3.1, 3.3.2, 3.3.4, 3.4.1, 3.4.3, 3.4.4, 3.4.5, 3.4.6, 3.5.1 | — | 3.2.1, 3.2.2, 3.3.3, 3.4.2, 3.5.2, 3.5.3, 3.5.4, 3.5.5, 3.7.1, 3.7.2 |
 | V4 | — | — | 4.1.1, 4.1.2, 4.1.3, 4.2.1, 4.3.1, 4.3.2, 4.4.1, 4.4.2, 4.4.3, 4.4.4 |
-| V5 | 5.1.1, 5.2.1, 5.3.1, 5.3.2, 5.4.1, 5.4.2 | 5.2.2, 5.4.3 | 5.2.3 |
+| V5 | 5.1.1, 5.2.1, 5.2.3, 5.3.1, 5.3.2, 5.4.1, 5.4.2 | 5.2.2, 5.4.3 | — |
 | V6 | 6.2.1, 6.2.2, 6.2.3, 6.2.5, 6.2.6, 6.2.7, 6.2.8, 6.2.9, 6.2.10, 6.3.2, 6.5.1, 6.5.2, 6.5.3, 6.5.4, 6.5.5, 6.8.1, 6.8.2, 6.8.3, 6.8.4 | 6.2.4, 6.2.12 | 6.1.1, 6.1.2, 6.1.3, 6.2.11, 6.3.1, 6.3.3, 6.3.4, 6.4.1, 6.4.2, 6.4.3, 6.4.4, 6.6.1, 6.6.2, 6.6.3 |
 | V7 | 7.1.1, 7.1.2, 7.1.3, 7.2.1, 7.2.2, 7.2.3, 7.2.4, 7.3.1, 7.3.2, 7.4.1, 7.4.2, 7.4.3, 7.4.4, 7.5.1, 7.5.2, 7.6.1, 7.6.2 | 7.4.5 | — |
 | V8 | 8.1.1, 8.1.2, 8.2.1, 8.2.2, 8.2.3, 8.3.1, 8.4.1 | — | — |

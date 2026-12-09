@@ -18,6 +18,11 @@ export interface ZipEntry {
   readonly uncompressedSize: number
 }
 
+export interface ZipDirectory {
+  readonly start: number
+  readonly entries: readonly ZipEntry[]
+}
+
 function view(bytes: Uint8Array) {
   return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
 }
@@ -44,7 +49,7 @@ function zipDirectory(tail: Uint8Array, start: number): ZipDirectoryLocation | u
   return undefined
 }
 
-export async function readZipDirectory(source: StoredFileSource) {
+export async function readZipDirectory(source: StoredFileSource): Promise<ZipDirectory | undefined> {
   const tailStart = Math.max(0, source.size - maxZipTail)
   const tail = await readStoredRange(source, tailStart, source.size - tailStart)
   const location = zipDirectory(tail, tailStart)

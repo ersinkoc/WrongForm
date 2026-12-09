@@ -47,7 +47,7 @@ export async function readImageUpload(request: Request) {
   }
   const source = { size: bytes.length, read: async (start: number, size: number) => bytes.subarray(start, start + size) }
   try {
-    const mime = mediaMime.parse(await identifyUpload(source, { name, declaredMime: claimed.data, imageOnly: true, requireMatchingExtension: true }))
+    const mime = mediaMime.parse(await identifyUpload(source, { name, declaredMime: claimed.data, imageOnly: true, fixedFormat: true }))
     const sanitized = await stripImageMetadata(source, mime)
     return { name, mime, size: sanitized?.size ?? source.size, requestHash: createHash('sha256').update(bytes).digest('hex'),
       stream: sanitized?.stream ?? (() => new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(bytes); controller.close() } })) }

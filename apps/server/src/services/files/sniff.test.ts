@@ -1,3 +1,4 @@
+import { crc32 } from 'node:zlib'
 import { expect, test } from 'vitest'
 import { readPrivateDocumentUpload } from './document-source-upload.js'
 import { readImageUpload } from './image-upload.js'
@@ -24,20 +25,28 @@ function zip(...names: string[]) {
   let localOffset = 0
   for (const name of names) {
     const encoded = bytes(name)
+    const body = bytes(name === 'word/document.xml' ? '<document/>' : '')
+    const checksum = crc32(body)
     const local = Buffer.alloc(30 + encoded.length)
     local.writeUInt32LE(0x04034b50, 0)
     local.writeUInt16LE(20, 4)
+    local.writeUInt32LE(checksum, 14)
+    local.writeUInt32LE(body.length, 18)
+    local.writeUInt32LE(body.length, 22)
     local.writeUInt16LE(encoded.length, 26)
     encoded.copy(local, 30)
-    localRecords.push(local)
+    localRecords.push(local, body)
     const entry = Buffer.alloc(46 + encoded.length)
     entry.writeUInt32LE(0x02014b50, 0)
     entry.writeUInt16LE(20, 6)
+    entry.writeUInt32LE(checksum, 16)
+    entry.writeUInt32LE(body.length, 20)
+    entry.writeUInt32LE(body.length, 24)
     entry.writeUInt16LE(encoded.length, 28)
     entry.writeUInt32LE(localOffset, 42)
     encoded.copy(entry, 46)
     directoryRecords.push(entry)
-    localOffset += local.length
+    localOffset += local.length + body.length
   }
   const directory = Buffer.concat(directoryRecords)
   const end = Buffer.alloc(22)

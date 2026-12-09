@@ -2,12 +2,11 @@ import { crc32, inflateRawSync } from 'node:zlib'
 import { digitizeDocxMaxBytes } from '@wrongform/builder-core/query'
 import { WfError } from '@wrongform/kernel'
 import { SaxesParser } from 'saxes'
+import { boundedDocxMainEntry, docxMainPart } from '../../files/docx-directory.js'
 import { readZipDirectory } from '../../files/zip-directory.js'
 import type { ZipEntry } from '../../files/zip-directory.js'
 
-const maxXmlBytes = 2 * 1024 ** 2
 const maxTextBytes = 64 * 1024
-const mainPart = 'word/document.xml'
 const wordNamespaces = new Set([
   'http://schemas.openxmlformats.org/wordprocessingml/2006/main', 'http://purl.oclc.org/ooxml/wordprocessingml/main',
 ])
@@ -20,8 +19,6 @@ function invalidDocument() {
 
 function mainXml(bytes: Buffer, entry: ZipEntry, end: number) {
   const { localOffset, flags, method, checksum, compressedSize, uncompressedSize } = entry
-  if (localOffset + 30 > end || uncompressedSize < 1 || uncompressedSize > maxXmlBytes || compressedSize < 1 ||
-    (flags & ~0x080e) !== 0 || (method !== 0 && method !== 8)) throw invalidDocument()
   if (bytes.readUInt32LE(localOffset) !== 0x04034b50 || bytes.readUInt16LE(localOffset + 6) !== flags ||
     bytes.readUInt16LE(localOffset + 8) !== method) throw invalidDocument()
   if (!(flags & 8) && (bytes.readUInt32LE(localOffset + 14) !== checksum || bytes.readUInt32LE(localOffset + 18) !== compressedSize ||
@@ -29,7 +26,7 @@ function mainXml(bytes: Buffer, entry: ZipEntry, end: number) {
   const nameStart = localOffset + 30
   const nameEnd = nameStart + bytes.readUInt16LE(localOffset + 26)
   const start = nameEnd + bytes.readUInt16LE(localOffset + 28)
-  if (start + compressedSize > end || bytes.toString('utf8', nameStart, nameEnd) !== mainPart) throw invalidDocument()
+  if (start + compressedSize > end || bytes.toString('utf8', nameStart, nameEnd) !== docxMainPart) throw invalidDocument()
   const stored = bytes.subarray(start, start + compressedSize)
   const xml = method === 8 ? inflateRawSync(stored, { maxOutputLength: uncompressedSize }) : stored
   if (xml.length !== uncompressedSize || crc32(xml) !== checksum) throw invalidDocument()
@@ -136,8 +133,8 @@ export async function readDigitizeDocxText(source: Uint8Array): Promise<readonly
   if (source.byteLength < 1 || source.byteLength > digitizeDocxMaxBytes) throw invalidDocument()
   const bytes = Buffer.from(source.buffer, source.byteOffset, source.byteLength)
   const directory = await readZipDirectory({ size: source.byteLength, read: async (start, length) => source.subarray(start, start + length) })
-  const main = directory?.entries.filter(({ name }) => name === mainPart) ?? []
-  const [entry] = main
-  if (!directory || !entry || main.length !== 1 || !directory.entries.some(({ name }) => name === '[Content_Types].xml')) throw invalidDocument()
+  if (!directory) throw invalidDocument()
+  const entry = boundedDocxMainEntry(directory)
+  if (!entry) throw invalidDocument()
   try { return documentLines(mainXml(bytes, entry, directory.start)) } catch { throw invalidDocument() }
 }

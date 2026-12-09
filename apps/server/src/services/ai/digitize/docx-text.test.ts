@@ -1,5 +1,6 @@
 import { crc32, deflateRawSync } from 'node:zlib'
 import { expect, test } from 'vitest'
+import { readPrivateDocumentUpload } from '../../files/document-source-upload.js'
 import { readDigitizeDocxText } from './docx-text.js'
 
 const word = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
@@ -78,4 +79,36 @@ test('rejects missing or duplicated main parts, invalid text, and blank or overs
     docx([types, [main, document(paragraph('x'.repeat(65_537))), true]]),
     docx([types, [main, document(paragraph('x'.repeat(2 * 1024 ** 2))), true]]),
   ]) await expect(readDigitizeDocxText(bytes)).rejects.toMatchObject({ code: 'validation.digitize_source' })
+})
+
+const uploadOptions = { mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  maxBytes: 8 * 1024 ** 2, label: 'DOCX' } as const
+
+function uploadDocx(bytes: Buffer<ArrayBuffer>) {
+  const request = new Request('https://forms.example.test/docx', { method: 'POST', body: bytes,
+    headers: { 'Content-Type': uploadOptions.mime, 'X-WF-Filename': 'form.docx' } })
+  return readPrivateDocumentUpload(request, uploadOptions)
+}
+
+test('enforces the main XML size at upload as well as extraction', async () => {
+  const body = paragraph('Name')
+  const minimum = document(body + '<!-- -->')
+  const text = document(body + '<!-- ' + ' '.repeat(2 * 1024 ** 2 - minimum.length) + '-->')
+  const exact = docx([types, [main, text, false]])
+  await expect(uploadDocx(exact)).resolves.toMatchObject({ name: 'form.docx' })
+  await expect(readDigitizeDocxText(exact)).resolves.toEqual(['Name'])
+  const above = docx([types, [main, text + ' ', false]])
+  await expect(uploadDocx(above)).rejects.toMatchObject({ code: 'validation.upload_type' })
+  await expect(readDigitizeDocxText(above)).rejects.toMatchObject({ code: 'validation.digitize_source' })
+})
+
+test('allows at most 10,000 ZIP directory entries at upload and extraction', async () => {
+  const entries = Array.from({ length: 9998 }, (_, index) => [`word/media/page-${index}.txt`, '', false] as const)
+  const valid = [types, [main, document(paragraph('Name')), false] as const, ...entries]
+  const exact = docx(valid)
+  await expect(uploadDocx(exact)).resolves.toMatchObject({ name: 'form.docx' })
+  await expect(readDigitizeDocxText(exact)).resolves.toEqual(['Name'])
+  const above = docx([...valid, ['word/extra.xml', '', false]])
+  await expect(uploadDocx(above)).rejects.toMatchObject({ code: 'validation.upload_type' })
+  await expect(readDigitizeDocxText(above)).rejects.toMatchObject({ code: 'validation.digitize_source' })
 })
