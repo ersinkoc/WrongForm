@@ -42,7 +42,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('provisions one platfor
       if (!id) expect.unreachable('Missing administrator ID')
       const [account] = await pool.query('SELECT id, email::text, password_hash FROM core.users WHERE is_platform_admin')
       expect(account?.id).toBe(id)
-      expect(account?.password_hash).toMatch(/^scrypt\$v1\$/u)
+      expect(account?.password_hash).toMatch(/^scrypt\$v2\$/u)
       if (typeof account?.email !== 'string') expect.unreachable('Missing administrator email')
       const repeat = await createAdmin(file, account.email, 'a different password\n')
       expect(repeat.code).toBe(1)
