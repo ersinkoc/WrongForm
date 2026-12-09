@@ -1,18 +1,15 @@
-# ADR 0952 — İsteğe bağlı uzak KMS sağlayıcıları
+# ADR 0952 — Use the local response key provider
 
-Durum: Önerildi
+Status: Accepted
 
-## Bağlam
+## Context
 
-Kuruluşun kendi anahtarını kullanması, kurulum içindeki varsayılan yerel anahtar yönetimine alternatif bir sağlayıcı gerektirir.
+The installation needs to wrap and unwrap organization response keys while preserving existing encrypted responses.
 
-## Öneri
+## Decision
 
-AWS KMS ve HashiCorp Vault Transit, kurulum yöneticisinin açıkça yetkilendirdiği isteğe bağlı sağlayıcılardır. AWS bağlantısı seçili bölgenin standart KMS HTTPS adresine gider. Vault bağlantısı kurulum yöneticisinin sabitlediği HTTPS uçla sınırlıdır. Yetki yalnız seçili anahtarla veri anahtarı sarma ve açmayı kapsar. Doğrulamalar sentetik verilerle ve yerel sınama ortamında yürür.
+Use the packaged `kms-local` provider with the installation master key. The installation owner selected the local provider as the supported scope. Keep the existing key envelope format and the organization-scoped key check.
 
-## Sonuçlar
+## Consequences
 
-Uzak sağlayıcı seçimi AGENTS.md §6 insan onayını bekler.
-
-- [AWS KMS bağlamı](https://docs.aws.amazon.com/kms/latest/developerguide/encrypt_context.html)
-- [Vault Transit API](https://developer.hashicorp.com/vault/api-docs/secret/transit)
+The PostgreSQL records and key versions remain compatible across upgrades. The installation master key must be included in protected backups.

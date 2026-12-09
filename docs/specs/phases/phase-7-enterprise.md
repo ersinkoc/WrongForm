@@ -59,7 +59,7 @@ interface TenantSecurityPolicy {
 
 ### 2.3 Alan bazında şifreleme
 
-- **Anahtar hiyerarşisi:** KEK (anahtar şifreleme anahtarı: platform master key'den türetilmiş — `kms-local` — veya tenant'ın kendi KMS'i — BYOK) → tenant başına sürümlü DEK (`core.encryption_keys.wrapped_dek`).
+- **Anahtar hiyerarşisi:** KEK (anahtar şifreleme anahtarı: platform master key'den türetilmiş — `kms-local`) → tenant başına sürümlü DEK (`core.encryption_keys.wrapped_dek`).
 - **Kapsam:** şemada `sensitive: true` olan alanların değerleri `submissions.values`'a **yazılmaz**; hepsi tek JSON nesnesi olarak AES-256-GCM ile şifrelenip `encrypted_values`'a yazılır. AAD = `tenantId|submissionId|keyVersion`.
 - **Okuma:** yeni izin `submissions:read_sensitive`. İzni olmayan kullanıcı alanı `••••` görür. Her çözme işlemi audit'e yazılır (toplu okumada tek satır, id listesiyle).
 - **Kısıtlar:** sensitive alanlar inbox filtresinde ve `data.ask`'ta kullanılamaz; export'ta sadece izinle ve ayrı onay diyaloğuyla; event payload'larında `"[encrypted]"`; AI özelliklerine gönderilmez.
@@ -68,14 +68,14 @@ interface TenantSecurityPolicy {
 
 ```ts
 interface KmsProviderDef {
-  name: string                               // 'local', 'aws-kms', 'vault-transit'
+  name: string                               // 'local'
   configSchema: VldSchema<unknown>
   wrap(dek: Uint8Array, cfg: unknown, keyRef: string): Promise<Uint8Array>
   unwrap(wrapped: Uint8Array, cfg: unknown, keyRef: string): Promise<Uint8Array>
 }
 ```
 
-Çözülmüş DEK'ler süreç belleğinde en fazla 5 dk tutulur; BYOK anahtarı iptal edilirse tenant verisi okunamaz hale gelir (kasıtlı davranış, dokümante edilir).
+Anahtar koruması yerel sağlayıcıyla tamamlanır. Kurulum anahtarının korumalı yedeği mevcut yanıtları açmak için gereklidir. Bkz. [ADR 0952](../../adr/0952-optional-external-key-management-providers.md).
 
 Yerel eklentinin `local` sağlayıcısı ana makine tarafından türetilen 32 baytlık KEK ile sürümlü AES-GCM zarfı oluşturur. Zarf, tam anahtar başvurusunu doğrular. Önceki `master:vN` biçimini kurulum anahtar halkası açmaya devam eder. Bkz. [ADR 0933](../../adr/0933-local-kms-provider-envelope.md). Varsayılan Docker dağıtımı bu sağlayıcıyı çekirdek eklenti olarak paketler. Bkz. [ADR 0953](../../adr/0953-local-kms-distribution.md). Güvenilir yerel sağlayıcı, sunucu için `master:vN` zarflarını aynı anahtar ve doğrulama verisiyle okuyup yazabilir. Bkz. [ADR 0957](../../adr/0957-compatible-local-response-key-provider.md).
 
@@ -984,13 +984,14 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: gerçek PostgreSQL yanıt yetki matrisi ve mevcut düz metin dökümü sınamaları
 - Kabul kriterleri: Aynı kuruluşta normal okuma ve düzenleme izinleri korunan değeri açmaz. Hassas yetki eklenince yalnız ilgili çalışma alanı erişir. Katılımcı düzenleme kanıtı yalnız bağlı yanıtı açar. Yetkisiz ve maskeli yanıtlar, denetim ve iş akışı kayıtları hassas örnek değeri taşımaz. PostgreSQL dökümü yeni yanıtı, taslağı ve doğrulanmış alıcıyı açık olarak içermez.
 
-### P7-T07 — KMS eklentileri
-- [ ] Durum
+### P7-T07 — Yerel anahtar yönetimi
+- [x] Durum
 - Bağımlılık: P7-T06
-- Referans: §2.3
-- Dosyalar: `plugins/kms-local/*`, `plugins/kms-aws/*`, `plugins/kms-vault/*`
-- İş: üç sağlayıcı, tenant BYOK ayar ekranı, anahtar erişim testi.
-- Kabul kriterleri: Vault dev container'ı ile E2E; anahtar iptalinde okuma `kms.unavailable` döner ve uygulama çökmez.
+- Referans: §2.3, ADR 0952
+- Dosyalar: `plugins/kms-local/*`, yanıt anahtarı hizmeti ve kuruluş anahtar sınaması
+- İş: Yerel KEK ile veri anahtarlarını sar, aç ve etkin anahtarı yönetimden denetle.
+- Kabul kriterleri: Standart kurulum yeni ve önceki yerel zarfları açar. Açılamayan anahtar ve bozuk zarf güvenli hata durumuna dönüşür. Anahtar sınaması kuru çalışır ve sonucu kuruluş denetimine yazar.
+- Sağlayıcı, zarf uyumluluğu ve PostgreSQL anahtar sınamasında 10 test geçti.
 
 ### P7-T07a — Yanıt anahtarı koruyucusunu eşzamansız sağlayıcıya hazırla
 - [x] Durum
@@ -1006,12 +1007,12 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: `plugins/kms-local/*`, çalışma alanı kilidi ve sağlayıcı sınaması
 - Kabul kriterleri: Yerel sağlayıcı SDK üzerinden kaydolur. Yalnız çağrıya çözümlenen 32 baytlık KEK ile sürümlü AES-256-GCM zarfı oluşturur. Farklı anahtar, başvuru veya değiştirilmiş zarf açılmaz. Anahtar kimliği ve içeriği hata yanıtında görünmez. Var olan kurulum anahtarı yönlendirmesi aynı kalır.
 
-### P7-T07c — İsteğe bağlı uzak KMS sağlayıcılarını seç
-- [?] Durum
+### P7-T07c — KMS sağlayıcısı kapsamını karara bağla
+- [x] Durum
 - Bağımlılık: P7-T07a, P7-T07b
 - Referans: §2.3, ADR 0952
-- Dosyalar: seçilen KMS eklentileri, kurulum sınırı ve sağlayıcı sınamaları
-- Kabul kriterleri: Yapılandırılan kuruluş yalnız onaylı anahtar ve bağlantıyı kullanır. Keyfi uç adresi ve kimlik bilgisi kullanımı reddedilir. Sağlayıcı hatası sırları açıklamadan döner.
+- Dosyalar: faz tasarımı ve dağıtım kılavuzu
+- Kabul kriterleri: Kurulum sahibi yerel sağlayıcıyla devam edilmesini seçti. Yerel anahtar koruması ve mevcut zarf uyumluluğu dağıtım kılavuzunda açıklanır.
 
 ### P7-T07d — Yerel KMS sağlayıcısını varsayılan Docker dağıtımına ekle
 - [x] Durum

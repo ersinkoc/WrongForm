@@ -101,6 +101,8 @@ When a trusted chain head is saved separately, pass it with `--expected-head <sh
 | `WRONGFORM_MAINTENANCE_PRUNE_EXPIRED_EXPORTS=1` | Enables scheduled removal of expired export file bytes from the current database placement while retaining job and file metadata. |
 | `WRONGFORM_MAINTENANCE_RESPONSE_RETENTION_MAX_DAYS` | Sets an optional upper bound for response retention rules in newly published forms. |
 
+WrongForm uses the bundled local key provider to protect organization response keys. Back up the installation master key with the database and keep both backups in protected storage. Organization managers can open **Settings → General → Response encryption** to check whether their active key can be opened. The check leaves the key and response data untouched.
+
 Rotate a tenant's response data key using the current key version. The worker rewraps older envelopes, and previous versions remain available for existing data. To encrypt legacy sensitive values, run `seal-legacy` in batches and pass the reported `next` value to `--after` until `next` is null.
 
 ```sh
