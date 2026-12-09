@@ -3234,6 +3234,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Etkin sistem sahibi seçili üyenin veya seçili kuruluştaki diğer etkin üyelerin etkin oturumlarını onaylayarak tek işlemde kapatır. Kapsam, tekil kapatmayla aynı kuruluş ve hesap kurallarını kullanır. Eşzamanlı tekrar tek toplu denetim kaydı üretir. Kuruluş değişimi açık onayı kapatır.
 - Doğrulama: Dört odaklı çekirdek ve PostgreSQL testi, mobil Chromium provası ve Docker Compose kurulum provası geçti. Genel doğrulamanın kapsam koşusunda 2.951 test geçti.
 
+### P7-T16as — Özel ek yükleme ve indirme kanıtını doğrula
+- [x] Durum
+- Bağımlılık: P3-T05, P7-T16i
+- Referans: §2.9, Faz 3 §2.6, ADR 0331, ADR 0333, ADR 0356 ve ADR 0357
+- Dosyalar: ASVS kanıtı ve imzalı özel dosya bağlantısı testi
+- Kabul kriterleri: Yükleme boyutu ve oturum sınırları, üretilen depolama yolu, indirme başlığı ve süreli imzalı bağlantı mevcut testlerle doğrulanır. Aynı kurulum anahtarı ve kapsamı kullanan farklı amaçlara ait dosya imzaları birbirlerinin yerine geçmez. Genel dosya içeriğinin tür doğrulaması ve varsayılan kurulumda zararlı yazılım taraması ASVS'de açık kalır.
+- Doğrulama: Altı dosyadaki 29 odaklı test, imza ve envanterin yedi testi ve genel doğrulamanın kapsam koşusundaki 2.952 test geçti. Ayrı 1 GiB aktarım provası bu koşuda etkinleştirilmedi.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

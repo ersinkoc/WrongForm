@@ -40,6 +40,22 @@ test('binds file, tenant, disposition, expiry and installation key', () => {
   expect(signer.verify(fileId, exp, sig, new Date(now.getTime() - 1_000))).toBeUndefined()
 })
 
+test('keeps signatures separate across private download purposes on one installation', () => {
+  const purposes = ['file', 'privacy-archive', 'document', 'document-batch', 'respondent-receipt'] as const
+  const signers = purposes.map(purpose => ({
+    purpose, signer: createSignedFileUrls(key, 'https://forms.example.test/path', purpose),
+  }))
+  for (const issuer of signers) {
+    // At 55 minutes, a receipt and a new attachment have the same valid expiry.
+    const issuedAt = issuer.purpose === 'respondent-receipt' ? new Date(now.getTime() - 3_300_000) : now
+    const url = new URL(issuer.signer.issue(grant, issuedAt).url)
+    for (const verifier of signers) {
+      expect(verifier.signer.verify(fileId, url.searchParams.get('exp'), url.searchParams.get('sig'), now))
+        .toEqual(verifier.purpose === issuer.purpose ? grant : undefined)
+    }
+  }
+})
+
 test('accepts a canonical attachment signature and rejects malformed scope or expiry', () => {
   const attachment = { ...grant, disposition: 'attachment' } as const
   const url = new URL(signer.issue(attachment, now).url)
