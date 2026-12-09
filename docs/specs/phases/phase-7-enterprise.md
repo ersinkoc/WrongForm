@@ -3130,6 +3130,21 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Görev son tarihi değişmeden kısa kanıt en çok on dakika geçerlidir. Eski bağlantı ve kurtarma tanıtıcısı görev özetini göstermez ve karar kaydetmez. Yeni kanıt yalnız özgün dış onaycıya gönderilir. Kaydedilen karar mevcut köken, görev ve tek kullanım kontrollerini korur. Paylaşımlı ve atanmış veritabanı aynı davranır.
 - Doğrulama: Dört PostgreSQL senaryosu, özel alan adı testi, Chromium onay ve kurtarma testleri, SMTP'li Docker Compose provası ve genel doğrulamada 2.934 test geçti.
 
+### P7-T16ag — Kuruluş davetinin oturum açmadığını doğrula
+- [x] Durum
+- Bağımlılık: P7-T16ad
+- Referans: 07 kuruluş daveti ve ADR 1135
+- Dosyalar: davet bütünleşme testi ve ASVS kanıtı
+- Kabul kriterleri: Tek kullanımlık davet mevcut hesabın üyeliğini açar. Yetkilendirme oturumu oluşmaz ve anonim istemci kuruluş verisine erişemez.
+- Doğrulama: PostgreSQL davet provasında yalnız bir kabul başarılı oldu. Oturum tablosuna kayıt eklenmedi, kimlik çerezi üretilmedi ve anonim kuruluş isteği 401 döndü.
+
+### P7-T16ah — E-postayla yanıt takibini on dakikayla sınırla
+- [ ] Durum
+- Bağımlılık: P7-T16af, P6-T11c
+- Referans: Faz 6 takip, 07 kamu takip ucu ve ADR 1136
+- Dosyalar: makbuz, takip, e-posta işçileri, runtime kurtarma ve PostgreSQL testleri
+- Kabul kriterleri: Tarayıcı makbuzu devamlı takip yetkisi taşır. Alındı ve durum e-postaları ayrı ve en çok on dakikalık takip yetkisi taşır. E-posta kanıtı geçersizse eski bağlantı, yalnız uygun yanıtın özgün doğrulanmış alıcısına yenileme isteyebilir. Doğrulanmış adresi bulunmayan eski makbuzlar çalışır. Kapsam, özel alan adı, idempotency ve atanmış veritabanı kuralları doğrulanır.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

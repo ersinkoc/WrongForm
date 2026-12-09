@@ -157,6 +157,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('issues scoped invitati
       expect(redemptions.flatMap(response => response.headers.getSetCookie())).toEqual([])
       expect(await pool.query(`SELECT status, invite_token_hash, invite_delivery FROM core.memberships WHERE id = $1`, [initial.id]))
         .toEqual([{ status: 'active', invite_token_hash: null, invite_delivery: null }])
+      expect(await pool.query(`SELECT s.id FROM core.sessions s
+        JOIN core.memberships m ON m.user_id = s.user_id WHERE m.tenant_id = $1 AND m.id = $2`, [tenantId, initial.id])).toEqual([])
+      expect((await fetch(`${base}/members/${initial.id}`)).status).toBe(401)
       expect((await invite(email)).status).toBe(409)
       expect(await pool.query(`SELECT type FROM core.outbox WHERE tenant_id = $1 AND type = 'member.joined'`, [tenantId])).toEqual([{ type: 'member.joined' }])
 
