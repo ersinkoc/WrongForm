@@ -11,7 +11,7 @@ import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, cre
 import { createAdminDraftScriptPreview, createAdminSubmissionScriptEdit, createBuilderCatalogRoutes, loadAdminSpa } from '@wrongform/server'
 import { createFormLinkRoutes } from '@wrongform/server'
 import { assignWorkflowTask, createWorkflowCatalogueRoute, createWorkflowDefinitionRoutes, createWorkflowDelegationRoutes, createWorkflowMemberRoute, createWorkflowSimulationRoute, createWorkflowTaskListRoute } from '@wrongform/server'
-import { createWorkflowNotificationRoutes, createWorkflowBatchApprovalRoute, createWorkflowTaskDecisionRoute, createResponseWorkflowRoutes, createSubmissionNotificationsRoute, createWorkflowTrackingRoute, createWorkflowRuntime, registerWorkflowCoreTriggers } from '@wrongform/server'
+import { createFormEmailRenderer, createWorkflowDigestDispatcher, registerWorkflowDigestDelivery, registerWorkflowMemberEmail, createWorkflowNotificationRoutes, createWorkflowBatchApprovalRoute, createWorkflowTaskDecisionRoute, createResponseWorkflowRoutes, createSubmissionNotificationsRoute, createWorkflowTrackingRoute, createWorkflowRuntime, registerWorkflowCoreTriggers } from '@wrongform/server'
 import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -1620,6 +1620,57 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       expect(await workflowTasks(target, liveRun)).toEqual([{ kind: 'user', assignee: teammate, status: 'open' }])
       expect(await workflowTasks(source, liveRun)).toEqual([])
       expect(await target.query('SELECT status FROM core.workflow_runs WHERE tenant_id = $1 AND id = $2', [tenant, liveRun])).toEqual([{ status: 'waiting' }])
+      const [emailTask] = await target.query('SELECT id FROM core.workflow_tasks WHERE tenant_id = $1 AND run_id = $2', [tenant, liveRun])
+      const emailTaskId = v.string().parse(emailTask?.id)
+      const mailOutbox = new Outbox(assigned, new EventCatalog())
+      const mailConsumers = new EventConsumers()
+      const delivered: { template: string; to: string; database: unknown; text: string | undefined }[] = []
+      const mail = { consumers: mailConsumers, publicUrl: fileOrigin, render: await createFormEmailRenderer(),
+        send: (async ({ transaction }, message) => {
+          const [connected] = await transaction.query('SELECT current_database() AS database')
+          delivered.push({ template: message.template, to: v.string().parse(message.to), database: connected?.database, text: message.content?.text })
+        }) satisfies Parameters<typeof registerWorkflowMemberEmail>[0]['send'],
+        content: reader }
+      const memberMail = registerWorkflowMemberEmail(mail)
+      const digestMail = registerWorkflowDigestDelivery(mail)
+      const mailProcessor = new EventProcessor(mailOutbox, mailConsumers, undefined, primary)
+      const memberRequest = () => mailOutbox.transaction({ tenantId: tenant, now: new Date(), requestId: 'assigned-member-mail', actor: { kind: 'system' } }, tx =>
+        tx.emit('core.workflow.member_email_requested', { userId: teammate, notice: 'task_assigned' },
+          { subject: { type: 'workflow_task', id: emailTaskId } }))
+      const [primaryConnection] = await source.query('SELECT current_database() AS database')
+      await source.query("UPDATE core.users SET preferences = jsonb_build_object('workflowEmail', true) WHERE id = $1", [teammate])
+      try {
+        expect(await mailProcessor.consume(memberMail.id, await memberRequest())).toBe('consumed')
+        expect(delivered).toEqual([{ template: 'workflow-member', to: 'inbox-teammate@example.test', database: primaryConnection?.database,
+          text: expect.stringContaining(fileOrigin + '/admin/forms/' + submissionForm + '/submissions?response=' + receipt.submissionId) }])
+        await source.query("UPDATE core.users SET preferences = preferences || jsonb_build_object('workflowDailyDigest', true) WHERE id = $1", [teammate])
+        expect(await mailProcessor.consume(memberMail.id, await memberRequest())).toBe('consumed')
+        expect(delivered).toHaveLength(1)
+        const [batch] = await target.query(`SELECT digest.id, digest.due_at AS "dueAt" FROM core.workflow_email_digests digest
+          JOIN core.workflow_email_digest_items item ON item.tenant_id = digest.tenant_id AND item.digest_id = digest.id
+          WHERE digest.tenant_id = $1 AND digest.user_id = $2 AND item.subject_id = $3`, [tenant, teammate, emailTaskId])
+        const digest = v.strictObject({ id: v.string(), dueAt: v.date() }).parse(batch)
+        expect(digest.dueAt.getUTCHours()).toBe(8)
+        expect(await source.query('SELECT id FROM core.workflow_email_digests WHERE tenant_id = $1 AND user_id = $2', [tenant, teammate])).toEqual([])
+        const staleDigest = newId('evt')
+        await source.query('INSERT INTO core.workflow_email_digests (id,tenant_id,user_id,due_at) VALUES ($1,$2,$3,$4)',
+          [staleDigest, tenant, teammate, digest.dueAt])
+        const assignment = { tenantId: tenant, reference: workflowReference, primary }
+        const targetSchedule = createWorkflowDigestDispatcher(assigned, mailOutbox, undefined, assignment)
+        const sourceSchedule = createWorkflowDigestDispatcher(primary, new Outbox(primary, new EventCatalog()))
+        const signal = AbortSignal.timeout(10_000)
+        await Promise.all([sourceSchedule(digest.dueAt, signal), targetSchedule(digest.dueAt, signal), targetSchedule(digest.dueAt, signal)])
+        expect(await source.query('SELECT requested_at FROM core.workflow_email_digests WHERE tenant_id = $1 AND id = $2', [tenant, staleDigest]))
+          .toEqual([{ requested_at: null }])
+        const dueEvent = await target.query(`SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'core.workflow.member_digest_requested'
+          AND payload #>> '{subject,id}' = $2`, [tenant, digest.id])
+        expect(dueEvent).toHaveLength(1)
+        expect(await mailProcessor.consume(digestMail.id, dueEvent[0]?.payload)).toBe('consumed')
+        expect(await mailProcessor.consume(digestMail.id, dueEvent[0]?.payload)).toBe('duplicate')
+        expect(delivered.at(-1)).toMatchObject({ template: 'workflow-digest', to: 'inbox-teammate@example.test', database: primaryConnection?.database })
+      } finally {
+        await source.query("UPDATE core.users SET preferences = preferences - ARRAY['workflowEmail','workflowDailyDigest'] WHERE id = $1", [teammate])
+      }
       const staleRun = await prepareAssignment()
       try {
         await source.query("UPDATE core.tenants SET db_target = 'shared' WHERE id = $1", [tenant])

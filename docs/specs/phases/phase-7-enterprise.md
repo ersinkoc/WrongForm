@@ -2760,6 +2760,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Etkin çalışma alanı ve yorum izni birincilde doğrulanır. Not, tekrar kaydı, olay ve gönderilecek uygulama bildirimleri güncel hedefte aynı işlemde kalır. Aynı istek yalnız bir kayıt üretir. Yetkisiz ve geçersiz bahsetmeler yazılmaz. Not metni ve alıcı adresi olay verisinde bulunmaz.
 - Ortak PostgreSQL sınaması, fiziksel hedefte geri alma provası ve genel doğrulamada 2.914 test geçti.
 
+### P7-T13eb — Atanmış iş akışı üye postasını ve özetini teslim et
+- [x] Durum
+- Bağımlılık: P7-T13dy, P7-T13u, P6-T07
+- Referans: §2.7, Faz 6 §2.9, ADR 0784, ADR 0786 ve ADR 1104
+- Dosyalar: iş akışı posta ve özet işçisi, çekirdek atanmış alıcı işlemi, yapılandırılmış sunucu ve PostgreSQL provası
+- Kabul kriterleri: Atanmış görev ve çalıştırma için doğru üye posta veya özet tercihine göre bildirilir. Yanıt, görev ve özet hedefte kalır. Etkin yetkiler, üyelik, çalışma alanı ve SMTP birincilde yeniden doğrulanır. Özet bir kez gönderilir ve eski konumda kalan kayıt teslim edilmez.
+- Ortak PostgreSQL’de 7, fiziksel hedeflerde 4 ve genel doğrulamada 2.915 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

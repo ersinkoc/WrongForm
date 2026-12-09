@@ -225,6 +225,24 @@ test('declines shared placement or a suspended target and skips an empty opted-i
   await router.close()
 })
 
+test('opens the target digest writer only for active members subscribed to the daily email', async () => {
+  const { database, platform } = fixture()
+  const router = createTenantContentReader(database, undefined, driver)
+  const member = 'usr_00000000000000000000000000'
+  const primary = { query: vi.fn<SqlExecutor['query']>(async () => [{ db_target: 'dedicated:tenant-a' }]) }
+  const store = vi.fn(async (sql: SqlExecutor) => sql === platform)
+  await expect(router.writeAssignedWorkflowDigest(tenant, primary, member, store)).resolves.toBe(true)
+  expect(primary.query).toHaveBeenCalledWith(expect.stringContaining('member.workflow_email AND member.workflow_daily_digest'), [tenant, member])
+  expect(platform.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO core.tenant_user_references'), [tenant, member])
+  expect(platform.query).toHaveBeenCalledWith(expect.stringContaining('app.assigned_workflow_digest_owner'), [tenant + ':' + member])
+  primary.query.mockResolvedValueOnce([])
+  await expect(router.writeAssignedWorkflowDigest(tenant, primary, member, store)).resolves.toBeUndefined()
+  expect(store).toHaveBeenCalledOnce()
+  await router.close()
+  await expect(router.writeAssignedWorkflowDigest(tenant, primary, member, store))
+    .rejects.toMatchObject({ code: 'db.tenant_target_unavailable' })
+})
+
 test('binds note mentions to the same assigned transaction and refreshes the eligible recipients', async () => {
   const { database, platform } = fixture()
   const router = createTenantContentReader(database, undefined, driver)

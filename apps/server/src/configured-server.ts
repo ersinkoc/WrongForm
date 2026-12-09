@@ -261,7 +261,7 @@ const readinessTenant = 'tnt_00000000000000000000000000'
 const assignedConsumerIds: readonly string[] = [
   'audit.audit-core-events', 'core.queue-workflow-advance', 'core.queue-workflow-step', 'core.queue-workflow-timer',
   'core.workflow-created', 'core.workflow-status', 'core.notify-task-assigned', 'core.notify-task-reminded',
-  'core.notify-task-reassigned', 'core.notify-run-failed', 'core.queue-team-notifications', 'core.send-team-notification',
+  'core.notify-task-reassigned', 'core.notify-run-failed', 'core.send-workflow-member-email', 'core.send-workflow-digest', 'core.queue-team-notifications', 'core.send-team-notification',
   'core.queue-submission-document-analysis', 'core.queue-clean-submission-document-analysis',
   'core.send-submission-receipt', 'core.send-submission-receipt-pdf', 'core.send-submission-correction', 'core.send-workflow-approval', 'core.send-workflow-respondent-status', 'core.scan-file',
   'core.plan-webhook-deliveries', 'core.plan-webhook-owner-notices', 'core.send-webhook-owner-notice', 'core.request-document',
@@ -421,7 +421,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     })
     registerWorkflowActionDelivery({ consumers, masterKey, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
     registerWorkflowRespondentStatus({ consumers, masterKey, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail, contactKeys: responseKeys })
-    registerWorkflowMemberEmail({ consumers, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
+    registerWorkflowMemberEmail({ consumers, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail,
+      ...(options.tenantContent && { content: options.tenantContent }) })
     registerWorkflowDigestDelivery({ consumers, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
     registerWorkflowCoreTriggers(consumers, kernel.registries)
     registerWorkflowWebhookDelivery({ database, kernel, consumers })
@@ -548,6 +549,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
               workers.push(await startWorkflowClassificationWorker(targetQueue,
                 createWorkflowClassificationJob(target, kernel, tenantAi, placement),
                 () => hookLogger.error({}, 'Assigned workflow classification worker operation failed')))
+              workers.push(await startWorkflowDigestWorker(targetQueue, target, targetOutbox,
+                () => hookLogger.error({}, 'Assigned workflow digest transaction failed'), placement))
               workers.push(await startDraftHistoryWorker(target, targetQueue, config.maintenance?.pruneDraftHistory === true, placement))
               workers.push(await startRespondentRetentionWorker(target, targetQueue, config.maintenance?.pruneRespondentRecords === true, placement))
               workers.push(await startUploadStagingCleanupWorker(target, targetQueue, storage, reportStagingCleanupFailure, placement))

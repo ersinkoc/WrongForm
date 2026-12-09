@@ -25,6 +25,8 @@ export interface TenantContentRouter extends TenantContentReader {
   write<Value>(tenantId: string, authority: SqlExecutor, run: (sql: SqlExecutor) => Promise<Value>): Promise<Value>
   referenceFileKey(tenantId: string, authority: SqlExecutor, version: number): Promise<void>
   writeAssignedWorkflowNotice(tenantId: string, authority: SqlExecutor, notice: WorkflowNoticeWrite, userIds: readonly string[]): Promise<void>
+  writeAssignedWorkflowDigest<Value>(tenantId: string, authority: SqlExecutor, userId: string,
+    run: (sql: SqlExecutor) => Promise<Value>): Promise<Value | undefined>
   writeBuilderThread<Value>(tenantId: string, authority: SqlExecutor, userId: string, run: (sql: SqlExecutor) => Promise<Value>): Promise<Value>
   writeSubmissionNote<Value>(tenantId: string, authority: SqlExecutor, userId: string,
     run: (sql: SqlExecutor, writeMentions?: SubmissionMentionWriter) => Promise<Value>): Promise<Value>
@@ -162,6 +164,21 @@ export function createTenantContentReader(primary: DatabasePools, targets: Wrong
       if (ids.length === 0) return
       await withRecipientTarget(tenantId, placement, sql => insertInboxNotices(sql, tenantId, notice, ids))
       await publishInboxRefresh(authority, tenantId, ids)
+    },
+    async writeAssignedWorkflowDigest(tenantId, authority, userId, run) {
+      if (closed) throw unavailable()
+      const [tenant] = await authority.query(`SELECT t.db_target FROM core.tenants t
+        JOIN core.tenant_member_directory member ON member.tenant_id = t.id
+        WHERE t.id = $1 AND t.status = 'active' AND member.user_id = $2 AND member.status = 'active' AND member.user_active
+          AND member.workflow_email AND member.workflow_daily_digest
+        FOR SHARE OF t`, [tenantIdSchema.parse(tenantId), userId])
+      if (!tenant) return
+      return withRecipientTarget(tenantId, tenant.db_target, async sql => {
+        await sql.query(`INSERT INTO core.tenant_user_references (tenant_id, user_id)
+          VALUES ($1, $2) ON CONFLICT DO NOTHING`, [tenantId, userId])
+        await sql.query("SELECT set_config('app.assigned_workflow_digest_owner', $1, true)", [tenantId + ':' + userId])
+        return run(sql)
+      })
     },
     async writeSubmissionNote(tenantId, authority, userId, run) {
       const placement = await activeMemberPlacement(tenantId, authority, userId)
