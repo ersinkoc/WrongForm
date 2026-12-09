@@ -1,5 +1,5 @@
 import { WfError } from '@wrongform/kernel'
-import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { themeIdSchema } from '../../api/schemas/themes.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
@@ -26,14 +26,15 @@ async function requireTheme(tx: SqlExecutor, tenantId: string, id: string, write
   if (write && row.archived_at !== null) throw new WfError('conflict.theme_archived', 'Restore the theme before uploading images')
 }
 
-export function createThemeMediaRoutes({ kernel, storage, masterKey, publicUrl, scanFiles = false }: {
-  readonly kernel: Pick<WrongformKernel, 'requests' | 'events' | 'hooks'>
+export function createThemeMediaRoutes({ kernel, storage, masterKey, publicUrl, scanFiles = false, content }: {
+  readonly kernel: Pick<WrongformKernel, 'requests' | 'events' | 'hooks' | 'enabledTenantPlugins'>
   readonly storage: UploadStorageSelection
   readonly masterKey: Uint8Array
   readonly publicUrl: string
   readonly scanFiles?: boolean
+  readonly content?: Pick<TenantContentRouter, 'read' | 'write'>
 }): readonly HttpRoute[] {
-  const { read, mutate } = tenantManagement(kernel, 'themes:manage')
+  const { read, mutate } = tenantManagement(kernel, 'themes:manage', undefined, content)
   const links = createPrivateFileLinks(storage, masterKey, publicUrl)
   const adapters = uploadStorageNames(storage)
   return [{
@@ -59,12 +60,15 @@ export function createThemeMediaRoutes({ kernel, storage, masterKey, publicUrl, 
     async handler({ request, params }) {
       const id = themeIdSchema.parse(params.id)
       const input = await readImageUpload(request)
-      const result = await mutate(async (tx, scope) => {
+      const result = await mutate(async (tx, scope, _, authority) => {
         const { tenantId, actor } = scope
         await requireTheme(tx, tenantId, id, true)
         return replayCreation(tx, { tenantId, actorId: actor.id, operation: 'theme.media.upload' },
           request.headers.get('idempotency-key'), [id, input.name, input.mime, input.requestHash], uploadedMedia,
-          () => storeImageUpload(tx, scope, kernel, storage, { type: 'theme', id }, input, scanFiles))
+          async () => {
+            const enabledPlugins = await kernel.enabledTenantPlugins(tenantId, authority)
+            return storeImageUpload(tx, { ...scope, enabledPlugins }, kernel, storage, { type: 'theme', id }, input, scanFiles)
+          })
       })
       return jsonResponse(result, 201, privateFileHeaders)
     },
@@ -75,12 +79,12 @@ export function createThemeMediaRoutes({ kernel, storage, masterKey, publicUrl, 
     async handler({ params }) {
       const id = themeIdSchema.parse(params.id)
       const fileId = respondentFileIdSchema.parse(params.fileId)
-      return read(async (tx, { tenantId, now }) => {
+      return read(async (tx, { tenantId, now }, _, authority) => {
         await requireTheme(tx, tenantId, id)
         const [file] = await tx.query(`
           SELECT adapter, storage_key AS "storageKey", name, mime FROM core.files WHERE ${visible} AND id = $4
         `, [tenantId, id, adapters, fileId])
-        return links.issue(tx, file, { tenantId, fileId }, 'inline', now)
+        return links.issue(authority, file, { tenantId, fileId }, 'inline', now)
       })
     },
   }]

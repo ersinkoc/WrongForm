@@ -634,6 +634,8 @@ Tema kaydında `customCss` düzenlenebilir kaynak metnidir. Geçersiz CSS `422 v
 
 Özel tema görselleri en fazla 8 MiB yüklenebilir. Mevcut tema `logoFileId` veya `tokens.layout.background: { kind: 'image', value: fileId }` ile kendisine ait temiz görseli seçer. Logo için `null`, arka plan için görselsiz yerleşim seçimi kaldırır. Bkz. [ADR 0405](../adr/0405-private-theme-media.md).
 
+Atanmış kuruluşun tema kayıtları, yükleme olayları ve tekrar makbuzları form içeriğinin veritabanındadır. Üye izni, etkin çalışma alanı, yükleme kancaları ve imzalı bağlantının kurulum adresi birincilde çözülür. Bkz. [ADR 1072](../adr/1072-manage-assigned-form-themes.md).
+
 #### 4.5.2 Kuruluş alan adları
 
 | Metot ve yol | Davranış |

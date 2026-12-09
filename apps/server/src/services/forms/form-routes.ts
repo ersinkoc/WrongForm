@@ -162,8 +162,8 @@ export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContent
     async handler({ request, params }) {
       const { limit, after } = pagination(request, 'form-themes', themeIdSchema)
       const id = formIdSchema.parse(params.id)
-      const result = await read(async (tx, scope) => {
-        const { themeId } = await loadForm(tx, scope, id, 'forms:edit')
+      const result = await read(async (tx, scope, authority) => {
+        const { themeId } = await loadForm(tx, scope, id, 'forms:edit', false, authority)
         const rows = await tx.query(`
           SELECT id, name FROM core.themes WHERE tenant_id = $1 AND archived_at IS NULL
             AND ($2::text IS NULL OR id > $2) ORDER BY id LIMIT $3

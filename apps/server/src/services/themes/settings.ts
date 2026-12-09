@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { newId, WfError } from '@wrongform/kernel'
-import type { OutboxTransaction, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { OutboxTransaction, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import {
   createThemeSchema, patchThemeSchema, scopedThemeCssSchema, themeIdSchema, themeSchema, themesPageSchema,
   themeSummarySchema, validateThemeCssSchema,
@@ -80,8 +80,9 @@ async function checkThemeMedia(tx: SqlExecutor, tenantId: string, themeId: strin
   if (rows.length !== images.length) throw new WfError('validation.theme_media', 'Choose clean images uploaded to this theme')
 }
 
-export function createThemeRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events'>): readonly HttpRoute[] {
-  const { read, mutate } = tenantManagement(kernel, 'themes:manage')
+export function createThemeRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events'>,
+  content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
+  const { read, mutate } = tenantManagement(kernel, 'themes:manage', undefined, content)
   return [{
     path, method: 'get', operationId: 'listThemes', summary: 'List organization themes',
     authentication: 'required', parameters: [...paging, archiveFilter],

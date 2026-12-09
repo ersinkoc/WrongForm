@@ -2500,6 +2500,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış kuyruk kayıtlı hedefi, yanıtı ve sürümlü adımı yükler. Güncel çalışma alanı, yayımlayan hesap ve imzalama sırrı birincilde doğrulanır. Geçersiz hedef, kaynak veya yetki teslim üretmez. Tekrar aynı sonucu kullanır.
 - Paylaşılan ve atanmış PostgreSQL sınamaları, üç fiziksel hedef senaryosu ve genel doğrulamada 2.900 test geçti. Atanmış istek birincildeki imzalama sırrını kullandı.
 
+### P7-T13cu — Atanmış form temalarını ve görselleri yönet
+- [x] Durum
+- Bağımlılık: P7-T13an, P7-T13aw, P7-T13cm, P3-T13b2b
+- Referans: §2.7, `07 §4.5.1`, ADR 0400, ADR 0405 ve ADR 1072
+- Dosyalar: kuruluş tema ayarları, form tema seçimi, özel tema medyası ve PostgreSQL sınamaları
+- Kabul kriterleri: Tema ve temiz görsel aynı hedefte oluşturulur ve atanır. Birincil izinler ve etkin yükleme kancaları kullanılır. İstek tekrarında aynı kayıt döner. İmzalı görünüm yalnız doğru dosyayı sunar. Farklı temanın görseli ve karantinadaki dosya reddedilir.
+- PostgreSQL'de dört tema ve medya senaryosu geçti. Atanmış tema ve yüklemeler birincilde kayıt bırakmadı. Genel doğrulamada 2.900 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12
