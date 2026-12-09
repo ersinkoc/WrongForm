@@ -10,6 +10,7 @@ import { PostgresJobQueue } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
 const webhook = v.object({ id: v.string() })
+const scheduledDelivery = webhook.extend({ nextAttemptAt: v.date() })
 const testUrl = 'https://receiver.example.test/events'
 const secret = 'fixture-webhook-secret'
 const jobQueue = 'core.webhooks.deliver'
@@ -212,13 +213,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends assigned deliver
         return { status: rejected ? 503 : 204, elapsedMs: 1 }
       })
       kernel.services.registerWebhookSender(send)
-      const now = new Date(Date.now() + 1_000)
+      let now = new Date()
       async function plan() {
         const event = await outbox.transaction({ tenantId, actor: { kind: 'system' }, now, requestId: newId('req') }, tx =>
           tx.emit('form.published', { versionId: newId('fv'), version: 1, draftRev: 4 }, { subject: { type: 'form', id: formId } }))
         expect(await processor.consume(planning.id, event)).toBe('consumed')
-        const [row] = await target.query('SELECT id FROM core.webhook_deliveries WHERE tenant_id = $1 AND event_id = $2', [tenantId, event.id])
-        return webhook.parse(row).id
+        const [row] = await target.query(`
+          SELECT id, next_attempt_at AS "nextAttemptAt" FROM core.webhook_deliveries WHERE tenant_id = $1 AND event_id = $2
+        `, [tenantId, event.id])
+        const delivery = scheduledDelivery.parse(row)
+        // PostgreSQL schedules the delivery at microsecond precision, while the worker clock uses milliseconds.
+        now = new Date(delivery.nextAttemptAt.getTime() + 1)
+        return delivery.id
       }
       try {
         await queue.start()
