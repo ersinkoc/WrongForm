@@ -12,6 +12,7 @@ import { createClientIpResolver } from '../http/client-ip.js'
 import type { HttpIdentity } from '../http/security.js'
 import type { createDraftService } from '../services/drafts/draft-service.js'
 import { PresenceHub } from './presence.js'
+import type { TenantDraftSource } from './tenant-drafts.js'
 
 export type SubscribeRealtime = (receive: (payload: string) => void, reconnect: () => void) => Promise<() => Promise<void>>
 
@@ -29,6 +30,7 @@ interface GatewayOptions {
   readonly drafts: Drafts
   readonly latestSubmissionNumber: (formId: string) => Promise<number>
   readonly subscribeDrafts: SubscribeRealtime
+  readonly tenantDraftSource?: (tenantId: string) => Promise<TenantDraftSource | null>
   readonly subscribePresence: SubscribeRealtime
   readonly subscribeNotifications?: SubscribeRealtime
   readonly publishPresence: (payloads: readonly string[]) => Promise<void>
@@ -347,42 +349,68 @@ export function createDraftGateway(options: GatewayOptions) {
   const resolveClientIp = createClientIpResolver(options.trustedProxies ?? [])
   return async (server: Server): Promise<() => Promise<void>> => {
     const peers = new Set<DraftConnection>()
+    const assignedSource = new WeakMap<DraftConnection, string>()
+    const assignedSubscriptions = new Map<string, Promise<() => Promise<void>>>()
     const upgrades = new Map<Duplex, Promise<void>>()
     let stopping = false
     const presence = new PresenceHub(options.secretKeys, options.publishPresence, (tenantId, formId) => {
       if (!stopping) for (const peer of peers) peer.showPresence(tenantId, formId)
     })
-    const subscriptions = await Promise.allSettled([options.subscribeDrafts(payload => {
+    function draftChanged(payload: string, assignment?: string) {
+      if (stopping) return
       const separator = payload.indexOf(':')
       if (separator < 0) return
       const id = formIdSchema.safeParse(payload.slice(0, separator))
       if (!id.success) return
+      const recipients = [...peers].filter(peer => assignedSource.get(peer) === assignment)
       const value = payload.slice(separator + 1)
       if (value === 'responses') {
-        for (const peer of peers) peer.wakeResponses(id.data)
+        for (const peer of recipients) peer.wakeResponses(id.data)
         return
       }
       const rev = revisionQuerySchema.safeParse(value)
       if (rev.success) {
-        for (const peer of peers) peer.wake(id.data, Number(rev.data))
+        for (const peer of recipients) peer.wake(id.data, Number(rev.data))
       } else {
         const comment = commentIdSchema.safeParse(value)
-        if (comment.success) for (const peer of peers) peer.showComment(id.data, comment.data)
+        if (comment.success) for (const peer of recipients) peer.showComment(id.data, comment.data)
       }
-    }, () => {
+    }
+
+    function draftReconnected(assignment?: string) {
+      if (stopping) return
       for (const peer of peers) {
+        if (assignedSource.get(peer) !== assignment) continue
         peer.wake()
         peer.wakeResponses()
       }
-    }), options.subscribePresence(payload => presence.receive(payload), () => {
-      for (const peer of peers) peer.refreshPresence()
-    }), ...(options.subscribeNotifications ? [options.subscribeNotifications(payload => {
-      const [tenantId, userId, remainder] = payload.split(':')
-      if (remainder !== undefined || !tenantIdSchema.safeParse(tenantId).success || !userId || !/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u.test(userId)) return
-      for (const peer of peers) peer.wakeNotifications(tenantId, userId)
-    }, () => {
-      for (const peer of peers) peer.wakeNotifications()
-    })] : [])])
+    }
+
+    async function subscribeAssignedDrafts(tenantId: string, source: TenantDraftSource) {
+      const key = tenantId + ':' + source.reference
+      let subscription = assignedSubscriptions.get(key)
+      if (!subscription) {
+        subscription = source.subscribe(payload => draftChanged(payload, key), () => draftReconnected(key))
+          .catch((error: unknown) => { assignedSubscriptions.delete(key); throw error })
+        assignedSubscriptions.set(key, subscription)
+      }
+      await subscription
+      return key
+    }
+
+    const subscriptions = await Promise.allSettled([
+      options.subscribeDrafts(draftChanged, draftReconnected),
+      options.subscribePresence(payload => presence.receive(payload), () => {
+        for (const peer of peers) peer.refreshPresence()
+      }),
+      ...(options.subscribeNotifications ? [options.subscribeNotifications(payload => {
+        const [tenantId, userId, remainder] = payload.split(':')
+        if (remainder !== undefined || !tenantIdSchema.safeParse(tenantId).success || !userId || !/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u.test(userId)) return
+        for (const peer of peers) peer.wakeNotifications(tenantId, userId)
+      }, () => {
+        for (const peer of peers) peer.wakeNotifications()
+      })] : []),
+    ])
     const unsubscribe = subscriptions.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])
     if (unsubscribe.length !== subscriptions.length) {
       const stopped = await Promise.allSettled(unsubscribe.map(stop => stop()))
@@ -410,9 +438,14 @@ export function createDraftGateway(options: GatewayOptions) {
       const name = isSession(session) ? await options.displayName(session.id) : undefined
       if (stopping || socket.destroyed) return
       if (!isSession(session) || name === undefined) return rejectUpgrade(socket, '401 Unauthorized')
+      const source = await options.tenantDraftSource?.(session.tenantId)
+      if (stopping || socket.destroyed) return
+      const assignment = source ? await subscribeAssignedDrafts(session.tenantId, source) : undefined
+      if (stopping || socket.destroyed) return
       const displayName = name.trim().slice(0, 200) || 'Editor'
       wss.handleUpgrade(incoming, socket, head, upgraded => {
         const peer = new DraftConnection(upgraded, request, clientIp, session, displayName, options, presence, () => { peers.delete(peer) })
+        if (assignment) assignedSource.set(peer, assignment)
         peers.add(peer)
       })
     }
@@ -435,6 +468,7 @@ export function createDraftGateway(options: GatewayOptions) {
       for (const socket of upgrades.keys()) socket.destroy()
       const closed = await Promise.allSettled([
         ...unsubscribe.map(stop => stop()), ...upgrades.values(), ...Array.from(peers, peer => peer.stop()), presence.stop(),
+        ...Array.from(assignedSubscriptions.values(), pending => pending.then(stop => stop(), () => undefined)),
         new Promise<void>((resolve, reject) => wss.close(error => error ? reject(error) : resolve())),
       ])
       const failures = closed.flatMap(result => result.status === 'rejected' ? [result.reason] : [])

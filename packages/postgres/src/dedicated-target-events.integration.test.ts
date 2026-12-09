@@ -1,7 +1,14 @@
-import { createDatabasePools, EventCatalog, EventConsumers, EventDeliveries, eventEnvelopeSchema, EventProcessor, newId, Outbox, OutboxDispatcher, PluginEvents, RequestContextStore, runCoreMigrations } from '@wrongform/kernel'
+import { createHash } from 'node:crypto'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { parseRealtimeServerFrame } from '@wrongform/builder-core'
+import { createDatabasePools, createTenantContentReader, emptySchema, EventCatalog, EventConsumers, EventDeliveries, eventEnvelopeSchema, EventProcessor, newId, Outbox, OutboxDispatcher, PluginEvents, RequestContextStore, runCoreMigrations } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools } from '@wrongform/kernel'
+import { startConfiguredServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
-import { PostgresJobQueue } from './pg-boss.js'
+import { connectRealtime, seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { postgresDriver } from './runtime.js'
 
 function roleUrl(connection: string, role: string) {
@@ -231,4 +238,95 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('dispatches ea
       } finally { await dedicated.close() }
     } finally { await primary.close() }
   } finally { await Promise.all([targetQueue.close(), primaryQueue.close(), source.close(), target.close()]) }
+}, 35_000)
+
+test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('relays committed edits and response counters from an assigned database over WebSocket', async () => {
+  const primaryUrl = process.env.WRONGFORM_TEST_PRIMARY_EVENTS_DATABASE
+  const targetUrl = process.env.WRONGFORM_TEST_DEDICATED_EVENTS_DATABASE
+  if (!primaryUrl || !targetUrl) expect.unreachable('Two disposable realtime fixture databases are required')
+  const runtime = (url: string) => ({ url: roleUrl(url, 'wrongform_app'), platformUrl: roleUrl(url, 'wrongform_platform'), poolSize: 2 })
+  const source = postgresDriver({ url: primaryUrl, max: 2 })
+  const target = postgresDriver({ url: targetUrl, max: 2 })
+  const directory = await mkdtemp(join(tmpdir(), 'wrongform-assigned-realtime-'))
+  try {
+    await Promise.all([runCoreMigrations(source), runCoreMigrations(target)])
+    const secret = Buffer.alloc(32, 63)
+    const { tenantId, formId, roleId, cookie } = await seedRealtimeForm(source, secret)
+    const workspaceId = newId('ws')
+    const databaseTargets = { 'tenant-realtime': { ...runtime(targetUrl), installationUrl: targetUrl } }
+    await source.query("UPDATE core.roles SET permissions = array_append(permissions, 'submissions:read') WHERE tenant_id = $1 AND id = $2",
+      [tenantId, roleId])
+    await source.query("UPDATE core.tenants SET db_target = 'dedicated:tenant-realtime' WHERE id = $1", [tenantId])
+    await target.query("INSERT INTO core.plans (id, name, limits) VALUES ('realtime-test', 'Realtime test', '{}')")
+    await target.query("INSERT INTO core.tenants (id, slug, name, plan_id, status) VALUES ($1,'realtime-test','Realtime','realtime-test','active')", [tenantId])
+    await target.query("INSERT INTO core.dedicated_database_owner (tenant_id, target_ref) VALUES ($1, 'tenant-realtime')", [tenantId])
+    await target.query("INSERT INTO core.workspaces (id, tenant_id, name) VALUES ($1, $2, 'Assigned workspace')", [workspaceId, tenantId])
+    await source.query("INSERT INTO core.workspaces (id, tenant_id, name) VALUES ($1, $2, 'Assigned workspace')", [workspaceId, tenantId])
+    await target.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,title,slug,status,draft_schema,created_by)
+      VALUES ($1,$2,$3,'Assigned realtime form','assigned-realtime','draft',$4::jsonb,$5)`,
+    [formId, tenantId, workspaceId, emptySchema('en'), newId('usr')])
+    await target.query('INSERT INTO core.form_submission_counters (tenant_id,form_id,last_number) VALUES ($1,$2,3)', [tenantId, formId])
+    const asset = 'export {}'
+    await writeFile(join(directory, 'fixture.js'), asset)
+    await writeFile(join(directory, 'manifest.json'), JSON.stringify({ version: 1, entries: { fixture: 'fixture.js' },
+      integrity: { 'fixture.js': 'sha256-' + createHash('sha256').update(asset).digest('base64') } }))
+    await writeFile(join(directory, 'index.html'), '<html lang="en"><head><title>WrongForm</title><!-- wrongform:import-map --></head><body></body></html>')
+    const database = await createDatabasePools(runtime(primaryUrl), postgresDriver)
+    const primaryPlatform = runtime(primaryUrl).platformUrl
+    const queue = new PostgresJobQueue(primaryPlatform, () => {})
+    const content = createTenantContentReader(database, databaseTargets, postgresDriver)
+    const origin = 'https://realtime.example.test'
+    const subscriptions = postgresRealtimeSubscriber(primaryPlatform)
+    const oldComment = newId('cmt')
+    let sawSourceSignal!: () => void
+    const sourceSignal = new Promise<void>(resolve => { sawSourceSignal = resolve })
+    const realtime = {
+      ...subscriptions,
+      drafts: ((receive, reconnect) => subscriptions.drafts(payload => {
+        receive(payload)
+        if (payload === formId + ':' + oldComment) sawSourceSignal()
+      }, reconnect)) satisfies typeof subscriptions.drafts,
+      dedicatedDrafts: { driver: postgresDriver, subscribe: (url: string) => postgresRealtimeSubscriber(url).drafts },
+    }
+    const server = await startConfiguredServer({
+      config: { publicUrl: origin, mode: 'api', database: runtime(primaryUrl), databaseTargets, storage: { default: 'local' },
+        masterKey: secret.toString('base64') },
+      directory, database, installationPool: source, queue, subscribe: postgresOutboxSubscriber(primaryPlatform), realtime, tenantContent: content,
+      closeInfrastructure: async () => { try { await queue.close() } finally { await Promise.all([content.close(), database.close()]) } },
+      hookLogger: { warn() {}, error() {} },
+      http: { hostname: '127.0.0.1', port: 0, adminDirectory: directory, browserDirectory: directory },
+    })
+    try {
+      const port = server.address?.port ?? expect.unreachable('Expected the realtime listener')
+      const editor = connectRealtime(port, cookie, origin)
+      const viewer = connectRealtime(port, cookie, origin)
+      const receivedComments: string[] = []
+      viewer.socket.addEventListener('message', ({ data }) => {
+        const parsed = parseRealtimeServerFrame(data)
+        if (parsed.success && parsed.data.t === 'comment') receivedComments.push(parsed.data.commentId)
+      })
+      await Promise.all([editor.open(), viewer.open()])
+      try {
+        viewer.send({ t: 'watchResponses', formId })
+        await viewer.receive('responsesChanged').toMatchObject({ formId, latestNumber: 3 })
+        for (const peer of [editor, viewer]) peer.send({ t: 'join', formId, sinceRev: 0 })
+        await Promise.all([editor.receive('joined').toMatchObject({ rev: 0 }), viewer.receive('joined').toMatchObject({ rev: 0 })])
+        await source.query("SELECT pg_catalog.pg_notify('wf_form', $1)", [formId + ':' + oldComment])
+        await sourceSignal
+        editor.send({ t: 'tx', formId, baseRev: 0, tx: { txId: 'target-realtime-edit', source: 'user',
+          ops: [{ opId: 'target-realtime-op', op: { kind: 'form.set', path: ['print', 'showQr'], value: true } }],
+        } })
+        await editor.receive('ack').toMatchObject({ txId: 'target-realtime-edit', receipt: { rev: 1 } })
+        await viewer.receive('ops').toMatchObject({ formId, rev: 1, items: [{ opId: 'target-realtime-op' }] })
+        expect(receivedComments).not.toContain(oldComment)
+        await target.transaction(async tx => {
+          await tx.query('UPDATE core.form_submission_counters SET last_number = 4 WHERE tenant_id = $1 AND form_id = $2', [tenantId, formId])
+          await tx.query("SELECT pg_catalog.pg_notify('wf_form', $1)", [formId + ':responses'])
+        })
+        await viewer.receive('responsesChanged', event => event.latestNumber === 4).toMatchObject({ formId, latestNumber: 4 })
+        expect(await source.query('SELECT draft_rev::int AS revision FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId]))
+          .toEqual([{ revision: 0 }])
+      } finally { editor.socket.close(); viewer.socket.close() }
+    } finally { await server.stop() }
+  } finally { await Promise.all([source.close(), target.close(), rm(directory, { recursive: true, force: true })]) }
 }, 35_000)

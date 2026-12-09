@@ -5,7 +5,7 @@ import {
   TenantResponseKeyStore, WfError,
 } from '@wrongform/kernel'
 import type {
-  ClamAvScan, CronScheduleClock, DatabasePool, DatabasePools, FormProofFactory, FormSubmissionGuard, HookLogger, InspectableJobQueue, MigrationResult, PluginJobQueue, SubscribeOutbox,
+  ClamAvScan, CronScheduleClock, DatabaseDriver, DatabasePool, DatabasePools, FormProofFactory, FormSubmissionGuard, HookLogger, InspectableJobQueue, MigrationResult, PluginJobQueue, SubscribeOutbox,
   TenantContentRouter, TransactionalJobQueue, WorkerJobQueue, WrongformConfig, WrongformKernel, WrongformKernelOptions,
 } from '@wrongform/kernel'
 import { createAuditRoute, createAuditVerificationRoute } from './api/audit.js'
@@ -23,6 +23,7 @@ import { startServer } from './main.js'
 import type { ServerOptions } from './main.js'
 import { createDraftGateway } from './realtime/gateway.js'
 import type { SubscribeRealtime } from './realtime/gateway.js'
+import { resolveTenantDraftSource } from './realtime/tenant-drafts.js'
 import { createBlockRoutes } from './services/blocks/block-routes.js'
 import { createBuilderCatalogRoutes } from './services/builder-catalog/catalog-routes.js'
 import { createDraftRoutes } from './services/drafts/draft-routes.js'
@@ -230,6 +231,7 @@ export interface ConfiguredServerOptions {
     readonly drafts: SubscribeRealtime
     readonly presence: SubscribeRealtime
     readonly notifications?: SubscribeRealtime
+    readonly dedicatedDrafts?: { readonly driver: DatabaseDriver; readonly subscribe: (url: string) => SubscribeRealtime }
   }
   readonly closeInfrastructure: () => Promise<void>
   readonly hookLogger: HookLogger
@@ -646,13 +648,15 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       })
       const authenticate = createSessionAuthenticator({ sessions, resolvePermissions, tenantSso })
       const fallbackPublicUrl = new URL(config.publicUrl)
+      const dedicatedDrafts = options.realtime?.dedicatedDrafts
       const realtime = options.realtime && createDraftGateway({
         resolveOrigin: () => database.withPlatform('identity', tx => resolveInstallationPublicUrl(tx, fallbackPublicUrl)),
         requests: kernel.requests, drafts: createDraftService(kernel, options.tenantContent),
         requireOriginHostname: config.domainTls !== undefined, trustedProxies, enforceTenantNetwork: tenantNetwork.enforce,
-        latestSubmissionNumber: createResponseNoticeReader(kernel),
+        latestSubmissionNumber: createResponseNoticeReader(kernel, options.tenantContent),
         authenticate: request => authenticate({ request }), displayName: async userId => (await sessions.profile(userId))?.user.name,
         subscribeDrafts: options.realtime.drafts, subscribePresence: options.realtime.presence, secretKeys,
+        ...(dedicatedDrafts && { tenantDraftSource: resolveTenantDraftSource(database, config.databaseTargets, dedicatedDrafts.driver, dedicatedDrafts.subscribe) }),
         ...(options.realtime.notifications && { subscribeNotifications: options.realtime.notifications }),
         publishPresence: payloads => database.withPlatform('outbox', async tx => {
           await tx.query(`

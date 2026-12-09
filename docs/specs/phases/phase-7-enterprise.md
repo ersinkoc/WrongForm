@@ -2154,6 +2154,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış formda yorum, yanıt, sayaç ve çözüm işlemleri çalışır. Yetkiler ve yazar adları birincildedir. Aynı istek veya çözüm durumu ikinci değişiklik oluşturmaz. Başka kuruluş ve arşivli çalışma alanı reddedilir. Kaynak kopyası korunur.
 - İki ayrı PostgreSQL veritabanıyla yönlendirme provası ve ortak veritabanı sınaması geçti. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13bd — Formun gerçek zamanlı değişikliklerini atanmış veritabanından al
+- [x] Durum
+- Bağımlılık: P2-T04, P7-T13af, P7-T13aj, P7-T13ba
+- Referans: §2.7, `07 §1`, ADR 0383 ve ADR 1028
+- Dosyalar: WebSocket geçidi, veritabanı bildirim taşıması, yanıt sayacı ve PostgreSQL sınaması
+- Kabul kriterleri: Atanmış hedefte kaydedilen taslak değişikliği ikinci WebSocket bağlantısına ulaşır. İlk yanıt sayacı ve yeni sayaç aynı hedefteki formdan gelir. Dinleyici yalnız doğrulanmış hedefi kullanır ve diğer kuruluş bağlantılarını uyandırmaz. API kapanırken dinleyiciler kapanır.
+- İki ayrı PostgreSQL veritabanıyla üç sınama ve ortak veritabanıyla dört sınama geçti. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

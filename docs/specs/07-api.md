@@ -12,6 +12,8 @@
 
 Realtime bağlantısı, kurulumda kaydedilen dış erişim adresinin origin'iyle ve etkin kuruluşlu yönetim oturumuyla açılır. Kurulum kaydı yoksa dağıtımın `publicUrl` ayarı kullanılır. Origin her yeni bağlantıda tam eşleşmelidir. Bağlantı kuruluş değişince yeniden kurulur. Taslak okuma ve yazma izinleri HTTP uçlarıyla aynıdır.
 
+Özel veritabanı ataması olan oturum, doğrulanmış hedefteki form değişikliklerine abone olur ve yanıt sayacını aynı hedeften okur. Geçit bildirimleri yalnız o hedefin atanmış kuruluşuna yönlendirir. Üyelik, çalışma alanı ve form izni birincilde doğrulanır. Bkz. [ADR 1028](../adr/1028-subscribe-to-assigned-form-changes.md).
+
 Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtarının tenant'ı. Kullanıcı birden çok tenant'a üyeyse `POST /api/v1/session/switch-tenant` ile değiştirir.
 
 OIDC oturumunda `/api/v1/me` yalnız giriş yapılan kuruluşun üyeliğini döndürür. `POST /api/v1/session/switch-tenant` başka kuruluşu reddeder. TOTP ve passkey hesap yönetimi genel girişle açılır. OIDC oturumunda önceden kayıtlı TOTP ikinci faktör olarak kullanılabilir.

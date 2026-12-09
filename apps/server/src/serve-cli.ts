@@ -92,8 +92,13 @@ async function start(infrastructure: CliInfrastructure, installationUrl: string,
     try { await close() } catch (cleanup) { throw new AggregateError([error, cleanup], 'Server connection setup and cleanup failed', { cause: cleanup }) }
     throw error
   }
+  const realtimeFactory = infrastructure.realtime
+  const realtime = http && realtimeFactory && {
+    ...realtimeFactory(platformUrl),
+    ...(config.databaseTargets && { dedicatedDrafts: { driver: infrastructure.driver, subscribe: (url: string) => realtimeFactory(url).drafts } }),
+  }
   return startConfiguredServer({ config, directory, database, installationPool, queue, subscribe,
-    ...(http && infrastructure.realtime && { realtime: infrastructure.realtime(platformUrl) }),
+    ...(realtime && { realtime }),
     ...(http && { http }), corePackages: firstPartyCorePackages(),
     ...(tenantContent && { tenantContent }),
     ...extra,

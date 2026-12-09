@@ -1,7 +1,7 @@
 import { latestSubmissionNumberSchema } from '@wrongform/builder-core/query'
 import { WfError } from '@wrongform/kernel'
-import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
-import { withFormScope } from '../forms/form-access.js'
+import type { SqlExecutor, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
+import { withFormReadScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 
 export async function readLatestSubmissionNumber(tx: SqlExecutor, scope: {
@@ -24,10 +24,10 @@ export async function readLatestSubmissionNumber(tx: SqlExecutor, scope: {
   return latestSubmissionNumberSchema.parse(row.latestNumber)
 }
 
-export function createResponseNoticeReader(kernel: Pick<WrongformKernel, 'events' | 'requests'>) {
-  const withScope = withFormScope(kernel)
-  return (formId: string) => withScope(async (tx, scope) => {
-    const form = await loadForm(tx, scope, formId, 'submissions:read')
+export function createResponseNoticeReader(kernel: Pick<WrongformKernel, 'events' | 'requests'>, content?: Pick<TenantContentReader, 'read'>) {
+  const withScope = withFormReadScope(kernel, content)
+  return (formId: string) => withScope(async (tx, scope, authority) => {
+    const form = await loadForm(tx, scope, formId, 'submissions:read', false, authority)
     return readLatestSubmissionNumber(tx, { tenantId: scope.tenantId, formId, workspaceId: form.workspaceId })
   })
 }
