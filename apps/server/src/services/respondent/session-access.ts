@@ -83,35 +83,28 @@ export async function withRespondentSession<Result>(database: DatabasePools, id:
 
 const resumeIdentitySchema = v.strictObject({ id: respondentSessionIdSchema, tenantId: v.string() })
 type ResumeIdentity = v.infer<typeof resumeIdentitySchema>
-type ResumeProof = ResumeIdentity & { readonly digest: string; readonly routeDigest: string }
+type ResumeProof = ResumeIdentity & { readonly digest: string }
 
-export function respondentResumeRouteDigest(token: string): string {
-  return digestOpaqueToken('wrongform.respondent.resume-route.v1:' + token)
+export function respondentResumeLocator(token: string): string {
+  return token.split('.', 1)[0] ?? token
 }
 
-export async function locateRespondentResume(database: DatabasePools, token: string, now: Date, routed = false): Promise<ResumeProof | undefined> {
-  const digest = digestOpaqueToken(token)
-  const routeDigest = respondentResumeRouteDigest(token)
-  const rows = await database.withPlatform('tenancy', tx => routed ? tx.query(`
+export function respondentResumeRouteDigest(locator: string): string {
+  return digestOpaqueToken('wrongform.respondent.resume-route.v1:' + respondentResumeLocator(locator))
+}
+
+export async function locateRespondentResume(database: DatabasePools, token: string): Promise<ResumeProof | undefined> {
+  const [identity] = await database.withPlatform('tenancy', tx => tx.query(`
     SELECT location.session_id AS id, location.tenant_id AS "tenantId" FROM core.respondent_session_locations location
-    JOIN core.tenants t ON t.id = location.tenant_id AND t.status = 'active' AND t.db_target <> 'shared'
-    WHERE location.resume_route_digest = $3
-    UNION
-    SELECT s.id, s.tenant_id AS "tenantId" FROM core.respondent_sessions s
-    JOIN core.tenants t ON t.id = s.tenant_id AND t.status = 'active'
-    WHERE s.resume_token_hash = $1 AND (t.db_target <> 'shared' OR s.expires_at > $2)
-  `, [digest, now, routeDigest]) : tx.query(`
-    SELECT s.id, s.tenant_id AS "tenantId" FROM core.respondent_sessions s
-    JOIN core.tenants t ON t.id = s.tenant_id AND t.status = 'active'
-    WHERE s.resume_token_hash = $1 AND s.expires_at > $2
-  `, [digest, now]))
-  const [identity] = rows
-  if (identity && rows.length === 1) return { ...resumeIdentitySchema.parse(identity), digest, routeDigest }
+    JOIN core.tenants t ON t.id = location.tenant_id AND t.status = 'active'
+    WHERE location.resume_route_digest = $1
+  `, [respondentResumeRouteDigest(token)]))
+  if (identity) return { ...resumeIdentitySchema.parse(identity), digest: digestOpaqueToken(token) }
 }
 
-export function withRespondentResume<Result>(database: DatabasePools, proof: ResumeProof, now: Date,
+export function withRespondentResume<Result>(database: DatabasePools, proof: ResumeProof, kind: 'resume' | 'recovery', now: Date,
   run: (tx: SqlExecutor, respondent: StoredRespondent, authority: SqlExecutor) => Promise<Result>, options?: SessionOptions): Promise<Result> {
-  return withStoredRespondent(database, proof, { kind: 'resume', digest: proof.digest }, now,
+  return withStoredRespondent(database, proof, { kind, digest: proof.digest }, now,
     (tx, respondent, _linkAtLimit, authority) => run(tx, respondent, authority), options)
 }
 
@@ -127,7 +120,7 @@ export async function clearRespondentResumeLocation(authority: SqlExecutor, { id
 }
 
 function withStoredRespondent<Result>(database: DatabasePools, { id, tenantId }: ResumeIdentity,
-  proof: { readonly kind: 'session' | 'resume'; readonly digest: string }, now: Date,
+  proof: { readonly kind: 'session' | 'resume' | 'recovery'; readonly digest: string }, now: Date,
   run: (tx: SqlExecutor, respondent: StoredRespondent, linkAtLimit: boolean, authority: SqlExecutor) => Promise<Result>,
   { allowReceiptReplay = false, includeContacts = true, contactKeys, content }: SessionOptions = {}): Promise<Result> {
   const load = async (tx: SqlExecutor, authority: SqlExecutor) => {
@@ -145,9 +138,13 @@ function withStoredRespondent<Result>(database: DatabasePools, { id, tenantId }:
       JOIN core.form_versions v ON v.tenant_id = s.tenant_id AND v.form_id = s.form_id AND v.id = s.form_version_id
       JOIN core.access_links l ON l.tenant_id = s.tenant_id AND l.form_id = s.form_id AND l.id = s.link_id
       WHERE s.tenant_id = $1 AND s.id = $2 AND s.expires_at > $4
-        AND CASE WHEN $5::boolean THEN s.resume_token_hash = $3 ELSE s.token_hash = $3 END
+        AND CASE $5::text
+          WHEN 'resume' THEN s.resume_token_hash = $3 AND s.resume_expires_at > clock_timestamp()
+          WHEN 'recovery' THEN s.resume_locator_hash = $3
+          ELSE s.token_hash = $3
+        END
       FOR UPDATE OF s
-    `, [tenantId, id, proof.digest, now, proof.kind === 'resume'])
+    `, [tenantId, id, proof.digest, now, proof.kind])
     if (!found) return unavailableRespondentSession()
     const row = rowSchema.parse(found)
     if (!row.activeLink || (row.linkAtLimit && !allowReceiptReplay)) throw new WfError('link.closed', 'The form is not accepting responses from this link')

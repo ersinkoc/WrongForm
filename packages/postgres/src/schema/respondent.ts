@@ -37,11 +37,20 @@ export const respondentSessions = core.table('respondent_sessions', {
   lastSeenAt: timestamptz('last_seen_at').notNull().defaultNow(),
   linkContext: jsonObject('link_context').notNull().default({ prefill: {}, url: {} }),
   verificationFailures: integer('verification_failures').notNull().default(0),
+  resumeLocatorHash: text('resume_locator_hash'),
+  resumeExpiresAt: timestamptz('resume_expires_at'),
+  resumeRecipientCiphertext: bytea('resume_recipient_ciphertext'),
+  resumeKeyVersion: integer('resume_key_version'),
 }, table => [
   check('respondent_sessions_id_check', sql`${table.id} ~ '^rs_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('respondent_sessions_token_hash_check', sql`${table.tokenHash} ~ '^[0-9a-f]{64}$'`),
   check('respondent_sessions_initial_values_check', sql`jsonb_typeof(${table.initialValues}) = 'object'`),
   check('respondent_sessions_resume_token_hash_check', sql`${table.resumeTokenHash} ~ '^[0-9a-f]{64}$'`),
+  check('respondent_sessions_resume_recovery_check', sql`
+    (${table.resumeLocatorHash} IS NULL AND ${table.resumeRecipientCiphertext} IS NULL AND ${table.resumeKeyVersion} IS NULL AND ${table.resumeExpiresAt} IS NULL)
+    OR (${table.resumeLocatorHash} IS NOT NULL AND ${table.resumeLocatorHash} ~ '^[0-9a-f]{64}$'
+      AND ${table.resumeRecipientCiphertext} IS NOT NULL AND ${table.resumeKeyVersion} IS NOT NULL AND ${table.resumeKeyVersion} > 0
+      AND ((${table.resumeTokenHash} IS NULL AND ${table.resumeExpiresAt} IS NULL) OR (${table.resumeTokenHash} IS NOT NULL AND ${table.resumeExpiresAt} IS NOT NULL)))`),
   check('respondent_sessions_verification_failures_check', sql`${table.verificationFailures} BETWEEN 0 AND 5`),
   check('respondent_sessions_verified_check', sql`jsonb_typeof(${table.verified}) = 'object'`),
   check('respondent_sessions_ip_hash_check', sql`${table.ipHash} ~ '^[0-9a-f]{64}$'`),

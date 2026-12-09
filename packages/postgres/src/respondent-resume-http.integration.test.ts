@@ -78,6 +78,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers a single-use 
       const email = 'resume@example.test'
       const send = (id: string, bearer?: string) => request(id + '/resume-link', 'POST', { email }, bearer)
       const redeem = (token: string) => request('resume', 'POST', { token })
+      const refresh = (locator: string) => request('resume/refresh', 'POST', { locator })
       const stored = () => pool.query('SELECT resume_token_hash, token_hash FROM core.respondent_sessions WHERE tenant_id = $1 AND id = $2',
         [tenantId, started.session.id])
       const tokenAt = (offset: number) => received[offset]?.url.pathname.split('/')[2] ?? expect.unreachable('Missing resume proof')
@@ -99,8 +100,43 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers a single-use 
       expect(sent.headers.get('cache-control')).toBe('no-store')
       expect(received[0]).toMatchObject({ to: email, locale: 'tr', template: 'form-resume', url: new URL('https://forms.example.test/r/' + tokenAt(0)) })
       expect(await stored()).toEqual([{ resume_token_hash: digestOpaqueToken(tokenAt(0)), token_hash: digestOpaqueToken(started.token) }])
-      expect((await send(id, started.token)).status).toBe(204)
+      const [locator] = tokenAt(0).split('.')
+      if (!locator) expect.unreachable('Expected the recovery locator')
+      const [authorization] = await pool.query(`
+        SELECT extract(epoch FROM resume_expires_at - clock_timestamp())::float8 AS remaining,
+          resume_recipient_ciphertext IS NOT NULL AS encrypted
+        FROM core.respondent_sessions WHERE tenant_id = $1 AND id = $2
+      `, [tenantId, id])
+      expect(authorization?.remaining).toBeGreaterThan(580)
+      expect(authorization?.remaining).toBeLessThanOrEqual(600)
+      expect(authorization?.encrypted).toBe(true)
+      const rollback = new Error('Restore the fixture session')
+      await expect(pool.transaction(async tx => {
+        const [closed] = await tx.query(`
+          UPDATE core.respondent_sessions
+          SET expires_at = GREATEST(clock_timestamp(), started_at + interval '1 microsecond')
+          WHERE tenant_id = $1 AND id = $2
+          RETURNING resume_token_hash, resume_locator_hash, resume_expires_at, resume_recipient_ciphertext, resume_key_version
+        `, [tenantId, id])
+        expect(closed).toEqual({ resume_token_hash: null, resume_locator_hash: null, resume_expires_at: null,
+          resume_recipient_ciphertext: null, resume_key_version: null })
+        throw rollback
+      })).rejects.toBe(rollback)
+      expect((await redeem(locator)).status).toBe(401)
+      expect((await refresh(locator)).status).toBe(204)
+      expect(received).toHaveLength(1)
+      await pool.query(`
+        UPDATE core.respondent_sessions SET resume_expires_at = clock_timestamp() - interval '1 second'
+        WHERE tenant_id = $1 AND id = $2
+      `, [tenantId, id])
+      expect((await redeem(tokenAt(0))).status).toBe(401)
+      expect((await request(id, 'GET', undefined, started.token)).status).toBe(200)
+      const renewals = await Promise.all([refresh(locator), refresh(locator)])
+      expect(renewals.map(response => response.status)).toEqual([204, 204])
+      expect(received).toHaveLength(2)
+      expect(received[1]?.to).toBe(email)
       const token = tokenAt(1)
+      expect(token.split('.')[0]).toBe(locator)
       expect(token).not.toBe(tokenAt(0))
       expect((await redeem(tokenAt(0))).status).toBe(401)
 

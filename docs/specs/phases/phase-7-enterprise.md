@@ -3099,11 +3099,12 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Doğrulama: 10 PostgreSQL testinde temiz kurulum, iki yıllık hesapla Chromium üzerinden gerçek pano yapıştırma, MFA ve parola değişikliği denetlendi. ASVS tablosu sabit katalogla doğrulandı.
 
 ### P7-T16ac — Taslak bağlantısının yetkisini on dakikayla sınırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16ab, P3-T02d
 - Referans: Faz 3 taslak ve devam, 07 public oturum uçları ve ADR 1133
 - Dosyalar: taslak devam API'si, SQL migration, yetki ve yönlendirme sorguları, runtime devam ekranı ve PostgreSQL testleri
 - Kabul kriterleri: Yeni bağlantı yetkisi en çok on dakika ve tek kullanımlıdır. Süresi biten bağlantı taslak içeriği veya oturum kanıtı döndürmez. Süresi geçen yeni nesil bağlantı, tarayıcıdaki açık onaydan sonra yalnız kayıtlı alıcıya ayrı bir erişim kanıtı gönderebilir. Yeniden gönderim alıcıyı göstermez ve ziyaret tek başına e-posta göndermez. Yükseltme öncesi bağlantılar için özgün tarayıcı oturumu yeni bağlantı isteyebilir. Kuruluş, yayın sürümü, taslak, şifreleme anahtarı ve süre sınırları korunur. Paylaşımlı ve atanmış veritabanı yerleşimleri aynı davranır.
+- Doğrulama: Chromium, PostgreSQL, atanmış veritabanı ve Docker Compose provaları geçti. Süre dolunca erişim reddedildi. İki eşzamanlı yenileme, özgün alıcıya tek e-posta üretti. Oturum kapatılınca kurtarma verisi kaldırıldı.
 
 ## 4. Çıkış kapısı
 

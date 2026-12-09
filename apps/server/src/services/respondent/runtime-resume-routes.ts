@@ -1,11 +1,12 @@
 import { v } from '@oxog/vld'
-import { opaqueTokenSchema, WfError } from '@wrongform/kernel'
+import { digestOpaqueToken, WfError } from '@wrongform/kernel'
 import type { DatabasePools, RequestContextStore, TenantContentRouter } from '@wrongform/kernel'
+import { respondentResumeTokenSchema } from '../../api/schemas/respondent.js'
 import { renderRuntimeResumeUnavailable } from '../../http/runtime-html.js'
 import type { RuntimeSpa } from '../../http/runtime-spa.js'
 import type { HttpRoute } from '../../http/route.js'
 import { hasPublishedTenantScripts, readPublishedTenantScripts } from '../scripts/published-functions.js'
-import { locateRespondentResume, withRespondentResume } from './session-access.js'
+import { locateRespondentResume, respondentResumeLocator, withRespondentResume } from './session-access.js'
 import { hasSavedRespondentDraft } from './session-draft-storage.js'
 
 export function createRuntimeResumeRoutes({ database, requests, runtime, content }: {
@@ -23,13 +24,13 @@ export function createRuntimeResumeRoutes({ database, requests, runtime, content
       410: { description: 'Closed form link' }, 503: { description: 'Respondent application unavailable' },
     },
     async handler(event) {
-      const token = opaqueTokenSchema.safeParse(event.params.token)
+      const token = respondentResumeTokenSchema.safeParse(event.params.token)
       if (!token.success) return renderRuntimeResumeUnavailable(event, 404)
       const now = requests.require().now
-      const proof = await locateRespondentResume(database, token.data, now, content !== undefined)
+      const proof = await locateRespondentResume(database, token.data)
       if (!proof) return renderRuntimeResumeUnavailable(event, 404)
       try {
-        const prepared = await withRespondentResume(database, proof, now, async (tx, respondent) => {
+        const prepared = await withRespondentResume(database, proof, 'resume', now, async (tx, respondent) => {
           const { enabled, emailLink } = respondent.form.schema.settings.saveAndResume
           if (!enabled || !emailLink || !await hasSavedRespondentDraft(tx, respondent, now)) return
           const scripts = runtime && event.allowPublishedWasm
@@ -43,7 +44,21 @@ export function createRuntimeResumeRoutes({ database, requests, runtime, content
       } catch (error) {
         if (error instanceof WfError) {
           if (error.code === 'link.closed') return renderRuntimeResumeUnavailable(event, 410)
-          if (error.code === 'auth.unauthenticated') return renderRuntimeResumeUnavailable(event, 404)
+          if (error.code === 'auth.unauthenticated') {
+            if (!runtime) return renderRuntimeResumeUnavailable(event, 503)
+            const locator = respondentResumeLocator(token.data)
+            try {
+              const available = await withRespondentResume(database, { ...proof, digest: digestOpaqueToken(locator) }, 'recovery', now,
+                async (tx, respondent) => {
+                  const { enabled, emailLink } = respondent.form.schema.settings.saveAndResume
+                  return enabled && emailLink && await hasSavedRespondentDraft(tx, respondent, now)
+                }, { includeContacts: false, ...(content && { content }) })
+              if (available) return runtime.renderResumeRecovery(event)
+            } catch (recoveryError) {
+              if (!(recoveryError instanceof WfError) || !['auth.unauthenticated', 'link.closed'].includes(recoveryError.code)) throw recoveryError
+            }
+            return renderRuntimeResumeUnavailable(event, 404)
+          }
         }
         throw error
       }

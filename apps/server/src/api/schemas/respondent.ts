@@ -52,7 +52,9 @@ export const startedRespondentSchema = v.strictObject({ sessionToken: v.string()
 export type RespondentBootstrap = v.infer<typeof respondentBootstrapSchema>
 
 export const requestRespondentResumeSchema = v.strictObject({ email: v.email().trim().max(254) })
-export const redeemRespondentResumeSchema = v.strictObject({ token: opaqueTokenSchema })
+export const respondentResumeTokenSchema = v.string().regex(/^[A-Za-z0-9_-]{43}(?:\.[A-Za-z0-9_-]{43})?$/u)
+export const redeemRespondentResumeSchema = v.strictObject({ token: respondentResumeTokenSchema })
+export const refreshRespondentResumeSchema = v.strictObject({ locator: opaqueTokenSchema })
 
 export const verificationChannelSchema = v.enum(['email', 'phone'])
 export type VerificationChannel = v.infer<typeof verificationChannelSchema>

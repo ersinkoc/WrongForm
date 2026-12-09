@@ -25,6 +25,11 @@ const text = {
     resumeDetails: 'Open your saved answers on this device.',
     resumeAction: 'Continue form',
     resumeUnavailable: 'This resume link is no longer available.',
+    recoveryTitle: 'Get a new link',
+    recoveryDetails: 'Request another link to the email address you used to save this draft.',
+    recoveryAction: 'Send new link',
+    recoverySent: 'If this draft is still available, check your email for a new link.',
+    recoveryFailed: 'The request could not be completed. Try again later.',
   },
   tr: {
     loading: 'Form açılıyor…',
@@ -40,6 +45,11 @@ const text = {
     resumeDetails: 'Kaydettiğiniz yanıtları bu cihazda açın.',
     resumeAction: 'Forma devam et',
     resumeUnavailable: 'Bu devam bağlantısı artık kullanılamıyor.',
+    recoveryTitle: 'Yeni bağlantı alın',
+    recoveryDetails: 'Taslağı kaydederken kullandığınız e-posta adresine yeni bir bağlantı isteyin.',
+    recoveryAction: 'Yeni bağlantı gönder',
+    recoverySent: 'Taslak hâlâ erişilebilirse yeni bağlantı için e-postanızı kontrol edin.',
+    recoveryFailed: 'İstek tamamlanamadı. Daha sonra tekrar deneyin.',
   },
 } as const
 
@@ -99,7 +109,7 @@ export async function beginForm(location: URL): Promise<RuntimeState> {
 }
 
 export function readResumeToken(path: string): string | undefined {
-  return /^\/r\/([A-Za-z0-9_-]{43})$/u.exec(path)?.[1]
+  return /^\/r\/([A-Za-z0-9_-]{43}(?:\.[A-Za-z0-9_-]{43})?)$/u.exec(path)?.[1]
 }
 
 async function resumeForm(token: string): Promise<RuntimeState> {
@@ -112,7 +122,7 @@ async function resumeForm(token: string): Promise<RuntimeState> {
   } catch (error) {
     const status = error instanceof WrongformApiError ? error.status : 0
     if (status === 401 || status === 410) {
-      return { kind: 'error', message: status === 410 ? copy.closed : copy.resumeUnavailable, retry: false }
+      return { kind: 'error', message: status === 410 ? copy.closed : copy.resumeUnavailable, retry: status === 401 }
     }
     return { kind: 'error', message: copy.failed }
   }
@@ -120,13 +130,30 @@ async function resumeForm(token: string): Promise<RuntimeState> {
 
 export function ResumeForm({ token }: { readonly token: string }) {
   const [started, setStarted] = useState<Promise<RuntimeState>>()
+  const [recovery, setRecovery] = useState<'pending' | 'sent' | 'failed'>()
   const copy = messages()
+  const recover = document.querySelector('meta[name="wrongform-resume-recovery"]') !== null
+
+  async function sendNewLink() {
+    const locator = token.split('.', 1)[0]
+    if (!locator) return
+    setRecovery('pending')
+    try {
+      await createRespondentClient().refreshResumeLink(locator)
+      setRecovery('sent')
+    } catch { setRecovery('failed') }
+  }
   if (started) return <Suspense fallback={<OpeningForm />}><SessionShell started={started} /></Suspense>
   return <main className="mx-auto grid min-h-dvh max-w-lg content-center px-4 py-8 sm:px-8">
     <div className="grid gap-4 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-5 shadow-sm sm:p-8">
-      <h1 className="m-0 text-2xl font-semibold tracking-tight sm:text-3xl">{copy.resumeTitle}</h1>
-      <p className="m-0 text-(--wf-color-muted)">{copy.resumeDetails}</p>
-      <Button className="justify-self-start" onClick={() => { setStarted(resumeForm(token)) }}>{copy.resumeAction}</Button>
+      <h1 className="m-0 text-2xl font-semibold tracking-tight sm:text-3xl">{recover ? copy.recoveryTitle : copy.resumeTitle}</h1>
+      <p className="m-0 text-(--wf-color-muted)">{recover ? copy.recoveryDetails : copy.resumeDetails}</p>
+      {recover
+        ? recovery === 'sent' ? <p role="status">{copy.recoverySent}</p> : <>
+          <Button className="justify-self-start" disabled={recovery === 'pending'} onClick={() => { void sendNewLink() }}>{copy.recoveryAction}</Button>
+          {recovery === 'failed' && <p role="alert">{copy.recoveryFailed}</p>}
+        </>
+        : <Button className="justify-self-start" onClick={() => { setStarted(resumeForm(token)) }}>{copy.resumeAction}</Button>}
     </div>
   </main>
 }

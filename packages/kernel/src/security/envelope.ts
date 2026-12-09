@@ -70,6 +70,11 @@ function draftAad(address: DraftScope): Buffer {
   return Buffer.from(JSON.stringify(['wrongform.respondent-draft', aesGcmFormat, tenantId, sessionId, formVersionId, version]))
 }
 
+function resumeRecipientAad(address: DraftScope): Buffer {
+  const { tenantId, sessionId, formVersionId, version } = checkedScope(draftScope, address)
+  return Buffer.from(JSON.stringify(['wrongform.respondent-resume-recipient', aesGcmFormat, tenantId, sessionId, formVersionId, version]))
+}
+
 function verifiedContactAad(address: ContactScope): Buffer {
   const { tenantId, sessionId, formVersionId, version, channel } = checkedScope(verifiedContactScope, address)
   return Buffer.from(JSON.stringify(['wrongform.respondent-verified-contact', aesGcmFormat, tenantId, sessionId, formVersionId, channel, version]))
@@ -159,6 +164,16 @@ export function encryptRespondentDraftValues(key: Uint8Array, address: DraftScop
 
 export function decryptRespondentDraftValues(key: Uint8Array, address: DraftScope, ciphertext: Uint8Array): Record<string, unknown> {
   return decryptValues(key, draftAad(address), draftValues, ciphertext)
+}
+
+const resumeRecipient = v.email().max(254)
+
+export function encryptRespondentResumeRecipient(key: Uint8Array, address: DraftScope, email: string): Uint8Array {
+  return encryptValues(key, resumeRecipientAad(address), resumeRecipient, email)
+}
+
+export function decryptRespondentResumeRecipient(key: Uint8Array, address: DraftScope, ciphertext: Uint8Array): string {
+  return decryptValues(key, resumeRecipientAad(address), resumeRecipient, ciphertext)
 }
 
 export function encryptVerifiedRespondentContact(key: Uint8Array, address: ContactScope, value: string): Uint8Array {

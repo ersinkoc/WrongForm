@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { expect, test } from 'vitest'
 import { newId } from '../ids.js'
 import type { SqlExecutor } from '../db/pools.js'
-import { decryptRespondentDraftValues, decryptResponseValues, decryptVerifiedRespondentContact, encryptRespondentDraftValues, encryptResponseValues, encryptVerifiedRespondentContact, generateResponseDataKey, ResponseKeyRing } from './envelope.js'
+import { decryptRespondentDraftValues, decryptRespondentResumeRecipient, decryptResponseValues, decryptVerifiedRespondentContact, encryptRespondentDraftValues, encryptRespondentResumeRecipient, encryptResponseValues, encryptVerifiedRespondentContact, generateResponseDataKey, ResponseKeyRing } from './envelope.js'
 
 const address = { tenantId: newId('tnt'), submissionId: newId('sub'), version: 3 }
 const values = { name: 'İş akışı', answers: ['one', 'two'], amount: 0 }
@@ -76,6 +76,21 @@ test('binds a verified contact to the channel and keeps its envelope separate fr
     expect(() => decryptVerifiedRespondentContact(key, mismatch, encrypted)).toThrow(expect.objectContaining({ code: 'encryption.invalid_ciphertext' }))
   }
   expect(() => decryptRespondentDraftValues(key, contact, encrypted)).toThrow(expect.objectContaining({ code: 'encryption.invalid_ciphertext' }))
+})
+
+test('protects the resume recipient for its own session, publication, tenant and key version', () => {
+  const key = generateResponseDataKey()
+  const draft = { tenantId: address.tenantId, sessionId: newId('rs'), formVersionId: newId('fv'), version: address.version }
+  const email = 'resume@example.test'
+  const ciphertext = encryptRespondentResumeRecipient(key, draft, email)
+  expect(Buffer.from(ciphertext).includes(Buffer.from(email))).toBe(false)
+  expect(decryptRespondentResumeRecipient(key, draft, ciphertext)).toBe(email)
+  for (const mismatch of [{ ...draft, tenantId: newId('tnt') }, { ...draft, sessionId: newId('rs') },
+    { ...draft, formVersionId: newId('fv') }, { ...draft, version: 4 }]) {
+    expect(() => decryptRespondentResumeRecipient(key, mismatch, ciphertext)).toThrow(expect.objectContaining({ code: 'encryption.invalid_ciphertext' }))
+  }
+  expect(() => decryptVerifiedRespondentContact(key, { ...draft, channel: 'email' }, ciphertext))
+    .toThrow(expect.objectContaining({ code: 'encryption.invalid_ciphertext' }))
 })
 
 test('delegates existing response key envelopes and clears the provider’s temporary wrapping key', async () => {

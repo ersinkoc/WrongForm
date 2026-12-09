@@ -366,6 +366,9 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
     async sendResumeLink(id: string, token: string, email: string, signal?: AbortSignal) {
       await send(session(id) + '/resume-link', 'POST', { email }, signal, bearer(token))
     },
+    async refreshResumeLink(locator: string, signal?: AbortSignal) {
+      await send(collection + '/resume/refresh', 'POST', { locator }, signal)
+    },
     async resume(token: string, signal?: AbortSignal) {
       return startedRespondent.parse(await (await send(collection + '/resume', 'POST', { token }, signal)).json())
     },

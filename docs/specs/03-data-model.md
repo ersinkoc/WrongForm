@@ -376,7 +376,8 @@ core.respondent_sessions (
   now_anchor timestamptz NOT NULL,     -- engine'e verilen $now
   initial_values jsonb NOT NULL DEFAULT '{}', locked_keys text[] NOT NULL DEFAULT '{}',
   link_context jsonb NOT NULL DEFAULT '{"prefill":{},"url":{}}',
-  resume_token_hash text UNIQUE, verified jsonb NOT NULL DEFAULT '{}',
+  resume_token_hash text UNIQUE, -- ten-minute authorization, see migration 0187
+  verified jsonb NOT NULL DEFAULT '{}',
   verification_failures int NOT NULL DEFAULT 0 CHECK (verification_failures BETWEEN 0 AND 5),
   ip_hash text, ua_hash text, locale text NOT NULL, expires_at timestamptz NOT NULL,
   started_at timestamptz NOT NULL DEFAULT now(), last_seen_at timestamptz NOT NULL DEFAULT now(),
@@ -930,4 +931,4 @@ Kuruluşun özel atamasında outbox sahipliği işlem türüne göre belirlenir.
 
 Birincildeki `core.respondent_session_locations (session_id PK, tenant_id NOT NULL)` kuruluş yalıtımına tabidir. Yalnız özel veritabanında açılan katılımcı oturumunun adresini tutar. Kanıt özeti, sona erme zamanı ve form verisi hedefin `respondent_sessions` tablosunda kalır. Bkz. [ADR 1002](../adr/1002-route-respondent-session-start-and-reopen.md).
 
-Özel hedefte e-posta bağlantısı oluşturulunca bu adres satırında yalnız yönlendirme amacına ayrılmış `resume_route_digest` bulunur. Katılımcı oturumunun kabul ettiği kanıt özeti ve süresi hedefte kalır. Bkz. [ADR 1005](../adr/1005-route-respondent-email-continuation.md).
+E-posta bağlantısı oluşturulunca birincildeki adres satırında yalnız yönlendirme amacına ayrılmış `resume_route_digest` bulunur. Katılımcı oturumunda on dakikalık `resume_token_hash` ve `resume_expires_at` tutulur. `0187_respondent_resume_authorization.sql` kurtarma tanıtıcısının özetini ve şifreli alıcıyı anahtar sürümüyle ekler. Oturum silme veya mevcut gizlilik işlemiyle kapatma, kurtarma verisini de kaldırır. Bkz. [ADR 1133](../adr/1133-expire-respondent-email-authorization.md). Bkz. [ADR 1005](../adr/1005-route-respondent-email-continuation.md).

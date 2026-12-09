@@ -544,6 +544,7 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `PUT /api/public/v1/sessions/:id/draft` | session | `{ values, pageId }` (otomatik kayıt, 2 sn debounce) |
 | `POST /api/public/v1/sessions/:id/resume-link` | session | `{ email }` → devam bağlantısı e-postası (204) |
 | `POST /api/public/v1/sessions/resume` | tek kullanımlık kanıt | `{ token }` → `{ sessionToken, bootstrap }` (200) |
+| `POST /api/public/v1/sessions/resume/refresh` | e-posta kurtarma tanıtıcısı | `{ locator }` → kayıtlı alıcıya yeni kanıt isteği (204) |
 | `POST /api/public/v1/sessions/:id/verify/:channel/start` | session | `{ value }` → e-posta veya telefon doğrulama kodu (204) |
 | `POST /api/public/v1/sessions/:id/verify/:channel/check` | session | `{ code }` → doğrulanmış değer ve alan kilidi (200) |
 | `POST /api/public/v1/sessions/:id/remote-validate` | session | `{ validatorId, path, params }` → `{ status: "done", valid, data, messageKey? }` (200) |
@@ -613,7 +614,7 @@ Taslak kaydı aynı oturum kanıtı ve yayımlanan formun devam ayarını ister.
 
 Hassas alan içeren bir yayının taslak değerleri PostgreSQL'de kuruluş anahtarıyla şifrelenir. Geçerli oturum veya devam bağlantısı aynı taslağı açar. Eski kayıtlar okunabilir ve sonraki kayıtta yeni biçime geçer. Bkz. [ADR 0919](../adr/0919-respondent-draft-encryption.md).
 
-Devam bağlantısı kaydedilmiş taslağı olan, e-posta devamı etkin oturuma gönderilir. Kurulumun yayın adresi kullanılır. Gönderimler IP, oturum ve alıcı başına sınırlıdır. Yeni bağlantı öncekinin yerini alır. Onay isteği geçerli kanıtı tek işlemde tüketir, oturum bearer kanıtını yeniler ve ilk yayındaki taslağı açar. Bkz. [ADR 0320](../adr/0320-respondent-email-resume.md).
+Devam bağlantısı kaydedilmiş taslağı olan, e-posta devamı etkin oturuma gönderilir. Kurulumun yayın adresi kullanılır. Gönderimler IP, oturum ve alıcı başına sınırlıdır. Yeni bağlantı öncekinin yerini alır. Onay isteği, oturum süresi içinde ve en çok on dakika geçerli olan kanıtı tek işlemde tüketir, oturum bearer kanıtını yeniler ve ilk yayındaki taslağı açar. Kurtarma isteği yalnız tanıtıcıyı alır ve kayıtlı alıcıya yeni kanıt gönderebilir. GET, HEAD ve kurtarma yanıtı taslak içeriğini veya alıcıyı döndürmez. Bkz. [ADR 1133](../adr/1133-expire-respondent-email-authorization.md).
 
 Doğrulama isteği yayımlanmış üst düzey alan için e-posta adresi veya E.164 biçiminde telefon alır. İlgili kanal hazırsa başlangıç `204` döner. Başarılı kontrol `{ fieldKey, value, verified }` döndürür ve sonraki taslak yazmaları bu alanı korur. Aynı alan yeniden doğrulanamaz. Beş hatalı kod hakkı oturum boyunca ortaktır. Oturumda hak kalmadığında `429 respondent.verification_attempts_exhausted` döner. Bkz. [ADR 0323](../adr/0323-respondent-verification.md).
 

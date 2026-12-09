@@ -8,7 +8,7 @@ An emailed draft link can open a saved draft in a fresh browser and issue a new 
 
 ## Decision
 
-A continuation authorization is valid once, for up to ten minutes and within the respondent session lifetime. Preserve delayed cross-browser recovery by letting the emailed URL lead to an explicit request for a fresh continuation authorization after the original one expires. The durable URL can locate the recovery request and trigger delivery to the original encrypted recipient. It cannot authorize draft access, reveal the recipient, choose a new recipient, or rotate the session. Keep the existing delivery provider and rate-limit recovery by IP, session and recipient. Opening or previewing a link has no side effects.
+A continuation authorization is valid once, for up to ten minutes and within the respondent session lifetime. The emailed path contains an opaque locator and an independent proof separated by a period. After authorization expires, the public refresh endpoint accepts only the locator and sends a new proof to the recorded recipient. Preserve delayed cross-browser recovery by letting the emailed URL lead to an explicit request for a fresh continuation authorization after the original one expires. The durable URL can locate the recovery request and trigger delivery to the original encrypted recipient. It cannot authorize draft access, reveal the recipient, choose a new recipient, or rotate the session. Keep the existing delivery provider and rate-limit recovery by IP, session and recipient. Opening or previewing a link has no side effects.
 
 ## Consequences
 

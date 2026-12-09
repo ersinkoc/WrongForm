@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
-import { createOpaqueToken, createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
+import { createOpaqueToken, createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, newId, ResponseKeyRing, runCoreMigrations, SecretKeyRing, TenantResponseKeyStore } from '@wrongform/kernel'
 import {
   createFileAccessRoutes, createHttpApp, createLocalStorage, createPluginAssets, createRespondentDataSourceRoute, createRespondentDraftRoute, createRespondentEditRoutes,
   createRespondentLocaleRoute, createRespondentMediaRoute, createRespondentRemoteValidatorRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentVerificationRoutes,
@@ -203,7 +203,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           createRespondentDataSourceRoute({ database, kernel }),
           createRespondentRemoteValidatorRoute({ database, kernel: respondentKernel }),
           ...createRespondentEditRoutes(database, respondentKernel, runtime),
-          ...createRespondentResumeRoutes({ database, kernel, delivery, publicUrl: 'http://127.0.0.1' }),
+          ...createRespondentResumeRoutes({ database, kernel, delivery, publicUrl: 'http://127.0.0.1',
+            draftKeys: new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }])) }),
           ...createRespondentVerificationRoutes({ database, requests: kernel.requests, masterKey,
             secretKeys: new SecretKeyRing(1, [{ version: 1, key: masterKey }]),
             delivery: { email: { ready: async () => true, notify: { async send({ data }) {
@@ -560,8 +561,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
             await browserExpect(resumed.locator('html')).toHaveAttribute('lang', 'tr')
             await resumed.getByRole('button', { name: 'Geri', exact: true }).click()
             await browserExpect(resumed.getByRole('textbox', { name: 'Request' })).toHaveValue('Standing desk')
-            expect((await resumed.goto(resumeUrl))?.status()).toBe(404)
-            await browserExpect(resumed.getByRole('heading', { name: 'Devam bağlantısı açılamadı' })).toBeVisible()
+            expect((await resumed.goto(resumeUrl))?.status()).toBe(200)
+            await browserExpect(resumed.getByRole('heading', { name: 'Yeni bağlantı alın' })).toBeVisible()
+            expect(emailed?.pathname).toBe(new URL(resumeUrl).pathname)
+            await resumed.getByRole('button', { name: 'Yeni bağlantı gönder' }).click()
+            await browserExpect(resumed.getByRole('status')).toContainText('e-postanızı kontrol edin')
+            const fresh = new URL((emailed ?? expect.unreachable('Expected the refreshed email')).pathname, origin)
+            expect(fresh.href).not.toBe(resumeUrl)
+            expect((await resumed.goto(fresh.href))?.status()).toBe(200)
+            await browserExpect(resumed.getByRole('button', { name: 'Forma devam et' })).toBeVisible()
           } finally { await resumed.close() }
           const editId = newId('sub')
           const token = createOpaqueToken()

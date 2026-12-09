@@ -24,6 +24,7 @@ export interface RuntimeSpa {
   readonly actionRoute: HttpRoute
   render(request: HttpRequest, link: OpenLink, embedParent?: string): Promise<Response>
   renderResume(request: HttpRequest, respondent: PreparedRespondent): Promise<Response>
+  renderResumeRecovery(request: HttpRequest): Promise<Response>
   renderEdit(request: HttpRequest, respondent: PreparedRespondent): Promise<Response>
 }
 
@@ -68,7 +69,7 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
         'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow',
       } })
     }
-    const renderStandalone = async (event: HttpRequest, title: { readonly en: string; readonly tr: string }) => {
+    const renderStandalone = async (event: HttpRequest, title: { readonly en: string; readonly tr: string }, metadata = '') => {
       const { request, cspNonce } = event
       const locale = selectRuntimeLocale({ locales: ['en', 'tr'], defaultLocale: 'en', requested: new URL(request.url).searchParams.get('lang'),
         acceptLanguage: request.headers.get('accept-language') })
@@ -76,7 +77,7 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
       const map = await plugins.importMap(null, { entry: 'runtime' })
       const json = JSON.stringify(map).replaceAll('<', '\\u003c')
       const markup = head.replace('lang="en"', `lang="${locale}"`).replace('<title>WrongForm</title>', () => String(heading))
-        + `<script type="importmap" nonce="${cspNonce}">${json}</script>` + body
+        + metadata + `<script type="importmap" nonce="${cspNonce}">${json}</script>` + body
       return new Response(markup, { headers: {
         'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow',
       } })
@@ -135,6 +136,12 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
         const locale = selectRuntimeLocale({ locales, defaultLocale, requested: session.locale, acceptLanguage: null })
         const heading = locale.toLowerCase().split('-')[0] === 'tr' ? 'Formunuza devam edin' : 'Continue your form'
         return renderDocument(event, link.tenantId, form, locale, heading, false)
+      },
+      async renderResumeRecovery(event) {
+        const response = await renderStandalone(event, { en: 'Get a new link', tr: 'Yeni bağlantı alın' },
+          '<meta name="wrongform-resume-recovery" content="true">')
+        response.headers.set('Referrer-Policy', 'no-referrer')
+        return response
       },
       renderEdit(event, { form, link, session }) {
         const { locale } = session

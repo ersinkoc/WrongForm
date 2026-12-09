@@ -770,7 +770,20 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(resumePreview.status).toBe(200)
     expect(await resumePreview.text()).toContain(secondVersion)
     expect((await reopen(sessionId, sessionToken)).status).toBe(200)
-    const redemptions = await Promise.all([redeem(resumeUrl), redeem(resumeUrl)])
+    const [recoveryLocator] = resumeUrl.pathname.slice(3).split('.')
+    await target.query(`UPDATE core.respondent_sessions SET resume_expires_at = clock_timestamp() - interval '1 second'
+      WHERE tenant_id = $1 AND id = $2`, [tenant, sessionId])
+    expect((await redeem(resumeUrl)).status).toBe(401)
+    const recoveryPage = await visit(resumeUrl.pathname)
+    expect(recoveryPage.status).toBe(200)
+    expect(await recoveryPage.text()).toContain('wrongform-resume-recovery')
+    expect(deliveredLinks).toHaveLength(1)
+    const refresh = await app.fetch(new Request(publicSessions + '/resume/refresh', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ locator: recoveryLocator }),
+    }))
+    expect(refresh.status).toBe(204)
+    const renewedResume = deliveredLinks[1] ?? expect.unreachable('Expected the refreshed email')
+    const redemptions = await Promise.all([redeem(renewedResume), redeem(renewedResume)])
     expect(redemptions.map(result => result.status).sort()).toEqual([200, 401])
     const redemption = redemptions.find(result => result.ok) ?? expect.unreachable('Expected exactly one resume exchange')
     const continued = await redemption.json() as { sessionToken: string; bootstrap: unknown }
@@ -778,10 +791,10 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       draft: { values: { request: 'Synthetic protected draft content' }, pageId } })
     expect((await reopen(sessionId, sessionToken)).status).toBe(401)
     expect((await reopen(sessionId, continued.sessionToken)).status).toBe(200)
-    expect((await visit(resumeUrl.pathname)).status).toBe(404)
+    expect((await visit(resumeUrl.pathname)).status).toBe(200)
     deliveryFails = true
     expect((await sendResume(sessionId, continued.sessionToken)).status).toBe(503)
-    const failedResume = deliveredLinks[1] ?? expect.unreachable('Expected the failed dedicated email')
+    const failedResume = deliveredLinks[2] ?? expect.unreachable('Expected the failed dedicated email')
     expect((await redeem(failedResume)).status).toBe(401)
     expect(await target.query('SELECT resume_token_hash FROM core.respondent_sessions WHERE tenant_id = $1 AND id = $2', [tenant, sessionId]))
       .toEqual([{ resume_token_hash: null }])
@@ -811,13 +824,9 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       method: 'PUT', headers: { Authorization: 'Bearer ' + legacyCredential, 'Content-Type': 'application/json' },
       body: JSON.stringify(legacyDraft),
     }))).status).toBe(204)
-    expect((await visit(legacyResume.pathname)).status).toBe(200)
-    const movedResume = await redeem(legacyResume)
-    expect(movedResume.status).toBe(200)
-    const moved = await movedResume.json() as { sessionToken: string; bootstrap: unknown }
-    expect(moved.bootstrap).toMatchObject({ form: { versionId: firstVersion }, draft: legacyDraft })
-    expect((await reopen(legacySession, moved.sessionToken)).status).toBe(200)
+    expect((await visit(legacyResume.pathname)).status).toBe(404)
     expect((await redeem(legacyResume)).status).toBe(401)
+    expect((await reopen(legacySession, legacyCredential)).status).toBe(200)
     expect(await source.query('SELECT resume_token_hash FROM core.respondent_sessions WHERE tenant_id = $1 AND id = $2', [tenant, legacySession]))
       .toEqual([{ resume_token_hash: legacyResumeHash }])
 
