@@ -3242,6 +3242,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yükleme boyutu ve oturum sınırları, üretilen depolama yolu, indirme başlığı ve süreli imzalı bağlantı mevcut testlerle doğrulanır. Aynı kurulum anahtarı ve kapsamı kullanan farklı amaçlara ait dosya imzaları birbirlerinin yerine geçmez. Genel dosya içeriğinin tür doğrulaması ve varsayılan kurulumda zararlı yazılım taraması ASVS'de açık kalır.
 - Doğrulama: Altı dosyadaki 29 odaklı test, imza ve envanterin yedi testi ve genel doğrulamanın kapsam koşusundaki 2.952 test geçti. Ayrı 1 GiB aktarım provası bu koşuda etkinleştirilmedi.
 
+### P7-T16at — Rol ve hassas alan erişimi kanıtını doğrula
+- [x] Durum
+- Bağımlılık: P7-T06e, P7-T06h, P7-T06i, P7-T16j
+- Referans: §2.3, §2.9, 07 izin kataloğu ve yanıt düzenleme, ADR 0807, ADR 0814, ADR 0819 ve ADR 1115
+- Dosyalar: yanıt düzenleme PostgreSQL testi ve ASVS kanıtı
+- Kabul kriterleri: Belgelenen kuruluş ve çalışma alanı kapsamı ile hassas yanıt okuma ve yazma kuralları ASVS kanıtına bağlanır. Doğrulama sırasında hassas okuma izni geri alınınca yazma reddedilir. Yanıtın içeriği ve revizyonu, geçmişi ve güncelleme olayları aynı kalır.
+- Doğrulama: Dört dosyadaki altı PostgreSQL testi, üç ASVS envanter testi ve genel doğrulamanın kapsam koşusundaki 2.952 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

@@ -53,8 +53,11 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-7.5.2 | [Account session controls](../../packages/postgres/src/account-sessions.integration.test.ts), [Account security browser checks](../../apps/admin/src/pages/auth/account-sessions.browser.test.tsx), [Keycloak OIDC](../../packages/postgres/src/oidc-keycloak.integration.test.ts), [Keycloak SAML](../../packages/postgres/src/saml-keycloak.integration.test.ts) | Users can inspect their active sessions and end an individual session or sign out everywhere after recent authentication. The organization scope remains bound to one account, organization, provider and revision. An explicit provider step verifies the signed authentication time and rotates the current session credential. |
 | v5.0.0-7.6.1 | [Federated session integration](../../packages/postgres/src/identity-sessions.integration.test.ts), [Operator session policy](../operations/self-hosting.md) | OIDC and SAML application sessions respect the local deadline and the active provider revision. WrongForm logout revokes only the invoking session. Provider browser sessions follow upstream policy when a user starts a fresh federated sign-in. |
 | v5.0.0-7.6.2 | [Organization sign-in browser checks](../../apps/admin/src/pages/auth/login.browser.test.tsx), [Keycloak OIDC](../../packages/postgres/src/oidc-keycloak.integration.test.ts), [Keycloak SAML](../../packages/postgres/src/saml-keycloak.integration.test.ts) | Choosing a work account provider starts application-initiated sign-in. Provider discovery and the initial provider screen leave the browser signed out of WrongForm. A provider-initiated SAML response opens local account confirmation and the session starts after the user confirms. |
+| v5.0.0-8.1.1 | [API permissions and resource rules](../specs/07-api.md), [default role API contracts](../../packages/postgres/src/permissions.integration.test.ts) | The management API defines effective organization and workspace permissions, including inherited workspace grants. The default role tests cover form reads, creation options, organization details, and member and role lists. |
+| v5.0.0-8.1.2 | [Protected response detail](../adr/0807-sensitive-response-detail.md), [protected edit authorization](../adr/0814-protected-response-edit-access.md), [sealed response edits](../adr/0819-managed-sealed-response-edits.md) | The published form marks protected fields. Current workspace permission governs disclosure and value edits. Status, assignment and tag changes use their own metadata rules. |
 | v5.0.0-8.2.1 | [Default role API contracts](../../packages/postgres/src/permissions.integration.test.ts) | The owner, admin, editor, reviewer, and viewer get the documented results for form reads, creation options, organization details, and member and role lists. |
 | v5.0.0-8.2.2 | [Packaged response and attachment checks](../../apps/admin/test/e2e/company-delivery.e2e.ts), [Sensitive attachment integration](../../packages/postgres/src/respondent-upload-completion.integration.test.ts) | An authorized session receives its response, attachment grant and PDF bytes. A session scoped to the other organization receives 404 for the same response and attachment grant. In the owning organization, a member with response read access receives ordinary attachment grants. A restricted attachment requires the current workspace's sensitive-read permission and records the issued grant. |
+| v5.0.0-8.2.3 | [Protected response reads](../../packages/postgres/src/protected-response-values.integration.test.ts), [response edit authorization](../../packages/postgres/src/submission-edit.integration.test.ts), [scripted response editor](../../packages/postgres/src/admin-submission-script-edit.integration.test.ts) | Managed response detail masks protected fields without the current workspace grant. Editing requires that grant even if the actor can change response metadata. A grant in a sibling workspace leaves protected reads masked and protected writes denied. A permission revoked during validation causes the server to reject the pending write. |
 | v5.0.0-8.3.1 | [Server-side role enforcement](../../packages/postgres/src/permissions.integration.test.ts), [PostgreSQL RLS](../../tooling/db-tests/phase-1-rls.sql) | The sampled routes enforce permissions at the application layer. The RLS preflight checks independent database controls. |
 | v5.0.0-8.4.1 | [Packaged organization scope check](../../apps/admin/test/e2e/company-delivery.e2e.ts), [PostgreSQL RLS preflight](../../tooling/db-tests/phase-1-rls.sql), [partition policy](../../packages/postgres/src/partition-maintenance.integration.test.ts) | An account with membership in both organizations can read the form and response in its selected organization. Each resource returns 404 under the session scoped to the other organization. The packaged test covers shared and assigned placements. PostgreSQL checks forced tenant policies and direct partition privileges. |
 | v5.0.0-9.1.1 | [Private download signature tests](../../apps/server/src/services/files/signed-url.test.ts), [HTTP attachment delivery](../../packages/postgres/src/respondent-upload-completion.integration.test.ts) | Application-issued attachment URLs authenticate the tenant, file, disposition and expiry before delivering stored bytes. |
@@ -71,6 +74,7 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-15.1.2 | [Runtime inventory](../operations/self-hosting.md), [source CI](../../.github/workflows/ci.yml) | CI publishes a CycloneDX inventory for the npm production dependencies of the deployment, administration frontend, form runtime, and PDF renderer. |
 | v5.0.0-16.4.1 | [Audit archive encoding](../../packages/postgres/src/audit-partition-keys.integration.test.ts) | The local JSONL export keeps a multiline Unicode value in one record and preserves it when decoded. The archive still verifies after PostgreSQL partition cutover. |
 | v5.0.0-16.5.1 | [HTTP problem response tests](../../apps/server/src/http/app.test.ts) | Generic, non-cacheable API problem bodies contain only documented fields for unexpected and typed server errors. Readiness reports the dependency outcome through its status response. |
+| v5.0.0-16.5.3 | [Response edit authorization](../../packages/postgres/src/submission-edit.integration.test.ts) | When the sensitive-read permission is revoked during an in-flight administration edit, the response data and revisions, submission timeline and update outbox remain unchanged. |
 
 Run the packaged checks from the workspace with the deployment image and Playwright installed.
 
@@ -103,7 +107,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**67 mapped, 6 tracked open, 180 awaiting assessment**
+**71 mapped, 6 tracked open, 176 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Awaiting assessment |
 | --- | --- | --- | --- |
@@ -114,7 +118,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V5 | 5.2.1, 5.3.2, 5.4.1, 5.4.2 | 5.2.2, 5.4.3 | 5.1.1, 5.2.3, 5.3.1 |
 | V6 | 6.2.1, 6.2.2, 6.2.3, 6.2.5, 6.2.6, 6.2.7, 6.2.8, 6.2.9, 6.2.10, 6.3.2, 6.5.1, 6.5.2, 6.5.3, 6.5.4, 6.5.5, 6.8.1, 6.8.2, 6.8.3, 6.8.4 | 6.2.4, 6.2.12 | 6.1.1, 6.1.2, 6.1.3, 6.2.11, 6.3.1, 6.3.3, 6.3.4, 6.4.1, 6.4.2, 6.4.3, 6.4.4, 6.6.1, 6.6.2, 6.6.3 |
 | V7 | 7.1.1, 7.1.2, 7.1.3, 7.2.1, 7.2.2, 7.2.3, 7.2.4, 7.3.1, 7.3.2, 7.4.1, 7.4.2, 7.4.3, 7.4.4, 7.5.1, 7.5.2, 7.6.1, 7.6.2 | 7.4.5 | — |
-| V8 | 8.2.1, 8.2.2, 8.3.1, 8.4.1 | — | 8.1.1, 8.1.2, 8.2.3 |
+| V8 | 8.1.1, 8.1.2, 8.2.1, 8.2.2, 8.2.3, 8.3.1, 8.4.1 | — | — |
 | V9 | 9.1.1, 9.1.2, 9.1.3, 9.2.1, 9.2.2 | — | 9.2.3, 9.2.4 |
 | V10 | — | — | 10.1.1, 10.1.2, 10.2.1, 10.2.2, 10.3.1, 10.3.2, 10.3.3, 10.3.4, 10.4.1, 10.4.2, 10.4.3, 10.4.4, 10.4.5, 10.4.6, 10.4.7, 10.4.8, 10.4.9, 10.4.10, 10.4.11, 10.5.1, 10.5.2, 10.5.3, 10.5.4, 10.5.5, 10.6.1, 10.6.2, 10.7.1, 10.7.2, 10.7.3 |
 | V11 | 11.3.2, 11.3.3 | 11.4.2 | 11.1.1, 11.1.2, 11.2.1, 11.2.2, 11.2.3, 11.3.1, 11.4.1, 11.4.3, 11.4.4, 11.5.1, 11.6.1 |
@@ -122,7 +126,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V13 | 13.4.1, 13.4.4, 13.4.5 | — | 13.1.1, 13.2.1, 13.2.2, 13.2.3, 13.2.4, 13.2.5, 13.3.1, 13.3.2, 13.4.2, 13.4.3 |
 | V14 | 14.3.2 | — | 14.1.1, 14.1.2, 14.2.1, 14.2.2, 14.2.3, 14.2.4, 14.3.1, 14.3.3 |
 | V15 | 15.1.2 | — | 15.1.1, 15.1.3, 15.2.1, 15.2.2, 15.2.3, 15.3.1, 15.3.2, 15.3.3, 15.3.4, 15.3.5, 15.3.6, 15.3.7 |
-| V16 | 16.4.1, 16.5.1 | — | 16.1.1, 16.2.1, 16.2.2, 16.2.3, 16.2.4, 16.2.5, 16.3.1, 16.3.2, 16.3.3, 16.3.4, 16.4.2, 16.4.3, 16.5.2, 16.5.3 |
+| V16 | 16.4.1, 16.5.1, 16.5.3 | — | 16.1.1, 16.2.1, 16.2.2, 16.2.3, 16.2.4, 16.2.5, 16.3.1, 16.3.2, 16.3.3, 16.3.4, 16.4.2, 16.4.3, 16.5.2 |
 | V17 | — | — | 17.1.1, 17.2.1, 17.2.2, 17.2.3, 17.2.4, 17.3.1, 17.3.2 |
 
 <!-- asvs-level-2:end -->

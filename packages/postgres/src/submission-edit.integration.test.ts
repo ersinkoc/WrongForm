@@ -112,9 +112,25 @@ runInPostgres('revalidates edited values against their original publication and 
       await expect(pool.query(`
         SELECT data FROM core.audit_log WHERE tenant_id = $1 AND subject_id = $2 AND action = 'submission.sensitive_read'
       `, [tenantId, id])).resolves.toEqual([{ data: {} }])
+      const readEditState = () => Promise.all([
+        pool.query(`
+          SELECT "values", encrypted_values, key_version, revision, content_revision
+          FROM core.submissions WHERE tenant_id = $1 AND id = $2
+        `, [tenantId, id]),
+        pool.query(`
+          SELECT id, actor, data FROM core.submission_events
+          WHERE tenant_id = $1 AND submission_id = $2 ORDER BY id
+        `, [tenantId, id]),
+        pool.query(`
+          SELECT id, payload FROM core.outbox
+          WHERE tenant_id = $1 AND type = 'submission.updated' ORDER BY id
+        `, [tenantId]),
+      ])
+      const retainedEditState = await readEditState()
       revokeSensitivePermissionDuringValidation = true
       expect((await patch(tag, { original: 'Permission changed' })).status).toBe(403)
       revokeSensitivePermissionDuringValidation = false
+      await expect(readEditState()).resolves.toEqual(retainedEditState)
       await changeSensitivePermission(true)
       expect((await patch(tag, { original: null })).status).toBe(422)
       expect(await (await read()).json()).toMatchObject({ status: 'new', values: { original: 'Before' } })
