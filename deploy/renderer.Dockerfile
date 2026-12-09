@@ -10,6 +10,7 @@ RUN pnpm --filter @wrongform/pdf-renderer --prod deploy /output
 FROM node:26.13.1-bookworm-slim AS runtime
 WORKDIR /opt/wrongform-renderer
 ENV NODE_ENV=production \
+    NODE_OPTIONS=--disable-sigusr1 \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
     WRONGFORM_RENDERER_HOST=0.0.0.0 \
     XDG_CACHE_HOME=/tmp/.cache \

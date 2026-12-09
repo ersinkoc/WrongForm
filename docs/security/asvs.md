@@ -124,6 +124,7 @@ The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/
 | v5.0.0-12.3.1 | Open for deployments using unencrypted service connections. Optional settings protect the Caddy upstream connections and require verified PostgreSQL TLS. Other service connections and base deployment defaults require separate assessment. [HTTPS deployment guide](../../apps/docs/content/deploy/custom-domains.md) · [Database TLS guide](../operations/self-hosting.md#require-verified-postgresql-tls) |
 | v5.0.0-12.3.3 | Open for the base deployment and other internal HTTP services. Optional overlays protect Caddy application and certificate-permission traffic and PDF worker access to the renderer. [Caddy upstream TLS overlay](../../deploy/caddy/upstream-tls.yml) · [PDF renderer TLS overlay](../../deploy/docker-compose.pdf-tls.yml) |
 | v5.0.0-13.2.4 | Open for deployments without an enforced egress policy. Helm can generate separate API and worker destination allowlists for a compatible CNI. Compose and infrastructure outside those workloads still need deployment controls. [Helm egress check](../../deploy/helm/check-egress.sh) · [Network connection inventory](../operations/network-connections.md) |
+| v5.0.0-13.4.2 | The production application and PDF renderer images disable signal-activated Node inspection. The package check verifies production mode, debug environment settings and inspector state, including after a signal. Separately configured services and operator overrides require their own debug-mode assessment. [Runtime package check](../../deploy/check-runtime-package.mjs) · [Signed image smoke](../../deploy/smoke-signed-images.sh) |
 | v5.0.0-14.3.1 | Management tabs refresh after sign-out, and a restored management document stays hidden until its session is checked. Open for data saved as editor preview scenarios in browser storage and for other client surfaces. [Management session tests](../../apps/admin/src/admin-session.browser.test.ts) · [Preview scenario storage](../../packages/builder-core/src/client/preview-scenarios.ts) |
 | v5.0.0-15.2.1 | Open for older supported builds and components outside the npm production lockfile. The default-branch audit reports current package advisories. Evidence of adherence to remediation deadlines across supported builds requires release inventories and maintenance records. [Dependency maintenance policy](dependency-maintenance.md) |
 | v5.0.0-15.3.2 | The shared plugin and application HTTP transport refuses redirects by default. Explicit following rechecks each destination. Bundled callers of the shared transport and the optional Azure Blob driver refuse redirects. The S3 driver refuses region and HTTP redirects. Tests also cover AWS HTTP container credentials and IMDSv2 with v1 fallback disabled. Other AWS credential paths and independent clients still need separate evidence. [Transport tests](../../packages/kernel/src/security/safe-fetch.test.ts) · [Azure HTTP tests](../../plugins/storage-azure/src/server.test.ts) · [S3 and credential HTTP tests](../../plugins/storage-s3/src/server.test.ts) · [Network connection inventory](../operations/network-connections.md) |
@@ -137,7 +138,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**94 mapped, 13 tracked open, 146 awaiting assessment**
+**94 mapped, 14 tracked open, 145 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Awaiting assessment |
 | --- | --- | --- | --- |
@@ -153,7 +154,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V10 | — | — | 10.1.1, 10.1.2, 10.2.1, 10.2.2, 10.3.1, 10.3.2, 10.3.3, 10.3.4, 10.4.1, 10.4.2, 10.4.3, 10.4.4, 10.4.5, 10.4.6, 10.4.7, 10.4.8, 10.4.9, 10.4.10, 10.4.11, 10.5.1, 10.5.2, 10.5.3, 10.5.4, 10.5.5, 10.6.1, 10.6.2, 10.7.1, 10.7.2, 10.7.3 |
 | V11 | 11.3.2, 11.3.3 | 11.4.2 | 11.1.1, 11.1.2, 11.2.1, 11.2.2, 11.2.3, 11.3.1, 11.4.1, 11.4.3, 11.4.4, 11.5.1, 11.6.1 |
 | V12 | 12.1.1, 12.1.2, 12.2.1, 12.3.2, 12.3.4 | 12.3.1, 12.3.3 | 12.1.3, 12.2.2 |
-| V13 | 13.1.1, 13.4.1, 13.4.3, 13.4.4, 13.4.5 | 13.2.4 | 13.2.1, 13.2.2, 13.2.3, 13.2.5, 13.3.1, 13.3.2, 13.4.2 |
+| V13 | 13.1.1, 13.4.1, 13.4.3, 13.4.4, 13.4.5 | 13.2.4, 13.4.2 | 13.2.1, 13.2.2, 13.2.3, 13.2.5, 13.3.1, 13.3.2 |
 | V14 | 14.3.2 | 14.3.1 | 14.1.1, 14.1.2, 14.2.1, 14.2.2, 14.2.3, 14.2.4, 14.3.3 |
 | V15 | 15.1.1, 15.1.2, 15.2.3 | 15.2.1, 15.3.2 | 15.1.3, 15.2.2, 15.3.1, 15.3.3, 15.3.4, 15.3.5, 15.3.6, 15.3.7 |
 | V16 | 16.1.1, 16.2.1, 16.2.3, 16.2.4, 16.2.5, 16.3.1, 16.3.2, 16.3.4, 16.4.1, 16.4.2, 16.5.1, 16.5.3 | 16.4.3 | 16.2.2, 16.3.3, 16.5.2 |

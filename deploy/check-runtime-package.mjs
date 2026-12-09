@@ -1,5 +1,18 @@
 import { readdir } from 'node:fs/promises'
+import { url as inspectorUrl } from 'node:inspector'
 import { basename, sep } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+
+if (process.env.NODE_ENV !== 'production') throw new Error('Runtime package must use Node production mode')
+const nodeOptions = (process.env.NODE_OPTIONS ?? '').split(/\s+/u)
+if (!nodeOptions.includes('--disable-sigusr1')) throw new Error('Signal-activated inspection must be disabled')
+if (['DEBUG', 'NODE_DEBUG', 'NODE_DEBUG_NATIVE', 'PWDEBUG'].some(name => process.env[name])) {
+  throw new Error('Debug logging or Playwright debugging is configured in the runtime package')
+}
+if (inspectorUrl()) throw new Error('The Node inspector is active at startup')
+process.kill(process.pid, 'SIGUSR1')
+await delay(100)
+if (inspectorUrl()) throw new Error('The Node inspector activated after SIGUSR1')
 
 const metadata = new Set(['.git', '.hg', '.svn'])
 const files = await readdir('.', { recursive: true })

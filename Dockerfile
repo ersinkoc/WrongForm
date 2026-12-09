@@ -8,7 +8,8 @@ RUN pnpm exec turbo run build --filter=@wrongform/deployment... --filter=@wrongf
 RUN pnpm --filter=@wrongform/deployment --prod deploy /output
 
 FROM node:26.13.1-bookworm-slim AS runtime
-ENV NODE_ENV=production
+ENV NODE_ENV=production \
+    NODE_OPTIONS=--disable-sigusr1
 WORKDIR /opt/wrongform
 COPY --from=build /output/ ./
 COPY --from=build /workspace/apps/admin/dist ./admin

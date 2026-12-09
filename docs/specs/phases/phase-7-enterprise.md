@@ -149,6 +149,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Ortak dış HTTP taşıması yönlendirmeyi varsayılan olarak reddeder. İsteyen çağıran her adımda ağ onayları uygulanan `follow` kipini seçer. [ADR 1160](../../adr/1160-require-explicit-outbound-redirects.md)
 - Azure Blob sürücüsü, bağlantı dizesindeki uç noktadan gelen yönlendirmeleri takip etmez. Geçici hatalar için SDK'nın yeniden deneme ayarı uygulanır. [ADR 1161](../../adr/1161-disable-azure-blob-redirects.md)
 - S3 sürücüsü yapılandırılmış bölgeyi kullanır ve yanıtın önerdiği başka bir bölgeye isteği yeniden göndermez. [ADR 1162](../../adr/1162-pin-s3-region-routing.md)
+- Uygulama ve PDF renderer üretim imajları, `SIGUSR1` ile Node inspector açılmasını engeller. İmaj denetimi ve imzalama provası üretim ayarını doğrular. [ADR 1164](../../adr/1164-disable-release-node-signal-debugging.md)
 
 ## 3. Görevler
 
@@ -3436,6 +3437,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: S3 eklentisi HTTP provası, işletim ağ envanteri ve ASVS kanıtı
 - Kabul kriterleri: S3 eklentisinin kayıt yolunda container kimlik bilgisi sorgusu yönlendirme yanıtı alırsa yapılandırılmış adreste tekrarlanır. IMDSv1 geri dönüşü kapalıyken IMDSv2 token isteği yönlendirmeyle sonlanır. Her iki sağlayıcının normal akışında dönen geçici kimlik bilgisiyle imzalı nesne okuması başarılı olur.
 - Doğrulama: Container servisinde 307 sonrasında aynı uçtan kimlik bilgisi alındı. IMDSv2 token isteği 307 ile sonlandı ve normal akışta geçici kimlik bilgisiyle S3 okuması yapıldı. Sekiz S3 testi ve genel doğrulamanın kapsam koşusundaki 2.979 test geçti.
+
+### P7-T16bq — Dağıtım imajlarında Node hata ayıklama sinyalini kapat
+- [x] Durum
+- Bağımlılık: P7-T16a
+- Referans: §2.8, §2.9 ve ADR 1164
+- Dosyalar: uygulama ve PDF renderer Dockerfile'ları, paket provası, işletim kılavuzu ve ASVS kanıtı
+- Kabul kriterleri: İki üretim imajında da Node üretim modunda çalışır ve `SIGUSR1` sonrasında inspector kapalı kalır. İmaj paket denetimi uygunsuz ayarı reddeder. Normal uygulama ve PDF işleyişi sürer.
+- Doğrulama: Eski imaj eksik ayar nedeniyle reddedildi. İki yeni imaj sinyal ve imza denetiminden geçti. Yerel seccomp profili Chromium sandbox'ını etkin tutarken HTTPS üzerinden PDF ve PNG üretildi. Genel doğrulamanın kapsam koşusundaki 2.979 test geçti.
 
 ## 4. Çıkış kapısı
 

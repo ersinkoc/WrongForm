@@ -8,7 +8,7 @@ fi
 
 directory=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 for image do
-  docker run --rm --network none -i --entrypoint node "$image" --input-type=module < "$directory/check-runtime-package.mjs"
+  docker run --rm --init --network none -i --entrypoint node "$image" --input-type=module < "$directory/check-runtime-package.mjs"
 done
 
 work=$(mktemp -d)
