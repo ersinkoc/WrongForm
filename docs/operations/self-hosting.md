@@ -103,12 +103,35 @@ An upgraded installation may show a legacy breach-list requirement in this secti
 
 Find the `wrongform-runtime-sbom` artifact in the CI run for the commit you deploy. The CycloneDX JSON file lists the direct and transitive application dependencies for the deployment, administration frontend, form runtime, and PDF renderer.
 
-The `wrongform-production-advisories` artifact records the production lockfile check against the npm registry advisories. The source job fails if the registry reports an advisory at moderate severity or above. Run [pnpm audit](https://pnpm.io/cli/audit) locally with `pnpm audit --prod --audit-level moderate`.
+The `wrongform-production-advisories` artifact records the production lockfile check against the npm registry advisories. The source job fails if the registry reports an advisory at moderate severity or above. Run the same check locally with `pnpm audit --prod --audit-level moderate`. [pnpm audit](https://pnpm.io/cli/audit)
 
 Generate the same inventory locally from the pinned workspace lockfile.
 
 ```sh
 pnpm sbom:runtime --out wrongform-runtime.cdx.json
+```
+
+## Sign image archives for offline deployment
+
+On the build host, use Docker and Cosign 3.1.6 to package the application and PDF renderer images you intend to deploy. Set `WRONGFORM_IMAGE` and `WRONGFORM_RENDERER_IMAGE` to their local image tags. Generate a signing key once in a protected directory and keep it on the signing host. [Cosign self-managed keys](https://docs.sigstore.dev/cosign/key_management/signing_with_self-managed_keys/)
+
+```sh
+umask 077
+cosign generate-key-pair
+cosign signing-config create --out offline-signing.json
+docker image save -o wrongform-images.tar "${WRONGFORM_IMAGE:?}" "${WRONGFORM_RENDERER_IMAGE:?}"
+sha256sum wrongform-images.tar > wrongform-images.sha256
+cosign sign-blob --key cosign.key --signing-config offline-signing.json \
+  --bundle wrongform-images.sigstore.json wrongform-images.sha256
+```
+
+On the destination host, obtain the trusted public key through an authenticated channel. Place the archive, digest file and signature bundle in the working directory. The explicit transparency-log flag selects verification with the supplied public key for the offline signature. [Cosign verification guide](https://docs.sigstore.dev/cosign/verifying/verify/)
+
+```sh
+cosign verify-blob --key /path/to/trusted/cosign.pub --insecure-ignore-tlog \
+  --bundle wrongform-images.sigstore.json wrongform-images.sha256 &&
+sha256sum --strict --check wrongform-images.sha256 &&
+docker image load -i wrongform-images.tar
 ```
 
 ## Maintenance and data placement

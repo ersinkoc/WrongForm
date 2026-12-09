@@ -2921,6 +2921,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Sabit pnpm sürümü üretim bağımlılıklarını npm kayıt servisinin bildirimleriyle karşılaştırır. Orta veya daha yüksek düzeydeki bulgular kaynak işini başarısız kılar. JSON sonucu CI çalışmasına eklenir.
 - Yerel kayıt servisi denetimi 326 üretim bağımlılığında sıfır bildirim döndürdü. İş akışı actionlint ile doğrulandı.
 
+### P7-T16g — Self-hosted imaj arşivini imzala ve doğrula
+- [x] Durum
+- Bağımlılık: P7-T14, P7-T16a
+- Referans: §2.9 ve ADR 1112
+- Dosyalar: `deploy/smoke-signed-images.sh` ve işletim kılavuzu
+- Kabul kriterleri: Uygulama ve PDF imajlarını taşıyan arşivin SHA-256 manifesti yerel anahtarla Cosign imzası alır. Alıcı yüklemeden önce güvenilen açık anahtarı ve arşiv özetini doğrular. Değişen manifest veya arşiv çevrimdışı provada reddedilir.
+- Cosign 3.1.6 ile uygulama ve PDF imajları doğrulandı. Dış ağ proxy üzerinden kapalıyken iki değiştirilmiş girdi de reddedildi.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
