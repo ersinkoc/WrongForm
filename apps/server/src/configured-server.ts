@@ -610,7 +610,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }),
           ...createScimCredentialSettingsRoutes(kernel, secretKeys), ...createScimRoleSettingsRoutes(kernel), ...createScimProvisioningOptionsRoutes(kernel),
-          ...createTenantScriptRoutes(kernel),
+          ...createTenantScriptRoutes(kernel, options.tenantContent),
           ...createScimDiscoveryRoutes({ publicUrl: config.publicUrl, kernel, database }),
           ...createScimGroupRoutes({ publicUrl: config.publicUrl, kernel, database }),
           ...createScimUserRoutes({ publicUrl: config.publicUrl, kernel, database }),

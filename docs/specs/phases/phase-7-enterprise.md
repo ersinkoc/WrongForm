@@ -2090,6 +2090,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Birincil kuyruktaki mevcut aday taraması ve silmeden önceki kilitli denetim `shared` atama arar. Atama değişmişse kaynak kayıt ve özel nesne korunur. Ortak atamanın onaylı süreleri, hukuki saklama, sahiplik ve yeniden deneme davranışları devam eder.
 - PostgreSQL provasında üç temizliğin eski atama altında dosya kaybı veya silme denemesi oluşturduğu doğrulandı. Düzeltme, aday seçimi ile silme arasında değişen atamada da nesneyi korudu. 15 PostgreSQL sınaması ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13av — Kuruluş betiği yönetimini atanmış veritabanına yönlendir
+- [x] Durum
+- Bağımlılık: P7-T10g, P7-T13o, P7-T13w
+- Referans: §2.3, `07 §4.1`, ADR 0891, ADR 0896 ve ADR 1019
+- Dosyalar: kuruluş kapsamı, betik taslak ve etkinleştirme uçları ve PostgreSQL sınaması
+- Kabul kriterleri: Atanmış hedefte liste, taslak, yeni sürüm ve etkinleştirme çalışır. Yetki ve denetim birincildedir. İstek tekrarı ikinci betik veya denetim kaydı üretmez. Eski ETag, yanlış kuruluş ve yetkisiz oturum kaynağa erişemez. Denetim betik kaynağı taşımaz.
+- İki ayrı PostgreSQL veritabanıyla yönlendirme provası ve üç ortak veritabanı sınaması geçti. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

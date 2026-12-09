@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { createTenantScriptRoutes } from '@wrongform/server'
 import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute } from '@wrongform/server'
 import { createAdminDraftScriptPreview, createAdminSubmissionScriptEdit, createBuilderCatalogRoutes, loadAdminSpa } from '@wrongform/server'
 import { createFormLinkRoutes } from '@wrongform/server'
@@ -496,6 +497,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }),
         ...(domainTenant && { customDomains: async (request: Request) => ({ request, customDomain: { origin: fileOrigin, tenantId: domainTenant } }) }) },
       routes: [createWorkflowTrackingRoute(primary, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
+        ...createTenantScriptRoutes(kernel, contentReader),
         createSubmissionEditContextRoute(submissionKernel, responseProtection, contentReader),
         createSubmissionEditOptionsRoute(submissionKernel, responseProtection, contentReader),
         createSubmissionMetadataRoute(submissionKernel, primary, responseProtection, contentReader),
@@ -837,6 +839,47 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect((await get(previewFunctions)).status).toBe(404)
     expect((await get(editFunctions)).status).toBe(404)
     await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+
+    const scriptsPath = '/api/v1/tenant/scripts'
+    expect((await get(scriptsPath)).status).toBe(403)
+    await source.query("UPDATE core.roles SET permissions = array_append(permissions, 'tenant:manage') WHERE tenant_id = $1 AND id = $2", [tenant, role])
+    expect(await (await get(scriptsPath)).json()).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ id: validator, activeVersion: 2 })]) })
+    expect(await (await get(scriptsPath + '/' + validator + '/versions/1')).json()).toMatchObject({ source: validatorSource })
+    const writeScript = (path: string, body: object, headers?: Readonly<Record<string, string>>) => app.fetch(new Request(fileOrigin + path, {
+      method: 'POST', headers: { cookie, 'x-wf-csrf': builderCsrf, 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
+    }))
+    const firstSource = 'export default () => 1'
+    const createScript = () => writeScript(scriptsPath, { kind: 'function', name: 'routing_fixture', source: firstSource },
+      { 'Idempotency-Key': 'assigned-script-create' })
+    const createdScript = await createScript()
+    expect(createdScript.status).toBe(201)
+    const { id: assignedScript } = v.object({ id: v.string() }).parse(await createdScript.json())
+    expect(await (await createScript()).json()).toMatchObject({ id: assignedScript })
+    const scriptPath = scriptsPath + '/' + assignedScript
+    const createdTag = createdScript.headers.get('etag') ?? expect.unreachable('Expected the script revision')
+    const addScriptVersion = () => writeScript(scriptPath + '/versions', { source: 'export default () => 2' }, { 'If-Match': createdTag })
+    const appended = await addScriptVersion()
+    expect(appended.status).toBe(201)
+    expect(await appended.json()).toMatchObject({ latestVersion: 2, activeVersion: null })
+    expect((await addScriptVersion()).status).toBe(409)
+    const activated = await writeScript(scriptPath + '/activation', { version: 1 },
+      { 'If-Match': appended.headers.get('etag') ?? expect.unreachable('Expected the appended revision') })
+    expect(activated.status).toBe(200)
+    expect(await activated.json()).toMatchObject({ activeVersion: 1, latestVersion: 2 })
+    expect(await (await get(scriptPath + '/versions')).json()).toMatchObject({ items: [{ version: 2 }, { version: 1 }] })
+    expect((await get(scriptPath, sharedCookie)).status).toBe(403)
+    expect((await get(scriptPath, cookie, application(missingTarget))).status).toBe(503)
+    const scriptAudit = (pool: DatabasePool) => pool.query('SELECT action, data FROM core.audit_log WHERE tenant_id = $1 AND subject_id = $2 ORDER BY action',
+      [tenant, assignedScript])
+    expect(await scriptAudit(source)).toEqual([
+      { action: 'tenant.script_activated', data: { kind: 'function', version: 1 } },
+      { action: 'tenant.script_created', data: { kind: 'function', version: 1 } },
+      { action: 'tenant.script_version_created', data: { kind: 'function', version: 2 } },
+    ])
+    expect(await scriptAudit(target)).toEqual([])
+    expect(await source.query('SELECT id FROM core.tenant_scripts WHERE tenant_id = $1 AND id = $2', [tenant, assignedScript])).toEqual([])
+    expect(await target.query('SELECT version FROM core.tenant_script_versions WHERE tenant_id = $1 AND script_id = $2 ORDER BY version',
+      [tenant, assignedScript])).toEqual([{ version: 1 }, { version: 2 }])
 
     const managedContext = await get(detailPath + '/edit-context?scriptStatus=1')
     expect(managedContext.status).toBe(200)

@@ -31,12 +31,12 @@ export function createTenantScriptActivationRoute({ read, mutate }: TenantManage
       if (checked.code === 'sandbox_unavailable') throw new WfError('plugin.unavailable', 'The script runtime is unavailable')
       throw new WfError('validation.tenant_script_source', 'The script must provide a valid default function')
     }
-    const saved = await mutate(async (tx, { tenantId, actor }) => {
+    const saved = await mutate(async (tx, { tenantId, actor }, _allowed, authority) => {
       const current = await loadScript(tx, tenantId, id)
       checkRevision(request, current.etag)
       await tx.query(`UPDATE core.tenant_scripts SET status = 'active', active_version = $3, updated_at = clock_timestamp()
         WHERE tenant_id = $1 AND id = $2`, [tenantId, id, version])
-      await appendAudit(tx, {
+      await appendAudit(authority, {
         tenantId, actor: { type: actor.kind, id: actor.id }, action: 'tenant.script_activated',
         subject: { type: 'tenant_script', id }, data: { kind: current.body.kind, version },
       })

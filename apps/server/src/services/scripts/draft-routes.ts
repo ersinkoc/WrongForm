@@ -1,4 +1,5 @@
 import { newId, WfError } from '@wrongform/kernel'
+import type { TenantContentRouter } from '@wrongform/kernel'
 import {
   addScriptVersionSchema, createScriptSchema, scriptDetail, scriptId, scriptPage, scriptSummary, scriptVersion,
   scriptVersionsPage, versionNumber,
@@ -31,8 +32,8 @@ function versionedHeaders(etag: string, location?: string) {
   return { ...noStore, ETag: etag, ...(location && { Location: location }) }
 }
 
-export function createTenantScriptRoutes(kernel: TenantManagementKernel): readonly HttpRoute[] {
-  const management = tenantManagement(kernel, 'tenant:manage', 'session')
+export function createTenantScriptRoutes(kernel: TenantManagementKernel, content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
+  const management = tenantManagement(kernel, 'tenant:manage', 'session', content)
   const { read, mutate } = management
   return [createTenantScriptPreviewRoute(read), createTenantScriptActivationRoute(management), {
     path, method: 'get', operationId: 'listTenantScripts', summary: 'List organization scripts',
@@ -51,7 +52,7 @@ export function createTenantScriptRoutes(kernel: TenantManagementKernel): readon
     authentication: 'required', parameters: [idempotencyKey], body: createScriptSchema, maxBodyBytes,
     responses: { 201: summaryResponse },
   }, async ({ request }, { kind, name, source }) => {
-    const body = await mutate((tx, scope) => replayCreation(
+    const body = await mutate((tx, scope, _allowed, authority) => replayCreation(
       tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'tenant_script.create' },
       request.headers.get('idempotency-key'), [kind, name, source], scriptSummary, async () => {
         const id = newId('tsc')
@@ -60,7 +61,7 @@ export function createTenantScriptRoutes(kernel: TenantManagementKernel): readon
           ON CONFLICT (tenant_id, kind, name) DO NOTHING RETURNING id
         `, [id, scope.tenantId, kind, name, scope.actor.id])
         if (!created) throw new WfError('conflict.tenant_script_name', 'That name is already in use for this type of script')
-        await insertScriptVersion(tx, scope, id, kind, 1, source)
+        await insertScriptVersion(tx, scope, id, kind, 1, source, authority)
         return (await loadScript(tx, scope.tenantId, id)).body
       },
     ))
@@ -111,7 +112,7 @@ export function createTenantScriptRoutes(kernel: TenantManagementKernel): readon
     responses: { 200: summaryResponse, 201: summaryResponse },
   }, async ({ request, params }, { source }) => {
     const id = scriptId.parse(params.id)
-    const result = await mutate(async (tx, scope) => {
+    const result = await mutate(async (tx, scope, _allowed, authority) => {
       const { tenantId } = scope
       const current = await loadScript(tx, tenantId, id)
       checkRevision(request, current.etag)
@@ -120,7 +121,7 @@ export function createTenantScriptRoutes(kernel: TenantManagementKernel): readon
       if (latest.source === source) return { ...current, status: 200 }
       const version = latest.version + 1
       if (!versionNumber.safeParse(String(version)).success) throw new WfError('conflict.tenant_script_versions', 'The organization script reached its version limit')
-      await insertScriptVersion(tx, scope, id, current.body.kind, version, source)
+      await insertScriptVersion(tx, scope, id, current.body.kind, version, source, authority)
       await tx.query(`UPDATE core.tenant_scripts SET updated_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2`, [tenantId, id])
       return { ...(await loadScript(tx, tenantId, id)), status: 201 }
     })

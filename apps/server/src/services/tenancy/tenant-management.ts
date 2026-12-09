@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { can, WfError } from '@wrongform/kernel'
-import type { EventOrigin, OutboxTransaction, Permission, PermissionSet, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { EventOrigin, OutboxTransaction, Permission, PermissionSet, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 
 export type TenantManagementKernel = Pick<WrongformKernel, 'requests' | 'events'>
 export interface ManagementScope extends EventOrigin {
@@ -8,6 +8,8 @@ export interface ManagementScope extends EventOrigin {
   readonly actor: { readonly kind: 'user' | 'apiKey'; readonly id: string }
   readonly permissions: PermissionSet
 }
+type ManagementOperation<Result> = (tx: OutboxTransaction, scope: ManagementScope, allowed: ReadonlySet<string>,
+  authority: SqlExecutor) => Promise<Result>
 const permissionRow = v.strictObject({ permissions: v.array(v.string()), scopes: v.array(v.string()).exactOptional() })
 
 export async function requireActiveTenant(sql: SqlExecutor, tenantId: string, write: boolean) {
@@ -49,7 +51,8 @@ export function checkDelegation(allowed: ReadonlySet<string>, permissions: reado
   }
 }
 
-export function tenantManagement(kernel: TenantManagementKernel, permission: Permission, credential?: 'session') {
+export function tenantManagement(kernel: TenantManagementKernel, permission: Permission, credential?: 'session',
+  content?: Pick<TenantContentRouter, 'read' | 'write'>) {
   const outbox = kernel.events.outbox
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Tenant management requires a transactional outbox')
 
@@ -62,21 +65,21 @@ export function tenantManagement(kernel: TenantManagementKernel, permission: Per
     return { tenantId, actor: { kind: actor.kind, id: actor.id }, permissions, requestId, now }
   }
 
+  const operation = <Result>(write: boolean, run: ManagementOperation<Result>) => {
+    const scope = requestScope()
+    return outbox.transaction(scope, async authority => {
+      await requireActiveTenant(authority, scope.tenantId, write)
+      const allowed = await currentPermissions(authority, scope, permission)
+      const route = write ? content?.write : content?.read
+      return route
+        ? route(scope.tenantId, authority, tx => run(tx === authority ? authority : outbox.bind(tx, scope), scope, allowed, authority))
+        : run(authority, scope, allowed, authority)
+    })
+  }
+
   return {
-    read<Result>(run: (tx: OutboxTransaction, scope: ManagementScope, allowed: ReadonlySet<string>) => Promise<Result>) {
-      const scope = requestScope()
-      return outbox.transaction(scope, async tx => {
-        await requireActiveTenant(tx, scope.tenantId, false)
-        return run(tx, scope, await currentPermissions(tx, scope, permission))
-      })
-    },
-    mutate<Result>(run: (tx: OutboxTransaction, scope: ManagementScope, allowed: ReadonlySet<string>) => Promise<Result>) {
-      const scope = requestScope()
-      return outbox.transaction(scope, async tx => {
-        await requireActiveTenant(tx, scope.tenantId, true)
-        return run(tx, scope, await currentPermissions(tx, scope, permission))
-      })
-    },
+    read: <Result>(run: ManagementOperation<Result>) => operation(false, run),
+    mutate: <Result>(run: ManagementOperation<Result>) => operation(true, run),
   }
 }
 

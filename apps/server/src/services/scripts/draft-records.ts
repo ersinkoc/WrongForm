@@ -42,12 +42,12 @@ export async function loadScriptVersion(tx: SqlExecutor, tenantId: string, id: s
 }
 
 export async function insertScriptVersion(tx: SqlExecutor, { tenantId, actor }: ManagementScope, id: string,
-  kind: v.infer<typeof scriptSummary>['kind'], version: number, source: string) {
+  kind: v.infer<typeof scriptSummary>['kind'], version: number, source: string, authority = tx) {
   await tx.query(`
     INSERT INTO core.tenant_script_versions (tenant_id, script_id, version, source, source_hash, created_by)
     VALUES ($1,$2,$3,$4,$5,$6)
   `, [tenantId, id, version, source, createHash('sha256').update(source).digest('hex'), actor.id])
-  await appendAudit(tx, {
+  await appendAudit(authority, {
     tenantId, actor: { type: actor.kind, id: actor.id }, action: version === 1 ? 'tenant.script_created' : 'tenant.script_version_created',
     subject: { type: 'tenant_script', id }, data: { kind, version },
   })
