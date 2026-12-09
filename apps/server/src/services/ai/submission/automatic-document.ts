@@ -8,6 +8,8 @@ import { readSubmissionEditScope } from '../../submissions/edit-scope.js'
 import { createSubmissionValueValidation } from '../../submissions/submission-validation.js'
 import { submissionMetadataRow, submissionRevisionSchema, writeSubmissionChanges } from '../../submissions/metadata.js'
 import { pinnedSubmissionPlugins } from '../../submissions/submission-engine.js'
+import { withTenantJobPlacement } from '../../tenancy/job-placement.js'
+import type { TenantJobAssignment } from '../../tenancy/job-placement.js'
 import type { createTenantAi } from '../tenant-ai.js'
 import { prepareDocumentSuggestion } from './apply-document-suggestion.js'
 import { completedAnalysisAttempt, startAutomaticAnalysisWorker } from './automatic-worker.js'
@@ -122,11 +124,12 @@ const skipped = new Set([
   'validation.ai_model_local_required', 'ai.provider_unavailable',
 ])
 
-export function createSubmissionDocumentAnalysisJob({ database, kernel, gateway, storage }: {
+export function createSubmissionDocumentAnalysisJob({ database, kernel, gateway, storage, assignment }: {
   readonly database: Pick<DatabasePools, 'withTenant'>
   readonly kernel: Kernel
   readonly gateway: Gateway
   readonly storage: UploadStorageSelection | undefined
+  readonly assignment?: TenantJobAssignment
 }) {
   const outbox = kernel.events.outbox
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Automatic document analysis requires a transactional outbox')
@@ -138,32 +141,37 @@ export function createSubmissionDocumentAnalysisJob({ database, kernel, gateway,
     const id = insightId(job)
     const requestId = newId('req')
     signal.throwIfAborted()
-    const load = async (tx: SqlExecutor, lock = false) => {
+    const load = async (tx: SqlExecutor, authority: SqlExecutor, lock = false) => {
       const current = await currentPublication(tx, job, lock)
       if (!current) return
+      if (tx !== authority) {
+        const [workspace] = await authority.query(`SELECT id FROM core.workspaces
+          WHERE tenant_id = $1 AND id = $2 AND archived_at IS NULL FOR SHARE`, [tenantId, current.workspaceId])
+        if (!workspace) return
+      }
       if (job.contentRevision ? current.contentRevision !== job.contentRevision : current.revision !== job.revision) return
       const [completed] = await tx.query('SELECT id FROM core.submission_insights WHERE tenant_id = $1 AND id = $2', [tenantId, id])
       if (completed) return
       const plans = current.schema.settings.ai?.extract?.filter(plan => plan.name === name)
       const plan = plans?.length === 1 ? plans[0] : undefined
       if (!plan?.autoRun) return
-      const enabled = await pinnedSubmissionPlugins(tx, { link: { tenantId }, form: { pluginLock: current.pluginLock } }, kernel)
+      const enabled = await pinnedSubmissionPlugins(authority, { link: { tenantId }, form: { pluginLock: current.pluginLock } }, kernel)
       const source = await readSubmissionDocumentSource(tx, current, plan.sourceFileKey, fileId, lock)
       return { schema: current.schema, enabled, source, sourceFileKey: plan.sourceFileKey, contentRevision: current.contentRevision,
         autoApply: plan.autoApply, formId: current.formId, metadata: current.metadata }
     }
     try {
-      const ready = await database.withTenant(tenantId, async tx => {
-        const initial = await load(tx)
+      const ready = await withTenantJobPlacement(database, assignment, tenantId, async (tx, authority) => {
+        const initial = await load(tx, authority)
         if (!initial) return
-        const rasterizer = initial.source.mime === 'application/pdf' ? await resolveDocumentProvider(tx, kernel, tenantId) : undefined
+        const rasterizer = initial.source.mime === 'application/pdf' ? await resolveDocumentProvider(authority, kernel, tenantId) : undefined
         return { ...initial, rasterize: rasterizer?.rasterize }
       })
       if (!ready) return
       const initialSource = ready.source
       async function requireSource() {
         signal.throwIfAborted()
-        const current = await database.withTenant(tenantId, tx => load(tx))
+        const current = await withTenantJobPlacement(database, assignment, tenantId, (tx, authority) => load(tx, authority))
         if (!current || !sameSource(initialSource, current.source)) throw changed()
       }
       const guarded: Gateway = {
@@ -184,19 +192,20 @@ export function createSubmissionDocumentAnalysisJob({ database, kernel, gateway,
         { tenantId, requestId }, { name, locale, pages, signal, schema: ready.schema, enabled: ready.enabled, sourceFileKey: ready.sourceFileKey }))
       const application = ready.autoApply ? await kernel.requests.run(origin, async () => {
         await requireSource()
-        const scope = await database.withTenant(tenantId, tx => readSubmissionEditScope(tx, tenantId, ready.formId, submissionId, kernel))
-        return prepareDocumentSuggestion(validate, scope, result.data.values, origin.actor, signal)
+        const scope = await withTenantJobPlacement(database, assignment, tenantId, (tx, authority) =>
+          readSubmissionEditScope(tx, tenantId, ready.formId, submissionId, kernel, { authority }))
+        if (scope) return prepareDocumentSuggestion(validate, scope, result.data.values, origin.actor, signal)
       }) : undefined
       signal.throwIfAborted()
-      await database.withTenant(tenantId, async tx => {
-        const current = await load(tx, true)
+      await withTenantJobPlacement(database, assignment, tenantId, async (tx, authority) => {
+        const current = await load(tx, authority, true)
         if (!current || !sameSource(initialSource, current.source)) return
-        const receipt = await completedAnalysisAttempt(tx, tenantId, requestId, 'submission.extract')
+        const receipt = await completedAnalysisAttempt(authority, tenantId, requestId, 'submission.extract')
         signal.throwIfAborted()
         let contentRevision = current.contentRevision
         let appliedAt: Date | null = null
         if (application && current.autoApply) {
-          const latest = await readSubmissionEditScope(tx, tenantId, current.formId, submissionId, kernel)
+          const latest = await readSubmissionEditScope(tx, tenantId, current.formId, submissionId, kernel, { authority })
           if (latest.stamp === application.stamp) {
             signal.throwIfAborted()
             await writeSubmissionChanges(outbox.bind(tx, origin), { tenantId, actor: { kind: 'system', id: null } },

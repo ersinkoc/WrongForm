@@ -261,6 +261,7 @@ const readinessTenant = 'tnt_00000000000000000000000000'
 const assignedConsumerIds: readonly string[] = [
   'audit.audit-core-events', 'core.queue-workflow-advance', 'core.queue-workflow-step', 'core.queue-workflow-timer',
   'core.workflow-created', 'core.workflow-status', 'core.queue-team-notifications', 'core.send-team-notification',
+  'core.queue-submission-document-analysis', 'core.queue-clean-submission-document-analysis',
   'core.send-submission-receipt', 'core.send-submission-receipt-pdf', 'core.scan-file',
   'core.plan-webhook-deliveries', 'core.plan-webhook-owner-notices', 'core.send-webhook-owner-notice', 'core.request-document',
   'core.request-document-batch', 'core.request-export', 'core.deliver-workflow-webhook', 'core.notify-export-ready',
@@ -528,6 +529,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
               workers.push(await startSubmissionTextAnalysisWorker(targetQueue, createSubmissionTextAnalysisJob({
                 database: target, kernel, gateway: tenantAi, ...(storage && { storage }), assignment: placement,
               }), () => hookLogger.error({}, 'Assigned submission text analysis worker operation failed')))
+              workers.push(await startSubmissionDocumentAnalysisWorker(targetQueue, createSubmissionDocumentAnalysisJob({
+                database: target, kernel, gateway: tenantAi, storage, assignment: placement,
+              }), () => hookLogger.error({}, 'Assigned submission document analysis worker operation failed')))
               const processor = new EventProcessor(targetOutbox, consumers, undefined, database, targetQueue)
               workers.push(await startEventWorker({ consumers, queue: targetQueue, subscribe: targetSubscribe,
                 dispatcher: new OutboxDispatcher(target, consumers, targetQueue, local, placement),

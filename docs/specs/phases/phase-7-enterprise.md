@@ -2572,6 +2572,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış yanıtın işi kendi kuyruğunda oluşur. Güncel kapsam, eklentiler ve model iş kaydı birincilde doğrulanır. Saklanan özet, sınıflandırma ve etkin etiket aynı hedefe yazılır. Ataması değişen iş sonucu yayımlayamaz.
 - 5 PostgreSQL sınaması ve genel doğrulamada 2.900 test geçti.
 
+### P7-T13dd — Atanmış eklerden otomatik belge önerisi üret
+- [x] Durum
+- Bağımlılık: P7-T13an, P7-T13bx, P7-T13db, P5-T10s
+- Referans: §2.7, `07 §4.8`, ADR 0718, ADR 0722 ve ADR 1081
+- Dosyalar: otomatik belge analizi işçisi, yapılandırılmış sunucu ve PostgreSQL sınamaları
+- Kabul kriterleri: Atanmış hedefin yeni yanıt ve temiz dosya olayları aynı ek için tek iş üretir. Yanıt, kaynak ve öneri hedefte kalır. Çalışma alanı, sağlayıcı ve makbuz birincilden çözülür. Atama veya kaynak değişirse sonuç yazılmaz. Otomatik uygulama yalnız izinli boş alanı aynı işlemde günceller.
+- 4 PostgreSQL sınaması ve genel doğrulamada 2.900 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12
