@@ -604,14 +604,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
             expect(saved?.values).toMatchObject({ notes: 'Updated instructions', contact: 'verified@example.test' })
             expect(await editor.locator('html').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(390)
             const correctionToken = createOpaqueToken()
+            const correctionNonce = createOpaqueToken()
+            const authorization = correctionToken + '.' + correctionNonce
             const correctionId = newId('cor')
             await pool.query(`UPDATE core.submissions SET respondent_email = 'verified@example.test', verified_email_hash = $3
               WHERE tenant_id = $1 AND id = $2`, [tenantId, editId, 'a'.repeat(64)])
             await pool.query(`INSERT INTO core.submission_correction_requests
-              (id, tenant_id, submission_id, note, field_keys, token_digest, created_at, expires_at)
-              VALUES ($1,$2,$3,'Teslimat notunu güncelleyin.',ARRAY['notes'],$4,now(),now() + interval '7 days')`,
-            [correctionId, tenantId, editId, digestOpaqueToken(correctionToken)])
+              (id, tenant_id, submission_id, note, field_keys, token_digest, created_at, expires_at,
+                authorization_nonce, authorization_digest, authorization_expires_at)
+              VALUES ($1,$2,$3,'Teslimat notunu güncelleyin.',ARRAY['notes'],$4,now(),now() + interval '7 days',
+                $5,$6,now() + interval '10 minutes')`,
+            [correctionId, tenantId, editId, digestOpaqueToken(correctionToken), correctionNonce, digestOpaqueToken(authorization)])
             await editor.goto(origin + '/e/' + correctionToken)
+            await browserExpect(editor.getByRole('button', { name: 'Yeni bağlantı gönder' })).toBeVisible()
+            await editor.goto(origin + '/e/' + authorization)
+            await editor.getByRole('button', { name: 'Düzenleyiciyi aç' }).click()
             await browserExpect(editor.getByText('Teslimat notunu güncelleyin.', { exact: true })).toBeVisible()
             await browserExpect(editor.getByRole('textbox', { name: 'Request' })).not.toBeEditable()
             await browserExpect(editor.getByRole('textbox', { name: 'Skipped answer' })).toHaveCount(0)
