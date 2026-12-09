@@ -1,0 +1,85 @@
+import type { AccountProfile } from '@wrongform/sdk'
+import { WrongformApiError } from '@wrongform/sdk'
+import { expect, test, vi } from 'vitest'
+import { fetchAdmin, watchAdminSession } from './admin-session.js'
+
+const profile: AccountProfile = {
+  user: { id: 'editor', name: 'Editor', email: 'editor@example.test', locale: 'en', isPlatformAdmin: false },
+  activeTenantId: null, memberships: [], permissions: { tenant: [], workspaces: {} },
+}
+
+test('hides a cached document until its management session is verified', async () => {
+  const host = document.createElement('main')
+  let resolveProbe!: (value: AccountProfile) => void
+  const probe = new Promise<AccountProfile>(resolve => { resolveProbe = resolve })
+  const verify = vi.fn(() => probe)
+  const refresh = vi.fn()
+  const close = watchAdminSession(host, profile, verify, refresh)
+  try {
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+    expect(host.hidden).toBe(true)
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    expect(host.hidden).toBe(true)
+    resolveProbe(profile)
+    await expect.poll(() => host.hidden).toBe(false)
+    expect(verify).toHaveBeenCalledOnce()
+    expect(refresh).not.toHaveBeenCalled()
+  } finally { close() }
+})
+
+test.each([
+  async () => { throw new WrongformApiError(401, 'auth.unauthenticated') },
+  async () => { throw new TypeError('Network unavailable') },
+  async () => ({ ...profile, activeTenantId: 'tnt_11111111111111111111111111' }),
+])('refreshes an unverified or changed history session with the old document hidden', async verify => {
+  const host = document.createElement('main')
+  const refresh = vi.fn(() => { expect(host.hidden).toBe(true) })
+  const close = watchAdminSession(host, profile, verify, refresh)
+  try {
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    await expect.poll(() => refresh.mock.calls.length).toBe(1)
+    expect(host.hidden).toBe(true)
+  } finally { close() }
+})
+
+test('refreshes a revoked session when the tab becomes visible', async () => {
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  const host = document.createElement('main')
+  const refresh = vi.fn()
+  const verify = vi.fn().mockRejectedValueOnce(new TypeError('Network unavailable'))
+    .mockRejectedValueOnce(new WrongformApiError(401, 'auth.unauthenticated'))
+  const close = watchAdminSession(host, profile, verify, refresh)
+  try {
+    document.dispatchEvent(new Event('visibilitychange'))
+    await expect.poll(() => verify.mock.calls.length).toBe(1)
+    expect(host.hidden).toBe(false)
+    expect(refresh).not.toHaveBeenCalled()
+    document.dispatchEvent(new Event('visibilitychange'))
+    await expect.poll(() => refresh.mock.calls.length).toBe(1)
+    expect(host.hidden).toBe(true)
+  } finally { close(); visibility.mockRestore() }
+})
+
+test('sends a same-origin notification only after confirmed session termination', async () => {
+  const messages = vi.fn()
+  vi.stubGlobal('BroadcastChannel', class {
+    postMessage = messages
+    close() {}
+  })
+  try {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+    vi.stubGlobal('fetch', fetch)
+    fetch.mockResolvedValueOnce(new Response(null, { status: 503 }))
+    await fetchAdmin('/api/v1/auth/logout', { method: 'POST' })
+    expect(messages).not.toHaveBeenCalled()
+    fetch.mockResolvedValue(new Response(null, { status: 204 }))
+    await fetchAdmin('/api/v1/me/sessions/session-id', { method: 'DELETE' })
+    await fetchAdmin('https://another.example.test/api/v1/auth/logout', { method: 'POST' })
+    expect(messages).not.toHaveBeenCalled()
+    await fetchAdmin('/api/v1/auth/logout', { method: 'POST' })
+    await fetchAdmin('/api/v1/me/sessions', { method: 'DELETE' })
+    await fetchAdmin('/api/v1/me/totp', { method: 'DELETE' })
+    expect(messages.mock.calls).toEqual([['ended'], ['ended'], ['ended']])
+  } finally { vi.unstubAllGlobals() }
+})

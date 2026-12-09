@@ -2,6 +2,7 @@ import { createWrongformClient, csrfFromCookie, WrongformApiError } from '@wrong
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { AccountProfile, WrongformClient } from '@wrongform/sdk'
 import type { ReactNode } from 'react'
+import { fetchAdmin } from './admin-session.js'
 import { useMessages } from './i18n.js'
 import type { Message } from './i18n.js'
 import styles from './app.module.css'
@@ -11,13 +12,13 @@ const ProfileContext = createContext<AccountProfile | null>(null)
 const readCsrf = () => csrfFromCookie(document.cookie)
 
 export function ApiProvider({ children }: { readonly children: ReactNode }) {
-  const [client] = useState(() => createWrongformClient({ csrfToken: readCsrf }))
+  const [client] = useState(() => createWrongformClient({ csrfToken: readCsrf, fetch: fetchAdmin }))
   return <ApiContext value={client}>{children}</ApiContext>
 }
 
 export function TenantScope({ profile, children }: { readonly profile: AccountProfile; readonly children: ReactNode }) {
   const tenantId = profile.activeTenantId
-  const client = useMemo(() => createWrongformClient({ csrfToken: readCsrf, ...(tenantId && { tenantId }) }), [tenantId])
+  const client = useMemo(() => createWrongformClient({ csrfToken: readCsrf, fetch: fetchAdmin, ...(tenantId && { tenantId }) }), [tenantId])
   return <ProfileContext value={profile}><ApiContext value={client}>{children}</ApiContext></ProfileContext>
 }
 

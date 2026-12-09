@@ -39,7 +39,8 @@ const browser = await chromium.launch()
 let step = 'open the administration page'
 try {
   const saved = phase === 'login' ? JSON.parse(readFileSync(totpFile, 'utf8')) : null
-  const page = await browser.newPage({ locale: 'en-US' })
+  const context = await browser.newContext({ locale: 'en-US' })
+  const page = await context.newPage()
   let editorPath
   page.setDefaultTimeout(15_000)
   await page.goto(new URL(platformPath, origin).href)
@@ -1057,13 +1058,24 @@ try {
     if (!editorPath) throw new Error('Missing fixture form editor')
     await page.goto(new URL(editorPath, origin).href)
     await expect(page.getByRole('main', { name: 'Form editor', exact: true })).toBeVisible()
+    step = 'open the same protected editor in a second tab'
+    const sibling = await context.newPage()
+    await sibling.goto(new URL(editorPath, origin).href)
+    await expect(sibling.getByRole('main', { name: 'Form editor', exact: true })).toBeVisible()
     const session = (await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_session')
     if (!session) throw new Error('Missing administrator session')
+    step = 'confirm sign-out in the first editor tab'
+    await page.bringToFront()
     await page.getByRole('button', { name: 'Sign out', exact: true }).click()
     await Promise.all([
       page.waitForURL(url => url.pathname === '/admin/login'),
       page.getByRole('alertdialog').getByRole('button', { name: 'Sign out', exact: true }).click(),
     ])
+    step = 'close the protected editor in the other tab'
+    await sibling.waitForURL(url => url.pathname === '/admin/login')
+    await expect(sibling.getByRole('main', { name: 'Form editor', exact: true })).toHaveCount(0)
+    await sibling.close()
+    step = 'verify the signed-out session is rejected'
     const stale = await fetch(new URL('/api/v1/me', origin), {
       headers: { Cookie: `${session.name}=${session.value}` }, signal: AbortSignal.timeout(3_000),
     })

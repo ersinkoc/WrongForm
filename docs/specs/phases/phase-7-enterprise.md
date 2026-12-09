@@ -3358,6 +3358,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Her rol ayrı etkinleştirilir. Etkin boş liste giden bağlantıları varsayılan olarak reddeder. Kurallar port ve hedef ister. Etkin renderer'a yalnız aynı sürümün işçisinin mevcut erişimi korunur. İzinli ve izinsiz bağlantılar yalıtılmış Kubernetes provasında ayrışır.
 - Doğrulama: Kind provasında API'nin veritabanına ve işçinin kendi sürümüne ait renderer'a erişimi çalıştı. API'nin renderer'a ve işçinin veritabanı ile diğer sürümün renderer'ına erişimi reddedildi. Helm paket ve şablon denetimleri, actionlint ve genel doğrulamanın kapsam koşusundaki 2.966 test geçti.
 
+### P7-T16bh — Yönetim oturumunu sekmeler ve tarayıcı geçmişi arasında doğrula
+- [x] Durum
+- Bağımlılık: P7-T16an, P7-T16ap
+- Referans: §2.2, `07 §4.1`, ADR 1138 ve ADR 1155
+- Dosyalar: yönetim istemcisi, oturum yaşam döngüsü, tarayıcı provası ve ASVS kanıtı
+- Kabul kriterleri: Başarılı çıkış diğer aynı kökenli sekmenin yönetim içeriğini kaldırır. Hatalı çıkış bunu tetiklemez. Geçmişten geri yüklenen belge güncel oturum ve kuruluş doğrulanana dek gizlenir. Yetki yoksa eski içerik gösterilmez. Arka planda zamanlanmış profil sorgusu ve kayıt silme eklenmez.
+- Doğrulama: Paketlenmiş platform yönetiminde ilk sekmeden çıkınca ikinci sekme odaklanmadan giriş ekranına döndü. Chromium testleri geri yükleme, profil hatası, kapsam değişimi ve başarısız çıkışı kapsadı. Genel doğrulamanın kapsam koşusundaki 2.972 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

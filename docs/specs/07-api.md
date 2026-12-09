@@ -267,6 +267,8 @@ Kuruluş seçimi `auth.tenant_sso_required` ile reddedilirse yönetim arayüzü 
 
 Kuruluş, platform, hesap, kuruluş seçimi ve tam ekran düzenleyici sayfalarında görünür çıkış düğmesi bulunur. Tam ekran düzenleyici sayfası oturumu kapatmadan önce kullanıcıdan onay alır. Başarılı istekten sonra giriş ekranı açılır. Başarısız istek düzenleyiciyi açık bırakır. Bkz. [ADR 1138](../adr/1138-sign-out-from-management-editors.md).
 
+Yönetim istemcisi başarılı oturum kapatma yanıtını aynı kökenin diğer sekmelerine kimlik verisi taşımadan bildirir. Sekme yeniden görünür olduğunda profil doğrulanır. Geçmişten geri yüklenen belge, doğrulama bitene dek yönetim içeriğini gizler. Oturum veya kapsam değiştiğinde yönetim kabuğu yeniden kurulur. [ADR 1155](../adr/1155-revalidate-restored-admin-sessions.md)
+
 Kuruluş yönetim oturumu `GET /api/v1/tenant/sso-policy` ile `{ required, hasVerifiedDomain, hasProvider }` ve ETag alır. `PUT` güncel `If-Match` ile `{ required }` kaydeder. Etkinleştirme doğrulanmış alan ve kullanılabilir hazır OIDC/SAML sağlayıcısı ister. Kurala girecek yerel oturum önce kuruluş sağlayıcısıyla giriş yapmalıdır. Bkz. [ADR 0887](../adr/0887-tenant-sso-policy-settings.md).
 
 Genel ayarlardaki İş hesabı politikası kartı, doğrulanmış alan ve hazır sağlayıcı eksiklerini gösterir. Kurala girecek yerel yöneticiye aynı kuruluş ve ayar ekranına dönen iş hesabı bağlantısı sunar. Bkz. [ADR 0889](../adr/0889-tenant-sso-policy-ui.md).

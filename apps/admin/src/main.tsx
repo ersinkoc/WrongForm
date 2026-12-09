@@ -2,12 +2,13 @@ import { I18nProvider } from '@oxog/i18n-react'
 import { WrongformApiError } from '@wrongform/sdk'
 import type { AccountProfile } from '@wrongform/sdk'
 import { BuildingIcon, Button, CheckIcon, FileIcon, FolderIcon, GridIcon, LayersIcon, MailIcon, NumberIcon, PulseIcon, setStyleNonce, ShieldIcon, ToggleIcon, UsersIcon } from '@wrongform/ui'
-import { lazy, StrictMode, Suspense, useEffect, useState } from 'react'
+import { lazy, StrictMode, Suspense, useEffect, useEffectEvent, useState } from 'react'
 import type { ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@wrongform/ui/tokens.css'
 import '@wrongform/ui/styles.css'
 import './tailwind.css'
+import { watchAdminSession } from './admin-session.js'
 import { ApiProvider, hasPermission, RequestError, TenantScope, useApi, useResource } from './api.js'
 import { AppShell, FullscreenFrame, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
@@ -153,6 +154,11 @@ function Admin() {
   const client = useApi()
   const [session, retry] = useResource(client.profile)
   const profile = session.kind === 'ready' ? session.value : null
+  const refreshSession = useEffectEvent(retry)
+  useEffect(() => {
+    const root = document.getElementById('root')
+    if (root && profile) return watchAdminSession(root, profile, client.profile, () => refreshSession())
+  }, [client, profile])
   const accountLocale = profile?.user.locale
   useEffect(() => {
     if (accountLocale && !storedLanguage()) setLocale(languageOf(accountLocale))
