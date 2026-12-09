@@ -715,7 +715,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...(secrets ? [...createPrivacyRequestRoutes(kernel, masterKey, secrets), ...createPrivacyErasureRoutes(kernel, masterKey, secrets),
             ...createPrivacyDownloadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl,
               ...(options.tenantContent && { content: options.tenantContent }) })] : []),
-          createSubmissionBulkRoute(kernel), createSubmissionAssigneesRoute(kernel, options.tenantContent), ...createInboxActionRoutes(kernel),
+          createSubmissionBulkRoute(kernel, options.tenantContent), createSubmissionAssigneesRoute(kernel, options.tenantContent), ...createInboxActionRoutes(kernel),
           ...createSavedViewRoutes(kernel, options.tenantContent), ...createFormLinkRoutes(kernel, config.publicUrl,
             platformNotify && { notify: platformNotify, ready: platformNotificationsAvailable }, options.tenantContent),
           ...createBuilderAiRoutes(kernel, tenantAi), createAskAggregateRoute(kernel, tenantAi, database), ...createFormCommentRoutes(kernel, options.tenantContent), ...createDraftRoutes(kernel, options.tenantContent),

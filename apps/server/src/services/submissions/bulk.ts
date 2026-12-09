@@ -1,12 +1,12 @@
 import { v } from '@oxog/vld'
 import { conditionSchema, submissionAssigneeIdSchema, submissionBulkResultSchema as result, submissionTagsSchema } from '@wrongform/builder-core/query'
 import { WfError } from '@wrongform/kernel'
-import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { submissionBatchLimit as batchLimit, submissionIdsSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
-import { withFormScope } from '../forms/form-access.js'
+import { requireFormWorkspace, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 import { submissionMetadataColumns, submissionMetadataRow, validateSubmissionAssignee, validateSubmissionStatus, writeSubmissionChanges } from './metadata.js'
@@ -32,7 +32,7 @@ function invalid(message: string): never {
   throw new WfError('validation.submission_bulk', message)
 }
 
-async function changeFor(tx: SqlExecutor, scope: FormScope, workspaceId: string, input: Input,
+async function changeFor(authority: SqlExecutor, scope: FormScope, workspaceId: string, input: Input,
   statuses: readonly { readonly key: string }[]): Promise<(item: Metadata) => MetadataChange | undefined> {
   switch (input.action) {
     case 'setStatus': {
@@ -42,7 +42,7 @@ async function changeFor(tx: SqlExecutor, scope: FormScope, workspaceId: string,
     }
     case 'assign': {
       const { assigneeId } = assignment.parse(input.params)
-      await validateSubmissionAssignee(tx, scope.tenantId, workspaceId, assigneeId, 'validation.submission_bulk')
+      await validateSubmissionAssignee(authority, scope.tenantId, workspaceId, assigneeId, 'validation.submission_bulk')
       return item => item.assigneeId === assigneeId ? undefined : { type: 'assigned', data: { assigneeId } }
     }
     case 'addTags':
@@ -76,18 +76,19 @@ async function lockSelection(tx: SqlExecutor, scope: FormScope, input: Input,
   return rows.map(item => submissionMetadataRow.parse(item))
 }
 
-export function createSubmissionBulkRoute(kernel: BulkKernel): HttpRoute {
-  const withScope = withFormScope(kernel)
+export function createSubmissionBulkRoute(kernel: BulkKernel, content?: Pick<TenantContentRouter, 'write'>): HttpRoute {
+  const withScope = withFormScope(kernel, content)
   return jsonBodyRoute({
     path: '/api/v1/submissions/bulk', method: 'post', operationId: 'updateSubmissionsInBulk', summary: 'Update response metadata',
     authentication: 'required', body: bulk, maxBodyBytes: 32_768,
     responses: { 200: { description: 'Matched and changed response counts', schema: result } },
   }, async (_request, input) => {
-    const changed = await withScope(async (tx, scope) => {
+    const changed = await withScope(async (tx, scope, authority) => {
       await setSubmissionQueryTimeout(tx)
       const form = await loadForm(tx, scope, input.formId, 'submissions:edit')
-      const { catalog, statuses } = await currentSubmissionQueryCatalog(tx, kernel, scope.tenantId, form.id, form.currentVersionId)
-      const change = await changeFor(tx, scope, form.workspaceId, input, statuses)
+      if (tx !== authority) await requireFormWorkspace(authority, scope, 'submissions:edit', form.workspaceId, true)
+      const { catalog, statuses } = await currentSubmissionQueryCatalog(tx, kernel, scope.tenantId, form.id, form.currentVersionId, authority)
+      const change = await changeFor(authority, scope, form.workspaceId, input, statuses)
       const matching = await lockSelection(tx, scope, input, catalog)
       let updated = 0
       for (const row of matching) {

@@ -786,6 +786,8 @@ Kuruluşun Bildirimler sayfası platform ve kuruluş SMTP seçeneklerini göster
 
 Toplu işlem `formId`, `ids` veya `filter`, `action` ve `params` taşır. Durum, atama ve etiket güncellemeleri en çok 200 eşleşen yanıta tek işlemde uygulanır. Sonuç `matched` ve `updated` sayılarını döner. Bkz. [ADR 0377](../adr/0377-submission-bulk-metadata.md).
 
+Atanmış formda toplu durum, etiket ve atama işlemi aynı hedefteki yanıtları kilitler ve günceller. Üye, çalışma alanı, atama ve etkin alan eklentileri birincilden çözülür. Yanıt geçmişi ve olaylar hedefte kaydedilir. Bkz. [ADR 1076](../adr/1076-update-assigned-responses-in-bulk.md).
+
 Atanabilir üyeler uç noktası, formun çalışma alanında yanıt okuyabilen etkin üyelerin `id` ve `name` alanlarını listeler. İsteğe bağlı `q` ada göre arar, `limit` ve `cursor` sayfalar. Liste ile atama aynı uygunluk koşulunu kullanır. Bkz. [ADR 0382](../adr/0382-inbox-assignee-picker.md).
 
 Eklenti eylem kataloğu `pluginId`, `name`, yerelleştirilmiş `label`, `icon`, `scope` ve varsa `paramsSchema` döndürür. Arayüz kapsamı uygun eylemleri seçim çubuğunda ve ayrıntı çekmecesinde sunar. Çalıştırma sonucu isteğe bağlı yerelleştirilmiş `message` taşır. Bkz. [ADR 0384](../adr/0384-inbox-plugin-action-controls.md).

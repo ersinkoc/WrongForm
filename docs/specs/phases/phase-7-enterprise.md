@@ -2516,6 +2516,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış tamamlanma olayı güncel hesap, izin ve kanal birincilden doğrulanınca gönderilir. Bağlantı gelen kutusuna açılır. Olay tekrarı, erişim iptali ve süresi dolan dosya ikinci e-posta üretmez.
 - Paylaşılan ve atanmış PostgreSQL sınamaları geçti. Çift teslim tek e-posta bıraktı. Genel doğrulamada 2.900 test geçti.
 
+### P7-T13cy — Atanmış yanıtlarda toplu üstveri işlemlerini uygula
+- [x] Durum
+- Bağımlılık: P7-T13at, P7-T13ay, P3-T08d2
+- Referans: §2.7, `07 §4.6`, ADR 0377 ve ADR 1076
+- Dosyalar: yanıt toplu işlemleri ve PostgreSQL sınamaları
+- Kabul kriterleri: Kimlik veya filtre aynı hedefteki yanıtları seçer. Durum, etiket ve atama değişikliği geçmişle birlikte kaydedilir. Yetkiler ve atanabilir üyeler birincilde doğrulanır. Geçersiz seçim hiçbir yanıtı değiştirmez. Tekrar ikinci olay bırakmaz.
+- İki PostgreSQL sınaması ve genel doğrulamada 2.900 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12
