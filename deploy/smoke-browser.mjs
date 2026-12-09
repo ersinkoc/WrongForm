@@ -40,6 +40,7 @@ let step = 'open the administration page'
 try {
   const saved = phase === 'login' ? JSON.parse(readFileSync(totpFile, 'utf8')) : null
   const page = await browser.newPage({ locale: 'en-US' })
+  let editorPath
   page.setDefaultTimeout(15_000)
   await page.goto(new URL(platformPath, origin).href)
 
@@ -174,6 +175,7 @@ try {
     await page.getByRole('link', { name: 'Manage organizations', exact: true }).click()
   }
   await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
   await expect(page).toHaveTitle('Platform tenants | WrongForm')
   step = 'verify session rotation after the authenticator'
   const verifiedCookies = await readSignInCookies(page.context())
@@ -194,6 +196,7 @@ try {
   step = 'read the enrolled authenticator status'
   await page.getByRole('link', { name: 'Account security', exact: true }).click()
   await page.getByText('Your authenticator is active.', { exact: true }).waitFor()
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
   await expect(page).toHaveTitle('Account security | WrongForm')
   await expect(page.getByRole('button', { name: 'Set up an authenticator', exact: true })).toHaveCount(0)
   if (mode === '--browser-passkey' && saved) {
@@ -247,6 +250,7 @@ try {
     if (!workspaces.ok()) throw new Error('Missing fixture workspace')
     const { items } = await workspaces.json()
     const form = await post('/api/v1/forms', { title: 'Workflow fixture form', workspaceId: items[0].id })
+    editorPath = '/admin/forms/' + form.id + '/builder'
     await page.goto(new URL('/admin/forms/' + form.id, origin).href)
     await page.getByRole('link', { name: 'Workflows', exact: true }).click()
     await page.getByRole('button', { name: 'New workflow', exact: true }).click()
@@ -859,9 +863,25 @@ try {
     destination.searchParams.set('organization', tenant.id)
     await page.goto(destination.href)
     await expect(page.getByRole('heading', { name: 'Workflow test organization', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Open this organization', exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Open this organization', exact: true }).click()
     await expect(page.getByRole('dialog', { name: 'Response ' + receipt.number, exact: true })).toBeVisible()
+    step = 'verify sign-out remains reachable in fullscreen management editors'
+    const originalViewport = page.viewportSize()
+    await page.setViewportSize({ width: 390, height: 844 })
+    for (const path of [editorPath, editorPath + '/preview', '/admin/forms/' + form.id + '/documents',
+      '/admin/forms/' + form.id + '/submissions/' + receipt.submissionId + '/edit']) {
+      await page.goto(new URL(path, origin).href)
+      const signOut = page.getByRole('button', { name: 'Sign out', exact: true })
+      await expect(signOut).toBeVisible()
+      await signOut.click()
+      const dialog = page.getByRole('alertdialog', { name: 'Sign out of WrongForm?' })
+      await expect(dialog).toBeVisible()
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+      expect((await page.request.get(new URL('/api/v1/me', origin).href)).status()).toBe(200)
+    }
+    if (originalViewport) await page.setViewportSize(originalViewport)
     await page.goto(new URL(platformPath, origin).href)
     await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
   }
@@ -1014,11 +1034,17 @@ try {
     process.stdout.write('Passkey registration, primary sign-in, second factor, replay and revocation smoke passed.\n')
   }
   if (mailbox && !saved) {
-    step = 'sign out and verify session revocation'
+    step = 'sign out from the form editor and verify session revocation'
+    if (!editorPath) throw new Error('Missing fixture form editor')
+    await page.goto(new URL(editorPath, origin).href)
+    await expect(page.getByRole('main', { name: 'Form editor', exact: true })).toBeVisible()
     const session = (await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_session')
     if (!session) throw new Error('Missing administrator session')
     await page.getByRole('button', { name: 'Sign out', exact: true }).click()
-    await page.getByRole('heading', { name: 'Platform administration', exact: true }).waitFor()
+    await Promise.all([
+      page.waitForURL(url => url.pathname === '/admin/login'),
+      page.getByRole('alertdialog').getByRole('button', { name: 'Sign out', exact: true }).click(),
+    ])
     const stale = await fetch(new URL('/api/v1/me', origin), {
       headers: { Cookie: `${session.name}=${session.value}` }, signal: AbortSignal.timeout(3_000),
     })

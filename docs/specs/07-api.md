@@ -254,6 +254,8 @@ Kuruluşun SSO zorunluluğu etkinse doğrulanmış e-posta alanındaki üyeler, 
 
 Kuruluş seçimi `auth.tenant_sso_required` ile reddedilirse yönetim arayüzü iş hesabıyla giriş bağlantısı gösterir. Bağlantı kuruluş kodunu ve yerel dönüş hedefini taşır. Giriş ekranı mevcut genel oturum açıkken de bu kuruluşun hazır sağlayıcılarını gösterebilir. Bkz. [ADR 0886](../adr/0886-required-work-sign-in-entry.md).
 
+Kuruluş, platform, hesap, kuruluş seçimi ve tam ekran düzenleyici sayfalarında görünür çıkış düğmesi bulunur. Tam ekran düzenleyici sayfası oturumu kapatmadan önce kullanıcıdan onay alır. Başarılı istekten sonra giriş ekranı açılır. Başarısız istek düzenleyiciyi açık bırakır. Bkz. [ADR 1138](../adr/1138-sign-out-from-management-editors.md).
+
 Kuruluş yönetim oturumu `GET /api/v1/tenant/sso-policy` ile `{ required, hasVerifiedDomain, hasProvider }` ve ETag alır. `PUT` güncel `If-Match` ile `{ required }` kaydeder. Etkinleştirme doğrulanmış alan ve kullanılabilir hazır OIDC/SAML sağlayıcısı ister. Kurala girecek yerel oturum önce kuruluş sağlayıcısıyla giriş yapmalıdır. Bkz. [ADR 0887](../adr/0887-tenant-sso-policy-settings.md).
 
 Genel ayarlardaki İş hesabı politikası kartı, doğrulanmış alan ve hazır sağlayıcı eksiklerini gösterir. Kurala girecek yerel yöneticiye aynı kuruluş ve ayar ekranına dönen iş hesabı bağlantısı sunar. Bkz. [ADR 0889](../adr/0889-tenant-sso-policy-ui.md).

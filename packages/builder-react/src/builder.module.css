@@ -3,11 +3,11 @@
   --editor-line: color-mix(in srgb, var(--wf-color-border) 28%, transparent);
   --editor-raised: color-mix(in srgb, var(--wf-color-surface) 94%, var(--wf-color-primary));
   --editor-accent: color-mix(in srgb, var(--wf-color-surface) 87%, var(--wf-color-primary));
-  min-block-size: 100dvh;
+  min-block-size: var(--wf-editor-available-height, 100dvh);
   color: var(--wf-color-text);
   background: var(--wf-color-background);
 }
-.shell { display: flex; flex-direction: column; min-block-size: 100dvh; }
+.shell { display: flex; flex-direction: column; min-block-size: var(--wf-editor-available-height, 100dvh); }
 .toolbar {
   position: sticky;
   z-index: 3;

@@ -648,6 +648,8 @@
   "navigation.backToWorkspace": "Back to workspace",
   "navigation.language": "Language",
   "navigation.logout": "Sign out",
+  "navigation.confirmLogout": "Sign out of WrongForm?",
+  "navigation.editorLogoutDescription": "Save any unfinished changes before signing out.",
   "navigation.organizationGroup": "Organization",
   "navigation.platformGroup": "Platform",
   "navigation.accountGroup": "Account",

@@ -88,7 +88,7 @@ export interface BuilderProps {
 
 const noData = async () => []
 const compactQuery = '(max-width: 62rem)'
-const dockedPanel = 'sticky top-(--editor-toolbar-height) h-[calc(100dvh-var(--editor-toolbar-height))] self-start overflow-auto overscroll-contain [scrollbar-width:thin]'
+const dockedPanel = 'sticky top-(--editor-toolbar-height) h-[calc(var(--wf-editor-available-height,100dvh)-var(--editor-toolbar-height))] self-start overflow-auto overscroll-contain [scrollbar-width:thin]'
 const textControls = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
 const previewWidths = { phone: '390px', tablet: '768px', desktop: '100%' } as const
 type PreviewWidth = keyof typeof previewWidths

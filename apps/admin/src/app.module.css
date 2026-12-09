@@ -67,7 +67,25 @@
 .brand span { display: grid; place-items: center; inline-size: 2.25rem; block-size: 2.25rem; color: #fff; background: #5944d6; border-radius: .65rem; }
 .publicBrand .brand:focus-visible { outline-color: white; }
 .publicBody { display: flex; flex-direction: column; min-inline-size: 0; background: var(--wf-color-surface); }
-.publicHeader { display: flex; justify-content: end; padding: 1rem clamp(1rem, 4vw, 3rem); }
+.publicHeader { display: flex; flex-wrap: wrap; align-items: end; justify-content: end; gap: .75rem; padding: 1rem clamp(1rem, 4vw, 3rem); }
+.editorFrame {
+  --editor-frame-bar-height: 3.5rem;
+  --wf-editor-available-height: calc(100dvh - var(--editor-frame-bar-height));
+  display: grid;
+  block-size: 100dvh;
+  grid-template-rows: var(--editor-frame-bar-height) minmax(0, 1fr);
+}
+.editorBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding-inline: clamp(1rem, 3vw, 1.8rem);
+  border-block-end: 1px solid var(--admin-line);
+  background: var(--wf-color-surface);
+}
+.editorViewport { min-inline-size: 0; overflow: auto; }
+.editorViewport > main { min-block-size: 100%; }
 .language { min-inline-size: 7rem; }
 .authPanel {
   display: grid;

@@ -3186,6 +3186,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Genel hesap devre dışı bırakılınca tüm açık oturumlar aynı işlemde iptal edilir. Yeniden etkinleştirme önceki oturumları canlandırmaz. Yükseltme eski devre dışı hesapların oturumlarını iptal eder. Hesap durumu ve oturum üretiminin eşzamanlı yazımı tutarlı kalır.
 - Doğrulama: 19 hedefli test, migration denetimi, Docker Compose kurulum provası ve genel doğrulamada 2.937 test geçti.
 
+### P7-T16an — Yönetim sayfalarında görünür çıkış
+- [x] Durum
+- Bağımlılık: P7-T16al, P2-T06
+- Referans: §2.2, 07 yönetim çıkışı, ADR 1138 ve ASVS V7.4.4
+- Dosyalar: yönetim kabuğu, tam ekran düzenleyici kabuğu, çeviriler ve tarayıcı testi
+- Kabul kriterleri: Kuruluş ve platform yönetimi, hesap, kuruluş seçimi, form oluşturucu, form önizlemesi, PDF düzenleyici ve yanıt düzenleyici çıkışa doğrudan erişim verir. Küçük ekranda da kontrol görünür. Düzenleyicide iptal veya başarısız çıkış oturumu ve düzenleyiciyi açık bırakır.
+- Doğrulama: Beş Chromium testi, dört düzenleyici rotasını ve oturum iptalini kapsayan paketli Docker tarayıcı provası ve genel doğrulamada 2.942 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

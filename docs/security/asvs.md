@@ -44,6 +44,7 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-7.4.1 | [Packaged sign-out check](../../deploy/smoke-browser.mjs), [session storage tests](../../packages/postgres/src/identity-sessions.integration.test.ts) | Signing out of the platform makes the previous session unusable. PostgreSQL tests cover expiry. |
 | v5.0.0-7.4.2 | [Account disablement decision](../adr/1137-revoke-sessions-on-account-disable.md), [PostgreSQL session lifecycle](../../packages/postgres/src/identity-sessions.integration.test.ts) | Disabling an account revokes its management sessions in the same transaction. Reactivation requires a fresh sign-in. Upgrade revokes outstanding sessions for already disabled accounts and preserves revocation records. |
 | v5.0.0-7.4.3 | [Account security dialog](../../apps/admin/src/pages/auth/account-password.browser.test.tsx), [transactional password change](../../packages/postgres/src/account-password.integration.test.ts), [TOTP enrollment](../../packages/postgres/src/totp.integration.test.ts) | Local password changes can close other sessions. The initiating and unrelated sessions remain usable. A failed transaction preserves the previous password and sessions. TOTP enrollment also closes other sessions. |
+| v5.0.0-7.4.4 | [Management shell browser checks](../../apps/admin/src/app-shell.browser.test.tsx), [Packaged management and editor checks](../../deploy/smoke-browser.mjs), [Editor sign-out decision](../adr/1138-sign-out-from-management-editors.md) | The organization, platform, account and organization chooser expose a visible sign-out action. The shared fullscreen frame keeps the action visible during editor loading, recovery and scrolling. It asks for confirmation before ending the current session. |
 | v5.0.0-7.5.1 | [Passkey management](../../packages/postgres/src/passkey-credentials.integration.test.ts), [passkey challenge policy](../../packages/kernel/src/identity/passkey-challenges.test.ts) | Adding and removing a passkey require a recent verified session. The removal transaction also checks the currently presented session token. |
 | v5.0.0-7.6.1 | [Federated session integration](../../packages/postgres/src/identity-sessions.integration.test.ts), [Operator session policy](../operations/self-hosting.md) | OIDC and SAML application sessions respect the local deadline and the active provider revision. WrongForm logout revokes only the invoking session. Provider browser sessions follow upstream policy when a user starts a fresh federated sign-in. |
 | v5.0.0-8.2.1 | [Default role API contracts](../../packages/postgres/src/permissions.integration.test.ts) | The owner, admin, editor, reviewer, and viewer get the documented results for form reads, creation options, organization details, and member and role lists. |
@@ -88,7 +89,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**55 mapped, 3 tracked open, 195 awaiting assessment**
+**56 mapped, 3 tracked open, 194 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Awaiting assessment |
 | --- | --- | --- | --- |
@@ -98,7 +99,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V4 | — | — | 4.1.1, 4.1.2, 4.1.3, 4.2.1, 4.3.1, 4.3.2, 4.4.1, 4.4.2, 4.4.3, 4.4.4 |
 | V5 | — | — | 5.1.1, 5.2.1, 5.2.2, 5.2.3, 5.3.1, 5.3.2, 5.4.1, 5.4.2, 5.4.3 |
 | V6 | 6.2.1, 6.2.2, 6.2.3, 6.2.5, 6.2.6, 6.2.7, 6.2.8, 6.2.9, 6.2.10, 6.3.2, 6.5.1, 6.5.2, 6.5.3, 6.5.4, 6.5.5, 6.8.1, 6.8.2, 6.8.3, 6.8.4 | 6.2.4, 6.2.12 | 6.1.1, 6.1.2, 6.1.3, 6.2.11, 6.3.1, 6.3.3, 6.3.4, 6.4.1, 6.4.2, 6.4.3, 6.4.4, 6.6.1, 6.6.2, 6.6.3 |
-| V7 | 7.1.1, 7.1.2, 7.1.3, 7.2.1, 7.2.2, 7.2.3, 7.2.4, 7.3.1, 7.3.2, 7.4.1, 7.4.2, 7.4.3, 7.5.1, 7.6.1 | — | 7.4.4, 7.4.5, 7.5.2, 7.6.2 |
+| V7 | 7.1.1, 7.1.2, 7.1.3, 7.2.1, 7.2.2, 7.2.3, 7.2.4, 7.3.1, 7.3.2, 7.4.1, 7.4.2, 7.4.3, 7.4.4, 7.5.1, 7.6.1 | — | 7.4.5, 7.5.2, 7.6.2 |
 | V8 | 8.2.1, 8.2.2, 8.3.1, 8.4.1 | — | 8.1.1, 8.1.2, 8.2.3 |
 | V9 | — | — | 9.1.1, 9.1.2, 9.1.3, 9.2.1, 9.2.2, 9.2.3, 9.2.4 |
 | V10 | — | — | 10.1.1, 10.1.2, 10.2.1, 10.2.2, 10.3.1, 10.3.2, 10.3.3, 10.3.4, 10.4.1, 10.4.2, 10.4.3, 10.4.4, 10.4.5, 10.4.6, 10.4.7, 10.4.8, 10.4.9, 10.4.10, 10.4.11, 10.5.1, 10.5.2, 10.5.3, 10.5.4, 10.5.5, 10.6.1, 10.6.2, 10.7.1, 10.7.2, 10.7.3 |

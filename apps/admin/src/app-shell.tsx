@@ -1,4 +1,4 @@
-import { BuildingIcon, Button, ChevronEndIcon, CloseIcon, Dialog, Field, FileIcon, IconButton, MenuIcon, Popover, Select, ShieldIcon } from '@wrongform/ui'
+import { AlertDialog, BuildingIcon, Button, ChevronEndIcon, CloseIcon, Dialog, Field, FileIcon, IconButton, MenuIcon, Popover, Select, ShieldIcon } from '@wrongform/ui'
 import type { IconProps } from '@wrongform/ui'
 import type { AccountProfile } from '@wrongform/sdk'
 import { WrongformApiError } from '@wrongform/sdk'
@@ -30,8 +30,9 @@ const navigationGroups = [
   { group: 'account', label: 'navigation.accountGroup' },
 ] as const
 
-export function Brand({ href = homePath }: { readonly href?: string }) {
-  return <Link href={href} className={styles.brand}><span><FileIcon width={19} height={19} /></span>WrongForm</Link>
+export function Brand({ href = homePath, documentNavigation = false }: { readonly href?: string; readonly documentNavigation?: boolean }) {
+  const content = <><span><FileIcon width={19} height={19} /></span>WrongForm</>
+  return documentNavigation ? <a href={href} className={styles.brand}>{content}</a> : <Link href={href} className={styles.brand}>{content}</Link>
 }
 
 export function LanguagePicker() {
@@ -41,7 +42,26 @@ export function LanguagePicker() {
       onValueChange={value => { const next = languageOf(value); rememberLanguage(next); setLocale(next) }} />}</Field>
 }
 
-export function PublicFrame({ children }: { readonly children: ReactNode }) {
+async function revokeSession(client: ReturnType<typeof useApi>) {
+  try { await client.logout() } catch (failure) {
+    if (!(failure instanceof WrongformApiError) || failure.code !== 'auth.unauthenticated') throw failure
+  }
+}
+
+function PublicSignOut() {
+  const { t } = useMessages()
+  const client = useApi()
+  const { busy, error, run } = useAction()
+  return <div className="grid gap-2">
+    <Button className="justify-self-end" variant="secondary" disabled={busy} onClick={() => void run(async () => {
+      await revokeSession(client)
+      window.location.replace(loginPath())
+    })}>{t('navigation.logout')}</Button>
+    <RequestError error={error} />
+  </div>
+}
+
+export function PublicFrame({ children, signedIn = false }: { readonly children: ReactNode; readonly signedIn?: boolean }) {
   const { t } = useMessages()
   return <div className={`${styles.publicFrame} grid min-h-dvh`}>
     <aside className={styles.publicBrand}>
@@ -59,9 +79,43 @@ export function PublicFrame({ children }: { readonly children: ReactNode }) {
       <p>{t('auth.workspace')}</p>
     </aside>
     <div className={styles.publicBody}>
-      <header className={styles.publicHeader}><LanguagePicker /></header>
+      <header className={styles.publicHeader}><LanguagePicker />{signedIn && <PublicSignOut />}</header>
       <main className={styles.authPanel}>{children}</main>
     </div>
+  </div>
+}
+
+export function FullscreenFrame({ children }: { readonly children: ReactNode }) {
+  const { t } = useMessages()
+  const client = useApi()
+  const { busy, error, run } = useAction()
+  const [confirm, setConfirm] = useState(false)
+  const [signedOut, setSignedOut] = useState(false)
+  useEffect(() => { if (signedOut) window.location.replace(loginPath()) }, [signedOut])
+  if (signedOut) return null
+
+  return <div className={styles.editorFrame}>
+    <header className={styles.editorBar}>
+      <Brand documentNavigation />
+      <AlertDialog.Root open={confirm} onOpenChange={value => { if (!busy) setConfirm(value) }}>
+        <AlertDialog.Trigger asChild><Button variant="secondary">{t('navigation.logout')}</Button></AlertDialog.Trigger>
+        <AlertDialog.Content className="grid gap-4" aria-busy={busy} onEscapeKeyDown={event => {
+          if (busy) event.preventDefault()
+        }}>
+          <AlertDialog.Title>{t('navigation.confirmLogout')}</AlertDialog.Title>
+          <AlertDialog.Description>{t('navigation.editorLogoutDescription')}</AlertDialog.Description>
+          <RequestError error={error} />
+          <div className="flex flex-wrap justify-end gap-2">
+            <AlertDialog.Cancel asChild><Button variant="secondary" disabled={busy}>{t('settings.cancel')}</Button></AlertDialog.Cancel>
+            <Button variant="danger" disabled={busy} onClick={() => void run(async () => {
+              await revokeSession(client)
+              setSignedOut(true)
+            })}>{t('navigation.logout')}</Button>
+          </div>
+        </AlertDialog.Content>
+      </AlertDialog.Root>
+    </header>
+    <div className={styles.editorViewport}>{children}</div>
   </div>
 }
 
@@ -132,9 +186,7 @@ export function AppShell({ profile, pages, pathname, platform, children }: {
 
   function signOut() {
     void run(async () => {
-      try { await client.logout() } catch (failure) {
-        if (!(failure instanceof WrongformApiError) || failure.code !== 'auth.unauthenticated') throw failure
-      }
+      await revokeSession(client)
       window.location.replace(loginPath(platform ? platformHomePath : undefined))
     })
   }

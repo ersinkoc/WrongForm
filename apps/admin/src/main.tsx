@@ -9,7 +9,7 @@ import '@wrongform/ui/tokens.css'
 import '@wrongform/ui/styles.css'
 import './tailwind.css'
 import { ApiProvider, hasPermission, RequestError, TenantScope, useApi, useResource } from './api.js'
-import { AppShell, PublicFrame } from './app-shell.js'
+import { AppShell, FullscreenFrame, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
 import { accountSecurityPath, afterLogin, datasetsPath, domainsPath, formBuilderPattern, formBuilderPreviewPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formResponseEditPattern, formsPath, formWorkflowsPattern, homePath, Link, loginPath, matchPath, myTasksPath, navigate, platformHomePath, renewalSignIn, scriptsPath, setupPath, themesPath, useRoute, verificationSignIn, webhooksPath, workAccountTenant } from './router.js'
@@ -161,14 +161,14 @@ function Admin() {
 
   const { pathname } = url
   if (matchPath('/admin/invitations/accept', pathname)) {
-    return <PublicFrame><Suspense fallback={<Loading />}><Invitation token={url.hash.slice(1)} signedIn={profile !== null} /></Suspense></PublicFrame>
+    return <PublicFrame signedIn={profile !== null}><Suspense fallback={<Loading />}><Invitation token={url.hash.slice(1)} signedIn={profile !== null} /></Suspense></PublicFrame>
   }
   if (session.kind === 'loading') return <PublicFrame><Loading /></PublicFrame>
   const login = matchPath('/admin/login', pathname)
   const atSetup = matchPath(setupPath, pathname) !== null
   if (login || atSetup) {
     if (profile && !(login && (workAccountTenant(url) || verificationSignIn(url) || renewalSignIn(url)))) return <PublicFrame><Redirect path={afterLogin(url)} reloadDocument /></PublicFrame>
-    return <PublicFrame><Suspense fallback={<Loading />}>
+    return <PublicFrame signedIn={profile !== null}><Suspense fallback={<Loading />}>
       {login && url.searchParams.has('challengeId') ? <Login key={url.search} url={url} /> : <SignInEntry url={url} atSetup={atSetup} email={profile?.user.email} />}
     </Suspense></PublicFrame>
   }
@@ -188,10 +188,10 @@ function Admin() {
   const organizationRoute = current?.group !== 'platform' && (current?.path === homePath || current?.permission)
   const organization = url.searchParams.get('organization')
   if (organizationRoute && organization && /^tnt_[0-9A-HJKMNP-TV-Z]{26}$/u.test(organization) && profile.activeTenantId !== organization) {
-    return <PublicFrame><WorkspaceEntry profile={profile} organization={organization} destination={pathname + url.search + url.hash} /></PublicFrame>
+    return <PublicFrame signedIn><WorkspaceEntry profile={profile} organization={organization} destination={pathname + url.search + url.hash} /></PublicFrame>
   }
   if (organizationRoute && !profile.activeTenantId && profile.memberships.length) {
-    return <PublicFrame><WorkspaceEntry profile={profile} destination={pathname + url.search + url.hash} /></PublicFrame>
+    return <PublicFrame signedIn><WorkspaceEntry profile={profile} destination={pathname + url.search + url.hash} /></PublicFrame>
   }
   const accessible = pages.filter(page => allowed(profile, page) && (page.group === 'account' || (page.group === 'platform') === platform))
   const visible = accessible.filter(page => page.navigation !== false)
@@ -200,11 +200,11 @@ function Admin() {
   const overviewPath = platform ? platformHomePath : homePath
   if (current?.fullscreen && accessible.includes(current)) {
     const formId = matchPath(formBuilderPattern, pathname)?.formId
-    return <TenantScope profile={profile}>
+    return <FullscreenFrame key={pathname}><TenantScope profile={profile}>
       <EditorBoundary key={pathname} {...(formId && { formId })}>
         <Suspense fallback={formId ? <EditorLoading formId={formId} /> : <div className="p-6"><Loading /></div>}>{content}</Suspense>
       </EditorBoundary>
-    </TenantScope>
+    </TenantScope></FullscreenFrame>
   }
   return <AppShell profile={profile} pages={visible} pathname={pathname} platform={platform}>
     <Suspense fallback={<Loading />}>
