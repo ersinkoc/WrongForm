@@ -2308,6 +2308,13 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış form ve yanıt için güncel çalışma alanı yetkisi ve revizyon gerekir. Hedefteki etkin form veya yanıt kilidi kaldırmayı engeller ve ret birincilde denetlenir. Kilit bırakıldığında form arşivlenir, yanıt gizlenir ve atanmış hedefteki olay kaydedilir.
 - Ortak ve ayrı veritabanı sınamalarında açık kilit engeli ve birincil denetim doğrulandı. Bırakma sonrası hedefte bir arşivleme ve iki gizleme olayı yazıldı. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13bw — Saklama kilidini atanmış hedefte aç ve bırak
+- [ ] Durum
+- Bağımlılık: P7-T09e, P7-T13q, P7-T13br, P7-T13bv
+- Referans: §2.5, §2.7, `07 §4.1`, ADR 0907, ADR 0999 ve ADR 1047
+- Dosyalar: saklama kilidi yönetim uçları, çekirdek olay ve denetim kayıtları, PostgreSQL sınaması
+- Kabul kriterleri: Yönetici yalnız atanmış hedefteki forma veya yanıta kilit açar ve güncel ETag ile bırakır. Tekrar aynı hedefte kayıt veya olay çoğaltmaz. Birincil denetim zinciri hedef kimliği ve aktörü taşır. Gerekçe olay ve denetim kaydına girmez. Yanıt kilidi oluşturulurken ait olduğu formun arşivlenmesi sıraya alınır.
+
 ### P7-T13by — Tamamlanmış gizlilik arşivini atanmış hedeften indir
 - [x] Durum
 - Bağımlılık: P7-T13r, P7-T13s, P7-T13an
