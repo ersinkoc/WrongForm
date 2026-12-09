@@ -28,7 +28,7 @@ export function csvChunks(input: ExportWriteInput): AsyncIterable<Uint8Array> {
 export const csv: ExportFormatDef = {
   name: 'csv',
   label: { en: 'CSV', tr: 'CSV' },
-  mime: 'text/csv',
+  mime: 'text/csv; charset=utf-8',
   extension: 'csv',
   async write(input, out) {
     await writeBytes(out, csvChunks(input))

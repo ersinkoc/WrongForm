@@ -92,7 +92,8 @@ export function createResponseExportRoutes({ kernel, storage, masterKey, publicU
       const file = readyFile.parse(row)
       const driver = uploadStorageFor(storage, file.adapter)?.driver
       if (!driver) return unavailableFile()
-      return { file, driver, now: scope.now, tenantId: scope.tenantId }
+      const mime = job.format === 'csv' && file.mime === 'text/csv' ? 'text/csv; charset=utf-8' : file.mime
+      return { file: { ...file, mime }, driver, now: scope.now, tenantId: scope.tenantId }
     })
   }
   return [jsonBodyRoute({

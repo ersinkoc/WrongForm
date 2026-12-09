@@ -37,6 +37,7 @@ test('registers table and archive formats in the enabled tenant catalog', async 
 })
 
 test('writes quoted UTF-8 CSV with an optional BOM and literal text cells', async () => {
+  expect(csv.mime).toBe('text/csv; charset=utf-8')
   const target = output()
   await csv.write({ columns, locale: 'tr', options: { bom: true }, rows: rows(
     { name: '  =1+1', note: 'ilk\r\n"ikinci"', count: -2, meta: { ok: true } },

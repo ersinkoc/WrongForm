@@ -150,6 +150,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Azure Blob sürücüsü, bağlantı dizesindeki uç noktadan gelen yönlendirmeleri takip etmez. Geçici hatalar için SDK'nın yeniden deneme ayarı uygulanır. [ADR 1161](../../adr/1161-disable-azure-blob-redirects.md)
 - S3 sürücüsü yapılandırılmış bölgeyi kullanır ve yanıtın önerdiği başka bir bölgeye isteği yeniden göndermez. [ADR 1162](../../adr/1162-pin-s3-region-routing.md)
 - Uygulama ve PDF renderer üretim imajları, `SIGUSR1` ile Node inspector açılmasını engeller. İmaj denetimi ve imzalama provası üretim ayarını doğrular. [ADR 1164](../../adr/1164-disable-release-node-signal-debugging.md)
+- İmzalı CSV dışa aktarma indirmelerinde içerik türü UTF-8 kodlamasını bildirir. Eski kayıtlar için indirme katmanı eksik charset bilgisini tamamlar. [ADR 1165](../../adr/1165-declare-utf8-csv-exports.md)
 
 ## 3. Görevler
 
@@ -3445,6 +3446,22 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: uygulama ve PDF renderer Dockerfile'ları, paket provası, işletim kılavuzu ve ASVS kanıtı
 - Kabul kriterleri: İki üretim imajında da Node üretim modunda çalışır ve `SIGUSR1` sonrasında inspector kapalı kalır. İmaj paket denetimi uygunsuz ayarı reddeder. Normal uygulama ve PDF işleyişi sürer.
 - Doğrulama: Eski imaj eksik ayar nedeniyle reddedildi. İki yeni imaj sinyal ve imza denetiminden geçti. Yerel seccomp profili Chromium sandbox'ını etkin tutarken HTTPS üzerinden PDF ve PNG üretildi. Genel doğrulamanın kapsam koşusundaki 2.979 test geçti.
+
+### P7-T16br — CSV dışa aktarma kodlamasını HTTP başlığında bildir
+- [x] Durum
+- Bağımlılık: P3-T10c, P7-T16b
+- Referans: §2.9, `07 §4.6`, ADR 0428 ve ADR 1165
+- Dosyalar: CSV yazıcısı, dışa aktarma indirme yolu, PostgreSQL testi ve ASVS kanıtı
+- Kabul kriterleri: Yeni UTF-8 CSV dosyası charset bilgisini kaydeder. Eski kayıttaki `text/csv` başlığı, yalnız CSV dışa aktarma indirmesinde UTF-8 olarak tamamlanır. Türkçe karakter içeren tam gövde ve tek bayt isteği doğru başlık ve baytlarla döner. Mevcut dosya kaydı korunur.
+- Doğrulama: Altı biçim testi, üç PostgreSQL dışa aktarma testi ve genel doğrulamanın kapsam koşusundaki 2.979 test geçti. Eski kaydın imzalı oturum ve API indirmeleri ile tek bayt yanıtı UTF-8 başlığı taşıdı.
+
+### P7-T16bs — LibreOffice uyumluluk denetimine ayrı CI süresi ver
+- [x] Durum
+- Bağımlılık: P3-T10
+- Referans: §2.9 ve ADR 1166
+- Dosyalar: CI iş akışı
+- Kabul kriterleri: LibreOffice kurulumu ve mevcut çalışma kitabı testi bağımsız CI işinde çalışır. `verify`, bu işin sonucunu gerekli denetimlerden biri olarak değerlendirir.
+- Doğrulama: `actionlint` iş akışını doğruladı. Geçici Node 26 container'ında LibreOffice kurulumu ve `pnpm test:exports` geçti.
 
 ## 4. Çıkış kapısı
 

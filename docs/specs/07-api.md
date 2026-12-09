@@ -720,7 +720,7 @@ Tamamlanmış gizlilik arşivinin imzalı bağlantısı ve indirme ucu atanmış
 | `GET /api/v1/forms/:id/exports` | Aynı izinler — isteyen kimliğin iş geçmişi, etkin biçimler, varsa etkin `transformers` listesi, `cursor`, `limit`. Dönüştürücüler yalnız `{ id, name }` taşır. |
 | `GET /api/v1/exports/:id` | Aynı izinler — kendi işinin durumu |
 | `GET /api/v1/exports/:id/url` | Aynı izinler — hazır dosya için beş dakikalık `{ url, expiresAt }` |
-| `GET /api/v1/exports/:id/download` | Aynı izinler ve `exp`, `sig` — özel dosya gövdesi, tek `bytes` aralığı |
+| `GET /api/v1/exports/:id/download` | Aynı izinler ve `exp`, `sig` — özel dosya gövdesi, tek `bytes` aralığı. Hazır CSV çıktıları `text/csv; charset=utf-8` taşır. [ADR 1165](../adr/1165-declare-utf8-csv-exports.md) |
 | `GET/POST /api/v1/forms/:id/export-schedules` | `submissions:read` ve `submissions:export` ile kullanıcı oturumu, sahibin programları |
 | `GET/PATCH /api/v1/forms/:id/export-schedules/:scheduleId` | Aynı izinler ve program sahibi. PATCH için `If-Match` |
 | `GET /api/v1/forms/:id/export-schedules/recipients` | Aynı izinler ve kullanıcı oturumu, etkin ve iki izne de sahip üyeler |

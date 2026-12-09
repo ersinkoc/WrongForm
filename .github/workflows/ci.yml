@@ -35,6 +35,16 @@ jobs:
       - run: pnpm build
       - run: pnpm sdk:api:check
       - run: pnpm size:engine
+
+  workbook-compatibility:
+    name: Workbook compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libreoffice-calc
       - run: pnpm test:exports
 
@@ -239,7 +249,7 @@ jobs:
 
   verify:
     if: ${{ always() }}
-    needs: [source, isomorphic, postgres, deployment, dedicated-database, pdf-visual, builder-ai]
+    needs: [source, workbook-compatibility, isomorphic, postgres, deployment, dedicated-database, pdf-visual, builder-ai]
     permissions: {}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -247,6 +257,7 @@ jobs:
       - name: Require every check to pass
         env:
           SOURCE_RESULT: ${{ needs.source.result }}
+          WORKBOOK_RESULT: ${{ needs.workbook-compatibility.result }}
           ISOMORPHIC_RESULT: ${{ needs.isomorphic.result }}
           POSTGRES_RESULT: ${{ needs.postgres.result }}
           DEPLOYMENT_RESULT: ${{ needs.deployment.result }}
@@ -254,9 +265,10 @@ jobs:
           PDF_VISUAL_RESULT: ${{ needs.pdf-visual.result }}
           BUILDER_AI_RESULT: ${{ needs.builder-ai.result }}
         run: |
-          printf 'Source %s\nIsomorphic %s\nPostgreSQL %s\nDeployment %s\nDedicated database %s\nPDF visual %s\nBuilder AI %s\n' \
-            "$SOURCE_RESULT" "$ISOMORPHIC_RESULT" "$POSTGRES_RESULT" "$DEPLOYMENT_RESULT" "$DEDICATED_DATABASE_RESULT" "$PDF_VISUAL_RESULT" "$BUILDER_AI_RESULT"
+          printf 'Source %s\nWorkbook %s\nIsomorphic %s\nPostgreSQL %s\nDeployment %s\nDedicated database %s\nPDF visual %s\nBuilder AI %s\n' \
+            "$SOURCE_RESULT" "$WORKBOOK_RESULT" "$ISOMORPHIC_RESULT" "$POSTGRES_RESULT" "$DEPLOYMENT_RESULT" "$DEDICATED_DATABASE_RESULT" "$PDF_VISUAL_RESULT" "$BUILDER_AI_RESULT"
           test "$SOURCE_RESULT" = success
+          test "$WORKBOOK_RESULT" = success
           test "$ISOMORPHIC_RESULT" = success
           test "$POSTGRES_RESULT" = success
           test "$DEPLOYMENT_RESULT" = success
