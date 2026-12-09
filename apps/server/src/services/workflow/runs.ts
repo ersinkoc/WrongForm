@@ -1,13 +1,13 @@
 import { v } from '@oxog/vld'
 import { newId, WfError } from '@wrongform/kernel'
-import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { SqlExecutor, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import {
   responseWorkflowsSchema, retryFailedStep, workflowDefinitionSchema, workflowIdSchema, workflowNameSchema, workflowRunAcceptedSchema, workflowRunIdSchema, workflowRunStateSchema, workflowRunSummarySchema, workflowRunTimelineSchema,
 } from '@wrongform/workflow-engine'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
-import { requireFormPermission, withFormScope } from '../forms/form-access.js'
+import { requireFormPermission, requireFormWorkspace, withFormReadScope, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { workflowConditionLock } from '../scripts/workflow-conditions.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
@@ -29,11 +29,12 @@ const recovery = v.strictObject({ status: workflowRunSummarySchema.shape.status,
   state: workflowRunStateSchema, definition: workflowDefinitionSchema })
 const runRow = workflowRunSummarySchema.extend({ startedAt: v.date(), completedAt: v.date().nullable() })
 
-async function readScopedResponse(tx: SqlExecutor, scope: FormScope, submissionId: string) {
+async function readScopedResponse(tx: SqlExecutor, scope: FormScope, submissionId: string, authority = tx) {
   const response = await readWorkflowResponse(tx, scope.tenantId, submissionId)
   if (!response) throw new WfError('submissions.not_found', 'The response was not found')
   requireFormPermission(scope, 'submissions:read', response.workspaceId)
   requireFormPermission(scope, 'workflows:manage', response.workspaceId)
+  if (authority !== tx) await requireFormWorkspace(authority, scope, 'submissions:read', response.workspaceId)
   return response
 }
 
@@ -49,16 +50,18 @@ async function manualPublications(tx: SqlExecutor, tenantId: string, formId: str
   return rows.map(row => publication.parse(row))
 }
 
-export function createResponseWorkflowRoutes(kernel: TenantManagementKernel & Pick<WrongformKernel, 'registries'>): readonly HttpRoute[] {
+export function createResponseWorkflowRoutes(kernel: TenantManagementKernel & Pick<WrongformKernel, 'registries'>,
+  content?: Pick<TenantContentReader, 'read'>): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
+  const read = withFormReadScope(kernel, content)
   return [{
     path, method: 'get', operationId: 'listResponseWorkflows', summary: 'List recent workflows and available manual workflows for a response',
     authentication: 'required', parameters: [idParameter],
     responses: { 200: { description: 'Recent runs and available workflows', schema: responseWorkflowsSchema } },
     async handler({ params }) {
       const submissionId = submissionIdSchema.parse(params.id)
-      const result = await withScope(async (tx, scope) => {
-        const { formId } = await readScopedResponse(tx, scope, submissionId)
+      const result = await read(async (tx, scope, authority) => {
+        const { formId } = await readScopedResponse(tx, scope, submissionId, authority)
         const rows = await tx.query(`
           SELECT r.id, w.id AS "workflowId", w.name, r.workflow_version AS version, r.status, r.started_at AS "startedAt", r.completed_at AS "completedAt",
             r.status = 'failed' AND COALESCE(r.state #>> '{failure,retryable}' = 'true', false)
@@ -107,7 +110,7 @@ export function createResponseWorkflowRoutes(kernel: TenantManagementKernel & Pi
     responses: { 200: { description: 'Completed and active workflow steps', schema: workflowRunTimelineSchema } },
     async handler({ params }) {
       const runId = workflowRunIdSchema.parse(params.id)
-      const timeline = await withScope(async (tx, scope) => {
+      const timeline = await read(async (tx, scope, authority) => {
         const [raw] = await tx.query(`
           SELECT r.submission_id AS "submissionId", r.state, v.definition
           FROM core.workflow_runs r JOIN core.workflow_versions v
@@ -115,7 +118,7 @@ export function createResponseWorkflowRoutes(kernel: TenantManagementKernel & Pi
           WHERE r.tenant_id = $1 AND r.id = $2
         `, [scope.tenantId, runId])
         if (typeof raw?.submissionId !== 'string') throw new WfError('workflow.run.not_found', 'The workflow run was not found')
-        await readScopedResponse(tx, scope, raw.submissionId)
+        await readScopedResponse(tx, scope, raw.submissionId, authority)
         const state = workflowRunStateSchema.parse(raw.state)
         const definition = workflowDefinitionSchema.parse(raw.definition)
         const name = (id: string) => definition.steps[id]?.name ?? { en: id }

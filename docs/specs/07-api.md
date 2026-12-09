@@ -935,7 +935,7 @@ Platform kullanım raporu `{ period, total, items, nextCursor }` döndürür. Ay
 | `GET /api/v1/forms/:id/workflow-members` | `workflows:manage` |
 | `GET/PUT/DELETE /api/v1/forms/:id/workflows/:wid`, `POST /api/v1/forms/:id/workflows/:wid/publish` | `workflows:manage` |
 | `GET/POST /api/v1/submissions/:id/workflow-runs` | `submissions:read` ve `workflows:manage` |
-| `GET /api/v1/workflow-runs?submissionId=` , `GET /workflow-runs/:id` | `submissions:read` |
+| `GET /api/v1/workflow-runs/:id` | `submissions:read` ve `workflows:manage` |
 | `POST /api/v1/workflow-runs/:id/cancel` | `submissions:read` ve `workflows:manage` |
 | `GET /api/v1/tasks?mine=true&status=open` | Etkin görev sahibi ve yanıta okuma izni |
 | `POST /api/v1/tasks/:id/complete` | Etkin görev sahibi ve yanıta okuma izni |
@@ -949,6 +949,8 @@ Görev tamamlamasında korumalı değer düzenlemesi, görev atamasını, izin v
 `GET /api/v1/forms/{id}/workflows/{workflowId}/versions` ve aynı yolun `/{version}` ayrıntısı `workflows:manage` ister. Liste `version`, `publishedAt` ve `nextCursor` ile en yeniden eskiye sayfalanır. Ayrıntı bu sürümün değişmez `definition` alanını ekler. Bkz. [ADR 0757](../adr/0757-workflow-version-history.md).
 
 `POST /api/v1/tasks/{id}/complete` çağrısına isteğe bağlı `values` eklenebilir. Dolu düzenleme için yanıtın `If-Match` etiketi ve `submissions:edit` izni gerekir. Görevde seçilen alanlar özgün yayın kurallarıyla doğrulanır ve yanıt düzenlemesi kararla aynı işlemde kaydedilir. Görev listesi düzenleme izni olan üyeye `editableKeys` verir. Bkz. [ADR 0759](../adr/0759-workflow-task-response-values.md).
+
+Atanmış kuruluş için yanıt çalıştırmaları, elle başlatılabilir yayınlar ve sabit sürüm ayrıntısı doğrulanmış içerik veritabanından okunur. Etkin çalışma alanı ile iki izin birincil veritabanında doğrulanır. Bkz. [ADR 1031](../adr/1031-read-workflow-runs-from-the-assigned-database.md).
 
 `GET /api/v1/workflow-runs/{id}` kaynak yanıttaki `submissions:read` ve `workflows:manage` izinleriyle tamamlanan ve etkin adımların zaman çizelgesini getirir. Adım adı çalıştırmanın sabit yayınından okunur. Yanıt yalnız adım, zaman, sonuç ve varsa ürün hata kodunu içerir. Bkz. [ADR 0760](../adr/0760-workflow-run-timeline.md).
 

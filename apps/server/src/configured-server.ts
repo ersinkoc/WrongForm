@@ -631,7 +631,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createDatasetRowRoutes(kernel, options.tenantContent), createAuditRoute(kernel), createAuditVerificationRoute(kernel), createAuditChecksRoute(database),
           ...createFormRoutes(kernel, options.tenantContent), ...createWorkflowDefinitionRoutes(kernel, options.tenantContent),
           createWorkflowSimulationRoute(kernel, options.tenantContent), createWorkflowCatalogueRoute(kernel, options.tenantContent),
-          createWorkflowMemberRoute(kernel, options.tenantContent), ...createResponseWorkflowRoutes(kernel),
+          createWorkflowMemberRoute(kernel, options.tenantContent), ...createResponseWorkflowRoutes(kernel, options.tenantContent),
           ...createWorkflowNotificationRoutes(kernel), ...createWorkflowNotificationPreferencesRoutes(database, kernel.requests), createWorkflowTaskListRoute(kernel), createWorkflowTaskDecisionRoute(kernel, invokeWorkflowStep, database, responseValues), createWorkflowBatchApprovalRoute(kernel, invokeWorkflowStep), ...createWorkflowDelegationRoutes(kernel), createSubmissionListRoute(kernel, database, options.tenantContent),
           createSubmissionDetailRoute(kernel, responseValues, options.tenantContent), createSubmissionMetadataRoute(kernel, database, responseValues, options.tenantContent),
           createSubmissionAnalysisPreviewRoute(kernel, tenantAi, storage), createSubmissionInsightsRoute(kernel), createSubmissionExtractionInsightRoute(kernel),

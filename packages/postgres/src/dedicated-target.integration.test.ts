@@ -11,7 +11,7 @@ import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, cre
 import { createAdminDraftScriptPreview, createAdminSubmissionScriptEdit, createBuilderCatalogRoutes, loadAdminSpa } from '@wrongform/server'
 import { createFormLinkRoutes } from '@wrongform/server'
 import { createWorkflowCatalogueRoute, createWorkflowDefinitionRoutes, createWorkflowMemberRoute, createWorkflowSimulationRoute } from '@wrongform/server'
-import { createWorkflowTrackingRoute } from '@wrongform/server'
+import { createResponseWorkflowRoutes, createWorkflowTrackingRoute } from '@wrongform/server'
 import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -505,7 +505,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       } },
       security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }),
         ...(domainTenant && { customDomains: async (request: Request) => ({ request, customDomain: { origin: fileOrigin, tenantId: domainTenant } }) }) },
-      routes: [createWorkflowTrackingRoute(primary, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
+      routes: [createWorkflowTrackingRoute(primary, contentReader), ...createResponseWorkflowRoutes(kernel, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
         ...createTenantWorkspaceRoutes({ kernel, content: contentReader }),
         ...createBlockRoutes(kernel, contentReader),
         ...createFormCommentRoutes(kernel, contentReader),
@@ -1044,6 +1044,42 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect((await get(assignees)).status).toBe(404)
     expect((await get(mentions)).status).toBe(404)
     await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+
+    const runWorkflow = newId('wfl')
+    const run = newId('wfr')
+    const runAt = '2026-12-09T00:00:00.000Z'
+    const step = { id: 'st_check', name: { en: 'Published review step' }, type: 'workflow-core-steps/condition',
+      config: {}, transitions: [{ on: 'done', to: '$end' }] }
+    const originalWorkflow = { version: 1, start: step.id, trigger: { kind: 'manual' }, steps: { [step.id]: step },
+      settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } } }
+    const latestWorkflow = { ...originalWorkflow, steps: { [step.id]: { ...step, name: { en: 'Updated review step' } } } }
+    await target.query(`INSERT INTO core.workflows (id,tenant_id,form_id,name,draft)
+      VALUES ($1,$2,$3,'Assigned response review',$4::jsonb)`, [runWorkflow, tenant, submissionForm, latestWorkflow])
+    await target.query(`INSERT INTO core.workflow_versions (tenant_id,workflow_id,version,definition,published_by)
+      VALUES ($1,$2,1,$3::jsonb,$5),($1,$2,2,$4::jsonb,$5)`, [tenant, runWorkflow, originalWorkflow, latestWorkflow, actor])
+    await target.query("UPDATE core.workflows SET status = 'published', current_version = 2 WHERE tenant_id = $1 AND id = $2", [tenant, runWorkflow])
+    await target.query(`INSERT INTO core.workflow_runs (id,tenant_id,workflow_id,workflow_version,submission_id,trigger_key,status,state)
+      VALUES ($1,$2,$3,1,$4,'assigned-review','completed',$5::jsonb)`, [run, tenant, runWorkflow, receipt.submissionId, {
+      tokens: [], forks: [], vars: {}, entries: 1, history: [{ stepId: step.id, tokenId: 'tok_1', outcome: 'done', at: runAt, data: { privateValue: true } }],
+    }])
+    await source.query("UPDATE core.roles SET permissions = array_append(permissions, 'workflows:manage') WHERE tenant_id = $1 AND id = $2", [tenant, role])
+    const runListPath = detailPath + '/workflow-runs'
+    const timelinePath = '/api/v1/workflow-runs/' + run
+    const runList = await get(runListPath)
+    expect(runList.status).toBe(200)
+    expect(await runList.json()).toMatchObject({ runs: [{ id: run, workflowId: runWorkflow, version: 1, status: 'completed' }],
+      available: [{ id: runWorkflow, name: 'Assigned response review' }] })
+    const timeline = await get(timelinePath)
+    expect(timeline.status).toBe(200)
+    expect(await timeline.json()).toEqual({ history: [{ name: step.name, stepId: step.id, tokenId: 'tok_1', outcome: 'done', at: runAt }], active: [] })
+    expect((await get(timelinePath, sharedCookie)).status).toBe(404)
+    expect((await get(runListPath, cookie, application(missingTarget))).status).toBe(503)
+    await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+    expect((await get(runListPath)).status).toBe(404)
+    expect((await get(timelinePath)).status).toBe(404)
+    await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+    await source.query("UPDATE core.roles SET permissions = array_remove(permissions, 'workflows:manage') WHERE tenant_id = $1 AND id = $2", [tenant, role])
+    expect((await get(timelinePath)).status).toBe(403)
 
     const [optionVersion, dataset, choice, providerField] = [newId('fv'), newId('ds'), newId('nd'), newId('nd')]
     const optionsSchema = {
