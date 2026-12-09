@@ -2905,6 +2905,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Her yerleşimde yetkili oturum özel PDF'yi indirir. Dosya türü, boyutu ve imzası yüklenen örnekle uyumludur. İki kuruluşta da üye olan hesabın diğer kuruluşa ait ek için bağlantı isteği 404 döner.
 - İki yetkili PDF indirmesi başarılı oldu. Karşı kuruluşun iki dosya bağlantısı isteği 404 döndü.
 
+### P7-T16f — Üretim bağımlılığı bildirimlerini CI'da denetle
+- [x] Durum
+- Bağımlılık: P7-T16a
+- Referans: §2.9 ve ADR 1111
+- Dosyalar: CI kaynak işi ve işletim kılavuzu
+- Kabul kriterleri: Sabit pnpm sürümü üretim bağımlılıklarını npm kayıt servisinin bildirimleriyle karşılaştırır. Orta veya daha yüksek düzeydeki bulgular kaynak işini başarısız kılar. JSON sonucu CI çalışmasına eklenir.
+- Yerel kayıt servisi denetimi 326 üretim bağımlılığında sıfır bildirim döndürdü. İş akışı actionlint ile doğrulandı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

@@ -103,6 +103,8 @@ An upgraded installation may show a legacy breach-list requirement in this secti
 
 Find the `wrongform-runtime-sbom` artifact in the CI run for the commit you deploy. The CycloneDX JSON file lists the direct and transitive application dependencies for the deployment, administration frontend, form runtime, and PDF renderer.
 
+The `wrongform-production-advisories` artifact records the production lockfile check against the npm registry advisories. The source job fails if the registry reports an advisory at moderate severity or above. Run [pnpm audit](https://pnpm.io/cli/audit) locally with `pnpm audit --prod --audit-level moderate`.
+
 Generate the same inventory locally from the pinned workspace lockfile.
 
 ```sh
