@@ -2508,6 +2508,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Tema ve temiz görsel aynı hedefte oluşturulur ve atanır. Birincil izinler ve etkin yükleme kancaları kullanılır. İstek tekrarında aynı kayıt döner. İmzalı görünüm yalnız doğru dosyayı sunar. Farklı temanın görseli ve karantinadaki dosya reddedilir.
 - PostgreSQL'de dört tema ve medya senaryosu geçti. Atanmış tema ve yüklemeler birincilde kayıt bırakmadı. Genel doğrulamada 2.900 test geçti.
 
+### P7-T13cv — Atanmış dışa aktarma hazır e-postasını teslim et
+- [x] Durum
+- Bağımlılık: P7-T13cs, P7-T13bo, P3-T10c2c3
+- Referans: §2.7, `07 §4.6`, ADR 0442 ve ADR 1073
+- Dosyalar: dışa aktarma bildirim işleyicisi ve PostgreSQL sınamaları
+- Kabul kriterleri: Atanmış tamamlanma olayı güncel hesap, izin ve kanal birincilden doğrulanınca gönderilir. Bağlantı gelen kutusuna açılır. Olay tekrarı, erişim iptali ve süresi dolan dosya ikinci e-posta üretmez.
+- Paylaşılan ve atanmış PostgreSQL sınamaları geçti. Çift teslim tek e-posta bıraktı. Genel doğrulamada 2.900 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

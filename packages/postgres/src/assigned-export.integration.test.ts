@@ -3,10 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
 import { responseExportAcceptedSchema, responseExportLinkSchema } from '@wrongform/builder-core/query'
-import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createIdentitySessions, createWrongformKernel, emptySchema, eventEnvelopeSchema, EventProcessor, newId, Outbox, runCoreMigrations } from '@wrongform/kernel'
 import type { TenantContentRouter } from '@wrongform/kernel'
-import { createHttpApp, createLocalStorage, createResponseExportJob, createResponseExportRoutes, createTenantAuthenticator } from '@wrongform/server'
-import { expect, test } from 'vitest'
+import { createFormEmailRenderer, createHttpApp, createLocalStorage, createResponseExportJob, createResponseExportRoutes,
+  createTenantAuthenticator, registerResponseExportNotice } from '@wrongform/server'
+import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -111,15 +112,34 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exports selected respo
       expect(await target.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'export.completed'", [tenantId])).toHaveLength(1)
       expect(await source.query('SELECT id FROM core.exports WHERE tenant_id = $1', [tenantId])).toEqual([])
       expect(await source.query('SELECT id FROM core.files WHERE tenant_id = $1', [tenantId])).toEqual([])
+      const [finished] = await target.query("SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'export.completed'", [tenantId])
+      const completed = eventEnvelopeSchema.parse(finished?.payload)
+      const events = new Outbox(database, kernel.events.catalog)
+      const processor = new EventProcessor(events, kernel.events.consumers, undefined, primary)
+      const render = await createFormEmailRenderer()
+      const send = vi.fn<Parameters<typeof registerResponseExportNotice>[0]['send']>(async () => {})
+      const notice = registerResponseExportNotice({ consumers: kernel.events.consumers, database: primary, send, render, publicUrl })
+      const notifyAgain = () => events.transaction({ tenantId, actor: { kind: 'system' }, now: new Date(), requestId: 'assigned-export-notice' },
+        tx => tx.emit('export.completed', completed.data, { subject: completed.subject })).then(event => processor.consume(notice.id, event))
+      await Promise.all([processor.consume(notice.id, completed), processor.consume(notice.id, completed)])
+      expect(send).toHaveBeenCalledOnce()
+      const message = send.mock.calls[0]?.[1]
+      expect(message).toMatchObject({ to: 'editor@example.test', template: 'export-ready', content: { subject: 'Assigned form · Export ready' } })
+      expect(message?.content?.text).toContain(`${publicUrl}/admin/forms/${formId}/submissions?export=${queued.id}`)
+      expect(message?.content?.text).not.toContain('sig=')
       const link = responseExportLinkSchema.parse(await (await get(location + '/url')).json())
       const downloaded = await get(link.url)
       expect(downloaded.status).toBe(200)
       expect(await downloaded.text()).toBe('42\n')
       await setPermissions(['submissions:read'])
+      await notifyAgain()
+      expect(send).toHaveBeenCalledOnce()
       expect((await get(link.url)).status).toBe(403)
       await setPermissions(exportPermissions)
       await target.query("UPDATE core.files SET expires_at = clock_timestamp() - interval '1 second' WHERE tenant_id = $1 AND owner_id = $2", [tenantId, queued.id])
       expect((await get(link.url)).status).toBe(404)
+      await notifyAgain()
+      expect(send).toHaveBeenCalledOnce()
     } finally { await core.stop(); await rm(root, { recursive: true, force: true }) }
   }))
 })
