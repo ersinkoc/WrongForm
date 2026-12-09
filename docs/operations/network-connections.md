@@ -41,7 +41,7 @@ OIDC discovery and token exchange are server-initiated. SAML sign-on redirects a
 
 ### Packaged plugin grants
 
-The kernel checks these named host permissions for plugin HTTP requests. Additional installed plugins need their approved destinations recorded for the specific deployment. [Deployment lockfile](../../deploy/wrongform.plugins.lock.json)
+The kernel checks these named host permissions for plugin HTTP requests. The shared transport rejects redirects unless the caller explicitly requests `follow`, and checks the destination again at every hop. The bundled plugin callers use `redirect: 'error'`. Additional installed plugins need their approved destinations recorded for the specific deployment. [Deployment lockfile](../../deploy/wrongform.plugins.lock.json) · [Redirect policy](../adr/1160-require-explicit-outbound-redirects.md)
 
 | Plugin | Grant | Use |
 | --- | --- | --- |

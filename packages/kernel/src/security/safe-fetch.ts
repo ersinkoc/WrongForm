@@ -136,7 +136,7 @@ export function createSafeFetch(allowedHosts: readonly string[], {
   const client = createClient({ retry: 0, responseType: 'raw', redirect: 'manual', validateStatus: () => true })
   const allowed = [...allowedHosts]
   const isPublic = createPublicAddressPolicy()
-  return async (raw, { timeoutMs = 10_000, stream = false, ...init } = {}) => {
+  return async (raw, { timeoutMs = 10_000, stream = false, redirect = 'error', ...init } = {}) => {
     if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647) {
       throw new WfError('network.invalid_timeout', 'The request timeout must be a positive integer within range')
     }
@@ -167,7 +167,7 @@ export function createSafeFetch(allowedHosts: readonly string[], {
           method, headers, signal, transport: connect(target), ...(body !== undefined && { body }),
         }), signal)
         const location = redirectStatuses.includes(response.status) ? response.headers.get('location') : null
-        if (location === null || init.redirect === 'manual') {
+        if (location === null || redirect === 'manual') {
           const length = response.headers.get('content-length')
           if (response.body && length !== null && Number(length) > maximumBytes) {
             void response.body.cancel().catch(() => {})
@@ -181,7 +181,7 @@ export function createSafeFetch(allowedHosts: readonly string[], {
           })
         }
         void response.body?.cancel().catch(() => {})
-        if (init.redirect === 'error') throw new WfError('network.redirect_denied', 'Redirects are disabled for the request')
+        if (redirect !== 'follow') throw new WfError('network.redirect_denied', 'Redirects are disabled for the request')
         if (redirected === 5) throw new WfError('network.redirect_limit', 'The request exceeded the redirect limit')
 
         const next = targetUrl(location, url)

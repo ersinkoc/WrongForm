@@ -31,7 +31,7 @@ test('revalidates an allowed redirect, passes the selected address and drops hea
     .mockResolvedValueOnce(new Response('received'))
   const connect = vi.fn<(_target: typeof address) => RequestTransport>(() => transport)
   const fetch = createSafeFetch(['*.example.test'], { lookup, connect })
-  const response = await fetch(first, { method: 'POST', body: 'body', headers: { authorization: 'credential', 'x-extra': 'caller' } })
+  const response = await fetch(first, { redirect: 'follow', method: 'POST', body: 'body', headers: { authorization: 'credential', 'x-extra': 'caller' } })
   expect(await response.text()).toBe('received')
   expect(response).toMatchObject({ url: next, redirected: true })
   expect(lookup.mock.calls).toEqual([['api.example.test'], ['other.example.test']])
@@ -52,12 +52,22 @@ test('requires approval and public addresses before selecting a transport', asyn
   expect(connect).not.toHaveBeenCalled()
 })
 
-test('supports manual redirects and stops at the redirect limit', async () => {
+test('rejects redirects by default before resolving the next destination', async () => {
+  const lookup = vi.fn(async () => [address])
+  const transport = vi.fn(async () => new Response(null, { status: 307, headers: { location: next } }))
+  const fetch = createSafeFetch(['*.example.test'], { lookup, connect: () => transport })
+
+  await expect(fetch(first)).rejects.toMatchObject({ code: 'network.redirect_denied' })
+  expect(lookup.mock.calls).toEqual([['api.example.test']])
+  expect(transport).toHaveBeenCalledTimes(1)
+})
+
+test('supports manual redirects and stops at the explicit follow limit', async () => {
   const transport = vi.fn(async () => new Response(null, { status: 307, headers: { location: '/start' } }))
   const fetch = createSafeFetch(['api.example.test'], { lookup: async () => [address], connect: () => transport })
   expect((await fetch(first, { redirect: 'manual' })).status).toBe(307)
   await expect(fetch(first, { redirect: 'error' })).rejects.toMatchObject({ code: 'network.redirect_denied' })
-  await expect(fetch(first)).rejects.toMatchObject({ code: 'network.redirect_limit' })
+  await expect(fetch(first, { redirect: 'follow' })).rejects.toMatchObject({ code: 'network.redirect_limit' })
   expect(transport).toHaveBeenCalledTimes(8)
 })
 
@@ -91,7 +101,7 @@ test('checks the resolved addresses at each hop before opening the next connecti
   const redirect = vi.fn(async () => new Response(null, { status: 303, headers: { location: next } }))
   const connect = vi.fn(() => redirect)
   const fetch = createSafeFetch(['*.example.test'], { lookup, connect })
-  await expect(fetch(first)).rejects.toMatchObject({ code: 'network.address_denied' })
+  await expect(fetch(first, { redirect: 'follow' })).rejects.toMatchObject({ code: 'network.address_denied' })
   expect(lookup).toHaveBeenCalledTimes(2)
   expect(connect).toHaveBeenCalledTimes(1)
 })

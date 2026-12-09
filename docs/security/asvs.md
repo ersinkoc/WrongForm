@@ -126,6 +126,7 @@ The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/
 | v5.0.0-13.2.4 | Open for deployments without an enforced egress policy. Helm can generate separate API and worker destination allowlists for a compatible CNI. Compose and infrastructure outside those workloads still need deployment controls. [Helm egress check](../../deploy/helm/check-egress.sh) · [Network connection inventory](../operations/network-connections.md) |
 | v5.0.0-14.3.1 | Management tabs refresh after sign-out, and a restored management document stays hidden until its session is checked. Open for data saved as editor preview scenarios in browser storage and for other client surfaces. [Management session tests](../../apps/admin/src/admin-session.browser.test.ts) · [Preview scenario storage](../../packages/builder-core/src/client/preview-scenarios.ts) |
 | v5.0.0-15.2.1 | Open for older supported builds and components outside the npm production lockfile. The default-branch audit reports current package advisories. Evidence of adherence to remediation deadlines across supported builds requires release inventories and maintenance records. [Dependency maintenance policy](dependency-maintenance.md) |
+| v5.0.0-15.3.2 | The shared plugin and application HTTP transport refuses redirects by default. Explicit following rechecks each destination. Bundled callers of the shared transport refuse redirects. The optional Azure Blob driver uses the SDK's default Node redirect policy. Object storage and other independent HTTP clients still need separate redirect evidence. [Transport tests](../../packages/kernel/src/security/safe-fetch.test.ts) · [Azure driver configuration](../../plugins/storage-azure/src/server.ts) · [Network connection inventory](../operations/network-connections.md) |
 | v5.0.0-16.4.3 | Open. The installation owner selected local audit verification and JSONL export. The packaged deployment has no automatic audit delivery to a separate analysis system. [ADR 0801](../adr/0801-audit-siem-destination.md) |
 
 ## Level 2 checklist
@@ -136,7 +137,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**94 mapped, 12 tracked open, 147 awaiting assessment**
+**94 mapped, 13 tracked open, 146 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Awaiting assessment |
 | --- | --- | --- | --- |
@@ -154,7 +155,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V12 | 12.1.1, 12.1.2, 12.2.1, 12.3.2, 12.3.4 | 12.3.1, 12.3.3 | 12.1.3, 12.2.2 |
 | V13 | 13.1.1, 13.4.1, 13.4.3, 13.4.4, 13.4.5 | 13.2.4 | 13.2.1, 13.2.2, 13.2.3, 13.2.5, 13.3.1, 13.3.2, 13.4.2 |
 | V14 | 14.3.2 | 14.3.1 | 14.1.1, 14.1.2, 14.2.1, 14.2.2, 14.2.3, 14.2.4, 14.3.3 |
-| V15 | 15.1.1, 15.1.2, 15.2.3 | 15.2.1 | 15.1.3, 15.2.2, 15.3.1, 15.3.2, 15.3.3, 15.3.4, 15.3.5, 15.3.6, 15.3.7 |
+| V15 | 15.1.1, 15.1.2, 15.2.3 | 15.2.1, 15.3.2 | 15.1.3, 15.2.2, 15.3.1, 15.3.3, 15.3.4, 15.3.5, 15.3.6, 15.3.7 |
 | V16 | 16.1.1, 16.2.1, 16.2.3, 16.2.4, 16.2.5, 16.3.1, 16.3.2, 16.3.4, 16.4.1, 16.4.2, 16.5.1, 16.5.3 | 16.4.3 | 16.2.2, 16.3.3, 16.5.2 |
 | V17 | — | — | 17.1.1, 17.2.1, 17.2.2, 17.2.3, 17.2.4, 17.3.1, 17.3.2 |
 

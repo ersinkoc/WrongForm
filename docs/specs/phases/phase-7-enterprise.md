@@ -146,6 +146,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Paketlenen Caddy, TLS 1.2'de ECDHE ile yalnız doğrulamalı şifreleme takımlarını kabul eder ve iki sürüm sunulduğunda TLS 1.3'ü seçer. Ana ve özel form alanları paket provasında doğrulanır. [ADR 1157](../../adr/1157-verify-caddy-cipher-suites.md)
 - Statik JavaScript dosyaları kendi adreslerinde sunulur. Yönetim, yanıt ve eklenti varlıklarının dizin adresleri 404 döndürür. Bu davranış paketli uygulama ve Caddy provasında doğrulanır. [ADR 1158](../../adr/1158-verify-static-directory-refusals.md)
 - Ortak HTTP yanıt politikası CORS izin başlıklarını uygulama sınırında kaldırır. Yayımlanmış formlar izinli sitelerde iframe olarak açılabilir. [ADR 1159](../../adr/1159-own-browser-cors-policy.md)
+- Ortak dış HTTP taşıması yönlendirmeyi varsayılan olarak reddeder. İsteyen çağıran her adımda ağ onayları uygulanan `follow` kipini seçer. [ADR 1160](../../adr/1160-require-explicit-outbound-redirects.md)
 
 ## 3. Görevler
 
@@ -3401,6 +3402,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: HTTP yanıt politikası, sunucu testi, paketlenmiş HTTP politikası ve ASVS kanıtı
 - Kabul kriterleri: Uygulama, bir uç eklese bile CORS izin başlıklarını iletmez. Gerçek oturumla profil ve anonim yayımlanmış form normal içeriğini sunar. Farklı veya opak origin ile gelen isteklerde ve yükleme OPTIONS yanıtında CORS izni yoktur. Normal yanıt içeriği ve iframe CSP kuralları korunur.
 - Doğrulama: Sunucu testi, uç tarafından eklenen yedi CORS başlığının kaldırıldığını ve ETag ile gövdenin korunduğunu doğruladı. Paketli profil, form, gömme betiği ve yükleme OPTIONS örnekleri iki veritabanı düzeninde geçti. Caddy HTTPS provası ve genel doğrulamanın kapsam koşusundaki 2.973 test geçti.
+
+### P7-T16bm — Dış HTTP yönlendirmelerinde açık seçim iste
+- [x] Durum
+- Bağımlılık: P7-T16bf
+- Referans: §2.9, `06 §9` ve ADR 1160
+- Dosyalar: çekirdek HTTP taşıması, ağ envanteri, SDK sözleşmesi ve ASVS kanıtı
+- Kabul kriterleri: Varsayılan ve `error` kipi bir yönlendirme geldiğinde ikinci bir bağlantı açmadan durur. `manual` yönlendirme yanıtını döndürür. `follow` her adresi doğrular, farklı origin'e çağıran başlıklarını taşımaz ve en fazla beş yönlendirme izler. Paketli çağıranların açık yönlendirme ayarları çalışır.
+- Doğrulama: Varsayılan ve açık ret, elle inceleme, adres denetimi ve beş adım sınırı test edildi. İlgili 67 test ve genel doğrulamanın kapsam koşusundaki 2.974 test geçti.
 
 ## 4. Çıkış kapısı
 
