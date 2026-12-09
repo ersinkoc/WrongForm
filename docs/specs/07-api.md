@@ -238,6 +238,10 @@ Etkin sistem sahibi `GET /api/v1/members/{id}/sessions` ile başka bir etkin üy
 
 Kurulumun genel oturum süresinden kısa kuruluş süresi, ilk oturum açılışından ölçülür. Dolunca yönetim ve kuruluş seçimi `403 auth.tenant_session_expired` döndürür; genel hesap ve diğer üyelikler kullanılabilir. Yeniden giriş aynı kuruluş ve yönetim hedefine döner. Bkz. [ADR 0913](../adr/0913-organization-session-duration.md).
 
+Bir hesap aynı anda birden çok yönetim oturumu açabilir. Yeni giriş için oturum sayısı sınırı yoktur. Normal çıkış mevcut WrongForm oturumunu kapatır. Kimlik sağlayıcısı kendi tarayıcı oturumunun süresini ve kapanışını yönetir. WrongForm süresi dolan ya da sağlayıcı kaydı değişen kuruluş oturumu yeni bir OIDC veya SAML giriş akışı gerektirir. Bkz. [ADR 0821](../adr/0821-tenant-bound-oidc-sessions.md) ve [ADR 0843](../adr/0843-tenant-bound-saml-sessions.md).
+
+Genel hesabın devre dışı bırakılması tüm yönetim oturumlarını iptal eder. Hesap yeniden etkinleştirildiğinde cihazlar yeni giriş yapar. Bkz. [ADR 1137](../adr/1137-revoke-sessions-on-account-disable.md).
+
 Kuruluş yöneticisi `GET /api/v1/tenant/session-policy` ile `{ hours, installationHours }` ve ETag alır. `PUT` güncel `If-Match` ile daha kısa bir saat sayısını veya kurulum varsayılanı için `hours: null` kaydeder. Bkz. [ADR 0915](../adr/0915-organization-session-duration-settings.md).
 
 Kuruluş genel ayarları, `tenant:manage` yetkili kullanıcı oturumu için `GET /api/v1/tenant/retention-policy` üzerinden `{ minimumDays, maximumNewRuleDays }` ve ETag döndürür. Aynı uçta `PUT`, güncel `If-Match` ile `{ minimumDays }` kaydeder. `null`, formun kendi süresinin tek başına uygulanmasını sağlar. Pozitif tam sayı, varsa kurulum üst sınırını aşamaz. Aynı değer tekrar gönderildiğinde ayar ve denetim kaydı değişmez. Bkz. [ADR 0924](../adr/0924-tenant-response-retention-floor.md).

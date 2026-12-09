@@ -1,4 +1,8 @@
 import { createHash } from 'node:crypto'
+import { copyFile, mkdtemp, readdir, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createIdentitySessions, createIdentityTotp, createPasskeyChallenges, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
 import type { DatabasePool, PermissionSet } from '@wrongform/kernel'
 import { createHttpApp, createSessionManagementRoutes, sessionCookies } from '@wrongform/server'
@@ -33,13 +37,73 @@ test.runIf(databaseTests)('persists only the hash and manages sliding expiry, re
     if (!(before?.expires_at instanceof Date)) expect.unreachable('Expected the previous expiry')
     expect(verified?.expiresAt.getTime()).toBeGreaterThan(before.expires_at.getTime() + 11 * 60 * 60 * 1_000)
     const another = await sessions.issue(userId, { mfaSatisfied: false })
+    const parallel = await sessions.issue(userId, { mfaSatisfied: false })
     expect(another.csrfToken).not.toBe(issued.csrfToken)
+    expect(await sessions.verify(another.token)).toMatchObject({ id: another.id })
     expect(await sessions.revoke(issued.token)).toBe(true)
     expect(await sessions.revoke(issued.token)).toBe(false)
     expect(await sessions.verify(issued.token)).toBeNull()
     await pool.query(`UPDATE core.users SET status = 'disabled' WHERE id = $1`, [userId])
     expect(await sessions.verify(another.token)).toBeNull()
     await expect(sessions.issue(userId, { mfaSatisfied: false })).rejects.toMatchObject({ code: 'auth.unauthenticated' })
+    expect(await pool.query('SELECT revoked_at FROM core.sessions WHERE user_id = $1 AND id IN ($2, $3)', [userId, another.id, parallel.id]))
+      .toEqual([{ revoked_at: expect.any(Date) }, { revoked_at: expect.any(Date) }])
+    await pool.query(`UPDATE core.users SET status = 'active' WHERE id = $1`, [userId])
+    expect(await sessions.verify(another.token)).toBeNull()
+    expect(await sessions.verify(parallel.token)).toBeNull()
+    const fresh = await sessions.issue(userId, { mfaSatisfied: false })
+    expect(await sessions.verify(fresh.token)).toMatchObject({ id: fresh.id })
+  })
+}, 20_000)
+
+test.runIf(databaseTests)('revokes disabled-account sessions at upgrade without disturbing active accounts', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    const migration = '0190_revoke_disabled_account_sessions.sql'
+    const migrations = fileURLToPath(new URL('../../kernel/migrations/', import.meta.url))
+    const previous = await mkdtemp(join(tmpdir(), 'wrongform-before-account-disable-revocation-'))
+    try {
+      const files = (await readdir(migrations)).filter(file => /^\d{4}_.+\.sql$/u.test(file) && file < migration)
+      await Promise.all(files.map(file => copyFile(join(migrations, file), join(previous, file))))
+      await runCoreMigrations(pool, previous)
+    } finally { await rm(previous, { recursive: true, force: true }) }
+    const disabled = await addUser(pool)
+    const active = await addUser(pool)
+    const sessions = createIdentitySessions(identityDatabase(pool), { masterKey })
+    const retired = await sessions.issue(disabled, { mfaSatisfied: false })
+    const alreadyRevoked = await sessions.issue(disabled, { mfaSatisfied: false })
+    await sessions.revoke(alreadyRevoked.token)
+    const before = await pool.query('SELECT revoked_at FROM core.sessions WHERE id = $1', [alreadyRevoked.id])
+    const current = await sessions.issue(active, { mfaSatisfied: false })
+    await pool.query("UPDATE core.users SET status = 'disabled' WHERE id = $1", [disabled])
+    expect(await pool.query('SELECT revoked_at FROM core.sessions WHERE id = $1', [retired.id])).toEqual([{ revoked_at: null }])
+    expect((await runCoreMigrations(pool)).applied).toEqual([migration])
+    expect(await pool.query('SELECT revoked_at FROM core.sessions WHERE id = $1', [retired.id])).toEqual([{ revoked_at: expect.any(Date) }])
+    expect(await pool.query('SELECT revoked_at FROM core.sessions WHERE id = $1', [alreadyRevoked.id])).toEqual(before)
+    expect(await sessions.verify(current.token)).toMatchObject({ id: current.id })
+  })
+}, 20_000)
+
+test.runIf(databaseTests)('serializes session issuance with disabling the account', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const userId = await addUser(pool)
+    const sessions = createIdentitySessions(identityDatabase(pool), { masterKey })
+    const existing = await sessions.issue(userId, { mfaSatisfied: false })
+    const { issuance } = await pool.transaction(async sql => {
+      await sql.query("UPDATE core.users SET status = 'disabled' WHERE id = $1", [userId])
+      const issuance = sessions.issue(userId, { mfaSatisfied: false }).catch((error: unknown) => error)
+      await vi.waitFor(async () => {
+        const [row] = await pool.query(`
+          SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+            AND wait_event_type = 'Lock' AND query LIKE '%FROM core.users%FOR KEY SHARE%') AS waiting
+        `)
+        expect(row?.waiting).toBe(true)
+      }, { timeout: 2_000 })
+      return { issuance }
+    })
+    expect(await issuance).toMatchObject({ code: 'auth.unauthenticated' })
+    expect(await sessions.verify(existing.token)).toBeNull()
+    expect(await pool.query('SELECT id FROM core.sessions WHERE user_id = $1 AND revoked_at IS NULL', [userId])).toEqual([])
   })
 }, 20_000)
 
@@ -352,6 +416,20 @@ test.runIf(databaseTests).each(['oidc', 'saml'] as const)('limits a %s session t
     }))
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({ activeTenantId: first, memberships: [{ tenantId: first }] })
+    const other = await issue(first)
+    const expired = await issue(first)
+    expect(await sessions.verify(scoped.token)).toMatchObject({ id: scoped.id })
+    expect(await sessions.verify(other.token)).toMatchObject({ id: other.id })
+    await pool.query(`UPDATE core.sessions SET created_at = statement_timestamp() - interval '169 hours',
+      expires_at = statement_timestamp() + interval '1 hour' WHERE id = $1`, [expired.id])
+    expect(await sessions.verify(expired.token)).toBeNull()
+    const logout = await app.fetch(new Request('https://forms.example.test/api/v1/auth/logout', {
+      method: 'POST', headers: { cookie: sessionCookies(other).map(value => value.split(';', 1)[0]).join('; '),
+        'X-WF-CSRF': other.csrfToken },
+    }))
+    expect(logout.status).toBe(204)
+    expect(await sessions.verify(other.token)).toBeNull()
+    expect(await sessions.verify(scoped.token)).toMatchObject({ id: scoped.id })
     await pool.query('UPDATE core.memberships SET status = $3 WHERE tenant_id = $1 AND user_id = $2', [first, userId, 'removed'])
     await expect(sessions.verify(scoped.token)).resolves.toBeNull()
     await pool.query('UPDATE core.memberships SET status = $3 WHERE tenant_id = $1 AND user_id = $2', [first, userId, 'active'])

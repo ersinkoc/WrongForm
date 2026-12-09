@@ -3170,6 +3170,22 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: OIDC ve SAML, imzalanmış kimliği yapılandırılan doğrulama anahtarı eşleştiğinde kabul eder. SP başlatmalı SAML girişinde imzalı yanıt doğru tek kullanımlık isteğe bağlanır. Portal başlatmalı SAML girişinde imzalı assertion yalnız bir kez kabul edilir.
 - Doğrulama: Hedefli federasyon paketinde 10 test ve genel doğrulamada 2.937 test geçti.
 
+### P7-T16al — Paralel oturumları ve federasyon yeniden girişini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16ak, P7-T05
+- Referans: §2.2, 07 oturum politikası, ADR 0821, ADR 0843, ADR 1128 ve ASVS V7.1.2–3, V7.6.1
+- Dosyalar: oturum bütünleşme testi, kurulum kılavuzu ve ASVS kanıtı
+- Kabul kriterleri: Yeni giriş mevcut oturumları kapatmaz. Çıkış çağıran oturumu kapatır. Yerel süre veya sağlayıcı sürümü geçersiz olduğunda kuruluş oturumu yeniden giriş ister. Kurulum kılavuzu uygulama ve sağlayıcı oturumu arasındaki sınırı açıklar.
+- Doğrulama: PostgreSQL testinde hem OIDC hem SAML için paralel oturum, ayrı çıkış, süre aşımı ve sağlayıcı sürümü doğrulandı.
+
+### P7-T16am — Devre dışı hesapların oturumlarını iptal et
+- [x] Durum
+- Bağımlılık: P7-T05
+- Referans: §2.2, 03 kimlik kayıtları, 07 oturum politikası, ADR 1137 ve ASVS V7.4.2
+- Dosyalar: çekirdek migration, oturum üretimi, PostgreSQL doğrulaması ve ASVS kanıtı
+- Kabul kriterleri: Genel hesap devre dışı bırakılınca tüm açık oturumlar aynı işlemde iptal edilir. Yeniden etkinleştirme önceki oturumları canlandırmaz. Yükseltme eski devre dışı hesapların oturumlarını iptal eder. Hesap durumu ve oturum üretiminin eşzamanlı yazımı tutarlı kalır.
+- Doğrulama: 19 hedefli test, migration denetimi, Docker Compose kurulum provası ve genel doğrulamada 2.937 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

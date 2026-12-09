@@ -134,6 +134,8 @@ OIDC kimlik kaydı `provider = 'oidc'` kullanır. `subject`, kuruluş, sağlayı
 
 OIDC oturumunda `primary_method = 'oidc'`, `active_tenant_id` ve sağlayıcı kaydı ile revizyonu birlikte bulunur. Oturum doğrulaması etkin kullanıcı, kuruluş, üyelik, rol ve aynı etkin sağlayıcı revizyonunu arar. OIDC ile açılan oturumda kuruluş kapsamı değiştirilemez.
 
+Genel hesap etkin durumdan çıkarıldığında veritabanı aynı işlemde hesaba ait yönetim oturumlarında `revoked_at` değerini yazar. Kayıtlar ve önceki iptal zamanları saklanır. Yeni oturum üretimi hesap satırı üzerinde durum değişikliğiyle sıralanır. Bkz. [ADR 1137](../adr/1137-revoke-sessions-on-account-disable.md).
+
 SAML sağlayıcısının kaydı etkin imza sertifikalarını, HTTPS giriş adresini ve rol eşleme ayarlarını saklar. Kuruluş giriş durumu yalnız RelayState ve tarayıcı kanıtının özetlerini, istek kimliğini, sağlayıcı revizyonunu ve güvenli dönüş yolunu içerir. Süresi dolan veya daha önce tüketilen durum oturum açamaz. Bkz. [ADR 0842](../adr/0842-saml-login-state.md).
 
 Sağlayıcının `portal_login_enabled` alanı varsayılan kapalıdır. `core.saml_portal_approvals` kuruluş ve sağlayıcı kapsamında imzalı assertion, onay kanıtı ve tarayıcı bağının yalnız özetlerini, sağlayıcı revizyonunu ve en çok beş dakikalık onay zaman aralığını saklar. Şifreli kimlik taslağı tarayıcının `HttpOnly` çerezine bağlanır. Onay tablosu kimlik veya claim değeri taşımaz. Sağlayıcı aynı assertion özetini ikinci kez kaydedemez. Bkz. [ADR 0850](../adr/0850-saml-identity-provider-initiated-login.md).
