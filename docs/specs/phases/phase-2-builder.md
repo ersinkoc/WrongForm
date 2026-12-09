@@ -1090,6 +1090,7 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - İş: Masaüstü panellerini doğal üst çubuk yüksekliğine göre sabitle. Palet ve ayarların kendi kaydırmasını ver. Ana hattan seçilen kartı tuvalde göster.
 - Kabul kriterleri: Uzun bir sayfada kaydırırken palet ve ayarlar ekranda kalır. Panel kaydırması tuvali değiştirmez. Ana hat seçimi alanı üst çubuğa takılmadan görünür yapar. Mobil dialoglar açılır ve odağı geri verir.
 - Doğrulama: Üretim ve Vite Chromium koşuları iki panelin konumunu, bağımsız kaydırmayı, ana hat odağını ve 390 px dialoglarını sınadı. `pnpm verify --maxWorkers=2` 1.465 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+- Tarayıcı provası panel kaydırmasından hemen önce ve sonra belge konumunu aynı tarayıcı çağrısında ölçer. Pencere yüksekliği değiştikten sonra önce belge kaydırması ve sabit panel konumu doğrulanır. Üretim ve Vite düzenleyici provaları geçti.
 
 ### P2-T08aq — Tarayıcı eklenti paketlerini yayın için küçült
 - [x] Durum

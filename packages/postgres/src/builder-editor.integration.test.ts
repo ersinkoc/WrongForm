@@ -5921,11 +5921,14 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           const inspectorTop = await inspectorPanel.evaluate(node => node.getBoundingClientRect().top)
           expect(Math.abs(inspectorTop - toolbarBottom)).toBeLessThan(1)
           const paletteScroll = await fieldTools.evaluate(panel => {
+            const root = panel.ownerDocument.documentElement
+            const documentBefore = root.scrollTop
             panel.scrollTop = panel.scrollHeight
-            return panel.scrollTop
+            return { panel: panel.scrollTop, documentBefore, documentAfter: root.scrollTop }
           })
-          expect(paletteScroll).toBeGreaterThan(0)
-          expect(await viewport.evaluate(root => root.scrollTop)).toBe(scrolled)
+          expect(paletteScroll.panel).toBeGreaterThan(0)
+          expect(paletteScroll.documentBefore).toBeGreaterThan(0)
+          expect(paletteScroll.documentAfter).toBe(paletteScroll.documentBefore)
           await fieldTools.getByRole('tab', { name: 'Outline', exact: true }).click()
           const outlineRating = fieldTools.getByRole('button', { name: 'Rating', exact: true })
           await outlineRating.press('Enter')
