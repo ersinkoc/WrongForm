@@ -825,6 +825,8 @@ Yerleşim işi, form kapsamındaki sürümü ve özel kaynak PDF'ini kullanır. 
 
 Birincilde kayıtlı doğrulama koduyla taşınan belge, güncel PDF durumu, özet, form ve logo için atanmış veritabanına bakar. Birincil kuruluşun etkinliğini ve adını sağlar. Bkz. [ADR 1052](../adr/1052-verify-copied-documents-on-the-assigned-database.md).
 
+Birincil PDF işçisi hazırlanma, yayım ve başarısızlık kaydı sırasında kuruluşun ortak veritabanı atamasını doğrular. Atama değişmişse birincilde PDF, özel dosya veya iş sonucu yazılmaz. Bkz. [ADR 1054](../adr/1054-stop-retained-document-jobs-at-the-primary.md).
+
 Yerleşim provası aynı formda belge yönetim izni ister. Yayımlanmış şablon PDF olarak örnek değerlerden veya yetkili kayıtlı yanıttan açılır. Taslak formun atanmış yerleşimi PNG olarak döner. Prova doğrulama kaydı veya belge işi yazmaz. Bkz. [ADR 0556](../adr/0556-overlay-template-previews.md). Taslak uç, yayımlanmamış bir yerleşimi `layout: 'overlay'` ve `definition` ile alır. Kaynağın kapsamı, sayfa ölçüleri ve alanları prova öncesi doğrulanır. Bkz. [ADR 0559](../adr/0559-overlay-draft-proofs.md).
 
 `kind` varsayılanı `designed` olan listeyi ve ilk yayını seçer. `overlay` liste ve yayın için `formId`, formda `forms:read` ve `documents:manage` erişimi ister. Yerleşim sürümü yalnız aynı formun temiz, özeti doğrulanmış PDF kaynağıyla yayımlanır. Kaynağın sayfa ölçüleri ve AcroForm bağları sağlayıcı tarafından denetlenir. Tür ilk yayından sonra sabittir. Arşiv ve sürüm geçişleri güncel ETag'i kullanır. Bkz. [ADR 0553](../adr/0553-versioned-overlay-templates.md).

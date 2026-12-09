@@ -97,6 +97,11 @@ async function workerScope(database: DatabasePools, tx: SqlExecutor, { tenantId,
   return current
 }
 
+async function ownsRenderJob(tx: SqlExecutor, tenantId: string): Promise<boolean> {
+  const [tenant] = await tx.query("SELECT id FROM core.tenants WHERE id = $1 AND db_target = 'shared' FOR SHARE", [tenantId])
+  return tenant !== undefined
+}
+
 export function createDocumentRenderJob({ database, kernel, storage, publicUrl }: {
   readonly database: DatabasePools
   readonly kernel: JobKernel & Pick<WrongformKernel, 'hooks'>
@@ -118,6 +123,7 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
     await outbox.bind(tx, origin, cause).emit('core.notify_receipt_pdf_requested', { documentId }, { subject: { type: 'submission', id: submissionId } })
   }
   const fail = (job: Job) => outbox.transaction({ tenantId: job.tenantId, requestId: job.documentId, actor: { kind: 'system' }, now: new Date() }, async tx => {
+    if (!await ownsRenderJob(tx, job.tenantId)) return
     const [updated] = await tx.query(`UPDATE core.document_render_jobs SET status = 'failed', completed_at = clock_timestamp()
       WHERE tenant_id = $1 AND id = $2 AND status = 'queued'
       RETURNING submission_id AS "submissionId", receipt_email_event_id AS "eventId", ${workflowBinding}`,
@@ -134,6 +140,7 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
       signal.throwIfAborted()
       try {
         const prepared = await database.withTenant(tenantId, async tx => {
+          if (!await ownsRenderJob(tx, tenantId)) return
           const [row] = await tx.query(`SELECT submission_id AS "submissionId", workspace_id AS "workspaceId", revision,
             template_id AS "templateId", template_version AS "templateVersion", file_id AS "fileId", requested_at AS "requestedAt", locale, pdfa,
             receipt_public AS "receiptPublic", receipt_email_event_id AS "receiptEmailEventId", ${workflowBinding},
@@ -204,6 +211,7 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
         })
         signal.throwIfAborted()
         await outbox.transaction({ tenantId, requestId: documentId, actor: scope.actor, now: new Date() }, async tx => {
+          if (!await ownsRenderJob(tx, tenantId)) return
           const [active] = await tx.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1 AND id = $2 AND status = $3 FOR UPDATE',
             [tenantId, documentId, 'queued'])
           if (!active) return

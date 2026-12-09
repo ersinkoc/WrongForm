@@ -2356,6 +2356,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Birincilde bilinen doğrulama kodu, geçerli kuruluş ataması üzerinden hedefin güncel belge, yanıt ve marka logosunu çözer. Kuruluş adı birincilde kalır. İptal edilen, anonimleştirilen veya hedefte bulunmayan belge için eski birincil kayıt kullanılmaz. Özet karşılaştırması aynı hedefi kullanır.
 - PostgreSQL sınaması güncel hedef belgesi, karma karşılaştırması ve iptali doğruladı. Bütünleşik yerel doğrulamada 2.900 test geçti.
 
+### P7-T13cc — Eski ortak PDF işinin yayımlamasını durdur
+- [x] Durum
+- Bağımlılık: P4-T11b, P7-T13a, P7-T13s
+- Referans: §2.7, `07 §4.7`, ADR 0483 ve ADR 1054
+- Dosyalar: PDF üretim işçisi ve PostgreSQL sınaması
+- Kabul kriterleri: Atanmış kuruluşun birincilde kalmış PDF işi çıktı üretmeye başlamaz ve başarısızlık kaydı yazmaz. Render hazırlanırken değişen atama birincilde dosya ve PDF yayımını engeller. Ortak kuruluşun geçerli işi mevcut sürüm ve yetki denetimleriyle tamamlanır.
+- PostgreSQL sınamasında eski iş ve render sırasında değişen atama yayımı durdurdu. Normal iş yeniden denemede tamamlandı. `pnpm verify --maxWorkers=2` ile 2.900 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

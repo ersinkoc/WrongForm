@@ -459,11 +459,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       const delivery = registerDocumentRenderRequests(kernel.events.consumers, queue)
       const worker = createDocumentRenderJob({ database, kernel, storage, publicUrl })
       stop = await startDocumentRenderWorker(queue, worker, () => expect.unreachable('Document job failed'))
+      const placeTenant = (placement: string) => pool.query('UPDATE core.tenants SET db_target = $2 WHERE id = $1', [tenantId, placement])
+      const renderSignal = new AbortController().signal
       async function dispatch(id: string) {
         const [row] = await pool.query(`SELECT payload FROM core.outbox
           WHERE tenant_id = $1 AND type = 'core.document_render_requested' AND payload#>>'{subject,id}' = $2`, [tenantId, id])
         await processor.consume(delivery.id, eventEnvelopeSchema.parse(row?.payload))
       }
+      const earlyJob = { tenantId, documentId: first.id }
+      await placeTenant('dedicated:pdf-fixture')
+      try {
+        await worker.handle(earlyJob, renderSignal)
+        await worker.markExhausted(earlyJob)
+        expect(render).not.toHaveBeenCalled()
+        expect(await readStatus(status)).toBe('queued')
+      } finally { await placeTenant('shared') }
       await dispatch(first.id)
       await expect.poll(() => readStatus(status), { timeout: 6000 }).toBe('ready')
       expect(render).toHaveBeenCalledOnce()
@@ -842,6 +852,25 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       expect(await counts()).toEqual(before)
       await grantRole(['submissions:read'])
       expect((await get(templatesPath)).status).toBe(403)
+
+      await grantRole(['submissions:read', 'documents:read', 'documents:generate'])
+      const moving = await post('move-during-render')
+      expect(moving.status).toBe(202)
+      const { id: movingDocument } = v.object({ id: v.string() }).parse(await moving.json())
+      const movingPath = `/api/v1/document-jobs/${movingDocument}`
+      const movingJob = { tenantId, documentId: movingDocument }
+      render.mockImplementationOnce(async () => {
+        await placeTenant('dedicated:pdf-fixture')
+        return pdf
+      })
+      try {
+        await worker.handle(movingJob, renderSignal)
+        expect(await readStatus(movingPath)).toBe('queued')
+        expect(await pool.query('SELECT id FROM core.documents WHERE tenant_id = $1 AND id = $2', [tenantId, movingDocument])).toEqual([])
+        expect(await pool.query("SELECT id FROM core.files WHERE tenant_id = $1 AND owner_type = 'document' AND owner_id = $2", [tenantId, movingDocument])).toEqual([])
+      } finally { await placeTenant('shared') }
+      await worker.handle(movingJob, renderSignal)
+      expect(await readStatus(movingPath)).toBe('ready')
     } finally { await stop?.(); await queue.close(); await realKernel.stop(); await rm(directory, { recursive: true, force: true }) }
   })
 })
