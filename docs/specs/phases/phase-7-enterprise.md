@@ -3211,10 +3211,12 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Doğrulama: 14 hedefli çekirdek ve PostgreSQL testi, mobil Chromium hesabı ekranı, iki tarayıcıyla Docker Compose provası ve genel doğrulamada 2.943 test geçti.
 
 ### P7-T16aq — Kuruluş sağlayıcısının oturum işlemlerinde yeniden doğrulama
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16aq1
-- Referans: §2.1, §2.2, ADR 0852 ve ASVS V7.5.2
+- Referans: §2.1, §2.2, 07 hesap oturumları, ADR 0852, ADR 1141 ve ASVS V7.5.2
+- Dosyalar: kimlik durumu ve migration, OIDC ve SAML uçları, Hesap Güvenliği, SDK ve bütünleşme testleri
 - Kabul kriterleri: Kuruluş sağlayıcısı oturumunda yenilenen kimlik doğrulama, yalnız aynı kuruluş, sağlayıcı ve revizyondaki tekil veya tüm oturumları kapatmaya izin verir. Sağlayıcıyla yeniden giriş yapıldıysa güncel kullanıcı doğrulamasının kanıtı denetlenir.
+- Doğrulama: Gerçek Keycloak ile OIDC ve SAML yeniden doğrulaması, 22 hedefli test, üç Chromium hesap güvenliği testi, migration ve paket kurulum provası ve genel doğrulamada 2.950 test geçti.
 
 ### P7-T16aq1 — Sağlayıcıda yeni doğrulama zamanını doğrula
 - [x] Durum

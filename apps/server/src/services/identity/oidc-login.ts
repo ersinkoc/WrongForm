@@ -5,11 +5,12 @@ import { slugSchema } from '../../api/schemas/platform-tenancy.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { readUniqueCookie } from '../../http/security.js'
-import { associateOidcAccount } from './oidc-account.js'
+import { associateOidcAccount, oidcAccountSubject } from './oidc-account.js'
 import { applyFederatedMembership } from './federated-membership.js'
-import { sessionCookies } from './session-http.js'
+import { sessionCookies, sessionProof } from './session-http.js'
 import type { TenantNetworkPolicy } from './tenant-network.js'
 import { supportsFederatedSignIn } from './federated-origin.js'
+import { finishFederatedReauthentication, reauthenticationDestination, reauthenticationFailure } from './federated-reauthentication.js'
 
 const base = '/api/v1/auth/oidc'
 const providerId = v.string().regex(/^oid_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -34,7 +35,7 @@ interface OidcLoginOptions {
   readonly kernel: Pick<WrongformKernel, 'plugins' | 'registries' | 'events' | 'requests'>
   readonly secrets: Pick<SecretStore, 'getWithin'>
   readonly secretKeys: Pick<SecretKeyRing, 'encrypt' | 'decrypt'>
-  readonly sessions: Pick<IdentitySessions, 'issueAfterOidc' | 'recordLoginFailure'>
+  readonly sessions: Pick<IdentitySessions, 'issueAfterOidc' | 'recordLoginFailure' | 'beginFederatedReauthentication' | 'completeFederatedReauthentication'>
   readonly publicFetch?: typeof createSafeFetch
 }
 
@@ -120,6 +121,19 @@ export function createOidcLoginRoutes({ publicUrl, database, kernel, secretKeys,
     })
   }
 
+  async function start(event: HttpRequest, provider: NonNullable<ReturnType<typeof activeOidcProvider>>,
+    { binding, client, allowed }: Awaited<ReturnType<typeof loadConfiguration>>, returnTo: string,
+    reauthentication?: Awaited<ReturnType<IdentitySessions['beginFederatedReauthentication']>>['proof']) {
+    await tenantNetwork?.enforce(binding.tenantId, event.clientIp)
+    const proof = await states.issue({ ...binding, returnTo, ...(reauthentication && { reauthentication }) })
+    let target: URL
+    try { target = new URL(await provider.authorizationUrl(client, { state: proof.state, nonce: proof.nonce,
+      codeChallenge: proof.codeChallenge, ...(reauthentication && { reauthenticate: true }) }, connection(allowed, publicFetch))) }
+    catch { throw new WfError('plugin.unavailable', 'The identity provider is currently unavailable') }
+    if (!allowDestination(target, allowed)) invalidState()
+    return jsonResponse({ authorizationUrl: target.href }, 200, { ...noStore, 'Set-Cookie': browserCookie(binding.providerId, proof.browserProof, 300) })
+  }
+
   return [{
     method: 'get', path: `${base}/providers`, operationId: 'listSignInOidcProviders', summary: 'List an organization’s sign-in providers',
     rateLimit: ipLimit('oidc-providers-ip'), parameters: [tenantParameter], responses: { 200: { description: 'Enabled providers', schema: listedProviders } },
@@ -142,16 +156,19 @@ export function createOidcLoginRoutes({ publicUrl, database, kernel, secretKeys,
     const id = providerId.parse(event.params.id)
     const tenant = await findTenant(input.tenant)
     if (!tenant.success) invalidState()
-    const { binding, client, allowed } = await loadConfiguration(tenant.data, id)
-    await tenantNetwork?.enforce(tenant.data, event.clientIp)
-    const proof = await states.issue({ ...binding, returnTo: input.returnTo })
-    let target: URL
-    try { target = new URL(await provider.authorizationUrl(client, { state: proof.state, nonce: proof.nonce, codeChallenge: proof.codeChallenge },
-      connection(allowed, publicFetch))) }
-    catch { throw new WfError('plugin.unavailable', 'The identity provider is currently unavailable') }
-    if (!allowDestination(target, allowed)) invalidState()
-    return jsonResponse({ authorizationUrl: target.href }, 200, { ...noStore, 'Set-Cookie': browserCookie(id, proof.browserProof, 300) })
+    return start(event, provider, await loadConfiguration(tenant.data, id), input.returnTo)
   }), {
+    method: 'post', path: `${base}/reauthenticate`, operationId: 'reauthenticateOidcSession', summary: 'Verify the current OIDC session again',
+    rateLimit: ipLimit('oidc-start-ip'), responses: { 200: { description: 'Identity provider authorization URL', schema: startResult } },
+    async handler(event) {
+      const provider = requireProvider(event)
+      if (event.request.headers.get('origin') !== canonical.origin) throw new WfError('auth.forbidden', 'Sign in from the installation address')
+      const { scope, proof } = await sessions.beginFederatedReauthentication(sessionProof(event.request), 'oidc')
+      const configuration = await loadConfiguration(scope.tenantId, scope.providerId)
+      if (scope.providerRevision !== configuration.binding.providerRevision) invalidState()
+      return start(event, provider, configuration, reauthenticationDestination, proof)
+    },
+  }, {
     method: 'get', path: `${base}/{id}/callback`, operationId: 'finishOidcSignIn', summary: 'Finish organization sign-in',
     rateLimit: ipLimit('oidc-callback-ip'), parameters: [idParameter, { in: 'query', name: 'state', required: true, schema: v.string() },
       { in: 'query', name: 'code', required: false, schema: v.string() }],
@@ -168,8 +185,18 @@ export function createOidcLoginRoutes({ publicUrl, database, kernel, secretKeys,
       const proof = await states.consume(binding, state, browserProof)
       const returnUrl = new URL(client.redirectUri)
       returnUrl.search = callback.search
-      const identity = await provider.verifyCallback(client, { state, nonce: proof.nonce, codeVerifier: proof.codeVerifier, callbackUrl: returnUrl.href },
-        connection(allowed, publicFetch))
+      const identity = await provider.verifyCallback(client, { state, nonce: proof.nonce, codeVerifier: proof.codeVerifier, callbackUrl: returnUrl.href,
+        ...(proof.reauthentication && { reauthenticationStartedAt: proof.reauthentication.startedAt }) }, connection(allowed, publicFetch))
+      if (proof.reauthentication) {
+        const { reauthentication } = proof
+        const authenticatedAt = identity?.authenticatedAt
+        const credentials = identity && authenticatedAt && activeOidcProvider(kernel) === provider
+          ? await finishFederatedReauthentication(() => sessions.completeFederatedReauthentication('oidc', binding,
+            reauthentication.proof, oidcAccountSubject(binding, client, identity), authenticatedAt,
+            tenantNetwork && (tx => tenantNetwork.enforceWithin(tx, tenantId, event.clientIp)))) : null
+        if (!credentials) await sessions.recordLoginFailure('oidc')
+        return credentials ? signInRedirect(id, reauthenticationDestination, sessionCookies(credentials)) : signInRedirect(id, reauthenticationFailure)
+      }
       const context = kernel.requests.require()
       const session = identity && outbox && activeOidcProvider(kernel) === provider
         ? await database.withPlatform('identity', async tx => {

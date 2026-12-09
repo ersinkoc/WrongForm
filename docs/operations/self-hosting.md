@@ -25,6 +25,8 @@ An account can have multiple active management sessions. WrongForm applies the l
 
 Configure identity provider browser sessions and upstream reauthentication in the OIDC or SAML provider. WrongForm has its own organization-scoped application session. Signing out of WrongForm terminates the current application session and leaves the provider session under the provider's control. When the application lifetime ends or the configured provider revision changes, the user must start a fresh provider sign-in flow. The provider may reuse its browser session according to its own policy. Local MFA still applies. [OIDC session policy](../adr/0821-tenant-bound-oidc-sessions.md) · [SAML session policy](../adr/0843-tenant-bound-saml-sessions.md)
 
+In Account security, work-account session actions apply to the current account, organization, provider and provider revision. Recent local MFA or explicit provider verification authorizes the action for ten minutes. The provider must return its signed authentication timestamp when asked to verify the user again. [Provider reauthentication](../adr/1141-bind-federated-reauthentication-to-current-session.md)
+
 For a separate deployment, build the CLI and supply the installation database URL as a file and the runtime settings as JSON or a TypeScript default export. Give the app and platform pools direct connections using their respective PostgreSQL roles. Supported environment variables can override configuration fields. [Configuration and roles](../../docs/specs/phases/phase-1-core.md#22-konfigürasyon) · [Architecture](../../docs/specs/01-architecture.md)
 
 ```sh

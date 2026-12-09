@@ -8,7 +8,7 @@ A federation callback can establish a new WrongForm session using an identity pr
 
 ## Decision
 
-An explicit OIDC reauthentication request uses `max_age=0`. Verify the ID token and require its signed `auth_time` to fall within the request window. [OpenID Connect Core §3.1.2.1](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest)
+An explicit OIDC reauthentication request uses `max_age=0` and `prompt=login`. Verify the ID token and require its signed `auth_time` to fall within the request window. [OpenID Connect Core §3.1.2.1](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest)
 
 An explicit SAML reauthentication request uses `ForceAuthn`. Verify the response and assertion, and require a single signed `AuthnStatement` with `AuthnInstant` within the request window. [SAML Core §2.7.2 and §3.4.1](https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf)
 

@@ -3,7 +3,9 @@ import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
+import { v } from '@oxog/vld'
 import type { DatabasePool, DatabasePools, PlatformOperation } from '@wrongform/kernel'
+import type { Page } from '@playwright/test'
 import { expect } from 'vitest'
 
 export const passwordInstallation = { id: 'auth-password', package: '@wrongform/plugin-auth-password', version: '0.1.0', trust: 'core' } as const
@@ -59,6 +61,56 @@ const approvals = {
   'auth-oidc': ['identity:oidc'], 'auth-saml': ['identity:saml'], 'auth-scim': ['identity:scim'],
   'auth-password': ['identity:passwords'], 'auth-totp': ['identity:totp'], 'auth-magic-link': ['identity:magic-links', 'jobs', 'notify:send'],
 } as const
+
+export async function verifyKeycloakSessionReauthentication(page: Page, origin: string, method: 'oidc' | 'saml') {
+  const credentials = async () => {
+    const cookies = await page.context().cookies(origin)
+    const token = cookies.find(cookie => cookie.name === 'wf_session')?.value ?? expect.unreachable('Expected session cookie')
+    const csrf = cookies.find(cookie => cookie.name === 'wf_csrf')?.value ?? expect.unreachable('Expected CSRF cookie')
+    return { token, csrf }
+  }
+  const initial = await credentials()
+  const headers = { Origin: origin, 'X-WF-CSRF': initial.csrf }
+  const collection = origin + '/api/v1/me/sessions'
+  const currentSession = async () => {
+    const response = await page.request.get(collection)
+    expect(response.status()).toBe(200)
+    const { items } = v.object({ items: v.array(v.object({ id: v.string(), current: v.boolean() }).passthrough()) }).parse(await response.json())
+    return items.find(item => item.current)?.id ?? expect.unreachable('Expected one current session')
+  }
+  const id = await currentSession()
+  const denied = await page.request.delete(collection, { headers })
+  expect(denied.status()).toBe(403)
+  expect(await denied.json()).toMatchObject({ code: 'auth.session_reauthentication_required' })
+  const endpoint = origin + '/api/v1/auth/' + method + '/reauthenticate'
+  expect((await page.request.post(endpoint, { headers: { Origin: origin } })).status()).toBe(403)
+  const start = await page.request.post(endpoint, { headers })
+  expect(start.status()).toBe(200)
+  const { authorizationUrl } = v.object({ authorizationUrl: v.string() }).parse(await start.json())
+  await page.goto(authorizationUrl)
+  expect(new URL(page.url()).origin).toBe(new URL(authorizationUrl).origin)
+  const username = page.locator('#username')
+  if (await username.count() && await username.isEditable()) await username.fill('oidc-fixture')
+  await page.locator('#password').fill('synthetic-keycloak-fixture-password', { timeout: 8_000 })
+  const callback = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return url.origin === origin && url.pathname.startsWith('/api/v1/auth/' + method + '/') &&
+      url.pathname.endsWith(method === 'oidc' ? '/callback' : '/acs')
+  }, { timeout: 8_000 })
+  await page.locator('#kc-login').click()
+  const returned = await callback
+  expect(returned.status(), returned.status() === 303 ? '' : await returned.text()).toBe(303)
+  expect(returned.headers().location).toBe('/admin/account/security')
+  await page.waitForURL(url => url.pathname === '/admin/account/security', { timeout: 8_000 })
+  expect(new URL(page.url()).search).toBe('')
+  expect(await currentSession()).toBe(id)
+  const renewed = await credentials()
+  expect(renewed.token === initial.token).toBe(false)
+  expect(renewed.csrf === initial.csrf).toBe(false)
+  const closed = await page.request.delete(collection, { headers: { Origin: origin, 'X-WF-CSRF': renewed.csrf } })
+  expect(closed.status()).toBe(204)
+  expect((await page.request.get(origin + '/api/v1/me')).status()).toBe(401)
+}
 
 export function identityDatabase(pool: DatabasePool, additionalOperations: readonly PlatformOperation[] = []): DatabasePools {
   return {

@@ -744,6 +744,8 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
       json(send('/auth/oidc/providers?' + new URLSearchParams({ tenant }), 'GET', undefined, signal), organizationSignInProviders),
     startOrganizationSignIn: (id: string, tenant: string, returnTo: string) =>
       json(send(`/auth/oidc/${encodeURIComponent(id)}/start`, 'POST', { tenant, returnTo }), organizationSignInRedirect),
+    reauthenticateWorkAccount: (method: 'oidc' | 'saml') =>
+      json(send(`/auth/${encodeURIComponent(method)}/reauthenticate`, 'POST'), organizationSignInRedirect),
     login: (email: string, password: string) => json(send('/auth/login', 'POST', { email, password }), loginSchema),
     verifyTotp: (challengeId: string, response: string) => json(send('/auth/mfa/verify', 'POST', { challengeId, method: 'totp', response }), verifiedSchema),
     totpStatus: (signal?: AbortSignal) => json(send('/me/totp?includeRemoval=1', 'GET', undefined, signal), totpStatusSchema),

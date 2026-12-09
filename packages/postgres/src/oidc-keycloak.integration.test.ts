@@ -7,7 +7,7 @@ import { createIdentitySessions, createRateLimiter, createWrongformKernel, newId
 import { createHttpApp, createOidcLoginRoutes, createSessionAuthenticator, createSessionManagementRoutes, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
-import { installAuthPlugins, oidcInstallation } from './identity-test-fixture.js'
+import { installAuthPlugins, oidcInstallation, verifyKeycloakSessionReauthentication } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const publicUrl = 'http://localhost:7479'
@@ -104,6 +104,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
                 const response = await page.request.get(publicUrl + '/api/v1/me')
                 expect(response.status()).toBe(200)
                 expect(await response.json()).toMatchObject({ activeTenantId: tenantId, memberships: [{ tenantId, roleId: assignedRole }] })
+                if (index === 0) await verifyKeycloakSessionReauthentication(page, publicUrl, 'oidc')
               } finally { await context.close() }
             }
           } finally { await browser.close() }

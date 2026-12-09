@@ -177,6 +177,7 @@ export const sessions = core.table('sessions', {
   samlProviderId: text('saml_provider_id'),
   samlProviderRevision: bigint('saml_provider_revision', { mode: 'bigint' }),
   mfaMethod: text('mfa_method', { enum: ['totp', 'passkey', 'recovery-code'] }),
+  federatedVerifiedAt: timestamptz('federated_verified_at'),
 }, table => [
   check('sessions_mfa_method_check', sql`${table.mfaMethod} IS NULL OR (${table.mfaVerifiedAt} IS NOT NULL
     AND ${table.mfaMethod} IN ('totp','passkey','recovery-code'))`),
@@ -280,6 +281,7 @@ export const oidcLoginStates = core.table('oidc_login_states', {
   createdAt: timestamptz('created_at').notNull().default(sql`statement_timestamp()`),
   expiresAt: timestamptz('expires_at').notNull(),
   consumedAt: timestamptz('consumed_at'),
+  reauthentication: jsonObject('reauthentication'),
 }, table => [
   check('oidc_login_states_state_hash_check', sql`${table.stateHash} ~ '^[0-9a-f]{64}$'`),
   check('oidc_login_states_provider_id_check', sql`${table.providerId} ~ '^oid_[0-9A-HJKMNP-TV-Z]{26}$'`),
@@ -360,6 +362,7 @@ export const samlLoginStates = core.table('saml_login_states', {
   createdAt: timestamptz('created_at').notNull().default(sql`statement_timestamp()`),
   expiresAt: timestamptz('expires_at').notNull(),
   consumedAt: timestamptz('consumed_at'),
+  reauthentication: jsonObject('reauthentication'),
 }, table => [
   check('saml_login_states_state_hash_check', sql`${table.stateHash} ~ '^[0-9a-f]{64}$'`),
   check('saml_login_states_provider_revision_check', sql`${table.providerRevision} > 0`),

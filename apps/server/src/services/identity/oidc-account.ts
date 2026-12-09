@@ -17,6 +17,12 @@ interface VerifiedIdentity {
 
 const providerRow = v.strictObject({ issuer: v.string(), clientId: v.string() })
 
+export function oidcAccountSubject({ tenantId, providerId }: ProviderAttempt, { issuer, clientId }: v.infer<typeof providerRow>,
+  identity: Pick<VerifiedIdentity, 'issuer' | 'subject'>) {
+  if (URL.parse(identity.issuer)?.href !== issuer || identity.subject.length === 0 || identity.subject.length > 255) invalidFederatedIdentity()
+  return createHash('sha256').update(JSON.stringify([tenantId, providerId, issuer, clientId, identity.subject])).digest('hex')
+}
+
 export async function associateOidcAccount(tx: SqlExecutor, { tenantId, providerId, providerRevision }: ProviderAttempt, identity: VerifiedIdentity,
   enforceNetwork?: (tx: SqlExecutor) => Promise<void>) {
   await lockFederatedTenant(tx, tenantId)
@@ -26,9 +32,7 @@ export async function associateOidcAccount(tx: SqlExecutor, { tenantId, provider
     WHERE tenant_id = $1 AND id = $2 AND revision::text = $3 AND enabled FOR SHARE
   `, [tenantId, providerId, providerRevision])
   if (!provider) invalidFederatedIdentity()
-  const { issuer, clientId } = providerRow.parse(provider)
-  if (URL.parse(identity.issuer)?.href !== issuer || identity.subject.length === 0 || identity.subject.length > 255) invalidFederatedIdentity()
-  const subject = createHash('sha256').update(JSON.stringify([tenantId, providerId, issuer, clientId, identity.subject])).digest('hex')
+  const subject = oidcAccountSubject({ tenantId, providerId, providerRevision }, providerRow.parse(provider), identity)
   return linkFederatedAccount(tx, { tenantId, method: 'oidc', subject,
     email: identity.claims.email_verified === true ? identity.claims.email : undefined, name: identity.claims.name })
 }

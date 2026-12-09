@@ -64,7 +64,7 @@ export function createSessionManagementRoutes({ sessions, resolvePermissions, te
     },
   }, {
     method: 'delete', path: '/api/v1/me/sessions', operationId: 'revokeAccountSessions', summary: 'End all active sessions for the current account',
-    responses: { 204: { description: 'All active account sessions are closed' }, 403: { description: 'Recent general sign-in is required' } },
+    responses: { 204: { description: 'All active sessions in the current account scope are closed' }, 403: { description: 'Recent sign-in is required' } },
     async handler({ request }) {
       await sessions.revokeOwnSessions(sessionProof(request))
       return clearedSession()

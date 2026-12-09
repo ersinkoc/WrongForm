@@ -190,6 +190,8 @@ Geçiş anahtarı doğrulama kanıtı kurulumun `core.passkey_challenges` tablos
 
 `core.oidc_login_states` kuruluş, sağlayıcı ve yapılandırma revizyonuna bağlı OIDC başlangıç kaydını saklar. State ve tarayıcı kanıtı özetlenir, PKCE doğrulayıcısı şifrelenir. Etkin kuruluşta tek kullanımlık geri çağrı en çok beş dakika geçerlidir. [ADR 0816](../adr/0816-oidc-browser-proof.md).
 
+OIDC ve SAML başlangıç satırları yeniden doğrulama için mevcut oturum kimliği ve belirteç özetini saklar. `core.sessions.federated_verified_at` başarılı sağlayıcı doğrulamasının imzalı zamanını taşır ve normal girişte boş kalır. [ADR 1141](../adr/1141-bind-federated-reauthentication-to-current-session.md).
+
 `core.oidc_providers` kuruluşla ilişkili HTTPS issuer ve istemci yapılandırmasını saklar. Yapılandırma revizyonu değişiklikle artar. Sağlayıcı istemci sırrı `auth-oidc` adına kayıtlı kuruluş sırrıdır. [ADR 0818](../adr/0818-tenant-oidc-provider-configuration.md).
 
 Oturumun `active_tenant_id` seçimi yalnız aktif hedef tenant ve isteği yapan kullanıcıya ait aktif üyelik doğrulandığında yazılır. Tenant ve üyelik, hedef tenant'ın RLS kapsamındaki transaction'da okunur ve oturum güncellemesi boyunca paylaşımlı satır kilidi tutulur. Kendi üyeliklerini listeleme, doğrulanmış kullanıcı kimliğine göre daraltılan platform kimlik işlemidir. `0007_identity_memberships.sql` bu sorgu için aktif üyelikleri kullanıcı kimliğiyle indeksler.

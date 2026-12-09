@@ -5,6 +5,10 @@ import { activeFederatedSessionScope, unscopedLoginMethod } from './federated-se
 import { managementSessionExpiry } from './session-expiry.js'
 
 export const accountSessionId = v.string().regex(/^ses_[0-9A-HJKMNP-TV-Z]{26}$/u)
+export const reauthenticationProofSchema = v.strictObject({
+  sessionId: accountSessionId, tokenHash: v.string().regex(/^[0-9a-f]{64}$/u),
+})
+export type ReauthenticationProof = v.infer<typeof reauthenticationProofSchema>
 export const ownSessionsPageInput = v.strictObject({
   limit: v.number().int().min(1).max(200), after: accountSessionId.nullable(),
 })
@@ -47,7 +51,8 @@ export async function requireRecentAccountAuthentication(sql: SqlExecutor, sessi
     SELECT id FROM core.sessions
     WHERE id = $1 AND GREATEST(
       CASE WHEN primary_method IN ('password','magic-link','passkey') THEN created_at END,
-      CASE WHEN mfa_method IS NOT NULL THEN mfa_verified_at END
+      CASE WHEN mfa_method IS NOT NULL THEN mfa_verified_at END,
+      federated_verified_at
     ) > statement_timestamp() - interval '10 minutes'
   `, [sessionId])
   if (!recent) throw new WfError('auth.session_reauthentication_required', 'Sign in again before ending sessions')

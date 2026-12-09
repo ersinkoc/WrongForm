@@ -64,6 +64,7 @@ test('requires a current signed authentication time when requesting OIDC reauthe
   const request = { ...proof, reauthenticationStartedAt: startedAt }
   const authorized = await oidcProvider.authorizationUrl(client, { state, nonce, codeChallenge: challenge, reauthenticate: true }, provider())
   expect(new URL(authorized).searchParams.get('max_age')).toBe('0')
+  expect(new URL(authorized).searchParams.get('prompt')).toBe('login')
 
   const signedTime = Math.floor(startedAt.getTime() / 1000)
   await expect(oidcProvider.verifyCallback(client, request, provider({ authTime: signedTime }))).resolves.toMatchObject({

@@ -17,6 +17,7 @@ interface AuditData {
   'auth.passkey.registered': Record<string, never>
   'auth.passkey.revoked': Record<string, never>
   'auth.session.revoked': { reason: 'logout' | 'system' | 'account' }
+  'auth.session.reauthenticated': { method: 'oidc' | 'saml' }
   'auth.sessions.revoked': { reason: 'mfa-enrollment' | 'password-change' | 'account'; count: number }
   'auth.session.tenant_selected': { tenantId: string }
 }

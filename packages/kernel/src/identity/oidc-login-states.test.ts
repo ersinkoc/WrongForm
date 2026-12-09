@@ -31,10 +31,10 @@ test('stores only hashed browser proof and a scoped encrypted PKCE verifier', as
   const stored = query.mock.calls[0]?.[1]
   expect(stored).toEqual([
     digestOpaqueToken(issued.state), tenantId, binding.providerId, binding.providerRevision, digestOpaqueToken(issued.browserProof),
-    issued.nonce, expect.any(Uint8Array), 1, returnTo,
+    issued.nonce, expect.any(Uint8Array), 1, returnTo, null,
   ])
   query.mockResolvedValueOnce([{ state_hash: digestOpaqueToken(issued.state) }]).mockResolvedValueOnce([
-    { nonce: issued.nonce, verifier: stored?.[6], keyVersion: 1, returnTo },
+    { nonce: issued.nonce, verifier: stored?.[6], keyVersion: 1, returnTo, startedAt: new Date(), reauthentication: null },
   ])
   const claimed = await states.consume(binding, issued.state, issued.browserProof)
   expect(query.mock.calls[1]?.[0]).toContain('FOR UPDATE')

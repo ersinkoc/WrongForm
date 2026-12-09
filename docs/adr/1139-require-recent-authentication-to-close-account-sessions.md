@@ -14,4 +14,4 @@ Allow a general session to end all its active sessions, including itself, in one
 
 ## Consequences
 
-Ordinary sign-out remains available at any session age. Organization-provider sessions retain their existing scoped single-session action while provider reauthentication is implemented separately.
+Ordinary sign-out remains available at any session age. See [ADR 1141](1141-bind-federated-reauthentication-to-current-session.md) for organization-provider session actions.

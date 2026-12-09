@@ -229,6 +229,49 @@ test('requires recent authentication before ending the current account’s activ
   ])
 })
 
+test('binds provider reauthentication to the verified session and its provider revision', async () => {
+  const { sessions, query } = fixture()
+  const token = randomBytes(32).toString('base64url')
+  const tenantId = newId('tnt')
+  const providerId = newId('oid')
+  const providerRow = { ...row, active_tenant_id: tenantId, primary_method: 'oidc' }
+  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([providerRow])
+  const verified = await sessions.verify(token)
+  const credential = { token, csrfToken: verified?.csrfToken ?? expect.unreachable('Expected the verified session') }
+  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([providerRow])
+  await expect(sessions.beginFederatedReauthentication(credential, 'saml')).rejects.toMatchObject({ code: 'auth.forbidden' })
+  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([providerRow])
+    .mockResolvedValueOnce([{ providerId, providerRevision: '3' }])
+  await expect(sessions.beginFederatedReauthentication(credential, 'oidc')).resolves.toEqual({
+    scope: { tenantId, providerId, providerRevision: '3' },
+    proof: { sessionId, tokenHash: createHash('sha256').update(token).digest('hex') },
+  })
+})
+
+test('rotates only the original provider session and audits successful verification', async () => {
+  const { sessions, query } = fixture()
+  const bound = { sessionId, tokenHash: 'a'.repeat(64) }
+  const scope = { tenantId: newId('tnt'), providerId: newId('sam'), providerRevision: '1' }
+  const subject = 'b'.repeat(64)
+  const enforceNetwork = vi.fn(async () => {})
+  const complete = () => sessions.completeFederatedReauthentication('saml', scope, bound, subject, expiry, enforceNetwork)
+  query.mockResolvedValueOnce([])
+  await expect(complete()).resolves.toBeNull()
+  query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([])
+  await expect(complete()).resolves.toBeNull()
+
+  query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([])
+  const renewed = await complete() ?? expect.unreachable('Expected changed credentials')
+  const rotated = createHash('sha256').update(renewed.token).digest('hex')
+  expect(query.mock.calls.at(-2)?.[1]).toEqual([
+    sessionId, bound.tokenHash, userId, 'saml', scope.tenantId, scope.providerId, scope.providerRevision, expiry.toISOString(), rotated, subject,
+  ])
+  expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([
+    null, null, null, { type: 'user', id: userId }, 'auth.session.reauthenticated', 'session', sessionId, { method: 'saml' },
+  ])
+  expect(enforceNetwork).toHaveBeenCalledTimes(3)
+})
+
 test('reports password settings only for a verified general session and follows the current account policy', async () => {
   const { sessions, query } = fixture()
   const token = randomBytes(32).toString('base64url')

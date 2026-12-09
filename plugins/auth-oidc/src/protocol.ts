@@ -51,7 +51,7 @@ export const oidcProvider: OidcProvider = {
       state: browserState.parse(proof.state),
       nonce: protocolValue.parse(proof.nonce),
       code_challenge_method: 'S256', code_challenge: protocolValue.parse(proof.codeChallenge),
-      ...(proof.reauthenticate && { max_age: '0' }),
+      ...(proof.reauthenticate && { max_age: '0', prompt: 'login' }),
     }).href
   },
   async verifyCallback(input, proof, fetch) {

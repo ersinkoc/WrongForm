@@ -7,7 +7,7 @@ import { createIdentitySessions, defaultTenantSecurityPolicy, createRateLimiter,
 import { createHttpApp, createTenantNetworkPolicy, createSamlLoginRoutes, createSessionAuthenticator, createSessionManagementRoutes, createTenantSessionPolicy, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
-import { installAuthPlugins, samlInstallation } from './identity-test-fixture.js'
+import { installAuthPlugins, samlInstallation, verifyKeycloakSessionReauthentication } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const publicUrl = 'http://localhost:7480'
@@ -129,7 +129,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
                 const response = await page.request.get(publicUrl + '/api/v1/me')
                 expect(response.status()).toBe(success ? 200 : 401)
                 if (!success) expect(await pool.query("SELECT id FROM core.auth_identities WHERE provider = 'saml'")).toEqual([])
-                if (success) expect(await response.json()).toMatchObject({ activeTenantId: tenantId, memberships: [{ tenantId, roleId }] })
+                if (success) {
+                  expect(await response.json()).toMatchObject({ activeTenantId: tenantId, memberships: [{ tenantId, roleId }] })
+                  await verifyKeycloakSessionReauthentication(page, publicUrl, 'saml')
+                }
               } finally { await context.close() }
             }
             await pool.query('UPDATE core.saml_providers SET portal_login_enabled = true WHERE tenant_id = $1 AND id = $2', [tenantId, providerId])

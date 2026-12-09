@@ -110,8 +110,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into an organiza
         const outside = await start(publicUrl, '/admin/forms', '198.51.100.4')
         expect(outside.status).toBe(403)
         expect(await outside.json()).toMatchObject({ code: 'auth.tenant_network_denied' })
-        async function authorization(groups: string[]) {
-          const response = await start()
+        async function authorization(groups: string[], started?: Response) {
+          const response = started ?? await start()
           const text = await response.text()
           expect(response.status, text).toBe(200)
           const target = new URL(authorizationLink.parse(JSON.parse(text)).authorizationUrl)
@@ -141,6 +141,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into an organiza
         const profile = await app.fetch(new Request(publicUrl + '/api/v1/me', { headers: { cookie: firstSession.cookie } }))
         expect(profile.status).toBe(200)
         expect(await profile.json()).toMatchObject({ activeTenantId: tenantId, memberships: [{ tenantId, roleId }] })
+        const renewedStart = await app.fetch(new Request(base + '/reauthenticate', { method: 'POST', headers: {
+          origin: publicUrl, cookie: firstSession.cookie, 'X-WF-CSRF': firstSession.csrf,
+        } }), '192.0.2.19')
+        const renewed = await (await authorization([], renewedStart))()
+        expect(renewed.status, await renewed.clone().text()).toBe(303)
+        expect(renewed.headers.get('location')).toBe('/admin/account/security')
+        const renewedSession = readIdentityCookies(renewed)
+        expect(renewedSession.cookie === firstSession.cookie).toBe(false)
+        expect((await app.fetch(new Request(publicUrl + '/api/v1/me', { headers: { cookie: firstSession.cookie } }))).status).toBe(401)
+        const renewedProfile = await app.fetch(new Request(publicUrl + '/api/v1/me', { headers: { cookie: renewedSession.cookie } }))
+        expect(await renewedProfile.json()).toMatchObject({ activeTenantId: tenantId, memberships: [{ tenantId, roleId }] })
         const next = await (await authorization([]))()
         expect(next.headers.get('location')).toBe('/admin/forms')
         const secondSession = readIdentityCookies(next)

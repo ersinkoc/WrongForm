@@ -10,8 +10,9 @@ import type { LoginMethod } from './audit.js'
 import { createSessionTokens } from './session-tokens.js'
 import { activeFederatedSessionScope, isFederatedLogin, unscopedLoginMethod } from './federated-session-scope.js'
 import type { FederatedLoginMethod } from './federated-session-scope.js'
-import { accountSessionId, ownSessionRow, ownSessionScope, ownSessionsPageInput, requireRecentAccountAuthentication, revokeAccountSessions,
+import { accountSessionId, ownSessionRow, ownSessionScope, ownSessionsPageInput, reauthenticationProofSchema, requireRecentAccountAuthentication, revokeAccountSessions,
   revokeActiveOwnSessions } from './own-sessions.js'
+import type { ReauthenticationProof } from './own-sessions.js'
 import { accountPasswordStatusSchema, changePasswordSchema, hashPassword, readAccountPasswordPolicy, verifyPasswordHash } from './passwords.js'
 import { hasActiveTotp } from './session-policy.js'
 import { managementSessionDeadline, managementSessionExpiry, maximumManagementSessionHours } from './session-expiry.js'
@@ -55,6 +56,7 @@ interface FederatedSessionScope {
   readonly providerId: string
   readonly providerRevision: string
 }
+const federatedProvider = v.strictObject({ providerId: v.string(), providerRevision: v.string() })
 
 type SessionRequestInfo = Pick<SessionIssueOptions, 'ip' | 'userAgent'>
 type SessionProof = Pick<IssuedAdminSession, 'token' | 'csrfToken'>
@@ -77,6 +79,10 @@ export interface IdentitySessions {
   listOwnSessions(token: string, page: v.infer<typeof ownSessionsPageInput>): Promise<readonly v.infer<typeof ownSessionRow>[]>
   revokeOwnSession(proof: SessionProof, id: string): Promise<void>
   revokeOwnSessions(proof: SessionProof): Promise<void>
+  beginFederatedReauthentication(proof: SessionProof, method: FederatedLoginMethod):
+    Promise<{ readonly scope: FederatedSessionScope; readonly proof: ReauthenticationProof }>
+  completeFederatedReauthentication(method: FederatedLoginMethod, scope: FederatedSessionScope, proof: ReauthenticationProof,
+    subject: string, authenticatedAt: Date, enforceNetwork?: (sql: SqlExecutor) => Promise<void>): Promise<SessionProof | null>
   switchTenant(proof: SessionProof, tenantId: string, enforcePolicy?: (tenantTx: SqlExecutor, session: AdminSession, identityTx: SqlExecutor) => Promise<void>): Promise<void>
   logout(proof: SessionProof): Promise<void>
   revoke(token: string): Promise<boolean>
@@ -180,8 +186,8 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
     return row ? readSession(row, csrf(token)) : null
   }
 
-  async function withSessionProof({ token, csrfToken }: SessionProof,
-    run: (sql: SqlExecutor, session: AdminSession) => Promise<void>, lockAccount = false) {
+  async function withSessionProof<Result>({ token, csrfToken }: SessionProof,
+    run: (sql: SqlExecutor, session: AdminSession) => Promise<Result>, lockAccount = false) {
     if (!valid(token)) throw new WfError('auth.unauthenticated', 'Authentication is required')
     if (!matchesCsrf(token, csrfToken)) throw new WfError('auth.csrf_invalid', 'The CSRF token is missing or invalid')
     return database.withPlatform('identity', async sql => {
@@ -194,7 +200,7 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
       }
       const session = await verifyInTransaction(sql, token)
       if (!session) throw new WfError('auth.unauthenticated', 'Authentication is required')
-      await run(sql, session)
+      return run(sql, session)
     })
   }
 
@@ -342,7 +348,7 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
       return withSessionProof(proof, async (sql, session) => {
         if (session.mfaPending) throw new WfError('auth.unauthenticated', 'Authentication is required')
         if (session.id === target) throw new WfError('conflict.current_session', 'Sign out to close the current session')
-        if (!isFederatedLogin(session.primaryMethod)) await requireRecentAccountAuthentication(sql, session.id)
+        await requireRecentAccountAuthentication(sql, session.id)
         const [revoked] = await sql.query(`
           UPDATE core.sessions s SET revoked_at = clock_timestamp()
           WHERE ${ownSessionScope} AND s.id = $3 RETURNING s.id
@@ -356,7 +362,6 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
     revokeOwnSessions(proof) {
       return withSessionProof(proof, async (sql, session) => {
         if (session.mfaPending) throw new WfError('auth.unauthenticated', 'Authentication is required')
-        if (isFederatedLogin(session.primaryMethod)) throw new WfError('auth.forbidden', 'Use a general sign-in to end all account sessions')
         await requireRecentAccountAuthentication(sql, session.id)
         const count = await revokeActiveOwnSessions(sql, session.userId, session.id)
         await writeIdentityAudit(sql, {
@@ -364,6 +369,56 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
           action: 'auth.sessions.revoked', data: { reason: 'account', count },
         })
       }, true)
+    },
+    beginFederatedReauthentication(proof, method) {
+      return withSessionProof(proof, async (sql, session) => {
+        if (session.mfaPending || !session.tenantId || session.primaryMethod !== method) {
+          throw new WfError('auth.forbidden', 'This sign-in provider cannot verify the current session')
+        }
+        const [row] = await sql.query(`
+          SELECT COALESCE(oidc_provider_id, saml_provider_id) AS "providerId",
+                 COALESCE(oidc_provider_revision, saml_provider_revision)::text AS "providerRevision"
+          FROM core.sessions WHERE id = $1 AND user_id = $2 AND active_tenant_id = $3
+        `, [session.id, session.userId, session.tenantId])
+        return { scope: { tenantId: session.tenantId, ...federatedProvider.parse(row) },
+          proof: { sessionId: session.id, tokenHash: digest(proof.token) } }
+      })
+    },
+    completeFederatedReauthentication(method, scope, proof, subject, authenticatedAt, enforceNetwork) {
+      const { sessionId, tokenHash } = reauthenticationProofSchema.parse(proof)
+      const at = v.date().parse(authenticatedAt).toISOString()
+      return database.withPlatform('identity', async sql => {
+        await enforceNetwork?.(sql)
+        const [account] = await sql.query(`
+          SELECT u.id FROM core.users u JOIN core.sessions s ON s.user_id = u.id
+          WHERE s.id = $1 AND s.token_hash = $2 AND s.revoked_at IS NULL
+            AND u.status = 'active' AND NOT u.is_platform_admin FOR UPDATE OF u
+        `, [sessionId, tokenHash])
+        if (typeof account?.id !== 'string') return null
+        const token = create()
+        const [updated] = await sql.query(`
+          UPDATE core.sessions s SET token_hash = $9, federated_verified_at = $8::timestamptz
+          FROM core.users u
+          WHERE s.id = $1 AND s.token_hash = $2 AND s.user_id = $3 AND u.id = s.user_id
+            AND s.revoked_at IS NULL AND ${managementSessionExpiry} > statement_timestamp()
+            AND s.primary_method = $4 AND s.active_tenant_id = $5
+            AND COALESCE(s.oidc_provider_id, s.saml_provider_id) = $6
+            AND COALESCE(s.oidc_provider_revision, s.saml_provider_revision) = $7::bigint
+            AND $8::timestamptz > statement_timestamp() - interval '5 minutes 1 second'
+            AND $8::timestamptz <= statement_timestamp()
+            AND (s.mfa_verified_at IS NOT NULL OR NOT ${hasActiveTotp})
+            AND ${activeFederatedSessionScope}
+            AND EXISTS (SELECT 1 FROM core.auth_identities a
+              WHERE a.provider = $4 AND a.subject = $10 AND a.user_id = s.user_id)
+          RETURNING s.id
+        `, [sessionId, tokenHash, account.id, method, scope.tenantId, scope.providerId, scope.providerRevision, at, digest(token), subject])
+        if (!updated) return null
+        await writeIdentityAudit(sql, {
+          actorUserId: account.id, subject: { type: 'session', id: sessionId },
+          action: 'auth.session.reauthenticated', data: { method },
+        })
+        return { token, csrfToken: csrf(token) }
+      })
     },
     switchTenant(proof, tenantId, enforcePolicy) {
       return withSessionProof(proof, async (sql, session) => {

@@ -8,6 +8,7 @@ import { page } from 'vitest/browser'
 import { ApiProvider } from '../../api.js'
 import { createAdminI18n } from '../../i18n.js'
 import SecuritySettings from './totp.js'
+import { AccountSessions } from './account-sessions.js'
 
 test('shows open devices and ends another session from account security on a small screen', async () => {
   await page.viewport(390, 844)
@@ -72,5 +73,35 @@ test('shows open devices and ends another session from account security on a sma
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect.element(devices.getByText('This device')).toBeVisible()
     expect(bulkRequests).toBe(1)
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})
+
+test.each(['oidc', 'saml'] as const)('uses the current %s provider to verify a scoped sign-out', async method => {
+  const collection = '/api/v1/me/sessions'
+  const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
+    if (url === collection && init?.method === 'GET') return Response.json({
+      items: [{ id: 'ses_' + '0'.repeat(26), current: true, method, userAgent: null, ip: null,
+        createdAt: '2026-03-10T09:00:00Z', expiresAt: '2026-03-10T21:00:00Z' }], nextCursor: null,
+    })
+    if (url === collection && init?.method === 'DELETE') {
+      return Response.json({ code: 'auth.session_reauthentication_required' }, { status: 403 })
+    }
+    return Response.json({ code: 'plugin.unavailable' }, { status: 503 })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><ApiProvider><AccountSessions /></ApiProvider></I18nProvider>))
+  try {
+    await page.getByRole('button', { name: 'Sign out of work account sessions' }).click()
+    const dialog = page.getByRole('alertdialog')
+    await expect.element(dialog.getByText('End all sessions for this organization and sign-in provider, including this device?')).toBeVisible()
+    await dialog.getByRole('button', { name: 'Sign out of work account sessions' }).click()
+    const reauthenticate = dialog.getByRole('button', { name: 'Sign in again' })
+    await reauthenticate.click()
+    await expect.element(dialog.getByRole('alert')).toBeVisible()
+    await expect.element(reauthenticate).toBeVisible()
+    expect(fetch).toHaveBeenLastCalledWith(`/api/v1/auth/${method}/reauthenticate`, expect.objectContaining({ method: 'POST' }))
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })

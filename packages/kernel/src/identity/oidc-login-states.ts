@@ -4,6 +4,7 @@ import type { DatabasePools } from '../db/pools.js'
 import { tenantIdSchema } from '../db/tenant.js'
 import { WfError } from '../errors.js'
 import type { SecretKeyRing } from '../security/secrets.js'
+import { reauthenticationProofSchema } from './own-sessions.js'
 import { createOpaqueToken, digestOpaqueToken, opaqueTokenSchema } from './session-tokens.js'
 
 const stateSchema = v.string().regex(/^(tnt_[0-9A-HJKMNP-TV-Z]{26})\.[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/u)
@@ -18,9 +19,12 @@ export const oidcAdminDestination = v.string().max(2048).refine(value => {
   return /^\/admin(?:[/?]|$)/u.test(value) && !value.includes('\\') && parsed?.origin === redirectBase && parsed.hash === '' &&
     (parsed.pathname === '/admin' || parsed.pathname.startsWith('/admin/'))
 }, 'Expected a destination inside the administration interface.')
-const startSchema = bindingSchema.extend({ returnTo: oidcAdminDestination })
+const startSchema = v.strictObject({
+  ...bindingSchema.shape, returnTo: oidcAdminDestination, reauthentication: reauthenticationProofSchema.exactOptional(),
+})
 const consumed = v.strictObject({
   nonce: opaqueTokenSchema, verifier: v.instanceof(Uint8Array), keyVersion: v.number().int().positive(), returnTo: oidcAdminDestination,
+  startedAt: v.date(), reauthentication: reauthenticationProofSchema.nullable(),
 })
 type Binding = v.infer<typeof bindingSchema>
 
@@ -42,7 +46,7 @@ export function oidcStateTenant(value: string): string | null {
 export function createOidcLoginStates(database: Pick<DatabasePools, 'withTenant'>, keys: Pick<SecretKeyRing, 'encrypt' | 'decrypt'>) {
   return {
     async issue(input: v.infer<typeof startSchema>) {
-      const { returnTo, ...binding } = startSchema.parse(input)
+      const { returnTo, reauthentication, ...binding } = startSchema.parse(input)
       const state = binding.tenantId + '.' + createOpaqueToken()
       const browserProof = createOpaqueToken()
       const nonce = createOpaqueToken()
@@ -51,11 +55,12 @@ export function createOidcLoginStates(database: Pick<DatabasePools, 'withTenant'
       const sealed = keys.encrypt(verifierAddress(binding, stateHash), verifier)
       await database.withTenant(binding.tenantId, async tx => {
         const [row] = await tx.query(`
-          INSERT INTO core.oidc_login_states (state_hash, tenant_id, provider_id, provider_revision, browser_hash, nonce, verifier, key_version, return_to, expires_at)
-          SELECT $1,id,$3,$4::bigint,$5,$6,$7::bytea,$8,$9,statement_timestamp() + INTERVAL '5 minutes'
+          INSERT INTO core.oidc_login_states (state_hash, tenant_id, provider_id, provider_revision, browser_hash, nonce, verifier, key_version,
+            return_to, reauthentication, expires_at)
+          SELECT $1,id,$3,$4::bigint,$5,$6,$7::bytea,$8,$9,$10::text::jsonb,statement_timestamp() + INTERVAL '5 minutes'
           FROM core.tenants WHERE id = $2 AND status = 'active' RETURNING state_hash
         `, [stateHash, binding.tenantId, binding.providerId, binding.providerRevision, digestOpaqueToken(browserProof), nonce,
-          sealed.ciphertext, sealed.keyVersion, returnTo])
+          sealed.ciphertext, sealed.keyVersion, returnTo, reauthentication ? JSON.stringify(reauthentication) : null])
         if (!row) throw invalidState()
       })
       return { state, browserProof, nonce, codeChallenge: createHash('sha256').update(verifier).digest('base64url') }
@@ -76,12 +81,13 @@ export function createOidcLoginStates(database: Pick<DatabasePools, 'withTenant'
           UPDATE core.oidc_login_states SET consumed_at = statement_timestamp()
           WHERE state_hash = $1 AND tenant_id = $2 AND expires_at > statement_timestamp() AND consumed_at IS NULL
             AND EXISTS (SELECT 1 FROM core.tenants WHERE id = $2 AND status = 'active')
-          RETURNING nonce, verifier, key_version AS "keyVersion", return_to AS "returnTo"
+          RETURNING nonce, verifier, key_version AS "keyVersion", return_to AS "returnTo", created_at AS "startedAt", reauthentication
         `, [hash, binding.tenantId])
         if (!stateRow) throw invalidState()
-        const { nonce, verifier, keyVersion, returnTo } = consumed.parse(stateRow)
+        const { nonce, verifier, keyVersion, returnTo, reauthentication, startedAt } = consumed.parse(stateRow)
         const codeVerifier = opaqueTokenSchema.parse(keys.decrypt(verifierAddress(binding, hash), verifier, keyVersion))
-        return { nonce, codeVerifier, returnTo }
+        return { nonce, codeVerifier, returnTo,
+          ...(reauthentication && { reauthentication: { proof: reauthentication, startedAt } }) }
       })
     },
   }

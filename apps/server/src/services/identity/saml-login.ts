@@ -12,10 +12,11 @@ import { samlPortalPath, samlPublicPath, samlServiceProvider } from './saml-addr
 import { activePortalApproval, consumePortalApproval, readPortalProof, registerPortalApproval, sealPortalProof } from './saml-portal-proof.js'
 import type { PortalKeys } from './saml-portal-proof.js'
 import { renderSamlPortalConfirmation } from './saml-portal-view.js'
-import { sessionCookies } from './session-http.js'
+import { sessionCookies, sessionProof } from './session-http.js'
 import type { TenantSessionPolicy } from './tenant-sso-policy.js'
 import type { TenantNetworkPolicy } from './tenant-network.js'
 import { supportsFederatedSignIn } from './federated-origin.js'
+import { finishFederatedReauthentication, reauthenticationDestination, reauthenticationFailure } from './federated-reauthentication.js'
 
 const base = samlPublicPath
 const idParameter = { in: 'path', name: 'id', required: true, schema: samlProviderIdSchema } as const
@@ -40,7 +41,7 @@ interface SamlLoginOptions {
   readonly publicUrl: string
   readonly database: Pick<DatabasePools, 'withPlatform' | 'withTenant'>
   readonly kernel: Pick<WrongformKernel, 'plugins' | 'registries' | 'events' | 'requests'>
-  readonly sessions: Pick<IdentitySessions, 'issueAfterSaml' | 'recordLoginFailure'>
+  readonly sessions: Pick<IdentitySessions, 'issueAfterSaml' | 'recordLoginFailure' | 'beginFederatedReauthentication' | 'completeFederatedReauthentication'>
 }
 
 function invalidState(): never {
@@ -136,6 +137,20 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions, t
   }
 
   type Configuration = Awaited<ReturnType<typeof loadConfiguration>>
+
+  async function start(event: HttpRequest, provider: SamlProvider, { binding, client }: Configuration, returnTo: string,
+    reauthentication?: Awaited<ReturnType<IdentitySessions['beginFederatedReauthentication']>>['proof']) {
+    await tenantNetwork?.enforce(binding.tenantId, event.clientIp)
+    const browser = newSamlBrowserState(binding.tenantId)
+    const result = await provider.start(client, browser.relayState, reauthentication && { reauthenticate: true }).catch(() => {
+      throw new WfError('plugin.unavailable', 'The identity provider is currently unavailable')
+    })
+    const target = URL.parse(result.url)
+    const configured = new URL(client.entryPoint)
+    if (!target || target.origin !== configured.origin || target.pathname !== configured.pathname || target.username || target.password || target.hash ||
+        !await states.bind({ ...binding, requestId: result.requestId, returnTo, ...(reauthentication && { reauthentication }) }, browser)) invalidState()
+    return jsonResponse({ authorizationUrl: target.href }, 200, { ...noStore, 'Set-Cookie': cookie(binding.providerId, browser.browserProof, 300) })
+  }
 
   function subjectDigest({ binding, client }: Configuration, identity: SamlIdentity) {
     return createHash('sha256').update(JSON.stringify([binding.tenantId, binding.providerId, client.entityId, identity.issuer, identity.subject])).digest('hex')
@@ -250,18 +265,19 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions, t
     const id = samlProviderIdSchema.parse(event.params.id)
     const tenant = await findTenant(input.tenant)
     if (!tenant.success) invalidState()
-    const { binding, client } = await loadConfiguration(tenant.data, id)
-    await tenantNetwork?.enforce(tenant.data, event.clientIp)
-    const browser = newSamlBrowserState(tenant.data)
-    const result = await provider.start(client, browser.relayState).catch(() => {
-      throw new WfError('plugin.unavailable', 'The identity provider is currently unavailable')
-    })
-    const target = URL.parse(result.url)
-    const configured = new URL(client.entryPoint)
-    if (!target || target.origin !== configured.origin || target.pathname !== configured.pathname || target.username || target.password || target.hash ||
-        !await states.bind({ ...binding, requestId: result.requestId, returnTo: input.returnTo }, browser)) invalidState()
-    return jsonResponse({ authorizationUrl: target.href }, 200, { ...noStore, 'Set-Cookie': cookie(id, browser.browserProof, 300) })
+    return start(event, provider, await loadConfiguration(tenant.data, id), input.returnTo)
   }), {
+    method: 'post', path: `${base}/reauthenticate`, operationId: 'reauthenticateSamlSession', summary: 'Verify the current SAML session again',
+    rateLimit: ipLimit('saml-start-ip'), responses: { 200: { description: 'SAML identity provider URL', schema: startResult } },
+    async handler(event) {
+      const provider = requireProvider(event)
+      if (event.request.headers.get('origin') !== canonical.origin) throw new WfError('auth.forbidden', 'Sign in from the installation address')
+      const { scope, proof } = await sessions.beginFederatedReauthentication(sessionProof(event.request), 'saml')
+      const configuration = await loadConfiguration(scope.tenantId, scope.providerId)
+      if (scope.providerRevision !== configuration.binding.providerRevision) invalidState()
+      return start(event, provider, configuration, reauthenticationDestination, proof)
+    },
+  }, {
     method: 'post', path: `${base}/{id}/acs`, operationId: 'finishSamlSignIn', summary: 'Verify an organization’s SAML response',
     parameters: [idParameter], rateLimit: ipLimit('saml-acs-ip'),
     responses: { 303: { description: 'Redirect to management or second factor verification' }, 401: { description: 'Invalid sign-in proof' } },
@@ -275,7 +291,18 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions, t
       const configuration = await loadConfiguration(tenantId, id)
       const proof = await states.consume(configuration.binding, { relayState, browserProof })
       if (!proof) invalidState()
-      const identity = await provider.verify(configuration.client, { ...proof, response })
+      const identity = await provider.verify(configuration.client, { requestId: proof.requestId, startedAt: proof.startedAt, response,
+        ...(proof.reauthentication && { reauthenticate: true }) })
+      if (proof.reauthentication) {
+        const { reauthentication } = proof
+        const authenticatedAt = identity?.authenticatedAt
+        const credentials = identity && authenticatedAt && identity.issuer === configuration.client.identityProviderId && activeSamlProvider(kernel) === provider
+          ? await finishFederatedReauthentication(() => sessions.completeFederatedReauthentication('saml', configuration.binding,
+            reauthentication, subjectDigest(configuration, identity), authenticatedAt,
+            tenantNetwork && (tx => tenantNetwork.enforceWithin(tx, tenantId, event.clientIp)))) : null
+        if (!credentials) await sessions.recordLoginFailure('saml')
+        return credentials ? signInRedirect(id, reauthenticationDestination, sessionCookies(credentials)) : signInRedirect(id, reauthenticationFailure)
+      }
       const session = identity && activeSamlProvider(kernel) === provider ? await issueSession(configuration, identity, event) : null
       const redirect = { tenant: configuration.tenantSlug, returnTo: proof.returnTo }
       if (!session) {

@@ -41,11 +41,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages only active se
       routes: createSessionManagementRoutes({ sessions, resolvePermissions: async () => ({ tenant: new Set(), workspaces: new Map() }) }),
     })
     const url = 'https://forms.example.test/api/v1/me/sessions'
-    const header = (session: typeof general) => sessionCookies(session).map(value => value.split(';', 1)[0]).join('; ')
-    const list = (session: typeof general, query = '') => app.fetch(new Request(url + query, { headers: { cookie: header(session) } }))
-    const revoke = (session: typeof general, id: string, csrfToken = session.csrfToken) =>
+    type Credentials = Pick<typeof general, 'token' | 'csrfToken'>
+    const header = (session: Credentials) => sessionCookies(session).map(value => value.split(';', 1)[0]).join('; ')
+    const list = (session: Credentials, query = '') => app.fetch(new Request(url + query, { headers: { cookie: header(session) } }))
+    const revoke = (session: Credentials, id: string, csrfToken = session.csrfToken) =>
       app.fetch(new Request(`${url}/${id}`, { method: 'DELETE', headers: { cookie: header(session), 'x-wf-csrf': csrfToken } }))
-    const revokeAll = (session: typeof general, csrfToken = session.csrfToken) =>
+    const revokeAll = (session: Credentials, csrfToken = session.csrfToken) =>
       app.fetch(new Request(url, { method: 'DELETE', headers: { cookie: header(session), 'x-wf-csrf': csrfToken } }))
 
     expect((await app.fetch(new Request(url))).status).toBe(401)
@@ -70,8 +71,34 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages only active se
     expect(onlyPrimary.items).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: primary.id, current: true }), expect.objectContaining({ id: primaryPeer.id, current: false }),
     ]))
-    expect((await revoke(primary, general.id)).status).toBe(204)
-    expect((await revoke(primary, secondary.id)).status).toBe(204)
+    expect(await (await revoke(primary, primaryPeer.id)).json()).toMatchObject({ code: 'auth.session_reauthentication_required' })
+    expect(await (await revokeAll(primary)).json()).toMatchObject({ code: 'auth.session_reauthentication_required' })
+    const reauthentication = await sessions.beginFederatedReauthentication(primary, 'saml')
+    const subject = 'b'.repeat(64)
+    await pool.query("INSERT INTO core.auth_identities (id, user_id, provider, subject) VALUES ($1,$2,'saml',$3)",
+      [newId('aid'), userId, subject])
+    const verifiedAt = new Date(Date.now() - 1_000)
+    const complete = (candidate: string, time = verifiedAt) =>
+      sessions.completeFederatedReauthentication('saml', reauthentication.scope, reauthentication.proof, candidate, time)
+    expect(await complete('a'.repeat(64))).toBeNull()
+    expect(await complete(subject, new Date(Date.now() - 11 * 60_000))).toBeNull()
+    expect(await sessions.completeFederatedReauthentication('saml', { ...reauthentication.scope, providerId: otherProvider },
+      reauthentication.proof, subject, verifiedAt)).toBeNull()
+    expect(await sessions.completeFederatedReauthentication('saml', { ...reauthentication.scope, providerRevision: '2' },
+      reauthentication.proof, subject, verifiedAt)).toBeNull()
+    expect(await sessions.verify(primary.token)).not.toBeNull()
+    const deadline = () => pool.query('SELECT created_at, expires_at, mfa_verified_at FROM core.sessions WHERE id = $1', [primary.id])
+    const before = await deadline()
+    const completed = await Promise.all([complete(subject), complete(subject)])
+    const refreshed = completed.find(result => result !== null) ?? expect.unreachable('Expected the original session to be refreshed')
+    expect(completed.filter(result => result !== null)).toHaveLength(1)
+    expect(await deadline()).toEqual(before)
+    expect(refreshed.csrfToken).not.toBe(primary.csrfToken)
+    expect(await sessions.verify(primary.token)).toBeNull()
+    expect(await sessions.verify(refreshed.token)).toMatchObject({ id: primary.id, userId, tenantId, mfaVerifiedAt: null })
+    expect(await complete(subject)).toBeNull()
+    expect((await revoke(refreshed, general.id)).status).toBe(204)
+    expect((await revoke(refreshed, secondary.id)).status).toBe(204)
     expect(await sessions.verify(secondary.token)).not.toBeNull()
     expect((await revoke(general, other.id)).status).toBe(204)
     expect(await sessions.verify(other.token)).not.toBeNull()
@@ -89,7 +116,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages only active se
     expect((await revoke(general, remote.id)).status).toBe(204)
     expect(await sessions.verify(remote.token)).toBeNull()
     expect(await sessions.verify(general.token)).not.toBeNull()
-    expect((await revoke(primary, primaryPeer.id)).status).toBe(204)
+    expect((await revoke(refreshed, primaryPeer.id)).status).toBe(204)
     expect(await sessions.verify(primaryPeer.token)).toBeNull()
     const audit = await pool.query(`
       SELECT subject_id FROM core.audit_log WHERE action = 'auth.session.revoked' AND data->>'reason' = 'account'
@@ -98,11 +125,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages only active se
     expect(audit).toContainEqual({ subject_id: remote.id })
     expect(audit).toContainEqual({ subject_id: primaryPeer.id })
 
-    expect((await revokeAll(primary)).status).toBe(403)
-    expect(await sessions.verify(primary.token)).not.toBeNull()
+    const newPeer = await federated(samlProvider)
+    expect((await revokeAll(refreshed)).status).toBe(204)
+    expect(await sessions.verify(refreshed.token)).toBeNull()
+    expect(await sessions.verify(newPeer.token)).toBeNull()
+    expect(await sessions.verify(secondary.token)).not.toBeNull()
+    expect(await sessions.verify(general.token)).not.toBeNull()
     expect((await revokeAll(general, 'invalid')).status).toBe(403)
     const remaining = sessionPage.parse(await (await list(general)).json()).items.map(session => session.id)
-    expect(remaining).toHaveLength(4)
+    expect(remaining).toHaveLength(3)
     await pool.query("ALTER TABLE core.audit_log ADD CONSTRAINT fixture_account_revocation CHECK (action <> 'auth.sessions.revoked') NOT VALID")
     expect((await revokeAll(general)).status).toBe(500)
     expect(sessionPage.parse(await (await list(general)).json()).items.map(session => session.id)).toEqual(remaining)
@@ -115,7 +146,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages only active se
     expect(await sessions.verify(other.token)).not.toBeNull()
     expect(await pool.query('SELECT id FROM core.sessions WHERE id = ANY($1::text[]) AND revoked_at IS NULL', [remaining])).toEqual([])
     expect(await pool.query(`
-      SELECT subject_id, data FROM core.audit_log WHERE action = 'auth.sessions.revoked' AND data->>'reason' = 'account'
-    `)).toEqual([{ subject_id: userId, data: { reason: 'account', count: remaining.length } }])
+      SELECT subject_id, data FROM core.audit_log WHERE action = 'auth.sessions.revoked' AND data->>'reason' = 'account' ORDER BY seq
+    `)).toEqual([{ subject_id: userId, data: { reason: 'account', count: 2 } },
+      { subject_id: userId, data: { reason: 'account', count: remaining.length } }])
   })
 })

@@ -22,18 +22,25 @@ export function AccountSessions() {
   const [ended, setEnded] = useState(false)
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
   const current = resource.kind === 'ready' ? resource.value.find(session => session.current) : undefined
-  const canEndAll = current && current.method !== 'oidc' && current.method !== 'saml'
+  const provider = current?.method === 'oidc' || current?.method === 'saml' ? current.method : null
+  const providerFailed = new URL(window.location.href).searchParams.get('sessionVerification') === 'failed'
   async function signInAgain() {
+    if (provider) {
+      const { authorizationUrl } = await client.reauthenticateWorkAccount(provider)
+      window.location.assign(authorizationUrl)
+      return
+    }
     await client.logout()
     window.location.replace(loginPath(accountSecurityPath))
   }
   return <section aria-labelledby="account-sessions-title" className="grid gap-4 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-5 sm:p-6">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 id="account-sessions-title" className="m-0 text-lg font-semibold">{t('sessions.title')}</h2>
-      {canEndAll && <EndSessionControl label={t('sessions.endAll')} end={client.revokeAccountSessions}
-        description={t('sessions.confirmAll')} signInAgain={signInAgain}
+      {current && <EndSessionControl label={t(provider ? 'sessions.endWorkSessions' : 'sessions.endAll')} end={client.revokeAccountSessions}
+        description={t(provider ? 'sessions.confirmWorkSessions' : 'sessions.confirmAll')} signInAgain={signInAgain}
         onEnded={() => window.location.replace(loginPath())} />}
     </div>
+    {providerFailed && <p role="alert" className="m-0 text-sm text-(--wf-color-danger)">{t('sessions.workVerificationFailed')}</p>}
     {resource.kind === 'loading' && <Skeleton className="h-16 rounded-xl" />}
     {resource.kind === 'error' && <div>
       <RequestError error={resource.error} />
@@ -84,18 +91,30 @@ function EndSessionDialog({ end, done, description, label, signInAgain }: {
 }) {
   const { t } = useMessages()
   const action = useAction()
-  const needsSignIn = action.error instanceof WrongformApiError && action.error.code === 'auth.session_reauthentication_required'
+  const [needsSignIn, setNeedsSignIn] = useState(false)
+  async function closeSession() {
+    try { await end() }
+    catch (error) {
+      if (error instanceof WrongformApiError && error.code === 'auth.session_reauthentication_required') {
+        setNeedsSignIn(true)
+        return
+      }
+      throw error
+    }
+    done()
+  }
   return <AlertDialog.Content className="grid gap-4" aria-busy={action.busy} onEscapeKeyDown={event => {
     if (action.busy) event.preventDefault()
   }}>
     <AlertDialog.Title>{label}</AlertDialog.Title>
     <AlertDialog.Description>{description}</AlertDialog.Description>
-    {needsSignIn ? <p role="alert" className="m-0">{t('sessions.signInAgainHelp')}</p> : <RequestError error={action.error} />}
+    {needsSignIn && !action.error && <p role="alert" className="m-0">{t('sessions.signInAgainHelp')}</p>}
+    <RequestError error={action.error} />
     <div className="flex flex-wrap justify-end gap-2">
       <AlertDialog.Cancel asChild><Button variant="secondary" disabled={action.busy}>{t('settings.cancel')}</Button></AlertDialog.Cancel>
       {needsSignIn && signInAgain
         ? <Button disabled={action.busy} onClick={() => void action.run(signInAgain)}>{t('sessions.signInAgain')}</Button>
-        : <Button variant="danger" disabled={action.busy} onClick={() => void action.run(async () => { await end(); done() })}>{label}</Button>}
+        : <Button variant="danger" disabled={action.busy} onClick={() => void action.run(closeSession)}>{label}</Button>}
     </div>
   </AlertDialog.Content>
 }
