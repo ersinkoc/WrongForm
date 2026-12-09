@@ -2636,6 +2636,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış hedefin güncel ve bildirim açık yayınından yalnız özgün doğrulanmış alıcıya posta gider. Anahtar, çalışma alanı ve SMTP ayarı birincilden çözülür. Eski revizyon ya da kapalı çalışma alanı posta üretmez. Takip bağlantısı mevcut kanıtı kullanır.
 - 1 PostgreSQL sınaması ve genel doğrulamada 2.900 test geçti.
 
+### P7-T13dl — Düzenleyici AI önerilerini atanmış taslaktan üret
+- [x] Durum
+- Bağımlılık: P7-T13as, P5-T06b, P5-T07d
+- Referans: §2.7, `07 §4.8`, Faz 5 §2.3 ve ADR 1089
+- Dosyalar: düzenleyici AI rotaları, yapılandırılmış sunucu ve PostgreSQL sınamaları
+- Kabul kriterleri: Düzenleme, kural, inceleme, çeviri, belge önerisi ve geçici sohbet güncel atanmış taslağı kullanır. Yetki, etkin sağlayıcı ve sözlük birincilden çözülür. Değişen atama veya taslak önceki öneriyi kapatır.
+- İki PostgreSQL sınaması ve genel doğrulamada 2.900 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

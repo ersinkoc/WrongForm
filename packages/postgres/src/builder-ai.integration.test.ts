@@ -1,10 +1,11 @@
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createWrongformKernel, newId, parsePluginManifest, runCoreMigrations } from '@wrongform/kernel'
+import { createIdentitySessions, createWrongformKernel, emptySchema, newId, parsePluginManifest, runCoreMigrations } from '@wrongform/kernel'
 import { builderChatThreadPageSchema, builderChatThreadSchema } from '@wrongform/builder-core'
 import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
 import { createBuilderAiRoutes, createFormRoutes, createHttpApp, createSessionAuthenticator, createTenantAi, sessionCookies, startServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const provider = 'fixture-ai'
@@ -463,3 +464,80 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
     } finally { await kernel.stop() }
   })
 }, 35_000)
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the assigned draft for AI suggestions and rejects a moved draft',
+  { timeout: 25_000 }, async () => {
+    await withTestDatabase(async ({ pool: source }) => withTestDatabase(async ({ pool: target }) => {
+      await Promise.all([runCoreMigrations(source), runCoreMigrations(target)])
+      const masterKey = Buffer.alloc(32, 142)
+      const { database: primary, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(source, masterKey)
+      const [original] = await source.query('SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
+      const workspace = v.string().parse(original?.workspace_id)
+      const assign = (next: string) => source.query('UPDATE core.tenants SET db_target = $2 WHERE id = $1', [tenantId, next])
+      await assign('dedicated:builder-draft')
+      await source.query("UPDATE core.roles SET permissions = ARRAY['ai:use','forms:read','forms:edit'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      await source.query(`INSERT INTO core.plugin_installations (plugin_id,version,status,trust,manifest)
+        VALUES ($1,'1.0.0','installed','core','{}')`, [fieldPlugin])
+      await source.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenantId, fieldPlugin])
+      await target.query("INSERT INTO core.plans (id,name,limits) VALUES ('realtime-test','Assigned','{}')")
+      await target.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'assigned','Assigned','realtime-test','active')", [tenantId])
+      await target.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Assigned')", [workspace, tenantId])
+      const base = emptySchema('en')
+      const nodeId = newId('nd')
+      const schema = (label: string) => ({ ...base, pages: base.pages.map(page => ({ ...page, children: [nodeId] })),
+        nodes: { [nodeId]: { id: nodeId, kind: 'field', type: fieldPlugin + '/text', key: 'name', typeVersion: 1,
+          label: { en: label }, props: {}, layout: { span: 12 } } } })
+      await source.query("UPDATE core.forms SET title = 'Retained draft title', draft_schema = $3 WHERE tenant_id = $1 AND id = $2",
+        [tenantId, formId, schema('Retained draft field')])
+      await target.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+        VALUES ($1,$2,$3,'assigned-form','Live assigned draft','draft',$4,'fixture')`, [formId, tenantId, workspace, schema('Live assigned field')])
+      const database = identityDatabase(target)
+      const kernel = await createWrongformKernel({ directory: process.cwd(), database: primary, plugins: [], hookLogger: { warn() {}, error() {} } })
+      try {
+        const field = { name: 'text', kind: 'field', version: 1, propsSchema: v.strictObject({}), exprType: 'string' }
+        kernel.registries.fields.registerForReload(fieldPlugin, field)
+        let move = false
+        const prompts: string[] = []
+        const chat = vi.fn(async function* (_scope: { tenantId: string }, input: AiChatRequest): AsyncIterable<AiChunk> {
+          prompts.push(JSON.stringify(input.messages))
+          if (move) await assign('shared')
+          if (input.feature === 'builder.rule') {
+            yield { type: 'text', delta: '{"expression":"true","explanation":"Always true."}' }
+          } else {
+            yield { type: 'text', delta: 'A response about this form.' }
+          }
+          yield { type: 'done' }
+        })
+        const sessions = createIdentitySessions(primary, { masterKey })
+        const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
+        const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+          security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+          routes: createBuilderAiRoutes(kernel, { chat }, {
+            async read(id, authority, run) {
+              const [tenant] = await authority.query('SELECT db_target FROM core.tenants WHERE id = $1', [id])
+              return tenant?.db_target === 'dedicated:builder-draft' ? database.withTenant(id, run, { snapshot: true }) : run(authority)
+            },
+          }) })
+        const post = (feature: string, body: object) => app.fetch(new Request(`https://forms.example.test/api/v1/forms/${formId}/ai/${feature}`, {
+          method: 'POST', headers: { cookie, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' }, body: JSON.stringify(body),
+        }))
+        const rule = { nodeId, rev: 0, setting: 'visible', instruction: 'Show the name field.' }
+        const proposed = await post('rule', rule)
+        expect(proposed.status).toBe(200)
+        expect(await proposed.json()).toMatchObject({ expression: 'true', rev: 0 })
+        expect(prompts[0]).toContain('Live assigned draft')
+        expect(prompts[0]).not.toContain('Retained draft')
+        const events = await readEvents(await post('chat', { message: 'Tell me about this form' }))
+        expect(events.at(-1)).toEqual({ type: 'done' })
+        move = true
+        const stale = await post('rule', rule)
+        expect(stale.status).toBe(409)
+        expect(await stale.json()).toMatchObject({ code: 'conflict.stale' })
+        await assign('dedicated:builder-draft')
+        const staleChat = await readEvents(await post('chat', { message: 'Tell me about this form' }))
+        expect(staleChat.at(-1)).toEqual({ type: 'error', code: 'conflict.stale' })
+        expect(await target.query('SELECT draft_rev::text AS rev FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId]))
+          .toEqual([{ rev: '0' }])
+      } finally { await kernel.stop() }
+    }))
+  })

@@ -952,6 +952,8 @@ Kural önerisi tek bir kök alan için `visible`, `required`, `enabled` veya `re
 
 Builder üretim, düzenleme ve sohbet uçları izin ve gövde kontrolünden sonra `text/event-stream` açar. Her olayda `event` adı ve aynı `type` alanına sahip tek satır JSON `data` bulunur. `attempt` birden başlayan deneme numarasını, `text` sohbet parçasını, `proposal` normal `source: 'ai'` işlemi ile önizleme şemasını taşır. Üretim önerisinin `base` alanı kabul isteğinde gereken başlangıç taslağını tanımlar. Düzenleme ve sohbet önerisindeki `original`, işlemlerin kurulduğu kaynak şemadır. `done` veya kodlu `error` akışı kapatır. Akış sırasında kota, yapılandırma, sağlayıcı, zaman aşımı ve öneri hatası ham sağlayıcı metni olmadan `error` olarak taşınır. İstek iptali sağlayıcıya iletilir. Mevcut formlarda bağlam kayıtlı taslak revizyonundan alınır. Yönetim SDK’sı kuruluş AI isteklerine `X-WF-Tenant` ekler. Üretim boş şemadan başlar. Akış sırasında form veya işlem satırı yazılmaz.
 
+Atanmış taslaktaki AI önerileri ve geçici sohbet taslak sürümünü içerik hedefinden alır. Birincil kuruluş izinleri, etkin sağlayıcılar ve çeviri sözlüğü uygulanır. Yanıt sunulmadan önce atama ve taslak sürümü tekrar doğrulanır. Bkz. [ADR 1089](../adr/1089-propose-ai-edits-from-assigned-drafts.md).
+
 
 `POST /api/v1/submissions/{id}/ai/preview` güncel yanıt `If-Match` değerini ve `{ kind: "summary" | "classification" }` veya `{ kind: "extract", name, fileId }` gövdesini alır. Yayımlanmış analiz ayarı, `ai:use` ve çalışma alanında `submissions:read` gerekir. Sonuç `{ kind, data }` olarak `no-store` döner. Değişen revizyon `409 conflict.stale` döndürür. Bu önizleme yanıtı veya etiketleri yazmaz. Bkz. [ADR 0670](../adr/0670-manual-submission-analysis-preview.md).
 

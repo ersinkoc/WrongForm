@@ -3,7 +3,7 @@ import { builderChatThreadIdSchema, builderChatThreadPageSchema, builderChatThre
 import { catalogProperties, collectTranslationSources } from '@wrongform/builder-core/ai'
 import { aiFormReview, aiFormReviewRequest, aiRuleProposal, aiRuleRequest, aiTemplateProposal, aiTemplateRequest, aiTranslationGlossarySchema, aiTranslationProposal, aiTranslationRequest, can, localeSchema,
   maxAiTranslationRows, maxAiTranslationSources, nodeTypeSchema, WfError } from '@wrongform/kernel'
-import type { AiTranslationProposal, WrongformKernel } from '@wrongform/kernel'
+import type { AiTranslationProposal, SqlExecutor, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { workspaceIdSchema } from '../../api/schemas/tenant-workspaces.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -54,11 +54,15 @@ function requireAi(scope: FormScope) {
   if (!can(scope.permissions, 'ai:use')) throw new WfError('auth.forbidden', 'AI permission is required in this organization')
 }
 
-async function readAiDraft(tx: Parameters<typeof loadDraft>[0], scope: FormScope, formId: string, rev: number) {
+type DraftPermission = 'forms:read' | 'forms:edit' | 'documents:manage'
+
+async function readAiDraft(tx: SqlExecutor, scope: FormScope, formId: string, rev: number | undefined, authority = tx,
+  permission: DraftPermission = 'forms:edit') {
   requireAi(scope)
   const draft = await loadDraft(tx, scope, formId)
-  requireFormPermission(scope, 'forms:edit', draft.workspaceId)
-  if (draft.rev !== rev) throw new WfError('conflict.stale', 'The form draft has changed')
+  if (tx === authority) requireFormPermission(scope, permission, draft.workspaceId)
+  else await requireFormWorkspace(authority, scope, permission, draft.workspaceId)
+  if (rev !== undefined && draft.rev !== rev) throw new WfError('conflict.stale', 'The form draft has changed')
   return draft
 }
 
@@ -78,7 +82,8 @@ async function* recordChat(events: AsyncIterable<BuilderAiEvent>, save: SaveChat
   }
 }
 
-function aiResponse(request: Request, loop: Loop, scope: { tenantId: string; requestId: string }, input: BuilderAiInput, save?: SaveChatReply) {
+function aiResponse(request: Request, loop: Loop, scope: { tenantId: string; requestId: string }, input: BuilderAiInput,
+  { save, check }: { readonly save?: SaveChatReply; readonly check?: () => Promise<void> } = {}) {
   const close = new AbortController()
   const disconnected = AbortSignal.any([request.signal, close.signal])
   const timeout = AbortSignal.timeout(120_000)
@@ -94,6 +99,7 @@ function aiResponse(request: Request, loop: Loop, scope: { tenantId: string; req
     async pull(controller) {
       try {
         const next = await withAiCancellation(signal, () => iterator.next())
+        if (check && !next.done && (next.value.type === 'proposal' || next.value.type === 'done')) await withAiCancellation(signal, check)
         if (cancelled) return
         if (next.done) controller.close()
         else controller.enqueue(encode(next.value))
@@ -116,8 +122,22 @@ function aiResponse(request: Request, loop: Loop, scope: { tenantId: string; req
   }), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' } })
 }
 
-export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway): readonly HttpRoute[] {
+export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway, content?: Pick<TenantContentReader, 'read'>): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
+  const withDraft = <Result>(run: (tx: SqlExecutor, scope: FormScope, authority: SqlExecutor, placement: string) => Promise<Result>,
+    expected?: string) => withScope(async (authority, scope) => {
+    const [tenant] = await authority.query('SELECT db_target FROM core.tenants WHERE id = $1 FOR SHARE', [scope.tenantId])
+    const placement = v.string().parse(tenant?.db_target)
+    if (expected !== undefined && placement !== expected) throw new WfError('conflict.stale', 'The organization’s database assignment has changed')
+    return content
+      ? content.read(scope.tenantId, authority, tx => run(tx, scope, authority, placement))
+      : run(authority, scope, authority, placement)
+  })
+  const checkDraft = (formId: string, { draft, placement }: { draft: Awaited<ReturnType<typeof readAiDraft>>; placement: string },
+    permission: DraftPermission = 'forms:edit') => withDraft(async (tx, scope, authority) => {
+    const latest = await readAiDraft(tx, scope, formId, draft.rev, authority, permission)
+    if (latest.workspaceId !== draft.workspaceId) throw new WfError('conflict.stale', 'The form workspace has changed')
+  }, placement)
   const loop = createBuilderAiLoop({ gateway, registries: kernel.registries })
   return [
     jsonBodyRoute({
@@ -138,18 +158,19 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
       path: '/api/v1/forms/{id}/ai/edit', method: 'post', operationId: 'proposeAiFormEdit', summary: 'Propose edits to a saved form draft',
       authentication: 'required', parameters: [id], body: editBody, maxBodyBytes: 65_536, responses: streamContract,
     }, async ({ request, params }, { instruction, selection }) => {
-      const prepared = await withScope(async (tx, scope) => {
-        requireAi(scope)
-        const draft = await loadDraft(tx, scope, formIdSchema.parse(params.id))
-        requireFormPermission(scope, 'forms:edit', draft.workspaceId)
+      const formId = formIdSchema.parse(params.id)
+      const context = kernel.requests.require()
+      const prepared = await withDraft(async (tx, scope, authority, placement) => {
+        const draft = await readAiDraft(tx, scope, formId, undefined, authority)
         if (selection?.some(node => !Object.hasOwn(draft.schema.nodes, node))) {
           throw new WfError('validation.failed', 'The selection must exist in the saved draft')
         }
-        const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
-        return { scope, draft, enabled }
+        const enabled = await kernel.enabledTenantPlugins(scope.tenantId, authority)
+        return { scope, draft, enabled, placement }
       })
       return aiResponse(request, loop, prepared.scope, { feature: 'builder.edit', instruction, locale: prepared.scope.locale,
-        draft: prepared.draft, enabled: prepared.enabled, ...(selection && { selection }) })
+        draft: prepared.draft, enabled: prepared.enabled, ...(selection && { selection }) },
+      { check: () => kernel.requests.run(context, () => checkDraft(formId, prepared)) })
     }),
     jsonBodyRoute({
       path: '/api/v1/forms/{id}/ai/rule', method: 'post', operationId: 'proposeAiFieldRule', summary: 'Propose one field condition',
@@ -157,9 +178,9 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
       responses: { 200: { description: 'Validated rule proposal', schema: aiRuleProposal } },
     }, async ({ request, params }, input) => {
       const formId = formIdSchema.parse(params.id)
-      const prepared = await withScope(async (tx, scope) => {
-        const draft = await readAiDraft(tx, scope, formId, input.rev)
-        return { scope, draft, enabled: await kernel.enabledTenantPlugins(scope.tenantId, tx) }
+      const prepared = await withDraft(async (tx, scope, authority, placement) => {
+        const draft = await readAiDraft(tx, scope, formId, input.rev, authority)
+        return { scope, draft, placement, enabled: await kernel.enabledTenantPlugins(scope.tenantId, authority) }
       })
       const timeout = AbortSignal.timeout(120_000)
       const signal = AbortSignal.any([request.signal, timeout])
@@ -167,10 +188,7 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
         const proposal = await withAiCancellation(signal, () => proposeBuilderRule(gateway, kernel.registries, prepared.scope, {
           draft: prepared.draft, enabled: prepared.enabled, locale: prepared.scope.locale, request: input, signal,
         }))
-        await withScope(async (tx, scope) => {
-          const draft = await readAiDraft(tx, scope, formId, input.rev)
-          if (draft.workspaceId !== prepared.draft.workspaceId) throw new WfError('conflict.stale', 'The form workspace has changed')
-        })
+        await checkDraft(formId, prepared)
         return jsonResponse(proposal, 200, noStore)
       } catch (error) {
         if (timeout.aborted) throw new WfError('http.request_timeout', 'The AI provider took too long to propose a rule')
@@ -183,19 +201,16 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
       responses: { 200: { description: 'Unapplied form review suggestions', schema: aiFormReview } },
     }, async ({ request, params }, input) => {
       const formId = formIdSchema.parse(params.id)
-      const prepared = await withScope(async (tx, scope) => {
-        const draft = await readAiDraft(tx, scope, formId, input.rev)
+      const prepared = await withDraft(async (tx, scope, authority, placement) => {
+        const draft = await readAiDraft(tx, scope, formId, input.rev, authority)
         if (!draft.schema.settings.locales.includes(input.locale)) throw new WfError('validation.failed', 'Choose an enabled form language')
-        return { draft, scope }
+        return { draft, scope, placement }
       })
       const timeout = AbortSignal.timeout(120_000)
       const signal = AbortSignal.any([request.signal, timeout])
       try {
         const review = await withAiCancellation(signal, () => reviewFormDraft(gateway, prepared.scope, prepared.draft, input, signal))
-        await withScope(async (tx, scope) => {
-          const draft = await readAiDraft(tx, scope, formId, input.rev)
-          if (draft.workspaceId !== prepared.draft.workspaceId) throw new WfError('conflict.stale', 'The form workspace has changed')
-        })
+        await checkDraft(formId, prepared)
         return jsonResponse(review, 200, noStore)
       } catch (error) {
         if (timeout.aborted) throw new WfError('http.request_timeout', 'The AI provider took too long to review the form')
@@ -208,16 +223,13 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
       responses: { 200: { description: 'Unapplied PDF template definition', schema: aiTemplateProposal } },
     }, async ({ request, params }, { rev, locale, instruction }) => {
       const formId = formIdSchema.parse(params.id)
-      const current = () => withScope(async (tx, scope) => {
-        requireAi(scope)
-        const draft = await loadDraft(tx, scope, formId)
-        requireFormPermission(scope, 'documents:manage', draft.workspaceId)
-        if (draft.rev !== rev) throw new WfError('conflict.stale', 'The form draft has changed')
+      const current = (expected?: string) => withDraft(async (tx, scope, authority, placement) => {
+        const draft = await readAiDraft(tx, scope, formId, rev, authority, 'documents:manage')
         if (!draft.schema.settings.locales.includes(locale)) throw new WfError('validation.failed', 'Choose an enabled form language')
-        const layout = await resolveDocumentDesigner(tx, kernel, scope.tenantId)
+        const layout = await resolveDocumentDesigner(authority, kernel, scope.tenantId)
         if (!layout) throw new WfError('plugin.unavailable', 'The PDF designer is unavailable')
-        return { scope, draft, layout }
-      })
+        return { scope, draft, layout, placement }
+      }, expected)
       const prepared = await current()
       const timeout = AbortSignal.timeout(120_000)
       const signal = AbortSignal.any([request.signal, timeout])
@@ -225,7 +237,7 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
         const definition = await withAiCancellation(signal, () => proposePdfTemplate(gateway, prepared.scope, {
           schema: prepared.draft.schema, title: prepared.draft.title, locale, instruction, layout: prepared.layout, signal,
         }))
-        const latest = await current()
+        const latest = await current(prepared.placement)
         if (latest.layout !== prepared.layout || latest.draft.workspaceId !== prepared.draft.workspaceId) {
           throw new WfError('conflict.stale', 'The form workspace or PDF designer has changed')
         }
@@ -242,13 +254,13 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
       responses: { 200: { description: 'Validated unapplied form translations', schema: aiTranslationProposal } },
     }, async ({ request, params }, { rev, targetLocales, sourceIds }) => {
       const formId = formIdSchema.parse(params.id)
-      const prepared = await withScope(async (tx, scope) => {
-        const draft = await readAiDraft(tx, scope, formId, rev)
+      const prepared = await withDraft(async (tx, scope, authority, placement) => {
+        const draft = await readAiDraft(tx, scope, formId, rev, authority)
         const { defaultLocale, locales } = draft.schema.settings
         if (targetLocales.some(locale => locale === defaultLocale || !locales.includes(locale))) {
           throw new WfError('validation.failed', 'Choose enabled target languages other than the default')
         }
-        const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
+        const enabled = await kernel.enabledTenantPlugins(scope.tenantId, authority)
         const catalog = enabledFields(kernel.registries, enabled).flatMap(({ entry, version, propsSchema }) => {
           const id = nodeTypeSchema.safeParse(entry.fullName)
           return id.success ? [{ id: id.data, version, properties: catalogProperties(propsSchema.toJSONSchema()) }] : []
@@ -260,15 +272,12 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
         if (entries.length > maxAiTranslationSources || entries.length * targetLocales.length > maxAiTranslationRows) {
           throw new WfError('validation.ai_request', 'Choose fewer texts or target languages')
         }
-        const [settings] = await tx.query("SELECT settings #> '{ai,glossary}' AS glossary FROM core.tenants WHERE id = $1", [scope.tenantId])
+        const [settings] = await authority.query("SELECT settings #> '{ai,glossary}' AS glossary FROM core.tenants WHERE id = $1", [scope.tenantId])
         const glossary = aiTranslationGlossarySchema.safeParse(settings?.glossary ?? [])
         if (!glossary.success) throw new WfError('validation.ai_configuration', 'The organization translation glossary is invalid')
-        return { workspaceId: draft.workspaceId, scope, entries, glossary: glossary.data, sourceLocale: defaultLocale }
+        return { draft, scope, placement, entries, glossary: glossary.data, sourceLocale: defaultLocale }
       })
-      const ensureCurrent = () => withScope(async (tx, scope) => {
-        const draft = await readAiDraft(tx, scope, formId, rev)
-        if (draft.workspaceId !== prepared.workspaceId) throw new WfError('conflict.stale', 'The form workspace has changed')
-      })
+      const ensureCurrent = () => checkDraft(formId, prepared)
       const timeout = AbortSignal.timeout(120_000)
       const signal = AbortSignal.any([request.signal, timeout])
       const rows: AiTranslationProposal['rows'] = []
@@ -341,9 +350,8 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
       if (selected && !persistent) throw new WfError('validation.failed', 'A saved conversation revision is required')
       const formId = formIdSchema.parse(params.id)
       const context = kernel.requests.require()
-      const prepared = await withScope(async (tx, scope) => {
-        requireAi(scope)
-        const draft = await loadDraft(tx, scope, formId)
+      const prepare = async (tx: SqlExecutor, scope: FormScope, authority = tx, placement?: string) => {
+        const draft = await readAiDraft(tx, scope, formId, undefined, authority, 'forms:read')
         let contextHistory: BuilderAiInput['history'] = history
         if (persistent) {
           const owner = builderThreadOwner(scope, formId)
@@ -352,9 +360,13 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
           requireThreadRoom(thread)
           contextHistory = builderThreadContext(thread, message)
         }
-        const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
-        return { scope, draft, enabled, contextHistory, toolFormId: can(scope.permissions, 'forms:edit', { workspaceId: draft.workspaceId }) ? formId : undefined }
-      })
+        const enabled = await kernel.enabledTenantPlugins(scope.tenantId, authority)
+        return { scope, draft, enabled, contextHistory, placement, toolFormId: can(scope.permissions, 'forms:edit', { workspaceId: draft.workspaceId }) ? formId : undefined }
+      }
+      const prepared = persistent ? await withScope(prepare) : await withDraft(prepare)
+      const { placement } = prepared
+      const check = placement === undefined ? undefined : () => kernel.requests.run(context,
+        () => checkDraft(formId, { draft: prepared.draft, placement }, 'forms:read'))
       const save: SaveChatReply | undefined = persistent ? (answer, signal) => kernel.requests.run(context, () => withScope(async (tx, scope) => {
         signal.throwIfAborted()
         requireAi(scope)
@@ -363,7 +375,7 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
       })) : undefined
       return aiResponse(request, loop, prepared.scope, { feature: 'builder.chat', instruction: message, locale: prepared.scope.locale,
         draft: prepared.draft, enabled: prepared.enabled, ...(prepared.contextHistory && { history: prepared.contextHistory }),
-        ...(prepared.toolFormId && { toolFormId: prepared.toolFormId }) }, save)
+        ...(prepared.toolFormId && { toolFormId: prepared.toolFormId }) }, { ...(save && { save }), ...(check && { check }) })
     }),
   ]
 }
