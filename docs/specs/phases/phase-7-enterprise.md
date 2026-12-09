@@ -2468,6 +2468,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Yayımlayan kimliğin güncel izni ve PDF sağlayıcısı birincilde çözülür. İş, yanıt ve akışla aynı hedefe yazılır. Adım tekrarında ikinci belge işi oluşmaz. Yetki iptalinde veya akış kapandığında çıktı yayımlanmaz.
 - Paylaşılan ve atanmış PostgreSQL hedeflerinin ikisinde de üretim, tekrar ve sonradan kaldırılan yetki sınamaları geçti. Bütünleşik yerel doğrulamada 2.900 test geçti.
 
+### P7-T13cq — Yerleşim PDF kaynağını atanmış hedefte yönet
+- [x] Durum
+- Bağımlılık: P7-T13ck, P7-T13cm, P4-T08n1
+- Referans: §2.7, `07 §4.7`, ADR 0544 ve ADR 1068
+- Dosyalar: PDF kaynak uçları, özel yükleme ve PostgreSQL sınaması
+- Kabul kriterleri: Yükleme, liste, inceleme ve özel sayfa görüntüsü atanmış formun kaynağını kullanır. İzinler ve etkin sağlayıcılar birincilde doğrulanır. Aynı yükleme isteği ikinci dosya bırakmaz. Diğer form, karantina ve bozulmuş içerik mevcut kontrollerle reddedilir.
+- Paylaşılan ve atanmış PostgreSQL hedeflerinde yükleme, tekrar, kapsam ve bozuk dosya sınamaları geçti. Genel doğrulamada 2.900 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

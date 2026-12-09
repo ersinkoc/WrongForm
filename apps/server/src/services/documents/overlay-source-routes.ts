@@ -3,7 +3,7 @@ import { nodesInScope } from '@wrongform/builder-core'
 import { documentPdfSourceDetailsSchema, documentPdfSourceSchema, documentPdfSourcesSchema } from '@wrongform/builder-core/query'
 import type { DocumentPdfSource } from '@wrongform/builder-core/query'
 import { resolveText, WfError } from '@wrongform/kernel'
-import type { WrongformKernel } from '@wrongform/kernel'
+import type { TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
@@ -12,7 +12,7 @@ import { storeOwnedUpload } from '../files/owned-upload.js'
 import { privateFileHeaders } from '../files/private-file-links.js'
 import { respondentFileIdSchema } from '../files/tus-protocol.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
-import { requireFormPermission, withFormScope } from '../forms/form-access.js'
+import { requireFormPermission, requireFormWorkspace, withFormReadScope, withFormScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
@@ -27,14 +27,16 @@ const pageParameter = v.string().regex(/^(?:[0-9]|[1-4][0-9])$/u)
 const fileParameter: HttpParameter = { in: 'path', name: 'fileId', required: true, schema: respondentFileIdSchema }
 const formParameter: HttpParameter = { in: 'path', name: 'id', required: true, schema: formIdSchema }
 const storedRow = documentPdfSourceSchema.omit('fileId').extend({ id: respondentFileIdSchema })
-type OverlayKernel = Pick<WrongformKernel, 'events' | 'requests' | 'hooks' | 'registries' | 'isCurrentPlugin'>
+type OverlayKernel = Pick<WrongformKernel, 'events' | 'requests' | 'hooks' | 'registries' | 'isCurrentPlugin' | 'enabledTenantPlugins'>
 
-export function createPdfOverlaySourceRoutes({ kernel, storage, scanFiles }: {
+export function createPdfOverlaySourceRoutes({ kernel, storage, scanFiles, content }: {
   readonly kernel: OverlayKernel
   readonly storage: UploadStorageSelection
   readonly scanFiles: boolean
+  readonly content?: Pick<TenantContentRouter, 'read' | 'write'>
 }): readonly HttpRoute[] {
-  const withScope = withFormScope(kernel)
+  const read = withFormReadScope(kernel, content)
+  const mutate = withFormScope(kernel, content)
   const renderPage = createOverlayPageRasterizer(storage)
   return [{
     path, method: 'get', operationId: 'listPdfOverlaySources', summary: 'List private PDF sources for the form', authentication: 'required',
@@ -42,10 +44,10 @@ export function createPdfOverlaySourceRoutes({ kernel, storage, scanFiles }: {
     async handler({ request, params }) {
       const formId = formIdSchema.parse(params.id)
       const { limit, after } = pagination(request, collection, respondentFileIdSchema)
-      const rows = await withScope(async (tx, scope) => {
-        const { workspaceId } = await loadForm(tx, scope, formId, 'forms:read')
+      const rows = await read(async (tx, scope, authority) => {
+        const { workspaceId } = await loadForm(tx, scope, formId, 'forms:read', false, authority)
         requireFormPermission(scope, 'documents:manage', workspaceId)
-        await resolvePdfOverlay(tx, kernel, scope.tenantId)
+        await resolvePdfOverlay(authority, kernel, scope.tenantId)
         return tx.query(`SELECT id, name, mime, size::float8 AS size, status
           FROM core.files WHERE ${overlaySourceFilter} AND ($3::text IS NULL OR id > $3)
           ORDER BY id LIMIT $4`, [scope.tenantId, formId, after, limit + 1])
@@ -64,15 +66,16 @@ export function createPdfOverlaySourceRoutes({ kernel, storage, scanFiles }: {
     async handler({ request, params }) {
       const formId = formIdSchema.parse(params.id)
       const input = await readPdfSourceUpload(request)
-      const result = await withScope(async (tx, scope) => {
+      const result = await mutate(async (tx, scope, authority) => {
         const { tenantId, actor } = scope
-        const { workspaceId } = await loadForm(tx, scope, formId, 'forms:read')
+        const { workspaceId } = await loadForm(tx, scope, formId, 'forms:read', false, authority)
         requireFormPermission(scope, 'documents:manage', workspaceId)
-        const provider = await resolvePdfOverlay(tx, kernel, tenantId)
+        const provider = await resolvePdfOverlay(authority, kernel, tenantId)
         return replayCreation(tx, { tenantId, actorId: actor.id, operation: 'document.overlay.upload' },
           request.headers.get('idempotency-key'), [formId, input.name, input.requestHash], documentPdfSourceSchema, async () => {
             await inspectPdfSource(provider, input.bytes, [], request.signal)
-            const saved = await storeOwnedUpload(tx, scope, kernel, storage,
+            const enabledPlugins = await kernel.enabledTenantPlugins(tenantId, authority)
+            const saved = await storeOwnedUpload(tx, { ...scope, enabledPlugins }, kernel, storage,
               { type: 'template', id: formId }, input, scanFiles, 'The PDF could not be accepted')
             return documentPdfSourceSchema.parse({ ...saved.file, status: saved.status })
           })
@@ -86,10 +89,11 @@ export function createPdfOverlaySourceRoutes({ kernel, storage, scanFiles }: {
     async handler({ request, params }) {
       const formId = formIdSchema.parse(params.id)
       const fileId = respondentFileIdSchema.parse(params.fileId)
-      const { file, provider, candidates } = await withScope(async (tx, scope) => {
+      const { file, provider, candidates } = await read(async (tx, scope, authority) => {
         const draft = await loadDraft(tx, scope, formId)
+        if (tx !== authority) await requireFormWorkspace(authority, scope, 'forms:read', draft.workspaceId)
         requireFormPermission(scope, 'documents:manage', draft.workspaceId)
-        const provider = await resolvePdfOverlay(tx, kernel, scope.tenantId)
+        const provider = await resolvePdfOverlay(authority, kernel, scope.tenantId)
         const file = await readPdfSourceRecord(tx, scope.tenantId, formId, fileId)
         const candidates: OverlaySourceCandidate[] = []
         const fallback = draft.schema.settings.defaultLocale
@@ -117,13 +121,13 @@ export function createPdfOverlaySourceRoutes({ kernel, storage, scanFiles }: {
       const formId = formIdSchema.parse(params.id)
       const fileId = respondentFileIdSchema.parse(params.fileId)
       const page = Number(pageParameter.parse(params.page))
-      const prepared = await withScope(async (tx, scope) => {
+      const prepared = await read(async (tx, scope, authority) => {
         const { tenantId } = scope
-        const { workspaceId } = await loadForm(tx, scope, formId, 'forms:read')
+        const { workspaceId } = await loadForm(tx, scope, formId, 'forms:read', false, authority)
         requireFormPermission(scope, 'documents:manage', workspaceId)
         const file = await readPdfSourceRecord(tx, tenantId, formId, fileId)
-        const overlay = await resolvePdfOverlay(tx, kernel, tenantId)
-        const renderer = await resolveDocumentProvider(tx, kernel, tenantId)
+        const overlay = await resolvePdfOverlay(authority, kernel, tenantId)
+        const renderer = await resolveDocumentProvider(authority, kernel, tenantId)
         if (!renderer?.rasterize) throw new WfError('plugin.unavailable', 'The PDF preview is unavailable')
         return { tenantId, file, overlay, renderer, rasterize: renderer.rasterize }
       })

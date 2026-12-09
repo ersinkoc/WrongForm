@@ -3,7 +3,7 @@ import type { EventOrigin, OutboxTransaction, WrongformKernel } from '@wrongform
 import { storeCanonicalFile } from './canonical-file.js'
 import type { UploadStorage } from './upload-records.js'
 
-export async function storeOwnedUpload(tx: OutboxTransaction, scope: EventOrigin & { readonly tenantId: string },
+export async function storeOwnedUpload(tx: OutboxTransaction, scope: EventOrigin & { readonly tenantId: string; readonly enabledPlugins?: ReadonlySet<string> },
   kernel: Pick<WrongformKernel, 'hooks'>, storage: UploadStorage, owner: { readonly type: 'form_media' | 'theme' | 'template' | 'ai'; readonly id: string },
   input: { readonly name: string; readonly mime: string; readonly size: number; stream(): ReadableStream<Uint8Array> },
   scanFiles: boolean, rejectionMessage: string,
@@ -14,7 +14,7 @@ export async function storeOwnedUpload(tx: OutboxTransaction, scope: EventOrigin
   const file = { fileId, name, mime, size }
   const review = await kernel.hooks.run('file.beforeAccept', {
     file: { id: fileId, name, mime, size }, owner, sniffedMime: mime,
-  }, scope)
+  }, scope, scope.enabledPlugins)
   if (review.action === 'reject') throw new WfError('validation.upload_rejected', rejectionMessage)
   const scan = scanFiles && review.action !== 'quarantine' ? { state: 'pending' } : null
   const status = review.action === 'quarantine' || scan ? 'quarantined' : 'clean'
