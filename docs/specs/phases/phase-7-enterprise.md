@@ -2114,6 +2114,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atama ve söz etme listesi atanmış form veya yanıtı bulur, birincilde etkin ve yanıtı okuyabilen üyeleri arar. Başka kuruluş, arşivli çalışma alanı ve uygun olmayan yanıt reddedilir. Not seçimi oturum sahibini sonuçtan çıkarır.
 - İki ayrı PostgreSQL veritabanıyla yönlendirme provası ve ortak veritabanı sınaması geçti. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13ax — Kuruluş veri kümelerini atanmış veritabanında yönet
+- [x] Durum
+- Bağımlılık: P7-T13av, P7-T13ag
+- Referans: §2.3, `07 §4.6`, ADR 0416 ve ADR 1021
+- Dosyalar: kuruluş veri kümesi ayar ve satır uçları ve PostgreSQL sınaması
+- Kabul kriterleri: Atanmış hedefin veri kümeleri ve satırları listelenir. Oluşturma, CSV içe aktarma, arşivleme ve geri açma orada çalışır. İstek tekrarı ek sürüm oluşturmaz, eski revizyon reddedilir. Birincil kuruluş üyeliğini ve iznini denetler. Kaynak veri ve olaylar korunur.
+- İki ayrı PostgreSQL veritabanıyla yönlendirme provası ve iki ortak veritabanı sınaması geçti. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

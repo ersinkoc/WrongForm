@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { createDatasetRoutes, createDatasetRowRoutes } from '@wrongform/server'
 import { createSubmissionAssigneesRoute, createSubmissionNoteMentionsRoute } from '@wrongform/server'
 import { createFormMediaRoutes } from '@wrongform/server'
 import { createTenantScriptRoutes } from '@wrongform/server'
@@ -179,9 +180,10 @@ async function seedWebhookCopy(source: DatabasePool, tenant: string, other: stri
 async function seedDatasetCopy(source: DatabasePool, tenant: string, other: string) {
   const [active, archived, unrelated] = [newId('ds'), newId('ds'), newId('ds')]
   await source.query(`INSERT INTO core.datasets (id,tenant_id,key,name,columns,row_key_column,active_version,row_count,revision,archived_at)
-    VALUES ($2,$1,'locations','Locations','[{"key":"label","type":"string"}]','label',2,102,7,NULL),
-           ($3,$1,'archived','Historical locations','[]','label',0,0,2,'2026-12-01T10:00:00.123456Z'),
-           ($5,$4,'locations','Other organization','[]','label',0,0,1,NULL)`, [tenant, active, archived, other, unrelated])
+    VALUES ($2,$1,'locations','Locations',$6::text::jsonb,'label',2,102,7,NULL),
+           ($3,$1,'archived','Historical locations',$6::text::jsonb,'label',0,0,2,'2026-12-01T10:00:00.123456Z'),
+           ($5,$4,'locations','Other organization',$6::text::jsonb,'label',0,0,1,NULL)`,
+  [tenant, active, archived, other, unrelated, JSON.stringify([{ key: 'label', label: 'Location', type: 'string' }])])
   await source.query(`INSERT INTO core.dataset_versions (tenant_id,dataset_id,version,row_count) VALUES ($1,$2,1,1),($1,$2,2,102)`, [tenant, active])
   await source.query(`INSERT INTO core.dataset_rows (tenant_id,dataset_id,version,row_key,data)
     VALUES ($1,$2,1,'legacy','{"label":"Legacy","precision":9007199254740993}')`, [tenant, active])
@@ -499,6 +501,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }),
         ...(domainTenant && { customDomains: async (request: Request) => ({ request, customDomain: { origin: fileOrigin, tenantId: domainTenant } }) }) },
       routes: [createWorkflowTrackingRoute(primary, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
+        ...createDatasetRoutes(kernel, contentReader), ...createDatasetRowRoutes(kernel, contentReader),
         createSubmissionAssigneesRoute(kernel, contentReader), createSubmissionNoteMentionsRoute(kernel, contentReader),
         ...createFormMediaRoutes({ kernel, storage, masterKey: fileMaster, publicUrl: fileOrigin, content: contentReader }),
         ...createTenantScriptRoutes(kernel, contentReader),
@@ -952,6 +955,50 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     const columns = [{ key: 'code', label: 'Code', type: 'string' }, { key: 'label', label: 'Label', type: 'string' }]
     await target.query(`INSERT INTO core.datasets (id,tenant_id,key,name,columns,row_key_column,active_version,row_count)
       VALUES ($2,$1,'fixture_cities','Cities',$3::text::jsonb,'code',1,1)`, [tenant, dataset, JSON.stringify(columns)])
+    const datasetsPath = '/api/v1/datasets'
+    expect((await get(datasetsPath)).status).toBe(403)
+    await source.query("UPDATE core.roles SET permissions = array_append(permissions, 'datasets:manage') WHERE tenant_id = $1 AND id = $2", [tenant, role])
+    const datasetList = await get(datasetsPath)
+    expect(datasetList.status).toBe(200)
+    expect(await datasetList.json()).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ id: dataset, key: 'fixture_cities', name: 'Cities',
+      columns, rowKeyColumn: 'code', activeVersion: 1, rowCount: 1, archivedAt: null })]) })
+    const datasetRequest = (path: string, method: string, body?: string, headers?: Record<string, string>) =>
+      app.fetch(new Request(fileOrigin + path, { method, headers: { cookie, 'x-wf-csrf': responseCsrf, ...headers }, ...(body !== undefined && { body }) }))
+    const createDataset = () => datasetRequest(datasetsPath, 'POST', JSON.stringify({
+      key: 'assigned_offices', name: 'Offices', columns, rowKeyColumn: 'code',
+    }), { 'Content-Type': 'application/json', 'Idempotency-Key': 'assigned-dataset-create' })
+    const createdDataset = await createDataset()
+    expect(createdDataset.status).toBe(201)
+    const offices = v.object({ id: v.string() }).parse(await createdDataset.json()).id
+    expect(await (await createDataset()).json()).toMatchObject({ id: offices })
+    const officesPath = datasetsPath + '/' + offices
+    const datasetTag = (response: Response) => response.headers.get('etag') ?? expect.unreachable('Expected the dataset revision')
+    const importRows = (key = 'assigned-dataset-import') => datasetRequest(officesPath + '/rows?mode=replace', 'PUT', 'code,label\ntll,Tallinn', {
+      'Content-Type': 'text/csv', 'If-Match': datasetTag(createdDataset), 'Idempotency-Key': key,
+    })
+    const importedRows = await importRows()
+    expect(importedRows.status).toBe(200)
+    expect(await importedRows.json()).toMatchObject({ activeVersion: 1, rowCount: 1 })
+    expect(await (await importRows()).json()).toMatchObject({ id: offices, activeVersion: 1, rowCount: 1 })
+    expect((await importRows('assigned-dataset-stale')).status).toBe(409)
+    expect(await (await get(officesPath + '/rows')).json()).toEqual({
+      items: [{ rowKey: 'tll', data: { code: 'tll', label: 'Tallinn' } }], version: 1, nextCursor: null,
+    })
+    expect((await datasetRequest(officesPath, 'DELETE', undefined, { 'If-Match': datasetTag(importedRows) })).status).toBe(204)
+    const archivedDataset = await get(officesPath)
+    expect(await archivedDataset.json()).toMatchObject({ archivedAt: expect.any(String) })
+    const restoredDataset = await datasetRequest(officesPath, 'PATCH', '{"archived":false}', {
+      'Content-Type': 'application/json', 'If-Match': datasetTag(archivedDataset),
+    })
+    expect(restoredDataset.status).toBe(200)
+    expect(await restoredDataset.json()).toMatchObject({ archivedAt: null, activeVersion: 1 })
+    expect((await get(officesPath, sharedCookie)).status).toBe(403)
+    expect((await get(officesPath, cookie, application(missingTarget))).status).toBe(503)
+    const datasetEvents = (pool: DatabasePool) => pool.query("SELECT type FROM core.outbox WHERE tenant_id = $1 AND payload #>> '{subject,id}' = $2 ORDER BY type", [tenant, offices])
+    expect(await datasetEvents(source)).toEqual([])
+    expect(await datasetEvents(target)).toEqual([{ type: 'dataset.archived' }, { type: 'dataset.created' }, { type: 'dataset.imported' }, { type: 'dataset.restored' }])
+    expect(await source.query('SELECT id FROM core.datasets WHERE tenant_id = $1 AND id = $2', [tenant, offices])).toEqual([])
+    expect(await target.query('SELECT version FROM core.dataset_versions WHERE tenant_id = $1 AND dataset_id = $2', [tenant, offices])).toEqual([{ version: 1 }])
     await target.query('INSERT INTO core.dataset_versions (tenant_id,dataset_id,version,row_count) VALUES ($1,$2,1,1)', [tenant, dataset])
     await target.query(`INSERT INTO core.dataset_rows (tenant_id,dataset_id,version,row_key,data)
       VALUES ($1,$2,1,'target-city','{"code":"target-city","label":"Dedicated city"}')`, [tenant, dataset])

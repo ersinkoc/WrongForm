@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
-import type { OutboxTransaction, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { OutboxTransaction, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { datasetIdSchema, datasetSchema } from '../../api/schemas/datasets.js'
 import { jsonResponse, readLimitedText } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
@@ -107,8 +107,9 @@ async function importDataset(tx: OutboxTransaction, tenantId: string, current: D
   return { value: updated.body, etag: updated.etag }
 }
 
-export function createDatasetRowRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events'>): readonly HttpRoute[] {
-  const { read, mutate } = tenantManagement(kernel, 'datasets:manage')
+export function createDatasetRowRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events'>,
+  content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
+  const { read, mutate } = tenantManagement(kernel, 'datasets:manage', undefined, content)
   return [{
     path, method: 'get', operationId: 'listDatasetRows', summary: 'List the active organization dataset rows',
     authentication: 'required', parameters: [datasetParameter, ...paging.filter(parameter => parameter.name === 'limit'), cursorParameter],

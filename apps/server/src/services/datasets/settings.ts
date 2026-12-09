@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { newId, WfError } from '@wrongform/kernel'
-import type { OutboxTransaction, WrongformKernel } from '@wrongform/kernel'
+import type { OutboxTransaction, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { createDatasetSchema, datasetIdSchema, datasetPageSchema, datasetSchema, updateDatasetSchema } from '../../api/schemas/datasets.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
@@ -36,8 +36,9 @@ async function updateDataset(tx: OutboxTransaction, tenantId: string, dataset: D
   return versioned('dataset', record, readDataset)
 }
 
-export function createDatasetRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events'>): readonly HttpRoute[] {
-  const { read, mutate } = tenantManagement(kernel, 'datasets:manage')
+export function createDatasetRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events'>,
+  content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
+  const { read, mutate } = tenantManagement(kernel, 'datasets:manage', undefined, content)
   return [{
     path, method: 'get', operationId: 'listDatasets', summary: 'List organization datasets',
     authentication: 'required', parameters: [...paging, archived], responses: { 200: { description: 'Dataset page', schema: datasetPageSchema } },
