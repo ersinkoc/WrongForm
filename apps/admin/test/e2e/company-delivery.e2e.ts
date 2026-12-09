@@ -97,11 +97,29 @@ async function confirmWorkbook(client: WrongformClient, formId: string, { deskto
   } finally { await rm(directory, { recursive: true, force: true }) }
 }
 
+async function confirmEditor(fixture: Installation) {
+  const browser = await chromium.launch()
+  try {
+    const context = await browser.newContext({ locale: 'en-US' })
+    await context.addCookies(fixture.browserCookies)
+    const page = await context.newPage()
+    page.setDefaultTimeout(20_000)
+    await page.goto(new URL('/admin/forms', fixture.origin).href)
+    await expect(page.getByRole('heading', { name: 'Forms', exact: true })).toBeVisible()
+    await expect(page.locator('iframe')).toHaveCount(0)
+    await page.goto(new URL('/admin/forms/' + fixture.sampleFormId, fixture.origin).href)
+    await page.getByRole('link', { name: 'Open editor', exact: true }).click()
+    await expect(page.getByRole('tab', { name: 'Design', exact: true })).toBeVisible()
+    await expect(page.getByText('Editor unavailable', { exact: true })).toHaveCount(0)
+  } finally { await browser.close() }
+}
+
 const runs = Number(process.argv[2] ?? '1')
+const bothPlacements = process.argv[3] === '--placements'
 if (!Number.isSafeInteger(runs) || runs < 1) throw new RangeError('Expected a positive number of company application runs')
 await withCompanyInstallation(async fixture => {
-  const { value: template } = await fixture.client.form(fixture.sampleFormId)
-  const form = await fixture.client.createImportedForm({ title: companyApplicationTitle, workspaceId: template.workspaceId, schema: companyApplication },
+  if (bothPlacements) await confirmEditor(fixture)
+  const form = await fixture.client.createImportedForm({ title: companyApplicationTitle, workspaceId: fixture.workspaceId, schema: companyApplication },
     randomUUID())
   await fixture.request(`/forms/${form.id}/publish`, 'POST', { expectedDraftRev: form.draftRev }, undefined,
     { headers: { 'Idempotency-Key': randomUUID() } })
@@ -122,6 +140,8 @@ await withCompanyInstallation(async fixture => {
         expect(receipt).toContain('Yanıt numarası: ' + response.number)
       }),
     ])
-    process.stdout.write(JSON.stringify({ run, responses: 2, webhook: 2, receipts: 2, xlsx: 2 }) + '\n')
+    fixture.verifyStoredResponses(form.id, responses.map(response => response.submissionId))
+    process.stdout.write(JSON.stringify({ run, responses: 2, webhook: 2, receipts: 2, xlsx: 2,
+      ...(bothPlacements && { placement: fixture.placement }) }) + '\n')
   }
-})
+}, { bothPlacements })

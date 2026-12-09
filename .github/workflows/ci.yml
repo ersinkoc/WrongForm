@@ -155,6 +155,8 @@ jobs:
       - run: pnpm exec turbo run build --filter=@wrongform/sdk
       - name: Verify the company application delivery chain
         run: node apps/admin/test/e2e/company-delivery.e2e.ts 10
+      - name: Verify the shared and assigned browser flows
+        run: node apps/admin/test/e2e/company-delivery.e2e.ts 1 --placements
 
   dedicated-database:
     name: Dedicated tenant database

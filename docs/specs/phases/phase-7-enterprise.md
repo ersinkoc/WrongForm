@@ -2712,6 +2712,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış hedefin eski zarfları etkin birincil anahtarla sınırlı gruplarda yenilenir. Ortak işçi eski kaynak kopyasına yazmaz. Güncel atama, yetkili hedef sahipliği ve yanıt revizyonu korunur. Başarılı grup hedef olayından birincilde denetlenir. Anahtar ve yanıt içeriği olayda bulunmaz.
 - İki PostgreSQL sınaması ve genel doğrulamada 2.901 test geçti.
 
+### P7-T13dt — Tek kurulumda iki veri konumunu tarayıcıyla doğrula
+- [x] Durum
+- Bağımlılık: P7-T07h, P7-T13ca, P7-T13bx, P7-T13cs, P7-T13dv
+- Referans: §2.7, `01 §3`, ADR 1051 ve ADR 1096
+- Dosyalar: Docker şirket formu tarayıcı provası ve dağıtım CI adımı
+- Kabul kriterleri: Aynı kurulumun paylaşılan ve ayrı hedefli kuruluşunda paketli düzenleyici yüklenir. Masaüstü ve mobil katılımcı formu, gelen kutusu, webhook, makbuz ve çalışma kitabı tamamlanır. Yeni yanıtlar yalnız seçili konumda bulunur. Atama yalnız atılabilir prova veritabanlarında yapılır.
+- Aynı Docker kurulumunda iki düzenleyici, dört yanıt, dört webhook, dört makbuz ve dört çalışma kitabı doğrulandı.
+
 ### P7-T13dv — Doğrulanan içerik hedefini çevrimdışı etkinleştir
 - [x] Durum
 - Bağımlılık: P7-T13ca, P7-T13bx

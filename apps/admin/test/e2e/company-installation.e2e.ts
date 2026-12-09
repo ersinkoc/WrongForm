@@ -14,6 +14,11 @@ const receiverScript = fileURLToPath(new URL('./company-webhook-receiver.mjs', i
 const receiverName = 'company-webhook.internal'
 const receiverOrigin = 'https://' + receiverName + ':9443'
 const databaseFile = '/var/lib/wrongform/installation-url'
+const configFile = '/var/lib/wrongform/config.json'
+const demoTarget = 'company-assigned'
+const targetDatabase = 'wrongform_assigned'
+const primaryDatabase = 'wrongform'
+const assignedSlug = 'assigned-company'
 const ownerEmail = 'company-application-owner@example.test'
 const seedSchema = v.object({ tenantId: v.string(), sampleFormId: v.string() })
 const credentialSchema = v.object({ token: v.string(), csrfToken: v.string() })
@@ -28,11 +33,31 @@ const { postgresDriver } = await import(new URL('../../postgres/dist/index.js', 
 const config = JSON.parse(await readFile('/var/lib/wrongform/config.json', 'utf8'))
 const database = await createDatabasePools(config.database, postgresDriver)
 try {
-  const identity = createIdentitySessions(database, { masterKey: Buffer.from(config.masterKey, 'base64') })
+  const masterKey = Buffer.from(config.masterKey, 'base64')
+  const identity = createIdentitySessions(database, { masterKey })
   const session = await identity.issue(userId, { mfaSatisfied: true })
-  await identity.switchTenant(session, tenantId)
+  if (tenantId) await identity.switchTenant(session, tenantId)
   process.stdout.write(JSON.stringify({ token: session.token, csrfToken: session.csrfToken }))
 } finally { await database.close() }
+`
+
+const targetConfigScript = `
+import { readFile, writeFile } from 'node:fs/promises'
+const [path, installationFile, target, databaseName] = process.argv.slice(2)
+const config = JSON.parse(await readFile(path, 'utf8'))
+if (config.databaseTargets) throw new Error('Expected a new disposable installation')
+function forDatabase(url) {
+  const resolved = new URL(url)
+  if (resolved.hostname !== 'postgres') throw new Error('Expected the disposable Compose database')
+  resolved.pathname = '/' + databaseName
+  return resolved.href
+}
+const installationUrl = await readFile(installationFile, 'utf8')
+config.databaseTargets = { [target]: {
+  installationUrl: forDatabase(installationUrl), url: forDatabase(config.database.url),
+  platformUrl: forDatabase(config.database.platformUrl),
+} }
+await writeFile(path, JSON.stringify(config))
 `
 
 async function freePort() {
@@ -51,11 +76,14 @@ export async function withCompanyInstallation<Result>(run: (fixture: {
   readonly webhookUrl: string
   readonly tenant: string
   readonly sampleFormId: string
+  readonly workspaceId: string
+  readonly placement: 'shared' | 'assigned'
+  readonly verifyStoredResponses: (formId: string, ids: readonly string[]) => void
   readonly client: ReturnType<typeof createWrongformClient>
   readonly request: ReturnType<typeof createWrongformRequest>
   readonly browserCookies: readonly { readonly name: string; readonly value: string; readonly url: string }[]
   readonly webhookLog: () => string
-}) => Promise<Result>) {
+}) => Promise<Result>, { bothPlacements = false } = {}) {
   const port = await freePort()
   const origin = new URL(`http://127.0.0.1:${port}`)
   const directory = mkdtempSync(join(tmpdir(), 'wrongform-company-e2e-'))
@@ -97,18 +125,74 @@ export async function withCompanyInstallation<Result>(run: (fixture: {
       '--email', ownerEmail, '--name', 'Company application fixture'], randomUUID() + '\n').trim()
     const { tenantId, sampleFormId } = seedSchema.parse(JSON.parse(compose(['exec', '-T', 'app', 'wrongform', 'seed-demo',
       '--database-url-file', databaseFile, '--owner-email', ownerEmail])))
-    const { token, csrfToken } = credentialSchema.parse(JSON.parse(compose(['exec', '-T', 'app', 'node', '--input-type=module',
-      '-', userId, tenantId], sessionScript)))
-    const browserCookies = [{ name: 'wf_session', value: token, url: origin.origin }, { name: 'wf_csrf', value: csrfToken, url: origin.origin }]
-    const clientOptions: WrongformClientOptions = { baseUrl: origin.origin, tenantId, csrfToken: () => csrfToken, fetch(input, options) {
-      const headers = new Headers(options?.headers)
-      headers.set('origin', origin.origin)
-      headers.set('cookie', browserCookies.map(({ name, value }) => `${name}=${value}`).join('; '))
-      return fetch(input, { ...options, headers })
-    } }
-    return await run({ origin, mailpit, webhookUrl: receiverOrigin + '/events', tenant: 'wrongform-demo', sampleFormId, browserCookies,
-      client: createWrongformClient(clientOptions), request: createWrongformRequest(clientOptions),
-      webhookLog: () => compose(['logs', '--no-color', '--no-log-prefix', 'receiver']) })
+    const issueSession = (organization?: string) => credentialSchema.parse(JSON.parse(compose(['exec', '-T', 'app', 'node', '--input-type=module',
+      '-', userId, ...(organization ? [organization] : [])], sessionScript)))
+    const psql = (database: string, sql: string, args: readonly string[] = []) => compose([
+      'exec', '-T', 'postgres', 'psql', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-U', 'wrongform', '-d', database,
+      ...args.flatMap(argument => ['-v', argument]),
+    ], sql).trim()
+
+    async function fixture(organization: string, tenant: string, placement: 'shared' | 'assigned', seedForm?: string) {
+      const { token, csrfToken } = issueSession(organization)
+      const browserCookies = [{ name: 'wf_session', value: token, url: origin.origin }, { name: 'wf_csrf', value: csrfToken, url: origin.origin }]
+      const clientOptions: WrongformClientOptions = { baseUrl: origin.origin, tenantId: organization, csrfToken: () => csrfToken, fetch(input, options) {
+        const headers = new Headers(options?.headers)
+        headers.set('origin', origin.origin)
+        if (bothPlacements) headers.set('connection', 'close')
+        headers.set('cookie', browserCookies.map(({ name, value }) => `${name}=${value}`).join('; '))
+        return fetch(input, { ...options, headers })
+      } }
+      const client = createWrongformClient(clientOptions)
+      const workspaceId = seedForm
+        ? (await client.form(seedForm)).value.workspaceId
+        : (await client.formWorkspaceOptions()).items[0]?.id
+      if (!workspaceId) throw new Error('The organization has no fixture workspace')
+      const sampleFormId = seedForm ?? (await client.createBlankForm({ title: 'Prepared assigned fixture', workspaceId }, randomUUID())).id
+      return { origin, mailpit, webhookUrl: receiverOrigin + '/events', tenant, workspaceId, sampleFormId, browserCookies, placement,
+        client, request: createWrongformRequest(clientOptions), webhookLog: () => compose(['logs', '--no-color', '--no-log-prefix', 'receiver']),
+        verifyStoredResponses(formId: string, ids: readonly string[]) {
+          if (!bothPlacements) return
+          const count = (database: string) => Number(psql(database, `SELECT count(*) FROM core.submissions
+            WHERE tenant_id = :'tenant' AND form_id = :'form' AND id = ANY(string_to_array(:'ids', ','));\n`,
+          ['tenant=' + organization, 'form=' + formId, 'ids=' + ids.join(',')]))
+          const [current, alternate] = placement === 'shared' ? [primaryDatabase, targetDatabase] : [targetDatabase, primaryDatabase]
+          if (count(current) !== ids.length || count(alternate) !== 0) throw new Error('The fixture responses used the wrong database')
+        },
+      }
+    }
+
+    if (!bothPlacements) return await run(await fixture(tenantId, 'wrongform-demo', 'shared', sampleFormId))
+
+    const general = issueSession()
+    const create = await fetch(new URL('/api/platform/v1/tenants', origin), {
+      method: 'POST', headers: { Origin: origin.origin, Connection: 'close', Cookie: `wf_session=${general.token}; wf_csrf=${general.csrfToken}`,
+        'X-WF-CSRF': general.csrfToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slug: assignedSlug, name: 'Assigned company fixture', planId: 'demo-team', ownerUserId: userId }),
+    })
+    if (!create.ok) throw new Error('Could not provision the assigned fixture organization: ' + create.status)
+    const { id: assignedId } = v.object({ id: v.string() }).parse(await create.json())
+    const staged = await fixture(assignedId, assignedSlug, 'assigned')
+    compose(['stop', 'app'])
+    psql(primaryDatabase, 'CREATE DATABASE wrongform_assigned;\n')
+    compose(['run', '--rm', '--no-deps', '-T', '--entrypoint', 'node', 'bootstrap', '--input-type=module',
+      '-', configFile, databaseFile, demoTarget, targetDatabase], targetConfigScript)
+    const cli = (command: string, args: readonly string[]) => compose(['run', '--rm', '--no-deps', '-T',
+      '--entrypoint', 'wrongform', 'bootstrap', 'tenant-database', command, '--config-file', configFile, '--target', demoTarget, ...args])
+    cli('migrate', ['--directory', '/opt/wrongform'])
+    cli('reserve', ['--tenant', assignedId])
+    cli('copy-all', ['--tenant', assignedId, '--offline'])
+
+    cli('activate', ['--tenant', assignedId, '--offline'])
+    compose(['up', '-d', '--no-deps', '--no-build', '--wait', '--wait-timeout', '90', 'app'])
+    const shared = await fixture(tenantId, 'wrongform-demo', 'shared', sampleFormId)
+    const dedicated = await fixture(assignedId, assignedSlug, 'assigned', staged.sampleFormId)
+    const initialized = v.object({ status: v.literal('ready'), version: v.literal(1) })
+    initialized.parse(await (await dedicated.request('/tenant/response-encryption/initialize', 'POST')).json())
+    const keys = (database: string) => Number(psql(database,
+      "SELECT count(*) FROM core.encryption_keys WHERE tenant_id = :'tenant';\n", ['tenant=' + assignedId]))
+    if (keys(primaryDatabase) !== 1 || keys(targetDatabase) !== 0) throw new Error('The local response key used the wrong database')
+    await run(shared)
+    return await run(dedicated)
   } finally {
     try { compose(['down', '-v', '--remove-orphans']) } finally { rmSync(directory, { recursive: true, force: true }) }
   }
