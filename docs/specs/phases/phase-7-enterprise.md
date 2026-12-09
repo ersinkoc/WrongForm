@@ -1986,6 +1986,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Hedef taslağı özgün yayında açılır. Önizleme kanıtı tüketmez. İki onaydan yalnız biri döner, önceki oturum kanıtı bırakılır ve tekrar kullanılamaz. Eski kaynak bağlantısı hedefte aynen doğrulanır. Teslim hatası yalnız eşleşen yeni kanıtı kaldırır. Ortak kuruluşun URL biçimi ve sözleşmesi devam eder.
 - İki veritabanlı HTTP provasında ikinci onay reddedildi, ilk onay şifreli taslağı özgün yayında açtı ve hedefteki oturum kanıtını yeniledi. Taşınmış eski bağlantı, önceki kaynak kaydına yazmadan çalıştı. Teslim hatasından sonra kanıt reddedildi. Altı ortak PostgreSQL sınaması ve `pnpm verify --maxWorkers=2` ile 2.896 test geçti.
 
+### P7-T13ai — Oturumun iletişim alanlarını atanan veritabanında doğrula
+- [x] Durum
+- Bağımlılık: P7-T13ae, P7-T13af
+- Referans: §2.7, `07 §4.5`, Faz 3 §2.2, ADR 1006
+- Dosyalar: katılımcı iletişim doğrulama uçları, korunan iletişim deposu, PostgreSQL HTTP sınaması
+- Kabul kriterleri: Deneme ve doğrulanmış alan yalnız hedefe yazılır. Katılımcı yeniden açtığında doğrulanmış alanı görür. Hassas alanın anahtarı birincilde önceden tamamlanır. Teslim hatası eşleşen denemeyi kapatır. Ortak atamadaki doğrulama ve limit sözleşmesi devam eder.
+- İki veritabanlı HTTP provasında teslim hatası hedefteki denemeyi kapattı. Yanlış kod yalnız hedef sayacını artırdı ve anahtar eksikliği denemeyi tüketmedi. Birincil anahtar hazır olduğunda alan hedefte şifrelendi ve yeniden açılan oturum doğrulamayı gösterdi. Dört ortak PostgreSQL sınaması ve `pnpm verify --maxWorkers=2` ile 2.896 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

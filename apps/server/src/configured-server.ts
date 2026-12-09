@@ -565,7 +565,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createRespondentResumeRoutes({ database, kernel, publicUrl: config.publicUrl, draftKeys: responseKeys,
             ...(options.tenantContent && { content: options.tenantContent }),
             ...(platformNotify && { delivery: { notify: platformNotify, ready: platformNotificationsAvailable } }) }),
-          ...createRespondentVerificationRoutes({ database, requests: kernel.requests, secretKeys, masterKey, contactKeys: responseKeys, delivery: {
+          ...createRespondentVerificationRoutes({ database, requests: kernel.requests, secretKeys, masterKey, contactKeys: responseKeys,
+            ...(options.tenantContent && { content: options.tenantContent }), delivery: {
             ...(platformNotify && { email: { notify: platformNotify, ready: platformNotificationsAvailable } }),
             ...(phoneDelivery && { phone: phoneDelivery }),
           } }),

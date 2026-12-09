@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
-import { choicePropsSchema, copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, createIdentitySessions, createRateLimiter, createTenantContentReader, createWrongformKernel, emptySchema, inspectTenantDatabaseTarget, newId, ResponseKeyRing, runCoreMigrations, runMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
+import { choicePropsSchema, copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, createIdentitySessions, createRateLimiter, createTenantContentReader, createWrongformKernel, emptySchema, inspectTenantDatabaseTarget, newId, ResponseKeyRing, runCoreMigrations, runMigrations, SecretKeyRing, TenantResponseKeyStore } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
-import { createDraftRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createProtectedResponseValues, createRespondentDataSourceRoute, createRespondentDatasetRoute, createRespondentDraftRoute, createRespondentReadRoute, createRespondentRemoteValidatorRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentSubmitRoute, createRuntimeLinkRoutes, createRuntimeResumeRoutes, createSessionAuthenticator, loadRuntimeSpa, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
+import { createDraftRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createProtectedResponseValues, createRespondentDataSourceRoute, createRespondentDatasetRoute, createRespondentDraftRoute, createRespondentReadRoute, createRespondentRemoteValidatorRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentSubmitRoute, createRespondentVerificationRoutes, createRuntimeLinkRoutes, createRuntimeResumeRoutes, createSessionAuthenticator, loadRuntimeSpa, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
@@ -451,6 +451,18 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected kernel authorization')
     const rateLimiter = createRateLimiter(primary, { secret: randomBytes(32) })
     const draftKeys = new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: randomBytes(32) }]))
+    const verificationMaster = randomBytes(32)
+    const verificationSecret = new SecretKeyRing(1, [{ version: 1, key: verificationMaster }])
+    const verificationCodes: string[] = []
+    let verificationDeliveryFails = true
+    const verificationDelivery = { email: {
+      ready: async () => true,
+      notify: { async send({ data }: { data: unknown }) {
+        verificationCodes.push(v.object({ code: v.string().regex(/^[0-9]{6}$/u) }).parse(data).code)
+        if (verificationDeliveryFails) throw new Error('Synthetic verification delivery failure')
+        return { providerId: 'target-verification-fixture' }
+      } },
+    } }
     const application = (contentReader: typeof reader) => createHttpApp({
       version: '1.0.0', rateLimiter, readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
       security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
@@ -466,6 +478,8 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
         createRespondentDatasetRoute({ database: primary, kernel: submissionKernel, content: contentReader }),
         createRespondentDataSourceRoute({ database: primary, kernel: submissionKernel, content: contentReader }),
         createRespondentRemoteValidatorRoute({ database: primary, kernel: submissionKernel, content: contentReader }),
+        ...createRespondentVerificationRoutes({ database: primary, requests: kernel.requests, secretKeys: verificationSecret,
+          masterKey: verificationMaster, contactKeys: draftKeys, delivery: verificationDelivery, content: contentReader }),
         createRespondentSubmitRoute({ database: primary, kernel: submissionKernel, masterKey: randomBytes(32),
           publicUrl: new URL('https://wrongform.example.test'), protection: createProtectedResponseValues(draftKeys), content: contentReader })],
     })
@@ -725,6 +739,58 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect((await lookUpOptions()).status).toBe(503)
     expect((await lookUpProvider()).status).toBe(503)
     expect((await runValidator()).status).toBe(503)
+
+    const [verificationForm, verificationVersion, emailNode] = [newId('frm'), newId('fv'), newId('nd')]
+    const verificationSchema = { ...blank,
+      pages: blank.pages.map(page => ({ ...page, children: [emailNode] })),
+      nodes: { [emailNode]: { ...field, id: emailNode, key: 'contact_email', type: 'core-fields/email' } },
+      settings: { ...blank.settings, verification: { email: { nodeKey: 'contact_email', requiredBeforeSubmit: true } } },
+    }
+    await target.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by,current_version_id)
+      VALUES ($2,$1,$3,'target-only-verification','Dedicated contact verification','published',$4::jsonb,$5,$6)`,
+    [tenant, verificationForm, workspace, verificationSchema, actor, verificationVersion])
+    await target.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+      VALUES ($3,$1,$2,1,$4::jsonb,repeat('e',64),'{}',0,$5)`, [tenant, verificationForm, verificationVersion, verificationSchema, actor])
+    const verificationStart = await app.fetch(new Request(publicSessions, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-WF-Form-Version': verificationVersion },
+      body: JSON.stringify({ link: { tenantSlug: organization?.slug, slug: 'target-only-verification' } }),
+    }))
+    expect(verificationStart.status).toBe(201)
+    const verifySession = await verificationStart.json() as { sessionToken: string; bootstrap: { session: { id: string } } }
+    const verifyId = verifySession.bootstrap.session.id
+    const verificationUrl = publicSessions + '/' + verifyId + '/verify/email/'
+    const verificationRequest = (step: 'start' | 'check', body: object) => app.fetch(new Request(verificationUrl + step, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + verifySession.sessionToken, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }))
+    const value = 'contact-fixture@example.test'
+    const startChallenge = () => verificationRequest('start', { value })
+    const checkChallenge = (code: string) => verificationRequest('check', { code })
+    const deliveryFailed = await startChallenge()
+    expect({ status: deliveryFailed.status, count: verificationCodes.length }).toEqual({ status: 503, count: 1 })
+    const failedCode = verificationCodes[0] ?? expect.unreachable('Expected the failed delivery')
+    expect((await checkChallenge(failedCode)).status).toBe(422)
+    expect(await target.query('SELECT closed_at FROM core.respondent_verifications WHERE tenant_id = $1 AND session_id = $2', [tenant, verifyId]))
+      .toEqual([{ closed_at: expect.any(Date) }])
+    verificationDeliveryFails = false
+    expect((await startChallenge()).status).toBe(204)
+    const code = verificationCodes[1] ?? expect.unreachable('Expected the new verification code')
+    const incorrectCode = String((Number(code) + 1) % 1_000_000).padStart(6, '0')
+    expect((await checkChallenge(incorrectCode)).status).toBe(422)
+    const pending = () => target.query('SELECT verification_failures, verified FROM core.respondent_sessions WHERE tenant_id = $1 AND id = $2',
+      [tenant, verifyId])
+    expect(await pending()).toEqual([{ verification_failures: 1, verified: {} }])
+    await source.query('UPDATE core.encryption_keys SET retired_at = now() WHERE tenant_id = $1 AND retired_at IS NULL', [tenant])
+    expect(await (await checkChallenge(code)).json()).toMatchObject({ code: 'encryption.key_unavailable' })
+    expect(await pending()).toEqual([{ verification_failures: 1, verified: {} }])
+    const contactKey = await primary.withTenant(tenant, async sql => {
+      const { key, version } = await draftKeys.current(sql, tenant)
+      key.fill(0)
+      return version
+    })
+    expect(await (await checkChallenge(code)).json()).toMatchObject({ fieldKey: 'contact_email', value, verified: { email: value } })
+    expect(await (await reopen(verifyId, verifySession.sessionToken)).json()).toMatchObject({ verified: { email: value }, lockedKeys: ['contact_email'] })
+    expect(await pending()).toEqual([{ verification_failures: 1, verified: { email: { keyVersion: contactKey, ciphertext: expect.any(String) } } }])
+    expect(await source.query('SELECT session_id FROM core.respondent_verifications WHERE tenant_id = $1 AND session_id = $2', [tenant, verifyId])).toEqual([])
 
     expect((await visit(`/f/${String(sharedOrganization?.slug)}/target-only-link`)).status).toBe(404)
     await target.query("UPDATE core.access_links SET status = 'paused' WHERE tenant_id = $1 AND form_id = $2 AND kind = 'public'", [tenant, form])

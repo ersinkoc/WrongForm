@@ -31,9 +31,9 @@ export function publicVerifiedContacts(contacts: StoredVerifiedContacts): Respon
 }
 
 export async function sealVerifiedContact(tx: SqlExecutor, scope: VerifiedContactScope, channel: VerificationChannel, value: string,
-  keys?: ContactKeys): Promise<v.infer<typeof ciphertext>> {
+  keys?: ContactKeys, keyOptions?: { readonly create: false }): Promise<v.infer<typeof ciphertext>> {
   if (!keys) throw new WfError('encryption.key_unavailable', 'The verified contact encryption key is unavailable')
-  const { key, version } = await keys.current(tx, scope.tenantId)
+  const { key, version } = await keys.current(tx, scope.tenantId, keyOptions)
   try {
     const encrypted = encryptVerifiedRespondentContact(key, { ...scope, channel, version }, value)
     return { keyVersion: version, ciphertext: Buffer.from(encrypted).toString('base64url') }

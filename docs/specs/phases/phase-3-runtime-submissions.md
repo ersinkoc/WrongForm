@@ -65,6 +65,8 @@ interface RuntimeBootstrap {
 
 Özel veritabanı atamasında aynı URL biçimi korunur. Birincil yalnız rotayı bulur. Hedef taslağı, süreyi ve kanıtı denetler. Tek kullanımlık değişim ve teslim hatası aynı hedefteki eşleşen kanıtı geçersiz kılar. Bkz. [ADR 1005](../../adr/1005-route-respondent-email-continuation.md).
 
+E-posta ve telefon doğrulama kaydı, deneme sayacı ve doğrulanmış alan atanan oturumla birlikte saklanır. Hassas doğrulama birincilde önceden tamamlanmış anahtarı kullanır. Teslim hatası hedefte ilgili denemeyi kapatır. Bkz. [ADR 1006](../../adr/1006-route-respondent-contact-verification.md).
+
 **OTP doğrulama:** `verify/:channel/start` yayımlanan alana ait adresi alır ve hazır kanaldan 6 haneli kod gönderir. Kod en çok 10 dk ve oturumun kalan süresi kadar geçerlidir. Oturumda iki kanal ve yeniden gönderimler toplamında en çok 5 hatalı kod denenebilir. Bir oturumda aynı kanal için saatte 3 gönderim yapılır. Başarıda doğrulanan değer oturuma eklenir ve form alanı bu değere kilitlenir. Bkz. [ADR 0323](../../adr/0323-respondent-verification.md).
 
 ### 2.3 Runtime uygulaması (`apps/runtime`)
