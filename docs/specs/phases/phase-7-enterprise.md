@@ -2274,6 +2274,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış hedef açık ve bırakılmış kilitlerin listesini ve ayrıntısını sağlar. Yalnız birincilde etkin ve güncel `gdpr:manage` yetkili kuruluş oturumu okuyabilir. Liste gerekçeyi içermez. Hedefte bulunmayan kilit, birincilde kalmış bir satırdan okunmaz.
 - PostgreSQL'de ortak kullanım ve ayrı hedef olmak üzere iki sınama geçti. Ayrı hedefte gerekçe erişimi, yetki iptali ve eski birincil kayıt doğrulandı. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13bs — Kayıtlı gelen kutusu görünümlerini atanmış hedefte yönet
+- [x] Durum
+- Bağımlılık: P3-T08d1, P3-T08d4, P7-T13p, P7-T13am
+- Referans: §2.7, `07 §4.6`, ADR 0370, ADR 0378 ve ADR 1043
+- Dosyalar: kayıtlı görünüm yönetimi, yapılandırılmış sunucu ve PostgreSQL sınaması
+- Kabul kriterleri: Liste, ayrıntı ve değişiklikler atanmış form ve görünüm kayıtlarını kullanır. Birincil kuruluş üyeliğini, çalışma alanını, yetkileri ve etkin eklentileri doğrular. Kişisel görünümler sahibine bağlı kalır. Oluşturma tekrarları, güncel ETag denetimi ve kaldırma denetimi korunur.
+- Atanmış hedefte liste, özel görünüm oluşturma ve tekrar, düzenleme, kaldırma ve birincil denetim doğrulandı. Üç ayrı hedef sınaması, bir ortak kullanım sınaması ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

@@ -4,7 +4,7 @@ import { createFormCommentRoutes } from '@wrongform/server'
 import { createBlockRoutes } from '@wrongform/server'
 import { createTemplateRoutes, seedSystemTemplates } from '@wrongform/server'
 import { createDatasetRoutes, createDatasetRowRoutes } from '@wrongform/server'
-import { createSubmissionAssigneesRoute, createSubmissionNoteMentionsRoute } from '@wrongform/server'
+import { createSavedViewRoutes, createSubmissionAssigneesRoute, createSubmissionNoteMentionsRoute } from '@wrongform/server'
 import { createFormMediaRoutes } from '@wrongform/server'
 import { createTenantScriptRoutes } from '@wrongform/server'
 import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute } from '@wrongform/server'
@@ -516,6 +516,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
         ...createTemplateRoutes(kernel, contentReader),
         ...createDatasetRoutes(kernel, contentReader), ...createDatasetRowRoutes(kernel, contentReader),
         createSubmissionAssigneesRoute(kernel, contentReader), createSubmissionNoteMentionsRoute(kernel, contentReader),
+        ...createSavedViewRoutes(submissionKernel, contentReader),
         ...createFormMediaRoutes({ kernel, storage, masterKey: fileMaster, publicUrl: fileOrigin, content: contentReader }),
         ...createTenantScriptRoutes(kernel, contentReader),
         createSubmissionEditContextRoute(submissionKernel, responseProtection, contentReader),
@@ -584,6 +585,46 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect((await changeTitle(path, 'Unavailable target', sourceTag)).status).toBe(503)
     await target.query("UPDATE core.tenants SET status = 'active' WHERE id = $1", [tenant])
     expect(await (await get(path)).json()).toMatchObject({ title: 'Routing fixture dedicated' })
+    const [retainedView, assignedView] = [newId('svw'), newId('svw')]
+    for (const [pool, id, name] of [[source, retainedView, 'Retained view'], [target, assignedView, 'Assigned view']] as const) {
+      await pool.query(`INSERT INTO core.saved_views (id,tenant_id,form_id,name,query)
+        VALUES ($2,$1,$3,$4,'{}')`, [tenant, id, form, name])
+    }
+    const viewPath = path + '/views'
+    const viewResponse = v.object({ id: v.string(), name: v.string(), revision: v.number() })
+    const views = v.object({ items: v.array(viewResponse) })
+    const csrf = cookie.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+    const changeView = (path: string, method: 'POST' | 'PATCH' | 'DELETE', headers: Record<string, string>, body?: object) => app.fetch(
+      new Request('https://wrongform.example.test' + path, { method, headers: { cookie, 'X-WF-CSRF': csrf, ...headers,
+        ...(body && { 'Content-Type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }) }),
+    )
+    expect(views.parse(await (await get(viewPath)).json()).items.map(item => item.id)).toEqual([assignedView])
+    expect((await get(viewPath + '/' + retainedView)).status).toBe(404)
+    expect((await get(viewPath + '/' + assignedView, sharedCookie)).status).toBe(404)
+    const createView = (visibility: 'shared' | 'personal') => changeView(viewPath, 'POST', { 'Idempotency-Key': 'assigned-view' },
+      { name: 'New view', visibility, query: { filter: { field: 'number', op: 'eq', value: 1 } } })
+    expect((await createView('shared')).status).toBe(403)
+    const createdView = await createView('personal')
+    expect(createdView.status, await createdView.clone().text()).toBe(201)
+    const personalView = viewResponse.parse(await createdView.json())
+    expect(viewResponse.parse(await (await createView('personal')).json())).toEqual(personalView)
+    const editViewPath = viewPath + '/' + personalView.id
+    const previousView = { 'If-Match': createdView.headers.get('etag') ?? '' }
+    const updatedView = await changeView(editViewPath, 'PATCH', previousView, { name: 'Reviewed view' })
+    expect(viewResponse.parse(await updatedView.json())).toMatchObject({ name: 'Reviewed view', revision: 2 })
+    expect((await changeView(editViewPath, 'DELETE', previousView)).status).toBe(409)
+    expect((await get(`${path}/submissions?view=${personalView.id}`)).status).toBe(200)
+    const latestView = { 'If-Match': updatedView.headers.get('etag') ?? '' }
+    await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+    expect((await changeView(editViewPath, 'DELETE', latestView)).status).toBe(404)
+    await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+    expect((await changeView(editViewPath, 'DELETE', latestView)).status).toBe(204)
+    expect((await get(editViewPath)).status).toBe(404)
+    const removed = await target.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'saved_view.deleted'", [tenant])
+    expect(removed).toHaveLength(1)
+    expect(await source.query(`SELECT source_event_id AS id FROM core.audit_log WHERE tenant_id = $1 AND subject_id = $2
+      AND action = 'saved_view.deleted'`, [tenant, personalView.id])).toEqual(removed)
+    expect(await source.query('SELECT id FROM core.saved_views WHERE tenant_id = $1 AND form_id = $2', [tenant, form])).toEqual([{ id: retainedView }])
     const assignedTemplate = newId('tpl')
     const templateSchema = emptySchema('en')
     await primary.withPlatform('tenancy', seedSystemTemplates)

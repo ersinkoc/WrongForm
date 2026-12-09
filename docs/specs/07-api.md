@@ -649,6 +649,8 @@ Yanıt düzenleyicisi atanmış özgün yayımı, yanıt değerlerini ve sabit v
 
 Atama ve notta söz etme seçimleri atanmış form veya yanıtın çalışma alanını bulur. Birincil, etkin çalışma alanı ile okuyabilen üye adlarını doğrular. Bkz. [ADR 1022](../adr/1022-route-inbox-member-pickers.md).
 
+Kayıtlı görünümlerin sorgusu, kişisel sahipliği, değişiklik revizyonu ve oluşturma tekrar kaydı atanmış form veritabanındadır. Birincil veritabanı güncel kullanıcı izinlerini ve etkin çalışma alanı ile eklentileri doğrular, görünüm kaldırma olayını kuruluşun denetim zincirine bağlar. Bkz. [ADR 1043](../adr/1043-manage-saved-views-on-the-assigned-database.md).
+
 | Metot ve yol | İzin |
 | --- | --- |
 | `GET /api/v1/forms/:id/submissions` | `submissions:read` — `?filter&sort&cursor&view` |
