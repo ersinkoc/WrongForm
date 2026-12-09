@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { toProblem, WfError, type DatabasePools, type RequestContextStore, type WrongformKernel } from '@wrongform/kernel'
+import { toProblem, WfError, type DatabasePools, type RequestContextStore, type TenantContentRouter, type WrongformKernel } from '@wrongform/kernel'
 import { respondentSessionIdSchema } from '../../api/schemas/respondent.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { locateRespondentSession, unavailableRespondentSession, withLocatedRespondentSession, withRespondentSession } from '../respondent/session-access.js'
@@ -69,7 +69,7 @@ const resourceFailures = {
   ...versionFailure,
 }
 
-export function createRespondentUploadRoutes({ database, requests, storage, completion, stagingCleanup, protection, scanFiles = false }: {
+export function createRespondentUploadRoutes({ database, requests, storage, completion, stagingCleanup, protection, scanFiles = false, content }: {
   readonly database: DatabasePools
   readonly requests: RequestContextStore
   readonly storage: UploadStorageSelection
@@ -77,8 +77,10 @@ export function createRespondentUploadRoutes({ database, requests, storage, comp
   readonly scanFiles?: boolean
   readonly protection?: ProtectedFileContent
   readonly stagingCleanup?: (tenantId: string, uploadId: string) => Promise<void>
+  readonly content?: Pick<TenantContentRouter, 'write'>
 }): readonly HttpRoute[] {
   const finalize = completion && createUploadFinalizer(completion, scanFiles, protection)
+  const sessionOptions = { includeContacts: false, ...(content && { content }) }
   async function cleanupAfterCommit(tenantId: string, result: UploadCompletion) {
     if (result.record.status === 'clean' || result.record.status === 'quarantined') {
       await stagingCleanup?.(tenantId, result.record.id).catch(() => {})
@@ -93,7 +95,7 @@ export function createRespondentUploadRoutes({ database, requests, storage, comp
         const credential = request.headers.get('authorization')
         const id = respondentSessionIdSchema.safeParse(/^Bearer ([^.]+)\./iu.exec(credential ?? '')?.[1])
         if (!id.success) return unavailableRespondentSession()
-        const proof = await locateRespondentSession(database, id.data, credential, requests.require().now, event.customDomain?.tenantId)
+        const proof = await locateRespondentSession(database, id.data, credential, requests.require().now, event.customDomain?.tenantId, content !== undefined)
         await event.consumeRateLimit({ namespace: 'respondent-upload-session', subject: id.data, limit: 300, windowMs: 60_000 })
         return await perform(event, proof)
       } catch (error) { return problem(error, event.requestId) }
@@ -124,11 +126,11 @@ export function createRespondentUploadRoutes({ database, requests, storage, comp
         const input = parseTusCreation(request.headers)
         const bytes = await readUploadChunk(request, input.contentLength, input.length)
         const now = new Date()
-        const result = await withLocatedRespondentSession(database, proof, now, async (tx, respondent) => {
-          const reserved = await reserveUpload(tx, respondent, storage.name, input, now)
+        const result = await withLocatedRespondentSession(database, proof, now, async (tx, respondent, _linkAtLimit, authority) => {
+          const reserved = await reserveUpload(tx, respondent, storage.name, input, now, tx === authority)
           const record = await appendUpload(tx, respondent, storage, reserved, 0, bytes)
           return finalize ? finalize(tx, respondent, storage, record) : { record }
-        }, { includeContacts: false })
+        }, sessionOptions)
         await cleanupAfterCommit(proof.tenantId, result)
         return uploadState(result, 201, requestId)
       }),
@@ -138,7 +140,7 @@ export function createRespondentUploadRoutes({ database, requests, storage, comp
       handler: operation(async ({ params, requestId }, proof) => {
         const now = requests.require().now
         const id = uploadIdSchema.parse(params.id)
-        const record = await withLocatedRespondentSession(database, proof, now, (tx, respondent) => readUploadRecord(tx, respondent, id, now), { includeContacts: false })
+        const record = await withLocatedRespondentSession(database, proof, now, (tx, respondent) => readUploadRecord(tx, respondent, id, now), sessionOptions)
         return uploadState({ record }, 200, requestId)
       }),
     }, {
@@ -154,13 +156,13 @@ export function createRespondentUploadRoutes({ database, requests, storage, comp
         const bytes = await readUploadChunk(request, contentLength)
         const now = new Date()
         const id = uploadIdSchema.parse(params.id)
-        const appended = await withLocatedRespondentSession(database, proof, now, async (tx, respondent) => {
+        const appended = await withLocatedRespondentSession(database, proof, now, async (tx, respondent, _linkAtLimit, authority) => {
           const record = await readUploadRecord(tx, respondent, id, now, true)
           const existing = uploadStorageFor(storage, record.adapter)
           if (!existing) throw new WfError('plugin.unavailable', 'The upload storage is unavailable')
-          const next = await appendUpload(tx, respondent, existing, record, offset, bytes)
+          const next = await appendUpload(tx, respondent, existing, record, offset, bytes, tx === authority)
           return finalize ? finalize(tx, respondent, existing, next) : { record: next }
-        }, { includeContacts: false })
+        }, sessionOptions)
         await cleanupAfterCommit(proof.tenantId, appended)
         return uploadState(appended, 204, requestId)
       }),
@@ -173,7 +175,7 @@ export function createRespondentUploadRoutes({ database, requests, storage, comp
         await withLocatedRespondentSession(database, proof, now, async (tx, respondent) => {
           const record = await readUploadRecord(tx, respondent, id, now, true)
           await terminateUpload(tx, respondent, record)
-        }, { includeContacts: false })
+        }, sessionOptions)
         return new Response(null, { status: 204, headers: privateHeaders() })
       }),
     },
@@ -192,7 +194,7 @@ export function createRespondentUploadRoutes({ database, requests, storage, comp
         const id = respondentSessionIdSchema.parse(params.id)
         const fileId = respondentFileIdSchema.parse(params.fileId)
         await withRespondentSession(database, id, request.headers.get('authorization'), requests.require().now, customDomain?.tenantId,
-          (tx, respondent) => removeRespondentAttachment(tx, respondent, fileId), { includeContacts: false })
+          (tx, respondent) => removeRespondentAttachment(tx, respondent, fileId), sessionOptions)
         return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
       },
     },

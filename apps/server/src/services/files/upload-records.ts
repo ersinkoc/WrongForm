@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { newId, WfError, type SqlExecutor, type StorageDriver } from '@wrongform/kernel'
 import { publishedFieldAtPath } from '../respondent/published-contributions.js'
 import type { StoredRespondent } from '../respondent/session-access.js'
-import { maxUploadSize, TusProtocolError, type parseTusCreation } from './tus-protocol.js'
+import { maxUploadSize, TusProtocolError, uploadFieldPathSchema, type parseTusCreation } from './tus-protocol.js'
 
 type Creation = Omit<ReturnType<typeof parseTusCreation>, 'contentLength'>
 export interface UploadStorage {
@@ -97,8 +97,10 @@ export async function readUploadRecord(tx: SqlExecutor, respondent: StoredRespon
   return constraints(uploadRecordSchema.parse(record), now)
 }
 
-export async function reserveUpload(tx: SqlExecutor, respondent: StoredRespondent, adapter: string, input: Creation, now: Date): Promise<UploadRecord> {
+export async function reserveUpload(tx: SqlExecutor, respondent: StoredRespondent, adapter: string, input: Creation, now: Date,
+  allowProtected = true): Promise<UploadRecord> {
   const policy = uploadPolicy(respondent, input.path)
+  if (!allowProtected && policy.sensitive) throw new WfError('encryption.key_unavailable', 'Private attachment encryption is unavailable')
   if (input.length > policy.maxSizeMb * 1024 ** 2) return tooLarge()
   checkUploadType(policy.accept, input.name, input.mime, true)
   const tenantId = respondent.link.tenantId
@@ -142,7 +144,10 @@ export async function reserveUpload(tx: SqlExecutor, respondent: StoredResponden
 }
 
 export async function appendUpload(tx: SqlExecutor, respondent: StoredRespondent, storage: UploadStorage, record: UploadRecord,
-  offset: number, bytes: Uint8Array): Promise<UploadRecord> {
+  offset: number, bytes: Uint8Array, allowProtected = true): Promise<UploadRecord> {
+  if (!allowProtected && uploadPolicy(respondent, uploadFieldPathSchema.parse(record.metadata.path)).sensitive) {
+    throw new WfError('encryption.key_unavailable', 'Private attachment encryption is unavailable')
+  }
   if (offset !== record.offset) throw new WfError('conflict.upload_offset', 'The upload offset has changed')
   if (bytes.length > record.length - offset) return tooLarge()
   if (bytes.length === 0) return record

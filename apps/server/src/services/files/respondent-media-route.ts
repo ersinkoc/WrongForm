@@ -1,4 +1,4 @@
-import type { DatabasePools, WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePools, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { respondentSessionIdSchema } from '../../api/schemas/respondent.js'
 import type { HttpRoute } from '../../http/route.js'
 import { withRespondentSession } from '../respondent/session-access.js'
@@ -7,12 +7,13 @@ import { createPrivateFileLinks, fileLinkResponses } from './private-file-links.
 import { respondentFileIdSchema } from './tus-protocol.js'
 import { uploadStorageNames, type UploadStorageSelection } from './upload-records.js'
 
-export function createRespondentMediaRoute({ database, kernel, storage, masterKey, publicUrl }: {
+export function createRespondentMediaRoute({ database, kernel, storage, masterKey, publicUrl, content }: {
   readonly database: DatabasePools
   readonly kernel: Pick<WrongformKernel, 'requests'>
   readonly storage: UploadStorageSelection
   readonly masterKey: Uint8Array
   readonly publicUrl: string
+  readonly content?: Pick<TenantContentRouter, 'write'>
 }): HttpRoute {
   const links = createPrivateFileLinks(storage, masterKey, publicUrl)
   const adapters = uploadStorageNames(storage)
@@ -27,7 +28,7 @@ export function createRespondentMediaRoute({ database, kernel, storage, masterKe
       const id = respondentSessionIdSchema.parse(params.id)
       const fileId = respondentFileIdSchema.parse(params.fileId)
       const { now } = kernel.requests.require()
-      return withRespondentSession(database, id, request.headers.get('authorization'), now, customDomain?.tenantId, async (tx, respondent) => {
+      return withRespondentSession(database, id, request.headers.get('authorization'), now, customDomain?.tenantId, async (tx, respondent, _linkAtLimit, authority) => {
         const { tenantId } = respondent.link
         const [file] = await tx.query(`
           SELECT f.adapter, f.storage_key AS "storageKey", f.name, f.mime FROM core.form_version_media m
@@ -37,8 +38,8 @@ export function createRespondentMediaRoute({ database, kernel, storage, masterKe
         `, [tenantId, respondent.form.id, respondent.form.versionId, fileId, adapters])
         const [theme] = file ? [] : await assignedThemeMedia(tx, tenantId, respondent.form.id, { fileId, adapters })
         const media = theme ? { adapter: theme.adapter, storageKey: theme.storageKey, name: theme.name, mime: theme.mime } : file
-        return links.issue(tx, media, { tenantId, fileId }, 'inline', now, customDomain?.origin)
-      }, { includeContacts: false })
+        return links.issue(authority, media, { tenantId, fileId }, 'inline', now, customDomain?.origin)
+      }, { includeContacts: false, ...(content && { content }) })
     },
   }
 }

@@ -2026,6 +2026,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Gelen kutusu, yayın, zaman çizgisi ve dosya üstverisi hedefe aittir. Hassas yanıtı açma yetkisi ve anahtarı birincilde denetlenir. Birincil audit zinciri yetkili okumayı kaydeder. Ortak atamanın replika okuması ve tenant yalıtımı korunur.
 - İki veritabanlı HTTP provasında yeni hedef yanıtı listelendi ve ayrıntı açıldı. Hassas alan yetkisiz üyede maskelendi. Yetkili üyede değer birincil anahtarla açıldı ve yalnız birincilde denetim kaydı yazıldı. Sekiz ortak PostgreSQL sınaması ve `pnpm verify --maxWorkers=2` ile 2.896 test geçti.
 
+### P7-T13an — Katılımcı yüklemelerini ve medya erişimini atanmış hedefe yönlendir
+- [x] Durum
+- Bağımlılık: P7-T13r, P7-T13ae, P7-T13af
+- Referans: §2.3, §2.7, `07 §4.5`, Faz 3 ve ADR 1011
+- Dosyalar: katılımcı yükleme, dosya bağlantısı, medya ve PostgreSQL HTTP sınaması
+- Kabul kriterleri: Yükleme devam ve tamamlama kaydı hedefte oluşur. Geçici kopya mevcut doğrulama kuralıyla kaldırılır. İmzalı indirme hedef dosyasını açar ve başka oturum dosya bağlantısı alamaz. Birincil kaynak kopyasına yazılmaz. Korunan yazı geçerli hedef anahtar referansı olmadan tamamlanmaz.
+- İki veritabanlı HTTP provasında parçalı aktarım, yalıtım, geçici kopya temizliği, tamamlanma olayı, imzalı indirme ve sürüme sabitlenmiş medya doğrulandı. Ortak PostgreSQL'de 17 sınama ve `pnpm verify --maxWorkers=2` ile 2.896 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

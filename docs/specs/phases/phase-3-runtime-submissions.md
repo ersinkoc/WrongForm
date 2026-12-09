@@ -67,6 +67,8 @@ interface RuntimeBootstrap {
 
 E-posta ve telefon doğrulama kaydı, deneme sayacı ve doğrulanmış alan atanan oturumla birlikte saklanır. Hassas doğrulama birincilde önceden tamamlanmış anahtarı kullanır. Teslim hatası hedefte ilgili denemeyi kapatır. Bkz. [ADR 1006](../../adr/1006-route-respondent-contact-verification.md).
 
+Özel veritabanındaki katılımcı yüklemeleri, özel dosya bağlantıları ve yayımlanmış medya atanan hedefin kayıtlarını kullanır. Korunan dosya okuması birincil anahtarı kullanır. Yeni korunan yazı için hedefte doğrulanmış birincil anahtar referansı gerekir. Bkz. [ADR 1011](../../adr/1011-route-respondent-attachments.md).
+
 **OTP doğrulama:** `verify/:channel/start` yayımlanan alana ait adresi alır ve hazır kanaldan 6 haneli kod gönderir. Kod en çok 10 dk ve oturumun kalan süresi kadar geçerlidir. Oturumda iki kanal ve yeniden gönderimler toplamında en çok 5 hatalı kod denenebilir. Bir oturumda aynı kanal için saatte 3 gönderim yapılır. Başarıda doğrulanan değer oturuma eklenir ve form alanı bu değere kilitlenir. Bkz. [ADR 0323](../../adr/0323-respondent-verification.md).
 
 ### 2.3 Runtime uygulaması (`apps/runtime`)

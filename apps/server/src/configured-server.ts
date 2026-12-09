@@ -434,7 +434,11 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     if (scan && !storage) throw new WfError('validation.wrongform_antivirus', 'Private file storage is required for ClamAV scanning')
     registerFileScan({ consumers, protection: protectedFiles, ...(storage && { storage }), ...(scan && { scan }) })
     const reportStagingCleanupFailure = () => hookLogger.warn({}, 'Private upload staging cleanup failed')
-    const stagingCleanup = storage && createUploadStagingCleanup(database, storage)
+    const stagingCleanup = storage && createUploadStagingCleanup({
+      withTenant: (tenantId, run) => database.withTenant(tenantId, authority => options.tenantContent
+        ? options.tenantContent.write(tenantId, authority, run)
+        : run(authority)),
+    }, storage)
     const tenantAi = createTenantAi({ database, kernel })
     const documentRenderJob = createDocumentRenderJob({ database, kernel, storage, publicUrl: config.publicUrl })
     const workflowDocument = createWorkflowDocumentAction(database, kernel, storage !== undefined)
@@ -518,6 +522,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         ? createSetupRoutes(database, httpOptions.setupKeyDigest, config.publicUrl, smtpSetup) : []
       const uploadRoutes = storage ? createRespondentUploadRoutes({
         database, requests: kernel.requests, storage, completion: kernel, protection: protectedFiles, scanFiles: scan !== undefined,
+        ...(options.tenantContent && { content: options.tenantContent }),
         ...(stagingCleanup && { stagingCleanup: (tenantId: string, id: string) => stagingCleanup(tenantId, id).catch(reportStagingCleanupFailure) }),
       }) : []
       const proof = configuredFormProof(kernel, config, masterKey)
@@ -543,14 +548,16 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...(proof ? [createRespondentProofRoute({ database, requests: kernel.requests, proof,
             ...(options.tenantContent && { content: options.tenantContent }) })] : []),
           ...(storage ? [
-            ...createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl: config.publicUrl, protection: protectedFiles }),
+            ...createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl: config.publicUrl, protection: protectedFiles,
+              ...(options.tenantContent && { content: options.tenantContent }) }),
             ...createFormMediaRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl, scanFiles: scan !== undefined }),
             ...createPdfOverlaySourceRoutes({ kernel, storage, scanFiles: scan !== undefined }),
             ...createDigitizedOverlayRoutes({ kernel, storage, scanFiles: scan !== undefined }),
             ...createDigitizeSourceRoutes({ kernel, storage, scanFiles: scan !== undefined }),
             ...createDigitizeImageRoutes({ kernel, storage, scanFiles: scan !== undefined }),
             ...createThemeMediaRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl, scanFiles: scan !== undefined }),
-            createRespondentMediaRoute({ database, kernel, storage, masterKey, publicUrl: config.publicUrl }),
+            createRespondentMediaRoute({ database, kernel, storage, masterKey, publicUrl: config.publicUrl,
+              ...(options.tenantContent && { content: options.tenantContent }) }),
             ...createRespondentReceiptDocumentRoutes({ database, requests: kernel.requests, storage, masterKey, publicUrl: config.publicUrl }),
           ] : []),
           createRespondentReadRoute({ database, kernel, draftKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),

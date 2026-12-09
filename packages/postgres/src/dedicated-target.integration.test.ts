@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { choicePropsSchema, copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, createIdentitySessions, createRateLimiter, createTenantContentReader, createWrongformKernel, emptySchema, inspectTenantDatabaseTarget, newId, ResponseKeyRing, runCoreMigrations, runMigrations, SecretKeyRing, TenantResponseKeyStore } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
-import { createDraftRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createProtectedResponseValues, createRespondentDataSourceRoute, createRespondentDatasetRoute, createRespondentDraftRoute, createRespondentReadRoute, createRespondentRemoteValidatorRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentSubmitRoute, createRespondentVerificationRoutes, createRuntimeLinkRoutes, createRuntimeResumeRoutes, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionListRoute, loadRuntimeSpa, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
+import { createDraftRoutes, createFileAccessRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createLocalStorage, createProtectedFileContent, createProtectedResponseValues, createRespondentDataSourceRoute, createRespondentDatasetRoute, createRespondentDraftRoute, createRespondentMediaRoute, createRespondentReadRoute, createRespondentRemoteValidatorRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentSubmitRoute, createRespondentUploadRoutes, createRespondentVerificationRoutes, createRuntimeLinkRoutes, createRuntimeResumeRoutes, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionListRoute, createUploadStagingCleanup, loadRuntimeSpa, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
@@ -451,6 +451,12 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected kernel authorization')
     const rateLimiter = createRateLimiter(primary, { secret: randomBytes(32) })
     const draftKeys = new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: randomBytes(32) }]))
+    const storageRoot = join(runtimeDirectory, 'private')
+    await mkdir(storageRoot, { mode: 0o700 })
+    const storage = { name: 'local', driver: createLocalStorage(storageRoot) }
+    const protectedFiles = createProtectedFileContent(draftKeys)
+    const fileMaster = randomBytes(32)
+    const fileOrigin = 'https://wrongform.example.test'
     const responseProtection = createProtectedResponseValues(draftKeys)
     const verificationMaster = randomBytes(32)
     const verificationSecret = new SecretKeyRing(1, [{ version: 1, key: verificationMaster }])
@@ -471,6 +477,12 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
         ...createFormPublicationRoutes(kernel, undefined, contentReader),
         ...createRuntimeLinkRoutes({ database: primary, requests: kernel.requests, content: contentReader }),
         createRespondentStartRoute({ database: primary, kernel, content: contentReader }),
+        ...createRespondentUploadRoutes({ database: primary, requests: kernel.requests, storage, completion: kernel, protection: protectedFiles,
+          stagingCleanup: createUploadStagingCleanup({ withTenant: (tenantId, run) => primary.withTenant(tenantId,
+            authority => contentReader.write(tenantId, authority, run)) }, storage), content: contentReader }),
+        ...createFileAccessRoutes({ database: primary, kernel, storage, masterKey: fileMaster, publicUrl: fileOrigin, protection: protectedFiles,
+          content: contentReader }),
+        createRespondentMediaRoute({ database: primary, kernel, storage, masterKey: fileMaster, publicUrl: fileOrigin, content: contentReader }),
         createRespondentReadRoute({ database: primary, kernel, content: contentReader, draftKeys }),
         createRespondentDraftRoute({ database: primary, requests: kernel.requests, content: contentReader, draftKeys }),
         ...createRuntimeResumeRoutes({ database: primary, requests: kernel.requests, runtime, content: contentReader }),
@@ -819,6 +831,89 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(await (await reopen(verifyId, verifySession.sessionToken)).json()).toMatchObject({ verified: { email: value }, lockedKeys: ['contact_email'] })
     expect(await pending()).toEqual([{ verification_failures: 1, verified: { email: { keyVersion: contactKey, ciphertext: expect.any(String) } } }])
     expect(await source.query('SELECT session_id FROM core.respondent_verifications WHERE tenant_id = $1 AND session_id = $2', [tenant, verifyId])).toEqual([])
+
+    const [uploadForm, uploadVersion, uploadNode, protectedUploadNode] = [newId('frm'), newId('fv'), newId('nd'), newId('nd')]
+    const attachment = { ...field, type: 'core-fields/file', props: { maxFiles: 2, maxSizeMb: 1 } }
+    const uploadSchema = { ...blank, pages: blank.pages.map(page => ({ ...page, children: [uploadNode, protectedUploadNode] })),
+      nodes: {
+        [uploadNode]: { ...attachment, id: uploadNode, key: 'attachment', sensitive: false },
+        [protectedUploadNode]: { ...attachment, id: protectedUploadNode, key: 'private_attachment', sensitive: true },
+      },
+    }
+    await target.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by,current_version_id)
+      VALUES ($2,$1,$3,'target-only-upload','Dedicated upload','published',$4::jsonb,$5,$6)`,
+    [tenant, uploadForm, workspace, uploadSchema, actor, uploadVersion])
+    await target.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+      VALUES ($3,$1,$2,1,$4::jsonb,repeat('f',64),'{}',0,$5)`, [tenant, uploadForm, uploadVersion, uploadSchema, actor])
+    const uploadStart = await app.fetch(new Request(publicSessions, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-WF-Form-Version': uploadVersion },
+      body: JSON.stringify({ link: { tenantSlug: organization?.slug, slug: 'target-only-upload' } }),
+    }))
+    expect(uploadStart.status).toBe(201)
+    const uploadSession = await uploadStart.json() as { sessionToken: string; bootstrap: { session: { id: string } } }
+    const uploadBytes = 'A synthetic attachment stored by the assigned database.'
+    const metadata = (fieldKey: string) => Object.entries({ fieldKey, name: 'fixture.txt', mime: 'text/plain' })
+      .map(([key, text]) => key + ' ' + Buffer.from(text).toString('base64')).join(',')
+    const uploadHeaders = { Authorization: 'Bearer ' + uploadSession.sessionToken, 'Tus-Resumable': '1.0.0' }
+    const reserve = (fieldKey: string) => app.fetch(new Request(fileOrigin + '/api/public/v1/uploads', { method: 'POST',
+      headers: { ...uploadHeaders, 'Upload-Length': String(uploadBytes.length), 'Upload-Metadata': metadata(fieldKey) },
+    }))
+    const reservedUpload = await reserve('attachment')
+    expect(reservedUpload.status).toBe(201)
+    const uploadPath = new URL(reservedUpload.headers.get('Location') ?? expect.unreachable('Expected the upload location'), fileOrigin)
+    const head = (token = uploadSession.sessionToken) => app.fetch(new Request(uploadPath, {
+      method: 'HEAD', headers: { ...uploadHeaders, Authorization: 'Bearer ' + token },
+    }))
+    expect((await head()).headers.get('Upload-Offset')).toBe('0')
+    expect((await head(verifySession.sessionToken)).status).toBe(404)
+    const append = (offset: number, body: string) => app.fetch(new Request(uploadPath, {
+      method: 'PATCH', headers: { ...uploadHeaders, 'Upload-Offset': String(offset), 'Content-Length': String(body.length),
+        'Content-Type': 'application/offset+octet-stream' }, body,
+    }))
+    const firstChunk = await append(0, uploadBytes.slice(0, 7))
+    expect({ status: firstChunk.status, offset: firstChunk.headers.get('Upload-Offset') }).toEqual({ status: 204, offset: '7' })
+    expect((await head()).headers.get('Upload-Offset')).toBe('7')
+    const lastChunk = await append(7, uploadBytes.slice(7))
+    expect({ status: lastChunk.status, fileStatus: lastChunk.headers.get('X-WF-File-Status') }).toEqual({ status: 204, fileStatus: 'clean' })
+    const fileId = lastChunk.headers.get('X-WF-File-Id') ?? expect.unreachable('Expected the completed file id')
+    const uploadId = uploadPath.pathname.split('/').at(-1) ?? expect.unreachable('Expected the upload id')
+    expect(await source.query('SELECT id FROM core.uploads WHERE tenant_id = $1 AND id = $2', [tenant, uploadId])).toEqual([])
+    expect(await target.query('SELECT file_id, staged_deleted_at FROM core.uploads WHERE tenant_id = $1 AND id = $2', [tenant, uploadId]))
+      .toEqual([{ file_id: fileId, staged_deleted_at: expect.any(Date) }])
+    const fileLink = await app.fetch(new Request(publicSessions + '/' + uploadSession.bootstrap.session.id + '/attachments/' + fileId + '/url', {
+      headers: { Authorization: 'Bearer ' + uploadSession.sessionToken },
+    }))
+    expect(fileLink.status).toBe(200)
+    const signed = v.object({ url: v.string() }).parse(await fileLink.json())
+    const download = await app.fetch(new Request(signed.url))
+    expect(download.status).toBe(200)
+    expect(await download.text()).toBe(uploadBytes)
+    expect(await target.query(`SELECT type FROM core.outbox WHERE tenant_id = $1 AND payload #>> '{subject,id}' = $2 ORDER BY type`, [tenant, fileId]))
+      .toEqual([{ type: 'file.accepted' }, { type: 'file.uploaded' }])
+    expect(await (await reserve('private_attachment')).json()).toMatchObject({ code: 'encryption.key_unavailable' })
+    expect(await target.query('SELECT id FROM core.uploads WHERE tenant_id = $1 AND owner_session_id = $2',
+      [tenant, uploadSession.bootstrap.session.id])).toEqual([{ id: uploadId }])
+    const mediaId = newId('fil')
+    const jpeg = Uint8Array.of(255, 216, 255, 217)
+    const mediaKey = `t/${tenant}/2026/12/${mediaId}`
+    await storage.driver.put(mediaKey, new Response(jpeg).body ?? expect.unreachable('Expected fixture media bytes'),
+      { size: jpeg.length, mime: 'image/jpeg' })
+    await target.query(`INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id,media_workspace_id)
+      VALUES ($2,$1,'local',$3,'published.jpg','image/jpeg',$4,$5,'clean','form_media',$6,$6)`,
+    [tenant, mediaId, mediaKey, jpeg.length, createHash('sha256').update(jpeg).digest('hex'), workspace])
+    await target.query('INSERT INTO core.form_version_media (tenant_id,form_id,version_id,file_id) VALUES ($1,$2,$3,$4)',
+      [tenant, uploadForm, uploadVersion, mediaId])
+    const mediaLink = await app.fetch(new Request(publicSessions + '/' + uploadSession.bootstrap.session.id + '/media/' + mediaId + '/url', {
+      headers: { Authorization: 'Bearer ' + uploadSession.sessionToken },
+    }))
+    expect(mediaLink.status).toBe(200)
+    const media = v.object({ url: v.string() }).parse(await mediaLink.json())
+    const mediaDownload = await app.fetch(new Request(media.url))
+    expect(mediaDownload.status).toBe(200)
+    expect(new Uint8Array(await mediaDownload.arrayBuffer())).toEqual(jpeg)
+    expect((await app.fetch(new Request(publicSessions + '/' + verifyId + '/media/' + mediaId + '/url', {
+      headers: { Authorization: 'Bearer ' + verifySession.sessionToken },
+    }))).status).toBe(404)
 
     expect((await visit(`/f/${String(sharedOrganization?.slug)}/target-only-link`)).status).toBe(404)
     await target.query("UPDATE core.access_links SET status = 'paused' WHERE tenant_id = $1 AND form_id = $2 AND kind = 'public'", [tenant, form])

@@ -51,6 +51,7 @@ export async function startUploadStagingCleanupWorker(database: DatabasePools, q
       const candidates = await database.withPlatform('jobs', tx => tx.query(`
         SELECT u.id, u.tenant_id AS "tenantId" FROM core.uploads u
         JOIN core.files f ON f.tenant_id = u.tenant_id AND f.id = u.file_id
+        JOIN core.tenants t ON t.id = u.tenant_id AND t.db_target = 'shared'
         WHERE u.id > $1 AND u.offset_bytes = u.length AND u.staged_deleted_at IS NULL
           AND f.adapter = ANY($2::text[]) AND f.status IN ('clean','quarantined') AND f.sha256 IS NOT NULL
         ORDER BY u.id LIMIT $3
