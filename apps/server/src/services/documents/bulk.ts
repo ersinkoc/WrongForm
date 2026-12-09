@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { documentBatchAcceptedSchema, documentBatchIdSchema, documentBatchInputSchema, documentBatchLinkSchema, documentBatchStatusSchema } from '@wrongform/builder-core/query'
 import { WfError } from '@wrongform/kernel'
-import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { canonicalJsonHash } from '../canonical-json.js'
@@ -10,7 +10,7 @@ import { privateFileResponse, unavailableFile } from '../files/private-file-resp
 import { createSignedFileUrls } from '../files/signed-url.js'
 import { uploadStorageFor } from '../files/upload-records.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
-import { withFormScope } from '../forms/form-access.js'
+import { withFormReadScope, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { batchFile, countDocumentBatchMembers, readDocumentBatch } from './bulk-records.js'
@@ -19,27 +19,29 @@ import { loadDocumentBatchForm, queueDocumentBatch } from './bulk-request.js'
 const batchPath = '/api/v1/document-batches/{id}'
 const batchParameter = { in: 'path', name: 'id', required: true, schema: documentBatchIdSchema } as const
 
-async function ownedBatch(tx: SqlExecutor, scope: FormScope, batchId: string) {
+async function ownedBatch(tx: SqlExecutor, scope: FormScope, batchId: string, authority: SqlExecutor) {
   const { tenantId, actor } = scope
   const record = await readDocumentBatch(tx, { tenantId, batchId })
   if (!record || record.actor.id !== actor.id || record.actor.kind !== actor.kind) {
     throw new WfError('job.not_found', 'The document batch was not found')
   }
-  const form = await loadDocumentBatchForm(tx, scope, record.formId)
+  const form = await loadDocumentBatchForm(tx, scope, record.formId, false, authority)
   if (form.workspaceId !== record.workspaceId) throw new WfError('job.not_found', 'The document batch was not found')
   return record
 }
 
-export function createDocumentBatchRoutes({ kernel, storage, masterKey, publicUrl }: {
+export function createDocumentBatchRoutes({ kernel, storage, masterKey, publicUrl, content }: {
   readonly kernel: Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
   readonly storage: UploadStorageSelection | undefined
   readonly masterKey: Uint8Array
   readonly publicUrl: string
+  readonly content?: Pick<TenantContentRouter, 'read' | 'write'>
 }): readonly HttpRoute[] {
-  const withScope = withFormScope(kernel)
+  const withReadScope = withFormReadScope(kernel, content)
+  const withWriteScope = withFormScope(kernel, content)
   const links = createSignedFileUrls(masterKey, publicUrl, 'document-batch')
-  const getFile = (batchId: string) => withScope(async (tx, scope) => {
-    const record = await ownedBatch(tx, scope, batchId)
+  const getFile = (batchId: string) => withReadScope(async (tx, scope, authority) => {
+    const record = await ownedBatch(tx, scope, batchId, authority)
     if (!storage || record.status !== 'ready' || await countDocumentBatchMembers(tx, scope.tenantId, record) !== record.total) return unavailableFile()
     const mime = record.merge ? 'application/pdf' : 'application/zip'
     const [stored] = await tx.query(`
@@ -59,12 +61,12 @@ export function createDocumentBatchRoutes({ kernel, storage, masterKey, publicUr
       ? { namespace: 'document-batch', subject: tenantId + ':' + actor.id, limit: 12, windowMs: 600_000 } : null,
     responses: { 202: { description: 'Queued document batch', schema: documentBatchAcceptedSchema, headers: { Location: v.string() } } },
   }, async ({ request }, input) => {
-    const accepted = await withScope(async (tx, scope) => {
-      const form = await loadDocumentBatchForm(tx, scope, input.formId, true)
+    const accepted = await withWriteScope(async (tx, scope, authority) => {
+      const form = await loadDocumentBatchForm(tx, scope, input.formId, true, authority)
       return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'document.batch' },
         request.headers.get('idempotency-key'), [canonicalJsonHash(input)], documentBatchAcceptedSchema, async () => {
           if (!storage) throw new WfError('plugin.unavailable', 'Private document storage is unavailable')
-          return queueDocumentBatch(tx, kernel, scope, form, input)
+          return queueDocumentBatch(tx, kernel, scope, form, input, authority)
         })
     })
     return jsonResponse(accepted, 202, { ...privateFileHeaders, Location: '/api/v1/document-batches/' + accepted.id })
@@ -72,8 +74,8 @@ export function createDocumentBatchRoutes({ kernel, storage, masterKey, publicUr
     path: batchPath, method: 'get', operationId: 'getDocumentBatch', summary: 'Read document batch progress', authentication: 'required',
     parameters: [batchParameter], responses: { 200: { description: 'Requester-owned batch status', schema: documentBatchStatusSchema } },
     async handler({ params }) {
-      const result = await withScope(async (tx, scope) => {
-        const record = await ownedBatch(tx, scope, documentBatchIdSchema.parse(params.id))
+      const result = await withReadScope(async (tx, scope, authority) => {
+        const record = await ownedBatch(tx, scope, documentBatchIdSchema.parse(params.id), authority)
         const { id, formId, status, total } = record
         const completed = await countDocumentBatchMembers(tx, scope.tenantId, record)
         return { id, formId, status: status === 'ready' && completed !== total ? 'failed' : status, total, completed }

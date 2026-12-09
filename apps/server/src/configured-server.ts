@@ -263,6 +263,7 @@ const assignedConsumerIds: readonly string[] = [
   'core.workflow-created', 'core.workflow-status', 'core.queue-team-notifications', 'core.send-team-notification',
   'core.send-submission-receipt', 'core.send-submission-receipt-pdf', 'core.scan-file',
   'core.plan-webhook-deliveries', 'core.plan-webhook-owner-notices', 'core.send-webhook-owner-notice', 'core.request-document',
+  'core.request-document-batch',
 ]
 
 function readiness(database: DatabasePools, kernel: WrongformKernel, config: WrongformConfig, migrations: MigrationResult) {
@@ -504,9 +505,14 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             try {
               workers.push(await startWebhookDeliveryWorker(new WebhookDeliveries(target, kernel, targetQueue, undefined, placement),
                 targetQueue, targetSubscribe, stage => hookLogger.error({ stage }, 'Assigned webhook worker operation failed')))
-              workers.push(await startDocumentRenderWorker(targetQueue, createDocumentRenderJob({
+              const render = createDocumentRenderJob({
                 database: target, kernel, storage, publicUrl: config.publicUrl, assignment: placement,
-              }), stage => hookLogger.error({ stage }, 'Assigned document worker operation failed')))
+              })
+              workers.push(await startDocumentRenderWorker(targetQueue, render,
+                stage => hookLogger.error({ stage }, 'Assigned document worker operation failed')))
+              workers.push(await startDocumentBatchWorker(targetQueue, createDocumentBatchJob({
+                database: target, kernel, storage, render, assignment: placement,
+              }), stage => hookLogger.error({ stage }, 'Assigned document batch worker operation failed')))
               const processor = new EventProcessor(targetOutbox, consumers, undefined, database, targetQueue)
               workers.push(await startEventWorker({ consumers, queue: targetQueue, subscribe: targetSubscribe,
                 dispatcher: new OutboxDispatcher(target, consumers, targetQueue, local, placement),
@@ -662,7 +668,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createDocumentTemplateRoutes(kernel, storage, options.tenantContent), createPublishedTemplatePreviewRoute(kernel, storage, options.tenantContent), createDocumentPdfElementsRoute(kernel, options.tenantContent),
           ...createDocumentRenderRoutes({ kernel, storageAvailable: storage !== undefined,
             ...(options.tenantContent && { content: options.tenantContent }) }),
-          ...createDocumentBatchRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
+          ...createDocumentBatchRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl,
+            ...(options.tenantContent && { content: options.tenantContent }) }),
           ...createDocumentVerifyRoutes(database, storage && { storage, masterKey, requests: kernel.requests }, options.tenantContent),
           ...createExportScheduleRoutes({ kernel, clock: queue, storageAvailable: storage !== undefined }),
           ...createTenantRetentionPolicyRoutes(kernel, responseRetentionMaxDays),

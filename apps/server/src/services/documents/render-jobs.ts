@@ -14,6 +14,8 @@ import { requireTenantJobPermissions } from '../tenancy/job-identity.js'
 import { buildAutomaticPrintInput, resolveDocumentDisplayBlocks, selectDocumentPrintContent } from './automatic-print.js'
 import { buildDesignedPrintInput } from './designed-print.js'
 import { readDocumentTemplate } from './document-template.js'
+import { withDocumentJobPlacement } from './job-placement.js'
+import type { DocumentJobAssignment } from './job-placement.js'
 import { renderOverlayDocument } from './overlay-print.js'
 import { readPdfSourceRecord } from './overlay-source.js'
 import { archiveAutomaticPdf } from './pdfa.js'
@@ -106,17 +108,12 @@ async function workerScope(primary: DatabasePools, tx: SqlExecutor, authority: S
   return current
 }
 
-async function ownsRenderJob(tx: SqlExecutor, tenantId: string): Promise<boolean> {
-  const [tenant] = await tx.query("SELECT id FROM core.tenants WHERE id = $1 AND db_target = 'shared' FOR SHARE", [tenantId])
-  return tenant !== undefined
-}
-
 export function createDocumentRenderJob({ database, kernel, storage, publicUrl, assignment }: {
   readonly database: DatabasePools
   readonly kernel: JobKernel & Pick<WrongformKernel, 'hooks'>
   readonly storage: UploadStorageSelection | undefined
   readonly publicUrl: string
-  readonly assignment?: { readonly primary: DatabasePools; readonly tenantId: string; readonly reference: string }
+  readonly assignment?: DocumentJobAssignment
 }) {
   const primary = assignment?.primary ?? database
   const primaryOutbox = kernel.events.outbox
@@ -125,17 +122,9 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl, 
   const outbox = assignment ? new Outbox(database, kernel.events.catalog) : primaryOutbox
   function transaction<Result>(origin: EventOrigin & { readonly tenantId: string },
     run: (tx: OutboxTransaction, authority: SqlExecutor) => Promise<Result>): Promise<Result | undefined> {
-    const { tenantId } = origin
-    const transact = (authority?: SqlExecutor) => outbox.transaction(origin, async tx => {
-      if (!authority && !await ownsRenderJob(tx, tenantId)) return
-      return run(tx, authority ?? tx)
-    })
-    if (!assignment) return transact()
-    if (tenantId !== assignment.tenantId) return Promise.resolve(undefined)
-    return primary.withTenant(tenantId, async authority => {
-      const [owner] = await authority.query(`SELECT id FROM core.tenants
-        WHERE id = $1 AND db_target = $2 AND status = 'active' FOR SHARE`, [tenantId, 'dedicated:' + assignment.reference])
-      if (owner) return transact(authority)
+    return withDocumentJobPlacement(database, assignment, origin.tenantId, (sql, authority) => {
+      const tx = outbox.bind(sql, origin)
+      return run(tx, authority === sql ? tx : authority)
     })
   }
   const terminal = new Set(['auth.forbidden', 'submissions.not_found', 'tenant.not_found', 'tenant.suspended', 'conflict.stale', 'documents.not_found', 'hook.invalid_result', 'validation.document_template', 'conflict.workflow_document_closed'])

@@ -14,6 +14,8 @@ import { documentBatchJobPayload, documentBatchMemberPage, readDocumentBatch, re
 import type { DocumentBatchJob, DocumentBatchRecord } from './bulk-records.js'
 import { mergePdfDocuments } from './bulk-pdf.js'
 import { loadDocumentBatchForm } from './bulk-request.js'
+import { withDocumentJobPlacement } from './job-placement.js'
+import type { DocumentJobAssignment } from './job-placement.js'
 import { maxDocumentPdfBytes } from './pdf-bytes.js'
 import { requireDocumentJobScope } from './render-jobs.js'
 import type { createDocumentRenderJob } from './render-jobs.js'
@@ -25,26 +27,31 @@ const archiveFileMissing = () => new WfError('document.storage_incomplete', 'The
 const batchUnavailable = () => new WfError('plugin.unavailable', 'Private document storage is unavailable')
 const memberRow = v.strictObject({ id: responseDocumentIdSchema, position: v.number().int().positive(), status: v.enum(['queued', 'ready', 'failed']) })
 
-async function requireBatchAccess(database: Pick<DatabasePools, 'withPlatform'>, tx: SqlExecutor, tenantId: string, record: DocumentBatchRecord) {
+async function requireBatchAccess(database: Pick<DatabasePools, 'withPlatform'>, tx: SqlExecutor, authority: SqlExecutor,
+  tenantId: string, record: DocumentBatchRecord) {
   const { actor, id: requestId, formId, workspaceId } = record
   const origin = { tenantId, actor, requestId, locale: 'en', now: new Date() }
-  const scope = await requireDocumentJobScope(database, tx, origin)
-  const form = await loadDocumentBatchForm(tx, scope, formId, true)
+  const scope = await requireDocumentJobScope(database, authority, origin)
+  const form = await loadDocumentBatchForm(tx, scope, formId, true, authority)
   if (form.workspaceId !== workspaceId) throw lostSource()
   return form
 }
 
-export function createDocumentBatchJob({ database, kernel, storage, render }: {
+export function createDocumentBatchJob({ database, kernel, storage, render, assignment }: {
   readonly database: DatabasePools
   readonly kernel: Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>
   readonly storage: UploadStorageSelection | undefined
   readonly render: Pick<ReturnType<typeof createDocumentRenderJob>, 'handle'>
+  readonly assignment?: DocumentJobAssignment
 }) {
-  const fail = ({ tenantId, batchId }: DocumentBatchJob) => database.withTenant(tenantId, async tx => {
+  const primary = assignment?.primary ?? database
+  const transaction = <Result>(tenantId: string, run: (tx: SqlExecutor, authority: SqlExecutor) => Promise<Result>) =>
+    withDocumentJobPlacement(database, assignment, tenantId, run)
+  const fail = ({ tenantId, batchId }: DocumentBatchJob) => transaction(tenantId, async tx => {
     await tx.query(`UPDATE core.document_bulk_jobs SET status = 'failed', completed_at = clock_timestamp()
       WHERE tenant_id = $1 AND id = $2 AND status = 'queued'`, [tenantId, batchId])
   })
-  const terminal = new Set(['auth.forbidden', 'forms.not_found', 'tenant.not_found', 'tenant.suspended', 'conflict.stale', 'validation.document_bulk'])
+  const terminal = new Set(['auth.forbidden', 'forms.not_found', 'workspace.not_found', 'tenant.not_found', 'tenant.suspended', 'conflict.stale', 'validation.document_bulk'])
 
   async function renderMembers({ tenantId, batchId }: DocumentBatchJob, total: number, signal: AbortSignal) {
     let rendered = 0
@@ -88,11 +95,11 @@ export function createDocumentBatchJob({ database, kernel, storage, render }: {
       const { tenantId, batchId } = job
       signal.throwIfAborted()
       try {
-        const prepared = await database.withTenant(tenantId, async tx => {
+        const prepared = await transaction(tenantId, async (tx, authority) => {
           const record = await readDocumentBatch(tx, job)
           if (record?.status !== 'queued') return
-          await requireBatchAccess(database, tx, tenantId, record)
-          const zip = record.merge ? undefined : resolveExportFormat(kernel, await effectivePluginInstallations(tx, tenantId), 'zip')
+          await requireBatchAccess(primary, tx, authority, tenantId, record)
+          const zip = record.merge ? undefined : resolveExportFormat(kernel, await effectivePluginInstallations(authority, tenantId), 'zip')
           return { record, zip }
         })
         if (!prepared) return
@@ -121,14 +128,14 @@ export function createDocumentBatchJob({ database, kernel, storage, render }: {
           const storageKey = `t/${tenantId}/${month}/${record.fileId}`
           let attempted = false
           try {
-            await database.withTenant(tenantId, async tx => {
+            await transaction(tenantId, async (tx, authority) => {
               if ((await readDocumentBatch(tx, job, true))?.status !== 'queued') return
               attempted = true
               const sha256 = await storeCanonicalFile(storage.driver, { storageKey, size, mime }, body)
               if ((await storage.driver.head(storageKey))?.size !== size) throw archiveFileMissing()
               signal.throwIfAborted()
               // Verify the live sources after uploading, so the transfer holds no locks on the form or responses.
-              const form = await requireBatchAccess(database, tx, tenantId, record)
+              const form = await requireBatchAccess(primary, tx, authority, tenantId, record)
               await requireDocumentBatchCurrent(tx, tenantId, record)
               signal.throwIfAborted()
               await tx.query(`INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, sha256, status, owner_type, owner_id)
@@ -138,7 +145,7 @@ export function createDocumentBatchJob({ database, kernel, storage, render }: {
                 WHERE tenant_id = $1 AND id = $2`, [tenantId, batchId])
             })
           } catch (error) {
-            if (attempted) await database.withTenant(tenantId, async tx => {
+            if (attempted) await transaction(tenantId, async tx => {
               if ((await readDocumentBatch(tx, job, true))?.status !== 'ready') await storage.driver.delete(storageKey)
             }).catch(() => undefined)
             throw error

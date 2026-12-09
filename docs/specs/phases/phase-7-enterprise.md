@@ -2476,6 +2476,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Yükleme, liste, inceleme ve özel sayfa görüntüsü atanmış formun kaynağını kullanır. İzinler ve etkin sağlayıcılar birincilde doğrulanır. Aynı yükleme isteği ikinci dosya bırakmaz. Diğer form, karantina ve bozulmuş içerik mevcut kontrollerle reddedilir.
 - Paylaşılan ve atanmış PostgreSQL hedeflerinde yükleme, tekrar, kapsam ve bozuk dosya sınamaları geçti. Genel doğrulamada 2.900 test geçti.
 
+### P7-T13cr — Atanmış toplu belge işlerini üret ve indir
+- [x] Durum
+- Bağımlılık: P7-T13cl, P7-T13cn, P4-T11g3
+- Referans: §2.7, `07 §4.7`, ADR 0574 ve ADR 1069
+- Dosyalar: PDF paketi istekleri, çalışanları ve PostgreSQL sınamaları
+- Kabul kriterleri: Seçim veya filtre, paket ve idempotency kaydıyla aynı hedefte açılır. Etkin izin, çalışma alanı, sağlayıcı ve PDF/A ayarı birincilden çözülür. Atanmış kuyruk özel PDF veya ZIP yayımlar ve imzalı indirme güncel erişimi doğrular. Ataması değişmiş bir iş sonucu yazamaz.
+- PostgreSQL'de sekiz belge testi, üç fiziksel hedef sınaması ve genel doğrulamada 2.900 test geçti. Atanmış paket hem birleştirilmiş PDF hem ZIP üretti. Eski atamada iş sonucu yazılmadı.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

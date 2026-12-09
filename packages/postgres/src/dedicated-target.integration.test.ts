@@ -1456,10 +1456,11 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
             VALUES ($1,$2,'Assigned webhook','https://receiver.example.test/events',ARRAY['form.published'],ARRAY[$3],'active')`,
           [endpoint, tenant, form])
           const documentProbe = newId('doc')
-          const [workflowEvent, parkedEvent, webhookEvent, documentEvent] = await primary.withTenant(tenant, authority => reader.write(tenant, authority, async tx => {
+          const batchProbe = newId('dbt')
+          const [workflowEvent, batchEvent, webhookEvent, documentEvent] = await primary.withTenant(tenant, authority => reader.write(tenant, authority, async tx => {
             const outbox = automaticOutbox.bind(tx, { tenantId: tenant, actor: { kind: 'system' }, requestId: 'target-worker-fixture', now: new Date() })
             return [await outbox.emit('core.workflow.advance_requested', { inputKey: 'enter:tok_1' }, { subject: { type: 'workflow_run', id: queued } }),
-              await outbox.emit('core.document_bulk_requested', {}, { subject: { type: 'document_batch', id: newId('dbt') } }),
+              await outbox.emit('core.document_bulk_requested', {}, { subject: { type: 'document_batch', id: batchProbe } }),
               await outbox.emit('form.published', { versionId: newId('fv'), version: 1, draftRev: 4 }, { subject: { type: 'form', id: form } }),
               await outbox.emit('core.document_render_requested', {}, { subject: { type: 'document', id: documentProbe } })] as const
           }))
@@ -1502,8 +1503,12 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
             await expect.poll(() => target.query(`SELECT status FROM core.event_deliveries WHERE tenant_id = $1 AND event_id = $2
               AND consumer = 'core.queue-workflow-advance'`, [tenant, workflowEvent.id])).toEqual([{ status: 'finished' }])
             expect(await source.query('SELECT id FROM core.outbox WHERE tenant_id = $1 AND id = $2', [tenant, workflowEvent.id])).toEqual([])
-            expect(await target.query(`SELECT state::text FROM pgboss.job WHERE name = 'evt.core.request-document-batch' AND data #>> '{event,id}' = $1`,
-              [parkedEvent.id])).toEqual([{ state: 'created' }])
+            const batchJobs = (db: DatabasePool) => db.query(`SELECT state::text FROM pgboss.job
+              WHERE name = 'core.document-batch.write' AND data->>'batchId' = $1`, [batchProbe])
+            await expect.poll(() => batchJobs(target), { timeout: 7_000 }).toEqual([{ state: 'completed' }])
+            expect(await batchJobs(source)).toEqual([])
+            await expect.poll(() => target.query(`SELECT status FROM core.event_deliveries WHERE tenant_id = $1 AND event_id = $2
+              AND consumer = 'core.request-document-batch'`, [tenant, batchEvent.id])).toEqual([{ status: 'finished' }])
             await source.query("UPDATE core.tenants SET db_target = 'dedicated:wrong-owner' WHERE id = $1", [tenant])
             await expect.poll(() => closed, { timeout: 5_000 }).toBe(1)
             const heldJob = await startInput(await prepareAssignment())
