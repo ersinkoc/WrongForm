@@ -3106,6 +3106,28 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yeni bağlantı yetkisi en çok on dakika ve tek kullanımlıdır. Süresi biten bağlantı taslak içeriği veya oturum kanıtı döndürmez. Süresi geçen yeni nesil bağlantı, tarayıcıdaki açık onaydan sonra yalnız kayıtlı alıcıya ayrı bir erişim kanıtı gönderebilir. Yeniden gönderim alıcıyı göstermez ve ziyaret tek başına e-posta göndermez. Yükseltme öncesi bağlantılar için özgün tarayıcı oturumu yeni bağlantı isteyebilir. Kuruluş, yayın sürümü, taslak, şifreleme anahtarı ve süre sınırları korunur. Paylaşımlı ve atanmış veritabanı yerleşimleri aynı davranır.
 - Doğrulama: Chromium, PostgreSQL, atanmış veritabanı ve Docker Compose provaları geçti. Süre dolunca erişim reddedildi. İki eşzamanlı yenileme, özgün alıcıya tek e-posta üretti. Oturum kapatılınca kurtarma verisi kaldırıldı.
 
+### P7-T16ad — Öneriler tarayıcı doğrulaması ve e-posta görevi kapsamı
+- [x] Durum
+- Bağımlılık: P7-T16ac
+- Referans: §2.9, Faz 2 düzenleyici, Faz 3 düzeltme, Faz 6 dış onay ve ADR 1134
+- Dosyalar: ASVS kanıtı, mimari karar ve editör tarayıcı testi
+- Kabul kriterleri: Klavyeyle e-posta ve onay kutusu ekleme testi, öneri penceresinin kapanmasını ve odağın açma düğmesine dönmesini bekler. Üretim ve Vite modunda öneriler güncel taslağı denetler. E-postayla yetkilendirilen düzeltme ve dış onay, ASVS 6.5.5 kapsamında açık iş olarak kaydedilir.
+- Doğrulama: Üretim ve Vite modunda iki öneri senaryosu geçti. Düzeltme ve dış onayın mevcut davranışı 7 PostgreSQL testinde doğrulandı.
+
+### P7-T16ae — E-posta düzeltme yetkisini on dakikayla sınırla
+- [ ] Durum
+- Bağımlılık: P7-T16ad, P3-T09c
+- Referans: Faz 3 düzeltme, 07 katılımcı düzenleme uçları, ADR 0460 ve ADR 1134
+- Dosyalar: düzeltme kaydı, bildirim işçisi, public düzenleme uçları, runtime kurtarma ve PostgreSQL testleri
+- Kabul kriterleri: Açık düzeltme isteğinin mevcut görev süresi korunur. Yalnız kısa e-posta kanıtı açık onaydan sonra mevcut alan kapsamına erişim verir. Tarama, önizleme ve eski bağlantı yanıt değerlerini açmaz. Açık kurtarma isteği yalnız özgün doğrulanmış alıcıya yeni kanıt yollar. Yetki kapanışı ve yanıt kaydı eşzamanlı tekrarları önler. Paylaşımlı ve atanmış veritabanı aynı davranır.
+
+### P7-T16af — Dış onay e-posta yetkisini on dakikayla sınırla
+- [ ] Durum
+- Bağımlılık: P7-T16ad, P6-T06a, P6-T06b
+- Referans: Faz 6 insan görevleri, 07 dış onay uçları, ADR 0778 ve ADR 1134
+- Dosyalar: dış onay kanıtı, bildirim işçisi, public onay uçları, runtime kurtarma ve PostgreSQL testleri
+- Kabul kriterleri: Görev son tarihi değişmeden kısa kanıt en çok on dakika geçerlidir. Eski bağlantı ve kurtarma tanıtıcısı görev özetini göstermez ve karar kaydetmez. Yeni kanıt yalnız özgün dış onaycıya gönderilir. Kaydedilen karar mevcut köken, görev ve tek kullanım kontrollerini korur. Paylaşımlı ve atanmış veritabanı aynı davranır.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
