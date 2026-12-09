@@ -283,6 +283,8 @@ Gönderim ve yanıt düzenleme, özgün yayının `tenant/<ad>` kilidindeki kuru
 
 Atanmış veritabanı saklama kilidi liste ve ayrıntı okumalarını sunar. Birincil veritabanı etkin kuruluşu, kullanıcı oturumunu ve `gdpr:manage` yetkisini doğrular. Bkz. [ADR 1042](../adr/1042-read-legal-hold-history-on-the-assigned-database.md).
 
+Kilit açma, bırakma ve oluşturma tekrar kaydı aynı atanmış veritabanını kullanır. `legal_hold.created` ve `legal_hold.released` olayları yalnız hedef türü ve kimliğini içerir. Birincil denetim satırı olay kimliğine bağlanır. Bkz. [ADR 1047](../adr/1047-manage-legal-hold-mutations-on-the-assigned-database.md).
+
 Geçerli form oturumunun başlangıç, yeniden açma, dil değiştirme ve devam JSON'u, kilit boş değilse `registry.tenantScripts` altında yalnız bağlanan fonksiyon adını ve kaynak metnini taşır. İlk HTML ve genel yayın künyesi bu kaynağı içermez. Bootstrap eklenti hook'u kaynak demetinden ayrı çalışır. QuickJS-WASM yalnız bu demeti alan formda yüklenir. Bkz. [ADR 0908](../adr/0908-pinned-tenant-functions-in-runtime.md).
 
 Geçerli yanıt düzenleme bağlantısı da aynı kapsamla `tenantScripts` alır. Betik kullanan yayınların seçenek ve düzenleme değerlendirmesi sunucuda aynı kilitten çalışır. Bkz. [ADR 0911](../adr/0911-published-functions-in-response-edit.md).
@@ -654,6 +656,8 @@ Yanıt düzenleyicisi atanmış özgün yayımı, yanıt değerlerini ve sabit v
 Atama ve notta söz etme seçimleri atanmış form veya yanıtın çalışma alanını bulur. Birincil, etkin çalışma alanı ile okuyabilen üye adlarını doğrular. Bkz. [ADR 1022](../adr/1022-route-inbox-member-pickers.md).
 
 Kayıtlı görünümlerin sorgusu, kişisel sahipliği, değişiklik revizyonu ve oluşturma tekrar kaydı atanmış form veritabanındadır. Birincil veritabanı güncel kullanıcı izinlerini ve etkin çalışma alanı ile eklentileri doğrular, görünüm kaldırma olayını kuruluşun denetim zincirine bağlar. Bkz. [ADR 1043](../adr/1043-manage-saved-views-on-the-assigned-database.md).
+
+Tamamlanmış gizlilik arşivinin imzalı bağlantısı ve indirme ucu atanmış istek ile dosyayı kullanır. Birincil her istekte güncel kuruluş ve korumalı yanıt izinlerini doğrular. Bkz. [ADR 1048](../adr/1048-read-privacy-archives-on-the-assigned-database.md).
 
 | Metot ve yol | İzin |
 | --- | --- |

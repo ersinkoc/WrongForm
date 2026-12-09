@@ -5,9 +5,11 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { inflateRawSync } from 'node:zlib'
 import { createIdentitySessions, createWrongformKernel, emptySchema, migrateSchema, newId, ResponseKeyRing, runCoreMigrations, SecretKeyRing, TenantResponseKeyStore } from '@wrongform/kernel'
+import type { DatabasePool } from '@wrongform/kernel'
 import { createFileAccessRoutes, createHttpApp, createLocalStorage, createPrivacyDownloadRoutes, createPrivacyExportJob, createPrivacyRequestRoutes, createProtectedFileContent, createProtectedResponseValues, createSessionAuthenticator, renderPrivacyExport, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const installation = { id: 'exports-core', package: '@wrongform/plugin-exports-core', version: '0.2.0', trust: 'core' } as const
@@ -294,5 +296,70 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('produces private JSON 
         expect(await storage.driver.head(failedKey)).toBeNull()
       } finally { await kernel.stop() }
     } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+}, 25_000)
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams an assigned archive under its current primary permissions', async () => {
+  await withTestDatabase(async ({ pool: source }) => {
+    await withTestDatabase(async ({ pool: target }) => {
+      await Promise.all([runCoreMigrations(source), runCoreMigrations(target)])
+      const masterKey = Buffer.alloc(32, 132)
+      const { database, tenantId, roleId, formId, cookie } = await seedRealtimeForm(source, masterKey)
+      const [form] = await source.query('SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
+      const workspace = typeof form?.workspace_id === 'string' ? form.workspace_id : expect.unreachable('Expected the workspace')
+      await target.query("INSERT INTO core.plans (id,name,limits) VALUES ('assigned-archives','Assigned archives','{}')")
+      await target.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'assigned-archives','Assigned archives','assigned-archives','active')", [tenantId])
+      const [requestId, fileId] = [newId('gdr'), newId('fil')]
+      const bytes = Buffer.from('504b0506000000000000000000000000000000000000', 'hex')
+      const storageKey = `t/${tenantId}/2026/12/${fileId}`
+      const directory = await mkdtemp(join(tmpdir(), 'wrongform-assigned-privacy-archive-'))
+      const kernel = await createWrongformKernel({ directory, database, plugins: [], hookLogger: { warn() {}, error() {} } })
+      try {
+        const storage = { name: 'local', driver: createLocalStorage(directory) }
+        await storage.driver.put(storageKey, new Response(bytes).body ?? expect.unreachable('Expected ZIP bytes'), {
+          size: bytes.length, mime: 'application/zip',
+        })
+        const insertArchive = (pool: DatabasePool) => pool.transaction(async tx => {
+          await tx.query(`INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id,expires_at)
+            VALUES ($1,$2,'local',$3,'privacy-fixture.zip','application/zip',$4,$5,'clean','gdpr',$6,now() + interval '1 hour')`,
+          [fileId, tenantId, storageKey, bytes.length, createHash('sha256').update(bytes).digest('hex'), requestId])
+          await tx.query(`INSERT INTO core.gdpr_requests (id,tenant_id,kind,subject_email_hash,requested_by,requested_by_kind,
+            status,result_file_id,completed_at,protected_workspaces)
+            VALUES ($1,$2,'export',repeat('c',64),'fixture','user','completed',$3,now(),ARRAY[$4::text])`, [requestId, tenantId, fileId, workspace])
+        })
+        await insertArchive(target)
+        const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
+        const sessions = createIdentitySessions(database, { masterKey })
+        const targetDatabase = identityDatabase(target)
+        const publicUrl = 'https://forms.example.test'
+        const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+          security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+          routes: createPrivacyDownloadRoutes({ kernel, storage, masterKey, publicUrl,
+            content: { read: (id, _, run) => targetDatabase.withTenant(id, run) } }),
+        })
+        const read = (path: string) => app.fetch(new Request(publicUrl + path, { headers: { cookie } }))
+        const urlPath = `/api/v1/gdpr-requests/${requestId}/url`
+        const grant = (permissions: string[]) => source.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, roleId, permissions])
+        await grant(['gdpr:manage'])
+        expect((await read(urlPath)).status).toBe(403)
+        await grant(['gdpr:manage', 'submissions:read_sensitive'])
+        const issued = await read(urlPath)
+        expect(issued.status, await issued.clone().text()).toBe(200)
+        const link: unknown = await issued.json()
+        if (typeof link !== 'object' || link === null || !('url' in link) || typeof link.url !== 'string') expect.unreachable('Expected the archive link')
+        const archive = await read(link.url)
+        expect(archive.status).toBe(200)
+        expect(archive.headers.get('cache-control')).toBe('private, no-store')
+        expect(Buffer.from(await archive.arrayBuffer())).toEqual(bytes)
+        await grant(['gdpr:manage'])
+        expect((await read(link.url)).status).toBe(403)
+        await grant(['gdpr:manage', 'submissions:read_sensitive'])
+        await insertArchive(source)
+        await target.query("UPDATE core.files SET expires_at = now() - interval '1 minute' WHERE tenant_id = $1 AND id = $2", [tenantId, fileId])
+        expect((await read(link.url)).status).toBe(404)
+      } finally {
+        try { await kernel.stop() } finally { await rm(directory, { recursive: true, force: true }) }
+      }
+    })
   })
 }, 25_000)

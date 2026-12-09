@@ -64,7 +64,7 @@ Use `pnpm dev:services` for the PostgreSQL and Mailpit fixtures used by integrat
 
 ## Architecture and documentation
 
-WrongForm is a TypeScript monorepo. The kernel manages plugins, permissions, and persistence. The shared form engine evaluates rules on the server and in the browser. The administration and respondent apps use React, and the administration UI uses Radix primitives. PostgreSQL stores tenant data and the job queue.
+WrongForm is a TypeScript monorepo built around a small kernel that manages plugins, permissions, and persistence. Field types, storage adapters, and AI providers are delivered as plugins. The shared form engine evaluates rules on the server and in the browser. The React administration and respondent apps use Tailwind CSS, and the administration UI uses Radix primitives. PostgreSQL stores tenant data and the job queue.
 
 | Area | Where to start |
 | --- | --- |

@@ -2308,6 +2308,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış form ve yanıt için güncel çalışma alanı yetkisi ve revizyon gerekir. Hedefteki etkin form veya yanıt kilidi kaldırmayı engeller ve ret birincilde denetlenir. Kilit bırakıldığında form arşivlenir, yanıt gizlenir ve atanmış hedefteki olay kaydedilir.
 - Ortak ve ayrı veritabanı sınamalarında açık kilit engeli ve birincil denetim doğrulandı. Bırakma sonrası hedefte bir arşivleme ve iki gizleme olayı yazıldı. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13by — Tamamlanmış gizlilik arşivini atanmış hedeften indir
+- [x] Durum
+- Bağımlılık: P7-T13r, P7-T13s, P7-T13an
+- Referans: §2.5, §2.7, `07 §4.6`, ADR 0989 ve ADR 1048
+- Dosyalar: gizlilik arşivi bağlantısı ve indirme, yapılandırılmış sunucu ve PostgreSQL sınaması
+- Kabul kriterleri: Atanmış hedefin tamamlanmış arşivi güncel dosya üstverisiyle indirilebilir. Kuruluş izni ve korumalı veri kapsamı birincilde yeniden doğrulanır. Yetki iptalinde önceki bağlantı çalışmaz. Hedefte süresi dolan arşiv birincildeki bir satırla açılamaz.
+- PostgreSQL'de ortak ve ayrı arşiv indirmesi geçti. Ayrı dosyanın baytları doğrulandı. İzin iptali eski bağlantıyı kapattı ve eski birincil kayıt süresi dolan arşivi açmadı. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

@@ -1,5 +1,6 @@
 import { v } from '@oxog/vld'
 import { privacyExportLinkSchema, privacyRequestIdSchema } from '@wrongform/builder-core'
+import type { TenantContentReader } from '@wrongform/kernel'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { fileLinkSchema, privateFileHeaders } from '../files/private-file-links.js'
@@ -21,17 +22,18 @@ const storedArchive = v.strictObject({
 
 const downloadPath = (id: string) => `/api/v1/gdpr-requests/${id}/download`
 
-export function createPrivacyDownloadRoutes({ kernel, storage, masterKey, publicUrl }: {
+export function createPrivacyDownloadRoutes({ kernel, storage, masterKey, publicUrl, content }: {
   readonly kernel: TenantManagementKernel
   readonly storage: UploadStorageSelection | undefined
   readonly masterKey: Uint8Array
   readonly publicUrl: string
+  readonly content?: Pick<TenantContentReader, 'read'>
 }): readonly HttpRoute[] {
-  const management = tenantManagement(kernel, 'gdpr:manage')
+  const management = tenantManagement(kernel, 'gdpr:manage', undefined, content)
   const signatures = createSignedFileUrls(masterKey, publicUrl, 'privacy-archive')
 
   function requireArchive(id: string) {
-    return management.read(async (tx, scope) => {
+    return management.read(async (tx, scope, _, authority) => {
       const { tenantId, now } = scope
       if (!storage) return unavailableFile()
       const [row] = await tx.query(`
@@ -44,7 +46,7 @@ export function createPrivacyDownloadRoutes({ kernel, storage, masterKey, public
       `, [tenantId, id, now])
       if (!row) return unavailableFile()
       const { protectedWorkspaces, ...file } = storedArchive.parse(row)
-      await requireProtectedArchiveAccess(tx, scope, protectedWorkspaces)
+      await requireProtectedArchiveAccess(authority, scope, protectedWorkspaces)
       const driver = uploadStorageFor(storage, file.adapter)?.driver
       return driver ? { file, driver, now, tenantId } : unavailableFile()
     })
