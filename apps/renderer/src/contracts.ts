@@ -1,4 +1,5 @@
 import { v } from '@oxog/vld'
+import { isAbsolute } from 'node:path'
 
 export const maxJobMs = 30_000
 export const maxBodyBytes = 24 * 1024 * 1024
@@ -43,6 +44,10 @@ export const rendererConfigSchema = v.strictObject({
   host: v.string().min(1),
   port: v.number().int().min(1).max(65535),
   concurrency: v.number().int().min(1).max(16),
+  tls: v.strictObject({
+    certificateFile: v.string().refine(value => isAbsolute(value) && !value.includes('\0')),
+    keyFile: v.string().refine(value => isAbsolute(value) && !value.includes('\0')),
+  }).exactOptional(),
 })
 
 export class RendererError extends Error {

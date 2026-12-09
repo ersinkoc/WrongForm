@@ -38,6 +38,20 @@ test('loads the configured renderer token from a private file', async () => {
     .rejects.toMatchObject({ code: 'validation.wrongform_config_env' })
 })
 
+test('loads a private CA path for the approved HTTPS renderer', async () => {
+  const caFile = join(directory, 'renderer-ca.pem')
+  const token = 'synthetic-only-renderer-config-token'
+  const env = {
+    ...minimumEnv, WRONGFORM_PDF_RENDERER_ORIGIN: 'https://renderer:3000',
+    WRONGFORM_PDF_RENDERER_TOKEN: token, WRONGFORM_PDF_RENDERER_CA_FILE: caFile,
+  }
+  await expect(loadWrongformConfig({ directory, env })).resolves.toMatchObject({
+    pdfRenderer: { origin: 'https://renderer:3000', token, caFile },
+  })
+  await expect(loadWrongformConfig({ directory, env: { ...env, WRONGFORM_PDF_RENDERER_ORIGIN: 'http://renderer:3000' } }))
+    .rejects.toMatchObject({ code: 'validation.wrongform_config' })
+})
+
 test('requires a private Ollama pin and an explicit cloud-disabled setting when configured', async () => {
   const env = {
     ...minimumEnv, WRONGFORM_OLLAMA_ORIGIN: 'https://ollama.example.test', WRONGFORM_OLLAMA_ADDRESS: '10.40.0.5',

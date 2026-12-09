@@ -9,7 +9,7 @@ function hostname(url: URL): string {
   return url.hostname.replace(/^\[|\]$/gu, '')
 }
 
-export function createPinnedTransport(target: ResolvedAddress): RequestTransport {
+export function createPinnedTransport(target: ResolvedAddress, ca?: string[]): RequestTransport {
   return request => new Promise((resolve, reject) => {
     const url = new URL(request.url)
     const secure = url.protocol === 'https:'
@@ -24,7 +24,7 @@ export function createPinnedTransport(target: ResolvedAddress): RequestTransport
       headers: { ...Object.fromEntries(request.headers), host: url.host },
       agent: false,
       signal: request.signal,
-      ...(secure && { rejectUnauthorized: true, ...(isIP(remote) === 0 && { servername: remote }) }),
+      ...(secure && { rejectUnauthorized: true, ...(ca && { ca }), ...(isIP(remote) === 0 && { servername: remote }) }),
     }, incoming => {
       const status = incoming.statusCode ?? 502
       if (status < 200 || status > 599) {

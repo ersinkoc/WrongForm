@@ -3298,6 +3298,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Etkin politikada havuz, işçi kuyruğu ve bildirim aboneliği doğrudan URL'de `verify-full` ve mutlak CA dosyası ister. Geçerli CA ve host ile migration, sorgu, kuyruk ve bildirim çalışır. Yanlış CA ve sertifika adı ile bağlantı reddedilir. Helm CA dosyasını hem API hem işçiye bağlar.
 - Doğrulama: Node 26.13.1 ile gerçek PostgreSQL ve pg_dump provası, dört atanmış veritabanı testi, Helm şablon denetimi ve genel doğrulamanın kapsam koşusundaki 2.959 test geçti.
 
+### P7-T16ba — Özel PDF renderer bağlantısında sertifika doğrula
+- [x] Durum
+- Bağımlılık: P4-T02c, P7-T16ax
+- Referans: §2.8, §2.9, ADR 0477 ve ADR 1148
+- Dosyalar: PDF taşıması, renderer dinleyicisi, Compose katmanı ve paket provası
+- Kabul kriterleri: Renderer sertifika ve anahtarla HTTPS dinler. İşçi yalnız yapılandırılmış origin için verilen CA'yı kullanır. İki izinli uç doğrulanmış TLS ve Bearer kanıtıyla çalışır. İlgisiz CA, yanlış sertifika adı ve şifresiz erişim reddedilir. CA dosyası HTTP origin ile kabul edilmez.
+- Doğrulama: Üretim imajlarıyla Docker 29.10 amd64 üzerinde ve ADR 0476'daki geçici prova profiliyle PDF ile PNG üretildi. İlgisiz CA, yanlış sertifika adı, yanlış Bearer ve şifresiz istek reddedildi. Genel doğrulamanın kapsam koşusundaki 2.961 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

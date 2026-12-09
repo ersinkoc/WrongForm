@@ -1,7 +1,11 @@
+import { X509Certificate } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { isIP } from 'node:net'
+import { isAbsolute } from 'node:path'
 import { v } from '@oxog/vld'
 import type { PdfRendererTransport } from '@wrongform/plugin-sdk'
 import { WfError } from '../errors.js'
+import { createPinnedTransport } from './pinned-transport.js'
 import { createSafeFetch } from './safe-fetch.js'
 import { privateServiceAddressSchema } from './webhook-targets.js'
 
@@ -17,7 +21,8 @@ export const pdfRendererConfiguration = v.strictObject({
       url.pathname === '/' && !url.username && !url.password && !/[?#*]/u.test(url.href) && !url.hostname.endsWith('.')
   }, 'Expected the approved Compose renderer origin or a private HTTPS origin.'),
   token: v.string().regex(/^[A-Za-z0-9._~-]{32,512}$/u),
-})
+  caFile: v.string().refine(value => isAbsolute(value) && !value.includes('\0'), 'Expected an absolute CA file path.').exactOptional(),
+}).refine(value => value.caFile === undefined || new URL(value.origin).protocol === 'https:', 'A CA file requires an HTTPS renderer origin.')
 
 const rasterResult = v.strictObject({
   pages: v.array(v.strictObject({
@@ -37,10 +42,21 @@ type TransportOptions = Pick<NonNullable<Parameters<typeof createSafeFetch>[1]>,
 export function createPdfRendererTransport(raw: v.infer<typeof pdfRendererConfiguration>, options: TransportOptions = {}): PdfRendererTransport {
   const parsed = pdfRendererConfiguration.safeParse(raw)
   if (!parsed.success) throw new WfError('validation.pdf_renderer_configuration', 'Invalid private PDF renderer configuration')
-  const { origin, token } = parsed.data
+  const { origin, token, caFile } = parsed.data
+  let ca: string[] | undefined
+  if (caFile !== undefined) {
+    try {
+      const certificates = readFileSync(caFile, 'utf8').match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/gu)
+      if (!certificates) throw new Error('Missing PEM certificates')
+      ca = certificates.map(certificate => new X509Certificate(certificate).toString())
+    } catch {
+      throw new WfError('validation.pdf_renderer_configuration', 'The configured PDF renderer CA file could not be loaded')
+    }
+  }
   const target = new URL(origin)
   const fetch = createSafeFetch([target.hostname.replace(/^\[|\]$/gu, '')], {
     ...options,
+    ...(ca && !options.connect && { connect: address => createPinnedTransport(address, ca) }),
     maximumBytes: maxRasterOutput,
     addressAllowed: (url, { address, family }) => url.origin === target.origin &&
       isIP(address) === family && privateServiceAddressSchema.safeParse(address).success,

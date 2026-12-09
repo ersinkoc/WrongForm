@@ -83,3 +83,21 @@ test('validates the origin and formats without exposing a remote error body', as
   await expect(transport.render(input)).rejects.toMatchObject({ code: 'plugin.unavailable' })
   await expect(transport.rasterize(new Uint8Array([1]), { pages: [1], dpi: 72 })).rejects.toMatchObject({ code: 'plugin.unavailable' })
 })
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+test('requires HTTPS and readable PEM certificates when the renderer CA is configured', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'wrongform-renderer-ca-'))
+  const caFile = join(directory, 'ca.pem')
+  const secure = { origin: 'https://renderer:3000', token, caFile }
+  try {
+    expect(pdfRendererConfiguration.safeParse({ ...configuration, caFile }).success).toBe(false)
+    expect(pdfRendererConfiguration.safeParse({ ...secure, caFile: 'relative.pem' }).success).toBe(false)
+    expect(() => createPdfRendererTransport(secure)).toThrow('CA file could not be loaded')
+    await writeFile(caFile, 'Garbage')
+    expect(() => createPdfRendererTransport(secure)).toThrow('CA file could not be loaded')
+    await writeFile(caFile, '-----BEGIN CERTIFICATE-----\nYQ==\n-----END CERTIFICATE-----\n')
+    expect(() => createPdfRendererTransport(secure)).toThrow('CA file could not be loaded')
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})

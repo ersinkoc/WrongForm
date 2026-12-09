@@ -36,6 +36,7 @@ const environmentFields = Object.entries({
   ANTIVIRUS_PORT: ['antivirus.port', 'integer'],
   PDF_RENDERER_ORIGIN: ['pdfRenderer.origin', 'string'],
   PDF_RENDERER_TOKEN: ['pdfRenderer.token', 'string'],
+  PDF_RENDERER_CA_FILE: ['pdfRenderer.caFile', 'string'],
   OLLAMA_ORIGIN: ['ollama.origin', 'string'],
   OLLAMA_ADDRESS: ['ollama.address', 'string'],
   OLLAMA_CLOUD_DISABLED: ['ollama.cloudDisabled', 'boolean'],
