@@ -72,6 +72,14 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-9.1.3 | [Private download signer](../../apps/server/src/services/files/signed-url.ts), [installation key check](../../apps/server/src/services/files/signed-url.test.ts) | The signing key is derived from the configured installation key with HKDF and the download purpose. Verification with a different installation key fails. |
 | v5.0.0-9.2.1 | [Private download lifetime tests](../../apps/server/src/services/files/signed-url.test.ts) | An application attachment grant is valid for up to five minutes. Its last valid instant and exact expiry boundary are exercised. |
 | v5.0.0-9.2.2 | [Purpose separation test](../../apps/server/src/services/files/signed-url.test.ts) | Private attachment, privacy archive, document, batch and receipt signatures are isolated by purpose. Tests give each verifier a matching resource, tenant, disposition, expiry and installation key. |
+| v5.0.0-10.1.1 | [OIDC client](../../plugins/auth-oidc/src/protocol.ts), [OIDC HTTP integration](../../packages/postgres/src/oidc-login.integration.test.ts) | The server performs the token exchange and returns verified identity to the session layer. The fixture returns access and refresh tokens. Neither appears in the browser's callback or current-account response. |
+| v5.0.0-10.1.2 | [PostgreSQL login proof](../../packages/postgres/src/oidc-login-states.integration.test.ts), [OIDC HTTP integration](../../packages/postgres/src/oidc-login.integration.test.ts) | Starts produce distinct transaction proofs. The server requires the originating browser cookie and stored provider binding. The test verifies one successful claim under concurrency, after which reuse is refused. |
+| v5.0.0-10.2.1 | [OIDC HTTP integration](../../packages/postgres/src/oidc-login.integration.test.ts), [PostgreSQL login proof](../../packages/postgres/src/oidc-login-states.integration.test.ts) | The authorization request uses PKCE S256. The fixture verifies the code exchange against the original challenge. The callback also requires the stored state and browser proof before the exchange. |
+| v5.0.0-10.2.2 | [OIDC HTTP integration](../../packages/postgres/src/oidc-login.integration.test.ts), [PostgreSQL login proof](../../packages/postgres/src/oidc-login-states.integration.test.ts) | Two independently configured issuers receive distinct callback addresses. Stored state is bound to the selected provider and configuration revision, and cannot be consumed against a different one. This is the distinct callback approach from [RFC 9700 §4.4.2.2](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.4.2.2). |
+| v5.0.0-10.5.1 | [OIDC HTTP integration](../../packages/postgres/src/oidc-login.integration.test.ts) | A correctly signed identity response with a nonce other than the one in the original authorization request produces a sign-in failure without an identity link or session. |
+| v5.0.0-10.5.2 | [OIDC account association](../../packages/postgres/src/oidc-account.integration.test.ts), [OIDC account decision](../adr/0820-oidc-account-association.md) | The provider, client and issuer scope the verified subject. The tests verify stable identity on a repeat sign-in and separate identity links for the same subject from independent providers. |
+| v5.0.0-10.5.3 | [OIDC discovery contract](../../plugins/auth-oidc/src/protocol.ts), [OIDC HTTP integration](../../packages/postgres/src/oidc-login.integration.test.ts) | The relying party requires the reported issuer to match the configured issuer URL. Discovery with a different issuer path on the same origin fails before sending a browser proof. |
+| v5.0.0-10.5.4 | [OIDC HTTP integration](../../packages/postgres/src/oidc-login.integration.test.ts) | A signed identity response for a different client identifier fails sign-in and does not create an account association or session. |
 | v5.0.0-11.3.2 | [Response envelope encryption](../../packages/kernel/src/security/envelope.test.ts), [secret storage](../../packages/kernel/src/security/secrets.test.ts) | The selected at-rest envelopes use AES-GCM for response data, drafts and installation secrets. |
 | v5.0.0-11.3.3 | [Authenticated envelope tests](../../packages/kernel/src/security/envelope.test.ts) | The envelope tests check integrity and enforce associated tenant, record and key-version scope. |
 | v5.0.0-12.1.1 | [Packaged Caddy smoke](../../deploy/caddy/smoke-hsts.sh), [HTTPS deployment decision](../adr/1145-verify-bundled-https-transport.md) | The primary hostname requires TLS 1.2 or 1.3. A client with both versions negotiates 1.3. Handshakes offering only TLS 1.0 or 1.1 receive a protocol version alert. |
@@ -177,7 +185,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**96 mapped, 20 tracked open, 24 not applicable, 113 awaiting assessment**
+**104 mapped, 20 tracked open, 24 not applicable, 105 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Not applicable | Awaiting assessment |
 | --- | --- | --- | --- | --- |
@@ -190,7 +198,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V7 | 7.1.1, 7.1.2, 7.1.3, 7.2.1, 7.2.2, 7.2.3, 7.2.4, 7.3.1, 7.3.2, 7.4.1, 7.4.2, 7.4.3, 7.4.4, 7.5.1, 7.5.2, 7.6.1, 7.6.2 | 7.4.5 | — | — |
 | V8 | 8.1.1, 8.1.2, 8.2.1, 8.2.2, 8.2.3, 8.3.1, 8.4.1 | — | — | — |
 | V9 | 9.1.1, 9.1.2, 9.1.3, 9.2.1, 9.2.2 | — | — | 9.2.3, 9.2.4 |
-| V10 | — | — | 10.3.1, 10.3.2, 10.3.3, 10.3.4, 10.4.1, 10.4.2, 10.4.3, 10.4.4, 10.4.5, 10.4.6, 10.4.7, 10.4.8, 10.4.9, 10.4.10, 10.4.11, 10.5.5, 10.6.1, 10.6.2, 10.7.1, 10.7.2, 10.7.3 | 10.1.1, 10.1.2, 10.2.1, 10.2.2, 10.5.1, 10.5.2, 10.5.3, 10.5.4 |
+| V10 | 10.1.1, 10.1.2, 10.2.1, 10.2.2, 10.5.1, 10.5.2, 10.5.3, 10.5.4 | — | 10.3.1, 10.3.2, 10.3.3, 10.3.4, 10.4.1, 10.4.2, 10.4.3, 10.4.4, 10.4.5, 10.4.6, 10.4.7, 10.4.8, 10.4.9, 10.4.10, 10.4.11, 10.5.5, 10.6.1, 10.6.2, 10.7.1, 10.7.2, 10.7.3 | — |
 | V11 | 11.3.2, 11.3.3 | 11.4.2 | — | 11.1.1, 11.1.2, 11.2.1, 11.2.2, 11.2.3, 11.3.1, 11.4.1, 11.4.3, 11.4.4, 11.5.1, 11.6.1 |
 | V12 | 12.1.1, 12.1.2, 12.2.1, 12.3.2, 12.3.4 | 12.3.1, 12.3.3 | — | 12.1.3, 12.2.2 |
 | V13 | 13.1.1, 13.4.1, 13.4.3, 13.4.4, 13.4.5 | 13.2.4, 13.4.2 | — | 13.2.1, 13.2.2, 13.2.3, 13.2.5, 13.3.1, 13.3.2 |

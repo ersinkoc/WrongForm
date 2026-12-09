@@ -3522,6 +3522,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Altı entegrasyon işi korunur. İki genel PostgreSQL parçası Noto ve Poppler paketlerini Ubuntu arşivinden kurar. Dört Builder parçası bu paket kurulumuna gerek duymadan başlar.
 - Doğrulama: İş akışı `actionlint` denetiminden geçti. Ubuntu 26.04 konteynerinde ilgisiz bir depo ekliyken üç paket kuruldu ve Poppler araçları bulundu. Dördüncü Builder parçasının 22 testi yerelde geçti.
 
+### P7-T16ca — OIDC istemci denetimlerini doğrula
+- [x] Durum
+- Bağımlılık: P7-T01h, P7-T16by
+- Referans: §2.1, §2.9, `07 §4.1`, ADR 0816, ADR 0817, ADR 0820 ve ADR 0823
+- Dosyalar: OIDC HTTP ve PostgreSQL bütünleşme testi, ASVS kanıtı
+- Kabul kriterleri: İki OIDC sağlayıcısı kendi geri çağrı adresini alır. Keşif issuer'ı, nonce veya audience uyuşmadığında giriş reddedilir. Geçerli girişte PKCE doğrulanır ve erişim ile yenileme belirteçleri tarayıcı yanıtlarına girmez.
+- Doğrulama: Altı PostgreSQL testi, gerçek Keycloak ile tarayıcı provası ve genel doğrulamanın kapsam koşusundaki 2.983 test geçti. Sekiz OIDC istemci ölçütü ASVS kanıtlarına bağlandı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
