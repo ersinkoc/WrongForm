@@ -726,7 +726,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           createSubmissionBulkRoute(kernel, options.tenantContent), createSubmissionAssigneesRoute(kernel, options.tenantContent), ...createInboxActionRoutes(kernel, options.tenantContent),
           ...createSavedViewRoutes(kernel, options.tenantContent), ...createFormLinkRoutes(kernel, config.publicUrl,
             platformNotify && { notify: platformNotify, ready: platformNotificationsAvailable }, options.tenantContent),
-          ...createBuilderAiRoutes(kernel, tenantAi), createAskAggregateRoute(kernel, tenantAi, database), ...createFormCommentRoutes(kernel, options.tenantContent), ...createDraftRoutes(kernel, options.tenantContent),
+          ...createBuilderAiRoutes(kernel, tenantAi), createAskAggregateRoute(kernel, tenantAi, database, options.tenantContent), ...createFormCommentRoutes(kernel, options.tenantContent), ...createDraftRoutes(kernel, options.tenantContent),
           ...createBuilderCatalogRoutes(kernel, responseRetentionMaxDays, options.tenantContent),
           ...createFormPublicationRoutes(kernel, responseRetentionMaxDays, options.tenantContent), ...createBlockRoutes(kernel, options.tenantContent), ...createTemplateRoutes(kernel, options.tenantContent)],
       })

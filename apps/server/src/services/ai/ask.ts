@@ -5,13 +5,14 @@ import {
 } from '@wrongform/builder-core/query'
 import type { AggregateQuery, AskAggregateResponse, QueryField } from '@wrongform/builder-core/query'
 import { can, resolveText, WfError } from '@wrongform/kernel'
-import type { AiChatRequest, DatabasePools, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { AiChatRequest, DatabasePools, SqlExecutor, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
-import { readFormData, withFormScope } from '../forms/form-access.js'
+import { readFormData, withFormReadScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
+import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { submissionAggregateCatalog } from '../submissions/aggregate-catalog.js'
 import type { SubmissionAggregateCatalog, SubmissionAggregateScope } from '../submissions/aggregate-catalog.js'
 import { CorrectableAggregateOperands, readSubmissionAggregate } from '../submissions/aggregate-compiler.js'
@@ -120,18 +121,23 @@ async function requestStructured<T>(gateway: Gateway, scope: AiGatewayScope, sta
   throw new WfError('ai.provider_failed', 'The AI provider did not complete the request')
 }
 
-async function authorizedForm(tx: SqlExecutor, scope: FormScope, formId: string, previous?: SubmissionAggregateScope) {
+async function authorizedForm(tx: SqlExecutor, authority: SqlExecutor, scope: FormScope, formId: string,
+  previous?: SubmissionAggregateScope & { readonly placement: string }) {
   if (!can(scope.permissions, 'ai:use')) throw new WfError('auth.forbidden', 'AI permission is required in this organization')
-  const { workspaceId, currentVersionId } = await loadForm(tx, scope, formId, 'submissions:read')
-  if (previous && (previous.workspaceId !== workspaceId || previous.versionId !== currentVersionId)) {
+  const { workspaceId, currentVersionId } = await loadForm(tx, scope, formId, 'submissions:read', false, authority)
+  const [tenant] = await authority.query('SELECT db_target FROM core.tenants WHERE id = $1', [scope.tenantId])
+  const placement = v.string().parse(tenant?.db_target)
+  if (previous && (previous.workspaceId !== workspaceId || previous.versionId !== currentVersionId || previous.placement !== placement)) {
     throw new WfError('conflict.stale', 'The published form has changed. Ask the question again.')
   }
   if (!currentVersionId) throw new WfError('conflict.form_unpublished', 'Publish the form before asking about its responses')
-  return { tenantId: scope.tenantId, workspaceId, formId, versionId: currentVersionId }
+  return { tenantId: scope.tenantId, workspaceId, formId, versionId: currentVersionId, placement }
 }
 
-async function publishedCatalog(tx: SqlExecutor, kernel: AskKernel, form: SubmissionAggregateScope & { versionId: string }, locale: string) {
-  const { schema, fields } = await readSubmissionPublication(tx, kernel, form.tenantId, form.formId, form.versionId)
+async function publishedCatalog(tx: SqlExecutor, authority: SqlExecutor, kernel: AskKernel,
+  form: SubmissionAggregateScope & { versionId: string }, locale: string) {
+  const installations = tx === authority ? undefined : await effectivePluginInstallations(authority, form.tenantId)
+  const { schema, fields } = await readSubmissionPublication(tx, kernel, form.tenantId, form.formId, form.versionId, installations)
   return { catalog: submissionAggregateCatalog(schema, fields, locale), fallback: schema.settings.defaultLocale }
 }
 
@@ -149,8 +155,9 @@ function columns(query: AggregateQuery, catalog: SubmissionAggregateCatalog, loc
   ]
 }
 
-export function createAskAggregateRoute(kernel: AskKernel, gateway: Gateway, database?: Pick<DatabasePools, 'withTenantReplica'>): HttpRoute {
-  const withScope = withFormScope(kernel)
+export function createAskAggregateRoute(kernel: AskKernel, gateway: Gateway, database?: Pick<DatabasePools, 'withTenantReplica'>,
+  content?: Pick<TenantContentReader, 'read'>): HttpRoute {
+  const withScope = withFormReadScope(kernel, content)
   return jsonBodyRoute({
     path: '/api/v1/forms/{id}/ai/ask', method: 'post', operationId: 'askFormAggregate',
     summary: 'Ask about aggregate form responses', authentication: 'required',
@@ -159,9 +166,9 @@ export function createAskAggregateRoute(kernel: AskKernel, gateway: Gateway, dat
     responses: { 200: { description: 'Answer and a protected aggregate table', schema: askAggregateResponseSchema } },
   }, async ({ request, params }, { question }) => {
     const formId = formIdSchema.parse(params.id)
-    const { scope, form, catalog, fallback } = await withScope(async (tx, scope) => {
-      const form = await authorizedForm(tx, scope, formId)
-      return { form, scope, ...await publishedCatalog(tx, kernel, form, scope.locale) }
+    const { scope, form, catalog, fallback } = await withScope(async (tx, scope, authority) => {
+      const form = await authorizedForm(tx, authority, scope, formId)
+      return { form, scope, ...await publishedCatalog(tx, authority, kernel, form, scope.locale) }
     })
     const { locale } = scope
     const calendar = { date: scope.now.toISOString().slice(0, 10), year: scope.now.getUTCFullYear(), timeZone: 'UTC' }
@@ -202,11 +209,11 @@ export function createAskAggregateRoute(kernel: AskKernel, gateway: Gateway, dat
       const { chart, title } = plan
       const query = plan.period ? applyAggregatePeriod(plan.query, plan.period, calendar.year) : plan.query
       if (!query) throw new InvalidAggregatePlan()
-      const table = await withScope(async (tx, current) => {
+      const table = await withScope(async (tx, current, authority) => {
         request.signal.throwIfAborted()
-        const currentForm = await authorizedForm(tx, current, formId, form)
-        const publication = await publishedCatalog(tx, kernel, currentForm, locale)
-        const result = await readFormData(database, tx, current.tenantId,
+        const currentForm = await authorizedForm(tx, authority, current, formId, form)
+        const publication = await publishedCatalog(tx, authority, kernel, currentForm, locale)
+        const result = await readFormData(tx === authority ? database : undefined, tx, current.tenantId,
           sql => readSubmissionAggregate(sql, currentForm, publication.catalog, query))
         return { ...result, columns: columns(query, publication.catalog, locale, publication.fallback) }
       })
@@ -217,15 +224,15 @@ export function createAskAggregateRoute(kernel: AskKernel, gateway: Gateway, dat
         : error instanceof CorrectableAggregateOperands ? 'operands' : undefined
       if (!correction) throw error
       request.signal.throwIfAborted()
-      const publication = await withScope(async (tx, current) => {
-        const currentForm = await authorizedForm(tx, current, formId, form)
-        return publishedCatalog(tx, kernel, currentForm, locale)
+      const publication = await withScope(async (tx, current, authority) => {
+        const currentForm = await authorizedForm(tx, authority, current, formId, form)
+        return publishedCatalog(tx, authority, kernel, currentForm, locale)
       })
       return readPlan(planContext(publication.catalog, publication.fallback), correction)
     })
     const { answer } = await requestStructured(gateway, scope, 'answer', answerSchema,
       { question, locale, table }, request.signal)
-    await withScope(async (tx, current) => authorizedForm(tx, current, formId, form))
+    await withScope(async (tx, current, authority) => authorizedForm(tx, authority, current, formId, form))
     request.signal.throwIfAborted()
     return jsonResponse(askAggregateResponseSchema.parse({ title, chart, answer, ...table }), 200, { 'Cache-Control': 'no-store' })
   })
