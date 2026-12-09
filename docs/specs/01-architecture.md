@@ -118,6 +118,8 @@ Birincil veritabanındaki iş akışı işçisi, başlamadan önce kuruluşun et
 
 Özel hedefin olay tüketicisi eklenti etkinliğini birincildeki kuruluş işleminden kilit altında doğrular. İçerik yazıları ve tüketim kaydı hedefte tamamlanır. Çekirdek denetim eklentisi aynı birincil kuruluş işleminde olay üstverisini tek zincire ekler. Bkz. [ADR 0999](../adr/0999-use-primary-authority-for-dedicated-event-consumers.md).
 
+Atanmış içerik olayından iş akışı başlatılırken yanıt ve sabit yayın hedefte okunur. Etkin çalışma alanı, saat dilimi ve eklenti seçimi birincilden doğrulanır. Bkz. [ADR 1038](../adr/1038-use-primary-authority-for-automatic-workflows.md).
+
 `wrongform plugins list --database-url-file <yol>` PostgreSQL'deki platform eklenti envanterini kimliğe göre sıralı JSON olarak okur. Kayıtlar kurulum durumu, aday özeti ve izin üstverisini içerir. `pnpm db:migrate` migration komutuna aynı seçenekleri geçirir.
 
 `wrongform serve --database-url-file <yol>` çalışma ayarlarını Faz 1 §2.2'deki dosya ve ortam kaynaklarından yükler. `--config-file` açık JSON veya TypeScript dağıtım dosyasını seçer. Açık yol verilmediğinde eklenti dizinindeki `wrongform.config.ts` isteğe bağlıdır. `--mode` doğrulanmış ayardaki modu geçersiz kılar. Eklenti kurulum dizini varsayılan olarak açık ayar dosyasının dizini veya çalışma dizinidir ve `--directory` ile değiştirilebilir. HTTP modları `--admin-directory` ile yönetim derlemesini alır. Ortak tarayıcı dağıtımı sunucu paketinden gelir ve `--browser-directory` ile değiştirilebilir. HTTP varsayılanı `127.0.0.1:3000` olur ve `--host` ile `--port` seçenekleri kabul edilir. Hazır süreç mod ve bağlı HTTP portunu JSON olarak bildirir. Worker için port `null` olur.

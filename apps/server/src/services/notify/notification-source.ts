@@ -11,10 +11,14 @@ const created = v.object({
   versionId: v.string().regex(/^fv_[0-9A-HJKMNP-TV-Z]{26}$/u),
   values: v.record(v.unknown()),
 })
-const source = v.strictObject({
+const organizationFields = {
   tenantStatus: v.enum(['active', 'suspended']),
   brandName: v.string(),
   tenantSettings: v.unknown(),
+}
+const organization = v.strictObject(organizationFields)
+const source = v.strictObject({
+  ...organizationFields,
   formTitle: v.string(),
   workspaceId: v.string(),
   schema: v.unknown(),
@@ -24,7 +28,7 @@ const source = v.strictObject({
   verifiedEmail: v.string().nullable(),
 })
 
-export async function loadSubmissionNotification(db: SqlExecutor, tenantId: string, submissionId: string, input: unknown) {
+export async function loadSubmissionNotification(db: SqlExecutor, tenantId: string, submissionId: string, input: unknown, authority = db) {
   const { formId, versionId, values } = created.parse(input)
   const [stored] = await db.query(`
     SELECT t.status AS "tenantStatus", t.name AS "brandName", t.settings AS "tenantSettings",
@@ -43,12 +47,20 @@ export async function loadSubmissionNotification(db: SqlExecutor, tenantId: stri
   if (!stored) return
   const data = source.safeParse(stored)
   if (!data.success) throw new WfError('db.invalid_submission', 'Invalid form notification source')
-  const { schema, brandName, tenantSettings, ...details } = data.data
+  const { schema, tenantStatus, brandName, tenantSettings, ...details } = data.data
+  const current = authority === db ? { tenantStatus, brandName, tenantSettings } : (await authority.query(`
+    SELECT t.status AS "tenantStatus", t.name AS "brandName", t.settings AS "tenantSettings"
+    FROM core.tenants t JOIN core.workspaces w ON w.tenant_id = t.id
+    WHERE t.id = $1 AND t.status <> 'deleted' AND w.id = $2 AND w.archived_at IS NULL
+    FOR SHARE OF t, w
+  `, [tenantId, details.workspaceId]))[0]
+  if (!current) return
+  const authoritative = organization.parse(current)
   const publication = migrateSchema(schema)
   if (!publication.success) throw new WfError('db.invalid_form_version', 'Invalid submission publication')
-  const { branding } = storedTenantSettings.parse(tenantSettings)
-  const brand = { name: brandName, ...(branding.primary && { primary: branding.primary }) }
-  return { ...details, formId, values, schema: publication.data, brand }
+  const { branding } = storedTenantSettings.parse(authoritative.tenantSettings)
+  const brand = { name: authoritative.brandName, ...(branding.primary && { primary: branding.primary }) }
+  return { ...details, tenantStatus: authoritative.tenantStatus, formId, values, schema: publication.data, brand }
 }
 
 export function notificationAnswers(schema: FormSchema, values: Readonly<Record<string, unknown>>, locale: string) {

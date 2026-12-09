@@ -60,13 +60,13 @@ export function registerTeamNotificationDelivery({ consumers, secretKeys, render
   readonly publicUrl: string
 }) {
   const origin = new URL(publicUrl)
-  const plan = consumers.registerCore('submission.created', 'queue-team-notifications', async (event, { transaction, signal }) => {
+  const plan = consumers.registerCore('submission.created', 'queue-team-notifications', async (event, { transaction, signal, auditTransaction: authority = transaction }) => {
     if (!event.tenantId || event.subject.type !== 'submission') return
-    const stored = await loadSubmissionNotification(transaction, event.tenantId, event.subject.id, event.data)
+    const stored = await loadSubmissionNotification(transaction, event.tenantId, event.subject.id, event.data, authority)
     const settings = stored?.schema.settings.notifications?.team
     if (!stored || !settings?.recipients.length) return
     if (stored.tenantStatus !== 'active') throw new WfError('tenant.suspended', 'The tenant is suspended')
-    const recipients = await teamRecipients(transaction, event.tenantId, settings.recipients, stored.schema.settings.defaultLocale)
+    const recipients = await teamRecipients(authority, event.tenantId, settings.recipients, stored.schema.settings.defaultLocale)
     for (const target of recipients) {
       signal.throwIfAborted()
       const deliveryId = newId('ntf')
@@ -75,7 +75,7 @@ export function registerTeamNotificationDelivery({ consumers, secretKeys, render
     }
   })
 
-  const deliver = consumers.registerCore(requested, 'send-team-notification', async (event, { transaction, signal }) => {
+  const deliver = consumers.registerCore(requested, 'send-team-notification', async (event, { transaction, signal, auditTransaction: authority = transaction }) => {
     const { tenantId, subject, causationId } = event
     if (!tenantId || subject.type !== 'submission' || !causationId) return
     const { deliveryId, ciphertext, keyVersion } = request.parse(event.data)
@@ -83,7 +83,7 @@ export function registerTeamNotificationDelivery({ consumers, secretKeys, render
       SELECT payload->'data' AS input FROM core.outbox
       WHERE tenant_id = $1 AND id = $2 AND type = 'submission.created' AND payload->'subject'->>'id' = $3
     `, [tenantId, causationId, subject.id])
-    const stored = parent && await loadSubmissionNotification(transaction, tenantId, subject.id, parent.input)
+    const stored = parent && await loadSubmissionNotification(transaction, tenantId, subject.id, parent.input, authority)
     const settings = stored?.schema.settings.notifications?.team
     async function record(outcome: 'sent' | 'skipped') {
       await transaction.emit(completed, { deliveryId, outcome }, { subject })
@@ -93,10 +93,10 @@ export function registerTeamNotificationDelivery({ consumers, secretKeys, render
     const raw = secretKeys.decrypt(addressFor(tenantId, subject.id, deliveryId), Buffer.from(ciphertext, 'base64url'), keyVersion)
     const target = recipient.parse(JSON.parse(raw))
     if (target.userId) {
-      const current = await activeMemberEmail(transaction, tenantId, target.userId, stored.workspaceId)
+      const current = await activeMemberEmail(authority, tenantId, target.userId, stored.workspaceId)
       if (current?.toLowerCase() !== target.email.toLowerCase()) { await record('skipped'); return }
     }
-    const base = await resolveInstallationPublicUrl(transaction, origin)
+    const base = await resolveInstallationPublicUrl(authority, origin)
     const inboxUrl = new URL(`/admin/forms/${encodeURIComponent(stored.formId)}/submissions`, base).href
     const { locale } = target
     const answers = target.userId && settings.includeAnswers ? notificationAnswers(stored.schema, stored.values, locale) : []
@@ -104,7 +104,7 @@ export function registerTeamNotificationDelivery({ consumers, secretKeys, render
       template: 'form-team', formTitle: stored.formTitle, number: stored.number, locale, inboxUrl, brand: stored.brand, answers,
     })
     signal.throwIfAborted()
-    await send({ transaction, tenantId, signal }, { template: 'form-team', locale, to: target.email, data: {}, content })
+    await send({ transaction: authority, tenantId, signal }, { template: 'form-team', locale, to: target.email, data: {}, content })
     await record('sent')
   })
 

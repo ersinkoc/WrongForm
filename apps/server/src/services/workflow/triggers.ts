@@ -58,11 +58,16 @@ export async function startWorkflowRun(tx: OutboxTransaction, tenantId: string, 
 
 export function registerWorkflowCoreTriggers(consumers: EventConsumers, registries: WrongformKernel['registries']): void {
   for (const [pattern, name] of [['submission.created', 'workflow-created'], ['submission.status_changed', 'workflow-status']] as const) {
-    consumers.registerCore(pattern, name, async (event, { transaction, signal }) => {
+    consumers.registerCore(pattern, name, async (event, { transaction, signal, auditTransaction: authority = transaction }) => {
       if (!event.tenantId || event.subject.type !== 'submission') return
       const { tenantId, occurredAt } = event
-      const response = await readWorkflowResponse(transaction, tenantId, event.subject.id)
+      const response = await readWorkflowResponse(transaction, tenantId, event.subject.id, false, authority)
       if (!response) return
+      if (authority !== transaction) {
+        const [workspace] = await authority.query(`SELECT id FROM core.workspaces
+          WHERE tenant_id = $1 AND id = $2 AND archived_at IS NULL FOR SHARE`, [tenantId, response.workspaceId])
+        if (!workspace) return
+      }
       const publications = await transaction.query(`
         WITH RECURSIVE parents AS (
           SELECT id, NULL::text AS workflow_id, payload ->> 'causationId' AS cause
@@ -91,7 +96,7 @@ export function registerWorkflowCoreTriggers(consumers: EventConsumers, registri
         signal.throwIfAborted()
         const publication = publicationRow.parse(raw)
         if (canRunWorkflow(publication.definition) && matchesCoreWorkflowTrigger(publication.definition.trigger, event)) {
-          await startWorkflowRun(transaction, tenantId, response, publication, event.id, occurredAt, registries)
+          await startWorkflowRun(transaction, tenantId, response, publication, event.id, occurredAt, registries, authority)
         }
       }
     })

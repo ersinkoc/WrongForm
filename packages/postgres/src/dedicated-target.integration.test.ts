@@ -11,13 +11,13 @@ import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, cre
 import { createAdminDraftScriptPreview, createAdminSubmissionScriptEdit, createBuilderCatalogRoutes, loadAdminSpa } from '@wrongform/server'
 import { createFormLinkRoutes } from '@wrongform/server'
 import { createWorkflowCatalogueRoute, createWorkflowDefinitionRoutes, createWorkflowDelegationRoutes, createWorkflowMemberRoute, createWorkflowSimulationRoute, createWorkflowTaskListRoute } from '@wrongform/server'
-import { createWorkflowBatchApprovalRoute, createWorkflowTaskDecisionRoute, createResponseWorkflowRoutes, createSubmissionNotificationsRoute, createWorkflowTrackingRoute, createWorkflowRuntime } from '@wrongform/server'
+import { createWorkflowBatchApprovalRoute, createWorkflowTaskDecisionRoute, createResponseWorkflowRoutes, createSubmissionNotificationsRoute, createWorkflowTrackingRoute, createWorkflowRuntime, registerWorkflowCoreTriggers } from '@wrongform/server'
 import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
-import { choicePropsSchema, copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, createIdentitySessions, EventCatalog, Outbox, createRateLimiter, createTenantContentReader, createWrongformKernel, emptySchema, inspectTenantDatabaseTarget, newId, ResponseKeyRing, runCoreMigrations, runMigrations, SecretKeyRing, TenantResponseKeyStore } from '@wrongform/kernel'
+import { choicePropsSchema, copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, createIdentitySessions, EventCatalog, EventConsumers, EventProcessor, Outbox, createRateLimiter, createTenantContentReader, createWrongformKernel, emptySchema, inspectTenantDatabaseTarget, newId, ResponseKeyRing, runCoreMigrations, runMigrations, SecretKeyRing, TenantResponseKeyStore } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
 import { createDraftRoutes, createFileAccessRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createLocalStorage, createProtectedFileContent, createProtectedResponseValues, createRespondentDataSourceRoute, createRespondentDatasetRoute, createRespondentDraftRoute, createRespondentMediaRoute, createRespondentReadRoute, createRespondentRemoteValidatorRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentSubmitRoute, createRespondentUploadRoutes, createRespondentVerificationRoutes, createRuntimeLinkRoutes, createRuntimeResumeRoutes, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionListRoute, createUploadStagingCleanup, loadRuntimeSpa, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
@@ -1320,6 +1320,41 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(await target.query(`SELECT payload #>> '{data,userId}' AS recipient FROM core.outbox
       WHERE tenant_id = $1 AND payload #>> '{subject,id}' = $2 AND type = 'workflow.task.reassigned'`, [tenant, openTask]))
       .toEqual([{ recipient: teammate }])
+
+    const automatedWorkflow = newId('wfl')
+    const automaticAt = new Date('2026-12-08T12:30:00Z')
+    const automaticDefinition = { ...originalWorkflow, trigger: { kind: 'submission.created' }, condition: '$today == "2026-12-09"' }
+    await target.query("INSERT INTO core.workflows (id,tenant_id,form_id,name,draft) VALUES ($1,$2,$3,'Automatic review',$4::jsonb)",
+      [automatedWorkflow, tenant, submissionForm, automaticDefinition])
+    await target.query(`INSERT INTO core.workflow_versions (tenant_id,workflow_id,version,definition,published_by,published_at)
+      VALUES ($1,$2,1,$3::jsonb,$4,'2026-12-08T12:00:00Z')`, [tenant, automatedWorkflow, automaticDefinition, actor])
+    await target.query("UPDATE core.workflows SET status = 'published', current_version = 1 WHERE tenant_id = $1 AND id = $2", [tenant, automatedWorkflow])
+    const automaticOutbox = kernel.events.outbox ?? expect.unreachable('Expected the workflow outbox')
+    const automaticConsumers = new EventConsumers()
+    registerWorkflowCoreTriggers(automaticConsumers, kernel.registries)
+    const automaticProcessor = new EventProcessor(automaticOutbox, automaticConsumers, undefined, primary)
+    const triggerAutomatic = () => primary.withTenant(tenant, authority => reader.write(tenant, authority, async tx => {
+      const event = await automaticOutbox.bind(tx, { tenantId: tenant, actor: { kind: 'system' }, requestId: 'automatic-assignment', now: automaticAt })
+        .emit('submission.created', { formId: submissionForm, versionId: submissionVersion, number: 1, values: {}, meta: {} },
+          { subject: { type: 'submission', id: receipt.submissionId } })
+      const signal = AbortSignal.timeout(10_000)
+      expect(await automaticProcessor.consumeWithin('core.workflow-created', event, tx, signal)).toBe('consumed')
+      expect(await automaticProcessor.consumeWithin('core.workflow-created', event, tx, signal)).toBe('duplicate')
+      return event.id
+    }))
+    const [restorePrimaryAutoZone, restoreAssignedAutoZone] = await Promise.all([setZone(source, 'Pacific/Kiritimati'), setZone(target, 'Etc/GMT+12')])
+    try {
+      const eventId = await triggerAutomatic()
+      const automaticRuns = (storage: DatabasePool) => storage.query(`SELECT trigger_key AS event FROM core.workflow_runs
+        WHERE tenant_id = $1 AND workflow_id = $2`, [tenant, automatedWorkflow])
+      expect(await automaticRuns(target)).toEqual([{ event: eventId }])
+      expect(await automaticRuns(source)).toEqual([])
+      await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+      try { await triggerAutomatic() } finally {
+        await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+      }
+      expect(await automaticRuns(target)).toEqual([{ event: eventId }])
+    } finally { await Promise.all([restorePrimaryAutoZone(), restoreAssignedAutoZone()]) }
 
     const [optionVersion, dataset, choice, providerField] = [newId('fv'), newId('ds'), newId('nd'), newId('nd')]
     const optionsSchema = {

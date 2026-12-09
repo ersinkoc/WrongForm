@@ -2234,6 +2234,22 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış hedefin açık görevi, birincilde etkin ve yanıta yetkili üyeye devredilir. Görev ve olay tek hedef işleminde yazılır. İlk görev sahibi erişimini kaybeder. Başka kuruluş ve arşivli çalışma alanı reddedilir, aynı hedef ikinci olay üretmez.
 - İki ayrı PostgreSQL veritabanında uygun alıcı, devir, yetki kaybı ve tek olay doğrulandı. Birleşik üç PostgreSQL sınaması, ortak kullanımda üç sınama ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13bn — Otomatik akış koşullarında birincil kuruluş ayarlarını kullan
+- [x] Durum
+- Bağımlılık: P6-T03e, P7-T13ab, P7-T13ba, P7-T13bj
+- Referans: §2.7, `01 §3`, ADR 0999 ve ADR 1038
+- Dosyalar: iş akışı tetikleyicisi ve PostgreSQL sınaması
+- Kabul kriterleri: Atanmış hedefin olayı, hedefteki sabit yayından ve yanıttan bir çalışma başlatır. Saat dilimi ve etkin eklentiler birincilden gelir. Birincilde arşivlenen çalışma alanında otomatik çalıştırma oluşmaz. Aynı olay yalnız tek çalıştırma oluşturur.
+- İki ayrı PostgreSQL veritabanında birincil saat dilimi, arşiv denetimi ve tek çalıştırma doğrulandı. Birleşik üç fiziksel hedef sınaması, üç e-posta sınaması ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
+### P7-T13bo — Atanmış hedefin ekip e-postasını birincil yetkiyle gönder
+- [x] Durum
+- Bağımlılık: P3-T11b2, P7-T13ab, P7-T13bh
+- Referans: §2.7, `07 §4.6`, ADR 0387 ve ADR 1039
+- Dosyalar: ekip teslim planı, bildirim kaynağı ve PostgreSQL sınaması
+- Kabul kriterleri: Atanmış yayının ekip alıcıları birincil üyelikten seçilir. Teslim anında üyelik ve yanıt izni yeniden doğrulanır. Geçerli marka rengi, kuruluş adı, kurulum adresi ve SMTP ayarı birincilden gelir. Olaylar atanmış hedefe yazılır. Arşivli çalışma alanı yeni teslim üretmez.
+- İki gerçek PostgreSQL veritabanında geçerli ekip adresi, üyeliği kaldırılan kişinin atlanması ve birincil marka doğrulandı. Birleşik üç fiziksel hedef sınaması, üç e-posta sınaması ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12
