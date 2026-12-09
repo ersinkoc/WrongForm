@@ -8,7 +8,7 @@ import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { canonicalJsonHash } from '../canonical-json.js'
-import { fileLinkSchema, privateFileHeaders } from '../files/private-file-links.js'
+import { fileLinkSchema, privateFileHeaders, signedFileParameters } from '../files/private-file-links.js'
 import { privateFileResponse, unavailableFile } from '../files/private-file-response.js'
 import { createSignedFileUrls } from '../files/signed-url.js'
 import { respondentFileIdSchema } from '../files/tus-protocol.js'
@@ -159,8 +159,7 @@ export function createResponseExportRoutes({ kernel, storage, masterKey, publicU
     },
   }, {
     path: `${jobPath}/download`, method: 'get', operationId: 'downloadResponseExport', summary: 'Download the requester’s private export file',
-    authentication: 'required', parameters: [exportParameter,
-      { in: 'query', name: 'exp', required: false, schema: v.string() }, { in: 'query', name: 'sig', required: false, schema: v.string() }],
+    authentication: 'required', parameters: [exportParameter, ...signedFileParameters(false)],
     responses: { 200: { description: 'Export file bytes', contentType: 'application/octet-stream' },
       206: { description: 'A byte range of the export file', contentType: 'application/octet-stream' } },
     async handler({ request, params }) {

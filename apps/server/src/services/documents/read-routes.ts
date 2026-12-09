@@ -8,7 +8,7 @@ import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { verifyAttachment } from '../exports/attachments.js'
-import { fileLinkSchema, privateFileHeaders } from '../files/private-file-links.js'
+import { fileLinkSchema, privateFileHeaders, signedFileParameters } from '../files/private-file-links.js'
 import { privateFileResponse, unavailableFile } from '../files/private-file-response.js'
 import { createSignedFileUrls } from '../files/signed-url.js'
 import { respondentFileIdSchema } from '../files/tus-protocol.js'
@@ -188,8 +188,7 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
     },
   }, {
     path: `${documentPath}/download`, method: 'get', operationId: 'downloadDocument', summary: 'Download the private PDF',
-    authentication: 'required', parameters: [documentParameter,
-      { in: 'query', name: 'exp', required: false, schema: v.string() }, { in: 'query', name: 'sig', required: false, schema: v.string() }],
+    authentication: 'required', parameters: [documentParameter, ...signedFileParameters(false)],
     responses: { 200: { description: 'PDF bytes', contentType: 'application/pdf' }, 206: { description: 'PDF byte range', contentType: 'application/pdf' } },
     async handler({ params, request }) {
       const { searchParams } = new URL(request.url)

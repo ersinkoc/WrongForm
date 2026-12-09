@@ -155,8 +155,8 @@ export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRou
   }), {
     path: '/api/v1/ai/connection', method: 'post', operationId: 'testAiConnection', summary: 'Test the active model connection',
     authentication: 'required', parameters: [
-      { in: 'query', name: 'feature', required: false, schema: aiFeatureSchema },
-      { in: 'query', name: 'target', required: false, schema: v.literal('fallback') },
+      { in: 'query', name: 'feature', required: false, schema: aiFeatureSchema, repetition: 'handler' },
+      { in: 'query', name: 'target', required: false, schema: v.literal('fallback'), repetition: 'handler' },
     ], responses: {
       200: { description: 'Available provider models', schema: aiConnectionSchema },
       502: { description: 'Provider connection failed' },

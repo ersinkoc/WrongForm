@@ -29,7 +29,8 @@ export type HttpParameter = {
   readonly schema: JsonSchemaSource
 } & (
   | { readonly in: 'path'; readonly required: true }
-  | { readonly in: 'query' | 'header'; readonly required: boolean }
+  | { readonly in: 'query'; readonly required: boolean; readonly repetition?: 'handler' }
+  | { readonly in: 'header'; readonly required: boolean }
 )
 
 export interface HttpResponseContract {

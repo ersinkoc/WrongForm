@@ -3,7 +3,7 @@ import { privacyExportLinkSchema, privacyRequestIdSchema } from '@wrongform/buil
 import type { TenantContentReader } from '@wrongform/kernel'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
-import { fileLinkSchema, privateFileHeaders } from '../files/private-file-links.js'
+import { fileLinkSchema, privateFileHeaders, signedFileParameters } from '../files/private-file-links.js'
 import { privateFileResponse, unavailableFile } from '../files/private-file-response.js'
 import { createSignedFileUrls } from '../files/signed-url.js'
 import { respondentFileIdSchema } from '../files/tus-protocol.js'
@@ -67,9 +67,7 @@ export function createPrivacyDownloadRoutes({ kernel, storage, masterKey, public
     },
   }, {
     path: `${path}/download`, method: 'get', operationId: 'downloadPrivacyExport', authentication: 'required',
-    summary: 'Stream the organization’s private personal data archive', parameters: [idParameter,
-      { in: 'query', name: 'exp', required: true, schema: v.string() },
-      { in: 'query', name: 'sig', required: true, schema: v.string() }],
+    summary: 'Stream the organization’s private personal data archive', parameters: [idParameter, ...signedFileParameters(true)],
     responses: { 200: { description: 'ZIP archive', contentType: 'application/octet-stream' },
       206: { description: 'ZIP archive byte range', contentType: 'application/octet-stream' },
       404: { description: 'Privacy archive unavailable' }, 416: { description: 'Byte range unavailable' } },

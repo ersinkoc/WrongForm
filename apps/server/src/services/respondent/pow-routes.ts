@@ -25,8 +25,8 @@ export function createRespondentProofRoute({ database, requests, proof, content 
     path: '/api/public/v1/pow/challenge', method: 'get', operationId: 'getRespondentProofChallenge',
     summary: 'Get a single-use proof challenge for a protected form', parameters: [
       expectedRespondentVersion,
-      { in: 'query', name: 'tenantSlug', required: false, schema: tenantSlugSchema },
-      { in: 'query', name: 'slug', required: false, schema: formSlugSchema },
+      { in: 'query', name: 'tenantSlug', required: false, schema: tenantSlugSchema, repetition: 'handler' },
+      { in: 'query', name: 'slug', required: false, schema: formSlugSchema, repetition: 'handler' },
     ],
     rateLimit: ({ clientIp }) => ({ namespace: 'respondent-proof-ip', subject: clientIp ?? 'unavailable', limit: 30, windowMs }),
     responses: { 200: { description: 'Proof challenge', schema: respondentProofChallengeSchema } },

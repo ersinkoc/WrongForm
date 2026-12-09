@@ -131,6 +131,7 @@ The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/
 | v5.0.0-15.2.1 | Open for older supported builds and components outside the npm production lockfile. The default-branch audit reports current package advisories. Evidence of adherence to remediation deadlines across supported builds requires release inventories and maintenance records. [Dependency maintenance policy](dependency-maintenance.md) |
 | v5.0.0-15.3.2 | The shared plugin and application HTTP transport refuses redirects by default. Explicit following rechecks each destination. Bundled callers of the shared transport and the optional Azure Blob driver refuse redirects. The S3 driver refuses region and HTTP redirects. Tests also cover AWS HTTP container credentials and IMDSv2 with v1 fallback disabled. Other AWS credential paths and independent clients still need separate evidence. [Transport tests](../../packages/kernel/src/security/safe-fetch.test.ts) · [Azure HTTP tests](../../plugins/storage-azure/src/server.test.ts) · [S3 and credential HTTP tests](../../plugins/storage-s3/src/server.test.ts) · [Network connection inventory](../operations/network-connections.md) |
 | v5.0.0-15.3.4 | With an explicit Caddy peer address, the packaged smoke shows distinct clients receive separate rate-limit budgets. The default empty list uses the TCP peer. Other proxy deployments and diagnostic log use need separate evidence. [Packaged Caddy smoke](../../deploy/caddy/smoke-hsts.sh) · [Configuration guide](../../apps/docs/content/deploy/custom-domains.md#preserve-client-addresses-for-rate-limits) |
+| v5.0.0-15.3.7 | Declared scalar query parameters reject duplicates before dispatch. The HTTP test checks that query and header names remain separate. The signed export test checks that duplicate signatures still produce the private-file refusal. Other request sources and routes without declared query parameters need separate assessment. [HTTP router tests](../../apps/server/src/http/app.test.ts) · [Signed export route test](../../packages/postgres/src/export-api.integration.test.ts) |
 | v5.0.0-16.4.3 | Open. The installation owner selected local audit verification and JSONL export. The packaged deployment has no automatic audit delivery to a separate analysis system. [ADR 0801](../adr/0801-audit-siem-destination.md) |
 
 ## Level 2 checklist
@@ -141,7 +142,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**95 mapped, 16 tracked open, 142 awaiting assessment**
+**95 mapped, 17 tracked open, 141 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Awaiting assessment |
 | --- | --- | --- | --- |
@@ -159,7 +160,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V12 | 12.1.1, 12.1.2, 12.2.1, 12.3.2, 12.3.4 | 12.3.1, 12.3.3 | 12.1.3, 12.2.2 |
 | V13 | 13.1.1, 13.4.1, 13.4.3, 13.4.4, 13.4.5 | 13.2.4, 13.4.2 | 13.2.1, 13.2.2, 13.2.3, 13.2.5, 13.3.1, 13.3.2 |
 | V14 | 14.3.2 | 14.3.1 | 14.1.1, 14.1.2, 14.2.1, 14.2.2, 14.2.3, 14.2.4, 14.3.3 |
-| V15 | 15.1.1, 15.1.2, 15.2.3 | 15.2.1, 15.3.2, 15.3.4 | 15.1.3, 15.2.2, 15.3.1, 15.3.3, 15.3.5, 15.3.6, 15.3.7 |
+| V15 | 15.1.1, 15.1.2, 15.2.3 | 15.2.1, 15.3.2, 15.3.4, 15.3.7 | 15.1.3, 15.2.2, 15.3.1, 15.3.3, 15.3.5, 15.3.6 |
 | V16 | 16.1.1, 16.2.1, 16.2.3, 16.2.4, 16.2.5, 16.3.1, 16.3.2, 16.3.4, 16.4.1, 16.4.2, 16.5.1, 16.5.3 | 16.4.3 | 16.2.2, 16.3.3, 16.5.2 |
 | V17 | — | — | 17.1.1, 17.2.1, 17.2.2, 17.2.3, 17.2.4, 17.3.1, 17.3.2 |
 

@@ -5,7 +5,7 @@ import type { SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongfo
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { canonicalJsonHash } from '../canonical-json.js'
-import { privateFileHeaders } from '../files/private-file-links.js'
+import { privateFileHeaders, signedFileParameters } from '../files/private-file-links.js'
 import { privateFileResponse, unavailableFile } from '../files/private-file-response.js'
 import { createSignedFileUrls } from '../files/signed-url.js'
 import { uploadStorageFor } from '../files/upload-records.js'
@@ -95,8 +95,7 @@ export function createDocumentBatchRoutes({ kernel, storage, masterKey, publicUr
     },
   }, {
     path: `${batchPath}/download`, method: 'get', operationId: 'downloadDocumentBatch', summary: 'Download the private document batch',
-    authentication: 'required', parameters: [batchParameter,
-      { in: 'query', name: 'exp', required: false, schema: v.string() }, { in: 'query', name: 'sig', required: false, schema: v.string() }],
+    authentication: 'required', parameters: [batchParameter, ...signedFileParameters(false)],
     responses: { 200: { description: 'PDF or ZIP bytes', contentType: 'application/octet-stream' }, 206: { description: 'PDF or ZIP byte range', contentType: 'application/octet-stream' } },
     async handler({ params, request }) {
       const { searchParams } = new URL(request.url)

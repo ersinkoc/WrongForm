@@ -39,7 +39,16 @@ function problemResponse(error: unknown, requestId: string): Response {
 function readParameter(request: Request, url: URL, params: Record<string, string>, parameter: HttpParameter) {
   switch (parameter.in) {
     case 'path': return params[parameter.name]
-    case 'query': return url.searchParams.get(parameter.name) ?? undefined
+    case 'query': {
+      const [value, repeated] = url.searchParams.getAll(parameter.name)
+      if (repeated !== undefined && parameter.repetition !== 'handler') {
+        const message = 'Send the query parameter only once'
+        throw new WfError('validation.failed', message, {
+          issues: [{ path: [parameter.name], code: 'duplicate_parameter', message }],
+        })
+      }
+      return value
+    }
     case 'header': return request.headers.get(parameter.name) ?? undefined
   }
 }

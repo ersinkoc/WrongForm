@@ -1,6 +1,7 @@
 import { v } from '@oxog/vld'
 import { resolveInstallationPublicUrl, type SqlExecutor } from '@wrongform/kernel'
 import { jsonResponse } from '../../http/json.js'
+import type { HttpParameter } from '../../http/route.js'
 import { fileDisposition, unavailableFile } from './private-file-response.js'
 import { createSignedFileUrls, fileUrlSeconds, type FileUrlGrant } from './signed-url.js'
 import { uploadStorageFor, type UploadStorageSelection } from './upload-records.js'
@@ -8,6 +9,11 @@ import { uploadStorageFor, type UploadStorageSelection } from './upload-records.
 export const fileLinkResponses = { 200: { description: 'Short-lived file link', schema: v.strictObject({ url: v.string(), expiresAt: v.string() }) } }
 export const fileLinkSchema = v.strictObject({ adapter: v.string(), storageKey: v.string(), name: v.string(), mime: v.string() })
 export const privateFileHeaders = { 'Cache-Control': 'private, no-store' }
+
+// Download handlers use the usual private-file response for repeated signatures or expiry values.
+export function signedFileParameters(required: boolean): readonly HttpParameter[] {
+  return ['exp', 'sig'].map(name => ({ in: 'query', name, required, schema: v.string(), repetition: 'handler' }))
+}
 
 export function createPrivateFileLinks(storage: UploadStorageSelection, masterKey: Uint8Array, publicUrl: string) {
   const signer = createSignedFileUrls(masterKey, publicUrl)

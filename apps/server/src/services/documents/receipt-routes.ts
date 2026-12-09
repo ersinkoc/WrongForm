@@ -4,7 +4,7 @@ import type { DatabasePools, SqlExecutor, TenantContentReader, WrongformKernel }
 import { respondentSessionIdSchema } from '../../api/schemas/respondent.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
-import { fileLinkSchema, privateFileHeaders } from '../files/private-file-links.js'
+import { fileLinkSchema, privateFileHeaders, signedFileParameters } from '../files/private-file-links.js'
 import { privateFileResponse, unavailableFile } from '../files/private-file-response.js'
 import { createSignedFileUrls } from '../files/signed-url.js'
 import { respondentFileIdSchema } from '../files/tus-protocol.js'
@@ -94,8 +94,7 @@ export function createRespondentReceiptDocumentRoutes({ database, requests, stor
     },
   }, {
     path: `${documentPath}/download`, method: 'get', operationId: 'downloadRespondentReceiptDocument', summary: 'Download the current session’s signed PDF',
-    parameters: [...parameters, { in: 'query', name: 'exp', required: true, schema: v.string() },
-      { in: 'query', name: 'sig', required: true, schema: v.string() }], rateLimit,
+    parameters: [...parameters, ...signedFileParameters(true)], rateLimit,
     responses: { 200: { description: 'Receipt PDF bytes', contentType: 'application/pdf' }, 206: { description: 'Receipt PDF range', contentType: 'application/pdf' } },
     async handler(event) {
       const { request } = event

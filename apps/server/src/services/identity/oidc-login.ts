@@ -170,7 +170,7 @@ export function createOidcLoginRoutes({ publicUrl, database, kernel, secretKeys,
     },
   }, {
     method: 'get', path: `${base}/{id}/callback`, operationId: 'finishOidcSignIn', summary: 'Finish organization sign-in',
-    rateLimit: ipLimit('oidc-callback-ip'), parameters: [idParameter, { in: 'query', name: 'state', required: true, schema: v.string() },
+    rateLimit: ipLimit('oidc-callback-ip'), parameters: [idParameter, { in: 'query', name: 'state', required: true, schema: v.string(), repetition: 'handler' },
       { in: 'query', name: 'code', required: false, schema: v.string() }],
     responses: { 303: { description: 'Redirect to management or second factor verification' }, 401: { description: 'Invalid sign-in proof' } },
     async handler(event) {

@@ -153,6 +153,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - İmzalı CSV dışa aktarma indirmelerinde içerik türü UTF-8 kodlamasını bildirir. Eski kayıtlar için indirme katmanı eksik charset bilgisini tamamlar. [ADR 1165](../../adr/1165-declare-utf8-csv-exports.md)
 - Tarayıcı belgeleri, JavaScript ve CSS ile SAML SP metadata yanıtı UTF-8 kodlamasını içerik türünde bildirir. [ADR 1167](../../adr/1167-verify-http-utf8-media-types.md)
 - Caddy Compose katmanı mevcut güvenilen vekil ayarını uygulama container'ına geçirir. Kurulum yöneticisi Caddy'nin sabit adresini seçtiğinde IP tabanlı hız sınırı istemci adresine göre uygulanır. [ADR 1168](../../adr/1168-document-and-verify-caddy-client-ip.md)
+- HTTP bağdaştırıcısı bildirilmiş tek değerli sorgu parametresinin tekrarını reddeder. İmzalı indirme ve özel protokol uçları kendi hata sözleşmelerini uygular. [ADR 1169](../../adr/1169-reject-repeated-scalar-query-parameters.md)
 
 ## 3. Görevler
 
@@ -3480,6 +3481,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: Caddy Compose katmanı, paket provası, özel alan adı kılavuzu ve ASVS kanıtı
 - Kabul kriterleri: Varsayılan boş vekil listesinde istemci bütçeleri TCP eşinin adresini kullanır. Yönetici Caddy adresini seçerse iki gerçek bağlantı kaynağı ayrı hız sınırı bütçeleri alır ve istemcinin gönderdiği yönlendirme başlığı bütçeyi değiştirmez. Prova HTTP ve HTTPS upstream ile çalışır.
 - Doğrulama: Her iki Compose provası boş ve açıkça yapılandırılmış vekil listesinde beklenen hız sınırı davranışını gösterdi. Kılavuzdaki Compose önizlemesi, dokümantasyon derlemesi ve genel doğrulamanın kapsam koşusundaki 2.979 test geçti.
+
+### P7-T16bv — Tek değerli sorgu parametrelerinin tekrarını reddet
+- [x] Durum
+- Bağımlılık: P7-T16b, P7-T16br
+- Referans: §2.9, `07 §2` ve ADR 1169
+- Dosyalar: HTTP bağdaştırıcısı, uç tanımları, imzalı indirme bütünleşme testi ve ASVS kanıtı
+- Kabul kriterleri: Bildirilmiş tek değerli sorgu parametresi yinelenirse uç işleyicisi çağrılmaz ve 422 yalnız parametre adını belirtir. Sorgu ve başlık ayrı okunur. İmzalı indirme ile kendi tekrar denetimini yapan protokol uçları mevcut hata sözleşmelerini uygular.
+- Doğrulama: 23 HTTP testi, 18 PostgreSQL testi ve genel doğrulamanın kapsam koşusundaki 2.980 test geçti. Yinelenen sorgu 422 aldı ve imzalı indirme yinelenen imzaya 404 döndürdü.
 
 ## 4. Çıkış kapısı
 

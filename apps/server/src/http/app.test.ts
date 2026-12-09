@@ -195,6 +195,27 @@ describe('system HTTP application', () => {
     expect(problem.issues?.map(issue => issue.path)).toEqual([['id']])
   })
 
+  it('rejects repeated scalar query parameters before dispatch', async () => {
+    const handler = vi.fn(({ request }: { request: Request }) => jsonResponse({ label: new URL(request.url).searchParams.get('label') }))
+    const app = createHttpApp({ version: '0.4.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true }, routes: [{
+      method: 'get', path: '/api/v1/labels', operationId: 'findLabels', summary: 'Read a label',
+      parameters: [{ in: 'query', name: 'label', required: false, schema: v.string().min(1) }],
+      responses: { 200: { description: 'Label selection' } }, handler,
+    }] })
+    const valid = await app.fetch(makeRequest('/api/v1/labels?label=example', { headers: { label: 'header-value' } }))
+    expect(await valid.json()).toEqual({ label: 'example' })
+
+    const duplicate = await app.fetch(makeRequest('/api/v1/labels?label=first-value&%6cabel=second-value'))
+    expect(duplicate.status).toBe(422)
+    const body = await duplicate.text()
+    expect(problemDetailsSchema.parse(JSON.parse(body))).toMatchObject({
+      code: 'validation.failed', issues: [{ path: ['label'], code: 'duplicate_parameter' }],
+    })
+    expect(body).not.toContain('first-value')
+    expect(body).not.toContain('second-value')
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
   it.each([
     ['/api/v1/fixtures/item-1', 'POST', '{', 'application/json', 400, 'http.invalid_json'],
     ['/api/v1/fixtures/item-1', 'POST', '{}', 'text/plain', 415, 'http.unsupported_media_type'],
