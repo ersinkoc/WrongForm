@@ -2018,6 +2018,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Boş form ve kopya hedefte açılır ve tekrar makbuzu aynı kimliği döndürür. Kurulum şablonu birincilden ve kuruluş şablonu hedeften okunur. Kaynak form ve başka tenant verileri korunur. Üyelik, çalışma alanı ve etkin eklentiler birincilden denetlenir.
 - İki veritabanlı HTTP provasında boş form, kurulum şablonu, hedef kuruluş şablonu ve kaynak taslak kopyası hedefte açıldı. Eşzamanlı boş form istekleri bir kimlik döndürdü. Dört kayıt ve dört olay hedefte yazıldı. Üç ortak PostgreSQL sınaması ve `pnpm verify --maxWorkers=2` ile 2.896 test geçti.
 
+### P7-T13am — Gelen kutusu ve yanıt ayrıntısını atanmış veritabanından oku
+- [x] Durum
+- Bağımlılık: P7-T06ae, P7-T13af
+- Referans: §2.3, §2.7, `07 §4.6`, ADR 1010
+- Dosyalar: yanıt listesi, sorgu kataloğu, yanıt ayrıntısı ve PostgreSQL HTTP sınaması
+- Kabul kriterleri: Gelen kutusu, yayın, zaman çizgisi ve dosya üstverisi hedefe aittir. Hassas yanıtı açma yetkisi ve anahtarı birincilde denetlenir. Birincil audit zinciri yetkili okumayı kaydeder. Ortak atamanın replika okuması ve tenant yalıtımı korunur.
+- İki veritabanlı HTTP provasında yeni hedef yanıtı listelendi ve ayrıntı açıldı. Hassas alan yetkisiz üyede maskelendi. Yetkili üyede değer birincil anahtarla açıldı ve yalnız birincilde denetim kaydı yazıldı. Sekiz ortak PostgreSQL sınaması ve `pnpm verify --maxWorkers=2` ile 2.896 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

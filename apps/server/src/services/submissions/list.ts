@@ -2,14 +2,14 @@ import { v } from '@oxog/vld'
 import { querySchema } from '@wrongform/builder-core/query'
 import type { Query, QueryField } from '@wrongform/builder-core/query'
 import { can, WfError } from '@wrongform/kernel'
-import type { DatabasePools, SqlExecutor, SqlParameter, WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePools, SqlExecutor, SqlParameter, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { inboxWorkflowStatusSchema, inboxWorkflowStepSchema, submissionIdSchema, submissionListItemSchema, submissionsPageSchema } from '../../api/schemas/submissions.js'
 import type { WorkflowInboxFilter } from '../../api/schemas/submissions.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { canonicalJsonHash } from '../canonical-json.js'
-import { readFormData, requireFormPermission, withFormScope } from '../forms/form-access.js'
+import { readFormData, requireFormPermission, requireFormWorkspace, withFormReadScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { compileSubmissionQuery, setSubmissionQueryTimeout } from './query-compiler.js'
@@ -154,8 +154,9 @@ async function workflowOptions(tx: SqlExecutor, tenantId: string, formId: string
   `, [tenantId, formId])
 }
 
-export function createSubmissionListRoute(kernel: InboxKernel, database?: Pick<DatabasePools, 'withTenantReplica'>): HttpRoute {
-  const withScope = withFormScope(kernel)
+export function createSubmissionListRoute(kernel: InboxKernel, database?: Pick<DatabasePools, 'withTenantReplica'>,
+  reader?: Pick<TenantContentReader, 'read'>): HttpRoute {
+  const withScope = withFormReadScope(kernel, reader)
   return {
     path: '/api/v1/forms/{id}/submissions', method: 'get', operationId: 'listFormSubmissions', summary: 'List form responses',
     authentication: 'required', parameters: [{ in: 'path', name: 'id', required: true, schema: formIdSchema }, ...paging, ...queryParameters],
@@ -168,19 +169,21 @@ export function createSubmissionListRoute(kernel: InboxKernel, database?: Pick<D
       const status = search.get('workflowStatus')
       const step = search.get('workflowStep')
       const workflow = { ...(status && { status: inboxWorkflowStatusSchema.parse(status) }), ...(step && { step: inboxWorkflowStepSchema.parse(step) }) }
-      const result = await withScope(async (primary, scope) => {
-        await setSubmissionQueryTimeout(primary)
-        const form = await loadForm(primary, scope, id, 'submissions:read')
+      const result = await withScope(async (content, scope, authority) => {
+        await setSubmissionQueryTimeout(content)
+        const form = await loadForm(content, scope, id, 'submissions:read')
+        if (content !== authority) await requireFormWorkspace(authority, scope, 'submissions:read', form.workspaceId)
         if (status || step) requireFormPermission(scope, 'workflows:manage', form.workspaceId)
-        return readFormData(database, primary, scope.tenantId, async tx => {
-          if (tx !== primary) await setSubmissionQueryTimeout(tx)
+        const read = async (tx: SqlExecutor) => {
+          if (tx !== content) await setSubmissionQueryTimeout(tx)
           const preset = selectedView === null ? null : await readSavedView(tx, scope, form.id, savedViewIdSchema.parse(selectedView))
           const query = { ...preset?.query, ...direct }
           const hash = canonicalJsonHash({ filter: query.filter ?? null, sort: query.sort ?? [], version: form.currentVersionId,
             view: preset ? [preset.id, preset.revision] : null, ...(status || step ? { workflow } : {}) })
           const collection = `submissions/${id}/${hash.slice(0, 32)}`
           const { limit, after } = pagination(request, collection, submissionIdSchema)
-          const { catalog, statuses, protectedFields } = await currentSubmissionQueryCatalog(tx, kernel, scope.tenantId, form.id, form.currentVersionId)
+          const { catalog, statuses, protectedFields } = await currentSubmissionQueryCatalog(tx, kernel, scope.tenantId, form.id, form.currentVersionId,
+            content === authority ? tx : authority)
           const pageScope = { tenantId: scope.tenantId, formId: form.id, workspaceId: form.workspaceId }
           const latestNumber = await readLatestSubmissionNumber(tx, pageScope)
           const rows = await readPage(tx, { ...pageScope, latestNumber }, {
@@ -193,7 +196,8 @@ export function createSubmissionListRoute(kernel: InboxKernel, database?: Pick<D
           const workflowSteps = can(scope.permissions, 'workflows:manage', { workspaceId: form.workspaceId })
             ? await workflowOptions(tx, scope.tenantId, form.id) : undefined
           return { ...page(collection, rows, limit), latestNumber, fields, ...(workflowSteps && { workflowSteps }), form: { id: form.id, title: form.title, workspaceId: form.workspaceId, statuses } }
-        })
+        }
+        return content === authority ? readFormData(database, authority, scope.tenantId, read) : read(content)
       })
       return jsonResponse(submissionsPageSchema.parse(result), 200, { 'Cache-Control': 'no-store' })
     },

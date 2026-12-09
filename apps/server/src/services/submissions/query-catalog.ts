@@ -56,9 +56,10 @@ export async function readSubmissionPublication(tx: SqlExecutor, kernel: Catalog
   return { schema: migrated.data, fields: enabledFields(kernel.registries, available) }
 }
 
-export async function currentSubmissionQueryCatalog(tx: SqlExecutor, kernel: CatalogKernel, tenantId: string, formId: string, versionId: string | null) {
+export async function currentSubmissionQueryCatalog(tx: SqlExecutor, kernel: CatalogKernel, tenantId: string, formId: string, versionId: string | null, authority = tx) {
   if (!versionId) return { catalog: submissionQueryFields(undefined, new Map()), statuses: [], protectedFields: new Set<QueryField>() }
-  const { schema, fields } = await readSubmissionPublication(tx, kernel, tenantId, formId, versionId)
+  const candidates = tx === authority ? undefined : await effectivePluginInstallations(authority, tenantId)
+  const { schema, fields } = await readSubmissionPublication(tx, kernel, tenantId, formId, versionId, candidates)
   const protectedFields = await readProtectedQueryFields(tx, tenantId, formId)
   const catalog = new Map([...submissionQueryFields(schema, engineFields(fields))].filter(([field]) => !protectedFields.has(field)))
   return { catalog, statuses: schema.settings.statuses, protectedFields }

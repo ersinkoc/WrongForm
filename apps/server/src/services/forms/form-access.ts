@@ -38,8 +38,8 @@ export function withFormScope(kernel: TenantManagementKernel, router?: Partial<P
 
 export function withFormReadScope(kernel: TenantManagementKernel, reader?: Pick<TenantContentReader, 'read'>) {
   const withScope = withFormScope(kernel)
-  return <Result>(run: (tx: SqlExecutor, scope: FormScope) => Promise<Result>) =>
-    withScope((primary, scope) => reader ? reader.read(scope.tenantId, primary, tx => run(tx, scope)) : run(primary, scope))
+  return <Result>(run: (tx: SqlExecutor, scope: FormScope, authority: SqlExecutor) => Promise<Result>) =>
+    withScope((primary, scope) => reader ? reader.read(scope.tenantId, primary, tx => run(tx, scope, primary)) : run(primary, scope, primary))
 }
 
 export function requireFormPermission(scope: FormScope, permission: Permission, workspaceId: string): void {

@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { appendAudit, can, formValuesSchema, migrateSchema, WfError } from '@wrongform/kernel'
-import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { SqlExecutor, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { formVersionDetailSchema } from '../../api/schemas/form-publication.js'
 import {
   submissionAttachmentSchema, submissionDetailSchema, submissionEventIdSchema, submissionEventSchema, submissionIdSchema,
@@ -8,7 +8,7 @@ import {
 import { workspaceIdSchema } from '../../api/schemas/tenant-workspaces.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
-import { allowedFormWorkspaces, withFormScope } from '../forms/form-access.js'
+import { allowedFormWorkspaces, requireFormWorkspace, withFormReadScope } from '../forms/form-access.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { etagHeader } from '../tenancy/record-revision.js'
 import { submissionRevisionSchema, submissionTag } from './metadata.js'
@@ -47,8 +47,9 @@ async function listEvents(tx: SqlExecutor, tenantId: string, id: string, collect
   }), limit)
 }
 
-export function createSubmissionDetailRoute(kernel: Pick<WrongformKernel, 'events' | 'requests'>, reader?: ResponseReader): HttpRoute {
-  const withScope = withFormScope(kernel)
+export function createSubmissionDetailRoute(kernel: Pick<WrongformKernel, 'events' | 'requests'>, reader?: ResponseReader,
+  content?: Pick<TenantContentReader, 'read'>): HttpRoute {
+  const withScope = withFormReadScope(kernel, content)
   return {
     path: '/api/v1/submissions/{id}', method: 'get', operationId: 'getSubmission', summary: 'Read a response and its original publication',
     authentication: 'required', parameters: [{ in: 'path', name: 'id', required: true, schema: submissionIdSchema }, ...paging],
@@ -57,7 +58,7 @@ export function createSubmissionDetailRoute(kernel: Pick<WrongformKernel, 'event
       const id = submissionIdSchema.parse(params.id)
       const collection = `submission-events/${id}`
       const { limit, after } = pagination(request, collection, submissionEventIdSchema)
-      const response = await withScope(async (tx, scope) => {
+      const response = await withScope(async (tx, scope, authority) => {
         await setSubmissionQueryTimeout(tx)
         const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
         const [raw] = await tx.query(`
@@ -72,6 +73,7 @@ export function createSubmissionDetailRoute(kernel: Pick<WrongformKernel, 'event
         `, [scope.tenantId, id, workspaces])
         if (!raw) throw new WfError('submissions.not_found', 'The response was not found')
         const { values, encryptedValues, keyVersion, workspaceId, storedMeta, formSchema, pluginLock, revision, ...summary } = stored.parse(raw)
+        if (tx !== authority) await requireFormWorkspace(authority, scope, 'submissions:read', workspaceId)
         const schema = migrateSchema(formSchema)
         if (!schema.success) throw new WfError('db.invalid_form_schema', 'The stored form schema is invalid')
         const sensitiveAllowed = can(scope.permissions, 'submissions:read_sensitive', { workspaceId })
@@ -83,11 +85,11 @@ export function createSubmissionDetailRoute(kernel: Pick<WrongformKernel, 'event
         if (sensitiveAllowed) {
           if (protectedStorage) {
             if (!reader) throw new WfError('encryption.key_unavailable', 'The response key store is unavailable')
-            visibleValues = await reader.open(tx, { tenantId: scope.tenantId, submissionId: id }, schema.data,
+            visibleValues = await reader.open(authority, { tenantId: scope.tenantId, submissionId: id }, schema.data,
               { values, encryptedValues, keyVersion })
           }
           if (protectedStorage || (partition && Object.keys(partition.sensitive).length > 0) || (sensitiveEmail && summary.respondentEmail !== null)) {
-            await appendAudit(tx, {
+            await appendAudit(authority, {
               tenantId: scope.tenantId, actor: { type: scope.actor.kind, id: scope.actor.id }, action: 'submission.sensitive_read',
               subject: { type: 'submission', id }, data: {}, occurredAt: scope.now.toISOString(),
             })

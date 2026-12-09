@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { choicePropsSchema, copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, createIdentitySessions, createRateLimiter, createTenantContentReader, createWrongformKernel, emptySchema, inspectTenantDatabaseTarget, newId, ResponseKeyRing, runCoreMigrations, runMigrations, SecretKeyRing, TenantResponseKeyStore } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
-import { createDraftRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createProtectedResponseValues, createRespondentDataSourceRoute, createRespondentDatasetRoute, createRespondentDraftRoute, createRespondentReadRoute, createRespondentRemoteValidatorRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentSubmitRoute, createRespondentVerificationRoutes, createRuntimeLinkRoutes, createRuntimeResumeRoutes, createSessionAuthenticator, loadRuntimeSpa, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
+import { createDraftRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createProtectedResponseValues, createRespondentDataSourceRoute, createRespondentDatasetRoute, createRespondentDraftRoute, createRespondentReadRoute, createRespondentRemoteValidatorRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentSubmitRoute, createRespondentVerificationRoutes, createRuntimeLinkRoutes, createRuntimeResumeRoutes, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionListRoute, loadRuntimeSpa, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
@@ -370,8 +370,8 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
   }
   await source.query("INSERT INTO core.users (id,email,name) VALUES ($1,'routed-form-reader@example.test','Route reader')", [actor])
   await source.query(`INSERT INTO core.roles (id,tenant_id,key,name,permissions) VALUES
-    ($2,$1,'route-reader','Route reader',ARRAY['forms:read','forms:edit','forms:publish','forms:create']),
-    ($4,$3,'route-reader','Route reader',ARRAY['forms:read','forms:edit'])`, [tenant, role, shared, sharedRole])
+    ($2,$1,'route-reader','Route reader',ARRAY['forms:read','forms:edit','forms:publish','forms:create','submissions:read']),
+    ($4,$3,'route-reader','Route reader',ARRAY['forms:read','forms:edit','submissions:read'])`, [tenant, role, shared, sharedRole])
   await source.query(`INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES
     ($2,$1,$3,$4,'active'),($6,$5,$3,$7,'active')`, [tenant, newId('mem'), actor, role, shared, newId('mem'), sharedRole])
   await insertForm(source, tenant, workspace, form, 'Routing fixture source')
@@ -451,6 +451,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected kernel authorization')
     const rateLimiter = createRateLimiter(primary, { secret: randomBytes(32) })
     const draftKeys = new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: randomBytes(32) }]))
+    const responseProtection = createProtectedResponseValues(draftKeys)
     const verificationMaster = randomBytes(32)
     const verificationSecret = new SecretKeyRing(1, [{ version: 1, key: verificationMaster }])
     const verificationCodes: string[] = []
@@ -481,7 +482,9 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
         ...createRespondentVerificationRoutes({ database: primary, requests: kernel.requests, secretKeys: verificationSecret,
           masterKey: verificationMaster, contactKeys: draftKeys, delivery: verificationDelivery, content: contentReader }),
         createRespondentSubmitRoute({ database: primary, kernel: submissionKernel, masterKey: randomBytes(32),
-          publicUrl: new URL('https://wrongform.example.test'), protection: createProtectedResponseValues(draftKeys), content: contentReader })],
+          publicUrl: new URL('https://wrongform.example.test'), protection: responseProtection, content: contentReader }),
+        createSubmissionListRoute(submissionKernel, primary, contentReader),
+        createSubmissionDetailRoute(submissionKernel, responseProtection, contentReader)],
     })
     const app = application(reader)
     const get = (path: string, session = cookie, server = app) => server.fetch(new Request('https://wrongform.example.test' + path, { headers: { cookie: session } }))
@@ -689,6 +692,31 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       [tenant, receipt.submissionId])).toEqual([{ values: {}, encrypted_values: expect.any(Uint8Array), key_version: keyVersion }])
     expect(await target.query('SELECT session_id FROM core.respondent_drafts WHERE tenant_id = $1 AND session_id = $2', [tenant, submitSession]))
       .toEqual([])
+
+    const inboxPath = '/api/v1/forms/' + submissionForm + '/submissions'
+    const inbox = await get(inboxPath)
+    const inboxItems: unknown = await inbox.json()
+    expect({ status: inbox.status, payload: inboxItems }).toMatchObject({
+      status: 200, payload: { form: { id: submissionForm, title: 'Dedicated submission' }, items: [{ id: receipt.submissionId, number: 1 }] },
+    })
+    const detailPath = '/api/v1/submissions/' + receipt.submissionId
+    const masked = await get(detailPath)
+    expect(masked.status).toBe(200)
+    expect(await masked.json()).toMatchObject({ id: receipt.submissionId, values: { request: '••••' }, sensitiveValuesHidden: true,
+      publication: { id: submissionVersion }, files: [], events: [{ type: 'created' }] })
+    expect((await get(inboxPath, sharedCookie)).status).toBe(404)
+    expect((await get(detailPath, sharedCookie)).status).toBe(404)
+    expect((await get(detailPath, cookie, application(missingTarget))).status).toBe(503)
+    const reads = (pool: DatabasePool) => pool.query(`SELECT action FROM core.audit_log
+      WHERE tenant_id = $1 AND subject_id = $2 AND action = 'submission.sensitive_read'`, [tenant, receipt.submissionId])
+    expect(await reads(source)).toEqual([])
+    await source.query("UPDATE core.roles SET permissions = array_append(permissions, 'submissions:read_sensitive') WHERE tenant_id = $1 AND id = $2",
+      [tenant, role])
+    const protectedDetail = await get(detailPath)
+    expect(protectedDetail.status).toBe(200)
+    expect(await protectedDetail.json()).toMatchObject({ values: { request: 'Allowed synthetic response' }, sensitiveValuesHidden: false })
+    expect(await reads(source)).toEqual([{ action: 'submission.sensitive_read' }])
+    expect(await reads(target)).toEqual([])
 
     const [optionVersion, dataset, choice, providerField] = [newId('fv'), newId('ds'), newId('nd'), newId('nd')]
     const optionsSchema = {
