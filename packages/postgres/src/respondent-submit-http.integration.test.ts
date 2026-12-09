@@ -437,22 +437,29 @@ runInPostgres('serves an assigned receipt only while its session and primary wor
         const request = (path: string, token: string | null = first.token) => app.fetch(new Request(new URL(path, publicUrl), {
           headers: token ? { Authorization: 'Bearer ' + token } : {},
         }))
+        const checkStatus = async (path: string, token: string | null = first.token) => {
+          const response = await request(path, token)
+          await response.body?.cancel()
+          return response.status
+        }
         expect(await (await request(status)).json()).toEqual({ status: 'queued' })
         const [job] = await target.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1 AND submission_id = $2', [tenantId, submissionId])
         const documentId = v.string().parse(job?.id)
         const worker = createDocumentRenderJob({ database: assigned, kernel, storage, publicUrl: publicUrl.href })
         await worker.handle({ tenantId, documentId }, new AbortController().signal)
         const { url } = v.object({ status: v.literal('ready'), url: v.string() }).parse(await (await request(status)).json())
-        expect((await request(url, null)).status).toBe(401)
+        expect(await checkStatus(url, null)).toBe(401)
         expect(await (await request(url)).text()).toContain('Private respondent fixture')
         await source.query('UPDATE core.workspaces SET archived_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, workspaceId])
-        expect((await request(url)).status).toBe(404)
+        expect(await checkStatus(url)).toBe(404)
         await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenantId, workspaceId])
         await target.query('UPDATE core.documents SET revoked_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, documentId])
-        expect((await request(url)).status).toBe(404)
+        expect(await checkStatus(url)).toBe(404)
         await target.query('UPDATE core.documents SET revoked_at = NULL WHERE tenant_id = $1 AND id = $2', [tenantId, documentId])
-        await target.query('UPDATE core.respondent_sessions SET expires_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, first.session.id])
-        expect((await request(url)).status).toBe(404)
+        const expiredAt = new Date(Date.now() - 60_000)
+        await target.query(`UPDATE core.respondent_sessions SET started_at = $3::timestamptz - interval '1 minute', expires_at = $3
+          WHERE tenant_id = $1 AND id = $2`, [tenantId, first.session.id, expiredAt])
+        expect(await checkStatus(url)).toBe(404)
       } finally { await kernel.stop(); await rm(directory, { recursive: true, force: true }) }
     })
   })

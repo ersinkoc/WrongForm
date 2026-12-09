@@ -2402,7 +2402,7 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Referans: §2.7, `07 §4.7`, ADR 1059
 - Dosyalar: katılımcı PDF uçları, yapılandırılmış sunucu ve PostgreSQL sınaması
 - Kabul kriterleri: Atanmış hedefin alındı PDF durumu ve imzalı indirmesi aynı geçerli oturum belirtecini gerektirir. Hedefte PDF iptal edilir veya oturum sona ererse eski bağlantı erişimi kapatır. Arşivlenmiş birincil çalışma alanı dosya vermez.
-- Ortak ve atanmış katılımcı indirmeleri, iptal ve oturum sonu PostgreSQL sınamasında geçti.
+- Ortak ve atanmış katılımcı indirmeleri, iptal ve oturum sonu PostgreSQL sınamasında geçti. Süre sonu, uygulama ve PostgreSQL saat hassasiyetinden bağımsız geçmiş bir zamanla sınandı.
 
 ### P7-T13ci — Form editöründe atanmış baskı şablonlarını listele
 - [x] Durum
