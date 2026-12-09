@@ -2540,6 +2540,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Etkin eklenti ve izin birincilden, form ve seçili yanıtlar atanan içerikten çözülür. Eski yanıt kopyası, kapalı eklenti ve yetkisiz üye çağrı üretmez.
 - İki PostgreSQL sınaması ve genel doğrulamada 2.900 test geçti.
 
+### P7-T13db — Atanmış yanıtın analiz önizlemesini ve önerilerini oku
+- [x] Durum
+- Bağımlılık: P7-T13am, P7-T13an, P5-T10k, P5-T10r, P5-T10t
+- Referans: §2.7, `07 §4.8`, ADR 0670, ADR 0717, ADR 0719 ve ADR 1079
+- Dosyalar: yanıt analiz önizlemesi, saklanan öneri uçları ve PostgreSQL sınamaları
+- Kabul kriterleri: Atanmış yanıt ve güncel öneriler kendi hedefinden okunur. Üye, çalışma alanı ve etkin sağlayıcı birincilden çözülür. Değişen atama, revizyon veya izin önceki sonucu kapatır.
+- 8 PostgreSQL sınaması ve genel doğrulamada 2.900 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

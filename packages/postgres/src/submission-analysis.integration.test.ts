@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, EventProcessor, newId, runCoreMigrations } from '@wrongform/kernel'
-import type { AiChatRequest, AiChunk, DatabasePool, WrongformKernel } from '@wrongform/kernel'
+import type { AiChatRequest, AiChunk, DatabasePool, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { createHttpApp, createLocalStorage, createSessionAuthenticator, createSubmissionAnalysis, createSubmissionAnalysisPreviewRoute, createSubmissionInsightsRoute, createSubmissionTextAnalysisJob, registerSubmissionTextAnalysisRequests } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { identityDatabase } from './identity-test-fixture.js'
 import { withLocalAiEval } from './local-ai-eval-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
@@ -26,7 +27,8 @@ async function seedSummaryOrganization(pool: DatabasePool) {
 }
 
 async function seedSummaryResponse(pool: DatabasePool, identity: Awaited<ReturnType<typeof seedSummaryOrganization>>, maxWords: number,
-  automatic = false, applyAsTag = false, attachment?: { readonly fileId: string; readonly name: string; readonly size: number; readonly mime: string }) {
+  automatic = false, applyAsTag = false, attachment?: { readonly fileId: string; readonly name: string; readonly size: number; readonly mime: string },
+  authority = pool) {
   const { tenantId, formId } = identity
   const versionId = newId('fv')
   const submissionId = newId('sub')
@@ -43,9 +45,9 @@ async function seedSummaryResponse(pool: DatabasePool, identity: Awaited<ReturnT
     ...(automatic && { classify: { sources: ['story'], autoRun: true, applyAsTag,
       labels: [{ key: 'billing', description: 'Invoice requests' }] } }),
   } } }
-  await pool.query(`INSERT INTO core.plugin_installations (plugin_id,version,status,trust,manifest)
+  await authority.query(`INSERT INTO core.plugin_installations (plugin_id,version,status,trust,manifest)
     VALUES ($1,'0.1.0','installed','core','{}')`, [plugin])
-  await pool.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenantId, plugin])
+  await authority.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenantId, plugin])
   await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
     VALUES ($1,$2,$3,1,$4::jsonb,'current',$5::jsonb,0,'fixture')`, [versionId, tenantId, formId, publication, { [plugin]: '0.1.0' }])
   await pool.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,"values",meta)
@@ -64,6 +66,7 @@ function summaryPreview(
   kernel: WrongformKernel, gateway: Parameters<typeof createSubmissionAnalysisPreviewRoute>[1],
   { database, masterKey, submissionId, cookie, csrfToken }: Awaited<ReturnType<typeof seedSummaryResponse>>,
   storage?: Parameters<typeof createSubmissionAnalysisPreviewRoute>[2],
+  content?: Pick<TenantContentReader, 'read'>,
 ) {
   const field = { name: 'text', kind: 'field', version: 1, propsSchema: v.strictObject({}), exprType: 'string' }
   kernel.registries.fields.registerForReload(plugin, field)
@@ -77,10 +80,10 @@ function summaryPreview(
     version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
     security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
     rateLimiter: createRateLimiter(database, { secret: masterKey }),
-    routes: [createSubmissionAnalysisPreviewRoute(fixtureKernel, gateway, storage), createSubmissionInsightsRoute(fixtureKernel)],
+    routes: [createSubmissionAnalysisPreviewRoute(fixtureKernel, gateway, storage, content), createSubmissionInsightsRoute(fixtureKernel, content)],
   })
   return {
-    invoke: createSubmissionAnalysis(fixtureKernel, gateway),
+    invoke: createSubmissionAnalysis(fixtureKernel, gateway, storage, content),
     get: (tag: string, authenticated = true) => app.fetch(new Request(`http://localhost/api/v1/submissions/${submissionId}/ai/insights`, {
       headers: { 'If-Match': tag, ...(authenticated && { Cookie: cookie }) },
     })),
@@ -95,81 +98,108 @@ function responseEtag(submissionId: string, revision: string) {
   return `"${createHash('sha256').update(JSON.stringify(['submission', submissionId, revision])).digest('hex')}"`
 }
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes manual analysis on the original publication and discards results after revision or permission changes', async () => {
-  await withTestDatabase(async ({ pool }) => {
-    const identity = await seedSummaryOrganization(pool)
-    const fixture = await seedSummaryResponse(pool, identity, 4)
-    const { database, tenantId, roleId, userId, submissionId } = fixture
-    const permissions = (grants: readonly string[]) => pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, roleId, grants])
-    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
-    try {
-      const finished = async function* () {
-        yield { type: 'text', delta: '{"summary":"An invoice is needed."}' } as const
-        yield { type: 'done' } as const
-      }
-      const chat = vi.fn<(scope: { tenantId: string }, input: AiChatRequest) => AsyncIterable<AiChunk>>(finished)
-      const { invoke, post, get } = summaryPreview(kernel, { chat }, fixture)
-      const etag = responseEtag(submissionId, '1')
-      const request = { submissionId, etag, kind: 'summary' } as const
-      const run = (input = request) => kernel.requests.run({ tenantId, actor: { kind: 'user', id: userId }, locale: 'en', requestId: 'analysis-fixture',
-        now: new Date(), permissions: { tenant: new Set(), workspaces: new Map() } }, () => invoke(input, AbortSignal.timeout(10_000)))
-      await permissions(['submissions:read'])
-      await expect(run()).rejects.toMatchObject({ code: 'auth.forbidden' })
-      await permissions(['ai:use'])
-      await expect(run()).rejects.toMatchObject({ code: 'auth.forbidden' })
-      expect(chat).not.toHaveBeenCalled()
-      await permissions(['ai:use', 'submissions:read'])
-      await expect(run()).resolves.toEqual({ kind: 'summary', data: { summary: 'An invoice is needed.' } })
-      expect(chat).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ tenantId, requireResponsePrivacy: true }),
-        expect.objectContaining({ responseData: { values: { story: 'Need an invoice' }, sensitive: [] } }))
-      chat.mockImplementationOnce(async function* () {
-        await permissions(['submissions:read'])
-        yield* finished()
-      })
-      await expect(run()).rejects.toMatchObject({ code: 'auth.forbidden' })
-      await permissions(['ai:use', 'submissions:read'])
-      chat.mockImplementationOnce(async function* () {
-        await pool.query('UPDATE core.submissions SET revision = revision + 1 WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId])
-        yield* finished()
-      })
-      await expect(run()).rejects.toMatchObject({ code: 'conflict.stale' })
-      await expect(run()).rejects.toMatchObject({ code: 'conflict.stale' })
-      expect(chat).toHaveBeenCalledTimes(3)
-      expect((await post(etag, false)).status).toBe(401)
-      expect((await post(etag)).status).toBe(409)
-      const preview = await post(responseEtag(submissionId, '2'))
-      expect(preview.status).toBe(200)
-      expect(preview.headers.get('cache-control')).toBe('no-store')
-      expect(await preview.json()).toEqual({ kind: 'summary', data: { summary: 'An invoice is needed.' } })
-      expect(await pool.query('SELECT "values" FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId]))
-        .toEqual([{ values }])
-      const currentTag = responseEtag(submissionId, '2')
-      for (const [revision, summary, day] of [[null, 'Unknown revision', 1], ['1', 'Old revision', 2],
-        ['2', 'Earlier summary', 3], ['2', 'Latest invoice summary', 4]] as const) {
-        await pool.query(`
-          INSERT INTO core.submission_insights (id, tenant_id, submission_id, kind, data, model, job_id, response_revision, created_at, content_revision)
-          VALUES ($1,$2,$3,'summary',$4,'fixture',$5,$6,$7,$8)
-        `, [newId('job'), tenantId, submissionId, { summary }, newId('job'), revision, new Date(Date.UTC(2026, 9, day)), revision === '2' ? '1' : null])
-      }
-      expect((await get(currentTag, false)).status).toBe(401)
-      expect((await get(etag)).status).toBe(409)
-      const current = await get(currentTag)
-      expect(current.status).toBe(200)
-      expect(current.headers.get('cache-control')).toBe('no-store')
-      expect(await current.json()).toEqual([{ kind: 'summary', data: { summary: 'Latest invoice summary' } }])
-      await permissions(['submissions:read'])
-      expect((await get(currentTag)).status).toBe(403)
-      await permissions(['ai:use'])
-      expect((await get(currentTag)).status).toBe(403)
-      await permissions(['ai:use', 'submissions:read'])
-      await pool.query('UPDATE core.submissions SET "values" = $3 WHERE tenant_id = $1 AND id = $2',
-        [tenantId, submissionId, { ...values, story: 'Need a revised invoice' }])
-      const updated = await get(responseEtag(submissionId, '3'))
-      expect(updated.status).toBe(200)
-      expect(await updated.json()).toEqual([])
-    } finally { await kernel.stop() }
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['shared', 'assigned'] as const)(
+  'authorizes analysis on the original publication and discards stale results (%s)', { timeout: 30_000 }, async mode => {
+    await withTestDatabase(async ({ pool: authority }) => {
+      if (mode === 'shared') await exercisePreview(authority, authority)
+      else await withTestDatabase(async ({ pool }) => exercisePreview(pool, authority))
+    })
   })
-}, 30_000)
+
+async function exercisePreview(pool: DatabasePool, authority: DatabasePool) {
+  const identity = await seedSummaryOrganization(authority)
+  const { tenantId, formId, userId } = identity
+  let content: Pick<TenantContentReader, 'read'> | undefined
+  if (pool !== authority) {
+    await runCoreMigrations(pool)
+    const [original] = await authority.query('SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
+    const workspaceId = v.string().parse(original?.workspace_id)
+    await authority.query("UPDATE core.tenants SET db_target = 'dedicated:analysis-fixture' WHERE id = $1", [tenantId])
+    await pool.query("INSERT INTO core.plans (id,name,limits) VALUES ('realtime-test','Assigned','{}')")
+    await pool.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'assigned','Assigned','realtime-test','active')", [tenantId])
+    await pool.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Assigned')", [workspaceId, tenantId])
+    await pool.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+      VALUES ($1,$2,$3,'assigned-form','Assigned form','draft',$4,$5)`, [formId, tenantId, workspaceId, emptySchema('en'), userId])
+    const target = identityDatabase(pool)
+    content = { read: (id, _, run) => target.withTenant(id, run, { snapshot: true }) }
+  }
+  const fixture = await seedSummaryResponse(pool, identity, 4, false, false, undefined, authority)
+  const { database, roleId, submissionId } = fixture
+  const permissions = (grants: readonly string[]) => authority.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, roleId, grants])
+  const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+  try {
+    const finished = async function* () {
+      yield { type: 'text', delta: '{"summary":"An invoice is needed."}' } as const
+      yield { type: 'done' } as const
+    }
+    const chat = vi.fn<(scope: { tenantId: string }, input: AiChatRequest) => AsyncIterable<AiChunk>>(finished)
+    const { invoke, post, get } = summaryPreview(kernel, { chat }, fixture, undefined, content)
+    const etag = responseEtag(submissionId, '1')
+    const request = { submissionId, etag, kind: 'summary' } as const
+    const run = (input = request) => kernel.requests.run({ tenantId, actor: { kind: 'user', id: userId }, locale: 'en', requestId: 'analysis-fixture',
+      now: new Date(), permissions: { tenant: new Set(), workspaces: new Map() } }, () => invoke(input, AbortSignal.timeout(10_000)))
+    await permissions(['submissions:read'])
+    await expect(run()).rejects.toMatchObject({ code: 'auth.forbidden' })
+    await permissions(['ai:use'])
+    await expect(run()).rejects.toMatchObject({ code: 'auth.forbidden' })
+    expect(chat).not.toHaveBeenCalled()
+    await permissions(['ai:use', 'submissions:read'])
+    await expect(run()).resolves.toEqual({ kind: 'summary', data: { summary: 'An invoice is needed.' } })
+    expect(chat).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ tenantId, requireResponsePrivacy: true }),
+      expect.objectContaining({ responseData: { values: { story: 'Need an invoice' }, sensitive: [] } }))
+    chat.mockImplementationOnce(async function* () {
+      await permissions(['submissions:read'])
+      yield* finished()
+    })
+    await expect(run()).rejects.toMatchObject({ code: 'auth.forbidden' })
+    await permissions(['ai:use', 'submissions:read'])
+    chat.mockImplementationOnce(async function* () {
+      await pool.query('UPDATE core.submissions SET revision = revision + 1 WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId])
+      yield* finished()
+    })
+    await expect(run()).rejects.toMatchObject({ code: 'conflict.stale' })
+    await expect(run()).rejects.toMatchObject({ code: 'conflict.stale' })
+    expect(chat).toHaveBeenCalledTimes(3)
+    expect((await post(etag, false)).status).toBe(401)
+    expect((await post(etag)).status).toBe(409)
+    const preview = await post(responseEtag(submissionId, '2'))
+    expect(preview.status).toBe(200)
+    expect(preview.headers.get('cache-control')).toBe('no-store')
+    expect(await preview.json()).toEqual({ kind: 'summary', data: { summary: 'An invoice is needed.' } })
+    expect(await pool.query('SELECT "values" FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId]))
+      .toEqual([{ values }])
+    const currentTag = responseEtag(submissionId, '2')
+    for (const [revision, summary, day] of [[null, 'Unknown revision', 1], ['1', 'Old revision', 2],
+      ['2', 'Earlier summary', 3], ['2', 'Latest invoice summary', 4]] as const) {
+      await pool.query(`
+        INSERT INTO core.submission_insights (id, tenant_id, submission_id, kind, data, model, job_id, response_revision, created_at, content_revision)
+        VALUES ($1,$2,$3,'summary',$4,'fixture',$5,$6,$7,$8)
+      `, [newId('job'), tenantId, submissionId, { summary }, newId('job'), revision, new Date(Date.UTC(2026, 9, day)), revision === '2' ? '1' : null])
+    }
+    expect((await get(currentTag, false)).status).toBe(401)
+    expect((await get(etag)).status).toBe(409)
+    const current = await get(currentTag)
+    expect(current.status).toBe(200)
+    expect(current.headers.get('cache-control')).toBe('no-store')
+    expect(await current.json()).toEqual([{ kind: 'summary', data: { summary: 'Latest invoice summary' } }])
+    await permissions(['submissions:read'])
+    expect((await get(currentTag)).status).toBe(403)
+    await permissions(['ai:use'])
+    expect((await get(currentTag)).status).toBe(403)
+    await permissions(['ai:use', 'submissions:read'])
+    await pool.query('UPDATE core.submissions SET "values" = $3 WHERE tenant_id = $1 AND id = $2',
+      [tenantId, submissionId, { ...values, story: 'Need a revised invoice' }])
+    const updated = await get(responseEtag(submissionId, '3'))
+    expect(updated.status).toBe(200)
+    expect(await updated.json()).toEqual([])
+    if (content) {
+      expect(await authority.query('SELECT id FROM core.submission_insights WHERE tenant_id = $1', [tenantId])).toEqual([])
+      await authority.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1', [tenantId])
+      expect((await get(responseEtag(submissionId, '3'))).status).toBe(404)
+      expect((await post(responseEtag(submissionId, '3'))).status).toBe(404)
+    }
+  } finally { await kernel.stop() }
+}
 
 const referenceModel = process.env.WRONGFORM_AI_EVAL_REFERENCE_MODEL
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && Boolean(referenceModel))(

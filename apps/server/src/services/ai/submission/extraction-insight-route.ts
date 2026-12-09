@@ -1,14 +1,15 @@
 import { submissionIdSchema } from '@wrongform/builder-core/query'
 import { submissionDocumentInsightQuerySchema, submissionDocumentInsightSchema, WfError } from '@wrongform/kernel'
-import type { WrongformKernel } from '@wrongform/kernel'
+import type { TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { jsonResponse } from '../../../http/json.js'
 import type { HttpRoute } from '../../../http/route.js'
-import { withFormScope } from '../../forms/form-access.js'
+import { withFormReadScope } from '../../forms/form-access.js'
 import { ifMatch } from '../../tenancy/record-revision.js'
 import { readSubmissionAnalysisInput } from './analysis.js'
 
-export function createSubmissionExtractionInsightRoute(kernel: Pick<WrongformKernel, 'events' | 'requests' | 'isCurrentPlugin' | 'registries'>): HttpRoute {
-  const withScope = withFormScope(kernel)
+export function createSubmissionExtractionInsightRoute(kernel: Pick<WrongformKernel, 'events' | 'requests' | 'isCurrentPlugin' | 'registries'>,
+  content?: Pick<TenantContentReader, 'read'>): HttpRoute {
+  const withScope = withFormReadScope(kernel, content)
   return {
     path: '/api/v1/submissions/{id}/ai/extraction', method: 'get', operationId: 'getSubmissionDocumentInsight',
     summary: 'Read the automatic suggestion for a current response attachment', authentication: 'required',
@@ -21,8 +22,8 @@ export function createSubmissionExtractionInsightRoute(kernel: Pick<WrongformKer
       const search = new URL(request.url).searchParams
       const { name, fileId } = submissionDocumentInsightQuerySchema.parse({ name: search.get('name'), fileId: search.get('fileId') })
       const etag = request.headers.get('if-match') ?? ''
-      const found = await withScope(async (tx, scope) => {
-        const analysis = await readSubmissionAnalysisInput(tx, scope, kernel, { submissionId, etag, kind: 'extract', name, fileId })
+      const found = await withScope(async (tx, scope, authority) => {
+        const analysis = await readSubmissionAnalysisInput(tx, scope, kernel, { submissionId, etag, kind: 'extract', name, fileId }, authority)
         if (analysis.kind !== 'extract') throw new WfError('validation.ai_request', 'Select a published extraction plan')
         const { tenantId, revision } = analysis.snapshot
         const [row] = await tx.query(`
