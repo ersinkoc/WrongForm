@@ -18,6 +18,7 @@
     "dev": "turbo run build --filter=@wrongform/admin --filter=@wrongform/runtime && turbo watch dev --filter=@wrongform/deployment --filter=@wrongform/admin",
     "db:migrate": "node tooling/wrongform-cli/dist/cli.js migrate",
     "plugin:new": "turbo run build --filter=@wrongform/create-wrongform-plugin && WRONGFORM_PLUGIN_WORKSPACE_ROOT=plugins node tooling/create-wrongform-plugin/dist/cli.js new",
+    "sbom:runtime": "pnpm --filter @wrongform/deployment --filter @wrongform/admin --filter @wrongform/runtime --filter @wrongform/pdf-renderer sbom --sbom-format cyclonedx --sbom-type application --prod --lockfile-only",
     "size:engine": "node tooling/size-limit/engine.ts",
     "sdk:types": "node tooling/sdk-api/openapi-types.ts",
     "sdk:api": "turbo run build --filter=@wrongform/plugin-sdk && node tooling/sdk-api/report.ts",

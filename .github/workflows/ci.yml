@@ -19,6 +19,13 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
       - uses: ./.github/actions/setup-playwright
+      - name: Generate the runtime dependency SBOM
+        run: pnpm sbom:runtime --out "$RUNNER_TEMP/wrongform-runtime.cdx.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wrongform-runtime-sbom
+          path: ${{ runner.temp }}/wrongform-runtime.cdx.json
+          if-no-files-found: error
       - run: pnpm verify --maxWorkers=2
       - run: pnpm build
       - run: pnpm sdk:api:check

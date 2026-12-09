@@ -99,6 +99,16 @@ Organization managers set the minimum for new local passwords in **Settings → 
 
 An upgraded installation may show a legacy breach-list requirement in this section. A manager can select **Remove the legacy breach-list requirement** and save to let members change their passwords under the local length rules.
 
+## Runtime dependencies
+
+Find the `wrongform-runtime-sbom` artifact in the CI run for the commit you deploy. The CycloneDX JSON file lists the direct and transitive application dependencies for the deployment, administration frontend, form runtime, and PDF renderer.
+
+Generate the same inventory locally from the pinned workspace lockfile.
+
+```sh
+pnpm sbom:runtime --out wrongform-runtime.cdx.json
+```
+
 ## Maintenance and data placement
 
 | Environment variable | Purpose |

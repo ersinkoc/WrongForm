@@ -136,7 +136,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 
 - Tüm yüzeylerde nonce tabanlı sıkı CSP; `http.csp` hook'uyla genişletme.
 - Otomatik güvenlik paketi (`P7-T16`): OWASP ZAP baseline taraması (CI), **yetki matrisi fuzz'ı** (iki tenant, her rol, OpenAPI'deki her uç; başka tenant'ın id'leriyle istekler → hepsi 403/404), RLS testi, oturum sabitleme, CSRF, IDOR, dosya erişimi, SSRF senaryoları.
-- SBOM (CycloneDX, dev aracı), bağımlılık denetimi, imaj imzalama (cosign), sürüm notlarında güvenlik bölümü.
+- SBOM (CycloneDX, dev aracı), bağımlılık denetimi, imaj imzalama (cosign), sürüm notlarında güvenlik bölümü. Uygulama SBOM çıktısı sabit pnpm sürümüyle üretim kilit grafiğinden çıkarılır. Bkz. [ADR 1105](../../adr/1105-build-a-runtime-dependency-sbom-in-ci.md).
 - OWASP ASVS L2 kontrol listesi `docs/security/asvs.md` olarak, her madde kanıt bağlantısıyla.
 
 ## 3. Görevler
@@ -2863,6 +2863,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `apps/server/test/security/*`, `.github/workflows/security.yml`, `docs/security/asvs.md`
 - İş: ZAP baseline, yetki matrisi fuzz'ı (OpenAPI'den otomatik), IDOR/CSRF/SSRF/dosya erişimi senaryoları, SBOM, imaj imzalama, ASVS kontrol listesi.
 - Kabul kriterleri: Yüksek ve orta seviye bulgu sıfır; fuzz'da tenant'lar arası tek bir başarılı erişim yok.
+
+### P7-T16a — Üretim bağımlılık envanterini CI'da üret
+- [x] Durum
+- Bağımlılık: P7-T14
+- Referans: §2.9, ADR 1105
+- Dosyalar: çalışma alanı komutu, güvenlik doğrulaması, CI ve İngilizce dağıtım kılavuzu
+- Kabul kriterleri: Sabit kilit dosyasından dört çalışma yüzeyinin CycloneDX envanteri üretilir. Üretim bileşenleri ve bağlantıları raporda yer alır. Yalnız geliştirme araçları hariç tutulur. CI çıktıyı ilgili çalışma kaydına ekler.
+- CycloneDX 1.7 grafiğinde 315 üretim bileşeni doğrulandı. Genel doğrulamada 2.915 test geçti.
 
 ## 4. Çıkış kapısı
 
