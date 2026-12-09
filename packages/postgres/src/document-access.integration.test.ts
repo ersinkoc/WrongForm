@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, emptySchema, EventProcessor, eventEnvelopeSchema, fileRefSchema, HookPipeline, newId, parsePluginManifest, runCoreMigrations, ServiceRegistry } from '@wrongform/kernel'
-import type { AiChatRequest, AiChunk, TenantContentReader } from '@wrongform/kernel'
+import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, emptySchema, EventProcessor, eventEnvelopeSchema, fileRefSchema, HookPipeline, newId, parsePluginManifest, PluginEvents, runCoreMigrations, ServiceRegistry } from '@wrongform/kernel'
+import type { AiChatRequest, AiChunk, TenantContentRouter } from '@wrongform/kernel'
 import { createBuilderAiRoutes, createDocumentDraftPreviewRoute, createDocumentDraftTemplateOptionsRoute, createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes, createDocumentTemplateRoutes, createDocumentVerifyRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage, createPublishedTemplatePreviewRoute, createDocumentPdfElementsRoute,
   createPluginAssets, createTenantAuthenticator, loadBrowserAssets, loadRuntimeSpa, registerDocumentRenderRequests, startDocumentRenderWorker, startServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
@@ -20,8 +20,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF a
     await withTestDatabase(async ({ pool: target }) => {
       await Promise.all([runCoreMigrations(source), runCoreMigrations(target)])
       const masterKey = Buffer.alloc(32, 63)
-      const { database, tenantId, formId } = await seedRealtimeForm(source, masterKey)
-      const workspace = newId('ws')
+      const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(source, masterKey)
+      const first = (await source.query('SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId]))[0]
+      const workspace = v.string().parse(first?.workspace_id)
       await target.query("INSERT INTO core.plans (id,name,limits) VALUES ('assigned-documents','Assigned documents','{}')")
       await target.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'assigned-documents','Old organization name','assigned-documents','active')", [tenantId])
       await target.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Assigned')", [workspace, tenantId])
@@ -29,7 +30,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF a
         VALUES ($1,$2,$3,'assigned-form','Assigned form','draft',$4::jsonb,'fixture')`, [formId, tenantId, workspace, emptySchema('en')])
       const [version, submission, template, document, file] = [newId('fv'), newId('sub'), newId('dt'), newId('doc'), newId('fil')]
       const code = '1ABCDEFGHJ'
-      const sha256 = 'f'.repeat(64)
+      const bytes = Buffer.from('%PDF-1.7\nAssigned organization\n%%EOF\n')
+      const sha256 = createHash('sha256').update(bytes).digest('hex')
+      const storageKey = `t/${tenantId}/2026/03/${file}`
       const createdAt = '2026-03-20T14:00:00.000Z'
       for (const [pool, number] of [[source, 1], [target, 2]] as const) {
         await pool.transaction(async tx => {
@@ -38,30 +41,114 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF a
           await tx.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,"values",meta)
             VALUES ($1,$2,$3,$4,$5,'{}','{}')`, [submission, tenantId, formId, version, number])
           await tx.query(`INSERT INTO core.document_templates (id,tenant_id,form_id,name,kind,current_version)
-            VALUES ($1,$2,$3,'Automatic','auto',1)`, [template, tenantId, formId])
+            VALUES ($1,$2,$3,$4,'auto',1)`, [template, tenantId, formId, number === 1 ? 'Retained template' : 'Assigned template'])
           await tx.query('INSERT INTO core.document_template_versions (tenant_id,template_id,version,definition) VALUES ($1,$2,1,\'{}\')',
             [tenantId, template])
           await tx.query(`INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id)
-            VALUES ($1,$2,'local',$3,'archived.pdf','application/pdf',32,$4,'clean','document',$5)`, [file, tenantId, `t/${tenantId}/2026/03/${file}`, sha256, document])
+            VALUES ($1,$2,'local',$3,'archived.pdf','application/pdf',$4,$5,'clean','document',$6)`, [file, tenantId, storageKey, bytes.length, sha256, document])
           await tx.query(`INSERT INTO core.documents (id,tenant_id,submission_id,template_id,template_version,file_id,sha256,verify_code,created_at)
             VALUES ($1,$2,$3,$4,1,$5,$6,$7,$8)`, [document, tenantId, submission, template, file, sha256, code, createdAt])
         })
       }
-      const targetDatabase = identityDatabase(target)
-      const content: Pick<TenantContentReader, 'read'> = { read: (id, _, run) => targetDatabase.withTenant(id, run) }
-      const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
-        rateLimiter: createRateLimiter(database, { secret: masterKey }),
-        routes: createDocumentVerifyRoutes(database, undefined, content) })
-      const url = `https://forms.example.test/api/public/v1/verify/${code}`
-      const read = () => app.fetch(new Request(url))
-      expect(await (await read()).json()).toEqual({ tenantName: 'Realtime', formTitle: 'Assigned form', submissionNumber: 2, sha256, createdAt, status: 'valid' })
-      await target.query('UPDATE core.documents SET revoked_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, document])
-      expect(await (await read()).json()).toMatchObject({ status: 'revoked' })
-      const checked = await app.fetch(new Request(url + '/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sha256 }) }))
-      expect(await checked.json()).toEqual({ matches: true, status: 'revoked' })
-      await target.query('UPDATE core.submissions SET anonymized_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, submission])
-      expect((await read()).status).toBe(404)
-      expect(await source.query('SELECT revoked_at FROM core.documents WHERE tenant_id = $1 AND id = $2', [tenantId, document])).toEqual([{ revoked_at: null }])
+      const directory = await mkdtemp(join(tmpdir(), 'wrongform-assigned-document-'))
+      const kernel = await createWrongformKernel({ directory, database, plugins: [], hookLogger: { warn() {}, error() {} } })
+      try {
+        await source.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
+          VALUES ('pdf-chromium','0.1.0','core','{}','installed','fixture-pdf')`)
+        await source.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-chromium',true)", [tenantId])
+        const png = 'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC'
+        const image = { page: 1, widthPt: 595, heightPt: 842 }
+        const rasterize = vi.fn(async () => [{ ...image, png: Buffer.from(png, 'base64') }])
+        kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}),
+          render: async () => bytes, rasterize })
+        const targetDatabase = identityDatabase(target)
+        const content: Pick<TenantContentRouter, 'read' | 'write'> = {
+          read: (id, _, run) => targetDatabase.withTenant(id, run, { snapshot: true }),
+          write: (id, _, run) => targetDatabase.withTenant(id, run),
+        }
+        const storage = { name: 'local', driver: createLocalStorage(directory) }
+        await storage.driver.put(storageKey, new Response(bytes).body ?? expect.unreachable(), { size: bytes.length, mime: 'application/pdf' })
+        const publicUrl = 'https://forms.example.test'
+        const sessions = createIdentitySessions(database, { masterKey })
+        const authorization = kernel.authorization ?? expect.unreachable()
+        const options = { kernel: { ...kernel, isCurrentPlugin: (plugin: string, candidate: string | null) =>
+          plugin === 'pdf-chromium' && candidate === 'fixture-pdf' }, storage, masterKey, publicUrl, content }
+        const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+          security: { requests: kernel.requests, publicUrl, authenticate: createTenantAuthenticator({ database, sessions,
+            resolvePermissions: authorization.resolvePermissions }) },
+          rateLimiter: createRateLimiter(database, { secret: masterKey }),
+          routes: [...createDocumentReadRoutes(options), ...createDocumentVerifyRoutes(database, undefined, content)] })
+        const request = (path: string, init?: RequestInit) => app.fetch(new Request(new URL(path, publicUrl), init))
+        const getPrivate = (path: string) => request(path, { headers: { cookie } })
+        const resource = `/api/v1/documents/${document}`
+        const collection = `/api/v1/submissions/${submission}/documents`
+        const publicPath = `/api/public/v1/verify/${code}`
+        const grantRole = (permissions: string[]) => source.query('UPDATE core.roles SET permissions = $3::text[] WHERE tenant_id = $1 AND id = $2',
+          [tenantId, roleId, permissions])
+        const read = ['submissions:read', 'documents:read', 'documents:generate']
+        await grantRole(read)
+        expect(await (await request(publicPath)).json()).toEqual({ tenantName: 'Realtime', formTitle: 'Assigned form', submissionNumber: 2,
+          sha256, createdAt, status: 'valid' })
+        expect(await (await getPrivate(collection)).json()).toMatchObject({ generationAvailable: false, revocationAvailable: false,
+          items: [{ id: document, templateName: 'Assigned template', downloadable: true }] })
+        expect(await (await getPrivate(resource)).json()).toMatchObject({ id: document, templateName: 'Assigned template' })
+        const previewed = await getPrivate(resource + '/preview')
+        expect(previewed.status).toBe(200)
+        expect(await previewed.json()).toEqual({ pages: [{ ...image, png }] })
+        expect(rasterize).toHaveBeenCalledExactlyOnceWith(new Uint8Array(bytes), { dpi: 96 }, {}, expect.any(AbortSignal))
+        const { url } = v.object({ url: v.string() }).parse(await (await getPrivate(resource + '/url')).json())
+        expect((await request(url)).status).toBe(401)
+        const download = await getPrivate(url)
+        expect(download.status).toBe(200)
+        expect(Buffer.from(await download.arrayBuffer())).toEqual(bytes)
+        await grantRole(['submissions:read'])
+        expect((await getPrivate(url)).status).toBe(403)
+        await grantRole(read)
+        await source.query('UPDATE core.workspaces SET archived_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, workspace])
+        expect((await getPrivate(collection)).status).toBe(404)
+        expect((await getPrivate(url)).status).toBe(404)
+        await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenantId, workspace])
+        const revoke = (reason: string) => request(resource + '/revoke', { method: 'POST', body: JSON.stringify({ reason }),
+          headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' } })
+        expect((await revoke('incorrect')).status).toBe(403)
+        await grantRole([...read, 'documents:manage'])
+        const revoked = await revoke('incorrect')
+        expect(revoked.status).toBe(200)
+        const receipt = v.object({ id: v.string(), revokedAt: v.iso.datetime() }).parse(await revoked.json())
+        expect(receipt.id).toBe(document)
+        expect(await (await revoke('other')).json()).toEqual(receipt)
+        expect((await getPrivate(url)).status).toBe(404)
+        expect((await getPrivate(resource + '/preview')).status).toBe(404)
+        expect(await (await request(publicPath)).json()).toMatchObject({ status: 'revoked' })
+        const checked = await request(publicPath + '/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sha256 }) })
+        expect(await checked.json()).toEqual({ matches: true, status: 'revoked' })
+        const events = await target.query("SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'document.revoked'", [tenantId])
+        expect(events).toHaveLength(1)
+        const event = eventEnvelopeSchema.parse(events[0]?.payload)
+        const targetEvents = new PluginEvents(kernel.requests, targetDatabase)
+        const outbox = targetEvents.outbox ?? expect.unreachable()
+        targetEvents.captureAudit({ id: 'audit-fixture', trust: 'core' })
+        const audit = new EventProcessor(outbox, targetEvents.consumers, undefined, database)
+        const consumer = 'audit-fixture.audit-core-events'
+        expect(await audit.consume(consumer, event)).toBe('consumed')
+        const readAudit = () => source.query(
+          "SELECT data, source_event_id FROM core.audit_log WHERE tenant_id = $1 AND action = 'document.revoked' ORDER BY seq", [tenantId])
+        expect(await readAudit()).toEqual([{ data: { reason: 'incorrect' }, source_event_id: event.id }])
+        const recovered = await outbox.transaction({ tenantId, actor: { kind: 'system' }, now: new Date(), requestId: 'audit-recovery' },
+          tx => tx.emit('document.revoked', { reason: 'duplicate' }, { subject: { type: 'document', id: newId('doc') } }))
+        expect(await audit.consume(consumer, recovered)).toBe('consumed')
+        expect(await readAudit()).toEqual([
+          { data: { reason: 'incorrect' }, source_event_id: event.id }, { data: { reason: 'duplicate' }, source_event_id: recovered.id },
+        ])
+        expect(await target.query('SELECT id FROM core.audit_log WHERE tenant_id = $1', [tenantId])).toEqual([])
+        await target.query('UPDATE core.submissions SET anonymized_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, submission])
+        expect((await request(publicPath)).status).toBe(404)
+        expect((await getPrivate(resource)).status).toBe(404)
+        expect(await source.query('SELECT revoked_at FROM core.documents WHERE tenant_id = $1 AND id = $2', [tenantId, document])).toEqual([{ revoked_at: null }])
+      } finally {
+        await kernel.stop()
+        await rm(directory, { force: true, recursive: true })
+      }
     })
   })
 })

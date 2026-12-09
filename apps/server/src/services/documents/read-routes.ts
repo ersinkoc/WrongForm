@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { documentRevocationInputSchema, documentRevocationSchema, responseDocumentIdSchema, responseDocumentLinkSchema,
   responseDocumentPreviewSchema, responseDocumentSchema, responseDocumentsPageSchema } from '@wrongform/builder-core/query'
 import { appendAudit, can, WfError } from '@wrongform/kernel'
-import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -14,7 +14,7 @@ import { createSignedFileUrls } from '../files/signed-url.js'
 import { respondentFileIdSchema } from '../files/tus-protocol.js'
 import { uploadStorageFor } from '../files/upload-records.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
-import { allowedFormWorkspaces, requireFormPermission, withFormScope } from '../forms/form-access.js'
+import { allowedFormWorkspaces, requireFormPermission, withFormReadScope, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { activeSource, authorizeDocumentWorkspace, documentJoin, findDocument, sourceJoin } from './document-records.js'
@@ -40,13 +40,15 @@ const responseGenerationScope = v.strictObject({
 const metadataColumns = `d.id, s.id AS "submissionId", t.name AS "templateName", d.template_version AS "templateVersion",
   d.created_at AS "createdAt", d.revoked_at AS "revokedAt", f.adapter`
 
-export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl }: {
+export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl, content }: {
   readonly kernel: Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
   readonly storage: UploadStorageSelection | undefined
   readonly masterKey: Uint8Array
   readonly publicUrl: string
+  readonly content?: Pick<TenantContentRouter, 'read' | 'write'>
 }): readonly HttpRoute[] {
-  const withScope = withFormScope(kernel)
+  const read = withFormReadScope(kernel, content)
+  const mutate = withFormScope(kernel, content)
   const links = createSignedFileUrls(masterKey, publicUrl, 'document')
   function metadata(raw: unknown) {
     const { createdAt, revokedAt, adapter, ...row } = metadataRow.parse(raw)
@@ -69,15 +71,15 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
     }
   }
 
-  async function findFile(tx: SqlExecutor, scope: FormScope, id: string) {
+  async function findFile(tx: SqlExecutor, authority: SqlExecutor, scope: FormScope, id: string) {
     const { record: { revokedAt, ...record } } = await findDocument(tx, scope, id, `d.revoked_at AS "revokedAt", f.id AS "fileId", f.adapter,
-      f.storage_key AS "storageKey", f.name, f.mime, f.size::float8 AS size, f.sha256`)
+      f.storage_key AS "storageKey", f.name, f.mime, f.size::float8 AS size, f.sha256`, false, authority)
     if (revokedAt !== null || !record.fileId || !storage) return unavailableFile()
     const file = storedFile.parse(record)
     const driver = uploadStorageFor(storage, file.adapter)?.driver
     return driver ? { file, driver, now: scope.now, tenantId: scope.tenantId } : unavailableFile()
   }
-  const getFile = (id: string) => withScope((tx, scope) => findFile(tx, scope, id))
+  const getFile = (id: string) => read((tx, scope, authority) => findFile(tx, authority, scope, id))
   return [{
     path: '/api/v1/submissions/{id}/documents', method: 'get', operationId: 'listSubmissionDocuments', summary: 'List the response documents',
     authentication: 'required', parameters: [{ in: 'path', name: 'id', required: true, schema: submissionIdSchema }, ...paging],
@@ -86,20 +88,21 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
       const id = submissionIdSchema.parse(params.id)
       const collection = `documents/${id}`
       const { limit, after } = pagination(request, collection, documentId)
-      const data = await withScope(async (tx, scope) => {
+      const data = await read(async (tx, scope, authority) => {
         const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
         const [response] = await tx.query(`SELECT w.id AS "workspaceId", a.id AS "formId",
           fv.schema #>> '{print,defaultTemplateId}' AS "defaultTemplateId" ${sourceJoin}
           JOIN core.form_versions fv ON fv.tenant_id = s.tenant_id AND fv.form_id = s.form_id AND fv.id = s.form_version_id
-          WHERE s.tenant_id = $1 AND s.id = $2 AND ($3::text[] IS NULL OR w.id = ANY($3)) AND ${activeSource} FOR SHARE OF s, a, w`,
+          WHERE s.tenant_id = $1 AND s.id = $2 AND ($3::text[] IS NULL OR w.id = ANY($3)) AND ${activeSource}
+          ${tx === authority ? 'FOR SHARE OF s, a, w' : ''}`,
         [scope.tenantId, id, workspaces])
         if (!response) throw new WfError('submissions.not_found', 'The response was not found')
         const source = responseGenerationScope.parse(response)
-        authorizeDocumentWorkspace(scope, source.workspaceId)
+        await authorizeDocumentWorkspace(tx, authority, scope, source.workspaceId)
         const rows = await tx.query(`SELECT ${metadataColumns} ${sourceJoin} ${documentJoin}
           WHERE s.tenant_id = $1 AND s.id = $2 AND ($3::text IS NULL OR d.id < $3) AND ${activeSource}
           ORDER BY d.id DESC LIMIT $4`, [scope.tenantId, id, after, limit + 1])
-        const generationAvailable = await canGenerate(tx, scope, source)
+        const generationAvailable = tx === authority && await canGenerate(tx, scope, source)
         return { ...page(collection, rows.map(metadata), limit), generationAvailable,
           revocationAvailable: can(scope.permissions, 'documents:manage', { workspaceId: source.workspaceId }) }
       })
@@ -109,7 +112,8 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
     path: documentPath, method: 'get', operationId: 'getDocument', summary: 'Read document metadata',
     authentication: 'required', parameters: [documentParameter], responses: { 200: { description: 'Document metadata', schema: documentMetadata } },
     async handler({ params }) {
-      const { record } = await withScope((tx, scope) => findDocument(tx, scope, documentId.parse(params.id), metadataColumns))
+      const { record } = await read((tx, scope, authority) =>
+        findDocument(tx, scope, documentId.parse(params.id), metadataColumns, false, authority))
       return jsonResponse(documentMetadata.parse(metadata(record)), 200, privateFileHeaders)
     },
   }, jsonBodyRoute({
@@ -118,8 +122,8 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
     responses: { 200: { description: 'Document revocation receipt', schema: documentRevocationSchema } },
   }, async ({ params }, { reason }) => {
     const id = documentId.parse(params.id)
-    const receipt = await withScope(async (tx, scope) => {
-      const { record, workspaceId } = await findDocument(tx, scope, id, 'd.revoked_at AS "revokedAt"', true)
+    const receipt = await mutate(async (tx, scope, authority) => {
+      const { record, workspaceId } = await findDocument(tx, scope, id, 'd.revoked_at AS "revokedAt"', true, authority)
       requireFormPermission(scope, 'documents:manage', workspaceId)
       const previous = v.date().nullable().parse(record.revokedAt)
       if (previous) return { id, revokedAt: previous.toISOString() }
@@ -128,7 +132,7 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
         WHERE tenant_id = $1 AND id = $2 RETURNING revoked_at AS "revokedAt"`, [tenantId, id])
       const revokedAt = v.date().parse(updated?.revokedAt)
       const event = await tx.emit('document.revoked', { reason }, { subject: { type: 'document', id } })
-      await appendAudit(tx, { tenantId, actor: event.actor, subject: event.subject, action: event.type,
+      await appendAudit(authority, { tenantId, actor: event.actor, subject: event.subject, action: event.type,
         data: { reason }, occurredAt: event.occurredAt, sourceEventId: event.id })
       return { id, revokedAt: revokedAt.toISOString() }
     })
@@ -142,9 +146,9 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
     async handler({ request, params }) {
       const id = documentId.parse(params.id)
       const { signal } = request
-      const { file, driver, renderer } = await withScope(async (tx, scope) => {
-        const source = await findFile(tx, scope, id)
-        return { ...source, renderer: await resolveDocumentProvider(tx, kernel, scope.tenantId) }
+      const { file, driver, renderer } = await read(async (tx, scope, authority) => {
+        const source = await findFile(tx, authority, scope, id)
+        return { ...source, renderer: await resolveDocumentProvider(authority, kernel, scope.tenantId) }
       })
       const rasterize = renderer?.rasterize
       if (!renderer || !rasterize) throw new WfError('plugin.unavailable', 'PDF preview is unavailable')

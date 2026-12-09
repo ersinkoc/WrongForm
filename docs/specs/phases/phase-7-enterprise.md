@@ -2364,6 +2364,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış kuruluşun birincilde kalmış PDF işi çıktı üretmeye başlamaz ve başarısızlık kaydı yazmaz. Render hazırlanırken değişen atama birincilde dosya ve PDF yayımını engeller. Ortak kuruluşun geçerli işi mevcut sürüm ve yetki denetimleriyle tamamlanır.
 - PostgreSQL sınamasında eski iş ve render sırasında değişen atama yayımı durdurdu. Normal iş yeniden denemede tamamlandı. `pnpm verify --maxWorkers=2` ile 2.900 test geçti.
 
+### P7-T13cd — Taşınan özel PDF'leri atanmış veritabanından yönet
+- [x] Durum
+- Bağımlılık: P7-T13cb, P7-T13s, P4-T10a
+- Referans: §2.7, `07 §4.7`, ADR 0481, ADR 0485 ve ADR 1055
+- Dosyalar: özel belge uçları, olay denetimi ve PostgreSQL sınaması
+- Kabul kriterleri: Liste, ayrıntı, raster önizleme ve imzalı indirme güncel atanmış belgeyi kullanır. Birincil kuruluş üyeliği ve çalışma alanı doğrulanır. İptal hedefte kaydedilir, birincilde bir kez denetlenir ve eski indirme bağlantısını kapatır. Henüz yönlendirilmemiş üretim atanmış listede kullanılabilir görünmez.
+- Atanmış ve ortak belge uçları, iptal ve denetim tekrarındaki tekilleştirme PostgreSQL sınamasında geçti. `pnpm verify --maxWorkers=2` ile 2.900 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

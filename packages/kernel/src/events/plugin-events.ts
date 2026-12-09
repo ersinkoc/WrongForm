@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { documentRevocationInputSchema } from '@wrongform/schema/inbox'
 import type { EventEnvelope, EventHandler, PluginEventContext } from '@wrongform/plugin-sdk'
 import type { RequestContextStore } from '../context/request-context.js'
 import { appendAudit } from '../db/audit.js'
@@ -10,6 +11,17 @@ import type { EventConsumerOwner } from './consumers.js'
 import { LocalEventNotifications } from './local.js'
 import { Outbox } from './outbox.js'
 import type { OutboxTransaction } from './outbox.js'
+
+function coreAuditData(event: EventEnvelope) {
+  if (event.type === 'legal_hold.created' || event.type === 'legal_hold.released') {
+    return legalHoldEventData.parse(event.data)
+  }
+  if (event.type === 'document.revoked') {
+    const revocation = documentRevocationInputSchema.safeParse(event.data)
+    if (revocation.success) return revocation.data
+  }
+  return {}
+}
 
 interface DeliveryScope {
   readonly tenantId: string | null
@@ -34,7 +46,7 @@ export class PluginEvents {
     this.consumers.registerCoreExtension(owner, 'audit-core-events', (event, { transaction, auditTransaction }) => appendAudit(auditTransaction ?? transaction, {
       tenantId: event.tenantId, occurredAt: event.occurredAt, actor: event.actor, action: event.type,
       subject: event.subject, sourceEventId: event.id,
-      data: event.type === 'legal_hold.created' || event.type === 'legal_hold.released' ? legalHoldEventData.parse(event.data) : {},
+      data: coreAuditData(event),
     }), type => this.catalog.isCoreEvent(type))
   }
 
