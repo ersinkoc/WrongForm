@@ -2712,6 +2712,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış hedefin eski zarfları etkin birincil anahtarla sınırlı gruplarda yenilenir. Ortak işçi eski kaynak kopyasına yazmaz. Güncel atama, yetkili hedef sahipliği ve yanıt revizyonu korunur. Başarılı grup hedef olayından birincilde denetlenir. Anahtar ve yanıt içeriği olayda bulunmaz.
 - İki PostgreSQL sınaması ve genel doğrulamada 2.901 test geçti.
 
+### P7-T13dv — Doğrulanan içerik hedefini çevrimdışı etkinleştir
+- [x] Durum
+- Bağımlılık: P7-T13ca, P7-T13bx
+- Referans: §2.7, `01 §3`, ADR 0964, ADR 1051 ve ADR 1099
+- Dosyalar: çekirdek hedef hazırlığı, kurulum CLI'ı, PostgreSQL provası ve İngilizce dağıtım kılavuzu
+- Kabul kriterleri: Yalnız çevrimdışı komut hazırlanmış ve doğrulanmış tek hedefi etkinleştirir. Uyumsuz içerik veya hedef sahipliği yönlendirmeyi değiştirmez. Hedef etkinleşmeden birincil kayıt güncellenmez. Tekrar kullanımdaki hedefe dokunmadan sonucunu verir ve ek denetim kaydı oluşturmaz.
+- Çevrimdışı PostgreSQL provası ve genel doğrulamada 2.902 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

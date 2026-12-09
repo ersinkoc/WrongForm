@@ -18,6 +18,8 @@ CREATE DATABASE wrongform_primary;
 CREATE DATABASE wrongform_dedicated;
 CREATE DATABASE wrongform_dispatch_primary;
 CREATE DATABASE wrongform_dispatch_dedicated;
+CREATE DATABASE wrongform_activation_primary;
+CREATE DATABASE wrongform_activation_dedicated;
 SQL
 
 address=$(docker port "$fixture" 5432/tcp)
@@ -26,5 +28,8 @@ WRONGFORM_DEDICATED_DATABASE_TEST=1 \
   WRONGFORM_TEST_DEDICATED_DATABASE="postgres://postgres:wrongform-target-fixture@$address/wrongform_dedicated" \
 WRONGFORM_TEST_PRIMARY_EVENTS_DATABASE="postgres://postgres:wrongform-target-fixture@$address/wrongform_dispatch_primary" \
 WRONGFORM_TEST_DEDICATED_EVENTS_DATABASE="postgres://postgres:wrongform-target-fixture@$address/wrongform_dispatch_dedicated" \
+  WRONGFORM_TEST_PRIMARY_ACTIVATION_DATABASE="postgres://postgres:wrongform-target-fixture@$address/wrongform_activation_primary" \
+  WRONGFORM_TEST_DEDICATED_ACTIVATION_DATABASE="postgres://postgres:wrongform-target-fixture@$address/wrongform_activation_dedicated" \
   pnpm exec vitest run --project node --maxWorkers=1 packages/postgres/src/dedicated-target.integration.test.ts \
-    packages/postgres/src/dedicated-target-events.integration.test.ts "$@"
+    packages/postgres/src/dedicated-target-events.integration.test.ts \
+    packages/postgres/src/dedicated-target-activation.integration.test.ts "$@"

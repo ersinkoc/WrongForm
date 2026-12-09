@@ -1,0 +1,79 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { expect, test } from 'vitest'
+import { runInstallationCli } from './installation-cli-test-fixture.js'
+import { postgresDriver } from './runtime.js'
+
+const reference = 'tenant-activation'
+
+function roleUrl(connection: string, role: string) {
+  const url = new URL(connection)
+  url.username = role
+  return url.href
+}
+
+test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('activates only a verified offline tenant copy and preserves a live target on retry', { timeout: 90_000 }, async () => {
+  const primaryUrl = process.env.WRONGFORM_TEST_PRIMARY_ACTIVATION_DATABASE ?? expect.unreachable('Expected the disposable primary database')
+  const targetUrl = process.env.WRONGFORM_TEST_DEDICATED_ACTIVATION_DATABASE ?? expect.unreachable('Expected the disposable target database')
+  const primary = postgresDriver({ url: primaryUrl, max: 1 })
+  const target = postgresDriver({ url: targetUrl, max: 1 })
+  const directory = await mkdtemp(join(tmpdir(), 'wrongform-offline-assignment-'))
+  try {
+    await Promise.all([runCoreMigrations(primary), runCoreMigrations(target)])
+    const tenantId = newId('tnt')
+    const workspaceId = newId('ws')
+    const formId = newId('frm')
+    const settings = join(directory, 'config.json')
+    await writeFile(settings, JSON.stringify({
+      publicUrl: 'https://activation.example.test', masterKey: Buffer.alloc(32, 63).toString('base64'),
+      database: { url: roleUrl(primaryUrl, 'wrongform_app'), platformUrl: roleUrl(primaryUrl, 'wrongform_platform') },
+      databaseTargets: { [reference]: { installationUrl: targetUrl, url: roleUrl(targetUrl, 'wrongform_app'),
+        platformUrl: roleUrl(targetUrl, 'wrongform_platform') } }, storage: { default: 'local' },
+    }))
+    await primary.query("INSERT INTO core.plans (id,name,limits) VALUES ('activation-test','Fixture','{}')")
+    await primary.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'activation-tenant','Fixture','activation-test','active')", [tenantId])
+    await primary.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Fixture workspace')", [workspaceId, tenantId])
+    await primary.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+      VALUES ($1,$2,$3,'activation-form','Activation fixture','draft',$4,'fixture')`, [formId, tenantId, workspaceId, emptySchema('en')])
+    const command = (name: string, ...args: string[]) => runInstallationCli([
+      'tenant-database', name, '--config-file', settings, '--tenant', tenantId, '--target', reference, ...args,
+    ])
+    const activate = () => command('activate', '--offline')
+    const placement = () => primary.query('SELECT db_target FROM core.tenants WHERE id = $1', [tenantId])
+    const status = () => target.query('SELECT status FROM core.tenants WHERE id = $1', [tenantId])
+    const audit = () => primary.query("SELECT data FROM core.audit_log WHERE tenant_id = $1 AND action = 'tenant.database_assigned'", [tenantId])
+    const reservation = await command('reserve')
+    expect(reservation.code, reservation.stderr).toBe(0)
+    const unstaged = await activate()
+    expect(unstaged.code).not.toBe(0)
+    expect(unstaged.stderr).toContain('db.tenant_move_target_data_conflict')
+    expect(await placement()).toEqual([{ db_target: 'shared' }])
+    const copied = await command('copy-all', '--offline')
+    expect(copied.code, copied.stderr).toBe(0)
+    expect((await command('activate')).code).not.toBe(0)
+    const extra = newId('ws')
+    await target.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Unexpected fixture workspace')", [extra, tenantId])
+    const divergent = await activate()
+    expect(divergent.code).not.toBe(0)
+    expect(divergent.stderr).toContain('core.workspaces')
+    expect(await placement()).toEqual([{ db_target: 'shared' }])
+    expect(await status()).toEqual([{ status: 'suspended' }])
+    expect(await audit()).toEqual([])
+    await target.query('DELETE FROM core.workspaces WHERE tenant_id = $1 AND id = $2', [tenantId, extra])
+    const activated = await activate()
+    expect(activated.code, activated.stderr).toBe(0)
+    expect(JSON.parse(activated.stdout)).toEqual({ tenantId, reference, changed: true })
+    expect(await placement()).toEqual([{ db_target: 'dedicated:' + reference }])
+    expect(await status()).toEqual([{ status: 'active' }])
+    expect(await audit()).toEqual([{ data: { reference } }])
+    await target.query("UPDATE core.forms SET title = 'Live target change' WHERE tenant_id = $1 AND id = $2", [tenantId, formId])
+    const repeated = await activate()
+    expect(repeated.code, repeated.stderr).toBe(0)
+    expect(JSON.parse(repeated.stdout)).toEqual({ tenantId, reference, changed: false })
+    expect(await target.query('SELECT title FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])).toEqual([{ title: 'Live target change' }])
+    expect(await primary.query('SELECT title FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])).toEqual([{ title: 'Activation fixture' }])
+    expect(await audit()).toEqual([{ data: { reference } }])
+  } finally { await Promise.all([primary.close(), target.close(), rm(directory, { recursive: true, force: true })]) }
+})

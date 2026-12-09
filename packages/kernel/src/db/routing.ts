@@ -3,6 +3,7 @@ import { v } from '@oxog/vld'
 import type { WrongformConfig } from '../config/schema.js'
 import { WfError } from '../errors.js'
 import { pluginDatabaseNames } from '../plugins/database-names.js'
+import { appendAudit } from './audit.js'
 import { createDatabasePools } from './pools.js'
 import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor } from './pools.js'
 import { copyArchiveState } from './tenant-move-archives.js'
@@ -17,6 +18,7 @@ import { copyWebhookState } from './tenant-move-webhooks.js'
 import { copyFormContent } from './tenant-move-forms.js'
 import { compareTenantMoveInventories, readTenantMoveInventory } from './tenant-move-inventory.js'
 import type { TenantMoveRelation } from './tenant-move-inventory.js'
+import { readTenantMoveActivationState } from './tenant-move-references.js'
 import { copyRecipientState } from './tenant-move-recipients.js'
 import { copyResponseContent } from './tenant-move-responses.js'
 import { copyRetentionHistory } from './tenant-move-retention.js'
@@ -315,6 +317,48 @@ export async function verifyTenantDatabaseCopy(primary: DatabasePools, tenantId:
         compareTenantMoveInventories(inventory, await readTenantMoveInventory(target))
         return { tenantId, reference, tables: await verifyTenantMoveRows(source, target, tenantId, inventory) }
       })
+    }))
+}
+
+export async function activateTenantDatabaseTarget(primary: DatabasePools, tenantId: string, reference: string,
+  targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
+  if (!tenantIdSchema.safeParse(tenantId).success) throw new WfError('validation.tenant_id', 'Invalid tenant ID')
+  const placement = dedicatedPrefix + reference
+  return withDedicatedDatabaseTarget(primary, reference, targets, driver, (_installation, database) =>
+    primary.withPlatform('tenancy', async source => {
+      await source.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+      await databaseIdentity(source, async matches => {
+        if (!await primary.withTenant(probeTenant, matches)) {
+          throw new WfError('db.database_mismatch', 'The source platform and application connections must use the same database')
+        }
+      })
+      const [tenant] = await source.query("SELECT db_target FROM core.tenants WHERE id = $1 AND status = 'active' FOR UPDATE", [tenantId])
+      if (!tenant) throw new WfError('tenant.not_found', 'The active organization was not found')
+      if (tenant.db_target !== 'shared' && tenant.db_target !== placement) {
+        throw new WfError('db.tenant_target_conflict', 'The organization is assigned to a different dedicated database target')
+      }
+      const changed = tenant.db_target === 'shared'
+      await database.withPlatform('tenancy', async target => {
+        await target.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+        await requireDedicatedDatabaseOwnerTable(target)
+        await requireDedicatedDatabaseOwner(target, tenantId, reference, { lock: true })
+        const status = await readTenantMoveActivationState(target, tenantId)
+        if (!changed) {
+          if (status !== 'active') throw new WfError('db.tenant_target_unavailable', 'The assigned organization database is unavailable')
+          return
+        }
+        compareMigrationLedgers(await readMigrationLedger(source), await readMigrationLedger(target))
+        const inventory = await readTenantMoveInventory(source)
+        compareTenantMoveInventories(inventory, await readTenantMoveInventory(target))
+        await verifyTenantMoveRows(source, target, tenantId, inventory)
+        if (status === 'suspended') await target.query("UPDATE core.tenants SET status = 'active' WHERE id = $1", [tenantId])
+      })
+      if (changed) {
+        await source.query('UPDATE core.tenants SET db_target = $2, updated_at = clock_timestamp() WHERE id = $1', [tenantId, placement])
+        await appendAudit(source, { tenantId, actor: { type: 'system', id: null }, action: 'tenant.database_assigned',
+          subject: { type: 'tenant', id: tenantId }, data: { reference } })
+      }
+      return { tenantId, reference, changed }
     }))
 }
 

@@ -20,3 +20,17 @@ export async function prepareTenantMoveReference(target: SqlExecutor, tenantId: 
       AND response_retention_min_days IS NULL AS matches FROM core.tenants WHERE id = $1`, [tenantId, stagingKey, stagingName])
   if (tenant?.matches !== true) throw tenantMoveTargetConflict('core.tenants')
 }
+
+export async function readTenantMoveActivationState(target: SqlExecutor, tenantId: string): Promise<'active' | 'suspended'> {
+  await target.query('LOCK TABLE core.plans, core.tenants IN SHARE ROW EXCLUSIVE MODE')
+  const [tenant] = await target.query(`
+    SELECT t.status FROM core.tenants t JOIN core.plans p ON p.id = t.plan_id
+    WHERE t.id = $1 AND t.slug = $2 AND t.name = $3 AND t.plan_id = $2
+      AND t.db_target = 'shared' AND t.settings = '{}'::jsonb AND t.security_policy = '{}'::jsonb
+      AND t.response_retention_min_days IS NULL AND p.name = $3 AND p.limits = '{}'::jsonb
+      AND NOT EXISTS (SELECT 1 FROM core.tenants WHERE id <> $1)
+    FOR UPDATE OF t
+  `, [tenantId, stagingKey, stagingName])
+  if (tenant?.status !== 'active' && tenant?.status !== 'suspended') throw tenantMoveTargetConflict('core.tenants')
+  return tenant.status
+}

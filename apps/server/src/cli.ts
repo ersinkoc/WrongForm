@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { stdin, stdout } from 'node:process'
 import { CLIError, CLIImplementation } from '@oxog/cli'
 import { v } from '@oxog/vld'
-import { copyTenantArchives, copyTenantCollaboration, copyTenantCreationRequests, copyTenantDatasets, copyTenantDigitization, copyTenantEvents, copyTenantFiles, copyTenantForms, copyTenantPluginStorage, copyTenantRecipientState, copyTenantResponses, copyTenantRetention, copyTenantScripts, copyTenantWebhooks, copyTenantWorkflows, createDatabasePools, createFirstPlatformAdmin, databaseTargetRefSchema, inspectTenantDatabaseTarget, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, preflightTenantDatabaseMove, readLockedPluginInstallations, reserveTenantDatabaseTarget, ResponseKeyRing, runCoreMigrations, tenantIdSchema, TenantResponseKeyStore, verifyTenantDatabaseCopy, WfError, withDedicatedDatabaseTarget } from '@wrongform/kernel'
+import { activateTenantDatabaseTarget, copyTenantArchives, copyTenantCollaboration, copyTenantCreationRequests, copyTenantDatasets, copyTenantDigitization, copyTenantEvents, copyTenantFiles, copyTenantForms, copyTenantPluginStorage, copyTenantRecipientState, copyTenantResponses, copyTenantRetention, copyTenantScripts, copyTenantWebhooks, copyTenantWorkflows, createDatabasePools, createFirstPlatformAdmin, databaseTargetRefSchema, inspectTenantDatabaseTarget, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, preflightTenantDatabaseMove, readLockedPluginInstallations, reserveTenantDatabaseTarget, ResponseKeyRing, runCoreMigrations, tenantIdSchema, TenantResponseKeyStore, verifyTenantDatabaseCopy, WfError, withDedicatedDatabaseTarget } from '@wrongform/kernel'
 import type { DatabaseDriver, DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
 import { pluginInstallationsPage } from './api/schemas/platform-plugins.js'
 import { exportAuditProof } from './cli/audit-export.js'
@@ -744,6 +744,7 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
 
   for (const [command, description, handle] of [
     ...tenantCopyStages,
+    ['activate', 'Activate a verified dedicated database during an offline maintenance window', activateTenantDatabaseTarget],
     ['verify-copy', 'Verify all of one tenant’s copied records during an offline maintenance window', verifyTenantDatabaseCopy],
     ['copy-all', 'Copy and verify a tenant database during an offline maintenance window', copyAllTenantData],
   ] as const) {
@@ -752,7 +753,7 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       .option('--config-file <path>', 'Configuration file used by the running installation', { required: true })
       .option('--tenant <id>', 'Tenant ID', { required: true })
       .option('--target <ref>', 'Dedicated database target', { required: true })
-      .option('--offline', command === 'verify-copy' || command === 'copy-all'
+      .option('--offline', ['activate', 'copy-all', 'verify-copy'].includes(command)
         ? 'Confirm source and target writers are stopped' : 'Confirm all source writers are stopped')
       .action(async ({ options }) => {
         const parsed = tenantDatabaseCopyOptions.safeParse(options)

@@ -130,6 +130,13 @@ wrongform tenant-database copy-all --config-file /path/to/wrongform.config.json 
 
 The command reports counts from each copy stage and the final row comparison. If a stage fails, resolve the reported issue while both databases remain offline, then rerun the command with the same options. Completed copy stages are checked again. Use `verify-copy --offline` with the same options to repeat just the comparison. Custom plugin tables require read access for the installation’s platform database role. A verification failure reports the affected table.
 
-The primary database remains authoritative during staging. Live routing and cutover are tracked in Phase 7. [Installation CLI reference](../../docs/specs/01-architecture.md) · [Phase 7 plan](../../docs/specs/phases/phase-7-enterprise.md)
+Keep writers stopped and activate the verified target.
+
+```sh
+wrongform tenant-database activate --config-file /path/to/wrongform.config.json \
+  --tenant <tenant-id> --target <database-reference> --offline
+```
+
+Activation verifies the staged data again, enables the target, then updates the primary placement. A retry reports the active placement if the switch already completed. Start the API and workers after the command succeeds. Keep the primary database configured for identity, encryption keys, and installation settings. [Installation CLI reference](../../docs/specs/01-architecture.md) · [Phase 7 plan](../../docs/specs/phases/phase-7-enterprise.md)
 
 Primary cleanup workers preserve private objects referenced by retained rows for organizations assigned to a dedicated database.
