@@ -66,7 +66,7 @@ Yeni yerel parola etkin kuruluşların asgari uzunluklarının en büyüğünü 
 - **Okuma:** yeni izin `submissions:read_sensitive`. İzni olmayan kullanıcı alanı `••••` görür. Her çözme işlemi audit'e yazılır (toplu okumada tek satır, id listesiyle).
 - **Kısıtlar:** sensitive alanlar inbox filtresinde ve `data.ask`'ta kullanılamaz; export'ta sadece izinle ve ayrı onay diyaloğuyla; event payload'larında `"[encrypted]"`; AI özelliklerine gönderilmez.
 - **Dosyalar:** sensitive dosya alanlarının içerikleri de DEK ile şifrelenmiş olarak depolanır (akışlı AES-GCM, 64 KB bloklar); indirme sırasında sunucu çözer (presigned URL kullanılmaz).
-- **Rotasyon:** yeni DEK sürümü → yeni yazımlar yeni sürümle; arka plan işi eski kayıtları yeniden şifreler; KEK rotasyonu sadece DEK'leri yeniden sarar.
+- **Rotasyon:** yeni DEK sürümü → yeni yazımlar yeni sürümle; arka plan işi eski kayıtları yeniden şifreler; KEK rotasyonu sadece DEK'leri yeniden sarar. Atanmış hedefte yanıt zarfı hedefte, anahtar ve denetim birincilde kalır. Bkz. [ADR 1095](../../adr/1095-rotate-assigned-response-envelopes.md).
 
 ```ts
 interface KmsProviderDef {
@@ -2686,6 +2686,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Referans: §2.7, `07 §4.7`, Faz 5 §2.4 ve ADR 1094
 - Dosyalar: dijitalleştirme yerleşim rotası, yapılandırılmış sunucu ve PostgreSQL sınamaları
 - Kabul kriterleri: Yalnız yetkili kaynak sahibi güncel taslakla yerleşimi açar. Sağlayıcı ve çalışma alanı birincilde doğrulanır. Eşzamanlı çağrılar hedefte tek özel kaynak ve tarama olayı bırakır. Kuruluş çalışma alanı kapandığında erişim kesilir.
+- İki PostgreSQL sınaması ve genel doğrulamada 2.901 test geçti.
+
+### P7-T13ds — Atanmış yanıt zarflarını birincil anahtarla yenile
+- [x] Durum
+- Bağımlılık: P7-T06t, P7-T06x, P7-T07, P7-T13ao, P7-T13bx, P7-T13dn
+- Referans: §2.3, §2.7, `06` olay kataloğu, ADR 0836, ADR 0840 ve ADR 1095
+- Dosyalar: yanıt anahtarı bakım işçisi, çekirdek olay kaydı, yapılandırılmış sunucu ve PostgreSQL sınamaları
+- Kabul kriterleri: Atanmış hedefin eski zarfları etkin birincil anahtarla sınırlı gruplarda yenilenir. Ortak işçi eski kaynak kopyasına yazmaz. Güncel atama, yetkili hedef sahipliği ve yanıt revizyonu korunur. Başarılı grup hedef olayından birincilde denetlenir. Anahtar ve yanıt içeriği olayda bulunmaz.
 - İki PostgreSQL sınaması ve genel doğrulamada 2.901 test geçti.
 
 ### P7-T14 — Helm ve sıfır kesintili güncelleme

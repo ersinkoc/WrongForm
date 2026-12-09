@@ -552,6 +552,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
               workers.push(await startUploadStagingCleanupWorker(target, targetQueue, storage, reportStagingCleanupFailure, placement))
               workers.push(await startOrphanUploadCleanupWorker(target, targetQueue, storage, config.maintenance?.pruneOrphanUploads === true,
                 () => hookLogger.warn({}, 'Assigned expired upload cleanup failed'), placement))
+              workers.push(await startResponseKeyMaintenance(targetQueue, target, responseKeys,
+                () => hookLogger.error({}, 'Assigned response encryption maintenance failed'), { assignment: placement, catalog: kernel.events.catalog }))
               const processor = new EventProcessor(targetOutbox, consumers, undefined, database, targetQueue)
               workers.push(await startEventWorker({ consumers, queue: targetQueue, subscribe: targetSubscribe,
                 dispatcher: new OutboxDispatcher(target, consumers, targetQueue, local, placement),

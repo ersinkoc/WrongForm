@@ -44,6 +44,10 @@ export const legalHoldEventData = v.strictObject({ subjectType: v.enum(['form', 
 export const expiredExportEventData = v.strictObject({ fileId: nonEmpty })
 export const retentionCompletedEventData = v.strictObject({ formId: nonEmpty, publicationId: nonEmpty,
   action: v.enum(['anonymize', 'delete']), afterDays: v.number().int().min(1).max(Number.MAX_SAFE_INTEGER) })
+export const responseEncryptionRewrittenEventData = v.strictObject({
+  submissionIds: v.array(nonEmpty).min(1).max(200), keyVersion: v.number().int().positive().max(2_147_483_647),
+})
+
 const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'tenant.created': tenant,
   'tenant.updated': tenant,
@@ -115,6 +119,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'submission.deleted': v.strictObject({ formId: nonEmpty }),
   'submission.anonymized': v.strictObject({ formId: nonEmpty }),
   'submission.retention_completed': retentionCompletedEventData,
+  'submission.encryption_rewritten': responseEncryptionRewrittenEventData,
   'saved_view.deleted': v.strictObject({ formId: nonEmpty, visibility: v.enum(['personal', 'shared']) }),
   'submission.status_changed': v.strictObject({ from: nonEmpty, to: nonEmpty }),
   'submission.updated': v.strictObject({ by: v.enum(['admin', 'respondent', 'system']), changedKeys: v.array(nonEmpty).min(1) }),

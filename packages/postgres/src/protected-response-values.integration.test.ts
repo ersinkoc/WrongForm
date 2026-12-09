@@ -1,8 +1,9 @@
-import { createIdentitySessions, createWrongformKernel, emptySchema, newId, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
+import { createIdentitySessions, createWrongformKernel, decryptResponseValues, emptySchema, encryptResponseValues, EventProcessor, newId, Outbox, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
 import { createHttpApp, createProtectedResponseValues, createSessionAuthenticator, createSubmissionDetailRoute, rewriteProtectedResponseBatch, startResponseKeyMaintenance } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { identityDatabase } from './identity-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -204,4 +205,95 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores protected value
       `, [tenantId, submissionId, damagedId])).toEqual([{ key_version: 3 }, { key_version: 3 }])
     } finally { await kernel.stop() }
   })
+})
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('rewrites only the assigned response envelope using primary data keys', { timeout: 45_000 }, async () => {
+  await withTestDatabase(async ({ pool: source, url: primaryUrl }) => withTestDatabase(async ({ pool: target, url: targetUrl }) => {
+    await Promise.all([runCoreMigrations(source), runCoreMigrations(target)])
+    const masterKey = Buffer.alloc(32, 115)
+    const { database: primary, tenantId, formId } = await seedRealtimeForm(source, masterKey)
+    const [existing] = await source.query('SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
+    const workspaceId = typeof existing?.workspace_id === 'string' ? existing.workspace_id : expect.unreachable('Expected fixture workspace')
+    const reference = 'response-keys'
+    const place = (destination: string) => source.query('UPDATE core.tenants SET db_target = $2 WHERE id = $1', [tenantId, destination])
+    await place('dedicated:' + reference)
+    await target.query("INSERT INTO core.plans (id,name,limits) VALUES ('realtime-test','Assigned','{}')")
+    await target.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'assigned','Assigned','realtime-test','active')", [tenantId])
+    await target.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Assigned')", [workspaceId, tenantId])
+    const assigned = identityDatabase(target, ['jobs'])
+    await assigned.withPlatform('jobs', tx => tx.query('INSERT INTO core.dedicated_database_owner (tenant_id, target_ref) VALUES ($1,$2)', [tenantId, reference]))
+    const schema = emptySchema('en')
+    await target.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+      VALUES ($1,$2,$3,'assigned-form','Assigned form','published',$4,'fixture')`, [formId, tenantId, workspaceId, schema])
+    const keys = new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }]))
+    const submissionId = newId('sub')
+    const versionId = newId('fv')
+    const contents = { fixture: 'synthetic private answer' }
+    const envelope = await primary.withTenant(tenantId, async tx => {
+      const current = await keys.current(tx, tenantId)
+      try { return encryptResponseValues(current.key, { tenantId, submissionId, version: current.version }, contents) }
+      finally { current.key.fill(0) }
+    })
+    for (const pool of [source, target]) {
+      await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+        VALUES ($1,$2,$3,1,$4,'fixture','{}',0,'fixture')`, [versionId, tenantId, formId, schema])
+      await pool.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,"values",encrypted_values,key_version,meta)
+        VALUES ($1,$2,$3,$4,1,'{}',$5::bytea,1,'{}')`, [submissionId, tenantId, formId, versionId, envelope])
+    }
+    await primary.withTenant(tenantId, async tx => (await keys.rotate(tx, tenantId, 1)).key.fill(0))
+    const primaryQueue = new PostgresJobQueue(primaryUrl, () => expect.unreachable('Primary key maintenance queue failed'))
+    const assignedQueue = new PostgresJobQueue(targetUrl, () => expect.unreachable('Assigned key maintenance queue failed'))
+    const kernel = await createWrongformKernel({ directory: process.cwd(), database: primary, plugins: [], hookLogger: { warn() {}, error() {} } })
+    const { catalog } = kernel.events
+    kernel.events.captureAudit({ id: 'audit', trust: 'core' })
+    try {
+      await Promise.all([primaryQueue.start(), assignedQueue.start()])
+      const queueName = 'core.submission.rewrite-encryption'
+      const report = vi.fn()
+      const scheduled = (db: typeof source) => db.query('SELECT cron, timezone FROM pgboss.schedule WHERE name = $1', [queueName])
+      const state = (db: typeof source) => db.query(`SELECT key_version AS version, revision::int, content_revision::int AS "contentRevision"
+        FROM core.submissions WHERE tenant_id = $1 AND id = $2`, [tenantId, submissionId])
+      const unchanged = [{ version: 1, revision: 1, contentRevision: 1 }]
+      const tick = async (queue: PostgresJobQueue, db: typeof source, key: string) => {
+        const job = await queue.send(queueName, { kind: 'cron' }, { singletonKey: key, retryLimit: 0 })
+        expect(job).toBeTruthy()
+        await expect.poll(async () => (await db.query('SELECT state FROM pgboss.job WHERE name = $1 AND id = $2', [queueName, job]))[0]?.state,
+          { timeout: 8_000 }).toBe('completed')
+      }
+      const stopPrimary = await startResponseKeyMaintenance(primaryQueue, primary, keys, report)
+      try {
+        expect(await scheduled(source)).toEqual([{ cron: '17 * * * *', timezone: 'UTC' }])
+        await tick(primaryQueue, source, 'old-placement')
+        expect(await state(source)).toEqual(unchanged)
+        const stopAssigned = await startResponseKeyMaintenance(assignedQueue, assigned, keys, report, { assignment: { primary, tenantId, reference }, catalog })
+        try {
+          expect(await scheduled(target)).toEqual([{ cron: '17 * * * *', timezone: 'UTC' }])
+          await place('dedicated:other')
+          await tick(assignedQueue, target, 'stale-placement')
+          expect(await state(target)).toEqual(unchanged)
+          await place('dedicated:' + reference)
+          await tick(assignedQueue, target, 'live-placement')
+          await tick(assignedQueue, target, 'repeated-placement')
+          expect(await state(target)).toEqual([{ version: 2, revision: 1, contentRevision: 1 }])
+          expect(await state(source)).toEqual(unchanged)
+          expect(await target.query('SELECT version FROM core.encryption_keys WHERE tenant_id = $1', [tenantId])).toEqual([])
+          const [row] = await target.query('SELECT encrypted_values FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId])
+          const ciphertext = row?.encrypted_values instanceof Uint8Array ? row.encrypted_values : expect.unreachable('Expected rewritten ciphertext')
+          await primary.withTenant(tenantId, async tx => {
+            const current = await keys.current(tx, tenantId, { create: false })
+            try { expect(decryptResponseValues(current.key, { tenantId, submissionId, version: current.version }, ciphertext)).toEqual(contents) }
+            finally { current.key.fill(0) }
+          })
+          const events = await target.query("SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'submission.encryption_rewritten'", [tenantId])
+          expect(events).toHaveLength(1)
+          const processor = new EventProcessor(new Outbox(assigned, catalog), kernel.events.consumers, undefined, primary, assignedQueue)
+          expect(await processor.consume('audit.audit-core-events', events[0]?.payload)).toBe('consumed')
+          expect(await processor.consume('audit.audit-core-events', events[0]?.payload)).toBe('duplicate')
+          expect(await source.query("SELECT data FROM core.audit_log WHERE tenant_id = $1 AND action = 'submission.encryption_rewritten'", [tenantId]))
+            .toEqual([{ data: { submissionIds: [submissionId], keyVersion: 2 } }])
+          expect(report).not.toHaveBeenCalled()
+        } finally { await stopAssigned() }
+      } finally { await stopPrimary() }
+    } finally { await Promise.all([primaryQueue.close(), assignedQueue.close(), kernel.stop()]) }
+  }))
 })

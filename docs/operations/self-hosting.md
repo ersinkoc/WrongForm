@@ -109,7 +109,7 @@ An upgraded installation may show a legacy breach-list requirement in this secti
 
 WrongForm uses the bundled local key provider to protect organization response keys. Back up the installation master key with the database and keep both backups in protected storage. Organization managers can open **Settings → General → Response encryption** to check whether their active key can be opened. The check leaves the key and response data untouched.
 
-Rotate a tenant's response data key using the current key version. The worker rewraps older envelopes, and previous versions remain available for existing data. To encrypt legacy sensitive values, run `seal-legacy` in batches and pass the reported `next` value to `--after` until `next` is null.
+Rotate a tenant's response data key using the current key version. The scheduled worker rewrites older response envelopes on the organization’s current storage placement. The primary database retains wrapped key versions for encrypted data that still uses them. To encrypt legacy sensitive values, run `seal-legacy` in batches and pass the reported `next` value to `--after` until `next` is null.
 
 ```sh
 wrongform encryption rotate --config-file /var/lib/wrongform/config.json --tenant <tenant-id> --current-version <version>
