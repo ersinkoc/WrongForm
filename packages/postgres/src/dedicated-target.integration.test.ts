@@ -1446,31 +1446,47 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
         let opened = 0
         let closed = 0
         let rejectedTargets = 0
+          const workerStages = new Set<unknown>()
         try {
           await assignedQueue.start()
           await assignedQueue.ensureQueue(workQueue)
           const queued = await prepareAssignment()
-          await startInput(queued)
+          const [workflowEvent, parkedEvent] = await primary.withTenant(tenant, authority => reader.write(tenant, authority, async tx => {
+            const outbox = automaticOutbox.bind(tx, { tenantId: tenant, actor: { kind: 'system' }, requestId: 'target-worker-fixture', now: new Date() })
+            return [await outbox.emit('core.workflow.advance_requested', { inputKey: 'enter:tok_1' }, { subject: { type: 'workflow_run', id: queued } }),
+              await outbox.emit('core.document_render_requested', {}, { subject: { type: 'document_render_job', id: newId('job') } })] as const
+          }))
           const server = await startConfiguredServer({
             config: { publicUrl: fileOrigin, mode: 'worker', database: { url: primaryUrl },
               databaseTargets: { ...targets, 'wrong-owner': targetConfig },
               storage: { default: 'local' }, masterKey: randomBytes(32).toString('base64') },
             directory: runtimeDirectory, database: primary, installationPool: source, queue: primaryQueue,
             subscribe: postgresOutboxSubscriber(platform.href), closeInfrastructure: () => primaryQueue.close(),
-            assignedQueues: { driver: postgresDriver, queue(url) {
+            assignedQueues: { driver: postgresDriver, subscribe: postgresOutboxSubscriber, queue(url) {
               const queue = new PostgresJobQueue(url, () => {})
               opened++
               return { ensureQueue: name => queue.ensureQueue(name), work: (name, handler) => queue.work(name, handler),
+                send: (...args) => queue.send(...args), enqueueBatch: (...args) => queue.enqueueBatch(...args),
                 start: () => queue.start(), async close() { await queue.close(); closed++ } }
             } },
             hookLogger: { warn() {}, error(fields, message) {
+              if (message.startsWith('Assigned ')) workerStages.add(fields.stage)
               if (message === 'Assigned workflow worker operation failed' && fields.stage === 'open') rejectedTargets++
             } },
           })
           try {
-            await expect.poll(() => workflowTasks(target, queued), { timeout: 7_000 })
-              .toEqual([{ kind: 'user', assignee: teammate, status: 'open' }])
+            await expect.poll(async () => ({
+              stages: [...workerStages], opened, tasks: await workflowTasks(target, queued),
+              dispatched: (await target.query('SELECT dispatched_at IS NOT NULL AS ready FROM core.outbox WHERE tenant_id = $1 AND id = $2',
+                [tenant, workflowEvent.id]))[0]?.ready,
+              jobs: await target.query("SELECT name,state::text FROM pgboss.job WHERE data #>> '{event,id}' = $1 OR data->>'eventId' = $1 ORDER BY name", [workflowEvent.id]),
+            }), { timeout: 12_000 }).toMatchObject({ dispatched: true, tasks: [{ kind: 'user', assignee: teammate, status: 'open' }] })
             expect(await workflowTasks(source, queued)).toEqual([])
+            await expect.poll(() => target.query(`SELECT status FROM core.event_deliveries WHERE tenant_id = $1 AND event_id = $2
+              AND consumer = 'core.queue-workflow-advance'`, [tenant, workflowEvent.id])).toEqual([{ status: 'finished' }])
+            expect(await source.query('SELECT id FROM core.outbox WHERE tenant_id = $1 AND id = $2', [tenant, workflowEvent.id])).toEqual([])
+            expect(await target.query(`SELECT state::text FROM pgboss.job WHERE name = 'evt.core.request-document' AND data #>> '{event,id}' = $1`,
+              [parkedEvent.id])).toEqual([{ state: 'created' }])
             await source.query("UPDATE core.tenants SET db_target = 'dedicated:wrong-owner' WHERE id = $1", [tenant])
             await expect.poll(() => closed, { timeout: 5_000 }).toBe(1)
             const heldJob = await startInput(await prepareAssignment())

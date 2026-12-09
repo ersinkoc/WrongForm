@@ -1,7 +1,7 @@
 import { hkdfSync } from 'node:crypto'
 import {
   createIdentityMagicLinks, createIdentitySessions, createIdentityTotp, createOllamaTransport, createPdfRendererTransport, createRateLimiter, createWrongformKernel,
-  EventDeliveries, EventProcessor, kernelVersion, Outbox, OutboxDispatcher, parseWrongformConfig, resolveInstallationPublicUrl, ResponseKeyRing, SecretKeyRing, SecretStore,
+  EventDeliveries, EventProcessor, kernelVersion, Outbox, OutboxDispatcher, parseWrongformConfig, resolveInstallationPublicUrl, ResponseKeyRing, SecretKeyRing, SecretStore, startEventWorker,
   TenantResponseKeyStore, WfError,
 } from '@wrongform/kernel'
 import type {
@@ -70,8 +70,8 @@ import { createWorkflowBatchApprovalRoute, createWorkflowTaskDecisionRoute } fro
 import { assignWorkflowTask, createWorkflowTaskListRoute } from './services/workflow/tasks.js'
 import { createWorkflowClassificationJob, registerWorkflowClassificationRequests, startWorkflowClassificationWorker } from './services/workflow/classification-action.js'
 import { registerWorkflowWorkRequests, startWorkflowWorkQueue } from './services/workflow/dispatch.js'
-import { startAssignedWorkflowWorkers } from './services/workflow/assigned-workers.js'
-import type { AssignedWorkflowQueues } from './services/workflow/assigned-workers.js'
+import { startAssignedTenantWorkers } from './services/workflow/assigned-workers.js'
+import type { AssignedTenantQueues } from './services/workflow/assigned-workers.js'
 import { internalWorkflowHost } from './services/workflow/host.js'
 import { createResponseWorkflowRoutes } from './services/workflow/runs.js'
 import { createWorkflowDocumentAction } from './services/workflow/document-action.js'
@@ -228,7 +228,7 @@ export interface ConfiguredServerOptions {
   readonly tenantContent?: TenantContentRouter
   readonly installationPool: DatabasePool
   readonly queue: ConfiguredQueue
-  readonly assignedQueues?: AssignedWorkflowQueues
+  readonly assignedQueues?: AssignedTenantQueues
   readonly subscribe: SubscribeOutbox
   readonly realtime?: {
     readonly drafts: SubscribeRealtime
@@ -258,6 +258,11 @@ export interface ConfiguredServerOptions {
 }
 
 const readinessTenant = 'tnt_00000000000000000000000000'
+const assignedConsumerIds: readonly string[] = [
+  'audit.audit-core-events', 'core.queue-workflow-advance', 'core.queue-workflow-step', 'core.queue-workflow-timer',
+  'core.workflow-created', 'core.workflow-status', 'core.queue-team-notifications', 'core.send-team-notification',
+  'core.send-submission-receipt', 'core.send-submission-receipt-pdf',
+]
 
 function readiness(database: DatabasePools, kernel: WrongformKernel, config: WrongformConfig, migrations: MigrationResult) {
   const entries = Object.entries({ ...migrations.plugins, core: migrations.core }).map(([owner, history]) =>
@@ -480,9 +485,27 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         const { databaseTargets } = config
         const { assignedQueues } = options
         if (!assignedQueues || !databaseTargets || !Object.keys(databaseTargets).length) return stopPrimary
-        const stopAssigned = startAssignedWorkflowWorkers(database, databaseTargets, assignedQueues,
-          (target, assignment) => createWorkflowRuntime({ ...workflowRuntime, outbox: new Outbox(target, kernel.events.catalog),
-            requiredAssignment: { ...assignment, primary: database } }),
+        const stopAssigned = startAssignedTenantWorkers(database, databaseTargets, assignedQueues,
+          async (target, targetQueue, targetSubscribe, assignment) => {
+            const placement = { kind: 'dedicated' as const, ...assignment, primary: database }
+            const targetOutbox = new Outbox(target, kernel.events.catalog)
+            const stopWorkflow = await startWorkflowWorkQueue(targetQueue, createWorkflowRuntime({ ...workflowRuntime,
+              outbox: targetOutbox, requiredAssignment: placement }),
+            () => hookLogger.error({}, 'Assigned workflow job failed'))
+            try {
+              const processor = new EventProcessor(targetOutbox, consumers, undefined, database, targetQueue)
+              const stopEvents = await startEventWorker({ consumers, queue: targetQueue, subscribe: targetSubscribe,
+                dispatcher: new OutboxDispatcher(target, consumers, targetQueue, local, placement),
+                deliveries: new EventDeliveries(target, processor, targetQueue, undefined, placement),
+                canConsume: consumer => assignedConsumerIds.includes(consumer),
+                report: stage => hookLogger.error({ stage }, 'Assigned event worker operation failed'),
+              })
+              return async () => { try { await stopEvents() } finally { await stopWorkflow() } }
+            } catch (error) {
+              await stopWorkflow()
+              throw error
+            }
+          },
           stage => hookLogger.error({ stage }, 'Assigned workflow worker operation failed'))
         return async () => { try { await stopAssigned() } finally { await stopPrimary() } }
       },

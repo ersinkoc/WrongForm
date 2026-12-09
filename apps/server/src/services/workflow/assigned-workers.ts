@@ -1,9 +1,7 @@
 import { setTimeout } from 'node:timers/promises'
 import { v } from '@oxog/vld'
 import { connectAssignedTenantDatabase, databaseTargetRefSchema, tenantIdSchema } from '@wrongform/kernel'
-import type { DatabaseDriver, DatabasePools, WorkerJobQueue, WrongformConfig } from '@wrongform/kernel'
-import { startWorkflowWorkQueue } from './dispatch.js'
-import type { WorkflowWork } from './dispatch.js'
+import type { DatabaseDriver, DatabasePools, PluginJobQueue, SubscribeOutbox, TransactionalJobQueue, WorkerJobQueue, WrongformConfig } from '@wrongform/kernel'
 
 const prefix = 'dedicated:'
 const scanIntervalMs = 1_000
@@ -11,14 +9,17 @@ const assignments = v.array(v.strictObject({ tenantId: tenantIdSchema, reference
 type Assignment = v.infer<typeof assignments>[number]
 type Stop = () => Promise<void>
 
-export interface AssignedWorkflowQueues {
+type TargetQueue = WorkerJobQueue & TransactionalJobQueue & Pick<PluginJobQueue, 'send'>
+
+export interface AssignedTenantQueues {
   readonly driver: DatabaseDriver
-  queue(platformUrl: string): WorkerJobQueue & { start(): Promise<void>; close(): Promise<void> }
+  subscribe(platformUrl: string): SubscribeOutbox
+  queue(platformUrl: string): TargetQueue & { start(): Promise<void>; close(): Promise<void> }
 }
 
-export function startAssignedWorkflowWorkers(primary: DatabasePools, targets: NonNullable<WrongformConfig['databaseTargets']>,
-  infrastructure: AssignedWorkflowQueues, createRuntime: (database: DatabasePools, assignment: Assignment) =>
-    (work: WorkflowWork, signal: AbortSignal) => Promise<void>, report: (stage: 'assignment' | 'open' | 'close' | 'work') => void): Stop {
+export function startAssignedTenantWorkers(primary: DatabasePools, targets: NonNullable<WrongformConfig['databaseTargets']>,
+  infrastructure: AssignedTenantQueues, startWorker: (database: DatabasePools, queue: TargetQueue, subscribe: SubscribeOutbox, assignment: Assignment) =>
+    Promise<Stop>, report: (stage: 'assignment' | 'open' | 'close') => void): Stop {
   const shutdown = new AbortController()
   const active = new Map<string, { tenantId: string; stop: Stop }>()
   const configured = Object.keys(targets).map(reference => prefix + reference)
@@ -44,7 +45,7 @@ export function startAssignedWorkflowWorkers(primary: DatabasePools, targets: No
           const queue = infrastructure.queue(config.platformUrl)
           try {
             await queue.start()
-            const stop = await startWorkflowWorkQueue(queue, createRuntime(database, assignment), () => report('work'))
+            const stop = await startWorker(database, queue, infrastructure.subscribe(config.platformUrl), assignment)
             active.set(reference, { tenantId, stop: async () => {
               try { await stop() } finally { try { await queue.close() } finally { await database.close() } }
             } })

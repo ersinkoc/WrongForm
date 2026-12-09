@@ -2316,6 +2316,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Yönetici yalnız atanmış hedefteki forma veya yanıta kilit açar ve güncel ETag ile bırakır. Tekrar aynı hedefte kayıt veya olay çoğaltmaz. Birincil denetim zinciri hedef kimliği ve aktörü taşır. Gerekçe olay ve denetim kaydına girmez. Yanıt kilidi oluşturulurken ait olduğu formun arşivlenmesi sıraya alınır.
 - Dört PostgreSQL sınaması oluşturma, tekrar, bırakma, birincil denetim, özel gerekçe ve form kilidi sırasını doğruladı. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13bx — Atanmış hedefin olay ve iş akışı kuyruklarını birlikte çalıştır
+- [x] Durum
+- Bağımlılık: P7-T13ba, P7-T13bf, P7-T13bn, P7-T13bo, P7-T13bq, P7-T13bt
+- Referans: §2.7, `01 §3`, `06 §6.2`, ADR 0999 ve ADR 1049
+- Dosyalar: çekirdek olay işçisi, atanmış hedef işçileri ve PostgreSQL sınaması
+- Kabul kriterleri: Standart işçi atanmış outbox olayını hedef kuyruğuna gönderir ve orada iş akışı işine dönüştürür. Doğrulanmış tüketiciler çalışır. Kalan tüketicilerin iletileri hedef kuyruğunda bekler. Kuruluş ataması değiştiğinde yeni etki uygulanmaz ve kapanış hedef abonelikleri ile bağlantıları durdurur.
+- Üç ayrı hedef sınaması gerçek outbox olayından görev oluştuğunu, belge tesliminin hedefte beklediğini ve hatalı atamada işçilerin kapandığını doğruladı. Dört çekirdek işçisi sınaması ve `pnpm verify --maxWorkers=2` ile 2.900 test geçti.
+
 ### P7-T13by — Tamamlanmış gizlilik arşivini atanmış hedeften indir
 - [x] Durum
 - Bağımlılık: P7-T13r, P7-T13s, P7-T13an

@@ -12,19 +12,26 @@ export interface EventWorkerOptions {
   readonly deliveries: Pick<EventDeliveries, 'enqueueDue' | 'handle'>
   readonly queue: WorkerJobQueue
   readonly subscribe: SubscribeOutbox
+  readonly canConsume?: (consumerId: string) => boolean
   report(stage: EventWorkerStage): void
 }
 
 export async function startEventWorker(options: EventWorkerOptions): Promise<() => Promise<void>> {
-  const { consumers, dispatcher, deliveries, queue, subscribe, report } = options
+  const { consumers, dispatcher, deliveries, queue, subscribe, canConsume, report } = options
   const workers = new Map<string, () => Promise<void>>()
+  const created = new Set<string>()
 
   async function refreshWorkers(): Promise<void> {
-    const active = new Set(consumers.list().filter(consumer => consumer.handler).map(consumer => consumer.id))
-    for (const consumer of active) {
+    const registered = consumers.list().filter(consumer => consumer.handler).map(consumer => consumer.id)
+    const active = new Set(registered.filter(consumer => canConsume?.(consumer) ?? true))
+    for (const consumer of registered) {
       if (workers.has(consumer)) continue
       const name = `evt.${consumer}`
-      await queue.ensureQueue(name)
+      if (!created.has(name)) {
+        await queue.ensureQueue(name)
+        created.add(name)
+      }
+      if (!active.has(consumer)) continue
       const stop = await queue.work(name, async job => {
         try {
           await deliveries.handle(consumer, job.data, job.signal)
@@ -39,6 +46,7 @@ export async function startEventWorker(options: EventWorkerOptions): Promise<() 
       if (active.has(consumer)) continue
       await stop()
       workers.delete(consumer)
+      if (!canConsume) created.delete(`evt.${consumer}`)
     }
   }
 

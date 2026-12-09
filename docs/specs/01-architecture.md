@@ -144,6 +144,8 @@ P1-T24h kapsamında sihirbaz SMTP sunucusu ve gönderici adresini isteğe bağl�
 
 İşçi süreci, birincilde etkin ve yapılandırılmış ayrı veritabanı atamalarını izler. Her atanmış iş akışı kuyruğu fiziksel hedefi ve kuruluş sahipliğini doğrular. Atama durduğunda işçi ve havuzları kapanır. Bkz. [ADR 1044](../adr/1044-supervise-workflow-workers-on-assigned-databases.md).
 
+Atanmış işçi aynı hedefteki outbox dağıtıcısını, teslim tekrarlarını ve iş akışı kuyruğunu çalıştırır. Denetim, iş akışı tetikleme ve kuyruklama, ekip e-postası ve alındı tüketicileri birincil yetkiyle çalışır. Diğer tüketicilerin teslimleri yürütme için hazırlanmış kuyrukta bekler. Bkz. [ADR 1049](../adr/1049-run-outbox-and-workflow-queues-on-assigned-databases.md).
+
 ## 4. Kernel açılış sırası
 
 1. Konfigürasyonu yükle (`@oxog/config` + `@oxog/envguard`); `WRONGFORM_*` ortam değişkenleri ve `wrongform.config.ts`.

@@ -21,8 +21,9 @@ function fixture() {
   const deliveries = { enqueueDue: vi.fn(async () => 0), handle: vi.fn(async () => 'consumed' as const) }
   const unsubscribe = vi.fn(async () => {})
   const report = vi.fn()
-  function start() {
-    return startEventWorker({ consumers, queue, dispatcher, deliveries, subscribe: async () => unsubscribe, report })
+  function start(canConsume?: (consumerId: string) => boolean) {
+    return startEventWorker({ consumers, queue, dispatcher, deliveries, subscribe: async () => unsubscribe, report,
+      ...(canConsume && { canConsume }) })
   }
   return { consumers, queue, dispatcher, deliveries, unsubscribe, report, offWork, handlers, start }
 }
@@ -53,6 +54,25 @@ test('starts and refreshes local workers before dispatching, then drains on shut
   expect(handlers.size).toBe(0)
   await vi.advanceTimersByTimeAsync(1000)
   expect(dispatcher.runOnce).toHaveBeenCalledTimes(2)
+})
+
+test('prepares queues before dispatch while deferring unsupported target handlers', async () => {
+  vi.useFakeTimers()
+  const { start, consumers, queue, deliveries, handlers } = fixture()
+  const ready = consumers.register(owner, '*', 'ready', () => {})
+  const parked = consumers.register(owner, '*', 'parked', () => {})
+  const allowed = new Set([ready.id])
+  const stop = await start(id => allowed.has(id))
+  try {
+    await vi.advanceTimersByTimeAsync(0)
+    expect(queue.ensureQueue.mock.calls).toEqual([[`evt.${ready.id}`], [`evt.${parked.id}`]])
+    expect([...handlers.keys()]).toEqual([`evt.${ready.id}`])
+    allowed.add(parked.id)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(queue.ensureQueue).toHaveBeenCalledTimes(2)
+    await handlers.get(`evt.${parked.id}`)?.(execution)
+    expect(deliveries.handle).toHaveBeenCalledWith(parked.id, execution.data, execution.signal)
+  } finally { await stop() }
 })
 
 test('allows the retry scan when outbox fails and reports infrastructure failures without payloads', async () => {
