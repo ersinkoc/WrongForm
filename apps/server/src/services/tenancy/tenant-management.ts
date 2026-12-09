@@ -52,7 +52,7 @@ export function checkDelegation(allowed: ReadonlySet<string>, permissions: reado
 }
 
 export function tenantManagement(kernel: TenantManagementKernel, permission: Permission, credential?: 'session',
-  content?: Pick<TenantContentRouter, 'read' | 'write'>) {
+  content?: Partial<Pick<TenantContentRouter, 'read' | 'write'>>) {
   const outbox = kernel.events.outbox
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Tenant management requires a transactional outbox')
 

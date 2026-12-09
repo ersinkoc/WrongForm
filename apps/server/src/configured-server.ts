@@ -639,7 +639,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           createSubmissionRemovalRoute(kernel), createSubmissionEditContextRoute(kernel, responseValues, options.tenantContent),
           createSubmissionEditOptionsRoute(kernel, responseValues, options.tenantContent), createSubmissionNoteRoute(kernel), createSubmissionNoteMentionsRoute(kernel, options.tenantContent), createSubmissionNotificationsRoute(kernel, options.tenantContent),
           ...(runtime ? [createSubmissionCorrectionRoute(kernel, masterKey)] : []),
-          ...createLegalHoldManagementRoutes(kernel),
+          ...createLegalHoldManagementRoutes(kernel, options.tenantContent),
           ...(secrets ? [...createPrivacyRequestRoutes(kernel, masterKey, secrets), ...createPrivacyErasureRoutes(kernel, masterKey, secrets),
             ...createPrivacyDownloadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl })] : []),
           createSubmissionBulkRoute(kernel), createSubmissionAssigneesRoute(kernel, options.tenantContent), ...createInboxActionRoutes(kernel),

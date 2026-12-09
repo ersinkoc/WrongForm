@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { appendAudit, newId, WfError } from '@wrongform/kernel'
-import type { SqlExecutor, SqlRow } from '@wrongform/kernel'
+import type { SqlExecutor, SqlRow, TenantContentRouter } from '@wrongform/kernel'
 import { createLegalHold, legalHoldDetail, legalHoldId, legalHoldPage, legalHoldStatus, legalHoldSummary } from '../../api/schemas/legal-holds.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
@@ -36,8 +36,9 @@ async function currentHold(tx: SqlExecutor, tenantId: string, id: string) {
   return { hold: summary(fields), reason }
 }
 
-export function createLegalHoldManagementRoutes(kernel: TenantManagementKernel): readonly HttpRoute[] {
-  const { read, mutate } = tenantManagement(kernel, 'gdpr:manage', 'session')
+export function createLegalHoldManagementRoutes(kernel: TenantManagementKernel,
+  content?: Pick<TenantContentRouter, 'read'>): readonly HttpRoute[] {
+  const { read, mutate } = tenantManagement(kernel, 'gdpr:manage', 'session', content && { read: content.read })
   return [{
     path, method: 'get', operationId: 'listTenantLegalHolds', summary: 'List organization legal holds',
     authentication: 'required', parameters: [...paging, { name: 'status', in: 'query', required: false, schema: legalHoldStatus }],

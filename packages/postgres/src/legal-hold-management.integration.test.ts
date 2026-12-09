@@ -2,6 +2,7 @@ import { createIdentitySessions, createWrongformKernel, newId, runCoreMigrations
 import { createHttpApp, createLegalHoldManagementRoutes, createSessionAuthenticator } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages organization hold history while limiting access to the private reason', async () => {
@@ -81,3 +82,54 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages organization h
     } finally { await kernel.stop() }
   })
 })
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reads assigned legal hold history using current primary permissions', async () => {
+  await withTestDatabase(async ({ pool: source }) => {
+    await withTestDatabase(async ({ pool: target }) => {
+      await runCoreMigrations(source)
+      await runCoreMigrations(target)
+      const masterKey = Buffer.alloc(32, 55)
+      const { database, tenantId, formId, roleId, cookie } = await seedRealtimeForm(source, masterKey)
+      await source.query("UPDATE core.roles SET permissions = array_append(permissions, 'gdpr:manage') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      const workspace = newId('ws')
+      const actor = newId('usr')
+      const [primaryOnly, active, released] = [newId('lhd'), newId('lhd'), newId('lhd')]
+      await target.query("INSERT INTO core.plans (id,name,limits) VALUES ('assigned-holds','Assigned holds','{}')")
+      await target.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'assigned-holds','Assigned holds','assigned-holds','active')", [tenantId])
+      await target.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Assigned')", [workspace, tenantId])
+      await target.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+        VALUES ($1,$2,$3,'assigned-form','Assigned form','draft','{}',$4)`, [formId, tenantId, workspace, actor])
+      const insert = (pool: typeof source, id: string, reason: string) => pool.query(`INSERT INTO core.legal_holds
+        (id,tenant_id,subject_type,subject_id,created_by,reason) VALUES ($1,$2,'form',$3,$4,$5)`, [id, tenantId, formId, actor, reason])
+      await insert(source, primaryOnly, 'Retained fixture reason')
+      await insert(target, released, 'Released fixture reason')
+      await target.query('UPDATE core.legal_holds SET released_at = clock_timestamp(), released_by = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, released, actor])
+      await insert(target, active, 'Assigned fixture reason')
+
+      const sessions = createIdentitySessions(database, { masterKey })
+      const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+      try {
+        const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
+        const targetDatabase = identityDatabase(target)
+        const app = createHttpApp({
+          version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+          security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+          routes: createLegalHoldManagementRoutes(kernel, { read: (id, _, run) => targetDatabase.withTenant(id, run) }),
+        })
+        const get = (path = '') => app.fetch(new Request('https://forms.example.test/api/v1/tenant/legal-holds' + path, { headers: { cookie } }))
+        const page = await get()
+        expect(page.status).toBe(200)
+        expect(page.headers.get('cache-control')).toBe('no-store')
+        const listed: unknown = await page.json()
+        expect(listed).toMatchObject({ items: [{ id: active }], nextCursor: null })
+        expect(JSON.stringify(listed)).not.toContain('reason')
+        expect(await (await get('?status=released')).json()).toMatchObject({ items: [{ id: released }], nextCursor: null })
+        expect(await (await get('/' + active)).json()).toMatchObject({ id: active, reason: 'Assigned fixture reason' })
+        expect((await get('/' + primaryOnly)).status).toBe(404)
+        await source.query("UPDATE core.roles SET permissions = array_remove(permissions, 'gdpr:manage') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+        expect((await get()).status).toBe(403)
+        expect((await get('/' + active)).status).toBe(403)
+      } finally { await kernel.stop() }
+    })
+  })
+}, 25_000)

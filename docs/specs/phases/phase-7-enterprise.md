@@ -2251,20 +2251,26 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - İki gerçek PostgreSQL veritabanında geçerli ekip adresi, üyeliği kaldırılan kişinin atlanması ve birincil marka doğrulandı. Birleşik üç fiziksel hedef sınaması, üç e-posta sınaması ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
 ### P7-T13bp — Atanmış hedefin iş akışı işini birincil yetkiyle çalıştır
-- [x] Durum
+- [ ] Durum
 - Bağımlılık: P6-T04f, P7-T13bj, P7-T13bk, P7-T13bl
 - Referans: §2.7, `01 §3`, ADR 0746 ve ADR 1040
 - Dosyalar: iş akışı çalışma zamanı, görev ve eskalasyon ataması, gözden geçirme, yanıt üstverisi ve PostgreSQL sınaması
 - Kabul kriterleri: Atanmış veritabanındaki çalışma girdisi hedefte göreve dönüşür. Güncel üye, rol, çalışma alanı, eklenti ve kuruluş ayarı birincilden okunur. Yanıt, veri kümeleri ve takvim hedefte kalır. Atama değişmişse önceki hedef bir etki üretmez.
-- İki ayrı PostgreSQL veritabanında atanmış görevin doğru üyeye açılması ve geçersiz atamanın atlanması doğrulandı. Üç fiziksel hedef sınaması, dört ortak iş akışı sınaması ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
 ### P7-T13bq — Atanmış hedefin alındı e-postasını birincil yetkiyle gönder
-- [x] Durum
+- [ ] Durum
 - Bağımlılık: P3-T11b1, P7-T13ab, P7-T13bo
 - Referans: §2.7, `07 §4.6`, ADR 1041
 - Dosyalar: alındı e-postası, korumalı alıcı denetimi ve PostgreSQL sınaması
 - Kabul kriterleri: Atanmış hedefteki korumalı alıcı ve özgün yayınla alındı gönderilir. Alıcı okuma kaydı, kuruluş markası, kurulum adresi ve SMTP ayarı birincili kullanır. Teslim sonucu hedefte kalır. Birincilde arşivlenen çalışma alanından alındı gönderilmez.
-- Dört PostgreSQL bildirim sınaması birincil marka ve denetim, atanmış teslim sonucu, tekrar ve arşiv denetimini doğruladı. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
+### P7-T13br — Atanmış hedefin saklama kilidi geçmişini oku
+- [x] Durum
+- Bağımlılık: P7-T09e, P7-T13q, P7-T13aj
+- Referans: §2.5, §2.7, `07 §4.1`, ADR 0907 ve ADR 1042
+- Dosyalar: saklama kilidi yönetim uçları, kuruluş yönetim yardımcısı, yapılandırılmış sunucu ve PostgreSQL sınaması
+- Kabul kriterleri: Atanmış hedef açık ve bırakılmış kilitlerin listesini ve ayrıntısını sağlar. Yalnız birincilde etkin ve güncel `gdpr:manage` yetkili kuruluş oturumu okuyabilir. Liste gerekçeyi içermez. Hedefte bulunmayan kilit, birincilde kalmış bir satırdan okunmaz.
+- PostgreSQL'de ortak kullanım ve ayrı hedef olmak üzere iki sınama geçti. Ayrı hedefte gerekçe erişimi, yetki iptali ve eski birincil kayıt doğrulandı. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
