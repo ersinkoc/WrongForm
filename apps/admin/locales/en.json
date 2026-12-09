@@ -844,6 +844,8 @@
   "auth.passwordPolicyUnavailable": "Password verification is temporarily unavailable.",
   "auth.savePassword": "Save password",
   "auth.passwordChanged": "Password updated.",
+  "auth.passwordChangedAndSessionsEnded": "Password updated. Other devices were signed out.",
+  "auth.revokeOtherSessions": "Sign out other devices",
   "auth.showPassword": "Show password",
   "auth.hidePassword": "Hide password",
   "auth.showPasswordAction": "Show",

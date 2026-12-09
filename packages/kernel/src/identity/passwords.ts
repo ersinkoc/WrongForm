@@ -12,7 +12,9 @@ export const passwordCredentialsSchema = v.strictObject({
   email: v.string().trim().toLowerCase().max(254).email(),
   password: passwordSchema,
 })
-export const changePasswordSchema = v.strictObject({ currentPassword: passwordSchema, newPassword: passwordSchema })
+export const changePasswordSchema = v.strictObject({
+  currentPassword: passwordSchema, newPassword: passwordSchema, revokeOtherSessions: v.boolean().exactOptional(),
+})
 export const accountPasswordStatusSchema = v.strictObject({ available: v.boolean(), minLength: v.number().int().min(minimumLocalPasswordLength).max(1_024) })
 const policyRow = v.strictObject({ minLength: accountPasswordStatusSchema.shape.minLength, requiresBreachList: v.boolean() })
 const passwordHash = /^scrypt\$(v[12])\$([A-Za-z0-9_-]{21}[AQgw])\$([A-Za-z0-9_-]{42}[AEIMQUYcgkosw048])$/u

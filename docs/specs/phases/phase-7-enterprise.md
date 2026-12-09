@@ -3042,6 +3042,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Kurulum ve parola yenileme, Unicode kod noktası olarak sekizden kısa yeni parola kabul etmez. Daha yüksek etkin kuruluş sınırı korunur. Eski düşük politika değerleri okunur ve sekiz olarak uygulanır. Mevcut kısa parola giriş ve değişiklik doğrulamasında çalışır.
 - Doğrulama: Kurulum şeması ve CLI kısa yeni parolayı reddetti. PostgreSQL prova hesabı eski kısa parolayla giriş yaptı. Hesap değişikliği kuruluş üyeliği olmadan ve düşük kayıtlı değerlerle tabanı, daha yüksek kuruluş değeriyle ilgili sınırı uyguladı.
 
+### P7-T16v — Parola değişikliğinde diğer oturumları kapatma seçeneği
+- [x] Durum
+- Bağımlılık: P7-T16d, P7-T16u
+- Referans: §2.9, 07 hesap parola uçları ve ADR 1127
+- Dosyalar: hesap kimliği, SDK, hesap güvenliği ve PostgreSQL testleri
+- Kabul kriterleri: Seçenek işaretlendiğinde parola güncellenir, yalnız aynı hesabın diğer oturumları kapanır ve sayı denetime yazılır. Güncel oturum çalışır. Başarısız parola değişikliği hiçbir oturumu kapatmaz. Seçenek işaretlenmediğinde mevcut oturum davranışı sürer.
+- Doğrulama: PostgreSQL denetim yazma hatasında parola ve oturumları korudu. Paketlenmiş tarayıcı provasında seçenek kullanıldıktan sonra önceki oturum reddedildi ve isteği yapan oturum açık kaldı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

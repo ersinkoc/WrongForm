@@ -272,4 +272,13 @@ test('updates the password only with current proof and stores a hash and a secre
   expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([
     null, null, null, { type: 'user', id: userId }, 'auth.password.changed', 'user', userId, {},
   ])
+
+  prepareAccount()
+  query.mockResolvedValueOnce([{ minLength: 12, requiresBreachList: false }]).mockResolvedValueOnce([])
+    .mockResolvedValueOnce([]).mockResolvedValueOnce([{ count: 2 }]).mockResolvedValueOnce([])
+  await sessions.changePassword(proof, { currentPassword, newPassword, revokeOtherSessions: true })
+  expect(query.mock.calls.at(-2)?.[1]).toEqual([userId, sessionId])
+  expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([
+    null, null, null, { type: 'user', id: userId }, 'auth.sessions.revoked', 'user', userId, { reason: 'password-change', count: 2 },
+  ])
 })

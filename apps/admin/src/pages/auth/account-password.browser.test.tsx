@@ -11,12 +11,15 @@ import SecuritySettings from './totp.js'
 
 const path = '/api/v1/me/password'
 
-function renderSecurity(account: typeof fetch) {
+function renderSecurity(account: typeof fetch, onSessionRead?: () => void) {
   vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
     if (url === path) return account(url, init)
     if (url === '/api/v1/me/totp?includeRemoval=1') return Response.json({ enrolled: false, available: false })
     if (url === '/api/v1/me/passkeys') return Response.json({ keys: [], origin: window.location.origin })
-    if (url === '/api/v1/me/sessions') return Response.json({ items: [], nextCursor: null })
+    if (url === '/api/v1/me/sessions') {
+      onSessionRead?.()
+      return Response.json({ items: [], nextCursor: null })
+    }
     return Response.json({}, { status: 404 })
   }))
   const host = document.createElement('main')
@@ -33,13 +36,14 @@ test('changes a local password from account security with keyboard access and cl
   const previous = 'Fixture current password'
   const next = '🗝'.repeat(1_024)
   const requests: unknown[] = []
+  const sessionRead = vi.fn()
   const cleanup = renderSecurity(async (_url, init) => {
     if (init?.method === 'GET') return Response.json({ available: true, minLength: 18 })
     expect(init?.method).toBe('POST')
     expect(new Headers(init?.headers).get('x-wf-csrf')).toBe(token)
     requests.push(JSON.parse(String(init?.body)) as unknown)
     return requests.length === 1 ? Response.json({ code: 'validation.current_password' }, { status: 422 }) : new Response(null, { status: 204 })
-  })
+  }, sessionRead)
   try {
     const control = page.getByRole('button', { name: 'Change password' })
     await expect.element(control).toBeVisible()
@@ -67,13 +71,21 @@ test('changes a local password from account security with keyboard access and cl
     await expect.element(dialog.getByText('Enter the same new password in both fields.')).toBeVisible()
     expect(requests).toEqual([])
     await confirmation.fill(next)
+    const revokeOtherSessions = dialog.getByRole('checkbox', { name: 'Sign out other devices' })
+    await expect.element(revokeOtherSessions).not.toBeChecked()
     await save.click()
     await expect.element(dialog.getByText('The current password is incorrect.')).toBeVisible()
+    expect(sessionRead).toHaveBeenCalledTimes(1)
+    await revokeOtherSessions.click()
     await save.click()
-    await expect.element(page.getByText('Password updated.')).toBeVisible()
+    await expect.element(page.getByText('Password updated. Other devices were signed out.')).toBeVisible()
     await expect.element(dialog).not.toBeInTheDocument()
+    await expect.poll(() => sessionRead.mock.calls.length).toBe(2)
     await expect.element(control).toHaveFocus()
-    expect(requests).toEqual(Array.from({ length: 2 }, () => ({ currentPassword: previous, newPassword: next })))
+    expect(requests).toEqual([
+      { currentPassword: previous, newPassword: next },
+      { currentPassword: previous, newPassword: next, revokeOtherSessions: true },
+    ])
     await control.click()
     await expect.element(current).toHaveValue('')
     await expect.element(replacement).toHaveValue('')
@@ -83,7 +95,7 @@ test('changes a local password from account security with keyboard access and cl
 })
 
 test('hides password actions when local password changes are unavailable', async () => {
-  const read = vi.fn<typeof fetch>(async () => Response.json({ available: false, minLength: 1 }))
+  const read = vi.fn<typeof fetch>(async () => Response.json({ available: false, minLength: 8 }))
   const cleanup = renderSecurity(read)
   try {
     await expect.poll(() => read.mock.calls.length).toBe(1)

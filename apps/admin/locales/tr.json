@@ -844,6 +844,8 @@
   "auth.passwordPolicyUnavailable": "Parola denetimi şu anda yapılamıyor.",
   "auth.savePassword": "Parolayı kaydet",
   "auth.passwordChanged": "Parola güncellendi.",
+  "auth.passwordChangedAndSessionsEnded": "Parola güncellendi. Diğer cihazlardaki oturumlar kapatıldı.",
+  "auth.revokeOtherSessions": "Diğer cihazlardaki oturumları kapat",
   "auth.showPassword": "Parolayı göster",
   "auth.hidePassword": "Parolayı gizle",
   "auth.showPasswordAction": "Göster",

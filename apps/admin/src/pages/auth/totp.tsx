@@ -131,11 +131,13 @@ export default function TotpSettings() {
   const { t } = useMessages()
   const client = useApi()
   const [status, retry] = useResource(client.totpStatus)
+  const [sessionsRevision, setSessionsRevision] = useState(0)
+  const refreshSessions = () => setSessionsRevision(revision => revision + 1)
   if (status.kind === 'ready' && status.value.available && !status.value.enrolled) return <>
     <AccountSecurity />
-    <AccountPassword />
+    <AccountPassword onOtherSessionsEnded={refreshSessions} />
     <PasskeySettings />
-    <AccountSessions />
+    <AccountSessions key={sessionsRevision} />
   </>
   return <>
     <PageHeading>{t('navigation.security')}</PageHeading>
@@ -146,8 +148,8 @@ export default function TotpSettings() {
     </>}
     {status.kind === 'ready' && <p>{t(status.value.enrolled ? 'auth.totpEnrolled' : 'auth.totpUnavailable')}</p>}
     {status.kind === 'ready' && status.value.removable === true && <RemoveTotpForm />}
-    <AccountPassword />
+    <AccountPassword onOtherSessionsEnded={refreshSessions} />
     <PasskeySettings />
-    <AccountSessions />
+    <AccountSessions key={sessionsRevision} />
   </>
 }

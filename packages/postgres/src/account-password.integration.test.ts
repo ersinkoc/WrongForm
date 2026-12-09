@@ -31,6 +31,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('changes an existing pa
       VALUES ($1,$2,$3,$4,'active')`, [newId('mem'), additionalTenant, id, additionalRole])
     const sessions = createIdentitySessions(database, { masterKey, mfaRequiredForPlatformAdmins: false })
     const session = await sessions.issue(id, { mfaSatisfied: false, method: 'password' })
+    const otherSession = await sessions.issue(id, { mfaSatisfied: false, method: 'password' })
     const app = createHttpApp({
       version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
       security: { requests: new RequestContextStore() }, rateLimiter: createRateLimiter(database, { secret: masterKey }),
@@ -58,6 +59,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('changes an existing pa
     const next = candidates[first.status === 204 ? 0 : 1]
     const rejected = candidates[first.status === 204 ? 1 : 0]
     expect(await sessions.verify(session.token)).toMatchObject({ id: session.id, userId: id })
+    expect(await sessions.verify(otherSession.token)).toMatchObject({ id: otherSession.id, userId: id })
     expect(await login.verify({ email, password: previous })).toBeNull()
     expect(await login.verify({ email, password: rejected })).toBeNull()
     expect(next.length).toBeGreaterThan(64)
@@ -81,5 +83,48 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('changes an existing pa
     expect((await change(next, previous)).status).toBe(422)
     expect(await pool.query(`SELECT action, data FROM core.audit_log WHERE action = 'auth.password.changed' AND subject_id = $1`, [id]))
       .toEqual([{ action: 'auth.password.changed', data: {} }])
+  })
+})
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('closes other account sessions only when the opted-in password change commits', { timeout: 20_000 }, async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const masterKey = Buffer.alloc(32, 54)
+    const { database } = await seedRealtimeForm(pool, masterKey)
+    const email = 'password-rotation@example.test'
+    const currentPassword = 'Fixture current password'
+    const newPassword = 'Fixture replacement password'
+    const { id } = await createFirstPlatformAdmin(pool, { email, name: 'Rotation fixture', password: currentPassword })
+    const [editor] = await pool.query("SELECT id FROM core.users WHERE email::text = 'editor@example.test'")
+    if (typeof editor?.id !== 'string') throw new Error('Missing fixture editor')
+    const sessions = createIdentitySessions(database, { masterKey, mfaRequiredForPlatformAdmins: false })
+    const current = await sessions.issue(id, { mfaSatisfied: false, method: 'password' })
+    const other = await sessions.issue(id, { mfaSatisfied: false, method: 'magic-link' })
+    const unrelated = await sessions.issue(editor.id, { mfaSatisfied: false, method: 'password' })
+    const app = createHttpApp({
+      version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+      security: { requests: new RequestContextStore() }, rateLimiter: createRateLimiter(database, { secret: masterKey }),
+      routes: createAccountPasswordRoutes(sessions, () => true),
+    })
+    const cookie = sessionCookies(current).map(value => value.split(';', 1)[0]).join('; ')
+    const change = () => app.fetch(new Request('https://forms.example.test/api/v1/me/password', {
+      method: 'POST', headers: { cookie, 'x-wf-csrf': current.csrfToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ currentPassword, newPassword, revokeOtherSessions: true }),
+    }))
+    const login = createPasswordVerifier(database)
+    await pool.query("ALTER TABLE core.audit_log ADD CONSTRAINT fixture_revocation_rollback CHECK (action <> 'auth.sessions.revoked') NOT VALID")
+    expect((await change()).status).toBe(500)
+    expect(await login.verify({ email, password: currentPassword })).toBe(id)
+    expect(await sessions.verify(other.token)).toMatchObject({ id: other.id })
+
+    await pool.query('ALTER TABLE core.audit_log DROP CONSTRAINT fixture_revocation_rollback')
+    expect((await change()).status).toBe(204)
+    expect(await login.verify({ email, password: currentPassword })).toBeNull()
+    expect(await login.verify({ email, password: newPassword })).toBe(id)
+    expect(await sessions.verify(current.token)).toMatchObject({ id: current.id })
+    expect(await sessions.verify(other.token)).toBeNull()
+    expect(await sessions.verify(unrelated.token)).toMatchObject({ id: unrelated.id })
+    expect(await pool.query("SELECT action, data FROM core.audit_log WHERE subject_id = $1 AND action IN ('auth.password.changed', 'auth.sessions.revoked') ORDER BY seq", [id]))
+      .toEqual([{ action: 'auth.password.changed', data: {} }, { action: 'auth.sessions.revoked', data: { reason: 'password-change', count: 1 } }])
   })
 })

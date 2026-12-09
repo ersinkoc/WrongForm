@@ -633,8 +633,10 @@ function createFormEditorClient(send: ReturnType<typeof createWrongformRequest>)
 function createAccountSecurityClient(send: ReturnType<typeof createWrongformRequest>) {
   return {
     accountPassword: (signal?: AbortSignal) => json(send('/me/password', 'GET', undefined, signal), accountPasswordSchema),
-    async changeAccountPassword(currentPassword: string, newPassword: string) {
-      await send('/me/password', 'POST', { currentPassword, newPassword })
+    async changeAccountPassword(currentPassword: string, newPassword: string, options?: { readonly revokeOtherSessions?: boolean }) {
+      await send('/me/password', 'POST', {
+        currentPassword, newPassword, ...(options?.revokeOtherSessions && { revokeOtherSessions: true }),
+      })
     },
     accountSessions: (cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor('/me/sessions', cursor), 'GET', undefined, signal), accountSessionsSchema),

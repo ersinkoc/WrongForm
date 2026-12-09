@@ -10,7 +10,7 @@ import type { LoginMethod } from './audit.js'
 import { createSessionTokens } from './session-tokens.js'
 import { activeFederatedSessionScope, isFederatedLogin, unscopedLoginMethod } from './federated-session-scope.js'
 import type { FederatedLoginMethod } from './federated-session-scope.js'
-import { accountSessionId, ownSessionRow, ownSessionScope, ownSessionsPageInput } from './own-sessions.js'
+import { accountSessionId, ownSessionRow, ownSessionScope, ownSessionsPageInput, revokeAccountSessions } from './own-sessions.js'
 import { accountPasswordStatusSchema, changePasswordSchema, hashPassword, readAccountPasswordPolicy, verifyPasswordHash } from './passwords.js'
 import { hasActiveTotp } from './session-policy.js'
 
@@ -292,7 +292,7 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
       })
     },
     changePassword(proof, input) {
-      const { currentPassword, newPassword } = changePasswordSchema.parse(input)
+      const { currentPassword, newPassword, revokeOtherSessions } = changePasswordSchema.parse(input)
       return withSessionProof(proof, async (sql, session) => {
         if (session.mfaPending || isFederatedLogin(session.primaryMethod)) throw new WfError('auth.unauthenticated', 'Authentication is required')
         const [account] = await sql.query("SELECT password_hash FROM core.users WHERE id = $1 AND status = 'active'", [session.userId])
@@ -308,6 +308,13 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
         await sql.query("UPDATE core.users SET password_hash = $2 WHERE id = $1 AND status = 'active'", [session.userId, await hashPassword(newPassword)])
         await writeIdentityAudit(sql, { actorUserId: session.userId, subject: { type: 'user', id: session.userId },
           action: 'auth.password.changed', data: {} })
+        if (revokeOtherSessions) {
+          const count = await revokeAccountSessions(sql, session.userId, session.id)
+          if (count > 0) await writeIdentityAudit(sql, {
+            actorUserId: session.userId, subject: { type: 'user', id: session.userId },
+            action: 'auth.sessions.revoked', data: { reason: 'password-change', count },
+          })
+        }
       }, true)
     },
     async listOwnSessions(token, page) {

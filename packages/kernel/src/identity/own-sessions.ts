@@ -1,4 +1,5 @@
 import { v } from '@oxog/vld'
+import type { SqlExecutor } from '../db/pools.js'
 import { activeFederatedSessionScope, unscopedLoginMethod } from './federated-session-scope.js'
 
 export const accountSessionId = v.string().regex(/^ses_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -10,6 +11,20 @@ export const ownSessionRow = v.strictObject({
   method: v.enum(['password', 'magic-link', 'passkey', 'oidc', 'saml']).nullable(),
   ip: v.string().nullable(), userAgent: v.string().max(512).nullable(), createdAt: v.date(), expiresAt: v.date(),
 })
+
+const revokedCountSchema = v.strictObject({ count: v.number().int().min(0) })
+
+export async function revokeAccountSessions(sql: SqlExecutor, userId: string, except: string | null): Promise<number> {
+  const [revoked] = await sql.query(`
+    WITH changed AS (
+      UPDATE core.sessions SET revoked_at = clock_timestamp()
+      WHERE user_id = $1 AND ($2::text IS NULL OR id <> $2) AND revoked_at IS NULL
+      RETURNING id
+    )
+    SELECT count(*)::int AS count FROM changed
+  `, [userId, except])
+  return revokedCountSchema.parse(revoked).count
+}
 
 // Target alias s. Account scope is checked even when an ID comes from a link or cursor.
 export const ownSessionScope = `s.user_id = $1 AND s.revoked_at IS NULL AND s.expires_at > statement_timestamp()

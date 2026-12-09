@@ -8,6 +8,7 @@ import { newId } from '../ids.js'
 import type { SecretKeyRing } from '../security/secrets.js'
 import { writeIdentityAudit } from './audit.js'
 import type { MfaStage } from './audit.js'
+import { revokeAccountSessions } from './own-sessions.js'
 import { createSessionTokens } from './session-tokens.js'
 import { sessionTtlSchema } from './sessions.js'
 import { encodeBase32, matchTotpCounter } from './totp-code.js'
@@ -27,7 +28,6 @@ const candidateSchema = v.strictObject({ id: v.string(), user_id: v.string() })
 const userSchema = v.strictObject({ email: v.string(), is_platform_admin: v.boolean() })
 const sessionSchema = v.strictObject({ expires_at: v.date(), mfa_verified_at: v.date().nullable() })
 const clockSchema = v.strictObject({ now: v.date() })
-const revokedCountSchema = v.strictObject({ count: v.number().int().min(0) })
 
 interface LockedSession {
   readonly id: string
@@ -70,18 +70,6 @@ async function writeFactor(sql: SqlExecutor, userId: string, data: Factor): Prom
     RETURNING id
   `, [newId('aid'), userId, data])
   if (!written) throw new WfError('db.invalid_totp', 'Invalid TOTP identity owner')
-}
-
-async function revokeSessions(sql: SqlExecutor, userId: string, except: string | null): Promise<number> {
-  const [revoked] = await sql.query(`
-    WITH changed AS (
-      UPDATE core.sessions SET revoked_at = clock_timestamp()
-      WHERE user_id = $1 AND ($2::text IS NULL OR id <> $2) AND revoked_at IS NULL
-      RETURNING id
-    )
-    SELECT count(*)::int AS count FROM changed
-  `, [userId, except])
-  return revokedCountSchema.parse(revoked).count
 }
 
 export interface IdentityTotpOptions {
@@ -197,7 +185,7 @@ export function createIdentityTotp(db: Pick<DatabasePools, 'withPlatform'>, {
         if (counter === undefined) return null
         const recoveryCodes = Array.from({ length: 10 }, () => randomBytes(16).toString('base64url'))
         await writeFactor(sql, session.userId, { state: 'active', seed: pending.seed, lastCounter: counter, recovery: recoveryCodes.map(hashRecovery) })
-        const count = await revokeSessions(sql, session.userId, session.id)
+        const count = await revokeAccountSessions(sql, session.userId, session.id)
         const rotated = await rotate(sql, session, 'totp')
         await writeIdentityAudit(sql, {
           actorUserId: session.userId, subject: { type: 'session', id: session.id }, action: 'auth.mfa.enrolled', data: { method: 'totp' },
@@ -242,7 +230,7 @@ export function createIdentityTotp(db: Pick<DatabasePools, 'withPlatform'>, {
         if (active?.state !== 'active' ||
           matchTotpCounter(decrypt(session.userId, active.seed), code, session.now, active.lastCounter) === undefined) return null
         await sql.query(`DELETE FROM core.auth_identities WHERE user_id = $1 AND provider = 'totp' AND subject = $1`, [session.userId])
-        const revokedSessions = await revokeSessions(sql, session.userId, null)
+        const revokedSessions = await revokeAccountSessions(sql, session.userId, null)
         await writeIdentityAudit(sql, {
           actorUserId: session.userId, subject: { type: 'session', id: session.id },
           action: 'auth.mfa.removed', data: { method: 'totp', revokedSessions },
