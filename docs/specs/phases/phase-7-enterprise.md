@@ -152,6 +152,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Uygulama ve PDF renderer üretim imajları, `SIGUSR1` ile Node inspector açılmasını engeller. İmaj denetimi ve imzalama provası üretim ayarını doğrular. [ADR 1164](../../adr/1164-disable-release-node-signal-debugging.md)
 - İmzalı CSV dışa aktarma indirmelerinde içerik türü UTF-8 kodlamasını bildirir. Eski kayıtlar için indirme katmanı eksik charset bilgisini tamamlar. [ADR 1165](../../adr/1165-declare-utf8-csv-exports.md)
 - Tarayıcı belgeleri, JavaScript ve CSS ile SAML SP metadata yanıtı UTF-8 kodlamasını içerik türünde bildirir. [ADR 1167](../../adr/1167-verify-http-utf8-media-types.md)
+- Caddy Compose katmanı mevcut güvenilen vekil ayarını uygulama container'ına geçirir. Kurulum yöneticisi Caddy'nin sabit adresini seçtiğinde IP tabanlı hız sınırı istemci adresine göre uygulanır. [ADR 1168](../../adr/1168-document-and-verify-caddy-client-ip.md)
 
 ## 3. Görevler
 
@@ -3471,6 +3472,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: SAML metadata yanıtı, paketli HTTP provası, PostgreSQL testi ve ASVS kanıtı
 - Kabul kriterleri: Yönetim ve yayımlanmış form belgeleri ile bu belgelerin JavaScript ve CSS dosyaları doğru UTF-8 medya türü taşır. SAML metadata ucu UTF-8 XML bildirir ve Türkçe karakter içeren XML istemcide doğru çözülür.
 - Doğrulama: Gerçek PostgreSQL ve HTTP dinleyicisiyle SAML metadata başlığı ve XML baytları doğrulandı. Yeni Docker imajında belgeler ve statik varlıklar iki veritabanı düzeninde doğrulandı. Genel doğrulamanın kapsam koşusundaki 2.979 test geçti.
+
+### P7-T16bu — Paketli Caddy'de istemci IP kapsamını doğrula
+- [x] Durum
+- Bağımlılık: P7-T16ax, P7-T16ay
+- Referans: §2.8, §2.9, `phase-1 §2.2–2.3` ve ADR 1168
+- Dosyalar: Caddy Compose katmanı, paket provası, özel alan adı kılavuzu ve ASVS kanıtı
+- Kabul kriterleri: Varsayılan boş vekil listesinde istemci bütçeleri TCP eşinin adresini kullanır. Yönetici Caddy adresini seçerse iki gerçek bağlantı kaynağı ayrı hız sınırı bütçeleri alır ve istemcinin gönderdiği yönlendirme başlığı bütçeyi değiştirmez. Prova HTTP ve HTTPS upstream ile çalışır.
+- Doğrulama: Her iki Compose provası boş ve açıkça yapılandırılmış vekil listesinde beklenen hız sınırı davranışını gösterdi. Kılavuzdaki Compose önizlemesi, dokümantasyon derlemesi ve genel doğrulamanın kapsam koşusundaki 2.979 test geçti.
 
 ## 4. Çıkış kapısı
 

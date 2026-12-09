@@ -3,6 +3,7 @@ services:
     environment:
       WRONGFORM_DOMAIN_TLS_HOST: 0.0.0.0
       WRONGFORM_DOMAIN_TLS_PORT: "3001"
+      WRONGFORM_SECURITY_TRUSTED_PROXIES:
 
   caddy:
     image: caddy:2.11.9-alpine

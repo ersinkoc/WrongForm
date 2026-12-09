@@ -25,6 +25,30 @@ The bundled proxy uses Caddy's TLS defaults. Port 80 redirects HTML navigation t
 
 Set `WRONGFORM_CADDY_HSTS_INCLUDE_SUBDOMAINS=1` before starting Compose if every subdomain below the primary hostname can use HTTPS for the next year. This applies the primary hostname’s HSTS policy to its subdomains. Check the public HTTPS response for a single `Strict-Transport-Security: max-age=31536000; includeSubDomains` header. Configure HSTS separately for form hostnames outside that domain tree. [HSTS directive reference](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Strict-Transport-Security)
 
+### Preserve client addresses for rate limits
+
+When Caddy receives public traffic directly, give its container a stable address on the private Compose network. For a new Compose network, choose an unused subnet. Save this example as `caddy-network.yml`.
+
+```yaml
+services:
+  caddy:
+    networks:
+      default:
+        ipv4_address: 172.30.250.10
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.250.0/24
+```
+
+```bash
+export WRONGFORM_SECURITY_TRUSTED_PROXIES='["172.30.250.10"]'
+docker compose -f deploy/docker-compose.yml -f deploy/caddy/docker-compose.yml -f caddy-network.yml up -d
+```
+
+Keep the list scoped to controlled proxy addresses. With the default empty list, requests forwarded through Caddy share the proxy's IP-based rate limit. Caddy sets `X-Forwarded-For` at the public edge. Deployments with another proxy in front of Caddy need to configure that additional trust explicitly. [Caddy forwarding headers](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#defaults)
+
 ### Encrypt the Caddy upstream connections
 
 The base Compose deployment uses HTTP on the private container network. To use HTTPS on both the application and certificate-permission connections, issue a PEM server certificate with DNS subject alternative name `app` from your private CA. Provide the serving certificate and any intermediate certificates in one PEM file, the matching unencrypted PEM key in a separate protected file, and the trusted CA certificate in a third file. Make the key readable to the app process, which runs as UID 1000 in the bundled image.

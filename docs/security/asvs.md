@@ -15,6 +15,7 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-3.4.6 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts), [published form embed policy](../specs/07-api.md) | The sampled routes deny framing. Embedded forms have an explicit published policy. |
 | v5.0.0-3.5.1 | [Packaged publish session proof](../../apps/admin/test/e2e/company-delivery.e2e.ts), [router CSRF checks](../../apps/server/src/http/security.test.ts) | Form publication requires the session-bound request header in both database placements. The authorized publication uses the header and cookie through the SDK. |
 | v5.0.0-4.1.2 | [Caddy port 80 policy](../../deploy/caddy/Caddyfile), [packaged HTTPS smoke](../../deploy/caddy/smoke-hsts.sh) | The bundled Caddy listener redirects HTML document GET and HEAD requests. Cleartext requests for APIs, health, assets and downloads receive a 400 without `Location`, including on a custom hostname. |
+| v5.0.0-4.1.3 | [Client address tests](../../apps/server/src/http/security.test.ts), [packaged Caddy smoke](../../deploy/caddy/smoke-hsts.sh) | The application reads forwarded addresses from configured proxy peers. A supplied `X-Forwarded-For` value does not change the rate-limit budget through bundled Caddy. Other intermediaries need equivalent forwarding rules. |
 | v5.0.0-5.1.1 | [File upload policy](file-uploads.md), [typed upload tests](../../apps/server/src/services/files/sniff.test.ts) | The first-party upload inventory specifies formats, suffixes, input and extraction limits, quarantine and download handling. |
 | v5.0.0-5.2.1 | [Respondent upload limits](../../packages/postgres/src/respondent-upload-http.integration.test.ts), [PostgreSQL upload bounds](../../packages/postgres/src/upload-storage.integration.test.ts) | Resumable respondent uploads enforce the field byte and file-count limits before completing an upload. Oversized requests and invalid offsets are rejected, and an invalid chunk does not advance the recorded offset. |
 | v5.0.0-5.2.3 | [DOCX boundary tests](../../apps/server/src/services/ai/digitize/docx-text.test.ts), [upload policy](file-uploads.md) | Typed DOCX uploads check entry count and declared expanded XML size before storage. The extractor reapplies the limits, opens only the main XML and bounds actual output. General respondent archives remain opaque to the application. ClamAV's independent extraction depends on the deployed scan policy. |
@@ -129,6 +130,7 @@ The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/
 | v5.0.0-14.3.1 | Management tabs refresh after sign-out, and a restored management document stays hidden until its session is checked. Open for data saved as editor preview scenarios in browser storage and for other client surfaces. [Management session tests](../../apps/admin/src/admin-session.browser.test.ts) · [Preview scenario storage](../../packages/builder-core/src/client/preview-scenarios.ts) |
 | v5.0.0-15.2.1 | Open for older supported builds and components outside the npm production lockfile. The default-branch audit reports current package advisories. Evidence of adherence to remediation deadlines across supported builds requires release inventories and maintenance records. [Dependency maintenance policy](dependency-maintenance.md) |
 | v5.0.0-15.3.2 | The shared plugin and application HTTP transport refuses redirects by default. Explicit following rechecks each destination. Bundled callers of the shared transport and the optional Azure Blob driver refuse redirects. The S3 driver refuses region and HTTP redirects. Tests also cover AWS HTTP container credentials and IMDSv2 with v1 fallback disabled. Other AWS credential paths and independent clients still need separate evidence. [Transport tests](../../packages/kernel/src/security/safe-fetch.test.ts) · [Azure HTTP tests](../../plugins/storage-azure/src/server.test.ts) · [S3 and credential HTTP tests](../../plugins/storage-s3/src/server.test.ts) · [Network connection inventory](../operations/network-connections.md) |
+| v5.0.0-15.3.4 | With an explicit Caddy peer address, the packaged smoke shows distinct clients receive separate rate-limit budgets. The default empty list uses the TCP peer. Other proxy deployments and diagnostic log use need separate evidence. [Packaged Caddy smoke](../../deploy/caddy/smoke-hsts.sh) · [Configuration guide](../../apps/docs/content/deploy/custom-domains.md#preserve-client-addresses-for-rate-limits) |
 | v5.0.0-16.4.3 | Open. The installation owner selected local audit verification and JSONL export. The packaged deployment has no automatic audit delivery to a separate analysis system. [ADR 0801](../adr/0801-audit-siem-destination.md) |
 
 ## Level 2 checklist
@@ -139,14 +141,14 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**94 mapped, 15 tracked open, 144 awaiting assessment**
+**95 mapped, 16 tracked open, 142 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Awaiting assessment |
 | --- | --- | --- | --- |
 | V1 | — | — | 1.1.1, 1.1.2, 1.2.1, 1.2.2, 1.2.3, 1.2.4, 1.2.5, 1.2.6, 1.2.7, 1.2.8, 1.2.9, 1.3.1, 1.3.2, 1.3.3, 1.3.4, 1.3.5, 1.3.6, 1.3.7, 1.3.8, 1.3.9, 1.3.10, 1.3.11, 1.4.1, 1.4.2, 1.4.3, 1.5.1, 1.5.2 |
 | V2 | — | — | 2.1.1, 2.1.2, 2.1.3, 2.2.1, 2.2.2, 2.2.3, 2.3.1, 2.3.2, 2.3.3, 2.3.4, 2.4.1 |
 | V3 | 3.3.1, 3.3.2, 3.3.4, 3.4.1, 3.4.2, 3.4.3, 3.4.4, 3.4.5, 3.4.6, 3.5.1 | — | 3.2.1, 3.2.2, 3.3.3, 3.5.2, 3.5.3, 3.5.4, 3.5.5, 3.7.1, 3.7.2 |
-| V4 | 4.1.2 | 4.1.1 | 4.1.3, 4.2.1, 4.3.1, 4.3.2, 4.4.1, 4.4.2, 4.4.3, 4.4.4 |
+| V4 | 4.1.2, 4.1.3 | 4.1.1 | 4.2.1, 4.3.1, 4.3.2, 4.4.1, 4.4.2, 4.4.3, 4.4.4 |
 | V5 | 5.1.1, 5.2.1, 5.2.3, 5.3.1, 5.3.2, 5.4.1, 5.4.2 | 5.2.2, 5.4.3 | — |
 | V6 | 6.2.1, 6.2.2, 6.2.3, 6.2.5, 6.2.6, 6.2.7, 6.2.8, 6.2.9, 6.2.10, 6.3.2, 6.5.1, 6.5.2, 6.5.3, 6.5.4, 6.5.5, 6.8.1, 6.8.2, 6.8.3, 6.8.4 | 6.2.4, 6.2.12 | 6.1.1, 6.1.2, 6.1.3, 6.2.11, 6.3.1, 6.3.3, 6.3.4, 6.4.1, 6.4.2, 6.4.3, 6.4.4, 6.6.1, 6.6.2, 6.6.3 |
 | V7 | 7.1.1, 7.1.2, 7.1.3, 7.2.1, 7.2.2, 7.2.3, 7.2.4, 7.3.1, 7.3.2, 7.4.1, 7.4.2, 7.4.3, 7.4.4, 7.5.1, 7.5.2, 7.6.1, 7.6.2 | 7.4.5 | — |
@@ -157,7 +159,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V12 | 12.1.1, 12.1.2, 12.2.1, 12.3.2, 12.3.4 | 12.3.1, 12.3.3 | 12.1.3, 12.2.2 |
 | V13 | 13.1.1, 13.4.1, 13.4.3, 13.4.4, 13.4.5 | 13.2.4, 13.4.2 | 13.2.1, 13.2.2, 13.2.3, 13.2.5, 13.3.1, 13.3.2 |
 | V14 | 14.3.2 | 14.3.1 | 14.1.1, 14.1.2, 14.2.1, 14.2.2, 14.2.3, 14.2.4, 14.3.3 |
-| V15 | 15.1.1, 15.1.2, 15.2.3 | 15.2.1, 15.3.2 | 15.1.3, 15.2.2, 15.3.1, 15.3.3, 15.3.4, 15.3.5, 15.3.6, 15.3.7 |
+| V15 | 15.1.1, 15.1.2, 15.2.3 | 15.2.1, 15.3.2, 15.3.4 | 15.1.3, 15.2.2, 15.3.1, 15.3.3, 15.3.5, 15.3.6, 15.3.7 |
 | V16 | 16.1.1, 16.2.1, 16.2.3, 16.2.4, 16.2.5, 16.3.1, 16.3.2, 16.3.4, 16.4.1, 16.4.2, 16.5.1, 16.5.3 | 16.4.3 | 16.2.2, 16.3.3, 16.5.2 |
 | V17 | — | — | 17.1.1, 17.2.1, 17.2.2, 17.2.3, 17.2.4, 17.3.1, 17.3.2 |
 

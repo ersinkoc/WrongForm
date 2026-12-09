@@ -13,6 +13,7 @@ export WRONGFORM_PORT=0 WRONGFORM_CADDY_HTTP_PORT=0 WRONGFORM_CADDY_HTTPS_PORT=0
 export WRONGFORM_CADDY_BIND=127.0.0.1 WRONGFORM_CADDY_TLS_ISSUER=internal
 export WRONGFORM_CADDY_SITE=forms.example.test WRONGFORM_PUBLIC_URL=https://forms.example.test
 export WRONGFORM_CADDY_HSTS_INCLUDE_SUBDOMAINS=0
+export WRONGFORM_SECURITY_TRUSTED_PROXIES='[]'
 
 compose() {
   if [ "$mode" = --upstream-tls ]; then set -- -f "$directory/upstream-tls.yml" "$@"; fi
@@ -190,6 +191,47 @@ for path in /api/v1/me /api/public/v1/uploads /readyz /metrics /files/example /a
 done
 check_http tenant.example.test /api/public/v1/uploads 400 '' --header 'Accept: application/json' --request OPTIONS
 check_http "$WRONGFORM_CADDY_SITE" /admin/login 400 '' --header 'Accept: text/html' --data 'fixture=true'
+
+limit_path='/api/v1/auth/saml/providers?tenant=proxy-fixture'
+endpoint=$(compose port caddy 443)
+https_port=${endpoint##*:}
+
+edge_limit_remaining() {
+  curl --fail --silent --show-error --noproxy '*' --cacert "$state/ca.crt" \
+    --connect-timeout 4 --max-time 10 --resolve "$WRONGFORM_CADDY_SITE:$https_port:127.0.0.1" \
+    --dump-header "$state/headers" --output /dev/null "$@" \
+    "https://$WRONGFORM_CADDY_SITE:$https_port$limit_path" && read_header ratelimit-remaining
+}
+
+internal_limit_remaining() {
+  compose exec -T app node --input-type=module -e '
+    import assert from "node:assert/strict"
+    import { readFileSync } from "node:fs"
+    import { get } from "node:https"
+
+    const [hostname, path] = process.argv.slice(1)
+    const response = await new Promise((resolve, reject) => get({
+      hostname: "caddy", servername: hostname, headers: { Host: hostname }, path,
+      ca: readFileSync(0), signal: AbortSignal.timeout(10_000),
+    }, resolve).once("error", reject))
+    response.resume()
+    assert.equal(response.statusCode, 200)
+    assert.match(response.headers["ratelimit-remaining"], /^\d+$/u)
+    process.stdout.write(response.headers["ratelimit-remaining"])
+  ' "$WRONGFORM_CADDY_SITE" "$limit_path" < "$state/ca.crt"
+}
+
+without_trust=$(edge_limit_remaining)
+test "$(internal_limit_remaining)" -eq "$((without_trust - 1))"
+proxy_address=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(compose ps -q caddy)")
+test -n "$proxy_address"
+export WRONGFORM_SECURITY_TRUSTED_PROXIES="[\"$proxy_address\"]"
+compose up -d --force-recreate --no-deps --no-build --wait --wait-timeout 60 app
+with_trust=$(edge_limit_remaining)
+test "$with_trust" -eq "$without_trust"
+test "$(edge_limit_remaining --header 'X-Forwarded-For: 198.51.100.27')" -eq "$((with_trust - 1))"
+test "$(internal_limit_remaining)" -eq "$with_trust"
+printf '%s\n' 'Caddy client rate limits verified with the default and explicit proxy trust.'
 
 if [ "$mode" = --upstream-tls ]; then
   compose exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -U wrongform -d wrongform <<'SQL'
