@@ -22,6 +22,8 @@ OIDC oturumunda `/api/v1/me` yalnız giriş yapılan kuruluşun üyeliğini dön
 
 ## 2. Ortak kurallar
 
+Sabit biçimli özel görsel, PDF ve DOCX yüklemelerinde `X-WF-Filename` uzantısı, `Content-Type` ve içerikten saptanan tür aynı biçimi göstermelidir. Uzantı büyük/küçük harfe duyarsızdır. PNG için `.png`, JPEG için `.jpg`, `.jpeg`, `.jpe` ve `.jfif`, WebP için `.webp`, PDF için `.pdf`, DOCX için `.docx` kabul edilir. Desteklenmeyen `Content-Type` için 415 döner. Uzantı veya içerik uyuşmazlığı özel depoya yazımdan önce `422 validation.upload_type` olarak döner. [Yükleme politikası](../security/file-uploads.md) · [ADR 1151](../adr/1151-validate-typed-upload-extensions.md)
+
 - JSON gövde; istek ve yanıt şemaları vld ile tanımlanır (`apps/server/src/api/schemas/*.ts`). OpenAPI 3.1 belgesi bu şemalardan `toJSONSchema()` ile üretilir: `GET /api/v1/openapi.json`.
 - Vld şemalarının yerel JSON Pointer referansları OpenAPI belgesindeki şema konumuna bağlanır. Vld’nin `v.json()` birleşimindeki özyinelemeli dizi elemanı ve nesne değeri, birleşimin kendi konumuna işaret eder. Kaynak kimliği olan şemalar kendi `$id` kapsamını korur. Özyinelemeli tanımlarda Vld’nin eski `items` dizisi ve `additionalItems` alanı, 2020-12 `prefixItems` ve `items` biçimine çevrilir. Bkz. [ADR 0426](../adr/0426-embedded-openapi-json-references.md).
 - HTTP adaptörü ve OpenAPI belgesi çekirdek API için aynı rota tanımlarını kullanır. Rota şablonları `/api/v1/forms/{formId}` biçimindedir. `X-Request-ID` sunucuda üretilir ve Problem Details içindeki `requestId` ile eşleşir. Bozuk JSON `400 http.invalid_json`, JSON dışı medya türü `415 http.unsupported_media_type`, şema uyuşmazlığı `422 validation.failed` döner.

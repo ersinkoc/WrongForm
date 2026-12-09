@@ -1,4 +1,6 @@
 import { expect, test } from 'vitest'
+import { readPrivateDocumentUpload } from './document-source-upload.js'
+import { readImageUpload } from './image-upload.js'
 import { identifyUpload } from './sniff.js'
 
 const bytes = (value: string) => Buffer.from(value, 'ascii')
@@ -91,6 +93,38 @@ test('enforces MIME, extension and raster compatibility independently', async ()
   await expect(identifyUpload(fromBytes(bmff('mif1', 'avif')), { name: 'avif.heic', declaredMime: '' })).rejects.toThrow('File content does not match')
   await expect(identifyUpload(fromBytes(bmff('mif1', 'avis', 'mp41')), { name: 'avif.mp4', declaredMime: '' })).rejects.toThrow('File content does not match')
   expect(await identifyUpload(fromBytes(bytes('name,age\n')), { name: 'notes.csv', declaredMime: 'text/csv' })).toBe('application/octet-stream')
+})
+
+function uploadRequest(name: string, mime: string, body: Buffer<ArrayBuffer>) {
+  return new Request('https://forms.example.test/upload', { method: 'POST', body,
+    headers: { 'x-wf-filename': encodeURIComponent(name), 'content-type': mime } })
+}
+
+test('requires a matching suffix on private PDF and DOCX uploads', async () => {
+  const pdfOptions = { mime: 'application/pdf', maxBytes: 1024, label: 'PDF' } as const
+  await expect(readPrivateDocumentUpload(uploadRequest('Başvuru.PDF', pdfOptions.mime, pdf), pdfOptions))
+    .resolves.toMatchObject({ name: 'Başvuru.PDF', mime: pdfOptions.mime })
+  for (const name of ['request', 'request.txt', 'request.jpg']) {
+    await expect(readPrivateDocumentUpload(uploadRequest(name, pdfOptions.mime, pdf), pdfOptions))
+      .rejects.toMatchObject({ code: 'validation.upload_type' })
+  }
+  const [entry, mime] = documents.docx
+  const docxOptions = { mime, maxBytes: 1024, label: 'DOCX' } as const
+  const document = zip('[Content_Types].xml', entry)
+  await expect(readPrivateDocumentUpload(uploadRequest('request.DOCX', mime, document), docxOptions))
+    .resolves.toMatchObject({ name: 'request.DOCX', mime })
+  await expect(readPrivateDocumentUpload(uploadRequest('request.zip', mime, document), docxOptions))
+    .rejects.toMatchObject({ code: 'validation.upload_type' })
+})
+
+test('requires a matching suffix on fixed-format private images', async () => {
+  const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZsAAAAASUVORK5CYII=', 'base64')
+  await expect(readImageUpload(uploadRequest('stamp.PNG', 'image/png', image)))
+    .resolves.toMatchObject({ mime: 'image/png' })
+  for (const name of ['stamp', 'stamp.txt', 'stamp.jpg']) {
+    await expect(readImageUpload(uploadRequest(name, 'image/png', image))).rejects.toMatchObject({ code: 'validation.upload_type' })
+  }
+  await expect(identifyUpload(fromBytes(image), { name: 'stamp', declaredMime: 'image/png' })).resolves.toBe('image/png')
 })
 
 test('treats ambiguous or truncated archives as generic ZIP', async () => {

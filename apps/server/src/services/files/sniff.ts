@@ -9,6 +9,7 @@ interface UploadMediaClaim {
   readonly name: string
   readonly declaredMime: string
   readonly imageOnly?: boolean
+  readonly requireMatchingExtension?: boolean
 }
 
 export class UploadMediaMismatch extends Error {
@@ -127,6 +128,7 @@ export async function identifyUpload(source: StoredFileSource, claim: UploadMedi
   const expected = mimeByExtension.get(suffix ?? '') ?? ''
   const declared = claim.declaredMime.trim().toLowerCase().split(';', 1)[0]?.trim() ?? ''
   const canonical = mimeAliases.get(declared) ?? declared
+  if (claim.requireMatchingExtension && expected !== detected) throw new UploadMediaMismatch()
   if (!compatibleMime(expected, detected) || !compatibleMime(canonical, detected) || (claim.imageOnly === true && !rasterMimes.has(detected))) {
     throw new UploadMediaMismatch()
   }

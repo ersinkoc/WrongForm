@@ -32,11 +32,11 @@ export async function readPrivateDocumentUpload(request: Request, { mime, maxByt
   }
   try {
     const detected = await identifyUpload({ size: bytes.length, read: async (start, size) => bytes.subarray(start, start + size) },
-      { name, declaredMime: mime })
+      { name, declaredMime: mime, requireMatchingExtension: true })
     if (detected !== mime) throw new UploadMediaMismatch()
   } catch (error) {
     if (!(error instanceof UploadMediaMismatch)) throw error
-    throw new WfError('validation.upload_type', `The file contents do not match a ${label}`)
+    throw new WfError('validation.upload_type', `Choose a ${label} with a matching .${label.toLowerCase()} filename`)
   }
   return {
     name, mime, bytes, size: bytes.length, requestHash: createHash('sha256').update(bytes).digest('hex'),

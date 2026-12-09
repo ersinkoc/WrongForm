@@ -3324,6 +3324,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Paket provası: Eski uygulama imajı imzalamadan önce reddedildi. Temiz imajda SDK istemcileri, tip bildirimleri ve UI token dosyası doğrulandı. İki imajın imzası ve özetleri doğrulandı, değiştirilmiş girdi reddedildi. Paketlenmiş renderer HTTPS üzerinden PDF ve PNG üretti.
 - Genel doğrulamanın kapsam koşusundaki 2.961 test geçti.
 
+### P7-T16bd — Sabit biçimli özel dosyanın uzantısını doğrula
+- [x] Durum
+- Bağımlılık: P7-T16as
+- Referans: §2.9, `07 §2`, ADR 0337 ve ADR 1151
+- Dosyalar: özel görsel ve belge okuyucuları, tür saptama, testler ve dosya yükleme politikası
+- Kabul kriterleri: PNG, JPEG, WebP, PDF ve DOCX özel uçlarında uzantı, başlık ve baytlar eşleşir. Bilinmeyen veya eksik uzantı ve DOCX'in `.zip` olarak adlandırılması reddedilir. Genel yanıt ekleri mevcut biçim ve form politikalarını korur. Yükleme politikası sınırları, tarama ve indirmeyi belgeler.
+- Doğrulama: Tür saptama ve okuyucuların 20 testi, 18 PostgreSQL testi ve genel doğrulamanın kapsam koşusundaki 2.963 test geçti. Kimlik doğrulamalı PDF, DOCX ve görsel denemelerinde geçersiz adlar 422 döndü ve dosya kaydı oluşmadı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

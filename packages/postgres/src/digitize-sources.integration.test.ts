@@ -98,9 +98,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps uploaded digitiz
         return app.fetch(new Request(new URL(String(input), origin), { ...init, headers }))
       }
       const client = createWrongformClient({ fetch, tenantId, csrfToken: () => csrfToken })
+      await expect(client.uploadDigitizePdfSource(workspaceId,
+        new File([pdf], 'form.txt', { type: 'application/pdf' }), 'bad-pdf-extension'))
+        .rejects.toMatchObject({ status: 422, code: 'validation.upload_type' })
+      await expect(client.uploadDigitizeDocxSource(workspaceId,
+        new File([digitizeDocxFixture], 'form.zip', { type: digitizeDocxMime }), 'bad-docx-extension'))
+        .rejects.toMatchObject({ status: 422, code: 'validation.upload_type' })
       const image = new File([capturedPng], 'page.png', { type: 'image/png' })
       await expect(client.uploadDigitizeImageSource(workspaceId,
         new File(['plain text'], 'page.png', { type: 'image/png' }), 'bad-image')).rejects.toMatchObject({ status: 422 })
+      await expect(client.uploadDigitizeImageSource(workspaceId,
+        new File([capturedPng], 'page', { type: 'image/png' }), 'missing-image-extension'))
+        .rejects.toMatchObject({ status: 422, code: 'validation.upload_type' })
       const scan = await client.uploadDigitizeImageSource(workspaceId, image, 'capture-image')
       expect(scan).toEqual({ fileId: expect.any(String), name: 'page.png', mime: 'image/png', size: png.length, status: 'quarantined' })
       expect(await client.uploadDigitizeImageSource(workspaceId, image, 'capture-image')).toEqual(scan)
