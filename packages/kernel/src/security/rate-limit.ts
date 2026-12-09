@@ -17,6 +17,7 @@ const ruleSchema = v.strictObject({
     'response-edit-options', 'respondent-edit-ip', 'correction-recovery-ip', 'correction-recovery-task', 'correction-recovery-recipient',
     'document-render', 'document-batch', 'document-verify-ip', 'document-preview', 'pdf-source-upload',
     'digitize-job', 'digitize-events', 'response-analysis-preview', 'tenant-script-preview-user', 'tenant-script-preview-tenant', 'workflow-tracking-ip', 'workflow-action-ip',
+    'workflow-action-recovery-ip', 'workflow-action-recovery-task', 'workflow-action-recovery-recipient',
   ]),
   subject: v.string().min(1),
   limit: positiveInt,

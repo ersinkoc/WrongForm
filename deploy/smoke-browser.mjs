@@ -644,7 +644,7 @@ try {
           { signal: AbortSignal.timeout(3_000) })).json()
         expect(Text).not.toContain('Reviewed note')
         expect(Text).not.toContain('Fixture response')
-        approvalPath = Text.match(/\/a\/[A-Za-z0-9_-]{43}\?d=approved/u)?.[0]
+        approvalPath = Text.match(/\/a\/[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}\?d=approved/u)?.[0]
         return typeof approvalPath === 'string'
       }, { timeout: 20_000 }).toBe(true)
       step = 'approve as an outside visitor using the mailed link'

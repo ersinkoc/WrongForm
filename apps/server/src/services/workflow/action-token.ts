@@ -9,6 +9,12 @@ export function createWorkflowActionToken(masterKey: Uint8Array) {
     .update(JSON.stringify([tenantId, taskId])).digest('base64url')
 }
 
+export function createWorkflowActionProof(masterKey: Uint8Array) {
+  const key = Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.workflow-action-proof.v1', 32))
+  return (locator: string, nonce: string) => createHmac('sha256', key)
+    .update(JSON.stringify([locator, nonce])).digest('base64url')
+}
+
 export function createWorkflowActionIssuer(masterKey: Uint8Array) {
   const token = createWorkflowActionToken(masterKey)
   return (tenantId: string, taskId: string, at: string, dueAt?: string) => ({

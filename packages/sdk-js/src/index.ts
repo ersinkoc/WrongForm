@@ -320,6 +320,9 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
     async submitWorkflowAction(token: string, input: WorkflowActionInput, signal?: AbortSignal): Promise<void> {
       await send(action(token), 'POST', input, signal)
     },
+    async refreshWorkflowAction(locator: string, signal?: AbortSignal): Promise<void> {
+      await send(action(locator) + '/refresh', 'POST', {}, signal)
+    },
     tracking(token: string, signal?: AbortSignal): Promise<WorkflowTrackingResponse> {
       return json(send(`/api/public/v1/tracking/${encodeURIComponent(token)}`, 'GET', undefined, signal), workflowTrackingResponseSchema)
     },

@@ -72,9 +72,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
       const shared = await loadBrowserAssets(fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)))
       const assets = createPluginAssets({ kernel, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
       const runtime = await loadRuntimeSpa(fileURLToPath(new URL('../../../apps/runtime/dist/', import.meta.url)), assets)
+      const customDomains = createCustomDomainRouter(database, new URL(main))
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
-        security: { requests: kernel.requests, customDomains: createCustomDomainRouter(database, new URL(main)) },
+        security: { requests: kernel.requests, customDomains },
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
         routes: [runtime.route, shared.route, assets.route, ...createRuntimeLinkRoutes({ database, requests: kernel.requests, runtime }),
           createRespondentStartRoute({ database, kernel }), createRespondentReadRoute({ database, kernel }),
@@ -85,6 +86,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
         ],
       })
       const fetchPage = (url: string, headers?: Record<string, string>) => app.fetch(new Request(url, { ...(headers && { headers }) }), '127.0.0.1')
+      const locator = 'A'.repeat(43)
+      const authorization = locator + '.' + 'B'.repeat(43)
+      for (const [method, path] of [['GET', '/a/' + locator], ['GET', '/a/' + authorization],
+        ['GET', '/api/public/v1/actions/' + authorization], ['POST', '/api/public/v1/actions/' + authorization],
+        ['POST', '/api/public/v1/actions/' + locator + '/refresh']] as const) {
+        expect(await customDomains(new Request(custom + path, { method }))).toMatchObject({ customDomain: { tenantId, origin: custom } })
+      }
+      const wrongMethod = await customDomains(new Request(custom + '/api/public/v1/actions/' + locator + '/refresh'))
+      expect(wrongMethod).toMatchObject({ status: 404 })
       const alias = await fetchPage(custom + '/realtime-form')
       expect(alias.status).toBe(200)
       expect(await alias.text()).toContain('name="wrongform-public-path" content="/f/realtime-test/realtime-form"')

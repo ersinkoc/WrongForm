@@ -254,6 +254,7 @@ const coreFiles = [
   '0186_magic_link_issued_at.sql',
   '0187_respondent_resume_authorization.sql',
   '0188_correction_authorization.sql',
+  '0189_workflow_action_authorization.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

@@ -1038,7 +1038,8 @@ Platform kullanım raporu `{ period, total, items, nextCursor }` döndürür. Ay
 | `GET /api/v1/tasks?mine=true&status=open` | Etkin görev sahibi ve yanıta okuma izni |
 | `POST /api/v1/tasks/:id/complete` | Etkin görev sahibi ve yanıta okuma izni |
 | `GET /api/v1/tasks/:id/assignees`, `POST /api/v1/tasks/:id/reassign` | `workflows:manage` veya izinli görev sahibi ve yanıta okuma izni |
-| `GET /api/public/v1/actions/:actionToken`, `POST /api/public/v1/actions/:actionToken` | token |
+| `GET /api/public/v1/actions/:actionToken`, `POST /api/public/v1/actions/:actionToken` | kısa onay kanıtı |
+| `POST /api/public/v1/actions/:token/refresh` | kurtarma tanıtıcısı |
 | `GET /api/public/v1/tracking/:trackingToken` | token |
 | `GET /api/v1/notifications`, `PATCH /api/v1/notifications/:id` | Etkin alıcı oturumu |
 
@@ -1086,7 +1087,7 @@ Açık bildirim menüsü realtime bağlantısında `{ t: "watchNotifications" }`
 
 Görev listesi yayımlanmış onay adımı açıkça izin verdiğinde `canApproveInBatch` alanını verir. `POST /api/v1/tasks/approve-batch` gövdede 1–50 benzersiz `taskIds` alır, aynı kuruluş ve oturumda her görev için olağan onay denetimini uygular ve 204 döner. Uygun olmayan görev varsa işlem geri alınır. Bkz. [ADR 0776](../adr/0776-workflow-bulk-approval.md).
 
-Dış onay bağlantısının GET ucu geçerli görevde başlık, form ve yanıt numarası, izinli kararlar, yorum kuralı ve istek kanıtı verir. POST `{ decision, comment?, csrf }` ile aynı kaynak kökenden gelir ve başarıda 204 döner. Bağlantı yalnız bağlı göreve izin verir. Kapalı ve süresi bitmiş bağlantı 404 döner. Bkz. [ADR 0778](../adr/0778-external-workflow-action-proof.md). Etkin dış onay bağlamında isteğe bağlı `summary` yalnız yayın tarafından seçilen, hem yanıt yayınında hem güncel yayında özetlenebilir alan etiketlerini ve basit değerlerini taşır. Bkz. [ADR 0780](../adr/0780-workflow-approval-summary.md).
+Geçerli kısa dış onay kanıtıyla GET ucu görev başlığını, form ve yanıt numarasını, izinli kararları, yorum kuralını ve istek kanıtını verir. Görev süresi korunur. E-postadaki bağlantı tanıtıcı ve kanıtı noktayla birleştirir. Kanıt en çok on dakika geçerlidir. Eski bağlantının tanıtıcısıyla `POST /api/public/v1/actions/:token/refresh` üzerinden yalnız kayıtlı dış onaycıya yeni kanıt istenebilir (204). POST `{ decision, comment?, csrf }` ile aynı kaynak kökenden gelir ve başarıda 204 döner. Bağlantı yalnız bağlı göreve izin verir. Kapalı ve süresi bitmiş bağlantı 404 döner. Bkz. [ADR 0778](../adr/0778-external-workflow-action-proof.md). Etkin dış onay bağlamında isteğe bağlı `summary` yalnız yayın tarafından seçilen, hem yanıt yayınında hem güncel yayında özetlenebilir alan etiketlerini ve basit değerlerini taşır. Bkz. [ADR 0780](../adr/0780-workflow-approval-summary.md).
 
 Atanmış dış onay görevinin e-postası yalnız birincildeki yönlendirme özetini ayırır. Kanıt, açık görev, çalışma alanı ve özet yeniden doğrulanır. Geçerli karar, akış girdisi ve olay içerik hedefinde aynı işlemdedir. Bkz. [ADR 1087](../adr/1087-route-assigned-external-approvals.md).
 

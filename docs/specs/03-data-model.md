@@ -692,8 +692,10 @@ core.workflow_tasks (
   assignee_type text NOT NULL, assignee_id text NOT NULL,  -- user|role|email
   status text NOT NULL CHECK (status IN ('open','completed','cancelled','expired','escalated')),
   spec jsonb NOT NULL, decision text, comment text, due_at timestamptz, reminded_at timestamptz,
-  action_token_hash text UNIQUE,       -- e-postadan onay linki
-  action_token_expires_at timestamptz, -- yalnız dış onay görevi
+  action_token_hash text UNIQUE,       -- dış onay kurtarma tanıtıcısının özeti
+  action_token_expires_at timestamptz, -- dış onayın kurtarma penceresi
+  action_authorization_nonce text, action_authorization_digest text,
+  action_authorization_expires_at timestamptz, -- yalnız açık dış onay için en çok on dakika
   completed_by text, completed_at timestamptz, created_at timestamptz NOT NULL DEFAULT now()
 )
 core.workflow_run_inputs (

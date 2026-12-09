@@ -8,17 +8,21 @@ const messages = {
     title: 'Review request', summary: 'Response summary', yes: 'Yes', no: 'No', loading: 'Loading request…', response: 'Response', choice: 'Decision', comment: 'Comment',
     submit: 'Submit decision', retry: 'Try again', unavailable: 'This approval link is unavailable.',
     failed: 'The request could not be loaded.', saveFailed: 'The decision could not be saved.', saved: 'Decision submitted.',
+    refresh: 'Email a new link', refreshed: 'If this request is still open, a new link will be sent to the original recipient.',
+    refreshFailed: 'A new link could not be requested. Try again later.',
     decisions: { approved: 'Approve', rejected: 'Reject', changes_requested: 'Request changes' },
   },
   tr: {
     title: 'İsteği incele', summary: 'Yanıt özeti', yes: 'Evet', no: 'Hayır', loading: 'İstek yükleniyor…', response: 'Yanıt', choice: 'Karar', comment: 'Yorum',
     submit: 'Kararı kaydet', retry: 'Tekrar dene', unavailable: 'Bu onay bağlantısı kullanılamıyor.',
     failed: 'İstek yüklenemedi.', saveFailed: 'Karar kaydedilemedi.', saved: 'Karar kaydedildi.',
+    refresh: 'Yeni bağlantı gönder', refreshed: 'İstek hâlâ açıksa ilk alıcıya yeni bir bağlantı gönderilecek.',
+    refreshFailed: 'Yeni bağlantı istenemedi. Daha sonra tekrar dene.',
     decisions: { approved: 'Onayla', rejected: 'Reddet', changes_requested: 'Düzeltme iste' },
   },
 } as const
 
-type View = { readonly kind: 'loading' | 'unavailable' | 'error' | 'saved' } | { readonly kind: 'ready'; readonly data: WorkflowActionContext }
+type View = { readonly kind: 'loading' | 'unavailable' | 'error' | 'saved' | 'refreshed' } | { readonly kind: 'ready'; readonly data: WorkflowActionContext }
 type Decision = WorkflowActionInput['decision']
 
 export function ActionPage({ token, language, preselected }: {
@@ -33,7 +37,12 @@ export function ActionPage({ token, language, preselected }: {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const saving = useRef<AbortController | null>(null)
+  const locator = /^([A-Za-z0-9_-]{43})(?:\.[A-Za-z0-9_-]{43})?$/u.exec(token)?.[1]
   useEffect(() => {
+    if (!token.includes('.')) {
+      setView({ kind: 'unavailable' })
+      return () => { saving.current?.abort(); saving.current = null }
+    }
     const controller = new AbortController()
     void client.readWorkflowAction(token, controller.signal).then(data => {
       if (controller.signal.aborted) return
@@ -49,6 +58,23 @@ export function ActionPage({ token, language, preselected }: {
     setFailed(false)
     setView({ kind: 'loading' })
     advance(current => current + 1)
+  }
+
+  async function refresh() {
+    if (!locator || saving.current) return
+    const controller = new AbortController()
+    saving.current = controller
+    setBusy(true)
+    setFailed(false)
+    try {
+      await client.refreshWorkflowAction(locator, controller.signal)
+      if (!controller.signal.aborted) setView({ kind: 'refreshed' })
+    } catch {
+      if (!controller.signal.aborted) setFailed(true)
+    } finally {
+      if (!controller.signal.aborted) setBusy(false)
+      if (saving.current === controller) saving.current = null
+    }
   }
 
   const requireComment = view.kind === 'ready' && (view.data.requireComment === 'always'
@@ -77,7 +103,12 @@ export function ActionPage({ token, language, preselected }: {
     <Card className="grid gap-5">
       <h1 className="m-0 text-2xl font-semibold tracking-tight">{copy.title}</h1>
       {view.kind === 'loading' && <div role="status" aria-label={copy.loading}><Skeleton className="h-28 rounded-xl" /></div>}
-      {view.kind === 'unavailable' && <p className="m-0" role="status">{copy.unavailable}</p>}
+      {view.kind === 'unavailable' && <div className="grid justify-items-start gap-3">
+        <p className="m-0" role="status">{copy.unavailable}</p>
+        {failed && <p className="m-0 text-(--wf-color-danger)" role="alert">{copy.refreshFailed}</p>}
+        {locator && <Button variant="secondary" disabled={busy} onClick={() => void refresh()}>{copy.refresh}</Button>}
+      </div>}
+      {view.kind === 'refreshed' && <p className="m-0" role="status">{copy.refreshed}</p>}
       {view.kind === 'saved' && <p className="m-0" role="status">{copy.saved}</p>}
       {view.kind === 'error' && <div className="grid justify-items-start gap-3">
         <p className="m-0" role="alert">{copy.failed}</p><Button variant="secondary" onClick={reload}>{copy.retry}</Button>

@@ -3123,11 +3123,12 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Doğrulama: PostgreSQL eski bağlantı, yetki süresi, eşzamanlı kanıt takası, özgün alıcıya yenileme ve alan kapsamını denetledi. Chromium ve Docker kurulum provaları geçti.
 
 ### P7-T16af — Dış onay e-posta yetkisini on dakikayla sınırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16ad, P6-T06a, P6-T06b
 - Referans: Faz 6 insan görevleri, 07 dış onay uçları, ADR 0778 ve ADR 1134
 - Dosyalar: dış onay kanıtı, bildirim işçisi, public onay uçları, runtime kurtarma ve PostgreSQL testleri
 - Kabul kriterleri: Görev son tarihi değişmeden kısa kanıt en çok on dakika geçerlidir. Eski bağlantı ve kurtarma tanıtıcısı görev özetini göstermez ve karar kaydetmez. Yeni kanıt yalnız özgün dış onaycıya gönderilir. Kaydedilen karar mevcut köken, görev ve tek kullanım kontrollerini korur. Paylaşımlı ve atanmış veritabanı aynı davranır.
+- Doğrulama: Dört PostgreSQL senaryosu, özel alan adı testi, Chromium onay ve kurtarma testleri, SMTP'li Docker Compose provası ve genel doğrulamada 2.934 test geçti.
 
 ## 4. Çıkış kapısı
 

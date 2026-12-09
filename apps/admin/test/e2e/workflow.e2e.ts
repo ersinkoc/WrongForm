@@ -212,7 +212,7 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
         markStep('read outside purchase email for amount ' + amount)
         const delivery = await fetch(new URL('/api/v1/message/' + encodeURIComponent(message.ID), mailbox), { signal: AbortSignal.timeout(3_000) })
         expect(delivery.status).toBe(200)
-        const link = mail.parse(await delivery.json()).Text.match(/\/a\/[A-Za-z0-9_-]{43}\?d=approved/u)?.[0]
+        const link = mail.parse(await delivery.json()).Text.match(/\/a\/[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}\?d=approved/u)?.[0]
         if (!link) throw new Error('Missing action link in purchase approval email')
         markStep('wait for both purchase branches to settle for amount ' + amount)
         const run = (await responseRuns())[0]

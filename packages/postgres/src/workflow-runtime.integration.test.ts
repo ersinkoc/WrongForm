@@ -626,15 +626,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['ordinary', 'encr
             const approval = mail.mock.calls[1]?.[1]
             expect(approval).toMatchObject({ to: external, data: {} })
             expect(approval?.content?.text).not.toContain('Corrected')
-            const action = approval?.content?.text.match(/\/a\/([A-Za-z0-9_-]{43})\?d=approved/u)?.[1] ?? expect.unreachable('Expected an approval link')
+            const action = approval?.content?.text.match(/\/a\/([A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})\?d=approved/u)?.[1] ?? expect.unreachable('Expected an approval link')
             const endpoint = 'https://forms.example.test/api/public/v1/actions/' + action
             const overview = await app.fetch(new Request(endpoint))
             expect(overview.status).toBe(200)
             const { csrf } = v.object({ csrf: v.string() }).parse(await overview.json())
             expect(await pool.query("SELECT payload->'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'core.workflow.action_email_requested'", [tenantId]))
               .toEqual([{ data: {} }])
-            expect(await pool.query("SELECT action_token_hash AS hash FROM core.workflow_tasks WHERE tenant_id = $1 AND kind = 'approval'", [tenantId]))
-              .toEqual([{ hash: digestOpaqueToken(action) }])
+            expect(await pool.query(`SELECT action_token_hash AS locator, action_authorization_digest AS authorization
+              FROM core.workflow_tasks WHERE tenant_id = $1 AND kind = 'approval'`, [tenantId]))
+              .toEqual([{ locator: digestOpaqueToken(action.slice(0, 43)), authorization: digestOpaqueToken(action) }])
             const approvalResult = await app.fetch(new Request(endpoint, { method: 'POST',
               headers: { origin: 'https://forms.example.test', 'content-type': 'application/json' },
               body: JSON.stringify({ decision: 'approved', csrf }) }))

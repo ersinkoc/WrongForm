@@ -5,7 +5,7 @@ import { page } from 'vitest/browser'
 import { ActionPage } from './action-page.js'
 
 test('opening a preselected email approval never submits and a required comment gates the explicit decision', async () => {
-  const token = 'A'.repeat(43)
+  const token = 'A'.repeat(43) + '.' + 'C'.repeat(43)
   const proof = 'B'.repeat(43)
   const posts = vi.fn()
   vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (url, init) => {
@@ -33,5 +33,29 @@ test('opening a preselected email approval never submits and a required comment 
     await submit.click()
     await expect.element(page.getByRole('status')).toHaveTextContent('Karar kaydedildi.')
     expect(posts).toHaveBeenCalledExactlyOnceWith({ decision: 'rejected', comment: 'Bütçeyi güncelleyin.', csrf: proof })
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})
+
+test('a legacy approval offers explicit recovery without loading the response summary', async () => {
+  const locator = 'A'.repeat(43)
+  const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
+    expect(url).toBe('/api/public/v1/actions/' + locator + '/refresh')
+    expect(init?.method).toBe('POST')
+    expect(init?.credentials).toBe('omit')
+    expect(init?.body).toBe('{}')
+    return new Response(null, { status: 204 })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    flushSync(() => root.render(<ActionPage token={locator} language="en" preselected="approved" />))
+    const recovery = page.getByRole('button', { name: 'Email a new link' })
+    await expect.element(recovery).toBeVisible()
+    expect(fetch).not.toHaveBeenCalled()
+    await recovery.click()
+    await expect.element(page.getByRole('status')).toHaveTextContent('If this request is still open, a new link will be sent to the original recipient.')
+    expect(fetch).toHaveBeenCalledOnce()
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })

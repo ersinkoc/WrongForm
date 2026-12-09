@@ -1,6 +1,6 @@
 import { createHash, createHmac, hkdfSync } from 'node:crypto'
 import { v } from '@oxog/vld'
-import { createOpaqueToken, createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, EventProcessor, newId, Outbox, runCoreMigrations } from '@wrongform/kernel'
+import { createOpaqueToken, createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, eventEnvelopeSchema, EventProcessor, newId, Outbox, runCoreMigrations } from '@wrongform/kernel'
 import type { DatabasePool, TenantContentRouter } from '@wrongform/kernel'
 import { createFormEmailRenderer, createHttpApp, createWorkflowActionRoutes, enqueueWorkflowInput, registerWorkflowActionDelivery } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
@@ -105,30 +105,60 @@ async function exerciseAction(pool: DatabasePool, source: DatabasePool) {
     const origin = 'https://forms.example.test'
     const url = (token: string) => origin + '/api/public/v1/actions/' + token
     const get = (token: string) => app.fetch(new Request(url(token)))
-    const submit = (body: object, source = origin) => app.fetch(new Request(url(active.token), {
-      method: 'POST', headers: { origin: source, 'content-type': 'application/json' }, body: JSON.stringify(body),
+    const refresh = (locator: string) => app.fetch(new Request(url(locator) + '/refresh', {
+      method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: '{}',
     }))
     expect((await get(expired.token)).status).toBe(404)
     expect((await get(cancelled.token)).status).toBe(404)
     expect((await get(createOpaqueToken())).status).toBe(404)
-    if (assigned) {
-      expect((await get(active.token)).status).toBe(404)
-      await source.query("INSERT INTO core.installation_settings (public_url) VALUES ('https://forms.example.test')")
-      const send = vi.fn<Parameters<typeof registerWorkflowActionDelivery>[0]['send']>().mockResolvedValue(undefined)
-      const outbox = new Outbox(database, kernel.events.catalog)
-      const event = await outbox.transaction({ tenantId, actor: { kind: 'system' }, now: new Date(), requestId: 'external-approval' },
-        tx => tx.emit('core.workflow.action_email_requested', {}, { subject: { type: 'workflow_task', id: active.taskId } }))
-      const consumer = registerWorkflowActionDelivery({ consumers: kernel.events.consumers, masterKey, send,
-        publicUrl: 'https://fallback.example.test', render: await createFormEmailRenderer() })
-      const processor = new EventProcessor(outbox, kernel.events.consumers, undefined, primary)
-      expect(await processor.consume(consumer.id, event)).toBe('consumed')
-      expect(await processor.consume(consumer.id, event)).toBe('duplicate')
-      expect(send).toHaveBeenCalledTimes(1)
-      const message = send.mock.calls[0]?.[1]
+    expect((await get(active.token)).status).toBe(404)
+    await source.query("INSERT INTO core.installation_settings (public_url) VALUES ('https://forms.example.test')")
+    const send = vi.fn<Parameters<typeof registerWorkflowActionDelivery>[0]['send']>().mockResolvedValue(undefined)
+    const outbox = new Outbox(database, kernel.events.catalog)
+    const event = await outbox.transaction({ tenantId, actor: { kind: 'system' }, now: new Date(), requestId: 'external-approval' },
+      tx => tx.emit('core.workflow.action_email_requested', {}, { subject: { type: 'workflow_task', id: active.taskId } }))
+    const consumer = registerWorkflowActionDelivery({ consumers: kernel.events.consumers, masterKey, send,
+      publicUrl: 'https://fallback.example.test', render: await createFormEmailRenderer() })
+    const processor = new EventProcessor(outbox, kernel.events.consumers, undefined, assigned ? primary : undefined)
+    const emailedToken = (index: number) => {
+      const message = send.mock.calls[index]?.[1]
       expect(message).toMatchObject({ to: 'external@example.test', template: 'workflow-approval', data: {} })
-      expect(message?.content?.text).toContain(origin + '/a/' + active.token)
+      expect(message?.content?.text).toContain(origin + '/a/' + active.token + '.')
+      return message?.content?.text.match(/\/a\/([A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})\?/u)?.[1]
+        ?? expect.unreachable('Expected the emailed approval authorization')
     }
-    const loaded = await get(active.token)
+    expect(await processor.consume(consumer.id, event)).toBe('consumed')
+    expect(await processor.consume(consumer.id, event)).toBe('duplicate')
+    expect(send).toHaveBeenCalledTimes(1)
+    const oldToken = emailedToken(0)
+    expect((await get(oldToken)).status).toBe(200)
+    expect(await pool.query(`SELECT action_authorization_expires_at > clock_timestamp() AS "active",
+        action_authorization_expires_at <= clock_timestamp() + interval '10 minutes' AS "bounded"
+      FROM core.workflow_tasks WHERE tenant_id = $1 AND id = $2`, [tenantId, active.taskId]))
+      .toEqual([{ active: true, bounded: true }])
+    expect((await get(active.token)).status).toBe(404)
+    const deadline = await pool.query('SELECT action_token_expires_at FROM core.workflow_tasks WHERE tenant_id = $1 AND id = $2', [tenantId, active.taskId])
+    await pool.query(`UPDATE core.workflow_tasks SET action_authorization_expires_at = clock_timestamp() - interval '1 second'
+      WHERE tenant_id = $1 AND id = $2`, [tenantId, active.taskId])
+    expect((await get(oldToken)).status).toBe(404)
+    for (const locator of [expired.token, cancelled.token, createOpaqueToken(), active.token]) {
+      const recovery = await refresh(locator)
+      expect(recovery.status).toBe(204)
+      expect(await recovery.text()).toBe('')
+    }
+    const requested = await pool.query(`SELECT payload FROM core.outbox WHERE tenant_id = $1
+      AND type = 'core.workflow.action_email_requested' AND id <> $2`, [tenantId, event.id])
+    expect(requested).toHaveLength(1)
+    expect(await processor.consume(consumer.id, eventEnvelopeSchema.parse(requested[0]?.payload))).toBe('consumed')
+    expect(send).toHaveBeenCalledTimes(2)
+    const approvalToken = emailedToken(1)
+    expect(approvalToken).not.toBe(oldToken)
+    expect((await get(oldToken)).status).toBe(404)
+    expect(await pool.query('SELECT action_token_expires_at FROM core.workflow_tasks WHERE tenant_id = $1 AND id = $2', [tenantId, active.taskId])).toEqual(deadline)
+    const submit = (body: object, source = origin, token = approvalToken) => app.fetch(new Request(url(token), {
+      method: 'POST', headers: { origin: source, 'content-type': 'application/json' }, body: JSON.stringify(body),
+    }))
+    const loaded = await get(approvalToken)
     expect(loaded.status).toBe(200)
     expect(loaded.headers.get('cache-control')).toBe('no-store')
     expect(loaded.headers.get('referrer-policy')).toBe('no-referrer')
@@ -140,10 +170,11 @@ async function exerciseAction(pool: DatabasePool, source: DatabasePool) {
     const link = v.object({ csrf: v.string() }).parse(JSON.parse(content))
     expect(JSON.parse(content)).toMatchObject({ title: { en: 'Review this request' }, number: 1,
       decisions: ['approved', 'rejected'], requireComment: 'onReject', summary: [{ label: { en: 'Amount' }, value: 125 }] })
-    expect((await get(active.token)).status).toBe(200)
+    expect((await get(approvalToken)).status).toBe(200)
     expect(invoke).not.toHaveBeenCalled()
     expect(await pool.query('SELECT status, decision FROM core.workflow_tasks WHERE tenant_id = $1 AND id = $2', [tenantId, active.taskId]))
       .toEqual([{ status: 'open', decision: null }])
+    expect((await submit({ ...link, decision: 'approved' }, origin, active.token)).status).toBe(404)
     expect((await submit({ ...link, decision: 'approved' }, 'https://outside.example.test')).status).toBe(403)
     expect((await submit({ csrf: createOpaqueToken(), decision: 'approved' })).status).toBe(403)
     expect((await submit({ ...link, decision: 'rejected' })).status).toBe(422)
@@ -152,16 +183,18 @@ async function exerciseAction(pool: DatabasePool, source: DatabasePool) {
       expect(await source.query('SELECT route_digest FROM core.workflow_action_locations WHERE tenant_id = $1', [tenantId])).toEqual([{ route_digest: route }])
       expect(await pool.query('SELECT route_digest FROM core.workflow_action_locations WHERE tenant_id = $1', [tenantId])).toEqual([])
       await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenantId, workspace])
-      expect((await get(active.token)).status).toBe(404)
+      expect((await get(approvalToken)).status).toBe(404)
       expect((await submit({ ...link, decision: 'approved' })).status).toBe(404)
       await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenantId, workspace])
     }
     const writes = await Promise.all([submit({ ...link, decision: 'approved' }), submit({ ...link, decision: 'approved' })])
     expect(writes.map(result => result.status).sort()).toEqual([204, 404])
     expect(invoke).toHaveBeenCalledOnce()
-    expect((await get(active.token)).status).toBe(404)
-    expect(await pool.query('SELECT status, decision FROM core.workflow_tasks WHERE tenant_id = $1 AND id = $2', [tenantId, active.taskId]))
-      .toEqual([{ status: 'completed', decision: 'approved' }])
+    expect((await get(approvalToken)).status).toBe(404)
+    expect(await pool.query(`SELECT status, decision, action_authorization_digest, action_authorization_expires_at, action_authorization_nonce
+      FROM core.workflow_tasks WHERE tenant_id = $1 AND id = $2`, [tenantId, active.taskId]))
+      .toEqual([{ status: 'completed', decision: 'approved', action_authorization_digest: null,
+        action_authorization_expires_at: null, action_authorization_nonce: null }])
     expect(await pool.query("SELECT input_key FROM core.workflow_run_inputs WHERE tenant_id = $1 AND run_id = $2", [tenantId, active.runId]))
       .toEqual([{ input_key: 'task:tok_1' }])
     if (assigned) {

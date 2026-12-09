@@ -99,12 +99,21 @@ export const workflowTasks = core.table('workflow_tasks', {
   completedAt: timestamptz('completed_at'),
   createdAt: timestamptz('created_at').notNull().default(sql`statement_timestamp()`),
   actionTokenExpiresAt: timestamptz('action_token_expires_at'),
+  actionAuthorizationNonce: text('action_authorization_nonce'),
+  actionAuthorizationDigest: text('action_authorization_digest'),
+  actionAuthorizationExpiresAt: timestamptz('action_authorization_expires_at'),
 }, table => [
   unique('workflow_tasks_tenant_id_id_key').on(table.tenantId, table.id),
   check('workflow_tasks_action_link_scope_check', sql`${table.actionTokenExpiresAt} IS NULL OR (
     ${table.actionTokenHash} IS NOT NULL AND ${table.actionTokenHash} ~ '^[0-9a-f]{64}$'
     AND ${table.kind} = 'approval' AND ${table.assigneeType} = 'email'
   )`),
+  check('workflow_action_authorization_check', sql`
+    (${table.actionAuthorizationNonce} IS NULL AND ${table.actionAuthorizationDigest} IS NULL AND ${table.actionAuthorizationExpiresAt} IS NULL)
+    OR (${table.kind} = 'approval' AND ${table.assigneeType} = 'email' AND ${table.actionTokenExpiresAt} IS NOT NULL
+      AND ${table.actionAuthorizationNonce} IS NOT NULL AND ${table.actionAuthorizationNonce} ~ '^[A-Za-z0-9_-]{43}$'
+      AND ${table.actionAuthorizationDigest} IS NOT NULL AND ${table.actionAuthorizationDigest} ~ '^[0-9a-f]{64}$'
+      AND ${table.actionAuthorizationExpiresAt} IS NOT NULL AND ${table.actionAuthorizationExpiresAt} <= ${table.actionTokenExpiresAt})`),
   check('workflow_tasks_kind_check', sql`${table.kind} IN ('approval', 'review', 'task')`),
   check('workflow_tasks_assignee_type_check', sql`${table.assigneeType} IN ('user', 'role', 'email')`),
   check('workflow_tasks_status_check', sql`${table.status} IN ('open', 'completed', 'cancelled', 'expired', 'escalated')`),
