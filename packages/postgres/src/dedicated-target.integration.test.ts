@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { createSubmissionAssigneesRoute, createSubmissionNoteMentionsRoute } from '@wrongform/server'
 import { createFormMediaRoutes } from '@wrongform/server'
 import { createTenantScriptRoutes } from '@wrongform/server'
 import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute } from '@wrongform/server'
@@ -498,6 +499,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }),
         ...(domainTenant && { customDomains: async (request: Request) => ({ request, customDomain: { origin: fileOrigin, tenantId: domainTenant } }) }) },
       routes: [createWorkflowTrackingRoute(primary, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
+        createSubmissionAssigneesRoute(kernel, contentReader), createSubmissionNoteMentionsRoute(kernel, contentReader),
         ...createFormMediaRoutes({ kernel, storage, masterKey: fileMaster, publicUrl: fileOrigin, content: contentReader }),
         ...createTenantScriptRoutes(kernel, contentReader),
         createSubmissionEditContextRoute(submissionKernel, responseProtection, contentReader),
@@ -910,6 +912,28 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     const editEvents = await target.query("SELECT type FROM core.outbox WHERE tenant_id = $1 AND payload #>> '{subject,id}' = $2 ORDER BY type", [tenant, receipt.submissionId])
     expect(editEvents).toEqual(['assigned', 'created', 'status_changed', 'tagged', 'updated'].map(type => ({ type: 'submission.' + type })))
     expect(await reads(target)).toEqual([])
+
+    const teammate = newId('usr')
+    await source.query("INSERT INTO core.users (id,name,email) VALUES ($1,'Routing Teammate','inbox-teammate@example.test')", [teammate])
+    await source.query("INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES ($1,$2,$3,$4,'active')",
+      [newId('mem'), tenant, teammate, role])
+    await source.query("UPDATE core.roles SET permissions = array_append(permissions, 'submissions:comment') WHERE tenant_id = $1 AND id = $2", [tenant, role])
+    const assignees = builderForm + '/submissions/assignees?q=Routing%20Teammate'
+    const assignedMembers = await get(assignees)
+    expect(assignedMembers.status).toBe(200)
+    expect(await assignedMembers.json()).toMatchObject({ items: [{ id: teammate, name: 'Routing Teammate' }] })
+    const mentions = detailPath + '/notes/mentions'
+    await source.query('UPDATE core.submissions SET deleted_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, receipt.submissionId])
+    const mentionMembers = await get(mentions)
+    expect(mentionMembers.status).toBe(200)
+    expect(await mentionMembers.json()).toEqual({ items: [{ id: teammate, name: 'Routing Teammate' }] })
+    await source.query('UPDATE core.submissions SET deleted_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, receipt.submissionId])
+    expect((await get(mentions, sharedCookie)).status).toBe(404)
+    expect((await get(mentions, cookie, application(missingTarget))).status).toBe(503)
+    await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+    expect((await get(assignees)).status).toBe(404)
+    expect((await get(mentions)).status).toBe(404)
+    await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
 
     const [optionVersion, dataset, choice, providerField] = [newId('fv'), newId('ds'), newId('nd'), newId('nd')]
     const optionsSchema = {

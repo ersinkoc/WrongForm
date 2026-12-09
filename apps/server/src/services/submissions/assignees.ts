@@ -1,11 +1,11 @@
 import { v } from '@oxog/vld'
 import { submissionAssigneeIdSchema, submissionAssigneeSchema, submissionAssigneesPageSchema } from '@wrongform/builder-core/query'
-import type { Permission, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { Permission, SqlExecutor, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { canonicalJsonHash } from '../canonical-json.js'
-import { withFormScope } from '../forms/form-access.js'
+import { withFormReadScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { setSubmissionQueryTimeout } from './query-compiler.js'
@@ -53,8 +53,9 @@ export async function eligibleSubmissionMembers(tx: SqlExecutor, tenantId: strin
   return rows.map(row => submissionAssigneeSchema.parse(row))
 }
 
-export function createSubmissionAssigneesRoute(kernel: Pick<WrongformKernel, 'events' | 'requests'>): HttpRoute {
-  const withScope = withFormScope(kernel)
+export function createSubmissionAssigneesRoute(kernel: Pick<WrongformKernel, 'events' | 'requests'>,
+  content?: Pick<TenantContentReader, 'read'>): HttpRoute {
+  const withScope = withFormReadScope(kernel, content)
   return {
     path: '/api/v1/forms/{id}/submissions/assignees', method: 'get', operationId: 'listSubmissionAssignees',
     summary: 'List members who can be assigned a response', authentication: 'required',
@@ -69,10 +70,10 @@ export function createSubmissionAssigneesRoute(kernel: Pick<WrongformKernel, 'ev
       const search = memberSearchSchema.parse(new URL(request.url).searchParams.get('q') ?? '')
       const key = `assignees/${id}/${canonicalJsonHash([search]).slice(0, 16)}`
       const { limit, after } = pagination(request, key, submissionAssigneeIdSchema)
-      const rows = await withScope(async (tx, scope) => {
+      const rows = await withScope(async (tx, scope, authority) => {
         await setSubmissionQueryTimeout(tx)
-        const form = await loadForm(tx, scope, id, 'submissions:edit')
-        return eligibleSubmissionMembers(tx, scope.tenantId, form.workspaceId, { limit: limit + 1, after, search, permissions: ['submissions:read'] })
+        const form = await loadForm(tx, scope, id, 'submissions:edit', false, authority)
+        return eligibleSubmissionMembers(authority, scope.tenantId, form.workspaceId, { limit: limit + 1, after, search, permissions: ['submissions:read'] })
       })
       return jsonResponse(submissionAssigneesPageSchema.parse(page(key, rows, limit)), 200, { 'Cache-Control': 'no-store' })
     },

@@ -1,11 +1,11 @@
 import { createSubmissionNoteSchema, submissionAssigneesPageSchema, submissionNoteReceiptSchema } from '@wrongform/builder-core/query'
 import { newId, WfError } from '@wrongform/kernel'
-import type { WrongformKernel } from '@wrongform/kernel'
+import type { TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { canonicalJsonHash } from '../canonical-json.js'
-import { allowedFormWorkspaces, requireFormPermission, withFormScope } from '../forms/form-access.js'
+import { allowedFormWorkspaces, requireFormPermission, requireFormWorkspace, withFormReadScope, withFormScope } from '../forms/form-access.js'
 import { writeInAppNotification } from '../notifications/workflow.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { eligibleSubmissionMembers, memberSearchSchema } from './assignees.js'
@@ -64,8 +64,9 @@ export function createSubmissionNoteRoute(kernel: Pick<WrongformKernel, 'events'
 
 const invalidMentions = () => new WfError('validation.note_mentions', 'Choose active teammates who can read this response')
 
-export function createSubmissionNoteMentionsRoute(kernel: Pick<WrongformKernel, 'events' | 'requests'>): HttpRoute {
-  const withScope = withFormScope(kernel)
+export function createSubmissionNoteMentionsRoute(kernel: Pick<WrongformKernel, 'events' | 'requests'>,
+  content?: Pick<TenantContentReader, 'read'>): HttpRoute {
+  const withScope = withFormReadScope(kernel, content)
   const response = submissionAssigneesPageSchema.pick({ items: true })
   return {
     path: '/api/v1/submissions/{id}/notes/mentions', method: 'get', operationId: 'findSubmissionNoteMentionMembers',
@@ -76,7 +77,7 @@ export function createSubmissionNoteMentionsRoute(kernel: Pick<WrongformKernel, 
     async handler({ request, params }) {
       const submissionId = submissionIdSchema.parse(params.id)
       const search = memberSearchSchema.parse(new URL(request.url).searchParams.get('q') ?? '')
-      const items = await withScope(async (tx, scope) => {
+      const items = await withScope(async (tx, scope, authority) => {
         if (scope.actor.kind !== 'user') throw new WfError('auth.forbidden', 'A member session is required')
         await setSubmissionQueryTimeout(tx)
         const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
@@ -88,8 +89,9 @@ export function createSubmissionNoteMentionsRoute(kernel: Pick<WrongformKernel, 
             AND ($3::text[] IS NULL OR w.id = ANY($3))
         `, [scope.tenantId, submissionId, workspaces])
         if (!row || typeof row.workspaceId !== 'string') throw new WfError('submissions.not_found', 'The response was not found')
-        requireFormPermission(scope, 'submissions:comment', row.workspaceId)
-        const members = await eligibleSubmissionMembers(tx, scope.tenantId, row.workspaceId, {
+        if (tx === authority) requireFormPermission(scope, 'submissions:comment', row.workspaceId)
+        else await requireFormWorkspace(authority, scope, 'submissions:comment', row.workspaceId)
+        const members = await eligibleSubmissionMembers(authority, scope.tenantId, row.workspaceId, {
           search, limit: 21, permissions: ['submissions:read'],
         })
         return members.filter(member => member.id !== scope.actor.id).slice(0, 20)

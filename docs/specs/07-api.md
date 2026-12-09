@@ -633,6 +633,8 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 
 Yanıt düzenleyicisi atanmış özgün yayımı, yanıt değerlerini ve sabit veri seçeneklerini kullanır. Durum, atama, etiket, değer ve zaman çizelgesi aynı hedef işleminde yazılır. Atanacak üyeler, etkin eklentiler, şifreleme ve hassas okuma denetimi birincilden çözülür. Bkz. [ADR 1017](../adr/1017-route-managed-response-edits.md).
 
+Atama ve notta söz etme seçimleri atanmış form veya yanıtın çalışma alanını bulur. Birincil, etkin çalışma alanı ile okuyabilen üye adlarını doğrular. Bkz. [ADR 1022](../adr/1022-route-inbox-member-pickers.md).
+
 | Metot ve yol | İzin |
 | --- | --- |
 | `GET /api/v1/forms/:id/submissions` | `submissions:read` — `?filter&sort&cursor&view` |
