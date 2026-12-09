@@ -40,26 +40,38 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages tenant OIDC se
       expect(await providerOptions.json()).toMatchObject({ publicOrigin: 'https://forms.example.test', roles: [{ key: 'editor' }, { key: 'viewer' }] })
       expect((await create({ ...input, issuer: 'http://identity.example.test' })).status).toBe(422)
       expect((await create({ ...input, claimMapping: { ...input.claimMapping, defaultRoleKey: 'outside-tenant' } })).status).toBe(422)
+      expect((await create({ ...input, enabled: true })).status).toBe(422)
       const created = await create(input)
       expect(created.status, await created.clone().text()).toBe(201)
       const etag = created.headers.get('etag') ?? expect.unreachable('Expected a new provider ETag')
       const body: unknown = await created.json()
-      expect(body).toMatchObject({ name: input.name, issuer: input.issuer + '/', clientId: input.clientId, enabled: false })
-      expect(JSON.stringify(body)).not.toContain(fixtureSecret)
       const [row] = await pool.query('SELECT id FROM core.oidc_providers WHERE tenant_id = $1', [tenantId])
       const providerId = typeof row?.id === 'string' ? row.id : expect.unreachable('Expected a persisted provider')
+      const representation = {
+        id: providerId, name: input.name, issuer: input.issuer + '/', clientId: input.clientId, enabled: false,
+        scopes: input.scopes, trustedOrigins: input.trustedOrigins, claimMapping: input.claimMapping,
+        createdAt: expect.any(String), updatedAt: expect.any(String),
+      }
+      expect(body).toEqual(representation)
       const address = { tenantId, owner: 'auth-oidc', name: providerId }
       await expect(secrets.get(address)).resolves.toBe(fixtureSecret)
       expect((await create(input)).status).toBe(409)
-      expect(await (await listing()).json()).toMatchObject({ items: [{ id: providerId }], nextCursor: null })
+      expect(await (await listing()).json()).toEqual({ items: [body], nextCursor: null })
+      const read = () => app.fetch(new Request(url + '/' + providerId, { headers: { cookie } }))
+      expect(await (await read()).json()).toEqual(body)
       const patch = (tag: string, values: object) => app.fetch(new Request(url + '/' + providerId, {
         method: 'PATCH', headers: { cookie, 'x-wf-csrf': csrfToken, 'content-type': 'application/json', 'if-match': tag }, body: JSON.stringify(values),
       }))
+      expect((await patch(etag, { name: input.name, id: newId('oid') })).status).toBe(422)
       expect((await patch(etag, { name: input.name })).headers.get('etag')).toBe(etag)
       const rotated = await patch(etag, { clientSecret: 'rotated fixture value', enabled: true })
       expect(rotated.status).toBe(200)
       const nextTag = rotated.headers.get('etag') ?? expect.unreachable('Expected a replacement provider ETag')
       expect(nextTag).not.toBe(etag)
+      const updated: unknown = await rotated.json()
+      expect(updated).toEqual({ ...representation, enabled: true })
+      expect(await (await read()).json()).toEqual(updated)
+      expect(await (await listing()).json()).toEqual({ items: [updated], nextCursor: null })
       await expect(secrets.get(address)).resolves.toBe('rotated fixture value')
       expect((await patch(etag, { enabled: false })).status).toBe(409)
       await pool.query('UPDATE core.roles SET archived_at = statement_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, viewer])

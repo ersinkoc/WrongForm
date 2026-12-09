@@ -25,22 +25,26 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages directory cred
       })
       const url = origin + '/api/v1/tenant/scim-credentials'
       const listing = (session = cookie) => app.fetch(new Request(url, { headers: { cookie: session } }))
-      const create = (name = 'Corporate directory', csrf = csrfToken) => app.fetch(new Request(url, {
+      const create = (name = 'Corporate directory', csrf = csrfToken, extra?: { createdBy: string }) => app.fetch(new Request(url, {
         method: 'POST', headers: { cookie, 'x-wf-csrf': csrf, 'content-type': 'application/json', 'idempotency-key': 'directory-credential-1' },
-        body: JSON.stringify({ name }),
+        body: JSON.stringify({ name, ...extra }),
       }))
       expect((await listing()).status).toBe(403)
       expect((await create()).status).toBe(403)
       await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'tenant:manage') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
       expect((await create('Corporate directory', 'invalid')).status).toBe(403)
+      expect((await create('Corporate directory', csrfToken, { createdBy: newId('usr') })).status).toBe(422)
       const created = await create()
       expect(created.status, await created.clone().text()).toBe(201)
       expect(created.headers.get('cache-control')).toBe('no-store')
       const { credential, token } = v.strictObject({
         credential: v.object({ id: v.string() }).passthrough(), token: v.string(),
       }).parse(await created.json())
-      expect(credential).toMatchObject({ name: 'Corporate directory', createdBy: userId, lastUsedAt: null, revokedAt: null })
       expect(token).toMatch(/^wf_scim_/u)
+      expect(credential).toEqual({
+        id: credential.id, name: 'Corporate directory', prefix: expect.any(String), createdBy: userId,
+        createdAt: expect.any(String), expiresAt: null, lastUsedAt: null, revokedAt: null,
+      })
       expect(await (await create()).json()).toEqual({ credential, token })
       expect((await create('Conflicting request')).status).toBe(409)
       const page = await (await listing()).json()

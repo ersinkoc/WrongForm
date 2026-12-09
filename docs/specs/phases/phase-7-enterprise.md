@@ -3498,6 +3498,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Geçersiz UTF-8 çekirdek ve şemalı eklenti JSON uçlarında 400 döndürür. Parçalara bölünmüş geçerli UTF-8 değerleri korunur. Başlangıç BOM'u ve bayt sınırları mevcut kuralları izler.
 - Doğrulama: Her iki HTTP rotası geçersiz diziyi reddetti. 28 HTTP testi, 10 PostgreSQL testi ve genel doğrulamanın kapsam koşusundaki 2.982 test geçti.
 
+### P7-T16bx — Kimlik bilgisi yönetiminde HTTP alanlarını doğrula
+- [x] Durum
+- Bağımlılık: P7-T16b, P7-T16bw
+- Referans: §2.9, `07 §4.1–4.2`, ADR 0092, ADR 0818 ve ADR 0853
+- Dosyalar: API anahtarı, SCIM anahtarı ve OIDC sağlayıcı PostgreSQL bütünleşme testleri, ASVS kanıtı
+- Kabul kriterleri: Anahtar çıkarımı ve listeleme yalnız sözleşmedeki alanları döndürür. OIDC oluşturma, güncelleme, ayrıntı ve liste yanıtlarında istemci sırrı ve dahili alanlar bulunmaz. İstemcinin gönderdiği salt okunur alanlar mevcut 422 davranışıyla reddedilir.
+- Doğrulama: Üç PostgreSQL bütünleşme testi ve genel doğrulamanın kapsam koşusundaki 2.982 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

@@ -73,6 +73,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('issues tenant keys, pr
       const payload = { name: 'Integration', scopes: ['apikeys:manage', 'forms:read', 'forms:edit', 'roles:manage'] }
       expect((await request(keysPath, { method: 'POST', body: payload, session: limitedSession })).status).toBe(403)
       expect((await request(keysPath, { method: 'POST', body: { ...payload, expiresAt: '2000-01-01T00:00:00Z' }, session: primary })).status).toBe(422)
+      expect((await request(keysPath, { method: 'POST', body: { ...payload, createdBy: limited }, session: primary })).status).toBe(422)
       const issue = () => request(keysPath, { method: 'POST', body: payload, session: primary, replayKey: 'create-fixture-key' })
       const created = await Promise.all([issue(), issue()])
       expect(created.map(response => response.status)).toEqual([201, 201])
@@ -85,6 +86,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('issues tenant keys, pr
       const { token, key: { id } } = result
       const keyId = id
       expect(token).toMatch(/^wf_live_[A-Za-z0-9_-]{43}\.tnt_/u)
+      expect(result).toEqual({
+        key: {
+          id: keyId, name: payload.name, prefix: token.slice(0, 12), scopes: [...payload.scopes].sort(), createdBy: owner,
+          createdAt: expect.any(String), expiresAt: null, lastUsedAt: null, revokedAt: null,
+        },
+        token,
+      })
       expect(await pool.query('SELECT token_hash, prefix FROM core.api_keys WHERE tenant_id = $1 AND id = $2', [first, keyId]))
         .toEqual([{ token_hash: createHash('sha256').update(token).digest('hex'), prefix: token.slice(0, 12) }])
       const stored = await pool.query(`SELECT response FROM core.tenant_creation_requests WHERE tenant_id = $1 AND operation = 'apikey.create'`, [first])
