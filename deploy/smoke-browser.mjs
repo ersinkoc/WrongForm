@@ -20,6 +20,20 @@ function verificationCode(secret, counter) {
   return totpCode(seed, counter)
 }
 
+async function readSignInCookies(context) {
+  const cookies = await context.cookies(origin)
+  const session = cookies.find(cookie => cookie.name === 'wf_session')
+  const csrf = cookies.find(cookie => cookie.name === 'wf_csrf')
+  if (!session?.value || !csrf?.value) throw new Error('Missing sign-in cookies')
+  for (const cookie of [session, csrf]) {
+    const { domain, path, secure, sameSite, httpOnly } = cookie
+    expect({ domain, path, secure, sameSite, httpOnly }).toEqual({
+      domain: new URL(origin).hostname, path: '/', secure: true, sameSite: 'Lax', httpOnly: cookie === session,
+    })
+  }
+  return { session: session.value, csrf: csrf.value }
+}
+
 const browser = await chromium.launch()
 let step = 'open the administration page'
 try {
@@ -110,6 +124,8 @@ try {
   step = 'open the authenticator challenge'
   await page.getByRole('heading', { name: 'Verify your identity', exact: true }).waitFor()
   await expect(page).toHaveTitle('Verify your identity | WrongForm')
+  step = 'read the pending sign-in cookie policy'
+  const pendingCookies = await readSignInCookies(page.context())
 
   step = 'verify the authenticator'
   const currentCounter = () => Math.floor(Date.now() / 30_000)
@@ -150,6 +166,9 @@ try {
   }
   await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
   await expect(page).toHaveTitle('Platform tenants | WrongForm')
+  step = 'verify session rotation after the authenticator'
+  const verifiedCookies = await readSignInCookies(page.context())
+  expect(verifiedCookies.session !== pendingCookies.session && verifiedCookies.csrf !== pendingCookies.csrf).toBe(true)
   if (!saved) writeFileSync(totpFile + '.first-login', String(Math.floor(Date.now() / 1000)), { flag: 'wx', mode: 0o600 })
   step = 'read the platform audit integrity card'
   await page.goto(new URL('/admin/platform/jobs', origin).href)

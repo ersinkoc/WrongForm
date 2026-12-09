@@ -4,16 +4,21 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 
 | Requirement | Evidence | Scope |
 | --- | --- | --- |
+| v5.0.0-3.3.1 | [Packaged sign-in cookie checks](../../deploy/smoke-browser.mjs) | The browser reports Secure, host-scoped session and CSRF cookies before and after authenticator verification. |
+| v5.0.0-3.3.2 | [Packaged sign-in cookie checks](../../deploy/smoke-browser.mjs) | Both sign-in cookies use SameSite=Lax. |
+| v5.0.0-3.3.4 | [Packaged sign-in cookie checks](../../deploy/smoke-browser.mjs) | The session cookie uses HttpOnly. The CSRF cookie is available to the first-party client. |
 | v5.0.0-3.4.1 | [HTTPS response policy test](../../apps/server/src/http/security.test.ts) | The server emits HSTS when the configured public URL uses HTTPS. Check the header at the public hostname after configuring the [production proxy](../operations/self-hosting.md). |
 | v5.0.0-3.4.3 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts) | Sign-in, a published form with the default policy, and an anonymous account API response use distinct CSP nonces. The served HTML matches the policy nonce. |
 | v5.0.0-3.4.4 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts) | Each response uses `X-Content-Type-Options: nosniff`. |
 | v5.0.0-3.4.5 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts) | Each response uses `Referrer-Policy: no-referrer`. |
 | v5.0.0-3.4.6 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts), [published form embed policy](../specs/07-api.md) | The sampled routes deny framing. Embedded forms have an explicit published policy. |
+| v5.0.0-7.2.4 | [Packaged second-factor sign-in](../../deploy/smoke-browser.mjs) | Completing authenticator verification changes the session and CSRF values in the browser, including on sign-in after the installation restarts. |
+| v5.0.0-7.4.1 | [Packaged sign-out check](../../deploy/smoke-browser.mjs), [session storage tests](../../packages/postgres/src/identity-sessions.integration.test.ts) | Signing out of the platform makes the previous session unusable. PostgreSQL tests cover expiry. |
 | v5.0.0-8.2.2 | [Packaged response and attachment checks](../../apps/admin/test/e2e/company-delivery.e2e.ts) | The authorized session receives its response, attachment grant and PDF bytes. The session scoped to the other organization receives 404 for the same response and attachment grant. |
 | v5.0.0-8.4.1 | [Packaged organization scope check](../../apps/admin/test/e2e/company-delivery.e2e.ts) | An account with membership in both organizations can read the form and response in its selected organization. Each resource returns 404 under the session scoped to the other organization. The test covers shared and assigned database placements. |
 | v5.0.0-14.3.2 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts), [admin shell tests](../../apps/server/src/http/admin-spa.test.ts) | Sign-in and the ordinary published form use `Cache-Control: no-store`. The admin shell tests cover authenticated HTML. |
-
 | v5.0.0-15.1.2 | [Runtime inventory](../operations/self-hosting.md), [source CI](../../.github/workflows/ci.yml) | CI publishes a CycloneDX inventory for the npm production dependencies of the deployment, administration frontend, form runtime, and PDF renderer. |
+
 Run the packaged checks from the workspace with the deployment image and Playwright installed.
 
 ```sh
@@ -22,3 +27,5 @@ WRONGFORM_IMAGE=wrongform:ci-deployment node apps/admin/test/e2e/company-deliver
 ```
 
 [CI](../../.github/workflows/ci.yml) runs the command with the image built by the deployment smoke test.
+
+The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/smoke.sh --browser-smtp`. The SMTP smoke test also verifies session revocation after sign-out.

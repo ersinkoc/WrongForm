@@ -2897,6 +2897,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: İki kuruluşta da üye olan hesap, ilgili oturumla kuruluşa ait formu ve yanıtı okuyabilir. Aynı uç noktalar diğer seçili kuruluştan her iki yönde de 404 döndürür.
 - Paketlenmiş kurulumda dört yetkili okuma başarılı oldu ve karşı kuruluşun dört okuması 404 döndü.
 
+### P7-T16d — Paketlenmiş girişte ikinci faktör ve oturum yenileme
+- [x] Durum
+- Bağımlılık: P7-T16b
+- Referans: §2.9, 07 §2, 07 §4.1 ve ADR 1109
+- Dosyalar: `deploy/smoke-browser.mjs`, ASVS kanıtı
+- Kabul kriterleri: Kurulum ve yeniden başlatma provalarında tarayıcı, ikinci faktörden önce ve sonra origin kapsamındaki oturum ve CSRF cookie kurallarını doğrular. İkinci faktör tamamlandığında iki değer yenilenir. SMTP'li çıkış provası önceki oturumun geçersiz kaldığını doğrular.
+- SMTP'li ve SMTP'siz paketlenmiş kurulum, yeniden başlatma ve giriş provaları geçti.
+
 ### P7-T16e — Paketlenmiş yanıt eklerini seçili kuruluşta doğrula
 - [x] Durum
 - Bağımlılık: P7-T16c
