@@ -643,7 +643,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createDocumentTemplateRoutes(kernel, storage), createPublishedTemplatePreviewRoute(kernel, storage), createDocumentPdfElementsRoute(kernel),
           ...createDocumentRenderRoutes({ kernel, storageAvailable: storage !== undefined }),
           ...createDocumentBatchRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
-          ...createDocumentVerifyRoutes(database, storage && { storage, masterKey, requests: kernel.requests }),
+          ...createDocumentVerifyRoutes(database, storage && { storage, masterKey, requests: kernel.requests }, options.tenantContent),
           ...createExportScheduleRoutes({ kernel, clock: queue, storageAvailable: storage !== undefined }),
           ...createTenantRetentionPolicyRoutes(kernel, responseRetentionMaxDays),
           ...createTenantSettingsRoutes({ kernel }), ...createTenantNetworkSettingsRoutes(kernel, sessionTtlHours), ...createTenantApiKeyPolicyRoutes(kernel, sessionTtlHours), ...createTenantSessionSettingsRoutes(kernel, sessionTtlHours),

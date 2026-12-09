@@ -75,11 +75,11 @@ export class WebhookDeliveries {
     const now = this.now().toISOString()
     return this.database.withPlatform('jobs', async tx => {
       const rows = await tx.query(`
-        SELECT tenant_id AS "tenantId", id AS "deliveryId", attempt_count + 1 AS attempt
-        FROM core.webhook_deliveries
-        WHERE status IN ('pending', 'failed') AND next_attempt_at <= $1::timestamptz
-          AND (enqueued_at IS NULL OR enqueued_at <= $1::timestamptz - interval '2 minutes')
-        ORDER BY next_attempt_at, id LIMIT 500 FOR UPDATE SKIP LOCKED
+        SELECT d.tenant_id AS "tenantId", d.id AS "deliveryId", d.attempt_count + 1 AS attempt
+        FROM core.webhook_deliveries d JOIN core.tenants t ON t.id = d.tenant_id AND t.db_target = 'shared'
+        WHERE d.status IN ('pending', 'failed') AND d.next_attempt_at <= $1::timestamptz
+          AND (d.enqueued_at IS NULL OR d.enqueued_at <= $1::timestamptz - interval '2 minutes')
+        ORDER BY d.next_attempt_at, d.id LIMIT 500 FOR UPDATE OF d SKIP LOCKED FOR SHARE OF t SKIP LOCKED
       `, [now])
       const jobs = rows.map(row => jobSchema.parse(row))
       if (!jobs.length) return 0
@@ -104,6 +104,8 @@ export class WebhookDeliveries {
     if (!sender || !outbox || !secrets) return 'unavailable'
     const actor = { kind: 'plugin', id: 'webhooks' } as const
     return outbox.transaction({ tenantId, actor, requestId: deliveryId, now: this.now() }, async tx => {
+      const [tenant] = await tx.query("SELECT id FROM core.tenants WHERE id = $1 AND db_target = 'shared' FOR SHARE", [tenantId])
+      if (!tenant) return 'stale'
       const [row] = await tx.query(`
         SELECT d.webhook_id AS "webhookId", d.event_id AS "eventId", d.event_type AS "eventType", d.target_hash AS "targetHash",
           d.payload, d.prepared_payload AS "preparedPayload", w.url,

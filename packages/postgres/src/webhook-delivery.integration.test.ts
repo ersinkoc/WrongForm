@@ -47,10 +47,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('retries one webhook at
       })
       const calls: { body: string; timestamp: string }[] = []
       let rejectEveryAttempt = false
+      let verifiedPlacementLock = false
       kernel.services.registerWebhookSender(async input => {
         expect(kernel.requests.require().tenantId).toBe(tenantId)
         expect(input.endpoint).toBe(testUrl)
         expect(input.secret).toBe(secret)
+        if (!calls.length) {
+          await expect(pool.transaction(tx => tx.query('SELECT id FROM core.tenants WHERE id = $1 FOR UPDATE NOWAIT', [tenantId])))
+            .rejects.toMatchObject({ code: '55P03' })
+          verifiedPlacementLock = true
+        }
         calls.push({ body: input.body, timestamp: input.timestamp })
         return { status: calls.length === 1 || rejectEveryAttempt ? 503 : 204, elapsedMs: 21 }
       })
@@ -69,6 +75,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('retries one webhook at
       }
       const planned = await plan()
       await pool.query('UPDATE core.webhooks SET dead_streak = 3 WHERE tenant_id = $1 AND id = $2', [tenantId, webhookId])
+      const placeTenant = (placement: string) => pool.query('UPDATE core.tenants SET db_target = $2 WHERE id = $1', [tenantId, placement])
+      await placeTenant('dedicated:webhook-fixture')
+      try { expect(await deliveries.enqueueDue()).toBe(0) } finally { await placeTenant('shared') }
       const firstDispatch = await Promise.all([deliveries.enqueueDue(), deliveries.enqueueDue()])
       expect(firstDispatch.reduce((count, result) => count + result, 0)).toBe(1)
       now += 119_999
@@ -76,7 +85,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('retries one webhook at
       now++
       expect(await deliveries.enqueueDue()).toBe(1)
       const first = await work(planned.deliveryId, 1)
+      await placeTenant('dedicated:webhook-fixture')
+      try {
+        expect(await deliveries.handle(first)).toBe('stale')
+        expect(calls).toHaveLength(0)
+        expect(await pool.query('SELECT status, attempt_count FROM core.webhook_deliveries WHERE tenant_id = $1 AND id = $2',
+          [tenantId, planned.deliveryId])).toEqual([{ status: 'pending', attempt_count: 0 }])
+      } finally { await placeTenant('shared') }
       expect(await Promise.all([deliveries.handle(first), deliveries.handle(first)])).toEqual(expect.arrayContaining(['failed', 'stale']))
+      expect(verifiedPlacementLock).toBe(true)
       expect(calls).toHaveLength(1)
       expect(JSON.parse(calls[0]?.body ?? '')).toEqual({ ...planned.event, actor: { type: 'system', id: null }, data: { formId } })
       now += 4_999

@@ -2332,6 +2332,30 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış hedefin tamamlanmış arşivi güncel dosya üstverisiyle indirilebilir. Kuruluş izni ve korumalı veri kapsamı birincilde yeniden doğrulanır. Yetki iptalinde önceki bağlantı çalışmaz. Hedefte süresi dolan arşiv birincildeki bir satırla açılamaz.
 - PostgreSQL'de ortak ve ayrı arşiv indirmesi geçti. Ayrı dosyanın baytları doğrulandı. İzin iptali eski bağlantıyı kapattı ve eski birincil kayıt süresi dolan arşivi açmadı. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13bz — Eski ortak webhook işinin gönderimini durdur
+- [x] Durum
+- Bağımlılık: P7-T13a, P7-T13m, P7-T13ba
+- Referans: §2.7, `07 §5.1`, ADR 0401 ve ADR 1050
+- Dosyalar: birincil webhook işçisi ve PostgreSQL sınaması
+- Kabul kriterleri: Atanmış kuruluşun birincilde kalmış webhook teslimi yeni iş oluşturmaz. Önceden kuyruğa alınmış iş hedefe istek göndermez ve deneme kaydını değiştirmez. Etkin ortak teslim sırasında atama işlem sonuna kadar kilitli kalır. Ortak teslimin imzalı gövdesi ve tekrar davranışı korunur.
+- PostgreSQL sınamasında atama kilidi, imzalı etkin teslim ve atama sonrası eski işin atlanması doğrulandı.
+
+### P7-T13ca — Özel veritabanının bütün çevrimdışı kopyasını tek komutla hazırla
+- [x] Durum
+- Bağımlılık: P7-T13v, P7-T13x
+- Referans: §2.7, `01 §3`, ADR 0992 ve ADR 1051
+- Dosyalar: kurulum CLI'ı, İngilizce kendi sunucunda kurulum rehberi ve PostgreSQL sınaması
+- Kabul kriterleri: `tenant-database copy-all --offline` hedefin sahipliğini, migration ve tablo envanterini denetler. Mevcut kopya adımlarını bağımlılık sırasıyla çağırır, ardından tüm kopyayı doğrular. Tekrar aynı sonucu verir. Çakışmada aşama ve tabloyu bildirir. Kaynak yönlendirme veya hedef etkinleştirme yapmaz.
+- İki PostgreSQL veritabanında tam kopya, güvenli tekrar, çakışma raporu ve değişmeyen atama doğrulandı.
+
+### P7-T13cb — Taşınmış PDF'nin doğrulamasını atanmış kayıttan oku
+- [x] Durum
+- Bağımlılık: P4-T10d, P7-T13s, P7-T13an
+- Referans: §2.7, `07 §4.7`, ADR 0503 ve ADR 1052
+- Dosyalar: genel belge doğrulama uçları, yapılandırılmış sunucu ve PostgreSQL sınaması
+- Kabul kriterleri: Birincilde bilinen doğrulama kodu, geçerli kuruluş ataması üzerinden hedefin güncel belge, yanıt ve marka logosunu çözer. Kuruluş adı birincilde kalır. İptal edilen, anonimleştirilen veya hedefte bulunmayan belge için eski birincil kayıt kullanılmaz. Özet karşılaştırması aynı hedefi kullanır.
+- PostgreSQL sınaması güncel hedef belgesi, karma karşılaştırması ve iptali doğruladı. Bütünleşik yerel doğrulamada 2.900 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

@@ -704,7 +704,7 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       })
   }
 
-  for (const [command, description, handle] of [
+  const tenantCopyStages = [
     ['copy-plugin-storage', 'Copy one tenant’s plugin storage during an offline maintenance window', copyTenantPluginStorage],
     ['copy-forms', 'Copy one tenant’s form content during an offline maintenance window', copyTenantForms],
     ['copy-responses', 'Copy one tenant’s responses during an offline maintenance window', copyTenantResponses],
@@ -720,14 +720,40 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
     ['copy-digitization', 'Copy one tenant’s digitization jobs and page references during an offline maintenance window', copyTenantDigitization],
     ['copy-recipient-state', 'Copy one tenant’s threads, notifications and digests during an offline maintenance window', copyTenantRecipientState],
     ['copy-idempotency', 'Copy one tenant’s content retry records during an offline maintenance window', copyTenantCreationRequests],
+  ] as const
+
+  async function copyAllTenantData(...args: Parameters<typeof verifyTenantDatabaseCopy>) {
+    let stage = 'preflight'
+    try {
+      await preflightTenantDatabaseMove(...args, { inventory: true })
+      const stages: Record<string, { readonly tables: Record<string, number> } | { readonly plugins: Record<string, number> }> = {}
+      for (const [command, , handle] of tenantCopyStages) {
+        stage = command
+        const result = await handle(...args)
+        stages[command] = 'tables' in result ? { tables: result.tables } : { plugins: result.plugins }
+      }
+      stage = 'verify-copy'
+      const { tenantId, reference, tables } = await verifyTenantDatabaseCopy(...args)
+      return { tenantId, reference, stages, verification: tables }
+    } catch (error) {
+      const report = error instanceof WfError ? error : undefined
+      throw new WfError(report?.code ?? 'db.tenant_move_copy_failed', 'The offline tenant database copy failed',
+        { ...report?.details, stage }, error)
+    }
+  }
+
+  for (const [command, description, handle] of [
+    ...tenantCopyStages,
     ['verify-copy', 'Verify all of one tenant’s copied records during an offline maintenance window', verifyTenantDatabaseCopy],
+    ['copy-all', 'Copy and verify a tenant database during an offline maintenance window', copyAllTenantData],
   ] as const) {
     tenantDatabase.addCommand(command)
       .describe(description)
       .option('--config-file <path>', 'Configuration file used by the running installation', { required: true })
       .option('--tenant <id>', 'Tenant ID', { required: true })
       .option('--target <ref>', 'Dedicated database target', { required: true })
-      .option('--offline', command === 'verify-copy' ? 'Confirm source and target writers are stopped' : 'Confirm all source writers are stopped')
+      .option('--offline', command === 'verify-copy' || command === 'copy-all'
+        ? 'Confirm source and target writers are stopped' : 'Confirm all source writers are stopped')
       .action(async ({ options }) => {
         const parsed = tenantDatabaseCopyOptions.safeParse(options)
         if (!parsed.success) throw new CLIError('A configuration file, tenant ID, target and --offline are required', 'INVALID_OPTIONS')
@@ -739,7 +765,9 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
         } catch (error) {
           const table = error instanceof WfError ? error.details?.table : undefined
           const relation = typeof table === 'string' ? ` at ${JSON.stringify(table)}` : ''
-          throw installationFailure(`Tenant database ${command} failed${relation}`, error)
+          const stage = error instanceof WfError ? error.details?.stage : undefined
+          const step = typeof stage === 'string' ? ` during ${stage}` : ''
+          throw installationFailure(`Tenant database ${command} failed${step}${relation}`, error)
         }
       })
   }

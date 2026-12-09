@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
-import type { DatabasePools, RequestContextStore } from '@wrongform/kernel'
+import type { DatabasePools, RequestContextStore, SqlExecutor, TenantContentReader } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { uploadStorageFor } from '../files/upload-records.js'
@@ -32,7 +32,7 @@ function notFound() {
   return new WfError('document.verification.not_found', 'The document verification record was not found')
 }
 
-async function readVerification(database: DatabasePools, event: HttpRequest, includeLogo = false) {
+async function readVerification(database: DatabasePools, event: HttpRequest, includeLogo: boolean, content?: Pick<TenantContentReader, 'read'>) {
   const code = documentVerificationCode.safeParse(event.params.verifyCode)
   if (event.customDomain || !code.success) throw notFound()
   const [location] = await database.withPlatform('tenancy', sql => sql.query(
@@ -40,20 +40,24 @@ async function readVerification(database: DatabasePools, event: HttpRequest, inc
   ))
   if (!location) throw notFound()
   const tenantId = v.string().parse(location.tenant_id)
-  return database.withTenant(tenantId, async sql => {
-    const [stored] = await sql.query(`
-      SELECT t.name AS "tenantName", f.title AS "formTitle", f.id AS "formId", s.number::float8 AS "submissionNumber",
-        d.created_at AS "createdAt", d.sha256, CASE WHEN d.revoked_at IS NULL THEN 'valid' ELSE 'revoked' END AS status
-      FROM core.documents d
-      JOIN core.tenants t ON t.id = d.tenant_id AND t.status = 'active'
-      JOIN core.submissions s ON s.tenant_id = d.tenant_id AND s.id = d.submission_id
-      JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
-      WHERE d.tenant_id = $1 AND d.verify_code = $2 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
-    `, [tenantId, code.data])
-    if (!stored) throw notFound()
-    const { formId, createdAt, ...record } = metadataRow.parse(stored)
-    const logo = includeLogo ? await readDocumentLogo(sql, tenantId, formId) : undefined
-    return { document: { ...record, createdAt: createdAt.toISOString() }, logo, code: code.data }
+  return database.withTenant(tenantId, async authority => {
+    const [tenant] = await authority.query("SELECT name FROM core.tenants WHERE id = $1 AND status = 'active' FOR SHARE", [tenantId])
+    if (!tenant) throw notFound()
+    const read = async (sql: SqlExecutor) => {
+      const [stored] = await sql.query(`
+        SELECT f.title AS "formTitle", f.id AS "formId", s.number::float8 AS "submissionNumber",
+          d.created_at AS "createdAt", d.sha256, CASE WHEN d.revoked_at IS NULL THEN 'valid' ELSE 'revoked' END AS status
+        FROM core.documents d
+        JOIN core.submissions s ON s.tenant_id = d.tenant_id AND s.id = d.submission_id
+        JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
+        WHERE d.tenant_id = $1 AND d.verify_code = $2 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
+      `, [tenantId, code.data])
+      if (!stored) throw notFound()
+      const { formId, createdAt, ...record } = metadataRow.parse({ ...stored, tenantName: tenant.name })
+      const logo = includeLogo ? await readDocumentLogo(sql, tenantId, formId) : undefined
+      return { document: { ...record, createdAt: createdAt.toISOString() }, logo, code: code.data }
+    }
+    return content ? content.read(tenantId, authority, read) : read(authority)
   })
 }
 
@@ -65,13 +69,13 @@ export function createDocumentVerifyRoutes(database: DatabasePools, branding?: {
   readonly storage: UploadStorageSelection
   readonly masterKey: Uint8Array
   readonly requests: RequestContextStore
-}): readonly HttpRoute[] {
+}, content?: Pick<TenantContentReader, 'read'>): readonly HttpRoute[] {
   const logos = branding && createVerificationLogoUrls(branding.masterKey)
   const routes: HttpRoute[] = [{
     path: verificationRoutePath, method: 'get', operationId: 'getDocumentVerification', summary: 'Read public document verification details',
     parameters, rateLimit, responses: { 200: { description: 'Document verification details', schema: metadata }, 404: unavailable, 429: limited },
     async handler(event) {
-      const { document, logo, code } = await readVerification(database, event, Boolean(branding))
+      const { document, logo, code } = await readVerification(database, event, Boolean(branding), content)
       const logoUrl = logo && logos && branding && uploadStorageFor(branding.storage, logo.adapter)
         ? logos.issue({ code, fileId: logo.fileId, sha256: logo.sha256 }, branding.requests.require().now) : undefined
       return jsonResponse({ ...document, ...(logoUrl && { logoUrl }) }, 200, noStore)
@@ -81,14 +85,14 @@ export function createDocumentVerifyRoutes(database: DatabasePools, branding?: {
     parameters, rateLimit, body: checkInput, maxBodyBytes: 128,
     responses: { 200: { description: 'Digest comparison', schema: checkResult }, 404: unavailable, 429: limited },
   }, async (event, input) => {
-    const { document } = await readVerification(database, event)
+    const { document } = await readVerification(database, event, false, content)
     return jsonResponse({ matches: document.sha256 === input.sha256, status: document.status }, 200, noStore)
   })]
   if (branding && logos) routes.push({
     path: `${verificationRoutePath}/logo`, method: 'get', operationId: 'getDocumentVerificationLogo', summary: 'Get the assigned verification logo',
     parameters, rateLimit, responses: { 200: { description: 'Verified theme logo', contentType: 'application/octet-stream' }, 404: unavailable, 429: limited },
     async handler(event) {
-      const { logo, code } = await readVerification(database, event, true)
+      const { logo, code } = await readVerification(database, event, true, content)
       const request = event.request
       if (!logo || !logos.verify({ code, fileId: logo.fileId, sha256: logo.sha256 }, new URL(request.url).searchParams, branding.requests.require().now)) {
         throw notFound()

@@ -823,6 +823,8 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 
 Yerleşim işi, form kapsamındaki sürümü ve özel kaynak PDF'ini kullanır. Doğrulama ve özel indirme diğer belge türleriyle aynı uçlarda sunulur. Bkz. [ADR 0554](../adr/0554-overlay-document-jobs.md). Yanıt belge listesinde `generationAvailable`, yayımlanmış formun varsayılan türü ve etkin sağlayıcısıyla belirlenir. Bkz. [ADR 0561](../adr/0561-response-document-generation-availability.md).
 
+Birincilde kayıtlı doğrulama koduyla taşınan belge, güncel PDF durumu, özet, form ve logo için atanmış veritabanına bakar. Birincil kuruluşun etkinliğini ve adını sağlar. Bkz. [ADR 1052](../adr/1052-verify-copied-documents-on-the-assigned-database.md).
+
 Yerleşim provası aynı formda belge yönetim izni ister. Yayımlanmış şablon PDF olarak örnek değerlerden veya yetkili kayıtlı yanıttan açılır. Taslak formun atanmış yerleşimi PNG olarak döner. Prova doğrulama kaydı veya belge işi yazmaz. Bkz. [ADR 0556](../adr/0556-overlay-template-previews.md). Taslak uç, yayımlanmamış bir yerleşimi `layout: 'overlay'` ve `definition` ile alır. Kaynağın kapsamı, sayfa ölçüleri ve alanları prova öncesi doğrulanır. Bkz. [ADR 0559](../adr/0559-overlay-draft-proofs.md).
 
 `kind` varsayılanı `designed` olan listeyi ve ilk yayını seçer. `overlay` liste ve yayın için `formId`, formda `forms:read` ve `documents:manage` erişimi ister. Yerleşim sürümü yalnız aynı formun temiz, özeti doğrulanmış PDF kaynağıyla yayımlanır. Kaynağın sayfa ölçüleri ve AcroForm bağları sağlayıcı tarafından denetlenir. Tür ilk yayından sonra sabittir. Arşiv ve sürüm geçişleri güncel ETag'i kullanır. Bkz. [ADR 0553](../adr/0553-versioned-overlay-templates.md).
@@ -1074,6 +1076,8 @@ Alıcı 10 sn içinde 2xx dönmelidir. Retry politikası event'lerle aynıdır (
 Worker her denemede etkin endpoint, form kapsamı ve planlanan URL'yi yeniden doğrular. `webhook.beforeDeliver` imzalanan olayın izinli `data` alanlarını azaltabilir. İmzalanan zarf ve kalan veri değerleri sabittir. Aynı teslimde denemeler aynı gövdeyi ve yeni zaman damgasını kullanır. Bkz. [ADR 0401](../adr/0401-webhook-delivery-attempts.md).
 
 Özel veritabanı hazırlığında uçlar, teslimatlar ve deneme geçmişi aynı hedef transaction'ında kopyalanabilir. Teslimat kimliği, yeniden teslim ilişkisi, hazırlanmış gövde ve zamanlar korunur. Komut uçlara istek göndermez. Bkz. [ADR 0983](../adr/0983-copy-dedicated-webhook-state.md).
+
+Birincil webhook işçisi ortak veritabanındaki kuruluşların teslimlerini kuyruğa alır ve gönderir. Gönderim sırasında atama kilitli kalır. Atanmış kuruluşun birincilde kalan işi yeni istek veya deneme kaydı oluşturmaz. Bkz. [ADR 1050](../adr/1050-stop-retained-webhook-deliveries-at-the-primary.md).
 
 Yeniden gönderim ayrı teslim kimliği ve `replayOf` bağı alır. Endpoint aynı URL'de ve etkin olmalıdır. Önceki olay kimliği ve gönderimde kullanılmış gövde korunur. Geçmişte deneme durumu, süre ve zaman yer alır. Bkz. [ADR 0403](../adr/0403-webhook-delivery-history.md).
 

@@ -113,9 +113,14 @@ wrongform partitions inspect --database-url-file /run/secrets/wrongform-installa
 
 Define the separate PostgreSQL database in `databaseTargets`. Run `wrongform tenant-database migrate` for that target, then `reserve` it for the organization. Use `preflight` to check ownership and migration checksums, and `inventory` to compare the live tables and their foreign keys.
 
-Stop source writers and pass `--offline` to copy a supported group. Run `copy-plugin-storage`, `copy-forms`, `copy-responses`, `copy-workflows`, `copy-events`, `copy-webhooks`, `copy-datasets`, `copy-scripts`, `copy-collaboration`, `copy-retention`, `copy-files`, `copy-archives`, `copy-digitization`, `copy-recipient-state`, and `copy-idempotency` in that order. Each command reports verified row counts. Repeating a copy with the same snapshot verifies the existing rows, while a conflict rolls back that copy.
+Stop writers on both databases. Run the full staging and verification command with the configuration file, organization ID, and database target reference.
 
-Keep writers stopped on both databases and run `wrongform tenant-database verify-copy --offline` with the same configuration, tenant, and target options. It compares all organization records, including installed plugin tables, and reports a verified row count for each table. Custom plugin tables require read access for the installation's platform database role. If verification encounters an unreadable table, it reports its name and stops.
+```sh
+wrongform tenant-database copy-all --config-file /path/to/wrongform.config.json \
+  --tenant <tenant-id> --target <database-reference> --offline
+```
+
+The command reports counts from each copy stage and the final row comparison. If a stage fails, resolve the reported issue while both databases remain offline, then rerun the command with the same options. Completed copy stages are checked again. Use `verify-copy --offline` with the same options to repeat just the comparison. Custom plugin tables require read access for the installation’s platform database role. A verification failure reports the affected table.
 
 The primary database remains authoritative during staging. Live routing and cutover are tracked in Phase 7. [Installation CLI reference](../../docs/specs/01-architecture.md) · [Phase 7 plan](../../docs/specs/phases/phase-7-enterprise.md)
 

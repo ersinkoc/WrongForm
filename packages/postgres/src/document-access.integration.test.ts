@@ -6,13 +6,65 @@ import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, emptySchema, EventProcessor, eventEnvelopeSchema, fileRefSchema, HookPipeline, newId, parsePluginManifest, runCoreMigrations, ServiceRegistry } from '@wrongform/kernel'
-import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
+import type { AiChatRequest, AiChunk, TenantContentReader } from '@wrongform/kernel'
 import { createBuilderAiRoutes, createDocumentDraftPreviewRoute, createDocumentDraftTemplateOptionsRoute, createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes, createDocumentTemplateRoutes, createDocumentVerifyRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage, createPublishedTemplatePreviewRoute, createDocumentPdfElementsRoute,
   createPluginAssets, createTenantAuthenticator, loadBrowserAssets, loadRuntimeSpa, registerDocumentRenderRequests, startDocumentRenderWorker, startServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { identityDatabase } from './identity-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF against current assigned metadata', { timeout: 25_000 }, async () => {
+  await withTestDatabase(async ({ pool: source }) => {
+    await withTestDatabase(async ({ pool: target }) => {
+      await Promise.all([runCoreMigrations(source), runCoreMigrations(target)])
+      const masterKey = Buffer.alloc(32, 63)
+      const { database, tenantId, formId } = await seedRealtimeForm(source, masterKey)
+      const workspace = newId('ws')
+      await target.query("INSERT INTO core.plans (id,name,limits) VALUES ('assigned-documents','Assigned documents','{}')")
+      await target.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'assigned-documents','Old organization name','assigned-documents','active')", [tenantId])
+      await target.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Assigned')", [workspace, tenantId])
+      await target.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+        VALUES ($1,$2,$3,'assigned-form','Assigned form','draft',$4::jsonb,'fixture')`, [formId, tenantId, workspace, emptySchema('en')])
+      const [version, submission, template, document, file] = [newId('fv'), newId('sub'), newId('dt'), newId('doc'), newId('fil')]
+      const code = '1ABCDEFGHJ'
+      const sha256 = 'f'.repeat(64)
+      const createdAt = '2026-03-20T14:00:00.000Z'
+      for (const [pool, number] of [[source, 1], [target, 2]] as const) {
+        await pool.transaction(async tx => {
+          await tx.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+            VALUES ($1,$2,$3,1,$4,'fixture','{}',0,'fixture')`, [version, tenantId, formId, emptySchema('en')])
+          await tx.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,"values",meta)
+            VALUES ($1,$2,$3,$4,$5,'{}','{}')`, [submission, tenantId, formId, version, number])
+          await tx.query(`INSERT INTO core.document_templates (id,tenant_id,form_id,name,kind,current_version)
+            VALUES ($1,$2,$3,'Automatic','auto',1)`, [template, tenantId, formId])
+          await tx.query('INSERT INTO core.document_template_versions (tenant_id,template_id,version,definition) VALUES ($1,$2,1,\'{}\')',
+            [tenantId, template])
+          await tx.query(`INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id)
+            VALUES ($1,$2,'local',$3,'archived.pdf','application/pdf',32,$4,'clean','document',$5)`, [file, tenantId, `t/${tenantId}/2026/03/${file}`, sha256, document])
+          await tx.query(`INSERT INTO core.documents (id,tenant_id,submission_id,template_id,template_version,file_id,sha256,verify_code,created_at)
+            VALUES ($1,$2,$3,$4,1,$5,$6,$7,$8)`, [document, tenantId, submission, template, file, sha256, code, createdAt])
+        })
+      }
+      const targetDatabase = identityDatabase(target)
+      const content: Pick<TenantContentReader, 'read'> = { read: (id, _, run) => targetDatabase.withTenant(id, run) }
+      const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        rateLimiter: createRateLimiter(database, { secret: masterKey }),
+        routes: createDocumentVerifyRoutes(database, undefined, content) })
+      const url = `https://forms.example.test/api/public/v1/verify/${code}`
+      const read = () => app.fetch(new Request(url))
+      expect(await (await read()).json()).toEqual({ tenantName: 'Realtime', formTitle: 'Assigned form', submissionNumber: 2, sha256, createdAt, status: 'valid' })
+      await target.query('UPDATE core.documents SET revoked_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, document])
+      expect(await (await read()).json()).toMatchObject({ status: 'revoked' })
+      const checked = await app.fetch(new Request(url + '/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sha256 }) }))
+      expect(await checked.json()).toEqual({ matches: true, status: 'revoked' })
+      await target.query('UPDATE core.submissions SET anonymized_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, submission])
+      expect((await read()).status).toBe(404)
+      expect(await source.query('SELECT revoked_at FROM core.documents WHERE tenant_id = $1 AND id = $2', [tenantId, document])).toEqual([{ revoked_at: null }])
+    })
+  })
+})
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps PDF downloads private and supports public digest verification', { timeout: 20_000 }, async () => {
   await withTestDatabase(async ({ pool }) => {

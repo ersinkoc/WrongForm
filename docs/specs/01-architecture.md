@@ -146,6 +146,8 @@ P1-T24h kapsamında sihirbaz SMTP sunucusu ve gönderici adresini isteğe bağl�
 
 Atanmış işçi aynı hedefteki outbox dağıtıcısını, teslim tekrarlarını ve iş akışı kuyruğunu çalıştırır. Denetim, iş akışı tetikleme ve kuyruklama, ekip e-postası ve alındı tüketicileri birincil yetkiyle çalışır. Diğer tüketicilerin teslimleri yürütme için hazırlanmış kuyrukta bekler. Bkz. [ADR 1049](../adr/1049-run-outbox-and-workflow-queues-on-assigned-databases.md).
 
+Çevrimdışı `tenant-database copy-all` komutu sahiplik, migration ve tablo envanterini doğrular, ilişkili kopya adımlarını bağımlılık sırasıyla işler ve tüm hedefi karşılaştırır. Komut tamamlanan her adımın ve doğrulamanın sayaçlarını verir. Bkz. [ADR 1051](../adr/1051-orchestrate-a-complete-offline-tenant-copy.md).
+
 ## 4. Kernel açılış sırası
 
 1. Konfigürasyonu yükle (`@oxog/config` + `@oxog/envguard`); `WRONGFORM_*` ortam değişkenleri ve `wrongform.config.ts`.
