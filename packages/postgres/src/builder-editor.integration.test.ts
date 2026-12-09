@@ -5913,26 +5913,27 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           await page.setViewportSize({ width: 1440, height: 640 })
           const inspectorPanel = page.getByRole('complementary', { name: 'Field settings', exact: true })
           const toolbar = page.locator('header').filter({ has: page.getByRole('tab', { name: 'Design', exact: true }) })
-          const viewport = page.locator('html')
+          const viewport = page.getByRole('main', { name: 'Form editor', exact: true }).locator('..')
           const scrolled = await viewport.evaluate(root => {
             root.scrollTop = root.scrollHeight
             return root.scrollTop
           })
           expect(scrolled).toBeGreaterThan(0)
+          await browserExpect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeInViewport()
           await browserExpect(fieldTools).toBeInViewport({ ratio: 0.9 })
           await browserExpect(inspectorPanel).toBeInViewport({ ratio: 0.9 })
           const toolbarBottom = await toolbar.evaluate(node => node.getBoundingClientRect().bottom)
           const inspectorTop = await inspectorPanel.evaluate(node => node.getBoundingClientRect().top)
           expect(Math.abs(inspectorTop - toolbarBottom)).toBeLessThan(1)
           const paletteScroll = await fieldTools.evaluate(panel => {
-            const root = panel.ownerDocument.documentElement
-            const documentBefore = root.scrollTop
+            const viewport = panel.closest('main')?.parentElement
+            const viewportBefore = viewport?.scrollTop ?? 0
             panel.scrollTop = panel.scrollHeight
-            return { panel: panel.scrollTop, documentBefore, documentAfter: root.scrollTop }
+            return { panel: panel.scrollTop, viewportBefore, viewportAfter: viewport?.scrollTop }
           })
           expect(paletteScroll.panel).toBeGreaterThan(0)
-          expect(paletteScroll.documentBefore).toBeGreaterThan(0)
-          expect(paletteScroll.documentAfter).toBe(paletteScroll.documentBefore)
+          expect(paletteScroll.viewportBefore).toBeGreaterThan(0)
+          expect(paletteScroll.viewportAfter).toBe(paletteScroll.viewportBefore)
           await fieldTools.getByRole('tab', { name: 'Outline', exact: true }).click()
           const outlineRating = fieldTools.getByRole('button', { name: 'Rating', exact: true })
           await outlineRating.press('Enter')
