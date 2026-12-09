@@ -6,7 +6,7 @@ import { storeCanonicalFile } from '../files/canonical-file.js'
 import { submissionRevisionSchema } from '../submissions/metadata.js'
 import { requireActiveTenant } from '../tenancy/tenant-management.js'
 import { isDocumentPdf } from './pdf-bytes.js'
-import { createDocumentVerificationCode, documentVerificationCode } from './verification-code.js'
+import { claimDocumentVerificationCode, documentVerificationCode, reserveDocumentVerificationCode } from './verification-code.js'
 
 const pdfMime = 'application/pdf'
 const documentSummary = v.strictObject({
@@ -67,33 +67,28 @@ export async function publishDocumentOutput(tx: OutboxTransaction, storage: { re
   const storageKey = `t/${tenantId}/${requestedAt.toISOString().slice(0, 7).replace('-', '/')}/${fileId}`
   const filename = `${v.string().parse(source.slug)}-${v.string().parse(source.number)}.pdf`
   const sha256 = createHash('sha256').update(bytes).digest('hex')
+  const verifyCode = target.verifyCode ?? await reserveDocumentVerificationCode(tx, tenantId, documentId)
+  if (target.verifyCode !== undefined && !await claimDocumentVerificationCode(tx, tenantId, documentId, verifyCode)) {
+    throw new WfError('document.verify_code_collision', 'Document verification requires a new code')
+  }
   // Claim the file and verification code before writing bytes to private storage.
   await tx.query(`
     INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, sha256, status, owner_type, owner_id)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'clean','document',$9)
   `, [fileId, tenantId, storage.name, storageKey, filename, pdfMime, bytes.length, sha256, documentId])
 
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const verifyCode = target.verifyCode ?? createDocumentVerificationCode()
-    const [inserted] = await tx.query(`
-      INSERT INTO core.documents (id, tenant_id, submission_id, template_id, template_version, file_id, sha256, verify_code)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (verify_code) DO NOTHING
-      RETURNING id
-    `, [documentId, tenantId, submissionId, templateId, templateVersion, fileId, sha256, verifyCode])
-    if (!inserted) {
-      if (target.verifyCode) throw new WfError('document.verify_code_collision', 'Document verification requires a new code')
-      continue
-    }
-    signal.throwIfAborted()
-    const storedHash = await storeCanonicalFile(storage.driver, { storageKey, size: bytes.length, mime: pdfMime },
-      new ReadableStream({ start(controller) { controller.enqueue(bytes); controller.close() } }))
-    if (storedHash !== sha256 || (await storage.driver.head(storageKey))?.size !== bytes.length) {
-      throw new WfError('document.storage_incomplete', 'The private PDF could not be verified')
-    }
-    signal.throwIfAborted()
-    await tx.emit('document.generated', { submissionId, templateId, fileId, sha256 }, { subject: { type: 'document', id: documentId } })
-    signal.throwIfAborted()
-    return { id: documentId, fileId, sha256, verifyCode }
+  await tx.query(`
+    INSERT INTO core.documents (id, tenant_id, submission_id, template_id, template_version, file_id, sha256, verify_code)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+  `, [documentId, tenantId, submissionId, templateId, templateVersion, fileId, sha256, verifyCode])
+  signal.throwIfAborted()
+  const storedHash = await storeCanonicalFile(storage.driver, { storageKey, size: bytes.length, mime: pdfMime },
+    new ReadableStream({ start(controller) { controller.enqueue(bytes); controller.close() } }))
+  if (storedHash !== sha256 || (await storage.driver.head(storageKey))?.size !== bytes.length) {
+    throw new WfError('document.storage_incomplete', 'The private PDF could not be verified')
   }
-  throw new WfError('document.verify_code_unavailable', 'Could not reserve a document verification code')
+  signal.throwIfAborted()
+  await tx.emit('document.generated', { submissionId, templateId, fileId, sha256 }, { subject: { type: 'document', id: documentId } })
+  signal.throwIfAborted()
+  return { id: documentId, fileId, sha256, verifyCode }
 }

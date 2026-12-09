@@ -2388,6 +2388,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış hedefin olayı, teslimi ve denemesi yalnız o hedefte işlenir. İmza sırrı ve sahipler birincilde çözülür. Etkin atama gönderim boyunca kilitli kalır. Sahiplik değiştiğinde önceden kuyruğa alınmış iş istek göndermez.
 - Atanmış işçi gerçek pg-boss kuyruğuyla teslimi hedefte planladı. İmza anahtarı, atama kilidi, güncel sahip bildirimi ve tek bağlantıda hook yürütmesi PostgreSQL sınamasında geçti.
 
+### P7-T13cg — PDF doğrulama kodunu kurulumda kalıcı olarak ayır
+- [x] Durum
+- Bağımlılık: P7-T13cb, P7-T13cc
+- Referans: §2.7, `03 §9.1`, `07 §4.7`, ADR 0500 ve ADR 1058
+- Dosyalar: çekirdek migration, Drizzle, taşıma envanteri, PDF yayım ve doğrulama, PostgreSQL sınaması
+- Kabul kriterleri: Önceki kodlar kurulum dizinine gider ve yeni PDF'ler aynı kimlik için aynı kodu ayırır. Kod kuruluş ve belge kimliğine bağlıdır. Doğrulama, birincilde belge satırı bulunmasa da etkin atanmış hedefteki tam kayda ulaşır. Başka bir belge aynı kodu alamaz ve yalnız ayrılmış kod PDF döndürmez.
+- Önceki şemadan yükseltme, birincilde belge satırı olmayan hedef, çakışma ve aynı işin tekrarında kodun korunması PostgreSQL sınamasında geçti.
+
 ### P7-T13ch — Katılımcı alındı PDF'sini atanmış hedeften sun
 - [x] Durum
 - Bağımlılık: P7-T13ae, P7-T13cd
@@ -2403,6 +2411,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Dosyalar: baskı şablonu seçenekleri ucu, yapılandırılmış sunucu ve PostgreSQL sınaması
 - Kabul kriterleri: Seçenekler atanmış form, ortak şablonlar ve güncel arşiv durumundan gelir. Birincil çalışma alanı, izin ve etkin eklentiler seçilebilir türleri belirler. Eski birincil şablonlar listeye karışmaz.
 - Baskı şablonu seçenekleri güncel hedefi kullandı ve birincilde çalışma alanı kapanınca erişim kesildi. Bütünleşik yerel doğrulamada 2.900 test geçti.
+
+### P7-T13cj — Atanmış formun PDF provasını güncel taslaktan aç
+- [x] Durum
+- Bağımlılık: P7-T13be, P7-T13cd, P4-T05d
+- Referans: §2.7, `07 §4.7`, ADR 0521 ve ADR 1061
+- Dosyalar: taslak ve şablon provası, belge öğeleri ve PostgreSQL sınaması
+- Kabul kriterleri: Atanmış taslak revizyonu ve yayımlanmış şablon güncel hedefte okunur. Şablon, kaynak dosya, marka görseli ve izinli örnek yanıt aynı hedefe aittir. Kuruluş adı, çalışma alanı, izinler ve PDF sağlayıcısı birincilden çözülür. Artakalan birincil kayıt ya da yeni PDF işi kullanılmaz.
+- Atanmış taslak revizyonu ve kayıtlı yanıt PDF provaları, etkin eklenti ve arşivlenmiş çalışma alanı PostgreSQL sınamasında geçti. Bütünleşik yerel doğrulamada 2.900 test geçti.
 
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum

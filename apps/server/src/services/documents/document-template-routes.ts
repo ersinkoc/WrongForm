@@ -11,7 +11,7 @@ import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { privateFileHeaders } from '../files/private-file-links.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
-import { allowedFormWorkspaces, requireFormPermission, withFormScope } from '../forms/form-access.js'
+import { allowedFormWorkspaces, requireFormPermission, requireFormWorkspace, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
@@ -52,7 +52,7 @@ function tag(template: DocumentTemplateSummary, archiveRevision = 0) {
   return recordTag(archiveRevision === 0 ? fields : [...fields, archiveRevision])
 }
 
-export async function readManagedTemplate(tx: SqlExecutor, scope: FormScope, id: string, write = false) {
+export async function readManagedTemplate(tx: SqlExecutor, scope: FormScope, id: string, write = false, authority = tx) {
   if (write) {
     await tx.query(`SELECT id FROM core.document_templates
       WHERE tenant_id = $1 AND id = $2 AND kind IN ('designed','overlay') FOR UPDATE`, [scope.tenantId, id])
@@ -70,7 +70,8 @@ export async function readManagedTemplate(tx: SqlExecutor, scope: FormScope, id:
   const { workspaceId, archiveDate, archiveRevision, ...template } = visitedTemplate.parse(stored)
   if (workspaceId) {
     if (template.kind === 'overlay') requireFormPermission(scope, 'forms:read', workspaceId)
-    requireFormPermission(scope, 'documents:manage', workspaceId)
+    if (tx === authority) requireFormPermission(scope, 'documents:manage', workspaceId)
+    else await requireFormWorkspace(authority, scope, 'documents:manage', workspaceId, write)
   } else requireOrganizationPermission(scope)
   return { template: { ...template, ...(archiveDate && { archivedAt: archiveDate.toISOString() }) }, archiveRevision }
 }

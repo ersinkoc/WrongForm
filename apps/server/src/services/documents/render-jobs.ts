@@ -6,7 +6,7 @@ import type { DatabasePools, EventConsumers, PluginJobQueue, SqlExecutor, Worker
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { startArchiveJobWorker } from '../exports/response-worker.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
-import { allowedFormWorkspaces, requireFormPermission } from '../forms/form-access.js'
+import { allowedFormWorkspaces, requireFormPermission, requireFormWorkspace } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { submissionRevisionSchema } from '../submissions/metadata.js'
@@ -22,7 +22,7 @@ import { loadDocumentPrintSource } from './print-model.js'
 import { publishDocumentOutput } from './publish-output.js'
 import { requireReceiptDocumentSource } from './receipt-source.js'
 import { finalizeDocumentBytes, prepareDocumentModel } from './render-hooks.js'
-import { createDocumentVerificationCode } from './verification-code.js'
+import { reserveDocumentVerificationCode } from './verification-code.js'
 import { assertWorkflowDocumentActive, resumeWorkflowDocument, workflowDocumentBindingSchema } from './workflow-binding.js'
 
 const queueName = 'core.documents.render'
@@ -42,7 +42,7 @@ const requestRow = v.strictObject({
 type RequestRow = v.infer<typeof requestRow>
 type JobKernel = Pick<WrongformKernel, 'events' | 'registries' | 'requests' | 'isCurrentPlugin'>
 
-export async function requireDocumentSource(tx: SqlExecutor, scope: FormScope, id: string, generate: boolean) {
+export async function requireDocumentSource(tx: SqlExecutor, scope: FormScope, id: string, generate: boolean, authority = tx) {
   const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
   const [stored] = await tx.query(`
     SELECT f.id AS "formId", w.id AS "workspaceId", s.revision::text AS revision,
@@ -53,13 +53,14 @@ export async function requireDocumentSource(tx: SqlExecutor, scope: FormScope, i
     JOIN core.form_versions fv ON fv.tenant_id = s.tenant_id AND fv.form_id = s.form_id AND fv.id = s.form_version_id
     JOIN core.tenants t ON t.id = s.tenant_id
     WHERE s.tenant_id = $1 AND s.id = $2 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
-      AND ($3::text[] IS NULL OR w.id = ANY($3)) FOR SHARE OF f, w
+      AND ($3::text[] IS NULL OR w.id = ANY($3)) ${tx === authority || generate ? 'FOR SHARE OF f, w' : ''}
   `, [scope.tenantId, id, workspaces])
   if (!stored) throw new WfError('submissions.not_found', 'The response was not found')
   const source = v.strictObject({ formId: formIdSchema, workspaceId: v.string(), revision: submissionRevisionSchema,
     formLocale: v.string().nullable(), defaultTemplateId: v.string().nullable(),
     templatePdfa: v.boolean().nullable().catch(null), tenantPdfa: v.boolean().catch(false) }).parse(stored)
-  requireFormPermission(scope, 'documents:read', source.workspaceId)
+  if (tx === authority) requireFormPermission(scope, 'documents:read', source.workspaceId)
+  else await requireFormWorkspace(authority, scope, 'documents:read', source.workspaceId, generate)
   if (generate) requireFormPermission(scope, 'documents:generate', source.workspaceId)
   return source
 }
@@ -164,13 +165,13 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
           const brandHeader = template.kind === 'designed' ? template.plan.tenantLogo
             : template.kind === 'auto' && source.model.schema.print.header === undefined
           const logo = brandHeader ? await readDocumentLogo(tx, tenantId, source.publication.formId) : undefined
-          return { record, scope, provider, selection, images, verificationOrigin, template, overlayFile, enabled, logo, source }
+          const verification = await reserveDocumentVerificationCode(tx, tenantId, documentId)
+          return { record, scope, provider, selection, images, verification, verificationOrigin, template, overlayFile, enabled, logo, source }
         })
         if (!prepared || !storage) return
-        const { record, scope, provider, selection, images, verificationOrigin, template, overlayFile, enabled, logo, source } = prepared
+        const { record, scope, provider, selection, images, verification, verificationOrigin, template, overlayFile, enabled, logo, source } = prepared
         const { model, fieldDefinitions, publication } = source
-        const verification = verificationOrigin ? createDocumentVerificationCode() : undefined
-        const verificationUrl = verification ? new URL('/v/' + verification, verificationOrigin).href : undefined
+        const verificationUrl = verificationOrigin ? new URL('/v/' + verification, verificationOrigin).href : undefined
         const bytes = await kernel.requests.run(scope, async () => {
           const { submissionId, templateId, templateVersion, fileId } = record
           const updated = await prepareDocumentModel(kernel.hooks, model, { id: templateId, version: templateVersion, kind: template.kind }, scope)
@@ -222,7 +223,7 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
               throw new WfError('conflict.stale', 'The PDF source has changed')
             }
           }
-          await publishDocumentOutput(tx, storage, { ...record, tenantId, documentId, ...(verification && { verifyCode: verification }) }, bytes, signal)
+          await publishDocumentOutput(tx, storage, { ...record, tenantId, documentId, verifyCode: verification }, bytes, signal)
           await tx.query("UPDATE core.document_render_jobs SET status = 'ready', completed_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2",
             [tenantId, documentId])
           await sendReceiptRequest(tx, job, record.submissionId, record.receiptEmailEventId)

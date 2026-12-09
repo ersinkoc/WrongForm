@@ -27,7 +27,7 @@ interface DocumentResponseScope {
 }
 
 export async function loadDocumentPrintSource(tx: SqlExecutor, kernel: Pick<WrongformKernel, 'isCurrentPlugin' | 'registries'>,
-  { tenantId, workspaceId, submissionId }: DocumentResponseScope) {
+  { tenantId, workspaceId, submissionId }: DocumentResponseScope, authority = tx) {
   const [stored] = await tx.query(`
     SELECT s.id, s.form_id AS "formId", s.form_version_id AS "versionId", s.number::float8 AS number,
       s.status, s.tags, s.created_at AS "createdAt", s."values", f.title, t.name AS "tenantName", t.settings AS "tenantSettings",
@@ -44,7 +44,10 @@ export async function loadDocumentPrintSource(tx: SqlExecutor, kernel: Pick<Wron
     WHERE s.tenant_id = $1 AND w.id = $2 AND s.id = $3 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
   `, [tenantId, workspaceId, submissionId])
   if (!stored) throw new WfError('submissions.not_found', 'The response was not found')
-  const row = printSource.parse(stored)
+  const [authorityTenant] = tx === authority ? [] : await authority.query(
+    'SELECT name AS "tenantName", settings AS "tenantSettings" FROM core.tenants WHERE id = $1 AND status = \'active\'', [tenantId])
+  if (tx !== authority && !authorityTenant) throw new WfError('submissions.not_found', 'The response was not found')
+  const row = printSource.parse({ ...stored, ...authorityTenant })
   const migrated = migrateSchema(row.schema)
   if (!migrated.success) throw new WfError('db.invalid_form_schema', 'The stored form schema is invalid')
   const schema = migrated.data
@@ -52,7 +55,7 @@ export async function loadDocumentPrintSource(tx: SqlExecutor, kernel: Pick<Wron
   const locale = row.locale && locales.includes(row.locale) ? row.locale : defaultLocale
   const form = { id: row.formId, title: row.title, version: row.version, pluginLock: row.pluginLock, schema }
   const session = { id: row.sessionId, locale, nowAnchor: row.nowAnchor, linkContext: row.linkContext, initialValues: {}, lockedKeys: [] }
-  const enabled = await pinnedSubmissionPlugins(tx, { form, link: { tenantId } }, kernel)
+  const enabled = await pinnedSubmissionPlugins(authority, { form, link: { tenantId } }, kernel)
   const fieldData = enabledLocaleFieldData(kernel.registries, enabled)
   const createdAt = row.createdAt.toISOString()
   const submission = { number: String(row.number), status: row.status, tags: row.tags, createdAt }

@@ -51,6 +51,17 @@ export const documentTemplateVersions = core.table('document_template_versions',
   tenantPolicy(table.tenantId),
 ]).enableRLS()
 
+export const documentVerificationLocations = core.table('document_verification_locations', {
+  verifyCode: text('verify_code').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+  documentId: text('document_id').notNull(),
+}, table => [
+  check('document_verification_locations_verify_code_check', sql`${table.verifyCode} ~ '^[0-9A-HJKMNP-TV-Z]{10}$'`),
+  check('document_verification_locations_document_id_check', sql`${table.documentId} ~ '^doc_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  unique('document_verification_locations_tenant_id_document_id_key').on(table.tenantId, table.documentId),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
 export const documents = core.table('documents', {
   id: text('id').primaryKey(),
   tenantId: text('tenant_id').notNull(),

@@ -825,6 +825,8 @@ Yerleşim işi, form kapsamındaki sürümü ve özel kaynak PDF'ini kullanır. 
 
 Birincilde kayıtlı doğrulama koduyla taşınan belge, güncel PDF durumu, özet, form ve logo için atanmış veritabanına bakar. Birincil kuruluşun etkinliğini ve adını sağlar. Bkz. [ADR 1052](../adr/1052-verify-copied-documents-on-the-assigned-database.md).
 
+Doğrulama kodu birincil dizinde tek PDF kimliğine ayrılır. Geçerli kuruluş atamasıyla aynı kimlik ve kodun birlikte bulunması gerekir. Yeni kodlar PDF yayımından önce ayrılır ve tekrar kullanılır. Kod ayrılmış olsa bile yayımlanmamış veya kapsam dışı belge `404` döndürür. Bkz. [ADR 1058](../adr/1058-reserve-document-verification-locations.md).
+
 Birincil PDF işçisi hazırlanma, yayım ve başarısızlık kaydı sırasında kuruluşun ortak veritabanı atamasını doğrular. Atama değişmişse birincilde PDF, özel dosya veya iş sonucu yazılmaz. Bkz. [ADR 1054](../adr/1054-stop-retained-document-jobs-at-the-primary.md).
 
 Atanmış kuruluşun belge listesi, ayrıntısı, arşiv önizlemesi ve imzalı indirmesi hedefteki güncel yanıt ve belgeyi okur. Etkin üyelik, çalışma alanı ve PDF sağlayıcısı birincilde çözülür. İptal hedefe uygulanır, denetim birincilde olay kimliğiyle eşleştirilir. İptalden önce verilen indirme bağlantısı tekrar doğrulanır. Atanmış liste üretim yolu hazır olana dek `generationAvailable: false` döndürür. Bkz. [ADR 1055](../adr/1055-manage-private-documents-on-assigned-databases.md).
@@ -832,6 +834,8 @@ Atanmış kuruluşun belge listesi, ayrıntısı, arşiv önizlemesi ve imzalı 
 Atanmış katılımcı oturumunun alındı PDF durumu ve özel indirmesi güncel veri hedefini kullanır. Hedefte aynı oturum özeti, süresi, yanıt kapsamı ve iptal edilmemiş dosya kaydı aranır. Birincil kuruluş ve çalışma alanı etkin olmalıdır. Bkz. [ADR 1059](../adr/1059-read-assigned-receipt-pdfs.md).
 
 Atanmış formun baskı şablonu seçicisi formu ve şablonları güncel içerik hedefinden listeler. Çalışma alanı, izinler ve etkin baskı eklentileri birincil veritabanından denetlenir. Bkz. [ADR 1060](../adr/1060-list-assigned-print-template-options.md).
+
+Atanmış taslağın baskı provası, yayımlanmış şablon provası ve PDF öğesi seçicisi güncel içerik hedefini kullanır. Erişim, çalışma alanı, kuruluş adı ve etkin sağlayıcılar birincilde doğrulanır. Bkz. [ADR 1061](../adr/1061-preview-assigned-form-documents.md).
 
 Yerleşim provası aynı formda belge yönetim izni ister. Yayımlanmış şablon PDF olarak örnek değerlerden veya yetkili kayıtlı yanıttan açılır. Taslak formun atanmış yerleşimi PNG olarak döner. Prova doğrulama kaydı veya belge işi yazmaz. Bkz. [ADR 0556](../adr/0556-overlay-template-previews.md). Taslak uç, yayımlanmamış bir yerleşimi `layout: 'overlay'` ve `definition` ile alır. Kaynağın kapsamı, sayfa ölçüleri ve alanları prova öncesi doğrulanır. Bkz. [ADR 0559](../adr/0559-overlay-draft-proofs.md).
 

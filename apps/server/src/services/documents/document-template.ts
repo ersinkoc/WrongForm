@@ -20,7 +20,7 @@ export async function resolveDocumentDesigner(tx: SqlExecutor, kernel: TemplateK
   return installed && kernel.isCurrentPlugin?.(designer.pluginId, installed.candidate) ? designer : undefined
 }
 
-export async function readDocumentTemplate(tx: SqlExecutor, kernel: TemplateKernel, tenantId: string, formId: string, id: string, version?: number) {
+export async function readDocumentTemplate(tx: SqlExecutor, kernel: TemplateKernel, tenantId: string, formId: string, id: string, version?: number, authority = tx) {
   const [stored] = await tx.query(`
     SELECT t.id, t.kind, v.version, v.definition FROM core.document_templates t
     JOIN core.document_template_versions v ON v.tenant_id = t.tenant_id AND v.template_id = t.id
@@ -33,13 +33,13 @@ export async function readDocumentTemplate(tx: SqlExecutor, kernel: TemplateKern
     case 'auto':
       return { id: template.id, version: template.version, kind: 'auto' as const }
     case 'designed': {
-      const layout = await resolveDocumentDesigner(tx, kernel, tenantId)
+      const layout = await resolveDocumentDesigner(authority, kernel, tenantId)
       if (!layout) throw new WfError('plugin.unavailable', 'The PDF designer is unavailable')
       const plan = layout.plan(template.definition)
       return { id: template.id, version: template.version, kind: 'designed' as const, definition: template.definition, layout, plan }
     }
     case 'overlay': {
-      const overlay = await resolvePdfOverlay(tx, kernel, tenantId)
+      const overlay = await resolvePdfOverlay(authority, kernel, tenantId)
       const plan = overlay.plan(template.definition)
       return { id: template.id, version: template.version, kind: 'overlay' as const, definition: template.definition, overlay, plan }
     }

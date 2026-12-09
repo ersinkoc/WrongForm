@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { copyFile, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,7 +18,14 @@ import { withTestDatabase } from './test-database.js'
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF against current assigned metadata', { timeout: 25_000 }, async () => {
   await withTestDatabase(async ({ pool: source }) => {
     await withTestDatabase(async ({ pool: target }) => {
-      await Promise.all([runCoreMigrations(source), runCoreMigrations(target)])
+      const migration = '0179_document_verification_locations.sql'
+      const older = await mkdtemp(join(tmpdir(), 'wrongform-before-document-locations-'))
+      try {
+        const installed = new URL('../../kernel/migrations/', import.meta.url)
+        const files = (await readdir(installed)).filter(name => /^\d{4}_.+\.sql$/u.test(name) && name < migration)
+        await Promise.all(files.map(name => copyFile(new URL(name, installed), join(older, name))))
+        await Promise.all([runCoreMigrations(source, older), runCoreMigrations(target)])
+      } finally { await rm(older, { force: true, recursive: true }) }
       const masterKey = Buffer.alloc(32, 63)
       const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(source, masterKey)
       const first = (await source.query('SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId]))[0]
@@ -28,6 +35,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF a
       await target.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Assigned')", [workspace, tenantId])
       await target.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
         VALUES ($1,$2,$3,'assigned-form','Assigned form','draft',$4::jsonb,'fixture')`, [formId, tenantId, workspace, emptySchema('en')])
+      await target.query('UPDATE core.forms SET draft_rev = 3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
       const [version, submission, template, document, file] = [newId('fv'), newId('sub'), newId('dt'), newId('doc'), newId('fil')]
       const code = '1ABCDEFGHJ'
       const bytes = Buffer.from('%PDF-1.7\nAssigned organization\n%%EOF\n')
@@ -50,6 +58,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF a
             VALUES ($1,$2,$3,$4,1,$5,$6,$7,$8)`, [document, tenantId, submission, template, file, sha256, code, createdAt])
         })
       }
+      expect(await source.query("SELECT to_regclass('core.document_verification_locations') AS registry")).toEqual([{ registry: null }])
+      await expect(runCoreMigrations(source)).resolves.toMatchObject({ applied: [migration] })
+      expect(await source.query('SELECT verify_code, document_id FROM core.document_verification_locations WHERE tenant_id = $1', [tenantId]))
+        .toEqual([{ verify_code: code, document_id: document }])
       const directory = await mkdtemp(join(tmpdir(), 'wrongform-assigned-document-'))
       const kernel = await createWrongformKernel({ directory, database, plugins: [], hookLogger: { warn() {}, error() {} } })
       try {
@@ -59,8 +71,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF a
         const png = 'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC'
         const image = { page: 1, widthPt: 595, heightPt: 842 }
         const rasterize = vi.fn(async () => [{ ...image, png: Buffer.from(png, 'base64') }])
-        kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}),
-          render: async () => bytes, rasterize })
+        const render = vi.fn<(input: unknown) => Promise<Uint8Array>>(async () => bytes)
+        kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}), render, rasterize })
+        kernel.registries.pdfElements.registerForReload('pdf-chromium', { name: 'note', label: { en: 'Note' }, icon: 'file', defaultProps: {},
+          propsSchema: v.strictObject({}), render: () => '<p>Note</p>' })
         const targetDatabase = identityDatabase(target)
         const content: Pick<TenantContentRouter, 'read' | 'write'> = {
           read: (id, _, run) => targetDatabase.withTenant(id, run, { snapshot: true }),
@@ -72,12 +86,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF a
         const sessions = createIdentitySessions(database, { masterKey })
         const authorization = kernel.authorization ?? expect.unreachable()
         const options = { kernel: { ...kernel, isCurrentPlugin: (plugin: string, candidate: string | null) =>
-          plugin === 'pdf-chromium' && candidate === 'fixture-pdf' }, storage, masterKey, publicUrl, content }
+          (plugin === 'pdf-chromium' && candidate === 'fixture-pdf') || (plugin === 'pdf-designer' && candidate === 'fixture-layout') }, storage, masterKey, publicUrl, content }
         const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           security: { requests: kernel.requests, publicUrl, authenticate: createTenantAuthenticator({ database, sessions,
             resolvePermissions: authorization.resolvePermissions }) },
           rateLimiter: createRateLimiter(database, { secret: masterKey }),
           routes: [...createDocumentReadRoutes(options), createDocumentDraftTemplateOptionsRoute(options.kernel, content),
+            createDocumentDraftPreviewRoute(options.kernel, storage, content), createDocumentPdfElementsRoute(options.kernel, content),
+            createPublishedTemplatePreviewRoute(options.kernel, storage, content),
             ...createDocumentVerifyRoutes(database, undefined, content)] })
         const request = (path: string, init?: RequestInit) => app.fetch(new Request(new URL(path, publicUrl), init))
         const getPrivate = (path: string) => request(path, { headers: { cookie } })
@@ -86,15 +102,69 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF a
         const publicPath = `/api/public/v1/verify/${code}`
         const grantRole = (permissions: string[]) => source.query('UPDATE core.roles SET permissions = $3::text[] WHERE tenant_id = $1 AND id = $2',
           [tenantId, roleId, permissions])
+        const assignedOnly = newId('doc')
+        const assignedFile = newId('fil')
+        const reserved = '2ABCDEFGHJ'
+        await source.query(`INSERT INTO core.document_verification_locations (tenant_id, document_id, verify_code) VALUES ($1,$2,$3)`,
+          [tenantId, assignedOnly, reserved])
+        const assignedPath = `/api/public/v1/verify/${reserved}`
+        expect((await request(assignedPath)).status).toBe(404)
+        await target.query(`INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id)
+          VALUES ($1,$2,'local',$3,'assigned.pdf','application/pdf',$4,$5,'clean','document',$6)`,
+        [assignedFile, tenantId, `t/${tenantId}/2026/03/${assignedFile}`, bytes.length, sha256, assignedOnly])
+        await target.query(`INSERT INTO core.documents (id,tenant_id,submission_id,template_id,template_version,file_id,sha256,verify_code,created_at)
+          VALUES ($1,$2,$3,$4,1,$5,$6,$7,$8)`, [assignedOnly, tenantId, submission, template, assignedFile, sha256, reserved, createdAt])
+        expect(await source.query('SELECT id FROM core.documents WHERE tenant_id = $1 AND id = $2', [tenantId, assignedOnly])).toEqual([])
+        expect(await (await request(assignedPath)).json()).toMatchObject({ status: 'valid', submissionNumber: 2, sha256 })
+        expect(await database.withTenant(newId('tnt'), tx => tx.query(
+          'SELECT document_id FROM core.document_verification_locations WHERE verify_code = $1', [reserved]))).toEqual([])
+        await expect(source.query(`INSERT INTO core.document_verification_locations (tenant_id, document_id, verify_code) VALUES ($1,$2,$3)`,
+          [tenantId, newId('doc'), reserved])).rejects.toMatchObject({ code: '23505' })
         const chooser = `/api/v1/forms/${formId}/draft/print-templates`
         const read = ['forms:read', 'submissions:read', 'documents:read', 'documents:generate']
         await grantRole(read)
         expect(await (await request(publicPath)).json()).toEqual({ tenantName: 'Realtime', formTitle: 'Assigned form', submissionNumber: 2,
           sha256, createdAt, status: 'valid' })
+        const proof = () => request(`/api/v1/forms/${formId}/draft/print-preview`, { method: 'POST', body: JSON.stringify({ rev: 3 }),
+          headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' } })
+        const draftProof = await proof()
+        expect(draftProof.status).toBe(200)
+        expect(await draftProof.json()).toMatchObject({ rev: 3, pages: [{ ...image, png }] })
+        const rendered = v.object({ html: v.string(), headerHtml: v.string() }).parse(render.mock.lastCall?.[0])
+        expect(rendered.html).toContain('Assigned form')
+        expect(rendered.html).toContain('Realtime')
+        rasterize.mockClear()
+        const elements = `/api/v1/forms/${formId}/draft/pdf-elements`
+        expect((await getPrivate(elements)).status).toBe(403)
         expect(await (await getPrivate(chooser)).json()).toEqual({ items: [{ id: template, name: 'Assigned template' }], nextCursor: null })
         expect(await (await getPrivate(collection)).json()).toMatchObject({ generationAvailable: false, revocationAvailable: false,
-          items: [{ id: document, templateName: 'Assigned template', downloadable: true }] })
+          items: expect.arrayContaining([{ id: document, templateName: 'Assigned template', downloadable: true, submissionId: submission,
+            templateVersion: 1, createdAt, revokedAt: null }]) })
         expect(await (await getPrivate(resource)).json()).toMatchObject({ id: document, templateName: 'Assigned template' })
+        const designed = newId('dt')
+        await source.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
+          VALUES ('pdf-designer','0.1.0','core','{}','installed','fixture-layout')`)
+        await source.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-designer',true)", [tenantId])
+        kernel.registries.pdfLayouts.registerForReload('pdf-designer', { name: 'designed', definitionSchema: v.strictObject({}),
+          plan: () => ({ publishedFileIds: [], tenantLogo: false, verification: false }),
+          render: (_, model) => ({ html: `<p>${model.tenant.name} | ${model.form.title} | ${model.submission.number}</p>`,
+            paper: 'A4', orientation: 'portrait', marginsMm: { top: 10, bottom: 10, left: 10, right: 10 }, assets: {} }) })
+        await target.transaction(async tx => {
+          await tx.query(`INSERT INTO core.document_templates (id,tenant_id,form_id,name,kind,current_version)
+            VALUES ($1,$2,$3,'Assigned layout','designed',1)`, [designed, tenantId, formId])
+          await tx.query("INSERT INTO core.document_template_versions (tenant_id,template_id,version,definition) VALUES ($1,$2,1,'{}')",
+            [tenantId, designed])
+        })
+        const postedProof = await request(`/api/v1/document-templates/${designed}/preview`, { method: 'POST', body: JSON.stringify({ submissionId: submission }),
+          headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' } })
+        expect(postedProof.status).toBe(403)
+        await grantRole([...read, 'documents:manage'])
+        const savedProof = await request(`/api/v1/document-templates/${designed}/preview`, { method: 'POST', body: JSON.stringify({ submissionId: submission }),
+          headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' } })
+        expect(savedProof.status).toBe(200)
+        expect(Buffer.from(await savedProof.arrayBuffer())).toEqual(bytes)
+        expect(render.mock.lastCall?.[0]).toMatchObject({ html: '<p>Realtime | Assigned form | 2</p>' })
+        await grantRole(read)
         const previewed = await getPrivate(resource + '/preview')
         expect(previewed.status).toBe(200)
         expect(await previewed.json()).toEqual({ pages: [{ ...image, png }] })
@@ -110,12 +180,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF a
         await source.query('UPDATE core.workspaces SET archived_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, workspace])
         expect((await getPrivate(collection)).status).toBe(404)
         expect((await getPrivate(chooser)).status).toBe(404)
+        expect((await proof()).status).toBe(404)
         expect((await getPrivate(url)).status).toBe(404)
         await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenantId, workspace])
         const revoke = (reason: string) => request(resource + '/revoke', { method: 'POST', body: JSON.stringify({ reason }),
           headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' } })
         expect((await revoke('incorrect')).status).toBe(403)
         await grantRole([...read, 'documents:manage'])
+        expect(await (await getPrivate(elements)).json()).toMatchObject({ items: [{ name: 'pdf-chromium/note' }] })
         const revoked = await revoke('incorrect')
         expect(revoked.status).toBe(200)
         const receipt = v.object({ id: v.string(), revokedAt: v.iso.datetime() }).parse(await revoked.json())
@@ -960,7 +1032,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
         expect(await pool.query('SELECT id FROM core.documents WHERE tenant_id = $1 AND id = $2', [tenantId, movingDocument])).toEqual([])
         expect(await pool.query("SELECT id FROM core.files WHERE tenant_id = $1 AND owner_type = 'document' AND owner_id = $2", [tenantId, movingDocument])).toEqual([])
       } finally { await placeTenant('shared') }
+      const [reservation] = await pool.query(`SELECT verify_code FROM core.document_verification_locations
+        WHERE tenant_id = $1 AND document_id = $2`, [tenantId, movingDocument])
+      const reservedCode = v.string().parse(reservation?.verify_code)
+      expect((await app.fetch(new Request(publicUrl + '/api/public/v1/verify/' + reservedCode))).status).toBe(404)
       await worker.handle(movingJob, renderSignal)
+      expect(await pool.query('SELECT verify_code FROM core.documents WHERE tenant_id = $1 AND id = $2', [tenantId, movingDocument]))
+        .toEqual([{ verify_code: reservedCode }])
       expect(await readStatus(movingPath)).toBe('ready')
     } finally { await stop?.(); await queue.close(); await realKernel.stop(); await rm(directory, { recursive: true, force: true }) }
   })

@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { documentTemplateIdSchema, documentTemplatePreviewSchema, draftPrintPreviewInput, draftPrintPreviewResult } from '@wrongform/builder-core/query'
 import type { DocumentTemplatePreviewInput, DraftPrintPreviewInput } from '@wrongform/builder-core/query'
 import { resolveText, WfError } from '@wrongform/kernel'
-import type { PrintModel, WrongformKernel } from '@wrongform/kernel'
+import type { PrintModel, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -11,7 +11,7 @@ import { enabledFields, enabledLocaleFieldData } from '../builder-catalog/contri
 import { loadDraft } from '../drafts/draft-history.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
 import { privateFileHeaders } from '../files/private-file-links.js'
-import { requireFormPermission, withFormScope } from '../forms/form-access.js'
+import { requireFormPermission, requireFormWorkspace, withFormReadScope } from '../forms/form-access.js'
 import { createSubmissionEngine, submissionFunctions } from '../submissions/submission-engine.js'
 import { buildAutomaticPrintInput, selectDocumentPrintContent } from './automatic-print.js'
 import { buildDesignedPrintInput } from './designed-print.js'
@@ -43,15 +43,15 @@ function canRasterize(provider: DocumentProvider | undefined): provider is Raste
 const previewLimit: NonNullable<HttpRoute['rateLimit']> = (_request, { tenantId, actor }) => tenantId && actor
   ? { namespace: 'document-preview', subject: tenantId + ':' + actor.id, limit: 60, windowMs: 300_000 } : null
 
-function documentPreview(kernel: PreviewKernel, storage?: UploadStorageSelection) {
-  const withScope = withFormScope(kernel)
+function documentPreview(kernel: PreviewKernel, storage?: UploadStorageSelection, content?: Pick<TenantContentReader, 'read'>) {
+  const withScope = withFormReadScope(kernel, content)
   return async (query: PreviewRequest, signal: AbortSignal) => {
     const { locale: requestedLocale, sampleValues = {}, submissionId } = query.input
     const inlineOverlay = query.kind === 'draft' && query.input.layout === 'overlay'
     if (Buffer.byteLength(JSON.stringify(sampleValues)) > 32_768) {
       throw new WfError('validation.preview_values', 'The sample response is too large')
     }
-    const prepared = await withScope(async (tx, scope) => {
+    const prepared = await withScope(async (tx, scope, authority) => {
       let formId: string
       let definition: DraftPrintPreviewInput['definition']
       let overlayId: string | undefined
@@ -60,8 +60,8 @@ function documentPreview(kernel: PreviewKernel, storage?: UploadStorageSelection
         formId = query.formId
         definition = query.input.definition
       } else {
-        const { template } = await readManagedTemplate(tx, scope, query.templateId)
-        if (submissionId) responseScope = await requireDocumentSource(tx, scope, submissionId, false)
+        const { template } = await readManagedTemplate(tx, scope, query.templateId, false, authority)
+        if (submissionId) responseScope = await requireDocumentSource(tx, scope, submissionId, false, authority)
         const requestedForm = query.input.formId ?? responseScope?.formId
         if (template.formId && requestedForm && template.formId !== requestedForm) {
           throw new WfError('documents.not_found', 'The document template was not found for this form')
@@ -73,6 +73,7 @@ function documentPreview(kernel: PreviewKernel, storage?: UploadStorageSelection
         else definition = template.definition
       }
       const draft = await loadDraft(tx, scope, formId)
+      if (tx !== authority) await requireFormWorkspace(authority, scope, 'forms:read', draft.workspaceId)
       if (query.kind === 'draft' && draft.rev !== query.input.rev) throw new WfError('conflict.stale', 'The form draft has changed')
       const { schema, title } = draft
       if (definition) requireFormPermission(scope, 'documents:manage', draft.workspaceId)
@@ -81,23 +82,23 @@ function documentPreview(kernel: PreviewKernel, storage?: UploadStorageSelection
       if (!locales.includes(locale)) throw new WfError('validation.preview_locale', 'The language is unavailable in this form')
       let template: Design | Overlay | { readonly kind: 'auto' } | undefined
       if (definition && inlineOverlay) {
-        const overlay = await resolvePdfOverlay(tx, kernel, scope.tenantId)
+        const overlay = await resolvePdfOverlay(authority, kernel, scope.tenantId)
         template = { kind: 'overlay', overlay, definition, plan: overlay.plan(definition) }
       } else if (definition) {
-        const layout = await resolveDocumentDesigner(tx, kernel, scope.tenantId)
+        const layout = await resolveDocumentDesigner(authority, kernel, scope.tenantId)
         if (!layout) throw new WfError('plugin.unavailable', 'The PDF designer is unavailable')
         template = { kind: 'designed', layout, definition, plan: layout.plan(definition) }
       } else {
         const id = overlayId ?? schema.print.defaultTemplateId
-        if (id) template = await readDocumentTemplate(tx, kernel, scope.tenantId, formId, id)
+        if (id) template = await readDocumentTemplate(tx, kernel, scope.tenantId, formId, id, undefined, authority)
       }
       if (template?.kind === 'overlay') requireFormPermission(scope, 'documents:manage', draft.workspaceId)
       const provider = query.kind === 'template' && template?.kind === 'overlay'
-        ? undefined : await resolveDocumentProvider(tx, kernel, scope.tenantId)
+        ? undefined : await resolveDocumentProvider(authority, kernel, scope.tenantId)
       if ((template?.kind !== 'overlay' && !provider) || (query.kind === 'draft' && !canRasterize(provider))) {
         throw new WfError('plugin.unavailable', 'PDF preview is unavailable')
       }
-      const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
+      const enabled = await kernel.enabledTenantPlugins(scope.tenantId, authority)
       async function prepareTemplate(template: Design | Overlay, model: PrintModel, source: DesignSource, responseId?: string) {
         const selection = selectDocumentPrintContent(model, source.fieldDefinitions)
         const submission = storage && responseId ? await readDocumentImages(tx, scope.tenantId, responseId, selection) : []
@@ -111,11 +112,11 @@ function documentPreview(kernel: PreviewKernel, storage?: UploadStorageSelection
         return { kind: 'designed' as const, model, template, enabled: [...enabled], published, logo, selection, source, submission }
       }
       if (submissionId && template && template.kind !== 'auto') {
-        const authorized = responseScope ?? await requireDocumentSource(tx, scope, submissionId, false)
+        const authorized = responseScope ?? await requireDocumentSource(tx, scope, submissionId, false, authority)
         if (authorized.formId !== formId || authorized.workspaceId !== draft.workspaceId) {
           throw new WfError('submissions.not_found', 'The response was not found')
         }
-        const source = await loadDocumentPrintSource(tx, kernel, { tenantId: scope.tenantId, workspaceId: draft.workspaceId, submissionId })
+        const source = await loadDocumentPrintSource(tx, kernel, { tenantId: scope.tenantId, workspaceId: draft.workspaceId, submissionId }, authority)
         const { model, context } = source
         if (!requestedLocale || !model.schema.settings.locales.includes(requestedLocale)) {
           return { ...await prepareTemplate(template, model, source, submissionId), provider }
@@ -126,7 +127,7 @@ function documentPreview(kernel: PreviewKernel, storage?: UploadStorageSelection
         const updated = { ...model, form, submission: { ...model.submission, statusLabel } }
         return { ...await prepareTemplate(template, updated, { ...source, context: { ...context, form: { ...context.form, locale: requestedLocale } } }, submissionId), provider }
       }
-      const [row] = await tx.query('SELECT name, settings FROM core.tenants WHERE id = $1', [scope.tenantId])
+      const [row] = await authority.query('SELECT name, settings FROM core.tenants WHERE id = $1', [scope.tenantId])
       const tenant = tenantBrand.parse(row)
       const fields = enabledFields(kernel.registries, enabled)
       const fieldData = enabledLocaleFieldData(kernel.registries, enabled)
@@ -183,8 +184,9 @@ function documentPreview(kernel: PreviewKernel, storage?: UploadStorageSelection
   }
 }
 
-export function createDocumentDraftPreviewRoute(kernel: PreviewKernel, storage?: UploadStorageSelection): HttpRoute {
-  const render = documentPreview(kernel, storage)
+export function createDocumentDraftPreviewRoute(kernel: PreviewKernel, storage?: UploadStorageSelection,
+  content?: Pick<TenantContentReader, 'read'>): HttpRoute {
+  const render = documentPreview(kernel, storage, content)
   return jsonBodyRoute({
     path: '/api/v1/forms/{id}/draft/print-preview', method: 'post', operationId: 'renderDraftPrintPreview', summary: 'Render the saved form draft to sample page images',
     authentication: 'required', parameters: [{ in: 'path', name: 'id', required: true, schema: formIdSchema }],
@@ -205,8 +207,9 @@ export function createDocumentDraftPreviewRoute(kernel: PreviewKernel, storage?:
   })
 }
 
-export function createPublishedTemplatePreviewRoute(kernel: PreviewKernel, storage?: UploadStorageSelection): HttpRoute {
-  const render = documentPreview(kernel, storage)
+export function createPublishedTemplatePreviewRoute(kernel: PreviewKernel, storage?: UploadStorageSelection,
+  content?: Pick<TenantContentReader, 'read'>): HttpRoute {
+  const render = documentPreview(kernel, storage, content)
   return jsonBodyRoute({
     path: '/api/v1/document-templates/{id}/preview', method: 'post', operationId: 'renderDocumentTemplatePreview',
     summary: 'Preview a published PDF template', authentication: 'required',

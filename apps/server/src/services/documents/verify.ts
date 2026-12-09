@@ -1,4 +1,5 @@
 import { v } from '@oxog/vld'
+import { responseDocumentIdSchema } from '@wrongform/builder-core/query'
 import { WfError } from '@wrongform/kernel'
 import type { DatabasePools, RequestContextStore, SqlExecutor, TenantContentReader } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -36,10 +37,11 @@ async function readVerification(database: DatabasePools, event: HttpRequest, inc
   const code = documentVerificationCode.safeParse(event.params.verifyCode)
   if (event.customDomain || !code.success) throw notFound()
   const [location] = await database.withPlatform('tenancy', sql => sql.query(
-    'SELECT tenant_id FROM core.documents WHERE verify_code = $1', [code.data],
+    'SELECT tenant_id, document_id FROM core.document_verification_locations WHERE verify_code = $1', [code.data],
   ))
   if (!location) throw notFound()
   const tenantId = v.string().parse(location.tenant_id)
+  const documentId = responseDocumentIdSchema.parse(location.document_id)
   return database.withTenant(tenantId, async authority => {
     const [tenant] = await authority.query("SELECT name FROM core.tenants WHERE id = $1 AND status = 'active' FOR SHARE", [tenantId])
     if (!tenant) throw notFound()
@@ -50,8 +52,8 @@ async function readVerification(database: DatabasePools, event: HttpRequest, inc
         FROM core.documents d
         JOIN core.submissions s ON s.tenant_id = d.tenant_id AND s.id = d.submission_id
         JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
-        WHERE d.tenant_id = $1 AND d.verify_code = $2 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
-      `, [tenantId, code.data])
+        WHERE d.tenant_id = $1 AND d.verify_code = $2 AND d.id = $3 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
+      `, [tenantId, code.data, documentId])
       if (!stored) throw notFound()
       const { formId, createdAt, ...record } = metadataRow.parse({ ...stored, tenantName: tenant.name })
       const logo = includeLogo ? await readDocumentLogo(sql, tenantId, formId) : undefined
