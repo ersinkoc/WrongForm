@@ -2929,6 +2929,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Uygulama ve PDF imajlarını taşıyan arşivin SHA-256 manifesti yerel anahtarla Cosign imzası alır. Alıcı yüklemeden önce güvenilen açık anahtarı ve arşiv özetini doğrular. Değişen manifest veya arşiv çevrimdışı provada reddedilir.
 - Cosign 3.1.6 ile uygulama ve PDF imajları doğrulandı. Dış ağ proxy üzerinden kapalıyken iki değiştirilmiş girdi de reddedildi.
 
+### P7-T16h — Paketlenmiş form yayınında oturum kanıtını doğrula
+- [x] Durum
+- Bağımlılık: P7-T16c
+- Referans: §2.9, 07 §2, 07 §4.4 ve ADR 1113
+- Dosyalar: paketlenmiş şirket başvuru provası ve ASVS kanıtı
+- Kabul kriterleri: İki yerleşimde de geçerli cookie'lere rağmen başlığı eksik yayın isteği `403 auth.csrf_invalid` döndürür. Aynı tekrar anahtarıyla SDK üzerinden gerekli kanıtı taşıyan istek yayımlar ve form yanıt alır.
+- İki paketlenmiş yerleşimde de eksik başlık reddedildi. Ardından aynı anahtarla yayımlanan formlar ikişer yanıt aldı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

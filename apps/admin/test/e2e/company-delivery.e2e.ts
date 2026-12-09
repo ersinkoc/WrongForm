@@ -138,8 +138,24 @@ await withCompanyInstallation(async fixture => {
   if (bothPlacements) await confirmEditor(fixture)
   const form = await fixture.client.createImportedForm({ title: companyApplicationTitle, workspaceId: fixture.workspaceId, schema: companyApplication },
     randomUUID())
-  await fixture.request(`/forms/${form.id}/publish`, 'POST', { expectedDraftRev: form.draftRev }, undefined,
-    { headers: { 'Idempotency-Key': randomUUID() } })
+  const publishPath = `/forms/${form.id}/publish`
+  const publishBody = { expectedDraftRev: form.draftRev }
+  const publishKey = randomUUID()
+  if (bothPlacements) {
+    const response = await fetch(new URL('/api/v1' + publishPath, fixture.origin), {
+      method: 'POST',
+      headers: {
+        Cookie: fixture.browserCookies.map(({ name, value }) => `${name}=${value}`).join('; '),
+        Origin: fixture.origin.origin,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': publishKey,
+      },
+      body: JSON.stringify(publishBody),
+    })
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ code: 'auth.csrf_invalid' })
+  }
+  await fixture.request(publishPath, 'POST', publishBody, undefined, { headers: { 'Idempotency-Key': publishKey } })
   const created = await fixture.client.createWebhook({ name: 'Company application fixture', url: fixture.webhookUrl,
     events: ['submission.created'], formIds: [form.id] }, randomUUID())
   const { webhook, secret } = created.value
