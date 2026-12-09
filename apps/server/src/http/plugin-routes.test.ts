@@ -75,7 +75,7 @@ test('matches plugin-local routes with literal precedence and performs HEAD sema
 test('enforces identity type, tenant enablement, permission, CSRF and parsed JSON', async () => {
   const { plugins, request } = await fixture()
   const adminPath = '/messages/1'
-  const send = (identity?: string, body = '{"message":" hello "}', media = 'application/json', csrf = true) => request(adminPath, {
+  const send = (identity?: string, body: BodyInit = '{"message":" hello "}', media = 'application/json', csrf = true) => request(adminPath, {
     method: 'POST', body, headers: {
       'content-type': media, ...(identity ? { 'x-fixture-identity': identity } : {}),
       ...(csrf ? { cookie: 'wf_csrf=session-token', 'x-wf-csrf': 'session-token' } : {}),
@@ -88,6 +88,11 @@ test('enforces identity type, tenant enablement, permission, CSRF and parsed JSO
     expect(await (await send('admin', '{}', 'application/json', false)).json()).toMatchObject({ code: 'auth.csrf_invalid' })
     expect((await send('admin', '{}', 'text/plain')).status).toBe(415)
     expect((await send('admin', '{')).status).toBe(400)
+    const invalidEncoding = await send('admin', Buffer.concat([
+      Buffer.from('{"message":"'), Buffer.from([0xc3]), Buffer.from('"}'),
+    ]))
+    expect(invalidEncoding.status).toBe(400)
+    expect(await invalidEncoding.json()).toMatchObject({ code: 'http.invalid_json' })
     expect((await send('admin', '{"message":5}')).status).toBe(422)
     expect(await (await send('admin')).json()).toEqual({ body: { message: 'hello' }, id: '1', tenantId: 'enabled', scopedTenant: 'enabled' })
     expect((await request('/greet/today', { headers: { 'x-fixture-identity': 'inactive' } })).status).toBe(404)

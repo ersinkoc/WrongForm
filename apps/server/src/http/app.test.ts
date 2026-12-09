@@ -7,7 +7,7 @@ import { jsonBodyRoute, jsonResponse } from './json.js'
 const request = v.strictObject({ label: v.string().min(1) })
 const response = v.strictObject({ id: v.string(), label: v.string() })
 const fixture = jsonBodyRoute({
-  method: 'post', path: '/api/v1/fixtures/{id}', operationId: 'createFixture', summary: 'Create fixture', body: request,
+  method: 'post', path: '/api/v1/fixtures/{id}', operationId: 'createFixture', summary: 'Create fixture', body: request, maxBodyBytes: 1024,
   parameters: [{ name: 'id', in: 'path', required: true, schema: v.string().min(2) }],
   responses: { 201: { description: 'Created', schema: response } },
 }, (event, body) => jsonResponse({ id: event.params.id, label: body.label }, 201))
@@ -193,6 +193,41 @@ describe('system HTTP application', () => {
     expect(reply.status).toBe(422)
     const problem = problemDetailsSchema.parse(await reply.json())
     expect(problem.issues?.map(issue => issue.path)).toEqual([['id']])
+  })
+
+  it('rejects invalid UTF-8 in bounded JSON without substituting characters', async () => {
+    const { app } = setup()
+    const reply = await app.fetch(makeRequest('/api/v1/fixtures/item-1', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: Buffer.concat([Buffer.from('{"label":"'), Buffer.from([0xc3]), Buffer.from('"}')]),
+    }))
+    expect(reply.status).toBe(400)
+    expect(await reply.json()).toMatchObject({ code: 'http.invalid_json' })
+  })
+
+  it('preserves split UTF-8 characters and the existing JSON byte limit', async () => {
+    const { app } = setup()
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(Buffer.from('\uFEFF{"label":"'))
+        const label = Buffer.from('İstanbul')
+        controller.enqueue(label.subarray(0, 1))
+        controller.enqueue(label.subarray(1))
+        controller.enqueue(Buffer.from('"}'))
+        controller.close()
+      },
+    })
+    const headers = { 'content-type': 'application/json' }
+    const init = { method: 'POST', headers, body, duplex: 'half' } as const
+    const accepted = await app.fetch(makeRequest('/api/v1/fixtures/item-1', init))
+    expect(accepted.status).toBe(201)
+    expect(await accepted.json()).toEqual({ id: 'item-1', label: 'İstanbul' })
+
+    const oversized = await app.fetch(makeRequest('/api/v1/fixtures/item-1', {
+      method: 'POST', headers, body: JSON.stringify({ label: 'İ'.repeat(512) }),
+    }))
+    expect(oversized.status).toBe(413)
+    expect(await oversized.json()).toMatchObject({ code: 'http.body_too_large' })
   })
 
   it('rejects repeated scalar query parameters before dispatch', async () => {

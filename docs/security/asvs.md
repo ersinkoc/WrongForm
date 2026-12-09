@@ -116,6 +116,7 @@ The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/
 
 | Requirement | Release status |
 | --- | --- |
+| v5.0.0-1.1.1 | The shared core and schema-based plugin JSON reader decodes UTF-8 once before parsing and schema validation. Invalid byte sequences are refused, and valid multibyte characters survive streaming boundaries. Other input encodings and application-specific decoding require separate evidence. [Core JSON test](../../apps/server/src/http/app.test.ts) · [Plugin JSON test](../../apps/server/src/http/plugin-routes.test.ts) |
 | v5.0.0-4.1.1 | Built-in CSV exports declare UTF-8 for complete and range downloads. The packaged sign-in and respondent documents and their JavaScript and CSS assets declare UTF-8. The SAML SP metadata route serves UTF-8 XML over HTTP. Other response surfaces require their own media-type assessment. [Signed export route test](../../packages/postgres/src/export-api.integration.test.ts) · [Packaged browser checks](../../apps/admin/test/e2e/http-policy.e2e.ts) · [SAML metadata HTTP test](../../packages/postgres/src/saml-portal-login.integration.test.ts) |
 | v5.0.0-5.2.2 | Fixed-format image, PDF and DOCX routes require the filename extension, declared MIME and detected type to agree. General file fields can still accept unknown formats as opaque downloads, and the application does not identify every file within an archive. [Typed upload tests](../../apps/server/src/services/files/sniff.test.ts) · [File upload policy](file-uploads.md) |
 | v5.0.0-5.4.3 | Open in the default deployment. ClamAV requires explicit configuration. Configured scans keep failed and pending respondent attachments private. [Deployment instructions](../operations/self-hosting.md#private-file-storage-and-pdf-rendering) · [Quarantine integration](../../packages/postgres/src/respondent-upload-completion.integration.test.ts) |
@@ -142,11 +143,11 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**95 mapped, 17 tracked open, 141 awaiting assessment**
+**95 mapped, 18 tracked open, 140 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Awaiting assessment |
 | --- | --- | --- | --- |
-| V1 | — | — | 1.1.1, 1.1.2, 1.2.1, 1.2.2, 1.2.3, 1.2.4, 1.2.5, 1.2.6, 1.2.7, 1.2.8, 1.2.9, 1.3.1, 1.3.2, 1.3.3, 1.3.4, 1.3.5, 1.3.6, 1.3.7, 1.3.8, 1.3.9, 1.3.10, 1.3.11, 1.4.1, 1.4.2, 1.4.3, 1.5.1, 1.5.2 |
+| V1 | — | 1.1.1 | 1.1.2, 1.2.1, 1.2.2, 1.2.3, 1.2.4, 1.2.5, 1.2.6, 1.2.7, 1.2.8, 1.2.9, 1.3.1, 1.3.2, 1.3.3, 1.3.4, 1.3.5, 1.3.6, 1.3.7, 1.3.8, 1.3.9, 1.3.10, 1.3.11, 1.4.1, 1.4.2, 1.4.3, 1.5.1, 1.5.2 |
 | V2 | — | — | 2.1.1, 2.1.2, 2.1.3, 2.2.1, 2.2.2, 2.2.3, 2.3.1, 2.3.2, 2.3.3, 2.3.4, 2.4.1 |
 | V3 | 3.3.1, 3.3.2, 3.3.4, 3.4.1, 3.4.2, 3.4.3, 3.4.4, 3.4.5, 3.4.6, 3.5.1 | — | 3.2.1, 3.2.2, 3.3.3, 3.5.2, 3.5.3, 3.5.4, 3.5.5, 3.7.1, 3.7.2 |
 | V4 | 4.1.2, 4.1.3 | 4.1.1 | 4.2.1, 4.3.1, 4.3.2, 4.4.1, 4.4.2, 4.4.3, 4.4.4 |

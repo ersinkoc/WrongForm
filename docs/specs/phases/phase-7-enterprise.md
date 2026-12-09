@@ -3490,6 +3490,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Bildirilmiş tek değerli sorgu parametresi yinelenirse uç işleyicisi çağrılmaz ve 422 yalnız parametre adını belirtir. Sorgu ve başlık ayrı okunur. İmzalı indirme ile kendi tekrar denetimini yapan protokol uçları mevcut hata sözleşmelerini uygular.
 - Doğrulama: 23 HTTP testi, 18 PostgreSQL testi ve genel doğrulamanın kapsam koşusundaki 2.980 test geçti. Yinelenen sorgu 422 aldı ve imzalı indirme yinelenen imzaya 404 döndürdü.
 
+### P7-T16bw — JSON isteklerinde geçerli UTF-8
+- [x] Durum
+- Bağımlılık: P7-T16b, P7-T16bv
+- Referans: §2.9, `06 §7`, `07 §2` ve ADR 1170
+- Dosyalar: Ortak HTTP JSON okuyucusu, çekirdek ve eklenti HTTP testleri ve ASVS kanıtı
+- Kabul kriterleri: Geçersiz UTF-8 çekirdek ve şemalı eklenti JSON uçlarında 400 döndürür. Parçalara bölünmüş geçerli UTF-8 değerleri korunur. Başlangıç BOM'u ve bayt sınırları mevcut kuralları izler.
+- Doğrulama: Her iki HTTP rotası geçersiz diziyi reddetti. 28 HTTP testi, 10 PostgreSQL testi ve genel doğrulamanın kapsam koşusundaki 2.982 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

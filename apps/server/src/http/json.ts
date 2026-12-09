@@ -35,8 +35,8 @@ export async function readJsonPayload(request: Request, maxBytes?: number): Prom
     throw new WfError('http.unsupported_media_type', 'Expected an application/json request')
   }
   try {
-    if (maxBytes === undefined) return await request.json()
-    return JSON.parse(await readLimitedText(request, maxBytes))
+    const decoder = new TextDecoder('utf-8', { fatal: true })
+    return JSON.parse(await readLimitedText(request, maxBytes ?? Infinity, decoder))
   } catch (error) {
     if (error instanceof WfError) throw error
     throw new WfError('http.invalid_json', 'The JSON request body is malformed')
