@@ -6,6 +6,11 @@ if [ "$#" -ne 2 ] || [ "$1" = "$2" ]; then
   exit 2
 fi
 
+directory=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+for image do
+  docker run --rm --network none -i --entrypoint node "$image" --input-type=module < "$directory/check-runtime-package.mjs"
+done
+
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"

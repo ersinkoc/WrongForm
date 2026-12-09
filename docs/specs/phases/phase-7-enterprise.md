@@ -3315,6 +3315,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Push ve PR mevcut orta önem eşiğini korur. Günlük ve elle başlatılan denetim varsayılan dalın üretim grafiğinde düşük veya daha yüksek düzeyde başarısız olur. Her iki koşu denetim raporunu başarısızlıkta da saklar. Politika düzeltme sürelerini ve aylık güncelleme incelemesini tanımlar.
 - Doğrulama: Kurulumsuz temiz kopyada Node 26.13.1 ve pnpm 12.23.0 ile iki eşik sıfır bildirim döndürdü. Başarısızlık ve zaman aşımı benzetimleri rapor dosyasını ve başarısız çıkışı doğruladı. actionlint ve genel doğrulamanın kapsam koşusundaki 2.961 test geçti.
 
+### P7-T16bc — Birinci parti testleri çalışma imajlarının dışında tut
+- [x] Durum
+- Bağımlılık: P7-T16k, P7-T16s
+- Referans: §2.9 ve ADR 1150
+- Dosyalar: JavaScript SDK paket bildirimi, çalışma paketi denetimi ve imzalama provası
+- Kabul kriterleri: Derlenmiş SDK dışa aktarımları uygulama imajında bulunur. Birinci parti paket testi bulunan örnek reddedilir. Uygulama ve PDF renderer imajları imzalı arşivden önce denetlenir. Birinci parti çalışma varlıkları korunur.
+- Paket provası: Eski uygulama imajı imzalamadan önce reddedildi. Temiz imajda SDK istemcileri, tip bildirimleri ve UI token dosyası doğrulandı. İki imajın imzası ve özetleri doğrulandı, değiştirilmiş girdi reddedildi. Paketlenmiş renderer HTTPS üzerinden PDF ve PNG üretti.
+- Genel doğrulamanın kapsam koşusundaki 2.961 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

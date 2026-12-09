@@ -77,6 +77,7 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-14.3.2 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts), [admin shell tests](../../apps/server/src/http/admin-spa.test.ts) | Sign-in and the ordinary published form use `Cache-Control: no-store`. The admin shell tests cover authenticated HTML. |
 | v5.0.0-15.1.1 | [Dependency maintenance policy](dependency-maintenance.md), [advisory workflow](../../.github/workflows/production-advisories.yml) | The policy specifies severity-based triage and remediation windows and monthly review. The daily workflow checks the current production package lockfile between releases. |
 | v5.0.0-15.1.2 | [Runtime inventory](../operations/self-hosting.md), [source CI](../../.github/workflows/ci.yml) | CI publishes a CycloneDX inventory for the npm production dependencies of the deployment, administration frontend, form runtime, and PDF renderer. |
+| v5.0.0-15.2.3 | [Runtime package inspection](../../deploy/check-runtime-package.mjs), [signed image smoke](../../deploy/smoke-signed-images.sh) | The image smoke checks both production artifacts for source-control metadata and first-party test files and directories. The SDK ships compiled output. Third-party package contents and debug surfaces require separate assessment. |
 | v5.0.0-16.1.1 | [Self-hosted logging inventory](../operations/self-hosting.md#logging-and-telemetry) | The inventory records the sources, formats, destinations, access and retention responsibilities for the bundled deployment. Operator-configured external infrastructure needs its own inventory. |
 | v5.0.0-16.2.1 | [Audit API integration](../../packages/postgres/src/audit.integration.test.ts), [plugin logging context](../../packages/kernel/src/logging/plugin-logger.test.ts) | The audit API exposes event time, actor, action, subject and source event identifier within the selected organization. Plugin records carry the active request and tenant identifiers when available. |
 | v5.0.0-16.2.3 | [Logging inventory](../operations/self-hosting.md#logging-and-telemetry), [JSON stream setup](../../packages/kernel/src/logging/json-log-writer.ts), [HTTP-only OTLP test](../../apps/server/src/telemetry/http-telemetry.test.ts) | Packaged operational logs go to stderr. Organization and platform audit records are stored in PostgreSQL, and explicit CLI export goes to stdout. The optional OTLP transport sends traces and metrics. |
@@ -125,7 +126,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**85 mapped, 10 tracked open, 158 awaiting assessment**
+**86 mapped, 10 tracked open, 157 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Awaiting assessment |
 | --- | --- | --- | --- |
@@ -143,7 +144,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V12 | 12.1.1, 12.2.1, 12.3.2, 12.3.4 | 12.3.1, 12.3.3 | 12.1.2, 12.1.3, 12.2.2 |
 | V13 | 13.4.1, 13.4.4, 13.4.5 | — | 13.1.1, 13.2.1, 13.2.2, 13.2.3, 13.2.4, 13.2.5, 13.3.1, 13.3.2, 13.4.2, 13.4.3 |
 | V14 | 14.3.2 | — | 14.1.1, 14.1.2, 14.2.1, 14.2.2, 14.2.3, 14.2.4, 14.3.1, 14.3.3 |
-| V15 | 15.1.1, 15.1.2 | 15.2.1 | 15.1.3, 15.2.2, 15.2.3, 15.3.1, 15.3.2, 15.3.3, 15.3.4, 15.3.5, 15.3.6, 15.3.7 |
+| V15 | 15.1.1, 15.1.2, 15.2.3 | 15.2.1 | 15.1.3, 15.2.2, 15.3.1, 15.3.2, 15.3.3, 15.3.4, 15.3.5, 15.3.6, 15.3.7 |
 | V16 | 16.1.1, 16.2.1, 16.2.3, 16.2.4, 16.2.5, 16.3.1, 16.3.2, 16.3.4, 16.4.1, 16.4.2, 16.5.1, 16.5.3 | 16.4.3 | 16.2.2, 16.3.3, 16.5.2 |
 | V17 | — | — | 17.1.1, 17.2.1, 17.2.2, 17.2.3, 17.2.4, 17.3.1, 17.3.2 |
 
