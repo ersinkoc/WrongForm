@@ -3058,6 +3058,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Etkinlik ilk açılıştan itibaren 168 saatlik sınırı aşmaz. Eski kayıtlar için sınır mevcut ilk açılış zamanından hesaplanır. TOTP ve passkey doğrulaması sınırı uzatmaz. Oturum listesi dolmuş kayıtları göstermez. Daha kısa hareketsizlik ve kuruluş süreleri etkisini korur.
 - Doğrulama: PostgreSQL testlerinde etkinlik ve iki faktör türü ilk açılışın son tarihini korudu. Kilit beklerken sınırı aşan kayıt reddedildi. Hesap ve kuruluş listeleri süresi dolan eski kayıtları göstermedi. Paketlenmiş kurulum yeniden başlatıldığında kayan süresi ileri tarihli eski oturum reddedildi ve yeni tarayıcı girişi başarılı oldu.
 
+### P7-T16x — ASVS Seviye 2 kontrol listesini eksiksiz izle
+- [x] Durum
+- Bağımlılık: P7-T16b, P7-T16w
+- Referans: §2.9 ve ADR 1129
+- Dosyalar: `docs/security/asvs.md` ve kontrol listesini doğrulayan araç
+- Kabul kriterleri: Sabit ASVS 5.0.0 kaynağındaki 70 Seviye 1 ve 183 Seviye 2 kimliğinin her biri bir kez sınıflandırılır. Kanıt kapsamı, bilinen açık ve değerlendirilmeyi bekleyen gereksinim görünür. Bilinmeyen kimlik, yinelenen satır ve kopuk yerel kanıt bağlantısı reddedilir. Doğrulama sürüm uygunluğu ilan etmez.
+- Doğrulama: Oluşturulan 253 kimlik sabit kaynakla birebir eşleşti. Değiştirilmiş katalog, yinelenen kimlik ve kopuk yerel bağlantı reddedildi. Çevrimdışı test, belge durumunu ve kimlik özetini denetler.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
