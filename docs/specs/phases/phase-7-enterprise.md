@@ -2186,6 +2186,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Yalnız atanmış hedefteki çalıştırmalar ve elle başlatılabilir yayınlar listelenir. Ayrıntı çalıştırmaya sabitlenmiş sürümün adını verir. Birincildeki geçerli kuruluş, çalışma alanı ve iki izin her iki okumada doğrulanır. Başka kuruluş ve arşivli çalışma alanı kayıtları görmez.
 - İki ayrı PostgreSQL veritabanında üç sınama, ortak kullanımda üç sınama ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13bh — Yanıtın teslim durumunu atanmış veritabanından oku
+- [x] Durum
+- Bağımlılık: P3-T11b2b, P7-T13aj, P7-T13z
+- Referans: §2.7, `07 §4.6`, ADR 0388 ve ADR 1032
+- Dosyalar: bildirim teslim özeti, yapılandırılmış sunucu ve PostgreSQL sınaması
+- Kabul kriterleri: Alındı ve ekip e-posta durumları atanmış hedefin olay ve teslim kayıtlarından gelir. Birincilin eski teslimi sonucu değiştirmez. Güncel `submissions:read` ve etkin çalışma alanı birincilde denetlenir. Adres ve gövde yanıta eklenmez.
+- İki ayrı PostgreSQL veritabanında üç sınama, ortak kullanımda iki sınama ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

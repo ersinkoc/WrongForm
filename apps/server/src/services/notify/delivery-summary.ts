@@ -1,19 +1,20 @@
 import { v } from '@oxog/vld'
 import { notificationDeliveryStatusSchema, submissionNotificationsSchema } from '@wrongform/builder-core/query'
 import { WfError } from '@wrongform/kernel'
-import type { WrongformKernel } from '@wrongform/kernel'
+import type { TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
-import { allowedFormWorkspaces, withFormScope } from '../forms/form-access.js'
+import { allowedFormWorkspaces, requireFormWorkspace, withFormReadScope } from '../forms/form-access.js'
 import { setSubmissionQueryTimeout } from '../submissions/query-compiler.js'
 
 const aggregate = v.strictObject({
   kind: v.enum(['receipt', 'team']), status: notificationDeliveryStatusSchema, count: v.number().int().positive(),
 })
 
-export function createSubmissionNotificationsRoute(kernel: Pick<WrongformKernel, 'events' | 'requests'>): HttpRoute {
-  const withScope = withFormScope(kernel)
+export function createSubmissionNotificationsRoute(kernel: Pick<WrongformKernel, 'events' | 'requests'>,
+  content?: Pick<TenantContentReader, 'read'>): HttpRoute {
+  const read = withFormReadScope(kernel, content)
   return {
     path: '/api/v1/submissions/{id}/notifications', method: 'get', operationId: 'getSubmissionNotifications',
     summary: 'Read email delivery statuses for a response', authentication: 'required',
@@ -21,18 +22,20 @@ export function createSubmissionNotificationsRoute(kernel: Pick<WrongformKernel,
     responses: { 200: { description: 'Submission email delivery summary', schema: submissionNotificationsSchema } },
     async handler({ params }) {
       const id = submissionIdSchema.parse(params.id)
-      const result = await withScope(async (tx, scope) => {
+      const result = await read(async (tx, scope, authority) => {
         await setSubmissionQueryTimeout(tx)
         const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
         const [response] = await tx.query(`
-          SELECT COALESCE(fv.schema #> '{settings,notifications,respondentReceipt,enabled}' = 'true'::jsonb, false) AS receipt
+          SELECT f.workspace_id AS "workspaceId",
+            COALESCE(fv.schema #> '{settings,notifications,respondentReceipt,enabled}' = 'true'::jsonb, false) AS receipt
           FROM core.submissions s
           JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
           JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
           JOIN core.form_versions fv ON fv.tenant_id = s.tenant_id AND fv.form_id = s.form_id AND fv.id = s.form_version_id
           WHERE s.tenant_id = $1 AND s.id = $2 AND s.deleted_at IS NULL AND ($3::text[] IS NULL OR w.id = ANY($3))
         `, [scope.tenantId, id, workspaces])
-        if (!response) throw new WfError('submissions.not_found', 'The response was not found')
+        if (typeof response?.workspaceId !== 'string') throw new WfError('submissions.not_found', 'The response was not found')
+        if (authority !== tx) await requireFormWorkspace(authority, scope, 'submissions:read', response.workspaceId)
         const rows = await tx.query(`
           WITH notices AS (
             SELECT e.id, e.type, e.dispatched_at,

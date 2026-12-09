@@ -11,7 +11,7 @@ import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, cre
 import { createAdminDraftScriptPreview, createAdminSubmissionScriptEdit, createBuilderCatalogRoutes, loadAdminSpa } from '@wrongform/server'
 import { createFormLinkRoutes } from '@wrongform/server'
 import { createWorkflowCatalogueRoute, createWorkflowDefinitionRoutes, createWorkflowMemberRoute, createWorkflowSimulationRoute } from '@wrongform/server'
-import { createResponseWorkflowRoutes, createWorkflowTrackingRoute } from '@wrongform/server'
+import { createResponseWorkflowRoutes, createSubmissionNotificationsRoute, createWorkflowTrackingRoute } from '@wrongform/server'
 import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -505,7 +505,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       } },
       security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }),
         ...(domainTenant && { customDomains: async (request: Request) => ({ request, customDomain: { origin: fileOrigin, tenantId: domainTenant } }) }) },
-      routes: [createWorkflowTrackingRoute(primary, contentReader), ...createResponseWorkflowRoutes(kernel, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
+      routes: [createWorkflowTrackingRoute(primary, contentReader), createSubmissionNotificationsRoute(kernel, contentReader), ...createResponseWorkflowRoutes(kernel, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
         ...createTenantWorkspaceRoutes({ kernel, content: contentReader }),
         ...createBlockRoutes(kernel, contentReader),
         ...createFormCommentRoutes(kernel, contentReader),
@@ -1080,6 +1080,30 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
     await source.query("UPDATE core.roles SET permissions = array_remove(permissions, 'workflows:manage') WHERE tenant_id = $1 AND id = $2", [tenant, role])
     expect((await get(timelinePath)).status).toBe(403)
+
+    const completionStatus = async (storage: DatabasePool, outcome: 'sent' | 'skipped') => {
+      const requestId = newId('evt')
+      const deliveryId = newId('ntf')
+      const occurredAt = new Date().toISOString()
+      const context = { tenantId: tenant, version: 1, occurredAt, actor: { type: 'system' },
+        subject: { type: 'submission', id: receipt.submissionId }, correlationId: 'assigned-delivery' }
+      const requested = { ...context, id: requestId, type: 'core.notify_team_requested', data: { deliveryId, ciphertext: 'private', keyVersion: 1 } }
+      const completed = { ...context, id: newId('evt'), type: 'core.notify_team_completed', causationId: requestId, data: { deliveryId, outcome } }
+      await storage.query(`INSERT INTO core.outbox (id,tenant_id,type,version,payload,occurred_at,dispatched_at) VALUES
+        ($1,$3,$4,1,$5::jsonb,$7,$7),($2,$3,$6,1,$8::jsonb,$7,$7)`,
+      [requested.id, completed.id, tenant, requested.type, requested, completed.type, occurredAt, completed])
+    }
+    await completionStatus(source, 'skipped')
+    await completionStatus(target, 'sent')
+    const deliveryPath = detailPath + '/notifications'
+    const deliveries = await get(deliveryPath)
+    expect(deliveries.status).toBe(200)
+    expect(await deliveries.json()).toEqual({ receipt: null, team: [{ status: 'sent', count: 1 }] })
+    expect((await get(deliveryPath, sharedCookie)).status).toBe(404)
+    expect((await get(deliveryPath, cookie, application(missingTarget))).status).toBe(503)
+    await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+    expect((await get(deliveryPath)).status).toBe(404)
+    await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
 
     const [optionVersion, dataset, choice, providerField] = [newId('fv'), newId('ds'), newId('nd'), newId('nd')]
     const optionsSchema = {
