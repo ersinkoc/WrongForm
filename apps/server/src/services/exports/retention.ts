@@ -16,6 +16,7 @@ type Queue = Pick<PluginJobQueue, 'configureCron' | 'work'> & Pick<WorkerJobQueu
 const expiredExports = `
   FROM core.files f
   JOIN core.exports e ON e.tenant_id = f.tenant_id AND e.file_id = f.id AND e.id = f.owner_id
+  JOIN core.tenants t ON t.id = f.tenant_id AND t.db_target = 'shared'
   WHERE f.owner_type = 'export' AND f.status = 'clean' AND e.status = 'ready'
     AND f.expires_at <= $1 AND e.completed_at <= $2
 `
@@ -26,7 +27,7 @@ async function removeExpiredExport(database: DatabasePools, storage: UploadStora
     const [row] = await tx.query(`
       SELECT e.id AS "exportId", f.storage_key AS "storageKey" ${expiredExports}
       AND f.tenant_id = $3 AND f.id = $4 AND f.adapter = $5
-      FOR UPDATE OF e, f SKIP LOCKED
+      FOR UPDATE OF e, f SKIP LOCKED FOR SHARE OF t SKIP LOCKED
     `, [cutoff, completedBefore, tenantId, fileId, storage.name])
     if (!row) return
     const { exportId, storageKey } = storageRow.parse(row)

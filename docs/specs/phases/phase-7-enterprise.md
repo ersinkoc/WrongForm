@@ -2082,6 +2082,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Düzenleyici atanmış özgün yanıtı açar. Yetkili kullanıcı yeni değer ve üstveriyi doğru ETag ile kaydeder. Sabit doğrulayıcı değişen etkin betiğe rağmen çalışır. Anahtar ve hassas okuma denetimi birincilde kalır. Atama yalnız etkin yetkili üyeye yapılır. Hatalı, yetkisiz ve eski revizyonlar hedef kaydını değiştirmez.
 - İki veritabanlı HTTP provasında korunan yanıt özgün yayınından açıldı. Değer, durum, etiket ve atama hedefte güncellendi. Kodun sabit doğrulayıcısı, şifreleme, revizyon ve kuruluş yalıtımı doğrulandı. İki ortak PostgreSQL sınaması ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13au — Birincil temizliği güncel veri konumuyla sınırla
+- [x] Durum
+- Bağımlılık: P7-T13r, P7-T13an
+- Referans: §2.3, Faz 3 ve ADR 0342, 0444, 0924, 1018
+- Dosyalar: birincil saklama işi, sahipsiz yükleme ve eski çıktı işçileri ve PostgreSQL sınamaları
+- Kabul kriterleri: Birincil kuyruktaki mevcut aday taraması ve silmeden önceki kilitli denetim `shared` atama arar. Atama değişmişse kaynak kayıt ve özel nesne korunur. Ortak atamanın onaylı süreleri, hukuki saklama, sahiplik ve yeniden deneme davranışları devam eder.
+- PostgreSQL provasında üç temizliğin eski atama altında dosya kaybı veya silme denemesi oluşturduğu doğrulandı. Düzeltme, aday seçimi ile silme arasında değişen atamada da nesneyi korudu. 15 PostgreSQL sınaması ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

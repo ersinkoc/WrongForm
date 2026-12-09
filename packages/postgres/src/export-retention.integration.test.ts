@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import type { QueueJobHandler } from '@wrongform/kernel'
+import type { DatabasePools, QueueJobHandler } from '@wrongform/kernel'
 import { createLocalStorage, startExpiredExportCleanupWorker } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -16,6 +16,18 @@ runInPostgres('removes only expired export objects and preserves one audit recor
   await withTestDatabase(async ({ pool, url }) => {
     await runCoreMigrations(pool)
     const { database, tenantId, formId } = await seedRealtimeForm(pool, Buffer.alloc(32, 63))
+    let moveAfterScan = false
+    const placementRace: DatabasePools = { ...database, withPlatform: (operation, run) => database.withPlatform(operation, tx => run({
+      ...tx,
+      async query(statement, parameters) {
+        const rows = await tx.query(statement, parameters)
+        if (moveAfterScan && rows.length && statement.includes('SELECT f.id AS "fileId"')) {
+          moveAfterScan = false
+          await pool.query("UPDATE core.tenants SET db_target = 'dedicated:fixture' WHERE id = $1", [tenantId])
+        }
+        return rows
+      },
+    })) }
     const versionId = newId('fv')
     await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
       VALUES ($3,$1,$2,1,$4::jsonb,'fixture','{}',0,'fixture')`, [tenantId, formId, versionId, emptySchema('en')])
@@ -74,9 +86,21 @@ runInPostgres('removes only expired export objects and preserves one audit recor
       await disabled()
       expect(worker).toBeUndefined()
       expect(await schedules()).toEqual([])
-      const stop = await startExpiredExportCleanupWorker(database, queue, selected, true, report)
+      const stop = await startExpiredExportCleanupWorker(placementRace, queue, selected, true, report)
       try {
         expect(await schedules()).toEqual([{ cron: '0 5 * * *', timezone: 'UTC' }])
+        await pool.query("UPDATE core.tenants SET db_target = 'dedicated:fixture' WHERE id = $1", [tenantId])
+        await run()
+        expect(deleteObject).not.toHaveBeenCalled()
+        expect(await readStatus(eligible.fileId)).toEqual([{ status: 'clean' }])
+        expect(await storage.head(eligible.key)).not.toBeNull()
+        await pool.query("UPDATE core.tenants SET db_target = 'shared' WHERE id = $1", [tenantId])
+        moveAfterScan = true
+        await run()
+        expect(moveAfterScan).toBe(false)
+        expect(deleteObject).not.toHaveBeenCalled()
+        expect(await storage.head(eligible.key)).not.toBeNull()
+        await pool.query("UPDATE core.tenants SET db_target = 'shared' WHERE id = $1", [tenantId])
         await run()
         expect(report).toHaveBeenCalledTimes(1)
         expect(await readStatus(eligible.fileId)).toEqual([{ status: 'clean' }])

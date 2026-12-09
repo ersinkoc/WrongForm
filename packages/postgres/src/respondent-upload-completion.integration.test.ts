@@ -703,6 +703,12 @@ test.runIf(databaseEnabled)('runs optional orphan cleanup only after both deadli
       const active = await startOrphanUploadCleanupWorker(database, queue, selected, true, () => {})
       try {
         expect(await schedules()).toEqual([{ cron: '30 4 * * *', timezone: 'UTC' }])
+        await pool.query("UPDATE core.tenants SET db_target = 'dedicated:fixture' WHERE id = $1", [tenantId])
+        await tick('moved-fixture')
+        expect(await rows()).toHaveLength(5)
+        expect(await storage.driver.head(expired.staged)).toEqual({ size: 4 })
+        expect(await storage.driver.head(expired.canonical)).toEqual({ size: 4 })
+        await pool.query("UPDATE core.tenants SET db_target = 'shared' WHERE id = $1", [tenantId])
         await pool.transaction(async tx => {
           await tx.query('SELECT id FROM core.respondent_sessions WHERE tenant_id = $1 AND id = $2 FOR UPDATE', [tenantId, expired.sessionId])
           await tick('locked-fixture')

@@ -13,6 +13,7 @@ const expiredRespondentUploads = `
   FROM core.uploads u
   JOIN core.files f ON f.tenant_id = u.tenant_id AND f.id = u.file_id
   JOIN core.respondent_sessions s ON s.tenant_id = u.tenant_id AND s.id = u.owner_session_id
+  JOIN core.tenants t ON t.id = u.tenant_id AND t.db_target = 'shared'
   WHERE f.adapter = ANY($1::text[]) AND u.expires_at <= $2 AND s.expires_at <= $2
     AND f.owner_type = 'respondent_session' AND f.owner_id = s.id AND f.respondent_session_id = s.id
 `
@@ -22,7 +23,7 @@ async function removeOrphan(database: DatabasePools, storage: UploadStorage, cut
     const [row] = await tx.query(`
       SELECT f.id AS "fileId", f.storage_key AS "storageKey" ${expiredRespondentUploads}
       AND u.id = $3 AND u.tenant_id = $4
-      FOR UPDATE OF u, f, s SKIP LOCKED
+      FOR UPDATE OF u, f, s SKIP LOCKED FOR SHARE OF t SKIP LOCKED
     `, [[storage.name], cutoff, id, tenantId])
     if (!row) return
     const { fileId, storageKey } = recordSchema.parse(row)

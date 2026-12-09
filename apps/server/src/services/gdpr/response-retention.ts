@@ -91,7 +91,7 @@ async function startRun(tx: SqlExecutor, { tenantId, id }: Target, cutoff: Date)
 }
 
 async function activeTenant(tx: SqlExecutor, tenantId: string, lock: 'NO KEY UPDATE' | 'SHARE') {
-  const [tenant] = await tx.query(`SELECT id FROM core.tenants WHERE id = $1 AND status = 'active' FOR ${lock}`, [tenantId])
+  const [tenant] = await tx.query(`SELECT id FROM core.tenants WHERE id = $1 AND status = 'active' AND db_target = 'shared' FOR ${lock}`, [tenantId])
   return tenant !== undefined
 }
 
@@ -216,7 +216,7 @@ export function createResponseRetentionJob({ database, kernel, storage, report }
           SELECT r.submission_id, r.tenant_id FROM core.submission_retention_runs r
           WHERE r.submission_id > $2 AND r.completed_at IS NULL
         ) candidate
-        JOIN core.tenants t ON t.id = candidate."tenantId" AND t.status = 'active'
+        JOIN core.tenants t ON t.id = candidate."tenantId" AND t.status = 'active' AND t.db_target = 'shared'
         ORDER BY candidate.id LIMIT $3
       `, [cutoff, after, batchSize]))
       for (const raw of rows) {

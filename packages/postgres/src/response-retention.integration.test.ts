@@ -243,6 +243,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('applies the published 
       await pool.query(`
         UPDATE core.legal_holds SET released_at = clock_timestamp(), released_by = $3 WHERE tenant_id = $1 AND id = $2
       `, [tenantId, paused, holdActor])
+      await pool.query("UPDATE core.tenants SET db_target = 'dedicated:fixture' WHERE id = $1", [tenantId])
+      await run(signal)
+      expect(await local.head(pdf.storageKey)).not.toBeNull()
+      expect(await pool.query('SELECT completed_at FROM core.submission_retention_runs WHERE tenant_id = $1 AND submission_id = $2',
+        [tenantId, due])).toEqual([{ completed_at: null }])
+      await pool.query("UPDATE core.tenants SET db_target = 'shared' WHERE id = $1", [tenantId])
       await pool.query('UPDATE core.tenants SET response_retention_min_days = 60 WHERE id = $1', [tenantId])
       await run(signal)
       await run(signal)

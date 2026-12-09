@@ -118,3 +118,5 @@ Stop source writers and pass `--offline` to copy a supported group. Run `copy-pl
 Keep writers stopped on both databases and run `wrongform tenant-database verify-copy --offline` with the same configuration, tenant, and target options. It compares all organization records, including installed plugin tables, and reports a verified row count for each table. Custom plugin tables require read access for the installation's platform database role. If verification encounters an unreadable table, it reports its name and stops.
 
 The primary database remains authoritative during staging. Live routing and cutover are tracked in Phase 7. [Installation CLI reference](../../docs/specs/01-architecture.md) · [Phase 7 plan](../../docs/specs/phases/phase-7-enterprise.md)
+
+Primary cleanup workers preserve private objects referenced by retained rows for organizations assigned to a dedicated database.
