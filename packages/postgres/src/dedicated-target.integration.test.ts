@@ -1455,11 +1455,13 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
           await target.query(`INSERT INTO core.webhooks (id,tenant_id,name,url,events,form_ids,status)
             VALUES ($1,$2,'Assigned webhook','https://receiver.example.test/events',ARRAY['form.published'],ARRAY[$3],'active')`,
           [endpoint, tenant, form])
-          const [workflowEvent, parkedEvent, webhookEvent] = await primary.withTenant(tenant, authority => reader.write(tenant, authority, async tx => {
+          const documentProbe = newId('doc')
+          const [workflowEvent, parkedEvent, webhookEvent, documentEvent] = await primary.withTenant(tenant, authority => reader.write(tenant, authority, async tx => {
             const outbox = automaticOutbox.bind(tx, { tenantId: tenant, actor: { kind: 'system' }, requestId: 'target-worker-fixture', now: new Date() })
             return [await outbox.emit('core.workflow.advance_requested', { inputKey: 'enter:tok_1' }, { subject: { type: 'workflow_run', id: queued } }),
-              await outbox.emit('core.document_render_requested', {}, { subject: { type: 'document_render_job', id: newId('job') } }),
-              await outbox.emit('form.published', { versionId: newId('fv'), version: 1, draftRev: 4 }, { subject: { type: 'form', id: form } })] as const
+              await outbox.emit('core.document_bulk_requested', {}, { subject: { type: 'document_batch', id: newId('dbt') } }),
+              await outbox.emit('form.published', { versionId: newId('fv'), version: 1, draftRev: 4 }, { subject: { type: 'form', id: form } }),
+              await outbox.emit('core.document_render_requested', {}, { subject: { type: 'document', id: documentProbe } })] as const
           }))
           const server = await startConfiguredServer({
             config: { publicUrl: fileOrigin, mode: 'worker', database: { url: primaryUrl },
@@ -1490,11 +1492,17 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
               WHERE tenant_id = $1 AND webhook_id = $2 AND event_id = $3`, [tenant, endpoint, webhookEvent.id])
             await expect.poll(() => planned(target), { timeout: 7_000 }).toEqual([{ status: 'pending' }])
             expect(await planned(source)).toEqual([])
+            const documentJobs = (db: DatabasePool) => db.query(`SELECT state::text FROM pgboss.job
+              WHERE name = 'core.documents.render' AND data->>'documentId' = $1`, [documentProbe])
+            await expect.poll(() => documentJobs(target), { timeout: 7_000 }).toEqual([{ state: 'completed' }])
+            expect(await documentJobs(source)).toEqual([])
+            await expect.poll(() => target.query(`SELECT status FROM core.event_deliveries WHERE tenant_id = $1 AND event_id = $2
+              AND consumer = 'core.request-document'`, [tenant, documentEvent.id])).toEqual([{ status: 'finished' }])
             expect(await workflowTasks(source, queued)).toEqual([])
             await expect.poll(() => target.query(`SELECT status FROM core.event_deliveries WHERE tenant_id = $1 AND event_id = $2
               AND consumer = 'core.queue-workflow-advance'`, [tenant, workflowEvent.id])).toEqual([{ status: 'finished' }])
             expect(await source.query('SELECT id FROM core.outbox WHERE tenant_id = $1 AND id = $2', [tenant, workflowEvent.id])).toEqual([])
-            expect(await target.query(`SELECT state::text FROM pgboss.job WHERE name = 'evt.core.request-document' AND data #>> '{event,id}' = $1`,
+            expect(await target.query(`SELECT state::text FROM pgboss.job WHERE name = 'evt.core.request-document-batch' AND data #>> '{event,id}' = $1`,
               [parkedEvent.id])).toEqual([{ state: 'created' }])
             await source.query("UPDATE core.tenants SET db_target = 'dedicated:wrong-owner' WHERE id = $1", [tenant])
             await expect.poll(() => closed, { timeout: 5_000 }).toBe(1)

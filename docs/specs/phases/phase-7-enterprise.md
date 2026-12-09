@@ -2420,6 +2420,22 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış taslak revizyonu ve yayımlanmış şablon güncel hedefte okunur. Şablon, kaynak dosya, marka görseli ve izinli örnek yanıt aynı hedefe aittir. Kuruluş adı, çalışma alanı, izinler ve PDF sağlayıcısı birincilden çözülür. Artakalan birincil kayıt ya da yeni PDF işi kullanılmaz.
 - Atanmış taslak revizyonu ve kayıtlı yanıt PDF provaları, etkin eklenti ve arşivlenmiş çalışma alanı PostgreSQL sınamasında geçti. Bütünleşik yerel doğrulamada 2.900 test geçti.
 
+### P7-T13ck — PDF şablonlarını atanmış veritabanında yayımla ve arşivle
+- [x] Durum
+- Bağımlılık: P7-T13s, P7-T13ci, P4-T08n2
+- Referans: §2.7, `07 §4.7`, ADR 0520, ADR 0553 ve ADR 1062
+- Dosyalar: PDF şablonu yönetim uçları ve PostgreSQL sınaması
+- Kabul kriterleri: Liste, ayrıntı ve sürüm yazımları atanmış hedefi kullanır. Birincil çalışma alanı ve etkin sağlayıcı denetlenir. Yayımlama, arşivleme ve geri açma güncel ETag'i ister. Tekrar aynı hedef şablonu döndürür ve birincilde yeni sürüm bırakmaz.
+- Doğrulanmış iki PostgreSQL veritabanında ilk yayın, yeniden deneme, sonraki sürüm, eski ETag, arşiv ve geri açma sınandı.
+
+### P7-T13cl — PDF işini atanmış veritabanının kuyruğunda üret
+- [x] Durum
+- Bağımlılık: P7-T13bx, P7-T13cc, P7-T13cg, P7-T13cj
+- Referans: §2.7, `07 §4.7`, ADR 0483, ADR 1058 ve ADR 1063
+- Dosyalar: PDF işçisi, atanmış kuyruk ve PostgreSQL sınaması
+- Kabul kriterleri: Atanmış PDF işi güncel üyelik, çalışma alanı, sağlayıcı ve kurulum adresini birincilden çözer. Yanıt, şablon, çıktı ve olay hedefe aittir. Atama değişikliği yayımı ve başarısızlık kaydını durdurur. Aynı işin doğrulama kodu tekrar kullanılır.
+- PostgreSQL üzerinde iş ve aynı doğrulama koduyla yeniden deneme geçti. Yapılandırılmış sunucu atanmış pg-boss kuyruğunu tüketti. Bütünleşik yerel doğrulamada 2.900 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

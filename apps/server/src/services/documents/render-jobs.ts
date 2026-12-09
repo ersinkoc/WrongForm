@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { v } from '@oxog/vld'
 import { responseDocumentIdSchema, submissionIdSchema } from '@wrongform/builder-core/query'
-import { eventEnvelopeSchema, resolveInstallationPublicUrl, stableJobId, tenantIdSchema, WfError } from '@wrongform/kernel'
-import type { DatabasePools, EventConsumers, PluginJobQueue, SqlExecutor, WorkerJobQueue, WrongformKernel } from '@wrongform/kernel'
+import { eventEnvelopeSchema, Outbox, resolveInstallationPublicUrl, stableJobId, tenantIdSchema, WfError } from '@wrongform/kernel'
+import type { DatabasePools, EventConsumers, EventOrigin, OutboxTransaction, PluginJobQueue, SqlExecutor, WorkerJobQueue, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { startArchiveJobWorker } from '../exports/response-worker.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
@@ -81,19 +81,25 @@ export async function requireDocumentJobScope(database: Pick<DatabasePools, 'wit
   return { ...scope, permissions }
 }
 
-async function workerScope(database: DatabasePools, tx: SqlExecutor, { tenantId, documentId }: Job, record: RequestRow, lockWorkflow = false) {
+async function workerScope(primary: DatabasePools, tx: SqlExecutor, authority: SqlExecutor,
+  { tenantId, documentId }: Job, record: RequestRow, lockWorkflow = false) {
   const { kind, id } = record.actor
   if (record.workflow) await assertWorkflowDocumentActive(tx, tenantId, record.submissionId, record.workflow, lockWorkflow)
   const origin = { tenantId, locale: record.locale, requestId: documentId, now: new Date() }
   if (kind === 'respondent') {
+    if (authority !== tx) {
+      const [workspace] = await authority.query(`SELECT id FROM core.workspaces
+        WHERE tenant_id = $1 AND id = $2 AND archived_at IS NULL FOR SHARE`, [tenantId, record.workspaceId])
+      if (!workspace) throw new WfError('submissions.not_found', 'The response was not found')
+    }
     const source = await requireReceiptDocumentSource(tx, tenantId, id, record.submissionId, origin.now, {
       publicDownload: record.receiptPublic, ...(record.receiptEmailEventId !== null && { emailEventId: record.receiptEmailEventId }),
     })
     requireRequestedRevision(record, source)
     return { ...origin, actor: { kind, id }, permissions: { tenant: new Set<string>(), workspaces: new Map<string, ReadonlySet<string>>() } }
   }
-  const current = await requireDocumentJobScope(database, tx, { ...origin, actor: { kind, id } })
-  const source = await requireDocumentSource(tx, current, record.submissionId, true)
+  const current = await requireDocumentJobScope(primary, authority, { ...origin, actor: { kind, id } })
+  const source = await requireDocumentSource(tx, current, record.submissionId, true, authority)
   requireRequestedRevision(record, source)
   return current
 }
@@ -103,15 +109,33 @@ async function ownsRenderJob(tx: SqlExecutor, tenantId: string): Promise<boolean
   return tenant !== undefined
 }
 
-export function createDocumentRenderJob({ database, kernel, storage, publicUrl }: {
+export function createDocumentRenderJob({ database, kernel, storage, publicUrl, assignment }: {
   readonly database: DatabasePools
   readonly kernel: JobKernel & Pick<WrongformKernel, 'hooks'>
   readonly storage: UploadStorageSelection | undefined
   readonly publicUrl: string
+  readonly assignment?: { readonly primary: DatabasePools; readonly tenantId: string; readonly reference: string }
 }) {
-  const outbox = kernel.events.outbox
+  const primary = assignment?.primary ?? database
+  const primaryOutbox = kernel.events.outbox
   const baseUrl = new URL(publicUrl)
-  if (!outbox) throw new WfError('event.outbox_unavailable', 'Documents require a transactional outbox')
+  if (!primaryOutbox) throw new WfError('event.outbox_unavailable', 'Documents require a transactional outbox')
+  const outbox = assignment ? new Outbox(database, kernel.events.catalog) : primaryOutbox
+  function transaction<Result>(origin: EventOrigin & { readonly tenantId: string },
+    run: (tx: OutboxTransaction, authority: SqlExecutor) => Promise<Result>): Promise<Result | undefined> {
+    const { tenantId } = origin
+    const transact = (authority?: SqlExecutor) => outbox.transaction(origin, async tx => {
+      if (!authority && !await ownsRenderJob(tx, tenantId)) return
+      return run(tx, authority ?? tx)
+    })
+    if (!assignment) return transact()
+    if (tenantId !== assignment.tenantId) return Promise.resolve(undefined)
+    return primary.withTenant(tenantId, async authority => {
+      const [owner] = await authority.query(`SELECT id FROM core.tenants
+        WHERE id = $1 AND db_target = $2 AND status = 'active' FOR SHARE`, [tenantId, 'dedicated:' + assignment.reference])
+      if (owner) return transact(authority)
+    })
+  }
   const terminal = new Set(['auth.forbidden', 'submissions.not_found', 'tenant.not_found', 'tenant.suspended', 'conflict.stale', 'documents.not_found', 'hook.invalid_result', 'validation.document_template', 'conflict.workflow_document_closed'])
   const ending = v.strictObject({ submissionId: submissionIdSchema, eventId: v.string().nullable(), workflow: workflowDocumentBindingSchema.nullable() })
   const sendReceiptRequest = async (tx: SqlExecutor, { tenantId, documentId }: Job, submissionId: string, eventId: string | null) => {
@@ -123,8 +147,7 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
     const origin = { tenantId, actor: { kind: 'system' } as const, now: new Date(), requestId: documentId }
     await outbox.bind(tx, origin, cause).emit('core.notify_receipt_pdf_requested', { documentId }, { subject: { type: 'submission', id: submissionId } })
   }
-  const fail = (job: Job) => outbox.transaction({ tenantId: job.tenantId, requestId: job.documentId, actor: { kind: 'system' }, now: new Date() }, async tx => {
-    if (!await ownsRenderJob(tx, job.tenantId)) return
+  const fail = (job: Job) => transaction({ tenantId: job.tenantId, requestId: job.documentId, actor: { kind: 'system' }, now: new Date() }, async tx => {
     const [updated] = await tx.query(`UPDATE core.document_render_jobs SET status = 'failed', completed_at = clock_timestamp()
       WHERE tenant_id = $1 AND id = $2 AND status = 'queued'
       RETURNING submission_id AS "submissionId", receipt_email_event_id AS "eventId", ${workflowBinding}`,
@@ -140,8 +163,7 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
       const { tenantId, documentId } = job
       signal.throwIfAborted()
       try {
-        const prepared = await database.withTenant(tenantId, async tx => {
-          if (!await ownsRenderJob(tx, tenantId)) return
+        const prepared = await transaction({ tenantId, requestId: documentId, actor: { kind: 'system' }, now: new Date() }, async (tx, authority) => {
           const [row] = await tx.query(`SELECT submission_id AS "submissionId", workspace_id AS "workspaceId", revision,
             template_id AS "templateId", template_version AS "templateVersion", file_id AS "fileId", requested_at AS "requestedAt", locale, pdfa,
             receipt_public AS "receiptPublic", receipt_email_event_id AS "receiptEmailEventId", ${workflowBinding},
@@ -149,23 +171,23 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
             FROM core.document_render_jobs WHERE tenant_id = $1 AND id = $2 AND status = 'queued'`, [tenantId, documentId])
           if (!row) return
           const record = requestRow.parse(row)
-          const scope = await workerScope(database, tx, job, record)
+          const scope = await workerScope(primary, tx, authority, job, record)
           if (!storage) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
-          const source = await loadDocumentPrintSource(tx, kernel, { ...record, tenantId })
+          const source = await loadDocumentPrintSource(tx, kernel, { ...record, tenantId }, authority)
           const selection = selectDocumentPrintContent(source.model, source.fieldDefinitions)
           const images = await readDocumentImages(tx, tenantId, record.submissionId, selection)
-          const template = await readDocumentTemplate(tx, kernel, tenantId, source.publication.formId, record.templateId, record.templateVersion)
+          const template = await readDocumentTemplate(tx, kernel, tenantId, source.publication.formId, record.templateId, record.templateVersion, authority)
           const overlayFile = template.kind === 'overlay' ? await readPdfSourceRecord(tx, tenantId, source.publication.formId, template.plan.baseFileId) : undefined
-          const provider = template.kind === 'overlay' ? undefined : await resolveDocumentProvider(tx, kernel, tenantId)
+          const provider = template.kind === 'overlay' ? undefined : await resolveDocumentProvider(authority, kernel, tenantId)
           if (!overlayFile && !provider) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
           const plannedVerification = template.kind === 'auto' ? source.model.schema.print.showQr : template.plan.verification
-          const verificationOrigin = plannedVerification ? await resolveInstallationPublicUrl(tx, baseUrl) : undefined
-          const enabled = template.kind === 'designed' ? [...(await effectivePluginInstallations(tx, tenantId))]
+          const verificationOrigin = plannedVerification ? await resolveInstallationPublicUrl(authority, baseUrl) : undefined
+          const enabled = template.kind === 'designed' ? [...(await effectivePluginInstallations(authority, tenantId))]
             .flatMap(([id, installed]) => kernel.isCurrentPlugin?.(id, installed.candidate) ? [id] : []) : []
           const brandHeader = template.kind === 'designed' ? template.plan.tenantLogo
             : template.kind === 'auto' && source.model.schema.print.header === undefined
           const logo = brandHeader ? await readDocumentLogo(tx, tenantId, source.publication.formId) : undefined
-          const verification = await reserveDocumentVerificationCode(tx, tenantId, documentId)
+          const verification = await reserveDocumentVerificationCode(authority, tenantId, documentId)
           return { record, scope, provider, selection, images, verification, verificationOrigin, template, overlayFile, enabled, logo, source }
         })
         if (!prepared || !storage) return
@@ -211,12 +233,11 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
           return finalizeDocumentBytes(kernel.hooks, archive, output, scope, archival)
         })
         signal.throwIfAborted()
-        await outbox.transaction({ tenantId, requestId: documentId, actor: scope.actor, now: new Date() }, async tx => {
-          if (!await ownsRenderJob(tx, tenantId)) return
+        await transaction({ tenantId, requestId: documentId, actor: scope.actor, now: new Date() }, async (tx, authority) => {
           const [active] = await tx.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1 AND id = $2 AND status = $3 FOR UPDATE',
             [tenantId, documentId, 'queued'])
           if (!active) return
-          await workerScope(database, tx, job, record, true)
+          await workerScope(primary, tx, authority, job, record, true)
           if (overlayFile) {
             const current = await readPdfSourceRecord(tx, tenantId, publication.formId, overlayFile.fileId, true)
             if (current.status !== 'clean' || current.sha256 !== overlayFile.sha256) {

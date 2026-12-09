@@ -262,7 +262,7 @@ const assignedConsumerIds: readonly string[] = [
   'audit.audit-core-events', 'core.queue-workflow-advance', 'core.queue-workflow-step', 'core.queue-workflow-timer',
   'core.workflow-created', 'core.workflow-status', 'core.queue-team-notifications', 'core.send-team-notification',
   'core.send-submission-receipt', 'core.send-submission-receipt-pdf',
-  'core.plan-webhook-deliveries', 'core.plan-webhook-owner-notices', 'core.send-webhook-owner-notice',
+  'core.plan-webhook-deliveries', 'core.plan-webhook-owner-notices', 'core.send-webhook-owner-notice', 'core.request-document',
 ]
 
 function readiness(database: DatabasePools, kernel: WrongformKernel, config: WrongformConfig, migrations: MigrationResult) {
@@ -493,23 +493,32 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             const stopWorkflow = await startWorkflowWorkQueue(targetQueue, createWorkflowRuntime({ ...workflowRuntime,
               outbox: targetOutbox, requiredAssignment: placement }),
             () => hookLogger.error({}, 'Assigned workflow job failed'))
-            let stopWebhooks: (() => Promise<void>) | undefined
+            const workers = [stopWorkflow]
+            async function stopAssignedWorkers() {
+              const failures: unknown[] = []
+              for (const stop of workers.toReversed()) {
+                try { await stop() } catch (error) { failures.push(error) }
+              }
+              if (failures.length) throw new AggregateError(failures, 'Assigned tenant worker shutdown failed')
+            }
             try {
-              stopWebhooks = await startWebhookDeliveryWorker(new WebhookDeliveries(target, kernel, targetQueue, undefined,
-                { ...assignment, primary: database }), targetQueue, targetSubscribe,
-              stage => hookLogger.error({ stage }, 'Assigned webhook worker operation failed'))
+              workers.push(await startWebhookDeliveryWorker(new WebhookDeliveries(target, kernel, targetQueue, undefined, placement),
+                targetQueue, targetSubscribe, stage => hookLogger.error({ stage }, 'Assigned webhook worker operation failed')))
+              workers.push(await startDocumentRenderWorker(targetQueue, createDocumentRenderJob({
+                database: target, kernel, storage, publicUrl: config.publicUrl, assignment: placement,
+              }), stage => hookLogger.error({ stage }, 'Assigned document worker operation failed')))
               const processor = new EventProcessor(targetOutbox, consumers, undefined, database, targetQueue)
-              const stopEvents = await startEventWorker({ consumers, queue: targetQueue, subscribe: targetSubscribe,
+              workers.push(await startEventWorker({ consumers, queue: targetQueue, subscribe: targetSubscribe,
                 dispatcher: new OutboxDispatcher(target, consumers, targetQueue, local, placement),
                 deliveries: new EventDeliveries(target, processor, targetQueue, undefined, placement),
                 canConsume: consumer => assignedConsumerIds.includes(consumer),
                 report: stage => hookLogger.error({ stage }, 'Assigned event worker operation failed'),
-              })
-              return async () => {
-                try { await stopEvents() } finally { try { await stopWebhooks?.() } finally { await stopWorkflow() } }
-              }
+              }))
+              return stopAssignedWorkers
             } catch (error) {
-              try { await stopWebhooks?.() } finally { await stopWorkflow() }
+              try { await stopAssignedWorkers() } catch (cleanup) {
+                throw new AggregateError([error, cleanup], 'Assigned tenant worker startup failed', { cause: cleanup })
+              }
               throw error
             }
           },
@@ -649,7 +658,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           createDocumentDraftPreviewRoute(kernel, storage, options.tenantContent), createDocumentDraftTemplateOptionsRoute(kernel, options.tenantContent),
           ...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl,
             ...(options.tenantContent && { content: options.tenantContent }) }),
-          ...createDocumentTemplateRoutes(kernel, storage), createPublishedTemplatePreviewRoute(kernel, storage, options.tenantContent), createDocumentPdfElementsRoute(kernel, options.tenantContent),
+          ...createDocumentTemplateRoutes(kernel, storage, options.tenantContent), createPublishedTemplatePreviewRoute(kernel, storage, options.tenantContent), createDocumentPdfElementsRoute(kernel, options.tenantContent),
           ...createDocumentRenderRoutes({ kernel, storageAvailable: storage !== undefined }),
           ...createDocumentBatchRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
           ...createDocumentVerifyRoutes(database, storage && { storage, masterKey, requests: kernel.requests }, options.tenantContent),

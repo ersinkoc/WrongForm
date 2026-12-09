@@ -829,6 +829,8 @@ Doğrulama kodu birincil dizinde tek PDF kimliğine ayrılır. Geçerli kuruluş
 
 Birincil PDF işçisi hazırlanma, yayım ve başarısızlık kaydı sırasında kuruluşun ortak veritabanı atamasını doğrular. Atama değişmişse birincilde PDF, özel dosya veya iş sonucu yazılmaz. Bkz. [ADR 1054](../adr/1054-stop-retained-document-jobs-at-the-primary.md).
 
+Atanmış PDF işçisi yanıtı ve sürümlü şablonu kendi hedefinden okur. Etkin kuruluş, çalışma alanı, isteyen kimlik, sağlayıcı ve doğrulama adresi birincilde doğrulanır. Atama kontrolü hazırlanma, yayım ve işin başarısızlık kaydında tekrarlanır. PDF, dosya kaydı, durum ve olay hedefe yazılır. Bkz. [ADR 1063](../adr/1063-render-pdfs-on-assigned-databases.md).
+
 Atanmış kuruluşun belge listesi, ayrıntısı, arşiv önizlemesi ve imzalı indirmesi hedefteki güncel yanıt ve belgeyi okur. Etkin üyelik, çalışma alanı ve PDF sağlayıcısı birincilde çözülür. İptal hedefe uygulanır, denetim birincilde olay kimliğiyle eşleştirilir. İptalden önce verilen indirme bağlantısı tekrar doğrulanır. Atanmış liste üretim yolu hazır olana dek `generationAvailable: false` döndürür. Bkz. [ADR 1055](../adr/1055-manage-private-documents-on-assigned-databases.md).
 
 Atanmış katılımcı oturumunun alındı PDF durumu ve özel indirmesi güncel veri hedefini kullanır. Hedefte aynı oturum özeti, süresi, yanıt kapsamı ve iptal edilmemiş dosya kaydı aranır. Birincil kuruluş ve çalışma alanı etkin olmalıdır. Bkz. [ADR 1059](../adr/1059-read-assigned-receipt-pdfs.md).
@@ -840,6 +842,8 @@ Atanmış taslağın baskı provası, yayımlanmış şablon provası ve PDF ö�
 Yerleşim provası aynı formda belge yönetim izni ister. Yayımlanmış şablon PDF olarak örnek değerlerden veya yetkili kayıtlı yanıttan açılır. Taslak formun atanmış yerleşimi PNG olarak döner. Prova doğrulama kaydı veya belge işi yazmaz. Bkz. [ADR 0556](../adr/0556-overlay-template-previews.md). Taslak uç, yayımlanmamış bir yerleşimi `layout: 'overlay'` ve `definition` ile alır. Kaynağın kapsamı, sayfa ölçüleri ve alanları prova öncesi doğrulanır. Bkz. [ADR 0559](../adr/0559-overlay-draft-proofs.md).
 
 `kind` varsayılanı `designed` olan listeyi ve ilk yayını seçer. `overlay` liste ve yayın için `formId`, formda `forms:read` ve `documents:manage` erişimi ister. Yerleşim sürümü yalnız aynı formun temiz, özeti doğrulanmış PDF kaynağıyla yayımlanır. Kaynağın sayfa ölçüleri ve AcroForm bağları sağlayıcı tarafından denetlenir. Tür ilk yayından sonra sabittir. Arşiv ve sürüm geçişleri güncel ETag'i kullanır. Bkz. [ADR 0553](../adr/0553-versioned-overlay-templates.md).
+
+Atanmış kuruluşun PDF şablonu listesi ve sürüm yönetimi güncel içerik hedefinde çalışır. Birincil çalışma alanı, izin ve sağlayıcı ayarı kaynak olarak kalır. Çakışma ve arşiv denetimi hedefteki ETag'i kullanır. Bkz. [ADR 1062](../adr/1062-manage-assigned-document-templates.md).
 
 Tasarım şablonu yayımlanırken etkin yerleşim eklentisinin tanım şeması uygulanır. Form bağlı kayıtta çalışma alanındaki belge yönetim izni, kuruluş geneli kayıtta kuruluş yetkisi gerekir. Geçersiz ETag güncel sürümü değiştirmez. Yayımlanmış önceki sürümler saklanır. Bkz. [ADR 0520](../adr/0520-designed-template-publication.md).
 

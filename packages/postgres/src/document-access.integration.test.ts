@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, emptySchema, EventProcessor, eventEnvelopeSchema, fileRefSchema, HookPipeline, newId, parsePluginManifest, PluginEvents, runCoreMigrations, ServiceRegistry } from '@wrongform/kernel'
+import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, emptySchema, EventProcessor, eventEnvelopeSchema, fileRefSchema, HookPipeline, newId, Outbox, parsePluginManifest, PluginEvents, runCoreMigrations, ServiceRegistry } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk, TenantContentRouter } from '@wrongform/kernel'
 import { createBuilderAiRoutes, createDocumentDraftPreviewRoute, createDocumentDraftTemplateOptionsRoute, createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes, createDocumentTemplateRoutes, createDocumentVerifyRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage, createPublishedTemplatePreviewRoute, createDocumentPdfElementsRoute,
   createPluginAssets, createTenantAuthenticator, loadBrowserAssets, loadRuntimeSpa, registerDocumentRenderRequests, startDocumentRenderWorker, startServer } from '@wrongform/server'
@@ -224,6 +224,189 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF a
       } finally {
         await kernel.stop()
         await rm(directory, { force: true, recursive: true })
+      }
+    })
+  })
+})
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('publishes and archives templates on the assigned database', { timeout: 25_000 }, async () => {
+  await withTestDatabase(async ({ pool: source }) => {
+    await withTestDatabase(async ({ pool: target }) => {
+      await Promise.all([runCoreMigrations(source), runCoreMigrations(target)])
+      const masterKey = Buffer.alloc(32, 63)
+      const { database, tenantId, roleId, formId, cookie, csrfToken } = await seedRealtimeForm(source, masterKey)
+      const row = (await source.query('SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId]))[0]
+      const workspaceId = v.string().parse(row?.workspace_id)
+      await target.query("INSERT INTO core.plans (id,name,limits) VALUES ('assigned','Assigned','{}')")
+      await target.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'assigned','Assigned','assigned','active')", [tenantId])
+      await target.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Assigned')", [workspaceId, tenantId])
+      await target.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+        VALUES ($1,$2,$3,'assigned-form','Assigned form','draft',$4,'fixture')`, [formId, tenantId, workspaceId, emptySchema('en')])
+      const retained = newId('dt')
+      await source.transaction(async tx => {
+        await tx.query(`INSERT INTO core.document_templates (id,tenant_id,form_id,name,kind,current_version)
+          VALUES ($1,$2,$3,'Retained layout','designed',1)`, [retained, tenantId, formId])
+        await tx.query("INSERT INTO core.document_template_versions (tenant_id,template_id,version,definition) VALUES ($1,$2,1,'{}')",
+          [tenantId, retained])
+      })
+      const directory = await mkdtemp(join(tmpdir(), 'wrongform-assigned-template-'))
+      const kernel = await createWrongformKernel({ directory, database, plugins: [], hookLogger: { warn() {}, error() {} } })
+      try {
+        await source.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
+          VALUES ('pdf-designer','0.1.0','core','{}','installed','fixture-layout')`)
+        await source.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-designer',true)", [tenantId])
+        kernel.registries.pdfLayouts.registerForReload('pdf-designer', { name: 'designed', definitionSchema: v.strictObject({ text: v.string() }),
+          plan: () => ({ publishedFileIds: [], tenantLogo: false, verification: false }),
+          render: () => ({ html: '<p>Fixture</p>', paper: 'A4', orientation: 'portrait',
+            marginsMm: { top: 10, bottom: 10, left: 10, right: 10 }, assets: {} }) })
+        const targetDatabase = identityDatabase(target)
+        const content: Pick<TenantContentRouter, 'read' | 'write'> = {
+          read: (id, _, run) => targetDatabase.withTenant(id, run, { snapshot: true }),
+          write: (id, _, run) => targetDatabase.withTenant(id, run),
+        }
+        const publicUrl = 'https://forms.example.test'
+        const sessions = createIdentitySessions(database, { masterKey })
+        const authorization = kernel.authorization ?? expect.unreachable()
+        const routeKernel = { ...kernel, isCurrentPlugin: (plugin: string, candidate: string | null) =>
+          plugin === 'pdf-designer' && candidate === 'fixture-layout' }
+        const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+          security: { requests: kernel.requests, publicUrl, authenticate: createTenantAuthenticator({ database, sessions,
+            resolvePermissions: authorization.resolvePermissions }) },
+          routes: createDocumentTemplateRoutes(routeKernel, undefined, content) })
+        const path = '/api/v1/document-templates'
+        const request = (path: string, method = 'GET', body?: object, headers?: Record<string, string>) =>
+          app.fetch(new Request(new URL(path, publicUrl), { method, headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken,
+            ...(body && { 'content-type': 'application/json' }), ...headers }, ...(body && { body: JSON.stringify(body) }) }))
+        expect((await request(path)).status).toBe(403)
+        await source.query("UPDATE core.roles SET permissions = array_append(permissions, 'documents:manage') WHERE id = $1", [roleId])
+        expect(await (await request(path)).json()).toEqual({ items: [], nextCursor: null })
+        expect((await request(path + '/' + retained)).status).toBe(404)
+        const definition = { text: 'Assigned layout' }
+        const create = () => request(path, 'POST', { name: 'Assigned layout', formId, definition }, { 'Idempotency-Key': 'assigned-template' })
+        const first = await create()
+        expect(first.status).toBe(201)
+        const created = v.object({ id: v.string(), version: v.number() }).parse(await first.json())
+        expect(await (await create()).json()).toMatchObject(created)
+        const detail = path + '/' + created.id
+        const update = await request(detail, 'PATCH', { name: 'Second version', definition },
+          { 'If-Match': first.headers.get('etag') ?? expect.unreachable() })
+        expect(update.status).toBe(200)
+        expect(await update.json()).toMatchObject({ version: 2 })
+        expect((await request(detail, 'DELETE', undefined, { 'If-Match': first.headers.get('etag') ?? expect.unreachable() })).status).toBe(409)
+        const archive = await request(detail, 'DELETE', undefined, { 'If-Match': update.headers.get('etag') ?? expect.unreachable() })
+        expect(archive.status).toBe(204)
+        expect(await (await request(path + '?status=archived')).json()).toMatchObject({ items: [{ id: created.id }], nextCursor: null })
+        const restore = await request(detail + '/restore', 'POST', undefined, { 'If-Match': archive.headers.get('etag') ?? expect.unreachable() })
+        expect(restore.status).toBe(200)
+        expect(await target.query('SELECT version FROM core.document_template_versions WHERE tenant_id = $1 AND template_id = $2 ORDER BY version',
+          [tenantId, created.id])).toEqual([{ version: 1 }, { version: 2 }])
+        expect(await source.query('SELECT id FROM core.document_templates WHERE tenant_id = $1', [tenantId])).toEqual([{ id: retained }])
+        await source.query('UPDATE core.workspaces SET archived_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, workspaceId])
+        expect(await (await request(path)).json()).toEqual({ items: [], nextCursor: null })
+        expect((await request(detail)).status).toBe(404)
+      } finally { await kernel.stop(); await rm(directory, { recursive: true, force: true }) }
+    })
+  })
+})
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders assigned PDFs with primary authority and keeps the code on a retry', { timeout: 25_000 }, async () => {
+  await withTestDatabase(async ({ pool: source }) => {
+    await withTestDatabase(async ({ pool: target, url }) => {
+      await Promise.all([runCoreMigrations(source), runCoreMigrations(target)])
+      const masterKey = Buffer.alloc(32, 63)
+      const { database: primary, tenantId, formId, roleId } = await seedRealtimeForm(source, masterKey)
+      const membership = (await source.query('SELECT user_id FROM core.memberships WHERE tenant_id = $1 AND role_id = $2', [tenantId, roleId]))[0]
+      const actor = { kind: 'user' as const, id: v.string().parse(membership?.user_id) }
+      const workspace = (await source.query('SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId]))[0]
+      const workspaceId = v.string().parse(workspace?.workspace_id)
+      const reference = 'render-fixture'
+      const place = (value: string) => source.query('UPDATE core.tenants SET db_target = $2 WHERE id = $1', [tenantId, value])
+      await place('dedicated:' + reference)
+      await source.query("UPDATE core.roles SET permissions = ARRAY['submissions:read','documents:read','documents:generate'] WHERE id = $1", [roleId])
+      await source.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
+        VALUES ('pdf-chromium','0.1.0','core','{}','installed','fixture-pdf')`)
+      await source.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-chromium',true)", [tenantId])
+      await source.query("INSERT INTO core.installation_settings (public_url) VALUES ('https://published.example.test')")
+      await target.query("INSERT INTO core.plans (id,name,limits) VALUES ('assigned','Assigned','{}')")
+      await target.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'assigned','Retained tenant branding','assigned','active')", [tenantId])
+      await target.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Assigned')", [workspaceId, tenantId])
+      const blank = emptySchema('en')
+      const schema = { ...blank, print: { ...blank.print, showQr: true } }
+      const versionId = newId('fv')
+      const submissionId = newId('sub')
+      const templateId = newId('dt')
+      const documentId = newId('doc')
+      const fileId = newId('fil')
+      const now = new Date()
+      await target.transaction(async tx => {
+        await tx.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+          VALUES ($1,$2,$3,'assigned-form','Assigned form','draft',$4,'fixture')`, [formId, tenantId, workspaceId, schema])
+        await tx.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+          VALUES ($1,$2,$3,1,$4,'fixture','{}',0,'fixture')`, [versionId, tenantId, formId, schema])
+        await tx.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,"values",meta)
+          VALUES ($1,$2,$3,$4,19,'{}','{}')`, [submissionId, tenantId, formId, versionId])
+        await tx.query(`INSERT INTO core.document_templates (id,tenant_id,form_id,name,kind,current_version)
+          VALUES ($1,$2,$3,'Assigned template','auto',1)`, [templateId, tenantId, formId])
+        await tx.query("INSERT INTO core.document_template_versions (tenant_id,template_id,version,definition) VALUES ($1,$2,1,'{}')",
+          [tenantId, templateId])
+        await tx.query(`INSERT INTO core.document_render_jobs (id,tenant_id,submission_id,workspace_id,revision,template_id,
+          template_version,file_id,requested_by,requested_by_kind,locale,requested_at,pdfa)
+          VALUES ($1,$2,$3,$4,'1',$5,1,$6,$7,'user','en',$8,false)`,
+        [documentId, tenantId, submissionId, workspaceId, templateId, fileId, actor.id, now])
+      })
+      const directory = await mkdtemp(join(tmpdir(), 'wrongform-assigned-render-'))
+      const kernel = await createWrongformKernel({ directory, database: primary, plugins: [], hookLogger: { warn() {}, error() {} } })
+      const queue = new PostgresJobQueue(url, () => {})
+      let stop: (() => Promise<void>) | undefined
+      try {
+        const database = identityDatabase(target)
+        const storage = { name: 'local', driver: createLocalStorage(directory) }
+        const bytes = Buffer.from('%PDF-1.7\nAssigned render fixture\n%%EOF\n')
+        const render = vi.fn<(input: unknown) => Promise<Uint8Array>>(async () => bytes)
+        kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}), render })
+        const worker = createDocumentRenderJob({ database, kernel: { ...kernel, isCurrentPlugin: (plugin: string, candidate: string | null) =>
+          plugin === 'pdf-chromium' && candidate === 'fixture-pdf' }, storage, publicUrl: 'https://fallback.example.test',
+        assignment: { primary, tenantId, reference } })
+        const work = { tenantId, documentId }
+        const signal = new AbortController().signal
+        const status = () => target.query('SELECT status FROM core.document_render_jobs WHERE tenant_id = $1 AND id = $2', [tenantId, documentId])
+        await place('shared')
+        await worker.handle(work, signal)
+        await worker.markExhausted(work)
+        expect(await status()).toEqual([{ status: 'queued' }])
+        expect(render).not.toHaveBeenCalled()
+        await place('dedicated:' + reference)
+        render.mockImplementationOnce(async () => { await place('shared'); return bytes })
+        await worker.handle(work, signal)
+        expect(await status()).toEqual([{ status: 'queued' }])
+        expect(render).toHaveBeenCalledOnce()
+        expect(await target.query('SELECT id FROM core.documents WHERE tenant_id = $1', [tenantId])).toEqual([])
+        const reservation = await source.query(`SELECT verify_code FROM core.document_verification_locations
+          WHERE tenant_id = $1 AND document_id = $2`, [tenantId, documentId])
+        const verifyCode = v.string().parse(reservation[0]?.verify_code)
+        const privateBody = v.object({ html: v.string(), footerHtml: v.string() }).parse(render.mock.lastCall?.[0])
+        expect(privateBody.html).toContain('Assigned form')
+        expect(privateBody.html).toContain('Realtime')
+        await place('dedicated:' + reference)
+        const outbox = new Outbox(database, kernel.events.catalog)
+        const event = await outbox.transaction({ tenantId, actor, requestId: documentId, now },
+          tx => tx.emit('core.document_render_requested', {}, { subject: { type: 'document', id: documentId } }))
+        await queue.start()
+        stop = await startDocumentRenderWorker(queue, worker, () => expect.unreachable('Assigned document job failed'))
+        const delivery = registerDocumentRenderRequests(kernel.events.consumers, { send: () => expect.unreachable('Expected the assigned queue') })
+        const processor = new EventProcessor(outbox, kernel.events.consumers, undefined, primary, queue)
+        expect(await processor.consume(delivery.id, event)).toBe('consumed')
+        await expect.poll(status, { timeout: 7_000 }).toEqual([{ status: 'ready' }])
+        expect(render.mock.lastCall?.[0]).toMatchObject({ footerHtml: privateBody.footerHtml })
+        expect(await source.query('SELECT id FROM core.documents WHERE tenant_id = $1', [tenantId])).toEqual([])
+        expect(await target.query('SELECT verify_code FROM core.documents WHERE tenant_id = $1 AND id = $2', [tenantId, documentId]))
+          .toEqual([{ verify_code: verifyCode }])
+        expect(await target.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'document.generated'", [tenantId])).toHaveLength(1)
+      } finally {
+        await stop?.()
+        await queue.close()
+        await kernel.stop()
+        await rm(directory, { recursive: true, force: true })
       }
     })
   })
