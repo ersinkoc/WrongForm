@@ -105,6 +105,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
               try {
                 const page = await context.newPage()
                 await page.goto(publicUrl + '/readyz')
+                const providers = await page.request.get(publicUrl + '/api/v1/auth/saml/providers?tenant=realtime-test')
+                expect(providers.status()).toBe(200)
+                expect(await providers.json()).toMatchObject({ providers: [{ id: providerId }] })
+                expect((await page.request.get(publicUrl + '/api/v1/me')).status()).toBe(401)
                 const raw: unknown = await page.evaluate(async path => {
                   const response = await fetch(path + '/start', {
                     method: 'POST', headers: { 'content-type': 'application/json' },
@@ -113,6 +117,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
                   return response.json()
                 }, route)
                 await page.goto(authorization.parse(raw).authorizationUrl)
+                expect((await page.request.get(publicUrl + '/api/v1/me')).status()).toBe(401)
                 await page.locator('#username').fill('oidc-fixture')
                 await page.locator('#password').fill('synthetic-keycloak-fixture-password')
                 const acs = page.waitForResponse(response => response.url() === callback && response.request().method() === 'POST')

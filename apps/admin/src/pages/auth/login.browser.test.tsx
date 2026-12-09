@@ -80,7 +80,7 @@ test('requests an email link for the selected platform sign-in', async () => {
   } finally { dispose() }
 })
 
-test.each([['oidc', 'oid'], ['saml', 'sam']] as const)('starts the selected %s work account provider with the requested destination', async (method, prefix) => {
+test.each([['oidc', 'oid'], ['saml', 'sam']] as const)('starts %s sign-in only when the user selects the provider', async (method, prefix) => {
   await page.viewport(390, 844)
   const id = `${prefix}_` + '0'.repeat(26)
   const starts: unknown[] = []
@@ -88,7 +88,7 @@ test.each([['oidc', 'oid'], ['saml', 'sam']] as const)('starts the selected %s w
     if (url === '/api/v1/auth/providers') return Response.json({ providers: [] })
     if (url === `/api/v1/auth/${method}/providers?tenant=example-org`) return Response.json({ providers: [{ id, name: 'Example Work Account' }] })
     if (url === `/api/v1/auth/${method}/${id}/start`) {
-      starts.push(JSON.parse(String(init?.body)))
+      starts.push({ method: init?.method, body: JSON.parse(String(init?.body)) as unknown })
       return Response.json({ authorizationUrl: 'http://identity.example.test/' })
     }
     return Response.json({ providers: [] })
@@ -98,9 +98,10 @@ test.each([['oidc', 'oid'], ['saml', 'sam']] as const)('starts the selected %s w
     await expect.element(page.getByRole('textbox', { name: /Organization code/u })).toHaveValue('example-org')
     const provider = page.getByRole('button', { name: 'Example Work Account' })
     await expect.element(provider).toBeVisible()
+    expect(starts).toEqual([])
     await provider.click()
     await expect.element(page.getByRole('alert')).toBeVisible()
-    expect(starts).toEqual([{ tenant: 'example-org', returnTo: '/admin/forms' }])
+    expect(starts).toEqual([{ method: 'POST', body: { tenant: 'example-org', returnTo: '/admin/forms' } }])
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
   } finally { dispose() }
 })

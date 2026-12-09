@@ -3194,6 +3194,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Kuruluş ve platform yönetimi, hesap, kuruluş seçimi, form oluşturucu, form önizlemesi, PDF düzenleyici ve yanıt düzenleyici çıkışa doğrudan erişim verir. Küçük ekranda da kontrol görünür. Düzenleyicide iptal veya başarısız çıkış oturumu ve düzenleyiciyi açık bırakır.
 - Doğrulama: Beş Chromium testi, dört düzenleyici rotasını ve oturum iptalini kapsayan paketli Docker tarayıcı provası ve genel doğrulamada 2.942 test geçti.
 
+### P7-T16ao — Federasyon girişinde açık kullanıcı adımı
+- [x] Durum
+- Bağımlılık: P7-T16ak, P7-T16al
+- Referans: §2.1, §2.9, ADR 0823, ADR 0824, ADR 0844, ADR 0850 ve ASVS V7.6.2
+- Dosyalar: kuruluş girişinin tarayıcı testi, Keycloak OIDC ve SAML bütünleşme testleri, ASVS kanıtı
+- Kabul kriterleri: Kuruluş ve sağlayıcı seçeneklerinin gösterilmesi giriş başlatmaz. Kullanıcı bir iş hesabı sağlayıcısı seçtiğinde OIDC veya SAML başlangıç isteği gönderilir. Sağlayıcıyla giriş tamamlanana kadar uygulama oturumu yoktur. SAML portalından gelen geçerli kimlikle de WrongForm onay ekranındaki açık kullanıcı adımı oturum için gereklidir.
+- Doğrulama: Yedi Chromium giriş testi, gerçek Keycloak ile OIDC ve SAML provaları, ASVS katalog denetimi ve genel doğrulamada 2.942 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
