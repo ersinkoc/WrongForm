@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { createTenantWorkspaceRoutes } from '@wrongform/server'
 import { createFormCommentRoutes } from '@wrongform/server'
 import { createBlockRoutes } from '@wrongform/server'
 import { createTemplateRoutes, seedSystemTemplates } from '@wrongform/server'
@@ -505,6 +506,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }),
         ...(domainTenant && { customDomains: async (request: Request) => ({ request, customDomain: { origin: fileOrigin, tenantId: domainTenant } }) }) },
       routes: [createWorkflowTrackingRoute(primary, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
+        ...createTenantWorkspaceRoutes({ kernel, content: contentReader }),
         ...createBlockRoutes(kernel, contentReader),
         ...createFormCommentRoutes(kernel, contentReader),
         ...createTemplateRoutes(kernel, contentReader),
@@ -1440,6 +1442,69 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     }))
     expect(onNewPublication.status).toBe(201)
     expect(await onNewPublication.json()).toMatchObject({ bootstrap: { form: { versionId: publication.id } } })
+
+    await source.query("UPDATE core.roles SET permissions = array_append(permissions, 'workspaces:manage') WHERE tenant_id = $1 AND id = $2",
+      [tenant, role])
+    const workspaceSettings = '/api/v1/workspaces'
+    const workspaceRequest = (path: string, method: string, body?: object, headers?: Record<string, string>) =>
+      app.fetch(new Request(fileOrigin + path, { method, headers: { cookie, 'x-wf-csrf': builderCsrf, ...headers,
+        ...(body && { 'Content-Type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }) }))
+    const readWorkspaceId = v.object({ id: v.string() })
+    const newWorkspace = async (parentId: string, name: string) => {
+      const response = await workspaceRequest(workspaceSettings, 'POST', { parentId, name })
+      expect(response.status).toBe(201)
+      return readWorkspaceId.parse(await response.json()).id
+    }
+    const canonicalParent = await newWorkspace(workspace, 'Assigned parent')
+    const canonicalLeaf = await newWorkspace(canonicalParent, 'Assigned leaf')
+    const canonicalDestination = await newWorkspace(canonicalParent, 'Assigned destination')
+    const workspaceFixtureGrant = newId('wsg')
+    await source.query(`UPDATE core.roles SET permissions = array_remove(array_remove(permissions, 'forms:create'), 'forms:read')
+      WHERE tenant_id = $1 AND id = $2`, [tenant, role])
+    await source.query(`INSERT INTO core.workspace_grants (id,tenant_id,workspace_id,principal_type,principal_id,permissions)
+      VALUES ($3,$1,$2,'role',$4,ARRAY['forms:read','forms:create','forms:edit'])`, [tenant, workspace, workspaceFixtureGrant, role])
+    const selectedWorkspaces = await get('/api/v1/forms/workspace-options?limit=200')
+    expect(selectedWorkspaces.status).toBe(200)
+    expect(await selectedWorkspaces.json()).toMatchObject({ items: expect.arrayContaining([
+      { id: canonicalLeaf, name: 'Assigned leaf' }, { id: canonicalDestination, name: 'Assigned destination' },
+    ]) })
+    expect(await (await get('/api/v1/forms/readable-workspaces?limit=200')).json()).toMatchObject({ items: expect.arrayContaining([
+      { id: canonicalLeaf, name: 'Assigned leaf', parentId: canonicalParent },
+    ]) })
+    const emptyWorkspace = await get('/api/v1/forms?workspaceId=' + canonicalLeaf)
+    expect(emptyWorkspace.status).toBe(200)
+    expect(await emptyWorkspace.json()).toEqual({ items: [], nextCursor: null })
+    const createInWorkspace = (workspaceId: string) => workspaceRequest('/api/v1/forms', 'POST',
+      { title: 'Workspace placement fixture', workspaceId }, { 'Idempotency-Key': 'assigned-workspace-form' })
+    const leafForm = await createInWorkspace(canonicalLeaf)
+    expect(leafForm.status).toBe(201)
+    const leafFormId = readWorkspaceId.parse(await leafForm.json()).id
+    expect(readWorkspaceId.parse(await (await createInWorkspace(canonicalLeaf)).json()).id).toBe(leafFormId)
+    const revision = (response: Response) => response.headers.get('etag') ?? expect.unreachable('Expected the resource revision')
+    const movedForm = await workspaceRequest('/api/v1/forms/' + leafFormId, 'PATCH', { workspaceId: canonicalDestination }, { 'If-Match': revision(leafForm) })
+    expect(movedForm.status).toBe(200)
+    const copiedForm = await workspaceRequest('/api/v1/forms/' + leafFormId + '/duplicate', 'POST',
+      { title: 'Workspace placement copy', workspaceId: canonicalDestination })
+    expect(copiedForm.status).toBe(201)
+    const copiedFormId = readWorkspaceId.parse(await copiedForm.json()).id
+    const archiveWorkspace = async (id: string) => {
+      const detail = workspaceSettings + '/' + id
+      return workspaceRequest(detail, 'DELETE', undefined, { 'If-Match': revision(await get(detail)) })
+    }
+    const blockedArchive = await archiveWorkspace(canonicalDestination)
+    expect(blockedArchive.status).toBe(409)
+    expect(await blockedArchive.json()).toMatchObject({ code: 'conflict.workspace_in_use' })
+    await source.query("UPDATE core.roles SET permissions = permissions || ARRAY['forms:read','forms:create'] WHERE tenant_id = $1 AND id = $2", [tenant, role])
+    expect((await archiveWorkspace(canonicalLeaf)).status).toBe(204)
+    expect((await createInWorkspace(canonicalLeaf)).status).toBe(404)
+    expect((await get('/api/v1/forms?workspaceId=' + canonicalLeaf)).status).toBe(404)
+    const placed = (pool: DatabasePool) => pool.query('SELECT id, workspace_id FROM core.forms WHERE tenant_id = $1 AND id = ANY($2::text[]) ORDER BY id',
+      [tenant, [leafFormId, copiedFormId]])
+    expect(await placed(source)).toEqual([])
+    expect(await placed(target)).toEqual([leafFormId, copiedFormId].sort().map(id => ({ id, workspace_id: canonicalDestination })))
+    expect(await target.query('SELECT parent_id FROM core.workspaces WHERE tenant_id = $1 AND id = $2', [tenant, canonicalDestination]))
+      .toEqual([{ parent_id: canonicalParent }])
+    await source.query('UPDATE core.workspace_grants SET revoked_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenant, workspaceFixtureGrant])
 
     const editorMediaPath = '/api/v1/forms/' + formToPublish + '/media'
     const editorPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC', 'base64')

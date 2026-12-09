@@ -1,4 +1,5 @@
 import { newId, WfError } from '@wrongform/kernel'
+import type { SqlExecutor, TenantContentReader } from '@wrongform/kernel'
 import {
   createWorkspaceSchema, updateWorkspaceSchema, workspaceIdSchema, workspaceSchema, workspacesPageSchema,
 } from '../../api/schemas/tenant-workspaces.js'
@@ -16,7 +17,10 @@ const collection = 'workspaces'
 const collectionPath = '/api/v1/workspaces'
 const noStore = { 'Cache-Control': 'no-store' }
 
-export function createTenantWorkspaceRoutes({ kernel }: { readonly kernel: TenantManagementKernel }): readonly HttpRoute[] {
+export function createTenantWorkspaceRoutes({ kernel, content }: {
+  readonly kernel: TenantManagementKernel
+  readonly content?: Pick<TenantContentReader, 'read'>
+}): readonly HttpRoute[] {
   const management = tenantManagement(kernel, 'workspaces:manage')
   const { read, mutate } = management
   return [{
@@ -98,11 +102,13 @@ export function createTenantWorkspaceRoutes({ kernel }: { readonly kernel: Tenan
           SELECT 1 FROM core.workspaces WHERE tenant_id = $1 AND parent_id = $2 AND archived_at IS NULL
           UNION ALL
           SELECT 1 FROM core.workspace_grants WHERE tenant_id = $1 AND workspace_id = $2 AND revoked_at IS NULL
-          UNION ALL
-          SELECT 1 FROM core.forms WHERE tenant_id = $1 AND workspace_id = $2 AND deleted_at IS NULL
           LIMIT 1
         `, [tenantId, id])
         if (blocked) throw new WfError('conflict.workspace_in_use', 'The workspace has active children, grants or forms')
+        const findForm = async (storage: SqlExecutor) => storage.query(
+          'SELECT 1 FROM core.forms WHERE tenant_id = $1 AND workspace_id = $2 AND deleted_at IS NULL LIMIT 1', [tenantId, id])
+        const [form] = await (content ? content.read(tenantId, tx, findForm) : findForm(tx))
+        if (form) throw new WfError('conflict.workspace_in_use', 'The workspace has active children, grants or forms')
         checkDelegation(allowed, await parentPermissions(tx, tenantId, current.body.parentId, null))
         await tx.query('UPDATE core.workspaces SET archived_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, id])
         await tx.emit('workspace.deleted', { workspaceId: id }, { subject: { type: 'workspace', id } })

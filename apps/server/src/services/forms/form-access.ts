@@ -55,10 +55,10 @@ export function allowedFormWorkspaces(scope: FormScope, permission: Permission):
   return allowed
 }
 
-export async function requireFormWorkspace(tx: SqlExecutor, scope: FormScope, permission: Permission, workspaceId: string): Promise<void> {
+export async function requireFormWorkspace(tx: SqlExecutor, scope: FormScope, permission: Permission, workspaceId: string, lock = false): Promise<void> {
   requireFormPermission(scope, permission, workspaceId)
   const [workspace] = await tx.query(
-    'SELECT id FROM core.workspaces WHERE tenant_id = $1 AND id = $2 AND archived_at IS NULL',
+    `SELECT id FROM core.workspaces WHERE tenant_id = $1 AND id = $2 AND archived_at IS NULL ${lock ? 'FOR SHARE' : ''}`,
     [scope.tenantId, workspaceId],
   )
   if (!workspace) throw new WfError('workspace.not_found', 'The workspace was not found')

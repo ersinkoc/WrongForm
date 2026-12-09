@@ -20,6 +20,7 @@ import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
 import { blocksManualRemoval, legalHoldConflict } from '../legal-hold/removal.js'
 import { allowedFormWorkspaces, requireFormPermission, requireFormWorkspace, withFormReadScope, withFormScope } from './form-access.js'
 import { formColumns, formTag, insertForm, insertNamedDraft, loadForm, readForm, updateForm } from './form-records.js'
+import { prepareFormWorkspace } from './form-workspace.js'
 
 const collectionPath = '/api/v1/forms'
 const workspacesCollection = 'form-workspaces'
@@ -66,7 +67,7 @@ export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContent
             AND ($6::text IS NULL OR f.id > $6)
           ORDER BY f.id LIMIT $7
         `, [scope.tenantId, allowedFormWorkspaces(scope, 'forms:read'), workspaceId, status, query, after, limit + 1])
-        if (workspaceId !== null && pageRows.length === 0) await requireFormWorkspace(tx, scope, 'forms:read', workspaceId)
+        if (workspaceId !== null && pageRows.length === 0 && tx === authority) await requireFormWorkspace(tx, scope, 'forms:read', workspaceId)
         return pageRows
       })
       const forms = rows.map(({ currentVersion, ...row }) => formListRecordSchema.parse({ ...readForm(row), currentVersion }))
@@ -78,7 +79,7 @@ export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContent
     responses: { 200: { description: 'Workspace options page', schema: formWorkspaceOptionsSchema } },
     async handler({ request }) {
       const { limit, after } = pagination(request, workspacesCollection, workspaceIdSchema)
-      const rows = await read((tx, scope) => tx.query(`
+      const rows = await withScope((tx, scope) => tx.query(`
         SELECT id, name FROM core.workspaces WHERE tenant_id = $1 AND archived_at IS NULL
           AND ($2::text[] IS NULL OR id = ANY($2)) AND ($3::text IS NULL OR id > $3)
         ORDER BY id LIMIT $4
@@ -92,7 +93,7 @@ export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContent
     responses: { 200: { description: 'Readable workspace page', schema: readableFormWorkspacesSchema } },
     async handler({ request }) {
       const { limit, after } = pagination(request, readableWorkspacesCollection, workspaceIdSchema)
-      const rows = await read((tx, scope) => tx.query(`
+      const rows = await withScope((tx, scope) => tx.query(`
         SELECT w.id, w.name, p.id AS "parentId" FROM core.workspaces w
         LEFT JOIN core.workspaces p ON p.tenant_id = w.tenant_id AND p.id = w.parent_id AND p.archived_at IS NULL
           AND ($2::text[] IS NULL OR p.id = ANY($2))
@@ -107,8 +108,7 @@ export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContent
     responses: { 201: { description: 'Form created', schema: formMetadataSchema, headers: etagHeader } },
   }, async ({ request }, input) => {
     const form = await write(async (tx, scope, authority) => {
-      if (tx !== authority) await requireFormWorkspace(authority, scope, 'forms:create', input.workspaceId)
-      await requireFormWorkspace(tx, scope, 'forms:create', input.workspaceId)
+      await prepareFormWorkspace(tx, authority, scope, 'forms:create', input.workspaceId)
       const from = input.from
       if (from && ('aiProposal' in from || 'digitizeJobId' in from) && !can(scope.permissions, 'ai:use')) {
         throw new WfError('auth.forbidden', 'AI permission is required in this organization')
@@ -144,8 +144,7 @@ export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContent
   }, async ({ request, params }, input) => {
     const id = formIdSchema.parse(params.id)
     const form = await write(async (tx, scope, authority) => {
-      if (tx !== authority) await requireFormWorkspace(authority, scope, 'forms:create', input.workspaceId)
-      await requireFormWorkspace(tx, scope, 'forms:create', input.workspaceId)
+      await prepareFormWorkspace(tx, authority, scope, 'forms:create', input.workspaceId)
       const { schema, workspaceId } = await loadDraft(tx, scope, id)
       if (tx !== authority) await requireFormWorkspace(authority, scope, 'forms:read', workspaceId)
       return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'form.duplicate' },
@@ -183,7 +182,7 @@ export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContent
     responses: { 200: { description: 'Form metadata', schema: formMetadataSchema, headers: etagHeader } },
     async handler({ params }) {
       const id = formIdSchema.parse(params.id)
-      const form = await read((tx, scope) => loadForm(tx, scope, id, 'forms:read'))
+      const form = await read((tx, scope, authority) => loadForm(tx, scope, id, 'forms:read', false, authority))
       return jsonResponse(form, 200, { ...noStore, ETag: formTag(form) })
     },
   }, jsonBodyRoute({
@@ -199,9 +198,9 @@ export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContent
         checkRevision(request, formTag(current))
         if (tx !== primary) {
           await requireFormWorkspace(primary, scope, 'forms:edit', current.workspaceId)
-          if (input.workspaceId && input.workspaceId !== current.workspaceId) {
-            await requireFormWorkspace(primary, scope, 'forms:edit', input.workspaceId)
-          }
+        }
+        if (input.workspaceId && input.workspaceId !== current.workspaceId) {
+          await prepareFormWorkspace(tx, primary, scope, 'forms:edit', input.workspaceId)
         }
         return updateForm(tx, scope, current, input)
       }

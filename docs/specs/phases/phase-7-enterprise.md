@@ -2162,6 +2162,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış hedefte kaydedilen taslak değişikliği ikinci WebSocket bağlantısına ulaşır. İlk yanıt sayacı ve yeni sayaç aynı hedefteki formdan gelir. Dinleyici yalnız doğrulanmış hedefi kullanır ve diğer kuruluş bağlantılarını uyandırmaz. API kapanırken dinleyiciler kapanır.
 - İki ayrı PostgreSQL veritabanıyla üç sınama ve ortak veritabanıyla dört sınama geçti. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13be — Atanmış formda birincil çalışma alanını kullan
+- [x] Durum
+- Bağımlılık: P1-T18e, P2-T18h, P7-T13ac, P7-T13al
+- Referans: §2.7, `07 §4.4`, ADR 1029
+- Dosyalar: çalışma alanı seçicileri, form oluşturma ve taşıma, çalışma alanı arşivi ve PostgreSQL sınaması
+- Kabul kriterleri: Birincilde yeni oluşturulan iç içe çalışma alanı form seçicisine gelir, boş listesi açılır ve atanmış veritabanında form oluşturulabilir. Form kopyalama ve taşımada aynı etkin başvurular korunur. Etkin formu olan çalışma alanı arşivlenemez. Arşivli veya yetkisiz çalışma alanına atanmış veritabanında bile yazılamaz.
+- Atanmış hedefin üç, ortak veritabanının iki sınaması ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

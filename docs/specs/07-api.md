@@ -477,6 +477,8 @@ Okunabilir çalışma alanları aynı tenant ve `forms:read` kapsamıyla kimliğ
 
 Meta veri `GET`, `POST` ve `PATCH` yanıtları ETag taşır. `PATCH` ve `DELETE` güncel `If-Match` ister. Taşımada eski ve yeni çalışma alanında `forms:edit` aranır. `themeId: null` tema bağlantısını kaldırır. Silme `archived` durumu ve `deleted_at` yazar, sonra 204 döner. İçinde silinmemiş form bulunan çalışma alanı arşivlenemez.
 
+Çalışma alanı seçicileri birincil kayıtları gösterir. Form oluşturma, kopyalama ve taşıma, hedef çalışma alanının etkinliğini birincilde kilitler ve gereken etkin üst alan kayıtlarını aynı içerik işlemi içinde atanmış veritabanına ekler. Çalışma alanı arşivi, etkin formu atanmış veritabanında arar. Bkz. [ADR 1029](../adr/1029-use-primary-workspaces-in-assigned-forms.md).
+
 `GET /api/v1/forms/:id/ops?sinceRev=<rev>`, `{ rev, items: [{ rev, txId, opId, op }] }` döndürür. Liste artan sıra ve tam işlem gruplarıyla gelir. İleri, eski veya eksik geçmiş için istemci `409 conflict.resync_required` sonrasında `GET /draft` ile güncel şemayı çeker.
 
 İsteğe bağlı geçmiş temizliği aynı yeniden eşitleme davranışını kullanır. Silinen bir op'un kimliği aynı form içinde ayrılmış kalır. Aynı işlem kimliğiyle ilk makbuz yeniden okunabilir.
