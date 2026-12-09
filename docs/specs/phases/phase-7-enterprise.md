@@ -2146,6 +2146,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış hedefin blokları ve sürümleri listelenir. Oluşturma, yeni sürüm ve arşivleme hedefte gerçekleşir. Eski revizyon reddedilir, istek tekrarı ikinci blok oluşturmaz. Birincil üyelik ve izin denetlenir. Kaynak kopyası korunur.
 - İki ayrı PostgreSQL veritabanıyla yönlendirme provası ve ortak veritabanı sınaması geçti. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13bc — Form yorumlarını atanmış taslakla birlikte yönet
+- [x] Durum
+- Bağımlılık: P2-T15a, P7-T13p, P7-T13aj
+- Referans: §2.7, `07 §4.4`, ADR 0258, ADR 0986 ve ADR 1027
+- Dosyalar: yorum uçları, kayıtlar, yapılandırılmış sunucu ve PostgreSQL sınaması
+- Kabul kriterleri: Atanmış formda yorum, yanıt, sayaç ve çözüm işlemleri çalışır. Yetkiler ve yazar adları birincildedir. Aynı istek veya çözüm durumu ikinci değişiklik oluşturmaz. Başka kuruluş ve arşivli çalışma alanı reddedilir. Kaynak kopyası korunur.
+- İki ayrı PostgreSQL veritabanıyla yönlendirme provası ve ortak veritabanı sınaması geçti. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

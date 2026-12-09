@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { createFormCommentRoutes } from '@wrongform/server'
 import { createBlockRoutes } from '@wrongform/server'
 import { createTemplateRoutes, seedSystemTemplates } from '@wrongform/server'
 import { createDatasetRoutes, createDatasetRowRoutes } from '@wrongform/server'
@@ -505,6 +506,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
         ...(domainTenant && { customDomains: async (request: Request) => ({ request, customDomain: { origin: fileOrigin, tenantId: domainTenant } }) }) },
       routes: [createWorkflowTrackingRoute(primary, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
         ...createBlockRoutes(kernel, contentReader),
+        ...createFormCommentRoutes(kernel, contentReader),
         ...createTemplateRoutes(kernel, contentReader),
         ...createDatasetRoutes(kernel, contentReader), ...createDatasetRowRoutes(kernel, contentReader),
         createSubmissionAssigneesRoute(kernel, contentReader), createSubmissionNoteMentionsRoute(kernel, contentReader),
@@ -865,6 +867,38 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       blocks: expect.arrayContaining([expect.objectContaining({ id: copiedBlock, source: 'tenant', version: 2 })]) })
     expect(JSON.stringify(catalogue)).not.toContain(newerSource)
     const builderCsrf = cookie.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+    const formDiscussion = builderForm + '/comments'
+    expect(await (await get(formDiscussion + '/counts')).json()).toEqual({ total: 0, nodes: {} })
+    const commentRequest = (path: string, method: string, body: object, key?: string) =>
+      app.fetch(new Request(fileOrigin + path, { method, headers: { cookie, 'x-wf-csrf': builderCsrf,
+        'Content-Type': 'application/json', ...(key && { 'Idempotency-Key': key }) }, body: JSON.stringify(body) }))
+    const openThread = () => commentRequest(formDiscussion, 'POST', { body: 'Review the assigned draft' }, 'assigned-form-comment')
+    expect((await openThread()).status).toBe(403)
+    await source.query("UPDATE core.roles SET permissions = array_append(permissions, 'forms:comment') WHERE tenant_id = $1 AND id = $2", [tenant, role])
+    const thread = await openThread()
+    expect(thread.status).toBe(201)
+    const threadItem = v.object({ id: v.string(), authorName: v.string(), parentId: v.string().nullable() })
+    const comment = threadItem.parse(await thread.json())
+    expect(comment).toMatchObject({ authorName: 'Route reader', parentId: null })
+    expect(threadItem.parse(await (await openThread()).json())).toEqual(comment)
+    const reply = await commentRequest(formDiscussion, 'POST', { body: 'Reviewed', parentId: comment.id })
+    expect(reply.status).toBe(201)
+    const child = threadItem.parse(await reply.json())
+    expect(child).toMatchObject({ authorName: 'Route reader', parentId: comment.id })
+    expect(await (await get(formDiscussion)).json()).toMatchObject({ items: [comment] })
+    expect(await (await get(formDiscussion + '?parentId=' + comment.id)).json()).toMatchObject({ items: [child] })
+    expect(await (await get(formDiscussion + '/counts')).json()).toEqual({ total: 1, nodes: {} })
+    const closeThread = () => commentRequest(formDiscussion + '/' + comment.id, 'PATCH', { resolved: true })
+    expect(await (await closeThread()).json()).toMatchObject({ id: comment.id, resolvedAt: expect.any(String) })
+    expect((await closeThread()).status).toBe(200)
+    expect(await (await get(formDiscussion + '/counts')).json()).toEqual({ total: 0, nodes: {} })
+    expect((await get(formDiscussion, sharedCookie)).status).toBe(404)
+    expect((await get(formDiscussion, cookie, application(missingTarget))).status).toBe(503)
+    const changeEvents = (pool: DatabasePool) => pool.query(`SELECT count(*)::int AS count FROM core.outbox
+      WHERE tenant_id = $1 AND type = 'form.comment_changed' AND payload #>> '{subject,id}' = $2`, [tenant, submissionForm])
+    expect(await changeEvents(source)).toEqual([{ count: 0 }])
+    expect(await changeEvents(target)).toEqual([{ count: 3 }])
+    expect(await source.query('SELECT id FROM core.comments WHERE tenant_id = $1 AND subject_id = $2', [tenant, submissionForm])).toEqual([])
     const blocksPath = '/api/v1/blocks'
     expect((await get(blocksPath)).status).toBe(403)
     await source.query("UPDATE core.roles SET permissions = array_append(permissions, 'blocks:manage') WHERE tenant_id = $1 AND id = $2", [tenant, role])
