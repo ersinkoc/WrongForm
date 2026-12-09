@@ -32,23 +32,25 @@ function checkedScope(input: PasskeyChallengeScope) {
   return parsed.data
 }
 
-async function currentSession(tx: SqlExecutor, scope: PasskeyChallengeScope, mfaRequiredForPlatformAdmins: boolean) {
+async function currentSession(tx: SqlExecutor, scope: PasskeyChallengeScope, mfaRequiredForPlatformAdmins: boolean, tokenHash: string | null = null) {
   if (scope.purpose === 'authentication') return
+  const invalidSession = tokenHash === null ? unavailable : () => new WfError('auth.unauthenticated', 'Authentication is required')
   const [account] = await tx.query("SELECT id FROM core.users WHERE id = $1 AND status = 'active' FOR KEY SHARE", [scope.userId])
-  if (!account) throw unavailable()
+  if (!account) throw invalidSession()
   const [present] = await tx.query(`
     SELECT s.id, GREATEST(s.created_at, s.mfa_verified_at) > statement_timestamp() - INTERVAL '10 minutes' AS recent
     FROM core.sessions s
     JOIN core.users u ON u.id = s.user_id AND u.status = 'active'
     CROSS JOIN LATERAL (SELECT ($4::boolean AND u.is_platform_admin) OR ${hasActiveTotp} AS mfa_required) policy
     WHERE s.id = $1 AND s.user_id = $2 AND s.revoked_at IS NULL AND ${managementSessionExpiry} > statement_timestamp()
+      AND ($5::text IS NULL OR s.token_hash = $5)
       AND ($3::text = 'registration' AND ${unscopedLoginMethod} AND (NOT policy.mfa_required OR s.mfa_verified_at IS NOT NULL)
         OR $3 = 'mfa' AND policy.mfa_required AND s.mfa_verified_at IS NULL AND s.primary_method IN ('password','magic-link'))
     FOR UPDATE OF s
-  `, [scope.sessionId, scope.userId, scope.purpose, mfaRequiredForPlatformAdmins])
-  if (!present) throw unavailable()
+  `, [scope.sessionId, scope.userId, scope.purpose, mfaRequiredForPlatformAdmins, tokenHash])
+  if (!present) throw invalidSession()
   if (scope.purpose === 'registration' && present.recent !== true) {
-    throw new WfError('auth.passkey_reauthentication_required', 'Sign in again before adding a passkey')
+    throw new WfError('auth.passkey_reauthentication_required', 'Sign in again before changing your passkeys')
   }
 }
 
@@ -59,6 +61,10 @@ function session(scope: PasskeyChallengeScope) {
 export function createPasskeyChallenges(database: Pick<DatabasePools, 'withPlatform'>,
   { mfaRequiredForPlatformAdmins = true }: { readonly mfaRequiredForPlatformAdmins?: boolean } = {}) {
   return {
+    async requireRecentManagementSession(tx: SqlExecutor, scope: Extract<PasskeyChallengeScope, { purpose: 'registration' }>, token: string) {
+      if (!opaqueTokenSchema.safeParse(token).success) throw new WfError('auth.unauthenticated', 'Authentication is required')
+      await currentSession(tx, checkedScope(scope), mfaRequiredForPlatformAdmins, digestOpaqueToken(token))
+    },
     async issue(input: PasskeyChallengeScope): Promise<string> {
       const scope = checkedScope(input)
       const challenge = createOpaqueToken()

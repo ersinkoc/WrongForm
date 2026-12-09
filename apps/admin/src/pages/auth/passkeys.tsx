@@ -15,6 +15,10 @@ export function PasskeySettings() {
   const [message, setMessage] = useState('')
   const reauthenticate = registration.error instanceof WrongformApiError && registration.error.code === 'auth.passkey_reauthentication_required'
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' })
+  async function signInAgain() {
+    await client.logout()
+    window.location.assign(loginPath('/admin/account/security'))
+  }
   return <section aria-labelledby="account-passkeys-title" className="grid gap-4 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-5 sm:p-6">
     <header className="grid gap-1">
       <h2 id="account-passkeys-title" className="m-0 text-lg font-semibold">{t('auth.passkeys')}</h2>
@@ -34,7 +38,7 @@ export function PasskeySettings() {
               ? t('auth.passkeyLastUsed', { date: date.format(new Date(key.lastUsedAt)) })
               : t('auth.passkeyAdded', { date: date.format(new Date(key.createdAt)) })}</p>
           </div>
-          {resource.value.origin === window.location.origin && <RevokePasskey label={key.label} revoke={() => client.revokePasskey(key.id)}
+          {resource.value.origin === window.location.origin && <RevokePasskey label={key.label} revoke={() => client.revokePasskey(key.id)} signInAgain={signInAgain}
             onRevoked={() => { setMessage(t('auth.passkeyRevoked')); reload() }} />}
         </li>)}
       </ul>}
@@ -64,22 +68,21 @@ export function PasskeySettings() {
       ? <p className="m-0 text-sm text-(--wf-color-danger)" role="alert">{t('auth.passkeyDeviceError')}</p>
       : <RequestError error={registration.error} />}
     {reauthenticate && <div>
-      <Button variant="secondary" disabled={registration.busy} onClick={() => void registration.run(async () => {
-        await client.logout()
-        window.location.assign(loginPath('/admin/account/security'))
-      })}>{t('auth.passkeySignInAgain')}</Button>
+      <Button variant="secondary" disabled={registration.busy} onClick={() => void registration.run(signInAgain)}>{t('auth.passkeySignInAgain')}</Button>
     </div>}
   </section>
 }
 
-function RevokePasskey({ label, revoke, onRevoked }: {
+function RevokePasskey({ label, revoke, signInAgain, onRevoked }: {
   readonly label: string
   readonly revoke: () => Promise<void>
+  readonly signInAgain: () => Promise<void>
   readonly onRevoked: () => void
 }) {
   const { t } = useMessages()
   const [open, setOpen] = useState(false)
   const action = useAction()
+  const reauthenticate = action.error instanceof WrongformApiError && action.error.code === 'auth.passkey_reauthentication_required'
   return <AlertDialog.Root open={open} onOpenChange={value => { if (!action.busy) setOpen(value) }}>
     <AlertDialog.Trigger asChild><Button variant="ghost">{t('auth.revokePasskey')}</Button></AlertDialog.Trigger>
     {open && <AlertDialog.Content className="grid gap-4" aria-busy={action.busy}
@@ -89,11 +92,12 @@ function RevokePasskey({ label, revoke, onRevoked }: {
       <RequestError error={action.error} />
       <div className="flex flex-wrap justify-end gap-2">
         <AlertDialog.Cancel asChild><Button variant="secondary" disabled={action.busy}>{t('settings.cancel')}</Button></AlertDialog.Cancel>
-        <Button variant="danger" disabled={action.busy} onClick={() => void action.run(async () => {
-          await revoke()
-          setOpen(false)
-          onRevoked()
-        })}>{t('auth.revokePasskey')}</Button>
+        {reauthenticate ? <Button disabled={action.busy} onClick={() => void action.run(signInAgain)}>{t('auth.passkeySignInAgain')}</Button>
+          : <Button variant="danger" disabled={action.busy} onClick={() => void action.run(async () => {
+            await revoke()
+            setOpen(false)
+            onRevoked()
+          })}>{t('auth.revokePasskey')}</Button>}
       </div>
     </AlertDialog.Content>}
   </AlertDialog.Root>

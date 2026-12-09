@@ -1,5 +1,9 @@
-import { createIdentitySessions, findPasskeyCredential, listPasskeyAuthenticatorIds, listPasskeyCredentials, newId, recordPasskeyUse,
-  registerPasskeyCredential, revokePasskeyCredential, runCoreMigrations } from '@wrongform/kernel'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createIdentitySessions, createOpaqueToken, createRateLimiter, createWrongformKernel, digestOpaqueToken, findPasskeyCredential,
+  listPasskeyAuthenticatorIds, listPasskeyCredentials, newId, recordPasskeyUse, registerPasskeyCredential, revokePasskeyCredential, runCoreMigrations } from '@wrongform/kernel'
+import { createHttpApp, createPasskeyManagementRoutes, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -71,3 +75,58 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('isolates authenticator
     ])
   })
 })
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('only allows a recent, unrotated session to revoke its own passkey', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'wrongform-passkey-revocation-'))
+  try {
+    await withTestDatabase(async ({ pool }) => {
+      await runCoreMigrations(pool)
+      const userId = newId('usr')
+      await pool.query("INSERT INTO core.users (id, name, email, is_platform_admin) VALUES ($1,'Fixture','owner@example.test',true)", [userId])
+      const database = identityDatabase(pool)
+      const masterKey = Buffer.alloc(32, 113)
+      const sessions = createIdentitySessions(database, { masterKey })
+      const kernel = await createWrongformKernel({ directory, database, plugins: [], hookLogger: { warn() {}, error() {} } })
+      try {
+        const origin = 'https://forms.example.test'
+        const owner = { userId, rpId: 'forms.example.test' }
+        const key = await database.withPlatform('identity', tx => registerPasskeyCredential(tx, {
+          ...owner, label: 'Fixture key', credentialId: 'virtual_credentials_one', publicKey: new Uint8Array([5, 6, 7]), counter: 1,
+        }))
+        const appWith = (verify = sessions.verify) => createHttpApp({
+          version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+          rateLimiter: createRateLimiter(database, { secret: masterKey }),
+          routes: createPasskeyManagementRoutes({ database, kernel, sessions: { verify, profile: sessions.profile },
+            publicUrl: origin, mfaRequiredForPlatformAdmins: true }),
+        })
+        const app = appWith()
+        const issue = () => sessions.issue(userId, { mfaSatisfied: true, method: 'password' })
+        const request = (session: Awaited<ReturnType<typeof issue>>, method = 'DELETE') => new Request(
+          origin + '/api/v1/me/passkeys' + (method === 'DELETE' ? '/' + key.id : ''), {
+            method, headers: { origin, cookie: sessionCookies(session).map(value => value.split(';', 1)[0]).join('; '),
+              'x-wf-csrf': session.csrfToken },
+          })
+        const stale = await issue()
+        await pool.query(`UPDATE core.sessions SET created_at = statement_timestamp() - INTERVAL '11 minutes',
+          mfa_verified_at = statement_timestamp() - INTERVAL '11 minutes' WHERE id = $1`, [stale.id])
+        expect((await app.fetch(request(stale, 'GET'))).status).toBe(200)
+        const denied = await app.fetch(request(stale))
+        expect(denied.status).toBe(403)
+        expect(await denied.json()).toMatchObject({ code: 'auth.passkey_reauthentication_required' })
+
+        const rotated = await issue()
+        const racingApp = appWith(async token => {
+          const verified = await sessions.verify(token)
+          await pool.query('UPDATE core.sessions SET token_hash = $2 WHERE id = $1', [rotated.id, digestOpaqueToken(createOpaqueToken())])
+          return verified
+        })
+        expect((await racingApp.fetch(request(rotated))).status).toBe(401)
+        expect(await database.withPlatform('identity', tx => listPasskeyCredentials(tx, owner))).toEqual([key])
+        expect((await app.fetch(request(await issue()))).status).toBe(204)
+        expect(await database.withPlatform('identity', tx => listPasskeyCredentials(tx, owner))).toEqual([])
+        expect(await pool.query("SELECT action, subject_id FROM core.audit_log WHERE action = 'auth.passkey.revoked'"))
+          .toEqual([{ action: 'auth.passkey.revoked', subject_id: key.id }])
+      } finally { await kernel.stop() }
+    })
+  } finally { await rm(directory, { recursive: true, force: true }) }
+}, 20_000)

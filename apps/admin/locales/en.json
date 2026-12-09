@@ -876,7 +876,7 @@
   "auth.revokePasskeyHelp": "Revoke {label} so it can no longer be used for this account.",
   "auth.passkeyDeviceError": "Your device could not complete the request. Try again with a supported authenticator.",
   "auth.passkeyTryAgain": "The passkey request expired or could not be verified. Start again.",
-  "auth.passkeyRecentSignIn": "Sign in again before adding a passkey.",
+  "auth.passkeyRecentSignIn": "Sign in again before changing your passkeys.",
   "auth.passkeySignInAgain": "Sign out and sign in again",
   "auth.passkeyAlreadyRegistered": "This passkey is already registered.",
   "auth.totpUnavailable": "Authenticator setup is currently unavailable.",

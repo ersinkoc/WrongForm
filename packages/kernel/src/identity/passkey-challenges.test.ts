@@ -38,6 +38,21 @@ test('requires a recently established session or second factor before authorizin
   expect(query).toHaveBeenCalledTimes(2)
 })
 
+test('requires a recent management session still bound to the presented token', async () => {
+  const query = vi.fn<SqlExecutor['query']>().mockResolvedValueOnce([{ id: registration.userId }])
+    .mockResolvedValueOnce([{ id: registration.sessionId, recent: true }])
+    .mockResolvedValueOnce([{ id: registration.userId }]).mockResolvedValueOnce([])
+  const challenges = store(query)
+  const token = createOpaqueToken()
+  await expect(challenges.requireRecentManagementSession({ query }, registration, 'invalid')).rejects
+    .toMatchObject({ code: 'auth.unauthenticated' })
+  expect(query).not.toHaveBeenCalled()
+  await expect(challenges.requireRecentManagementSession({ query }, registration, token)).resolves.toBeUndefined()
+  expect(query.mock.lastCall?.[1]).toEqual([registration.sessionId, registration.userId, 'registration', true, digestOpaqueToken(token)])
+  await expect(challenges.requireRecentManagementSession({ query }, registration, token)).rejects
+    .toMatchObject({ code: 'auth.unauthenticated' })
+})
+
 test('returns a successful verifier outcome and rejects missing and invalid assertions', async () => {
   const query = vi.fn<SqlExecutor['query']>().mockResolvedValueOnce([{ challenge_hash: digestOpaqueToken(challenge) }])
     .mockResolvedValueOnce([]).mockResolvedValueOnce([{ challenge_hash: digestOpaqueToken(challenge) }])

@@ -3066,6 +3066,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Sabit ASVS 5.0.0 kaynağındaki 70 Seviye 1 ve 183 Seviye 2 kimliğinin her biri bir kez sınıflandırılır. Kanıt kapsamı, bilinen açık ve değerlendirilmeyi bekleyen gereksinim görünür. Bilinmeyen kimlik, yinelenen satır ve kopuk yerel kanıt bağlantısı reddedilir. Doğrulama sürüm uygunluğu ilan etmez.
 - Doğrulama: Oluşturulan 253 kimlik sabit kaynakla birebir eşleşti. Değiştirilmiş katalog, yinelenen kimlik ve kopuk yerel bağlantı reddedildi. Çevrimdışı test, belge durumunu ve kimlik özetini denetler.
 
+### P7-T16y — Geçiş anahtarı iptalinde yakın tarihli giriş iste
+- [x] Durum
+- Bağımlılık: P7-T16d, P7-T16w
+- Referans: §2.2, §2.9, 07 geçiş anahtarı uçları ve ADR 1130
+- Dosyalar: geçiş anahtarı oturum kontrolü, HTTP iptali, hesap güvenliği arayüzü ve kabul testleri
+- Kabul kriterleri: Eski giriş anahtarı listeleyebilir ama iptal edemez. Yeni giriş yalnız kendi anahtarını iptal edebilir. İptalden önceki transaction içinde oturum belirteci ve yakın tarihli giriş kanıtı yeniden doğrulanır. Arayüz girişten sonra hesap güvenliğine döner.
+- Doğrulama: PostgreSQL eski giriş ve değişen belirteçle iptali reddetti. Yeni girişle iptal ve denetim kaydı başarılı oldu. Paketlenmiş tarayıcı provasında kayıt, birincil giriş, ikinci faktör ve iptal çalıştı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

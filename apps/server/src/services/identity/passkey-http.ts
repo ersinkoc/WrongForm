@@ -54,7 +54,8 @@ export function createPasskeyManagementRoutes({ database, kernel, sessions, publ
     const account = await requireAccount(proof.token)
     if (account.csrfToken !== proof.csrfToken) throw new WfError('auth.csrf_invalid', 'The CSRF token is missing or invalid')
     await event.consumeRateLimit({ namespace: 'passkey-management', subject: account.userId, limit: 20, windowMs: 15 * 60_000 })
-    return { purpose: 'registration', origin, userId: account.userId, sessionId: account.id } as const
+    const scope = { purpose: 'registration', origin, userId: account.userId, sessionId: account.id } as const
+    return { scope, token: proof.token }
   }
 
   function provider() {
@@ -76,7 +77,7 @@ export function createPasskeyManagementRoutes({ database, kernel, sessions, publ
     method: 'post', path: '/api/v1/me/passkeys/options', operationId: 'beginPasskeyRegistration', summary: 'Start a passkey registration',
     responses: { 200: { description: 'WebAuthn registration options', schema: passkeyRegistrationOptionsSchema } },
     async handler(event) {
-      const scope = await manage(event)
+      const { scope } = await manage(event)
       const active = provider()
       const profile = await sessions.profile(scope.userId)
       if (!profile) throw new WfError('auth.unauthenticated', 'Authentication is required')
@@ -92,7 +93,7 @@ export function createPasskeyManagementRoutes({ database, kernel, sessions, publ
     maxBodyBytes: 128 * 1024, body: confirmation,
     responses: { 201: { description: 'Registered passkey', schema: passkeySummarySchema } },
   }, async (event, { challenge, label, response }) => {
-    const scope = await manage(event)
+    const { scope } = await manage(event)
     const active = provider()
     const registered = await challenges.consume(scope, challenge, async tx => {
       const credential = await active.verifyRegistration({ rpId, challenge, origin, response })
@@ -109,9 +110,12 @@ export function createPasskeyManagementRoutes({ database, kernel, sessions, publ
     parameters: [{ in: 'path', name: 'id', required: true, schema: passkeyIdSchema }],
     responses: { 204: { description: 'Passkey revoked' } },
     async handler(event) {
-      const { userId } = await manage(event)
+      const { scope, token } = await manage(event)
       const id = passkeyIdSchema.parse(event.params.id)
-      const revoked = await database.withPlatform('identity', tx => revokePasskeyCredential(tx, { userId, rpId, id }))
+      const revoked = await database.withPlatform('identity', async tx => {
+        await challenges.requireRecentManagementSession(tx, scope, token)
+        return revokePasskeyCredential(tx, { userId: scope.userId, rpId, id })
+      })
       if (!revoked) throw new WfError('passkey.not_found', 'The passkey was not found')
       return new Response(null, { status: 204, headers: noStore })
     },

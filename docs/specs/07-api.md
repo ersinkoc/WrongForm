@@ -118,7 +118,7 @@ Yönetim dağıtımı açıkken kurulum adresinin `GET /` yolu herkese açık an
 | `DELETE /api/v1/me/totp` | MFA doğrulanmış yönetim oturumu + CSRF | `{ code }` → `204` ve sona erdirilen yönetim cookie'leri |
 | `GET /api/v1/me/passkeys` | yönetim oturumu | Hazır WebAuthn origin'i ve hesabın anahtar özetleri |
 | `POST /api/v1/me/passkeys/options`, `POST /api/v1/me/passkeys` | yakın zamanda doğrulanmış yönetim oturumu ve CSRF | Kayıt seçenekleri ve tarayıcı kanıtıyla onay |
-| `DELETE /api/v1/me/passkeys/:id` | yönetim oturumu ve CSRF | Hesaba ait anahtarı iptal eder |
+| `DELETE /api/v1/me/passkeys/:id` | son 10 dakikada doğrulanmış yönetim oturumu ve CSRF | Hesaba ait anahtarı iptal eder |
 
 E-posta bağlantısı kurulum yönetimine veya kuruluş çalışma alanına dönebilir. Hedef bağlantının sunucu kaydından okunur ve gerektiğinde MFA adımında korunur. Bkz. [ADR 0959](../adr/0959-email-sign-in-destination.md).
 
@@ -139,6 +139,8 @@ Sihirbaz POST'ta `publicUrl` alanını gönderir. Değer mutlak bir HTTP(S) orig
 `POST /api/v1/auth/mfa/verify`, `totp` yönteminde şifreyle açılmış oturum ve CSRF kontrolünden sonra altı haneli TOTP veya kurtarma kodu kabul eder. `challengeId` cookie'nin oturumuyla eşleşir. Başarı `200 { mfaRequired: false }` ve yeni oturum cookie'leri döndürür. Geçersiz veya kullanılmış kod `401 auth.invalid_mfa` döner.
 
 `POST /api/v1/auth/mfa/passkey/options` gövdesinde `{ challengeId }` alır. Geçiş anahtarı onayı `{ challengeId, challenge, response }` alır. Başarı oturumu yeniler ve `{ mfaRequired: false }` döndürür. MFA bekleyen oturumun birincil yöntemi geçiş anahtarıysa ikinci faktör geçiş anahtarı kullanılamaz. Bkz. [ADR 0812](../adr/0812-passkey-second-factor.md).
+
+Geçiş anahtarı iptali için sunucu, isteğin oturum belirtecini ve son giriş veya MFA zamanını iptal işlemiyle aynı transaction içinde doğrular. On dakikalık pencere dolduğunda `403 auth.passkey_reauthentication_required` döner. Hesap güvenliği arayüzü kullanıcıyı girişten sonra aynı sayfaya yönlendirir. Bkz. [ADR 1130](../adr/1130-require-recent-sign-in-to-revoke-passkeys.md).
 
 Geçerli yönetim oturumu `POST /api/v1/me/totp` ile de kayıt başlatabilir. Aynı oturum etkin kurulum süresi içinde yeniden istek gönderirse aynı sırrı alır.
 

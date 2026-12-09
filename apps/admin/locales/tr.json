@@ -876,7 +876,7 @@
   "auth.revokePasskeyHelp": "{label} anahtarını bu hesapta kullanımdan kaldırın.",
   "auth.passkeyDeviceError": "Cihazınız isteği tamamlayamadı. Desteklenen bir doğrulayıcıyla tekrar deneyin.",
   "auth.passkeyTryAgain": "Geçiş anahtarı isteğinin süresi doldu veya istek doğrulanamadı. Yeniden başlayın.",
-  "auth.passkeyRecentSignIn": "Geçiş anahtarı eklemeden önce yeniden giriş yapın.",
+  "auth.passkeyRecentSignIn": "Geçiş anahtarlarınızı değiştirmeden önce yeniden giriş yapın.",
   "auth.passkeySignInAgain": "Çıkış yap ve yeniden giriş yap",
   "auth.passkeyAlreadyRegistered": "Bu geçiş anahtarı zaten kayıtlı.",
   "auth.totpUnavailable": "Doğrulama uygulaması kurulumu şu anda kullanılamıyor.",
