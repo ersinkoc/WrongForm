@@ -2881,6 +2881,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Sabit kilit dosyasından dört çalışma yüzeyinin CycloneDX envanteri üretilir. Üretim bileşenleri ve bağlantıları raporda yer alır. Yalnız geliştirme araçları hariç tutulur. CI çıktıyı ilgili çalışma kaydına ekler.
 - CycloneDX 1.7 grafiğinde 315 üretim bileşeni doğrulandı. Genel doğrulamada 2.915 test geçti.
 
+### P7-T16b — Paketlenmiş HTTP politikası ve ASVS kanıtı
+- [x] Durum
+- Bağımlılık: P7-T16a
+- Referans: §2.9, 07 §2–4.1 ve ADR 1107
+- Dosyalar: paketlenmiş şirket başvuru provası, `docs/security/asvs.md`
+- Kabul kriterleri: Giriş belgesi, olağan yayımlanmış form ve anonim hesap hatası iki veritabanı düzeninde CSP, nosniff ve referrer politikalarını taşır. HTML önbelleğe alınmaz ve belge nonce değeri başlıktakiyle eşleşir. ASVS 5.0.0 kanıtları kapsadıkları yüzeyi ve HTTPS kurulum koşulunu belirtir.
+- Paketlenmiş tarayıcı provasında üç HTTP yüzeyi hem ortak hem atanmış hedefte doğrulandı. İlgili sekiz sunucu testi geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

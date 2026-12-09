@@ -11,6 +11,7 @@ import type { WrongformClient } from '@wrongform/sdk'
 import { fillCompanyApplication, receiveMessage } from './company-form.e2e.ts'
 import { companyApplication, companyApplicationTitle } from './company-form.fixture.ts'
 import { withCompanyInstallation } from './company-installation.e2e.ts'
+import { verifyPackagedHttpPolicy } from './http-policy.e2e.ts'
 
 type Applicants = Awaited<ReturnType<typeof fillCompanyApplication>>
 type Installation = Parameters<Parameters<typeof withCompanyInstallation>[0]>[0]
@@ -128,6 +129,7 @@ await withCompanyInstallation(async fixture => {
   const { webhook, secret } = created.value
   await fixture.client.updateWebhook(webhook.id, { status: 'active' }, created.etag)
   const publicForm = new URL(`/f/${fixture.tenant}/${form.slug}?lang=tr`, fixture.origin)
+  if (bothPlacements) await verifyPackagedHttpPolicy(fixture.origin, publicForm)
   for (let run = 1; run <= runs; run++) {
     const applicants = await fillCompanyApplication(publicForm, fixture.mailpit)
     const responses = [applicants.desktop, applicants.mobile]
