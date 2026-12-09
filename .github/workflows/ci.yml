@@ -68,7 +68,7 @@ jobs:
       - if: matrix.shard
         env:
           WRONGFORM_DB_SKIP_EDITOR: '1'
-        run: pnpm test:db --maxWorkers=2 --tagsFilter '!(respondent-timing || form-library-timing)' --shard=${{ matrix.shard }}/2
+        run: pnpm test:db --maxWorkers=2 --testTimeout=20000 --tagsFilter '!(respondent-timing || form-library-timing)' --shard=${{ matrix.shard }}/2
       - if: matrix.shard == 2
         name: Measure respondent submission latency
         env:

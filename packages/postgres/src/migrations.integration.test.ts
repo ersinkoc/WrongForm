@@ -1,16 +1,16 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { runMigrations } from '@wrongform/kernel'
+import { runCoreMigrations, runMigrations } from '@wrongform/kernel'
 import type { DatabasePool, PluginMigrationSource, SqlExecutor } from '@wrongform/kernel'
 import { expect, test } from 'vitest'
-import { postgresDriver } from './index.js'
+import { withTestDatabase } from './test-database.js'
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')(
   'applies delegated DDL only to its plugin schema and rolls back cross-schema attempts',
-  async () => {
+  async () => withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
     const directory = await mkdtemp(join(tmpdir(), 'wrongform-migration-db-test-'))
-    const pool = postgresDriver({ url: 'postgres://wrongform:wrongform@127.0.0.1:5432/wrongform', max: 1 })
     const rollback = new Error('End the database test transaction')
     function rollbackPool(inspect?: (sql: SqlExecutor) => Promise<void>): DatabasePool {
       return {
@@ -53,7 +53,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')(
         expect(state?.absent).toBe(true)
       }
     } finally {
-      try { await pool.close() } finally { await rm(directory, { recursive: true, force: true }) }
+      await rm(directory, { recursive: true, force: true })
     }
-  },
+  }),
 )
