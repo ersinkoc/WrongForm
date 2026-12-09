@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
-import type { ClientPluginBundle, DatabasePools, WrongformKernel } from '@wrongform/kernel'
+import type { ClientPluginBundle, DatabasePools, SqlExecutor, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { respondentBootstrapSchema, runtimePresentationSchema } from '../../api/schemas/respondent.js'
 import type { RespondentDraft, RespondentVerified } from '../../api/schemas/respondent.js'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
@@ -11,8 +11,9 @@ import { sanitizeThemeCss } from '../themes/css-sanitizer.js'
 import type { PreparedRespondent } from './session-start.js'
 import { verifiedFieldValues } from './verification-fields.js'
 
-export async function respondentPresentation(database: DatabasePools, tenantId: string, formId: string) {
-  const { row, images } = await database.withTenant(tenantId, async tx => {
+export async function respondentPresentation(database: DatabasePools, tenantId: string, formId: string,
+  content?: Pick<TenantContentReader, 'read'>) {
+  const load = async (tx: SqlExecutor, authority: SqlExecutor) => {
     const [row] = await tx.query(`
       SELECT t.settings, theme.id AS theme_id, theme.tokens, theme.custom_css
       FROM core.forms f
@@ -22,9 +23,15 @@ export async function respondentPresentation(database: DatabasePools, tenantId: 
     `, [tenantId, formId])
     if (!row) throw new WfError('forms.not_found', 'The form was not found')
     const images = typeof row.theme_id === 'string' ? await assignedThemeMedia(tx, tenantId, formId, { themeId: row.theme_id }) : []
-    return { row, images }
-  })
-  const { timezone, branding } = storedTenantSettings.parse(row.settings)
+    const settings = tx === authority ? row.settings : (await authority.query(
+      'SELECT settings FROM core.tenants WHERE id = $1', [tenantId],
+    ))[0]?.settings
+    return { row, images, settings }
+  }
+  const { row, images, settings } = await database.withTenant(tenantId, authority => content
+    ? content.read(tenantId, authority, tx => load(tx, authority))
+    : load(authority, authority))
+  const { timezone, branding } = storedTenantSettings.parse(settings)
   const { primary, primaryContrast } = branding
   const tokens = row.tokens === null ? {} : v.record(v.json<unknown>()).parse(row.tokens)
   const theme: Record<string, unknown> = { ...(primary && { primary }), ...(primaryContrast && { primaryContrast }), ...tokens }

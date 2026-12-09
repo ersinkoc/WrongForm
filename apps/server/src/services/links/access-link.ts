@@ -52,25 +52,42 @@ export interface AccessLinkLocation {
   readonly tenantId: string
   readonly linkId: string
   readonly publicPath: { readonly tenantSlug: string; readonly slug: string } | null
+  readonly verifiedTenantSlug?: true
+  readonly tokenHash?: string
 }
 
-export async function identifyAccessLink(database: DatabasePools, input: unknown, tenantScope?: string): Promise<AccessLinkLocation | undefined> {
+export async function identifyAccessLink(database: DatabasePools, input: unknown, tenantScope?: string,
+  router?: Pick<TenantContentReader, 'read'>): Promise<AccessLinkLocation | undefined> {
   const parsed = accessLinkLocatorSchema.safeParse(input)
   if (!parsed.success) return
   const locator = parsed.data
   if (tenantScope !== undefined && 'token' in locator) return
+  if (router && 'tenantSlug' in locator) {
+    const [tenant] = await database.withPlatform('tenancy', sql => sql.query(`
+      SELECT id FROM core.tenants WHERE slug = $1 AND status = 'active' AND ($2::text IS NULL OR id = $2)
+    `, [locator.tenantSlug, tenantScope ?? null]))
+    if (!tenant) return
+    const tenantId = v.string().parse(tenant.id)
+    return readRuntimeContent(database, tenantId, router, async sql => {
+      const [link] = await sql.query(`
+        SELECT id FROM core.access_links WHERE tenant_id = $1 AND kind = 'public' AND slug = $2
+      `, [tenantId, locator.slug])
+      return link && { tenantId, linkId: v.string().parse(link.id), publicPath: locator, verifiedTenantSlug: true }
+    })
+  }
+  const tokenHash = 'token' in locator ? digest(locator.token) : undefined
   const [row] = await database.withPlatform('tenancy', sql => 'token' in locator
     ? sql.query(`
       SELECT l.tenant_id AS "tenantId", l.id AS "linkId"
       FROM core.access_links l JOIN core.tenants t ON t.id = l.tenant_id AND t.status = 'active'
       WHERE l.token_hash = $1
-    `, [digest(locator.token)])
+    `, [tokenHash ?? null])
     : sql.query(`
       SELECT l.tenant_id AS "tenantId", l.id AS "linkId"
       FROM core.tenants t JOIN core.access_links l ON l.tenant_id = t.id
       WHERE t.slug = $1 AND t.status = 'active' AND l.kind = 'public' AND l.slug = $2 AND ($3::text IS NULL OR t.id = $3)
     `, [locator.tenantSlug, locator.slug, tenantScope ?? null]))
-  return row ? { ...identity.parse(row), publicPath: 'token' in locator ? null : locator } : undefined
+  return row ? { ...identity.parse(row), publicPath: 'token' in locator ? null : locator, ...(tokenHash && router && { tokenHash }) } : undefined
 }
 
 function publishedSchema(value: unknown): FormSchema {
@@ -86,36 +103,13 @@ export function readRuntimeContent<Value>(database: DatabasePools, tenantId: str
 
 export async function resolveAccessLink(database: DatabasePools, input: unknown, now: Date, tenantScope?: string,
   router?: Pick<TenantContentReader, 'read'>): Promise<AccessLinkResolution> {
-  if (router) {
-    const parsed = accessLinkLocatorSchema.safeParse(input)
-    if (!parsed.success) return { kind: 'not_found' }
-    const locator = parsed.data
-    if ('tenantSlug' in locator) {
-      const [tenant] = await database.withPlatform('tenancy', sql => sql.query(`
-        SELECT id FROM core.tenants WHERE slug = $1 AND status = 'active' AND ($2::text IS NULL OR id = $2)
-      `, [locator.tenantSlug, tenantScope ?? null]))
-      if (!tenant) return { kind: 'not_found' }
-      const tenantId = v.string().parse(tenant.id)
-      return readRuntimeContent(database, tenantId, router, async sql => {
-        const [link] = await sql.query(`
-          SELECT id FROM core.access_links WHERE tenant_id = $1 AND kind = 'public' AND slug = $2
-        `, [tenantId, locator.slug])
-        if (!link) return { kind: 'not_found' }
-        return resolveIdentifiedAccessLink(sql, { tenantId, linkId: v.string().parse(link.id), publicPath: locator }, now, false, { verifiedTenantSlug: true })
-      })
-    }
-    const location = await identifyAccessLink(database, locator, tenantScope)
-    if (!location) return { kind: 'not_found' }
-    return readRuntimeContent(database, location.tenantId, router, sql =>
-      resolveIdentifiedAccessLink(sql, location, now, false, { tokenHash: digest(locator.token) }))
-  }
-  const location = await identifyAccessLink(database, input, tenantScope)
+  const location = await identifyAccessLink(database, input, tenantScope, router)
   if (!location) return { kind: 'not_found' }
-  return database.withTenant(location.tenantId, sql => resolveIdentifiedAccessLink(sql, location, now))
+  return readRuntimeContent(database, location.tenantId, router, sql => resolveIdentifiedAccessLink(sql, location, now))
 }
 
-export async function resolveIdentifiedAccessLink(sql: SqlExecutor, { tenantId, linkId, publicPath }: AccessLinkLocation,
-  now: Date, lock = false, proof?: { readonly verifiedTenantSlug?: true; readonly tokenHash?: string }): Promise<AccessLinkResolution> {
+export async function resolveIdentifiedAccessLink(sql: SqlExecutor, { tenantId, linkId, publicPath, verifiedTenantSlug, tokenHash }: AccessLinkLocation,
+  now: Date, lock = false): Promise<AccessLinkResolution> {
   const [found] = await sql.query(`
     SELECT l.tenant_id AS "tenantId", l.id AS "linkId", l.form_id AS "formId", f.title, l.kind,
       v.id AS "versionId", v.version, v.schema, v.plugin_lock AS "pluginLock", v.script_lock AS "scriptLock", l.prefill, l.locked_keys AS "lockedKeys",
@@ -137,7 +131,7 @@ export async function resolveIdentifiedAccessLink(sql: SqlExecutor, { tenantId, 
       AND ($7::text IS NULL OR l.token_hash = $7)
     ${lock ? 'FOR SHARE OF l' : ''}
   `, [tenantId, linkId, now, publicPath?.tenantSlug ?? null, publicPath?.slug ?? null,
-    proof?.verifiedTenantSlug ?? false, proof?.tokenHash ?? null])
+    verifiedTenantSlug ?? false, tokenHash ?? null])
   if (!found) return { kind: 'not_found' }
 
   const row = rowSchema.parse(found)

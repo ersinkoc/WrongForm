@@ -38,6 +38,8 @@ Ziyaretçi sayfası açık bağlantıyı atanmış veritabanında kuruluş ve sl
 4. Prefill: URL parametresi yalnız yayınlanmış `core-fields/hidden` URL kaynağı veya linkin önceden doldurduğu form anahtarı için kabul edilir. Kilitli değerler korunur. Başlangıç ve `$link` bağlamı oturumda sabitlenir. Bkz. [ADR 0311](../../adr/0311-respondent-link-context.md).
 5. Yanıt: `{ sessionToken, bootstrap }`. `sessionToken` = `rs_<id>.<32 bayt rastgele>`; veritabanında yalnız SHA-256 özeti. Oturum başlangıç değerlerini, kilitli anahtarları, son kullanımı ve sona erme zamanını saklar. Bkz. [ADR 0309](../../adr/0309-respondent-session-storage.md).
 
+Özel veritabanı atamasında başlangıç, oturumu yeniden açma ve taslak kaydetme çağrıları aynı hedefi kullanır. Birincildeki yönlendirme adresi yalnız kimliği ve kuruluşu içerir. Kanıt özeti ile süre hedefte yeniden denetlenir. Korunan taslak yazısı birincilde önceden tamamlanmış bir anahtar gerektirir. Bkz. [ADR 1002](../../adr/1002-route-respondent-session-start-and-reopen.md).
+
 ```ts
 interface RuntimeBootstrap {
   session: { id: string; nowAnchor: string; timezone: string; locale: string; expiresAt: string }

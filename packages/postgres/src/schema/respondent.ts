@@ -3,6 +3,16 @@ import { check, foreignKey, index, integer, primaryKey, text, unique } from 'dri
 import { accessLinks } from './access-links.js'
 import { formVersions } from './builder.js'
 import { bytea, core, jsonObject, tenantPolicy, timestamptz } from './common.js'
+import { tenants } from './identity.js'
+
+export const respondentSessionLocations = core.table('respondent_session_locations', {
+  sessionId: text('session_id').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+}, table => [
+  check('respondent_session_locations_session_id_check', sql`${table.sessionId} ~ '^rs_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  index('respondent_session_locations_tenant_idx').on(table.tenantId),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
 
 export const respondentSessions = core.table('respondent_sessions', {
   id: text('id').primaryKey(),

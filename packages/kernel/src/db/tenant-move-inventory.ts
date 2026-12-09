@@ -23,7 +23,7 @@ const primaryTables = new Set([
   'audit_log_event_keys', 'audit_seq', 'auth_identities', 'dedicated_database_owner', 'encryption_keys',
   'installation_settings', 'magic_login_tokens', 'memberships', 'oidc_login_states', 'oidc_providers',
   'passkey_challenges', 'passkey_credentials', 'plans', 'platform_creation_requests', 'plugin_installations',
-  'rate_limit_buckets', 'roles', 'saml_login_states', 'saml_portal_approvals', 'saml_providers', 'schema_migrations',
+  'rate_limit_buckets', 'respondent_session_locations', 'roles', 'saml_login_states', 'saml_portal_approvals', 'saml_providers', 'schema_migrations',
   'scim_credentials', 'scim_group_members', 'scim_groups', 'scim_role_mappings', 'scim_users', 'secrets',
   'sessions', 'tenant_domains', 'tenant_plugins', 'tenant_session_activity', 'tenants',
   'usage_counters', 'users', 'workspace_grants',

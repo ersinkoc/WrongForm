@@ -3,9 +3,9 @@ import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, createIdentitySessions, createTenantContentReader, createWrongformKernel, emptySchema, inspectTenantDatabaseTarget, newId, runCoreMigrations, runMigrations } from '@wrongform/kernel'
+import { copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, createIdentitySessions, createRateLimiter, createTenantContentReader, createWrongformKernel, emptySchema, inspectTenantDatabaseTarget, newId, ResponseKeyRing, runCoreMigrations, runMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
-import { createDraftRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createRuntimeLinkRoutes, createSessionAuthenticator, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
+import { createDraftRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createRespondentDraftRoute, createRespondentReadRoute, createRespondentStartRoute, createRuntimeLinkRoutes, createSessionAuthenticator, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
@@ -388,7 +388,12 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       VALUES ($2,$1,$3,'single_use',$4,1,$5)`, [tenant, legacyLink, form, tokenHash, actor])
   }
   const [firstVersion, secondVersion] = [newId('fv'), newId('fv')]
-  const baseDraft = emptySchema('en')
+  const blank = emptySchema('en')
+  const field = { id: newId('nd'), key: 'request', kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 }, sensitive: true }
+  const baseDraft = {
+    ...blank, settings: { ...blank.settings, saveAndResume: { ...blank.settings.saveAndResume, enabled: true } },
+    nodes: { [field.id]: field }, pages: blank.pages.map(page => ({ ...page, children: [field.id] })),
+  }
   const updatedDraft = { ...baseDraft, print: { ...baseDraft.print, showQr: true } }
   const operation = { kind: 'form.set', path: ['print', 'showQr'], value: true }
   const operationId = newId('op')
@@ -413,12 +418,17 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     }
     const [cookie, sharedCookie] = await Promise.all([sessionCookie(tenant), sessionCookie(shared)])
     const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected kernel authorization')
+    const rateLimiter = createRateLimiter(primary, { secret: randomBytes(32) })
+    const draftKeys = new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: randomBytes(32) }]))
     const application = (contentReader: typeof reader) => createHttpApp({
-      version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+      version: '1.0.0', rateLimiter, readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
       security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
       routes: [...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
         ...createFormPublicationRoutes(kernel, undefined, contentReader),
-        ...createRuntimeLinkRoutes({ database: primary, requests: kernel.requests, content: contentReader })],
+        ...createRuntimeLinkRoutes({ database: primary, requests: kernel.requests, content: contentReader }),
+        createRespondentStartRoute({ database: primary, kernel, content: contentReader }),
+        createRespondentReadRoute({ database: primary, kernel, content: contentReader, draftKeys }),
+        createRespondentDraftRoute({ database: primary, requests: kernel.requests, content: contentReader, draftKeys })],
     })
     const app = application(reader)
     const get = (path: string, session = cookie, server = app) => server.fetch(new Request('https://wrongform.example.test' + path, { headers: { cookie: session } }))
@@ -462,6 +472,60 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     const targetPath = `/f/${String(organization?.slug)}/target-only-link`
     expect((await visit(publicPath)).status).toBe(404)
     expect((await visit(targetPath)).status).toBe(200)
+    const publicSessions = 'https://wrongform.example.test/api/public/v1/sessions'
+    const started = await app.fetch(new Request(publicSessions, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-WF-Form-Version': secondVersion },
+      body: JSON.stringify({ link: { tenantSlug: organization?.slug, slug: 'target-only-link' } }),
+    }))
+    expect(started.status).toBe(201)
+    const { sessionToken, bootstrap } = await started.json() as { sessionToken: string; bootstrap: { session: { id: string }; form: { versionId: string } } }
+    expect(bootstrap.form.versionId).toBe(secondVersion)
+    const sessionId = bootstrap.session.id
+    const reopen = (id: string, token: string) => app.fetch(new Request(publicSessions + '/' + id, { headers: { Authorization: 'Bearer ' + token } }))
+    expect(await (await reopen(sessionId, sessionToken)).json()).toMatchObject({ session: { id: sessionId }, form: { versionId: secondVersion } })
+    const pageId = updatedDraft.pages[0]?.id ?? expect.unreachable('Expected the published page')
+    const save = () => app.fetch(new Request(publicSessions + '/' + sessionId + '/draft', {
+      method: 'PUT', headers: { Authorization: 'Bearer ' + sessionToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ values: { request: 'Synthetic protected draft content' }, pageId }),
+    }))
+    await source.query('UPDATE core.encryption_keys SET retired_at = now() WHERE tenant_id = $1 AND retired_at IS NULL', [tenant])
+    expect(await (await save()).json()).toMatchObject({ code: 'encryption.key_unavailable' })
+    expect(await target.query('SELECT session_id FROM core.respondent_drafts WHERE tenant_id = $1 AND session_id = $2', [tenant, sessionId])).toEqual([])
+    const keyVersion = await primary.withTenant(tenant, async sql => {
+      const { key, version } = await draftKeys.current(sql, tenant)
+      key.fill(0)
+      return version
+    })
+    expect((await save()).status).toBe(204)
+    expect(await (await reopen(sessionId, sessionToken)).json()).toMatchObject({ draft: { values: { request: 'Synthetic protected draft content' }, pageId } })
+    expect(await target.query(`SELECT values, encrypted_values, key_version FROM core.respondent_drafts
+      WHERE tenant_id = $1 AND session_id = $2`, [tenant, sessionId]))
+      .toEqual([{ values: {}, encrypted_values: expect.any(Uint8Array), key_version: keyVersion }])
+    expect(await target.query('SELECT tenant_id FROM core.encryption_keys WHERE tenant_id = $1', [tenant])).toEqual([])
+    expect(await source.query('SELECT session_id FROM core.respondent_drafts WHERE tenant_id = $1 AND session_id = $2', [tenant, sessionId])).toEqual([])
+    expect((await reopen(sessionId, sessionId + '.' + randomBytes(32).toString('base64url'))).status).toBe(401)
+    expect(await source.query('SELECT * FROM core.respondent_session_locations WHERE tenant_id = $1 AND session_id = $2', [tenant, sessionId]))
+      .toEqual([{ tenant_id: tenant, session_id: sessionId }])
+    expect(await source.query('SELECT id FROM core.respondent_sessions WHERE tenant_id = $1 AND id = $2', [tenant, sessionId])).toEqual([])
+    expect(await target.query('SELECT id FROM core.respondent_sessions WHERE tenant_id = $1 AND id = $2', [tenant, sessionId])).toEqual([{ id: sessionId }])
+    expect(await primary.withTenant(shared, sql => sql.query('SELECT session_id FROM core.respondent_session_locations WHERE session_id = $1', [sessionId])))
+      .toEqual([])
+    await target.query("UPDATE core.respondent_sessions SET started_at = now() - interval '2 hours', expires_at = now() - interval '1 hour' WHERE tenant_id = $1 AND id = $2",
+      [tenant, sessionId])
+    expect((await reopen(sessionId, sessionToken)).status).toBe(401)
+
+    // A migrated session has an original row on the primary and a current expiry on the target.
+    await source.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+      VALUES ($3,$1,$2,1,$4::jsonb,repeat('a',64),'{}',0,$5)`, [tenant, form, firstVersion, baseDraft, actor])
+    const legacySession = newId('rs')
+    const legacyCredential = legacySession + '.' + randomBytes(32).toString('base64url')
+    for (const [pool, live] of [[source, false], [target, true]] as const) {
+      await pool.query(`INSERT INTO core.respondent_sessions (id,tenant_id,form_id,form_version_id,link_id,token_hash,locale,now_anchor,expires_at,started_at)
+        VALUES ($2,$1,$3,$4,$5,$6,'en',now() - interval '2 hours',
+          CASE WHEN $7 THEN now() + interval '1 hour' ELSE now() - interval '1 hour' END, now() - interval '2 hours')`,
+      [tenant, legacySession, form, firstVersion, 'lnk_public_' + form, createHash('sha256').update(legacyCredential).digest('hex'), live])
+    }
+    expect(await (await reopen(legacySession, legacyCredential)).json()).toMatchObject({ form: { versionId: firstVersion } })
     expect((await visit(`/f/${String(sharedOrganization?.slug)}/target-only-link`)).status).toBe(404)
     await target.query("UPDATE core.access_links SET status = 'paused' WHERE tenant_id = $1 AND form_id = $2 AND kind = 'public'", [tenant, form])
     expect((await visit(targetPath)).status).toBe(410)

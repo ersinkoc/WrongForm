@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { digestOpaqueToken, migrateSchema, opaqueTokenSchema, WfError } from '@wrongform/kernel'
-import type { DatabasePools, SqlExecutor } from '@wrongform/kernel'
+import type { DatabasePools, SqlExecutor, TenantContentRouter } from '@wrongform/kernel'
 import { accessLinkKindSchema } from '../../api/schemas/access-links.js'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { respondentBootstrapSchema, respondentLinkContextSchema, respondentSessionIdSchema } from '../../api/schemas/respondent.js'
@@ -27,6 +27,7 @@ interface SessionOptions {
   readonly allowReceiptReplay?: boolean
   readonly includeContacts?: boolean
   readonly contactKeys?: ContactKeys
+  readonly content?: Pick<TenantContentRouter, 'write'>
 }
 
 export function unavailableRespondentSession(): never {
@@ -46,26 +47,37 @@ interface RespondentSessionProof {
   readonly digest: string
 }
 
-export async function locateRespondentSession(database: DatabasePools, id: string, authorization: string | null, now: Date, tenantScope?: string): Promise<RespondentSessionProof> {
+export async function locateRespondentSession(database: DatabasePools, id: string, authorization: string | null, now: Date, tenantScope?: string,
+  routed = false): Promise<RespondentSessionProof> {
   const digest = respondentDigest(id, authorization)
-  const [identity] = await database.withPlatform('tenancy', tx => tx.query(`
+  const rows = await database.withPlatform('tenancy', tx => routed ? tx.query(`
+    SELECT location.tenant_id FROM core.respondent_session_locations location
+    JOIN core.tenants t ON t.id = location.tenant_id AND t.status = 'active' AND t.db_target <> 'shared'
+    WHERE location.session_id = $1 AND ($4::text IS NULL OR location.tenant_id = $4)
+    UNION
+    SELECT s.tenant_id FROM core.respondent_sessions s
+    JOIN core.tenants t ON t.id = s.tenant_id AND t.status = 'active'
+    WHERE s.id = $1 AND s.token_hash = $2 AND (t.db_target <> 'shared' OR s.expires_at > $3)
+      AND ($4::text IS NULL OR s.tenant_id = $4)
+  `, [id, digest, now, tenantScope ?? null]) : tx.query(`
     SELECT s.tenant_id FROM core.respondent_sessions s
     JOIN core.tenants t ON t.id = s.tenant_id AND t.status = 'active'
     WHERE s.id = $1 AND s.token_hash = $2 AND s.expires_at > $3
       AND ($4::text IS NULL OR s.tenant_id = $4)
   `, [id, digest, now, tenantScope ?? null]))
-  if (!identity) return unavailableRespondentSession()
+  const [identity] = rows
+  if (!identity || rows.length !== 1) return unavailableRespondentSession()
   return { id, tenantId: v.string().parse(identity.tenant_id), digest }
 }
 
 export function withLocatedRespondentSession<Result>(database: DatabasePools, proof: RespondentSessionProof, now: Date,
-  run: (tx: SqlExecutor, respondent: StoredRespondent, linkAtLimit: boolean) => Promise<Result>, options?: SessionOptions): Promise<Result> {
+  run: (tx: SqlExecutor, respondent: StoredRespondent, linkAtLimit: boolean, authority: SqlExecutor) => Promise<Result>, options?: SessionOptions): Promise<Result> {
   return withStoredRespondent(database, proof, { kind: 'session', digest: proof.digest }, now, run, options)
 }
 
 export async function withRespondentSession<Result>(database: DatabasePools, id: string, authorization: string | null, now: Date, tenantScope: string | undefined,
-  run: (tx: SqlExecutor, respondent: StoredRespondent) => Promise<Result>, options?: SessionOptions): Promise<Result> {
-  const proof = await locateRespondentSession(database, id, authorization, now, tenantScope)
+  run: (tx: SqlExecutor, respondent: StoredRespondent, linkAtLimit: boolean, authority: SqlExecutor) => Promise<Result>, options?: SessionOptions): Promise<Result> {
+  const proof = await locateRespondentSession(database, id, authorization, now, tenantScope, options?.content !== undefined)
   return withLocatedRespondentSession(database, proof, now, run, options)
 }
 
@@ -88,9 +100,9 @@ export function withRespondentResume<Result>(database: DatabasePools, identity: 
 
 function withStoredRespondent<Result>(database: DatabasePools, { id, tenantId }: Pick<ResumeIdentity, 'id' | 'tenantId'>,
   proof: { readonly kind: 'session' | 'resume'; readonly digest: string }, now: Date,
-  run: (tx: SqlExecutor, respondent: StoredRespondent, linkAtLimit: boolean) => Promise<Result>,
-  { allowReceiptReplay = false, includeContacts = true, contactKeys }: SessionOptions = {}): Promise<Result> {
-  return database.withTenant(tenantId, async tx => {
+  run: (tx: SqlExecutor, respondent: StoredRespondent, linkAtLimit: boolean, authority: SqlExecutor) => Promise<Result>,
+  { allowReceiptReplay = false, includeContacts = true, contactKeys, content }: SessionOptions = {}): Promise<Result> {
+  const load = async (tx: SqlExecutor, authority: SqlExecutor) => {
     const [found] = await tx.query(`
       SELECT s.id, s.tenant_id AS "tenantId", s.form_id AS "formId", f.title, v.id AS "versionId", v.version, v.schema,
         v.plugin_lock AS "pluginLock", v.script_lock AS "scriptLock", s.link_id AS "linkId", l.kind,
@@ -120,7 +132,7 @@ function withStoredRespondent<Result>(database: DatabasePools, { id, tenantId }:
       WHERE tenant_id = $1 AND id = $2
     `, [tenantId, id, now, expiresAt])
     const verified = includeContacts
-      ? await openVerifiedContacts(tx, { tenantId, sessionId: id, formVersionId: row.versionId }, row.verified, contactKeys)
+      ? await openVerifiedContacts(authority, { tenantId, sessionId: id, formVersionId: row.versionId }, row.verified, contactKeys)
       : publicVerifiedContacts(row.verified)
     const verifiedValues = verifiedFieldValues(schema.data, verified)
     return run(tx, {
@@ -130,6 +142,9 @@ function withStoredRespondent<Result>(database: DatabasePools, { id, tenantId }:
         linkContext: row.linkContext, lockedKeys: [...new Set([...row.lockedKeys, ...verifiedContactKeys(schema.data, row.verified)])] },
       verified,
       ...(row.scriptLock && Object.keys(row.scriptLock).length > 0 && { scriptLock: row.scriptLock }),
-    }, row.linkAtLimit)
-  })
+    }, row.linkAtLimit, authority)
+  }
+  return database.withTenant(tenantId, authority => content
+    ? content.write(tenantId, authority, tx => load(tx, authority))
+    : load(authority, authority))
 }

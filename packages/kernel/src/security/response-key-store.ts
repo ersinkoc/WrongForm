@@ -28,10 +28,11 @@ export interface ResponseKeyProtector {
 export class TenantResponseKeyStore {
   constructor(private readonly keys: ResponseKeyProtector) {}
 
-  async current(tx: SqlExecutor, tenantId: string) {
+  async current(tx: SqlExecutor, tenantId: string, options?: { readonly create: false }) {
     const scope = tenantIdSchema.parse(tenantId)
     const active = await this.#activeKey(tx, scope)
     if (active) return this.#open(tx, scope, active)
+    if (options?.create === false) throw new WfError('encryption.key_unavailable', 'The response data key is unavailable')
     await this.#lock(tx, scope)
     const created = await this.#activeKey(tx, scope)
     return created ? this.#open(tx, scope, created) : this.#create(tx, scope)

@@ -1,5 +1,5 @@
 import { createOpaqueToken, digestOpaqueToken, newId } from '@wrongform/kernel'
-import type { DatabasePools, SqlExecutor } from '@wrongform/kernel'
+import type { DatabasePools, SqlExecutor, TenantContentRouter } from '@wrongform/kernel'
 import type { RespondentLinkContext } from '../../api/schemas/respondent.js'
 import { lockPublishedLinkForm, resolveIdentifiedAccessLink } from '../links/access-link.js'
 import type { AccessLinkLocation, AccessLinkResolution } from '../links/access-link.js'
@@ -35,7 +35,7 @@ export function respondentExpiration(now: Date, days = 1): Date {
   return new Date(Math.min(now.getTime() + days * dayMs, lastIsoTime))
 }
 
-export function startRespondentSession({ database, location, expectedVersionId, now, requestedLocale, acceptLanguage, urlPrefill = {}, prepare }: {
+export function startRespondentSession({ database, location, expectedVersionId, now, requestedLocale, acceptLanguage, urlPrefill = {}, prepare, content }: {
   readonly database: DatabasePools
   readonly location: AccessLinkLocation
   readonly expectedVersionId: string
@@ -44,9 +44,10 @@ export function startRespondentSession({ database, location, expectedVersionId, 
   readonly acceptLanguage: string | null
   readonly urlPrefill?: Readonly<Record<string, string>>
   readonly prepare?: (respondent: PreparedRespondent, tx: SqlExecutor) => Promise<void>
+  readonly content?: Pick<TenantContentRouter, 'write'>
 }): Promise<RespondentStart> {
   const { tenantId, linkId } = location
-  return database.withTenant(tenantId, async tx => {
+  const start = async (tx: SqlExecutor, authority: SqlExecutor): Promise<RespondentStart> => {
     const locked = await lockPublishedLinkForm(tx, tenantId, linkId)
     const result = await resolveIdentifiedAccessLink(tx, location, now, locked)
     if (result.kind !== 'open') return result
@@ -68,6 +69,12 @@ export function startRespondentSession({ database, location, expectedVersionId, 
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::text::jsonb,$9,$10,$11,$7,$7,$12::text::jsonb)
     `, [id, tenantId, form.id, form.versionId, linkId, digestOpaqueToken(token), now, encodeLinkPrefill(values.initialValues),
       values.lockedKeys, locale, expiresAt, encodeLinkPrefill(values.linkContext)])
+    if (tx !== authority) {
+      await authority.query('INSERT INTO core.respondent_session_locations (session_id, tenant_id) VALUES ($1, $2)', [id, tenantId])
+    }
     return { kind: 'started', token, ...prepared }
-  })
+  }
+  return database.withTenant(tenantId, authority => content
+    ? content.write(tenantId, authority, tx => start(tx, authority))
+    : start(authority, authority))
 }

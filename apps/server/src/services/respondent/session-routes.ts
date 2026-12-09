@@ -1,10 +1,10 @@
 import { WfError } from '@wrongform/kernel'
-import type { DatabasePools, FormProofFactory, WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePools, FormProofFactory, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { startedRespondentSchema, startRespondentSchema } from '../../api/schemas/respondent.js'
 import type { RespondentBootstrap } from '../../api/schemas/respondent.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
-import { identifyAccessLink, resolveIdentifiedAccessLink } from '../links/access-link.js'
+import { identifyAccessLink, readRuntimeContent, resolveIdentifiedAccessLink } from '../links/access-link.js'
 import type { AccessLinkResolution } from '../links/access-link.js'
 import { readPublishedTenantScripts } from '../scripts/published-functions.js'
 import { createRespondentBootstrap, lockedRuntimeBundles, respondentPresentation } from './bootstrap.js'
@@ -20,10 +20,11 @@ function unavailable(result: Exclude<AccessLinkResolution | RespondentStart, { k
   throw new WfError('link.not_found', 'The link was not found')
 }
 
-export function createRespondentStartRoute({ database, kernel, proof }: {
+export function createRespondentStartRoute({ database, kernel, proof, content }: {
   readonly database: DatabasePools
   readonly kernel: Pick<WrongformKernel, 'hooks' | 'listClientBundles' | 'registries' | 'requests'>
   readonly proof?: ReturnType<FormProofFactory>
+  readonly content?: Pick<TenantContentRouter, 'read' | 'write'>
 }): HttpRoute {
   return jsonBodyRoute({
     path: '/api/public/v1/sessions', method: 'post', operationId: 'startRespondentSession', summary: 'Start a form session',
@@ -38,11 +39,11 @@ export function createRespondentStartRoute({ database, kernel, proof }: {
   }, async (event, input) => {
     const requestContext = kernel.requests.require()
     const { now } = requestContext
-    const location = await identifyAccessLink(database, input.link, event.customDomain?.tenantId)
+    const location = await identifyAccessLink(database, input.link, event.customDomain?.tenantId, content)
     if (!location) return unavailable({ kind: 'not_found' })
     const { tenantId, linkId } = location
     await event.consumeRateLimit({ namespace: 'respondent-start-link', subject: linkId, limit: 600, windowMs })
-    const open = await database.withTenant(tenantId, tx => resolveIdentifiedAccessLink(tx, location, now))
+    const open = await readRuntimeContent(database, tenantId, content, tx => resolveIdentifiedAccessLink(tx, location, now))
     if (open.kind !== 'open') return unavailable(open)
     const expected = event.request.headers.get('x-wf-form-version')
     if (expected !== null && open.form.versionId !== expected) return unavailable({ kind: 'version_changed' })
@@ -61,13 +62,13 @@ export function createRespondentStartRoute({ database, kernel, proof }: {
       if (!verified) throw new WfError('validation.pow_invalid', 'The proof has expired, is invalid or was already used')
     }
     const [presentation, bundles] = await Promise.all([
-      respondentPresentation(database, tenantId, open.form.id), kernel.listClientBundles(tenantId),
+      respondentPresentation(database, tenantId, open.form.id, content), kernel.listClientBundles(tenantId),
     ])
     const plugins = lockedRuntimeBundles(bundles, open.form.pluginLock)
     let bootstrap: RespondentBootstrap | undefined
     const started = await startRespondentSession({
       database, location, expectedVersionId: open.form.versionId, now, requestedLocale: input.locale ?? null,
-      acceptLanguage: event.request.headers.get('accept-language'), urlPrefill: input.prefill ?? {},
+      acceptLanguage: event.request.headers.get('accept-language'), urlPrefill: input.prefill ?? {}, ...(content && { content }),
       async prepare(respondent, tx) {
         const scripts = await readPublishedTenantScripts(tx, tenantId, respondent.scriptLock)
         bootstrap = await createRespondentBootstrap(respondent, { ...presentation, plugins, kernel, requestId: event.requestId, scripts })

@@ -1,12 +1,12 @@
 import { v } from '@oxog/vld'
-import { WfError, type DatabasePools, type FormProofFactory, type FormProofScope, type RequestContextStore } from '@wrongform/kernel'
+import { WfError, type DatabasePools, type FormProofFactory, type FormProofScope, type RequestContextStore, type TenantContentReader } from '@wrongform/kernel'
 import { accessLinkLocatorSchema } from '../../api/schemas/access-links.js'
 import { formSlugSchema } from '../../api/schemas/forms.js'
 import { slugSchema as tenantSlugSchema } from '../../api/schemas/platform-tenancy.js'
 import { respondentProofChallengeSchema } from '../../api/schemas/respondent.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
-import { identifyAccessLink, resolveIdentifiedAccessLink } from '../links/access-link.js'
+import { identifyAccessLink, readRuntimeContent, resolveIdentifiedAccessLink } from '../links/access-link.js'
 
 type ProofService = ReturnType<FormProofFactory>
 const windowMs = 10 * 60 * 1_000
@@ -15,10 +15,11 @@ export const expectedRespondentVersion = {
   in: 'header', name: 'X-WF-Form-Version', required: false, schema: v.string().regex(/^fv_[0-9A-HJKMNP-TV-Z]{26}$/u),
 } as const
 
-export function createRespondentProofRoute({ database, requests, proof }: {
+export function createRespondentProofRoute({ database, requests, proof, content }: {
   readonly database: DatabasePools
   readonly requests: RequestContextStore
   readonly proof: ProofService
+  readonly content?: Pick<TenantContentReader, 'read'>
 }): HttpRoute {
   return {
     path: '/api/public/v1/pow/challenge', method: 'get', operationId: 'getRespondentProofChallenge',
@@ -39,12 +40,12 @@ export function createRespondentProofRoute({ database, requests, proof }: {
       if (!parsed.success || tenants.length > 1 || slugs.length > 1 || authorization !== null && (tenants.length > 0 || slugs.length > 0)) {
         throw new WfError('validation.pow_link', 'Supply one form link')
       }
-      const location = await identifyAccessLink(database, parsed.data, customDomain?.tenantId)
+      const location = await identifyAccessLink(database, parsed.data, customDomain?.tenantId, content)
       if (!location) throw new WfError('link.not_found', 'The link was not found')
       const { tenantId, linkId } = location
       await consumeRateLimit({ namespace: 'respondent-proof-link', subject: linkId, limit: 600, windowMs })
       const { now } = requests.require()
-      const open = await database.withTenant(tenantId, tx => resolveIdentifiedAccessLink(tx, location, now))
+      const open = await readRuntimeContent(database, tenantId, content, tx => resolveIdentifiedAccessLink(tx, location, now))
       if (open.kind === 'closed') throw new WfError('link.closed', 'The form is not accepting responses from this link')
       if (open.kind !== 'open') throw new WfError('link.not_found', 'The link was not found')
       const { versionId, schema } = open.form

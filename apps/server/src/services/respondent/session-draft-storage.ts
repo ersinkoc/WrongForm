@@ -17,14 +17,14 @@ function draftScope({ link, form, session }: PreparedRespondent) {
 }
 
 export async function saveRespondentDraft(tx: SqlExecutor, respondent: PreparedRespondent, values: Readonly<Record<string, unknown>>,
-  pageId: string | null, keys?: DraftKeys) {
+  pageId: string | null, keys?: DraftKeys, keyAuthority = tx) {
   const scope = draftScope(respondent)
   let encoded = encodeLinkPrefill(values)
   let ciphertext: Uint8Array | null = null
   let keyVersion: number | null = null
   if (Object.values(respondent.form.schema.nodes).some(node => node.kind === 'field' && node.sensitive)) {
     if (!keys) throw new WfError('encryption.key_unavailable', 'The draft encryption key is unavailable')
-    const { key, version } = await keys.current(tx, scope.tenantId)
+    const { key, version } = await keys.current(keyAuthority, scope.tenantId, tx === keyAuthority ? undefined : { create: false })
     try { ciphertext = encryptRespondentDraftValues(key, { ...scope, version }, values) }
     finally { key.fill(0) }
     keyVersion = version
@@ -40,7 +40,7 @@ export async function saveRespondentDraft(tx: SqlExecutor, respondent: PreparedR
   `, [scope.sessionId, scope.tenantId, encoded, pageId, respondent.session.expiresAt, ciphertext, keyVersion])
 }
 
-export async function readSavedRespondentDraft(tx: SqlExecutor, respondent: PreparedRespondent, now: Date, keys?: DraftKeys) {
+export async function readSavedRespondentDraft(tx: SqlExecutor, respondent: PreparedRespondent, now: Date, keys?: DraftKeys, keyAuthority = tx) {
   const scope = draftScope(respondent)
   const [stored] = await tx.query(`
     SELECT values, current_page_id AS "pageId", encrypted_values AS "encryptedValues", key_version AS "keyVersion"
@@ -53,7 +53,7 @@ export async function readSavedRespondentDraft(tx: SqlExecutor, respondent: Prep
     throw new WfError('encryption.invalid_ciphertext', 'The draft encryption row is incomplete')
   }
   if (!keys) throw new WfError('encryption.key_unavailable', 'The draft encryption key is unavailable')
-  const { key } = await keys.forVersion(tx, scope.tenantId, keyVersion)
+  const { key } = await keys.forVersion(keyAuthority, scope.tenantId, keyVersion)
   try { return { values: decryptRespondentDraftValues(key, { ...scope, version: keyVersion }, encryptedValues), pageId } }
   finally { key.fill(0) }
 }

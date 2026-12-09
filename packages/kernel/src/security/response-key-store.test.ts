@@ -20,6 +20,15 @@ test('opens an existing active key and rechecks after waiting for the tenant loc
   expect(query.mock.calls.map(([, parameters]) => parameters)).toEqual([[tenantId], [tenantId], [tenantId], [tenantId]])
 })
 
+test('requires a committed key without provisioning one when creation is disabled', async () => {
+  const store = new TenantResponseKeyStore(keys)
+  const query = vi.fn<SqlExecutor['query']>().mockResolvedValueOnce([]).mockResolvedValueOnce([row])
+  await expect(store.current({ query }, tenantId, { create: false })).rejects.toMatchObject({ code: 'encryption.key_unavailable' })
+  expect(query).toHaveBeenCalledTimes(1)
+  await expect(store.current({ query }, tenantId, { create: false })).resolves.toEqual({ version: 1, key: stored })
+  expect(query).toHaveBeenCalledTimes(2)
+})
+
 test('creates a new wrapped key and supports an exact historical read', async () => {
   const store = new TenantResponseKeyStore(keys)
   const query = vi.fn<SqlExecutor['query']>().mockResolvedValueOnce([]).mockResolvedValueOnce([])

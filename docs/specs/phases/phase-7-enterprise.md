@@ -1954,6 +1954,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Kuruluş ve özel alan kapsamı birincilde denetlenir. Slug, bağlantı durumu ve yayın sürümü atanan hedefe aittir. Eski token hedefte yeniden doğrulanır. Özel hedefteki slug değişimi yeni adreste görünür. Kapalı ve bilinmeyen bağlantılar 410 ve 404, doğrulanamayan hedef 503 döner.
 - PostgreSQL provasında yeni hedef adresi açıldı ve eski adres, değiştirilmiş token ve yanlış kuruluş reddedildi. Hedef kesintisi ve kapalı bağlantı yanıtları ile ortak bağlantının dört sınaması geçti. `pnpm verify --maxWorkers=2` 2.895 testle geçti.
 
+### P7-T13ae — Katılımcı oturumunu atanmış veritabanında aç ve yeniden yükle
+- [x] Durum
+- Bağımlılık: P7-T13j, P7-T13r, P7-T13ad
+- Referans: §2.7, `01 §3`, `03 §12`, Faz 3 §2.2, ADR 1002
+- Dosyalar: katılımcı adres migration'ı ve Drizzle modeli, yayın bağlantısı ve oturum uçları, PostgreSQL HTTP sınaması
+- Kabul kriterleri: Yalnız atanmış veritabanında açık yayın yeni oturum oluşturur. Birincil adreste kanıt, form veya yanıt verisi bulunmaz. Yeni ve taşınmış oturum geçerli kanıtla aynı yayını yeniden açar. Otomatik taslak aynı hedefe yazılır ve yeniden okunur. Süresi bitmiş ve farklı kanıt reddedilir. Ortak atamada mevcut oturum sözleşmesi devam eder.
+- İki veritabanlı HTTP provasında yeni ve taşınmış oturum, otomatik taslak ve geçersiz kanıt denetlendi. Korunan taslak önceden tamamlanmış birincil anahtar olmadan yazılmadı. Anahtar hazır olduğunda taslak hedefte şifreli saklandı ve tekrar açıldı. Ortak oturum ve taslak sınamalarının beşi ve `pnpm verify --maxWorkers=2` ile 2.896 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12
