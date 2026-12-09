@@ -238,6 +238,8 @@ Kuruluş yöneticisi `GET /api/v1/tenant/api-key-policy` ile `{ maxDays }` ve ET
 
 Etkin sistem sahibi `GET /api/v1/members/{id}/sessions` ile başka bir etkin üyenin seçili kuruluştaki oturumlarını sayfalar. `DELETE /api/v1/members/{id}/sessions/{sessionId}` aynı kapsamdaki oturumu kapatır. Özet, yöntem ve zamanları içerir. Genel hesap, başka kuruluş ve sahibin kendi oturumları bu uçlara girmez. Bkz. [ADR 0880](../adr/0880-tenant-member-session-administration.md).
 
+Etkin sistem sahibi `DELETE /api/v1/members/{id}/sessions` ile seçili üyenin, `DELETE /api/v1/tenant/sessions` ile seçili kuruluştaki diğer etkin üyelerin etkin oturumlarını tek işlemde kapatabilir. Başarı 204 döner. Kapatılan oturum varsa kuruluş denetimine tek kayıt ve kapatılan oturum sayısı yazılır. Kuruluş sahibi kendi oturumlarına Hesap Güvenliği’nden ulaşır. Bkz. [ADR 1142](../adr/1142-end-active-organization-member-sessions.md).
+
 Üyeler ekranında kuruluş sahibi başka bir etkin üyenin Oturumlar düğmesini kullanır. Ekran giriş yöntemini, başlangıç ve bitiş zamanını gösterir. Bir oturumun kapatılması onaydan sonra listeyi yeniler. Bkz. [ADR 0883](../adr/0883-tenant-member-session-ui.md).
 
 Kurulumun genel oturum süresinden kısa kuruluş süresi, ilk oturum açılışından ölçülür. Dolunca yönetim ve kuruluş seçimi `403 auth.tenant_session_expired` döndürür; genel hesap ve diğer üyelikler kullanılabilir. Yeniden giriş aynı kuruluş ve yönetim hedefine döner. Bkz. [ADR 0913](../adr/0913-organization-session-duration.md).

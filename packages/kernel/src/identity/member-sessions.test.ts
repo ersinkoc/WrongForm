@@ -53,3 +53,25 @@ test('closes only the requested member session and audits it once', async () => 
   await sessions.close(principal, sessionId)
   expect(query.mock.lastCall?.[1]).toEqual([principal.tenantId, userId, sessionId])
 })
+
+test('closes eligible member sessions in bulk and records a scoped count only when sessions changed', async () => {
+  const { query, sessions } = fixture()
+  const owner = { tenantId: principal.tenantId, ownerId: principal.ownerId }
+  const ownerRow = { id: newId('mem') }
+  query.mockResolvedValueOnce([])
+  await expect(sessions.closeOrganizationMemberSessions(owner)).rejects.toMatchObject({ code: 'auth.forbidden' })
+  query.mockResolvedValueOnce([ownerRow]).mockResolvedValueOnce([{ user_id: userId }])
+    .mockResolvedValueOnce([{ count: 2 }]).mockResolvedValueOnce([])
+  await sessions.closeMemberSessions(principal)
+  expect(query.mock.calls.at(-2)?.[1]).toEqual([owner.tenantId, owner.ownerId, userId])
+  expect(query.mock.lastCall?.[1]).toContainEqual({ reason: 'tenant_owner', count: 2 })
+
+  query.mockResolvedValueOnce([ownerRow]).mockResolvedValueOnce([{ count: 3 }]).mockResolvedValueOnce([])
+  await sessions.closeOrganizationMemberSessions(owner)
+  expect(query.mock.calls.at(-2)?.[1]).toEqual([owner.tenantId, owner.ownerId, null])
+  expect(query.mock.lastCall?.[1]).toContainEqual({ reason: 'tenant_owner', count: 3 })
+
+  query.mockResolvedValueOnce([ownerRow]).mockResolvedValueOnce([{ count: 0 }])
+  await sessions.closeOrganizationMemberSessions(owner)
+  expect(query.mock.lastCall?.[1]).toEqual([owner.tenantId, owner.ownerId, null])
+})

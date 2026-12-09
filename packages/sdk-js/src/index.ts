@@ -556,6 +556,12 @@ function createTenantSecuritySettingsClient(send: ReturnType<typeof createWrongf
   return {
     memberSessions: (id: string, cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor(`/members/${encodeURIComponent(id)}/sessions`, cursor), 'GET', undefined, signal), memberSessionsSchema),
+    async revokeMemberSessions(id: string) {
+      await send(`/members/${encodeURIComponent(id)}/sessions`, 'DELETE')
+    },
+    async revokeOrganizationMemberSessions() {
+      await send('/tenant/sessions', 'DELETE')
+    },
     async revokeMemberSession(id: string, session: string) {
       await send(`/members/${encodeURIComponent(id)}/sessions/${encodeURIComponent(session)}`, 'DELETE')
     },

@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react'
 import { collectPages, useActiveTenantId, useActiveTenantRoleId, useApi, useCurrentUserId, useResource, useTenantPermissions } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { PagedTable } from '../paged-table.js'
+import { EndSessionControl } from '../auth/account-sessions.js'
 import { MemberSessionsDialog } from './member-sessions.js'
 import { ChoiceField, RecordDetails, RemoveAction, SettingsDialog, SettingsForm, TextField } from './settings-form.js'
 import styles from './settings.module.css'
@@ -64,11 +65,18 @@ export default function Members() {
   const nameByRole = new Map(roles.map(role => [role.id, role.name]))
   const [selection, select] = useState<'invite' | { id: string; email: string } | null>(null)
   const [generation, refresh] = useState(0)
+  const [sessionsClosedFor, setSessionsClosedFor] = useState<string | null>(null)
   const complete = () => { select(null); refresh(previous => previous + 1) }
 
   return <>
+    {tenantId && sessionsClosedFor === tenantId && canManageSessions && <p role="status">{t('memberSessions.organizationClosed')}</p>}
     <PagedTable key={generation} title={t('navigation.members')} empty={t('members.empty')} load={client.members}
-      action={<Button onClick={() => select('invite')}>{t('members.invite')}</Button>} columns={[
+      action={<div className="flex flex-wrap items-center gap-2">
+        {canManageSessions && tenantId && <EndSessionControl key={tenantId} label={t('memberSessions.endOrganization')}
+          end={client.revokeOrganizationMemberSessions} description={t('memberSessions.confirmOrganization')}
+          onEnded={() => setSessionsClosedFor(tenantId)} />}
+        <Button onClick={() => select('invite')}>{t('members.invite')}</Button>
+      </div>} columns={[
         { id: 'email', header: t('members.email'), rowHeader: true, cell: member => <span className="wrap-anywhere">{member.email}</span> },
         { id: 'role', header: t('members.role'), cell: member => nameByRole.get(member.roleId) ?? <code>{member.roleId}</code> },
         { id: 'status', header: t('members.status'), cell: member => <Badge tone={member.status === 'active' ? 'success' : 'neutral'}>{t(`members.${member.status}`)}</Badge> },

@@ -81,6 +81,7 @@ The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/
 | --- | --- |
 | v5.0.0-6.2.4 | Open. The current policy uses the organization minimum. The common-password catalogue check remains pending. [ADR 0951](../adr/0951-offline-compromised-password-list.md) |
 | v5.0.0-6.2.12 | Open. The breach catalogue was deferred by the installation owner's local-policy decision. [ADR 0951](../adr/0951-offline-compromised-password-list.md) |
+| v5.0.0-7.4.5 | Open for installation-wide administration. An active organization owner can close a single member session, all sessions of a selected member, or the active sessions of all other members in that organization. The database test checks organization scope and audit rollback. [Organization session integration](../../packages/postgres/src/tenant-member-sessions.integration.test.ts) · [ADR 1142](../adr/1142-end-active-organization-member-sessions.md) |
 | v5.0.0-11.4.2 | Open for legacy passwords awaiting their next successful verification. New and updated passwords use scrypt v2. [ADR 1123](../adr/1123-activate-scrypt-v2.md) |
 
 ## Level 2 checklist
@@ -91,7 +92,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**58 mapped, 3 tracked open, 192 awaiting assessment**
+**58 mapped, 4 tracked open, 191 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Awaiting assessment |
 | --- | --- | --- | --- |
@@ -101,7 +102,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V4 | — | — | 4.1.1, 4.1.2, 4.1.3, 4.2.1, 4.3.1, 4.3.2, 4.4.1, 4.4.2, 4.4.3, 4.4.4 |
 | V5 | — | — | 5.1.1, 5.2.1, 5.2.2, 5.2.3, 5.3.1, 5.3.2, 5.4.1, 5.4.2, 5.4.3 |
 | V6 | 6.2.1, 6.2.2, 6.2.3, 6.2.5, 6.2.6, 6.2.7, 6.2.8, 6.2.9, 6.2.10, 6.3.2, 6.5.1, 6.5.2, 6.5.3, 6.5.4, 6.5.5, 6.8.1, 6.8.2, 6.8.3, 6.8.4 | 6.2.4, 6.2.12 | 6.1.1, 6.1.2, 6.1.3, 6.2.11, 6.3.1, 6.3.3, 6.3.4, 6.4.1, 6.4.2, 6.4.3, 6.4.4, 6.6.1, 6.6.2, 6.6.3 |
-| V7 | 7.1.1, 7.1.2, 7.1.3, 7.2.1, 7.2.2, 7.2.3, 7.2.4, 7.3.1, 7.3.2, 7.4.1, 7.4.2, 7.4.3, 7.4.4, 7.5.1, 7.5.2, 7.6.1, 7.6.2 | — | 7.4.5 |
+| V7 | 7.1.1, 7.1.2, 7.1.3, 7.2.1, 7.2.2, 7.2.3, 7.2.4, 7.3.1, 7.3.2, 7.4.1, 7.4.2, 7.4.3, 7.4.4, 7.5.1, 7.5.2, 7.6.1, 7.6.2 | 7.4.5 | — |
 | V8 | 8.2.1, 8.2.2, 8.3.1, 8.4.1 | — | 8.1.1, 8.1.2, 8.2.3 |
 | V9 | — | — | 9.1.1, 9.1.2, 9.1.3, 9.2.1, 9.2.2, 9.2.3, 9.2.4 |
 | V10 | — | — | 10.1.1, 10.1.2, 10.2.1, 10.2.2, 10.3.1, 10.3.2, 10.3.3, 10.3.4, 10.4.1, 10.4.2, 10.4.3, 10.4.4, 10.4.5, 10.4.6, 10.4.7, 10.4.8, 10.4.9, 10.4.10, 10.4.11, 10.5.1, 10.5.2, 10.5.3, 10.5.4, 10.5.5, 10.6.1, 10.6.2, 10.7.1, 10.7.2, 10.7.3 |

@@ -3226,6 +3226,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Açık yeniden doğrulama isteği OIDC'de `max_age=0`, SAML'de `ForceAuthn` taşır. İmzalı doğrulama zamanı geçerli istek aralığındaysa üretici kabul eder. Eksik, eski veya gelecek zaman ve süresi dolan istek reddedilir. Normal girişle portal girişi mevcut sözleşmelerini korur.
 - Doğrulama: 10 protokol testi ve genel doğrulamada 2.946 test geçti. Üretilen SDK bildirimi yeniden oluşturma denetiminden geçti.
 
+### P7-T16ar — Kuruluş üyelerinin oturumlarını toplu kapat
+- [x] Durum
+- Bağımlılık: P7-T05k, P7-T05l, P7-T16aq
+- Referans: §2.2, 07 üye oturumları, ADR 0880, ADR 0883 ve ADR 1142
+- Dosyalar: kuruluş oturum yönetimi, HTTP uçları, SDK, Üyeler ekranı ve oturum testleri
+- Kabul kriterleri: Etkin sistem sahibi seçili üyenin veya seçili kuruluştaki diğer etkin üyelerin etkin oturumlarını onaylayarak tek işlemde kapatır. Kapsam, tekil kapatmayla aynı kuruluş ve hesap kurallarını kullanır. Eşzamanlı tekrar tek toplu denetim kaydı üretir. Kuruluş değişimi açık onayı kapatır.
+- Doğrulama: Dört odaklı çekirdek ve PostgreSQL testi, mobil Chromium provası ve Docker Compose kurulum provası geçti. Genel doğrulamanın kapsam koşusunda 2.951 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

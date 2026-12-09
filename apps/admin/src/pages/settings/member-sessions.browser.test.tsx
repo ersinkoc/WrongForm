@@ -14,6 +14,7 @@ test('lets only the owner close a member’s organization session on a phone', a
   await page.viewport(390, 844)
   const base = '/api/v1'
   const tenantId = 'tnt_' + '0'.repeat(26)
+  const otherTenantId = 'tnt_' + '1'.repeat(26)
   const ownerId = 'usr_' + '0'.repeat(26)
   const ownerRole = { id: 'rol_' + '0'.repeat(26), key: 'owner', name: 'Owner', permissions: ['members:manage', 'roles:manage'], isSystem: true }
   const viewerRole = { id: 'rol_' + '1'.repeat(26), key: 'viewer', name: 'Viewer', permissions: [], isSystem: true }
@@ -21,11 +22,18 @@ test('lets only the owner close a member’s organization session on a phone', a
     email: 'member@example.test', roleId: viewerRole.id, status: 'active', createdAt: '2026-03-10T09:00:00Z' }
   const session = { id: 'ses_' + '1'.repeat(26), method: 'passkey', createdAt: '2026-03-10T09:00:00Z', expiresAt: '2026-03-10T12:00:00Z' }
   let revoked = false
+  const memberSessions = base + '/members/' + member.id + '/sessions'
+  const bulkRequests: Array<{ url: string; tenantId: string | null }> = []
   vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
     if (url === base + '/roles') return Response.json({ items: [ownerRole, viewerRole], nextCursor: null })
     if (url === base + '/members') return Response.json({ items: [member], nextCursor: null })
-    if (url === base + '/members/' + member.id + '/sessions') return Response.json({ items: revoked ? [] : [session], nextCursor: null })
-    if (url === base + '/members/' + member.id + '/sessions/' + session.id && init?.method === 'DELETE') {
+    if ((url === memberSessions || url === base + '/tenant/sessions') && init?.method === 'DELETE') {
+      bulkRequests.push({ url, tenantId: new Headers(init.headers).get('X-WF-Tenant') })
+      revoked = true
+      return new Response(null, { status: 204 })
+    }
+    if (url === memberSessions) return Response.json({ items: revoked ? [] : [session], nextCursor: null })
+    if (url === memberSessions + '/' + session.id && init?.method === 'DELETE') {
       revoked = true
       return new Response(null, { status: 204 })
     }
@@ -35,10 +43,10 @@ test('lets only the owner close a member’s organization session on a phone', a
   host.className = styles.content ?? ''
   document.body.append(host)
   const root = createRoot(host)
-  const view = (roleId: string) => <I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={{
+  const view = (roleId: string, activeTenantId = tenantId) => <I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={{
     user: { id: ownerId, email: 'owner@example.test', name: 'Owner', locale: 'en', isPlatformAdmin: false },
-    memberships: [{ tenantId, tenantSlug: 'demo', tenantName: 'Demo', roleId }],
-    activeTenantId: tenantId, permissions: { tenant: ['members:manage', 'roles:manage'], workspaces: {} },
+    memberships: [{ tenantId: activeTenantId, tenantSlug: 'demo', tenantName: 'Demo', roleId }],
+    activeTenantId, permissions: { tenant: ['members:manage', 'roles:manage'], workspaces: {} },
   }}><Members /></TenantScope></I18nProvider>
   flushSync(() => root.render(view(ownerRole.id)))
   try {
@@ -55,7 +63,32 @@ test('lets only the owner close a member’s organization session on a phone', a
     expect(revoked).toBe(true)
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+
+    revoked = false
+    await page.getByRole('button', { name: 'Sessions for member@example.test' }).click()
+    await page.getByRole('button', { name: 'End all sessions' }).click()
+    await expect.element(confirmation.getByText('End all active sessions for member@example.test in this organization?')).toBeVisible()
+    await confirmation.getByRole('button', { name: 'Cancel' }).click()
+    expect(bulkRequests).toEqual([])
+    await page.getByRole('button', { name: 'End all sessions' }).click()
+    await confirmation.getByRole('button', { name: 'End all sessions' }).click()
+    await expect.element(page.getByText('Member sessions ended.')).toBeVisible()
+    await expect.element(page.getByText('No active sessions')).toBeVisible()
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+
+    const endOrganization = page.getByRole('button', { name: 'End member sessions', exact: true })
+    await endOrganization.click()
+    await expect.element(confirmation.getByText('End all active sessions of other members in this organization?')).toBeVisible()
+    flushSync(() => root.render(view(ownerRole.id, otherTenantId)))
+    await expect.element(confirmation).not.toBeInTheDocument()
+    expect(bulkRequests).toEqual([{ url: memberSessions, tenantId }])
+    await endOrganization.click()
+    await confirmation.getByRole('button', { name: 'End member sessions' }).click()
+    await expect.element(page.getByText('Organization member sessions ended.')).toBeVisible()
+    expect(bulkRequests).toEqual([{ url: memberSessions, tenantId }, { url: base + '/tenant/sessions', tenantId: otherTenantId }])
+
     flushSync(() => root.render(view(viewerRole.id)))
     await expect.element(page.getByRole('button', { name: 'Sessions for member@example.test' })).not.toBeInTheDocument()
+    await expect.element(endOrganization).not.toBeInTheDocument()
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })

@@ -46,7 +46,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('allows only the organi
       const close = (id: string, csrf = csrfToken) => app.fetch(new Request(url + member + '/sessions/' + id, {
         method: 'DELETE', headers: { cookie, 'x-wf-csrf': csrf },
       }))
+      const closeMember = (memberId: string = member, csrf = csrfToken) => app.fetch(new Request(url + memberId + '/sessions', {
+        method: 'DELETE', headers: { cookie, 'x-wf-csrf': csrf },
+      }))
+      const closeOrganization = () => app.fetch(new Request('https://forms.example.test/api/v1/tenant/sessions', {
+        method: 'DELETE', headers: { cookie, 'x-wf-csrf': csrfToken },
+      }))
       expect((await get()).status).toBe(403)
+      expect((await closeMember()).status).toBe(403)
+      expect((await closeOrganization()).status).toBe(403)
       await pool.query('UPDATE core.memberships SET role_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, managerMember, ownerRole])
       const listed = await get()
       expect(listed.status, await listed.clone().text()).toBe(200)
@@ -67,6 +75,42 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('allows only the organi
       const logs = await pool.query("SELECT subject_id, data FROM core.audit_log WHERE tenant_id = $1 AND action = 'auth.session.revoked' AND subject_id = $2",
         [tenantId, local.id])
       expect(logs).toEqual([{ subject_id: local.id, data: { reason: 'tenant_owner' } }])
+
+      const secondAccount = newId('usr')
+      await pool.query("INSERT INTO core.users (id,email,name) VALUES ($1,'other-member@example.test','Other member')", [secondAccount])
+      await pool.query(`
+        INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES ($1,$2,$3,$4,'active')
+      `, [newId('mem'), tenantId, secondAccount, roleId])
+      const secondAccountSession = await sessions.issue(secondAccount, { mfaSatisfied: false, method: 'password' })
+      const [first, second, third] = await Promise.all([issue(), issue(), issue()])
+      for (const active of [first, second, third, secondAccountSession]) await sessions.switchTenant(active, tenantId)
+      expect((await closeMember(managerMember)).status).toBe(404)
+      expect((await closeMember(member, 'invalid')).status).toBe(403)
+      expect((await closeMember()).status).toBe(204)
+      expect((await closeMember()).status).toBe(204)
+      for (const closed of [first, second, third]) expect(await sessions.verify(closed.token)).toBeNull()
+      expect(await sessions.verify(secondAccountSession.token)).not.toBeNull()
+      const memberSession = await issue()
+      await sessions.switchTenant(memberSession, tenantId)
+      await pool.query("ALTER TABLE core.audit_log ADD CONSTRAINT fixture_member_session_audit CHECK (action <> 'auth.sessions.revoked') NOT VALID")
+      expect((await closeOrganization()).status).toBe(500)
+      expect(await sessions.verify(memberSession.token)).not.toBeNull()
+      expect(await sessions.verify(secondAccountSession.token)).not.toBeNull()
+      await pool.query('ALTER TABLE core.audit_log DROP CONSTRAINT fixture_member_session_audit')
+      const ending = await Promise.all([closeOrganization(), closeOrganization()])
+      expect(ending.map(response => response.status)).toEqual([204, 204])
+      for (const closed of [memberSession, secondAccountSession]) expect(await sessions.verify(closed.token)).toBeNull()
+      expect((await get()).status).toBe(200)
+      expect(await sessions.verify(general.token)).not.toBeNull()
+      expect((await sessions.verify(other.token))?.tenantId).toBe(otherTenant)
+      expect(await pool.query('SELECT revoked_at FROM core.sessions WHERE id = $1', [pastDeadline.id])).toEqual([{ revoked_at: null }])
+      expect(await pool.query(`
+        SELECT subject_type, subject_id, data FROM core.audit_log
+        WHERE tenant_id = $1 AND action = 'auth.sessions.revoked' ORDER BY seq
+      `, [tenantId])).toEqual([
+        { subject_type: 'membership', subject_id: member, data: { reason: 'tenant_owner', count: 3 } },
+        { subject_type: 'tenant', subject_id: tenantId, data: { reason: 'tenant_owner', count: 2 } },
+      ])
     } finally { await kernel.stop() }
   })
 })
