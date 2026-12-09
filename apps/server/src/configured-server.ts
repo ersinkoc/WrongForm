@@ -666,7 +666,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createOidcLoginRoutes({ publicUrl: config.publicUrl, database, kernel, secretKeys,
             secrets: new SecretStore(database, secretKeys), sessions, tenantNetwork }),
           ...createSamlLoginRoutes({ publicUrl: config.publicUrl, database, kernel, sessions, tenantNetwork, tenantSso, secretKeys }),
-          ...createTenantWebhookRoutes(kernel), ...createWebhookDeliveryRoutes(kernel), ...createThemeRoutes(kernel),
+          ...createTenantWebhookRoutes(kernel, options.tenantContent), ...createWebhookDeliveryRoutes(kernel, options.tenantContent), ...createThemeRoutes(kernel),
           ...createTenantDomainRoutes(kernel, new URL(config.publicUrl)), ...createDatasetRoutes(kernel, options.tenantContent),
           ...createDatasetRowRoutes(kernel, options.tenantContent), createAuditRoute(kernel), createAuditVerificationRoute(kernel), createAuditChecksRoute(database),
           ...createFormRoutes(kernel, options.tenantContent), ...createWorkflowDefinitionRoutes(kernel, options.tenantContent),

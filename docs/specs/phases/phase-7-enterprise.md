@@ -2372,6 +2372,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Liste, ayrıntı, raster önizleme ve imzalı indirme güncel atanmış belgeyi kullanır. Birincil kuruluş üyeliği ve çalışma alanı doğrulanır. İptal hedefte kaydedilir, birincilde bir kez denetlenir ve eski indirme bağlantısını kapatır. Henüz yönlendirilmemiş üretim atanmış listede kullanılabilir görünmez.
 - Atanmış ve ortak belge uçları, iptal ve denetim tekrarındaki tekilleştirme PostgreSQL sınamasında geçti. `pnpm verify --maxWorkers=2` ile 2.900 test geçti.
 
+### P7-T13ce — Webhook ayarlarını ve teslim geçmişini atanmış hedeften yönet
+- [x] Durum
+- Bağımlılık: P7-T13m, P7-T13bz
+- Referans: §2.7, `07 §5.1`, ADR 0983 ve ADR 1056
+- Dosyalar: webhook yönetim ve geçmiş uçları, yapılandırılmış sunucu ve PostgreSQL sınamaları
+- Kabul kriterleri: Uç ayarı, form kapsamı, teslim geçmişi ve yeniden teslim talebi güncel atanmış veritabanına bakar. İzin ve imza sırrı birincilde kalır. Aynı yaratma isteği aynı uç ve anahtarı döndürür. Düzenleme ve yeniden teslim ortak veritabanındaki eski kopyayı değiştirmez.
+- PostgreSQL sınamasında atanmış ayarlar, yeniden teslim ve birincil kayıt geri alındığında oluşturma tekrarının imza anahtarını yeniden kurması geçti. `pnpm verify --maxWorkers=2` ile 2.900 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

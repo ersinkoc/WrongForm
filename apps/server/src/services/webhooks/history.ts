@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { newId, WfError } from '@wrongform/kernel'
-import type { OutboxTransaction, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { OutboxTransaction, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { webhookEventSchema, webhookIdSchema } from '../../api/schemas/webhooks.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
@@ -78,8 +78,9 @@ async function redeliver(tx: OutboxTransaction, tenantId: string, webhookId: str
   return result
 }
 
-export function createWebhookDeliveryRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events'>): readonly HttpRoute[] {
-  const { read, mutate } = tenantManagement(kernel, 'webhooks:manage')
+export function createWebhookDeliveryRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events'>,
+  content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
+  const { read, mutate } = tenantManagement(kernel, 'webhooks:manage', undefined, content)
   return [{
     path, method: 'get', operationId: 'listWebhookDeliveries', summary: 'List deliveries for a webhook endpoint',
     authentication: 'required', parameters: [webhookParameter, ...paging],

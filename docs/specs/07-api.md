@@ -1083,6 +1083,8 @@ Worker her denemede etkin endpoint, form kapsamı ve planlanan URL'yi yeniden do
 
 Birincil webhook işçisi ortak veritabanındaki kuruluşların teslimlerini kuyruğa alır ve gönderir. Gönderim sırasında atama kilitli kalır. Atanmış kuruluşun birincilde kalan işi yeni istek veya deneme kaydı oluşturmaz. Bkz. [ADR 1050](../adr/1050-stop-retained-webhook-deliveries-at-the-primary.md).
 
+Atanmış kuruluşun webhook ayarları, seçili formları, teslim geçmişi ve yeniden teslim talepleri güncel hedefte işlenir. Birincil kuruluş üyeliğini, izinleri ve şifrelenmiş imza sırrını tutar. Aynı oluşturma isteği hedefteki kaydı kullanır ve birincildeki anahtarı döndürür. Bkz. [ADR 1056](../adr/1056-manage-webhooks-on-assigned-databases.md).
+
 Yeniden gönderim ayrı teslim kimliği ve `replayOf` bağı alır. Endpoint aynı URL'de ve etkin olmalıdır. Önceki olay kimliği ve gönderimde kullanılmış gövde korunur. Geçmişte deneme durumu, süre ve zaman yer alır. Bkz. [ADR 0403](../adr/0403-webhook-delivery-history.md).
 
 On ardışık nihai `dead` teslim endpoint'i `disabled` durumuna geçirir. Başarılı teslim, hedef URL değişikliği veya yönetici tarafından yeniden etkinleştirme seriyi sıfırlar. Kuruluşun etkin sistem sahiplerine kurulum e-posta kanalıyla bildirim kuyruğa alınır. Bkz. [ADR 0404](../adr/0404-webhook-automatic-pausing.md).

@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { createOpaqueToken, newId, WfError } from '@wrongform/kernel'
-import type { OutboxTransaction, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { OutboxTransaction, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { createWebhookSchema, issuedWebhookSchema, patchWebhookSchema, webhookIdSchema, webhookSchema, webhooksPageSchema } from '../../api/schemas/webhooks.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
@@ -60,8 +60,9 @@ async function updateEndpoint(tx: OutboxTransaction, tenantId: string, endpoint:
   return versioned('webhook', row, readEndpoint)
 }
 
-export function createTenantWebhookRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events' | 'secrets'>): readonly HttpRoute[] {
-  const { read, mutate } = tenantManagement(kernel, 'webhooks:manage')
+export function createTenantWebhookRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events' | 'secrets'>,
+  content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
+  const { read, mutate } = tenantManagement(kernel, 'webhooks:manage', undefined, content)
   return [{
     path, method: 'get', operationId: 'listTenantWebhooks', summary: 'List organization webhook endpoints',
     authentication: 'required', parameters: [...paging, archived], responses: { 200: { description: 'Endpoint page', schema: webhooksPageSchema } },
@@ -81,7 +82,7 @@ export function createTenantWebhookRoutes(kernel: Pick<WrongformKernel, 'request
   }, async ({ request }, input) => {
     const secrets = kernel.secrets
     if (!secrets) throw new WfError('plugin.unavailable', 'Webhook signing secrets are unavailable')
-    const result = await mutate(async (tx, { tenantId, actor }) => {
+    const result = await mutate(async (tx, { tenantId, actor }, _allowed, authority) => {
       const { name, url, events, formIds } = normalizedSettings(input)
       const webhook = await replayCreation(tx, { tenantId, actorId: actor.id, operation: 'webhook.create' },
         request.headers.get('idempotency-key'), [name, url, JSON.stringify(events), JSON.stringify(formIds)], webhookSchema, async () => {
@@ -91,13 +92,17 @@ export function createTenantWebhookRoutes(kernel: Pick<WrongformKernel, 'request
             INSERT INTO core.webhooks (id, tenant_id, name, url, events, form_ids)
             VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${columns}
           `, [id, tenantId, name, url, events, formIds])
-          await secrets.putWithin(tx, endpointSecret(tenantId, id), createOpaqueToken())
+          if (tx === authority) await secrets.putWithin(authority, endpointSecret(tenantId, id), createOpaqueToken())
           await tx.emit('webhook.created', { status: 'paused' }, { subject: { type: 'webhook', id } })
           return readEndpoint(row)
         })
-      const secret = await secrets.getWithin(tx, endpointSecret(tenantId, webhook.id))
-      if (!secret) throw new WfError('secret.not_found', 'The webhook signing secret is unavailable')
-      return { webhook, secret }
+      const address = endpointSecret(tenantId, webhook.id)
+      const secret = await secrets.getWithin(authority, address)
+      if (secret) return { webhook, secret }
+      if (tx === authority) throw new WfError('secret.not_found', 'The webhook signing secret is unavailable')
+      const issued = createOpaqueToken()
+      await secrets.putWithin(authority, address, issued)
+      return { webhook, secret: issued }
     })
     return jsonResponse(result, 201, { ...noStore, ETag: recordTag(['webhook', result.webhook.id, '1']) })
   }), {
