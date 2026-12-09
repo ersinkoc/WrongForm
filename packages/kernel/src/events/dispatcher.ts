@@ -6,8 +6,8 @@ import { readEnabledTenantPlugins } from '../plugins/installations.js'
 import { eventEnvelopeSchema } from './catalog.js'
 import type { EventConsumers } from './consumers.js'
 import type { LocalEventNotice, LocalEventNotifications } from './local.js'
-import { restrictEventStorage } from './placement.js'
-import type { DedicatedEventStorage, PrimaryEventStorage } from './placement.js'
+import { restrictEventStorage, withEventAssignment } from './placement.js'
+import type { EventStoragePlacement } from './placement.js'
 
 const BATCH_SIZE = 500
 const POLL_INTERVAL = 1_000
@@ -19,9 +19,7 @@ const outboxRow = v.strictObject({
   payload: v.unknown(),
 })
 
-export type OutboxDispatchScope = PrimaryEventStorage | (DedicatedEventStorage & {
-  readEnabledPlugins(tenantId: string): Promise<ReadonlySet<string>>
-})
+export type OutboxDispatchScope = EventStoragePlacement
 
 export class OutboxDispatcher {
   constructor(
@@ -35,7 +33,7 @@ export class OutboxDispatcher {
   async runOnce(): Promise<number> {
     const notices: LocalEventNotice[] = []
     const { filter, values } = restrictEventStorage(this.scope, 'outbox')
-    const count = await this.db.withPlatform('outbox', async tx => {
+    const count = await withEventAssignment(this.scope, 0, authority => this.db.withPlatform('outbox', async tx => {
       const rows = await tx.query(`
         SELECT id, tenant_id, type, version, payload
         FROM core.outbox AS candidate WHERE dispatched_at IS NULL ${filter}
@@ -60,9 +58,7 @@ export class OutboxDispatcher {
         if (!matches.length) continue
         let enabled = tenant === null ? undefined : enabledByTenant.get(tenant)
         if (tenant !== null && !enabled && matches.some(consumer => !consumer.tenantIndependent)) {
-          enabled = this.scope?.kind === 'dedicated'
-            ? await this.scope.readEnabledPlugins(tenant)
-            : await readEnabledTenantPlugins(tx, tenant)
+          enabled = await readEnabledTenantPlugins(authority ?? tx, tenant)
           enabledByTenant.set(tenant, enabled)
         }
         for (const consumer of matches) {
@@ -83,7 +79,7 @@ export class OutboxDispatcher {
         if (updated.length !== ids.length) throw new WfError('event.outbox_incomplete', 'A selected outbox row could not be dispatched')
       }
       return rows.length
-    })
+    }))
     for (const notice of notices) this.notifications?.publish(notice)
     return count
   }

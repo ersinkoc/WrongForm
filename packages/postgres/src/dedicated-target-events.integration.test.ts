@@ -122,11 +122,7 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('dispatches ea
         await Promise.all([primaryQueue.ensureQueue(`evt.${core.id}`), targetQueue.ensureQueue(`evt.${core.id}`), targetQueue.ensureQueue(`evt.${plugin.id}`)])
         const primaryDispatcher = new OutboxDispatcher(primary, consumers, primaryQueue, undefined, { kind: 'primary' })
         const scope = {
-          kind: 'dedicated' as const, tenantId: owner,
-          readEnabledPlugins: (tenantId: string) => primary.withTenant(tenantId, async sql => {
-            const rows = await sql.query('SELECT plugin_id FROM core.effective_tenant_plugins($1)', [tenantId])
-            return new Set(rows.flatMap(row => typeof row.plugin_id === 'string' ? [row.plugin_id] : []))
-          }),
+          kind: 'dedicated' as const, tenantId: owner, reference: 'tenant-a', primary,
         }
         const dedicatedDispatcher = new OutboxDispatcher(dedicated, consumers, targetQueue, undefined, scope)
         const pending = (pool: DatabasePool) => pool.query('SELECT id FROM core.outbox WHERE dispatched_at IS NULL ORDER BY id')
@@ -189,6 +185,49 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('dispatches ea
         expect(await source.query(waiting, [owner])).toEqual([{ id: contentDelivery, generation: 2, attempt: 10 }])
         expect(await target.query(waiting, [owner])).toEqual([{ id: managementDelivery, generation: 2, attempt: 10 }])
         await exercisePrimaryAuthority({ pool: source, database: primary }, { pool: target, database: dedicated }, owner, content, management)
+
+        const [fresh, queued, retry, dead] = [newId('evt'), newId('evt'), newId('evt'), newId('evt')]
+        for (const id of [fresh, queued, retry, dead]) await seedEvent(target, id, owner, 'form.created')
+        const [queuedJob] = await target.query('SELECT payload AS event FROM core.outbox WHERE tenant_id = $1 AND id = $2', [owner, queued])
+        const [retryId, deadId] = [newId('job'), newId('job')]
+        await target.query(`INSERT INTO core.event_deliveries
+          (id, tenant_id, consumer, event_id, generation, attempt, status, next_attempt_at, event)
+          SELECT CASE WHEN id = $2 THEN $4 ELSE $5 END, tenant_id, $6, id, 0,
+            CASE WHEN id = $2 THEN 2 ELSE 10 END, CASE WHEN id = $2 THEN 'retry_wait' ELSE 'dead' END,
+            CASE WHEN id = $2 THEN $7::timestamptz ELSE NULL END, payload
+          FROM core.outbox WHERE tenant_id = $1 AND id IN ($2, $3)`, [owner, retry, dead, retryId, deadId, core.id, now])
+        await source.query("UPDATE core.tenants SET db_target = 'shared' WHERE id = $1", [owner])
+        const retainedJobs = await jobs(target)
+        const retainedOutbox = await pending(target)
+        expect(await targetDeliveries.handle(core.id, queuedJob)).toBe('stale')
+        expect(await targetDeliveries.enqueueDue()).toBe(0)
+        expect(await targetDeliveries.listDead()).toEqual([])
+        expect(await targetDeliveries.retryDead(deadId)).toBe(false)
+        expect(await dedicatedDispatcher.runOnce()).toBe(0)
+        expect(await jobs(target)).toEqual(retainedJobs)
+        expect(await pending(target)).toEqual(retainedOutbox)
+        expect(await target.query('SELECT status FROM core.event_deliveries WHERE tenant_id = $1 AND id = $2', [owner, retryId]))
+          .toEqual([{ status: 'retry_wait' }])
+
+        await source.query("UPDATE core.tenants SET db_target = 'dedicated:tenant-a' WHERE id = $1", [owner])
+        let markLocked!: () => void
+        let resume!: () => void
+        const locked = new Promise<void>(resolve => { markLocked = resolve })
+        const proceed = new Promise<void>(resolve => { resume = resolve })
+        const paused = new OutboxDispatcher(dedicated, consumers, {
+          async enqueueBatch(...args) {
+            markLocked()
+            await proceed
+            await targetQueue.enqueueBatch(...args)
+          },
+        }, undefined, scope).runOnce()
+        try {
+          await Promise.race([locked, paused.then(() => { throw new Error('The target dispatcher did not reach the queue') })])
+          await expect(source.transaction(tx => tx.query('SELECT id FROM core.tenants WHERE id = $1 FOR UPDATE NOWAIT', [owner])))
+            .rejects.toMatchObject({ code: '55P03' })
+        } finally { resume() }
+        await expect(paused).resolves.toBe(4)
+        expect(await targetDeliveries.handle(core.id, queuedJob)).toBe('consumed')
       } finally { await dedicated.close() }
     } finally { await primary.close() }
   } finally { await Promise.all([targetQueue.close(), primaryQueue.close(), source.close(), target.close()]) }

@@ -79,8 +79,9 @@ test('restricts primary claims to management or shared content and resolves dedi
     expect.stringContaining("tenant.db_target <> 'shared'"), [expect.arrayContaining(['member.updated', 'tenant.suspended'])],
   ])
   const content = row(tenantId, 'form.created')
-  const readEnabledPlugins = vi.fn(async () => new Set(['content-plugin']))
-  const dedicated = fixture([content], undefined, { kind: 'dedicated', tenantId, readEnabledPlugins })
+  const query = vi.fn<SqlExecutor['query']>().mockResolvedValueOnce([{ id: tenantId }]).mockResolvedValueOnce([{ plugin_id: 'content-plugin' }])
+  const dedicated = fixture([content], undefined, { kind: 'dedicated', tenantId, reference: 'tenant-a',
+    primary: { withPlatform: (_, run) => run({ query }) } })
   dedicated.consumers.register({ id: 'content-plugin', trust: 'platform' }, 'form.*', 'collect')
   expect(await dedicated.dispatcher.runOnce()).toBe(1)
   expect(dedicated.query.mock.calls[0]).toEqual([
@@ -88,7 +89,10 @@ test('restricts primary claims to management or shared content and resolves dedi
     [expect.arrayContaining(['member.updated', 'tenant.suspended']), tenantId],
   ])
   expect(dedicated.query.mock.calls.some(([sql]) => sql.includes('core.effective_tenant_plugins'))).toBe(false)
-  expect(readEnabledPlugins).toHaveBeenCalledExactlyOnceWith(tenantId)
+  expect(query.mock.calls).toEqual([
+    [expect.stringContaining('FOR SHARE'), [tenantId, 'dedicated:tenant-a']],
+    [expect.stringContaining('core.effective_tenant_plugins'), [tenantId]],
+  ])
   expect(dedicated.enqueueBatch).toHaveBeenCalledExactlyOnceWith('evt.content-plugin.collect', [{ event: content.payload }], dedicated.tx)
 })
 

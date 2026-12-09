@@ -1,4 +1,4 @@
-import type { SqlParameter } from '../db/pools.js'
+import type { DatabasePools, SqlExecutor, SqlParameter } from '../db/pools.js'
 
 const primaryEventTypes: readonly string[] = [
   'ai.pricing_updated', 'apikey.created', 'apikey.revoked',
@@ -12,8 +12,24 @@ const primaryEventTypes: readonly string[] = [
 ]
 
 export type PrimaryEventStorage = { readonly kind: 'primary' }
-export type DedicatedEventStorage = { readonly kind: 'dedicated'; readonly tenantId: string }
+export type DedicatedEventStorage = {
+  readonly kind: 'dedicated'
+  readonly tenantId: string
+  readonly reference: string
+  readonly primary: Pick<DatabasePools, 'withPlatform'>
+}
 export type EventStoragePlacement = PrimaryEventStorage | DedicatedEventStorage
+
+export function withEventAssignment<Result>(placement: EventStoragePlacement | undefined, unassigned: Result,
+  run: (authority?: SqlExecutor) => Promise<Result>): Promise<Result> {
+  if (placement?.kind !== 'dedicated') return run()
+  return placement.primary.withPlatform('outbox', async authority => {
+    const [current] = await authority.query(`SELECT id FROM core.tenants
+      WHERE id = $1 AND db_target = $2 AND status <> 'deleted' FOR SHARE`,
+    [placement.tenantId, `dedicated:${placement.reference}`])
+    return current ? run(authority) : unassigned
+  })
+}
 
 export function isPrimaryEventType(type: string): boolean {
   return primaryEventTypes.includes(type)

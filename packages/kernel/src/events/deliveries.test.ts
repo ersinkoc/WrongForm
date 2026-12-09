@@ -123,7 +123,8 @@ test('enqueues due deliveries in one transaction and validates each scoped state
 
 test('limits queued jobs and dead or due deliveries to their owning database', async () => {
   const primary = fixture({ kind: 'primary' })
-  const dedicated = fixture({ kind: 'dedicated', tenantId })
+  const query = vi.fn<SqlExecutor['query']>().mockResolvedValue([{ id: tenantId }])
+  const dedicated = fixture({ kind: 'dedicated', tenantId, reference: 'tenant-a', primary: { withPlatform: (_, run) => run({ query }) } })
   const content = { ...event, type: 'form.created' }
   primary.query.mockResolvedValueOnce([{ db_target: 'dedicated:tenant-a' }])
     .mockResolvedValueOnce([{ db_target: 'shared' }]).mockResolvedValueOnce([])
@@ -145,6 +146,10 @@ test('limits queued jobs and dead or due deliveries to their owning database', a
     [expect.stringContaining('candidate.tenant_id = $4'), [null, 100, expect.arrayContaining(['member.updated']), tenantId]],
     [expect.stringContaining('candidate.tenant_id = $4'), [id, now.toISOString(), expect.arrayContaining(['member.updated']), tenantId]],
   ])
+  expect(query).toHaveBeenCalledTimes(3)
+  query.mockResolvedValue([])
+  expect(await dedicated.deliveries.handle(consumer, { event: content })).toBe('stale')
+  expect(dedicated.query).toHaveBeenCalledTimes(3)
 })
 
 test('rejects a job when the stored delivery has a different event type', async () => {

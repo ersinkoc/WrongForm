@@ -2130,6 +2130,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Galeri atanmış kuruluş şablonunu ve birincil sistem şablonlarını aynı listede, dil tercihi ve kararlı devam işaretiyle gösterir. Ayrıntı aynı kaynağa ulaşır. Eski kaynak kopyası görünmez. Birincil kuruluş üyeliğini ve çalışma alanını doğrular.
 - İki ayrı PostgreSQL veritabanıyla yönlendirme provası ve ortak veritabanı sınaması geçti. `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13ba — Özel hedef olay işçisini güncel atamayla sınırla
+- [x] Durum
+- Bağımlılık: P7-T13z, P7-T13aa, P7-T13ab
+- Referans: §2.7, `01 §3`, `03 §12`, ADR 0996, ADR 0997 ve ADR 1024
+- Dosyalar: çekirdek olay konumu, dağıtıcı, teslimat ve iki veritabanı sınaması
+- Kabul kriterleri: Özel hedefin dağıtım, işleme ve tekrar işlemleri birincilde eşleşen atamayı doğrular. Atama kilidi hedef işlemi boyunca tutulur. Atama kalkınca eski işçi yeni işi kabul etmez ve hedefteki kalıntıları değiştirmez. Denetim ve eklenti yetkisi birincilde kalır.
+- İki ayrı PostgreSQL veritabanındaki prova, eski işçinin teslimi uygulamadığını ve güncel atamanın hedef işlemi boyunca kilitli kaldığını doğruladı. 18 çekirdek sınaması ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12
