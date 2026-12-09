@@ -114,7 +114,7 @@ The installation operator controls access to the infrastructure logs and their r
 | Browser | Admin and runtime code execute in the user's browser. Browser console output is local to the browser or tools attached to it. | Browser console capture is controlled by the user or the test runner. |
 | Optional OTLP | Set `WRONGFORM_TELEMETRY_OTLP_ENDPOINT` to the collector's OTLP/HTTP base address. WrongForm sends HTTP traces and latency metrics using route templates, methods, status codes and timings. | The operator controls the collector and its retention. Audit storage and verification remain local. |
 
-Use the audit timeline for administrative changes and security events. Use the operational stream for service errors and diagnostics. Audit times are exported in UTC. The JSON stream also includes timestamps. Plugin fields such as credentials, session tokens and values marked sensitive are masked before the writer emits a record. Review any independent proxy, database or container forwarding before including those records in a central store.
+Use the audit timeline for administrative changes and security events. In the operational stream, match the response's `X-Request-ID` to `requestId` for a matched HTTP 403 or an exception that produced a 5xx response. The record includes the status and the static operation identifier where available. Request and exception contents are omitted. Audit times are exported in UTC. The JSON stream also includes timestamps. Plugin fields such as credentials, session tokens and values marked sensitive are masked before the writer emits a record. Review any independent proxy, database or container forwarding before including those records in a central store.
 
 ## Local password requirements
 

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { newId, RequestContextStore, toProblem, WfError } from '@wrongform/kernel'
-import type { RateLimitDecision, RateLimiter, RateLimitRule, RequestContext } from '@wrongform/kernel'
+import type { HookLogger, RateLimitDecision, RateLimiter, RateLimitRule, RequestContext } from '@wrongform/kernel'
 import { Hono } from 'hono'
 import type { Context } from 'hono'
 import type { HttpTelemetry, TelemetryRoute } from '../telemetry/http-telemetry.js'
@@ -21,6 +21,7 @@ type RequestBindings = {
   documentWasm?: true
   customDomain?: CustomDomainScope
   telemetryRoute?: TelemetryRoute
+  handledException?: true
 }
 type ServerEnvironment = { Bindings: RequestBindings }
 type RouteBehavior = Pick<HttpRoute, 'authentication' | 'parameters' | 'rateLimit' | 'handler' | 'framePolicy' | 'scriptPolicy'> & {
@@ -64,12 +65,13 @@ export interface HttpApp {
 
 export function createHttpAdapter(
   routes: readonly HttpRoute[],
-  { security = {}, rateLimiter, adminSpa, pluginRoutes, telemetry }: {
+  { security = {}, rateLimiter, adminSpa, pluginRoutes, telemetry, failureLogger }: {
     readonly security?: HttpSecurityOptions
     readonly rateLimiter?: Pick<RateLimiter, 'consume'>
     readonly adminSpa?: AdminSpa
     readonly pluginRoutes?: PluginRouteHost
     readonly telemetry?: HttpTelemetry
+    readonly failureLogger?: HookLogger
   } = {},
 ): HttpApp {
   const requests = security.requests ?? pluginRoutes?.requests ?? new RequestContextStore()
@@ -78,7 +80,10 @@ export function createHttpAdapter(
   const applyResponsePolicy = createResponsePolicy(security.publicUrl)
   const router = new Hono<ServerEnvironment>()
   router.notFound(context => problemResponse(new WfError('http.not_found', 'The requested route was not found'), context.env.scope.requestId))
-  router.onError((error, context) => problemResponse(error, context.env.scope.requestId))
+  router.onError((error, context) => {
+    context.env.handledException = true
+    return problemResponse(error, context.env.scope.requestId)
+  })
 
   function handle(route: RouteBehavior, resolvedParams?: Readonly<Record<string, string>>) {
     return async (context: Context<ServerEnvironment>) => {
@@ -216,9 +221,20 @@ export function createHttpAdapter(
           const response = await router.fetch(routed?.request ?? request, bindings)
           return applyResponsePolicy(response, requestId, cspNonce, bindings.rateLimit, bindings.publishedFramePolicy, bindings.documentWasm)
         } catch (error) {
+          bindings.handledException = true
           return applyResponsePolicy(problemResponse(error, requestId), requestId, cspNonce, bindings.rateLimit)
         }
       })
+      if (failureLogger) {
+        const { status } = response
+        const operationId = bindings.telemetryRoute?.operationId ?? null
+        try {
+          if (status === 403 && operationId) failureLogger.warn({ requestId, operationId, status }, 'HTTP access denied')
+          if (status >= 500 && bindings.handledException) failureLogger.error({ requestId, operationId, status }, 'HTTP request failed')
+        } catch {
+          // A diagnostic sink failure must leave the HTTP response intact.
+        }
+      }
       finish?.(response.status, bindings.telemetryRoute)
       return response
     },

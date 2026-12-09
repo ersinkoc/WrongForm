@@ -132,6 +132,59 @@ describe('system HTTP application', () => {
     })
   })
 
+  it('correlates denied operations and server exceptions without logging request or error details', async () => {
+    const warn = vi.fn()
+    const error = vi.fn()
+    const app = createHttpApp({
+      version: '0.4.0', readiness: { postgres: () => false, migrations: () => true, criticalPlugins: () => true },
+      failureLogger: { warn, error },
+      security: {
+        async customDomains(request) {
+          if (new URL(request.url).pathname === '/routing-failure') throw new Error('Private routing error')
+          return { request }
+        },
+      },
+      routes: [{
+        method: 'post', path: '/api/v1/diagnostics/{id}', operationId: 'updateDiagnosticFixture', summary: 'Diagnostic fixture',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: v.string() }],
+        responses: { 403: { description: 'Denied' }, 500: { description: 'Unexpected failure' } },
+        async handler({ request, params }) {
+          if (params.id === 'denied') throw new WfError('auth.forbidden', 'Denied fixture')
+          if (params.id === 'direct') return new Response(null, { status: 403 })
+          throw new Error(await request.text(), { cause: new Error('private cause') })
+        },
+      }],
+    })
+    const send = (id: string) => app.fetch(makeRequest(`/api/v1/diagnostics/${id}?private=query`, {
+      method: 'POST', headers: { authorization: 'Bearer private-token', 'x-request-id': 'untrusted' }, body: 'private-body',
+    }))
+    const denied = await send('denied')
+    const direct = await send('direct')
+    const failed = await send('private-path')
+    expect([denied.status, direct.status, failed.status]).toEqual([403, 403, 500])
+    expect(warn.mock.calls).toEqual([denied, direct].map(reply => [{
+      requestId: reply.headers.get('x-request-id'), operationId: 'updateDiagnosticFixture', status: 403,
+    }, 'HTTP access denied']))
+    expect(error.mock.calls).toEqual([[{
+      requestId: failed.headers.get('x-request-id'), operationId: 'updateDiagnosticFixture', status: 500,
+    }, 'HTTP request failed']])
+    expect((await app.fetch(makeRequest('/readyz'))).status).toBe(503)
+    expect((await app.fetch(makeRequest('/api/v1/no-such-operation'))).status).toBe(404)
+    expect(warn).toHaveBeenCalledTimes(2)
+    expect(error).toHaveBeenCalledTimes(1)
+
+    const routingFailure = await app.fetch(makeRequest('/routing-failure'))
+    expect(routingFailure.status).toBe(500)
+    expect(error).toHaveBeenLastCalledWith({
+      requestId: routingFailure.headers.get('x-request-id'), operationId: null, status: 500,
+    }, 'HTTP request failed')
+
+    warn.mockImplementationOnce(() => { throw new Error('Writer failed') })
+    const stillDenied = await send('denied')
+    expect(stillDenied.status).toBe(403)
+    expect(await stillDenied.json()).toMatchObject({ code: 'auth.forbidden', requestId: stillDenied.headers.get('x-request-id') })
+  })
+
   it('validates route parameters before calling the handler', async () => {
     const { app } = setup()
     const reply = await app.fetch(makeRequest('/api/v1/fixtures/x', {

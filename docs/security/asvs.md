@@ -77,6 +77,8 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-16.2.3 | [Logging inventory](../operations/self-hosting.md#logging-and-telemetry), [JSON stream setup](../../packages/kernel/src/logging/json-log-writer.ts), [HTTP-only OTLP test](../../apps/server/src/telemetry/http-telemetry.test.ts) | Packaged operational logs go to stderr. Organization and platform audit records are stored in PostgreSQL, and explicit CLI export goes to stdout. The optional OTLP transport sends traces and metrics. |
 | v5.0.0-16.2.4 | [Audit API integration](../../packages/postgres/src/audit.integration.test.ts), [audit partition export](../../packages/postgres/src/audit-partition-keys.integration.test.ts) | The audit API can correlate an entry with its source event. The local verifier reads exported JSON Lines after the database partition cutover. |
 | v5.0.0-16.2.5 | [Plugin masking](../../packages/kernel/src/logging/plugin-logger.test.ts), [audit event masking](../../packages/postgres/src/audit.integration.test.ts) | Plugin diagnostics mask credential fields, protected values and personal identifiers in the tested shapes. The audit event projection drops the synthetic private name from a role event. |
+| v5.0.0-16.3.2 | [HTTP diagnostic tests](../../apps/server/src/http/app.test.ts), [deployed audit-route denial](../../packages/postgres/src/audit.integration.test.ts) | A matched HTTP 403 produces a warning with the generated request identifier, static operation identifier and status. The tests cover thrown and directly returned denials and a viewer denied access to the audit API. |
+| v5.0.0-16.3.4 | [HTTP diagnostic tests](../../apps/server/src/http/app.test.ts) | Exceptions converted to HTTP 5xx are logged with the response identifier and safe operation metadata. The error object and request data stay out of the operational record. This check covers the HTTP boundary. |
 | v5.0.0-16.4.1 | [Operational JSON stream](../../packages/kernel/src/logging/json-log-writer.test.ts), [audit archive encoding](../../packages/postgres/src/audit-partition-keys.integration.test.ts) | Both the structured operational stream and local audit export preserve multiline Unicode content inside one JSON record. The audit archive still verifies after PostgreSQL partition cutover. |
 | v5.0.0-16.4.2 | [Audit access integration](../../packages/postgres/src/audit.integration.test.ts), [audit chain integration](../../packages/postgres/src/audit-chain.integration.test.ts) | Unauthenticated and unauthorized organization readers are denied. PostgreSQL restricts scope and rejects updates to audit entries. The chain verifier reports the first affected sequence if maintenance privileges bypass the append-only restriction. Infrastructure diagnostics depend on the operator's access controls. |
 | v5.0.0-16.5.1 | [HTTP problem response tests](../../apps/server/src/http/app.test.ts) | Generic, non-cacheable API problem bodies contain only documented fields for unexpected and typed server errors. Readiness reports the dependency outcome through its status response. |
@@ -114,7 +116,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**77 mapped, 7 tracked open, 169 awaiting assessment**
+**79 mapped, 7 tracked open, 167 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Awaiting assessment |
 | --- | --- | --- | --- |
@@ -133,7 +135,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V13 | 13.4.1, 13.4.4, 13.4.5 | — | 13.1.1, 13.2.1, 13.2.2, 13.2.3, 13.2.4, 13.2.5, 13.3.1, 13.3.2, 13.4.2, 13.4.3 |
 | V14 | 14.3.2 | — | 14.1.1, 14.1.2, 14.2.1, 14.2.2, 14.2.3, 14.2.4, 14.3.1, 14.3.3 |
 | V15 | 15.1.2 | — | 15.1.1, 15.1.3, 15.2.1, 15.2.2, 15.2.3, 15.3.1, 15.3.2, 15.3.3, 15.3.4, 15.3.5, 15.3.6, 15.3.7 |
-| V16 | 16.1.1, 16.2.1, 16.2.3, 16.2.4, 16.2.5, 16.4.1, 16.4.2, 16.5.1, 16.5.3 | 16.4.3 | 16.2.2, 16.3.1, 16.3.2, 16.3.3, 16.3.4, 16.5.2 |
+| V16 | 16.1.1, 16.2.1, 16.2.3, 16.2.4, 16.2.5, 16.3.2, 16.3.4, 16.4.1, 16.4.2, 16.5.1, 16.5.3 | 16.4.3 | 16.2.2, 16.3.1, 16.3.3, 16.5.2 |
 | V17 | — | — | 17.1.1, 17.2.1, 17.2.2, 17.2.3, 17.2.4, 17.3.1, 17.3.2 |
 
 <!-- asvs-level-2:end -->

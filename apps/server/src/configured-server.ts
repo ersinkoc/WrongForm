@@ -649,6 +649,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const authenticateTenant = createTenantAuthenticator({ database, sessions, resolvePermissions, tenantSso })
       const app = createHttpApp({
         version: kernelVersion, readiness: readiness(database, kernel, config, kernel.migrations), rateLimiter, adminSpa, pluginRoutes: kernel,
+        failureLogger: hookLogger,
         ...(telemetry && { telemetry }),
         security: { requests: kernel.requests, publicUrl: config.publicUrl, trustedProxies,
           ...(runtime && config.domainTls && { customDomains: createCustomDomainRouter(database, new URL(config.publicUrl)) }),

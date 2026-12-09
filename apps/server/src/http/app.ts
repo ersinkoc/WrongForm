@@ -1,6 +1,6 @@
 import { createCheckRunner } from '@oxog/health'
 import type { CheckConfig } from '@oxog/health'
-import type { RateLimiter } from '@wrongform/kernel'
+import type { HookLogger, RateLimiter } from '@wrongform/kernel'
 import { livenessSchema, notReadySchema, openApiDocumentSchema, platformHealthSchema, readinessSchema } from '../api/schemas/system.js'
 import { createOpenApiDocument } from '../openapi.js'
 import type { HttpTelemetry } from '../telemetry/http-telemetry.js'
@@ -27,6 +27,7 @@ export interface HttpAppOptions {
   readonly adminSpa?: AdminSpa
   readonly pluginRoutes?: PluginRouteHost
   readonly telemetry?: HttpTelemetry
+  readonly failureLogger?: HookLogger
 }
 
 const noStore = { 'Cache-Control': 'no-store' } as const

@@ -40,7 +40,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('captures core manageme
       }))
       const server = await startConfiguredServer({
         directory, database, installationPool: pool, queue, subscribe: postgresOutboxSubscriber(url), closeInfrastructure: () => queue.close(),
-        corePackages: new Map([[id, installation.package]]), logWriter, hookLogger: { warn() {}, error() {} },
+        corePackages: new Map([[id, installation.package]]), logWriter, hookLogger: logWriter,
         config: { publicUrl: 'https://audit.example.test', database: { url, platformUrl: url }, masterKey: masterKey.toString('base64'),
           storage: { default: 'local' }, plugins: [deployment, example] },
         http: { hostname: '127.0.0.1', port: 0, adminDirectory: directory,
@@ -80,7 +80,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('captures core manageme
         await pool.query(`INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status) VALUES ($1, $2, $3, $4, 'active')`,
           [newId('mem'), firstId, viewer, String(role?.id)])
         await sessions.switchTenant(viewerSession, firstId)
-        expect((await request(auditPath, viewerSession)).status).toBe(403)
+        const denied = await request(`${auditPath}?private=${encodeURIComponent(privateName)}`, viewerSession)
+        expect(denied.status).toBe(403)
+        const deniedRequestId = denied.headers.get('x-request-id')
+        expect(deniedRequestId).toMatch(/^req_/u)
+        const diagnostics = logs.filter(entry => typeof entry === 'object' && entry !== null
+          && 'requestId' in entry && entry.requestId === deniedRequestId)
+        expect(diagnostics).toEqual([expect.objectContaining({
+          levelName: 'warn', msg: 'HTTP access denied', status: 403, operationId: 'listAuditEntries',
+        })])
+        expect(JSON.stringify(diagnostics)).not.toContain(privateName)
+        expect(JSON.stringify(diagnostics)).not.toContain(viewerSession.token)
         expect((await fetch(base + auditPath)).status).toBe(401)
 
         const outbox = new PluginEvents(new RequestContextStore(), database)

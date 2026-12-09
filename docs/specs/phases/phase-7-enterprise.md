@@ -3258,6 +3258,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Kılavuz dağıtım katmanlarının olay türünü, kayıt biçimini, saklama yerini, erişimini ve saklama sorumluluğunu belirtir. Yapılandırılmış günlükte çok satırlı Unicode mesaj tek JSON satırında kalır. Kuruluş zincirinin yerel dışa aktarımı ve erişim kuralları doğrulanır. Uzak denetim teslimi ASVS listesinde açık kalır.
 - Doğrulama: Sekiz dosyadaki 18 odaklı test ve genel doğrulamanın kapsam koşusundaki 2.952 test geçti. ASVS envanteri sabit kaynak katalogla doğrulandı.
 
+### P7-T16av — HTTP erişim retlerini ve istisnaları günlüğe bağla
+- [x] Durum
+- Bağımlılık: P7-T16l, P7-T16au
+- Referans: §2.9, 07 §2 ve ADR 1143
+- Dosyalar: HTTP adaptörü, sunucu bağlantısı, günlük testleri, kurulum kılavuzu ve ASVS kanıtı
+- Kabul kriterleri: Eşleşen `403` yanıtı ve hata sınırında `5xx` yanıtına dönen istisna yalnız sunucu istek kimliğini, sabit işlem kimliğini ve durumu içeren bir kayıt üretir. İstek veya hata ayrıntıları sızmaz. Düz hazır olma yanıtı ve bulunamayan yol ayrı hata kaydı üretmez. Günlük yazıcısı hata verirse istemci aynı kısıtlı yanıtı alır.
+- Doğrulama: Altı dosyadaki 28 odaklı HTTP ve PostgreSQL testi, Docker Compose kurulum provası ve genel doğrulamanın kapsam koşusundaki 2.953 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
