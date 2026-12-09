@@ -140,6 +140,8 @@ sha256sum --strict --check wrongform-images.sha256 &&
 docker image load -i wrongform-images.tar
 ```
 
+The required Docker Compose CI job runs this signature check with freshly packaged application and PDF renderer images and a temporary signing key. It checks that changing either the signed digest file or the archive makes verification fail. [Deployment workflow](../../.github/workflows/ci.yml)
+
 ## Maintenance and data placement
 
 | Environment variable | Purpose |

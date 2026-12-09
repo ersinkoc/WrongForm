@@ -174,6 +174,19 @@ jobs:
         run: node apps/admin/test/e2e/company-delivery.e2e.ts 10
       - name: Verify the shared and assigned browser flows
         run: node apps/admin/test/e2e/company-delivery.e2e.ts 1 --placements
+      - name: Verify the signed self-hosted image archive
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          cosign_dir=$(mktemp -d "$RUNNER_TEMP/cosign.XXXXXX")
+          curl --fail --silent --show-error --location --retry 2 --proto '=https' --proto-redir '=https' \
+            --output "$cosign_dir/cosign" \
+            https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64
+          printf '318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6  %s\n' "$cosign_dir/cosign" |
+            sha256sum --strict --check -
+          chmod u+x "$cosign_dir/cosign"
+          docker build --target production --tag wrongform-renderer:ci-distribution --file deploy/renderer.Dockerfile .
+          PATH="$cosign_dir:$PATH" deploy/smoke-signed-images.sh "$WRONGFORM_IMAGE" wrongform-renderer:ci-distribution
 
   dedicated-database:
     name: Dedicated tenant database

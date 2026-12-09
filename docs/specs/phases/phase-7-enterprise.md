@@ -3017,6 +3017,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yeni özetler v2 biçiminde yazılır. Başarıyla doğrulanan v1 kayıtları parola değişikliğiyle yarıştığında güncel değeri korur ve uygun durumda v2 biçimine yükselir. Önceki okuyucu, yeni yazılan v2 özetleriyle giriş yapabilir. Geçişi ve geri alma tabanını doğrulayan prova geçer.
 - Doğrulama: İki imaj da diğerinin ürettiği parola özetini doğruladı. Aynı PostgreSQL veritabanında ileri geçişten sonra giriş v1 kaydını v2 biçimine yükseltti. Okuyucu imajına dönüldüğünde yeni parola ve ikinci faktörle tarayıcı girişi başarılı oldu.
 
+### P7-T16s — İmaj arşivi imza provasını CI'da zorunlu çalıştır
+- [x] Durum
+- Bağımlılık: P7-T16g
+- Referans: §2.9 ve ADR 1112, 1124
+- Dosyalar: `.github/workflows/ci.yml` ve işletim kılavuzu
+- Kabul kriterleri: Zorunlu dağıtım işi CI uygulama imajını ve üretim PDF imajını aynı arşivde sınar. Cosign ikilisi çalıştırılmadan önce sabit SHA-256 özetiyle doğrulanır. Geçici anahtarla oluşturulan imza ve arşiv doğrulanır. Değişen manifest veya arşivin kabul edilmesi işi başarısız kılar.
+- Doğrulama: İş akışındaki komutlar paketlenmiş iki imajla yerelde çalıştı. Sabit Cosign özeti, imza ve arşiv doğrulandı. Değişen iki girdi reddedildi.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
