@@ -17,7 +17,7 @@ docker compose -f deploy/docker-compose.yml exec -T app wrongform create-platfor
   < /run/secrets/wrongform-admin-password
 ```
 
-The password file is read by the shell running Docker Compose. The setup key expires when the first administrator is created. Complete authenticator enrollment as prompted by the installation policy.
+The password file is read by the shell running Docker Compose. The setup key expires when the first administrator is created. The default installation prompts the first platform administrator to enroll an authenticator. Scan the QR code or enter the displayed secret manually, confirm the six-digit code, and store the recovery codes securely.
 
 For a separate deployment, build the CLI and supply the installation database URL as a file and the runtime settings as JSON or a TypeScript default export. Give the app and platform pools direct connections using their respective PostgreSQL roles. Supported environment variables can override configuration fields. [Configuration and roles](../../docs/specs/phases/phase-1-core.md#22-konfigürasyon) · [Architecture](../../docs/specs/01-architecture.md)
 

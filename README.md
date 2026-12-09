@@ -18,7 +18,9 @@ docker compose -f deploy/docker-compose.yml up -d --build --wait
 docker compose -f deploy/docker-compose.yml exec -T app cat /var/lib/wrongform/setup-key
 ```
 
-Open the admin console and enter the setup key to create the first platform administrator. Complete the authenticator enrollment when prompted. Keep the setup key private. [Admin console](http://localhost:3000/admin/)
+Open the admin console and enter the setup key to create the first platform administrator. When the authenticator enrollment screen appears, scan its QR code and enter the six-digit code from your authenticator app. Keep the setup key and recovery codes private. [Admin console](http://localhost:3000/admin/)
+
+A password and an authenticator are sufficient for the default platform sign-in. Configure SMTP if you want to send invitations or sign-in links by email. [Email configuration](docs/operations/self-hosting.md#email-sms-and-webhooks)
 
 To explore the editor with sample data, run this command after creating the administrator.
 
