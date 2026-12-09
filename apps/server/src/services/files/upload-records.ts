@@ -98,11 +98,11 @@ export async function readUploadRecord(tx: SqlExecutor, respondent: StoredRespon
 }
 
 export async function reserveUpload(tx: SqlExecutor, respondent: StoredRespondent, adapter: string, input: Creation, now: Date,
-  allowProtected = true): Promise<UploadRecord> {
+  requireProtection?: () => Promise<void>): Promise<UploadRecord> {
   const policy = uploadPolicy(respondent, input.path)
-  if (!allowProtected && policy.sensitive) throw new WfError('encryption.key_unavailable', 'Private attachment encryption is unavailable')
   if (input.length > policy.maxSizeMb * 1024 ** 2) return tooLarge()
   checkUploadType(policy.accept, input.name, input.mime, true)
+  if (policy.sensitive) await requireProtection?.()
   const tenantId = respondent.link.tenantId
   const { id: owner, expiresAt } = respondent.session
   const path = JSON.stringify(input.path)
@@ -144,15 +144,13 @@ export async function reserveUpload(tx: SqlExecutor, respondent: StoredResponden
 }
 
 export async function appendUpload(tx: SqlExecutor, respondent: StoredRespondent, storage: UploadStorage, record: UploadRecord,
-  offset: number, bytes: Uint8Array, allowProtected = true): Promise<UploadRecord> {
-  if (!allowProtected && uploadPolicy(respondent, uploadFieldPathSchema.parse(record.metadata.path)).sensitive) {
-    throw new WfError('encryption.key_unavailable', 'Private attachment encryption is unavailable')
-  }
+  offset: number, bytes: Uint8Array, requireProtection?: () => Promise<void>): Promise<UploadRecord> {
   if (offset !== record.offset) throw new WfError('conflict.upload_offset', 'The upload offset has changed')
   if (bytes.length > record.length - offset) return tooLarge()
   if (bytes.length === 0) return record
   if (record.status !== 'uploading') throw new WfError('conflict.upload_complete', 'The upload is already complete')
   if (record.adapter !== storage.name) throw new WfError('plugin.unavailable', 'The upload storage is unavailable')
+  if (requireProtection && uploadPolicy(respondent, uploadFieldPathSchema.parse(record.metadata.path)).sensitive) await requireProtection()
   const body = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(bytes); controller.close() } })
   await storage.driver.append(uploadStagingKey(record), body, offset)
   const [changed] = await tx.query(`

@@ -16,13 +16,22 @@ export function storedFileSize(file: FileDescriptor & { readonly contentKeyVersi
 
 export function createProtectedFileContent(keys: Pick<TenantResponseKeyStore, 'current' | 'forVersion'>) {
   return {
+    async requireKey(authority: SqlExecutor, tenantId: string): Promise<void> {
+      const { key } = await keys.current(authority, tenantId, { create: false })
+      key.fill(0)
+    },
     async save(tx: SqlExecutor, driver: StorageDriver, tenantId: string,
-      file: FileDescriptor & { readonly fileId: string; readonly mime: string }, body: ReadableStream<Uint8Array>) {
-      const { key, version } = await keys.current(tx, tenantId).catch(error => {
+      file: FileDescriptor & { readonly fileId: string; readonly mime: string }, body: ReadableStream<Uint8Array>,
+      routed?: { readonly authority: SqlExecutor; readonly reference: (version: number) => Promise<void> }) {
+      const { key, version } = await keys.current(routed?.authority ?? tx, tenantId, routed && { create: false }).catch(error => {
         void body.cancel(error).catch(() => {})
         throw error
       })
       try {
+        await routed?.reference(version).catch(error => {
+          void body.cancel(error).catch(() => {})
+          throw error
+        })
         const sha256 = await storeCanonicalFile(driver, file, body, {
           size: encryptedFileSize(file.size), mime: 'application/octet-stream',
           encode: plain => encryptFileStream(plain, key, { tenantId, fileId: file.fileId, size: file.size, keyVersion: version }),

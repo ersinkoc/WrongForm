@@ -2034,6 +2034,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Yükleme devam ve tamamlama kaydı hedefte oluşur. Geçici kopya mevcut doğrulama kuralıyla kaldırılır. İmzalı indirme hedef dosyasını açar ve başka oturum dosya bağlantısı alamaz. Birincil kaynak kopyasına yazılmaz. Korunan yazı geçerli hedef anahtar referansı olmadan tamamlanmaz.
 - İki veritabanlı HTTP provasında parçalı aktarım, yalıtım, geçici kopya temizliği, tamamlanma olayı, imzalı indirme ve sürüme sabitlenmiş medya doğrulandı. Ortak PostgreSQL'de 17 sınama ve `pnpm verify --maxWorkers=2` ile 2.896 test geçti.
 
+### P7-T13ao — Hassas ekleri birincil anahtarla atanmış hedefte kaydet
+- [x] Durum
+- Bağımlılık: P7-T13r, P7-T13an
+- Referans: §2.3, §2.7, `07 §4.5`, Faz 3 ve ADR 1012
+- Dosyalar: anahtar referansı migration'ı, hedef yönlendirici, şifreli yükleme ve PostgreSQL HTTP sınaması
+- Kabul kriterleri: Anahtar yokken hassas ek için rezervasyon ve yeni bayt kabul edilmez. Etkin anahtar varsa şifreli ek hedefte tamamlanır; yalnız sürüm referansı hedefe yazılır. İmzalı bağlantı ekin içeriğini birincil anahtarla açar. Yanlış hedef veya tenant için anahtar referansı eklenemez. Ortak yüklemede mevcut davranış korunur.
+- İki veritabanlı HTTP provasında anahtar yokken rezervasyon ve aktarım reddedildi. Anahtar yeniden etkin olduğunda kaldığı yerden tamamlanan ek hedefte şifreli saklandı ve imzalı bağlantıyla açıldı. Ortak PostgreSQL'de 17 sınama ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

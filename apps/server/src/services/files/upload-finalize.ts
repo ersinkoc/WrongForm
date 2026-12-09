@@ -13,7 +13,7 @@ export interface UploadCompletion {
 }
 
 type UploadFinalizer = (tx: SqlExecutor, respondent: StoredRespondent, storage: UploadStorage,
-  record: UploadRecord) => Promise<UploadCompletion>
+  record: UploadRecord, routed?: Parameters<ProtectedFileContent['save']>[5]) => Promise<UploadCompletion>
 
 async function collectRange(stream: ReadableStream<Uint8Array>, length: number): Promise<Uint8Array> {
   const reader = stream.getReader()
@@ -53,7 +53,7 @@ function emptyBody(): ReadableStream<Uint8Array> {
 export function createUploadFinalizer(kernel: Pick<WrongformKernel, 'events' | 'hooks' | 'requests'>, scanFiles: boolean, protection?: ProtectedFileContent): UploadFinalizer {
   const { outbox } = kernel.events
   if (!outbox) throw new WfError('server.infrastructure_unavailable', 'Upload completion requires the event outbox')
-  return async (tx, respondent, storage, record) => {
+  return async (tx, respondent, storage, record, routed) => {
     if (record.offset !== record.length || record.status !== 'uploading') return { record }
     if (record.adapter !== storage.name) throw new WfError('plugin.unavailable', 'The upload storage is unavailable')
     const tenantId = respondent.link.tenantId
@@ -90,7 +90,7 @@ export function createUploadFinalizer(kernel: Pick<WrongformKernel, 'events' | '
         if (policy.sensitive && !protection) throw new WfError('encryption.key_unavailable', 'Private attachment encryption is unavailable')
         const body = sanitized?.stream() ?? (size === 0 ? emptyBody() : await storage.driver.get(uploadStagingKey(record)))
         if (policy.sensitive && protection) {
-          ({ sha256, contentKeyVersion } = await protection.save(tx, storage.driver, tenantId, completed, body))
+          ({ sha256, contentKeyVersion } = await protection.save(tx, storage.driver, tenantId, completed, body, routed))
         } else sha256 = await storeCanonicalFile(storage.driver, completed, body)
       }
     } catch (error) {

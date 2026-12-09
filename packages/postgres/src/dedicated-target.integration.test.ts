@@ -866,7 +866,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     }))
     expect((await head()).headers.get('Upload-Offset')).toBe('0')
     expect((await head(verifySession.sessionToken)).status).toBe(404)
-    const append = (offset: number, body: string) => app.fetch(new Request(uploadPath, {
+    const append = (offset: number, body: string, url = uploadPath) => app.fetch(new Request(url, {
       method: 'PATCH', headers: { ...uploadHeaders, 'Upload-Offset': String(offset), 'Content-Length': String(body.length),
         'Content-Type': 'application/offset+octet-stream' }, body,
     }))
@@ -890,9 +890,42 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(await download.text()).toBe(uploadBytes)
     expect(await target.query(`SELECT type FROM core.outbox WHERE tenant_id = $1 AND payload #>> '{subject,id}' = $2 ORDER BY type`, [tenant, fileId]))
       .toEqual([{ type: 'file.accepted' }, { type: 'file.uploaded' }])
+    await source.query('UPDATE core.encryption_keys SET retired_at = now() WHERE tenant_id = $1 AND retired_at IS NULL', [tenant])
     expect(await (await reserve('private_attachment')).json()).toMatchObject({ code: 'encryption.key_unavailable' })
     expect(await target.query('SELECT id FROM core.uploads WHERE tenant_id = $1 AND owner_session_id = $2',
       [tenant, uploadSession.bootstrap.session.id])).toEqual([{ id: uploadId }])
+    const attachmentKey = await primary.withTenant(tenant, async sql => {
+      const { key, version } = await draftKeys.current(sql, tenant)
+      key.fill(0)
+      return version
+    })
+    const protectedUpload = await reserve('private_attachment')
+    expect(await protectedUpload.json().catch(() => undefined) ?? protectedUpload.status).toBe(201)
+    const protectedPath = new URL(protectedUpload.headers.get('Location') ?? expect.unreachable('Expected the protected upload'), fileOrigin)
+    expect((await append(0, uploadBytes.slice(0, 7), protectedPath)).status).toBe(204)
+    await source.query('UPDATE core.encryption_keys SET retired_at = now() WHERE tenant_id = $1 AND version = $2', [tenant, attachmentKey])
+    expect(await (await append(7, uploadBytes.slice(7), protectedPath)).json()).toMatchObject({ code: 'encryption.key_unavailable' })
+    expect((await app.fetch(new Request(protectedPath, { method: 'HEAD', headers: uploadHeaders }))).headers.get('Upload-Offset')).toBe('7')
+    await source.query('UPDATE core.encryption_keys SET retired_at = NULL WHERE tenant_id = $1 AND version = $2', [tenant, attachmentKey])
+    const protectedComplete = await append(7, uploadBytes.slice(7), protectedPath)
+    expect(await protectedComplete.json().catch(() => undefined) ?? protectedComplete.status).toBe(204)
+    const protectedId = protectedComplete.headers.get('X-WF-File-Id') ?? expect.unreachable('Expected the protected file id')
+    const [ciphertext] = await target.query('SELECT storage_key, content_key_version FROM core.files WHERE tenant_id = $1 AND id = $2', [tenant, protectedId])
+    expect(ciphertext).toMatchObject({ content_key_version: attachmentKey })
+    const stored = await storage.driver.get(v.string().parse(ciphertext?.storage_key))
+    expect((await new Response(stored).text())).not.toContain(uploadBytes)
+    expect(await target.query('SELECT version FROM core.file_key_references WHERE tenant_id = $1 AND version = $2', [tenant, attachmentKey]))
+      .toEqual([{ version: attachmentKey }])
+    expect(await target.query('SELECT version FROM core.encryption_keys WHERE tenant_id = $1', [tenant])).toEqual([])
+    expect(await source.query('SELECT id FROM core.files WHERE tenant_id = $1 AND id = $2', [tenant, protectedId])).toEqual([])
+    const protectedGrant = await app.fetch(new Request(publicSessions + '/' + uploadSession.bootstrap.session.id + '/attachments/' + protectedId + '/url', {
+      headers: { Authorization: 'Bearer ' + uploadSession.sessionToken },
+    }))
+    expect(protectedGrant.status).toBe(200)
+    const protectedLink = v.object({ url: v.string() }).parse(await protectedGrant.json())
+    const protectedDownload = await app.fetch(new Request(protectedLink.url))
+    expect(protectedDownload.status).toBe(200)
+    expect(await protectedDownload.text()).toBe(uploadBytes)
     const mediaId = newId('fil')
     const jpeg = Uint8Array.of(255, 216, 255, 217)
     const mediaKey = `t/${tenant}/2026/12/${mediaId}`

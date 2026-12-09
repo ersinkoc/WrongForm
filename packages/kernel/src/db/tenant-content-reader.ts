@@ -11,6 +11,7 @@ export interface TenantContentReader {
 
 export interface TenantContentRouter extends TenantContentReader {
   write<Value>(tenantId: string, authority: SqlExecutor, run: (sql: SqlExecutor) => Promise<Value>): Promise<Value>
+  referenceFileKey(tenantId: string, authority: SqlExecutor, version: number): Promise<void>
 }
 
 function unavailable(cause?: unknown): WfError {
@@ -72,6 +73,30 @@ export function createTenantContentReader(primary: DatabasePools, targets: Wrong
   return {
     read: (tenantId, authority, run) => access('read', tenantId, authority, run),
     write: (tenantId, authority, run) => access('write', tenantId, authority, run),
+    async referenceFileKey(tenantId, authority, version) {
+      if (closed) throw unavailable()
+      const [key] = await authority.query(`SELECT t.db_target FROM core.tenants t
+        JOIN core.encryption_keys k ON k.tenant_id = t.id
+        WHERE t.id = $1 AND t.status = 'active' AND k.version = $2 AND k.retired_at IS NULL
+        FOR SHARE OF t, k`, [tenantIdSchema.parse(tenantId), version])
+      if (!key) throw new WfError('encryption.key_unavailable', 'Private attachment encryption is unavailable')
+      if (typeof key.db_target !== 'string' || !key.db_target.startsWith(dedicatedPrefix)) throw unavailable()
+      const reference = key.db_target.slice(dedicatedPrefix.length)
+      try {
+        const dedicated = await pool(reference)
+        await dedicated.withPlatform('tenancy', async sql => {
+          await requireDedicatedDatabaseOwnerTable(sql)
+          await requireDedicatedDatabaseOwner(sql, tenantId, reference)
+          const [tenant] = await sql.query('SELECT id FROM core.tenants WHERE id = $1 AND status = \'active\' FOR SHARE', [tenantId])
+          if (!tenant) throw unavailable()
+          await sql.query(`INSERT INTO core.file_key_references (tenant_id, version)
+            VALUES ($1, $2) ON CONFLICT DO NOTHING`, [tenantId, version])
+        })
+      } catch (error) {
+        if (error instanceof WfError && error.code === 'db.tenant_target_unavailable') throw error
+        throw unavailable(error)
+      }
+    },
     close() {
       return closed ??= (async () => {
         const results = await Promise.allSettled([...opened.values()].map(pending => pending.then(database => database.close(), () => undefined)))

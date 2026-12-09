@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { toProblem, WfError, type DatabasePools, type RequestContextStore, type TenantContentRouter, type WrongformKernel } from '@wrongform/kernel'
+import { toProblem, WfError, type DatabasePools, type RequestContextStore, type SqlExecutor, type TenantContentRouter, type WrongformKernel } from '@wrongform/kernel'
 import { respondentSessionIdSchema } from '../../api/schemas/respondent.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { locateRespondentSession, unavailableRespondentSession, withLocatedRespondentSession, withRespondentSession } from '../respondent/session-access.js'
@@ -77,10 +77,21 @@ export function createRespondentUploadRoutes({ database, requests, storage, comp
   readonly scanFiles?: boolean
   readonly protection?: ProtectedFileContent
   readonly stagingCleanup?: (tenantId: string, uploadId: string) => Promise<void>
-  readonly content?: Pick<TenantContentRouter, 'write'>
+  readonly content?: Pick<TenantContentRouter, 'write' | 'referenceFileKey'>
 }): readonly HttpRoute[] {
   const finalize = completion && createUploadFinalizer(completion, scanFiles, protection)
   const sessionOptions = { includeContacts: false, ...(content && { content }) }
+  function routedProtection(tenantId: string, tx: SqlExecutor, authority: SqlExecutor) {
+    if (tx === authority || !content) return undefined
+    return {
+      authority,
+      reference: (version: number) => content.referenceFileKey(tenantId, authority, version),
+      requireKey: () => {
+        if (!protection || !finalize) throw new WfError('encryption.key_unavailable', 'Private attachment encryption is unavailable')
+        return protection.requireKey(authority, tenantId)
+      },
+    }
+  }
   async function cleanupAfterCommit(tenantId: string, result: UploadCompletion) {
     if (result.record.status === 'clean' || result.record.status === 'quarantined') {
       await stagingCleanup?.(tenantId, result.record.id).catch(() => {})
@@ -127,9 +138,10 @@ export function createRespondentUploadRoutes({ database, requests, storage, comp
         const bytes = await readUploadChunk(request, input.contentLength, input.length)
         const now = new Date()
         const result = await withLocatedRespondentSession(database, proof, now, async (tx, respondent, _linkAtLimit, authority) => {
-          const reserved = await reserveUpload(tx, respondent, storage.name, input, now, tx === authority)
+          const routed = routedProtection(proof.tenantId, tx, authority)
+          const reserved = await reserveUpload(tx, respondent, storage.name, input, now, routed?.requireKey)
           const record = await appendUpload(tx, respondent, storage, reserved, 0, bytes)
-          return finalize ? finalize(tx, respondent, storage, record) : { record }
+          return finalize ? finalize(tx, respondent, storage, record, routed) : { record }
         }, sessionOptions)
         await cleanupAfterCommit(proof.tenantId, result)
         return uploadState(result, 201, requestId)
@@ -160,8 +172,9 @@ export function createRespondentUploadRoutes({ database, requests, storage, comp
           const record = await readUploadRecord(tx, respondent, id, now, true)
           const existing = uploadStorageFor(storage, record.adapter)
           if (!existing) throw new WfError('plugin.unavailable', 'The upload storage is unavailable')
-          const next = await appendUpload(tx, respondent, existing, record, offset, bytes, tx === authority)
-          return finalize ? finalize(tx, respondent, existing, next) : { record: next }
+          const routed = routedProtection(proof.tenantId, tx, authority)
+          const next = await appendUpload(tx, respondent, existing, record, offset, bytes, routed?.requireKey)
+          return finalize ? finalize(tx, respondent, existing, next, routed) : { record: next }
         }, sessionOptions)
         await cleanupAfterCommit(proof.tenantId, appended)
         return uploadState(appended, 204, requestId)

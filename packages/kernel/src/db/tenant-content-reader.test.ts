@@ -17,19 +17,23 @@ function fixture(owner = tenant, status = 'active') {
   const close = vi.fn(async () => {})
   const closeInstaller = vi.fn(async () => {})
   const sql = { query: vi.fn<SqlExecutor['query']>(async () => [{ status }]) }
+  const platform = { query: vi.fn<SqlExecutor['query']>(async statement => {
+    if (statement.includes('to_regclass')) return [{ present: true }]
+    if (statement.includes('core.dedicated_database_owner')) return [{ tenant_id: owner, target_ref: 'tenant-a' }]
+    return status === 'active' ? [{ id: owner }] : []
+  }) }
   const snapshot = vi.fn()
   const database: DatabasePools = {
     withTenant: async (id, run, options) => {
       snapshot(id, options)
       return run(sql)
     },
-    withPlatform: async (_operation, run) => run({ query: async statement =>
-      statement.includes('to_regclass') ? [{ present: true }] : [{ tenant_id: owner, target_ref: 'tenant-a' }] }),
+    withPlatform: async (_operation, run) => run(platform),
     close,
   }
   const installation: DatabasePool = { ...sql, transaction: async run => run(sql), close: closeInstaller }
   vi.mocked(openDedicatedDatabaseTarget).mockResolvedValue({ installation, database })
-  return { database, sql, close, closeInstaller, snapshot }
+  return { database, sql, platform, close, closeInstaller, snapshot }
 }
 
 beforeEach(() => { vi.mocked(openDedicatedDatabaseTarget).mockReset() })
@@ -106,3 +110,27 @@ test('prevents a pending primary lookup from opening a pool after shutdown', asy
   await expect(read).rejects.toMatchObject({ code: 'db.tenant_target_unavailable' })
   expect(openDedicatedDatabaseTarget).not.toHaveBeenCalled()
 })
+
+test('references only a committed active key version through the verified target platform connection', async () => {
+  const { database, platform, sql } = fixture()
+  const router = createTenantContentReader(database, undefined, driver)
+  const primary = { query: vi.fn<SqlExecutor['query']>(async () => [{ db_target: 'dedicated:tenant-a' }]) }
+  await router.referenceFileKey(tenant, primary, 4)
+  expect(primary.query).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('k.retired_at IS NULL'), [tenant, 4])
+  expect(platform.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO core.file_key_references'), [tenant, 4])
+  expect(sql.query).not.toHaveBeenCalled()
+  await expect(router.referenceFileKey(tenant, { query: async () => [] }, 5)).rejects.toMatchObject({ code: 'encryption.key_unavailable' })
+  await expect(router.referenceFileKey(tenant, authority('shared'), 4)).rejects.toMatchObject({ code: 'db.tenant_target_unavailable' })
+  await router.close()
+  await expect(router.referenceFileKey(tenant, primary, 4)).rejects.toMatchObject({ code: 'db.tenant_target_unavailable' })
+})
+
+test.each([{ owner: other, status: 'active' }, { owner: tenant, status: 'suspended' }])(
+  'does not project a key to another owner or a suspended target', async ({ owner, status }) => {
+    const { database, platform } = fixture(owner, status)
+    const router = createTenantContentReader(database, undefined, driver)
+    await expect(router.referenceFileKey(tenant, authority('dedicated:tenant-a'), 4)).rejects.toMatchObject({ code: 'db.tenant_target_unavailable' })
+    expect(platform.query).not.toHaveBeenCalledWith(expect.stringContaining('INSERT INTO core.file_key_references'), expect.anything())
+    await router.close()
+  },
+)
