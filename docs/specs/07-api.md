@@ -141,6 +141,8 @@ Sihirbaz POST'ta `publicUrl` alanını gönderir. Değer mutlak bir HTTP(S) orig
 
 `POST /api/v1/auth/mfa/passkey/options` gövdesinde `{ challengeId }` alır. Geçiş anahtarı onayı `{ challengeId, challenge, response }` alır. Başarı oturumu yeniler ve `{ mfaRequired: false }` döndürür. MFA bekleyen oturumun birincil yöntemi geçiş anahtarıysa ikinci faktör geçiş anahtarı kullanılamaz. Bkz. [ADR 0812](../adr/0812-passkey-second-factor.md).
 
+Eşleşen challenge ve MFA bekleyen oturum için geçiş anahtarı kanıtı reddedilirse doğrulama işlemi geri alınır. Kurulum denetim zincirine oturum kimliği, doğrulama adımı ve yöntem ile `auth.mfa.failed` yazılır. Kanıt ve anahtar verisi kayda girmez. Bkz. [ADR 1144](../adr/1144-audit-passkey-second-factor-rejection.md).
+
 Geçiş anahtarı iptali için sunucu, isteğin oturum belirtecini ve son giriş veya MFA zamanını iptal işlemiyle aynı transaction içinde doğrular. On dakikalık pencere dolduğunda `403 auth.passkey_reauthentication_required` döner. Hesap güvenliği arayüzü kullanıcıyı girişten sonra aynı sayfaya yönlendirir. Bkz. [ADR 1130](../adr/1130-require-recent-sign-in-to-revoke-passkeys.md).
 
 Geçerli yönetim oturumu `POST /api/v1/me/totp` ile de kayıt başlatabilir. Aynı oturum etkin kurulum süresi içinde yeniden istek gönderirse aynı sırrı alır.

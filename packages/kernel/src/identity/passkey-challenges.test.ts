@@ -61,3 +61,23 @@ test('returns a successful verifier outcome and rejects missing and invalid asse
   await expect(challenges.consume(authentication, challenge, async () => ({ verified: true, value: 'session' }))).rejects.toMatchObject(invalid)
   await expect(challenges.consume(authentication, challenge, async () => ({ verified: false }))).rejects.toMatchObject(invalid)
 })
+
+test('audits a rejected assertion only after its second-factor session and challenge match', async () => {
+  const scope = { ...registration, purpose: 'mfa' as const }
+  const query = vi.fn<SqlExecutor['query']>().mockResolvedValueOnce([])
+    .mockResolvedValueOnce([{ challenge_hash: digestOpaqueToken(challenge) }])
+    .mockResolvedValueOnce([{ id: scope.userId }])
+    .mockResolvedValueOnce([{ id: scope.sessionId }])
+    .mockResolvedValueOnce([])
+  const proof = vi.fn(async () => ({ verified: false }) as const)
+  const challenges = store(query)
+  await expect(challenges.consume(scope, challenge, proof)).rejects.toMatchObject(invalid)
+  expect(query).toHaveBeenCalledTimes(1)
+  expect(proof).not.toHaveBeenCalled()
+  await expect(challenges.consume(scope, challenge, proof)).rejects.toMatchObject(invalid)
+  expect(proof).toHaveBeenCalledOnce()
+  expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([
+    null, null, null, { type: 'user', id: scope.userId }, 'auth.mfa.failed', 'session', scope.sessionId,
+    { stage: 'verification', method: 'passkey' },
+  ])
+})

@@ -1,6 +1,7 @@
 import { v } from '@oxog/vld'
 import type { DatabasePools, SqlExecutor } from '../db/pools.js'
 import { WfError } from '../errors.js'
+import { writeIdentityAudit } from './audit.js'
 import { unscopedLoginMethod } from './federated-session-scope.js'
 import { managementSessionExpiry } from './session-expiry.js'
 import { hasActiveTotp } from './session-policy.js'
@@ -80,20 +81,34 @@ export function createPasskeyChallenges(database: Pick<DatabasePools, 'withPlatf
     async consume<Result>(input: PasskeyChallengeScope, challenge: string, verify: (tx: SqlExecutor) => Promise<Verification<Result>>): Promise<Result> {
       const scope = checkedScope(input)
       if (!opaqueTokenSchema.safeParse(challenge).success) throw unavailable()
-      return database.withPlatform('identity', async tx => {
-        const [claimed] = await tx.query(`
-          UPDATE core.passkey_challenges SET consumed_at = statement_timestamp()
-          WHERE challenge_hash = $1 AND purpose = $2 AND origin = $3
-            AND user_id IS NOT DISTINCT FROM $4 AND session_id IS NOT DISTINCT FROM $5
-            AND consumed_at IS NULL AND expires_at > statement_timestamp()
-          RETURNING challenge_hash
-        `, [digestOpaqueToken(challenge), scope.purpose, scope.origin, ...session(scope)])
-        if (!claimed) throw unavailable()
-        await currentSession(tx, scope, mfaRequiredForPlatformAdmins)
-        const result = await verify(tx)
-        if (!result.verified) throw unavailable()
-        return result.value
-      })
+      let rejectedAssertion: WfError | undefined
+      try {
+        return await database.withPlatform('identity', async tx => {
+          const [claimed] = await tx.query(`
+            UPDATE core.passkey_challenges SET consumed_at = statement_timestamp()
+            WHERE challenge_hash = $1 AND purpose = $2 AND origin = $3
+              AND user_id IS NOT DISTINCT FROM $4 AND session_id IS NOT DISTINCT FROM $5
+              AND consumed_at IS NULL AND expires_at > statement_timestamp()
+            RETURNING challenge_hash
+          `, [digestOpaqueToken(challenge), scope.purpose, scope.origin, ...session(scope)])
+          if (!claimed) throw unavailable()
+          await currentSession(tx, scope, mfaRequiredForPlatformAdmins)
+          const result = await verify(tx)
+          if (!result.verified) {
+            rejectedAssertion = unavailable()
+            throw rejectedAssertion
+          }
+          return result.value
+        })
+      } catch (error) {
+        if (scope.purpose === 'mfa' && rejectedAssertion && error === rejectedAssertion) {
+          await database.withPlatform('identity', tx => writeIdentityAudit(tx, {
+            actorUserId: scope.userId, subject: { type: 'session', id: scope.sessionId },
+            action: 'auth.mfa.failed', data: { stage: 'verification', method: 'passkey' },
+          }))
+        }
+        throw error
+      }
     },
   }
 }

@@ -3266,6 +3266,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Eşleşen `403` yanıtı ve hata sınırında `5xx` yanıtına dönen istisna yalnız sunucu istek kimliğini, sabit işlem kimliğini ve durumu içeren bir kayıt üretir. İstek veya hata ayrıntıları sızmaz. Düz hazır olma yanıtı ve bulunamayan yol ayrı hata kaydı üretmez. Günlük yazıcısı hata verirse istemci aynı kısıtlı yanıtı alır.
 - Doğrulama: Altı dosyadaki 28 odaklı HTTP ve PostgreSQL testi, Docker Compose kurulum provası ve genel doğrulamanın kapsam koşusundaki 2.953 test geçti.
 
+### P7-T16aw — Reddedilen geçiş anahtarı ikinci faktörünü denetle
+- [x] Durum
+- Bağımlılık: P7-T05, P7-T16au
+- Referans: §2.2, §2.9, 07 §4.1 ve ADR 0812 ve ADR 1144
+- Dosyalar: geçiş anahtarı challenge işlemi, kimlik denetim sözleşmesi, PostgreSQL testi ve ASVS kanıtı
+- Kabul kriterleri: Eşleşen challenge ve geçerli bekleyen oturumla reddedilen kanıt oturumu tamamlamaz, challenge'ı tüketmez ve tek denetim kaydı üretir. Kayıt yalnız kimlik, adım ve yöntem taşır. Aynı challenge ile geçerli tekrar çalışır ve başarı kaydı yazar.
+- Doğrulama: 26 odaklı çekirdek testi, altı PostgreSQL testi, Chromium ile paketlenmiş geçiş anahtarı provası ve genel doğrulamanın kapsam koşusundaki 2.954 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

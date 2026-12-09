@@ -58,6 +58,19 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('binds passkey verifica
     const password = await sessions.issue(userId, { mfaSatisfied: false, method: 'password' })
     const secondFactor = { ...factor, sessionId: password.id }
     const proof = await challenges.issue(secondFactor)
+    const audit = () => pool.query(`
+      SELECT actor, action, subject_id, data FROM core.audit_log
+      WHERE tenant_id IS NULL AND subject_id = $1 AND action IN ('auth.mfa.failed','auth.mfa.verified') ORDER BY seq
+    `, [password.id])
+    const rejected = {
+      actor: { type: 'user', id: userId }, action: 'auth.mfa.failed', subject_id: password.id,
+      data: { stage: 'verification', method: 'passkey' },
+    }
+    await expect(challenges.consume(secondFactor, proof, async () => ({ verified: false }))).rejects.toMatchObject(denied)
+    await expect(audit()).resolves.toEqual([rejected])
+    await expect(pool.query('SELECT consumed_at FROM core.passkey_challenges WHERE challenge_hash = $1', [digestOpaqueToken(proof)]))
+      .resolves.toEqual([{ consumed_at: null }])
+    await expect(sessions.verify(password.token)).resolves.toMatchObject({ id: password.id, mfaPending: true })
     const completed = await challenges.consume(secondFactor, proof, async tx => ({
       verified: true, value: await sessions.completePasskeyMfa(tx, password, userId, password.id),
     }))
@@ -65,5 +78,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('binds passkey verifica
     await expect(sessions.verify(password.token)).resolves.toBeNull()
     await expect(sessions.verify(completed.token)).resolves.toMatchObject({ id: password.id, mfaPending: false, primaryMethod: 'password', mfaMethod: 'passkey' })
     await expect(challenges.consume(secondFactor, proof, verifier)).rejects.toMatchObject(denied)
+    await expect(audit()).resolves.toEqual([rejected, {
+      actor: { type: 'user', id: userId }, action: 'auth.mfa.verified', subject_id: password.id, data: { method: 'passkey' },
+    }])
   })
 })

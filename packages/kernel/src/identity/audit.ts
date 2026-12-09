@@ -13,7 +13,7 @@ interface AuditData {
   'auth.mfa.enrolled': { method: 'totp' }
   'auth.mfa.verified': { method: 'totp' | 'recovery-code' | 'passkey' }
   'auth.mfa.removed': { method: 'totp'; revokedSessions: number }
-  'auth.mfa.failed': { stage: MfaStage }
+  'auth.mfa.failed': { stage: MfaStage } | { stage: 'verification'; method: 'passkey' }
   'auth.passkey.registered': Record<string, never>
   'auth.passkey.revoked': Record<string, never>
   'auth.session.revoked': { reason: 'logout' | 'system' | 'account' }
