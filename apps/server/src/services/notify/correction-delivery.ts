@@ -6,6 +6,7 @@ import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import type { ContactKeys } from '../respondent/verified-contact.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { openCorrectionWorkflowReview } from '../submissions/corrections.js'
+import { registerEditLocation } from '../submissions/edit-location.js'
 import { createSubmissionCorrectionToken } from '../submissions/submission-edit-token.js'
 import { hasVerifiedResponseEmail } from '../submissions/verified-email.js'
 import { createVerifiedResponseRecipient, verifiedResponseRecipientColumns } from './verified-response-recipient.js'
@@ -16,7 +17,7 @@ const requested = 'core.notify_correction_requested'
 const completed = 'core.notify_correction_completed'
 const request = v.strictObject({ correctionId: submissionCorrectionIdSchema })
 const delivery = verifiedResponseRecipientColumns.extend({ digest: v.string(), number: v.number().int().positive(),
-  formTitle: v.string(), brandName: v.string(), settings: v.unknown(), locale: v.string(),
+  formTitle: v.string(), workspaceId: v.string(), locale: v.string(),
 })
 
 export function registerSubmissionCorrectionDelivery({ consumers, masterKey, send, render, publicUrl, contactKeys }: {
@@ -30,7 +31,7 @@ export function registerSubmissionCorrectionDelivery({ consumers, masterKey, sen
   const base = new URL(publicUrl)
   const createToken = createSubmissionCorrectionToken(masterKey)
   const resolveRecipient = createVerifiedResponseRecipient(masterKey, contactKeys)
-  return consumers.registerCore(requested, 'send-submission-correction', async (event, { transaction, signal }) => {
+  return consumers.registerCore(requested, 'send-submission-correction', async (event, { transaction, signal, auditTransaction: authority = transaction }) => {
     const { tenantId, subject } = event
     if (!tenantId || subject.type !== 'submission') return
     const id = submissionIdSchema.parse(subject.id)
@@ -38,7 +39,7 @@ export function registerSubmissionCorrectionDelivery({ consumers, masterKey, sen
     const [row] = await transaction.query(`
       SELECT s.respondent_email::text AS recipient, s.verified_email_hash AS "verifiedEmailHash", original.verified->'email' AS "verifiedEmail",
         s.form_id AS "formId", s.form_version_id AS "versionId", s.session_id AS "sessionId", c.token_digest AS digest, s.number::float8 AS number,
-        f.title AS "formTitle", t.name AS "brandName", t.settings,
+        f.title AS "formTitle", f.workspace_id AS "workspaceId",
         COALESCE(s.meta->>'locale', fv.schema #>> '{settings,defaultLocale}') AS locale
       FROM core.submission_correction_requests c
       JOIN core.submissions s ON s.tenant_id = c.tenant_id AND s.id = c.submission_id
@@ -59,19 +60,24 @@ export function registerSubmissionCorrectionDelivery({ consumers, masterKey, sen
       return
     }
     const record = delivery.parse(row)
-    const recipient = await resolveRecipient(transaction, tenantId, record)
+    const { formTitle, workspaceId, number, locale } = record
+    const [organization] = await authority.query(`SELECT t.name, t.settings FROM core.tenants t
+      JOIN core.workspaces w ON w.tenant_id = t.id AND w.id = $2 AND w.archived_at IS NULL
+      WHERE t.id = $1 AND t.status = 'active' FOR SHARE OF t, w`, [tenantId, workspaceId])
+    const recipient = organization && await resolveRecipient(authority, tenantId, record)
     if (!recipient) {
       await transaction.emit(completed, { correctionId, outcome: 'skipped' }, { subject })
       return
     }
-    const { formTitle, brandName, settings, number, locale } = record
+    const { name, settings } = v.strictObject({ name: v.string(), settings: v.unknown() }).parse(organization)
     const { branding } = storedTenantSettings.parse(settings)
-    const brand = { name: brandName, ...(branding.primary && { primary: branding.primary }) }
-    const origin = await resolveInstallationPublicUrl(transaction, base)
+    const brand = { name, ...(branding.primary && { primary: branding.primary }) }
+    const origin = await resolveInstallationPublicUrl(authority, base)
+    if (transaction !== authority) await registerEditLocation(authority, tenantId, token)
     const editUrl = new URL('/e/' + token, origin).href
     const content = render({ template: 'form-correction', formTitle, locale, number, brand, editUrl })
     signal.throwIfAborted()
-    await send({ transaction, tenantId, signal }, { template: 'form-correction', locale, to: recipient, data: {}, content })
+    await send({ transaction: authority, tenantId, signal }, { template: 'form-correction', locale, to: recipient, data: {}, content })
     await transaction.emit(completed, { correctionId, outcome: 'sent' }, { subject })
   })
 }

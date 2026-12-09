@@ -43,7 +43,7 @@ export function createWorkflowReviews(kernel: Pick<WrongformKernel, 'isCurrentPl
       async persist(workflowTaskId) {
         if (dueAt && Date.parse(dueAt) <= createdAt.getTime()) return
         await writeCorrection(tx, { tenantId, submissionId: response.id, note: message.data, fieldKeys: keys ?? null,
-          now: createdAt, actor: { type: 'system' }, workflowTaskId, ...(dueAt !== undefined && { dueAt }) })
+          now: createdAt, actor: { type: 'system' }, workflowTaskId, ...(dueAt !== undefined && { dueAt }) }, authority)
       },
     }
   }

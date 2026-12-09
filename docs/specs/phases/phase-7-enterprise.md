@@ -2596,6 +2596,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Yalnız hedefteki güncel yanıt ve özgün yayın geçerli bağlantıyla açılır. Yeni makbuz ve önceki bağlantı aynı URL biçimini kullanır. Süre, kuruluş alan adı, revizyon ve etkin çalışma alanı korunur. Özel veriler birincil anahtarla açılır ve denetlenir. Yanıt ve olaylar hedefte yazılır.
 - Fiziksel hedefte üç, paylaşılan PostgreSQL’de beş ve genel doğrulamada 2.900 test geçti.
 
+### P7-T13dg — Atanmış yanıtta düzeltme isteği oluştur ve teslim et
+- [x] Durum
+- Bağımlılık: P7-T13bx, P7-T13df, P3-T09c1, P3-T09c3
+- Referans: §2.7, `07 §4.6`, ADR 0460, ADR 0827 ve ADR 1084
+- Dosyalar: yönetim düzeltme rotası, akış inceleme yazıcısı, e-posta tüketicisi ve PostgreSQL sınamaları
+- Kabul kriterleri: Yalnız etkin çalışma alanı editörü, atanmış yanıta özgün doğrulanmış alıcıyla istek açar. Yinelenen istek aynı kimliği verir. Olay adres, not veya açık kanıt taşımaz. Özel adres birincil anahtarla açılır, birincil giden posta ayarıyla teslim edilir, süreli bağlantı yalnız seçili alanları hedefte değiştirir.
+- Altı PostgreSQL sınaması ve genel doğrulamada 2.900 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

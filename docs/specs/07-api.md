@@ -724,6 +724,8 @@ Betikli yanıt için `/admin/forms/:formId/submissions/:id/edit` özel yönetim 
 
 Düzeltme isteği, yanıtın gönderim sırasında doğrulanan e-postasıyla sınırlıdır. Not 1–2.000 karakterdir. Alan listesi 1–200 farklı yayımlanmış düzenlenebilir üst düzey anahtar ya da tüm alanları ifade eden `null` değerini alır. Teslim kuyruklanır. Adres ve düzenleme kanıtı yanıtta bulunmaz. Aynı anahtar ve gövde tek istek oluşturur. Geçerli alıcı yoksa `409 conflict.correction_recipient` döner.
 
+Atanmış yanıtta yönetim ve akış düzeltme isteğini yanıtın hedefinde kaydeder. Tüketici aynı hedeften geçerli isteği ve özgün alıcıyı seçer. Çalışma alanı, alıcı anahtarı ve posta ayarı birincilden çözülür. Bkz. [ADR 1084](../adr/1084-deliver-assigned-response-corrections.md).
+
 Hassas doğrulanmış alıcı düzeltme isteği için kullanılabilir. Yönetim ve iş akışı yalnız eşleşen ziyaretçi oturumunda doğrulama kaydı bulunduğunu kullanır. Teslim işçisi e-posta değerini aynı kuruluş, yayın ve oturum kapsamında açar ve gönderimin kimlik özetiyle eşleştirir. Düzeltme makbuzu, olay ve denetim kaydı adres taşımaz. Bkz. [ADR 0926](../adr/0926-protect-verified-respondent-contact.md).
 
 Kuruluş panelinde veri setleri `/admin/settings/datasets` yolunda görünür. Oluşturma, kolon ve satır kimliği tanımlamayı içerir. İlk yüklemeden sonra ad düzenlenebilir. Arşiv ve geri açma güncel revizyonu kullanır. Satırlar sekmesi etkin sürümü gösterir, CSV ve JSON dosyasını kip seçimiyle yükler ve başarıda sayfayı yeniler. [ADR 0416](../adr/0416-dataset-management-ui.md).
