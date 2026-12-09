@@ -28,7 +28,7 @@ const primaryTables = new Set([
   'response_edit_locations', 'response_tracking_locations',
   'scim_credentials', 'scim_group_members', 'scim_groups', 'scim_role_mappings', 'scim_users', 'secrets',
   'sessions', 'tenant_domains', 'tenant_plugins', 'tenant_session_activity', 'tenants',
-  'usage_counters', 'users', 'workspace_grants',
+  'usage_counters', 'users', 'workflow_action_locations', 'workspace_grants',
 ])
 
 const maintenanceTables = new Set([

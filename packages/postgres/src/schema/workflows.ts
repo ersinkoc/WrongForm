@@ -3,6 +3,16 @@ import { bigint, check, foreignKey, index, integer, primaryKey, text, unique } f
 import type { PgTableExtraConfigValue } from 'drizzle-orm/pg-core'
 import { forms } from './builder.js'
 import { core, jsonObject, tenantPolicy, timestamptz } from './common.js'
+import { tenants } from './identity.js'
+
+export const workflowActionLocations = core.table('workflow_action_locations', {
+  routeDigest: text('route_digest').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+}, table => [
+  check('workflow_action_locations_route_digest_check', sql`${table.routeDigest} ~ '^[0-9a-f]{64}$'`),
+  index('workflow_action_locations_tenant_idx').on(table.tenantId),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
 
 export const workflows = core.table('workflows', {
   id: text('id').primaryKey(),

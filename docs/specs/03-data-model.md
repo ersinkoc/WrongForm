@@ -752,6 +752,8 @@ Yeni form yayını, denetim sırasında kullanılan etkin kuruluş fonksiyonlar�
 
 `response_edit_locations` birincilde yeni atanmış düzenleme bağlantısının alan ayrımlı özetini ve kuruluşunu saklar. Yetki yalnız özgün kanıtın güncel içerik hedefinde doğrulanmasıyla verilir. Bkz. [ADR 1083](../adr/1083-edit-responses-on-the-assigned-target.md).
 
+`core.workflow_action_locations` birincilde yeni atanmış dış onay bağlantısının alan ayrımlı özetini ve kuruluşunu saklar. Açık görev kanıtı içerik hedefinde ayrıca doğrulanır. Bkz. [ADR 1087](../adr/1087-route-assigned-external-approvals.md).
+
 ## 10. Event, audit, uyum
 
 Global kimlik işlemleri `tenant_id = NULL` ve `audit_seq.tenant_key = ''` ile platform denetim kaydı üretir. Tek SQL ifadesi sırayı `INSERT ... ON CONFLICT ... DO UPDATE ... RETURNING` ile ayırır ve `audit_log` satırını yazar. Bu yazım, varsa ilgili kimlik değişikliğiyle aynı transaction'a katılır. Tenant rolleri platform denetim kayıtlarını okuyamaz.

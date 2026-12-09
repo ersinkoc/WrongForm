@@ -1066,6 +1066,8 @@ Görev listesi yayımlanmış onay adımı açıkça izin verdiğinde `canApprov
 
 Dış onay bağlantısının GET ucu geçerli görevde başlık, form ve yanıt numarası, izinli kararlar, yorum kuralı ve istek kanıtı verir. POST `{ decision, comment?, csrf }` ile aynı kaynak kökenden gelir ve başarıda 204 döner. Bağlantı yalnız bağlı göreve izin verir. Kapalı ve süresi bitmiş bağlantı 404 döner. Bkz. [ADR 0778](../adr/0778-external-workflow-action-proof.md). Etkin dış onay bağlamında isteğe bağlı `summary` yalnız yayın tarafından seçilen, hem yanıt yayınında hem güncel yayında özetlenebilir alan etiketlerini ve basit değerlerini taşır. Bkz. [ADR 0780](../adr/0780-workflow-approval-summary.md).
 
+Atanmış dış onay görevinin e-postası yalnız birincildeki yönlendirme özetini ayırır. Kanıt, açık görev, çalışma alanı ve özet yeniden doğrulanır. Geçerli karar, akış girdisi ve olay içerik hedefinde aynı işlemdedir. Bkz. [ADR 1087](../adr/1087-route-assigned-external-approvals.md).
+
 Görev yanıtında kaynak form adı ve yanıt numarası yer alır. Kuruluş görev sayfası aynı listeyi form filtresiz kullanır. Kaynağa dönülen bağlantı form ve yanıt eşleşmesini denetler. Bkz. [ADR 0752](../adr/0752-workflow-task-inbox.md).
 
 Atanmış kuruluşta görev devri ve olay, çalıştırmanın veritabanına yazılır. Görevi devreden kişi ve aday üye için geçerli üyelik, rol ve çalışma alanı izni birincilde denetlenir. Bkz. [ADR 1037](../adr/1037-reassign-workflow-tasks-at-their-source.md).

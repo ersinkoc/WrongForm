@@ -2620,6 +2620,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Yalnız aynı kuruluşun güncel, açıkça onaylanmış kapsamı ve yetkili üyesi işlenir. Ayrılmış hedef sahipliği ve açık hukukî kilit denetlenir. Birincil şifreli adres ve hedefte onaylanmış özel baytlar kaldırıldığında tamamlanır. Kesintiden sonra aynı hedefteki kapsam devam eder; eski atamaya yazılmaz.
 - Üç PostgreSQL sınaması ve genel doğrulamada 2.900 test geçti.
 
+### P7-T13dj — Dış onay bağlantısını atanmış iş akışı görevine yönlendir
+- [x] Durum
+- Bağımlılık: P7-T13bx, P7-T13df, P6-T06a, P6-T06b, P6-T06c
+- Referans: §2.7, `03 §9.1`, `07 §4.9`, ADR 0778, ADR 0779, ADR 0780 ve ADR 1087
+- Dosyalar: konum migration'ı, onay kanıtı rotası, posta tüketicisi ve PostgreSQL sınamaları
+- Kabul kriterleri: Yalnız geçerli atanmış görev ve güncel çalışma alanı dış onayı kabul eder. GET görevi tüketmez. Süre, kuruluş alan adı, aynı kaynak kökeni ve POST kanıtı korunur. İki eşzamanlı karar tek sonuç bırakır. Posta ve birincil yönlendirme kaydı yanıt değerlerini taşımaz.
+- 2 PostgreSQL sınaması ve genel doğrulamada 2.900 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12
