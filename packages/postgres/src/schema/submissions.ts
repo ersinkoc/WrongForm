@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { bigint, check, foreignKey, index, integer, text, unique } from 'drizzle-orm/pg-core'
+import { bigint, check, foreignKey, index, integer, primaryKey, text, unique } from 'drizzle-orm/pg-core'
 import { accessLinks } from './access-links.js'
 import { forms, formVersions } from './builder.js'
 import { bytea, citext, core, jsonObject, tenantPolicy, timestamptz } from './common.js'
@@ -22,6 +22,17 @@ export const responseEditLocations = core.table('response_edit_locations', {
 }, table => [
   check('response_edit_locations_route_digest_check', sql`${table.routeDigest} ~ '^[0-9a-f]{64}$'`),
   index('response_edit_locations_tenant_idx').on(table.tenantId),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const submissionMonthlyUsage = core.table('submission_monthly_usage', {
+  tenantId: text('tenant_id').notNull(),
+  period: text('period').notNull(),
+  acceptedCount: bigint('accepted_count', { mode: 'number' }).notNull(),
+}, table => [
+  primaryKey({ columns: [table.tenantId, table.period] }),
+  check('submission_monthly_usage_period_check', sql`${table.period} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
+  check('submission_monthly_usage_accepted_count_check', sql`${table.acceptedCount} BETWEEN 1 AND 9007199254740991`),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
 

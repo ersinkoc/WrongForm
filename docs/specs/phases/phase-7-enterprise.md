@@ -3538,6 +3538,26 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Sunucu ziyaret ipuçlarından bağımsız olarak rota, tür ve koşullu zorunluluğu hesaplar. Yeniden yayından sonra açık oturum önceki sürümü kullanır. Gizli, pasif, ulaşılmamış veya tanımsız alanlar kalıcı yanıt ve olaya girmez. Gönderim limitleri için kapsamı doğrulanan kontroller ve ayrı kalan plan kotası görünürdür.
 - Doğrulama: Dört PostgreSQL dosyasında 18 test ve genel doğrulamanın kapsam koşusundaki 2.983 test geçti. On iş kuralı ölçütü kanıta bağlandı. Aylık kuruluş plan kotası açık kaydedildi.
 
+### P7-T16cc — Kuruluşun aylık yanıt kotasını uygula
+- [ ] Durum
+- Bağımlılık: P7-T16cca, P7-T16ccb
+- Referans: §2.7, `03 §6`, `07 §4.2 ve §4.5`, ADR 1173
+- Kabul kriterleri: Kuruluşun plan kotası eşzamanlı gönderimlerde aşılmaz. Doğru veritabanında ölçülen kullanım yönetim API'sinde görünür. Makbuz tekrarı ikinci yer tüketmez.
+
+### P7-T16cca — Aylık kabul sayısını sakla ve taşı
+- [x] Durum
+- Bağımlılık: P7-T16cb, P7-T13j
+- Referans: §2.7, `03 §6` ve ADR 1173
+- Dosyalar: çekirdek migration, Drizzle şeması, yanıt taşıma ve PostgreSQL testleri
+- Kabul kriterleri: Geçerli ayın önceki kayıtları sayılır. Yeni kabul aynı işlemde eklenir. Geri alma veya silme sayacı yanlış değiştirmez. Sayaç tenant kapsamını, partition geçişini ve çevrimdışı taşıma tekrarlarını korur.
+- Doğrulama: Dört dosyada 14 migration, şema ve taşıma testi geçti. PostgreSQL 19 ayrı hedef provası sayacın ilk ve tekrarlı kopyasını ve partition geçişinden sonra tek artışı doğruladı. Genel doğrulamanın kapsam koşusunda 2.983 test geçti. 100 alanlı gönderimin yerel P95 süresi 63,94 ms olarak ölçüldü.
+
+### P7-T16ccb — Gönderimde planı denetle ve kullanımı göster
+- [ ] Durum
+- Bağımlılık: P7-T16cca
+- Referans: §2.7, `07 §4.2 ve §4.5` ve ADR 1173
+- Kabul kriterleri: Birincildeki plan sınırı etkin veritabanındaki sayaçla uygulanır; paylaşılan ve atanmış hedeflerden aynı kullanım döner. Aşıma 402 döner ve başarılı makbuz tekrarlanabilir.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

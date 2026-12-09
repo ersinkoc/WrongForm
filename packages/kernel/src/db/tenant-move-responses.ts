@@ -4,6 +4,7 @@ import { copyTenantTable, tenantMoveSerializationSettings, verifyTenantMoveIndex
 const tables = [
   ['respondent_sessions', ['id']], ['respondent_drafts', ['session_id']], ['respondent_verifications', ['session_id', 'channel']],
   ['form_submission_counters', ['form_id']], ['submissions', ['id']], ['submission_events', ['id']], ['submission_insights', ['id']],
+  ['submission_monthly_usage', ['period']],
 ] as const
 const indexes = [
   ['submissions', 'submission_keys', 'id, form_id, number, created_at, edit_token_hash, tracking_token_hash'],

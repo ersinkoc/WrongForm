@@ -20,7 +20,7 @@ function fixture(mismatch?: 'submission_keys' | 'submission_event_keys') {
 test('copies rows in dependency order and compares the generated key indexes to the target data', async () => {
   const { copy, source, target } = fixture()
   const tables = ['respondent_sessions', 'respondent_drafts', 'respondent_verifications', 'form_submission_counters',
-    'submissions', 'submission_events', 'submission_insights']
+    'submissions', 'submission_events', 'submission_insights', 'submission_monthly_usage']
   await expect(copy()).resolves.toEqual(Object.fromEntries(tables.map(table => [table, 0])))
   expect(source.mock.calls.filter(([sql]) => sql.includes('DECLARE ')).map(([sql]) => sql.match(/FROM core\.([a-z_]+)/u)?.[1]))
     .toEqual(tables)

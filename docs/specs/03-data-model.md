@@ -438,6 +438,12 @@ core.submission_events (
 -- Sıra numaraları 1 ile Number.MAX_SAFE_INTEGER arasındadır.
 -- Uygulama rolü üç tabloyu okuyup ekleyebilir. Sayaç numarası, yanıt değerleri ve izinli yanıt üstverileri ayrı sütun yetkileriyle güncellenir.
 -- Yanıt kaldırma deleted_at ve updated_at alanlarını günceller, revizyonu artırır ve deleted olayını aynı işlemde yazar.
+core.submission_monthly_usage (
+  tenant_id text NOT NULL, period text NOT NULL,
+  accepted_count bigint NOT NULL, PRIMARY KEY (tenant_id, period)
+)
+-- UTC ayı YYYY-MM biçimindedir. Sayaç ilk geçişte geçerli ayın saklanan yanıtlarından alınır.
+-- Yeni kabul aynı işlemde sayılır. Çevrimdışı hazırlık sayacı hedef kuruluş kaydı etkinleşmeden önce kopyalar. ADR 1173.
 core.submission_correction_requests (
   id text PK, tenant_id text NOT NULL, submission_id text NOT NULL,
   note text NOT NULL, field_keys text[], -- null: yayımdaki düzenlenebilir alanlar

@@ -82,6 +82,8 @@ async function seedResponseCopy(source: DatabasePool, tenant: string, other: str
   [tenant, session])
   await source.query(`INSERT INTO core.form_submission_counters (form_id,tenant_id,last_number)
     VALUES ('move-form',$1,102)`, [tenant])
+  await source.query(`INSERT INTO core.submission_monthly_usage (tenant_id,period,accepted_count)
+    VALUES ($1,'2026-12',107)`, [tenant])
   await source.query(`INSERT INTO core.submissions
     (id,tenant_id,form_id,form_version_id,number,link_id,session_id,"values",encrypted_values,key_version,meta,created_at)
     SELECT 'sub_' || lpad(item::text,26,'0'), $1, 'move-form','move-version',item,'lnk_public_move-form',$2,
@@ -2994,7 +2996,7 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       const responses = await copyResponses()
       expect(responses.code, responses.stderr).toBe(0)
       const responseTables = { respondent_sessions: 1, respondent_drafts: 1, respondent_verifications: 1,
-        form_submission_counters: 1, submissions: 102, submission_events: 1, submission_insights: 1 }
+        form_submission_counters: 1, submissions: 102, submission_events: 1, submission_insights: 1, submission_monthly_usage: 1 }
       expect(JSON.parse(responses.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a', tables: responseTables })
       const retriedResponses = await copyResponses()
       expect(retriedResponses.code, retriedResponses.stderr).toBe(0)
@@ -3024,7 +3026,20 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
         expect(await pool.query(`SELECT relname, relkind FROM pg_catalog.pg_class WHERE oid IN
           ('core.submissions'::regclass, 'core.submission_events'::regclass) ORDER BY relname`))
           .toEqual([{ relname: 'submission_events', relkind: 'p' }, { relname: 'submissions', relkind: 'p' }])
+        expect(await pool.query(`SELECT tgrelid = 'core.submissions'::regclass AS active FROM pg_catalog.pg_trigger
+          WHERE NOT tgisinternal AND tgparentid = 0 AND tgname = 'submission_monthly_usage_insert'`))
+          .toEqual([{ active: true }])
       }
+      await expect(installer.transaction(async tx => {
+        await tx.query('SET LOCAL ROLE wrongform_app')
+        await tx.query("SELECT set_config('app.tenant_id', $1, true)", [winner])
+        await tx.query(`INSERT INTO core.submissions
+          (id,tenant_id,form_id,form_version_id,number,"values",meta,created_at)
+          VALUES ($1,$2,'move-form','move-version',103,'{}','{}','2026-12-08 19:45:00+00')`, [newId('sub'), winner])
+        expect(await tx.query("SELECT accepted_count::int AS count FROM core.submission_monthly_usage WHERE tenant_id = $1 AND period = '2026-12'", [winner]))
+          .toEqual([{ count: 108 }])
+        throw new Error('Abort partitioned test submission')
+      })).rejects.toThrow('Abort partitioned test submission')
       await dedicatedInstaller.transaction(async tx => {
         for (const table of [
           'submission_insights', 'submission_events', 'submissions', 'form_submission_counters',
