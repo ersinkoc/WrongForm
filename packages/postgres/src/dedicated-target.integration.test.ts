@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { createAdminDraftScriptPreview, createAdminSubmissionScriptEdit, createBuilderCatalogRoutes, loadAdminSpa } from '@wrongform/server'
 import { createFormLinkRoutes } from '@wrongform/server'
 import { createWorkflowCatalogueRoute, createWorkflowDefinitionRoutes, createWorkflowMemberRoute, createWorkflowSimulationRoute } from '@wrongform/server'
 import { createWorkflowTrackingRoute } from '@wrongform/server'
@@ -31,7 +32,8 @@ async function seedFormCopy(source: DatabasePool, tenant: string, other: string,
   await source.query(`INSERT INTO core.blocks (id,tenant_id,name,description,current_version)
     VALUES ('move-block',$1,'Block','Two revisions',2)`, [tenant])
   await source.query(`INSERT INTO core.block_versions (block_id,version,tenant_id,fragment) VALUES
-    ('move-block',1,$1,'{"number":1}'),('move-block',2,$1,'{"number":2}')`, [tenant])
+    ('move-block',1,$1,'{"rootIds":[],"nodes":{},"variables":[{"name":"revision","value":"1"}]}'),
+    ('move-block',2,$1,'{"rootIds":[],"nodes":{},"variables":[{"name":"revision","value":"2"}]}')`, [tenant])
   await source.query(`INSERT INTO core.forms
     (id, tenant_id, workspace_id, slug, title, status, draft_schema, draft_rev, current_version_id, theme_id, created_by)
     VALUES ('move-form',$1,'move-leaf','copy-fixture','Form','published','{"draft":true}',1,'move-version','move-theme','fixture-actor')`, [tenant])
@@ -444,6 +446,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
   try {
     await writeFile(join(runtimeDirectory, 'index.html'), '<html lang="en"><head><title>WrongForm</title><!-- wrongform:import-map --></head><body><div id="wf-root"></div></body></html>')
     const runtime = await loadRuntimeSpa(runtimeDirectory, { importMap: async () => ({ imports: {}, integrity: {} }) })
+    const adminSpa = await loadAdminSpa(runtimeDirectory, { importMap: async () => ({ imports: {}, integrity: {} }) })
     const deliveredLinks: URL[] = []
     let deliveryFails = false
     const delivery: NonNullable<Parameters<typeof createRespondentResumeRoutes>[0]['delivery']> = {
@@ -485,9 +488,15 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     } }
     const application = (contentReader: typeof reader, domainTenant?: string) => createHttpApp({
       version: '1.0.0', rateLimiter, readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+      adminSpa: { ...adminSpa, async canRunTenantScripts(request) {
+        return await createAdminDraftScriptPreview(kernel, contentReader).canRun(request) ||
+          await createAdminSubmissionScriptEdit(kernel, contentReader).canRun(request)
+      } },
       security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }),
         ...(domainTenant && { customDomains: async (request: Request) => ({ request, customDomain: { origin: fileOrigin, tenantId: domainTenant } }) }) },
       routes: [createWorkflowTrackingRoute(primary, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
+        ...createBuilderCatalogRoutes(kernel, undefined, contentReader), createAdminDraftScriptPreview(kernel, contentReader).route,
+        createAdminSubmissionScriptEdit(kernel, contentReader).route,
         ...createFormLinkRoutes(kernel, fileOrigin, undefined, contentReader),
         ...createWorkflowDefinitionRoutes(kernel, contentReader), createWorkflowCatalogueRoute(kernel, contentReader),
         createWorkflowMemberRoute(kernel, contentReader), createWorkflowSimulationRoute(submissionKernel, contentReader),
@@ -785,6 +794,45 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(await protectedDetail.json()).toMatchObject({ values: { request: 'Allowed synthetic response' }, sensitiveValuesHidden: false })
     expect(await reads(source)).toEqual([{ action: 'submission.sensitive_read' }])
     expect(await reads(target)).toEqual([])
+
+    const builderForm = '/api/v1/forms/' + submissionForm
+    const previewFunctions = builderForm + '/draft/preview-functions?rev=0'
+    const preview = await get(previewFunctions)
+    expect(preview.status).toBe(200)
+    expect(await preview.json()).toMatchObject({ rev: 0, scripts: [], validatorScripts: [{ name: 'eligibility', source: newerSource }] })
+    expect((await get(builderForm + '/draft/preview-functions?rev=1')).status).toBe(409)
+    expect((await get(previewFunctions, sharedCookie)).status).toBe(404)
+    expect((await get(previewFunctions, cookie, application(missingTarget))).status).toBe(503)
+    expect((await app.fetch(new Request(fileOrigin + previewFunctions, { headers: { cookie, 'Sec-Fetch-Site': 'cross-site' } }))).status).toBe(403)
+    const previewDocument = '/admin/forms/' + submissionForm + '/builder/preview'
+    const readDocument = (path: string, server = app) => server.fetch(new Request(fileOrigin + path, { headers: { cookie, Accept: 'text/html' } }))
+    const previewHtml = await readDocument(previewDocument)
+    expect(previewHtml.headers.get('content-security-policy')).toContain("'wasm-unsafe-eval'")
+    expect(await previewHtml.text()).not.toContain(newerSource)
+    expect((await readDocument(previewDocument, application(missingTarget))).headers.get('content-security-policy')).not.toContain('wasm-unsafe-eval')
+    const registry = await get('/api/v1/registry?workspaceId=' + workspace)
+    const catalogue: unknown = await registry.json()
+    expect(catalogue).toMatchObject({ validators: expect.arrayContaining([expect.objectContaining({ id: 'tenant/eligibility', source: 'tenant' })]),
+      blocks: expect.arrayContaining([expect.objectContaining({ id: 'move-block', source: 'tenant', version: 2 })]) })
+    expect(JSON.stringify(catalogue)).not.toContain(newerSource)
+    const builderCsrf = cookie.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+    const checkedDraft = await app.fetch(new Request(fileOrigin + builderForm + '/check', { method: 'POST', headers: { cookie, 'x-wf-csrf': builderCsrf } }))
+    expect(checkedDraft.status).toBe(200)
+    expect(await checkedDraft.json()).toMatchObject({ rev: 0, issues: expect.any(Array) })
+    const editFunctions = builderForm + '/submissions/' + receipt.submissionId + '/edit-functions?version=' + submissionVersion
+    expect((await get(editFunctions)).status).toBe(403)
+    await source.query("UPDATE core.roles SET permissions = array_append(permissions, 'submissions:edit') WHERE tenant_id = $1 AND id = $2", [tenant, role])
+    const edit = await get(editFunctions)
+    expect(edit.status).toBe(200)
+    expect(await edit.json()).toMatchObject({ versionId: submissionVersion, scripts: [], validatorScripts: [{ name: 'eligibility', source: validatorSource }] })
+    const editDocument = '/admin/forms/' + submissionForm + '/submissions/' + receipt.submissionId + '/edit'
+    const editHtml = await readDocument(editDocument)
+    expect(editHtml.headers.get('content-security-policy')).toContain("'wasm-unsafe-eval'")
+    expect(await editHtml.text()).not.toContain(validatorSource)
+    await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+    expect((await get(previewFunctions)).status).toBe(404)
+    expect((await get(editFunctions)).status).toBe(404)
+    await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
 
     const [optionVersion, dataset, choice, providerField] = [newId('fv'), newId('ds'), newId('nd'), newId('nd')]
     const optionsSchema = {

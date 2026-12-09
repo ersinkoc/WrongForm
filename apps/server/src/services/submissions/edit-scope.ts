@@ -6,7 +6,7 @@ import type { Actor, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { accessLinkKindSchema } from '../../api/schemas/access-links.js'
 import { rawRespondentValuesSchema, respondentLinkContextSchema } from '../../api/schemas/respondent.js'
 import type { RespondentVerified } from '../../api/schemas/respondent.js'
-import { requireFormPermission } from '../forms/form-access.js'
+import { requireFormPermission, requireFormWorkspace } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { lockedRuntimeBundles } from '../respondent/bootstrap.js'
 import { verifiedFieldValues } from '../respondent/verification-fields.js'
@@ -138,7 +138,7 @@ const editScriptScope = storedPublication.pick({ versionId: true, schema: true, 
   workspaceId: v.string(), protectedStorage: v.boolean(),
 })
 
-export async function readSubmissionEditScriptScope(tx: SqlExecutor, scope: FormScope, formId: string, id: string) {
+export async function readSubmissionEditScriptScope(tx: SqlExecutor, scope: FormScope, formId: string, id: string, authority = tx) {
   const [record] = await tx.query(`
     SELECT f.workspace_id AS "workspaceId", fv.id AS "versionId", fv.schema, fv.script_lock AS "scriptLock",
       (s.encrypted_values IS NOT NULL OR s.key_version IS NOT NULL) AS "protectedStorage"
@@ -150,7 +150,8 @@ export async function readSubmissionEditScriptScope(tx: SqlExecutor, scope: Form
   if (!record) throw new WfError('submissions.not_found', 'The response was not found')
   const { workspaceId, versionId, schema, scriptLock, protectedStorage } = editScriptScope.parse(record)
   requireFormPermission(scope, 'submissions:read', workspaceId)
-  requireFormPermission(scope, 'submissions:edit', workspaceId)
+  if (tx === authority) requireFormPermission(scope, 'submissions:edit', workspaceId)
+  else await requireFormWorkspace(authority, scope, 'submissions:edit', workspaceId)
   requireSensitiveEditPermission(scope, workspaceId, publishedSchema(schema), protectedStorage)
   return { versionId, scriptLock }
 }

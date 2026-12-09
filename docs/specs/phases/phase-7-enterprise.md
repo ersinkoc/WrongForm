@@ -2066,6 +2066,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Tekil ve toplu bağlantılar atanmış hedefte oluşur ve açılır. Birincilde yalnız yönlendirme özeti kalır. İstek tekrarı ham adresi açıklamadan eksik yönlendirme kaydını onarır. İptal ve değişiklikler hedefte kalır. Kuruluş dışı erişim, duraklatılmış ve iptal edilmiş bağlantılar mevcut kurallarla reddedilir.
 - İki veritabanlı HTTP provasında tekil bağlantı, oturum açılışı, toplu bağlantılar, tekrar onarımı, duraklatma, iptal ve kuruluş yalıtımı doğrulandı. Yedi ortak PostgreSQL ve şema sınaması ile `pnpm verify --maxWorkers=2` kapsamında 2.899 test geçti.
 
+### P7-T13as — Form denetimi ve yetkili önizlemeyi atanmış betiklere bağla
+- [x] Durum
+- Bağımlılık: P7-T10pa, P7-T13o, P7-T13aj, P7-T13am
+- Referans: §2.3, `07 §4.1`, ADR 0914 ve ADR 1016
+- Dosyalar: düzenleyici kataloğu, taslak denetimi, yönetim önizleme ve yanıt betik uçları, PostgreSQL HTTP sınaması
+- Kabul kriterleri: Katalog atanmış blok ve doğrulayıcıları kaynaksız listeler. Taslak denetimi atanmış taslak ve bileşenlerini bulur. Yetkili önizleme güncel taslak sürümünü, yetkili yanıt düzenleyicisi özgün yayın kilidini kullanır. Eski revizyon, başka kuruluş, arşivli çalışma alanı ve köken dışı istek reddedilir. Hedef erişilemezken betik çalışma izni verilmez.
+- İki veritabanlı HTTP provasında taslakta etkin doğrulayıcı, yanıt düzenleyicisinde özgün sürüm ve katalogda güncel blok görüldü. İlk HTML kaynak taşımadı. Eski revizyon, farklı kuruluş, köken dışı istek ve erişilemeyen hedef doğrulandı. Üç ortak PostgreSQL sınaması ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

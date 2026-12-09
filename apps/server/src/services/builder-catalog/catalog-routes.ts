@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { blockFragmentSchema, can, localeSchema, textSchema, WfError } from '@wrongform/kernel'
-import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { SqlExecutor, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { builderCatalogSchema, checkResultSchema, jsonObjectSchema } from '../../api/schemas/builder-catalog.js'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { workspaceIdSchema } from '../../api/schemas/tenant-workspaces.js'
@@ -8,7 +8,7 @@ import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { inspectDatasetBindings } from '../datasets/option-bindings.js'
 import { loadDraft } from '../drafts/draft-history.js'
-import { requireFormWorkspace, withFormScope } from '../forms/form-access.js'
+import { requireFormWorkspace, withFormReadScope } from '../forms/form-access.js'
 import { responseRetentionIssues } from '../gdpr/retention-policy.js'
 import { enabledFields, enabledFunctions, enabledValidators } from './contributions.js'
 import { inspectFormMedia } from '../files/published-form-media.js'
@@ -80,18 +80,19 @@ async function catalog(tx: SqlExecutor, registries: CatalogKernel['registries'],
   return { fields: sortById(fields), validators: sortById(validators), functions: sortById(functions), blocks: sortById(blocks) }
 }
 
-export function createBuilderCatalogRoutes(kernel: CatalogKernel, maximumNewRuleDays?: number): readonly HttpRoute[] {
-  const withScope = withFormScope(kernel)
+export function createBuilderCatalogRoutes(kernel: CatalogKernel, maximumNewRuleDays?: number,
+  content?: Pick<TenantContentReader, 'read'>): readonly HttpRoute[] {
+  const withScope = withFormReadScope(kernel, content)
   return [{
     path: '/api/v1/registry', method: 'get', operationId: 'getBuilderCatalog', summary: 'List the active builder contributions',
     authentication: 'required', parameters: [{ in: 'query', name: 'workspaceId', required: false, schema: workspaceIdSchema }],
     responses: { 200: { description: 'Builder catalog', schema: builderCatalogSchema } },
     async handler({ request }) {
       const workspaceId = new URL(request.url).searchParams.get('workspaceId')
-      const result = await withScope(async (tx, scope) => {
-        if (workspaceId !== null) await requireFormWorkspace(tx, scope, 'forms:read', workspaceId)
+      const result = await withScope(async (tx, scope, authority) => {
+        if (workspaceId !== null) await requireFormWorkspace(authority, scope, 'forms:read', workspaceId)
         else if (!can(scope.permissions, 'forms:read')) throw new WfError('auth.forbidden', 'Permission to read tenant forms is required')
-        const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
+        const enabled = await kernel.enabledTenantPlugins(scope.tenantId, authority)
         const result = await catalog(tx, kernel.registries, enabled, scope.tenantId, scope.locale)
         const lintPlugins = kernel.builderLintPlugins(enabled)
         return { ...result, ...(lintPlugins.length && { lintPlugins }) }
@@ -103,9 +104,10 @@ export function createBuilderCatalogRoutes(kernel: CatalogKernel, maximumNewRule
     authentication: 'required', parameters: [{ in: 'path', name: 'id', required: true, schema: formIdSchema }],
     responses: { 200: { description: 'Draft checks', schema: checkResultSchema } },
     async handler({ params }) {
-      const result = await withScope(async (tx, scope) => {
+      const result = await withScope(async (tx, scope, authority) => {
         const { schema, rev, workspaceId } = await loadDraft(tx, scope, formIdSchema.parse(params.id))
-        const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
+        if (tx !== authority) await requireFormWorkspace(authority, scope, 'forms:read', workspaceId)
+        const enabled = await kernel.enabledTenantPlugins(scope.tenantId, authority)
         const media = await inspectFormMedia(tx, scope.tenantId, workspaceId, schema)
         const datasets = await inspectDatasetBindings(tx, scope.tenantId, schema)
         const functions = await activeDraftFunctions(tx, scope.tenantId)

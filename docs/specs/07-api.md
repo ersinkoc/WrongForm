@@ -281,6 +281,8 @@ Yönetim taslak denetimi `POST /api/v1/forms/{id}/check` aynı kuruluşun etkin 
 
 `GET /api/v1/forms/{id}/draft/preview-functions?rev=…` seçili kuruluşta form düzenleme yetkili kullanıcı oturumu ister. Kaydedilen revizyonun yalnız kullanılan etkin fonksiyonlarını `{ rev, scripts: [{ name, source }] }` biçiminde, önbelleksiz döndürür. Değişen revizyon `409` döner. Dar WebAssembly izni yalnız uygun `/admin/forms/{id}/builder/preview` belgesine atanır. Bkz. [ADR 0914](../adr/0914-organization-script-editor-preview-policy.md).
 
+Yönetim denetimi ve önizleme atanmış taslak, blok, veri kümesi, medya ve etkin betikleri kullanır. Yanıt düzenleyicisi atanmış özgün yayındaki betik sürümünü açar. Kuruluş, çalışma alanı, izin ve etkin eklentiler birincilde denetlenir. Bkz. [ADR 1016](../adr/1016-route-builder-checks-and-preview.md).
+
 ### 4.2 Tenant yönetimi (Faz 1)
 
 | Metot ve yol | İzin |

@@ -1,13 +1,13 @@
 import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
-import type { WrongformKernel } from '@wrongform/kernel'
+import type { TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { runtimeScriptSourceSchema } from '../../api/schemas/tenant-scripts.js'
 import { submissionEditDocument } from '../../http/admin-spa.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
-import { withFormScope } from '../forms/form-access.js'
+import { withFormReadScope } from '../forms/form-access.js'
 import { readSubmissionEditScriptScope } from '../submissions/edit-scope.js'
 import { readPublishedTenantScripts } from './published-functions.js'
 
@@ -17,13 +17,13 @@ const response = v.strictObject({
   scripts: v.array(runtimeScriptSourceSchema), validatorScripts: v.array(runtimeScriptSourceSchema).exactOptional(),
 })
 
-export function createAdminSubmissionScriptEdit(kernel: Pick<WrongformKernel, 'events' | 'requests'>) {
-  const withScope = withFormScope(kernel)
+export function createAdminSubmissionScriptEdit(kernel: Pick<WrongformKernel, 'events' | 'requests'>, content?: Pick<TenantContentReader, 'read'>) {
+  const withScope = withFormReadScope(kernel, content)
 
   function resolve(formId: string, id: string, expectedVersion?: string) {
     if (kernel.requests.require().actor?.kind !== 'user') throw new WfError('auth.forbidden', 'A user session is required for response editing')
-    return withScope(async (tx, scope) => {
-      const { scriptLock, versionId } = await readSubmissionEditScriptScope(tx, scope, formId, id)
+    return withScope(async (tx, scope, authority) => {
+      const { scriptLock, versionId } = await readSubmissionEditScriptScope(tx, scope, formId, id, authority)
       if (expectedVersion === undefined) return { versionId, enabled: Boolean(scriptLock && Object.keys(scriptLock).length), sources: { functions: [], validators: [] } }
       if (versionId !== expectedVersion) throw new WfError('conflict.stale', 'The response publication has changed')
       return { versionId, enabled: false, sources: await readPublishedTenantScripts(tx, scope.tenantId, scriptLock) }
@@ -59,7 +59,8 @@ export function createAdminSubmissionScriptEdit(kernel: Pick<WrongformKernel, 'e
       if (!form.success || !submission.success) return false
       try { return (await resolve(form.data, submission.data)).enabled }
       catch (error) {
-        if (error instanceof WfError && ['submissions.not_found', 'tenant.not_found', 'auth.forbidden', 'tenant.suspended'].includes(error.code)) return false
+        if (error instanceof WfError && ['submissions.not_found', 'workspace.not_found', 'tenant.not_found', 'auth.forbidden',
+          'tenant.suspended', 'db.tenant_target_unavailable'].includes(error.code)) return false
         throw error
       }
     },

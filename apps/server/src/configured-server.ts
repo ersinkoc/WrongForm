@@ -505,8 +505,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const shared = await loadBrowserAssets(httpOptions.browserDirectory)
       const assets = createPluginAssets({ kernel, development: options.development ?? false, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
       const responseRetentionMaxDays = config.maintenance?.responseRetentionMaxDays
-      const previewScripts = createAdminDraftScriptPreview(kernel)
-      const editScripts = createAdminSubmissionScriptEdit(kernel)
+      const previewScripts = createAdminDraftScriptPreview(kernel, options.tenantContent)
+      const editScripts = createAdminSubmissionScriptEdit(kernel, options.tenantContent)
       const adminSpa: AdminSpa = {
         ...await loadAdminSpa(httpOptions.adminDirectory, assets),
         async canRunTenantScripts(request) { return await previewScripts.canRun(request) || await editScripts.canRun(request) },
@@ -638,7 +638,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createSavedViewRoutes(kernel), ...createFormLinkRoutes(kernel, config.publicUrl,
             platformNotify && { notify: platformNotify, ready: platformNotificationsAvailable }, options.tenantContent),
           ...createBuilderAiRoutes(kernel, tenantAi), createAskAggregateRoute(kernel, tenantAi, database), ...createFormCommentRoutes(kernel), ...createDraftRoutes(kernel, options.tenantContent),
-          ...createBuilderCatalogRoutes(kernel, responseRetentionMaxDays), ...createFormPublicationRoutes(kernel, responseRetentionMaxDays, options.tenantContent), ...createBlockRoutes(kernel), ...createTemplateRoutes(kernel)],
+          ...createBuilderCatalogRoutes(kernel, responseRetentionMaxDays, options.tenantContent),
+          ...createFormPublicationRoutes(kernel, responseRetentionMaxDays, options.tenantContent), ...createBlockRoutes(kernel), ...createTemplateRoutes(kernel)],
       })
       const authenticate = createSessionAuthenticator({ sessions, resolvePermissions, tenantSso })
       const fallbackPublicUrl = new URL(config.publicUrl)
