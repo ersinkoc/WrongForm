@@ -2194,6 +2194,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Alındı ve ekip e-posta durumları atanmış hedefin olay ve teslim kayıtlarından gelir. Birincilin eski teslimi sonucu değiştirmez. Güncel `submissions:read` ve etkin çalışma alanı birincilde denetlenir. Adres ve gövde yanıta eklenmez.
 - İki ayrı PostgreSQL veritabanında üç sınama, ortak kullanımda iki sınama ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13bi — Üyenin görev kutusunu atanmış veritabanından oku
+- [x] Durum
+- Bağımlılık: P6-T04b, P7-T13aj, P7-T13at
+- Referans: §2.7, `07 §4.9`, ADR 0747 ve ADR 1033
+- Dosyalar: iş akışı görev listesi, yapılandırılmış sunucu ve PostgreSQL sınaması
+- Kabul kriterleri: Atanmış hedefin açık ve tamamlanan görevleri geçerli çalışma alanı, üye, rol ve yanıt izniyle listelenir. Birincilde rol değiştiğinde eski gruba ait açık görev görünmez. Arşivli çalışma alanı ve başka kuruluş görünmez. Yanıt ve form filtreleri korunur.
+- İki ayrı PostgreSQL veritabanında üç sınama, ortak kullanımda bir sınama ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

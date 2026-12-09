@@ -1,11 +1,11 @@
 import { v } from '@oxog/vld'
 import { can, dataKeySchema, WfError, workflowActionSummaryKeysSchema } from '@wrongform/kernel'
-import type { WorkflowTaskRecord, WrongformKernel } from '@wrongform/kernel'
+import type { TenantContentReader, WorkflowTaskRecord, WrongformKernel } from '@wrongform/kernel'
 import { workflowTaskFilterFields, workflowTaskFiltersSchema, workflowTaskIdSchema, workflowTaskListSchema } from '@wrongform/workflow-engine'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
-import { allowedFormWorkspaces, withFormScope } from '../forms/form-access.js'
+import { allowedFormWorkspaces, withFormReadScope } from '../forms/form-access.js'
 import { resolveWorkflowAssignees } from './assignees.js'
 import type { Assign } from './effects.js'
 import { workflowSlaAt, workflowTaskDueAt } from './sla.js'
@@ -49,6 +49,8 @@ const listRow = v.strictObject({
   decision: v.string().nullable(), completedAt: v.date().nullable(), kind: v.string(),
 })
 
+const eligibility = v.strictObject({ roleId: v.string(), workspaces: v.array(v.string()).nullable() })
+
 const eligibleTasks = `
   SELECT task.id, task.run_id AS "runId", r.submission_id AS "submissionId", f.id AS "formId", f.title AS "formTitle",
     w.id AS "workspaceId", response.number::text AS "responseNumber", definition.name, task.spec, task.decision, task.kind,
@@ -61,8 +63,6 @@ const eligibleTasks = `
     AND response.deleted_at IS NULL AND response.anonymized_at IS NULL
   JOIN core.forms f ON f.tenant_id = response.tenant_id AND f.id = response.form_id AND f.deleted_at IS NULL AND f.status <> 'archived'
   JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
-  JOIN core.tenant_member_directory member ON member.tenant_id = r.tenant_id AND member.user_id = $2
-    AND member.status = 'active' AND member.user_active
   WHERE task.tenant_id = $1 AND ($3::text[] IS NULL OR w.id = ANY($3)) AND ($4::text IS NULL OR response.id = $4)
     AND (($5 = 'open' AND task.status = 'open' AND r.status IN ('running','waiting')
       AND (task.due_at IS NULL OR task.due_at > now())
@@ -72,15 +72,16 @@ const eligibleTasks = `
       )
       AND NOT EXISTS (
         SELECT 1 FROM core.workflow_tasks decided WHERE decided.tenant_id = task.tenant_id AND decided.run_id = task.run_id
-          AND decided.token_id = task.token_id AND decided.status = 'completed' AND decided.completed_by = member.user_id
+          AND decided.token_id = task.token_id AND decided.status = 'completed' AND decided.completed_by = $2
       )
-      AND ((task.assignee_type = 'user' AND task.assignee_id = member.user_id)
-        OR (task.assignee_type = 'role' AND task.assignee_id = member.role_id)))
-    OR ($5 = 'completed' AND task.status = 'completed' AND task.completed_by = member.user_id))
+      AND ((task.assignee_type = 'user' AND task.assignee_id = $2)
+        OR (task.assignee_type = 'role' AND task.assignee_id = $6)))
+    OR ($5 = 'completed' AND task.status = 'completed' AND task.completed_by = $2))
 `
 
-export function createWorkflowTaskListRoute(kernel: Pick<WrongformKernel, 'requests' | 'events'>): HttpRoute {
-  const withScope = withFormScope(kernel)
+export function createWorkflowTaskListRoute(kernel: Pick<WrongformKernel, 'requests' | 'events'>,
+  content?: Pick<TenantContentReader, 'read'>): HttpRoute {
+  const read = withFormReadScope(kernel, content)
   return {
     path: '/api/v1/tasks', method: 'get', operationId: 'listMyWorkflowTasks', summary: 'List the current member’s workflow tasks',
     authentication: 'required',
@@ -100,14 +101,24 @@ export function createWorkflowTaskListRoute(kernel: Pick<WrongformKernel, 'reque
       ))
       if (!parsed.success) throw new WfError('validation.workflow_task_filters', 'The task filters are invalid')
       const { status = 'open', formId, deadline } = parsed.data
-      const result = await withScope(async (tx, scope) => {
+      const result = await read(async (tx, scope, authority) => {
         if (scope.actor.kind !== 'user') return { items: [] }
-        const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
-        const bindings = [scope.tenantId, scope.actor.id, workspaces, id, status]
+        const allowed = allowedFormWorkspaces(scope, 'submissions:read')
+        const [member] = await authority.query(`
+          SELECT member.role_id AS "roleId", CASE WHEN $4::boolean THEN ARRAY(
+            SELECT id FROM core.workspaces WHERE tenant_id = $1 AND archived_at IS NULL
+              AND ($3::text[] IS NULL OR id = ANY($3))
+          ) ELSE $3::text[] END AS workspaces
+          FROM core.tenant_member_directory member
+          WHERE member.tenant_id = $1 AND member.user_id = $2 AND member.status = 'active' AND member.user_active
+        `, [scope.tenantId, scope.actor.id, allowed, authority !== tx])
+        if (!member) return { items: [], ...(id === null && { forms: [] }) }
+        const { roleId, workspaces } = eligibility.parse(member)
+        const bindings = [scope.tenantId, scope.actor.id, workspaces, id, status, roleId]
         const rows = await tx.query(`SELECT * FROM (${eligibleTasks}) eligible
-          WHERE ($6::text IS NULL OR "formId" = $6)
-            AND ($7::text IS NULL OR ($7 = 'none' AND "dueAt" IS NULL)
-              OR ($7 = 'soon' AND "dueAt" > now() AND "dueAt" <= now() + interval '24 hours'))
+          WHERE ($7::text IS NULL OR "formId" = $7)
+            AND ($8::text IS NULL OR ($8 = 'none' AND "dueAt" IS NULL)
+              OR ($8 = 'soon' AND "dueAt" > now() AND "dueAt" <= now() + interval '24 hours'))
           ORDER BY COALESCE("completedAt", "createdAt") DESC, id DESC LIMIT 50`, [...bindings, formId ?? null, deadline ?? null])
         const forms = id === null ? await tx.query(`
           SELECT DISTINCT "formId" AS id, "formTitle" AS title FROM (${eligibleTasks}) eligible

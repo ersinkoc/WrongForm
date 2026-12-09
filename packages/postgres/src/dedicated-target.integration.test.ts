@@ -10,7 +10,7 @@ import { createTenantScriptRoutes } from '@wrongform/server'
 import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute } from '@wrongform/server'
 import { createAdminDraftScriptPreview, createAdminSubmissionScriptEdit, createBuilderCatalogRoutes, loadAdminSpa } from '@wrongform/server'
 import { createFormLinkRoutes } from '@wrongform/server'
-import { createWorkflowCatalogueRoute, createWorkflowDefinitionRoutes, createWorkflowMemberRoute, createWorkflowSimulationRoute } from '@wrongform/server'
+import { createWorkflowCatalogueRoute, createWorkflowDefinitionRoutes, createWorkflowMemberRoute, createWorkflowSimulationRoute, createWorkflowTaskListRoute } from '@wrongform/server'
 import { createResponseWorkflowRoutes, createSubmissionNotificationsRoute, createWorkflowTrackingRoute } from '@wrongform/server'
 import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -505,7 +505,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       } },
       security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }),
         ...(domainTenant && { customDomains: async (request: Request) => ({ request, customDomain: { origin: fileOrigin, tenantId: domainTenant } }) }) },
-      routes: [createWorkflowTrackingRoute(primary, contentReader), createSubmissionNotificationsRoute(kernel, contentReader), ...createResponseWorkflowRoutes(kernel, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
+      routes: [createWorkflowTrackingRoute(primary, contentReader), createWorkflowTaskListRoute(kernel, contentReader), createSubmissionNotificationsRoute(kernel, contentReader), ...createResponseWorkflowRoutes(kernel, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
         ...createTenantWorkspaceRoutes({ kernel, content: contentReader }),
         ...createBlockRoutes(kernel, contentReader),
         ...createFormCommentRoutes(kernel, contentReader),
@@ -1103,6 +1103,46 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect((await get(deliveryPath, cookie, application(missingTarget))).status).toBe(503)
     await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
     expect((await get(deliveryPath)).status).toBe(404)
+    await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+
+    const taskWorkflow = newId('wfl')
+    const taskRun = newId('wfr')
+    const openTask = newId('wft')
+    const completedTask = newId('wft')
+    const spec = { title: { en: 'Review equipment' }, allowedDecisions: ['approved', 'rejected'], allowBulk: true }
+    const taskDefinition = { version: 1, start: 'st_review', trigger: { kind: 'manual' },
+      steps: { st_review: { id: 'st_review', name: spec.title, type: 'workflow-core-steps/approval',
+        config: { assignees: [{ kind: 'role', id: role }] }, transitions: [{ on: 'approved', to: '$end' }] } },
+      settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } } }
+    await target.query("INSERT INTO core.workflows (id,tenant_id,form_id,name,draft) VALUES ($1,$2,$3,'Equipment review',$4::jsonb)",
+      [taskWorkflow, tenant, submissionForm, taskDefinition])
+    await target.query("INSERT INTO core.workflow_versions (tenant_id,workflow_id,version,definition,published_by) VALUES ($1,$2,1,$3::jsonb,$4)",
+      [tenant, taskWorkflow, taskDefinition, actor])
+    await target.query(`INSERT INTO core.workflow_runs (id,tenant_id,workflow_id,workflow_version,submission_id,trigger_key,status,state)
+      VALUES ($1,$2,$3,1,$4,'assigned-task-inbox','waiting','{}')`, [taskRun, tenant, taskWorkflow, receipt.submissionId])
+    await target.query(`INSERT INTO core.workflow_tasks (id,tenant_id,run_id,token_id,step_id,kind,assignee_type,assignee_id,status,spec,decision,completed_by,completed_at)
+      VALUES ($1,$3,$4,'tok_2','st_review','approval','role',$5,'open',$6::jsonb,NULL,NULL,NULL),
+             ($2,$3,$4,'tok_1','st_review','approval','role',$5,'completed',$6::jsonb,'approved',$7,now())`,
+    [openTask, completedTask, tenant, taskRun, role, spec, actor])
+    const taskList = '/api/v1/tasks?status=open'
+    const filters = '&submissionId=' + receipt.submissionId + '&formId=' + submissionForm
+    const openedTasks = await get(taskList)
+    expect(openedTasks.status).toBe(200)
+    expect(await openedTasks.json()).toMatchObject({ items: [{ id: openTask, formId: submissionForm, submissionId: receipt.submissionId,
+      name: 'Equipment review', responseNumber: 1, canApproveInBatch: true }], forms: [{ id: submissionForm }] })
+    expect(await (await get(taskList + filters)).json()).toMatchObject({ items: [{ id: openTask }] })
+    expect(await (await get('/api/v1/tasks?status=completed' + filters)).json()).toMatchObject({ items: [{ id: completedTask,
+      completion: { decision: 'approved' } }] })
+    expect(await (await get(taskList, sharedCookie)).json()).toMatchObject({ items: [] })
+    expect((await get(taskList, cookie, application(missingTarget))).status).toBe(503)
+    const replacementRole = newId('rol')
+    await source.query(`INSERT INTO core.roles (id,tenant_id,key,name,permissions)
+      VALUES ($1,$2,'fixture-reader','Fixture reader',ARRAY['submissions:read'])`, [replacementRole, tenant])
+    await source.query('UPDATE core.memberships SET role_id = $3 WHERE tenant_id = $1 AND user_id = $2', [tenant, actor, replacementRole])
+    expect(await (await get(taskList)).json()).toEqual({ items: [], forms: [] })
+    await source.query('UPDATE core.memberships SET role_id = $3 WHERE tenant_id = $1 AND user_id = $2', [tenant, actor, role])
+    await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+    expect(await (await get(taskList)).json()).toEqual({ items: [], forms: [] })
     await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
 
     const [optionVersion, dataset, choice, providerField] = [newId('fv'), newId('ds'), newId('nd'), newId('nd')]
