@@ -15,7 +15,7 @@ import { verifyPackagedHttpPolicy } from './http-policy.e2e.ts'
 
 type Applicants = Awaited<ReturnType<typeof fillCompanyApplication>>
 type Installation = Parameters<Parameters<typeof withCompanyInstallation>[0]>[0]
-type OrganizationRecords = { client: WrongformClient; formId: string; responseId: string }
+type OrganizationRecords = { client: WrongformClient; formId: string; responseId: string; attachmentId: string }
 const delivery = v.object({ body: v.string(), timestamp: v.string(), signature: v.string(), webhook: v.string() })
 const event = v.object({ type: v.string(), subject: v.object({ type: v.string(), id: v.string() }) })
 
@@ -71,6 +71,9 @@ async function confirmInbox(fixture: Installation, formId: string, { desktop, mo
     for (const detail of [desktopDetail, mobileDetail]) {
       expect(detail.values.cv).toMatchObject([{ name: 'ornek-cv.pdf', mime: 'application/pdf' }])
     }
+    const attachment = desktopDetail.files.find(file => file.name === 'ornek-cv.pdf')
+    if (!attachment) throw new Error('Expected the uploaded PDF attachment')
+    return attachment
   } finally { await browser.close() }
 }
 
@@ -123,6 +126,7 @@ async function confirmOrganizationScope(selected: OrganizationRecords, other: Or
     expect(client.submission(responseId)).resolves.toMatchObject({ id: responseId }),
     expect(client.form(other.formId)).rejects.toMatchObject({ status: 404 }),
     expect(client.submission(other.responseId)).rejects.toMatchObject({ status: 404 }),
+    expect(client.submissionAttachmentLink(other.attachmentId)).rejects.toMatchObject({ status: 404 }),
   ])
 }
 
@@ -145,9 +149,9 @@ await withCompanyInstallation(async fixture => {
   for (let run = 1; run <= runs; run++) {
     const applicants = await fillCompanyApplication(publicForm, fixture.mailpit)
     const responses = [applicants.desktop, applicants.mobile]
-    await Promise.all([
-      confirmWebhook(fixture, webhook.id, secret, responses.map(response => response.submissionId)),
+    const [attachment] = await Promise.all([
       confirmInbox(fixture, form.id, applicants),
+      confirmWebhook(fixture, webhook.id, secret, responses.map(response => response.submissionId)),
       confirmWorkbook(fixture.client, form.id, applicants),
       ...responses.map(async response => {
         const receipt = await receiveMessage(fixture.mailpit, response.email, companyApplicationTitle + ' · Yanıtınız alındı')
@@ -156,7 +160,11 @@ await withCompanyInstallation(async fixture => {
     ])
     fixture.verifyStoredResponses(form.id, responses.map(response => response.submissionId))
     if (bothPlacements) {
-      const records = { client: fixture.client, formId: form.id, responseId: applicants.desktop.submissionId }
+      const pdf = await fixture.client.submissionAttachment(attachment.fileId)
+      expect(pdf.type).toBe('application/pdf')
+      expect(pdf.size).toBe(attachment.size)
+      expect(await pdf.slice(0, 8).text()).toBe('%PDF-1.4')
+      const records = { client: fixture.client, formId: form.id, responseId: applicants.desktop.submissionId, attachmentId: attachment.fileId }
       if (fixture.placement === 'shared') sharedRecords = records
       else {
         if (!sharedRecords) throw new Error('Expected the shared organization fixture')

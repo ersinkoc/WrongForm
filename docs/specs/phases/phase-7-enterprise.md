@@ -2897,6 +2897,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: İki kuruluşta da üye olan hesap, ilgili oturumla kuruluşa ait formu ve yanıtı okuyabilir. Aynı uç noktalar diğer seçili kuruluştan her iki yönde de 404 döndürür.
 - Paketlenmiş kurulumda dört yetkili okuma başarılı oldu ve karşı kuruluşun dört okuması 404 döndü.
 
+### P7-T16e — Paketlenmiş yanıt eklerini seçili kuruluşta doğrula
+- [x] Durum
+- Bağımlılık: P7-T16c
+- Referans: §2.7, §2.9, 07 §4.6 ve ADR 1110
+- Dosyalar: paketlenmiş şirket başvuru provası ve ASVS kanıtı
+- Kabul kriterleri: Her yerleşimde yetkili oturum özel PDF'yi indirir. Dosya türü, boyutu ve imzası yüklenen örnekle uyumludur. İki kuruluşta da üye olan hesabın diğer kuruluşa ait ek için bağlantı isteği 404 döner.
+- İki yetkili PDF indirmesi başarılı oldu. Karşı kuruluşun iki dosya bağlantısı isteği 404 döndü.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
