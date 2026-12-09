@@ -1,6 +1,7 @@
 import { S3Client } from '@aws-sdk/client-s3'
 import { v } from '@oxog/vld'
 import { defineServer } from '@wrongform/plugin-sdk'
+import type { ServerContext } from '@wrongform/plugin-sdk'
 import { createS3Driver } from './driver.js'
 
 const endpoint = v.string().url().refine(value => {
@@ -16,11 +17,12 @@ const configSchema = v.strictObject({
   forcePathStyle: v.boolean().default(false),
 })
 
-export default defineServer(ctx => {
+export default defineServer((ctx: Pick<ServerContext, 'storage'>) => {
   ctx.storage.register({ name: 's3', configSchema, create(config) {
     const { bucket, region, endpoint, forcePathStyle } = config
     const client = new S3Client({
       region,
+      followRegionRedirects: false,
       forcePathStyle,
       ...(endpoint !== undefined && { endpoint }),
       requestHandler: { connectionTimeout: 5_000, requestTimeout: 60_000, throwOnRequestTimeout: true },

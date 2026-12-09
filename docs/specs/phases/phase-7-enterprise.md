@@ -148,6 +148,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Ortak HTTP yanıt politikası CORS izin başlıklarını uygulama sınırında kaldırır. Yayımlanmış formlar izinli sitelerde iframe olarak açılabilir. [ADR 1159](../../adr/1159-own-browser-cors-policy.md)
 - Ortak dış HTTP taşıması yönlendirmeyi varsayılan olarak reddeder. İsteyen çağıran her adımda ağ onayları uygulanan `follow` kipini seçer. [ADR 1160](../../adr/1160-require-explicit-outbound-redirects.md)
 - Azure Blob sürücüsü, bağlantı dizesindeki uç noktadan gelen yönlendirmeleri takip etmez. Geçici hatalar için SDK'nın yeniden deneme ayarı uygulanır. [ADR 1161](../../adr/1161-disable-azure-blob-redirects.md)
+- S3 sürücüsü yapılandırılmış bölgeyi kullanır ve yanıtın önerdiği başka bir bölgeye isteği yeniden göndermez. [ADR 1162](../../adr/1162-pin-s3-region-routing.md)
 
 ## 3. Görevler
 
@@ -3419,6 +3420,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: Azure sürücü kaydı, gerçek HTTP testi, işletim ağ envanteri ve ASVS kanıtı
 - Kabul kriterleri: Hesap anahtarı ve SAS bağlantı dizelerinde normal blob isteği çalışır ve 307 yanıtı başka istek açmadan depolama hatası olarak döner. Mevcut geçici hata yeniden deneme bütçesi korunur.
 - Doğrulama: Her iki bağlantı dizesi için yerel HTTP provasında blob üstverisi ve baytları okundu, 503 tekrarlandı ve 307 için yalnız bir istek gönderildi. Altı eklenti testi, eklenti uygunluğu ve genel doğrulamanın kapsam koşusundaki 2.976 test geçti.
+
+### P7-T16bo — S3 isteklerinde yapılandırılmış bölgeyi koru
+- [x] Durum
+- Bağımlılık: P7-T16bm, P3-T05b2e2
+- Referans: §2.9, ADR 0353 ve ADR 1162
+- Dosyalar: S3 sürücü kaydı, gerçek HTTP testi, işletim ağ envanteri ve ASVS kanıtı
+- Kabul kriterleri: Normal imzalı S3 isteği yapılandırılmış bucket, bölge ve uçla çalışır. Bölge başlıklı 301 ve `Location` taşıyan 307 depolama hatası olarak döner. İkinci hedefe istek gönderilmez ve SDK'nın geçici hata yeniden deneme ayarları korunur.
+- Doğrulama: Yerel HTTP provasında imzalı HEAD ve GET çalıştı, 301 ve 307 tek istekle sonlandı ve 503 aynı uçta yeniden denendi. Altı eklenti testi, eklenti uygunluğu ve genel doğrulamanın kapsam koşusundaki 2.977 test geçti.
 
 ## 4. Çıkış kapısı
 
