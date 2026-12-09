@@ -2661,6 +2661,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Kurulum onayı kapalıyken işler çalışmaz. Açıldığında birincil işçi yalnız ortak kuruluşu, atanmış işçi yalnız güncel hedefi işler. Geçmişin yayın ve işlem sınırı ile kayıt ve oturumun birlikte dolması korunur. Başka atama, güncel kayıt veya kuruluş işlenmez.
 - Fiziksel hedefte üç, paylaşılan PostgreSQL’de 2 ve genel doğrulamada 2.901 test geçti.
 
+### P7-T13do — Atanmış hedefteki özel yükleme temizliğini çalıştır
+- [x] Durum
+- Bağımlılık: P7-T13an, P7-T13au, P7-T13dn
+- Referans: §2.7, Faz 3 §2.6, ADR 0342, ADR 1091 ve ADR 1092
+- Dosyalar: özel yükleme bakım işçileri, yapılandırılmış sunucu ve PostgreSQL sınamaları
+- Kabul kriterleri: Atanmış işçi doğrulanmış kalıcı özel kopyayı korur ve yalnız geçici kopyayı temizler. İsteğe bağlı sahipsiz yükleme işi yalnız iki eşik ve sahiplik kuralı sağlandığında çalışır. Birincil kopyalar ve ataması değişmiş hedefler özel nesneye erişmez.
+- Fiziksel hedefte üç, paylaşılan PostgreSQL’de üç ve genel doğrulamada 2.901 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

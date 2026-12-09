@@ -1529,6 +1529,35 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
                 now() - interval '31 days 5 minutes',now() - interval '31 days'
               FROM core.respondent_drafts WHERE tenant_id = $1 AND session_id = ANY($2::text[])`, [tenant, [oldSession, liveSession]])
           }
+          const storagePlugin = { id: 'storage-local', package: '@wrongform/plugin-storage-local', version: '0.1.0', trust: 'core' } as const
+          await mkdir(join(runtimeDirectory, 'node_modules', '@wrongform'), { recursive: true })
+          await symlink(fileURLToPath(new URL('../../../plugins/storage-local/', import.meta.url)),
+            join(runtimeDirectory, 'node_modules', storagePlugin.package), 'junction')
+          await writeFile(join(runtimeDirectory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1,
+            plugins: { 'storage-local': { package: storagePlugin.package, version: storagePlugin.version, trust: storagePlugin.trust, permissions: [] } } }))
+          async function seedUpload(session: string, complete: boolean) {
+            const id = newId('upl')
+            const file = newId('fil')
+            const prefix = 't/' + tenant + '/2026/12/'
+            const canonical = prefix + file
+            const staged = prefix + id
+            for (const pool of [source, target]) {
+              await pool.query(`INSERT INTO core.files
+                (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id,respondent_session_id)
+                VALUES ($1,$2,'local',$3,'Cleanup fixture','text/plain',4,
+                  CASE WHEN $5 THEN repeat('a',64) END, CASE WHEN $5 THEN 'clean' ELSE 'uploading' END,'respondent_session',$4,$4)`,
+              [file, tenant, canonical, session, complete])
+              await pool.query(`INSERT INTO core.uploads (id,tenant_id,file_id,length,offset_bytes,owner_session_id,metadata,expires_at)
+                VALUES ($1,$2,$3,4,$4,$5,'{}',now() - interval '25 hours')`, [id, tenant, file, complete ? 4 : 2, session])
+            }
+            const bytes = () => new Response('test').body ?? expect.unreachable('Missing fixture content')
+            await storage.driver.put(canonical, bytes(), { mime: 'text/plain', size: 4 })
+            await storage.driver.put(staged, bytes(), { mime: 'text/plain', size: 4 })
+            return { id, file, canonical, staged }
+          }
+          const completedUpload = await seedUpload(liveSession, true)
+          const expiredUpload = await seedUpload(oldSession, false)
+          const activeUpload = await seedUpload(liveSession, false)
           const queued = await prepareAssignment()
           const endpoint = newId('whk')
           await target.query(`INSERT INTO core.webhooks (id,tenant_id,name,url,events,form_ids,status)
@@ -1550,9 +1579,10 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
           const server = await startConfiguredServer({
             config: { publicUrl: fileOrigin, mode: 'worker', database: { url: primaryUrl },
               databaseTargets: { ...targets, 'wrong-owner': targetConfig },
-              storage: { default: 'local' }, masterKey: randomBytes(32).toString('base64'),
-              maintenance: { pruneDraftHistory: true, pruneRespondentRecords: true } },
+              storage: { default: 'local', localRoot: storageRoot }, masterKey: randomBytes(32).toString('base64'), plugins: [storagePlugin],
+              maintenance: { pruneDraftHistory: true, pruneRespondentRecords: true, pruneOrphanUploads: true } },
             directory: runtimeDirectory, database: primary, installationPool: source, queue: primaryQueue,
+            corePackages: new Map([[storagePlugin.id, storagePlugin.package]]),
             subscribe: postgresOutboxSubscriber(platform.href), closeInfrastructure: () => primaryQueue.close(),
             assignedQueues: { driver: postgresDriver, subscribe: postgresOutboxSubscriber, queue(url) {
               const queue = new PostgresJobQueue(url, () => {})
@@ -1600,6 +1630,33 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
               expect(await remaining(target)).toEqual([{ session_id: liveSession }])
             }
             expect(await target.query('SELECT id FROM core.respondent_sessions WHERE tenant_id = $1 AND id = $2', [tenant, oldSession])).toEqual([{ id: oldSession }])
+            const uploadSchedules = [
+              { name: 'core.files.removeCompletedStaging', cron: '*/15 * * * *', timezone: 'UTC' },
+              { name: 'core.files.removeOrphanUploads', cron: '30 4 * * *', timezone: 'UTC' },
+            ]
+            const readUploadSchedules = (db: DatabasePool) => db.query(`SELECT name, cron, timezone FROM pgboss.schedule
+              WHERE name = ANY($1::text[]) ORDER BY name`, [uploadSchedules.map(({ name }) => name)])
+            expect(await readUploadSchedules(source)).toEqual(uploadSchedules)
+            expect(await readUploadSchedules(target)).toEqual(uploadSchedules)
+            const uploadState = (db: DatabasePool, id: string) => db.query(
+              'SELECT staged_deleted_at FROM core.uploads WHERE tenant_id = $1 AND id = $2', [tenant, id])
+            for (const { name } of uploadSchedules) await tickMaintenance(primaryQueue, source, name)
+            for (const upload of [completedUpload, expiredUpload, activeUpload]) {
+              expect(await uploadState(source, upload.id)).toEqual([{ staged_deleted_at: null }])
+              expect(await storage.driver.head(upload.staged)).toEqual({ size: 4 })
+              expect(await storage.driver.head(upload.canonical)).toEqual({ size: 4 })
+            }
+            for (const { name } of uploadSchedules) await tickMaintenance(assignedQueue, target, name)
+            expect(await uploadState(target, completedUpload.id)).toEqual([{ staged_deleted_at: expect.any(Date) }])
+            expect(await uploadState(target, expiredUpload.id)).toEqual([])
+            expect(await uploadState(target, activeUpload.id)).toEqual([{ staged_deleted_at: null }])
+            expect(await target.query('SELECT id FROM core.files WHERE tenant_id = $1 AND id = $2', [tenant, expiredUpload.file])).toEqual([])
+            expect(await storage.driver.head(completedUpload.staged)).toBeNull()
+            expect(await storage.driver.head(completedUpload.canonical)).toEqual({ size: 4 })
+            expect(await storage.driver.head(expiredUpload.staged)).toBeNull()
+            expect(await storage.driver.head(expiredUpload.canonical)).toBeNull()
+            expect(await storage.driver.head(activeUpload.staged)).toEqual({ size: 4 })
+            expect(await storage.driver.head(activeUpload.canonical)).toEqual({ size: 4 })
             const planned = (db: DatabasePool) => db.query(`SELECT status FROM core.webhook_deliveries
               WHERE tenant_id = $1 AND webhook_id = $2 AND event_id = $3`, [tenant, endpoint, webhookEvent.id])
             await expect.poll(() => planned(target), { timeout: 7_000 }).toEqual([{ status: 'pending' }])

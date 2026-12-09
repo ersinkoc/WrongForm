@@ -549,6 +549,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
                 () => hookLogger.error({}, 'Assigned workflow classification worker operation failed')))
               workers.push(await startDraftHistoryWorker(target, targetQueue, config.maintenance?.pruneDraftHistory === true, placement))
               workers.push(await startRespondentRetentionWorker(target, targetQueue, config.maintenance?.pruneRespondentRecords === true, placement))
+              workers.push(await startUploadStagingCleanupWorker(target, targetQueue, storage, reportStagingCleanupFailure, placement))
+              workers.push(await startOrphanUploadCleanupWorker(target, targetQueue, storage, config.maintenance?.pruneOrphanUploads === true,
+                () => hookLogger.warn({}, 'Assigned expired upload cleanup failed'), placement))
               const processor = new EventProcessor(targetOutbox, consumers, undefined, database, targetQueue)
               workers.push(await startEventWorker({ consumers, queue: targetQueue, subscribe: targetSubscribe,
                 dispatcher: new OutboxDispatcher(target, consumers, targetQueue, local, placement),
