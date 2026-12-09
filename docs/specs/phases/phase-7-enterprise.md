@@ -2380,6 +2380,30 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Uç ayarı, form kapsamı, teslim geçmişi ve yeniden teslim talebi güncel atanmış veritabanına bakar. İzin ve imza sırrı birincilde kalır. Aynı yaratma isteği aynı uç ve anahtarı döndürür. Düzenleme ve yeniden teslim ortak veritabanındaki eski kopyayı değiştirmez.
 - PostgreSQL sınamasında atanmış ayarlar, yeniden teslim ve birincil kayıt geri alındığında oluşturma tekrarının imza anahtarını yeniden kurması geçti. `pnpm verify --maxWorkers=2` ile 2.900 test geçti.
 
+### P7-T13cf — Webhook teslimini atanmış hedefin kuyruğunda çalıştır
+- [x] Durum
+- Bağımlılık: P7-T13bx, P7-T13bz
+- Referans: §2.7, `07 §5.1`, ADR 0401, ADR 0404 ve ADR 1057
+- Dosyalar: webhook planlama, gönderim, sahip bildirimi ve yapılandırılmış işçi
+- Kabul kriterleri: Atanmış hedefin olayı, teslimi ve denemesi yalnız o hedefte işlenir. İmza sırrı ve sahipler birincilde çözülür. Etkin atama gönderim boyunca kilitli kalır. Sahiplik değiştiğinde önceden kuyruğa alınmış iş istek göndermez.
+- Atanmış işçi gerçek pg-boss kuyruğuyla teslimi hedefte planladı. İmza anahtarı, atama kilidi, güncel sahip bildirimi ve tek bağlantıda hook yürütmesi PostgreSQL sınamasında geçti.
+
+### P7-T13ch — Katılımcı alındı PDF'sini atanmış hedeften sun
+- [x] Durum
+- Bağımlılık: P7-T13ae, P7-T13cd
+- Referans: §2.7, `07 §4.7`, ADR 1059
+- Dosyalar: katılımcı PDF uçları, yapılandırılmış sunucu ve PostgreSQL sınaması
+- Kabul kriterleri: Atanmış hedefin alındı PDF durumu ve imzalı indirmesi aynı geçerli oturum belirtecini gerektirir. Hedefte PDF iptal edilir veya oturum sona ererse eski bağlantı erişimi kapatır. Arşivlenmiş birincil çalışma alanı dosya vermez.
+- Ortak ve atanmış katılımcı indirmeleri, iptal ve oturum sonu PostgreSQL sınamasında geçti.
+
+### P7-T13ci — Form editöründe atanmış baskı şablonlarını listele
+- [x] Durum
+- Bağımlılık: P7-T13be, P4-T05d
+- Referans: §2.7, `07 §4.7`, ADR 0508 ve ADR 1060
+- Dosyalar: baskı şablonu seçenekleri ucu, yapılandırılmış sunucu ve PostgreSQL sınaması
+- Kabul kriterleri: Seçenekler atanmış form, ortak şablonlar ve güncel arşiv durumundan gelir. Birincil çalışma alanı, izin ve etkin eklentiler seçilebilir türleri belirler. Eski birincil şablonlar listeye karışmaz.
+- Baskı şablonu seçenekleri güncel hedefi kullandı ve birincilde çalışma alanı kapanınca erişim kesildi. Bütünleşik yerel doğrulamada 2.900 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

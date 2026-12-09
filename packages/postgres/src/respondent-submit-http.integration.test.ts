@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
 import { createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, EventProcessor, newId, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
+import type { TenantContentReader } from '@wrongform/kernel'
 import {
   createDocumentRenderJob, createFormEmailRenderer, createLocalStorage, createHttpApp, createProtectedResponseValues,
   createRespondentReceiptDocumentRoutes, createRespondentDraftRoute, createRespondentEditRoutes, createRespondentSubmitRoute, createWorkflowTrackingRoute,
@@ -11,6 +12,7 @@ import {
 } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 import { readPlainPostgresDump } from './test-postgres-dump.js'
 
@@ -402,6 +404,57 @@ runInPostgres('releases a ready PDF only to the same respondent session with a l
       expect((await request(ready.url)).status).toBe(404)
       expect((await request(own)).status).toBe(404)
     } finally { await kernel.stop(); await rm(directory, { recursive: true, force: true }) }
+  })
+})
+
+runInPostgres('serves an assigned receipt only while its session and primary workspace remain available', { timeout: 25_000 }, async () => {
+  await withTestDatabase(async ({ pool: source }) => {
+    await withTestDatabase(async ({ pool: target }) => {
+      const directory = await mkdtemp(join(tmpdir(), 'wrongform-assigned-receipt-'))
+      const storage = { name: 'local', driver: createLocalStorage(directory) }
+      const { send, kernel, database: assigned, tenantId, formId, first } = await fixture(target, 1, null, { printReceipt: true })
+      try {
+        await runCoreMigrations(source)
+        const workspace = (await target.query('SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId]))[0]
+        const workspaceId = v.string().parse(workspace?.workspace_id)
+        await source.query("INSERT INTO core.plans (id,name,limits) VALUES ('assigned','Assigned','{}')")
+        await source.query(`INSERT INTO core.tenants (id,slug,name,plan_id,status,db_target)
+          VALUES ($1,'assigned','Assigned','assigned','active','dedicated:receipt-fixture')`, [tenantId])
+        await source.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Assigned')", [workspaceId, tenantId])
+        await source.query('INSERT INTO core.respondent_session_locations (session_id,tenant_id) VALUES ($1,$2)', [first.session.id, tenantId])
+        const accepted = await send(requestBody({ answer_0: 'Private receipt' }, []), 'assigned-receipt')
+        expect(accepted.status).toBe(200)
+        const { submissionId } = receipt.parse(await accepted.json())
+        const database = identityDatabase(source, ['tenancy'])
+        const content: Pick<TenantContentReader, 'read'> = { read: (id, _, run) => assigned.withTenant(id, run, { snapshot: true }) }
+        const options = { database, requests: kernel.requests, masterKey, publicUrl: publicUrl.href, storage, content }
+        const app = createHttpApp({
+          version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+          security: { requests: kernel.requests, authenticate() { throw new Error('Public forms do not use a management session') } },
+          rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: createRespondentReceiptDocumentRoutes(options),
+        })
+        const status = `/api/public/v1/sessions/${first.session.id}/receipts/${submissionId}/document`
+        const request = (path: string, token: string | null = first.token) => app.fetch(new Request(new URL(path, publicUrl), {
+          headers: token ? { Authorization: 'Bearer ' + token } : {},
+        }))
+        expect(await (await request(status)).json()).toEqual({ status: 'queued' })
+        const [job] = await target.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1 AND submission_id = $2', [tenantId, submissionId])
+        const documentId = v.string().parse(job?.id)
+        const worker = createDocumentRenderJob({ database: assigned, kernel, storage, publicUrl: publicUrl.href })
+        await worker.handle({ tenantId, documentId }, new AbortController().signal)
+        const { url } = v.object({ status: v.literal('ready'), url: v.string() }).parse(await (await request(status)).json())
+        expect((await request(url, null)).status).toBe(401)
+        expect(await (await request(url)).text()).toContain('Private respondent fixture')
+        await source.query('UPDATE core.workspaces SET archived_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, workspaceId])
+        expect((await request(url)).status).toBe(404)
+        await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenantId, workspaceId])
+        await target.query('UPDATE core.documents SET revoked_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, documentId])
+        expect((await request(url)).status).toBe(404)
+        await target.query('UPDATE core.documents SET revoked_at = NULL WHERE tenant_id = $1 AND id = $2', [tenantId, documentId])
+        await target.query('UPDATE core.respondent_sessions SET expires_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, first.session.id])
+        expect((await request(url)).status).toBe(404)
+      } finally { await kernel.stop(); await rm(directory, { recursive: true, force: true }) }
+    })
   })
 })
 

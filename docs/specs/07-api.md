@@ -829,6 +829,10 @@ Birincil PDF işçisi hazırlanma, yayım ve başarısızlık kaydı sırasında
 
 Atanmış kuruluşun belge listesi, ayrıntısı, arşiv önizlemesi ve imzalı indirmesi hedefteki güncel yanıt ve belgeyi okur. Etkin üyelik, çalışma alanı ve PDF sağlayıcısı birincilde çözülür. İptal hedefe uygulanır, denetim birincilde olay kimliğiyle eşleştirilir. İptalden önce verilen indirme bağlantısı tekrar doğrulanır. Atanmış liste üretim yolu hazır olana dek `generationAvailable: false` döndürür. Bkz. [ADR 1055](../adr/1055-manage-private-documents-on-assigned-databases.md).
 
+Atanmış katılımcı oturumunun alındı PDF durumu ve özel indirmesi güncel veri hedefini kullanır. Hedefte aynı oturum özeti, süresi, yanıt kapsamı ve iptal edilmemiş dosya kaydı aranır. Birincil kuruluş ve çalışma alanı etkin olmalıdır. Bkz. [ADR 1059](../adr/1059-read-assigned-receipt-pdfs.md).
+
+Atanmış formun baskı şablonu seçicisi formu ve şablonları güncel içerik hedefinden listeler. Çalışma alanı, izinler ve etkin baskı eklentileri birincil veritabanından denetlenir. Bkz. [ADR 1060](../adr/1060-list-assigned-print-template-options.md).
+
 Yerleşim provası aynı formda belge yönetim izni ister. Yayımlanmış şablon PDF olarak örnek değerlerden veya yetkili kayıtlı yanıttan açılır. Taslak formun atanmış yerleşimi PNG olarak döner. Prova doğrulama kaydı veya belge işi yazmaz. Bkz. [ADR 0556](../adr/0556-overlay-template-previews.md). Taslak uç, yayımlanmamış bir yerleşimi `layout: 'overlay'` ve `definition` ile alır. Kaynağın kapsamı, sayfa ölçüleri ve alanları prova öncesi doğrulanır. Bkz. [ADR 0559](../adr/0559-overlay-draft-proofs.md).
 
 `kind` varsayılanı `designed` olan listeyi ve ilk yayını seçer. `overlay` liste ve yayın için `formId`, formda `forms:read` ve `documents:manage` erişimi ister. Yerleşim sürümü yalnız aynı formun temiz, özeti doğrulanmış PDF kaynağıyla yayımlanır. Kaynağın sayfa ölçüleri ve AcroForm bağları sağlayıcı tarafından denetlenir. Tür ilk yayından sonra sabittir. Arşiv ve sürüm geçişleri güncel ETag'i kullanır. Bkz. [ADR 0553](../adr/0553-versioned-overlay-templates.md).
@@ -1084,6 +1088,8 @@ Worker her denemede etkin endpoint, form kapsamı ve planlanan URL'yi yeniden do
 Birincil webhook işçisi ortak veritabanındaki kuruluşların teslimlerini kuyruğa alır ve gönderir. Gönderim sırasında atama kilitli kalır. Atanmış kuruluşun birincilde kalan işi yeni istek veya deneme kaydı oluşturmaz. Bkz. [ADR 1050](../adr/1050-stop-retained-webhook-deliveries-at-the-primary.md).
 
 Atanmış kuruluşun webhook ayarları, seçili formları, teslim geçmişi ve yeniden teslim talepleri güncel hedefte işlenir. Birincil kuruluş üyeliğini, izinleri ve şifrelenmiş imza sırrını tutar. Aynı oluşturma isteği hedefteki kaydı kullanır ve birincildeki anahtarı döndürür. Bkz. [ADR 1056](../adr/1056-manage-webhooks-on-assigned-databases.md).
+
+Atanmış işçi uçları ve olayları hedefte planlar, teslimleri aynı hedefin kuyruğuna alır ve denemeleri orada kaydeder. Gönderim etkin birincil atamayı kilitler, imza sırrını birincilden alır ve mevcut HTTPS hedef kontrollerini kullanır. Duraklatma bildirimleri hedef uç adını ve birincildeki güncel sahipleri kullanır. Bkz. [ADR 1057](../adr/1057-process-webhooks-on-assigned-databases.md).
 
 Yeniden gönderim ayrı teslim kimliği ve `replayOf` bağı alır. Endpoint aynı URL'de ve etkin olmalıdır. Önceki olay kimliği ve gönderimde kullanılmış gövde korunur. Geçmişte deneme durumu, süre ve zaman yer alır. Bkz. [ADR 0403](../adr/0403-webhook-delivery-history.md).
 

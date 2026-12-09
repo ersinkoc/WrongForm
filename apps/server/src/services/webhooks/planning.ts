@@ -60,9 +60,13 @@ async function project(tx: SqlExecutor, event: Event, type: EventType) {
 }
 
 export function registerWebhookPlanning(consumers: EventConsumers) {
-  return consumers.registerCore('*', 'plan-webhook-deliveries', async (event, { transaction }) => {
+  return consumers.registerCore('*', 'plan-webhook-deliveries', async (event, { transaction, auditTransaction }) => {
     const type = webhookEventSchema.safeParse(event.type).data
     if (!event.tenantId || event.version !== 1 || !type) return
+    if (auditTransaction) {
+      const [tenant] = await auditTransaction.query("SELECT id FROM core.tenants WHERE id = $1 AND status = 'active' FOR SHARE", [event.tenantId])
+      if (!tenant) return
+    }
     const projected = await project(transaction, event, type)
     if (!projected) return
     const { formId, data } = projected

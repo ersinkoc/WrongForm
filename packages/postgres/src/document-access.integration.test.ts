@@ -77,7 +77,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF a
           security: { requests: kernel.requests, publicUrl, authenticate: createTenantAuthenticator({ database, sessions,
             resolvePermissions: authorization.resolvePermissions }) },
           rateLimiter: createRateLimiter(database, { secret: masterKey }),
-          routes: [...createDocumentReadRoutes(options), ...createDocumentVerifyRoutes(database, undefined, content)] })
+          routes: [...createDocumentReadRoutes(options), createDocumentDraftTemplateOptionsRoute(options.kernel, content),
+            ...createDocumentVerifyRoutes(database, undefined, content)] })
         const request = (path: string, init?: RequestInit) => app.fetch(new Request(new URL(path, publicUrl), init))
         const getPrivate = (path: string) => request(path, { headers: { cookie } })
         const resource = `/api/v1/documents/${document}`
@@ -85,10 +86,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF a
         const publicPath = `/api/public/v1/verify/${code}`
         const grantRole = (permissions: string[]) => source.query('UPDATE core.roles SET permissions = $3::text[] WHERE tenant_id = $1 AND id = $2',
           [tenantId, roleId, permissions])
-        const read = ['submissions:read', 'documents:read', 'documents:generate']
+        const chooser = `/api/v1/forms/${formId}/draft/print-templates`
+        const read = ['forms:read', 'submissions:read', 'documents:read', 'documents:generate']
         await grantRole(read)
         expect(await (await request(publicPath)).json()).toEqual({ tenantName: 'Realtime', formTitle: 'Assigned form', submissionNumber: 2,
           sha256, createdAt, status: 'valid' })
+        expect(await (await getPrivate(chooser)).json()).toEqual({ items: [{ id: template, name: 'Assigned template' }], nextCursor: null })
         expect(await (await getPrivate(collection)).json()).toMatchObject({ generationAvailable: false, revocationAvailable: false,
           items: [{ id: document, templateName: 'Assigned template', downloadable: true }] })
         expect(await (await getPrivate(resource)).json()).toMatchObject({ id: document, templateName: 'Assigned template' })
@@ -106,6 +109,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF a
         await grantRole(read)
         await source.query('UPDATE core.workspaces SET archived_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, workspace])
         expect((await getPrivate(collection)).status).toBe(404)
+        expect((await getPrivate(chooser)).status).toBe(404)
         expect((await getPrivate(url)).status).toBe(404)
         await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenantId, workspace])
         const revoke = (reason: string) => request(resource + '/revoke', { method: 'POST', body: JSON.stringify({ reason }),

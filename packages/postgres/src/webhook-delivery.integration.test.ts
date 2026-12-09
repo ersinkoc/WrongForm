@@ -1,8 +1,11 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { v } from '@oxog/vld'
-import { createWrongformKernel, EventProcessor, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
+import { createWrongformKernel, EventProcessor, newId, Outbox, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
+import type { DatabasePools, SqlExecutor } from '@wrongform/kernel'
 import { registerWebhookOwnerNotices, registerWebhookPlanning, WebhookDeliveries } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { identityDatabase } from './identity-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -150,3 +153,110 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('retries one webhook at
     } finally { await queue.close(); await kernel.stop() }
   })
 }, 25_000)
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends assigned deliveries with primary secrets and stops its old queue after reassignment', {
+  timeout: 25_000,
+}, async () => {
+  await withTestDatabase(async ({ pool: source }) => {
+    await withTestDatabase(async ({ pool: target, url }) => {
+      await Promise.all([runCoreMigrations(source), runCoreMigrations(target)])
+      const masterKey = Buffer.alloc(32, 33)
+      const { database, tenantId, formId, roleId } = await seedRealtimeForm(source, masterKey)
+      await source.query("UPDATE core.roles SET key = 'owner', is_system = true WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      const primaryPlace = (name: string) => source.query('UPDATE core.tenants SET db_target = $2 WHERE id = $1', [tenantId, name])
+      await primaryPlace('dedicated:webhook-fixture')
+      await target.query("INSERT INTO core.plans (id,name,limits) VALUES ('assigned','Assigned','{}')")
+      await target.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'assigned','Assigned','assigned','active')", [tenantId])
+      const endpoint = newId('whk')
+      const insert = `INSERT INTO core.webhooks (id,tenant_id,name,url,events,status)
+        VALUES ($1,$2,$3,$4,ARRAY['form.published'],'active')`
+      await source.query(insert, [endpoint, tenantId, 'Retained webhook', testUrl])
+      await target.query(insert, [endpoint, tenantId, 'Assigned webhook', testUrl])
+      const workspace = newId('ws')
+      await target.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Assigned')", [workspace, tenantId])
+      await target.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+        VALUES ($1,$2,$3,'assigned-form','Assigned form','draft','{}','fixture')`, [formId, tenantId, workspace])
+      const targetDatabase = identityDatabase(target, ['jobs', 'outbox'])
+      const queue = new PostgresJobQueue(url, () => {})
+      const activeTenantTransaction = new AsyncLocalStorage<boolean>()
+      const authority: DatabasePools = {
+        ...database,
+        withTenant<TResult>(id: string, run: (sql: SqlExecutor) => Promise<TResult>, options?: Parameters<DatabasePools['withTenant']>[2]) {
+          if (activeTenantTransaction.getStore()) throw new Error('The primary tenant pool has a single connection')
+          return database.withTenant(id, sql => activeTenantTransaction.run(true, () => run(sql)), options)
+        },
+      }
+      const hook = { id: 'webhook-fixture', trust: 'core' } as const
+      await source.query("INSERT INTO core.plugin_installations (plugin_id,version,trust,manifest,status) VALUES ($1,'1.0.0','core','{}','installed')", [hook.id])
+      await source.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenantId, hook.id])
+      const kernel = await createWrongformKernel({ directory: process.cwd(), database: authority, plugins: [],
+        secretKeys: new SecretKeyRing(1, [{ version: 1, key: masterKey }]), hookLogger: { warn() {}, error() {} },
+      })
+      const signing = { tenantId, owner: 'webhooks', name: endpoint }
+      await kernel.secrets?.put(signing, secret)
+      const beforeDelivery = vi.fn()
+      kernel.hooks.on(hook, 'webhook.beforeDeliver', beforeDelivery)
+      const outbox = new Outbox(targetDatabase, kernel.events.catalog)
+      const { consumers } = kernel.events
+      const planning = registerWebhookPlanning(consumers)
+      const email = vi.fn(async () => ({}))
+      const notices = registerWebhookOwnerNotices({ consumers, publicUrl: 'https://forms.example.test', notify: { send: email } })
+      const processor = new EventProcessor(outbox, consumers, undefined, database)
+      let rejected = false
+      let placementLocked = false
+      const send = vi.fn(async (input: { readonly secret: string }) => {
+        expect(input.secret).toBe(secret)
+        await expect(source.transaction(tx => tx.query('SELECT id FROM core.tenants WHERE id = $1 FOR UPDATE NOWAIT', [tenantId])))
+          .rejects.toMatchObject({ code: '55P03' })
+        placementLocked = true
+        return { status: rejected ? 503 : 204, elapsedMs: 1 }
+      })
+      kernel.services.registerWebhookSender(send)
+      const now = new Date(Date.now() + 1_000)
+      async function plan() {
+        const event = await outbox.transaction({ tenantId, actor: { kind: 'system' }, now, requestId: newId('req') }, tx =>
+          tx.emit('form.published', { versionId: newId('fv'), version: 1, draftRev: 4 }, { subject: { type: 'form', id: formId } }))
+        expect(await processor.consume(planning.id, event)).toBe('consumed')
+        const [row] = await target.query('SELECT id FROM core.webhook_deliveries WHERE tenant_id = $1 AND event_id = $2', [tenantId, event.id])
+        return webhook.parse(row).id
+      }
+      try {
+        await queue.start()
+        await queue.ensureQueue(jobQueue)
+        await target.query('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA pgboss TO wrongform_platform')
+        const deliveries = new WebhookDeliveries(targetDatabase, kernel, queue, () => now,
+          { primary: authority, tenantId, reference: 'webhook-fixture' })
+        const id = await plan()
+        await primaryPlace('shared')
+        expect(await deliveries.enqueueDue()).toBe(0)
+        await primaryPlace('dedicated:webhook-fixture')
+        expect(await deliveries.enqueueDue()).toBe(1)
+        const job = { tenantId, deliveryId: id, attempt: 1 }
+        await primaryPlace('shared')
+        expect(await deliveries.handle(job)).toBe('stale')
+        expect(send).not.toHaveBeenCalled()
+        await primaryPlace('dedicated:webhook-fixture')
+        expect(await deliveries.handle(job)).toBe('succeeded')
+        expect(send).toHaveBeenCalledOnce()
+        expect(placementLocked).toBe(true)
+        expect(beforeDelivery).toHaveBeenCalledOnce()
+        expect(await target.query('SELECT outcome FROM core.webhook_delivery_attempts WHERE tenant_id = $1 AND delivery_id = $2', [tenantId, id]))
+          .toEqual([{ outcome: 'succeeded' }])
+        expect(await source.query('SELECT id FROM core.webhook_deliveries WHERE tenant_id = $1', [tenantId])).toEqual([])
+
+        rejected = true
+        const failure = await plan()
+        await target.query('UPDATE core.webhooks SET dead_streak = 9 WHERE tenant_id = $1 AND id = $2', [tenantId, endpoint])
+        await target.query('UPDATE core.webhook_deliveries SET attempt_count = 9 WHERE tenant_id = $1 AND id = $2', [tenantId, failure])
+        expect(await deliveries.enqueueDue()).toBe(1)
+        expect(await deliveries.handle({ tenantId, deliveryId: failure, attempt: 10 })).toBe('dead')
+        const [disabled] = await target.query("SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'webhook.disabled'", [tenantId])
+        expect(await processor.consume(notices.plan.id, disabled?.payload)).toBe('consumed')
+        const [notice] = await target.query("SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'core.webhook_owner_notice_requested'", [tenantId])
+        expect(await processor.consume(notices.send.id, notice?.payload)).toBe('consumed')
+        expect(email).toHaveBeenCalledExactlyOnceWith({ to: 'editor@example.test', locale: 'en', template: 'webhook-disabled',
+          data: { name: 'Assigned webhook', url: `https://forms.example.test/admin/settings/webhooks?endpoint=${endpoint}` } })
+      } finally { await queue.close(); await kernel.stop() }
+    })
+  })
+})

@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { documentRenderStatusSchema, respondentReceiptDocumentSchema, submissionIdSchema } from '@wrongform/builder-core/query'
-import type { DatabasePools, WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePools, SqlExecutor, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { respondentSessionIdSchema } from '../../api/schemas/respondent.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
@@ -25,22 +25,24 @@ const rateLimit: NonNullable<HttpRoute['rateLimit']> = ({ clientIp }) => ({
   namespace: 'respondent-receipt-ip', subject: clientIp ?? 'unavailable', limit: 180, windowMs: 300_000,
 })
 
-export function createRespondentReceiptDocumentRoutes({ database, requests, storage, masterKey, publicUrl }: {
+export function createRespondentReceiptDocumentRoutes({ database, requests, storage, masterKey, publicUrl, content }: {
   readonly database: DatabasePools
   readonly requests: WrongformKernel['requests']
   readonly storage: UploadStorageSelection
   readonly masterKey: Uint8Array
   readonly publicUrl: string
+  readonly content?: Pick<TenantContentReader, 'read'>
 }): readonly HttpRoute[] {
   const links = createSignedFileUrls(masterKey, publicUrl, 'respondent-receipt')
   async function load({ request, params, customDomain }: Parameters<HttpRoute['handler']>[0]) {
     const id = respondentSessionIdSchema.parse(params.id)
     const submissionId = submissionIdSchema.parse(params.submissionId)
     const { now } = requests.require()
-    const proof = await locateRespondentSession(database, id, request.headers.get('authorization'), now, customDomain?.tenantId)
+    const proof = await locateRespondentSession(database, id, request.headers.get('authorization'), now, customDomain?.tenantId, content !== undefined)
     const { tenantId } = proof
-    const [row] = await database.withTenant(tenantId, tx => tx.query(`
-      SELECT j.status, f.id AS "fileId", f.adapter, f.storage_key AS "storageKey", f.name, f.mime, f.size::float8 AS size, f.sha256
+    const read = (tx: SqlExecutor) => tx.query(`
+      SELECT w.id AS "workspaceId", j.status, f.id AS "fileId", f.adapter, f.storage_key AS "storageKey", f.name, f.mime,
+        f.size::float8 AS size, f.sha256
       FROM core.document_render_jobs j
       JOIN core.submissions s ON s.tenant_id = j.tenant_id AND s.id = j.submission_id AND s.session_id = j.requested_by
         AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
@@ -54,7 +56,21 @@ export function createRespondentReceiptDocumentRoutes({ database, requests, stor
       LEFT JOIN core.files f ON f.tenant_id = d.tenant_id AND f.id = d.file_id AND f.owner_type = 'document' AND f.owner_id = d.id
         AND f.status = 'clean' AND f.mime = 'application/pdf' AND f.sha256 = d.sha256
       WHERE j.tenant_id = $1 AND j.submission_id = $2 AND j.requested_by = $3 AND j.requested_by_kind = 'respondent' AND j.receipt_public
-    `, [tenantId, submissionId, id, proof.digest, now]))
+    `, [tenantId, submissionId, id, proof.digest, now])
+    const find = async (tx: SqlExecutor, authority: SqlExecutor) => {
+      const [row] = await read(tx)
+      if (!row) return
+      const { workspaceId, ...record } = row
+      if (tx === authority) return record
+      const [workspace] = await authority.query(`SELECT id FROM core.workspaces
+        WHERE tenant_id = $1 AND id = $2 AND archived_at IS NULL FOR SHARE`, [tenantId, v.string().parse(workspaceId)])
+      if (workspace) return record
+    }
+    const row = await database.withTenant(tenantId, async authority => {
+      if (!content) return find(authority, authority)
+      const [tenant] = await authority.query("SELECT id FROM core.tenants WHERE id = $1 AND status = 'active' FOR SHARE", [tenantId])
+      if (tenant) return content.read(tenantId, authority, tx => find(tx, authority))
+    })
     if (!row) return unavailableFile()
     const { status, ...stored } = row
     const state = documentRenderStatusSchema.shape.status.parse(status)

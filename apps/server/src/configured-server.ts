@@ -262,6 +262,7 @@ const assignedConsumerIds: readonly string[] = [
   'audit.audit-core-events', 'core.queue-workflow-advance', 'core.queue-workflow-step', 'core.queue-workflow-timer',
   'core.workflow-created', 'core.workflow-status', 'core.queue-team-notifications', 'core.send-team-notification',
   'core.send-submission-receipt', 'core.send-submission-receipt-pdf',
+  'core.plan-webhook-deliveries', 'core.plan-webhook-owner-notices', 'core.send-webhook-owner-notice',
 ]
 
 function readiness(database: DatabasePools, kernel: WrongformKernel, config: WrongformConfig, migrations: MigrationResult) {
@@ -492,7 +493,11 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             const stopWorkflow = await startWorkflowWorkQueue(targetQueue, createWorkflowRuntime({ ...workflowRuntime,
               outbox: targetOutbox, requiredAssignment: placement }),
             () => hookLogger.error({}, 'Assigned workflow job failed'))
+            let stopWebhooks: (() => Promise<void>) | undefined
             try {
+              stopWebhooks = await startWebhookDeliveryWorker(new WebhookDeliveries(target, kernel, targetQueue, undefined,
+                { ...assignment, primary: database }), targetQueue, targetSubscribe,
+              stage => hookLogger.error({ stage }, 'Assigned webhook worker operation failed'))
               const processor = new EventProcessor(targetOutbox, consumers, undefined, database, targetQueue)
               const stopEvents = await startEventWorker({ consumers, queue: targetQueue, subscribe: targetSubscribe,
                 dispatcher: new OutboxDispatcher(target, consumers, targetQueue, local, placement),
@@ -500,9 +505,11 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
                 canConsume: consumer => assignedConsumerIds.includes(consumer),
                 report: stage => hookLogger.error({ stage }, 'Assigned event worker operation failed'),
               })
-              return async () => { try { await stopEvents() } finally { await stopWorkflow() } }
+              return async () => {
+                try { await stopEvents() } finally { try { await stopWebhooks?.() } finally { await stopWorkflow() } }
+              }
             } catch (error) {
-              await stopWorkflow()
+              try { await stopWebhooks?.() } finally { await stopWorkflow() }
               throw error
             }
           },
@@ -601,7 +608,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             ...createThemeMediaRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl, scanFiles: scan !== undefined }),
             createRespondentMediaRoute({ database, kernel, storage, masterKey, publicUrl: config.publicUrl,
               ...(options.tenantContent && { content: options.tenantContent }) }),
-            ...createRespondentReceiptDocumentRoutes({ database, requests: kernel.requests, storage, masterKey, publicUrl: config.publicUrl }),
+            ...createRespondentReceiptDocumentRoutes({ database, requests: kernel.requests, storage, masterKey, publicUrl: config.publicUrl,
+              ...(options.tenantContent && { content: options.tenantContent }) }),
           ] : []),
           createRespondentReadRoute({ database, kernel, draftKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),
           createRespondentLocaleRoute({ database, kernel, draftKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),
@@ -638,7 +646,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createPlatformJobRoutes({ kernel, deliveries, queue }), ...createAiPriceRoutes(database, kernel), createPlatformAiUsageRoute(database, kernel),
           ...createPlatformPluginRoutes(kernel), ...createTenantPluginRoutes(kernel),
           ...createResponseExportRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
-          createDocumentDraftPreviewRoute(kernel, storage), createDocumentDraftTemplateOptionsRoute(kernel),
+          createDocumentDraftPreviewRoute(kernel, storage), createDocumentDraftTemplateOptionsRoute(kernel, options.tenantContent),
           ...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl,
             ...(options.tenantContent && { content: options.tenantContent }) }),
           ...createDocumentTemplateRoutes(kernel, storage), createPublishedTemplatePreviewRoute(kernel, storage), createDocumentPdfElementsRoute(kernel),

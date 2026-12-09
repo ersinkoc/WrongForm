@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
-import { eventEnvelopeSchema, eventRetryDelaysSeconds, startOutboxWorker, WfError } from '@wrongform/kernel'
-import type { DatabasePools, SubscribeOutbox, TransactionalJobQueue, WorkerJobQueue, WrongformKernel } from '@wrongform/kernel'
+import { eventEnvelopeSchema, eventRetryDelaysSeconds, Outbox, startOutboxWorker, WfError } from '@wrongform/kernel'
+import type { DatabasePools, SqlExecutor, SubscribeOutbox, TransactionalJobQueue, WorkerJobQueue, WrongformKernel } from '@wrongform/kernel'
 import { webhookEventSchema, webhookIdSchema } from '../../api/schemas/webhooks.js'
 import { recordWebhookEndpointResult } from './disable.js'
 import { webhookTargetHash } from './target.js'
@@ -19,11 +19,16 @@ const planSchema = v.strictObject({
 })
 const resultSchema = v.strictObject({ status: v.number().int().min(100).max(599), elapsedMs: v.number().int().min(0).max(2_147_483_647) })
 
-type DeliveryKernel = Pick<WrongformKernel, 'events' | 'hooks' | 'requests' | 'secrets' | 'services'>
+type DeliveryKernel = Pick<WrongformKernel, 'events' | 'hooks' | 'requests' | 'secrets' | 'services' | 'enabledTenantPlugins'>
 type Sender = NonNullable<DeliveryKernel['services']['webhookSender']>
 type Plan = v.infer<typeof planSchema>
 type Job = v.infer<typeof jobSchema>
 type Queue = TransactionalJobQueue & WorkerJobQueue
+interface AssignedStorage {
+  readonly primary: Pick<DatabasePools, 'withTenant'>
+  readonly tenantId: string
+  readonly reference: string
+}
 
 type AttemptResult = {
   readonly outcome: 'succeeded' | 'http_error' | 'network_error' | 'secret_unavailable'
@@ -31,14 +36,17 @@ type AttemptResult = {
   readonly elapsedMs: number
 }
 
-async function preparePayload(hooks: DeliveryKernel['hooks'], plan: Plan, tenantId: string): Promise<string> {
+async function preparePayload(kernel: Pick<DeliveryKernel, 'hooks' | 'enabledTenantPlugins'>, authority: SqlExecutor,
+  plan: Plan, tenantId: string): Promise<string> {
   const event = eventEnvelopeSchema.parse(JSON.parse(plan.payload))
   if (event.tenantId !== tenantId || event.id !== plan.eventId || event.type !== plan.eventType || event.actor.id !== null) {
     throw new WfError('webhook.delivery_mismatch', 'The planned webhook event does not match the delivery')
   }
-  const { payload } = await hooks.run('webhook.beforeDeliver', {
+  if (!kernel.hooks.has('webhook.beforeDeliver')) return plan.payload
+  const enabled = await kernel.enabledTenantPlugins(tenantId, authority)
+  const { payload } = await kernel.hooks.run('webhook.beforeDeliver', {
     webhook: { id: plan.webhookId }, event: { ...event }, payload: { ...event },
-  }, { tenantId, requestId: event.correlationId }).catch(() => ({ payload: event }))
+  }, { tenantId, requestId: event.correlationId }, enabled).catch(() => ({ payload: event }))
   const proposed = jsonObject.safeParse(payload.data).data
   if (!proposed) return plan.payload
   const data = Object.entries(jsonObject.parse(event.data))
@@ -63,24 +71,43 @@ async function sendWebhook(sender: Sender, plan: Plan, { deliveryId }: Job, body
 }
 
 export class WebhookDeliveries {
+  private readonly outbox: Outbox | undefined
+
   constructor(
     private readonly database: DatabasePools,
     private readonly kernel: DeliveryKernel,
     private readonly queue: TransactionalJobQueue,
     private readonly now: () => Date = () => new Date(),
-  ) {}
+    private readonly assigned?: AssignedStorage,
+  ) {
+    this.outbox = assigned && kernel.events.outbox ? new Outbox(database, kernel.events.catalog) : kernel.events.outbox
+  }
+
+  private withAssignment<Result>(tenantId: string | undefined, unassigned: Result,
+    run: (authority?: SqlExecutor) => Promise<Result>): Promise<Result> {
+    const assigned = this.assigned
+    if (!assigned) return run()
+    if (tenantId !== assigned.tenantId) return Promise.resolve(unassigned)
+    return assigned.primary.withTenant(assigned.tenantId, async authority => {
+      const [owner] = await authority.query(`SELECT id FROM core.tenants
+        WHERE id = $1 AND db_target = $2 AND status = 'active' FOR SHARE`,
+      [assigned.tenantId, 'dedicated:' + assigned.reference])
+      return owner ? run(authority) : unassigned
+    })
+  }
 
   async enqueueDue(): Promise<number> {
     if (!this.kernel.services.webhookSender) return 0
     const now = this.now().toISOString()
-    return this.database.withPlatform('jobs', async tx => {
+    return this.withAssignment(this.assigned?.tenantId, 0, () => this.database.withPlatform('jobs', async tx => {
       const rows = await tx.query(`
         SELECT d.tenant_id AS "tenantId", d.id AS "deliveryId", d.attempt_count + 1 AS attempt
         FROM core.webhook_deliveries d JOIN core.tenants t ON t.id = d.tenant_id AND t.db_target = 'shared'
         WHERE d.status IN ('pending', 'failed') AND d.next_attempt_at <= $1::timestamptz
           AND (d.enqueued_at IS NULL OR d.enqueued_at <= $1::timestamptz - interval '2 minutes')
+          AND ($2::text IS NULL OR d.tenant_id = $2 AND t.status = 'active')
         ORDER BY d.next_attempt_at, d.id LIMIT 500 FOR UPDATE OF d SKIP LOCKED FOR SHARE OF t SKIP LOCKED
-      `, [now])
+      `, [now, this.assigned?.tenantId ?? null])
       const jobs = rows.map(row => jobSchema.parse(row))
       if (!jobs.length) return 0
       await this.queue.enqueueBatch(queueName, jobs, tx)
@@ -91,7 +118,7 @@ export class WebhookDeliveries {
       `, [now, JSON.stringify(jobs)])
       if (updated.length !== jobs.length) throw new WfError('webhook.queue_incomplete', 'A selected webhook delivery could not be dispatched')
       return jobs.length
-    })
+    }))
   }
 
   async handle(input: unknown, signal: AbortSignal = new AbortController().signal) {
@@ -99,11 +126,13 @@ export class WebhookDeliveries {
     const job = jobSchema.parse(input)
     const { tenantId, deliveryId, attempt } = job
     const sender = this.kernel.services.webhookSender
-    const { outbox } = this.kernel.events
+    const { outbox } = this
     const { secrets } = this.kernel
     if (!sender || !outbox || !secrets) return 'unavailable'
     const actor = { kind: 'plugin', id: 'webhooks' } as const
-    return outbox.transaction({ tenantId, actor, requestId: deliveryId, now: this.now() }, async tx => {
+    return this.withAssignment(tenantId, 'stale', authority => outbox.transaction({
+      tenantId, actor, requestId: deliveryId, now: this.now(),
+    }, async tx => {
       const [tenant] = await tx.query("SELECT id FROM core.tenants WHERE id = $1 AND db_target = 'shared' FOR SHARE", [tenantId])
       if (!tenant) return 'stale'
       const [row] = await tx.query(`
@@ -129,8 +158,8 @@ export class WebhookDeliveries {
         return 'cancelled'
       }
 
-      const body = plan.preparedPayload ?? await preparePayload(this.kernel.hooks, plan, tenantId)
-      const secret = await secrets.getWithin(tx, { tenantId, owner: 'webhooks', name: plan.webhookId })
+      const body = plan.preparedPayload ?? await preparePayload(this.kernel, authority ?? tx, plan, tenantId)
+      const secret = await secrets.getWithin(authority ?? tx, { tenantId, owner: 'webhooks', name: plan.webhookId })
       signal.throwIfAborted()
       const now = this.now()
       const result = await this.kernel.requests.run({
@@ -154,7 +183,7 @@ export class WebhookDeliveries {
       if (status !== 'failed') await recordWebhookEndpointResult(tx, tenantId, plan.webhookId, status)
       signal.throwIfAborted()
       return status
-    })
+    }))
   }
 }
 
