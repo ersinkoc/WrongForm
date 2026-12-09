@@ -93,6 +93,12 @@ wrongform audit verify audit.jsonl
 
 When a trusted chain head is saved separately, pass it with `--expected-head <sha256>`. For HTTP traces and latency metrics, configure `WRONGFORM_TELEMETRY_OTLP_ENDPOINT` with the collector's OTLP/HTTP base address.
 
+## Local password requirements
+
+Organization managers set the minimum for new local passwords in **Settings → General → Password requirements**. A member who belongs to several active organizations must meet the highest minimum. Existing passwords keep working until members change them.
+
+An upgraded installation may show a legacy breach-list requirement in this section. A manager can select **Remove the legacy breach-list requirement** and save to let members change their passwords under the local length rules.
+
 ## Maintenance and data placement
 
 | Environment variable | Purpose |

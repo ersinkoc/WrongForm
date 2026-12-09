@@ -8,7 +8,7 @@ Parola hesabın yerel giriş yöntemidir. Aynı hesap birden çok kuruluşta etk
 
 ## Karar
 
-Parola yenileme, MFA beklemeyen genel hesap oturumu, CSRF kanıtı ve mevcut parolayı gerektirir. Sunucu en yüksek etkin kuruluş sınırını yeni parolaya uygular. İhlal denetimi gerektiren bir politika varsa ilgili yerel liste sağlanana kadar yenileme durur. Kimlik hesabı kilitlenir ve kayıtla aynı işlemde sır içermeyen denetim olayı yazılır.
+Parola yenileme, MFA beklemeyen genel hesap oturumu, CSRF kanıtı ve mevcut parolayı gerektirir. Sunucu en yüksek etkin kuruluş sınırını yeni parolaya uygular. Eski ihlal şartı varsa yönetici güncel politikadan şartı açıkça kaldırana kadar yenileme durur. Bkz. [ADR 0951](0951-offline-compromised-password-list.md). Kimlik hesabı kilitlenir ve kayıtla aynı işlemde sır içermeyen denetim olayı yazılır.
 
 ## Sonuçlar
 

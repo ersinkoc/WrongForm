@@ -132,3 +132,35 @@ test('requires a valid length and reloads the current password policy after a co
     expect(saved).toEqual([18])
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })
+
+test('clears a legacy password requirement only after an explicit organization settings change', async () => {
+  let legacy = true
+  const changes: unknown[] = []
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
+    expect(url).toBe('/api/v1/tenant/password-policy')
+    if (init?.method === 'PUT') {
+      expect(new Headers(init.headers).get('if-match')).toBe('"legacy-policy"')
+      changes.push(JSON.parse(String(init.body)))
+      legacy = false
+    }
+    return Response.json({ minLength: 20, ...(legacy && { legacyBreachRequirement: true }) },
+      { headers: { ETag: legacy ? '"legacy-policy"' : '"local-policy"' } })
+  }))
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><ApiProvider><SessionPolicySettings /></ApiProvider></I18nProvider>))
+  try {
+    await page.getByRole('button', { name: 'Password requirements' }).click()
+    const removal = page.getByRole('switch', { name: 'Remove the legacy breach-list requirement' })
+    const save = page.getByRole('button', { name: 'Save changes' })
+    await expect.element(removal).not.toBeChecked()
+    await expect.element(save).toBeDisabled()
+    await removal.click()
+    await expect.element(save).toBeEnabled()
+    await save.click()
+    await expect.element(page.getByText('Password requirements saved.')).toBeVisible()
+    await expect.element(removal).not.toBeInTheDocument()
+    expect(changes).toEqual([{ minLength: 20, clearLegacyBreachRequirement: true }])
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})

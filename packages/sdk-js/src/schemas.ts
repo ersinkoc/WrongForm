@@ -37,7 +37,9 @@ export const tenantSessionPolicy = v.strictObject({ hours: tenantSessionHours.nu
 export type TenantSessionPolicy = v.infer<typeof tenantSessionPolicy>
 export const tenantSessionIdlePolicy = v.strictObject({ minutes: v.number().int().positive().max(525_600).nullable() })
 export type TenantSessionIdlePolicy = v.infer<typeof tenantSessionIdlePolicy>
-export const tenantPasswordPolicy = v.strictObject({ minLength: v.number().int().min(1).max(1_024) })
+export const tenantPasswordPolicy = v.strictObject({
+  minLength: v.number().int().min(1).max(1_024), legacyBreachRequirement: v.literal(true).exactOptional(),
+})
 export type TenantPasswordPolicy = v.infer<typeof tenantPasswordPolicy>
 export const tenantResponseKeyCheck = v.discriminatedUnion('status', [
   v.strictObject({ status: v.literal('ready'), version: v.number().int().min(1).max(2_147_483_647) }),

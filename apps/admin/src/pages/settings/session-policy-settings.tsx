@@ -49,17 +49,22 @@ function PasswordPolicyForm({ record, saved, onSaved, reload }: {
   const client = useApi()
   const { busy, error, run } = useAction()
   const [text, setText] = useState(String(record.value.minLength))
+  const [clearLegacy, setClearLegacy] = useState(false)
   const minimum = Number(text)
   const valid = Number.isSafeInteger(minimum) && minimum >= 1 && minimum <= 1_024
-  const changed = minimum !== record.value.minLength
+  const changed = minimum !== record.value.minLength || clearLegacy
   return <form className="grid min-w-0 gap-4" aria-busy={busy} onSubmit={event => {
     event.preventDefault()
-    if (valid && changed) void run(async () => onSaved(await client.updateTenantPasswordPolicy(minimum, record.etag)))
+    if (valid && changed) void run(async () => onSaved(await client.updateTenantPasswordPolicy(minimum, record.etag, clearLegacy)))
   }}>
     <Field label={t('passwordPolicy.minimum')} description={t('passwordPolicy.timing')} required>{control =>
       <Input {...control} type="number" min={1} max={1_024} step={1} value={text} className="max-w-40"
         onChange={event => setText(event.currentTarget.value)} disabled={busy} />}
     </Field>
+    {record.value.legacyBreachRequirement && <Field label={t('passwordPolicy.clearLegacy')}
+      description={t('passwordPolicy.legacyDescription')} className="grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 [&>div]:col-span-2">
+      {control => <Switch {...control} checked={clearLegacy} onCheckedChange={setClearLegacy} disabled={busy} />}
+    </Field>}
     <RequestError error={error} />
     {saved && !changed && <p className="m-0 text-sm" role="status">{t('passwordPolicy.saved')}</p>}
     <div className="flex flex-wrap gap-2">

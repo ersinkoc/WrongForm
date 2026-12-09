@@ -720,6 +720,8 @@
   "sessionPolicy.idleSaved": "Inactivity setting saved.",
   "passwordPolicy.title": "Password requirements",
   "passwordPolicy.minimum": "Minimum password length",
+  "passwordPolicy.clearLegacy": "Remove the legacy breach-list requirement",
+  "passwordPolicy.legacyDescription": "Members can then change their local password using your minimum length.",
   "passwordPolicy.timing": "This applies the next time a member changes their local password.",
   "passwordPolicy.saved": "Password requirements saved.",
   "ssoPolicy.title": "Work account policy",

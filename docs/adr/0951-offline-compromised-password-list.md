@@ -1,19 +1,15 @@
-# ADR 0951 — Çevrimdışı parola ihlali listesi
+# ADR 0951 — Keep password policy local
 
-Durum: Önerildi
+Status: Accepted
 
-## Bağlam
+## Context
 
-Faz 7 kuralı, parola yenilemesinde 100.000 kayıttan oluşan paketli yerel denetim listesi ister.
+Organizations set a minimum length for new local passwords. An earlier proposal called for distributing a password breach catalogue. The installation owner selected the local policy without a catalogue.
 
-## Öneri
+## Decision
 
-NCSC'nin yayımladığı 100.000 kayıtlık analiz, kaynak ve yeniden kullanım koşulları doğrulandıktan sonra yalnız özet verisine dönüştürülür. Kaynak sürümü, indirme özeti ve geçerli atıf paketle birlikte belirtilir. Parola denetimi kurulum içinde yürür.
+Enforce the existing maximum of the minimum lengths set by active organizations when a member changes their local password. Preserve stored legacy breach requirements until a manager explicitly clears the setting with a current revision. Offer the action only where that setting exists.
 
-## Sonuçlar
+## Consequences
 
-Bu veri seçimi AGENTS.md §6 lisans onayını bekler.
-
-- [NCSC yayımlama duyurusu](https://www.ncsc.gov.uk/news/most-hacked-passwords-revealed-as-uk-cyber-survey-exposes-gaps-in-online-security)
-- [NCSC yeniden kullanım koşulları](https://www.ncsc.gov.uk/section/about-this-website/terms-and-conditions)
-- [Have I Been Pwned kullanım koşulları](https://haveibeenpwned.com/termsofuse)
+The application needs no breach data or network request. Existing passwords and sessions remain valid. The organization records the policy update in its audit log.

@@ -103,4 +103,11 @@ test('updates only the organization password minimum and retains the breach requ
   await expect(writeTenantPasswordMinimum({ query }, scope, '1', 24, 12)).resolves.toEqual({ policy: updated, revision: '2' })
   expect(query.mock.calls[1]?.[1]).toEqual([tenantId, updated])
   expect(query.mock.lastCall?.[1]).toContain('tenant.security_policy_updated')
+
+  const cleared = { ...updated, passwordPolicy: { minLength: 24, disallowBreached: false } }
+  query.mockResolvedValueOnce([{ policy: updated, revision: '2' }])
+    .mockResolvedValueOnce([{ policy: cleared, revision: '3' }]).mockResolvedValueOnce([])
+  await expect(writeTenantPasswordMinimum({ query }, scope, '2', 24, 12, true)).resolves.toEqual({ policy: cleared, revision: '3' })
+  expect(query.mock.calls[4]?.[1]).toEqual([tenantId, cleared])
+  expect(query.mock.lastCall?.[1]).toContain('tenant.security_policy_updated')
 })

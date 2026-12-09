@@ -9,7 +9,8 @@ import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
 import { clientMatchesNetwork } from './tenant-network.js'
 
 const path = '/api/v1/tenant/password-policy'
-const schema = v.strictObject({ minLength: tenantPasswordMinimumSchema })
+const schema = v.strictObject({ minLength: tenantPasswordMinimumSchema, legacyBreachRequirement: v.literal(true).exactOptional() })
+const input = v.strictObject({ minLength: tenantPasswordMinimumSchema, clearLegacyBreachRequirement: v.literal(true).exactOptional() })
 const response = { description: 'Organization minimum length for new passwords', schema, headers: etagHeader }
 
 export function createTenantPasswordPolicyRoutes(kernel: TenantManagementKernel, platformTtlHours: number): readonly HttpRoute[] {
@@ -24,7 +25,8 @@ export function createTenantPasswordPolicyRoutes(kernel: TenantManagementKernel,
   }
   const tag = (tenantId: string, revision: string) => recordTag(['tenant-password-policy', tenantId, revision])
   function render(tenantId: string, { revision, policy }: Awaited<ReturnType<typeof current>>) {
-    return jsonResponse({ minLength: policy.passwordPolicy.minLength }, 200, {
+    const { minLength, disallowBreached } = policy.passwordPolicy
+    return jsonResponse({ minLength, ...(disallowBreached && { legacyBreachRequirement: true }) }, 200, {
       'Cache-Control': 'no-store', ETag: tag(tenantId, revision),
     })
   }
@@ -36,12 +38,13 @@ export function createTenantPasswordPolicyRoutes(kernel: TenantManagementKernel,
     },
   }, jsonBodyRoute({
     path, method: 'put', operationId: 'updateTenantPasswordPolicy', summary: 'Update the organization minimum length for new passwords',
-    authentication: 'required', parameters: [ifMatch], body: schema, maxBodyBytes: 512, responses: { 200: response },
-  }, ({ request, clientIp }, { minLength }) => mutate(async (tx, { tenantId, actor }) => {
+    authentication: 'required', parameters: [ifMatch], body: input, maxBodyBytes: 512, responses: { 200: response },
+  }, ({ request, clientIp }, { minLength, clearLegacyBreachRequirement }) => mutate(async (tx, { tenantId, actor }) => {
     const settings = await current(tx, tenantId, clientIp)
     checkRevision(request, tag(tenantId, settings.revision))
-    if (settings.policy.passwordPolicy.minLength === minLength) return render(tenantId, settings)
-    const updated = await writeTenantPasswordMinimum(tx, { tenantId, actorId: actor.id }, settings.revision, minLength, platformTtlHours)
+    const { passwordPolicy } = settings.policy
+    if (passwordPolicy.minLength === minLength && !(clearLegacyBreachRequirement && passwordPolicy.disallowBreached)) return render(tenantId, settings)
+    const updated = await writeTenantPasswordMinimum(tx, { tenantId, actorId: actor.id }, settings.revision, minLength, platformTtlHours, clearLegacyBreachRequirement)
     return render(tenantId, updated)
   }))]
 }

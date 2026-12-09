@@ -72,6 +72,25 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('controls the new passw
         expect(await sessions.verify(session.token)).toMatchObject({ id: session.id })
         const [stored] = await pool.query('SELECT security_policy FROM core.tenants WHERE id = $1', [tenantId])
         expect(stored?.security_policy).toEqual({ ...policy, passwordPolicy: { minLength: 30, disallowBreached: false } })
+        const legacy = { ...policy, passwordPolicy: { minLength: 30, disallowBreached: true } }
+        await pool.query('UPDATE core.tenants SET security_policy = $2 WHERE id = $1', [tenantId, legacy])
+        const legacyPolicy = await read()
+        expect(await legacyPolicy.json()).toEqual({ minLength: 30, legacyBreachRequirement: true })
+        expect(await sessions.passwordStatus(session.token)).toEqual({ available: false, minLength: 30 })
+        const legacyRevision = revision(legacyPolicy)
+        expect((await write({ minLength: 32, clearLegacyBreachRequirement: false }, legacyRevision)).status).toBe(422)
+        expect((await write({ minLength: 32, clearLegacyBreachRequirement: true }, revision(saved))).status).toBe(409)
+        const revised = await write({ minLength: 32 }, legacyRevision)
+        expect(await revised.json()).toEqual({ minLength: 32, legacyBreachRequirement: true })
+        const cleared = await write({ minLength: 32, clearLegacyBreachRequirement: true }, revision(revised))
+        expect(await cleared.json()).toEqual({ minLength: 32 })
+        expect(await sessions.passwordStatus(session.token)).toEqual({ available: true, minLength: 32 })
+        const replacement = 'A longer local password for the fixture'
+        await sessions.changePassword(session, { currentPassword: existingPassword, newPassword: replacement })
+        expect(await createPasswordVerifier(database).verify({ email, password: replacement })).toBe(userId)
+        expect(await sessions.verify(session.token)).toMatchObject({ id: session.id })
+        const [after] = await pool.query('SELECT security_policy FROM core.tenants WHERE id = $1', [tenantId])
+        expect(after?.security_policy).toEqual({ ...policy, passwordPolicy: { minLength: 32, disallowBreached: false } })
       } finally { await kernel.stop() }
     } finally { await rm(directory, { recursive: true, force: true }) }
   })

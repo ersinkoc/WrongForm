@@ -103,11 +103,11 @@ export function writeTenantNetworkPolicy(tx: SqlExecutor, scope: v.infer<typeof 
 }
 
 export function writeTenantPasswordMinimum(tx: SqlExecutor, scope: v.infer<typeof actor>, expectedRevision: string,
-  minLength: number, platformTtlHours: number) {
+  minLength: number, platformTtlHours: number, clearLegacyBreachRequirement = false) {
   const minimum = tenantPasswordMinimumSchema.parse(minLength)
   return updatePolicy(tx, scope, expectedRevision, platformTtlHours, current => {
     const policy = 'sessionTtlHours' in current ? current : defaultTenantSecurityPolicy(platformTtlHours)
-    return { ...policy, passwordPolicy: { ...policy.passwordPolicy, minLength: minimum } }
+    return { ...policy, passwordPolicy: { minLength: minimum, disallowBreached: !clearLegacyBreachRequirement && policy.passwordPolicy.disallowBreached } }
   })
 }
 

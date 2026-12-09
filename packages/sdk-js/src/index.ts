@@ -567,8 +567,9 @@ function createTenantSecuritySettingsClient(send: ReturnType<typeof createWrongf
       revision(send('/tenant/session-policy/idle', 'PUT', { minutes }, undefined, { headers: { 'If-Match': etag } }), tenantSessionIdlePolicy),
     tenantPasswordPolicy: (signal?: AbortSignal): Promise<Revision<TenantPasswordPolicy>> =>
       revision(send('/tenant/password-policy', 'GET', undefined, signal), tenantPasswordPolicy),
-    updateTenantPasswordPolicy: (minLength: number, etag: string): Promise<Revision<TenantPasswordPolicy>> =>
-      revision(send('/tenant/password-policy', 'PUT', { minLength }, undefined, { headers: { 'If-Match': etag } }), tenantPasswordPolicy),
+    updateTenantPasswordPolicy: (minLength: number, etag: string, clearLegacyBreachRequirement = false): Promise<Revision<TenantPasswordPolicy>> =>
+      revision(send('/tenant/password-policy', 'PUT', { minLength, ...(clearLegacyBreachRequirement && { clearLegacyBreachRequirement: true }) },
+        undefined, { headers: { 'If-Match': etag } }), tenantPasswordPolicy),
     checkTenantResponseKey: (): Promise<TenantResponseKeyCheck> =>
       json(send('/tenant/response-encryption/check', 'POST'), tenantResponseKeyCheck),
     tenantNetworkPolicy: (signal?: AbortSignal) =>

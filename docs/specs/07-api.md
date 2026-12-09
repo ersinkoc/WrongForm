@@ -185,6 +185,8 @@ Hesap güvenliği kullanılabilir yerel parola yöntemi için değiştirme eylem
 
 Kuruluşun Genel ayarları, diğer erişim ilkelerinin yanında güncel parola uzunluğunu gösterir. Düzenleyici, eşzamanlı değişiklikte sunucunun yeni değerini tekrar yükler. Bkz. [ADR 0956](../adr/0956-tenant-password-setting.md).
 
+Eski ihlal şartı bulunduğunda politika yanıtında `legacyBreachRequirement: true` eklenir. Yönetici bu şartı güncel ETag ile `PUT` gövdesinde `clearLegacyBreachRequirement: true` vererek kaldırabilir. Çevrimdışı uzunluk kuralı uygulanmaya devam eder. Bkz. [ADR 0951](../adr/0951-offline-compromised-password-list.md).
+
 `POST /api/v1/tenant/response-encryption/check` yalnız `tenant:manage` izinli kuruluş oturumuna açıktır ve CSRF kanıtı ister. Yalnız etkin veri anahtarının açılabildiğini sınar. `{ status: "ready", version }`, `{ status: "uninitialized" }` veya `{ status: "unavailable" }` döndürür ve sonucu kuruluş denetimine yazar. Bkz. [ADR 0960](../adr/0960-check-active-response-key.md).
 
 Kuruluşun Genel ayarları bu sınamayı açık bir kullanıcı eylemiyle başlatır ve sonucu ilgili kuruluşun ekranında gösterir. Bkz. [ADR 0961](../adr/0961-response-key-check-setting.md).

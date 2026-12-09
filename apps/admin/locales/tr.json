@@ -720,6 +720,8 @@
   "sessionPolicy.idleSaved": "Hareketsizlik ayarı kaydedildi.",
   "passwordPolicy.title": "Parola kuralları",
   "passwordPolicy.minimum": "Asgari parola uzunluğu",
+  "passwordPolicy.clearLegacy": "Eski ihlal listesi şartını kaldır",
+  "passwordPolicy.legacyDescription": "Üyeler bundan sonra yerel parolalarını belirlediğiniz asgari uzunluğa göre değiştirebilir.",
   "passwordPolicy.timing": "Bu kural, üye yerel parolasını bir sonraki kez değiştirdiğinde uygulanır.",
   "passwordPolicy.saved": "Parola kuralları kaydedildi.",
   "ssoPolicy.title": "İş hesabı politikası",

@@ -51,9 +51,11 @@ interface TenantSecurityPolicy {
   sessionTtlHours: number                    // ≤ platform üst sınırı
   idleTimeoutMinutes?: number
   apiKeyMaxDays?: number
-  passwordPolicy: { minLength: number; disallowBreached: boolean }   // ihlal listesi k-anonymity ile değil, paketle gelen yerel top-100k liste
+  passwordPolicy: { minLength: number; disallowBreached: boolean }   // disallowBreached eski kayıtlarla uyumluluk alanıdır
 }
 ```
+
+Yeni yerel parola etkin kuruluşların asgari uzunluklarının en büyüğünü karşılar. Eski ihlal şartı yalnız yetkili yönetici açıkça kaldırana kadar saklanır. Bkz. [ADR 0951](../../adr/0951-offline-compromised-password-list.md).
 
 `auth.beforeLogin` hook'u ve kimlik middleware'i politikayı uygular. Kullanıcı oturumları listesi ve uzaktan iptal (kendi oturumları; owner tüm üyelerinkini).
 
@@ -521,11 +523,11 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Kabul kriterleri: Parola oturumu kendi kayıtlı anahtarını ikinci faktör olarak kullanabilir. Başarı oturum belirtecini yeniler. Başka hesap, farklı oturum, tekrar kanıt ve girişte zaten kullanılan birincil yöntem reddedilir.
 
 ### P7-T05 — Güvenlik politikaları ve oturum yönetimi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T01
 - Referans: §2.2
 - Dosyalar: `apps/server/src/services/security-policy/*`, `apps/admin/src/pages/settings/security/*`
-- İş: politika modeli ve UI, domain sahiplenme, SSO zorunluluğu, MFA politikası, IP allowlist, oturum listesi/iptali, şifre politikası ve yerel ihlal listesi.
+- İş: politika modeli ve UI, domain sahiplenme, SSO zorunluluğu, MFA politikası, IP allowlist, oturum listesi/iptali ve yerel parola politikası.
 - Kabul kriterleri: Allowlist dışı IP'den admin girişi reddedilir, public form çalışmaya devam eder.
 
 ### P7-T05a — Hesabın açık oturumlarını listele ve uzaktan kapat
@@ -710,12 +712,13 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: hesap kimlik hizmeti, HTTP ucu ve PostgreSQL testi
 - Kabul kriterleri: MFA beklemeyen genel oturum ve mevcut parola gerekir. Yeni parola etkin üyeliklerin en uzun asgari sınırını karşılar. Başarı güncel oturumu korur ve sır içermeyen denetim kaydı üretir. Kuruluşa bağlı birleşik oturum hesap parolası değiştiremez. Aynı mevcut parolayla eşzamanlı iki istekten yalnız biri güncelleme yapar.
 
-### P7-T05za — Yerel ihlal listesiyle yeni parolayı denetle
-- [?] Durum
-- Bağımlılık: P7-T05z
-- Referans: §2.2, ADR 0951
-- Dosyalar: yerel parola özeti kataloğu, kaynak bilgisi ve denetim sınamaları
-- Kabul kriterleri: Etkin kural, paketlenmiş 100.000 kayda karşı yeni parolayı çevrimdışı denetler. Geçersiz katalog etkinleştirilemez. Kaynak ve kullanım koşulları dağıtımda belirtilir.
+### P7-T05za — Yerel parola politikasını tamamla
+- [x] Durum
+- Bağımlılık: P7-T05z, P7-T05zc, P7-T05zd
+- Referans: §2.2, `07 §4.1`, ADR 0950, ADR 0951
+- Dosyalar: kuruluş parola politikası, SDK, Genel ayarlar ve doğrulama sınamaları
+- Kabul kriterleri: Kurulum yerel asgari uzunluk kuralını uygular. Eski ihlal ayarı kendiliğinden değişmez, güncel ETag ve yetkili kuruluş yöneticisinin açık seçimi ile kapatılır. Olağan güncellemeler diğer ayarları korur. Etkin parolalar ve oturumlar korunur.
+- 21 kimlik sınaması, iki ağ sınaması ve genel doğrulamada 2.902 test geçti.
 
 ### P7-T05zb — Hesap güvenliğinden parola değiştir
 - [x] Durum
