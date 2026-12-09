@@ -75,7 +75,7 @@ export function createMagicLinkRoutes(kernel: Pick<WrongformKernel, 'plugins' | 
       const page = `<!doctype html><html lang="${tr ? 'tr' : 'en'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WrongForm</title><main><form method="post" action="${basePath}/${token}"><input type="hidden" name="proof" value="${event.cspNonce}"><button type="submit">${label}</button></form></main></html>`
       return new Response(page, { headers: {
         'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
-        'Set-Cookie': `${confirmationCookie}=${marker}; Max-Age=900; ${cookieFlags}`,
+        'Set-Cookie': `${confirmationCookie}=${marker}; Max-Age=600; ${cookieFlags}`,
       } })
     },
   }, {

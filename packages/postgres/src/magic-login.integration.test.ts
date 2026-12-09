@@ -96,17 +96,19 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues requests, confi
           const token = memberPath.split('/').at(-1) ?? ''
           const hash = createHash('sha256').update(token).digest('hex')
           const [stored] = await pool.query(`
-            SELECT token_hash, consumed_at, extract(epoch FROM expires_at - clock_timestamp())::float8 AS ttl
+            SELECT token_hash, consumed_at, extract(epoch FROM expires_at - clock_timestamp())::float8 AS ttl,
+              extract(epoch FROM expires_at - issued_at)::float8 AS lifetime
             FROM core.magic_login_tokens WHERE token_hash = $1
           `, [hash])
-          expect(stored).toMatchObject({ token_hash: hash, consumed_at: null, ttl: expect.any(Number) })
-          expect(stored?.ttl).toBeGreaterThan(880)
-          expect(stored?.ttl).toBeLessThanOrEqual(900)
+          expect(stored).toMatchObject({ token_hash: hash, consumed_at: null, ttl: expect.any(Number), lifetime: 600 })
+          expect(stored?.ttl).toBeGreaterThan(580)
+          expect(stored?.ttl).toBeLessThanOrEqual(600)
           expect(JSON.stringify(await pool.query(`SELECT data FROM pgboss.job WHERE name = 'auth-magic-link.send'`))).not.toContain(token)
 
           const preview = await fetch(origin + memberPath)
           expect(preview.status).toBe(200)
           expect(preview.headers.get('cache-control')).toBe('no-store')
+          expect(preview.headers.getSetCookie()).toEqual([expect.stringContaining('; Max-Age=600; ')])
           const memberConfirmation = prepareConfirmation(await preview.text(), preview.headers.getSetCookie())
           expect(await pool.query('SELECT consumed_at FROM core.magic_login_tokens WHERE token_hash = $1', [hash]))
             .toEqual([{ consumed_at: null }])
@@ -172,6 +174,25 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues requests, confi
           )
           expect(JSON.stringify(audit)).not.toContain(token)
           expect(JSON.stringify(audit)).not.toContain(hash)
+
+          // A rolling deployment might still write the former 15-minute deadline.
+          await pool.query(`
+            UPDATE core.magic_login_tokens
+            SET issued_at = clock_timestamp() - interval '11 minutes', expires_at = clock_timestamp() + interval '4 minutes'
+            WHERE token_hash = $1
+          `, [unusedHash])
+          expect((await confirm(unusedPath, unusedConfirmation)).status).toBe(401)
+
+          // Pre-migration links have the original deadline and no issuance stamp.
+          await pool.query('UPDATE core.magic_login_tokens SET issued_at = NULL WHERE token_hash = $1', [unusedHash])
+          expect((await confirm(unusedPath, unusedConfirmation)).status).toBe(401)
+          expect(await pool.query('SELECT consumed_at FROM core.magic_login_tokens WHERE token_hash = $1', [unusedHash]))
+            .toEqual([{ consumed_at: null }])
+          expect(await pool.query('SELECT count(*)::int AS count FROM core.sessions WHERE user_id = $1', [regular])).toEqual([{ count: 1 }])
+
+          await pool.query(`UPDATE core.magic_login_tokens SET expires_at = clock_timestamp() + interval '6 minutes' WHERE token_hash = $1`, [unusedHash])
+          expect((await confirm(unusedPath, unusedConfirmation)).status).toBe(303)
+          expect((await confirm(unusedPath, unusedConfirmation)).status).toBe(401)
         } finally { await server.stop() }
       } finally { await queue.close() }
     })

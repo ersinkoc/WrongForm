@@ -259,7 +259,9 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
         // A waiter must check expiry against a new statement timestamp after the lock is granted.
         const [claimed] = await sql.query(`
           UPDATE core.magic_login_tokens SET consumed_at = statement_timestamp()
-          WHERE token_hash = $1 AND consumed_at IS NULL AND expires_at > statement_timestamp() RETURNING user_id, platform_destination
+          WHERE token_hash = $1 AND consumed_at IS NULL AND expires_at > statement_timestamp()
+            AND COALESCE(issued_at + interval '10 minutes', expires_at - interval '5 minutes') > statement_timestamp()
+          RETURNING user_id, platform_destination
         `, [hash])
         if (typeof claimed?.user_id !== 'string') return null
         const session = await issueInTransaction(sql, claimed.user_id, { ...options, mfaSatisfied: false, method: 'magic-link' })

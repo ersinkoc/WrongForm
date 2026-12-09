@@ -25,7 +25,7 @@ test.each([[undefined, false], ['platform', true]] as const)('issues an origin-b
   const token = url.pathname.split('/').at(-1) ?? ''
   expect(Buffer.from(token, 'base64url')).toHaveLength(32)
   expect(query.mock.calls[0]?.[1]).toEqual(['owner@example.test', createHash('sha256').update(token).digest('hex'), platformDestination])
-  expect(query.mock.calls[0]?.[0]).toContain("interval '15 minutes'")
+  expect(query.mock.calls[0]?.[0]).toContain("interval '10 minutes'")
 })
 
 test('uses the stored setup origin when issuing a link', async () => {

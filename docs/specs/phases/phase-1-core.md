@@ -887,7 +887,7 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Referans: `02 §11`, `03 §3`, `06 §9`, `07 §4.1`, `ADR 0084`
 - Dosyalar: `packages/kernel/{src/{index,errors,db/migrate.test,identity/*,plugins/*,security/rate-limit}.ts,migrations/0006_magic_login_tokens.sql}`, `packages/plugin-sdk/{src/*,api.md}`, `apps/server/src/{index,http/json,services/identity/*}.ts`, `packages/postgres/src/{identity-test-fixture,magic-login.integration.test,schema/*}.ts`, `plugins/auth-magic-link/*`, `tooling/db-tests/phase-1-rls.sql`, `package.json`, `pnpm-lock.yaml`
 - İş: Birinci parti sağlayıcıyla e-posta isteğini kuyruğa al, platform bildirim cephesini çağır ve tarayıcı onayını ortak oturum akışına bağla.
-- Kabul kriterleri: Hesap durumundan bağımsız kabul, token özeti, 15 dakika, GET önizlemesinde tüketim olmaması, eşzamanlı POST işlemlerinde tek oturum ve MFA durumu doğrulanır.
+- Kabul kriterleri: Hesap durumundan bağımsız kabul, token özeti, on dakika (ADR 1132), GET önizlemesinde tüketim olmaması, eşzamanlı POST işlemlerinde tek oturum ve MFA durumu doğrulanır.
 - Doğrulama: Postgres işi ve Chromium tarayıcı testi, bildirim cephesine teslimi, onay formunu, süresi dolmuş token'ı, işlem geri almayı, eşzamanlı tüketimi ve MFA yönlendirmesini kapsar.
 
 ### P1-T17ea — Platform bildirim kanalının seçilmesi

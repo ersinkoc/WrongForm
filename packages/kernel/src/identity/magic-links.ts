@@ -29,7 +29,7 @@ export function createIdentityMagicLinks(db: Pick<DatabasePools, 'withPlatform'>
             SELECT id, email::text, locale FROM core.users WHERE email OPERATOR(core.=) $1::core.citext AND status = 'active'
           ), issued AS (
             INSERT INTO core.magic_login_tokens (token_hash, user_id, expires_at, platform_destination)
-            SELECT $2, id, statement_timestamp() + interval '15 minutes', $3 FROM account RETURNING user_id
+            SELECT $2, id, statement_timestamp() + interval '10 minutes', $3 FROM account RETURNING user_id
           )
           SELECT account.email, account.locale FROM account JOIN issued ON issued.user_id = account.id
         `, [checked.data.email, digestOpaqueToken(token), checked.data.destination === 'platform'])

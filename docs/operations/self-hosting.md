@@ -36,7 +36,7 @@ Use `--directory <installation-directory>` with migration and serve commands whe
 
 ## Email, SMS, and webhooks
 
-Configure SMTP during setup or through deployment configuration to send invitations and one-time sign-in links. For local testing, add `--profile mail` to Compose, set the SMTP URL to `smtp://mailpit:1025`, and use a sender such as `wrongform@example.test`. [Mailpit inbox](http://localhost:8025/)
+Configure SMTP during setup or through deployment configuration to send invitations and one-time sign-in links. Sign-in links expire ten minutes after issuance. Request a new link if the previous one expired. For local testing, add `--profile mail` to Compose, set the SMTP URL to `smtp://mailpit:1025`, and use a sender such as `wrongform@example.test`. [Mailpit inbox](http://localhost:8025/)
 
 For form phone verification, configure the `sms` object or `WRONGFORM_SMS`. Supported channel identifiers include `notify-sms-twilio/sms` and `notify-sms-netgsm/sms`. Set provider credentials through a protected configuration file or secret injection. [SMS configuration](../../docs/specs/phases/phase-1-core.md#22-konfigürasyon)
 

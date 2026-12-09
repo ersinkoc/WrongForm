@@ -3082,6 +3082,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Kurulum, MFA girişi ve kaldırma yalnız sunucu saatinin güncel 30 saniyelik adımını kabul eder. Bir önceki ve sonraki adım reddedilir. Kullanılmış adım tekrar kabul edilmez. Kayıtlı uygulamalar ve kurtarma kodları çalışır.
 - Doğrulama: Birim testleri adımın iki sınırını ve tekrar kullanımını denetledi. 19 PostgreSQL testinde kurulum, eşzamanlı doğrulama, kurtarma kodu, oturumlar ve kaldırma geçti. Paketlenmiş tarayıcı provasında kayıt ve yeniden başlatma sonrası giriş tamamlandı.
 
+### P7-T16aa — E-postayla giriş bağlantısını on dakikayla sınırla
+- [x] Durum
+- Bağımlılık: P7-T16z
+- Referans: §2.9, Faz 1 e-posta bağlantısı, 03 kimlik modeli, 07 giriş uçları ve ADR 1132
+- Dosyalar: çekirdek e-posta kimliği ve migration, HTTP onayı ve PostgreSQL kabul testi
+- Kabul kriterleri: Yeni bağlantı üretimden itibaren en çok on dakika geçerlidir. Yükseltmeden önceki kayıtlar da on dakikayla sınırlıdır. GET üretim tarihini değiştirmez. Süresi biten bağlantı oturum oluşturmaz. Geçerli bağlantı yalnız bir kez kullanılır.
+- Doğrulama: PostgreSQL yeni kaydın 600 saniyelik süresini, eski kayıtların on dakikada reddedilmesini ve geçerli bağlantının tek kullanımını doğruladı. Paketlenmiş tarayıcı provasında SMTP bağlantısı ve ikinci faktörle giriş tamamlandı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

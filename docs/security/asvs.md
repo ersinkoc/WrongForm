@@ -66,7 +66,7 @@ The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/
 | --- | --- |
 | v5.0.0-6.2.4 | Open. The current policy uses the organization minimum. The common-password catalogue check remains pending. [ADR 0951](../adr/0951-offline-compromised-password-list.md) |
 | v5.0.0-6.2.12 | Open. The breach catalogue was deferred by the installation owner's local-policy decision. [ADR 0951](../adr/0951-offline-compromised-password-list.md) |
-| v5.0.0-6.5.5 | Open. Authenticator codes are valid only in the current 30-second step. Out-of-band email sign-in links still have a 15-minute lifetime. [Authenticator time window tests](../../packages/kernel/src/identity/totp-code.test.ts) · [Email sign-in link implementation](../../packages/kernel/src/identity/magic-links.ts) |
+| v5.0.0-6.5.5 | Open. Management email sign-in links expire in ten minutes, including links issued before the upgrade. Authenticator codes are valid only in the current 30-second step. Public saved-draft email links still follow the respondent session lifetime and need a separate applicability decision. [Authenticator time window tests](../../packages/kernel/src/identity/totp-code.test.ts) · [Email sign-in link expiry](../../packages/postgres/src/magic-login.integration.test.ts) · [Draft resume](../../apps/server/src/services/respondent/session-resume-routes.ts) |
 | v5.0.0-11.4.2 | Open for legacy passwords awaiting their next successful verification. New and updated passwords use scrypt v2. [ADR 1123](../adr/1123-activate-scrypt-v2.md) |
 
 ## Level 2 checklist

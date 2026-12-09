@@ -251,6 +251,7 @@ const coreFiles = [
   '0183_assigned_builder_thread_references.sql',
   '0184_assigned_workflow_notice_references.sql',
   '0185_assigned_workflow_digest_references.sql',
+  '0186_magic_link_issued_at.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

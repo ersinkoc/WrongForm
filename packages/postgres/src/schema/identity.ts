@@ -201,6 +201,7 @@ export const magicLoginTokens = core.table('magic_login_tokens', {
   expiresAt: timestamptz('expires_at').notNull(),
   consumedAt: timestamptz('consumed_at'),
   platformDestination: boolean('platform_destination').notNull().default(false),
+  issuedAt: timestamptz('issued_at').default(sql`statement_timestamp()`),
 }, table => [
   check('magic_login_tokens_token_hash_check', sql`${table.tokenHash} ~ '^[a-f0-9]{64}$'`),
   index('magic_login_tokens_expiry_idx').on(table.expiresAt),
