@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { createWorkflowCatalogueRoute, createWorkflowDefinitionRoutes, createWorkflowMemberRoute, createWorkflowSimulationRoute } from '@wrongform/server'
 import { createWorkflowTrackingRoute } from '@wrongform/server'
 import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -425,7 +426,17 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     run: async () => ({ valid: true, data: { checked: true } }) }
   kernel.registries.dataSources.registerForReload(fieldPlugin, provider)
   kernel.registries.remoteValidators.registerForReload(fieldPlugin, validatorProvider)
-  const submissionKernel = { ...kernel, isCurrentPlugin: (id: string, candidate: string | null) => id === fieldPlugin && candidate === fieldCandidate }
+  const workflowPlugin = 'workflow-core-steps'
+  const workflowCandidate = 'fixture-workflow-digest'
+  await source.query(`INSERT INTO core.plugin_installations (plugin_id,version,trust,manifest,status,candidate_digest)
+    VALUES ($1,'1.0.0','core','{}','installed',$2)`, [workflowPlugin, workflowCandidate])
+  await source.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenant, workflowPlugin])
+  const workflowStep = { name: 'fixture', category: 'automatic',
+    label: { en: 'Fixture step' }, icon: 'check', defaultConfig: {}, configSchema: v.strictObject({}), outcomes: ['done'],
+    enter: async () => ({ complete: { outcome: 'done' } }) }
+  kernel.registries.workflowSteps.registerForReload(workflowPlugin, workflowStep)
+  const submissionKernel = { ...kernel, isCurrentPlugin: (id: string, candidate: string | null) =>
+    id === fieldPlugin && candidate === fieldCandidate || id === workflowPlugin && candidate === workflowCandidate }
   const reader = createTenantContentReader(primary, targets, postgresDriver)
   const missingTarget = createTenantContentReader(primary, {}, postgresDriver)
   const runtimeDirectory = await mkdtemp(join(tmpdir(), 'wrongform-routed-resume-'))
@@ -476,6 +487,8 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }),
         ...(domainTenant && { customDomains: async (request: Request) => ({ request, customDomain: { origin: fileOrigin, tenantId: domainTenant } }) }) },
       routes: [createWorkflowTrackingRoute(primary, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
+        ...createWorkflowDefinitionRoutes(kernel, contentReader), createWorkflowCatalogueRoute(kernel, contentReader),
+        createWorkflowMemberRoute(kernel, contentReader), createWorkflowSimulationRoute(submissionKernel, contentReader),
         ...createFormPublicationRoutes(kernel, undefined, contentReader),
         ...createRuntimeLinkRoutes({ database: primary, requests: kernel.requests, content: contentReader }),
         createRespondentStartRoute({ database: primary, kernel, content: contentReader }),
@@ -1124,6 +1137,49 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     }))
     expect(onNewPublication.status).toBe(201)
     expect(await onNewPublication.json()).toMatchObject({ bootstrap: { form: { versionId: publication.id } } })
+
+    const workflowForm = '/api/v1/forms/' + formToPublish
+    const workflowCollection = workflowForm + '/workflows'
+    const workflowCsrf = cookie.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+    const workflowWrite = (path: string, method: 'PUT' | 'POST', payload: object, headers: Readonly<Record<string, string>> = {}) =>
+      app.fetch(new Request(fileOrigin + path, { method, headers: { cookie, 'x-wf-csrf': workflowCsrf, 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify(payload) }))
+    await source.query("UPDATE core.roles SET permissions = array_append(permissions, 'workflows:manage') WHERE tenant_id = $1 AND id = $2", [tenant, role])
+    const createWorkflow = () => workflowWrite(workflowCollection, 'POST', { name: 'Assigned workflow' }, { 'Idempotency-Key': 'assigned-workflow-create' })
+    const newWorkflow = await createWorkflow()
+    expect(newWorkflow.status).toBe(201)
+    const { id: workflowId } = v.object({ id: v.string() }).parse(await newWorkflow.json())
+    expect(await (await createWorkflow()).json()).toMatchObject({ id: workflowId })
+    expect(await (await get(workflowCollection)).json()).toMatchObject({ items: [{ id: workflowId }] })
+    const workflowPath = workflowCollection + '/' + workflowId
+    const originalWorkflowTag = (await get(workflowPath)).headers.get('etag') ?? expect.unreachable('Expected the workflow revision')
+    const definition = { version: 1, trigger: { kind: 'manual' }, start: 'st_fixture',
+      steps: { st_fixture: { id: 'st_fixture', name: { en: 'Fixture step' }, type: workflowPlugin + '/fixture', config: {}, transitions: [{ on: 'done', to: '$end' }] } },
+      settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } } }
+    const saveWorkflow = () => workflowWrite(workflowPath, 'PUT', { name: 'Assigned workflow', draft: definition }, { 'If-Match': originalWorkflowTag })
+    const savedWorkflow = await saveWorkflow()
+    expect(savedWorkflow.status).toBe(200)
+    expect((await saveWorkflow()).status).toBe(409)
+    const publishWorkflow = () => workflowWrite(workflowPath + '/publish', 'POST', {},
+      { 'If-Match': savedWorkflow.headers.get('etag') ?? expect.unreachable('Expected the saved workflow revision') })
+    await source.query('UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = $2', [tenant, workflowPlugin])
+    expect((await publishWorkflow()).status).toBe(422)
+    await source.query('UPDATE core.tenant_plugins SET enabled = true WHERE tenant_id = $1 AND plugin_id = $2', [tenant, workflowPlugin])
+    const workflowPublish = await publishWorkflow()
+    expect(await workflowPublish.json()).toMatchObject({ currentVersion: 1 })
+    expect(workflowPublish.status).toBe(201)
+    expect(await (await get(workflowPath + '/versions')).json()).toMatchObject({ items: [{ version: 1 }] })
+    expect(await (await get(workflowPath + '/versions/1')).json()).toMatchObject({ definition, version: 1 })
+    expect(await (await get(workflowForm + '/workflow-steps')).json()).toMatchObject({ steps: expect.arrayContaining([expect.objectContaining({ type: workflowPlugin + '/fixture' })]),
+      members: expect.arrayContaining([expect.objectContaining({ id: actor })]) })
+    expect(await (await get(workflowForm + '/workflow-members?selected=' + actor)).json()).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ id: actor })]) })
+    const simulated = await workflowWrite(workflowForm + '/workflow-simulation', 'POST', { definition, values: {}, autoApprove: false,
+      startedAt: '2026-12-09T00:00:00Z', until: '2026-12-09T00:01:00Z' })
+    expect(await simulated.json()).toMatchObject({ history: [{ stepId: 'st_fixture', outcome: 'done' }], effects: [] })
+    expect(simulated.status).toBe(200)
+    expect(await source.query('SELECT id FROM core.workflows WHERE tenant_id = $1 AND id = $2', [tenant, workflowId])).toEqual([])
+    expect(await target.query(`SELECT type FROM core.outbox WHERE tenant_id = $1 AND payload #>> '{subject,id}' = $2`, [tenant, workflowId]))
+      .toEqual([{ type: 'workflow.published' }])
 
     expect((await get(path, sharedCookie)).status).toBe(404)
     expect((await get(path + '/versions', sharedCookie)).status).toBe(404)

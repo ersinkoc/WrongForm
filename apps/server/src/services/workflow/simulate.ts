@@ -1,14 +1,14 @@
 import { v } from '@oxog/vld'
 import type { ExprFunctionDef, ExprValue } from '@wrongform/engine'
 import { formValuesSchema, migrateSchema, WfError } from '@wrongform/kernel'
-import type { WorkflowStepContext, WrongformKernel } from '@wrongform/kernel'
+import type { TenantContentReader, WorkflowStepContext, WrongformKernel } from '@wrongform/kernel'
 import { simulateWorkflow, workflowSimulationInputSchema, workflowSimulationResultSchema } from '@wrongform/workflow-engine'
 import type { SimulationPlan, TaskSpec, WorkflowSimulationInput, WorkflowSimulationResult } from '@wrongform/workflow-engine'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { maxRespondentSubmissionBytes } from '../../api/schemas/respondent.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
-import { requireFormPermission, withFormScope } from '../forms/form-access.js'
+import { requireFormPermission, withFormReadScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { activeWorkflowConditions, workflowConditionFunctions } from '../scripts/workflow-conditions.js'
@@ -109,8 +109,9 @@ async function runScenario(input: WorkflowSimulationInput, tenantId: string, ini
   })
 }
 
-export function createWorkflowSimulationRoute(kernel: TenantManagementKernel & Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>) {
-  const withScope = withFormScope(kernel)
+export function createWorkflowSimulationRoute(kernel: TenantManagementKernel & Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>,
+  content?: Pick<TenantContentReader, 'read'>) {
+  const withScope = withFormReadScope(kernel, content)
   return jsonBodyRoute({
     path: '/api/v1/forms/{id}/workflow-simulation', method: 'post', operationId: 'simulateFormWorkflow',
     summary: 'Simulate a workflow draft with a virtual clock', authentication: 'required',
@@ -121,16 +122,15 @@ export function createWorkflowSimulationRoute(kernel: TenantManagementKernel & P
     const id = formIdSchema.parse(params.id)
     const period = Date.parse(input.until) - Date.parse(input.startedAt)
     if (period < 0 || period > 366 * dayMs) throw new WfError('validation.workflow_simulation_time', 'Choose a test clock within one year of its start')
-    const simulation = await withScope(async (tx, scope) => {
-      const form = await loadForm(tx, scope, id, 'workflows:manage')
-      const [row] = await tx.query(`SELECT COALESCE(v.schema, f.draft_schema) AS schema,
-        COALESCE(t.settings ->> 'timezone', 'UTC') AS timezone
-        FROM core.forms f JOIN core.tenants t ON t.id = f.tenant_id
+    const simulation = await withScope(async (tx, scope, authority) => {
+      const form = await loadForm(tx, scope, id, 'workflows:manage', false, authority)
+      const [row] = await tx.query(`SELECT COALESCE(v.schema, f.draft_schema) AS schema
+        FROM core.forms f
         LEFT JOIN core.form_versions v ON v.tenant_id = f.tenant_id AND v.form_id = f.id AND v.id = f.current_version_id
         WHERE f.tenant_id = $1 AND f.id = $2`, [scope.tenantId, id])
       const source = migrateSchema(row?.schema)
       if (!source.success) throw new WfError('db.invalid_form_schema', 'The form schema is not available')
-      const installed = await effectivePluginInstallations(tx, scope.tenantId)
+      const installed = await effectivePluginInstallations(authority, scope.tenantId)
       const enabled = new Set(installed.keys())
       const core = installed.get('workflow-core-steps')
       if (!core || !kernel.isCurrentPlugin?.(core.id, core.candidate) || Object.values(input.definition.steps)
@@ -146,12 +146,13 @@ export function createWorkflowSimulationRoute(kernel: TenantManagementKernel & P
         sample = await readWorkflowResponse(tx, scope.tenantId, submissionIdSchema.parse(input.submissionId))
         if (sample?.formId !== form.id) throw new WfError('submissions.not_found', 'The sample response was not found')
       }
+      const [organization] = await authority.query("SELECT COALESCE(settings ->> 'timezone', 'UTC') AS timezone FROM core.tenants WHERE id = $1", [scope.tenantId])
       const timestamp = new Date(input.startedAt)
       const initial: WorkflowResponse = { ...(sample ?? { id: 'simulation', formId: form.id, workspaceId: form.workspaceId, number: 1,
         versionId: form.currentVersionId ?? 'simulation', status: source.data.settings.statuses[0]?.key ?? 'new', tags: [], assigneeId: null,
         createdAt: timestamp, updatedAt: timestamp, classification: null, statuses: source.data.settings.statuses, schema: source.data,
-        timezone: v.string().parse(row?.timezone), values: {},
-      }), values: { ...sample?.values, ...responseValues.parse(input.values) } }
+        values: {},
+      }), timezone: v.string().parse(organization?.timezone), values: { ...sample?.values, ...responseValues.parse(input.values) } }
       const builtins = submissionFunctions(kernel.registries, new Set([...enabled].filter(id => id === 'core-functions')))
       const functions = await workflowConditionFunctions(tx, scope.tenantId, builtins, checked.scriptLock)
       return runScenario(input, scope.tenantId, initial, kernel.registries, functions, request.signal,

@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { can, migrateSchema, runtimeConfigSchema } from '@wrongform/kernel'
-import type { WrongformKernel } from '@wrongform/kernel'
+import type { TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { ruleFields, ruleReferences } from '@wrongform/builder-core'
 import type { EngineRegistry } from '@wrongform/engine'
 import { submissionAssigneeIdSchema, submissionAssigneeSchema } from '@wrongform/builder-core/query'
@@ -10,7 +10,7 @@ import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { enabledFields, enabledFunctions, engineFields } from '../builder-catalog/contributions.js'
-import { withFormScope } from '../forms/form-access.js'
+import { withFormReadScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { eligibleSubmissionMembers, memberSearchSchema } from '../submissions/assignees.js'
@@ -53,8 +53,9 @@ export function workflowPalette(contributions: readonly unknown[], rawForm: unkn
       statuses: form.data.settings.statuses.map(({ key, label }) => ({ key, label })) }) }
 }
 
-export function createWorkflowCatalogueRoute(kernel: TenantManagementKernel & Pick<WrongformKernel, 'registries'>): HttpRoute {
-  const withScope = withFormScope(kernel)
+export function createWorkflowCatalogueRoute(kernel: TenantManagementKernel & Pick<WrongformKernel, 'registries'>,
+  content?: Pick<TenantContentReader, 'read'>): HttpRoute {
+  const withScope = withFormReadScope(kernel, content)
   return {
     path: '/api/v1/forms/{id}/workflow-steps', method: 'get', operationId: 'listFormWorkflowSteps',
     summary: 'List enabled workflow steps and form fields', authentication: 'required',
@@ -62,19 +63,19 @@ export function createWorkflowCatalogueRoute(kernel: TenantManagementKernel & Pi
     responses: { 200: { description: 'Workflow step and field catalogue', schema: workflowStepCatalogueSchema } },
     async handler({ params }) {
       const id = formIdSchema.parse(params.id)
-      const result = await withScope(async (tx, scope) => {
-        const { workspaceId } = await loadForm(tx, scope, id, 'workflows:manage')
+      const result = await withScope(async (tx, scope, authority) => {
+        const { workspaceId } = await loadForm(tx, scope, id, 'workflows:manage', false, authority)
         const [row] = await tx.query(`
           SELECT COALESCE(v.schema, f.draft_schema) AS schema
           FROM core.forms f LEFT JOIN core.form_versions v ON v.tenant_id = f.tenant_id AND v.form_id = f.id AND v.id = f.current_version_id
           WHERE f.tenant_id = $1 AND f.id = $2 AND f.deleted_at IS NULL
         `, [scope.tenantId, id])
-        const installed = await effectivePluginInstallations(tx, scope.tenantId)
+        const installed = await effectivePluginInstallations(authority, scope.tenantId)
         const steps = kernel.registries.workflowSteps.list({ pluginIds: [...installed.keys()] })
-        const roles = await tx.query(`
+        const roles = await authority.query(`
           SELECT key, name FROM core.roles WHERE tenant_id = $1 AND archived_at IS NULL ORDER BY name, key
         `, [scope.tenantId])
-        const members = await eligibleSubmissionMembers(tx, scope.tenantId, workspaceId, { permissions: ['submissions:read'], limit: 25 })
+        const members = await eligibleSubmissionMembers(authority, scope.tenantId, workspaceId, { permissions: ['submissions:read'], limit: 25 })
         const webhooks = can(scope.permissions, 'webhooks:manage') ? await tx.query(`
           SELECT DISTINCT ON (url) url, name FROM core.webhooks
           WHERE tenant_id = $1 AND status = 'active' AND (form_ids IS NULL OR $2 = ANY(form_ids))
@@ -92,8 +93,8 @@ export function createWorkflowCatalogueRoute(kernel: TenantManagementKernel & Pi
 
 const workflowMembers = v.strictObject({ items: v.array(submissionAssigneeSchema) })
 
-export function createWorkflowMemberRoute(kernel: TenantManagementKernel): HttpRoute {
-  const withScope = withFormScope(kernel)
+export function createWorkflowMemberRoute(kernel: TenantManagementKernel, content?: Pick<TenantContentReader, 'read'>): HttpRoute {
+  const withScope = withFormReadScope(kernel, content)
   return {
     path: '/api/v1/forms/{id}/workflow-members', method: 'get', operationId: 'findWorkflowMembers',
     summary: 'Find members eligible for workflow assignments', authentication: 'required',
@@ -108,12 +109,12 @@ export function createWorkflowMemberRoute(kernel: TenantManagementKernel): HttpR
       const query = new URL(request.url).searchParams
       const search = memberSearchSchema.parse(query.get('q') ?? '')
       const selected = query.get('selected')
-      const items = await withScope(async (tx, scope) => {
-        const { workspaceId } = await loadForm(tx, scope, id, 'workflows:manage')
+      const items = await withScope(async (tx, scope, authority) => {
+        const { workspaceId } = await loadForm(tx, scope, id, 'workflows:manage', false, authority)
         const options = { permissions: ['submissions:read'] as const, limit: 25 }
-        const items = await eligibleSubmissionMembers(tx, scope.tenantId, workspaceId, { ...options, search })
+        const items = await eligibleSubmissionMembers(authority, scope.tenantId, workspaceId, { ...options, search })
         if (!selected || items.some(item => item.id === selected)) return items
-        const current = await eligibleSubmissionMembers(tx, scope.tenantId, workspaceId, { ...options, userIds: [selected], limit: 1 })
+        const current = await eligibleSubmissionMembers(authority, scope.tenantId, workspaceId, { ...options, userIds: [selected], limit: 1 })
         return [...current, ...items]
       })
       return jsonResponse(workflowMembers.parse({ items }), 200, { 'Cache-Control': 'no-store' })

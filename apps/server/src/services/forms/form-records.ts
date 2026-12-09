@@ -30,7 +30,8 @@ export function formTag(record: FormMetadata) {
   return recordTag(['form', record])
 }
 
-export async function loadForm(tx: SqlExecutor, scope: FormScope, id: string, permission: Permission, lock = false): Promise<FormMetadata> {
+export async function loadForm(tx: SqlExecutor, scope: FormScope, id: string, permission: Permission,
+  lock = false, authority = tx): Promise<FormMetadata> {
   const [row] = await tx.query(`
     SELECT ${formColumns} FROM core.forms f
     JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
@@ -39,7 +40,8 @@ export async function loadForm(tx: SqlExecutor, scope: FormScope, id: string, pe
   `, [scope.tenantId, id])
   if (!row) throw new WfError('forms.not_found', 'The form was not found')
   const form = readForm(row)
-  requireFormPermission(scope, permission, form.workspaceId)
+  if (tx === authority) requireFormPermission(scope, permission, form.workspaceId)
+  else await requireFormWorkspace(authority, scope, permission, form.workspaceId)
   return form
 }
 

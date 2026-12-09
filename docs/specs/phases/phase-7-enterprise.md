@@ -2050,6 +2050,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Takip açıkken yeni hedef yanıtı aynı başarı tekrarıyla aynı bağlantıyı verir. Birincil yalnız ayrı yönlendirme özeti ve tenant içerir. Hedefin güncel durumu gösterilir. Başka kuruluş alan adı, anonim yanıt, arşivli çalışma alanı ve hedefte geçersiz anahtar açılmaz. Taşınan eski bağlantı aynı hedefte doğrulanır. Ortak atamanın sözleşmesi devam eder.
 - İki veritabanlı HTTP provasında yeni ve taşınan bağlantılar, tekrar ve yönlendirme onarımı, güncel durum, tenant ve alan adı yalıtımı, anonim yanıt ve arşivli çalışma alanı doğrulandı. Ortak PostgreSQL'de 19 sınama ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13aq — Akış düzenleyicisini atanmış veritabanına yönlendir
+- [x] Durum
+- Bağımlılık: P6-T09e, P6-T09g, P6-T10, P7-T13ak
+- Referans: §2.3, `07 §4.9`, Faz 6 §2.11 ve ADR 1014
+- Dosyalar: akış taslakları, yayın ve sürüm, düzenleyici kataloğu, simülasyon ve PostgreSQL HTTP sınaması
+- Kabul kriterleri: Atanmış formda akış oluşturulur, kaydedilir, yayımlanır ve geçmiş okunur. ETag ve aynı istek tekrarı çalışır. Yetki, aday eklentiler ve üyeler birincilde denetlenir. Katalog ve simülasyon hedef içeriğini kullanır. Yayın olayı hedefe yazılır; birincil kaynak kopyasına yazılmaz.
+- İki veritabanlı HTTP provasında oluşturma tekrarı, eski ETag, birincildeki eklenti anahtarı, geçmiş, üye seçimi, kayıt bırakmayan simülasyon ve hedefte yayın olayı doğrulandı. Dokuz ortak sınama ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

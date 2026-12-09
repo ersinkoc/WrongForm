@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { can, migrateSchema, newId, WfError } from '@wrongform/kernel'
-import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import {
   workflowDefinitionSchema, workflowDraftSchema as detail, workflowIdSchema, workflowListSchema as listing,
   workflowNameSchema as name, workflowSummarySchema as summary,
@@ -9,8 +9,7 @@ import {
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
-import { withFormScope } from '../forms/form-access.js'
-import { requireFormPermission } from '../forms/form-access.js'
+import { requireFormPermission, withFormReadScope, withFormScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { activeWorkflowConditions } from '../scripts/workflow-conditions.js'
@@ -63,16 +62,18 @@ async function loadWorkflow(tx: SqlExecutor, tenantId: string, form: string, id:
   return read(workflow)
 }
 
-export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel & Pick<WrongformKernel, 'registries'>): readonly HttpRoute[] {
-  const withScope = withFormScope(kernel)
+export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel & Pick<WrongformKernel, 'registries'>,
+  content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
+  const writeScope = withFormScope(kernel, content)
+  const readScope = withFormReadScope(kernel, content)
   return [{
     path: collection, method: 'get', operationId: 'listFormWorkflows', summary: 'List workflows for a form',
     authentication: 'required', parameters: [formId, ...paging], responses: { 200: { description: 'Workflow page', schema: listing } },
     async handler({ request, params }) {
       const id = formIdSchema.parse(params.id)
       const { limit, after } = pagination(request, 'workflows', workflowIdSchema)
-      const rows = await withScope(async (tx, scope) => {
-        await loadForm(tx, scope, id, 'workflows:manage')
+      const rows = await readScope(async (tx, scope, authority) => {
+        await loadForm(tx, scope, id, 'workflows:manage', false, authority)
         return tx.query(`
           SELECT ${listColumns} FROM core.workflows WHERE tenant_id = $1 AND form_id = $2
             AND ($3::text IS NULL OR id > $3)
@@ -87,8 +88,8 @@ export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel & 
     responses: { 201: { description: 'Workflow draft created', schema: detail, headers: etagHeader } },
   }, async ({ request, params }, input) => {
     const id = formIdSchema.parse(params.id)
-    const result = await withScope(async (tx, scope) => {
-      await loadForm(tx, scope, id, 'workflows:manage', true)
+    const result = await writeScope(async (tx, scope, authority) => {
+      await loadForm(tx, scope, id, 'workflows:manage', true, authority)
       const created = await replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'workflow.create' },
         request.headers.get('idempotency-key'), [id, input.name], detail, async () => {
           const [value] = await tx.query(`
@@ -106,8 +107,8 @@ export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel & 
     async handler({ params }) {
       const id = formIdSchema.parse(params.id)
       const target = workflowIdSchema.parse(params.workflowId)
-      const result = await withScope(async (tx, scope) => {
-        await loadForm(tx, scope, id, 'workflows:manage')
+      const result = await readScope(async (tx, scope, authority) => {
+        await loadForm(tx, scope, id, 'workflows:manage', false, authority)
         return loadWorkflow(tx, scope.tenantId, id, target)
       })
       return jsonResponse(result.detail, 200, { ...noStore, ETag: result.etag })
@@ -119,8 +120,8 @@ export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel & 
   }, async ({ request, params }, input) => {
     const id = formIdSchema.parse(params.id)
     const target = workflowIdSchema.parse(params.workflowId)
-    const result = await withScope(async (tx, scope) => {
-      await loadForm(tx, scope, id, 'workflows:manage')
+    const result = await writeScope(async (tx, scope, authority) => {
+      await loadForm(tx, scope, id, 'workflows:manage', false, authority)
       const current = await loadWorkflow(tx, scope.tenantId, id, target, true)
       checkRevision(request, current.etag)
       if (current.detail.status === 'archived') throw new WfError('conflict.workflow_archived', 'The workflow is archived')
@@ -140,8 +141,8 @@ export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel & 
       const target = workflowIdSchema.parse(params.workflowId)
       const collection = `workflow-versions/${id}/${target}`
       const { limit, after } = pagination(request, collection, historyVersion)
-      const versions = await withScope(async (tx, scope) => {
-        await loadForm(tx, scope, id, 'workflows:manage')
+      const versions = await readScope(async (tx, scope, authority) => {
+        await loadForm(tx, scope, id, 'workflows:manage', false, authority)
         await loadWorkflow(tx, scope.tenantId, id, target)
         return tx.query(`SELECT ${versionColumns} ${versionScope}
           AND ($4::integer IS NULL OR v.version < $4) ORDER BY v.version DESC LIMIT $5
@@ -162,8 +163,8 @@ export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel & 
       const id = formIdSchema.parse(params.id)
       const target = workflowIdSchema.parse(params.workflowId)
       const version = Number(historyVersion.parse(params.version))
-      const stored = await withScope(async (tx, scope) => {
-        await loadForm(tx, scope, id, 'workflows:manage')
+      const stored = await readScope(async (tx, scope, authority) => {
+        await loadForm(tx, scope, id, 'workflows:manage', false, authority)
         const [row] = await tx.query(`SELECT ${versionColumns}, v.definition ${versionScope} AND v.version = $4`,
           [scope.tenantId, id, target, version])
         if (!row) throw new WfError('workflow.not_found', 'The published workflow version was not found')
@@ -178,8 +179,8 @@ export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel & 
   }, async ({ request, params }) => {
     const id = formIdSchema.parse(params.id)
     const target = workflowIdSchema.parse(params.workflowId)
-    const result = await withScope(async (tx, scope) => {
-      const form = await loadForm(tx, scope, id, 'workflows:manage', true)
+    const result = await writeScope(async (tx, scope, authority) => {
+      const form = await loadForm(tx, scope, id, 'workflows:manage', true, authority)
       const current = await loadWorkflow(tx, scope.tenantId, id, target, true)
       checkRevision(request, current.etag)
       if (current.detail.status === 'archived' || form.status === 'archived') {
@@ -193,7 +194,7 @@ export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel & 
       `, [scope.tenantId, id])
       const parsed = migrateSchema(source?.schema)
       if (!parsed.success) throw new WfError('db.invalid_form_schema', 'The form schema is not available')
-      const installed = await effectivePluginInstallations(tx, scope.tenantId)
+      const installed = await effectivePluginInstallations(authority, scope.tenantId)
       const conditions = await activeWorkflowConditions(tx, scope.tenantId)
       const checked = checkWorkflowPublication(current.detail.draft, parsed.data, kernel.registries, new Set(installed.keys()), conditions)
       if (!checked.success) throw new WfError('validation.workflow_publication', 'The workflow has publication issues', {
