@@ -230,11 +230,11 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
 }
 
 export function registerDocumentRenderRequests(consumers: EventConsumers, queue: Pick<PluginJobQueue, 'send'>) {
-  return consumers.registerCore('core.document_render_requested', 'request-document', async ({ tenantId, subject }, { signal }) => {
+  return consumers.registerCore('core.document_render_requested', 'request-document', async ({ tenantId, subject }, { signal, jobQueue = queue }) => {
     if (!tenantId || subject.type !== 'document') return
     const data = jobPayload.parse({ tenantId, documentId: subject.id })
     signal.throwIfAborted()
-    await queue.send(queueName, data, { id: stableJobId('document-render', tenantId, data.documentId), singletonKey: data.documentId,
+    await jobQueue.send(queueName, data, { id: stableJobId('document-render', tenantId, data.documentId), singletonKey: data.documentId,
       deadLetter: failedQueue, expireInSeconds: 120, retryLimit: 2, retryDelay: 10, heartbeatSeconds: 30 })
   })
 }

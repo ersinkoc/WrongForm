@@ -2170,6 +2170,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Birincilde yeni oluşturulan iç içe çalışma alanı form seçicisine gelir, boş listesi açılır ve atanmış veritabanında form oluşturulabilir. Form kopyalama ve taşımada aynı etkin başvurular korunur. Etkin formu olan çalışma alanı arşivlenemez. Arşivli veya yetkisiz çalışma alanına atanmış veritabanında bile yazılamaz.
 - Atanmış hedefin üç, ortak veritabanının iki sınaması ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13bf — Olayların ürettiği işleri sahip veritabanının kuyruğuna yaz
+- [x] Durum
+- Bağımlılık: P7-T13aa, P7-T13ab, P7-T13ba
+- Referans: §2.7, `01 §3`, Faz 1 §2.6, ADR 0997 ve ADR 1030
+- Dosyalar: çekirdek olay işleyicisi, sunucunun iş kuyruğu tüketicileri ve PostgreSQL sınaması
+- Kabul kriterleri: Atanmış hedefin işleyicisi bir olaydan yeni iş ürettiğinde hedefin pg-boss kuyruğunu kullanır. Birincil kuyruk değişmez. Doğrudan ve ortak kullanım aynı işi ve tekrar sözleşmesini korur.
+- İki ayrı PostgreSQL veritabanında üç sınama, ortak kullanımda 39 sınama ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

@@ -431,7 +431,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     signal?.throwIfAborted()
 
     const rateLimiter = createRateLimiter(database, { secret: masterKey })
-    const deliveries = new EventDeliveries(database, new EventProcessor(outbox, consumers), queue, undefined, { kind: 'primary' })
+    const deliveries = new EventDeliveries(database, new EventProcessor(outbox, consumers, undefined, undefined, queue),
+      queue, undefined, { kind: 'primary' })
     const scan = configuredFileScan(kernel, config)
     if (scan && !storage) throw new WfError('validation.wrongform_antivirus', 'Private file storage is required for ClamAV scanning')
     registerFileScan({ consumers, protection: protectedFiles, ...(storage && { storage }), ...(scan && { scan }) })

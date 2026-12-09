@@ -91,18 +91,18 @@ async function schedule(tx: SqlExecutor, queue: Pick<PluginJobQueue, 'send'>, si
 
 export function registerSubmissionDocumentAnalysisRequests(consumers: EventConsumers, queue: Pick<PluginJobQueue, 'send'>) {
   return {
-    submitted: consumers.registerCore('submission.created', 'queue-submission-document-analysis', async ({ id, tenantId, subject: target }, { transaction, signal }) => {
+    submitted: consumers.registerCore('submission.created', 'queue-submission-document-analysis', async ({ id, tenantId, subject: target }, { transaction, signal, jobQueue = queue }) => {
       if (!tenantId || target.type !== 'submission') return
-      await schedule(transaction, queue, signal, subject.parse({ tenantId, submissionId: target.id, eventId: id }))
+      await schedule(transaction, jobQueue, signal, subject.parse({ tenantId, submissionId: target.id, eventId: id }))
     }),
-    accepted: consumers.registerCore('file.accepted', 'queue-clean-submission-document-analysis', async ({ tenantId, subject: target }, { transaction, signal }) => {
+    accepted: consumers.registerCore('file.accepted', 'queue-clean-submission-document-analysis', async ({ tenantId, subject: target }, { transaction, signal, jobQueue = queue }) => {
       if (!tenantId || target.type !== 'file') return
       const fileId = fileIdSchema.parse(target.id)
       const [raw] = await transaction.query(`
         SELECT owner_id AS "submissionId" FROM core.files
         WHERE tenant_id = $1 AND id = $2 AND owner_type = 'submission' AND status = 'clean'
       `, [tenantId, fileId])
-      if (raw) await schedule(transaction, queue, signal, { tenantId, ...sourceId.parse(raw), eventId: null }, fileId)
+      if (raw) await schedule(transaction, jobQueue, signal, { tenantId, ...sourceId.parse(raw), eventId: null }, fileId)
     }),
   }
 }

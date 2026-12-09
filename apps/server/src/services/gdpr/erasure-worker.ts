@@ -8,11 +8,11 @@ const write = 'core.gdpr.erase'
 const failed = 'core.gdpr.eraseFailed'
 
 export function registerPrivacyErasureRequests(consumers: EventConsumers, queue: Pick<PluginJobQueue, 'send'>) {
-  consumers.registerCore('core.gdpr.erase_requested', 'request-privacy-erasure', async ({ id, tenantId, subject }, { signal }) => {
+  consumers.registerCore('core.gdpr.erase_requested', 'request-privacy-erasure', async ({ id, tenantId, subject }, { signal, jobQueue = queue }) => {
     if (!tenantId || subject.type !== 'gdpr_request') return
     const data = privacyErasurePayload.parse({ tenantId, requestId: subject.id, eventId: id })
     signal.throwIfAborted()
-    await queue.send(write, data, { id: stableJobId('privacy-erasure', tenantId, data.requestId, id), singletonKey: id,
+    await jobQueue.send(write, data, { id: stableJobId('privacy-erasure', tenantId, data.requestId, id), singletonKey: id,
       deadLetter: failed, expireInSeconds: 3_600, retryLimit: 2, retryDelay: 15, heartbeatSeconds: 60 })
   })
 }

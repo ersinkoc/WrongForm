@@ -154,11 +154,11 @@ export function createDocumentBatchJob({ database, kernel, storage, render }: {
 }
 
 export function registerDocumentBatchRequests(consumers: EventConsumers, queue: Pick<PluginJobQueue, 'send'>) {
-  return consumers.registerCore('core.document_bulk_requested', 'request-document-batch', async ({ tenantId, subject }, { signal }) => {
+  return consumers.registerCore('core.document_bulk_requested', 'request-document-batch', async ({ tenantId, subject }, { signal, jobQueue = queue }) => {
     if (!tenantId || subject.type !== 'document_batch') return
     const data = documentBatchJobPayload.parse({ tenantId, batchId: subject.id })
     signal.throwIfAborted()
-    await queue.send(queueName, data, { id: stableJobId('document-batch', tenantId, data.batchId), singletonKey: data.batchId,
+    await jobQueue.send(queueName, data, { id: stableJobId('document-batch', tenantId, data.batchId), singletonKey: data.batchId,
       deadLetter: failedQueue, expireInSeconds: 7_200, retryLimit: 2, retryDelay: 15, heartbeatSeconds: 60 })
   })
 }

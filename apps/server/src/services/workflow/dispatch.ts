@@ -28,7 +28,7 @@ export async function acceptWorkflowInput(tx: OutboxTransaction, scope: RunScope
 
 export function registerWorkflowWorkRequests(consumers: EventConsumers, queue: Pick<PluginJobQueue, 'send'>): void {
   function handler(kind: WorkflowWork['kind']): TransactionalEventHandler {
-    return async (event, { signal }) => {
+    return async (event, { signal, jobQueue = queue }) => {
       if (!event.tenantId || event.subject.type !== 'workflow_run') return
       const request = job.parse({ ...eventData(kind, event.data), kind, tenantId: event.tenantId,
         runId: event.subject.id, eventId: event.id, occurredAt: event.occurredAt })
@@ -36,7 +36,7 @@ export function registerWorkflowWorkRequests(consumers: EventConsumers, queue: P
       const scheduled = request.kind === 'advance' ? undefined : request.retry?.at ?? (request.kind === 'timer' ? request.at : undefined)
       const startAfter = scheduled && new Date(scheduled)
       signal.throwIfAborted()
-      await queue.send(queueName, request, {
+      await jobQueue.send(queueName, request, {
         id: key, singletonKey: key, retryLimit: 3, retryDelay: 60,
         heartbeatSeconds: 30, expireInSeconds: 300, ...(startAfter && { startAfter }),
       })

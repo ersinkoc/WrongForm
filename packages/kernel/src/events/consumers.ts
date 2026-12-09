@@ -3,6 +3,7 @@ import type { EventEnvelope } from '@wrongform/plugin-sdk'
 import { pluginIdSchema } from '@wrongform/schema'
 import { WfError } from '../errors.js'
 import type { SqlExecutor } from '../db/pools.js'
+import type { PluginJobQueue } from '../jobs/queue.js'
 import type { OutboxTransaction } from './outbox.js'
 
 const consumerName = v.string().regex(/^[a-z][a-z0-9-]{0,39}$/)
@@ -24,7 +25,8 @@ export interface EventSubscription {
 
 export type TransactionalEventHandler = (
   event: EventEnvelope,
-  context: { readonly transaction: OutboxTransaction; readonly signal: AbortSignal; readonly now: Date; readonly auditTransaction?: SqlExecutor },
+  context: { readonly transaction: OutboxTransaction; readonly signal: AbortSignal; readonly now: Date;
+    readonly auditTransaction?: SqlExecutor; readonly jobQueue?: Pick<PluginJobQueue, 'send'> },
 ) => void | Promise<void>
 
 export function matchesEventPattern(type: string, pattern: string): boolean {

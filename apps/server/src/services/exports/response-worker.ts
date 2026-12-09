@@ -8,11 +8,11 @@ const failedQueue = 'core.exports.fail'
 type Queue = Pick<PluginJobQueue, 'send'> & WorkerJobQueue
 
 export function registerResponseExportRequests(consumers: EventConsumers, queue: Pick<Queue, 'send'>) {
-  consumers.registerCore('core.export_requested', 'request-export', async ({ tenantId, subject }, { signal }) => {
+  consumers.registerCore('core.export_requested', 'request-export', async ({ tenantId, subject }, { signal, jobQueue = queue }) => {
     if (!tenantId || subject.type !== 'export') return
     const data = exportJobPayload.parse({ tenantId, exportId: subject.id })
     signal.throwIfAborted()
-    await queue.send(writeQueue, data, {
+    await jobQueue.send(writeQueue, data, {
       id: stableJobId('response-export', data.tenantId, data.exportId), singletonKey: data.exportId, deadLetter: failedQueue,
       expireInSeconds: 3_600, retryLimit: 2, retryDelay: 15, heartbeatSeconds: 60,
     })

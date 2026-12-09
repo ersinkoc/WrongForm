@@ -1,5 +1,6 @@
 import type { EventEnvelope } from '@wrongform/plugin-sdk'
 import type { DatabasePools, SqlExecutor } from '../db/pools.js'
+import type { PluginJobQueue } from '../jobs/queue.js'
 import { eventEnvelopeSchema } from './catalog.js'
 import { matchesSubscription } from './consumers.js'
 import type { EventConsumers } from './consumers.js'
@@ -21,6 +22,7 @@ export class EventProcessor {
     private readonly consumers: EventConsumers,
     private readonly now: () => Date = () => new Date(),
     private readonly primary?: Pick<DatabasePools, 'withTenant'>,
+    private readonly jobQueue?: Pick<PluginJobQueue, 'send'>,
   ) {}
 
   async consume(consumerId: string, input: unknown, signal: AbortSignal = new AbortController().signal): Promise<EventConsumption> {
@@ -74,7 +76,8 @@ export class EventProcessor {
       signal.throwIfAborted()
       if (this.consumers.get(consumerId) !== subscription) throw new EventSubscriptionChanged()
       try {
-        await handler(event, { transaction, signal, now: origin.now, ...(primary && { auditTransaction: primary }) })
+        await handler(event, { transaction, signal, now: origin.now,
+          ...(primary && { auditTransaction: primary }), ...(this.jobQueue && { jobQueue: this.jobQueue }) })
       } catch (error) {
         signal.throwIfAborted()
         throw new EventAttemptFailed(error)

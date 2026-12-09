@@ -37,12 +37,12 @@ export async function planWorkflowClassification({ tx, work, token, response }: 
 }
 
 export function registerWorkflowClassificationRequests(consumers: EventConsumers, queue: Pick<PluginJobQueue, 'send'>) {
-  return consumers.registerCore('core.workflow.classification_requested', 'queue-workflow-classification', async (event, { signal }) => {
+  return consumers.registerCore('core.workflow.classification_requested', 'queue-workflow-classification', async (event, { signal, jobQueue = queue }) => {
     if (!event.tenantId || event.subject.type !== 'workflow_classification_request') return
     const input = job.parse({ ...v.object({ runId: id, tokenId: id }).parse(event.data), tenantId: event.tenantId, requestId: event.subject.id })
     const key = stableJobId('workflow-classification', input.tenantId, input.requestId)
     signal.throwIfAborted()
-    await queue.send(queueName, input, { id: key, singletonKey: key, retryLimit: 2, retryDelay: 15,
+    await jobQueue.send(queueName, input, { id: key, singletonKey: key, retryLimit: 2, retryDelay: 15,
       heartbeatSeconds: 30, expireInSeconds: 300 })
   })
 }

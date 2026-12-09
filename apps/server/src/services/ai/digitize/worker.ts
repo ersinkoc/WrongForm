@@ -31,11 +31,11 @@ const terminalCodes = new Set([
 ])
 
 export function registerDigitizeRequests(consumers: EventConsumers, queue: Pick<PluginJobQueue, 'send'>) {
-  return consumers.registerCore('core.ai_digitize_requested', 'request-digitize', async ({ tenantId, subject }, { signal }) => {
+  return consumers.registerCore('core.ai_digitize_requested', 'request-digitize', async ({ tenantId, subject }, { signal, jobQueue = queue }) => {
     if (!tenantId || subject.type !== 'ai_digitize') return
     const job = payload.parse({ tenantId, id: subject.id })
     signal.throwIfAborted()
-    await queue.send(write, job, { id: stableJobId('ai-digitize', job.tenantId, job.id), singletonKey: job.id,
+    await jobQueue.send(write, job, { id: stableJobId('ai-digitize', job.tenantId, job.id), singletonKey: job.id,
       deadLetter: failed, retryLimit: 2, retryDelay: 15, heartbeatSeconds: 30, expireInSeconds: 10_800 })
   })
 }

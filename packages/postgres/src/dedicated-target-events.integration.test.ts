@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { parseRealtimeServerFrame } from '@wrongform/builder-core'
 import { createDatabasePools, createTenantContentReader, emptySchema, EventCatalog, EventConsumers, EventDeliveries, eventEnvelopeSchema, EventProcessor, newId, Outbox, OutboxDispatcher, PluginEvents, RequestContextStore, runCoreMigrations } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools } from '@wrongform/kernel'
-import { startConfiguredServer } from '@wrongform/server'
+import { registerWorkflowWorkRequests, startConfiguredServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { connectRealtime, seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
@@ -235,6 +235,23 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('dispatches ea
         } finally { resume() }
         await expect(paused).resolves.toBe(4)
         expect(await targetDeliveries.handle(core.id, queuedJob)).toBe('consumed')
+
+        const workflowQueue = 'core.workflow.work'
+        await Promise.all([primaryQueue.ensureQueue(workflowQueue), targetQueue.ensureQueue(workflowQueue)])
+        registerWorkflowWorkRequests(consumers, primaryQueue)
+        const targetOutbox = new Outbox(dedicated, new EventCatalog())
+        const workflowEvent = await targetOutbox.transaction({
+          tenantId: owner, actor: { kind: 'system' }, requestId: 'target-workflow-fixture', now,
+        }, tx => tx.emit('core.workflow.advance_requested', { inputKey: 'fixture' }, {
+          subject: { type: 'workflow_run', id: newId('wfr') },
+        }))
+        const assignedProcessor = new EventProcessor(targetOutbox, consumers, undefined, primary, targetQueue)
+        const assignedDeliveries = new EventDeliveries(dedicated, assignedProcessor, targetQueue, () => now, scope)
+        expect(await assignedDeliveries.handle('core.queue-workflow-advance', { event: workflowEvent })).toBe('consumed')
+        expect(await assignedDeliveries.handle('core.queue-workflow-advance', { event: workflowEvent })).toBe('stale')
+        const workflowJobs = (pool: DatabasePool) => pool.query("SELECT data->>'eventId' AS event FROM pgboss.job WHERE name = $1", [workflowQueue])
+        expect(await workflowJobs(target)).toEqual([{ event: workflowEvent.id }])
+        expect(await workflowJobs(source)).toEqual([])
       } finally { await dedicated.close() }
     } finally { await primary.close() }
   } finally { await Promise.all([targetQueue.close(), primaryQueue.close(), source.close(), target.close()]) }

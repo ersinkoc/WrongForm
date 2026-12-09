@@ -40,7 +40,7 @@ const liveSubmission = `
 `
 
 export function registerSubmissionTextAnalysisRequests(consumers: EventConsumers, queue: Pick<PluginJobQueue, 'send'>) {
-  return consumers.registerCore('submission.created', 'queue-submission-text-analysis', async ({ id: eventId, tenantId, subject }, { transaction, signal }) => {
+  return consumers.registerCore('submission.created', 'queue-submission-text-analysis', async ({ id: eventId, tenantId, subject }, { transaction, signal, jobQueue = queue }) => {
     if (!tenantId || subject.type !== 'submission') return
     const submissionId = submissionIdSchema.parse(subject.id)
     const [raw] = await transaction.query(`SELECT s.revision::text AS revision, s.content_revision::text AS "contentRevision", fv.schema ${liveSubmission}`, [tenantId, submissionId, eventId])
@@ -56,7 +56,7 @@ export function registerSubmissionTextAnalysisRequests(consumers: EventConsumers
     for (const job of jobs) {
       signal.throwIfAborted()
       const id = stableJobId('submission-text-analysis', tenantId, eventId, job.kind)
-      await queue.send(queueName, job, { id, singletonKey: id, retryLimit: 2, retryDelay: 15,
+      await jobQueue.send(queueName, job, { id, singletonKey: id, retryLimit: 2, retryDelay: 15,
         heartbeatSeconds: 30, expireInSeconds: 300 })
     }
   })
