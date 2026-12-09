@@ -1,12 +1,14 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { v } from '@oxog/vld'
+import { createWrongformKernel, emptySchema, eventEnvelopeSchema, EventProcessor, newId, Outbox, runCoreMigrations } from '@wrongform/kernel'
 import type { DatabasePools, QueueJobHandler } from '@wrongform/kernel'
 import { createLocalStorage, startExpiredExportCleanupWorker } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
+import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const queueName = 'core.exports.removeExpired'
@@ -138,4 +140,84 @@ runInPostgres('removes only expired export objects and preserves one audit recor
       expect(await schedules()).toEqual([])
     } finally { await broker.close(); await rm(storeRoot, { recursive: true, force: true }) }
   })
+})
+
+runInPostgres('cleans the assigned expired file and records its audit once on primary', { timeout: 25_000 }, async () => {
+  await withTestDatabase(async ({ pool: source }) => withTestDatabase(async ({ pool: target }) => {
+    await Promise.all([runCoreMigrations(source), runCoreMigrations(target)])
+    const { database: primary, tenantId, formId } = await seedRealtimeForm(source, Buffer.alloc(32, 63))
+    const [form] = await source.query('SELECT workspace_id, created_by FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
+    const { workspace_id: workspace, created_by: owner } = v.object({ workspace_id: v.string(), created_by: v.string() }).parse(form)
+    const reference = 'export-retention-fixture'
+    const assign = (value: string) => source.query('UPDATE core.tenants SET db_target = $2 WHERE id = $1', [tenantId, value])
+    await assign('dedicated:' + reference)
+    await target.query("INSERT INTO core.plans (id,name,limits) VALUES ('realtime-test','Assigned','{}')")
+    await target.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'assigned','Assigned','realtime-test','active')", [tenantId])
+    await target.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Assigned')", [workspace, tenantId])
+    const schema = emptySchema('en')
+    await target.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+      VALUES ($1,$2,$3,'assigned-form','Assigned form','draft',$4,$5)`, [formId, tenantId, workspace, schema, owner])
+    const version = newId('fv')
+    await target.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+      VALUES ($1,$2,$3,1,$4,'fixture','{}',0,$5)`, [version, tenantId, formId, schema, owner])
+    const expired = newId('fil')
+    const result = newId('exp')
+    const storageKey = 't/' + tenantId + '/2026/12/' + expired
+    await target.query(`INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,status,owner_type,owner_id,expires_at)
+      VALUES ($1,$2,'local',$3,'assigned.csv','text/csv',3,'clean','export',$4,now()-interval '1 day')`, [expired, tenantId, storageKey, result])
+    await target.query(`INSERT INTO core.exports (id,tenant_id,form_id,form_version_id,format,locale,query,latest_number,
+      requested_by,requested_by_kind,status,file_id,row_count,completed_at) VALUES ($1,$2,$3,$4,'csv','en','{}',0,$5,'user','ready',$6,0,now()-interval '8 days')`,
+    [result, tenantId, formId, version, owner, expired])
+    const directory = await mkdtemp(join(tmpdir(), 'wrongform-assigned-export-retention-'))
+    const storage = createLocalStorage(directory)
+    const kernel = await createWrongformKernel({ directory, database: primary, plugins: [], hookLogger: { warn() {}, error() {} } })
+    try {
+      await storage.put(storageKey, new Response('42\n').body ?? expect.unreachable('Expected fixture bytes'), { size: 3, mime: 'text/csv' })
+      const content = identityDatabase(target, ['jobs'])
+      let moveAfterScan = false
+      const database: DatabasePools = { ...content, withPlatform: (operation, run) => content.withPlatform(operation, tx => run({
+        ...tx,
+        async query(statement, parameters) {
+          const rows = await tx.query(statement, parameters)
+          if (moveAfterScan && rows.length && statement.includes('SELECT f.id AS "fileId"')) {
+            moveAfterScan = false
+            await assign('shared')
+          }
+          return rows
+        },
+      })) }
+      let handler: QueueJobHandler | undefined
+      const queue = { async ensureQueue() {}, async configureCron() {}, async work(_name: string, run: QueueJobHandler) {
+        handler = run
+        return async () => { handler = undefined }
+      } }
+      const options = { assignment: { primary, tenantId, reference }, catalog: kernel.events.catalog }
+      const report = () => expect.unreachable('Assigned export cleanup failed')
+      const run = () => (handler ?? expect.unreachable('Missing cleanup worker'))({ id: 'fixture', data: { kind: 'cron' }, signal: AbortSignal.timeout(10_000) })
+      const stopDisabled = await startExpiredExportCleanupWorker(database, queue, { name: 'local', driver: storage }, false, report, options)
+      await stopDisabled()
+      expect(handler).toBeUndefined()
+      const stop = await startExpiredExportCleanupWorker(database, queue, { name: 'local', driver: storage }, true, report, options)
+      try {
+        moveAfterScan = true
+        await run()
+        expect(moveAfterScan).toBe(false)
+        expect(await storage.head(storageKey)).not.toBeNull()
+        await assign('dedicated:' + reference)
+        await Promise.all([run(), run()])
+        expect(await storage.head(storageKey)).toBeNull()
+        expect(await target.query(`SELECT e.status AS job, f.status AS file, f.name FROM core.exports e
+          JOIN core.files f ON f.tenant_id = e.tenant_id AND f.id = e.file_id WHERE e.tenant_id = $1 AND e.id = $2`, [tenantId, result]))
+          .toEqual([{ job: 'ready', file: 'deleted', name: 'assigned.csv' }])
+        const [auditEvent] = await target.query("SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'export.output_expired'", [tenantId])
+        const event = eventEnvelopeSchema.parse(auditEvent?.payload)
+        kernel.events.captureAudit({ id: 'audit', trust: 'core' })
+        const processor = new EventProcessor(new Outbox(database, kernel.events.catalog), kernel.events.consumers, undefined, primary)
+        await Promise.all([processor.consume('audit.audit-core-events', event), processor.consume('audit.audit-core-events', event)])
+        const auditRows = "SELECT data FROM core.audit_log WHERE tenant_id = $1 AND action = 'export.output_expired' AND subject_id = $2"
+        expect(await target.query(auditRows, [tenantId, result])).toEqual([])
+        expect(await source.query(auditRows, [tenantId, result])).toEqual([{ data: { fileId: expired } }])
+      } finally { await stop() }
+    } finally { await kernel.stop(); await rm(directory, { recursive: true, force: true }) }
+  }))
 })

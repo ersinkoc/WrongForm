@@ -518,6 +518,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
                 progress: (databaseTargets[assignment.reference]?.poolSize ?? 1) > 1,
                 report: stage => hookLogger.error({ stage }, 'Assigned export cleanup failed'),
               }), stage => hookLogger.error({ stage }, 'Assigned export worker operation failed')))
+              workers.push(await startExpiredExportCleanupWorker(target, targetQueue, storage, config.maintenance?.pruneExpiredExports === true,
+                () => hookLogger.error({}, 'Assigned expired export cleanup failed'), { assignment: placement, catalog: kernel.events.catalog }))
               const processor = new EventProcessor(targetOutbox, consumers, undefined, database, targetQueue)
               workers.push(await startEventWorker({ consumers, queue: targetQueue, subscribe: targetSubscribe,
                 dispatcher: new OutboxDispatcher(target, consumers, targetQueue, local, placement),

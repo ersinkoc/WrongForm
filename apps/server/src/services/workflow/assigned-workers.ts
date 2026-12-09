@@ -9,7 +9,7 @@ const assignments = v.array(v.strictObject({ tenantId: tenantIdSchema, reference
 type Assignment = v.infer<typeof assignments>[number]
 type Stop = () => Promise<void>
 
-type TargetQueue = WorkerJobQueue & TransactionalJobQueue & Pick<PluginJobQueue, 'send'>
+type TargetQueue = WorkerJobQueue & TransactionalJobQueue & Pick<PluginJobQueue, 'send' | 'configureCron'>
 
 export interface AssignedTenantQueues {
   readonly driver: DatabaseDriver

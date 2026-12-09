@@ -98,7 +98,7 @@ When a trusted chain head is saved separately, pass it with `--expected-head <sh
 | Environment variable | Purpose |
 | --- | --- |
 | `WRONGFORM_MAINTENANCE_PRUNE_ORPHAN_UPLOADS=1` | Enables the scheduled cleanup of unclaimed uploads after both the upload and respondent session have expired for at least 24 hours. |
-| `WRONGFORM_MAINTENANCE_PRUNE_EXPIRED_EXPORTS=1` | Enables scheduled removal of expired export file bytes while retaining job and file metadata. |
+| `WRONGFORM_MAINTENANCE_PRUNE_EXPIRED_EXPORTS=1` | Enables scheduled removal of expired export file bytes from the current database placement while retaining job and file metadata. |
 | `WRONGFORM_MAINTENANCE_RESPONSE_RETENTION_MAX_DAYS` | Sets an optional upper bound for response retention rules in newly published forms. |
 
 Rotate a tenant's response data key using the current key version. The worker rewraps older envelopes, and previous versions remain available for existing data. To encrypt legacy sensitive values, run `seal-legacy` in batches and pass the reported `next` value to `--after` until `next` is null.

@@ -41,6 +41,7 @@ const form = v.strictObject({ title: nonEmpty, workspaceId: nonEmpty })
 const accessLink = v.strictObject({ formId: nonEmpty, kind: v.enum(['public', 'single_use', 'personal', 'expiring']) })
 const file = v.strictObject({ ownerType: nonEmpty, ownerId: nonEmpty, mime: nonEmpty, size: v.number().int().min(0) })
 export const legalHoldEventData = v.strictObject({ subjectType: v.enum(['form', 'submission']), subjectId: nonEmpty })
+export const expiredExportEventData = v.strictObject({ fileId: nonEmpty })
 const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'tenant.created': tenant,
   'tenant.updated': tenant,
@@ -137,6 +138,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'export.schedule_updated': v.strictObject({ enabled: v.boolean() }),
   'export.schedule_fired': v.strictObject({ queuedCount: v.number().int().min(0).max(20), failureCode: nonEmpty.nullable() }),
   'export.completed': v.strictObject({ fileId: nonEmpty, rowCount: v.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER) }),
+  'export.output_expired': expiredExportEventData,
   'document.generated': v.strictObject({ submissionId: nonEmpty, templateId: nonEmpty, fileId: nonEmpty, sha256: v.string().regex(/^[0-9a-f]{64}$/u) }),
   'document.revoked': v.strictObject({ reason: nonEmpty }),
   'core.document_render_requested': v.strictObject({}),

@@ -5,7 +5,7 @@ import type { RequestContextStore } from '../context/request-context.js'
 import { appendAudit } from '../db/audit.js'
 import type { DatabasePools } from '../db/pools.js'
 import { WfError } from '../errors.js'
-import { EventCatalog, legalHoldEventData } from './catalog.js'
+import { EventCatalog, expiredExportEventData, legalHoldEventData } from './catalog.js'
 import { EventConsumers } from './consumers.js'
 import type { EventConsumerOwner } from './consumers.js'
 import { LocalEventNotifications } from './local.js'
@@ -20,6 +20,7 @@ function coreAuditData(event: EventEnvelope) {
     const revocation = documentRevocationInputSchema.safeParse(event.data)
     if (revocation.success) return revocation.data
   }
+  if (event.type === 'export.output_expired') return expiredExportEventData.parse(event.data)
   return {}
 }
 

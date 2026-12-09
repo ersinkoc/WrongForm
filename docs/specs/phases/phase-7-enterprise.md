@@ -2516,6 +2516,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış tamamlanma olayı güncel hesap, izin ve kanal birincilden doğrulanınca gönderilir. Bağlantı gelen kutusuna açılır. Olay tekrarı, erişim iptali ve süresi dolan dosya ikinci e-posta üretmez.
 - Paylaşılan ve atanmış PostgreSQL sınamaları geçti. Çift teslim tek e-posta bıraktı. Genel doğrulamada 2.900 test geçti.
 
+### P7-T13cx — Süresi dolan atanmış dışa aktarma baytlarını temizle
+- [x] Durum
+- Bağımlılık: P7-T13cs, P7-T13bx, P3-T10c3b
+- Referans: §2.7, `07 §4.6`, ADR 0444 ve ADR 1075
+- Dosyalar: dışa aktarma temizliği, olay denetimi ve PostgreSQL sınamaları
+- Kabul kriterleri: Varsayılan kapalı kural ve yedi günlük sınır korunur. Güncel hedef yalnız doğru işe ait süresi dolmuş dosyanın baytlarını kaldırır. Geçmiş ve üstveri korunur. Atama yarışı eski hedefte yazımı engeller. Tek denetim kaydı birincile yazılır.
+- İki PostgreSQL sınaması, üç fiziksel hedef senaryosu ve genel doğrulamada 2.900 test geçti. Atama yarışında dosya saklandı. Tamamlanan temizlik birincilde tek denetim kaydı bıraktı.
+
 ### P7-T13cy — Atanmış yanıtlarda toplu üstveri işlemlerini uygula
 - [x] Durum
 - Bağımlılık: P7-T13at, P7-T13ay, P3-T08d2

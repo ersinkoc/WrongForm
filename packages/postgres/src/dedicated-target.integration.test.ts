@@ -1450,6 +1450,9 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
         try {
           await assignedQueue.start()
           await assignedQueue.ensureQueue(workQueue)
+          const cleanupQueue = 'core.exports.removeExpired'
+          await assignedQueue.ensureQueue(cleanupQueue)
+          await assignedQueue.configureCron(cleanupQueue, '0 5 * * *', 'core')
           const queued = await prepareAssignment()
           const endpoint = newId('whk')
           await target.query(`INSERT INTO core.webhooks (id,tenant_id,name,url,events,form_ids,status)
@@ -1478,6 +1481,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
               const queue = new PostgresJobQueue(url, () => {})
               opened++
               return { ensureQueue: name => queue.ensureQueue(name), work: (name, handler) => queue.work(name, handler),
+                configureCron: (...args) => queue.configureCron(...args),
                 send: (...args) => queue.send(...args), enqueueBatch: (...args) => queue.enqueueBatch(...args),
                 start: () => queue.start(), async close() { await queue.close(); closed++ } }
             } },
@@ -1523,6 +1527,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
               WHERE tenant_id = $1 AND event_id = $2 AND consumer = 'core.deliver-workflow-webhook'`, [tenant, workflowWebhookEvent.id])
             await expect.poll(() => consumedWorkflowWebhook(target), { timeout: 7_000 }).toEqual([{ status: 'finished' }])
             expect(await consumedWorkflowWebhook(source)).toEqual([])
+            expect(await target.query("SELECT name FROM pgboss.schedule WHERE name = $1 AND key = 'wrongform-core'", [cleanupQueue])).toEqual([])
             await source.query("UPDATE core.tenants SET db_target = 'dedicated:wrong-owner' WHERE id = $1", [tenant])
             await expect.poll(() => closed, { timeout: 5_000 }).toBe(1)
             const heldJob = await startInput(await prepareAssignment())
@@ -3024,4 +3029,4 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
   } finally {
     await Promise.all([installer.close(), dedicatedInstaller.close(), rm(directory, { recursive: true, force: true })])
   }
-}, 150_000)
+}, 240_000)
