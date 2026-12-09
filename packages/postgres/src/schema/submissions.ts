@@ -3,8 +3,18 @@ import { bigint, check, foreignKey, index, integer, text, unique } from 'drizzle
 import { accessLinks } from './access-links.js'
 import { forms, formVersions } from './builder.js'
 import { bytea, citext, core, jsonObject, tenantPolicy, timestamptz } from './common.js'
+import { tenants } from './identity.js'
 import { respondentSessions } from './respondent.js'
 import { workflowTasks } from './workflows.js'
+
+export const responseTrackingLocations = core.table('response_tracking_locations', {
+  routeDigest: text('route_digest').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+}, table => [
+  check('response_tracking_locations_route_digest_check', sql`${table.routeDigest} ~ '^[0-9a-f]{64}$'`),
+  index('response_tracking_locations_tenant_idx').on(table.tenantId),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
 
 export const submissions = core.table('submissions', {
   id: text('id').primaryKey(),

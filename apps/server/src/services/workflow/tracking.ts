@@ -1,13 +1,14 @@
 import { v } from '@oxog/vld'
-import { digestOpaqueToken, opaqueTokenSchema, tenantIdSchema, textSchema, workflowTrackingResponseSchema, workflowTrackingStepSchema, WfError } from '@wrongform/kernel'
-import type { DatabasePools, SqlExecutor } from '@wrongform/kernel'
+import { digestOpaqueToken, opaqueTokenSchema, textSchema, workflowTrackingResponseSchema, workflowTrackingStepSchema, WfError } from '@wrongform/kernel'
+import type { DatabasePools, SqlExecutor, TenantContentReader } from '@wrongform/kernel'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { openCorrectionWorkflowReview } from '../submissions/corrections.js'
+import { locateTrackingTenant } from './tracking-location.js'
 
 const record = v.strictObject({
   id: v.string(), number: v.string().regex(/^[1-9][0-9]{0,15}$/u).transform(Number),
-  submittedAt: v.date(), status: v.string(), statuses: v.unknown(), correctionPending: v.boolean(),
+  submittedAt: v.date(), status: v.string(), statuses: v.unknown(), correctionPending: v.boolean(), workspaceId: v.string(),
 })
 const statuses = v.array(v.object({ key: v.string(), label: textSchema }))
 const notFound = () => new WfError('workflow.tracking.not_found', 'The tracking link was not found')
@@ -37,27 +38,25 @@ async function publicSteps(tx: SqlExecutor, tenantId: string, submissionId: stri
   return rows.toReversed().map(row => workflowTrackingStepSchema.parse(row))
 }
 
-export function createWorkflowTrackingRoute(database: Pick<DatabasePools, 'withPlatform' | 'withTenant'>): HttpRoute {
+export function createWorkflowTrackingRoute(database: Pick<DatabasePools, 'withPlatform' | 'withTenant'>,
+  content?: Pick<TenantContentReader, 'read'>): HttpRoute {
   return {
     path: '/api/public/v1/tracking/{token}', method: 'get', operationId: 'readWorkflowTracking', summary: 'Read the public response receipt status',
     parameters: [{ in: 'path', name: 'token', required: true, schema: v.string() }],
     rateLimit: ({ clientIp }) => ({ namespace: 'workflow-tracking-ip', subject: clientIp ?? 'unavailable', limit: 90, windowMs: 60_000 }),
-    responses: { 200: { description: 'Public response status', schema: workflowTrackingResponseSchema }, 404: { description: 'Unknown tracking link' } },
+    responses: { 200: { description: 'Public response status', schema: workflowTrackingResponseSchema },
+      404: { description: 'Unknown tracking link' }, 503: { description: 'The assigned organization database is unavailable' } },
     async handler({ params, customDomain }) {
       const token = opaqueTokenSchema.safeParse(params.token)
       if (!token.success) throw notFound()
       const digest = digestOpaqueToken(token.data)
-      const [located] = await database.withPlatform('tenancy', tx => tx.query(`
-        SELECT tenant_id AS "tenantId" FROM core.submissions
-        WHERE tracking_token_hash = $1 AND ($2::text IS NULL OR tenant_id = $2)
-          AND deleted_at IS NULL AND anonymized_at IS NULL
-      `, [digest, customDomain?.tenantId ?? null]))
-      const parsed = tenantIdSchema.safeParse(located?.tenantId)
-      if (!parsed.success) throw notFound()
-      const tenantId = parsed.data
-      const tracking = await database.withTenant(tenantId, async tx => {
-        const [raw] = await tx.query(`
-        SELECT s.id, s.number::text AS number, s.created_at AS "submittedAt", s.status,
+      const tenantId = await database.withPlatform('tenancy', tx =>
+        locateTrackingTenant(tx, token.data, digest, customDomain?.tenantId ?? null, content !== undefined))
+      if (!tenantId) throw notFound()
+      const tracking = await database.withTenant(tenantId, authority => {
+        const read = async (tx: SqlExecutor) => {
+          const [raw] = await tx.query(`
+        SELECT s.id, s.number::text AS number, s.created_at AS "submittedAt", s.status, f.workspace_id AS "workspaceId",
           COALESCE(current.schema #> '{settings,statuses}', original.schema #> '{settings,statuses}') AS statuses,
           EXISTS (
             SELECT 1 FROM core.submission_correction_requests c
@@ -73,23 +72,31 @@ export function createWorkflowTrackingRoute(database: Pick<DatabasePools, 'withP
           ) AS "correctionPending"
         FROM core.submissions s JOIN core.tenants t ON t.id = s.tenant_id AND t.status = 'active'
         JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.status = 'published' AND f.deleted_at IS NULL
-        JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
         JOIN core.form_versions original ON original.tenant_id = f.tenant_id AND original.form_id = f.id AND original.id = s.form_version_id
         LEFT JOIN core.form_versions current ON current.tenant_id = f.tenant_id AND current.form_id = f.id AND current.id = f.current_version_id
         WHERE s.tenant_id = $1 AND s.tracking_token_hash = $2 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
+          AND ($3::boolean OR EXISTS (SELECT 1 FROM core.workspaces w
+            WHERE w.tenant_id = s.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL))
           AND EXISTS (SELECT 1 FROM core.workflows workflow JOIN core.workflow_versions version
             ON version.tenant_id = workflow.tenant_id AND version.workflow_id = workflow.id AND version.version = workflow.current_version
             WHERE workflow.tenant_id = s.tenant_id AND workflow.form_id = s.form_id AND workflow.status = 'published'
               AND version.definition #> '{settings,tracking,enabled}' = 'true'::jsonb)
-        `, [tenantId, digest])
-        if (!raw) throw notFound()
-        const { id, number, submittedAt, status, correctionPending, statuses: formStatuses } = record.parse(raw)
-        const label = statuses.safeParse(formStatuses).data?.find(candidate => candidate.key === status)?.label ?? { en: status }
-        const steps = await publicSteps(tx, tenantId, id)
-        return workflowTrackingResponseSchema.parse({ number, submittedAt: submittedAt.toISOString(), status: label,
-          ...(steps.length && { steps }),
-          ...(correctionPending && { correctionPending }),
-        })
+        `, [tenantId, digest, tx !== authority])
+          if (!raw) throw notFound()
+          const { id, number, submittedAt, status, correctionPending, statuses: formStatuses, workspaceId } = record.parse(raw)
+          if (tx !== authority) {
+            const [workspace] = await authority.query('SELECT id FROM core.workspaces WHERE tenant_id = $1 AND id = $2 AND archived_at IS NULL',
+              [tenantId, workspaceId])
+            if (!workspace) throw notFound()
+          }
+          const label = statuses.safeParse(formStatuses).data?.find(candidate => candidate.key === status)?.label ?? { en: status }
+          const steps = await publicSteps(tx, tenantId, id)
+          return workflowTrackingResponseSchema.parse({ number, submittedAt: submittedAt.toISOString(), status: label,
+            ...(steps.length && { steps }),
+            ...(correctionPending && { correctionPending }),
+          })
+        }
+        return content ? content.read(tenantId, authority, read) : read(authority)
       })
       return jsonResponse(tracking, 200,
         { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow' })

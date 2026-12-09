@@ -242,6 +242,7 @@ const coreFiles = [
   '0174_respondent_session_locations.sql',
   '0175_respondent_resume_locations.sql',
   '0176_dedicated_file_keys.sql',
+  '0177_response_tracking_locations.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

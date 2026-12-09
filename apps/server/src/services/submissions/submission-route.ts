@@ -10,6 +10,7 @@ import { canonicalJsonHash } from '../canonical-json.js'
 import { locateRespondentSession, withLocatedRespondentSession } from '../respondent/session-access.js'
 import type { ContactKeys } from '../respondent/verified-contact.js'
 import { idempotencyKey, readTenantCreationResult, replayCreation } from '../tenancy/creation-requests.js'
+import { registerTrackingLocation } from '../workflow/tracking-location.js'
 import type { createProtectedResponseValues } from './protected-values.js'
 import { createReplayReceiptProtection, replayReceiptSchema } from './replay-receipt.js'
 import type { SubmissionReceipt } from './replay-receipt.js'
@@ -78,6 +79,12 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
       jsonResponse({ ...receipt, ...(editable && { editToken: editTokenFor(proof.tenantId, id, receipt.submissionId) }),
         ...(tracked && { trackingToken: trackingTokenFor(proof.tenantId, id, receipt.submissionId) }),
       }, 200, noStore)
+    async function recordTracking(tx: SqlExecutor, authority: SqlExecutor, receipt: SubmissionReceipt): Promise<SubmissionReceipt> {
+      if (tx !== authority && receipt.tracked) {
+        await registerTrackingLocation(authority, proof.tenantId, trackingTokenFor(proof.tenantId, id, receipt.submissionId))
+      }
+      return receipt
+    }
     async function priorReceipt(tx: SqlExecutor) {
       if (key === null) return
       const stored = await readTenantCreationResult(tx, scope, key, replayInput, replayReceiptSchema)
@@ -90,7 +97,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
     }
     const prepared = await withLocatedRespondentSession(database, proof, now, async (tx, respondent, linkAtLimit, authority) => {
       const prior = await priorReceipt(tx)
-      if (prior) return { prior } as const
+      if (prior) return { prior: await recordTracking(tx, authority, prior) } as const
       if (linkAtLimit) return closedLink()
       return publishedValidationScope(tx, respondent, kernel, authority)
     }, sessionOptions)
@@ -106,7 +113,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
     const commitTime = new Date()
     const receipt = await withLocatedRespondentSession(database, proof, commitTime, async (tx, respondent, linkAtLimit, authority) => {
       const prior = await priorReceipt(tx)
-      if (prior) return prior
+      if (prior) return recordTracking(tx, authority, prior)
       if (linkAtLimit) return closedLink()
       const current = await publishedValidationScope(tx, respondent, kernel, authority)
       if (current.stamp !== prepared.stamp) throw new WfError('conflict.submission_stale', 'The form session changed while validating')
@@ -128,7 +135,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
         const sensitive = Object.values(respondent.form.schema.nodes).some(node => node.kind === 'field' && node.sensitive)
         return key !== null && sensitive ? receipts.encrypt(scope, key, renderedReceipt) : renderedReceipt
       })
-      return receipts.read(scope, key, stored)
+      return recordTracking(tx, authority, receipts.read(scope, key, stored))
     }, sessionOptions)
     return receiptResponse(receipt)
   })

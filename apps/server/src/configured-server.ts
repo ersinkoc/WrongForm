@@ -539,7 +539,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...(runtime && config.domainTls && { customDomains: createCustomDomainRouter(database, new URL(config.publicUrl)) }),
           authenticate: authenticateTenant, enforceTenantNetwork: tenantNetwork.enforce, authenticatePlatform: createPlatformAuthenticator({ sessions }) },
         routes: [shared.route, assets.route, previewScripts.route, editScripts.route, ...runtimeRoutes,
-          createWorkflowTrackingRoute(database), ...createWorkflowActionRoutes(database, kernel, masterKey, invokeWorkflowStep),
+          createWorkflowTrackingRoute(database, options.tenantContent), ...createWorkflowActionRoutes(database, kernel, masterKey, invokeWorkflowStep),
           ...createRuntimeLinkRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }),
             ...(options.tenantContent && { content: options.tenantContent }) }),
           ...createRuntimeResumeRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }),

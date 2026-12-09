@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { createWorkflowTrackingRoute } from '@wrongform/server'
 import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -470,10 +471,11 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
         return { providerId: 'target-verification-fixture' }
       } },
     } }
-    const application = (contentReader: typeof reader) => createHttpApp({
+    const application = (contentReader: typeof reader, domainTenant?: string) => createHttpApp({
       version: '1.0.0', rateLimiter, readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
-      security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-      routes: [...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
+      security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }),
+        ...(domainTenant && { customDomains: async (request: Request) => ({ request, customDomain: { origin: fileOrigin, tenantId: domainTenant } }) }) },
+      routes: [createWorkflowTrackingRoute(primary, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
         ...createFormPublicationRoutes(kernel, undefined, contentReader),
         ...createRuntimeLinkRoutes({ database: primary, requests: kernel.requests, content: contentReader }),
         createRespondentStartRoute({ database: primary, kernel, content: contentReader }),
@@ -663,6 +665,12 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       VALUES ($3,$1,$2,1,$4::jsonb,repeat('c',64),$6::jsonb,0,$5,$7::jsonb)`,
     [tenant, submissionForm, submissionVersion, submissionSchema, actor, { [fieldPlugin]: '1.0.0' },
       { 'tenant/eligibility': { id: validator, version: 1, sourceHash } }])
+    const trackingWorkflow = newId('wfl')
+    await target.query(`INSERT INTO core.workflows (id,tenant_id,form_id,name,draft)
+      VALUES ($2,$1,$3,'Routing fixture workflow','{}')`, [tenant, trackingWorkflow, submissionForm])
+    await target.query(`INSERT INTO core.workflow_versions (tenant_id,workflow_id,version,definition,published_by)
+      VALUES ($1,$2,1,'{"settings":{"tracking":{"enabled":true,"showSteps":"none"}}}',$3)`, [tenant, trackingWorkflow, actor])
+    await target.query("UPDATE core.workflows SET status = 'published', current_version = 1 WHERE tenant_id = $1 AND id = $2", [tenant, trackingWorkflow])
     const submissionStart = await app.fetch(new Request(publicSessions, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-WF-Form-Version': submissionVersion },
       body: JSON.stringify({ link: { tenantSlug: organization?.slug, slug: 'target-only-submission' } }),
@@ -687,9 +695,42 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(await target.query('SELECT session_id FROM core.respondent_drafts WHERE tenant_id = $1 AND session_id = $2', [tenant, submitSession]))
       .toEqual([{ session_id: submitSession }])
     const posted = await submit()
-    const receipt = await posted.json() as { submissionId: string; number: number }
+    const receipt = await posted.json() as { submissionId: string; number: number; trackingToken: string }
     expect({ status: posted.status, receipt }).toMatchObject({ status: 200, receipt: { submissionId: expect.any(String), number: 1 } })
     expect(await (await submit()).json()).toEqual(receipt)
+    expect(receipt.trackingToken).toMatch(/^[A-Za-z0-9_-]{43}$/u)
+    const trackingPath = '/api/public/v1/tracking/' + receipt.trackingToken
+    expect((await get(trackingPath)).status).toBe(200)
+    expect(await (await get(trackingPath)).json()).toMatchObject({ number: 1, status: { en: 'New' } })
+    expect((await get(trackingPath, cookie, application(missingTarget))).status).toBe(503)
+    expect((await get(trackingPath, cookie, application(reader, shared))).status).toBe(404)
+    const trackingHash = createHash('sha256').update(receipt.trackingToken).digest('hex')
+    const trackingRoute = createHash('sha256').update('wrongform.response.tracking-route.v1:' + receipt.trackingToken).digest('hex')
+    expect(await source.query('SELECT route_digest FROM core.response_tracking_locations WHERE tenant_id = $1', [tenant]))
+      .toEqual([{ route_digest: trackingRoute }])
+    expect(await target.query('SELECT route_digest FROM core.response_tracking_locations WHERE tenant_id = $1', [tenant])).toEqual([])
+    await source.query('DELETE FROM core.response_tracking_locations WHERE tenant_id = $1 AND route_digest = $2', [tenant, trackingRoute])
+    expect((await get(trackingPath)).status).toBe(404)
+    expect(await (await submit()).json()).toEqual(receipt)
+    expect((await get(trackingPath)).status).toBe(200)
+    await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+    expect((await get(trackingPath)).status).toBe(404)
+    await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
+    await target.query("UPDATE core.submissions SET status = 'closed' WHERE tenant_id = $1 AND id = $2", [tenant, receipt.submissionId])
+    expect(await (await get(trackingPath)).json()).toMatchObject({ number: 1, status: { en: 'Closed' } })
+    await target.query('UPDATE core.submissions SET anonymized_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, receipt.submissionId])
+    expect((await get(trackingPath)).status).toBe(404)
+    await target.query("UPDATE core.submissions SET status = 'new', anonymized_at = NULL WHERE tenant_id = $1 AND id = $2", [tenant, receipt.submissionId])
+    const legacyTrackingToken = randomBytes(32).toString('base64url')
+    const legacyTrackingHash = createHash('sha256').update(legacyTrackingToken).digest('hex')
+    const legacyTrackingPath = '/api/public/v1/tracking/' + legacyTrackingToken
+    await source.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, link_id, session_id, values, meta, tracking_token_hash)
+      VALUES ($2,$1,$3,$4,1,$5,$6,'{}','{}',$7)`, [tenant, receipt.submissionId, form, firstVersion, 'lnk_public_' + form, legacySession, legacyTrackingHash])
+    expect((await get(legacyTrackingPath)).status).toBe(404)
+    await target.query('UPDATE core.submissions SET tracking_token_hash = $3 WHERE tenant_id = $1 AND id = $2', [tenant, receipt.submissionId, legacyTrackingHash])
+    expect((await get(trackingPath)).status).toBe(404)
+    expect(await (await get(legacyTrackingPath)).json()).toMatchObject({ number: 1, status: { en: 'New' } })
+    await target.query('UPDATE core.submissions SET tracking_token_hash = $3 WHERE tenant_id = $1 AND id = $2', [tenant, receipt.submissionId, trackingHash])
     expect((await submit('Allowed different response')).status).toBe(409)
     expect((await submit(undefined, application(missingTarget))).status).toBe(503)
     const findSubmissions = (pool: DatabasePool) => pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1 AND session_id = $2',

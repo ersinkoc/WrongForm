@@ -2042,6 +2042,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Anahtar yokken hassas ek için rezervasyon ve yeni bayt kabul edilmez. Etkin anahtar varsa şifreli ek hedefte tamamlanır; yalnız sürüm referansı hedefe yazılır. İmzalı bağlantı ekin içeriğini birincil anahtarla açar. Yanlış hedef veya tenant için anahtar referansı eklenemez. Ortak yüklemede mevcut davranış korunur.
 - İki veritabanlı HTTP provasında anahtar yokken rezervasyon ve aktarım reddedildi. Anahtar yeniden etkin olduğunda kaldığı yerden tamamlanan ek hedefte şifreli saklandı ve imzalı bağlantıyla açıldı. Ortak PostgreSQL'de 17 sınama ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
 
+### P7-T13ap — Yanıt takip bağlantısını atanmış veritabanında aç
+- [x] Durum
+- Bağımlılık: P6-T11a, P6-T11b, P7-T13af
+- Referans: §2.3, `07 §4.9`, Faz 6 §2.10 ve ADR 1013
+- Dosyalar: takip yönlendirme migration'ı, gönderim makbuzu, takip HTTP ucu ve PostgreSQL sınaması
+- Kabul kriterleri: Takip açıkken yeni hedef yanıtı aynı başarı tekrarıyla aynı bağlantıyı verir. Birincil yalnız ayrı yönlendirme özeti ve tenant içerir. Hedefin güncel durumu gösterilir. Başka kuruluş alan adı, anonim yanıt, arşivli çalışma alanı ve hedefte geçersiz anahtar açılmaz. Taşınan eski bağlantı aynı hedefte doğrulanır. Ortak atamanın sözleşmesi devam eder.
+- İki veritabanlı HTTP provasında yeni ve taşınan bağlantılar, tekrar ve yönlendirme onarımı, güncel durum, tenant ve alan adı yalıtımı, anonim yanıt ve arşivli çalışma alanı doğrulandı. Ortak PostgreSQL'de 19 sınama ve `pnpm verify --maxWorkers=2` ile 2.899 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12
