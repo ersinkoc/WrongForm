@@ -20,6 +20,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms an opted-in S
     const secondConfirm = secondPortal + '/confirm'
     const secondIssuer = 'urn:fixture:second-portal'
     const secondEmail = 'second-portal-member@example.test'
+    const metadataXml = '<EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata" entityID="urn:fixture:portal"><Organization><OrganizationName xml:lang="tr">Çağrı</OrganizationName></Organization></EntityDescriptor>'
     let assertionId = '_signed-fixture'
     const rule = { source: 'group', attribute: 'groups', rules: [], defaultRoleKey: 'editor', syncOnLogin: true }
     await pool.query(`
@@ -44,7 +45,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms an opted-in S
     const browser = await chromium.launch()
     try {
       core.registries.authProviders.registerForReload('auth-saml', { name: 'saml', kind: 'primary', saml: {
-        metadata: () => '', async start() { return expect.unreachable('Expected portal sign-in') }, async verify() { return null },
+        metadata: () => metadataXml, async start() { return expect.unreachable('Expected portal sign-in') }, async verify() { return null },
         async verifyPortal(input, response) {
           if (response !== 'verified-portal-fixture') return null
           const second = input.identityProviderId === secondIssuer
@@ -66,6 +67,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms an opted-in S
           secretKeys: new SecretKeyRing(1, [{ version: 1, key: masterKey }]) }),
         ...createSessionManagementRoutes({ sessions, tenantSso, resolvePermissions: authorization.resolvePermissions })],
       })
+      const metadata = await fetch(`${origin}/api/v1/auth/saml/${providerId}/metadata?tenant=realtime-test`)
+      expect(metadata.status).toBe(200)
+      expect(metadata.headers.get('content-type')).toBe('application/samlmetadata+xml; charset=utf-8')
+      expect(new TextDecoder('utf-8', { fatal: true }).decode(await metadata.arrayBuffer())).toBe(metadataXml)
       const context = await browser.newContext()
       const other = await browser.newContext()
       const page = await context.newPage()

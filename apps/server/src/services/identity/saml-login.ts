@@ -253,7 +253,9 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions, t
         SELECT id FROM core.saml_providers WHERE tenant_id = $1 AND id = $2
       `, [tenant.data, id])).length === 1)
       if (!tenant.success || !available) throw new WfError('saml_provider.not_found', 'The SAML provider was not found')
-      return new Response(provider.metadata(samlServiceProvider(canonical, tenant.data, id)), { headers: { ...noStore, 'Content-Type': 'application/samlmetadata+xml' } })
+      return new Response(provider.metadata(samlServiceProvider(canonical, tenant.data, id)), {
+        headers: { ...noStore, 'Content-Type': 'application/samlmetadata+xml; charset=utf-8' },
+      })
     },
   }, jsonBodyRoute({
     method: 'post', path: `${base}/{id}/start`, operationId: 'startSamlSignIn', summary: 'Start organization SAML sign-in',

@@ -151,6 +151,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - S3 sürücüsü yapılandırılmış bölgeyi kullanır ve yanıtın önerdiği başka bir bölgeye isteği yeniden göndermez. [ADR 1162](../../adr/1162-pin-s3-region-routing.md)
 - Uygulama ve PDF renderer üretim imajları, `SIGUSR1` ile Node inspector açılmasını engeller. İmaj denetimi ve imzalama provası üretim ayarını doğrular. [ADR 1164](../../adr/1164-disable-release-node-signal-debugging.md)
 - İmzalı CSV dışa aktarma indirmelerinde içerik türü UTF-8 kodlamasını bildirir. Eski kayıtlar için indirme katmanı eksik charset bilgisini tamamlar. [ADR 1165](../../adr/1165-declare-utf8-csv-exports.md)
+- Tarayıcı belgeleri, JavaScript ve CSS ile SAML SP metadata yanıtı UTF-8 kodlamasını içerik türünde bildirir. [ADR 1167](../../adr/1167-verify-http-utf8-media-types.md)
 
 ## 3. Görevler
 
@@ -3462,6 +3463,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: CI iş akışı
 - Kabul kriterleri: LibreOffice kurulumu ve mevcut çalışma kitabı testi bağımsız CI işinde çalışır. `verify`, bu işin sonucunu gerekli denetimlerden biri olarak değerlendirir.
 - Doğrulama: `actionlint` iş akışını doğruladı. Geçici Node 26 container'ında LibreOffice kurulumu ve `pnpm test:exports` geçti.
+
+### P7-T16bt — Tarayıcı varlıklarında ve SAML metadata'da UTF-8'i doğrula
+- [x] Durum
+- Bağımlılık: P7-T16br, P7-T02d
+- Referans: §2.9, `07 §3, §4.1` ve ADR 1167
+- Dosyalar: SAML metadata yanıtı, paketli HTTP provası, PostgreSQL testi ve ASVS kanıtı
+- Kabul kriterleri: Yönetim ve yayımlanmış form belgeleri ile bu belgelerin JavaScript ve CSS dosyaları doğru UTF-8 medya türü taşır. SAML metadata ucu UTF-8 XML bildirir ve Türkçe karakter içeren XML istemcide doğru çözülür.
+- Doğrulama: Gerçek PostgreSQL ve HTTP dinleyicisiyle SAML metadata başlığı ve XML baytları doğrulandı. Yeni Docker imajında belgeler ve statik varlıklar iki veritabanı düzeninde doğrulandı. Genel doğrulamanın kapsam koşusundaki 2.979 test geçti.
 
 ## 4. Çıkış kapısı
 

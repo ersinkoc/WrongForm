@@ -1,14 +1,22 @@
 import { expect } from '@playwright/test'
 
-async function verifyPackagedAsset(origin: URL, document: string, directory: string) {
-  const scripts = document.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)
-  const path = Array.from(scripts, match => match[1]).find(src => src?.startsWith(`${directory}/`))
-  if (!path) throw new Error('Missing JavaScript entry under ' + directory)
+const utf8 = new TextDecoder('utf-8', { fatal: true })
 
-  const asset = await fetch(new URL(path, origin), { redirect: 'manual' })
-  expect(asset.status, path).toBe(200)
-  expect(asset.headers.get('content-type')).toContain('javascript')
-  expect((await asset.arrayBuffer()).byteLength).toBeGreaterThan(0)
+async function verifyPackagedAssets(origin: URL, document: string, directory: string) {
+  const entries = [
+    { attribute: /<script\b[^>]*\bsrc="([^"]+)"/g, mediaType: 'text/javascript' },
+    { attribute: /<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+)"/g, mediaType: 'text/css' },
+  ]
+  for (const { attribute, mediaType } of entries) {
+    const path = Array.from(document.matchAll(attribute), match => match[1]).find(src => src?.startsWith(`${directory}/`))
+    if (!path) throw new Error(`Missing ${mediaType} entry under ${directory}`)
+
+    const asset = await fetch(new URL(path, origin), { redirect: 'manual' })
+    expect(asset.status, path).toBe(200)
+    expect(asset.headers.get('content-type'), path).toBe(`${mediaType}; charset=utf-8`)
+    expect(asset.headers.get('x-content-type-options'), path).toBe('nosniff')
+    expect(utf8.decode(await asset.arrayBuffer()).length, path).toBeGreaterThan(0)
+  }
 }
 
 export async function verifyPackagedHttpPolicy(origin: URL, publicForm: URL, sessionCookie: string) {
@@ -36,11 +44,11 @@ export async function verifyPackagedHttpPolicy(origin: URL, publicForm: URL, ses
     expect(nonces.has(nonce)).toBe(false)
     nonces.add(nonce)
     if (assetDirectory) {
-      expect(response.headers.get('content-type')).toContain('text/html')
+      expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8')
       expect(response.headers.get('cache-control')).toBe('no-store')
-      const document = await response.text()
+      const document = utf8.decode(await response.arrayBuffer())
       expect(document).toContain(`nonce="${nonce}"`)
-      await verifyPackagedAsset(origin, document, assetDirectory)
+      await verifyPackagedAssets(origin, document, assetDirectory)
     } else {
       expect(response.headers.get('content-type')).toContain('application/problem+json')
       await response.body?.cancel()
