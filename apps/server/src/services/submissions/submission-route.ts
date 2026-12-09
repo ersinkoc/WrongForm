@@ -1,9 +1,10 @@
 import { newId, WfError } from '@wrongform/kernel'
-import type { DatabasePools, FormSubmissionGuard, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePools, FormSubmissionGuard, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { maxRespondentSubmissionBytes, respondentSessionIdSchema, respondentSubmissionReceiptSchema, respondentSubmissionSchema } from '../../api/schemas/respondent.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { queueRespondentReceiptDocument } from '../documents/receipt-render.js'
+import { readRuntimeContent } from '../links/access-link.js'
 import { receiptRecipient } from '../notify/receipt-recipient.js'
 import { canonicalJsonHash } from '../canonical-json.js'
 import { locateRespondentSession, withLocatedRespondentSession } from '../respondent/session-access.js'
@@ -32,7 +33,7 @@ function closedLink(): never {
   throw new WfError('link.closed', 'The form is not accepting responses from this link')
 }
 
-export function createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl, guard, rejectedSpam, documentsAvailable = false, protection, contactKeys }: {
+export function createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl, guard, rejectedSpam, documentsAvailable = false, protection, contactKeys, content }: {
   readonly database: DatabasePools
   readonly kernel: SubmissionKernel
   readonly masterKey: Uint8Array
@@ -42,8 +43,12 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
   readonly documentsAvailable?: boolean
   readonly contactKeys?: ContactKeys
   readonly protection?: Pick<ReturnType<typeof createProtectedResponseValues>, 'seal'>
+  readonly content?: Pick<TenantContentRouter, 'read' | 'write'>
 }): HttpRoute {
-  const validate = createSubmissionValidation(kernel, guard, database)
+  const validationDatabase: Pick<DatabasePools, 'withTenant'> = content
+    ? { withTenant: (tenantId, run) => readRuntimeContent(database, tenantId, content, run) }
+    : database
+  const validate = createSubmissionValidation(kernel, guard, validationDatabase)
   const write = createSubmissionWriter(kernel, masterKey, protection)
   const receipts = createReplayReceiptProtection(masterKey)
   const editTokenFor = createSubmissionEditToken(masterKey)
@@ -63,11 +68,12 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
   }, async ({ request, params, customDomain }, input) => {
     const id = respondentSessionIdSchema.parse(params.id)
     const { now } = kernel.requests.require()
-    const proof = await locateRespondentSession(database, id, request.headers.get('authorization'), now, customDomain?.tenantId)
+    const proof = await locateRespondentSession(database, id, request.headers.get('authorization'), now, customDomain?.tenantId, content !== undefined)
     const key = request.headers.get('idempotency-key')
     const scope = { tenantId: proof.tenantId, actorId: id, operation: 'submission.create' } as const
     const replayInput = key === null ? [] : [canonicalJsonHash(input)]
     const noStore = { 'Cache-Control': 'no-store' }
+    const sessionOptions = { allowReceiptReplay: key !== null, ...(contactKeys && { contactKeys }), ...(content && { content }) }
     const receiptResponse = ({ editable, tracked, ...receipt }: SubmissionReceipt) =>
       jsonResponse({ ...receipt, ...(editable && { editToken: editTokenFor(proof.tenantId, id, receipt.submissionId) }),
         ...(tracked && { trackingToken: trackingTokenFor(proof.tenantId, id, receipt.submissionId) }),
@@ -82,12 +88,12 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
         AND requested_by = $3 AND requested_by_kind = 'respondent' AND receipt_public`, [proof.tenantId, prior.submissionId, id])
       return job ? { ...prior, receiptPdf: true as const } : prior
     }
-    const prepared = await withLocatedRespondentSession(database, proof, now, async (tx, respondent, linkAtLimit) => {
+    const prepared = await withLocatedRespondentSession(database, proof, now, async (tx, respondent, linkAtLimit, authority) => {
       const prior = await priorReceipt(tx)
       if (prior) return { prior } as const
       if (linkAtLimit) return closedLink()
-      return publishedValidationScope(tx, respondent, kernel)
-    }, { allowReceiptReplay: key !== null, ...(contactKeys && { contactKeys }) })
+      return publishedValidationScope(tx, respondent, kernel, authority)
+    }, sessionOptions)
     if ('prior' in prepared) return receiptResponse(prepared.prior)
 
     const result = await validate(input, prepared.respondent, prepared.timezone, prepared.enabled, request.signal, prepared.datasets)
@@ -98,14 +104,14 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
 
     const device = deviceClass(request.headers.get('user-agent'))
     const commitTime = new Date()
-    const receipt = await withLocatedRespondentSession(database, proof, commitTime, async (tx, respondent, linkAtLimit) => {
+    const receipt = await withLocatedRespondentSession(database, proof, commitTime, async (tx, respondent, linkAtLimit, authority) => {
       const prior = await priorReceipt(tx)
       if (prior) return prior
       if (linkAtLimit) return closedLink()
-      const current = await publishedValidationScope(tx, respondent, kernel)
+      const current = await publishedValidationScope(tx, respondent, kernel, authority)
       if (current.stamp !== prepared.stamp) throw new WfError('conflict.submission_stale', 'The form session changed while validating')
       const stored = await replayCreation(tx, scope, key, replayInput, replayReceiptSchema, async () => {
-        const saved = await write(tx, respondent, { values: result.values, elapsedMs: result.elapsedMs, now: commitTime, ...(device && { device }) })
+        const saved = await write(tx, respondent, { values: result.values, elapsedMs: result.elapsedMs, now: commitTime, ...(device && { device }) }, authority)
         const confirmation = resolveSubmissionConfirmation({ respondent, registries: kernel.registries,
           enabled: current.enabled, timezone: current.timezone, saved, publicUrl, values: result.values,
           restoreContributions: result.restoreContributions, ...(result.pinned && { pinned: result.pinned }) })
@@ -123,7 +129,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
         return key !== null && sensitive ? receipts.encrypt(scope, key, renderedReceipt) : renderedReceipt
       })
       return receipts.read(scope, key, stored)
-    }, { allowReceiptReplay: key !== null, ...(contactKeys && { contactKeys }) })
+    }, sessionOptions)
     return receiptResponse(receipt)
   })
 }

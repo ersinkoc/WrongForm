@@ -1962,6 +1962,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Yalnız atanmış veritabanında açık yayın yeni oturum oluşturur. Birincil adreste kanıt, form veya yanıt verisi bulunmaz. Yeni ve taşınmış oturum geçerli kanıtla aynı yayını yeniden açar. Otomatik taslak aynı hedefe yazılır ve yeniden okunur. Süresi bitmiş ve farklı kanıt reddedilir. Ortak atamada mevcut oturum sözleşmesi devam eder.
 - İki veritabanlı HTTP provasında yeni ve taşınmış oturum, otomatik taslak ve geçersiz kanıt denetlendi. Korunan taslak önceden tamamlanmış birincil anahtar olmadan yazılmadı. Anahtar hazır olduğunda taslak hedefte şifreli saklandı ve tekrar açıldı. Ortak oturum ve taslak sınamalarının beşi ve `pnpm verify --maxWorkers=2` ile 2.896 test geçti.
 
+### P7-T13af — Form yanıtını atanmış veritabanında tamamla
+- [x] Durum
+- Bağımlılık: P7-T13j, P7-T13x, P7-T13aa, P7-T13ae
+- Referans: §2.7, `01 §3`, Faz 3 §2.2, ADR 0360, ADR 1003
+- Dosyalar: katılımcı gönderim ucu, doğrulama ve yazma kapsamı, PostgreSQL HTTP sınaması
+- Kabul kriterleri: Hedefte sabitlenen oturum, sürüm, veri kümesi ve betikler doğrulanır. Saat dilimi, eklenti ve anahtarlar birincilden gelir. Yanıt, makbuz ve outbox aynı atanan işlemde yazılır. Aynı istek yineleme üretmez, birincil kopya yazılmaz ve mevcut taslak kaldırma kuralı korunur.
+- İki veritabanlı HTTP provasında hedefteki sabit doğrulayıcı hatalı yanıtı reddetti ve taslağı korudu. Geçerli yanıt hedefte birincil anahtarla şifrelendi, outbox alanı maskelendi ve taslak kaldırıldı. Tekrar isteği aynı makbuzu döndürdü. Ayrı 18 ortak PostgreSQL sınaması ve `pnpm verify --maxWorkers=2` ile 2.896 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

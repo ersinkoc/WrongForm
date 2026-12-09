@@ -99,7 +99,7 @@ export function createSubmissionWriter(kernel: Pick<WrongformKernel, 'events' | 
   const receiptContact = createProtectedReceiptContact(masterKey)
   return async (tx: SqlExecutor, respondent: StoredRespondent, { values, elapsedMs, now, device }: {
     readonly values: Readonly<Record<string, unknown>>; readonly elapsedMs: number; readonly now: Date; readonly device?: 'desktop' | 'tablet' | 'mobile'
-  }) => {
+  }, keyAuthority = tx) => {
     const { link, form, session } = respondent
     const { tenantId } = link
     const actor = { kind: 'respondent', id: session.id } as const
@@ -112,7 +112,8 @@ export function createSubmissionWriter(kernel: Pick<WrongformKernel, 'events' | 
 
     const id = newId('sub')
     const canonical = formValuesSchema.parse(values)
-    const protectedResponse = await protection?.seal(tx, { tenantId, submissionId: id }, form.schema, canonical)
+    const protectedResponse = await protection?.seal(keyAuthority, { tenantId, submissionId: id }, form.schema, canonical,
+      keyAuthority === tx ? undefined : { create: false })
     const stored = protectedResponse?.values ?? canonical
     const email = respondentEmail(respondent, canonical)
     const privateVerifiedEmail = respondent.verified.email !== undefined && verificationField(form.schema, 'email')?.sensitive === true

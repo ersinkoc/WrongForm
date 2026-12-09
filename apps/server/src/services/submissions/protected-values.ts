@@ -40,11 +40,12 @@ export function createProtectedResponseValues(keys: Pick<TenantResponseKeyStore,
     openVerifiedContacts(tx: SqlExecutor, scope: VerifiedContactScope, contacts: StoredVerifiedContacts) {
       return openVerifiedContacts(tx, scope, contacts, keys)
     },
-    async seal(tx: SqlExecutor, address: ResponseAddress, schema: FormSchema, values: Values): Promise<ProtectedResponseValues> {
+    async seal(tx: SqlExecutor, address: ResponseAddress, schema: FormSchema, values: Values,
+      keyOptions?: { readonly create: false }): Promise<ProtectedResponseValues> {
       const { plain, sensitive } = partitionResponseValues(schema, values)
       const matching = emailHash ? { protectedEmailHashes: protectedEmails(schema, sensitive, address.tenantId, emailHash) } : {}
       if (Object.keys(sensitive).length === 0) return { values: plain, encryptedValues: null, keyVersion: null, eventValues: plain, ...matching }
-      const { version, key } = await keys.current(tx, address.tenantId)
+      const { version, key } = await keys.current(tx, address.tenantId, keyOptions)
       try {
         return {
           values: plain, keyVersion: version,

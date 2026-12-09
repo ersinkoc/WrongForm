@@ -40,6 +40,8 @@ Ziyaretçi sayfası açık bağlantıyı atanmış veritabanında kuruluş ve sl
 
 Özel veritabanı atamasında başlangıç, oturumu yeniden açma ve taslak kaydetme çağrıları aynı hedefi kullanır. Birincildeki yönlendirme adresi yalnız kimliği ve kuruluşu içerir. Kanıt özeti ile süre hedefte yeniden denetlenir. Korunan taslak yazısı birincilde önceden tamamlanmış bir anahtar gerektirir. Bkz. [ADR 1002](../../adr/1002-route-respondent-session-start-and-reopen.md).
 
+Gönderim de aynı atanmış hedefi kullanır. Yanıt, sıra sayacı, bağlantı kullanımı, tekrar makbuzu ve olay aynı hedef işleminde tamamlanır. Başarıdan sonra yerel taslağın kaldırılması mevcut işlem kuralını uygular. Bkz. [ADR 1003](../../adr/1003-commit-responses-on-the-assigned-database.md).
+
 ```ts
 interface RuntimeBootstrap {
   session: { id: string; nowAnchor: string; timezone: string; locale: string; expiresAt: string }

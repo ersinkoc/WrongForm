@@ -3,9 +3,10 @@ import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { v } from '@oxog/vld'
 import { copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, createIdentitySessions, createRateLimiter, createTenantContentReader, createWrongformKernel, emptySchema, inspectTenantDatabaseTarget, newId, ResponseKeyRing, runCoreMigrations, runMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
-import { createDraftRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createRespondentDraftRoute, createRespondentReadRoute, createRespondentStartRoute, createRuntimeLinkRoutes, createSessionAuthenticator, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
+import { createDraftRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createProtectedResponseValues, createRespondentDraftRoute, createRespondentReadRoute, createRespondentStartRoute, createRespondentSubmitRoute, createRuntimeLinkRoutes, createSessionAuthenticator, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
@@ -407,6 +408,14 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
   [tenant, form, firstVersion, baseDraft, secondVersion, updatedDraft, actor])
 
   const kernel = await createWrongformKernel({ directory: process.cwd(), database: primary, plugins: [], hookLogger: { warn() {}, error() {} } })
+  const fieldPlugin = 'route-fixture'
+  const fieldCandidate = 'fixture-field-digest'
+  await source.query(`INSERT INTO core.plugin_installations (plugin_id,version,trust,manifest,status,candidate_digest)
+    VALUES ($1,'1.0.0','core','{}','installed',$2)`, [fieldPlugin, fieldCandidate])
+  await source.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenant, fieldPlugin])
+  const fieldDefinition = { name: 'text', kind: 'field', version: 1, exprType: 'string', propsSchema: v.strictObject({}), valueSchema: () => v.string() }
+  kernel.registries.fields.registerForReload(fieldPlugin, fieldDefinition)
+  const submissionKernel = { ...kernel, isCurrentPlugin: (id: string, candidate: string | null) => id === fieldPlugin && candidate === fieldCandidate }
   const reader = createTenantContentReader(primary, targets, postgresDriver)
   const missingTarget = createTenantContentReader(primary, {}, postgresDriver)
   try {
@@ -428,7 +437,9 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
         ...createRuntimeLinkRoutes({ database: primary, requests: kernel.requests, content: contentReader }),
         createRespondentStartRoute({ database: primary, kernel, content: contentReader }),
         createRespondentReadRoute({ database: primary, kernel, content: contentReader, draftKeys }),
-        createRespondentDraftRoute({ database: primary, requests: kernel.requests, content: contentReader, draftKeys })],
+        createRespondentDraftRoute({ database: primary, requests: kernel.requests, content: contentReader, draftKeys }),
+        createRespondentSubmitRoute({ database: primary, kernel: submissionKernel, masterKey: randomBytes(32),
+          publicUrl: new URL('https://wrongform.example.test'), protection: createProtectedResponseValues(draftKeys), content: contentReader })],
     })
     const app = application(reader)
     const get = (path: string, session = cookie, server = app) => server.fetch(new Request('https://wrongform.example.test' + path, { headers: { cookie: session } }))
@@ -526,6 +537,69 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       [tenant, legacySession, form, firstVersion, 'lnk_public_' + form, createHash('sha256').update(legacyCredential).digest('hex'), live])
     }
     expect(await (await reopen(legacySession, legacyCredential)).json()).toMatchObject({ form: { versionId: firstVersion } })
+
+    const [submissionForm, submissionVersion, validator] = [newId('frm'), newId('fv'), newId('tsc')]
+    const submissionSchema = { ...baseDraft, settings: { ...baseDraft.settings, antiAbuse: { ...blank.settings.antiAbuse, honeypot: false } },
+      nodes: { [field.id]: { ...field, type: fieldPlugin + '/text', validations: [{ id: 'tenant/eligibility', params: { prefix: 'Allowed ' } }] } } }
+    const submissionPage = submissionSchema.pages[0]?.id ?? expect.unreachable('Expected the submission page')
+    const validatorSource = 'export default ({ value, params }) => value.startsWith(params.prefix)'
+    const sourceHash = createHash('sha256').update(validatorSource).digest('hex')
+    const newerSource = 'export default () => false'
+    const newerHash = createHash('sha256').update(newerSource).digest('hex')
+    await target.query(`INSERT INTO core.tenant_scripts (id,tenant_id,kind,name,created_by)
+      VALUES ($2,$1,'validator','eligibility',$3)`, [tenant, validator, actor])
+    await target.query(`INSERT INTO core.tenant_script_versions (tenant_id,script_id,version,source,source_hash,created_by)
+      VALUES ($1,$2,1,$3,$4,$7),($1,$2,2,$5,$6,$7)`, [tenant, validator, validatorSource, sourceHash, newerSource, newerHash, actor])
+    await target.query("UPDATE core.tenant_scripts SET status = 'active', active_version = 2 WHERE tenant_id = $1 AND id = $2", [tenant, validator])
+    await target.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by,current_version_id)
+      VALUES ($2,$1,$3,'target-only-submission','Dedicated submission','published',$4::jsonb,$5,$6)`,
+    [tenant, submissionForm, workspace, submissionSchema, actor, submissionVersion])
+    await target.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by,script_lock)
+      VALUES ($3,$1,$2,1,$4::jsonb,repeat('c',64),$6::jsonb,0,$5,$7::jsonb)`,
+    [tenant, submissionForm, submissionVersion, submissionSchema, actor, { [fieldPlugin]: '1.0.0' },
+      { 'tenant/eligibility': { id: validator, version: 1, sourceHash } }])
+    const submissionStart = await app.fetch(new Request(publicSessions, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-WF-Form-Version': submissionVersion },
+      body: JSON.stringify({ link: { tenantSlug: organization?.slug, slug: 'target-only-submission' } }),
+    }))
+    expect(submissionStart.status).toBe(201)
+    const submitted = await submissionStart.json() as { sessionToken: string; bootstrap: { session: { id: string } } }
+    const submitSession = submitted.bootstrap.session.id
+    const submissionSessionUrl = publicSessions + '/' + submitSession
+    const submissionHeaders = { Authorization: 'Bearer ' + submitted.sessionToken, 'Content-Type': 'application/json' }
+    expect((await app.fetch(new Request(submissionSessionUrl + '/draft', {
+      method: 'PUT', headers: submissionHeaders, body: JSON.stringify({ values: {}, pageId: submissionPage }),
+    }))).status).toBe(204)
+    expect(await target.query('SELECT session_id FROM core.respondent_drafts WHERE tenant_id = $1 AND session_id = $2', [tenant, submitSession]))
+      .toEqual([{ session_id: submitSession }])
+    const submit = (answer = 'Allowed synthetic response', server = app) => server.fetch(new Request(submissionSessionUrl + '/submit', {
+      method: 'POST', headers: { ...submissionHeaders, 'Idempotency-Key': 'dedicated-response-replay' },
+      body: JSON.stringify({ values: { request: answer }, visitedPages: [submissionPage], clientDurationMs: 1 }),
+    }))
+    const rejected = await submit('Synthetic response rejected by the pinned validator')
+    expect(rejected.status).toBe(422)
+    expect(await rejected.json()).toMatchObject({ issues: [{ code: 'tenant.validator_invalid', path: ['request'] }] })
+    expect(await target.query('SELECT session_id FROM core.respondent_drafts WHERE tenant_id = $1 AND session_id = $2', [tenant, submitSession]))
+      .toEqual([{ session_id: submitSession }])
+    const posted = await submit()
+    const receipt = await posted.json() as { submissionId: string; number: number }
+    expect({ status: posted.status, receipt }).toMatchObject({ status: 200, receipt: { submissionId: expect.any(String), number: 1 } })
+    expect(await (await submit()).json()).toEqual(receipt)
+    expect((await submit('Allowed different response')).status).toBe(409)
+    expect((await submit(undefined, application(missingTarget))).status).toBe(503)
+    const findSubmissions = (pool: DatabasePool) => pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1 AND session_id = $2',
+      [tenant, submitSession])
+    expect(await findSubmissions(source)).toEqual([])
+    expect(await findSubmissions(target)).toEqual([{ id: receipt.submissionId }])
+    const events = (pool: DatabasePool) => pool.query(`SELECT type, payload #> '{data,values}' AS values FROM core.outbox
+      WHERE tenant_id = $1 AND payload #>> '{subject,id}' = $2`, [tenant, receipt.submissionId])
+    expect(await events(source)).toEqual([])
+    expect(await events(target)).toEqual([{ type: 'submission.created', values: { request: '[encrypted]' } }])
+    expect(await target.query('SELECT values, encrypted_values, key_version FROM core.submissions WHERE tenant_id = $1 AND id = $2',
+      [tenant, receipt.submissionId])).toEqual([{ values: {}, encrypted_values: expect.any(Uint8Array), key_version: keyVersion }])
+    expect(await target.query('SELECT session_id FROM core.respondent_drafts WHERE tenant_id = $1 AND session_id = $2', [tenant, submitSession]))
+      .toEqual([])
+
     expect((await visit(`/f/${String(sharedOrganization?.slug)}/target-only-link`)).status).toBe(404)
     await target.query("UPDATE core.access_links SET status = 'paused' WHERE tenant_id = $1 AND form_id = $2 AND kind = 'public'", [tenant, form])
     expect((await visit(targetPath)).status).toBe(410)
