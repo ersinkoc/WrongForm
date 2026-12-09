@@ -30,9 +30,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('allows only the organi
       const managerMember = typeof manager?.id === 'string' ? manager.id : expect.unreachable('Expected the manager membership')
       const sessions = createIdentitySessions(database, { masterKey })
       const issue = () => sessions.issue(account, { mfaSatisfied: false, method: 'password' })
-      const [general, local, other] = await Promise.all([issue(), issue(), issue()])
+      const [general, local, other, pastDeadline] = await Promise.all([issue(), issue(), issue(), issue()])
       await sessions.switchTenant(local, tenantId)
       await sessions.switchTenant(other, otherTenant)
+      await sessions.switchTenant(pastDeadline, tenantId)
+      await pool.query("UPDATE core.sessions SET created_at = statement_timestamp() - INTERVAL '169 hours' WHERE id = $1", [pastDeadline.id])
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
@@ -52,6 +54,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('allows only the organi
       expect((await get(managerMember)).status).toBe(404)
       expect((await close(general.id)).status).toBe(404)
       expect((await close(other.id)).status).toBe(404)
+      expect((await close(pastDeadline.id)).status).toBe(404)
       expect((await close(local.id, 'invalid')).status).toBe(403)
       expect((await close(local.id)).status).toBe(204)
       expect((await close(local.id)).status).toBe(204)

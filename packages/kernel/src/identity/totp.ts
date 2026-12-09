@@ -9,6 +9,7 @@ import type { SecretKeyRing } from '../security/secrets.js'
 import { writeIdentityAudit } from './audit.js'
 import type { MfaStage } from './audit.js'
 import { revokeAccountSessions } from './own-sessions.js'
+import { managementSessionDeadline, managementSessionExpiry, maximumManagementSessionHours } from './session-expiry.js'
 import { createSessionTokens } from './session-tokens.js'
 import { sessionTtlSchema } from './sessions.js'
 import { encodeBase32, matchTotpCounter } from './totp-code.js'
@@ -84,6 +85,7 @@ export function createIdentityTotp(db: Pick<DatabasePools, 'withPlatform'>, {
 }: IdentityTotpOptions): TotpProvider {
   if (!sessionTtlSchema.safeParse(sessionTtlHours).success) throw new WfError('validation.session_config', 'Invalid management session configuration')
   const tokens = createSessionTokens(masterKey)
+  const sessionIdleHours = Math.min(sessionTtlHours, maximumManagementSessionHours)
 
   function withSession<Result>(proof: TotpSessionProof, challengeId: string | undefined,
     run: (sql: SqlExecutor, session: LockedSession) => Promise<Result>): Promise<Result> {
@@ -100,7 +102,7 @@ export function createIdentityTotp(db: Pick<DatabasePools, 'withPlatform'>, {
       const account = userSchema.safeParse(user)
       if (!account.success) requireSession()
       const [locked] = await sql.query(`
-        SELECT expires_at, mfa_verified_at FROM core.sessions s
+        SELECT ${managementSessionExpiry} AS expires_at, mfa_verified_at FROM core.sessions s
         WHERE id = $1 AND user_id = $2 AND token_hash = $3 AND revoked_at IS NULL
           AND (${unscopedLoginMethod} OR $4::boolean AND ${activeFederatedSessionScope}) FOR UPDATE
       `, [id, userId, digest, challengeId !== undefined && !account.data.is_platform_admin])
@@ -140,11 +142,11 @@ export function createIdentityTotp(db: Pick<DatabasePools, 'withPlatform'>, {
   async function rotate(sql: SqlExecutor, session: LockedSession, method: 'totp' | 'recovery-code'): Promise<TotpSessionProof> {
     const token = tokens.create()
     const [updated] = await sql.query(`
-      UPDATE core.sessions SET token_hash = $3, mfa_verified_at = statement_timestamp(), mfa_method = $5,
-        expires_at = statement_timestamp() + $4::double precision * interval '1 hour'
-      WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > statement_timestamp()
+      UPDATE core.sessions s SET token_hash = $3, mfa_verified_at = statement_timestamp(), mfa_method = $5,
+        expires_at = LEAST(statement_timestamp() + $4::double precision * interval '1 hour', ${managementSessionDeadline})
+      WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND ${managementSessionExpiry} > statement_timestamp()
       RETURNING id
-    `, [session.id, session.userId, tokens.digest(token), sessionTtlHours, method])
+    `, [session.id, session.userId, tokens.digest(token), sessionIdleHours, method])
     if (!updated) requireSession()
     return { token, csrfToken: tokens.csrf(token) }
   }

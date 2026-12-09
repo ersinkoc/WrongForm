@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { createIdentitySessions, createIdentityTotp, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
+import { createIdentitySessions, createIdentityTotp, createPasskeyChallenges, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
 import type { DatabasePool, PermissionSet } from '@wrongform/kernel'
 import { createHttpApp, createSessionManagementRoutes, sessionCookies } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
@@ -63,12 +63,69 @@ test.runIf(databaseTests)('withholds MFA access and does not renew the pending l
   })
 }, 20_000)
 
+test.runIf(databaseTests)('caps active sessions and second-factor rotation at seven days from issuance', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const userId = await addUser(pool)
+    const adminId = await addUser(pool, true)
+    const database = identityDatabase(pool)
+    const sessions = createIdentitySessions(database, { masterKey })
+    const totp = createIdentityTotp(database, { masterKey, secretKeys: new SecretKeyRing(1, [{ version: 1, key: masterKey }]) })
+    const challenges = createPasskeyChallenges(database)
+    const active = await sessions.issue(userId, { mfaSatisfied: false })
+    const usedForListing = await sessions.issue(userId, { mfaSatisfied: false })
+    const pending = await sessions.issue(adminId, { mfaSatisfied: false, method: 'password' })
+    const ageSession = async (id: string, hours: number) => {
+      const [row] = await pool.query(`
+        UPDATE core.sessions
+        SET created_at = date_trunc('milliseconds', statement_timestamp()) - $2::int * INTERVAL '1 hour',
+          expires_at = statement_timestamp() + INTERVAL '12 hours'
+        WHERE id = $1 RETURNING created_at + INTERVAL '168 hours' AS deadline
+      `, [id, hours])
+      if (!(row?.deadline instanceof Date)) throw new Error('Expected the session deadline')
+      return row.deadline
+    }
+
+    const activeDeadline = await ageSession(active.id, 167)
+    expect(await sessions.verify(active.token)).toMatchObject({ expiresAt: activeDeadline })
+    const passkeyDeadline = await ageSession(pending.id, 167)
+    const rotated = await database.withPlatform('identity', sql =>
+      sessions.completePasskeyMfa(sql, pending, adminId, pending.id))
+    expect(await pool.query('SELECT expires_at FROM core.sessions WHERE id = $1', [pending.id]))
+      .toEqual([{ expires_at: passkeyDeadline }])
+    expect(await sessions.verify(rotated.token)).toMatchObject({ expiresAt: passkeyDeadline, mfaMethod: 'passkey' })
+
+    const totpPending = await sessions.issue(adminId, { mfaSatisfied: false, method: 'password' })
+    const totpDeadline = await ageSession(totpPending.id, 167)
+    const setup = await totp.setup(totpPending)
+    const confirmed = await totp.confirm(totpPending, authenticatorCode(setup.secret, Math.floor(Date.now() / 30_000)))
+    expect(await pool.query('SELECT expires_at FROM core.sessions WHERE id = $1', [totpPending.id]))
+      .toEqual([{ expires_at: totpDeadline }])
+    expect(await sessions.verify(confirmed.token)).toMatchObject({ expiresAt: totpDeadline, mfaMethod: 'totp' })
+
+    await ageSession(active.id, 169)
+    expect(await sessions.verify(active.token)).toBeNull()
+    expect((await sessions.listOwnSessions(usedForListing.token, { limit: 10, after: null })).map(row => row.id))
+      .toEqual([usedForListing.id])
+    const expiredPending = await sessions.issue(adminId, { mfaSatisfied: false, method: 'password' })
+    await ageSession(expiredPending.id, 169)
+    await expect(totp.setup(expiredPending)).rejects.toMatchObject({ code: 'auth.unauthenticated' })
+    await expect(challenges.issue({ purpose: 'mfa', userId: adminId, sessionId: expiredPending.id, origin: 'https://forms.example.test' }))
+      .rejects.toMatchObject({ code: 'auth.invalid_passkey_challenge' })
+    await expect(database.withPlatform('identity', sql => sessions.completePasskeyMfa(sql, expiredPending, adminId, expiredPending.id)))
+      .rejects.toMatchObject({ code: 'auth.invalid_mfa' })
+    const longIdle = await createIdentitySessions(database, { masterKey, sessionTtlHours: 240 }).issue(adminId, { mfaSatisfied: false })
+    expect(await pool.query('SELECT expires_at = created_at + INTERVAL \'168 hours\' AS capped FROM core.sessions WHERE id = $1',
+      [longIdle.id])).toEqual([{ capped: true }])
+  })
+}, 20_000)
+
 test.runIf(databaseTests)('rechecks expiry and revocation after waiting for the session row lock', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const userId = await addUser(pool)
     const sessions = createIdentitySessions(identityDatabase(pool), { masterKey })
-    for (const change of ['expired', 'revoked'] as const) {
+    for (const change of ['expired', 'revoked', 'absolute deadline'] as const) {
       const issued = await sessions.issue(userId, { mfaSatisfied: false })
       const { verification } = await pool.transaction(async sql => {
         await sql.query('SELECT id FROM core.sessions WHERE id = $1 FOR UPDATE', [issued.id])
@@ -82,8 +139,10 @@ test.runIf(databaseTests)('rechecks expiry and revocation after waiting for the 
         }, { timeout: 2_000 })
         if (change === 'expired') {
           await sql.query(`UPDATE core.sessions SET expires_at = clock_timestamp() - interval '1 second' WHERE id = $1`, [issued.id])
-        } else {
+        } else if (change === 'revoked') {
           await sql.query(`UPDATE core.sessions SET revoked_at = clock_timestamp() WHERE id = $1`, [issued.id])
+        } else {
+          await sql.query(`UPDATE core.sessions SET created_at = clock_timestamp() - INTERVAL '169 hours' WHERE id = $1`, [issued.id])
         }
         return { verification }
       })

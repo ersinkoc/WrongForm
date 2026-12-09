@@ -13,6 +13,7 @@ import type { FederatedLoginMethod } from './federated-session-scope.js'
 import { accountSessionId, ownSessionRow, ownSessionScope, ownSessionsPageInput, revokeAccountSessions } from './own-sessions.js'
 import { accountPasswordStatusSchema, changePasswordSchema, hashPassword, readAccountPasswordPolicy, verifyPasswordHash } from './passwords.js'
 import { hasActiveTotp } from './session-policy.js'
+import { managementSessionDeadline, managementSessionExpiry, maximumManagementSessionHours } from './session-expiry.js'
 
 export const sessionTtlSchema = v.number().int().positive().max(Number.MAX_SAFE_INTEGER)
 const verificationMethod = v.enum(['totp', 'passkey', 'recovery-code'])
@@ -108,6 +109,7 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
     throw new WfError('validation.session_config', 'Invalid management session configuration')
   }
   const { create, csrf, digest, valid, matchesCsrf } = createSessionTokens(masterKey)
+  const sessionIdleHours = Math.min(sessionTtlHours, maximumManagementSessionHours)
 
   async function issueInTransaction(sql: SqlExecutor, userId: string, { mfaSatisfied, ip = null, userAgent = null, ...options }: SessionIssueOptions,
     scope?: FederatedSessionScope & { readonly method: FederatedLoginMethod }) {
@@ -128,16 +130,16 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
         FROM core.users u CROSS JOIN candidate_scope s WHERE u.id = $2 AND u.status = 'active'
           AND (${unscopedLoginMethod} OR NOT u.is_platform_admin AND ${activeFederatedSessionScope})
       ), issued AS (
-        INSERT INTO core.sessions (id, user_id, token_hash, mfa_verified_at, ip, user_agent, expires_at, primary_method,
+        INSERT INTO core.sessions (id, user_id, token_hash, mfa_verified_at, ip, user_agent, created_at, expires_at, primary_method,
           active_tenant_id, oidc_provider_id, oidc_provider_revision, saml_provider_id, saml_provider_revision)
-        SELECT $1, subject.id, $3, CASE WHEN $4::boolean THEN statement_timestamp() END, $5::inet, $6,
+        SELECT $1, subject.id, $3, CASE WHEN $4::boolean THEN statement_timestamp() END, $5::inet, $6, statement_timestamp(),
                statement_timestamp() + $8::double precision * interval '1 hour', s.primary_method, s.active_tenant_id,
                s.oidc_provider_id, s.oidc_provider_revision, s.saml_provider_id, s.saml_provider_revision
         FROM subject CROSS JOIN candidate_scope s
         RETURNING id, user_id, active_tenant_id, mfa_verified_at, mfa_method, expires_at, primary_method
       )
       SELECT ${resultColumns} FROM issued s JOIN subject u ON u.id = s.user_id
-    `, [newId('ses'), userId, digest(token), mfaSatisfied, ip, userAgent, mfaRequiredForPlatformAdmins, sessionTtlHours, method ?? null,
+    `, [newId('ses'), userId, digest(token), mfaSatisfied, ip, userAgent, mfaRequiredForPlatformAdmins, sessionIdleHours, method ?? null,
       scope?.tenantId ?? null, scope?.providerId ?? null, scope?.providerRevision ?? null])
     if (!row) throw new WfError('auth.unauthenticated', 'Authentication is required')
     const session = readSession(row, csrf(token))
@@ -166,13 +168,13 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
       )
       UPDATE core.sessions s
       SET expires_at = CASE
-        WHEN s.mfa_verified_at IS NULL AND u.mfa_required THEN s.expires_at
-        ELSE db_time.at + $2::double precision * interval '1 hour'
+        WHEN s.mfa_verified_at IS NULL AND u.mfa_required THEN ${managementSessionExpiry}
+        ELSE LEAST(db_time.at + $2::double precision * interval '1 hour', ${managementSessionDeadline})
       END
       FROM subject u, db_time
-      WHERE s.id = $1 AND s.user_id = u.id AND s.expires_at > db_time.at AND s.revoked_at IS NULL
+      WHERE s.id = $1 AND s.user_id = u.id AND ${managementSessionExpiry} > db_time.at AND s.revoked_at IS NULL
       RETURNING ${resultColumns}
-    `, [locked.id, sessionTtlHours, mfaRequiredForPlatformAdmins])
+    `, [locked.id, sessionIdleHours, mfaRequiredForPlatformAdmins])
     return row ? readSession(row, csrf(token)) : null
   }
 
@@ -230,12 +232,12 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
       }
       const token = create()
       const [updated] = await tx.query(`
-        UPDATE core.sessions SET token_hash = $4, mfa_verified_at = statement_timestamp(), mfa_method = 'passkey',
-          expires_at = statement_timestamp() + $5::double precision * interval '1 hour'
+        UPDATE core.sessions s SET token_hash = $4, mfa_verified_at = statement_timestamp(), mfa_method = 'passkey',
+          expires_at = LEAST(statement_timestamp() + $5::double precision * interval '1 hour', ${managementSessionDeadline})
         WHERE id = $1 AND user_id = $2 AND token_hash = $3 AND primary_method IN ('password','magic-link')
-          AND revoked_at IS NULL AND mfa_verified_at IS NULL AND expires_at > statement_timestamp()
+          AND revoked_at IS NULL AND mfa_verified_at IS NULL AND ${managementSessionExpiry} > statement_timestamp()
         RETURNING id
-      `, [sessionId, userId, digest(proof.token), digest(token), sessionTtlHours])
+      `, [sessionId, userId, digest(proof.token), digest(token), sessionIdleHours])
       if (!updated) throw new WfError('auth.invalid_mfa', 'The current session did not accept the second factor')
       await writeIdentityAudit(tx, {
         actorUserId: userId, subject: { type: 'session', id: sessionId }, action: 'auth.mfa.verified', data: { method: 'passkey' },
@@ -325,7 +327,7 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
         if (!session || session.mfaPending) throw new WfError('auth.unauthenticated', 'Authentication is required')
         return v.array(ownSessionRow).parse(await sql.query(`
           SELECT s.id, s.primary_method AS method, host(s.ip) AS ip, left(s.user_agent, 512) AS "userAgent",
-            s.created_at AS "createdAt", s.expires_at AS "expiresAt", s.id = $2 AS "current"
+            s.created_at AS "createdAt", ${managementSessionExpiry} AS "expiresAt", s.id = $2 AS "current"
           FROM core.sessions s WHERE ${ownSessionScope} AND ($3::text IS NULL OR s.id < $3)
           ORDER BY s.id DESC LIMIT $4
         `, [session.userId, session.id, after, limit + 1]))
@@ -364,7 +366,7 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
           await enforcePolicy?.(tenantSql, session, sql)
           const [updated] = await sql.query(`
             UPDATE core.sessions s SET active_tenant_id = $1
-            WHERE s.id = $2 AND s.user_id = $3 AND s.revoked_at IS NULL AND s.expires_at > statement_timestamp()
+            WHERE s.id = $2 AND s.user_id = $3 AND s.revoked_at IS NULL AND ${managementSessionExpiry} > statement_timestamp()
               AND EXISTS (SELECT 1 FROM core.users u WHERE u.id = s.user_id AND u.status = 'active')
             RETURNING s.id
           `, [tenantId, session.id, session.userId])

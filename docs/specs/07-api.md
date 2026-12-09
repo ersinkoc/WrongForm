@@ -29,7 +29,7 @@ OIDC oturumunda `/api/v1/me` yalnız giriş yapılan kuruluşun üyeliğini dön
 - Node HTTP dinleyicisi TRACE metoduna boş ve önbelleksiz `501` döndürür. Bkz. [ADR 1120](../adr/1120-reject-http-trace.md).
 - Hata formatı: RFC 9457 (`02-conventions.md §4`).
 - Oturum cookie'siyle yapılan değişiklik istekleri, oturuma bağlanmış `wf_csrf` cookie'si ve aynı değerli `X-WF-CSRF` başlığını taşır. Eksik veya uyuşmayan token `403 auth.csrf_invalid` döner.
-- `wf_session` ve `wf_csrf` cookie'leri `Secure`, `SameSite=Lax` ve `Path=/` taşır. `wf_session` ayrıca `HttpOnly` kullanır. Sunucu oturumun kayan süresini Postgres'te tutar. Aynı adlı birden fazla oturum cookie'si kimlik doğrulamaz.
+- `wf_session` ve `wf_csrf` cookie'leri `Secure`, `SameSite=Lax` ve `Path=/` taşır. `wf_session` ayrıca `HttpOnly` kullanır. Sunucu kayan hareketsizlik süresini Postgres'te tutar ve ilk oturum açılışından itibaren 168 saatlik bir üst sınır uygular. İkinci faktör doğrulaması üst sınırı yeniden başlatmaz. Aynı adlı birden fazla oturum cookie'si kimlik doğrulamaz. Bkz. [ADR 1128](../adr/1128-cap-management-session-lifetime.md).
 - Sayfalama: cursor tabanlı. `?limit=50&cursor=<opaque>`; yanıt `{ items: [...], nextCursor: string | null }`. `limit` en fazla 200.
 - Filtreleme: `?filter=<url-encoded JSON>` sadece submissions (`phase-3 §2.7`) ve audit (§4.2) uçlarında.
 - Idempotency: `POST` uçları `Idempotency-Key` header'ını kabul eder; 24 saat boyunca aynı anahtar aynı yanıtı döner.

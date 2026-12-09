@@ -3050,6 +3050,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Seçenek işaretlendiğinde parola güncellenir, yalnız aynı hesabın diğer oturumları kapanır ve sayı denetime yazılır. Güncel oturum çalışır. Başarısız parola değişikliği hiçbir oturumu kapatmaz. Seçenek işaretlenmediğinde mevcut oturum davranışı sürer.
 - Doğrulama: PostgreSQL denetim yazma hatasında parola ve oturumları korudu. Paketlenmiş tarayıcı provasında seçenek kullanıldıktan sonra önceki oturum reddedildi ve isteği yapan oturum açık kaldı.
 
+### P7-T16w — Yönetim oturumunun toplam süresini sınırla
+- [x] Durum
+- Bağımlılık: P7-T05v, P7-T05x, P7-T16d
+- Referans: §2.2, §2.9, 07 yönetim oturumu ve ADR 1128
+- Dosyalar: çekirdek yönetim oturumu, ikinci faktör, PostgreSQL doğrulaması ve işletim kılavuzu
+- Kabul kriterleri: Etkinlik ilk açılıştan itibaren 168 saatlik sınırı aşmaz. Eski kayıtlar için sınır mevcut ilk açılış zamanından hesaplanır. TOTP ve passkey doğrulaması sınırı uzatmaz. Oturum listesi dolmuş kayıtları göstermez. Daha kısa hareketsizlik ve kuruluş süreleri etkisini korur.
+- Doğrulama: PostgreSQL testlerinde etkinlik ve iki faktör türü ilk açılışın son tarihini korudu. Kilit beklerken sınırı aşan kayıt reddedildi. Hesap ve kuruluş listeleri süresi dolan eski kayıtları göstermedi. Paketlenmiş kurulum yeniden başlatıldığında kayan süresi ileri tarihli eski oturum reddedildi ve yeni tarayıcı girişi başarılı oldu.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

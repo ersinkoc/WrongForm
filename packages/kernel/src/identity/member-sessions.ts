@@ -5,6 +5,7 @@ import { tenantIdSchema } from '../db/tenant.js'
 import { WfError } from '../errors.js'
 import { activeFederatedSessionScope, unscopedLoginMethod } from './federated-session-scope.js'
 import { accountSessionId, ownSessionRow, ownSessionsPageInput } from './own-sessions.js'
+import { managementSessionExpiry } from './session-expiry.js'
 
 const scope = v.strictObject({
   tenantId: tenantIdSchema, ownerId: v.string().regex(/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u),
@@ -39,9 +40,9 @@ export function createMemberSessionAdministration(database: Pick<DatabasePools, 
       return database.withPlatform('identity', async tx => {
         const userId = await subject(tx, current)
         const rows = await tx.query(`
-          SELECT s.id, s.primary_method AS method, s.created_at AS "createdAt", s.expires_at AS "expiresAt"
+          SELECT s.id, s.primary_method AS method, s.created_at AS "createdAt", ${managementSessionExpiry} AS "expiresAt"
           FROM core.sessions s
-          WHERE s.active_tenant_id = $1 AND s.user_id = $2 AND s.revoked_at IS NULL AND s.expires_at > statement_timestamp()
+          WHERE s.active_tenant_id = $1 AND s.user_id = $2 AND s.revoked_at IS NULL AND ${managementSessionExpiry} > statement_timestamp()
             AND (${unscopedLoginMethod} OR ${activeFederatedSessionScope})
             AND ($3::text IS NULL OR s.id > $3)
           ORDER BY s.id LIMIT $4
@@ -60,7 +61,7 @@ export function createMemberSessionAdministration(database: Pick<DatabasePools, 
         if (target.revoked_at !== null) return
         const [revoked] = await tx.query(`
           UPDATE core.sessions s SET revoked_at = clock_timestamp()
-          WHERE s.active_tenant_id = $1 AND s.user_id = $2 AND s.id = $3 AND s.expires_at > clock_timestamp()
+          WHERE s.active_tenant_id = $1 AND s.user_id = $2 AND s.id = $3 AND ${managementSessionExpiry} > clock_timestamp()
             AND (${unscopedLoginMethod} OR ${activeFederatedSessionScope}) RETURNING id
         `, [current.tenantId, userId, id])
         if (!revoked) throw new WfError('session.not_found', 'The active organization session was not found')

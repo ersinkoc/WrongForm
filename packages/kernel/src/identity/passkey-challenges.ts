@@ -2,6 +2,7 @@ import { v } from '@oxog/vld'
 import type { DatabasePools, SqlExecutor } from '../db/pools.js'
 import { WfError } from '../errors.js'
 import { unscopedLoginMethod } from './federated-session-scope.js'
+import { managementSessionExpiry } from './session-expiry.js'
 import { hasActiveTotp } from './session-policy.js'
 import { createOpaqueToken, digestOpaqueToken, opaqueTokenSchema } from './session-tokens.js'
 
@@ -40,7 +41,7 @@ async function currentSession(tx: SqlExecutor, scope: PasskeyChallengeScope, mfa
     FROM core.sessions s
     JOIN core.users u ON u.id = s.user_id AND u.status = 'active'
     CROSS JOIN LATERAL (SELECT ($4::boolean AND u.is_platform_admin) OR ${hasActiveTotp} AS mfa_required) policy
-    WHERE s.id = $1 AND s.user_id = $2 AND s.revoked_at IS NULL AND s.expires_at > statement_timestamp()
+    WHERE s.id = $1 AND s.user_id = $2 AND s.revoked_at IS NULL AND ${managementSessionExpiry} > statement_timestamp()
       AND ($3::text = 'registration' AND ${unscopedLoginMethod} AND (NOT policy.mfa_required OR s.mfa_verified_at IS NOT NULL)
         OR $3 = 'mfa' AND policy.mfa_required AND s.mfa_verified_at IS NULL AND s.primary_method IN ('password','magic-link'))
     FOR UPDATE OF s

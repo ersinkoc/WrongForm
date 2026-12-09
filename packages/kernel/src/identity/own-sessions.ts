@@ -1,6 +1,7 @@
 import { v } from '@oxog/vld'
 import type { SqlExecutor } from '../db/pools.js'
 import { activeFederatedSessionScope, unscopedLoginMethod } from './federated-session-scope.js'
+import { managementSessionExpiry } from './session-expiry.js'
 
 export const accountSessionId = v.string().regex(/^ses_[0-9A-HJKMNP-TV-Z]{26}$/u)
 export const ownSessionsPageInput = v.strictObject({
@@ -27,7 +28,7 @@ export async function revokeAccountSessions(sql: SqlExecutor, userId: string, ex
 }
 
 // Target alias s. Account scope is checked even when an ID comes from a link or cursor.
-export const ownSessionScope = `s.user_id = $1 AND s.revoked_at IS NULL AND s.expires_at > statement_timestamp()
+export const ownSessionScope = `s.user_id = $1 AND s.revoked_at IS NULL AND ${managementSessionExpiry} > statement_timestamp()
   AND (${unscopedLoginMethod} OR ${activeFederatedSessionScope})
   AND EXISTS (
     SELECT 1 FROM core.sessions source WHERE source.id = $2 AND source.user_id = s.user_id AND (

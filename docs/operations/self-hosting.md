@@ -19,6 +19,8 @@ docker compose -f deploy/docker-compose.yml exec -T app wrongform create-platfor
 
 The password file is read by the shell running Docker Compose. The setup key expires when the first administrator is created. The default installation prompts the first platform administrator to enroll an authenticator. Scan the QR code or enter the displayed secret manually, confirm the six-digit code, and store the recovery codes securely.
 
+Management sessions expire after 12 hours of inactivity by default. Activity can extend that window up to seven days from the original sign-in. A full workday fits within the default inactivity window, and weekly reauthentication limits how long a retained credential can be used. The same deadline applies after second-factor verification and to sessions that were open before an upgrade. Shorter organization limits can require earlier reauthentication. [Session lifetime decision](../adr/1128-cap-management-session-lifetime.md)
+
 For a separate deployment, build the CLI and supply the installation database URL as a file and the runtime settings as JSON or a TypeScript default export. Give the app and platform pools direct connections using their respective PostgreSQL roles. Supported environment variables can override configuration fields. [Configuration and roles](../../docs/specs/phases/phase-1-core.md#22-konfigürasyon) · [Architecture](../../docs/specs/01-architecture.md)
 
 ```sh
