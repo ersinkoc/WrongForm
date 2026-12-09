@@ -142,6 +142,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Paketlenen dağıtımın gelen bağlantıları, iç servisleri ve yapılandırılabilir dış hedefleri ağ envanterinde yer alır. Eklenti ağ izinleri dağıtım kilidiyle doğrulanır. [Ağ envanteri](../../operations/network-connections.md) · [ADR 1153](../../adr/1153-document-deployment-network-boundaries.md)
 - Helm kurulumunda API ve işçi için ayrı giden bağlantı izin listeleri etkinleştirilebilir. Seçim sürüm ve bileşen etiketleriyle yapılır. [ADR 1154](../../adr/1154-limit-helm-application-egress.md)
 - Paketlenen Caddy dağıtımı, ana HTTPS hostunun alt alanlarına HSTS yayılımını kurulum yöneticisinin açık ayarıyla etkinleştirir. Ayar yalnız HTTPS üzerinden hizmet veren alt alan ağacında kullanılır. Bkz. [ADR 1125](../../adr/1125-verify-primary-host-hsts-inheritance.md).
+- Paketlenen Caddy, açık HTTP bağlantılarında yalnız GET/HEAD HTML belge yollarını HTTPS'ye yönlendirir. Diğer istekler uygulamaya iletilmeden reddedilir. [ADR 1156](../../adr/1156-reject-cleartext-api-at-caddy.md)
 
 ## 3. Görevler
 
@@ -3365,6 +3366,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: yönetim istemcisi, oturum yaşam döngüsü, tarayıcı provası ve ASVS kanıtı
 - Kabul kriterleri: Başarılı çıkış diğer aynı kökenli sekmenin yönetim içeriğini kaldırır. Hatalı çıkış bunu tetiklemez. Geçmişten geri yüklenen belge güncel oturum ve kuruluş doğrulanana dek gizlenir. Yetki yoksa eski içerik gösterilmez. Arka planda zamanlanmış profil sorgusu ve kayıt silme eklenmez.
 - Doğrulama: Paketlenmiş platform yönetiminde ilk sekmeden çıkınca ikinci sekme odaklanmadan giriş ekranına döndü. Chromium testleri geri yükleme, profil hatası, kapsam değişimi ve başarısız çıkışı kapsadı. Genel doğrulamanın kapsam koşusundaki 2.972 test geçti.
+
+### P7-T16bi — Caddy HTTPS yönlendirmesini tarayıcı belgeleriyle sınırla
+- [x] Durum
+- Bağımlılık: P7-T16ax, P7-T16ay
+- Referans: §2.8, §2.9 ve ADR 1156
+- Dosyalar: Caddy yapılandırması, paket provası, özel alan adı kılavuzu ve ASVS kanıtı
+- Kabul kriterleri: Ana ve özel form alanlarında HTML kabul eden belge GET/HEAD istekleri aynı hedefe 308 alır. API, sağlık, varlık, indirme ve değişiklik istekleri `Location` başlığı olmadan reddedilir. HTTPS trafiği ve TLS sertifika otomasyonu çalışmaya devam eder.
+- Doğrulama: Eski Caddy yapılandırmasında HTTP API isteği 308 aldı. Yeni yapılandırma hem HTTP hem HTTPS upstream provasında belge yönlendirmelerini korudu ve makine isteklerini `Location` olmadan 400 ile reddetti. Yerel sertifika üretimi, varsayılan ACME yapılandırması, dokümantasyon derlemesi ve genel doğrulamanın kapsam koşusundaki 2.972 test geçti.
 
 ## 4. Çıkış kapısı
 

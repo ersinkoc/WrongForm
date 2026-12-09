@@ -13,6 +13,7 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-3.4.5 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts) | Each response uses `Referrer-Policy: no-referrer`. |
 | v5.0.0-3.4.6 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts), [published form embed policy](../specs/07-api.md) | The sampled routes deny framing. Embedded forms have an explicit published policy. |
 | v5.0.0-3.5.1 | [Packaged publish session proof](../../apps/admin/test/e2e/company-delivery.e2e.ts), [router CSRF checks](../../apps/server/src/http/security.test.ts) | Form publication requires the session-bound request header in both database placements. The authorized publication uses the header and cookie through the SDK. |
+| v5.0.0-4.1.2 | [Caddy port 80 policy](../../deploy/caddy/Caddyfile), [packaged HTTPS smoke](../../deploy/caddy/smoke-hsts.sh) | The bundled Caddy listener redirects HTML document GET and HEAD requests. Cleartext requests for APIs, health, assets and downloads receive a 400 without `Location`, including on a custom hostname. |
 | v5.0.0-5.1.1 | [File upload policy](file-uploads.md), [typed upload tests](../../apps/server/src/services/files/sniff.test.ts) | The first-party upload inventory specifies formats, suffixes, input and extraction limits, quarantine and download handling. |
 | v5.0.0-5.2.1 | [Respondent upload limits](../../packages/postgres/src/respondent-upload-http.integration.test.ts), [PostgreSQL upload bounds](../../packages/postgres/src/upload-storage.integration.test.ts) | Resumable respondent uploads enforce the field byte and file-count limits before completing an upload. Oversized requests and invalid offsets are rejected, and an invalid chunk does not advance the recorded offset. |
 | v5.0.0-5.2.3 | [DOCX boundary tests](../../apps/server/src/services/ai/digitize/docx-text.test.ts), [upload policy](file-uploads.md) | Typed DOCX uploads check entry count and declared expanded XML size before storage. The extractor reapplies the limits, opens only the main XML and bounds actual output. General respondent archives remain opaque to the application. ClamAV's independent extraction depends on the deployed scan policy. |
@@ -71,7 +72,7 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-11.3.2 | [Response envelope encryption](../../packages/kernel/src/security/envelope.test.ts), [secret storage](../../packages/kernel/src/security/secrets.test.ts) | The selected at-rest envelopes use AES-GCM for response data, drafts and installation secrets. |
 | v5.0.0-11.3.3 | [Authenticated envelope tests](../../packages/kernel/src/security/envelope.test.ts) | The envelope tests check integrity and enforce associated tenant, record and key-version scope. |
 | v5.0.0-12.1.1 | [Packaged Caddy smoke](../../deploy/caddy/smoke-hsts.sh), [HTTPS deployment decision](../adr/1145-verify-bundled-https-transport.md) | The primary hostname requires TLS 1.2 or 1.3. A client with both versions negotiates 1.3. Handshakes offering only TLS 1.0 or 1.1 receive a protocol version alert. |
-| v5.0.0-12.2.1 | [Packaged Caddy smoke](../../deploy/caddy/smoke-hsts.sh) | The sampled cleartext request receives a 308 preserving the hostname, resource path and query in its HTTPS target. The TLS listener denies an HTTP Host that disagrees with the verified TLS name. |
+| v5.0.0-12.2.1 | [Packaged Caddy smoke](../../deploy/caddy/smoke-hsts.sh) | Browser document requests on port 80 receive a 308 preserving the hostname, resource path and query. The cleartext listener does not proxy to the application. The TLS listener denies an HTTP Host that disagrees with the verified TLS name. |
 | v5.0.0-12.3.2 | [Caddy upstream TLS smoke](../../deploy/caddy/smoke-hsts.sh), [PostgreSQL TLS smoke](../../deploy/smoke-database-tls.sh), [renderer TLS smoke](../../deploy/smoke-renderer-tls.sh) | Caddy verifies its app connections. PostgreSQL pools, the job queue and subscriptions reject both an incorrect certificate hostname and an unrelated CA. The libpq backup utility rejects an unrelated CA. The renderer worker verifies the CA and original HTTPS hostname for PDF and raster requests. |
 | v5.0.0-12.3.4 | [Caddy upstream TLS overlay](../../deploy/caddy/upstream-tls.yml), [PostgreSQL transport decision](../adr/1147-require-verified-postgres-transport.md), [renderer TLS overlay](../../deploy/docker-compose.pdf-tls.yml) | The opt-in configurations use operator-provided trust files. The renderer's trust bundle applies only to its pinned transport. The renderer keeps Bearer authentication on the private network. |
 | v5.0.0-13.1.1 | [Network connection inventory](../operations/network-connections.md), [plugin grant consistency test](../../tooling/security/network-inventory.test.ts) | The first-party deployment documents incoming and outgoing connections, destination selection and the scope of supplied network policies. The regular test suite checks the published host grants against the deployed plugin lockfile. |
@@ -132,14 +133,14 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**90 mapped, 12 tracked open, 151 awaiting assessment**
+**91 mapped, 12 tracked open, 150 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Awaiting assessment |
 | --- | --- | --- | --- |
 | V1 | — | — | 1.1.1, 1.1.2, 1.2.1, 1.2.2, 1.2.3, 1.2.4, 1.2.5, 1.2.6, 1.2.7, 1.2.8, 1.2.9, 1.3.1, 1.3.2, 1.3.3, 1.3.4, 1.3.5, 1.3.6, 1.3.7, 1.3.8, 1.3.9, 1.3.10, 1.3.11, 1.4.1, 1.4.2, 1.4.3, 1.5.1, 1.5.2 |
 | V2 | — | — | 2.1.1, 2.1.2, 2.1.3, 2.2.1, 2.2.2, 2.2.3, 2.3.1, 2.3.2, 2.3.3, 2.3.4, 2.4.1 |
 | V3 | 3.3.1, 3.3.2, 3.3.4, 3.4.1, 3.4.3, 3.4.4, 3.4.5, 3.4.6, 3.5.1 | — | 3.2.1, 3.2.2, 3.3.3, 3.4.2, 3.5.2, 3.5.3, 3.5.4, 3.5.5, 3.7.1, 3.7.2 |
-| V4 | — | — | 4.1.1, 4.1.2, 4.1.3, 4.2.1, 4.3.1, 4.3.2, 4.4.1, 4.4.2, 4.4.3, 4.4.4 |
+| V4 | 4.1.2 | — | 4.1.1, 4.1.3, 4.2.1, 4.3.1, 4.3.2, 4.4.1, 4.4.2, 4.4.3, 4.4.4 |
 | V5 | 5.1.1, 5.2.1, 5.2.3, 5.3.1, 5.3.2, 5.4.1, 5.4.2 | 5.2.2, 5.4.3 | — |
 | V6 | 6.2.1, 6.2.2, 6.2.3, 6.2.5, 6.2.6, 6.2.7, 6.2.8, 6.2.9, 6.2.10, 6.3.2, 6.5.1, 6.5.2, 6.5.3, 6.5.4, 6.5.5, 6.8.1, 6.8.2, 6.8.3, 6.8.4 | 6.2.4, 6.2.12 | 6.1.1, 6.1.2, 6.1.3, 6.2.11, 6.3.1, 6.3.3, 6.3.4, 6.4.1, 6.4.2, 6.4.3, 6.4.4, 6.6.1, 6.6.2, 6.6.3 |
 | V7 | 7.1.1, 7.1.2, 7.1.3, 7.2.1, 7.2.2, 7.2.3, 7.2.4, 7.3.1, 7.3.2, 7.4.1, 7.4.2, 7.4.3, 7.4.4, 7.5.1, 7.5.2, 7.6.1, 7.6.2 | 7.4.5 | — |

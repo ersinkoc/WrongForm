@@ -9,7 +9,7 @@ TCKN checks and local KMS run in the application process. Audit records use Post
 | Listener | Who connects | Exposure |
 | --- | --- | --- |
 | WrongForm API and web application · TCP 3000 | Browsers including embedded forms, API clients, OIDC/SAML callbacks and, when enabled, SCIM clients. The editor's WebSocket also uses this listener. | Compose publishes the host port on loopback. The Helm chart exposes a cluster service for the installation's ingress. Terminate public TLS at the ingress or Caddy. |
-| Caddy edge · TCP 80 and 443 | Browsers, API clients and ACME validation when configured. | The Caddy overlay binds host ports to `WRONGFORM_CADDY_BIND`, which defaults to loopback. The HTTPS listener forwards the application and WebSocket traffic. |
+| Caddy edge · TCP 80 and 443 | Browsers, API clients and ACME validation when configured. | The Caddy overlay binds host ports to `WRONGFORM_CADDY_BIND`, which defaults to loopback. Port 80 redirects HTML navigation on documented page routes and refuses other requests. The HTTPS listener forwards application and WebSocket traffic. |
 | Queue metrics · TCP 9091 | Prometheus when Helm metrics are enabled. | Separate listener and cluster service. The chart's network policy restricts this port to the configured monitor namespace and pod labels. |
 | Mailpit UI · TCP 8025 | Developers using the optional `mail` profile. | Loopback only in Compose. The SMTP listener is reached on the development container network. |
 

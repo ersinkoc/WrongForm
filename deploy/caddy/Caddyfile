@@ -1,10 +1,23 @@
 {
+	auto_https disable_redirects
 	servers {
 		strict_sni_host on
 	}
 	on_demand_tls {
 		ask {$WRONGFORM_CADDY_TLS_PERMISSION_URL:http://app:3001/api/internal/tls/allowed}
 	}
+}
+
+http:// {
+	header Cache-Control no-store
+	@browser_document {
+		method GET HEAD
+		header Accept *text/html*
+		not path /api /api/* /files /files/* /readyz /readyz/* /healthz /healthz/* /metrics /metrics/* /admin/assets /admin/assets/*
+		path_regexp "^(/|/admin(/index[.]html|(/[A-Za-z0-9_-]+)*/?)|/f/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/?|/[lresav]/[A-Za-z0-9_-]+/?|/[a-z0-9][a-z0-9-]*/?)$"
+	}
+	redir @browser_document https://{host}{uri} 308
+	respond "HTTPS is required." 400
 }
 
 (wrongform_app) {

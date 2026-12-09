@@ -138,12 +138,34 @@ check_https /api/v1/nonexistent-hsts-fixture 404 'max-age=31536000; includeSubDo
 
 endpoint=$(compose port caddy 80)
 port=${endpoint##*:}
-status=$(curl --silent --show-error --noproxy '*' --connect-timeout 4 --max-time 10 \
-  --resolve "$WRONGFORM_CADDY_SITE:$port:127.0.0.1" --dump-header "$state/headers" \
-  --output /dev/null --write-out '%{http_code}' "http://$WRONGFORM_CADDY_SITE:$port/readyz?probe=redirect")
-test "$status" = 308
-test "$(read_header location)" = "https://$WRONGFORM_CADDY_SITE/readyz?probe=redirect"
-test -z "$(read_header strict-transport-security)"
+check_http() {
+  host=$1
+  uri=$2
+  expected_status=$3
+  expected_location=$4
+  shift 4
+  status=$(curl --silent --show-error --noproxy '*' --connect-timeout 4 --max-time 10 \
+    --resolve "$host:$port:127.0.0.1" --dump-header "$state/headers" --output /dev/null \
+    --write-out '%{http_code}' "$@" "http://$host:$port$uri")
+  if [ "$status" != "$expected_status" ] || [ "$(read_header location)" != "$expected_location" ]; then
+    printf 'Unexpected cleartext response for %s%s: %s\n' "$host" "$uri" "$status" >&2
+    exit 1
+  fi
+  test -z "$(read_header strict-transport-security)"
+  test "$(read_header cache-control)" = 'no-store'
+}
+
+check_http "$WRONGFORM_CADDY_SITE" '/admin/login?probe=redirect' 308 \
+  "https://$WRONGFORM_CADDY_SITE/admin/login?probe=redirect" --header 'Accept: text/html'
+check_http "$WRONGFORM_CADDY_SITE" /f/team/equipment 308 \
+  "https://$WRONGFORM_CADDY_SITE/f/team/equipment" --head --header 'Accept: text/html'
+check_http tenant.example.test /equipment 308 'https://tenant.example.test/equipment' --header 'Accept: text/html'
+check_http "$WRONGFORM_CADDY_SITE" /admin/login 400 '' --header 'Accept: application/json'
+for path in /api/v1/me /api/public/v1/uploads /readyz /metrics /files/example /admin/assets/app.js /embed.js; do
+  check_http "$WRONGFORM_CADDY_SITE" "$path" 400 '' --header 'Accept: text/html'
+done
+check_http tenant.example.test /api/public/v1/uploads 400 '' --header 'Accept: application/json' --request OPTIONS
+check_http "$WRONGFORM_CADDY_SITE" /admin/login 400 '' --header 'Accept: text/html' --data 'fixture=true'
 
 if [ "$mode" = --upstream-tls ]; then
   compose exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -U wrongform -d wrongform <<'SQL'
@@ -186,4 +208,4 @@ SQL
   printf '%s\n' 'Caddy authenticated both HTTPS upstreams and failed closed on an untrusted CA.'
 fi
 
-printf '%s\n' 'Caddy TLS protocol, hostname, HSTS and HTTP redirect verified.'
+printf '%s\n' 'Caddy TLS, HSTS, browser redirects and cleartext request refusals verified.'
