@@ -2484,6 +2484,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Seçim veya filtre, paket ve idempotency kaydıyla aynı hedefte açılır. Etkin izin, çalışma alanı, sağlayıcı ve PDF/A ayarı birincilden çözülür. Atanmış kuyruk özel PDF veya ZIP yayımlar ve imzalı indirme güncel erişimi doğrular. Ataması değişmiş bir iş sonucu yazamaz.
 - PostgreSQL'de sekiz belge testi, üç fiziksel hedef sınaması ve genel doğrulamada 2.900 test geçti. Atanmış paket hem birleştirilmiş PDF hem ZIP üretti. Eski atamada iş sonucu yazılmadı.
 
+### P7-T13cs — Atanmış yanıtları dışa aktar ve özel çıktıyı indir
+- [x] Durum
+- Bağımlılık: P7-T13s, P7-T13bv, P3-T10c2c1
+- Referans: §2.7, `07 §4.6`, ADR 0440 ve ADR 1070
+- Dosyalar: anlık dışa aktarma uçları, işçi, yanıt seçimi ve PostgreSQL sınamaları
+- Kabul kriterleri: Atanmış isteğin işi, olayı ve çıktısı aynı hedefte kalır. Çalışma alanı, güncel yetki ve etkin biçimler birincilden çözülür. İstek tekrarında aynı iş döner. İzin iptali veya çıktı süresinin dolması indirmeyi engeller. Ataması değişen deneme çıktı yayımlamaz.
+- Dört PostgreSQL senaryosu, üç fiziksel hedef sınaması ve genel doğrulamada 2.900 test geçti. Ataması değişen deneme çıktı yayımlamadı.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

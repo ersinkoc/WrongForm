@@ -263,7 +263,7 @@ const assignedConsumerIds: readonly string[] = [
   'core.workflow-created', 'core.workflow-status', 'core.queue-team-notifications', 'core.send-team-notification',
   'core.send-submission-receipt', 'core.send-submission-receipt-pdf', 'core.scan-file',
   'core.plan-webhook-deliveries', 'core.plan-webhook-owner-notices', 'core.send-webhook-owner-notice', 'core.request-document',
-  'core.request-document-batch',
+  'core.request-document-batch', 'core.request-export',
 ]
 
 function readiness(database: DatabasePools, kernel: WrongformKernel, config: WrongformConfig, migrations: MigrationResult) {
@@ -513,6 +513,11 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
               workers.push(await startDocumentBatchWorker(targetQueue, createDocumentBatchJob({
                 database: target, kernel, storage, render, assignment: placement,
               }), stage => hookLogger.error({ stage }, 'Assigned document batch worker operation failed')))
+              workers.push(await startResponseExportWorker(targetQueue, createResponseExportJob({
+                database: target, kernel, storage, assignment: placement,
+                progress: (databaseTargets[assignment.reference]?.poolSize ?? 1) > 1,
+                report: stage => hookLogger.error({ stage }, 'Assigned export cleanup failed'),
+              }), stage => hookLogger.error({ stage }, 'Assigned export worker operation failed')))
               const processor = new EventProcessor(targetOutbox, consumers, undefined, database, targetQueue)
               workers.push(await startEventWorker({ consumers, queue: targetQueue, subscribe: targetSubscribe,
                 dispatcher: new OutboxDispatcher(target, consumers, targetQueue, local, placement),
@@ -661,7 +666,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           }),
           ...createPlatformJobRoutes({ kernel, deliveries, queue }), ...createAiPriceRoutes(database, kernel), createPlatformAiUsageRoute(database, kernel),
           ...createPlatformPluginRoutes(kernel), ...createTenantPluginRoutes(kernel),
-          ...createResponseExportRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
+          ...createResponseExportRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl,
+            ...(options.tenantContent && { content: options.tenantContent }) }),
           createDocumentDraftPreviewRoute(kernel, storage, options.tenantContent), createDocumentDraftTemplateOptionsRoute(kernel, options.tenantContent),
           ...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl,
             ...(options.tenantContent && { content: options.tenantContent }) }),

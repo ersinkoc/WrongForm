@@ -14,11 +14,11 @@ type RequestForm = Pick<Awaited<ReturnType<typeof loadForm>>, 'id' | 'workspaceI
 type RequestQuery = Omit<ResponseExportRequest, 'format' | 'transformer'>
 
 export async function planResponseExport(tx: SqlExecutor, kernel: RequestKernel, tenantId: string, form: RequestForm,
-  locale: string, format: ExportFormat, query: RequestQuery, storageAvailable: boolean, transformer?: string) {
+  locale: string, format: ExportFormat, query: RequestQuery, storageAvailable: boolean, transformer?: string, authority = tx) {
   if (!storageAvailable) throw new WfError('plugin.unavailable', 'Private export storage is unavailable')
   const versionId = form.currentVersionId
   if (!versionId) throw new WfError('conflict.form_not_published', 'Publish the form before exporting responses')
-  const installations = await effectivePluginInstallations(tx, tenantId)
+  const installations = await effectivePluginInstallations(authority, tenantId)
   resolveExportFormat(kernel, installations, format)
   const transform = transformer ? await pinExportTransformer(tx, tenantId, transformer) : undefined
   const presence = { tenantId, formId: form.id, workspaceId: form.workspaceId }

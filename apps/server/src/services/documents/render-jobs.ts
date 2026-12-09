@@ -14,8 +14,8 @@ import { requireTenantJobPermissions } from '../tenancy/job-identity.js'
 import { buildAutomaticPrintInput, resolveDocumentDisplayBlocks, selectDocumentPrintContent } from './automatic-print.js'
 import { buildDesignedPrintInput } from './designed-print.js'
 import { readDocumentTemplate } from './document-template.js'
-import { withDocumentJobPlacement } from './job-placement.js'
-import type { DocumentJobAssignment } from './job-placement.js'
+import { withTenantJobPlacement } from '../tenancy/job-placement.js'
+import type { TenantJobAssignment } from '../tenancy/job-placement.js'
 import { renderOverlayDocument } from './overlay-print.js'
 import { readPdfSourceRecord } from './overlay-source.js'
 import { archiveAutomaticPdf } from './pdfa.js'
@@ -113,7 +113,7 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl, 
   readonly kernel: JobKernel & Pick<WrongformKernel, 'hooks'>
   readonly storage: UploadStorageSelection | undefined
   readonly publicUrl: string
-  readonly assignment?: DocumentJobAssignment
+  readonly assignment?: TenantJobAssignment
 }) {
   const primary = assignment?.primary ?? database
   const primaryOutbox = kernel.events.outbox
@@ -122,7 +122,7 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl, 
   const outbox = assignment ? new Outbox(database, kernel.events.catalog) : primaryOutbox
   function transaction<Result>(origin: EventOrigin & { readonly tenantId: string },
     run: (tx: OutboxTransaction, authority: SqlExecutor) => Promise<Result>): Promise<Result | undefined> {
-    return withDocumentJobPlacement(database, assignment, origin.tenantId, (sql, authority) => {
+    return withTenantJobPlacement(database, assignment, origin.tenantId, (sql, authority) => {
       const tx = outbox.bind(sql, origin)
       return run(tx, authority === sql ? tx : authority)
     })

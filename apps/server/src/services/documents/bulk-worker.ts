@@ -14,8 +14,8 @@ import { documentBatchJobPayload, documentBatchMemberPage, readDocumentBatch, re
 import type { DocumentBatchJob, DocumentBatchRecord } from './bulk-records.js'
 import { mergePdfDocuments } from './bulk-pdf.js'
 import { loadDocumentBatchForm } from './bulk-request.js'
-import { withDocumentJobPlacement } from './job-placement.js'
-import type { DocumentJobAssignment } from './job-placement.js'
+import { withTenantJobPlacement } from '../tenancy/job-placement.js'
+import type { TenantJobAssignment } from '../tenancy/job-placement.js'
 import { maxDocumentPdfBytes } from './pdf-bytes.js'
 import { requireDocumentJobScope } from './render-jobs.js'
 import type { createDocumentRenderJob } from './render-jobs.js'
@@ -42,11 +42,11 @@ export function createDocumentBatchJob({ database, kernel, storage, render, assi
   readonly kernel: Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>
   readonly storage: UploadStorageSelection | undefined
   readonly render: Pick<ReturnType<typeof createDocumentRenderJob>, 'handle'>
-  readonly assignment?: DocumentJobAssignment
+  readonly assignment?: TenantJobAssignment
 }) {
   const primary = assignment?.primary ?? database
   const transaction = <Result>(tenantId: string, run: (tx: SqlExecutor, authority: SqlExecutor) => Promise<Result>) =>
-    withDocumentJobPlacement(database, assignment, tenantId, run)
+    withTenantJobPlacement(database, assignment, tenantId, run)
   const fail = ({ tenantId, batchId }: DocumentBatchJob) => transaction(tenantId, async tx => {
     await tx.query(`UPDATE core.document_bulk_jobs SET status = 'failed', completed_at = clock_timestamp()
       WHERE tenant_id = $1 AND id = $2 AND status = 'queued'`, [tenantId, batchId])

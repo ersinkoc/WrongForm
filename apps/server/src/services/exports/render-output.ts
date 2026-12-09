@@ -31,6 +31,7 @@ interface ExportRenderInput extends SelectionInput {
   readonly bom?: boolean
   readonly includeFiles?: boolean
   readonly transform?: ExportTransformerLock
+  readonly installations?: Installations
 }
 
 class ReplicaExportInterrupted extends Error {}
@@ -41,7 +42,7 @@ export function renderResponseExport(database: Pick<DatabasePools, 'withTenant' 
   if (input.includeFiles && input.format !== 'zip') throw new WfError('validation.export_files', 'Choose ZIP to include attachments')
   let lastReported = -1
   async function render(tx: SqlExecutor, out: WritableStream<Uint8Array>) {
-    const installations = await effectivePluginInstallations(tx, tenantId)
+    const installations = input.installations ?? await effectivePluginInstallations(tx, tenantId)
     const format = resolveExportFormat(kernel, installations, input.format)
     let processedCount = 0
     const selection = await prepareExportSelection(tx, kernel, {

@@ -1,9 +1,12 @@
 import { v } from '@oxog/vld'
-import { newId, WfError } from '@wrongform/kernel'
+import { newId, Outbox, WfError } from '@wrongform/kernel'
 import type { DatabasePools, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { privacyErasureRevision, requireCurrentErasureRevision } from '../gdpr/erasure-revision.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
 import type { FormScope } from '../forms/form-access.js'
+import { effectivePluginInstallations } from '../plugins/effective-installations.js'
+import { withTenantJobPlacement } from '../tenancy/job-placement.js'
+import type { TenantJobAssignment } from '../tenancy/job-placement.js'
 import { exportFormatSchema, exportJobPayload, exportQuerySchema, exportRetentionMs } from './export-query.js'
 import type { ExportJobPayload } from './export-query.js'
 import { requireExportJobAccess } from './job-access.js'
@@ -16,6 +19,7 @@ interface ExportJobOptions {
   readonly kernel: JobKernel
   readonly storage: UploadStorageSelection | undefined
   readonly progress: boolean
+  readonly assignment?: TenantJobAssignment
   readonly now?: () => Date
   readonly report: (stage: 'cleanup') => void
 }
@@ -32,7 +36,7 @@ function finalFailure(error: unknown): string | undefined {
   const { code } = error
   switch (code) {
     case 'auth.forbidden': case 'tenant.suspended': case 'tenant.not_found': case 'forms.not_found':
-    case 'plugin.unavailable': case 'validation.export_files': case 'validation.export_columns': case 'validation.submission_query':
+    case 'workspace.not_found': case 'plugin.unavailable': case 'validation.export_files': case 'validation.export_columns': case 'validation.submission_query':
     case 'export.transform_failed':
       return code
   }
@@ -46,13 +50,16 @@ async function failExport(tx: SqlExecutor, job: ExportJobPayload, code: string, 
   `, [job.tenantId, job.exportId, code, attempt])
 }
 
-export function createResponseExportJob({ database, kernel, storage, progress, now = () => new Date(), report }: ExportJobOptions) {
+export function createResponseExportJob({ database, kernel, storage, progress, assignment, now = () => new Date(), report }: ExportJobOptions) {
   const { outbox: transactionalEvents } = kernel.events
   if (!transactionalEvents) throw new WfError('server.infrastructure_unavailable', 'Export completion requires the event outbox')
-  const outbox = transactionalEvents
+  const outbox = assignment ? new Outbox(database, kernel.events.catalog) : transactionalEvents
+  const primary = assignment?.primary ?? database
+  const transaction = <Result>(tenantId: string, run: (tx: SqlExecutor, authority: SqlExecutor) => Promise<Result>) =>
+    withTenantJobPlacement(database, assignment, tenantId, run)
 
   async function claim(job: ExportJobPayload, attempt: string, startedAt: Date) {
-    return database.withTenant(job.tenantId, async tx => {
+    return transaction(job.tenantId, async (tx, authority) => {
       const [row] = await tx.query(`
         SELECT form_id AS "formId", form_version_id AS "versionId", format, locale, query,
           latest_number::float8 AS "latestNumber", jsonb_build_object('kind', requested_by_kind, 'id', requested_by) AS actor
@@ -63,10 +70,11 @@ export function createResponseExportJob({ database, kernel, storage, progress, n
       const scope: Omit<FormScope, 'permissions'> = { tenantId: job.tenantId, requestId: job.exportId,
         now: startedAt, actor: record.actor, locale: record.locale }
       try {
-        const access = await requireExportJobAccess(database, tx, scope, record.formId)
+        const access = await requireExportJobAccess(primary, tx, scope, record.formId, authority)
+        const installations = assignment ? await effectivePluginInstallations(authority, job.tenantId) : undefined
         await tx.query(`UPDATE core.exports SET status = 'running', attempt_id = $3, processed_count = 0,
           updated_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2`, [job.tenantId, job.exportId, attempt])
-        return { record, access, scope, erasureRevision: await privacyErasureRevision(tx, job.tenantId) }
+        return { record, access, scope, installations, erasureRevision: await privacyErasureRevision(tx, job.tenantId) }
       } catch (error) {
         const code = finalFailure(error)
         if (!code) throw error
@@ -83,32 +91,32 @@ export function createResponseExportJob({ database, kernel, storage, progress, n
     signal.throwIfAborted()
     const claimed = await claim(job, fileId, startedAt)
     if (!claimed) return
-    const { record, access, scope, erasureRevision } = claimed
+    const { record, access, scope, installations, erasureRevision } = claimed
     const storageKey = `t/${tenantId}/${startedAt.toISOString().slice(0, 7).replace('-', '/')}/${fileId}`
     let published = false
     try {
       if (!storage) throw new WfError('plugin.unavailable', 'Private export storage is unavailable')
       const onPage = async (count: number) => {
         if (!progress || count % 1_000 !== 0) return
-        const current = await database.withTenant(tenantId, async tx => tx.query(`
+        const current = await transaction(tenantId, async tx => tx.query(`
           UPDATE core.exports SET processed_count = $4, updated_at = clock_timestamp()
           WHERE tenant_id = $1 AND id = $2 AND status = 'running' AND attempt_id = $3 RETURNING id
         `, [tenantId, exportId, fileId, count]))
-        if (!current.length) throw new WfError('export.stale_attempt', 'A different execution owns this export')
+        if (!current?.length) throw new WfError('export.stale_attempt', 'A different execution owns this export')
       }
       const { ids, repeat, bom, includeFiles, transform } = record.query
       const output = await kernel.requests.run({ ...scope, permissions: access.permissions }, () => renderResponseExport(database, kernel, storage, {
         ...record, tenantId, workspaceId: access.form.workspaceId, signal, storageKey, onPage,
         ...(ids && { ids }), ...(repeat && { repeat }), ...(bom !== undefined && { bom }), ...(includeFiles !== undefined && { includeFiles }),
-        ...(transform && { transform }),
+        ...(transform && { transform }), ...(installations && { installations }),
       }))
       signal.throwIfAborted()
       const completedAt = now()
-      published = await outbox.transaction({ tenantId, requestId: exportId, actor: { kind: 'system' }, now: completedAt }, async tx => {
+      published = await transaction(tenantId, async (tx, authority) => {
         const [current] = await tx.query(`SELECT id FROM core.exports
           WHERE tenant_id = $1 AND id = $2 AND status = 'running' AND attempt_id = $3 FOR UPDATE`, [tenantId, exportId, fileId])
         if (!current) return false
-        const latest = await requireExportJobAccess(database, tx, { ...scope, now: completedAt }, record.formId)
+        const latest = await requireExportJobAccess(primary, tx, { ...scope, now: completedAt }, record.formId, authority)
         if (latest.form.workspaceId !== access.form.workspaceId) throw new WfError('auth.forbidden', 'The form workspace has changed')
         await requireCurrentErasureRevision(tx, tenantId, erasureRevision)
         signal.throwIfAborted()
@@ -122,16 +130,17 @@ export function createResponseExportJob({ database, kernel, storage, progress, n
           UPDATE core.exports SET status = 'ready', attempt_id = NULL, file_id = $3, row_count = $4, processed_count = $5,
             updated_at = $6, completed_at = $6 WHERE tenant_id = $1 AND id = $2
         `, [tenantId, exportId, fileId, output.rowCount, output.processedCount, completedAt])
-        await tx.emit('export.completed', { fileId, rowCount: output.rowCount }, { subject: { type: 'export', id: exportId } })
+        const events = outbox.bind(tx, { tenantId, requestId: exportId, actor: { kind: 'system' }, now: completedAt })
+        await events.emit('export.completed', { fileId, rowCount: output.rowCount }, { subject: { type: 'export', id: exportId } })
         signal.throwIfAborted()
         return true
-      })
+      }) === true
     } catch (error) {
       if (signal.aborted) throw error
       if (error instanceof WfError && error.code === 'export.stale_attempt') return
       const code = finalFailure(error)
       if (!code) throw error
-      await database.withTenant(tenantId, tx => failExport(tx, job, code, fileId))
+      await transaction(tenantId, tx => failExport(tx, job, code, fileId))
     } finally {
       if (!published && storage) {
         try {
@@ -149,7 +158,7 @@ export function createResponseExportJob({ database, kernel, storage, progress, n
     handle,
     markExhausted(data: unknown) {
       const job = exportJobPayload.parse(data)
-      return database.withTenant(job.tenantId, tx => failExport(tx, job, 'export.write_failed'))
+      return transaction(job.tenantId, tx => failExport(tx, job, 'export.write_failed'))
     },
   }
 }

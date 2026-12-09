@@ -1,12 +1,12 @@
 import type { DatabasePools, SqlExecutor } from '@wrongform/kernel'
 
-export interface DocumentJobAssignment {
+export interface TenantJobAssignment {
   readonly primary: DatabasePools
   readonly tenantId: string
   readonly reference: string
 }
 
-export function withDocumentJobPlacement<Result>(database: DatabasePools, assignment: DocumentJobAssignment | undefined,
+export function withTenantJobPlacement<Result>(database: DatabasePools, assignment: TenantJobAssignment | undefined,
   tenantId: string, run: (tx: SqlExecutor, authority: SqlExecutor) => Promise<Result>): Promise<Result | undefined> {
   if (!assignment) return database.withTenant(tenantId, async tx => {
     const [tenant] = await tx.query("SELECT id FROM core.tenants WHERE id = $1 AND db_target = 'shared' FOR SHARE", [tenantId])

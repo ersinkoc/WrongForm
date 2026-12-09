@@ -1,0 +1,125 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { v } from '@oxog/vld'
+import { responseExportAcceptedSchema, responseExportLinkSchema } from '@wrongform/builder-core/query'
+import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import type { TenantContentRouter } from '@wrongform/kernel'
+import { createHttpApp, createLocalStorage, createResponseExportJob, createResponseExportRoutes, createTenantAuthenticator } from '@wrongform/server'
+import { expect, test } from 'vitest'
+import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { identityDatabase } from './identity-test-fixture.js'
+import { withTestDatabase } from './test-database.js'
+
+const publicUrl = 'https://assigned-export.example.test'
+const reference = 'export-fixture'
+const exportPermissions = ['submissions:read', 'submissions:export']
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exports selected responses and grants downloads only on the active assigned database', { timeout: 30_000 }, async () => {
+  await withTestDatabase(async ({ pool: source }) => withTestDatabase(async ({ pool: target }) => {
+    await Promise.all([runCoreMigrations(source), runCoreMigrations(target)])
+    const masterKey = Buffer.alloc(32, 63)
+    const { database: primary, tenantId, roleId, formId, cookie, csrfToken } = await seedRealtimeForm(source, masterKey)
+    const assign = (value: string) => source.query('UPDATE core.tenants SET db_target = $2 WHERE id = $1', [tenantId, value])
+    const setPermissions = (permissions: readonly string[]) => source.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2',
+      [tenantId, roleId, permissions])
+    const [original] = await source.query('SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
+    const workspaceId = v.string().parse(original?.workspace_id)
+    await assign('dedicated:' + reference)
+    await target.query("INSERT INTO core.plans (id,name,limits) VALUES ('realtime-test','Assigned','{}')")
+    await target.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'assigned','Assigned','realtime-test','active')", [tenantId])
+    await target.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Assigned')", [workspaceId, tenantId])
+    const version = newId('fv')
+    const submission = newId('sub')
+    const schema = emptySchema('en')
+    await target.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+      VALUES ($1,$2,$3,'assigned-form','Assigned form','published',$4,'fixture')`, [formId, tenantId, workspaceId, schema])
+    await target.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+      VALUES ($1,$2,$3,1,$4,'fixture','{}',0,'fixture')`, [version, tenantId, formId, schema])
+    await target.query('UPDATE core.forms SET current_version_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, version])
+    await target.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,values,meta)
+      VALUES ($1,$2,$3,$4,42,'{}','{}'),($5,$2,$3,$4,88,'{}','{}')`, [submission, tenantId, formId, version, newId('sub')])
+    await source.query(`INSERT INTO core.plugin_installations (plugin_id,version,trust,manifest,status,candidate_digest)
+      VALUES ('exports-core','0.1.0','core','{}','installed','fixture-export')`)
+    await source.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'exports-core',true)", [tenantId])
+    const database = identityDatabase(target)
+    const content: Pick<TenantContentRouter, 'read' | 'write'> = {
+      read: (id, _, run) => database.withTenant(id, run, { snapshot: true }), write: (id, _, run) => database.withTenant(id, run),
+    }
+    const root = await mkdtemp(join(tmpdir(), 'wrongform-assigned-export-'))
+    const core = await createWrongformKernel({ directory: root, database: primary, plugins: [], hookLogger: { warn() {}, error() {} } })
+    try {
+      const kernel = { ...core, isCurrentPlugin: (id: string, candidate: string | null) => id === 'exports-core' && candidate === 'fixture-export' }
+      let duringRender = async () => {}
+      kernel.registries.exports.registerForReload('exports-core', {
+        name: 'csv', label: { en: 'CSV' }, mime: 'text/csv', extension: 'csv', async write({ rows }, out) {
+          const writer = out.getWriter()
+          const encoder = new TextEncoder()
+          try {
+            for await (const row of rows) await writer.write(encoder.encode(String(row.number) + '\n'))
+            await duringRender()
+            await writer.close()
+          } finally { writer.releaseLock() }
+        },
+      })
+      const driver = createLocalStorage(root)
+      const uploaded: string[] = []
+      const storage = { name: 'local', driver: { ...driver, async put(...args: Parameters<typeof driver.put>) {
+        uploaded.push(args[0])
+        return driver.put(...args)
+      } } }
+      const resolvePermissions = kernel.authorization?.resolvePermissions ?? expect.unreachable('Expected authorization')
+      const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, publicUrl, authenticate: createTenantAuthenticator({
+          database: primary, sessions: createIdentitySessions(primary, { masterKey }), resolvePermissions,
+        }) },
+        routes: createResponseExportRoutes({ kernel, storage, masterKey, publicUrl, content }),
+      })
+      const job = createResponseExportJob({ database, kernel, storage, progress: true,
+        assignment: { primary, tenantId, reference }, report: () => expect.unreachable('Export cleanup failed') })
+      const collection = '/api/v1/forms/' + formId + '/exports'
+      const get = (path: string) => app.fetch(new Request(publicUrl + path, { headers: { cookie } }))
+      const post = (key: string) => app.fetch(new Request(publicUrl + collection, { method: 'POST',
+        headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken, 'content-type': 'application/json', 'idempotency-key': key },
+        body: JSON.stringify({ format: 'csv', columns: ['number'], ids: [submission], filter: { field: 'number', op: 'gte', value: 42 } }),
+      }))
+      expect((await post('fixture-export')).status).toBe(403)
+      await setPermissions(exportPermissions)
+      expect(await (await get(collection)).json()).toEqual({ items: [], nextCursor: null, formats: ['csv'] })
+      const initial = await post('fixture-export')
+      expect(initial.status, await initial.clone().text()).toBe(202)
+      const queued = responseExportAcceptedSchema.parse(await initial.json())
+      expect(await (await post('fixture-export')).json()).toEqual(queued)
+      const location = '/api/v1/exports/' + queued.id
+      expect(await (await get(location)).json()).toMatchObject({ status: 'queued', formId })
+      expect(await target.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'core.export_requested'", [tenantId])).toHaveLength(1)
+
+      const payload = { tenantId, exportId: queued.id }
+      const signal = new AbortController().signal
+      duringRender = async () => { await assign('shared') }
+      await job.handle(payload, signal)
+      await job.markExhausted(payload)
+      expect(await target.query('SELECT status, file_id FROM core.exports WHERE tenant_id = $1 AND id = $2', [tenantId, queued.id]))
+        .toEqual([{ status: 'running', file_id: null }])
+      expect(uploaded).toHaveLength(1)
+      for (const key of uploaded) expect(await driver.head(key)).toBeNull()
+      await assign('dedicated:' + reference)
+      duringRender = async () => {}
+      await job.handle(payload, signal)
+      await job.handle(payload, signal)
+      expect(await (await get(location)).json()).toMatchObject({ status: 'ready', formId, processedCount: 1, rowCount: 1 })
+      expect(await target.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'export.completed'", [tenantId])).toHaveLength(1)
+      expect(await source.query('SELECT id FROM core.exports WHERE tenant_id = $1', [tenantId])).toEqual([])
+      expect(await source.query('SELECT id FROM core.files WHERE tenant_id = $1', [tenantId])).toEqual([])
+      const link = responseExportLinkSchema.parse(await (await get(location + '/url')).json())
+      const downloaded = await get(link.url)
+      expect(downloaded.status).toBe(200)
+      expect(await downloaded.text()).toBe('42\n')
+      await setPermissions(['submissions:read'])
+      expect((await get(link.url)).status).toBe(403)
+      await setPermissions(exportPermissions)
+      await target.query("UPDATE core.files SET expires_at = clock_timestamp() - interval '1 second' WHERE tenant_id = $1 AND owner_id = $2", [tenantId, queued.id])
+      expect((await get(link.url)).status).toBe(404)
+    } finally { await core.stop(); await rm(root, { recursive: true, force: true }) }
+  }))
+})
