@@ -2604,6 +2604,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Yalnız etkin çalışma alanı editörü, atanmış yanıta özgün doğrulanmış alıcıyla istek açar. Yinelenen istek aynı kimliği verir. Olay adres, not veya açık kanıt taşımaz. Özel adres birincil anahtarla açılır, birincil giden posta ayarıyla teslim edilir, süreli bağlantı yalnız seçili alanları hedefte değiştirir.
 - Altı PostgreSQL sınaması ve genel doğrulamada 2.900 test geçti.
 
+### P7-T13dh — Atanmış hedefin yayımlanmış saklama kuralını uygula
+- [x] Durum
+- Bağımlılık: P7-T09ga, P7-T13bw, P7-T13bx
+- Referans: §2.5, §2.7, `03 §10`, ADR 0472, ADR 0900, ADR 0924 ve ADR 1085
+- Dosyalar: yanıt saklama işçisi, yapılandırılmış hedef işçisi ve PostgreSQL sınamaları
+- Kabul kriterleri: Atanmış hedefin güncel yayın ve kilidi uygulanır. Birincil kuruluş tabanı uygulanır ve önceden başlanan iş aynı süreyle devam eder. Atama durursa özel dosyaya erişilmez. Çıktı olayları hedefe, denetim birincile yazılır.
+- Üç PostgreSQL sınaması ve genel doğrulamada 2.901 test geçti.
+
 ### P7-T13di — Atanmış hedefin onaylı kişisel veri silme isteğini tamamla
 - [x] Durum
 - Bağımlılık: P7-T13s, P7-T13bw, P7-T13bx, P7-T13de, P3-T17e

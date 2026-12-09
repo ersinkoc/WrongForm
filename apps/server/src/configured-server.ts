@@ -540,6 +540,10 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
                   createPrivacyErasureJob({ database: target, kernel, storage, assignment: placement }),
                   stage => hookLogger.error({ stage }, 'Assigned privacy erasure worker operation failed')))
               }
+              workers.push(await startResponseRetentionWorker(targetQueue, createResponseRetentionJob({
+                database: target, kernel, storage, assignment: placement,
+                report: () => hookLogger.error({}, 'Assigned response retention transaction failed'),
+              })))
               const processor = new EventProcessor(targetOutbox, consumers, undefined, database, targetQueue)
               workers.push(await startEventWorker({ consumers, queue: targetQueue, subscribe: targetSubscribe,
                 dispatcher: new OutboxDispatcher(target, consumers, targetQueue, local, placement),

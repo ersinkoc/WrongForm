@@ -143,3 +143,17 @@ test('restores worker request scope, joins the handler transaction and closes de
   })
   expect(requests.current()).toBeUndefined()
 })
+
+test('keeps retention rule details in the core audit record', async () => {
+  const { session, processor, query } = fixture('core', true, true)
+  const audit = session.context.audit ?? expect.unreachable('Missing audit activation facade')
+  audit.captureCoreEvents()
+  const details = { formId: newId('frm'), publicationId: newId('fv'), action: 'delete', afterDays: 3 }
+  const id = newId('evt')
+  await expect(processor.consume('tenant.audit-core-events', {
+    id, tenantId, type: 'submission.retention_completed', version: 1, occurredAt: now.toISOString(),
+    subject: { type: 'submission', id: newId('sub') }, data: details,
+    actor: { type: 'system', id: null }, correlationId: 'request',
+  })).resolves.toBe('consumed')
+  expect(query.mock.lastCall?.[1]).toContainEqual(details)
+})

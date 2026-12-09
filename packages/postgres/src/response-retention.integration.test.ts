@@ -5,6 +5,7 @@ import { createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@w
 import type { DatabasePools } from '@wrongform/kernel'
 import { createLocalStorage, createResponseRetentionJob, startResponseRetentionWorker } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
+import { identityDatabase } from './identity-test-fixture.js'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
@@ -320,3 +321,99 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('applies the published 
     }
   })
 }, 30_000)
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the primary minimum while applying retention only on the assigned target',
+  { timeout: 35_000 }, async () => {
+    await withTestDatabase(async ({ pool: source }) => withTestDatabase(async ({ pool: target, url }) => {
+      await Promise.all([runCoreMigrations(source), runCoreMigrations(target)])
+      const { database: primary, tenantId, formId } = await seedRealtimeForm(source, Buffer.alloc(32, 135))
+      const [form] = await source.query('SELECT workspace_id, created_by FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
+      const workspace = typeof form?.workspace_id === 'string' ? form.workspace_id : expect.unreachable('Expected fixture workspace')
+      const user = typeof form?.created_by === 'string' ? form.created_by : expect.unreachable('Expected fixture owner')
+      const reference = 'response-retention'
+      const assign = (next: string) => source.query('UPDATE core.tenants SET db_target = $2 WHERE id = $1', [tenantId, next])
+      await assign('dedicated:' + reference)
+      await source.query('UPDATE core.tenants SET response_retention_min_days = 3 WHERE id = $1', [tenantId])
+      await target.query("INSERT INTO core.plans (id,name,limits) VALUES ('realtime-test','Assigned','{}')")
+      await target.query(`INSERT INTO core.tenants (id,slug,name,plan_id,status,response_retention_min_days)
+        VALUES ($1,'assigned','Assigned','realtime-test','active',1)`, [tenantId])
+      await target.query('INSERT INTO core.dedicated_database_owner (tenant_id, target_ref) VALUES ($1,$2)', [tenantId, reference])
+      await target.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Assigned')", [workspace, tenantId])
+      const base = emptySchema('en')
+      const schema = { ...base, settings: { ...base.settings, retention: { action: 'delete', afterDays: 2 } } }
+      await target.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+        VALUES ($1,$2,$3,'assigned-form','Assigned form','published',$4,$5)`, [formId, tenantId, workspace, schema, user])
+      const [versionId, due, held, recent] = [newId('fv'), newId('sub'), newId('sub'), newId('sub')]
+      for (const pool of [source, target]) {
+        await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+          VALUES ($1,$2,$3,1,$4,'fixture','{}',0,$5)`, [versionId, tenantId, formId, schema, user])
+        await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2",
+          [tenantId, formId, versionId])
+        await pool.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,values,meta,created_at)
+          VALUES ($5,$1,$2,$3,1,$4,'{}',now() - interval '100 hours'),
+            ($6,$1,$2,$3,2,$4,'{}',now() - interval '100 hours'), ($7,$1,$2,$3,3,$4,'{}',now() - interval '60 hours')`,
+        [tenantId, formId, versionId, { contact: email }, due, held, recent])
+      }
+      await target.query(`INSERT INTO core.legal_holds (id,tenant_id,subject_type,subject_id,created_by,reason)
+        VALUES ($1,$2,'submission',$3,$4,'Synthetic legal hold')`, [newId('lhd'), tenantId, held, user])
+      const directory = await mkdtemp(join(tmpdir(), 'wrongform-assigned-retention-'))
+      const kernel = await createWrongformKernel({ directory, database: primary, plugins: [], hookLogger: { warn() {}, error() {} } })
+      const queue = new PostgresJobQueue(url, () => expect.unreachable('Assigned retention queue failed'))
+      let stop: (() => Promise<void>) | undefined
+      try {
+        const driver = createLocalStorage(directory)
+        const fileId = newId('fil')
+        const storageKey = `t/${tenantId}/2026/12/${fileId}`
+        const bytes = new TextEncoder().encode(personal)
+        const hash = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex')
+        await driver.put(storageKey, new Response(bytes).body ?? expect.unreachable('Expected fixture bytes'), { size: bytes.length, mime: 'text/plain' })
+        await target.query(`INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,status,owner_type,owner_id,sha256)
+          VALUES ($1,$2,'local',$3,'details.txt','text/plain',$4,'clean','submission',$5,$6)`, [fileId, tenantId, storageKey, bytes.length, due, hash])
+        const report = vi.fn()
+        const database = identityDatabase(target, ['jobs'])
+        let available = false
+        const remove = vi.fn(async (key: string) => {
+          if (!available) throw new Error('Temporary object store failure')
+          await driver.delete(key)
+        })
+        const run = createResponseRetentionJob({ database, kernel, report, storage: { name: 'local', driver: { ...driver, delete: remove } },
+          assignment: { primary, tenantId, reference } })
+        const rows = () => target.query('SELECT id FROM core.submissions WHERE tenant_id = $1 ORDER BY id', [tenantId])
+        const record = () => target.query(`SELECT after_days::float8 AS days, completed_at FROM core.submission_retention_runs
+          WHERE tenant_id = $1 AND submission_id = $2`, [tenantId, due])
+        await queue.start()
+        await target.query('GRANT SELECT, UPDATE ON ALL TABLES IN SCHEMA pgboss TO wrongform_platform')
+        stop = await startResponseRetentionWorker(queue, run)
+        const name = 'core.retention.responses'
+        expect(await target.query('SELECT cron, timezone FROM pgboss.schedule WHERE name = $1', [name]))
+          .toEqual([{ cron: '0 6 * * *', timezone: 'UTC' }])
+        await queue.send(name, { kind: 'cron' }, { singletonKey: 'assigned-response-retention' })
+        await expect.poll(() => report.mock.calls.length, { timeout: 10_000 }).toBe(1)
+        expect(await record()).toEqual([{ days: 3, completed_at: null }])
+        expect(await rows()).toEqual([due, held, recent].sort().map(id => ({ id })))
+        await assign('shared')
+        available = true
+        await run(signal)
+        expect(remove).toHaveBeenCalledTimes(1)
+        expect(await driver.head(storageKey)).not.toBeNull()
+        await assign('dedicated:' + reference)
+        await run(signal)
+        await run(signal)
+        expect(remove).toHaveBeenCalledTimes(2)
+        expect(await driver.head(storageKey)).toBeNull()
+        expect(await rows()).toEqual([held, recent].sort().map(id => ({ id })))
+        expect(await record()).toEqual([{ days: 3, completed_at: expect.any(Date) }])
+        expect(await target.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'submission.retention_completed'", [tenantId])).toHaveLength(1)
+        expect(await source.query('SELECT id FROM core.submissions WHERE tenant_id = $1 ORDER BY id', [tenantId]))
+          .toEqual([due, held, recent].sort().map(id => ({ id })))
+        expect(await source.query("SELECT id FROM core.audit_log WHERE tenant_id = $1 AND action = 'legal_hold.removal_blocked'", [tenantId]))
+          .not.toEqual([])
+      } finally {
+        try { await stop?.() } finally {
+          try { await queue.close() } finally {
+            try { await kernel.stop() } finally { await rm(directory, { force: true, recursive: true }) }
+          }
+        }
+      }
+    }))
+  })
