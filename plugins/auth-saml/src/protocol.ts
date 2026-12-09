@@ -19,6 +19,9 @@ const attributesSchema = v.record(v.unknown())
 const subjectConfirmations = v.array(v.object({ SubjectConfirmation: v.array(v.unknown()).max(32) })).length(1)
 const assertionSubject = v.object({ Assertion: v.object({ Subject: subjectConfirmations }) })
 const instant = v.iso.datetime({ offset: true })
+const assertionAuthentication = v.object({
+  Assertion: v.object({ AuthnStatement: v.array(v.object({ $: v.object({ AuthnInstant: instant }) })).length(1) }),
+})
 const portalAssertion = v.object({
   Assertion: v.object({ $: v.object({ ID: entity, IssueInstant: instant }),
     Subject: subjectConfirmations,
@@ -53,7 +56,7 @@ function serviceMetadata(input: SamlServiceProvider) {
 }
 
 function configure(input: SamlClientConfiguration, cacheProvider: InMemoryCacheProvider,
-  validateInResponseTo: ValidateInResponseTo, generateUniqueId?: () => string) {
+  validateInResponseTo: ValidateInResponseTo, request?: { readonly id: string; readonly reauthenticate: boolean }) {
   const service = serviceMetadata(input)
   const destination = secureAddress(input.entryPoint)
   if (destination.searchParams.has('SAMLRequest') || destination.searchParams.has('RelayState')) throw new TypeError('The SAML entry point has reserved parameters')
@@ -63,7 +66,7 @@ function configure(input: SamlClientConfiguration, cacheProvider: InMemoryCacheP
     audience: service.issuer, wantAuthnResponseSigned: true, acceptedClockSkewMs: clockSkew,
     validateInResponseTo, requestIdExpirationPeriodMs: requestLifetime,
     maxAssertionAgeMs: requestLifetime, cacheProvider, disableRequestedAuthnContext: true,
-    identifierFormat: null, ...(generateUniqueId && { generateUniqueId }),
+    identifierFormat: null, ...(request && { generateUniqueId: () => request.id, forceAuthn: request.reauthenticate }),
   })
 }
 
@@ -116,9 +119,10 @@ function signedAttributes(value: unknown): Readonly<Record<string, string | read
 
 export const samlProvider = {
   metadata(input) { return generateServiceProviderMetadata(serviceMetadata(input)) },
-  async start(input, state) {
+  async start(input, state, options = {}) {
     const requestId = '_wf_' + crypto.randomUUID().replaceAll('-', '')
-    const client = configure(input, new InMemoryCacheProvider({ keyExpirationPeriodMs: requestLifetime }), ValidateInResponseTo.always, () => requestId)
+    const client = configure(input, new InMemoryCacheProvider({ keyExpirationPeriodMs: requestLifetime }), ValidateInResponseTo.always,
+      { id: requestId, reauthenticate: options.reauthenticate === true })
     const url = await client.getAuthorizeUrlAsync(relayState.parse(state), {})
     return { url, requestId }
   },
@@ -132,10 +136,19 @@ export const samlProvider = {
       await cache.saveAsync(requestId, started.toISOString())
       const client = configure(input, cache, ValidateInResponseTo.always)
       const { profile, loggedOut } = await client.validatePostResponseAsync({ SAMLResponse: responsePayload.parse(proof.response) })
+      const assertion: unknown = profile?.getAssertion?.()
       if (loggedOut || !profile || profile.issuer !== input.identityProviderId || profile.inResponseTo !== requestId ||
-          !signedRecipient(profile.getAssertion?.(), requestId, serviceMetadata(input).callbackUrl, now)) return null
+          !signedRecipient(assertion, requestId, serviceMetadata(input).callbackUrl, now)) return null
       const id = subject.safeParse(profile.nameID)
-      return id.success ? { issuer: profile.issuer, subject: id.data, attributes: signedAttributes(profile.attributes) } : null
+      if (!id.success) return null
+      const verified = { issuer: profile.issuer, subject: id.data, attributes: signedAttributes(profile.attributes) }
+      if (!proof.reauthenticate) return verified
+      const authentication = assertionAuthentication.safeParse(assertion)
+      const statement = authentication.data?.Assertion.AuthnStatement[0]
+      if (!statement) return null
+      const at = Date.parse(statement.$.AuthnInstant)
+      if (!Number.isFinite(at) || at < Math.floor(started.getTime() / 1000) * 1000 || at > now) return null
+      return { ...verified, authenticatedAt: new Date(at) }
     } catch { return null }
   },
   async verifyPortal(input, response) {

@@ -17,10 +17,12 @@ const safeMetadata = {
   response_types_supported: ['code'], id_token_signing_alg_values_supported: ['RS256'], code_challenge_methods_supported: ['S256'],
 }
 
-function provider({ metadata = safeMetadata, key = signing.privateKey, tokenNonce = nonce } = {}) {
+function provider({ metadata = safeMetadata, key = signing.privateKey, tokenNonce = nonce, authTime }: {
+  metadata?: typeof safeMetadata; key?: typeof signing.privateKey; tokenNonce?: string; authTime?: unknown
+} = {}) {
   const now = Math.floor(Date.now() / 1000)
   const payload = {
-    iss: issuer, sub: 'provider-user', aud: client.clientId, iat: now, exp: now + 60, nonce: tokenNonce, email_verified: true,
+    iss: issuer, sub: 'provider-user', aud: client.clientId, iat: now, exp: now + 60, nonce: tokenNonce, email_verified: true, auth_time: authTime,
   }
   const header = { alg: 'RS256', kid: 'fixture' }
   const body = [header, payload].map(value => Buffer.from(JSON.stringify(value)).toString('base64url')).join('.')
@@ -49,10 +51,30 @@ test('builds a PKCE S256 request and returns only verified identity claims after
     state, nonce, code_challenge_method: 'S256', code_challenge: challenge,
   })
   expect(authorization.href).not.toContain(client.clientSecret)
+  expect(authorization.searchParams.has('max_age')).toBe(false)
   const result = await oidcProvider.verifyCallback(client, proof, fetch)
   expect(result).toMatchObject({ issuer, subject: 'provider-user', claims: { email_verified: true } })
   expect(result).not.toHaveProperty('access_token')
   expect(fetch.mock.calls.map(([url]) => url.pathname)).toContain('/jwks')
+})
+
+test('requires a current signed authentication time when requesting OIDC reauthentication', async () => {
+  const now = Math.floor(Date.now() / 1000)
+  const startedAt = new Date(now * 1000 - 20_250)
+  const request = { ...proof, reauthenticationStartedAt: startedAt }
+  const authorized = await oidcProvider.authorizationUrl(client, { state, nonce, codeChallenge: challenge, reauthenticate: true }, provider())
+  expect(new URL(authorized).searchParams.get('max_age')).toBe('0')
+
+  const signedTime = Math.floor(startedAt.getTime() / 1000)
+  await expect(oidcProvider.verifyCallback(client, request, provider({ authTime: signedTime }))).resolves.toMatchObject({
+    authenticatedAt: new Date(signedTime * 1000),
+  })
+  for (const authTime of [undefined, signedTime - 1, now + 3600, String(now), now - 0.5]) {
+    await expect(oidcProvider.verifyCallback(client, request, provider({ authTime }))).resolves.toBeNull()
+  }
+  await expect(oidcProvider.verifyCallback(client, { ...request, reauthenticationStartedAt: new Date((now - 301) * 1000) },
+    provider({ authTime: now }))).resolves.toBeNull()
+  await expect(oidcProvider.verifyCallback(client, request, provider({ authTime: now, key: other.privateKey }))).resolves.toBeNull()
 })
 
 test('rejects mismatched callback binding, nonce, issuer and signature', async () => {

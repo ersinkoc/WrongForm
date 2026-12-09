@@ -130,13 +130,17 @@ export interface VerifiedOidcIdentity {
   readonly issuer: string
   readonly subject: string
   readonly claims: Readonly<Record<string, unknown>>
+  readonly authenticatedAt?: Date
 }
 
 export type OidcTransport = (target: URL, init: RequestInit) => Promise<Response>
 
 export interface OidcProvider {
-  authorizationUrl(config: OidcClientConfiguration, proof: OidcProof & { readonly codeChallenge: string }, fetch: OidcTransport): Promise<string>
-  verifyCallback(config: OidcClientConfiguration, proof: OidcProof & { readonly codeVerifier: string; readonly callbackUrl: string },
+  authorizationUrl(config: OidcClientConfiguration, proof: OidcProof & { readonly codeChallenge: string; readonly reauthenticate?: boolean },
+    fetch: OidcTransport): Promise<string>
+  verifyCallback(config: OidcClientConfiguration, proof: OidcProof & {
+    readonly codeVerifier: string; readonly callbackUrl: string; readonly reauthenticationStartedAt?: Date
+  },
     fetch: OidcTransport): Promise<VerifiedOidcIdentity | null>
 }
 
@@ -155,13 +159,14 @@ export interface VerifiedSamlIdentity {
   readonly issuer: string
   readonly subject: string
   readonly attributes: Readonly<Record<string, string | readonly string[]>>
+  readonly authenticatedAt?: Date
 }
 
 export interface SamlProvider {
   metadata(config: SamlServiceProvider): string
-  start(config: SamlClientConfiguration, relayState: string): Promise<{ readonly url: string; readonly requestId: string }>
+  start(config: SamlClientConfiguration, relayState: string, options?: { readonly reauthenticate?: boolean }): Promise<{ readonly url: string; readonly requestId: string }>
   verify(config: SamlClientConfiguration, proof: {
-    readonly response: string; readonly requestId: string; readonly startedAt: Date
+    readonly response: string; readonly requestId: string; readonly startedAt: Date; readonly reauthenticate?: boolean
   }): Promise<VerifiedSamlIdentity | null>
   verifyPortal?(config: SamlClientConfiguration, response: string): Promise<(VerifiedSamlIdentity & {
     readonly assertionId: string

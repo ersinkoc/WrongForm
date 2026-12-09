@@ -3212,9 +3212,17 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16aq — Kuruluş sağlayıcısının oturum işlemlerinde yeniden doğrulama
 - [ ] Durum
-- Bağımlılık: P7-T16ap
+- Bağımlılık: P7-T16aq1
 - Referans: §2.1, §2.2, ADR 0852 ve ASVS V7.5.2
 - Kabul kriterleri: Kuruluş sağlayıcısı oturumunda yenilenen kimlik doğrulama, yalnız aynı kuruluş, sağlayıcı ve revizyondaki tekil veya tüm oturumları kapatmaya izin verir. Sağlayıcıyla yeniden giriş yapıldıysa güncel kullanıcı doğrulamasının kanıtı denetlenir.
+
+### P7-T16aq1 — Sağlayıcıda yeni doğrulama zamanını doğrula
+- [x] Durum
+- Bağımlılık: P7-T16ap
+- Referans: §2.1, 06 kimlik sağlayıcıları, ADR 0817, ADR 0841 ve ADR 1140
+- Dosyalar: birinci parti OIDC ve SAML eklentileri, SDK bildirimi ve protokol testleri
+- Kabul kriterleri: Açık yeniden doğrulama isteği OIDC'de `max_age=0`, SAML'de `ForceAuthn` taşır. İmzalı doğrulama zamanı geçerli istek aralığındaysa üretici kabul eder. Eksik, eski veya gelecek zaman ve süresi dolan istek reddedilir. Normal girişle portal girişi mevcut sözleşmelerini korur.
+- Doğrulama: 10 protokol testi ve genel doğrulamada 2.946 test geçti. Üretilen SDK bildirimi yeniden oluşturma denetiminden geçti.
 
 ## 4. Çıkış kapısı
 

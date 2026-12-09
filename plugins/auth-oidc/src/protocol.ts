@@ -10,6 +10,8 @@ const issuerSchema = publicUrl.refine(value => !new URL(value).search, 'Expected
 const protocolValue = v.string().regex(/^[A-Za-z0-9_-]{43,128}$/u)
 const browserState = v.string().regex(/^tnt_[0-9A-HJKMNP-TV-Z]{26}\.[A-Za-z0-9_-]{43}$/u)
 const identity = v.object({ iss: v.string(), sub: v.string().min(1).max(255) })
+const authenticationTime = v.number().int().positive()
+const requestLifetime = 5 * 60_000
 
 function redirectAddress(value: string) {
   const url = new URL(value)
@@ -49,6 +51,7 @@ export const oidcProvider: OidcProvider = {
       state: browserState.parse(proof.state),
       nonce: protocolValue.parse(proof.nonce),
       code_challenge_method: 'S256', code_challenge: protocolValue.parse(proof.codeChallenge),
+      ...(proof.reauthenticate && { max_age: '0' }),
     }).href
   },
   async verifyCallback(input, proof, fetch) {
@@ -63,7 +66,16 @@ export const oidcProvider: OidcProvider = {
       })
       const claims = tokens.claims()
       const parsed = identity.safeParse(claims)
-      return parsed.success && claims ? { issuer: parsed.data.iss, subject: parsed.data.sub, claims } : null
+      if (!parsed.success || !claims) return null
+      const verified = { issuer: parsed.data.iss, subject: parsed.data.sub, claims }
+      if (proof.reauthenticationStartedAt === undefined) return verified
+      const start = v.date().parse(proof.reauthenticationStartedAt).getTime()
+      const now = Date.now()
+      const authTime = authenticationTime.safeParse(claims.auth_time)
+      if (!authTime.success || start > now || now - start >= requestLifetime) return null
+      const seconds = authTime.data
+      if (seconds < Math.floor(start / 1000) || seconds > Math.floor(now / 1000)) return null
+      return { ...verified, authenticatedAt: new Date(seconds * 1000) }
     } catch { return null }
   },
 }
