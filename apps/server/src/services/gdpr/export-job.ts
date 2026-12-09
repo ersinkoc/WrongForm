@@ -3,6 +3,8 @@ import { privacyRequestIdSchema } from '@wrongform/builder-core'
 import { newId, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, SecretStore, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import type { UploadStorageSelection } from '../files/upload-records.js'
+import { withTenantJobPlacement } from '../tenancy/job-placement.js'
+import type { TenantJobAssignment } from '../tenancy/job-placement.js'
 import { requireTenantJobIdentity } from '../tenancy/job-identity.js'
 import { currentTenantPermissions } from '../tenancy/tenant-management.js'
 import type { ManagementScope } from '../tenancy/tenant-management.js'
@@ -24,30 +26,33 @@ async function fail(tx: SqlExecutor, job: Job, attempt: string | null) {
   [job.tenantId, job.requestId, attempt])
 }
 
-export function createPrivacyExportJob({ database, kernel, masterKey, secrets, storage }: {
+export function createPrivacyExportJob({ database, kernel, masterKey, secrets, storage, assignment }: {
   readonly database: DatabasePools
   readonly kernel: Pick<WrongformKernel, 'events' | 'registries' | 'isCurrentPlugin'>
   readonly masterKey: Uint8Array
   readonly secrets: Pick<SecretStore, 'getWithin'>
   readonly storage: UploadStorageSelection | undefined
+  readonly assignment?: TenantJobAssignment
 }) {
   const outbox = kernel.events.outbox
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Privacy export completion requires a transactional outbox')
 
+  const primary = assignment?.primary ?? database
+
   async function requireAccess(tx: SqlExecutor, scope: ManagementScope) {
-    await requireTenantJobIdentity(database, tx, scope)
+    await requireTenantJobIdentity(primary, tx, scope)
     if (!(await currentTenantPermissions(tx, scope)).has('gdpr:manage')) {
       throw new WfError('auth.forbidden', 'The organization’s privacy permission is required')
     }
   }
 
   function claim(job: Job, attempt: string, now: Date) {
-    return database.withTenant(job.tenantId, async tx => {
+    return withTenantJobPlacement(database, assignment, job.tenantId, async (tx, authority) => {
       const [row] = await tx.query(`SELECT prepared_by_kind AS kind, prepared_by AS id FROM core.gdpr_requests
         WHERE tenant_id = $1 AND id = $2 AND kind = 'export' AND status = 'processing' FOR UPDATE`, [job.tenantId, job.requestId])
       if (!row) return
       const scope: ManagementScope = { tenantId: job.tenantId, actor: preparedActor.parse(row), now, requestId: job.requestId, permissions }
-      try { await requireAccess(tx, scope) } catch (error) {
+      try { await requireAccess(authority, scope) } catch (error) {
         if (!(error instanceof WfError) || !terminal.has(error.code)) throw error
         await fail(tx, job, null)
         return
@@ -70,15 +75,16 @@ export function createPrivacyExportJob({ database, kernel, masterKey, secrets, s
       try {
         if (!storage) throw new WfError('plugin.unavailable', 'Private archive storage is unavailable')
         const storageKey = `t/${tenantId}/${started.toISOString().slice(0, 7).replace('-', '/')}/${fileId}`
-        await stagePrivacyArchive({ database, kernel, masterKey, secrets, storage, tenantId, requestId, scope, signal }, async archive => {
+        await stagePrivacyArchive({ database, kernel, masterKey, secrets, storage, tenantId, requestId, scope, signal,
+          ...(assignment && { primary }) }, async archive => {
           const system = { tenantId, requestId, actor: { kind: 'system' } as const, now: new Date() }
-          await outbox.transaction(system, async tx => {
+          await withTenantJobPlacement(database, assignment, tenantId, async (tx, authority) => {
             const [current] = await tx.query(`SELECT id FROM core.gdpr_requests
               WHERE tenant_id = $1 AND id = $2 AND kind = 'export' AND status = 'processing' AND attempt_id = $3 FOR UPDATE`,
             [tenantId, requestId, fileId])
             if (!current) return
-            await requireAccess(tx, scope)
-            await requireProtectedArchiveAccess(tx, scope, archive.protectedWorkspaces)
+            await requireAccess(authority, scope)
+            await requireProtectedArchiveAccess(authority, scope, archive.protectedWorkspaces)
             await requireCurrentErasureRevision(tx, tenantId, erasureRevision)
             signal.throwIfAborted()
             const result = await storePrivacyArchive(storage, storageKey, archive, signal)
@@ -89,18 +95,18 @@ export function createPrivacyExportJob({ database, kernel, masterKey, secrets, s
             [fileId, tenantId, storage.name, storageKey, `privacy-${requestId}.zip`, result.mime, result.size, result.sha256, requestId, completedAt, expiresAt])
             await tx.query(`UPDATE core.gdpr_requests SET status = 'completed', result_file_id = $3, attempt_id = NULL, completed_at = $4, protected_workspaces = $5::text[]
               WHERE tenant_id = $1 AND id = $2`, [tenantId, requestId, fileId, completedAt, archive.protectedWorkspaces])
-            await tx.emit('gdpr.request.completed', { kind: 'export' }, { subject: { type: 'gdpr_request', id: requestId } })
+            await outbox.bind(tx, system).emit('gdpr.request.completed', { kind: 'export' }, { subject: { type: 'gdpr_request', id: requestId } })
             signal.throwIfAborted()
           })
         })
       } catch (error) {
         if (signal.aborted || !(error instanceof WfError) || !terminal.has(error.code)) throw error
-        await database.withTenant(tenantId, tx => fail(tx, job, fileId))
+        await withTenantJobPlacement(database, assignment, tenantId, tx => fail(tx, job, fileId))
       }
     },
     markExhausted(input: unknown) {
       const job = privacyExportPayload.parse(input)
-      return database.withTenant(job.tenantId, tx => fail(tx, job, null))
+      return withTenantJobPlacement(database, assignment, job.tenantId, tx => fail(tx, job, null))
     },
   }
 }

@@ -736,6 +736,8 @@ ALTER TABLE core.form_versions ADD COLUMN script_lock jsonb NOT NULL DEFAULT '{}
 
 `core.tenant_creation_requests` kayıtları işlem kapsamına göre yerleştirilir. Form, yanıt, belge, veri seti ve diğer içerik işlemleri kayıtları kaynaklarıyla birlikte taşınır. Üyelik, rol, API anahtarı, SCIM, alan adı ve çalışma alanı yönetimi kayıtları birincil veritabanını kullanır. İçerik kaydının istek özeti, yanıtı ve sona erme zamanı korunur. Bkz. [ADR 0994](../adr/0994-stage-content-idempotency-records.md).
 
+Atanmış kişisel veri talebinin ilk kimlik ayırması, şifreli adresle birlikte birincilde tamamlanır. Talep ve oluşturma olayı içerik hedefine yazılır. Bkz. [ADR 1082](../adr/1082-export-assigned-privacy-archives.md).
+
 `core.document_verification_locations` birincilde doğrulama kodunu tek kuruluş ve belge kimliğine bağlar. Yükseltme önceki kodları ekler. Yeni kayıtlar bir kuruluş ve belge için tek kod kullanır. Dizin, PDF üstverisi ya da yanıt verisi taşımaz. Bkz. [ADR 1058](../adr/1058-reserve-document-verification-locations.md).
 
 Özel veritabanı taşıma kataloğu canlı kuruluş içeriğini `tenant`, birincil kimlik ve yönetim tablolarını `primary`, bölümleme durumu ve geçici bölüm köklerini `maintenance` olarak sınıflandırır. `tenant` tablolarında metin `tenant_id`, zorunlu RLS ve `tenant_isolation` politikası aranır. Outbox gibi boş kapsamlı satırları da olan tablolarda kuruluş verisi ancak kesin kuruluş eşitliğiyle seçilebilir. Eklenti tabloları aynı kapsam şartlarına tabidir. Yabancı anahtarların birincildeki hedefleri ayrıca görünür. Bkz. [ADR 0976](../adr/0976-dedicated-tenant-move-inventory.md).

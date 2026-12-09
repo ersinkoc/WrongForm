@@ -2580,6 +2580,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış hedefin yeni yanıt ve temiz dosya olayları aynı ek için tek iş üretir. Yanıt, kaynak ve öneri hedefte kalır. Çalışma alanı, sağlayıcı ve makbuz birincilden çözülür. Atama veya kaynak değişirse sonuç yazılmaz. Otomatik uygulama yalnız izinli boş alanı aynı işlemde günceller.
 - 4 PostgreSQL sınaması ve genel doğrulamada 2.900 test geçti.
 
+### P7-T13de — Atanmış hedefte kişisel veri erişim arşivini hazırla
+- [x] Durum
+- Bağımlılık: P7-T13s, P7-T13bx, P3-T17a, P3-T17c
+- Referans: §2.7, `07 §4.6`, ADR 0461, ADR 0464, ADR 0465 ve ADR 1082
+- Dosyalar: kişisel veri talep rotaları, eşleştirme ve arşiv işçisi, yapılandırılmış sunucu ve PostgreSQL sınamaları
+- Kabul kriterleri: Talep ve olay tek kez güncel hedefte yazılır. Adres şifreli biçimde birincilde kalır ve yeniden deneme aynı kimliği kullanır. Erişim ZIP'i yalnız hedefteki eşleşen yanıtları kapsar. Yetki, anahtar ve hassas okuma denetimi birincilden çözülür. Atama ya da yetki değişirse önceki iş çıktı yayımlamaz.
+- Beş PostgreSQL sınaması ve genel doğrulamada 2.900 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

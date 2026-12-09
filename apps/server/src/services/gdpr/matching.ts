@@ -23,6 +23,7 @@ export interface PrivacyMatchingOptions {
 }
 interface PrivacySnapshot {
   readonly tx: SqlExecutor
+  readonly authority: SqlExecutor
   readonly kind: v.infer<typeof privacyRequestKindSchema>
   readonly pages: () => AsyncIterable<readonly PrivacySubmissionMatch[]>
 }
@@ -39,28 +40,31 @@ function* emailPaths(schema: FormSchema, roots: readonly NodeId[], scope: string
 }
 
 export function createPrivacySubmissionReader(database: Pick<DatabasePools, 'withTenant'>, secrets: Pick<SecretStore, 'getWithin'>,
-  masterKey: Uint8Array) {
+  masterKey: Uint8Array, primary?: Pick<DatabasePools, 'withTenant'>) {
   const subjectHash = createPrivacySubjectHash(masterKey)
   return async <Result>(tenantId: string, id: string, read: (snapshot: PrivacySnapshot) => Promise<Result>, options: PrivacyMatchingOptions = {}) => {
     const requestId = privacyRequestIdSchema.parse(id)
     const limit = batchSizeSchema.parse(options.batchSize ?? 200)
     const { signal } = options
-    return database.withTenant(tenantId, async tx => {
+    const snapshot = (authority?: SqlExecutor) => database.withTenant(tenantId, async tx => {
       signal?.throwIfAborted()
-      const { kind, email, hash } = await readPrivacySubject(tx, secrets, subjectHash, tenantId, requestId, ['recorded', 'processing'])
-      return read({ tx, kind, pages: () => matchingPages(tx, tenantId, email, hash, limit, signal) })
+      const authentication = authority ?? tx
+      const { kind, email, hash } = await readPrivacySubject(tx, secrets, subjectHash, tenantId, requestId,
+        ['recorded', 'processing'], authentication)
+      return read({ tx, authority: authentication, kind, pages: () => matchingPages(tx, tenantId, email, hash, limit, signal) })
     }, { snapshot: true })
+    return primary ? primary.withTenant(tenantId, snapshot) : snapshot()
   }
 }
 
 export async function readPrivacySubject(tx: SqlExecutor, secrets: Pick<SecretStore, 'getWithin'>, subjectHash: ReturnType<typeof createPrivacySubjectHash>,
-  tenantId: string, requestId: string, statuses: readonly string[]) {
+  tenantId: string, requestId: string, statuses: readonly string[], authority = tx) {
   const [stored] = await tx.query(`SELECT r.kind, r.subject_email_hash AS hash FROM core.gdpr_requests r
     JOIN core.tenants t ON t.id = r.tenant_id AND t.status = 'active'
     WHERE r.tenant_id = $1 AND r.id = $2 AND r.status = ANY($3::text[])`, [tenantId, requestId, statuses])
   if (!stored) throw new WfError('gdpr.request.not_found', 'The active personal data request was not found')
   const { kind, hash } = requestSubject.parse(stored)
-  const address = privacySubjectEmailSchema.safeParse(await secrets.getWithin(tx, privacyRequestAddress(tenantId, requestId)))
+  const address = privacySubjectEmailSchema.safeParse(await secrets.getWithin(authority, privacyRequestAddress(tenantId, requestId)))
   if (!address.success || hash !== subjectHash(tenantId, address.data)) {
     throw new WfError('gdpr.subject_unavailable', 'The subject of the personal data request is unavailable')
   }
