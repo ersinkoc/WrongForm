@@ -1,5 +1,5 @@
 import type { ContactKeys } from './verified-contact.js'
-import type { DatabasePools, WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePools, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { maxRespondentSubmissionBytes, respondentDatasetSchema, respondentOptionsSchema, respondentSessionIdSchema } from '../../api/schemas/respondent.js'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -10,7 +10,8 @@ import { createSubmissionEngine, pinnedSubmissionPlugins } from '../submissions/
 import { publishedFieldAtPath, respondentContributionIpLimit, respondentContributionSessionLimit } from './published-contributions.js'
 import { locateRespondentSession, withLocatedRespondentSession } from './session-access.js'
 
-export function createRespondentDatasetRoute({ database, kernel, contactKeys }: {
+export function createRespondentDatasetRoute({ database, kernel, contactKeys, content }: {
+  readonly content?: Pick<TenantContentRouter, 'write'>
   readonly contactKeys?: ContactKeys
   readonly database: DatabasePools
   readonly kernel: Pick<WrongformKernel, 'isCurrentPlugin' | 'registries' | 'requests'>
@@ -29,16 +30,16 @@ export function createRespondentDatasetRoute({ database, kernel, contactKeys }: 
   }, async ({ request, params, consumeRateLimit, customDomain }, { path, q, values }) => {
     const id = respondentSessionIdSchema.parse(params.id)
     const { now } = kernel.requests.require()
-    const proof = await locateRespondentSession(database, id, request.headers.get('authorization'), now, customDomain?.tenantId)
+    const proof = await locateRespondentSession(database, id, request.headers.get('authorization'), now, customDomain?.tenantId, content !== undefined)
     await consumeRateLimit(respondentContributionSessionLimit(id))
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5_000)])
-    const options = await withLocatedRespondentSession(database, proof, now, async (tx, respondent) => {
+    const options = await withLocatedRespondentSession(database, proof, now, async (tx, respondent, _linkAtLimit, authority) => {
       if (!publishedFieldAtPath(respondent.form.schema, path)) return unknownDatasetSource()
       const { tenantId } = respondent.link
-      const [tenant] = await tx.query('SELECT settings FROM core.tenants WHERE id = $1 AND status = $2', [tenantId, 'active'])
+      const [tenant] = await authority.query('SELECT settings FROM core.tenants WHERE id = $1 AND status = $2', [tenantId, 'active'])
       if (!tenant) return unknownDatasetSource()
       const { timezone } = storedTenantSettings.parse(tenant.settings)
-      const enabled = await pinnedSubmissionPlugins(tx, respondent, kernel)
+      const enabled = await pinnedSubmissionPlugins(authority, respondent, kernel)
       const pinned = await readPublishedTenantContributions(tx, tenantId, respondent.scriptLock)
       const engine = createSubmissionEngine({ ...respondent, ...(pinned && { tenantScripts: pinned }) },
         kernel.registries, enabled, timezone, values)
@@ -48,7 +49,7 @@ export function createRespondentDatasetRoute({ database, kernel, contactKeys }: 
       const available = await respondentDatasetOptions(tx, tenantId, projection, q, signal)
       pinned?.assertAvailable(engine.getState().diagnostics)
       return available
-    }, contactKeys && { contactKeys })
+    }, { ...(contactKeys && { contactKeys }), ...(content && { content }) })
     return jsonResponse(options, 200, { 'Cache-Control': 'no-store' })
   })
 }

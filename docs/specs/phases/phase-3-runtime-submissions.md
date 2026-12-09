@@ -42,6 +42,8 @@ Ziyaretçi sayfası açık bağlantıyı atanmış veritabanında kuruluş ve sl
 
 Gönderim de aynı atanmış hedefi kullanır. Yanıt, sıra sayacı, bağlantı kullanımı, tekrar makbuzu ve olay aynı hedef işleminde tamamlanır. Başarıdan sonra yerel taslağın kaldırılması mevcut işlem kuralını uygular. Bkz. [ADR 1003](../../adr/1003-commit-responses-on-the-assigned-database.md).
 
+Oturumdaki veri kümesi seçenekleri, eklenti seçenekleri ve uzak alan doğrulaması atanan yayını kullanır. Veri kümesi ve betikler hedeften, kuruluş ayarları ve eklenti yetkisi birincilden gelir. Bkz. [ADR 1004](../../adr/1004-route-published-respondent-contributions.md).
+
 ```ts
 interface RuntimeBootstrap {
   session: { id: string; nowAnchor: string; timezone: string; locale: string; expiresAt: string }

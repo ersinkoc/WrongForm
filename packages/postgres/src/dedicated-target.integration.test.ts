@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
-import { copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, createIdentitySessions, createRateLimiter, createTenantContentReader, createWrongformKernel, emptySchema, inspectTenantDatabaseTarget, newId, ResponseKeyRing, runCoreMigrations, runMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
+import { choicePropsSchema, copyTenantPluginStorage, copyTenantWorkflows, createDatabasePools, createIdentitySessions, createRateLimiter, createTenantContentReader, createWrongformKernel, emptySchema, inspectTenantDatabaseTarget, newId, ResponseKeyRing, runCoreMigrations, runMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
-import { createDraftRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createProtectedResponseValues, createRespondentDraftRoute, createRespondentReadRoute, createRespondentStartRoute, createRespondentSubmitRoute, createRuntimeLinkRoutes, createSessionAuthenticator, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
+import { createDraftRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createProtectedResponseValues, createRespondentDataSourceRoute, createRespondentDatasetRoute, createRespondentDraftRoute, createRespondentReadRoute, createRespondentRemoteValidatorRoute, createRespondentStartRoute, createRespondentSubmitRoute, createRuntimeLinkRoutes, createSessionAuthenticator, readPublishedTenantScripts, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
@@ -415,6 +415,15 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
   await source.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenant, fieldPlugin])
   const fieldDefinition = { name: 'text', kind: 'field', version: 1, exprType: 'string', propsSchema: v.strictObject({}), valueSchema: () => v.string() }
   kernel.registries.fields.registerForReload(fieldPlugin, fieldDefinition)
+  const choiceDefinition = { ...fieldDefinition, name: 'choice', propsSchema: choicePropsSchema }
+  kernel.registries.fields.registerForReload(fieldPlugin, choiceDefinition)
+  const providerOption = { value: 'primary-provider', label: { en: 'Enabled provider' } }
+  const provider = { name: 'locations', paramsSchema: v.strictObject({}), static: true, cacheTtlSeconds: 0,
+    fetch: async () => [providerOption] }
+  const validatorProvider = { name: 'check', paramsSchema: v.strictObject({}), timeoutMs: 200, cacheTtlSeconds: 0,
+    run: async () => ({ valid: true, data: { checked: true } }) }
+  kernel.registries.dataSources.registerForReload(fieldPlugin, provider)
+  kernel.registries.remoteValidators.registerForReload(fieldPlugin, validatorProvider)
   const submissionKernel = { ...kernel, isCurrentPlugin: (id: string, candidate: string | null) => id === fieldPlugin && candidate === fieldCandidate }
   const reader = createTenantContentReader(primary, targets, postgresDriver)
   const missingTarget = createTenantContentReader(primary, {}, postgresDriver)
@@ -438,6 +447,9 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
         createRespondentStartRoute({ database: primary, kernel, content: contentReader }),
         createRespondentReadRoute({ database: primary, kernel, content: contentReader, draftKeys }),
         createRespondentDraftRoute({ database: primary, requests: kernel.requests, content: contentReader, draftKeys }),
+        createRespondentDatasetRoute({ database: primary, kernel: submissionKernel, content: contentReader }),
+        createRespondentDataSourceRoute({ database: primary, kernel: submissionKernel, content: contentReader }),
+        createRespondentRemoteValidatorRoute({ database: primary, kernel: submissionKernel, content: contentReader }),
         createRespondentSubmitRoute({ database: primary, kernel: submissionKernel, masterKey: randomBytes(32),
           publicUrl: new URL('https://wrongform.example.test'), protection: createProtectedResponseValues(draftKeys), content: contentReader })],
     })
@@ -599,6 +611,56 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       [tenant, receipt.submissionId])).toEqual([{ values: {}, encrypted_values: expect.any(Uint8Array), key_version: keyVersion }])
     expect(await target.query('SELECT session_id FROM core.respondent_drafts WHERE tenant_id = $1 AND session_id = $2', [tenant, submitSession]))
       .toEqual([])
+
+    const [optionVersion, dataset, choice, providerField] = [newId('fv'), newId('ds'), newId('nd'), newId('nd')]
+    const optionsSchema = {
+      ...blank,
+      pages: blank.pages.map(page => ({ ...page, children: [choice, providerField, field.id] })),
+      nodes: {
+        [choice]: { ...field, id: choice, key: 'city', type: fieldPlugin + '/choice', sensitive: false, props: {
+          optionsSource: { kind: 'dataset', datasetKey: 'fixture_cities', valueColumn: 'code', labelColumn: 'label' },
+        } },
+        [providerField]: { ...field, id: providerField, key: 'location', type: fieldPlugin + '/choice', sensitive: false, props: {
+          optionsSource: { kind: 'dataSource', id: fieldPlugin + '/locations', params: {} },
+        } },
+        [field.id]: { ...field, type: fieldPlugin + '/text', validations: [{ id: fieldPlugin + '/check', params: {} }] },
+      },
+    }
+    const columns = [{ key: 'code', label: 'Code', type: 'string' }, { key: 'label', label: 'Label', type: 'string' }]
+    await target.query(`INSERT INTO core.datasets (id,tenant_id,key,name,columns,row_key_column,active_version,row_count)
+      VALUES ($2,$1,'fixture_cities','Cities',$3::text::jsonb,'code',1,1)`, [tenant, dataset, JSON.stringify(columns)])
+    await target.query('INSERT INTO core.dataset_versions (tenant_id,dataset_id,version,row_count) VALUES ($1,$2,1,1)', [tenant, dataset])
+    await target.query(`INSERT INTO core.dataset_rows (tenant_id,dataset_id,version,row_key,data)
+      VALUES ($1,$2,1,'target-city','{"code":"target-city","label":"Dedicated city"}')`, [tenant, dataset])
+    await target.query(`INSERT INTO core.dataset_search (tenant_id,dataset_id,version,column_key,row_key,search_text)
+      VALUES ($1,$2,1,'label','target-city','dedicated city')`, [tenant, dataset])
+    await target.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+      VALUES ($3,$1,$2,2,$4::jsonb,repeat('d',64),$6::jsonb,0,$5)`,
+    [tenant, submissionForm, optionVersion, optionsSchema, actor, { [fieldPlugin]: '1.0.0' }])
+    await target.query('UPDATE core.forms SET current_version_id = $3 WHERE tenant_id = $1 AND id = $2', [tenant, submissionForm, optionVersion])
+    const optionStart = await app.fetch(new Request(publicSessions, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-WF-Form-Version': optionVersion },
+      body: JSON.stringify({ link: { tenantSlug: organization?.slug, slug: 'target-only-submission' } }),
+    }))
+    expect(optionStart.status).toBe(201)
+    const optionSession = await optionStart.json() as { sessionToken: string; bootstrap: { session: { id: string } } }
+    const contribute = (path: string, body: object, token = optionSession.sessionToken) => app.fetch(new Request(
+      publicSessions + '/' + optionSession.bootstrap.session.id + path, {
+        method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      }))
+    const lookUpOptions = () => contribute('/data-sources/core/dataset', { path: ['city'], q: 'dedicated', values: {} })
+    const lookUpProvider = () => contribute('/data-sources/' + fieldPlugin + '/locations', { path: ['location'], params: {} })
+    const runValidator = () => contribute('/remote-validate', { path: ['request'], validatorId: fieldPlugin + '/check', params: {} })
+    const options = await lookUpOptions()
+    const optionRows: unknown = await options.json()
+    expect({ status: options.status, options: optionRows }).toEqual({ status: 200, options: [{ value: 'target-city', label: { en: 'Dedicated city' } }] })
+    expect(await (await lookUpProvider()).json()).toEqual([providerOption])
+    expect(await (await runValidator()).json()).toEqual({ status: 'done', valid: true, data: { checked: true } })
+    expect((await contribute('/data-sources/core/dataset', { path: ['city'], q: '', values: {} }, submitted.sessionToken)).status).toBe(401)
+    await source.query('UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = $2', [tenant, fieldPlugin])
+    expect((await lookUpOptions()).status).toBe(503)
+    expect((await lookUpProvider()).status).toBe(503)
+    expect((await runValidator()).status).toBe(503)
 
     expect((await visit(`/f/${String(sharedOrganization?.slug)}/target-only-link`)).status).toBe(404)
     await target.query("UPDATE core.access_links SET status = 'paused' WHERE tenant_id = $1 AND form_id = $2 AND kind = 'public'", [tenant, form])

@@ -1970,6 +1970,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Hedefte sabitlenen oturum, sürüm, veri kümesi ve betikler doğrulanır. Saat dilimi, eklenti ve anahtarlar birincilden gelir. Yanıt, makbuz ve outbox aynı atanan işlemde yazılır. Aynı istek yineleme üretmez, birincil kopya yazılmaz ve mevcut taslak kaldırma kuralı korunur.
 - İki veritabanlı HTTP provasında hedefteki sabit doğrulayıcı hatalı yanıtı reddetti ve taslağı korudu. Geçerli yanıt hedefte birincil anahtarla şifrelendi, outbox alanı maskelendi ve taslak kaldırıldı. Tekrar isteği aynı makbuzu döndürdü. Ayrı 18 ortak PostgreSQL sınaması ve `pnpm verify --maxWorkers=2` ile 2.896 test geçti.
 
+### P7-T13ag — Katılımcı seçeneklerini ve alan doğrulamasını atanan yayından al
+- [x] Durum
+- Bağımlılık: P7-T13ae, P7-T13af
+- Referans: §2.7, `07 §4.5`, Faz 3 §2.2, ADR 1004
+- Dosyalar: katılımcı veri kümesi, eklenti seçenekleri ve uzak alan doğrulama uçları, PostgreSQL HTTP sınaması
+- Kabul kriterleri: Atanmış hedefin sabit sürümü ve verileri kullanılır. Eklenti durumu ile kuruluş ayarları birincilden okunur. Yanlış oturum reddedilir. Aynı kurulumda ortak kuruluş önceki sözleşmeyle çalışır.
+- İki veritabanlı HTTP provasında hedefe özel veri kümesi etiketi, eklenti seçeneği ve uzak doğrulama sonucu döndü. Yanlış katılımcı kanıtı reddedildi. Birincildeki eklenti devre dışı bırakılınca üç uç `503` döndürdü. Altı ortak PostgreSQL sınaması ve `pnpm verify --maxWorkers=2` ile 2.896 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

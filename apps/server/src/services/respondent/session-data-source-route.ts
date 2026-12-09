@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { nodeTypeSchema, pluginIdSchema, WfError } from '@wrongform/kernel'
-import type { DatabasePools, WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePools, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { respondentDataSourceSchema, respondentOptionsSchema, respondentSessionIdSchema } from '../../api/schemas/respondent.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
@@ -13,7 +13,8 @@ import type { ContactKeys } from './verified-contact.js'
 
 const sourceNameSchema = v.string().min(1).regex(/^[^/\s]+$/u)
 
-export function createRespondentDataSourceRoute({ database, kernel, contactKeys }: {
+export function createRespondentDataSourceRoute({ database, kernel, contactKeys, content }: {
+  readonly content?: Pick<TenantContentRouter, 'write'>
   readonly database: DatabasePools
   readonly contactKeys?: ContactKeys
   readonly kernel: Pick<WrongformKernel, 'isCurrentPlugin' | 'registries' | 'requests'>
@@ -37,19 +38,19 @@ export function createRespondentDataSourceRoute({ database, kernel, contactKeys 
     const id = respondentSessionIdSchema.parse(params.id)
     const sourceId = nodeTypeSchema.parse(params.pluginId + '/' + params.sourceName)
     const context = kernel.requests.require()
-    const prepared = await withRespondentSession(database, id, request.headers.get('authorization'), context.now, customDomain?.tenantId, async (tx, respondent) => {
+    const prepared = await withRespondentSession(database, id, request.headers.get('authorization'), context.now, customDomain?.tenantId, async (_tx, respondent, _linkAtLimit, authority) => {
       const field = publishedFieldAtPath(respondent.form.schema, input.path)
       const source = field && fieldDataSource(field.props)
       if (source?.id !== sourceId) throw new WfError('respondent.source.not_found', 'The form data source was not found')
       const definition = dataSourceDefinition(kernel.registries.dataSources.get(sourceId))
       if (!definition) return unavailableContribution()
-      await requirePinnedContribution(tx, respondent, definition.pluginId, kernel)
+      await requirePinnedContribution(authority, respondent, definition.pluginId, kernel)
       const parsed = definition.paramsSchema.safeParse(input.params)
       if (!parsed.success || Object.keys(input.params).some(key => !Object.hasOwn(source.params, key))) {
         throw new WfError('validation.source_params', 'Invalid parameters for the published data source')
       }
       return { definition, input: parsed.data, tenantId: respondent.link.tenantId, locale: respondent.session.locale }
-    }, contactKeys && { contactKeys })
+    }, { ...(contactKeys && { contactKeys }), ...(content && { content }) })
     await consumeRateLimit(respondentContributionSessionLimit(id))
     const { definition, tenantId, locale } = prepared
     const actor = { kind: 'respondent', id } as const
