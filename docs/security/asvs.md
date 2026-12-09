@@ -4,6 +4,16 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 
 | Requirement | Evidence | Scope |
 | --- | --- | --- |
+| v5.0.0-2.1.1 | [Form schema and value model](../specs/04-form-schema.md), [public form HTTP API](../specs/07-api.md#45-linkler-doldurma-faz-3) | The form contract defines node types, field values, validation configuration and the respondent submission envelope. |
+| v5.0.0-2.1.2 | [Wizard schema](../specs/04-form-schema.md#5-sayfalar-ve-gezinme), [expression language](../specs/05-expression-language.md), [submission rules](../specs/phases/phase-3-runtime-submissions.md#25-submit-hattı) | Published expressions define when another answer is required, enabled or reachable. The submission contract describes how the server derives the actual route and values. |
+| v5.0.0-2.1.3 | [Submission limit design](../adr/0366-save-submission-with-files.md), [form settings](../specs/04-form-schema.md#4-ayarlar) | The submission specification defines limits by verified identity, session, link and form, including concurrent use of the last available slot. |
+| v5.0.0-2.2.1 | [Wizard submission HTTP test](../../packages/postgres/src/respondent-submit-http.integration.test.ts), [submission validation boundary](../../apps/server/src/services/submissions/submission-validation.test.ts) | The public endpoint checks the request shape, field type and requiredness. The persisted record and event carry only reachable, visible and enabled published fields. |
+| v5.0.0-2.2.2 | [Wizard submission HTTP test](../../packages/postgres/src/respondent-submit-http.integration.test.ts), [server engine boundary](../../apps/server/src/services/submissions/submission-engine.test.ts) | A direct HTTP request is validated without a browser. Republishing while a respondent session is open leaves the original publication in force. |
+| v5.0.0-2.2.3 | [Wizard submission HTTP test](../../packages/postgres/src/respondent-submit-http.integration.test.ts) | An on-site answer makes the supplementary details mandatory and a remote answer leaves them outside the accepted response. |
+| v5.0.0-2.3.1 | [Wizard submission HTTP test](../../packages/postgres/src/respondent-submit-http.integration.test.ts) | The server recomputes wizard reachability. Omitting a required page from the visited-page hint does not skip validation. Listing an unreachable page does not permit its values to be saved. |
+| v5.0.0-2.3.3 | [Submission transaction integration](../../packages/postgres/src/respondent-submission-write.integration.test.ts) | Rolling back a completed database operation restores the counter, link use, attachment ownership and draft. No submission, timeline entry or outbox event remains. |
+| v5.0.0-2.3.4 | [Submission identity race](../../packages/postgres/src/respondent-submission-write.integration.test.ts), [HTTP replay and link limit](../../packages/postgres/src/respondent-submit-http.integration.test.ts) | Concurrent responses for one normalized verified address cannot both consume a slot. A repeated HTTP request for the final link slot returns the accepted receipt without another record or event. |
+| v5.0.0-2.4.1 | [Respondent proof integration](../../packages/postgres/src/respondent-proof.integration.test.ts), [response abuse check](../../packages/postgres/src/respondent-submit-http.integration.test.ts), [rate-limit integration](../../packages/postgres/src/rate-limit.integration.test.ts) | For a publication with proof enabled, session creation requires a fresh proof and only one concurrent use succeeds. The submission guard discards a honeypot request without writing a response. Rate limits share budgets across database connections. |
 | v5.0.0-3.3.1 | [Packaged sign-in cookie checks](../../deploy/smoke-browser.mjs) | The browser reports Secure, host-scoped session and CSRF cookies before and after authenticator verification. |
 | v5.0.0-3.3.2 | [Packaged sign-in cookie checks](../../deploy/smoke-browser.mjs) | Both sign-in cookies use SameSite=Lax. |
 | v5.0.0-3.3.4 | [Packaged sign-in cookie checks](../../deploy/smoke-browser.mjs) | The session cookie uses HttpOnly. The CSRF cookie is available to the first-party client. |
@@ -126,6 +136,7 @@ The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/
 | Requirement | Release status |
 | --- | --- |
 | v5.0.0-1.1.1 | The shared core and schema-based plugin JSON reader decodes UTF-8 once before parsing and schema validation. Invalid byte sequences are refused, and valid multibyte characters survive streaming boundaries. Other input encodings and application-specific decoding require separate evidence. [Core JSON test](../../apps/server/src/http/app.test.ts) · [Plugin JSON test](../../apps/server/src/http/plugin-routes.test.ts) |
+| v5.0.0-2.3.2 | Submission tests cover the published form's per-identity rule and the link's response limit. The organization plan can store `submissionsPerMonth`, but the submission writer does not enforce that limit and organization usage currently returns `null`. [Submission transaction test](../../packages/postgres/src/respondent-submission-write.integration.test.ts) · [Submission writer](../../apps/server/src/services/submissions/submission-write.ts) · [Organization usage](../../apps/server/src/services/tenancy/tenant-settings.ts) |
 | v5.0.0-4.1.1 | Built-in CSV exports declare UTF-8 for complete and range downloads. The packaged sign-in and respondent documents and their JavaScript and CSS assets declare UTF-8. The SAML SP metadata route serves UTF-8 XML over HTTP. Other response surfaces require their own media-type assessment. [Signed export route test](../../packages/postgres/src/export-api.integration.test.ts) · [Packaged browser checks](../../apps/admin/test/e2e/http-policy.e2e.ts) · [SAML metadata HTTP test](../../packages/postgres/src/saml-portal-login.integration.test.ts) |
 | v5.0.0-5.2.2 | Fixed-format image, PDF and DOCX routes require the filename extension, declared MIME and detected type to agree. General file fields can still accept unknown formats as opaque downloads, and the application does not identify every file within an archive. [Typed upload tests](../../apps/server/src/services/files/sniff.test.ts) · [File upload policy](file-uploads.md) |
 | v5.0.0-5.4.3 | Open in the default deployment. ClamAV requires explicit configuration. Configured scans keep failed and pending respondent attachments private. [Deployment instructions](../operations/self-hosting.md#private-file-storage-and-pdf-rendering) · [Quarantine integration](../../packages/postgres/src/respondent-upload-completion.integration.test.ts) |
@@ -185,12 +196,12 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**104 mapped, 20 tracked open, 24 not applicable, 105 awaiting assessment**
+**114 mapped, 21 tracked open, 24 not applicable, 94 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Not applicable | Awaiting assessment |
 | --- | --- | --- | --- | --- |
 | V1 | — | 1.1.1 | — | 1.1.2, 1.2.1, 1.2.2, 1.2.3, 1.2.4, 1.2.5, 1.2.6, 1.2.7, 1.2.8, 1.2.9, 1.3.1, 1.3.2, 1.3.3, 1.3.4, 1.3.5, 1.3.6, 1.3.7, 1.3.8, 1.3.9, 1.3.10, 1.3.11, 1.4.1, 1.4.2, 1.4.3, 1.5.1, 1.5.2 |
-| V2 | — | — | — | 2.1.1, 2.1.2, 2.1.3, 2.2.1, 2.2.2, 2.2.3, 2.3.1, 2.3.2, 2.3.3, 2.3.4, 2.4.1 |
+| V2 | 2.1.1, 2.1.2, 2.1.3, 2.2.1, 2.2.2, 2.2.3, 2.3.1, 2.3.3, 2.3.4, 2.4.1 | 2.3.2 | — | — |
 | V3 | 3.3.1, 3.3.2, 3.3.4, 3.4.1, 3.4.2, 3.4.3, 3.4.4, 3.4.5, 3.4.6, 3.5.1 | — | — | 3.2.1, 3.2.2, 3.3.3, 3.5.2, 3.5.3, 3.5.4, 3.5.5, 3.7.1, 3.7.2 |
 | V4 | 4.1.2, 4.1.3, 4.4.2 | 4.1.1 | 4.3.2, 4.4.3, 4.4.4 | 4.2.1, 4.3.1, 4.4.1 |
 | V5 | 5.1.1, 5.2.1, 5.2.3, 5.3.1, 5.3.2, 5.4.1, 5.4.2 | 5.2.2, 5.4.3 | — | — |

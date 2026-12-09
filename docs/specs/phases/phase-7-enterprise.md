@@ -3530,6 +3530,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: İki OIDC sağlayıcısı kendi geri çağrı adresini alır. Keşif issuer'ı, nonce veya audience uyuşmadığında giriş reddedilir. Geçerli girişte PKCE doğrulanır ve erişim ile yenileme belirteçleri tarayıcı yanıtlarına girmez.
 - Doğrulama: Altı PostgreSQL testi, gerçek Keycloak ile tarayıcı provası ve genel doğrulamanın kapsam koşusundaki 2.983 test geçti. Sekiz OIDC istemci ölçütü ASVS kanıtlarına bağlandı.
 
+### P7-T16cb — Yayımlanmış form kurallarını gönderim yolunda doğrula
+- [x] Durum
+- Bağımlılık: P7-T16by, P3-T07c
+- Referans: §2.9, `phase-3 §2.4–2.5`, `04 §4–6`, ADR 0365 ve ADR 0366
+- Dosyalar: Dolduran HTTP bütünleşme testi ve ASVS kanıtı
+- Kabul kriterleri: Sunucu ziyaret ipuçlarından bağımsız olarak rota, tür ve koşullu zorunluluğu hesaplar. Yeniden yayından sonra açık oturum önceki sürümü kullanır. Gizli, pasif, ulaşılmamış veya tanımsız alanlar kalıcı yanıt ve olaya girmez. Gönderim limitleri için kapsamı doğrulanan kontroller ve ayrı kalan plan kotası görünürdür.
+- Doğrulama: Dört PostgreSQL dosyasında 18 test ve genel doğrulamanın kapsam koşusundaki 2.983 test geçti. On iş kuralı ölçütü kanıta bağlandı. Aylık kuruluş plan kotası açık kaydedildi.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
-import { createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, EventProcessor, newId, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
+import { createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, EventProcessor, formSchema, newId, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
 import type { TenantContentRouter } from '@wrongform/kernel'
 import {
   createDocumentRenderJob, createFormEmailRenderer, createLocalStorage, createHttpApp, createProtectedResponseValues,
@@ -34,9 +34,10 @@ function requestBody(values: Readonly<Record<string, unknown>>, visitedPages: re
 }
 
 async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: number, maxSubmissions: number | null, {
-  printReceipt = false, mailReceipt = false, protectAnswer = false, protectEmail = false, receiptStorage, tenantValidator,
+  printReceipt = false, mailReceipt = false, protectAnswer = false, protectEmail = false, receiptStorage, tenantValidator, configurePublication,
 }: {
   readonly tenantValidator?: string
+  readonly configurePublication?: (schema: ReturnType<typeof emptySchema>) => ReturnType<typeof emptySchema>
   readonly printReceipt?: boolean
   readonly mailReceipt?: boolean
   readonly protectAnswer?: boolean
@@ -47,7 +48,7 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
   const { database, tenantId, formId } = await seedRealtimeForm(pool, masterKey)
   const base = emptySchema('en')
   const ids = Array.from({ length: count }, () => newId('nd'))
-  const schema = {
+  const defaultSchema = {
     ...base,
     settings: {
       ...base.settings, locales: ['en', 'tr'], saveAndResume: { ...base.settings.saveAndResume, enabled: true },
@@ -64,6 +65,7 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
       confirmation: { kind: 'message', title: { en: 'Response {{ $submission.number }}' }, body: { en: 'Thanks {{ answer_0 }}' },
         showEditLink: true, showPdfDownload: printReceipt } },
   }
+  const schema = configurePublication ? configurePublication(formSchema.parse(defaultSchema)) : defaultSchema
   const versionId = newId('fv')
   await pool.query("INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status) VALUES ($1,'1.0.0','core','{}','installed')", [pluginId])
   await pool.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenantId, pluginId])
@@ -151,8 +153,74 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
       method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + respondent.token },
       body: JSON.stringify({ values: { answer_0: answer }, pageId: null }),
     }))
-  return { send, saveDraft, begin, app, kernel: activeKernel, database, tenantId, formId, first, location, rejectedSpam, render, emailDigest }
+  return { send, saveDraft, begin, app, kernel: activeKernel, database, tenantId, formId, first, versionId, schema, location, rejectedSpam, render, emailDigest }
 }
+
+runInPostgres('recomputes wizard routing and persists only fields from the session publication', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    const firstPage = newId('pg')
+    const onSitePage = newId('pg')
+    const lastPage = newId('pg')
+    type Field = Extract<ReturnType<typeof emptySchema>['nodes'][`nd_${string}`], { kind: 'field' }>
+    function field(key: string, logic: Field['logic']): Field {
+      return { id: newId('nd'), key, kind: 'field', type: `${pluginId}/text`, typeVersion: 1, props: {},
+        layout: { span: 12 }, ...(logic && { logic }) }
+    }
+    const onSite = 'answer_0 == "on-site"'
+    const attendance = field('answer_0', { required: true })
+    const room = field('room', { required: true })
+    const name = field('name', { required: true })
+    const details = field('details', { visible: onSite, required: onSite })
+    const hidden = field('private_note', { visible: 'false' })
+    const disabled = field('read_only', { enabled: 'false' })
+    const { send, kernel, tenantId, formId, versionId, location, schema } = await fixture(pool, 1, null, {
+      configurePublication: base => ({
+        ...base,
+        settings: { ...base.settings, mode: 'wizard', wizard: { progress: 'steps', allowBack: true, validateOnNext: true, summaryPage: true } },
+        nodes: Object.fromEntries([attendance, room, name, details, hidden, disabled].map(node => [node.id, node])),
+        pages: [
+          { id: firstPage, children: [attendance.id], next: [{ when: 'answer_0 == "remote"', goto: lastPage }] },
+          { id: onSitePage, children: [room.id] },
+          { id: lastPage, children: [name.id, details.id, hidden.id, disabled.id] },
+        ],
+      }),
+    })
+    try {
+      const visited = [firstPage, lastPage]
+      const wrongType = await send(requestBody({ answer_0: 42, name: 'Ada' }, visited))
+      expect(wrongType.status).toBe(422)
+      expect(await wrongType.json()).toMatchObject({ issues: expect.arrayContaining([expect.objectContaining({ path: ['answer_0'] })]) })
+      const missingRoom = await send(requestBody({ answer_0: 'on-site', name: 'Ada', details: 'Morning' }, visited))
+      expect(missingRoom.status).toBe(422)
+      expect(await missingRoom.json()).toMatchObject({ issues: [{ code: 'core.required', path: ['room'] }] })
+      const missingDetails = await send(requestBody({ answer_0: 'on-site', room: 'A', name: 'Ada' }, [firstPage, onSitePage, lastPage]))
+      expect(missingDetails.status).toBe(422)
+      expect(await missingDetails.json()).toMatchObject({ issues: [{ code: 'core.required', path: ['details'] }] })
+      expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([])
+      expect(await pool.query('SELECT used_count FROM core.access_links WHERE id = $1', [location.linkId])).toEqual([{ used_count: 0 }])
+
+      const replacement = newId('fv')
+      const updated = { ...schema, pages: schema.pages.map(page => page.id === firstPage ? { ...page, next: [] } : page) }
+      await pool.query(`
+        INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+        SELECT $4, tenant_id, form_id, 2, $5::jsonb, 'replacement', plugin_lock, draft_rev, published_by
+        FROM core.form_versions WHERE tenant_id = $1 AND form_id = $2 AND id = $3
+      `, [tenantId, formId, versionId, replacement, updated])
+      await pool.query('UPDATE core.forms SET current_version_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, replacement])
+
+      const accepted = await send(requestBody({
+        answer_0: 'remote', name: 'Ada', room: 'Unvisited', details: 'Not visible',
+        private_note: 'Hidden', read_only: 'Disabled', unknown_field: 'Unknown',
+      }, [firstPage, onSitePage, lastPage]), 'wizard-submission')
+      expect(accepted.status, await accepted.clone().text()).toBe(200)
+      const { submissionId } = receipt.parse(await accepted.json())
+      expect(await pool.query('SELECT form_version_id, values FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId]))
+        .toEqual([{ form_version_id: versionId, values: { answer_0: 'remote', name: 'Ada' } }])
+      expect(await pool.query("SELECT payload #> '{data,values}' AS values FROM core.outbox WHERE tenant_id = $1 AND type = 'submission.created'", [tenantId]))
+        .toEqual([{ values: { answer_0: 'remote', name: 'Ada' } }])
+    } finally { await kernel.stop() }
+  })
+})
 
 runInPostgres('validates submit and edit with the published organization validator', { timeout: 20_000 }, async () => {
   await withTestDatabase(async ({ pool }) => {
