@@ -51,6 +51,12 @@ async function localPort() {
   } finally { await listener[Symbol.asyncDispose]() }
 }
 
+async function pressHistoryButton(page: Page, name: 'Undo' | 'Redo') {
+  const button = page.getByRole('button', { name, exact: true })
+  await browserExpect(button).toBeEnabled()
+  await button.press('Enter')
+}
+
 async function center(locator: Locator) {
   const box = await locator.boundingBox()
   if (!box) throw new Error('Expected a visible drag target')
@@ -113,7 +119,7 @@ async function checkSectionWorkspace(page: Page, canvas: Locator, draft: Locator
   const copiedSection = Object.values(duplicatedDraft.nodes).find(node => node.kind === 'section' && node.id !== originalSection.id)
   expect(copiedSection).toMatchObject({ kind: 'section', children: [expect.any(String), expect.any(String)] })
   expect(copiedSection && 'children' in copiedSection ? copiedSection.children : []).not.toEqual(originalSection.children)
-  await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+  await pressHistoryButton(page, 'Undo')
   await browserExpect(sectionCard).toHaveCount(1)
   await browserExpect(draft).toBeVisible()
   await page.reload()
@@ -627,7 +633,7 @@ async function checkRuleAssistant(page: Page, canvas: Locator, saved: Locator, r
   const applied = await savedEditorDraft(remote)
   expect(applied.rev).toBe(original.rev + 2n)
   expect(applied.schema.nodes[field.id]?.logic?.visible).toBe('false')
-  await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+  await pressHistoryButton(page, 'Undo')
   await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[field.id]?.logic?.visible).toBeUndefined()
   return Number(applied.rev)
 }
@@ -684,7 +690,7 @@ async function checkAiFormReview(page: Page, remote: ReturnType<typeof createHtt
   expect(requested).toEqual([Number(original.rev), Number(original.rev + 1n)])
   await page.keyboard.press('Escape')
   await browserExpect(trigger).toBeFocused()
-  await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+  await pressHistoryButton(page, 'Undo')
   await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[field.id]?.label?.en).toBe('Contact details')
 }
 
@@ -761,7 +767,7 @@ async function checkAiTranslation(page: Page, saved: Locator, remote: ReturnType
   expect(applied.schema.nodes[second.id]?.label?.tr).toBeUndefined()
   await page.keyboard.press('Escape')
   await browserExpect(saved).toBeVisible()
-  await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+  await pressHistoryButton(page, 'Undo')
   await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[first.id]?.label?.tr).toBeUndefined()
   return Number(applied.rev)
 }
@@ -1559,9 +1565,9 @@ async function checkReusableBlocks(page: Page, canvas: Locator, saved: Locator, 
   expect(unlinked.schema.nodes).toEqual({ ...after.schema.nodes, ...Object.fromEntries(linked.map(node => [node.id, { ...node,
     blockRef: { ...node.blockRef, detached: true },
   }])) })
-  await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+  await pressHistoryButton(page, 'Undo')
   await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes).toEqual(after.schema.nodes)
-  await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+  await pressHistoryButton(page, 'Undo')
   await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes).toEqual(before.schema.nodes)
   await browserExpect(saved).toBeVisible()
   await trigger.press('Enter')
@@ -1655,7 +1661,7 @@ async function checkBlockUpdates(page: Page, canvas: Locator, saved: Locator, re
   expect(await previous.json()).toMatchObject({ version: 1, currentVersion: 2, fragment: {
     nodes: { [sourceId]: { label: { en: 'Order reference' } } },
   } })
-  await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+  await pressHistoryButton(page, 'Undo')
   await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[attached.id]).toEqual(attached)
 }
 
@@ -4176,11 +4182,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           await browserExpect(draft).toBeVisible()
           expect(await revision()).toBe(beforeTextEdit + 3n)
           expect(events).toContain('ack')
-          await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+          await pressHistoryButton(page, 'Undo')
           await browserExpect(canvas.getByText('Long text', { exact: true })).toHaveCount(0)
           await browserExpect(canvas.getByPlaceholder('Team contact', { exact: true })).toBeVisible()
           await browserExpect(draft).toBeVisible()
-          await page.getByRole('button', { name: 'Redo', exact: true }).press('Enter')
+          await pressHistoryButton(page, 'Redo')
           await browserExpect(canvas.getByText('Long text', { exact: true })).toBeVisible()
           await browserExpect(draft).toBeVisible()
           const beforeGuidance = await revision()
@@ -4207,7 +4213,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
             'Who can answer questions about this request? Use the name your team knows.',
           )
           await page.getByRole('tab', { name: 'Design', exact: true }).click()
-          await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+          await pressHistoryButton(page, 'Undo')
           await browserExpect(canvas.getByText('Use the name your team knows.', { exact: true })).toHaveCount(0)
           await browserExpect(canvas.getByText('Contact name', { exact: true })).toBeVisible()
           await browserExpect(draft).toBeVisible()
@@ -4268,7 +4274,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           await applyVisibility.click()
           await browserExpect(page.getByText('This rule would create a circular dependency.', { exact: true })).toBeVisible()
           expect(await revision()).toBe(beforeLogic + 1n)
-          await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+          await pressHistoryButton(page, 'Undo')
           await browserExpect(draft).toBeVisible()
           const beforeCompoundRule = await revision()
           await canvas.getByRole('button', { name: 'Select Long text', exact: true }).click()
@@ -4376,7 +4382,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           await browserExpect(detailsInput).not.toHaveAttribute('aria-invalid', 'true')
           expect(await revision()).toBe(beforeConditionalRequired + 1n)
           await page.getByRole('tab', { name: 'Design', exact: true }).click()
-          await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+          await pressHistoryButton(page, 'Undo')
           await browserExpect(draft).toBeVisible()
           await canvas.getByRole('button', { name: 'Select Long text', exact: true }).click()
           await logic.click()
@@ -4391,7 +4397,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           await page.getByRole('tab', { name: 'Design', exact: true }).click()
           await logic.click()
           await browserExpect(visibility).toHaveText('Hidden')
-          await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+          await pressHistoryButton(page, 'Undo')
           await expect.poll(revision).toBe(beforeAccessRules + 2n)
           await page.getByRole('button', { name: 'Availability', exact: true }).click()
           await page.getByRole('combobox', { name: 'Enable this field', exact: true }).click()
@@ -4422,9 +4428,9 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           await browserExpect(detailsInput).toBeDisabled()
           expect(await revision()).toBe(beforeAccessRules + 4n)
           await page.getByRole('tab', { name: 'Design', exact: true }).click()
-          await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+          await pressHistoryButton(page, 'Undo')
           await expect.poll(revision).toBe(beforeAccessRules + 5n)
-          await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+          await pressHistoryButton(page, 'Undo')
           await expect.poll(revision).toBe(beforeAccessRules + 6n)
           await logic.click()
           const beforeExpressions = await revision()
@@ -4577,7 +4583,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           await browserExpect(canvas.locator('[data-node-id] label')).toHaveText(['Number', 'Contact name', 'Long text'])
           await browserExpect(draft).toBeVisible()
           expect(await revision()).toBe(beforePaletteDrop + 1n)
-          await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+          await pressHistoryButton(page, 'Undo')
           await browserExpect(canvas.getByText('Number', { exact: true })).toHaveCount(0)
           await browserExpect(draft).toBeVisible()
           await page.getByRole('button', { name: 'Add Number', exact: true }).press('Enter')
@@ -5008,7 +5014,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           const undoneFlow = await remote.getDraft(AbortSignal.timeout(10_000))
           expect(undoneFlow.data?.schema.pages[0]).toMatchObject({ visible: 'not false' })
           expect(undoneFlow.data?.schema.pages[0]?.next).toBeUndefined()
-          await page.getByRole('button', { name: 'Redo', exact: true }).press('Enter')
+          await pressHistoryButton(page, 'Redo')
           await expect.poll(revision).toBe(beforePageFlow + 7n)
           const beforeLanguages = await revision()
           const openLanguages = page.getByRole('button', { name: 'Form settings', exact: true })
@@ -5368,7 +5374,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           await browserExpect(compareChoice).toHaveText('Removed option')
           await browserExpect(applyVisibility).toBeDisabled()
           expect(await revision()).toBe(beforeChoiceRule + 3n)
-          await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+          await pressHistoryButton(page, 'Undo')
           await browserExpect(compareChoice).toHaveText('Early shift')
           await browserExpect(draft).toBeVisible()
           await page.getByRole('button', { name: 'Add Dropdown', exact: true }).press('Enter')

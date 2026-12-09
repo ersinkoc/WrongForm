@@ -478,6 +478,7 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - İş: Statekeeper komut geçmişi ve uzak değişikliklerden sonra undo/redo.
 - Kabul kriterleri: Undo sonrası uzak değişiklik korunur. Undo gönderilirken araya giren uzak yazı korunur. Kısmi geri alma bildirilir.
 - Tarayıcı kabulü, ardışık geri almalar arasında sunucu yanıtı işlenene ve Geri al yeniden etkinleşene kadar bekler. PostgreSQL revizyonu ve tarayıcı geçmişi ayrı gözlenir. Üç Vite/Chromium koşusu, 125 PostgreSQL testi ve `pnpm verify --maxWorkers=2` ile 1.672 test geçti.
+- Klavye ile Geri al ve Yinele işlemleri tarayıcının ilgili düğmeyi etkinleştirmesini bekler. Üretim ve Vite ortamını içeren 24 senaryo ile `pnpm verify --maxWorkers=2` kapsamında 2.896 test geçti.
 
 
 ### P2-T05d — WebSocket taşıma
