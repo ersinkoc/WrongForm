@@ -24,3 +24,26 @@ test('points to the private correction email while the public review is open', a
     await expect.element(notice).not.toBeInTheDocument()
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })
+
+test('an expired tracking link requests a replacement only after an explicit click', async () => {
+  const locator = 'A'.repeat(43)
+  const token = locator + '.1760000000000.' + 'B'.repeat(43)
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({}, { status: 404 }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+  vi.stubGlobal('fetch', fetch)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    flushSync(() => root.render(<TrackingPage token={token} language="en" />))
+    const recovery = page.getByRole('button', { name: 'Email a new link' })
+    await expect.element(recovery).toBeVisible()
+    expect(fetch).toHaveBeenCalledOnce()
+    await recovery.click()
+    await expect.element(page.getByRole('status')).toHaveTextContent(
+      'If tracking is still available, a new link will be sent to the verified email address.')
+    expect(fetch).toHaveBeenNthCalledWith(2, '/api/public/v1/tracking/' + locator + '/refresh',
+      expect.objectContaining({ method: 'POST', credentials: 'omit', body: '{}' }))
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})

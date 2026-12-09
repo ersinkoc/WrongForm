@@ -88,13 +88,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
       const fetchPage = (url: string, headers?: Record<string, string>) => app.fetch(new Request(url, { ...(headers && { headers }) }), '127.0.0.1')
       const locator = 'A'.repeat(43)
       const authorization = locator + '.' + 'B'.repeat(43)
+      const emailTracking = locator + '.1760000000000.' + 'C'.repeat(43)
       for (const [method, path] of [['GET', '/a/' + locator], ['GET', '/a/' + authorization],
         ['GET', '/api/public/v1/actions/' + authorization], ['POST', '/api/public/v1/actions/' + authorization],
-        ['POST', '/api/public/v1/actions/' + locator + '/refresh']] as const) {
+        ['POST', '/api/public/v1/actions/' + locator + '/refresh'], ['GET', '/s/' + authorization], ['GET', '/s/' + emailTracking],
+        ['GET', '/api/public/v1/tracking/' + emailTracking], ['POST', '/api/public/v1/tracking/' + locator + '/refresh']] as const) {
         expect(await customDomains(new Request(custom + path, { method }))).toMatchObject({ customDomain: { tenantId, origin: custom } })
       }
       const wrongMethod = await customDomains(new Request(custom + '/api/public/v1/actions/' + locator + '/refresh'))
       expect(wrongMethod).toMatchObject({ status: 404 })
+      const trackingRecoveryGet = await customDomains(new Request(custom + '/api/public/v1/tracking/' + locator + '/refresh'))
+      expect(trackingRecoveryGet).toMatchObject({ status: 404 })
       const alias = await fetchPage(custom + '/realtime-form')
       expect(alias.status).toBe(200)
       expect(await alias.text()).toContain('name="wrongform-public-path" content="/f/realtime-test/realtime-form"')

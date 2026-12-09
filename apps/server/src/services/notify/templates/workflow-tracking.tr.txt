@@ -1,0 +1,1 @@
+{{ formTitle }} formuna verdiğiniz {{ number }} numaralı yanıtı aşağıdaki bağlantıyla takip edin. Bağlantı on dakika geçerlidir.

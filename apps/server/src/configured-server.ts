@@ -83,6 +83,7 @@ import { registerWorkflowCoreTriggers } from './services/workflow/triggers.js'
 import { createWorkflowActionIssuer } from './services/workflow/action-token.js'
 import { createWorkflowActionRoutes } from './services/workflow/action-links.js'
 import { createWorkflowTrackingRoute } from './services/workflow/tracking.js'
+import { createWorkflowTrackingRecoveryRoute, registerWorkflowTrackingRecovery } from './services/workflow/tracking-recovery.js'
 import { createWorkflowSimulationRoute } from './services/workflow/simulate.js'
 import { createWorkflowDefinitionRoutes } from './services/workflow/definitions.js'
 import { createWorkflowCatalogueRoute, createWorkflowMemberRoute } from './services/workflow/catalog.js'
@@ -422,6 +423,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     })
     registerWorkflowActionDelivery({ consumers, masterKey, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
     registerWorkflowRespondentStatus({ consumers, masterKey, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail, contactKeys: responseKeys })
+    registerWorkflowTrackingRecovery({ consumers, masterKey, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail, contactKeys: responseKeys })
     registerWorkflowMemberEmail({ consumers, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail,
       ...(options.tenantContent && { content: options.tenantContent }) })
     registerWorkflowDigestDelivery({ consumers, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
@@ -652,7 +654,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...(runtime && config.domainTls && { customDomains: createCustomDomainRouter(database, new URL(config.publicUrl)) }),
           authenticate: authenticateTenant, enforceTenantNetwork: tenantNetwork.enforce, authenticatePlatform: createPlatformAuthenticator({ sessions }) },
         routes: [shared.route, assets.route, previewScripts.route, editScripts.route, ...runtimeRoutes,
-          createWorkflowTrackingRoute(database, options.tenantContent), ...createWorkflowActionRoutes(database, kernel, masterKey, invokeWorkflowStep, options.tenantContent),
+          createWorkflowTrackingRoute(database, masterKey, options.tenantContent), ...createWorkflowActionRoutes(database, kernel, masterKey, invokeWorkflowStep, options.tenantContent),
+          createWorkflowTrackingRecoveryRoute({ database, kernel, masterKey, contactKeys: responseKeys,
+            ...(options.tenantContent && { content: options.tenantContent }) }),
           ...createRuntimeLinkRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }),
             ...(options.tenantContent && { content: options.tenantContent }) }),
           ...createRuntimeResumeRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }),

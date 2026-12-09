@@ -1,7 +1,9 @@
 import { createHash, createHmac, hkdfSync } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, EventProcessor, newId, Outbox, runCoreMigrations } from '@wrongform/kernel'
-import { createFormEmailRenderer, createHttpApp, createWorkflowTrackingRoute, registerWorkflowRespondentStatus } from '@wrongform/server'
+import type { TenantContentRouter } from '@wrongform/kernel'
+import { createFormEmailRenderer, createHttpApp, createWorkflowTrackingRecoveryRoute, createWorkflowTrackingRoute,
+  registerWorkflowRespondentStatus, registerWorkflowTrackingRecovery } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -50,8 +52,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends an assigned stat
       try {
         const outbox = new Outbox(database, kernel.events.catalog)
         const send = vi.fn<Parameters<typeof registerWorkflowRespondentStatus>[0]['send']>().mockResolvedValue(undefined)
-        const consumer = registerWorkflowRespondentStatus({ consumers: kernel.events.consumers, masterKey, contactKeys, send,
-          publicUrl: 'https://fallback.example.test', render: await createFormEmailRenderer() })
+        const mail = { consumers: kernel.events.consumers, masterKey, contactKeys, send,
+          publicUrl: 'https://fallback.example.test', render: await createFormEmailRenderer() }
+        const consumer = registerWorkflowRespondentStatus(mail)
+        const recovery = registerWorkflowTrackingRecovery(mail)
         const processor = new EventProcessor(outbox, kernel.events.consumers, undefined, primary)
         const notify = (revision: string) => outbox.transaction({ tenantId, actor: { kind: 'system' }, now: new Date(), requestId: 'assigned-status' },
           tx => tx.emit('core.workflow.respondent_status_requested', { runId, status: 'in_review', revision }, { subject: { type: 'submission', id } }))
@@ -72,13 +76,34 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends an assigned stat
         const route = createHash('sha256').update('wrongform.response.tracking-route.v1:' + token).digest('hex')
         expect(await source.query('SELECT route_digest FROM core.response_tracking_locations WHERE tenant_id = $1', [tenantId])).toEqual([{ route_digest: route }])
         expect(await target.query('SELECT route_digest FROM core.response_tracking_locations WHERE tenant_id = $1', [tenantId])).toEqual([])
+        const content: Pick<TenantContentRouter, 'read' | 'write'> = {
+          read: (id, _, run) => database.withTenant(id, run, { snapshot: true }),
+          write: (id, _, run) => database.withTenant(id, run),
+        }
         const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
-          security: { requests: kernel.requests }, rateLimiter: createRateLimiter(primary, { secret: masterKey }), routes: [createWorkflowTrackingRoute(primary, {
-            read: (id, _, run) => database.withTenant(id, run, { snapshot: true }),
-          })] })
-        const loaded = await app.fetch(new Request('https://forms.example.test/api/public/v1/tracking/' + token))
+          security: { requests: kernel.requests }, rateLimiter: createRateLimiter(primary, { secret: masterKey }),
+          routes: [createWorkflowTrackingRoute(primary, masterKey, content),
+            createWorkflowTrackingRecoveryRoute({ database: primary, kernel, masterKey, contactKeys, content })] })
+        const api = 'https://forms.example.test/api/public/v1/tracking/'
+        const proof = message?.content?.text.match(/\/s\/([A-Za-z0-9_-]{43}\.[0-9]{1,15}\.[A-Za-z0-9_-]{43})/u)?.[1]
+          ?? expect.unreachable('Expected the email tracking proof')
+        expect((await app.fetch(new Request(api + token))).status).toBe(404)
+        const loaded = await app.fetch(new Request(api + proof))
         expect(loaded.status).toBe(200)
         expect(await loaded.json()).toMatchObject({ number: 1 })
+        const refresh = () => app.fetch(new Request(api + token + '/refresh', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+        }))
+        await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenantId, workspace])
+        expect((await refresh()).status).toBe(204)
+        const events = () => target.query("SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'core.workflow.tracking_email_requested'", [tenantId])
+        expect(await events()).toEqual([])
+        await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenantId, workspace])
+        expect((await refresh()).status).toBe(204)
+        const [requested] = await events()
+        expect(await processor.consume(recovery.id, requested?.payload)).toBe('consumed')
+        expect(send).toHaveBeenCalledTimes(2)
+        expect(send.mock.calls[1]?.[1]).toMatchObject({ to: address, template: 'workflow-tracking', data: {} })
       } finally { await kernel.stop() }
     }))
   })

@@ -469,6 +469,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
         return { providerId: 'dedicated-resume-fixture' }
       } },
     }
+    const submissionMaster = randomBytes(32)
     const sessions = createIdentitySessions(primary, { masterKey: randomBytes(32) })
     const sessionCookie = async (tenantId: string) => {
       const session = await sessions.issue(actor, { mfaSatisfied: false })
@@ -515,7 +516,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
         if (moveDuringBuilderChat) await source.query("UPDATE core.tenants SET db_target = 'dedicated:moved' WHERE id = $1", [tenant])
         yield { type: 'text', delta: 'An answer for the assigned form.' }
         yield { type: 'done' }
-      } }, contentReader), ...createWorkflowNotificationRoutes(kernel, contentReader), createWorkflowTrackingRoute(primary, contentReader), createWorkflowTaskListRoute(kernel, contentReader), createSubmissionNotificationsRoute(kernel, contentReader), ...createResponseWorkflowRoutes(kernel, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
+      } }, contentReader), ...createWorkflowNotificationRoutes(kernel, contentReader), createWorkflowTrackingRoute(primary, submissionMaster, contentReader), createWorkflowTaskListRoute(kernel, contentReader), createSubmissionNotificationsRoute(kernel, contentReader), ...createResponseWorkflowRoutes(kernel, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
         ...createTenantWorkspaceRoutes({ kernel, content: contentReader }),
         ...createBlockRoutes(kernel, contentReader),
         ...createFormCommentRoutes(kernel, contentReader),
@@ -557,7 +558,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
         createRespondentRemoteValidatorRoute({ database: primary, kernel: submissionKernel, content: contentReader }),
         ...createRespondentVerificationRoutes({ database: primary, requests: kernel.requests, secretKeys: verificationSecret,
           masterKey: verificationMaster, contactKeys: draftKeys, delivery: verificationDelivery, content: contentReader }),
-        createRespondentSubmitRoute({ database: primary, kernel: submissionKernel, masterKey: randomBytes(32),
+        createRespondentSubmitRoute({ database: primary, kernel: submissionKernel, masterKey: submissionMaster,
           publicUrl: new URL('https://wrongform.example.test'), protection: responseProtection, content: contentReader }),
         createSubmissionListRoute(submissionKernel, primary, contentReader),
         createSubmissionDetailRoute(submissionKernel, responseProtection, contentReader)],
@@ -884,14 +885,15 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     const receipt = await posted.json() as { submissionId: string; number: number; trackingToken: string; editToken: string }
     expect({ status: posted.status, receipt }).toMatchObject({ status: 200, receipt: { submissionId: expect.any(String), number: 1 } })
     expect(await (await submit()).json()).toEqual(receipt)
-    expect(receipt.trackingToken).toMatch(/^[A-Za-z0-9_-]{43}$/u)
+    expect(receipt.trackingToken).toMatch(/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/u)
     const trackingPath = '/api/public/v1/tracking/' + receipt.trackingToken
     expect((await get(trackingPath)).status).toBe(200)
     expect(await (await get(trackingPath)).json()).toMatchObject({ number: 1, status: { en: 'New' } })
     expect((await get(trackingPath, cookie, application(missingTarget))).status).toBe(503)
     expect((await get(trackingPath, cookie, application(reader, shared))).status).toBe(404)
-    const trackingHash = createHash('sha256').update(receipt.trackingToken).digest('hex')
-    const trackingRoute = createHash('sha256').update('wrongform.response.tracking-route.v1:' + receipt.trackingToken).digest('hex')
+    const trackingLocator = receipt.trackingToken.slice(0, 43)
+    const trackingHash = createHash('sha256').update(trackingLocator).digest('hex')
+    const trackingRoute = createHash('sha256').update('wrongform.response.tracking-route.v1:' + trackingLocator).digest('hex')
     expect(await source.query('SELECT route_digest FROM core.response_tracking_locations WHERE tenant_id = $1', [tenant]))
       .toEqual([{ route_digest: trackingRoute }])
     expect(await target.query('SELECT route_digest FROM core.response_tracking_locations WHERE tenant_id = $1', [tenant])).toEqual([])

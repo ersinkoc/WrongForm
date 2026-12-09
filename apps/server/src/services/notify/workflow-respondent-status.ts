@@ -4,6 +4,7 @@ import type { EventConsumers } from '@wrongform/kernel'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import type { ContactKeys } from '../respondent/verified-contact.js'
 import { submissionRevisionSchema } from '../submissions/metadata.js'
+import { createTrackingAuthorization } from '../workflow/tracking-authorization.js'
 import { createSubmissionTrackingToken } from '../submissions/submission-edit-token.js'
 import { registerTrackingLocation } from '../workflow/tracking-location.js'
 import type { createFormEmailRenderer } from './form-email.js'
@@ -27,6 +28,7 @@ export function registerWorkflowRespondentStatus({ consumers, masterKey, publicU
 }) {
   const base = new URL(publicUrl)
   const createToken = createSubmissionTrackingToken(masterKey)
+  const trackingAuthorization = createTrackingAuthorization(masterKey)
   const resolveRecipient = createVerifiedResponseRecipient(masterKey, contactKeys)
   return consumers.registerCore('core.workflow.respondent_status_requested', 'send-workflow-respondent-status', async (event, { transaction, signal, auditTransaction: authority = transaction }) => {
     const { tenantId, subject } = event
@@ -76,7 +78,7 @@ export function registerWorkflowRespondentStatus({ consumers, masterKey, publicU
     const origin = await resolveInstallationPublicUrl(authority, base)
     if (transaction !== authority) await registerTrackingLocation(authority, tenantId, token)
     const content = render({ template: 'workflow-respondent-status', formTitle, number, locale, brand,
-      trackingUrl: new URL('/s/' + token, origin).href })
+      trackingUrl: new URL('/s/' + trackingAuthorization.email(token, new Date()), origin).href })
     signal.throwIfAborted()
     await send({ transaction: authority, tenantId, signal }, { template: 'workflow-respondent-status', locale, to: recipient, data: {}, content })
   })

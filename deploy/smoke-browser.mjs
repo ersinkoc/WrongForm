@@ -330,7 +330,7 @@ try {
     const receipt = await post(submitPath, submitInput, submitHeaders)
     step = 'replay the accepted tracking token'
     const replay = await post(submitPath, submitInput, submitHeaders)
-    expect(receipt.trackingToken).toMatch(/^[A-Za-z0-9_-]{43}$/u)
+    expect(receipt.trackingToken).toMatch(/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/u)
     expect(replay.trackingToken).toBe(receipt.trackingToken)
     step = 'load the public tracking application'
     const tracking = await browser.newPage({ locale: 'en-US' })

@@ -3139,11 +3139,12 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Doğrulama: PostgreSQL davet provasında yalnız bir kabul başarılı oldu. Oturum tablosuna kayıt eklenmedi, kimlik çerezi üretilmedi ve anonim kuruluş isteği 401 döndü.
 
 ### P7-T16ah — E-postayla yanıt takibini on dakikayla sınırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16af, P6-T11c
 - Referans: Faz 6 takip, 07 kamu takip ucu ve ADR 1136
 - Dosyalar: makbuz, takip, e-posta işçileri, runtime kurtarma ve PostgreSQL testleri
 - Kabul kriterleri: Tarayıcı makbuzu devamlı takip yetkisi taşır. Alındı ve durum e-postaları ayrı ve en çok on dakikalık takip yetkisi taşır. E-posta kanıtı geçersizse eski bağlantı, yalnız uygun yanıtın özgün doğrulanmış alıcısına yenileme isteyebilir. Doğrulanmış adresi bulunmayan eski makbuzlar çalışır. Kapsam, özel alan adı, idempotency ve atanmış veritabanı kuralları doğrulanır.
+- Doğrulama: Paylaşımlı ve atanmış PostgreSQL akışları, özel alan adı, Chromium yenileme arayüzü, fiziksel hedef dağıtım provası ve SMTP'li Docker Compose provası geçti. Genel doğrulamada 2.937 test geçti.
 
 ## 4. Çıkış kapısı
 

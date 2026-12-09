@@ -7,6 +7,7 @@ import { verifyAttachment } from '../exports/attachments.js'
 import { respondentFileIdSchema } from '../files/tus-protocol.js'
 import { uploadStorageFor } from '../files/upload-records.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
+import { createTrackingAuthorization } from '../workflow/tracking-authorization.js'
 import { createSubmissionTrackingToken } from '../submissions/submission-edit-token.js'
 import type { FormEmailSender } from './form-email-delivery.js'
 import type { createFormEmailRenderer } from './form-email.js'
@@ -65,10 +66,11 @@ export function registerSubmissionReceiptDelivery({ consumers, send, render, sto
 }) {
   const receiptContact = masterKey && createProtectedReceiptContact(masterKey)
   const trackingTokenFor = tracking && createSubmissionTrackingToken(tracking.masterKey)
+  const trackingAuthorization = tracking && createTrackingAuthorization(tracking.masterKey)
   const trackingOrigin = tracking && new URL(tracking.publicUrl)
 
   async function trackingLink(tx: Delivery['transaction'], tenantId: string, submissionId: string, formId: string, authority: SqlExecutor) {
-    if (!trackingTokenFor || !trackingOrigin) return
+    if (!trackingTokenFor || !trackingAuthorization || !trackingOrigin) return
     const [tracked] = await tx.query(`SELECT s.session_id AS "sessionId", s.tracking_token_hash AS digest FROM core.submissions s
       JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.status = 'published' AND f.deleted_at IS NULL
       WHERE s.tenant_id = $1 AND s.id = $2 AND s.form_id = $3 AND s.session_id IS NOT NULL AND s.tracking_token_hash IS NOT NULL
@@ -82,7 +84,7 @@ export function registerSubmissionReceiptDelivery({ consumers, send, render, sto
     const token = trackingTokenFor(tenantId, sessionId, submissionId)
     if (digestOpaqueToken(token) !== digest) return
     const origin = await resolveInstallationPublicUrl(authority, trackingOrigin)
-    return new URL('/s/' + token, origin).href
+    return new URL('/s/' + trackingAuthorization.email(token, new Date()), origin).href
   }
 
   async function deliver(origin: Origin, input: unknown, delivery: Delivery, documentId?: string) {

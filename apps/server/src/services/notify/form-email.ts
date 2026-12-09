@@ -25,7 +25,7 @@ const numberedFields = {
 const input = v.discriminatedUnion('template', [
   v.strictObject({ ...numberedFields, template: v.literal('form-receipt'), trackingUrl: publicUrl.exactOptional() }),
   v.strictObject({ ...numberedFields, template: v.literal('form-team'), inboxUrl: publicUrl }),
-  v.strictObject({ ...commonFields, template: v.literal('workflow-respondent-status'), number: numberedFields.number, trackingUrl: publicUrl }),
+  v.strictObject({ ...commonFields, template: v.enum(['workflow-respondent-status', 'workflow-tracking']), number: numberedFields.number, trackingUrl: publicUrl }),
   v.strictObject({ ...commonFields, template: v.literal('form-correction'), number: numberedFields.number, editUrl: publicUrl }),
   v.strictObject({ ...commonFields, template: v.literal('export-ready'), inboxUrl: publicUrl }),
   v.strictObject({ ...commonFields, template: v.literal('workflow-digest'), inboxUrl: publicUrl, count: v.number().int().positive() }),
@@ -36,7 +36,7 @@ const input = v.discriminatedUnion('template', [
 ])
 
 type FormEmailInput = v.infer<typeof input>
-const kinds = ['form-receipt', 'form-team', 'form-correction', 'export-ready', 'workflow-approval', 'workflow-member', 'workflow-digest', 'workflow-respondent-status'] as const
+const kinds = ['form-receipt', 'form-team', 'form-correction', 'export-ready', 'workflow-approval', 'workflow-member', 'workflow-digest', 'workflow-respondent-status', 'workflow-tracking'] as const
 const languages = ['en', 'tr'] as const
 const approvalLabels = {
   en: { approved: 'Approve', rejected: 'Reject', changes_requested: 'Request changes' },
@@ -87,7 +87,7 @@ export async function createFormEmailRenderer() {
     const data = { formTitle, count: 'count' in message ? String(message.count) : '', notice: message.template === 'workflow-member' ? memberNotice[language][message.notice] : '', number: 'number' in message ? String(message.number) : '',
       inboxUrl: 'inboxUrl' in message ? message.inboxUrl : '', editUrl: 'editUrl' in message ? message.editUrl : '', brand: brand.name }
     const escaped = Object.fromEntries(Object.entries(data).map(([key, text]) => [key, escapeHtml(text)]))
-    const trackingUrl = message.template === 'form-receipt' || message.template === 'workflow-respondent-status' ? message.trackingUrl : undefined
+    const trackingUrl = 'trackingUrl' in message ? message.trackingUrl : undefined
     const trackingLabel = language === 'tr' ? 'Yanıtı takip et' : 'Track response'
     const tracking = trackingUrl ? `<p style="margin:20px 0 0;"><a href="${escapeHtml(trackingUrl)}" rel="noreferrer">${trackingLabel}</a></p>` : ''
     const actions = message.template === 'workflow-approval' ? message.decisions.map(decision => {

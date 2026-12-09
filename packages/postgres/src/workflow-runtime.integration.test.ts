@@ -9,7 +9,7 @@ import {
 import type { DatabasePool, DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import {
   assignWorkflowTask, createHttpApp, createWorkflowActionIssuer, createWorkflowActionRoutes, createWorkflowBatchApprovalRoute, createSessionAuthenticator, createWorkflowRuntime, createWorkflowTaskDecisionRoute, createWorkflowTaskListRoute, createWorkflowStepInvocation, registerWorkflowCoreTriggers, registerWorkflowWorkRequests, startWorkflowWorkQueue,
-  createDocumentRenderJob, createLocalStorage, createSubmissionTrackingToken, createWorkflowDocumentAction, createFormEmailRenderer, enqueueWorkflowInput, createRespondentEditRoutes, createWorkflowNotificationPreferencesRoutes, createWorkflowNotificationRoutes, createWorkflowReviews, createWorkflowTrackingRoute,
+  createDocumentRenderJob, createLocalStorage, createSubmissionTrackingToken, createTrackingAuthorization, createWorkflowDocumentAction, createFormEmailRenderer, enqueueWorkflowInput, createRespondentEditRoutes, createWorkflowNotificationPreferencesRoutes, createWorkflowNotificationRoutes, createWorkflowReviews, createWorkflowTrackingRoute,
   createResponseWorkflowRoutes, createWorkflowDefinitionRoutes,
   registerSubmissionCorrectionDelivery, registerWorkflowActionDelivery, createWorkflowDigestDispatcher, registerWorkflowDigestDelivery, registerWorkflowMemberEmail, registerWorkflowNotifications, registerWorkflowRespondentStatus, sessionCookies, writeWorkflowResponseMetadata,
 } from '@wrongform/server'
@@ -556,7 +556,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['ordinary', 'encr
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: masterKey }),
-        routes: [...createRespondentEditRoutes(database, current, undefined, invoke), createWorkflowTrackingRoute(database),
+        routes: [...createRespondentEditRoutes(database, current, undefined, invoke), createWorkflowTrackingRoute(database, masterKey),
           ...createWorkflowActionRoutes(database, current, masterKey, invoke)],
       })
       registerWorkflowCoreTriggers(consumers, kernel.registries)
@@ -594,7 +594,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['ordinary', 'encr
             const message = mail.mock.calls[0]?.[1]
             expect(message).toMatchObject({ to: address, data: {} })
             const token = message?.content?.text.match(/\/e\/([A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})/u)?.[1] ?? expect.unreachable('Expected the private correction link')
-            const track = () => app.fetch(new Request('https://forms.example.test/api/public/v1/tracking/' + trackingToken))
+            const browserTracking = createTrackingAuthorization(masterKey).receipt(trackingToken)
+            const track = () => app.fetch(new Request('https://forms.example.test/api/public/v1/tracking/' + browserTracking))
             const progress = await track()
             expect(progress.status).toBe(200)
             const displayed = await progress.text()
@@ -657,7 +658,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['ordinary', 'encr
               expect(statusMail).toHaveBeenCalledTimes(1)
               const message = statusMail.mock.calls[0]?.[1]
               expect(message).toMatchObject({ to: address, template: 'workflow-respondent-status', data: {} })
-              expect(message?.content?.text).toContain('https://forms.example.test/s/' + trackingToken)
+              expect(message?.content?.text).toContain('https://forms.example.test/s/' + trackingToken + '.')
               expect(message?.content?.text).not.toContain('Corrected')
             }, { timeout: 12_000, interval: 50 })
             expect(await (await track()).json()).toMatchObject({ status: { en: 'Closed' } })

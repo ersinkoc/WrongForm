@@ -1,9 +1,10 @@
 import { v } from '@oxog/vld'
-import { digestOpaqueToken, opaqueTokenSchema, textSchema, workflowTrackingResponseSchema, workflowTrackingStepSchema, WfError } from '@wrongform/kernel'
+import { digestOpaqueToken, textSchema, workflowTrackingResponseSchema, workflowTrackingStepSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, SqlExecutor, TenantContentReader } from '@wrongform/kernel'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { openCorrectionWorkflowReview } from '../submissions/corrections.js'
+import { createTrackingAuthorization } from './tracking-authorization.js'
 import { locateTrackingTenant } from './tracking-location.js'
 
 const record = v.strictObject({
@@ -38,8 +39,9 @@ async function publicSteps(tx: SqlExecutor, tenantId: string, submissionId: stri
   return rows.toReversed().map(row => workflowTrackingStepSchema.parse(row))
 }
 
-export function createWorkflowTrackingRoute(database: Pick<DatabasePools, 'withPlatform' | 'withTenant'>,
+export function createWorkflowTrackingRoute(database: Pick<DatabasePools, 'withPlatform' | 'withTenant'>, masterKey: Uint8Array,
   content?: Pick<TenantContentReader, 'read'>): HttpRoute {
+  const authorization = createTrackingAuthorization(masterKey)
   return {
     path: '/api/public/v1/tracking/{token}', method: 'get', operationId: 'readWorkflowTracking', summary: 'Read the public response receipt status',
     parameters: [{ in: 'path', name: 'token', required: true, schema: v.string() }],
@@ -47,11 +49,11 @@ export function createWorkflowTrackingRoute(database: Pick<DatabasePools, 'withP
     responses: { 200: { description: 'Public response status', schema: workflowTrackingResponseSchema },
       404: { description: 'Unknown tracking link' }, 503: { description: 'The assigned organization database is unavailable' } },
     async handler({ params, customDomain }) {
-      const token = opaqueTokenSchema.safeParse(params.token)
-      if (!token.success) throw notFound()
-      const digest = digestOpaqueToken(token.data)
+      const access = authorization.read(params.token, new Date())
+      if (!access) throw notFound()
+      const digest = digestOpaqueToken(access.locator)
       const tenantId = await database.withPlatform('tenancy', tx =>
-        locateTrackingTenant(tx, token.data, digest, customDomain?.tenantId ?? null, content !== undefined))
+        locateTrackingTenant(tx, access.locator, digest, customDomain?.tenantId ?? null, content !== undefined))
       if (!tenantId) throw notFound()
       const tracking = await database.withTenant(tenantId, authority => {
         const read = async (tx: SqlExecutor) => {
@@ -75,13 +77,14 @@ export function createWorkflowTrackingRoute(database: Pick<DatabasePools, 'withP
         JOIN core.form_versions original ON original.tenant_id = f.tenant_id AND original.form_id = f.id AND original.id = s.form_version_id
         LEFT JOIN core.form_versions current ON current.tenant_id = f.tenant_id AND current.form_id = f.id AND current.id = f.current_version_id
         WHERE s.tenant_id = $1 AND s.tracking_token_hash = $2 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
+          AND (NOT $4::boolean OR s.verified_email_hash IS NULL)
           AND ($3::boolean OR EXISTS (SELECT 1 FROM core.workspaces w
             WHERE w.tenant_id = s.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL))
           AND EXISTS (SELECT 1 FROM core.workflows workflow JOIN core.workflow_versions version
             ON version.tenant_id = workflow.tenant_id AND version.workflow_id = workflow.id AND version.version = workflow.current_version
             WHERE workflow.tenant_id = s.tenant_id AND workflow.form_id = s.form_id AND workflow.status = 'published'
               AND version.definition #> '{settings,tracking,enabled}' = 'true'::jsonb)
-        `, [tenantId, digest, tx !== authority])
+        `, [tenantId, digest, tx !== authority, access.kind === 'legacy'])
           if (!raw) throw notFound()
           const { id, number, submittedAt, status, correctionPending, statuses: formStatuses, workspaceId } = record.parse(raw)
           if (tx !== authority) {

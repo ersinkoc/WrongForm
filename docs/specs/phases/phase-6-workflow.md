@@ -240,6 +240,7 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Gönderim anında formun yayımlanmış bir akışında `tracking.enabled` etkinse takip anahtarı verilir. Mesaj makbuzu `/s/:token` yoluna bağlanır. Hash saklanır ve aynı gönderimin tekrarı aynı anahtarı verir. Bkz. [ADR 0765](../../adr/0765-respondent-tracking-link.md). Etkin alındı e-postası bağlantıyı yalnız doğrulanmış alıcıya taşır. Bkz. [ADR 0767](../../adr/0767-tracking-link-in-receipt-email.md).
 - Özel veritabanındaki takip bağlantısının yönlendirme özeti birincilde yalnız kuruluşu bulur. Anahtarın asıl özeti, yanıt durumu, yayımlanmış akış ve açık adımlar atanmış hedefte doğrulanır. Çalışma alanının etkinliği birincilden denetlenir. Eski bağlantı taşınmış yanıtı kaynak kimliğiyle bulabilir ve hedefte aynı özeti doğrular. Bkz. [ADR 1013](../../adr/1013-route-public-response-tracking.md).
 - Sayfa: submission numarası, tarih, mevcut durum etiketi, `showSteps`'e göre adım zaman çizelgesi (yalnız `public: true` adımları; `none` gizler, `public` tamamlananları, `all` etkin açık adımları da gösterir; onaycı adları verilmez), açık inceleme adımı izinliyse doğrulanmış alıcıya gönderilen düzeltme bağlantısına yönlendirme.
+- Makbuz ve e-posta aynı takip konumunu farklı kanıtlarla açar. E-posta kanıtı en çok on dakika geçerlidir. Eski bağlantının doğrulanmış adrese bağlı olması hâlinde kullanıcı o adrese yeni bağlantı isteyebilir. Bkz. [ADR 1136](../../adr/1136-scope-emailed-response-tracking.md).
 
 ### 2.11 Akış tasarımcısı
 

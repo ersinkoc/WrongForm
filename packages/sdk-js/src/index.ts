@@ -326,6 +326,9 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
     tracking(token: string, signal?: AbortSignal): Promise<WorkflowTrackingResponse> {
       return json(send(`/api/public/v1/tracking/${encodeURIComponent(token)}`, 'GET', undefined, signal), workflowTrackingResponseSchema)
     },
+    async refreshWorkflowTracking(locator: string, signal?: AbortSignal): Promise<void> {
+      await send(`/api/public/v1/tracking/${encodeURIComponent(locator)}/refresh`, 'POST', {}, signal)
+    },
     async authorizeCorrection(token: string, signal?: AbortSignal): Promise<string> {
       const result = await send('/api/public/v1/edit/' + encodeURIComponent(token) + '/authorize', 'POST', {}, signal)
       return v.strictObject({ editToken: v.string().regex(/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/u) }).parse(await result.json()).editToken

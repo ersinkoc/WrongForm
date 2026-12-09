@@ -16,6 +16,7 @@ import type { createProtectedResponseValues } from './protected-values.js'
 import { createReplayReceiptProtection, replayReceiptSchema } from './replay-receipt.js'
 import type { SubmissionReceipt } from './replay-receipt.js'
 import { discardedSubmissionConfirmation, resolveSubmissionConfirmation } from './submission-confirmation.js'
+import { createTrackingAuthorization } from '../workflow/tracking-authorization.js'
 import { createSubmissionEditToken, createSubmissionTrackingToken } from './submission-edit-token.js'
 import { publishedValidationScope } from './submission-scope.js'
 import { createSubmissionValidation } from './submission-validation.js'
@@ -55,6 +56,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
   const receipts = createReplayReceiptProtection(masterKey)
   const editTokenFor = createSubmissionEditToken(masterKey)
   const trackingTokenFor = createSubmissionTrackingToken(masterKey)
+  const trackingAuthorization = createTrackingAuthorization(masterKey)
   return jsonBodyRoute({
     path: '/api/public/v1/sessions/{id}/submit', method: 'post', operationId: 'submitRespondentForm',
     summary: 'Submit responses to a published form', body: respondentSubmissionSchema, maxBodyBytes: maxRespondentSubmissionBytes,
@@ -78,7 +80,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
     const sessionOptions = { allowReceiptReplay: key !== null, ...(contactKeys && { contactKeys }), ...(content && { content }) }
     const receiptResponse = ({ editable, tracked, ...receipt }: SubmissionReceipt) =>
       jsonResponse({ ...receipt, ...(editable && { editToken: editTokenFor(proof.tenantId, id, receipt.submissionId) }),
-        ...(tracked && { trackingToken: trackingTokenFor(proof.tenantId, id, receipt.submissionId) }),
+        ...(tracked && { trackingToken: trackingAuthorization.receipt(trackingTokenFor(proof.tenantId, id, receipt.submissionId)) }),
       }, 200, noStore)
     async function recordReceiptLocations(tx: SqlExecutor, authority: SqlExecutor, receipt: SubmissionReceipt): Promise<SubmissionReceipt> {
       if (tx !== authority) {

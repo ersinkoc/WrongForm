@@ -8,7 +8,7 @@ import type { TenantContentRouter } from '@wrongform/kernel'
 import {
   createDocumentRenderJob, createFormEmailRenderer, createLocalStorage, createHttpApp, createProtectedResponseValues,
   createRespondentReceiptDocumentRoutes, createRespondentDraftRoute, createRespondentEditRoutes, createRespondentSubmitRoute, createWorkflowTrackingRoute,
-  identifyAccessLink, registerSubmissionReceiptDelivery, startRespondentSession,
+  createTrackingAuthorization, createWorkflowTrackingRecoveryRoute, identifyAccessLink, registerSubmissionReceiptDelivery, registerWorkflowTrackingRecovery, startRespondentSession,
 } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -134,7 +134,8 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
   const app = createHttpApp({
     version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
     security: { requests: kernel.requests, authenticate() { throw new Error('Public forms do not use a management session') } },
-    rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: [route, createWorkflowTrackingRoute(database), createRespondentDraftRoute({ database, requests: kernel.requests }),
+    rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: [route, createWorkflowTrackingRoute(database, masterKey),
+      createWorkflowTrackingRecoveryRoute({ database, kernel, masterKey }), createRespondentDraftRoute({ database, requests: kernel.requests }),
       ...(tenantValidator !== undefined ? createRespondentEditRoutes(database, activeKernel, undefined, undefined, protection) : []),
       ...(receiptStorage ? createRespondentReceiptDocumentRoutes({ database, requests: kernel.requests, masterKey, publicUrl: publicUrl.href, storage: receiptStorage }) : [])],
   })
@@ -508,7 +509,7 @@ runInPostgres('sends a private receipt PDF once after rendering and sends a plai
       const consumer = registerSubmissionReceiptDelivery({ consumers, send: deliver, render: await createFormEmailRenderer(), storage, tracking: { masterKey, publicUrl: publicUrl.href } })
       const processor = new EventProcessor(outbox ?? expect.unreachable('Expected an outbox'), consumers)
       const worker = createDocumentRenderJob({ database, kernel, storage, publicUrl: publicUrl.href })
-      const event = async (type: 'submission.created' | 'core.notify_receipt_pdf_requested', submissionId: string) => {
+      const event = async (type: 'submission.created' | 'core.notify_receipt_pdf_requested' | 'core.workflow.tracking_email_requested', submissionId: string) => {
         const [row] = await pool.query("SELECT id, payload FROM core.outbox WHERE tenant_id = $1 AND type = $2 AND payload#>>'{subject,id}' = $3",
           [tenantId, type, submissionId])
         return row ?? expect.unreachable('Expected a committed receipt event')
@@ -545,7 +546,37 @@ runInPostgres('sends a private receipt PDF once after rendering and sends a plai
       expect(message).toMatchObject({ to: mailbox, template: 'form-receipt',
         attachments: [{ pdf: { filename: expect.stringMatching(/\.pdf$/u) } }] })
       expect(Buffer.from(message?.attachments?.[0]?.pdf?.bytes ?? []).toString()).toContain('Private respondent fixture')
-      const trackingUrl = new URL('/s/' + accepted.trackingToken, publicUrl).href
+      const emailTrackingToken = message?.content?.text.match(/\/s\/([A-Za-z0-9_-]{43}\.[0-9]{1,15}\.[A-Za-z0-9_-]{43})/u)?.[1]
+        ?? expect.unreachable('Expected an expiring tracking proof in the receipt email')
+      const locator = accepted.trackingToken.slice(0, 43)
+      expect(emailTrackingToken.startsWith(locator + '.')).toBe(true)
+      expect(emailTrackingToken).not.toBe(accepted.trackingToken)
+      const trackingStatus = async (value: string) => (await app.fetch(new Request(new URL('/api/public/v1/tracking/' + value, publicUrl)))).status
+      expect(await trackingStatus(accepted.trackingToken)).toBe(200)
+      expect(await trackingStatus(emailTrackingToken)).toBe(200)
+      expect(await trackingStatus(locator)).toBe(404)
+      const expired = createTrackingAuthorization(masterKey).email(locator, new Date(Date.now() - 11 * 60_000))
+      expect(await trackingStatus(expired)).toBe(404)
+      const renewal = vi.fn<Parameters<typeof registerWorkflowTrackingRecovery>[0]['send']>().mockResolvedValue(undefined)
+      const recoveryConsumer = registerWorkflowTrackingRecovery({ consumers, masterKey, send: renewal,
+        publicUrl: publicUrl.href, render: await createFormEmailRenderer() })
+      const refresh = (token: string) => app.fetch(new Request(new URL('/api/public/v1/tracking/' + token + '/refresh', publicUrl), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      }))
+      expect(await pool.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'core.workflow.tracking_email_requested'", [tenantId])).toEqual([])
+      expect((await refresh(expired)).status).toBe(204)
+      expect((await refresh(locator)).status).toBe(204)
+      const recoveryEvent = await event('core.workflow.tracking_email_requested', accepted.submissionId)
+      expect(await processor.consume(recoveryConsumer.id, recoveryEvent.payload)).toBe('consumed')
+      expect(await processor.consume(recoveryConsumer.id, recoveryEvent.payload)).toBe('duplicate')
+      const recoveryMessage = renewal.mock.calls[0]?.[1]
+      expect(recoveryMessage).toMatchObject({ to: mailbox, template: 'workflow-tracking', data: {} })
+      expect(recoveryMessage?.attachments).toBeUndefined()
+      expect(recoveryMessage?.content?.text).not.toContain('Private email receipt')
+      const fresh = recoveryMessage?.content?.text.match(/\/s\/([A-Za-z0-9_-]{43}\.[0-9]{1,15}\.[A-Za-z0-9_-]{43})/u)?.[1]
+        ?? expect.unreachable('Expected the renewed email proof')
+      expect(await trackingStatus(fresh)).toBe(200)
+      const trackingUrl = new URL('/s/' + emailTrackingToken, publicUrl).href
       expect(message?.content?.html.replaceAll('&#x2F;', '/')).toContain(`href="${trackingUrl}"`)
       expect(message?.content?.text).toContain(trackingUrl)
       expect(message?.data).toEqual({})
@@ -672,15 +703,18 @@ runInPostgres('issues opt-in tracking on the receipt without storing the raw pub
       expect(result.status).toBe(200)
       const tracked = receipt.parse(await result.json())
       const token = tracked.trackingToken ?? expect.unreachable('Expected the public tracking credential')
+      expect(token).toMatch(/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/u)
+      const locator = token.slice(0, 43)
       expect(receipt.parse(await (await send(body, 'tracking')).json()).trackingToken).toBe(token)
       expect(await pool.query('SELECT tracking_token_hash AS digest FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, tracked.submissionId]))
-        .toEqual([{ digest: digestOpaqueToken(token) }])
+        .toEqual([{ digest: digestOpaqueToken(locator) }])
       const stored = await pool.query("SELECT response FROM core.tenant_creation_requests WHERE tenant_id = $1 AND response ->> 'submissionId' = $2", [tenantId, tracked.submissionId])
       expect(stored[0]?.response).toMatchObject({ tracked: true })
       expect(JSON.stringify(stored)).not.toContain(token)
       const track = () => app.fetch(new Request(new URL('/api/public/v1/tracking/' + token, publicUrl)))
       const opened = await track()
       expect(opened.status).toBe(200)
+      expect((await app.fetch(new Request(new URL('/api/public/v1/tracking/' + locator, publicUrl)))).status).toBe(200)
       expect(opened.headers.get('cache-control')).toBe('no-store')
       expect(await opened.json()).toEqual({ number: 2, status: expect.objectContaining({ en: 'New' }), submittedAt: expect.any(String) })
       const at = '2026-03-16T12:15:00Z'
