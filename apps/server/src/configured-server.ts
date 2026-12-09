@@ -633,7 +633,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const fallbackPublicUrl = new URL(config.publicUrl)
       const realtime = options.realtime && createDraftGateway({
         resolveOrigin: () => database.withPlatform('identity', tx => resolveInstallationPublicUrl(tx, fallbackPublicUrl)),
-        requests: kernel.requests, drafts: createDraftService(kernel),
+        requests: kernel.requests, drafts: createDraftService(kernel, options.tenantContent),
         requireOriginHostname: config.domainTls !== undefined, trustedProxies, enforceTenantNetwork: tenantNetwork.enforce,
         latestSubmissionNumber: createResponseNoticeReader(kernel),
         authenticate: request => authenticate({ request }), displayName: async userId => (await sessions.profile(userId))?.user.name,

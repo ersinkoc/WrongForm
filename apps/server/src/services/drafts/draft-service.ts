@@ -3,10 +3,10 @@ import { v } from '@oxog/vld'
 import { apply, formRestoreResultSchema, planFormRestore, transactionSchema, transformTx } from '@wrongform/builder-core'
 import type { FormRestoreInput, NodeRegistry, Op, OpEnvelope, RevisionedOp, Transaction } from '@wrongform/builder-core'
 import { migrateSchema, newId, WfError } from '@wrongform/kernel'
-import type { SqlExecutor, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
+import type { SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { draftEnvelopeSchema, draftRequestSchema, revisionSchema } from '../../api/schemas/drafts.js'
 import type { DraftReceipt, DraftRequest } from '../../api/schemas/drafts.js'
-import { requireFormPermission, withFormReadScope, withFormScope } from '../forms/form-access.js'
+import { requireFormPermission, requireFormWorkspace, withFormReadScope, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { replayCreation } from '../tenancy/creation-requests.js'
 import { checkDraftSchema } from '../builder-catalog/draft-check.js'
@@ -94,9 +94,9 @@ export async function initializeAiDraft(kernel: DraftKernel, tx: SqlExecutor, sc
   await writeDraftReceipt(tx, scope, formId, identity, { rev: commit.rev, applied: publicHistory(commit.rows), transformed: [], rejected: [] })
 }
 
-export function createDraftService(kernel: DraftKernel, reader?: Pick<TenantContentReader, 'read'>) {
-  const withScope = withFormScope(kernel)
-  const read = withFormReadScope(kernel, reader)
+export function createDraftService(kernel: DraftKernel, router?: Pick<TenantContentRouter, 'read'> & Partial<Pick<TenantContentRouter, 'write'>>) {
+  const withScope = withFormScope(kernel, router)
+  const read = withFormReadScope(kernel, router)
   return {
     getDraft(formId: string) {
       return read(async (tx, scope) => {
@@ -112,8 +112,9 @@ export function createDraftService(kernel: DraftKernel, reader?: Pick<TenantCont
       })
     },
     restoreVersion(formId: string, input: FormRestoreInput, idempotencyKey: string | null) {
-      return withScope(async (tx, scope) => {
+      return withScope(async (tx, scope, authority) => {
         const draft = await loadDraft(tx, scope, formId, true)
+        if (tx !== authority) await requireFormWorkspace(authority, scope, 'forms:edit', draft.workspaceId)
         requireFormPermission(scope, 'forms:read', draft.workspaceId)
         return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'form.restore' }, idempotencyKey,
           [formId, input.versionId, input.expectedDraftRev], formRestoreResultSchema, async () => {
@@ -128,7 +129,7 @@ export function createDraftService(kernel: DraftKernel, reader?: Pick<TenantCont
             if (!op) return { rev: draft.rev, restored: false }
             const transaction: Transaction = { txId: newId('tx'), baseRev: draft.rev, source: 'system', mode: 'compensation',
               label: `Restored version ${version.version}`, ops: [{ opId: newId('op'), op }] }
-            const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
+            const enabled = await kernel.enabledTenantPlugins(scope.tenantId, authority)
             const registry = draftNodeRegistry(kernel.registries, enabled)
             const approved = await beforeApply(kernel, scope, formId, draft, structuredClone(transaction.ops), enabled)
             if (!isDeepStrictEqual(approved, transaction.ops)) throw new WfError('hook.invalid_result', 'A hook changed the version restore')
@@ -148,8 +149,9 @@ export function createDraftService(kernel: DraftKernel, reader?: Pick<TenantCont
         throw new WfError('validation.form_restore_route', 'The version restore route is required for this operation')
       }
       const identity = draftReceiptIdentity(request, idempotencyKey)
-      return withScope(async (tx, scope) => {
+      return withScope(async (tx, scope, authority) => {
         const draft = await loadDraft(tx, scope, formId, true)
+        if (tx !== authority) await requireFormWorkspace(authority, scope, 'forms:edit', draft.workspaceId)
         const previous = await replayDraftReceipt(tx, scope, formId, identity)
         if (previous) return previous
         async function reject(rejection: DraftReceipt['rejected'][number]): Promise<DraftReceipt> {
@@ -163,7 +165,7 @@ export function createDraftService(kernel: DraftKernel, reader?: Pick<TenantCont
         if (exactRevision && baseRev !== draft.rev) {
           return reject({ opId: input.ops[0]!.opId, code: 'revision_changed' })
         }
-        const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
+        const enabled = await kernel.enabledTenantPlugins(scope.tenantId, authority)
         const registry = draftNodeRegistry(kernel.registries, enabled)
         const base = restoreBase(draft.schema, history, registry)
         const projected = transformTx(base, input, publicHistory(history), registry)

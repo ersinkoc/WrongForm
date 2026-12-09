@@ -19,9 +19,9 @@ const noStore = { 'Cache-Control': 'no-store' }
 
 export function createBlockRoutes(kernel: TenantManagementKernel): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
-  const manage: typeof withScope = run => withScope((tx, scope) => {
+  const manage: typeof withScope = run => withScope((tx, scope, authority) => {
     if (!can(scope.permissions, 'blocks:manage')) throw new WfError('auth.forbidden', 'Permission to manage tenant blocks is required')
-    return run(tx, scope)
+    return run(tx, scope, authority)
   })
   return [{
     path: collectionPath, method: 'get', operationId: 'listBlocks', summary: 'List active reusable blocks',

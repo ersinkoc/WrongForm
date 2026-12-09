@@ -1,5 +1,5 @@
 import { formRestoreResultSchema, restoreFormSchema } from '@wrongform/builder-core'
-import type { TenantContentReader, WrongformKernel } from '@wrongform/kernel'
+import type { TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { formPublicationSchema, publishFormSchema } from '../../api/schemas/form-publication.js'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -12,9 +12,9 @@ import { publishForm } from './publish.js'
 import { createFormVersionRoutes } from './version-routes.js'
 
 export function createFormPublicationRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events' | 'hooks' | 'registries' | 'enabledTenantPlugins'>,
-  maximumNewRuleDays?: number, reader?: Pick<TenantContentReader, 'read'>): readonly HttpRoute[] {
+  maximumNewRuleDays?: number, router?: Pick<TenantContentRouter, 'read'> & Partial<Pick<TenantContentRouter, 'write'>>): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
-  const drafts = createDraftService(kernel)
+  const drafts = createDraftService(kernel, router)
   return [jsonBodyRoute({
     path: '/api/v1/forms/{id}/publish', method: 'post', operationId: 'publishForm', summary: 'Publish an immutable version of the saved draft',
     authentication: 'required', maxBodyBytes: 16_384, body: publishFormSchema, parameters: [
@@ -41,5 +41,5 @@ export function createFormPublicationRoutes(kernel: Pick<WrongformKernel, 'reque
     const id = formIdSchema.parse(params.id)
     const result = await drafts.restoreVersion(id, input, request.headers.get('idempotency-key'))
     return jsonResponse(result, 200, { 'Cache-Control': 'no-store' })
-  }), ...createFormVersionRoutes(kernel, reader)]
+  }), ...createFormVersionRoutes(kernel, router)]
 }

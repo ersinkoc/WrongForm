@@ -1,5 +1,5 @@
 import { can, readTenantPermissions, WfError } from '@wrongform/kernel'
-import type { DatabasePools, OutboxTransaction, Permission, SqlExecutor, TenantContentReader } from '@wrongform/kernel'
+import type { DatabasePools, OutboxTransaction, Permission, SqlExecutor, TenantContentReader, TenantContentRouter } from '@wrongform/kernel'
 import { currentTenantPermissions, requireActiveTenant } from '../tenancy/tenant-management.js'
 import type { ManagementScope, TenantManagementKernel } from '../tenancy/tenant-management.js'
 
@@ -13,10 +13,10 @@ export async function readFormData<Value>(database: Pick<DatabasePools, 'withTen
   return replica ? replica.value : run(primary)
 }
 
-export function withFormScope(kernel: TenantManagementKernel) {
+export function withFormScope(kernel: TenantManagementKernel, router?: Partial<Pick<TenantContentRouter, 'write'>>) {
   const outbox = kernel.events.outbox
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Forms require a transactional outbox')
-  return <Result>(run: (tx: OutboxTransaction, scope: FormScope) => Promise<Result>) => {
+  return <Result>(run: (tx: OutboxTransaction, scope: FormScope, authority: SqlExecutor) => Promise<Result>) => {
     const { tenantId, actor, requestId, now, locale, permissions } = kernel.requests.require()
     if (!tenantId || !actor || (actor.kind !== 'user' && actor.kind !== 'apiKey')) {
       throw new WfError('auth.forbidden', 'An active tenant identity is required')
@@ -28,7 +28,10 @@ export function withFormScope(kernel: TenantManagementKernel) {
         ? await readTenantPermissions(tx, actor.id, tenantId)
         : { tenant: await currentTenantPermissions(tx, origin), workspaces: new Map() }
       if (!current) throw new WfError('auth.forbidden', 'An active tenant membership is required')
-      return run(tx, { ...origin, permissions: current })
+      const scope = { ...origin, permissions: current }
+      return router?.write
+        ? router.write(tenantId, tx, content => run(content === tx ? tx : outbox.bind(content, origin), scope, tx))
+        : run(tx, scope, tx)
     })
   }
 }

@@ -1994,6 +1994,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Deneme ve doğrulanmış alan yalnız hedefe yazılır. Katılımcı yeniden açtığında doğrulanmış alanı görür. Hassas alanın anahtarı birincilde önceden tamamlanır. Teslim hatası eşleşen denemeyi kapatır. Ortak atamadaki doğrulama ve limit sözleşmesi devam eder.
 - İki veritabanlı HTTP provasında teslim hatası hedefteki denemeyi kapattı. Yanlış kod yalnız hedef sayacını artırdı ve anahtar eksikliği denemeyi tüketmedi. Birincil anahtar hazır olduğunda alan hedefte şifrelendi ve yeniden açılan oturum doğrulamayı gösterdi. Dört ortak PostgreSQL sınaması ve `pnpm verify --maxWorkers=2` ile 2.896 test geçti.
 
+### P7-T13aj — Form düzenleme işlemlerini atanmış taslakta tamamla
+- [x] Durum
+- Bağımlılık: P7-T13x, P7-T13y, P7-T13ac
+- Referans: §2.7, `07 §4.4`, ADR 1007
+- Dosyalar: form kapsamı, taslak düzenleme ve sürüm geri yükleme uçları, PostgreSQL HTTP sınaması
+- Kabul kriterleri: Kaydetme ve geri yükleme atanmış taslağı değiştirir. Üyelik, çalışma alanı ve etkin eklentiler birincilden denetlenir. Operasyon, tekrar makbuzu ve geri yükleme olayı aynı hedef işlemindedir. Hedef kapalıysa 503 döner. Ortak düzenleyici sözleşmesi devam eder.
+- İki veritabanlı HTTP provasında düzenleme ve geri yükleme yeni hedef revizyonları oluşturdu. Tekrar aynı makbuzu döndürdü. Başka kuruluş, arşivlenmiş çalışma alanı, eski revizyon ve kesik hedef reddedildi. Birincil kaynak taslağı korundu. Beş ortak PostgreSQL sınaması ve `pnpm verify --maxWorkers=2` ile 2.896 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

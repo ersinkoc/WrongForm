@@ -809,6 +809,37 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(await (await get(path + '/versions/' + secondVersion)).json()).toMatchObject({ id: secondVersion, schema: updatedDraft })
     expect(await (await get(path + '/versions/' + firstVersion + '/diff/' + secondVersion)).json())
       .toMatchObject({ before: 1, after: 2, changes: { settings: [['print', 'showQr']] } })
+    const editDraft = (suffix: '/ops' | '/restore', body: object, key: string, session = cookie, server = app) => {
+      const csrf = session.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+      return server.fetch(new Request('https://wrongform.example.test' + path + suffix, {
+        method: 'POST', headers: { cookie: session, 'x-wf-csrf': csrf, 'Idempotency-Key': key, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }))
+    }
+    const editOperation = newId('op')
+    const draftEdit = { baseRev: 1, tx: { txId: newId('tx'), source: 'user',
+      ops: [{ opId: editOperation, op: { ...operation, value: false } }] } }
+    const editSaved = await editDraft('/ops', draftEdit, 'dedicated-editor-command')
+    const editReceipt: unknown = await editSaved.json()
+    expect({ status: editSaved.status, receipt: editReceipt }).toMatchObject({ status: 200, receipt: { rev: 2, applied: [{ opId: editOperation }] } })
+    expect(await (await editDraft('/ops', draftEdit, 'dedicated-editor-command')).json()).toEqual(editReceipt)
+    expect((await editDraft('/ops', draftEdit, 'other-editor-command', sharedCookie)).status).toBe(404)
+    expect((await editDraft('/ops', draftEdit, 'other-editor-command', cookie, application(missingTarget))).status).toBe(503)
+    expect(await (await get(path + '/draft')).json()).toMatchObject({ rev: 2, schema: { print: { showQr: false } } })
+    const restoreBody = { versionId: secondVersion, expectedDraftRev: 2 }
+    const restore = await editDraft('/restore', restoreBody, 'dedicated-editor-restore')
+    const restoreReceipt: unknown = await restore.json()
+    expect({ status: restore.status, receipt: restoreReceipt }).toEqual({ status: 200, receipt: { rev: 3, restored: true } })
+    expect(await (await editDraft('/restore', restoreBody, 'dedicated-editor-restore')).json()).toEqual(restoreReceipt)
+    expect((await editDraft('/restore', restoreBody, 'stale-editor-restore')).status).toBe(409)
+    expect(await (await get(path + '/draft')).json()).toMatchObject({ rev: 3, schema: { print: { showQr: true } } })
+    expect(await source.query('SELECT draft_rev::int AS rev FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenant, form])).toEqual([{ rev: 0 }])
+    expect(await source.query('SELECT rev FROM core.form_ops WHERE tenant_id = $1 AND form_id = $2', [tenant, form])).toEqual([])
+    expect(await target.query('SELECT rev::int AS rev FROM core.form_ops WHERE tenant_id = $1 AND form_id = $2 ORDER BY rev', [tenant, form]))
+      .toEqual([{ rev: 1 }, { rev: 2 }, { rev: 3 }])
+    expect(await target.query(`SELECT type FROM core.outbox WHERE tenant_id = $1 AND type = 'form.version_restored'
+      AND payload #>> '{subject,id}' = $2`, [tenant, form])).toEqual([{ type: 'form.version_restored' }])
+
     expect((await get(path, sharedCookie)).status).toBe(404)
     expect((await get(path + '/versions', sharedCookie)).status).toBe(404)
     expect((await get(path, cookie, application(missingTarget))).status).toBe(503)
@@ -838,6 +869,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     const archivedWorkspace = await changeTitle(path, 'Inactive workspace update', updatedTag)
     expect(archivedWorkspace.status).toBe(404)
     expect(await archivedWorkspace.json()).toMatchObject({ code: 'workspace.not_found' })
+    expect((await editDraft('/ops', draftEdit, 'dedicated-editor-command')).status).toBe(404)
     await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
     await source.query("UPDATE core.roles SET permissions = '{}' WHERE tenant_id = $1 AND id = $2", [tenant, role])
     expect((await get(path)).status).toBe(403)
