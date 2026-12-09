@@ -11,7 +11,7 @@ async function verifyPackagedAsset(origin: URL, document: string, directory: str
   expect((await asset.arrayBuffer()).byteLength).toBeGreaterThan(0)
 }
 
-export async function verifyPackagedHttpPolicy(origin: URL, publicForm: URL) {
+export async function verifyPackagedHttpPolicy(origin: URL, publicForm: URL, sessionCookie: string) {
   const cases = [
     { url: new URL('/admin/login', origin), status: 200, assetDirectory: '/admin/assets' },
     { url: publicForm, status: 200, assetDirectory: '/_runtime/assets' },
@@ -54,5 +54,23 @@ export async function verifyPackagedHttpPolicy(origin: URL, publicForm: URL) {
       expect(response.status, directory).toBe(404)
       await response.body?.cancel()
     }
+  }
+
+  const profile = new URL('/api/v1/me', origin)
+  const foreignOrigin = 'https://other.example.test'
+  const crossOriginCases: readonly (RequestInit & { url: URL; status: number })[] = [
+    { url: profile, status: 200, headers: { Cookie: sessionCookie, Origin: foreignOrigin } },
+    { url: publicForm, status: 200, headers: { Origin: 'null' } },
+    { url: new URL('/embed.js', origin), status: 200, headers: { Origin: foreignOrigin } },
+    { url: new URL('/api/public/v1/uploads', origin), status: 204, method: 'OPTIONS', headers: {
+      Origin: foreignOrigin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'tus-resumable',
+    } },
+  ]
+  for (const { url, status, ...options } of crossOriginCases) {
+    const response = await fetch(url, { ...options, redirect: 'manual' })
+    expect(response.status, url.pathname).toBe(status)
+    expect([...response.headers.keys()].filter(name => name.startsWith('access-control-')), url.pathname).toEqual([])
+    if (options.method === 'OPTIONS') expect(response.headers.get('tus-version')).toBe('1.0.0')
+    await response.body?.cancel()
   }
 }

@@ -51,6 +51,10 @@ export function createResponsePolicy(publicUrl: string | undefined) {
   const hsts = publicUrl !== undefined && new URL(publicUrl).protocol === 'https:'
   return (response: Response, requestId: string, nonce: string, rateLimit?: RateLimitDecision, framePolicy?: PublishedFramePolicy, publishedWasm?: true) => {
     const headers = new Headers(response.headers)
+    // Browser origins are an application policy, including for plugin responses.
+    for (const name of [...headers.keys()]) {
+      if (name.startsWith('access-control-')) headers.delete(name)
+    }
     headers.set('X-Request-ID', requestId)
     headers.set('X-Content-Type-Options', 'nosniff')
     headers.set('Referrer-Policy', 'no-referrer')

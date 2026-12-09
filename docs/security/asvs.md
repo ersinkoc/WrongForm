@@ -8,6 +8,7 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-3.3.2 | [Packaged sign-in cookie checks](../../deploy/smoke-browser.mjs) | Both sign-in cookies use SameSite=Lax. |
 | v5.0.0-3.3.4 | [Packaged sign-in cookie checks](../../deploy/smoke-browser.mjs) | The session cookie uses HttpOnly. The CSRF cookie is available to the first-party client. |
 | v5.0.0-3.4.1 | [Server response policy](../../apps/server/src/http/security.test.ts), [Caddy HTTPS smoke](../../deploy/caddy/smoke-hsts.sh) | The server emits one-year HSTS for an HTTPS installation. The bundled Caddy deployment can add subdomain inheritance on the primary hostname. The check covers a successful response, an application error and the HTTP redirect. Verify the policy separately at each production HTTPS hostname. [Configuration](../../apps/docs/content/deploy/custom-domains.md) |
+| v5.0.0-3.4.2 | [Server response policy](../../apps/server/src/http/security.test.ts), [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts) | The application removes CORS response headers set by handlers, including plugins. Tests cover a successful authenticated profile request, a published form, the embed loader and a respondent upload preflight. Form iframe permissions remain scoped by the published CSP. |
 | v5.0.0-3.4.3 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts) | Sign-in, a published form with the default policy, and an anonymous account API response use distinct CSP nonces. The served HTML matches the policy nonce. |
 | v5.0.0-3.4.4 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts) | Each response uses `X-Content-Type-Options: nosniff`. |
 | v5.0.0-3.4.5 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts) | Each response uses `Referrer-Policy: no-referrer`. |
@@ -135,13 +136,13 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**93 mapped, 12 tracked open, 148 awaiting assessment**
+**94 mapped, 12 tracked open, 147 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Awaiting assessment |
 | --- | --- | --- | --- |
 | V1 | — | — | 1.1.1, 1.1.2, 1.2.1, 1.2.2, 1.2.3, 1.2.4, 1.2.5, 1.2.6, 1.2.7, 1.2.8, 1.2.9, 1.3.1, 1.3.2, 1.3.3, 1.3.4, 1.3.5, 1.3.6, 1.3.7, 1.3.8, 1.3.9, 1.3.10, 1.3.11, 1.4.1, 1.4.2, 1.4.3, 1.5.1, 1.5.2 |
 | V2 | — | — | 2.1.1, 2.1.2, 2.1.3, 2.2.1, 2.2.2, 2.2.3, 2.3.1, 2.3.2, 2.3.3, 2.3.4, 2.4.1 |
-| V3 | 3.3.1, 3.3.2, 3.3.4, 3.4.1, 3.4.3, 3.4.4, 3.4.5, 3.4.6, 3.5.1 | — | 3.2.1, 3.2.2, 3.3.3, 3.4.2, 3.5.2, 3.5.3, 3.5.4, 3.5.5, 3.7.1, 3.7.2 |
+| V3 | 3.3.1, 3.3.2, 3.3.4, 3.4.1, 3.4.2, 3.4.3, 3.4.4, 3.4.5, 3.4.6, 3.5.1 | — | 3.2.1, 3.2.2, 3.3.3, 3.5.2, 3.5.3, 3.5.4, 3.5.5, 3.7.1, 3.7.2 |
 | V4 | 4.1.2 | — | 4.1.1, 4.1.3, 4.2.1, 4.3.1, 4.3.2, 4.4.1, 4.4.2, 4.4.3, 4.4.4 |
 | V5 | 5.1.1, 5.2.1, 5.2.3, 5.3.1, 5.3.2, 5.4.1, 5.4.2 | 5.2.2, 5.4.3 | — |
 | V6 | 6.2.1, 6.2.2, 6.2.3, 6.2.5, 6.2.6, 6.2.7, 6.2.8, 6.2.9, 6.2.10, 6.3.2, 6.5.1, 6.5.2, 6.5.3, 6.5.4, 6.5.5, 6.8.1, 6.8.2, 6.8.3, 6.8.4 | 6.2.4, 6.2.12 | 6.1.1, 6.1.2, 6.1.3, 6.2.11, 6.3.1, 6.3.3, 6.3.4, 6.4.1, 6.4.2, 6.4.3, 6.4.4, 6.6.1, 6.6.2, 6.6.3 |

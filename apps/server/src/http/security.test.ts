@@ -22,6 +22,28 @@ function request(path: string, init?: RequestInit) {
   return new Request(testUrl + path, init)
 }
 
+test('keeps CORS permission headers under the application response policy', async () => {
+  const headers = {
+    'Access-Control-Allow-Origin': 'https://other.example.test',
+    'Access-Control-Allow-Credentials': 'true',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Methods': 'GET',
+    'Access-Control-Allow-Private-Network': 'true',
+    'Access-Control-Expose-Headers': 'ETag',
+    'Access-Control-Max-Age': '60',
+  }
+  const app = appWith([{
+    method: 'get', path: '/profile', operationId: 'readProfile', summary: 'Read profile fixture',
+    responses: { 200: { description: 'Profile fixture' } },
+    handler: () => Response.json({ name: 'Example' }, { headers: { ...headers, ETag: '"profile"' } }),
+  }])
+  const response = await app.fetch(request('/profile', { headers: { Origin: 'https://other.example.test' } }))
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual({ name: 'Example' })
+  expect(response.headers.get('etag')).toBe('"profile"')
+  for (const header of Object.keys(headers)) expect(response.headers.has(header), header).toBe(false)
+})
+
 function echoAddress(requests: RequestContextStore): HttpRoute {
   return {
     method: 'get', path: '/address', operationId: 'getAddress', summary: 'Resolve address',

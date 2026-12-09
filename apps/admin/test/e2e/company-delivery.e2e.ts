@@ -138,6 +138,7 @@ await withCompanyInstallation(async fixture => {
   if (bothPlacements) await confirmEditor(fixture)
   const form = await fixture.client.createImportedForm({ title: companyApplicationTitle, workspaceId: fixture.workspaceId, schema: companyApplication },
     randomUUID())
+  const sessionCookie = fixture.browserCookies.map(({ name, value }) => `${name}=${value}`).join('; ')
   const publishPath = `/forms/${form.id}/publish`
   const publishBody = { expectedDraftRev: form.draftRev }
   const publishKey = randomUUID()
@@ -145,7 +146,7 @@ await withCompanyInstallation(async fixture => {
     const response = await fetch(new URL('/api/v1' + publishPath, fixture.origin), {
       method: 'POST',
       headers: {
-        Cookie: fixture.browserCookies.map(({ name, value }) => `${name}=${value}`).join('; '),
+        Cookie: sessionCookie,
         Origin: fixture.origin.origin,
         'Content-Type': 'application/json',
         'Idempotency-Key': publishKey,
@@ -161,7 +162,7 @@ await withCompanyInstallation(async fixture => {
   const { webhook, secret } = created.value
   await fixture.client.updateWebhook(webhook.id, { status: 'active' }, created.etag)
   const publicForm = new URL(`/f/${fixture.tenant}/${form.slug}?lang=tr`, fixture.origin)
-  if (bothPlacements) await verifyPackagedHttpPolicy(fixture.origin, publicForm)
+  if (bothPlacements) await verifyPackagedHttpPolicy(fixture.origin, publicForm, sessionCookie)
   for (let run = 1; run <= runs; run++) {
     const applicants = await fillCompanyApplication(publicForm, fixture.mailpit)
     const responses = [applicants.desktop, applicants.mobile]
