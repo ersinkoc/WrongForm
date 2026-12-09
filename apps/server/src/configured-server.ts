@@ -265,7 +265,7 @@ const assignedConsumerIds: readonly string[] = [
   'core.send-submission-receipt', 'core.send-submission-receipt-pdf', 'core.send-submission-correction', 'core.send-workflow-approval', 'core.send-workflow-respondent-status', 'core.scan-file',
   'core.plan-webhook-deliveries', 'core.plan-webhook-owner-notices', 'core.send-webhook-owner-notice', 'core.request-document',
   'core.request-document-batch', 'core.request-export', 'core.request-privacy-export', 'core.request-privacy-erasure', 'core.deliver-workflow-webhook', 'core.notify-export-ready',
-  'core.queue-submission-text-analysis',
+  'core.queue-submission-text-analysis', 'core.queue-workflow-classification',
 ]
 
 function readiness(database: DatabasePools, kernel: WrongformKernel, config: WrongformConfig, migrations: MigrationResult) {
@@ -544,6 +544,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
                 database: target, kernel, storage, assignment: placement,
                 report: () => hookLogger.error({}, 'Assigned response retention transaction failed'),
               })))
+              workers.push(await startWorkflowClassificationWorker(targetQueue,
+                createWorkflowClassificationJob(target, kernel, tenantAi, placement),
+                () => hookLogger.error({}, 'Assigned workflow classification worker operation failed')))
               const processor = new EventProcessor(targetOutbox, consumers, undefined, database, targetQueue)
               workers.push(await startEventWorker({ consumers, queue: targetQueue, subscribe: targetSubscribe,
                 dispatcher: new OutboxDispatcher(target, consumers, targetQueue, local, placement),

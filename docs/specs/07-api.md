@@ -1092,6 +1092,8 @@ Akış bildirimi adımı, uygulama içi kanaldaki etkin yanıt okuyucularına `w
 
 Akış sınıflandırma adımı, yanıtın yayımlanmış AI ayarlarını ve güncel içerik revizyonunu kullanır. İş akışına yalnız izinli etiket anahtarı aktarılır. Bkz. [ADR 0790](../adr/0790-workflow-response-classification.md).
 
+Atanmış akışta sınıflandırma, özgün yayın ve güncel yanıtı içerik hedefinde değerlendirir. Yayınlayan aktör ve AI sağlayıcı kapsamı birincilden çözülür. Sonuç yalnız güncel hedefin açık akış girdisine yazılır. Bkz. [ADR 1090](../adr/1090-classify-assigned-workflow-responses.md).
+
 Yayımlanmış akışın takip ayarındaki isteğe bağlı durum e-postası, asıl doğrulanmış yanıt sahibine mevcut takip bağlantısını yollar. Yalnız geçerli ve güncel durum işlenir. Bkz. [ADR 0793](../adr/0793-workflow-respondent-status-email.md).
 
 ### 4.10 Analitik (Faz 8)

@@ -2644,6 +2644,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Düzenleme, kural, inceleme, çeviri, belge önerisi ve geçici sohbet güncel atanmış taslağı kullanır. Yetki, etkin sağlayıcı ve sözlük birincilden çözülür. Değişen atama veya taslak önceki öneriyi kapatır.
 - İki PostgreSQL sınaması ve genel doğrulamada 2.900 test geçti.
 
+### P7-T13dm — Atanmış iş akışı yanıtını sınıflandır
+- [x] Durum
+- Bağımlılık: P7-T13bx, P7-T13db, P6-T03q
+- Referans: §2.7, `07 §4.9`, ADR 0790 ve ADR 1090
+- Dosyalar: iş akışı sınıflandırma işçisi, yapılandırılmış sunucu ve PostgreSQL sınamaları
+- Kabul kriterleri: Atanmış olay yalnız kendi kuyruğuna gider. Yayın, yanıt ve güncel sınıf hedefte okunur. Yayınlayan aktör, çalışma alanı ve etkin sağlayıcı birincilden çözülür. Değişen atama ya da kapanan akış önceki sonucu kullanmaz.
+- İki PostgreSQL sınaması ve genel doğrulamada 2.901 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

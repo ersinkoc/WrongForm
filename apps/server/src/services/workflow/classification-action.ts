@@ -6,6 +6,8 @@ import { analyzeSubmissionText } from '../ai/submission/text.js'
 import type { createTenantAi } from '../ai/tenant-ai.js'
 import { submissionRevisionSchema, submissionTag } from '../submissions/metadata.js'
 import { requireTenantJobPermissions } from '../tenancy/job-identity.js'
+import { withTenantJobPlacement } from '../tenancy/job-placement.js'
+import type { TenantJobAssignment } from '../tenancy/job-placement.js'
 import { workflowStepDeferred } from './deferred.js'
 import { acceptWorkflowInput } from './dispatch.js'
 import { readWorkflowResponse } from './environment.js'
@@ -69,23 +71,25 @@ async function binding(tx: SqlExecutor, request: Job) {
   return row && v.strictObject({ submissionId: id, publisher }).safeParse(row).data
 }
 
-export function createWorkflowClassificationJob(database: Pick<DatabasePools, 'withTenant' | 'withPlatform'>, kernel: Kernel, gateway: Gateway) {
+export function createWorkflowClassificationJob(database: Pick<DatabasePools, 'withTenant' | 'withPlatform'>, kernel: Kernel, gateway: Gateway,
+  assignment?: TenantJobAssignment) {
   const outbox = kernel.events.outbox
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Workflow classification requires a transactional outbox')
+  const primary = assignment?.primary ?? database
   return async (input: unknown, signal: AbortSignal) => {
     const request = job.parse(input)
     const { tenantId, runId, tokenId, requestId } = request
     const scope = { tenantId, runId }
     const now = new Date()
-    async function prepare(tx: SqlExecutor) {
+    async function prepare(tx: SqlExecutor, authority: SqlExecutor) {
       const current = await binding(tx, request)
       if (!current) return
       const { submissionId } = current
-      const source = await readWorkflowResponse(tx, tenantId, submissionId)
+      const source = await readWorkflowResponse(tx, tenantId, submissionId, false, authority)
       if (!source?.schema.settings.ai?.classify) return
       const actor = { kind: current.publisher.startsWith('usr_') ? 'user' : 'apiKey', id: current.publisher } as const
       const origin = { tenantId, actor, requestId, now, locale: source.schema.settings.defaultLocale }
-      const permissions = await requireTenantJobPermissions(database, tx, origin, jobPermissions)
+      const permissions = await requireTenantJobPermissions(primary, authority, origin, jobPermissions)
       if (!can(permissions, 'workflows:manage', { workspaceId: source.workspaceId })) return
       const [row] = await tx.query(`
         SELECT revision::text, content_revision::text AS "contentRevision"
@@ -95,10 +99,10 @@ export function createWorkflowClassificationJob(database: Pick<DatabasePools, 'w
       const context = { ...origin, permissions }
       const prepared = await readSubmissionAnalysisInput(tx, context, kernel, {
         kind: 'classification', submissionId, etag: submissionTag({ id: submissionId, revision: currentRevision }),
-      })
+      }, authority)
       return { context, prepared, cached: source.classification, labels: source.schema.settings.ai.classify.labels }
     }
-    const load = () => database.withTenant(tenantId, prepare)
+    const load = () => withTenantJobPlacement(database, assignment, tenantId, prepare)
     let label: string | undefined
     try {
       signal.throwIfAborted()
@@ -122,19 +126,20 @@ export function createWorkflowClassificationJob(database: Pick<DatabasePools, 'w
       if (!(error instanceof WfError)) throw error
     }
     signal.throwIfAborted()
-    await outbox.transaction({ tenantId, actor: { kind: 'system' }, now, requestId }, async tx => {
-      const current = await currentWorkflowRun(tx, scope)
+    await withTenantJobPlacement(database, assignment, tenantId, async (tx, authority) => {
+      const transaction = outbox.bind(tx, { tenantId, actor: { kind: 'system' }, now, requestId })
+      const current = await currentWorkflowRun(transaction, scope)
       const token = current?.state.tokens.find(entry => entry.id === tokenId && entry.status === 'active')
       if (!token || current?.definition.steps[token.stepId]?.type !== 'workflow-core-steps/ai-classify'
-        || await resultAlreadyQueued(tx, scope, 'cancel') || await resultAlreadyQueued(tx, scope, 'enter:' + tokenId)) return
-      const source = label && current ? await readWorkflowResponse(tx, tenantId, current.submissionId, true) : undefined
-      const latest = source ? await prepare(tx).catch((error: unknown) => {
+        || await resultAlreadyQueued(transaction, scope, 'cancel') || await resultAlreadyQueued(transaction, scope, 'enter:' + tokenId)) return
+      const source = label && current ? await readWorkflowResponse(tx, tenantId, current.submissionId, true, authority) : undefined
+      const latest = source ? await prepare(tx, authority).catch((error: unknown) => {
         if (error instanceof WfError) return undefined
         throw error
       }) : undefined
       const outcome = label && latest?.labels.some(item => item.key === label) ? label : 'failed'
       signal.throwIfAborted()
-      await acceptWorkflowInput(tx, scope, 'enter:' + tokenId, { occurredAt: now.toISOString(),
+      await acceptWorkflowInput(transaction, scope, 'enter:' + tokenId, { occurredAt: now.toISOString(),
         input: { kind: 'stepResult', tokenId, result: { complete: { outcome } } } })
     })
   }
