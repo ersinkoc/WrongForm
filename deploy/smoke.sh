@@ -67,6 +67,7 @@ compose exec -T app node --input-type=module -e '
     throw new Error("Development package present: " + developmentPackage)
   }
 '
+compose exec -T app node --input-type=module < "$directory/check-runtime-package.mjs"
 installation=/var/lib/wrongform/installation-url
 compose exec -T app wrongform plugins list --database-url-file "$installation" | node -e '
   const rows = JSON.parse(require("node:fs").readFileSync(0))

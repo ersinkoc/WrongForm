@@ -2953,6 +2953,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Beş varsayılan rol, iki kuruluşta form ayrıntısı, form kurulum seçenekleri, kuruluş bilgisi, üye ve rol listelerinde kendi yetkisiyle beklenen HTTP durumunu alır. Kendi formu görünür ve diğer kuruluşun formu 404 döner.
 - PostgreSQL ve HTTP provalarında iki kuruluş, beş rol ve 60 beklenen HTTP yanıtı doğrulandı.
 
+### P7-T16k — Çalışma imajlarında kaynak kontrolü kalıntılarını denetle
+- [x] Durum
+- Bağımlılık: P7-T14a, P7-T16g
+- Referans: §2.9 ve ADR 1116
+- Dosyalar: uygulama ve PDF imajı provaları, ASVS kanıtı
+- Kabul kriterleri: Uygulama ve PDF çalışma dizinlerinde Git, Mercurial ve Subversion metadata'sı bulunmaz. Paket denetimi bu öğelerden birini içeren örneği reddeder.
+- Uygulama ve PDF imajları denetimden geçti. Git, Mercurial ve Subversion örneklerinin üçü de reddedildi.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

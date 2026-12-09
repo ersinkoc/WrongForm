@@ -44,6 +44,8 @@ docker inspect --format '{{json .HostConfig}}' "$container" | node -e '
 '
 test "$(docker network inspect --format '{{.Internal}}' "${project}_renderer")" = true
 
+compose exec -T renderer node --input-type=module < "$directory/check-runtime-package.mjs"
+
 compose exec -T renderer node --input-type=module <<'JS'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
