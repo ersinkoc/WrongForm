@@ -34,6 +34,7 @@ export function postgresEnvironment(connection: string): NodeJS.ProcessEnv {
     ['PGCONNECT_TIMEOUT', url.searchParams.get('connect_timeout')],
   ] as const
   for (const [key, value] of params) if (value) env[key] = value
+  if (env.PGSSLMODE === 'verify-full') env.PGGSSENCMODE = 'disable'
   env.PGAPPNAME = 'wrongform-backup'
   return env
 }

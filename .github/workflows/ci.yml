@@ -200,6 +200,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
       - run: deploy/smoke-database-targets.sh
+      - run: deploy/smoke-database-tls.sh
 
   pdf-visual:
     name: Automatic PDF visual references

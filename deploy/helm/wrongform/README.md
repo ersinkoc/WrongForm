@@ -24,6 +24,10 @@ helm upgrade --install wrongform deploy/helm/wrongform \
 
 Route browser traffic through your ingress or reverse proxy to `wrongform-api` on port 3000. The worker runs as an internal deployment. [Self-hosting guide](../../../docs/operations/self-hosting.md)
 
+### Require verified PostgreSQL TLS
+
+Set `installation.requireDatabaseTls=true` to enforce authenticated TLS in the API and worker. Add the PEM trust bundle under the `postgres-ca.crt` key of the installation Secret. The chart mounts it at `/var/lib/wrongform/postgres-ca.crt`. Give the installation, application, platform and any read or assigned database URLs the options `sslmode=verify-full&sslrootcert=/var/lib/wrongform/postgres-ca.crt`. Each database hostname must match its server certificate. [PostgreSQL certificate verification](https://www.postgresql.org/docs/current/libpq-ssl.html)
+
 ## Storage and PDF rendering
 
 For local file storage, set `storage.existingClaim` to a persistent volume claim that accepts simultaneous access from API and worker pods. Set the local storage root to `/var/lib/wrongform-files`. For private object storage, configure the storage adapter in `config.json`.

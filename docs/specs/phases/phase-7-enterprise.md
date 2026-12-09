@@ -3290,6 +3290,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: İsteğe bağlı Compose katmanı uygulama ve sertifika izin dinleyicilerine sadece sertifika adı ve kurulum CA'sı doğruysa bağlanır. Caddy istekleri dış Host değeriyle iletir. Yanlış CA ve şifresiz bağlantı reddedilir. Eksik veya geçersiz anahtar yapılandırması başlangıcı durdurur.
 - Doğrulama: Temel ve şifreli Compose HTTPS provaları, 28 odaklı test, dokümantasyon derlemesi ve genel doğrulamanın kapsam koşusundaki 2.956 test geçti.
 
+### P7-T16az — PostgreSQL bağlantılarında doğrulanmış TLS'i zorunlu kıl
+- [x] Durum
+- Bağımlılık: P7-T13, P7-T14, P7-T16ay
+- Referans: §2.8, §2.9 ve ADR 1147
+- Dosyalar: PostgreSQL sürücüleri, Helm dağıtımı, yerel PostgreSQL TLS provası, CI, kurulum kılavuzu ve ASVS kanıtı
+- Kabul kriterleri: Etkin politikada havuz, işçi kuyruğu ve bildirim aboneliği doğrudan URL'de `verify-full` ve mutlak CA dosyası ister. Geçerli CA ve host ile migration, sorgu, kuyruk ve bildirim çalışır. Yanlış CA ve sertifika adı ile bağlantı reddedilir. Helm CA dosyasını hem API hem işçiye bağlar.
+- Doğrulama: Node 26.13.1 ile gerçek PostgreSQL ve pg_dump provası, dört atanmış veritabanı testi, Helm şablon denetimi ve genel doğrulamanın kapsam koşusundaki 2.959 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

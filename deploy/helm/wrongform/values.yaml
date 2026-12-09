@@ -4,6 +4,7 @@ imagePullSecrets: []
 
 installation:
   existingSecret: wrongform-installation
+  requireDatabaseTls: false
 
 storage:
   existingClaim: ""

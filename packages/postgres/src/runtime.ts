@@ -1,6 +1,7 @@
 import postgres from 'postgres'
 import type { ISql, TransactionSql } from 'postgres'
 import type { DatabaseDriver, SqlExecutor } from '@wrongform/kernel'
+import { databaseTransportUrl } from './database-transport.js'
 
 export * from './pg-boss.js'
 
@@ -23,7 +24,7 @@ function transactionExecutor(connection: TransactionSql): SqlExecutor {
 }
 
 export const postgresDriver: DatabaseDriver = ({ url, max, connectTimeoutSeconds }) => {
-  const pool = postgres(url, { max, ...(connectTimeoutSeconds === undefined ? {} : { connect_timeout: connectTimeoutSeconds }),
+  const pool = postgres(databaseTransportUrl(url), { max, ...(connectTimeoutSeconds === undefined ? {} : { connect_timeout: connectTimeoutSeconds }),
     connection: { application_name: 'WrongForm', search_path: 'pg_catalog, core' } })
   return {
     ...executor(pool),

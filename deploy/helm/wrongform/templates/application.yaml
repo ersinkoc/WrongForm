@@ -115,12 +115,18 @@ spec:
           readinessProbe:
             {{- include "wrongform.workerProbe" $ | nindent 12 }}
           {{- end }}
-          {{- if $render }}
+          {{- if or $render $.Values.installation.requireDatabaseTls }}
           env:
+            {{- if $.Values.installation.requireDatabaseTls }}
+            - name: WRONGFORM_DATABASE_TLS_REQUIRED
+              value: "true"
+            {{- end }}
+            {{- if $render }}
             - name: WRONGFORM_PDF_RENDERER_ORIGIN
               value: http://renderer:3000
             - name: WRONGFORM_PDF_RENDERER_TOKEN_FILE
               value: /run/wrongform-renderer/token
+            {{- end }}
           {{- end }}
           volumeMounts:
             - name: installation
@@ -150,6 +156,9 @@ spec:
             items:
               - { key: config.json, path: config.json }
               - { key: installation-url, path: installation-url }
+              {{- if $.Values.installation.requireDatabaseTls }}
+              - { key: postgres-ca.crt, path: postgres-ca.crt }
+              {{- end }}
               {{- if and $api $settings.browserSetup }}
               - { key: setup-key, path: setup-key }
               {{- end }}

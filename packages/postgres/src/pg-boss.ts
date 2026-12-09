@@ -5,6 +5,7 @@ import type {
   CronQueueJob, CronScheduleClock, InspectableJobQueue, JobPayload, PluginJobQueue, QueueJobHandler, QueueSendOptions,
   SqlExecutor, SubscribeOutbox, TransactionalJobQueue, WorkerJobQueue,
 } from '@wrongform/kernel'
+import { databaseTransportUrl } from './database-transport.js'
 
 const PLUGIN_CRON_KEY = 'wrongform-plugin'
 
@@ -12,7 +13,7 @@ export class PostgresJobQueue implements TransactionalJobQueue, WorkerJobQueue, 
   readonly #boss: PgBoss
 
   constructor(connectionString: string, reportFailure: () => void) {
-    this.#boss = new PgBoss({ connectionString, schema: 'pgboss', createSchema: false })
+    this.#boss = new PgBoss({ connectionString: databaseTransportUrl(connectionString), schema: 'pgboss', createSchema: false })
     this.#boss.on('error', reportFailure)
   }
 
@@ -113,8 +114,9 @@ export function postgresRealtimeSubscriber(url: string) {
 }
 
 function postgresSubscriber(url: string, channel: 'wf_outbox' | 'wf_form' | 'wf_presence' | 'wf_notifications') {
+  const connection = databaseTransportUrl(url)
   return async (receive: (payload: string) => void, reconnect: () => void) => {
-    const listener = postgres(url, { max: 1 })
+    const listener = postgres(connection, { max: 1 })
     try {
       const subscription = await listener.listen(channel, receive, reconnect)
       return async () => {
