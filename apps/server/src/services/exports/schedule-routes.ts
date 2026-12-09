@@ -5,13 +5,13 @@ import {
 } from '@wrongform/builder-core/query'
 import type { CreateExportSchedule, ExportSchedule } from '@wrongform/builder-core/query'
 import { newId, WfError } from '@wrongform/kernel'
-import type { CronScheduleClock, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { CronScheduleClock, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { canonicalJsonHash } from '../canonical-json.js'
 import { privateFileHeaders } from '../files/private-file-links.js'
-import { requireFormPermission, withFormScope } from '../forms/form-access.js'
+import { requireFormPermission, requireFormWorkspace, withFormReadScope, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 import { eligibleSubmissionMembers, memberSearchSchema } from '../submissions/assignees.js'
@@ -42,10 +42,11 @@ function readRecord(raw: unknown) {
 
 function tag({ id, revision }: ExportSchedule) { return recordTag(['export-schedule', id, revision]) }
 
-async function authorizedForm(tx: SqlExecutor, scope: FormScope, id: string) {
+async function authorizedForm(tx: SqlExecutor, scope: FormScope, id: string, authority: SqlExecutor, lock = false) {
   if (scope.actor.kind !== 'user') throw new WfError('auth.forbidden', 'Export schedules require a user session')
-  const form = await loadForm(tx, scope, id, permissions[0])
-  requireFormPermission(scope, permissions[1], form.workspaceId)
+  const form = await loadForm(tx, scope, id, permissions[0], false, authority)
+  if (tx === authority) requireFormPermission(scope, permissions[1], form.workspaceId)
+  else await requireFormWorkspace(authority, scope, permissions[1], form.workspaceId, lock)
   return form
 }
 
@@ -66,12 +67,14 @@ function validateDefinition({ format, query }: Pick<CreateExportSchedule, 'forma
   if (!parsed.success) throw new WfError('validation.export_schedule_query', 'The export options are invalid for this format', { issues: parsed.error.issues })
 }
 
-export function createExportScheduleRoutes({ kernel, clock, storageAvailable }: {
+export function createExportScheduleRoutes({ kernel, clock, storageAvailable, content }: {
   readonly kernel: ScheduleKernel
   readonly clock: CronScheduleClock
   readonly storageAvailable: boolean
+  readonly content?: Pick<TenantContentRouter, 'read' | 'write'>
 }): readonly HttpRoute[] {
-  const withScope = withFormScope(kernel)
+  const withReadScope = withFormReadScope(kernel, content)
+  const withWriteScope = withFormScope(kernel, content)
   function occurrence({ cron, timeZone }: Pick<CreateExportSchedule, 'cron' | 'timeZone'>, now: Date) {
     const nextAt = clock.nextCronOccurrence(cron, timeZone, now)
     if (!nextAt) throw new WfError('validation.export_schedule_cron', 'Choose a valid repeating time and time zone')
@@ -85,8 +88,8 @@ export function createExportScheduleRoutes({ kernel, clock, storageAvailable }: 
       const form = formIdSchema.parse(params.id)
       const key = `export-schedules/${form}`
       const { limit, after } = pagination(request, key, exportScheduleIdSchema)
-      const rows = await withScope(async (tx, scope) => {
-        await authorizedForm(tx, scope, form)
+      const rows = await withReadScope(async (tx, scope, authority) => {
+        await authorizedForm(tx, scope, form, authority)
         return tx.query(`SELECT ${columns} FROM core.export_schedules WHERE ${owned}
           AND ($4::text IS NULL OR id < $4) ORDER BY id DESC LIMIT $5`, [scope.tenantId, form, scope.actor.id, after, limit + 1])
       })
@@ -101,10 +104,10 @@ export function createExportScheduleRoutes({ kernel, clock, storageAvailable }: 
       const search = memberSearchSchema.parse(new URL(request.url).searchParams.get('q') ?? '')
       const key = `export-recipients/${id}/${canonicalJsonHash([search]).slice(0, 16)}`
       const { limit, after } = pagination(request, key, submissionAssigneeIdSchema)
-      const rows = await withScope(async (tx, scope) => {
+      const rows = await withReadScope(async (tx, scope, authority) => {
         await setSubmissionQueryTimeout(tx)
-        const form = await authorizedForm(tx, scope, id)
-        return eligibleSubmissionMembers(tx, scope.tenantId, form.workspaceId, { limit: limit + 1, permissions, search, after })
+        const form = await authorizedForm(tx, scope, id, authority)
+        return eligibleSubmissionMembers(authority, scope.tenantId, form.workspaceId, { limit: limit + 1, permissions, search, after })
       })
       return jsonResponse(submissionAssigneesPageSchema.parse(page(key, rows, limit)), 200, privateFileHeaders)
     },
@@ -115,8 +118,8 @@ export function createExportScheduleRoutes({ kernel, clock, storageAvailable }: 
     async handler({ params }) {
       const form = formIdSchema.parse(params.id)
       const id = exportScheduleIdSchema.parse(params.scheduleId)
-      const record = await withScope(async (tx, scope) => {
-        await authorizedForm(tx, scope, form)
+      const record = await withReadScope(async (tx, scope, authority) => {
+        await authorizedForm(tx, scope, form, authority)
         return readOwned(tx, scope, form, id)
       })
       return jsonResponse(record, 200, { ...privateFileHeaders, ETag: tag(record) })
@@ -128,17 +131,17 @@ export function createExportScheduleRoutes({ kernel, clock, storageAvailable }: 
   }, async ({ request, params }, input) => {
     const formId = formIdSchema.parse(params.id)
     const settings = { ...input, enabled: input.enabled ?? true }
-    const record = await withScope(async (tx, scope) => {
+    const record = await withWriteScope(async (tx, scope, authority) => {
       await setSubmissionQueryTimeout(tx)
-      const form = await authorizedForm(tx, scope, formId)
+      const form = await authorizedForm(tx, scope, formId, authority, true)
       const { tenantId, actor, locale, now } = scope
       return replayCreation(tx, { tenantId, actorId: actor.id, operation: 'export.schedule.create' }, request.headers.get('idempotency-key'),
         [formId, canonicalJsonHash(settings)], exportScheduleSchema, async () => {
           const { name, cron, timeZone, format, query, recipientIds, enabled } = settings
           const first = occurrence(settings, now)
           validateDefinition(settings)
-          await validateRecipients(tx, tenantId, form.workspaceId, recipientIds)
-          if (enabled) await planResponseExport(tx, kernel, tenantId, form, locale, format, query, storageAvailable)
+          await validateRecipients(authority, tenantId, form.workspaceId, recipientIds)
+          if (enabled) await planResponseExport(tx, kernel, tenantId, form, locale, format, query, storageAvailable, undefined, authority)
           const id = newId('esc')
           const [stored] = await tx.query(`
             INSERT INTO core.export_schedules (id,tenant_id,form_id,created_by,name,cron,time_zone,format,query,recipient_ids,enabled,next_at,created_at,updated_at)
@@ -156,9 +159,9 @@ export function createExportScheduleRoutes({ kernel, clock, storageAvailable }: 
   }, async ({ request, params }, input) => {
     const formId = formIdSchema.parse(params.id)
     const id = exportScheduleIdSchema.parse(params.scheduleId)
-    const record = await withScope(async (tx, scope) => {
+    const record = await withWriteScope(async (tx, scope, authority) => {
       await setSubmissionQueryTimeout(tx)
-      const form = await authorizedForm(tx, scope, formId)
+      const form = await authorizedForm(tx, scope, formId, authority, true)
       const current = await readOwned(tx, scope, formId, id, true)
       checkRevision(request, tag(current))
       const settings = {
@@ -171,10 +174,10 @@ export function createExportScheduleRoutes({ kernel, clock, storageAvailable }: 
       const resuming = enabled && !current.enabled
       const changedTime = cron !== current.cron || timeZone !== current.timeZone
       const planned = changedTime || resuming ? occurrence(settings, now) : current.nextAt
-      if (input.recipientIds || resuming) await validateRecipients(tx, tenantId, form.workspaceId, recipientIds)
+      if (input.recipientIds || resuming) await validateRecipients(authority, tenantId, form.workspaceId, recipientIds)
       if (input.query || input.format || resuming) {
         validateDefinition(settings)
-        if (enabled) await planResponseExport(tx, kernel, tenantId, form, locale, format, query, storageAvailable)
+        if (enabled) await planResponseExport(tx, kernel, tenantId, form, locale, format, query, storageAvailable, undefined, authority)
       }
       const [stored] = await tx.query(`
         UPDATE core.export_schedules SET name = $5, cron = $6, time_zone = $7, format = $8, query = $9::text::jsonb,

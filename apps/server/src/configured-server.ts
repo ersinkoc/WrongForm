@@ -520,6 +520,10 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
               }), stage => hookLogger.error({ stage }, 'Assigned export worker operation failed')))
               workers.push(await startExpiredExportCleanupWorker(target, targetQueue, storage, config.maintenance?.pruneExpiredExports === true,
                 () => hookLogger.error({}, 'Assigned expired export cleanup failed'), { assignment: placement, catalog: kernel.events.catalog }))
+              workers.push(await startExportScheduleWorker(targetQueue, createExportScheduleDispatcher({
+                database: target, kernel, clock: queue, storageAvailable: storage !== undefined, assignment: placement,
+                report: () => hookLogger.error({}, 'Assigned export schedule transaction failed'),
+              }), target))
               const processor = new EventProcessor(targetOutbox, consumers, undefined, database, targetQueue)
               workers.push(await startEventWorker({ consumers, queue: targetQueue, subscribe: targetSubscribe,
                 dispatcher: new OutboxDispatcher(target, consumers, targetQueue, local, placement),
@@ -680,7 +684,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createDocumentBatchRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl,
             ...(options.tenantContent && { content: options.tenantContent }) }),
           ...createDocumentVerifyRoutes(database, storage && { storage, masterKey, requests: kernel.requests }, options.tenantContent),
-          ...createExportScheduleRoutes({ kernel, clock: queue, storageAvailable: storage !== undefined }),
+          ...createExportScheduleRoutes({ kernel, clock: queue, storageAvailable: storage !== undefined,
+            ...(options.tenantContent && { content: options.tenantContent }) }),
           ...createTenantRetentionPolicyRoutes(kernel, responseRetentionMaxDays),
           ...createTenantSettingsRoutes({ kernel }), ...createTenantNetworkSettingsRoutes(kernel, sessionTtlHours), ...createTenantApiKeyPolicyRoutes(kernel, sessionTtlHours), ...createTenantSessionSettingsRoutes(kernel, sessionTtlHours),
           ...createTenantPasswordPolicyRoutes(kernel, sessionTtlHours), createResponseKeyCheckRoute(kernel, responseKeys), ...createTenantSmtpRoutes(kernel, requireSmtpRelay),

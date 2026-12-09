@@ -1,7 +1,9 @@
 import { v } from '@oxog/vld'
 import { exportScheduleIdSchema, responseExportRequestSchema, submissionAssigneeIdSchema } from '@wrongform/builder-core/query'
-import { tenantIdSchema, WfError } from '@wrongform/kernel'
+import { Outbox, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { CronScheduleClock, DatabasePools, PluginJobQueue, WorkerJobQueue, WrongformKernel } from '@wrongform/kernel'
+import { withTenantJobPlacement } from '../tenancy/job-placement.js'
+import type { TenantJobAssignment } from '../tenancy/job-placement.js'
 import { enqueueResponseExport, planResponseExport } from './export-request.js'
 import { requireExportJobAccess } from './job-access.js'
 
@@ -21,26 +23,30 @@ function unavailable(error: unknown): string | undefined {
   const { code } = error
   switch (code) {
     case 'auth.forbidden': case 'tenant.suspended': case 'tenant.not_found': case 'forms.not_found':
-    case 'conflict.form_not_published': case 'plugin.unavailable': case 'validation.export_columns': case 'validation.submission_query':
+    case 'workspace.not_found': case 'conflict.form_not_published': case 'plugin.unavailable': case 'validation.export_columns': case 'validation.submission_query':
       return code
   }
 }
 
 type ScheduleKernel = Pick<WrongformKernel, 'events' | 'registries' | 'isCurrentPlugin'>
 
-export function createExportScheduleDispatcher({ database, kernel, clock, storageAvailable, report }: {
+export function createExportScheduleDispatcher({ database, kernel, clock, storageAvailable, report, assignment }: {
   readonly database: DatabasePools
   readonly kernel: ScheduleKernel
   readonly clock: CronScheduleClock
   readonly storageAvailable: boolean
   readonly report: () => void
+  readonly assignment?: TenantJobAssignment
 }) {
   const transactionalEvents = kernel.events.outbox
   if (!transactionalEvents) throw new WfError('server.infrastructure_unavailable', 'Export schedules require the event outbox')
-  const outbox = transactionalEvents
+  const outbox = assignment ? new Outbox(database, kernel.events.catalog) : transactionalEvents
+  const primary = assignment?.primary ?? database
 
   function dispatchOne({ tenantId, id }: v.infer<typeof due>, now: Date, signal: AbortSignal) {
-    return outbox.transaction({ tenantId, requestId: id, actor: { kind: 'system' }, now }, async tx => {
+    return withTenantJobPlacement(database, assignment, tenantId, async (sql, authority) => {
+      const tx = outbox.bind(sql, { tenantId, requestId: id, actor: { kind: 'system' }, now })
+      const policy = sql === authority ? tx : authority
       const [row] = await tx.query(`
         SELECT form_id AS "formId", created_by AS "createdBy", cron, time_zone AS "timeZone", format, query, recipient_ids AS "recipientIds"
         FROM core.export_schedules WHERE tenant_id = $1 AND id = $2 AND enabled AND next_at <= $3
@@ -58,17 +64,17 @@ export function createExportScheduleDispatcher({ database, kernel, clock, storag
         const { format, ...query } = parsed.data
         const origin = { tenantId, requestId: id, now, locale: 'en', actor: { kind: 'user', id: schedule.createdBy } as const }
         try {
-          const authority = await requireExportJobAccess(database, tx, origin, schedule.formId)
-          const plan = await planResponseExport(tx, kernel, tenantId, authority.form, origin.locale, format, query, storageAvailable)
-          const recipients = await tx.query(`
+          const access = await requireExportJobAccess(primary, tx, origin, schedule.formId, policy)
+          const plan = await planResponseExport(tx, kernel, tenantId, access.form, origin.locale, format, query, storageAvailable, undefined, policy)
+          const recipients = await policy.query(`
             SELECT user_id AS id, locale FROM core.tenant_member_directory
-            WHERE tenant_id = $1 AND user_id = ANY($2::text[]) AND status = 'active' ORDER BY user_id
+            WHERE tenant_id = $1 AND user_id = ANY($2::text[]) AND status = 'active' AND user_active ORDER BY user_id
           `, [tenantId, schedule.recipientIds])
           for (const raw of recipients) {
             signal.throwIfAborted()
             const { id: user, locale } = member.parse(raw)
             const scope = { ...origin, actor: { kind: 'user', id: user } as const, locale }
-            try { await requireExportJobAccess(database, tx, scope, schedule.formId) } catch (error) {
+            try { await requireExportJobAccess(primary, tx, scope, schedule.formId, policy) } catch (error) {
               if (unavailable(error)) continue
               throw error
             }
@@ -99,11 +105,14 @@ export function createExportScheduleDispatcher({ database, kernel, clock, storag
       let position: Pick<v.infer<typeof due>, 'id' | 'nextAt'> | undefined
       for (;;) {
         signal.throwIfAborted()
+        const placement = assignment ? 'AND s.tenant_id = $5'
+          : "AND EXISTS (SELECT 1 FROM core.tenants t WHERE t.id = s.tenant_id AND t.db_target = 'shared')"
         const candidates = await database.withPlatform('jobs', tx => tx.query(`
-          SELECT tenant_id AS "tenantId", id, next_at AS "nextAt" FROM core.export_schedules
-          WHERE enabled AND next_at <= $1 AND ($2::timestamptz IS NULL OR (next_at,id) > ($2,$3::text))
-          ORDER BY next_at, id LIMIT $4
-        `, [now, position?.nextAt ?? null, position?.id ?? '', batchSize]))
+          SELECT s.tenant_id AS "tenantId", s.id, s.next_at AS "nextAt" FROM core.export_schedules s
+          WHERE s.enabled AND s.next_at <= $1 AND ($2::timestamptz IS NULL OR (s.next_at,s.id) > ($2,$3::text))
+            ${placement}
+          ORDER BY s.next_at, s.id LIMIT $4
+        `, [now, position?.nextAt ?? null, position?.id ?? '', batchSize, ...(assignment ? [assignment.tenantId] : [])]))
         for (const raw of candidates) {
           signal.throwIfAborted()
           const entry = due.parse(raw)

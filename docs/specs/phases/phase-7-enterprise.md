@@ -2516,6 +2516,14 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış tamamlanma olayı güncel hesap, izin ve kanal birincilden doğrulanınca gönderilir. Bağlantı gelen kutusuna açılır. Olay tekrarı, erişim iptali ve süresi dolan dosya ikinci e-posta üretmez.
 - Paylaşılan ve atanmış PostgreSQL sınamaları geçti. Çift teslim tek e-posta bıraktı. Genel doğrulamada 2.900 test geçti.
 
+### P7-T13cw — Atanmış dışa aktarma programlarını çalıştır
+- [x] Durum
+- Bağımlılık: P7-T13cs, P7-T13bt, P3-T10c3a3a
+- Referans: §2.7, `07 §4.6`, ADR 0443, ADR 0446 ve ADR 1074
+- Dosyalar: program yönetimi, kuyruk işçisi ve PostgreSQL sınamaları
+- Kabul kriterleri: Etkin program hedefte oluşturulur ve listelenir. İzinler ve alıcılar birincilden çözülür. Eşzamanlı çalıştırma alıcı başına tek iş bırakır. Atama değişmişse önceki program çalışmaz. Atanmış işçi zamanlamayı kendi kuyruğundan alır.
+- Üç PostgreSQL senaryosu, üç fiziksel hedef sınaması ve genel doğrulamada 2.900 test geçti. Atanmış hedefin dakikalık işi kendi kuyruğunda tamamlandı.
+
 ### P7-T13cx — Süresi dolan atanmış dışa aktarma baytlarını temizle
 - [x] Durum
 - Bağımlılık: P7-T13cs, P7-T13bx, P3-T10c3b

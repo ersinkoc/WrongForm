@@ -1528,6 +1528,12 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
             await expect.poll(() => consumedWorkflowWebhook(target), { timeout: 7_000 }).toEqual([{ status: 'finished' }])
             expect(await consumedWorkflowWebhook(source)).toEqual([])
             expect(await target.query("SELECT name FROM pgboss.schedule WHERE name = $1 AND key = 'wrongform-core'", [cleanupQueue])).toEqual([])
+            const scheduleQueue = 'core.exports.dispatchSchedules'
+            expect(await target.query("SELECT cron, timezone FROM pgboss.schedule WHERE name = $1 AND key = 'wrongform-core'", [scheduleQueue]))
+              .toEqual([{ cron: '* * * * *', timezone: 'UTC' }])
+            const tick = await assignedQueue.send(scheduleQueue, { kind: 'cron' }, { singletonKey: 'fixture-schedule-tick' })
+            await expect.poll(() => target.query('SELECT state::text FROM pgboss.job WHERE name = $1 AND id = $2',
+              [scheduleQueue, tick]), { timeout: 7_000 }).toEqual([{ state: 'completed' }])
             await source.query("UPDATE core.tenants SET db_target = 'dedicated:wrong-owner' WHERE id = $1", [tenant])
             await expect.poll(() => closed, { timeout: 5_000 }).toBe(1)
             const heldJob = await startInput(await prepareAssignment())
