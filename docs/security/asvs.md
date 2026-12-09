@@ -67,6 +67,8 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-9.2.2 | [Purpose separation test](../../apps/server/src/services/files/signed-url.test.ts) | Private attachment, privacy archive, document, batch and receipt signatures are isolated by purpose. Tests give each verifier a matching resource, tenant, disposition, expiry and installation key. |
 | v5.0.0-11.3.2 | [Response envelope encryption](../../packages/kernel/src/security/envelope.test.ts), [secret storage](../../packages/kernel/src/security/secrets.test.ts) | The selected at-rest envelopes use AES-GCM for response data, drafts and installation secrets. |
 | v5.0.0-11.3.3 | [Authenticated envelope tests](../../packages/kernel/src/security/envelope.test.ts) | The envelope tests check integrity and enforce associated tenant, record and key-version scope. |
+| v5.0.0-12.1.1 | [Packaged Caddy smoke](../../deploy/caddy/smoke-hsts.sh), [HTTPS deployment decision](../adr/1145-verify-bundled-https-transport.md) | The primary hostname requires TLS 1.2 or 1.3. A client with both versions negotiates 1.3. Handshakes offering only TLS 1.0 or 1.1 receive a protocol version alert. |
+| v5.0.0-12.2.1 | [Packaged Caddy smoke](../../deploy/caddy/smoke-hsts.sh) | The sampled cleartext request receives a 308 preserving the hostname, resource path and query in its HTTPS target. The TLS listener denies an HTTP Host that disagrees with the verified TLS name. |
 | v5.0.0-13.4.1 | [Runtime package check](../../deploy/check-runtime-package.mjs), [application smoke](../../deploy/smoke.sh), [renderer smoke](../../deploy/renderer-smoke.sh) | The runtime package directories are checked recursively for source control metadata. |
 | v5.0.0-13.4.4 | [Listener test](../../apps/server/src/http/security.test.ts), [Compose smoke](../../deploy/smoke.sh) | The Node listener responds to TRACE with an empty 501 before application dispatch. |
 | v5.0.0-13.4.5 | [Compose smoke](../../deploy/smoke.sh), [platform browser session](../../deploy/smoke-browser.mjs), [API contract](../specs/07-api.md) | The default public listener serves readiness and public OpenAPI. Detailed health requires platform access after MFA. The public listener has no metrics route. |
@@ -107,6 +109,8 @@ The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/
 | v5.0.0-6.2.12 | Open. The breach catalogue was deferred by the installation owner's local-policy decision. [ADR 0951](../adr/0951-offline-compromised-password-list.md) |
 | v5.0.0-7.4.5 | Open for installation-wide administration. An active organization owner can close a single member session, all sessions of a selected member, or the active sessions of all other members in that organization. The database test checks organization scope and audit rollback. [Organization session integration](../../packages/postgres/src/tenant-member-sessions.integration.test.ts) · [ADR 1142](../adr/1142-end-active-organization-member-sessions.md) |
 | v5.0.0-11.4.2 | Open for legacy passwords awaiting their next successful verification. New and updated passwords use scrypt v2. [ADR 1123](../adr/1123-activate-scrypt-v2.md) |
+| v5.0.0-12.3.1 | Open for deployments using unencrypted service connections. The bundled Caddy overlay uses HTTP on its downstream container network. [Caddy overlay](../../deploy/caddy/Caddyfile) · [HTTPS deployment guide](../../apps/docs/content/deploy/custom-domains.md) |
+| v5.0.0-12.3.3 | Open for bundled internal HTTP. TLS terminates at Caddy and its application proxy and certificate permission requests use private HTTP. [Caddy overlay](../../deploy/caddy/Caddyfile) |
 | v5.0.0-16.4.3 | Open. The installation owner selected local audit verification and JSONL export. The packaged deployment has no automatic audit delivery to a separate analysis system. [ADR 0801](../adr/0801-audit-siem-destination.md) |
 
 ## Level 2 checklist
@@ -117,7 +121,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**80 mapped, 7 tracked open, 166 awaiting assessment**
+**82 mapped, 9 tracked open, 162 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Awaiting assessment |
 | --- | --- | --- | --- |
@@ -132,7 +136,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V9 | 9.1.1, 9.1.2, 9.1.3, 9.2.1, 9.2.2 | — | 9.2.3, 9.2.4 |
 | V10 | — | — | 10.1.1, 10.1.2, 10.2.1, 10.2.2, 10.3.1, 10.3.2, 10.3.3, 10.3.4, 10.4.1, 10.4.2, 10.4.3, 10.4.4, 10.4.5, 10.4.6, 10.4.7, 10.4.8, 10.4.9, 10.4.10, 10.4.11, 10.5.1, 10.5.2, 10.5.3, 10.5.4, 10.5.5, 10.6.1, 10.6.2, 10.7.1, 10.7.2, 10.7.3 |
 | V11 | 11.3.2, 11.3.3 | 11.4.2 | 11.1.1, 11.1.2, 11.2.1, 11.2.2, 11.2.3, 11.3.1, 11.4.1, 11.4.3, 11.4.4, 11.5.1, 11.6.1 |
-| V12 | — | — | 12.1.1, 12.1.2, 12.1.3, 12.2.1, 12.2.2, 12.3.1, 12.3.2, 12.3.3, 12.3.4 |
+| V12 | 12.1.1, 12.2.1 | 12.3.1, 12.3.3 | 12.1.2, 12.1.3, 12.2.2, 12.3.2, 12.3.4 |
 | V13 | 13.4.1, 13.4.4, 13.4.5 | — | 13.1.1, 13.2.1, 13.2.2, 13.2.3, 13.2.4, 13.2.5, 13.3.1, 13.3.2, 13.4.2, 13.4.3 |
 | V14 | 14.3.2 | — | 14.1.1, 14.1.2, 14.2.1, 14.2.2, 14.2.3, 14.2.4, 14.3.1, 14.3.3 |
 | V15 | 15.1.2 | — | 15.1.1, 15.1.3, 15.2.1, 15.2.2, 15.2.3, 15.3.1, 15.3.2, 15.3.3, 15.3.4, 15.3.5, 15.3.6, 15.3.7 |

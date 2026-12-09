@@ -3274,6 +3274,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Eşleşen challenge ve geçerli bekleyen oturumla reddedilen kanıt oturumu tamamlamaz, challenge'ı tüketmez ve tek denetim kaydı üretir. Kayıt yalnız kimlik, adım ve yöntem taşır. Aynı challenge ile geçerli tekrar çalışır ve başarı kaydı yazar.
 - Doğrulama: 26 odaklı çekirdek testi, altı PostgreSQL testi, Chromium ile paketlenmiş geçiş anahtarı provası ve genel doğrulamanın kapsam koşusundaki 2.954 test geçti.
 
+### P7-T16ax — Paketlenmiş Caddy HTTPS taşımasını doğrula
+- [x] Durum
+- Bağımlılık: P7-T16t
+- Referans: §2.8, §2.9, ADR 1125 ve ADR 1145
+- Dosyalar: Caddy Compose provası, alan adı kılavuzu ve ASVS kanıtı
+- Kabul kriterleri: Paketli ana alan TLS 1.2 ve 1.3'ü kabul eder, normal bağlantıda 1.3 seçilir ve eski TLS sürümleri reddedilir. Doğru CA ve sertifika adı ile bağlantı kurulur. Güvenilmeyen sertifika, yanlış sertifika adı ve TLS adından farklı HTTP Host reddedilir. Şifresiz bağlantı aynı kaynak için HTTPS yönlendirmesi alır.
+- Doğrulama: Paketlenmiş Caddy ve uygulamayla HTTPS provası, dokümantasyon derlemesi ve genel doğrulamanın kapsam koşusundaki 2.954 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

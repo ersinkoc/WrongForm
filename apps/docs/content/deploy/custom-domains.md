@@ -21,6 +21,8 @@ Caddy manages the main hostname’s certificate directly. For a custom hostname,
 
 For local testing, set `WRONGFORM_CADDY_TLS_ISSUER=internal` to use Caddy’s local certificate authority. The production default is `acme`. [Caddy TLS issuers](https://caddyserver.com/docs/caddyfile/directives/tls)
 
+The bundled proxy uses Caddy's TLS defaults. The deployment smoke checks TLS 1.2 and TLS 1.3, verifies the certificate name with the fixture CA, and confirms that HTTP redirects to the matching HTTPS resource. After deploying, check the certificate and redirect on the primary hostname and each enabled form hostname using a client that trusts your production issuer. The bundled Compose proxy sends upstream requests to the app over the private container network using HTTP. [Caddy TLS defaults](https://caddyserver.com/docs/caddyfile/directives/tls)
+
 Set `WRONGFORM_CADDY_HSTS_INCLUDE_SUBDOMAINS=1` before starting Compose if every subdomain below the primary hostname can use HTTPS for the next year. This applies the primary hostname’s HSTS policy to its subdomains. Check the public HTTPS response for a single `Strict-Transport-Security: max-age=31536000; includeSubDomains` header. Configure HSTS separately for form hostnames outside that domain tree. [HSTS directive reference](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Strict-Transport-Security)
 
 ## Configure Nginx
