@@ -21,6 +21,8 @@ Caddy manages the main hostname’s certificate directly. For a custom hostname,
 
 For local testing, set `WRONGFORM_CADDY_TLS_ISSUER=internal` to use Caddy’s local certificate authority. The production default is `acme`. [Caddy TLS issuers](https://caddyserver.com/docs/caddyfile/directives/tls)
 
+Set `WRONGFORM_CADDY_HSTS_INCLUDE_SUBDOMAINS=1` before starting Compose if every subdomain below the primary hostname can use HTTPS for the next year. This applies the primary hostname’s HSTS policy to its subdomains. Check the public HTTPS response for a single `Strict-Transport-Security: max-age=31536000; includeSubDomains` header. Configure HSTS separately for form hostnames outside that domain tree. [HSTS directive reference](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Strict-Transport-Security)
+
 ## Configure Nginx
 
 Add the verified hostname to a server block and configure its certificate in Nginx. Preserve the request’s original host and enable WrongForm’s custom host routing with `WRONGFORM_DOMAIN_TLS_PORT=3001`. Keep that port on the internal network. [Nginx proxy headers](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header)

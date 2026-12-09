@@ -1,13 +1,13 @@
 # OWASP ASVS 5.0.0 evidence
 
-The release target is Level 2 of the [OWASP Application Security Verification Standard](https://asvs.owasp.org/downloads/). The checks below record evidence for the HTTP responses exercised by the disposable Compose deployment and the server test suite. Requirements and surfaces omitted from this table still need release evidence.
+The release target is Level 2 of the [OWASP Application Security Verification Standard](https://asvs.owasp.org/downloads/). Its 5.0.0 catalogue contains 70 Level 1 requirements and 183 Level 2 requirements. The table records the surfaces exercised by WrongForm's checks. Requirements outside the table still need an applicability decision or release evidence. [Versioned requirements catalogue](https://github.com/OWASP/ASVS/blob/c0930bfdda1bfca01b3a4b248667e6a95a8a25ae/5.0/docs_en/OWASP_Application_Security_Verification_Standard_5.0.0_en.flat.json)
 
 | Requirement | Evidence | Scope |
 | --- | --- | --- |
 | v5.0.0-3.3.1 | [Packaged sign-in cookie checks](../../deploy/smoke-browser.mjs) | The browser reports Secure, host-scoped session and CSRF cookies before and after authenticator verification. |
 | v5.0.0-3.3.2 | [Packaged sign-in cookie checks](../../deploy/smoke-browser.mjs) | Both sign-in cookies use SameSite=Lax. |
 | v5.0.0-3.3.4 | [Packaged sign-in cookie checks](../../deploy/smoke-browser.mjs) | The session cookie uses HttpOnly. The CSRF cookie is available to the first-party client. |
-| v5.0.0-3.4.1 | [HTTPS response policy test](../../apps/server/src/http/security.test.ts) | The server emits HSTS when the configured public URL uses HTTPS. Check the header at the public hostname after configuring the [production proxy](../operations/self-hosting.md). |
+| v5.0.0-3.4.1 | [Server response policy](../../apps/server/src/http/security.test.ts), [Caddy HTTPS smoke](../../deploy/caddy/smoke-hsts.sh) | The server emits one-year HSTS for an HTTPS installation. The bundled Caddy deployment can add subdomain inheritance on the primary hostname. The check covers a successful response, an application error and the HTTP redirect. Verify the policy separately at each production HTTPS hostname. [Configuration](../../apps/docs/content/deploy/custom-domains.md) |
 | v5.0.0-3.4.3 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts) | Sign-in, a published form with the default policy, and an anonymous account API response use distinct CSP nonces. The served HTML matches the policy nonce. |
 | v5.0.0-3.4.4 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts) | Each response uses `X-Content-Type-Options: nosniff`. |
 | v5.0.0-3.4.5 | [Packaged response policy check](../../apps/admin/test/e2e/http-policy.e2e.ts) | Each response uses `Referrer-Policy: no-referrer`. |

@@ -11,6 +11,11 @@
 	tls {
 		issuer {$WRONGFORM_CADDY_TLS_ISSUER:acme}
 	}
+	@hsts_subdomains {
+		protocol https
+		expression `{env.WRONGFORM_CADDY_HSTS_INCLUDE_SUBDOMAINS} == "1"`
+	}
+	header @hsts_subdomains >Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	reverse_proxy app:3000
 }
 

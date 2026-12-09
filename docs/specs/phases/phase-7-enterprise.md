@@ -138,6 +138,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Otomatik güvenlik paketi (`P7-T16`): OWASP ZAP baseline taraması (CI), **yetki matrisi fuzz'ı** (iki tenant, her rol, OpenAPI'deki her uç; başka tenant'ın id'leriyle istekler → hepsi 403/404), RLS testi, oturum sabitleme, CSRF, IDOR, dosya erişimi, SSRF senaryoları.
 - SBOM (CycloneDX, dev aracı), bağımlılık denetimi, imaj imzalama (cosign), sürüm notlarında güvenlik bölümü. Uygulama SBOM çıktısı sabit pnpm sürümüyle üretim kilit grafiğinden çıkarılır. Bkz. [ADR 1105](../../adr/1105-build-a-runtime-dependency-sbom-in-ci.md).
 - OWASP ASVS L2 kontrol listesi `docs/security/asvs.md` olarak, her madde kanıt bağlantısıyla.
+- Paketlenen Caddy dağıtımı, ana HTTPS hostunun alt alanlarına HSTS yayılımını kurulum yöneticisinin açık ayarıyla etkinleştirir. Ayar yalnız HTTPS üzerinden hizmet veren alt alan ağacında kullanılır. Bkz. [ADR 1125](../../adr/1125-verify-primary-host-hsts-inheritance.md).
 
 ## 3. Görevler
 
@@ -3024,6 +3025,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `.github/workflows/ci.yml` ve işletim kılavuzu
 - Kabul kriterleri: Zorunlu dağıtım işi CI uygulama imajını ve üretim PDF imajını aynı arşivde sınar. Cosign ikilisi çalıştırılmadan önce sabit SHA-256 özetiyle doğrulanır. Geçici anahtarla oluşturulan imza ve arşiv doğrulanır. Değişen manifest veya arşivin kabul edilmesi işi başarısız kılar.
 - Doğrulama: İş akışındaki komutlar paketlenmiş iki imajla yerelde çalıştı. Sabit Cosign özeti, imza ve arşiv doğrulandı. Değişen iki girdi reddedildi.
+
+### P7-T16t — Ana HTTPS alanında HSTS yayılımını doğrula
+- [x] Durum
+- Bağımlılık: P7-T16b
+- Referans: §2.9 ve ADR 1125
+- Dosyalar: Caddy Compose ve HTTPS provası, CI dağıtım işi, alan adı kılavuzu, ASVS kanıtı
+- Kabul kriterleri: Ana hostta ayar kapalıyken HSTS yalnız host için bir yıl geçerlidir. Ayar açıldığında hem başarılı HTTPS yanıtı hem uygulama hata yanıtı alt alanları kapsayan tek HSTS başlığı taşır. HTTP yönlendirmesi HSTS taşımaz.
+- Doğrulama: Yerel Caddy CA ile paketlenmiş kurulumda ayar kapalı ve açıkken HTTPS başlıkları doğrulandı. 404 yanıtı ve HTTP yönlendirmesi beklenen politikayı uyguladı.
 
 ## 4. Çıkış kapısı
 
