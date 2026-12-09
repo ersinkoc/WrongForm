@@ -2436,6 +2436,22 @@ Derlenmiş CLI bölümsüz ve aylık bölümlü PostgreSQL hedeflerinde 5 olay, 
 - Kabul kriterleri: Atanmış PDF işi güncel üyelik, çalışma alanı, sağlayıcı ve kurulum adresini birincilden çözer. Yanıt, şablon, çıktı ve olay hedefe aittir. Atama değişikliği yayımı ve başarısızlık kaydını durdurur. Aynı işin doğrulama kodu tekrar kullanılır.
 - PostgreSQL üzerinde iş ve aynı doğrulama koduyla yeniden deneme geçti. Yapılandırılmış sunucu atanmış pg-boss kuyruğunu tüketti. Bütünleşik yerel doğrulamada 2.900 test geçti.
 
+### P7-T13cm — Atanmış hedefin özel dosya taramasını çalıştır
+- [x] Durum
+- Bağımlılık: P7-T13ao, P7-T13bx
+- Referans: §2.7, `07 §4.5`, ADR 0358, ADR 1012 ve ADR 1064
+- Dosyalar: özel dosya tarama olayı ve PostgreSQL sınaması
+- Kabul kriterleri: Karantina taraması, hedefin dosya durumu, özel nesnesi ve bütünlük özetini kullanır. Şifreli dosya anahtarı birincilde çözülür. Yalnız geçerli atamanın olay dağıtıcısı işi tüketir. Sonuç ve takip olayı yalnız hedefe yazılır.
+- İki PostgreSQL veritabanında şifreli ek birincil anahtarla tarandı. Dosya sonucu ve kabul olayı yalnız hedefte yazıldı.
+
+### P7-T13cn — Belgeler sekmesinden atanmış PDF işi oluştur ve izle
+- [x] Durum
+- Bağımlılık: P7-T13cd, P7-T13cl
+- Referans: §2.7, `07 §4.7`, ADR 0483, ADR 0561 ve ADR 1065
+- Dosyalar: PDF üretim ve durum uçları, belge listesi ve PostgreSQL sınaması
+- Kabul kriterleri: Belgeler listesindeki üretim durumu etkin sağlayıcıyı birincilde doğrular. Oluşturma, yeniden üretim ve iş durumu güncel hedefi kullanır. Aynı istek yine aynı işi döndürür. PDF/A kuruluş ayarı ve istek yapanın güncel izinleri birincilden okunur.
+- Ortak ve atanmış PDF oluşturma, tekrar, iş durumu, yeniden üretim ve PDF/A seçimi PostgreSQL sınamasında geçti. Bütünleşik yerel doğrulamada 2.900 test geçti.
+
 ### P7-T14 — Helm ve sıfır kesintili güncelleme
 - [x] Durum
 - Bağımlılık: P7-T12

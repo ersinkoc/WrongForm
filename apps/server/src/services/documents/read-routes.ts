@@ -55,15 +55,15 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
     return { ...row, createdAt: createdAt.toISOString(), revokedAt: revokedAt?.toISOString() ?? null,
       downloadable: revokedAt === null && !!(storage && adapter && uploadStorageFor(storage, adapter)) }
   }
-  async function canGenerate(tx: SqlExecutor, scope: FormScope, source: v.infer<typeof responseGenerationScope>) {
+  async function canGenerate(tx: SqlExecutor, authority: SqlExecutor, scope: FormScope, source: v.infer<typeof responseGenerationScope>) {
     if (!storage || !can(scope.permissions, 'documents:generate', { workspaceId: source.workspaceId })) return false
     const tenantId = scope.tenantId
     try {
       if (source.defaultTemplateId) {
-        const template = await readDocumentTemplate(tx, kernel, tenantId, source.formId, source.defaultTemplateId)
+        const template = await readDocumentTemplate(tx, kernel, tenantId, source.formId, source.defaultTemplateId, undefined, authority)
         if (template.kind === 'overlay') return true
       }
-      return Boolean(await resolveDocumentProvider(tx, kernel, tenantId))
+      return Boolean(await resolveDocumentProvider(authority, kernel, tenantId))
     } catch (error) {
       if (error instanceof WfError && (error.code === 'plugin.unavailable' || error.code === 'documents.not_found'
         || error.code === 'validation.document_template')) return false
@@ -102,7 +102,7 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
         const rows = await tx.query(`SELECT ${metadataColumns} ${sourceJoin} ${documentJoin}
           WHERE s.tenant_id = $1 AND s.id = $2 AND ($3::text IS NULL OR d.id < $3) AND ${activeSource}
           ORDER BY d.id DESC LIMIT $4`, [scope.tenantId, id, after, limit + 1])
-        const generationAvailable = tx === authority && await canGenerate(tx, scope, source)
+        const generationAvailable = await canGenerate(tx, authority, scope, source)
         return { ...page(collection, rows.map(metadata), limit), generationAvailable,
           revocationAvailable: can(scope.permissions, 'documents:manage', { workspaceId: source.workspaceId }) }
       })

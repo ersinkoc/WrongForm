@@ -56,9 +56,11 @@ export async function requireDocumentSource(tx: SqlExecutor, scope: FormScope, i
       AND ($3::text[] IS NULL OR w.id = ANY($3)) ${tx === authority || generate ? 'FOR SHARE OF f, w' : ''}
   `, [scope.tenantId, id, workspaces])
   if (!stored) throw new WfError('submissions.not_found', 'The response was not found')
+  const [policy] = tx === authority ? [] : await authority.query(`SELECT settings->'pdfa' AS "tenantPdfa"
+    FROM core.tenants WHERE id = $1`, [scope.tenantId])
   const source = v.strictObject({ formId: formIdSchema, workspaceId: v.string(), revision: submissionRevisionSchema,
     formLocale: v.string().nullable(), defaultTemplateId: v.string().nullable(),
-    templatePdfa: v.boolean().nullable().catch(null), tenantPdfa: v.boolean().catch(false) }).parse(stored)
+    templatePdfa: v.boolean().nullable().catch(null), tenantPdfa: v.boolean().catch(false) }).parse({ ...stored, ...policy })
   if (tx === authority) requireFormPermission(scope, 'documents:read', source.workspaceId)
   else await requireFormWorkspace(authority, scope, 'documents:read', source.workspaceId, generate)
   if (generate) requireFormPermission(scope, 'documents:generate', source.workspaceId)

@@ -261,7 +261,7 @@ const readinessTenant = 'tnt_00000000000000000000000000'
 const assignedConsumerIds: readonly string[] = [
   'audit.audit-core-events', 'core.queue-workflow-advance', 'core.queue-workflow-step', 'core.queue-workflow-timer',
   'core.workflow-created', 'core.workflow-status', 'core.queue-team-notifications', 'core.send-team-notification',
-  'core.send-submission-receipt', 'core.send-submission-receipt-pdf',
+  'core.send-submission-receipt', 'core.send-submission-receipt-pdf', 'core.scan-file',
   'core.plan-webhook-deliveries', 'core.plan-webhook-owner-notices', 'core.send-webhook-owner-notice', 'core.request-document',
 ]
 
@@ -659,7 +659,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl,
             ...(options.tenantContent && { content: options.tenantContent }) }),
           ...createDocumentTemplateRoutes(kernel, storage, options.tenantContent), createPublishedTemplatePreviewRoute(kernel, storage, options.tenantContent), createDocumentPdfElementsRoute(kernel, options.tenantContent),
-          ...createDocumentRenderRoutes({ kernel, storageAvailable: storage !== undefined }),
+          ...createDocumentRenderRoutes({ kernel, storageAvailable: storage !== undefined,
+            ...(options.tenantContent && { content: options.tenantContent }) }),
           ...createDocumentBatchRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
           ...createDocumentVerifyRoutes(database, storage && { storage, masterKey, requests: kernel.requests }, options.tenantContent),
           ...createExportScheduleRoutes({ kernel, clock: queue, storageAvailable: storage !== undefined }),

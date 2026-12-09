@@ -578,6 +578,8 @@ Aktarım konumu başarılı `HEAD` ve `PATCH` yanıtlarının `Upload-Offset` ba
 
 Tamamlanan kabul veya karantina durumunda `X-WF-File-Id`, `X-WF-File-Type`, `X-WF-File-Size` ve `X-WF-File-Status` döner. `Upload-Length` istemcinin özgün bayt boyutudur ve metaveri temizliğiyle değişmez. Tür, alan veya kanca reddi `422` döndürür ve `HEAD` üzerinde `X-WF-File-Status: rejected` olarak görünür. Bkz. [ADR 0341](../adr/0341-complete-private-respondent-uploads.md). Tarama bekleyen dosya `X-WF-File-Scan: pending` taşır. İmza ve çizim aynı oturumla `HEAD` çağrısından terminal sonucu alır. Bkz. [ADR 0358](../adr/0358-capture-scan-feedback.md).
 
+Atanmış dosyanın karantina durumu, tarama işi ve takip olayı içerik hedefinde tutulur. Şifreli dosya yalnız birincildeki geçerli anahtar sürümüyle çözülebilir. Tarama servisine iletilen akışta mevcut boyut ve özet doğrulaması uygulanır. Bkz. [ADR 1064](../adr/1064-scan-assigned-private-files.md).
+
 İmza ve çizim yüklemelerinde isteğe bağlı `replaceFileId` aynı oturum ve alanın dosyasını gösterir. Yeni PNG kabul edilince önceki kayıt aynı işlemde değiştirilir. Bkz. [ADR 0347](../adr/0347-captured-field-upload-replacement.md).
 
 Uzak doğrulama, oturumun yayınında alan yoluna bağlı bir kuralı ve sabitlenen eklenti sürümünü ister. Bağlanmamış kural `404`, geçersiz parametre `422`, erişilemeyen katkı `503` döndürür. Erişim sınırı IP başına 240/dk ve oturum başına 60/dk. Yanıt saklanmaz. Bkz. [ADR 0328](../adr/0328-respondent-remote-validator-api.md).
@@ -831,7 +833,9 @@ Birincil PDF işçisi hazırlanma, yayım ve başarısızlık kaydı sırasında
 
 Atanmış PDF işçisi yanıtı ve sürümlü şablonu kendi hedefinden okur. Etkin kuruluş, çalışma alanı, isteyen kimlik, sağlayıcı ve doğrulama adresi birincilde doğrulanır. Atama kontrolü hazırlanma, yayım ve işin başarısızlık kaydında tekrarlanır. PDF, dosya kaydı, durum ve olay hedefe yazılır. Bkz. [ADR 1063](../adr/1063-render-pdfs-on-assigned-databases.md).
 
-Atanmış kuruluşun belge listesi, ayrıntısı, arşiv önizlemesi ve imzalı indirmesi hedefteki güncel yanıt ve belgeyi okur. Etkin üyelik, çalışma alanı ve PDF sağlayıcısı birincilde çözülür. İptal hedefe uygulanır, denetim birincilde olay kimliğiyle eşleştirilir. İptalden önce verilen indirme bağlantısı tekrar doğrulanır. Atanmış liste üretim yolu hazır olana dek `generationAvailable: false` döndürür. Bkz. [ADR 1055](../adr/1055-manage-private-documents-on-assigned-databases.md).
+Atanmış kuruluşun belge listesi, ayrıntısı, arşiv önizlemesi ve imzalı indirmesi hedefteki güncel yanıt ve belgeyi okur. Etkin üyelik, çalışma alanı ve PDF sağlayıcısı birincilde çözülür. İptal hedefe uygulanır, denetim birincilde olay kimliğiyle eşleştirilir. İptalden önce verilen indirme bağlantısı tekrar doğrulanır. Bkz. [ADR 1055](../adr/1055-manage-private-documents-on-assigned-databases.md).
+
+Atanmış kuruluşun üretim ve yeniden üretim uçları işi ve idempotency kaydını güncel hedefte açar. İsteyen, durumunu aynı hedeften okur. Etkin sağlayıcı, çalışma alanı, izin ve kuruluş PDF/A ayarı birincilde doğrulanır. Belge listesi bu üretim olanağını bildirir. Bkz. [ADR 1065](../adr/1065-request-pdfs-on-assigned-databases.md).
 
 Atanmış katılımcı oturumunun alındı PDF durumu ve özel indirmesi güncel veri hedefini kullanır. Hedefte aynı oturum özeti, süresi, yanıt kapsamı ve iptal edilmemiş dosya kaydı aranır. Birincil kuruluş ve çalışma alanı etkin olmalıdır. Bkz. [ADR 1059](../adr/1059-read-assigned-receipt-pdfs.md).
 

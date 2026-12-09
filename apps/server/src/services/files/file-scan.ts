@@ -64,7 +64,7 @@ export function registerFileScan({ consumers, storage, scan, protection }: {
   readonly scan?: FileScan
   readonly protection?: ProtectedFileContent
 }): void {
-  consumers.registerCore('file.scan_requested', 'scan-file', async (event, { transaction, signal, now }) => {
+  consumers.registerCore('file.scan_requested', 'scan-file', async (event, { transaction, auditTransaction, signal, now }) => {
     const { tenantId, subject } = event
     if (tenantId === null || subject.type !== 'file') return
     const id = respondentFileIdSchema.parse(subject.id)
@@ -79,7 +79,7 @@ export function registerFileScan({ consumers, storage, scan, protection }: {
     if (!driver) throw new Error('The file storage is unavailable for scanning')
     signal.throwIfAborted()
     if (file.contentKeyVersion !== null && !protection) throw new Error('Private attachment encryption is unavailable')
-    const body = protection ? await protection.open(transaction, driver, tenantId, { ...file, fileId: id }) : await driver.get(file.storageKey)
+    const body = protection ? await protection.open(auditTransaction ?? transaction, driver, tenantId, { ...file, fileId: id }) : await driver.get(file.storageKey)
     const result = await scanVerifiedFile(body, file, scan)
     signal.throwIfAborted()
     const status = result.clean ? 'clean' : 'rejected'

@@ -12,4 +12,4 @@ Route archived response PDF metadata, preview, signed downloads, and revocation 
 
 ## Consequences
 
-The original row cannot grant access after revocation or permission changes. The document list reports generation unavailable for assigned organizations until document jobs are routed there.
+The original row cannot grant access after revocation or permission changes. The document list reports availability using the current generation path. Assigned generation is specified in ADR 1065.

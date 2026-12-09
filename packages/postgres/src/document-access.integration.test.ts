@@ -137,7 +137,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF a
         const elements = `/api/v1/forms/${formId}/draft/pdf-elements`
         expect((await getPrivate(elements)).status).toBe(403)
         expect(await (await getPrivate(chooser)).json()).toEqual({ items: [{ id: template, name: 'Assigned template' }], nextCursor: null })
-        expect(await (await getPrivate(collection)).json()).toMatchObject({ generationAvailable: false, revocationAvailable: false,
+        expect(await (await getPrivate(collection)).json()).toMatchObject({ generationAvailable: true, revocationAvailable: false,
           items: expect.arrayContaining([{ id: document, templateName: 'Assigned template', downloadable: true, submissionId: submission,
             templateVersion: 1, createdAt, revokedAt: null }]) })
         expect(await (await getPrivate(resource)).json()).toMatchObject({ id: document, templateName: 'Assigned template' })
@@ -314,9 +314,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders assigned PDFs 
     await withTestDatabase(async ({ pool: target, url }) => {
       await Promise.all([runCoreMigrations(source), runCoreMigrations(target)])
       const masterKey = Buffer.alloc(32, 63)
-      const { database: primary, tenantId, formId, roleId } = await seedRealtimeForm(source, masterKey)
-      const membership = (await source.query('SELECT user_id FROM core.memberships WHERE tenant_id = $1 AND role_id = $2', [tenantId, roleId]))[0]
-      const actor = { kind: 'user' as const, id: v.string().parse(membership?.user_id) }
+      const { database: primary, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(source, masterKey)
       const workspace = (await source.query('SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId]))[0]
       const workspaceId = v.string().parse(workspace?.workspace_id)
       const reference = 'render-fixture'
@@ -335,9 +333,6 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders assigned PDFs 
       const versionId = newId('fv')
       const submissionId = newId('sub')
       const templateId = newId('dt')
-      const documentId = newId('doc')
-      const fileId = newId('fil')
-      const now = new Date()
       await target.transaction(async tx => {
         await tx.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
           VALUES ($1,$2,$3,'assigned-form','Assigned form','draft',$4,'fixture')`, [formId, tenantId, workspaceId, schema])
@@ -349,10 +344,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders assigned PDFs 
           VALUES ($1,$2,$3,'Assigned template','auto',1)`, [templateId, tenantId, formId])
         await tx.query("INSERT INTO core.document_template_versions (tenant_id,template_id,version,definition) VALUES ($1,$2,1,'{}')",
           [tenantId, templateId])
-        await tx.query(`INSERT INTO core.document_render_jobs (id,tenant_id,submission_id,workspace_id,revision,template_id,
-          template_version,file_id,requested_by,requested_by_kind,locale,requested_at,pdfa)
-          VALUES ($1,$2,$3,$4,'1',$5,1,$6,$7,'user','en',$8,false)`,
-        [documentId, tenantId, submissionId, workspaceId, templateId, fileId, actor.id, now])
+
       })
       const directory = await mkdtemp(join(tmpdir(), 'wrongform-assigned-render-'))
       const kernel = await createWrongformKernel({ directory, database: primary, plugins: [], hookLogger: { warn() {}, error() {} } })
@@ -364,9 +356,39 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders assigned PDFs 
         const bytes = Buffer.from('%PDF-1.7\nAssigned render fixture\n%%EOF\n')
         const render = vi.fn<(input: unknown) => Promise<Uint8Array>>(async () => bytes)
         kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}), render })
-        const worker = createDocumentRenderJob({ database, kernel: { ...kernel, isCurrentPlugin: (plugin: string, candidate: string | null) =>
-          plugin === 'pdf-chromium' && candidate === 'fixture-pdf' }, storage, publicUrl: 'https://fallback.example.test',
-        assignment: { primary, tenantId, reference } })
+        const routeKernel = { ...kernel, isCurrentPlugin: (plugin: string, candidate: string | null) =>
+          plugin === 'pdf-chromium' && candidate === 'fixture-pdf' }
+        const publicUrl = 'https://fallback.example.test'
+        const content: Pick<TenantContentRouter, 'read' | 'write'> = {
+          read: (id, _, run) => database.withTenant(id, run, { snapshot: true }),
+          write: (id, _, run) => database.withTenant(id, run),
+        }
+        const generation = { kernel: routeKernel, storageAvailable: true, content }
+        const sessions = createIdentitySessions(primary, { masterKey })
+        const authorization = kernel.authorization ?? expect.unreachable()
+        const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+          security: { requests: kernel.requests, publicUrl, authenticate: createTenantAuthenticator({ database: primary, sessions,
+            resolvePermissions: authorization.resolvePermissions }) },
+          rateLimiter: createRateLimiter(primary, { secret: masterKey }),
+          routes: [...createDocumentReadRoutes({ kernel: routeKernel, storage, masterKey, publicUrl, content }), ...createDocumentRenderRoutes(generation),
+            ...createDocumentVerifyRoutes(primary, undefined, content)] })
+        const collection = `/api/v1/submissions/${submissionId}/documents`
+        const get = (path: string) => app.fetch(new Request(publicUrl + path, { headers: { cookie } }))
+        const post = (path: string, key: string, body: object) => app.fetch(new Request(publicUrl + path, { method: 'POST',
+          headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken, 'content-type': 'application/json', 'idempotency-key': key },
+          body: JSON.stringify(body) }))
+        const accepted = await post(collection, 'assigned-first-document', { templateId })
+        expect(accepted.status).toBe(202)
+        const job = v.object({ id: v.string(), status: v.literal('queued') }).parse(await accepted.json())
+        const documentId = job.id
+        const statusPath = accepted.headers.get('location') ?? expect.unreachable()
+        expect(await (await get(statusPath)).json()).toEqual(job)
+        expect(await (await post(collection, 'assigned-first-document', { templateId })).json()).toEqual(job)
+        expect(await (await get(collection)).json()).toMatchObject({ generationAvailable: true })
+        await source.query("UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = 'pdf-chromium'", [tenantId])
+        expect(await (await get(collection)).json()).toMatchObject({ generationAvailable: false })
+        await source.query("UPDATE core.tenant_plugins SET enabled = true WHERE tenant_id = $1 AND plugin_id = 'pdf-chromium'", [tenantId])
+        const worker = createDocumentRenderJob({ database, kernel: routeKernel, storage, publicUrl, assignment: { primary, tenantId, reference } })
         const work = { tenantId, documentId }
         const signal = new AbortController().signal
         const status = () => target.query('SELECT status FROM core.document_render_jobs WHERE tenant_id = $1 AND id = $2', [tenantId, documentId])
@@ -389,8 +411,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders assigned PDFs 
         expect(privateBody.html).toContain('Realtime')
         await place('dedicated:' + reference)
         const outbox = new Outbox(database, kernel.events.catalog)
-        const event = await outbox.transaction({ tenantId, actor, requestId: documentId, now },
-          tx => tx.emit('core.document_render_requested', {}, { subject: { type: 'document', id: documentId } }))
+        const pending = await target.query(`SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'core.document_render_requested'
+          AND payload#>>'{subject,id}' = $2`, [tenantId, documentId])
+        expect(pending).toHaveLength(1)
+        const event = eventEnvelopeSchema.parse(pending[0]?.payload)
         await queue.start()
         stop = await startDocumentRenderWorker(queue, worker, () => expect.unreachable('Assigned document job failed'))
         const delivery = registerDocumentRenderRequests(kernel.events.consumers, { send: () => expect.unreachable('Expected the assigned queue') })
@@ -402,6 +426,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders assigned PDFs 
         expect(await target.query('SELECT verify_code FROM core.documents WHERE tenant_id = $1 AND id = $2', [tenantId, documentId]))
           .toEqual([{ verify_code: verifyCode }])
         expect(await target.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'document.generated'", [tenantId])).toHaveLength(1)
+        expect(await (await get(statusPath)).json()).toEqual({ id: documentId, status: 'ready' })
+        expect(await (await get('/api/public/v1/verify/' + verifyCode)).json()).toMatchObject({ status: 'valid', submissionNumber: 19 })
+        await source.query("UPDATE core.tenants SET settings = settings || jsonb_build_object('pdfa', true) WHERE id = $1", [tenantId])
+        const regenerated = await post(`/api/v1/documents/${documentId}/regenerate`, 'assigned-regenerate', {})
+        expect(regenerated.status).toBe(202)
+        const retry = v.object({ id: v.string() }).parse(await regenerated.json())
+        expect(await target.query('SELECT template_id, template_version, pdfa FROM core.document_render_jobs WHERE tenant_id = $1 AND id = $2',
+          [tenantId, retry.id])).toEqual([{ template_id: templateId, template_version: 1, pdfa: true }])
+        expect(await source.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1', [tenantId])).toEqual([])
+
       } finally {
         await stop?.()
         await queue.close()

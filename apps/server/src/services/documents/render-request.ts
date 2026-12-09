@@ -6,7 +6,7 @@ import type { ReceiptPurpose } from './receipt-source.js'
 import type { WorkflowDocumentBinding } from './workflow-binding.js'
 
 export async function chooseDocumentTemplate(tx: SqlExecutor, kernel: Parameters<typeof readDocumentTemplate>[1],
-  tenantId: string, formId: string, preferred: string | null, formLocale: string | null) {
+  tenantId: string, formId: string, preferred: string | null, formLocale: string | null, authority = tx) {
   const id = preferred ?? `dt_${formId.slice(4)}`
   if (!preferred) {
     const name = formLocale?.split('-')[0] === 'tr' ? 'Otomatik PDF' : 'Automatic PDF'
@@ -15,7 +15,7 @@ export async function chooseDocumentTemplate(tx: SqlExecutor, kernel: Parameters
     if (inserted) await tx.query(`INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition)
       VALUES ($1,$2,1,'{}')`, [tenantId, id])
   }
-  return readDocumentTemplate(tx, kernel, tenantId, formId, id)
+  return readDocumentTemplate(tx, kernel, tenantId, formId, id, undefined, authority)
 }
 
 export async function enqueueDocumentRender(tx: OutboxTransaction, source: {

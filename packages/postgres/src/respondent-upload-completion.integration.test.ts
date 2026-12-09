@@ -6,10 +6,11 @@ import { join } from 'node:path'
 import { crc32 } from 'node:zlib'
 import { v } from '@oxog/vld'
 import type { StorageDriver } from '@wrongform/kernel'
-import { createIdentitySessions, createWrongformKernel, emptySchema, EventProcessor, newId, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore, type DatabasePool, type DatabasePools, type WrongformKernel } from '@wrongform/kernel'
+import { createIdentitySessions, createWrongformKernel, emptySchema, EventProcessor, newId, Outbox, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore, type DatabasePool, type DatabasePools, type WrongformKernel } from '@wrongform/kernel'
 import { createFileAccessRoutes, createFormMediaRoutes, createHttpApp, createLocalStorage, createProtectedFileContent, createRespondentMediaRoute, createRespondentUploadRoutes, createSessionAuthenticator, createUploadStagingCleanup, identifyAccessLink, registerFileScan, startRespondentSession, startServer, startOrphanUploadCleanupWorker, startUploadStagingCleanupWorker, type HttpApp } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { identityDatabase } from './identity-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -788,3 +789,53 @@ test.runIf(databaseEnabled && process.env.WRONGFORM_UPLOAD_1G_TEST === '1')('res
       expect(Buffer.from(await new Response(range).arrayBuffer())).toEqual(Buffer.from([63, 64]))
     } finally { await server.stop() }
   }))
+
+test.runIf(databaseEnabled)('scans an assigned private attachment using its primary encryption key', { timeout: 25_000 }, async () => {
+  await withTestDatabase(async ({ pool: source }) => {
+    await withTestDatabase(async ({ pool: target }) => {
+      await Promise.all([runCoreMigrations(source), runCoreMigrations(target)])
+      const masterKey = Buffer.alloc(32, 63)
+      const { database: primary, tenantId } = await seedRealtimeForm(source, masterKey)
+      await source.query("UPDATE core.tenants SET db_target = 'dedicated:scan-fixture' WHERE id = $1", [tenantId])
+      await target.query("INSERT INTO core.plans (id,name,limits) VALUES ('assigned','Assigned','{}')")
+      await target.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'assigned','Assigned','assigned','active')", [tenantId])
+      await target.query("INSERT INTO core.dedicated_database_owner (tenant_id, target_ref) VALUES ($1,'scan-fixture')", [tenantId])
+      const database = identityDatabase(target)
+      const directory = await mkdtemp(join(tmpdir(), 'wrongform-assigned-file-scan-'))
+      const kernel = await createWrongformKernel({ directory, database: primary, plugins: [], hookLogger: { warn() {}, error() {} } })
+      try {
+        const storage = { name: 'local', driver: createLocalStorage(directory) }
+        const keys = new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }]))
+        const protection = createProtectedFileContent(keys)
+        const owner = { ownerType: 'template', ownerId: newId('frm'), mime: 'image/png', size: original.length }
+        const fileId = newId('fil')
+        const storageKey = `t/${tenantId}/2026/03/${fileId}`
+        const { sha256, contentKeyVersion } = await primary.withTenant(tenantId, tx => protection.save(tx, storage.driver, tenantId,
+          { fileId, storageKey, size: owner.size, mime: owner.mime }, new Response(original).body ?? expect.unreachable()))
+        await target.query('INSERT INTO core.file_key_references (tenant_id, version) VALUES ($1,$2)', [tenantId, contentKeyVersion])
+        await database.withTenant(tenantId, tx => tx.query(`INSERT INTO core.files
+          (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id,content_key_version,scan)
+          VALUES ($1,$2,'local',$3,'private.png',$4,$5,$6,'quarantined',$7,$8,$9,'{"state":"pending"}')`,
+        [fileId, tenantId, storageKey, owner.mime, owner.size, sha256, owner.ownerType, owner.ownerId, contentKeyVersion]))
+        const scan = vi.fn(async (body: ReadableStream<Uint8Array>) => {
+          expect(Buffer.from(await new Response(body).arrayBuffer())).toEqual(original)
+          return { clean: true }
+        })
+        registerFileScan({ consumers: kernel.events.consumers, storage, protection, scan })
+        const outbox = new Outbox(database, kernel.events.catalog)
+        const processor = new EventProcessor(outbox, kernel.events.consumers, undefined, primary)
+        const emit = () => outbox.transaction({ tenantId, requestId: fileId, actor: { kind: 'system' }, now: new Date() },
+          tx => tx.emit('file.scan_requested', owner, { subject: { type: 'file', id: fileId } }))
+        const event = await emit()
+        expect(await processor.consume('core.scan-file', event)).toBe('consumed')
+        expect(await processor.consume('core.scan-file', event)).toBe('duplicate')
+        expect(scan).toHaveBeenCalledOnce()
+        const [file] = await target.query('SELECT status, scan FROM core.files WHERE tenant_id = $1 AND id = $2', [tenantId, fileId])
+        expect(file).toMatchObject({ status: 'clean', scan: { state: 'clean' } })
+        expect(await target.query('SELECT version FROM core.encryption_keys WHERE tenant_id = $1', [tenantId])).toEqual([])
+        expect(await source.query('SELECT id FROM core.files WHERE tenant_id = $1', [tenantId])).toEqual([])
+        expect(await target.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'file.accepted'", [tenantId])).toHaveLength(1)
+      } finally { await kernel.stop(); await rm(directory, { recursive: true, force: true }) }
+    })
+  })
+})
