@@ -584,6 +584,25 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
             expect(editDocument?.status()).toBe(200)
             expect(editDocument?.headers()['content-security-policy']).toContain("'wasm-unsafe-eval'")
             expect(await editDocument?.text()).not.toContain(pinnedSource)
+            const posted = editor.waitForResponse(response => response.url() === origin + '/e/editor')
+            await editor.locator('body').evaluate((body, proof) => {
+              const document = body.ownerDocument
+              const form = document.createElement('form')
+              form.action = '/e/editor'
+              form.method = 'post'
+              const field = document.createElement('input')
+              field.type = 'hidden'
+              field.name = 'proof'
+              field.value = proof
+              form.append(field)
+              body.append(form)
+              form.requestSubmit()
+            }, token)
+            const receiptEditor = await posted
+            expect(receiptEditor.status()).toBe(200)
+            expect(receiptEditor.request().method()).toBe('POST')
+            expect((await receiptEditor.request().allHeaders())['sec-fetch-site']).toBe('same-origin')
+            expect(receiptEditor.headers()['content-security-policy']).toContain("'wasm-unsafe-eval'")
             await browserExpect(editor.getByRole('heading', { name: 'Yanıtınızı düzenleyin' })).toBeVisible()
             const field = editor.getByRole('textbox', { name: 'Delivery notes' })
             await browserExpect(field).toHaveValue('Original instructions')

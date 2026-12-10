@@ -22,8 +22,7 @@ export function SubmissionReceipt({ receipt, session, t }: {
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const { confirmation } = receipt
-  const editUrl = confirmation.kind === 'message' && confirmation.showEditLink && receipt.editToken
-    ? '/e/' + encodeURIComponent(receipt.editToken) : undefined
+  const editProof = confirmation.kind === 'message' && confirmation.showEditLink ? receipt.editToken : undefined
   const receiptPdf = confirmation.kind === 'message' && confirmation.showPdfDownload && receipt.receiptPdf === true
   const pdfUrl = confirmation.kind === 'message' && confirmation.showPdfDownload ? downloadAddress(receipt.pdfUrl) : undefined
   useLayoutEffect(() => {
@@ -52,7 +51,10 @@ export function SubmissionReceipt({ receipt, session, t }: {
       {confirmation.kind === 'redirect' && <a className={receiptLink} href={confirmation.url}>{t('wizard.next')}</a>}
       {confirmation.kind === 'message' && receipt.trackingToken && <a className={receiptLink}
         href={'/s/status#' + encodeURIComponent(receipt.trackingToken)} rel="noreferrer">{t('submit.track')}</a>}
-      {editUrl && <a className={receiptLink} href={editUrl} rel="noreferrer">{t('edit.title')}</a>}
+      {editProof && <form method="post" action="/e/editor">
+        <input type="hidden" name="proof" value={editProof} />
+        <button type="submit" className={`${receiptLink} cursor-pointer`}>{t('edit.title')}</button>
+      </form>}
       {receiptPdf ? <ReceiptPdf key={`${session.id}:${receipt.submissionId}`} submissionId={receipt.submissionId} session={session} t={t} />
         : pdfUrl && <a className={receiptLink} href={pdfUrl}>{t('submit.pdf')}</a>}
     </div>

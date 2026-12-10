@@ -149,6 +149,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
           const body = incoming.postDataBuffer()
           const headers = await incoming.allHeaders()
           delete headers['accept-encoding']
+          // Intercepted requests lack the Fetch Metadata added at network dispatch.
+          if (incoming.url() === custom + '/e/editor' && incoming.isNavigationRequest()) {
+            headers['sec-fetch-site'] ??= 'same-origin'
+          }
           const response = await app.fetch(new Request(incoming.url(), { method: incoming.method(), headers,
             ...(body && { body: Uint8Array.from(body) }) }), '127.0.0.1')
           await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) })
@@ -162,9 +166,19 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
         const { editToken } = v.object({ editToken: v.string() }).parse(await response.json())
         const editPath = '/e/' + editToken
         const editApi = '/api/public/v1/edit/' + editToken
-        await page.getByRole('link', { name: 'Edit your response' }).click()
+        const document = page.waitForResponse(item => item.url() === custom + '/e/editor')
+        await page.getByRole('button', { name: 'Edit your response' }).click()
+        const opened = await document
+        expect(opened.status()).toBe(200)
+        expect(opened.request().method()).toBe('POST')
+        const editBody = opened.request().postData() ?? ''
+        expect(new URLSearchParams(editBody).get('proof')).toBe(editToken)
         await browserExpect(page.getByRole('heading', { name: 'Edit your response' })).toBeVisible()
-        expect(new URL(page.url()).origin).toBe(custom)
+        expect(page.url()).toBe(custom + '/e/editor')
+        expect((await app.fetch(new Request(otherHost + '/e/editor', { method: 'POST',
+          headers: { Origin: otherHost, 'Content-Type': 'application/x-www-form-urlencoded' }, body: editBody,
+        }), '127.0.0.1')).status).toBe(404)
+        expect((await fetchPage(custom + editPath)).status).toBe(200)
         expect((await fetchPage(otherHost + editPath)).status).toBe(404)
         expect((await fetchPage(otherHost + editApi)).status).toBe(401)
         const browserEdit = await fetchPage(custom + editApi)

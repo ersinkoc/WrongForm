@@ -60,8 +60,9 @@ Sabit biçimli özel görsel, PDF ve DOCX yüklemelerinde `X-WF-Filename` uzant�
 | `https://<custom-domain>/:formSlug` | Custom domain üzerinden public form | 3 |
 | `/l/:token` | Token'lı link (tek kullanımlık, kişiye özel, süreli) | 3 |
 | `/r/:resumeToken` | Devam bağlantısını onayla ve kaldığın yerden devam et | 3 |
-| `/e/:editToken` | Gönderim sonrası süreli düzenleme ve eski düzeltme bağlantıları. | 3 |
+| `/e/:editToken` | Eski gönderim sonrası düzenleme ve düzeltme bağlantıları. | 3 |
 | `/e/review#authorization` | E-posta düzeltme sayfası. Açık onaydan sonra aynı kökenli `POST /e/editor` düzenleyiciyi açar. | 3 |
+| `/e/editor` | Yeni makbuzdaki düzenleme düğmesinden veya e-posta onayından gelen aynı kökenli form POST'u özgün yayının düzenleyicisini açar. | 3 |
 | `/s/status#trackingToken` | Dolduran için durum takip sayfası. Eski `/s/:trackingToken` bağlantıları desteklenir. | 6 |
 | `/a/review?d=:decision#authorization` | E-postadan onay/red sayfası (GET onay ekranı gösterir, işlem POST ile). Eski `/a/:actionToken` bağlantıları desteklenir. | 6 |
 | `/v/:verifyCode` | Belge doğrulama sayfası | 4 |
@@ -612,7 +613,7 @@ Katılımcı ekleri ve yönetimden eklenen form, tema, PDF ve sayısallaştırma
 
 Katılımcı oturumunun JSON kaydında sabit doğrulayıcılar `registry.tenantValidatorScripts` alanında, katılımcı düzenleme bağlamında ise `tenantValidatorScripts` alanında bulunur. Bu kaynaklar yalnız ilgili oturumun veya düzenleme bağlantısının özgün yayımından alınır. Kaynak ilk HTML içinde bulunmaz. Belge, özgün yayımda en az bir geçerli betik bulunduğunda QuickJS için WebAssembly izni alır. Bkz. [ADR 0909](../adr/0909-published-script-runtime-csp.md) ve [ADR 0930](../adr/0930-published-tenant-validator-lock.md).
 
-Yeni düzenleme istemcisi `/api/public/v1/response-edit` ailesine `Authorization: Bearer` başlığında gerekli kanıtı gönderir. Eski `/api/public/v1/edit/:editToken` ailesi mevcut yetki koşullarıyla çalışır. `POST /e/editor` aynı kökenden form gövdesinde geçerli düzenleyici kanıtı alır, yayının belgesini açar ve yanıtı kaydetmez. Belge özgün yayın betik içeriyorsa mevcut WebAssembly iznini alır. [ADR 1190](../adr/1190-send-response-correction-proofs-outside-addresses.md).
+Yeni düzenleme istemcisi `/api/public/v1/response-edit` ailesine `Authorization: Bearer` başlığında gerekli kanıtı gönderir. Eski `/api/public/v1/edit/:editToken` ailesi mevcut yetki koşullarıyla çalışır. `POST /e/editor` aynı kökenden form gövdesinde geçerli düzenleyici kanıtı alır, yayının belgesini açar ve yanıtı kaydetmez. Belge özgün yayın betik içeriyorsa mevcut WebAssembly iznini alır. Gönderim makbuzundaki düzenleme düğmesi `editToken` değerini bu form gövdesinde taşır. [ADR 1190](../adr/1190-send-response-correction-proofs-outside-addresses.md) · [ADR 1191](../adr/1191-open-receipt-editor-with-form-post.md).
 
 Düzenleme bağlamı yayına sabit uzak doğrulayıcı kimliklerini `remoteValidators` alanında taşır. Sunucu alan yolunu, kilitleri, güncel değerleri ve yayın ifadelerini kullanarak doğrulayıcının girdisini hesaplar. Düzenleme ucu özgün katılımcı oturumunun kanıtını istemez. Geçersiz düzenleme kanıtı `401`, eski revizyon `409`, etkin olmayan veya eşleşmeyen kural `404` döndürür.
 

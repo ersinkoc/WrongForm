@@ -69,3 +69,27 @@ test('renders confirmation text and keeps the tracking proof in the link fragmen
     expect(fetch).not.toHaveBeenCalled()
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })
+
+test('opens the receipt editor with a form body only when editing is offered', async () => {
+  const editToken = 'A'.repeat(43)
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  const submit = vi.fn((event: Event) => event.preventDefault())
+  host.addEventListener('submit', submit)
+  const button = page.getByRole('button', { name: 'Edit your response' })
+  try {
+    flushSync(() => root.render(<SubmissionReceipt receipt={{ ...receipt, editToken }} session={session} t={t} />))
+    await expect.element(button).not.toBeInTheDocument()
+    const confirmation = { ...receipt.confirmation, showEditLink: true }
+    flushSync(() => root.render(<SubmissionReceipt receipt={{ ...receipt, confirmation }} session={session} t={t} />))
+    await expect.element(button).not.toBeInTheDocument()
+    flushSync(() => root.render(<SubmissionReceipt receipt={{ ...receipt, confirmation, editToken }} session={session} t={t} />))
+    await button.click()
+    expect(submit).toHaveBeenCalledOnce()
+    const form = host.querySelector('form')
+    expect(form?.getAttribute('action')).toBe('/e/editor')
+    expect(form?.method).toBe('post')
+    expect(new FormData(form ?? expect.unreachable('Expected edit action form')).get('proof')).toBe(editToken)
+  } finally { root.unmount(); host.remove() }
+})

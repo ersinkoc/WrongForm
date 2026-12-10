@@ -204,7 +204,7 @@ interface InboxActionDef {
 
 - **Admin düzenlemesi:** `PATCH /submissions/:id { values }` → engine ile tam doğrulama (gönderildiği versiyonla), değişen anahtarlar `submission_events` (`edited`, `{ changes: [{ key, from, to }] }`, sensitive alanlarda değerler maskeli) + `submission.updated`. Bkz. [ADR 0453](../../adr/0453-admin-response-value-edit.md).
 - **Düzeltme isteği:** `submissions:edit` izni olan ekip üyesi özgün yanıta not ve alan listesi ekler. Yalnız gönderim sırasında doğrulanmış e-posta adresine, yedi gün içinde yeniden kullanılabilen bir kurtarma adresi ve en çok on dakika geçerli tek kullanımlık erişim kanıtı gönderilir. Özgün doğrulanmış alıcı süre dolduğunda aynı adresten yeni kanıt isteyebilir (ADR 1134). Alan listesi üst düzey veri anahtarlarını kullanır. `null`, formdaki düzenlenebilir alanların tamamını kapsar. Doğrulanmış değerler, erişim bağlantısı kilitleri ve ekler korunur. Başarılı düzeltme isteği aynı işlemde tamamlar ve `submission.updated` olayını dolduran aktörüyle yazar. Bkz. [ADR 0460](../../adr/0460-verified-correction-requests.md).
-- **Gönderim sonrası düzenleme penceresi:** `submit.editWindowHours`.
+- **Gönderim sonrası düzenleme penceresi:** `submit.editWindowHours`. Makbuzdaki düzenleme düğmesi kanıtı aynı kökenli form POST gövdesinde taşır. Önceden kaydedilmiş düzenleme bağlantıları mevcut süre ve yetki koşullarıyla çalışır. Bkz. [ADR 1191](../../adr/1191-open-receipt-editor-with-form-post.md).
 
 ### 2.9 Export'lar (`exports-core`)
 
