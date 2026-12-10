@@ -4377,6 +4377,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `tooling/security/authorization-{cases,evidence,evidence.test}.ts`, `packages/postgres/src/runtime-custom-domain.integration.test.ts`
 - Kabul kriterleri: Aynı form kısa adı iki doğrulanmış alanda kendi yayımlanmış sürümünü açar. Başka kuruluşun adresi reddedilir. Her paketlenmiş işlemde doğru kurulum, tarayıcı veya mevcut yetki kategorisinin kanıtı zorunludur.
 - Doğrulama: 16 PostgreSQL ve tarayıcı testi, 12 kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin tamamı ilgili matris kontrolünü geçti. Genel doğrulamada 3.022 test geçti.
+- GitHub doğrulaması: `166a4872` ana dal koşusunun yayımladığı rapor indirildi. Genel kanıt ve kapsam matrisi doğrulayıcıları 441 paketlenmiş işlemin tamamında geçti. [CI kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/48642913490/artifacts/16458303399)
 
 ### P7-T16fx — Federasyon sonrası yerel MFA'yı gerçek Keycloak ile doğrula
 
