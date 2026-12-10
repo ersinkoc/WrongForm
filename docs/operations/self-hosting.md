@@ -46,6 +46,8 @@ For deployments with a TLS-enabled PostgreSQL server, set `WRONGFORM_DATABASE_TL
 
 Use the [network connections inventory](network-connections.md) to review required listeners and outbound destinations for the features you enable.
 
+Use the [data protection inventory](../security/data-protection.md) to review what the installation stores, sends and logs. Include organization-specific fields, independent infrastructure and any retained downloads in your deployment assessment.
+
 ## Email, SMS, and webhooks
 
 Configure SMTP during setup or through deployment configuration to send invitations and one-time sign-in links. Sign-in links expire ten minutes after issuance. Request a new link if the previous one expired. For local testing, add `--profile mail` to Compose, set the SMTP URL to `smtp://mailpit:1025`, and use a sender such as `wrongform@example.test`. [Mailpit inbox](http://localhost:8025/)
@@ -137,10 +139,10 @@ The installation operator controls access to the infrastructure logs and their r
 | Organization and platform audit | PostgreSQL holds append-only audit entries and their hash chains. Records identify the time, scope, actor, action and affected resource. Where available, the source event identifier connects the audit entry to the originating event. | Organization readers need `audit:read` in the active organization. The installation operator runs CLI exports with the installation database credential. Audit entries persist in PostgreSQL across restarts. Configure retention for database backups and exported copies separately. |
 | Audit export | The CLI writes JSON Lines for the selected scope to stdout. The caller chooses where to save it. A local verifier checks the chain. | Store exports and any trusted chain heads in restricted storage. Retention and deletion of exports are controlled by the operator. |
 | PDF renderer, PostgreSQL, reverse proxy and optional ClamAV | Each service produces its own operational diagnostics. The bundled Caddy configuration leaves request access logging disabled. | Service and infrastructure configuration controls access, logging levels and retention. Use restrictive settings for database statements and proxy request metadata. |
-
-The production application and PDF renderer images set `NODE_OPTIONS=--disable-sigusr1` to prevent `SIGUSR1` from opening the Node inspector. Include that flag if you override `NODE_OPTIONS`. [Node runtime option](https://nodejs.org/api/cli.html#--disable-sigusr1)
 | Browser | Admin and runtime code execute in the user's browser. Browser console output is local to the browser or tools attached to it. | Browser console capture is controlled by the user or the test runner. |
 | Optional OTLP | Set `WRONGFORM_TELEMETRY_OTLP_ENDPOINT` to the collector's OTLP/HTTP base address. WrongForm sends HTTP traces and latency metrics using route templates, methods, status codes and timings. | The operator controls the collector and its retention. Audit storage and verification remain local. |
+
+The production application and PDF renderer images set `NODE_OPTIONS=--disable-sigusr1` to prevent `SIGUSR1` from opening the Node inspector. Include that flag if you override `NODE_OPTIONS`. [Node runtime option](https://nodejs.org/api/cli.html#--disable-sigusr1)
 
 Use the audit timeline for administrative changes and security events. In the operational stream, match the response's `X-Request-ID` to `requestId` for a matched HTTP 403 or an exception that produced a 5xx response. The record includes the status and the static operation identifier where available. Request and exception contents are omitted. Audit times are exported in UTC. The JSON stream also includes timestamps. Plugin fields such as credentials, session tokens and values marked sensitive are masked before the writer emits a record. Review any independent proxy, database or container forwarding before including those records in a central store.
 

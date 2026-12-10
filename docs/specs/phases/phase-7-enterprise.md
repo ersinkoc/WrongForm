@@ -139,6 +139,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - SBOM (CycloneDX, dev aracı), bağımlılık denetimi, imaj imzalama (cosign), sürüm notlarında güvenlik bölümü. Uygulama SBOM çıktısı sabit pnpm sürümüyle üretim kilit grafiğinden çıkarılır. Bkz. [ADR 1105](../../adr/1105-build-a-runtime-dependency-sbom-in-ci.md).
 - Üretim bağımlılığı bildirimleri kod değişikliklerinde ve varsayılan dalda günlük takvimle denetlenir. Bakım politikası her önem düzeyi için inceleme ve düzeltme sürelerini belirler. Bkz. [ADR 1149](../../adr/1149-track-production-advisory-remediation.md).
 - OWASP ASVS L2 kontrol listesi `docs/security/asvs.md` olarak tutulur. Uygulanabilirlik kararları gerekçe ve yerel kanıt bağlantısıyla kaydedilir. Paketlenen protokol veya roller değiştiğinde karar yeniden incelenir. Bkz. [ADR 1171](../../adr/1171-record-asvs-applicability.md).
+- Yerleşik veri akışları genel, gizli ve kısıtlı veri sınıflarıyla belgelenir. Kodlanmış değerler ve kopyalar okunabilir içeriğe göre sınıflandırılır. Depolama, erişim, bütünlük, saklama, log ve bağımsız dağıtım sorumlulukları sürüm kanıtında izlenir. [Veri koruma envanteri](../../security/data-protection.md) · [ADR 1187](../../adr/1187-document-data-protection-levels-and-evidence.md)
 - Paketlenen dağıtımın gelen bağlantıları, iç servisleri ve yapılandırılabilir dış hedefleri ağ envanterinde yer alır. Eklenti ağ izinleri dağıtım kilidiyle doğrulanır. [Ağ envanteri](../../operations/network-connections.md) · [ADR 1153](../../adr/1153-document-deployment-network-boundaries.md)
 - Helm kurulumunda API ve işçi için ayrı giden bağlantı izin listeleri etkinleştirilebilir. Seçim sürüm ve bileşen etiketleriyle yapılır. [ADR 1154](../../adr/1154-limit-helm-application-egress.md)
 - Paketlenen Caddy dağıtımı, ana HTTPS hostunun alt alanlarına HSTS yayılımını kurulum yöneticisinin açık ayarıyla etkinleştirir. Ayar yalnız HTTPS üzerinden hizmet veren alt alan ağacında kullanılır. Bkz. [ADR 1125](../../adr/1125-verify-primary-host-hsts-inheritance.md).
@@ -3700,6 +3701,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: Ortak yönetim ve doldurma statik dosya yükleyicisi, HTTP testi ve tarayıcı yanıtları kılavuzu
 - Kabul kriterleri: Yönetim ve katılımcı paketleri izinli dosyaları doğru içerik türüyle sunar. Derleme dizinine kopyalanan kaynak kodu, kaynak haritası, tanılama ve log dosyaları GET ve HEAD isteklerinde 404 döner. HTML belge yolları ve statik önbellek başlıkları çalışır.
 - Doğrulama: 10 odaklı HTTP testi ve iki veritabanı düzeninde paketli tarayıcı provası geçti. Üretim imajındaki iki tarayıcı paketinde kaynak haritası veya kaynak haritası bildirimi bulunmadı. Genel doğrulamanın ikinci koşusunda 3.001 test geçti.
+
+### P7-T16cs — Veri koruma sınıflarını ve kanıtlarını belgele
+- [x] Durum
+- Bağımlılık: P7-T06, P7-T09, P7-T16x, P7-T16cn
+- Referans: §2.3, §2.5, §2.9, `03 §3–10`, ADR 1187 ve ASVS 14.1–14.2
+- Dosyalar: Güvenlik veri envanteri, kurulum kılavuzu, ASVS kanıtı
+- Kabul kriterleri: Kimlik, form, yanıt, dosya, çıktı, log, yedek, tarayıcı ve entegrasyon akışları içerik ve kopya düzeyinde sınıflandırılır. Her sınıf erişim, şifreleme, bütünlük, saklama ve log kurallarına bağlanır. PostgreSQL testleri seçili yerleşik davranışları doğrular ve kapsanmayan dağıtım koşulları açık gereksinim olarak izlenir.
+- Doğrulama: 28 yerel kaynak bağlantısı, ASVS kontrol listesi ve 13 PostgreSQL testi doğrulandı. Altı ASVS maddesinde yerleşik kanıtlar ve açık kalan kapsam kaydedildi. Genel doğrulamada 3.001 test geçti.
 
 ## 4. Çıkış kapısı
 
