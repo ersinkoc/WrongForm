@@ -2,13 +2,16 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations, systemRolePermissions } from '@wrongform/kernel'
 import {
+  createDocumentDraftPreviewRoute, createDocumentDraftTemplateOptionsRoute, createDocumentPdfElementsRoute,
   createDocumentReadRoutes, createDocumentRenderRoutes, createDocumentTemplateRoutes, createHttpApp, createLocalStorage,
-  createPublishedTemplatePreviewRoute, createSessionAuthenticator, sessionCookies,
+  createPdfOverlaySourceRoutes, createPublishedTemplatePreviewRoute, createSessionAuthenticator, sessionCookies,
 } from '@wrongform/server'
 import { expect, test } from 'vitest'
+import { fixturePdf } from './document-pdf-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -17,6 +20,10 @@ const roles = ['owner', 'admin', 'editor', 'reviewer', 'viewer'] as const
 const templates = '/document-templates'
 const identity = v.object({ id: v.string() })
 const page = v.object({ items: v.array(identity) })
+const sourceReceipt = v.object({ fileId: v.string() })
+const overlay = { id: 'pdf-overlay', package: '@wrongform/plugin-pdf-overlay', version: '0.1.0', trust: 'core' } as const
+const sourcePdf = fixturePdf(1)
+const uploadHeaders = { 'Content-Type': 'application/pdf', 'X-WF-Filename': 'Fixture.pdf', 'Idempotency-Key': 'draft-source' }
 const pdf = Uint8Array.from(Buffer.from('%PDF-1.7\nSynthetic fixture\n%%EOF\n'))
 const png = Uint8Array.from(Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC', 'base64'))
@@ -31,9 +38,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('separates PDF template
   try {
     await withTestDatabase(async ({ pool }) => {
       await runCoreMigrations(pool)
-      const database = identityDatabase(pool)
+      const database = identityDatabase(pool, ['plugins'])
       const masterKey = Buffer.alloc(32, 184)
-      const kernel = await createWrongformKernel({ directory, database, plugins: [], hookLogger: { warn() {}, error() {} } })
+      const deploy = fileURLToPath(new URL('../../../deploy/', import.meta.url))
+      const kernel = await createWrongformKernel({ directory: deploy, database, installationPool: pool, plugins: [overlay],
+        corePackages: new Map([[overlay.id, overlay.package]]), hookLogger: { warn() {}, error() {} } })
       try {
         const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected PostgreSQL authorization')
         const sessions = createIdentitySessions(database, { masterKey })
@@ -42,18 +51,23 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('separates PDF template
           VALUES ('pdf-chromium','0.1.0','core','{}','installed','fixture-renderer'), ('pdf-designer','0.1.0','core','{}','installed','fixture-layout')`)
         kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}),
           render: async () => pdf, rasterize: async () => [{ page: 1, widthPt: 595, heightPt: 842, png }] })
+        kernel.registries.pdfElements.registerForReload('pdf-chromium', { name: 'note', label: { en: 'Note' }, icon: 'file',
+          defaultProps: {}, propsSchema: v.strictObject({}), render: () => '<p>Note</p>' })
         kernel.registries.pdfLayouts.registerForReload('pdf-designer', { name: 'designed', definitionSchema: v.strictObject({ text: v.string() }),
           plan: () => ({ publishedFileIds: [], tenantLogo: false, verification: false }),
           render: () => ({ html: '<p>Fixture</p>', paper: 'A4', orientation: 'portrait',
             marginsMm: { top: 10, bottom: 10, left: 10, right: 10 }, assets: {} }) })
         const active = { ...kernel, isCurrentPlugin: (id: string, candidate: string | null) =>
-          (id === 'pdf-chromium' && candidate === 'fixture-renderer') || (id === 'pdf-designer' && candidate === 'fixture-layout') }
+          (id === 'pdf-chromium' && candidate === 'fixture-renderer') || (id === 'pdf-designer' && candidate === 'fixture-layout')
+          || kernel.isCurrentPlugin?.(id, candidate) === true }
         const app = createHttpApp({
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
           rateLimiter: createRateLimiter(database, { secret: masterKey }),
           routes: [
-            ...createDocumentTemplateRoutes(active), createPublishedTemplatePreviewRoute(active, storage),
+            ...createDocumentTemplateRoutes(active, storage), createPublishedTemplatePreviewRoute(active, storage),
+            createDocumentDraftPreviewRoute(active, storage), createDocumentPdfElementsRoute(active),
+            createDocumentDraftTemplateOptionsRoute(active), ...createPdfOverlaySourceRoutes({ kernel: active, storage, scanFiles: false }),
             ...createDocumentRenderRoutes({ kernel: active, storageAvailable: true }),
             ...createDocumentReadRoutes({ kernel: active, storage, masterKey, publicUrl }),
           ],
@@ -67,7 +81,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('separates PDF template
           return async (path: string, status: number, method = 'GET', body?: object, headers?: Record<string, string>) => {
             const response = await app.fetch(new Request(publicUrl + '/api/v1' + path, { method,
               headers: { cookie, 'X-WF-CSRF': session.csrfToken, ...(body && { 'Content-Type': 'application/json' }), ...headers },
-              ...(body && { body: JSON.stringify(body) }),
+              ...(body && { body: body instanceof Uint8Array ? new Uint8Array(body) : JSON.stringify(body) }),
             }))
             expect(response.status, method + ' ' + path).toBe(status)
             return response
@@ -77,7 +91,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('separates PDF template
         async function seedOrganization(slug: string, verifyCode: string) {
           const tenantId = newId('tnt')
           await pool.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,$2,$2,'document-fixture','active')", [tenantId, slug])
-          await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-chromium',true),($1,'pdf-designer',true)",
+          await pool.query(`INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled)
+            VALUES ($1,'pdf-chromium',true),($1,'pdf-designer',true),($1,'pdf-overlay',true)`,
             [tenantId])
           const users = []
           for (const key of roles) {
@@ -108,6 +123,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('separates PDF template
           const draft = { name: slug + ' layout', formId, definition: { text: slug } }
           const template = await owner.request(templates, 201, 'POST', draft)
           const { id: templateId } = identity.parse(await template.json())
+          const draftPath = '/forms/' + formId + '/draft'
+          const sources = draftPath + '/pdf-sources'
+          const upload = await owner.request(sources, 201, 'POST', sourcePdf, { ...uploadHeaders, 'Idempotency-Key': 'initial-source' })
+          const { fileId: overlayFile } = sourceReceipt.parse(await upload.json())
+          const overlayTemplate = await owner.request(templates, 201, 'POST', { kind: 'overlay', name: 'Overlay', formId,
+            definition: { baseFileId: overlayFile, pages: [{ index: 0, widthPt: 595, heightPt: 842 }], placements: [],
+              font: { family: 'sans', sizePt: 12, color: '#000000' } } })
+          const { id: overlayTemplateId } = identity.parse(await overlayTemplate.json())
           const fileId = newId('fil')
           const documentId = newId('doc')
           const storageKey = `t/${tenantId}/2026/01/${fileId}`
@@ -119,7 +142,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('separates PDF template
             VALUES ($1,$2,$3,$4,1,$5,$6,$7)`, [documentId, tenantId, submissionId, templateId, fileId, sha256, verifyCode])
           const documents = '/submissions/' + submissionId + '/documents'
           const job = identity.parse(await (await owner.request(documents, 202, 'POST', { templateId })).json())
-          return { users, owner, draft, templateId, tag: revision(template), submissionId, document: '/documents/' + documentId,
+          return { users, owner, draft, templateId, draftPath, sources, overlayFile, overlayTemplateId,
+            tag: revision(template), submissionId, document: '/documents/' + documentId,
             documents, job: '/document-jobs/' + job.id }
         }
 
@@ -133,6 +157,37 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('separates PDF template
             const revokes = key === 'owner' || key === 'admin'
             const designs = revokes || key === 'editor'
             const generates = revokes || key === 'reviewer'
+            const draftPreviewPath = current.draftPath + '/print-preview'
+            const saved = await request(draftPreviewPath, 200, 'POST', { rev: 0 })
+            expect(await saved.json()).toMatchObject({ rev: 0, pages: [{ page: 1, png: Buffer.from(png).toString('base64') }] })
+            await request(draftPreviewPath, designs ? 200 : 403, 'POST', { rev: 0, definition: current.draft.definition })
+            await request(other.draftPath + '/print-preview', 404, 'POST', { rev: 0 })
+            const options = await request(current.draftPath + '/print-templates', 200)
+            const optionIds = page.parse(await options.json()).items.map(item => item.id)
+            expect(optionIds).toContain(current.templateId)
+            expect(optionIds.includes(current.overlayTemplateId)).toBe(designs)
+            await request(other.draftPath + '/print-templates', 404)
+            const elements = await request(current.draftPath + '/pdf-elements', designs ? 200 : 403)
+            if (designs) expect(await elements.json()).toMatchObject({ items: [{ name: 'pdf-chromium/note' }] })
+            await request(other.draftPath + '/pdf-elements', 404)
+            const knownSource = current.sources + '/' + current.overlayFile
+            const sourceList = await request(current.sources, designs ? 200 : 403)
+            const uploaded = await request(current.sources, designs ? 201 : 403, 'POST', sourcePdf, uploadHeaders)
+            const inspection = await request(knownSource, designs ? 200 : 403)
+            const image = await request(knownSource + '/pages/0', designs ? 200 : 403)
+            if (designs) {
+              expect(await sourceList.json()).toMatchObject({ items: expect.arrayContaining([{ fileId: current.overlayFile,
+                name: 'Fixture.pdf', mime: 'application/pdf', size: sourcePdf.length, status: 'clean' }]) })
+              expect(sourceReceipt.parse(await uploaded.json()).fileId).not.toBe(current.overlayFile)
+              expect(await inspection.json()).toMatchObject({ inspection: { pages: [{ index: 0, widthPt: 595, heightPt: 842 }] } })
+              expect(image.headers.get('cache-control')).toBe('no-store')
+              expect(new Uint8Array(await image.arrayBuffer())).toEqual(png)
+              await request(current.sources + '/' + other.overlayFile, 404)
+            }
+            await request(other.sources, 404)
+            await request(other.sources, 404, 'POST', sourcePdf, uploadHeaders)
+            await request(other.sources + '/' + other.overlayFile, 404)
+            await request(`${other.sources}/${other.overlayFile}/pages/0`, 404)
             const list = await request(templates, designs ? 200 : 403)
             await request(currentTemplate, designs ? 200 : 403)
             await request(otherTemplate, 404)

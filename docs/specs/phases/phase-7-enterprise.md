@@ -4105,6 +4105,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Sahip, yönetici ve inceleyen kendi PDF paketini oluşturur ve indirir. Sahip ve yönetici kendi CSV çıktısını oluşturur, listeler ve indirir. Aktif kuruluş ve sahiplik, üstveri, akış ve imzalı bağlantı isteklerinde geçerlidir. Gerekli izin kaldırılırsa mevcut imzalı bağlantı ve akış erişimi reddedilir. Dosyalar çalışan işçiler tarafından özel depoya yazılır.
 - Doğrulama: Dört PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin 200'ü iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
 
+### P7-T16eq — Varsayılan rollerle taslak PDF izinlerini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16eo
+- Referans: §2.9, `07 §4.7`, ADR 0544 ve ADR 1237
+- Dosyalar: PostgreSQL belge izin testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Beş varsayılan rol kayıtlı form taslağını önizler ve kullanılabilir şablonları listeler. Özel PDF kaynakları, yerleşim şablonları, öğe kataloğu ve çalışma kopyası önizlemesi sahip, yönetici ve düzenleyiciye açıktır. Diğer kuruluşun formu ve aynı kuruluşun başka formuna ait PDF kaynağı görülmez.
+- Doğrulama: Üç PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin 207'si iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
