@@ -4282,6 +4282,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yalnız yanıtı gönderen oturum PDF durumuna ve imzalı indirmeye erişir. Görsel yalnız kendisini kullanan yayının oturumlarına sunulur. İki kuruluşun özel alan adı, imzaları ve dosyaları ayrı kalır. İptal edilen makbuz ve karantinadaki görsel önceden verilmiş imzayla da açılamaz. Diğer kuruluşun indirmeleri devam eder.
 - Doğrulama: 20 PostgreSQL testi, yedi kanıt raporu testi ve ASVS kontrolü geçti. Ayrı katılımcı gecikme testi bu koşuda çalıştırılmadı. Beş paketlenmiş dosya işlemi matrise bağlandı. Genel doğrulamada 3.017 test geçti.
 
+### P7-T16fm — Herkese açık belge doğrulamasının kapsamını doğrula
+- [x] Durum
+- Bağımlılık: P7-T16fl
+- Referans: §2.9, `07 §4.7`, ADR 0500, ADR 0501, ADR 0503, ADR 1058, ADR 1225 ve ADR 1259
+- Dosyalar: PostgreSQL katılımcı dosya testi ve işlem kanıtı eşlemesi
+- Kabul kriterleri: Yalnız kurulum adresi oturumsuz doğrulama sayfasını ve API'yi sunar. Farklı kuruluşların kodları yalnız kendi üstverisiyle eşleşir. Diğer PDF'nin özeti eşleşmez ve logo imzası diğer kodda çalışmaz. İptal edilen belgenin doğru özeti eşleşmeye devam eder ve iptal durumu görünür. Tema logosu kaldırılırsa önceki imza çalışmaz ve diğer kuruluşun doğrulaması etkilenmez.
+- Doğrulama: Altı PostgreSQL testi, yedi kanıt raporu testi ve ASVS kontrolü geçti. Dört paketlenmiş doğrulama işlemi matrise bağlandı. Genel doğrulamada 3.017 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

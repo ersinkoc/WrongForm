@@ -2,11 +2,12 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import {
-  createCustomDomainRouter, createFileAccessRoutes, createHttpApp, createLocalStorage, createRespondentMediaRoute,
-  createRespondentReceiptDocumentRoutes, identifyAccessLink, startRespondentSession,
+  createCustomDomainRouter, createDocumentVerifyRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage, createPluginAssets,
+  createRespondentMediaRoute, createRespondentReceiptDocumentRoutes, identifyAccessLink, loadBrowserAssets, loadRuntimeSpa, startRespondentSession,
 } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -18,7 +19,7 @@ const readyReceipt = v.object({ status: v.literal('ready'), url: v.string() })
 const mediaGrant = v.object({ url: v.string(), expiresAt: v.iso.datetime() })
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')(
-  'separates receipt PDFs and published media across organization domains', { timeout: 30_000 }, async () => {
+  'separates receipt PDFs, media and document verification across organizations', { timeout: 30_000 }, async () => {
     const directory = await mkdtemp(join(tmpdir(), 'wrongform-respondent-artifacts-'))
     try {
       await withTestDatabase(async ({ pool }) => {
@@ -64,7 +65,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')(
               [tenantId, template])
           })
           const pdf = Buffer.from('%PDF-1.7\nSynthetic receipt for ' + slug + '\n%%EOF\n')
-          const put = async (fileId: string, bytes: Buffer, name: string, mime: string, kind: 'document' | 'form_media', ownerId: string) => {
+          const put = async (fileId: string, bytes: Buffer, name: string, mime: string, kind: 'document' | 'form_media' | 'theme', ownerId: string) => {
             const key = `t/${tenantId}/2026/12/${fileId}`
             const digest = createHash('sha256').update(bytes).digest('hex')
             await storage.driver.put(key, new Blob([new Uint8Array(bytes)]).stream(), { size: bytes.length, mime })
@@ -73,7 +74,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')(
             return digest
           }
           const pdfDigest = await put(pdfId, pdf, 'receipt.pdf', 'application/pdf', 'document', documentId)
-          await put(mediaId, image, 'logo.png', 'image/png', 'form_media', workspaceId)
+          await put(mediaId, image, 'published.png', 'image/png', 'form_media', workspaceId)
+          const themeId = newId('thm')
+          const logoId = newId('fil')
+          await pool.query("INSERT INTO core.themes (id,tenant_id,name,tokens) VALUES ($1,$2,'Verification theme','{}')", [themeId, tenantId])
+          await put(logoId, image, 'verification.png', 'image/png', 'theme', themeId)
+          await pool.query('UPDATE core.themes SET logo_file_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, themeId, logoId])
+          await pool.query('UPDATE core.forms SET theme_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, themeId])
           await pool.query('INSERT INTO core.form_version_media (tenant_id,form_id,version_id,file_id) VALUES ($1,$2,$3,$4)',
             [tenantId, formId, versionId, mediaId])
           await pool.query(`INSERT INTO core.documents (id,tenant_id,submission_id,template_id,template_version,file_id,sha256,verify_code)
@@ -82,7 +89,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')(
             file_id,requested_by,requested_by_kind,locale,status,requested_at,completed_at,receipt_public)
             VALUES ($1,$2,$3,$4,'1',$5,1,$6,$7,'respondent','en','ready',now(),now(),true)`,
           [documentId, tenantId, responseId, workspaceId, template, pdfId, respondent.id])
-          return { tenantId, origin: 'https://' + hostname, respondent, peer, newer, mediaId, image, responseId, documentId, pdf, transport }
+          return { tenantId, slug, origin: 'https://' + hostname, respondent, peer, newer, mediaId, image, responseId, documentId,
+            pdf, pdfDigest, themeId, verifyCode, transport }
         }
 
         const first = await seed('first', '1ABCDEFGHJ', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC', 'base64'), 'header')
@@ -90,12 +98,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')(
         const kernel = await createWrongformKernel({ directory, database, plugins: [], hookLogger: { warn() {}, error() {} } })
         try {
           const context = { database, kernel, storage, masterKey, publicUrl: origin }
+          const shared = await loadBrowserAssets(fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)))
+          const assets = createPluginAssets({ kernel, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
+          const runtime = await loadRuntimeSpa(fileURLToPath(new URL('../../../apps/runtime/dist/', import.meta.url)), assets)
           const app = createHttpApp({
             version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
             security: { requests: kernel.requests, customDomains: createCustomDomainRouter(database, new URL(origin)) },
             rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: [
               ...createFileAccessRoutes(context), ...createRespondentReceiptDocumentRoutes({ ...context, requests: kernel.requests }),
-              createRespondentMediaRoute(context),
+              createRespondentMediaRoute(context), runtime.verificationRoute,
+              ...createDocumentVerifyRoutes(database, { storage, masterKey, requests: kernel.requests }),
             ],
           })
           const request = (url: string, token?: string, headers?: Record<string, string>, method = 'GET') =>
@@ -145,8 +157,45 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')(
             expect((await request(other.origin + imageUrl.pathname + imageUrl.search)).status).toBe(404)
             return { getReceipt, readMedia }
           }
+          const verificationPath = (code: string) => '/api/public/v1/verify/' + code
+          const digestCheck = async (code: string, sha256: string) => {
+            const response = await app.fetch(new Request(origin + verificationPath(code) + '/check', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sha256 }),
+            }))
+            expect(response.status).toBe(200)
+            return response.json()
+          }
+          async function checkVerification(own: typeof first, other: typeof first) {
+            const path = verificationPath(own.verifyCode)
+            const page = await request(origin + '/v/' + own.verifyCode)
+            expect(page.status).toBe(200)
+            expect(page.headers.get('x-robots-tag')).toBe('noindex, nofollow')
+            expect((await request(own.origin + '/v/' + own.verifyCode)).status).toBe(404)
+            expect((await request(own.origin + path)).status).toBe(404)
+            const verified = await request(origin + path)
+            expect(verified.status).toBe(200)
+            expect(verified.headers.get('cache-control')).toBe('no-store')
+            const metadata: unknown = await verified.json()
+            expect(metadata).toEqual({ tenantName: own.slug, formTitle: 'Artifacts', submissionNumber: 1, status: 'valid',
+              sha256: own.pdfDigest, createdAt: expect.any(String), logoUrl: expect.any(String) })
+            const { logoUrl } = v.object({ logoUrl: v.string() }).parse(metadata)
+            const logo = new URL(logoUrl, origin)
+            expect(logo.origin).toBe(origin)
+            expect(logo.pathname).toBe(path + '/logo')
+            const readLogo = () => request(logo.href)
+            const image = await readLogo()
+            expect(image.status).toBe(200)
+            expect(image.headers.get('content-type')).toBe('image/png')
+            expect(Buffer.from(await image.arrayBuffer())).toEqual(own.image)
+            expect((await request(origin + verificationPath(other.verifyCode) + '/logo' + logo.search)).status).toBe(404)
+            expect(await digestCheck(own.verifyCode, own.pdfDigest)).toEqual({ matches: true, status: 'valid' })
+            expect(await digestCheck(own.verifyCode, other.pdfDigest)).toEqual({ matches: false, status: 'valid' })
+            return readLogo
+          }
           const firstFiles = await check(first, second)
           const secondFiles = await check(second, first)
+          const firstLogo = await checkVerification(first, second)
+          const secondLogo = await checkVerification(second, first)
           await pool.query('UPDATE core.documents SET revoked_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2',
             [first.tenantId, first.documentId])
           await pool.query("UPDATE core.files SET status = 'quarantined' WHERE tenant_id = $1 AND id = $2", [first.tenantId, first.mediaId])
@@ -154,6 +203,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')(
           expect((await firstFiles.readMedia()).status).toBe(404)
           expect((await secondFiles.getReceipt()).status).toBe(200)
           expect((await secondFiles.readMedia()).status).toBe(200)
+          expect(await digestCheck(first.verifyCode, first.pdfDigest)).toEqual({ matches: true, status: 'revoked' })
+          expect(await digestCheck(second.verifyCode, second.pdfDigest)).toEqual({ matches: true, status: 'valid' })
+          expect((await firstLogo()).status).toBe(200)
+          await pool.query('UPDATE core.themes SET logo_file_id = NULL WHERE tenant_id = $1 AND id = $2', [first.tenantId, first.themeId])
+          expect((await firstLogo()).status).toBe(404)
+          expect((await secondLogo()).status).toBe(200)
         } finally { await kernel.stop() }
       })
     } finally { await rm(directory, { recursive: true, force: true }) }

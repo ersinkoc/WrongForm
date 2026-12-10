@@ -670,10 +670,11 @@ export const authorizationCases = [
   {
     id: 'respondent-artifact-authority-matrix-contract',
     file: 'packages/postgres/src/respondent-artifacts.integration.test.ts',
-    title: 'separates receipt PDFs and published media across organization domains',
-    scenario: 'Receipt session ownership, signed PDF and media delivery, publication-scoped images and live revocation across distinct domains.',
+    title: 'separates receipt PDFs, media and document verification across organizations',
+    scenario: 'Receipt ownership, publication media, public verification projection, code-bound logos and scoped revocation across organizations.',
     operations: ['getRespondentReceiptDocument', 'downloadRespondentReceiptDocument', 'getRespondentMediaLink',
-      'downloadPrivateFile', 'headPrivateFile'],
+      'downloadPrivateFile', 'headPrivateFile', 'openDocumentVerification', 'getDocumentVerification', 'checkDocumentVerification',
+      'getDocumentVerificationLogo'],
   },
   {
     id: 'respondent-submit-contract',
