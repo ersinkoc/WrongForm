@@ -103,6 +103,17 @@ export const authorizationCases = [
     operations: ['listTenantDomains', 'registerTenantDomain', 'getTenantDomain', 'restoreTenantDomain', 'archiveTenantDomain', 'verifyTenantDomain'],
   },
   {
+    id: 'default-role-organization-policy-contract',
+    file: 'packages/postgres/src/organization-policy-permissions.integration.test.ts',
+    title: 'keeps security policies owner-only and general reads scoped to organization administrators',
+    scenario: 'Two organizations and all default roles check tenant settings, usage, security policy access and organization-bound revisions.',
+    operations: ['getTenantSettings', 'updateTenantSettings', 'getTenantUsage',
+      'readTenantPasswordPolicy', 'updateTenantPasswordPolicy', 'readTenantApiKeyPolicy', 'updateTenantApiKeyPolicy',
+      'readTenantSessionPolicy', 'updateTenantSessionPolicy', 'readTenantSessionIdlePolicy', 'updateTenantSessionIdlePolicy',
+      'readTenantNetworkPolicy', 'updateTenantNetworkPolicy', 'readTenantMfaPolicy', 'changeTenantMfaPolicy', 'listTenantMfaRoleOptions',
+      'readTenantSsoPolicy', 'updateTenantSsoPolicy'],
+  },
+  {
     id: 'default-role-integration-contract',
     file: 'packages/postgres/src/integration-permissions.integration.test.ts',
     title: 'restricts webhook and tenant plugin administration to owners and admins in both organizations',

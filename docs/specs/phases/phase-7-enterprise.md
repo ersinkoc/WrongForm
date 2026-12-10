@@ -4041,6 +4041,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Her iki kuruluşta yalnız sahip ve yönetici webhook ayarlarını, teslim geçmişini, yeniden gönderimi, eklenti ayarlarını ve sır yazımını kullanır. Başka kuruluşun webhook veya teslim kaydı reddedilir. Eklenti ayarı ve sır varlığı her kuruluş için ayrı döner. Webhook imza sırrı, teslim gövdesi ve eklenti sırrı yönetim okumalarında açığa çıkmaz.
 - Doğrulama: Dört PostgreSQL dosyası ve rapor testleri toplam 10 sınamada geçti. Kapsam dışı teslim ayrıntısı ve yeniden gönderme 404 döndürdü. Paketlenmiş 441 işlemin 112'si iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.013 test geçti.
 
+### P7-T16ei — Varsayılan rollerle kuruluş güvenliği ayarlarını doğrula
+- [x] Durum
+- Bağımlılık: P7-T05, P7-T16eh
+- Referans: §2.2, §2.9, `07 §4.1 ve §4.2`, ADR 0862, ADR 0897 ve ADR 1229
+- Dosyalar: PostgreSQL kuruluş politikası izin testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Her iki kuruluşta yalnız sahip kuruluş ayarlarını değiştirir, güvenlik politikalarını görüntüler ve düzenler. Sahip ve yönetici kuruluş ayarlarını ve kullanımını görüntüler. MFA rol seçenekleri seçili kuruluşa aittir. Diğer kuruluşun revizyonu yazımda geçersizdir. Ağ, parola, anahtar yaşı ve oturum sınırları kayıttan sonra doğru kuruluşta okunur.
+- Doğrulama: 18 işlemi kapsayan PostgreSQL senaryosu, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin 128'i iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.013 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
