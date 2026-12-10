@@ -8,6 +8,7 @@ import { pluginInstallationSchema } from '../plugins/loader.js'
 import { pdfRendererConfiguration } from '../security/pdf-renderer-transport.js'
 import { ollamaConfiguration } from '../security/ollama-transport.js'
 import { privateWebhookTargetsSchema } from '../security/webhook-targets.js'
+import { installationPublicUrlSchema } from './installation-public-url.js'
 
 function endpoint(protocols: readonly string[]) {
   return v.string().refine(value => {
@@ -44,12 +45,22 @@ const masterKey = v.string().length(44).refine(value => {
   return key.byteLength === 32 && key.toString('base64') === value
 }, 'Expected a 32-byte Base64 master key.')
 
+const confirmationRedirectOrigin = installationPublicUrlSchema.refine(value => {
+  const url = URL.parse(value)
+  return url?.protocol === 'https:' && !url.hostname.includes('*') && !url.hostname.endsWith('.')
+}, 'Expected a single HTTPS origin without a wildcard.')
+const confirmationRedirectOrigins = v.array(confirmationRedirectOrigin).refine(
+  origins => new Set(origins.map(origin => new URL(origin).origin)).size === origins.length,
+  'Confirmation redirect origins must be unique.',
+)
+
 const security = v.strictObject({
   sessionTtlHours: v.number().int().positive().max(Number.MAX_SAFE_INTEGER).default(12),
   mfaRequiredForPlatformAdmins: v.boolean().default(true),
   trustedProxies: v.array(trustedProxySchema).default(() => []),
   webhookPrivateTargets: privateWebhookTargetsSchema.exactOptional(),
   tenantSmtpRelays: v.array(tenantSmtpRelaySchema).default(() => []),
+  confirmationRedirectOrigins: confirmationRedirectOrigins.exactOptional(),
 }).default(() => ({ sessionTtlHours: 12, mfaRequiredForPlatformAdmins: true, trustedProxies: [], tenantSmtpRelays: [] }))
 
 export const wrongformConfigSchema = v.strictObject({

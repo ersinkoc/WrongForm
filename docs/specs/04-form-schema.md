@@ -91,7 +91,7 @@ interface SubmitSettings {
   buttonLabel?: Text
   confirmation:
     | { kind: 'message'; title: Text; body: Text; showPdfDownload: boolean; showEditLink: boolean }
-    | { kind: 'redirect'; url: Expr }      // ifade; sonuç http(s) URL olmalı
+    | { kind: 'redirect'; url: Expr }      // kurulum içi yol veya izinli URL, bkz. 07 §4.5
   rules?: Array<{ when: Expr; confirmation: SubmitSettings['confirmation'] }>  // koşullu teşekkür
   editWindowHours?: number               // >0 ise doldurana düzenleme linki verilir
 }

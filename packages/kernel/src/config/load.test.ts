@@ -98,6 +98,13 @@ test('supports an environment-only installation', async () => {
   })
 })
 
+test('loads the installation confirmation redirect origins from the environment', async () => {
+  const env = { ...minimumEnv, WRONGFORM_SECURITY_CONFIRMATION_REDIRECT_ORIGINS: '["https://receipts.example.test"]' }
+  await expect(loadWrongformConfig({ directory, env })).resolves.toMatchObject({
+    security: { confirmationRedirectOrigins: ['https://receipts.example.test'] },
+  })
+})
+
 test('validates dedicated database connections by reference and keeps them separate from the primary pool', async () => {
   const dedicated = {
     installationUrl: 'postgres://installer@db.example.test/isolated',

@@ -690,6 +690,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           createRespondentDatasetRoute({ database, kernel, contactKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),
           createRespondentDataSourceRoute({ database, kernel, contactKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),
           createRespondentSubmitRoute({ database, kernel, masterKey, protection: responseValues, contactKeys: responseKeys, publicUrl: new URL(config.publicUrl), documentsAvailable: storage !== undefined,
+            ...(config.security.confirmationRedirectOrigins && { confirmationRedirectOrigins: config.security.confirmationRedirectOrigins }),
             ...(submissionGuard && { guard: submissionGuard }), ...(telemetry && { rejectedSpam: telemetry.rejectSubmissionSpam }),
             ...(options.tenantContent && { content: options.tenantContent }) }),
           ...createRespondentEditRoutes(database, kernel, runtime || undefined, invokeWorkflowStep, responseValues, options.tenantContent),

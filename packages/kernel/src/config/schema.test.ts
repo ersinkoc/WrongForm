@@ -93,3 +93,14 @@ test('accepts only exact HTTPS origins and routable private addresses for the we
   expect(() => config([{ origin, ips: [] }])).toThrow()
   expect(() => config([{ origin, ips: ['10.0.0.8'] }, { origin: 'https://RECEIVER.example.test:9443/', ips: ['10.0.0.9'] }])).toThrow()
 })
+
+test('allows an installation to configure only distinct HTTPS confirmation redirect origins', () => {
+  const parse = (origins: unknown) => parseWrongformConfig({ ...minimum, security: { confirmationRedirectOrigins: origins } })
+  expect(parse(['https://receipts.example.test', 'https://partners.example.test:8443/']).security.confirmationRedirectOrigins)
+    .toEqual(['https://receipts.example.test', 'https://partners.example.test:8443/'])
+  for (const origin of ['http://receipts.example.test', 'https://*.example.test', 'https://partner.example.test.',
+    'https://partner.example.test/thanks', 'https://partner.example.test/?', 'https://partner.example.test/#']) {
+    expect(() => parse([origin])).toThrow(expect.objectContaining({ code: 'validation.wrongform_config' }))
+  }
+  expect(() => parse(['https://receipts.example.test', 'https://RECEIPTS.example.test:443/'])).toThrow()
+})

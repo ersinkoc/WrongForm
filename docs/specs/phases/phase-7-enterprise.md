@@ -3630,6 +3630,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: HTTPS tarayıcıları yönetim oturumu ve CSRF cookie'lerini `__Host-` adlarıyla alır. Mevcut eski oturum olağan koşullarla sona erene kadar kullanılabilir. Tekrarlı ön ekli oturum veya farklı ad grubundan CSRF istekleri reddedilir. Yeni giriş eski çifti, çıkış iki çifti sonlandırır.
 - Doğrulama: HTTPS Chromium provası eski oturumla değişiklik yapmayı, yeni girişte eski cookie'lerin kaldırılmasını ve yeni oturumla SDK üzerinden değişiklik yapmayı doğruladı. Odaklı paketlerde 74 test, genel doğrulamada 2.985 test geçti.
 
+### P7-T16cj — Form onayı yönlendirmelerini izinli origin'lerle sınırla
+- [x] Durum
+- Bağımlılık: P7-T16ch
+- Referans: §2.9, `07 §4.5`, ADR 0367 ve ADR 1178
+- Dosyalar: Dağıtım ayarı, gönderim işleyicisi, PostgreSQL testi ve güvenlik kanıtı
+- Kabul kriterleri: Kurulum ve doğrulanmış kuruluş adresleri çalışır. Dış hedef tam HTTPS origin eşleşmesi gerektirir. İzin verilmeyen yeni yönlendirme yayımlanmış metne, izni sonradan kaldırılan kayıtlı makbuz yerleşik metne döner. Tekrar isteği yeni yanıt yazmaz.
+- Doğrulama: 59 odaklı birim testi ve 17 PostgreSQL gönderim testi geçti. PostgreSQL provası onaylı dış hedefi, izni kaldırılmış şifreli makbuzu ve kurulum adresine göre çözümlenen yerel yolu kapsadı. Genel doğrulamada 2.991 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

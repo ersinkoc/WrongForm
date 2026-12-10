@@ -48,6 +48,7 @@ const environmentFields = Object.entries({
   SECURITY_TRUSTED_PROXIES: ['security.trustedProxies', 'json'],
   SECURITY_WEBHOOK_PRIVATE_TARGETS: ['security.webhookPrivateTargets', 'json'],
   SECURITY_TENANT_SMTP_RELAYS: ['security.tenantSmtpRelays', 'json'],
+  SECURITY_CONFIRMATION_REDIRECT_ORIGINS: ['security.confirmationRedirectOrigins', 'json'],
   MAINTENANCE_PRUNE_DRAFT_HISTORY: ['maintenance.pruneDraftHistory', 'boolean'],
   MAINTENANCE_PRUNE_RESPONDENT_RECORDS: ['maintenance.pruneRespondentRecords', 'boolean'],
   MAINTENANCE_PRUNE_EXPIRED_EXPORTS: ['maintenance.pruneExpiredExports', 'boolean'],

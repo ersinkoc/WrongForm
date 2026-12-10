@@ -116,7 +116,7 @@ Doldurma CSS’i, dinamik çekirdek alan bileşenlerinin Tailwind sınıfların�
 9. `form_submission_counters` ile `number`, `submissions` insert (`meta`: dil, süre, ülke (IP'den, opsiyonel GeoIP eklentisi), cihaz sınıfı, UTM), `respondent_email` (doğrulanmış veya şemada ilk `core-fields/email` alanı).
 10. Doğrulanan oturum dosyalarının sahipliği `respondent_session` → `submission` olarak güncellenir. İlk oturum ilişkisi saklanır ve geçici dosya süresi kaldırılır.
 11. `submission.created` outbox olayı kaydedilir. Aynı işlemde yalnız kaydedilen yanıtın ilk dolduran oturumuna ait ham taslak kaldırılır. Bu oturuma geç gelen otomatik kayıt taslağı yeniden oluşturamaz. Bkz. [ADR 0360](../../adr/0360-completed-submission-draft-removal.md).
-12. Yanıt: `submit.rules` ve `confirmation` doğrulanmış cevaplarla ve `$submission.number` bağlamıyla değerlendirilir. Güvenli olmayan yönlendirme metin onayına döner. `editWindowHours > 0` ise `editToken` eklenir. Bkz. [ADR 0367](../../adr/0367-published-submission-confirmation.md).
+12. Yanıt: `submit.rules` ve `confirmation` doğrulanmış cevaplarla ve `$submission.number` bağlamıyla değerlendirilir. Kurulum ve kuruluş origin'leri dışındaki yönlendirmeler kurulumdaki tam HTTPS origin listesine uymalıdır. İzin verilmeyen hedef metin onayına döner. Saklanmış yönlendirme makbuz tekrarında güncel listeyle doğrulanır. `editWindowHours > 0` ise `editToken` eklenir. Bkz. [ADR 0367](../../adr/0367-published-submission-confirmation.md) ve [ADR 1178](../../adr/1178-allowlist-public-confirmation-redirects.md).
 
 ### 2.6 Dosyalar
 

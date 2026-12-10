@@ -131,19 +131,22 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
   }
   const activeKernel = { ...kernel, isCurrentPlugin: (id: string, candidate: string | null) =>
     id === pluginId || id === 'core-fields' && candidate === 'fixture-email' || id === 'pdf-chromium' && candidate === 'fixture-pdf' }
-  const route = createRespondentSubmitRoute({ database, kernel: activeKernel, publicUrl, masterKey, documentsAvailable: printReceipt || mailReceipt,
-    guard: input => input.honeypotEnabled && input.honeypotValue ? 'reject' : 'allow', rejectedSpam, protection })
-  const app = createHttpApp({
+  const appFor = (confirmationRedirectOrigins: readonly string[] = []) => createHttpApp({
     version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
     security: { requests: kernel.requests, authenticate() { throw new Error('Public forms do not use a management session') } },
-    rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: [route, createWorkflowTrackingRoute(database, masterKey),
+    rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: [
+      createRespondentSubmitRoute({ database, kernel: activeKernel, publicUrl, masterKey, confirmationRedirectOrigins,
+        documentsAvailable: printReceipt || mailReceipt,
+        guard: input => input.honeypotEnabled && input.honeypotValue ? 'reject' : 'allow', rejectedSpam, protection }),
+      createWorkflowTrackingRoute(database, masterKey),
       createWorkflowTrackingRecoveryRoute({ database, kernel, masterKey }), createRespondentDraftRoute({ database, requests: kernel.requests }),
       ...(tenantValidator !== undefined ? createRespondentEditRoutes(database, activeKernel, undefined, undefined, protection) : []),
       ...(receiptStorage ? createRespondentReceiptDocumentRoutes({ database, requests: kernel.requests, masterKey, publicUrl: publicUrl.href, storage: receiptStorage }) : [])],
   })
+  const app = appFor()
   const first = await begin()
-  const send = (body: object, key?: string, token: string | null = first.token, sessionId = first.session.id) =>
-    app.fetch(new Request(new URL('/api/public/v1/sessions/' + sessionId + '/submit', publicUrl), {
+  const send = (body: object, key?: string, token: string | null = first.token, sessionId = first.session.id, target = app) =>
+    target.fetch(new Request(new URL('/api/public/v1/sessions/' + sessionId + '/submit', publicUrl), {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }),
         ...(key && { 'Idempotency-Key': key }) },
       body: JSON.stringify(body),
@@ -153,8 +156,47 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
       method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + respondent.token },
       body: JSON.stringify({ values: { answer_0: answer }, pageId: null }),
     }))
-  return { send, saveDraft, begin, app, kernel: activeKernel, database, tenantId, formId, first, versionId, schema, location, rejectedSpam, render, emailDigest }
+  return { send, saveDraft, begin, app, appFor, kernel: activeKernel, database, tenantId, formId, first, versionId, schema, location, rejectedSpam, render, emailDigest }
 }
+
+runInPostgres('applies confirmation redirect policy to new and replayed receipts without duplicating responses', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    const partner = 'https://receipts.example.test:8443'
+    const confirmation = { kind: 'redirect', url: JSON.stringify(partner + '/thanks') } as const
+    const { send, begin, appFor, kernel, tenantId, formId } = await fixture(pool, 1, null, {
+      protectAnswer: true,
+      configurePublication: schema => ({ ...schema, submit: { ...schema.submit, rules: [
+        { when: 'answer_0 == "local"', confirmation: { kind: 'redirect', url: '"/thanks"' } },
+        { when: 'true', confirmation },
+      ] } }),
+    })
+    try {
+      await pool.query('INSERT INTO core.installation_settings (public_url) VALUES ($1)', ['https://installed.example.test'])
+      const readReceipt = async (response: Response) => {
+        expect(response.status).toBe(200)
+        return receipt.parse(await response.json())
+      }
+      const allowed = appFor([partner])
+      const body = requestBody({ answer_0: 'Ada' }, [])
+      const accepted = await readReceipt(await send(body, 'redirect-allowed', undefined, undefined, allowed))
+      expect(accepted.confirmation).toEqual({ kind: 'redirect', url: partner + '/thanks' })
+      expect(await readReceipt(await send(body, 'redirect-allowed', undefined, undefined, allowed))).toEqual(accepted)
+      const replay = await readReceipt(await send(body, 'redirect-allowed'))
+      expect(replay).toMatchObject({ submissionId: accepted.submissionId, number: accepted.number,
+        confirmation: { kind: 'message', title: 'Response received' } })
+      expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1 AND form_id = $2', [tenantId, formId]))
+        .toEqual([{ id: accepted.submissionId }])
+
+      const blocked = await begin()
+      expect((await readReceipt(await send(body, 'redirect-blocked', blocked.token, blocked.session.id))).confirmation)
+        .toMatchObject({ kind: 'message', title: 'Response 2', body: 'Thanks Ada' })
+      const local = await begin()
+      const localBody = requestBody({ answer_0: 'local' }, [])
+      expect((await readReceipt(await send(localBody, 'redirect-local', local.token, local.session.id))).confirmation)
+        .toEqual({ kind: 'redirect', url: 'https://installed.example.test/thanks' })
+    } finally { await kernel.stop() }
+  })
+}, 20_000)
 
 runInPostgres('enforces the organization monthly limit between concurrent forms and replays the accepted receipt', async () => {
   await withTestDatabase(async ({ pool }) => {

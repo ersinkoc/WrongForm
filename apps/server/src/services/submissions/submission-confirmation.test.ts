@@ -35,12 +35,14 @@ function fixture(confirmation: StoredRespondent['form']['schema']['submit']) {
       initialValues: { hidden: 'draft only' }, lockedKeys: ['hidden'], linkContext: { prefill: {}, url: {} } },
     verified: {},
   }
-  return { registries, respondent, enabled, timezone: 'UTC', publicUrl, saved, values: { name: 'Ada' },
+  return { registries, respondent, enabled, timezone: 'UTC', saved, values: { name: 'Ada' },
+    redirectOrigins: async () => ({ publicUrl, customOrigin: 'https://forms.organization.test',
+      allowedOrigins: new Set(['https://receipts.example.test:8443']) }),
     restoreContributions: () => {} }
 }
 
-test('resolves the first matching on-publish rule with the stored number, tag, and canonical answer', () => {
-  const result = resolveSubmissionConfirmation(fixture({ confirmation: message, rules: [
+test('resolves the first matching on-publish rule with the stored number, tag, and canonical answer', async () => {
+  const result = await resolveSubmissionConfirmation(fixture({ confirmation: message, rules: [
     { when: 'hidden == "draft only"', confirmation: { ...message, title: { tr: 'Incorrect branch' } } },
     { when: '$submission.status == "new" && name == "Ada"', confirmation: { ...message, body: { tr: '{{ $submission.tags[0] }} {{ name }}' } } },
     { when: 'true', confirmation: { ...message, title: { tr: 'Later branch' } } },
@@ -50,22 +52,25 @@ test('resolves the first matching on-publish rule with the stored number, tag, a
 
 test.each([
   ['"/thanks"', 'http://127.0.0.1:4187/thanks'],
-  ['"http://example.test/thanks"', 'http://example.test/thanks'],
-  ['concat("https://example.test/receipt/", $submission.number)', 'https://example.test/receipt/12'],
-] as const)('accepts a safe published redirect %s', (url, expected) => {
-  expect(resolveSubmissionConfirmation(fixture({ confirmation: { kind: 'redirect', url } })))
+  ['"http://127.0.0.1:4187/thanks"', 'http://127.0.0.1:4187/thanks'],
+  ['"https://forms.organization.test/thanks"', 'https://forms.organization.test/thanks'],
+  ['concat("https://RECEIPTS.example.test:8443/receipt/", $submission.number)', 'https://receipts.example.test:8443/receipt/12'],
+] as const)('accepts a safe published redirect %s', async (url, expected) => {
+  expect(await resolveSubmissionConfirmation(fixture({ confirmation: { kind: 'redirect', url } })))
     .toEqual({ kind: 'redirect', url: expected })
 })
 
-test.each(['javascript:alert(1)', '//elsewhere.test/thanks', '/\\elsewhere.test/thanks', 'https://user@elsewhere.test/thanks'])(
-  'uses the published message when a matching redirect is unsafe', url => {
-    expect(resolveSubmissionConfirmation(fixture({ confirmation: message,
+test.each(['mailto:answer@example.test', '//receipts.example.test:8443/thanks', '/\\elsewhere.test/thanks',
+  'https://account@receipts.example.test:8443/thanks', 'https://receipts.example.test/thanks',
+  'https://sub.receipts.example.test:8443/thanks', 'http://receipts.example.test:8443/thanks'])(
+  'uses the published message when a matching redirect is outside the policy', async url => {
+    expect(await resolveSubmissionConfirmation(fixture({ confirmation: message,
       rules: [{ when: 'true', confirmation: { kind: 'redirect', url: JSON.stringify(url) } }],
     }))).toMatchObject({ kind: 'message', title: 'Yanıt 12', body: 'Teşekkürler Ada' })
   },
 )
 
-test('uses options from validation only while their resolved input still matches', () => {
+test('uses options from validation only while their resolved input still matches', async () => {
   const available = fixture({ confirmation: { ...message, body: { tr: 'Yer {{ label(name) }}' } } })
   const select = { name: 'select', version: 1, kind: 'field', exprType: 'string',
     propsSchema: choicePropsSchema, valueSchema: () => v.string() }
@@ -81,6 +86,6 @@ test('uses options from validation only while their resolved input still matches
     values: { name: '06' },
     restoreContributions: engine => { engine.setOptions(['name'], { kind: 'dataSource', id: 'fixture-fields/options', params: { region }, options }) },
   })
-  expect(result('TR')).toMatchObject({ body: 'Yer Ankara' })
-  expect(result('GB')).toMatchObject({ body: 'Yer ' })
+  expect(await result('TR')).toMatchObject({ body: 'Yer Ankara' })
+  expect(await result('GB')).toMatchObject({ body: 'Yer ' })
 })

@@ -1,4 +1,4 @@
-import { newId, WfError } from '@wrongform/kernel'
+import { newId, resolveInstallationPublicUrl, WfError } from '@wrongform/kernel'
 import type { DatabasePools, FormSubmissionGuard, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { maxRespondentSubmissionBytes, respondentSessionIdSchema, respondentSubmissionReceiptSchema, respondentSubmissionSchema } from '../../api/schemas/respondent.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -15,7 +15,7 @@ import { registerEditLocation } from './edit-location.js'
 import type { createProtectedResponseValues } from './protected-values.js'
 import { createReplayReceiptProtection, replayReceiptSchema } from './replay-receipt.js'
 import type { SubmissionReceipt } from './replay-receipt.js'
-import { discardedSubmissionConfirmation, resolveSubmissionConfirmation } from './submission-confirmation.js'
+import { defaultSubmissionConfirmation, discardedSubmissionConfirmation, resolveSubmissionConfirmation, submissionRedirectAddress } from './submission-confirmation.js'
 import { createTrackingAuthorization } from '../workflow/tracking-authorization.js'
 import { createSubmissionEditToken, createSubmissionTrackingToken } from './submission-edit-token.js'
 import { publishedValidationScope } from './submission-scope.js'
@@ -36,11 +36,13 @@ function closedLink(): never {
   throw new WfError('link.closed', 'The form is not accepting responses from this link')
 }
 
-export function createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl, guard, rejectedSpam, documentsAvailable = false, protection, contactKeys, content }: {
+export function createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl, confirmationRedirectOrigins = [],
+  guard, rejectedSpam, documentsAvailable = false, protection, contactKeys, content }: {
   readonly database: DatabasePools
   readonly kernel: SubmissionKernel
   readonly masterKey: Uint8Array
   readonly publicUrl: URL
+  readonly confirmationRedirectOrigins?: readonly string[]
   readonly guard?: FormSubmissionGuard
   readonly rejectedSpam?: () => void
   readonly documentsAvailable?: boolean
@@ -57,6 +59,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
   const editTokenFor = createSubmissionEditToken(masterKey)
   const trackingTokenFor = createSubmissionTrackingToken(masterKey)
   const trackingAuthorization = createTrackingAuthorization(masterKey)
+  const allowedOrigins = new Set(confirmationRedirectOrigins.map(origin => new URL(origin).origin))
   return jsonBodyRoute({
     path: '/api/public/v1/sessions/{id}/submit', method: 'post', operationId: 'submitRespondentForm',
     summary: 'Submit responses to a published form', body: respondentSubmissionSchema, maxBodyBytes: maxRespondentSubmissionBytes,
@@ -78,6 +81,10 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
     const scope = { tenantId: proof.tenantId, actorId: id, operation: 'submission.create' } as const
     const replayInput = key === null ? [] : [canonicalJsonHash(input)]
     const noStore = { 'Cache-Control': 'no-store' }
+    const redirectOrigins = async (authority: SqlExecutor) => ({
+      publicUrl: await resolveInstallationPublicUrl(authority, publicUrl), allowedOrigins,
+      ...(customDomain && { customOrigin: customDomain.origin }),
+    })
     const sessionOptions = { allowReceiptReplay: key !== null, ...(contactKeys && { contactKeys }), ...(content && { content }) }
     const receiptResponse = ({ editable, tracked, ...receipt }: SubmissionReceipt) =>
       jsonResponse({ ...receipt, ...(editable && { editToken: editTokenFor(proof.tenantId, id, receipt.submissionId) }),
@@ -90,18 +97,22 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
       }
       return receipt
     }
-    async function priorReceipt(tx: SqlExecutor) {
+    async function priorReceipt(tx: SqlExecutor, authority: SqlExecutor, locale: string) {
       if (key === null) return
       const stored = await readTenantCreationResult(tx, scope, key, replayInput, replayReceiptSchema)
       if (!stored) return
       const prior = receipts.read(scope, key, stored)
+      if (prior.confirmation.kind === 'redirect' &&
+          !submissionRedirectAddress(prior.confirmation.url, await redirectOrigins(authority))) {
+        return { ...prior, confirmation: defaultSubmissionConfirmation(locale) }
+      }
       if (prior.receiptPdf || !documentsAvailable || prior.confirmation.kind !== 'message' || !prior.confirmation.showPdfDownload) return prior
       const [job] = await tx.query(`SELECT id FROM core.document_render_jobs WHERE tenant_id = $1 AND submission_id = $2
         AND requested_by = $3 AND requested_by_kind = 'respondent' AND receipt_public`, [proof.tenantId, prior.submissionId, id])
       return job ? { ...prior, receiptPdf: true as const } : prior
     }
     const prepared = await withLocatedRespondentSession(database, proof, now, async (tx, respondent, linkAtLimit, authority) => {
-      const prior = await priorReceipt(tx)
+      const prior = await priorReceipt(tx, authority, respondent.session.locale)
       if (prior) return { prior: await recordReceiptLocations(tx, authority, prior) } as const
       if (linkAtLimit) return closedLink()
       return publishedValidationScope(tx, respondent, kernel, authority)
@@ -117,15 +128,15 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
     const device = deviceClass(request.headers.get('user-agent'))
     const commitTime = new Date()
     const receipt = await withLocatedRespondentSession(database, proof, commitTime, async (tx, respondent, linkAtLimit, authority) => {
-      const prior = await priorReceipt(tx)
+      const prior = await priorReceipt(tx, authority, respondent.session.locale)
       if (prior) return recordReceiptLocations(tx, authority, prior)
       if (linkAtLimit) return closedLink()
       const current = await publishedValidationScope(tx, respondent, kernel, authority)
       if (current.stamp !== prepared.stamp) throw new WfError('conflict.submission_stale', 'The form session changed while validating')
       const stored = await replayCreation(tx, scope, key, replayInput, replayReceiptSchema, async () => {
         const saved = await write(tx, respondent, { values: result.values, elapsedMs: result.elapsedMs, now: commitTime, ...(device && { device }) }, authority)
-        const confirmation = resolveSubmissionConfirmation({ respondent, registries: kernel.registries,
-          enabled: current.enabled, timezone: current.timezone, saved, publicUrl, values: result.values,
+        const confirmation = await resolveSubmissionConfirmation({ respondent, registries: kernel.registries,
+          enabled: current.enabled, timezone: current.timezone, saved, redirectOrigins: () => redirectOrigins(authority), values: result.values,
           restoreContributions: result.restoreContributions, ...(result.pinned && { pinned: result.pinned }) })
         const publicDownload = confirmation.kind === 'message' && confirmation.showPdfDownload
         const recipient = documentsAvailable && receiptRecipient(respondent.form.schema, result.values, saved.respondentEmail, respondent.verified.email)
