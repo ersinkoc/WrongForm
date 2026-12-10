@@ -292,6 +292,7 @@ Tenant script'leri sadece şu contribution türlerinde kullanılabilir: expressi
 ## 10. Ortak düzenleme kanalı
 
 - WebSocket: `wss://<host>/api/v1/realtime`. Kimlik: admin oturum cookie'si.
+- Paketlenen Caddy provası ana hostu ve sertifikayı doğrulayarak geçerli yönetim oturumuyla taslağa WSS üzerinden katılır. Normal ve doğrulanmış HTTPS uygulama taşıması sınanır. Caddy'nin açık HTTP dinleyicisi WebSocket yükseltmesini yönlendirmeden reddeder. Bkz. [ADR 1179](../adr/1179-verify-packaged-secure-realtime.md).
 - Kanal türleri: `form:<formId>` (builder op'ları, presence, kilitler, yorumlar), `submission:<id>` (inbox'ta eş zamanlı görüntüleme), `tenant` (bildirimler).
 - Çok süreçli kurulumda kalıcı olay bildirimleri Postgres `LISTEN/NOTIFY` üzerinden kimlik ve revizyon taşır. İçerik tablodan okunur. Bellekteki kısa ömürlü presence, sınırlı boyutta şifreli bildirimlerle paylaşılır.
 - Protokol ayrıntısı: `phases/phase-2-builder.md §2.4`.

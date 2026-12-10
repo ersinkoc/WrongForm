@@ -3638,6 +3638,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Kurulum ve doğrulanmış kuruluş adresleri çalışır. Dış hedef tam HTTPS origin eşleşmesi gerektirir. İzin verilmeyen yeni yönlendirme yayımlanmış metne, izni sonradan kaldırılan kayıtlı makbuz yerleşik metne döner. Tekrar isteği yeni yanıt yazmaz.
 - Doğrulama: 59 odaklı birim testi ve 17 PostgreSQL gönderim testi geçti. PostgreSQL provası onaylı dış hedefi, izni kaldırılmış şifreli makbuzu ve kurulum adresine göre çözümlenen yerel yolu kapsadı. Genel doğrulamada 2.991 test geçti.
 
+### P7-T16ck — Paketlenmiş Caddy üzerinden güvenli ortak düzenlemeyi doğrula
+- [x] Durum
+- Bağımlılık: P7-T16ch, P7-T16ci
+- Referans: §2.9, `01 §10`, ADR 1156, ADR 1179
+- Dosyalar: Caddy paket provası, gerçek zamanlı bağlantı sınaması ve ASVS kanıtı
+- Kabul kriterleri: Ana hostun sertifikası doğrulanır ve bir kuruluş editörü WSS üzerinden kendi taslağına katılır. Varsayılan Compose ve HTTPS upstream kipleri geçer. Açık HTTP dinleyicisi aynı yükseltmeyi yönlendirmeden reddeder.
+- Doğrulama: İki Caddy Compose provası ve dört PostgreSQL gerçek zamanlı bağlantı testi geçti. Genel doğrulamada 2.991 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

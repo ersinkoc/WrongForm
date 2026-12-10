@@ -16,7 +16,7 @@ The public receipt renders the published message title and body as text. [Receip
 
 ## Deployment and release evidence
 
-Production clients use secure WebSockets when the installation page is served over HTTPS. The bundled HTTPS deployment terminates TLS at the proxy. The development loopback endpoint supports plain WebSockets. Production deployments with a configurable proxy need their own HTTPS and WebSocket verification. [Realtime transport](../../packages/builder-core/src/client/transport-ws.ts) · [Caddy configuration](../../deploy/caddy/Caddyfile)
+The editor uses WSS when the installation page is served over HTTPS. The packaged Caddy smoke verifies the certificate and joins a seeded draft over WSS, with both the default private Compose upstream and certificate-verified HTTPS upstreams. Its cleartext listener refuses the upgrade. The development loopback endpoint supports plain WebSockets. Production deployments with an independently configured proxy need their own transport verification. [Realtime transport](../../packages/builder-core/src/client/transport-ws.ts) · [Caddy deployment smoke](../../deploy/caddy/smoke-hsts.sh)
 
 New management sessions use `__Host-wf_session` and `__Host-wf_csrf`. The server still accepts the legacy pair for existing sessions within their absolute lifetime. New sign-ins expire the legacy pair, and sign-out expires both pairs. Upgrade all API replicas together when coming from a version that only reads the legacy names. Reload open management tabs after deployment to pick up the updated client. [Management session migration](../adr/1177-prefix-management-session-cookies.md)
 

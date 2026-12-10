@@ -191,6 +191,16 @@ for path in /api/v1/me /api/public/v1/uploads /readyz /metrics /files/example /a
 done
 check_http tenant.example.test /api/public/v1/uploads 400 '' --header 'Accept: application/json' --request OPTIONS
 check_http "$WRONGFORM_CADDY_SITE" /admin/login 400 '' --header 'Accept: text/html' --data 'fixture=true'
+check_http "$WRONGFORM_CADDY_SITE" /api/v1/realtime 400 '' --http1.1 --header 'Connection: Upgrade' \
+  --header 'Upgrade: websocket' --header 'Sec-WebSocket-Version: 13' --header 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ=='
+
+fixture_email=realtime-wss@example.test
+installation=/var/lib/wrongform/installation-url
+fixture_user=$(openssl rand -base64 32 |
+  compose exec -T app wrongform create-platform-admin --database-url-file "$installation" --email "$fixture_email" --name 'Realtime smoke editor')
+seed=$(compose exec -T app wrongform seed-demo --database-url-file "$installation" --owner-email "$fixture_email")
+compose exec -T -e WRONGFORM_SMOKE_CADDY_CA="$(cat "$state/ca.crt")" app node --input-type=module - \
+  "$WRONGFORM_CADDY_SITE" "$fixture_user" "$seed" < "$directory/smoke-realtime.mjs"
 
 limit_path='/api/v1/auth/saml/providers?tenant=proxy-fixture'
 endpoint=$(compose port caddy 443)
