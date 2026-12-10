@@ -1089,6 +1089,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: builder dil ayarları ve AI çeviri paneli, yönetim istemcisi, iki dilde metinler, Chromium
 - Kabul kriterleri: Yalnız yetkili kullanıcı seçenekleri görür. Öneri almadan kayıt oluşmaz. Kaynak ve düzenlenebilir öneri yan yana görünür, 390 pikselde alt alta yerleşir. Geçersiz veya eski öneri uygulanamaz. Yalnız seçilen geçerli metinler tek AI işlemi olur ve normal geri alma ile döner.
 - Doğrulama: Üretim ve Vite kiplerinde PostgreSQL ile Chromium iki başarılı akışta masaüstü ve 390 piksel düzeni, seçim, çakışma ve geri almayı doğruladı.
+- Tarayıcı sınaması öneri öncesi revizyonu hedef dil PostgreSQL'e kaydedildikten sonra okur. Uygulama sonrasında kaydedilen AI revizyonunu bekler.
 
 ### P5-T08g — Kuruluş çeviri sözlüğünü yönet
 - [x] Durum
