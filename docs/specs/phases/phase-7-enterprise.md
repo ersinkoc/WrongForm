@@ -4097,6 +4097,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Sahip, yönetici ve düzenleyici şablon sürümü yayımlar, örnek önizleme alır, arşivler ve geri açar. Sahip, yönetici ve inceleyen belgeyi önizler, üretir ve yeniden üretir. Yanıtla şablon önizlemesi için hem şablon hem belge izni gerekir. İş durumunu yalnız isteyen kimlik okur. Sahip ve yönetici belgeyi iptal edebilir. Kuruluş dışındaki şablonlar, belgeler ve işler reddedilir.
 - Doğrulama: Altı PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin 189'u iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
 
+### P7-T16ep — Varsayılan rollerle PDF paketi ve yanıt dışa aktarma izinlerini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16ec, P7-T16eo
+- Referans: §2.9, `07 §4.6 ve §4.7`, ADR 0440, ADR 0574, ADR 1197, ADR 1223 ve ADR 1236
+- Dosyalar: PostgreSQL çıktı izin testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Sahip, yönetici ve inceleyen kendi PDF paketini oluşturur ve indirir. Sahip ve yönetici kendi CSV çıktısını oluşturur, listeler ve indirir. Aktif kuruluş ve sahiplik, üstveri, akış ve imzalı bağlantı isteklerinde geçerlidir. Gerekli izin kaldırılırsa mevcut imzalı bağlantı ve akış erişimi reddedilir. Dosyalar çalışan işçiler tarafından özel depoya yazılır.
+- Doğrulama: Dört PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin 200'ü iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

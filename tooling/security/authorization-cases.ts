@@ -73,6 +73,15 @@ export const authorizationCases = [
     operations: ['listTenantRoles', 'createTenantRole', 'getTenantRole', 'updateTenantRole', 'archiveTenantRole'],
   },
   {
+    id: 'default-role-output-contract',
+    file: 'packages/postgres/src/output-permissions.integration.test.ts',
+    title: 'keeps PDF batches and CSV exports private to each authorized requester across default roles',
+    scenario: 'Two organizations and all default roles check queued and completed PDF batches and CSV exports, owner-only access and permission revocation.',
+    operations: ['generateDocumentBatch', 'getDocumentBatch', 'getDocumentBatchLink', 'downloadDocumentBatch',
+      'getDocumentBatchContent', 'headDocumentBatchContent', 'createResponseExport', 'listFormResponseExports',
+      'getResponseExport', 'getResponseExportLink', 'downloadResponseExport', 'getResponseExportContent', 'headResponseExportContent'],
+  },
+  {
     id: 'default-role-document-contract',
     file: 'packages/postgres/src/document-permissions.integration.test.ts',
     title: 'separates PDF template editing from authorized document generation for every default role',

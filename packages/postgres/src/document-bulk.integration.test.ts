@@ -8,6 +8,7 @@ import { createIdentitySessions, createRateLimiter, createWrongformKernel, empty
 import type { DatabasePool, TenantContentRouter } from '@wrongform/kernel'
 import { createDocumentBatchJob, createDocumentBatchRoutes, createDocumentRenderJob, createHttpApp, createLocalStorage, createTenantAuthenticator, sessionCookies } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
+import { fixturePdf } from './document-pdf-test-fixture.js'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -18,24 +19,6 @@ const masterKey = Buffer.alloc(32, 167)
 const publicUrl = 'https://document-batches.example.test'
 const exportsPlugin = { id: 'exports-core', package: '@wrongform/plugin-exports-core', version: '0.2.0', trust: 'core' } as const
 const reference = 'batch-fixture'
-
-function fixturePdf(number: number) {
-  const stream = `BT /F1 12 Tf 12 30 Td (Fixture response ${number}) Tj ET\n`
-  const objects = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
-    `<< /Length ${stream.length} >>\nstream\n${stream}endstream`,
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-  ]
-  let pdf = '%PDF-1.7\n'
-  const offsets = objects.map((object, index) => {
-    const start = pdf.length
-    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`
-    return `${String(start).padStart(10, '0')} 00000 n \n`
-  })
-  return Buffer.from(pdf + `xref\n0 6\n0000000000 65535 f \n${offsets.join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF\n`)
-}
 
 runInPostgres.each(['shared', 'assigned'] as const)(
   'generates the frozen selection, verifies access again and refuses stale or revoked source documents (%s)',
