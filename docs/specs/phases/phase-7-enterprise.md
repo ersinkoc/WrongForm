@@ -4568,6 +4568,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `.github/workflows/native-ios-safari.yml`, `tooling/browser-tests/run-native-ios-safari.sh`, `apps/admin/test/e2e/{company-native-safari.e2e,native-webdriver}.ts`
 - Kabul kriterleri: SafariDriver iPhone simülatöründeki gerçek iOS 16.0 Safari oturumuna bağlanır. Yayımlanmış form mobil genişlikte taşmadan görünür. E-posta doğrulaması, PDF yüklemesi, açık rıza ve gönderimden sonra bir kalıcı yanıt doğrulanır.
 - İlk GitHub koşusu iOS 16.0 (20A360) çalışma ortamını kurup iPhone'u açtı. SafariDriver, simülatördeki Safari oturumu başlamadan önce bağlantı zaman aşımı bildirdi. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48607917285/job/149371924108)
+- İkinci ARM64 koşusunda MobileSafari süreci başlatıldı ve SafariDriver 27.2 aynı mobil bağlantı zaman aşımını verdi. Intel SafariDriver 26.6 koşusu ile karşılaştırma yapılır. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48612552607/job/149388556323)
 
 ## 4. Çıkış kapısı
 

@@ -9,11 +9,10 @@ permissions:
 jobs:
   safari-ios-16:
     name: Safari on iOS 16.0
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 35
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
-      HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -21,8 +20,7 @@ jobs:
       - uses: ./.github/actions/setup-workspace
       - name: Install local test services
         run: |
-          brew install postgresql@19 caddy mailpit
-          printf '%s/bin\n' "$(brew --prefix postgresql@19)" >> "$GITHUB_PATH"
+          bash tooling/browser-tests/install-native-safari-intel.sh
           sudo /usr/bin/safaridriver --enable
       - name: Build the installation
         run: pnpm exec turbo run build --filter=@wrongform/deployment --filter=@wrongform/admin --filter=@wrongform/runtime --filter=@wrongform/sdk
