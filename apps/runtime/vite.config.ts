@@ -1,8 +1,9 @@
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
+import { pureSchemaInitializers } from './src/build/pure-schema-initializers.js'
 
 export default defineConfig({
-  plugins: [tailwindcss()],
+  plugins: [tailwindcss(), pureSchemaInitializers],
   base: '/_runtime/',
   resolve: { dedupe: ['react', 'react-dom'] },
   build: {

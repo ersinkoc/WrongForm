@@ -4582,7 +4582,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 ### P7-T16gra — iOS 16.0 katılımcı modüllerini yükle
 
 - [?] Durum
-- Bağımlılık: P7-T16grb
+- Bağımlılık: P7-T16grb, P7-T16grd
 - Referans: `00 §6`, Faz 3 §2.3, ADR 0335, ADR 1297
 - Dosyalar: `apps/runtime`, `apps/server/src/http/runtime-spa*`, katılımcı dağıtım ve tarayıcı testleri
 - Kabul kriterleri: Yerel import map bulunmadığında aynı kökenli uyumluluk yolu doğrulanmış uygulama ve eklenti kodunu yükler. Mevcut CSP ile değiştirilmiş veya bütünlüğü tanımlanmamış modüller çalışmaz. Yerel modül yolu, kilitli yayın sürümü, tek React örneği ve katılımcı performans bütçesi doğrulanır.
@@ -4604,6 +4604,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `packages/sdk-js/src/{schemas.ts,index.test.ts}`
 - Kabul kriterleri: `URL.canParse()` olmadığında SDK doğrulanmış HTTP ve HTTPS makbuzlarını ve imzalı dosya adreslerini işler. Bozuk ve göreli adresler geçersiz yanıt sayılır. İmzalı adrese katılımcı oturum bilgisi gönderilmez.
 - Doğrulama: `URL.canParse()` devre dışı bırakıldığında eski SDK geçerli makbuzu reddetti. Düzeltmeden sonra iki geçerli makbuz, üç geçersiz adres ve imzalı medya isteği sınandı. 47 SDK testi geçti.
+
+### P7-T16grd — Katılımcı paketinde kullanılmayan şemaları ayıkla
+
+- [x] Durum
+- Bağımlılık: P7-T16grb
+- Referans: `00 §6`, Faz 3 §2.3 ve ADR 1300
+- Dosyalar: `apps/runtime/vite.config.ts`, `apps/runtime/src/build/pure-schema-initializers{,.test}.ts`
+- Kabul kriterleri: Yalnız çalışma alanının derlenmiş VLD şema tanımları ayıklamaya adaydır. Uygulama doğrulamaları, gönderim ve mobil Lighthouse bütçesi geçer. Paket daha az JavaScript baytı taşır.
+- Doğrulama: İki derleme dönüştürme testi ve beş PostgreSQL katılımcı akışı geçti. Paket 101.861 bayt gzip, ortanca mobil LCP 754,5 ms. İzole Chromium ve WebKit denemesinde küçültülmüş uyumluluk yükleyicisiyle toplam 118.556 bayt gzip ölçüldü. İki tarayıcı eksik veya değiştirilmiş modülleri reddetti.
 
 ### P7-T16gs — Paket provasında yeniden başlatma durumunu doğrula
 
