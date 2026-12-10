@@ -45,18 +45,24 @@ async function configureServiceProvider(clientId: string, callback: string, port
 }
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM_KEYCLOAK_TESTS === '1')(
-  'accepts a Keycloak signed SAML sign-in for a verified organization and calls the real ACS', async () => {
+  'accepts Keycloak SAML sign-in for two verified organizations through their real ACS routes', async () => {
     await withTestDatabase(async ({ pool }) => {
       await runCoreMigrations(pool)
       const masterKey = Buffer.alloc(32, 151)
       const { database, tenantId, roleId } = await seedRealtimeForm(pool, masterKey)
       const providerId = newId('sam')
+      const secondaryProvider = newId('sam')
+      const secondaryTenant = newId('tnt')
+      const secondaryRole = newId('rol')
+      const secondaryRoute = `/api/v1/auth/saml/${secondaryProvider}`
+      const secondaryCallback = publicUrl + secondaryRoute + '/acs'
       const route = `/api/v1/auth/saml/${providerId}`
       const callback = publicUrl + route + '/acs'
       const clientId = `urn:wrongform:saml:${tenantId}:${providerId}`
       const portalName = 'wf-portal-' + providerId.toLowerCase()
       const portalPath = route + '/portal'
       const certificate = await configureServiceProvider(clientId, callback, { name: portalName, callback: publicUrl + portalPath })
+      await configureServiceProvider(`urn:wrongform:saml:${secondaryTenant}:${secondaryProvider}`, secondaryCallback)
       const directory = await mkdtemp(join(tmpdir(), 'wf-keycloak-saml-'))
       try {
         await installAuthPlugins(directory, [samlInstallation])
@@ -86,6 +92,19 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
           const metadata = await fetch(`${publicUrl}${route}/metadata?tenant=realtime-test`)
           expect(metadata.status, await metadata.clone().text()).toBe(200)
           expect(await metadata.text()).toContain(`Location="${callback}"`)
+          await pool.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'other-saml','Other SAML','realtime-test','active')", [secondaryTenant])
+          await pool.query("INSERT INTO core.roles (id,tenant_id,key,name,permissions) VALUES ($1,$2,'viewer','Viewer',ARRAY['forms:read'])",
+            [secondaryRole, secondaryTenant])
+          await pool.query(`INSERT INTO core.tenant_domains (id,tenant_id,hostname,verification_token_hash,verified_at)
+            VALUES ($1,$2,'example.net',$3,statement_timestamp())`, [newId('dom'), secondaryTenant, 'b'.repeat(64)])
+          await pool.query(`INSERT INTO core.saml_providers (id,tenant_id,name,idp_entity_id,entry_point,certificates,email_attribute,claim_mapping,enabled)
+            VALUES ($1,$2,'Other Keycloak',$3,$4,$5::text[],'mail',$6,true)`,
+          [secondaryProvider, secondaryTenant, issuer, issuer + '/protocol/saml', [certificate],
+            { ...mapping, rules: [{ equals: 'keycloak-user@example.net', roleKey: 'viewer' }] }])
+          const secondaryMetadata = await fetch(publicUrl + secondaryRoute + '/metadata?tenant=other-saml')
+          expect(secondaryMetadata.status).toBe(200)
+          expect(await secondaryMetadata.text()).toContain(`Location="${secondaryCallback}"`)
+          expect((await fetch(publicUrl + route + '/metadata?tenant=other-saml')).status).toBe(404)
           const setPolicy = (range: string) => pool.query('UPDATE core.tenants SET security_policy = $2::jsonb WHERE id = $1',
             [tenantId, { ...defaultTenantSecurityPolicy(12), ipAllowlist: [range] }])
           await setPolicy('127.0.0.1/32')
@@ -107,7 +126,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
                 await page.goto(publicUrl + '/readyz')
                 const providers = await page.request.get(publicUrl + '/api/v1/auth/saml/providers?tenant=realtime-test')
                 expect(providers.status()).toBe(200)
-                expect(await providers.json()).toMatchObject({ providers: [{ id: providerId }] })
+                expect(await providers.json()).toEqual({ providers: [{ id: providerId, name: 'Keycloak' }] })
                 expect((await page.request.get(publicUrl + '/api/v1/me')).status()).toBe(401)
                 const raw: unknown = await page.evaluate(async path => {
                   const response = await fetch(path + '/start', {
@@ -157,12 +176,50 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
               const me = await page.request.get(publicUrl + '/api/v1/me')
               expect(me.status()).toBe(200)
               expect(await me.json()).toMatchObject({ activeTenantId: tenantId, memberships: [{ tenantId, roleId }] })
+              const otherContext = await browser.newContext({ ignoreHTTPSErrors: true })
+              try {
+                const other = await otherContext.newPage()
+                await other.goto(publicUrl + '/readyz')
+                const providers = await other.request.get(publicUrl + '/api/v1/auth/saml/providers?tenant=other-saml')
+                expect(await providers.json()).toEqual({ providers: [{ id: secondaryProvider, name: 'Other Keycloak' }] })
+                const start = (path: string) => other.request.post(publicUrl + path + '/start', {
+                  headers: { Origin: publicUrl }, data: { tenant: 'other-saml', returnTo: '/admin/forms' },
+                })
+                expect((await start(route)).status()).toBe(401)
+                const started = await start(secondaryRoute)
+                expect(started.status()).toBe(200)
+                await other.goto(authorization.parse(await started.json()).authorizationUrl)
+                await other.locator('#username').fill('second-fixture')
+                await other.locator('#password').fill('synthetic-second-keycloak-fixture-password')
+                const secondAcs = other.waitForResponse(item => item.url() === secondaryCallback && item.request().method() === 'POST')
+                await other.locator('#kc-login').click()
+                expect((await secondAcs).status()).toBe(303)
+                await other.waitForURL(publicUrl + '/admin/forms')
+                const readProfile = () => other.request.get(publicUrl + '/api/v1/me')
+                expect(await (await readProfile()).json()).toMatchObject({
+                  activeTenantId: secondaryTenant, user: { email: 'keycloak-user@example.net' },
+                  memberships: [{ tenantId: secondaryTenant, roleId: secondaryRole }],
+                })
+                for (const [context, target] of [[portalContext, secondaryTenant], [otherContext, tenantId]] as const) {
+                  const csrf = (await context.cookies(publicUrl)).find(cookie => cookie.name === '__Host-wf_csrf')?.value
+                    ?? expect.unreachable('Expected the signed-in SAML request proof')
+                  const denied = await context.request.post(publicUrl + '/api/v1/session/switch-tenant', {
+                    headers: { Origin: publicUrl, 'X-WF-CSRF': csrf }, data: { tenantId: target },
+                  })
+                  expect(denied.status()).toBe(403)
+                }
+                expect(await (await readProfile()).json()).toMatchObject({ activeTenantId: secondaryTenant })
+                expect(await (await page.request.get(publicUrl + '/api/v1/me')).json()).toMatchObject({ activeTenantId: tenantId })
+              } finally { await otherContext.close() }
+
             } finally { await portalContext.close() }
           } finally { await browser.close() }
           const identity = await pool.query("SELECT data, subject FROM core.auth_identities WHERE provider = 'saml'")
-          expect(identity).toEqual([{ data: {}, subject: expect.stringMatching(/^[a-f0-9]{64}$/u) }])
+          expect(identity).toHaveLength(2)
+          for (const row of identity) expect(row).toEqual({ data: {}, subject: expect.stringMatching(/^[a-f0-9]{64}$/u) })
+          expect(new Set(identity.map(row => row.subject)).size).toBe(2)
         } finally { await server.stop() }
       } finally { await rm(directory, { recursive: true, force: true }) }
     })
-  }, 50_000,
+  }, 65_000,
 )

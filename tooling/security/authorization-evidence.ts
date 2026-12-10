@@ -117,10 +117,14 @@ const localSignInCases = new Set([
   'browser-passkey-authority-matrix-contract',
   'email-sign-in-authority-matrix-contract',
 ])
+const federatedSignInCases = new Set([
+  'oidc-sign-in-contract', 'keycloak-saml-session-contract', 'saml-portal-sign-in-contract',
+])
 const authorizationMatrices = {
   organization: { label: 'default organization roles', matches: (id: string) => id.startsWith('default-role-') },
   platform: { label: 'platform authority', matches: (id: string) => id === 'platform-authority-matrix-contract' },
   directory: { label: 'SCIM directory', matches: (id: string) => id === 'scim-directory-authority-matrix-contract' },
+  federatedSignIn: { label: 'federated organization scope', matches: (id: string) => federatedSignInCases.has(id) },
   localSignIn: { label: 'local sign-in scope', matches: (id: string) => localSignInCases.has(id) },
   publicCapability: { label: 'public capability scope', matches: (id: string) => publicCapabilityCases.has(id) },
 }
@@ -129,6 +133,7 @@ function applicableMatrix({ path, authentication }: v.infer<typeof matrixOperati
   if (path === directoryPath || path.startsWith(directoryPath + '/')) return authorizationMatrices.directory
   if (authentication === 'required') return authorizationMatrices.organization
   if (authentication === 'platform') return authorizationMatrices.platform
+  if (path.startsWith('/api/v1/auth/oidc/') || path.startsWith('/api/v1/auth/saml/')) return authorizationMatrices.federatedSignIn
   if (localSignInPaths.has(path) || path.startsWith('/api/v1/auth/magic-link/')) return authorizationMatrices.localSignIn
   if (path.startsWith('/api/public/v1/') ||
     path.startsWith('/files/') || path === '/v/{verifyCode}') return authorizationMatrices.publicCapability

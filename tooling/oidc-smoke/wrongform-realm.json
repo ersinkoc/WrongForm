@@ -8,6 +8,10 @@
     "username": "oidc-fixture", "enabled": true, "emailVerified": true,
     "email": "keycloak-user@example.test", "firstName": "Test", "lastName": "User", "groups": ["edit"],
     "credentials": [{ "type": "password", "value": "synthetic-keycloak-fixture-password", "temporary": false }]
+  }, {
+    "username": "second-fixture", "enabled": true, "emailVerified": true,
+    "email": "keycloak-user@example.net", "firstName": "Second", "lastName": "User",
+    "credentials": [{ "type": "password", "value": "synthetic-second-keycloak-fixture-password", "temporary": false }]
   }],
   "clients": [{
     "clientId": "wrongform-fixture", "secret": "synthetic-keycloak-client-secret", "enabled": true,

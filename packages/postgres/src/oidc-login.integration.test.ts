@@ -17,7 +17,7 @@ const clientId = 'wrongform'
 const clientSecret = 'fixturesecret'
 const accessToken = 'fixture-oidc-access-token'
 const refreshToken = 'fixture-oidc-refresh-token'
-type ClaimOverrides = { aud?: string; nonce?: string }
+type ClaimOverrides = { aud?: string; nonce?: string; email?: string }
 
 function signedProvider(providerIssuer = issuer) {
   const metadata = {
@@ -64,7 +64,7 @@ function signedProvider(providerIssuer = issuer) {
 
 const authorizationLink = v.strictObject({ authorizationUrl: v.string() })
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into an organization through the installed OIDC plugin and updates its claims on the next login', async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into separate organizations through the installed OIDC plugin and updates claims on the next login', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 158)
@@ -111,9 +111,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into an organiza
         `, [newId('dom'), tenantId, 'a'.repeat(64)])
         await pool.query('UPDATE core.tenants SET security_policy = $2::jsonb WHERE id = $1',
           [tenantId, { ...defaultTenantSecurityPolicy(12), enforceSso: true, ipAllowlist: ['192.0.2.0/24'] }])
-        function start(origin = publicUrl, returnTo = '/admin/forms', peer = '192.0.2.19', id = providerId) {
+        function start(origin = publicUrl, returnTo = '/admin/forms', peer = '192.0.2.19', id = providerId, tenant = 'realtime-test') {
           return app.fetch(new Request(`${base}/${id}/start`, {
-            method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ tenant: 'realtime-test', returnTo }),
+            method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ tenant, returnTo }),
           }), peer)
         }
         expect((await start('https://other.example.test')).status).toBe(403)
@@ -128,30 +128,43 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into an organiza
         expect(mismatchedDiscovery.headers.getSetCookie()).toEqual([])
 
         const secondaryId = newId('oid')
+        const secondaryTenant = newId('tnt')
+        const secondaryRole = newId('rol')
+        const secondarySlug = 'other-oidc'
+        const secondaryEmail = 'oidc-other@example.net'
+        await pool.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,$2,'Other OIDC','realtime-test','active')", [secondaryTenant, secondarySlug])
+        await pool.query("INSERT INTO core.roles (id,tenant_id,key,name,permissions) VALUES ($1,$2,'viewer','Viewer',ARRAY['forms:read'])",
+          [secondaryRole, secondaryTenant])
+        await pool.query(`INSERT INTO core.tenant_domains (id,tenant_id,hostname,verification_token_hash,verified_at)
+          VALUES ($1,$2,'example.net',$3,statement_timestamp())`, [newId('dom'), secondaryTenant, 'b'.repeat(64)])
         await pool.query(`INSERT INTO core.oidc_providers (id, tenant_id, name, issuer, client_id, scopes, trusted_origins, claim_mapping, enabled)
-          VALUES ($1,$2,'Secondary SSO',$3,$4,ARRAY['email'],'{}',$5,true)`, [secondaryId, tenantId, secondaryIssuer + '/', clientId, mapping])
-        await secrets.put({ tenantId, owner: 'auth-oidc', name: secondaryId }, clientSecret)
-        const secondaryStart = await start(publicUrl, '/admin/forms', '192.0.2.19', secondaryId)
+          VALUES ($1,$2,'Secondary SSO',$3,$4,ARRAY['email'],'{}',$5,true)`,
+        [secondaryId, secondaryTenant, secondaryIssuer + '/', clientId, { ...mapping, rules: [] }])
+        await secrets.put({ tenantId: secondaryTenant, owner: 'auth-oidc', name: secondaryId }, clientSecret)
+        expect(await (await discovery()).json()).toEqual({ providers: [{ id: providerId, name: 'Fixture SSO' }] })
+        expect(await (await app.fetch(new Request(base + '/providers?tenant=' + secondarySlug))).json())
+          .toEqual({ providers: [{ id: secondaryId, name: 'Secondary SSO' }] })
+        expect((await start(publicUrl, '/admin/forms', '192.0.2.19', secondaryId)).status).toBe(401)
+        expect((await start(publicUrl, '/admin/forms', '192.0.2.19', providerId, secondarySlug)).status).toBe(401)
+        const secondaryStart = await start(publicUrl, '/admin/tasks', '192.0.2.19', secondaryId, secondarySlug)
         expect(secondaryStart.status).toBe(200)
-        const secondaryTarget = new URL(authorizationLink.parse(await secondaryStart.json()).authorizationUrl)
-        expect(secondaryTarget.origin).toBe(secondaryIssuer)
-        expect(secondaryTarget.searchParams.get('redirect_uri')).toBe(`${base}/${secondaryId}/callback`)
+        const otherProof = secondaryStart.headers.getSetCookie()[0]?.split(';', 1)[0] ?? expect.unreachable('Expected the other provider proof')
 
-        async function authorization(groups: string[], started?: Response, claims: ClaimOverrides = {}) {
+        async function authorization(groups: string[], started?: Response, claims: ClaimOverrides = {}, id = providerId) {
           const response = started ?? await start()
-          const text = await response.text()
-          expect(response.status, text).toBe(200)
-          const target = new URL(authorizationLink.parse(JSON.parse(text)).authorizationUrl)
-          expect(target.origin).toBe(issuer)
+          const target = new URL(authorizationLink.parse(await response.json()).authorizationUrl)
+          const selected = id === providerId ? fixture : secondaryFixture
+          expect(response.status).toBe(200)
+          expect(target.origin).toBe(id === providerId ? issuer : secondaryIssuer)
           expect(target.searchParams.get('code_challenge_method')).toBe('S256')
           const [browser = '', expiredLegacy] = response.headers.getSetCookie()
-          const proofAttributes = `Path=/api/v1/auth/oidc/${providerId}/callback; Max-Age=300; Secure; HttpOnly; SameSite=Lax`
+          const proofAttributes = `Path=/api/v1/auth/oidc/${id}/callback; Max-Age=300; Secure; HttpOnly; SameSite=Lax`
           expect(browser).toMatch(/^__Secure-wf_oidc=[A-Za-z0-9_-]+;/u)
           expect(browser).toContain(proofAttributes)
           expect(expiredLegacy).toBe(`wf_oidc=; ${proofAttributes.replace('Max-Age=300', 'Max-Age=0')}`)
           const callback = new URL(target.searchParams.get('redirect_uri') ?? expect.unreachable('Expected callback URL'))
-          expect(callback.href).toBe(`${base}/${providerId}/callback`)
-          callback.search = new URLSearchParams({ state: target.searchParams.get('state') ?? '', code: fixture.code(target, groups, claims) }).toString()
+          expect(callback.href).toBe(`${base}/${id}/callback`)
+          callback.search = new URLSearchParams({ state: target.searchParams.get('state') ?? '', code: selected.code(target, groups, claims) }).toString()
           const proof = browser.split(';', 1)[0] ?? ''
           return (cookieValue = (cookie: string) => cookie, peer = '192.0.2.19') =>
             app.fetch(new Request(callback, { headers: { cookie: cookieValue(proof) } }), peer)
@@ -178,6 +191,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into an organiza
         expect((await finish(() => '')).status).toBe(401)
         const legacyCookie = (cookie: string) => cookie.replace(/^__Secure-/u, '')
         expect((await finish(cookie => `__Secure-wf_oidc=; ${legacyCookie(cookie)}`)).status).toBe(401)
+        expect((await finish(() => otherProof)).status).toBe(401)
         const first = await finish()
         expect(first.status, await first.clone().text()).toBe(303)
         expect(first.headers.get('location')).toBe('/admin/forms')
@@ -189,6 +203,23 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into an organiza
         expect(browserOutput).not.toContain(accessToken)
         expect(browserOutput).not.toContain(refreshToken)
         expect(await profile.json()).toMatchObject({ activeTenantId: tenantId, memberships: [{ tenantId, roleId }] })
+        const otherFinish = await authorization([], secondaryStart, { email: secondaryEmail }, secondaryId)
+        const signedInOther = await otherFinish()
+        expect(signedInOther.status).toBe(303)
+        expect(signedInOther.headers.get('location')).toBe('/admin/tasks')
+        expect((await otherFinish()).status).toBe(401)
+        const otherSession = readIdentityCookies(signedInOther)
+        const otherProfile = await app.fetch(new Request(publicUrl + '/api/v1/me', { headers: { cookie: otherSession.cookie } }))
+        expect(await otherProfile.json()).toMatchObject({
+          activeTenantId: secondaryTenant, user: { email: secondaryEmail }, memberships: [{ tenantId: secondaryTenant, roleId: secondaryRole }],
+        })
+        for (const [proof, target] of [[firstSession, secondaryTenant], [otherSession, tenantId]] as const) {
+          const switched = await app.fetch(new Request(publicUrl + '/api/v1/session/switch-tenant', {
+            method: 'POST', headers: { origin: publicUrl, cookie: proof.cookie, 'X-WF-CSRF': proof.csrf, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ tenantId: target }),
+          }))
+          expect(switched.status).toBe(403)
+        }
         const renewedStart = await app.fetch(new Request(base + '/reauthenticate', { method: 'POST', headers: {
           origin: publicUrl, cookie: firstSession.cookie, 'X-WF-CSRF': firstSession.csrf,
         } }), '192.0.2.19')
@@ -219,6 +250,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into an organiza
         expect((await stale()).status).toBe(401)
         const expired = await app.fetch(new Request(publicUrl + '/api/v1/me', { headers: { cookie: secondSession.cookie } }))
         expect(expired.status).toBe(401)
+        const stillActive = await app.fetch(new Request(publicUrl + '/api/v1/me', { headers: { cookie: otherSession.cookie } }))
+        expect(await stillActive.json()).toMatchObject({ activeTenantId: secondaryTenant })
       } finally { await kernel.stop() }
     } finally { await rm(directory, { recursive: true, force: true }) }
   })

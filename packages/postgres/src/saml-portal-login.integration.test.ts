@@ -5,7 +5,7 @@ import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms an opted-in SAML portal account in the originating Chromium session', { timeout: 30_000 }, async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent SAML portal accounts only in their originating Chromium sessions', { timeout: 30_000 }, async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 217)
@@ -16,10 +16,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms an opted-in S
     const issuer = 'urn:fixture:portal'
     const email = 'portal-member@example.test'
     const secondProvider = newId('sam')
+    const secondTenant = newId('tnt')
+    const secondRole = newId('rol')
     const secondPortal = `/api/v1/auth/saml/${secondProvider}/portal`
     const secondConfirm = secondPortal + '/confirm'
     const secondIssuer = 'urn:fixture:second-portal'
-    const secondEmail = 'second-portal-member@example.test'
+    const secondEmail = 'second-portal-member@example.net'
     const metadataXml = '<EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata" entityID="urn:fixture:portal"><Organization><OrganizationName xml:lang="tr">Çağrı</OrganizationName></Organization></EntityDescriptor>'
     let assertionId = '_signed-fixture'
     const rule = { source: 'group', attribute: 'groups', rules: [], defaultRoleKey: 'editor', syncOnLogin: true }
@@ -27,11 +29,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms an opted-in S
       INSERT INTO core.tenant_domains (id, tenant_id, hostname, verification_token_hash, verified_at)
       VALUES ($1,$2,'example.test',$3,statement_timestamp())
     `, [newId('dom'), tenantId, 'a'.repeat(64)])
+    await pool.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'other-portal','Other portal','realtime-test','active')", [secondTenant])
+    await pool.query("INSERT INTO core.roles (id,tenant_id,key,name,permissions) VALUES ($1,$2,'editor','Editor',ARRAY['forms:read','forms:edit'])",
+      [secondRole, secondTenant])
+    await pool.query(`INSERT INTO core.tenant_domains (id,tenant_id,hostname,verification_token_hash,verified_at)
+      VALUES ($1,$2,'example.net',$3,statement_timestamp())`, [newId('dom'), secondTenant, 'b'.repeat(64)])
     await pool.query(`
       INSERT INTO core.saml_providers (id, tenant_id, name, idp_entity_id, entry_point, certificates, email_attribute, claim_mapping, enabled, portal_login_enabled)
       VALUES ($1,$2,'Portal',$3,'https://identity.example.test/saml',ARRAY['fixture certificate'],'mail',$4::jsonb,true,false),
-        ($5,$2,'Second portal',$6,'https://second.example.test/saml',ARRAY['second fixture certificate'],'mail',$4::jsonb,true,true)
-    `, [providerId, tenantId, issuer, rule, secondProvider, secondIssuer])
+        ($5,$7,'Second portal',$6,'https://second.example.test/saml',ARRAY['second fixture certificate'],'mail',$4::jsonb,true,true)
+    `, [providerId, tenantId, issuer, rule, secondProvider, secondIssuer, secondTenant])
 
     const core = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
     let app: ReturnType<typeof createHttpApp> | undefined
@@ -133,14 +140,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms an opted-in S
         const secondPage = await separate.newPage()
         expect((await secondPage.goto(origin + secondConfirm))?.status()).toBe(200)
         await browserExpect(secondPage.getByText(secondEmail)).toBeVisible()
+        await browserExpect(secondPage.getByText('Other portal', { exact: true })).toBeVisible()
+        expect((await context.request.get(origin + secondConfirm)).status()).toBe(410)
         const separateApproval = await secondPage.locator('input[name="approval"]').inputValue()
         expect((await separate.request.post(origin + secondConfirm, {
           form: { approval: separateApproval }, headers: { Origin: origin }, maxRedirects: 0,
         })).status()).toBe(303)
         expect(await (await separate.request.get(origin + '/api/v1/me')).json()).toMatchObject({
-          activeTenantId: tenantId, user: { email: secondEmail },
+          activeTenantId: secondTenant, user: { email: secondEmail }, memberships: [{ tenantId: secondTenant, roleId: secondRole }],
         })
-        expect(await (await context.request.get(origin + '/api/v1/me')).json()).toMatchObject({ user: { email } })
+        expect(await (await context.request.get(origin + '/api/v1/me')).json()).toMatchObject({ activeTenantId: tenantId, user: { email } })
         expect(await pool.query("SELECT count(DISTINCT subject)::int AS count FROM core.auth_identities WHERE provider = 'saml'"))
           .toEqual([{ count: 2 }])
       } finally { await separate.close() }

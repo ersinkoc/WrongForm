@@ -276,6 +276,29 @@ test('requires a matching two-account matrix for local sign-in operations', () =
   ].join('\n'))
 })
 
+test('requires the relevant organization matrix for OIDC and SAML sign-in', () => {
+  const operations = [
+    { method: 'get', path: '/api/v1/auth/oidc/{id}/callback', operationId: 'finishOidcSignIn', authentication: 'none',
+      evidence: ['oidc-sign-in-contract'] },
+    { method: 'post', path: '/api/v1/auth/saml/{id}/acs', operationId: 'finishSamlSignIn', authentication: 'none',
+      evidence: ['keycloak-saml-session-contract'] },
+    { method: 'post', path: '/api/v1/auth/saml/{id}/portal/confirm', operationId: 'confirmSamlPortalSignIn', authentication: 'none',
+      evidence: ['saml-portal-sign-in-contract'] },
+  ] as const
+  expect(requireAuthorizationMatrixEvidence({ operations })).toBe(3)
+  const [oidc, saml, portal] = operations
+  expect(() => requireAuthorizationMatrixEvidence({ operations: [
+    { ...oidc, evidence: ['local-organization-sign-in-authority-matrix-contract'] },
+    { ...saml, evidence: ['saml-portal-sign-in-contract'] },
+    { ...portal, evidence: ['keycloak-saml-session-contract'] },
+  ] })).toThrow([
+    'Packaged operations without a passing authorization matrix',
+    'GET /api/v1/auth/oidc/{id}/callback (finishOidcSignIn): federated organization scope',
+    'POST /api/v1/auth/saml/{id}/acs (finishSamlSignIn): federated organization scope',
+    'POST /api/v1/auth/saml/{id}/portal/confirm (confirmSamlPortalSignIn): federated organization scope',
+  ].join('\n'))
+})
+
 test('requires a passing result from the designated specialized test source', () => {
   const entry = authorizationCases.find(testCase => testCase.id === 'keycloak-saml-session-contract') ?? expect.unreachable()
   const result = (status: string) => ({
