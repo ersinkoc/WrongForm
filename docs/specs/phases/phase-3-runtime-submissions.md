@@ -1182,6 +1182,8 @@ interface ThemeTokens {
 - Bağımlılık: P3-T08a, P3-T08b, P3-T08c, P3-T08d, P3-T08e
 - Referans: §2.7, `07 §4.6`
 - Kabul kriterleri: Formun çalışma alanında yanıt listesi, filtre, detay ve toplu eylemler çalışır. İzinler ve filtre alanları tenant ve yayın şemasıyla sınırlanır. 1M gönderide filtreli liste P95 < 500 ms.
+- İsteğe bağlı PostgreSQL provası, yanıt yükleme ve istatistik hazırlama süresini istek gecikmesinden ayrı ölçer. [ADR 1293](../../adr/1293-time-million-response-fixture-separately.md)
+- PostgreSQL 19 yerel provasında hazırlık 119 saniye sürdü. İlk sayfa ve devam sayfasının 20'şer ölçümünde P95 sırasıyla 28,12 ms ve 27,38 ms oldu.
 
 ### P3-T08a — Paylaşılan filtre ve kolon şeması
 - [x] Durum

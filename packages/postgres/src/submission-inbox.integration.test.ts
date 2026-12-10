@@ -327,6 +327,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
   async () => {
     await withInbox(async ({ list, grant, pool, database, tenantId, formId, versionId }) => {
       await grant()
+      const fixtureStartedAt = performance.now()
       await pool.query(`
         INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,status,"values",meta,created_at)
         SELECT 'sub_' || lpad(serial::text,26,'0'), $1, $2, $3, serial,
@@ -336,6 +337,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
         FROM generate_series(1, 1000000) serial
       `, [tenantId, formId, versionId])
       await pool.query('ANALYZE core.submissions')
+      process.stdout.write(`Prepared the million-response inbox fixture in ${Math.round((performance.now() - fixtureStartedAt) / 1000)} s\n`)
       const filter = JSON.stringify({ field: 'status', op: 'eq', value: 'reviewing' })
       const query = { filter, columns: '["values.rank"]', limit: '50' }
       const initial = inboxPage.parse(await (await list(query)).json())
@@ -370,7 +372,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
       expect(p95(nextTimes)).toBeLessThan(500)
     })
   },
-  120_000,
+  600_000,
 )
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && Boolean(process.env.WRONGFORM_INSTALL_CAPACITY))(
