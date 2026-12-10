@@ -1122,6 +1122,13 @@ export const authorizationCases = [
     operations: ['readResponseStatus', 'refreshResponseStatus', 'refreshWorkflowTracking'],
   },
   {
+    id: 'workflow-response-status-authority-matrix-contract',
+    file: 'packages/postgres/src/workflow-tracking.integration.test.ts',
+    title: 'isolates response status and recovery on two organization domains',
+    scenario: 'Separate organization domains, public history projection, scoped receipts and verified email renewal in both transports.',
+    operations: ['readWorkflowTracking', 'readResponseStatus', 'refreshWorkflowTracking', 'refreshResponseStatus'],
+  },
+  {
     id: 'workflow-cancellation-closed-contract',
     file: 'packages/postgres/src/workflow-cancel.integration.test.ts',
     title: 'cancels a permitted workflow once and handles the closed response status atomically',

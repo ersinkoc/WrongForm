@@ -1,5 +1,5 @@
 import { createHmac, hkdfSync } from 'node:crypto'
-import { encryptVerifiedRespondentContact, newId, ResponseKeyRing, TenantResponseKeyStore } from '@wrongform/kernel'
+import { digestOpaqueToken, encryptVerifiedRespondentContact, newId, ResponseKeyRing, TenantResponseKeyStore } from '@wrongform/kernel'
 import type { DatabasePools, SqlExecutor } from '@wrongform/kernel'
 
 export async function protectVerifiedResponseEmail(database: DatabasePools, masterKey: Uint8Array,
@@ -25,7 +25,7 @@ export async function protectVerifiedResponseEmail(database: DatabasePools, mast
       }
       await tx.query(`INSERT INTO core.respondent_sessions (id, tenant_id, form_id, form_version_id, link_id, token_hash, now_anchor, verified, locale, expires_at)
         VALUES ($1,$2,$3,$4,$5,$6,clock_timestamp(),$7,'tr',clock_timestamp() + interval '1 hour')`,
-      [sessionId, tenantId, formId, versionId, linkId, 'f'.repeat(64), verified])
+      [sessionId, tenantId, formId, versionId, linkId, digestOpaqueToken(sessionId), verified])
     }
     if (primary === database) await write(authority)
     else await database.withTenant(tenantId, write)
