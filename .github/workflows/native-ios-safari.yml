@@ -26,6 +26,8 @@ jobs:
           sudo /usr/bin/safaridriver --enable
       - name: Build the installation
         run: pnpm exec turbo run build --filter=@wrongform/deployment --filter=@wrongform/admin --filter=@wrongform/runtime --filter=@wrongform/sdk
+      - name: Install the iOS 16.0 Simulator runtime
+        run: bash tooling/browser-tests/run-native-ios-safari.sh --install-runtime
       - name: Verify the native iPhone Safari journey
         run: |
           report="$RUNNER_TEMP/wrongform-native-ios-safari.json"

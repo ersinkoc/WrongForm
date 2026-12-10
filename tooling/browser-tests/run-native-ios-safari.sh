@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-report=${1:?Provide a path for the native iOS browser report}
+report=${1:?Pass --install-runtime or a native iOS browser report path}
 runtime=com.apple.CoreSimulator.SimRuntime.iOS-16-0
 device_type=com.apple.CoreSimulator.SimDeviceType.iPhone-14
 
@@ -11,10 +11,18 @@ has_runtime() {
   ' >/dev/null
 }
 
-if ! has_runtime; then
-  xcodebuild -downloadPlatform iOS -buildVersion 16.0
+if [[ $report == --install-runtime ]]; then
+  if ! has_runtime; then
+    xcodebuild -downloadPlatform iOS -buildVersion 16.0
+  fi
+  has_runtime
+  exit
 fi
-has_runtime
+
+if ! has_runtime; then
+  printf 'The iOS 16.0 Simulator runtime is unavailable.\n' >&2
+  exit 1
+fi
 
 device=$(xcrun simctl create 'WrongForm Safari iOS 16.0' "$device_type" "$runtime")
 cleanup() {
@@ -24,4 +32,5 @@ cleanup() {
 trap cleanup EXIT
 xcrun simctl boot "$device"
 xcrun simctl bootstatus "$device" -b
+xcrun simctl launch "$device" com.apple.mobilesafari
 WRONGFORM_NATIVE_IOS_DEVICE="$device" bash tooling/browser-tests/run-native-safari.sh "$report"
