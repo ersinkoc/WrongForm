@@ -12,7 +12,7 @@ const masterKey = new Uint8Array(32).fill(7)
 const plugins = [passwordInstallation, totpInstallation] as const
 type Cookies = ReturnType<typeof readIdentityCookies>
 
-test.runIf(databaseTests)('enrolls the installed provider and verifies codes only once across concurrent Postgres sessions', async () => {
+test.runIf(databaseTests)('enrolls separate TOTP accounts and verifies only the matching pending session', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-auth-totp-'))
   try {
     await installAuthPlugins(directory, plugins)
@@ -56,8 +56,8 @@ test.runIf(databaseTests)('enrolls the installed provider and verifies codes onl
         const confirmPath = '/api/v1/auth/mfa/totp/confirm'
         const verifyPath = '/api/v1/auth/mfa/verify'
         const status = (auth?: Cookies) => fetch(`${origin}/api/v1/me/totp`, auth ? { headers: { cookie: auth.cookie } } : {})
-        async function pending() {
-          const result = await post('/api/v1/auth/login', { email, password })
+        async function pending(accountEmail = email) {
+          const result = await post('/api/v1/auth/login', { email: accountEmail, password })
           expect(result.status).toBe(200)
           const output: unknown = await result.json()
           expect(output).toMatchObject({ mfaRequired: true, challengeId: expect.stringMatching(/^ses_/) })
@@ -201,6 +201,31 @@ test.runIf(databaseTests)('enrolls the installed provider and verifies codes onl
         const entries = JSON.stringify(audit)
         for (const secret of [data.secret, ownFactor.secret, previousFactor.secret, recoveryCode, rotated.csrf, rotated.cookie, password, email]) {
           expect(entries).not.toContain(secret)
+        }
+
+        const enrolledPerson = await post(confirmPath, { code: authenticatorCode(ownFactor.secret, clock.counter()) }, normalCookies)
+        expect(enrolledPerson.status).toBe(200)
+        expect(await (await status(readIdentityCookies(enrolledPerson))).json()).toEqual({ enrolled: true, available: true })
+        const operatorPending = await pending()
+        const personPending = await pending('person@example.test')
+        clock.advanceStep()
+        const operatorSeed = data.secret
+        const codesAt = () => [authenticatorCode(operatorSeed, clock.counter()), authenticatorCode(ownFactor.secret, clock.counter())] as const
+        const initialCodes = codesAt()
+        if (initialCodes[0] === initialCodes[1]) clock.advanceStep()
+        const [operatorCode, personCode] = codesAt()
+        expect(operatorCode !== personCode).toBe(true)
+        expect((await attempt(operatorPending, personCode)).status).toBe(401)
+        expect((await attempt(personPending, operatorCode)).status).toBe(401)
+        for (const [waiting, code, id] of [[operatorPending, operatorCode, userId], [personPending, personCode, personId]] as const) {
+          expect((await post('/protected', undefined, waiting.auth)).status).toBe(401)
+          const accepted = await attempt(waiting, code)
+          expect(accepted.status).toBe(200)
+          const current = readIdentityCookies(accepted)
+          expect(current.cookie).not.toBe(waiting.auth.cookie)
+          expect((await post('/protected', undefined, current)).status).toBe(204)
+          expect(await pool.query('SELECT user_id, mfa_method FROM core.sessions WHERE id = $1', [waiting.challengeId]))
+            .toEqual([{ user_id: id, mfa_method: 'totp' }])
         }
       } finally { await server.stop() }
     })

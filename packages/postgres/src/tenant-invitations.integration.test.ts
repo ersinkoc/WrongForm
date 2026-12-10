@@ -15,7 +15,7 @@ import { withTestDatabase } from './test-database.js'
 const resultSchema = v.strictObject({ id: v.string(), roleId: v.string(), status: v.literal('invited'), expiresAt: v.string() })
 const wait = { timeout: 10_000, interval: 50 }
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('issues scoped invitations, delivers through pg-boss and consumes them only once', async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers and consumes independent invitations in both organizations through pg-boss', async () => {
   await withTestDatabase(async ({ pool, url }) => {
     await runCoreMigrations(pool)
     const tenantId = newId('tnt')
@@ -202,6 +202,25 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('issues scoped invitati
       }, wait)
       retryTimeOffset = 6_000
       await vi.waitFor(() => expect(sent.get(retryAddress)).toHaveLength(1), wait)
+
+      const retryToken = sent.get(retryAddress)?.[0]?.hash.slice(1) ?? expect.unreachable('Missing delivered north invitation')
+      expect((await accept(retryToken.replace(otherTenant, tenantId))).status).toBe(404)
+      expect(await pool.query('SELECT status, role_id FROM core.memberships WHERE tenant_id = $1 AND id = $2', [otherTenant, retryMember]))
+        .toEqual([{ status: 'invited', role_id: foreignViewerRole }])
+      const acceptedNorth = await accept(retryToken)
+      expect(acceptedNorth.status).toBe(204)
+      expect(acceptedNorth.headers.getSetCookie()).toEqual([])
+      expect((await accept(retryToken)).status).toBe(404)
+      expect(await pool.query('SELECT status, role_id, invite_token_hash FROM core.memberships WHERE tenant_id = $1 AND id = $2',
+        [otherTenant, retryMember])).toEqual([{ status: 'active', role_id: foreignViewerRole, invite_token_hash: null }])
+      expect(await pool.query('SELECT status, role_id FROM core.memberships WHERE tenant_id = $1 AND id = $2', [tenantId, initial.id]))
+        .toEqual([{ status: 'active', role_id: viewerRole }])
+      expect(await pool.query(`SELECT s.id FROM core.sessions s
+        JOIN core.memberships m ON m.user_id = s.user_id WHERE m.tenant_id = $1 AND m.id = $2`, [otherTenant, retryMember])).toEqual([])
+      for (const [scope, id] of [[tenantId, initial.id], [otherTenant, retryMember]] as const) {
+        expect(await pool.query("SELECT payload #>> '{subject,id}' AS id FROM core.outbox WHERE tenant_id = $1 AND type = 'member.joined'",
+          [scope])).toEqual([{ id }])
+      }
 
       for (let remaining = 40; remaining > 0; remaining--) await accept('invalid')
       expect((await accept('invalid')).status).toBe(429)

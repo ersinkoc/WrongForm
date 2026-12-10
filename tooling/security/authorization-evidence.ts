@@ -120,11 +120,18 @@ const localSignInCases = new Set([
 const federatedSignInCases = new Set([
   'oidc-sign-in-contract', 'keycloak-saml-session-contract', 'saml-portal-sign-in-contract',
 ])
+const accountSecurityPaths = new Set([
+  '/api/v1/auth/logout', '/api/v1/auth/mfa/verify',
+  '/api/v1/me/password', '/api/v1/me/passkeys/{id}', '/api/v1/me/sessions', '/api/v1/me/totp',
+])
+const accountSecurityCases = new Set(['default-role-personal-security-contract', 'totp-enrollment-contract'])
 const authorizationMatrices = {
   organization: { label: 'default organization roles', matches: (id: string) => id.startsWith('default-role-') },
   platform: { label: 'platform authority', matches: (id: string) => id === 'platform-authority-matrix-contract' },
   directory: { label: 'SCIM directory', matches: (id: string) => id === 'scim-directory-authority-matrix-contract' },
   federatedSignIn: { label: 'federated organization scope', matches: (id: string) => federatedSignInCases.has(id) },
+  accountSecurity: { label: 'own account security', matches: (id: string) => accountSecurityCases.has(id) },
+  invitation: { label: 'organization invitation scope', matches: (id: string) => id === 'tenant-invitation-contract' },
   localSignIn: { label: 'local sign-in scope', matches: (id: string) => localSignInCases.has(id) },
   publicCapability: { label: 'public capability scope', matches: (id: string) => publicCapabilityCases.has(id) },
 }
@@ -135,6 +142,9 @@ function applicableMatrix({ path, authentication }: v.infer<typeof matrixOperati
   if (authentication === 'platform') return authorizationMatrices.platform
   if (path.startsWith('/api/v1/auth/oidc/') || path.startsWith('/api/v1/auth/saml/')) return authorizationMatrices.federatedSignIn
   if (localSignInPaths.has(path) || path.startsWith('/api/v1/auth/magic-link/')) return authorizationMatrices.localSignIn
+  if (accountSecurityPaths.has(path) || path.startsWith('/api/v1/auth/mfa/totp/') ||
+    path.startsWith('/api/v1/me/sessions/')) return authorizationMatrices.accountSecurity
+  if (path.startsWith('/api/v1/invitations/')) return authorizationMatrices.invitation
   if (path.startsWith('/api/public/v1/') ||
     path.startsWith('/files/') || path === '/v/{verifyCode}') return authorizationMatrices.publicCapability
 }

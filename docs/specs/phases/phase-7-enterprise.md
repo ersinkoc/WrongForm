@@ -141,6 +141,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - CI, forma bağlı anonim işlem kanıtı dahil katılımcı API'si, imzalı dosyalar ve herkese açık belge doğrulama sayfası için kendi kapsam matrisini ister. [ADR 1264](../../adr/1264-enforce-public-capability-evidence.md) · [ADR 1265](../../adr/1265-verify-form-proof-organization-scope.md)
 - CI parola, e-posta bağlantısı ve geçiş anahtarı giriş işlemleriyle hesap ve kuruluş seçimi için ilgili iki hesaplı kanıtı ister. [ADR 1266](../../adr/1266-enforce-local-sign-in-evidence.md)
 - CI, OIDC ve SAML giriş işlemlerinde ilgili iki kuruluşlu kanıtı ister. SAML ACS dönüşü gerçek Keycloak koşusundan gelir. [ADR 1267](../../adr/1267-verify-independent-federated-organizations.md)
+- CI, hesap güvenliği ve davet kabulünde ilgili hesap ve kuruluş kapsamı testlerini ister. [ADR 1268](../../adr/1268-enforce-account-and-invitation-evidence.md)
 - SBOM (CycloneDX, dev aracı), bağımlılık denetimi, imaj imzalama (cosign), sürüm notlarında güvenlik bölümü. Uygulama SBOM çıktısı sabit pnpm sürümüyle üretim kilit grafiğinden çıkarılır. Bkz. [ADR 1105](../../adr/1105-build-a-runtime-dependency-sbom-in-ci.md).
 - Üretim bağımlılığı bildirimleri kod değişikliklerinde ve varsayılan dalda günlük takvimle denetlenir. Bakım politikası her önem düzeyi için inceleme ve düzeltme sürelerini belirler. Bkz. [ADR 1149](../../adr/1149-track-production-advisory-remediation.md).
 - OWASP ASVS L2 kontrol listesi `docs/security/asvs.md` olarak tutulur. Uygulanabilirlik kararları gerekçe ve yerel kanıt bağlantısıyla kaydedilir. Paketlenen protokol veya roller değiştiğinde karar yeniden incelenir. Bkz. [ADR 1171](../../adr/1171-record-asvs-applicability.md).
@@ -4356,6 +4357,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: PostgreSQL OIDC ve SAML tarayıcı testleri, Keycloak provası ve CI işlem kanıtı kontrolü
 - Kabul kriterleri: İki kuruluş yalnız kendi sağlayıcılarını keşfeder. Diğer kuruluşun sağlayıcısıyla giriş başlatılamaz. Geçerli OIDC ve SAML dönüşleri yalnız kendi üyeliğini etkinleştirir ve diğer kuruluşa geçemez. Portal onayı kendi kuruluşunu ve hesabını gösterir. Mevcut yeniden doğrulama, MFA ve tekrar kanıtı kontrolleri korunur. İlgili paketlenmiş işlemler CI matris kontrolüne dahildir.
 - Doğrulama: İki PostgreSQL federasyon testi, gerçek Keycloak SAML ve OIDC provaları, 10 kanıt raporu testi ve ASVS kontrolü geçti. 12 federasyon işlemiyle zorunlu matris sayısı 406 oldu. Genel doğrulamada 3.020 test geçti.
+
+### P7-T16fv — Hesap güvenliği ve davet kabulü kanıtını zorunlu kıl
+- [x] Durum
+- Bağımlılık: P7-T16fu
+- Referans: §2.1, §2.9, `07 §4.1 ve §4.2`, ADR 1225 ve ADR 1268
+- Dosyalar: PostgreSQL TOTP ve davet testleri, paket yetki raporu ve birim testleri
+- Kabul kriterleri: İki kuruluşun daveti yalnız kendi üyeliğini etkinleştirir ve oturum açmaz. Açık iki hesabın TOTP kodu ve oturum kanıtı yalnız kendi oturumunu tamamlar. Hesap parolası, cihaz oturumları, geçiş anahtarı iptali, TOTP ve davet kabulü işlemleri CI matris kontrolüne dahildir.
+- Doğrulama: Üç PostgreSQL testi, 11 kanıt raporu testi ve ASVS kontrolü geçti. 13 işlemle zorunlu matris sayısı 419 oldu. Genel doğrulamada 3.021 test geçti.
 
 ## 4. Çıkış kapısı
 

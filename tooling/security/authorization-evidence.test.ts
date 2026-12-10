@@ -299,6 +299,29 @@ test('requires the relevant organization matrix for OIDC and SAML sign-in', () =
   ].join('\n'))
 })
 
+test('requires own-account and organization-invitation evidence', () => {
+  const operations = [
+    { method: 'post', path: '/api/v1/me/password', operationId: 'changeAccountPassword', authentication: 'none',
+      evidence: ['default-role-personal-security-contract'] },
+    { method: 'post', path: '/api/v1/auth/mfa/verify', operationId: 'verifyMfa', authentication: 'none',
+      evidence: ['totp-enrollment-contract'] },
+    { method: 'post', path: '/api/v1/invitations/{token}/accept', operationId: 'acceptTenantInvitation', authentication: 'none',
+      evidence: ['tenant-invitation-contract'] },
+  ] as const
+  expect(requireAuthorizationMatrixEvidence({ operations })).toBe(3)
+  const [password, mfa, invitation] = operations
+  expect(() => requireAuthorizationMatrixEvidence({ operations: [
+    { ...password, evidence: ['account-password-contract'] },
+    { ...mfa, evidence: ['default-role-personal-security-contract'] },
+    { ...invitation, evidence: ['default-role-member-administration-contract'] },
+  ] })).toThrow([
+    'Packaged operations without a passing authorization matrix',
+    'POST /api/v1/me/password (changeAccountPassword): own account security',
+    'POST /api/v1/auth/mfa/verify (verifyMfa): own account security',
+    'POST /api/v1/invitations/{token}/accept (acceptTenantInvitation): organization invitation scope',
+  ].join('\n'))
+})
+
 test('requires a passing result from the designated specialized test source', () => {
   const entry = authorizationCases.find(testCase => testCase.id === 'keycloak-saml-session-contract') ?? expect.unreachable()
   const result = (status: string) => ({

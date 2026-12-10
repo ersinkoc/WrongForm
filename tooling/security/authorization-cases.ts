@@ -417,8 +417,8 @@ export const authorizationCases = [
   {
     id: 'totp-enrollment-contract',
     file: 'packages/postgres/src/totp.integration.test.ts',
-    title: 'enrolls the installed provider and verifies codes only once across concurrent Postgres sessions',
-    scenario: 'Account and pending MFA enrollment, verification, status and single-use code handling.',
+    title: 'enrolls separate TOTP accounts and verifies only the matching pending session',
+    scenario: 'Separate account enrollment and TOTP codes, pending session binding, rotation and single-use checks.',
     operations: ['startTotpEnrollment', 'startOwnTotpEnrollment', 'confirmTotpEnrollment', 'verifyMfa', 'getOwnTotpStatus'],
   },
   {
@@ -472,8 +472,8 @@ export const authorizationCases = [
   {
     id: 'tenant-invitation-contract',
     file: 'packages/postgres/src/tenant-invitations.integration.test.ts',
-    title: 'issues scoped invitations, delivers through pg-boss and consumes them only once',
-    scenario: 'Organization invitation authority, scoped revocation and single-use acceptance.',
+    title: 'delivers and consumes independent invitations in both organizations through pg-boss',
+    scenario: 'Independent organization invitation delivery and single-use acceptance, role preservation and scoped revocation.',
     operations: ['inviteTenantMember', 'acceptTenantInvitation', 'getTenantMember', 'removeTenantMember'],
   },
   {
