@@ -4539,16 +4539,17 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Bağımlılık: P7-T16gj
 - Referans: `00 §6`, ADR 1282, ADR 1289
 - Dosyalar: `.github/workflows/ci.yml`, `tooling/browser-tests/run-native-safari.sh`, `tooling/wrongform-cli/test/native-browser-installation.ts`, `apps/admin/test/e2e/{company-native-safari.e2e,company-native-journeys,native-webdriver}.ts`
-- Kabul kriterleri: macOS ARM64 koşucusundaki SafariDriver gerçek kuruluş girişini ve kayıttan sonra tekrar açılan düzenleyici alanını doğrular. Yayımlanmış Türkçe form e-posta doğrulaması ve PDF yüklemesiyle tamamlanır, yanıt PostgreSQL’de okunur. Rapor gerçek Safari ve macOS sürümünü ve makine mimarisini kaydeder.
+- Kabul kriterleri: macOS ARM64 koşucusundaki SafariDriver gerçek kuruluş girişini ve kayıttan sonra tekrar açılan düzenleyici alanını doğrular. Yayımlanmış Türkçe form e-posta doğrulaması ve PDF yüklemesiyle tamamlanır, yanıt PostgreSQL’de okunur. Rapor gerçek Safari ve macOS sürümünü, koşucu mimarisini ve dosya seçme yöntemini kaydeder. CI, ARM64 ve Intel raporlarında ardışık iki Safari ana sürümünü arar.
 - Yerel kanıt: Linux ön kontrolü aynı üretim derlemesini ayrı PostgreSQL 19, HTTPS ve Mailpit ile çalıştırdı. Firefox 162.0 üzerinde gerçek giriş, düzenleyici kaydı ve Türkçe formun bir kalıcı yanıtı doğrulandı. Yerel Safari sonucu için macOS koşusu bekleniyor.
 
 ### P7-T16gp — Önceki yerel Safari sürümünü Intel koşucusunda doğrula
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16gj
 - Referans: `00 §6`, ADR 1282, ADR 1289
 - Dosyalar: `.github/workflows/ci.yml`, `tooling/browser-tests/install-native-safari-intel.sh`, `apps/admin/test/e2e/company-native-safari.e2e.ts`
-- Kabul kriterleri: macOS Intel koşucusu SHA-256 doğrulanmış PostgreSQL 19, Caddy ve Mailpit paketlerini kullanır. Aynı SafariDriver akışı bir kalıcı yanıtı doğrular. CI, ARM64 ve Intel raporlarında ardışık iki Safari ana sürümünü arar. iOS Safari 16+ için bağımsız kanıt gerekir.
+- Kabul kriterleri: macOS Intel koşucusu SHA-256 doğrulanmış PostgreSQL 19, Caddy ve Mailpit paketlerini kullanır. Aynı SafariDriver akışı bir kalıcı yanıtı doğrular. iOS Safari 16+ için bağımsız kanıt gerekir.
+- GitHub kanıtı: Safari 26.6, macOS 15.7.9 ve x64 üzerinde kuruluş girişi, yeniden yükleme sonrası düzenleyici kaydı, e-posta doğrulaması ve PDF yüklemesi geçti. Sürükle-bırak alanından gönderilen PDF'li formun bir kalıcı yanıtı PostgreSQL’de doğrulandı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48603443891/job/149355742995) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/48603443891/artifacts/16432983139)
 
 ### P7-T16gq — Safari 16'da imza ve çizim tarama beklemesini sürdür
 

@@ -147,7 +147,7 @@ export async function fillAddressAndSubmit(page: NativePage, pdfPath: string, dr
     await page.upload(fileInput, pdfPath)
   }
   try {
-    await page.element(text, 'ornek-cv.pdf')
+    await page.element('[role="group"][aria-busy="false"] li span', 'ornek-cv.pdf')
   } catch (error) {
     const evidence = await page.script(`
       const input = document.querySelector(arguments[0])
@@ -165,7 +165,20 @@ export async function fillAddressAndSubmit(page: NativePage, pdfPath: string, dr
     throw new Error('The PDF was not shown as attached. ' + JSON.stringify(evidence), { cause: error })
   }
   await page.click(button, 'İleri')
-  await page.element('h1,h2,h3', 'Aydınlatma ve açık rıza')
+  try {
+    await page.element('h1,h2,h3', 'Aydınlatma ve açık rıza')
+  } catch (error) {
+    const evidence = await page.script(`
+      const readText = selector => [...document.querySelectorAll(selector)].map(element => element.textContent.trim())
+      return {
+        headings: readText('h1,h2,h3'),
+        alerts: readText('[role="alert"]'),
+        invalidFields: [...document.querySelectorAll('[aria-invalid="true"]')]
+          .map(element => element.getAttribute('aria-label') ?? element.getAttribute('aria-labelledby'))
+      }
+    `)
+    throw new Error('The address step did not advance to consent. ' + JSON.stringify(evidence), { cause: error })
+  }
   await page.click('[role="checkbox"],input[type="checkbox"]')
   await page.click(button, 'Yanıtı gönder')
   await page.element('h1,h2,h3', 'Başvurun alındı')

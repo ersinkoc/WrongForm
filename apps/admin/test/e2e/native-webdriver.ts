@@ -126,7 +126,7 @@ export class NativePage {
   cookie(name: string) { return this.request('/cookie/' + encodeURIComponent(name)) }
 
   async click(selector: string, text?: string) {
-    const target = await this.element(selector, text)
+    const target = await this.element(`:is(${selector}):not(:disabled):not([aria-disabled="true"])`, text)
     await this.request(target + '/click', 'POST', {})
   }
 
