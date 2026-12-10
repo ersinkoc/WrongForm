@@ -1,5 +1,5 @@
 import { WrongformApiError } from '@wrongform/sdk'
-import { AddIcon, Badge, Button, Card, Dialog, EmptyState, Field, Input, Select, Skeleton, Switch } from '@wrongform/ui'
+import { AddIcon, AlertDialog, Badge, Button, Card, Dialog, EmptyState, Field, Input, Select, Skeleton, Switch } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
 import { collectPages, RequestError, useAction, useApi, useCreationKey, useResource } from '../../../api.js'
 import type { Resource } from '../../../api.js'
@@ -147,7 +147,8 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
   const [name, setName] = useState(initial.value.name)
   const [draft, setDraft] = useState(initial.value.draft)
   const { settings } = draft
-  const [notice, setNotice] = useState<'saved' | 'published'>()
+  const [notice, setNotice] = useState<'saved' | 'published' | 'archived'>()
+  const [archiveOpen, setArchiveOpen] = useState(false)
   const [selectedStep, setSelectedStep] = useState<string>()
   const { busy, error, run } = useAction()
   const stale = error instanceof WrongformApiError && error.code === 'conflict.stale'
@@ -260,13 +261,42 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
             </button>} {message ? t(message) : t('workflows.issue.generic', { code: issue.code })}
           </li>
         })}</ul>
-      </div> : <RequestError error={error} />}
+      </div> : !archiveOpen && <RequestError error={error} />}
       <div className="flex flex-wrap items-center justify-end gap-3">
         {notice && <span role="status" className="text-sm text-(--wf-color-muted)">
-          {t(notice === 'saved' ? 'workflows.saved' : 'workflows.versionPublished', { version: record.value.currentVersion ?? 0 })}
+          {t(notice === 'published' ? 'workflows.versionPublished' : `workflows.${notice}`, { version: record.value.currentVersion ?? 0 })}
         </span>}
         {!!steps.length && <WorkflowSimulation formId={formId} definition={draft} catalogue={catalogue.kind === 'ready' ? catalogue.value : undefined} />}
         {record.value.currentVersion !== null && <WorkflowHistory formId={formId} workflowId={workflowId} current={record.value.currentVersion} />}
+        {editable && <AlertDialog.Root open={archiveOpen} onOpenChange={open => { if (!busy) setArchiveOpen(open) }}>
+          <AlertDialog.Trigger asChild><Button variant="ghost" disabled={busy || stale}>{t('workflows.archive')}</Button></AlertDialog.Trigger>
+          <AlertDialog.Content className="grid gap-4" aria-busy={busy} onEscapeKeyDown={event => {
+            if (busy) event.preventDefault()
+          }}>
+            <AlertDialog.Title>{t('workflows.archive')}</AlertDialog.Title>
+            <AlertDialog.Description>
+              {t('workflows.archiveDescription')}{changed && ` ${t('workflows.archiveUnsaved')}`}
+            </AlertDialog.Description>
+            <RequestError error={error} />
+            <div className="flex flex-wrap justify-end gap-2">
+              <AlertDialog.Cancel asChild><Button variant="secondary" disabled={busy}>{t('settings.cancel')}</Button></AlertDialog.Cancel>
+              {stale ? <Button onClick={() => { setArchiveOpen(false); reload() }}>{t('forms.reload')}</Button>
+                : <AlertDialog.Action asChild><Button variant="danger" disabled={busy} onClick={event => {
+                  event.preventDefault()
+                  void run(async () => {
+                    const archived = await client.archiveFormWorkflow(formId, workflowId, record.etag)
+                    setArchiveOpen(false)
+                    setRecord(archived)
+                    setName(archived.value.name)
+                    setDraft(archived.value.draft)
+                    setSelectedStep(undefined)
+                    onSaved(archived.value)
+                    setNotice('archived')
+                  })
+                }}>{t('settings.archive')}</Button></AlertDialog.Action>}
+            </div>
+          </AlertDialog.Content>
+        </AlertDialog.Root>}
         {stale ? <Button variant="secondary" onClick={reload}>{t('forms.reload')}</Button> : <>
           <Button type="submit" variant={changed ? 'primary' : 'secondary'} disabled={!editable || busy || !changed || !name.trim()}>
             {t('settings.save')}

@@ -85,6 +85,25 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins and runs the publ
       expect(await pool.query('SELECT workflow_version AS version FROM core.workflow_runs WHERE tenant_id = $1', [tenantId])).toEqual([{ version: 1 }])
       const { id: runId } = v.object({ id: v.string() }).parse(await run.json())
       expect(await (await list(allowed)).json()).toMatchObject({ runs: [{ id: runId, workflowId }] })
+      const current = await app.fetch(new Request(target, { headers }))
+      const revision = current.headers.get('etag') ?? expect.unreachable('Expected the published workflow revision')
+      const archive = (etag: string) => app.fetch(new Request(target, { method: 'DELETE', headers: { ...headers, 'If-Match': etag } }))
+      expect((await archive(tag)).status).toBe(409)
+      const archived = await archive(revision)
+      expect(archived.status).toBe(200)
+      expect(await archived.json()).toMatchObject({ status: 'archived', currentVersion: 1, draft })
+      const archivedTag = archived.headers.get('etag') ?? expect.unreachable('Expected the archived workflow revision')
+      expect(archivedTag).not.toBe(revision)
+      expect((await archive(archivedTag)).headers.get('etag')).toBe(archivedTag)
+      expect(await pool.query(`SELECT type FROM core.outbox WHERE tenant_id = $1 AND type = 'workflow.archived'`, [tenantId]))
+        .toEqual([{ type: 'workflow.archived' }])
+      const archivedHeaders = { ...headers, 'If-Match': archivedTag }
+      expect((await app.fetch(new Request(target, { method: 'PUT', headers: archivedHeaders,
+        body: JSON.stringify({ name: 'Archived replacement', draft }) }))).status).toBe(409)
+      expect((await app.fetch(new Request(target + '/publish', { method: 'POST', headers: archivedHeaders, body: '{}' }))).status).toBe(409)
+      expect(await (await app.fetch(new Request(target + '/versions/1', { headers }))).json()).toMatchObject({ version: 1, definition: draft })
+      expect(await (await list(allowed)).json()).toMatchObject({ runs: [{ id: runId, workflowId }], available: [] })
+      expect((await start(allowed)).status).toBe(404)
       const outbox = kernel.events.outbox ?? expect.unreachable('Missing workflow outbox')
       const invoke = createWorkflowStepInvocation(kernel, () => ({
         resolveAssignees: unused,
@@ -107,7 +126,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins and runs the publ
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs a published response workflow through the outbox, pg-boss and builtin step', async () => {
   await withTestDatabase(async ({ pool, url }) => {
     await runCoreMigrations(pool)
-    const { database, tenantId, formId } = await seedRealtimeForm(pool, Buffer.alloc(32, 47))
+    const masterKey = Buffer.alloc(32, 47)
+    const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
     const formVersionId = newId('fv')
     const submissionId = newId('sub')
     const workflowId = newId('wfl')
@@ -206,6 +226,27 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs a published respo
             expect(await pool.query('SELECT type, actor, data FROM core.submission_events WHERE tenant_id = $1 AND submission_id = $2 ORDER BY created_at', [tenantId, submissionId]))
               .toEqual([['new', 'in_review'], ['in_review', 'new'], ['new', 'in_review']].map(([from, to]) =>
                 ({ type: 'status_changed', actor: { type: 'system', id: null }, data: { from, to } })))
+            await pool.query("UPDATE core.roles SET permissions = ARRAY['workflows:manage'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+            const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Missing fixture authorizer')
+            const sessions = createIdentitySessions(database, { masterKey })
+            const app = createHttpApp({
+              version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+              security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+              routes: createWorkflowDefinitionRoutes(kernel),
+            })
+            const target = `http://127.0.0.1/api/v1/forms/${formId}/workflows/${workflowId}`
+            const headers = { cookie, 'X-WF-CSRF': csrfToken }
+            const opened = await app.fetch(new Request(target, { headers }))
+            const tag = opened.headers.get('etag') ?? expect.unreachable('Expected the published workflow revision')
+            expect((await app.fetch(new Request(target, { method: 'DELETE', headers: { ...headers, 'If-Match': tag } }))).status).toBe(200)
+            const afterArchive = await outbox.transaction({ tenantId, actor: { kind: 'system' }, now: new Date(), requestId: newId('req') }, tx =>
+              tx.emit('submission.created', { formId, versionId: formVersionId, number: 1, values: {}, meta: {} },
+                { subject: { type: 'submission', id: submissionId } }))
+            await vi.waitFor(async () => {
+              expect(await pool.query(`SELECT status FROM core.event_deliveries WHERE event_id = $1 AND consumer = 'core.workflow-created'`, [afterArchive.id]))
+                .toEqual([{ status: 'finished' }])
+            }, { timeout: 8_000, interval: 50 })
+            expect(await pool.query('SELECT COUNT(*)::int AS runs FROM core.workflow_runs WHERE tenant_id = $1', [tenantId])).toEqual([{ runs: 3 }])
           } finally { await stopEvents() }
         } finally { await stopWork() }
       } finally {

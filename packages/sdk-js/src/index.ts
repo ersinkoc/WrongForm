@@ -220,6 +220,8 @@ export function csrfFromCookie(cookies: string): string | undefined {
   return values.length === 1 && value && /^[A-Za-z0-9_-]{43}$/u.test(value) ? value : undefined
 }
 
+const resource = (collection: string, id: string) => `${collection}/${encodeURIComponent(id)}`
+
 function withCursor(path: string, cursor?: string | null) {
   return cursor ? `${path}${path.includes('?') ? '&' : '?'}${new URLSearchParams({ cursor })}` : path
 }
@@ -677,6 +679,41 @@ function createAccountSecurityClient(send: ReturnType<typeof createWrongformRequ
   }
 }
 
+function createWorkflowDesignClient(send: ReturnType<typeof createWrongformRequest>) {
+  const formWorkflows = (formId: string) => `${resource('/forms', formId)}/workflows`
+  const workflowVersions = (formId: string, workflowId: string) => `${resource(formWorkflows(formId), workflowId)}/versions`
+  return {
+    formWorkflowCatalogue: (formId: string, signal?: AbortSignal): Promise<WorkflowStepCatalogue> =>
+      json(send(resource('/forms', formId) + '/workflow-steps', 'GET', undefined, signal), workflowStepCatalogueSchema),
+    async findWorkflowMembers(formId: string, query: string, selected: string, signal?: AbortSignal): Promise<{ items: SubmissionAssignee[] }> {
+      const params = new URLSearchParams({ q: query.trim().slice(0, 120) })
+      if (/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u.test(selected)) params.set('selected', selected)
+      const { submissionAssigneesPageSchema } = await import('@wrongform/schema/inbox')
+      return json(send(resource('/forms', formId) + '/workflow-members?' + params, 'GET', undefined, signal),
+        submissionAssigneesPageSchema.pick({ items: true }))
+    },
+    formWorkflows: (formId: string, cursor?: string | null, signal?: AbortSignal): Promise<WorkflowList> =>
+      json(send(withCursor(formWorkflows(formId), cursor), 'GET', undefined, signal), workflowListSchema),
+    formWorkflow: (formId: string, workflowId: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>
+      revision(send(resource(formWorkflows(formId), workflowId), 'GET', undefined, signal), workflowDraftSchema),
+    formWorkflowVersions: (formId: string, workflowId: string, cursor?: string | null, signal?: AbortSignal): Promise<WorkflowVersionList> =>
+      json(send(withCursor(workflowVersions(formId, workflowId), cursor), 'GET', undefined, signal), workflowVersionListSchema),
+    formWorkflowVersion: (formId: string, workflowId: string, version: number, signal?: AbortSignal): Promise<WorkflowVersionDetail> =>
+      json(send(resource(workflowVersions(formId, workflowId), String(version)), 'GET', undefined, signal), workflowVersionDetailSchema),
+    simulateFormWorkflow: (formId: string, input: WorkflowSimulationInput, signal?: AbortSignal): Promise<WorkflowSimulationResult> =>
+      json(send(resource('/forms', formId) + '/workflow-simulation', 'POST', workflowSimulationInputSchema.parse(input), signal), workflowSimulationResultSchema),
+    createFormWorkflow: (formId: string, name: string, key: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>
+      revision(send(formWorkflows(formId), 'POST', { name }, signal, { headers: { 'Idempotency-Key': key } }), workflowDraftSchema),
+    publishFormWorkflow: (formId: string, workflowId: string, etag: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>
+      revision(send(resource(formWorkflows(formId), workflowId) + '/publish', 'POST', {}, signal, { headers: { 'If-Match': etag } }), workflowDraftSchema),
+    archiveFormWorkflow: (formId: string, workflowId: string, etag: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>
+      revision(send(resource(formWorkflows(formId), workflowId), 'DELETE', undefined, signal, { headers: { 'If-Match': etag } }), workflowDraftSchema),
+    saveFormWorkflow: (formId: string, workflowId: string, input: { readonly name: string; readonly draft: WorkflowDefinition },
+      etag: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>
+      revision(send(resource(formWorkflows(formId), workflowId), 'PUT', input, signal, { headers: { 'If-Match': etag } }), workflowDraftSchema),
+  }
+}
+
 function createManagementClient(options: WrongformClientOptions, send: ReturnType<typeof createWrongformRequest>) {
 
   function create<T>(path: string, schema: v.Schema<T, unknown, unknown>, input: object, key?: string, signal?: AbortSignal) {
@@ -691,7 +728,6 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
     await send(path, 'DELETE', undefined, signal, etag ? { headers: { 'If-Match': etag } } : undefined)
   }
 
-  const resource = (collection: string, id: string) => `${collection}/${encodeURIComponent(id)}`
   const mediaPath = (collection: '/forms' | '/themes', id: string) => `${resource(collection, id)}/media`
   const listMedia = (path: string, cursor?: string | null, signal?: AbortSignal) =>
     json(send(withCursor(path, cursor), 'GET', undefined, signal), formMediaPageSchema)
@@ -718,8 +754,6 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
   const downloadExport = (url: string, signal?: AbortSignal) =>
     send(url.slice('/api/v1'.length), 'GET', undefined, signal, { headers: { Accept: 'application/octet-stream' } })
   const inboxActions = (formId: string) => `${resource('/forms', formId)}/inbox-actions`
-  const formWorkflows = (formId: string) => `${resource('/forms', formId)}/workflows`
-  const workflowVersions = (formId: string, workflowId: string) => `${resource(formWorkflows(formId), workflowId)}/versions`
   const formLinks = (formId: string) => `${resource('/forms', formId)}/links`
   const webhookDeliveries = (id: string) => `${resource('/webhooks', id)}/deliveries`
   const digitizeSources = (workspaceId: string) => `${resource('/workspaces', workspaceId)}/ai/digitize/sources`
@@ -814,32 +848,6 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
     duplicateForm: (id: string, input: { readonly title: string; readonly workspaceId: string }, key: string) =>
       create(`${resource('/forms', id)}/duplicate`, formMetadata, input, key),
     form: (id: string, signal?: AbortSignal) => revision(send(resource('/forms', id), 'GET', undefined, signal), formMetadata),
-    formWorkflowCatalogue: (formId: string, signal?: AbortSignal): Promise<WorkflowStepCatalogue> =>
-      json(send(resource('/forms', formId) + '/workflow-steps', 'GET', undefined, signal), workflowStepCatalogueSchema),
-    async findWorkflowMembers(formId: string, query: string, selected: string, signal?: AbortSignal): Promise<{ items: SubmissionAssignee[] }> {
-      const params = new URLSearchParams({ q: query.trim().slice(0, 120) })
-      if (/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u.test(selected)) params.set('selected', selected)
-      const { submissionAssigneesPageSchema } = await import('@wrongform/schema/inbox')
-      return json(send(resource('/forms', formId) + '/workflow-members?' + params, 'GET', undefined, signal),
-        submissionAssigneesPageSchema.pick({ items: true }))
-    },
-    formWorkflows: (formId: string, cursor?: string | null, signal?: AbortSignal): Promise<WorkflowList> =>
-      json(send(withCursor(formWorkflows(formId), cursor), 'GET', undefined, signal), workflowListSchema),
-    formWorkflow: (formId: string, workflowId: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>
-      revision(send(resource(formWorkflows(formId), workflowId), 'GET', undefined, signal), workflowDraftSchema),
-    formWorkflowVersions: (formId: string, workflowId: string, cursor?: string | null, signal?: AbortSignal): Promise<WorkflowVersionList> =>
-      json(send(withCursor(workflowVersions(formId, workflowId), cursor), 'GET', undefined, signal), workflowVersionListSchema),
-    formWorkflowVersion: (formId: string, workflowId: string, version: number, signal?: AbortSignal): Promise<WorkflowVersionDetail> =>
-      json(send(resource(workflowVersions(formId, workflowId), String(version)), 'GET', undefined, signal), workflowVersionDetailSchema),
-    simulateFormWorkflow: (formId: string, input: WorkflowSimulationInput, signal?: AbortSignal): Promise<WorkflowSimulationResult> =>
-      json(send(resource('/forms', formId) + '/workflow-simulation', 'POST', workflowSimulationInputSchema.parse(input), signal), workflowSimulationResultSchema),
-    createFormWorkflow: (formId: string, name: string, key: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>
-      revision(send(formWorkflows(formId), 'POST', { name }, signal, { headers: { 'Idempotency-Key': key } }), workflowDraftSchema),
-    publishFormWorkflow: (formId: string, workflowId: string, etag: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>
-      revision(send(resource(formWorkflows(formId), workflowId) + '/publish', 'POST', {}, signal, { headers: { 'If-Match': etag } }), workflowDraftSchema),
-    saveFormWorkflow: (formId: string, workflowId: string, input: { readonly name: string; readonly draft: WorkflowDefinition },
-      etag: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>
-      revision(send(resource(formWorkflows(formId), workflowId), 'PUT', input, signal, { headers: { 'If-Match': etag } }), workflowDraftSchema),
     formLinks: (id: string, cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor(formLinks(id), cursor), 'GET', undefined, signal), formLinkPageSchema),
     createFormLink: (id: string, input: CreateFormLink, key: string, signal?: AbortSignal) =>
@@ -1432,10 +1440,12 @@ export type WrongformClient = ReturnType<typeof createManagementClient> & Return
   & ReturnType<typeof createPasskeyClient> & ReturnType<typeof createOidcManagementClient> & ReturnType<typeof createSamlManagementClient>
   & ReturnType<typeof createScimManagementClient> & ReturnType<typeof createTenantSecuritySettingsClient> & ReturnType<typeof createTenantScriptClient>
   & ReturnType<typeof createLegalHoldClient> & ReturnType<typeof createFormEditorClient> & ReturnType<typeof createTenantRetentionPolicyClient>
+  & ReturnType<typeof createWorkflowDesignClient>
 
 export function createWrongformClient(options: WrongformClientOptions = {}): WrongformClient {
   const send = createWrongformRequest(options)
   return Object.assign(createManagementClient(options, send), createAccountSecurityClient(send), createPasskeyClient(send),
     createOidcManagementClient(send), createSamlManagementClient(send), createScimManagementClient(send), createTenantSecuritySettingsClient(send),
-    createTenantScriptClient(send), createLegalHoldClient(send), createFormEditorClient(send), createTenantRetentionPolicyClient(send))
+    createTenantScriptClient(send), createLegalHoldClient(send), createFormEditorClient(send), createTenantRetentionPolicyClient(send),
+    createWorkflowDesignClient(send))
 }

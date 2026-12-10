@@ -256,6 +256,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
           ...createResponseExportRoutes({ kernel, storage: undefined, masterKey, publicUrl }),
           ...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl })],
       })
+      const contract = await app.fetch(new Request(publicUrl + '/api/v1/openapi.json'))
+      expect(contract.status).toBe(200)
+      expect(await contract.json()).toMatchObject({ paths: {
+        '/api/v1/forms/{id}/workflows/{workflowId}': { delete: { operationId: 'archiveFormWorkflow' } },
+      } })
       async function openSession(userId: string, tenantId: string) {
         const session = await sessions.issue(userId, { mfaSatisfied: false })
         await sessions.switchTenant(session, tenantId)
@@ -343,6 +348,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
             expect(response.status, account.key + ' ' + path).toBe(404)
             await response.body?.cancel()
           }
+          expect((await request(foreignWorkflow, 'DELETE', undefined, { 'If-Match': foreignWorkflowTag })).status).toBe(404)
           if (account.author) {
             expect(await simulation.json()).toMatchObject({ history: [{ stepId: 'st_condition' }], effects: [] })
             const { id } = v.object({ id: v.string() }).parse(await newWorkflow.json())
@@ -360,12 +366,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
             expect(updated.status).toBe(200)
             expect(await updated.json()).toMatchObject({ ...edited, currentVersion: 1 })
             expect(await (await request(target + '/versions/1')).json()).toMatchObject({ version: 1, definition: workflow })
+            const currentTag = updated.headers.get('etag') ?? expect.unreachable('Expected the edited workflow revision')
+            const archived = await request(target, 'DELETE', undefined, { 'If-Match': currentTag })
+            expect(archived.status).toBe(200)
+            expect(await archived.json()).toMatchObject({ ...edited, status: 'archived', currentVersion: 1 })
           } else {
             await newWorkflow.body?.cancel()
             await simulation.body?.cancel()
             const headers = { 'If-Match': currentWorkflowTag }
             expect((await request(workflowPath, 'PUT', workflowSave, headers)).status).toBe(403)
             expect((await request(workflowPath + '/publish', 'POST', {}, headers)).status).toBe(403)
+            expect((await request(workflowPath, 'DELETE', undefined, headers)).status).toBe(403)
           }
           const lifecycle = { title: 'Lifecycle ' + account.key, workspaceId: current.workspaceId }
           const copy = { ...lifecycle, title: 'Lifecycle copy ' + account.key }

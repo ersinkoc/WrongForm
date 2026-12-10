@@ -25,7 +25,7 @@ const workflowId = 'wfl_' + '0'.repeat(26)
 const firstTag = '"' + 'a'.repeat(64) + '"'
 const nextTag = '"' + 'b'.repeat(64) + '"'
 
-test('creates a workflow from the form page and saves its name and tracking settings', async () => {
+test('creates, edits and archives a workflow from the form page', async () => {
   const prior = location.href
   history.replaceState(null, '', formWorkflowsPath(form.id))
   const host = document.createElement('main')
@@ -38,6 +38,7 @@ test('creates a workflow from the form page and saves its name and tracking sett
   const close = { ...summary, draft }
   let created = false
   let saved: unknown
+  let archives = 0
   const headers = { ETag: firstTag }
   vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
     const path = new URL(String(url), location.origin).pathname
@@ -51,6 +52,11 @@ test('creates a workflow from the form page and saves its name and tracking sett
       const input = JSON.parse(String(init.body))
       saved = input
       return Response.json({ ...close, ...input }, { headers: { ETag: nextTag } })
+    }
+    if (path.endsWith('/' + workflowId) && init?.method === 'DELETE') {
+      expect(new Headers(init.headers).get('if-match')).toBe(nextTag)
+      ++archives
+      return Response.json({ ...close, ...(saved as { name: string }), status: 'archived' }, { headers })
     }
     if (path.endsWith('/' + workflowId)) return Response.json(close, { headers })
     if (path.endsWith('/workflows') && init?.method === 'POST') {
@@ -97,6 +103,17 @@ test('creates a workflow from the form page and saves its name and tracking sett
         position: { x: expect.any(Number), y: expect.any(Number) },
       } },
     } })
+    const archiveButton = page.getByRole('button', { name: 'Archive workflow', exact: true })
+    await archiveButton.click()
+    const confirmArchive = page.getByRole('alertdialog', { name: 'Archive workflow', exact: true })
+    await confirmArchive.getByRole('button', { name: 'Cancel' }).click()
+    expect(archives).toBe(0)
+    await archiveButton.click()
+    await confirmArchive.getByRole('button', { name: 'Archive', exact: true }).click()
+    await expect.element(page.getByRole('link', { name: 'Expense requests, Archived' })).toBeVisible()
+    await expect.element(page.getByRole('textbox', { name: 'Workflow name' })).toBeDisabled()
+    await expect.element(archiveButton).not.toBeInTheDocument()
+    expect(archives).toBe(1)
   } finally {
     root.unmount()
     host.remove()

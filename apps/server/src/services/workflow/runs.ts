@@ -45,7 +45,7 @@ async function manualPublications(tx: SqlExecutor, tenantId: string, formId: str
       ON v.tenant_id = w.tenant_id AND v.workflow_id = w.id AND v.version = w.current_version
     WHERE w.tenant_id = $1 AND w.form_id = $2 AND w.status = 'published'
       AND v.definition #>> '{trigger,kind}' = 'manual' AND ($3::text IS NULL OR w.id = $3)
-    ORDER BY w.name, w.id LIMIT 50
+    ORDER BY w.name, w.id LIMIT 50 ${id === undefined ? '' : 'FOR SHARE OF w'}
   `, [tenantId, formId, id ?? null])
   return rows.map(row => publication.parse(row))
 }

@@ -1142,6 +1142,8 @@ Akış koleksiyonu cursor ile sayfalanır. POST yalnız ad alır ve boş taslağ
 
 Yanıtın akış sekmesi son 50 çalıştırmayı ve başlatılabilir elle çalıştırma seçeneklerini döndürür. POST `{ workflowId }` alır, `Idempotency-Key` destekler ve aynı kuruluş ve çalışma alanındaki uygun yayın için 202 ile `{ id }` döndürür. Bkz. [ADR 0745](../adr/0745-configured-workflow-runtime.md).
 
+`DELETE /api/v1/forms/{id}/workflows/{workflowId}` güncel `If-Match` ile akışı arşivler ve `200` ile yeni durumu ve ETag’i döndürür. Eski etiket `409` döndürür. İlk durum değişikliği içerik işlemi içinde `workflow.archived` olayını kaydeder. Arşivlenmiş akışın taslağı, yayın geçmişi ve var olan çalıştırmaları okunabilir. Yeni çalıştırma, taslak kaydı ve yayın engellenir. Tasarımcı işlemi onayla başlatır. Bkz. [ADR 1220](../adr/1220-archive-workflows-with-history.md).
+
 Görev listesi son 50 açık üye görevini verir ve isteğe bağlı `submissionId` filtresini kabul eder. Karar isteği `{ decision, comment? }` ile 204 döndürür; karar veya yorum kuralı ihlalinde 422 verir. Kapanan adım yeni karar kabul etmez. Yanıt alanı düzenleme desteği ayrı görevde bağlanır. Bkz. [ADR 0747](../adr/0747-workflow-member-decisions.md).
 
 Akış kataloğu adım ve alanlara ek olarak rol adlarını ve güncel form durumlarını verir. `conditionFields` görsel koşul için alan anahtarı, etiket, tür ve varsa statik seçenekleri taşır. `conditionReferences` WFX alan ve etkin işlev başvurularını döndürür. Üye araması `q` ve isteğe bağlı `selected` alır, yanıta erişebilen etkin üyelerin adlarını ve kimliklerini döndürür. Bkz. [ADR 0748](../adr/0748-workflow-authoring-directory.md).

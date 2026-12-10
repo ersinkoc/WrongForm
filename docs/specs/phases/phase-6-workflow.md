@@ -782,6 +782,14 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: akış kataloğu, ortak ifade editörleri, bağlantı düzenleyicisi
 - Kabul kriterleri: Etkin yayın alanı ve işlevleri ifade menüsünden seçilir. Karşılaştırma görsel editörden oluşturulur ve taslağa kaydedilir. WFX ifadesi elle düzenlenebilir, yayın denetimi değişmez.
 
+### P6-T09i — İş akışını geçmişiyle arşivle
+- [x] Durum
+- Bağımlılık: P6-T09a, P6-T09e, P6-T09g, P6-T03e
+- Referans: §2.11, `07 §4.9`, ADR 1220
+- Dosyalar: iş akışı sunucu rotaları ve tetikleyicileri, olay kataloğu, SDK, akış tasarımcısı, dil dosyaları, PostgreSQL ve tarayıcı testleri
+- Kabul kriterleri: Yönetim yetkisi ve güncel ETag ile akış arşivlenir, işlem bir kez kaydedilir. Arşiv yeni elle ve otomatik çalıştırmaları engeller. Önceden başlatılan çalışma tamamlanır, yayınlar ve taslak okunabilir kalır. Tasarımcı onay ister ve arşivlenen akışı salt okunur gösterir.
+- Doğrulama: Dokuz PostgreSQL testi, dört kanıt raporu testi, Chromium arşivleme senaryosu ve genel doğrulamada 3.010 test geçti.
+
 ### P6-T10 — Simülasyon
 - [x] Durum
 - Bağımlılık: P6-T09

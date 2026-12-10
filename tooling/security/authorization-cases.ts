@@ -12,7 +12,7 @@ export const authorizationCases = [
       'updateWorkspaceGrant', 'revokeWorkspaceGrant', 'updateForm',
       'listTenantApiKeys', 'createTenantApiKey', 'revokeTenantApiKey', 'listAuditEntries', 'verifyAuditChain',
       'createForm', 'duplicateForm', 'publishForm', 'compareFormVersions', 'restoreFormVersion', 'archiveForm',
-      'listFormWorkflows', 'createFormWorkflow', 'getFormWorkflow', 'saveFormWorkflow', 'publishFormWorkflow',
+      'listFormWorkflows', 'createFormWorkflow', 'getFormWorkflow', 'saveFormWorkflow', 'publishFormWorkflow', 'archiveFormWorkflow',
       'listFormWorkflowVersions', 'getFormWorkflowVersion', 'listFormWorkflowSteps', 'findWorkflowMembers', 'simulateFormWorkflow',
       'listFormSubmissions', 'getSubmission', 'updateSubmissionMetadata', 'addSubmissionNote', 'listFormResponseExports', 'getResponseExport'],
   },

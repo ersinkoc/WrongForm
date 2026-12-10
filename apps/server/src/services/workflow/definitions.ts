@@ -246,5 +246,26 @@ export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel & 
       return read(value)
     })
     return jsonResponse(result.detail, 201, { ...noStore, ETag: result.etag })
-  })]
+  }), {
+    path: item, method: 'delete', operationId: 'archiveFormWorkflow', summary: 'Archive a workflow',
+    authentication: 'required', parameters: [formId, workflowId, ifMatch],
+    responses: { 200: { description: 'Archived workflow', schema: detail, headers: etagHeader } },
+    async handler({ request, params }) {
+      const id = formIdSchema.parse(params.id)
+      const target = workflowIdSchema.parse(params.workflowId)
+      const result = await writeScope(async (tx, scope, authority) => {
+        await loadForm(tx, scope, id, 'workflows:manage', false, authority)
+        const current = await loadWorkflow(tx, scope.tenantId, id, target, true)
+        checkRevision(request, current.etag)
+        if (current.detail.status === 'archived') return current
+        const [value] = await tx.query(`
+          UPDATE core.workflows SET status = 'archived', revision = revision + 1
+          WHERE tenant_id = $1 AND form_id = $2 AND id = $3 RETURNING ${detailColumns}
+        `, [scope.tenantId, id, target])
+        await tx.emit('workflow.archived', { formId: id }, { subject: { type: 'workflow', id: target } })
+        return read(value)
+      })
+      return jsonResponse(result.detail, 200, { ...noStore, ETag: result.etag })
+    },
+  }]
 }

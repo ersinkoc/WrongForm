@@ -91,6 +91,7 @@ export function registerWorkflowCoreTriggers(consumers: EventConsumers, registri
         WHERE w.tenant_id = $1 AND w.form_id = $2 AND w.status = 'published'
           AND NOT EXISTS (SELECT 1 FROM parents WHERE workflow_id = w.id)
         ORDER BY w.id
+        FOR SHARE OF w
       `, [tenantId, response.formId, occurredAt, event.id, response.id])
       for (const raw of publications) {
         signal.throwIfAborted()
