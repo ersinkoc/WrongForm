@@ -4567,8 +4567,8 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 ### P7-T16gr — iOS Safari 16.0 katılımcı akışını doğrula
 
 - [ ] Durum
-- Bağımlılık: P7-T16gj, P7-T16gq
-- Referans: `00 §6`, ADR 1282, ADR 1291, ADR 1294, ADR 1296
+- Bağımlılık: P7-T16gj, P7-T16gq, P7-T16gra
+- Referans: `00 §6`, ADR 1282, ADR 1291, ADR 1294, ADR 1296, ADR 1297
 - Dosyalar: `.github/workflows/native-ios-safari.yml`, `tooling/browser-tests/run-native-{ios-safari,safari}.sh`, `apps/admin/test/e2e/{company-editor.e2e,company-native-safari.e2e,native-webdriver}.ts`
 - Kabul kriterleri: SafariDriver iPhone simülatöründeki gerçek iOS 16.0 Safari oturumuna bağlanır. Yayımlanmış form mobil genişlikte taşmadan görünür. E-posta doğrulaması, PDF yüklemesi, açık rıza ve gönderimden sonra bir kalıcı yanıt doğrulanır.
 - İlk GitHub koşusu iOS 16.0 (20A360) çalışma ortamını kurup iPhone'u açtı. SafariDriver, simülatördeki Safari oturumu başlamadan önce bağlantı zaman aşımı bildirdi. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48607917285/job/149371924108)
@@ -4577,6 +4577,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Chromium ile örnek form hazırlandı. Intel SafariDriver, iPhone'daki MobileSafari süreci açıkken uzaktaki oturuma bağlanamadı. Oturum kurulmadan verilen hata için SafariDriver tanısı CI çıktısına eklenir. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48620613935/job/149417542674) · [ADR 1294](../../adr/1294-capture-ios-safaridriver-session-diagnostics.md)
 - Bir sonraki provada Chromium giriş modülünü yüklerken beş saniyelik görünürlük denetimi doldu. Doğrulamalar mevcut yirmi saniyelik tarayıcı işlem sınırını kullanır. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48625866418/job/149436309333) · [ADR 1296](../../adr/1296-wait-for-lazy-login-on-native-browser-runners.md)
 - Yerel Chromium provası giriş modülünü 7,5 saniye geciktirdi. Önceki denetim giriş alanını beklerken doldu. Yeni denetim kuruluş girişi, düzenleyici ve örnek form yayımını geçti.
+- SafariDriver gerçek iOS 16.0 oturumu açtı. Yayımlanmış formun ilk alanı görünmedi. Yerel üretim grafiği provasındaki import map eksikliği aynı açılış adımını durdurdu. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48630634557/job/149453307293)
+
+### P7-T16gra — iOS 16.0 katılımcı modüllerini yükle
+
+- [?] Durum
+- Bağımlılık: P7-T16gj
+- Referans: `00 §6`, Faz 3 §2.3, ADR 0335, ADR 1297
+- Dosyalar: `apps/runtime`, `apps/server/src/http/runtime-spa*`, katılımcı dağıtım ve tarayıcı testleri
+- Kabul kriterleri: Yerel import map bulunmadığında aynı kökenli uyumluluk yolu doğrulanmış uygulama ve eklenti kodunu yükler. Mevcut CSP ile değiştirilmiş veya bütünlüğü tanımlanmamış modüller çalışmaz. Yerel modül yolu, kilitli yayın sürümü, tek React örneği ve katılımcı performans bütçesi doğrulanır.
 
 ### P7-T16gs — Paket provasında yeniden başlatma durumunu doğrula
 
