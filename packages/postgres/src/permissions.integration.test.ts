@@ -1,8 +1,12 @@
+import { createHash } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { v } from '@oxog/vld'
-import { can, createIdentitySessions, createWrongformKernel, emptySchema, newId, ResponseKeyRing, runCoreMigrations,
+import { can, createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, ResponseKeyRing, runCoreMigrations,
   systemRolePermissions, TenantResponseKeyStore } from '@wrongform/kernel'
-import { createDraftRoutes, createFormCommentRoutes, createFormLinkRoutes, createFormPublicationRoutes, createFormRoutes,
-  createHttpApp, createProtectedResponseValues, createResponseExportRoutes, createSessionAuthenticator,
+import { createDocumentReadRoutes, createDraftRoutes, createFormCommentRoutes, createFormLinkRoutes, createFormPublicationRoutes, createFormRoutes,
+  createHttpApp, createLocalStorage, createProtectedResponseValues, createResponseExportRoutes, createSessionAuthenticator,
   createSessionManagementRoutes, createSubmissionDetailRoute, createSubmissionListRoute, createSubmissionMetadataRoute,
   createSubmissionNoteRoute, createTenantMemberRoutes, createTenantRoleRoutes, createTenantSettingsRoutes, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
@@ -133,11 +137,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
     await runCoreMigrations(pool)
     await pool.query("INSERT INTO core.plans (id, name, limits) VALUES ('role-contract', 'Role contract', '{}')")
     const roles = [
-      { key: 'owner', manage: 200, create: 200, author: true, edit: 200, note: 201, export: 200, readSensitive: true },
-      { key: 'admin', manage: 200, create: 200, author: true, edit: 200, note: 201, export: 200, readSensitive: true },
-      { key: 'editor', manage: 403, create: 200, author: true, edit: 403, note: 403, export: 403, readSensitive: false },
-      { key: 'reviewer', manage: 403, create: 403, author: false, edit: 200, note: 201, export: 403, readSensitive: false },
-      { key: 'viewer', manage: 403, create: 403, author: false, edit: 403, note: 403, export: 403, readSensitive: false },
+      { key: 'owner', manage: 200, create: 200, author: true, edit: 200, note: 201, export: 200, readSensitive: true, documents: 200 },
+      { key: 'admin', manage: 200, create: 200, author: true, edit: 200, note: 201, export: 200, readSensitive: true, documents: 200 },
+      { key: 'editor', manage: 403, create: 200, author: true, edit: 403, note: 403, export: 403, readSensitive: false, documents: 403 },
+      { key: 'reviewer', manage: 403, create: 403, author: false, edit: 200, note: 201, export: 403, readSensitive: false, documents: 200 },
+      { key: 'viewer', manage: 403, create: 403, author: false, edit: 403, note: 403, export: 403, readSensitive: false, documents: 403 },
     ] as const
     const accounts = roles.map(role => ({ ...role, userId: newId('usr') }))
     for (const { key, userId } of accounts) {
@@ -162,6 +166,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
       const formId = newId('frm')
       const versionId = newId('fv')
       const submissionId = newId('sub')
+      const documentId = newId('doc')
+      const templateId = newId('dt')
+      const fileId = newId('fil')
+      const storageKey = `t/${tenantId}/2026/12/${fileId}`
+      const pdf = Buffer.from('%PDF-1.7\nSynthetic ' + slug + ' response\n%%EOF\n')
+      const sha256 = createHash('sha256').update(pdf).digest('hex')
       const values = { summary: slug, restricted: `restricted-${slug}` }
       const exportIds = new Map<string, string>()
       await pool.query("INSERT INTO core.tenants (id, slug, name, status, plan_id) VALUES ($1,$2,$2,'active','role-contract')", [tenantId, slug])
@@ -176,6 +186,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
         await tx.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,"values",encrypted_values,key_version,meta)
           VALUES ($1,$2,$3,$4,1,$5::jsonb,$6::bytea,$7,'{}')`,
         [submissionId, tenantId, formId, versionId, sealed.values, sealed.encryptedValues, sealed.keyVersion])
+        await tx.query(`INSERT INTO core.document_templates (id, tenant_id, form_id, name, kind, current_version)
+          VALUES ($1,$2,$3,'Automatic','auto',1)`, [templateId, tenantId, formId])
+        await tx.query(`INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition)
+          VALUES ($1,$2,1,'{}')`, [tenantId, templateId])
+        await tx.query(`INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, sha256, status, owner_type, owner_id)
+          VALUES ($1,$2,'local',$3,'response.pdf','application/pdf',$4,$5,'clean','document',$6)`,
+        [fileId, tenantId, storageKey, pdf.length, sha256, documentId])
+        await tx.query(`INSERT INTO core.documents (id, tenant_id, submission_id, template_id, template_version, file_id, sha256, verify_code)
+          VALUES ($1,$2,$3,$4,1,$5,$6,$7)`, [documentId, tenantId, submissionId, templateId, fileId, sha256, documentId.slice(-10)])
       })
       for (const { key, userId } of accounts) {
         const roleId = newId('rol')
@@ -188,10 +207,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
           VALUES ($1,$2,$3,$4,'csv','en','{}',1,$5,'user')`, [exportId, tenantId, formId, versionId, userId])
         exportIds.set(key, exportId)
       }
-      return { tenantId, formId, versionId, submissionId, values, exportIds }
+      return { tenantId, formId, versionId, submissionId, documentId, storageKey, pdf, values, exportIds }
     }
     const north = await seedOrganization('north-contract')
     const south = await seedOrganization('south-contract')
+    const directory = await mkdtemp(join(tmpdir(), 'wrongform-role-pdf-'))
     const kernel = await createWrongformKernel({
       directory: process.cwd(), database, plugins: [], enabledPluginIds: () => new Set(), hookLogger: { warn() {}, error() {} },
     })
@@ -199,27 +219,48 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
       const authz = kernel.authorization ?? expect.unreachable('Expected PostgreSQL authorization')
       const sessions = createIdentitySessions(database, { masterKey })
       const publicUrl = 'https://wrongform.test'
+      const storage = { name: 'local', driver: createLocalStorage(directory) }
+      for (const { storageKey, pdf } of [north, south]) {
+        await storage.driver.put(storageKey, new Response(pdf).body ?? expect.unreachable(), { size: pdf.length, mime: 'application/pdf' })
+      }
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions: authz.resolvePermissions }) },
+        rateLimiter: createRateLimiter(database, { secret: masterKey }),
         routes: [...createFormRoutes(kernel), ...createTenantSettingsRoutes({ kernel }),
           ...createDraftRoutes(kernel), ...createFormPublicationRoutes(kernel),
           ...createFormCommentRoutes(kernel), ...createFormLinkRoutes(kernel, publicUrl),
           ...createTenantMemberRoutes({ kernel }), ...createTenantRoleRoutes({ kernel }),
           createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel, protection),
           createSubmissionMetadataRoute(kernel), createSubmissionNoteRoute(kernel),
-          ...createResponseExportRoutes({ kernel, storage: undefined, masterKey, publicUrl })],
+          ...createResponseExportRoutes({ kernel, storage: undefined, masterKey, publicUrl }),
+          ...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl })],
       })
+      async function openSession(userId: string, tenantId: string) {
+        const session = await sessions.issue(userId, { mfaSatisfied: false })
+        await sessions.switchTenant(session, tenantId)
+        const cookie = sessionCookies(session).map(value => value.split(';', 1)[0]).join('; ')
+        return (path: string, method = 'GET', body?: object, extra?: Record<string, string>) =>
+          app.fetch(new Request(publicUrl + '/api/v1' + path, { method,
+            headers: { cookie, 'X-WF-CSRF': session.csrfToken, ...(body && { 'Content-Type': 'application/json' }), ...extra },
+            ...(body && { body: JSON.stringify(body) }),
+          }))
+      }
+      const ownerRequests = new Map<string, Awaited<ReturnType<typeof openSession>>>()
+      const downloadPaths = new Map<string, string>()
+      for (const organization of [north, south]) {
+        const request = await openSession(owner, organization.tenantId)
+        const grant = await request(`/documents/${organization.documentId}/url`)
+        expect(grant.status).toBe(200)
+        const { url } = v.object({ url: v.string() }).parse(await grant.json())
+        expect(url).toMatch(/^\/api\/v1\/documents\//u)
+        ownerRequests.set(organization.tenantId, request)
+        downloadPaths.set(organization.tenantId, url.slice('/api/v1'.length))
+      }
       for (const account of accounts) {
         for (const [current, other] of [[north, south], [south, north]] as const) {
-          const session = await sessions.issue(account.userId, { mfaSatisfied: false })
-          await sessions.switchTenant(session, current.tenantId)
-          const cookie = sessionCookies(session).map(value => value.split(';', 1)[0]).join('; ')
-          const request = (path: string, method = 'GET', body?: object, extra?: Record<string, string>) =>
-            app.fetch(new Request(publicUrl + '/api/v1' + path, { method,
-              headers: { cookie, 'X-WF-CSRF': session.csrfToken, ...(body && { 'Content-Type': 'application/json' }), ...extra },
-              ...(body && { body: JSON.stringify(body) }),
-            }))
+          const request = (account.key === 'owner' ? ownerRequests.get(current.tenantId) : undefined)
+            ?? await openSession(account.userId, current.tenantId)
           const visibleForm = await request('/forms/' + current.formId)
           expect(visibleForm.status, account.key).toBe(200)
           expect(await visibleForm.json()).toMatchObject({ id: current.formId })
@@ -279,6 +320,29 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
           expect(list.status, account.key).toBe(200)
           expect(await list.json()).toMatchObject({ items: [{ id: current.submissionId, formId: current.formId }] })
           const item = `/submissions/${current.submissionId}`
+          const document = '/documents/' + current.documentId
+          const foreignDocument = '/documents/' + other.documentId
+          const ownDownload = downloadPaths.get(current.tenantId) ?? expect.unreachable()
+          const foreignDownload = downloadPaths.get(other.tenantId) ?? expect.unreachable()
+          for (const [path, body] of [
+            [item + '/documents', { items: [{ id: current.documentId, downloadable: true }] }],
+            [document, { id: current.documentId, submissionId: current.submissionId }],
+            [document + '/url', { url: expect.stringContaining(document + '/download?') }],
+          ] as const) {
+            const response = await request(path)
+            expect(response.status, account.key + ' ' + path).toBe(account.documents)
+            if (account.documents === 200) expect(await response.json()).toMatchObject(body)
+            else await response.body?.cancel()
+          }
+          const pdf = await request(ownDownload)
+          expect(pdf.status, account.key).toBe(account.documents)
+          if (account.documents === 200) expect(Buffer.from(await pdf.arrayBuffer())).toEqual(current.pdf)
+          else await pdf.body?.cancel()
+          for (const path of [`/submissions/${other.submissionId}/documents`, foreignDocument, foreignDocument + '/url', foreignDownload]) {
+            const denied = await request(path)
+            expect(denied.status, account.key + ' foreign document').toBe(404)
+            await denied.body?.cancel()
+          }
           const detail = await request(item)
           expect(detail.status, account.key).toBe(200)
           const tag = detail.headers.get('etag') ?? expect.unreachable('Expected a response revision')
@@ -342,6 +406,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
           WHERE tenant_id = $1 AND subject_id = $2 AND action = 'submission.sensitive_read' ORDER BY id`, [tenantId, submissionId]))
           .toEqual(readers.map(id => ({ id })))
       }
-    } finally { await kernel.stop() }
+    } finally {
+      try { await kernel.stop() } finally { await rm(directory, { force: true, recursive: true }) }
+    }
   })
 }, 25_000)

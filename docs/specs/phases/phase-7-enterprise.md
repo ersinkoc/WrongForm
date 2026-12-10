@@ -3928,6 +3928,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Beş varsayılan rol kendi kuruluşunda taslağı, işlem geçmişini ve yayımlanmış sürümü okur. Taslak yazımı, yorum ve bağlantı listesi yalnız ilgili izinli rollere açıktır. Başka kuruluşun formu ve sürümü 404 döner. İzinli taslak revizyonları ve yorumlar kaydedilir. Mevcut yayım taslak işlemlerinden bağımsızdır.
 - Doğrulama: Beş rolün iki kuruluşta açtığı 10 oturumla 330 sabit yönetim isteği doğrulandı. Her kuruluşta üç izinli taslak revizyonu ve yorum kaydedildi. İki PostgreSQL testi, ASVS liste denetimi ve genel doğrulamada 3.010 test geçti.
 
+### P7-T16du — Varsayılan rollerle özel PDF erişimini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16dt
+- Referans: §2.9, `07 §4.7 ve §6`, ADR 1214
+- Dosyalar: PostgreSQL varsayılan rol testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: İki kuruluşta sahip, yönetici ve inceleyen özel PDF listesini ve ayrıntısını okur, bağlantı alır ve doğru baytları indirir. Düzenleyici ve görüntüleyen aynı kuruluşun PDF işlemlerinde 403 alır. İmzalı bağlantı belge okuma iznini sağlamaz. Etkin kuruluşun dışındaki belge ve yanıtlar 404 döner.
+- Doğrulama: On oturumla 412 sabit yönetim isteği doğrulandı. Dört PDF işlemi varsayılan rol kanıtına eklendi. İki PostgreSQL testi, ASVS liste denetimi ve genel doğrulamada 3.010 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
