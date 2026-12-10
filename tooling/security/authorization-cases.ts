@@ -194,6 +194,13 @@ export const authorizationCases = [
       'proposeFormPdfTemplate', 'getBuilderAiChat', 'listBuilderAiThreads', 'startBuilderAiThread', 'chatAboutAiForm'],
   },
   {
+    id: 'default-role-submission-ai-contract',
+    file: 'packages/postgres/src/submission-ai-permissions.integration.test.ts',
+    title: 'verifies aggregate queries and current response AI results for every default role',
+    scenario: 'Two organizations and all default roles check protected aggregate queries, temporary previews and current stored text and document results.',
+    operations: ['askFormAggregate', 'previewSubmissionAnalysis', 'listSubmissionTextInsights', 'getSubmissionDocumentInsight'],
+  },
+  {
     id: 'default-role-tenant-configuration-contract',
     file: 'packages/postgres/src/tenant-configuration-permissions.integration.test.ts',
     title: 'separates script and key ownership from SMTP administration for every default role',

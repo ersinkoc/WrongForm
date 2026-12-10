@@ -4185,6 +4185,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Sahip, yönetici ve düzenleyici kendi kuruluşlarında form, düzenleme, kural, inceleme, çeviri ve PDF taslağı önerisi alır ve kendi görüşmelerini açar, listeler, okur ve sürdürür. İnceleyen ve izleyen ile diğer kuruluşun formu ve çalışma alanı reddedilir. Bir üyenin görüşmesi diğer üyeye açılmaz. Öneriler kayıtlı formu veya PDF şablonlarını değiştirmez.
 - Doğrulama: Üç PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin 285'i iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
 
+### P7-T16fa — Varsayılan rollerle yanıt analizi AI işlemlerini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16ez
+- Referans: §2.9, `07 §4.1 ve §4.8`, ADR 0670, ADR 0717, ADR 0719, ADR 1225 ve ADR 1247
+- Dosyalar: PostgreSQL yanıt analizi izin testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Sahip, yönetici ve düzenleyici yalnız kendi kuruluşlarının toplu yanıt sayısını, geçici önizlemesini ve geçerli revizyona bağlı metin ve belge önerilerini alır. İnceleyen ve izleyen ile diğer kuruluşun formu, yanıtı veya dosyası reddedilir. Küçük toplu gruplar gizlenir. Önizleme yanıt veya öneri kaydı yazmaz.
+- Doğrulama: On iki PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. İsteğe bağlı Ollama referans testi bu koşuda çalıştırılmadı. 441 paketlenmiş işlemin 289'u, oturum gerektiren 287 işlemin tamamı dahil, iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
