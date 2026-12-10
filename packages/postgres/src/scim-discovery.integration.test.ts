@@ -72,6 +72,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('provisions users and g
         expect(await discovered.json()).toMatchObject({ Resources: expect.arrayContaining([
           expect.objectContaining({ id: 'User', endpoint: '/Users' }), expect.objectContaining({ id: 'Group', endpoint: '/Groups' }),
         ]), totalResults: 2 })
+        expect((await read('/Schemas')).status).toBe(401)
+        const schemas = await read('/Schemas', credential.token)
+        expect(schemas.status).toBe(200)
+        expect(await schemas.json()).toMatchObject({ Resources: expect.arrayContaining([
+          expect.objectContaining({ id: userUrn, name: 'User' }),
+          expect.objectContaining({ id: groupUrn, name: 'Group' }),
+        ]), totalResults: 2 })
         expect(await (await read('/Schemas/' + userUrn, credential.token)).json()).toMatchObject({ id: userUrn, name: 'User' })
         expect(await (await read('/Schemas/' + groupUrn, credential.token)).json()).toMatchObject({ id: groupUrn, name: 'Group' })
         expect(await (await read('/ResourceTypes/Group', credential.token)).json()).toMatchObject({ id: 'Group', endpoint: '/Groups' })

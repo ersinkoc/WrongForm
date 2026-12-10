@@ -37,6 +37,8 @@ test('joins both shards and shows operations without recorded evidence', () => {
   })
   expect(report.operations.find(entry => entry.operationId === 'downloadPrivacyExport')?.evidence)
     .toEqual(['privacy-archive-shared-contract', 'privacy-archive-assigned-contract'])
+  expect(report.operations.find(entry => entry.operationId === 'readScimSchemas')?.evidence)
+    .toEqual(['scim-directory-contract'])
   expect(report.operations.find(entry => entry.operationId === 'unmappedOperation')?.evidence).toEqual([])
   expect(report.cases).toEqual(authorizationCases)
 })
