@@ -3790,6 +3790,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Gelen kutusu hazır çıktıları yerel tarayıcı indirmesiyle imzasız adresten alır. GET ve HEAD isteyen kimliği, çalışma alanını, izinleri, kuruluşu ve süreyi doğrular. Dosya adı, UTF-8 CSV, kısmi indirme ve eski imzalı istemciler korunur.
 - Doğrulama: 40 PostgreSQL ve SDK testi, Chromium bileşen testi ve ASVS liste denetimi geçti. Paketli Chromium provası XLSX indirmesini paylaşımlı ve atanmış veritabanlarında bayt düzeyinde doğruladı ve diğer kuruluşun çıktısını reddetti. Genel doğrulamada 3.005 test geçti.
 
+### P7-T16dd — OpenAPI'de HTTP kimlik doğrulama kapısını doğrula
+- [x] Durum
+- Bağımlılık: P7-T16b
+- Referans: §2.9, `07 §2`, ADR 1198
+- Dosyalar: OpenAPI üretimi ve kullanım kılavuzu, HTTP adaptör testleri ve Docker Compose HTTP provası
+- Kabul kriterleri: Belgelenen her işlem, rotada kullanılan ortak kimlik kapısını gösterir. Sabit testler belge ile adaptörün zorunlu, isteğe bağlı ve platform kimlik doğrulamasını karşılaştırır. Paketli provada tüm platform işlemleri platform kapısı, yönetim işlemleri varsayılan zorunlu kapı veya adıyla gözden geçirilmiş protokol olarak doğrulanır.
+- Doğrulama: 21 odaklı test ve iki veritabanı yerleşiminde Docker Compose provası geçti. 434 işlemde kapı bildirimi bulundu. 280 yönetim işlemi ortak kimlik doğrulamasını, 63 yönetim işlemi ayrı protokolü, 19 işlem platform kapısını bildirdi. Paket belgesinden üretilen TypeScript deklarasyonları derleyici kontrolünden geçti. Genel doğrulamanın yeniden koşusunda 3.006 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

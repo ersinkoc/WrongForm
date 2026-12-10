@@ -73,6 +73,7 @@ function operation(route: HttpRoute) {
   return {
     operationId,
     summary,
+    'x-wrongform-authentication': route.authentication ?? 'none',
     ...(parameters?.length && {
       parameters: parameters.map(({ schema, ...parameter }, index) => ({
         ...parameter, schema: embeddedSchema(schema, [...path, 'parameters', String(index), 'schema']),

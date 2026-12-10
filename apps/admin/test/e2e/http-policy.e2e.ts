@@ -1,6 +1,50 @@
+import { v } from '@oxog/vld'
 import { expect } from '@playwright/test'
 
 const utf8 = new TextDecoder('utf-8', { fatal: true })
+const operation = v.object({
+  operationId: v.string().min(1),
+  'x-wrongform-authentication': v.enum(['none', 'optional', 'required', 'platform']),
+})
+const openApiContract = v.object({ paths: v.record(v.string(), v.record(v.string(), operation)) })
+
+// These protocols validate their own proof before a management identity is available
+// or need an account session that has no active organization.
+const handlerAuthentication = new Set([
+  'getOpenApi', 'setupStatus', 'createFirstAdministrator', 'acceptTenantInvitation',
+  'getAuthProviders', 'loginWithPassword', 'beginPasskeySignIn', 'loginWithPasskey',
+  'requestMagicLink', 'reviewMagicLink', 'prepareMagicLinkConfirmation', 'confirmMagicLink',
+  'showMagicLinkConfirmation', 'redeemMagicLink',
+  'startTotpEnrollment', 'confirmTotpEnrollment', 'verifyMfa',
+  'getPasskeyMfaAvailability', 'beginPasskeyMfa', 'verifyPasskeyMfa',
+  'getOwnTotpStatus', 'removeOwnTotp', 'listPasskeys', 'beginPasskeyRegistration', 'registerPasskey', 'revokePasskey',
+  'getCurrentUser', 'listAccountSessions', 'revokeAccountSessions', 'revokeAccountSession',
+  'switchSessionTenant', 'logout', 'getAccountPassword', 'changeAccountPassword',
+  'listSignInOidcProviders', 'startOidcSignIn', 'reauthenticateOidcSession', 'finishOidcSignIn',
+  'listSignInSamlProviders', 'getSamlServiceProviderMetadata', 'startSamlSignIn', 'reauthenticateSamlSession',
+  'finishSamlSignIn', 'receiveSamlPortalResponse', 'openSamlPortalConfirmation', 'confirmSamlPortalSignIn',
+])
+
+async function verifyOpenApiAuthentication(origin: URL) {
+  const response = await fetch(new URL('/api/v1/openapi.json', origin), { redirect: 'manual' })
+  expect(response.status).toBe(200)
+  const { paths } = openApiContract.parse(await response.json())
+  expect(paths['/api/platform/v1/health']?.get?.['x-wrongform-authentication']).toBe('platform')
+  expect(paths['/api/v1/forms']?.get?.['x-wrongform-authentication']).toBe('required')
+  const mismatches: string[] = []
+  for (const [path, methods] of Object.entries(paths)) {
+    for (const [method, entry] of Object.entries(methods)) {
+      const { operationId, 'x-wrongform-authentication': actual } = entry
+      const handlerProtocol = path.startsWith('/api/v1/plugins/auth-scim/v2/') || handlerAuthentication.has(operationId)
+      const expected = path.startsWith('/api/platform/v1/') ? 'platform'
+        : path.startsWith('/api/v1/') ? handlerProtocol ? 'none' : 'required' : undefined
+      if (expected !== undefined && actual !== expected) {
+        mismatches.push(`${method.toUpperCase()} ${path} (${operationId}): expected ${expected}, received ${actual}`)
+      }
+    }
+  }
+  expect(mismatches).toEqual([])
+}
 
 async function verifyPackagedAssets(origin: URL, document: string, directory: string) {
   const entries = [
@@ -29,10 +73,13 @@ async function verifyPackagedAssets(origin: URL, document: string, directory: st
 }
 
 export async function verifyPackagedHttpPolicy(origin: URL, publicForm: URL, sessionCookie: string) {
+  await verifyOpenApiAuthentication(origin)
   const cases = [
     { url: new URL('/admin/login', origin), status: 200, assetDirectory: '/admin/assets' },
     { url: publicForm, status: 200, assetDirectory: '/_runtime/assets' },
     { url: new URL('/api/v1/me', origin), status: 401 },
+    { url: new URL('/api/v1/me/totp', origin), status: 401 },
+    { url: new URL('/api/v1/me/passkeys', origin), status: 401 },
   ]
   const nonces = new Set<string>()
   for (const { url, status, assetDirectory } of cases) {

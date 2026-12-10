@@ -34,3 +34,16 @@ type UpdateError = Update['responses']['default']['content']['application/proble
 Query parameters use their HTTP string representation. The SDK converts application-level filters and page sizes for you. [SDK examples](./sdk.md)
 
 The generator supports object properties, unions, tuples, and local schema references. WrongForm validates constraints such as lengths and patterns when it receives a request. After upgrading your installation, download its updated API document, regenerate the declarations, and type-check your client.
+
+## Authentication gates
+
+The OpenAPI document includes the `x-wrongform-authentication` field on each operation.
+
+| Value | Shared HTTP adapter behavior |
+| --- | --- |
+| `required` | Requires a management identity. |
+| `platform` | Requires a platform administrator session with verified MFA. |
+| `optional` | Looks up a management identity and accepts an anonymous request. |
+| `none` | Leaves identity checks, where applicable, to the operation. |
+
+Use the operation's requirements to determine which credentials, organization and resource permissions apply. For example, respondent and SCIM operations verify their own credentials. [SDK authentication example](./sdk.md)

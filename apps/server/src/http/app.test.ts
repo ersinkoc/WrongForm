@@ -3,6 +3,8 @@ import { WfError, problemDetailsSchema } from '@wrongform/kernel'
 import { describe, expect, it, vi } from 'vitest'
 import { createHttpApp } from './app.js'
 import { jsonBodyRoute, jsonResponse } from './json.js'
+import type { HttpRoute } from './route.js'
+import type { HttpSecurityOptions } from './security.js'
 
 const request = v.strictObject({ label: v.string().min(1) })
 const response = v.strictObject({ id: v.string(), label: v.string() })
@@ -106,6 +108,45 @@ describe('system HTTP application', () => {
         } },
       },
     })
+  })
+
+  it('documents the authentication gate applied before dispatching each operation', async () => {
+    const cases = [
+      { mode: 'none', anonymous: 204, member: 204, administrator: 204 },
+      { mode: 'optional', anonymous: 204, member: 204, administrator: 204 },
+      { mode: 'required', anonymous: 401, member: 204, administrator: 401 },
+      { mode: 'platform', anonymous: 401, member: 401, administrator: 204 },
+    ] as const
+    const permissions = { tenant: new Set<string>(), workspaces: new Map<string, ReadonlySet<string>>() }
+    const authenticate = vi.fn<NonNullable<HttpSecurityOptions['authenticate']>>(({ request }) =>
+      request.headers.get('authorization') === 'Bearer fixture-member'
+        ? { kind: 'apiKey', id: 'key_fixture', tenantId: 'tnt_fixture', permissions } : null)
+    const authenticatePlatform = vi.fn<NonNullable<HttpSecurityOptions['authenticatePlatform']>>(({ request }) =>
+      request.headers.get('cookie') === 'wf_session=fixture-platform'
+        ? { kind: 'session', id: 'usr_fixture', tenantId: null, csrfToken: 'fixture', permissions } : null)
+    const app = createHttpApp({
+      version: '0.4.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+      security: { authenticate, authenticatePlatform },
+      routes: cases.map(({ mode }): HttpRoute => ({
+        path: `/api/v1/fixture-${mode}`, method: 'get', operationId: `fixture_${mode}`, summary: 'Check the fixture gate',
+        ...(mode !== 'none' && { authentication: mode }),
+        responses: { 204: { description: 'Dispatched' } }, handler: () => new Response(null, { status: 204 }),
+      })),
+    })
+    const openapi = await app.fetch(makeRequest('/api/v1/openapi.json'))
+    const { paths } = v.object({ paths: v.record(v.string(), v.unknown()) }).parse(await openapi.json())
+    for (const { mode, anonymous, member, administrator } of cases) {
+      const path = `/api/v1/fixture-${mode}`
+      expect(paths[path]).toMatchObject({ get: { 'x-wrongform-authentication': mode } })
+      expect((await app.fetch(makeRequest(path))).status).toBe(anonymous)
+      expect((await app.fetch(makeRequest(path, { headers: { authorization: 'Bearer fixture-member' } }))).status).toBe(member)
+      expect((await app.fetch(makeRequest(path, { headers: { cookie: 'wf_session=fixture-platform' } }))).status).toBe(administrator)
+    }
+    expect(authenticate.mock.calls.map(([{ request }]) => new URL(request.url).pathname)).toEqual([
+      ...Array<string>(3).fill('/api/v1/fixture-optional'), ...Array<string>(3).fill('/api/v1/fixture-required'),
+    ])
+    expect(authenticatePlatform.mock.calls.map(([{ request }]) => new URL(request.url).pathname))
+      .toEqual(Array<string>(3).fill('/api/v1/fixture-platform'))
   })
 
   it.each([
