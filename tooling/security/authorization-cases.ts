@@ -3,8 +3,9 @@ export const authorizationCases = [
     id: 'default-role-contract',
     file: 'packages/postgres/src/permissions.integration.test.ts',
     title: 'enforces management and inbox permissions for every default role in both organizations',
-    scenario: 'Two organizations, five default roles, response permissions and requester-owned export jobs.',
+    scenario: 'Two organizations, five default roles, form authoring and versions, response permissions and requester-owned export jobs.',
     operations: ['getForm', 'listFormWorkspaceOptions', 'getTenantSettings', 'listTenantMembers', 'listTenantRoles',
+      'getFormDraft', 'getFormOps', 'submitFormOps', 'listFormVersions', 'getFormVersion', 'createFormComment', 'listFormAccessLinks',
       'listFormSubmissions', 'getSubmission', 'updateSubmissionMetadata', 'addSubmissionNote', 'listFormResponseExports', 'getResponseExport'],
   },
   {

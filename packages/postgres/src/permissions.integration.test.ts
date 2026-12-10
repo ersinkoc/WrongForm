@@ -1,6 +1,8 @@
+import { v } from '@oxog/vld'
 import { can, createIdentitySessions, createWrongformKernel, emptySchema, newId, ResponseKeyRing, runCoreMigrations,
   systemRolePermissions, TenantResponseKeyStore } from '@wrongform/kernel'
-import { createFormRoutes, createHttpApp, createProtectedResponseValues, createResponseExportRoutes, createSessionAuthenticator,
+import { createDraftRoutes, createFormCommentRoutes, createFormLinkRoutes, createFormPublicationRoutes, createFormRoutes,
+  createHttpApp, createProtectedResponseValues, createResponseExportRoutes, createSessionAuthenticator,
   createSessionManagementRoutes, createSubmissionDetailRoute, createSubmissionListRoute, createSubmissionMetadataRoute,
   createSubmissionNoteRoute, createTenantMemberRoutes, createTenantRoleRoutes, createTenantSettingsRoutes, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
@@ -131,11 +133,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
     await runCoreMigrations(pool)
     await pool.query("INSERT INTO core.plans (id, name, limits) VALUES ('role-contract', 'Role contract', '{}')")
     const roles = [
-      { key: 'owner', manage: 200, create: 200, edit: 200, note: 201, export: 200, readSensitive: true },
-      { key: 'admin', manage: 200, create: 200, edit: 200, note: 201, export: 200, readSensitive: true },
-      { key: 'editor', manage: 403, create: 200, edit: 403, note: 403, export: 403, readSensitive: false },
-      { key: 'reviewer', manage: 403, create: 403, edit: 200, note: 201, export: 403, readSensitive: false },
-      { key: 'viewer', manage: 403, create: 403, edit: 403, note: 403, export: 403, readSensitive: false },
+      { key: 'owner', manage: 200, create: 200, author: true, edit: 200, note: 201, export: 200, readSensitive: true },
+      { key: 'admin', manage: 200, create: 200, author: true, edit: 200, note: 201, export: 200, readSensitive: true },
+      { key: 'editor', manage: 403, create: 200, author: true, edit: 403, note: 403, export: 403, readSensitive: false },
+      { key: 'reviewer', manage: 403, create: 403, author: false, edit: 200, note: 201, export: 403, readSensitive: false },
+      { key: 'viewer', manage: 403, create: 403, author: false, edit: 403, note: 403, export: 403, readSensitive: false },
     ] as const
     const accounts = roles.map(role => ({ ...role, userId: newId('usr') }))
     for (const { key, userId } of accounts) {
@@ -167,7 +169,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
       await pool.query(`INSERT INTO core.forms (id, tenant_id, workspace_id, title, slug, status, draft_schema, created_by)
         VALUES ($1,$2,$3,'Fixture form','fixture','draft',$4::jsonb,$5)`, [formId, tenantId, workspaceId, publication, owner])
       await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
-        VALUES ($1,$2,$3,1,$4::jsonb,'role-contract','{}',0,$5)`, [versionId, tenantId, formId, publication, owner])
+        VALUES ($1,$2,$3,1,$4::jsonb,repeat('a',64),'{}',0,$5)`, [versionId, tenantId, formId, publication, owner])
       await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
       await database.withTenant(tenantId, async tx => {
         const sealed = await protection.seal(tx, { tenantId, submissionId }, publication, values)
@@ -186,7 +188,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
           VALUES ($1,$2,$3,$4,'csv','en','{}',1,$5,'user')`, [exportId, tenantId, formId, versionId, userId])
         exportIds.set(key, exportId)
       }
-      return { tenantId, formId, submissionId, values, exportIds }
+      return { tenantId, formId, versionId, submissionId, values, exportIds }
     }
     const north = await seedOrganization('north-contract')
     const south = await seedOrganization('south-contract')
@@ -201,6 +203,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions: authz.resolvePermissions }) },
         routes: [...createFormRoutes(kernel), ...createTenantSettingsRoutes({ kernel }),
+          ...createDraftRoutes(kernel), ...createFormPublicationRoutes(kernel),
+          ...createFormCommentRoutes(kernel), ...createFormLinkRoutes(kernel, publicUrl),
           ...createTenantMemberRoutes({ kernel }), ...createTenantRoleRoutes({ kernel }),
           createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel, protection),
           createSubmissionMetadataRoute(kernel), createSubmissionNoteRoute(kernel),
@@ -226,6 +230,49 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
             const response = await request(path)
             expect(response.status, account.key + ' ' + path).toBe(status)
             await response.body?.cancel()
+          }
+
+          const form = '/forms/' + current.formId
+          const foreignForm = '/forms/' + other.formId
+          const draft = await request(form + '/draft')
+          expect(draft.status, account.key).toBe(200)
+          const { rev } = v.object({ rev: v.number() }).parse(await draft.json())
+          const operations = await request(form + '/ops?sinceRev=0')
+          expect(operations.status, account.key).toBe(200)
+          expect(await operations.json()).toMatchObject({ rev })
+          const versions = await request(form + '/versions')
+          expect(versions.status, account.key).toBe(200)
+          expect(await versions.json()).toMatchObject({ items: [{ id: current.versionId }] })
+          const version = await request(form + '/versions/' + current.versionId)
+          expect(version.status, account.key).toBe(200)
+          expect(await version.json()).toMatchObject({ id: current.versionId, draftRev: 0 })
+          for (const path of [foreignForm + '/draft', foreignForm + '/ops?sinceRev=0',
+            foreignForm + '/versions', form + '/versions/' + other.versionId]) {
+            const denied = await request(path)
+            expect(denied.status, account.key + ' ' + path).toBe(404)
+            await denied.body?.cancel()
+          }
+
+          const mutation = { baseRev: rev, tx: { txId: 'draft-' + account.key, source: 'user', ops: [
+            { opId: 'print-' + account.key, op: { kind: 'form.set', path: ['print', 'showQr'], value: rev % 2 === 0 } },
+          ] } }
+          const edited = await request(form + '/ops', 'POST', mutation)
+          expect(edited.status, account.key).toBe(account.author ? 200 : 403)
+          if (account.author) expect(await edited.json()).toMatchObject({ rev: rev + 1, rejected: [] })
+          else await edited.body?.cancel()
+          const comment = await request(form + '/comments', 'POST', { body: 'Form comment from ' + account.key })
+          expect(comment.status, account.key).toBe(account.author ? 201 : 403)
+          await comment.body?.cancel()
+          const links = await request(form + '/links')
+          expect(links.status, account.key).toBe(account.author ? 200 : 403)
+          await links.body?.cancel()
+          for (const denied of [
+            await request(foreignForm + '/ops', 'POST', mutation),
+            await request(foreignForm + '/comments', 'POST', { body: 'Foreign form comment' }),
+            await request(foreignForm + '/links'),
+          ]) {
+            expect(denied.status, account.key).toBe(404)
+            await denied.body?.cancel()
           }
 
           const list = await request(`/forms/${current.formId}/submissions`)
@@ -280,7 +327,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
           }
         }
       }
-      for (const { tenantId, submissionId } of [north, south]) {
+      for (const { tenantId, formId, versionId, submissionId } of [north, south]) {
+        expect(await pool.query('SELECT draft_rev::int AS rev, current_version_id AS version FROM core.forms WHERE tenant_id = $1 AND id = $2',
+          [tenantId, formId])).toEqual([{ rev: 3, version: versionId }])
+        expect(await pool.query("SELECT body FROM core.comments WHERE tenant_id = $1 AND subject_type = 'form' AND subject_id = $2 ORDER BY body", [tenantId, formId]))
+          .toEqual(['admin', 'editor', 'owner'].map(role => ({ body: 'Form comment from ' + role })))
         expect(await pool.query('SELECT tags FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId]))
           .toEqual([{ tags: ['reviewer'] }])
         expect(await pool.query(`SELECT data->>'text' AS text FROM core.submission_events

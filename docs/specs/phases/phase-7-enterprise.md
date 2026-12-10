@@ -3920,6 +3920,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Gerçek Keycloak testi sağlayıcı sorgusunu, giriş başlangıcını, ACS ve yeniden doğrulamayı kapsar. Atanmış veritabanı testi workflow adımlarını listeler ve simülasyonu tamamlar. İki sonuç kendi kaynaklarında doğrulanır ve paketli işlem raporuna eklenir. Düzenli PostgreSQL parçalarında atlanan özel testler geçerli kanıt sayılmaz.
 - Doğrulama: Dört atanmış veritabanı testi, gerçek Keycloak SAML testi, actionlint ve genel doğrulamada 3.010 test geçti. Önceki geçerli sonuçlarla birleştirilen 143 senaryo paketli OpenAPI'deki 434 işlemin tamamına eşleşti.
 
+### P7-T16dt — Varsayılan rollerle form hazırlama yetkilerini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16ds
+- Referans: §2.9, `07 §4.4, §4.5, §6`, ADR 1213
+- Dosyalar: PostgreSQL varsayılan rol testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Beş varsayılan rol kendi kuruluşunda taslağı, işlem geçmişini ve yayımlanmış sürümü okur. Taslak yazımı, yorum ve bağlantı listesi yalnız ilgili izinli rollere açıktır. Başka kuruluşun formu ve sürümü 404 döner. İzinli taslak revizyonları ve yorumlar kaydedilir. Mevcut yayım taslak işlemlerinden bağımsızdır.
+- Doğrulama: Beş rolün iki kuruluşta açtığı 10 oturumla 330 sabit yönetim isteği doğrulandı. Her kuruluşta üç izinli taslak revizyonu ve yorum kaydedildi. İki PostgreSQL testi, ASVS liste denetimi ve genel doğrulamada 3.010 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
