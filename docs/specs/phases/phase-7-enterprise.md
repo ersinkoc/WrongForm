@@ -4121,6 +4121,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Sahip, yönetici ve düzenleyici kendi çalışma alanında PDF, görüntü ve DOCX yükler ve durumunu görür. Yalnız işi başlatan yetkili kimlik durumu, ilerleme akışını ve formun yerleşim kaynağını açar. İnceleyen ve izleyen kaynak yükleyemez veya iş başlatamaz. Başka kuruluşun çalışma alanı, işi ve formu erişilemez. İzin iptali işin sahibi için de uygulanır.
 - Doğrulama: Yedi PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin 218'i iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
 
+### P7-T16es — Paketli iş akışı simülasyonunun geçişlerini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16ef, Faz 6 P6-T10b
+- Referans: §2.9, Faz 6 §2.11, ADR 0762 ve ADR 1239
+- Dosyalar: Paketli tarayıcı provası ve doğrulama kaydı
+- Kabul kriterleri: Prova sürüm geçmişinin kapandığını ve doğru örnek yanıtı seçtiğini doğrular. İki simülasyon isteğinin yanıtını bekler, ilk bekleme ile sanal saatteki tamamlamayı denetler ve kalıcı çalışma oluşmadığını doğrular. Hata, etkileşimin sabit adını verir ve tarayıcı verisi günlükte yer almaz.
+- Doğrulama: Önceki ve güncellenen SMTP tarayıcı provaları aynı yerel imajla ayrı kurulumlarda geçti. Genel doğrulamada 3.015 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

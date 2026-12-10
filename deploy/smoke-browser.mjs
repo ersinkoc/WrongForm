@@ -739,20 +739,46 @@ try {
     await page.getByRole('button', { name: 'Publish workflow', exact: true }).click()
     await page.getByText('Version 1 published', { exact: true }).waitFor()
     await page.getByRole('button', { name: 'Version history', exact: true }).click()
-    const publishedGraph = page.getByRole('dialog', { name: 'Workflow version history', exact: true })
-      .getByRole('region', { name: 'Workflow graph', exact: true })
+    const parallelHistory = page.getByRole('dialog', { name: 'Workflow version history', exact: true })
+    const publishedGraph = parallelHistory.getByRole('region', { name: 'Workflow graph', exact: true })
     await expect(publishedGraph.getByRole('button')).toHaveCount(6)
+    step = 'close workflow version history before simulation'
     await page.keyboard.press('Escape')
-    step = 'simulate the published graph with a test clock'
+    await expect(parallelHistory).toBeHidden()
+    step = 'open the published workflow simulator'
     await page.getByRole('button', { name: 'Simulate workflow', exact: true }).click()
     const simulator = page.getByRole('dialog', { name: 'Simulate workflow', exact: true })
-    await simulator.getByRole('combobox', { name: 'Sample response', exact: true }).click()
-    await page.getByRole('option', { name: 'Response ' + receipt.number, exact: true }).click()
-    await simulator.getByRole('button', { name: 'Run simulation', exact: true }).click()
+    step = 'select the sample response for workflow simulation'
+    const sample = simulator.getByRole('combobox', { name: 'Sample response', exact: true })
+    const responseLabel = 'Response ' + receipt.number
+    await sample.click()
+    await page.getByRole('option', { name: responseLabel, exact: true }).click()
+    await expect(sample).toHaveText(responseLabel)
+    const simulationPath = `/api/v1/forms/${form.id}/workflow-simulation`
+    const runSimulation = async name => {
+      const [response] = await Promise.all([
+        page.waitForResponse(item => item.request().method() === 'POST' && new URL(item.url()).pathname === simulationPath),
+        simulator.getByRole('button', { name, exact: true }).click(),
+      ])
+      expect(response.status()).toBe(200)
+      return response.json()
+    }
+    step = 'run the workflow simulation to the waiting branches'
+    const paused = await runSimulation('Run simulation')
+    expect(paused.active).toHaveLength(2)
+    expect(paused.nextAt).toEqual(expect.any(String))
+    step = 'show the waiting branch in the workflow simulation timeline'
     await expect(simulator.getByText('Wait for finance', { exact: true })).toBeVisible()
-    await simulator.getByRole('button', { name: 'Advance to next event', exact: true }).click()
+    step = 'advance the workflow simulation to the next virtual event'
+    const finished = await runSimulation('Advance to next event')
+    expect(finished.outcome).toBe('completed')
+    expect(finished.active).toEqual([])
+    step = 'show the simulated response update in the timeline'
     await expect(simulator.getByText('Simulated response update · Finish review', { exact: true })).toBeVisible()
-    const actualRuns = await (await page.request.get(new URL(responsePath + '/workflow-runs', origin).href)).json()
+    step = 'verify workflow simulation created no live run'
+    const runsResponse = await page.request.get(new URL(responsePath + '/workflow-runs', origin).href)
+    expect(runsResponse.status()).toBe(200)
+    const actualRuns = await runsResponse.json()
     expect(actualRuns.runs.some(run => run.name === 'Parallel intake')).toBe(false)
     await simulator.getByRole('button', { name: 'Close', exact: true }).click()
     step = 'simulate a webhook and verify no live workflow starts'
