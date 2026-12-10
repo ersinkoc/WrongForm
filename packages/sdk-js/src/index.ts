@@ -261,7 +261,7 @@ export function createWrongformRequest(options: WrongformClientOptions = {}) {
     const csrf = method !== 'GET' && !respondent && !apiKey ? options.csrfToken?.() : undefined
     if (csrf) headers.set('X-WF-CSRF', csrf)
     if (input) headers.set('Content-Type', 'application/json')
-    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|submissions|tasks|workflow-runs|exports|files|registry|ai|themes|webhooks|domains|datasets|gdpr-requests)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
+    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|submissions|tasks|workflow-runs|documents|document-batches|exports|files|registry|ai|themes|webhooks|domains|datasets|gdpr-requests)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
     for (const [name, value] of Object.entries(extra ?? {})) headers.set(name, value)
     const request = options.fetch ?? globalThis.fetch
     const target = respondent || platform ? path : `/api/v1${path}`
@@ -753,6 +753,15 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
   const privacyExportLink = (id: string, signal?: AbortSignal) => exportLink(resource('/gdpr-requests', id), privacyExportLinkSchema, signal)
   const downloadExport = (url: string, signal?: AbortSignal) =>
     send(url.slice('/api/v1'.length), 'GET', undefined, signal, { headers: { Accept: 'application/octet-stream' } })
+  async function downloadContent(path: string, legacyLink: () => Promise<{ url: string }>, signal?: AbortSignal) {
+    try {
+      return await send(path + '/content', 'GET', undefined, signal, { headers: { Accept: 'application/octet-stream' } })
+    } catch (error) {
+      if (!(error instanceof WrongformApiError) || error.status !== 404 || error.code !== 'http.not_found') throw error
+      const { url } = await legacyLink()
+      return downloadExport(url, signal)
+    }
+  }
   const inboxActions = (formId: string) => `${resource('/forms', formId)}/inbox-actions`
   const formLinks = (formId: string) => `${resource('/forms', formId)}/links`
   const webhookDeliveries = (id: string) => `${resource('/webhooks', id)}/deliveries`
@@ -971,6 +980,13 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
       const { responseDocumentLinkSchema } = await import('@wrongform/schema/inbox')
       return exportLink(resource('/documents', id), responseDocumentLinkSchema, signal)
     },
+    downloadResponseDocument(id: string, signal?: AbortSignal): Promise<Response> {
+      const path = resource('/documents', id)
+      return downloadContent(path, async () => {
+        const { responseDocumentLinkSchema } = await import('@wrongform/schema/inbox')
+        return exportLink(path, responseDocumentLinkSchema, signal)
+      }, signal)
+    },
     async revokeResponseDocument(id: string, body: import('@wrongform/schema/inbox').DocumentRevocationInput, signal?: AbortSignal) {
       const { documentRevocationSchema } = await import('@wrongform/schema/inbox')
       return json(send(`${resource('/documents', id)}/revoke`, 'POST', body, signal), documentRevocationSchema)
@@ -999,21 +1015,20 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
       const { documentBatchLinkSchema } = await import('@wrongform/schema/inbox')
       return exportLink(resource('/document-batches', id), documentBatchLinkSchema, signal)
     },
+    downloadDocumentBatch(id: string, signal?: AbortSignal): Promise<Response> {
+      const path = resource('/document-batches', id)
+      return downloadContent(path, async () => {
+        const { documentBatchLinkSchema } = await import('@wrongform/schema/inbox')
+        return exportLink(path, documentBatchLinkSchema, signal)
+      }, signal)
+    },
     async responseExport(id: string, signal?: AbortSignal) {
       const { responseExportSchema } = await import('@wrongform/schema/inbox')
       return json(send(resource('/exports', id), 'GET', undefined, signal), responseExportSchema)
     },
     responseExportLink,
-    async downloadResponseExport(id: string, signal?: AbortSignal): Promise<Response> {
-      try {
-        return await send(resource('/exports', id) + '/content', 'GET', undefined, signal,
-          { headers: { Accept: 'application/octet-stream' } })
-      } catch (error) {
-        if (!(error instanceof WrongformApiError) || error.status !== 404 || error.code !== 'http.not_found') throw error
-        const { url } = await responseExportLink(id, signal)
-        return downloadExport(url, signal)
-      }
-    },
+    downloadResponseExport: (id: string, signal?: AbortSignal): Promise<Response> =>
+      downloadContent(resource('/exports', id), () => responseExportLink(id, signal), signal),
     async exportSchedules(formId: string, cursor?: string | null, signal?: AbortSignal) {
       const { exportSchedulesPageSchema } = await import('@wrongform/schema/inbox')
       return json(send(withCursor(formExportSchedules(formId), cursor), 'GET', undefined, signal), exportSchedulesPageSchema)
@@ -1181,16 +1196,8 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
       return json(send(resource('/gdpr-requests', id) + '/erase', 'POST', undefined, signal, { headers: { 'If-Match': etag } }), privacyRequestSchema)
     },
     privacyExportLink,
-    async downloadPrivacyExport(id: string, signal?: AbortSignal): Promise<Response> {
-      try {
-        return await send(resource('/gdpr-requests', id) + '/content', 'GET', undefined, signal,
-          { headers: { Accept: 'application/octet-stream' } })
-      } catch (error) {
-        if (!(error instanceof WrongformApiError) || error.status !== 404 || error.code !== 'http.not_found') throw error
-        const { url } = await privacyExportLink(id, signal)
-        return downloadExport(url, signal)
-      }
-    },
+    downloadPrivacyExport: (id: string, signal?: AbortSignal): Promise<Response> =>
+      downloadContent(resource('/gdpr-requests', id), () => privacyExportLink(id, signal), signal),
     async requestSubmissionCorrection(id: string, input: CreateSubmissionCorrection, etag: string, key: string,
       signal?: AbortSignal): Promise<SubmissionCorrectionReceipt> {
       const { submissionCorrectionReceiptSchema } = await import('@wrongform/schema/inbox')

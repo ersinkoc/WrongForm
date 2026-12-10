@@ -559,6 +559,29 @@ test('streams a privacy archive with live tenant authorization and supports an o
   expect(fetch).toHaveBeenCalledTimes(7)
 })
 
+test.each([
+  { method: 'downloadResponseDocument', path: 'documents', id: newId('doc') },
+  { method: 'downloadDocumentBatch', path: 'document-batches', id: newId('dbt') },
+] as const)('streams $path under the selected organization and supports older servers', async ({ method, path, id }) => {
+  const baseUrl = 'https://forms.example.test'
+  const resource = `/api/v1/${path}/${id}`
+  const legacy = resource + '/download?exp=42&sig=fixture'
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(new Response('current content'))
+    .mockResolvedValueOnce(Response.json({ code: 'file.not_found' }, { status: 404 }))
+    .mockResolvedValueOnce(Response.json({ code: 'http.not_found' }, { status: 404 }))
+    .mockResolvedValueOnce(Response.json({ url: legacy, expiresAt: '2026-03-16T12:15:00Z' }))
+    .mockResolvedValueOnce(new Response('legacy content'))
+  const client = createWrongformClient({ baseUrl, fetch, tenantId: 'tnt_fixture' })
+  expect(await (await client[method](id)).text()).toBe('current content')
+  await expect(client[method](id)).rejects.toMatchObject({ code: 'file.not_found' })
+  expect(await (await client[method](id)).text()).toBe('legacy content')
+  expect(fetch.mock.calls.map(([target]) => target)).toEqual([
+    ...Array.from({ length: 3 }, () => baseUrl + resource + '/content'), baseUrl + resource + '/url', baseUrl + legacy,
+  ])
+  for (const [, init] of fetch.mock.calls) expect(new Headers(init?.headers).get('x-wf-tenant')).toBe('tnt_fixture')
+})
+
 test('creates, reads and pauses an export schedule with the active tenant and revision', async () => {
   const formId = newId('frm')
   const id = newId('esc')

@@ -1,13 +1,12 @@
 import type { Cond, ExportFormat, QueryField, ResponseExport, ResponseExportRequest, ResponseExportsPage } from '@wrongform/sdk'
-import { WrongformApiError } from '@wrongform/sdk'
 import { Badge, Button, Checkbox, Dialog, Field, IconButton, RadioGroup, Select, Skeleton, Tabs } from '@wrongform/ui'
 import { CloseIcon, FileIcon } from '@wrongform/ui/icons'
 import { useEffect, useId, useState } from 'react'
-import { fetchAdmin } from '../../admin-session.js'
 import { RequestError, useAction, useActiveTenantId, useApi, useCreationKey } from '../../api.js'
 import type { Resource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
+import { downloadPrivateContent } from '../../private-download.js'
 import { ScheduledExports } from './export-schedules.js'
 
 interface ExportOptions {
@@ -196,19 +195,7 @@ function ExportHistoryRow({ job, highlighted }: { readonly job: ResponseExport; 
   const state = expired ? 'export.expired' : job.status === 'ready' ? 'export.ready' : job.status === 'failed' ? 'export.failed'
     : job.status === 'running' ? 'export.running' : 'export.queued'
   function downloadFile() {
-    void download.run(async () => {
-      if (!tenantId) throw new WrongformApiError(403, 'auth.forbidden')
-      const url = `/api/v1/exports/${encodeURIComponent(job.id)}/content?${new URLSearchParams({ tenant: tenantId })}`
-      const response = await fetchAdmin(url, { method: 'HEAD', headers: { 'X-WF-Tenant': tenantId },
-        credentials: 'same-origin', cache: 'no-store', redirect: 'error' })
-      if (!response.ok) throw new WrongformApiError(response.status, response.status === 404 ? 'file.not_found' : 'http.failed')
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = ''
-      anchor.rel = 'noopener noreferrer'
-      document.body.append(anchor)
-      try { anchor.click() } finally { anchor.remove() }
-    })
+    void download.run(() => downloadPrivateContent(`/api/v1/exports/${encodeURIComponent(job.id)}/content`, tenantId))
   }
   return <li data-highlighted={highlighted} className="grid min-w-0 gap-2 rounded-xl border border-(--wf-color-border) p-3 data-[highlighted=true]:border-(--wf-color-primary)/45">
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-2.5">

@@ -3992,6 +3992,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yönetim ve SDK indirmesi istek adresinde imza taşımaz. GET ve HEAD etkin kuruluşu, arşiv kapsamını ve dosyanın süresini doğrular. İzin kaybı, başka kuruluş ve süresi dolan dosya engellenir. Geçerli dosya ve aralıklar tarayıcıya akıtılır. Eski imzalı indirme çalışır.
 - Doğrulama: Dört PostgreSQL, 39 SDK, dört kanıt raporu ve dört Chromium testi geçti. ASVS liste denetimi ve genel doğrulamada 3.010 test geçti.
 
+### P7-T16ec — Yönetim PDF ve belge paketlerini güncel yetkiyle indir
+- [x] Durum
+- Bağımlılık: P7-T16eb
+- Referans: §2.9, `07 §4.7`, ADR 1222 ve ADR 1223
+- Dosyalar: PDF ve paket indirme rotaları, özel dosya yanıtı, yönetim indirme yordamı, SDK, PostgreSQL, Chromium ve kanıt raporu testleri
+- Kabul kriterleri: Yönetim ve SDK tekil PDF ve belge paketi isteğinde imza taşımaz. GET ve HEAD güncel yetkiyi, kuruluşu, iptal durumunu ve toplu işin isteyeniyle kaynaklarının geçerliliğini doğrular. Tekil PDF ve paket gövdesi ile aralıklar akıtılır. Eski imzalı istemciler çalışır.
+- Doğrulama: Dokuz PostgreSQL, 41 SDK, dört kanıt raporu ve 23 Chromium testi geçti. ASVS liste denetimi ve genel doğrulamada 3.012 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

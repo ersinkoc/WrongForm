@@ -913,9 +913,11 @@ Güncel SDK, makbuz PDF’sinin imzasını sabit indirme adresine başlıkta ile
 | `POST /api/v1/documents/bulk` | `submissions:read`, `documents:read`, `documents:generate` — `{ formId, submissionIds \| filter, templateId?, merge }`, `Idempotency-Key`, `202 { id, status: 'queued', total }` |
 | `GET /api/v1/document-batches/:id` | İşin güncel yetkili isteyeni — `{ id, formId, status, total, completed }` |
 | `GET /api/v1/document-batches/:id/url`, `GET /api/v1/document-batches/:id/download` | İşin güncel yetkili isteyeni — beş dakikalık imzalı bağlantı ve özel PDF veya ZIP |
+| `GET/HEAD /api/v1/document-batches/:id/content` | İşin güncel yetkili isteyeni — PDF veya ZIP akışı ya da üstveri. İsteğe bağlı `tenant` etkin kuruluşla eşleşir. |
 | `GET /api/v1/documents/:id` | `submissions:read` ve `documents:read` — belge üstverisi |
 | `GET /api/v1/documents/:id/preview` | `submissions:read` ve `documents:read` — arşivdeki doğrulanmış PDF’nin 96 DPI özel PNG sayfaları, `{ pages }` |
 | `GET /api/v1/documents/:id/url`, `GET /api/v1/documents/:id/download` | `submissions:read` ve `documents:read` — beş dakikalık imzalı bağlantı ve PDF indirme |
+| `GET/HEAD /api/v1/documents/:id/content` | `submissions:read` ve `documents:read` — PDF akışı ya da üstveri. İsteğe bağlı `tenant` etkin kuruluşla eşleşir. |
 | `POST /api/v1/documents/:id/regenerate` | `submissions:read`, `documents:read`, `documents:generate` — aynı şablon sürümüyle yeni iş, `Idempotency-Key` |
 | `POST /api/v1/documents/:id/revoke` | `submissions:read`, `documents:read`, `documents:manage` — `{ reason }` → `{ id, revokedAt }` |
 | `GET /api/public/v1/verify/:verifyCode` | — | `{ tenantName, formTitle, submissionNumber, createdAt, sha256, status, logoUrl? }` |
@@ -923,6 +925,8 @@ Güncel SDK, makbuz PDF’sinin imzasını sabit indirme adresine başlıkta ile
 | `GET /api/public/v1/verify/:verifyCode/logo?exp=…&sig=…` | 5 dk imza | Aynı formun atanmış temasındaki temiz logo |
 
 Yerleşim işi, form kapsamındaki sürümü ve özel kaynak PDF'ini kullanır. Doğrulama ve özel indirme diğer belge türleriyle aynı uçlarda sunulur. Bkz. [ADR 0554](../adr/0554-overlay-document-jobs.md). Yanıt belge listesinde `generationAvailable`, yayımlanmış formun varsayılan türü ve etkin sağlayıcısıyla belirlenir. Bkz. [ADR 0561](../adr/0561-response-document-generation-availability.md).
+
+Yönetim ekranı tekil ve toplu belgeleri `content` adresinden indirir. Önce HEAD ile kullanılabilirliği denetler. Akış, güncel yetkiyi, iptal durumunu ve toplu işin isteyeniyle geçerli üyelerini GET sırasında tekrar doğrular. SDK, yeni uç yalnız `404 http.not_found` döndürürse eski imzalı indirmeyi kullanır. Bkz. [ADR 1223](../adr/1223-stream-management-documents-with-live-authorization.md).
 
 Birincilde kayıtlı doğrulama koduyla taşınan belge, güncel PDF durumu, özet, form ve logo için atanmış veritabanına bakar. Birincil kuruluşun etkinliğini ve adını sağlar. Bkz. [ADR 1052](../adr/1052-verify-copied-documents-on-the-assigned-database.md).
 

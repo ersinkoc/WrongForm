@@ -6,7 +6,7 @@ import { v } from '@oxog/vld'
 import { documentBatchAcceptedSchema, documentBatchLinkSchema } from '@wrongform/builder-core/query'
 import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import type { DatabasePool, TenantContentRouter } from '@wrongform/kernel'
-import { createDocumentBatchJob, createDocumentBatchRoutes, createDocumentRenderJob, createHttpApp, createLocalStorage, createTenantAuthenticator } from '@wrongform/server'
+import { createDocumentBatchJob, createDocumentBatchRoutes, createDocumentRenderJob, createHttpApp, createLocalStorage, createTenantAuthenticator, sessionCookies } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -102,13 +102,15 @@ async function exerciseBatch(pool: DatabasePool, authority: DatabasePool) {
     const workerOptions = { ...options, database: workerDatabase, ...(content && { assignment: { primary: database, tenantId, reference } }) }
     const job = createDocumentBatchJob({ ...workerOptions, render: createDocumentRenderJob(workerOptions) })
     const resolvePermissions = kernel.authorization?.resolvePermissions ?? expect.unreachable('Expected authorization')
+    const sessions = createIdentitySessions(database, { masterKey })
     const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
       security: { requests: kernel.requests, publicUrl, authenticate: createTenantAuthenticator({
-        database, sessions: createIdentitySessions(database, { masterKey }), resolvePermissions,
+        database, sessions, resolvePermissions,
       }) },
       rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: createDocumentBatchRoutes(options),
     })
-    const request = (path: string, headers: Record<string, string> = { cookie }) => app.fetch(new Request(new URL(path, publicUrl), { headers }))
+    const request = (path: string, headers: Record<string, string> = { cookie }, method = 'GET') =>
+      app.fetch(new Request(new URL(path, publicUrl), { headers, method }))
     const queue = (body: object, key: string) => app.fetch(new Request(new URL('/api/v1/documents/bulk', publicUrl), {
       method: 'POST', headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken, 'content-type': 'application/json', 'idempotency-key': key },
       body: JSON.stringify(body),
@@ -126,6 +128,7 @@ async function exerciseBatch(pool: DatabasePool, authority: DatabasePool) {
     expect((await queue({ ...valid, submissionIds: [second] }, 'merge')).status).toBe(409)
     expect(await (await request(location)).json()).toEqual({ id: batchId, status: 'queued', formId, total: 2, completed: 0 })
     expect((await request(location + '/url')).status).toBe(404)
+    expect((await request(location + '/content', { cookie }, 'HEAD')).status).toBe(404)
     expect(await pool.query(`SELECT submission_id FROM core.document_render_jobs WHERE tenant_id = $1 AND bulk_id = $2 ORDER BY bulk_position`,
       [tenantId, batchId])).toEqual([{ submission_id: first }, { submission_id: second }])
     expect(await pool.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'core.document_bulk_requested'", [tenantId])).toHaveLength(1)
@@ -155,13 +158,37 @@ async function exerciseBatch(pool: DatabasePool, authority: DatabasePool) {
     expect(result).toContain('/Count 2')
     expect(result.indexOf('Fixture response 1')).toBeGreaterThan(0)
     expect(result.indexOf('Fixture response 2')).toBeGreaterThan(result.indexOf('Fixture response 1'))
+    const contentPath = location + '/content'
+    const head = await request(contentPath, { cookie }, 'HEAD')
+    expect(head.status).toBe(200)
+    expect(head.headers.get('cache-control')).toBe('private, no-store')
+    expect(head.body).toBeNull()
+    const streamed = await request(contentPath + '?tenant=' + tenantId)
+    expect(streamed.status).toBe(200)
+    expect(await streamed.text()).toBe(result)
+    const range = await request(contentPath, { cookie, range: 'bytes=0-4' })
+    expect(range.status).toBe(206)
+    expect(await range.text()).toBe('%PDF-')
+    expect((await request(contentPath + '?tenant=' + newId('tnt'))).status).toBe(404)
+    expect((await request(contentPath, {})).status).toBe(401)
+    const colleague = newId('usr')
+    await authority.query("INSERT INTO core.users (id,name,email) VALUES ($1,'Other editor','other-editor@example.test')", [colleague])
+    await authority.query("INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES ($1,$2,$3,$4,'active')",
+      [newId('mem'), tenantId, colleague, roleId])
+    const otherSession = await sessions.issue(colleague, { mfaSatisfied: false })
+    await sessions.switchTenant(otherSession, tenantId)
+    const otherCookie = sessionCookies(otherSession).map(value => value.split(';', 1)[0]).join('; ')
+    expect((await request(contentPath, { cookie: otherCookie })).status).toBe(404)
+    expect((await request(contentPath, { cookie: otherCookie }, 'HEAD')).status).toBe(404)
     await setPermissions(permissions.slice(0, 2))
     expect((await request(location)).status).toBe(403)
     expect((await request(location + '/url')).status).toBe(403)
     expect((await request(grant.url)).status).toBe(403)
+    expect((await request(contentPath)).status).toBe(403)
     await setPermissions(permissions)
     await pool.query(`UPDATE core.documents SET revoked_at = clock_timestamp() WHERE tenant_id = $1 AND submission_id = $2`, [tenantId, first])
     expect((await request(grant.url)).status).toBe(404)
+    expect((await request(contentPath, { cookie }, 'HEAD')).status).toBe(404)
 
     const filtered = await queue({ formId, filter: { field: 'number', op: 'eq', value: 2 }, merge: true }, 'stale')
     expect(filtered.status).toBe(202)
@@ -203,7 +230,12 @@ async function exerciseBatch(pool: DatabasePool, authority: DatabasePool) {
       const zipGrant = documentBatchLinkSchema.parse(await (await request(zipLocation + '/url')).json())
       const downloaded = await request(zipGrant.url)
       expect(downloaded.headers.get('content-type')).toBe('application/zip')
-      expect(Buffer.from(await downloaded.arrayBuffer()).subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04]))
+      const archive = Buffer.from(await downloaded.arrayBuffer())
+      expect(archive.subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04]))
+      const streamedZip = await request(zipLocation + '/content')
+      expect(streamedZip.status).toBe(200)
+      expect(streamedZip.headers.get('content-type')).toBe('application/zip')
+      expect(Buffer.from(await streamedZip.arrayBuffer())).toEqual(archive)
       expect(await authority.query('SELECT id FROM core.document_bulk_jobs WHERE tenant_id = $1', [tenantId])).toEqual([])
       expect(await authority.query('SELECT id FROM core.files WHERE tenant_id = $1', [tenantId])).toEqual([])
     }

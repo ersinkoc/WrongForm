@@ -1,9 +1,9 @@
 import { v } from '@oxog/vld'
 import { documentBatchAcceptedSchema, documentBatchIdSchema, documentBatchInputSchema, documentBatchLinkSchema, documentBatchStatusSchema } from '@wrongform/builder-core/query'
-import { WfError } from '@wrongform/kernel'
+import { tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
-import type { HttpRoute } from '../../http/route.js'
+import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { canonicalJsonHash } from '../canonical-json.js'
 import { privateFileHeaders, signedFileParameters } from '../files/private-file-links.js'
 import { privateFileResponse, unavailableFile } from '../files/private-file-response.js'
@@ -18,6 +18,11 @@ import { loadDocumentBatchForm, queueDocumentBatch } from './bulk-request.js'
 
 const batchPath = '/api/v1/document-batches/{id}'
 const batchParameter = { in: 'path', name: 'id', required: true, schema: documentBatchIdSchema } as const
+const tenantParameter = { in: 'query', name: 'tenant', required: false, schema: tenantIdSchema } as const
+const downloadResponses = {
+  200: { description: 'PDF or ZIP bytes', contentType: 'application/octet-stream' },
+  206: { description: 'PDF or ZIP byte range', contentType: 'application/octet-stream' },
+} satisfies HttpRoute['responses']
 
 async function ownedBatch(tx: SqlExecutor, scope: FormScope, batchId: string, authority: SqlExecutor) {
   const { tenantId, actor } = scope
@@ -40,7 +45,8 @@ export function createDocumentBatchRoutes({ kernel, storage, masterKey, publicUr
   const withReadScope = withFormReadScope(kernel, content)
   const withWriteScope = withFormScope(kernel, content)
   const links = createSignedFileUrls(masterKey, publicUrl, 'document-batch')
-  const getFile = (batchId: string) => withReadScope(async (tx, scope, authority) => {
+  const getFile = (batchId: string, expectedTenant: string | null = null) => withReadScope(async (tx, scope, authority) => {
+    if (expectedTenant !== null && expectedTenant !== scope.tenantId) return unavailableFile()
     const record = await ownedBatch(tx, scope, batchId, authority)
     if (!storage || record.status !== 'ready' || await countDocumentBatchMembers(tx, scope.tenantId, record) !== record.total) return unavailableFile()
     const mime = record.merge ? 'application/pdf' : 'application/zip'
@@ -53,6 +59,13 @@ export function createDocumentBatchRoutes({ kernel, storage, masterKey, publicUr
     const driver = uploadStorageFor(storage, file.adapter)?.driver
     return driver ? { file, driver, fileId: record.fileId, tenantId: scope.tenantId, now: scope.now } : unavailableFile()
   })
+  const contentRoute = {
+    path: `${batchPath}/content`, authentication: 'required', parameters: [batchParameter, tenantParameter],
+    async handler({ request, params }: HttpRequest) {
+      const { file, fileId, tenantId, driver } = await getFile(documentBatchIdSchema.parse(params.id), new URL(request.url).searchParams.get('tenant'))
+      return privateFileResponse(request, driver, file, { tenantId, fileId, disposition: 'attachment' })
+    },
+  } satisfies Pick<HttpRoute, 'path' | 'authentication' | 'parameters' | 'handler'>
 
   return [jsonBodyRoute({
     path: '/api/v1/documents/bulk', method: 'post', operationId: 'generateDocumentBatch', summary: 'Queue a document batch from selected responses',
@@ -96,7 +109,7 @@ export function createDocumentBatchRoutes({ kernel, storage, masterKey, publicUr
   }, {
     path: `${batchPath}/download`, method: 'get', operationId: 'downloadDocumentBatch', summary: 'Download the private document batch',
     authentication: 'required', parameters: [batchParameter, ...signedFileParameters(false)],
-    responses: { 200: { description: 'PDF or ZIP bytes', contentType: 'application/octet-stream' }, 206: { description: 'PDF or ZIP byte range', contentType: 'application/octet-stream' } },
+    responses: downloadResponses,
     async handler({ params, request }) {
       const { searchParams } = new URL(request.url)
       const [expires, extraExpires] = searchParams.getAll('exp')
@@ -107,5 +120,11 @@ export function createDocumentBatchRoutes({ kernel, storage, masterKey, publicUr
       if (grant?.tenantId !== tenantId || grant.disposition !== 'attachment') return unavailableFile()
       return privateFileResponse(request, driver, file, grant)
     },
+  }, {
+    ...contentRoute, method: 'get', operationId: 'getDocumentBatchContent', summary: 'Stream the requester’s private document batch',
+    responses: downloadResponses,
+  }, {
+    ...contentRoute, method: 'head', operationId: 'headDocumentBatchContent', summary: 'Check the requester’s private document batch',
+    responses: { 200: { description: 'Document batch metadata' } },
   }]
 }

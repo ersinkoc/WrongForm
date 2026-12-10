@@ -1,12 +1,12 @@
 import { v } from '@oxog/vld'
 import { documentRevocationInputSchema, documentRevocationSchema, responseDocumentIdSchema, responseDocumentLinkSchema,
   responseDocumentPreviewSchema, responseDocumentSchema, responseDocumentsPageSchema } from '@wrongform/builder-core/query'
-import { appendAudit, can, WfError } from '@wrongform/kernel'
+import { appendAudit, can, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
-import type { HttpParameter, HttpRoute } from '../../http/route.js'
+import type { HttpParameter, HttpRequest, HttpRoute } from '../../http/route.js'
 import { verifyAttachment } from '../exports/attachments.js'
 import { fileLinkSchema, privateFileHeaders, signedFileParameters } from '../files/private-file-links.js'
 import { privateFileResponse, unavailableFile } from '../files/private-file-response.js'
@@ -27,6 +27,10 @@ const documentId = responseDocumentIdSchema
 const documentPath = '/api/v1/documents/{id}'
 const maxPreviewBytes = 20 * 1024 * 1024
 const documentParameter: HttpParameter = { in: 'path', name: 'id', required: true, schema: documentId }
+const tenantParameter: HttpParameter = { in: 'query', name: 'tenant', required: false, schema: tenantIdSchema }
+const downloadResponses = {
+  200: { description: 'PDF bytes', contentType: 'application/pdf' }, 206: { description: 'PDF byte range', contentType: 'application/pdf' },
+} satisfies HttpRoute['responses']
 const documentMetadata = responseDocumentSchema
 const metadataRow = documentMetadata.omit({ downloadable: true }).extend({ createdAt: v.date(), revokedAt: v.date().nullable(), adapter: v.string().nullable() })
 const storedFile = fileLinkSchema.extend({
@@ -79,7 +83,17 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
     const driver = uploadStorageFor(storage, file.adapter)?.driver
     return driver ? { file, driver, now: scope.now, tenantId: scope.tenantId } : unavailableFile()
   }
-  const getFile = (id: string) => read((tx, scope, authority) => findFile(tx, authority, scope, id))
+  const getFile = (id: string, expectedTenant: string | null = null) => read((tx, scope, authority) => {
+    if (expectedTenant !== null && expectedTenant !== scope.tenantId) return unavailableFile()
+    return findFile(tx, authority, scope, id)
+  })
+  const contentRoute = {
+    path: `${documentPath}/content`, authentication: 'required', parameters: [documentParameter, tenantParameter],
+    async handler({ request, params }: HttpRequest) {
+      const { file, tenantId, driver } = await getFile(documentId.parse(params.id), new URL(request.url).searchParams.get('tenant'))
+      return privateFileResponse(request, driver, file, { tenantId, fileId: file.fileId, disposition: 'attachment' })
+    },
+  } satisfies Pick<HttpRoute, 'path' | 'authentication' | 'parameters' | 'handler'>
   return [{
     path: '/api/v1/submissions/{id}/documents', method: 'get', operationId: 'listSubmissionDocuments', summary: 'List the response documents',
     authentication: 'required', parameters: [{ in: 'path', name: 'id', required: true, schema: submissionIdSchema }, ...paging],
@@ -189,7 +203,7 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
   }, {
     path: `${documentPath}/download`, method: 'get', operationId: 'downloadDocument', summary: 'Download the private PDF',
     authentication: 'required', parameters: [documentParameter, ...signedFileParameters(false)],
-    responses: { 200: { description: 'PDF bytes', contentType: 'application/pdf' }, 206: { description: 'PDF byte range', contentType: 'application/pdf' } },
+    responses: downloadResponses,
     async handler({ params, request }) {
       const { searchParams } = new URL(request.url)
       const [expires, extraExpires] = searchParams.getAll('exp')
@@ -200,5 +214,11 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
       if (grant?.tenantId !== tenantId || grant.disposition !== 'attachment') return unavailableFile()
       return privateFileResponse(request, driver, file, grant)
     },
+  }, {
+    ...contentRoute, method: 'get', operationId: 'getDocumentContent', summary: 'Stream the private PDF',
+    responses: downloadResponses,
+  }, {
+    ...contentRoute, method: 'head', operationId: 'headDocumentContent', summary: 'Check the private PDF',
+    responses: { 200: { description: 'Private PDF metadata' } },
   }]
 }

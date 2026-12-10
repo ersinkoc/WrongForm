@@ -557,7 +557,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
           expect(pdf.status, account.key).toBe(account.documents)
           if (account.documents === 200) expect(Buffer.from(await pdf.arrayBuffer())).toEqual(current.pdf)
           else await pdf.body?.cancel()
-          for (const path of [`/submissions/${other.submissionId}/documents`, foreignDocument, foreignDocument + '/url', foreignDownload]) {
+          const content = await request(document + '/content')
+          expect(content.status, account.key).toBe(account.documents)
+          if (account.documents === 200) expect(Buffer.from(await content.arrayBuffer())).toEqual(current.pdf)
+          else await content.body?.cancel()
+          expect((await request(document + '/content', 'HEAD')).status, account.key).toBe(account.documents)
+          expect((await request(foreignDocument + '/content', 'HEAD')).status, account.key).toBe(404)
+          for (const path of [`/submissions/${other.submissionId}/documents`, foreignDocument, foreignDocument + '/url', foreignDownload, foreignDocument + '/content']) {
             const denied = await request(path)
             expect(denied.status, account.key + ' foreign document').toBe(404)
             await denied.body?.cancel()
@@ -708,4 +714,4 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
         .toEqual([{ id: north.formId, title }])
     })
   })
-}, 25_000)
+}, 45_000)

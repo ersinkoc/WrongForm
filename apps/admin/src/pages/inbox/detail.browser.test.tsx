@@ -91,14 +91,17 @@ test('reads stored values, files and history and restores keyboard focus after c
   }
 })
 
-test('previews stored PDF pages and requests a signed link only when downloaded', async () => {
+test('previews stored PDF pages and streams a download from the selected organization', async () => {
   const documentId = 'doc_' + '1'.repeat(26)
   const resource = `/api/v1/documents/${documentId}`
-  const url = `${resource}/download?exp=1&sig=fixture`
+  const url = `${resource}/content?tenant=tenant`
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC'
   let previewRequests = 0
-  const fetch = vi.fn<typeof globalThis.fetch>(async input => {
-    if (input === `${resource}/url`) return Response.json({ url, expiresAt: at })
+  const fetch = vi.fn<typeof globalThis.fetch>(async (input, config) => {
+    if (input === url) {
+      expect(config).toMatchObject({ method: 'HEAD', headers: { 'X-WF-Tenant': 'tenant' } })
+      return new Response(null, { status: 200 })
+    }
     if (input === `${resource}/preview`) {
       previewRequests += 1
       if (previewRequests === 1) return Response.json({ code: 'plugin.unavailable' }, { status: 503 })
@@ -126,7 +129,7 @@ test('previews stored PDF pages and requests a signed link only when downloaded'
     await page.getByRole('tab', { name: 'Documents' }).click()
     await expect.element(page.getByText('Application summary')).toBeVisible()
     await expect.element(page.getByText('Revoked')).toBeVisible()
-    expect(fetch).not.toHaveBeenCalledWith(`${resource}/url`, expect.anything())
+    expect(fetch).not.toHaveBeenCalledWith(url, expect.anything())
     expect(previewRequests).toBe(0)
     const trigger = page.getByRole('button', { name: 'Preview PDF' })
     await trigger.click()

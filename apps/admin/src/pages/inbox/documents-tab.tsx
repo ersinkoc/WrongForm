@@ -2,8 +2,9 @@ import type { DocumentRevocationInput, ResponseDocument } from '@wrongform/sdk'
 import { AlertDialog, Badge, Button, Dialog, LocalImagePreview, RadioGroup, Skeleton } from '@wrongform/ui'
 import { FileIcon } from '@wrongform/ui/icons'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { RequestError, useAction, useApi, useCreationKey, useResource } from '../../api.js'
+import { RequestError, useAction, useActiveTenantId, useApi, useCreationKey, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
+import { downloadPrivateContent } from '../../private-download.js'
 
 export function DocumentsTab({ submissionId, canRegenerate }: { readonly submissionId: string; readonly canRegenerate: boolean }) {
   const client = useApi()
@@ -84,8 +85,8 @@ function DocumentRow({ item, canRevoke, onRevoked, onRegenerate, generationBusy 
   readonly item: ResponseDocument; readonly canRevoke: boolean; readonly onRevoked: () => void
   readonly onRegenerate?: () => void; readonly generationBusy: boolean
 }) {
-  const client = useApi()
   const { t, locale } = useMessages()
+  const tenantId = useActiveTenantId()
   const download = useAction()
   const row = useRef<HTMLLIElement>(null)
   const [revoked, setRevoked] = useState(false)
@@ -93,14 +94,7 @@ function DocumentRow({ item, canRevoke, onRevoked, onRegenerate, generationBusy 
   const isRevoked = revoked || item.revokedAt !== null
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(item.createdAt))
   function downloadPdf() {
-    void download.run(async () => {
-      const { url } = await client.responseDocumentLink(item.id)
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = ''
-      document.body.append(anchor)
-      try { anchor.click() } finally { anchor.remove() }
-    })
+    void download.run(() => downloadPrivateContent(`/api/v1/documents/${encodeURIComponent(item.id)}/content`, tenantId))
   }
   return <li ref={row} tabIndex={-1} className="grid min-w-0 gap-2 rounded-xl border border-(--wf-color-border) p-3">
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">

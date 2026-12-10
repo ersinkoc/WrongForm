@@ -2,10 +2,10 @@ import { WrongformApiError } from '@wrongform/sdk'
 import type { CreatePrivacyRequest, PrivacyRequest, PrivacyRequestPage } from '@wrongform/sdk'
 import { AddIcon, Badge, Button, Card, Dialog, EmptyState, Field, FileIcon, Input, Select, ShieldIcon, Skeleton } from '@wrongform/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchAdmin } from '../../../admin-session.js'
 import { RequestError, useAction, useActiveTenantId, useApi, useCreationKey, useResource } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
 import { PageHeading } from '../../../page-heading.js'
+import { downloadPrivateContent } from '../../../private-download.js'
 import { ErasureReview } from './erasure-review.js'
 import { LegalHolds } from './legal-holds.js'
 
@@ -106,19 +106,8 @@ function RequestRow({ request, prepared, date }: {
       {archive && request.status === 'recorded' && <Button variant="secondary" disabled={action.busy} onClick={() =>
         void action.run(async () => prepared(await client.preparePrivacyExport(request.id)))}>{t('privacy.prepare')}</Button>}
       {archive && request.status === 'completed' && !expired && <Button variant="secondary" disabled={action.busy} onClick={() =>
-        void action.run(async () => {
-          if (!tenantId) throw new WrongformApiError(403, 'auth.forbidden')
-          const url = `/api/v1/gdpr-requests/${encodeURIComponent(request.id)}/content?${new URLSearchParams({ tenant: tenantId })}`
-          const response = await fetchAdmin(url, { method: 'HEAD', headers: { 'X-WF-Tenant': tenantId },
-            credentials: 'same-origin', cache: 'no-store', redirect: 'error' })
-          if (!response.ok) throw new WrongformApiError(response.status, response.status === 404 ? 'file.not_found' : 'http.failed')
-          const download = document.createElement('a')
-          download.href = url
-          download.download = ''
-          download.rel = 'noopener noreferrer'
-          document.body.append(download)
-          try { download.click() } finally { download.remove() }
-        })}>{t('privacy.download')}</Button>}
+        void action.run(() => downloadPrivateContent(`/api/v1/gdpr-requests/${encodeURIComponent(request.id)}/content`, tenantId))
+      }>{t('privacy.download')}</Button>}
     </div>
     {request.status === 'failed' && <p className="m-0 text-sm text-(--wf-color-muted) sm:col-span-full">{t(archive ? 'privacy.failedHelp' : 'privacy.erasureFailedHelp')}</p>}
     {missingFile ? <p className="m-0 text-sm text-(--wf-color-muted) sm:col-span-full" role="alert">{t('privacy.fileUnavailable')}</p>

@@ -3,9 +3,10 @@ import type { Cond, DocumentBatchInput, DocumentBatchStatus } from '@wrongform/s
 import { Button, Dialog, IconButton, RadioGroup } from '@wrongform/ui'
 import { CloseIcon, FileIcon } from '@wrongform/ui/icons'
 import { useEffect, useRef, useState } from 'react'
-import { RequestError, useAction, useApi, useCreationKey, useWorkspacePermission } from '../../api.js'
+import { RequestError, useAction, useActiveTenantId, useApi, useCreationKey, useWorkspacePermission } from '../../api.js'
 import type { Resource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
+import { downloadPrivateContent } from '../../private-download.js'
 
 type BatchSelection = { readonly submissionIds: readonly string[] } | { readonly filter: Cond }
 
@@ -89,6 +90,7 @@ export function DocumentBatchNotice({ id, formId, onDismiss }: {
 }) {
   const { t } = useMessages()
   const client = useApi()
+  const tenantId = useActiveTenantId()
   const download = useAction()
   const [status, setStatus] = useState<Resource<DocumentBatchStatus>>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -115,13 +117,7 @@ export function DocumentBatchNotice({ id, formId, onDismiss }: {
   }, [attempt, client, formId, id])
 
   function downloadBatch() {
-    void download.run(async () => {
-      const { url } = await client.documentBatchLink(id)
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = ''
-      anchor.click()
-    })
+    void download.run(() => downloadPrivateContent(`/api/v1/document-batches/${encodeURIComponent(id)}/content`, tenantId))
   }
 
   const batch = status.kind === 'ready' ? status.value : undefined

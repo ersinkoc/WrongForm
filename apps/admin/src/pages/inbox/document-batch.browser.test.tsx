@@ -1,23 +1,27 @@
 import { I18nProvider } from '@oxog/i18n-react'
-import type { Cond } from '@wrongform/sdk'
+import type { AccountProfile, Cond } from '@wrongform/sdk'
 import '@wrongform/ui/tokens.css'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
 import { page } from 'vitest/browser'
-import { ApiProvider } from '../../api.js'
+import { TenantScope } from '../../api.js'
 import { createAdminI18n } from '../../i18n.js'
 import { DocumentBatchAction, DocumentBatchNotice } from './document-batch.js'
 
 const formId = 'frm_0123456789ABCDEFGHJKMNPQRS'
 const batchId = 'dbt_0123456789ABCDEFGHJKMNPQRS'
-const url = `/api/v1/document-batches/${batchId}/download?exp=42&sig=fixture`
+const url = `/api/v1/document-batches/${batchId}/content?tenant=tenant`
+const profile: AccountProfile = {
+  user: { id: 'manager', email: 'manager@example.test', name: 'Manager', locale: 'en', isPlatformAdmin: false },
+  activeTenantId: 'tenant', memberships: [], permissions: { tenant: [], workspaces: {} },
+}
 
 function mount(element: React.ReactNode) {
   const host = document.createElement('main')
   document.body.append(host)
   const root = createRoot(host)
-  flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><ApiProvider>{element}</ApiProvider></I18nProvider>))
+  flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={profile}>{element}</TenantScope></I18nProvider>))
   return () => { root.unmount(); host.remove() }
 }
 
@@ -59,19 +63,19 @@ test.each([
   } finally { dispose(); vi.unstubAllGlobals() }
 })
 
-test('restores a batch, follows its progress, and gets a signed URL only when downloading', async () => {
+test('restores a batch, follows its progress and streams the ready document in its organization', async () => {
   const dismiss = vi.fn()
   let finished = false
-  let grants = 0
+  let preflights = 0
   const downloads: string[] = []
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
     downloads.push(this.getAttribute('href') ?? '')
   })
-  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (input) => {
-    const path = new URL(String(input), location.origin).pathname
-    if (path.endsWith('/url')) {
-      grants++
-      return Response.json({ url, expiresAt: '2030-03-22T12:15:00Z' })
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (input, config) => {
+    if (input === url) {
+      expect(config).toMatchObject({ method: 'HEAD', headers: { 'X-WF-Tenant': 'tenant' } })
+      preflights++
+      return new Response(null, { status: preflights === 1 ? 404 : 200 })
     }
     return Response.json({ id: batchId, formId, status: finished ? 'ready' : 'queued', total: 2, completed: finished ? 2 : 1 })
   }))
@@ -82,10 +86,13 @@ test('restores a batch, follows its progress, and gets a signed URL only when do
     await expect.element(download).not.toBeInTheDocument()
     finished = true
     await expect.element(download).toBeVisible()
-    expect(grants).toBe(0)
+    expect(preflights).toBe(0)
+    await download.click()
+    await expect.element(page.getByRole('alert')).toBeVisible()
+    expect(downloads).toEqual([])
     await download.click()
     await expect.poll(() => downloads).toEqual([url])
-    expect(grants).toBe(1)
+    expect(preflights).toBe(2)
     await page.getByRole('button', { name: 'Dismiss document batch' }).click()
     expect(dismiss).toHaveBeenCalledOnce()
   } finally { dispose(); click.mockRestore(); vi.unstubAllGlobals() }

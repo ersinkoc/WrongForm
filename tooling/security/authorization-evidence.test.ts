@@ -57,6 +57,8 @@ test('joins both shards and shows operations without recorded evidence', () => {
     .toEqual(['default-role-privacy-contract', 'legal-hold-shared-contract', 'legal-hold-assigned-contract'])
   expect(report.operations.find(entry => entry.operationId === 'getDocumentBatchLink')?.evidence)
     .toEqual(['document-batch-shared-contract', 'document-batch-assigned-contract'])
+  expect(report.operations.find(entry => entry.operationId === 'headDocumentBatchContent')?.evidence)
+    .toEqual(['document-batch-shared-contract', 'document-batch-assigned-contract'])
   expect(report.operations.find(entry => entry.operationId === 'openRespondentResumeWithoutLink')?.evidence)
     .toEqual(['respondent-runtime-documents-contract'])
   expect(report.operations.find(entry => entry.operationId === 'updateExportSchedule')?.evidence)
