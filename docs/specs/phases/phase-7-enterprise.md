@@ -3766,6 +3766,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Güncel istemci imzayı sabit adrese başlıkta taşır. Mevcut sorgu istemcileri çalışır. İmza, oturum, dosya, süre, kuruluş ve çalışma alanı doğrulanır. Çift taşıma reddedilir ve PDF indirme çalışır.
 - Doğrulama: 54 SDK ve PostgreSQL testi ile üç Chromium testi geçti. Paylaşımlı ve atanmış veritabanlarında erişim ve iptal sınırları doğrulandı. Genel doğrulamada 3.003 test geçti.
 
+### P7-T16da — Katılımcı görsellerini oturum kanıtıyla sun
+- [x] Durum
+- Bağımlılık: P7-T16cz
+- Referans: §2.9, `07 §4.5`, ADR 0350 ve ADR 1195
+- Dosyalar: Katılımcı görsel ucu, tema dosya seçimi, SDK, Chromium ve PostgreSQL testleri
+- Kabul kriterleri: Güncel istemci görseli tek oturum isteğinde alır. Özgün yayın ve atanmış tema kapsamı, özel alan adı, dosya durumu ve depolama sürücüsü korunur. İmzalı eski istemci yolu çalışır.
+- Doğrulama: 59 odaklı SDK, PostgreSQL ve Chromium testi ile ayrı içerik veritabanı provası geçti. 50 alanlık formda Lighthouse ortanca LCP 753 ms, dağıtılan runtime JavaScript 108.092 bayt gzip ölçüldü. Genel doğrulamada 3.004 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

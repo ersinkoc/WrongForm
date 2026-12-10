@@ -439,6 +439,14 @@ test.runIf(databaseEnabled)('retains the editor and published media on their ori
     expect(published.status).toBe(200)
     const { url } = linkResponse.parse(await published.json())
     expect(Buffer.from(await (await switched.fetch(new Request(url))).arrayBuffer())).toEqual(original)
+    const streamed = `${origin}/api/public/v1/sessions/${sessionId}/media/${fileId}/url`
+    const headers = { Authorization: 'Bearer ' + token, 'X-WF-Media-Transport': 'stream' }
+    const image = await switched.fetch(new Request(streamed, { headers }))
+    expect(image.status).toBe(200)
+    expect(image.headers.get('content-type')).toBe('image/png')
+    expect(Buffer.from(await image.arrayBuffer())).toEqual(original)
+    await pool.query("UPDATE core.files SET status = 'quarantined' WHERE id = $1 AND tenant_id = $2", [fileId, tenantId])
+    expect((await switched.fetch(new Request(streamed, { headers }))).status).toBe(404)
   }))
 
 test.runIf(databaseEnabled)('issues scoped links to clean attachments and serves their verified bytes', { timeout: 20_000 }, () =>

@@ -252,10 +252,24 @@ test('loads published media without sending the respondent bearer to the file ad
   const [route, issue] = fetch.mock.calls[0] ?? []
   expect(route).toBe(`/api/public/v1/sessions/rs_fixture/media/${fileId}/url`)
   expect(new Headers(issue?.headers).get('authorization')).toBe('Bearer fixture-token')
+  expect(new Headers(issue?.headers).get('x-wf-media-transport')).toBe('stream')
   const [resolved, open] = fetch.mock.calls[1] ?? []
   expect(resolved).toBe(signedUrl)
   expect(open).toMatchObject({ signal, credentials: 'omit', redirect: 'error' })
   expect(new Headers(open?.headers).has('authorization')).toBe(false)
+})
+
+test('streams a published image with the respondent credential in one request', async () => {
+  const fileId = 'fil_01ARZ3NDEKTSV4RRFFQ69G5FAV'
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response('preview', { headers: { 'Content-Type': 'image/webp' } }))
+  const client = createRespondentClient({ fetch })
+  const signal = new AbortController().signal
+  expect(await (await client.previewMedia('rs_fixture', 'fixture-token', fileId, signal)).text()).toBe('preview')
+  expect(fetch).toHaveBeenCalledOnce()
+  const [route, opts] = fetch.mock.calls[0] ?? []
+  expect(route).toBe(`/api/public/v1/sessions/rs_fixture/media/${fileId}/url`)
+  expect(opts).toMatchObject({ signal, credentials: 'omit', redirect: 'error' })
+  expect(new Headers(opts?.headers).get('authorization')).toBe('Bearer fixture-token')
 })
 
 test('requests a challenge for the pinned publication and keeps personal link tokens out of the URL', async () => {

@@ -139,10 +139,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
       expect(new URL(url).origin).toBe(custom)
       expect(Buffer.from(await (await fetchPage(url)).arrayBuffer())).toEqual(bytes)
       expect((await fetchPage(url.replace(custom, otherHost))).status).toBe(404)
+      const mediaPath = sessionPath + '/media/' + fileId + '/url'
+      const stream = { 'X-WF-Media-Transport': 'stream' }
+      expect((await fetchPage(custom + mediaPath, stream)).status).toBe(401)
+      expect((await fetchPage(otherHost + mediaPath, { ...header, ...stream })).status).toBe(401)
+      const image = await fetchPage(custom + mediaPath, { ...header, ...stream, Range: 'bytes=0-7' })
+      expect(image.status).toBe(206)
+      expect(image.headers.get('content-type')).toBe('image/png')
+      expect(image.headers.get('cache-control')).toBe('private, no-store')
+      expect(Buffer.from(await image.arrayBuffer())).toEqual(bytes.subarray(0, 8))
 
       const browser = await chromium.launch()
       try {
         const page = await browser.newPage()
+        const fileRequests: string[] = []
+        page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/files/')) fileRequests.push(request.url()) })
         page.setDefaultTimeout(6_000)
         await page.route(custom + '/**', async route => {
           const incoming = route.request()
@@ -159,6 +170,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
         })
         await page.goto(custom + '/realtime-form')
         await browserExpect(page.locator('[data-wf-theme-image="logo"] canvas')).toHaveAttribute('data-preview-width', '3')
+        expect(fileRequests).toEqual([])
         const accepted = page.waitForResponse(response => response.url().endsWith('/submit'))
         await page.getByRole('button', { name: 'Send response' }).click()
         const response = await accepted

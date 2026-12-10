@@ -599,7 +599,7 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `POST /api/public/v1/uploads`, `HEAD/PATCH/DELETE /api/public/v1/uploads/:id` | session | tus 1.0 oluşturma, konum sorgulama, ekleme ve iptal |
 | `OPTIONS /api/public/v1/uploads` | — | tus sürümü, uzantılar ve azami dosya boyutu |
 | `GET /api/public/v1/sessions/:id/attachments/:fileId/url` | session | Oturumun kendi `clean` eki için `{ url, expiresAt }`. `?disposition=inline` izinli türlerde önizleme ister. |
-| `GET /api/public/v1/sessions/:id/media/:fileId/url` | session | Oturumun sabitlenmiş yayın sürümüne bağlı temiz görselin önizleme adresi |
+| `GET /api/public/v1/sessions/:id/media/:fileId/url` | session | Sabitlenmiş yayındaki veya atanmış temadaki temiz görsel. `X-WF-Media-Transport: stream` görselin baytlarını döndürür. Önceki istemciler imzalı `{ url, expiresAt }` alır. [ADR 1195](../adr/1195-stream-published-respondent-images-with-session-proof.md) |
 | `DELETE /api/public/v1/sessions/:id/attachments/:fileId` | session | Taslağın tamamlanmış ekini çıkarır (204). Bkz. [ADR 0344](../adr/0344-remove-respondent-attachments.md). |
 | `POST /api/public/v1/sessions/:id/submit` | session | `{ values, visitedPages, honeypot?, clientDurationMs }` → `{ submissionId, number, confirmation, editToken?, pdfUrl? }` (200) |
 | `GET /api/public/v1/response-edit` | düzenleme kanıtı | Özgün yayında düzenleme bağlamı, son kullanma tarihi ve `ETag` |

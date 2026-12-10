@@ -391,9 +391,13 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
     async read(id: string, token: string, signal?: AbortSignal) {
       return respondentBootstrap.parse(await (await send(session(id), 'GET', undefined, signal, bearer(token))).json())
     },
-    previewMedia(id: string, token: string, fileId: string, signal?: AbortSignal) {
+    async previewMedia(id: string, token: string, fileId: string, signal?: AbortSignal) {
       const path = `${session(id)}/media/${encodeURIComponent(fileId)}/url`
-      return openPrivateFile(send(path, 'GET', undefined, signal, bearer(token)), options.fetch ?? globalThis.fetch, signal)
+      const response = await send(path, 'GET', undefined, signal, bearer(token, { 'X-WF-Media-Transport': 'stream' }))
+      const mime = response.headers.get('content-type')?.split(';')[0]
+      if (mime === 'application/json') return openPrivateFile(Promise.resolve(response), options.fetch ?? globalThis.fetch, signal)
+      if (mime !== 'image/png' && mime !== 'image/jpeg' && mime !== 'image/webp') throw new WrongformApiError(response.status, 'http.invalid_response')
+      return response.blob()
     },
     async validateRemote(id: string, token: string, input: {
       readonly validatorId: string

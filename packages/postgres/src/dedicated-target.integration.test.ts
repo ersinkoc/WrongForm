@@ -2391,6 +2391,13 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     const mediaDownload = await app.fetch(new Request(media.url))
     expect(mediaDownload.status).toBe(200)
     expect(new Uint8Array(await mediaDownload.arrayBuffer())).toEqual(jpeg)
+    const streamMedia = (id: string, token: string) => app.fetch(new Request(publicSessions + '/' + id + '/media/' + mediaId + '/url', {
+      headers: { Authorization: 'Bearer ' + token, 'X-WF-Media-Transport': 'stream' },
+    }))
+    const directMedia = await streamMedia(uploadSession.bootstrap.session.id, uploadSession.sessionToken)
+    expect(directMedia.status).toBe(200)
+    expect(new Uint8Array(await directMedia.arrayBuffer())).toEqual(jpeg)
+    expect((await streamMedia(verifyId, verifySession.sessionToken)).status).toBe(404)
     expect((await app.fetch(new Request(publicSessions + '/' + verifyId + '/media/' + mediaId + '/url', {
       headers: { Authorization: 'Bearer ' + verifySession.sessionToken },
     }))).status).toBe(404)

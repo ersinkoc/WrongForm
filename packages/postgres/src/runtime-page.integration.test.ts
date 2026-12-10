@@ -283,7 +283,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           await browserExpect(page.locator('[data-wf-theme-image="logo"] canvas')).toHaveAttribute('data-preview-width', '3')
           await browserExpect(page.locator('[data-wf-theme-image="background"] canvas')).toHaveAttribute('data-preview-width', '3')
           const unselected = await page.request.get(`${origin}/api/public/v1/sessions/${saved.bootstrap.session.id}/media/${unused}/url`, {
-            headers: { authorization: `Bearer ${saved.sessionToken}` },
+            headers: { authorization: `Bearer ${saved.sessionToken}`, 'X-WF-Media-Transport': 'stream' },
           })
           expect(unselected.status()).toBe(404)
         }
