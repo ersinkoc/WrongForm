@@ -38,7 +38,7 @@ test('joins both shards and shows operations without recorded evidence', () => {
     method: 'get', authentication: 'required', evidence: ['default-role-contract', 'workspace-grant-contract', 'form-library-contract'],
   })
   expect(report.operations.find(entry => entry.operationId === 'downloadPrivacyExport')?.evidence)
-    .toEqual(['privacy-archive-shared-contract', 'privacy-archive-assigned-contract'])
+    .toEqual(['privacy-archive-shared-contract', 'privacy-archive-assigned-contract', 'default-role-privacy-contract'])
   expect(report.operations.find(entry => entry.operationId === 'readScimSchemas')?.evidence)
     .toEqual(['scim-directory-contract'])
   expect(report.operations.find(entry => entry.operationId === 'describeRespondentUpload')?.evidence)
@@ -52,7 +52,7 @@ test('joins both shards and shows operations without recorded evidence', () => {
   expect(report.operations.find(entry => entry.operationId === 'getTenantScriptVersion')?.evidence)
     .toEqual(['tenant-script-version-contract'])
   expect(report.operations.find(entry => entry.operationId === 'releaseTenantLegalHold')?.evidence)
-    .toEqual(['legal-hold-shared-contract', 'legal-hold-assigned-contract'])
+    .toEqual(['default-role-privacy-contract', 'legal-hold-shared-contract', 'legal-hold-assigned-contract'])
   expect(report.operations.find(entry => entry.operationId === 'getDocumentBatchLink')?.evidence)
     .toEqual(['document-batch-shared-contract', 'document-batch-assigned-contract'])
   expect(report.operations.find(entry => entry.operationId === 'openRespondentResumeWithoutLink')?.evidence)

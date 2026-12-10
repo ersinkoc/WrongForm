@@ -3976,6 +3976,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yalnız sahip, yönetici ve düzenleyici iş akışlarını listeler, taslak kaydeder, yayımlar, yayın geçmişini ve tasarım seçeneklerini okur, simülasyon çalıştırır. Sonraki taslak değişikliği sabit yayını korur. Etkin kuruluşun dışındaki form ve doğru kuruluşta başka forma ait akış açılmaz.
 - Doğrulama: İki kuruluşta 940 sabit HTTP isteği doğrulandı. Dokuz PostgreSQL testi, dört rapor testi, ASVS liste denetimi ve genel doğrulamada 3.010 test geçti.
 
+### P7-T16ea — Varsayılan rollerle gizlilik ve saklama izinlerini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16dz
+- Referans: §2.9, `07 §4.2, §4.6 ve §6`, ADR 0907, ADR 0924 ve ADR 1221
+- Dosyalar: PostgreSQL gizlilik izin testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Yalnız sahip ve yönetici gizlilik taleplerini ve saklama kilitlerini yönetir. Geçerli arşiv bağlantısı ve kilit ETag’i başka kuruluşta erişim sağlamaz. Listeler kişi adresini ve kilit gerekçesini açmaz. Yalnız sahip kuruluşun asgari saklama süresini değiştirebilir. Başka kuruluşun ayar ETag’i yazma yetkisi vermez.
+- Doğrulama: İki kuruluşta 238 sabit HTTP isteği doğrulandı. PostgreSQL senaryosu, dört kanıt raporu testi, ASVS liste denetimi ve genel doğrulamada 3.010 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

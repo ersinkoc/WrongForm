@@ -663,6 +663,15 @@ export const authorizationCases = [
     operations: ['readTenantNetworkPolicy', 'updateTenantNetworkPolicy'],
   },
   {
+    id: 'default-role-privacy-contract',
+    file: 'packages/postgres/src/privacy-permissions.integration.test.ts',
+    title: 'enforces privacy, legal hold and retention permissions for every default role in both organizations',
+    scenario: 'Two organizations and all default roles check privacy requests, archive links and bytes, legal holds and owner-only retention changes.',
+    operations: ['listPrivacyRequests', 'createPrivacyRequest', 'preparePrivacyExport', 'getPrivacyErasureScope', 'approvePrivacyErasure',
+      'getPrivacyExportLink', 'downloadPrivacyExport', 'listTenantLegalHolds', 'createTenantLegalHold', 'readTenantLegalHold',
+      'releaseTenantLegalHold', 'readTenantRetentionPolicy', 'updateTenantRetentionPolicy'],
+  },
+  {
     id: 'tenant-retention-minimum-contract',
     file: 'packages/postgres/src/tenant-retention-policy.integration.test.ts',
     title: 'saves an organization retention minimum with a current ETag and one audit entry per change',
