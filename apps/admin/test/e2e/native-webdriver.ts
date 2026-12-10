@@ -157,6 +157,6 @@ export class NativePage {
       if (value) return '/element/' + encodeURIComponent(elementReference.parse(value)[elementKey])
       await pause(120)
     } while (Date.now() < deadline)
-    throw new Error(`Firefox did not find ${selector}${text ? ' named ' + text : ''}`)
+    throw new Error(`WebDriver did not find ${selector}${text ? ' named ' + text : ''}`)
   }
 }

@@ -77,8 +77,37 @@ export async function fillAddressAndSubmit(page: NativePage, pdfPath: string) {
   await page.fill('input[role="combobox"]', 'Çankaya', 'İlçe')
   await page.click('[role="option"]', 'Çankaya')
   await page.fill(control, '06550', 'Posta kodu')
-  await page.upload('input[type="file"]', pdfPath)
-  await page.element(text, 'ornek-cv.pdf')
+  const fileInput = 'input[type="file"]'
+  await page.script(`
+    const input = document.querySelector(arguments[0])
+    for (const event of ['input', 'change']) {
+      input.addEventListener(event, () => {
+        input.setAttribute('data-native-' + event, JSON.stringify([...input.files].map(file => ({
+          type: file.type, size: file.size
+        }))))
+      }, { capture: true, once: true })
+    }
+  `, [fileInput])
+  await page.upload(fileInput, pdfPath)
+  try {
+    await page.element(text, 'ornek-cv.pdf')
+  } catch (error) {
+    const evidence = await page.script(`
+      const input = document.querySelector(arguments[0])
+      const group = input?.closest('[role="group"]')
+      return {
+        inputEvent: input?.getAttribute('data-native-input'),
+        changeEvent: input?.getAttribute('data-native-change'),
+        selected: input?.files.length,
+        alert: group?.querySelector('[role="alert"]')?.textContent,
+        busy: group?.getAttribute('aria-busy'),
+        requests: performance.getEntriesByType('resource').map(entry => ({
+          path: new URL(entry.name).pathname, status: entry.responseStatus
+        })).filter(entry => entry.path.includes('/uploads')).slice(-10)
+      }
+    `, [fileInput])
+    throw new Error('The PDF was not shown as attached. ' + JSON.stringify(evidence), { cause: error })
+  }
   await page.click(button, 'İleri')
   await page.element('h1,h2,h3', 'Aydınlatma ve açık rıza')
   await page.click('[role="checkbox"],input[type="checkbox"]')
