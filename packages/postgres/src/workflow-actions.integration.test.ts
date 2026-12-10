@@ -37,53 +37,7 @@ async function exerciseAction(pool: DatabasePool, source: DatabasePool) {
     read: (id, _, run) => database.withTenant(id, run, { snapshot: true }),
     write: (id, _, run) => database.withTenant(id, run),
   } : undefined
-  const versionId = newId('fv')
-  const workflowId = newId('wfl')
-  const currentVersion = newId('fv')
-  const base = emptySchema('en')
-  const fields = ['amount', 'email', 'reclassified', 'unused', 'attachment'].map(key => ({
-    id: newId('nd'), key, kind: 'field', type: key === 'attachment' ? 'core-fields/file' : 'core-fields/text',
-    typeVersion: 1, props: {}, label: { en: key === 'amount' ? 'Amount' : key }, sensitive: key === 'email', layout: { span: 12 },
-  }))
-  const schema = (current: boolean) => ({
-    ...base, pages: base.pages.map(page => ({ ...page, children: fields.map(field => field.id) })),
-    nodes: Object.fromEntries(fields.map(field => [field.id, { ...field, sensitive: field.sensitive || (current && field.key === 'reclassified') }])),
-  })
-  await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
-    VALUES ($1,$2,$3,1,$4::jsonb,'fixture','{}',0,'test'), ($5,$2,$3,2,$6::jsonb,'current','{}',0,'test')`,
-  [versionId, tenantId, formId, schema(false), currentVersion, schema(true)])
-  await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, currentVersion])
-  const definition = {
-    version: 1, start: 'st_approval', trigger: { kind: 'manual' },
-    steps: { st_approval: { id: 'st_approval', type: 'workflow-core-steps/approval', name: { en: 'Review' },
-      config: {}, transitions: [{ on: '*', to: '$end' }] } }, settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } },
-  }
-  await pool.query("INSERT INTO core.workflows (id, tenant_id, form_id, name, draft) VALUES ($1,$2,$3,'Review',$4::jsonb)",
-    [workflowId, tenantId, formId, definition])
-  await pool.query(`INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by)
-    VALUES ($1,$2,1,$3::jsonb,'test')`, [tenantId, workflowId, definition])
-  await pool.query("UPDATE core.workflows SET status = 'published', current_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, workflowId])
-  const actionKey = Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.workflow-action-token.v1', 32))
-  async function fixture(number: number, validity: string) {
-    const submissionId = newId('sub')
-    const runId = newId('wfr')
-    const taskId = newId('wft')
-    const token = createHmac('sha256', actionKey).update(JSON.stringify([tenantId, taskId])).digest('base64url')
-    await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, "values", meta)
-      VALUES ($1,$2,$3,$4,$5,$6::jsonb,'{}')`, [submissionId, tenantId, formId, versionId, number,
-      { amount: 125, email: 'private@example.test', reclassified: 'recently sensitive', unused: 'unselected text',
-        attachment: 'private-file-reference' }])
-    const state = { tokens: [{ stepId: 'st_approval', status: 'waiting', id: 'tok_1', enteredAt: new Date().toISOString() }],
-      forks: [], history: [], entries: 1, vars: {} }
-    await pool.query(`INSERT INTO core.workflow_runs (id, tenant_id, workflow_id, workflow_version, submission_id, trigger_key, status, state)
-      VALUES ($1,$2,$3,1,$4,$4,'waiting',$5::jsonb)`, [runId, tenantId, workflowId, submissionId, state])
-    const spec = { title: { en: 'Review this request' }, summaryKeys: ['amount', 'email', 'reclassified', 'attachment'], allowedDecisions: ['approved', 'rejected'], form: { requireComment: 'onReject' } }
-    await pool.query(`INSERT INTO core.workflow_tasks (id, tenant_id, run_id, token_id, step_id, kind, assignee_type, assignee_id, spec,
-      action_token_hash, action_token_expires_at)
-      VALUES ($1,$2,$3,'tok_1','st_approval','approval','email','external@example.test',$4::jsonb,$5,now() + $6::interval)`,
-    [taskId, tenantId, runId, spec, digestOpaqueToken(token), validity])
-    return { token, runId, taskId }
-  }
+  const fixture = await prepareApprovalForm(pool, masterKey, tenantId, formId)
   const active = await fixture(1, '1 hour')
   const expired = await fixture(2, '-1 second')
   const cancelled = await fixture(3, '1 hour')
@@ -216,3 +170,166 @@ async function exerciseAction(pool: DatabasePool, source: DatabasePool) {
     }
   } finally { await kernel.stop() }
 }
+
+async function prepareApprovalForm(pool: DatabasePool, masterKey: Buffer, tenantId: string, formId: string) {
+  const versionId = newId('fv')
+  const workflowId = newId('wfl')
+  const currentVersion = newId('fv')
+  const base = emptySchema('en')
+  const fields = ['amount', 'email', 'reclassified', 'unused', 'attachment'].map(key => ({
+    id: newId('nd'), key, kind: 'field', type: key === 'attachment' ? 'core-fields/file' : 'core-fields/text',
+    typeVersion: 1, props: {}, label: { en: key === 'amount' ? 'Amount' : key }, sensitive: key === 'email', layout: { span: 12 },
+  }))
+  const schema = (current: boolean) => ({
+    ...base, pages: base.pages.map(page => ({ ...page, children: fields.map(field => field.id) })),
+    nodes: Object.fromEntries(fields.map(field => [field.id, { ...field, sensitive: field.sensitive || (current && field.key === 'reclassified') }])),
+  })
+  await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+    VALUES ($1,$2,$3,1,$4::jsonb,'fixture','{}',0,'test'), ($5,$2,$3,2,$6::jsonb,'current','{}',0,'test')`,
+  [versionId, tenantId, formId, schema(false), currentVersion, schema(true)])
+  await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, currentVersion])
+  const definition = {
+    version: 1, start: 'st_approval', trigger: { kind: 'manual' },
+    steps: { st_approval: { id: 'st_approval', type: 'workflow-core-steps/approval', name: { en: 'Review' },
+      config: {}, transitions: [{ on: '*', to: '$end' }] } }, settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } },
+  }
+  await pool.query("INSERT INTO core.workflows (id, tenant_id, form_id, name, draft) VALUES ($1,$2,$3,'Review',$4::jsonb)",
+    [workflowId, tenantId, formId, definition])
+  await pool.query(`INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by)
+    VALUES ($1,$2,1,$3::jsonb,'test')`, [tenantId, workflowId, definition])
+  await pool.query("UPDATE core.workflows SET status = 'published', current_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, workflowId])
+  const actionKey = Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.workflow-action-token.v1', 32))
+  return async function fixture(number: number, validity: string, {
+    amount = 125, recipient = 'external@example.test', title = 'Review this request',
+  } = {}) {
+    const submissionId = newId('sub')
+    const runId = newId('wfr')
+    const taskId = newId('wft')
+    const token = createHmac('sha256', actionKey).update(JSON.stringify([tenantId, taskId])).digest('base64url')
+    await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, "values", meta)
+      VALUES ($1,$2,$3,$4,$5,$6::jsonb,'{}')`, [submissionId, tenantId, formId, versionId, number,
+      { amount, email: 'private@example.test', reclassified: 'recently sensitive', unused: 'unselected text',
+        attachment: 'private-file-reference' }])
+    const state = { tokens: [{ stepId: 'st_approval', status: 'waiting', id: 'tok_1', enteredAt: new Date().toISOString() }],
+      forks: [], history: [], entries: 1, vars: {} }
+    await pool.query(`INSERT INTO core.workflow_runs (id, tenant_id, workflow_id, workflow_version, submission_id, trigger_key, status, state)
+      VALUES ($1,$2,$3,1,$4,$4,'waiting',$5::jsonb)`, [runId, tenantId, workflowId, submissionId, state])
+    const spec = { title: { en: title }, summaryKeys: ['amount', 'email', 'reclassified', 'attachment'], allowedDecisions: ['approved', 'rejected'], form: { requireComment: 'onReject' } }
+    await pool.query(`INSERT INTO core.workflow_tasks (id, tenant_id, run_id, token_id, step_id, kind, assignee_type, assignee_id, spec,
+      action_token_hash, action_token_expires_at)
+      VALUES ($1,$2,$3,'tok_1','st_approval','approval','email',$4,$5::jsonb,$6,now() + $7::interval)`,
+    [taskId, tenantId, runId, recipient, spec, digestOpaqueToken(token), validity])
+    return { token, runId, taskId }
+  }
+}
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')(
+  'keeps external approval decisions and renewal scoped across organizations', { timeout: 30_000 }, async () => {
+    await withTestDatabase(async ({ pool }) => {
+      await runCoreMigrations(pool)
+      const masterKey = Buffer.alloc(32, 59)
+      const primary = await seedRealtimeForm(pool, masterKey)
+      const otherTenant = newId('tnt')
+      const otherWorkspace = newId('ws')
+      const otherForm = newId('frm')
+      await pool.query("INSERT INTO core.tenants (id, slug, name, plan_id, status) VALUES ($1,'other','Other','realtime-test','active')", [otherTenant])
+      await pool.query("INSERT INTO core.workspaces (id, tenant_id, name) VALUES ($1,$2,'Other')", [otherWorkspace, otherTenant])
+      await pool.query(`INSERT INTO core.forms (id, tenant_id, workspace_id, title, slug, status, draft_schema, created_by)
+        VALUES ($1,$2,$3,'Other form','realtime-form','draft',$4::jsonb,$5)`, [otherForm, otherTenant, otherWorkspace, emptySchema('en'), 'fixture'])
+      const organizations = [
+        { tenantId: primary.tenantId, formId: primary.formId, amount: 125, recipient: 'first@example.test', title: 'First review', bearer: false },
+        { tenantId: otherTenant, formId: otherForm, amount: 250, recipient: 'second@example.test', title: 'Second review', bearer: true },
+      ]
+      const database = primary.database
+      const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+      try {
+        const invoke = vi.fn<Parameters<typeof createWorkflowActionRoutes>[3]>(async () => ({ complete: { outcome: 'approved' } }))
+        const app = createHttpApp({
+          version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+          security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: masterKey }),
+          routes: createWorkflowActionRoutes(database, kernel, masterKey, invoke),
+        })
+        const origin = 'https://forms.example.test'
+        await pool.query('INSERT INTO core.installation_settings (public_url) VALUES ($1)', [origin])
+        const send = vi.fn<Parameters<typeof registerWorkflowActionDelivery>[0]['send']>().mockResolvedValue(undefined)
+        const outbox = new Outbox(database, kernel.events.catalog)
+        const consumer = registerWorkflowActionDelivery({ consumers: kernel.events.consumers, masterKey, send, publicUrl: origin,
+          render: await createFormEmailRenderer() })
+        const processor = new EventProcessor(outbox, kernel.events.consumers)
+        const request = (bearer: boolean, token: string, method: 'GET' | 'POST', body?: object, refresh = false, source = origin) => {
+          const path = bearer ? '/workflow-action' : '/actions/' + token
+          const headers = new Headers(bearer ? { authorization: 'Bearer ' + token } : undefined)
+          if (method === 'POST') {
+            headers.set('origin', source)
+            headers.set('content-type', 'application/json')
+          }
+          return app.fetch(new Request(origin + '/api/public/v1' + path + (refresh ? '/refresh' : ''), {
+            method, headers, body: body === undefined ? null : JSON.stringify(body),
+          }))
+        }
+        const results = []
+        for (const organization of organizations) {
+          const { tenantId, formId, bearer, recipient, title, amount } = organization
+          const fixture = await prepareApprovalForm(pool, masterKey, tenantId, formId)
+          const { taskId, runId, token: locator } = await fixture(1, '1 hour', { amount, recipient, title })
+          const original = await outbox.transaction({ tenantId, actor: { kind: 'system' }, now: new Date(), requestId: taskId },
+            tx => tx.emit('core.workflow.action_email_requested', {}, { subject: { type: 'workflow_task', id: taskId } }))
+          const deliver = async (event: typeof original) => {
+            const index = send.mock.calls.length
+            expect(await processor.consume(consumer.id, event)).toBe('consumed')
+            expect(send).toHaveBeenCalledTimes(index + 1)
+            const message = send.mock.calls[index]?.[1]
+            expect(message).toMatchObject({ to: recipient, template: 'workflow-approval' })
+            const authorization = message?.content?.text.match(/\/a\/review\?d=approved#([A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})/u)?.[1]
+              ?? expect.unreachable('Expected the emailed approval authorization')
+            expect(authorization.split('.')[0]).toBe(locator)
+            return authorization
+          }
+          const expired = await deliver(original)
+          await pool.query(`UPDATE core.workflow_tasks SET action_authorization_expires_at = clock_timestamp() - interval '1 second'
+            WHERE tenant_id = $1 AND id = $2`, [tenantId, taskId])
+          expect((await request(bearer, expired, 'GET')).status).toBe(404)
+          const refreshed = await request(bearer, locator, 'POST', {}, true)
+          expect(refreshed.status).toBe(204)
+          expect(await refreshed.text()).toBe('')
+          const pending = await pool.query(`SELECT payload FROM core.outbox WHERE tenant_id = $1
+            AND type = 'core.workflow.action_email_requested' AND id <> $2`, [tenantId, original.id])
+          expect(pending).toHaveLength(1)
+          const token = await deliver(eventEnvelopeSchema.parse(pending[0]?.payload))
+          expect((await request(bearer, expired, 'GET')).status).toBe(404)
+          const loaded = await request(bearer, token, 'GET')
+          expect(loaded.status).toBe(200)
+          const content: unknown = await loaded.json()
+          expect(content).toMatchObject({ title: { en: title }, summary: [{ label: { en: 'Amount' }, value: amount }] })
+          const { csrf } = v.object({ csrf: v.string() }).parse(content)
+          results.push({ bearer, token, csrf, tenantId, taskId, runId })
+        }
+        const [first, second] = results
+        if (!first || !second) throw new Error('Expected both organization fixtures')
+        const status = ({ tenantId, taskId }: typeof first) =>
+          pool.query('SELECT status, decision FROM core.workflow_tasks WHERE tenant_id = $1 AND id = $2', [tenantId, taskId])
+        const decide = ({ bearer, token }: typeof first, csrf: string, source = origin) =>
+          request(bearer, token, 'POST', { csrf, decision: 'approved' }, false, source)
+        for (const [own, other] of [[first, second], [second, first]] as const) {
+          expect((await decide(own, other.csrf)).status).toBe(403)
+          expect((await decide(own, own.csrf, 'https://outside.example.test')).status).toBe(403)
+          expect(await status(own)).toEqual([{ status: 'open', decision: null }])
+        }
+        expect(invoke).not.toHaveBeenCalled()
+        for (const [index, own] of results.entries()) {
+          expect((await decide(own, own.csrf)).status).toBe(204)
+          expect((await decide(own, own.csrf)).status).toBe(404)
+          expect((await request(own.bearer, own.token, 'GET')).status).toBe(404)
+          expect(await status(own)).toEqual([{ status: 'completed', decision: 'approved' }])
+          expect(await pool.query('SELECT input_key FROM core.workflow_run_inputs WHERE tenant_id = $1 AND run_id = $2', [own.tenantId, own.runId]))
+            .toEqual([{ input_key: 'task:tok_1' }])
+          expect(invoke).toHaveBeenCalledTimes(index + 1)
+          if (own === first) {
+            expect(await status(second)).toEqual([{ status: 'open', decision: null }])
+            expect((await request(second.bearer, second.token, 'GET')).status).toBe(200)
+          }
+        }
+      } finally { await kernel.stop() }
+    })
+  },
+)

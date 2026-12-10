@@ -4258,6 +4258,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: İki kuruluşun yetkili kullanıcısı yalnız kendi yanıtı için e-posta düzeltmesi ister. Eski yol ve güncel Bearer uçlarında süreli kanıt sadece özgün alıcıya yenilenir ve tek kullanımlıdır. Bağlam, seçenek ve doğrulama özgün yayına bağlıdır. Diğer yanıtın revizyonu ve kapsam dışı alanlar reddedilir. Başarılı değişiklik yalnız ilgili yanıtı ve düzeltme kaydını tamamlar.
 - Doğrulama: Sekiz PostgreSQL testi, yedi kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 12 katılımcı düzeltme işlemi matrise bağlandı. Genel doğrulamada 3.017 test geçti.
 
+### P7-T16fj — Harici e-posta onayının görev kapsamını doğrula
+- [x] Durum
+- Bağımlılık: P7-T16fi
+- Referans: §2.9, `07 §4.6`, ADR 1225 ve ADR 1256
+- Dosyalar: PostgreSQL harici onay bütünleşme testi ve işlem kanıtı eşlemesi
+- Kabul kriterleri: İki kuruluşta eski bağlantı ve Bearer uçları yalnız e-postadaki görevin özetini gösterir. Süresi dolan kanıt yalnız o görevin kayıtlı alıcısına yenilenir. Diğer görevin onay kanıtı ve farklı origin reddedilir. Başarılı karar tek kullanımlıdır ve yalnız kendi görevini tamamlar.
+- Doğrulama: Üç PostgreSQL testi, yedi kanıt raporu testi ve ASVS kontrolü geçti. Altı paketlenmiş onay işlemi matrise bağlandı. Genel doğrulamada 3.017 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

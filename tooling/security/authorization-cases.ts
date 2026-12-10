@@ -1107,6 +1107,14 @@ export const authorizationCases = [
       'submitWorkflowActionWithBearer'],
   },
   {
+    id: 'workflow-external-action-authority-matrix-contract',
+    file: 'packages/postgres/src/workflow-actions.integration.test.ts',
+    title: 'keeps external approval decisions and renewal scoped across organizations',
+    scenario: 'Separate organization approval summaries, original recipients, task-bound decisions and retirement in both transports.',
+    operations: ['readWorkflowAction', 'readWorkflowActionWithBearer', 'refreshWorkflowAction', 'refreshWorkflowActionWithBearer',
+      'submitWorkflowAction', 'submitWorkflowActionWithBearer'],
+  },
+  {
     id: 'workflow-response-status-contract',
     file: 'packages/postgres/src/assigned-workflow-status.integration.test.ts',
     title: 'sends an assigned status notification only for the current authorized response',
