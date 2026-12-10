@@ -50,6 +50,15 @@ export const authorizationCases = [
       'updateTenantApiKeyPolicy', 'listTenantRoles'],
   },
   {
+    id: 'default-role-member-administration-contract',
+    file: 'packages/postgres/src/membership-permissions.integration.test.ts',
+    title: 'enforces member, role and session administration for every default role in both organizations',
+    scenario: 'Two organizations and all default roles check invitation, membership, delegation, custom role lifecycle and owner session controls.',
+    operations: ['listTenantMembers', 'getTenantMember', 'inviteTenantMember', 'updateTenantMember', 'removeTenantMember',
+      'listTenantRoles', 'getTenantRole', 'createTenantRole', 'updateTenantRole', 'archiveTenantRole',
+      'listTenantMemberSessions', 'revokeTenantMemberSession', 'revokeTenantMemberSessions', 'revokeOrganizationMemberSessions'],
+  },
+  {
     id: 'tenant-member-contract',
     file: 'packages/postgres/src/tenant-members.integration.test.ts',
     title: 'manages current tenant members and closes their access without losing the last owner',

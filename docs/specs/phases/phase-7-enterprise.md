@@ -4000,6 +4000,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yönetim ve SDK tekil PDF ve belge paketi isteğinde imza taşımaz. GET ve HEAD güncel yetkiyi, kuruluşu, iptal durumunu ve toplu işin isteyeniyle kaynaklarının geçerliliğini doğrular. Tekil PDF ve paket gövdesi ile aralıklar akıtılır. Eski imzalı istemciler çalışır.
 - Doğrulama: Dokuz PostgreSQL, 41 SDK, dört kanıt raporu ve 23 Chromium testi geçti. ASVS liste denetimi ve genel doğrulamada 3.012 test geçti.
 
+### P7-T16ed — Varsayılan rollerle üyelik ve oturum yönetimini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16ea
+- Referans: §2.9, `07 §4.1, §4.2 ve §6`, ADR 1142 ve ADR 1224
+- Dosyalar: PostgreSQL üyelik izin testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Yalnız sahip ve yönetici üye davet eder, rol değiştirir, üyeyi kaldırır ve özel rolleri yönetir. Yönetici kendi yetkisi dışındaki kuruluş yönetim iznini devredemez. Başka kuruluşun üyeliği ve rolü açılmaz. Yalnız sahip başka üyenin tek oturumunu, tüm oturumlarını veya kuruluş oturumlarını kapatır. Eylemler aynı üyenin öbür kuruluştaki oturumunu kapatmaz.
+- Doğrulama: Beş varsayılan rol iki kuruluşta 14 üyelik, rol ve oturum işlemi için denendi. PostgreSQL senaryosu, dört kanıt raporu testi, ASVS liste denetimi ve genel doğrulamada 3.012 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
