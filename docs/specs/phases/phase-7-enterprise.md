@@ -4161,6 +4161,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Beş varsayılan rol kendi bildirim ve tercihlerini yönetir ve erişebildiği yanıtın teslim özetini okur. Sahip, yönetici ve inceleyen yorumda üye seçer, izinli kutu eylemini çalıştırır ve toplu yanıt üstverisini değiştirir. Yalnız sahip ve yönetici yanıtı gizler. Diğer kuruluşun yanıtı ve başka alıcının bildirimi reddedilir.
 - Doğrulama: Dokuz PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. İsteğe bağlı ölçek testi bu koşuda çalıştırılmadı. Paketlenmiş 441 işlemin 261'i iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
 
+### P7-T16ex — Varsayılan rollerle yanıt düzenleme ve ek erişimini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16ev, P7-T16ew
+- Referans: §2.9, `07 §4.4 ve §4.6`, ADR 0810, ADR 0914, ADR 1196 ve ADR 1244
+- Dosyalar: PostgreSQL yanıt düzenleme izin testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Sahip, yönetici ve inceleyen normal yanıtın özgün yayınını, alan seçeneklerini ve sabit fonksiyonlarını açar ve doğrulanmış alıcıdan düzeltme ister. Taslak fonksiyonları yalnız sahip, yönetici ve düzenleyiciye açıktır. Beş rol erişilebilir normal eki indirebilir. Hassas eki yalnız sahip ve yönetici görebilir. Başka kuruluşun bağlamı, fonksiyonları ve eki reddedilir.
+- Doğrulama: Altı PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin 269'u iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

@@ -91,6 +91,14 @@ export const authorizationCases = [
       'getResponseExport', 'getResponseExportLink', 'downloadResponseExport', 'getResponseExportContent', 'headResponseExportContent'],
   },
   {
+    id: 'default-role-response-edit-contract',
+    file: 'packages/postgres/src/response-edit-permissions.integration.test.ts',
+    title: 'separates draft editing, response editing and private attachment access for every default role',
+    scenario: 'Two organizations and all default roles check editing, draft and pinned scripts, correction requests and ordinary versus protected attachments.',
+    operations: ['getSubmissionEditContext', 'readSubmissionEditOptions', 'requestSubmissionCorrection', 'readAdminDraftPreviewFunctions',
+      'readAdminSubmissionEditFunctions', 'getSubmissionFileLink', 'headSubmissionAttachment', 'downloadSubmissionAttachment'],
+  },
+  {
     id: 'default-role-document-contract',
     file: 'packages/postgres/src/document-permissions.integration.test.ts',
     title: 'separates PDF template editing from authorized document generation for every default role',
