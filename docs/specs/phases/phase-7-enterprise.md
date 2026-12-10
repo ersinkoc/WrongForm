@@ -4526,12 +4526,12 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16gn — Mozilla Firefox sürümleriyle paketlenmiş akışları doğrula
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16gj
 - Referans: `00 §6`, ADR 1282, ADR 1288
 - Dosyalar: `tooling/browser-tests/install-firefox-pair.sh`, `apps/admin/test/e2e/{company-native-firefox.e2e,native-webdriver,company-browser-matrix.e2e,company-form.e2e}.ts`, `.github/workflows/ci.yml`
 - Kabul kriterleri: Mozilla arşivlerinden doğrulanan iki ardışık kararlı Firefox sürümü, iki veritabanı düzeninde kuruluş girişini ve yeniden açılan taslak kaydını tamamlar. Türkçe form masaüstünde ve 390 pikselde e-posta doğrulaması, PDF yükleme ve gönderimi tamamlar. Dar görünümde e-posta bağlantısından taslağa devam edilir. GitHub raporu dört eşleşmede sekiz kalıcı yanıtı doğrular.
-- Yerel kanıt: Firefox 162.0 ve 161.0.1 üretim imajında dört eşleşmeyi ve PostgreSQL’de sekiz kalıcı yanıtı doğruladı. İki bağımsız kurulumda çalışan mevcut Playwright matrisi de 12 eşleşmede 24 kalıcı yanıtı doğruladı. Mozilla Firefox için GitHub raporu bekleniyor.
+- Doğrulama: Firefox 162.0 ve 161.0.1 üretim imajında, yerelde ve [GitHub raporunda](https://github.com/ersinkoc/WrongForm/actions/runs/48587675267/artifacts/16426847482) dört eşleşmede PostgreSQL’de sekiz kalıcı yanıtı doğruladı. İki bağımsız kurulumda çalışan [GitHub Playwright matrisi](https://github.com/ersinkoc/WrongForm/actions/runs/48587675267/artifacts/16427086567) 12 eşleşmede 24 kalıcı yanıtı doğruladı.
 
 ### P7-T16go — macOS koşucusunda yerel Safari ile ürün akışını doğrula
 
