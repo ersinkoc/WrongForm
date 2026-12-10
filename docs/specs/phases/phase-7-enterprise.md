@@ -4470,12 +4470,13 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16gh — Paketlenmiş otomatik PDF üretim süresini ölç
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16gg, P4-T02i
 - Referans: `00 §6`, Faz 4 §2.2 ve §2.8, ADR 0477 ve ADR 1280
 - Dosyalar: `apps/admin/test/e2e/{company-installation,automatic-pdf-latency}.e2e.ts`, `.github/workflows/ci.yml`, `docs/operations/self-hosting.md`
 - Kabul kriterleri: Gerçek bir katılımcı yanıtından çalışan uygulama ve sıcak Chromium renderer 20 ölçülen özel PDF üretir. Her dosya beş A4 sayfasıdır. En yakın sıra P95 değeri 3.000 ms altındadır. GitHub CI raporu saklar.
 - Yerel doğrulama: İki üretim imajı provasında 20 ölçümün P95 değeri sırasıyla 1.975,42 ms ve 1.960,45 ms oldu. Tüm çıktıların beş A4 sayfası içerdiği doğrulandı. Renderer seçeneği kapalıyken şirket provası iki yanıt, webhook, makbuz ve XLSX çıktısıyla geçti. Genel doğrulamanın iki işçili tekrarında 3.025 test geçti.
+- GitHub doğrulaması: Paketlenmiş uygulama ve renderer ile 20 beş sayfalık özel PDF tamamlandı. Yüklenen örneklerden P95 1.965,46 ms olarak yeniden hesaplandı. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/48567433720/artifacts/16417266951)
 
 ### P7-T16gi — Paylaşılan kurulumun 1.0 veri hacmini ölç
 
@@ -4494,6 +4495,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `apps/admin/test/e2e/company-{browser-matrix,editor,installation,delivery,form}.e2e.ts`, `.github/workflows/ci.yml`
 - Kabul kriterleri: Standart üye parola ve kuruluş onayıyla giriş yapar. Eklenti alanı eklenince kaydedilir ve sayfa yenilenince açılır. Türkçe form masaüstünde ve 390 piksel genişlikte tamamlanır. Playwright Firefox ve WebKit ile Chrome ve Edge sürümleri ve iki veri konumunun sonuçları kaydedilir.
 - Yerel kanıt: HTTPS üzerinden WebKit 27.2, Firefox 159.0 ve Chrome 158.0.8127.36 ortak ve atanmış veritabanlarında geçti. Altı tarayıcı ve veri konumu eşleşmesinde düzenleyici kaydı ile toplam 12 katılımcı yanıtı doğrulandı. Edge kanıtı GitHub koşusunda üretilir.
+
+### P7-T16gk — Paketlenmiş yönetim ve katılımcı erişilebilirliğini doğrula
+
+- [ ] Durum
+- Bağımlılık: P7-T16gf, P1-T22i, P2-T08ad
+- Referans: `00 §6`, ADR 1282 ve ADR 1283
+- Dosyalar: `apps/admin/test/e2e/{company-editor,packaged-accessibility}.e2e.ts`, `apps/admin/package.json`, `pnpm-lock.yaml`, `.github/workflows/ci.yml`
+- Kabul kriterleri: HTTPS üzerindeki altı ürün durumunda 1.440 ve 390 pikselde axe ihlali yoktur. Katılımcı doğrulama diyaloğu klavyeyle açılır ve Escape ile kapanınca odak açıcıya döner. Sonuç GitHub CI raporuna kaydedilir.
+- Yerel kanıt: Altı durum, iki genişlik ve iki veritabanı düzeniyle 24 Chromium kontrolü ihlalsiz geçti. 390 pikselde Tab ve Shift+Tab ileri ve geri dolaşırken odak e-posta diyaloğunda kaldı, Escape açıcıya döndürdü.
 
 ## 4. Çıkış kapısı
 

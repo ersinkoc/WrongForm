@@ -257,6 +257,16 @@ jobs:
         run: node apps/admin/test/e2e/company-delivery.e2e.ts 10
       - name: Verify the shared and assigned browser flows
         run: node apps/admin/test/e2e/company-delivery.e2e.ts 1 --placements
+      - name: Audit packaged organization and respondent accessibility
+        id: packaged-accessibility
+        timeout-minutes: 4
+        run: node apps/admin/test/e2e/packaged-accessibility.e2e.ts "$RUNNER_TEMP/wrongform-packaged-accessibility.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() && steps.packaged-accessibility.outcome != 'skipped' }}
+        with:
+          name: wrongform-packaged-accessibility
+          path: ${{ runner.temp }}/wrongform-packaged-accessibility.json
+          if-no-files-found: warn
       - name: Verify packaged forms across browsers
         id: company-browsers
         timeout-minutes: 7
