@@ -1,10 +1,12 @@
 import { statfs, writeFile } from 'node:fs/promises'
 import { v } from '@oxog/vld'
-import type { DatabasePool } from '@wrongform/kernel'
+import type { SqlExecutor } from '@wrongform/kernel'
 
 const GiB = 1024 ** 3
-const reserveBytes = 8 * GiB
+const minimumReserveGiB = 8
+const reserveGiBSchema = v.number().int().min(minimumReserveGiB).max(Math.floor(Number.MAX_SAFE_INTEGER / GiB))
 const forecastSamples = 500_000
+const progressInterval = 1_000_000
 const databaseInfo = v.object({ databaseBytes: v.number(), postgres: v.string() })
 export const capacitySizes = {
   smoke: { organizations: 4, versionsPerOrganization: 3, responses: 40_000, measuredFormResponses: 10_000 },
@@ -16,15 +18,17 @@ interface SeedScope {
   readonly formId: string
 }
 
-export async function seedInstallCapacity(pool: DatabasePool, { tenantId, formId }: SeedScope, mode: keyof typeof capacitySizes, report: string) {
+export async function seedInstallCapacity(pool: SqlExecutor, { tenantId, formId }: SeedScope, mode: keyof typeof capacitySizes, report: string) {
   const size = capacitySizes[mode]
   const storage = process.env.WRONGFORM_CAPACITY_STORAGE_PATH ?? process.cwd()
+  const reserveGiB = reserveGiBSchema.parse(Number(process.env.WRONGFORM_CAPACITY_RESERVE_GIB ?? minimumReserveGiB))
+  const reserveBytes = reserveGiB * GiB
   const available = async () => {
     const { bavail, bsize } = await statfs(storage)
     return bavail * bsize
   }
   async function checkSpace() {
-    if (await available() < reserveBytes) throw new Error('Capacity fixture storage has less than 8 GiB available')
+    if (await available() < reserveBytes) throw new Error(`Capacity fixture storage has less than ${reserveGiB} GiB available`)
   }
   async function readDatabaseInfo() {
     const [row] = await pool.query(`SELECT pg_database_size(current_database())::double precision AS "databaseBytes",
@@ -74,7 +78,7 @@ export async function seedInstallCapacity(pool: DatabasePool, { tenantId, formId
   const extra = background % (size.organizations - 1)
   const baseline = await readDatabaseInfo()
   let seeded = 0
-  let nextProgress = 1_000_000
+  let nextProgress = progressInterval
   const startedAt = performance.now()
   for (let organization = 1; organization <= size.organizations; organization++) {
     const measured = organization === 1
@@ -93,7 +97,8 @@ export async function seedInstallCapacity(pool: DatabasePool, { tenantId, formId
           AND publication.version = ((number - 1) % $6::integer) + 1
       `, [measured ? tenantId : 'tnt_' + id, measured ? formId : 'frm_' + id, seeded - first + 1, first, last, size.versionsPerOrganization])
       seeded += last - first + 1
-      if (mode === 'full' && seeded === forecastSamples) {
+      const reachedProgress = seeded >= nextProgress
+      if (mode === 'full' && (seeded === forecastSamples || (reachedProgress && !measured))) {
         const info = await readDatabaseInfo()
         const availableBytes = await available()
         const remainingBytes = Math.ceil((info.databaseBytes - baseline.databaseBytes) / seeded * (size.responses - seeded))
@@ -105,9 +110,9 @@ export async function seedInstallCapacity(pool: DatabasePool, { tenantId, formId
           throw new Error('Capacity fixture disk forecast exceeds available space. See the capacity report.')
         }
       }
-      if (seeded >= nextProgress) {
+      if (reachedProgress) {
         process.stdout.write(`Seeded ${seeded} of ${size.responses} capacity responses in ${Math.round((performance.now() - startedAt) / 1000)} s\n`)
-        nextProgress += 1_000_000
+        nextProgress += progressInterval
       }
     }
   }

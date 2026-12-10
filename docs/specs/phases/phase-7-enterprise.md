@@ -4491,6 +4491,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Tam prova yerel test PostgreSQL'ini ayrı porttan seçebilir ve dört saatlik test sınırı kullanır. [ADR 1295](../../adr/1295-run-capacity-rehearsal-on-an-isolated-postgres.md)
 - Ayrı porttaki PostgreSQL 19 provası 4 kuruluş, 12 sürüm ve 40.000 yanıtı doğruladı. İlk ve devam sayfalarında yirmişer örneğin P95 değerleri 25,31 ms ve 24,98 ms oldu. Prova sonrası geçici veritabanı kalmadı. Varsayılan portta gelen kutusu iş akışı testi de geçti.
 
+### P7-T16gia — Kapasite provasının disk tahminini yükleme boyunca yenile
+
+- [x] Durum
+- Bağımlılık: P7-T11hg, P3-T08
+- Referans: `00 §6`, §2.7, ADR 1281, ADR 1295 ve ADR 1301
+- Dosyalar: `packages/postgres/src/install-capacity-fixture{,.test}.ts`, `docs/operations/self-hosting.md`
+- Kabul kriterleri: 500.000 yanıttaki ilk tahmin korunur. İkinci milyondan itibaren her milyon eşiğinde tahmin güncellenir. Tahmin ve batch öncesi denetim aynı, varsayılan 8 GiB olan rezervi kullanır. İlk tahmin sığsa bile çok kuruluşlu örnekte yetersiz alan saptanırsa bir sonraki batch yüklenmeden prova durur.
+- Doğrulama: Dört regresyon testi, paketin TypeScript ve değişen dosyaların lint denetimi geçti. 12 GiB rezervli ayrı PostgreSQL 19 provası 40.000 yanıtı doğruladı. İlk ve devam sayfalarında P95 sırasıyla 28,82 ms ve 29,37 ms oldu.
+
 ### P7-T16gj — Paketlenmiş yönetim ve katılımcı akışını tarayıcılarda doğrula
 
 - [x] Durum
