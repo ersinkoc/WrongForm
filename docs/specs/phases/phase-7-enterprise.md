@@ -4049,6 +4049,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Her iki kuruluşta yalnız sahip kuruluş ayarlarını değiştirir, güvenlik politikalarını görüntüler ve düzenler. Sahip ve yönetici kuruluş ayarlarını ve kullanımını görüntüler. MFA rol seçenekleri seçili kuruluşa aittir. Diğer kuruluşun revizyonu yazımda geçersizdir. Ağ, parola, anahtar yaşı ve oturum sınırları kayıttan sonra doğru kuruluşta okunur.
 - Doğrulama: 18 işlemi kapsayan PostgreSQL senaryosu, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin 128'i iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.013 test geçti.
 
+### P7-T16ej — Varsayılan rollerle iş hesabı ve dizin yönetimini doğrula
+- [x] Durum
+- Bağımlılık: P7-T01, P7-T02, P7-T03, P7-T16ei
+- Referans: §2.1, §2.9, `07 §4.1`, ADR 0818, ADR 0845, ADR 0847, ADR 0853, ADR 0871, ADR 0878 ve ADR 1230
+- Dosyalar: PostgreSQL federasyon izin testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Her iki kuruluşta yalnız sahip OIDC ve SAML sağlayıcılarını, SAML metadata içe aktarımını, SCIM anahtarlarını ve dizin eşlemelerini yönetir. Diğer kuruluşun sağlayıcısı, grubu ve eşleme revizyonu kullanılamaz. Kuruluş dışındaki anahtara iptal isteği anahtarı değiştirmez. Okuma yanıtları istemci sırrını ve tam SCIM anahtarını içermez.
+- Doğrulama: Altı PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin 146'sı iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.013 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

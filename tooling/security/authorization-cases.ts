@@ -103,6 +103,16 @@ export const authorizationCases = [
     operations: ['listTenantDomains', 'registerTenantDomain', 'getTenantDomain', 'restoreTenantDomain', 'archiveTenantDomain', 'verifyTenantDomain'],
   },
   {
+    id: 'default-role-federation-contract',
+    file: 'packages/postgres/src/federation-permissions.integration.test.ts',
+    title: 'restricts provider and directory settings to the owner of the selected organization',
+    scenario: 'Two organizations and all default roles check OIDC and SAML settings, SAML metadata, and SCIM credentials and mappings.',
+    operations: ['getOidcProviderOptions', 'listOidcProviders', 'createOidcProvider', 'getOidcProvider', 'updateOidcProvider',
+      'listSamlProviders', 'createSamlProvider', 'getSamlProvider', 'updateSamlProvider', 'readSamlProviderMetadata',
+      'listScimCredentials', 'issueScimCredential', 'revokeScimCredential', 'listScimGroupOptions', 'readScimGroupOption',
+      'listScimRoleOptions', 'readScimRoleMapping', 'updateScimRoleMapping'],
+  },
+  {
     id: 'default-role-organization-policy-contract',
     file: 'packages/postgres/src/organization-policy-permissions.integration.test.ts',
     title: 'keeps security policies owner-only and general reads scoped to organization administrators',
