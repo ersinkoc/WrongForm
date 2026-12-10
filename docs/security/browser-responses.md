@@ -8,6 +8,8 @@ The browser clients use same-origin API requests. The shared response policy rem
 
 JSON API responses use a JSON media type and `nosniff`. HTML documents use a nonce-based Content Security Policy. The application serves private files with a sandbox policy and refuses framing. Files outside the allowed preview types use attachment disposition. General uploads with an unrecognized format are served as opaque downloads. An operator-provided storage driver that returns its own signed browser URLs is responsible for equivalent response controls. [HTTP policy tests](../../apps/server/src/http/security.test.ts) · [File response implementation](../../apps/server/src/services/files/private-file-response.ts) · [File upload policy](file-uploads.md)
 
+The HTTP adapter sets `no-store` on APIs, private file routes, authenticated handlers and cookie-setting responses. It removes alternate cache directives on protected responses. Public assets keep their own cache and ETag policy. [Cache policy](../adr/1182-own-api-response-cache-policy.md) · [Packaged response tests](../../apps/admin/test/e2e/http-policy.e2e.ts)
+
 ## Public form embeds
 
 The loader binds messages to the current iframe window and the configured form origin. It parses strict resize, page, close and submission messages before applying their effects. Rebuilding the embed removes the previous frame’s listener. The sender targets the validated parent origin. The loader inserts its labels and titles as text. [Embed design](../adr/0407-public-form-embed.md) · [Browser message tests](../../packages/embed/src/browser.browser.test.ts) · [Runtime sender](../../apps/runtime/src/embed-events.ts)

@@ -11,11 +11,20 @@ async function verifyPackagedAssets(origin: URL, document: string, directory: st
     const path = Array.from(document.matchAll(attribute), match => match[1]).find(src => src?.startsWith(`${directory}/`))
     if (!path) throw new Error(`Missing ${mediaType} entry under ${directory}`)
 
-    const asset = await fetch(new URL(path, origin), { redirect: 'manual' })
+    const url = new URL(path, origin)
+    const asset = await fetch(url, { redirect: 'manual' })
     expect(asset.status, path).toBe(200)
     expect(asset.headers.get('content-type'), path).toBe(`${mediaType}; charset=utf-8`)
     expect(asset.headers.get('x-content-type-options'), path).toBe('nosniff')
+    const cacheControl = directory === '/admin/assets' ? 'public, no-cache' : 'public, max-age=31536000, immutable'
+    expect(asset.headers.get('cache-control'), path).toBe(cacheControl)
     expect(utf8.decode(await asset.arrayBuffer()).length, path).toBeGreaterThan(0)
+    const etag = asset.headers.get('etag')
+    if (!etag) throw new Error('Missing asset ETag for ' + path)
+    const unchanged = await fetch(url, { headers: { 'If-None-Match': etag }, redirect: 'manual' })
+    expect(unchanged.status, path).toBe(304)
+    expect(unchanged.headers.get('etag'), path).toBe(etag)
+    expect(unchanged.headers.get('cache-control'), path).toBe(cacheControl)
   }
 }
 
@@ -34,6 +43,7 @@ export async function verifyPackagedHttpPolicy(origin: URL, publicForm: URL, ses
     expect(response.status, url.pathname).toBe(status)
     expect(response.headers.get('x-content-type-options')).toBe('nosniff')
     expect(response.headers.get('referrer-policy')).toBe('no-referrer')
+    expect(response.headers.get('cache-control')).toBe('no-store')
     const policy = response.headers.get('content-security-policy') ?? ''
     expect(policy).toContain("frame-ancestors 'none'")
     expect(policy).toContain("object-src 'none'")
@@ -45,7 +55,6 @@ export async function verifyPackagedHttpPolicy(origin: URL, publicForm: URL, ses
     nonces.add(nonce)
     if (assetDirectory) {
       expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8')
-      expect(response.headers.get('cache-control')).toBe('no-store')
       const document = utf8.decode(await response.arrayBuffer())
       expect(document).toContain(`nonce="${nonce}"`)
       await verifyPackagedAssets(origin, document, assetDirectory)
@@ -78,6 +87,7 @@ export async function verifyPackagedHttpPolicy(origin: URL, publicForm: URL, ses
     const response = await fetch(url, { ...options, redirect: 'manual' })
     expect(response.status, url.pathname).toBe(status)
     expect([...response.headers.keys()].filter(name => name.startsWith('access-control-')), url.pathname).toEqual([])
+    if (url.pathname.startsWith('/api/')) expect(response.headers.get('cache-control'), url.pathname).toBe('no-store')
     if (options.method === 'OPTIONS') expect(response.headers.get('tus-version')).toBe('1.0.0')
     await response.body?.cancel()
   }

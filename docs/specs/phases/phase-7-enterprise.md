@@ -3662,6 +3662,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Hassas, hesaplanan ve dosya referansı taşıyan değerler yeni kayda yazılmaz. Eski kayıttan yalnız güncel şemanın izin verdiği alanlar yüklenir. İç içe tekrarların güvenli alanları ve sıra bilgisi korunur. Var olan kayıt yükleme sırasında yeniden yazılmaz.
 - Doğrulama: Beş odaklı Node ve Chromium testi, PostgreSQL kullanan iki üretim ve Vite editör senaryosu ve genel doğrulamada 2.995 test geçti.
 
+### P7-T16cn — Özel API yanıtlarının önbelleğini HTTP sınırında kapat
+- [x] Durum
+- Bağımlılık: P7-T16b, P7-T16cm
+- Referans: §2.9, `07 §2`, ADR 1182
+- Dosyalar: HTTP bağdaştırıcısı, yanıt politikası, eklenti ve paket tarayıcı sınamaları
+- Kabul kriterleri: API ve kimlik doğrulamalı yanıtlar, özel dosyalar, cookie yanıtları, HEAD ve hatalar korunan kapsamda `no-store` taşır. Handler daha gevşek önbellek başlığı verirse bağdaştırıcı kapatır. Dosya aralığı ve ETag ile statik dosya yeniden doğrulaması çalışır.
+- Doğrulama: 31 odaklı HTTP testi, 23 PostgreSQL testi, iki paketli veritabanı düzeni ve genel doğrulamada 2.996 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

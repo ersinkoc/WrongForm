@@ -52,6 +52,59 @@ function echoAddress(requests: RequestContextStore): HttpRoute {
   }
 }
 
+test('prevents storage of API, private file and cookie responses while retaining asset caching', async () => {
+  const cacheable = {
+    'Cache-Control': 'public, max-age=600', 'CDN-Cache-Control': 'public, max-age=600',
+    'Surrogate-Control': 'max-age=600', Expires: 'Wed, 01 Jan 2031 00:00:00 GMT', ETag: '"fixture"',
+  }
+  const route = (path: HttpRoute['path'], operationId: string, handler: HttpRoute['handler'], authentication?: 'required'): HttpRoute => ({
+    method: 'get', path, operationId, summary: 'Cache fixture', responses: { 200: { description: 'Fixture response' } },
+    handler, ...(authentication && { authentication }),
+  })
+  const app = appWith([
+    route('/api/v1/unmarked', 'readUnmarkedFixture', () => Response.json({ sample: 'Fixture' })),
+    route('/api/public/v1/receipt', 'readReceiptFixture', () => Response.json({ number: 7 }, { headers: cacheable })),
+    route('/member-profile', 'readMemberFixture', () => Response.json({ name: 'Fixture' }, { headers: cacheable }), 'required'),
+    route('/files/fixture', 'readFileFixture', () => new Response('body', { status: 206, headers: {
+      ...cacheable, 'Cache-Control': 'private, max-age=600', 'Content-Range': 'bytes 0-3/7',
+    } })),
+    route('/sign-in-complete', 'setSessionFixture', () => new Response(null, { status: 303, headers: {
+      ...cacheable, 'Set-Cookie': 'fixture=one; Secure; HttpOnly', Location: '/admin/',
+    } })),
+    route('/assets/fixture.js', 'serveAssetFixture', ({ request: input }) => {
+      const unchanged = input.headers.has('if-none-match')
+      return new Response(unchanged ? null : 'export {}', {
+        status: unchanged ? 304 : 200, headers: { ...cacheable, 'Content-Type': 'text/javascript' },
+      })
+    }),
+  ], { authenticate: () => ({ kind: 'session', id: 'editor', tenantId: 'tenant', csrfToken: 'fixture', permissions }) })
+
+  const cases = [
+    { path: '/api/v1/unmarked', status: 200 }, { path: '/api/public/v1/receipt', status: 200 },
+    { path: '/api/public/v1/receipt', status: 200, method: 'HEAD' }, { path: '/api/missing', status: 404 },
+    { path: '/member-profile', status: 200 }, { path: '/sign-in-complete', status: 303 },
+    { path: '/files/fixture', status: 206, cache: 'private, no-store' },
+  ]
+  for (const { path, status, method = 'GET', cache = 'no-store' } of cases) {
+    const response = await app.fetch(request(path, { method }))
+    expect(response.status, path).toBe(status)
+    expect(response.headers.get('cache-control'), path).toBe(cache)
+    for (const header of ['cdn-cache-control', 'surrogate-control', 'expires']) expect(response.headers.has(header), path).toBe(false)
+    if (method === 'HEAD') expect(await response.text()).toBe('')
+    if (status === 206) expect(response.headers.get('content-range')).toBe('bytes 0-3/7')
+    if (status === 303) expect(response.headers.getSetCookie()).toEqual(['fixture=one; Secure; HttpOnly'])
+  }
+  const asset = '/assets/fixture.js'
+  const loaded = await app.fetch(request(asset, { headers: { Cookie: 'fixture=one' } }))
+  const unchanged = await app.fetch(request(asset, { headers: { 'If-None-Match': '"fixture"' } }))
+  expect(loaded.status).toBe(200)
+  expect(unchanged.status).toBe(304)
+  for (const response of [loaded, unchanged]) {
+    expect(response.headers.get('cache-control')).toBe(cacheable['Cache-Control'])
+    expect(response.headers.get('etag')).toBe(cacheable.ETag)
+  }
+})
+
 test('uses only the TCP peer and the trusted suffix of the forwarding chain', async () => {
   const requests = new RequestContextStore()
   const app = appWith([echoAddress(requests)], { requests, trustedProxies: ['10.0.0.0/8', '2001:db8:100::/48'] })

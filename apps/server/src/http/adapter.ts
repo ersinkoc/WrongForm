@@ -22,6 +22,7 @@ type RequestBindings = {
   customDomain?: CustomDomainScope
   telemetryRoute?: TelemetryRoute
   handledException?: true
+  authenticated?: true
 }
 type ServerEnvironment = { Bindings: RequestBindings }
 type RouteBehavior = Pick<HttpRoute, 'authentication' | 'parameters' | 'rateLimit' | 'handler' | 'framePolicy' | 'scriptPolicy'> & {
@@ -66,6 +67,10 @@ function validateParameters(request: Request, params: Record<string, string>, pa
       throw new WfError('validation.failed', 'A request parameter failed validation', { issues })
     }
   }
+}
+
+function privateResponsePath(path: string): boolean {
+  return /^\/(?:api|files)(?:\/|$)/u.test(path)
 }
 
 export interface HttpApp {
@@ -136,6 +141,7 @@ export function createHttpAdapter(
         }
         return dispatch()
       }
+      context.env.authenticated = true
       checkSessionCsrf(request, identity)
       const expectedTenant = request.headers.get('x-wf-tenant')
       if (route.authentication === 'required' && expectedTenant !== null && expectedTenant !== identity.tenantId) {
@@ -222,16 +228,20 @@ export function createHttpAdapter(
         permissions: { tenant: new Set(), workspaces: new Map() },
       }
       const bindings: RequestBindings = { scope, cspNonce }
+      const requestPath = new URL(request.url).pathname
+      const finalize = (response: Response) => applyResponsePolicy(response, requestId, cspNonce, {
+        noStore: bindings.authenticated === true || privateResponsePath(requestPath) || privateResponsePath(bindings.telemetryRoute?.path ?? ''),
+        rateLimit: bindings.rateLimit, framePolicy: bindings.publishedFramePolicy, publishedWasm: bindings.documentWasm,
+      })
       const response = await requests.run(scope, async () => {
         try {
           const routed = await security.customDomains?.(request, peerAddress)
-          if (routed instanceof Response) return applyResponsePolicy(routed, requestId, cspNonce)
+          if (routed instanceof Response) return finalize(routed)
           if (routed?.customDomain) bindings.customDomain = routed.customDomain
-          const response = await router.fetch(routed?.request ?? request, bindings)
-          return applyResponsePolicy(response, requestId, cspNonce, bindings.rateLimit, bindings.publishedFramePolicy, bindings.documentWasm)
+          return finalize(await router.fetch(routed?.request ?? request, bindings))
         } catch (error) {
           bindings.handledException = true
-          return applyResponsePolicy(problemResponse(error, requestId), requestId, cspNonce, bindings.rateLimit)
+          return finalize(problemResponse(error, requestId))
         }
       })
       if (failureLogger) {

@@ -77,7 +77,12 @@ export function checkSessionCsrf(request: Request, identity: HttpIdentity): void
 
 export function createResponsePolicy(publicUrl: string | undefined) {
   const hsts = publicUrl !== undefined && new URL(publicUrl).protocol === 'https:'
-  return (response: Response, requestId: string, nonce: string, rateLimit?: RateLimitDecision, framePolicy?: PublishedFramePolicy, publishedWasm?: true) => {
+  return (response: Response, requestId: string, nonce: string, { noStore, rateLimit, framePolicy, publishedWasm }: {
+    readonly noStore: boolean
+    readonly rateLimit: RateLimitDecision | undefined
+    readonly framePolicy: PublishedFramePolicy | undefined
+    readonly publishedWasm: true | undefined
+  }) => {
     const headers = new Headers(response.headers)
     // Browser origins are an application policy, including for plugin responses.
     for (const name of [...headers.keys()]) {
@@ -102,15 +107,19 @@ export function createResponsePolicy(publicUrl: string | undefined) {
     ].join('; '))
     if (hsts) headers.set('Strict-Transport-Security', 'max-age=31536000')
     else headers.delete('Strict-Transport-Security')
-    if (html) {
-      headers.set('Cache-Control', 'no-store')
+    if (html || rateLimit || noStore || headers.has('Set-Cookie')) {
+      const keepPrivate = !html && !rateLimit && headers.get('Cache-Control')?.split(',')
+        .some(directive => directive.trim().toLowerCase() === 'private')
+      headers.set('Cache-Control', keepPrivate ? 'private, no-store' : 'no-store')
+      headers.delete('CDN-Cache-Control')
+      headers.delete('Surrogate-Control')
+      headers.delete('Expires')
     }
     if (rateLimit) {
       const reset = String(Math.ceil(rateLimit.resetAfterMs / 1000))
       headers.set('RateLimit-Limit', String(rateLimit.limit))
       headers.set('RateLimit-Remaining', String(rateLimit.remaining))
       headers.set('RateLimit-Reset', reset)
-      headers.set('Cache-Control', 'no-store')
       if (!rateLimit.allowed) headers.set('Retry-After', reset)
     }
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers })

@@ -68,8 +68,5 @@ export async function invokePluginRoute(host: PluginRouteHost, route: Route, { r
     throw new WfError('auth.forbidden', 'The plugin route requires a tenant permission')
   }
   if (host.plugins.status(route.pluginId)?.state !== 'ready' || routes.get(route.fullName) !== route) throw pluginRouteNotFound()
-  const response = await route.invoke(request, tenantId, params, () => readJsonPayload(request))
-  const headers = new Headers(response.headers)
-  headers.set('Cache-Control', 'no-store')
-  return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+  return route.invoke(request, tenantId, params, () => readJsonPayload(request))
 }
