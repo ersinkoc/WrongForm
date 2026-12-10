@@ -8,7 +8,8 @@ import { can, createIdentitySessions, createRateLimiter, createWrongformKernel, 
 import { createDocumentReadRoutes, createDraftRoutes, createFormCommentRoutes, createFormLinkRoutes, createFormPublicationRoutes, createFormRoutes,
   createHttpApp, createLocalStorage, createProtectedResponseValues, createResponseExportRoutes, createSessionAuthenticator,
   createSessionManagementRoutes, createSubmissionDetailRoute, createSubmissionListRoute, createSubmissionMetadataRoute,
-  createSubmissionNoteRoute, createTenantMemberRoutes, createTenantRoleRoutes, createTenantSettingsRoutes, sessionCookies } from '@wrongform/server'
+  createSubmissionNoteRoute, createTenantMemberRoutes, createTenantRoleRoutes, createTenantSettingsRoutes, createTenantWorkspaceRoutes,
+  sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -148,6 +149,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
       await pool.query('INSERT INTO core.users (id, name, email) VALUES ($1, $2, $3)', [userId, key, key + '@example.test'])
     }
     const owner = accounts[0]?.userId ?? expect.unreachable('Expected the organization owner')
+    const viewer = accounts.find(account => account.key === 'viewer')?.userId ?? expect.unreachable('Expected the organization viewer')
     const database = identityDatabase(pool, ['outbox'])
     const masterKey = Buffer.alloc(32, 93)
     const protection = createProtectedResponseValues(new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }])))
@@ -163,6 +165,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
     async function seedOrganization(slug: string) {
       const tenantId = newId('tnt')
       const workspaceId = newId('ws')
+      const grantId = newId('grt')
       const formId = newId('frm')
       const versionId = newId('fv')
       const submissionId = newId('sub')
@@ -207,7 +210,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
           VALUES ($1,$2,$3,$4,'csv','en','{}',1,$5,'user')`, [exportId, tenantId, formId, versionId, userId])
         exportIds.set(key, exportId)
       }
-      return { tenantId, formId, versionId, submissionId, documentId, storageKey, pdf, values, exportIds }
+      await pool.query(`INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
+        VALUES ($1,$2,$3,'user',$4,ARRAY['forms:read'])`, [grantId, tenantId, workspaceId, viewer])
+      return { tenantId, workspaceId, grantId, formId, versionId, submissionId, documentId, storageKey, pdf, values, exportIds }
     }
     const north = await seedOrganization('north-contract')
     const south = await seedOrganization('south-contract')
@@ -232,6 +237,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
           ...createDraftRoutes(kernel), ...createFormPublicationRoutes(kernel),
           ...createFormCommentRoutes(kernel), ...createFormLinkRoutes(kernel, publicUrl),
           ...createTenantMemberRoutes({ kernel }), ...createTenantRoleRoutes({ kernel }),
+          ...createTenantWorkspaceRoutes({ kernel }),
           createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel, protection),
           createSubmissionMetadataRoute(kernel), createSubmissionNoteRoute(kernel),
           ...createResponseExportRoutes({ kernel, storage: undefined, masterKey, publicUrl }),
@@ -248,6 +254,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
           }))
       }
       const ownerRequests = new Map<string, Awaited<ReturnType<typeof openSession>>>()
+      const viewerRequests = new Map<string, Awaited<ReturnType<typeof openSession>>>()
       const downloadPaths = new Map<string, string>()
       for (const organization of [north, south]) {
         const request = await openSession(owner, organization.tenantId)
@@ -262,6 +269,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
         for (const [current, other] of [[north, south], [south, north]] as const) {
           const request = (account.key === 'owner' ? ownerRequests.get(current.tenantId) : undefined)
             ?? await openSession(account.userId, current.tenantId)
+          if (account.key === 'viewer') viewerRequests.set(current.tenantId, request)
           const visibleForm = await request('/forms/' + current.formId)
           expect(visibleForm.status, account.key).toBe(200)
           expect(await visibleForm.json()).toMatchObject({ id: current.formId })
@@ -276,6 +284,26 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
 
           const form = '/forms/' + current.formId
           const foreignForm = '/forms/' + other.formId
+          const workspace = '/workspaces/' + current.workspaceId
+          const foreignWorkspace = '/workspaces/' + other.workspaceId
+          const grant = workspace + '/grants/' + current.grantId
+          for (const [path, body] of [
+            ['/workspaces', { items: [{ id: current.workspaceId }] }],
+            [workspace, { id: current.workspaceId }],
+            [workspace + '/grants', { items: [{ id: current.grantId, principalId: viewer }] }],
+            [grant, { id: current.grantId, principalId: viewer, permissions: ['forms:read'] }],
+          ] as const) {
+            const response = await request(path)
+            expect(response.status, account.key + ' ' + path).toBe(account.manage)
+            if (account.manage === 200) expect(await response.json()).toMatchObject(body)
+            else await response.body?.cancel()
+          }
+          for (const path of [foreignWorkspace, foreignWorkspace + '/grants', workspace + '/grants/' + other.grantId]) {
+            const response = await request(path)
+            expect(response.status, account.key + ' ' + path).toBe(account.manage === 200 ? 404 : 403)
+            await response.body?.cancel()
+          }
+
           const draft = await request(form + '/draft')
           expect(draft.status, account.key).toBe(200)
           const { rev } = v.object({ rev: v.number() }).parse(await draft.json())
@@ -445,6 +473,37 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
         permissions: { tenant: [...systemRolePermissions.viewer].sort() } })
       expect(await pool.query('SELECT slug, name FROM core.tenants WHERE id IN ($1, $2) ORDER BY slug', [north.tenantId, south.tenantId]))
         .toEqual([{ slug: 'north-contract', ...change }, { slug: 'south-contract', name: 'south-contract' }])
+
+      const northViewer = viewerRequests.get(north.tenantId) ?? expect.unreachable()
+      const southViewer = viewerRequests.get(south.tenantId) ?? expect.unreachable()
+      const grant = `/workspaces/${north.workspaceId}/grants/${north.grantId}`
+      const grantRevision = (await request(grant)).headers.get('etag') ?? expect.unreachable('Expected the grant revision')
+      const readFormRevision = async (viewerRequest: typeof request, formId: string) => {
+        const response = await viewerRequest('/forms/' + formId)
+        expect(response.status).toBe(200)
+        return response.headers.get('etag') ?? expect.unreachable('Expected the form revision')
+      }
+      const patchForm = (viewerRequest: typeof request, formId: string, etag: string, title: string) =>
+        viewerRequest('/forms/' + formId, 'PATCH', { title }, { 'If-Match': etag })
+      const originalForm = await readFormRevision(northViewer, north.formId)
+      const title = 'Updated through the workspace grant'
+      expect((await patchForm(northViewer, north.formId, originalForm, title)).status).toBe(403)
+      const permissions = ['forms:read', 'forms:edit']
+      const changedGrant = await request(grant, 'PATCH', { permissions }, { 'If-Match': grantRevision })
+      expect(changedGrant.status).toBe(200)
+      expect(await changedGrant.json()).toMatchObject({ id: north.grantId, principalId: viewer, permissions: [...permissions].sort() })
+      expect((await northViewer(grant)).status).toBe(403)
+      const renamed = await patchForm(northViewer, north.formId, originalForm, title)
+      expect(renamed.status).toBe(200)
+      expect(await renamed.json()).toMatchObject({ id: north.formId, title })
+      const southForm = await readFormRevision(southViewer, south.formId)
+      expect((await patchForm(southViewer, south.formId, southForm, 'Outside the granted workspace')).status).toBe(403)
+      const changedRevision = changedGrant.headers.get('etag') ?? expect.unreachable('Expected the changed grant revision')
+      expect((await request(grant, 'DELETE', undefined, { 'If-Match': changedRevision })).status).toBe(204)
+      const renamedRevision = renamed.headers.get('etag') ?? expect.unreachable('Expected the renamed form revision')
+      expect((await patchForm(northViewer, north.formId, renamedRevision, 'After grant revocation')).status).toBe(403)
+      expect(await pool.query('SELECT id, title FROM core.forms WHERE tenant_id = $1 AND id = $2', [north.tenantId, north.formId]))
+        .toEqual([{ id: north.formId, title }])
     } finally {
       try { await kernel.stop() } finally { await rm(directory, { force: true, recursive: true }) }
     }

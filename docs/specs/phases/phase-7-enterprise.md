@@ -3944,6 +3944,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Aynı oturum etkin kuruluşu değiştirir. Eski sekmeden gelen ve önceki kuruluşu bildiren güncelleme 409 alır. Kullanıcı yeni kuruluşta görüntüleyiciye çevrilirse yönetim işlemleri 403 alır. İlk kuruluşa dönünce sahip yetkileri kullanılabilir ve ikinci oturum kendi kuruluşunda kalır. Yalnız izinli yazım ayarları değiştirir.
 - Doğrulama: Rol sözleşmesi iki kuruluşta 426 sabit HTTP isteğiyle çalıştı. İki PostgreSQL testi, dört rapor testi, ASVS liste denetimi ve genel doğrulamada 3.010 test geçti.
 
+### P7-T16dw — Varsayılan rollerle çalışma alanı yönetimini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16dv
+- Referans: §2.9, `07 §4.2, §4.4 ve §6`, ADR 1216
+- Dosyalar: PostgreSQL varsayılan rol testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Yalnız sahip ve yönetici çalışma alanı ve grant kayıtlarını okur. Etkin kuruluşun dışındaki kayıtlar açılmaz. Sahip grant’i güncel ETag ile değiştirir. Görüntüleyici aynı oturumda ilgili formu düzenleyebilir, grant’i yönetemez ve diğer kuruluşta düzenleme izni kazanmaz. Grant iptal edildiğinde düzenleme reddedilir.
+- Doğrulama: İki kuruluşta 506 sabit HTTP isteği doğrulandı. İki PostgreSQL testi, dört rapor testi, ASVS liste denetimi ve genel doğrulamada 3.010 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
