@@ -16,6 +16,9 @@ const operation = v.object({
   'x-wrongform-authentication': v.enum(['none', 'optional', 'required', 'platform']),
 })
 const caseIds = v.array(v.string())
+const evidenceReport = v.object({ operations: v.array(v.object({
+  operationId: v.string().min(1), method: v.string().min(1), path: v.string().min(1), evidence: caseIds,
+})).min(1) })
 const resultSource = v.enum(['postgres', 'dedicated', 'keycloak'])
 const httpMethods = new Set(['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'])
 
@@ -80,6 +83,14 @@ export function buildAuthorizationEvidence(input: unknown, shards: readonly unkn
   }
 }
 
+export function requireOperationEvidence(input: unknown): void {
+  const { operations } = evidenceReport.parse(input)
+  const missing = operations.filter(entry => entry.evidence.length === 0)
+  if (missing.length === 0) return
+  const details = missing.map(entry => `${entry.method.toUpperCase()} ${entry.path} (${entry.operationId})`)
+  throw new Error(['Packaged operations without a passing authorization case', ...details].join('\n'))
+}
+
 if (import.meta.main) {
   const [, , mode, input, output, ...shards] = process.argv
   const readJson = async (path: string): Promise<unknown> => JSON.parse(await readFile(path, 'utf8'))
@@ -90,7 +101,9 @@ if (import.meta.main) {
     const report = buildAuthorizationEvidence(await readJson(input), await Promise.all(shards.map(readJson)))
     await writeFile(output, JSON.stringify(report, null, 2) + '\n')
     process.stdout.write(`Authorization evidence recorded for ${report.summary.withEvidence} of ${report.summary.operations} OpenAPI operations.\n`)
+  } else if (mode === 'check' && input && !output) {
+    requireOperationEvidence(await readJson(input))
   } else {
-    throw new Error('Usage: authorization-evidence.ts collect TEST_REPORT RESULTS [postgres|dedicated|keycloak] | report OPENAPI REPORT RESULTS...')
+    throw new Error('Usage: authorization-evidence.ts collect TEST_REPORT RESULTS [postgres|dedicated|keycloak] | report OPENAPI REPORT RESULTS... | check REPORT')
   }
 }

@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import { expect, test } from 'vitest'
 import { authorizationCases } from './authorization-cases.js'
-import { buildAuthorizationEvidence, collectAuthorizationCases } from './authorization-evidence.js'
+import { buildAuthorizationEvidence, collectAuthorizationCases, requireOperationEvidence } from './authorization-evidence.js'
 
 const root = resolve('fixture-workspace')
 const ids = authorizationCases.map(testCase => testCase.id)
@@ -69,6 +69,16 @@ test('joins both shards and shows operations without recorded evidence', () => {
     .toEqual(['packaged-passkey-contract'])
   expect(report.operations.find(entry => entry.operationId === 'unmappedOperation')?.evidence).toEqual([])
   expect(report.cases).toEqual(authorizationCases)
+})
+
+test('requires a passing case for every packaged operation', () => {
+  const complete = buildAuthorizationEvidence(spec(mapped), [ids])
+  expect(() => requireOperationEvidence(complete)).not.toThrow()
+  const incomplete = buildAuthorizationEvidence(spec([...mapped, 'unmappedOperation', 'anotherUnmappedOperation']), [ids])
+  expect(() => requireOperationEvidence(incomplete)).toThrow(
+    `Packaged operations without a passing authorization case\nGET /operations/${mapped.length + 1} (anotherUnmappedOperation)\nGET /operations/${mapped.length} (unmappedOperation)`,
+  )
+  expect(() => requireOperationEvidence({ operations: [] })).toThrow()
 })
 
 test('requires a passing result from the designated specialized test source', () => {

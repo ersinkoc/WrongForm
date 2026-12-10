@@ -351,6 +351,8 @@ jobs:
           name: wrongform-authorization-evidence
           path: ${{ runner.temp }}/wrongform-authorization-evidence.json
           if-no-files-found: error
+      - name: Require evidence for each packaged operation
+        run: node tooling/security/authorization-evidence.ts check "$RUNNER_TEMP/wrongform-authorization-evidence.json"
 
   verify:
     if: ${{ always() }}

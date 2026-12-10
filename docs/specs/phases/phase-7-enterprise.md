@@ -136,6 +136,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 
 - Tüm yüzeylerde nonce tabanlı sıkı CSP; `http.csp` hook'uyla genişletme.
 - Otomatik güvenlik paketi (`P7-T16`): OWASP ZAP baseline taraması (CI), **yetki matrisi fuzz'ı** (iki tenant, her rol, OpenAPI'deki her uç; başka tenant'ın id'leriyle istekler → hepsi 403/404), RLS testi, oturum sabitleme, CSRF, IDOR, dosya erişimi, SSRF senaryoları.
+- Paketlenen OpenAPI'deki her işlem en az bir başarılı yetki senaryosuna bağlı olmalıdır. CI, eksik işlemleri içeren raporu yükler ve zorunlu kontrolü başarısız sayar. Rol ve tenant matrisinin çıkış ölçütü ayrıca uygulanır. Bkz. [ADR 1225](../../adr/1225-require-packaged-operation-authorization-evidence.md).
 - SBOM (CycloneDX, dev aracı), bağımlılık denetimi, imaj imzalama (cosign), sürüm notlarında güvenlik bölümü. Uygulama SBOM çıktısı sabit pnpm sürümüyle üretim kilit grafiğinden çıkarılır. Bkz. [ADR 1105](../../adr/1105-build-a-runtime-dependency-sbom-in-ci.md).
 - Üretim bağımlılığı bildirimleri kod değişikliklerinde ve varsayılan dalda günlük takvimle denetlenir. Bakım politikası her önem düzeyi için inceleme ve düzeltme sürelerini belirler. Bkz. [ADR 1149](../../adr/1149-track-production-advisory-remediation.md).
 - OWASP ASVS L2 kontrol listesi `docs/security/asvs.md` olarak tutulur. Uygulanabilirlik kararları gerekçe ve yerel kanıt bağlantısıyla kaydedilir. Paketlenen protokol veya roller değiştiğinde karar yeniden incelenir. Bkz. [ADR 1171](../../adr/1171-record-asvs-applicability.md).
@@ -4007,6 +4008,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: PostgreSQL üyelik izin testi, işlem kanıtı eşlemesi ve ASVS listesi
 - Kabul kriterleri: Yalnız sahip ve yönetici üye davet eder, rol değiştirir, üyeyi kaldırır ve özel rolleri yönetir. Yönetici kendi yetkisi dışındaki kuruluş yönetim iznini devredemez. Başka kuruluşun üyeliği ve rolü açılmaz. Yalnız sahip başka üyenin tek oturumunu, tüm oturumlarını veya kuruluş oturumlarını kapatır. Eylemler aynı üyenin öbür kuruluştaki oturumunu kapatmaz.
 - Doğrulama: Beş varsayılan rol iki kuruluşta 14 üyelik, rol ve oturum işlemi için denendi. PostgreSQL senaryosu, dört kanıt raporu testi, ASVS liste denetimi ve genel doğrulamada 3.012 test geçti.
+
+### P7-T16ee — Paketlenen API işlemleri için CI'da yetki kanıtı iste
+- [x] Durum
+- Bağımlılık: P7-T16dd, P7-T16ed
+- Referans: §2.9, ADR 1202 ve ADR 1225
+- Dosyalar: CI iş akışı, kanıt raporu komutu ve testleri, kanıt raporu rehberi
+- Kabul kriterleri: Paketlenen bir işlem başarılı senaryoya bağlı değilse zorunlu CI kontrolü başarısız olur. İşlem kimliği, yöntem ve yol hata çıktısında görünür. İnceleme için JSON raporu doğrulamadan önce yüklenir. Tam kapsanan belge geçer.
+- Doğrulama: Paketlenen 441 işlemin raporu geçti. Kanıtsız örnek işlem eklenen rapor yöntem, yol ve kimlikle reddedildi. Beş rapor testi, actionlint ve genel doğrulamada 3.013 test geçti.
 
 ## 4. Çıkış kapısı
 
