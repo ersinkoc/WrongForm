@@ -6,10 +6,12 @@ project="wrongform-smoke-$(date +%s)-$$"
 export WRONGFORM_PORT=0 WRONGFORM_MAILPIT_PORT=0
 mode=${1:-}
 case "$mode" in
-  ''|--browser|--browser-smtp|--browser-smtp-pdf|--browser-passkey) ;;
-  *) printf 'Usage: %s [--browser|--browser-smtp|--browser-smtp-pdf|--browser-passkey]\n' "$0" >&2; exit 2 ;;
+  ''|--browser|--browser-smtp|--browser-smtp-pdf|--browser-passkey|--security-baseline) ;;
+  *) printf 'Usage: %s [--browser|--browser-smtp|--browser-smtp-pdf|--browser-passkey|--security-baseline]\n' "$0" >&2; exit 2 ;;
 esac
 state=$(mktemp -d)
+scanner=
+scan_network=
 
 if [ "$mode" = "--browser-passkey" ]; then
   # Keep the relying-party origin stable when the container restarts.
@@ -32,11 +34,32 @@ compose() {
 cleanup() {
   status=$?
   if [ "$status" -ne 0 ]; then compose logs --no-color >&2 || true; fi
+  if [ -n "$scanner" ]; then docker rm -f "$scanner" >/dev/null 2>&1 || true; fi
   compose down -v --remove-orphans >&2 || true
+  if [ -n "$scan_network" ]; then docker network rm "$scan_network" >/dev/null || true; fi
   rm -rf -- "$state"
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM
+
+if [ "$mode" = --security-baseline ]; then
+  report_dir=${WRONGFORM_ZAP_REPORT_DIR:?Set WRONGFORM_ZAP_REPORT_DIR to a report directory}
+  mkdir -p -- "$report_dir"
+  if [ -n "${WRONGFORM_IMAGE:-}" ]; then build=--no-build; else build=--build; fi
+  compose up -d "$build" --wait --wait-timeout 90 app
+  scanner="$project-zap"
+  scan_network="$project-passive"
+  docker network create --internal "$scan_network" >/dev/null
+  docker network connect --alias wrongform-fixture "$scan_network" "$(compose ps -q app)"
+  result=0
+  docker run --name "$scanner" --hostname zap --network "$scan_network" \
+    --cap-drop ALL --security-opt no-new-privileges --memory 1g \
+    --mount "type=bind,src=$directory/security/zap-passive.yaml,dst=/zap/wrongform-passive.yaml,readonly" \
+    ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
+    zap.sh -Xmx512m -cmd -autorun /zap/wrongform-passive.yaml || result=$?
+  docker cp "$scanner:/home/zap/wrongform-zap.json" "$report_dir/wrongform-zap.json"
+  exit "$result"
+fi
 
 started=$(date +%s)
 compose up -d --build --wait --wait-timeout 90

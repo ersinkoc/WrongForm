@@ -3798,6 +3798,22 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Belgelenen her işlem, rotada kullanılan ortak kimlik kapısını gösterir. Sabit testler belge ile adaptörün zorunlu, isteğe bağlı ve platform kimlik doğrulamasını karşılaştırır. Paketli provada tüm platform işlemleri platform kapısı, yönetim işlemleri varsayılan zorunlu kapı veya adıyla gözden geçirilmiş protokol olarak doğrulanır.
 - Doğrulama: 21 odaklı test ve iki veritabanı yerleşiminde Docker Compose provası geçti. 434 işlemde kapı bildirimi bulundu. 280 yönetim işlemi ortak kimlik doğrulamasını, 63 yönetim işlemi ayrı protokolü, 19 işlem platform kapısını bildirdi. Paket belgesinden üretilen TypeScript deklarasyonları derleyici kontrolünden geçti. Genel doğrulamanın yeniden koşusunda 3.006 test geçti.
 
+### P7-T16de — Tekrarlı paket provasında bağlantıdaki çıktı işini seç
+- [x] Durum
+- Bağımlılık: P7-T16dc
+- Referans: `07 §4.6`, ADR 1197
+- Dosyalar: Şirket başvurusu Docker Compose tarayıcı provası
+- Kabul kriterleri: Birden fazla XLSX işi varken bağlantının vurguladığı kayıttan indirme başlar. HEAD ve tarayıcı indirme adreslerinde aynı iş yer alır.
+- Doğrulama: Aynı kurulumda 10 ardışık koşu ve paylaşımlı ve atanmış veritabanı yerleşimleri geçti.
+
+### P7-T16df — Paketlenmiş HTTP yanıtlarını ZAP ile pasif denetle
+- [x] Durum
+- Bağımlılık: P7-T16b, P7-T16dd
+- Referans: §2.9, ADR 1199
+- Dosyalar: Docker Compose provası, ZAP planı, CI ve tarayıcı yanıtları kılavuzu
+- Kabul kriterleri: Yalıtılmış Compose kurulumunda belirlenmiş anonim GET istekleri beklenen durum kodlarını döndürür. Pasif analiz tamamlanır. Orta veya yüksek bulgu, plan uyarısı veya hata CI adımını başarısız kılar. JSON raporu CI'da saklanır.
+- Doğrulama: ZAP 2.17.1 sekiz yanıtta orta veya yüksek bulgu üretmedi. Tek bilgilendirme kaydı JSON raporuna yazıldı. Beklenen HTTP kodu değiştirilmiş prova hata koduyla tamamlandı ve raporu korudu. İş akışı actionlint ile doğrulandı. Genel doğrulamada 3.006 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

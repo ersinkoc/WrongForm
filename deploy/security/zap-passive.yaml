@@ -1,0 +1,45 @@
+env:
+  contexts:
+    - name: wrongform-compose
+      urls:
+        - http://wrongform-fixture:3000
+  parameters:
+    failOnError: true
+    failOnWarning: true
+
+jobs:
+  - type: passiveScan-config
+    parameters:
+      scanOnlyInScope: true
+  - type: requestor
+    requests:
+      - url: http://wrongform-fixture:3000/healthz
+        responseCode: 200
+      - url: http://wrongform-fixture:3000/readyz
+        responseCode: 200
+      - url: http://wrongform-fixture:3000/admin/login
+        headers: ["Accept: text/html"]
+        responseCode: 200
+      - url: http://wrongform-fixture:3000/embed.js
+        responseCode: 200
+      - url: http://wrongform-fixture:3000/api/v1/setup
+        responseCode: 200
+      - url: http://wrongform-fixture:3000/api/v1/openapi.json
+        responseCode: 200
+      - url: http://wrongform-fixture:3000/api/v1/me
+        responseCode: 401
+      - url: http://wrongform-fixture:3000/api/platform/v1/health
+        responseCode: 401
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 2
+  - type: report
+    alwaysRun: true
+    parameters:
+      template: traditional-json
+      reportDir: /home/zap
+      reportFile: wrongform-zap.json
+      reportTitle: WrongForm packaged HTTP passive baseline
+  - type: exitStatus
+    parameters:
+      errorLevel: Medium

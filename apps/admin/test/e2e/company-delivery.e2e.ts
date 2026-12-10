@@ -116,14 +116,17 @@ async function confirmWorkbook(fixture: Installation, formId: string, { desktop,
     const inbox = new URL(`/admin/forms/${formId}/submissions?export=${id}`, fixture.origin)
     expect((await page.goto(inbox.href))?.status()).toBe(200)
     const dialog = page.getByRole('dialog', { name: 'Yanıtları dışa aktar', exact: true })
-    const row = dialog.getByRole('listitem').filter({ hasText: 'XLSX' })
+    const row = dialog.locator('li[data-highlighted="true"]')
+    await expect(row).toContainText('XLSX')
     const [download, head] = await Promise.all([
       page.waitForEvent('download'),
       page.waitForResponse(reply => reply.request().method() === 'HEAD' && new URL(reply.url()).pathname === `/api/v1/exports/${id}/content`),
       row.getByRole('button', { name: 'İndir', exact: true }).click(),
     ])
     expect(head.status()).toBe(200)
-    expect([...new URL(download.url()).searchParams.keys()]).toEqual(['tenant'])
+    const address = new URL(download.url())
+    expect(address.pathname).toBe(`/api/v1/exports/${id}/content`)
+    expect([...address.searchParams.keys()]).toEqual(['tenant'])
     expect(download.suggestedFilename()).toMatch(/\.xlsx$/u)
     expect((await readFile(await download.path())).equals(expected)).toBe(true)
   } finally { await browser.close() }
