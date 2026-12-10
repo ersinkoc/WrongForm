@@ -1,0 +1,48 @@
+import { resolve } from 'node:path'
+import { expect, test } from 'vitest'
+import { authorizationCases, buildAuthorizationEvidence, collectAuthorizationCases } from './authorization-evidence.js'
+
+const root = resolve('fixture-workspace')
+const ids = authorizationCases.map(testCase => testCase.id)
+const mapped = [...new Set(authorizationCases.flatMap(testCase => testCase.operations))]
+const spec = (names: readonly string[]) => ({
+  openapi: '3.1.2',
+  paths: Object.fromEntries(names.map((operationId, index) => [`/operations/${index}`, {
+    parameters: [],
+    get: { operationId, 'x-wrongform-authentication': 'required' },
+  }])),
+})
+
+test('records only the exact passing file and title from the shard', () => {
+  const [entry] = authorizationCases
+  const name = resolve(root, entry.file)
+  const pass = { title: entry.title, status: 'passed', failureMessages: ['do not copy raw output'] }
+  const report = { testResults: [
+    { name, assertionResults: [pass, { title: 'different test', status: 'passed' }] },
+    { name: resolve(root, 'unrelated', entry.file), assertionResults: [pass] },
+  ] }
+  expect(collectAuthorizationCases(report, root)).toEqual([entry.id])
+  expect(() => collectAuthorizationCases({ testResults: [{ name, assertionResults: [pass, pass] }] }, root))
+    .toThrow('Repeated authorization result')
+  expect(() => collectAuthorizationCases({ testResults: [{ name, assertionResults: [{ ...pass, status: 'pending' }] }] }, root))
+    .toThrow('Authorization case did not pass')
+})
+
+test('joins both shards and shows operations without recorded evidence', () => {
+  const report = buildAuthorizationEvidence(spec([...mapped, 'unmappedOperation']), [ids.slice(0, 1), ids.slice(1)])
+  expect(report.summary).toEqual({ operations: mapped.length + 1, withEvidence: mapped.length, withoutEvidence: 1 })
+  expect(report.operations.find(entry => entry.operationId === 'getForm')).toMatchObject({
+    method: 'get', authentication: 'required', evidence: ['default-role-contract', 'workspace-grant-contract', 'form-library-contract'],
+  })
+  expect(report.operations.find(entry => entry.operationId === 'unmappedOperation')?.evidence).toEqual([])
+  expect(report.cases).toEqual(authorizationCases)
+})
+
+test('rejects missing and duplicate results and stale operation mappings', () => {
+  const complete = spec(mapped)
+  expect(() => buildAuthorizationEvidence(complete, [ids.slice(1)])).toThrow('Missing passing authorization case')
+  expect(() => buildAuthorizationEvidence(complete, [ids, ids])).toThrow('Repeated authorization result')
+  expect(() => buildAuthorizationEvidence(complete, [[...ids, 'unknown']])).toThrow('Unknown authorization case')
+  expect(() => buildAuthorizationEvidence(spec(mapped.slice(1)), [ids])).toThrow('missing OpenAPI operation')
+  expect(() => buildAuthorizationEvidence(spec(['getForm', 'getForm']), [ids])).toThrow('Repeated OpenAPI operation')
+})

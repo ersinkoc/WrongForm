@@ -3831,6 +3831,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Alt çalışma alanındaki form devralınan izinle düzenlenir. İzinli hedefe taşınabilir. Kardeş çalışma alanına ve başka kuruluşa taşıma reddedilir. Çalışma alanının dalı veya rol izni değiştiğinde aynı oturum güncel sonucu alır. İzin iptalinden sonraki denemeler kayıtlı başlığı ve çalışma alanını değiştirmez.
 - Doğrulama: Altı gerçek PostgreSQL testi ve ASVS liste denetimi geçti. Canlı HTTP provasında olay yazılamadığında izin iptali geri alındı. Başarılı iptalden sonra aynı oturum formu okuyabildi ve düzenleme reddedildi. Genel doğrulamada 3.006 test geçti.
 
+### P7-T16di — CI'da işlem düzeyinde yetki kanıtı yayımla
+- [x] Durum
+- Bağımlılık: P7-T16dd, P7-T16dg, P7-T16dh
+- Referans: §2.9, ADR 1202
+- Dosyalar: Yetki kanıtı aracı ve testleri, paket provası, CI iş akışı, kanıt kılavuzu
+- Kabul kriterleri: Paketli OpenAPI'deki her işlem raporda yer alır. Eşleştirilen testler ilgili CI koşusunda dosya ve ad bazında geçmiş olmalıdır. Eksik, atlanmış, çift kaydedilmiş test ve OpenAPI'den kaldırılmış işlem rapor adımını başarısız kılar. Kanıtsız işlemler boş kanıt listesiyle görünür.
+- Doğrulama: Paketli kurulum belgesi ve sekiz PostgreSQL testinin iki parçası yerelde birleştirildi. Raporda 434 işlem, 46 eşleştirme ve 388 boş kanıt listesi yer aldı. Bir test sonucu çıkarıldığında rapor komutu hata verdi. Üç araç testi, actionlint ve genel doğrulamada 3.009 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

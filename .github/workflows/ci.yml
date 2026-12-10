@@ -98,7 +98,18 @@ jobs:
       - if: matrix.shard
         env:
           WRONGFORM_DB_SKIP_EDITOR: '1'
-        run: pnpm test:db --maxWorkers=2 --testTimeout=20000 --tagsFilter '!(respondent-timing || form-library-timing)' --shard=${{ matrix.shard }}/2
+          AUTHORIZATION_SHARD: ${{ matrix.shard }}
+        run: |
+          pnpm test:db --maxWorkers=2 --testTimeout=20000 --tagsFilter '!(respondent-timing || form-library-timing)' \
+            --shard="$AUTHORIZATION_SHARD/2" --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/wrongform-postgres.json"
+          node tooling/security/authorization-evidence.ts collect "$RUNNER_TEMP/wrongform-postgres.json" \
+            "$RUNNER_TEMP/wrongform-authorization-shard-$AUTHORIZATION_SHARD.json"
+      - if: matrix.shard
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wrongform-authorization-input-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/wrongform-authorization-shard-${{ matrix.shard }}.json
+          if-no-files-found: error
       - if: matrix.shard == 2
         name: Measure respondent submission latency
         env:
@@ -182,6 +193,13 @@ jobs:
       - uses: ./.github/actions/setup-playwright
       - run: sh deploy/helm/check-egress.sh
       - run: deploy/smoke.sh --browser
+        env:
+          WRONGFORM_OPENAPI_REPORT: ${{ runner.temp }}/wrongform-openapi.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wrongform-authorization-input-openapi
+          path: ${{ runner.temp }}/wrongform-openapi.json
+          if-no-files-found: error
       - name: Check packaged HTTP responses with ZAP
         id: zap
         timeout-minutes: 5
@@ -268,9 +286,36 @@ jobs:
             ${{ runner.temp }}/wrongform-builder-ai.md
           if-no-files-found: error
 
+  authorization-evidence:
+    name: OpenAPI authorization evidence
+    needs: [postgres, deployment]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: wrongform-authorization-input-*
+          path: ${{ runner.temp }}/wrongform-authorization-input
+          merge-multiple: true
+      - name: Record passing tests and open coverage
+        run: |
+          input="$RUNNER_TEMP/wrongform-authorization-input"
+          node tooling/security/authorization-evidence.ts report "$input/wrongform-openapi.json" \
+            "$RUNNER_TEMP/wrongform-authorization-evidence.json" "$input/wrongform-authorization-shard-1.json" \
+            "$input/wrongform-authorization-shard-2.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wrongform-authorization-evidence
+          path: ${{ runner.temp }}/wrongform-authorization-evidence.json
+          if-no-files-found: error
+
   verify:
     if: ${{ always() }}
-    needs: [source, workbook-compatibility, isomorphic, postgres, deployment, dedicated-database, pdf-visual, builder-ai]
+    needs: [source, workbook-compatibility, isomorphic, postgres, deployment, dedicated-database, pdf-visual, builder-ai, authorization-evidence]
     permissions: {}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -285,6 +330,7 @@ jobs:
           DEDICATED_DATABASE_RESULT: ${{ needs.dedicated-database.result }}
           PDF_VISUAL_RESULT: ${{ needs.pdf-visual.result }}
           BUILDER_AI_RESULT: ${{ needs.builder-ai.result }}
+          AUTHORIZATION_EVIDENCE_RESULT: ${{ needs.authorization-evidence.result }}
         run: |
           printf 'Source %s\nWorkbook %s\nIsomorphic %s\nPostgreSQL %s\nDeployment %s\nDedicated database %s\nPDF visual %s\nBuilder AI %s\n' \
             "$SOURCE_RESULT" "$WORKBOOK_RESULT" "$ISOMORPHIC_RESULT" "$POSTGRES_RESULT" "$DEPLOYMENT_RESULT" "$DEDICATED_DATABASE_RESULT" "$PDF_VISUAL_RESULT" "$BUILDER_AI_RESULT"
@@ -296,3 +342,5 @@ jobs:
           test "$DEDICATED_DATABASE_RESULT" = success
           test "$PDF_VISUAL_RESULT" = success
           test "$BUILDER_AI_RESULT" = success
+          printf 'Authorization evidence %s\n' "$AUTHORIZATION_EVIDENCE_RESULT"
+          test "$AUTHORIZATION_EVIDENCE_RESULT" = success

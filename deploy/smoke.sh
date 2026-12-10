@@ -69,9 +69,11 @@ mail="http://$(compose port mailpit 8025)"
 curl --fail --silent --show-error "$app/readyz" | node -e '
   require("node:assert/strict").deepEqual(JSON.parse(require("node:fs").readFileSync(0)), { status: "ready" })
 '
-curl --fail --silent --show-error "$app/api/v1/openapi.json" | node -e '
+curl --fail --silent --show-error "$app/api/v1/openapi.json" >"$state/openapi.json"
+node -e '
   require("node:assert/strict").match(JSON.parse(require("node:fs").readFileSync(0)).openapi, /^3[.]1[.]/)
-'
+' <"$state/openapi.json"
+if [ -n "${WRONGFORM_OPENAPI_REPORT:-}" ]; then cp -- "$state/openapi.json" "$WRONGFORM_OPENAPI_REPORT"; fi
 test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$app/api/platform/v1/health")" = 401
 test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$app/metrics")" = 404
 trace_status=$(curl --silent --show-error --request TRACE --output "$state/trace" --write-out '%{http_code}' "$app/healthz")
