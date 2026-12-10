@@ -79,6 +79,6 @@ Konumlandırma: anket aracı değil, kurumsal e-form, belge ve süreç dijitalle
 | Submission | P95 kabul süresi < 300 ms (dosyasız, 100 alan) |
 | PDF | Otomatik A4 çıktı, 5 sayfa, P95 < 3 sn (sıcak Chromium havuzu). Paketlenmiş uygulamada bir ısınma sonrası 20 belge isteğinden özel indirmeye kadar ölçülür. [ADR 1280](../adr/1280-measure-packaged-automatic-pdf-latency.md) |
 | Erişilebilirlik | Runtime ve admin: WCAG 2.2 AA |
-| Tarayıcılar | Son 2 sürüm Chrome, Edge, Firefox, Safari; iOS Safari 16+ |
+| Tarayıcılar | Son 2 sürüm Chrome, Edge, Firefox, Safari; iOS Safari 16+. [Paketlenmiş tarayıcı provası](../adr/1282-check-packaged-browser-flows.md) |
 | Dil | Admin arayüzü başlangıçta `tr`, `en`; RTL (`ar`, `he`) runtime ve PDF'te Faz 3/4'ten itibaren |
 | Ölçek (tek kurulum) | 1.000 tenant, 100.000 form versiyonu, 50M submission; app ve worker yatay ölçeklenir. [Paylaşılan veritabanı provası](../adr/1281-rehearse-shared-installation-capacity.md) |

@@ -8,6 +8,7 @@ import { v } from '@oxog/vld'
 import { chromium, expect } from '@playwright/test'
 import { verifyWebhook } from '@wrongform/sdk'
 import type { WrongformClient } from '@wrongform/sdk'
+import { withCompanyEditor } from './company-editor.e2e.ts'
 import { fillCompanyApplication, receiveMessage } from './company-form.e2e.ts'
 import { companyApplication, companyApplicationTitle } from './company-form.fixture.ts'
 import { withCompanyInstallation } from './company-installation.e2e.ts'
@@ -144,38 +145,6 @@ async function confirmWorkbook(fixture: Installation, formId: string, { desktop,
   return id
 }
 
-async function confirmEditor(fixture: Installation) {
-  const credentials = fixture.editorSignIn
-  if (!credentials) throw new Error('Expected organization editor credentials')
-  const browser = await chromium.launch()
-  try {
-    const context = await browser.newContext({ locale: 'en-US' })
-    const page = await context.newPage()
-    page.setDefaultTimeout(20_000)
-    const login = new URL('/admin/login', fixture.origin)
-    login.search = new URLSearchParams({ tenant: fixture.tenant, returnTo: '/admin/forms' }).toString()
-    await page.goto(login.href)
-    await page.getByRole('textbox', { name: 'Email address', exact: true }).fill(credentials.email)
-    await page.getByLabel(/^Password\b/u).fill(credentials.password)
-    const signedIn = page.waitForResponse(response => {
-      const url = new URL(response.url())
-      return url.origin === login.origin && url.pathname === '/api/v1/auth/login' && response.request().method() === 'POST'
-    })
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-    expect((await signedIn).status()).toBe(200)
-    await page.getByRole('button', { name: 'Open this organization', exact: true }).click()
-    await expect(page.getByRole('heading', { name: 'Forms', exact: true })).toBeVisible()
-    await expect(page.locator('iframe')).toHaveCount(0)
-    const profile = await context.request.get(new URL('/api/v1/me', fixture.origin).href)
-    expect(profile.status()).toBe(200)
-    expect(await profile.json()).toMatchObject({ activeTenantId: fixture.tenantId })
-    await page.goto(new URL('/admin/forms/' + fixture.sampleFormId, fixture.origin).href)
-    await page.getByRole('link', { name: 'Open editor', exact: true }).click()
-    await expect(page.getByRole('tab', { name: 'Design', exact: true })).toBeVisible()
-    await expect(page.getByText('Editor unavailable', { exact: true })).toHaveCount(0)
-  } finally { await browser.close() }
-}
-
 async function confirmOrganizationScope(selected: OrganizationRecords, other: OrganizationRecords) {
   const { client, formId, responseId } = selected
   await Promise.all([
@@ -194,7 +163,10 @@ const bothPlacements = process.argv[3] === '--placements'
 if (!Number.isSafeInteger(runs) || runs < 1) throw new RangeError('Expected a positive number of company application runs')
 let sharedRecords: OrganizationRecords | undefined
 await withCompanyInstallation(async fixture => {
-  if (bothPlacements) await confirmEditor(fixture)
+  if (bothPlacements) {
+    const browser = await chromium.launch()
+    try { await withCompanyEditor(fixture, browser) } finally { await browser.close() }
+  }
   const form = await fixture.client.createImportedForm({ title: companyApplicationTitle, workspaceId: fixture.workspaceId, schema: companyApplication },
     randomUUID())
   const sessionCookie = fixture.browserCookies.map(({ name, value }) => `${name}=${value}`).join('; ')

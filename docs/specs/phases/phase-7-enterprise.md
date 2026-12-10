@@ -4486,6 +4486,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Tek veritabanında 1.000 kuruluş, 100.000 sürüm ve 50.000.000 yanıt sayılır. Bir milyon yanıtlı formda filtreli ilk ve devam sayfası 20 ölçümde ayrı ayrı P95 < 500 ms sağlar. Rapor gerçek satır sayımlarını, örnekleri, PostgreSQL sürümünü ve disk hacmini saklar.
 - Yerel kanıt: 40.000 yanıtta ilk sayfa P95 32,32 ms, devam sayfası P95 32,45 ms oldu. Altı mevcut PostgreSQL gelen kutusu testi ve 3.025 genel test geçti. Tam koşu 500.000 yanıttaki büyümeye göre yaklaşık 83,5 GiB ek alan öngördü ve 51,1 GiB boş alanla güvenli biçimde durdu. 50 milyon yanıt ölçümü açık.
 
+### P7-T16gj — Paketlenmiş yönetim ve katılımcı akışını tarayıcılarda doğrula
+
+- [ ] Durum
+- Bağımlılık: P7-T16gf, P2-T12a
+- Referans: `00 §6`, §2.1, ADR 1278 ve ADR 1282
+- Dosyalar: `apps/admin/test/e2e/company-{browser-matrix,editor,installation,delivery,form}.e2e.ts`, `.github/workflows/ci.yml`
+- Kabul kriterleri: Standart üye parola ve kuruluş onayıyla giriş yapar. Eklenti alanı eklenince kaydedilir ve sayfa yenilenince açılır. Türkçe form masaüstünde ve 390 piksel genişlikte tamamlanır. Playwright Firefox ve WebKit ile Chrome ve Edge sürümleri ve iki veri konumunun sonuçları kaydedilir.
+- Yerel kanıt: HTTPS üzerinden WebKit 27.2, Firefox 159.0 ve Chrome 158.0.8127.36 ortak ve atanmış veritabanlarında geçti. Altı tarayıcı ve veri konumu eşleşmesinde düzenleyici kaydı ile toplam 12 katılımcı yanıtı doğrulandı. Edge kanıtı GitHub koşusunda üretilir.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

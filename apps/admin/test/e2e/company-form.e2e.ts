@@ -102,8 +102,8 @@ async function fillAddressAndSubmit(page: Page, person: Applicant) {
   return { ...person, ...receipt.parse(await response.json()) }
 }
 
-async function fillOnDesktop(browser: Browser, form: URL, mailpit: URL) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'tr-TR' })
+async function fillOnDesktop(browser: Browser, form: URL, mailpit: URL, ignoreHTTPSErrors: boolean) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'tr-TR', ignoreHTTPSErrors })
   try {
     const page = await context.newPage()
     const person = applicant('Masaüstü Aday')
@@ -116,8 +116,9 @@ async function fillOnDesktop(browser: Browser, form: URL, mailpit: URL) {
   } finally { await context.close() }
 }
 
-async function fillOnMobile(browser: Browser, form: URL, mailpit: URL) {
-  const mobile: BrowserContextOptions = { viewport: { width: 390, height: 844 }, locale: 'tr-TR', isMobile: true, hasTouch: true }
+async function fillOnMobile(browser: Browser, form: URL, mailpit: URL, ignoreHTTPSErrors: boolean) {
+  const mobile: BrowserContextOptions = { viewport: { width: 390, height: 844 }, locale: 'tr-TR', ignoreHTTPSErrors,
+    ...(browser.browserType().name() !== 'firefox' && { isMobile: true, hasTouch: true }) }
   const context = await browser.newContext(mobile)
   const person = applicant('Mobil Aday')
   let resumeUrl: URL
@@ -152,14 +153,15 @@ async function fillOnMobile(browser: Browser, form: URL, mailpit: URL) {
   } finally { await resumed.close() }
 }
 
-export async function fillCompanyApplication(form: URL, mailpit: URL) {
-  const browser = await chromium.launch()
+export async function fillCompanyApplication(form: URL, mailpit: URL, browser?: Browser, fixtureCertificate = false) {
+  const ignoreHTTPSErrors = fixtureCertificate && form.protocol === 'https:' && form.hostname === '127.0.0.1'
+  const supplied = browser ?? await chromium.launch()
   try {
-    const desktop = await fillOnDesktop(browser, form, mailpit)
-    const mobile = await fillOnMobile(browser, form, mailpit)
+    const desktop = await fillOnDesktop(supplied, form, mailpit, ignoreHTTPSErrors)
+    const mobile = await fillOnMobile(supplied, form, mailpit, ignoreHTTPSErrors)
     expect(desktop.submissionId).not.toBe(mobile.submissionId)
     return { desktop, mobile }
-  } finally { await browser.close() }
+  } finally { if (!browser) await supplied.close() }
 }
 
 if (import.meta.main) {

@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { chmodSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { getCACertificates, setDefaultCACertificates } from 'node:tls'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { createWrongformClient, createWrongformRequest } from '@wrongform/sdk'
@@ -98,9 +99,11 @@ export async function withCompanyInstallation<Result>(run: (fixture: {
   readonly browserCookies: readonly { readonly name: string; readonly value: string; readonly url: string }[]
   readonly webhookLog: () => string
   readonly inspectPdf: (pdf: Buffer) => string
-}) => Promise<Result>, { bothPlacements = false, rendererImage }: { bothPlacements?: boolean; rendererImage?: string } = {}) {
+}) => Promise<Result>, { bothPlacements = false, rendererImage, https = false }: {
+  bothPlacements?: boolean; rendererImage?: string; https?: boolean
+} = {}) {
   const port = await freePort()
-  const origin = new URL(`http://127.0.0.1:${port}`)
+  const origin = new URL(`${https ? 'https' : 'http'}://127.0.0.1:${port}`)
   const directory = mkdtempSync(join(tmpdir(), 'wrongform-company-e2e-'))
   const project = 'wrongform-company-e2e-' + randomUUID().slice(0, 8)
   const overlay = join(directory, 'compose.json')
@@ -117,17 +120,37 @@ export async function withCompanyInstallation<Result>(run: (fixture: {
     { input, encoding: 'utf8', env: environment, stdio: ['pipe', 'pipe', 'inherit'] })
   const cert = join(directory, 'cert.pem')
   const key = join(directory, 'key.pem')
+  const httpsCert = join(directory, 'https-cert.pem')
+  const httpsKey = join(directory, 'https-key.pem')
+  const roots = https ? getCACertificates('default') : undefined
   try {
     const profile = rendererImage && process.env.WRONGFORM_RENDERER_SMOKE_SECCOMP_PROFILE
     writeFileSync(overlay, JSON.stringify({
       services: {
-        app: { environment: { NODE_EXTRA_CA_CERTS: '/company-e2e-cert.pem' }, volumes: [`${cert}:/company-e2e-cert.pem:ro`] },
+        app: {
+          environment: { NODE_EXTRA_CA_CERTS: '/company-e2e-cert.pem', ...(https && {
+            WRONGFORM_HTTP_TLS_CERTIFICATE_FILE: '/run/company-https-cert.pem',
+            WRONGFORM_HTTP_TLS_KEY_FILE: '/run/company-https-key.pem',
+          }) },
+          volumes: [`${cert}:/company-e2e-cert.pem:ro`, ...(https ? [
+            `${httpsCert}:/run/company-https-cert.pem:ro`, `${httpsKey}:/run/company-https-key.pem:ro`,
+          ] : [])],
+          ...(https && { healthcheck: { test: ['CMD', 'node', '-e',
+            'require("node:https").get({host:"127.0.0.1",port:3000,path:"/readyz",ca:require("node:fs").readFileSync("/run/company-https-cert.pem")}, response => { response.resume(); if (response.statusCode !== 200) process.exitCode = 1 })',
+          ] } }),
+        },
         receiver: { image: 'node:26.13.1-bookworm-slim', command: ['node', '/receiver/index.mjs'],
           volumes: [`${cert}:/receiver/cert.pem:ro`, `${key}:/receiver/key.pem:ro`, `${receiverScript}:/receiver/index.mjs:ro`],
           networks: { default: { aliases: [receiverName] } } },
         ...(profile && { renderer: { security_opt: ['seccomp=' + realpathSync(profile)] } }),
       },
     }))
+    if (roots) {
+      execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+        '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', httpsKey, '-out', httpsCert], { stdio: 'ignore' })
+      chmodSync(httpsKey, 0o444)
+      setDefaultCACertificates([...roots, readFileSync(httpsCert, 'utf8')])
+    }
     if (rendererImage) {
       const token = join(directory, 'renderer-token')
       writeFileSync(token, randomBytes(32).toString('base64url'), { mode: 0o600 })
@@ -241,6 +264,9 @@ export async function withCompanyInstallation<Result>(run: (fixture: {
     await run(shared)
     return await run(dedicated)
   } finally {
-    try { compose(['down', '-v', '--remove-orphans']) } finally { rmSync(directory, { recursive: true, force: true }) }
+    try { compose(['down', '-v', '--remove-orphans']) } finally {
+      if (roots) setDefaultCACertificates(roots)
+      rmSync(directory, { recursive: true, force: true })
+    }
   }
 }
