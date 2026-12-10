@@ -1232,6 +1232,8 @@ Alıcı 10 sn içinde 2xx dönmelidir. Retry politikası event'lerle aynıdır (
 | `GET /api/v1/webhooks/{id}/deliveries/{deliveryId}` | `webhooks:manage` — teslim ve numara sırasındaki deneme özetleri |
 | `POST /api/v1/webhooks/{id}/deliveries/{deliveryId}/redeliver` | `webhooks:manage` — sonuçlanan teslim için `Idempotency-Key` destekli `202` |
 
+Teslim ayrıntısı ve yeniden gönderme, seçili kuruluş ve uç nokta kapsamında bir teslim bulunamadığında aynı `404 webhook.delivery.not_found` yanıtını verir. Bkz. [ADR 1228](../adr/1228-verify-default-integration-permissions.md).
+
 `formIds: null` tenant formlarının tamamını seçer. Yeni endpoint'in anahtarı yalnız oluşturma sonucunda ve aynı idempotent isteğin tekrarında döner. Arşivden geri açmak için `status: 'paused'` gönderilir. Etkinleştirme ayrı bir `status: 'active'` değişikliğidir. Bkz. [ADR 0396](../adr/0396-webhook-endpoint-settings.md).
 
 `form.published` olayı form, sürüm ve taslak revizyonunu taşır. Gönderi olaylarının gövdesi form kimliği ve olayına göre yayın sürümü, yanıt numarası, değişen durum, atama varlığı veya etiket sayısını taşır. Dosya olayları form kimliği bulunabiliyorsa onu, MIME türünü ve bayt sayısını taşır. Formla ilişkilendirilemeyen dosya olayları yalnız tenant genelinde abone olan endpoint'lere gider. Aktör kimlikleri ve ham yanıt değerleri gönderilmez. Bkz. [ADR 0397](../adr/0397-webhook-event-projection.md).

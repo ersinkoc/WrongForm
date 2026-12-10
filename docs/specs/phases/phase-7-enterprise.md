@@ -4033,6 +4033,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Sahip, yönetici ve düzenleyici veri kümesini yönetir. Yalnız sahip ve yönetici tema, CSS ve özel tema görsellerini yönetir. Formu düzenleyebilen roller kendi kuruluşunun temasını seçer. Başka kuruluşun tema ve veri kümesi kayıtları, yükleme hedefleri, medya bağlantıları ve tema seçimleri reddedilir. Arşivden geri açılan veri kümesinin satırları korunur.
 - Doğrulama: PostgreSQL senaryosu 18 işlemi doğruladı. Beş rapor testi ve ASVS kontrolü geçti. Paketlenmiş OpenAPI raporundaki 441 işlemin 100'ü iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.013 test geçti.
 
+### P7-T16eh — Varsayılan rollerle entegrasyon yönetimi izinlerini doğrula
+- [x] Durum
+- Bağımlılık: P7-T13ce, P7-T16eg
+- Referans: §2.9, `07 §4.2, §5.1 ve §6`, ADR 0099, ADR 0396, ADR 0403 ve ADR 1228
+- Dosyalar: Webhook teslim geçmişi rotaları, PostgreSQL entegrasyon izin testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Her iki kuruluşta yalnız sahip ve yönetici webhook ayarlarını, teslim geçmişini, yeniden gönderimi, eklenti ayarlarını ve sır yazımını kullanır. Başka kuruluşun webhook veya teslim kaydı reddedilir. Eklenti ayarı ve sır varlığı her kuruluş için ayrı döner. Webhook imza sırrı, teslim gövdesi ve eklenti sırrı yönetim okumalarında açığa çıkmaz.
+- Doğrulama: Dört PostgreSQL dosyası ve rapor testleri toplam 10 sınamada geçti. Kapsam dışı teslim ayrıntısı ve yeniden gönderme 404 döndürdü. Paketlenmiş 441 işlemin 112'si iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.013 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

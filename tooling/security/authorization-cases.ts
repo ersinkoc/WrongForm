@@ -103,6 +103,15 @@ export const authorizationCases = [
     operations: ['listTenantDomains', 'registerTenantDomain', 'getTenantDomain', 'restoreTenantDomain', 'archiveTenantDomain', 'verifyTenantDomain'],
   },
   {
+    id: 'default-role-integration-contract',
+    file: 'packages/postgres/src/integration-permissions.integration.test.ts',
+    title: 'restricts webhook and tenant plugin administration to owners and admins in both organizations',
+    scenario: 'Two organizations and all default roles check webhook settings, delivery history and replay, and private plugin configuration.',
+    operations: ['listTenantWebhooks', 'createTenantWebhook', 'getTenantWebhook', 'updateTenantWebhook', 'archiveTenantWebhook',
+      'listWebhookDeliveries', 'getWebhookDelivery', 'redeliverWebhook',
+      'listTenantPlugins', 'getTenantPlugin', 'updateTenantPlugin', 'putTenantPluginSecret'],
+  },
+  {
     id: 'webhook-management-contract',
     file: 'packages/postgres/src/webhook-settings.integration.test.ts',
     title: 'keeps webhook revisions, signing secrets and form scope within the current tenant',

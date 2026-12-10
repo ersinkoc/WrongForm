@@ -46,7 +46,7 @@ async function loadDelivery(tx: SqlExecutor, tenantId: string, webhookId: string
   const [row] = await tx.query(`
     SELECT ${columns} FROM core.webhook_deliveries WHERE tenant_id = $1 AND webhook_id = $2 AND id = $3
   `, [tenantId, webhookId, id])
-  if (!row) throw new WfError('webhook.delivery_not_found', 'The webhook delivery was not found')
+  if (!row) throw new WfError('webhook.delivery.not_found', 'The webhook delivery was not found')
   return readDelivery(row)
 }
 
@@ -59,7 +59,7 @@ async function redeliver(tx: OutboxTransaction, tenantId: string, webhookId: str
     FROM core.webhook_deliveries d JOIN core.webhooks w ON w.tenant_id = d.tenant_id AND w.id = d.webhook_id
     WHERE d.tenant_id = $1 AND d.webhook_id = $2 AND d.id = $3 FOR SHARE OF d, w
   `, [tenantId, webhookId, sourceId])
-  if (!row) throw new WfError('webhook.delivery_not_found', 'The webhook delivery was not found')
+  if (!row) throw new WfError('webhook.delivery.not_found', 'The webhook delivery was not found')
   const source = replayable.parse(row)
   if (source.status === 'pending' || source.status === 'failed') {
     throw new WfError('conflict.webhook_delivery_running', 'Wait for this delivery to finish')
