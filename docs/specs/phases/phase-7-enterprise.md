@@ -3742,6 +3742,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Düzenleme etkinse makbuzdaki düğme kanıtı aynı kökenli `/e/editor` form gövdesinde gönderir. Başka kuruluşun alan adı reddedilir. Özgün yayımlanmış düzenleyici ve kayıtlı eski bağlantılar çalışır.
 - Doğrulama: Üç odaklı Chromium ve dört gerçek PostgreSQL testi geçti. Chromium gerçek HTTP bağlantısında betikli yayının belge politikasını doğruladı. Firefox ve WebKit aynı kökenli form isteğinde beklenen Fetch Metadata başlığını gönderdi. Genel doğrulamada 3.002 test geçti.
 
+### P7-T16cx — Taslağa devam kanıtını HTTP adresinden çıkar
+- [x] Durum
+- Bağımlılık: P7-T16ac, P7-T16cw
+- Referans: §2.9, `07 §3, §4.5`, ADR 0320, ADR 1133 ve ADR 1192
+- Dosyalar: Devam e-postası, runtime belge uçları, katılımcı arayüzü, hız sınırı, PostgreSQL, Chromium ve e-posta testleri
+- Kabul kriterleri: Yeni e-postada kanıt tarayıcı parçasındadır. Önizleme harcama yapmaz. Açık onay aynı kökenli gövdeyle özgün yayını açar ve kanıtı bir kez takas eder. Süresi biten kanıt kayıtlı alıcıya yenilemeye izin verir. Eski bağlantılar, özgün dil ve WebAssembly sınırı korunur.
+- Doğrulama: Dört odaklı PostgreSQL ve Chromium testi, iki SMTP kurulumu ve ayrı veritabanı provası geçti. Paketlenmiş Docker Compose akışında gerçek e-posta bağlantısından taslağa dönülerek paylaşımlı ve atanmış yerleşimlerde başvurular tamamlandı. Genel doğrulamada 3.002 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

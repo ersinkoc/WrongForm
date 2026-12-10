@@ -59,7 +59,9 @@ Sabit biçimli özel görsel, PDF ve DOCX yüklemelerinde `X-WF-Filename` uzant�
 | `/f/:tenantSlug/:formSlug` | Public form (public link) | 3 |
 | `https://<custom-domain>/:formSlug` | Custom domain üzerinden public form | 3 |
 | `/l/:token` | Token'lı link (tek kullanımlık, kişiye özel, süreli) | 3 |
-| `/r/:resumeToken` | Devam bağlantısını onayla ve kaldığın yerden devam et | 3 |
+| `/r/:resumeToken` | Önceden gönderilmiş devam bağlantısını onayla | 3 |
+| `/r/review#locator.proof` | Devam e-postasının tarafsız onay sayfası | 3 |
+| `/r/continue` | Açık onayın aynı kökenli form POST'u özgün yayının belgesini veya yenileme ekranını açar | 3 |
 | `/e/:editToken` | Eski gönderim sonrası düzenleme ve düzeltme bağlantıları. | 3 |
 | `/e/review#authorization` | E-posta düzeltme sayfası. Açık onaydan sonra aynı kökenli `POST /e/editor` düzenleyiciyi açar. | 3 |
 | `/e/editor` | Yeni makbuzdaki düzenleme düğmesinden veya e-posta onayından gelen aynı kökenli form POST'u özgün yayının düzenleyicisini açar. | 3 |
@@ -612,6 +614,8 @@ Katılımcı ekleri ve yönetimden eklenen form, tema, PDF ve sayısallaştırma
 Üretilen PDF, belge paketi, yanıt dışa aktarımı ve kişisel veri paketi aynı kotayı kullanır. Kapasite yetersizse iş başarısız olur ve yeni dosya indirmeye açılmaz. Yanıt dışa aktarımında hata kodu `quota.storage` olarak kaydedilir. Daha önce hazır olan çıktılar aynı bağlantılarla erişilebilir. Bkz. [ADR 1175](../adr/1175-limit-organization-storage.md).
 
 Katılımcı oturumunun JSON kaydında sabit doğrulayıcılar `registry.tenantValidatorScripts` alanında, katılımcı düzenleme bağlamında ise `tenantValidatorScripts` alanında bulunur. Bu kaynaklar yalnız ilgili oturumun veya düzenleme bağlantısının özgün yayımından alınır. Kaynak ilk HTML içinde bulunmaz. Belge, özgün yayımda en az bir geçerli betik bulunduğunda QuickJS için WebAssembly izni alır. Bkz. [ADR 0909](../adr/0909-published-script-runtime-csp.md) ve [ADR 0930](../adr/0930-published-tenant-validator-lock.md).
+
+Devam e-postası tanıtıcı ve kanıtı yalnız tarayıcı parçasında taşır. İlk belge, tarayıcı diline göre onay gösterir. Açık devam isteği kanıtı aynı kökenli POST gövdesinde gönderir. Özgün yayının belgesi, geçerli kanıtı mevcut JSON takas ucuna gövdede gönderir ve özgün taslak dilini kullanır. Yenileme ekranı yalnız tanıtıcıyı alır. Önceden gönderilen bağlantılar aynı koşullarla çalışır. Bkz. [ADR 1192](../adr/1192-send-draft-resume-proof-outside-addresses.md).
 
 Yeni düzenleme istemcisi `/api/public/v1/response-edit` ailesine `Authorization: Bearer` başlığında gerekli kanıtı gönderir. Eski `/api/public/v1/edit/:editToken` ailesi mevcut yetki koşullarıyla çalışır. `POST /e/editor` aynı kökenden form gövdesinde geçerli düzenleyici kanıtı alır, yayının belgesini açar ve yanıtı kaydetmez. Belge özgün yayın betik içeriyorsa mevcut WebAssembly iznini alır. Gönderim makbuzundaki düzenleme düğmesi `editToken` değerini bu form gövdesinde taşır. [ADR 1190](../adr/1190-send-response-correction-proofs-outside-addresses.md) · [ADR 1191](../adr/1191-open-receipt-editor-with-form-post.md).
 

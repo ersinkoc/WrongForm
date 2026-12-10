@@ -132,7 +132,7 @@ async function fillOnMobile(browser: Browser, form: URL, mailpit: URL) {
     await dialog.getByRole('button', { name: 'Bağlantıyı gönder' }).click()
     await expect(dialog.getByText('Devam bağlantısı e-posta adresinize gönderildi.')).toBeVisible()
     const message = await receiveMessage(mailpit, person.email, 'Forma devam bağlantınız')
-    const link = message.match(/https?:\/\/[^\s]+\/r\/[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}(?=\s|$)/u)?.[0]
+    const link = message.match(/https?:\/\/[^\s]+\/r\/review#[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}(?=\s|$)/u)?.[0]
     if (!link) throw new Error('The resume message contained no form link')
     resumeUrl = new URL(link)
     expect(resumeUrl.origin).toBe(form.origin)
@@ -141,7 +141,9 @@ async function fillOnMobile(browser: Browser, form: URL, mailpit: URL) {
   const resumed = await browser.newContext(mobile)
   try {
     const page = await resumed.newPage()
-    expect((await page.goto(resumeUrl.href))?.status()).toBe(200)
+    const review = await page.goto(resumeUrl.href)
+    expect(review?.status()).toBe(200)
+    expect(review?.url()).toBe(form.origin + '/r/review')
     await page.getByRole('button', { name: 'Forma devam et', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Adres ve CV', exact: true })).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Cadde, sokak ve bina no', exact: true })).toHaveValue(street)

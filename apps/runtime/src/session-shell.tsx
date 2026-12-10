@@ -112,7 +112,7 @@ export function readResumeToken(path: string): string | undefined {
   return /^\/r\/([A-Za-z0-9_-]{43}(?:\.[A-Za-z0-9_-]{43})?)$/u.exec(path)?.[1]
 }
 
-async function resumeForm(token: string): Promise<RuntimeState> {
+export async function beginResumeForm(token: string): Promise<RuntimeState> {
   const copy = messages()
   try {
     const started = await createRespondentClient().resume(token)
@@ -128,11 +128,11 @@ async function resumeForm(token: string): Promise<RuntimeState> {
   }
 }
 
-export function ResumeForm({ token }: { readonly token: string }) {
+export function ResumeForm({ token, mode }: { readonly token: string; readonly mode: 'review' | 'legacy' | 'recover' }) {
   const [started, setStarted] = useState<Promise<RuntimeState>>()
   const [recovery, setRecovery] = useState<'pending' | 'sent' | 'failed'>()
   const copy = messages()
-  const recover = document.querySelector('meta[name="wrongform-resume-recovery"]') !== null
+  const recover = mode === 'recover'
 
   async function sendNewLink() {
     const locator = token.split('.', 1)[0]
@@ -147,13 +147,18 @@ export function ResumeForm({ token }: { readonly token: string }) {
   return <main className="mx-auto grid min-h-dvh max-w-lg content-center px-4 py-8 sm:px-8">
     <div className="grid gap-4 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-5 shadow-sm sm:p-8">
       <h1 className="m-0 text-2xl font-semibold tracking-tight sm:text-3xl">{recover ? copy.recoveryTitle : copy.resumeTitle}</h1>
-      <p className="m-0 text-(--wf-color-muted)">{recover ? copy.recoveryDetails : copy.resumeDetails}</p>
-      {recover
-        ? recovery === 'sent' ? <p role="status">{copy.recoverySent}</p> : <>
+      <p className="m-0 text-(--wf-color-muted)">{!token ? copy.resumeUnavailable : recover ? copy.recoveryDetails : copy.resumeDetails}</p>
+      {token && recover && (recovery === 'sent' ? <p role="status">{copy.recoverySent}</p> : <>
           <Button className="justify-self-start" disabled={recovery === 'pending'} onClick={() => { void sendNewLink() }}>{copy.recoveryAction}</Button>
           {recovery === 'failed' && <p role="alert">{copy.recoveryFailed}</p>}
-        </>
-        : <Button className="justify-self-start" onClick={() => { setStarted(resumeForm(token)) }}>{copy.resumeAction}</Button>}
+        </>)}
+      {token && mode === 'review' && <form action="/r/continue" method="post">
+        <input type="hidden" name="proof" value={token} />
+        <Button type="submit">{copy.resumeAction}</Button>
+      </form>}
+      {token && mode === 'legacy' && <Button className="justify-self-start" onClick={() => { setStarted(beginResumeForm(token)) }}>
+        {copy.resumeAction}
+      </Button>}
     </div>
   </main>
 }

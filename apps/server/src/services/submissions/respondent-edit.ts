@@ -7,7 +7,8 @@ import { formIdSchema } from '../../api/schemas/forms.js'
 import { completedRemoteValidationSchema, maxRespondentSubmissionBytes, rawRespondentValuesSchema, respondentDatasetSchema,
   respondentEditRemoteValidationSchema, respondentOptionsSchema } from '../../api/schemas/respondent.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
-import { jsonBodyRoute, jsonResponse, readLimitedText } from '../../http/json.js'
+import { readSameOriginFormProof } from '../../http/form-proof.js'
+import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { renderRuntimeEditUnavailable } from '../../http/runtime-html.js'
 import type { RuntimeSpa } from '../../http/runtime-spa.js'
@@ -417,18 +418,8 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
     responses: { 200: { description: 'Response editing page' }, 404: { description: 'Response editing link unavailable' },
       503: { description: 'Respondent application unavailable' } },
     async handler(event) {
-      const { request, customDomain } = event
-      const origin = customDomain?.origin ?? new URL(request.url).origin
-      const requestOrigin = request.headers.get('origin')
-      const sameOrigin = requestOrigin === origin ||
-        (requestOrigin === 'null' && request.headers.get('sec-fetch-site') === 'same-origin')
-      const mediaType = request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase()
-      if (!sameOrigin || mediaType !== 'application/x-www-form-urlencoded') {
-        return renderRuntimeEditUnavailable(event, 404)
-      }
-      const proofs = new URLSearchParams(await readLimitedText(request, 512)).getAll('proof')
-      const proof = proofs[0]
-      if (proofs.length !== 1 || !proof) return renderRuntimeEditUnavailable(event, 404)
+      const proof = await readSameOriginFormProof(event)
+      if (!proof) return renderRuntimeEditUnavailable(event, 404)
       try {
         return await renderEditor(event, proof)
       } catch (error) {

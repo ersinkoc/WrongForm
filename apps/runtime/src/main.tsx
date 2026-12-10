@@ -7,7 +7,7 @@ import '@wrongform/renderer/styles.css'
 import './tailwind.css'
 import { observeEmbeddedDocument } from './embed-events.js'
 import { beginResponseEdit, readResponseEditToken, ResponseCorrectionAccess, ResponseEditShell } from './response-edit.js'
-import { beginForm, OpeningForm, readResumeToken, ResumeForm, SessionShell } from './session-shell.js'
+import { beginForm, beginResumeForm, OpeningForm, readResumeToken, ResumeForm, SessionShell } from './session-shell.js'
 import { readVerificationCode } from './verify/api.js'
 
 const ActionPage = lazy(async () => ({ default: (await import('./actions/action-page.js')).ActionPage }))
@@ -27,7 +27,15 @@ if (root) {
   const editToken = editorProof?.content ?? (location.pathname === '/e/review' ? location.hash.slice(1) : readResponseEditToken(location.pathname))
   editorProof?.remove()
   const correctionAccess = document.querySelector<HTMLMetaElement>('meta[name="wrongform-correction-access"]')?.content
+  const resumeReview = location.pathname === '/r/review'
+  const resumeReviewProof = resumeReview ? readResumeToken('/r/' + location.hash.slice(1)) : undefined
   const resumeToken = readResumeToken(location.pathname)
+  const resumeProof = document.querySelector<HTMLMetaElement>('meta[name="wrongform-resume-proof"]')
+  const confirmedResume = resumeProof?.content
+  resumeProof?.remove()
+  const resumeRecovery = document.querySelector<HTMLMetaElement>('meta[name="wrongform-resume-recovery"]')
+  const recoveryLocator = resumeRecovery?.content === 'true' ? resumeToken : resumeRecovery?.content
+  resumeRecovery?.remove()
   const content = verifyCode ? <Suspense fallback={null}><VerificationPage code={verifyCode}
     language={document.documentElement.lang === 'tr' ? 'tr' : 'en'} /></Suspense>
     : actionToken !== undefined ? <Suspense fallback={null}><ActionPage token={actionToken} preselected={location.searchParams.get('d')}
@@ -36,8 +44,11 @@ if (root) {
       language={document.documentElement.lang === 'tr' ? 'tr' : 'en'} /></Suspense>
     : editToken !== undefined && correctionAccess ? <ResponseCorrectionAccess token={editToken} mode={correctionAccess} />
     : editToken ? <ResponseEditShell token={editToken} started={beginResponseEdit(editToken)} />
-    : resumeToken ? <ResumeForm token={resumeToken} /> :
-    <Suspense fallback={<OpeningForm />}><SessionShell started={beginForm(location)} /></Suspense>
+    : confirmedResume ? <Suspense fallback={<OpeningForm />}><SessionShell started={beginResumeForm(confirmedResume)} /></Suspense>
+    : recoveryLocator ? <ResumeForm token={recoveryLocator} mode="recover" />
+    : resumeReview ? <ResumeForm token={resumeReviewProof?.includes('.') ? resumeReviewProof : ''} mode="review" />
+    : resumeToken ? <ResumeForm token={resumeToken} mode="legacy" />
+    : <Suspense fallback={<OpeningForm />}><SessionShell started={beginForm(location)} /></Suspense>
   if (!verifyCode && trackingToken === undefined && actionToken === undefined) observeEmbeddedDocument()
   createRoot(root).render(<StrictMode>{content}</StrictMode>)
 }

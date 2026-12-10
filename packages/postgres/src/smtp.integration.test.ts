@@ -116,6 +116,7 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP and configured phon
           config: { ...config, mode },
           http: { hostname: '127.0.0.1', port, setupKeyDigest: createHash('sha256').update(setupKey).digest(),
             adminDirectory: fileURLToPath(new URL('../../../apps/admin/dist/', import.meta.url)),
+            runtimeDirectory: fileURLToPath(new URL('../../../apps/runtime/dist/', import.meta.url)),
             browserDirectory: fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)) },
         })
       }
@@ -229,10 +230,21 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP and configured phon
             const sessionPath = api + '/' + respondent.bootstrap.session.id
             expect((await fetch(base + sessionPath + '/draft', { method: 'PUT', headers: { ...bearer, 'Content-Type': 'application/json' }, body: JSON.stringify(draft) })).status).toBe(204)
             expect((await post(sessionPath + '/resume-link', { email: recipient }, bearer)).status).toBe(204)
-            const resumeUrl = await deliveredLink(recipient, 'Your link to continue the form', '/r/')
-            const resumed = await post(api + '/resume', { token: new URL(resumeUrl).pathname.split('/').at(-1) }, {})
-            expect(resumed.status).toBe(200)
-            const resumedSession = v.object({ sessionToken: v.string(), bootstrap: v.unknown() }).parse(await resumed.json())
+            const resumeUrl = await deliveredLink(recipient, 'Your link to continue the form', '/r/review#')
+            const respondentPage = await browser.newPage({ locale: 'en-US' })
+            const resumedSession = await (async () => {
+              try {
+                const review = await respondentPage.goto(resumeUrl)
+                expect(review?.status()).toBe(200)
+                expect(review?.url()).toBe(base + '/r/review')
+                const [resumed] = await Promise.all([
+                  respondentPage.waitForResponse(response => response.url() === base + api + '/resume'),
+                  respondentPage.getByRole('button', { name: 'Continue form', exact: true }).click(),
+                ])
+                expect(resumed.status()).toBe(200)
+                return v.object({ sessionToken: v.string(), bootstrap: v.unknown() }).parse(await resumed.json())
+              } finally { await respondentPage.close() }
+            })()
             expect(resumedSession.bootstrap).toMatchObject({ session: respondent.bootstrap.session, draft })
             const currentBearer = { Authorization: 'Bearer ' + resumedSession.sessionToken }
             expect((await post(sessionPath + '/verify/email/start', { value: recipient }, currentBearer)).status).toBe(204)

@@ -91,7 +91,7 @@ export function createRespondentResumeRoutes({ database, kernel, publicUrl, deli
       if (!delivery || !draftKeys || !await delivery.ready()) throw unavailableDelivery()
       await emailLimits(consumeRateLimit, id, email)
       const origin = await resolveInstallationPublicUrl(authority, fallbackOrigin)
-      const url = new URL('/r/' + token, origin).href
+      const url = new URL('/r/review#' + token, origin).href
       const { key, version } = await draftKeys.current(authority, tenantId, tx === authority ? undefined : { create: false })
       try {
         const ciphertext = encryptRespondentResumeRecipient(key, { tenantId, sessionId: id, formVersionId: respondent.form.versionId, version }, email)
@@ -137,7 +137,7 @@ export function createRespondentResumeRoutes({ database, kernel, publicUrl, deli
         resume_expires_at = LEAST(expires_at, clock_timestamp() + interval '10 minutes')
         WHERE tenant_id = $1 AND id = $2`, [tenantId, id, digest])
       return { notify: delivery.notify, message: { to: email, locale: respondent.session.locale, template: 'form-resume',
-        data: { url: new URL('/r/' + token, origin).href } } }
+        data: { url: new URL('/r/review#' + token, origin).href } } }
     }, { includeContacts: false, ...(content && { content }) }).catch((error: unknown) => {
       if (error instanceof WfError && (error.code === 'auth.unauthenticated' || error.code === 'link.closed')) return
       throw error

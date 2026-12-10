@@ -765,22 +765,34 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       body: JSON.stringify({ email: 'resume-fixture@example.test' }),
     }))
     const redeem = (url: URL) => app.fetch(new Request(publicSessions + '/resume', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: url.pathname.slice(3) }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: url.hash.slice(1) || url.pathname.slice(3) }),
     }))
     const resumeSent = await sendResume(sessionId, sessionToken)
     expect(await resumeSent.json().catch(() => undefined) ?? resumeSent.status).toBe(204)
     const resumeUrl = deliveredLinks[0] ?? expect.unreachable('Expected the dedicated resume email')
+    expect(resumeUrl.pathname).toBe('/r/review')
+    const resumeProof = resumeUrl.hash.slice(1)
+    const prepareResume = (origin = resumeUrl.origin) => app.fetch(new Request(new URL('/r/continue', resumeUrl), {
+      method: 'POST', headers: { Origin: origin }, body: new URLSearchParams({ proof: resumeProof }),
+    }))
     const resumePreview = await visit(resumeUrl.pathname)
     expect(resumePreview.status).toBe(200)
-    expect(await resumePreview.text()).toContain(secondVersion)
+    expect(await resumePreview.text()).not.toContain(secondVersion)
+    expect((await prepareResume('https://unrelated.example.test')).status).toBe(404)
+    const preparedResume = await prepareResume()
+    expect(preparedResume.status).toBe(200)
+    expect(await preparedResume.text()).toContain(secondVersion)
     expect((await reopen(sessionId, sessionToken)).status).toBe(200)
-    const [recoveryLocator] = resumeUrl.pathname.slice(3).split('.')
+    const recoveryLocator = resumeProof.split('.')[0] ?? expect.unreachable('Expected a recovery locator')
     await target.query(`UPDATE core.respondent_sessions SET resume_expires_at = clock_timestamp() - interval '1 second'
       WHERE tenant_id = $1 AND id = $2`, [tenant, sessionId])
     expect((await redeem(resumeUrl)).status).toBe(401)
-    const recoveryPage = await visit(resumeUrl.pathname)
+    const recoveryPage = await prepareResume()
     expect(recoveryPage.status).toBe(200)
-    expect(await recoveryPage.text()).toContain('wrongform-resume-recovery')
+    const recoveryHtml = await recoveryPage.text()
+    expect(recoveryHtml).toContain('wrongform-resume-recovery')
+    expect(recoveryHtml).toContain(recoveryLocator)
+    expect(recoveryHtml).not.toContain(resumeProof)
     expect(deliveredLinks).toHaveLength(1)
     const refresh = await app.fetch(new Request(publicSessions + '/resume/refresh', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ locator: recoveryLocator }),

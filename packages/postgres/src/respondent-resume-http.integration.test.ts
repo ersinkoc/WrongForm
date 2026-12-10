@@ -81,7 +81,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers a single-use 
       const refresh = (locator: string) => request('resume/refresh', 'POST', { locator })
       const stored = () => pool.query('SELECT resume_token_hash, token_hash FROM core.respondent_sessions WHERE tenant_id = $1 AND id = $2',
         [tenantId, started.session.id])
-      const tokenAt = (offset: number) => received[offset]?.url.pathname.split('/')[2] ?? expect.unreachable('Missing resume proof')
+      const tokenAt = (offset: number) => received[offset]?.url.hash.slice(1) || expect.unreachable('Missing resume proof')
       const id = started.session.id
       expect((await send(id)).status).toBe(401)
       expect((await send(disabled.session.id, disabled.token)).status).toBe(422)
@@ -98,7 +98,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers a single-use 
       const sent = await send(id, started.token)
       expect(sent.status).toBe(204)
       expect(sent.headers.get('cache-control')).toBe('no-store')
-      expect(received[0]).toMatchObject({ to: email, locale: 'tr', template: 'form-resume', url: new URL('https://forms.example.test/r/' + tokenAt(0)) })
+      expect(received[0]).toMatchObject({ to: email, locale: 'tr', template: 'form-resume', url: new URL('https://forms.example.test/r/review#' + tokenAt(0)) })
       expect(await stored()).toEqual([{ resume_token_hash: digestOpaqueToken(tokenAt(0)), token_hash: digestOpaqueToken(started.token) }])
       const [locator] = tokenAt(0).split('.')
       if (!locator) expect.unreachable('Expected the recovery locator')

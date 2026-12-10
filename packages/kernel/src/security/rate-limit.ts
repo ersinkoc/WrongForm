@@ -11,7 +11,7 @@ const ruleSchema = v.strictObject({
   namespace: v.enum([
     'api', 'login', 'login-ip', 'password-change-ip', 'password-change-session', 'oidc-providers-ip', 'oidc-start-ip', 'oidc-callback-ip', 'saml-providers-ip', 'saml-metadata-ip', 'saml-start-ip', 'saml-acs-ip', 'scim-discovery-ip', 'scim-directory-ip', 'magic', 'magic-ip', 'mfa', 'mfa-ip', 'passkey-management', 'passkey-auth-ip', 'invitation-ip', 'domain-verify',
     'respondent-start-ip', 'respondent-start-link', 'respondent-proof-ip', 'respondent-proof-link', 'respondent-resume-mail-ip', 'respondent-resume-mail-session',
-    'respondent-resume-mail-recipient', 'respondent-resume-redeem-ip',
+    'respondent-resume-mail-recipient', 'respondent-resume-open-ip', 'respondent-resume-redeem-ip',
     'respondent-verify-start-ip', 'respondent-verify-check-ip', 'respondent-verify-channel',
     'respondent-submit-ip', 'respondent-receipt-ip', 'respondent-remote-ip', 'respondent-remote-session', 'respondent-upload-ip', 'respondent-upload-session',
     'response-edit-options', 'respondent-edit-ip', 'correction-recovery-ip', 'correction-recovery-task', 'correction-recovery-recipient',
