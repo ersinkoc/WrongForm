@@ -569,6 +569,14 @@ export const authorizationCases = [
     operations: ['saveRespondentDraft'],
   },
   {
+    id: 'respondent-contact-recovery-matrix-contract',
+    file: 'packages/postgres/src/respondent-resume-http.integration.test.ts',
+    title: 'separates respondent verification and continuation proofs across two organizations',
+    scenario: 'Two organizations verify email and phone with session-bound codes and continue only their own original drafts. An expired continuation refreshes only to its recorded recipient.',
+    operations: ['startRespondentVerification', 'checkRespondentVerification', 'sendRespondentResumeLink',
+      'refreshRespondentResumeLink', 'redeemRespondentResumeLink'],
+  },
+  {
     id: 'respondent-resume-contract',
     file: 'packages/postgres/src/respondent-resume-http.integration.test.ts',
     title: 'delivers a single-use resume link and rotates the bearer on the original published draft',

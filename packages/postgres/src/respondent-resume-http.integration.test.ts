@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
-import { createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, newId, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
+import { createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, newId, ResponseKeyRing, runCoreMigrations, SecretKeyRing, TenantResponseKeyStore } from '@wrongform/kernel'
 import {
-  createHttpApp, createRespondentDraftRoute, createRespondentReadRoute, createRespondentResumeRoutes, identifyAccessLink, startRespondentSession,
+  createHttpApp, createRespondentDraftRoute, createRespondentReadRoute, createRespondentResumeRoutes, createRespondentVerificationRoutes,
+  identifyAccessLink, startRespondentSession,
 } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -168,3 +169,143 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers a single-use 
     } finally { await kernel.stop() }
   })
 }, 30_000)
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('separates respondent verification and continuation proofs across two organizations', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const masterKey = Buffer.alloc(32, 196)
+    const publicUrl = 'https://forms.example.test'
+    const { database, tenantId, formId, cookie } = await seedRealtimeForm(pool, masterKey)
+    const foreignId = newId('tnt')
+    const foreignWorkspace = newId('ws')
+    const foreignForm = newId('frm')
+    await pool.query(`INSERT INTO core.tenants (id,slug,name,plan_id,status)
+      SELECT $2,'foreign-contact','Foreign contact',plan_id,'active' FROM core.tenants WHERE id = $1`, [tenantId, foreignId])
+    await pool.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Foreign workspace')", [foreignWorkspace, foreignId])
+    await pool.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+      SELECT $3,$4,$5,'intake','Foreign intake','draft',draft_schema,created_by FROM core.forms WHERE tenant_id = $1 AND id = $2`,
+    [tenantId, formId, foreignForm, foreignId, foreignWorkspace])
+    const draftKeys = new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }]))
+    const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
+    const destinationCode = v.object({ code: v.string().regex(/^\d{6}$/u) })
+    const resumeLinks = new Map<string, URL[]>()
+    const codes = new Map<string, string>()
+    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} },
+      platformNotify: { async send({ to, data }) {
+        const recipient = v.string().parse(to)
+        const { url } = v.object({ url: v.string() }).parse(data)
+        const links = resumeLinks.get(recipient) ?? []
+        links.push(new URL(url))
+        resumeLinks.set(recipient, links)
+        return { providerId: 'local-resume' }
+      } },
+    })
+    try {
+      const notify = kernel.platformNotify ?? expect.unreachable('Expected the local resume delivery')
+      const delivery = { ready: async () => true, notify: { async send({ to, data }: { to: unknown; data: unknown }) {
+        codes.set(v.string().parse(to), destinationCode.parse(data).code)
+        return { providerId: 'local-verification' }
+      } } }
+      const app = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate() { throw new Error('Public forms must not use a management session') } },
+        rateLimiter: createRateLimiter(database, { secret: masterKey }),
+        routes: [createRespondentReadRoute({ database, kernel, draftKeys }), createRespondentDraftRoute({ database, requests: kernel.requests, draftKeys }),
+          ...createRespondentResumeRoutes({ database, kernel, publicUrl, draftKeys, delivery: { notify, ready: async () => true } }),
+          ...createRespondentVerificationRoutes({ database, requests: kernel.requests, secretKeys, masterKey, contactKeys: draftKeys,
+            delivery: { email: delivery, phone: delivery } })],
+      })
+      async function send(path: string, method: string, status: number, body?: object, bearer?: string) {
+        const response = await app.fetch(new Request(publicUrl + '/api/public/v1/sessions/' + path, { method,
+          headers: { cookie, ...(bearer && { Authorization: 'Bearer ' + bearer }), ...(body && { 'Content-Type': 'application/json' }) },
+          ...(body && { body: JSON.stringify(body) }),
+        }))
+        const code = response.status === status ? '' : v.object({ code: v.string() }).safeParse(await response.json()).data?.code
+        expect(response.status, `${method} ${path} ${code ?? ''}`).toBe(status)
+        return response
+      }
+      async function seed(scope: { tenantId: string; formId: string; tenantSlug: string; slug: string; email: string; phone: string; marker: string }) {
+        const base = emptySchema('en')
+        const nodes = [{ key: 'answer', type: 'text', sensitive: true }, { key: 'email', type: 'email' }, { key: 'phone', type: 'phone' }]
+          .map(({ type, ...node }) => ({ ...node, id: newId('nd'), kind: 'field', type: 'core-fields/' + type, typeVersion: 1, props: {}, layout: { span: 12 } }))
+        const schema = { ...base, nodes: Object.fromEntries(nodes.map(node => [node.id, node])),
+          pages: base.pages.map(page => ({ ...page, children: nodes.map(node => node.id) })),
+          settings: { ...base.settings, saveAndResume: { enabled: true, emailLink: true, ttlDays: 2 },
+            verification: { email: { nodeKey: 'email', requiredBeforeSubmit: false }, phone: { nodeKey: 'phone', requiredBeforeSubmit: false } } },
+        }
+        const original = newId('fv')
+        const newer = newId('fv')
+        await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+          VALUES ($1,$3,$4,1,$5,'original','{}',0,'fixture'),($2,$3,$4,2,$6,'new','{}',0,'fixture')`,
+        [original, newer, scope.tenantId, scope.formId, schema, base])
+        const publish = (version: string) => pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2",
+          [scope.tenantId, scope.formId, version])
+        await publish(original)
+        const location = await identifyAccessLink(database, { tenantSlug: scope.tenantSlug, slug: scope.slug }) ?? expect.unreachable('Expected a published link')
+        async function issue() {
+          const result = await startRespondentSession({ database, location, expectedVersionId: original, now: new Date(), requestedLocale: null, acceptLanguage: null })
+          if (result.kind !== 'started') return expect.unreachable('Expected a respondent session')
+          return { id: result.session.id, token: result.token }
+        }
+        const primary = await issue()
+        const separate = await issue()
+        await publish(newer)
+        return { ...scope, original, primary, separate }
+      }
+
+      const north = await seed({ tenantId, formId, tenantSlug: 'realtime-test', slug: 'realtime-form',
+        email: 'north@example.test', phone: '+12025550146', marker: 'Northern draft' })
+      const south = await seed({ tenantId: foreignId, formId: foreignForm, tenantSlug: 'foreign-contact', slug: 'intake',
+        email: 'south@example.test', phone: '+12025550147', marker: 'Southern draft' })
+      for (const [current, foreign] of [[north, south], [south, north]] as const) {
+        const { primary, separate, email, phone, marker } = current
+        await send(primary.id + '/draft', 'PUT', 204, { pageId: null, values: { answer: marker } }, primary.token)
+        for (const [channel, value] of [['email', email], ['phone', phone]] as const) {
+          const path = `/verify/${channel}`
+          await send(primary.id + path + '/start', 'POST', 401, { value }, foreign.primary.token)
+          expect(codes.has(value)).toBe(false)
+          await send(primary.id + path + '/start', 'POST', 204, { value }, primary.token)
+          const code = codes.get(value) ?? expect.unreachable('Expected the delivered code')
+          await send(primary.id + path + '/check', 'POST', 401, { code }, foreign.primary.token)
+          await send(separate.id + path + '/check', 'POST', 422, { code }, separate.token)
+          await send(foreign.separate.id + path + '/check', 'POST', 422, { code }, foreign.separate.token)
+          const confirmed = await send(primary.id + path + '/check', 'POST', 200, { code }, primary.token)
+          expect(await confirmed.json()).toMatchObject({ fieldKey: channel, value, verified: { [channel]: value } })
+          await send(primary.id + path + '/check', 'POST', 409, { code }, primary.token)
+        }
+        await send(primary.id + '/resume-link', 'POST', 401, { email }, foreign.primary.token)
+        expect(resumeLinks.has(email)).toBe(false)
+        await send(primary.id + '/resume-link', 'POST', 204, { email }, primary.token)
+        expect(resumeLinks.get(email)).toHaveLength(1)
+      }
+
+      function proofFor(email: string, index = 0) {
+        const link = resumeLinks.get(email)?.[index] ?? expect.unreachable('Expected the continuation delivery')
+        expect(link.origin + link.pathname).toBe(publicUrl + '/r/review')
+        expect(link.search).toBe('')
+        return link.hash.slice(1)
+      }
+      const expired = proofFor(north.email)
+      const locator = expired.split('.')[0] ?? expect.unreachable('Expected an opaque locator')
+      await pool.query("UPDATE core.respondent_sessions SET resume_expires_at = clock_timestamp() - interval '1 second' WHERE tenant_id = $1 AND id = $2",
+        [north.tenantId, north.primary.id])
+      await send('resume', 'POST', 401, { token: expired })
+      const renewed = await send('resume/refresh', 'POST', 204, { locator }, south.primary.token)
+      expect(await renewed.text()).toBe('')
+      expect(resumeLinks.get(north.email)).toHaveLength(2)
+      expect(resumeLinks.get(south.email)).toHaveLength(1)
+      await send(south.primary.id, 'GET', 200, undefined, south.primary.token)
+      for (const [current, index] of [[north, 1], [south, 0]] as const) {
+        const authorization = proofFor(current.email, index)
+        const resumed = await send('resume', 'POST', 200, { token: authorization })
+        const result = v.object({ sessionToken: v.string(), bootstrap: v.unknown() }).parse(await resumed.json())
+        expect(result.bootstrap).toMatchObject({ form: { id: current.formId, versionId: current.original },
+          session: { id: current.primary.id }, draft: { values: { answer: current.marker, email: current.email, phone: current.phone } } })
+        await send('resume', 'POST', 401, { token: authorization })
+        await send(current.primary.id, 'GET', 401, undefined, current.primary.token)
+        await send(current.primary.id, 'GET', 200, undefined, result.sessionToken)
+        await send(current.separate.id, 'GET', 200, undefined, current.separate.token)
+      }
+    } finally { await kernel.stop() }
+  })
+})
