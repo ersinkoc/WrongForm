@@ -3896,6 +3896,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Onay ve durum belgeleri tarayıcıya kimlik bilgisi yazmadan önbelleksiz döner. Bağlantısız taslak yolu 404 döndürür ve eski taslak bağlantısı yayım kapsamını korur. Eski onay ve düzeltme API yollarında aynı tek kullanımlık doğrulama kuralları geçerlidir. Gözlenen HTTP yöntemleri paketli OpenAPI ile eşleştirilir.
 - Doğrulama: İki seçili test parçasında Chromium dahil 12 entegrasyon testi ve genel doğrulamada 3.009 test geçti. Önceki geçerli sonuçlarla birleştirilen 132 senaryo, paketli OpenAPI'deki 434 işlemin 402'sine eşleşti. 32 işlem boş kanıt listesiyle raporlandı.
 
+### P7-T16dq — Platform ve yönetim işlemlerinin yetki kanıtını kaydet
+- [x] Durum
+- Bağımlılık: P7-T16dp
+- Referans: §2.9, `07 §4.2, §4.6, §4.8, §4.9`, ADR 1210
+- Dosyalar: Yetki kanıtı eşlemeleri, rapor testi ve PostgreSQL platform, iş akışı, durum bağlantısı ve dışa aktarma testleri
+- Kabul kriterleri: Platform, kuruluş AI, yanıt bildirimi ve gelen kutusu işlemleri gerçek HTTP testlerine bağlanır. Zamanlanmış çıktıyı sahibi okuyup günceller. Aynı yetkilere sahip başka üye 404 alır, eski ETag ile güncelleme 409 döner. Workflow listesi yalnız erişilebilen yanıta ait işleri döndürür. Eski durum yenileme yolu yalnız geçerli kayda bildirim oluşturur.
+- Doğrulama: İki seçili test parçasında 27 test ve genel doğrulamada 3.009 test geçti. Önceki geçerli sonuçlarla birleştirilen 140 senaryo, paketli OpenAPI'deki 434 işlemin 421'ine eşleşti. 13 işlem boş kanıt listesiyle raporlandı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

@@ -83,7 +83,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends an assigned stat
         const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           security: { requests: kernel.requests }, rateLimiter: createRateLimiter(primary, { secret: masterKey }),
           routes: [createWorkflowTrackingRoute(primary, masterKey, content, 'header'),
-            createWorkflowTrackingRecoveryRoute({ database: primary, kernel, masterKey, contactKeys, content, transport: 'header' })] })
+            createWorkflowTrackingRecoveryRoute({ database: primary, kernel, masterKey, contactKeys, content, transport: 'header' }),
+            createWorkflowTrackingRecoveryRoute({ database: primary, kernel, masterKey, contactKeys, content })] })
         const api = 'https://forms.example.test/api/public/v1/response-status'
         const bearer = (value: string) => ({ Authorization: 'Bearer ' + value })
         const proof = message?.content?.text.match(/\/s\/status#([A-Za-z0-9_-]{43}\.[0-9]{1,15}\.[A-Za-z0-9_-]{43})/u)?.[1]
@@ -95,8 +96,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends an assigned stat
         const refresh = () => app.fetch(new Request(api + '/refresh', {
           method: 'POST', headers: { 'Content-Type': 'application/json', ...bearer(token) }, body: '{}',
         }))
+        const refreshLegacy = () => app.fetch(new Request('https://forms.example.test/api/public/v1/tracking/' + token + '/refresh', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+        }))
         await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenantId, workspace])
         expect((await refresh()).status).toBe(204)
+        expect((await refreshLegacy()).status).toBe(204)
         const events = () => target.query("SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'core.workflow.tracking_email_requested'", [tenantId])
         expect(await events()).toEqual([])
         await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenantId, workspace])
@@ -105,6 +110,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends an assigned stat
         expect(await processor.consume(recovery.id, requested?.payload)).toBe('consumed')
         expect(send).toHaveBeenCalledTimes(2)
         expect(send.mock.calls[1]?.[1]).toMatchObject({ to: address, template: 'workflow-tracking', data: {} })
+        expect((await refreshLegacy()).status).toBe(204)
+        expect(await events()).toHaveLength(2)
       } finally { await kernel.stop() }
     }))
   })

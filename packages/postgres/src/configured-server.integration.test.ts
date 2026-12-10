@@ -82,6 +82,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
           const base = `http://127.0.0.1:${api.address?.port ?? expect.unreachable('Missing API listener')}`
           const request = (path: string, init?: RequestInit) => fetch(base + path, init)
           const providers = '/api/v1/auth/providers'
+          const live = await request('/healthz')
+          expect(live.status).toBe(200)
+          expect(live.headers.get('cache-control')).toBe('no-store')
+          expect(await live.json()).toEqual({ status: 'ok' })
           expect(await (await request('/readyz')).json()).toEqual({ status: 'ready' })
           expect(await pool.query('SELECT locale, count(*)::int AS count FROM core.templates WHERE tenant_id IS NULL GROUP BY locale ORDER BY locale'))
             .toEqual([{ locale: 'en', count: 10 }, { locale: 'tr', count: 10 }])

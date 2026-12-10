@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import type { TenantContentRouter } from '@wrongform/kernel'
-import { createExportScheduleDispatcher, createExportScheduleRoutes, createHttpApp, createTenantAuthenticator } from '@wrongform/server'
+import { createExportScheduleDispatcher, createExportScheduleRoutes, createHttpApp, createTenantAuthenticator, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
@@ -88,9 +88,10 @@ async function exerciseSchedules({ pool: authority }: Fixture, { pool, url }: Fi
         .toEqual([{ last_run_at: null }])
       const publicUrl = 'https://schedule.example.test'
       const resolvePermissions = kernel.authorization?.resolvePermissions ?? expect.unreachable('Missing authorization')
+      const sessions = createIdentitySessions(primary, { masterKey })
       const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, publicUrl, authenticate: createTenantAuthenticator({
-          database: primary, sessions: createIdentitySessions(primary, { masterKey }), resolvePermissions,
+          database: primary, sessions, resolvePermissions,
         }) },
         routes: createExportScheduleRoutes({ ...workerOptions, content }),
       })
@@ -105,6 +106,24 @@ async function exerciseSchedules({ pool: authority }: Fixture, { pool, url }: Fi
       expect(first.status).toBe(201)
       const created = v.object({ id: v.string(), enabled: v.boolean() }).parse(await first.json())
       expect(await (await create()).json()).toMatchObject(created)
+      const item = '/' + created.id
+      const opened = await get(item)
+      expect(opened.status).toBe(200)
+      expect(await opened.json()).toMatchObject(created)
+      const etag = opened.headers.get('etag') ?? expect.unreachable('Expected the schedule revision')
+      const other = await sessions.issue(recipient, { mfaSatisfied: false })
+      await sessions.switchTenant(other, tenantId)
+      const otherCookie = sessionCookies(other).map(value => value.split(';', 1)[0]).join('; ')
+      expect((await app.fetch(new Request(route + item, { headers: { cookie: otherCookie } }))).status).toBe(404)
+      const update = (session = cookie, csrf = csrfToken) => app.fetch(new Request(route + item, { method: 'PATCH',
+        headers: { cookie: session, origin: publicUrl, 'x-wf-csrf': csrf, 'content-type': 'application/json', 'if-match': etag },
+        body: JSON.stringify({ name: 'Renamed paused export' }),
+      }))
+      expect((await update(otherCookie, other.csrfToken)).status).toBe(404)
+      const saved = await update()
+      expect(saved.status).toBe(200)
+      expect(await saved.json()).toMatchObject({ ...created, name: 'Renamed paused export' })
+      expect((await update()).status).toBe(409)
       const listed = v.object({ items: v.array(v.object({ id: v.string() })) }).parse(await (await get()).json())
       expect(listed.items.map(item => item.id)).toEqual([created.id, schedule])
       expect(await authority.query('SELECT id FROM core.export_schedules WHERE tenant_id = $1 ORDER BY id', [tenantId])).toEqual([{ id: schedule }])

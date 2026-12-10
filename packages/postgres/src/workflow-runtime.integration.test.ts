@@ -93,13 +93,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins and runs the publ
       expect(await pool.query('SELECT script_lock FROM core.workflow_versions WHERE tenant_id = $1 AND workflow_id = $2', [tenantId, workflowId]))
         .toEqual([{ script_lock: { 'tenant.meets_limit': { id: script, version: 1, sourceHash: expect.stringMatching(/^[0-9a-f]{64}$/u) } } }])
       await pool.query('UPDATE core.tenant_scripts SET active_version = 2 WHERE tenant_id = $1 AND id = $2', [tenantId, script])
-      const start = (submission: string) => app.fetch(new Request(`http://127.0.0.1/api/v1/submissions/${submission}/workflow-runs`,
+      const workflows = (submission: string) => `http://127.0.0.1/api/v1/submissions/${submission}/workflow-runs`
+      const list = (submission: string) => app.fetch(new Request(workflows(submission), { headers }))
+      expect((await list(newId('sub'))).status).toBe(404)
+      expect(await (await list(allowed)).json()).toMatchObject({ runs: [], available: [{ id: workflowId }] })
+      const start = (submission: string) => app.fetch(new Request(workflows(submission),
         { method: 'POST', headers, body: JSON.stringify({ workflowId }) }))
       const run = await start(allowed)
       expect(run.status, await run.clone().text()).toBe(202)
       expect((await start(denied)).status).toBe(422)
       expect(await pool.query('SELECT workflow_version AS version FROM core.workflow_runs WHERE tenant_id = $1', [tenantId])).toEqual([{ version: 1 }])
       const { id: runId } = v.object({ id: v.string() }).parse(await run.json())
+      expect(await (await list(allowed)).json()).toMatchObject({ runs: [{ id: runId, workflowId }] })
       const outbox = kernel.events.outbox ?? expect.unreachable('Missing workflow outbox')
       const invoke = createWorkflowStepInvocation(kernel, () => ({
         resolveAssignees: unused,
