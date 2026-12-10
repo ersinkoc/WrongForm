@@ -20,6 +20,17 @@ cleanup() {
 }
 trap cleanup EXIT
 
+wait_ready() {
+  local url=$1 attempt
+  shift
+  for ((attempt = 0; attempt < 40; attempt++)); do
+    if curl --silent --fail --max-time 4 "$@" "$url" >/dev/null; then return; fi
+    sleep 1
+  done
+  printf 'Timed out waiting for %s\n' "$url" >&2
+  return 1
+}
+
 read -r db_port app_port https_port mail_port smtp_port driver_port < <(node --input-type=module <<'JS'
 import { createServer } from 'node:net'
 import { once } from 'node:events'
@@ -80,15 +91,14 @@ node tooling/wrongform-cli/dist/cli.js serve --host 127.0.0.1 --port "$app_port"
   --directory deploy --config-file "$work/config.json" --database-url-file "$database_file" \
   --admin-directory apps/admin/dist --runtime-directory apps/runtime/dist >"$work/app.log" 2>&1 &
 children+=("$!")
-curl --silent --show-error --fail --max-time 4 --retry 30 --retry-connrefused --retry-delay 1 \
-  --cacert "$work/tls.crt" "$origin/readyz" >/dev/null
-curl --silent --show-error --fail --max-time 4 --retry 10 --retry-connrefused --retry-delay 1 "$mail_url/readyz" >/dev/null
+wait_ready "$origin/readyz" --cacert "$work/tls.crt"
+wait_ready "$mail_url/readyz"
 node tooling/wrongform-cli/test/native-browser-installation.ts seed "$work" "$database_file" "$origin"
 
 if [[ -z ${WRONGFORM_NATIVE_PROOF_FIREFOX:-} ]]; then
   /usr/bin/safaridriver --port "$driver_port" >"$work/safari.log" 2>&1 &
   children+=("$!")
-  curl --silent --show-error --fail --max-time 4 --retry 10 --retry-connrefused --retry-delay 1 "$driver_url/status" >/dev/null
+  wait_ready "$driver_url/status"
 fi
 NODE_EXTRA_CA_CERTS="$work/tls.crt" node apps/admin/test/e2e/company-native-safari.e2e.ts \
   "$report" "$work/browser-fixture.json" "$origin" "$mail_url" "$driver_url"
