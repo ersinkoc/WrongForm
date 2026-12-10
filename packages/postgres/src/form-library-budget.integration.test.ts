@@ -12,7 +12,7 @@ const page = v.object({
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('serves a thousand-form library through real HTTP within the page budget', {
   tags: ['form-library-timing'], timeout: 25_000,
-}, async ({ annotate }) => {
+}, async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 71)
@@ -75,7 +75,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('serves a thousand-form
         const raw: unknown = await response.json()
         const duration = performance.now() - start
         durations.push(duration)
-        expect(duration, `GET ${path || '/forms'} returned in ${duration.toFixed(1)} ms`).toBeLessThan(300)
+        const phase = params.has('cursor') ? 'continuation' : 'first page'
+        expect(duration, `GET /forms${path} (${Object.keys(filters).join(', ')}, ${phase}) returned in ${duration.toFixed(1)} ms`).toBeLessThan(300)
         const { items, nextCursor } = page.parse(raw)
         for (const { id } of items) {
           expect(ids.has(id), 'Cursor pages must not repeat records').toBe(false)
@@ -105,7 +106,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('serves a thousand-form
         .filter(item => item.workspace_id === visible && item.status === 'draft' && item.title.startsWith('Equipment')).map(item => item.id).sort())
       expect(await readPages('/readable-workspaces', { limit: '1' })).toEqual([visible])
       expect((await get(`?workspaceId=${encodeURIComponent(hidden)}`)).status).toBe(403)
-      await annotate(`${durations.length} HTTP pages, maximum ${Math.max(...durations).toFixed(1)} ms`, 'notice')
+      process.stdout.write(JSON.stringify({ libraryForms: 1000, pages: durations.length, maximumMs: Math.max(...durations) }) + '\n')
     } finally { await server.stop() }
   })
 })

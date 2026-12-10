@@ -2209,6 +2209,14 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - CI aynı 300 ms eşiğini ayrı ve tek işçili PostgreSQL adımında ölçer.
 - Altı PostgreSQL koşusunda her biri 22 HTTP sayfası ölçüldü. En yavaş sayfa 48,5 ms sürdü. Ayrı veritabanı provası birincilde arşivlenen çalışma alanını reddetti. `pnpm verify --maxWorkers=2` ile 2.899 test ve `actionlint` geçti.
 
+### P2-T18j2 — PostgreSQL HTTP sürelerini ayrı CI koşucusunda ölç
+- [ ] Durum
+- Bağımlılık: P2-T18j1
+- Referans: `07 §4.4`, ADR 0277, ADR 1026 ve ADR 1287
+- Dosyalar: `.github/workflows/ci.yml`, `packages/postgres/src/form-library-budget.integration.test.ts`
+- Kabul kriterleri: Yalnız PostgreSQL başlatan bağımsız CI görevi mevcut yanıt ve form kütüphanesi süre testlerini sırayla çalıştırır. Form kütüphanesinde 300 ms eşiği ve filtre, izin, sayfalama kapsamı korunur. Ölçüm başarısız olursa ilgili filtre senaryosu ve sayfa aşaması görünür.
+- Yerel kanıt: Temiz kaynak kopyasında migration denetimi ve 15 paket derlemesi geçti. CI sırasıyla çalıştırıldığında 12 yanıtta P95 55,6 ms ve 22 form sayfasında en yüksek süre 26,4 ms ölçüldü. Bağımsız GitHub koşusu bekleniyor.
+
 ### P2-T18k — Form kütüphanesinin geniş ve dar yerleşimini düzelt
 - [x] Durum
 - Bağımlılık: P2-T18h, P2-T18i
