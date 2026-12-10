@@ -4201,6 +4201,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: 19 platform işlemi anonim isteği, iki kuruluşun beş varsayılan rolünü ve MFA'sı tamamlanmamış platform yöneticisini reddeder. Platform yöneticisi MFA tamamlandığında seçili kuruluşundan bağımsız olarak iki kuruluşun kayıtlarını ve diğer platform okumalarını açar. Yazma işlemleri yönetici oturumuna bağlı CSRF kanıtını gerektirir.
 - Doğrulama: Yedi PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 19 platform işleminin tamamı matrise bağlandı. Genel doğrulamada 3.015 test geçti.
 
+### P7-T16fc — Kişisel hesap güvenliğini kuruluş rollerinden ayır
+- [x] Durum
+- Bağımlılık: P7-T16fb
+- Referans: §2.1, §2.9, `07 §4.1`, ADR 0127, ADR 0852, ADR 0950, ADR 1139, ADR 1225 ve ADR 1249
+- Dosyalar: PostgreSQL kişisel hesap izin testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: İki kuruluşun beş varsayılan rolü kendi profilini, parolasını, oturumlarını ve geçiş anahtarlarını yönetir. Diğer kuruluş seçilemez. Diğer hesapların oturum ve anahtarları okunamaz veya kapatılamaz. Her rol yerel doğrulayıcı kurup durumunu okur ve geçerli kanıtla kaldırabilir. Çıkış, toplu oturum kapatma ve doğrulayıcı kaldırma yalnız ilgili hesabı etkiler.
+- Doğrulama: Yedi PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. 14 kişisel hesap işlemi matrise bağlandı. Genel doğrulamada 3.015 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

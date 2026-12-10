@@ -370,6 +370,15 @@ export const authorizationCases = [
     operations: ['setupStatus', 'createFirstAdministrator'],
   },
   {
+    id: 'default-role-personal-security-contract',
+    file: 'packages/postgres/src/account-security-permissions.integration.test.ts',
+    title: 'keeps personal security operations scoped to the account for every default role',
+    scenario: 'Two organizations and all five default roles check personal account profile, sessions, password, stored passkeys and real TOTP enrollment and removal.',
+    operations: ['getCurrentUser', 'switchSessionTenant', 'logout', 'listAccountSessions', 'revokeAccountSession', 'revokeAccountSessions',
+      'getAccountPassword', 'changeAccountPassword', 'listPasskeys', 'revokePasskey', 'getOwnTotpStatus', 'startTotpEnrollment',
+      'confirmTotpEnrollment', 'removeOwnTotp'],
+  },
+  {
     id: 'account-session-contract',
     file: 'packages/postgres/src/account-sessions.integration.test.ts',
     title: 'manages only active sessions in the authenticated account and provider scope',
