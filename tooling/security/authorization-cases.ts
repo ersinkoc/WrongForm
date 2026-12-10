@@ -512,7 +512,7 @@ export const authorizationCases = [
     id: 'published-form-media-contract',
     file: 'packages/postgres/src/form-media.integration.test.ts',
     title: 'sanitizes authored media and limits listing and preview to the form workspace',
-    scenario: 'Workspace-scoped media upload and preview, published session scope and signed media bytes.',
+    scenario: 'Workspace-scoped media upload, live-authorized preview bytes, published session scope and signed media compatibility.',
     operations: ['listFormMedia', 'uploadFormMedia', 'getFormMediaLink', 'getRespondentMediaLink', 'downloadPrivateFile'],
   },
   {
@@ -648,7 +648,7 @@ export const authorizationCases = [
     id: 'theme-media-shared-contract',
     file: 'packages/postgres/src/form-media.integration.test.ts',
     title: 'keeps uploaded theme images private and attaches only clean images owned by that theme (shared)',
-    scenario: 'Theme-local media ownership, private image grants and clean-file requirements.',
+    scenario: 'Theme-local media ownership, live-authorized preview bytes, signed compatibility and clean-file requirements.',
     operations: ['listThemeMedia', 'uploadThemeMedia', 'getThemeMediaLink'],
   },
   {
@@ -678,7 +678,7 @@ export const authorizationCases = [
     id: 'theme-media-assigned-contract',
     file: 'packages/postgres/src/form-media.integration.test.ts',
     title: 'keeps uploaded theme images private and attaches only clean images owned by that theme (assigned)',
-    scenario: 'Theme-local media ownership, private image grants and clean-file requirements.',
+    scenario: 'Assigned theme media ownership, live-authorized preview bytes, signed compatibility and clean-file requirements.',
     operations: ['listThemeMedia', 'uploadThemeMedia', 'getThemeMediaLink'],
   },
   {

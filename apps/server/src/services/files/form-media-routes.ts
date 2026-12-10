@@ -7,7 +7,8 @@ import { loadForm } from '../forms/form-records.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { imageMediaPage, imageMediaRow, imageUploadParameters, readImageUpload, storeImageUpload, uploadedMedia } from './image-upload.js'
-import { createPrivateFileLinks, fileLinkResponses, privateFileHeaders } from './private-file-links.js'
+import { privateFileHeaders } from './private-file-links.js'
+import { createPrivateImagePreview, imagePreviewColumns, imagePreviewResponses, imagePreviewTransport } from './private-image-preview.js'
 import { respondentFileIdSchema } from './tus-protocol.js'
 import { uploadStorageNames, type UploadStorageSelection } from './upload-records.js'
 
@@ -29,7 +30,7 @@ export function createFormMediaRoutes({ kernel, storage, masterKey, publicUrl, s
 }): readonly HttpRoute[] {
   const readScope = withFormReadScope(kernel, content)
   const writeScope = withFormScope(kernel, content)
-  const links = createPrivateFileLinks(storage, masterKey, publicUrl)
+  const preview = createPrivateImagePreview(storage, masterKey, publicUrl)
   const adapters = uploadStorageNames(storage)
   return [{
     path, method: 'get', operationId: 'listFormMedia', summary: 'List clean images in the form workspace', authentication: 'required',
@@ -64,18 +65,19 @@ export function createFormMediaRoutes({ kernel, storage, masterKey, publicUrl, s
     },
   }, {
     path: `${path}/{fileId}/url`, method: 'get', operationId: 'getFormMediaLink', summary: 'Get a private preview for a workspace image',
-    authentication: 'required', responses: fileLinkResponses,
-    parameters: [formParameter, { in: 'path', name: 'fileId', required: true, schema: respondentFileIdSchema }],
-    async handler({ params }) {
+    authentication: 'required', responses: imagePreviewResponses,
+    parameters: [formParameter, { in: 'path', name: 'fileId', required: true, schema: respondentFileIdSchema }, imagePreviewTransport],
+    async handler({ request, params }) {
       const formId = formIdSchema.parse(params.id)
       const fileId = respondentFileIdSchema.parse(params.fileId)
-      return readScope(async (tx, scope, authority) => {
+      const selected = await readScope(async (tx, scope, authority) => {
         const { workspaceId } = await loadForm(tx, scope, formId, 'forms:read', false, authority)
         const [file] = await tx.query(`
-          SELECT adapter, storage_key AS "storageKey", name, mime FROM core.files WHERE ${visibleMedia} AND id = $4
+          SELECT ${imagePreviewColumns} FROM core.files WHERE ${visibleMedia} AND id = $4
         `, [scope.tenantId, workspaceId, adapters, fileId])
-        return links.issue(authority, file, { tenantId: scope.tenantId, fileId }, 'inline', scope.now)
+        return preview.select(request, authority, file, { tenantId: scope.tenantId, fileId }, scope.now)
       })
+      return preview.open(request, selected)
     },
   }]
 }

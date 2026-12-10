@@ -20,6 +20,7 @@ taggedPng.writeUInt32BE(metadata.length - 4, 33)
 taggedPng.writeUInt32BE(crc32(metadata), 37 + metadata.length)
 
 const databaseEnabled = process.env.WRONGFORM_DATABASE_TESTS === '1'
+const streamMedia = { 'X-WF-Media-Transport': 'stream' }
 test.runIf(databaseEnabled).each(['shared', 'assigned'] as const)(
   'keeps uploaded theme images private and attaches only clean images owned by that theme (%s)', { timeout: 25_000 }, async mode => {
     await withTestDatabase(async ({ pool: authority }) => {
@@ -67,7 +68,7 @@ async function exerciseThemeMedia(pool: DatabasePool, authority: DatabasePool) {
       const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate },
         routes: [...createThemeRoutes(kernel, content), ...createThemeMediaRoutes(context), ...createFileAccessRoutes(context), ...createFormRoutes(kernel, content)] })
-      const get = (url: string) => app.fetch(new Request(url, { headers: { Cookie: cookie } }))
+      const get = (url: string, headers?: Record<string, string>) => app.fetch(new Request(url, { headers: { Cookie: cookie, ...headers } }))
       expect((await get(themes)).status).toBe(403)
       await authority.query("UPDATE core.roles SET permissions = array_append(permissions, 'themes:manage') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
       const create = (name: string) => app.fetch(new Request(themes, { method: 'POST',
@@ -96,13 +97,21 @@ async function exerciseThemeMedia(pool: DatabasePool, authority: DatabasePool) {
       const pending = await (await upload('scan.png', 'scan')).json() as { file: { fileId: string }; status: string }
       expect(pending.status).toBe('quarantined')
       expect(await (await get(base)).json()).toEqual({ items: [uploaded.file], nextCursor: null })
-      const preview = await get(`${base}/${uploaded.file.fileId}/url`)
+      const previewPath = `${base}/${uploaded.file.fileId}/url`
+      const streamed = await get(previewPath, streamMedia)
+      expect(streamed.status).toBe(200)
+      expect(streamed.headers.get('Content-Type')).toBe('image/png')
+      expect(streamed.headers.get('Cache-Control')).toContain('no-store')
+      expect(Buffer.from(await streamed.arrayBuffer())).toEqual(fixedPng)
+      expect((await get(`${base}/${pending.file.fileId}/url`, streamMedia)).status).toBe(404)
+      const preview = await get(previewPath)
       const { url } = await preview.json() as { url: string }
       const download = await app.fetch(new Request(url))
       expect(download.status).toBe(200)
       expect(Buffer.from(await download.arrayBuffer())).toEqual(fixedPng)
       const otherSettings = `${origin}/api/v1/themes/${other}`
       expect((await get(`${otherSettings}/media/${uploaded.file.fileId}/url`)).status).toBe(404)
+      expect((await get(`${otherSettings}/media/${uploaded.file.fileId}/url`, streamMedia)).status).toBe(404)
       expect((await patch(otherSettings, etag(await get(otherSettings)), { logoFileId: uploaded.file.fileId })).status).toBe(422)
       const current = etag(await get(settings))
       expect((await patch(settings, current, { logoFileId: pending.file.fileId })).status).toBe(422)
@@ -122,6 +131,9 @@ async function exerciseThemeMedia(pool: DatabasePool, authority: DatabasePool) {
         await authority.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1', [tenantId])
         expect((await get(formOptions)).status).toBe(404)
       }
+      await authority.query("UPDATE core.roles SET permissions = array_remove(permissions, 'themes:manage') WHERE tenant_id = $1 AND id = $2",
+        [tenantId, roleId])
+      expect((await get(previewPath, streamMedia)).status).toBe(403)
     } finally { await kernel.stop() }
   } finally { await rm(root, { force: true, recursive: true }) }
 }
@@ -156,7 +168,7 @@ test.runIf(databaseEnabled)('sanitizes authored media and limits listing and pre
       const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate }, routes: [...createFileAccessRoutes(context), ...createFormMediaRoutes(context), createRespondentMediaRoute(context)] })
       const base = `${origin}/api/v1/forms/${formId}/media`
-      const get = (url: string) => app.fetch(new Request(url, { headers: { Cookie: cookie } }))
+      const get = (url: string, headers?: Record<string, string>) => app.fetch(new Request(url, { headers: { Cookie: cookie, ...headers } }))
       const upload = (name: string, source: Uint8Array = taggedPng, key?: string) => app.fetch(new Request(base, {
         method: 'POST', headers: { Cookie: cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'image/png',
           'X-WF-Filename': encodeURIComponent(name), ...(key && { 'Idempotency-Key': key }) }, body: new Uint8Array(source),
@@ -178,7 +190,16 @@ test.runIf(databaseEnabled)('sanitizes authored media and limits listing and pre
       expect((await upload('reject.png')).status).toBe(422)
       expect(await (await upload('wait.png')).json()).toMatchObject({ status: 'quarantined' })
       expect(await (await get(base)).json()).toEqual({ items: [file], nextCursor: null })
-      const preview = await get(`${base}/${file.fileId}/url`)
+      const previewPath = `${base}/${file.fileId}/url`
+      expect((await app.fetch(new Request(previewPath, { headers: streamMedia }))).status).toBe(401)
+      const streamed = await get(previewPath, { ...streamMedia, Range: 'bytes=0-7' })
+      expect(streamed.status).toBe(206)
+      expect(streamed.headers.get('Content-Type')).toBe('image/png')
+      expect(streamed.headers.get('Content-Disposition')).toMatch(/^inline;/u)
+      expect(streamed.headers.get('Cache-Control')).toContain('no-store')
+      expect(streamed.headers.get('Content-Range')).toBe(`bytes 0-7/${fixedPng.length}`)
+      expect(Buffer.from(await streamed.arrayBuffer())).toEqual(fixedPng.subarray(0, 8))
+      const preview = await get(previewPath)
       expect(preview.status).toBe(200)
       const { url } = await preview.json() as { url: string }
       const response = await app.fetch(new Request(url))
@@ -186,9 +207,13 @@ test.runIf(databaseEnabled)('sanitizes authored media and limits listing and pre
       expect(response.headers.get('Content-Disposition')).toMatch(/^inline;/u)
       expect(Buffer.from(await response.arrayBuffer())).toEqual(fixedPng)
       expect((await get(`${origin}/api/v1/forms/${otherForm}/media/${file.fileId}/url`)).status).toBe(404)
+      expect((await get(`${origin}/api/v1/forms/${otherForm}/media/${file.fileId}/url`, streamMedia)).status).toBe(404)
       await pool.query(`UPDATE core.roles SET permissions = ARRAY['forms:read'] WHERE tenant_id = $1 AND id = $2`, [tenantId, roleId])
       expect((await upload('forbidden.png')).status).toBe(403)
       expect(await (await get(base)).json()).toEqual({ items: [file], nextCursor: null })
+      expect((await get(previewPath, streamMedia)).status).toBe(200)
+      await pool.query("UPDATE core.roles SET permissions = ARRAY[]::text[] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      expect((await get(previewPath, streamMedia)).status).toBe(403)
       const firstVersion = newId('fv')
       const secondVersion = newId('fv')
       await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)

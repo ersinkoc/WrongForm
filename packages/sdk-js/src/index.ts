@@ -287,6 +287,14 @@ async function openPrivateFile(grant: Promise<Response>, request: typeof globalT
   return response.blob()
 }
 
+async function openImagePreview(result: Promise<Response>, request: typeof globalThis.fetch, signal?: AbortSignal): Promise<Blob> {
+  const response = await result
+  const mime = response.headers.get('content-type')?.split(';')[0]
+  if (mime === 'application/json') return openPrivateFile(Promise.resolve(response), request, signal)
+  if (mime !== 'image/png' && mime !== 'image/jpeg' && mime !== 'image/webp') throw new WrongformApiError(response.status, 'http.invalid_response')
+  return response.blob()
+}
+
 export type RespondentLocator = { readonly token: string } | { readonly tenantSlug: string; readonly slug: string }
 
 export interface StartRespondentInput {
@@ -393,13 +401,10 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
     async read(id: string, token: string, signal?: AbortSignal) {
       return respondentBootstrap.parse(await (await send(session(id), 'GET', undefined, signal, bearer(token))).json())
     },
-    async previewMedia(id: string, token: string, fileId: string, signal?: AbortSignal) {
+    previewMedia(id: string, token: string, fileId: string, signal?: AbortSignal) {
       const path = `${session(id)}/media/${encodeURIComponent(fileId)}/url`
-      const response = await send(path, 'GET', undefined, signal, bearer(token, { 'X-WF-Media-Transport': 'stream' }))
-      const mime = response.headers.get('content-type')?.split(';')[0]
-      if (mime === 'application/json') return openPrivateFile(Promise.resolve(response), options.fetch ?? globalThis.fetch, signal)
-      if (mime !== 'image/png' && mime !== 'image/jpeg' && mime !== 'image/webp') throw new WrongformApiError(response.status, 'http.invalid_response')
-      return response.blob()
+      return openImagePreview(send(path, 'GET', undefined, signal, bearer(token, { 'X-WF-Media-Transport': 'stream' })),
+        options.fetch ?? globalThis.fetch, signal)
     },
     async validateRemote(id: string, token: string, input: {
       readonly validatorId: string
@@ -736,7 +741,8 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
       headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-WF-Filename': encodeURIComponent(file.name), 'Idempotency-Key': key } }),
     formMediaUploadSchema)
   const previewMedia = (path: string, fileId: string, signal?: AbortSignal) =>
-    openPrivateFile(send(resource(path, fileId) + '/url', 'GET', undefined, signal), options.fetch ?? globalThis.fetch, signal)
+    openImagePreview(send(resource(path, fileId) + '/url', 'GET', undefined, signal, { headers: { 'X-WF-Media-Transport': 'stream' } }),
+      options.fetch ?? globalThis.fetch, signal)
   const savedViews = (formId: string) => `${resource('/forms', formId)}/views`
   const pdfSources = (formId: string) => `${resource('/forms', formId)}/draft/pdf-sources`
   const formExports = (formId: string) => `${resource('/forms', formId)}/exports`

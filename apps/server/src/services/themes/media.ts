@@ -4,7 +4,8 @@ import { themeIdSchema } from '../../api/schemas/themes.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { imageMediaPage, imageMediaRow, imageUploadParameters, readImageUpload, storeImageUpload, uploadedMedia } from '../files/image-upload.js'
-import { createPrivateFileLinks, fileLinkResponses, privateFileHeaders } from '../files/private-file-links.js'
+import { privateFileHeaders } from '../files/private-file-links.js'
+import { createPrivateImagePreview, imagePreviewColumns, imagePreviewResponses, imagePreviewTransport } from '../files/private-image-preview.js'
 import { respondentFileIdSchema } from '../files/tus-protocol.js'
 import { uploadStorageNames } from '../files/upload-records.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
@@ -35,7 +36,7 @@ export function createThemeMediaRoutes({ kernel, storage, masterKey, publicUrl, 
   readonly content?: Pick<TenantContentRouter, 'read' | 'write'>
 }): readonly HttpRoute[] {
   const { read, mutate } = tenantManagement(kernel, 'themes:manage', undefined, content)
-  const links = createPrivateFileLinks(storage, masterKey, publicUrl)
+  const preview = createPrivateImagePreview(storage, masterKey, publicUrl)
   const adapters = uploadStorageNames(storage)
   return [{
     path, method: 'get', operationId: 'listThemeMedia', summary: 'List clean images owned by a theme',
@@ -74,18 +75,19 @@ export function createThemeMediaRoutes({ kernel, storage, masterKey, publicUrl, 
     },
   }, {
     path: `${path}/{fileId}/url`, method: 'get', operationId: 'getThemeMediaLink', summary: 'Get a private theme image preview',
-    authentication: 'required', responses: fileLinkResponses,
-    parameters: [themeParameter, { in: 'path', name: 'fileId', required: true, schema: respondentFileIdSchema }],
-    async handler({ params }) {
+    authentication: 'required', responses: imagePreviewResponses,
+    parameters: [themeParameter, { in: 'path', name: 'fileId', required: true, schema: respondentFileIdSchema }, imagePreviewTransport],
+    async handler({ request, params }) {
       const id = themeIdSchema.parse(params.id)
       const fileId = respondentFileIdSchema.parse(params.fileId)
-      return read(async (tx, { tenantId, now }, _, authority) => {
+      const selected = await read(async (tx, { tenantId, now }, _, authority) => {
         await requireTheme(tx, tenantId, id)
         const [file] = await tx.query(`
-          SELECT adapter, storage_key AS "storageKey", name, mime FROM core.files WHERE ${visible} AND id = $4
+          SELECT ${imagePreviewColumns} FROM core.files WHERE ${visible} AND id = $4
         `, [tenantId, id, adapters, fileId])
-        return links.issue(authority, file, { tenantId, fileId }, 'inline', now)
+        return preview.select(request, authority, file, { tenantId, fileId }, now)
       })
+      return preview.open(request, selected)
     },
   }]
 }

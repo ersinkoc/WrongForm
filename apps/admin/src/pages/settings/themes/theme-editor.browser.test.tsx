@@ -112,7 +112,6 @@ test('uploads a private theme image, previews both placements and saves the sele
   const locationBefore = location.pathname + location.search + location.hash
   history.replaceState(null, '', '/admin/settings/themes?theme=thm_fixture')
   const theme = themePath + '/thm_fixture'
-  const assetUrl = '/files/signed-theme-image'
   const id = 'fil_01ARZ3NDEKTSV4RRFFQ69G5FAV'
   const canvas = document.createElement('canvas')
   canvas.width = 3
@@ -128,11 +127,6 @@ test('uploads a private theme image, previews both placements and saves the sele
   const request = vi.fn<typeof globalThis.fetch>(async (input, init) => {
     const url = new URL(String(input), location.origin)
     const requestHeaders = new Headers(init?.headers)
-    if (url.pathname === assetUrl) {
-      expect(init?.credentials).toBe('omit')
-      expect(requestHeaders.has('x-wf-tenant')).toBe(false)
-      return new Response(image, { headers: { 'Content-Type': image.type } })
-    }
     expect(requestHeaders.get('x-wf-tenant')).toBe('tenant')
     if (url.pathname === theme + '/media') {
       if (init?.method !== 'POST') return Response.json({ items: uploaded ? [ref] : [], nextCursor: null })
@@ -143,7 +137,9 @@ test('uploads a private theme image, previews both placements and saves the sele
       return Response.json({ status: 'clean', file: ref }, { status: 201 })
     }
     if (url.pathname === theme + '/media/' + id + '/url') {
-      return Response.json({ url: new URL(assetUrl, location.origin).href, expiresAt: timestamp })
+      expect(init?.credentials).toBe('same-origin')
+      expect(requestHeaders.get('x-wf-media-transport')).toBe('stream')
+      return new Response(image, { headers: { 'Content-Type': image.type } })
     }
     expect(url.pathname).toBe(theme)
     if (init?.method === 'PATCH') {

@@ -237,6 +237,23 @@ test('loads scoped form media and sends the original image with CSRF and a retry
   expect(headers.get('Idempotency-Key')).toBe('attempt-fixture')
   expect(fetch.mock.calls[1]?.[1]?.body).toBe(file)
   expect(fetch.mock.calls[3]?.[1]).toMatchObject({ signal, credentials: 'omit', redirect: 'error' })
+  expect(new Headers(fetch.mock.calls[2]?.[1]?.headers).get('x-wf-media-transport')).toBe('stream')
+})
+
+test.each(['forms', 'themes'] as const)('opens management %s image previews in one authorized request', async collection => {
+  const fileId = 'fil_01ARZ3NDEKTSV4RRFFQ69G5FAV'
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response('preview', { headers: { 'Content-Type': 'image/webp' } }))
+  const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture' })
+  const signal = new AbortController().signal
+  const preview = collection === 'forms' ? client.previewFormMedia : client.previewThemeMedia
+  expect(await (await preview('fixture', fileId, signal)).text()).toBe('preview')
+  expect(fetch).toHaveBeenCalledOnce()
+  const [path, request] = fetch.mock.calls[0] ?? []
+  expect(path).toBe(`/api/v1/${collection}/fixture/media/${fileId}/url`)
+  expect(request).toMatchObject({ signal, credentials: 'same-origin', redirect: 'error' })
+  const headers = new Headers(request?.headers)
+  expect(headers.get('x-wf-tenant')).toBe('tnt_fixture')
+  expect(headers.get('x-wf-media-transport')).toBe('stream')
 })
 
 test('loads published media without sending the respondent bearer to the file address', async () => {

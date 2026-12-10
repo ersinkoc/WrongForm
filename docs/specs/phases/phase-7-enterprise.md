@@ -4057,6 +4057,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Her iki kuruluşta yalnız sahip OIDC ve SAML sağlayıcılarını, SAML metadata içe aktarımını, SCIM anahtarlarını ve dizin eşlemelerini yönetir. Diğer kuruluşun sağlayıcısı, grubu ve eşleme revizyonu kullanılamaz. Kuruluş dışındaki anahtara iptal isteği anahtarı değiştirmez. Okuma yanıtları istemci sırrını ve tam SCIM anahtarını içermez.
 - Doğrulama: Altı PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin 146'sı iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.013 test geçti.
 
+### P7-T16ek — Yönetim görsel önizlemelerini güncel yetkiyle sun
+- [x] Durum
+- Bağımlılık: P7-T16ec, P7-T16eg
+- Referans: §2.9, `07 §4.4 ve §4.5.1`, ADR 1195 ve ADR 1231
+- Dosyalar: Form ve tema görsel uçları, yönetim SDK'sı, PostgreSQL ve Chromium testleri
+- Kabul kriterleri: Form editörü ve tema ayarları temiz görseli tek yetkili istekte alır. Akış çalışma alanı ve tema kapsamını, güncel izni, özel yanıt başlıklarını ve bayt aralığını uygular. Önceki istemci ve sunucu sürümleri imzalı bağlantı sözleşmesiyle çalışır.
+- Doğrulama: Üç PostgreSQL, 43 SDK ve beş rapor testi geçti. Chromium tema ayarlarında üç test geçti. OpenAPI ve ASVS kontrolleri ile genel doğrulamada 3.015 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

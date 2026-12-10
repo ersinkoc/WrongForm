@@ -476,7 +476,7 @@ Birincil iş görünümü platform ve kuruluş yönetimi teslimatlarını ve ort
 | `DELETE /api/v1/forms/:id` | `forms:delete` | Yumuşak silme |
 | `GET /api/v1/forms/:id/media` | `forms:read` | Formun çalışma alanındaki temiz görseller, `?cursor&limit`, `{ items: FileRef[], nextCursor }` |
 | `POST /api/v1/forms/:id/media` | `forms:edit` | En çok 8 MiB PNG, JPEG veya WebP gövdesi, `X-WF-Filename` UTF-8 yüzde kodlanmış dosya adı, isteğe bağlı `Idempotency-Key`. `201`, `{ file: FileRef, status }`. |
-| `GET /api/v1/forms/:id/media/:fileId/url` | `forms:read` | Aynı çalışma alanındaki temiz görsele imzalı `{ url, expiresAt }` |
+| `GET /api/v1/forms/:id/media/:fileId/url` | `forms:read` | Aynı çalışma alanındaki temiz görselin baytlarını `X-WF-Media-Transport: stream` ile döndürür. Başlıksız istek imzalı `{ url, expiresAt }` alır. |
 | `GET /api/v1/forms/:id/draft` | `forms:read` | `{ schema, rev }` |
 | `POST /api/v1/forms/:id/ops` | `forms:edit` | `{ baseRev, tx: { txId, source, label?, mode?, ops } }` → `{ rev, applied, transformed, rejected }` (realtime yoksa HTTP yolu) |
 | `GET /api/v1/forms/:id/ops?sinceRev=` | `forms:read` | Kaçırılan op'lar |
@@ -697,9 +697,11 @@ Telefon başlangıcı için kurulumun SMS kanalı gerekir. Sağlayıcı isteği 
 | `POST /api/v1/themes/validate-css` | `themes:manage` — `{ css }` alır ve doğrulanmış `{ css }` döndürür |
 | `POST /api/v1/themes/{id}/media` | `themes:manage` — `X-WF-Filename` ve PNG, JPEG veya WebP içeriğiyle özel görsel yükler |
 | `GET /api/v1/themes/{id}/media` | `themes:manage` — temiz tema görsellerini sayfalar |
-| `GET /api/v1/themes/{id}/media/{fileId}/url` | `themes:manage` — temiz tema görseline kısa ömürlü önizleme bağlantısı |
+| `GET /api/v1/themes/{id}/media/{fileId}/url` | `themes:manage` — temiz tema görselinin baytlarını `X-WF-Media-Transport: stream` ile döndürür. Başlıksız istek imzalı `{ url, expiresAt }` alır. |
 | `GET /api/v1/forms/{id}/theme-options` | Form için `forms:edit` — etkin tema seçenekleri, sayfalama ve mevcut `selected` kayıt |
 | `PATCH /api/v1/forms/{id}` | Form için `forms:edit` — `themeId` ile etkin tema seçimi veya `null` ile kuruluş varsayılanı |
+
+Yönetim SDK'sı form ve tema önizlemelerinde akışı ister. Sunucu geçerli kuruluş ve kaynak iznini denetler. Akış, özel dosya önbellek politikasını ve tek bayt aralığını destekler. Bkz. [ADR 1231](../adr/1231-stream-management-image-previews.md).
 
 Tema kaydında `customCss` düzenlenebilir kaynak metnidir. Geçersiz CSS `422 validation.theme_css` ve güvenli konum bilgisi döndürür. Yeni yazımlar açık/koyu paleti, yazı tipi, yoğunluk, köşe yarıçapı ve renkli arka planla yerleşimi doğrular. Eski kayıtlar okunabilir. Bkz. [ADR 0400](../adr/0400-theme-record-management.md).
 
