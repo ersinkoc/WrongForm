@@ -114,7 +114,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('serves tenant settings
       expect(usageResult.headers.get('cache-control')).toBe('no-store')
       expect(await usageResult.json()).toEqual({ planId: 'starter',
         limits: { forms: 12, members: 5, submissionsPerMonth: null, storageBytes: null, aiTokensPerMonth: null, customDomains: null },
-        usage: { forms: 0, members: 4, submissionsPerMonth: 0, storageBytes: null, aiTokensPerMonth: null, customDomains: null } })
+        usage: { forms: 0, members: 4, submissionsPerMonth: 0, storageBytes: 0, aiTokensPerMonth: null, customDomains: null },
+        storage: { retainedBytes: '0', reservedBytes: '0' } })
       expect(await (await request(usage, { session: foreignSession })).json()).toMatchObject({ planId: 'large', limits: { members: null }, usage: { members: 1 } })
 
       const versions = await Promise.all([

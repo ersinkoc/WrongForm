@@ -127,7 +127,7 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl, 
       return run(tx, authority === sql ? tx : authority)
     })
   }
-  const terminal = new Set(['auth.forbidden', 'submissions.not_found', 'tenant.not_found', 'tenant.suspended', 'conflict.stale', 'documents.not_found', 'hook.invalid_result', 'validation.document_template', 'conflict.workflow_document_closed'])
+  const terminal = new Set(['auth.forbidden', 'submissions.not_found', 'tenant.not_found', 'tenant.suspended', 'conflict.stale', 'documents.not_found', 'hook.invalid_result', 'validation.document_template', 'conflict.workflow_document_closed', 'quota.storage'])
   const ending = v.strictObject({ submissionId: submissionIdSchema, eventId: v.string().nullable(), workflow: workflowDocumentBindingSchema.nullable() })
   const sendReceiptRequest = async (tx: SqlExecutor, { tenantId, documentId }: Job, submissionId: string, eventId: string | null) => {
     if (!eventId) return
@@ -235,7 +235,7 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl, 
               throw new WfError('conflict.stale', 'The PDF source has changed')
             }
           }
-          await publishDocumentOutput(tx, storage, { ...record, tenantId, documentId, verifyCode: verification }, bytes, signal)
+          await publishDocumentOutput(tx, storage, { ...record, tenantId, documentId, verifyCode: verification }, bytes, signal, authority)
           await tx.query("UPDATE core.document_render_jobs SET status = 'ready', completed_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2",
             [tenantId, documentId])
           await sendReceiptRequest(tx, job, record.submissionId, record.receiptEmailEventId)

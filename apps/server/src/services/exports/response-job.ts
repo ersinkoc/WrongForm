@@ -7,6 +7,7 @@ import type { FormScope } from '../forms/form-access.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { withTenantJobPlacement } from '../tenancy/job-placement.js'
 import type { TenantJobAssignment } from '../tenancy/job-placement.js'
+import { requireStorageCapacity } from '../tenancy/tenant-usage.js'
 import { exportFormatSchema, exportJobPayload, exportQuerySchema, exportRetentionMs } from './export-query.js'
 import type { ExportJobPayload } from './export-query.js'
 import { requireExportJobAccess } from './job-access.js'
@@ -37,7 +38,7 @@ function finalFailure(error: unknown): string | undefined {
   switch (code) {
     case 'auth.forbidden': case 'tenant.suspended': case 'tenant.not_found': case 'forms.not_found':
     case 'workspace.not_found': case 'plugin.unavailable': case 'validation.export_files': case 'validation.export_columns': case 'validation.submission_query':
-    case 'export.transform_failed':
+    case 'export.transform_failed': case 'quota.storage':
       return code
   }
 }
@@ -120,6 +121,7 @@ export function createResponseExportJob({ database, kernel, storage, progress, a
         if (latest.form.workspaceId !== access.form.workspaceId) throw new WfError('auth.forbidden', 'The form workspace has changed')
         await requireCurrentErasureRevision(tx, tenantId, erasureRevision)
         signal.throwIfAborted()
+        await requireStorageCapacity(tx, authority, tenantId, output.size)
         const expiresAt = new Date(completedAt.getTime() + exportRetentionMs)
         await tx.query(`
           INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id,created_at,expires_at)

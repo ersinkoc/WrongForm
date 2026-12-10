@@ -7,7 +7,7 @@ import { noStore, tenantColumns, tenantRow } from './platform-records.js'
 import { checkRevision, etagHeader, ifMatch, revisionColumn, versioned } from './record-revision.js'
 import { tenantManagement } from './tenant-management.js'
 import type { TenantManagementKernel } from './tenant-management.js'
-import { readFormUsage, readMemberQuota, readMonthlySubmissionUsage } from './tenant-usage.js'
+import { readFormUsage, readMemberQuota, readMonthlySubmissionUsage, readStorageUsage } from './tenant-usage.js'
 
 const path = '/api/v1/tenant'
 const tenantSettingsRow = tenantRow.extend({ settings: v.record(v.unknown()) })
@@ -75,8 +75,10 @@ export function createTenantSettingsRoutes({ kernel, content }: {
         const { planId, limits, used } = await readMemberQuota(authority, tenantId, 'reserved')
         const forms = await readFormUsage(tx, tenantId)
         const submissionsPerMonth = await readMonthlySubmissionUsage(tx, tenantId, now) ?? 0
-        return { planId, limits, usage: {
-          forms, members: Number(used), submissionsPerMonth, storageBytes: null, aiTokensPerMonth: null, customDomains: null,
+        const { retained, reserved } = await readStorageUsage(tx, tenantId)
+        return { planId, limits, storage: { retainedBytes: String(retained), reservedBytes: String(reserved) }, usage: {
+          forms, members: Number(used), submissionsPerMonth, storageBytes: retained <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(retained) : null,
+          aiTokensPerMonth: null, customDomains: null,
         } }
       })
       return jsonResponse(tenantUsageSchema.parse(usage), 200, noStore)

@@ -15,3 +15,5 @@ Unexpired unfinished uploads reserve their declared length separately. Serialize
 ## Consequences
 
 Quota accounting measures logical file bytes. Temporary staging copies, encryption overhead and rejected content are outside the allowance. Expired reservations stop consuming capacity without changing existing cleanup rules.
+
+Generated outputs use the same lock at publication. Bulk documents and response exports may transfer a private candidate before checking the live source. A refused candidate follows the existing unpublished-output cleanup. Previously published files remain available. Exact usage is reported as decimal strings alongside the safe-integer compatibility count.

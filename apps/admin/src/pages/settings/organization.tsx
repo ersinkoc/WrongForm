@@ -24,6 +24,13 @@ const settings = v.strictObject({ name: v.string().trim().min(1).max(160), local
     try { new Intl.DateTimeFormat('en', { timeZone: value }); return true } catch { return false }
   }, 'Invalid time zone.'), primary: color, primaryContrast: color, pdfa: v.boolean() })
 
+const storageUnits = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte', 'petabyte'] as const
+function formatStorage(bytes: string | number, locale: string) {
+  const value = Number(bytes)
+  const scale = Math.min(storageUnits.length - 1, Math.floor(Math.log10(Math.max(1, value)) / 3))
+  return new Intl.NumberFormat(locale, { style: 'unit', unit: storageUnits[scale] ?? 'byte', maximumFractionDigits: 2 }).format(value / 1_000 ** scale)
+}
+
 function EditOrganization({ record, onSaved }: { readonly record: Revision<TenantDetails>; readonly onSaved: (updated: Revision<TenantDetails>) => void }) {
   const { t } = useMessages()
   const client = useApi()
@@ -50,7 +57,7 @@ function EditOrganization({ record, onSaved }: { readonly record: Revision<Tenan
 
 export default function Organization() {
   const client = useApi()
-  const { t, formatNumber } = useMessages()
+  const { t, formatNumber, locale } = useMessages()
   const editable = useTenantPermissions().includes('tenant:manage')
   const load = useCallback((signal: AbortSignal) => Promise.all([client.tenantRevision(signal), client.usage(signal)]), [client])
   const [data, retry] = useResource(load)
@@ -58,7 +65,7 @@ export default function Organization() {
   if (data.kind === 'loading') return <><PageHeading>{t('navigation.general')}</PageHeading><p role="status">{t('app.loading')}</p></>
   if (data.kind === 'error') return <><PageHeading>{t('navigation.general')}</PageHeading><RequestError error={data.error} />
     <Button variant="secondary" onClick={retry}>{t('app.retry')}</Button></>
-  const [current, { usage, limits }] = data.value
+  const [current, { usage, limits, storage }] = data.value
   const record = saved ?? current
   const tenant = record.value
   const formCount = usage.forms
@@ -83,6 +90,14 @@ export default function Organization() {
           ? t('tenant.monthlyResponsesUnlimited', { used: formatNumber(responseCount) })
           : t('tenant.monthlyResponsesOfLimit', { used: formatNumber(responseCount), limit: formatNumber(responseLimit) })}
           <small className="block text-xs font-medium text-(--wf-color-muted)">{t('tenant.monthlyResponsesPeriod')}</small>
+        </dd>
+      </dl></Card>}
+      {storage && limits.storageBytes !== undefined && <Card><dl>
+        <dt>{t('tenant.storage')}</dt>
+        <dd>{limits.storageBytes === null
+          ? t('tenant.storageUnlimited', { retained: formatStorage(storage.retainedBytes, locale) })
+          : t('tenant.storageOfLimit', { retained: formatStorage(storage.retainedBytes, locale), limit: formatStorage(limits.storageBytes, locale) })}
+          <small className="block text-xs font-medium text-(--wf-color-muted)">{t('tenant.storageReserved', { reserved: formatStorage(storage.reservedBytes, locale) })}</small>
         </dd>
       </dl></Card>}
     </div>

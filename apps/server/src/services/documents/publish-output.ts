@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
-import type { OutboxTransaction, StorageDriver } from '@wrongform/kernel'
+import type { OutboxTransaction, SqlExecutor, StorageDriver } from '@wrongform/kernel'
 import { storeCanonicalFile } from '../files/canonical-file.js'
 import { submissionRevisionSchema } from '../submissions/metadata.js'
 import { requireActiveTenant } from '../tenancy/tenant-management.js'
+import { requireStorageCapacity } from '../tenancy/tenant-usage.js'
 import { isDocumentPdf } from './pdf-bytes.js'
 import { claimDocumentVerificationCode, documentVerificationCode, reserveDocumentVerificationCode } from './verification-code.js'
 
@@ -28,7 +29,7 @@ interface DocumentTarget {
 }
 
 export async function publishDocumentOutput(tx: OutboxTransaction, storage: { readonly name: string; readonly driver: StorageDriver },
-  target: DocumentTarget, bytes: Uint8Array, signal: AbortSignal) {
+  target: DocumentTarget, bytes: Uint8Array, signal: AbortSignal, authority: SqlExecutor = tx) {
   const { tenantId, workspaceId, submissionId, documentId, fileId, templateId, templateVersion, revision, requestedAt } = target
   signal.throwIfAborted()
   await requireActiveTenant(tx, tenantId, false)
@@ -71,6 +72,7 @@ export async function publishDocumentOutput(tx: OutboxTransaction, storage: { re
   if (target.verifyCode !== undefined && !await claimDocumentVerificationCode(tx, tenantId, documentId, verifyCode)) {
     throw new WfError('document.verify_code_collision', 'Document verification requires a new code')
   }
+  await requireStorageCapacity(tx, authority, tenantId, bytes.length)
   // Claim the file and verification code before writing bytes to private storage.
   await tx.query(`
     INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, sha256, status, owner_type, owner_id)

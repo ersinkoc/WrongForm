@@ -6,7 +6,7 @@ import { responseExportAcceptedSchema, responseExportLinkSchema } from '@wrongfo
 import { createIdentitySessions, createWrongformKernel, emptySchema, eventEnvelopeSchema, EventProcessor, newId, Outbox, runCoreMigrations } from '@wrongform/kernel'
 import type { TenantContentRouter } from '@wrongform/kernel'
 import { createFormEmailRenderer, createHttpApp, createLocalStorage, createResponseExportJob, createResponseExportRoutes,
-  createTenantAuthenticator, registerResponseExportNotice } from '@wrongform/server'
+  createTenantAuthenticator, createTenantSettingsRoutes, registerResponseExportNotice } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -14,7 +14,7 @@ import { withTestDatabase } from './test-database.js'
 
 const publicUrl = 'https://assigned-export.example.test'
 const reference = 'export-fixture'
-const exportPermissions = ['submissions:read', 'submissions:export']
+const exportPermissions = ['submissions:read', 'submissions:export', 'tenant:read']
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exports selected responses and grants downloads only on the active assigned database', { timeout: 30_000 }, async () => {
   await withTestDatabase(async ({ pool: source }) => withTestDatabase(async ({ pool: target }) => {
@@ -74,7 +74,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exports selected respo
         security: { requests: kernel.requests, publicUrl, authenticate: createTenantAuthenticator({
           database: primary, sessions: createIdentitySessions(primary, { masterKey }), resolvePermissions,
         }) },
-        routes: createResponseExportRoutes({ kernel, storage, masterKey, publicUrl, content }),
+        routes: [...createResponseExportRoutes({ kernel, storage, masterKey, publicUrl, content }), ...createTenantSettingsRoutes({ kernel, content })],
       })
       const job = createResponseExportJob({ database, kernel, storage, progress: true,
         assignment: { primary, tenantId, reference }, report: () => expect.unreachable('Export cleanup failed') })
@@ -112,6 +112,25 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exports selected respo
       expect(await target.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'export.completed'", [tenantId])).toHaveLength(1)
       expect(await source.query('SELECT id FROM core.exports WHERE tenant_id = $1', [tenantId])).toEqual([])
       expect(await source.query('SELECT id FROM core.files WHERE tenant_id = $1', [tenantId])).toEqual([])
+      const reservation = newId('fil')
+      await target.query(`INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,status,owner_type,owner_id)
+        VALUES ($2,$1,'local',$3,'Pending','application/octet-stream',7,'uploading','ai',$4)`,
+      [tenantId, reservation, `t/${tenantId}/2026/12/${reservation}`, workspaceId])
+      await target.query(`INSERT INTO core.uploads (id,tenant_id,file_id,length,owner_user_id,metadata,expires_at)
+        VALUES ($2,$1,$3,7,$4,'{}',clock_timestamp() + interval '1 hour')`, [tenantId, newId('upl'), reservation, newId('usr')])
+      await source.query(`UPDATE core.plans p SET limits = p.limits || '{"storageBytes":10}'::jsonb
+        FROM core.tenants t WHERE t.plan_id = p.id AND t.id = $1`, [tenantId])
+      const storageUsage = () => get('/api/v1/tenant/usage').then(response => response.json())
+      expect(await storageUsage()).toMatchObject({ limits: { storageBytes: 10 }, usage: { storageBytes: 3 },
+        storage: { retainedBytes: '3', reservedBytes: '7' } })
+      const blocked = responseExportAcceptedSchema.parse(await (await post('storage-denied')).json())
+      const nextWrite = uploaded.length
+      await job.handle({ tenantId, exportId: blocked.id }, signal)
+      expect(await (await get('/api/v1/exports/' + blocked.id)).json()).toMatchObject({ status: 'failed', failureCode: 'quota.storage' })
+      expect(uploaded).toHaveLength(nextWrite + 1)
+      expect(await driver.head(uploaded[nextWrite] ?? expect.unreachable('Expected an unpublished output'))).toBeNull()
+      expect(await target.query('SELECT id FROM core.files WHERE tenant_id = $1 AND owner_id = $2', [tenantId, blocked.id])).toEqual([])
+      expect(await storageUsage()).toMatchObject({ storage: { retainedBytes: '3', reservedBytes: '7' } })
       const [finished] = await target.query("SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'export.completed'", [tenantId])
       const completed = eventEnvelopeSchema.parse(finished?.payload)
       const events = new Outbox(database, kernel.events.catalog)

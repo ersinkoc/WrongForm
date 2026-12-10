@@ -3569,7 +3569,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Doğrulama: Dört dosyada beş PostgreSQL testi, ayrı PostgreSQL 19 hedef provası ve kuruluş ayarlarında iki Chromium testi geçti. Genel doğrulamanın kapsam koşusunda 2.983 test geçti.
 
 ### P7-T16ce — Kuruluşun dosya depolama kotasını uygula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16cea, P7-T16ceb, P7-T16cec
 - Referans: §2.7 ve §2.9, `03 §6`, `07 §4.2 ve §4.5`, ADR 1175
 - Kabul kriterleri: Yüklemeler ve üretilen dosyalar aynı kuruluş bütçesini kullanır. Eşzamanlı işlemler sınırı aşmaz. Kuruluş ayarları saklanan ve ayrılan kullanım miktarını gösterir.
@@ -3591,10 +3591,12 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Doğrulama: On iki dosyada 38 odaklı test ve ayrı PostgreSQL 19 hedef provası geçti. Ayrı hedefte taşınmış aktif rezervasyon ve yönetim yüklemesi aynı sınıra dahil edildi. Genel doğrulamanın kapsam koşusunda 2.983 test geçti.
 
 ### P7-T16cec — Üretilen dosyaları denetle ve kullanımı göster
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16ceb
 - Referans: §2.7, `07 §4.2`, ADR 1175
+- Dosyalar: PDF, belge paketi, yanıt ve kişisel veri dışa aktarma işçileri, kuruluş API'si ve yönetim ekranı, DB ve Chromium testleri
 - Kabul kriterleri: PDF ve dışa aktarma işleri yeni özel dosyaları aynı kota altında saklar. Kuruluş API'si ve yönetim ekranı sınırı, saklanan dosya baytlarını ve etkin rezervasyonları gösterir.
+- Doğrulama: Altı dosyada 12 PostgreSQL testi ve üç Chromium testi geçti. Paylaşılan ve ayrı hedef işçileri kota reddinde yeni dosyayı yayımlamadı. Genel doğrulamanın kapsam koşusunda 2.983 test geçti.
 
 ## 4. Çıkış kapısı
 

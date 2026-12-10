@@ -220,6 +220,7 @@ function ExportHistoryRow({ job, highlighted }: { readonly job: ResponseExport; 
     {job.status === 'running' && <p className="m-0 text-xs text-(--wf-color-muted)" role="status">{t('export.processed', { count: job.processedCount })}</p>}
     {job.status === 'ready' && job.rowCount !== null && <p className="m-0 text-xs text-(--wf-color-muted)" role="status">{t('export.rows', { count: job.rowCount })}</p>}
     {job.status === 'failed' && <p className="m-0 text-xs text-(--wf-color-muted)">{t(job.failureCode === 'auth.forbidden' ? 'error.forbidden'
+      : job.failureCode === 'quota.storage' ? 'error.storageQuota'
       : job.failureCode === 'export.transform_failed' ? 'export.transformFailed' : 'export.createAgain')}</p>}
     <RequestError error={download.error} />
   </li>

@@ -8,6 +8,7 @@ import type { TenantJobAssignment } from '../tenancy/job-placement.js'
 import { requireTenantJobIdentity } from '../tenancy/job-identity.js'
 import { currentTenantPermissions } from '../tenancy/tenant-management.js'
 import type { ManagementScope } from '../tenancy/tenant-management.js'
+import { requireStorageCapacity } from '../tenancy/tenant-usage.js'
 import { privacyErasureRevision, requireCurrentErasureRevision } from './erasure-revision.js'
 import { requireProtectedArchiveAccess } from './protected-archive-access.js'
 import { stagePrivacyArchive, storePrivacyArchive } from './render-archive.js'
@@ -18,7 +19,7 @@ const preparedActor = v.strictObject({ kind: v.enum(['user', 'apiKey']), id: v.s
 const permissions = { tenant: new Set(['gdpr:manage', 'submissions:read_sensitive']), workspaces: new Map() }
 const expiryMs = 7 * 86_400_000
 const terminal = new Set(['auth.forbidden', 'tenant.suspended', 'tenant.not_found', 'gdpr.request.not_found', 'gdpr.subject_unavailable',
-  'gdpr.invalid_publication', 'validation.gdpr_kind', 'plugin.unavailable'])
+  'gdpr.invalid_publication', 'validation.gdpr_kind', 'plugin.unavailable', 'quota.storage'])
 
 async function fail(tx: SqlExecutor, job: Job, attempt: string | null) {
   await tx.query(`UPDATE core.gdpr_requests SET status = 'failed', attempt_id = NULL, completed_at = clock_timestamp()
@@ -87,6 +88,7 @@ export function createPrivacyExportJob({ database, kernel, masterKey, secrets, s
             await requireProtectedArchiveAccess(authority, scope, archive.protectedWorkspaces)
             await requireCurrentErasureRevision(tx, tenantId, erasureRevision)
             signal.throwIfAborted()
+            await requireStorageCapacity(tx, authority, tenantId, archive.size)
             const result = await storePrivacyArchive(storage, storageKey, archive, signal)
             const completedAt = new Date()
             const expiresAt = new Date(completedAt.getTime() + expiryMs)

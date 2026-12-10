@@ -27,7 +27,9 @@ export const storedTenantSettings = v.object({
 })
 
 const usageCount = v.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
+const decimalBytes = v.string().regex(/^(0|[1-9]\d*)$/u)
 export const tenantUsageSchema = v.strictObject({
   planId: planIdSchema, limits: planLimitsSchema,
   usage: planLimitsSchema.extend({ forms: usageCount, members: usageCount, submissionsPerMonth: usageCount }),
+  storage: v.strictObject({ retainedBytes: decimalBytes, reservedBytes: decimalBytes }),
 })

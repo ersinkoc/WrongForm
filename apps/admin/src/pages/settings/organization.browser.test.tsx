@@ -25,7 +25,8 @@ test('shows the automatic PDF default and saves the organization preference with
     const path = new URL(String(input), location.origin).pathname
     if (path.endsWith('/oidc-provider-options')) return Response.json({ publicOrigin: 'https://forms.example.test', roles: [] })
     if (path.endsWith('/oidc-providers')) return Response.json({ items: [], nextCursor: null })
-    if (path.endsWith('/usage')) return Response.json({ usage: { forms: 5, members: 1, submissionsPerMonth: 23 }, limits: { forms: 8, members: 10, submissionsPerMonth: 60 } })
+    if (path.endsWith('/usage')) return Response.json({ usage: { forms: 5, members: 1, submissionsPerMonth: 23 },
+      limits: { forms: 8, members: 10, submissionsPerMonth: 60, storageBytes: 2_000_000 }, storage: { retainedBytes: '1500000', reservedBytes: '75000' } })
     if (init?.method === 'GET') return Response.json(tenant, { headers: { ETag: '"initial"' } })
     expect(init?.method).toBe('PATCH')
     expect(new Headers(init?.headers).get('if-match')).toBe('"initial"')
@@ -41,6 +42,9 @@ test('shows the automatic PDF default and saves the organization preference with
     await expect.element(page.getByText('5 of 8', { exact: true })).toBeVisible()
     await expect.element(page.getByText('Responses this month', { exact: true })).toBeVisible()
     await expect.element(page.getByText('23 of 60', { exact: false })).toBeVisible()
+    await expect.element(page.getByText('File storage', { exact: true })).toBeVisible()
+    await expect.element(page.getByText('1.5 MB stored of 2 MB', { exact: false })).toBeVisible()
+    await expect.element(page.getByText('75 kB reserved for uploads', { exact: true })).toBeVisible()
     const setting = page.getByRole('switch', { name: 'Archive automatic PDFs' })
     await expect.element(setting).not.toBeChecked()
     await setting.click()

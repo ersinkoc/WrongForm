@@ -237,5 +237,21 @@ async function exerciseBatch(pool: DatabasePool, authority: DatabasePool) {
       expect(peakBuffers).toBeLessThan(96 * 1024 * 1024)
       process.stdout.write(JSON.stringify({ documentBatchTotal: large.total, elapsedMs, peakBuffers }) + '\n')
     }
+
+    const blocked = documentBatchAcceptedSchema.parse(await (await queue({ formId, submissionIds: [second], merge: true }, 'storage-denied')).json())
+    const [blockedBatch] = await pool.query('SELECT file_id FROM core.document_bulk_jobs WHERE tenant_id = $1 AND id = $2', [tenantId, blocked.id])
+    const blockedFileId = v.string().parse(blockedBatch?.file_id)
+    let unpublishedKey: string | undefined
+    beforeStored.mockImplementation(async key => {
+      if (!key.endsWith('/' + blockedFileId)) return
+      unpublishedKey = key
+      await authority.query(`UPDATE core.plans p SET limits = p.limits || '{"storageBytes":0}'::jsonb
+        FROM core.tenants t WHERE p.id = t.plan_id AND t.id = $1`, [tenantId])
+    })
+    await job.handle({ tenantId, batchId: blocked.id }, signal)
+    expect(await (await request('/api/v1/document-batches/' + blocked.id)).json())
+      .toEqual({ id: blocked.id, status: 'failed', formId, total: 1, completed: 1 })
+    expect(await driver.head(unpublishedKey ?? expect.unreachable('Expected the unpublished batch'))).toBeNull()
+    expect(await pool.query('SELECT id FROM core.files WHERE tenant_id = $1 AND id = $2', [tenantId, blockedFileId])).toEqual([])
   } finally { await kernel.stop(); await rm(directory, { recursive: true, force: true }) }
 }

@@ -16,6 +16,7 @@ import { mergePdfDocuments } from './bulk-pdf.js'
 import { loadDocumentBatchForm } from './bulk-request.js'
 import { withTenantJobPlacement } from '../tenancy/job-placement.js'
 import type { TenantJobAssignment } from '../tenancy/job-placement.js'
+import { requireStorageCapacity } from '../tenancy/tenant-usage.js'
 import { maxDocumentPdfBytes } from './pdf-bytes.js'
 import { requireDocumentJobScope } from './render-jobs.js'
 import type { createDocumentRenderJob } from './render-jobs.js'
@@ -51,7 +52,7 @@ export function createDocumentBatchJob({ database, kernel, storage, render, assi
     await tx.query(`UPDATE core.document_bulk_jobs SET status = 'failed', completed_at = clock_timestamp()
       WHERE tenant_id = $1 AND id = $2 AND status = 'queued'`, [tenantId, batchId])
   })
-  const terminal = new Set(['auth.forbidden', 'forms.not_found', 'workspace.not_found', 'tenant.not_found', 'tenant.suspended', 'conflict.stale', 'validation.document_bulk'])
+  const terminal = new Set(['auth.forbidden', 'forms.not_found', 'workspace.not_found', 'tenant.not_found', 'tenant.suspended', 'conflict.stale', 'validation.document_bulk', 'quota.storage'])
 
   async function renderMembers({ tenantId, batchId }: DocumentBatchJob, total: number, signal: AbortSignal) {
     let rendered = 0
@@ -138,6 +139,7 @@ export function createDocumentBatchJob({ database, kernel, storage, render, assi
               const form = await requireBatchAccess(primary, tx, authority, tenantId, record)
               await requireDocumentBatchCurrent(tx, tenantId, record)
               signal.throwIfAborted()
+              await requireStorageCapacity(tx, authority, tenantId, size)
               await tx.query(`INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, sha256, status, owner_type, owner_id)
                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'clean','document_bulk',$9)`,
               [record.fileId, tenantId, storage.name, storageKey, form.slug + '-documents.' + extension, mime, size, sha256, batchId])
