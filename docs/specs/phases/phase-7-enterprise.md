@@ -4568,13 +4568,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 - [ ] Durum
 - Bağımlılık: P7-T16gj, P7-T16gq
-- Referans: `00 §6`, ADR 1282, ADR 1291, ADR 1294
-- Dosyalar: `.github/workflows/native-ios-safari.yml`, `tooling/browser-tests/run-native-{ios-safari,safari}.sh`, `apps/admin/test/e2e/{company-native-safari.e2e,native-webdriver}.ts`
+- Referans: `00 §6`, ADR 1282, ADR 1291, ADR 1294, ADR 1296
+- Dosyalar: `.github/workflows/native-ios-safari.yml`, `tooling/browser-tests/run-native-{ios-safari,safari}.sh`, `apps/admin/test/e2e/{company-editor.e2e,company-native-safari.e2e,native-webdriver}.ts`
 - Kabul kriterleri: SafariDriver iPhone simülatöründeki gerçek iOS 16.0 Safari oturumuna bağlanır. Yayımlanmış form mobil genişlikte taşmadan görünür. E-posta doğrulaması, PDF yüklemesi, açık rıza ve gönderimden sonra bir kalıcı yanıt doğrulanır.
 - İlk GitHub koşusu iOS 16.0 (20A360) çalışma ortamını kurup iPhone'u açtı. SafariDriver, simülatördeki Safari oturumu başlamadan önce bağlantı zaman aşımı bildirdi. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48607917285/job/149371924108)
 - İkinci ARM64 koşusunda MobileSafari süreci başlatıldı ve SafariDriver 27.2 aynı mobil bağlantı zaman aşımını verdi. Intel SafariDriver 26.6 koşusu ile karşılaştırma yapılır. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48612552607/job/149388556323)
 - Intel koşusunda iOS 16.0 simülatörü ve MobileSafari açıldı. Örnek formu yayımlamak için açılan masaüstü Safari oturumu zaman aşımına uğradı. Mobil koşu için örnek formu yayımlama işi Chromium kurulum provasına taşındı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48615430999/job/149398889139)
 - Chromium ile örnek form hazırlandı. Intel SafariDriver, iPhone'daki MobileSafari süreci açıkken uzaktaki oturuma bağlanamadı. Oturum kurulmadan verilen hata için SafariDriver tanısı CI çıktısına eklenir. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48620613935/job/149417542674) · [ADR 1294](../../adr/1294-capture-ios-safaridriver-session-diagnostics.md)
+- Bir sonraki provada Chromium giriş modülünü yüklerken beş saniyelik görünürlük denetimi doldu. Doğrulamalar mevcut yirmi saniyelik tarayıcı işlem sınırını kullanır. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48625866418/job/149436309333) · [ADR 1296](../../adr/1296-wait-for-lazy-login-on-native-browser-runners.md)
+- Yerel Chromium provası giriş modülünü 7,5 saniye geciktirdi. Önceki denetim giriş alanını beklerken doldu. Yeni denetim kuruluş girişi, düzenleyici ve örnek form yayımını geçti.
 
 ### P7-T16gs — Paket provasında yeniden başlatma durumunu doğrula
 

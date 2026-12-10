@@ -1,10 +1,12 @@
-import { expect } from '@playwright/test'
+import { expect as playwrightExpect } from '@playwright/test'
 import type { Browser, Page } from '@playwright/test'
 import type { withCompanyInstallation } from './company-installation.e2e.ts'
 
 type Installation = Pick<Parameters<Parameters<typeof withCompanyInstallation>[0]>[0],
   'origin' | 'tenant' | 'tenantId' | 'sampleFormId' | 'editorSignIn'>
 type EditorStage = 'sign-in' | 'organization-confirmation' | 'forms' | 'editor'
+const editorTimeoutMs = 20_000
+const expect = playwrightExpect.configure({ timeout: editorTimeoutMs })
 
 export async function withCompanyEditor(fixture: Installation, browser: Browser, exercise?: (page: Page) => Promise<void>,
   observe?: (stage: EditorStage, page: Page) => Promise<void>) {
@@ -13,7 +15,7 @@ export async function withCompanyEditor(fixture: Installation, browser: Browser,
   const context = await browser.newContext({ locale: 'en-US', ignoreHTTPSErrors: fixture.origin.protocol === 'https:' })
   try {
     const page = await context.newPage()
-    page.setDefaultTimeout(20_000)
+    page.setDefaultTimeout(editorTimeoutMs)
     const login = new URL('/admin/login', fixture.origin)
     login.search = new URLSearchParams({ tenant: fixture.tenant, returnTo: '/admin/forms' }).toString()
     await page.goto(login.href)
