@@ -169,6 +169,15 @@ export const authorizationCases = [
       'listScimRoleOptions', 'readScimRoleMapping', 'updateScimRoleMapping'],
   },
   {
+    id: 'default-role-tenant-configuration-contract',
+    file: 'packages/postgres/src/tenant-configuration-permissions.integration.test.ts',
+    title: 'separates script and key ownership from SMTP administration for every default role',
+    scenario: 'Two organizations and all default roles check script drafts and previews, local response key status, and scoped SMTP settings with redacted credentials.',
+    operations: ['listTenantScripts', 'createTenantScript', 'getTenantScript', 'listTenantScriptVersions', 'getTenantScriptVersion',
+      'appendTenantScriptVersion', 'previewTenantScript', 'activateTenantScriptVersion', 'checkTenantResponseKey',
+      'initializeTenantResponseKey', 'getTenantSmtp', 'updateTenantSmtp'],
+  },
+  {
     id: 'default-role-organization-policy-contract',
     file: 'packages/postgres/src/organization-policy-permissions.integration.test.ts',
     title: 'keeps security policies owner-only and general reads scoped to organization administrators',
