@@ -4226,6 +4226,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Paketlenen ortak yönetim oturumu, platform ve SCIM dizin işlemleri kendi matrisleriyle eşleşir. Yalnız genel yetki senaryosu bulunan veya başka işleme ait matrise işaret eden kayıt zorunlu kontrolü geçemez. Hata, eksik matrisle birlikte yöntemi, yolu ve işlem kimliğini gösterir. Rapor hata öncesi yüklenir.
 - Doğrulama: Yedi rapor testi ve iş akışı sözdizimi denetimi geçti. Paketlenmiş 441 işlemin bu üç matris kapsamındaki 323'ü denetimden geçti. Üç ayrı örnekten matris kanıtı kaldırıldığında genel kanıt denetimi geçti, yeni denetim üç satırı birlikte bildirdi. Genel doğrulamada 3.017 test geçti.
 
+### P7-T16ff — Yayımlanmış formda katılımcı oturumunu doğrula
+- [x] Durum
+- Bağımlılık: P7-T16fe
+- Referans: §2.9, `07 §4.5`, ADR 0312, ADR 0313, ADR 0314, ADR 0360, ADR 1225 ve ADR 1252
+- Dosyalar: PostgreSQL katılımcı oturum testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Aynı kısa ada sahip iki kuruluşun form bağlantıları kendi yayınlarını açar. Her oturum kendi dilini, taslağını, özel seçeneklerini, uzak alan doğrulamasını ve gönderimini kullanır. Yönetim oturumu, aynı kuruluştaki başka katılımcı ve diğer kuruluşun katılımcısı bu oturumun işlemlerini yapamaz. Gönderim yalnız ilgili kuruluşun yanıtını oluşturur ve ilgili taslağı kaldırır.
+- Doğrulama: 29 PostgreSQL testi, yedi kanıt raporu testi ve ASVS kontrolü geçti. Sekiz paketlenmiş katılımcı işlemi matrise bağlandı. Genel doğrulamada 3.017 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

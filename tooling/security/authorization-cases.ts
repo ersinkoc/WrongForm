@@ -526,6 +526,14 @@ export const authorizationCases = [
     operations: ['createBulkFormAccessLinks'],
   },
   {
+    id: 'respondent-session-authority-matrix-contract',
+    file: 'packages/postgres/src/respondent-session-permissions.integration.test.ts',
+    title: 'keeps form reads, validation and submissions inside the issuing respondent session',
+    scenario: 'Two published organizations share a form slug. Bootstrap and each session proof bind the publication, locale, draft, private options, remote validation, and response. Management sessions and other respondents cannot act on it.',
+    operations: ['startRespondentSession', 'readRespondentSession', 'setRespondentLocale', 'saveRespondentDraft',
+      'validateRespondentField', 'readRespondentOptions', 'readRespondentDatasetOptions', 'submitRespondentForm'],
+  },
+  {
     id: 'respondent-bootstrap-contract',
     file: 'packages/postgres/src/respondent-start-http.integration.test.ts',
     title: 'returns only published function sources after form session validation',
