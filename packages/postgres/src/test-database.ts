@@ -11,13 +11,12 @@ interface TestDatabase {
   readonly connection: Sql
 }
 
-export async function withTestDatabase(run: (database: TestDatabase) => Promise<void>): Promise<void> {
-  const base = 'postgres://wrongform:wrongform@127.0.0.1:5432/wrongform'
-  const admin = postgres(base, { max: 1 })
+export async function withTestDatabase(run: (database: TestDatabase) => Promise<void>, port = 5432): Promise<void> {
+  const url = new URL(`postgres://wrongform:wrongform@127.0.0.1:${port}/wrongform`)
+  const admin = postgres(url.href, { max: 1 })
   const name = `wf_test_${randomUUID().replaceAll('-', '')}`
   try {
     await admin`CREATE DATABASE ${admin.identifier(name)}`
-    const url = new URL(base)
     url.pathname = name
     const pool = postgresDriver({ url: url.href, max: 5 })
     const connection = postgres(url.href, { max: 2 })

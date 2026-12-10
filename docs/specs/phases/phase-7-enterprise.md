@@ -4482,11 +4482,13 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 - [ ] Durum
 - Bağımlılık: P7-T11hg, P3-T08
-- Referans: `00 §6`, §2.7, Faz 3 gelen kutusu ve ADR 1281
-- Dosyalar: `packages/postgres/src/{install-capacity-fixture,submission-inbox.integration.test}.ts`, `docs/operations/self-hosting.md`
+- Referans: `00 §6`, §2.7, Faz 3 gelen kutusu, ADR 1281 ve ADR 1295
+- Dosyalar: `packages/postgres/src/{install-capacity-fixture,submission-inbox.integration.test,test-database}.ts`, `docs/operations/self-hosting.md`
 - Kabul kriterleri: Tek veritabanında 1.000 kuruluş, 100.000 sürüm ve 50.000.000 yanıt sayılır. Bir milyon yanıtlı formda filtreli ilk ve devam sayfası 20 ölçümde ayrı ayrı P95 < 500 ms sağlar. Rapor gerçek satır sayımlarını, örnekleri, PostgreSQL sürümünü ve disk hacmini saklar.
 - Yerel kanıt: 40.000 yanıtta ilk sayfa P95 32,32 ms, devam sayfası P95 32,45 ms oldu. Altı mevcut PostgreSQL gelen kutusu testi ve 3.025 genel test geçti. Tam koşu 500.000 yanıttaki büyümeye göre yaklaşık 83,5 GiB ek alan öngördü ve 51,1 GiB boş alanla güvenli biçimde durdu. 50 milyon yanıt ölçümü açık.
 - Tek formlu PostgreSQL 19 provası: Bir milyon yanıtta filtreli ilk sayfa P95 28,12 ms, devam sayfası P95 27,38 ms oldu. [ADR 1293](../../adr/1293-time-million-response-fixture-separately.md)
+- Tam prova yerel test PostgreSQL'ini ayrı porttan seçebilir ve dört saatlik test sınırı kullanır. [ADR 1295](../../adr/1295-run-capacity-rehearsal-on-an-isolated-postgres.md)
+- Ayrı porttaki PostgreSQL 19 provası 4 kuruluş, 12 sürüm ve 40.000 yanıtı doğruladı. İlk ve devam sayfalarında yirmişer örneğin P95 değerleri 25,31 ms ve 24,98 ms oldu. Prova sonrası geçici veritabanı kalmadı. Varsayılan portta gelen kutusu iş akışı testi de geçti.
 
 ### P7-T16gj — Paketlenmiş yönetim ve katılımcı akışını tarayıcılarda doğrula
 

@@ -118,7 +118,9 @@ For a local Ollama installation, start Ollama with `OLLAMA_NO_CLOUD=1` and set `
 
 ## Rehearse shared PostgreSQL capacity
 
-On a test host, start the development PostgreSQL instance and run `pnpm test:db:prepare`. The rehearsal creates a temporary database and seeds it with 1,000 organizations, 100,000 published form versions, and 50 million synthetic responses. Set `WRONGFORM_CAPACITY_STORAGE_PATH` to an accessible path on the PostgreSQL data filesystem if it differs from the workspace filesystem. After the first 500,000 responses, the full run reports the projected additional database space. It stops if the estimate would leave less than 8 GiB or if available space later falls below that limit. Allow time and disk capacity for the data, indexes, and WAL.
+Run the rehearsal from the PostgreSQL test host. With the default development setup, start PostgreSQL and run `pnpm test:db:prepare`. For a separate instance, use the same test database, role, and password (`wrongform`) and set `WRONGFORM_CAPACITY_DATABASE_PORT` to its loopback port. The rehearsal applies the core migrations to its own temporary database.
+
+Set `WRONGFORM_CAPACITY_STORAGE_PATH` to an accessible path on the PostgreSQL data filesystem if it differs from the workspace filesystem. The full rehearsal seeds 1,000 organizations, 100,000 published form versions, and 50 million synthetic responses. After the first 500,000 responses, it reports the projected additional database space. It stops if the estimate would leave less than 8 GiB or if available space later falls below that limit. Allow time and disk capacity for the data, indexes, and WAL. The test allows up to four hours.
 
 ```sh
 WRONGFORM_DATABASE_TESTS=1 WRONGFORM_INSTALL_CAPACITY=full \

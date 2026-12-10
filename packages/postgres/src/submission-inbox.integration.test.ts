@@ -21,11 +21,11 @@ const inboxPage = v.object({
   nextCursor: v.string().nullable(),
 })
 
-async function withInbox(run: (fixture: Awaited<ReturnType<typeof inboxFixture>>) => Promise<void>) {
+async function withInbox(run: (fixture: Awaited<ReturnType<typeof inboxFixture>>) => Promise<void>, port?: number) {
   await withTestDatabase(async ({ pool }) => {
     const fixture = await inboxFixture(pool)
     try { await run(fixture) } finally { await fixture.kernel.stop() }
-  })
+  }, port)
 }
 
 async function inboxFixture(pool: Parameters<typeof seedRealtimeForm>[0]) {
@@ -377,11 +377,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && Boolean(process.env.WRONGFORM_INSTALL_CAPACITY))(
   'measures filtered inbox pagination at shared installation capacity',
-  { timeout: 7_200_000 }, async () => {
+  { timeout: 4 * 60 * 60 * 1_000 }, async () => {
     const mode = process.env.WRONGFORM_INSTALL_CAPACITY
     const report = process.env.WRONGFORM_CAPACITY_REPORT
     if ((mode !== 'smoke' && mode !== 'full') || !report) throw new Error('Specify smoke or full and a capacity report path')
     const size = capacitySizes[mode]
+    const rawPort = process.env.WRONGFORM_CAPACITY_DATABASE_PORT
+    const port = rawPort === undefined ? undefined : v.number().int().min(1).max(65_535).parse(Number(rawPort))
     await withInbox(async ({ list, grant, pool, tenantId, formId }) => {
       await grant()
       const counts = await seedInstallCapacity(pool, { tenantId, formId }, mode, report)
@@ -420,7 +422,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && Boolean(process.env.W
         samplesMs: { first: firstMs, continuation: continuationMs } }, null, 2) + '\n')
       expect(p95Ms.first).toBeLessThan(500)
       expect(p95Ms.continuation).toBeLessThan(500)
-    })
+    }, port)
   },
 )
 
